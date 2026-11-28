@@ -64,8 +64,8 @@
 .search:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .rowText { display: grid; min-width: 0; }
 .rowText strong { font-size: var(--text-md); font-weight: var(--fw-heavy); overflow-wrap: anywhere; }
-.rowText small { color: var(--muted); font-size: var(--text-xs); }
-.pill { flex: none; padding: 2px var(--s2); border-radius: var(--r-pill); background: var(--success-soft); color: var(--success); font-size: var(--text-xs); font-weight: var(--fw-heavy); }
+.rowText small { color: var(--muted); font-size: var(--text-sm); }
+.pill { flex: none; padding: 2px var(--s2); border-radius: var(--r-pill); background: var(--success-soft); color: var(--success); font-size: var(--text-sm); font-weight: var(--fw-heavy); }
 .pill[data-tone="info"] { background: var(--info-soft); color: var(--info); }
 .pill[data-tone="wait"] { background: var(--warning-soft); color: var(--warning); }
 .pill[data-tone="bad"] { background: var(--danger-soft); color: var(--danger); }

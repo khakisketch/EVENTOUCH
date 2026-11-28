@@ -2270,7 +2270,7 @@ function DeskDialog({
           </div>
         ) : null}
         {directionChanged ? (
-          <div className={uiStyles.checkRow}>
+          <div className={`${uiStyles.checkRow} ${styles.confirmRow}`}>
             <input
               id="desk-direction-confirm"
               type="checkbox"
