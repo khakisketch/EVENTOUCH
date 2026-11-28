@@ -573,8 +573,18 @@ test('notice-program-branding-and-attendee-page-commands-validate-and-persist-fi
   const publicPage = await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`);
   assert.equal(publicPage.json.workspace.branding.logo?.fileId, logoId);
   assert.equal(publicPage.json.workspace.program[0].attachment?.fileId, pdfId);
+  const noticeTitle = notice.json.notice.title;
+  const programTitle = state.program[0].title;
+  assert.ok(noticeTitle && programTitle, 'the fixture titles exist before the deletes');
   assert.equal((await operator(event, 'notice.delete', { id: notice.json.notice.id })).status, 200);
   assert.equal((await readWorkspace(event.id)).notices.length, 0);
+  // 삭제 요청에는 id 만 있으므로, 활동 기록이 어떤 항목을 지웠는지는 서버가 지운 항목의 제목으로 남긴다.
+  assert.equal((await readWorkspace(event.id)).audit[0].type, 'notice.delete');
+  assert.equal((await readWorkspace(event.id)).audit[0].detail, noticeTitle);
+  assert.equal((await operator(event, 'program.delete', { id: state.program[0].id })).status, 200);
+  const afterProgramDelete = (await readWorkspace(event.id)).audit[0];
+  assert.equal(afterProgramDelete.type, 'program.delete');
+  assert.equal(afterProgramDelete.detail, programTitle);
 });
 
 test('module-and-response-commands-enforce-feature-status-ticket-identity-and-one-response', async () => {

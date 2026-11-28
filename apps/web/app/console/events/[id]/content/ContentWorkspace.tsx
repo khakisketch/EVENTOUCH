@@ -1820,7 +1820,7 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
                         ) : null}
                         {editingNotice && noticeDeletePendingId === editingNotice.id && noticeDisplayPendingId !== editingNotice.id ? (
                           <ConsoleConfirm
-                            summary={`“${editingNotice.title}” 공지를 삭제할까요?`}
+                            summary={`“${editingNotice.title}” 공지를 삭제할까요? ${editingNotice.published ? "참가자 화면에서 바로 사라지고 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}`}
                             confirmLabel="삭제하기"
                             tone="danger"
                             busy={busy !== null}
@@ -2027,7 +2027,7 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
                         </ConsoleFormActions>
                         {editingProgram && programDeletePendingId === editingProgram.id ? (
                           <ConsoleConfirm
-                            summary={`“${editingProgram.title}” 일정을 삭제할까요?`}
+                            summary={`“${editingProgram.title}” 일정을 삭제할까요? ${editingProgram.published ? "참가자 화면에서 바로 사라지고 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}`}
                             confirmLabel="삭제하기"
                             tone="danger"
                             busy={busy !== null}

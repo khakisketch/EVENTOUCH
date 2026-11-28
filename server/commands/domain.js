@@ -138,11 +138,12 @@ async function resolveStoredFile(client, input, { eventId, contentTypes, maxByte
   };
 }
 
-function appendAudit(workspace, event, actorId, command, input, id, now, guest) {
+function appendAudit(workspace, event, actorId, command, input, id, now, guest, auditDetail) {
   if (!Array.isArray(workspace.audit)) workspace.audit = [];
   // Rejection reasons are intended for the question author, not the
   // organization-wide activity feed. Keep the action, actor and time only.
-  const detail = command === 'question.edit.reject' ? '' : clean(input.reason || input.name || input.title || input.text, 300);
+  // 명령이 지운 항목의 이름처럼 요청 본문에 없는 상세를 넘기면(auditDetail) 그것을 먼저 쓴다.
+  const detail = command === 'question.edit.reject' ? '' : clean(auditDetail || input.reason || input.name || input.title || input.text, 300);
   workspace.audit.unshift({
     id,
     type: command,
@@ -300,7 +301,7 @@ function createDomainCommands(database, options = {}) {
               ? await attendeeExperience.apply(ctx)
               : await contentResults.apply(ctx);
 
-      appendAudit(workspace, event, guest ? actor.id : actor.id, command, input, id, now, guest);
+      appendAudit(workspace, event, guest ? actor.id : actor.id, command, input, id, now, guest, result.auditDetail);
       await client.query(
         `UPDATE event_workspaces
          SET payload = $2::jsonb, revision = revision + 1, updated_at = now()

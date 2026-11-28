@@ -496,7 +496,8 @@ function deleteNotice(ctx, input) {
   if (index < 0) throw ctx.fail(404, '공지를 찾을 수 없습니다');
   const [notice] = ctx.workspace.notices.splice(index, 1);
   if (ctx.workspace.display.noticeId === notice.id) ctx.workspace.display = { type: 'idle', moduleId: null };
-  return { body: { ok: true } };
+  // 삭제 요청에는 id 만 있어 활동 기록이 어떤 공지인지 남기지 못했다. 지운 항목의 제목을 기록 상세로 넘긴다.
+  return { body: { ok: true }, auditDetail: notice.title };
 }
 
 async function saveProgram(ctx, input) {
@@ -537,8 +538,8 @@ async function saveProgram(ctx, input) {
 function deleteProgram(ctx, input) {
   const index = ctx.workspace.program.findIndex((item) => item.id === ctx.clean(input.id, 120));
   if (index < 0) throw ctx.fail(404, '프로그램을 찾을 수 없습니다');
-  ctx.workspace.program.splice(index, 1);
-  return { body: { ok: true } };
+  const [program] = ctx.workspace.program.splice(index, 1);
+  return { body: { ok: true }, auditDetail: program.title };
 }
 
 async function saveVenue(ctx, input) {
