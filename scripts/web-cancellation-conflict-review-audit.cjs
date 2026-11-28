@@ -5,6 +5,7 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const oldLost = process.argv.includes('--old-lost'), old = process.argv.includes('--old') || oldLost, pending = process.argv.includes('--pending'), reload = process.argv.includes('--reload'), lost = process.argv.includes('--lost') || reload || oldLost, stale = process.argv.includes('--stale');
@@ -35,7 +36,8 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
     const detail = page.getByRole('dialog', { name: person.name });
     await detail.getByText(/신청 상태와 취소 기록이 일치하지 않습니다/).waitFor();
     await page.screenshot({ path: path.join(out, 'detail-1280.png'), fullPage: true });
-    await detail.getByRole('button', { name: '신청 취소 기록 확인', exact: true }).click();
+    await openSheetMoreMenu(detail);
+    await detail.getByRole('menuitem', { name: '신청 취소 기록 확인', exact: true }).click();
     const review = page.getByRole('dialog', { name: '신청 취소 기록 확인' });
     await review.getByRole('heading', { name: '확인할 참가자' }).waitFor();
     assert.equal(await review.getByRole('button', { name: '확인 내용 저장' }).isDisabled(), true);

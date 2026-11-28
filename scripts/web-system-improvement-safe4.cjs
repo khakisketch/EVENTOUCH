@@ -1,5 +1,5 @@
 'use strict';
-const { openCreateSettings, chooseRadio, settleLayout } = require('./ui-journey-helpers.cjs');
+const { openCreateSettings, chooseRadio, settleLayout, openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
 // Safe4 product audit: optional event format, row-reuse registration,
 // arbitrary period analysis, frozen-report A4/16:9 presentation.
 // Standalone main (parent runs it after the build); also exports
@@ -119,7 +119,9 @@ async function runSafe4Audit() {
     const row = page.getByRole('row').filter({ hasText: '검증 재사용 원본' }).first();
     const reuseFromRow = async () => {
       await row.getByRole('button', { name: /참가자 상세/ }).click();
-      await page.getByRole('button', { name: '이 정보로 새 참가자 등록', exact: true }).click();
+      const sheet = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '더 보기', exact: true }) });
+      await openSheetMoreMenu(sheet);
+      await sheet.getByRole('menuitem', { name: '이 정보로 새 참가자 등록', exact: true }).click();
     };
     await reuseFromRow();
     check('reuse opens the manual form, not a new route', await page.locator('#participant-add-form').count() === 1);

@@ -6,6 +6,7 @@ const axe = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'report-cancellation-review');
@@ -123,7 +124,9 @@ async function main() {
     assert.equal(await page.locator('select[aria-labelledby="roster-ticket-label"]').inputValue(), 'review');
     assert.match(await page.innerText('body'), new RegExp(person.name));
     await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).first().click();
-    await page.getByRole('dialog', { name: person.name }).getByRole('button', { name: '신청 취소 기록 확인', exact: true }).click();
+    const personDialog = page.getByRole('dialog', { name: person.name });
+    await openSheetMoreMenu(personDialog);
+    await personDialog.getByRole('menuitem', { name: '신청 취소 기록 확인', exact: true }).click();
     const review = page.getByRole('dialog', { name: '신청 취소 기록 확인' });
     await review.getByLabel('확인 사유 (필수)').fill('합성 참가자의 참가 의사를 확인');
     await review.getByLabel('참가자가 취소하지 않고 참가하기로 확인했습니다.').check();

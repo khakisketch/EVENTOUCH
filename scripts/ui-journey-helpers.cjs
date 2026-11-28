@@ -90,6 +90,17 @@ async function openMessagePanel(page, which) {
 async function closeMessagePanel(page, which) {
   await page.locator(MESSAGE_PANEL[which].panel).waitFor({ state: 'visible' });
 }
+// 참가자 상세 시트의 「더 보기」 메뉴 (SheetMoreMenu): 확인 후 퇴장 기록·신청 취소 기록 확인·이 정보로 새 참가자 등록은
+// 이 메뉴의 role="menuitem" 이다. scope 는 시트(dialog) locator. 이미 열려 있으면(aria-expanded) 다시 누르지 않는다.
+// optional 이면 트리거가 없을 때(항목이 하나도 없는 시트) 기다리지 않고 false 를 돌려준다.
+async function openSheetMoreMenu(scope, { optional = false } = {}) {
+  const trigger = scope.getByRole('button', { name: '더 보기', exact: true });
+  if (optional) { if (!(await trigger.count())) return false; } else await trigger.waitFor();
+  if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
+  await scope.getByRole('menu').waitFor();
+  return true;
+}
+
 // 더 보기 (저장한 템플릿 · 사진 · 기록 제목): idempotent open.
 // Reopened 2026-11-25: there is no 더 보기 fold any more; this opens the record-name field ("바꾸기").
 async function openMessageMore(page) {
@@ -211,4 +222,4 @@ async function openLocationEditor(page, kind, hasText) {
   await page.getByRole('button', { name: `${kind} 편집`, exact: true }).click();
 }
 
-module.exports = { closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };
+module.exports = { openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };

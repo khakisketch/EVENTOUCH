@@ -6,6 +6,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { typeTicket, holdResults } = require('./audit-staff-direction.cjs');
+const { openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const lost = process.argv.includes('--lost');
@@ -79,7 +80,9 @@ const { typeTicket, holdResults } = require('./audit-staff-direction.cjs');
     await manager.screenshot({ path: path.join(out, 'manager-1280.png'), fullPage: true });
     await manager.keyboard.press('Escape');
     await manager.getByRole('button', { name: `${valid.name} 참가자 상세`, exact: true }).first().click();
-    await manager.getByRole('dialog', { name: valid.name }).getByRole('button', { name: '확인 후 퇴장 기록', exact: true }).click();
+    const validDialog = manager.getByRole('dialog', { name: valid.name });
+    await openSheetMoreMenu(validDialog);
+    await validDialog.getByRole('menuitem', { name: '확인 후 퇴장 기록', exact: true }).click();
     const review = manager.getByRole('dialog', { name: '확인 후 퇴장 기록' });
     await review.getByRole('heading', { name: '확인할 참가자' }).waitFor();
     await manager.screenshot({ path: path.join(out, 'manager-reviewed-exit-1280.png'), fullPage: true });
