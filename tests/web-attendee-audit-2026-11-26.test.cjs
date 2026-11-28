@@ -287,7 +287,7 @@ async function openArrival({ known, action } = {}) {
   return mount(h(ArriveView, { slug: 'synthetic', deskId: 'desk' }));
 }
 
-for (const [action, label, head] of [['IN', '도착 접수', '접수됐습니다'], ['OUT', '퇴장', '퇴장했습니다']]) {
+for (const [action, label, head] of [['IN', '입장 접수', '접수됐습니다'], ['OUT', '퇴장', '퇴장했습니다']]) {
   test(`after ${label} the result heading takes focus`, async () => {
     const view = await openArrival({ action });
     assert.ok(focused === null, 'loading never moves focus');

@@ -19,7 +19,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
   const proxy = await startStalledResponseProxy(baseUrl, apiPath);
   const { origin, setStalled, waitForClosed } = proxy;
   const lastFrame = page.getByText(body, { exact: true });
-  const stale = page.getByText('연결 확인 중 · 마지막 화면입니다', { exact: true });
+  const stale = page.getByText('연결 확인 중 · 마지막 화면입니다');
   const stalledHeaders = () => page.waitForResponse(response => response.url() === origin + apiPath && response.status() === 200);
   try {
     await page.bringToFront();

@@ -91,5 +91,6 @@
 .qr { display: grid; justify-items: center; gap: var(--s2); margin: 0; }
 .qr svg { width: min(220px, 62vw); height: auto; padding: var(--s2); background: var(--paper); }
 .qr figcaption { color: var(--muted); font-size: var(--text-sm); }
+.brightness { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 6px var(--s3); border-radius: var(--r-pill); background: var(--surface-muted); color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); }
 .next { margin: 0; font-size: var(--text-xl); font-weight: var(--fw-heavy); line-height: 1.4; }
 .foot { display: flex; justify-content: center; margin: var(--s4) 0 0; }

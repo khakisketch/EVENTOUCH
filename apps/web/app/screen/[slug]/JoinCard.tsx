@@ -17,6 +17,18 @@ export function attendeePageUrl(origin: string, slug: string): string {
   }
 }
 
+// Without EVENTOUCH_PUBLIC_URL the QR carries this screen's own address. On a venue network
+// that is often a private one (localhost, 192.168.x.x) that guests' phones cannot open.
+export function isInternalOrigin(origin: string): boolean {
+  try {
+    const host = new URL(origin).hostname;
+    return host === "localhost" || host === "[::1]" || host.endsWith(".local") ||
+      /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/u.test(host);
+  } catch {
+    return false;
+  }
+}
+
 // A QR that cannot be drawn must never take the scene down with it: the
 // boundary renders nothing, so the board shows exactly what it showed before.
 class JoinCardBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -38,12 +50,18 @@ export default function JoinCard({ slug, publicBase = null }: { slug: string; pu
   // Until the address is known there is no card, not an empty one.
   if (!url) return null;
   const shown = url.replace(/^https?:\/\//u, "");
+  const unconfigured = !publicBase && isInternalOrigin(origin);
   return (
     <JoinCardBoundary>
       <div className={stageStyles.joinCard} role="group" aria-label="참여 안내">
         <QRCode className={stageStyles.joinQr} value={url} size={256} level="M" title="참가자 페이지 QR" />
         <strong>휴대폰 카메라로<br />스캔해 참여하세요</strong>
         <small>{shown}</small>
+        {unconfigured ? (
+          <small role="status" className={stageStyles.joinWarn}>
+            공개 주소(EVENTOUCH_PUBLIC_URL)가 설정되지 않아 내부 주소로 만든 QR입니다. 참가자 휴대폰에서 열리지 않을 수 있습니다.
+          </small>
+        ) : null}
       </div>
     </JoinCardBoundary>
   );

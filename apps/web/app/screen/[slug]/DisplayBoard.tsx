@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import ProductLink from "../../ui/ProductLink";
 import drawStyles from "./draw-stage.module.css";
 import stageStyles from "./board-stage.module.css";
 import { richPlainText } from "../../../lib/rich-text";
+import { publicEventDate } from "../../../lib/public-event-date";
+import { useScreenWakeLock } from "../../../lib/use-screen-wake-lock";
 import { BangIcon, InfoIcon } from "../../console/console-ui/ConsoleIcons";
 import JoinCard from "./JoinCard";
 
@@ -14,13 +15,23 @@ import JoinCard from "./JoinCard";
 // Reopened 2026-11-26: guests read this screen, so it gives no operator
 // instructions and no refresh control (it polls by itself), and a stale
 // connection is only a small quiet line.
-function StaleNotice({ children }: { children: string }) {
+function StaleNotice({ children, since = "" }: { children: string; since?: string }) {
   return (
     <p className={`display-stale ${stageStyles.stale}`} role="status">
       <BangIcon />
       {children}
+      {since ? <span> · {since}</span> : null}
     </p>
   );
+}
+
+// How long the screen has shown its last good frame, in the words a guest reads.
+function staleSince(lastGoodMs: number, nowMs: number): string {
+  if (!lastGoodMs || !nowMs) return "";
+  const minutes = Math.max(0, Math.floor((nowMs - lastGoodMs) / 60000));
+  if (minutes < 1) return "마지막 확인 1분 이내";
+  if (minutes < 60) return `마지막 확인 ${minutes}분 전`;
+  return `마지막 확인 ${Math.floor(minutes / 60)}시간 전`;
 }
 
 // First load, missing event, failed load and "output off" share one stage:
@@ -457,6 +468,10 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
   // the offset from this screen's clock; a minute-scale highlight needs no more.
   const serverOffsetRef = useRef(0);
   const [nowMs, setNowMs] = useState(0);
+  // Same clock as nowMs: when the last poll that produced a frame arrived.
+  const lastGoodRef = useRef(0);
+  // A venue screen stays lit for the whole event.
+  useScreenWakeLock(true);
   useEffect(() => {
     const tick = () => setNowMs(Date.now() + serverOffsetRef.current);
     tick();
@@ -529,6 +544,7 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
         if (Number.isFinite(serverDate)) serverOffsetRef.current = serverDate - Date.now();
         const payload = (await res.json()) as object;
         if (stopped) return;
+        lastGoodRef.current = Date.now() + serverOffsetRef.current;
         const board = toBoard(slug, payload);
         if (!board) {
           failed = true;
@@ -605,9 +621,6 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
         <StateTile tone="danger" />
         <h1>행사를 찾을 수 없습니다</h1>
         <p>표시할 행사 화면이 없습니다.</p>
-        <p>
-          <ProductLink className="button button-secondary" href="/">처음으로</ProductLink>
-        </p>
       </section>
     );
   }
@@ -627,12 +640,14 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
         <StateTile tone="info" />
         <h1 id="display-disabled-heading">행사장 화면 출력이 꺼져 있습니다</h1>
         <p>화면을 켜면 행사 안내가 표시됩니다.</p>
-        {state.stale ? <StaleNotice>연결 확인 중 · 마지막으로 확인한 상태입니다</StaleNotice> : null}
+        {state.stale ? <StaleNotice since={staleSince(lastGoodRef.current, nowMs)}>연결 확인 중 · 마지막으로 확인한 상태입니다</StaleNotice> : null}
       </section>
     );
   }
 
   const { data, frame, stale } = state;
+  const staleLine = stale ? staleSince(lastGoodRef.current, nowMs) : "";
+  const dateLabel = publicEventDate(data.date)?.label ?? data.date;
   const module = data.display.moduleId
     ? data.modules.find((item) => item.id === data.display.moduleId)
     : undefined;
@@ -741,8 +756,8 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
       <section className={`display-board ${drawSelected ? drawStyles.cinematicBoard : stageStyles.dark}`} aria-live="off">
         <header className="display-header">
           {!drawSelected ? <span className="display-brand">EVENTOUCH</span> : null}
-          {stale ? <StaleNotice>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
-          <p className="display-date">{data.date}</p>
+          {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
+          <p className="display-date">{dateLabel}</p>
         </header>
         <div
           className={`display-content ${drawSelected ? drawStyles.cinematicContent : ""}`}
@@ -814,8 +829,8 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
       <section className={`display-board display-idle ${stageStyles.dark}`}>
         <p>EVENTOUCH</p>
         <h1>{data.name}</h1>
-        <p>{data.date}</p>
-        {stale ? <StaleNotice>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
+        <p>{dateLabel}</p>
+        {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
         <p>화면 준비 중</p>
         {data.venueName ? <footer className="display-footer"><span>{data.venueName}</span></footer> : null}
       </section>
@@ -826,8 +841,8 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
     <section className={`display-board ${stageStyles.dark}`} aria-live="off">
       <header className="display-header">
         <span className="display-brand">EVENTOUCH</span>
-        {stale ? <StaleNotice>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
-        <p className="display-date">{data.date}</p>
+        {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
+        <p className="display-date">{dateLabel}</p>
       </header>
       <div className="display-content">
         <h1>{data.name}</h1>

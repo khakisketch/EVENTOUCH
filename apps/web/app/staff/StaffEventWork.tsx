@@ -364,7 +364,8 @@ function ScannerKeys({ onScan }: { onScan: (code: string) => void }) {
       const target = event.target;
       // The code fields and a written reason keep their own typing and Enter.
       if (target instanceof HTMLTextAreaElement ||
-          (target instanceof HTMLInputElement && (target.id === "staff-ticket" || target.id === "reward-lookup-ticket"))) return;
+          (target instanceof HTMLInputElement && (target.id === "staff-ticket" || target.id === "reward-lookup-ticket" ||
+            target.id === "staff-manual-search" || target.id === "staff-reentry-reason" || target.id === "correct-reason"))) return;
       const code = read(event);
       if (!code) return;
       event.preventDefault();

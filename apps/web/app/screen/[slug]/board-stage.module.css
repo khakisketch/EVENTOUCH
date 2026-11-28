@@ -256,6 +256,7 @@
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
+.joinCard small.joinWarn { color: var(--danger); }
 @media (max-width: 760px) {
   .dark :global(.display-content)[data-join="true"] { grid-template-columns: minmax(0, 1fr); }
   .joinCard { grid-column: 1; grid-row: auto; margin-top: clamp(16px, 3vw, 28px); width: min(100%, 320px); justify-self: center; }
@@ -287,19 +288,6 @@
   font-size: clamp(11px, 0.9vw, 18px);
   font-weight: var(--fw-strong);
   max-width: none;
-}
-
-/* The one link on the stage ("처음으로" on a wrong address): a white face with
-   ink text. The shared link has no dark-surface variant yet. */
-.stateStage [data-product-link] {
-  min-height: clamp(44px, 3.4vw, 72px);
-  padding-inline: clamp(16px, 1.6vw, 32px);
-  border-color: transparent;
-  border-radius: var(--r-pill);
-  background: var(--board-ink);
-  color: var(--ink);
-  font-size: clamp(14px, 1.4vw, 28px);
-  font-weight: var(--fw-heavy);
 }
 
 .stateStage {

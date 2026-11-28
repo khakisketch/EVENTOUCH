@@ -7,6 +7,8 @@ import ProductLink from "../../../ui/ProductLink";
 import { postAttendeeRequest } from "../attendee-request";
 import { randomCommandId } from "../../../../lib/command-id";
 import { readStoredTicket } from "../../../../lib/attendee-ticket-storage";
+import { useScreenWakeLock } from "../../../../lib/use-screen-wake-lock";
+import AttendeeIcon from "../ui/AttendeeIcon";
 import styles from "./arrive.module.css";
 
 type Known = { name: string; company: string; state: "inside" | "waiting" | "review" | "notInside" | null };
@@ -17,6 +19,8 @@ type ArrivalResponse = Partial<Desk> & Partial<Outcome> & { error?: unknown; cod
 const UNKNOWN = "접수 결과를 확인하지 못했습니다. 같은 버튼을 다시 눌러 주세요.";
 
 function Pass({ outcome, ticket, nametag, headingRef }: { outcome: Outcome; ticket: string; nametag: boolean; headingRef: Ref<HTMLHeadingElement> }) {
+  // The desk scanner reads the QR from this phone, so the screen stays lit while it shows.
+  useScreenWakeLock(Boolean(ticket) && outcome.result === "waiting");
   const tone = outcome.result === "waiting" || outcome.result === "left" ? "good" : outcome.result === "review" || outcome.result === "notInside" ? "wait" : "in";
   const head = { waiting: "접수됐습니다", review: "확인이 필요합니다", inside: "이미 입장하셨어요", left: "퇴장했습니다", notInside: "입장 기록이 없습니다" }[outcome.result];
   const next = outcome.result === "waiting" ? `${outcome.deskName}에서 ${nametag ? "명찰을 받으세요" : "입장 확인을 받으세요"}`
@@ -36,6 +40,7 @@ function Pass({ outcome, ticket, nametag, headingRef }: { outcome: Outcome; tick
           <figure className={styles.qr}>
             <QRCode value={ticket} size={220} title="입장 QR" />
             <figcaption>이 화면을 데스크에 보여 주세요</figcaption>
+            <p className={styles.brightness}><AttendeeIcon name="sun" size={16} />화면을 밝게 하면 더 잘 읽혀요</p>
           </figure>
         ) : null}
         <p id="arrive-result-next" className={styles.next}>{next}</p>
@@ -163,7 +168,7 @@ export default function ArriveView({ slug, deskId }: { slug: string; deskId: str
   }
   const form = typing || !desk.known;
   const leaving = desk.action === "OUT";
-  const press = sending ? "처리 중" : leaving ? "퇴장" : "도착 접수";
+  const press = sending ? "처리 중" : leaving ? "퇴장" : "입장 접수";
   return (
     <section className={styles.sheet} aria-labelledby="arrive-title">
       <p className={styles.where}><strong>{desk.deskName}</strong><span>{desk.eventName}</span></p>

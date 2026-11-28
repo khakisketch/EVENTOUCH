@@ -19,12 +19,14 @@ import { organizerContactLine } from "../attendee-guidance";
 import { mayHaveTicket, signupAvailability } from "../signup-availability";
 export type { PublishedField } from "./register-data";
 
+const PUBLIC_FETCH_TIMEOUT_MS = 12000;
+
 function apiBase(): string {
   return process.env.EVENTOUCH_API_URL ?? "http://127.0.0.1:8776";
 }
 
 async function loadRegisterData(slug: string): Promise<RegisterData | null> {
-  const res = await fetch(`${apiBase()}/api/public/events/${encodeURIComponent(slug)}`, { cache: "no-store" });
+  const res = await fetch(`${apiBase()}/api/public/events/${encodeURIComponent(slug)}`, { cache: "no-store", signal: AbortSignal.timeout(PUBLIC_FETCH_TIMEOUT_MS) });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`행사 정보를 불러오지 못했습니다 (${res.status})`);
   const result = parseRegisterData(await res.json());

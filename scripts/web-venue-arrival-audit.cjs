@@ -62,7 +62,7 @@ async function main() {
       while (Date.now() < end) { if (await probe()) return; await new Promise((resolve) => setTimeout(resolve, 200)); }
       assert.fail(`timed out: ${label}`);
     };
-    const typed = async (phone, person, button = '도착 접수') => {
+    const typed = async (phone, person, button = '입장 접수') => {
       await phone.locator('#arrive-name').fill(person.name);
       await phone.locator('#arrive-phone').fill(person.phone);
       await phone.getByRole('button', { name: button, exact: true }).click();

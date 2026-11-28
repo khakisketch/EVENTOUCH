@@ -200,7 +200,7 @@ export function ArrivalNow({ view, arrival, replaced, busy: working, message, on
             ))}
           </div>
           {asking.preset === "기타" ? (
-            <input className={styles.search} aria-label="재입장 사유 직접 입력" placeholder="사유를 입력하세요" maxLength={200} autoComplete="off"
+            <input id="staff-reentry-reason" className={styles.search} aria-label="재입장 사유 직접 입력" placeholder="사유를 입력하세요" maxLength={200} autoComplete="off"
               value={asking.other} disabled={busy} onChange={(event) => setReadmit({ ...asking, other: event.target.value })} />
           ) : null}
           <ProductButton type="button" variant="primary" className={styles.hand} disabled={busy || !reason} onClick={() => onReadmit(reason)}>재입장 확정</ProductButton>

@@ -56,6 +56,7 @@ async function renderVenue(venue, published, features = ['venue'], program = [],
   vm.runInNewContext(code, {
     exports,
     process: { env: {} },
+    AbortSignal, // the page gives its API read a deadline
     fetch: async () => ({ status: 200, ok: true, json: async () => response }),
     require(id) {
       if (id === 'react/jsx-runtime') return jsx;
