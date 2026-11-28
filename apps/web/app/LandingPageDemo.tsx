@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type KeyboardEvent } from "react";
 import { LandingIcon, type LandingIconName } from "./LandingIcons";
 import styles from "./landing-sections.module.css";
 
@@ -46,6 +46,24 @@ const SHORTCUTS: ReadonlyArray<{ label: string; icon: LandingIconName }> = [
   { label: "행사 참여", icon: "spark" },
 ];
 
+// WAI-ARIA radio group keys: arrows move and select, Home/End jump to the ends.
+// Only the checked radio is a tab stop (tabIndex below), so focus always sits on it.
+function moveRadio<T extends string>(event: KeyboardEvent<HTMLElement>, ids: readonly T[], select: (id: T) => void) {
+  const radios = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'));
+  const from = radios.indexOf(event.target as HTMLElement);
+  if (from < 0) return;
+  const last = ids.length - 1;
+  const to = event.key === "ArrowRight" || event.key === "ArrowDown" ? (from === last ? 0 : from + 1)
+    : event.key === "ArrowLeft" || event.key === "ArrowUp" ? (from === 0 ? last : from - 1)
+    : event.key === "Home" ? 0
+    : event.key === "End" ? last
+    : -1;
+  if (to < 0) return;
+  event.preventDefault();
+  select(ids[to]);
+  radios[to]?.focus();
+}
+
 /**
  * The attendee page is configured per event. This is a drawn sample of the
  * three layouts and a few event colors, not the live product; it changes
@@ -64,13 +82,14 @@ export default function LandingPageDemo() {
       <div className={styles.demoControls}>
         <div className={styles.demoGroup}>
           <p id="demo-layout-label">화면 구성</p>
-          <div className={styles.demoLayouts} role="radiogroup" aria-labelledby="demo-layout-label">
+          <div className={styles.demoLayouts} role="radiogroup" aria-labelledby="demo-layout-label" onKeyDown={(event) => moveRadio(event, LAYOUTS.map((item) => item.id), setLayout)}>
             {LAYOUTS.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 role="radio"
                 aria-checked={layout === item.id}
+                tabIndex={layout === item.id ? 0 : -1}
                 className={styles.demoLayout}
                 onClick={() => setLayout(item.id)}
               >
@@ -87,13 +106,14 @@ export default function LandingPageDemo() {
         </div>
         <div className={styles.demoGroup}>
           <p id="demo-ground-label">화면 바탕</p>
-          <div className={styles.demoGrounds} role="radiogroup" aria-labelledby="demo-ground-label">
+          <div className={styles.demoGrounds} role="radiogroup" aria-labelledby="demo-ground-label" onKeyDown={(event) => moveRadio(event, GROUNDS.map((item) => item.id), setGround)}>
             {GROUNDS.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 role="radio"
                 aria-checked={ground === item.id}
+                tabIndex={ground === item.id ? 0 : -1}
                 className={styles.demoGround}
                 onClick={() => setGround(item.id)}
               >
@@ -104,13 +124,14 @@ export default function LandingPageDemo() {
         </div>
         <div className={styles.demoGroup}>
           <p id="demo-color-label">행사 색 <span>{color.label}</span></p>
-          <div className={styles.demoColors} role="radiogroup" aria-labelledby="demo-color-label">
+          <div className={styles.demoColors} role="radiogroup" aria-labelledby="demo-color-label" onKeyDown={(event) => moveRadio(event, COLORS.map((item) => item.id), setColorId)}>
             {COLORS.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 role="radio"
                 aria-checked={colorId === item.id}
+                tabIndex={colorId === item.id ? 0 : -1}
                 aria-label={item.label}
                 className={styles.demoSwatch}
                 style={{ "--swatch": item.value } as CSSProperties}

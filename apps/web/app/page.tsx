@@ -30,6 +30,11 @@ const STEPS = [
   { icon: "door", title: "현장 운영", text: "현장 체크인부터 추첨까지 한곳에서 운영합니다." },
 ] as const;
 
+function openDetails(id: string) {
+  const target = id ? document.getElementById(id) : null;
+  if (target instanceof HTMLDetailsElement) target.open = true;
+}
+
 export default function Home() {
   const router = useRouter();
   const [inquiry, setInquiry] = useState<{ open: boolean; kind: EventKind | null }>({ open: false, kind: null });
@@ -70,6 +75,14 @@ export default function Home() {
       controller.abort();
     };
   }, [router]);
+
+  // A link to a <details> scrolls to it but does not open it, so open the FAQ item a #fragment names.
+  useEffect(() => {
+    const openFromHash = () => openDetails(decodeURIComponent(window.location.hash.slice(1)));
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, []);
 
   return (
     <div className={styles.page}>
@@ -123,7 +136,7 @@ export default function Home() {
 
           {/* Three reasons to keep reading; the limits (messaging setup, no customer portal) are answered in the FAQ below. */}
           <ul className={styles.factStrip} aria-label="핵심 강점">
-            <li><a href="#faq-install"><strong>앱 설치 없이</strong><span>링크 하나로 신청부터 티켓까지</span></a></li>
+            <li><a href="#faq-install" onClick={() => openDetails("faq-install")}><strong>앱 설치 없이</strong><span>링크 하나로 신청부터 티켓까지</span></a></li>
             <li><a href="#play-checkin"><strong>QR 한 번에</strong><span>입장 확인과 기록이 끝납니다</span></a></li>
             <li><a href="#journey"><strong>추첨까지 한곳에</strong><span>무대 추첨과 룰렛으로 객석이 반응합니다</span></a></li>
           </ul>

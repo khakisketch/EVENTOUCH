@@ -96,3 +96,28 @@ test('the landing states only numbers and features the product has', () => {
   for (const label of ['입장 관리', '현장 모드']) assert.ok(read('LandingPlay.tsx').includes(label), `${label} in the check-in block`);
   assert.doesNotMatch(home, /스태프 체크인, 부스 인증|결과 분석, 보고서/u);
 });
+
+test('landing fragment links resolve to ids, and a linked FAQ item opens', () => {
+  const home = read('page.tsx');
+  const ids = new Set([...home.matchAll(/\bid="([^"]+)"/gu)].map((m) => m[1]));
+  for (const file of ['LandingPlay.tsx']) for (const m of read(file).matchAll(/\bid="([^"]+)"/gu)) ids.add(m[1]);
+  for (const [, fragment] of home.matchAll(/href="#([^"]+)"/gu)) assert.ok(ids.has(fragment), `#${fragment} has a target`);
+  // A <details> reached by #fragment is scrolled to but not opened by the browser, so the page opens it.
+  assert.match(home, /instanceof HTMLDetailsElement\) target\.open = true/u);
+  assert.match(home, /addEventListener\("hashchange"/u);
+  assert.match(home, /href="#faq-install" onClick=\{\(\) => openDetails\("faq-install"\)\}/u);
+  assert.match(home, /<details className=\{styles\.faqItem\} id="faq-install">\s*<summary>/u, 'the FAQ item is native details/summary, keyboard operable');
+});
+
+test('the page demo radio groups follow the WAI-ARIA keyboard pattern', () => {
+  const demo = read('LandingPageDemo.tsx');
+  const groups = demo.match(/role="radiogroup"[^\n]*/gu) || [];
+  assert.equal(groups.length, 3);
+  for (const group of groups) assert.match(group, /onKeyDown=\{\(event\) => moveRadio\(event, /u, 'each group handles arrow keys');
+  // Roving tabindex: only the checked radio is a tab stop.
+  for (const [state, id] of [['layout', 'layout'], ['ground', 'ground'], ['colorId', 'colorId']]) {
+    assert.match(demo, new RegExp(`aria-checked=\\{${state} === item\\.id\\}\\s*(?:aria-label=\\{item\\.label\\}\\s*)?tabIndex=\\{${id} === item\\.id \\? 0 : -1\\}`, 'u'), `${state} roving tabindex`);
+  }
+  for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End']) assert.ok(demo.includes(`"${key}"`), `${key} is handled`);
+  assert.match(demo, /event\.preventDefault\(\);\s*select\(ids\[to\]\);\s*radios\[to\]\?\.focus\(\)/u, 'selection and focus move together');
+});
