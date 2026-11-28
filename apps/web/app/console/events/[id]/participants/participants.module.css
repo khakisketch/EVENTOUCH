@@ -299,11 +299,24 @@
 .selectionHeadline { font-size: var(--h3); }
 .selectionWorkbench :global(.astryx-button:disabled) { opacity: .5; }
 
-/* Inspector: identity first, then the actions as a two-column grid of cards (2026-11-25). */
-.detailActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); align-items: stretch; }
-.detailActions > :global(.astryx-button), .detailActions > :global(button) { justify-content: center; width: 100%; min-height: 56px; padding-inline: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-medium); background: var(--paper); color: var(--ink); font-weight: var(--fw-strong); text-align: center; white-space: normal; }
-.detailActions > :global(.astryx-button:hover:not(:disabled)) { border-color: var(--line-strong); background: var(--surface-muted); }
-.detailActions select { grid-column: 1 / -1; flex: none; width: 100%; margin-top: var(--s2); }
+/* Inspector actions (2026-11-28, owner chose A): the sheet has at most one primary above the sections; the
+   everyday actions are the 2026-11-20 hairline list (ghost rows, 48px, 44px touch kept) and the rare ones fold into
+   「더 보기」. The status select sits under the list. */
+.detailActions { display: grid; gap: 0; align-items: stretch; border-top: 1px solid var(--line); }
+.detailActions > :global(.astryx-button), .detailActions > .moreMenu > :global(.astryx-button) { justify-content: space-between; width: 100%; min-height: 48px; padding-inline: var(--s1); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); font-weight: var(--fw-strong); text-align: left; white-space: normal; }
+.detailActions > :global(.astryx-button:hover:not(:disabled)), .detailActions > .moreMenu > :global(.astryx-button:hover:not(:disabled)) { background: var(--surface-muted); }
+.detailActions select { flex: none; width: 100%; margin-top: var(--s3); }
+.sheetPrimaryBlock { display: grid; gap: var(--s2); }
+.sheetPrimaryBlock > :global(.astryx-button) { width: 100%; min-height: 48px; }
+.sheetPrimaryReason { margin: 0; color: var(--muted); font-size: var(--small); word-break: keep-all; overflow-wrap: anywhere; }
+.moreMenu { position: relative; }
+.moreMenuList { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + var(--s1)); display: grid; padding: var(--s1); background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--radius-medium); box-shadow: 0 8px 24px var(--shadow-color); }
+.moreMenuList[data-placement="top"] { top: auto; bottom: calc(100% + var(--s1)); }
+.moreMenuList:focus { outline: none; }
+.moreMenuItem { display: flex; align-items: center; min-height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--radius-small); background: transparent; color: var(--ink); font: inherit; font-size: var(--small); font-weight: var(--fw-strong); text-align: left; cursor: pointer; }
+.moreMenuItem:hover:not(:disabled) { background: var(--surface-muted); }
+.moreMenuItem:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; background: var(--surface-muted); }
+.moreMenuItem:disabled { color: var(--muted); cursor: not-allowed; }
 
 /* Reopened 2026-11-20: 승인 대기 rows are pinned to the top (see orderedPeople) and carry an
    amber edge, so the queue reads before the rest of the roster. */

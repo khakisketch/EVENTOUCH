@@ -72,7 +72,8 @@ test('M4: 알림톡 without an approved template explains it and keeps the SMS b
 
 test('M5: the auto-notify card marks unsaved changes, saves with one label and fixes the particle', () => {
   assert.match(PANEL, /저장하지 않은 변경/u);
-  assert.match(PANEL, /\{busy \? "저장 중" : "저장"\}/u);
+  // Reopened 2026-11-28: each card's save names itself (참가 확정 안내 저장 / 행사 리마인드 저장); 저장 중 stays.
+  assert.match(PANEL, /\{busy \? "저장 중" : info\.saveLabel\}/u);
   assert.match(PANEL, /confirmLabel="켜기"/u);
   assert.match(PANEL, /‘\{info\.title\}’\{objectParticle\(info\.title\)\} 켭니다/u);
   assert.doesNotMatch(PANEL, /서버가 알아서/u);

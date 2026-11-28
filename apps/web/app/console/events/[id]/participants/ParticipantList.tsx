@@ -48,6 +48,8 @@ import PersonErase from "./PersonErase";
 import ReviewedExit from "./ReviewedExit";
 import { EntryNoticeButton, EntryOutcome, EntrySheetBlock, entryState, readEntryDesks, readEntryRecords, useOnsiteEntry, type EntryContext, type EntryDesk, type EntryRecords } from "./OnsiteEntry";
 import CancellationConflictReview from "./CancellationConflictReview";
+import SheetMoreMenu, { type SheetMenuItem } from "./SheetMoreMenu";
+import { sheetPrimaryAction, sheetPrimaryReason } from "../../../../../lib/participant-sheet-action";
 import CountTabs from "../../../console-ui/CountTabs";
 import ConsoleAvatar from "../../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
@@ -1914,6 +1916,21 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
       }
     });
   }
+  // 시트의 primary는 상황별로 하나만 있다(lib/participant-sheet-action.ts). 나머지 작업은 ghost 목록과 「더 보기」로 내려간다.
+  const sheetAction = selectedPerson ? sheetPrimaryAction({
+    status: selectedPerson.status, ticketReview: selectedPerson.ticketReview, erased: selectedPerson.erased,
+    attendanceReview: selectedPerson.attendanceReview, canMutateStatus, canReviewExit,
+    entryKind: entryState(selectedPerson, entryContext).kind,
+  }) : "none";
+  // 드물게 쓰는 작업은 「더 보기」에 접는다. 활성 조건과 잠금은 예전 버튼과 같다.
+  const moreItems: SheetMenuItem[] = !selectedPerson || selectedPerson.erased ? [] : [
+    ...(canReviewExit && selectedPerson.inside ? [{ key: "reviewed-exit", label: "확인 후 퇴장 기록", disabled: unconfirmedExit || unconfirmedReconciliation || receiptRefreshLock,
+      onSelect: () => setReviewedExitTarget(selectedPerson.id) }] : []),
+    ...(canResolveCancellationConflict && !participantsLocked && selectedPerson.cancellationConflictReview && selectedPerson.ticketReview === "cancelled" && selectedPerson.status !== "CANCELLED"
+      ? [{ key: "cancellation-conflict", label: "참가 취소 기록 확인", disabled: unconfirmedCancellationConflict || receiptRefreshLock,
+        onSelect: () => setCancellationConflictTarget(selectedPerson.id) }] : []),
+    ...(canMutateStatus ? [{ key: "reuse", label: "이 정보로 새 참가자 등록", onSelect: () => reuseForNewRegistration(selectedPerson) }] : []),
+  ];
   const sheetOpen = Boolean(showRowActions && selectedPerson && !rewardTarget && !addOpen && !groupDialogOpen && !editTargetId && !ticketTarget && !eraseTarget && !reviewedExitTarget && !reconcileTarget && !cancellationConflictTarget);
   // Up/Down move through the roster order while focus is in the sheet, except
   // where the arrow keys already mean something (fields, menus, disclosures).
@@ -2533,11 +2550,19 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                     <StatusPill className={styles.participantStatus} tone={statusTone(selectedPerson.status)}>{statusLabel(selectedPerson.status)}</StatusPill>
                     <span className={selectedPerson.inside ? styles.presenceInside : styles.presence}>{presenceLabel(selectedPerson)}</span>
                   </p>
-                  {["PENDING", "WAITLIST"].includes(selectedPerson.status) && selectedPerson.ticketReview !== "cancelled" && canMutateStatus ? (
+                  {sheetAction === "approve" ? (
                     <ProductButton type="button" variant="primary" className={styles.sheetPrimary} disabled={savingId === selectedPerson.id}
                       onClick={() => void changeStatus(selectedPerson, "APPROVED")}>
                       {savingId === selectedPerson.id ? (selectedPerson.status === "WAITLIST" ? "확정 중…" : "승인 중…") : (selectedPerson.status === "WAITLIST" ? "참가 확정" : "참가 승인")}
                     </ProductButton>
+                  ) : null}
+                  {sheetAction === "reconcile" ? (
+                    <div className={`${styles.sheetPrimary} ${styles.sheetPrimaryBlock}`}>
+                      <ProductButton type="button" variant="primary" aria-describedby={`sheet-primary-reason-${selectedPerson.id}`}
+                        disabled={unconfirmedExit || unconfirmedReconciliation || receiptRefreshLock}
+                        onClick={() => setReconcileTarget(selectedPerson.id)}>출입 상태 확인</ProductButton>
+                      <p className={styles.sheetPrimaryReason} id={`sheet-primary-reason-${selectedPerson.id}`}>{sheetPrimaryReason(sheetAction, selectedPerson.presenceUnknown)}</p>
+                    </div>
                   ) : null}
                   <EntrySheetBlock person={selectedPerson} state={entryState(selectedPerson, entryContext)} entry={entry} eventId={eventId}
                     locked={receiptRefreshLock || unconfirmedEntry || savingId === selectedPerson.id} />
@@ -2583,14 +2608,11 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                       <p role="note">이전 작업의 처리 결과를 확인하는 중이라 일부 작업이 잠겨 있습니다. 시트를 닫고 명단 위 안내에서 확인한 뒤 다시 시도하세요.</p>
                     ) : null}
                     {selectedPerson.erased ? <p role="note">개인정보가 삭제된 참가자입니다. 이름·연락처·신청 답변은 남아 있지 않고 티켓은 쓸 수 없습니다.</p> : <div className={styles.detailActions}>
-                      {canReviewExit && selectedPerson.attendanceReview ? <ProductButton type="button" className="button button-secondary" disabled={unconfirmedExit || unconfirmedReconciliation || receiptRefreshLock}
+                      {sheetAction !== "reconcile" && canReviewExit && selectedPerson.attendanceReview ? <ProductButton type="button" variant="ghost" disabled={unconfirmedExit || unconfirmedReconciliation || receiptRefreshLock}
                         onClick={() => setReconcileTarget(selectedPerson.id)}>출입 상태 확인</ProductButton> : null}
-                      {canReviewExit && selectedPerson.inside ? <ProductButton type="button" className="button button-secondary" disabled={unconfirmedExit || unconfirmedReconciliation || receiptRefreshLock}
-                        onClick={() => setReviewedExitTarget(selectedPerson.id)}>확인 후 퇴장 기록</ProductButton> : null}
-                      {canEditParticipant && !participantsLocked ? <ProductButton type="button" className="button button-secondary" disabled={unconfirmedUpdate || receiptRefreshLock} onClick={() => setEditTargetId(selectedPerson.id)}>신청 정보 수정</ProductButton> : null}
-                      {canResolveCancellationConflict && !participantsLocked && selectedPerson.cancellationConflictReview && selectedPerson.ticketReview === "cancelled" && selectedPerson.status !== "CANCELLED" ? <ProductButton type="button" className="button button-secondary" disabled={unconfirmedCancellationConflict || receiptRefreshLock} onClick={() => setCancellationConflictTarget(selectedPerson.id)}>참가 취소 기록 확인</ProductButton> : null}
+                      {canEditParticipant && !participantsLocked ? <ProductButton type="button" variant="ghost" disabled={unconfirmedUpdate || receiptRefreshLock} onClick={() => setEditTargetId(selectedPerson.id)}>신청 정보 수정</ProductButton> : null}
                       {canReissueTicket && !participantsLocked && selectedPerson.status !== "CANCELLED" && state.eventSlug ? (
-                        <ProductButton type="button" className="button button-secondary" disabled={unconfirmedTicket || receiptRefreshLock || selectedPerson.ticketReview === "unknown" || selectedPerson.ticketReview === "cancelled"} aria-describedby={selectedPerson.ticketReview === "unknown" || selectedPerson.ticketReview === "cancelled" ? `ticket-state-note-${selectedPerson.id}` : undefined} onClick={() => {
+                        <ProductButton type="button" variant="ghost" disabled={unconfirmedTicket || receiptRefreshLock || selectedPerson.ticketReview === "unknown" || selectedPerson.ticketReview === "cancelled"} aria-describedby={selectedPerson.ticketReview === "unknown" || selectedPerson.ticketReview === "cancelled" ? `ticket-state-note-${selectedPerson.id}` : undefined} onClick={() => {
                           if (!writeBusyRef.current) setTicketTarget({
                             id: selectedPerson.id,
                             name: selectedPerson.name,
@@ -2600,19 +2622,10 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                           });
                         }}>티켓 재발급</ProductButton>
                       ) : null}
-                      {canMutateStatus ? (
-                        <ProductButton
-                          type="button"
-                          className="button button-secondary"
-                          onClick={() => reuseForNewRegistration(selectedPerson)}
-                        >
-                          이 정보로 새 참가자 등록
-                        </ProductButton>
-                      ) : null}
                       {selectedPerson.status === "APPROVED" && state.rewardFeature && canRewardHere ? (
                         <ProductButton
                           type="button"
-                          className="button button-secondary"
+                          variant="ghost"
                           disabled={unconfirmedReward}
                           onClick={() => {
                             if (pendingRewardRef.current?.uncertain) {
@@ -2632,6 +2645,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                           경품 등록
                         </ProductButton>
                       ) : null}
+                      {moreItems.length ? <SheetMoreMenu key={selectedPerson.id} items={moreItems} /> : null}
                       {canMutateStatus ? (
                         <select
                           ref={inspectorStatusRef}
@@ -2664,11 +2678,11 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                         ) : null}
                       </ConsoleFeedback>
                     ) : selectedPerson.presenceUnknown && canMutateStatus ? (
-                      <p role="note">출입 기록을 확인할 수 없습니다. 현장 기록을 확인해 주세요.</p>
+                      sheetAction === "reconcile" ? null : <p role="note">출입 기록을 확인할 수 없습니다. 현장 기록을 확인해 주세요.</p>
                     ) : selectedPerson.inside && canMutateStatus ? (
                       <p role="note">입장 중에는 승인 대기·대기 명단 변경이나 신청 취소 전에 퇴장 처리해 주세요.</p>
                     ) : null}
-                    {selectedPerson.attendanceReview && !selectedPerson.presenceUnknown ? (
+                    {selectedPerson.attendanceReview && !selectedPerson.presenceUnknown && sheetAction !== "reconcile" ? (
                       <p role="note">현재 입장 상태와 누적 입장 기록을 함께 확인해 주세요.</p>
                     ) : null}
                   </div>

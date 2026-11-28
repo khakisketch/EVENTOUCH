@@ -95,7 +95,19 @@
 
 .actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.savedNote {
+  flex: 1;
+  min-width: 0;
+  color: var(--success);
+  font-size: var(--small);
+  font-weight: var(--fw-strong);
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 @media (max-width: 860px) {
