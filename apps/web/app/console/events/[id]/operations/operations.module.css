@@ -71,6 +71,35 @@
   white-space: nowrap;
   pointer-events: none;
 }
+/* Typed position not yet in the draft: dashed outline, no fill. */
+.mapPointPreview {
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px dashed var(--brand-hover);
+}
+.placeBox {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+}
+.placeBox legend { padding-inline: var(--s1); font-weight: var(--fw-heavy); font-size: var(--text-sm); }
+.placeFields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s3);
+  min-width: 0;
+}
+.placeField { display: grid; gap: var(--s1); min-width: 0; flex: 1 1 140px; max-width: 200px; }
+.placeField label { font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.placeField input { min-height: 44px; width: 100%; }
+.placeError { margin: 0; color: var(--danger); font-size: var(--text-sm); overflow-wrap: anywhere; word-break: keep-all; }
+.placeFields > button { align-self: flex-start; margin-top: calc(var(--text-sm) * 1.5 + var(--s1)); }
 .anchorSection {
   scroll-margin-top: 0;
 }

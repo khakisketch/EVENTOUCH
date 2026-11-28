@@ -72,7 +72,7 @@ async function main() {
       await p.setViewportSize({ width, height: width === 390 ? 844 : 900 }); await scan(`quiz-${width}`);
       await p.screenshot({ path: path.join(out, `quiz-${width}.png`), fullPage: true });
     }
-    await card.getByRole('button', { name: '응답 1 자동 비교로 복원', exact: true }).click();
+    await card.getByRole('radio', { name: '응답 1 자동 비교로 복원', exact: true }).click();
     await card.getByText('정답 0 · 오답 1 · 미채점 0', { exact: true }).waitFor(); check('automatic comparison can be restored', true);
     const response = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload.responses.find(r => r.id === 'delivery-quiz-response');
     check('retries save one manual grade, then one explicit restoration', response.gradeVersion === 2 && response.manualGrade === null);

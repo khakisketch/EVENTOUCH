@@ -894,3 +894,51 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
   .moduleSummary,
   .templateTile.templateTile { transition: none; }
 }
+
+/* Quiz manual grading: one 정답 / 오답 / 자동 segment per response. The checked
+   option is filled ink, so the current value never depends on a disabled button. */
+.gradeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  min-width: 0;
+  padding-block: var(--s2);
+}
+.gradeRow p { margin: 0; }
+.gradeSegment {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  padding: 3px;
+  background: var(--surface-muted);
+}
+.gradeOption {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  min-height: 44px;
+  padding-inline: var(--s4);
+  border-radius: var(--r-pill);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+.gradeOption input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.gradeOption:has(input:checked) { background: var(--ink); color: var(--paper); }
+.gradeOption:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.gradeOption:has(input:disabled),
+.gradeOption[data-busy] { opacity: 0.55; cursor: not-allowed; }
+.gradeOption[data-busy] { cursor: progress; }

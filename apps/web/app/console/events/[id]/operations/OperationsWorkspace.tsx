@@ -37,6 +37,7 @@ import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsOperationsC
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { boothScheduleTime } from "../../../../../lib/booth-availability";
+import { axisName, mapDescription, parseMapPercent, percentText, placementMessage, positionText, type MapAxis } from "../../../../../lib/booth-map-position";
 import { cancelledParticipantIds, deskBoardStats, processedAgo, type DeskBoardStats } from "../../../../../lib/desk-board";
 
 type Desk = { id: string; name: string | null; action: string | null; mode: string; open: boolean; nametag?: boolean };
@@ -295,6 +296,13 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
   const mapUploadGateRef = useRef(false);
   const [mapPlacing, setMapPlacing] = useState<string>("");
   const [mapDraftPoints, setMapDraftPoints] = useState<BoothMapPoint[] | null>(null);
+  // Number-entry twin of the image click: typed percents stay text until 「이 위치로 지정」.
+  const [mapInput, setMapInput] = useState({ x: "", y: "" });
+  const [mapInputErrors, setMapInputErrors] = useState<{ x?: string; y?: string }>({});
+  const [mapPlacedNotice, setMapPlacedNotice] = useState("");
+  const mapOpenerRef = useRef<HTMLButtonElement | null>(null);
+  const mapInputRefs = useRef<{ x: HTMLInputElement | null; y: HTMLInputElement | null }>({ x: null, y: null });
+  useEffect(() => { if (mapPlacing) mapInputRefs.current.x?.focus(); }, [mapPlacing]);
   const [mapImageOverride, setMapImageOverride] = useState<BoothMapDraft["image"] | null>(null);
   const [stampModePending, setStampModePending] = useState<{ mode: "SELF" | "STAFF"; expectedMode: "SELF" | "STAFF" } | null>(null);
   const [mapUnpublishPending, setMapUnpublishPending] = useState(false);
@@ -1247,6 +1255,40 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
   const mapPoints = mapDraftPoints ?? boothMap.draft?.points ?? [];
   const pointFor = (boothId: string) => mapPoints.find((point) => point.boothId === boothId) ?? null;
 
+  function commitMapPoint(boothId: string, x: number, y: number) {
+    const next = mapPoints.filter((point) => point.boothId !== boothId);
+    next.push({ boothId, x, y });
+    setMapDraftPoints(next);
+    setMapPlacing("");
+    setMapInputErrors({});
+    setMapPlacedNotice(placementMessage(boothName.get(boothId) ?? "부스", { x, y }));
+  }
+  function toggleMapPlacing(boothId: string, opener: HTMLButtonElement) {
+    if (mapPlacing === boothId) {
+      setMapPlacing("");
+      opener.focus();
+      return;
+    }
+    const point = pointFor(boothId);
+    mapOpenerRef.current = opener;
+    setMapInput({ x: point ? String(percentText(point.x)) : "", y: point ? String(percentText(point.y)) : "" });
+    setMapInputErrors({});
+    setMapPlacedNotice("");
+    setMapPlacing(boothId);
+  }
+  function applyMapInput() {
+    if (!mapPlacing || mapControlsBlocked || busy) return;
+    const x = parseMapPercent(mapInput.x, "x");
+    const y = parseMapPercent(mapInput.y, "y");
+    if (!x.ok || !y.ok) {
+      setMapInputErrors({ ...(x.ok ? {} : { x: x.message }), ...(y.ok ? {} : { y: y.message }) });
+      (x.ok ? mapInputRefs.current.y : mapInputRefs.current.x)?.focus();
+      return;
+    }
+    commitMapPoint(mapPlacing, x.value, y.value);
+    mapOpenerRef.current?.focus();
+  }
+
   // Booth-map draft edits stay local until 저장; mapDraftPoints holds the
   // working set, and each placement is normalized to 0..1 so the published
   // map scales to any board size.
@@ -1743,7 +1785,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
             <summary className={styles.presetSummary} data-disclosure-indicator="">부스 지도 · {mapStatusText}</summary>
             <div className={styles.presetBody}>
           <p className={styles.hint}>
-            배치도를 올리고, 부스를 골라 이미지를 눌러 위치를 찍습니다. 게시해야 참가자 화면에 보입니다.
+            배치도를 올리고, 부스를 골라 이미지를 누르거나 숫자를 적어 위치를 정합니다. 게시해야 참가자 화면에 보입니다.
           </p>
           {mapWarning ? <ConsoleFeedback kind="warning">{mapWarning}</ConsoleFeedback> : null}
           <div className={styles.buttonRow}>
@@ -1813,6 +1855,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
             if (!image) {
               return <ConsoleEmptyState title="아직 배치도가 없습니다" description="배치도 올리기로 시작하세요." />;
             }
+            const previewX = parseMapPercent(mapInput.x, "x");
+            const previewY = parseMapPercent(mapInput.y, "y");
+            const mapPreview = previewX.ok && previewY.ok ? { x: previewX.value, y: previewY.value } : null;
             return (
               <div className={styles.mapWrap}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1820,19 +1865,13 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
                   className={styles.mapImage}
                   src={`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(image.fileId)}`}
                   alt="부스 배치도"
+                  aria-describedby="operations-map-positions"
                   onClick={(event) => {
                     if (!mapPlacing || mapControlsBlocked) return;
                     const rect = event.currentTarget.getBoundingClientRect();
                     const x = (event.clientX - rect.left) / rect.width;
                     const y = (event.clientY - rect.top) / rect.height;
-                    const next = mapPoints.filter((point) => point.boothId !== mapPlacing);
-                    next.push({
-                      boothId: mapPlacing,
-                      x: Math.min(1, Math.max(0, x)),
-                      y: Math.min(1, Math.max(0, y)),
-                    });
-                    setMapDraftPoints(next);
-                    setMapPlacing("");
+                    commitMapPoint(mapPlacing, Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y)));
                   }}
                 />
                 {mapPoints.map((point) => {
@@ -1842,11 +1881,24 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
                       key={point.boothId}
                       className={styles.mapPoint}
                       style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}
+                      aria-hidden="true"
                     >
                       {booth?.name ?? "부스"}
                     </span>
                   );
                 })}
+                {mapPlacing && mapPreview ? (
+                  <span
+                    className={`${styles.mapPoint} ${styles.mapPointPreview}`}
+                    style={{ left: `${mapPreview.x * 100}%`, top: `${mapPreview.y * 100}%` }}
+                    aria-hidden="true"
+                  >
+                    {boothName.get(mapPlacing) ?? "부스"} (미리보기)
+                  </span>
+                ) : null}
+                <p id="operations-map-positions" className="sr-only">
+                  {mapDescription(booths.map((booth) => ({ name: booth.name, point: pointFor(booth.id) })))}
+                </p>
               </div>
             );
           })()}
@@ -1858,7 +1910,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
                   <li key={booth.id} className={uiStyles.recordRow}>
                     <div className={uiStyles.recordMain}>
                       <strong>{booth.name}</strong>
-                      <p className={uiStyles.recordMeta}>{point ? "위치 지정됨" : "위치 미지정"}</p>
+                      <p className={uiStyles.recordMeta}>{point ? `위치 지정됨 · ${positionText(point)}` : "위치 미지정"}</p>
                     </div>
                     <div className={uiStyles.recordActions}>
                       <ProductButton
@@ -1866,7 +1918,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
                         className="button button-secondary"
                         disabled={busy || mapControlsBlocked}
                         title={boothBlocked ? boothNoWriteReason : undefined}
-                        onClick={() => setMapPlacing(mapPlacing === booth.id ? "" : booth.id)}
+                        onClick={(event) => toggleMapPlacing(booth.id, event.currentTarget)}
                       >
                         {mapPlacing === booth.id ? "지정 취소" : point ? "다시 지정" : "위치 지정"}
                       </ProductButton>
@@ -1877,10 +1929,52 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
             </ul>
           ) : null}
           {mapPlacing ? (
-            <p className="notice" role="status">
-              {boothName.get(mapPlacing) ?? "부스"} 위치를 이미지에서 눌러 지정하세요.
-            </p>
+            <fieldset className={styles.placeBox}>
+              <legend>{boothName.get(mapPlacing) ?? "부스"} 위치</legend>
+              <p id="operations-map-place-hint" className={styles.hint}>
+                이미지를 누르거나 숫자를 입력하세요. 왼쪽 위가 0, 오른쪽 아래가 100입니다.
+              </p>
+              <div className={styles.placeFields}>
+                {(["x", "y"] as MapAxis[]).map((axis) => (
+                  <div key={axis} className={styles.placeField}>
+                    <label htmlFor={`operations-map-${axis}`}>{axisName(axis)} (0~100%)</label>
+                    <input
+                      id={`operations-map-${axis}`}
+                      ref={(node) => { mapInputRefs.current[axis] = node; }}
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={mapInput[axis]}
+                      disabled={busy || mapControlsBlocked}
+                      aria-invalid={mapInputErrors[axis] ? true : undefined}
+                      aria-describedby={mapInputErrors[axis] ? `operations-map-${axis}-error operations-map-place-hint` : "operations-map-place-hint"}
+                      onChange={(event) => {
+                        setMapInput((current) => ({ ...current, [axis]: event.target.value }));
+                        setMapInputErrors((current) => ({ ...current, [axis]: undefined }));
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                        event.preventDefault();
+                        applyMapInput();
+                      }}
+                    />
+                    {mapInputErrors[axis] ? <p id={`operations-map-${axis}-error`} className={styles.placeError}>{mapInputErrors[axis]}</p> : null}
+                  </div>
+                ))}
+                <ProductButton
+                  type="button"
+                  variant="secondary"
+                  disabled={busy || mapControlsBlocked}
+                  title={boothBlocked ? boothNoWriteReason : undefined}
+                  onClick={applyMapInput}
+                >
+                  이 위치로 지정
+                </ProductButton>
+              </div>
+              <p className={styles.hint}>숫자를 바꾸면 지도에 점선 미리보기가 움직입니다. 「이 위치로 지정」을 눌러야 초안에 들어갑니다.</p>
+            </fieldset>
           ) : null}
+          <p role="status" className={mapPlacedNotice ? "notice" : "sr-only"}>{mapPlacedNotice}</p>
           {boothMap.published ? (
             <p className={styles.hint}>
               게시본 v{boothMap.published.version} · {boothMap.published.points.length}개 위치
