@@ -35,7 +35,7 @@ export default function LoginHistory() {
         {signin ? <ProductLink href="/login">로그인 후 확인</ProductLink> : null}
         {history?.enabled === false ? <p className="auth-help">이 환경에서는 로그인 기록 수집이 꺼져 있습니다.</p> : null}
         {history?.enabled ? <>
-          <p className="auth-help">최근 {history.retentionDays}일 이내의 로그인 중 최신 20건입니다.</p>
+          <p className="auth-help">{typeof history.retentionDays === "number" ? `최근 ${history.retentionDays}일 이내의 로그인 중 ` : ""}최신 20건입니다.</p>
           {history.entries.length ? <ol>{history.entries.map((entry, index) => <li key={`${entry.at}-${index}`}><time dateTime={entry.at}>{new Date(entry.at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</time></li>)}</ol> : <p>보관 중인 로그인 기록이 없습니다.</p>}
         </> : null}
       </div>

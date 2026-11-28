@@ -35,7 +35,7 @@ test("the name is a title input with an address line; the removed progress forma
   // form under a click on the fold's summary; the shown code is the sent one.
   assert.match(dialog, /const addressSlug = slug \|\| \(name\.trim\(\) \? suggestedSlug\(name, fallbackSlugRef\.current\) : ""\)/u);
   assert.match(dialog, /slug \|\| generatedSlugRef\.current \|\| suggestedSlug\(name, fallbackSlugRef\.current\)/u);
-  assert.match(dialog, /같은 이름의 행사가 있어요/u);
+  assert.match(dialog, /같은 이름의 행사가 있습니다/u);
   assert.doesNotMatch(dialog, /create-format|EVENT_FORMAT_CHOICES|진행 형태|setFormat/u, "the dead setting is not offered or sent");
 });
 
@@ -54,10 +54,10 @@ test("chips only shortcut values the form already holds", () => {
 test("guidance appears while typing and never blocks the write", () => {
   assert.match(dialog, /const timeOrderWrong = Boolean\(start && end && start >= end\)/u);
   assert.match(dialog, /종료 시간은 시작 시간보다 늦어야 합니다\./u, "same wording as the server rule");
-  assert.match(dialog, /날짜가 원본과 같고 이미 지났어요\. 새 행사 날짜로 바꾸세요\./u);
-  assert.match(dialog, /이미 지난 날짜예요\./u);
+  assert.match(dialog, /날짜가 원본과 같고 이미 지났습니다\. 새 행사 날짜로 바꾸세요\./u);
+  assert.match(dialog, /이미 지난 날짜입니다\./u);
   assert.match(dialog, /durationLabel\(start, end\)/u);
-  assert.match(dialog, /아직 등록된 고객사가 없어요/u, "an empty customer list offers registration instead of an empty select");
+  assert.match(dialog, /아직 등록된 고객사가 없습니다/u, "an empty customer list offers registration instead of an empty select");
   assert.doesNotMatch(dialog, /disabled=\{[^}]*timeOrderWrong/u, "the wrong-order notice does not disable submit; the server decides");
 });
 

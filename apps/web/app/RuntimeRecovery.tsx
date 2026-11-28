@@ -6,10 +6,12 @@ import { useEffect, useRef, useState } from "react";
 import { isChunkLoadingError } from "../lib/runtime-recovery";
 import styles from "./runtime-recovery.module.css";
 
-export default function RuntimeRecovery({ error, retry, standalone = false, title, message, back }: {
+export default function RuntimeRecovery({ error, retry, standalone = false, landmark = "main", title, message, back }: {
   error: unknown;
   retry?: () => void;
   standalone?: boolean;
+  // "region" renders inside a shell that already owns <main id="main-content">.
+  landmark?: "main" | "region";
   title?: string;
   message?: string;
   back?: { href: string; label: string };
@@ -50,8 +52,8 @@ export default function RuntimeRecovery({ error, retry, standalone = false, titl
     window.location.reload();
   }
 
-  return (
-    <main id="main-content" className={styles.shell} tabIndex={-1}>
+  const content = (
+    <>
       <h1 ref={headingRef} tabIndex={-1} className={styles.heading}>
         {chunkFailed ? "화면 파일을 불러오지 못했습니다" : title ?? "화면을 불러오다 문제가 생겼습니다"}
       </h1>
@@ -73,6 +75,10 @@ export default function RuntimeRecovery({ error, retry, standalone = false, titl
         </ProductButton>
         <a className={styles.returnLink} href={back?.href ?? "/"}>{back?.label ?? "처음으로"}</a>
       </div>
-    </main>
+    </>
   );
+
+  return landmark === "region"
+    ? <section className={styles.shell} tabIndex={-1}>{content}</section>
+    : <main id="main-content" className={styles.shell} tabIndex={-1}>{content}</main>;
 }

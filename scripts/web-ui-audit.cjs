@@ -162,9 +162,9 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     const guest = await pub.newPage(); guest.on('pageerror', error => errors.push(error.message));
     await guest.goto(`${f.baseUrl}/login`, { waitUntil: 'networkidle' });
     await guest.locator('#login-password').fill('local-only-password');
-    const show = guest.getByRole('button', { name: '보기', exact: true }); await show.click();
+    const show = guest.getByRole('button', { name: '비밀번호 보기', exact: true }); await show.click();
     check('password visibility keeps the typed value', await guest.locator('#login-password').getAttribute('type') === 'text' && await guest.locator('#login-password').inputValue() === 'local-only-password');
-    await guest.getByRole('button', { name: '숨기기', exact: true }).click();
+    await show.click();
     check('password returns to masked mode', await guest.locator('#login-password').getAttribute('type') === 'password');
     const workspace = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
     const person = workspace.participants.find(p => p.status === 'APPROVED');

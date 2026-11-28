@@ -73,7 +73,7 @@ async function main() {
     await analysis.locator('summary').filter({ hasText: '그룹·부스·프로그램별 상세 집계' }).click();
     const text = await analysis.innerText();
     assert.match(text, /부스.*확인할 수 없/);
-    assert.match(text, /참여 콘텐츠.*확인할 수 없/);
+    assert.match(text, /참여 이벤트.*확인할 수 없/);
     assert.match(text, /사진.*확인할 수 없/);
     assert.doesNotMatch(text, /승인 사진 0건|부스 데이터가 없습니다|참여 기록이 없습니다/);
     await page.evaluate(axe);

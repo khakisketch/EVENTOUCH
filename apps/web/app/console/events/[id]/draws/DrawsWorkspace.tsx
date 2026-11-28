@@ -18,7 +18,7 @@ import { MinusIcon, PlusIcon } from "../../../console-ui/ConsoleIcons";
 import { Switch } from "@astryxdesign/core/Switch";
 import ProgramTypeIcon from "../programs/ProgramIcons";
 import StagePreview, { type StageScene } from "./StagePreview";
-import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
+import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
@@ -86,7 +86,7 @@ type RewardRecord = {
 
 type WorkspaceState =
   | { kind: "loading" }
-  | { kind: "failed"; message: string }
+  | { kind: "failed"; message: string; reason?: ConsoleStateReason }
   | {
       kind: "ready";
       closeSnapshot: CloseSnapshot;
@@ -474,7 +474,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
       if (!event || !workspace) {
         if (silent && (pendingOperationRef.current || pendingDraw)) { setOperationRecoveryError("최신 결과를 불러오지 못했습니다. 행사 접근 권한을 확인하세요."); return false; }
         if (preserveFailure) return false;
-        setState({ kind: "failed", message: "행사를 찾을 수 없습니다." });
+        setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" });
         return;
       }
       const clientName = Array.isArray(bootstrap.clients)
@@ -1579,7 +1579,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   if (state.kind === "loading" || (state.kind === "ready" && loadedDrawEventRef.current !== eventId)) {
     return (
       <ConsolePage pageId="draws" eventId={eventId}>
-        <ConsoleStatePanel kind="loading" shape="list" message="추첨·투표 정보를 불러오고 있습니다." onRetry={() => load()} />
+        <ConsoleStatePanel kind="loading" shape="list" message="추첨·투표 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
@@ -1589,6 +1589,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
         <ConsoleStatePanel
           kind="failed"
           message={state.message}
+          reason={state.reason}
           onRetry={() => load()}
         />
       </ConsolePage>

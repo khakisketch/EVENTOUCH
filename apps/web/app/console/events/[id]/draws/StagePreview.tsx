@@ -58,15 +58,15 @@ export default function StagePreview({ scene, label, event }: { scene: StageScen
           ))}
         </Phone>
       ) : scene.kind === "roulette" ? (
-        <Phone title="모바일 룰렛" event={event} action="돌리기">
+        <Phone title="룰렛 이벤트" event={event} action="START">
           <div className={styles.wheel} />
           {scene.prizes.slice(0, 3).map((prize) => (
             <div className={styles.phonePrize} key={prize.label}><b>{prize.label}</b><span>{prize.left}</span></div>
           ))}
         </Phone>
       ) : (
-        <Phone title="내 럭키번호" event={event} action="내 QR 보기">
-          <p>추첨에 쓰이는 내 번호</p>
+        <Phone title="럭키 티켓" event={event} action="럭키번호 발급">
+          <p>럭키드로우 번호</p>
           <div className={styles.phoneDigits}>{Array.from({ length: scene.digits }, (_, index) => <i key={index}>—</i>)}</div>
           <p>입장하면 발급됩니다</p>
         </Phone>

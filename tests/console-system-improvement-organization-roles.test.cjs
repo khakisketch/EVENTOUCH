@@ -101,7 +101,7 @@ test('a committed self change locks drift immediately and defers to the central 
   assert.match(role, /void refreshOperatorContext\(\)/, 'the lock engages immediately on the known commit');
   assert.match(
     role,
-    /위의 조직 문맥 안내에서 현재 역할을 확인/,
+    /위의 작업 중인 조직 안내에서 현재 역할을 확인/,
     'the departed panel points above at the central banner instead of its own button'
   );
   assert.doesNotMatch(role, /현재 역할 다시 확인/, 'no in-panel retry button that a lock could strand');

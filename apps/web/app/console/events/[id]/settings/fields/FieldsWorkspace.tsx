@@ -232,7 +232,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
     setDeleteId(null);
     void execute({ eventId, command: "field.delete", commandId: commandId(), payload: { id, expectedOrder, expectedFormVersion: state.formVersion } }, false);
   }
-  if (state.kind === "loading" || (state.kind === "ready" && loadedIdRef.current !== eventId)) return <ConsolePage pageId="settings" title="신청 항목" eventId={eventId}><ConsoleStatePanel kind="loading" shape="form" message="신청 항목을 불러오고 있습니다." onRetry={() => void load()} /></ConsolePage>;
+  if (state.kind === "loading" || (state.kind === "ready" && loadedIdRef.current !== eventId)) return <ConsolePage pageId="settings" title="신청 항목" eventId={eventId}><ConsoleStatePanel kind="loading" shape="form" message="신청 항목을 불러오고 있습니다." /></ConsolePage>;
   if (state.kind === "failed") return <ConsolePage pageId="settings" title="신청 항목" eventId={eventId}><ConsoleStatePanel kind="failed" message={state.message} onRetry={() => void load()} /></ConsolePage>;
   const writable = state.canWrite && !state.archived;
   const latestField = draft?.existing ? state.fields.find((field) => field.id === draft.id) : null;
@@ -268,7 +268,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
         <nav className={styles.actions} aria-label="처리 결과 작업">
           <ProductButton type="button" className="button button-secondary" disabled={busy || operator.changed || abandon} onClick={() => void check()}>서버 처리 확인</ProductButton>
           <ProductButton type="button" className="button button-secondary" disabled={busy || operator.changed || abandon || !writable} onClick={() => void execute(pending, true)}>같은 요청 다시 시도</ProductButton>
-          <ProductButton type="button" className="button button-secondary" disabled={busy || abandon} onClick={() => setAbandon(true)}>확인 전 그만두기</ProductButton>
+          <ProductButton type="button" variant="ghost" disabled={busy || abandon} onClick={() => setAbandon(true)}>확인 전 그만두기</ProductButton>
         </nav>
         {abandon ? <ConsoleConfirm summary="이미 반영된 항목 변경은 취소되지 않습니다. 확인을 그만두고 최신 항목을 확인할까요?" confirmLabel="확인 그만두기" onConfirm={() => {
           const attempt = pendingRef.current; if (!attempt) return;
@@ -315,9 +315,9 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
               {draft.existing && !["name", "phone"].includes(draft.id) ? <ProductButton type="button" variant="destructive" disabled={writeLocked || !writable} onClick={() => setDeleteId(draft.id)}>이 항목 제외</ProductButton> : <p className={styles.actionSpacer} aria-hidden="true" />}
               <nav className={styles.actions} aria-label="항목 편집 작업"><ProductButton type="button" variant="ghost" disabled={locked} onClick={() => { if (dirty) setCancelDraft(true); else { setDraft(null); setConflict(false); } }}>취소</ProductButton><ProductButton type="submit" variant="primary" disabled={writeLocked || !writable}>항목 저장</ProductButton></nav>
             </footer>
-            {cancelDraft ? <ConsoleConfirm summary="작성 중인 항목 내용이 사라집니다. 취소할까요?" confirmLabel="작성 취소" onConfirm={() => { setDraft(null); setCancelDraft(false); setError(null); setConflict(false); }} onCancel={() => setCancelDraft(false)} /> : null}
+            {cancelDraft ? <ConsoleConfirm summary="작성 중인 항목 내용이 사라집니다. 취소할까요?" confirmLabel="작성 취소" tone="danger" onConfirm={() => { setDraft(null); setCancelDraft(false); setError(null); setConflict(false); }} onCancel={() => setCancelDraft(false)} /> : null}
           </ValidatedForm> : null}
-          {deleteId ? <ConsoleConfirm summary={`“${state.fields.find((field) => field.id === deleteId)?.label || "선택 항목"}”을 초안에서 제외할까요? 기존 답변은 바로 삭제되지 않으며 게시 후 신청 화면과 내보내기에서 빠질 수 있습니다.`} confirmLabel="항목 제외" busy={busy} onConfirm={() => remove(deleteId)} onCancel={() => setDeleteId(null)} /> : null}
+          {deleteId ? <ConsoleConfirm summary={`“${state.fields.find((field) => field.id === deleteId)?.label || "선택 항목"}”을 초안에서 제외할까요? 기존 답변은 바로 삭제되지 않으며 게시 후 신청 화면과 내보내기에서 빠질 수 있습니다.`} confirmLabel="항목 제외" tone="danger" busy={busy} onConfirm={() => remove(deleteId)} onCancel={() => setDeleteId(null)} /> : null}
         </section>
         <FieldsPhonePreview eventName={state.name} activeId={draft?.id ?? null}
           publishedFields={state.publishedFields} draftFields={draftPreviewFields}

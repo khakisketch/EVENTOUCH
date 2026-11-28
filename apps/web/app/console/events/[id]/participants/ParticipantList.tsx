@@ -28,7 +28,7 @@ import {
 import ConsoleSection from "../../../console-ui/ConsoleSection";
 import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
 import NameTagPrint, { type NameTagIdentity } from "../../../../ui/NameTagPrint";
-import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
+import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleChoiceGroup from "../../../console-ui/ConsoleChoiceGroup";
 import uiStyles from "../../../console-ui/console-ui.module.css";
@@ -105,7 +105,7 @@ type GroupConflict = { before: GroupPerson[]; latest: GroupPerson[] | null; grou
 
 type ListState =
   | { kind: "loading" }
-  | { kind: "failed"; message: string }
+  | { kind: "failed"; message: string; reason?: ConsoleStateReason }
   | {
       kind: "ready";
       closeSnapshot: CloseSnapshot;
@@ -842,12 +842,12 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
         }
         // A scoped 403/404 means the event is outside this identity's
         // readable scope (revoked assignment, wrong org), not a transient
-        // failure: name the permission problem instead of promising that a
-        // blind retry will fix it. The retry stays as an explicit path in
-        // case access was granted meanwhile.
-        setState({ kind: "failed", message: bootRes.status === 404 || bootRes.status === 403
-          ? "행사를 찾을 수 없거나 접근 권한이 없습니다."
-          : "참가자 목록을 불러오지 못했습니다." });
+        // failure. The reason travels with the state so the panel offers the
+        // event list instead of a retry that cannot succeed.
+        const gone = bootRes.status === 404 || bootRes.status === 403;
+        setState(gone
+          ? { kind: "failed", message: "행사를 찾을 수 없거나 접근 권한이 없습니다.", reason: bootRes.status === 404 ? "notFound" : "forbidden" }
+          : { kind: "failed", message: "참가자 목록을 불러오지 못했습니다.", reason: "error" });
         return false;
       }
       const role = typeof me.user.role === "string" ? me.user.role : "";
@@ -874,7 +874,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           )
         : undefined;
       if (!event || !bootstrap.workspaces?.[eventId]) {
-        setState({ kind: "failed", message: "행사를 찾을 수 없거나 접근 권한이 없습니다." });
+        setState({ kind: "failed", message: "행사를 찾을 수 없거나 접근 권한이 없습니다.", reason: "forbidden" });
         return false;
       }
       const eventSlug = typeof event.slug === "string" ? event.slug : "";
@@ -1421,7 +1421,6 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
         <ConsoleStatePanel
           kind="loading" shape="list"
           message="참가자 목록을 불러오고 있습니다."
-          onRetry={() => { void load(); }}
         />
       </ConsolePage>
     );
@@ -1433,6 +1432,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
         <ConsoleStatePanel
           kind="failed"
           message={state.message}
+          reason={state.reason}
           onRetry={() => { void load(); }}
         />
       </ConsolePage>
@@ -2090,11 +2090,11 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
               <details className={styles.rosterUtilities} ref={rosterUtilitiesRef}>
                 <summary aria-label="내보내기·가져오기"><span className={styles.summaryDesktop}><DownloadIcon /><span className={styles.longAction}>내보내기</span><span className={styles.shortAction} aria-hidden="true">내보내기</span></span><span className={styles.summaryMore} aria-hidden="true"><MoreIcon /></span></summary>
                 <div className={styles.utilityMenu}>
-              <ProductButton type="button" className="button button-secondary" aria-label={`엑셀 내보내기 · 검색·필터 결과 ${visiblePeople.length}명`} aria-describedby={state.exportIssue ? "roster-export-unavailable" : undefined} title={`검색·필터 결과 ${visiblePeople.length}명을 현재 정렬 순서로 내보냅니다.`} disabled={exporting || rosterUnavailable || Boolean(state.exportIssue)} onClick={() => void exportXlsx()} icon={<DownloadIcon />}>
+              <ProductButton type="button" variant="ghost" aria-label={`엑셀 내보내기 · 검색·필터 결과 ${visiblePeople.length}명`} aria-describedby={state.exportIssue ? "roster-export-unavailable" : undefined} title={`검색·필터 결과 ${visiblePeople.length}명을 현재 정렬 순서로 내보냅니다.`} disabled={exporting || rosterUnavailable || Boolean(state.exportIssue)} onClick={() => void exportXlsx()} icon={<DownloadIcon />}>
 
                 {exporting ? "엑셀 준비 중…" : "엑셀 내보내기"}
               </ProductButton>
-              <ProductButton type="button" className="button button-secondary" aria-label={`CSV 내보내기 · 검색·필터 결과 ${visiblePeople.length}명`} aria-describedby={state.exportIssue ? "roster-export-unavailable" : undefined} title={`검색·필터 결과 ${visiblePeople.length}명을 현재 정렬 순서로 내보냅니다.`} disabled={rosterUnavailable || Boolean(state.exportIssue)} onClick={exportCsv} icon={<DownloadIcon />}>
+              <ProductButton type="button" variant="ghost" aria-label={`CSV 내보내기 · 검색·필터 결과 ${visiblePeople.length}명`} aria-describedby={state.exportIssue ? "roster-export-unavailable" : undefined} title={`검색·필터 결과 ${visiblePeople.length}명을 현재 정렬 순서로 내보냅니다.`} disabled={rosterUnavailable || Boolean(state.exportIssue)} onClick={exportCsv} icon={<DownloadIcon />}>
 
                 CSV 내보내기
               </ProductButton>
@@ -2677,6 +2677,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                       <ConsoleConfirm
                         summary={`${cancelConfirm.name}님의 신청을 취소하면 발급된 티켓은 무효화됩니다. ${selectedPerson.ticketReview === "cancelled" ? "취소 기록을 확인하기 전에는 다시 승인할 수 없습니다." : "되돌리려면 다시 승인해야 합니다."}`}
                         confirmLabel="신청 취소하기"
+                        tone="danger"
                         cancelLabel="돌아가기"
                         busy={savingId === selectedPerson.id}
                         onConfirm={() => {
@@ -2773,7 +2774,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
               </ProductButton>
               {state.intakeOpen
                 ? <ProductButton type="button" variant="ghost" onClick={copyRegistrationLink} icon={<CopyIcon />}>참가 신청 링크 복사</ProductButton>
-                : <small className={styles.emptyNote}>접수를 열면 참가 신청 링크를 쓸 수 있어요.</small>}
+                : <small className={styles.emptyNote}>접수를 열면 참가 신청 링크를 쓸 수 있습니다.</small>}
             </span>
           ) : undefined}
         />
@@ -2810,7 +2811,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           canClose={() => !addBusy}
           footer={
             <ConsoleFormActions>
-              <ProductButton type="button" className="button button-secondary" disabled={addBusy} onClick={() => { setAddOpen(false); setAddError(null); setReuseFrom(null); }}>
+              <ProductButton type="button" variant="ghost" disabled={addBusy} onClick={() => { setAddOpen(false); setAddError(null); setReuseFrom(null); }}>
                 {addUnconfirmed ? "닫기" : "취소"}
               </ProductButton>
               <ProductButton type="submit" form="participant-add-form" className="button button-primary" disabled={addBusy || !addDraft.name.trim() || !addDraft.phone.trim()}>
@@ -2868,7 +2869,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
               hint="사전 등록은 이름이 이미 정해진 명단, 현장 등록은 당일 현장에서 추가하는 참가자입니다." />
             </fieldset>
             {!addDraft.name.trim() || !addDraft.phone.trim() ? (
-              <p className={styles.addHint} role="status">{!addDraft.name.trim() ? "이름을 입력하면 등록할 수 있어요." : "연락처를 입력하면 등록할 수 있어요."}</p>
+              <p className={styles.addHint} role="status">{!addDraft.name.trim() ? "이름을 입력하면 등록할 수 있습니다." : "연락처를 입력하면 등록할 수 있습니다."}</p>
             ) : null}
             {addError ? <ConsoleFeedback kind="error">{addError.message}{existingForAdd ? <>{" "}이미 등록된 사람은 {existingForAdd.name} ({maskPhone(existingForAdd.phone)})입니다.{" "}
               <ProductButton type="button" variant="ghost" onClick={() => { setAddOpen(false); setAddError(null); setReuseFrom(null); inspectorReturnFocusRef.current = null; setToolsOpenId(existingForAdd.id); }}>보기</ProductButton></> : null}</ConsoleFeedback> : null}
@@ -2890,7 +2891,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           canClose={canCloseGroupDialog}
           footer={
             <ConsoleFormActions>
-              <ProductButton type="button" className="button button-secondary" disabled={groupBusy} onClick={() => { if (canCloseGroupDialog()) closeGroupDialog(); }}>
+              <ProductButton type="button" variant="ghost" disabled={groupBusy} onClick={() => { if (canCloseGroupDialog()) closeGroupDialog(); }}>
                 {groupUncertain ? "닫기" : "취소"}
               </ProductButton>
               <ProductButton type="submit" form="group-assign-form" className="button button-primary" disabled={groupBusy || Boolean(groupConflict) || !groupDraft}>
@@ -2943,7 +2944,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           canClose={canCloseRewardDialog}
           footer={
             <ConsoleFormActions>
-              <ProductButton type="button" className="button button-secondary" disabled={rewardBusy} onClick={() => { if (canCloseRewardDialog()) closeRewardDialog(); }}>
+              <ProductButton type="button" variant="ghost" disabled={rewardBusy} onClick={() => { if (canCloseRewardDialog()) closeRewardDialog(); }}>
                 {rewardUncertain ? "닫기" : "취소"}
               </ProductButton>
               <ProductButton type="submit" form="reward-create-form" className="button button-primary" disabled={rewardBusy || !rewardDraft.name.trim()}>
@@ -2976,9 +2977,9 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                 onChange={(event) => setRewardDraft({ ...rewardDraft, method: event.target.value })}
               >
                 <option value="ONSITE">현장 수령</option>
-                <option value="GIFT">기프티콘 (모의 코드)</option>
+                <option value="GIFT">기프티콘 (모의)</option>
               </select>
-              <p className="landing-note">기프티콘은 v1 제외 항목이라 모의 코드만 발급됩니다.</p>
+              <p className="landing-note">기프티콘 연동 전이라 실제 기프티콘이 아닌 모의 코드만 발급됩니다.</p>
             </div>
             {rewardError && !rewardError.field ? <ConsoleFeedback kind="error">{rewardError.message}</ConsoleFeedback> : null}
           </ValidatedForm>

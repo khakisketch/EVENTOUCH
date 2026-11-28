@@ -33,7 +33,7 @@ import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
 import { CalendarIcon, MessageIcon, UsersIcon } from "../../../admin-icons";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
 import CountTabs from "../../../console-ui/CountTabs";
-import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
+import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
 import { hasValidScheduledInstant, isOverdueManualMessage, messageNeedsAttention } from "../../../../../lib/message-attention";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
@@ -134,7 +134,7 @@ type ReadyState = {
 type RecipientChange = { id: string; name: string; currentName: string | null; identityPhone: string; reasons: string[]; beforeStatus: string | null; afterStatus: string | null; beforeGroup: string | null; afterGroup: string | null; beforePhone: string | null; afterPhone: string | null };
 type ChangeDetails = { available: boolean; changes: RecipientChange[] };
 type MessageSchedule = { observedAt: string; autoConfigured: boolean; eligibleForAuto: boolean; workerStarted: boolean; lastAttemptAt: string; lastResult: string; blocked: Array<{ id: string; reason: string; missing: number }> };
-type WorkspaceState = { kind: "loading" } | { kind: "failed"; message: string } | ReadyState;
+type WorkspaceState = { kind: "loading" } | { kind: "failed"; message: string; reason?: ConsoleStateReason } | ReadyState;
 type TemplateDraft = {
   id: string;
   name: string;
@@ -1541,7 +1541,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       if (!event || !workspace) {
         if (recheckRecipients) return false;
         if (silent && pendingTemplateRef.current) { setTemplateError("최신 템플릿을 불러오지 못했습니다. 행사 접근 권한을 확인하세요."); return false; }
-        setState({ kind: "failed", message: "행사를 찾을 수 없습니다." });
+        setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" });
         return false;
       }
       const clients = Array.isArray(bootstrap.clients) ? bootstrap.clients : [];
@@ -3063,7 +3063,6 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
         <ConsoleStatePanel
           kind="loading" shape="list"
           message="메시지 정보를 불러오고 있습니다."
-          onRetry={() => { void refresh(); }}
         />
       </ConsolePage>
     );
@@ -3075,6 +3074,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
         <ConsoleStatePanel
           kind="failed"
           message={state.message}
+          reason={state.reason}
           onRetry={() => { void refresh(); }}
         />
       </ConsolePage>
@@ -4231,10 +4231,10 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
             {visibleCampaigns.length ? (
               <>
               <div className={styles.historyScroll}>
-              <table className={styles.historyTable}>
+              <table role="table" className={styles.historyTable}>
                 <caption className="sr-only">발송 기록 비교. 제목, 채널, 대상, 요청·예약 시각, 상태와 작업.</caption>
-                <thead><tr><th scope="col">발송 제목</th><th scope="col">채널</th><th scope="col">대상</th><th scope="col">요청·예약</th><th scope="col">상태</th><th scope="col">작업</th></tr></thead>
-                <tbody ref={historyListRef}>
+                <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">발송 제목</th><th role="columnheader" scope="col">채널</th><th role="columnheader" scope="col">대상</th><th role="columnheader" scope="col">요청·예약</th><th role="columnheader" scope="col">상태</th><th role="columnheader" scope="col">작업</th></tr></thead>
+                <tbody role="rowgroup" ref={historyListRef}>
                 {shownCampaigns.map((campaign) => {
                   const due = hasValidScheduledInstant(campaign.scheduled) && Date.parse(campaign.scheduled) <= nowMs;
                   const overdue = campaign.status === "SCHEDULED" && isOverdue(campaign, nowMs);
@@ -4254,16 +4254,16 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                   const detailOpen = expandedCampaignId === campaign.id || historyPending?.id === campaign.id || reloadPending?.id === campaign.id;
                   return (
                     <Fragment key={campaign.id}>
-                    <tr id={`campaign-${campaign.id}`} tabIndex={-1} data-history-row>
-                          <td className={styles.historyIdentity}><h3>{campaign.title}</h3>
+                    <tr role="row" id={`campaign-${campaign.id}`} tabIndex={-1} data-history-row>
+                          <td role="cell" className={styles.historyIdentity}><h3>{campaign.title}</h3>
                             {campaign.simulate && !["SIMULATED", "SCHEDULED"].includes(campaign.status) ? <small>모의 · 실제 전달 없음</small> : null}
                           </td>
-                          <td className={styles.historyChannel} data-history-channel><span className={styles.mobileCellLabel}>채널 </span><span className={styles.channelChip}><MessageIcon />{channelLabel(campaign.channel)}</span></td>
-                          <td className={styles.historyCount} data-history-count><span className={styles.mobileCellLabel}>대상 </span><span className={styles.countChip}><UsersIcon />{campaign.recipientIds.length}명</span></td>
-                          <td className={styles.historyTime} data-history-time><span><span className={styles.mobileCellLabel}>요청 </span><time dateTime={campaign.at || undefined}>{formatDate(campaign.at)}</time></span>
+                          <td role="cell" className={styles.historyChannel} data-history-channel><span className={styles.mobileCellLabel}>채널 </span><span className={styles.channelChip}><MessageIcon />{channelLabel(campaign.channel)}</span></td>
+                          <td role="cell" className={styles.historyCount} data-history-count><span className={styles.mobileCellLabel}>대상 </span><span className={styles.countChip}><UsersIcon />{campaign.recipientIds.length}명</span></td>
+                          <td role="cell" className={styles.historyTime} data-history-time><span><span className={styles.mobileCellLabel}>요청 </span><time dateTime={campaign.at || undefined}>{formatDate(campaign.at)}</time></span>
                             {campaign.scheduled || campaign.status === "SCHEDULED" ? <small>예약 {formatSavedSchedule(campaign.scheduled)}</small> : null}
                           </td>
-                          <td className={styles.historyStatus} data-history-status>
+                          <td role="cell" className={styles.historyStatus} data-history-status>
                             <StatusPill tone={resultMatchUnconfirmed ? "wait" : statusTone(campaign.status)}>
                               {campaign.submissionUnconfirmed ? "공급사 접수 미확인" : resultMatchUnconfirmed ? "수신자 결과 확인 필요" : campaign.status === "SENT" && campaign.providerKind !== "solapi" ? "발송 기록 · 전달 근거 미확인" : messageStatusLabel(campaign.status)}
                             </StatusPill>
@@ -4284,7 +4284,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                             {campaign.status === "SENDING" && campaign.recipientChangeCount > 0 ? <StatusPill tone="wait">수신자 변경 · 재제출 중단</StatusPill> : null}
                             {retryAmbiguous || syncAmbiguous || cancelAmbiguous ? <StatusPill tone="wait">이전 작업 처리 확인 필요</StatusPill> : null}
                           </td>
-                          <td className={styles.historyActionCell}><div className={styles.campaignActions}>
+                          <td role="cell" className={styles.historyActionCell}><div className={styles.campaignActions}>
                             {canExecute ? (
                               <ProductButton type="button" variant="secondary" disabled={busyAction !== null || messagesLocked || otherHistoryReceipt || syncAmbiguous || cancelAmbiguous || (Boolean(blocked) && !retryAmbiguous)} aria-describedby={blocked ? `campaign-blocked-${campaign.id}` : undefined} title={messagesLocked ? messagesLockReason : blocked && !retryAmbiguous ? "상세에서 사유를 확인하고 해결한 뒤 상태를 새로고침하세요." : undefined} onClick={() => { setReloadPending(null); setHistoryPending({ id: campaign.id, kind: "execute" }); }}>
                                 {busyAction === `retry:${campaign.id}` ? "실행 중…" : retryAmbiguous ? "같은 요청 다시 시도" : "발송 실행"}
@@ -4313,8 +4313,8 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                           </div>
                           </td>
                     </tr>
-                    <tr id={`campaign-detail-${campaign.id}`} hidden={!detailOpen} className={styles.historyDetailRow}>
-                      <td colSpan={6}><div className={styles.campaignCard}>
+                    <tr role="row" id={`campaign-detail-${campaign.id}`} hidden={!detailOpen} className={styles.historyDetailRow}>
+                      <td role="cell" colSpan={6}><div className={styles.campaignCard}>
                         {historyPending?.id === campaign.id ? (
                           <ConsoleConfirm
                             summary={confirmLines(

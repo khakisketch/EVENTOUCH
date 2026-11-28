@@ -15,7 +15,7 @@ import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
-import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
+import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
@@ -96,7 +96,7 @@ export type Post = { id: string; body: string; status: string; at: string; name:
 
 type WorkspaceState =
   | { kind: "loading" }
-  | { kind: "failed"; message: string }
+  | { kind: "failed"; message: string; reason?: ConsoleStateReason }
   | {
       kind: "ready";
       closeSnapshot: CloseSnapshot;
@@ -606,7 +606,7 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
       setHandoffNotice(moduleId ? "선택한 참여 응답으로 이동했습니다. 확인 후 원래 업무 화면으로 돌아갈 수 있습니다." : "이 검토 조건에 맞는 항목이 없습니다. 최신 목록에서 확인할 항목을 선택하세요.");
     } else if (handoff.kind === "module") {
       const at = state.modules.findIndex(module => module.id === handoff.id);
-      if (at < 0) { setHandoffNotice("요청한 참여 콘텐츠를 찾을 수 없습니다. 최신 목록에서 다시 선택하세요."); return; }
+      if (at < 0) { setHandoffNotice("요청한 참여 이벤트를 찾을 수 없습니다. 최신 목록에서 다시 선택하세요."); return; }
       setProgramQuery(""); setProgramStatusFilter("");
       setModuleLimit(Number.MAX_SAFE_INTEGER);
       handoffFocusRef.current = handoff.id;
@@ -694,7 +694,7 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
       if (activeProgramEventRef.current !== requestEventId) return false;
       if (!meRes.ok || !bootRes.ok || !me?.user || !bootstrap) {
         if (silent && pendingOperationRef.current) { setOperationError("최신 콘텐츠를 불러오지 못했습니다. 잠시 후 다시 확인하세요."); return false; }
-        setState({ kind: "failed", message: "참여 콘텐츠 정보를 불러오지 못했습니다." });
+        setState({ kind: "failed", message: "참여 이벤트 정보를 불러오지 못했습니다." });
         return false;
       }
       const role = typeof me.user.role === "string" ? me.user.role : "";
@@ -731,7 +731,7 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
       const workspace = asRecord(bootstrap.workspaces?.[eventId]);
       if (!event || !workspace) {
         if (silent && pendingOperationRef.current) { setOperationError("최신 콘텐츠를 불러오지 못했습니다. 행사 접근 권한을 확인하세요."); return false; }
-        setState({ kind: "failed", message: "행사를 찾을 수 없습니다." });
+        setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" });
         return false;
       }
       const clientName = Array.isArray(bootstrap.clients)
@@ -1688,7 +1688,7 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
   if (state.kind === "loading" || (state.kind === "ready" && loadedProgramEventRef.current !== eventId)) {
     return (
       <ConsolePage pageId="programs" eventId={eventId} afterHeader={afterHeader}>
-        <ConsoleStatePanel kind="loading" shape="list" message="참여 이벤트 정보를 불러오고 있습니다." onRetry={() => {}} />
+        <ConsoleStatePanel kind="loading" shape="list" message="참여 이벤트 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
@@ -1699,6 +1699,7 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
         <ConsoleStatePanel
           kind="failed"
           message={state.message}
+          reason={state.reason}
           onRetry={() => { void load(); }}
           actions={<ProductLink variant="secondary" href="/console">행사 목록으로</ProductLink>}
         />
@@ -1870,7 +1871,7 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
           {failure && !pendingOperation ? <ConsoleFeedback kind="error">{failure}</ConsoleFeedback> : null}
           {gradeRetry ? <ConsoleFeedback kind="warning"><p>채점 결과가 아직 확인되지 않았습니다. 다른 채점을 하기 전에 같은 요청을 확인하세요.</p><ProductButton type="button" variant="secondary" disabled={busy !== null || writeLocked} onClick={() => void submitGrade(gradeRetry, true)}>같은 채점 다시 확인</ProductButton></ConsoleFeedback> : null}
           {!state.canManage ? (
-            <ConsoleFeedback kind="error">참여 콘텐츠를 관리할 운영 권한이 없습니다.</ConsoleFeedback>
+            <ConsoleFeedback kind="error">참여 이벤트를 관리할 운영 권한이 없습니다.</ConsoleFeedback>
           ) : null}
           {state.canManage && state.archived ? (
             <ConsoleFeedback kind="warning">보관된 행사는 읽기 전용입니다. 콘텐츠와 응답을 볼 수 있지만 만들거나 바꿀 수 없습니다.</ConsoleFeedback>

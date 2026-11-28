@@ -83,7 +83,7 @@ export function DailyChart({
         ) : peak && peak.entries > 0 ? (
           <>가장 많이 입장한 날 <strong>{dayLabel(peak.key)}</strong> · <b>{peak.entries}명</b></>
         ) : empty ? null : (
-          <>날짜 위에 올리면 그날의 신청·입장을 볼 수 있어요.</>
+          <>날짜 위에 올리면 그날의 신청·입장을 볼 수 있습니다.</>
         )}
       </p>
       <svg className={styles.chart} width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}

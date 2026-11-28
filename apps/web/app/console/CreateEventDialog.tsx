@@ -753,10 +753,10 @@ export default function CreateEventDialog({
   const pickedDays = daysFromToday(date);
   const dateFlag = pickedDays !== null && pickedDays < 0
     ? effectiveDuplicate && date === effectiveDuplicate.date
-      ? "날짜가 원본과 같고 이미 지났어요. 새 행사 날짜로 바꾸세요."
-      : "이미 지난 날짜예요."
+      ? "날짜가 원본과 같고 이미 지났습니다. 새 행사 날짜로 바꾸세요."
+      : "이미 지난 날짜입니다."
     : effectiveDuplicate && date === effectiveDuplicate.date
-      ? "날짜가 원본과 같아요. 새 행사 날짜로 바꾸세요."
+      ? "날짜가 원본과 같습니다. 새 행사 날짜로 바꾸세요."
       : null;
   const timeOrderWrong = Boolean(start && end && start >= end);
   const timeSummary = start && end ? `${start}–${end}${durationLabel(start, end) ? ` · ${durationLabel(start, end)}` : ""}` : "시작·종료 시간을 정하세요.";
@@ -777,7 +777,7 @@ export default function CreateEventDialog({
         isClientCreate ? (
           <div className={styles.createFooter}>
           <ConsoleFormActions>
-            <ProductButton type="button" className="button button-secondary" onClick={cancelClientCreate} disabled={clientSaving || checkingResult}>
+            <ProductButton type="button" variant="ghost" onClick={cancelClientCreate} disabled={clientSaving || checkingResult}>
               행사 입력으로 돌아가기
             </ProductButton>
             {clientUncertain ? <ProductButton type="button" className="button button-secondary" disabled={clientSaving || checkingResult} onClick={() => void checkResult("client")}>{checkingResult ? "확인 중…" : "서버 처리 확인"}</ProductButton> : null}
@@ -790,7 +790,7 @@ export default function CreateEventDialog({
           <div className={styles.createFooter}>
           <p className={styles.createSay}>{isCopyView ? "복제하면 새 행사가 생깁니다." : "저장하면 기획 상태의 행사가 생깁니다."}</p>
           <ConsoleFormActions>
-            <ProductButton type="button" className="button button-secondary" onClick={close} disabled={submitting || checkingResult}>
+            <ProductButton type="button" variant="ghost" onClick={close} disabled={submitting || checkingResult}>
               취소
             </ProductButton>
             {eventUncertain ? <ProductButton type="button" className="button button-secondary" disabled={submitting || checkingResult} onClick={() => void checkResult("event")}>{checkingResult ? "확인 중…" : "서버 처리 확인"}</ProductButton> : null}
@@ -812,7 +812,7 @@ export default function CreateEventDialog({
             <dl className={styles.copyScope}>
               <div>
                 <dt>복사</dt>
-                <dd>행사 설정·참여 콘텐츠 정의</dd>
+                <dd>행사 설정·참여 이벤트 정의</dd>
               </div>
               <div>
                 <dt>복사 안 함</dt>
@@ -949,7 +949,7 @@ export default function CreateEventDialog({
             {invalid("name") ? <p role="alert">{failure?.message}</p> : null}
             {sameNameSource ? (
               <p className={styles.createFlag} role="status">
-                같은 이름의 행사가 있어요 · {displayDate(sameNameSource.date)}{eventStageLabel(sameNameSource.stage) ? `, ${eventStageLabel(sameNameSource.stage)}` : ""}
+                같은 이름의 행사가 있습니다 · {displayDate(sameNameSource.date)}{eventStageLabel(sameNameSource.stage) ? `, ${eventStageLabel(sameNameSource.stage)}` : ""}
               </p>
             ) : null}
             {addressSlug ? (
@@ -1037,7 +1037,7 @@ export default function CreateEventDialog({
                   </select>
                 </>
               ) : (
-                <p className={styles.slugHint}>아직 등록된 고객사가 없어요. 고객사를 연결하면 행사 목록과 보고서에서 묶어 볼 수 있습니다.</p>
+                <p className={styles.slugHint}>아직 등록된 고객사가 없습니다. 고객사를 연결하면 행사 목록과 보고서에서 묶어 볼 수 있습니다.</p>
               )}
               {clientNotice ? (
                 <p className={styles.slugHint} role="status" id="create-client-notice">{clientNotice}</p>

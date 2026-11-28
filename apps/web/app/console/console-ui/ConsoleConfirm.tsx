@@ -2,8 +2,8 @@
 
 import ProductButton from "../../ui/ProductButton";
 
-import { useEffect, useRef } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useId, useRef } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import styles from "./console-ui.module.css";
 
 // One grammar for the commands that cannot be undone or that leave the
@@ -22,6 +22,9 @@ type ConsoleConfirmProps = {
   // primary; a workspace may pass its own tokenized outline (e.g. a danger
   // outline for deletes) without changing copy, order, handlers or focus.
   confirmClassName?: string;
+  // "danger" draws the confirming button as destructive and, unless
+  // initialFocus says otherwise, starts on the safe choice.
+  tone?: "default" | "danger";
   initialFocus?: "confirm" | "cancel";
   onConfirm: () => void;
   onCancel: () => void;
@@ -33,22 +36,34 @@ export default function ConsoleConfirm({
   cancelLabel = "취소",
   busy = false,
   confirmClassName = "button button-primary",
-  initialFocus = "confirm",
+  tone = "default",
+  initialFocus,
   onConfirm,
   onCancel,
 }: ConsoleConfirmProps) {
   const confirmRef = useRef<HTMLButtonElement | null>(null);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  const summaryId = useId();
+  const focusTarget = initialFocus ?? (tone === "danger" ? "cancel" : "confirm");
 
   useEffect(() => {
     const active = document.activeElement;
     returnFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
     // Most reviews focus the confirming action. Discard prompts can instead
     // start on the safe choice while retaining the same return-focus behavior.
-    if (initialFocus === "cancel") cancelRef.current?.focus();
+    if (focusTarget === "cancel") cancelRef.current?.focus();
     else confirmRef.current?.focus();
-  }, [initialFocus]);
+  }, [focusTarget]);
+
+  // Opening review moves focus to one of the two buttons. A held activation
+  // key must not confirm or dismiss the new operation without a separate press.
+  function swallowRepeat(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.repeat && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
 
   function cancel() {
     const trigger = returnFocusRef.current;
@@ -64,27 +79,21 @@ export default function ConsoleConfirm({
   }
 
   return (
-    <div className={styles.confirmRegion} role="group" aria-label="실행 확인">
-      <p className={styles.confirmSummary}>{summary}</p>
+    <div className={styles.confirmRegion} role="group" aria-label="실행 확인" aria-describedby={summaryId}>
+      <p id={summaryId} className={styles.confirmSummary}>{summary}</p>
       <div className={styles.confirmActions}>
         <ProductButton
           ref={confirmRef}
           type="button"
+          variant={tone === "danger" ? "destructive" : undefined}
           className={confirmClassName}
           onClick={onConfirm}
-          onKeyDown={(event) => {
-            // Opening review moves focus here. A held activation key must
-            // not confirm the new operation without a separate key press.
-            if (event.repeat && (event.key === "Enter" || event.key === " ")) {
-              event.preventDefault();
-              event.stopPropagation();
-            }
-          }}
+          onKeyDown={swallowRepeat}
           disabled={busy}
         >
           {busy ? "처리 중…" : confirmLabel}
         </ProductButton>
-        <ProductButton ref={cancelRef} type="button" className="button button-secondary" onClick={cancel} disabled={busy}>
+        <ProductButton ref={cancelRef} type="button" className="button button-secondary" onClick={cancel} onKeyDown={swallowRepeat} disabled={busy}>
           {cancelLabel}
         </ProductButton>
       </div>

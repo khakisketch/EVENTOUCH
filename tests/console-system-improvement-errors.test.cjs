@@ -100,3 +100,40 @@ test('fault injection does not label unrelated page errors as expected', () => {
     assert.match(source, /void ensureOperatorContext\(\)\.catch\(\(\) => \{\}\)/);
   }
 });
+
+test('console boundary keeps the shell: region landmark, event-aware way back, explicit recovery only', () => {
+  const boundary = fs.readFileSync('apps/web/app/console/error.tsx', 'utf8');
+  assert.match(boundary, /^"use client";/);
+  assert.match(boundary, /retry: \(\) => void/);
+  assert.match(boundary, /<RuntimeRecovery error=\{error\} retry=\{retry\} landmark="region"/);
+  assert.match(boundary, /useParams\(\)/);
+  assert.match(boundary, /href: `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}`, label: "운영 현황으로"/);
+  assert.match(boundary, /href: "\/console", label: "행사 목록으로"/);
+  assert.doesNotMatch(boundary, /reset\(\)|location|setTimeout|setInterval|error\.message|error\.digest/);
+});
+
+test('region landmark leaves the shell main alone while the default stays a main', () => {
+  const React = require('../apps/web/node_modules/react');
+  const { renderToStaticMarkup } = require('../apps/web/node_modules/react-dom/server');
+  const module = { exports: {} };
+  const component = fs.readFileSync('apps/web/app/RuntimeRecovery.tsx', 'utf8');
+  vm.runInNewContext(ts.transpileModule(component, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
+    exports: module.exports, module,
+    require(name) {
+      if (name === 'react') return React;
+      if (name === 'react/jsx-runtime') return require('../apps/web/node_modules/react/jsx-runtime');
+      if (name === './ui/ProductButton') return productActionImports()['./ui/ProductButton'];
+      if (name === '../lib/runtime-recovery') return exportsObject;
+      if (name.endsWith('.module.css')) return { default: new Proxy({}, { get: (_, key) => String(key) }) };
+      throw new Error(`Unexpected recovery dependency ${name}`);
+    },
+  });
+  const Recovery = module.exports.default;
+  const back = { href: '/console', label: '행사 목록으로' };
+  const region = renderToStaticMarkup(React.createElement(Recovery, { error: new Error('x'), retry() {}, landmark: 'region', back }));
+  assert.doesNotMatch(region, /<main|id="main-content"/);
+  assert.match(region, /^<section/);
+  assert.match(region, /href="\/console"[^>]*>행사 목록으로/);
+  const main = renderToStaticMarkup(React.createElement(Recovery, { error: new Error('x'), retry() {} }));
+  assert.match(main, /^<main id="main-content"/);
+});

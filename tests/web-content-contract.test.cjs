@@ -97,7 +97,7 @@ test('web-console-content-gates-on-the-same-management-membership', () => {
   assert.match(workspace, /canWriteEvent\(capabilities, "program\.save"\)/);
   assert.match(workspace, /콘텐츠를 관리할 운영 권한이 없습니다/);
   assert.match(workspace, /공지·장소 쓰기 권한이 없습니다/);
-  assert.match(workspace, /프로그램 일정 변경은 참여 콘텐츠 쓰기 권한이 필요합니다/);
+  assert.match(workspace, /프로그램 일정 변경은 참여 이벤트 쓰기 권한이 필요합니다/);
 });
 
 test('web-console-content-editors-sit-beside-the-phone-and-wire-field-errors', () => {

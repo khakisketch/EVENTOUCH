@@ -18,7 +18,7 @@ import ConsolePage from "../../../console-ui/ConsolePage";
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
-import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
+import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import StageTransitionConfirmation from "../../../console-ui/StageTransitionConfirmation";
 import StatusPill from "../../../console-ui/StatusPill";
 import SettingsToc from "./SettingsToc";
@@ -55,7 +55,7 @@ const FEATURES: Array<{ id: string; label: string }> = [
 // never collects money (user decision 2026-10-19). The server keeps the
 // feature id for API compatibility, but the screen offers no way to enable it.
 const FEATURE_GROUPS: Array<{ label: string; ids: string[] }> = [
-  { label: "참여 콘텐츠", ids: ["poll", "quiz", "qa", "draw", "survey", "stamp"] },
+  { label: "참여 이벤트", ids: ["poll", "quiz", "qa", "draw", "survey", "stamp"] },
   { label: "안내·기록", ids: ["photo", "board", "venue", "screen"] },
   { label: "경품", ids: ["reward"] },
 ];
@@ -113,7 +113,7 @@ type Ready = {
   pagePublishedVersion: number;
   pagePublishedAt: string;
 };
-type State = { kind: "loading" } | { kind: "failed"; message: string } | Ready;
+type State = { kind: "loading" } | { kind: "failed"; message: string; reason?: ConsoleStateReason } | Ready;
 type LatestIntake = {
   formVersion: number;
   publishedVersion: number;
@@ -563,10 +563,10 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      const loadFailed = (message: string) => {
+      const loadFailed = (message: string, reason?: ConsoleStateReason) => {
         if (loadedSettingsEventRef.current === eventId && liveRef.current.state.kind === "ready") {
           setFailure({ message: `${message} 작성 중인 내용은 유지됩니다.` });
-        } else setState({ kind: "failed", message });
+        } else setState({ kind: "failed", message, reason });
       };
       try {
         // The actor comes from the session (/api/auth/me), not from the
@@ -645,7 +645,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           : undefined;
         const workspace = bootstrap.workspaces?.[eventId];
         if (!event || !workspace) {
-          loadFailed("행사를 찾을 수 없습니다.");
+          loadFailed("행사를 찾을 수 없습니다.", "notFound");
           return;
         }
         if (!Array.isArray(event.features) || event.features.some((feature) => typeof feature !== "string")) {
@@ -1346,7 +1346,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   if (state.kind === "loading" || (state.kind === "ready" && loadedSettingsEventRef.current !== eventId)) {
     return (
       <ConsolePage pageId="settings" eventId={eventId}>
-        <ConsoleStatePanel kind="loading" shape="form" message="행사 설정을 불러오고 있습니다." onRetry={() => {}} />
+        <ConsoleStatePanel kind="loading" shape="form" message="행사 설정을 불러오고 있습니다." />
       </ConsolePage>
     );
   }
@@ -1354,14 +1354,14 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     return (
       <ConsolePage pageId="settings" eventId={eventId}>
         {/* ConsoleStatePanel owns the "다시 불러오기" control and eventouch:shell-reload dispatch. */}
-        <ConsoleStatePanel kind="failed" message={state.message} onRetry={() => setReloadTick((tick) => tick + 1)} />
+        <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
     );
   }
   if (!basics || !features) {
     return (
       <ConsolePage pageId="settings" eventId={eventId}>
-        <ConsoleStatePanel kind="loading" shape="form" message="행사 설정을 준비하고 있습니다." onRetry={() => {}} />
+        <ConsoleStatePanel kind="loading" shape="form" message="행사 설정을 준비하고 있습니다." />
       </ConsolePage>
     );
   }
@@ -1388,13 +1388,13 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         ? "마지막 진행 단계입니다."
         : "단계 정보가 확인되지 않아 전환할 수 없습니다.";
   const archiveDataUnavailable = nextStage === "ARCHIVED" && (!state.closeSnapshot.archiveAvailable || archiveRecheckRequired);
-  const archiveUnavailableNames = [!state.closeSnapshot.participantsAvailable ? "참가자" : "", !state.closeSnapshot.registrationAvailable ? "접수" : "", !state.closeSnapshot.modulesAvailable ? "참여 콘텐츠" : ""].filter(Boolean).join(" · ") || "보관 전제";
+  const archiveUnavailableNames = [!state.closeSnapshot.participantsAvailable ? "참가자" : "", !state.closeSnapshot.registrationAvailable ? "접수" : "", !state.closeSnapshot.modulesAvailable ? "참여 이벤트" : ""].filter(Boolean).join(" · ") || "보관 전제";
   const stagePrecondition = nextStage === "LIVE" && state.openEntryDeskCount === 0
     ? "진행 중으로 바꾸려면 입장 데스크를 하나 이상 가동하세요."
     : archiveDataUnavailable
       ? `${archiveUnavailableNames} 상태를 확인할 수 없어 보관할 수 없습니다. 다시 확인해도 계속되면 조직 관리자에게 문의하세요.`
     : nextStage === "ARCHIVED" && (state.registrationOpen || state.openModules > 0)
-      ? "보관하려면 접수를 닫고 진행 중인 참여 콘텐츠를 모두 닫아야 합니다."
+      ? "보관하려면 접수를 닫고 진행 중인 참여 이벤트를 모두 닫아야 합니다."
       : null;
   // A known-failing transition is blocked before confirmation instead of
   // sent to the server for a predictable rejection. Server rules stay
@@ -1592,7 +1592,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         <div className={styles.recoveryActions}>
           <ProductButton type="button" className="button button-secondary" disabled={busy || stageBusy || checkingSettings || abandonSettingsConfirm} onClick={() => void checkSettings()}>{checkingSettings ? "확인 중…" : "서버 처리 확인"}</ProductButton>
           <ProductButton type="button" className="button button-secondary" disabled={busy || stageBusy || checkingSettings || abandonSettingsConfirm || archived || !canWriteEvent(capabilities, pendingSettings.command)} onClick={() => void retrySettings()}>같은 요청 다시 시도</ProductButton>
-          <ProductButton type="button" className="button button-secondary" disabled={busy || stageBusy || checkingSettings || abandonSettingsConfirm} onClick={() => setAbandonSettingsConfirm(true)}>확인 전 그만두기</ProductButton>
+          <ProductButton type="button" variant="ghost" disabled={busy || stageBusy || checkingSettings || abandonSettingsConfirm} onClick={() => setAbandonSettingsConfirm(true)}>확인 전 그만두기</ProductButton>
         </div>
         {abandonSettingsConfirm ? <ConsoleConfirm
           summary="이미 반영된 설정은 취소되지 않습니다. 확인을 그만두고 최신 내용을 확인할까요?"
@@ -1712,7 +1712,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
               {archiveDataUnavailable ? (
                 <ProductButton type="button" className="button button-secondary" disabled={refreshingAfterWrite} onClick={() => { setStageError(null); setRefreshingAfterWrite(true); setReloadTick((tick) => tick + 1); }}>{refreshingAfterWrite ? "상태 확인 중" : "상태 다시 확인"}</ProductButton>
               ) : nextStage === "LIVE" ? (
-                <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>입장 데스크 열러 가기</ProductLink>
+                <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>입장 데스크 열기</ProductLink>
               ) : (
                 <>
                   <a className="button button-secondary" href="#settings-intake">접수 닫기</a>
@@ -1792,7 +1792,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             </table>
             <div className={styles.recoveryActions}>
               <ProductButton type="button" className="button button-secondary" disabled={settingsLocked} onClick={() => resolveBasicsConflict(false)}>내 작성 내용으로 계속</ProductButton>
-              <ProductButton type="button" className="button button-secondary" disabled={settingsLocked} onClick={() => resolveBasicsConflict(true)}>최신 정보 사용</ProductButton>
+              <ProductButton type="button" variant="ghost" disabled={settingsLocked} onClick={() => resolveBasicsConflict(true)}>최신 정보 사용</ProductButton>
             </div>
             <p className={styles.help}>내 작성 내용으로 계속한 뒤 저장하면, 다른 운영자가 바꾼 항목을 포함해 현재 입력된 기본 정보 전체가 적용됩니다. 필요한 값을 먼저 수정할 수 있습니다. 선택만으로 저장되지는 않습니다.</p>
           </> : <ProductButton type="button" className="button button-secondary" disabled={basicsConflict.loading || settingsLocked} onClick={() => void readLatestBasics()}>{basicsConflict.loading ? "최신 설정 확인 중…" : "최신 설정 확인"}</ProductButton>}
@@ -2152,7 +2152,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             <p className={styles.help}>게시하면 최신 신청 항목과 선택한 안내가 적용됩니다.</p>
             <div className={styles.recoveryActions}>
               <ProductButton type="button" className="button button-secondary" disabled={settingsLocked} onClick={() => resolveIntakeConflict(false)}>내 작성 내용으로 계속</ProductButton>
-              <ProductButton type="button" className="button button-secondary" disabled={settingsLocked} onClick={() => resolveIntakeConflict(true)}>최신 안내 사용</ProductButton>
+              <ProductButton type="button" variant="ghost" disabled={settingsLocked} onClick={() => resolveIntakeConflict(true)}>최신 안내 사용</ProductButton>
             </div>
             <p className={styles.help}>선택만으로 게시되지 않습니다.</p>
           </> : <ProductButton type="button" className="button button-secondary" disabled={intakeConflict.loading || settingsLocked} onClick={() => void readLatestIntake()}>{intakeConflict.loading ? "최신 설정 확인 중…" : "최신 설정 확인"}</ProductButton>}
@@ -2272,7 +2272,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             <p className={styles.help}>내 선택으로 계속한 뒤 저장하면 다른 운영자가 바꾼 기능도 포함해, 위의 내 선택 전체가 적용됩니다. 화면에서 변경할 수 없는 기존 기능은 최신 설정을 유지합니다.</p>
             <div className={styles.recoveryActions}>
               <ProductButton type="button" className="button button-secondary" disabled={settingsLocked} onClick={() => resolveFeaturesConflict(false)}>내 선택으로 계속</ProductButton>
-              <ProductButton type="button" className="button button-secondary" disabled={settingsLocked} onClick={() => resolveFeaturesConflict(true)}>최신 설정 사용</ProductButton>
+              <ProductButton type="button" variant="ghost" disabled={settingsLocked} onClick={() => resolveFeaturesConflict(true)}>최신 설정 사용</ProductButton>
             </div>
             <p className={styles.help}>선택만으로 저장되지 않습니다. 필요한 기능을 수정한 뒤 직접 저장해 주세요.</p>
           </> : <ProductButton type="button" className="button button-secondary" disabled={featuresConflict.loading || settingsLocked} onClick={() => void readLatestFeatures()}>{featuresConflict.loading ? "최신 설정 확인 중…" : "최신 설정 확인"}</ProductButton>}

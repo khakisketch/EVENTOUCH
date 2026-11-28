@@ -18,7 +18,7 @@ import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
-import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
+import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { RefreshIcon } from "../../../console-ui/ConsoleIcons";
 import { displayChoices, displayKey, liveCues, currentDisplayLabel } from "./live-schedule";
 import { parseLiveModel, type LiveModel, type LiveModule } from "./live-model";
@@ -28,7 +28,7 @@ import styles from "./live.module.css";
 
 type State =
   | { kind: "loading" }
-  | { kind: "failed"; message: string }
+  | { kind: "failed"; message: string; reason?: ConsoleStateReason }
   | { kind: "ready"; model: LiveModel; readAt: Date };
 
 const POLL_VISIBLE_MS = 10000;
@@ -108,7 +108,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
           return;
         }
         if (bootRes.status === 403 || bootRes.status === 404) {
-          setState({ kind: "failed", message: bootRes.status === 404 ? "행사를 찾을 수 없습니다." : "행사에 대한 접근 권한을 확인하세요." });
+          setState({ kind: "failed", message: bootRes.status === 404 ? "행사를 찾을 수 없습니다." : "행사에 대한 접근 권한을 확인하세요.", reason: bootRes.status === 404 ? "notFound" : "forbidden" });
           return;
         }
         const me = (await meRes.json().catch(() => null)) as { user?: { id?: unknown; role?: unknown } | null } | null;
@@ -128,7 +128,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
           userId: typeof user.id === "string" ? user.id : "",
         });
         if (!model) {
-          setState({ kind: "failed", message: "행사를 찾을 수 없습니다." });
+          setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" });
           return;
         }
         versionRef.current = { eventId, version: model.refreshVersion, reads: 1 };
@@ -186,14 +186,14 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   if (state.kind === "loading") {
     return (
       <ConsolePage pageId="live" eventId={eventId}>
-        <ConsoleStatePanel kind="loading" shape="cards" message="현장 모드를 불러오고 있습니다." onRetry={() => {}} />
+        <ConsoleStatePanel kind="loading" shape="cards" message="현장 모드를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed" || !model) {
     return (
       <ConsolePage pageId="live" eventId={eventId}>
-        <ConsoleStatePanel kind="failed" message={state.kind === "failed" ? state.message : "현장 모드 정보를 불러오지 못했습니다."} onRetry={() => { forceFullRef.current = true; setReloadTick((tick) => tick + 1); }} />
+        <ConsoleStatePanel kind="failed" message={state.kind === "failed" ? state.message : "현장 모드 정보를 불러오지 못했습니다."} reason={state.kind === "failed" ? state.reason : undefined} onRetry={() => { forceFullRef.current = true; setReloadTick((tick) => tick + 1); }} />
       </ConsolePage>
     );
   }

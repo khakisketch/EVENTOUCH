@@ -113,7 +113,7 @@ async function main() {
     for (const format of ['xls', 'xlsx']) {
       await imports.goto(`${f.baseUrl}/console/events/${f.eventId}/participants/import`);
       // Reopened 2026-11-24 (가져오기 열 안내): 보이는 형식 안내는 끌어 놓기 아래 한 줄이고, 전체 형식 목록은 파일 입력의 이름에 있다.
-      await imports.getByText('엑셀(XLS·XLSX)과 CSV 파일을 읽어요.', { exact: false }).waitFor();
+      await imports.getByText('엑셀(XLS·XLSX)과 CSV 파일을 읽습니다.', { exact: false }).waitFor();
       await imports.getByLabel('CSV·TXT·XLS·XLSX 파일 선택').waitFor({ state: 'attached' });
       const buffer = XLSX.write(workbook, { type: 'buffer', bookType: format === 'xls' ? 'biff8' : 'xlsx' });
       await imports.locator('input[type=file]').setInputFiles({ name: `synthetic.${format}`, mimeType: format === 'xls' ? 'application/vnd.ms-excel' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer });

@@ -169,6 +169,9 @@ function renderNotice({ contextSnapshot, selectionSnapshot, uncertain = [] }) {
     require(name) {
       if (name === 'react') return { ...RealReact, useSyncExternalStore: () => selectionSnapshot };
       if (name === './ui/ProductButton') return productActionImports()['./ui/ProductButton'];
+      if (name === './ui/ProductLink') return productActionImports()['./ui/ProductLink'];
+      if (name === './ui/ProductInput') return { default: (props) => RealReact.createElement('input', props) };
+      if (name === './ui/ProductSelect') return { default: ({ children, ...props }) => RealReact.createElement('select', props, children) };
       if (name === './ui/ValidatedForm') return { default: ({ children, ...props }) => RealReact.createElement('form', props, children) };
       if (name === 'react/jsx-runtime') return require('../apps/web/node_modules/react/jsx-runtime');
       if (name === '../lib/use-operator-context') return { useOperatorContextSnapshot: () => contextSnapshot };
@@ -211,14 +214,14 @@ test('notice renders no warning region once drift clears, plain restored notice 
   });
   assert.match(html, /조직 A에 다시 연결했습니다/);
   assert.doesNotMatch(html, /role="region"/);
-  assert.doesNotMatch(html, /조직 문맥이 바뀌었습니다/);
+  assert.doesNotMatch(html, /작업 중인 조직이 바뀌었습니다/);
   assert.doesNotMatch(html, /<button/);
 });
 
 test('notice renders nothing when clean and quiet', () => {
   const html = renderNotice({ contextSnapshot: calmContext, selectionSnapshot: emptySelection });
   assert.equal(html, '');
-  assert.doesNotMatch(html, /role="region"|조직 문맥/);
+  assert.doesNotMatch(html, /role="region"|작업 중인 조직이 바뀌/);
 });
 
 test('drifted same-org role change with pending receipts keeps the lock and names recovery', () => {
@@ -228,7 +231,7 @@ test('drifted same-org role change with pending receipts keeps the lock and name
     uncertain: [{ key: 'cmd-secret-9', organizationId: 'A', organizationName: '조직 A', command: 'notice.save', method: 'POST', path: '/api/events/e1/commands', replayable: true }],
   });
   assert.match(html, /role="region"/);
-  assert.match(html, /조직 문맥이 바뀌었습니다/);
+  assert.match(html, /작업 중인 조직이 바뀌었습니다/);
   assert.match(html, /미확인 요청 복구 연결/);
   assert.doesNotMatch(html, /변경된 역할의 홈으로 이동/);
   assert.match(html, /현재 역할 다시 확인/);

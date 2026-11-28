@@ -477,7 +477,7 @@ export default function ClientsList() {
   if (state.kind === "loading") {
     return (
       <ConsolePage pageId="clients">
-        <ConsoleStatePanel kind="loading" shape="list" message="고객사 목록을 불러오고 있습니다." onRetry={() => {}} />
+        <ConsoleStatePanel kind="loading" shape="list" message="고객사 목록을 불러오고 있습니다." />
       </ConsolePage>
     );
   }
@@ -485,7 +485,7 @@ export default function ClientsList() {
     return (
       <ConsolePage pageId="clients">
         {/* ConsoleStatePanel supplies "다시 불러오기" and wakes the shell with eventouch:shell-reload. */}
-        <ConsoleStatePanel kind="failed" message={state.message} onRetry={() => setReloadTick((tick) => tick + 1)} />
+        <ConsoleStatePanel kind="failed" message={state.message} reason="error" onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
     );
   }
@@ -794,6 +794,7 @@ export default function ClientsList() {
                 <ConsoleConfirm
                   summary={confirmLines(removeSummary(draftClient, removePending.kind))}
                   confirmLabel="제거한다"
+                  tone="danger"
                   onConfirm={() => {
                     const pending = removePending;
                     setRemovePending(null);

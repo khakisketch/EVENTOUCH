@@ -3,7 +3,10 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import styles from "../../auth-entry.module.css";
 import InviteAccept from "./InviteAccept";
+import ProductLink from "../../ui/ProductLink";
 import { loginHref } from "../../auth-redirect";
+
+const INVITE_FETCH_TIMEOUT_MS = 12000;
 
 function apiBase(): string {
   return process.env.EVENTOUCH_API_URL ?? "http://127.0.0.1:8776";
@@ -30,10 +33,28 @@ export default async function InvitePage({
 }) {
   const { token } = await params;
   if (!/^[A-Za-z0-9_-]{40,128}$/.test(token)) notFound();
-  const res = await fetch(
-    `${apiBase()}/api/auth/invitations/${encodeURIComponent(token)}`,
-    { cache: "no-store" }
-  );
+  let res: Response | null = null;
+  try {
+    res = await fetch(
+      `${apiBase()}/api/auth/invitations/${encodeURIComponent(token)}`,
+      { cache: "no-store", signal: AbortSignal.timeout(INVITE_FETCH_TIMEOUT_MS) }
+    );
+  } catch {
+    // The server did not answer: the link may be fine, so never call it missing.
+  }
+  if (!res || res.status >= 500) {
+    return (
+      <InviteFrame>
+        <section className="auth-card invite-card" aria-label="팀 초대 수락">
+          <h1>초대 정보를 불러오지 못했습니다</h1>
+          <p role="alert">서버에서 일시적으로 응답하지 못했습니다. 링크는 그대로 사용할 수 있으니 잠시 뒤 다시 시도하세요.</p>
+          <p>
+            <ProductLink variant="primary" href={`/invite/${encodeURIComponent(token)}`} prefetch={false}>다시 시도</ProductLink>
+          </p>
+        </section>
+      </InviteFrame>
+    );
+  }
   // Expired and already-handled links are named, not lumped into the
   // generic missing page: 410 means the link aged out, 409 means it was
   // already accepted, revoked, or stored with an unknown role.
@@ -44,7 +65,7 @@ export default async function InvitePage({
           <h1>초대 링크가 만료되었습니다</h1>
           <p>초대 유효 기간이 지났습니다. 운영자에게 새 초대를 요청하세요.</p>
           <p>
-            <Link className="button button-secondary" href={loginHref(`/invite/${token}`)}>로그인으로</Link>
+            <ProductLink variant="primary" href={loginHref(`/invite/${token}`)}>로그인으로</ProductLink>
           </p>
         </section>
       </InviteFrame>
@@ -57,7 +78,7 @@ export default async function InvitePage({
           <h1>이미 처리된 초대입니다</h1>
           <p>이 초대는 이미 수락되었거나 철회되었습니다. 로그인 후 소속을 확인하세요.</p>
           <p>
-            <Link className="button button-secondary" href={loginHref(`/invite/${token}`)}>로그인으로</Link>
+            <ProductLink variant="primary" href={loginHref(`/invite/${token}`)}>로그인으로</ProductLink>
           </p>
         </section>
       </InviteFrame>

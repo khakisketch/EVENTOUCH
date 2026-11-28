@@ -94,24 +94,24 @@ export default function EvidenceGallery({ items, onOpen, addSlot }: { items: Gal
   return (
     <div ref={boxRef} className={styles.gallery}>
       {rows.map((row) => (
-        <div key={row.from} className={styles.galleryRow} style={{ height: row.height, gap: GAP }}>
+        <ul key={row.from} role="list" className={styles.galleryRow} style={{ height: row.height, gap: GAP }}>
           {cells.slice(row.from, row.to).map((cell, offset) => {
             const index = row.from + offset;
             const cellWidth = allRatios[index] * row.height;
             if (cell === "add") {
-              return <div key="add" className={`${styles.galleryCell} ${styles.galleryCellAdd}`} style={{ width: Math.min(cellWidth, 160), height: Math.min(row.height, 160) }}>{addSlot}</div>;
+              return <li key="add" className={`${styles.galleryCell} ${styles.galleryCellAdd}`} style={{ width: Math.min(cellWidth, 160), height: Math.min(row.height, 160) }}>{addSlot}</li>;
             }
             return (
-              <div key={cell.id} id={`evidence-photo-${cell.id}`} tabIndex={-1} className={styles.galleryCell} style={{ width: cellWidth, height: row.height }}>
+              <li key={cell.id} id={`evidence-photo-${cell.id}`} tabIndex={-1} className={styles.galleryCell} style={{ width: cellWidth, height: row.height }}>
                 <button type="button" className={styles.galleryButton} aria-label={`${cell.label} 크게 보기`} onClick={() => onOpen(cell.id)}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={cell.src} alt="" loading="lazy" decoding="async" onLoad={(event) => remember(cell.id, event.currentTarget)} />
                   {cell.time ? <span className={styles.galleryTime}>{cell.time}</span> : null}
                 </button>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       ))}
     </div>
   );

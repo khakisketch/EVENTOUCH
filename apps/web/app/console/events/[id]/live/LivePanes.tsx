@@ -227,7 +227,7 @@ export function LiveStagePane(props: {
       ) : (
         <p className={styles.empty}>
           진행할 참여 이벤트가 없습니다.
-          <ProductLink variant="ghost" href={`${base}/programs`}>참여 콘텐츠 보기<ArrowRightIcon /></ProductLink>
+          <ProductLink variant="ghost" href={`${base}/programs`}>참여 이벤트 보기<ArrowRightIcon /></ProductLink>
         </p>
       )}
 

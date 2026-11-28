@@ -42,7 +42,7 @@ test("notice and schedule deletes share a local danger outline, nothing else", (
   const workspace = read("console/events/[id]/content/ContentWorkspace.tsx");
   const usages = workspace.match(/styles\.dangerGhost/g) || [];
   assert.equal(usages.length, 2, `two editor deletes retain the local outline, found ${usages.length}`);
-  assert.equal((workspace.match(/confirmClassName="button button-danger"/g) || []).length, 2, 'both inline delete confirmations stay destructive');
+  assert.equal((workspace.match(/tone="danger"/g) || []).length, 2, 'both inline delete confirmations stay destructive');
   assert.match(workspace, /className=\{styles\.dangerGhost\} variant="destructive"[\s\S]{0,260}requestNoticeDelete\(editingNotice\)/s);
   assert.match(workspace, /className=\{styles\.dangerGhost\} variant="destructive"[\s\S]{0,260}requestProgramDelete\(editingProgram\)/s);
 });
@@ -59,7 +59,7 @@ test("content keeps its copy, handlers and in-place confirms", () => {
   const workspace = read("console/events/[id]/content/ContentWorkspace.tsx");
   assert.match(workspace, /공지를 삭제할까요/);
   assert.match(workspace, /일정을 삭제할까요/);
-  assert.match(workspace, /confirmClassName="button button-danger"/);
+  assert.match(workspace, /<ConsoleConfirm[^>]*?tone="danger"/s);
   assert.match(workspace, /<ConsoleConfirm/);
   assert.match(workspace, /onConfirm=\{\(\) => void deleteNotice\(editingNotice\)\}/);
   assert.match(workspace, /onConfirm=\{\(\) => void deleteProgram\(editingProgram\)\}/);

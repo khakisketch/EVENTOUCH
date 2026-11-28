@@ -104,7 +104,7 @@ async function main() {
     await (await fileChooser).setFiles({ name: '참가자.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: workbookBuffer(8, 0, 'xlsx') });
     const review = page.locator(':is(section,[role=region])[aria-labelledby="participant-import-review-heading"]');
     await review.locator('[class*="heroNumber"]').getByText('8', { exact: true }).waitFor();
-    assert.equal(await review.getByRole('heading', { name: /행은 등록하지 않아요/ }).count(), 0, 'no row is excluded');
+    assert.equal(await review.getByRole('heading', { name: /행은 등록하지 않습니다/ }).count(), 0, 'no row is excluded');
     assert.equal(await review.getByText('참가자.xlsx', { exact: true }).isVisible(), true, 'selected filename is visible');
     await page.getByRole('button', { name: /^8명 등록$/ }).click();
     await page.getByRole('alert').filter({ hasText: /연결하지 못했습니다/ }).waitFor();
@@ -122,7 +122,7 @@ async function main() {
     await page.getByRole('button', { name: '다른 파일 가져오기', exact: true }).click();
     await file.setInputFiles({ name: '추가참가자.xls', mimeType: 'application/vnd.ms-excel', buffer: workbookBuffer(2, 8, 'biff8') });
     await review.locator('[class*="heroNumber"]').getByText('2', { exact: true }).waitFor();
-    assert.equal(await review.getByRole('heading', { name: /행은 등록하지 않아요/ }).count(), 0, 'no row is excluded');
+    assert.equal(await review.getByRole('heading', { name: /행은 등록하지 않습니다/ }).count(), 0, 'no row is excluded');
     await page.getByRole('button', { name: /^2명 등록$/ }).click();
     await page.getByText(/^2명을 반영했습니다\./).waitFor();
     stored = (await harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [eventId])).rows[0].payload;
@@ -136,7 +136,7 @@ async function main() {
     await page.getByRole('button', { name: '다른 파일 가져오기', exact: true }).click();
     await file.setInputFiles({ name: '여러열참가자.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: workbookBuffer(2, 10, 'xlsx', true) });
     await review.locator('[class*="heroNumber"]').getByText('2', { exact: true }).waitFor();
-    assert.equal(await review.getByRole('heading', { name: /행은 등록하지 않아요/ }).count(), 0, 'no row is excluded');
+    assert.equal(await review.getByRole('heading', { name: /행은 등록하지 않습니다/ }).count(), 0, 'no row is excluded');
     await page.getByRole('button', { name: /^2명 등록$/ }).click();
     await page.getByText(/^2명을 반영했습니다\./).waitFor();
     stored = (await harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [eventId])).rows[0].payload;

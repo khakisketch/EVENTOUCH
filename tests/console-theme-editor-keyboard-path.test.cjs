@@ -49,7 +49,7 @@ test('the save region follows the settings in normal flow and the primary moves 
   const saveButtonAt = theme.indexOf('초안 저장', regionAt);
   const publishButtonAt = theme.indexOf(': "게시 검토"', regionAt);
   assert.ok(saveButtonAt > regionAt && publishButtonAt > saveButtonAt, 'publish still follows save');
-  assert.match(theme, /id="theme-save-draft" variant=\{dirty \|\| !canPublish \? "primary" : "secondary"\}/u, 'save is primary while there is something to save');
+  assert.match(theme, /id="theme-save-draft" variant=\{dirty \? "primary" : "secondary"\}/u, 'save is primary while there is something to save');
   assert.match(theme, /variant=\{!dirty && canPublish \? "primary" : "secondary"\} type="button" onClick=\{\(\) => void requestPublishDraft\(\)\}/u, 'publish review is primary once saved');
   assert.match(theme.slice(theme.indexOf('id="theme-save-draft"'), theme.indexOf('</ProductButton>', theme.indexOf('id="theme-save-draft"'))), /disabled=\{!canSave\}/u);
   assert.match(themeCss, /\.saveAnchor:focus \{/u, 'the programmatic focus target shows its outline');

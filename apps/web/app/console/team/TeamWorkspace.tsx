@@ -227,11 +227,11 @@ function grantLevel(grants: string[] | null): GrantLevel {
 }
 
 const GRANT_LEVEL_COPY: Record<GrantLevel, { name: string; note: (count: number) => string; bars: number }> = {
-  all: { name: "전체", note: () => "이 행사의 모든 것을 바꿀 수 있어요", bars: 3 },
-  nosettings: { name: "설정 제외", note: () => "행사 설정만 못 바꿔요", bars: 2 },
-  custom: { name: "직접 설정", note: (count) => `${count}개 범위만 바꿀 수 있어요`, bars: 1 },
-  readonly: { name: "읽기 전용", note: () => "볼 수만 있어요", bars: 0 },
-  none: { name: "배정 전", note: () => "이 행사에 아직 배정되지 않았어요", bars: 0 },
+  all: { name: "전체", note: () => "이 행사의 모든 것을 바꿀 수 있습니다", bars: 3 },
+  nosettings: { name: "설정 제외", note: () => "행사 설정을 제외한 모든 것을 바꿀 수 있습니다", bars: 2 },
+  custom: { name: "직접 설정", note: (count) => `${count}개 범위만 바꿀 수 있습니다`, bars: 1 },
+  readonly: { name: "읽기 전용", note: () => "볼 수만 있습니다", bars: 0 },
+  none: { name: "배정 전", note: () => "이 행사에 아직 배정되지 않았습니다", bars: 0 },
 };
 
 export default function TeamWorkspace() {
@@ -490,14 +490,14 @@ export default function TeamWorkspace() {
   if (state.kind === "loading") {
     return (
       <ConsolePage pageId="team">
-        <ConsoleStatePanel kind="loading" shape="list" message="팀 정보를 불러오고 있습니다." onRetry={() => {}} />
+        <ConsoleStatePanel kind="loading" shape="list" message="팀 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
       <ConsolePage pageId="team">
-        <ConsoleStatePanel kind="failed" message={state.message} onRetry={reloadDirectory} />
+        <ConsoleStatePanel kind="failed" message={state.message} reason="error" onRetry={reloadDirectory} />
       </ConsolePage>
     );
   }
@@ -1198,9 +1198,9 @@ function EventPermissionEditor({
   ];
   const draftLevel = customOpen ? "custom" : grantLevel(draft);
   const levelOptions: { level: "all" | "nosettings" | "readonly"; name: string; note: string; filled: number }[] = [
-    { level: "all", name: "전체", note: "이 행사의 모든 것을 바꿀 수 있어요", filled: WRITE_SCOPE_IDS.length },
-    { level: "nosettings", name: "설정 제외", note: "행사 설정(정보·기능·진행 단계)만 못 바꿔요", filled: NO_SETTINGS_SCOPES.length },
-    { level: "readonly", name: "읽기 전용", note: "볼 수만 있어요", filled: 0 },
+    { level: "all", name: "전체", note: "이 행사의 모든 것을 바꿀 수 있습니다", filled: WRITE_SCOPE_IDS.length },
+    { level: "nosettings", name: "설정 제외", note: "행사 설정(정보·기능·진행 단계)을 제외한 모든 것을 바꿀 수 있습니다", filled: NO_SETTINGS_SCOPES.length },
+    { level: "readonly", name: "읽기 전용", note: "볼 수만 있습니다", filled: 0 },
   ];
 
   return (
@@ -1507,6 +1507,7 @@ function OrgMembershipDisableButton({
         <ConsoleConfirm
           summary={confirmLines(`${account.name}님을 이 조직에서 사용 중지할까요?\n\n역할은 바뀌지 않으며, 다른 조직의 소속과 로그인에는 영향이 없습니다.`)}
           confirmLabel={retryable ? "같은 요청으로 다시 시도" : "사용 중지한다"}
+          tone="danger"
           busy={busy}
           onConfirm={() => void run()}
           onCancel={cancel}
@@ -1671,7 +1672,7 @@ function OrgMembershipReactivateButton({
   return (
     <>
       {!confirming ? (
-        <ProductButton type="button" className="button button-danger" disabled={frozen} onClick={open}>
+        <ProductButton type="button" className="button button-secondary" disabled={frozen} onClick={open}>
           {retryable ? "같은 요청으로 다시 시도" : "이 조직 소속 다시 활성화"}
         </ProductButton>
       ) : null}
@@ -1915,7 +1916,7 @@ const OrgRoleEditorPanel = forwardRef<RoleEditorHandle, {
     return (
       <div className={teamStyles.assignPanel} id={`org-role-panel-${account.id}`}>
         <p className={teamStyles.assignLead} role="status">
-          {account.name}님의 조직 역할을 ‘{roleLabel(roleDraft)}’{roParticle(roleLabel(roleDraft))} 바꿨습니다. 계속하려면 위의 조직 문맥 안내에서 현재 역할을 확인하세요.
+          {account.name}님의 조직 역할을 ‘{roleLabel(roleDraft)}’{roParticle(roleLabel(roleDraft))} 바꿨습니다. 계속하려면 위의 작업 중인 조직 안내에서 현재 역할을 확인하세요.
         </p>
         {failure ? <ConsoleFeedback kind="error">{failure}</ConsoleFeedback> : null}
       </div>
@@ -1999,8 +2000,7 @@ const OrgRoleEditorPanel = forwardRef<RoleEditorHandle, {
           summary={confirmLines(`${account.name}님의 저장하지 않은 역할 선택이 사라집니다. 계속할까요?`)}
           confirmLabel={switchTarget.id === null ? "선택을 버리고 닫기" : "선택을 버리고 이동"}
           cancelLabel="계속 편집"
-          confirmClassName="button button-secondary"
-          initialFocus="cancel"
+          tone="danger"
           onConfirm={() => {
             if (submitGateRef.current || frozen || pendingRef.current !== null) return;
             onSwitch(switchTarget.id);

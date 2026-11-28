@@ -180,8 +180,8 @@ export default function BulkCancelDialog({ eventId, targets, onClose, onRefresh,
   const paidPeople = show?.filter((target) => target.paidPaymentIds.length > 0).length ?? 0;
   const entries = (list: ReviewedTarget[]) => list.map((target) => <li key={target.id}><strong>{target.name}</strong>{target.company ? ` · ${target.company}` : ""} · {target.phone} · {statusLabel(target.status)}{target.inside ? " · 입장 중" : ""}{target.paidPaymentIds.length ? ` · 환불 요청 ${target.paidPaymentIds.length}건` : ""}</li>);
   return <ConsoleDialog title="선택한 신청 취소" description={`현재 필터에서 선택한 ${targets.length}명의 신청을 취소합니다.`} onClose={onClose} busy={busy} canClose={canClose} footer={<ConsoleFormActions>
-    <ProductButton type="button" className="button button-secondary" disabled={busy} onClick={() => { if (canClose()) onClose(); }}>닫기</ProductButton>
-    {!pending ? <ProductButton type="button" className="button button-primary" disabled={busy || operator.changed || !canProceed} onClick={() => void execute(false)}>신청 취소</ProductButton> : null}
+    <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => { if (canClose()) onClose(); }}>닫기</ProductButton>
+    {!pending ? <ProductButton type="button" variant="destructive" disabled={busy || operator.changed || !canProceed} onClick={() => void execute(false)}>신청 취소</ProductButton> : null}
   </ConsoleFormActions>}>
     {reading ? <p role="status">선택한 참가자와 결제 내역을 확인하고 있습니다.</p> : null}
     {conflict ? <section className={styles.editRecovery} aria-labelledby="cancel-conflict-heading"><h3 id="cancel-conflict-heading" tabIndex={-1}>선택한 참가자 정보가 변경됐습니다</h3>

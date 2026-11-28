@@ -53,7 +53,7 @@ type GateState =
 const MAX_BYTES = 1048576;
 const MAX_ROWS = 1000;
 const MAX_WORKBOOK_COLUMNS = 256;
-const OVER_LIMIT_MESSAGE = "한 번에 1,000명까지 가져올 수 있어요. 1,000명씩 나눠 올리세요. 이미 올린 연락처는 중복으로 표시됩니다.";
+const OVER_LIMIT_MESSAGE = "한 번에 1,000명까지 가져올 수 있습니다. 1,000명씩 나눠 올리세요. 이미 올린 연락처는 중복으로 표시됩니다.";
 const FIELDS: Array<{ id: keyof ImportMap; label: string; required: boolean }> = [
   { id: "name", label: "이름", required: true },
   { id: "phone", label: "연락처", required: true },
@@ -266,7 +266,7 @@ async function parseWorkbook(buffer: ArrayBuffer): Promise<{ headers: string[]; 
   const sheet = workbook.Sheets[sheetName];
   const bounds = XLSX.utils.decode_range(sheet["!fullref"] || sheet["!ref"] || "A1");
   if (bounds.e.r > MAX_ROWS) {
-    throw new Error("한 번에 1,000명까지 가져올 수 있어요. 1,000명씩 나눠 올리세요. 이미 올린 연락처는 중복으로 표시됩니다. 뒤쪽 빈 행도 확인하세요.");
+    throw new Error("한 번에 1,000명까지 가져올 수 있습니다. 1,000명씩 나눠 올리세요. 이미 올린 연락처는 중복으로 표시됩니다. 뒤쪽 빈 행도 확인하세요.");
   }
   if (bounds.e.c - bounds.s.c + 1 > MAX_WORKBOOK_COLUMNS) {
     throw new Error("엑셀은 256열 이하로 정리하세요. 사용하지 않는 뒤쪽 열을 제거하세요.");
@@ -828,7 +828,6 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
         <ConsoleStatePanel
           kind="loading" shape="form"
           message="가져오기 화면을 불러오고 있습니다."
-          onRetry={() => setRetryTick((tick) => tick + 1)}
         />
       </ImportFrame>
     );
@@ -1027,7 +1026,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                 </label>
                 <div className={styles.fileMeta}>
                   <div>
-                    엑셀(XLS·XLSX)과 CSV 파일을 읽어요. 최대 1MB, 1,000행이고 첫 행은 제목 줄로 읽습니다. 이름·연락처·이메일·소속·그룹 열은 제목으로 찾아 연결합니다.
+                    엑셀(XLS·XLSX)과 CSV 파일을 읽습니다. 최대 1MB, 1,000행이고 첫 행은 제목 줄로 읽습니다. 이름·연락처·이메일·소속·그룹 열은 제목으로 찾아 연결합니다.
                     <details className={styles.txtRules}>
                       <summary>TXT 파일로 가져오려면</summary>
                       TXT는 한 줄에 한 명: 이름, 연락처, 이메일(선택), 소속(선택). 이메일이 없으면 쉼표·탭으로 구분하고 이메일 칸을 비우세요(예: 홍길동,01012345678,,회사명). 띄어쓰기만으로는 소속을 구분할 수 없습니다.
@@ -1058,7 +1057,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
               <span className={styles.fileIcon} aria-hidden="true"><DocumentIcon /></span>
               <div className={styles.fileText}>
                 <b>{fileName}</b>
-                <small>{dataRows.length}행을 읽었어요</small>
+                <small>{dataRows.length}행을 읽었습니다</small>
               </div>
               <ProductButton type="button" variant="ghost" disabled={importLocked} onClick={changeFile}>파일 바꾸기</ProductButton>
             </div>
@@ -1067,8 +1066,8 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
               <fieldset className={styles.pick} disabled={importLocked}>
                 <legend className={styles.pickTitle}>어느 열이 {missingLabel}인가요?</legend>
                 <p className={styles.pickSub}>
-                  {missingField === "phone" && map.name ? "이름은 연결했어요. " : ""}
-                  제목으로 알아보지 못했어요. {missingUse} 쓸 열을 하나 골라 주세요.
+                  {missingField === "phone" && map.name ? "이름은 연결했습니다. " : ""}
+                  제목으로 알아보지 못했습니다. {missingUse} 쓸 열을 하나 골라 주세요.
                 </p>
                 <div className={styles.pickList}>
                   {headers.map((head, index) => usedColumns.has(String(index)) ? null : (
@@ -1082,7 +1081,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
             ) : preview ? (
               <>
                 <div className={styles.hero} data-empty={preview.valid.length ? undefined : "true"} role="status">
-                  <h3 className={styles.heroLabel}>{preview.valid.length ? "등록할 수 있어요" : "등록할 수 있는 행이 없어요"}</h3>
+                  <h3 className={styles.heroLabel}>{preview.valid.length ? "등록할 수 있습니다" : "등록할 수 있는 행이 없습니다"}</h3>
                   <p className={styles.heroNumber}><b>{preview.valid.length}</b><span>명</span></p>
                   <div className={styles.bar} role="img" aria-label={`바로 등록 ${cleanCount}명, 등록 후 확인 ${checkCount}명, 제외 ${preview.errors.length}행`}>
                     {cleanCount ? <i data-kind="clean" style={{ flexGrow: cleanCount }} /> : null}
@@ -1098,7 +1097,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
 
                 {preview.valid.length ? (
                   <div className={styles.sample}>
-                    <p className={styles.sampleLabel}>이렇게 등록돼요<small>앞 {Math.min(3, preview.valid.length)}명</small></p>
+                    <p className={styles.sampleLabel}>이렇게 등록됩니다<small>앞 {Math.min(3, preview.valid.length)}명</small></p>
                     <ul className={styles.sampleList} aria-label="적용될 값 미리보기">
                       {preview.valid.slice(0, 3).map((row, index) => (
                         <li key={`${row.phone}-${index}`}>
@@ -1119,7 +1118,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                   <details className={styles.autoFix}>
                     <summary>자동으로 맞춘 항목 {preview.phoneReview.length}건<small>연락처 앞자리 0 복원</small></summary>
                       <div className={styles.notice} data-tone="info">
-                        <h4>연락처 {preview.phoneReview.length}건은 앞자리 0을 붙여 등록해요</h4>
+                        <h4>연락처 {preview.phoneReview.length}건은 앞자리 0을 붙여 등록합니다</h4>
                         <p>엑셀이 숫자 칸의 첫 0을 지운 번호입니다. 하이픈(-)이나 +82가 있어도 그대로 받아들입니다.</p>
                         <ul className={styles.chips} aria-label="앞자리 0을 붙인 연락처 목록">
                           {preview.phoneReview.slice(0, 5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{item.raw} → {formatPhone(item.phone)}</small></li>)}
@@ -1138,7 +1137,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
 
                 {preview.emailReview.length ? (
                   <div className={styles.notice} data-tone="check">
-                    <h4>이메일 {preview.emailReview.length}건은 형식이 맞지 않아요</h4>
+                    <h4>이메일 {preview.emailReview.length}건은 형식이 맞지 않습니다</h4>
                     <p>참가자는 그대로 등록하고, 명단에 "이메일 확인 필요"로 표시합니다. 나중에 참가자 상세에서 고칠 수 있습니다.</p>
                     <ul className={styles.chips} aria-label="형식이 맞지 않는 이메일 목록">
                       {preview.emailReview.slice(0, 5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{item.email}</small></li>)}
@@ -1149,7 +1148,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
 
                 {preview.phoneCheck.length ? (
                   <div className={styles.notice} data-tone="check">
-                    <h4>연락처 {preview.phoneCheck.length}건은 휴대폰 번호 형식이 아니에요</h4>
+                    <h4>연락처 {preview.phoneCheck.length}건은 휴대폰 번호 형식이 아닙니다</h4>
                     <p>숫자 자리가 모자라거나 휴대폰 번호(01로 시작하는 10~11자리)가 아닙니다. 참가자는 그대로 등록하니, 번호가 맞는지 확인하세요. 틀렸다면 등록 후 참가자 상세에서 고칠 수 있습니다.</p>
                     <ul className={styles.chips} aria-label="휴대폰 번호 형식이 아닌 연락처 목록">
                       {preview.phoneCheck.slice(0, 5).map((item) => <li key={item.row}>파일 {item.row}행 · {item.name} <small>{formatPhone(item.phone)}</small></li>)}
@@ -1160,7 +1159,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
 
                 {companySuggestions.length ? (
                   <fieldset className={styles.notice} data-tone="check">
-                    <legend><h4>비슷한 소속 {companySuggestions.length}건이 있어요</h4></legend>
+                    <legend><h4>비슷한 소속 {companySuggestions.length}건이 있습니다</h4></legend>
                     <p>오타일 수도, 실제로 다른 곳일 수도 있습니다. 같은 곳이면 체크해서 많이 쓰는 이름으로 맞추세요. 체크하지 않으면 파일 그대로 등록합니다.</p>
                     <ul className={styles.companyFixes}>
                       {companySuggestions.map((item) => (
@@ -1178,7 +1177,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
 
                 {preview.errors.length ? (
                   <div className={styles.notice} data-tone="skip">
-                    <h4>{preview.errors.length}행은 등록하지 않아요</h4>
+                    <h4>{preview.errors.length}행은 등록하지 않습니다</h4>
                     <p>오류 행은 제외되며 원본 파일에서 수정 후 다시 가져올 수 있습니다.</p>
                     <ProductButton type="button" variant="ghost" aria-expanded={errorsOpen} aria-controls="participant-import-errors" onClick={() => setErrorsOpen((open) => !open)}>
                       {errorsOpen ? "오류 행 접기" : `오류 ${preview.errors.length}행 보기`}
@@ -1201,7 +1200,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
 
             {!missingField ? (
               <div className={styles.mapLine}>
-                <p className={styles.mapTitle}>{fileKind === "txt" ? "한 줄의 순서대로 읽었어요" : "파일의 열을 이렇게 연결했어요"}</p>
+                <p className={styles.mapTitle}>{fileKind === "txt" ? "한 줄의 순서대로 읽었습니다" : "파일의 열을 이렇게 연결했습니다"}</p>
                 <div className={styles.mapChips}>
                   {FIELDS.map((field) => (
                     <label key={field.id} className={styles.mapChip} data-empty={map[field.id] === "" ? "true" : undefined}>

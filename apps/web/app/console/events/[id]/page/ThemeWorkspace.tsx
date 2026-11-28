@@ -22,6 +22,7 @@ import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type Hom
 import AttendeeHomeLanding from "../../../../event/[slug]/home/AttendeeHomeLanding";
 import attendeeHomeStyles from "../../../../event/[slug]/home/home.module.css";
 import ConsolePage from "../../../console-ui/ConsolePage";
+import ProductLink from "../../../../ui/ProductLink";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import PublicationReview from "../../../console-ui/PublicationReview";
@@ -37,7 +38,7 @@ import AttendeeGuideQr from "./AttendeeGuideQr";
 import { ChoiceCards, Seg } from "./StudioControls";
 import studio from "./studio.module.css";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
-import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
+import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import styles from "./page.module.css";
 import hubStyles from "../attendee-screen-hub.module.css";
@@ -92,7 +93,7 @@ type Snapshot = {
 type Ready = Snapshot & { kind: "ready"; savedForm: DesignForm; savedPageFields: PageFields };
 type EditorState =
   | { kind: "loading" }
-  | { kind: "failed"; message: string }
+  | { kind: "failed"; message: string; reason?: ConsoleStateReason }
   | { kind: "denied"; message: string }
   | Ready;
 type UploadIntent = {
@@ -206,7 +207,7 @@ function parseSnapshot(
   const event = events.find((item) => item.id === eventId);
   const workspaces = record(bootstrap.workspaces);
   const workspace = record(workspaces?.[eventId]);
-  if (!event || !workspace) throw new Error("행사를 찾을 수 없습니다.");
+  if (!event || !workspace) throw Object.assign(new Error("행사를 찾을 수 없습니다."), { status: 404 });
   const eventStage = text(event.stage).toUpperCase();
   if (afterWrite && (!isKnownEventStage(eventStage) || !text(event.slug))) throw new Error("행사 공개 상태를 확인하지 못했습니다.");
   const pageExperience = record(workspace.pageExperience) ?? {};
@@ -534,7 +535,11 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
           router.replace(loginHrefForLocation(window.location.pathname, window.location.search));
           return;
         }
-        setState({ kind: "failed", message: error instanceof Error ? error.message : "연결하지 못했습니다." });
+        setState({
+          kind: "failed",
+          message: error instanceof Error ? error.message : "연결하지 못했습니다.",
+          reason: record(error)?.status === 404 ? "notFound" : undefined,
+        });
       }
     }
     void load();
@@ -1283,21 +1288,22 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
   if (state.kind === "loading" || (state.kind === "ready" && loadedThemeEventRef.current !== eventId)) {
     return (
       <ConsolePage pageId="attendeePage" eventId={eventId} afterHeader={afterHeader}>
-        <ConsoleStatePanel kind="loading" shape="split" message="참가자 페이지 설정을 불러오고 있습니다." onRetry={() => {}} />
+        <ConsoleStatePanel kind="loading" shape="split" message="참가자 페이지 설정을 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
       <ConsolePage pageId="attendeePage" eventId={eventId} afterHeader={afterHeader}>
-        <ConsoleStatePanel kind="failed" message={state.message} onRetry={() => setReloadTick((tick) => tick + 1)} />
+        <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
     );
   }
   if (state.kind === "denied") {
     return (
       <ConsolePage pageId="attendeePage" eventId={eventId} afterHeader={afterHeader} feedback={<ConsoleFeedback kind="error">{state.message}</ConsoleFeedback>}>
-        {null}
+        <p className={styles.help}>담당 행사로 지정되고 화면 쓰기 권한이 있어야 열 수 있습니다. 필요하면 조직 소유자나 담당 운영자에게 요청하세요.</p>
+        <ProductLink variant="secondary" href="/console">행사 목록으로</ProductLink>
       </ConsolePage>
     );
   }
@@ -1572,10 +1578,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
       <div className={studio.studio} data-layout={homeStyle.layout}>
         <div className={studio.stage}>
           <div className={studio.stageBar}>
-            <div className={styles.sourceSwitch} role="group" aria-label="미리보기 기준">
-              <ProductButton className={styles.viewportChoice} variant="secondary" type="button" aria-pressed={previewSource === "draft"} onClick={() => setPreviewSource("draft")}>편집 중</ProductButton>
-              <ProductButton className={styles.viewportChoice} variant="secondary" type="button" aria-pressed={previewSource === "published"} onClick={() => setPreviewSource("published")}>게시본</ProductButton>
-            </div>
+            <Seg label="미리보기 기준" value={previewSource} onChange={setPreviewSource} options={[{ value: "draft", name: "편집 중" }, { value: "published", name: "게시본" }]} />
           </div>
           <div className={studio.phoneSlot}>
             <h2 id="home-preview-heading" tabIndex={-1} className="sr-only">홈 디자인 미리보기</h2>
@@ -1865,14 +1868,14 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
                     {MENU_LABELS[key]}{state.unavailableMenus.includes(key) || (key === "notice" && !state.pageFields.showAnnouncements) ? <span className={styles.menuNote}>공개 조건 꺼짐</span> : null}
                   </label>
                   <span className={styles.menuMove}>
-                    <ProductButton type="button" variant="secondary" aria-label={`${MENU_LABELS[key]} 위로 이동`} disabled={index === 0} onClick={() => moveHomeMenu(key, -1)}>↑</ProductButton>
-                    <ProductButton type="button" variant="secondary" aria-label={`${MENU_LABELS[key]} 아래로 이동`} disabled={index === ordered.length - 1} onClick={() => moveHomeMenu(key, 1)}>↓</ProductButton>
+                    <ProductButton type="button" variant="ghost" aria-label={`${MENU_LABELS[key]} 위로 이동`} disabled={index === 0} onClick={() => moveHomeMenu(key, -1)}>↑</ProductButton>
+                    <ProductButton type="button" variant="ghost" aria-label={`${MENU_LABELS[key]} 아래로 이동`} disabled={index === ordered.length - 1} onClick={() => moveHomeMenu(key, 1)}>↓</ProductButton>
                   </span>
                 </li>)}</ol>
               </div>;
             })}
             <div className={styles.menuGroup}>
-              <h3 className={styles.menuGroupTitle}>개별 참여 콘텐츠</h3>
+              <h3 className={styles.menuGroupTitle}>개별 참여 이벤트</h3>
               <p className={styles.help}>선택한 프로그램으로 바로 가는 링크를 홈에 추가합니다.</p>
               {programOptions.length ? <ol className={styles.menuRows}>{programOptions.map((program) => {
                 const selected = state.form.homeMenus.programs.includes(program.id);
@@ -1887,11 +1890,11 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
                     {program.title}{!program.available ? <span className={styles.menuNote}>미게시 또는 기능 꺼짐</span> : null}
                   </label>
                   {selected ? <span className={styles.menuMove}>
-                    <ProductButton type="button" variant="secondary" aria-label={`${program.title} 위로 이동`} disabled={position === 0} onClick={() => moveHomeProgram(program.id, -1)}>↑</ProductButton>
-                    <ProductButton type="button" variant="secondary" aria-label={`${program.title} 아래로 이동`} disabled={position === state.form.homeMenus.programs.length - 1} onClick={() => moveHomeProgram(program.id, 1)}>↓</ProductButton>
+                    <ProductButton type="button" variant="ghost" aria-label={`${program.title} 위로 이동`} disabled={position === 0} onClick={() => moveHomeProgram(program.id, -1)}>↑</ProductButton>
+                    <ProductButton type="button" variant="ghost" aria-label={`${program.title} 아래로 이동`} disabled={position === state.form.homeMenus.programs.length - 1} onClick={() => moveHomeProgram(program.id, 1)}>↓</ProductButton>
                   </span> : null}
                 </li>;
-              })}</ol> : <p className={styles.help}>게시된 참여 콘텐츠가 없습니다.</p>}
+              })}</ol> : <p className={styles.help}>게시된 참여 이벤트가 없습니다.</p>}
             </div>
                 </fieldset>
               ) : null}
@@ -1958,7 +1961,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
             ) : null}
             <div className={styles.saveButtons}>
             <ConsoleFormActions>
-              <ProductButton id="theme-save-draft" variant={dirty || !canPublish ? "primary" : "secondary"} type="button" onClick={() => void saveDraft()} disabled={!canSave}>
+              <ProductButton id="theme-save-draft" variant={dirty ? "primary" : "secondary"} type="button" onClick={() => void saveDraft()} disabled={!canSave}>
                 {commandBusy === "save" ? "초안 저장 중…" : "초안 저장"}
               </ProductButton>
               <ProductButton variant={!dirty && canPublish ? "primary" : "secondary"} type="button" onClick={() => void requestPublishDraft()} disabled={!canPublish}>
@@ -1991,9 +1994,9 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
             <h2 id="page-recovery-heading" className={styles.panelTitle}>되돌리기</h2>
             <p className={styles.help}>아래 동작은 편집기에만 적용됩니다. 저장과 게시를 따로 해야 참가자 화면이 바뀝니다.</p>
             <div className={styles.smallActions}>
-              <ProductButton variant="secondary" type="button" onClick={requestLoadPublishedDesign} disabled={Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading")}>게시된 디자인 불러오기</ProductButton>
-              <ProductButton variant="secondary" type="button" onClick={requestResetDesignDefaults} disabled={Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading")}>기본 디자인으로</ProductButton>
-              {dirty ? <ProductButton variant="secondary" type="button" onClick={requestDiscardChanges} disabled={Boolean(commandBusy || state.archived || upload?.status === "uploading")}>저장 전 변경 취소</ProductButton> : null}
+              <ProductButton variant="ghost" type="button" onClick={requestLoadPublishedDesign} disabled={Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading")}>게시된 디자인 불러오기</ProductButton>
+              <ProductButton variant="ghost" type="button" onClick={requestResetDesignDefaults} disabled={Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading")}>기본 디자인으로</ProductButton>
+              {dirty ? <ProductButton variant="ghost" type="button" onClick={requestDiscardChanges} disabled={Boolean(commandBusy || state.archived || upload?.status === "uploading")}>저장 전 변경 취소</ProductButton> : null}
             </div>
             {loadPublishedPending ? (
               <ConsoleConfirm
@@ -2029,11 +2032,8 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
         <ConsoleDialog titleId="theme-stage-title" title="참가자 홈 미리보기" presentation="stage" onClose={() => setStageOpen(false)}>
           <div className={studio.stageDialog}>
             <div className={studio.stageDialogBar}>
-              <div className={styles.sourceSwitch} role="group" aria-label="미리보기 기준">
-                <ProductButton className={styles.viewportChoice} variant="secondary" type="button" aria-pressed={previewSource === "draft"} onClick={() => setPreviewSource("draft")}>편집 중</ProductButton>
-                <ProductButton className={styles.viewportChoice} variant="secondary" type="button" aria-pressed={previewSource === "published"} onClick={() => setPreviewSource("published")}>게시본</ProductButton>
-              </div>
-              <button type="button" className={studio.stageClose} onClick={() => setStageOpen(false)}>닫기</button>
+              <Seg label="미리보기 기준" value={previewSource} onChange={setPreviewSource} options={[{ value: "draft", name: "편집 중" }, { value: "published", name: "게시본" }]} />
+              <ProductButton type="button" variant="ghost" className={studio.stageClose} onClick={() => setStageOpen(false)}>닫기</ProductButton>
             </div>
             <div className={studio.stageDialogBody}>          <div className={styles.phoneStage}>
             <DeviceFrame

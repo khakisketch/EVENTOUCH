@@ -5,6 +5,7 @@ import ValidatedForm from "../../ui/ValidatedForm";
 import ProductButton from "../../ui/ProductButton";
 import ProductLink from "../../ui/ProductLink";
 import { useUnsavedNavigationGuard } from "../../../lib/use-unsaved-navigation-guard";
+import { useTransitionFocus } from "../../../lib/use-transition-focus";
 
 // 내 비밀번호 직접 변경. 현재 비밀번호를 다시 확인하고, 성공하면 지금 쓰는 이
 // 기기를 뺀 같은 계정의 다른 로그인을 모두 끊는다(서버가 처리). 결과를 받지
@@ -30,6 +31,7 @@ export default function PasswordChange() {
   const [revoked, setRevoked] = useState(0);
   const gateRef = useRef(false);
   const failureRef = useRef<HTMLParagraphElement>(null);
+  const stageRef = useTransitionFocus(phase === "checking" ? null : phase);
   // One id per intended change: kept while the result is unknown so a retry
   // is the same command, replaced when the input changes or the server said no.
   const commandRef = useRef<string>("");
@@ -96,7 +98,7 @@ export default function PasswordChange() {
         body: JSON.stringify({ currentPassword, newPassword, commandId: commandRef.current }),
       });
       const data = (await res.json().catch(() => null)) as
-        | { ok?: unknown; sessionsRevoked?: unknown; error?: unknown }
+        | { ok?: unknown; sessionsRevoked?: unknown; field?: unknown }
         | null;
       if (res.ok && data?.ok === true) {
         setRevoked(typeof data.sessionsRevoked === "number" ? data.sessionsRevoked : 0);
@@ -108,7 +110,8 @@ export default function PasswordChange() {
         setPhase("done");
         return;
       }
-      if (res.status === 401 && data?.error === "로그인이 필요합니다") {
+      // A wrong current password is also a 401, but it names its field; a ended login does not.
+      if (res.status === 401 && data?.field !== "currentPassword") {
         setPhase("signin");
         return;
       }
@@ -116,7 +119,20 @@ export default function PasswordChange() {
         // The server said no: nothing changed, the next attempt is a new command.
         commandRef.current = "";
         setUncertain(false);
-        setFailure(typeof data?.error === "string" ? data.error : "비밀번호를 바꾸지 못했습니다.");
+        // Server wording is never rendered: the status and field decide a fixed message.
+        setFailure(
+          res.status === 401
+            ? "현재 비밀번호가 맞지 않습니다. 다시 확인하세요."
+            : res.status === 429
+              ? "비밀번호 확인 시도가 너무 많습니다. 잠시 후 다시 시도하세요."
+              : res.status === 409
+                ? "같은 작업이 이미 다른 내용으로 처리되었습니다. 화면을 새로 고쳐 결과를 확인하세요."
+                : data?.field === "newPassword"
+                  ? "새 비밀번호는 8~200자로, 현재 비밀번호와 다르게 입력하세요."
+                  : data?.field === "currentPassword"
+                    ? "현재 비밀번호를 입력하세요."
+                    : "비밀번호를 바꾸지 못했습니다. 입력을 확인한 뒤 다시 시도하세요."
+        );
         return;
       }
       setUncertain(true);
@@ -137,7 +153,7 @@ export default function PasswordChange() {
   if (phase === "signin") {
     return (
       <div className="auth-form">
-        <p className="auth-help" role="status">
+        <p className="auth-help" role="status" ref={stageRef} tabIndex={-1}>
           비밀번호 변경은 로그인한 본인만 할 수 있습니다. 먼저 로그인하세요. 비밀번호를 잊었다면
           로그인 화면의 안내를 따르세요.
         </p>
@@ -151,7 +167,7 @@ export default function PasswordChange() {
   if (phase === "done") {
     return (
       <div className="auth-form">
-        <p role="status">비밀번호를 바꿨습니다.</p>
+        <p role="status" ref={stageRef} tabIndex={-1}>비밀번호를 바꿨습니다.</p>
         <p className="auth-help">
           {revoked > 0
             ? `지금 쓰는 기기를 뺀 다른 로그인 ${revoked}곳은 로그아웃되었습니다. 다음 로그인부터 새 비밀번호를 입력하세요.`
@@ -213,7 +229,7 @@ export default function PasswordChange() {
         />
       </div>
       {failure ? <p role="alert" id="pw-error" ref={failureRef} tabIndex={-1}>{failure}</p> : null}
-      <ProductButton type="submit" className="button button-primary" disabled={working}>
+      <ProductButton type="submit" variant="primary" disabled={working}>
         {working ? "바꾸는 중입니다" : uncertain ? "같은 입력으로 다시 시도" : "비밀번호 바꾸기"}
       </ProductButton>
     </ValidatedForm>

@@ -14,7 +14,7 @@ import ConsoleSection from "../../console-ui/ConsoleSection";
 import ConsoleRefreshButton from "../../console-ui/ConsoleRefreshButton";
 import ConsoleTaskQueue, { type ConsoleTask } from "../../console-ui/ConsoleTaskQueue";
 import { participationSnapshot, type ParticipationSnapshot } from "../../../../lib/participation-work";
-import ConsoleStatePanel from "../../console-ui/ConsoleStatePanel";
+import ConsoleStatePanel, { type ConsoleStateReason } from "../../console-ui/ConsoleStatePanel";
 import ConsoleAvatar from "../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../console-ui/ConsoleEmptyState";
 import ListRow from "../../console-ui/ListRow";
@@ -116,7 +116,7 @@ type Overview = {
 
 type OverviewState =
   | { kind: "loading" }
-  | { kind: "failed"; message: string }
+  | { kind: "failed"; message: string; reason?: ConsoleStateReason }
   | { kind: "ready"; overview: Overview };
 
 type Metric = {
@@ -352,6 +352,22 @@ function metricsForStage(overview: Overview, stage: string, base: string): Metri
   }
 }
 
+function RecentRefreshButton({ onClick, busy }: { onClick: () => void; busy: boolean }) {
+  return (
+    <ProductButton
+      type="button"
+      variant="ghost"
+      className={styles.refreshButton}
+      onClick={onClick}
+      busy={busy}
+      aria-label="입퇴장 기록 새로고침"
+      title="입퇴장 기록 새로고침"
+    >
+      <RefreshIcon />
+    </ProductButton>
+  );
+}
+
 export default function EventOverview({ eventId }: { eventId: string }) {
   const router = useRouter();
   const [state, setState] = useState<OverviewState>({ kind: "loading" });
@@ -431,7 +447,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         }
         if (res.status === 403 || res.status === 404) {
           lastFullRead.current = null;
-          setState({ kind: "failed", message: res.status === 404 ? "행사를 찾을 수 없습니다." : "행사에 대한 접근 권한을 확인하세요." });
+          setState({ kind: "failed", message: res.status === 404 ? "행사를 찾을 수 없습니다." : "행사에 대한 접근 권한을 확인하세요.", reason: res.status === 404 ? "notFound" : "forbidden" });
           return;
         }
         const data = (await res.json().catch(() => null)) as {
@@ -758,7 +774,6 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         <ConsoleStatePanel
           kind="loading" shape="overview"
           message="운영 현황을 불러오고 있습니다."
-          onRetry={requestOverviewReload}
         />
       </ConsolePage>
     );
@@ -769,6 +784,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         <ConsoleStatePanel
           kind="failed"
           message={state.message}
+          reason={state.reason}
           onRetry={requestOverviewReload}
         />
       </ConsolePage>
@@ -1231,7 +1247,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       meta={eventMeta} badges={stageBadges} headerActions={headerActions}
       feedback={linkNotice || (overview.participantsAvailable && overview.cancellationReview > 0) || !overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable ? <>
         {linkNotice ? <ConsoleFeedback kind="info">{linkNotice}</ConsoleFeedback> : null}
-        {overview.canManageEvent && (!overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable) ? <ConsoleFeedback kind="warning">{[!overview.participantsAvailable ? "참가자" : "", !overview.checksAvailable ? "출입 기록" : "", !overview.modulesAvailable ? "참여 콘텐츠" : ""].filter(Boolean).join(" · ")} 자료를 확인할 수 없어 일부 현황을 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
+        {overview.canManageEvent && (!overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable) ? <ConsoleFeedback kind="warning">{[!overview.participantsAvailable ? "참가자" : "", !overview.checksAvailable ? "출입 기록" : "", !overview.modulesAvailable ? "참여 이벤트" : ""].filter(Boolean).join(" · ")} 자료를 확인할 수 없어 일부 현황을 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
         {overview.participantsAvailable && overview.cancellationReview > 0 ? <ConsoleFeedback kind="warning">취소 기록과 신청 상태가 다른 {overview.cancellationReview}명이 등록 집계에 포함돼 있습니다. 참가 여부를 확인해야 하며 승인 상태·입장 집계에도 반영될 수 있습니다. {finished ? "종료 이후에는 참가자 상태를 변경할 수 없습니다. " : ""}<Link href={`${base}/participants?ticket=review`}>티켓 확인 필요 명단 보기</Link></ConsoleFeedback> : null}
       </> : undefined}>
       <div className={overview.canManageEvent ? [styles.overviewCanvas, styles.cardDeck, boardStage ? board.boardLayout : "", currentStage === "LIVE" ? styles.liveOverview : "", currentStage === "ARCHIVED" ? styles.overviewArchived : ""].filter(Boolean).join(" ") : styles.overviewSingle} data-stage={preparing ? "prep" : live ? "live" : "done"}>
@@ -1411,16 +1427,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           <span className={styles.recentCompactMeta}>
             다른 화면에서 돌아오면 갱신 · <time dateTime={overview.updatedAt}>마지막 갱신 {UPDATED_TIME_FORMAT.format(new Date(overview.updatedAt))}</time>
           </span>
-          <ProductButton
-            type="button"
-            className={`button button-secondary ${styles.refreshButton}`}
-            onClick={reloadOverview}
-            busy={refreshing}
-            aria-label="입퇴장 기록 새로고침"
-            title="입퇴장 기록 새로고침"
-          >
-            <RefreshIcon />
-          </ProductButton>
+          <RecentRefreshButton onClick={reloadOverview} busy={refreshing} />
           {refreshing ? <p className={styles.refreshStatus} role="status">최신 운영 현황을 불러오고 있습니다.</p> : null}
           <p className={styles.recentCompactEmpty}>
             {overview.canManageEvent
@@ -1437,16 +1444,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         action={(
           <div className={styles.recentActions}>
             <span className={styles.recentCount}>{overview.checksAvailable ? `${overview.recent.length}건` : "확인 불가"}</span>
-            <ProductButton
-              type="button"
-              className={`button button-secondary ${styles.refreshButton}`}
-              onClick={reloadOverview}
-              busy={refreshing}
-              aria-label="입퇴장 기록 새로고침"
-              title="입퇴장 기록 새로고침"
-            >
-              <RefreshIcon />
-            </ProductButton>
+            <RecentRefreshButton onClick={reloadOverview} busy={refreshing} />
           </div>
         )}
       >

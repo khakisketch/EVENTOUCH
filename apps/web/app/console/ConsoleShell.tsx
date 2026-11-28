@@ -1268,7 +1268,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           </section> : <>
           {shellError ? (
             <div className="console-shell-error" role="alert">
-              <span>내비게이션 정보를 불러오지 못했습니다. 화면 일부가 제한되어 보일 수 있습니다.</span>
+              <span>메뉴 정보를 불러오지 못했습니다. 화면 일부가 제한되어 보일 수 있습니다.</span>
               <ProductButton type="button" className="button button-secondary" onClick={() => setShellTick((tick) => tick + 1)}>
                 다시 시도
               </ProductButton>
@@ -1286,7 +1286,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
             </div>
           ) : null}
           <fieldset disabled={organization.changed} className={freshnessStyles.contextLock}>
-            <legend className="sr-only">{organization.context.organizationName} 작업 화면{organization.changed ? " · 문맥 변경으로 잠김" : ""}</legend>
+            <legend className="sr-only">{organization.context.organizationName} 작업 화면{organization.changed ? " · 작업 중인 조직이 바뀌어 잠김" : ""}</legend>
             <div key={`${eventId ?? "organization"}:${pageRevision}`} className="console-route-content">{children}</div>
           </fieldset>
           </>}

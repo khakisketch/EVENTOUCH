@@ -9,6 +9,7 @@ import ProductButton from "../../ui/ProductButton";
 import OrganizationSwitcher from "../../OrganizationSwitcher";
 import { loginHref } from "../../auth-redirect";
 import { useUnsavedNavigationGuard } from "../../../lib/use-unsaved-navigation-guard";
+import { useTransitionFocus } from "../../../lib/use-transition-focus";
 
 type Invitation = {
   name: string;
@@ -47,6 +48,15 @@ function nextStepHint(role: string, eventId: string | null): string {
   return "수락 후 로그인하세요.";
 }
 
+function expiryLine(expiresAt: string): string | null {
+  const at = Date.parse(expiresAt);
+  if (!Number.isFinite(at)) return null;
+  const when = new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).format(at);
+  return `${when}까지 수락할 수 있습니다.`;
+}
+
 function sameEmail(left: string, right: string): boolean {
   return left.trim().toLowerCase() === right.trim().toLowerCase();
 }
@@ -67,6 +77,7 @@ function acceptedAccount(value: unknown, invitation: Invitation): { organization
 }
 
 export default function InviteAccept({ token, invitation }: { token: string; invitation: Invitation }) {
+  const expiry = expiryLine(invitation.expiresAt);
   // New-account flow (requiresSignIn === false): the password form below is
   // the only writer, byte-identical to the existing contract.
   const [password, setPassword] = useState("");
@@ -93,6 +104,8 @@ export default function InviteAccept({ token, invitation }: { token: string; inv
   const [acceptFailure, setAcceptFailure] = useState<string | null>(null);
   const [loginRequired, setLoginRequired] = useState(false);
   const [acceptedOrg, setAcceptedOrg] = useState<{ organizationId: string; organizationName: string } | null>(null);
+
+  const doneHeadingRef = useTransitionFocus<HTMLHeadingElement>(accepted || acceptedOrg ? "accepted" : "form");
 
   useUnsavedNavigationGuard(
     (!accepted && !invitation.requiresSignIn && Boolean(password || confirm || submitting)) || accepting,
@@ -283,11 +296,11 @@ export default function InviteAccept({ token, invitation }: { token: string; inv
     const loginHrefValue = loginHref(loginNextForRole(invitation.role, invitation.eventId));
     return (
       <section className="auth-card invite-card" aria-label="팀 초대 수락">
-        <h1>초대를 수락했습니다</h1>
+        <h1 ref={doneHeadingRef} tabIndex={-1}>초대를 수락했습니다</h1>
         <p>{invitation.name}님, 이 계정으로 로그인하세요.</p>
         <p>{nextStepHint(invitation.role, invitation.eventId)}</p>
         <p>
-          <ProductLink className="button button-primary" href={loginHrefValue}>로그인으로</ProductLink>
+          <ProductLink variant="primary" href={loginHrefValue}>로그인으로</ProductLink>
         </p>
       </section>
     );
@@ -297,7 +310,7 @@ export default function InviteAccept({ token, invitation }: { token: string; inv
     if (acceptedOrg) {
       return (
         <section className="auth-card invite-card" aria-label="팀 초대 수락">
-          <h1>초대를 수락했습니다</h1>
+          <h1 ref={doneHeadingRef} tabIndex={-1}>초대를 수락했습니다</h1>
           <p>
             {acceptedOrg.organizationName
               ? `${invitation.name}님을 ${acceptedOrg.organizationName} 소속으로 추가했습니다.`
@@ -308,7 +321,7 @@ export default function InviteAccept({ token, invitation }: { token: string; inv
             <OrganizationSwitcher suggestedOrganizationId={acceptedOrg.organizationId} />
           ) : (
             <p>
-              <ProductLink className="button button-primary" href="/console?chooseOrganization=1">조직 선택으로 이동</ProductLink>
+              <ProductLink variant="primary" href="/console?chooseOrganization=1">조직 선택으로 이동</ProductLink>
             </p>
           )}
         </section>
@@ -331,10 +344,10 @@ export default function InviteAccept({ token, invitation }: { token: string; inv
         ) : null}
         {loginRequired ? (
           <p>
-            <ProductLink className="button button-primary" href={loginHref(`/invite/${token}`)}>로그인으로</ProductLink>
+            <ProductLink variant="primary" href={loginHref(`/invite/${token}`)}>로그인으로</ProductLink>
           </p>
         ) : (
-          <ProductButton type="button" className={`button ${uncertain || offerOrgCheck ? "button-secondary" : "button-primary"}`} disabled={accepting} onClick={() => void acceptExistingAccount()}>
+          <ProductButton type="button" variant={uncertain || offerOrgCheck ? "secondary" : "primary"} disabled={accepting} onClick={() => void acceptExistingAccount()}>
             {accepting ? "수락 중입니다" : uncertain ? "같은 초대 다시 수락" : "초대 수락"}
           </ProductButton>
         )}
@@ -342,10 +355,11 @@ export default function InviteAccept({ token, invitation }: { token: string; inv
     );
     return (
       <section className="auth-card invite-card" aria-label="팀 초대 수락">
-        <h1>{invitation.name}님을 초대했습니다</h1>
+        <h1>{invitation.name}님, 초대를 받았습니다</h1>
         <p>
           {invitation.email} · {roleLabel(invitation.role)}
         </p>
+        {expiry ? <p className="auth-help">{expiry}</p> : null}
         {sessionEmail === undefined ? (
           <p role="status">로그인 상태를 확인하고 있습니다.</p>
         ) : unknownIdentity ? (
@@ -363,7 +377,7 @@ export default function InviteAccept({ token, invitation }: { token: string; inv
               해당 계정으로 로그인한 뒤 이 자리에서 수락하세요. 기존 비밀번호는 그대로 유지됩니다.
             </p>
             <p>
-              <ProductLink className="button button-primary" href={loginHref(`/invite/${token}`)}>로그인으로</ProductLink>
+              <ProductLink variant="primary" href={loginHref(`/invite/${token}`)}>로그인으로</ProductLink>
             </p>
           </>
         ) : !matched ? (
@@ -373,7 +387,7 @@ export default function InviteAccept({ token, invitation }: { token: string; inv
               같은 계정으로 로그인한 뒤 수락하세요.
             </p>
             <p>
-              <ProductLink className="button button-primary" href={loginHref(`/invite/${token}`)}>다른 계정으로 로그인</ProductLink>
+              <ProductLink variant="primary" href={loginHref(`/invite/${token}`)}>다른 계정으로 로그인</ProductLink>
             </p>
           </>
         ) : (
@@ -394,10 +408,11 @@ export default function InviteAccept({ token, invitation }: { token: string; inv
 
   return (
     <section className="auth-card invite-card" aria-label="팀 초대 수락">
-      <h1>{invitation.name}님을 초대했습니다</h1>
+      <h1>{invitation.name}님, 초대를 받았습니다</h1>
       <p>
         {invitation.email} · {roleLabel(invitation.role)}
       </p>
+      {expiry ? <p className="auth-help">{expiry}</p> : null}
       <p>{nextStepHint(invitation.role, invitation.eventId)}</p>
       <ValidatedForm className="registration-form" onSubmit={onSubmit}>
         <div className="form-field">
@@ -433,11 +448,11 @@ export default function InviteAccept({ token, invitation }: { token: string; inv
           </p>
         ) : null}
         {uncertain || offerLogin ? (
-          <ProductLink className="button button-primary" href={loginHref(loginNextForRole(invitation.role, invitation.eventId))} target="_blank" rel="noopener noreferrer">
+          <ProductLink variant="primary" href={loginHref(loginNextForRole(invitation.role, invitation.eventId))} target="_blank" rel="noopener noreferrer">
             로그인해 확인 (새 탭)
           </ProductLink>
         ) : null}
-        <ProductButton type="submit" className={`button ${uncertain || offerLogin ? "button-secondary" : "button-primary"}`} disabled={submitting}>
+        <ProductButton type="submit" variant={uncertain || offerLogin ? "secondary" : "primary"} disabled={submitting}>
           {submitting ? "수락 중입니다" : uncertain ? "같은 정보로 다시 수락" : "초대 수락"}
         </ProductButton>
       </ValidatedForm>

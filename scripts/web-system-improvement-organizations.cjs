@@ -147,7 +147,7 @@ async function main() {
     check('B STAFF account menu does not inherit A owner actions', await staffAccount.getByRole('button', { name: '조직 추가', exact: true }).count() === 0);
     await capture(second, 'staff-account-switcher-B-390');
     await second.keyboard.press('Escape');
-    await first.getByRole('region', { name: '조직 문맥 변경', exact: true }).waitFor();
+    await first.getByRole('region', { name: '작업 중인 조직 변경', exact: true }).waitFor();
     check('other-tab selection keeps A draft and locks its writes', (await openStudioPanel(first, 'exposure'), await first.locator('#home-intro').inputValue()) === '조직 A에만 남아야 하는 초안' && await first.locator('#theme-save-draft').isDisabled());
     await capture(first, 'other-tab-A-draft-locked-1280');
     await first.setViewportSize({ width: 390, height: 844 });
@@ -156,18 +156,18 @@ async function main() {
     const stale = await api(ownerCookie, `/api/events/${f.eventId}/commands`, { method: 'POST', headers: headersFor(startContext), body: { commandId: crypto.randomUUID(), command: 'notice.save', payload: { title: '보내지 않아야 할 과거 탭', body: '합성 반례' } } });
     check('actual server rejects old-tab A headers instead of writing under B', stale.status === 409 && stale.json.code === 'ORGANIZATION_CONTEXT_CHANGED', stale.json);
     await reconnect(first, '검증 조직 A에 다시 연결');
-    await first.getByRole('region', { name: '조직 문맥 변경', exact: true }).waitFor({ state: 'hidden' });
+    await first.getByRole('region', { name: '작업 중인 조직 변경', exact: true }).waitFor({ state: 'hidden' });
     check('explicit A return preserves the original draft', (await openStudioPanel(first, 'exposure'), await first.locator('#home-intro').inputValue()) === '조직 A에만 남아야 하는 초안');
     await first.locator('#theme-save-draft').click();
     await f.gateway.waitForResponseLoss('attendee.page.save');
     await first.locator('#theme-save-draft').waitFor();
-    await second.getByRole('region', { name: '조직 문맥 변경', exact: true }).waitFor();
+    await second.getByRole('region', { name: '작업 중인 조직 변경', exact: true }).waitFor();
     await reconnect(second, '검증 조직 B에 다시 연결');
-    await second.getByRole('region', { name: '조직 문맥 변경', exact: true }).waitFor({ state: 'hidden' });
-    await first.getByRole('region', { name: '조직 문맥 변경', exact: true }).waitFor();
+    await second.getByRole('region', { name: '작업 중인 조직 변경', exact: true }).waitFor({ state: 'hidden' });
+    await first.getByRole('region', { name: '작업 중인 조직 변경', exact: true }).waitFor();
     await capture(first, 'uncertain-A-receipt-under-B-390');
     await reconnect(first, '검증 조직 A에 다시 연결');
-    await first.getByRole('region', { name: '조직 문맥 변경', exact: true }).waitFor({ state: 'hidden' });
+    await first.getByRole('region', { name: '작업 중인 조직 변경', exact: true }).waitFor({ state: 'hidden' });
     await first.locator('#theme-save-draft').click();
     await first.getByText('초안을 저장했습니다', { exact: false }).first().waitFor();
     const saved = requests.filter((r) => r.body?.command === 'attendee.page.save');
@@ -185,10 +185,10 @@ async function main() {
     await second.getByRole('button', { name: '같은 전환 요청 다시 확인', exact: true }).waitFor();
     await capture(second, 'selection-response-unknown-390');
     await second.getByRole('button', { name: '같은 전환 요청 다시 확인', exact: true }).click();
-    await second.getByRole('region', { name: '조직 문맥 변경', exact: true }).waitFor({ state: 'hidden' });
+    await second.getByRole('region', { name: '작업 중인 조직 변경', exact: true }).waitFor({ state: 'hidden' });
     check('selection lost response retries identical nonce and expected session revision', selectionBodies.length === 2 && JSON.stringify(selectionBodies[0]) === JSON.stringify(selectionBodies[1]), selectionBodies);
     await reconnect(first, '검증 조직 A에 다시 연결');
-    await first.getByRole('region', { name: '조직 문맥 변경', exact: true }).waitFor({ state: 'hidden' });
+    await first.getByRole('region', { name: '작업 중인 조직 변경', exact: true }).waitFor({ state: 'hidden' });
 
     // Create is explicit and idempotent; it never selects or inherits sending.
     let lostCreate = false;
@@ -316,7 +316,7 @@ async function main() {
     check('new invite retains and freezes the original password', await newPage.getByLabel('비밀번호 (8자 이상)').inputValue() === 'audit-invite-password-1' && await newPage.getByLabel('비밀번호 (8자 이상)').getAttribute('readonly') !== null);
     for (const width of [320, 390]) {
       await newPage.setViewportSize({ width, height: 844 });
-      const heading = newPage.getByRole('heading', { name: /합성 신규 초대님을 초대했습니다/ });
+      const heading = newPage.getByRole('heading', { name: /합성 신규 초대님, 초대를 받았습니다/ });
       const intact = await heading.evaluate((element) => {
         const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
         const characters = [];
@@ -327,9 +327,9 @@ async function main() {
             characters.push({ value: node.textContent[offset], row: Math.round(range.getBoundingClientRect().top) });
           }
         }
-        const start = characters.map((character) => character.value).join('').indexOf('초대했습니다');
+        const start = characters.map((character) => character.value).join('').indexOf('받았습니다');
         if (start < 0) return false;
-        return new Set(characters.slice(start, start + '초대했습니다'.length).map((character) => character.row)).size === 1;
+        return new Set(characters.slice(start, start + '받았습니다'.length).map((character) => character.row)).size === 1;
       });
       check(`invite heading keeps Korean words intact at ${width}`, intact);
       check(`invite heading has no overflow at ${width}`, await newPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

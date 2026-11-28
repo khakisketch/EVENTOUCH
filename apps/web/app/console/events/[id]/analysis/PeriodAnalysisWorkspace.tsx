@@ -10,7 +10,7 @@ import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
-import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
+import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import CountTabs from "../../../console-ui/CountTabs";
 import StatCard from "../../../console-ui/StatCard";
 import StatusPill from "../../../console-ui/StatusPill";
@@ -49,7 +49,7 @@ type AnalysisData = {
 
 type State =
   | { kind: "loading" }
-  | { kind: "failed"; message: string }
+  | { kind: "failed"; message: string; reason?: ConsoleStateReason }
   | { kind: "ready"; data: AnalysisData };
 
 const READ_TIMEOUT_MS = 8000;
@@ -100,7 +100,7 @@ export default function PeriodAnalysisWorkspace({ eventId }: { eventId: string }
           return;
         }
         if (res.status === 403 || res.status === 404) {
-          setState({ kind: "failed", message: res.status === 404 ? "행사를 찾을 수 없습니다." : "행사에 대한 접근 권한을 확인하세요." });
+          setState({ kind: "failed", message: res.status === 404 ? "행사를 찾을 수 없습니다." : "행사에 대한 접근 권한을 확인하세요.", reason: res.status === 404 ? "notFound" : "forbidden" });
           return;
         }
         const body = (await res.json().catch(() => null)) as { state?: Record<string, unknown> & { workspaces?: Record<string, Record<string, unknown> | undefined> } | null } | null;
@@ -170,14 +170,14 @@ export default function PeriodAnalysisWorkspace({ eventId }: { eventId: string }
   if (state.kind === "loading") {
     return (
       <ConsolePage pageId="analysis" eventId={eventId} eventName="">
-        <ConsoleStatePanel kind="loading" shape="overview" message="기간 분석을 불러오는 중입니다." onRetry={refresh} />
+        <ConsoleStatePanel kind="loading" shape="overview" message="기간 분석을 불러오는 중입니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
       <ConsolePage pageId="analysis" eventId={eventId} eventName="">
-        <ConsoleStatePanel kind="failed" message={state.message} onRetry={refresh} />
+        <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={refresh} />
       </ConsolePage>
     );
   }

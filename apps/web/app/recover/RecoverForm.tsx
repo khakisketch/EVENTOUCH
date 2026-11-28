@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import ProductLink from "../ui/ProductLink";
 import ProductButton from "../ui/ProductButton";
 import { useUnsavedNavigationGuard } from "../../lib/use-unsaved-navigation-guard";
+import { useTransitionFocus } from "../../lib/use-transition-focus";
 
 // Logged-out password reset by verified email ("이메일+수동 예외").
 //
@@ -27,6 +28,8 @@ import { useUnsavedNavigationGuard } from "../../lib/use-unsaved-navigation-guar
 // lost response is therefore also generic — the ground truth is trying the
 // new password on the login screen, which the success and failure panels both
 // point at. No storage, no enumeration, no server wording rendered verbatim.
+const PASSWORD_MISMATCH = "비밀번호가 일치하지 않습니다.";
+
 export default function RecoverForm() {
   const [token, setToken] = useState<string | null>(null);
   const [tokenReady, setTokenReady] = useState(false);
@@ -42,8 +45,11 @@ export default function RecoverForm() {
   const [working, setWorking] = useState(false);
   const [requestUncertain, setRequestUncertain] = useState(false);
   const [confirmUncertain, setConfirmUncertain] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const gateRef = useRef(false);
   const failureRef = useRef<HTMLParagraphElement>(null);
+  const stage = !tokenReady ? null : done ? "done" : token ? "confirm" : requested ? (deliveryDown ? "unavailable" : "sent") : "request";
+  const stageRef = useTransitionFocus(stage);
   const draftRef = useRef({ token: null as string | null, password: "", confirm: "", working: false });
 
   useUnsavedNavigationGuard(
@@ -172,7 +178,8 @@ export default function RecoverForm() {
     event.preventDefault();
     if (gateRef.current || working || !token) return;
     if (password !== confirm) {
-      setFailure("비밀번호가 일치하지 않습니다.");
+      setFailure(PASSWORD_MISMATCH);
+      failureRef.current?.focus();
       return;
     }
     gateRef.current = true;
@@ -240,7 +247,7 @@ export default function RecoverForm() {
   if (done) {
     return (
       <div className="auth-form">
-        <p role="status">비밀번호를 바꿨습니다. 모든 기기에서 로그아웃되었으니 새 비밀번호로 로그인하세요.</p>
+        <p role="status" ref={stageRef} tabIndex={-1}>비밀번호를 바꿨습니다. 모든 기기에서 로그아웃되었으니 새 비밀번호로 로그인하세요.</p>
         <p className="auth-help">
           <ProductLink href="/login">로그인으로 이동</ProductLink>
         </p>
@@ -251,20 +258,22 @@ export default function RecoverForm() {
   if (token) {
     return (
       <ValidatedForm className="auth-form" onSubmit={onConfirm}>
-        <p className="auth-help" role="status">
+        <p className="auth-help" role="status" ref={stageRef} tabIndex={-1}>
           메일의 링크를 확인했습니다. 새 비밀번호를 입력하면 모든 기기에서 로그아웃됩니다.
         </p>
         <div className="form-field">
           <label htmlFor="recover-password">새 비밀번호 (8자 이상)</label>
           <input
             id="recover-password"
-            type="password"
+            type={showPassword ? "text" : "password"}
             autoComplete="new-password"
             minLength={8}
             maxLength={200}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             readOnly={working || confirmUncertain}
+            aria-invalid={failure === PASSWORD_MISMATCH || undefined}
+            aria-describedby={failure ? "recover-confirm-error" : undefined}
             required
           />
         </div>
@@ -272,24 +281,34 @@ export default function RecoverForm() {
           <label htmlFor="recover-password-confirm">새 비밀번호 확인</label>
           <input
             id="recover-password-confirm"
-            type="password"
+            type={showPassword ? "text" : "password"}
             autoComplete="new-password"
             minLength={8}
             maxLength={200}
             value={confirm}
             onChange={(event) => setConfirm(event.target.value)}
             readOnly={working || confirmUncertain}
+            aria-invalid={failure === PASSWORD_MISMATCH || undefined}
             aria-describedby={failure ? "recover-confirm-error" : undefined}
             required
           />
         </div>
+        <ProductButton
+          variant="ghost"
+          type="button"
+          aria-controls="recover-password recover-password-confirm"
+          aria-pressed={showPassword}
+          onClick={() => setShowPassword((value) => !value)}
+        >
+          새 비밀번호 보기
+        </ProductButton>
         {failure ? <p role="alert" id="recover-confirm-error" ref={failureRef} tabIndex={-1}>{failure}</p> : null}
         <ProductButton variant="primary" type="submit" disabled={working}>
           {working ? "바꾸는 중입니다" : "비밀번호 바꾸기"}
         </ProductButton>
         <p className="auth-help">
           링크가 동작하지 않나요?{" "}
-          <ProductButton type="button" className="auth-help-link" disabled={working} onClick={requestAgain}>
+          <ProductButton type="button" variant="ghost" className="auth-help-link" disabled={working} onClick={requestAgain}>
             새 복구 메일 요청
           </ProductButton>
         </p>
@@ -308,7 +327,7 @@ export default function RecoverForm() {
     if (deliveryDown) {
       return (
         <div className="auth-form">
-          <p role="alert" ref={failureRef} tabIndex={-1}>
+          <p role="alert" ref={stageRef} tabIndex={-1}>
             현재 이메일 발송이 설정되지 않아 복구 메일을 보낼 수 없습니다. 조직 관리자에게 문의하세요.
           </p>
           <p className="auth-help">
@@ -323,12 +342,12 @@ export default function RecoverForm() {
     }
     return (
       <div className="auth-form">
-        <p role="status">
+        <p role="status" ref={stageRef} tabIndex={-1}>
           복구 메일 요청을 접수했습니다. 사전에 인증된 이메일이고 발송이 가능한 경우 링크를 보내드립니다. 링크는 30분 동안 한 번만 쓸 수 있습니다.
         </p>
         {deliveryMock ? (
           <p className="auth-help" role="note">
-            모의 발송 모드: 실제 메일이 발송되지 않습니다. 개발·검증용 화면입니다.
+            지금은 복구 메일이 실제로 발송되지 않습니다.
           </p>
         ) : null}
         {failure ? <p role="alert" ref={failureRef} tabIndex={-1}>{failure}</p> : null}
@@ -340,6 +359,7 @@ export default function RecoverForm() {
         <p className="auth-help">
           <ProductButton
             type="button"
+            variant="ghost"
             className="auth-help-link"
             disabled={working}
             onClick={() => { void postRequest(); }}
@@ -356,7 +376,7 @@ export default function RecoverForm() {
 
   return (
     <ValidatedForm className="auth-form" onSubmit={onRequest}>
-      <p className="auth-help" role="status">
+      <p className="auth-help" role="status" ref={stageRef} tabIndex={-1}>
         사전에 이메일 인증을 마친 계정만 직접 재설정할 수 있습니다. 인증하지 않은
         계정은 복구 메일이 가지 않습니다.
       </p>

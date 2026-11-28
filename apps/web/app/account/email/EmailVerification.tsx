@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import ProductLink from "../../ui/ProductLink";
 import ProductButton from "../../ui/ProductButton";
 import { useUnsavedNavigationGuard } from "../../../lib/use-unsaved-navigation-guard";
+import { useTransitionFocus } from "../../../lib/use-transition-focus";
 
 // The holder's own mailbox proof ("이메일+수동 예외"의 자동 복구 절반).
 //
@@ -189,8 +190,15 @@ export default function EmailVerification() {
           setFailure("인증 메일 요청 결과를 확인하지 못했습니다. 메일이 도착했을 수 있으니 받은 편지함을 확인하세요.");
           return;
         }
+        // Server wording is never rendered: the status decides a fixed, actionable message.
         setFailure(
-          typeof data?.error === "string" ? data.error : "인증 메일을 보내지 못했습니다."
+          res.status === 401
+            ? "현재 비밀번호를 확인하세요. 계속 안 되면 다시 로그인한 뒤 시도하세요."
+            : res.status === 429
+              ? "요청이 많습니다. 잠시 후 다시 시도하세요."
+              : res.status === 503
+                ? "지금은 인증 메일을 보낼 수 없습니다. 잠시 후 다시 시도하세요."
+                : "인증 메일을 보내지 못했습니다. 입력을 확인한 뒤 다시 시도하세요."
         );
         return;
       }
@@ -241,7 +249,17 @@ export default function EmailVerification() {
           return;
         }
         setFailure(
-          typeof data?.error === "string" ? data.error : "인증 링크를 확인하세요."
+          res.status === 401
+            ? "로그인이 끝났습니다. 다시 로그인한 뒤 메일의 링크를 다시 여세요."
+            : res.status === 409
+              ? "이미 사용된 링크이거나 계정 이메일이 바뀌었습니다. 인증 메일을 다시 요청하세요."
+              : res.status === 410
+                ? "인증 링크가 만료되었습니다. 인증 메일을 다시 요청하세요."
+                : res.status === 429
+                  ? "요청이 많습니다. 잠시 후 다시 시도하세요."
+                  : res.status === 503
+                    ? "지금은 인증을 처리할 수 없습니다. 잠시 후 다시 시도하세요."
+                    : "인증 링크를 확인하세요. 링크가 맞지 않거나 이미 지워졌습니다."
         );
         return;
       }
@@ -265,6 +283,14 @@ export default function EmailVerification() {
     }
   }
 
+  const showConfirm = mailed || hasConfirmLink || confirmToken !== "";
+  const stage = status.kind === "checking" ? null
+    : status.kind !== "ready" ? status.kind
+    : status.verified ? "verified"
+    : !status.deliveryConnected && !showConfirm ? "unavailable"
+    : showConfirm ? "confirm" : "request";
+  const stageRef = useTransitionFocus(stage);
+
   if (status.kind === "checking") {
     return <p className="loading-state" role="status">인증 상태를 확인하고 있습니다.</p>;
   }
@@ -273,7 +299,7 @@ export default function EmailVerification() {
     return (
       <div className="auth-form">
         {failure ? <p role="alert" ref={failureRef} tabIndex={-1}>{failure}</p> : null}
-        <p className="auth-help" role="status">
+        <p className="auth-help" role="status" ref={stageRef} tabIndex={-1}>
           이메일 인증은 로그인한 본인만 할 수 있습니다. 먼저 로그인한 뒤 메일의
           링크를 다시 열어주세요.
         </p>
@@ -287,11 +313,11 @@ export default function EmailVerification() {
   if (status.kind === "failed") {
     return (
       <div className="auth-form">
-        <p role="alert" ref={failureRef} tabIndex={-1}>{status.message}</p>
+        <p role="alert" ref={stageRef} tabIndex={-1}>{status.message}</p>
         <p className="auth-help">
           로그인 상태는 그대로입니다. 네트워크 문제일 수 있으니 다시 확인하세요.
         </p>
-        <ProductButton type="button" className="button button-secondary" onClick={() => { void refresh(); }}>
+        <ProductButton type="button" variant="primary" onClick={() => { void refresh(); }}>
           인증 상태 다시 확인
         </ProductButton>
       </div>
@@ -301,8 +327,7 @@ export default function EmailVerification() {
   if (status.verified) {
     return (
       <div className="auth-form">
-        {outcome ? <p role="status">{outcome}</p> : null}
-        <p role="status">인증됨 · {status.emailMasked}</p>
+        <p role="status" ref={stageRef} tabIndex={-1}>{outcome ? `${outcome} ` : ""}인증됨 · {status.emailMasked}</p>
         {status.verifiedAt ? (
           <p className="auth-help">인증 시각: {new Date(status.verifiedAt).toLocaleString("ko-KR")}</p>
         ) : null}
@@ -310,7 +335,7 @@ export default function EmailVerification() {
           {!status.deliveryConnected
             ? "이 주소는 인증되었지만 이메일 발송이 설정되지 않아 지금은 복구 메일을 보낼 수 없습니다."
             : status.deliveryMock
-              ? "모의 발송 모드입니다. 실제 복구 메일은 발송되지 않습니다."
+              ? "지금은 복구 메일이 실제로 발송되지 않습니다."
               : "비밀번호를 잊으면 로그인 화면에서 이 주소로 복구 메일을 요청할 수 있습니다."}
         </p>
       </div>
@@ -318,13 +343,12 @@ export default function EmailVerification() {
   }
 
   // Delivery is required to request a NEW mail, not to confirm one already
-  // issued. Keep link mode even if the user edits the token field to empty.
-  const showConfirm = mailed || hasConfirmLink || confirmToken !== "";
-
+  // issued. Keep link mode even if the user edits the token field to empty
+  // (showConfirm above).
   if (!status.deliveryConnected && !showConfirm) {
     return (
       <div className="auth-form">
-        <p role="alert" ref={failureRef} tabIndex={-1}>
+        <p role="alert" ref={stageRef} tabIndex={-1}>
           현재 이메일 발송이 설정되지 않아 인증 메일을 보낼 수 없습니다. 관리자에게 문의하세요.
         </p>
         <p className="auth-help">
@@ -340,11 +364,13 @@ export default function EmailVerification() {
       {outcome ? <p role="status">{outcome}</p> : null}
       {!showConfirm ? (
         <ValidatedForm className="auth-form" onSubmit={onRequest}>
-          <p className="auth-help" role="status">
+          <p className="auth-help" role="status" ref={stageRef} tabIndex={-1}>
             {status.emailMasked} 주소가 본인의 것인지 확인합니다. 현재 비밀번호를
             입력하면 이 주소로만 인증 메일이 갑니다. 초대를 수락한 것만으로는
             인증되지 않습니다.
           </p>
+          {/* Lets a password manager tie the password to its account; empty because only a masked address is known here. */}
+          <input type="text" name="username" autoComplete="username" value="" readOnly tabIndex={-1} aria-hidden="true" className="sr-only" />
           <div className="form-field">
             <label htmlFor="verify-current-password">현재 비밀번호</label>
             <input
@@ -361,18 +387,18 @@ export default function EmailVerification() {
           {failure ? <p role="alert" id="verify-request-error" ref={failureRef} tabIndex={-1}>{failure}</p> : null}
           {requestUncertain ? (
             <>
-              <ProductButton type="button" className="button button-primary" disabled={working} onClick={() => { setMailed(true); setFailure(null); }}>
+              <ProductButton type="button" variant="secondary" disabled={working} onClick={() => { setMailed(true); setFailure(null); }}>
                 받은 인증 링크 사용
               </ProductButton>
               <p className="auth-help">다시 요청하면 인증 메일이 추가로 발송될 수 있습니다.</p>
             </>
           ) : null}
-          <ProductButton type="submit" className={requestUncertain ? "button button-secondary" : undefined} disabled={working}>
+          <ProductButton type="submit" variant="primary" disabled={working}>
             {working ? "보내는 중입니다" : "인증 메일 보내기"}
           </ProductButton>
           {status.deliveryMock ? (
             <p className="auth-help" role="note">
-              모의 발송 모드: 실제 메일이 발송되지 않습니다. 개발·검증용 화면입니다.
+              지금은 인증 메일이 실제로 발송되지 않습니다.
             </p>
           ) : null}
           <p className="auth-help">
@@ -382,7 +408,7 @@ export default function EmailVerification() {
         </ValidatedForm>
       ) : (
         <ValidatedForm className="auth-form" onSubmit={onConfirm}>
-          <p className="auth-help" role="status">
+          <p className="auth-help" role="status" ref={stageRef} tabIndex={-1}>
             메일의 링크로 이 화면이 열렸다면 아래 버튼을 눌러 인증을 마치세요.
             토큰만 복사했다면 아래에 직접 입력해도 됩니다. 링크는 60분 동안
             한 번만 쓸 수 있습니다.
@@ -403,11 +429,11 @@ export default function EmailVerification() {
           </div>
           {failure ? <p role="alert" id="verify-confirm-error" ref={failureRef} tabIndex={-1}>{failure}</p> : null}
           {confirmUncertain ? (
-            <ProductButton type="button" className="button button-primary" disabled={working} onClick={() => { void checkCurrentVerification(); }}>
+            <ProductButton type="button" variant="secondary" disabled={working} onClick={() => { void checkCurrentVerification(); }}>
               인증 상태 확인
             </ProductButton>
           ) : null}
-          <ProductButton type="submit" className={confirmUncertain ? "button button-secondary" : undefined} disabled={working}>
+          <ProductButton type="submit" variant="primary" disabled={working}>
             {working ? "확인 중입니다" : "이메일 인증하기"}
           </ProductButton>
           {status.deliveryConnected ? (
@@ -415,6 +441,7 @@ export default function EmailVerification() {
               메일이 오지 않으면 스팸함을 확인한 뒤 잠시 후 다시 요청하세요.{" "}
               <ProductButton
                 type="button"
+                variant="ghost"
                 className="auth-help-link"
                 disabled={working}
                 onClick={() => {

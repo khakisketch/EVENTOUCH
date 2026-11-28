@@ -14,6 +14,7 @@ import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
+import { nextCountTabKey } from "../../../console-ui/CountTabs";
 import { ArrowRightIcon, BackIcon, DocumentIcon, DownloadIcon, PencilIcon, PlusIcon, PrinterIcon } from "../../../console-ui/ConsoleIcons";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
@@ -21,7 +22,7 @@ import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
 import StatCard, { StatRow } from "../../../console-ui/StatCard";
 import StatusPill from "../../../console-ui/StatusPill";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
-import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
+import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import ui from "../../../console-ui/console-ui.module.css";
 import styles from "./reports.module.css";
@@ -66,7 +67,7 @@ type Report = {
 
 const REPORT_SOURCE_LABELS = {
   venue: "행사 장소", participants: "참가자", checks: "입장 기록", responses: "응답",
-  modules: "참여 콘텐츠", groups: "참가자 그룹", booths: "부스", questions: "질문",
+  modules: "참여 이벤트", groups: "참가자 그룹", booths: "부스", questions: "질문",
   photos: "사진", survey: "설문 응답", draw: "추첨",
 } as const;
 type ReportSource = keyof typeof REPORT_SOURCE_LABELS;
@@ -103,7 +104,7 @@ type Ready = {
   memberships: Array<{ accountId: string; eventId: string; write?: unknown }>;
 };
 
-type State = { kind: "loading" } | { kind: "failed"; message: string } | Ready;
+type State = { kind: "loading" } | { kind: "failed"; message: string; reason?: ConsoleStateReason } | Ready;
 type ReportFailure = { message: string; field?: string; code?: string; attendanceReadAt?: string };
 type ReportAttendance = Pick<Ready["metrics"], "total" | "pending" | "approved" | "checked" | "inside" | "attendanceReview" | "cancellationReview">;
 type ReportAttempt = { eventId: string; command: string; payload: Record<string, unknown>; fingerprint: string; commandId: string; successMessage: string; fromDialog: boolean; uncertain: boolean };
@@ -448,7 +449,9 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
         const bootstrap = data?.state;
         if (!meRes.ok || !res.ok || !me?.user || !bootstrap) {
           const message = "결과 데이터를 불러오지 못했습니다.";
-          if ([403, 404].some((status) => res.status === status || meRes.status === status)) setState({ kind: "failed", message });
+          const denied = [res.status, meRes.status].find((status) => status === 403 || status === 404);
+          if (denied === 404) setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" });
+          else if (denied === 403) setState({ kind: "failed", message: "행사에 대한 접근 권한을 확인하세요.", reason: "forbidden" });
           else readFailed(message);
           return;
         }
@@ -472,7 +475,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
         );
         const workspace = bootstrap.workspaces?.[eventId];
         if (!event || !workspace) {
-          setState({ kind: "failed", message: "행사를 찾을 수 없습니다." });
+          setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" });
           return;
         }
         const asList = (value: unknown): Record<string, unknown>[] =>
@@ -651,6 +654,19 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     url.hash = reportFragment(id);
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
     window.dispatchEvent(new HashChangeEvent("hashchange"));
+  }
+
+  // The report tabs follow the ARIA tabs pattern (arrows, Home, End; one tab stop). Arrow keys
+  // choose a report without moving focus into the document, as a click does.
+  const tabReports = state.kind === "ready" ? state.reports : [];
+  const reportTabStop = tabReports.some((report) => report.id === detail?.id) ? detail?.id : tabReports[0]?.id;
+  function onReportTabKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const next = nextCountTabKey(tabReports.map((report) => ({ key: report.id, label: report.title })), detail?.id ?? null, event.key);
+    if (next === null) return;
+    event.preventDefault();
+    openReport(next);
+    detailFocusRef.current = false;
+    document.getElementById(`report-tab-${next}`)?.focus();
   }
 
   function openReportEdit(report: Report) {
@@ -1128,7 +1144,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       if (report.sections.includes("programs") && programs?.length) {
         const slide = pres.addSlide();
         slideCount += 1;
-        slide.addText("참여 콘텐츠", { x: 0.5, y: 0.4, w: 9, h: 0.5, fontSize: 22, bold: true, color: "1E2026", fontFace: FONT });
+        slide.addText("참여 이벤트", { x: 0.5, y: 0.4, w: 9, h: 0.5, fontSize: 22, bold: true, color: "1E2026", fontFace: FONT });
         programs.slice(0, 8).forEach((program, index) => {
           const y = 1.2 + index * 0.5;
           slide.addText(
@@ -1199,7 +1215,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   if (state.kind === "loading") {
     return (
       <ConsolePage pageId="reports" eventId={eventId}>
-        <ConsoleStatePanel kind="loading" shape="overview" message="결과 데이터를 불러오고 있습니다." onRetry={() => {}} />
+        <ConsoleStatePanel kind="loading" shape="overview" message="결과 데이터를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
@@ -1207,7 +1223,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     return (
       <ConsolePage pageId="reports" eventId={eventId}>
         {/* Shared panel dispatches eventouch:shell-reload before calling this page's retry. */}
-        <ConsoleStatePanel kind="failed" message={state.message} onRetry={() => setReloadTick((tick) => tick + 1)} />
+        <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
     );
   }
@@ -1348,7 +1364,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
         onReview={() => { if (closeReportId) { openReport(closeReportId); setReloadTick((tick) => tick + 1); } }}
         refreshing={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} /> : (
         <ConsoleSection headingId="event-close" title="행사 마감" action={<ConsoleRefreshButton label="마감 상태 새로고침" busy={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} />}>
-          <ConsoleFeedback kind="warning">참가자, 접수 또는 참여 콘텐츠 자료를 확인할 수 없어 마감 상태를 확인할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback>
+          <ConsoleFeedback kind="warning">참가자, 접수 또는 참여 이벤트 자료를 확인할 수 없어 마감 상태를 확인할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback>
         </ConsoleSection>
       )}
       <ConsoleSection
@@ -1383,9 +1399,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           </div>
         ) : null}
         {state.reports.length ? (
-          <div className={styles.switchbar} role="tablist" aria-label="보고서 선택">
+          <div className={styles.switchbar} role="tablist" aria-label="보고서 선택" onKeyDown={onReportTabKeyDown}>
             {state.reports.map((report) => (
-              <button key={report.id} type="button" role="tab" aria-selected={detail?.id === report.id}
+              <button key={report.id} type="button" id={`report-tab-${report.id}`} role="tab" aria-selected={detail?.id === report.id}
+                aria-controls="report-panel" tabIndex={report.id === reportTabStop ? 0 : -1}
                 className={styles.reportTab} onClick={() => openReport(report.id)}>
                 <span className={styles.reportSwatch} style={{ background: report.color }} aria-hidden="true" />
                 <span className={styles.reportTabTitle}>{report.title}</span>
@@ -1396,7 +1413,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             ))}
           </div>
         ) : null}
-        <div className={styles.content}>
+        <div className={styles.content} id="report-panel" role={detail ? "tabpanel" : undefined} aria-labelledby={detail ? `report-tab-${detail.id}` : undefined}>
           <div className={styles.deskColumn}>
             {detail ? (
               <>
@@ -1495,10 +1512,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     ) : null}
                     {detail.sections.includes("programs") ? (
                       <section>
-                        <h3>참여 콘텐츠</h3>
-                        {savedPrograms.items === null && savedBooths.items === null ? <p className={styles.reportUnavailable}>저장된 참여 콘텐츠와 부스 정보를 확인할 수 없습니다.</p> : null}
-                        {savedPrograms.items && savedBooths.items && !savedPrograms.invalid && !savedBooths.invalid && !savedPrograms.items.length && !savedBooths.items.length ? <p className={styles.reportEmpty}>기록된 참여 콘텐츠와 부스가 없습니다.</p> : null}
-                        {savedPrograms.items === null && savedBooths.items !== null ? <p className={styles.reportUnavailable}>저장된 참여 콘텐츠 정보를 확인할 수 없습니다.</p> : null}
+                        <h3>참여 이벤트</h3>
+                        {savedPrograms.items === null && savedBooths.items === null ? <p className={styles.reportUnavailable}>저장된 참여 이벤트와 부스 정보를 확인할 수 없습니다.</p> : null}
+                        {savedPrograms.items && savedBooths.items && !savedPrograms.invalid && !savedBooths.invalid && !savedPrograms.items.length && !savedBooths.items.length ? <p className={styles.reportEmpty}>기록된 참여 이벤트와 부스가 없습니다.</p> : null}
+                        {savedPrograms.items === null && savedBooths.items !== null ? <p className={styles.reportUnavailable}>저장된 참여 이벤트 정보를 확인할 수 없습니다.</p> : null}
                         {savedBooths.items === null && savedPrograms.items !== null ? <p className={styles.reportUnavailable}>저장된 부스 정보를 확인할 수 없습니다.</p> : null}
                         {programChart.length ? (
                           <div className={styles.barlist}>
@@ -1517,7 +1534,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                         {(savedBooths.items ?? []).map((booth, index) => (
                           <p key={`booth-${index}`} className={programChart.length ? "sr-only" : undefined}>{text(booth.name) || "이름 확인 불가"} · {snapshotValue(booth.used, "건")}</p>
                         ))}
-                        {savedPrograms.invalid ? <p className={styles.reportUnavailable}>일부 참여 콘텐츠 정보를 확인할 수 없습니다.</p> : null}
+                        {savedPrograms.invalid ? <p className={styles.reportUnavailable}>일부 참여 이벤트 정보를 확인할 수 없습니다.</p> : null}
                         {savedBooths.invalid ? <p className={styles.reportUnavailable}>일부 부스 정보를 확인할 수 없습니다.</p> : null}
                       </section>
                     ) : null}
@@ -1803,7 +1820,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                   </ConsoleFormActions>
                   <details className={styles.fold}>
                     <summary>PPTX 내보내기 안내</summary>
-                  <p className={styles.exportNote}>PPTX는 저장된 집계 기준(표지의 일시)으로 한 번 채워 내려받습니다. 선택 해제한 항목은 제외되며, 참여 콘텐츠·만족도는 각 최대 8개, 사진은 최대 6개까지 담기고 불러오지 못한 사진은 건너뜁니다. 꾸미기는 파워포인트·키노트·캔바에서 이어가세요.</p>
+                  <p className={styles.exportNote}>PPTX는 저장된 집계 기준(표지의 일시)으로 한 번 채워 내려받습니다. 선택 해제한 항목은 제외되며, 참여 이벤트·만족도는 각 최대 8개, 사진은 최대 6개까지 담기고 불러오지 못한 사진은 건너뜁니다. 꾸미기는 파워포인트·키노트·캔바에서 이어가세요.</p>
                   </details>
                 </div>
                 <div className={styles.viewGroup}>
@@ -1929,7 +1946,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
               </div>
               <div className={styles.subgroup}>
               <h3>프로그램 응답</h3>
-              {!sources.modules || !sources.responses || !sources.questions || !sources.draw ? <p className={styles.help}>참여 콘텐츠 집계를 확인할 수 없습니다.</p> : state.programs.length ? (
+              {!sources.modules || !sources.responses || !sources.questions || !sources.draw ? <p className={styles.help}>참여 이벤트 집계를 확인할 수 없습니다.</p> : state.programs.length ? (
                 <div className={styles.tableScroll} role="region" tabIndex={0} aria-label="프로그램별 응답 표">
                   <table className={styles.dataTable}>
                     <thead><tr><th scope="col">프로그램</th><th scope="col">종류</th><th scope="col" className={styles.num}>응답</th></tr></thead>

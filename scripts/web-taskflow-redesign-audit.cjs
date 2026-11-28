@@ -61,7 +61,7 @@ let stage = 'setup';
     await modal.locator('[data-import-dropzone]').dispatchEvent('drop',{dataTransfer:transfer});
     await modal.getByRole('region',{name:'가져올 명단 확인'}).waitFor({state:'attached'});
     await shot('import-columns-1280.png');
-    await modal.getByRole('status').filter({hasText:/등록할 수 있어요/}).waitFor();
+    await modal.getByRole('status').filter({hasText:/등록할 수 있습니다/}).waitFor();
     await modal.getByRole('button',{name:'닫기',exact:true}).click();
     await modal.getByRole('button',{name:'계속 작성하기',exact:true}).click();
     assert.equal(await modal.isVisible(),true,'canceling dismissal retains the file and mapping');
@@ -79,7 +79,7 @@ let stage = 'setup';
     stage = 'import commit response loss and status lookup';
     await page.getByRole('button',{name:'명단 가져오기',exact:true}).click();
     await modal.locator('input[type=file]').setInputFiles({name:'people.csv',mimeType:'text/csv',buffer:Buffer.from('이름,연락처,소속\n합성 반영,01000008888,합성 기관')});
-    await modal.getByRole('status').filter({hasText:/등록할 수 있어요/}).waitFor();
+    await modal.getByRole('status').filter({hasText:/등록할 수 있습니다/}).waitFor();
     const imports=[]; let lose=true;
     await page.route('**/api/events/*/commands',async route=>{
       const body=route.request().postDataJSON();

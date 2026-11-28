@@ -390,7 +390,7 @@ async function runAccountRecoveryAudit() {
     await page.getByText(/인증됨 ·/).waitFor();
     check('account/email verified panel', (await page.getByText(/인증됨 ·/).count()) === 1);
     check('masked address hides the local part', !(await page.getByText(/인증됨 ·/).innerText()).includes('ar-member'));
-    await page.getByText('모의 발송 모드입니다. 실제 복구 메일은 발송되지 않습니다.').waitFor({ timeout: 15000 });
+    await page.getByText('지금은 복구 메일이 실제로 발송되지 않습니다.').waitFor({ timeout: 15000 });
     check('verified panel names mock delivery honestly', true);
     await page.screenshot({ path: path.join(OUT, 'account-email-verified-1280.png') });
     check('axe account/email serious/critical 0', (await axeSeriousOrCritical(page)).length === 0);

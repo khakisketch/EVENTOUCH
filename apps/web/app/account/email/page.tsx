@@ -18,7 +18,10 @@ export default function AccountEmailPage() {
         <Suspense fallback={<p className="loading-state" role="status">인증 상태를 확인하고 있습니다.</p>}>
           <EmailVerification />
         </Suspense>
-        <LoginHistory />
+        <section aria-labelledby="account-history-title">
+          <h2 id="account-history-title" className="sr-only">최근 로그인 기록</h2>
+          <LoginHistory />
+        </section>
       </section>
     </main>
   );

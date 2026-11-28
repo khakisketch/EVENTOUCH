@@ -18,7 +18,7 @@ import {
   formatConsoleEventMeta,
   type ConsoleEventMeta,
 } from "../../../console-ui/ConsolePageHeader";
-import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
+import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import ListRow from "../../../console-ui/ListRow";
 import CountTabs from "../../../console-ui/CountTabs";
@@ -112,7 +112,7 @@ type Venue = {
 
 type WorkspaceState =
   | { kind: "loading" }
-  | { kind: "failed"; message: string }
+  | { kind: "failed"; message: string; reason?: ConsoleStateReason }
   | {
       kind: "ready";
       eventName: string;
@@ -565,7 +565,7 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
         : undefined;
       const workspace = asRecord(bootstrap.workspaces?.[eventId]);
       if (!event || !workspace) {
-        if (!silent) setState({ kind: "failed", message: "행사를 찾을 수 없습니다." });
+        if (!silent) setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" });
         else setFailure({ message: "최신 행사 정보를 확인하지 못했습니다. 다시 확인하세요.", field: null });
         return false;
       }
@@ -1558,7 +1558,6 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
         <ConsoleStatePanel
           kind="loading" shape="split"
           message="콘텐츠 정보를 불러오고 있습니다."
-          onRetry={() => { void load(); }}
         />
       </ConsolePage>
     );
@@ -1570,6 +1569,7 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
         <ConsoleStatePanel
           kind="failed"
           message={state.message}
+          reason={state.reason}
           onRetry={() => { void load(); }}
         />
       </ConsolePage>
@@ -1708,7 +1708,7 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
             <ConsoleFeedback kind="warning">공지·장소 쓰기 권한이 없습니다. 일정만 볼 수 있으며, 변경이 필요하면 담당 행사 운영자에게 요청하세요.</ConsoleFeedback>
           ) : null}
           {!canWritePrograms ? (
-            <ConsoleFeedback kind="warning">프로그램 일정 변경은 참여 콘텐츠 쓰기 권한이 필요합니다. 일정 목록은 볼 수 있으며, 필요하면 담당 행사 운영자에게 요청하세요.</ConsoleFeedback>
+            <ConsoleFeedback kind="warning">프로그램 일정 변경은 참여 이벤트 쓰기 권한이 필요합니다. 일정 목록은 볼 수 있으며, 필요하면 담당 행사 운영자에게 요청하세요.</ConsoleFeedback>
           ) : null}
           <div className={styles.layout}>
             <div className={styles.work}>
@@ -1822,7 +1822,7 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
                           <ConsoleConfirm
                             summary={`“${editingNotice.title}” 공지를 삭제할까요?`}
                             confirmLabel="삭제하기"
-                            confirmClassName="button button-danger"
+                            tone="danger"
                             busy={busy !== null}
                             onConfirm={() => void deleteNotice(editingNotice)}
                             onCancel={() => setNoticeDeletePendingId(null)}
@@ -1858,7 +1858,12 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
                     </ul>
                     </>
                   ) : (
-                    <ConsoleEmptyState title="등록된 공지가 없습니다." description={canWritePage ? "위 ‘공지 작성’으로 첫 공지를 작성하세요." : undefined} />
+                    <ConsoleEmptyState title="등록된 공지가 없습니다."
+                      description={canWritePage ? "첫 공지를 작성하세요." : undefined}
+                      action={canWritePage ? (
+                        <ProductButton type="button" variant="ghost" disabled={archived || Boolean(pendingContent) || otherContentReceipt} title={archived ? archivedReason : undefined} onClick={openNoticeCreate}>공지 작성</ProductButton>
+                      ) : undefined}
+                    />
                   )
                 ) : null}
                 {activeTab === "program" ? (
@@ -2024,7 +2029,7 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
                           <ConsoleConfirm
                             summary={`“${editingProgram.title}” 일정을 삭제할까요?`}
                             confirmLabel="삭제하기"
-                            confirmClassName="button button-danger"
+                            tone="danger"
                             busy={busy !== null}
                             onConfirm={() => void deleteProgram(editingProgram)}
                             onCancel={() => setProgramDeletePendingId(null)}
@@ -2060,7 +2065,12 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
                     </ul>
                     </>
                   ) : (
-                    <ConsoleEmptyState title="등록된 일정이 없습니다." description={canWritePrograms ? "위 ‘일정 추가’로 첫 일정을 추가하세요." : undefined} />
+                    <ConsoleEmptyState title="등록된 일정이 없습니다."
+                      description={canWritePrograms ? "첫 일정을 추가하세요." : undefined}
+                      action={canWritePrograms ? (
+                        <ProductButton type="button" variant="ghost" disabled={archived || Boolean(pendingContent) || otherContentReceipt} title={archived ? archivedReason : undefined} onClick={openProgramCreate}>일정 추가</ProductButton>
+                      ) : undefined}
+                    />
                   )
                 ) : null}
                 {activeTab === "venue" ? (

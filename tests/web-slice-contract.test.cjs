@@ -1154,7 +1154,7 @@ test('web-settings-uses-the-preparation-command-set', () => {
   // Field errors name their control; toggles remain three grouped decisions.
   assert.match(settings, /describedBy/);
   assert.match(settings, /FEATURE_GROUPS/);
-  assert.match(settings, /참여 콘텐츠/);
+  assert.match(settings, /참여 이벤트/);
   // Phone-verification opt-in rides the basics form into event.update.
   assert.match(settings, /verificationRequired/);
   assert.match(settings, /참가 신청 전 연락처 인증 필요/);

@@ -54,7 +54,7 @@ async function main() {
     };
     const ready = (count) => review.locator('[class*="heroNumber"]').getByText(String(count), { exact: true }).waitFor();
     const errorList = async (count) => {
-      await review.getByRole('heading', { name: `${count}행은 등록하지 않아요` }).waitFor();
+      await review.getByRole('heading', { name: `${count}행은 등록하지 않습니다` }).waitFor();
       await review.getByRole('button', { name: /^오류 \d+행 보기$/ }).click();
       return review.getByRole('list', { name: '가져오기 오류 목록' });
     };

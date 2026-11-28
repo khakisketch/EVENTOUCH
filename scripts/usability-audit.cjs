@@ -1241,7 +1241,7 @@ async function main() {
         const submit = page.locator('button[type="submit"][form="invite-form"]');
         await probeKeyboard(page, task, submit, '초대 링크 발급 버튼');
         await act(task, () => submit.click());
-        await page.getByText(/님을 초대했습니다/).first().waitFor({ timeout: 15000 });
+        await page.getByText(/님, 초대를 받았습니다/).first().waitFor({ timeout: 15000 });
         const inPending = await settledVisible(page.locator('ul[aria-label="대기 중인 초대 목록"]').getByText(inviteName));
         const linkShown = await settledVisible(page.getByText('발급된 초대 링크'));
         task.resultVisible = inPending && linkShown;

@@ -191,7 +191,7 @@ export default function TicketReissue({ eventId, slug, eventName, person, resume
       </> : null}>
       {error ? <ConsoleFeedback kind="error">{error}</ConsoleFeedback> : null}
       {phase === "confirm" ? <ConsoleConfirm summary={<span className={styles.ticketReissueCopy}>새 티켓을 발급하면 기존 링크와 QR은 사용할 수 없게 됩니다. 발급 후 새 링크를 복사해 참가자에게 전달하세요.</span>}
-        confirmLabel="기존 티켓 무효화 및 재발급" initialFocus="cancel" busy={busy || operator.changed} onConfirm={() => void run()} onCancel={onClose} /> : null}
+        confirmLabel="기존 티켓 무효화 및 재발급" tone="danger" busy={busy || operator.changed} onConfirm={() => void run()} onCancel={onClose} /> : null}
       {unresolved ? <div className={styles.editRecovery}>
         {phase === "applied" ? <ConsoleFeedback kind="success">재발급이 확인됐습니다. 같은 요청으로 발급된 링크를 가져오세요.</ConsoleFeedback> : null}
         <div className={styles.editActions}>

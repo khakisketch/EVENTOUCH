@@ -523,7 +523,7 @@ async function main() {
       });
 
       // ---- Phase 2: close the running participation program ----
-      await measure('program-close', '진행 프로그램 종료 (참여 콘텐츠 → 종료 → 종료하기)', async (act, task, { touchOk }) => {
+      await measure('program-close', '진행 프로그램 종료 (참여 이벤트 → 종료 → 종료하기)', async (act, task, { touchOk }) => {
         task.screens = [eventPath('/programs')];
         task.fields = ['module 종료 button', 'ConsoleConfirm 종료하기'];
         if (before) await menuTo('/programs', 'button:has-text("이벤트 만들기")', act);

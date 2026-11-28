@@ -17,7 +17,7 @@ async function main() {
     const event = (await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [f.eventId])).rows[0].payload;
     event.stage = 'ENDED'; await f.harness.database.query('UPDATE events SET payload=$2::jsonb WHERE id=$1', [f.eventId, JSON.stringify(event)]);
     const source = await read(); const modules = source.modules, participants = source.participants, checks = source.checks;
-    source.modules = { original: '합성 참여 콘텐츠 원본' }; source.registrationOpen = false; await save(source);
+    source.modules = { original: '합성 참여 이벤트 원본' }; source.registrationOpen = false; await save(source);
     browser = await launchBrowser();
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
     await context.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);
@@ -45,7 +45,7 @@ async function main() {
       console.log('REPRODUCED: settings offers archive when program state is unavailable'); return;
     }
     assert.equal(await archive.isDisabled(), true);
-    assert.match(await stage.innerText(), /참여 콘텐츠 상태를 확인할 수 없어/);
+    assert.match(await stage.innerText(), /참여 이벤트 상태를 확인할 수 없어/);
     await page.evaluate(axe);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
@@ -55,7 +55,7 @@ async function main() {
     }
     const damaged = await read(); damaged.participants = { original: '합성 참가자 원본' }; await save(damaged);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}`, { waitUntil: 'networkidle' });
-    assert.match(await page.innerText('body'), /참가자.*참여 콘텐츠 자료를 확인할 수 없/);
+    assert.match(await page.innerText('body'), /참가자.*참여 이벤트 자료를 확인할 수 없/);
     assert.match(await page.innerText('body'), /집계를 표시할 수 없습니다/);
     assert.equal(await page.getByRole('progressbar').count(), 0);
     assert.match(await page.innerText('body'), /기간 집계를 표시할 수 없습니다/);
@@ -98,12 +98,12 @@ async function main() {
     const closeReturn = encodeURIComponent(`/console/events/${f.eventId}/reports#event-close`);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/programs?closeReturn=${closeReturn}`, { waitUntil: 'networkidle' });
     const progress = page.locator('[data-close-progress]'); await progress.waitFor();
-    assert.match(await progress.innerText(), /참여 콘텐츠.*확인할 수 없/);
+    assert.match(await progress.innerText(), /참여 이벤트.*확인할 수 없/);
     assert.doesNotMatch(await progress.innerText(), /진행 중 프로그램 없음|· 완료/);
     await page.screenshot({ path: path.join(out, 'programs-close-1280.png'), fullPage: true });
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/messages?closeReturn=${closeReturn}`, { waitUntil: 'networkidle' });
     assert.equal(await page.locator('[data-close-inline-archive]').count(), 0);
-    assert.match(await page.locator('[data-close-progress]').innerText(), /참여 콘텐츠.*확인할 수 없/);
+    assert.match(await page.locator('[data-close-progress]').innerText(), /참여 이벤트.*확인할 수 없/);
     assert.deepEqual((await read()).modules, source.modules, 'unavailable data is not repaired by viewing');
     const repaired = await read(); repaired.modules = modules; await save(repaired);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/settings`, { waitUntil: 'networkidle' });

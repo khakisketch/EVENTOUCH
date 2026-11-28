@@ -58,13 +58,13 @@ test('P8: the empty roster leads with import, then a single add, and hides the i
   assert.ok(empty.indexOf('명단 가져오기') < empty.indexOf('한 명 추가') && empty.indexOf('한 명 추가') < empty.indexOf('참가 신청 링크 복사'));
   assert.match(empty, /<ProductButton type="button" variant="secondary" onClick=\{\(\) => setImportOpen\(true\)\}/u);
   assert.match(empty, /state\.intakeOpen\s*\?\s*<ProductButton type="button" variant="ghost" onClick=\{copyRegistrationLink\}/u);
-  assert.match(LIST, /접수를 열면 참가 신청 링크를 쓸 수 있어요\./u);
+  assert.match(LIST, /접수를 열면 참가 신청 링크를 쓸 수 있습니다\./u);
 });
 
 test('P14: 사전 등록 is the default before the event is live and a disabled 등록 says why; a duplicate contact names its holder', () => {
   assert.match(LIST, /const addDefaultType = state\.kind === "ready" && state\.eventStage\.toUpperCase\(\) !== "LIVE" \? "PRE" : "ONSITE"/u);
   assert.match(LIST, /registrationType !== addDefaultType/u);
-  assert.match(LIST, /이름을 입력하면 등록할 수 있어요\./u);
+  assert.match(LIST, /이름을 입력하면 등록할 수 있습니다\./u);
   assert.match(LIST, /existingForAdd/u);
   assert.match(LIST, /이미 등록된 사람은 \{existingForAdd\.name\}/u);
 });
@@ -75,7 +75,7 @@ test('P10: the cancelled-person sentence, the cancel review buttons and the stat
   assert.equal(presenceSentence({ ...base, status: 'CANCELLED' }), '신청이 취소되어 출입 대상이 아닙니다.');
   assert.equal(presenceSentence({ ...base, status: 'PENDING' }), '참가 확정 전이라 출입 대상이 아닙니다.');
   assert.equal(presenceSentence({ ...base, status: 'APPROVED' }), '아직 입장한 기록이 없습니다.');
-  assert.match(LIST, /confirmLabel="신청 취소하기"\s*cancelLabel="돌아가기"/u);
+  assert.match(LIST, /confirmLabel="신청 취소하기"\s*tone="danger"\s*cancelLabel="돌아가기"/u);
   assert.match(LIST, /id="roster-cancel-confirm"/u);
   assert.doesNotMatch(LIST, /\(으\)로 바꿨습니다|\(으\)로 지정했습니다/u);
   assert.doesNotMatch(TEAM, /\(으\)로 바꿨습니다|\(으\)로 바꿉니다/u);
@@ -130,7 +130,8 @@ test('P16: a missing or forbidden event offers the event list, not a retry', () 
   assert.match(PANEL, /행사 목록으로/u);
   assert.match(PANEL, /gone \? \(\s*<ProductLink/u);
   assert.match(PANEL, /다시 불러오기/u, 'every other failure keeps its retry');
-  assert.match(PANEL, /reason\?: "notFound" \| "forbidden" \| "error"/u, 'callers keep the same props; reason is optional');
+  assert.match(PANEL, /ConsoleStateReason = "notFound" \| "forbidden" \| "error"/u);
+  assert.match(PANEL, /reason\?: ConsoleStateReason/u, 'callers keep the same props; reason is optional');
 });
 
 test('P17: the invite dialog says what each role can do and that no email is sent; the permission tab opens on the nearest event', () => {

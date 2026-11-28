@@ -584,7 +584,7 @@ export default function ConsoleHome() {
     return (
       <ConsolePage pageId="events">
         {/* Page title comes from the ConsolePage registry; this file owns no heading. */}
-        <ConsoleStatePanel kind="loading" shape="cards" message="행사 목록을 불러오고 있습니다." onRetry={() => {}} />
+        <ConsoleStatePanel kind="loading" shape="cards" message="행사 목록을 불러오고 있습니다." />
       </ConsolePage>
     );
   }
@@ -595,6 +595,7 @@ export default function ConsoleHome() {
         <ConsoleStatePanel
           kind="failed"
           message={state.message}
+          reason="error"
           onRetry={() => setReloadTick((tick) => tick + 1)}
         />
       </ConsolePage>
@@ -753,7 +754,7 @@ export default function ConsoleHome() {
         )
       }
       feedback={refreshError || receiptNotice ? <>
-        {refreshError ? <ConsoleFeedback kind="error">{refreshError} 이전 목록은 유지됩니다. <ProductButton className="button button-secondary" type="button" onClick={() => setReloadTick((tick) => tick + 1)}>다시 불러오기</ProductButton></ConsoleFeedback> : null}
+        {refreshError ? <ConsoleFeedback kind="error">{refreshError} 이전 목록은 유지됩니다. <ProductButton variant="ghost" type="button" onClick={() => setReloadTick((tick) => tick + 1)}>다시 불러오기</ProductButton></ConsoleFeedback> : null}
         {receiptNotice ? <ConsoleFeedback kind="success">{receiptNotice}</ConsoleFeedback> : null}
       </> : undefined}
     >
@@ -886,7 +887,7 @@ export default function ConsoleHome() {
 
         {hasNarrowing && visibleEvents.length > 0 ? (
           <div className={styles.resultsMeta}>
-            <ProductButton type="button" className="button button-secondary" onClick={clearAll}>
+            <ProductButton type="button" variant="ghost" onClick={clearAll}>
               필터 초기화
             </ProductButton>
           </div>
@@ -914,7 +915,7 @@ export default function ConsoleHome() {
             action={
               <ProductButton
                 type="button"
-                className="button button-secondary"
+                variant="ghost"
                 onClick={clearAll}
               >
                 필터 초기화

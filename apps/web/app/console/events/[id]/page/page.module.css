@@ -232,8 +232,7 @@ details[open] > .advancedSummary::before { content: "−"; }
 }
 
 .field input:focus-visible,
-.field select:focus-visible,
-.viewportChoice:focus-visible {
+.field select:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
@@ -270,39 +269,6 @@ details[open] > .advancedSummary::before { content: "−"; }
   gap: var(--s2);
   padding: var(--s4) 0 0;
   border-top: 1px solid var(--line);
-}
-
-/* Draft / published switch above the phone: one pill track, the pressed side
-   reads as the active surface. */
-.sourceSwitch {
-  display: inline-flex;
-  flex-wrap: wrap;
-  width: max-content;
-  max-width: 100%;
-  padding: var(--s1);
-  border-radius: var(--r-pill);
-  background: var(--surface-sunken);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-.viewportChoice {
-  min-height: 44px;
-  padding: 0 var(--s4);
-  border: 0;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-}
-
-.viewportChoice[aria-pressed="true"] {
-  background: var(--paper);
-  box-shadow: 0 1px 2px var(--shadow-color), inset 0 0 0 1px var(--line);
-  color: var(--brand-text);
-  font-weight: var(--fw-heavy);
 }
 
 .phoneStage {

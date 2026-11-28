@@ -13,7 +13,7 @@ import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import EvidenceGallery, { type GalleryItem } from "./EvidenceGallery";
-import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
+import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import StatusPill from "../../../console-ui/StatusPill";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
@@ -77,7 +77,7 @@ type UploadJob = {
 const MAX_PREVIEW_BYTES = 32 * 1024 * 1024;
 type WorkspaceState =
   | { kind: "loading" }
-  | { kind: "failed"; message: string }
+  | { kind: "failed"; message: string; reason?: ConsoleStateReason }
   | {
       kind: "ready";
       eventName: string;
@@ -389,7 +389,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
       const workspace = asRecord(workspaces?.[eventId]);
       if (!event || !workspace) {
         if (requestId === loadSequenceRef.current) {
-          setState({ kind: "failed", message: "행사 정보를 찾을 수 없습니다." });
+          setState({ kind: "failed", message: "행사 정보를 찾을 수 없습니다.", reason: "notFound" });
         }
         return;
       }
@@ -702,7 +702,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
   if (state.kind === "loading") {
     return (
       <ConsolePage pageId="photos" eventId={eventId}>
-        <ConsoleStatePanel kind="loading" shape="cards" message="현장 사진 정보를 불러오고 있습니다." onRetry={() => {}} />
+        <ConsoleStatePanel kind="loading" shape="cards" message="현장 사진 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
@@ -713,6 +713,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
         <ConsoleStatePanel
           kind="failed"
           message={state.message}
+          reason={state.reason}
           onRetry={() => setReloadTick((tick) => tick + 1)}
           actions={<ProductLink variant="secondary" href="/console">행사 목록으로</ProductLink>}
         />
@@ -729,7 +730,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
         <ConsoleStatePanel
           kind="failed"
           message="현장 사진은 조직 소유자 또는 이 행사의 조직 구성원만 관리할 수 있습니다."
-          onRetry={() => setReloadTick((tick) => tick + 1)}
+          reason="forbidden"
           actions={<ProductLink variant="secondary" href={`/console/events/${encodeURIComponent(eventId)}`}>운영 현황으로</ProductLink>}
         />
       </ConsolePage>
@@ -755,7 +756,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
   const galleryItems: GalleryItem[] = selectedPhotos.map((photo, index) => ({
     id: photo.id,
     src: fileHref(photo),
-    label: `${sectionLabel(photo.section)} ${index + 1}번 사진 ${photo.image.name}`,
+    label: `${sectionLabel(photo.section)} ${index + 1}번 사진`,
     time: formatUploadedAt(photo.uploadedAt),
     width: photo.image.width,
     height: photo.image.height,
@@ -1039,7 +1040,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
             if (event.key === "ArrowRight") { event.preventDefault(); stepViewer(1); }
           }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className={styles.viewerImage} src={fileHref(viewerPhoto)} alt={`${sectionLabel(viewerPhoto.section)} 현장 사진 파일: ${viewerPhoto.image.name}`} />
+            <img className={styles.viewerImage} src={fileHref(viewerPhoto)} alt={`${sectionLabel(viewerPhoto.section)} 현장 사진 ${viewerIndex + 1}번`} />
             <div className={styles.viewerNav}>
               <ProductButton type="button" variant="ghost" disabled={viewerIndex <= 0} onClick={() => stepViewer(-1)}>이전 사진</ProductButton>
               <ProductButton type="button" variant="ghost" disabled={viewerIndex >= selectedPhotos.length - 1} onClick={() => stepViewer(1)}>다음 사진</ProductButton>

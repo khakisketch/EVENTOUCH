@@ -65,19 +65,19 @@ async function main() {
       console.log('REPRODUCED: absent frozen values appear empty or are omitted');
       return;
     }
-    assert.match(await article.innerText(), /기록된 참여 콘텐츠와 부스가 없습니다/);
+    assert.match(await article.innerText(), /기록된 참여 이벤트와 부스가 없습니다/);
     assert.match(await article.innerText(), /저장 시점에 만족도 조사가 없습니다/);
     assert.match(await article.innerText(), /승인 사진 0건/);
     const print = page.getByRole('button', { name: '인쇄하기', exact: true });
     await print.click();
     await page.waitForFunction(() => window.__printText.length > 0);
-    assert.match(await page.evaluate(() => window.__printText), /기록된 참여 콘텐츠와 부스가 없습니다/);
+    assert.match(await page.evaluate(() => window.__printText), /기록된 참여 이벤트와 부스가 없습니다/);
     await page.evaluate(() => { window.dispatchEvent(new Event('afterprint')); window.__printText = ''; });
     article = await open(legacy);
     await article.screenshot({ path: path.join(out, 'unavailable-1280.png') });
     const body = await article.innerText();
     assert.match(body, /저장된 참가·입장 집계를 확인할 수 없습니다/);
-    assert.match(body, /저장된 참여 콘텐츠와 부스 정보를 확인할 수 없습니다/);
+    assert.match(body, /저장된 참여 이벤트와 부스 정보를 확인할 수 없습니다/);
     assert.match(body, /저장된 만족도 정보를 확인할 수 없습니다/);
     assert.match(body, /저장된 승인 사진 정보를 확인할 수 없습니다/);
     assert.doesNotMatch(body, /승인 사진 0건/);
@@ -99,7 +99,7 @@ async function main() {
     const partialText = await article.innerText();
     assert.match(partialText, /등록 확인 불가 · 누적 입장 확인 불가 · 현재 입장 0명 · 입장률 확인 불가/);
     assert.match(partialText, /합성 질문 · 2건/);
-    assert.match(partialText, /일부 참여 콘텐츠 정보를 확인할 수 없습니다/);
+    assert.match(partialText, /일부 참여 이벤트 정보를 확인할 수 없습니다/);
     assert.match(partialText, /저장된 부스 정보를 확인할 수 없습니다/);
     assert.match(partialText, /합성 만족도 · 응답 1명 · 평균 확인 불가/);
     assert.match(partialText, /진행 만족 · 평균 없음 · 확인 불가/);
@@ -113,7 +113,7 @@ async function main() {
     assert.match(await page.evaluate(() => window.__printText), /현재 입장 0명 · 입장률 확인 불가/);
     await page.evaluate(() => { window.dispatchEvent(new Event('afterprint')); window.__printText = ''; });
     article = await open(overview);
-    assert.equal(await article.getByRole('heading', { name: '참여 콘텐츠', exact: true }).count(), 0, 'unselected sections remain excluded');
+    assert.equal(await article.getByRole('heading', { name: '참여 이벤트', exact: true }).count(), 0, 'unselected sections remain excluded');
     assert.equal(await article.getByRole('heading', { name: '행사 사진', exact: true }).count(), 0);
     assert.equal(JSON.stringify((await read()).reports), frozen, 'viewing and printing must not change the frozen reports');
 

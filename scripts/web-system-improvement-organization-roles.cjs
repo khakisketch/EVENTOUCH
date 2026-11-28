@@ -188,7 +188,7 @@ async function runOrganizationRoleAudit() {
       // lock region must recover through the product's own restore
       // control (verified as a product feature here); a persistent block
       // fails loudly, never counted as a pass.
-      const lockNotice = page.getByRole('region', { name: '조직 문맥 변경', exact: true });
+      const lockNotice = page.getByRole('region', { name: '작업 중인 조직 변경', exact: true });
       if (await lockNotice.count() > 0) {
         await capture(`context-block-before-recovery-${stage}-1280`);
         check(`context lock is honestly shown instead of a silent wrong-org view (${stage})`, true);
@@ -358,7 +358,7 @@ async function runOrganizationRoleAudit() {
     // The actor learns it through the real account-menu refresh, not a direct read.
     const refreshMenu = await openAccountMenu();
     await refreshMenu.getByRole('button', { name: '소속 다시 확인', exact: true }).click();
-    const contextNotice = page.getByRole('region', { name: '조직 문맥 변경', exact: true });
+    const contextNotice = page.getByRole('region', { name: '작업 중인 조직 변경', exact: true });
     await contextNotice.waitFor();
     await page.keyboard.press('Escape');
     await refreshMenu.waitFor({ state: 'hidden' });
@@ -434,7 +434,7 @@ async function runOrganizationRoleAudit() {
     // locks until the explicit restore rebinds it. Recover through the
     // product control, then prove a clean reload does NOT bring it back.
     await page.goto(`${f.baseUrl}/console/team`);
-    const rebindNotice = page.getByRole('region', { name: '조직 문맥 변경', exact: true });
+    const rebindNotice = page.getByRole('region', { name: '작업 중인 조직 변경', exact: true });
     // The lock renders asynchronously after the guarded reads settle, so a
     // bare count right after goto misses it: wait for either the team
     // screen or the lock, then recover through the product control.
@@ -456,7 +456,7 @@ async function runOrganizationRoleAudit() {
     // team screen, no lock, and no recurrence.
     await page.reload();
     await headingReady();
-    check('clean reload after rebinding shows no lock', await page.getByRole('region', { name: '조직 문맥 변경', exact: true }).count() === 0);
+    check('clean reload after rebinding shows no lock', await page.getByRole('region', { name: '작업 중인 조직 변경', exact: true }).count() === 0);
 
     // Owner-only enforcement (confirmed policy: no enabled non-owner path, direct API answers 403).
     const dormantCookie = await f.helpers.sessionCookie(f.harness, dormantId);

@@ -137,7 +137,7 @@ test('state panel unifies loading, alert and shell-aware retry', () => {
   assert.match(state, /<ConsoleSkeleton shape=\{shape\} \/>/);
   assert.match(state, /role="alert"/);
   assert.match(state, /window\.dispatchEvent\(new CustomEvent\("eventouch:shell-reload"\)\)/);
-  assert.match(state, /onRetry\(\)/);
+  assert.match(state, /onRetry\?\.\(\)/);
   assert.match(state, />\s*다시 불러오기\s*</);
   assert.match(state, /actions\?: ReactNode/);
 });

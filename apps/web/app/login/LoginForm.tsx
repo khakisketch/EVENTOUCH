@@ -268,10 +268,6 @@ export default function LoginForm() {
     }
   }
 
-  if (setupState === "checking") {
-    return <p className="loading-state" role="status">로그인 상태를 확인하고 있습니다.</p>;
-  }
-
   if (setupState === "required") {
     return (
       <section className="auth-form" aria-label="초기 운영자 설정 안내">
@@ -293,6 +289,8 @@ export default function LoginForm() {
       ) : null}
       {checkingSession ? (
         <p className="auth-help" role="status">로그인 상태를 확인하고 있습니다. 입력은 바로 시작할 수 있습니다.</p>
+      ) : setupState === "checking" ? (
+        <p className="auth-help" role="status">운영자 계정 설정을 확인하고 있습니다. 입력은 바로 시작할 수 있습니다.</p>
       ) : null}
       {sessionStale && !checkingSession ? (
         <p className="auth-session-stale" role="status">
@@ -331,7 +329,7 @@ export default function LoginForm() {
           aria-invalid={fieldError?.field === "password" || undefined}
           aria-describedby={fieldError?.field === "password" ? "login-password-error" : undefined}
           onChange={(event) => { setPassword(event.target.value); if (fieldError?.field === "password") setFieldError(null); }}
-        /><ProductButton variant="ghost" type="button" aria-controls="login-password" aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? "숨기기" : "보기"}</ProductButton></div>
+        /><ProductButton variant="ghost" type="button" aria-controls="login-password" aria-label="비밀번호 보기" aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>보기</ProductButton></div>
         {fieldError?.field === "password" ? <p id="login-password-error" role="alert" className="auth-field-error">{fieldError.message}</p> : null}
       </div>
       {failure ? <p role="alert" ref={failureRef} tabIndex={-1}>{failure}</p> : null}

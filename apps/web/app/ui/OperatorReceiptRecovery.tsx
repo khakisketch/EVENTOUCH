@@ -71,7 +71,7 @@ function label(command: string): string {
     "vote.config.save": "투표 설정 저장", "vote.tally": "투표 집계", "lucky.config.save": "럭키번호 설정 저장", "lucky.config.save-reviewed": "럭키번호 설정 저장",
     "lucky.preassign": "럭키번호 배정", "lucky.preassign-reviewed": "럭키번호 배정", "lucky.preassign-range-reviewed": "럭키번호 배정", "roulette.config.save": "룰렛 설정 저장", "roulette.config.save-reviewed": "룰렛 설정 저장", "reward.assign": "경품 수령자 지정",
     "attendee.page.save": "참가자 페이지 저장", "attendee.page.publish": "참가자 페이지 게시", "attendee.page.publish-reviewed": "참가자 페이지 게시",
-    "module.save": "참여 콘텐츠 저장", "module.status": "참여 콘텐츠 상태 변경", "module.reveal": "퀴즈 정답 공개",
+    "module.save": "참여 이벤트 저장", "module.status": "참여 이벤트 상태 변경", "module.reveal": "퀴즈 정답 공개",
     "draw.run": "간단 추첨", "draw.publish": "간단 추첨 공개", "photo.moderate": "참여 사진 검토", "post.moderate": "게시글 검토",
     "question.manage": "질문 답변·공개", "question.edit.approve": "질문 수정 승인", "question.edit.reject": "질문 수정 반려",
   };

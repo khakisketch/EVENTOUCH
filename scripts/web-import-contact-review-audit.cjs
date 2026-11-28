@@ -60,14 +60,14 @@ async function main() {
       await file.setInputFiles(spec);
     };
     const ready = (count) => review.locator('[class*="heroNumber"]').getByText(String(count), { exact: true }).waitFor();
-    const skipped = async (count) => { await review.getByRole('heading', { name: `${count}행은 등록하지 않아요` }).waitFor(); await review.getByRole('button', { name: /^오류 \d+행 보기$/ }).click(); };
+    const skipped = async (count) => { await review.getByRole('heading', { name: `${count}행은 등록하지 않습니다` }).waitFor(); await review.getByRole('button', { name: /^오류 \d+행 보기$/ }).click(); };
     const setWorkbook = async (name, buffer) => pick({ name, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer });
     await setWorkbook('누락가능.xlsx', workbook([['이름', '연락처'], ...Array.from({ length: 5 }, (_, i) => [`합성정상${i}`, `0109000200${i}`]), ['합성누락', 1090002009]]));
     await ready(6);
     // 2026-11-19: a spreadsheet-dropped leading 0 is restored and listed, never a gate.
     // Reopened 2026-11-20: auto-fixed rows sit in a closed group; open it, then read the list.
     await review.getByText('자동으로 맞춘 항목 1건').click();
-    await review.getByText('연락처 1건은 앞자리 0을 붙여 등록해요').waitFor();
+    await review.getByText('연락처 1건은 앞자리 0을 붙여 등록합니다').waitFor();
     const list = review.getByRole('list', { name: '앞자리 0을 붙인 연락처 목록' });
     assert.match(await list.innerText(), /파일 7행 · 합성누락/); assert.match(await list.innerText(), /1090002009 → 010-9000-2009/);
     const submit = page.getByRole('button', { name: /^6명 등록$/ });
@@ -93,7 +93,7 @@ async function main() {
     assert.equal(saved.participants.filter(person => person.name === '합성누락').length, 1, 'retry does not duplicate the reviewed person');
     await setWorkbook('표시서식.xlsx', workbook([['이름', '연락처'], ['합성서식', 1090002020]], true));
     await ready(1);
-    assert.equal(await review.getByText(/앞자리 0을 붙여 등록해요/).count(), 0, 'displayed leading zero stays intact');
+    assert.equal(await review.getByText(/앞자리 0을 붙여 등록합니다/).count(), 0, 'displayed leading zero stays intact');
     assert.match(await review.innerText(), /010-9000-2020/);
     await setWorkbook('빈행.xlsx', workbook([['이름', '연락처'], [], ['합성빈행', 1090002021], ['합성오류', 123]]));
     await skipped(1);
@@ -134,7 +134,7 @@ async function main() {
     const dialog = roster.getByRole('dialog', { name: '명단 가져오기' });
     await dialog.locator('input[type=file]').setInputFiles({ name: '모달.csv', mimeType: 'text/csv', buffer: Buffer.from('이름,연락처\n모달검토,1090002099\n') });
     await dialog.getByText('자동으로 맞춘 항목 1건').click();
-    await dialog.getByText('연락처 1건은 앞자리 0을 붙여 등록해요').waitFor();
+    await dialog.getByText('연락처 1건은 앞자리 0을 붙여 등록합니다').waitFor();
     const modalSubmit = dialog.getByRole('button', { name: /^1명 등록$/ });
     assert.equal(await modalSubmit.isEnabled(), true);
     await roster.evaluate(axe);

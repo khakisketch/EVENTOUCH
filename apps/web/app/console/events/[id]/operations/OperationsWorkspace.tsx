@@ -23,7 +23,7 @@ import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
 import StatusPill from "../../../console-ui/StatusPill";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
-import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
+import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import styles from "./operations.module.css";
 import { DeskCard, LocationRow, RunSwitch, StaffFaces, StatusDot, type Staffer } from "./LocationParts";
@@ -84,7 +84,7 @@ function mapMatchesPublished(boothMap: BoothMapState): boolean {
 
 type State =
   | { kind: "loading" }
-  | { kind: "failed"; message: string }
+  | { kind: "failed"; message: string; reason?: ConsoleStateReason }
   | {
       kind: "ready";
       eventName: string;
@@ -442,7 +442,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
           : undefined;
         const workspace = bootstrap.workspaces?.[eventId];
         if (!event || !workspace) {
-          setState({ kind: "failed", message: "행사를 찾을 수 없습니다." });
+          setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" });
           return;
         }
         const desks: Desk[] = Array.isArray(workspace.desks)
@@ -1103,14 +1103,14 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
   if (state.kind === "loading") {
     return (
       <ConsolePage pageId="operations" eventId={eventId}>
-        <ConsoleStatePanel kind="loading" shape="list" message="현장 운영 정보를 불러오고 있습니다." onRetry={() => {}} />
+        <ConsoleStatePanel kind="loading" shape="list" message="현장 운영 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
       <ConsolePage pageId="operations" eventId={eventId}>
-        <ConsoleStatePanel kind="failed" message={state.message} onRetry={() => setReloadTick((tick) => tick + 1)} />
+        <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
     );
   }
@@ -1802,6 +1802,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
                 </>
               )}
               confirmLabel="게시 내리기"
+              tone="danger"
               busy={busy}
               onConfirm={() => void confirmUnpublishBoothMap()}
               onCancel={() => setMapUnpublishPending(false)}

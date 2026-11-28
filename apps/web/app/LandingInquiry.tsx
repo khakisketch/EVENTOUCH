@@ -36,6 +36,8 @@ function mailHref(body: string) {
 export default function LandingInquiry({ open, kind, onClose }: { open: boolean; kind: EventKind | null; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
+  const doneHeadingRef = useRef<HTMLHeadingElement>(null);
+  const wasDone = useRef(false);
   const [chosenKind, setChosenKind] = useState<string>("");
   const [body, setBody] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<{ what: "address" | "body"; ok: boolean } | null>(null);
@@ -47,6 +49,7 @@ export default function LandingInquiry({ open, kind, onClose }: { open: boolean;
     if (open && !el.open) {
       if (kind) setChosenKind(kind);
       setBody(null);
+      wasDone.current = false;
       setCopyStatus(null);
       setAddressManual(false);
       el.showModal();
@@ -54,6 +57,18 @@ export default function LandingInquiry({ open, kind, onClose }: { open: boolean;
       el.close();
     }
   }, [open, kind]);
+
+  // The form and the "send it from your mail app" block swap in place: move focus
+  // with the swap so keyboard and screen reader users land on the new block.
+  useEffect(() => {
+    if (body !== null) {
+      wasDone.current = true;
+      doneHeadingRef.current?.focus();
+    } else if (wasDone.current) {
+      wasDone.current = false;
+      dialog.current?.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
+    }
+  }, [body]);
 
   // When the clipboard is unavailable, show the address in a selected field so a
   // webmail user can copy it by hand.
@@ -175,7 +190,7 @@ export default function LandingInquiry({ open, kind, onClose }: { open: boolean;
 
         {body !== null ? (
           <div className={styles.done} role="status">
-            <h3>메일 앱에서 보내기를 눌러 주세요.</h3>
+            <h3 ref={doneHeadingRef} tabIndex={-1}>메일 앱에서 보내기를 눌러 주세요.</h3>
             <p>작성한 내용을 담은 메일을 열었습니다. 열리지 않으면 받는 사람 주소와 내용을 각각 복사해 보내 주세요.</p>
             <div className={styles.recipient}>
               <span>받는 사람</span>

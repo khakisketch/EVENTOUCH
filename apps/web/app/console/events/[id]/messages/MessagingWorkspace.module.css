@@ -785,7 +785,7 @@
 .historyScroll { min-width: 0; border-block: 1px solid var(--line); background: var(--paper); }
 .historyTable { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: var(--small); font-variant-numeric: tabular-nums; }
 .historyTable th, .historyTable td { text-align: left; vertical-align: middle; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); }
-.historyTable th { background: var(--surface-muted); color: var(--muted); font-size: var(--label); font-weight: var(--fw-strong); letter-spacing: .06em; white-space: nowrap; }
+.historyTable th { color: var(--muted); font-size: var(--label); white-space: nowrap; }
 .historyTable th:first-child { width: 22%; }
 .historyTable th:nth-child(2) { width: 12%; }
 .historyTable th:nth-child(3) { width: 9%; }

@@ -132,3 +132,47 @@ test("the import wizard has no step line: pick a file, then one review screen", 
   assert.match(wizard, /headingId="participant-import-file-heading"/u);
   assert.match(wizard, /headingId="participant-import-review-heading"/u);
 });
+
+test("danger tone draws the destructive button and starts on the safe choice", () => {
+  const source = read("console/console-ui/ConsoleConfirm.tsx");
+  assert.match(source, /tone\?: "default" \| "danger"/u);
+  assert.match(source, /initialFocus \?\? \(tone === "danger" \? "cancel" : "confirm"\)/u);
+  assert.match(source, /variant=\{tone === "danger" \? "destructive" : undefined\}/u);
+  assert.match(source, /if \(focusTarget === "cancel"\) cancelRef\.current\?\.focus\(\)/u);
+});
+
+test("confirm and cancel both swallow held activation keys, and the group names its summary", () => {
+  const source = read("console/console-ui/ConsoleConfirm.tsx");
+  const guard = source.match(/function swallowRepeat[\s\S]*?\n {2}\}\n/u)?.[0] ?? "";
+  assert.match(guard, /event\.repeat && \(event\.key === "Enter" \|\| event\.key === " "\)/u);
+  assert.equal(source.match(/onKeyDown=\{swallowRepeat\}/gu)?.length, 2, "both buttons carry the repeat guard");
+  assert.match(source, /<ProductButton ref=\{cancelRef\}[^>]*onKeyDown=\{swallowRepeat\}/u);
+  assert.match(source, /aria-describedby=\{summaryId\}/u);
+  assert.match(source, /<p id=\{summaryId\}/u);
+  assert.match(source, /aria-label="실행 확인"/u);
+});
+
+test("an unset tone renders the unchanged primary confirm", () => {
+  const React = require("../apps/web/node_modules/react");
+  const ts = require("../apps/web/node_modules/typescript");
+  const vm = require("node:vm");
+  const { renderToStaticMarkup } = require("../apps/web/node_modules/react-dom/server");
+  const module_ = { exports: {} };
+  vm.runInNewContext(ts.transpileModule(read("console/console-ui/ConsoleConfirm.tsx"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
+    exports: module_.exports, module: module_,
+    require(name) {
+      if (name === "react") return React;
+      if (name === "react/jsx-runtime") return require("../apps/web/node_modules/react/jsx-runtime");
+      if (name === "../../ui/ProductButton") return { default: React.forwardRef(({ variant, ...props }, ref) => React.createElement("button", { ...props, ref, "data-variant": variant }, props.children)) };
+      if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => String(key) }) };
+      throw new Error(`Unexpected dependency ${name}`);
+    },
+  });
+  const Confirm = module_.exports.default;
+  const plain = renderToStaticMarkup(React.createElement(Confirm, { summary: "요약", confirmLabel: "확인", onConfirm() {}, onCancel() {} }));
+  assert.match(plain, /class="button button-primary"/u);
+  assert.doesNotMatch(plain, /data-variant/u);
+  assert.match(plain, /role="group"[^>]*aria-describedby="([^"]+)"[\s\S]*<p id="\1"/u);
+  const danger = renderToStaticMarkup(React.createElement(Confirm, { summary: "요약", confirmLabel: "삭제", tone: "danger", onConfirm() {}, onCancel() {} }));
+  assert.match(danger, /data-variant="destructive"/u);
+});

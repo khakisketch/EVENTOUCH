@@ -3,15 +3,15 @@
 import ProductButton from "../../ui/ProductButton";
 import ProductLink from "../../ui/ProductLink";
 
-import type { ReactNode } from "react";
+import { Children, isValidElement, type ReactNode } from "react";
 import ConsoleSkeleton, { type ConsoleSkeletonShape } from "./ConsoleSkeleton";
 import skeletonStyles from "./console-skeleton.module.css";
 import styles from "./console-ui.module.css";
 
-type ConsoleStatePanelProps = {
-  kind: "loading" | "failed";
+export type ConsoleStateReason = "notFound" | "forbidden" | "error";
+
+type ConsoleStatePanelBase = {
   message: string;
-  onRetry: () => void;
   actions?: ReactNode;
   /** Loading only: the screen shape the skeleton imitates (default: a list). */
   shape?: ConsoleSkeletonShape;
@@ -20,16 +20,35 @@ type ConsoleStatePanelProps = {
    * again, so those two offer the event list instead of a retry. Omitted, the
    * reason is read from the message the callers already pass.
    */
-  reason?: "notFound" | "forbidden" | "error";
+  reason?: ConsoleStateReason;
 };
 
-function reasonOf(message: string): "notFound" | "forbidden" | "error" {
+type ConsoleStatePanelProps = ConsoleStatePanelBase &
+  (
+    | {
+        kind: "loading";
+        /** A loading panel has nothing to retry. */
+        onRetry?: never;
+      }
+    | {
+        kind: "failed";
+        onRetry?: () => void;
+      }
+  );
+
+function reasonOf(message: string): ConsoleStateReason {
   const missing = /찾을 수 없/.test(message);
   const forbidden = /접근 권한|권한이 없/.test(message);
   if (missing && forbidden) return "forbidden";
   if (missing) return "notFound";
   if (forbidden) return "forbidden";
   return "error";
+}
+
+// Callers may already offer the event list as an extra action; the panel's own
+// link replaces it so the same destination is never shown twice.
+function isEventListLink(node: ReactNode) {
+  return isValidElement<{ href?: unknown }>(node) && node.props.href === "/console";
 }
 
 export default function ConsoleStatePanel({
@@ -61,6 +80,7 @@ export default function ConsoleStatePanel({
 
   const cause = reason ?? reasonOf(message);
   const gone = cause === "notFound" || cause === "forbidden";
+  const extraActions = gone ? Children.toArray(actions).filter((node) => !isEventListLink(node)) : actions;
   return (
     <section className={`${styles.statePanel} ${styles.stateFailed}`}>
       <p className={styles.stateMessage} role="alert">
@@ -74,23 +94,24 @@ export default function ConsoleStatePanel({
         </p>
       ) : null}
       <div className={styles.stateActions}>
+        {/* The recovery action is the only primary here; caller actions stay secondary or ghost. */}
         {gone ? (
-          <ProductLink className="button button-secondary" href="/console">
+          <ProductLink variant="primary" href="/console">
             행사 목록으로
           </ProductLink>
         ) : (
           <ProductButton
             type="button"
-            className="button button-secondary"
+            variant="primary"
             onClick={() => {
               window.dispatchEvent(new CustomEvent("eventouch:shell-reload"));
-              onRetry();
+              onRetry?.();
             }}
           >
             다시 불러오기
           </ProductButton>
         )}
-        {actions}
+        {extraActions}
       </div>
     </section>
   );

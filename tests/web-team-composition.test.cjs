@@ -88,10 +88,10 @@ test("member drawer is docked, owner-only, and keeps the role and account write 
 });
 
 test("event permissions read as a three-bar gauge with four named levels", () => {
-  assert.match(team, /all: \{ name: "전체", note: \(\) => "이 행사의 모든 것을 바꿀 수 있어요", bars: 3 \}/u);
-  assert.match(team, /nosettings: \{ name: "설정 제외", note: \(\) => "행사 설정만 못 바꿔요", bars: 2 \}/u);
-  assert.match(team, /custom: \{ name: "직접 설정", note: \(count\) => `\$\{count\}개 범위만 바꿀 수 있어요`, bars: 1 \}/u);
-  assert.match(team, /readonly: \{ name: "읽기 전용", note: \(\) => "볼 수만 있어요", bars: 0 \}/u);
+  assert.match(team, /all: \{ name: "전체", note: \(\) => "이 행사의 모든 것을 바꿀 수 있습니다", bars: 3 \}/u);
+  assert.match(team, /nosettings: \{ name: "설정 제외", note: \(\) => "행사 설정을 제외한 모든 것을 바꿀 수 있습니다", bars: 2 \}/u);
+  assert.match(team, /custom: \{ name: "직접 설정", note: \(count\) => `\$\{count\}개 범위만 바꿀 수 있습니다`, bars: 1 \}/u);
+  assert.match(team, /readonly: \{ name: "읽기 전용", note: \(\) => "볼 수만 있습니다", bars: 0 \}/u);
   assert.match(team, /const NO_SETTINGS_SCOPES = WRITE_SCOPE_IDS\.filter\(\(scope\) => scope !== "settings"\)/u);
   assert.match(css, /\.gaugeBars i\[data-on\]\s*\{\s*background:\s*var\(--ink\)/su);
   // The stored value is still the server's scope list.

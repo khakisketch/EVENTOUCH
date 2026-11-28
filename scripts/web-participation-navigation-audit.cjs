@@ -310,7 +310,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       check('only two open modules are shown', (await page.getByRole('status').allTextContents()).some(text => /검색·필터 결과 2개/.test(text)));
       for (const [suffix, copy] of [
         ['?review=invalid', '요청한 작업을 확인하지 못했습니다.'],
-        ['?module=missing-content&from=operations', '요청한 참여 콘텐츠를 찾을 수 없습니다.'],
+        ['?module=missing-content&from=operations', '요청한 참여 이벤트를 찾을 수 없습니다.'],
         ['?review=qa-pending&review=post', '요청한 작업을 확인하지 못했습니다.'],
       ]) {
         phase = 'stale or invalid handoff';

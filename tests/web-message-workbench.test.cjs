@@ -15,9 +15,9 @@ test('message workbench leads with comparable history and mounts the draft witho
   assert.match(source, /\[historyOpen, setHistoryOpen\] = useState\(true\)/u);
   assert.match(source, /\[composerOpen, setComposerOpen\] = useState\(false\)/u);
   assert.match(source, /id="message-composer" hidden=\{!composerOpen\}/u);
-  assert.match(source, /<table className=\{styles\.historyTable\}>/u);
-  for (const label of ['발송 제목', '채널', '대상', '요청·예약', '상태', '작업']) assert.ok(source.includes(`<th scope="col">${label}</th>`));
-  assert.match(source, /<tbody ref=\{historyListRef\}>/u);
+  assert.match(source, /<table role="table" className=\{styles\.historyTable\}>/u);
+  for (const label of ['발송 제목', '채널', '대상', '요청·예약', '상태', '작업']) assert.ok(source.includes(`<th role="columnheader" scope="col">${label}</th>`));
+  assert.match(source, /<tbody role="rowgroup" ref=\{historyListRef\}>/u);
   assert.match(source, /data-history-row/u);
   const close = source.slice(source.indexOf('id="message-compose-close"'), source.indexOf('id="message-compose-close"') + 450);
   assert.match(close, /setComposerOpen\(false\)/u);

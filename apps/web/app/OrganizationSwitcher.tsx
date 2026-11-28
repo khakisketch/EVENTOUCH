@@ -1,6 +1,9 @@
 "use client";
 
 import ProductButton from "./ui/ProductButton";
+import ProductInput from "./ui/ProductInput";
+import ProductLink from "./ui/ProductLink";
+import ProductSelect from "./ui/ProductSelect";
 
 import ValidatedForm from "./ui/ValidatedForm";
 
@@ -25,7 +28,7 @@ function SelectionStatus({ allowRetry = true }: { allowRetry?: boolean }) {
   return <>
     {selection.attempt ? <p className={styles.help} role="status">전환 대상: <strong>{selection.attempt.organizationName}</strong>{selection.busy ? " · 확인 중…" : " · 결과 미확인"}</p> : null}
     {selection.error ? <p className={styles.error} role="alert">{selection.error}</p> : null}
-    {selection.uncertain && allowRetry ? <ProductButton className="button button-secondary" type="button" disabled={selection.busy} onClick={() => void selectOrganization()}>같은 전환 요청 다시 확인</ProductButton> : null}
+    {selection.uncertain && allowRetry ? <ProductButton variant="secondary" type="button" disabled={selection.busy} onClick={() => void selectOrganization()}>같은 전환 요청 다시 확인</ProductButton> : null}
     {selection.notice ? <p className={styles.help} role="status">{selection.notice}</p> : null}
   </>;
 }
@@ -142,7 +145,7 @@ export default function OrganizationSwitcher({ confirmLeave, suggestedOrganizati
         const uncertain = response.status >= 500 || response.status === 408 || response.ok || (contextChanged && wasUncertain);
         setCreateUnknown(uncertain);
         if (!uncertain) createAttempt.current = null;
-        setCreateError(uncertain ? "등록 결과를 확인하지 못했습니다. 원래 조직에 다시 연결한 뒤 같은 요청으로 확인하세요." : contextChanged ? "조직 문맥이 바뀌어 등록하지 않았습니다. 소속을 다시 확인하세요." : "조직을 추가할 권한 또는 이름을 확인하세요.");
+        setCreateError(uncertain ? "등록 결과를 확인하지 못했습니다. 원래 조직에 다시 연결한 뒤 같은 요청으로 확인하세요." : contextChanged ? "작업 중인 조직이 바뀌어 등록하지 않았습니다. 소속을 다시 확인하세요." : "조직을 추가할 권한 또는 이름을 확인하세요.");
         return;
       }
       createAttempt.current = null;
@@ -153,7 +156,7 @@ export default function OrganizationSwitcher({ confirmLeave, suggestedOrganizati
       if (isOrganizationContextBlock(error) && !wasUncertain) {
         createAttempt.current = null;
         setCreateUnknown(false);
-        setCreateError("조직 문맥이 바뀌어 등록을 보내지 않았습니다. 소속을 다시 확인하세요.");
+        setCreateError("작업 중인 조직이 바뀌어 등록을 보내지 않았습니다. 소속을 다시 확인하세요.");
       } else {
         setCreateUnknown(true);
         setCreateError("등록 결과를 확인하지 못했습니다. 원래 조직에 다시 연결한 뒤 같은 요청으로 확인하세요.");
@@ -165,28 +168,28 @@ export default function OrganizationSwitcher({ confirmLeave, suggestedOrganizati
     <p className={styles.current}><span>현재 작업 조직</span><strong>{context.context?.organizationName || (context.loading ? "확인 중" : "선택 필요")}</strong>
       {context.context ? <span>{roleLabel(context.context.role)}</span> : null}</p>
     {state.kind === "loading" ? <p className={styles.help} role="status">소속 조직을 확인하고 있습니다.</p> : null}
-    {state.kind === "failed" ? <><p className={styles.error} role="alert">{state.message}</p>{state.loginRequired ? <a href="/login">로그인으로</a> : null}</> : null}
+    {state.kind === "failed" ? <><p className={styles.error} role="alert">{state.message}</p>{state.loginRequired ? <ProductLink variant="ghost" href="/login">다시 로그인하기</ProductLink> : null}</> : null}
     {context.error && context.error !== "조직을 선택하세요" && state.kind !== "failed" ? <p className={styles.error} role="alert">{context.error}</p> : null}
     {state.kind === "ready" && !state.organizations.length ? <p className={styles.help} role="status">활성 조직 소속이 없습니다. 초대한 조직 담당자에게 소속 상태를 확인하세요.</p> : null}
     {state.kind === "ready" && (state.organizations.length > 1 || (!state.activeOrganizationId && state.organizations.length > 0)) ? <div className={styles.controls}>
       <label htmlFor={`${id}-organization`}>전환할 조직</label>
-      <select id={`${id}-organization`} value={selected} disabled={pending || blockedWrites} onChange={(event) => setSelected(event.target.value)}>
+      <ProductSelect id={`${id}-organization`} value={selected} disabled={pending || blockedWrites} onChange={(event) => setSelected(event.target.value)}>
         <option value="">선택하세요</option>{state.organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name} · {roleLabel(organization.role)}</option>)}
-      </select>
-      <ProductButton type="button" className="button button-secondary" disabled={pending || blockedWrites || !selected || (selected === context.context?.organizationId && !context.changed)} onClick={() => void switchNow()}>이 조직으로 이동</ProductButton>
+      </ProductSelect>
+      <ProductButton type="button" variant="primary" disabled={pending || blockedWrites || !selected || (selected === context.context?.organizationId && !context.changed)} onClick={() => void switchNow()}>이 조직으로 이동</ProductButton>
       {blockedWrites ? <p className={styles.help}>진행 중이거나 결과를 확인하지 못한 작업이 있습니다. 원래 조직에서 결과를 확인한 뒤 전환하세요.</p> : <p className={styles.help}>조직마다 역할과 자료가 다릅니다. 이동하면 현재 선택과 화면은 초기화됩니다.</p>}
     </div> : null}
-    {!context.changed ? <SelectionStatus /> : <p className={styles.help}>조직 문맥이 바뀌었습니다. 본문의 문맥 안내 또는 소속 목록에서 계속할 조직을 명시적으로 선택하세요.</p>}
-    {state.kind !== "loading" ? <ProductButton type="button" className="button button-secondary" disabled={pending} onClick={() => { setTick((value) => value + 1); void refreshOperatorContext(); }}>소속 다시 확인</ProductButton> : null}
+    {!context.changed ? <SelectionStatus /> : <p className={styles.help}>작업 중인 조직이 바뀌었습니다. 본문의 안내 또는 소속 목록에서 계속할 조직을 명시적으로 선택하세요.</p>}
+    {state.kind !== "loading" ? <ProductButton type="button" variant="ghost" disabled={pending} onClick={() => { setTick((value) => value + 1); void refreshOperatorContext(); }}>소속 다시 확인</ProductButton> : null}
     {createNotice ? <p className={styles.help} role="status">{createNotice}</p> : null}
     {context.context?.role === "AGENCY" && !context.changed ? <div className={styles.create}>
-      {!createOpen ? <ProductButton type="button" className="button button-secondary" disabled={pending || blockedWrites} onClick={() => setCreateOpen(true)}>조직 추가</ProductButton> : <ValidatedForm onSubmit={(event) => void createOrganization(event)}>
+      {!createOpen ? <ProductButton type="button" variant="secondary" disabled={pending || blockedWrites} onClick={() => setCreateOpen(true)}>조직 추가</ProductButton> : <ValidatedForm onSubmit={(event) => void createOrganization(event)}>
         <label htmlFor={`${id}-org-name`}>새 조직 이름</label>
-        <input id={`${id}-org-name`} value={name} onChange={(event) => setName(event.target.value)} disabled={createBusy || createUnknown} maxLength={80} autoComplete="organization" required />
+        <ProductInput id={`${id}-org-name`} value={name} onChange={(event) => setName(event.target.value)} disabled={createBusy || createUnknown} maxLength={80} autoComplete="organization" required />
         <p className={styles.help}>다른 조직의 자료·발송 설정을 가져오지 않습니다. 새 조직은 발송 미연동 상태로 시작합니다.</p>
         {createError ? <p className={styles.error} role="alert">{createError}</p> : null}
-        <div className={styles.actions}><ProductButton type="submit" className="button button-primary" disabled={createBusy || !name.trim()}>{createBusy ? "등록 중…" : createUnknown ? "같은 등록 요청 다시 확인" : "조직 등록"}</ProductButton>
-          <ProductButton type="button" className="button button-secondary" disabled={createBusy || createUnknown} onClick={() => { if (formDirty && !window.confirm("작성한 조직 이름을 버릴까요?")) return; setCreateOpen(false); setName(""); createAttempt.current = null; }}>취소</ProductButton></div>
+        <div className={styles.actions}><ProductButton type="submit" variant="primary" disabled={createBusy || !name.trim()}>{createBusy ? "등록 중…" : createUnknown ? "같은 등록 요청 다시 확인" : "조직 등록"}</ProductButton>
+          <ProductButton type="button" variant="ghost" disabled={createBusy || createUnknown} onClick={() => { if (formDirty && !window.confirm("작성한 조직 이름을 버릴까요?")) return; setCreateOpen(false); setName(""); createAttempt.current = null; }}>취소</ProductButton></div>
       </ValidatedForm>}
     </div> : null}
   </section>;
@@ -358,8 +361,8 @@ export function OrganizationContextNotice({ confirmLeave }: { confirmLeave?: () 
       const result = await replayUncertainAttempt(key);
       if (result.settled) {
         const text = result.status === 200
-          ? "서버 응답을 받았습니다(HTTP 200)"
-          : `서버 응답을 확인했습니다(HTTP ${result.status ?? "?"}). 미확인 목록에서 제외합니다.`;
+          ? "요청이 처리된 것을 확인했습니다."
+          : "서버가 요청을 처리하지 않았음을 확인했습니다. 미확인 목록에서 제외합니다.";
         setCheckResults((prev) => {
           if (!(key in prev)) return prev;
           const next = { ...prev };
@@ -503,18 +506,18 @@ export function OrganizationContextNotice({ confirmLeave }: { confirmLeave?: () 
     if (!selection.attempt && !selection.uncertain && !selection.error && !selection.notice) return null;
     return <div className={styles.plain}><SelectionStatus /></div>;
   }
-  return <section className={styles.notice} role="region" aria-label="조직 문맥 변경">
-    <h2>조직 문맥이 바뀌었습니다</h2>
+  return <section className={styles.notice} role="region" aria-label="작업 중인 조직 변경">
+    <h2>작업 중인 조직이 바뀌었습니다</h2>
     <p>이 화면의 작업 조직: <strong>{original?.organizationName || "확인 필요"}</strong>. 입력과 미확인 요청은 그대로 두고 쓰기를 잠갔습니다.</p>
     <p>{roleChanged ? `이 조직의 역할이 ${roleLabel(observed!.role)}로 바뀌었습니다. 변경된 역할의 홈에서 계속해야 합니다.` : observed && observed.organizationId !== original?.organizationId ? `다른 탭에서 선택한 조직: ${observed.organizationName}.` : "현재 소속과 접속 상태를 다시 확인하세요."} 원래 조직의 요청을 다른 조직으로 보내지 않습니다.</p>
     <div className={styles.actions}>
-      {original && !selection.attempt ? <ProductButton type="button" className="button button-secondary" disabled={busy} onClick={() => void restore()}>{checkingRestore ? "소속 확인 중…" : roleChanged ? (hasPendingSameOrg ? "미확인 요청 복구 연결" : "변경된 역할의 홈으로 이동") : `${original.organizationName}에 다시 연결`}</ProductButton> : null}
-      {canGoNew ? <ProductButton type="button" className="button button-secondary" disabled={busy || selection.uncertain || context.uncertainWrites > 0} onClick={goToObserved}>{observed?.organizationName}의 홈으로 이동</ProductButton> : null}
-      <ProductButton type="button" className="button button-secondary" disabled={busy || selection.uncertain || context.inFlightWrites > 0 || context.uncertainWrites > 0 || !original} onClick={() => void recheckRole()}>{checkingRole ? "현재 역할 확인 중…" : "현재 역할 다시 확인"}</ProductButton>
-      <ProductButton type="button" className="button button-secondary" disabled={busy} onClick={() => void refreshOperatorContext()}>문맥 다시 확인</ProductButton>
+      {original && !selection.attempt ? <ProductButton type="button" variant="primary" disabled={busy} onClick={() => void restore()}>{checkingRestore ? "소속 확인 중…" : roleChanged ? (hasPendingSameOrg ? "미확인 요청 복구 연결" : "변경된 역할의 홈으로 이동") : `${original.organizationName}에 다시 연결`}</ProductButton> : null}
+      {canGoNew ? <ProductButton type="button" variant="secondary" disabled={busy || selection.uncertain || context.uncertainWrites > 0} onClick={goToObserved}>{observed?.organizationName}의 홈으로 이동</ProductButton> : null}
+      <ProductButton type="button" variant="ghost" disabled={busy || selection.uncertain || context.inFlightWrites > 0 || context.uncertainWrites > 0 || !original} onClick={() => void recheckRole()}>{checkingRole ? "현재 역할 확인 중…" : "현재 역할 다시 확인"}</ProductButton>
+      <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => void refreshOperatorContext()}>작업 중인 조직 다시 확인</ProductButton>
     </div>
     {roleError ? <p className={styles.error} role="alert">{roleError}</p> : null}
-    {context.uncertainWrites > 0 ? <p className={styles.help}>결과 미확인 작업이 있습니다. 위의 복구 버튼으로 같은 요청으로 결과를 확인하세요. 복구해도 현재 화면은 유지되며 이동하지 않습니다.</p> : null}
+    {context.uncertainWrites > 0 ? <p className={styles.help}>결과를 아직 확인하지 못한 작업이 있습니다. 위의 확인 버튼을 눌러 같은 요청으로 결과를 확인하세요. 확인해도 지금 보던 화면에서 이동하지 않습니다.</p> : null}
     {uncertainList.length > 0 ? <div className={styles.controls}>
       <p className={styles.help} role="status">미확인 요청 {uncertainList.length}건: 원래 조직의 같은 요청으로 결과를 확인합니다. 새로운 저장은 보내지 않습니다.</p>
       {uncertainList.map((item) => {
@@ -522,7 +525,7 @@ export function OrganizationContextNotice({ confirmLeave }: { confirmLeave?: () 
         return <div key={item.key} className={styles.actions}>
           <span className={styles.help}>{item.organizationName} · {item.commandLabel}</span>
           {item.replayable ? (
-            <ProductButton type="button" className="button button-secondary" disabled={busy || checking} onClick={() => void checkUncertain(item.key)}>{checking ? "결과 확인 중…" : "같은 요청으로 결과 확인"}</ProductButton>
+            <ProductButton type="button" variant="secondary" disabled={busy || checking} onClick={() => void checkUncertain(item.key)}>{checking ? "결과 확인 중…" : "같은 요청으로 결과 확인"}</ProductButton>
           ) : (
             <span className={styles.help} role="note">재전송할 요청 본문이 없어 같은 요청으로 확인할 수 없습니다. 원래 화면의 입력과 영수증을 확인하세요.</span>
           )}

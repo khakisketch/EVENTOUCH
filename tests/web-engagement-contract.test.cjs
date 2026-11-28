@@ -48,7 +48,7 @@ test('web-console-programs-gates-on-the-same-management-membership', () => {
   const workspace = read('app/console/events/[id]/programs/ProgramsWorkspace.tsx');
   assert.match(workspace, /canManage/);
   assert.match(workspace, /memberships\.some/);
-  assert.match(workspace, /참여 콘텐츠를 관리할 운영 권한이 없습니다/);
+  assert.match(workspace, /참여 이벤트를 관리할 운영 권한이 없습니다/);
   const page = read('app/console/events/[id]/programs/page.tsx');
   assert.match(page, /ProgramsWorkspace/);
 });

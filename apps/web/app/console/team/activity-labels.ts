@@ -42,9 +42,9 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "attendee.page.publish": "참가자 페이지 게시",
   "attendee.page.publish-reviewed": "참가자 페이지 게시",
   // Engagement (programs, Q&A, photo wall, board, draws, display).
-  "module.save": "참여 콘텐츠 저장",
-  "module.status": "참여 콘텐츠 상태 변경",
-  "module.reveal": "참여 콘텐츠 공개 변경",
+  "module.save": "참여 이벤트 저장",
+  "module.status": "참여 이벤트 상태 변경",
+  "module.reveal": "참여 이벤트 공개 변경",
   "response.grade": "퀴즈 응답 채점",
   "response.submit": "참여 응답 제출",
   "question.submit": "Q&A 질문",
