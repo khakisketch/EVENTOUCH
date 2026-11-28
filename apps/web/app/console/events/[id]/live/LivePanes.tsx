@@ -12,7 +12,7 @@ import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
 import { ArrowRightIcon, ExternalLinkIcon } from "../../../console-ui/ConsoleIcons";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
-import { titlesMatch, type LiveCue } from "./live-schedule";
+import { drawCountIssue, titlesMatch, type LiveCue } from "./live-schedule";
 import type { LiveDrawProgram, LiveModel, LiveModule, LiveReward } from "./live-model";
 import styles from "./live.module.css";
 
@@ -207,6 +207,9 @@ export function LiveStagePane(props: {
   const writable = props.canPrograms;
   const type = selected?.type ?? "";
   const countKey = selected?.id ?? "";
+  const drawReceived = selected ? model.received[selected.id] ?? 0 : 0;
+  // 추첨 실행이 막히거나 눌러도 실행되지 않는 이유 (버튼 옆 한 줄). 누른 뒤의 오류 알림이 떠 있으면 같은 말을 두 번 하지 않는다.
+  const drawIssue = type === "draw" && selected ? (selected.status !== "OPEN" ? "진행 중인 추첨만 실행할 수 있습니다. 먼저 열어 주세요." : drawCountIssue(props.counts[countKey] ?? "1", drawReceived)) : null;
 
   return (
     <section className={`${styles.pane} ${styles.paneStage}`} aria-labelledby="live-stage-heading" data-live-pane="stage">
@@ -247,7 +250,7 @@ export function LiveStagePane(props: {
           {writable ? (
             <div className={styles.bigRow}>
               {selected.status === "OPEN" ? (
-                <ProductButton type="button" variant="primary" size="lg" disabled={locked} onClick={() => props.onConfirm({ kind: "status", moduleId: selected.id, to: "CLOSED" })}>마감</ProductButton>
+                <ProductButton type="button" variant={type === "draw" ? "secondary" : "primary"} size="lg" disabled={locked} onClick={() => props.onConfirm({ kind: "status", moduleId: selected.id, to: "CLOSED" })}>마감</ProductButton>
               ) : (
                 <ProductButton type="button" variant={selected.status === "DRAFT" ? "primary" : "secondary"} size="lg" disabled={locked} onClick={() => props.onConfirm({ kind: "status", moduleId: selected.id, to: "OPEN" })}>
                   {selected.status === "CLOSED" ? "다시 열기" : "열기"}
@@ -266,13 +269,13 @@ export function LiveStagePane(props: {
                   <label className={styles.countField} htmlFor={`live-count-${selected.id}`}>
                     <span>당첨 인원</span>
                     <input id={`live-count-${selected.id}`} type="number" min={1} max={20} inputMode="numeric" value={props.counts[countKey] ?? "1"} disabled={locked}
-                      aria-invalid={error?.key === countKey} aria-describedby={error?.key === countKey ? "live-count-error" : undefined}
-                      onChange={(event) => props.onCount(countKey, event.target.value)} />
+                      aria-invalid={error?.key === countKey || drawIssue !== null} aria-describedby={error?.key === countKey ? "live-count-error" : "live-draw-hint"}
+                      onChange={(event) => { setError(null); props.onCount(countKey, event.target.value); }} />
                   </label>
-                  <ProductButton type="button" variant="secondary" size="lg" disabled={locked || selected.status !== "OPEN"} title={selected.status !== "OPEN" ? "진행 중인 추첨만 실행할 수 있습니다. 먼저 여세요." : undefined}
-                    onClick={() => askCount(countKey, 20, (count) => ({ kind: "draw-run", moduleId: selected.id, count }))}>추첨 실행</ProductButton>
+                  <ProductButton type="button" variant={selected.pendingDrawId ? "secondary" : "primary"} size="lg" disabled={locked || selected.status !== "OPEN"} aria-describedby="live-draw-hint" title={selected.status !== "OPEN" ? "진행 중인 추첨만 실행할 수 있습니다. 먼저 여세요." : undefined}
+                    onClick={() => askCount(countKey, drawReceived > 0 ? drawReceived : 20, (count) => ({ kind: "draw-run", moduleId: selected.id, count }))}>추첨 실행</ProductButton>
                   {selected.pendingDrawId ? (
-                    <ProductButton type="button" variant="secondary" size="lg" disabled={locked} onClick={() => props.onConfirm({ kind: "draw-publish", moduleId: selected.id, drawId: selected.pendingDrawId })}>결과 공개 · 최신 추첨</ProductButton>
+                    <ProductButton type="button" variant="primary" size="lg" disabled={locked} onClick={() => props.onConfirm({ kind: "draw-publish", moduleId: selected.id, drawId: selected.pendingDrawId })}>결과 공개 · 최신 추첨</ProductButton>
                   ) : null}
                 </>
               ) : null}
@@ -280,6 +283,7 @@ export function LiveStagePane(props: {
           ) : (
             <p className={styles.hintLine}>이 계정은 진행 상태를 바꿀 수 없습니다. 상태와 응답만 볼 수 있습니다.</p>
           )}
+          {writable && type === "draw" && props.canDraws ? <p id="live-draw-hint" className={styles.hintLine} role="status">{error?.key === countKey ? "" : drawIssue ?? ""}</p> : null}
           {error?.key === countKey ? <p id="live-count-error" className={styles.fail} role="alert">{error.message}</p> : null}
           {confirmBox(confirm, (value) => "moduleId" in value && value.moduleId === selected.id)}
         </div>

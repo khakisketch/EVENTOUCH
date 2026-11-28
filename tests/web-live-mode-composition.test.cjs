@@ -79,7 +79,40 @@ test("every write is an existing command with its existing confirmation and reco
   assert.match(workspace, /payload: \{ id: target\.id, expectedDrawId: next\.drawId \}/u);
   assert.match(workspace, /command: "reward\.fulfill", payload: \{ id: rewardId \}/u);
   // Event controls: one primary at a time (열기 or 마감); the rest are supporting.
-  assert.match(panes, /variant="primary" size="lg" disabled=\{locked\} onClick=\{\(\) => props\.onConfirm\(\{ kind: "status", moduleId: selected\.id, to: "CLOSED" \}\)\}/u);
+  // Reopened 2026-11-28: 마감 stays primary for 투표·Q&A·퀴즈; only the draw module hands the primary to 추첨 실행 / 결과 공개.
+  assert.match(panes, /variant=\{type === "draw" \? "secondary" : "primary"\} size="lg" disabled=\{locked\} onClick=\{\(\) => props\.onConfirm\(\{ kind: "status", moduleId: selected\.id, to: "CLOSED" \}\)\}/u);
+});
+
+// Owner decision 2026-11-28 (review pass item 5): in the draw module the next thing to press is the orange one.
+test("draw module: 추첨 실행 is primary until a result waits, then 결과 공개 takes over; order and confirmations stay", () => {
+  const panes = read("LivePanes.tsx");
+  assert.match(panes, /variant=\{selected\.pendingDrawId \? "secondary" : "primary"\} size="lg" disabled=\{locked \|\| selected\.status !== "OPEN"\}/u);
+  assert.match(panes, /variant="primary" size="lg" disabled=\{locked\} onClick=\{\(\) => props\.onConfirm\(\{ kind: "draw-publish"/u);
+  const order = ["to: \"CLOSED\"", "live-count-", "kind: \"draw-run\"", "kind: \"draw-publish\""].map((needle) => panes.indexOf(needle, panes.indexOf("data-live-event")));
+  assert.deepEqual(order, order.slice().sort((a, b) => a - b), "DOM order 마감 → 인원 → 추첨 실행 → 결과 공개 is unchanged");
+  assert.ok(order.every((at) => at > 0));
+  assert.match(panes, /props\.onConfirm\(make\(count\)\)/u, "the confirmation still gates the run");
+});
+
+test("draw module: why 추첨 실행 will not run is one status line beside the buttons", () => {
+  const panes = read("LivePanes.tsx");
+  assert.match(panes, /<p id="live-draw-hint" className=\{styles\.hintLine\} role="status">/u);
+  assert.match(panes, /aria-describedby="live-draw-hint"/u, "the button and the input point at the line");
+  const { drawCountIssue } = load("live-schedule.ts");
+  assert.equal(drawCountIssue("1", 128), null);
+  assert.equal(drawCountIssue("20", 128), null);
+  assert.equal(drawCountIssue("", 128), "당첨 인원을 숫자로 입력하세요.");
+  assert.match(drawCountIssue("0", 128), /1명 이상/u);
+  assert.match(drawCountIssue("-3", 128), /1명 이상/u);
+  assert.match(drawCountIssue("1.5", 128), /정수/u);
+  assert.match(drawCountIssue("21", 128), /최대 20명/u);
+  assert.match(drawCountIssue("5", 3), /받은 응답 3건보다 많이/u, "more winners than responses");
+  assert.equal(drawCountIssue("5", 0), null, "no responses yet: the server decides, the line does not guess");
+  // The send path, permission and receipt are untouched: still the same command with the same payload.
+  const workspace = read("LiveWorkspace.tsx");
+  assert.match(workspace, /command: "draw\.run", payload: \{ id: target\.id, count: next\.count \}/u);
+  assert.match(workspace, /className=\{styles\.fail\} role="alert">\{cmd\.failure\}/u, "a failed run is announced");
+  assert.match(workspace, /className=\{styles\.status\} aria-live="polite" aria-atomic="true"><p className=\{styles\.noticeLine\}>\{cmd\.notice\}/u, "a finished run is announced");
 });
 
 test("gates: stage, permission and feature decide what can be pressed", () => {

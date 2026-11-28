@@ -144,3 +144,16 @@ export function currentDisplayLabel(display: LiveDisplay, options: LiveDisplayOp
   if (!onAir) return "출력 확인 필요";
   return onAir.off ? `${onAir.label} · 기능 꺼짐` : onAir.label;
 }
+
+/** 추첨 실행이 왜 막히는지 한 줄로. 당첨 인원이 괜찮으면 null. received 는 받은 응답 수(0이면 상한 비교를 건너뜀). */
+export const DRAW_COUNT_MAX = 20;
+export function drawCountIssue(raw: string, received: number): string | null {
+  const text = raw.trim();
+  if (text === "") return "당첨 인원을 숫자로 입력하세요.";
+  const count = Number(text);
+  if (!Number.isInteger(count)) return "당첨 인원은 1, 2, 3처럼 정수로 입력하세요.";
+  if (count < 1) return "당첨 인원은 1명 이상이어야 합니다.";
+  if (count > DRAW_COUNT_MAX) return `한 번에 최대 ${DRAW_COUNT_MAX}명까지 뽑을 수 있습니다.`;
+  if (received > 0 && count > received) return `받은 응답 ${received}건보다 많이 뽑을 수 없습니다. 인원을 줄여 주세요.`;
+  return null;
+}
