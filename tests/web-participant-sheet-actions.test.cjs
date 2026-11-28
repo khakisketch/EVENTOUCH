@@ -72,7 +72,7 @@ test('roster sheet wires the decision, the hairline list and the 더 보기 menu
   assert.match(list, /sheetAction === "approve"/u);
   assert.match(list, /sheetAction === "reconcile"/u);
   for (const label of ['신청 정보 수정', '티켓 재발급', '경품 등록']) assert.match(actions, new RegExp(`${label}</ProductButton>|${label}\\n`, 'u'), label);
-  for (const label of ['확인 후 퇴장 기록', '참가 취소 기록 확인', '이 정보로 새 참가자 등록']) {
+  for (const label of ['확인 후 퇴장 기록', '신청 취소 기록 확인', '이 정보로 새 참가자 등록']) {
     assert.ok(list.indexOf(`label: "${label}"`) >= 0, `${label} lives in the menu`);
     assert.doesNotMatch(actions, new RegExp(`>\\s*${label}\\s*<`, 'u'), `${label} is not a row any more`);
   }

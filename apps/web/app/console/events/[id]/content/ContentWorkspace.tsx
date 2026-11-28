@@ -2248,7 +2248,7 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
         {publicationConflict && !review.stale ? <ProductButton type="button" variant="secondary" disabled={busy !== null} onClick={() => {
           setBusy("publication:reload");
           void load(true).finally(() => setBusy(null));
-        }}>최신 내용 다시 불러오기</ProductButton> : null}
+        }}>최신 내용 새로고침</ProductButton> : null}
         {pendingContent ? contentRecovery() : null}
       </PublicationReview> : null}
     </ConsolePage>

@@ -37,7 +37,7 @@ export default function CancellationConflictReview({ eventId, participantId, onR
   const [dismiss, setDismiss] = useState(false);
   const active = useRef(true), request = useRef<AbortController | null>(null), attemptRef = useRef<Attempt | null>(null);
   const retryRef = useRef<HTMLButtonElement>(null);
-  useConsoleDraftGuard(Boolean(reason.trim()) || Boolean(pending) || busy, pending || busy ? "참가 취소 기록 확인의 처리 결과를 아직 확인하지 못했습니다." : "작성한 확인 사유가 있습니다.");
+  useConsoleDraftGuard(Boolean(reason.trim()) || Boolean(pending) || busy, pending || busy ? "신청 취소 기록 확인의 처리 결과를 아직 확인하지 못했습니다." : "작성한 확인 사유가 있습니다.");
   useEffect(() => { active.current = true; return () => { active.current = false; request.current?.abort(); }; }, []);
   useEffect(() => pending ? manageOperatorReceipt(pending.commandId) : undefined, [pending]);
   useEffect(() => { if (!busy && pending) retryRef.current?.focus(); }, [busy, pending]);
@@ -106,7 +106,7 @@ export default function CancellationConflictReview({ eventId, participantId, onR
         if (definite) { setSnapshot(null); setConfirmed(false); }
         setError(response.status === 400 && (body?.field === "command" || body?.error === "지원하지 않는 참가자 작업입니다")
           ? "현재 서버에서는 취소 기록을 확인할 수 없습니다. 조직 관리자에게 서버 업데이트를 문의하세요."
-          : text(body?.error) || "참가 취소 기록을 확인하지 못했습니다."); return;
+          : text(body?.error) || "신청 취소 기록을 확인하지 못했습니다."); return;
       }
       const review = record(body?.review);
       if (!review || review.participantId !== participantId || review.resolutionId !== attempt.commandId || review.ticketRevoked !== true || review.status !== snapshot?.status ||
@@ -118,7 +118,7 @@ export default function CancellationConflictReview({ eventId, participantId, onR
     } finally { window.clearTimeout(timer); request.current = null; if (active.current) setBusy(false); }
   }
 
-  return <ConsoleDialog title="참가 취소 기록 확인" description="참가자의 실제 의사를 확인한 뒤 기록을 정리합니다." onClose={onClose} canClose={canClose} busy={busy || loading}
+  return <ConsoleDialog title="신청 취소 기록 확인" description="참가자의 실제 의사를 확인한 뒤 기록을 정리합니다." onClose={onClose} canClose={canClose} busy={busy || loading}
     footer={<ConsoleFormActions><ProductButton type="button" className="button button-secondary" disabled={busy || loading} onClick={() => { if (canClose()) onClose(); }}>닫기</ProductButton>
       {!pending ? <ProductButton type="button" className="button button-primary" disabled={!snapshot || snapshot.inside !== false || !confirmed || !reason.trim() || busy || dismiss || operator.changed} onClick={() => void submit()}>{busy ? "저장 중…" : "확인 내용 저장"}</ProductButton> : null}</ConsoleFormActions>}>
     <div className={`${uiStyles.formStack} ${styles.reviewBody}`}>

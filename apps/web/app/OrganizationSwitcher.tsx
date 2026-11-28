@@ -226,7 +226,7 @@ function uncertainCommandLabel(command: string | null, path: string): string {
     case "participant.import": return "명단 가져오기";
     case "participant.status": return "참가자 상태 변경";
     case "participant.bulk-cancel": return "신청 일괄 취소";
-    case "participant.resolve-cancellation-conflict": return "참가 취소 기록 확인";
+    case "participant.resolve-cancellation-conflict": return "신청 취소 기록 확인";
     case "participant.create": return "참가자 등록";
     case "participant.update": return "참가자 수정";
     case "group.assign": return "그룹 지정";

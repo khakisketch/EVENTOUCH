@@ -105,7 +105,7 @@ async function main() {
       await capture('01-draft-overview');
       if (!BEFORE) {
         check(`${width} draft does not offer broken public link`, await page.getByRole('link', { name: '참가자 페이지 열기', exact: true }).count() === 0);
-        // Reopened 2026-11-27: one big 신청 count with the capacity bar, then 참가 확정 · 승인 대기 · 대기자 tiles.
+        // Reopened 2026-11-27: one big 신청 count with the capacity bar, then 참가 확정 · 승인 대기 · 대기 명단 tiles.
         const metricRegion = page.locator(':is(section,[role="region"])[aria-labelledby="event-metrics-heading"]');
         check(`${width} counts form one lead count plus three peers`, await metricRegion.locator('a[class*="_countMain"]').count() === 1 && await metricRegion.locator('a[class*="_mini"]').count() === 3, await metricRegion.innerText());
       }

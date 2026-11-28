@@ -401,7 +401,7 @@ test('team activity maps raw command keys to concise Korean labels', () => {
     ['question.edit.reject', 'Q&A 수정안 반려'],
     ['question.manage', 'Q&A 답변'],
     ['notice.save', '공지 저장'],
-    ['check.scan', '입퇴장 스캔'],
+    ['check.scan', '출입 스캔'],
     ['desk.save', '데스크 저장'],
     ['booth.save', '부스 저장'],
     ['event.features', '기능 설정'],

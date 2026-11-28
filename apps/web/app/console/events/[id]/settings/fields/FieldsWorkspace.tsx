@@ -250,7 +250,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
     {!writable ? <ConsoleFeedback kind="warning">{state.archived ? "보관된 행사는 읽기 전용입니다." : "신청 항목을 바꾸려면 참가자 쓰기 권한이 필요합니다."}</ConsoleFeedback> : null}
     {otherReceipt && !pending ? <ConsoleFeedback kind="warning">이전 신청 항목 또는 양식 게시의 처리 결과를 화면 위에서 먼저 확인하세요.</ConsoleFeedback> : null}
     {refreshingOther ? <ConsoleFeedback kind="info">최신 신청 항목을 불러오고 있습니다.</ConsoleFeedback> : null}
-    {needsRefresh && !refreshingOther ? <ConsoleFeedback kind="warning">최신 신청 항목을 불러온 뒤 변경할 수 있습니다. <ProductButton type="button" className="button button-secondary" onClick={() => { setRefreshingOther(true); void load(true).then((ok) => { if (ok) setNeedsRefresh(false); }).finally(() => setRefreshingOther(false)); }}>다시 불러오기</ProductButton></ConsoleFeedback> : null}
+    {needsRefresh && !refreshingOther ? <ConsoleFeedback kind="warning">최신 신청 항목을 불러온 뒤 변경할 수 있습니다. <ProductButton type="button" className="button button-secondary" onClick={() => { setRefreshingOther(true); void load(true).then((ok) => { if (ok) setNeedsRefresh(false); }).finally(() => setRefreshingOther(false)); }}>새로고침</ProductButton></ConsoleFeedback> : null}
   </>}>
     <ConsoleSection headingId="application-fields-heading" title="항목 관리" heading="rule">
       <p className={styles.help}>항목 변경은 초안에 저장됩니다. 참가 신청 화면에는 참가 접수에서 양식을 게시한 뒤 적용됩니다. 저장된 수정 {state.formVersion}건 · {state.publishedVersion ? `게시됨 ${state.publishedVersion}회` : "아직 게시 안 함"}</p>

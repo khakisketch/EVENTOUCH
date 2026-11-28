@@ -123,8 +123,8 @@ async function main() {
     assert.equal(await page.locator('select[aria-labelledby="roster-ticket-label"]').inputValue(), 'review');
     assert.match(await page.innerText('body'), new RegExp(person.name));
     await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).first().click();
-    await page.getByRole('dialog', { name: person.name }).getByRole('button', { name: '참가 취소 기록 확인', exact: true }).click();
-    const review = page.getByRole('dialog', { name: '참가 취소 기록 확인' });
+    await page.getByRole('dialog', { name: person.name }).getByRole('button', { name: '신청 취소 기록 확인', exact: true }).click();
+    const review = page.getByRole('dialog', { name: '신청 취소 기록 확인' });
     await review.getByLabel('확인 사유 (필수)').fill('합성 참가자의 참가 의사를 확인');
     await review.getByLabel('참가자가 취소하지 않고 참가하기로 확인했습니다.').check();
     await review.getByRole('button', { name: '확인 내용 저장', exact: true }).click();

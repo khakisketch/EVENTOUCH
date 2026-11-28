@@ -33,7 +33,7 @@ async function main() {
       console.log('REPRODUCED: missing staff roster and checks appear empty');
       return;
     }
-    const warning = page.getByRole('alert').filter({ hasText: '입퇴장을 잠시 멈췄습니다' });
+    const warning = page.getByRole('alert').filter({ hasText: '출입을 잠시 멈췄습니다' });
     const openRoster = async () => { await page.getByRole('button', { name: '명단 찾기', exact: true }).click(); await page.locator('#staff-manual-search').waitFor(); };
     await warning.waitFor();
     assert.match(await warning.innerText(), /참가자 명단 · 출입 기록/);

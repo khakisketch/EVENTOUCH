@@ -131,7 +131,7 @@ test('recent activity refresh stays icon-only, accessible and reduced-motion awa
   const css = read('apps/web/app/console/events/[id]/event-overview.module.css');
 
   assert.match(overview, /<ConsoleRefreshButton label="새로고침"/);
-  assert.match(overview, /title="입퇴장 기록 새로고침"/);
+  assert.match(overview, /title="출입 기록 새로고침"/);
   assert.match(overview, /busy=\{refreshing\}/);
   assert.match(overview, /<time dateTime=\{overview\.updatedAt\}>마지막 갱신/);
   assert.match(overview, /<time className=\{styles\.checkTime\} dateTime=\{check\.at \|\| undefined\}>/);

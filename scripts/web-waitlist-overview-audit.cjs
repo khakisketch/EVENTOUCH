@@ -38,7 +38,7 @@ async function main() {
     ]);
     if (process.argv.includes('--before')) {
       assert.equal(await page.locator('[data-task="waitlist-review"]').count(), 0);
-      assert.doesNotMatch(await page.locator('[aria-labelledby="event-now-heading"]').innerText(), /대기 명단|대기자/);
+      assert.doesNotMatch(await page.locator('[aria-labelledby="event-now-heading"]').innerText(), /대기 명단|대기 명단/);
       await page.screenshot({ path: path.join(out, 'before-live-1280.png'), fullPage: true });
       console.log('REPRODUCED: a vacancy and waiting participants produce no overview task');
       return;
@@ -74,7 +74,7 @@ async function main() {
     await page.reload(); await task.getByText('1명', { exact: true }).waitFor();
     assert.match(await task.innerText(), /정원 제한 없음/);
     // Reopened 2026-11-27: the waitlist is its own count tile in the board and links to the roster.
-    assert.equal(await page.locator('[aria-labelledby="event-metrics-heading"]').getByRole('link', { name: /^1\s*대기자$/ }).getAttribute('href'), `/console/events/${encodeURIComponent(f.eventId)}/participants?status=WAITLIST`, 'unlimited capacity keeps a direct roster link');
+    assert.equal(await page.locator('[aria-labelledby="event-metrics-heading"]').getByRole('link', { name: /^1\s*대기 명단$/ }).getAttribute('href'), `/console/events/${encodeURIComponent(f.eventId)}/participants?status=WAITLIST`, 'unlimited capacity keeps a direct roster link');
     changed.capacity = 'unavailable'; await writeEvent(changed);
     await page.reload(); await task.getByText('1명 이상', { exact: true }).waitFor();
     assert.match(await task.innerText(), /정원 또는 참가 상태를 확인/);

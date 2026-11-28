@@ -35,8 +35,8 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
     const detail = page.getByRole('dialog', { name: person.name });
     await detail.getByText(/신청 상태와 취소 기록이 일치하지 않습니다/).waitFor();
     await page.screenshot({ path: path.join(out, 'detail-1280.png'), fullPage: true });
-    await detail.getByRole('button', { name: '참가 취소 기록 확인', exact: true }).click();
-    const review = page.getByRole('dialog', { name: '참가 취소 기록 확인' });
+    await detail.getByRole('button', { name: '신청 취소 기록 확인', exact: true }).click();
+    const review = page.getByRole('dialog', { name: '신청 취소 기록 확인' });
     await review.getByRole('heading', { name: '확인할 참가자' }).waitFor();
     assert.equal(await review.getByRole('button', { name: '확인 내용 저장' }).isDisabled(), true);
     for (const width of [320, 390, 1280]) {
@@ -99,7 +99,7 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
       } else {
         if (lost) { await review.getByRole('button', { name: '같은 요청 다시 확인' }).click(); assert.equal(attempts[0], attempts[1]); }
         await review.waitFor({ state: 'hidden' });
-        await page.getByText(/참가 취소 기록 확인을 저장했습니다/).first().waitFor();
+        await page.getByText(/신청 취소 기록 확인을 저장했습니다/).first().waitFor();
       }
       let after = await read(); assert.equal(after.participants[0].cancelled, false); assert.equal(after.participants[0].revoked, true);
       assert.equal(after.audit.filter(item => item.type === 'participant.resolve-cancellation-conflict').length, 1);
@@ -128,7 +128,7 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
         await ownerContext.addCookies([{ name: 'etko_session', value: decodeURIComponent(ownerCookie.slice('etko_session='.length)), url: f.baseUrl }]);
         const owner = await ownerContext.newPage(); await owner.goto(`${f.baseUrl}/console/team`);
         await owner.getByRole('tab', { name: '연동·활동' }).click();
-        await owner.getByText(new RegExp(`참가 취소 기록 확인.*${person.name}.*참가자에게 직접 참가 의사를 확인`)).waitFor();
+        await owner.getByText(new RegExp(`신청 취소 기록 확인.*${person.name}.*참가자에게 직접 참가 의사를 확인`)).waitFor();
         await owner.screenshot({ path: path.join(out, 'activity-1280.png'), fullPage: true });
         await ownerContext.close();
       }

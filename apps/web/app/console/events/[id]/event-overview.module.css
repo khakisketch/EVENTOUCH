@@ -553,7 +553,7 @@
   }
 }
 
-/* 빈 최근 입퇴장(준비 단계): 패널·내부 카드 없는 종속 행. 기록이 있으면 기존 패널 그대로. */
+/* 빈 최근 출입(준비 단계): 패널·내부 카드 없는 종속 행. 기록이 있으면 기존 패널 그대로. */
 .recentCompact {
   display: flex;
   flex-wrap: wrap;
@@ -1197,7 +1197,7 @@
 .cardDeck .closeStatus { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
 .cardDeck .closeStatus p { margin: 0; font-weight: var(--fw-strong); word-break: keep-all; }
 
-/* 최근 입퇴장: 공용 목록 행(아바타·이름·알약·시각). 줄 사이 헤어라인은 행이 그린다. */
+/* 최근 출입: 공용 목록 행(아바타·이름·알약·시각). 줄 사이 헤어라인은 행이 그린다. */
 .cardDeck .activityList { gap: 0; }
 .cardDeck .activityList > li { border-bottom: 0; }
 .checkLine { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }

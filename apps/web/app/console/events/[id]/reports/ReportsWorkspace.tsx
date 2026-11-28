@@ -239,7 +239,7 @@ function ReportAttendanceReview({ reviewed, latest, failure, loadedAt, refreshin
       {needsReview ? (
         <div>
           {needsRefresh || refreshing
-            ? <ProductButton type="button" variant="secondary" disabled={busy || refreshing} onClick={onRefresh}>{refreshing ? "최신 집계 확인 중" : "최신 집계 다시 불러오기"}</ProductButton>
+            ? <ProductButton type="button" variant="secondary" disabled={busy || refreshing} onClick={onRefresh}>{refreshing ? "최신 집계 확인 중" : "최신 집계 새로고침"}</ProductButton>
             : <ProductButton type="button" variant="secondary" disabled={busy} onClick={onAccept}>최신 집계 사용</ProductButton>}
         </div>
       ) : null}

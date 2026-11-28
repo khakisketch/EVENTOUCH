@@ -360,8 +360,8 @@ function RecentRefreshButton({ onClick, busy }: { onClick: () => void; busy: boo
       className={styles.refreshButton}
       onClick={onClick}
       busy={busy}
-      aria-label="입퇴장 기록 새로고침"
-      title="입퇴장 기록 새로고침"
+      aria-label="출입 기록 새로고침"
+      title="출입 기록 새로고침"
     >
       <RefreshIcon />
     </ProductButton>
@@ -935,10 +935,10 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       const opportunity = overview.waitlistOpportunity;
       nowItems.push({
         key: "waitlist-review",
-        title: "대기자 확인",
+        title: "대기 명단 확인",
         count: opportunity.count ? `${opportunity.count}명${opportunity.uncertain ? " 이상" : ""}` : null,
         hint: (opportunity.uncertain
-          ? "정원 또는 참가 상태를 확인한 뒤 대기자를 검토하세요."
+          ? "정원 또는 참가 상태를 확인한 뒤 대기 명단을 검토하세요."
           : opportunity.remaining === null
             ? "정원 제한 없음 · 운영자가 직접 확정합니다."
             : `${overview.cancellationReview ? "승인 상태" : "확정"} ${overview.approved}명 기준 ${opportunity.remaining}자리 · 자동 확정되지 않습니다.${overview.pendingApproval ? " 승인 대기는 별도입니다." : ""}`) +
@@ -1158,7 +1158,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
                 </Link>
               ))}
               <Link className={board.mini} href={`${base}/participants?status=WAITLIST`}>
-                <strong>{overview.waitlist}</strong><span>대기자</span>
+                <strong>{overview.waitlist}</strong><span>대기 명단</span>
               </Link>
             </div>
             {overview.checksAvailable ? (
@@ -1421,7 +1421,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       {preparing && overview.canManageEvent && overview.checksAvailable && overview.recent.length === 0 ? null : preparing && overview.checksAvailable && overview.recent.length === 0 ? (
         <div className={`${styles.recentCompact} ${styles.regionRecent}`}>
           <h2 id="event-recent-heading" className={styles.recentCompactTitle}>
-            {overview.canManageEvent ? "최근 입퇴장" : "배정 데스크 최근 입퇴장"}
+            {overview.canManageEvent ? "최근 출입" : "배정 데스크 최근 출입"}
           </h2>
           <span className={styles.recentCount}>0건</span>
           <span className={styles.recentCompactMeta}>
@@ -1431,14 +1431,14 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           {refreshing ? <p className={styles.refreshStatus} role="status">최신 운영 현황을 불러오고 있습니다.</p> : null}
           <p className={styles.recentCompactEmpty}>
             {overview.canManageEvent
-              ? "아직 입퇴장 기록이 없습니다. 입장 관리에서 입장을 받으면 여기에 표시됩니다."
-              : "배정된 데스크에 아직 입퇴장 기록이 없습니다. 담당 데스크에서 입장 기록이 생기면 여기에 표시됩니다."}
+              ? "아직 출입 기록이 없습니다. 입장 관리에서 입장을 받으면 여기에 표시됩니다."
+              : "배정된 데스크에 아직 출입 기록이 없습니다. 담당 데스크에서 입장 기록이 생기면 여기에 표시됩니다."}
           </p>
         </div>
       ) : (
       <ConsoleSection
         headingId="event-recent-heading"
-        title={overview.canManageEvent ? "최근 입퇴장" : "배정 데스크 최근 입퇴장"}
+        title={overview.canManageEvent ? "최근 출입" : "배정 데스크 최근 출입"}
         className={styles.regionRecent}
         description={!overview.canManageEvent ? <time dateTime={overview.updatedAt}>마지막 갱신 {UPDATED_TIME_FORMAT.format(new Date(overview.updatedAt))}</time> : undefined}
         action={(
@@ -1475,7 +1475,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           </ul>
         ) : (
           <ConsoleEmptyState
-            title="아직 입퇴장 기록이 없습니다"
+            title="아직 출입 기록이 없습니다"
             description={overview.canManageEvent
               ? "입장 관리에서 입장을 받으면 여기에 표시됩니다."
               : "담당 데스크에서 입장 기록이 생기면 여기에 표시됩니다."}

@@ -604,7 +604,7 @@ function reentryOverrideReason(value, role) {
 // so there is no name-and-company confirmation to compare. `reentryReason`: an already
 // authorized one-time re-entry; it lifts the re-entry rule and nothing else.
 function scan(workspace, event, actor, input, assignment, { trusted = false, reentryReason = '' } = {}) {
-  requireLive(event, '행사 진행 중에 입퇴장을 처리할 수 있습니다. 매니저에게 진행 단계 확인을 요청하세요.');
+  requireLive(event, '행사 진행 중에 출입을 처리할 수 있습니다. 매니저에게 진행 단계 확인을 요청하세요.');
   const deskId = clean(input.deskId || input.targetId, 120);
   const desk = list(workspace.desks).find((item) => item && String(item.id) === deskId);
   if (!desk) throw failure(400, '등록 데스크를 선택하세요.');

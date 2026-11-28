@@ -13,7 +13,7 @@ test('overview explains registration and approval once beside their values', () 
   assert.match(source, /<span>\{metric\.label\}<\/span>/u);
   assert.doesNotMatch(source, /신청은 취소 제외 · 확정은 승인된 참가자/u);
   // Reopened 2026-11-27: capacity is the bar under the count; the waitlist is its own count tile.
-  assert.match(source, /" · 정원 제한 없음"[\s\S]*?<strong>\{overview\.waitlist\}<\/strong><span>대기자<\/span>/u, 'capacity and waitlist remain separate configuration facts');
+  assert.match(source, /" · 정원 제한 없음"[\s\S]*?<strong>\{overview\.waitlist\}<\/strong><span>대기 명단<\/span>/u, 'capacity and waitlist remain separate configuration facts');
 });
 
 test('finished overview has one close entry beside its preconditions', () => {

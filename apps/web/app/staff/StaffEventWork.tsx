@@ -2620,7 +2620,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       ) : null}
       {activeTask === "desk" && !deskSourcesAvailable ? (
         <div className={prizeStyles.directionReview} role="alert">
-          <p className={prizeStyles.directionLine}><span className={prizeStyles.directionMark} aria-hidden="true"><BangIcon /></span><span>{[!activeScope.participantsAvailable ? "참가자 명단" : "", !activeScope.checksAvailable ? "출입 기록" : ""].filter(Boolean).join(" · ")}을 확인할 수 없어 입퇴장을 잠시 멈췄습니다. 다시 확인해도 계속되면 현장 책임자에게 문의하세요.</span></p>
+          <p className={prizeStyles.directionLine}><span className={prizeStyles.directionMark} aria-hidden="true"><BangIcon /></span><span>{[!activeScope.participantsAvailable ? "참가자 명단" : "", !activeScope.checksAvailable ? "출입 기록" : ""].filter(Boolean).join(" · ")}을 확인할 수 없어 출입을 잠시 멈췄습니다. 다시 확인해도 계속되면 현장 책임자에게 문의하세요.</span></p>
           <ProductButton type="button" className="button button-secondary" disabled={refreshing || submitting || writeLocked || scanUnknown} onClick={() => void load(true)}>
             {refreshing ? "확인 중" : "업무 정보 다시 확인"}
           </ProductButton>

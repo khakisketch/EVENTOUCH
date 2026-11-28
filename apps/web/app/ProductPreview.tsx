@@ -80,7 +80,7 @@ export default function ProductPreview({ variant }: { variant: Variant }) {
               </ul>
             </div>
             <div className={styles.recent}>
-              <p className={styles.recentHead}><b>최근 입퇴장</b><span>{RECENT.length}건</span></p>
+              <p className={styles.recentHead}><b>최근 출입</b><span>{RECENT.length}건</span></p>
               {RECENT.map(([initial, name, time]) => (
                 <p key={name} className={styles.person}>
                   <i>{initial}</i><b>{name}</b><span className={styles.statePill}>입장</span><time>{time}</time>

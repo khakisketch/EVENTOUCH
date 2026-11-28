@@ -32,7 +32,7 @@ async function main() {
     await checkbox(people[0]).check(); await checkbox(people[1]).check();
     if (process.argv.includes('--before')) {
       assert.equal(await page.locator('#roster-approve-selected').isDisabled(), true);
-      assert.equal(await page.getByRole('button', { name: /대기자.*확정/ }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: /대기 명단.*확정/ }).count(), 0);
       await page.screenshot({ path: path.join(out, 'before-1280.png'), fullPage: true });
       console.log('REPRODUCED: selected waitlist participants cannot be approved together'); return;
     }
@@ -41,7 +41,7 @@ async function main() {
     await page.getByText(/취소 기록 확인이 필요한 1명은 승인·확정에서 제외됩니다/).waitFor();
     assert.match(await page.getByRole('row').filter({ has: checkbox(people[4]) }).innerText(), /취소 상태 확인 필요/, 'the excluded person is identifiable in the desktop list');
     assert.equal(await page.getByRole('button', { name: '신청 승인 1', exact: true }).isEnabled(), true);
-    const approve = page.getByRole('button', { name: '대기자 확정 2', exact: true });
+    const approve = page.getByRole('button', { name: '대기 명단 확정 2', exact: true });
     assert.equal(await approve.isEnabled(), true);
     await page.evaluate(axe);
     for (const width of [320, 390, 1280]) {
@@ -63,14 +63,14 @@ async function main() {
       await route.abort('failed');
     });
     await approve.click();
-    await page.getByText(/이전 대기자 확정 요청 2명/).waitFor();
+    await page.getByText(/이전 대기 명단 확정 요청 2명/).waitFor();
     const afterCommit = await read();
     assert.deepEqual(people.slice(0, 2).map(p => afterCommit.participants.find(item => item.id === p.id).status), ['APPROVED', 'APPROVED']);
     assert.equal(afterCommit.participants.find(item => item.id === people[3].id).status, 'PENDING');
     assert.equal(afterCommit.participants.find(item => item.id === people[4].id).status, 'WAITLIST', 'cancel conflict stays excluded');
     await checkbox(people[0]).uncheck(); await checkbox(people[2]).check();
     await page.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).click();
-    await page.getByText(/대기자 2명을 참가 확정했습니다/).waitFor();
+    await page.getByText(/대기 명단 2명을 참가 확정했습니다/).waitFor();
     assert.equal(attempts.length, 2);
     assert.deepEqual(attempts[0], attempts[1], 'retry keeps the same targets, expected state and request ID');
     const messageHref = new URL(await page.locator('#roster-approved-message').getAttribute('href'), f.baseUrl);
@@ -85,7 +85,7 @@ async function main() {
     assert.equal((await request('participant.status', { id: people[2].id, status: 'PENDING', expectedStatus: 'WAITLIST' })).status, 200);
     const [stale] = await Promise.all([
       page.waitForResponse(response => response.request().method() === 'POST' && response.request().postDataJSON()?.payload?.expectedStatus === 'WAITLIST'),
-      page.getByRole('button', { name: '대기자 확정 1', exact: true }).click(),
+      page.getByRole('button', { name: '대기 명단 확정 1', exact: true }).click(),
     ]);
     assert.equal(stale.status(), 409);
     assert.equal((await stale.json()).code, 'PARTICIPANT_STATUS_CHANGED');
@@ -98,16 +98,16 @@ async function main() {
     await f.harness.database.query('UPDATE events SET payload=$2::jsonb WHERE id=$1', [f.eventId, JSON.stringify(event)]);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants?status=WAITLIST`);
     await checkbox(people[2]).check(); await checkbox(people[3]).check();
-    await page.getByRole('button', { name: '대기자 확정 2', exact: true }).click();
+    await page.getByRole('button', { name: '대기 명단 확정 2', exact: true }).click();
     await page.getByText('확정 정원을 초과합니다', { exact: false }).first().waitFor();
     const afterCapacityError = await read();
     assert.deepEqual(people.slice(2, 4).map(p => afterCapacityError.participants.find(item => item.id === p.id).status), ['WAITLIST', 'WAITLIST'], 'insufficient seats roll back the whole selection');
     assert.equal(await checkbox(people[2]).isChecked(), true); assert.equal(await checkbox(people[3]).isChecked(), true);
     event.capacity = approvedCount + 2;
     await f.harness.database.query('UPDATE events SET payload=$2::jsonb WHERE id=$1', [f.eventId, JSON.stringify(event)]);
-    const retryCapacity = page.getByRole('button', { name: '대기자 확정 2', exact: true });
+    const retryCapacity = page.getByRole('button', { name: '대기 명단 확정 2', exact: true });
     await retryCapacity.focus(); await page.keyboard.press('Enter');
-    await page.getByText(/대기자 2명을 참가 확정했습니다/).waitFor();
+    await page.getByText(/대기 명단 2명을 참가 확정했습니다/).waitFor();
     const afterCapacityRepair = await read();
     assert.deepEqual(people.slice(2, 4).map(p => afterCapacityRepair.participants.find(item => item.id === p.id).status), ['APPROVED', 'APPROVED']);
     assert.equal(await page.getByRole('button', { name: /^대기 명단/ }).getAttribute('aria-pressed') !== 'true', true, 'the waitlist filter is released to show the confirmed participant');
@@ -133,12 +133,12 @@ async function main() {
       if (dropBefore) { dropBefore = false; return route.abort('failed'); }
       return route.continue();
     });
-    await page.getByRole('button', { name: '대기자 확정 1', exact: true }).click();
-    await page.getByText(/이전 대기자 확정 요청 1명/).waitFor();
+    await page.getByRole('button', { name: '대기 명단 확정 1', exact: true }).click();
+    await page.getByText(/이전 대기 명단 확정 요청 1명/).waitFor();
     assert.equal((await read()).participants.find(item => item.id === people[5].id).status, 'WAITLIST');
     await checkbox(people[0]).check();
     await page.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true }).click();
-    await page.getByText(/대기자 1명을 참가 확정했습니다/).waitFor();
+    await page.getByText(/대기 명단 1명을 참가 확정했습니다/).waitFor();
     assert.deepEqual(beforeAttempts[0], beforeAttempts[1], 'a request lost before arrival keeps its original target and ID');
     const afterLostBefore = await read();
     assert.equal(afterLostBefore.participants.find(item => item.id === people[5].id).status, 'APPROVED');

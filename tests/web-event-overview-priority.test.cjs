@@ -46,7 +46,7 @@ test('overview retains accurate filters, counts and recovery surfaces', () => {
   assert.match(source, /overview\.everIn/);
   assert.match(source, /overview\.approved/);
   assert.match(source, /overview\.confirmedNotEntered/);
-  for (const marker of ['기간 분석', '현재·다음 일정', '최근 입퇴장', '참가자 페이지 링크 복사', '이전에 불러온 내용은 유지됩니다']) {
+  for (const marker of ['기간 분석', '현재·다음 일정', '최근 출입', '참가자 페이지 링크 복사', '이전에 불러온 내용은 유지됩니다']) {
     assert.ok(source.includes(marker), marker);
   }
 });

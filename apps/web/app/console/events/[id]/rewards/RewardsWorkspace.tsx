@@ -117,7 +117,7 @@ function bucketOf(reward: Reward): Bucket {
 
 function issueLabel(issue: Reward["participantIssue"]): string {
   return issue === "conflict" ? "신청·취소 기록 불일치"
-    : issue === "cancelled" ? "참가 취소"
+    : issue === "cancelled" ? "신청 취소"
     : issue === "unapproved" ? "참가 확정 전"
     : "참가자 정보 확인 필요";
 }

@@ -1156,7 +1156,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
       const filteredToSource = statusFilter === attempt.sourceStatus;
       if (filteredToSource) setStatusFilter("");
       const reissueNotice = attempt.reissueNames.length ? ` ${attempt.reissueNames.length}명의 기존 티켓은 무효 상태입니다. 참가자 상세에서 새 티켓을 발급해 전달하세요.` : "";
-      const resultMessage = attempt.sourceStatus === "WAITLIST" ? `대기자 ${applied}명을 참가 확정했습니다.` : `${applied}명을 승인했습니다.`;
+      const resultMessage = attempt.sourceStatus === "WAITLIST" ? `대기 명단 ${applied}명을 참가 확정했습니다.` : `${applied}명을 승인했습니다.`;
       const filterMessage = attempt.sourceStatus === "WAITLIST" ? "대기 명단 필터를 전체로 되돌려 확정된 사람을 보여 줍니다." : "승인 대기 필터를 전체로 되돌려 승인한 사람을 보여 줍니다.";
       setNotice(
         (filteredToSource
@@ -1927,7 +1927,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
     ...(canReviewExit && selectedPerson.inside ? [{ key: "reviewed-exit", label: "확인 후 퇴장 기록", disabled: unconfirmedExit || unconfirmedReconciliation || receiptRefreshLock,
       onSelect: () => setReviewedExitTarget(selectedPerson.id) }] : []),
     ...(canResolveCancellationConflict && !participantsLocked && selectedPerson.cancellationConflictReview && selectedPerson.ticketReview === "cancelled" && selectedPerson.status !== "CANCELLED"
-      ? [{ key: "cancellation-conflict", label: "참가 취소 기록 확인", disabled: unconfirmedCancellationConflict || receiptRefreshLock,
+      ? [{ key: "cancellation-conflict", label: "신청 취소 기록 확인", disabled: unconfirmedCancellationConflict || receiptRefreshLock,
         onSelect: () => setCancellationConflictTarget(selectedPerson.id) }] : []),
     ...(canMutateStatus ? [{ key: "reuse", label: "이 정보로 새 참가자 등록", onSelect: () => reuseForNewRegistration(selectedPerson) }] : []),
   ];
@@ -2139,7 +2139,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
             <ProductButton type="button" className="button button-secondary" disabled={refreshing} onClick={() => void refreshQuietly()}>{refreshing ? "확인 중…" : "다시 확인"}</ProductButton>
           </ConsoleFeedback> : null}
           {unresolvedRosterReceipt ? <ConsoleFeedback kind="warning">이전 참가자 작업의 결과를 위의 처리 결과 확인에서 확인한 뒤 같은 종류의 새 작업을 할 수 있습니다.</ConsoleFeedback> : null}
-          {receiptRefreshLock ? <ConsoleFeedback kind="warning">최신 참가자 목록을 불러온 뒤 수정할 수 있습니다. {!receiptRefreshing ? <ProductButton type="button" className="button button-secondary" onClick={() => { setReceiptRefreshing(true); void load(true).then((ok) => { if (ok) setReceiptNeedsRefresh(false); }).finally(() => setReceiptRefreshing(false)); }}>다시 불러오기</ProductButton> : null}</ConsoleFeedback> : null}
+          {receiptRefreshLock ? <ConsoleFeedback kind="warning">최신 참가자 목록을 불러온 뒤 수정할 수 있습니다. {!receiptRefreshing ? <ProductButton type="button" className="button button-secondary" onClick={() => { setReceiptRefreshing(true); void load(true).then((ok) => { if (ok) setReceiptNeedsRefresh(false); }).finally(() => setReceiptRefreshing(false)); }}>새로고침</ProductButton> : null}</ConsoleFeedback> : null}
           {notice ? (
             <ConsoleFeedback kind="success">
               {notice}
@@ -2165,7 +2165,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           {entry.outcome && !(sheetOpen && selectedPerson?.id === entry.outcome.participantId) ? <EntryOutcome entry={entry} /> : null}
           {bulkRetry ? (
             <ConsoleFeedback kind="error" id="roster-bulk-retry-message">
-              {bulkRetry.message} 이전 {bulkRetry.attempt.sourceStatus === "WAITLIST" ? "대기자 확정" : "승인"} 요청 {bulkRetry.attempt.ids.length}명
+              {bulkRetry.message} 이전 {bulkRetry.attempt.sourceStatus === "WAITLIST" ? "대기 명단 확정" : "승인"} 요청 {bulkRetry.attempt.ids.length}명
               {bulkRetry.attempt.names.length ? ` (${bulkRetry.attempt.names.slice(0, 3).join(", ")}${bulkRetry.attempt.names.length > 3 ? ` 외 ${bulkRetry.attempt.names.length - 3}명` : ""})` : ""}의 결과가 미확인입니다.
               선택을 바꿔도 이 버튼은 이전 요청을 그대로 확인합니다.{" "}
               <ProductButton type="button" className="button button-secondary" disabled={bulkBusy} onClick={() => void approveSelected(true)}>
@@ -2314,7 +2314,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                     disabled={bulkBusy || Boolean(bulkRetry) || Boolean(statusRetry) || unconfirmedStatus}
                     aria-describedby={bulkRetry ? "roster-bulk-retry-message" : undefined}
                     onClick={() => void approveSelected(false, "WAITLIST")}>
-                    {bulkBusy && pendingBulkRef.current?.sourceStatus === "WAITLIST" ? "확정 중입니다" : `대기자 확정 ${waitlistCandidates.length}`}
+                    {bulkBusy && pendingBulkRef.current?.sourceStatus === "WAITLIST" ? "확정 중입니다" : `대기 명단 확정 ${waitlistCandidates.length}`}
                   </ProductButton>
                 ) : null}
                 <ProductButton
@@ -2802,7 +2802,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
         onDone={() => { setReconcileTarget(null); setFailure(null); setNotice(`${selectedPerson?.name ? `${selectedPerson.name}님` : "참가자"}의 출입 상태를 복구했습니다. 최신 명단을 확인하세요.`); closeInspector(); }} /> : null}
       {cancellationConflictTarget ? <CancellationConflictReview key={`${eventId}-cancellation-${cancellationConflictTarget}`} eventId={eventId} participantId={cancellationConflictTarget}
         onRefresh={() => load(true)} onClose={() => { setCancellationConflictTarget(null); window.requestAnimationFrame(() => inspectorHeadingRef.current?.focus({ preventScroll: true })); }}
-        onDone={() => { setCancellationConflictTarget(null); setFailure(null); setNotice("참가 취소 기록 확인을 저장했습니다. 기존 티켓은 무효 상태입니다. 필요하면 새 티켓을 발급해 전달하세요."); }} /> : null}
+        onDone={() => { setCancellationConflictTarget(null); setFailure(null); setNotice("신청 취소 기록 확인을 저장했습니다. 기존 티켓은 무효 상태입니다. 필요하면 새 티켓을 발급해 전달하세요."); }} /> : null}
       {eraseTarget ? <PersonErase key={`${eventId}-erase-${eraseTarget.id}`} eventId={eventId} person={eraseTarget}
         onRefresh={() => load(true)} onClose={() => { setEraseTarget(null); window.requestAnimationFrame(() => inspectorHeadingRef.current?.focus({ preventScroll: true })); }}
         onDone={(name) => { setEraseTarget(null); setFailure(null); setNotice(`${name}님의 개인정보를 삭제했습니다. 명단에는 ‘삭제된 참가자’로 남습니다.`); closeInspector(); }} /> : null}

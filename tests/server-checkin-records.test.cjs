@@ -272,7 +272,7 @@ test('a legacy desk receipt can replay a matching ticket without replaying anoth
 
 test('a replay reports an earlier entry as history after a newer exit or correction', async () => {
   const event = await createFixture();
-  const person = makeParticipant(event.id, '입퇴장 기록 대조');
+  const person = makeParticipant(event.id, '출입 기록 대조');
   const state = await readWorkspace(event.id);
   state.participants.push(person);
   await writeWorkspace(event.id, state);
