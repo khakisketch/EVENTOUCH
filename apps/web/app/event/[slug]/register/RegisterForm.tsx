@@ -19,6 +19,7 @@ import BottomAction from "../ui/BottomAction";
 import { organizerContactLine } from "../attendee-guidance";
 import { signupAvailability } from "../signup-availability";
 import { storeTicket } from "../../../../lib/attendee-ticket-storage";
+import { rememberApplied } from "../../../../lib/attendee-ticket-identity";
 
 type Props = {
   slug: string;
@@ -267,7 +268,7 @@ export default function RegisterForm(initial: Props) {
     }
   }
 
-  async function confirmCode() {
+  async function confirmCode(enteredCode: string) {
     if (verifying || verificationBusyRef.current) return;
     const phone = typeof values.phone === "string" ? values.phone : "";
     const version = verificationVersionRef.current;
@@ -278,7 +279,7 @@ export default function RegisterForm(initial: Props) {
       const { res, data } = await postAttendeeRequest<{
         error?: unknown;
         grant?: unknown;
-      }>(`/api/public/events/${encodeURIComponent(slug)}/verification/confirm`, { phone, code });
+      }>(`/api/public/events/${encodeURIComponent(slug)}/verification/confirm`, { phone, code: enteredCode });
       if (version !== verificationVersionRef.current) return;
       if (!res.ok || typeof data?.grant !== "string" || !data.grant) {
         if (confirmationUncertain || res.ok || res.status >= 500 || [408, 425, 429].includes(res.status)) {
@@ -427,6 +428,7 @@ export default function RegisterForm(initial: Props) {
       // read this arrival as a fresh completion receipt; it is cleaned
       // together with the bearer and never persists.
       protectAttemptRef.current = false;
+      rememberApplied(slug);
       // Signed up at a desk poster: the signup was also the arrival, so show the desk pass.
       if (deskId && data?.arrival) {
         storeTicket(slug, ticket);
@@ -498,6 +500,9 @@ export default function RegisterForm(initial: Props) {
   }
 
   const versionNeedsRefresh = failure?.field === "formVersion";
+  // Until the phone is verified the bottom bar's one action is the next verification step.
+  const verifyStep = verificationRequired && !grant && !recoveryBlocked && !signupSuperseded && !retryPending &&
+    !submitting && !formClosed && !versionNeedsRefresh;
   let progressMessage: string;
   let nextProgressStep: (typeof pendingSteps)[number] | undefined;
   if (formClosed) progressMessage = "현재 참가 신청이 마감되었습니다.";
@@ -654,10 +659,8 @@ export default function RegisterForm(initial: Props) {
             <>
               <p>신청 연락처가 본인 것인지 문자 인증번호로 확인합니다. 인증을 마쳐야 신청할 수 있습니다.</p>
               {!codeSent ? (<>
-                <ProductButton type="button" className="button button-secondary" onClick={requestCode} disabled={verifying}>
-                  {verifying ? "보내는 중입니다" : "인증번호 받기"}
-                </ProductButton>
-                <ProductButton type="button" className="button button-secondary" disabled={verifying} onClick={() => {
+                {/* 인증번호 받기 is the sticky bottom action until the number is sent. */}
+                <ProductButton type="button" variant="ghost" disabled={verifying} onClick={() => {
                   const phone = typeof values.phone === "string" ? values.phone.trim() : "";
                   if (!phone) { setFailure({ field: "phone", message: "연락처를 먼저 입력하세요." }); document.getElementById("field-phone")?.focus(); return; }
                   setCodeSent(true); setRequestUncertain(true); setVerifyFailure(null);
@@ -675,14 +678,18 @@ export default function RegisterForm(initial: Props) {
                       autoComplete="one-time-code"
                       placeholder="6자리 숫자"
                       value={code}
-                      disabled={verifying}
-                      onChange={(event) => setCode(event.target.value)}
+                      readOnly={verifying}
+                      onChange={(event) => {
+                        const entered = event.target.value;
+                        setCode(entered);
+                        setVerifyFailure(null);
+                        // Six digits are checked on their own; a failure leaves the digits in place.
+                        if (/^\d{6}$/.test(entered.trim())) void confirmCode(entered);
+                      }}
                     />
                   </div>
-                  <ProductButton type="button" className="button button-secondary" onClick={confirmCode} disabled={verifying}>
-                    {verifying ? "확인 중입니다" : "인증 확인"}
-                  </ProductButton>{" "}
-                  <ProductButton type="button" className="button button-secondary" onClick={requestCode} disabled={verifying}>
+                  <p className="verification-help">문자로 받은 6자리를 입력하면 바로 확인합니다.</p>
+                  <ProductButton type="button" variant="ghost" onClick={requestCode} disabled={verifying}>
                     {verifying ? "보내는 중입니다" : "인증번호 다시 받기"}
                   </ProductButton>
                 </>
@@ -776,7 +783,17 @@ export default function RegisterForm(initial: Props) {
           inside the form, so a plain submit still validates and sends it. */}
       <BottomAction
         label="신청 진행"
-        primary={{
+        primary={verifyStep ? (codeSent ? {
+          label: verifying ? "확인 중입니다" : "인증 확인",
+          type: "button",
+          onClick: () => void confirmCode(code),
+          disabled: verifying || !code.trim(),
+        } : {
+          label: verifying ? "보내는 중입니다" : "인증번호 받기",
+          type: "button",
+          onClick: () => void requestCode(),
+          disabled: verifying,
+        }) : {
           label: submitting ? (retryPending ? "신청 결과 확인 중입니다" : "신청 중입니다") : (retryPending ? "신청 결과 다시 확인" : waitlist ? "대기 신청하기" : "신청하기"),
           type: "submit",
           disabled: submitting || signupSuperseded || formClosed || (verificationRequired && recoveryBlocked) || failure?.field === "formVersion",

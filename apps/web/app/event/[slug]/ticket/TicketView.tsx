@@ -20,7 +20,7 @@ import { readPublicEventContext } from "../../../../lib/public-event-context";
 import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
 import { noTicketHereNote, organizerContactLine, TICKET_BROWSER_NOTE } from "../attendee-guidance";
 import type { PublicEventContext as EventContext } from "../../../../lib/public-event-context";
-import { allowSessionForTab, clearSessionForTab, clearTicketRejected, getAllowedTicketForTab, isTicketRejected, markTicketRejected, REJECTED_TICKET_BEARER, ticketStorageAvailable } from "../../../../lib/attendee-ticket-identity";
+import { allowSessionForTab, clearSessionForTab, clearTicketRejected, forgetApplied, getAllowedTicketForTab, isTicketRejected, markTicketRejected, rememberApplied, REJECTED_TICKET_BEARER, ticketStorageAvailable } from "../../../../lib/attendee-ticket-identity";
 import { clearStoredTicket, readStoredTicket, storeTicket } from "../../../../lib/attendee-ticket-storage";
 import { asRecord } from "../../../../lib/json-guards";
 
@@ -276,7 +276,11 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
             rememberRejectedTicket(slug);
           }
           if (!cancelled) {
-            if (!ticket && (res.status === 401 || res.status === 404)) setState({ kind: "missing" });
+            if (!ticket && (res.status === 401 || res.status === 404)) {
+              // Nothing opens here any more: the next visit leads with the application again.
+              forgetApplied(slug);
+              setState({ kind: "missing" });
+            }
             else {
               setState({
                 kind: "failed",
@@ -302,6 +306,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
           if (resolvedTicket) {
             ticketRef.current = { slug, ticket: resolvedTicket };
             const stored = storeTicket(slug, resolvedTicket);
+            rememberApplied(slug);
             setStorageAvailable(stored && storageUsable);
             // The verified identity replaces an earlier in-memory ticket,
             // even if storage became available during recovery. If the

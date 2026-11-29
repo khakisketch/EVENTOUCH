@@ -37,7 +37,7 @@
   "console/team/TeamWorkspace.tsx": 10,
   "event/[slug]/engage/EngageClient.tsx": 12,
   "event/[slug]/home/AttendeeHomeLanding.tsx": 7,
-  "event/[slug]/register/RegisterForm.tsx": 5,
+  "event/[slug]/register/RegisterForm.tsx": 1,
   "event/[slug]/ticket/TicketView.tsx": 1,
   "login/LoginForm.tsx": 1,
   "staff/StaffAccountMenu.tsx": 3,

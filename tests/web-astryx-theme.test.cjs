@@ -33,7 +33,8 @@ test('registration exposes its primary submit intent through the attendee Bottom
   // Reopened 2026-11-20: the submit is the one primary of the BottomAction bar (inside the form, type submit),
   // not a ProductButton; the bar's primary is the strong event-color fill (BottomAction.module.css .primary).
   const source=fs.readFileSync(path.join(web,'app/event/[slug]/register/RegisterForm.tsx'),'utf8');
-  assert.match(source,/<BottomAction[\s\S]*?primary=\{\{[\s\S]*?type: "submit"/u);
+  // Until the phone is verified (verifyStep) the same bar's primary is the verification step; the submit follows it.
+  assert.match(source,/<BottomAction[\s\S]*?primary=\{verifyStep \?[\s\S]*?\) : \{[\s\S]*?type: "submit"/u);
   assert.doesNotMatch(source,/<ProductButton[^>]*type="submit"/u);
   const css=fs.readFileSync(path.join(web,'app/event/[slug]/ui/BottomAction.module.css'),'utf8');
   assert.match(css,/\.primary\s*\{[^}]*background:\s*var\(--ev-accent/su);
