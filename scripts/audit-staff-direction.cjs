@@ -10,17 +10,33 @@
 // reads a result turns that off (hold: true, the default) so it stays put.
 async function confirmInitialStaffDesk(page, { hold = true } = {}) {
   await page.locator('#staff-desk').waitFor();
-  const review = page.getByRole('region', { name: '데스크 업무 방향을 확인해 주세요' });
-  let confirmed = false;
-  if (await review.isVisible()) {
-    // After a reload the tab may remember an earlier answer, so a changed direction is named as a change.
-    await review.getByText(/시작하기 전에 업무 방향을 확인해 주세요|이전에 확인한 방향은/).first().waitFor();
-    await review.getByRole('button', { name: /^(입장|퇴장) 업무 확인$/ }).click();
-    await review.waitFor({ state: 'hidden' });
-    confirmed = true;
-  }
+  const confirmed = (await page.getByRole('region', { name: '데스크 업무 방향을 확인해 주세요' }).isVisible()) || (await startButton(page).isVisible());
+  if (confirmed) await confirmDeskDirection(page);
   if (hold) await holdResults(page);
   return confirmed;
+}
+
+// The one start button (where a camera is offered) confirms the direction and opens the camera.
+function startButton(page, direction = '(?:입장|퇴장)') {
+  return page.getByRole('button', { name: new RegExp(`^${direction} 받기 시작 · 카메라 켜기$|^${direction}으로 바꿔 시작$`) });
+}
+
+// Confirms the desk direction whichever way the screen offers it: the confirm button inside the review
+// region (no camera, laptop or console desk), or the start button. The audits drive typed codes and the
+// name search, so a camera the start button opened is turned off again.
+async function confirmDeskDirection(page, direction = '(?:입장|퇴장)') {
+  const review = page.getByRole('region', { name: '데스크 업무 방향을 확인해 주세요' });
+  const confirm = review.getByRole('button', { name: new RegExp(`^${direction} 업무 확인$`) }).or(startButton(page, direction)).first();
+  await confirm.click();
+  await confirm.waitFor({ state: 'hidden' });
+  await page.getByLabel('계정·조직·키오스크').waitFor({ state: 'visible', timeout: 15000 });
+  await turnCameraOff(page);
+  await page.evaluate(() => document.querySelector('details')?.removeAttribute('open'));
+}
+
+// A device with no camera API keeps the review region and its separate confirm button.
+async function withoutCamera(context) {
+  await context.addInitScript(() => Object.defineProperty(navigator, 'mediaDevices', { value: undefined, configurable: true }));
 }
 
 // ⋯ menu: 결과 자동 넘김 off (or on). The menu is left closed.
@@ -91,4 +107,4 @@ async function closeSheet(page) {
   if (await dialog.count()) await dialog.getByRole('button', { name: '닫기', exact: true }).first().click();
 }
 
-module.exports = { dismissResult, confirmInitialStaffDesk, holdResults, turnCameraOff, openCamera, codeField, typeTicket, readCode, openRecent, closeSheet };
+module.exports = { dismissResult, confirmInitialStaffDesk, confirmDeskDirection, startButton, withoutCamera, holdResults, turnCameraOff, openCamera, codeField, typeTicket, readCode, openRecent, closeSheet };

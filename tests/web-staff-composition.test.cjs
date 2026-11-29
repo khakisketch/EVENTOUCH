@@ -47,7 +47,7 @@ test("field result: a colored face over the camera, a plain success hands itself
   assert.match(css, /\.overlay\[data-tone="bad"\]\s*\{[^}]*var\(--danger-soft\)/su);
   assert.match(css, /--fld-name:\s*2\.5rem/u, "the name reads large: the one stage size above --text-num, named once");
   assert.match(css, /\.bigName\s*\{[^}]*font-size:\s*var\(--fld-name\)/su, "the name reads large");
-  assert.match(work, /const autoMs = autoNext \? \(plainSuccess \? 1500 : infoAuto \? 3000 : 0\) : 0/u);
+  assert.match(work, /const autoMs = autoNext \? \(plainSuccess \? \(successBand \? 3000 : 1500\) : infoAuto \? 3000 : 0\) : 0/u);
   assert.match(work, /variant="ghost" disabled=\{writeLocked\} aria-expanded=\{nametagOpen\}/u, "the nametag is a quiet action, not a second button");
 });
 

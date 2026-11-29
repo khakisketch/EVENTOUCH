@@ -22,7 +22,9 @@ test('the camera stays open between people and never reads one code twice', () =
   const submit = work.slice(work.indexOf('async function submitTicket'), work.indexOf('async function onScan'));
   assert.doesNotMatch(submit, /setCameraOpen\(false\)/);
   assert.match(work, /suspended=\{scanSuspended\}/);
-  assert.match(work, /const scanSuspended = submitting \|\| result\.kind !== "idle" \|\| writeLocked \|\| sheet !== null/);
+  // 2026-11-29: a plain success is a band over the camera and the camera keeps reading; every other result still pauses it.
+  assert.match(work, /const scanSuspended = submitting \|\| \(result\.kind !== "idle" && !successBand\) \|\| writeLocked \|\| sheet !== null/);
+  assert.match(work, /const successBand = plainSuccess && autoNext && cameraMounted && !printCurrent/);
   // Field variant: continuous decode, hold-in-view and 3s repeat guards, wake lock, torch.
   assert.match(camera, /variant\?: "panel" \| "field"/);
   assert.match(camera, /const stillInView = same && at - lastSeenRef\.current < 1500/);
@@ -34,7 +36,7 @@ test('the camera stays open between people and never reads one code twice', () =
 });
 
 test('a plain success hands itself back; anything that needs a decision holds', () => {
-  assert.match(work, /const autoMs = autoNext \? \(plainSuccess \? 1500 : infoAuto \? 3000 : 0\) : 0/);
+  assert.match(work, /const autoMs = autoNext \? \(plainSuccess \? \(successBand \? 3000 : 1500\) : infoAuto \? 3000 : 0\) : 0/);
   for (const hold of ['!correctionLocked', '!rewardCollectUncertain', '!directionReview', '!nametagOpen', '!writeLocked', '!correctUnknown', '!rewardHold']) {
     assert.ok(work.includes(`&& ${hold}`) || work.includes(`${hold} &&`), `a success holds while ${hold}`);
   }

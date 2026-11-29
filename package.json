@@ -63,6 +63,7 @@
     "web:camera-fallback:audit": "node scripts/web-camera-fallback-audit.cjs",
     "web:staff-recovery:audit": "node scripts/web-staff-recovery-audit.cjs",
     "web:staff-manual-presence:audit": "node scripts/web-staff-manual-presence-audit.cjs",
+    "web:staff-flow-improve:audit": "node scripts/web-staff-flow-improve-audit.cjs",
     "web:staff-inline-recovery:audit": "node scripts/web-staff-inline-recovery-audit.cjs && node scripts/web-staff-inline-recovery-audit.cjs --booth",
     "web:staff-direction-review:audit": "node scripts/web-staff-direction-review-audit.cjs",
     "web:staff-already-in:audit": "node scripts/web-staff-already-in-audit.cjs",

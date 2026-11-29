@@ -7,7 +7,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { typeTicket, codeField, closeSheet, holdResults } = require('./audit-staff-direction.cjs');
+const { typeTicket, codeField, closeSheet, holdResults, withoutCamera } = require('./audit-staff-direction.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private capture root');
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'staff-direction-review');
@@ -33,6 +33,8 @@ const { typeTicket, codeField, closeSheet, holdResults } = require('./audit-staf
       if (open) await command('desk.set-open', { id: fixture.deskId, open: true });
     };
     browser = await launchBrowser(); context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    // This audit covers the separate review region and its confirm button, which a device without a camera API keeps.
+    await withoutCamera(context);
     await context.addCookies([{ ...cookieForContext(fixture, 'staff'), url: fixture.baseUrl }]);
     const page = await context.newPage(); page.setDefaultTimeout(12000);
     const errors = []; const scans = [];

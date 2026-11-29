@@ -106,7 +106,7 @@ test("the desk screen: scanner without focus, result held on wide screens, auto 
   assert.match(work, /autoPrintRef\.current = autoPrint && wide;/u);
   assert.match(work, /--kiosk-printing/u, "silent printing is explained as a browser start option");
   assert.match(work, /const deskCameraTile = \(wide && activeTask === "desk"\) \|\| Boolean\(arrivalCard\.arrival\);/u, "on a laptop desk, or with a person on the card, the camera is a quiet fallback");
-  assert.match(work, /\{!deskCameraTile && !cameraMounted && cameraOffered \? \(\s*<ProductButton/u);
+  assert.match(work, /\) : !deskCameraTile && !cameraMounted && cameraOffered \? \(\s*<ProductButton/u);
   assert.doesNotMatch(work, /sessionStorage|localStorage/u, "the field screen keeps nothing in device storage");
 });
 

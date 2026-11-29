@@ -42,7 +42,7 @@ const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = requ
 const path = require('node:path');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { typeTicket } = require('./audit-staff-direction.cjs');
+const { typeTicket, confirmDeskDirection } = require('./audit-staff-direction.cjs');
 
 const before = process.argv.includes('--before');
 const out = (process.env.CAPTURE_DIR || '').trim()
@@ -441,7 +441,7 @@ async function main() {
     );
     await measure('desk-checkin', '스태프 데스크 체크인 (수동 입장 처리)', async (act, task) => {
       task.screens = [`/staff/events/${fixture.eventId} (staff, 데스크 체크인)`];
-      task.fields = ['#staff-desk', '입장 업무 확인', '#staff-ticket', 'submit 입장 처리'];
+      task.fields = ['#staff-desk', '입장 받기 시작 · 카메라 켜기', '#staff-ticket', 'submit 입장 처리'];
       await go(`/staff/events/${fixture.eventId}`, '#staff-desk');
       if (before) {
         assert.equal(await page.locator('#staff-desk').inputValue(), '', 'baseline requires choosing a desk');
@@ -449,7 +449,7 @@ async function main() {
       } else {
         assert.equal(await page.locator('#staff-desk').inputValue(), fixture.deskId,
           'the only assigned desk is visible and selected; no scan has been submitted');
-        await act(() => page.getByRole('button', { name: '입장 업무 확인', exact: true }).click());
+        await act(() => confirmDeskDirection(page, '입장'));
       }
       await act(() => typeTicket(page, ticketPerson.ticket));
       const submitted = commandsResponse();

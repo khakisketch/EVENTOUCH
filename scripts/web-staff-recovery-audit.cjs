@@ -10,17 +10,13 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { startStalledResponseProxy } = require('./stalled-response-fixture.cjs');
-const { typeTicket, holdResults, closeSheet, codeField, readCode } = require('./audit-staff-direction.cjs');
+const { typeTicket, holdResults, closeSheet, codeField, readCode, confirmDeskDirection } = require('./audit-staff-direction.cjs');
 let stage = 'setup';
 
 async function confirmInitialDesk(page) {
-  const panel = page.getByRole('region', { name: '데스크 업무 방향을 확인해 주세요' });
   // Reopened 2026-11-25: after a reload the tab remembers what was confirmed, so a changed
   // direction is named as a change; a first visit still asks to confirm before starting.
-  await panel.getByText(/시작하기 전에 업무 방향을 확인해 주세요|이전에 확인한 방향은/).first().waitFor();
-  const button = panel.getByRole('button', { name: /^(입장|퇴장) 업무 확인$/ });
-  await button.click();
-  await panel.waitFor({ state: 'hidden' });
+  await confirmDeskDirection(page);
   await holdResults(page);
 }
 
@@ -225,8 +221,7 @@ async function checkDeskDirectionRecovery(browser, fixture, participant, readWor
     assert.equal((await readWorkspace()).checks.length, checksBefore, 'refresh does not submit the exit');
     assert.equal(await exit.isDisabled(), true, 'a changed direction stays locked until staff confirm it');
     await closeSheet(page);
-    await page.getByRole('button', { name: '퇴장 업무 확인', exact: true }).click();
-    await page.getByRole('button', { name: '퇴장 업무 확인', exact: true }).waitFor({ state: 'hidden' });
+    await confirmDeskDirection(page, '퇴장');
     assert.equal((await readWorkspace()).checks.length, checksBefore, 'direction confirmation never submits the exit');
     await codeField(page);
     await exit.click();
@@ -388,7 +383,7 @@ async function checkUncertainDeskConflict(browser, fixture, people, readWorkspac
         await codeField(page);
         await page.getByRole('button', { name: '입장 처리', exact: true }).click();
       } else {
-        await page.getByRole('button', { name: '퇴장 업무 확인', exact: true }).click();
+        await confirmDeskDirection(page, '퇴장');
         await page.getByText('이 데스크는 퇴장 처리합니다.', { exact: true }).waitFor();
         // This person enters at another desk before the now-OUT desk can
         // explicitly handle their exit; refresh itself performs no write.

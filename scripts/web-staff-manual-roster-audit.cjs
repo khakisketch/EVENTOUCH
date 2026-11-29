@@ -69,38 +69,24 @@ async function main() {
     await page.waitForFunction(() => document.querySelectorAll('[aria-label="참가자 검색 결과"] > li').length === 12);
     assert.equal(await results.getByRole('listitem').count(), 12);
     await page.waitForFunction(() => document.activeElement?.id === 'staff-manual-result-10');
-    const select = page.getByRole('button', { name: '동명이인검증 합성 소속 12 선택', exact: true });
-    await select.focus(); await page.keyboard.press('Enter');
-    const checkbox = page.getByLabel('이름·소속을 직접 확인했습니다');
-    await checkbox.waitFor();
-    await page.waitForFunction(() => document.activeElement?.id === 'staff-manual-identity-confirm');
-    const bounds = await checkbox.boundingBox();
-    assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= 844, 'selection reveals its next action in the viewport');
-    const panel = page.getByRole('region', { name: '선택한 참가자 확인' });
-    const panelBounds = await panel.boundingBox();
-    assert.ok(panelBounds && panelBounds.y >= 0 && panelBounds.y + panelBounds.height <= 844, 'the complete confirmation is visible');
-    await page.setViewportSize({ width: 390, height: 600 });
-    await select.click();
-    await page.waitForFunction(() => document.activeElement?.id === 'staff-manual-identity-confirm');
-    const shortPanel = await panel.boundingBox();
-    assert.ok(shortPanel && shortPanel.y >= 0 && shortPanel.y + shortPanel.height <= 600, 'the complete confirmation is visible on a short screen');
-    await page.setViewportSize({ width: 390, height: 844 });
-    await select.click();
-    await page.waitForFunction(() => document.activeElement?.id === 'staff-manual-identity-confirm');
+    const enter = page.getByRole('button', { name: '동명이인검증 합성 소속 12 입장 처리', exact: true });
+    await enter.scrollIntoViewIfNeeded();
+    const enterBounds = await enter.boundingBox();
+    assert.ok(enterBounds && enterBounds.y >= 0 && enterBounds.y + enterBounds.height <= 844 && enterBounds.height >= 44, 'the row action is a full-size target in the viewport');
+    assert.equal(await page.getByLabel('이름·소속을 직접 확인했습니다').count(), 0, 'no separate identity checkbox');
     await page.screenshot({ path: path.join(out, 'selected-390.png') });
-    await checkbox.check();
     await command('participant.create', { name: '동명이인검증', company: '합성 소속 12', phone: '01094869999' });
     const [response] = await Promise.all([
       page.waitForResponse(res => res.request().method() === 'POST' && res.request().postDataJSON()?.command === 'check.scan'),
-      page.getByRole('button', { name: '확인한 참가자 입장 처리' }).click(),
+      enter.click(),
     ]);
     assert.equal(response.status(), 409);
     assert.equal((await response.json()).code, 'MANUAL_IDENTITY_CHANGED');
     assert.equal((await read()).checks.filter(row => row.participantId === created[11].id).length, 0);
     await page.getByRole('button', { name: '참가자 명단 다시 확인' }).click();
     assert.equal(await page.locator('#staff-manual-search').inputValue(), '동명이인검증');
-    const duplicateButtons = page.getByRole('button', { name: '동명이인검증 합성 소속 12 선택', exact: true });
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].filter(button => button.getAttribute('aria-label') === '동명이인검증 합성 소속 12 선택').length === 2);
+    const duplicateButtons = page.getByRole('button', { name: '동명이인검증 합성 소속 12 입장 처리', exact: true });
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].filter(button => button.getAttribute('aria-label') === '동명이인검증 합성 소속 12 입장 처리').length === 2);
     assert.equal(await duplicateButtons.count(), 2);
     assert.ok(await duplicateButtons.nth(0).isDisabled());
     assert.ok(await duplicateButtons.nth(1).isDisabled());
@@ -133,11 +119,11 @@ async function main() {
     await fallbackPage.locator('#staff-manual-search').fill(handoffName);
     const fallbackRegion = fallbackPage.getByRole('region', { name: '현장 책임자 확인 요청' });
     const handoffResults = fallbackPage.getByRole('list', { name: '참가자 검색 결과' });
-    const duplicateHandoffSelections = handoffResults.getByRole('button', { name: `${handoffName} ${handoffSameCompany} 선택`, exact: true });
+    const duplicateHandoffSelections = handoffResults.getByRole('button', { name: `${handoffName} ${handoffSameCompany} 입장 처리`, exact: true });
     assert.equal(await duplicateHandoffSelections.count(), 2);
     assert.ok(await duplicateHandoffSelections.nth(0).isDisabled());
     assert.ok(await duplicateHandoffSelections.nth(1).isDisabled());
-    assert.ok(await handoffResults.getByRole('button', { name: `${handoffName} 소속 미입력 선택`, exact: true }).isDisabled());
+    assert.ok(await handoffResults.getByRole('button', { name: `${handoffName} 소속 미입력 입장 처리`, exact: true }).isDisabled());
     const missingCompanyHandoff = fallbackRegion.getByRole('button', { name: `${handoffName} 소속 미입력 책임자 확인 요청 복사`, exact: true });
     await missingCompanyHandoff.click();
     const fallback = fallbackPage.getByRole('textbox', { name: '책임자에게 전달할 확인 요청' });
@@ -194,9 +180,7 @@ async function main() {
       await confirmInitialStaffDesk(retryPage);
       await retryPage.getByRole('button', { name: '명단 찾기', exact: true }).click();
       await retryPage.locator('#staff-manual-search').fill(person.name);
-      await retryPage.getByRole('button', { name: `${person.name} ${person.company} 선택`, exact: true }).click();
-      await retryPage.getByLabel('이름·소속을 직접 확인했습니다').check();
-      await retryPage.getByRole('button', { name: '확인한 참가자 입장 처리' }).click();
+      await retryPage.getByRole('button', { name: `${person.name} ${person.company} 입장 처리`, exact: true }).click();
       await retryPage.getByRole('button', { name: '같은 요청 재확인' }).waitFor();
       await command('participant.create', { name: person.name, company: person.company, phone: `0109498${String(index + 2000).padStart(4, '0')}` });
       const [replayed] = await Promise.all([

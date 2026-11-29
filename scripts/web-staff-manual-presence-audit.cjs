@@ -47,7 +47,7 @@ async function main() {
     await row(people[0]).getByText('입장 중', { exact: true }).waitFor();
     await row(people[1]).getByText('입장 중 아님', { exact: true }).waitFor();
     await row(people[2]).getByText('출입 기록 확인 필요', { exact: true }).waitFor();
-    assert.equal(await row(people[0]).getByRole('button', { name: /선택/ }).isEnabled(), true, 'a snapshot must not block a server-checked action');
+    assert.equal(await row(people[0]).getByRole('button', { name: /입장 처리/ }).isEnabled(), true, 'a snapshot must not block a server-checked action');
     await page.getByText(/마지막으로 확인한 명단 기준/).waitFor();
     await page.evaluate(axeSource);
     for (const width of [320, 390, 1280]) {
@@ -67,14 +67,12 @@ async function main() {
     await row(people[1]).getByText('입장 중', { exact: true }).waitFor();
     assert.equal(await search.inputValue(), '감사 참가자');
 
-    // Keep an identity confirmation open while another operator cancels that
-    // person's registration, then re-read the actual server state.
-    await row(people[3]).getByRole('button', { name: /선택/ }).click();
-    await page.getByLabel('이름·소속을 직접 확인했습니다').check();
+    // Another operator cancels a listed person's registration; after a refresh the row action is
+    // disabled and the server state is unchanged.
     await send('participant.status', { id: people[3].id, status: 'CANCELLED' });
     await page.getByRole('button', { name: '참가자 명단 새로고침' }).click();
-    await page.getByText('참가 상태가 바뀌어 처리할 수 없습니다. 현장 책임자에게 확인하세요.').waitFor();
-    assert.equal(await page.getByRole('button', { name: '확인한 참가자 입장 처리' }).isDisabled(), true);
+    await row(people[3]).getByText('신청 취소', { exact: true }).waitFor();
+    assert.equal(await row(people[3]).getByRole('button', { name: /입장 처리/ }).isDisabled(), true);
     assert.equal(await search.inputValue(), '감사 참가자');
     assert.equal((await read()).checks.filter((check) => check.participantId === people[3].id).length, 0);
 

@@ -46,6 +46,7 @@ async function main() {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${fixture.baseUrl}/staff/events/${fixture.eventId}`, { waitUntil: 'networkidle' });
     await confirmInitialStaffDesk(page, { hold: false }); // this audit watches a result hand itself back
+    await page.evaluate(() => { window.__cameraCalls = 0; }); // the one start button opened the camera once; count from the explicit start below
     const open = page.getByRole('button', { name: '카메라 켜기', exact: true });
     const camera = page.getByRole('region', { name: '카메라 스캔', exact: true });
     const turnOff = () => page.evaluate(() => {
@@ -80,11 +81,9 @@ async function main() {
     const person = workspace.participants.find(row => row.name.startsWith('감사 참가자') && row.company && row.status === 'APPROVED');
     assert.ok(person, 'synthetic approved participant exists');
     await page.locator('#staff-manual-search').fill(person.name);
-    await page.getByRole('button', { name: `${person.name} ${person.company} 선택`, exact: true }).click();
-    await page.getByLabel('이름·소속을 직접 확인했습니다').check();
     const [response] = await Promise.all([
       page.waitForResponse(res => res.request().method() === 'POST' && res.request().postDataJSON()?.command === 'check.scan'),
-      page.getByRole('button', { name: '확인한 참가자 입장 처리' }).click(),
+      page.getByRole('button', { name: `${person.name} ${person.company} 입장 처리`, exact: true }).click(),
     ]);
     assert.equal(response.status(), 200);
     await page.getByText('입장 처리됨').waitFor();

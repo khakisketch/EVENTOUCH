@@ -6,7 +6,7 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { typeTicket, holdResults, codeField, closeSheet } = require('./audit-staff-direction.cjs');
+const { typeTicket, holdResults, codeField, closeSheet, confirmDeskDirection } = require('./audit-staff-direction.cjs');
 const { openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
 
 async function main() {
@@ -40,8 +40,7 @@ async function main() {
       return route.continue();
     });
     await staff.goto(`${f.baseUrl}/staff/events/${f.eventId}`);
-    const deskReview = staff.getByRole('region', { name: '데스크 업무 방향을 확인해 주세요' });
-    await deskReview.getByRole('button', { name: '입장 업무 확인', exact: true }).click();
+    await confirmDeskDirection(staff, '입장');
     await holdResults(staff);
     await typeTicket(staff, person.ticket);
     await staff.getByRole('button', { name: '입장 처리', exact: true }).click();

@@ -74,12 +74,10 @@ async function main() {
     const person = original.participants.find(item => item.name.startsWith('감사 참가자') && item.status === 'APPROVED' && item.company);
     assert.ok(person, 'fixture has a uniquely identifiable participant');
     await page.locator('#staff-manual-search').fill(person.name);
-    await page.getByRole('button', { name: `${person.name} ${person.company} 선택`, exact: true }).click();
-    await page.getByLabel('이름·소속을 직접 확인했습니다').check();
     const changed = await read(); changed.checks = [{}]; await save(changed);
     const [denied] = await Promise.all([
       page.waitForResponse(response => response.request().method() === 'POST' && response.request().postDataJSON()?.command === 'check.scan'),
-      page.getByRole('button', { name: '확인한 참가자 입장 처리' }).click(),
+      page.getByRole('button', { name: `${person.name} ${person.company} 입장 처리`, exact: true }).click(),
     ]);
     assert.equal(denied.status(), 409); assert.equal((await denied.json()).code, 'CHECK_SOURCE_UNAVAILABLE');
     assert.deepEqual((await read()).checks, [{}]);
@@ -100,10 +98,9 @@ async function main() {
     await warning.waitFor({ state: 'hidden' });
     await openRoster();
     assert.equal(await page.locator('#staff-manual-search').inputValue(), person.name);
-    await page.getByLabel('이름·소속을 직접 확인했습니다').check();
     const [applied] = await Promise.all([
       page.waitForResponse(response => response.request().method() === 'POST' && response.request().postDataJSON()?.command === 'check.scan'),
-      page.getByRole('button', { name: '확인한 참가자 입장 처리' }).click(),
+      page.getByRole('button', { name: `${person.name} ${person.company} 입장 처리`, exact: true }).click(),
     ]);
     assert.equal(applied.status(), 200);
     assert.equal((await read()).checks.filter(item => item?.participantId === person.id).length, 1);

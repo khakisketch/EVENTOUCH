@@ -5,7 +5,7 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { typeTicket, holdResults } = require('./audit-staff-direction.cjs');
+const { typeTicket, holdResults, confirmDeskDirection } = require('./audit-staff-direction.cjs');
 const { openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -34,7 +34,7 @@ const { openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
       return route.continue();
     });
     await page.goto(`${f.baseUrl}/staff/events/${f.eventId}`);
-    await page.getByRole('region', { name: '데스크 업무 방향을 확인해 주세요' }).getByRole('button', { name: '입장 업무 확인' }).click();
+    await confirmDeskDirection(page, '입장');
     await holdResults(page);
     await typeTicket(page, conflict.ticket);
     if (lost) {

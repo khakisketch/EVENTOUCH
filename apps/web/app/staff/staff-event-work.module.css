@@ -708,6 +708,32 @@
 @keyframes timerRun { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .timer i { animation: none; } }
 
+/* A plain success while the camera runs: a band over the top of the camera, which keeps
+   reading. The tap target, the timer and the name tag link stay; the rest of the result face is dropped. */
+.overlay[data-band] {
+  inset: 0 0 auto;
+  border-radius: 0 0 var(--r-card) var(--r-card);
+  box-shadow: var(--fld-sheet-shadow);
+}
+.overlay[data-band] .overlayInner { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; flex: none; overflow: visible; }
+.overlay[data-band] .overlayBody {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-areas: "badge name" "badge kicker";
+  align-items: center;
+  justify-items: start;
+  gap: 0 var(--s3);
+  min-width: 0;
+  padding: var(--s3) var(--s4);
+  text-align: left;
+}
+.overlay[data-band] .badge { grid-area: badge; width: 40px; height: 40px; margin: 0; }
+.overlay[data-band] .badge svg { width: 22px; height: 22px; }
+.overlay[data-band] .bigName { grid-area: name; font-size: var(--text-lg); }
+.overlay[data-band] .kicker { grid-area: kicker; color: var(--ink); font-weight: var(--fw-strong); overflow-wrap: anywhere; }
+.overlay[data-band] .overlayFoot { position: static; padding: 0 var(--s2) 0 0; }
+.overlay[data-band] .timer { position: absolute; left: 0; right: 0; bottom: 0; width: auto; height: 4px; border-radius: 0; }
+
 .tapHint { margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .linkRow { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
 .dangerLink { color: var(--danger); }
@@ -1004,18 +1030,9 @@
   resize: vertical;
 }
 
-.manualConfirm {
-  display: grid;
-  flex: 0 0 100%;
-  gap: var(--s3);
-  scroll-margin-block: var(--s2);
-  padding: var(--s3);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-card);
-}
-
-.manualConfirm label { display: flex; align-items: center; gap: var(--s2); min-height: var(--control-min-size); }
-.manualConfirm button { min-height: var(--control-min-size); }
+.manualHelp { color: var(--muted); font-size: var(--text-sm); line-height: var(--lh-body); }
+.manualHelp summary { display: flex; align-items: center; min-height: var(--control-min-size); text-decoration: underline; cursor: pointer; }
+.manualHelp p { margin: 0 0 var(--s2); }
 
 /* Reward sheet */
 .prizeWorkspace {

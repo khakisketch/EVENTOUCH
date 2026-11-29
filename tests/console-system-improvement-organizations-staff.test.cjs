@@ -193,7 +193,8 @@ test('staff-event-work-locks-writes-retains-state-and-warns-explicitly', () => {
   // An unready, unassigned or unconfirmed new request is rejected
   // synchronously while a frozen receipt remains replayable.
   assert.match(work, /!retrySame && \(!ready \|\| !activeAssignment \|\| \(!code\.trim\(\) && !manualPerson\)\)/);
-  assert.match(work, /person\.id === manualTargetCurrent\?\.id && manualTargetCurrent\.status === "APPROVED" && manualTargetDistinct && manualIdentityConfirmed/);
+  // 2026-11-29: the row button hands over the person; only an approved person unique by name and company goes through.
+  assert.match(work, /manualCurrent && manualCurrent\.status === "APPROVED" && manualCurrent\.company\.trim\(\) !== "" && deskParticipants\.filter\(\(item\) => identityKey\(item\) === identityKey\(manualCurrent\)\)\.length === 1/);
   assert.match(work, /!retrySame && pendingScanRef\.current/);
   assert.match(work, /if \(orgChanged\) \{\s*\n\s*throw new Error\("다른 탭에서 조직이 전환됐습니다/);
   assert.match(work, /const cameraMounted = !selfBooth && cameraOpen && ready && !orgChanged && !scanUnknown/);
