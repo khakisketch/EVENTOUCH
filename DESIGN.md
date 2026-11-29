@@ -553,7 +553,7 @@ Reopened 2026-11-20 (디자인 시스템 적용, C1): the dark stage and three-p
 
 Reopened 2026-11-25: the entry line adds "도착 대기 N" while people are waiting for a name tag.
 
-Reopened 2026-11-29 (owner: 운영 흐름, `tests/web-live-mode-composition.test.cjs` asserts it): acting on an event pins that event as the selected one before its status changes, so closing a quiz leaves the same panel in place with 받은 응답 and makes the next step 「결과 공개 · 정답」 the one primary (다시 열기 stays supporting). The 정답 공개 confirmation carries one optional checkbox, 「행사장 화면에도 정답 표시」, on by default only where `display.set` is allowed; confirming sends `module.reveal` with `showOnScreen` in the same transaction and receipt, so the venue screen moves to the quiz answer scene without a second 출력 적용, and a missing screen setup rolls the reveal back instead of leaving the quiz half-published.
+Reopened 2026-11-29 (owner: 운영 흐름, `tests/web-live-mode-composition.test.cjs` asserts it): acting on an event pins that event as the selected one before its status changes, so closing a quiz leaves the same panel in place with 받은 응답 and makes the next step 「결과 공개 · 정답」 the one primary (다시 열기 stays supporting). The 정답 공개 confirmation carries one optional checkbox, 「행사장 화면에도 정답 표시」, on by default only where `display.set` is allowed; confirming sends `module.reveal` with `showOnScreen` in the same transaction and receipt, so the venue screen moves to the quiz answer scene without a second 출력 적용, and a missing screen setup rolls the reveal back instead of leaving the quiz half-published. The output picker's first choice is named 「자동 순환 (공지 · 프로그램)」 for what it actually runs.
 
 ## 행사 목록 확정 구성
 

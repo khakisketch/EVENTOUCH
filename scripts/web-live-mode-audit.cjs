@@ -138,7 +138,7 @@ async function main() {
     await step('행사장 화면 출력 변경: 같은 display.set, 선택 전에는 적용 불가', async () => {
       const apply = page.getByRole('button', { name: '출력 적용', exact: true });
       assert.equal(await apply.getAttribute('aria-disabled'), 'true');
-      await page.getByLabel('행사장 화면 출력 선택').selectOption({ label: '유휴 화면 (안내 없음)' });
+      await page.getByLabel('행사장 화면 출력 선택').selectOption({ label: '자동 순환 (공지 · 프로그램)' });
       await page.getByText('선택한 출력은 아직 적용되지 않았습니다').waitFor();
       await page.getByRole('button', { name: '유휴로 내리기', exact: true }).click();
       await notice(page, '행사장 화면을 유휴 화면으로 바꿨습니다.');

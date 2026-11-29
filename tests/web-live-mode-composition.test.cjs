@@ -214,6 +214,7 @@ test("cue states follow the clock; a title ties a participation event to its cue
     approvedPhotos: 2, approvedQuestions: 0,
   };
   assert.equal(displayChoices(options).map((choice) => choice.value).join(" "), "idle| notice|n1 poll|p1 quiz|q2 photo|");
+  assert.equal(displayChoices(options)[0].label, "자동 순환 (공지 · 프로그램)", "the first choice is named for the rotation it really runs");
   assert.equal(currentDisplayLabel({ type: "idle", moduleId: "", noticeId: "", drawId: "" }, options), "유휴 화면");
   assert.equal(currentDisplayLabel({ type: "poll", moduleId: "p1", noticeId: "", drawId: "" }, options), "투표 · 투표");
 });

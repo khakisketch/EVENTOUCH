@@ -105,7 +105,9 @@ export function drawDisplayLabel(draw: LiveDisplayDraw, moduleTitle: string): st
 type DisplayChoice = { value: string; label: string; /** Its feature is switched off: shown only to name what is on air. */ off?: boolean };
 
 function collectChoices(options: LiveDisplayOptions, includeOff: boolean): DisplayChoice[] {
-  const choices: DisplayChoice[] = [{ value: "idle|", label: "유휴 화면 (안내 없음)" }];
+  // The first choice is the screen's rotation, not a blank screen: notices and
+  // programs keep cycling, so it is named for what it does (2026-11-29 review).
+  const choices: DisplayChoice[] = [{ value: "idle|", label: "자동 순환 (공지 · 프로그램)" }];
   for (const notice of options.notices) {
     if (notice.published) choices.push({ value: `notice|${notice.id}`, label: `공지 · ${notice.title}` });
   }
