@@ -104,6 +104,7 @@ type WorkspaceState =
       eventId: string;
       eventMeta?: string;
       archived: boolean;
+      stage: string;
       features: string[];
       canManage: boolean;
       canWritePrograms: boolean;
@@ -820,6 +821,7 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
           venue: text(venue?.name),
         }),
         archived: text(event.stage).toUpperCase() === "ARCHIVED",
+        stage: text(event.stage).toUpperCase(),
         features: Array.isArray(event.features)
           ? event.features.filter((feature): feature is string => typeof feature === "string")
           : [],
@@ -1727,6 +1729,12 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
   });
   const totalEvents = state.modules.length + drawEvents.length;
   const statusCount = (status: string) => state.modules.filter((module) => module.status === status).length + drawEvents.filter((event) => event.status === status).length;
+  // The attendee side opens at 운영 준비 (server ATTENDEE_CONTENT_STAGES = READY·LIVE·ENDED), so an OPEN
+  // event in 운영 준비 is joinable by confirmed attendees; only 기획 keeps attendees out entirely.
+  const stageNote = statusCount("OPEN") === 0 ? null
+    : state.stage === "READY" ? "행사 시작 전이지만, 진행 중인 이벤트에는 참가 확정자가 지금도 참여할 수 있습니다."
+    : state.stage === "DRAFT" ? "행사가 기획 단계라 참가자는 아직 참여할 수 없습니다. 운영 준비 단계부터 참여할 수 있습니다."
+    : null;
   const hasProgramFilter = programQuery.trim() !== "" || programStatusFilter !== "";
   function clearProgramFilters(): void {
     setProgramQuery("");
@@ -1935,6 +1943,7 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
                 </label>
               ) : null}
             </div>
+            {stageNote ? <p className={styles.help} role="note">{stageNote}</p> : null}
             {hasProgramFilter ? (
               <p className={styles.resultCount} role="status">
                 검색·필터 결과 {visibleModules.length + visibleDrawEvents.length}개 · 전체 {totalEvents}개{" "}
@@ -2318,6 +2327,9 @@ function ModuleCard(props: {
   const summary = rowSummary(module, props.moduleResponses, props.questions, props.photos, props.posts);
   const state = module.status === "OPEN" ? "live" : module.status === "CLOSED" ? "done" : "prep";
   const rowAction = module.status === "DRAFT" ? { label: "시작", to: "OPEN" as const } : module.status === "CLOSED" ? { label: "다시 열기", to: "OPEN" as const } : module.status === "OPEN" ? { label: "종료", to: "CLOSED" as const } : null;
+  // 종료 cuts attendee participation and repeats on every running row, so it is a quiet text action
+  // (no outline) and its confirmation starts on the safe choice; 시작 / 다시 열기 keep the outlined pill.
+  const closing = rowAction?.to === "CLOSED";
   const actionsDisabled = props.busy !== null || props.locked || !props.featureOn;
   const facts: EventFacts = {
     status: module.status,
@@ -2509,12 +2521,13 @@ function ModuleCard(props: {
         </div>
       </details>
       {rowAction ? (
-        <ProductButton type="button" variant="ghost" className={styles.rowAction} disabled={actionsDisabled} onClick={() => props.onRequestStatus(rowAction.to)}>{rowAction.label}</ProductButton>
+        <ProductButton type="button" variant="ghost" className={closing ? `${styles.rowAction} ${styles.rowActionQuiet}` : styles.rowAction} disabled={actionsDisabled} onClick={() => props.onRequestStatus(rowAction.to)}>{rowAction.label}</ProductButton>
       ) : null}
       {props.statusPending && statusConfirm ? (
         <ConsoleConfirm
           summary={statusConfirm.summary}
           confirmLabel={statusConfirm.label}
+          tone={props.statusPending.status === "CLOSED" ? "danger" : "default"}
           busy={props.busy !== null}
           onConfirm={props.onConfirmStatus}
           onCancel={props.onCancelStatus}

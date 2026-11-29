@@ -85,6 +85,7 @@
 .participantRow { min-height: 44px; }
 .paginationBar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s3); background: transparent; border-top: 1px solid var(--line); padding: var(--s2) 0; }
 .paginationBar :global(.astryx-button) { min-height: 44px; min-width: 44px; font-size: var(--small); }
+.paginationBar :global(.astryx-button):disabled, .paginationBar :global(.astryx-button)[aria-disabled="true"] { color: var(--muted); opacity: 0.4; cursor: not-allowed; }
 .paginationPosition { color: var(--muted); font-size: var(--small); font-variant-numeric: tabular-nums; }
 .paginationActions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); margin-left: auto; }
 
@@ -142,7 +143,7 @@
   .participantSummary { display: grid; grid-column: 2; grid-row: 1; gap: 2px; min-width: 0; }
   .participantRow > .participantSelectTarget { grid-row: 1; }
   .participantName { font-size: var(--body); font-weight: var(--fw-strong); overflow-wrap: anywhere; line-height: 1.4; }
-  .participantIdentity, .mobilePresence { color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; line-height: 1.5; }
+  .participantIdentity, .mobilePresence { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; word-break: keep-all; line-height: 1.5; }
   .participantRow > .rosterContact { display: none; }
   .participantStatus { grid-column: 3; grid-row: 1; align-self: center; font-size: var(--label); }
   .participantActions { grid-column: 4; grid-row: 1; justify-content: flex-end; }
@@ -265,6 +266,18 @@
    work waiting on a person (승인 대기). */
 .rosterTabs { border-bottom: 0; }
 .quickPresets { padding: var(--s3) 0 var(--s2); }
+/* The status tabs scroll sideways on a phone: a soft edge fades in on the side that has more tabs (it
+   disappears at the scroll end), so the cut-off row reads as "more this way". Tokens only. */
+@media (max-width: 768px) {
+  .quickPresets > [role="group"] {
+    background:
+      linear-gradient(to right, var(--surface-muted) 30%, transparent) left center / 28px 100% no-repeat local,
+      linear-gradient(to left, var(--surface-muted) 30%, transparent) right center / 28px 100% no-repeat local,
+      linear-gradient(to right, var(--line-strong), transparent) left center / 14px 100% no-repeat scroll,
+      linear-gradient(to left, var(--line-strong), transparent) right center / 14px 100% no-repeat scroll,
+      var(--surface-muted);
+  }
+}
 
 /* Controls: the search field and the filter control carry an icon so they read
    as a search and a filter, not as two same-looking boxes. */

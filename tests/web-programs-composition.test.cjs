@@ -34,11 +34,23 @@ test('approved programs design stays locked: ledger rows grouped by run state, o
   assert.ok((workspace.slice(0, workspace.indexOf('function ModuleDialog')).match(/variant="primary"/gu) || []).length === 1, 'the page has exactly one orange action: 이벤트 만들기 (the create dialog keeps its own submit)');
   assert.match(workspace, /이벤트 만들기/u);
   assert.doesNotMatch(workspace, /styles\.typeBadge|styles\.status\b|statusOpen|statusDraft|workspacePurpose/u, 'type and state pills and the purpose paragraph stay gone');
-  assert.match(workspace, /className=\{styles\.rowAction\}/u, '시작 / 다시 열기 sit at the row end');
+  assert.match(workspace, /: styles\.rowAction\}/u, '시작 / 다시 열기 sit at the row end');
   // Reopened 2026-11-24 (H5): 종료 is the row-end action of a running event, so it is found without expanding the row.
   assert.match(workspace, /module\.status === "OPEN" \? \{ label: "종료", to: "CLOSED" as const \}/u);
   assert.doesNotMatch(workspace, /onClick=\{\(\) => props\.onRequestStatus\("CLOSED"\)\}>종료</u, 'one 종료 button per row');
   assert.match(css, /\.moduleCard \+ \.moduleCard\s*\{[^}]*border-top:\s*1px solid var\(--line\)/su, 'Reopened 2026-11-20: C1 rows are divided by a hairline');
+});
+
+test('reopened 2026-11-29: 종료 is a quiet confirmed action and 운영 준비 says attendees can already join', () => {
+  assert.match(workspace, /const closing = rowAction\?\.to === "CLOSED"/u);
+  assert.match(workspace, /closing \? `\$\{styles\.rowAction\} \$\{styles\.rowActionQuiet\}` : styles\.rowAction/u, 'only 종료 loses the outline');
+  assert.match(css, /\.rowActionQuiet\s*\{[^}]*border-color:\s*transparent/su);
+  assert.match(workspace, /tone=\{props\.statusPending\.status === "CLOSED" \? "danger" : "default"\}/u, 'closing confirms on the safe choice');
+  // Attendees may submit from 운영 준비 (server ATTENDEE_CONTENT_STAGES), so the 진행 중 pill stays and a note explains it.
+  const engagement = fs.readFileSync(path.join(__dirname, '..', 'server/commands/engagement.js'), 'utf8');
+  assert.match(engagement, /ATTENDEE_CONTENT_STAGES = new Set\(\['READY', 'LIVE', 'ENDED'\]\)/u);
+  assert.match(workspace, /state\.stage === "READY" \? "행사 시작 전이지만, 진행 중인 이벤트에는 참가 확정자가 지금도 참여할 수 있습니다\."/u);
+  assert.match(workspace, /state\.stage === "DRAFT" \? "행사가 기획 단계라 참가자는 아직 참여할 수 없습니다\./u);
 });
 
 test('reopened 2026-11-20: count tabs replace the status cards, the review queue is a slim amber row', () => {

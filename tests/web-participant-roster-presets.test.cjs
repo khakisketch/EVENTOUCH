@@ -70,3 +70,14 @@ test('approved roster design stays locked', () => {
   assert.match(list, /id="roster-next-page"\s*variant="ghost"/u);
   assert.match(list, /variant="ghost" className=\{styles\.selectionScopeAction\}/u);
 });
+
+test('reopened 2026-11-29: phone rows tell same-name people apart, the pager reads as disabled, the tab row hints at more', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/events/[id]/participants/participants.module.css'), 'utf8');
+  assert.match(list, /digits\.length >= 4 \? `뒷자리 \$\{digits\.slice\(-4\)\}` : ""/);
+  assert.match(list, /\[identityOrg\(person\), phoneTailUnlessShown\(person\), presenceLabel\(person\)\]\.filter\(Boolean\)\.join\(" · "\)/);
+  assert.match(list, /검색창으로 올라가기/);
+  assert.doesNotMatch(list, /검색으로 이동/);
+  assert.match(css, /\.paginationBar :global\(\.astryx-button\)\[aria-disabled="true"\]\s*\{[^}]*opacity:\s*0\.4/);
+  assert.match(css, /\.quickPresets > \[role="group"\]\s*\{[^}]*no-repeat local[^}]*no-repeat scroll/s);
+  assert.doesNotMatch(css.slice(css.indexOf('.quickPresets > [role="group"]'), css.indexOf('.quickPresets > [role="group"]') + 700), /#[0-9a-fA-F]{3,8}\b|rgba?\(/, 'tokens only');
+});

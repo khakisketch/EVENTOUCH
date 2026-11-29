@@ -293,6 +293,10 @@
 
 .rowAction:hover:not(:disabled) { background: var(--surface-sunken); }
 
+/* 종료 repeats on every running row: text only, no outline, still a 44px target. */
+.rowActionQuiet { border-color: transparent; background: transparent; color: var(--muted); font-weight: var(--fw-regular); }
+.rowActionQuiet:hover:not(:disabled) { color: var(--ink); }
+
 .moduleBody {
   display: grid;
   gap: var(--s3);

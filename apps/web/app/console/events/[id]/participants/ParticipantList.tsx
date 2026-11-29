@@ -305,6 +305,19 @@ function matchesRosterQuery(person: { name: string; company: string; phone: stri
   return digits.length > 0 && person.phone.replace(/\D/g, "").includes(digits);
 }
 
+// Same-name people are told apart on the phone row by the last four digits only; the full number stays masked.
+function phoneTail(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  return digits.length >= 4 ? `뒷자리 ${digits.slice(-4)}` : "";
+}
+
+// The tail is redundant when the org slot already falls back to showing the phone number.
+function phoneTailUnlessShown(person: { phone: string; company: string; group: string }): string {
+  const tail = phoneTail(person.phone);
+  const digits = person.phone.replace(/\D/g, "");
+  return tail && !identityOrg(person).replace(/\D/g, "").includes(digits.slice(-4)) ? tail : "";
+}
+
 function maskPhone(phone: string): string {
   const digits = phone.replace(/\D/g, "");
   if (digits.length < 8) return "연락처 확인 필요";
@@ -2480,7 +2493,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                       <strong className={styles.participantName} id={`roster-name-mobile-${person.id}`}>{person.name}</strong>
                       {person.erased || emailLooksValid(person.email) ? null : <small className={styles.ticketReviewLabel}>이메일 확인 필요</small>}
                     </span>
-                    <small className={styles.participantIdentity}>{[identityOrg(person), presenceLabel(person)].filter(Boolean).join(" · ")}</small>
+                    <small className={styles.participantIdentity}>{[identityOrg(person), phoneTailUnlessShown(person), presenceLabel(person)].filter(Boolean).join(" · ")}</small>
                     {ticketFilter || (["PENDING", "WAITLIST"].includes(person.status) && person.ticketReview === "cancelled") ? <small className={styles.ticketReviewLabel}>{ticketReviewLabel(person.ticketReview)}</small> : null}
                     {["PENDING", "WAITLIST"].includes(person.status) && person.ticketNeedsExplicitReissue ? <small className={styles.ticketReviewLabel}>승인 후 티켓 재발급 필요</small> : null}
                   </span>
@@ -2753,7 +2766,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                   className={styles.selectionButton}
                   onClick={focusRosterSearch}
                 >
-                  검색으로 이동
+                  검색창으로 올라가기
                 </ProductButton>
               </span>
             </nav>

@@ -273,7 +273,7 @@ async function main() {
     await act(roster, () => page.getByRole('checkbox', { name: `${later.name} 선택`, exact: true }).check());
     if (PHASE === 'after') {
       check('page selection separated from full selection', await page.locator('#roster-selection-count').textContent().then(t => t.includes('선택 2명') && t.includes('현재 필터 2명') && t.includes('이 페이지 1명') && t.includes('다른 페이지 1명')));
-      await act(roster, () => page.getByRole('button', { name: '검색으로 이동', exact: true }).click());
+      await act(roster, () => page.getByRole('button', { name: '검색창으로 올라가기', exact: true }).click());
       check('return focuses search', await page.locator('#roster-search').evaluate(e => e === document.activeElement));
       check('return also exposes search in viewport', await page.locator('#roster-search').evaluate(e => { const r = e.getBoundingClientRect(); const rail = document.querySelector('.console-sidebar')?.getBoundingClientRect(); return r.top >= (innerWidth <= 768 ? rail?.bottom ?? 0 : 0) && r.bottom <= innerHeight; }));
     }
@@ -716,7 +716,7 @@ async function main() {
     check('mobile next page reachable within unchanged 40 keyboard stops', pagingStops <= 40 && await page.evaluate(() => document.activeElement?.id === 'roster-next-page'), { stops: pagingStops });
     await page.keyboard.press('Enter');
     check('mobile paging works with keyboard', (await page.locator('nav[aria-label="참가자 목록 페이지"]').textContent()).includes('2 / 2'));
-    await page.getByRole('button', { name: '검색으로 이동', exact: true }).click();
+    await page.getByRole('button', { name: '검색창으로 올라가기', exact: true }).click();
     await page.locator('#roster-search').fill('없는 사람 찾기');
     check('empty filter has truthful count', (await page.locator('.participant-count').textContent()).includes('0명 / 전체 100명'));
     await page.screenshot({ path: `${OUT}/state-empty-roster-390.png`, fullPage: true });
