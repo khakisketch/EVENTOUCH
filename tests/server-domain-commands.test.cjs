@@ -695,6 +695,40 @@ test('quiz-answers-stay-hidden-until-an-operator-reveals-the-closed-quiz', async
   assert.equal(publicQuiz.json.workspace.modules[0].answer, 'EVENTOUCH');
 });
 
+test('revealing a quiz can put the answer on the venue screen in the same command', async () => {
+  const event = await createFixture({ stage: 'LIVE', features: ['quiz', 'screen'] });
+  const module = await operator(event, 'module.save', { type: 'quiz', title: '무대 퀴즈', answer: 'EVENTOUCH' });
+  const id = module.json.module.id;
+  await operator(event, 'module.status', { id, status: 'OPEN' });
+  const revealed = await operator(event, 'module.reveal', { id, showOnScreen: true });
+  assert.equal(revealed.status, 200, JSON.stringify(revealed.json));
+  assert.deepEqual([revealed.json.display.type, revealed.json.display.moduleId], ['quiz', id]);
+  const workspace = await readWorkspace(event.id);
+  assert.deepEqual([workspace.display.type, workspace.display.moduleId], ['quiz', id], '진행자 확인 한 번으로 전광판까지 같은 단계');
+  assert.equal(workspace.modules.find((item) => item.id === id).revealed, true);
+  // Without the flag the venue screen is untouched: the reveal is still the reveal.
+  const other = await operator(event, 'module.save', { type: 'quiz', title: '두 번째 퀴즈', answer: 'B' });
+  await operator(event, 'module.status', { id: other.json.module.id, status: 'OPEN' });
+  await operator(event, 'display.set', { type: 'idle' });
+  const plain = await operator(event, 'module.reveal', { id: other.json.module.id });
+  assert.equal(plain.status, 200, JSON.stringify(plain.json));
+  assert.equal((await readWorkspace(event.id)).display.type, 'idle');
+});
+
+test('a quiz reveal with the screen option rolls back when the screen feature is off', async () => {
+  const event = await createFixture({ stage: 'LIVE', features: ['quiz'] });
+  const module = await operator(event, 'module.save', { type: 'quiz', title: '화면 없는 퀴즈', answer: 'EVENTOUCH' });
+  const id = module.json.module.id;
+  await operator(event, 'module.status', { id, status: 'OPEN' });
+  const refused = await operator(event, 'module.reveal', { id, showOnScreen: true });
+  assert.equal(refused.status, 409, JSON.stringify(refused.json));
+  const workspace = await readWorkspace(event.id);
+  const stored = workspace.modules.find((item) => item.id === id);
+  assert.deepEqual([stored.status, stored.revealed], ['OPEN', false], '반쯤 공개된 퀴즈를 남기지 않는다');
+  // The same reveal without the screen option still works.
+  assert.equal((await operator(event, 'module.reveal', { id })).status, 200);
+});
+
 test('concurrent-guest-responses-with-different-command-ids-still-create-only-one-answer', async () => {
   const person = participant('pending', '경쟁 응답 참가자');
   const event = await createFixture({ stage: 'LIVE', features: ['poll'], participants: [person] });

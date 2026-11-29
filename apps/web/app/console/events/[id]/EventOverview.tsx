@@ -73,6 +73,10 @@ type Overview = {
   waitlist: number;
   waitlistOpportunity: { count: number; remaining: number | null; uncertain: boolean; excluded: number } | null;
   everIn: number;
+  // Same numerator as 현장 모드: only 승인 참가자 who entered. The live board
+  // divides by approved so both screens show one denominator; the finished
+  // summary keeps the 신청 기준 entryRate that reports use.
+  everInApproved: number;
   confirmedNotEntered: number;
   attendanceReview: number;
   cancellationReview: number;
@@ -534,6 +538,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
               excluded: participantRows.filter((person) => person.status === "WAITLIST" && cancellationNeedsReview(person)).length }
           : null;
         const everIn = participantRows.filter((person) => person.everIn === true).length;
+        const everInApproved = approved.filter((person) => person.everIn === true).length;
         const registered = participantRows.length;
         const modules = records(workspace.modules);
         const responseRows = records(workspace.responses);
@@ -671,6 +676,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             waitlist: participantRows.filter((person) => person.status === "WAITLIST").length,
             waitlistOpportunity,
             everIn,
+            everInApproved,
             confirmedNotEntered: approved.filter(attendanceNotEntered).length,
             attendanceReview: participantRows.filter((person) => attendanceNeedsReview(person)).length,
             cancellationReview: participantRows.filter(cancellationNeedsReview).length,
@@ -811,6 +817,16 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const approvedRosterHref = `${base}/participants?status=APPROVED`;
   const notEnteredRosterHref = `${approvedRosterHref}&attendance=NOT_ENTERED`;
   const entryBasis = overview.cancellationReview ? <p className={styles.entryBasis}>신청 상태 기준 · 취소 기록 확인 필요 인원 포함</p> : null;
+  // 진행 중 카드는 현장 모드와 같은 분모(참가 확정)를 쓴다. 신청 수와 승인 대기 ·
+  // 대기 명단은 아래 기준 줄에 남겨, 22/70(31%)와 22/58(38%)처럼 갈리던 숫자를 없앤다.
+  const liveEntryRate = overview.approved ? Math.round((overview.everInApproved / overview.approved) * 100) : 0;
+  const liveEntryProgress = Math.max(0, Math.min(100, liveEntryRate));
+  const liveEntryBasis = (
+    <p className={styles.entryBasis}>
+      {overview.cancellationReview ? "참가 확정 기준 · 취소 기록 확인 필요 인원 포함" : "참가 확정 기준"}
+      {" · "}신청 {overview.registered}명 · 승인 대기 {overview.pendingApproval}명 · 대기 명단 {overview.waitlist}명
+    </p>
+  );
   // One legend ties the figures to the bar; a single link opens the roster that matters now.
   // Archived events are read-only, so they point at the confirmed roster instead of the no-shows.
   const entryLegend = (showNotEntered: boolean) => (
@@ -1203,17 +1219,17 @@ export default function EventOverview({ eventId }: { eventId: string }) {
                 {fieldOperationsLink}
               </div>
               <p className={board.liveCount}>
-                <strong>{overview.everIn}<span>명</span></strong>
-                <span className={board.liveTotal}>/ {overview.registered}명</span>
-                <span className={board.liveRate}>{overview.entryRate}%</span>
+                <strong>{overview.everInApproved}<span>명</span></strong>
+                <span className={board.liveTotal}>/ 참가 확정 {overview.approved}명</span>
+                <span className={board.liveRate}>{liveEntryRate}%</span>
               </p>
               <div className={board.liveTrack} role="progressbar"
-                aria-label={`입장 진행 ${overview.everIn}/${overview.registered}명, ${overview.cancellationReview ? "신청 상태 기준" : "취소 제외"} 등록 대비 ${overview.entryRate}%`}
-                aria-valuemin={0} aria-valuemax={100} aria-valuenow={entryProgress}>
-                <span style={{ width: `${entryProgress}%` }} />
+                aria-label={`입장 진행 ${overview.everInApproved}/${overview.approved}명, 참가 확정 대비 ${liveEntryRate}%`}
+                aria-valuemin={0} aria-valuemax={100} aria-valuenow={liveEntryProgress}>
+                <span style={{ width: `${liveEntryProgress}%` }} />
               </div>
             </div>
-            {entryBasis ? <div className={board.liveFoot}>{entryBasis}</div> : null}
+            <div className={board.liveFoot}>{liveEntryBasis}</div>
           </div>
           <div className={board.kpis} role="group" aria-label="신청과 입장 현황">
             <ListRow as="div" density="dense" href={`${base}/participants`} chevron title={<>신청<small className={board.rowHint}>{overview.cancellationReview ? "신청 상태 기준" : "취소 제외 등록"}</small></>} trailing={<strong className={board.kpiValue}>{overview.registered}<small>명</small></strong>} />

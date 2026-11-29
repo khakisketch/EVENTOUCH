@@ -94,8 +94,30 @@ test("draw module: 추첨 실행 is primary until a result waits, then 결과 �
   assert.match(panes, /props\.onConfirm\(make\(count\)\)/u, "the confirmation still gates the run");
 });
 
-test("draw module: why 추첨 실행 will not run is one status line beside the buttons", () => {
+// Reopened 2026-11-29 (운영 흐름): 마감 직후 패널이 다음 진행 중 이벤트로 튀어
+// 「결과 공개 · 정답」이 시야에서 사라지던 문제. 선택 상태만 고친다.
+test("closing a quiz keeps the panel in place and offers the next step on the same card", () => {
+  const workspace = read("LiveWorkspace.tsx");
   const panes = read("LivePanes.tsx");
+  assert.match(workspace, /if \(target\) setSelectedId\(target\.id\)/u, "the acted-on module is pinned before the status changes");
+  assert.match(panes, /variant=\{selected\.status === "CLOSED" \? "primary" : "secondary"\} size="lg" disabled=\{locked\} onClick=\{\(\) => props\.onConfirm\(\{ kind: "reveal"/u,
+    "after 마감 the follow-up 공개 is the one primary");
+  assert.match(panes, /kind: "status", moduleId: selected\.id, to: "OPEN"[\s\S]{0,40}?다시 열기|다시 열기/u, "다시 열기 stays on the same card");
+});
+
+// 2026-11-29 (공개 순간 2-1): 정답 공개 확인창 하나로 전광판까지 같은 단계로.
+test("revealing a quiz can also put the answer on the venue screen from the same confirmation", () => {
+  const workspace = read("LiveWorkspace.tsx");
+  const panes = read("LivePanes.tsx");
+  assert.match(panes, /detail=\{next\.kind === "reveal" && props\.screenOn && props\.canDisplay \?/u);
+  assert.match(panes, /행사장 화면에도 정답 표시/u);
+  assert.match(panes, /showOnScreen: event\.target\.checked/u, "the checkbox edits the same pending confirmation");
+  assert.match(panes, /kind: "reveal", moduleId: selected\.id, showOnScreen: screenOn && props\.canDisplay/u, "기본 켜짐 only where display.set is allowed");
+  assert.match(workspace, /payload: \{ id: target\.id, \.\.\.\(next\.showOnScreen \? \{ showOnScreen: true \} : \{\}\) \}/u);
+  assert.match(workspace, /퀴즈 정답을 공개하고 행사장 화면에 표시했습니다\./u);
+});
+
+test("draw module: why 추첨 실행 will not run is one status line beside the buttons", () => {  const panes = read("LivePanes.tsx");
   assert.match(panes, /<p id="live-draw-hint" className=\{styles\.hintLine\} role="status">/u);
   assert.match(panes, /aria-describedby="live-draw-hint"/u, "the button and the input point at the line");
   const { drawCountIssue } = load("live-schedule.ts");

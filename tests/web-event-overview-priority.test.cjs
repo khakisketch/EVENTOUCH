@@ -109,7 +109,7 @@ test('live overview compaction removes repeats and blank height without changing
   assert.match(liveBoard, /className=\{board\.liveTop\}>\s*<p className=\{board\.liveLabel\}>누적 입장<\/p>\s*\{fieldOperationsLink\}/u, 'label and the one primary share a row');
   assert.match(source, /\{dDay === "D-day" \? "오늘" : dDay\}/u, 'the event day still reads 오늘 once the card chip is gone');
   // Kept: the 집계 기준 note, the attendance-review warning, every roster link and the 기간 분석 line.
-  assert.match(liveBoard, /\{entryBasis \? <div className=\{board\.liveFoot\}>\{entryBasis\}<\/div> : null\}/u);
+  assert.match(liveBoard, /<div className=\{board\.liveFoot\}>\{liveEntryBasis\}<\/div>/u);
   assert.match(liveBoard, /className=\{`\$\{styles\.metricConfig\} \$\{board\.liveNote\}`\}/u);
   for (const href of ['`${base}/participants`', 'approvedRosterHref', '`${base}/participants?status=PENDING`', 'notEnteredRosterHref', '`${base}/analysis`']) assert.ok(liveBoard.includes(href), href);
   // Rows: dense, title and short hint on one line (wraps naturally), same four rows and counts.

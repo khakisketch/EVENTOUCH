@@ -344,7 +344,21 @@ test('a pending, waitlisted or unpaid ticket gets its own code and says who sett
   for (const [index, [code, nextStep]] of expected.entries()) {
     const ticket = event.participants[index].ticket;
     const refused = await run(event, 'check.scan', { deskId: event.gate, ticket, expectedAction: 'IN' });
-    assert.deepEqual([refused.status, refused.json.code, refused.json.details], [409, code, { waiting: false }], JSON.stringify(refused.json));
+    assert.equal(refused.status, 409);
+    assert.equal(refused.json.code, code);
+    // 2026-11-29: an approver's desk request also learns who is blocked and that
+    // it may settle the hold; a plain staff scan keeps the generic answer.
+    if (code === 'TICKET_PAYMENT_REQUIRED') {
+      assert.deepEqual(refused.json.details, { waiting: false }, JSON.stringify(refused.json));
+    } else {
+      assert.deepEqual(refused.json.details, {
+        waiting: false, canApprove: true,
+        participant: { name: event.participants[index].name, company: event.participants[index].company },
+      }, JSON.stringify(refused.json));
+    }
+    const staffScan = await run(event, 'check.scan', { deskId: event.gate, ticket, expectedAction: 'IN' }, { actor: 'staff', assignmentId: event.assignmentId });
+    assert.equal(staffScan.status, 409);
+    assert.deepEqual(staffScan.json.details, { waiting: false }, 'staff scans never carry the blocked person');
     assert.match(refused.json.error, /행사 책임자/);
     assert.match(refused.json.error, nextStep);
     // An exit desk has nothing to admit: its refusal is unchanged.
@@ -356,9 +370,13 @@ test('a pending, waitlisted or unpaid ticket gets its own code and says who sett
   assert.deepEqual(Object.keys(arrived.json).sort(), ['company', 'deskName', 'name', 'result']);
   assert.equal(arrived.json.result, 'review');
   const listed = await run(event, 'check.scan', { deskId: event.gate, ticket: event.participants[0].ticket, expectedAction: 'IN' });
-  assert.deepEqual(listed.json.details, { waiting: true }, 'this desk already lists the person');
+  assert.deepEqual(listed.json.details, {
+    waiting: true, canApprove: true,
+    participant: { name: event.participants[0].name, company: event.participants[0].company },
+  }, 'this desk already lists the person');
   const elsewhere = await run(event, 'check.scan', { deskId: event.side, ticket: event.participants[0].ticket, expectedAction: 'IN' });
-  assert.deepEqual(elsewhere.json.details, { waiting: false });
+  assert.equal(elsewhere.json.details.waiting, false);
+  assert.equal(elsewhere.json.details.canApprove, true);
   assert.equal((await workspace(event)).checks.length, 0);
 });
 

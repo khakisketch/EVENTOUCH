@@ -972,6 +972,8 @@
 .manualResults li .manualPills { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); }
 .manualResults li .manualWarning { color: var(--warning); font-size: var(--text-sm); font-weight: var(--fw-strong); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .manualResults button { flex: none; min-height: var(--control-min-size); }
+/* 승인 대기 줄의 다음 길: 문구와 「명단에서 승인」을 오른쪽 한 칸에 세로로 둔다. */
+.manualResults li .manualNext { display: grid; justify-items: end; gap: var(--s1); flex: none; }
 
 .manualHandoff {
   display: grid;

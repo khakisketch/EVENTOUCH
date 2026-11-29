@@ -15,6 +15,10 @@ import styles from "./console-ui.module.css";
 // ConsoleDialog/canClose and are not routed through here.
 type ConsoleConfirmProps = {
   summary: ReactNode;
+  // Optional extra control for the one decision the command carries (for
+  // example "행사장 화면에도 표시"). It belongs between the summary and the
+  // buttons so the operator decides it before confirming, not after.
+  detail?: ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
   busy?: boolean;
@@ -32,6 +36,7 @@ type ConsoleConfirmProps = {
 
 export default function ConsoleConfirm({
   summary,
+  detail = null,
   confirmLabel,
   cancelLabel = "취소",
   busy = false,
@@ -81,6 +86,7 @@ export default function ConsoleConfirm({
   return (
     <div className={styles.confirmRegion} role="group" aria-label="실행 확인" aria-describedby={summaryId}>
       <p id={summaryId} className={styles.confirmSummary}>{summary}</p>
+      {detail}
       <div className={styles.confirmActions}>
         <ProductButton
           ref={confirmRef}

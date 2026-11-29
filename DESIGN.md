@@ -233,6 +233,8 @@ The owner approved this composition on 2026-11-13 and reopened it on 2026-11-19,
 
 - Reopened 2026-11-29 (owner: 운영 현황부터 기존 구도 유지하면서 압축): same composition, less empty height, so 지금 할 일 and the schedule title reach a 1366x650 body. During the event the dark card drops its second 진행 중 chip (the header's stage pill is the only one; the event day reads "오늘" there) and the white foot with the 입장/미입장 legend and "명단 보기" (the number is the card, the roster links are the 참가 확정 and 미입장 rows); the 집계 기준 note stays when cancellations need review. "누적 입장" shares a row with 현장 모드 열기. The four rows are dense with the short hint on the title line (it wraps naturally when narrow). On wide screens the stage pill, intake state and D-day join the event-meta line; phones keep their rows. Preparation keeps both cards and every item; its check rows take the same inline hint and the board gap is one step tighter. Text sizes and 44px targets are unchanged. Supersedes the live "single legend with 명단 보기 on a white foot" line above. The schedule card's one-line "진행 중 … N분 남음" / "다음 …" moved from under the time bar into the card head (same data and choice, one copy): beside the title on wide screens, under it on phones where it wraps; nothing is shown when no timed program is current or upcoming.
 
+Reopened 2026-11-29 (owner: 진행 중 카드 입장률 기준): while the event is live the dark card divides by 참가 확정, the same figure 현장 모드 shows, so one 누적 입장 reads the same on both screens (22 / 참가 확정 58명 · 38%). The foot line names the basis and keeps the other counts as one muted sentence: "참가 확정 기준 · 신청 70명 · 승인 대기 8명 · 대기 명단 4명" ("참가 확정 기준 · 취소 기록 확인 필요 인원 포함 · …" while cancellations need review). The four rows, the roster links and the finished-stage summary are unchanged; the final 입장률 and the report snapshot keep the 신청 기준 definition. `tests/web-event-home-contract.test.cjs` pins both denominators.
+
 ## 기간 분석 확정 구성
 
 Reopened 2026-11-20 (owner: 기간 분석이 다른 화면과 다르게 조잡하고 미완성 같다). The screen (`analysis/PeriodAnalysisWorkspace.tsx`, `PeriodCharts.tsx`, `lib/period-analysis.ts`) now speaks the 운영 현황 board language. Definitions, copy and the table contract (`tests/web-event-overview-range.test.cjs`, `scripts/web-period-analysis-audit.cjs`) are unchanged; only composition moved. This section wins over the one-line description of the analysis screen in 운영 현황 확정 구성.
@@ -551,6 +553,8 @@ Reopened 2026-11-20 (디자인 시스템 적용, C1): the dark stage and three-p
 
 Reopened 2026-11-25: the entry line adds "도착 대기 N" while people are waiting for a name tag.
 
+Reopened 2026-11-29 (owner: 운영 흐름, `tests/web-live-mode-composition.test.cjs` asserts it): acting on an event pins that event as the selected one before its status changes, so closing a quiz leaves the same panel in place with 받은 응답 and makes the next step 「결과 공개 · 정답」 the one primary (다시 열기 stays supporting). The 정답 공개 confirmation carries one optional checkbox, 「행사장 화면에도 정답 표시」, on by default only where `display.set` is allowed; confirming sends `module.reveal` with `showOnScreen` in the same transaction and receipt, so the venue screen moves to the quiz answer scene without a second 출력 적용, and a missing screen setup rolls the reveal back instead of leaving the quiz half-published.
+
 ## 행사 목록 확정 구성
 
 The owner approved this composition on 2026-11-14 (`apps/web/app/console/ConsoleHome.tsx`, mockup B2). Change it only on a new owner decision; a redesign pass on another screen is not one. `tests/web-console-events-composition.test.cjs` ("approved event list design stays locked") guards it.
@@ -671,6 +675,8 @@ Reopened 2026-11-29 (owner: 스태프 흐름 개선 1~3호; `tests/staff-flow-im
 Reopened 2026-11-25 (owner: 참가자가 안내판 QR을 찍는 흐름, A안; `scripts/web-venue-arrival-audit.cjs`). On the wide entry desk the side panel is the waiting list ("기다리는 사람"), and while no result or camera is showing the stage is the next person large with one primary ("건넸어요 · 입장", "승인하고 입장", or "입장 처리" at a desk without name tags), quiet 다시 출력 and 취소 beneath. A handover confirms for 1.6 seconds and moves on. Review cases are amber and print nothing. Name tags print one at a time by themselves (on by default); "휴대폰 연결" shows a QR that opens this desk on a staff phone in line-scan mode, where a scan sends the person to the desk instead of admitting (also a switch in the ⋯ menu).
 
 Reopened 2026-11-25 (owner: 필요한 보완 모두 진행). Below 1024px a desk without name tags shows the same next-person card on the stage and a quiet "기다리는 사람 N명" button above the input tiles, which opens the list as a drawer. A card that changed because another device handled the person keeps its buttons off for 1.5 seconds with one line saying so; namesakes carry one warning line. `scripts/web-venue-arrival-audit.cjs`.
+
+Reopened 2026-11-29 (owner: 운영 흐름; `tests/web-staff-field-composition.test.cjs` asserts it): a 승인 대기 hold on a desk request that may actually approve (AGENCY, or a MANAGER holding `participant.status`) now says 승인이 필요합니다, shows the person's name and company, and adds a secondary 「명단에서 승인」 that opens `/console/events/:id/participants?status=PENDING&q=이름`; the primary stays 「다음 참가자」. The name roster's 승인 대기 row shows 「승인 후 입장」 with the same link for those operators instead of a dead disabled 입장. Plain staff scans keep today's generic card and 「행사 책임자에게 …」 copy, and the server never auto-approves.
 
 ## Product component boundary
 

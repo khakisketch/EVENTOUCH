@@ -143,6 +143,25 @@ test('pending, waitlist and payment refusals wait for a decision, like a status 
   assert.match(work, /‘기다리는 사람’ 목록에서 이 참가자를 선택해 확인하세요\./);
 });
 
+// 2026-11-29 (운영 흐름 3): 승인 대기 보류 카드가 누구인지 말하고, 승인 권한이
+// 있는 데스크 요청에는 명단으로 가는 길을 준다. 자동 승인은 없다.
+test('an admission hold from an approver names the person and links to the roster', () => {
+  assert.match(operations, /async function canApproveParticipants[\s\S]{0,700}?managerWriteAllowed\(membership\.rows\[0\]\.write_permissions, 'participant\.status'\)/u);
+  assert.match(operations, /throw admissionHold\(workspace, person, deskId, status, canApprove\)/u);
+  assert.match(operations, /canApprove = guest \? false : await canApproveParticipants/u);
+  assert.match(work, /function admissionHoldDetails\(value: unknown, code = ""\): \{ waiting: boolean; canApprove: boolean; name: string; company: string; code: string \}/u);
+  assert.match(work, /"승인 대기 중이라 입장 처리하지 않았습니다\."/u);
+  assert.match(work, /result\.admissionHold\?\.canApprove && result\.admissionHold\.name \?/u);
+  assert.match(work, /participants\?status=PENDING&q=\$\{encodeURIComponent\(result\.admissionHold\.name\)\}/u);
+  assert.match(work, /승인이 필요합니다/u);
+  assert.match(work, /명단에서 승인한 뒤 같은 티켓을 다시 찍거나, 명단의 「입장 처리」를 누르세요\./u);
+  // 명단의 승인 대기 줄도 같은 길을 보여 준다(운영자 화면에서만).
+  assert.match(work, /operatorViewer && person\.status === "PENDING"/u);
+  assert.match(work, /participants\?status=PENDING&q=\$\{encodeURIComponent\(person\.name\)\}/u);
+  // Plain staff keeps the generic card: nothing about who is pending leaves the desk that can settle it.
+  assert.match(work, /행사 책임자의 확인이 끝난 뒤 같은 티켓을 다시 처리하세요\./u);
+});
+
 test('an ended login offers signing in again in a new tab and never redirects loaded work', () => {
   assert.match(work, /href=\{loginHrefForLocation\(window\.location\.pathname, window\.location\.search\)\} target="_blank" rel="noreferrer"/);
   const load = work.slice(work.indexOf('async function load('), work.indexOf('const lastCheck') > 0 ? work.indexOf('const lastCheck') : work.indexOf('// A reload keeps only a scoped pointer'));

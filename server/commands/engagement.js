@@ -156,7 +156,16 @@ function revealQuiz(ctx, input) {
   featureEnabled(ctx, 'quiz');
   module.status = 'CLOSED';
   module.revealed = true;
-  return { body: { moduleId: module.id, revealed: true } };
+  // Opt-in stage touch (showOnScreen === true only): the confirmation that
+  // reveals the answer can also put it on the venue screen in the SAME
+  // transaction and receipt. display.set validation runs verbatim, so a
+  // missing screen setup rolls the reveal back instead of leaving the quiz
+  // half-published. The caller only offers this while display.set is allowed.
+  let display = null;
+  if (input.showOnScreen === true) {
+    display = setDisplay({ ...ctx, command: 'display.set' }, { type: 'quiz', moduleId: module.id }).body.display;
+  }
+  return { body: { moduleId: module.id, revealed: true, ...(display ? { display } : {}) } };
 }
 
 function gradeResponse(ctx, input) {

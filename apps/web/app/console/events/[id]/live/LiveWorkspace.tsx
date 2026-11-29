@@ -241,13 +241,22 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   async function runConfirmed(next: LiveConfirm) {
     let ok = false;
     const target = modules.find((module) => module.id === ("moduleId" in next ? next.moduleId : ""));
+    // Pin the panel being acted on before the status changes. Without this the
+    // implicit 「first OPEN」 pick moves to the next running item the moment a
+    // quiz closes, and the follow-up 「결과 공개 · 정답」 disappears from view.
+    if (target) setSelectedId(target.id);
     if (next.kind === "status" && target) {
       ok = await cmd.send({
         command: "module.status", payload: { id: target.id, status: next.to }, label: `“${target.title}” ${next.to === "OPEN" ? "열기" : "마감"}`,
         successMessage: next.to === "OPEN" ? `“${target.title}”을(를) 열었습니다.` : `“${target.title}”을(를) 마감했습니다.`,
       });
     } else if (next.kind === "reveal" && target) {
-      ok = await cmd.send({ command: "module.reveal", payload: { id: target.id }, label: `“${target.title}” 정답 공개`, successMessage: "퀴즈 정답을 공개했습니다." });
+      ok = await cmd.send({
+        command: "module.reveal",
+        payload: { id: target.id, ...(next.showOnScreen ? { showOnScreen: true } : {}) },
+        label: `“${target.title}” 정답 공개`,
+        successMessage: next.showOnScreen ? "퀴즈 정답을 공개하고 행사장 화면에 표시했습니다." : "퀴즈 정답을 공개했습니다.",
+      });
     } else if (next.kind === "draw-run" && target) {
       ok = await cmd.send({ command: "draw.run", payload: { id: target.id, count: next.count }, label: `“${target.title}” 추첨`, successMessage: "추첨을 실행했습니다. 결과를 확인하고 공개하세요." });
     } else if (next.kind === "draw-publish" && target) {

@@ -578,10 +578,32 @@ const ADMISSION_HOLDS = {
   PAYMENT: ['TICKET_PAYMENT_REQUIRED', '결제가 완료되지 않아 입장 처리하지 않았습니다. 행사 책임자에게 결제 확인을 요청하세요.'],
 };
 
-function admissionHold(workspace, person, deskId, kind) {
+function admissionHold(workspace, person, deskId, kind, canApprove = false) {
   const [code, message] = ADMISSION_HOLDS[kind];
   const arrival = openArrivalFor(workspace, person.id);
-  return failure(409, message, undefined, code, { waiting: Boolean(arrival) && String(arrival.deskId) === deskId });
+  // Who is blocked, and who can settle it, goes only to a desk request that
+  // may actually approve (AGENCY, or a MANAGER holding participant.status).
+  // A plain staff scan keeps the generic "ask the event lead" answer.
+  const participant = canApprove
+    ? { name: String(person.name || ''), company: String(person.company || '') }
+    : null;
+  return failure(409, message, undefined, code, {
+    waiting: Boolean(arrival) && String(arrival.deskId) === deskId,
+    ...(participant ? { participant, canApprove: true } : {}),
+  });
+}
+
+// The approval gate is checked before the write, so a PENDING hold can tell
+// its caller who the person is only when that caller could settle it. Read-only;
+// it never grants anything.
+async function canApproveParticipants(client, event, account, role) {
+  if (role === 'AGENCY') return true;
+  if (role !== 'MANAGER') return false;
+  const membership = await client.query(
+    'SELECT write_permissions FROM memberships WHERE account_id = $1 AND event_id = $2 LIMIT 1',
+    [String(account.id), event.id]
+  );
+  return Boolean(membership.rowCount) && managerWriteAllowed(membership.rows[0].write_permissions, 'participant.status');
 }
 
 // One re-entry (owner delegated, 2026-11-26): where the event's no-re-entry rule is the only
@@ -603,7 +625,7 @@ function reentryOverrideReason(value, role) {
 // `trusted`: the person comes from this desk's arrival record, not from a staff selection,
 // so there is no name-and-company confirmation to compare. `reentryReason`: an already
 // authorized one-time re-entry; it lifts the re-entry rule and nothing else.
-function scan(workspace, event, actor, input, assignment, { trusted = false, reentryReason = '' } = {}) {
+function scan(workspace, event, actor, input, assignment, { trusted = false, reentryReason = '', canApprove = false } = {}) {
   requireLive(event, '행사 진행 중에 출입을 처리할 수 있습니다. 매니저에게 진행 단계 확인을 요청하세요.');
   const deskId = clean(input.deskId || input.targetId, 120);
   const desk = list(workspace.desks).find((item) => item && String(item.id) === deskId);
@@ -655,7 +677,7 @@ function scan(workspace, event, actor, input, assignment, { trusted = false, ree
     }
     const status = String(person.status || '').toUpperCase();
     if (action === 'IN' && person.revoked !== true && person.cancelled !== true && (status === 'PENDING' || status === 'WAITLIST')) {
-      throw admissionHold(workspace, person, deskId, status);
+      throw admissionHold(workspace, person, deskId, status, canApprove);
     }
     throw failure(409, '입장 가능한 티켓이 아닙니다. 등록 상태를 확인하세요.');
   }
@@ -1358,7 +1380,8 @@ function createOperationsCommands(database) {
           result = await revokeStaff(client, event, workspace, input);
           break;
         case 'check.scan': {
-          const scanResult = scan(workspace, event, account, input, authorized.assignment);
+          const canApprove = guest ? false : await canApproveParticipants(client, event, account, authorized.role);
+          const scanResult = scan(workspace, event, account, input, authorized.assignment, { canApprove });
           scanResult.row.id = id;
           scanResult.row.at = now;
           workspace.checks.unshift(scanResult.row);

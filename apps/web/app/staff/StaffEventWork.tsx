@@ -221,7 +221,7 @@ type ScanRecordStatus = keyof typeof SCAN_HISTORY_NOTICES;
 type ScanResult =
   | { kind: "idle" }
   | { kind: "ok"; participantId: string; name: string; action: string; reentry: boolean; booth?: string; place: ScanPlace; checkId?: string; correctionChanged?: true; recordStatus?: ScanRecordStatus }
-  | { kind: "failed"; message: string; uncertain: boolean; place: ScanPlace; requestTicket: string; requestTarget?: string; deskRefreshRequired?: boolean; sourceRefreshRequired?: boolean; manualRefreshRequired?: boolean; boothLimitReached?: boolean; alreadyIn?: boolean; alreadyOut?: boolean; alreadyName?: string; alreadyAt?: string; attendanceReviewRequired?: boolean; eligibilityReviewRequired?: boolean; admissionHold?: { waiting: boolean }; signedOut?: boolean };
+  | { kind: "failed"; message: string; uncertain: boolean; place: ScanPlace; requestTicket: string; requestTarget?: string; deskRefreshRequired?: boolean; sourceRefreshRequired?: boolean; manualRefreshRequired?: boolean; boothLimitReached?: boolean; alreadyIn?: boolean; alreadyOut?: boolean; alreadyName?: string; alreadyAt?: string; attendanceReviewRequired?: boolean; eligibilityReviewRequired?: boolean; admissionHold?: { waiting: boolean; canApprove?: boolean; name?: string; company?: string; code?: string }; signedOut?: boolean };
 
 function parseRewardList(value: unknown): DeskReward[] | null {
   if (!Array.isArray(value)) return null;
@@ -267,6 +267,24 @@ function alreadyOutDetails(value: unknown): { alreadyName?: string; alreadyAt?: 
 
 // Refusals that wait for the event lead (ADMISSION_HOLDS in server/commands/operations.js).
 const ADMISSION_HOLD_CODES = ["TICKET_APPROVAL_PENDING", "TICKET_WAITLISTED", "TICKET_PAYMENT_REQUIRED"];
+
+// A hold names the blocked person only when this desk request may approve them
+// (AGENCY, or a MANAGER with participant.status). Plain staff keeps the old
+// generic card, so nothing about who is pending spreads further than the work.
+function admissionHoldDetails(value: unknown, code = ""): { waiting: boolean; canApprove: boolean; name: string; company: string; code: string } {
+  const details = typeof value === "object" && value !== null ? value as { waiting?: unknown; canApprove?: unknown; participant?: unknown } : null;
+  const person = typeof details?.participant === "object" && details.participant !== null
+    ? details.participant as { name?: unknown; company?: unknown }
+    : null;
+  const name = typeof person?.name === "string" ? person.name.trim() : "";
+  return {
+    waiting: details?.waiting === true,
+    canApprove: details?.canApprove === true && name !== "",
+    name,
+    company: typeof person?.company === "string" ? person.company.trim() : "",
+    code,
+  };
+}
 
 function deskFromAddress(): { id: string; direction: DeskDirection | null } {
   const query = new URLSearchParams(window.location.search);
@@ -1461,7 +1479,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           ...(isDesk && res.status === 409 && data?.code === "ALREADY_CHECKED_IN" ? alreadyInDetails(data?.details) : {}),
           alreadyOut,
           ...(alreadyOut ? alreadyOutDetails(data?.details) : {}),
-          ...(admissionHold ? { admissionHold: { waiting: (data?.details as { waiting?: unknown } | undefined)?.waiting === true } } : {}),
+          ...(admissionHold ? { admissionHold: admissionHoldDetails(data?.details, typeof data?.code === "string" ? data.code : "") } : {}),
           signedOut: res.status === 401,
           attendanceReviewRequired,
           eligibilityReviewRequired,
@@ -2084,7 +2102,12 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   ) : null;
   const signedOutLine = signedOut ? <p className={prizeStyles.nextStep}>로그인이 만료됐습니다. {relogin}</p> : null;
   const alreadyDone = result.kind === "failed" && Boolean(result.alreadyIn || result.alreadyOut);
-  const failKicker = boothLimitReached ? "인증 한도 도달" : result.kind === "failed" && result.alreadyOut ? "이미 퇴장했습니다" : result.kind === "failed" && result.alreadyIn ? "이미 입장했습니다" : result.kind === "failed" && result.uncertain ? "처리 결과를 확인하지 못했습니다" : result.kind === "failed" && result.attendanceReviewRequired ? "출입 기록 확인이 필요합니다" : result.kind === "failed" && result.eligibilityReviewRequired ? "참가 상태 확인이 필요합니다" : "처리하지 못했습니다";
+  const failKicker = boothLimitReached ? "인증 한도 도달" : result.kind === "failed" && result.admissionHold?.canApprove ? "승인이 필요합니다" : result.kind === "failed" && result.alreadyOut ? "이미 퇴장했습니다" : result.kind === "failed" && result.alreadyIn ? "이미 입장했습니다" : result.kind === "failed" && result.uncertain ? "처리 결과를 확인하지 못했습니다" : result.kind === "failed" && result.attendanceReviewRequired ? "출입 기록 확인이 필요합니다" : result.kind === "failed" && result.eligibilityReviewRequired ? "참가 상태 확인이 필요합니다" : "처리하지 못했습니다";
+  // 승인 권한이 있는 사람에게는 "행사 책임자에게 요청하세요"가 자기 자신을 가리키므로,
+  // 막힌 이유만 말하고 다음 길은 아래 안내와 버튼이 맡는다.
+  const approverHoldMessage = result.kind === "failed" && result.admissionHold?.canApprove
+    ? result.admissionHold.code === "TICKET_WAITLISTED" ? "대기 명단에 있어 입장 처리하지 않았습니다." : "승인 대기 중이라 입장 처리하지 않았습니다."
+    : null;
   const resultActions = result.kind === "failed" ? (
     <div className={prizeStyles.nextActions}>
             {relogin}
@@ -2111,9 +2134,16 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 {refreshing ? "부스 상태 확인 중" : "부스 상태 다시 확인"}
               </ProductButton>
             ) : boothLimitReached || result.attendanceReviewRequired || result.eligibilityReviewRequired ? (
-              <ProductButton type="button" ref={retryFailedRef} className="button button-primary" disabled={writeLocked} onClick={prepareNextParticipant}>
-                다음 참가자
-              </ProductButton>
+              <>
+                {result.admissionHold?.canApprove && result.admissionHold.name ? (
+                  <ProductLink variant="secondary" href={`/console/events/${encodeURIComponent(activeScope.eventId)}/participants?status=PENDING&q=${encodeURIComponent(result.admissionHold.name)}`}>
+                    명단에서 승인
+                  </ProductLink>
+                ) : null}
+                <ProductButton type="button" ref={retryFailedRef} className="button button-primary" disabled={writeLocked} onClick={prepareNextParticipant}>
+                  다음 참가자
+                </ProductButton>
+              </>
             ) : !result.uncertain ? <ProductButton type="button" ref={retryFailedRef} className="button button-primary" disabled={writeLocked} onClick={retryFailedScan}>
               확인
             </ProductButton> : (
@@ -2871,7 +2901,11 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               <span className={prizeStyles.badge} data-tone={stageTone} aria-hidden="true">{stageTone === "info" ? <InfoIcon /> : stageTone === "bad" ? <XIcon /> : <BangIcon />}</span>
               <h2 className={prizeStyles.kicker}>{failKicker}</h2>
               {alreadyDone && result.alreadyName ? <p className={prizeStyles.bigName}>{result.alreadyName}</p> : null}
-              <p className={`${boothLimitReached || alreadyDone ? "scan-result notice" : "scan-result scan-failure"} ${alreadyDone && result.alreadyName ? prizeStyles.quietMessage : prizeStyles.bigMessage}`} role={boothLimitReached || alreadyDone ? "status" : "alert"}>{result.message}</p>
+              {result.kind === "failed" && result.admissionHold?.name ? <p className={prizeStyles.bigName}>{result.admissionHold.name}</p> : null}
+              {result.kind === "failed" && result.admissionHold?.name ? (
+                <p className={prizeStyles.subLine}>{result.admissionHold.company || "소속 미입력"}</p>
+              ) : null}
+              <p className={`${boothLimitReached || alreadyDone ? "scan-result notice" : "scan-result scan-failure"} ${alreadyDone && result.alreadyName ? prizeStyles.quietMessage : prizeStyles.bigMessage}`} role={boothLimitReached || alreadyDone ? "status" : "alert"}>{approverHoldMessage ?? result.message}</p>
               {alreadyDone && (result.alreadyName || result.alreadyAt) ? (
                 <p className={prizeStyles.subLine}>{[affiliationOf(alreadyPerson), result.alreadyAt ? result.alreadyOut ? `${formatCheckTime(result.alreadyAt)} 퇴장` : `${formatCheckTime(result.alreadyAt)} 입장` : ""].filter(Boolean).join(" · ")}</p>
               ) : null}
@@ -2899,7 +2933,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               : result.attendanceReviewRequired
               ? "현장 책임자가 참가자와 최근 출입 기록을 확인한 뒤 처리해 주세요."
               : result.admissionHold
-              ? result.admissionHold.waiting
+              ? result.admissionHold.canApprove
+                ? "명단에서 승인한 뒤 같은 티켓을 다시 찍거나, 명단의 「입장 처리」를 누르세요."
+                : result.admissionHold.waiting
                 ? arrivalsOn ? "‘기다리는 사람’ 목록에서 이 참가자를 선택해 확인하세요." : "접수 노트북의 ‘기다리는 사람’ 목록에도 있습니다. 행사 책임자에게 알려 주세요."
                 : "행사 책임자의 확인이 끝난 뒤 같은 티켓을 다시 처리하세요."
               : result.eligibilityReviewRequired
@@ -3162,9 +3198,18 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                         </span>
                         {needsAssistance ? <span className={prizeStyles.manualWarning}>{ambiguous ? "같은 이름·소속이 있습니다." : "소속 정보가 없습니다."} 책임자에게 확인하세요.</span> : null}
                       </div>
-                      <ProductButton type="button" variant="secondary" disabled={!ready || writeLocked || submitting || manualRefreshRequired || needsAssistance || person.status !== "APPROVED"}
-                        aria-label={`${person.name} ${person.company || "소속 미입력"} ${isExitDesk ? "퇴장" : "입장"} 처리`}
-                        onClick={() => void submitTicket("", false, person)}>{isExitDesk ? "퇴장" : "입장"}</ProductButton>
+                      {operatorViewer && person.status === "PENDING" ? (
+                        <span className={prizeStyles.manualNext}>
+                          <small className={prizeStyles.manualCompany}>승인 후 입장</small>
+                          <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(activeScope.eventId)}/participants?status=PENDING&q=${encodeURIComponent(person.name)}`}>
+                            명단에서 승인
+                          </ProductLink>
+                        </span>
+                      ) : (
+                        <ProductButton type="button" variant="secondary" disabled={!ready || writeLocked || submitting || manualRefreshRequired || needsAssistance || person.status !== "APPROVED"}
+                          aria-label={`${person.name} ${person.company || "소속 미입력"} ${isExitDesk ? "퇴장" : "입장"} 처리`}
+                          onClick={() => void submitTicket("", false, person)}>{isExitDesk ? "퇴장" : "입장"}</ProductButton>
+                      )}
                     </li>;
                   })}
                 </ul>

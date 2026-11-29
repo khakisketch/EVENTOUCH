@@ -45,6 +45,6 @@
   "staff/StaffHub.tsx": 2,
   "ui/NameTagPrint.tsx": 2,
   "ui/OperatorReceiptRecovery.tsx": 6,
-  "console/events/[id]/live/LivePanes.tsx": 5,
+  "console/events/[id]/live/LivePanes.tsx": 4,
   "console/events/[id]/live/LiveWorkspace.tsx": 2
 }

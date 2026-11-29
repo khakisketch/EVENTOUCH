@@ -18,7 +18,7 @@ import styles from "./live.module.css";
 
 export type LiveConfirm =
   | { kind: "status"; moduleId: string; to: "OPEN" | "CLOSED" }
-  | { kind: "reveal"; moduleId: string }
+  | { kind: "reveal"; moduleId: string; showOnScreen: boolean }
   | { kind: "draw-run"; moduleId: string; count: number }
   | { kind: "draw-publish"; moduleId: string; drawId: string }
   | { kind: "program-run"; programId: string; count: number; toStage: boolean };
@@ -181,7 +181,7 @@ export function LiveStagePane(props: {
     if (next.kind === "status") return next.to === "OPEN"
       ? `“${module?.title}”을(를) 열까요? 참가자가 바로 참여할 수 있습니다.`
       : `“${module?.title}”을(를) 마감할까요? 마감하면 참가자가 더 이상 참여할 수 없습니다.`;
-    if (next.kind === "reveal") return `“${module?.title}” 퀴즈 정답을 공개할까요? 공개하면 콘텐츠가 종료됩니다.`;
+    if (next.kind === "reveal") return `“${module?.title}” 퀴즈 정답을 공개할까요? 공개하면 콘텐츠가 종료됩니다.${next.showOnScreen ? " 행사장 화면도 정답 장면으로 바뀝니다." : ""}`;
     if (next.kind === "draw-run") return `“${module?.title}” 추첨을 ${next.count}명으로 실행할까요? 이미 당첨된 참가자는 제외됩니다.`;
     if (next.kind === "draw-publish") {
       const names = module?.pendingDrawNames.slice(0, 3).join(", ") || "없음";
@@ -200,7 +200,20 @@ export function LiveStagePane(props: {
     : next.kind === "reveal" || next.kind === "draw-publish" ? "공개한다" : "실행한다";
 
   const confirmBox = (next: LiveConfirm | null, scope: (value: LiveConfirm) => boolean) => next && scope(next) ? (
-    <ConsoleConfirm summary={summary(next)} confirmLabel={confirmLabel(next)} busy={props.busy} onConfirm={() => props.onRun(next)} onCancel={() => props.onConfirm(null)} />
+    <ConsoleConfirm
+      summary={summary(next)}
+      detail={next.kind === "reveal" && props.screenOn && props.canDisplay ? (
+        <label className={styles.confirmOption}>
+          <input type="checkbox" checked={next.showOnScreen} disabled={props.busy}
+            onChange={(event) => props.onConfirm({ ...next, showOnScreen: event.target.checked })} />
+          <span>행사장 화면에도 정답 표시</span>
+        </label>
+      ) : null}
+      confirmLabel={confirmLabel(next)}
+      busy={props.busy}
+      onConfirm={() => props.onRun(next)}
+      onCancel={() => props.onConfirm(null)}
+    />
   ) : null;
 
   const programs = model.drawPrograms;
@@ -257,7 +270,7 @@ export function LiveStagePane(props: {
                 </ProductButton>
               )}
               {type === "quiz" && selected.published && !selected.revealed && (selected.status === "OPEN" || selected.status === "CLOSED") ? (
-                <ProductButton type="button" variant="secondary" size="lg" disabled={locked} onClick={() => props.onConfirm({ kind: "reveal", moduleId: selected.id })}>결과 공개 · 정답</ProductButton>
+                <ProductButton type="button" variant={selected.status === "CLOSED" ? "primary" : "secondary"} size="lg" disabled={locked} onClick={() => props.onConfirm({ kind: "reveal", moduleId: selected.id, showOnScreen: screenOn && props.canDisplay })}>결과 공개 · 정답</ProductButton>
               ) : null}
               {(type === "poll" || type === "qa") && selected.published && props.canDisplay && screenOn ? (
                 <ProductButton type="button" variant="secondary" size="lg" disabled={locked || selectedPicked || (type === "qa" && model.displayOptions.approvedQuestions === 0)} title={selectedPicked ? "이미 행사장 화면에 나가고 있습니다" : type === "qa" && model.displayOptions.approvedQuestions === 0 ? "승인된 질문이 있어야 화면에 표시할 수 있습니다" : undefined} onClick={() => props.onShowResults(selected)}>

@@ -86,6 +86,10 @@
 .empty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); color: var(--room-muted); font-size: var(--text-sm); }
 .hintLine { color: var(--room-muted); font-size: var(--text-sm); }
 .hintLine:empty { display: none; }
+/* Confirmation option (행사장 화면에도 정답 표시): sits on the light confirm
+   panel with the summary, so it uses the product ink, not the room ink. */
+.confirmOption { display: flex; align-items: center; gap: var(--s2); min-block-size: var(--control-min-size); color: var(--ink); font-size: var(--text-sm); cursor: pointer; }
+.confirmOption input { inline-size: 20px; block-size: 20px; margin: 0; }
 .rowHead { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .divider { height: 1px; background: var(--room-line); }
 .block { display: grid; gap: var(--s3); align-content: start; min-width: 0; }

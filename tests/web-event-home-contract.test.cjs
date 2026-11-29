@@ -75,9 +75,22 @@ test('event-home-leads-with-action-and-keeps-stage-metrics-and-optional-design-c
 test('event-home-entry-rate-matches-the-report-definition', () => {
   assert.match(overview, /records\(workspace\.participants\)\.filter\(\s*\(person\) => String\(person\.status \|\| ""\)\.toUpperCase\(\) !== "CANCELLED"\s*\)/);
   assert.match(overview, /const everIn = participantRows\.filter\(\(person\) => person\.everIn === true\)\.length/);
+  // 완료 요약과 보고서는 신청 기준을 유지한다(보고서 계약).
   assert.match(overview, /entryRate: registered \? Math\.round\(\(everIn \/ registered\) \* 100\) : 0/);
   assert.match(overview, /"취소 제외"\} 등록 대비/);
   assert.doesNotMatch(overview, /승인된 참가자[^\n]*입장률/);
+});
+
+test('event-home-live-board-uses-the-field-mode-denominator', () => {
+  // 2026-11-29 선택 A: 진행 중 카드는 현장 모드와 같은 참가 확정 분모를 쓴다.
+  assert.match(overview, /const everInApproved = approved\.filter\(\(person\) => person\.everIn === true\)\.length/);
+  assert.match(overview, /const liveEntryRate = overview\.approved \? Math\.round\(\(overview\.everInApproved \/ overview\.approved\) \* 100\) : 0/);
+  const liveBoard = between(overview, 'const liveBoard = live ? (', 'const boardStage = preparing || live;');
+  assert.match(liveBoard, /<strong>\{overview\.everInApproved\}<span>명<\/span><\/strong>/);
+  assert.match(liveBoard, /\/ 참가 확정 \{overview\.approved\}명/u);
+  assert.match(liveBoard, /입장 진행 \$\{overview\.everInApproved\}\/\$\{overview\.approved\}명, 참가 확정 대비 \$\{liveEntryRate\}%/u);
+  assert.match(overview, /const liveEntryBasis = \([\s\S]{0,320}?참가 확정 기준[\s\S]{0,160}?신청 \{overview\.registered\}명 · 승인 대기 \{overview\.pendingApproval\}명 · 대기 명단 \{overview\.waitlist\}명/u,
+    'the live basis line keeps 신청 · 승인 대기 · 대기 명단 as supporting counts');
 });
 
 test('event-home-refresh-stamps-a-successful-read-and-wakes-the-shell', () => {
