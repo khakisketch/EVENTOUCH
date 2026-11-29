@@ -16,7 +16,7 @@ npm start
 
 ## 검증
 
-직렬 DB 통합 테스트에는 별도의 loopback 테스트 데이터베이스를 `EVENTOUCH_TEST_DATABASE_URL`로 지정합니다. 누락된 DB 설정은 통과로 보지 않습니다. 브라우저 감사에는 빌드와 Chromium이 필요합니다. `npm run`으로 현재 제공하는 검증 명령을 확인하고, 결과는 해당 테스트·CI 실행 기록에서 확인하세요.
+직렬 DB 통합 테스트에는 별도의 loopback 테스트 데이터베이스를 `EVENTOUCH_TEST_DATABASE_URL`로 지정합니다. 누락된 DB 설정은 통과로 보지 않습니다(DB 테스트는 건너뛰거나 실패하고, `npm test`는 건너뜀이 있으면 실패로 끝납니다). 브라우저 감사에는 빌드와 Chromium이 필요합니다. `npm run`으로 현재 제공하는 검증 명령을 확인하고, 결과는 해당 테스트·CI 실행 기록에서 확인하세요.
 
 자동 검증은 실기기·Safari·스크린리더 실청취·실발송·고객 수용·운영 배포를 입증하지 않습니다. 실기기 확인에는 [확인 목록](scripts/device-checklist.md)을 사용하고, 운영 수용 기록은 `ops/acceptance.example.json`을 기준으로 저장소 밖에 작성합니다.
 

@@ -8,7 +8,7 @@ const vm = require('node:vm');
 
 // Exercise the actual production entry's HTTP boundary without booting Next
 // for every unit test. Real Next/Compose forwarding is verified separately.
-async function boundary({ handler = async () => {}, env = {} } = {}) {
+async function boundary({ handler = async () => {}, env = {}, stderr = { write() {} } } = {}) {
   let onRequest;
   let listener;
   const exits = [];
@@ -26,7 +26,7 @@ async function boundary({ handler = async () => {}, env = {} } = {}) {
       if (name === './lib/client-address.mts') return require('../apps/web/lib/client-address.mts');
       throw new Error(`unexpected dependency: ${name}`);
     },
-    process: { env, stdout: { write() {} }, stderr: { write() {} }, exit(code) { exits.push(code); }, on() {} },
+    process: { env, stdout: { write() {} }, stderr, exit(code) { exits.push(code); }, on() {} },
     setTimeout,
   }, { filename: 'web-server.cjs' });
   await new Promise(resolve => setImmediate(resolve));
@@ -60,6 +60,16 @@ test('web boundary accepts client addresses only from trusted ingress peers', as
     await onRequest({ headers: { 'x-forwarded-for': forwarded }, socket: { remoteAddress } }, {});
   }
   assert.deepEqual(seen, ['203.0.113.8', '10.89.231.21', '10.89.231.20', '10.89.231.20']);
+});
+
+test('web boundary warns once at startup when no trusted ingress is configured', async () => {
+  const warnings = [];
+  const run = env => boundary({ env, stderr: { write: text => warnings.push(text) } });
+  await run({});
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /EVENTOUCH_WEB_TRUSTED_PROXIES/);
+  await run({ EVENTOUCH_WEB_TRUSTED_PROXIES: '10.89.231.20' });
+  assert.equal(warnings.length, 1);
 });
 
 test('invalid web ingress trust configuration refuses to start', async () => {

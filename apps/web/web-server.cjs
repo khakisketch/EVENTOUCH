@@ -47,6 +47,9 @@ app
     });
     server.listen(port, hostname, () => {
       process.stdout.write(`[eventouch-web] ready on ${hostname}:${port}\n`);
+      if (!ingress?.trim()) {
+        process.stderr.write('[eventouch-web] warning: EVENTOUCH_WEB_TRUSTED_PROXIES is empty. Behind an HTTPS ingress or reverse proxy every attendee shares one address and the per-address entry limit can block others; set it to the ingress address (docs/DEPLOY.md).\n');
+      }
     });
     const shutdown = (signal) => {
       server.close(() => process.exit(0));

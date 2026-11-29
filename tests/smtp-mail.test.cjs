@@ -42,7 +42,7 @@ test('SMTP requires verified TLS, one recipient, bounded timeouts and no data lo
 
 test('verified TLS SMTP accepts mail, and the real account API verifies and recovers exactly once', async () => {
   const { databaseUrl, startApiHarness, insertAccount, sessionCookie, requestJson, LEGACY_ORG } = require('./helpers/postgres-api-server.cjs');
-  assert.ok(databaseUrl, 'isolated test database is required');
+  assert.ok(databaseUrl, 'set EVENTOUCH_TEST_DATABASE_URL to an isolated PostgreSQL test database');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eventouch-smtp-'));
   const keyFile = path.join(dir, 'key.pem'), certFile = path.join(dir, 'cert.pem');
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyFile, '-out', certFile, '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], { stdio: 'ignore' });

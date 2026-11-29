@@ -93,6 +93,17 @@ test('an-unconfigured-provider-reports-not-configured-and-sends-nothing', async 
   assert.equal(mock.requests.length, 0, 'nothing left the server');
 });
 
+test('mock-flags-for-sms-verification-and-mail-never-make-campaign-messaging-look-live', async () => {
+  // Campaign messaging has no mock mode: without a provider it is
+  // NOT_CONFIGURED (recorded as NEEDS_CONNECTION), never delivered.
+  const env = { EVENTOUCH_SMS_MOCK: '1', EVENTOUCH_MAIL_MOCK: '1' };
+  assert.equal(messagingState(env).connected, false);
+  assert.equal(require('../server/messaging').activeMessagingState(env).connected, false);
+  const result = await require('../server/messaging').activeProvider(env).send({ channel: 'SMS', to: '010-1234-5678', text: 'hi' });
+  assert.equal(result.delivered, false);
+  assert.equal(result.reason, 'NOT_CONFIGURED');
+});
+
 test('a-configured-provider-posts-the-normalised-body-with-its-token', async () => {
   resetMock();
   const provider = createMessagingProvider(providerConfig({
