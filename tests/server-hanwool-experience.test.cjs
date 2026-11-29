@@ -1682,15 +1682,19 @@ test('roulette-explicit-noReward-spins-without-reward-entitlement', async () => 
   assert.equal(named.json.rouletteConfig.prizes[0].noReward, undefined);
 
   // An explicit noReward slot is selectable and openable like any prize.
-  assert.equal((await operator(event, 'roulette.config.save', {
+  // Structural edits before the first spin are stored (the identity freeze
+  // starts with results); the reviewed save below re-saves the reviewed shape.
+  const added = await operator(event, 'roulette.config.save', {
     status: 'OPEN',
     prizes: [
       { id: named.json.rouletteConfig.prizes[0].id, label: '꽝', quantity: null, weight: 1, noReward: true },
       { label: '참가상', quantity: null, weight: 1 },
     ],
-  })).status, 400); // structural add is refused only after spins; before spins it is stored below
+  });
+  assert.equal(added.status, 200, JSON.stringify(added.json));
+  assert.equal(added.json.rouletteConfig.prizes.find((prize) => prize.label === '꽝').noReward, true);
   const configured = await operator(event, 'roulette.config.save-reviewed', {
-    expectedVersion: named.json.rouletteConfigVersion,
+    expectedVersion: added.json.rouletteConfigVersion,
     status: 'OPEN',
     prizes: [{ id: 'blank', label: '꽝', quantity: null, weight: 1, noReward: true }],
   });
@@ -1728,9 +1732,9 @@ test('roulette-explicit-noReward-spins-without-reward-entitlement', async () => 
   assert.ok(view.json.workspace.rouletteView.prizes.some((prize) => prize.id === 'blank' && prize.noReward === true));
 
   // The flag locks with identity after the first spin: toggling it is refused.
+  // (An explicit false is required: omitting the flag keeps the stored value.)
   const current = (await readWorkspace(event.id)).rouletteConfig.prizes;
   const flipped = current.map((prize) => ({ ...prize, noReward: false }));
-  delete flipped[0].noReward;
   assert.equal((await operator(event, 'roulette.config.save', { prizes: flipped })).status, 409);
 
   // A non-boolean flag is rejected and quantity:null stays unlimited.
