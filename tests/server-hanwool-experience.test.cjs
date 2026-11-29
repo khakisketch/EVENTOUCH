@@ -2255,3 +2255,66 @@ test('draw-program-status-only-saves-default-to-stored-config', async () => {
   const stored = await readWorkspace(event.id);
   assert.deepEqual(stored.display, touch.json.display);
 });
+test('an-absent-winner-leaves-the-draw-and-frees-one-seat', async () => {
+  const event = await createFixture({ features: ['draw', 'screen'] });
+  const people = [person(event.id, 'W1'), person(event.id, 'W2'), person(event.id, 'W3')];
+  const ws = await readWorkspace(event.id);
+  ws.participants = people;
+  await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  const module = await seedDrawModule(event);
+  const saved = await operator(event, 'draw.program.save', {
+    name: '무대 추첨', quota: 2, moduleId: module.id, status: 'OPEN',
+  });
+  assert.equal(saved.status, 200);
+  const programId = saved.json.program.id;
+  const run = await operator(event, 'draw.program.run', { id: programId, count: 2 });
+  assert.equal(run.status, 200, JSON.stringify(run.json));
+  assert.equal(run.json.program.status, 'CLOSED', 'quota completion closes the program');
+  const [firstId, secondId] = run.json.winners.map((winner) => winner.id);
+  const revision = run.json.program.revision;
+
+  // A stale card cannot cancel the wrong winner.
+  const stale = await operator(event, 'draw.program.cancel-winner', { id: programId, winnerIndex: 1, expectedRevision: revision - 1 });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.json.code, 'DRAW_PROGRAM_CHANGED');
+
+  // Cancel the second winner: the row stays struck, the seat frees, the
+  // linked reward cancels, and the program runs again on its own.
+  const cancelled = await operator(event, 'draw.program.cancel-winner', { id: programId, winnerIndex: 1, expectedRevision: revision });
+  assert.equal(cancelled.status, 200, JSON.stringify(cancelled.json));
+  assert.equal(cancelled.json.winnerIndex, 1);
+  assert.equal(cancelled.json.remaining, 1);
+  assert.equal(cancelled.json.program.revision, revision + 1);
+  assert.equal(cancelled.json.program.status, 'OPEN', 'an automatic completion reopens for the freed seat');
+  const stored = await readWorkspace(event.id);
+  const slot = stored.drawPrograms.find((p) => p.id === programId);
+  assert.equal(slot.winners.length, 2, 'the row is struck, never deleted');
+  assert.ok(slot.winners[1].cancelled && slot.winners[1].cancelled.reason === 'ABSENT');
+  const linked = stored.rewards.find((item) => item.source && item.source.kind === 'draw' && String(item.source.programId) === programId && Number(item.source.winnerIndex) === 1);
+  assert.equal(linked.status, 'CANCELLED');
+  // The venue screen and phones read the mirror, not the slots.
+  const mirrored = stored.modules.find((item) => item.id === module.id).drawHistory[0].winners;
+  assert.equal(mirrored.length, 2);
+  assert.ok(mirrored[1].cancelled, 'the same winner is void in the mirror');
+  const projected = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace.modules.find((item) => item.id === module.id);
+  assert.equal(projected.drawHistory[0].winners.length, 1, 'stage and phones show who can still collect');
+  assert.equal(projected.drawHistory[0].winners[0].name, stored.drawPrograms.find((p) => p.id === programId).winners[0].name);
+
+  // Redraw: the cancelled winner stays out of the pool, the active winner
+  // stays out by the overlap rule, so only the third person can come up.
+  const redraw = await operator(event, 'draw.program.run', { id: programId, count: 1, expectedRevision: revision + 1 });
+  assert.equal(redraw.status, 200, JSON.stringify(redraw.json));
+  assert.ok(![firstId, secondId].includes(redraw.json.winners[0].id), 'cancelled and active winners are both excluded');
+  assert.equal(redraw.json.remaining, 0);
+  assert.equal(redraw.json.program.status, 'CLOSED');
+
+  // A collected prize blocks the cancel: the goods are gone.
+  const received = await readWorkspace(event.id);
+  const firstReward = received.rewards.find((item) => item.source && item.source.kind === 'draw' && String(item.source.programId) === programId && Number(item.source.winnerIndex) === 0);
+  firstReward.status = 'RECEIVED';
+  await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(received)]);
+  const blocked = await operator(event, 'draw.program.cancel-winner', { id: programId, winnerIndex: 0, expectedRevision: redraw.json.program.revision });
+  assert.equal(blocked.status, 409, JSON.stringify(blocked.json));
+  const kept = await readWorkspace(event.id);
+  assert.equal(kept.drawPrograms.find((p) => p.id === programId).winners[0].cancelled, undefined);
+});
