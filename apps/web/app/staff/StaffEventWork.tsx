@@ -306,6 +306,11 @@ function identityKey(person: Pick<DeskParticipant, "name" | "company">): string 
   return `${person.name.trim().toLowerCase()}\u0000${person.company.trim().toLowerCase()}`;
 }
 
+// The browser cannot tell whether a printer is attached, so automatic printing starts off and
+// only a staff member who turned it on on this computer keeps it on.
+const AUTO_PRINT_OFF_HINT = "명찰 프린터가 연결된 컴퓨터에서만 켜세요.";
+const AUTO_PRINT_ON_HINT = "이 컴퓨터의 기본 프린터로 바로 보냅니다. 프린터가 없으면 끄세요.";
+
 async function readNameTagIdentity(eventId: string, participantId: string, confirmedName: string,
   checkId: string | undefined, context: string, signal: AbortSignal): Promise<NameTagIdentity> {
   const unavailable = "최신 참가자 정보를 확인하지 못했습니다. 연결과 업무 권한을 확인한 뒤 다시 시도하세요.";
@@ -2951,9 +2956,10 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           {!isExitDesk && selectedDesk?.nametag !== false ? (
             <div className={prizeStyles.sidePrint}>
               <label className={prizeStyles.sideToggle}>
-                <input type="checkbox" checked={autoPrint} onChange={(event) => { setAutoPrint(event.target.checked); saveNameTagPreference({ auto: event.target.checked }); }} />
+                <input type="checkbox" checked={autoPrint} aria-describedby="nametag-auto-hint" onChange={(event) => { setAutoPrint(event.target.checked); saveNameTagPreference({ auto: event.target.checked }); }} />
                 <span>명찰 자동 인쇄</span>
               </label>
+              <p id="nametag-auto-hint" className={prizeStyles.sideHint}>{autoPrint ? AUTO_PRINT_ON_HINT : AUTO_PRINT_OFF_HINT}</p>
               <label className={prizeStyles.sidePaper}>
                 <span>명찰 용지</span>
                 <select value={paper} onChange={(event) => { const next = event.target.value as NameTagPaper; setPaper(next); saveNameTagPreference({ paper: next }); }}>
@@ -3035,9 +3041,12 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={() => setSheet("more")}>더 보기</ProductButton>
           {!isExitDesk && selectedDesk && selectedDesk.nametag !== false ? (
             <label className={prizeStyles.barToggle}>
-              <input type="checkbox" checked={autoPrint} onChange={(event) => { setAutoPrint(event.target.checked); saveNameTagPreference({ auto: event.target.checked }); }} />
+              <input type="checkbox" checked={autoPrint} aria-describedby="nametag-auto-hint-bar" onChange={(event) => { setAutoPrint(event.target.checked); saveNameTagPreference({ auto: event.target.checked }); }} />
               <span>명찰 자동 인쇄</span>
             </label>
+          ) : null}
+          {!isExitDesk && selectedDesk && selectedDesk.nametag !== false ? (
+            <p id="nametag-auto-hint-bar" className={prizeStyles.barHint}>{autoPrint ? AUTO_PRINT_ON_HINT : AUTO_PRINT_OFF_HINT}</p>
           ) : null}
         </div>
       ) : null}

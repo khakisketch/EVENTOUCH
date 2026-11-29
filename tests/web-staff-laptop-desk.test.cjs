@@ -109,3 +109,24 @@ test("the desk screen: scanner without focus, result held on wide screens, auto 
   assert.match(work, /\{!deskCameraTile && !cameraMounted && cameraOffered \? \(\s*<ProductButton/u);
   assert.doesNotMatch(work, /sessionStorage|localStorage/u, "the field screen keeps nothing in device storage");
 });
+
+test("automatic name tag printing starts off and only a saved choice turns it on", () => {
+  const source = read("apps/web/app/ui/NameTagPrint.tsx");
+  const start = source.indexOf("export function readNameTagPreferences");
+  const body = source.slice(start, source.indexOf("export function saveNameTagPreference"));
+  const js = ts.transpileModule(`const PAPER = { a4: 1, label: 2 }; const PAPER_PREFERENCE = "p"; const AUTO_PREFERENCE = "a";
+    function isPaper(value) { return value !== null && Object.hasOwn(PAPER, value); }\n${body.replace("export function", "function")}\nexports.read = readNameTagPreferences;`,
+  { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+  const readWith = (stored) => {
+    const sandbox = { exports: {}, window: { localStorage: { getItem: (key) => stored[key] ?? null } } };
+    vm.runInNewContext(js, sandbox);
+    return sandbox.exports.read().auto;
+  };
+  assert.equal(readWith({}), false, "no printer is assumed on a computer that never chose");
+  assert.equal(readWith({ a: "off" }), false);
+  assert.equal(readWith({ a: "on" }), true, "a saved choice is respected");
+  const work = read("apps/web/app/staff/StaffEventWork.tsx");
+  assert.match(work, /AUTO_PRINT_OFF_HINT = "명찰 프린터가 연결된 컴퓨터에서만 켜세요\."/u);
+  assert.match(work, /AUTO_PRINT_ON_HINT = "[^"]*프린터가 없으면 끄세요\."/u, "a line says why it must be off without a printer");
+  assert.equal((work.match(/aria-describedby="nametag-auto-hint(-bar)?"/gu) ?? []).length, 2, "both toggles point at the hint");
+});
