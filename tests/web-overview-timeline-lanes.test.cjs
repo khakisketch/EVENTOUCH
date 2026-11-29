@@ -115,9 +115,13 @@ test('markup contract: reading order, label, live region, no focusable blocks, 3
   assert.match(tsx, /\.sort\(\(a, b\) => \(minutes\(a\.start\) as number\) - \(minutes\(b\.start\) as number\)/u);
   assert.match(tsx, /detail\.map\(\(row\) => \(\{ id: row\.program\.id/u);
   // only "what is running" is live; the minutes left sit outside the live region
-  assert.match(tsx, /<span aria-live="polite">\{runningAll\.map\(\(program\) => program\.title\)\.join\(" · "\)\}<\/span>/u);
-  assert.match(tsx, /`진행 중 \$\{runningAll\.length\}개`/u);
-  assert.doesNotMatch(tsx, /<p className=\{styles\.nowLine\} aria-live/u);
+  assert.match(tsx, /<span aria-live="polite">\{summary\.titles\.join\(" · "\)\}<\/span>/u);
+  assert.match(tsx, /`진행 중 \$\{summary\.titles\.length\}개`/u);
+  assert.doesNotMatch(tsx, /nowLine\} aria-live/u);
+  // the current/next line moved to the section head (one copy, not under the bars)
+  assert.equal((tsx.match(/styles\.nowLine/g) || []).length, 2, 'running and next variants only');
+  assert.doesNotMatch(tsx.slice(tsx.indexOf('export default function OverviewTimeline')), /nowLine/u);
+  assert.match(css, /\.nowLine\s*\{[^}]*overflow-wrap:\s*anywhere/u);
   // running state is text plus shape, not colour alone
   assert.match(tsx, /`진행 중 · \$\{end - nowMinute\}분 남음`/u);
   assert.match(css, /\.block\[data-status="current"\][^}]*box-shadow/u);
@@ -131,4 +135,34 @@ test('markup contract: reading order, label, live region, no focusable blocks, 3
   const phone = css.slice(css.indexOf('@media (max-width: 640px)'));
   assert.match(phone, /\.block \.cap, \.block\[data-slim="left"\] \.cap \{ position: static;/u, 'phones read the caption inline');
   assert.match(phone, /overflow-wrap: anywhere/u);
+});
+
+// 운영 현황 첫 화면 (2026-11-29): 현재·다음 한 줄이 일정 제목 행으로 올라온다. 상태 선택은 예전 그대로.
+function loadTimeline() {
+  const code = ts.transpileModule(read('OverviewTimeline.tsx'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  const exports = {};
+  const stubs = { react: { useEffect() {}, useRef() { return { current: null }; }, useState(v) { return [v, () => {}]; } }, 'react/jsx-runtime': {}, './overview-timeline-lanes': { layoutLanes() {}, MIN_BLOCK_PERCENT: 1, TRACK_PX: 1 }, './overview-timeline.module.css': {} };
+  vm.runInNewContext(code, { exports, require: (name) => stubs[name], Math, Date, Intl, Number, RegExp, Set }, { filename: 'OverviewTimeline.tsx' });
+  return exports;
+}
+const { timelineNow } = loadTimeline();
+const prog = (id, title, date, start, end, place = '') => ({ id, title, date, start, end, place });
+const clockAt = (hhmm, date = '2026-11-29') => new Date(`${date}T${hhmm}:00`);
+
+test('timelineNow: running today wins, lists concurrent sessions with minutes left', () => {
+  const programs = [prog('a', '기조연설', '2026-11-29', '10:00', '11:00', '대강당'), prog('b', '분과 세션', '2026-11-29', '10:30', '11:30'), prog('c', '오찬', '2026-11-29', '12:00', '13:00')];
+  assert.deepEqual({ ...timelineNow(programs, '2026-11-29', clockAt('10:15')) }, { kind: 'running', titles: ['기조연설'], detail: '대강당 · 45분 남음' });
+  const both = timelineNow(programs, '2026-11-29', clockAt('10:40'));
+  assert.deepEqual([...both.titles], ['기조연설', '분과 세션']);
+  assert.equal(both.detail, '남은 시간 20분 · 50분');
+});
+
+test('timelineNow: between sessions shows the next one; later event day names the day; finished or untimed shows nothing', () => {
+  const programs = [prog('a', '개회식', '2026-11-29', '09:00', '10:00'), prog('b', '오찬', '2026-11-29', '12:00', '13:00', '로비'), prog('u', '미정 세션', '2026-11-29', '', '')];
+  assert.deepEqual({ ...timelineNow(programs, '2026-11-29', clockAt('10:30')) }, { kind: 'next', title: '오찬', detail: '오늘 12:00 · 로비' });
+  assert.equal(timelineNow(programs, '2026-11-29', clockAt('14:00')), null, 'all done: no invented schedule');
+  assert.equal(timelineNow([prog('u', '미정', '2026-11-29', '', '')], '2026-11-29', clockAt('10:00')), null);
+  assert.equal(timelineNow([], '2026-11-29', clockAt('10:00')), null, 'no data: nothing shown');
+  const future = [prog('a', '개회식', '2026-12-02', '09:00', '10:00')];
+  assert.deepEqual({ ...timelineNow(future, '2026-12-02', clockAt('10:00')) }, { kind: 'next', title: '개회식', detail: '12.2 09:00' });
 });

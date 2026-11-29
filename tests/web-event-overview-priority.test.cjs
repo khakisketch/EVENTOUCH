@@ -89,6 +89,10 @@ test('approved overview design stays locked', () => {
   assert.equal((source.match(/key: "(intake|desk|program|page|message)"/g) || []).length, 5, 'five readiness cards');
   // The day schedule is a time bar on both board stages.
   assert.match(source, /<OverviewTimeline programs=\{overview\.programs\}/u);
+  // 2026-11-29: the current/next line is the section description (title row on wide screens), not a line under the bars.
+  assert.match(source, /description=\{timelineSummary \? <OverviewTimelineNow summary=\{timelineSummary\} \/> : undefined\}/u);
+  assert.match(source, /const timelineSummary = boardStage \? timelineNow\(overview\.programs, runbookDate, now\) : null;/u);
+  assert.match(fs.readFileSync(path.join(root, 'event-overview.module.css'), 'utf8'), /\.timelineCard \[data-console-section-head\]:has\(p\) \{[^}]*"title desc action"/u);
 });
 
 // Reopened 2026-11-29 (owner: 운영 현황부터 기존 구도 유지하면서 압축): same composition, less empty height,

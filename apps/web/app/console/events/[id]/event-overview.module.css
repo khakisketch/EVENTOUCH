@@ -1214,6 +1214,15 @@
 .cardDeck .queueExceptions { padding: var(--s3) var(--s4); border: 1px solid var(--warning-line); border-radius: var(--radius-large); background: var(--warning-soft); }
 /* The day schedule as a time bar (OverviewTimeline). */
 .cardDeck .timelineCard { padding: var(--s4) var(--s5); }
+/* The current/next line shares the title row on wide screens; phones keep it under the title. */
+@media (min-width: 761px) {
+  .cardDeck .timelineCard [data-console-section-head]:has(p) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "title desc action";
+    column-gap: var(--s4);
+  }
+  .cardDeck .timelineCard [data-console-section-head] > div > p { margin: 0; }
+}
 .cardDeck[data-stage="prep"] > .timelineCard,
 .cardDeck[data-stage="live"] > .timelineCard { grid-column: 1 / -1; grid-row: auto; }
 /* Live: the time bar needs the full width; the entry feed follows it as its own full-width card. */

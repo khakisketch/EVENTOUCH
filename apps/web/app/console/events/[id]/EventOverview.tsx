@@ -28,7 +28,7 @@ import { hasValidScheduledInstant, messageNeedsAttention } from "../../../../lib
 import { attendanceNeedsReview, attendanceNotEntered } from "../../../../lib/attendance-state.cjs";
 import { cancellationNeedsReview } from "../../../../lib/cancellation-state.cjs";
 import { countRewardAttention } from "../../../../lib/reward-status";
-import OverviewTimeline, { timelineDays } from "./OverviewTimeline";
+import OverviewTimeline, { OverviewTimelineNow, timelineDays, timelineNow } from "./OverviewTimeline";
 
 type CheckRow = {
   id: string;
@@ -1239,6 +1239,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   ) : null;
 
   const boardStage = preparing || live;
+  const timelineSummary = boardStage ? timelineNow(overview.programs, runbookDate, now) : null;
 
   return (
     <ConsolePage pageId="overview" eventId={eventId} eventName={overview.name || "이름 없는 행사"}
@@ -1333,6 +1334,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             <ConsoleSection
               headingId="event-runbook-heading"
               title={runbookIsToday ? "오늘의 일정" : "행사 일정"}
+              description={timelineSummary ? <OverviewTimelineNow summary={timelineSummary} /> : undefined}
               action={<Link variant="ghost" href={`${base}/content`}>일정 관리</Link>}
               className={[styles.regionRunbook, styles.timelineCard].join(" ")}
             >

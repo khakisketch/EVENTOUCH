@@ -50,6 +50,52 @@ export function timelineDays(programs: TimelineProgram[], eventDate: string, now
   return { days: all.slice(0, MAX_DAYS), hidden: Math.max(0, all.length - MAX_DAYS) };
 }
 
+export type TimelineNow =
+  | { kind: "running"; titles: string[]; detail: string }
+  | { kind: "next"; title: string; detail: string };
+
+/** What is on now (today) or comes next, from the same days the bars draw. Null when nothing is timed. */
+export function timelineNow(programs: TimelineProgram[], eventDate: string, now: Date): TimelineNow | null {
+  const today = dateKey(now);
+  const nowMinute = now.getHours() * 60 + now.getMinutes();
+  const { days } = timelineDays(programs, eventDate, now);
+  const ordered = programs
+    .filter((program) => days.includes(program.date) && minutes(program.start) !== null)
+    .sort((a, b) => a.date.localeCompare(b.date) || (minutes(a.start) as number) - (minutes(b.start) as number));
+  const endOf = (program: TimelineProgram) => {
+    const start = minutes(program.start) as number;
+    const end = minutes(program.end);
+    return end !== null && end > start ? end : start + 30;
+  };
+  const running = ordered.filter((program) => program.date === today && (minutes(program.start) as number) <= nowMinute && nowMinute <= endOf(program));
+  if (running.length) {
+    return {
+      kind: "running",
+      titles: running.map((program) => program.title),
+      detail: running.length > 1
+        ? `남은 시간 ${running.map((program) => `${endOf(program) - nowMinute}분`).join(" · ")}`
+        : [running[0].place, `${endOf(running[0]) - nowMinute}분 남음`].filter(Boolean).join(" · "),
+    };
+  }
+  const upcoming = ordered.find((program) => program.date > today || (program.date === today && (minutes(program.start) as number) > nowMinute));
+  if (!upcoming) return null;
+  const when = `${upcoming.date === today ? "오늘" : dayLabel(upcoming.date, today).name} ${upcoming.start}`;
+  return { kind: "next", title: upcoming.title, detail: [when, upcoming.place].filter(Boolean).join(" · ") };
+}
+
+/** One line for the schedule section head: 진행 중 … N분 남음, or 다음 …. */
+export function OverviewTimelineNow({ summary }: { summary: TimelineNow }) {
+  return summary.kind === "running" ? (
+    <span className={styles.nowLine}>
+      <strong>{summary.titles.length > 1 ? `진행 중 ${summary.titles.length}개` : "진행 중"}</strong>
+      <span aria-live="polite">{summary.titles.join(" · ")}</span>
+      <small>{summary.detail}</small>
+    </span>
+  ) : (
+    <span className={styles.nowLine} data-kind="next"><strong>다음</strong><span>{summary.title}</span><small>{summary.detail}</small></span>
+  );
+}
+
 export default function OverviewTimeline({ programs, eventDate, eventStart, eventEnd, now }: {
   programs: TimelineProgram[]; eventDate: string; eventStart: string; eventEnd: string; now: Date;
 }) {
@@ -94,18 +140,6 @@ export default function OverviewTimeline({ programs, eventDate, eventStart, even
   const step = span > 12 * 60 ? 120 : 60;
   const ticks: number[] = [];
   for (let tick = low; tick <= high; tick += step) ticks.push(tick);
-
-  // One full-text line under the bars: what is on now (today) or what comes next, since short blocks truncate.
-  const ordered = timed.slice().sort((a, b) => a.date.localeCompare(b.date) || (minutes(a.start) as number) - (minutes(b.start) as number));
-  const endOf = (program: TimelineProgram) => {
-    const start = minutes(program.start) as number;
-    const end = minutes(program.end);
-    return end !== null && end > start ? end : start + 30;
-  };
-  const runningAll = ordered.filter((program) => program.date === today && (minutes(program.start) as number) <= nowMinute && nowMinute <= endOf(program));
-  const running = runningAll[0];
-  const upcoming = running ? null : ordered.find((program) => program.date > today || (program.date === today && (minutes(program.start) as number) > nowMinute));
-  const next = upcoming ? { title: upcoming.title, place: upcoming.place, when: `${upcoming.date === today ? "오늘" : dayLabel(upcoming.date, today).name} ${upcoming.start}` } : null;
 
   return (
     <div className={styles.timeline} ref={rootRef}>
@@ -175,17 +209,6 @@ export default function OverviewTimeline({ programs, eventDate, eventStart, even
           </div>
         );
       })}
-      {running ? (
-        <p className={styles.nowLine}>
-          <strong>{runningAll.length > 1 ? `진행 중 ${runningAll.length}개` : "진행 중"}</strong>
-          <span aria-live="polite">{runningAll.map((program) => program.title).join(" · ")}</span>
-          <small>{runningAll.length > 1
-            ? `남은 시간 ${runningAll.map((program) => `${endOf(program) - nowMinute}분`).join(" · ")}`
-            : [running.place, `${endOf(running) - nowMinute}분 남음`].filter(Boolean).join(" · ")}</small>
-        </p>
-      ) : next ? (
-        <p className={styles.nowLine} data-kind="next"><strong>다음</strong><span>{next.title}</span><small>{[next.when, next.place].filter(Boolean).join(" · ")}</small></p>
-      ) : null}
       {untimed.length || hidden ? (
         <p className={styles.note}>
           {untimed.length ? `시간 미정 ${untimed.length}개 · ${untimed.slice(0, 3).map((program) => program.title).join(", ")}` : ""}
