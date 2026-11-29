@@ -41,7 +41,7 @@ import { boothScheduleTime } from "../../../../../lib/booth-availability";
 type Team = { id: string; name: string; order: number };
 type Participant = { id: string; name: string; company: string; group: string; status: string; revoked: boolean; luckyEligible: boolean };
 type ProgramTierDraft = { key: string; name: string; count: string };
-type RoulettePrizeDraft = { id: string; label: string; quantity: string; unlimited: boolean; weight: string };
+type RoulettePrizeDraft = { id: string; label: string; quantity: string; unlimited: boolean; noReward: boolean; weight: string };
 type DrawProgram = {
   id: string;
   name: string;
@@ -178,9 +178,10 @@ function rouletteSnapshot(workspace: Record<string, unknown>): RouletteSnapshot 
     const prize = asRecord(item);
     if (!prize || typeof prize.id !== "string" || !prize.id || typeof prize.label !== "string" ||
         !(prize.quantity === null || (Number.isSafeInteger(prize.quantity) && Number(prize.quantity) >= 0)) ||
-        !(prize.weight === undefined || prize.weight === null || (Number.isSafeInteger(prize.weight) && Number(prize.weight) >= 0))) return null;
+        !(prize.weight === undefined || prize.weight === null || (Number.isSafeInteger(prize.weight) && Number(prize.weight) >= 0)) ||
+        (prize.noReward !== undefined && prize.noReward !== true && prize.noReward !== false)) return null;
     prizes.push({ id: prize.id, label: prize.label, quantity: prize.quantity === null ? "" : String(prize.quantity),
-      unlimited: prize.quantity === null, weight: typeof prize.weight === "number" ? String(prize.weight) : "" });
+      unlimited: prize.quantity === null, noReward: prize.noReward === true, weight: typeof prize.weight === "number" ? String(prize.weight) : "" });
   }
   return { version: Number(version), config: { status: raw.status as RouletteConfig["status"], startsAt: rouletteStoredTime(raw.startsAt), endsAt: rouletteStoredTime(raw.endsAt), prizes } };
 }
@@ -193,7 +194,7 @@ function rouletteTimeDescription(value: string | null): string {
 }
 
 function roulettePrizeDescription(prizes: RoulettePrizeDraft[]): string {
-  return prizes.length ? prizes.map((p) => `${p.label || "이름 미입력"} · ${p.unlimited ? "무제한" : `${p.quantity || "수량 미입력"}개`} · ${p.weight ? `가중치 ${p.weight}` : "기본 가중치"}`).join(" / ") : "등록된 경품 없음";
+  return prizes.length ? prizes.map((p) => `${p.label || "이름 미입력"} · ${p.unlimited ? "무제한" : `${p.quantity || "수량 미입력"}개`} · ${p.noReward ? "지급 없음 · " : ""}${p.weight ? `가중치 ${p.weight}` : "기본 가중치"}`).join(" / ") : "등록된 경품 없음";
 }
 
 function luckySelection(people: Participant[], numbers: Array<{ participantId: string; number: number }>) {
@@ -254,7 +255,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   // Validated roulette settings travel with the confirmation, so the saved
   // values are the ones the summary was based on.
   const roulettePayloadRef = useRef<{
-    prizes: Array<{ id: string; label: string; quantity: number | null; weight?: number }>;
+    prizes: Array<{ id: string; label: string; quantity: number | null; weight?: number; noReward?: boolean }>;
     startsAt: string;
     endsAt: string;
     status: RouletteConfig["status"];
@@ -316,7 +317,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   const [rouletteStartCleared, setRouletteStartCleared] = useState(false);
   const [rouletteEndCleared, setRouletteEndCleared] = useState(false);
   const [roulettePrizes, setRoulettePrizes] = useState<RoulettePrizeDraft[]>([
-    { id: randomId("prize"), label: "", quantity: "", unlimited: false, weight: "" },
+    { id: randomId("prize"), label: "", quantity: "", unlimited: false, noReward: false, weight: "" },
   ]);
   const [rewardRecipient, setRewardRecipient] = useState<Record<string, string>>({});
   const [tallyLoading, setTallyLoading] = useState(false);
@@ -393,7 +394,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   // baseline compare so a pristine view stays clean, while any real input
   // (including a half-filled row) still guards.
   const normalizedPrizes = roulettePrizes
-    .filter((prize) => prize.label.trim() !== "" || prize.quantity !== "" || prize.weight !== "" || prize.unlimited)
+    .filter((prize) => prize.label.trim() !== "" || prize.quantity !== "" || prize.weight !== "" || prize.unlimited || prize.noReward)
     .map((prize) => ({ ...prize, label: prize.label.trim() }));
   const drawsDirty = state.kind === "ready" && (
     teamName.trim() !== "" ||
@@ -606,6 +607,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                 label: prize.label,
                 quantity: unlimited ? "" : typeof prize.quantity === "number" ? String(prize.quantity) : "",
                 unlimited,
+                noReward: prize.noReward === true,
                 weight: typeof prize.weight === "number" ? String(prize.weight) : "",
               }];
             })
@@ -671,7 +673,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
         setRouletteEndCleared(false);
         setRoulettePrizes(rouletteConfig.prizes.length
           ? rouletteConfig.prizes
-          : [{ id: randomId("prize"), label: "", quantity: "", unlimited: false, weight: "" }]);
+          : [{ id: randomId("prize"), label: "", quantity: "", unlimited: false, noReward: false, weight: "" }]);
         setPreassignAllApproved(false);
       }
       loadedDrawEventRef.current = requestEventId;
@@ -1379,7 +1381,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
       setFailure("룰렛 경품을 1~20개 등록하세요.");
       return;
     }
-    const prizes: Array<{ id: string; label: string; quantity: number | null; weight?: number }> = [];
+    const prizes: Array<{ id: string; label: string; quantity: number | null; weight?: number; noReward?: boolean }> = [];
     for (const [index, prize] of roulettePrizes.entries()) {
       const label = prize.label.trim();
       if (!label) {
@@ -1392,14 +1394,14 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
           setFailure(`“${label}” 무제한 경품에는 1 이상의 정수 가중치가 필요합니다.`);
           return;
         }
-        prizes.push({ id: prize.id, label, quantity: null, weight });
+        prizes.push({ id: prize.id, label, quantity: null, weight, ...(prize.noReward ? { noReward: true } : {}) });
       } else {
         const quantity = Number(prize.quantity);
         if (prize.quantity.trim() === "" || !Number.isInteger(quantity) || quantity < 0 || quantity > 100000) {
           setFailure(`“${label}”의 재고 수량을 0~100000의 정수로 입력하세요. 무제한이면 해당 항목을 명시적으로 선택하세요.`);
           return;
         }
-        const finitePrize: { id: string; label: string; quantity: number; weight?: number } = { id: prize.id, label, quantity };
+        const finitePrize: { id: string; label: string; quantity: number; weight?: number; noReward?: boolean } = { id: prize.id, label, quantity };
         if (prize.weight.trim() !== "") {
           const weight = Number(prize.weight);
           if (!Number.isInteger(weight) || weight < 0 || weight > 1000000) {
@@ -1408,6 +1410,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
           }
           finitePrize.weight = weight;
         }
+        if (prize.noReward) finitePrize.noReward = true;
         prizes.push(finitePrize);
       }
     }
@@ -1529,7 +1532,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
       setRouletteStatus(latest.config.status);
       setRouletteStartsAt(localDateTime(latest.config.startsAt)); setRouletteEndsAt(localDateTime(latest.config.endsAt));
       setRouletteStartChanged(false); setRouletteEndChanged(false); setRouletteStartCleared(false); setRouletteEndCleared(false);
-      setRoulettePrizes(latest.config.prizes.length ? latest.config.prizes : [{ id: randomId("prize"), label: "", quantity: "", unlimited: false, weight: "" }]);
+      setRoulettePrizes(latest.config.prizes.length ? latest.config.prizes : [{ id: randomId("prize"), label: "", quantity: "", unlimited: false, noReward: false, weight: "" }]);
     }
     setRouletteConflict(null); setFailure(null);
     setNotice(useLatest ? "최신 룰렛 설정을 불러왔습니다. 확인한 뒤 저장하세요." : "작성 내용을 유지합니다. 저장하면 표시된 내 설정 전체가 적용됩니다.");
@@ -1850,7 +1853,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
           scene = { kind: "vote", teams: state.teams.map((team) => team.name), pickCount: state.voteConfig.pickCount };
           sceneLabel = "참가자 폰 미리보기: 순위 투표";
         } else if (kind === "roulette") {
-          scene = { kind: "roulette", prizes: prizeRows.map(({ prize, left }) => ({ label: prize.label || "경품", left: left === null ? "무제한" : `${left} 남음` })) };
+          scene = { kind: "roulette", prizes: prizeRows.map(({ prize, left }) => ({ label: `${prize.label || "경품"}${prize.noReward ? " · 지급 없음" : ""}`, left: left === null ? "무제한" : `${left} 남음` })) };
           sceneLabel = "참가자 폰 미리보기: 모바일 룰렛";
         } else {
           scene = { kind: "lucky", digits: String(state.luckyMax).length };
@@ -2122,7 +2125,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                       <li key={prize.id}>
                         <span>{prize.label || "경품"}</span>
                         <span className={styles.bar} aria-hidden="true"><i style={{ width: `${prize.unlimited ? (state.rouletteSpun ? Math.round((used / state.rouletteSpun) * 100) : 0) : Number(prize.quantity) ? Math.round((used / Number(prize.quantity)) * 100) : 0}%` }} /></span>
-                        <span>{prize.unlimited ? `${used}회` : `${used}/${Number(prize.quantity) || 0}`}</span>
+                        <span>{prize.unlimited ? `${used}회` : `${used}/${Number(prize.quantity) || 0}`}{prize.noReward ? " · 지급 없음" : ""}</span>
                       </li>
                     ))}
                   </ul>
@@ -2199,7 +2202,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                     <div className={styles.roulettePrizeRow} key={prize.id}>
                       <div className={styles.prizeRowHeading}>
                         <strong>경품 {index + 1}</strong>
-                        <span>{prize.unlimited ? `무제한 · ${used}회 지급` : `남은 재고 ${remaining}개 · ${used}회 지급`}</span>
+                        <span>{prize.unlimited ? `무제한 · ${used}회 지급` : `남은 재고 ${remaining}개 · ${used}회 지급`}{prize.noReward ? " · 지급 없음" : ""}</span>
                       </div>
                       <div className={styles.configGrid}>
                         <div className={styles.programField}>
@@ -2217,9 +2220,14 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                         <p className={styles.hint}>{prize.weight === "0" ? "가중치 0은 이 경품을 추첨에서 제외합니다." : "비워두면 남은 재고 수량이 가중치로 쓰입니다."}</p>
                       </div> : null}
                       <label className={styles.checkLine}>
-                        <input type="checkbox" checked={prize.unlimited} onChange={(event) => setRoulettePrizes((items) => items.map((item) => item.id === prize.id ? { ...item, unlimited: event.target.checked } : item))} />
+                        <input type="checkbox" checked={prize.unlimited} disabled={rouletteFrozen} onChange={(event) => setRoulettePrizes((items) => items.map((item) => item.id === prize.id ? { ...item, unlimited: event.target.checked } : item))} />
                         무제한 재고로 운영
                       </label>
+                      <label className={styles.checkLine}>
+                        <input type="checkbox" checked={prize.noReward} disabled={rouletteFrozen} onChange={(event) => setRoulettePrizes((items) => items.map((item) => item.id === prize.id ? { ...item, noReward: event.target.checked } : item))} />
+                        지급 없음 슬롯으로 운영
+                      </label>
+                      {prize.noReward ? <p className={styles.hint}>이 칸에 걸리면 결과만 저장되고 경품 지급(리워드)은 생기지 않습니다. 지급 여부는 첫 스핀 뒤에 바꿀 수 없습니다.</p> : null}
                       {prize.unlimited ? <div className={styles.programField}>
                         <label htmlFor={`roulette-weight-${prize.id}`}>무제한 경품 가중치 (양의 정수)</label>
                         <input id={`roulette-weight-${prize.id}`} type="number" min={1} max={1000000} value={prize.weight} onChange={(event) => setRoulettePrizes((items) => items.map((item) => item.id === prize.id ? { ...item, weight: event.target.value } : item))} />
@@ -2229,9 +2237,9 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                     </div>
                   );
                 })}
-                {rouletteFrozen ? <p className={styles.lockNote}>결과가 발생해 경품 이름·목록 순서는 고정되었습니다. 재고 수량, 운영 시간·상태, 가중치는 계속 조정할 수 있습니다.</p> : null}
+                {rouletteFrozen ? <p className={styles.lockNote}>결과가 발생해 경품 이름·목록 순서·지급 여부는 고정되었습니다. 재고 수량, 운영 시간·상태, 가중치는 계속 조정할 수 있습니다.</p> : null}
                 <ConsoleFormActions>
-                  <ProductButton type="button" variant="secondary" disabled={rouletteFrozen || roulettePrizes.length >= 20} onClick={() => setRoulettePrizes((items) => [...items, { id: randomId("prize"), label: "", quantity: "", unlimited: false, weight: "" }])}>경품 추가</ProductButton>
+                  <ProductButton type="button" variant="secondary" disabled={rouletteFrozen || roulettePrizes.length >= 20} onClick={() => setRoulettePrizes((items) => [...items, { id: randomId("prize"), label: "", quantity: "", unlimited: false, noReward: false, weight: "" }])}>경품 추가</ProductButton>
                   <ProductButton type="submit" variant={heroPrimary ? "secondary" : "primary"} disabled={busy === "roulette:save" || writeLocked}>{busy === "roulette:save" ? "저장 중입니다" : "룰렛 설정 저장"}</ProductButton>
                 </ConsoleFormActions>
                 <p className={styles.hint}>운영 중에는 설정한 시간에 참가할 수 있습니다. 각 티켓의 결과는 한 번만 저장되며, 수량은 이미 나온 결과보다 줄일 수 없습니다.</p>

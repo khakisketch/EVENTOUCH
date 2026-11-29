@@ -21,6 +21,8 @@
 .title { margin: 0; font-size: var(--h2); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); line-height: 1.2; }
 .qr { width: 62%; }
 .qr svg { display: block; width: 100%; height: auto; }
+.boothQr { padding: var(--s4); background: var(--paper); }
+.printNote { margin: var(--s3) 0 0; color: var(--muted); font-size: var(--text-sm); }
 .event { margin: 0; font-size: var(--text-md); font-weight: var(--fw-strong); overflow-wrap: anywhere; }
 .steps { display: grid; width: 100%; grid-template-columns: repeat(3, 1fr); gap: var(--s2); margin: 0; padding: 0; list-style: none; counter-reset: step; }
 .steps li { padding-top: var(--s1); border-top: 2px solid var(--ink); font-size: var(--text-xs); font-weight: var(--fw-strong); counter-increment: step; }
@@ -57,6 +59,7 @@
   .printSheet .desk { padding: 1.4vmin 6vmin; font-size: 4.6vmin; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .printSheet .title { font-size: 10vmin; }
   .printSheet .qr { width: min(66vw, 46vh); }
+  .printSheet .boothQr { padding: 4vmin; }
   .printSheet .event { font-size: 4.4vmin; }
   .printSheet .steps { gap: 2vmin; }
   .printSheet .steps li { padding-top: 1.4vmin; border-top-width: 0.6vmin; font-size: 3.2vmin; }

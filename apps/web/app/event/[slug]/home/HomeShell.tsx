@@ -68,8 +68,8 @@ type Notice = { id: string; title: string; body: string; pinned?: boolean };
 type Team = { id: string; name: string; order: number };
 type VoteCount = { count: number; ranks: { 1: number; 2: number; 3: number } };
 type VoteConfig = { pickCount: number; status: "OPEN" | "CLOSED"; resultsPublished: boolean };
-type RoulettePrize = { id: string; tier: number; label: string };
-type RouletteResult = { tier: number; label: string; at: string };
+type RoulettePrize = { id: string; tier: number; label: string; noReward?: boolean };
+type RouletteResult = { tier: number; label: string; at: string; noReward?: boolean };
 type RouletteConfig = {
   status: "DRAFT" | "OPEN" | "CLOSED";
   open: boolean;
@@ -216,9 +216,10 @@ function recoveredCommandMessage(pending: PendingGuestCommand, data: Record<stri
   }
   if (pending.command === "roulette.spin") {
     const roulette = asRecord(data.roulette);
-    return roulette
-      ? `룰렛 결과: ${text(roulette.label) || `제${String(roulette.tier)} 경품`}`
-      : "룰렛 추첨 결과를 확인했습니다.";
+    if (!roulette) return "룰렛 추첨 결과를 확인했습니다.";
+    return roulette.noReward === true
+      ? `${text(roulette.label) || `제${String(roulette.tier)} 슬롯`} · 지급 없음`
+      : `룰렛 결과: ${text(roulette.label) || `제${String(roulette.tier)} 경품`}`;
   }
   if (pending.command === "vote.ranked") {
     const vote = asRecord(data.vote);
@@ -727,7 +728,7 @@ export default function HomeShell({ slug }: { slug: string }) {
           : null;
         const rouletteRaw = asRecord(workspace.roulette);
         const roulette = rouletteRaw && typeof rouletteRaw.tier === "number"
-          ? { tier: rouletteRaw.tier, label: text(rouletteRaw.label), at: text(rouletteRaw.at) }
+          ? { tier: rouletteRaw.tier, label: text(rouletteRaw.label), at: text(rouletteRaw.at), ...(rouletteRaw.noReward === true ? { noReward: true as const } : {}) }
           : null;
         const voteConfigRaw = asRecord(workspace.voteConfig);
         const voteConfig = voteConfigRaw && Number.isInteger(voteConfigRaw.pickCount)
@@ -758,6 +759,7 @@ export default function HomeShell({ slug }: { slug: string }) {
                       id: prize.id,
                       tier: typeof prize.tier === "number" ? prize.tier : 0,
                       label: prize.label,
+                      ...(prize.noReward === true ? { noReward: true as const } : {}),
                     }];
                   })
                 : [],
@@ -985,7 +987,7 @@ export default function HomeShell({ slug }: { slug: string }) {
           if (pending.command === "roulette.spin") {
             const roulette = asRecord(data.roulette);
             return typeof roulette?.tier === "number"
-              ? { ...current, roulette: { tier: roulette.tier, label: text(roulette.label), at: text(roulette.at) } }
+              ? { ...current, roulette: { tier: roulette.tier, label: text(roulette.label), at: text(roulette.at), ...(roulette.noReward === true ? { noReward: true as const } : {}) } }
               : current;
           }
           if (pending.command === "vote.ranked") {
@@ -1268,7 +1270,7 @@ export default function HomeShell({ slug }: { slug: string }) {
                 throw { message: "룰렛 돌리기에 실패했습니다.", field: null };
               }
               refresh();
-              return { tier: entry.tier, label: text(entry.label), at: text(entry.at) };
+              return { tier: entry.tier, label: text(entry.label), at: text(entry.at), ...(entry.noReward === true ? { noReward: true as const } : {}) };
             }}
           />
         )}
@@ -1610,14 +1612,19 @@ function RouletteTab({
         ) : null}
         {result ? (
           <div className={styles.rouletteResult} role="status" aria-live="polite">
-            <span className={styles.rouletteResultLabel}>내 당첨 경품</span>
+            <span className={styles.rouletteResultLabel}>{result.noReward === true ? "내 룰렛 결과" : "내 당첨 경품"}</span>
             <strong className={styles.rouletteResultName}>{result.label || "상품 정보 없음"}</strong>
+            {result.noReward === true ? (
+              <p className={styles.eticketNote}>이 칸은 지급 없음으로 저장되었습니다. 지급되는 경품이 없습니다.</p>
+            ) : null}
             {matchedPrizeIndex < 0 ? (
               <p className={styles.rouletteUnmatched}>
                 저장된 당첨 결과가 현재 경품 목록과 일치하지 않아 룰렛 섹터는 표시하지 않았습니다.
               </p>
             ) : null}
-            <p className={styles.eticketNote}>당첨 결과는 저장되어 다시 방문해도 확인할 수 있습니다. 현장 수령 안내를 확인하세요.</p>
+            {result.noReward === true ? null : (
+              <p className={styles.eticketNote}>당첨 결과는 저장되어 다시 방문해도 확인할 수 있습니다. 현장 수령 안내를 확인하세요.</p>
+            )}
           </div>
         ) : open ? (
           <p className={styles.eticketNote}>START를 누르면 서버가 경품을 추첨합니다. 기회는 한 번입니다.</p>

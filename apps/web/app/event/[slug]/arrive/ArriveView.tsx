@@ -191,12 +191,12 @@ export default function ArriveView({ slug, deskId }: { slug: string; deskId: str
           </label>
           {failure ? <p role="alert" className={styles.alert}>{failure}</p> : null}
           <ProductButton type="submit" variant="primary" className={styles.cta} disabled={sending}>{press}</ProductButton>
-          {leaving ? null : <ProductLink className={styles.quiet} href={`/event/${encodeURIComponent(slug)}/register?desk=${encodeURIComponent(deskId)}`}>신청하지 않았어요 · 현장 신청</ProductLink>}
+          {leaving ? null : <ProductLink variant="secondary" href={`/event/${encodeURIComponent(slug)}/register?desk=${encodeURIComponent(deskId)}`}>신청하지 않았다면 현장 신청하기</ProductLink>}
         </form>
       ) : (
         <div className={styles.knownBlock}>
           <p className={styles.knownLead}>신청하신 휴대폰이에요</p>
-          <h1 id="arrive-title" className={styles.knownName}>{desk.known!.name} 님</h1>
+          <h1 id="arrive-title" className={styles.knownName}>{`${desk.known!.name} 님`}</h1>
           {desk.known!.company ? <p className={styles.knownSub}>{desk.known!.company}</p> : null}
           {failure ? <p role="alert" className={styles.alert}>{failure}</p> : null}
           <ProductButton type="button" variant="primary" className={styles.cta} disabled={sending} onClick={() => void arrive(null)}>{press}</ProductButton>

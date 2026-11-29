@@ -557,7 +557,8 @@ export function confirmsDrawOperation(command: string, payload: unknown, value: 
       const expected = asRecord(raw);
       const actual = asRecord((config.prizes as unknown[])[index]);
       return Boolean(expected && actual && actual.id === expected.id && actual.label === expected.label &&
-        actual.quantity === expected.quantity && actual.weight === (expected.weight ?? null));
+        actual.quantity === expected.quantity && actual.weight === (expected.weight ?? null) &&
+        (actual.noReward === true) === (expected.noReward === true));
     });
   }
   if (command === "lucky.preassign" || command === "lucky.preassign-reviewed" || command === "lucky.preassign-range-reviewed") {

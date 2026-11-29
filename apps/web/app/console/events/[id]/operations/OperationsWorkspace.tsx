@@ -27,7 +27,7 @@ import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import styles from "./operations.module.css";
 import { DeskCard, LocationRow, RunSwitch, StaffFaces, StatusDot, type Staffer } from "./LocationParts";
-import DeskPoster from "./DeskPoster";
+import DeskPoster, { BoothPoster } from "./DeskPoster";
 import { CheckIcon, ChevronRightIcon, CopyIcon, PlusIcon } from "../../../console-ui/ConsoleIcons";
 import { CrewIcon } from "./OpsIcons";
 import { consoleFetch } from "../../../../../lib/console-api";
@@ -1700,9 +1700,14 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
                       openLabel="상세"
                       onOpen={() => setDetail({ type: "BOOTH", id: booth.id })}
                       control={(
-                        <StatusDot tone={booth.status === "OPEN" ? "good" : booth.status === "WAITING" ? "wait" : "muted"}>
-                          {BOOTH_STATUS_LABEL[booth.status] ?? "상태 미정"}
-                        </StatusDot>
+                        <span className={styles.boothRowControls}>
+                          <StatusDot tone={booth.status === "OPEN" ? "good" : booth.status === "WAITING" ? "wait" : "muted"}>
+                            {BOOTH_STATUS_LABEL[booth.status] ?? "상태 미정"}
+                          </StatusDot>
+                          {stampMode === "SELF" && !boothBlocked && state.stage !== "ENDED" && (booth.status === "OPEN" || booth.status === "WAITING") ? (
+                            <BoothPoster eventId={eventId} eventName={state.eventName} boothId={booth.id} boothName={booth.name} zone={booth.zone} />
+                          ) : null}
+                        </span>
                       )}
                     />
                   );

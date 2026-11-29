@@ -1491,8 +1491,8 @@
 .consoleDesk .handed span { color: var(--mode); }
 
 .modeIdle { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--s3); padding: var(--s4); text-align: center; word-break: keep-all; }
-.modeTitle { margin: 0; font-size: var(--display-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); line-height: 1.15; }
-.modeHint { margin: 0; font-size: var(--text-md); font-weight: var(--fw-strong); line-height: var(--lh-body); opacity: 0.78; }
+.modeTitle { margin: 0; color: inherit; font-size: var(--display-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); line-height: 1.15; }
+.modeHint { margin: 0; color: inherit; font-size: var(--text-md); font-weight: var(--fw-strong); line-height: var(--lh-body); opacity: 0.78; }
 
 .consoleSide { display: flex; flex-direction: column; gap: var(--s2); align-self: start; }
 .sideHead { margin: 0; font-size: var(--text-lg); font-weight: var(--fw-heavy); }

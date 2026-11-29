@@ -26,18 +26,12 @@ function PosterSheet({ eventName, deskName, url, nametag }: { eventName: string;
   );
 }
 
-export default function DeskPoster({ eventName, slug, deskId, deskName, nametag, publicBase = null, trigger }: {
-  eventName: string; slug: string; deskId: string; deskName: string; nametag: boolean; publicBase?: string | null;
-  trigger: (open: () => void) => ReactNode;
+function PosterDialog({ title, description, onClose, children, notes }: {
+  title: string; description: string; onClose: () => void; children: ReactNode; notes?: ReactNode;
 }) {
-  const [url, setUrl] = useState("");
   const [error, setError] = useState("");
-  function open() {
-    setError("");
-    const base = publicBase ?? window.location.origin;
-    setUrl(new URL(`${base}/event/${encodeURIComponent(slug)}/arrive?desk=${encodeURIComponent(deskId)}`).href);
-  }
   function print() {
+    setError("");
     try {
       window.print();
     } catch {
@@ -46,21 +40,64 @@ export default function DeskPoster({ eventName, slug, deskId, deskName, nametag,
   }
   return (
     <>
+      <ConsoleDialog title={title} description={description} presentation="drawer" stickyChrome
+        onClose={onClose}
+        footer={<ProductButton type="button" variant="primary" onClick={print}>인쇄하기</ProductButton>}>
+        <section className={styles.preview} aria-label="안내판 미리보기">{children}</section>
+        {notes}
+        {error ? <p role="alert">{error}</p> : null}
+      </ConsoleDialog>
+      {createPortal(<article className={styles.printSheet}>{children}</article>, document.body)}
+    </>
+  );
+}
+
+export default function DeskPoster({ eventName, slug, deskId, deskName, nametag, publicBase = null, trigger }: {
+  eventName: string; slug: string; deskId: string; deskName: string; nametag: boolean; publicBase?: string | null;
+  trigger: (open: () => void) => ReactNode;
+}) {
+  const [url, setUrl] = useState("");
+  function open() {
+    const base = publicBase ?? window.location.origin;
+    setUrl(new URL(`${base}/event/${encodeURIComponent(slug)}/arrive?desk=${encodeURIComponent(deskId)}`).href);
+  }
+  return (
+    <>
       {trigger(open)}
       {url ? (
-        <ConsoleDialog title={`${deskName} 안내판`} description="용지 크기는 인쇄 창에서 고르세요." presentation="drawer" stickyChrome
-          onClose={() => setUrl("")}
-          footer={<ProductButton type="button" variant="primary" onClick={print}>인쇄하기</ProductButton>}>
-          <section className={styles.preview} aria-label="안내판 미리보기">
-            <PosterSheet eventName={eventName} deskName={deskName} url={url} nametag={nametag} />
-          </section>
-          <a className={styles.openLink} href={url} target="_blank" rel="noopener noreferrer">접수 화면 열어 보기</a>
-          {error ? <p role="alert">{error}</p> : null}
-        </ConsoleDialog>
+        <PosterDialog title={`${deskName} 안내판`} description="용지 크기는 인쇄 창에서 고르세요." onClose={() => setUrl("")}
+          notes={<a className={styles.openLink} href={url} target="_blank" rel="noopener noreferrer">접수 화면 열어 보기</a>}>
+          <PosterSheet eventName={eventName} deskName={deskName} url={url} nametag={nametag} />
+        </PosterDialog>
       ) : null}
-      {url ? createPortal(
-        <article className={styles.printSheet}><PosterSheet eventName={eventName} deskName={deskName} url={url} nametag={nametag} /></article>,
-        document.body
+    </>
+  );
+}
+
+export function BoothPoster({ eventId, eventName, boothId, boothName, zone }: {
+  eventId: string; eventName: string; boothId: string; boothName: string; zone?: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <ProductButton type="button" variant="ghost" aria-label={`${boothName} QR 안내판 인쇄`} onClick={() => setOpen(true)}>QR 안내판</ProductButton>
+      {open ? (
+        <PosterDialog title={`${boothName} QR 안내판`} description="부스에 붙일 안내판입니다. 인쇄 창에서 A4 세로를 선택하세요."
+          onClose={() => setOpen(false)}
+          notes={<p className={styles.printNote}>다시 인쇄해도 이전 안내판의 QR은 유효합니다. 필요 없는 안내판은 회수해 주세요. 미리보기와 인쇄는 부스 인증 기록을 남기지 않습니다.</p>}>
+          <p className={styles.desk}>부스 인증</p>
+          <h1 className={styles.title}>{boothName}</h1>
+          <p className={styles.event}>{[eventName, zone].filter(Boolean).join(" · ")}</p>
+          <div className={`${styles.qr} ${styles.boothQr}`}>
+            <QRCode value={`ET:BOOTH:${eventId}:${boothId}`} size={320} level="Q" bgColor="#ffffff" fgColor="#16181c" title={`${boothName} 인증 QR`} />
+          </div>
+          <ol className={styles.steps}>
+            <li>참가자 페이지 열기</li>
+            <li>부스 인증에서 카메라 켜기</li>
+            <li>이 QR 찍고 인증 결과 확인하기</li>
+          </ol>
+          <p className={styles.fine}>카메라가 열리지 않거나 인증이 안 되면 스태프에게 알려 주세요.</p>
+        </PosterDialog>
       ) : null}
     </>
   );

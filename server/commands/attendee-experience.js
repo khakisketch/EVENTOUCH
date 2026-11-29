@@ -292,6 +292,7 @@ function saveRouletteConfig(ctx, input) {
     }
   }
   const rawPrizes = input.prizes === undefined ? old.prizes : input.prizes;
+  const oldById = new Map(list(old.prizes).map((prize) => [String(prize && prize.id), prize]));
   if (!Array.isArray(rawPrizes) || !rawPrizes.length || rawPrizes.length > 20) {
     throw ctx.fail(400, '룰렛 상품을 1~20개로 등록하세요', 'prizes');
   }
@@ -324,7 +325,17 @@ function saveRouletteConfig(ctx, input) {
     if (quantity === null && !(Number.isInteger(weight) && weight > 0)) {
       throw ctx.fail(400, `무제한 상품은 가중치를 1 이상으로 입력하세요: ${label}`, 'prizes');
     }
-    return { id: clean(source.id, 120) || `prize-${index + 1}`, label, quantity, weight };
+    const id = clean(source.id, 120) || `prize-${index + 1}`;
+    let noReward;
+    if (source.noReward === undefined) {
+      const previous = oldById.get(id);
+      noReward = Boolean(previous && previous.noReward);
+    } else if (typeof source.noReward === 'boolean') {
+      noReward = source.noReward;
+    } else {
+      throw ctx.fail(400, `상품 ${index + 1}의 지급 여부를 확인하세요`, 'prizes');
+    }
+    return { id, label, quantity, weight, ...(noReward ? { noReward: true } : {}) };
   });
   if (new Set(prizes.map((prize) => prize.id)).size !== prizes.length) {
     throw ctx.fail(400, '상품 ID가 중복되었습니다', 'prizes');
@@ -369,6 +380,10 @@ function saveRouletteConfig(ctx, input) {
     const renamed = prizes.find((prize, index) => prize.label !== String(oldPrizes[index] && oldPrizes[index].label));
     if (renamed) {
       throw ctx.fail(409, '이미 추첨 결과가 있어 상품 이름을 변경할 수 없습니다');
+    }
+    const noRewardChanged = prizes.find((prize, index) => Boolean(prize.noReward) !== Boolean(oldPrizes[index] && oldPrizes[index].noReward));
+    if (noRewardChanged) {
+      throw ctx.fail(409, `이미 추첨 결과가 있어 지급 여부를 변경할 수 없습니다: ${noRewardChanged.label}`);
     }
   }
   const used = rouletteUsedCounts(results);
@@ -429,6 +444,7 @@ function spinRoulette(ctx) {
           label: previous.label,
           at: previous.at,
           ...(previous.rewardId ? { rewardId: previous.rewardId } : {}),
+          ...(previous.noReward === true ? { noReward: true } : {}),
         },
       },
     };
@@ -453,35 +469,39 @@ function spinRoulette(ctx) {
   const picked = pickPrizeByRemaining(entries);
   if (!picked) throw ctx.fail(409, '경품이 모두 소진되었습니다. 운영자에게 문의하세요');
   const tier = list(config.prizes).findIndex((prize) => prize && prize.id === picked.prize.id) + 1;
-  // Every result mints its own reward entitlement (id = the spin receipt, so
-  // a lost-response retry replays instead of minting a second one). Rewards
-  // are ONSITE claims with no real-inventory code attached.
+  // A noReward slot is a normal spin (probability, counts, idempotency, and
+  // post-close replay all apply) that mints no reward entitlement and
+  // returns no rewardId. Only the explicit flag selects this path: names
+  // like '꽝' never imply it.
+  const isNoReward = Boolean(picked.prize.noReward);
   const rewardId = `roulette-${ctx.commandId}`;
-  if (!Array.isArray(ctx.workspace.rewards)) ctx.workspace.rewards = [];
-  if (!ctx.workspace.rewards.some((item) => item && item.id === rewardId)) {
-    ctx.workspace.rewards.push({
-      id: rewardId,
-      participantId: person.id,
-      name: picked.prize.label,
-      method: 'ONSITE',
-      status: 'READY',
-      at: ctx.now,
-      code: '',
-      claim: null,
-      source: { kind: 'roulette', prizeId: picked.prize.id },
-    });
+  if (!isNoReward) {
+    if (!Array.isArray(ctx.workspace.rewards)) ctx.workspace.rewards = [];
+    if (!ctx.workspace.rewards.some((item) => item && item.id === rewardId)) {
+      ctx.workspace.rewards.push({
+        id: rewardId,
+        participantId: person.id,
+        name: picked.prize.label,
+        method: 'ONSITE',
+        status: 'READY',
+        at: ctx.now,
+        code: '',
+        claim: null,
+        source: { kind: 'roulette', prizeId: picked.prize.id },
+      });
+    }
   }
   const result = {
     participantId: person.id,
     prizeId: picked.prize.id,
     tier,
     label: picked.prize.label,
-    rewardId,
     at: ctx.now,
+    ...(isNoReward ? { noReward: true } : { rewardId }),
   };
   results.push(result);
   ctx.workspace.rouletteResults = results;
-  return { body: { roulette: { tier: result.tier, label: result.label, at: result.at, rewardId } } };
+  return { body: { roulette: { tier: result.tier, label: result.label, at: result.at, ...(isNoReward ? { noReward: true } : { rewardId }) } } };
 }
 
 // ---------------------------------------------------------------------------

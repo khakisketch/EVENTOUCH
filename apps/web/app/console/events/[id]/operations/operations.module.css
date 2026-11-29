@@ -199,6 +199,7 @@
 .locationChevron { display: inline-flex; color: var(--line-strong); transition: transform 0.12s, color 0.12s; }
 .locationChevron svg { width: 20px; height: 20px; }
 .locationControl { display: inline-flex; align-items: center; min-width: 44px; justify-content: flex-end; padding-right: var(--s2); }
+.boothRowControls { display: inline-flex; align-items: center; gap: var(--s2); }
 .locationDim .locationText strong { color: var(--muted); }
 .faces { display: inline-flex; align-items: center; }
 .faces > * + * { margin-left: calc(var(--s2) * -1); }
@@ -383,6 +384,7 @@
   .stepSection { padding: var(--s4); }
   .locationOpen { grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s3); padding-inline: 0; }
   .locationOpen .locationChevron { display: none; }
+  .boothRowControls { flex-direction: column; align-items: flex-end; gap: 0; }
   .dutyCaption { display: none; }
   .locationTile { width: 40px; height: 40px; }
   .presetGrid { grid-template-columns: minmax(0, 1fr); gap: var(--s4); margin-top: var(--s5); }

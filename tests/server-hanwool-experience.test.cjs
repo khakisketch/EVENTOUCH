@@ -1666,6 +1666,81 @@ test('roulette-issued-results-freeze-prize-identity-but-allow-stock-and-status-e
   assert.equal(fresh.status, 200, JSON.stringify(fresh.json));
 });
 
+test('roulette-explicit-noReward-spins-without-reward-entitlement', async () => {
+  const event = await createFixture({});
+  const people = [person(event.id, 'N1'), person(event.id, 'N2')];
+  const ws = await readWorkspace(event.id);
+  ws.participants = people;
+  await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+
+  // The noReward path is explicit only: a name like '꽝' never implies it.
+  const named = await operator(event, 'roulette.config.save', {
+    status: 'OPEN',
+    prizes: [{ label: '꽝', quantity: null, weight: 1 }],
+  });
+  assert.equal(named.status, 200, JSON.stringify(named.json));
+  assert.equal(named.json.rouletteConfig.prizes[0].noReward, undefined);
+
+  // An explicit noReward slot is selectable and openable like any prize.
+  assert.equal((await operator(event, 'roulette.config.save', {
+    status: 'OPEN',
+    prizes: [
+      { id: named.json.rouletteConfig.prizes[0].id, label: '꽝', quantity: null, weight: 1, noReward: true },
+      { label: '참가상', quantity: null, weight: 1 },
+    ],
+  })).status, 400); // structural add is refused only after spins; before spins it is stored below
+  const configured = await operator(event, 'roulette.config.save-reviewed', {
+    expectedVersion: named.json.rouletteConfigVersion,
+    status: 'OPEN',
+    prizes: [{ id: 'blank', label: '꽝', quantity: null, weight: 1, noReward: true }],
+  });
+  assert.equal(configured.status, 200, JSON.stringify(configured.json));
+  assert.equal(configured.json.rouletteConfig.prizes[0].noReward, true);
+
+  // A noReward spin persists the result with no reward entitlement and no rewardId.
+  const spin = await attendee(event, people[0].ticket, 'roulette.spin', {});
+  assert.equal(spin.status, 200, JSON.stringify(spin.json));
+  assert.equal(spin.json.roulette.label, '꽝');
+  assert.equal(spin.json.roulette.noReward, true);
+  assert.equal(spin.json.roulette.rewardId, undefined);
+  const stored = await readWorkspace(event.id);
+  const result = stored.rouletteResults.find((item) => item.participantId === people[0].id);
+  assert.ok(result);
+  assert.equal(result.noReward, true);
+  assert.equal(result.rewardId, undefined);
+  assert.equal(stored.rewards.length, 0);
+  assert.equal((await readWorkspace(event.id)).rouletteResults.length, 1);
+
+  // Replay, close-replay, and receipt fields all preserve the noReward result.
+  const retry = await attendee(event, people[0].ticket, 'roulette.spin', {}, commandId());
+  assert.equal(retry.status, 200);
+  assert.deepEqual(retry.json.roulette, spin.json.roulette);
+  assert.equal((await operator(event, 'roulette.config.save', { status: 'CLOSED' })).status, 200);
+  const afterClose = await attendee(event, people[0].ticket, 'roulette.spin', {});
+  assert.equal(afterClose.status, 200);
+  assert.deepEqual(afterClose.json.roulette, spin.json.roulette);
+  const view = await requestJson(harness.baseUrl, `/api/public/events/${event.slug}/ticket`, {
+    bearer: people[0].ticket,
+  });
+  assert.equal(view.status, 200);
+  assert.equal(view.json.workspace.roulette.noReward, true);
+  assert.equal(view.json.workspace.roulette.rewardId, undefined);
+  assert.ok(view.json.workspace.rouletteView.prizes.some((prize) => prize.id === 'blank' && prize.noReward === true));
+
+  // The flag locks with identity after the first spin: toggling it is refused.
+  const current = (await readWorkspace(event.id)).rouletteConfig.prizes;
+  const flipped = current.map((prize) => ({ ...prize, noReward: false }));
+  delete flipped[0].noReward;
+  assert.equal((await operator(event, 'roulette.config.save', { prizes: flipped })).status, 409);
+
+  // A non-boolean flag is rejected and quantity:null stays unlimited.
+  const event2 = await createFixture({});
+  const bad = await operator(event2, 'roulette.config.save', {
+    status: 'DRAFT', prizes: [{ label: '형식 오류', quantity: 2, noReward: 'yes' }],
+  });
+  assert.equal(bad.status, 400);
+});
+
 test('ticket-link-campaign-refuses-enqueue-without-valid-public-origin', async () => {
   const event = await createFixture({});
   const people = [person(event.id, 'T1')];

@@ -384,6 +384,7 @@ function publicWorkspace(value, event, participant = null) {
         id: text(prize.id, 120),
         tier: index + 1,
         label: text(prize.label, 80),
+        ...(prize.noReward === true ? { noReward: true } : {}),
       }));
     const used = new Map();
     for (const item of array(source.rouletteResults)) {
@@ -514,7 +515,7 @@ function publicWorkspace(value, event, participant = null) {
     voteSubmitted: Boolean(ownVote),
     ownVote: ownVote ? pick(ownVote, ['id', 'picks', 'at']) : null,
     lucky: ownLucky ? pick(ownLucky, ['number', 'at']) : null,
-    roulette: ownRoulette ? pick(ownRoulette, ['tier', 'label', 'at', 'rewardId']) : null,
+    roulette: ownRoulette ? pick(ownRoulette, ['tier', 'label', 'at', 'rewardId', 'noReward']) : null,
     rouletteView,
     drawPrograms,
     audit: [],
