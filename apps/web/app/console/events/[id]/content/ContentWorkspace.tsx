@@ -317,6 +317,16 @@ function venueChanges(item: Venue & { draft: Venue }): PublicationChange[] {
   ];
 }
 
+// 비활성 '초안 저장'·'게시 검토' 버튼 옆에 이유를 한 줄씩 보인다. 버튼은 aria-describedby로 이 줄을 가리킨다.
+function DisabledReasons({ idPrefix, save, publish }: { idPrefix: string; save: string | null; publish: string | null }) {
+  return (
+    <>
+      {save ? <p id={`${idPrefix}-save-reason`} className={styles.help}>초안 저장: {save}</p> : null}
+      {publish ? <p id={`${idPrefix}-publish-reason`} className={styles.help}>게시 검토: {publish}</p> : null}
+    </>
+  );
+}
+
 function hasChanges(changes: PublicationChange[]): boolean {
   return changes.some(change => change.before !== change.after);
 }
@@ -1592,6 +1602,17 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
   const canOutputNotice = state.screenEnabled && canWritePrograms && !archived;
 
   const gated = busy !== null || archived || Boolean(pendingContent) || otherContentReceipt;
+  // 처리 중(busy)은 잠깐이라 이유를 적지 않는다. 오래 남는 이유만 문장으로 보인다.
+  const blockedReason = archived ? "보관된 행사는 읽기 전용입니다."
+    : pendingContent || otherContentReceipt ? "처리 중인 저장·게시 요청의 결과를 먼저 확인해야 합니다." : null;
+  const unsavedReason = "저장하지 않은 변경이 있어 먼저 초안을 저장해야 합니다.";
+  const venueMapPublishReason = archived ? "보관된 행사는 읽기 전용입니다."
+    : !venueFeatureOn ? "장소 안내 기능이 꺼져 있어 검토할 게시 대상이 없습니다."
+      : venueDirty || venueFile ? unsavedReason
+        : venueUploadUncertain ? "안내도 업로드 결과를 먼저 확인해야 합니다."
+          : pendingContent || otherContentReceipt ? blockedReason
+            : !hasChanges(venueChanges(state.venue)) ? "저장한 초안이 없어 검토할 게시 대상이 없습니다."
+              : null;
   const designHref = `/console/events/${encodeURIComponent(eventId)}/page`;
   const fileUrl = (file: Attachment | null | undefined) => file ? `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(file.fileId)}` : null;
   const programMeta = (value: { date: string; start: string; end: string; place: string }) =>
@@ -1791,12 +1812,13 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
                         {pendingContent?.origin === "notice" ? contentRecovery() : null}
                         <p className={styles.help}>{noticeDirty || !noticeDraft.id ? "초안을 저장하고 게시 검토를 거쳐 반영합니다. 게시 전까지 현재 내용이 유지됩니다." : "저장한 초안과 게시본을 비교한 뒤 게시 검토에서 참가자에게 반영합니다."}</p>
                         <ConsoleFormActions>
-                          <ProductButton type="submit" variant={noticeDirty || !noticeDraft.id ? "primary" : "secondary"} disabled={noticeDialogBusy || archived || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined}>
+                          <ProductButton type="submit" variant={noticeDirty || !noticeDraft.id ? "primary" : "secondary"} disabled={noticeDialogBusy || archived || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined} aria-describedby={blockedReason ? "content-notice-save-reason" : undefined}>
                             {noticeDialogBusy ? "저장 중…" : "초안 저장"}
                           </ProductButton>
                           {editingNotice ? (
                             <>
                               <ProductButton type="button" variant={!noticeDirty && hasChanges(noticeChanges(editingNotice)) ? "primary" : "secondary"} disabled={gated || noticeDirty || noticeDialogBusy}
+                                aria-describedby={blockedReason || noticeDirty ? "content-notice-publish-reason" : undefined}
                                 title={archived ? archivedReason : noticeDirty ? "초안을 먼저 저장하세요" : undefined}
                                 onClick={() => openPublication("notice", editingNotice.id, editingNotice.version, true)}>게시 검토</ProductButton>
                               {editingNotice.published ? <ProductButton type="button" variant="ghost" disabled={gated || noticeDirty || noticeDialogBusy} onClick={() => openPublication("notice", editingNotice.id, editingNotice.version, false)}>게시 내리기</ProductButton> : null}
@@ -1809,6 +1831,7 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
                             </>
                           ) : null}
                         </ConsoleFormActions>
+                        <DisabledReasons idPrefix="content-notice" save={blockedReason} publish={editingNotice ? blockedReason ?? (noticeDirty ? unsavedReason : null) : null} />
                         {editingNotice && noticeDisplayPendingId === editingNotice.id && canOutputNotice && editingNotice.published && noticeDeletePendingId !== editingNotice.id ? (
                           <ConsoleConfirm
                             summary={`“${editingNotice.title}” 공지를 행사장 전광판에 출력할까요? 참가자 화면과 같은 내용이 외부 화면에 나옵니다.`}
@@ -2012,12 +2035,13 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
                         {pendingContent?.origin === "program" ? contentRecovery() : null}
                         <p className={styles.help}>{programDirty || !programDraft.id ? "초안을 저장하고 게시 검토를 거쳐 반영합니다. 게시 전까지 현재 내용이 유지됩니다." : "저장한 초안과 게시본을 비교한 뒤 게시 검토에서 참가자에게 반영합니다."}</p>
                         <ConsoleFormActions>
-                          <ProductButton type="submit" variant={programDirty || !programDraft.id ? "primary" : "secondary"} disabled={programDialogBusy || uploadingAttachment || programUploadUncertain || archived || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined}>
+                          <ProductButton type="submit" variant={programDirty || !programDraft.id ? "primary" : "secondary"} disabled={programDialogBusy || uploadingAttachment || programUploadUncertain || archived || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined} aria-describedby={blockedReason ? "content-program-save-reason" : undefined}>
                             {programDialogBusy ? "저장 중…" : "초안 저장"}
                           </ProductButton>
                           {editingProgram ? (
                             <>
                               <ProductButton type="button" variant={!programDirty && hasChanges(programChanges(editingProgram)) ? "primary" : "secondary"} disabled={gated || programDirty || programDialogBusy || uploadingAttachment}
+                                aria-describedby={blockedReason || programDirty ? "content-program-publish-reason" : undefined}
                                 title={archived ? archivedReason : programDirty ? "초안을 먼저 저장하세요" : undefined}
                                 onClick={() => openPublication("program", editingProgram.id, editingProgram.version, true)}>게시 검토</ProductButton>
                               {editingProgram.published ? <ProductButton type="button" variant="ghost" disabled={gated || programDirty || programDialogBusy} onClick={() => openPublication("program", editingProgram.id, editingProgram.version, false)}>게시 내리기</ProductButton> : null}
@@ -2025,6 +2049,7 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
                             </>
                           ) : null}
                         </ConsoleFormActions>
+                        <DisabledReasons idPrefix="content-program" save={blockedReason} publish={editingProgram ? blockedReason ?? (programDirty ? unsavedReason : null) : null} />
                         {editingProgram && programDeletePendingId === editingProgram.id ? (
                           <ConsoleConfirm
                             summary={`“${editingProgram.title}” 일정을 삭제할까요? ${editingProgram.published ? "참가자 화면에서 바로 사라지고 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}`}
@@ -2203,12 +2228,14 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
                             type="submit"
                             variant="primary"
                             disabled={busy !== null || !venueFeatureOn || archived || Boolean(pendingContent) || otherContentReceipt}
+                            aria-describedby={archived || !venueFeatureOn || blockedReason ? "content-venue-save-reason" : undefined}
                             title={archived ? archivedReason : venueFeatureOn ? undefined : "행사 설정에서 장소 안내 기능을 먼저 켜세요"}
                           >
                             {busy === "venue:save" ? "저장 중…" : "초안 저장"}
                           </ProductButton>
-                          <ProductButton type="button" variant="secondary" disabled={busy !== null || !venueFeatureOn || archived || venueDirty || Boolean(venueFile) || venueUploadUncertain || Boolean(pendingContent) || otherContentReceipt || !hasChanges(venueChanges(state.venue))} onClick={() => openPublication("venue", "", state.venue.version, true)}>게시 검토</ProductButton>
+                          <ProductButton type="button" variant="secondary" disabled={busy !== null || !venueFeatureOn || archived || venueDirty || Boolean(venueFile) || venueUploadUncertain || Boolean(pendingContent) || otherContentReceipt || !hasChanges(venueChanges(state.venue))} aria-describedby={venueMapPublishReason ? "content-venue-publish-reason" : undefined} onClick={() => openPublication("venue", "", state.venue.version, true)}>게시 검토</ProductButton>
                         </ConsoleFormActions>
+                        <DisabledReasons idPrefix="content-venue" save={archived ? blockedReason : !venueFeatureOn ? "장소 안내 기능이 꺼져 있어 저장할 수 없습니다." : blockedReason} publish={venueMapPublishReason} />
                         </fieldset>
                       </ValidatedForm>
                     ) : !canWritePage ? (

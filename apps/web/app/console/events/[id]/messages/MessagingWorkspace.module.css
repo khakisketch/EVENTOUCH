@@ -756,8 +756,10 @@
   background: var(--paper);
   font-size: var(--text-sm);
 }
-.connectionBar > p { min-width: 0; margin: 0; flex: 1 1 260px; color: var(--ink); }
+.connectionBar > p { min-width: 0; margin: 0; flex: 1 1 260px; color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-regular); line-height: 1.5; }
 .connectionBar > .connectionNote { flex: 1 1 100%; margin: 0; color: var(--muted); font-size: var(--text-xs); }
+/* The check time sits outside the status sentence, on its own line. */
+.connectionChecked { display: block; margin-top: var(--s1); font-variant-numeric: tabular-nums; }
 /* The strip tells the connection truth before the sentence does: unconnected is a warning,
    new-org simulation-only is information, a live connection is success. */
 .connectionOff { border-color: var(--warning-line); background: var(--warning-soft); }

@@ -1641,7 +1641,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             </p>
             {!state.venueName ? (
               // 장소는 이 드로어가 아니라 공지·안내의 장소 안내에서 입력한다. 기능이
-              // 꺼져 있으면 그 화면에서 입력할 수 없으므로 켜는 곳을 알려 준다.
+              // 꺼져 있으면 그 화면에서 입력할 수 없으므로 이 자리에서 바로 켠다. 운영 기능
+              // 저장과 같은 event.features 명령(예상 기능 목록·멱등 영수증 포함)을 그대로 쓴다.
               (features ?? state.features).includes("venue") ? (
                 <p className={styles.help}>
                   장소가 아직 없습니다. 공지·안내의 장소 안내에서 입력하세요.{" "}
@@ -1650,8 +1651,21 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
                     : null}
                 </p>
               ) : (
-                <p className={styles.help}>
-                  장소를 입력하려면 장소 안내를 켜야 합니다. <a href="#settings-features">운영 기능에서 켜기</a>
+                <p className={styles.help} id="settings-venue-off-help">
+                  장소를 입력하려면 장소 안내 기능이 켜져 있어야 합니다.{" "}
+                  {canWriteSettings ? (
+                    <ProductButton
+                      type="button"
+                      variant="ghost"
+                      disabled={settingsLocked || Boolean(featuresConflict) || archived || featuresDirty}
+                      title={archived ? archivedReason : featuresDirty ? "운영 기능에 저장하지 않은 변경이 있습니다" : undefined}
+                      aria-describedby={featuresDirty ? "settings-venue-off-dirty" : undefined}
+                      onClick={() => void runCommand("event.features", { features: [...state.features, "venue"], expectedFeatures: state.features }, "장소 안내를 켰습니다. 이제 장소를 입력할 수 있습니다.", "features")}
+                    >
+                      {busy ? "처리 중…" : "장소 안내 켜기"}
+                    </ProductButton>
+                  ) : "운영 기능은 설정 권한이 있는 운영자가 켤 수 있습니다."}
+                  {featuresDirty ? <span id="settings-venue-off-dirty"> 아래 운영 기능에 저장하지 않은 변경이 있습니다. 먼저 저장하거나 되돌려 주세요.</span> : null}
                 </p>
               )
             ) : null}

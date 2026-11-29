@@ -164,7 +164,11 @@ test('P5/P6/P7/P9: planning-stage intake wording, safe address codes, venue poin
   const CSS = read('apps/web/app/console/events/[id]/settings/settings.module.css');
   assert.match(SETTINGS, /const intakeWaiting = currentStage === "DRAFT" && state\.registrationOpen;/u);
   assert.match(SETTINGS, /장소가 아직 없습니다\. 공지·안내의 장소 안내에서 입력하세요\./u);
-  assert.match(SETTINGS, /장소를 입력하려면 장소 안내를 켜야 합니다\./u);
+  assert.match(SETTINGS, /장소를 입력하려면 장소 안내 기능이 켜져 있어야 합니다\./u);
+  // 이 자리에서 바로 켠다: 운영 기능 저장과 같은 event.features 명령을 쓰고, 저장 안 된 기능 변경이 있으면 막는다.
+  assert.match(SETTINGS, /runCommand\("event\.features", \{ features: \[\.\.\.state\.features, "venue"\], expectedFeatures: state\.features \}/u);
+  assert.match(SETTINGS, /disabled=\{settingsLocked \|\| Boolean\(featuresConflict\) \|\| archived \|\| featuresDirty\}/u);
+  assert.doesNotMatch(SETTINGS, /운영 기능에서 켜기/u);
   assert.match(SETTINGS, /placeholder="제한 없음"\s+value=\{basics\.capacity === "0" \? "" : basics\.capacity\}/u);
   assert.doesNotMatch(SETTINGS, /정원 \(0=제한 없음\)/u);
   assert.match(CSS, /div\.scheduleFields \{ grid-template-columns: minmax\(0, 1fr\); \}/u);

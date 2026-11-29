@@ -446,15 +446,24 @@ function scheduleModeNotice(mode: "MANUAL" | "AUTO"): string {
 
 function scheduleServerStatus(value: MessageSchedule | null): string {
   if (!value) return "이 서버의 예약 실행 설정을 확인할 수 없습니다.";
-  const checked = value.observedAt ? ` (${formatDate(value.observedAt)} 조회)` : "";
-  if (!value.eligibleForAuto) return `이 조직은 현재 자동 예약 실행 대상이 아닙니다.${checked}`;
-  if (!value.autoConfigured) return `이 서버의 예약 자동 실행 설정이 꺼져 있습니다.${checked}`;
-  if (!value.workerStarted) return `이 서버에서 자동 실행 설정은 켜져 있으나 작업자 시작을 확인하지 못했습니다.${checked}`;
+  if (!value.eligibleForAuto) return "이 조직은 현재 자동 예약 실행 대상이 아닙니다.";
+  if (!value.autoConfigured) return "이 서버의 예약 자동 실행 설정이 꺼져 있습니다.";
+  if (!value.workerStarted) return "이 서버에서 자동 실행 설정은 켜져 있으나 작업자 시작을 확인하지 못했습니다.";
   const result = value.lastResult === "ok" ? "최근 점검 완료"
     : value.lastResult === "failed" ? "최근 점검 실패"
       : value.lastResult === "skipped" ? "최근 점검 건너뜀"
         : value.lastResult === "running" ? "점검 중" : "아직 점검 전";
-  return `이 서버의 예약 자동 실행 설정이 켜져 있습니다. ${result}${value.lastAttemptAt ? ` · ${formatDate(value.lastAttemptAt)}` : ""}.${checked}`;
+  return `이 서버의 예약 자동 실행 설정이 켜져 있습니다. ${result}${value.lastAttemptAt ? ` · ${formatDate(value.lastAttemptAt)}` : ""}.`;
+}
+
+// 조회 시각은 상태 문장에 섞지 않고 문장 밖에 따로 둔다.
+function scheduleCheckedAt(value: MessageSchedule | null): string {
+  return value?.observedAt ? `확인 시각 ${formatDate(value.observedAt)}` : "";
+}
+
+function scheduleStatusWithTime(value: MessageSchedule | null): string {
+  const checked = scheduleCheckedAt(value);
+  return `${scheduleServerStatus(value)}${checked ? ` ${checked}.` : ""}`;
 }
 
 function campaignCreateSummary(args: {
@@ -2459,7 +2468,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
         isMms,
         count: selectedIds.length,
         riskLine,
-        scheduleStatus: state.kind === "ready" ? scheduleServerStatus(state.messageSchedule) : "이 서버의 예약 실행 설정을 확인할 수 없습니다.",
+        scheduleStatus: state.kind === "ready" ? scheduleStatusWithTime(state.messageSchedule) : "이 서버의 예약 실행 설정을 확인할 수 없습니다.",
         scheduleMode: campaignDraft.scheduleMode,
         smsFallback: campaignDraft.smsFallback,
         bodyFirstLine: previewMessageExample(campaignDraft.body, state.kind === "ready" ? state.eventName : "", state.kind === "ready" ? state.eventDate : "").split("\n").find((line) => line.trim()) || "",
@@ -3432,11 +3441,14 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                 ? `발신 ${state.integrations.sender || "설정됨"}. 문자는 실제로 발송됩니다.`
                 : newOrgSimOnly
                   ? "새 조직에는 발송 수단이 없으므로 모의 기록만 남습니다. 실제로 전달되지 않습니다."
-                  : "실제로 전달되지 않으며, 요청은 연결 필요 상태로 기록됩니다(모의 기록이 아닙니다)."}
+                  : "아직 실제로 전달되지 않고, 요청은 ‘연결 필요’ 상태로 기록만 남습니다."}
             </p>
             {state.integrations.connected ? null : <ProductLink className={styles.inkLink} variant="ghost" href="/help">도움말 보기</ProductLink>}
             {state.messageSchedule?.eligibleForAuto && (!state.messageSchedule.autoConfigured || !state.messageSchedule.workerStarted)
-              ? <p className={styles.connectionNote}>{scheduleServerStatus(state.messageSchedule)} 예약 메시지는 직접 ‘발송 실행’을 눌러야 나갑니다.</p>
+              ? <p className={styles.connectionNote}>
+                {scheduleServerStatus(state.messageSchedule)} 예약 메시지는 직접 ‘발송 실행’을 눌러야 나갑니다.
+                {scheduleCheckedAt(state.messageSchedule) ? <span className={styles.connectionChecked}>{scheduleCheckedAt(state.messageSchedule)}</span> : null}
+              </p>
               : null}
           </div>
 
@@ -4152,7 +4164,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                 rules={state.autoNotify}
                 canWrite={state.canWriteMessages && !messagesLocked && busyAction === null}
                 active={state.integrations.connected && state.messageSchedule?.autoConfigured === true}
-                serverNote={`${state.integrations.connected ? "" : "발송 연결이 없어 지금은 보내지 않습니다. "}${scheduleServerStatus(state.messageSchedule)} 켜 두면 보내기 전에 연락처·문자 글자·티켓 링크를 확인한 뒤 보냅니다.`}
+                serverNote={`${state.integrations.connected ? "" : "발송 연결이 없어 지금은 보내지 않습니다. "}${scheduleStatusWithTime(state.messageSchedule)} 켜 두면 보내기 전에 연락처·문자 글자·티켓 링크를 확인한 뒤 보냅니다.`}
                 preview={(body) => previewMessageParts(body, state.eventName, state.eventDate)}
                 scheduledReminders={scheduledManualReminders}
                 onSaved={() => void refresh(true)}

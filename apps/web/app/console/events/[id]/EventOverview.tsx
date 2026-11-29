@@ -894,7 +894,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           {/* DRAFT는 비공개(공개 화면 404)이므로 여는 링크를 두지 않는다. READY부터 기본 디자인으로 열린다. */}
           {stageKnown && currentStage !== "DRAFT" ? (
             <span className="console-header-group">
-              <Link variant="ghost" className={styles.pageLink} href={participantPageHref} target="_blank" rel="noreferrer" aria-label="참가자 페이지 열기">
+              <Link variant="ghost" className={styles.pageLink} href={participantPageHref} target="_blank" rel="noreferrer" aria-label="참가자 페이지 열기" title="참가자 페이지 열기">
                 <span className={styles.pageLinkFull}>참가자 페이지 열기</span><ExternalLinkIcon className={styles.pageLinkIcon} />
               </Link>
               <ProductButton
@@ -1109,6 +1109,9 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             <p className={board.sub}>{readySub}</p>
             {goLiveReady || draftReady ? (
               <p className={board.prepAction}><Link variant="secondary" href={`${base}/settings#settings-stage`}>{goLiveReady ? "진행 중으로 전환" : `${nextStageText}로 전환`}</Link></p>
+            ) : null}
+            {(goLiveReady || draftReady) && overview.messageConnection === "disconnected" ? (
+              <p className={board.prepNotice} role="note">안내 발송은 아직 연결되지 않아 문자·알림톡이 실제로 나가지 않습니다. 전환은 그대로 할 수 있습니다.</p>
             ) : null}
           </div>
         </div>

@@ -179,7 +179,7 @@ test('render corrections: warning spacing and truthful draft guard', () => {
   // Reopened 2026-11-25 (owner: 접고 펴기 불편): one visible connection row; the non-delivery limit
   // stays visible before sending without opening anything.
   assert.match(PAGES.messages, /현재 조직 발송 연결:\{" "\}/u, 'the connection line names the organization scope');
-  assert.match(PAGES.messages, /요청은 연결 필요 상태로 기록됩니다\(모의 기록이 아닙니다\)/u, 'the non-delivery limit stays visible');
+  assert.match(PAGES.messages, /아직 실제로 전달되지 않고, 요청은 ‘연결 필요’ 상태로 기록만 남습니다/u, 'the non-delivery limit stays visible');
   assert.match(PAGES.messages, /className=\{`\$\{styles\.connectionBar\}/u, 'provider state is a visible row, not a disclosure');
   assert.match(
     PAGES.operations,

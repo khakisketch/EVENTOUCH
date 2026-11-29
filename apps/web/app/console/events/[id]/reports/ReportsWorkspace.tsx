@@ -1875,7 +1875,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     <strong>{state.metrics.rate}<span aria-hidden="true">%</span></strong><span>누적 입장률</span>
                   </div>
                 </div>
-                <StatRow columns={2} className={styles.metricRow}>
+                <StatRow columns={2} className={state.metrics.pending > 0 ? styles.metricRow : `${styles.metricRow} ${styles.metricRowTriple}`}>
                   <StatCard label="누적 입장" value={state.metrics.checked} unit="명" />
                   <StatCard label={state.metrics.cancellationReview > 0 ? "신청 상태 기준 등록" : "취소 제외 등록"} value={state.metrics.total} unit="명" />
                   <StatCard label="현재 입장" value={state.metrics.inside} unit="명" />

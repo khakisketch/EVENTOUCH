@@ -1136,6 +1136,15 @@
 /* 2026-11-20 (디자인 시스템 적용): the lead is the outcome rate; the counts are the shared StatCard in two columns. */
 .analysisBox .metricGrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); overflow: visible; border-block: 0; }
 .analysisBox .metricRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 승인 대기가 없으면 숫자 카드는 3개다. 넓은 레일에서는 마지막 카드가 두 칸을 차지하고,
+   폰에서는 3칸 한 줄로 줄여 혼자 남는 카드가 없게 한다. */
+.analysisBox .metricRowTriple > :last-child { grid-column: 1 / -1; }
+@media (max-width: 768px) {
+  .analysisBox .metricRowTriple { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .analysisBox .metricRowTriple > :last-child { grid-column: auto; }
+  .analysisBox .metricRowTriple > * { padding: var(--s2) var(--s2); }
+  .analysisBox .metricRowTriple strong { font-size: var(--text-lg); }
+}
 .analysisBox .metricLead {
   display: flex;
   align-items: center;

@@ -130,7 +130,7 @@ test('new orgs compose simulation-only; legacy disconnects keep NEEDS_CONNECTION
   assert.match(MESSAGES, /발송이 연결되면 이 선택은 기본으로 꺼집니다/, 'connecting turns the simulation default off, never the real send on');
   assert.match(MESSAGES, /실제 발송은 확인 창에서 한 번 더 확인합니다/, 'a real send still needs the confirmation step');
   assert.match(MESSAGES, /새 조직에는 발송 수단이 없으므로 모의 기록만 남습니다/, 'new-org mock-only copy is explicit');
-  assert.match(MESSAGES, /연결 필요 상태로 기록됩니다\(모의 기록이 아닙니다\)/, 'legacy disconnects stay honest NEEDS_CONNECTION, not mock-only');
+  assert.match(MESSAGES, /아직 실제로 전달되지 않고, 요청은 ‘연결 필요’ 상태로 기록만 남습니다/, 'legacy disconnects stay honest NEEDS_CONNECTION, not mock-only');
   const retry = MESSAGES.slice(MESSAGES.indexOf('async function executeRetry'), MESSAGES.indexOf('async function syncCampaign'));
   assert.match(retry, /storedSimulate = campaign\.simulate/, 'retries key off the stored campaign mode');
   assert.doesNotMatch(retry, /campaignDraft\.simulate/, 'retries never read the composer override');

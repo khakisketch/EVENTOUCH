@@ -1331,6 +1331,20 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
   // 잠그고 읽기·미리보기만 둡니다.
   const canSave = dirty && !uploadBlocked && !commandBusy && !conflict && !state.archived;
   const canPublish = !dirty && !upload && !commandBusy && !conflict && !alreadyPublished && !state.archived && !stageUnknown;
+  // 비활성 버튼의 이유를 버튼 근처에 한 줄로 보이고 aria-describedby로 잇는다. 활성 조건은 위 canSave·canPublish가 정한다.
+  // 이미지 업로드·저장 전 변경·행사 상태 확인 필요는 아래에 이미 설명 문단이 있어 그 문단을 가리킨다.
+  const saveReason = canSave || commandBusy ? null
+    : state.archived ? "보관된 행사는 저장할 수 없습니다."
+      : conflict ? "최신 상태를 확인한 뒤 저장할 수 있습니다."
+        : !dirty ? (alreadyPublished ? "게시된 내용과 같아 저장할 변경이 없습니다." : "저장된 초안과 같아 저장할 변경이 없습니다.")
+          : null;
+  const publishReason = canPublish || commandBusy ? null
+    : state.archived ? "보관된 행사는 게시할 수 없습니다."
+      : conflict ? "최신 상태를 확인한 뒤 게시할 수 있습니다."
+        : alreadyPublished ? "게시된 내용과 같아 게시할 변경이 없습니다."
+          : null;
+  const saveDescribedBy = canSave ? undefined : saveReason ? "theme-save-reason" : uploadBlocked ? "theme-upload-help" : undefined;
+  const publishDescribedBy = canPublish ? undefined : publishReason ? "theme-publish-reason" : dirty ? (uploadBlocked ? "theme-upload-help" : "theme-publish-help") : stageUnknown ? "theme-stage-help" : undefined;
   const pendingLocalImage = upload?.objectUrl ?? null;
   const imageUrl = pendingLocalImage || (state.form.keyvisual?.fileId
     ? `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(state.form.keyvisual.fileId)}`
@@ -1949,26 +1963,28 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
                 <p className={styles.publishedNote}>게시본과 다른 저장된 변경: {publishedChanges.join(" · ")}</p>
               </details>
             ) : null}
-            {dirty && !uploadBlocked ? <p className={styles.inlineHelp}>‘게시 검토’는 저장한 초안에만 쓸 수 있습니다. 먼저 초안을 저장하세요.</p> : null}
-            {stageUnknown ? <div className={styles.inlineHelp}>
+            {dirty && !uploadBlocked ? <p id="theme-publish-help" className={styles.inlineHelp}>‘게시 검토’는 저장한 초안에만 쓸 수 있습니다. 먼저 초안을 저장하세요.</p> : null}
+            {stageUnknown ? <div id="theme-stage-help" className={styles.inlineHelp}>
               <p>행사 공개 상태나 주소를 확인하지 못했습니다. 최신 행사 정보를 확인한 뒤 게시하세요.</p>
               <ProductButton variant="secondary" type="button" disabled={Boolean(commandBusy || conflict)} onClick={() => void reloadLatestDraft(true)}>최신 상태 확인</ProductButton>
             </div> : null}
             {uploadBlocked ? (
-              <p className={styles.inlineHelp}>
+              <p id="theme-upload-help" className={styles.inlineHelp}>
                 {upload?.status === "uploading" ? "이미지를 올리는 중입니다. 완료될 때까지 초안 저장이 잠깁니다." : "이미지 업로드 결과를 확인해야 초안을 저장할 수 있습니다. 같은 요청으로 다시 시도하세요."}
               </p>
             ) : null}
             <div className={styles.saveButtons}>
             <ConsoleFormActions>
-              <ProductButton id="theme-save-draft" variant={dirty ? "primary" : "secondary"} type="button" onClick={() => void saveDraft()} disabled={!canSave}>
+              <ProductButton id="theme-save-draft" variant={dirty ? "primary" : "secondary"} type="button" onClick={() => void saveDraft()} disabled={!canSave} aria-describedby={saveDescribedBy}>
                 {commandBusy === "save" ? "초안 저장 중…" : "초안 저장"}
               </ProductButton>
-              <ProductButton variant={!dirty && canPublish ? "primary" : "secondary"} type="button" onClick={() => void requestPublishDraft()} disabled={!canPublish}>
+              <ProductButton variant={!dirty && canPublish ? "primary" : "secondary"} type="button" onClick={() => void requestPublishDraft()} disabled={!canPublish} aria-describedby={publishDescribedBy}>
                 {commandBusy === "publish" ? "게시 중…" : "게시 검토"}
               </ProductButton>
             </ConsoleFormActions>
             </div>
+            {saveReason ? <p id="theme-save-reason" className={styles.disabledReason}>초안 저장: {saveReason}</p> : null}
+            {publishReason ? <p id="theme-publish-reason" className={styles.disabledReason}>게시 검토: {publishReason}</p> : null}
             {publishPending ? (
               <PublicationReview
                 title="참가자 페이지 게시 검토"

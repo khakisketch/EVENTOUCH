@@ -52,6 +52,8 @@
 .prepCopy { display: grid; gap: var(--s1); min-width: 0; }
 .headline { margin: 0; font-size: clamp(var(--text-lg), 2vw, var(--text-xl)); font-weight: var(--fw-heavy); line-height: 1.3; letter-spacing: -0.03em; text-wrap: balance; word-break: keep-all; }
 .prepAction { margin: var(--s2) 0 0; }
+/* 안내 발송이 미연결일 때만: 전환 버튼 바로 아래의 한 줄 주의. 전환을 막지 않는다. */
+.prepNotice { margin: var(--s2) 0 0; padding: var(--s2) var(--s3); border: 1px solid var(--warning-line); border-radius: var(--radius-medium); background: var(--warning-soft); color: var(--warning); font-size: var(--text-sm); line-height: 1.45; word-break: keep-all; }
 
 /* 준비 체크리스트: 점(완료 잉크·필요 앰버·선택 빈 원), 이름, 상태 글, 끝에 흐린 이동 이름. */
 .checkRegion { min-width: 0; padding-top: var(--s2); border-top: 1px solid var(--line); }
