@@ -1,7 +1,7 @@
 'use strict';
 
 // Reopened 2026-11-26 (owner: 한 화면 네 구역). The composer is one sentence over four always-mounted zones
-// (누구에게 · 어떻게 · 언제 · 무엇을), each a set of cards. This pins what is new in that composition:
+// (누구에게 · 어떻게 · 언제 · 무엇을), each a set of cards. Reopened 2026-11-29 (owner: UX 개선 7호): 무엇을 moved to the top. This pins what is new in that composition:
 // the choice cards, 사진 문자 and its drop zone, 알림톡 approved-template cards chosen in zone 4, the
 // reservation that goes out by itself only where the server can run it, and the sticky sentence + send rail.
 // Source and pure-function assertions; the rendered behavior was exercised in Chromium by main.
@@ -44,7 +44,7 @@ test('a reservation is automatic only where this server can really run it', () =
 });
 
 test('the execution line states what will really happen and offers the other mode', () => {
-  const zone = SOURCE.slice(SOURCE.indexOf('id="campaign-schedule"'), SOURCE.indexOf('id="campaign-content"'));
+  const zone = SOURCE.slice(SOURCE.indexOf('id="campaign-schedule"'), SOURCE.indexOf('id="campaign-text"'));
   assert.match(zone, /에 자동으로 나갑니다/u);
   assert.match(zone, /이 서버는 지금 자동 발송이 꺼져 있어, 켜지기 전에는 나가지 않습니다/u, 'AUTO on a server that cannot run it says so instead of promising');
   assert.match(zone, /발송 기록에서 ‘발송 실행’을 눌러야 나갑니다/u, 'MANUAL names what to press');
@@ -84,7 +84,7 @@ test('the photo is one file in a drop zone; the real upload path is unchanged', 
   assert.match(CSS, /\.photo:has\(\.photoInput:focus-visible\)/u, 'keyboard focus on the hidden input is visible on the drop zone');
 });
 
-test('알림톡 chooses an approved template in zone 4 and shows its note, never its text', () => {
+test('알림톡 chooses an approved template in the top zone and shows its note, never its text', () => {
   const what = SOURCE.slice(SOURCE.indexOf('id="campaign-content"'), SOURCE.indexOf('className={styles.recordName}'));
   assert.match(what, /approvedAlimtalkTemplates\.map\(\(template\): OptionCard => \(\{ value: template\.id, label: template\.name, hint: template\.description \|\| undefined/u);
   assert.doesNotMatch(what, /hint: template\.body/u, 'the card never repeats the message text');

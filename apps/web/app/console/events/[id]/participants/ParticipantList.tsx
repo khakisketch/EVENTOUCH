@@ -46,7 +46,7 @@ import BulkCancelDialog from "./BulkCancelDialog";
 import TicketReissue from "./TicketReissue";
 import PersonErase from "./PersonErase";
 import ReviewedExit from "./ReviewedExit";
-import { EntryNoticeButton, EntryOutcome, EntrySheetBlock, entryState, readEntryDesks, readEntryRecords, useOnsiteEntry, type EntryContext, type EntryDesk, type EntryRecords } from "./OnsiteEntry";
+import { EntryNoticeButton, EntryOutcome, EntrySheetBlock, entryState, readEntryDesks, readEntryRecords, readRememberedDesk, useOnsiteEntry, type EntryContext, type EntryDesk, type EntryRecords } from "./OnsiteEntry";
 import CancellationConflictReview from "./CancellationConflictReview";
 import SheetMoreMenu, { type SheetMenuItem } from "./SheetMoreMenu";
 import { sheetPrimaryAction, sheetPrimaryReason } from "../../../../../lib/participant-sheet-action";
@@ -1048,15 +1048,29 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   // reload so focus never drops input or hides the retry. Query, filters and
   // selection survive the silent reload by design (load never touches them).
   // Re-subscribed every render so the guard closure stays fresh.
-  useEffect(() =>
-    subscribeConsoleFreshness(() => {
+  const refreshIfIdleRef = useRef<(poll: boolean) => void>(() => undefined);
+  useEffect(() => {
+    const refreshIfIdle = (poll: boolean) => {
+      if (poll && refreshing) return;
       if (writeBusyRef.current || pendingStatusRef.current || pendingBulkRef.current) return;
       if (groupBusy || addBusy || rewardBusy || bulkBusy) return;
       if (statusRetry) return;
       if (groupDialogOpen || addOpen || rewardTarget || editTargetId || bulkCancelTargets || ticketTarget || eraseTarget || cancellationConflictTarget) return;
       void load(true);
-    })
-  );
+    };
+    refreshIfIdleRef.current = refreshIfIdle;
+    return subscribeConsoleFreshness(() => refreshIfIdle(false));
+  });
+  // 진행 중 명단 자동 갱신 (UX 개선 10호, owner 2026-11-29): while the event is live and this tab is visible, the roster
+  // re-reads every 15 seconds under the same guard, so someone admitted on another device leaves 미입장 by itself.
+  const rosterLive = state.kind === "ready" && state.eventStage.toUpperCase() === "LIVE";
+  useEffect(() => {
+    if (!rosterLive) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") refreshIfIdleRef.current(true);
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [rosterLive]);
 
   // Manual refresh keeps the same silent contract as the focus reload: the
   // ready list and its selection stay until the new read lands.
@@ -1900,6 +1914,25 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
     : showRowActions
       ? styles.participantRow
       : `${styles.participantRow} ${styles.participantRowNoActions}`;
+  // 미입장 행에서 바로 입장 (UX 개선 9호, owner 2026-11-29): only the live 확정자 중 미입장 view gets a row button, one
+  // secondary per row (the sheet keeps the primary). With several open desks and none chosen yet, the row opens the
+  // sheet, where the desk is picked, instead of guessing one.
+  const rowEntryView = stageKey === "LIVE" && statusFilter === "APPROVED" && attendanceFilter === "NOT_ENTERED" && !ticketFilter;
+  function rowEntryButton(person: Person) {
+    if (!rowEntryView) return null;
+    const rowState = entryState(person, entryContext);
+    if (rowState.kind !== "ready") return null;
+    const desk = entry.pickDesk(rowState.desks);
+    const deskChosen = rowState.desks.length === 1 || rowState.desks.some((item) => item.id === entry.chosenDeskId || item.id === readRememberedDesk(eventId));
+    return <ProductButton type="button" className="button button-secondary" aria-label={`${person.name} 입장 처리`}
+      disabled={receiptRefreshLock || unconfirmedEntry || entry.busy || entry.blocked || Boolean(entry.pending) || !desk}
+      onClick={(event) => {
+        if (deskChosen) { entry.begin({ id: person.id, name: person.name }, desk); return; }
+        inspectorReturnFocusRef.current = event.currentTarget; setToolsOpenId(person.id);
+      }}>
+      입장 처리
+    </ProductButton>;
+  }
   const anySelected = effectiveSelection.length > 0 || hiddenSelectedCount > 0;
   function closeInspector(): void {
     sheetNavFocusRef.current = null;
@@ -2456,6 +2489,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                     {["PENDING", "WAITLIST"].includes(person.status) && person.ticketReview !== "cancelled" && canMutateStatus ? <ProductButton type="button" className="button button-secondary" aria-describedby={`roster-name-desktop-${person.id}`} disabled={savingId === person.id} onClick={() => changeStatus(person, "APPROVED")}>
                       {savingId === person.id ? (person.status === "WAITLIST" ? "확정 중…" : "승인 중…") : (person.status === "WAITLIST" ? "확정" : "승인")}
                     </ProductButton> : null}
+                    {rowEntryButton(person)}
                     <ProductButton type="button" className={`button button-quiet ${styles.rowToolsToggle}`} aria-expanded={detailsOpen} aria-haspopup="dialog"
                       aria-label={`${person.name} 참가자 상세`} data-roster-detail={person.id} onClick={(event) => { inspectorReturnFocusRef.current = event.currentTarget; setToolsOpenId(person.id); }}><ChevronRightIcon /></ProductButton>
                   </div></td> : null}
@@ -2518,6 +2552,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                           {savingId === person.id ? (person.status === "WAITLIST" ? "확정 중…" : "승인 중…") : (person.status === "WAITLIST" ? "확정" : "승인")}
                         </ProductButton>
                       ) : null}
+                      {rowEntryButton(person)}
                       <ProductButton
                         type="button"
                         className={`button button-quiet ${styles.rowToolsToggle}`}

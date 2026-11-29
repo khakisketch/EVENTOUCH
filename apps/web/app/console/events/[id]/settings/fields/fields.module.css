@@ -10,6 +10,8 @@
 .help { margin: 0; color: var(--muted); font-size: var(--text-sm); line-height: var(--lh-body); }
 .move { display: flex; gap: 2px; }
 .stateLine { margin: 0 0 var(--s4); }
+.publishRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: 0 0 var(--s4); }
+.publishRow p { flex: 1 1 240px; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .editor { display: grid; gap: var(--s3); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); }
 .editor p, .recovery p { margin: 0; }

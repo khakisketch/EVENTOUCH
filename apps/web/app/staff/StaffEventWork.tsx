@@ -5,6 +5,7 @@ import ProductButton from "../ui/ProductButton";
 import ValidatedForm from "../ui/ValidatedForm";
 import NameTagPrint, { NAMETAG_PAPERS, readNameTagPreferences, saveNameTagPreference, type NameTagIdentity, type NameTagPaper } from "../ui/NameTagPrint";
 import { createScanBuffer } from "./scanner-input";
+import { useDeskShortcuts, type DeskKeyName } from "./desk-shortcuts";
 import { ArrivalList, ArrivalNow, ArrivalPrinter, sendDeskCommand, useCurrentArrival, useDeskArrivals, type DeskArrival } from "./DeskArrivals";
 import DeskPoster from "../console/events/[id]/operations/DeskPoster";
 import { useConsoleDraftGuard } from "../console/console-draft-guard";
@@ -380,6 +381,12 @@ function ScannerKeys({ onScan }: { onScan: (code: string) => void }) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
+  return null;
+}
+
+// 노트북 데스크 단축키: the rules (which keys, when they stay off) live in desk-shortcuts.ts; this only mounts them.
+function DeskKeys({ enabled, handlers }: { enabled: boolean; handlers: Partial<Record<DeskKeyName, () => void>> }) {
+  useDeskShortcuts(enabled, handlers);
   return null;
 }
 
@@ -1969,6 +1976,17 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     void submitTicket(code);
   }
   const waiting = arrivalCard.arrival;
+  // 노트북 데스크 단축키 (UX 개선 11호): a laptop at a desk, nothing open on top of it. Enter lives on the arrival card.
+  const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen;
+  const canSwitchDirection = Boolean(selectedDesk && !directionReview && (embedded || operatorViewer) && !switching && !scanControlsLocked && !submitting && !writeLocked);
+  const arrowArrival = arrivalsOn && result.kind === "idle" && !arrivalBusy && !writeLocked && (arrivals.view?.arrivals.length ?? 0) > 1;
+  function stepArrival(step: 1 | -1) {
+    const list = arrivals.view?.arrivals ?? [];
+    const at = list.findIndex((item) => item.id === waiting?.id);
+    const next = list[Math.min(list.length - 1, Math.max(0, (at < 0 ? (step > 0 ? -1 : list.length) : at) + step))];
+    if (!next || next.id === waiting?.id) return;
+    setSelectedArrival(next.id); setArrivalMessage(""); setHanded("");
+  }
   const lineAvailable = !wide && activeTask === "desk" && selectedDesk?.action === "IN" && selectedDesk.nametag !== false;
   const lineActive = lineAvailable && lineMode;
   async function switchDirection(next: "IN" | "OUT") {
@@ -2448,7 +2466,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               {(["IN", "OUT"] as const).map((value) => (
                 <button key={value} type="button" data-value={value} aria-pressed={selectedDesk.action === value}
                   disabled={switching || scanControlsLocked || submitting || writeLocked}
-                  onClick={() => void switchDirection(value)}>{value === "IN" ? "입장" : "퇴장"}</button>
+                  aria-keyshortcuts={deskKeys && selectedDesk.action !== value ? "F3" : undefined}
+                  onClick={() => void switchDirection(value)}>{value === "IN" ? "입장" : "퇴장"}{deskKeys && selectedDesk.action !== value ? <kbd className={prizeStyles.key}>F3</kbd> : null}</button>
               ))}
             </div>
           ) : <span />}
@@ -2731,7 +2750,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         {result.kind === "idle" && arrivalsOn && arrivals.view && handed ? (
           <div className={prizeStyles.handed} role="status"><span>입장 완료</span><strong>{handed}</strong></div>
         ) : result.kind === "idle" && arrivals.view && waiting && (selectedArrival || !cameraMounted) ? (
-          <ArrivalNow view={arrivals.view} arrival={waiting} replaced={arrivalCard.replaced} busy={arrivalBusy || writeLocked} message={arrivalMessage}
+          <ArrivalNow view={arrivals.view} arrival={waiting} replaced={arrivalCard.replaced} busy={arrivalBusy || writeLocked} message={arrivalMessage} keys={deskKeys}
             onHand={() => void runArrival(() => handOver(waiting))}
             onApprove={() => void runArrival(() => approveAndHandOver(waiting))}
             onReadmit={(reason) => void runArrival(() => handOver(waiting, reason))}
@@ -2906,7 +2925,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       {wide && activeTask === "desk" && embedded ? (
         <aside className={prizeStyles.consoleSide} aria-label="데스크 현황">
           {arrivalsOn ? (
-            <ArrivalList view={arrivals.view} error={arrivals.error} selected={waiting?.id ?? ""}
+            <ArrivalList view={arrivals.view} error={arrivals.error} selected={waiting?.id ?? ""} keys={deskKeys}
               onSelect={(id) => { setSelectedArrival(id); setArrivalMessage(""); setHanded(""); if (result.kind !== "idle") prepareNextParticipant(); }} />
           ) : isExitDesk ? (
             <>
@@ -2931,7 +2950,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             <p className={prizeStyles.sideCount}><strong>{insideCount}</strong><span>/ {approved.length}명 입장 중</span></p>
           ) : <p className={prizeStyles.sideHint}>인원을 확인할 수 없습니다.</p>}
           {arrivalsOn ? (
-            <ArrivalList view={arrivals.view} error={arrivals.error} selected={waiting?.id ?? ""}
+            <ArrivalList view={arrivals.view} error={arrivals.error} selected={waiting?.id ?? ""} keys={deskKeys}
               onSelect={(id) => { setSelectedArrival(id); setArrivalMessage(""); setHanded(""); if (result.kind !== "idle") prepareNextParticipant(); }} />
           ) : activeScope.checksAvailable && taskChecks.length ? (
             <ul className={prizeStyles.sideRecent} aria-label="방금 처리">
@@ -3038,7 +3057,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               기다리는 사람 {arrivals.view?.arrivals.length ?? 0}명
             </ProductButton>
           ) : null}
-          <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} disabled={scanControlsLocked || submitting || !selectedDesk} onClick={() => chooseEntryMode("roster")}>이름으로 찾기</ProductButton>
+          <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} disabled={scanControlsLocked || submitting || !selectedDesk} aria-keyshortcuts={deskKeys ? "F2" : undefined} onClick={() => chooseEntryMode("roster")}>이름으로 찾기{deskKeys ? <kbd className={prizeStyles.key}>F2</kbd> : null}</ProductButton>
           {selectedDesk ? (
             <DeskPoster eventName={activeScope.eventName} slug={embedded.slug} deskId={selectedDesk.id} deskName={selectedDesk.name || "입장"}
               nametag={selectedDesk.nametag !== false} publicBase={embedded.publicBase}
@@ -3072,6 +3091,12 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       ) : null}
       {autoMs && !holdForNextScan && !printPending ? <AutoAdvance key={`advance-${resultSeq}`} ms={autoMs} onAdvance={prepareNextParticipant} /> : null}
       <ScannerKeys onScan={onScannerCode} />
+      <DeskKeys enabled={deskKeys} handlers={{
+        F2: embedded && entryMode === "scan" && !scanControlsLocked && !submitting && selectedDesk ? () => chooseEntryMode("roster") : undefined,
+        F3: canSwitchDirection ? () => void switchDirection(selectedDesk?.action === "OUT" ? "IN" : "OUT") : undefined,
+        ArrowUp: arrowArrival ? () => stepArrival(-1) : undefined,
+        ArrowDown: arrowArrival ? () => stepArrival(1) : undefined,
+      }} />
       {result.kind !== "idle" ? <ScanFeedback key={`tone-${resultSeq}`} tone={result.kind === "ok" ? "ok" : infoFailure ? "info" : "bad"} enabled={soundOn} /> : null}
 
       {sheet === "code" ? (

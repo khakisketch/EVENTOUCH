@@ -110,15 +110,15 @@ test('one sentence: three pills scroll to four always-mounted zones', () => {
   const how = SOURCE.slice(SOURCE.indexOf('id="campaign-how-panel"'), SOURCE.indexOf('id="campaign-schedule"'));
   for (const id of ['campaign-channel', 'campaign-sms-fallback', 'campaign-image']) assert.ok(how.includes(id), `how zone holds ${id}`);
   assert.doesNotMatch(how, /templatePickerNode/u, 'the alimtalk template is chosen in zone 4, not in zone 2');
-  const when = SOURCE.slice(SOURCE.indexOf('id="campaign-schedule"'), SOURCE.indexOf('id="campaign-content"'));
+  const when = SOURCE.slice(SOURCE.indexOf('id="campaign-schedule"'), SOURCE.indexOf('id="campaign-text"'));
   for (const id of ['campaign-schedule-choice', 'campaign-event-offset', 'campaign-event-time', 'campaign-scheduled', 'campaign-schedule-mode']) assert.ok(when.includes(id), `when zone holds ${id}`);
   assert.match(when, /effectiveScheduleChoice === "DATE" \? <div className=\{styles\.dateField\}>[\s\S]*?id="campaign-scheduled"/u, 'the exact date input appears only when 날짜·시각 지정 is chosen');
   const what = SOURCE.slice(SOURCE.indexOf('id="campaign-content"'), SOURCE.indexOf('className={styles.recordName}'));
   assert.match(what, /id="campaign-template-cards"/u, 'alimtalk shows the approved templates as cards');
   assert.match(what, /campaignDraft\.channel !== "ALIMTALK" \? templatePickerNode : null/u, 'the saved-template picker belongs to the text channels');
   assert.match(what, /hidden=\{campaignDraft\.channel === "ALIMTALK"\}/u, 'approved text is never edited');
-  // Order: sentence, zones, content, preview rail with the dock, send area.
-  const order = ['id="campaign-sentence"', 'id="campaign-recipients"', 'id="campaign-how-panel"', 'id="campaign-schedule"', 'id="campaign-content"', 'id="campaign-body"', 'className={styles.previewPane}', 'className={styles.sendDock}', 'id="campaign-submit"', 'className={styles.sendArea}', 'id="campaign-review-heading"'].map(id => SOURCE.indexOf(id));
+  // Order: sentence, 무엇을 (purpose chips first, owner 2026-11-29), zones, content, preview rail with the dock, send area.
+  const order = ['id="campaign-sentence"', 'id="campaign-content"', 'id="campaign-recipients"', 'id="campaign-how-panel"', 'id="campaign-schedule"', 'id="campaign-text"', 'id="campaign-body"', 'className={styles.previewPane}', 'className={styles.sendDock}', 'id="campaign-submit"', 'className={styles.sendArea}', 'id="campaign-review-heading"'].map(id => SOURCE.indexOf(id));
   assert.ok(order.every(at => at !== -1), 'every landmark exists');
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'zones follow the sentence order, the dock follows the preview');
   assert.equal((SOURCE.match(/id="campaign-submit"/gu) ?? []).length, 1);

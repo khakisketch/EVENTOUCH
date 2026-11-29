@@ -3498,8 +3498,63 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                       <ConsoleFeedback kind="info" id="campaign-reload-summary">{reloadSummary}</ConsoleFeedback>
                     ) : null}
 
+                    <div className={styles.section} data-flash={flashSection === "campaign-content" ? "true" : undefined}>
+                      <h3 className={styles.sectionTitle} id="campaign-content" tabIndex={-1}><span className={styles.stepNo} aria-hidden="true">1</span>무엇을 보낼까요</h3>
+                      {loadedPurpose?.key === "reminder" && autoReminderOn ? (
+                        <ConsoleFeedback kind="warning" id="campaign-auto-reminder-overlap">자동 리마인드가 이미 켜져 있습니다. 같은 문자가 두 번 갈 수 있어요. 자동 안내에서 확인하세요.</ConsoleFeedback>
+                      ) : null}
+                      {campaignDraft.channel === "ALIMTALK" ? (
+                        <div className={styles.templateCards}>
+                          {approvedAlimtalkTemplates.length > ALIMTALK_CARD_LIMIT ? templatePickerNode : approvedAlimtalkTemplates.length ? (
+                            <OptionCards
+                              id="campaign-template-cards"
+                              legend="승인된 알림톡 템플릿"
+                              value={alimtalkNeedsTemplate ? "" : selectedTemplateId}
+                              columns={2}
+                              invalid={campaignFieldError?.field === "templateId"}
+                              describedBy={campaignFieldError?.field === "templateId" ? "campaign-template-error" : undefined}
+                              options={approvedAlimtalkTemplates.map((template): OptionCard => ({ value: template.id, label: template.name, hint: template.description || undefined, icon: <KakaoGlyph />, tone: "kakao" }))}
+                              onChange={(value) => { const template = approvedAlimtalkTemplates.find(item => item.id === value); if (template) pickAlimtalkTemplate(template); }}
+                            />
+                          ) : (
+                            <p className={styles.help} id="campaign-template-empty" role="note">승인된 알림톡 템플릿이 없습니다. <ProductButton type="button" className={styles.textButton} variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>템플릿 관리에서 등록하세요</ProductButton></p>
+                          )}
+                          {campaignFieldError?.field === "templateId" ? <p className={styles.fieldError} id="campaign-template-error" role="alert">{campaignFieldError.message}</p> : null}
+                          <div className={styles.templateHelp}>
+                            <p className={styles.help}>승인된 문구는 바꿀 수 없고, 받는 사람마다 이름 등만 바뀝니다.</p>
+                            <ProductButton type="button" className={styles.textButton} variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>템플릿 관리</ProductButton>
+                          </div>
+                          {templateUseDialogNode}
+                        </div>
+                      ) : null}
+                      {campaignDraft.channel !== "ALIMTALK" ? (
+                      <div className={styles.purposeLoader} role="group" aria-labelledby="campaign-purpose-label">
+                    <p id="campaign-purpose-label" className={styles.purposeLabel}>템플릿으로 시작</p>
+                    <div className={styles.purposeChips}>
+                      {PURPOSE_TEMPLATES.map(purpose => <button key={purpose.key} type="button" className={styles.purposeChip} aria-pressed={loadedPurpose?.key === purpose.key && campaignDraft.body === purpose.body} disabled={messagesLocked} title={purpose.hint} onClick={() => requestPurpose(purpose)}>
+                        <strong>{purpose.label}</strong><small>{purpose.hint}</small>
+                      </button>)}
+                      <button type="button" className={styles.purposeChip} disabled={messagesLocked} onClick={() => campaignBodyRef.current?.focus()}><strong>직접 쓰기</strong></button>
+                    </div>
+                    {campaignDraft.channel !== "ALIMTALK" ? templatePickerNode : null}
+                    {pendingPurpose ? (
+                      <ConsoleDialog title="문구를 바꿀까요?" onClose={() => setPendingPurpose(null)} busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}>
+                        <div className={styles.modalConfirm}>
+                        <ConsoleConfirm
+                          summary={`〈${pendingPurpose.label}〉 문구로 바꿉니다. 받는 사람과 예약은 그대로 두며, 발송되지 않습니다.`}
+                          confirmLabel="문구 바꾸기" cancelLabel="현재 내용 유지"
+                          busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}
+                          onConfirm={() => applyPurpose(pendingPurpose)} onCancel={() => setPendingPurpose(null)} />
+                        </div>
+                      </ConsoleDialog>
+                    ) : null}
+                    {templateUseDialogNode}
+                  </div>
+                      ) : null}
+                    </div>
+
                     <fieldset id="campaign-recipients" className={styles.section} data-flash={flashSection === "campaign-recipients" ? "true" : undefined} aria-describedby={campaignFieldError?.field === "ids" ? "campaign-recipients-error" : "recipient-summary"}>
-                      <legend className={styles.sectionTitle}><span className={styles.stepNo} aria-hidden="true">1</span>누구에게 보낼까요</legend>
+                      <legend className={styles.sectionTitle}><span className={styles.stepNo} aria-hidden="true">2</span>누구에게 보낼까요</legend>
                       {recipientListOpen ? null : recipientReviewNode}
                       <div className={styles.audiencePresets} role="group" aria-label="받는 사람 묶음">
                         {audiencePresets.map(preset => <button key={preset.key} type="button" id={`recipient-preset-${preset.key}`} className={styles.audienceCard} aria-pressed={preset.active} disabled={preset.count === 0 || messagesLocked} title={audienceCardText[preset.key].note || undefined} onClick={() => selectAudience(preset.key, preset.label)}>
@@ -3535,7 +3590,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                     </fieldset>
 
                     <fieldset id="campaign-how-panel" className={styles.section} data-flash={flashSection === "campaign-how-panel" ? "true" : undefined}>
-                      <legend className={styles.sectionTitle}><span className={styles.stepNo} aria-hidden="true">2</span>어떻게 보낼까요</legend>
+                      <legend className={styles.sectionTitle}><span className={styles.stepNo} aria-hidden="true">3</span>어떻게 보낼까요</legend>
                       <OptionCards
                         id="campaign-channel"
                         legend="보내는 방법"
@@ -3602,7 +3657,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                     </fieldset>
 
                     <fieldset id="campaign-schedule" className={styles.section} data-flash={flashSection === "campaign-schedule" ? "true" : undefined}>
-                      <legend className={styles.sectionTitle}><span className={styles.stepNo} aria-hidden="true">3</span>언제 보낼까요</legend>
+                      <legend className={styles.sectionTitle}><span className={styles.stepNo} aria-hidden="true">4</span>언제 보낼까요</legend>
                       <OptionCards
                         id="campaign-schedule-choice"
                         legend="보내는 시점"
@@ -3682,58 +3737,8 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                       {campaignFieldError?.field === "scheduled" ? <p className={styles.fieldError} id="campaign-scheduled-error" role="alert">{campaignFieldError.message}</p> : null}
                     </fieldset>
 
-                    <div className={styles.composeContent} data-flash={flashSection === "campaign-content" ? "true" : undefined}>
-                      <h3 className={styles.sectionTitle} id="campaign-content" tabIndex={-1}><span className={styles.stepNo} aria-hidden="true">4</span>무엇을 보낼까요</h3>
-                      {loadedPurpose?.key === "reminder" && autoReminderOn ? (
-                        <ConsoleFeedback kind="warning" id="campaign-auto-reminder-overlap">자동 리마인드가 이미 켜져 있습니다. 같은 문자가 두 번 갈 수 있어요. 자동 안내에서 확인하세요.</ConsoleFeedback>
-                      ) : null}
-                      {campaignDraft.channel === "ALIMTALK" ? (
-                        <div className={styles.templateCards}>
-                          {approvedAlimtalkTemplates.length > ALIMTALK_CARD_LIMIT ? templatePickerNode : approvedAlimtalkTemplates.length ? (
-                            <OptionCards
-                              id="campaign-template-cards"
-                              legend="승인된 알림톡 템플릿"
-                              value={alimtalkNeedsTemplate ? "" : selectedTemplateId}
-                              columns={2}
-                              invalid={campaignFieldError?.field === "templateId"}
-                              describedBy={campaignFieldError?.field === "templateId" ? "campaign-template-error" : undefined}
-                              options={approvedAlimtalkTemplates.map((template): OptionCard => ({ value: template.id, label: template.name, hint: template.description || undefined, icon: <KakaoGlyph />, tone: "kakao" }))}
-                              onChange={(value) => { const template = approvedAlimtalkTemplates.find(item => item.id === value); if (template) pickAlimtalkTemplate(template); }}
-                            />
-                          ) : (
-                            <p className={styles.help} id="campaign-template-empty" role="note">승인된 알림톡 템플릿이 없습니다. <ProductButton type="button" className={styles.textButton} variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>템플릿 관리에서 등록하세요</ProductButton></p>
-                          )}
-                          {campaignFieldError?.field === "templateId" ? <p className={styles.fieldError} id="campaign-template-error" role="alert">{campaignFieldError.message}</p> : null}
-                          <div className={styles.templateHelp}>
-                            <p className={styles.help}>승인된 문구는 바꿀 수 없고, 받는 사람마다 이름 등만 바뀝니다.</p>
-                            <ProductButton type="button" className={styles.textButton} variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>템플릿 관리</ProductButton>
-                          </div>
-                          {templateUseDialogNode}
-                        </div>
-                      ) : null}
-                      {campaignDraft.channel !== "ALIMTALK" ? (
-                      <div className={styles.purposeLoader} role="group" aria-labelledby="campaign-purpose-label">
-                    <p id="campaign-purpose-label" className={styles.purposeLabel}>템플릿으로 시작</p>
-                    <div className={styles.purposeChips}>
-                      {PURPOSE_TEMPLATES.map(purpose => <button key={purpose.key} type="button" className={styles.purposeChip} aria-pressed={loadedPurpose?.key === purpose.key && campaignDraft.body === purpose.body} disabled={messagesLocked} title={purpose.hint} onClick={() => requestPurpose(purpose)}>
-                        <strong>{purpose.label}</strong><small>{purpose.hint}</small>
-                      </button>)}
-                    </div>
-                    {campaignDraft.channel !== "ALIMTALK" ? templatePickerNode : null}
-                    {pendingPurpose ? (
-                      <ConsoleDialog title="문구를 바꿀까요?" onClose={() => setPendingPurpose(null)} busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}>
-                        <div className={styles.modalConfirm}>
-                        <ConsoleConfirm
-                          summary={`〈${pendingPurpose.label}〉 문구로 바꿉니다. 받는 사람과 예약은 그대로 두며, 발송되지 않습니다.`}
-                          confirmLabel="문구 바꾸기" cancelLabel="현재 내용 유지"
-                          busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}
-                          onConfirm={() => applyPurpose(pendingPurpose)} onCancel={() => setPendingPurpose(null)} />
-                        </div>
-                      </ConsoleDialog>
-                    ) : null}
-                    {templateUseDialogNode}
-                  </div>
-                      ) : null}
+                    <div className={styles.composeContent}>
+                      {campaignDraft.channel !== "ALIMTALK" ? <h3 className={styles.sectionTitle} id="campaign-text"><span className={styles.stepNo} aria-hidden="true">5</span>내용</h3> : null}
                       <div>
                   <label className="sr-only" htmlFor="campaign-body">메시지 내용</label>
                   {campaignDraft.channel !== "ALIMTALK" ? (

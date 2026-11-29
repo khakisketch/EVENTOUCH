@@ -22,7 +22,7 @@ import { consoleFetch } from "../../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
 import { normalizeHomeImage, normalizeHomeStyle } from "../../../../../../lib/attendee-home";
 import { readPublicEventContext } from "../../../../../../lib/public-event-context";
-import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsFieldCommand, isOrganizationContextBlock } from "../../../../../../lib/operator-context";
+import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsFieldCommand, confirmsSettingsCommand, isOrganizationContextBlock } from "../../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../../lib/use-event-receipts";
 import { useOperatorContextSnapshot } from "../../../../../../lib/use-operator-context";
@@ -30,11 +30,11 @@ import styles from "./fields.module.css";
 
 type Field = { id: string; label: string; type: string; required: boolean; options: string[] };
 type Draft = { id: string; label: string; type: string; required: boolean; optionsText: string; existing: boolean };
-type Ready = { kind: "ready"; name: string; fields: Field[]; publishedFields: Field[] | null; formVersion: number; publishedVersion: number; archived: boolean; canWrite: boolean; sheet: PreviewSheet };
+type Ready = { kind: "ready"; name: string; fields: Field[]; publishedFields: Field[] | null; formVersion: number; publishedVersion: number; archived: boolean; stage: string; registrationOpen: boolean; canWrite: boolean; canPublish: boolean; sheet: PreviewSheet };
 type State = { kind: "loading" } | { kind: "failed"; message: string } | Ready;
-type Attempt = { eventId: string; command: "field.save" | "field.move" | "field.delete"; commandId: string; payload: Record<string, unknown> };
+type Attempt = { eventId: string; command: "field.save" | "field.move" | "field.delete" | "form.publish"; commandId: string; payload: Record<string, unknown> };
 const COMMANDS = new Set(["field.save", "field.move", "field.delete", "form.publish"]);
-const LABELS: Record<Attempt["command"], string> = { "field.save": "신청 항목 저장", "field.move": "항목 순서 변경", "field.delete": "신청 항목 제외" };
+const LABELS: Record<Attempt["command"], string> = { "field.save": "신청 항목 저장", "field.move": "항목 순서 변경", "field.delete": "신청 항목 제외", "form.publish": "양식 게시" };
 const TYPE_LABELS: Record<string, string> = { text: "짧은 답변", email: "이메일", select: "하나 선택", checkbox: "체크" };
 function record(value: unknown): Record<string, unknown> | null { return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null; }
 function str(value: unknown): string { return typeof value === "string" ? value : ""; }
@@ -84,6 +84,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [cancelDraft, setCancelDraft] = useState(false);
+  const [publishAsk, setPublishAsk] = useState(false);
   const [abandon, setAbandon] = useState(false);
   const [refreshingOther, setRefreshingOther] = useState(false);
   const [needsRefresh, setNeedsRefresh] = useState(false);
@@ -135,8 +136,9 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
       }) : [];
       loadedIdRef.current = selectedEvent;
       setState({ kind: "ready", name: str(event.name) || eventId, fields, publishedFields, formVersion: Number(workspace.formVersion) || 0,
-        publishedVersion: Number(workspace.publishedVersion) || 0, archived: str(event.stage).toUpperCase() === "ARCHIVED",
-        canWrite: canWriteEvent({ role: me.role, userId: me.id, memberships, eventId }, "field.save"), sheet: sheetFrom(eventId, event, workspace) });
+        publishedVersion: Number(workspace.publishedVersion) || 0, archived: str(event.stage).toUpperCase() === "ARCHIVED", stage: str(event.stage).toUpperCase(), registrationOpen: workspace.registrationOpen === true,
+        canWrite: canWriteEvent({ role: me.role, userId: me.id, memberships, eventId }, "field.save"),
+        canPublish: canWriteEvent({ role: me.role, userId: me.id, memberships, eventId }, "form.publish"), sheet: sheetFrom(eventId, event, workspace) });
       return true;
     } catch {
       if (activeIdRef.current !== selectedEvent) return false;
@@ -145,7 +147,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
       return false;
     }
   }
-  useEffect(() => { pendingRef.current = null; setPending(null); setDraft(null); setError(null); setNotice(null); setDeleteId(null); setRefreshingOther(false); setNeedsRefresh(false); setConflict(false); hadOtherRef.current = false; loadedIdRef.current = null; sentIdRef.current = null; inFlightRef.current = null; setBusy(false); void load(); }, [eventId]);
+  useEffect(() => { pendingRef.current = null; setPending(null); setDraft(null); setError(null); setNotice(null); setDeleteId(null); setPublishAsk(false); setRefreshingOther(false); setNeedsRefresh(false); setConflict(false); hadOtherRef.current = false; loadedIdRef.current = null; sentIdRef.current = null; inFlightRef.current = null; setBusy(false); void load(); }, [eventId]);
   useEffect(() => {
     if (hadOtherRef.current && !otherReceipt && !pending) {
       const selectedEvent = eventId; setRefreshingOther(true); setNeedsRefresh(true);
@@ -156,12 +158,12 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
 
   function finish(attempt: Attempt, checked: boolean) {
     acknowledgeOperatorReceipt(attempt.commandId); forgetOperatorReceipt(attempt.commandId);
-    pendingRef.current = null; sentIdRef.current = null; setPending(null); setError(null); setAbandon(false); setDeleteId(null); setConflict(false);
+    pendingRef.current = null; sentIdRef.current = null; setPending(null); setError(null); setAbandon(false); setDeleteId(null); setPublishAsk(false); setConflict(false);
     if (attempt.command === "field.save" || attempt.command === "field.delete") { setDraft(null); initialDraftRef.current = ""; }
-    setNotice(checked ? "서버 처리를 확인했습니다. 최신 신청 항목을 불러왔습니다." : "신청 항목을 저장했습니다. 참가자에게 적용하려면 양식을 게시하세요.");
+    setNotice(checked ? "서버 처리를 확인했습니다. 최신 신청 항목을 불러왔습니다." : attempt.command === "form.publish" ? "양식을 게시했습니다. 참가자 신청서에 적용됩니다." : "신청 항목을 저장했습니다. 참가자에게 적용하려면 양식을 게시하세요.");
   }
   async function execute(attempt: Attempt, retry: boolean) {
-    if (inFlightRef.current || operator.changed || attempt.eventId !== activeIdRef.current || state.kind !== "ready" || !state.canWrite || state.archived || otherReceipt || (pendingRef.current && pendingRef.current.commandId !== attempt.commandId)) return;
+    if (inFlightRef.current || operator.changed || attempt.eventId !== activeIdRef.current || state.kind !== "ready" || !(attempt.command === "form.publish" ? state.canPublish : state.canWrite) || state.archived || otherReceipt || (pendingRef.current && pendingRef.current.commandId !== attempt.commandId)) return;
     const uncertainBefore = retry && pendingRef.current?.commandId === attempt.commandId;
     const mark = () => { pendingRef.current = attempt; setPending(attempt); setError("처리 결과를 확인하지 못했습니다. 서버 확인 또는 같은 요청 다시 시도를 선택하세요."); };
     const token = Symbol("field-write"); inFlightRef.current = token; sentIdRef.current = attempt.commandId; setBusy(true); setError(null); setNotice(null);
@@ -174,13 +176,13 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
         if (uncertain) { mark(); return; }
         sentIdRef.current = null;
         setError(str(body?.error) || "신청 항목을 저장하지 못했습니다.");
-        if (response.status === 409 && body?.field === "expectedFormVersion") {
+        if (response.status === 409 && ["expectedFormVersion", "expectedConsentVersion", "expectedConsentText"].includes(str(body?.field))) {
           setConflict(true);
           if (!await load(true)) setNeedsRefresh(true);
         }
         return;
       }
-      if (!confirmsFieldCommand(attempt.command, attempt.payload, body)) { mark(); return; }
+      if (!(attempt.command === "form.publish" ? confirmsSettingsCommand(attempt.command, attempt.eventId, attempt.payload, body) : confirmsFieldCommand(attempt.command, attempt.payload, body))) { mark(); return; }
       pendingRef.current = attempt;
       if (!await load(true) || activeIdRef.current !== attempt.eventId) { setPending(attempt); return; }
       finish(attempt, false);
@@ -217,6 +219,15 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
     focusOriginRef.current = document.activeElement;
     void execute({ eventId, command: "field.save", commandId: commandId(), payload }, false);
   }
+  // 양식 게시 here (UX 개선 12호, owner 2026-11-29): the same form.publish the 참가 접수 section sends, with the same
+  // reviewed versions. The consent text is left out, so only the field list goes live and the notice stays as it is.
+  function publish() {
+    if (state.kind !== "ready" || writeLocked || !state.canPublish || state.archived || state.stage === "ENDED") return;
+    setPublishAsk(false);
+    focusOriginRef.current = document.activeElement;
+    void execute({ eventId, command: "form.publish", commandId: commandId(), payload: {
+      expectedFormVersion: state.formVersion, expectedConsentVersion: state.sheet.consentVersion, expectedConsentText: state.sheet.consentText } }, false);
+  }
   function reorder(id: string, delta: number) {
     if (state.kind !== "ready" || writeLocked || !state.canWrite || state.archived) return;
     const order = state.fields.map((field) => field.id); const index = order.indexOf(id); const destination = index + delta;
@@ -235,6 +246,13 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
   if (state.kind === "loading" || (state.kind === "ready" && loadedIdRef.current !== eventId)) return <ConsolePage pageId="settings" title="신청 항목" eventId={eventId}><ConsoleStatePanel kind="loading" shape="form" message="신청 항목을 불러오고 있습니다." /></ConsolePage>;
   if (state.kind === "failed") return <ConsolePage pageId="settings" title="신청 항목" eventId={eventId}><ConsoleStatePanel kind="failed" message={state.message} onRetry={() => void load()} /></ConsolePage>;
   const writable = state.canWrite && !state.archived;
+  const unpublished = state.formVersion > state.publishedVersion;
+  const showPublish = unpublished && !draft && !state.archived && state.canPublish;
+  const publishLabel = state.stage === "DRAFT" || state.registrationOpen ? (state.publishedVersion ? "변경 게시" : "양식 게시") : "양식 게시·접수 열기";
+  const publishNote = state.stage === "ENDED" ? "종료된 행사에서는 양식을 게시할 수 없습니다."
+    : state.stage === "DRAFT" ? "게시해도 접수는 행사를 운영 준비 단계로 바꾸면 열립니다."
+      : state.registrationOpen ? "게시하면 참가자 신청서에 바로 적용됩니다. 게시 전에 한 번 더 확인합니다."
+        : "접수가 닫혀 있어 게시하면 접수도 함께 열립니다. 게시 전에 한 번 더 확인합니다.";
   const latestField = draft?.existing ? state.fields.find((field) => field.id === draft.id) : null;
   const draftPreviewFields = !draft ? state.fields : (() => {
     const edited = { id: draft.id, label: draft.label, type: draft.type,
@@ -253,7 +271,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
     {needsRefresh && !refreshingOther ? <ConsoleFeedback kind="warning">최신 신청 항목을 불러온 뒤 변경할 수 있습니다. <ProductButton type="button" className="button button-secondary" onClick={() => { setRefreshingOther(true); void load(true).then((ok) => { if (ok) setNeedsRefresh(false); }).finally(() => setRefreshingOther(false)); }}>새로고침</ProductButton></ConsoleFeedback> : null}
   </>}>
     <ConsoleSection headingId="application-fields-heading" title="항목 관리" heading="rule">
-      <p className={styles.help}>항목 변경은 초안에 저장됩니다. 참가 신청 화면에는 참가 접수에서 양식을 게시한 뒤 적용됩니다. 저장된 수정 {state.formVersion}건 · {state.publishedVersion ? `게시됨 ${state.publishedVersion}회` : "아직 게시 안 함"}</p>
+      <p className={styles.help}>항목 변경은 초안에 저장됩니다. 참가 신청 화면에는 ‘양식 게시’를 누른 뒤 적용됩니다. 저장된 수정 {state.formVersion}건 · {state.publishedVersion ? `게시됨 ${state.publishedVersion}회` : "아직 게시 안 함"}</p>
       <p className={styles.help}>이름과 연락처는 필수입니다. 항목을 제외해도 기존 답변은 즉시 삭제되지 않지만 새 양식과 내보내기에서는 빠질 수 있습니다.</p>
       {conflict ? <section className={styles.recovery} aria-labelledby="field-conflict-heading">
         <h3 id="field-conflict-heading" className={styles.editorTitle}>신청 항목이 변경됐습니다</h3>
@@ -278,13 +296,20 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
         }} onCancel={() => setAbandon(false)} /> : null}
       </section> : null}
       <p className={styles.stateLine} role="status"><StatusPill tone={state.formVersion > state.publishedVersion ? "wait" : "ok"} dot>{state.formVersion > state.publishedVersion ? (state.publishedVersion ? "게시 안 된 변경 있음" : "아직 게시 전") : "게시된 양식과 같음"}</StatusPill></p>
+      {showPublish ? (publishAsk ? <ConsoleConfirm summary={state.registrationOpen || state.stage === "DRAFT"
+        ? "저장된 신청 항목을 참가자 신청서에 게시할까요? 게시하면 새 신청부터 바로 적용됩니다."
+        : "저장된 신청 항목을 게시하고 참가 접수를 열까요? 접수가 열리면 참가자가 바로 신청할 수 있습니다."}
+        confirmLabel={publishLabel} busy={busy} onConfirm={publish} onCancel={() => setPublishAsk(false)} /> : <div className={styles.publishRow}>
+        <ProductButton type="button" variant="primary" disabled={writeLocked || state.stage === "ENDED"} onClick={() => setPublishAsk(true)}>{publishLabel}</ProductButton>
+        <p className={styles.help}>{publishNote}</p>
+      </div>) : null}
       <section className={styles.split} aria-label="신청 항목 편집">
         <section className={styles.listColumn} aria-label="신청 항목 초안">
           <header className={styles.listHead}>
             <p className={styles.count}>항목 {state.fields.length}개</p>
             <nav className={styles.actions} aria-label="신청 항목 추가">
               {!state.fields.some((field) => field.id === "company") ? <ProductButton type="button" variant="ghost" disabled={!writable || writeLocked || Boolean(draft)} onClick={() => start({ id: "company", label: "소속", type: "text", required: false, optionsText: "", existing: false })}>소속 항목 다시 추가</ProductButton> : null}
-              <ProductButton type="button" variant="primary" icon={<PlusIcon />} disabled={!writable || writeLocked || Boolean(draft)} onClick={() => start({ id: newId(), label: "", type: "text", required: false, optionsText: "", existing: false })}>항목 추가</ProductButton>
+              <ProductButton type="button" variant={showPublish ? "ghost" : "primary"} icon={<PlusIcon />} disabled={!writable || writeLocked || Boolean(draft)} onClick={() => start({ id: newId(), label: "", type: "text", required: false, optionsText: "", existing: false })}>항목 추가</ProductButton>
             </nav>
           </header>
           <ul className={styles.list}>

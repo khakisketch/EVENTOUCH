@@ -6,6 +6,7 @@ import NameTagPrint from "../ui/NameTagPrint";
 import { abandonOperatorAttempt, operatorFetch } from "../../lib/operator-context";
 import { forgetOperatorReceipt } from "../../lib/operator-receipts";
 import { randomCommandId } from "../../lib/command-id";
+import { useDeskShortcuts } from "./desk-shortcuts";
 import styles from "./desk-arrivals.module.css";
 
 // The desk's waiting list (owner decision 2026-11-25, layout A). People arrive by scanning the
@@ -154,8 +155,10 @@ export function useCurrentArrival(view: DeskArrivalView | null, selected: string
 const SETTLE_MS = 1500;
 const REENTRY_REASONS = ["식사·외출", "기타"] as const;
 
-export function ArrivalNow({ view, arrival, replaced, busy: working, message, onHand, onApprove, onReadmit, onPrint, onCancel }: {
+export function ArrivalNow({ view, arrival, replaced, busy: working, message, keys = false, onHand, onApprove, onReadmit, onPrint, onCancel }: {
   view: DeskArrivalView; arrival: DeskArrival; replaced: boolean; busy: boolean; message: string;
+  /** A laptop desk with a keyboard: Enter hands the person over (the plain 건넸어요 case only). */
+  keys?: boolean;
   onHand: () => void; onApprove: () => void; onReadmit: (reason: string) => void; onPrint: () => void; onCancel: () => void;
 }) {
   // The one-time re-entry question belongs to the person it was opened for.
@@ -168,6 +171,9 @@ export function ArrivalNow({ view, arrival, replaced, busy: working, message, on
     return () => window.clearTimeout(timer);
   }, [arrival.id, replaced]);
   const busy = working || settling;
+  // Enter is the same press as the primary button, never for a person who still needs a decision.
+  const enterHands = keys && !arrival.review && !busy;
+  useDeskShortcuts(enterHands, { Enter: onHand });
   const now = Date.now() + view.skew;
   const { nametag } = view.desk;
   const review = arrival.review;
@@ -188,7 +194,7 @@ export function ArrivalNow({ view, arrival, replaced, busy: working, message, on
       {replaced ? <p className={styles.changed} role="status">앞 사람은 처리되어 다음 사람으로 바뀌었습니다.</p> : null}
       {message ? <p className={styles.problem} role="alert">{message}</p> : null}
       {!review ? (
-        <ProductButton type="button" variant="primary" className={styles.hand} disabled={busy} onClick={onHand}>{nametag ? "건넸어요 · 입장" : "입장 처리"}</ProductButton>
+        <ProductButton type="button" variant="primary" className={styles.hand} disabled={busy} aria-keyshortcuts={keys ? "Enter" : undefined} onClick={onHand}>{nametag ? "건넸어요 · 입장" : "입장 처리"}{keys ? <kbd className={styles.key}>Enter</kbd> : null}</ProductButton>
       ) : approvable ? (
         <ProductButton type="button" variant="primary" className={styles.hand} disabled={busy} onClick={onApprove}>승인하고 입장</ProductButton>
       ) : asking ? (
@@ -219,8 +225,8 @@ export function ArrivalNow({ view, arrival, replaced, busy: working, message, on
   );
 }
 
-export function ArrivalList({ view, error, selected, titled = true, onSelect }: {
-  view: DeskArrivalView | null; error: string; selected: string; titled?: boolean; onSelect: (id: string) => void;
+export function ArrivalList({ view, error, selected, titled = true, keys = false, onSelect }: {
+  view: DeskArrivalView | null; error: string; selected: string; titled?: boolean; keys?: boolean; onSelect: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const now = Date.now() + (view?.skew ?? 0);
@@ -233,6 +239,7 @@ export function ArrivalList({ view, error, selected, titled = true, onSelect }: 
         <input type="search" className={styles.search} aria-label="기다리는 사람에서 찾기" placeholder="기다리는 사람에서 찾기" value={query} onChange={(event) => setQuery(event.target.value)} />
       ) : null}
       {error ? <p className={styles.problem} role="status">{error}</p> : null}
+      {keys && rows.length > 1 ? <p className={styles.keyHint}>↑↓ 기다리는 사람 이동</p> : null}
       {rows.length ? (
         <ul className={styles.list} aria-label="도착한 참가자">
           {rows.map((item) => {

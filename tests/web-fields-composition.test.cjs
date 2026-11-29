@@ -25,8 +25,9 @@ test('a row is one tap target with two quiet move icons, not four buttons', () =
   assert.match(work, /!\["name", "phone"\]\.includes\(draft\.id\) \? <ProductButton type="button" variant="destructive"/u, 'name and phone cannot be excluded');
 });
 
-test('one orange at a time: add while idle, save while editing', () => {
-  assert.match(work, /variant="primary" icon=\{<PlusIcon \/>\} disabled=\{!writable \|\| writeLocked \|\| Boolean\(draft\)\}/u, 'add is blocked while a draft is open');
+test('one orange at a time: publish when something is unpublished, else add while idle, save while editing', () => {
+  // Reopened 2026-11-29 (UX 개선 12호): 양식 게시 is the main action while there is an unpublished change; adding steps back to ghost.
+  assert.match(work, /variant=\{showPublish \? "ghost" : "primary"\} icon=\{<PlusIcon \/>\} disabled=\{!writable \|\| writeLocked \|\| Boolean\(draft\)\}/u, 'add is blocked while a draft is open');
   assert.match(work, /type="submit" variant="primary"/u);
   assert.match(css, /\.phoneCta\s*\{[^}]*var\(--line\)/su, 'the preview button is not a second orange');
 });

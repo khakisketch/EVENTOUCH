@@ -38,7 +38,7 @@ test('recipient state heads the compose form as the sentence\'s first pill with 
   assert.ok(SOURCE.indexOf('id="campaign-who-pill"') > head && SOURCE.indexOf('id="campaign-who-pill"') < SOURCE.indexOf('id="campaign-recipients"'), 'the pill leads the panel it opens');
   assert.ok(SOURCE.indexOf('id="campaign-recipients"') < SOURCE.indexOf('id="recipient-status-filter"'), 'the long list follows the zone, inside its dialog');
   // The zone keeps its title and summary, and starts with the audience cards.
-  assert.match(SOURCE, /<legend className=\{styles\.sectionTitle\}><span className=\{styles\.stepNo\} aria-hidden="true">1<\/span>누구에게 보낼까요<\/legend>/u);
+  assert.match(SOURCE, /<legend className=\{styles\.sectionTitle\}><span className=\{styles\.stepNo\} aria-hidden="true">2<\/span>누구에게 보낼까요<\/legend>/u);
   assert.match(SOURCE, /className=\{styles\.audiencePresets\} role="group" aria-label="받는 사람 묶음"/u);
   assert.match(SOURCE, /id="recipient-summary"/u);
   assert.match(SOURCE, /<StatusPill tone="ok">확정 \{selectedApproved\}<\/StatusPill>/u);
