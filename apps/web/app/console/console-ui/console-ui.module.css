@@ -1067,6 +1067,16 @@
  .sectionPanel { padding: var(--s4); }
 }
 
+/* Overview on wide screens: the stage pill, intake state and D-day share the event-meta line
+   (plain text after the pill), which drops one 44px row from the first screen. Phones keep their own rows above. */
+@media (min-width: 769px) {
+ .pageHeader:has(.pageActions > :global(.console-header-updated)) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "back back back" "context context context" "title title actions" "meta badges badges";
+ }
+ .pageHeader:has(.pageActions > :global(.console-header-updated)) .pageBadges { margin-top: var(--s2); }
+}
+
 @media print {
   .toolbar,
   .sectionNav,

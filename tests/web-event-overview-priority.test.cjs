@@ -68,7 +68,9 @@ test('approved overview design stays locked', () => {
   assert.match(boardCss, /\.boardLayout\.boardLayout \{[^}]*align-items: stretch/su, 'the board stretches across the page');
   const queue = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/ConsoleTaskQueue.tsx'), 'utf8');
   // Entry: ink bar, one legend, one roster link, shared by live and finished summaries.
-  assert.equal((source.match(/\{entryLegend\((true|currentStage !== "ARCHIVED")\)\}/g) || []).length, 2, 'live and finished share the legend');
+  // Reopened 2026-11-29 (운영 현황 압축): the live card no longer repeats 입장/미입장 under the bar; only the finished summary keeps the legend.
+  assert.equal((source.match(/\{entryLegend\((true|currentStage !== "ARCHIVED")\)\}/g) || []).length, 1, 'only the finished summary keeps the legend');
+  assert.match(source, /\{entryLegend\(currentStage !== "ARCHIVED"\)\}/u);
   assert.equal((source.match(/className=\{styles\.liveRosterLinks\}/g) || []).length, 1, 'one legend block');
   assert.doesNotMatch(source, /styles\.(entryFoot|notEntered)\b/u, 'no roster tiles');
   assert.match(css, /\.entryFill \{[^}]*background: var\(--ink\)/su, 'progress reads in ink');
@@ -87,6 +89,43 @@ test('approved overview design stays locked', () => {
   assert.equal((source.match(/key: "(intake|desk|program|page|message)"/g) || []).length, 5, 'five readiness cards');
   // The day schedule is a time bar on both board stages.
   assert.match(source, /<OverviewTimeline programs=\{overview\.programs\}/u);
+});
+
+// Reopened 2026-11-29 (owner: 운영 현황부터 기존 구도 유지하면서 압축): same composition, less empty height,
+// so 지금 할 일 and the schedule title reach the first screen of a 1366x650 body. No text shrinks and no 44px target drops.
+test('live overview compaction removes repeats and blank height without changing the composition', () => {
+  const boardCss = fs.readFileSync(path.join(root, 'event-overview-board.module.css'), 'utf8');
+  const shared = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/console-ui.module.css'), 'utf8');
+  const liveAt = source.indexOf('const liveBoard = live ? (');
+  const liveBoard = source.slice(liveAt, source.indexOf('const boardStage = preparing || live;'));
+  // One stage pill: the header owns 진행 중, the dark card has no second chip and no legend/roster link under the bar.
+  assert.doesNotMatch(source, /liveChip/u);
+  assert.doesNotMatch(boardCss, /\.liveChip/u);
+  assert.doesNotMatch(liveBoard, /entryLegend\(|liveRosterLinks/u, 'no 입장·미입장 legend under the live card');
+  assert.match(liveBoard, /className=\{board\.liveTop\}>\s*<p className=\{board\.liveLabel\}>누적 입장<\/p>\s*\{fieldOperationsLink\}/u, 'label and the one primary share a row');
+  assert.match(source, /\{dDay === "D-day" \? "오늘" : dDay\}/u, 'the event day still reads 오늘 once the card chip is gone');
+  // Kept: the 집계 기준 note, the attendance-review warning, every roster link and the 기간 분석 line.
+  assert.match(liveBoard, /\{entryBasis \? <div className=\{board\.liveFoot\}>\{entryBasis\}<\/div> : null\}/u);
+  assert.match(liveBoard, /className=\{`\$\{styles\.metricConfig\} \$\{board\.liveNote\}`\}/u);
+  for (const href of ['`${base}/participants`', 'approvedRosterHref', '`${base}/participants?status=PENDING`', 'notEnteredRosterHref', '`${base}/analysis`']) assert.ok(liveBoard.includes(href), href);
+  // Rows: dense, title and short hint on one line (wraps naturally), same four rows and counts.
+  assert.equal((liveBoard.match(/<ListRow as="div" density="dense" href=/g) || []).length, 4, 'four dense KPI rows');
+  assert.equal((liveBoard.match(/className=\{board\.rowHint\}/g) || []).length, 4, 'hint sits beside the title');
+  assert.doesNotMatch(liveBoard, /\bmeta=/u);
+  assert.match(boardCss, /\.rowHint \{[^}]*color: var\(--muted\)[^}]*font-size: var\(--text-xs\)/su);
+  assert.match(boardCss, /\.kpiValue \{[^}]*line-height: var\(--lh-tight\)/su);
+  assert.match(boardCss, /\.boardLayout\.boardLayout \{[^}]*gap: var\(--s4\)/su, 'board gap is one step tighter');
+  assert.match(boardCss, /\.liveMain \{[^}]*grid-template-rows: minmax\(0, 1fr\) auto/su, 'the dark card fills the card when only a note follows');
+  // Preparation keeps both cards and every item; its check rows take the same inline hint.
+  assert.match(source, /title=\{<>\{item\.label\}<small className=\{board\.rowHint\}>\{item\.text\}<\/small><\/>\}/u);
+  assert.match(source, /id="event-readiness-heading"/u);
+  assert.match(source, /<div className=\{board\.countCard\}>/u);
+  // Header: on wide screens the stage pill, intake and D-day join the event-meta line; phones keep their rows.
+  assert.match(shared, /@media \(min-width: 769px\) \{\s*\.pageHeader:has\(\.pageActions > :global\(\.console-header-updated\)\) \{[^}]*"meta badges badges"/u);
+  assert.match(shared, /grid-template-areas: "back back" "context context" "title actions" "meta meta" "badges updated";/u, 'phone header keeps the badge row beside the check time');
+  // Nothing shrinks to get there.
+  assert.doesNotMatch(boardCss, /\.rowHint \{[^}]*font-size: (1[0-1]|[0-9])px/u);
+  assert.doesNotMatch(boardCss, /overflow: hidden[^}]*\.kpis|\.kpis \{[^}]*overflow: (hidden|auto)/u);
 });
 
 test('compact work rows and mobile page action retain readable names and controls', () => {

@@ -874,9 +874,9 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           <span className={`${styles.intakeBadge} ${publicIntakeOpen ? styles.intakeOpen : styles.intakeClosed}`}>
             {intakeBadgeText}
           </span>
-          {dDay && dDay !== "D-day" && !finished ? (
+          {dDay && (dDay !== "D-day" || live) && !finished ? (
             <span className={styles.dDay} title="일정 표시이며 단계는 자동 변경되지 않습니다.">
-              {dDay}
+              {dDay === "D-day" ? "오늘" : dDay}
             </span>
           ) : null}
         </>
@@ -1127,8 +1127,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
                 href={item.href}
                 data-state={item.state}
                 leading={<span className={board.checkDot} data-state={item.state} aria-label={item.state === "done" ? "완료" : item.state === "todo" ? "필요" : "선택"} role="img" />}
-                title={item.label}
-                meta={item.text}
+                title={<>{item.label}<small className={board.rowHint}>{item.text}</small></>}
                 trailing={<span className={board.checkGo}>{item.action}</span>}
               />
             ))}
@@ -1200,10 +1199,9 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           <div className={board.liveMain}>
             <div className={board.liveDark}>
               <div className={board.liveTop}>
-                <span className={board.liveChip}><i aria-hidden="true" />진행 중{dDay === "D-day" ? " · 오늘" : ""}</span>
+                <p className={board.liveLabel}>누적 입장</p>
                 {fieldOperationsLink}
               </div>
-              <p className={board.liveLabel}>누적 입장</p>
               <p className={board.liveCount}>
                 <strong>{overview.everIn}<span>명</span></strong>
                 <span className={board.liveTotal}>/ {overview.registered}명</span>
@@ -1215,16 +1213,13 @@ export default function EventOverview({ eventId }: { eventId: string }) {
                 <span style={{ width: `${entryProgress}%` }} />
               </div>
             </div>
-            <div className={board.liveFoot}>
-              {entryBasis}
-              {entryLegend(true)}
-            </div>
+            {entryBasis ? <div className={board.liveFoot}>{entryBasis}</div> : null}
           </div>
           <div className={board.kpis} role="group" aria-label="신청과 입장 현황">
-            <ListRow as="div" href={`${base}/participants`} chevron title="신청" meta={overview.cancellationReview ? "신청 상태 기준" : "취소 제외 등록"} trailing={<strong className={board.kpiValue}>{overview.registered}<small>명</small></strong>} />
-            <ListRow as="div" href={approvedRosterHref} chevron title={overview.cancellationReview ? "승인 상태" : "참가 확정"} meta={overview.cancellationReview ? "취소 확인 필요 인원 포함" : "승인된 참가자"} trailing={<strong className={board.kpiValue}>{overview.approved}<small>명</small></strong>} />
-            <ListRow as="div" href={`${base}/participants?status=PENDING`} chevron title="승인 대기" meta="검토가 필요한 신청" trailing={<><StatusPill tone="wait" size="sm">{overview.pendingApproval > 0 ? "검토 필요" : "없음"}</StatusPill><strong className={board.kpiValue}>{overview.pendingApproval}<small>명</small></strong></>} />
-            <ListRow as="div" href={notEnteredRosterHref} chevron title={overview.cancellationReview ? "승인 상태 중 미입장" : "확정자 중 미입장"} meta="아직 입장하지 않음" trailing={<strong className={board.kpiValue}>{overview.confirmedNotEntered}<small>명</small></strong>} />
+            <ListRow as="div" density="dense" href={`${base}/participants`} chevron title={<>신청<small className={board.rowHint}>{overview.cancellationReview ? "신청 상태 기준" : "취소 제외 등록"}</small></>} trailing={<strong className={board.kpiValue}>{overview.registered}<small>명</small></strong>} />
+            <ListRow as="div" density="dense" href={approvedRosterHref} chevron title={<>{overview.cancellationReview ? "승인 상태" : "참가 확정"}<small className={board.rowHint}>{overview.cancellationReview ? "취소 확인 필요 인원 포함" : "승인된 참가자"}</small></>} trailing={<strong className={board.kpiValue}>{overview.approved}<small>명</small></strong>} />
+            <ListRow as="div" density="dense" href={`${base}/participants?status=PENDING`} chevron title={<>승인 대기<small className={board.rowHint}>검토가 필요한 신청</small></>} trailing={<><StatusPill tone="wait" size="sm">{overview.pendingApproval > 0 ? "검토 필요" : "없음"}</StatusPill><strong className={board.kpiValue}>{overview.pendingApproval}<small>명</small></strong></>} />
+            <ListRow as="div" density="dense" href={notEnteredRosterHref} chevron title={<>{overview.cancellationReview ? "승인 상태 중 미입장" : "확정자 중 미입장"}<small className={board.rowHint}>아직 입장하지 않음</small></>} trailing={<strong className={board.kpiValue}>{overview.confirmedNotEntered}<small>명</small></strong>} />
           </div>
           {overview.participantsAvailable && overview.checksAvailable ? (
             <p className={board.liveFlow}>
