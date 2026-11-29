@@ -586,6 +586,17 @@ export function confirmsDrawOperation(command: string, payload: unknown, value: 
     const reward = asRecord(result.reward);
     return Boolean(reward && reward.id === input.id && reward.participantId === input.participantId && reward.status === "READY");
   }
+  if (command === "draw.program.cancel-winner") {
+    // The cancel keeps its row: the winner at the reviewed index is marked,
+    // and the revision moves exactly one step from what was reviewed.
+    const program = asRecord(result.program);
+    const winners = Array.isArray(program?.winners) ? program.winners : null;
+    const row = winners && Number.isInteger(input.winnerIndex) ? asRecord(winners[Number(input.winnerIndex)]) : null;
+    if (!program || typeof program.id !== "string" || program.id !== input.id || !row || !row.cancelled) return false;
+    if (input.expectedRevision !== undefined && (!Number.isSafeInteger(input.expectedRevision) || program.revision !== Number(input.expectedRevision) + 1)) return false;
+    return Number.isInteger(result.winnerIndex) && result.winnerIndex === input.winnerIndex &&
+      Number.isInteger(result.remaining) && (result.remaining as number) >= 0;
+  }
   if (command === "vote.tally") {
     return Array.isArray(result.results) && Number.isSafeInteger(result.totalVotes) && Number(result.totalVotes) >= 0 &&
       typeof result.published === "boolean" && result.results.every((entry: unknown) => {
@@ -1295,7 +1306,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
         (typeof input.participantId !== "string" || participant.id === input.participantId);
     } catch { return false; }
   }
-  if (["team.save", "draw.program.save", "vote.config.save", "vote.tally", "lucky.config.save", "lucky.config.save-reviewed", "lucky.preassign", "lucky.preassign-reviewed", "lucky.preassign-range-reviewed", "roulette.config.save", "roulette.config.save-reviewed", "reward.assign"].includes(pointer.command)) {
+  if (["team.save", "draw.program.save", "draw.program.cancel-winner", "vote.config.save", "vote.tally", "lucky.config.save", "lucky.config.save-reviewed", "lucky.preassign", "lucky.preassign-reviewed", "lucky.preassign-range-reviewed", "roulette.config.save", "roulette.config.save-reviewed", "reward.assign"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsDrawOperation(pointer.command, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }

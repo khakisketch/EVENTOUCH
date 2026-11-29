@@ -357,6 +357,8 @@ Reopened 2026-11-20 (참여 이벤트 통합; the menu "추첨·투표" merged i
   - 주황은 하나: 선택 카드의 큰 영역에서 내용이 없을 때는 빈 폰 옆 다음 할 일 버튼, 실행 가능할 때는 "N명 추첨 실행"이다. 카드 안 버튼·헤더("참여 이벤트" ghost 링크, "추첨 프로그램 만들기" secondary)·무대 터치는 흰색 이하이고, 빈 폰 버튼이 보이는 동안 같은 화면의 접힌 폼 버튼(룰렛 설정 저장, 번호 일괄 배정)은 secondary로 내려간다.
   - 파란 안내 줄("공개 상태로 전환한 무대만 여기에 연결할 수 있습니다")은 없앴다. 같은 안내(추첨 무대는 참여 이벤트에서 만들고 공개하면 여기서 실행한다, 링크 "참여 이벤트에서 추첨 무대를 만들고 공개하세요.")는 추첨 프로그램이 없고 공개된 무대가 없을 때만 면 없는 한 줄로, 빈 폰 옆(내용이 있으면 카드 줄 아래)에 보인다. 행사장 출력·무대 터치 전제 줄, 실행 전제 줄, 앵커(`#draws-vote`·`#draws-roulette`·`#draws-lucky`·`#draw-program-<id>`), 모든 확인·복구·권한 잠금은 그대로다.
 
+- Reopened 2026-11-29 (owner: 운영 흐름 1, 당첨자 부재 시 다시 뽑기; `tests/server-hanwool-experience.test.cjs` and `tests/console-draws-programs-usability.test.cjs` assert it): a winner row carries a ghost 「현장에 없음」 button (쓰기 권한이 있을 때만). The destructive confirmation names the winner and the freed seat; confirming sends `draw.program.cancel-winner` with the reviewed revision. The row stays struck through (「현장에 없음으로 취소」, never deleted), its linked 경품 대기는 함께 취소된다 (수령 완료면 막힌다), quota and meters count the active winners, the auto-closed program reopens for the freed seat (a manual 운영 종료 stays closed), and the same winner is void in the mirrored module history — so the stage and the phones stop showing them while the console keeps the audit row. A cancelled winner stays out of every later redraw pool by id (and by company for COMPANY draws). The existing run primary serves as 「다시 뽑기」; no new primary is added.
+
 ## 참여 콘텐츠 확정 구성
 
 The owner approved this composition on 2026-11-14 (`apps/web/app/console/events/[id]/programs/`, review drawer with the merged answer card). Change it only on a new owner decision; a redesign pass on another screen is not one. `tests/web-programs-composition.test.cjs` guards it.
@@ -750,6 +752,8 @@ Reopened 2026-11-19 (owner: the real service screens look plain; `tests/web-enga
 
 - Reopened 2026-11-20 (디자인 시스템 적용; `tests/web-engage-composition.test.cjs`): the page is an `AttendeeSurface` (a1 white ground, a2 the event's own ground, the same rule as the entry screens). Programs to do lead; a finished poll, quiz or survey and a closed program fold into one "완료한 참여 n개" list under them (taken once when the page opens, so a program answered now keeps its "제출 완료" feedback in view; the list opens by itself when nothing is left to do, and a `?program=` link still opens its own program, folded or not). The kind tabs are soft pills (a solid white pill on an a2 ground), the loading, ticket-missing and error screens are `AttendeeStateMessage` with the next step in a `BottomAction`, and the way out is `AttendeeListRow` rows in one soft card.
 
+- Reopened 2026-11-29 (owner: 운영 흐름 2-3; `tests/web-engage-composition.test.cjs` asserts it): a draw winner sees their own card above the plain winners line — 「당첨」 chip, 「축하합니다, 이름님」, program name · 현장 수령, 「경품 지급 데스크에서 이 화면을 보여 주세요.」 It appears only when the server's attendee-scoped projection marks the row `mine` (the stored winner id matched this tab's ticket). Names alone never open it, so a namesake sees only the plain line. The 룰렛 「내 당첨 경품」 card keeps its own grammar; this is the stage-draw counterpart in the same seat.
+
 ## 행사장 대형 화면 확정 구성
 
 The owner approved this composition on 2026-11-16 (`apps/web/app/screen/[slug]/`, mockup `screen-options.html`, option A "어두운 무대"). Change it only on a new owner decision; a redesign pass on another screen is not one. `tests/web-venue-screen-composition.test.cjs` guards it.
@@ -771,6 +775,8 @@ Reopened 2026-11-20 (디자인 시스템 적용; `tests/web-venue-screen-composi
 Reopened 2026-11-24 (owner: 참여형 장면에 QR 카드; `tests/web-venue-screen-join-card.test.cjs` asserts it; mockup `locked-five` option A):
 - A scene the room takes part in from a phone (poll, quiz, Q&A) puts a white card on the right: the attendee page QR at about 30% of the screen height (readable from the back row), the two-line instruction "휴대폰 카메라로 스캔해 참여하세요", and the address in small room-scale type under it. The scene stays in the left column with its markup and sizes (`.display-frame h2` included). The address is the current `/event/{slug}` page on `EVENTOUCH_PUBLIC_URL` (else the origin the screen is open on); no short address exists.
 - Notices, program, photos, the venue frame, idle and the draw (violet and gold stage) carry no card. Stage colour, room-scale type, the selection rules, quiz answers only after reveal and the stale and offline notices are unchanged. Until the address is known, or if the QR cannot be drawn, no card shows and the scene is exactly what it was, so taking part is never blocked.
+
+Reopened 2026-11-29 (owner: 운영 흐름 2-2; `tests/web-venue-screen-composition.test.cjs` asserts it): an open quiz goes on air as its problem scene — the title, the join QR card, 「퀴즈 진행 중」 and 「폰으로 참여하세요 · N명 응답」. The count is the public aggregate (who-free, like the poll totals); the answer never renders here because the public projection withholds it until revealed. The output picker offers it as 「퀴즈 문제 · 제목 (참여 중)」 beside the revealed 「퀴즈 정답 · 제목」; a closed, unrevealed quiz is neither scene and the server refuses it. The 유휴 first choice stays 「자동 순환 (공지 · 프로그램)」.
 
 ## 스태프 목록과 로그인 확정 구성
 

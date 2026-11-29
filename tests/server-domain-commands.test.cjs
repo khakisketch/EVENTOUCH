@@ -729,6 +729,56 @@ test('a quiz reveal with the screen option rolls back when the screen feature is
   assert.equal((await operator(event, 'module.reveal', { id })).status, 200);
 });
 
+test('a quiz problem scene goes on air while it takes responses, never with the answer', async () => {
+  const first = participant('pending', '퀴즈 참여자');
+  const second = participant('pending', '두 번째 참여자');
+  const event = await createFixture({ stage: 'LIVE', features: ['quiz', 'screen'], participants: [first, second] });
+  const module = await operator(event, 'module.save', { type: 'quiz', title: '진행 중 퀴즈', answer: 'EVENTOUCH' });
+  const id = module.json.module.id;
+  await operator(event, 'module.status', { id, status: 'OPEN' });
+  assert.equal((await attendee(event, first.ticket, 'response.submit', { moduleId: id, answer: '내 답변' })).status, 201);
+  assert.equal((await attendee(event, second.ticket, 'response.submit', { moduleId: id, answer: '다른 답변' })).status, 201);
+  // The problem scene is a display output: same display.set, no new command.
+  const problem = await operator(event, 'display.set', { type: 'quiz', moduleId: id });
+  assert.equal(problem.status, 200, JSON.stringify(problem.json));
+  assert.deepEqual([problem.json.display.type, problem.json.display.moduleId], ['quiz', id]);
+  const projected = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace.modules.find((row) => row.id === id);
+  assert.equal(projected.status, 'OPEN');
+  assert.equal(projected.revealed, false);
+  assert.equal(projected.count, 2, 'the problem scene shows how many responded, not who');
+  assert.equal(Object.hasOwn(projected, 'answer'), false, 'the problem scene never carries the answer');
+  // A closed, unrevealed quiz is neither scene: participation is over, answers not public.
+  assert.equal((await operator(event, 'module.status', { id, status: 'CLOSED' })).status, 200);
+  assert.equal((await operator(event, 'display.set', { type: 'idle' })).status, 200);
+  const refused = await operator(event, 'display.set', { type: 'quiz', moduleId: id });
+  assert.equal(refused.status, 409, JSON.stringify(refused.json));
+  assert.equal((await readWorkspace(event.id)).display.type, 'idle', 'a refused output leaves the current screen alone');
+});
+
+test('an attendee-scoped draw projection marks only their own win, never a namesake', async () => {
+  const winner = participant('pending', '동명이인');
+  const namesake = participant('pending', '동명이인');
+  const event = await createFixture({ stage: 'LIVE', features: ['draw', 'screen'], participants: [winner, namesake] });
+  const ws = await readWorkspace(event.id);
+  ws.participants.find((person) => person.id === winner.id).everIn = true;
+  await writeWorkspace(event.id, ws);
+  const module = await operator(event, 'module.save', { type: 'draw', title: '무대 추첨' });
+  const id = module.json.module.id;
+  assert.equal((await operator(event, 'module.status', { id, status: 'OPEN' })).status, 200);
+  const run = await operator(event, 'draw.run', { id, count: 1 });
+  assert.equal(run.status, 200, JSON.stringify(run.json));
+  assert.equal(run.json.winners[0].name, '동명이인');
+  assert.equal((await operator(event, 'draw.publish', { id, expectedDrawId: run.json.draw.id })).status, 200);
+  const ticketed = (ticket) => requestJson(harness.baseUrl, `/api/public/events/${event.slug}/ticket`, { headers: { authorization: `Bearer ${ticket}` } });
+  const own = (await ticketed(winner.ticket)).json.workspace.modules.find((row) => row.id === id);
+  assert.equal(own.drawHistory[0].winners.filter((row) => row.mine === true).length, 1, 'the winner sees their own card');
+  const other = (await ticketed(namesake.ticket)).json.workspace.modules.find((row) => row.id === id);
+  assert.equal(other.drawHistory[0].winners.some((row) => row.mine === true), false, 'a namesake sees no card');
+  const anon = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace.modules.find((row) => row.id === id);
+  assert.equal(anon.drawHistory[0].winners.some((row) => row.mine === true), false, 'the anonymous projection stays neutral');
+  assert.equal(other.drawHistory[0].winners[0].name, '동명이인', 'names still project for the stage');
+});
+
 test('concurrent-guest-responses-with-different-command-ids-still-create-only-one-answer', async () => {
   const person = participant('pending', '경쟁 응답 참가자');
   const event = await createFixture({ stage: 'LIVE', features: ['poll'], participants: [person] });

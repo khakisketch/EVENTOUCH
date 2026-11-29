@@ -94,6 +94,7 @@ test("program list filters client-side with a count and a zero-result reset", ()
 
 test("draw surface stays stable and programs add response grading and question-edit decisions", () => {
   assert.deepEqual(commandsOf(draws), [
+    "draw.program.cancel-winner",
     "draw.program.run",
     "draw.program.save",
     "lucky.config.save-reviewed",
@@ -131,4 +132,29 @@ test("the draw screen picks its item by selection, and deep links select too", (
   assert.match(draws, /window\.addEventListener\("hashchange", applyHash\)/u, "later fragments keep working");
   assert.match(draws, /draw-program-/u, "program fragments select that program");
   assert.doesNotMatch(draws, /navPinRef|IntersectionObserver/u, "no scroll spy remains");
+});
+
+// 2026-11-29 (운영 흐름 1): a winner who is not on site leaves the draw, the
+// quota frees one seat, and the same screen draws again. The row stays as a
+// struck audit record; stage and phones stop showing them.
+test('an absent winner is cancelled from their row, never deleted', () => {
+  // Server: the cancel is its own command with the same revision guard and
+  // receipt rules as the other program writes.
+  assert.match(draws, /postCommand\("draw\.program\.cancel-winner", payload, cancelWinnerIntent\(program, winnerIndex\)\)/u);
+  assert.match(draws, /expectedRevision: program\.revision/u);
+  assert.match(draws, /kind: "cancelWinner"/u);
+  assert.match(draws, /tone=\{pendingConfirm\.kind === "cancelWinner" \? "danger" : "default"\}/u, 'the cancel confirms as destructive');
+  assert.match(draws, /당첨 취소/u);
+  assert.match(draws, /현장에 없음/u);
+  // Quota and meters read the active winners; the frozen-settings guard keeps
+  // the raw history (a draw happened, even if later voided).
+  assert.match(draws, /program\.quota - activeWinners\(program\)\.length/u);
+  assert.match(draws, /data-cancelled=\{winner\.cancelled \? "true" : undefined\}/u);
+  assert.match(draws, /현장에 없음으로 취소/u);
+  assert.match(draws, /연결된 경품 대기도 함께 취소됐습니다/u);
+  assert.match(draws, /cancelled: \{ at: cancelledAt \}/u, 'the struck flag survives the bootstrap parse');
+  // Receipt: the row, the index and the single revision step all match.
+  const operator = fs.readFileSync(path.join(__dirname, '..', 'apps/web/lib/operator-context.ts'), 'utf8');
+  assert.match(operator, /command === "draw\.program\.cancel-winner"/u);
+  assert.match(operator, /"draw\.program\.cancel-winner", "vote\.config\.save"/u);
 });

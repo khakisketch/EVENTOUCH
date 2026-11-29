@@ -79,3 +79,18 @@ test('kind tabs and cards carry a kind icon; the way out is a quiet list on the 
   assert.match(client, /<AttendeeListRow icon="ticket" title="내 티켓으로 이동"/u);
   assert.match(css, /\.pageFooter\s*\{[^}]*color-mix\(in srgb, var\(--ink\) 5%/su);
 });
+
+// 2026-11-29 (운영 흐름 2-3): a winner sees their own card above the plain
+// winners line. Only the server's mine flag (their ticket matched the stored
+// winner id) opens it — names alone never do, so namesakes stay quiet.
+test('a draw winner gets their own card from the server mine flag', () => {
+  assert.match(client, /result\.winners\.some\(\(winner\) => winner\.mine === true\)/u);
+  assert.match(client, /entry\.mine === true \? \{ mine: true as const \} : \{\}/u, 'the flag survives parsing, never invented client-side');
+  assert.match(client, /className=\{styles\.winCard\} role="status"/u);
+  assert.match(client, /축하합니다, \{props\.participantName\}님/u);
+  assert.match(client, /경품 지급 데스크에서 이 화면을 보여 주세요\./u);
+  assert.match(client, /당첨자: \{result\.winners\.map\(\(winner\) => winner\.name \|\| "이름 미등록"\)\.join\(", "\)/u, 'the plain line stays below');
+  assert.match(css, /\.winCard\s*\{[^}]*var\(--warning-soft\)/su);
+  assert.match(css, /\.winChip\s*\{[^}]*var\(--warning\)/su);
+  assert.match(client, /participantName=\{state\.participantName\}/u);
+});

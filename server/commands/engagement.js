@@ -508,7 +508,10 @@ function setDisplay(ctx, input) {
         throw ctx.fail(409, '추첨 결과를 먼저 공개하세요');
       }
     }
-    if (type === 'quiz' && module.revealed !== true) throw ctx.fail(409, '퀴즈 정답을 먼저 공개하세요');
+    // A quiz has two on-air scenes from one output: the problem scene while it
+    // is open for responses, the answer scene once revealed. A closed,
+    // unrevealed quiz is neither (participation is over, answers not public).
+    if (type === 'quiz' && module.revealed !== true && module.status !== 'OPEN') throw ctx.fail(409, '진행 중인 퀴즈를 선택하세요');
     if (type === 'qa' && !list(ctx.workspace.questions).some((question) => question.approved === true)) {
       throw ctx.fail(409, '공개 승인된 질문이 없습니다');
     }

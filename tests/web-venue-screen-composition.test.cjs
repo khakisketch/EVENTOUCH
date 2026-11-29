@@ -68,6 +68,21 @@ test('selection rules, the draw scene and the stale notice are unchanged', () =>
   }
 });
 
+// 2026-11-29 (운영 흐름 2-2): an open, unrevealed quiz goes on air as its
+// problem scene — title, join QR and the response count, never the answer.
+test('an open quiz airs its problem scene; the answer scene stays reveal-gated', () => {
+  assert.match(board, /data\.display\.type === "quiz" && module && module\.type === "quiz" && module\.status === "OPEN"/u);
+  assert.match(board, /key: `quiz-problem-\$\{module\.id\}`/u);
+  assert.match(board, /퀴즈 진행 중/u);
+  assert.match(board, /폰으로 참여하세요 · \{module\.responseCount\}명 응답/u);
+  assert.match(board, /responseCount: Number\(module\.count\) \|\| 0/u, 'the scene reads the public aggregate count');
+  // The answer scene still requires revealed; the answer text renders only there.
+  const answerScene = board.indexOf('module.revealed)');
+  const problemScene = board.indexOf('module.status === "OPEN"');
+  assert.ok(answerScene > 0 && problemScene > answerScene, 'answer scene first, problem scene after');
+  assert.doesNotMatch(board.slice(problemScene, problemScene + 800), /module\.answer/u, 'no answer in the problem scene');
+});
+
 // Reopened 2026-11-19: depth and hierarchy over the same markup and sizes.
 test('the stage carries a brand glow, an orange mark and a banded current session', () => {
   assert.match(css, /\.dark:global\(\.display-board\)\s*\{[^}]*background-image:\s*[^;]*radial-gradient/su);

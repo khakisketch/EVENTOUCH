@@ -126,6 +126,7 @@ const COMMAND_WRITE_SCOPE = {
   'roulette.config.save-reviewed': 'programs',
   'draw.program.save': 'programs',
   'draw.program.run': 'programs',
+  'draw.program.cancel-winner': 'programs',
   // onsite: desk work
   'desk.save': 'onsite',
   'desk.set-open': 'onsite',

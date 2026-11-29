@@ -55,7 +55,7 @@ type DrawProgram = {
   eligibleCompanies: string[];
   overlap: "EVENT" | "PROGRAM" | "NONE";
   prizeTiers: Array<{ name: string; count: number }>;
-  winners: Array<{ id?: string; name: string; company: string; kind?: "PERSON" | "COMPANY"; tier?: string; luckyNumber?: number | null }>;
+  winners: Array<{ id?: string; name: string; company: string; kind?: "PERSON" | "COMPANY"; tier?: string; luckyNumber?: number | null; cancelled?: { at: string } }>;
   drawnAt: string;
 };
 type DrawModule = { id: string; title: string; status: string; published: boolean };
@@ -120,7 +120,7 @@ type WorkspaceState =
 type Failure = { message: string; field: string | null };
 
 const DRAW_OPERATION_LABELS: Record<string, string> = {
-  "team.save": "투표 팀 저장", "draw.program.save": "추첨 프로그램 저장", "vote.config.save": "투표 설정 저장",
+  "team.save": "투표 팀 저장", "draw.program.save": "추첨 프로그램 저장", "draw.program.cancel-winner": "추첨 당첨 취소", "vote.config.save": "투표 설정 저장",
   "vote.tally": "투표 집계", "lucky.config.save": "럭키번호 설정 저장", "lucky.config.save-reviewed": "럭키번호 설정 저장", "lucky.preassign": "럭키번호 배정", "lucky.preassign-reviewed": "럭키번호 배정", "lucky.preassign-range-reviewed": "럭키번호 배정",
   "roulette.config.save": "룰렛 설정 저장", "roulette.config.save-reviewed": "룰렛 설정 저장", "reward.assign": "경품 수령자 지정",
 };
@@ -277,6 +277,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
     | { kind: "programStatus"; program: DrawProgram; status: "DRAFT" | "OPEN" | "CLOSED"; summary: string }
     | { kind: "publishEmptyProgram"; program: DrawProgram; summary: string }
     | { kind: "run"; program: DrawProgram; count: number; toStage: boolean; summary: string }
+    | { kind: "cancelWinner"; program: DrawProgram; winnerIndex: number; summary: string }
     | { kind: "lucky"; summary: string }
     | { kind: "roulette"; summary: string }
   | null>(null);
@@ -516,6 +517,9 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                   if (!entry || typeof entry.name !== "string") return [];
                     const kind: "PERSON" | "COMPANY" | undefined =
                       entry.kind === "PERSON" || entry.kind === "COMPANY" ? entry.kind : undefined;
+                    // A cancelled winner (현장에 없음) stays a struck audit
+                    // row: the flag must survive the bootstrap parse.
+                    const cancelledAt = asRecord(entry.cancelled)?.at;
                     return [{
                       id: typeof entry.id === "string" ? entry.id : undefined,
                       name: entry.name,
@@ -525,6 +529,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                       ...(typeof entry.luckyNumber === "number" || entry.luckyNumber === null
                         ? { luckyNumber: entry.luckyNumber as number | null }
                         : {}),
+                      ...(typeof cancelledAt === "string" ? { cancelled: { at: cancelledAt } } : {}),
                     }];
                 })
               : [];
@@ -989,8 +994,14 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
     }
   }
 
+  // Cancelled winners (현장에 없음) stay in the rows but leave the quota:
+  // counts, meters and the redraw pool read the active ones only.
+  function activeWinners(program: DrawProgram) {
+    return program.winners.filter((winner) => !winner.cancelled);
+  }
+
   function selectedRunCount(program: DrawProgram): number | null {
-    const remaining = program.quota - program.winners.length;
+    const remaining = program.quota - activeWinners(program).length;
     const count = Number(runCounts[program.id] ?? "1");
     if (!Number.isInteger(count) || count < 1 || count > 20 || count > remaining) return null;
     return count;
@@ -999,12 +1010,12 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   function drawIntent(program: DrawProgram, count: number, toStage: boolean): string {
     // Repeating after an ambiguous response reuses the same command receipt.
     // A later intentional run starts a distinct receipt after winner count changes.
-    return JSON.stringify([program.winners.length, count, toStage]);
+    return JSON.stringify([activeWinners(program).length, count, toStage]);
   }
 
   async function runProgram(program: DrawProgram, toStage = false) {
     if (writeLocked) return;
-    const remaining = program.quota - program.winners.length;
+    const remaining = program.quota - activeWinners(program).length;
     if (remaining <= 0) {
       setFailure("이미 추첨이 완료된 프로그램입니다.");
       return;
@@ -1025,12 +1036,56 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
       program,
       count,
       toStage,
-      summary: `“${program.name}”에서 ${count}명을 ${actionCopy}할까요? 현재 ${program.winners.length}명 당첨 · ${remaining}명 남음. ${overlapCopy}`,
+      summary: `“${program.name}”에서 ${count}명을 ${actionCopy}할까요? 현재 ${activeWinners(program).length}명 당첨 · ${remaining}명 남음. ${overlapCopy}`,
     });
   }
 
+  function cancelWinnerIntent(program: DrawProgram, winnerIndex: number): string {
+    // One receipt per winner row: repeating after an ambiguous response
+    // reuses it, cancelling another row starts a distinct one.
+    return JSON.stringify([program.id, winnerIndex, program.revision]);
+  }
+
+  async function cancelWinner(program: DrawProgram, winnerIndex: number) {
+    if (writeLocked) return;
+    const winner = program.winners[winnerIndex];
+    if (!winner || winner.cancelled) return;
+    const remaining = program.quota - activeWinners(program).length;
+    setPendingConfirm({
+      kind: "cancelWinner",
+      program,
+      winnerIndex,
+      summary: `“${winner.name}”님을 당첨에서 뺄까요? 당첨 기록에는 「현장에 없음으로 취소」로 남고, 연결된 경품 대기도 함께 취소됩니다. 이미 수령한 경품이면 막힙니다. (현재 ${activeWinners(program).length}명 당첨 · 남은 ${remaining}명)`,
+    });
+  }
+
+  async function cancelWinnerConfirmed(program: DrawProgram, winnerIndex: number) {
+    const payload = { id: program.id, winnerIndex, expectedRevision: program.revision };
+    setBusy(`cancel:${program.id}:${winnerIndex}`);
+    setNotice(null);
+    setFailure(null);
+    setConflictedProgram(null);
+    try {
+      const data = await postCommand("draw.program.cancel-winner", payload, cancelWinnerIntent(program, winnerIndex));
+      const remaining = Number((data as Record<string, unknown>).remaining);
+      if (await load(true)) { setPendingDraw(null); setRememberedDrawReceipt(null); }
+      setNotice(`당첨에서 뺐습니다. 당첨 기록에는 「현장에 없음으로 취소」로 남습니다.${Number.isSafeInteger(remaining) && remaining > 0 ? ` 남은 ${remaining}명은 다시 뽑을 수 있습니다.` : ""}`);
+    } catch (error) {
+      if (error instanceof DrawRequestError && error.code === "DRAW_PROGRAM_CHANGED") {
+        await load(true);
+        if (activeDrawEventRef.current !== eventId) setConflictedProgram({ id: program.id, name: program.name });
+        return;
+      }
+      setFailure(error instanceof DrawRequestError && error.uncertain
+        ? "취소 응답을 확인하지 못했습니다. 아래에서 서버 처리 여부를 확인하세요."
+        : error instanceof Error ? error.message : "당첨을 취소하지 못했습니다.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function runProgramConfirmed(program: DrawProgram, count: number, toStage: boolean) {
-    const remaining = program.quota - program.winners.length;
+    const remaining = program.quota - activeWinners(program).length;
     const payload = { id: program.id, count, expectedRevision: program.revision, ...(toStage ? { showOnScreen: true } : {}) };
     setBusy(`${toStage ? "stage" : "run"}:${program.id}`);
     setNotice(null);
@@ -1721,7 +1776,9 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
             : pendingConfirm.kind === "publishEmptyProgram" ? "공개 허용"
             : pendingConfirm.kind === "run"
               ? pendingConfirm.toStage ? "추첨하고 전광판에 표시" : "추첨 실행"
+              : pendingConfirm.kind === "cancelWinner" ? "당첨 취소"
               : pendingConfirm.kind === "lucky" ? "번호 배정" : "룰렛 운영 시작"}
+          tone={pendingConfirm.kind === "cancelWinner" ? "danger" : "default"}
           busy={busy !== null}
           onConfirm={() => {
             const pending = pendingConfirm;
@@ -1729,6 +1786,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
             if (pending.kind === "programStatus") void setProgramStatus(pending.program, pending.status);
             else if (pending.kind === "publishEmptyProgram") void setProgramPublished(pending.program, true);
             else if (pending.kind === "run") void runProgramConfirmed(pending.program, pending.count, pending.toStage);
+            else if (pending.kind === "cancelWinner") void cancelWinnerConfirmed(pending.program, pending.winnerIndex);
             else if (pending.kind === "lucky") void preassignLuckyNumbersConfirmed();
             else {
               const payload = roulettePayloadRef.current;
@@ -1792,7 +1850,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
           : null;
 
         const programStep = (item: DrawProgram): { pill: PillInfo; next: NextStep | null } => {
-          const left = item.quota - item.winners.length;
+          const left = item.quota - activeWinners(item).length;
           const key = `program:${item.id}`;
           if (!state.drawEnabled) return { pill: off, next: null };
           if (left <= 0) return { pill: { label: "완료", tone: "ok" }, next: null };
@@ -1815,7 +1873,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
               key: `program:${item.id}`, type: "draw", dot: item.status === "OPEN" ? "live" as const : item.status === "DRAFT" ? "prep" as const : "done" as const,
               name: item.name, line: `${item.eligibility === "COMPANY" ? "업체" : "개인"} 추첨 · ${item.quota}명`,
               warn: item.winners.length && !item.published ? "결과 비공개" : undefined,
-              count: item.winners.length, unit: `/ ${item.quota}명`, meter: item.quota ? Math.round((item.winners.length / item.quota) * 100) : 0,
+              count: activeWinners(item).length, unit: `/ ${item.quota}명`, meter: item.quota ? Math.round((activeWinners(item).length / item.quota) * 100) : 0,
               pill: step.pill, next: step.next, empty: false,
             };
           }),
@@ -1842,11 +1900,12 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
         let stageInfoNode: React.ReactNode = null;
         let stageNotesNode: React.ReactNode = null;
         if (kind === "program" && program) {
-          const last = program.winners[program.winners.length - 1];
+          const actives = activeWinners(program);
+          const last = actives[actives.length - 1];
           scene = {
             kind: "board", event: eventLabel, program: program.name,
             winner: last ? { name: last.name, sub: last.kind === "COMPANY" ? "당첨 업체" : last.kind === "PERSON" ? "당첨 참가자" : "당첨", tier: last.tier ?? "" } : null,
-            more: Math.max(0, program.winners.length - 1),
+            more: Math.max(0, actives.length - 1),
           };
           sceneLabel = `전광판 미리보기: ${program.name}${last ? ` · 최근 당첨 ${last.name}` : " · 아직 결과 없음"}`;
         } else if (kind === "vote") {
@@ -1861,7 +1920,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
         }
 
         if (kind === "program" && program) {
-          const remaining = Math.max(program.quota - program.winners.length, 0);
+          const remaining = Math.max(program.quota - activeWinners(program).length, 0);
           const runCount = Number(runCounts[program.id] ?? "1");
           const countLimit = Math.min(20, remaining);
           const runCountValid = Number.isInteger(runCount) && runCount >= 1 && runCount <= countLimit;
@@ -1899,8 +1958,8 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                   <StatusPill tone={program.status === "OPEN" ? "live" : program.status === "DRAFT" ? "wait" : "neutral"} dot className={styles.stageStatus}>{program.status === "OPEN" ? "지금 무대에서" : program.status === "DRAFT" ? "준비 중" : "종료"}</StatusPill>
                   <h2 className={styles.stageTitle}>{program.name}</h2>
                   <p className={styles.stageMeta}>{[program.eligibility === "COMPANY" ? "업체 추첨" : "개인 추첨", program.prizeTiers.length ? program.prizeTiers.map((tier) => `${tier.name} ${tier.count}`).join(" · ") : "", program.overlap === "EVENT" ? "행사 중복 제외" : program.overlap === "PROGRAM" ? "프로그램 중복 제외" : "중복 허용", program.published ? "참가자 공개" : "결과 비공개", moduleTitle].filter(Boolean).join(" · ")}</p>
-                  <div className={styles.stageBig}><b>{program.winners.length}</b><span>/ {program.quota}명 당첨 · 남은 {remaining}명</span></div>
-                  <div className={styles.stageGauge} aria-hidden="true"><i style={{ width: `${program.quota ? Math.round((program.winners.length / program.quota) * 100) : 0}%` }} /></div>
+                  <div className={styles.stageBig}><b>{activeWinners(program).length}</b><span>/ {program.quota}명 당첨 · 남은 {remaining}명</span></div>
+                  <div className={styles.stageGauge} aria-hidden="true"><i style={{ width: `${program.quota ? Math.round((activeWinners(program).length / program.quota) * 100) : 0}%` }} /></div>
                   {(program.eligibleGroups.length || program.eligibleCompanies.length) ? (
                     <p className={styles.programMetaText}>대상 {[
                       program.eligibleGroups.length ? `그룹 ${program.eligibleGroups.join(", ")}` : "",
@@ -1950,7 +2009,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                   <div className={styles.winners}>
                   <div className={styles.winnersHead}>
                     <p className={styles.winnersTitle}>당첨자</p>
-                    <StatusPill tone={remaining > 0 ? "wait" : "ok"}>{program.winners.length}/{program.quota}명{remaining > 0 ? ` · 남은 ${remaining}명` : " · 완료"}</StatusPill>
+                    <StatusPill tone={remaining > 0 ? "wait" : "ok"}>{activeWinners(program).length}/{program.quota}명{remaining > 0 ? ` · 남은 ${remaining}명` : " · 완료"}</StatusPill>
                   </div>
                   <ul className={styles.winnerList} aria-label={`${program.name} 당첨 결과`}>
                     {program.winners.map((winner, index) => {
@@ -1960,13 +2019,18 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                         ? state.participants.filter((person) => person.status === "APPROVED" && !person.revoked && person.company === winner.company)
                         : [];
                       return (
-                        <li className={styles.winnerItem} key={`${program.id}-winner-${index}`}>
+                        <li className={styles.winnerItem} key={`${program.id}-winner-${index}`} data-cancelled={winner.cancelled ? "true" : undefined}>
                           <div className={styles.winnerSummary}>
                             <strong>{winner.name}</strong>
-                            <span>{winner.kind === "COMPANY" ? "당첨 업체" : winner.kind === "PERSON" ? "당첨 참가자" : "당첨"}{winner.tier ? ` · ${winner.tier}` : ""}{typeof winner.luckyNumber === "number" ? ` · 럭키번호 ${winner.luckyNumber}` : ""}</span>
+                            <span>{winner.cancelled ? "현장에 없음으로 취소" : <>{winner.kind === "COMPANY" ? "당첨 업체" : winner.kind === "PERSON" ? "당첨 참가자" : "당첨"}{winner.tier ? ` · ${winner.tier}` : ""}{typeof winner.luckyNumber === "number" ? ` · 럭키번호 ${winner.luckyNumber}` : ""}</>}</span>
                           </div>
+                          {!winner.cancelled && canWriteDraws ? (
+                            <ProductButton type="button" variant="ghost" disabled={busy !== null || writeLocked} onClick={() => void cancelWinner(program, index)}>현장에 없음</ProductButton>
+                          ) : null}
                           {winner.kind === "COMPANY" ? (
-                            reward?.status === "PENDING" ? (
+                            winner.cancelled ? (
+                              <p className={styles.programMetaText}>현장에 없음으로 취소됨 · 연결된 경품 대기도 함께 취소됐습니다.</p>
+                            ) : reward?.status === "PENDING" ? (
                               canWriteRewardAssign ? (
                               <div className={styles.recipientAssign}>
                                 <label htmlFor={`recipient-${reward.id}`}>업체 수령자 지정</label>

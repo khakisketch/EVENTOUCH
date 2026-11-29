@@ -43,6 +43,7 @@ const COMMANDS = new Set([
   'team.save',
   'draw.program.save',
   'draw.program.run',
+  'draw.program.cancel-winner',
 ]);
 
 const GUEST_COMMANDS = new Set(['lucky.assign', 'roulette.spin', 'vote.ranked']);
@@ -705,6 +706,14 @@ function cleanStringList(value, maxItems, maxLength) {
   return items;
 }
 
+// Winners stay in place after a cancel (never removed): the quota math, the
+// redraw exclusion and the venue-screen mirror all read the same rows. A
+// cancelled row counts as drawn-but-void: excluded from redraws, freed from
+// the quota, struck through in the console, hidden on stage and phones.
+function activeDrawWinners(program) {
+  return list(program && program.winners).filter((winner) => winner && !winner.cancelled);
+}
+
 function saveDrawProgram(ctx, input) {
   requireFeature(ctx, 'draw');
   const id = clean(input.id || ctx.makeId('drawprog'), 120);
@@ -964,10 +973,10 @@ async function runDrawProgram(ctx, input) {
   const module = findModule(ctx, program.moduleId);
   if (module.type !== 'draw') throw ctx.fail(400, '추첨 프로그램을 확인하세요');
   const winners = Array.isArray(program.winners) ? program.winners : [];
-  if (winners.length >= program.quota) {
+  if (activeDrawWinners(program).length >= program.quota) {
     throw ctx.fail(409, '이미 추첨이 완료된 프로그램입니다');
   }
-  const remaining = program.quota - winners.length;
+  const remaining = program.quota - activeDrawWinners(program).length;
   // Sequential stage touches pass count 1; omitting count keeps the legacy
   // batched behavior (up to 20). An explicit count is validated 1..20 and
   // capped at the remaining quota so a run can never overdraw.
@@ -1062,8 +1071,11 @@ async function runDrawProgram(ctx, input) {
   winners.push(...drawn);
   program.winners = winners;
   program.revision = revision + 1;
-  if (winners.length >= program.quota) {
+  if (activeDrawWinners(program).length >= program.quota) {
     program.status = 'CLOSED';
+    // Only an automatic completion reopens on a later cancel. A manual
+    // 운영 종료 stays closed until the operator reopens it.
+    program.closedByCompletion = true;
     program.drawnAt = ctx.now;
   }
   ctx.workspace.drawPrograms = programs;
@@ -1100,8 +1112,79 @@ async function runDrawProgram(ctx, input) {
     body: {
       winners: drawn,
       program: { ...program },
-      remaining: program.quota - winners.length,
+      remaining: program.quota - activeDrawWinners(program).length,
       ...(display ? { display } : {}),
+    },
+  };
+}
+
+function cancelDrawWinner(ctx, input) {
+  requireFeature(ctx, 'draw');
+  const id = clean(input.id, 120);
+  if (!id) throw ctx.fail(400, '추첨 프로그램을 선택하세요', 'id');
+  const programs = getDrawPrograms(ctx.workspace);
+  const program = programs.find((item) => item && item.id === id);
+  if (!program) throw ctx.fail(404, '추첨 프로그램을 찾을 수 없습니다');
+  const revision = drawProgramRevision(program);
+  // A stale card must not cancel the wrong winner: the console sends the
+  // revision it reviewed, like every other program write.
+  if (input.expectedRevision !== undefined) {
+    if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) {
+      throw ctx.fail(400, '추첨 상태를 확인하세요', 'expectedRevision');
+    }
+    if (input.expectedRevision !== revision) {
+      throw ctx.fail(409, '추첨 내용이 다른 곳에서 바뀌었습니다', 'expectedRevision', 'DRAW_PROGRAM_CHANGED');
+    }
+  }
+  if (program.status === 'DRAFT') throw ctx.fail(409, '운영 중인 추첨 프로그램에서 취소하세요');
+  const winnerIndex = Number(input.winnerIndex);
+  if (!Number.isInteger(winnerIndex) || winnerIndex < 0) throw ctx.fail(400, '취소할 당첨자를 확인하세요', 'winnerIndex');
+  const winner = list(program.winners)[winnerIndex];
+  if (!winner) throw ctx.fail(404, '취소할 당첨자를 찾을 수 없습니다');
+  if (winner.cancelled) throw ctx.fail(409, '이미 취소된 당첨자입니다');
+  // The entitlement follows the win: a collected prize blocks the cancel
+  // (the goods are gone), a waiting one is cancelled with it.
+  const reward = list(ctx.workspace.rewards).find((item) => item && item.source && item.source.kind === 'draw' &&
+    String(item.source.programId) === program.id && Number(item.source.winnerIndex) === winnerIndex);
+  if (reward && reward.status === 'RECEIVED') {
+    throw ctx.fail(409, '이미 수령한 경품이라 당첨을 취소할 수 없습니다. 경품 지급에서 먼저 확인하세요.');
+  }
+  if (reward && reward.status !== 'CANCELLED') reward.status = 'CANCELLED';
+  winner.cancelled = { at: ctx.now, reason: 'ABSENT' };
+  program.revision = revision + 1;
+  // A seat freed by an automatic completion runs again. A manual 운영 종료
+  // stays closed: reopening is the operator's call, not the cancel's.
+  if (program.status === 'CLOSED' && program.closedByCompletion === true) {
+    program.status = 'OPEN';
+    delete program.closedByCompletion;
+  }
+  ctx.workspace.drawPrograms = programs;
+  // The venue screen and phones read the mirrored draw history, not the
+  // program slots: mark the same winner there. Rows are never removed, so
+  // the newest-first mirror entries line up with the tail of program.winners.
+  // The identity check keeps a legacy or reshaped mirror from being mis-marked.
+  const module = list(ctx.workspace.modules).find((item) => item && item.id === program.moduleId && item.type === 'draw');
+  if (module) {
+    let tail = list(program.winners).length;
+    for (const entry of list(module.drawHistory)) {
+      if (!entry || entry.programId !== program.id) continue;
+      const rows = list(entry.winners);
+      const start = tail - rows.length;
+      if (winnerIndex >= start && winnerIndex < tail) {
+        const candidate = rows[winnerIndex - start];
+        if (candidate && (String(candidate.id || '') === String(winner.id || '') ||
+            (candidate.name === winner.name && candidate.company === winner.company))) {
+          candidate.cancelled = { at: ctx.now, reason: 'ABSENT' };
+        }
+      }
+      tail = start;
+    }
+  }
+  return {
+    body: {
+      program: { ...program },
+      winnerIndex,
+      remaining: program.quota - activeDrawWinners(program).length,
     },
   };
 }
@@ -1123,6 +1206,7 @@ async function apply(ctx) {
     case 'team.save': return saveTeam(ctx, ctx.input);
     case 'draw.program.save': return saveDrawProgram(ctx, ctx.input);
     case 'draw.program.run': return runDrawProgram(ctx, ctx.input);
+    case 'draw.program.cancel-winner': return cancelDrawWinner(ctx, ctx.input);
     default: throw ctx.fail(400, '지원하지 않는 참가자 경험 작업입니다', 'command');
   }
 }

@@ -173,7 +173,7 @@ function publicWinner(winner) {
   return projected;
 }
 
-function publicModule(module, responses) {
+function publicModule(module, responses, attendeeId = null) {
   const source = object(module);
   const projected = {
     id: text(source.id, 120),
@@ -198,6 +198,10 @@ function publicModule(module, responses) {
   if (source.type === 'quiz') {
     projected.revealed = source.revealed === true;
     if (projected.revealed) projected.answer = text(source.answer, 1000);
+    // Aggregate only, like the poll board: the venue screen's problem scene
+    // shows how many responses arrived, never who. The answer stays private
+    // until revealed (pinned by server-domain tests).
+    projected.count = array(responses).filter((response) => response && response.moduleId === source.id).length;
   }
   if (source.type === 'draw') {
     projected.drawHistory = array(source.drawHistory).filter((result) => result && result.published === true).map((result) => ({
@@ -207,10 +211,21 @@ function publicModule(module, responses) {
       ...(result.programName ? { programName: text(result.programName, 80) } : {}),
       // Stage reference keeps name/company for compatibility plus the safe
       // display metadata (kind/tier/drawn lucky number). Internal winner
-      // links, tickets, and contact details never project.
+      // links, tickets, and contact details never project. Cancelled winners
+      // (현장에 없음) never project either: the stage and the phones show
+      // who can still collect, while the console keeps the struck row. The
+      // requesting attendee's own rows carry mine so their phone can greet
+      // them; names alone never identify anyone (namesakes stay ambiguous
+      // on purpose).
       winners: array(result.winners)
-        .filter((winner) => winner && (typeof winner.name === 'string' || typeof winner.company === 'string'))
-        .map((winner) => publicWinner(winner)),
+        .filter((winner) => winner && !winner.cancelled && (typeof winner.name === 'string' || typeof winner.company === 'string'))
+        .map((winner) => {
+          const projected = publicWinner(winner);
+          if (attendeeId && winner && typeof winner.id === 'string' && winner.id && winner.id === attendeeId) {
+            projected.mine = true;
+          }
+          return projected;
+        }),
     }));
   }
   return projected;
@@ -302,7 +317,7 @@ function publicWorkspace(value, event, participant = null) {
   const allowedFeatures = new Set(array(event.features));
   const modules = array(source.modules)
     .filter((module) => module && module.published === true && module.status !== 'DRAFT' && allowedFeatures.has(module.type))
-    .map((module) => publicModule(module, source.responses));
+    .map((module) => publicModule(module, source.responses, attendeeId));
   const qaModuleIds = new Set(modules.filter((module) => module.type === 'qa').map((module) => module.id));
   const questions = array(source.questions)
     .filter((question) => question && qaModuleIds.has(question.moduleId) && (

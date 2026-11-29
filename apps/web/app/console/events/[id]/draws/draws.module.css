@@ -351,6 +351,9 @@
   font-variant-numeric: tabular-nums;
 }
 .winnerItem > * { grid-column: 2; }
+/* Cancelled winners (현장에 없음) stay as struck audit rows: dimmed, never removed. */
+.winnerItem[data-cancelled="true"] { opacity: 0.72; }
+.winnerItem[data-cancelled="true"] .winnerSummary strong { text-decoration: line-through; text-decoration-thickness: 2px; }
 .winnerSummary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s1) var(--s3); }
 .winnerSummary strong { font-size: var(--text-lg); font-weight: var(--fw-heavy); }
 .winnerSummary span { color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }

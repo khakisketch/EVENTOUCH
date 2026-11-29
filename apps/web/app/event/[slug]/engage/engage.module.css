@@ -233,6 +233,44 @@
   color: var(--success);
 }
 
+/* The winner's own card: same grammar as the roulette 「내 당첨 경품」 card —
+   one chip, one congratulation, where to collect. It appears only when the
+   server matched this tab's ticket, above the plain winners line. */
+.winCard {
+  display: grid;
+  gap: var(--s1);
+  margin: 0 0 var(--s2);
+  padding: var(--s3);
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius-medium);
+  background: var(--warning-soft);
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+
+.winCard strong {
+  font-size: var(--h3);
+}
+
+.winCard p {
+  margin: 0;
+}
+
+.winChip {
+  width: fit-content;
+  padding: 2px var(--s2);
+  border-radius: var(--r-pill);
+  background: var(--warning);
+  color: var(--paper);
+  font-size: var(--small);
+  font-weight: 700;
+}
+
+.winGuide {
+  color: var(--muted);
+  font-size: var(--small);
+}
+
 .revealed {
   margin: 0;
   padding: var(--s2) var(--s3);

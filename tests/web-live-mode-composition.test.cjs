@@ -203,20 +203,26 @@ test("cue states follow the clock; a title ties a participation event to its cue
   assert.equal(titlesMatch("세션 1 · Q&A", "세션 1 Q&A"), true);
   assert.equal(titlesMatch("개회", "럭키 드로우"), false);
 
-  // The output picker mirrors the server contract: unpublished or unrevealed things are not offered.
+  // The output picker mirrors the server contract: unpublished things are not offered;
+  // a quiz offers its problem scene while open, its answer scene once revealed.
   const options = {
     notices: [{ id: "n1", title: "공지", published: true }, { id: "n2", title: "초안", published: false }],
     modules: [
       { id: "p1", title: "투표", type: "poll", published: true, revealed: false, draws: [] },
-      { id: "q1", title: "퀴즈", type: "quiz", published: true, revealed: false, draws: [] },
-      { id: "q2", title: "공개 퀴즈", type: "quiz", published: true, revealed: true, draws: [] },
+      { id: "q1", title: "퀴즈", type: "quiz", published: true, revealed: false, status: "OPEN", draws: [] },
+      { id: "q0", title: "닫힌 퀴즈", type: "quiz", published: true, revealed: false, status: "CLOSED", draws: [] },
+      { id: "q2", title: "공개 퀴즈", type: "quiz", published: true, revealed: true, status: "CLOSED", draws: [] },
     ],
     approvedPhotos: 2, approvedQuestions: 0,
   };
-  assert.equal(displayChoices(options).map((choice) => choice.value).join(" "), "idle| notice|n1 poll|p1 quiz|q2 photo|");
+  assert.equal(displayChoices(options).map((choice) => choice.value).join(" "), "idle| notice|n1 poll|p1 quiz|q1 quiz|q2 photo|");
   assert.equal(displayChoices(options)[0].label, "자동 순환 (공지 · 프로그램)", "the first choice is named for the rotation it really runs");
+  assert.equal(displayChoices(options).find((choice) => choice.value === "quiz|q1")?.label, "퀴즈 문제 · 퀴즈 (참여 중)");
+  assert.equal(displayChoices(options).find((choice) => choice.value === "quiz|q2")?.label, "퀴즈 정답 · 공개 퀴즈");
   assert.equal(currentDisplayLabel({ type: "idle", moduleId: "", noticeId: "", drawId: "" }, options), "유휴 화면");
   assert.equal(currentDisplayLabel({ type: "poll", moduleId: "p1", noticeId: "", drawId: "" }, options), "투표 · 투표");
+  assert.equal(currentDisplayLabel({ type: "quiz", moduleId: "q1", noticeId: "", drawId: "" }, options), "퀴즈 문제 · 퀴즈 (참여 중)");
+  assert.equal(currentDisplayLabel({ type: "quiz", moduleId: "q2", noticeId: "", drawId: "" }, options), "퀴즈 정답 · 공개 퀴즈");
 });
 
 // Reopened 2026-11-20 (shared gaps): the stage's status pill is the shared StatusPill's on-dark tones, not a local LivePill,

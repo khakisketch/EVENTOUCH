@@ -55,7 +55,7 @@ type PublicModule = {
   revealed: boolean;
   answer: string;
   counts: number[];
-  drawHistory: Array<{ id: string; at: string; winners: Array<{ name: string; company: string }> }>;
+  drawHistory: Array<{ id: string; at: string; winners: Array<{ name: string; company: string; mine?: boolean }> }>;
 };
 
 type PublicQuestion = {
@@ -174,7 +174,10 @@ function parseModule(value: unknown, responses: Array<{ moduleId: string }>): Pu
           ? result.winners.flatMap((winner) => {
               const entry = asRecord(winner);
               if (!entry) return [];
-              return [{ name: text(entry.name), company: text(entry.company) }];
+              // mine comes from the server's attendee-scoped projection (the
+              // stored winner id matched this tab's ticket). Names alone
+              // never identify anyone, so a namesake sees no card.
+              return [{ name: text(entry.name), company: text(entry.company), ...(entry.mine === true ? { mine: true as const } : {}) }];
             })
           : [];
         return [{ id: result.id, at: text(result.at), winners }];
@@ -1341,6 +1344,7 @@ export default function EngageClient({ slug }: { slug: string }) {
             formKey={formKey}
             hasPending={hasPending(formKey)}
             module={module}
+            participantName={state.participantName}
             canSubmit={state.approved && !conflict && (!requiresContentVersion || (module.contentVersion !== null && module.status === "OPEN"))}
             canInteractWithQuestions={state.approved && !conflict}
             approved={state.approved}
@@ -1620,6 +1624,8 @@ function ModuleSection(props: {
   formKey: string;
   hasPending: boolean;
   module: PublicModule;
+  /** Shown in the winner's own card; never sent anywhere. */
+  participantName: string;
   canSubmit: boolean;
   canInteractWithQuestions: boolean;
   approved: boolean;
@@ -2020,13 +2026,23 @@ function ModuleSection(props: {
 
       {module.type === "draw" ? (
         module.drawHistory.length ? (
-          <ul className={styles.entryList}>
-            {module.drawHistory.map((result) => (
-              <li key={result.id}>
-                <p>당첨자: {result.winners.map((winner) => winner.name || "이름 미등록").join(", ") || "당첨자 없음"}</p>
-              </li>
-            ))}
-          </ul>
+          <>
+            {module.drawHistory.some((result) => result.winners.some((winner) => winner.mine === true)) ? (
+              <div className={styles.winCard} role="status">
+                <span className={styles.winChip}>당첨</span>
+                <strong>축하합니다, {props.participantName}님</strong>
+                <p>{module.title} · 현장 수령</p>
+                <p className={styles.winGuide}>경품 지급 데스크에서 이 화면을 보여 주세요.</p>
+              </div>
+            ) : null}
+            <ul className={styles.entryList}>
+              {module.drawHistory.map((result) => (
+                <li key={result.id}>
+                  <p>당첨자: {result.winners.map((winner) => winner.name || "이름 미등록").join(", ") || "당첨자 없음"}</p>
+                </li>
+              ))}
+            </ul>
+          </>
         ) : (
           <p className={styles.help}>아직 공개된 추첨 결과가 없습니다.</p>
         )

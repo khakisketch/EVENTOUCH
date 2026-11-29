@@ -71,6 +71,10 @@ type BoardModule = {
   counts: number[];
   revealed: boolean;
   answer: string;
+  /** Participation state; the quiz problem scene needs OPEN. */
+  status: string;
+  /** Aggregate quiz response count (public, who-free); polls use counts. */
+  responseCount: number;
   drawHistory: DrawOutcome[];
 };
 type BoardQuestion = { id: string; text: string; answer: string; name: string };
@@ -202,6 +206,8 @@ function toBoard(
             : [],
           revealed: module.revealed === true,
           answer: text(module.answer),
+          status: text(module.status),
+          responseCount: Number(module.count) || 0,
           drawHistory,
         }];
       })
@@ -701,6 +707,21 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
       title: module.title,
       join: true,
       body: <p className="display-answer">정답 · {module.answer}</p>,
+    };
+  } else if (data.display.type === "quiz" && module && module.type === "quiz" && module.status === "OPEN") {
+    // Problem scene while the quiz takes responses: title, join QR and the
+    // response count only. The answer never renders here (the public
+    // projection withholds it until revealed).
+    selected = {
+      key: `quiz-problem-${module.id}`,
+      title: module.title,
+      join: true,
+      body: (
+        <>
+          <span className="display-live">퀴즈 진행 중</span>
+          <p className="display-count">폰으로 참여하세요 · {module.responseCount}명 응답</p>
+        </>
+      ),
     };
   } else if (data.display.type === "draw" && module && module.type === "draw") {
     const outcome = displayedDraw(data);

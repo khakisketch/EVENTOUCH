@@ -150,6 +150,8 @@ export function parseLiveModel(
         // displayChoices skips it for the picker.
         enabled: enabled.has(module.type),
         id: module.id, title: text(module.title), type: module.type, published: module.published === true, revealed: module.revealed === true,
+        // The picker offers a quiz problem scene only while it takes responses.
+        status: text(module.status, "DRAFT"),
         draws: module.type === "draw" && enabled.has("draw") && module.status !== "DRAFT"
           ? records(module.drawHistory).flatMap((draw) => draw.published === true && typeof draw.id === "string" && draw.id
             ? [{ id: draw.id, name: text(draw.programName), at: text(draw.at) }] : [])
@@ -167,7 +169,9 @@ export function parseLiveModel(
       quota: typeof program.quota === "number" ? program.quota : 0,
       revision: typeof program.revision === "number" && Number.isSafeInteger(program.revision) && program.revision >= 0 ? program.revision : 0,
       status: text(program.status, "DRAFT"),
-      winners: Array.isArray(program.winners) ? program.winners.length : 0,
+      // Cancelled winners (현장에 없음) stay in the rows but leave the quota:
+      // the room counts who can still collect.
+      winners: records(program.winners).filter((winner) => winner.cancelled !== true).length,
       overlap: program.overlap === "PROGRAM" || program.overlap === "NONE" ? program.overlap : "EVENT",
     }];
   }) : [];
