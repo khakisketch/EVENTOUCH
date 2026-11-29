@@ -169,7 +169,8 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
                           정보 수집 안내에 동의합니다 (필수)
                         </label>
                         <p className="preserve-lines">{consentText}</p>
-                        <p className="consent-meta">동의 버전 {consentVersion} · 동의 시각과 함께 기록되며, 행사 종료 후 파기 기준은 행사 주최 측에 확인하세요.</p>
+                        <p className="consent-meta">동의 버전 {consentVersion} · 동의 시각과 함께 기록됩니다.</p>
+                        <p className="consent-meta">{consentText.includes("보유 기간") ? "보관 기간은 위 안내의 ‘보유 기간’에 적힌 대로입니다." : "보관 기간은 주최 측이 정합니다."}</p>
                       </div>
                     </section>
                   ) : null}

@@ -122,9 +122,9 @@
 .group_circle { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4) var(--s2); }
 .group_row { gap: 0; }
 
-.needTicket { font-size: var(--text-xs); font-weight: 800; color: var(--ev-accent-ink, var(--brand-text)); white-space: nowrap; }
-/* Circle labels sit straight on the a2 ground, where the accent ink (proven on white) can fall under 4.5:1. */
-[data-attendee-mode="a2"] .circle .needTicket { color: var(--ev-ground-accent-ink, var(--lay-text)); }
+/* A ticket-only entry: one quiet lock after the label. The words live in the accessible name, and one line above the menus explains the lock. */
+.ticketNote { margin: 0; padding: var(--s3) var(--s5) 0; color: var(--lay-text); font-size: var(--text-sm); font-weight: 600; line-height: 1.4; word-break: keep-all; }
+.root .menus .lockIcon { flex: none; width: 14px; height: 14px; margin-inline-start: var(--s1); vertical-align: -2px; color: inherit; opacity: 0.8; }
 
 /* tile: square, icon over label. a1 is a quiet soft card, a2 a white card on the event color. */
 .root .tile {

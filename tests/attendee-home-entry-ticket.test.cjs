@@ -21,9 +21,9 @@ test("the landing is the simple entry list and prints no QR", () => {
   // and the mandatory ticket are exercised by web:home-menus:audit.
   assert.match(landing, /!unavailable\.includes\(menu\.key\)/u);
   assert.match(landing, /const ordered = \["qr", \.\.\.menuSettings\.order\]/u);
-  // Ticket need reads on the corresponding entry, not in a detached banner.
-  assert.match(landing, /L\.needTicket/u);
-  assert.match(landing, /티켓 필요/u);
+  // Ticket need reads on the corresponding entry (a lock, with the words for screen readers), not in a detached banner.
+  assert.match(landing, /L\.lockIcon/u);
+  assert.match(landing, /<span className="sr-only"> \(티켓 필요\)<\/span>/u);
   // No QR is drawn on the landing itself: an attendee without a ticket must
   // still see a complete home.
   assert.doesNotMatch(landing, /QRCode/u);
@@ -44,8 +44,12 @@ test("the ticket stays one tap away in the first entry", () => {
 
 test("ticket need reads on the entry itself while additional paths may scroll", () => {
   assert.match(landing, /hasTicket: boolean/u);
-  assert.match(landing, /L\.needTicket/u);
+  assert.match(landing, /L\.lockIcon/u);
   assert.match(landing, /티켓 필요/u);
+  // Reopened 2026-11-29: no per-entry "티켓 필요" text; one line above the menus says it once.
+  assert.doesNotMatch(landing, /L\.needTicket/u);
+  assert.equal((landing.match(/티켓이 있어야 쓸 수 있습니다/gu) ?? []).length, 1);
+  assert.match(landing, /const lockedNote = !hasTicket && entries\.some\(\(menu\) => NEEDS_TICKET\.has\(menu\.key\)\)/u);
   assert.doesNotMatch(landing, /styles\.ticketNeeded/u);
   assert.doesNotMatch(landing, /티켓이 있어야 일부 기능/u);
   assert.match(shell, /hasTicket=\{state\.hasTicket && Boolean\(state\.ticketToken\)\}/u);
@@ -79,8 +83,10 @@ test("the ticket bearer still lives in tab memory only", () => {
   assert.doesNotMatch(ticketView, /localStorage\./u);
 });
 
-test("a tile keeps its 티켓 필요 hint under the label so a 320px tile wraps it instead of clipping it", () => {
+test("a locked tile keeps its lock beside the label so a 320px tile wraps it instead of clipping it", () => {
   const css = read("apps/web/app/event/[slug]/home/home-layouts.module.css");
-  assert.match(landing, /<span className=\{L\.tileCopy\}>\s*<span className=\{L\.tileLabel\}>\{menu\.label\}<\/span>\s*\{needsTicket \? <span className=\{L\.needTicket\}>티켓 필요<\/span> : null\}/u);
+  assert.match(landing, /<span className=\{L\.tileCopy\}>\s*<span className=\{L\.tileLabel\}>\{menu\.label\}\{lock\}<\/span>/u);
+  assert.match(landing, /<span className=\{L\.entryLabel\}>\{menu\.label\}\{lock\}<\/span>/u, "poster and photo layouts carry the same lock");
   assert.match(css, /\.tileCopy\s*\{[^}]*display:\s*grid[^}]*min-width:\s*0[^}]*white-space:\s*normal/su);
+  assert.match(css, /\.lockIcon\s*\{[^}]*flex:\s*none/su);
 });

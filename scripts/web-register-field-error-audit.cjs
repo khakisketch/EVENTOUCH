@@ -47,13 +47,13 @@ async function main() {
           await page.getByText('입력 내용을 확인해 주세요.', { exact: true }).waitFor();
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'native validation fits a narrow screen');
         }
-        await page.getByRole('button', { name: '이름 바로가기' }).click();
+        await page.getByRole('button', { name: '이름 칸으로 이동' }).click();
         assert.equal(await page.locator('#field-name').evaluate(field => field === document.activeElement), true);
       }
       await page.locator('#field-name').fill('합성 신청자');
       if (checkProgress) {
         await page.locator('#field-phone').fill('01000001234');
-        const jump = page.getByRole('button', { name: `${question} 바로가기`, exact: true });
+        const jump = page.getByRole('button', { name: `${question} 칸으로 이동`, exact: true });
         assert.ok(await jump.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
         await jump.click();
         assert.equal(await page.locator(`#field-${customId}`).evaluate(field => field === document.activeElement), true);
@@ -77,7 +77,7 @@ async function main() {
       page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/signup')) requests.push(request.postDataJSON()); });
       page.on('pageerror', error => errors.push(error.message));
       if (width === 390) {
-        await page.getByRole('button', { name: '연락처 바로가기' }).click();
+        await page.getByRole('button', { name: '연락처 칸으로 이동' }).click();
         assert.equal(await page.locator('#field-phone').evaluate(field => field === document.activeElement), true);
         assert.equal(requests.length, 0, 'a field shortcut does not submit the form');
       }

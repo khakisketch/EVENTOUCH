@@ -71,8 +71,8 @@ async function main() {
     await contactTab.getByText('문의: 합성 문의 010-0000-0000', { exact: false }).waitFor();
     await contactTab.goto(`${f.baseUrl}/event/${f.slug}/register`);
     // Reopened 2026-11-24 (티켓 안내를 한 곳에서): 열린 신청서의 상시 '문자 복구 불가 · 문의' 줄은 없어졌고,
-    // 신청서에서 주최 측 문의처는 정보 수집 동의의 파기 기준 문장에 보인다.
-    await contactTab.getByText('행사 주최 측(합성 문의 010-0000-0000)에 확인하세요.', { exact: false }).waitFor();
+    // 신청서에서 주최 측 문의처는 정보 수집 동의의 삭제·보관 기간 문의 줄에 보인다.
+    await contactTab.getByText('삭제 요청·보관 기간 문의: 합성 문의 010-0000-0000', { exact: false }).waitFor();
     const hidden = await read();
     hidden.pageExperience ||= {};
     hidden.pageExperience.published ||= {};

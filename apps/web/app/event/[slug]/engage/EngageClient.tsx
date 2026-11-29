@@ -27,7 +27,9 @@ import { useUnsavedNavigationGuard } from "../../../../lib/use-unsaved-navigatio
 import { allowSessionForTab, clearSessionForTab, clearTicketRejected, getAllowedTicketForTab, isTicketRejected, markTicketRejected, REJECTED_TICKET_BEARER, ticketStorageAvailable } from "../../../../lib/attendee-ticket-identity";
 import { clearStoredTicket, readStoredTicket, storeTicket } from "../../../../lib/attendee-ticket-storage";
 import { fitImage } from "../../../../lib/image-fit";
-import { noTicketHereNote } from "../attendee-guidance";
+import { noTicketHereNote, organizerContactLine } from "../attendee-guidance";
+import { mayHaveTicket, signupAvailability, type SignupAvailability } from "../signup-availability";
+import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
 import { randomCommandId } from "../../../../lib/command-id";
 import { asRecord, text } from "../../../../lib/json-guards";
 
@@ -89,7 +91,8 @@ type PublicPost = {
 
 type EngageState =
   | { kind: "loading" }
-  | { kind: "missing"; eventName: string }
+  // signup is what the event page would offer right now (null when the public read gave no stage).
+  | { kind: "missing"; eventName: string; signup: SignupAvailability | null; contact: string }
   | { kind: "failed"; message: string; eventName: string; hasTicket: boolean }
   | {
       kind: "ready";
@@ -503,7 +506,7 @@ export default function EngageClient({ slug }: { slug: string }) {
           signal: controller.signal,
         });
         const publicData = (await publicRes.json().catch(() => null)) as {
-          event?: { id?: unknown; name?: unknown } | null;
+          event?: { id?: unknown; name?: unknown; stage?: unknown; features?: unknown } | null;
           workspace?: Record<string, unknown> | null;
         } | null;
         if (!live()) return;
@@ -533,7 +536,16 @@ export default function EngageClient({ slug }: { slug: string }) {
           }
           if (!cancelled) {
             if (!ticket && (ticketRes.status === 401 || ticketRes.status === 404)) {
-              setState({ kind: "missing", eventName });
+              const publicWorkspace = publicData?.workspace ?? null;
+              const stage = text(publicData?.event?.stage);
+              setState({
+                kind: "missing",
+                eventName,
+                signup: stage && publicWorkspace
+                  ? signupAvailability({ stage, registrationOpen: publicWorkspace.registrationOpen === true, full: publicWorkspace.full === true, approvalRequired: publicWorkspace.approvalRequired === true })
+                  : null,
+                contact: publicRecoveryContact(publicWorkspace, publicData?.event?.features),
+              });
               return;
             }
             fail({
@@ -1189,6 +1201,13 @@ export default function EngageClient({ slug }: { slug: string }) {
   }
 
   if (state.kind === "missing") {
+    const signupOpen = state.signup?.kind === "open";
+    // A closed intake says so and where to ask; the ticket search stays only where someone may already hold one.
+    const mayHold = state.signup ? mayHaveTicket(state.signup.kind) : true;
+    const contact = state.contact || organizerContact;
+    const registerHref = `/event/${encodeURIComponent(slug)}/register`;
+    const homeHref = `/event/${encodeURIComponent(slug)}/home`;
+    const recoverHref = `/event/${encodeURIComponent(slug)}/ticket/recover`;
     return surface(
       <>
         {receiptRecovery}{pendingRecovery}
@@ -1201,16 +1220,24 @@ export default function EngageClient({ slug }: { slug: string }) {
           <h2>티켓이 확인되지 않습니다</h2>
           <AttendeeStateMessage kind="info" icon="ticket" title="참여 콘텐츠에는 본인 티켓이 필요합니다.">
             {recoveryBlocked
-              ? noTicketHereNote(organizerContact)
+              ? noTicketHereNote(contact)
               : "이 브라우저에서 티켓을 찾지 못했습니다. 신청할 때 쓴 연락처를 인증해 티켓을 다시 연결하세요."}
           </AttendeeStateMessage>
+          {state.signup && !signupOpen ? (
+            <AttendeeStateMessage kind="info" title={state.signup.title}>
+              {recoveryBlocked ? state.signup.next : `${state.signup.next} ${organizerContactLine(contact)}`}
+            </AttendeeStateMessage>
+          ) : null}
           <p className={styles.actions}>
+            {signupOpen && !recoveryBlocked ? <ProductLink variant="ghost" href={recoverHref}>이미 신청했다면 내 티켓 다시 찾기</ProductLink> : null}
             <ProductLink variant="ghost" href={`/event/${encodeURIComponent(slug)}`}>행사 안내로</ProductLink>
           </p>
         </section>
-        {recoveryBlocked
-          ? <BottomAction label="다음 행동" primary={{ label: "참가자 홈으로", href: `/event/${encodeURIComponent(slug)}/home` }} />
-          : <BottomAction label="다음 행동" primary={{ label: "내 티켓 찾기", href: `/event/${encodeURIComponent(slug)}/ticket/recover` }} secondary={{ label: "참가자 홈으로", href: `/event/${encodeURIComponent(slug)}/home` }} />}
+        {signupOpen
+          ? <BottomAction label="다음 행동" primary={{ label: "참가 신청하기", href: registerHref }} secondary={{ label: "참가자 홈으로", href: homeHref }} />
+          : recoveryBlocked || !mayHold
+            ? <BottomAction label="다음 행동" primary={{ label: "참가자 홈으로", href: homeHref }} />
+            : <BottomAction label="다음 행동" primary={{ label: "내 티켓 찾기", href: recoverHref }} secondary={{ label: "참가자 홈으로", href: homeHref }} />}
       </>,
     );
   }

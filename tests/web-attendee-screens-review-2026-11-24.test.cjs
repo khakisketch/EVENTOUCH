@@ -214,7 +214,8 @@ test('accent text on an a2 ground is darkened until it reads at 4.5:1', () => {
   assert.equal(palette.accentInkOn('#EA552E', '#FFFFFF'), palette.deriveEventPalette('#EA552E').accentInk);
   const surface = read(`${EVENT}/ui/AttendeeSurface.tsx`);
   assert.match(surface, /"--ev-ground-accent-ink": accentInkOn\(accentColor, groundColor\)/);
-  assert.match(read(`${EVENT}/home/home-layouts.module.css`), /\[data-attendee-mode="a2"\] \.circle \.needTicket\s*\{\s*color:\s*var\(--ev-ground-accent-ink/);
+  // Reopened 2026-11-29: the poster home no longer paints "티켓 필요" text on the ground; its lock inherits the label colour.
+  assert.match(read(`${EVENT}/home/home-layouts.module.css`), /\.lockIcon\s*\{[^}]*color:\s*inherit/su);
 });
 
 // ---- D13 roulette -----------------------------------------------------------------------

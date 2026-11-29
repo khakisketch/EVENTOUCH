@@ -34,8 +34,9 @@ const NEEDS_TICKET: ReadonlySet<HomeMenuKey> = new Set(["lucky", "roulette", "vo
 
 type AttendeeHomeLandingProps = {
   eventName: string;
-  // Whether this browser actually holds a ticket. Tiles that need one say
-  // so on the tile instead of failing one tap later.
+  // Whether this browser actually holds a ticket. Entries that need one carry a
+  // lock (and say so to screen readers) and one line above the menus explains
+  // it, instead of repeating a label on every entry.
   hasTicket: boolean;
   // The landing stays the simple entry list. A QR is not handed to every
   // participant, so the home never assumes one; the ticket opens from the
@@ -166,6 +167,7 @@ export default function AttendeeHomeLanding({
       {photos.length > feedPhotos.length ? <p className={L.feedMore}>최근 {feedPhotos.length}장을 보여 드려요. 전체 사진은 참여 콘텐츠에서 볼 수 있어요.</p> : null}
     </section>
   ) : null;
+  const lockedNote = !hasTicket && entries.some((menu) => NEEDS_TICKET.has(menu.key));
   const groups = (["info", "Engagement"] as const).map((category) => ({
     category,
     items: entries.filter((menu) => menu.category === category),
@@ -175,6 +177,7 @@ export default function AttendeeHomeLanding({
     <AttendeeSurface color={look.color} mode={look.mode} ground={look.ground} className={`${L.root} ${L[layout]}`} style={rootStyle} data-layout={layout} data-menu-shape={shape}>
       {hero}
       {ticketEntry ? <div className={L.ticketWrap}>{ticketEntry}</div> : null}
+      {lockedNote ? <p className={L.ticketNote} role="note">잠금 표시가 있는 메뉴는 티켓이 있어야 쓸 수 있습니다.</p> : null}
       {feed}
       <nav className={L.menus} aria-label="참가 메뉴">
         {groups.map((group, index) => (
@@ -274,30 +277,35 @@ function MenuEntry({
   preview: boolean;
 }) {
   const className = shape === "tile" ? L.tile : shape === "circle" ? L.circle : L.row;
+  // The lock is the quiet state; the words stay for screen readers only.
+  const lock = needsTicket ? <><LockIcon /><span className="sr-only"> (티켓 필요)</span></> : null;
   return (
     <ProductButton
       ref={buttonRef}
       type="button"
       className={className}
+      data-needs-ticket={needsTicket || undefined}
       icon={<MenuIcon type={menu.key} />}
       onClick={onOpen}
       disabled={preview || !onOpen}
       aria-disabled={preview || undefined}
     >
       {shape === "tile" ? (
-        // The hint sits under the label so a narrow tile wraps it instead of clipping it.
         <span className={L.tileCopy}>
-          <span className={L.tileLabel}>{menu.label}</span>
-          {needsTicket ? <span className={L.needTicket}>티켓 필요</span> : null}
+          <span className={L.tileLabel}>{menu.label}{lock}</span>
         </span>
       ) : (
-        <>
-          <span className={L.entryLabel}>{menu.label}</span>
-          {needsTicket ? " " : null}
-          {needsTicket ? <span className={L.needTicket}>티켓 필요</span> : null}
-        </>
+        <span className={L.entryLabel}>{menu.label}{lock}</span>
       )}
     </ProductButton>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg className={L.lockIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </svg>
   );
 }
 

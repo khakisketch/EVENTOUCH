@@ -376,15 +376,16 @@
   white-space: nowrap;
 }
 
+/* Same size and weight as the message beside it; the underline says it is a link, not more status. */
 .progressJumpText {
-  display: flex;
-  align-items: baseline;
-  gap: 0.25em;
-}
-
-.progressJumpLabel {
   min-width: 0;
   overflow: hidden;
+  color: var(--ink);
+  font-size: var(--small);
+  font-weight: 600;
+  line-height: 1.45;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

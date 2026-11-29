@@ -714,7 +714,12 @@ export default function RegisterForm(initial: Props) {
               정보 수집 안내에 동의합니다 (필수)
             </label>
             <p className="preserve-lines">{consentText}</p>
-            <p className="consent-meta">동의 버전 {consentVersion} · 동의 시각과 함께 기록되며, 행사 종료 후 파기 기준은 행사 주최 측{recoveryContact ? `(${recoveryContact})` : ""}에 확인하세요.</p>
+            <p className="consent-meta">동의 버전 {consentVersion} · 동의 시각과 함께 기록됩니다.</p>
+            {/* No period is invented here: the notice above is the organizer's own text, and the service deletes only when the organizer asks (docs/ARCHITECTURE.md, 개인정보처리방침 "보관과 삭제"). */}
+            <p className="consent-meta">
+              {consentText.includes("보유 기간") ? "보관 기간은 위 안내의 ‘보유 기간’에 적힌 대로입니다." : "보관 기간은 주최 측이 정합니다."}
+            </p>
+            <p className="consent-meta">삭제 요청·보관 기간 문의: <strong>{recoveryContact || "행사 주최 측"}</strong></p>
             <p className="consent-meta"><ProductLink variant="ghost" href="/privacy" target="_blank" rel="noopener noreferrer">개인정보처리방침 (새 탭)</ProductLink></p>
             {failure?.field === "consent" ? <p id="consent-error" role="alert">{failure.message}</p> : null}
           </div>
@@ -763,10 +768,7 @@ export default function RegisterForm(initial: Props) {
             type="button"
             onClick={() => focusRegistrationStep(nextProgressStep?.id ?? "")}
           >
-            <span className={styles.progressJumpText}>
-              <span className={styles.progressJumpLabel}>{nextProgressStep.label}</span>
-              {versionNeedsRefresh ? null : " 바로가기"}
-            </span>
+            <span className={styles.progressJumpText}>{nextProgressStep.label}{versionNeedsRefresh ? "" : " 칸으로 이동"}</span>
           </ProductButton>
         ) : null}
       </div>
