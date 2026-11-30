@@ -159,8 +159,9 @@ test('a finished event leads with the report and folds the intake and feature se
   assert.match(workspace, /className=\{styles\.wrapUp\}[^>]*aria-labelledby="settings-wrapup"/u);
   assert.match(workspace, /href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/reports`\}>결과 보고서 만들기</u, 'the wrap-up links to the report');
   // A deep link or the table of contents must open the fold first, or the scroll lands on nothing.
-  assert.match(workspace, /if \(section === "intake" \|\| section === "features"\) setWorkFoldOpen\(true\);/u);
-  assert.match(workspace, /window\.addEventListener\("hashchange", revealForHash\)/u);
+  assert.match(workspace, /const reveal = section === "intake" \|\| section === "features";/u);
+  assert.match(workspace, /if \(reveal\) setWorkFoldOpen\(true\);/u);
+  assert.match(workspace, /if \(reveal\) requestAnimationFrame\(move\);/u, 'the closed details is display:none, so the scroll waits one frame');
   assert.match(css, /\.wrapUp \{[^}]*border-radius: var\(--r-card\)/su);
   assert.match(css, /\.workFoldSummary \{[^}]*min-height: 44px/su, 'the summary is touch-sized');
   assert.match(css, /\.workFoldSummary:focus-visible \{[^}]*outline: 3px solid var\(--focus\)/su);

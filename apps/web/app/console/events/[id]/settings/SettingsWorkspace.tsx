@@ -402,17 +402,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   }
   useEffect(() => () => { if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current); }, []);
   // 종료된 행사에서는 마무리(보고서)가 먼저이고 접수·기능 설정은 접어 둔다. 접힌 구역을
-  // 가리키는 딥링크·목차 이동이 오면 먼저 펼쳐서 스크롤이 빈 곳에 떨어지지 않게 한다.
+  // 가리키는 딥링크·목차 이동은 scrollToSection이 먼저 펼친다(아래 해시 동기화가 같은 길을 쓴다).
   const [workFoldOpen, setWorkFoldOpen] = useState(false);
-  useEffect(() => {
-    const revealForHash = () => {
-      const section = sectionFromHash(window.location.hash);
-      if (section === "intake" || section === "features") setWorkFoldOpen(true);
-    };
-    revealForHash();
-    window.addEventListener("hashchange", revealForHash);
-    return () => window.removeEventListener("hashchange", revealForHash);
-  }, []);
   const [notice, setNotice] = useState<string | null>(null);
   const [showTicketReview, setShowTicketReview] = useState(false);
   const [showScheduleReview, setShowScheduleReview] = useState(false);
@@ -428,13 +419,19 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // 스크롤 대신 드로어를 연다.
   const scrollToSection = useCallback((section: SettingsAnchorId) => {
     if (section === "basics") { setBasicsOpen(true); return; }
-    // 접힌 구역으로 이동할 때는 먼저 펼친다(아래 펼치기가 렌더된 뒤 스크롤한다).
-    if (section === "intake" || section === "features") setWorkFoldOpen(true);
-    const element = document.getElementById(SECTION_ANCHORS[section]);
-    if (element) {
-      element.scrollIntoView({ block: "start" });
-      flashSection(section);
-    }
+    // 접힌 구역으로 이동할 때는 먼저 펼친다. 닫힌 details 안은 display:none이라
+    // 같은 틱에 재면 위치가 0이므로, 펼친 다음 프레임에 스크롤한다.
+    const reveal = section === "intake" || section === "features";
+    if (reveal) setWorkFoldOpen(true);
+    const move = () => {
+      const element = document.getElementById(SECTION_ANCHORS[section]);
+      if (element) {
+        element.scrollIntoView({ block: "start" });
+        flashSection(section);
+      }
+    };
+    if (reveal) requestAnimationFrame(move);
+    else move();
   }, []);
 
   // 저장 실패가 가리킨 구역으로 이동한다. consentText는 접수 구역으로,

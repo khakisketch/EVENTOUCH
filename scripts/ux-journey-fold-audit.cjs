@@ -123,6 +123,18 @@ const SCENARIOS = [
     ],
   },
   {
+    id: 'overview-live-short',
+    role: 'manager',
+    stage: 'LIVE',
+    viewport: VIEW.operatorShort,
+    label: '운영 현황 1024×660 (진행 중)',
+    path: ({ eventId }) => `/console/events/${eventId}`,
+    ready: (page) => consoleReady(page, 'overview'),
+    targets: [
+      { name: '단계별 주 행동', expect: 'first-screen', locator: (page) => page.getByRole('link', { name: '현장 모드 열기', exact: true }) },
+    ],
+  },
+  {
     id: 'settings-ready',
     role: 'manager',
     stage: 'READY',
@@ -171,8 +183,10 @@ const SCENARIOS = [
     path: ({ eventId }) => `/console/events/${eventId}/operations`,
     ready: (page) => page.getByRole('heading', { name: '입장 관리' }).waitFor({ state: 'attached' }),
     targets: [
-      { name: '카메라 켜기', deferred: true, locator: (page) => page.getByRole('button', { name: /카메라 켜기/ }).first() },
-      { name: '명단 찾기', deferred: true, locator: (page) => page.getByRole('button', { name: /명단/ }).first() },
+      // 콘솔 입장 관리는 공용 데스크 업무를 임베드한다. 첫 화면 조작은 방향 전환과 이름 찾기다
+      // (2026-12-01 측정: y46 방향 전환, y665 이름으로 찾기).
+      { name: '입장·퇴장 전환', expect: 'first-screen', locator: (page) => page.getByRole('group', { name: '찍으면 처리할 일' }).getByRole('button', { name: '입장', exact: true }) },
+      { name: '이름으로 찾기', expect: 'first-screen', locator: (page) => page.getByRole('button', { name: /^이름으로 찾기/ }).first() },
     ],
   },
   {
@@ -184,7 +198,7 @@ const SCENARIOS = [
     path: ({ eventId }) => `/console/events/${eventId}/operations`,
     ready: (page) => page.getByRole('heading', { name: '입장 관리' }).waitFor({ state: 'attached' }),
     targets: [
-      { name: '카메라 켜기', deferred: true, locator: (page) => page.getByRole('button', { name: /카메라 켜기/ }).first() },
+      { name: '입장·퇴장 전환', expect: 'first-screen', locator: (page) => page.getByRole('group', { name: '찍으면 처리할 일' }).getByRole('button', { name: '입장', exact: true }) },
     ],
   },
   {
@@ -514,9 +528,13 @@ async function main() {
       }
     }
   } finally {
-    // 리포트는 오류가 있어도 남긴다.
-    fs.mkdirSync(out, { recursive: true });
-    fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+    // 리포트는 오류가 있어도 남긴다. 디렉터리는 prepareCaptureDir가 이미 만들었고,
+    // 여기서 recursive mkdir을 하지 않는다(capture-privacy 계약).
+    try {
+      fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+    } catch (error) {
+      console.error(`리포트를 쓰지 못했습니다: ${error.message}`);
+    }
     try { if (browser) await browser.close(); } catch (error) { console.error(`브라우저 정리 실패: ${error.message}`); }
     try { if (f) await f.close(); } catch (error) { console.error(`픽스처 정리 실패: ${error.message}`); }
   }
