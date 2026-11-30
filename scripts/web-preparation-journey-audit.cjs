@@ -199,7 +199,7 @@ async function main() {
         const reason = await page.locator('#settings-stage-precondition').textContent();
         // Reopened 2026-11-25: 사유는 가동 중인 입장 데스크 하나만 요구한다(배정·꾸미기는 전제가 아니다). 해결하러 갈 링크가 함께 있다.
         check(`${width} blocker is a running entry desk, not assignment or custom design`, reason.includes('입장 데스크를 하나 이상 가동하세요') && !reason.includes('배정') && !reason.includes('미게시'), reason);
-        check(`${width} blocker links to the desk setup`, await page.getByRole('link', { name: '입장 데스크 열러 가기', exact: true }).getAttribute('href') === `${base}/operations`);
+        check(`${width} blocker links to the desk setup`, await page.getByRole('link', { name: '입장 데스크 열기', exact: true }).getAttribute('href') === `${base}/operations`);
         s = await snapshot('next-live-blocked');
         check(`${width} blocked action writes no LIVE`, s.stage === 'READY' && s.desks === 0 && s.assignments === 0, s);
         await capture('07-live-blocked');

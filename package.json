@@ -44,6 +44,7 @@
     "web:roster-export:audit": "node scripts/web-roster-export-audit.cjs",
     "web:roster-export-integrity:audit": "node scripts/web-roster-export-integrity-audit.cjs",
     "web:preparation:audit": "node scripts/web-preparation-journey-audit.cjs",
+    "web:fold:audit": "node scripts/ux-journey-fold-audit.cjs",
     "web:venue-map:audit": "node scripts/web-venue-map-audit.cjs",
     "web:venue-visibility:audit": "node scripts/web-venue-visibility-audit.cjs",
     "web:home-menus:audit": "node scripts/web-home-menus-audit.cjs",
