@@ -44,7 +44,8 @@ test('scan-failure-guides-retry-and-manual-entry-without-repeating-itself', () =
   assert.match(work, /retryFailedRef\.current\?\.focus\(\{ preventScroll: true \}\)/);
   assert.match(work, /scanFailureRef\.current\?\.scrollIntoView\(\{ block: "center", behavior: "instant" \}\)/);
   // Reopened 2026-11-26: "already out" is announced like "already in".
-  assert.match(work, /role=\{boothLimitReached \|\| alreadyDone \? "status" : "alert"\}>\{result\.message\}/);
+  // 2026-11-29: an approver's admission hold names the person; everyone else still reads result.message.
+  assert.match(work, /role=\{boothLimitReached \|\| alreadyDone \? "status" : "alert"\}>\{approverHoldMessage \?\? result\.message\}/);
   assert.match(work, /카메라가 안 되면 티켓 코드를 직접 입력하세요/);
   assert.match(work, /result\.message\.includes\("다시 시도"\)/);
   // A definitive failure is acknowledged with 확인, never "다시 스캔": nothing is wrong with the camera.
@@ -334,7 +335,8 @@ test('staff-warnings-wrap-by-word-without-mid-syllable-split', () => {
   // The definitive booth limit is a status, while scan failures still announce an alert.
   assert.match(work, /처리 응답을 확인하지 못했습니다\. 같은 업무·티켓으로 다시 시도하세요\./);
   // Reopened 2026-11-26: "already out" is announced like "already in".
-  assert.match(work, /role=\{boothLimitReached \|\| alreadyDone \? "status" : "alert"\}>\{result\.message\}/);
+  // 2026-11-29: an approver's admission hold names the person; everyone else still reads result.message.
+  assert.match(work, /role=\{boothLimitReached \|\| alreadyDone \? "status" : "alert"\}>\{approverHoldMessage \?\? result\.message\}/);
   assert.match(work, /place:\s*requestPlace/);
   assert.match(work, /window\.setTimeout\(\(\) => controller\.abort\(\), 15000\)/);
 });

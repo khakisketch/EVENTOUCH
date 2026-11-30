@@ -145,6 +145,7 @@ const COMMAND_WRITE_SCOPE: Record<string, string> = {
   "roulette.config.save-reviewed": "programs",
   "draw.program.save": "programs",
   "draw.program.run": "programs",
+  "draw.program.cancel-winner": "programs",
   "desk.save": "onsite",
   "desk.set-open": "onsite",
   "staff.assign": "onsite",
