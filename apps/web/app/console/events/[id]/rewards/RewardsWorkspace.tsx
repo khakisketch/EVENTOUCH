@@ -56,8 +56,8 @@ type State =
   | { kind: "failed"; message: string }
   | { kind: "ready"; eventName: string; eventMeta?: string; eventStage: string; featureOn: boolean; role: string; userId: string; memberships: Array<{ accountId: string; eventId: string; write?: unknown }>; rewards: Reward[] };
 
-type RewardCommand = "reward.fulfill" | "reward.cancel";
-type RewardAttempt = { eventId: string; id: string; command: RewardCommand; commandId: string; label: string; method: string; uncertain: boolean; applied: boolean };
+type RewardCommand = "reward.fulfill" | "reward.cancel" | "reward.unreceive";
+type RewardAttempt = { eventId: string; id: string; command: RewardCommand; commandId: string; label: string; method: string; uncertain: boolean; applied: boolean; reason?: string };
 
 function text(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
@@ -151,7 +151,11 @@ function rewardTargetName(reward: Reward): string {
 }
 
 function fulfillSummary(reward: Reward): string {
-  return `${rewardTargetName(reward)}을 처리할까요? 처리한 뒤에는 취소할 수 없습니다.`;
+  return `${rewardTargetName(reward)}을 처리할까요? 잘못 처리했다면 상세에서 사유를 적고 수령을 취소할 수 있습니다.`;
+}
+
+function unreceiveSummary(reward: Reward, reason: string): string {
+  return `${rewardTargetName(reward)} 수령을 취소할까요?\n지급 대기로 돌아가고, 처리 기록과 사유(${reason})는 남습니다.`;
 }
 
 function cancelSummary(reward: Reward): string {
@@ -170,8 +174,11 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
   // clears the pending slot; cancelling only clears it.
   const [rewardPending, setRewardPending] = useState<{
     id: string;
-    command: "reward.fulfill" | "reward.cancel";
+    command: RewardCommand;
+    reason?: string;
   } | null>(null);
+  // 수령 취소 사유 (per row being edited); required by the server.
+  const [unreceiveReason, setUnreceiveReason] = useState<{ id: string; text: string } | null>(null);
   // Local-only desk filters over the loaded list: free-text search across
   // participant/company/경품명/추첨명 plus a status bucket. Never a new fetch.
   const [rewardQuery, setRewardQuery] = useState("");
@@ -195,7 +202,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
   const recoveryFocusOriginRef = useRef<Element | null>(null);
   activeEventRef.current = eventId;
   const receipts = useEventReceipts(eventId);
-  const otherReceipt = receipts.some((item) => ["reward.fulfill", "reward.cancel"].includes(item.command) && item.commandId !== pendingAction?.commandId);
+  const otherReceipt = receipts.some((item) => ["reward.fulfill", "reward.cancel", "reward.unreceive"].includes(item.command) && item.commandId !== pendingAction?.commandId);
   const writeLocked = Boolean(loadedEventId !== eventId || busy || pendingAction || otherReceipt || needsRefresh || (hadOtherReceiptRef.current && !otherReceipt));
   useConsoleDraftGuard(Boolean(busy || pendingAction || otherReceipt || needsRefresh), UNCONFIRMED_WRITE_CLOSE_MESSAGE);
   useEffect(() => pendingAction && state.kind === "ready" ? manageOperatorReceipt(pendingAction.commandId) : undefined, [pendingAction?.commandId, state.kind]);
@@ -335,7 +342,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
                 code: text(reward.code),
                 participantName: names.get(recipientId) ?? (company || "참가자 확인 필요"),
                 company,
-                programTitle: programId ? drawTitles.get(programId) ?? "연결 추첨 확인 필요" : "",
+                programTitle: programId ? drawTitles.get(programId) ?? "연결 추첨 확인 필요" : source?.kind === "stamp" ? "스탬프 완주" : "",
                 drawProgramId: programId,
                 pendingAssignee: reward.status === "PENDING"
                   && recipientId === ""
@@ -392,7 +399,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
     forgetOperatorReceipt(attempt.commandId);
     keepAttempt(null);
     setFailure(null);
-    setNotice(attempt.command === "reward.fulfill" ? "경품 처리를 확인하고 최신 목록을 불러왔습니다." : "경품 취소를 확인하고 최신 목록을 불러왔습니다.");
+    setNotice(attempt.command === "reward.fulfill" ? "경품 처리를 확인하고 최신 목록을 불러왔습니다." : attempt.command === "reward.unreceive" ? "수령 취소를 확인하고 최신 목록을 불러왔습니다." : "경품 취소를 확인하고 최신 목록을 불러왔습니다.");
     return true;
   }
 
@@ -410,7 +417,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
       const res = await consoleFetch(`/api/events/${encodeURIComponent(attempt.eventId)}/commands`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ commandId: attempt.commandId, command: attempt.command, payload: { id: attempt.id } }),
+        body: JSON.stringify({ commandId: attempt.commandId, command: attempt.command, payload: { id: attempt.id, ...(attempt.command === "reward.unreceive" ? { reason: attempt.reason ?? "" } : {}) } }),
       });
       const data = (await res.json().catch(() => null)) as { error?: unknown; code?: unknown; reward?: unknown } | null;
       if (!stillCurrent()) return;
@@ -428,7 +435,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
         }
         return;
       }
-      const expected = attempt.command === "reward.fulfill" ? [attempt.method === "GIFT" ? "NEEDS_CONNECTION" : "RECEIVED"] : ["CANCELLED"];
+      const expected = attempt.command === "reward.fulfill" ? [attempt.method === "GIFT" ? "NEEDS_CONNECTION" : "RECEIVED"] : attempt.command === "reward.unreceive" ? ["READY", "CANCELLED"] : ["CANCELLED"];
       if (!rewardRecordMatches(data?.reward, attempt.id, expected)) {
         keepAttempt({ ...attempt, uncertain: true });
         setFailure("경품 처리 결과를 확인하지 못했습니다. 원래 요청의 서버 처리 여부를 확인하세요.");
@@ -453,12 +460,12 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
     }
   }
 
-  function runCommand(id: string, command: RewardCommand) {
+  function runCommand(id: string, command: RewardCommand, reason?: string) {
     if (writeLocked || busyGateRef.current || state.kind !== "ready") return;
     const reward = state.rewards.find((item) => item.id === id);
     if (!reward) return;
     recoveryFocusOriginRef.current = document.activeElement;
-    void sendAttempt({ eventId, id, command, commandId: randomCommandId(), label: reward.name, method: reward.method, uncertain: false, applied: false });
+    void sendAttempt({ eventId, id, command, commandId: randomCommandId(), label: reward.name, method: reward.method, uncertain: false, applied: false, ...(reason ? { reason } : {}) });
   }
 
   async function recoverAttempt(mode: "status" | "retry" | "refresh") {
@@ -559,6 +566,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
   // command, and the list itself stays readable on every stage.
   const canWriteRewards = canWriteEvent({ role: state.role, userId: state.userId, memberships: state.memberships, eventId }, "reward.create");
   const canAct = canWriteRewards && !archived;
+  const canUndo = canWriteEvent({ role: state.role, userId: state.userId, memberships: state.memberships, eventId }, "reward.unreceive") && !archived;
   const rewardSearch = rewardQuery.trim().toLocaleLowerCase("ko-KR");
   const visibleRewards = state.rewards.filter((reward) => {
     if (rewardStatusFilter === "attention") {
@@ -604,6 +612,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
     const bucket = bucketOf(reward);
     const canFulfill = state.featureOn && canAct && (reward.status === "READY" || reward.status === "FAILED") && !reward.participantIssue;
     const canCancel = state.featureOn && canAct && reward.status !== "RECEIVED" && reward.status !== "CANCELLED";
+    const canUnreceive = state.featureOn && canUndo && reward.status === "RECEIVED";
     const unassigned = reward.pendingAssignee;
     const who = unassigned ? (reward.company || "업체 당첨") : reward.participantName;
     const avatarTone: ConsoleAvatarTone = reward.status === "RECEIVED" ? "ok" : reward.status === "CANCELLED" || unassigned ? "neutral" : bucket === "done" ? "neutral" : "wait";
@@ -680,11 +689,22 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
           <div className={styles.rowBody} id={bodyId}>
             {needsLink ? <p id={`reward-participant-${reward.id}`} role="note">{issueSentence(reward.participantIssue)}</p> : null}
             {unassigned ? <p>{reward.company ? `${reward.company} 업체 당첨` : "업체 당첨"}{reward.programTitle ? ` · ${reward.programTitle}` : ""} · 수령자를 지정한 뒤 지급할 수 있습니다.</p> : null}
-            {!unassigned && reward.programTitle ? <p>추첨 · {reward.programTitle}</p> : null}
+            {!unassigned && reward.programTitle ? <p>{reward.programTitle === "스탬프 완주" ? "스탬프 완주 경품" : `추첨 · ${reward.programTitle}`}</p> : null}
             <p>등록 {formatTime(reward.at)}{reward.code ? ` · 코드 ${reward.code}` : ""} · {statusLabel(reward.status)}</p>
             {canCancel ? (
               <div className={styles.rowFoot}>
                 <ProductButton type="button" variant="destructive" disabled={writeLocked} onClick={() => { if (!writeLocked) setRewardPending({ id: reward.id, command: "reward.cancel" }); }}>경품 취소</ProductButton>
+              </div>
+            ) : null}
+            {canUnreceive ? (
+              // A handoff marked by mistake goes back to 지급 대기 with a reason; the earlier claim stays on record.
+              <div className={styles.rowFoot}>
+                <label className="sr-only" htmlFor={`reward-unreceive-${reward.id}`}>수령 취소 사유</label>
+                <input id={`reward-unreceive-${reward.id}`} className={styles.reasonInput} type="text" maxLength={200} placeholder="수령 취소 사유 (예: 다른 참가자에게 잘못 지급)"
+                  value={unreceiveReason?.id === reward.id ? unreceiveReason.text : ""} disabled={writeLocked}
+                  onChange={(event) => setUnreceiveReason({ id: reward.id, text: event.target.value })} />
+                <ProductButton type="button" variant="destructive" disabled={writeLocked || !(unreceiveReason?.id === reward.id && unreceiveReason.text.trim())}
+                  onClick={() => { if (!writeLocked && unreceiveReason?.id === reward.id && unreceiveReason.text.trim()) setRewardPending({ id: reward.id, command: "reward.unreceive", reason: unreceiveReason.text.trim() }); }}>수령 취소</ProductButton>
               </div>
             ) : null}
           </div>
@@ -695,15 +715,16 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
         {rewardPending?.id === reward.id ? (
           <ConsoleConfirm
             summary={confirmLines(
-              rewardPending.command === "reward.fulfill" ? fulfillSummary(reward) : cancelSummary(reward)
+              rewardPending.command === "reward.fulfill" ? fulfillSummary(reward) : rewardPending.command === "reward.unreceive" ? unreceiveSummary(reward, rewardPending.reason ?? "") : cancelSummary(reward)
             )}
-            confirmLabel={rewardPending.command === "reward.fulfill" ? "처리하기" : "경품 취소하기"}
+            confirmLabel={rewardPending.command === "reward.fulfill" ? "처리하기" : rewardPending.command === "reward.unreceive" ? "수령 취소하기" : "경품 취소하기"}
             cancelLabel="돌아가기"
             busy={busy === reward.id}
             onConfirm={() => {
               const pending = rewardPending;
               setRewardPending(null);
-              void runCommand(pending.id, pending.command);
+              if (pending.command === "reward.unreceive") setUnreceiveReason(null);
+              void runCommand(pending.id, pending.command, pending.reason);
             }}
             onCancel={() => setRewardPending(null)}
           />
@@ -728,7 +749,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
           {pendingAction ? (
             <section className={styles.recovery} aria-labelledby="reward-recovery-heading">
               <h2 id="reward-recovery-heading" tabIndex={-1}>경품 처리 확인 필요</h2>
-              <p><strong>{pendingAction.label}</strong> · {pendingAction.command === "reward.fulfill" ? "수령 처리" : "경품 취소"}</p>
+              <p><strong>{pendingAction.label}</strong> · {pendingAction.command === "reward.fulfill" ? "수령 처리" : pendingAction.command === "reward.unreceive" ? "수령 취소" : "경품 취소"}</p>
               {failure ? <p className={styles.recoveryError} role="alert">{failure}</p> : null}
               <p>{busy ? "요청을 확인하고 있습니다." : pendingAction.applied
                 ? "서버 처리는 확인됐습니다. 최신 경품 목록을 불러온 뒤 계속할 수 있습니다."

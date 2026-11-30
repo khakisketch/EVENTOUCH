@@ -191,9 +191,16 @@ function publicModule(module, responses, attendeeId = null) {
     // Aggregate only: the poll board needs counts, never who voted. Responses
     // themselves stay out of the public projection.
     const answers = array(responses).filter((response) => response && response.moduleId === source.id);
-    projected.counts = array(projected.options).map((option) =>
-      answers.filter((response) => response.answer === option).length
-    );
+    // A poll set to reveal after close shows only how many voted until then:
+    // no per-option tally reaches phones or the venue board while it is open.
+    if (source.resultsAfterClose === true && source.status !== 'CLOSED') {
+      projected.resultsHidden = true;
+      projected.count = answers.length;
+    } else {
+      projected.counts = array(projected.options).map((option) =>
+        answers.filter((response) => response.answer === option).length
+      );
+    }
   }
   if (source.type === 'quiz') {
     projected.revealed = source.revealed === true;
@@ -229,6 +236,13 @@ function publicModule(module, responses, attendeeId = null) {
     }));
   }
   return projected;
+}
+
+function stampGoalProjection(value) {
+  const goal = object(value);
+  const count = Number(goal.count);
+  const prize = text(goal.prize, 80);
+  return Number.isSafeInteger(count) && count >= 1 && count <= 100 && prize ? { count, prize } : null;
 }
 
 function publicQuestion(question, own = false, attendeeId = null) {
@@ -511,7 +525,8 @@ function publicWorkspace(value, event, participant = null) {
     ...(allowedFeatures.has('stamp') ? {boothMap:{published:publicBoothMap(source.boothMap,booths)}} : {}),
     assignments: [],
     checks: [],
-    visits: own(source.visits).map((item) => pick(item, ['id', 'boothId', 'participantId', 'at'])),
+    // A corrected (wrongly scanned) stamp no longer counts for the attendee.
+    visits: own(source.visits).filter((item) => item && item.corrected !== true).map((item) => pick(item, ['id', 'boothId', 'participantId', 'at'])),
     modules,
     responses: own(source.responses).map((item) => ({
       ...pick(item, ['id', 'moduleId', 'participantId', 'answer', 'comment', 'at']),
@@ -538,6 +553,10 @@ function publicWorkspace(value, event, participant = null) {
     branding: publicPage(source, new Set(modules.map(module => module.id))).branding,
     pageExperience: publicPage(source, new Set(modules.map(module => module.id))).pageExperience,
     stampMode: source.stampMode === 'SELF' ? 'SELF' : 'STAFF',
+    // The stamp-tour goal is event information (how many booths, which prize),
+    // shown on every stamp tab; whether a prize was earned stays in own rewards.
+    // Only when a completion can actually pay out (stamp and reward both on).
+    ...(allowedFeatures.has('stamp') && allowedFeatures.has('reward') && stampGoalProjection(source.stampGoal) ? { stampGoal: stampGoalProjection(source.stampGoal) } : {}),
     // Same reading as the entry scan and settings: only an explicit false blocks.
     allowReentry: source.allowReentry !== false,
     price: Math.max(0, Number(source.price) || 0),

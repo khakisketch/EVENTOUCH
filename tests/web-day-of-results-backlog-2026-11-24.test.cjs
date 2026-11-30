@@ -68,7 +68,7 @@ test("R5 경품 지급 빈 상태는 맞는 길을 안내하고, 꺼진 기능�
 
 test("R1 경품 확인 문구는 반말체가 아니다", () => {
   assert.doesNotMatch(rewards, /처리한다|취소한다/u);
-  assert.match(rewards, /"처리하기" : "경품 취소하기"/u);
+  assert.match(rewards, /"처리하기" : rewardPending\.command === "reward\.unreceive" \? "수령 취소하기" : "경품 취소하기"/u);
 });
 
 test("R7 기간 분석: 끝난 행사는 행사 전체가 기본이고 범례·집계 기준이 제목 아래로 내려온다", () => {

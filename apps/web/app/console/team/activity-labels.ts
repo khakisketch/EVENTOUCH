@@ -77,6 +77,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "reward.assign": "경품 지정",
   "reward.fulfill": "경품 지급",
   "reward.cancel": "경품 취소",
+  "reward.unreceive": "경품 수령 취소",
   "report.create": "보고서 만들기",
   "report.update": "보고서 수정",
   "report.publish": "결과 보고서 공유 완료",
@@ -120,6 +121,8 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "booth.visit": "부스 인증 처리",
   "reward.lookup": "경품 조회",
   "reward.collect": "경품 수령",
+  "booth.visit-correct": "부스 인증 정정",
+  "stamp.goal.save": "스탬프 완주 경품 설정",
   // Participants (no audit rows today; mapped for forward compatibility).
   "participant.create": "참가자 등록",
   "participant.update": "참가자 정보 변경",

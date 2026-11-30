@@ -99,6 +99,10 @@ type State =
       stampEnabled: boolean;
       stampMode: "STAFF" | "SELF" | null;
       visitsCount: number | null;
+      // Per-event stamp-tour prize (null: no goal, the default) and recent stamps for correction.
+      stampGoal: { count: number; prize: string } | null;
+      rewardEnabled: boolean;
+      visits: BoothVisitRow[];
       boothMap: BoothMapState;
       desks: Desk[];
       booths: Booth[];
@@ -109,8 +113,9 @@ type State =
     };
 
 type Failure = { message: string; field?: string };
+type BoothVisitRow = { id: string; boothId: string; name: string; at: string; corrected: boolean; reason: string };
 type OperationAttempt = { eventId: string; command: string; payload: Record<string, unknown>; successMessage: string; fingerprint: string; commandId: string };
-const OPERATION_COMMANDS = new Set(["desk.save", "desk.set-open", "booth.save", "booth.mode", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign"]);
+const OPERATION_COMMANDS = new Set(["desk.save", "desk.set-open", "booth.save", "booth.mode", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"]);
 
 function randomCommandId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -201,7 +206,7 @@ function boothScheduleNeedsReview(start: string, end: string): boolean {
 // section without any timeout.
 
 // 진행 중 보드 아래에 접혀 있는 설정 구역의 앵커(딥링크·팀 화면 핸드오프).
-const SETUP_ANCHORS = new Set(["ops-desks", "ops-staff", "ops-scan", "ops-booths", "ops-booth-mode", "ops-booth-map"]);
+const SETUP_ANCHORS = new Set(["ops-desks", "ops-staff", "ops-scan", "ops-booths", "ops-booth-mode", "ops-stamp-goal", "ops-booth-map"]);
 
 function StepPill({ n, tone, children }: { n: number; tone: "ok" | "warn" | "todo" | "wait" | "day"; children: ReactNode }) {
   // ok = done, warn/todo = work waiting on a person (amber), wait/day = not yet (quiet).
@@ -434,6 +439,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
               reportSourceAvailability?: unknown;
               visits?: unknown;
               boothVisitsAvailable?: unknown;
+              stampGoal?: unknown;
               stampMode?: unknown;
               boothMap?: unknown;
               notices?: unknown;
@@ -614,7 +620,21 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
           eventId,
           stampEnabled: features.includes("stamp"),
           stampMode: workspace.stampMode === "SELF" || workspace.stampMode === "STAFF" ? workspace.stampMode : null,
-          visitsCount: workspace.boothVisitsAvailable === true && Array.isArray(workspace.visits) ? workspace.visits.length : null,
+          // Corrected stamps no longer lock the mode (server: activeVisits).
+          visitsCount: workspace.boothVisitsAvailable === true && Array.isArray(workspace.visits)
+            ? workspace.visits.filter((item: unknown) => !(typeof item === "object" && item !== null && (item as { corrected?: unknown }).corrected === true)).length : null,
+          stampGoal: (() => {
+            const goal = typeof workspace.stampGoal === "object" && workspace.stampGoal !== null ? workspace.stampGoal as Record<string, unknown> : null;
+            const count = Number(goal?.count);
+            return goal && Number.isSafeInteger(count) && count >= 1 && typeof goal.prize === "string" && goal.prize.trim() ? { count, prize: goal.prize } : null;
+          })(),
+          rewardEnabled: features.includes("reward"),
+          visits: Array.isArray(workspace.visits) ? workspace.visits.flatMap((item: unknown) => {
+            const visit = typeof item === "object" && item !== null ? item as Record<string, unknown> : null;
+            if (!visit || typeof visit.id !== "string" || !visit.id) return [];
+            const correction = typeof visit.correction === "object" && visit.correction !== null ? visit.correction as Record<string, unknown> : null;
+            return [{ id: visit.id, boothId: text(visit.boothId), name: text(visit.name), at: text(visit.at), corrected: visit.corrected === true, reason: text(correction?.reason) }];
+          }) : [],
           boothMap: parseBoothMap(workspace.boothMap),
           desks,
           booths,
@@ -779,7 +799,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
   async function runCommand(
     command: string,
     payload: Record<string, unknown>,
-    successMessage: string,
+    successMessage: string | ((result: Record<string, unknown>) => string),
     retry?: OperationAttempt
   ) {
     if (busy || commandBusyRef.current) return false;
@@ -799,7 +819,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
     const fingerprint = retry?.fingerprint ?? `${command}:${JSON.stringify(frozenPayload)}`;
     const commandId = retry?.commandId ?? commandIdCache.current.get(fingerprint) ?? randomCommandId();
     commandIdCache.current.set(fingerprint, commandId);
-    const attempt: OperationAttempt = retry ?? { eventId, command, payload: frozenPayload, successMessage, fingerprint, commandId };
+    const attempt: OperationAttempt = retry ?? { eventId, command, payload: frozenPayload, successMessage: typeof successMessage === "string" ? successMessage : "", fingerprint, commandId };
     const markUnconfirmed = () => {
       pendingOperationRef.current = attempt;
       setPendingOperation(attempt);
@@ -893,7 +913,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
       setPendingOperation(null);
       setOperationRecoveryError(null);
       setAbandonOperationConfirm(false);
-      setNotice(successMessage);
+      // A message may depend on what the server did (e.g. a prize already handed over).
+      setNotice(typeof successMessage === "function" && !retry ? successMessage((data ?? {}) as Record<string, unknown>) : attempt.successMessage || (typeof successMessage === "string" ? successMessage : "처리했습니다."));
       reload();
       return true;
     } catch (error) {
@@ -1792,6 +1813,21 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
       ) : null}
 
       {stampEnabled ? (
+        <ConsoleSection headingId="ops-stamp-goal" title="스탬프 완주 경품" className={styles.anchorSection}>
+          <StampGoalForm
+            goal={state.stampGoal}
+            boothCount={booths.length}
+            rewardEnabled={state.rewardEnabled}
+            busy={busy}
+            blocked={boothBlocked}
+            reason={boothBlocked ? boothNoWriteReason : undefined}
+            onSave={(count, prize) => runCommand("stamp.goal.save", { count, prize }, (result) => !prize ? "완주 경품을 껐습니다."
+              : `완주 경품을 저장했습니다. 부스 ${count}곳을 인증하면 「${prize}」가 지급 대기로 등록됩니다.${Number(result.minted) > 0 ? ` 이미 기준을 채운 ${Number(result.minted)}명에게 지금 등록했습니다.` : ""}`)}
+          />
+        </ConsoleSection>
+      ) : null}
+
+      {stampEnabled ? (
         <ConsoleSection headingId="ops-booth-map" title="부스 지도" className={styles.anchorSection}>
           {/* Before-the-day preset: starts folded with the publish state
               in the folded summary so an unposted draft is never missed. */}
@@ -2079,6 +2115,16 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
               setFailure(null);
             }}
             onRelease={(assignmentId) => void runCommand("staff.unassign", { id: assignmentId }, "배정을 해제했습니다.")}
+            extra={booth ? (
+              <BoothVisitList
+                visits={state.visits.filter((visit) => visit.boothId === booth.id).slice(0, 30)}
+                busy={busy}
+                blocked={blocked}
+                reason={blocked ? boothNoWriteReason : undefined}
+                onCorrect={(visit, why) => runCommand("booth.visit-correct", { visitId: visit.id, reason: why }, (result) =>
+                  `${visit.name || "참가자"}님의 인증을 정정했습니다. 부스 수량이 1 돌아왔습니다.${result.rewardCancelled === true ? " 완주 기준에 못 미쳐 완주 경품도 취소했습니다." : ""}${result.rewardReceived === true ? " 완주 경품은 이미 지급됐습니다. 현장에서 회수하고 경품 지급에서 수령 취소하세요." : ""}`)}
+              />
+            ) : null}
           />
         );
       })() : null}
@@ -2106,8 +2152,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
   );
 }
 
-function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, poster, onClose, onAdd, onEdit, onRelease }: {
+function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, poster, extra, onClose, onAdd, onEdit, onRelease }: {
   poster?: ReactNode;
+  extra?: ReactNode;
   title: string;
   sub: string;
   kind: "데스크" | "부스";
@@ -2148,11 +2195,96 @@ function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, poster
           <p className={styles.dutyEmpty}>배정된 스태프 없음</p>
         )}
       </section>
+      {extra}
       <ConsoleFormActions>
         <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={blocked ? reason : undefined} onClick={onEdit}>{kind} 편집</ProductButton>
         <ProductButton type="button" variant="secondary" disabled={busy || blocked} title={blocked ? reason : undefined} onClick={onAdd}>담당 추가</ProductButton>
       </ConsoleFormActions>
     </ConsoleDialog>
+  );
+}
+
+// Default: no goal. Typing a prize turns it on, with every booth as the goal;
+// the event team can lower the count (e.g. 5 of 8 booths) or clear the prize.
+function StampGoalForm({ goal, boothCount, rewardEnabled, busy, blocked, reason, onSave }: {
+  goal: { count: number; prize: string } | null;
+  boothCount: number;
+  rewardEnabled: boolean;
+  busy: boolean;
+  blocked: boolean;
+  reason?: string;
+  onSave: (count: number, prize: string) => Promise<boolean>;
+}) {
+  const [prize, setPrize] = useState(goal?.prize ?? "");
+  const [count, setCount] = useState(String(goal?.count ?? Math.max(1, boothCount)));
+  // Reset only when the saved goal changes, never on a booth-list reload mid-typing.
+  useEffect(() => { setPrize(goal?.prize ?? ""); setCount(String(goal?.count ?? Math.max(1, boothCount))); }, [goal?.prize, goal?.count]); // eslint-disable-line react-hooks/exhaustive-deps
+  const countValue = Number(count);
+  const countValid = Number.isSafeInteger(countValue) && countValue >= 1 && countValue <= 100;
+  const changed = prize.trim() !== (goal?.prize ?? "") || (prize.trim() !== "" && countValue !== goal?.count);
+  return (
+    <div className={styles.stampGoal}>
+      <p className={styles.hint}>
+        {goal ? `지금: 부스 ${goal.count}곳을 인증하면 「${goal.prize}」를 1인 1회 지급 대기로 등록합니다.` : "지금은 꺼져 있습니다. 경품 이름을 넣으면 켜집니다. 기본 기준은 전체 부스 수입니다."}
+      </p>
+      {!rewardEnabled ? <ConsoleFeedback kind="warning">경품 지급 기능이 꺼져 있어 완주해도 경품이 등록되지 않습니다. 행사 설정에서 경품 지급을 켜세요.</ConsoleFeedback> : null}
+      {goal && goal.count > boothCount ? <ConsoleFeedback kind="warning">완주 기준({goal.count}곳)이 등록된 부스 수({boothCount}곳)보다 많습니다. 기준을 낮추세요.</ConsoleFeedback> : null}
+      <ValidatedForm className={styles.stampGoalForm} onSubmit={(event) => { event.preventDefault(); if (!busy && !blocked && countValid && changed) void onSave(countValue, prize.trim()); }}>
+        <div className="form-field">
+          <label htmlFor="stamp-goal-count">완주 기준 (부스 수)</label>
+          <input id="stamp-goal-count" type="number" inputMode="numeric" min={1} max={100} value={count} disabled={busy || blocked} aria-invalid={!countValid || undefined} onChange={(event) => setCount(event.target.value)} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="stamp-goal-prize">완주 경품</label>
+          <input id="stamp-goal-prize" type="text" maxLength={80} value={prize} placeholder="예) 브랜드 텀블러" disabled={busy || blocked} onChange={(event) => setPrize(event.target.value)} />
+        </div>
+        <ConsoleFormActions>
+          {goal ? <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={reason} onClick={() => void onSave(goal.count, "")}>완주 경품 끄기</ProductButton> : null}
+          {/* The one commit of this form; disabled until something changed. */}
+          <ProductButton type="submit" variant="primary" disabled={busy || blocked || !countValid || !changed || !prize.trim()} title={reason}>저장</ProductButton>
+        </ConsoleFormActions>
+      </ValidatedForm>
+    </div>
+  );
+}
+
+// Recent stamps at one booth. A wrong scan is corrected with a reason, never
+// deleted: the row stays, marked 정정됨, and the booth stock comes back.
+function BoothVisitList({ visits, busy, blocked, reason, onCorrect }: {
+  visits: BoothVisitRow[];
+  busy: boolean;
+  blocked: boolean;
+  reason?: string;
+  onCorrect: (visit: BoothVisitRow, why: string) => Promise<boolean>;
+}) {
+  const [target, setTarget] = useState<string | null>(null);
+  const [why, setWhy] = useState("");
+  const time = (at: string) => { const date = new Date(at); return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul" }); };
+  return (
+    <section aria-label="최근 부스 인증" className={styles.visitSection}>
+      <h3 className={styles.visitHeading}>최근 인증</h3>
+      {visits.length ? (
+        <ul className={styles.visitList}>
+          {visits.map((visit) => (
+            <li key={visit.id} className={styles.visitRow} data-corrected={visit.corrected || undefined}>
+              <span className={styles.visitName}>{visit.name || "이름 확인 필요"} · {time(visit.at)}</span>
+              {visit.corrected ? (
+                <span className={styles.visitNote}>정정됨{visit.reason ? ` · ${visit.reason}` : ""}</span>
+              ) : target === visit.id ? (
+                <span className={styles.visitCorrect}>
+                  <label className="sr-only" htmlFor={`visit-reason-${visit.id}`}>정정 사유</label>
+                  <input id={`visit-reason-${visit.id}`} type="text" maxLength={200} value={why} placeholder="정정 사유 (예: 다른 사람 티켓)" disabled={busy} onChange={(event) => setWhy(event.target.value)} />
+                  <ProductButton type="button" variant="destructive" disabled={busy || blocked || !why.trim()} onClick={async () => { if (await onCorrect(visit, why.trim())) { setTarget(null); setWhy(""); } }}>정정</ProductButton>
+                  <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => { setTarget(null); setWhy(""); }}>취소</ProductButton>
+                </span>
+              ) : (
+                <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={reason} aria-label={`${visit.name || "참가자"} 인증 정정`} onClick={() => { setTarget(visit.id); setWhy(""); }}>정정</ProductButton>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : <p className={styles.dutyEmpty}>아직 인증이 없습니다.</p>}
+    </section>
   );
 }
 

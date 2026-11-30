@@ -945,3 +945,22 @@
 .noticeItem {
   color: var(--ink);
 }
+
+/* 2026-11-30: stamp-tour goal (per event, off by default). */
+.stampGoal {
+  position: relative;
+  display: grid;
+  gap: var(--s1);
+  margin-top: var(--s3);
+  padding: var(--s3) var(--s3) calc(var(--s3) + 6px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-medium);
+  background: var(--paper);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.stampGoal strong { color: var(--ink); }
+.stampGoal span { color: var(--muted); font-size: var(--small); }
+.stampGoal i { position: absolute; left: 0; bottom: 0; height: 6px; background: var(--brand); }
+.stampGoal[data-reached] { border-color: var(--brand); }

@@ -220,7 +220,7 @@ type ScanRecordStatus = keyof typeof SCAN_HISTORY_NOTICES;
 
 type ScanResult =
   | { kind: "idle" }
-  | { kind: "ok"; participantId: string; name: string; action: string; reentry: boolean; booth?: string; place: ScanPlace; checkId?: string; correctionChanged?: true; recordStatus?: ScanRecordStatus }
+  | { kind: "ok"; participantId: string; name: string; action: string; reentry: boolean; booth?: string; place: ScanPlace; checkId?: string; correctionChanged?: true; recordStatus?: ScanRecordStatus; stampGoalPrize?: string }
   | { kind: "failed"; message: string; uncertain: boolean; place: ScanPlace; requestTicket: string; requestTarget?: string; deskRefreshRequired?: boolean; sourceRefreshRequired?: boolean; manualRefreshRequired?: boolean; boothLimitReached?: boolean; alreadyIn?: boolean; alreadyOut?: boolean; alreadyName?: string; alreadyAt?: string; attendanceReviewRequired?: boolean; eligibilityReviewRequired?: boolean; admissionHold?: { waiting: boolean; canApprove?: boolean; name?: string; company?: string; code?: string }; signedOut?: boolean };
 
 function parseRewardList(value: unknown): DeskReward[] | null {
@@ -1443,6 +1443,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         visitId?: unknown;
         boothId?: unknown;
         participantId?: unknown;
+        stampGoal?: unknown;
         rewards?: unknown;
         rewardVerificationId?: unknown;
         details?: unknown;
@@ -1541,6 +1542,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         reentry: data?.reentry === true,
         booth: typeof data?.booth === "string" ? data.booth : "",
         place: requestPlace,
+        // This stamp completed the tour and minted the prize (a replayed receipt repeats the same notice).
+        ...(!isDesk && typeof data?.stampGoal === "object" && data.stampGoal !== null && (data.stampGoal as { minted?: unknown }).minted === true &&
+          typeof (data.stampGoal as { prize?: unknown }).prize === "string" ? { stampGoalPrize: (data.stampGoal as { prize: string }).prize } : {}),
       };
       setResult(okResult);
       setLastScan(okResult);
@@ -2831,6 +2835,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               {successBand ? null : <p className={prizeStyles.subLine}>
                 {result.action === "STAMP" ? (result.booth || result.place.placeName) : [result.place.placeName, result.place.actionLabel].filter(Boolean).join(" · ")}
               </p>}
+              {result.stampGoalPrize ? <p className={prizeStyles.reason} role="status">스탬프 완주 · 「{result.stampGoalPrize}」 지급 대기로 등록했습니다. 경품 지급 데스크로 안내하세요.</p> : null}
               {historicalScan ? (
                 <p className={prizeStyles.reason} ref={correctionConflictRef} tabIndex={-1}>{SCAN_HISTORY_NOTICES[historicalScan]}</p>
               ) : result.correctionChanged ? (
@@ -3301,7 +3306,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         <ul className="activity-list">
           {boothVisits.map((visit) => (
             <li key={visit.id} className={prizeStyles.recentRow}>
-              <span>{activeScope.booths.find((booth) => booth.id === visit.boothId)?.name || "부스"} · 인증 완료</span>
+              <span>{activeScope.booths.find((booth) => booth.id === visit.boothId)?.name || "부스"} · {visit.corrected ? "정정됨" : "인증 완료"}</span>
               {visit.at ? <time dateTime={visit.at}>{formatCheckTime(visit.at)}</time> : null}
             </li>
           ))}

@@ -137,7 +137,7 @@ test("live stage opens on a desk board and folds the setup steps", () => {
   assert.match(ops, /aria-label="스태프 로그인 주소 복사"/u);
   assert.match(ops, /onClick=\{onCopy\}/u);
   assert.match(css, /\.foldSummary,\s*\.addressRow\s*\{[^}]*min-height:\s*52px/su, "the folded rows keep the touch target");
-  assert.match(ops, /const SETUP_ANCHORS = new Set\(\["ops-desks", "ops-staff", "ops-scan", "ops-booths", "ops-booth-mode", "ops-booth-map"\]\)/u);
+  assert.match(ops, /const SETUP_ANCHORS = new Set\(\["ops-desks", "ops-staff", "ops-scan", "ops-booths", "ops-booth-mode", "ops-stamp-goal", "ops-booth-map"\]\)/u);
   assert.match(ops, /liveBoard && SETUP_ANCHORS\.has\(anchor\)[\s\S]*?setSetupOpen\(true\)[\s\S]*?scrollIntoView/u, "a hash on a setup anchor opens the fold and scrolls to it");
   assert.match(ops, /\}, \[liveBoard\]\);/u, "the hash is applied again once the live workspace has loaded");
   assert.match(ops, /\{stampEnabled \? \(\s*<ConsoleSection\s+headingId="ops-booths"/u, "booths stay on the setup side and only with 부스 인증 on");

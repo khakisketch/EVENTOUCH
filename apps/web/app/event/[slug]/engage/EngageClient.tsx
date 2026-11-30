@@ -55,6 +55,9 @@ type PublicModule = {
   revealed: boolean;
   answer: string;
   counts: number[];
+  /** Poll set to reveal after close: no tally yet, only how many voted. */
+  resultsHidden: boolean;
+  voteCount: number;
   drawHistory: Array<{ id: string; at: string; winners: Array<{ name: string; company: string; mine?: boolean }> }>;
 };
 
@@ -196,6 +199,8 @@ function parseModule(value: unknown, responses: Array<{ moduleId: string }>): Pu
     counts: Array.isArray(item.counts)
       ? item.counts.map((count) => (typeof count === "number" ? count : 0))
       : [],
+    resultsHidden: item.resultsHidden === true,
+    voteCount: typeof item.count === "number" ? item.count : 0,
     drawHistory,
   };
 }
@@ -1676,7 +1681,10 @@ function ModuleSection(props: {
         props.submitted ? (
           <>
             <p className={styles.submitted} role="status">제출을 마쳤습니다. 참여해 주셔서 감사합니다.</p>
-            {(() => {
+            {module.resultsHidden ? (
+              <p className={styles.help} role="status">결과는 투표가 마감된 뒤 공개됩니다. 지금까지 {module.voteCount}명이 참여했습니다.</p>
+            ) : null}
+            {module.resultsHidden ? null : (() => {
               // The counts are already public on every poll; after voting they read as bars.
               const total = module.counts.reduce((sum, count) => sum + count, 0);
               return total > 0 ? <ul className={styles.results} aria-label="투표 결과">
@@ -1710,7 +1718,7 @@ function ModuleSection(props: {
                     checked={props.pollChoice === option}
                     onChange={() => props.setPollChoice(option)}
                   />
-                  <span>{option} · {module.counts[index] ?? 0}표</span>
+                  <span>{module.resultsHidden ? option : `${option} · ${module.counts[index] ?? 0}표`}</span>
                 </label>
               ))}
             </fieldset>

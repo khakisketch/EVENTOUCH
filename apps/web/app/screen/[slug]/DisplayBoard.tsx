@@ -69,6 +69,8 @@ type BoardModule = {
   title: string;
   options: string[];
   counts: number[];
+  /** Poll set to reveal after close: the board shows only how many voted. */
+  resultsHidden: boolean;
   revealed: boolean;
   answer: string;
   /** Participation state; the quiz problem scene needs OPEN. */
@@ -210,6 +212,7 @@ function toBoard(
           counts: Array.isArray(module.counts)
             ? module.counts.map((count) => Number(count) || 0)
             : [],
+          resultsHidden: module.resultsHidden === true,
           revealed: module.revealed === true,
           answer: text(module.answer),
           status: text(module.status),
@@ -692,7 +695,12 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
       body: (
         <div className="display-poll">
           <span className="display-live">{pollClosed ? "최종 결과" : "투표 진행 중"}</span>
-          {shownOptions.map((option, index) => {
+          {module.resultsHidden ? (
+            <>
+              {shownOptions.map((option) => <div className="poll-row" key={option}><span className="poll-name">{option}</span></div>)}
+              <p className="display-count">{module.responseCount}명 참여 · 결과는 마감 후 공개합니다</p>
+            </>
+          ) : shownOptions.map((option, index) => {
             const count = module.counts[index] ?? 0;
             const ratio = total ? Math.round((count / total) * 100) : 0;
             return (
@@ -706,7 +714,7 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
           {module.options.length > shownOptions.length ? (
             <p>외 {module.options.length - shownOptions.length}개 항목</p>
           ) : null}
-          <p className="display-count">응답 {total}표</p>
+          {module.resultsHidden ? null : <p className="display-count">응답 {total}표</p>}
         </div>
       ),
     };

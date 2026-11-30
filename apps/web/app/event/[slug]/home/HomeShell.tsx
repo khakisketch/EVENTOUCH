@@ -112,6 +112,7 @@ type TicketWorkspace = {
   booths?: unknown;
   visits?: unknown;
   stampMode?: unknown;
+  stampGoal?: unknown;
 };
 
 type HomeBooth = {
@@ -188,6 +189,8 @@ type LoadState =
       rewards: RewardEntitlement[];
       drawPrograms: DrawProgram[];
       stampMode: StampMode;
+      /** Per-event stamp-tour goal; null when the event has none (the default). */
+      stampGoal: { count: number; prize: string } | null;
       serverClock: ServerClock | null;
       stampStatus?: "checking" | "stale";
       refreshFailed?: boolean;
@@ -642,6 +645,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               rewards: [],
               drawPrograms: [],
               stampMode: "STAFF",
+              stampGoal: null,
               serverClock: null,
               booths: [],
               ownVisits: {},
@@ -862,6 +866,11 @@ export default function HomeShell({ slug }: { slug: string }) {
             rewards,
             drawPrograms,
             stampMode: workspace.stampMode === "SELF" ? "SELF" : "STAFF",
+            stampGoal: (() => {
+              const goal = asRecord(workspace.stampGoal);
+              const count = Number(goal?.count);
+              return goal && Number.isSafeInteger(count) && count >= 1 && typeof goal.prize === "string" && goal.prize ? { count, prize: goal.prize } : null;
+            })(),
             serverClock,
             booths,
             ownVisits,
@@ -1279,6 +1288,8 @@ export default function HomeShell({ slug }: { slug: string }) {
             slug={slug}
             hasTicket={state.hasTicket}
             mode={state.stampMode}
+            goal={state.stampGoal}
+            goalReward={state.rewards.find((reward) => reward.id.startsWith("stampgoal-")) ?? null}
             serverClock={state.serverClock}
             booths={state.booths}
             ownVisits={state.ownVisits}
@@ -1842,6 +1853,8 @@ function StampTab({
   slug,
   hasTicket,
   mode,
+  goal,
+  goalReward,
   serverClock,
   booths,
   ownVisits,
@@ -1853,6 +1866,8 @@ function StampTab({
   slug: string;
   hasTicket: boolean;
   mode: StampMode;
+  goal: { count: number; prize: string } | null;
+  goalReward: RewardEntitlement | null;
   serverClock: ServerClock | null;
   booths: HomeBooth[];
   ownVisits: Record<string, number>;
@@ -1924,6 +1939,24 @@ function StampTab({
           <h1 id="stamp-progress-title" className={styles.stampProgressTitle}>내 부스 인증</h1>
           <span className={styles.stampModeBadge}>{mode === "SELF" ? "직접 인증" : "직원 인증"}</span>
         </div>
+        {goal ? (() => {
+          // Different booths stamped, the same count the server uses for the goal.
+          const stamped = Object.values(ownVisits).filter((count) => count > 0).length;
+          // 완주 only once the server has registered the prize; counting alone could promise one that does not exist.
+          const reached = goalReward !== null && goalReward.status !== "CANCELLED";
+          return (
+            <div className={styles.stampGoal} data-reached={reached || undefined} role="status">
+              <strong>{reached ? "완주했습니다!" : stamped >= goal.count ? "완주 기준을 채웠습니다" : `완주까지 ${Math.max(0, goal.count - stamped)}곳 남음`}</strong>
+              <span>
+                {reached
+                  ? goalReward?.status === "RECEIVED" ? `「${goal.prize}」 수령 완료` : `「${goal.prize}」를 경품 지급 데스크에서 티켓 QR을 보여 주고 받으세요.`
+                  : stamped >= goal.count ? "경품 등록을 확인하지 못했습니다. 경품 지급 데스크에 문의하세요."
+                  : `부스 ${goal.count}곳 인증하면 「${goal.prize}」 · 지금 ${Math.min(stamped, goal.count)}/${goal.count}`}
+              </span>
+              <i aria-hidden="true" style={{ width: `${Math.min(100, Math.round((Math.min(stamped, goal.count) / goal.count) * 100))}%` }} />
+            </div>
+          );
+        })() : null}
         {booths.length ? (
           <ul className={styles.stampBoothList}>
             {booths.map((booth) => {

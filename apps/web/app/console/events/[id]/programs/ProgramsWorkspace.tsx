@@ -61,6 +61,8 @@ export type Module = {
   published: boolean;
   revealed: boolean;
   options: string[];
+  /** Poll only: tally stays hidden from phones and the board until close. */
+  resultsAfterClose: boolean;
   answer: string;
   questions: string[];
   drawHistory: DrawResult[];
@@ -123,6 +125,7 @@ type ModuleDraft = {
   type: string;
   title: string;
   optionsText: string;
+  resultsAfterClose: boolean;
   answer: string;
   questionsText: string;
 };
@@ -132,6 +135,7 @@ const EMPTY_DRAFT: ModuleDraft = {
   type: "poll",
   title: "",
   optionsText: "",
+  resultsAfterClose: false,
   answer: "",
   questionsText: "",
 };
@@ -293,6 +297,7 @@ function parseModule(value: unknown): Module | null {
     published: item.published === true,
     revealed: item.revealed === true,
     options: stringList(item.options),
+    resultsAfterClose: item.resultsAfterClose === true,
     answer: text(item.answer),
     questions: stringList(item.questions),
     drawHistory: Array.isArray(item.drawHistory)
@@ -641,6 +646,7 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
       type: module.type,
       title: module.title === "제목 없는 프로그램" ? "" : module.title,
       optionsText: module.options.join("\n"),
+      resultsAfterClose: module.resultsAfterClose,
       answer: module.answer,
       questionsText: module.questions.join("\n"),
     };
@@ -1135,7 +1141,10 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
     const wasCreate = !draft.id;
     const payload: Record<string, unknown> = { type: draft.type, title: draft.title };
     if (draft.id) payload.id = draft.id;
-    if (draft.type === "poll") payload.options = draft.optionsText.split(/\r?\n/);
+    if (draft.type === "poll") {
+      payload.options = draft.optionsText.split(/\r?\n/);
+      payload.resultsAfterClose = draft.resultsAfterClose;
+    }
     if (draft.type === "quiz") payload.answer = draft.answer;
     if (draft.type === "survey") payload.questions = draft.questionsText.split(/\r?\n/);
     await submitModuleSave({ eventId, payload, commandId: "", wasCreate });
@@ -1368,10 +1377,6 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
   async function manageQuestion(question: Question, approved: boolean) {
     if (writeLocked || !isTypeEnabled("qa") || questionConflict || questionEditRetryRef.current || questionRejectRetryRef.current || questionManageRetryRef.current || otherQuestionReceipt || otherEditReceipt) return;
     const answer = (answerDrafts[question.id] ?? question.answer).trim();
-    if (approved && !answer) {
-      setAnswerFailure({ id: question.id, message: "답변을 입력한 뒤 공개하세요.", field: "answer" });
-      return;
-    }
     const baseline = answerBaselines[question.id] ?? questionBaseline(question);
     await submitQuestionManagement({ eventId, payload: { id: question.id, answer, approved, expectedText: baseline.text, expectedQuestion: baseline }, commandId: "", wasApproved: baseline.approved });
   }
@@ -1401,7 +1406,7 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
       });
       setAnswerBaselines((current) => { const next = { ...current }; delete next[payload.id]; return next; });
       setNotice(payload.approved
-        ? request.wasApproved ? "답변을 저장했습니다. 공개 상태를 유지합니다." : "답변을 저장하고 질문을 공개했습니다."
+        ? request.wasApproved ? "답변을 저장했습니다. 공개 상태를 유지합니다." : payload.answer ? "답변을 저장하고 질문을 공개했습니다." : "질문을 공개했습니다. 답변은 무대에서 하거나 나중에 적을 수 있습니다."
         : request.wasApproved ? "질문을 비공개로 전환했습니다." : "답변을 저장했습니다. 비공개 상태를 유지합니다.");
       // Confirmed success only: park the next visible row of this same
       // rendered list (same module, same filter page), else fall back to
@@ -3147,6 +3152,13 @@ function ModuleDialog(props: {
               onChange={(event) => onChange({ ...draft, optionsText: event.target.value })}
             />
             {fieldMessage("options") ? <p className={styles.fieldError} id="program-options-error" role="alert">{fieldMessage("options")}</p> : null}
+            {/* Default off: live results are the common format; some events avoid swaying the vote. */}
+            <div className="checkbox-field">
+              <label htmlFor="program-results-after-close">
+                <input id="program-results-after-close" type="checkbox" checked={draft.resultsAfterClose} onChange={(event) => onChange({ ...draft, resultsAfterClose: event.target.checked })} />
+                <span>결과는 마감 후 공개 · 진행 중에는 참여 인원만 보입니다(폰·행사장 화면)</span>
+              </label>
+            </div>
           </div>
         ) : null}
         {draft.type === "quiz" ? (

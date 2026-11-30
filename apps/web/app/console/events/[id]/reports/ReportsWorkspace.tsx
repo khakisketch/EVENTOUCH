@@ -158,6 +158,20 @@ function snapshotRecords(value: unknown): { items: Record<string, unknown>[] | n
   return { items, invalid: items.length !== value.length };
 }
 
+// One line of what a program decided: a poll's leading options, a quiz's
+// correct count. Older snapshots without these fields read as nothing.
+function programOutcomeText(program: Record<string, unknown>): string {
+  if (Array.isArray(program.results)) {
+    const rows = program.results.flatMap((row) => {
+      const item = typeof row === "object" && row !== null ? row as Record<string, unknown> : null;
+      return item && typeof item.option === "string" && typeof item.count === "number" && Number.isSafeInteger(item.count) && item.count >= 0 ? [{ option: item.option, count: item.count }] : [];
+    }).sort((a, b) => b.count - a.count);
+    return rows.length ? rows.slice(0, 3).map((row) => `${row.option} ${row.count}표`).join(" · ") : "";
+  }
+  if (typeof program.correct === "number" && Number.isSafeInteger(program.correct) && program.correct >= 0) return `정답 ${program.correct}명`;
+  return "";
+}
+
 function snapshotValue(value: unknown, unit: string, maximum?: number): string {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && (maximum === undefined || value <= maximum)
     ? `${value}${unit}` : "확인 불가";
@@ -1148,7 +1162,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
         programs.slice(0, 8).forEach((program, index) => {
           const y = 1.2 + index * 0.5;
           slide.addText(
-            `${text(program.name) || "이름 확인 불가"} · ${snapshotValue(program.responses, "건")}`,
+            `${text(program.name) || "이름 확인 불가"} · ${snapshotValue(program.responses, "건")}${programOutcomeText(program) ? ` · ${programOutcomeText(program)}` : ""}`,
             { x: 0.5, y, w: 9, h: 0.45, fontSize: 14, color: "1E2026", fontFace: FONT }
           );
         });
@@ -1529,8 +1543,12 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                           </div>
                         ) : null}
                         {(savedPrograms.items ?? []).map((program, index) => (
-                          <p key={index} className={programChart.length ? "sr-only" : undefined}>{text(program.name) || "이름 확인 불가"} · {snapshotValue(program.responses, "건")}</p>
+                          <p key={index} className={programChart.length ? "sr-only" : undefined}>{text(program.name) || "이름 확인 불가"} · {snapshotValue(program.responses, "건")}{programOutcomeText(program) ? ` · ${programOutcomeText(program)}` : ""}</p>
                         ))}
+                        {/* Under the chart, the visible outcome lines; screen readers get the same text from the sr-only rows above. */}
+                        {programChart.length ? (savedPrograms.items ?? []).filter((program) => programOutcomeText(program)).map((program, index) => (
+                          <p key={`outcome-${index}`} className={styles.reportOutcome} aria-hidden="true">{text(program.name) || "이름 확인 불가"} · {programOutcomeText(program)}</p>
+                        )) : null}
                         {(savedBooths.items ?? []).map((booth, index) => (
                           <p key={`booth-${index}`} className={programChart.length ? "sr-only" : undefined}>{text(booth.name) || "이름 확인 불가"} · {snapshotValue(booth.used, "건")}</p>
                         ))}

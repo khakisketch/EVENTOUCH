@@ -102,3 +102,7 @@
   .rowActions { padding: 0 0 var(--s3) calc(48px + var(--s3) + var(--s3)); }
   .rowBody { padding-left: 0; }
 }
+
+/* 2026-11-30: 수령 취소 사유 입력 (상세 안). */
+.reasonInput { min-height: 44px; min-width: 0; flex: 1 1 16rem; }
+.rowFoot { flex-wrap: wrap; align-items: center; }

@@ -21,7 +21,7 @@ export type StaffCheckRow = {
   at: string;
   corrected: boolean;
 };
-type StaffBoothVisit = { id: string; boothId: string; at: string };
+type StaffBoothVisit = { id: string; boothId: string; at: string; corrected?: boolean };
 export type StaffScope = {
   eventId: string;
   eventName: string;

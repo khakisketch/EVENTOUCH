@@ -1737,3 +1737,69 @@ test('Q&A questions require the viewed content version while preserving receipts
   assert.equal(legacyView.json.workspace.modules.find((item) => item.id === 'legacy-qa-version').contentVersion, 0);
   assert.equal((await attendee(event, first.ticket, 'question.submit', { moduleId: 'legacy-qa-version', text: '이전 행사 질문', expectedContentVersion: 0 })).status, 201);
 });
+
+// 2026-11-30 (운영 기본값): defaults an event team can live with.
+test('a poll can hide its tally until close; Q&A can go public without a written answer', async () => {
+  const voter = participant('pending', '투표자');
+  const asker = participant('pending', '질문자');
+  const event = await createFixture({ stage: 'LIVE', features: ['poll', 'qa', 'screen'], participants: [voter, asker] });
+  const poll = (await operator(event, 'module.save', { type: 'poll', title: '숨김 투표', options: 'A\nB', resultsAfterClose: true })).json.module;
+  assert.equal(poll.resultsAfterClose, true);
+  await operator(event, 'module.status', { id: poll.id, status: 'OPEN' });
+  assert.equal((await attendee(event, voter.ticket, 'response.submit', { moduleId: poll.id, answer: 'A' })).status, 201);
+  const open = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace.modules.find((row) => row.id === poll.id);
+  assert.equal(open.resultsHidden, true);
+  assert.equal(open.count, 1, 'how many voted, not for what');
+  assert.equal(Object.hasOwn(open, 'counts'), false, 'no tally while open');
+  const ticketed = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}/ticket`, { headers: { authorization: `Bearer ${voter.ticket}` } })).json.workspace.modules.find((row) => row.id === poll.id);
+  assert.equal(Object.hasOwn(ticketed, 'counts'), false, 'the voter\'s own ticket view hides the tally too');
+  await operator(event, 'module.status', { id: poll.id, status: 'CLOSED' });
+  const closed = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace.modules.find((row) => row.id === poll.id);
+  assert.deepEqual(closed.counts, [1, 0], 'the tally appears at close');
+  const live = (await operator(event, 'module.save', { type: 'poll', title: '실시간 투표', options: 'A\nB' })).json.module;
+  assert.equal(Object.hasOwn(live, 'resultsAfterClose'), false, 'default: live results');
+
+  const qa = (await operator(event, 'module.save', { type: 'qa', title: '질문' })).json.module;
+  await operator(event, 'module.status', { id: qa.id, status: 'OPEN' });
+  assert.equal((await attendee(event, asker.ticket, 'question.submit', { moduleId: qa.id, text: '발표 자료를 받을 수 있나요?' })).status, 201);
+  const question = (await readWorkspace(event.id)).questions[0];
+  const approved = await operator(event, 'question.manage', { id: question.id, answer: '', approved: true });
+  assert.equal(approved.status, 200, JSON.stringify(approved.json));
+  assert.equal((await operator(event, 'display.set', { type: 'qa', moduleId: qa.id })).status, 200, 'an unanswered public question can go on air');
+});
+
+test('a received prize can be undone by a manager with a reason, keeping the earlier claim', async () => {
+  const person = participant('pending', '수령자');
+  const event = await createFixture({ stage: 'LIVE', features: ['reward'], participants: [person] });
+  const reward = (await operator(event, 'reward.create', { participantId: person.id, name: '에코백', method: 'ONSITE' })).json.reward;
+  assert.equal((await operator(event, 'reward.unreceive', { id: reward.id, reason: '착오' })).json.code, 'REWARD_NOT_RECEIVED');
+  assert.equal((await operator(event, 'reward.fulfill', { id: reward.id })).status, 200);
+  assert.equal((await operator(event, 'reward.unreceive', { id: reward.id })).json.field, 'reason');
+  const undone = await operator(event, 'reward.unreceive', { id: reward.id, reason: '다른 참가자에게 잘못 지급' });
+  assert.equal(undone.status, 200, JSON.stringify(undone.json));
+  const stored = (await readWorkspace(event.id)).rewards.find((row) => row.id === reward.id);
+  assert.equal(stored.status, 'READY');
+  assert.equal(stored.claim, null);
+  assert.equal(stored.history[0].reason, '다른 참가자에게 잘못 지급');
+  assert.ok(stored.history[0].claim && stored.history[0].claim.at, 'the earlier claim is kept');
+  assert.equal((await operator(event, 'reward.fulfill', { id: reward.id })).status, 200, 'it can be handed over again');
+});
+
+test('the report snapshot carries a poll tally and a quiz correct count', async () => {
+  const people = ['가', '나', '다'].map((name) => participant('pending', name));
+  const event = await createFixture({ stage: 'LIVE', features: ['poll', 'quiz'], participants: people });
+  const poll = (await operator(event, 'module.save', { type: 'poll', title: '메뉴', options: '밥\n면' })).json.module;
+  const quiz = (await operator(event, 'module.save', { type: 'quiz', title: '퀴즈', answer: 'EVENTOUCH' })).json.module;
+  for (const id of [poll.id, quiz.id]) await operator(event, 'module.status', { id, status: 'OPEN' });
+  for (const [index, person] of people.entries()) {
+    await attendee(event, person.ticket, 'response.submit', { moduleId: poll.id, answer: index ? '밥' : '면' });
+    await attendee(event, person.ticket, 'response.submit', { moduleId: quiz.id, answer: index < 2 ? 'EVENTOUCH' : '모름' });
+  }
+  for (const id of [poll.id, quiz.id]) await operator(event, 'module.status', { id, status: 'CLOSED' });
+  assert.equal((await operator(event, 'event.stage', { stage: 'ENDED' })).status, 200);
+  const report = await operator(event, 'report.create', { title: '결과 보고서' });
+  assert.equal(report.status, 201, JSON.stringify(report.json));
+  const programs = report.json.report.snapshot.programs;
+  assert.deepEqual(programs.find((row) => row.name === '메뉴').results, [{ option: '밥', count: 2 }, { option: '면', count: 1 }]);
+  assert.equal(programs.find((row) => row.name === '퀴즈').correct, 2);
+});

@@ -407,3 +407,18 @@
   .cardOpen:hover .cardMore svg { transform: none; }
   .locationOpen:hover .locationChevron { transform: none; }
 }
+
+/* 2026-11-30 운영 기본값: stamp-tour prize and stamp correction. */
+.stampGoal { display: grid; gap: var(--s3); }
+.stampGoalForm { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); gap: var(--s3); align-items: end; }
+.stampGoalForm > :last-child { grid-column: 1 / -1; }
+@media (max-width: 640px) { .stampGoalForm { grid-template-columns: minmax(0, 1fr); } }
+.visitSection { display: grid; gap: var(--s2); margin-top: var(--s4); }
+.visitHeading { margin: 0; font-size: var(--text-sm); color: var(--muted); }
+.visitList { display: grid; gap: var(--s1); margin: 0; padding: 0; list-style: none; }
+.visitRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 44px; border-bottom: 1px solid var(--line); }
+.visitRow[data-corrected] .visitName { color: var(--muted); text-decoration: line-through; }
+.visitName { min-width: 0; overflow-wrap: anywhere; }
+.visitNote { color: var(--muted); font-size: var(--text-sm); }
+.visitCorrect { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.visitCorrect input { min-height: 44px; min-width: 0; flex: 1 1 12rem; }

@@ -72,7 +72,8 @@ test("no console command still confirms through a native dialog", () => {
 test("every screen that changes something irreversible uses the shared confirmation", () => {
   const cases = [
     ["console/events/[id]/messages/MessagingWorkspace.tsx", /발송 요청|실제 발송 시도/u],
-    ["console/events/[id]/rewards/RewardsWorkspace.tsx", /처리한 뒤에는 취소할 수 없습니다/u],
+    // 2026-11-30: a handoff can be undone by a manager with a reason, and the confirm says how.
+    ["console/events/[id]/rewards/RewardsWorkspace.tsx", /잘못 처리했다면 상세에서 사유를 적고 수령을 취소할 수 있습니다/u],
     ["console/events/[id]/participants/ParticipantList.tsx", /취소하면 발급된 티켓은 무효화/u],
     ["console/events/[id]/draws/DrawsWorkspace.tsx", /추첨하고 전광판에 표시/u],
     ["console/events/[id]/programs/ProgramsWorkspace.tsx", /퀴즈 정답을 공개할까요/u],

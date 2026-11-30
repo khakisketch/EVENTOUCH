@@ -34,6 +34,8 @@ const COMMANDS = new Set([
   'booth.mode',
   'booth.mode-reviewed',
   'booth.visit',
+  'booth.visit-correct',
+  'stamp.goal.save',
   'reward.lookup',
   'reward.collect',
   'arrival.record',
@@ -1047,7 +1049,7 @@ function updateBooth(workspace, event, input) {
 }
 
 function setBoothMode(workspace, input) {
-  if (list(workspace.visits).length) throw failure(409, '인증 기록이 있어 방식을 변경할 수 없습니다.', undefined, 'BOOTH_VISITS_EXIST');
+  if (activeVisits(workspace).length) throw failure(409, '인증 기록이 있어 방식을 변경할 수 없습니다.', undefined, 'BOOTH_VISITS_EXIST');
   const mode = clean(input.mode, 12).toUpperCase();
   if (!['SELF', 'STAFF'].includes(mode) || input.acknowledge !== true) {
     throw failure(400, '인증 방식과 QR 스캔 방향을 확인하세요.');
@@ -1146,7 +1148,7 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
   const unavailable = boothUnavailableMessage(booth, current);
   if (unavailable) throw failure(409, unavailable, undefined, 'BOOTH_UNAVAILABLE');
   const visitsByBooth = new Map();
-  for (const visit of list(workspace.visits)) {
+  for (const visit of activeVisits(workspace)) {
     if (!visit || String(visit.participantId) !== String(person.id)) continue;
     const id = String(visit.boothId);
     visitsByBooth.set(id, (visitsByBooth.get(id) || 0) + 1);
@@ -1176,8 +1178,114 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
     mode: workspace.stampMode,
   };
   workspace.visits.unshift(row);
+  const goal = stampGoalReward(workspace, event, person, now);
   return { status: 201, body: { name: String(person.name || ''), booth: String(booth.name || ''),
-    visitId: commandId, boothId, participantId: String(person.id) } };
+    visitId: commandId, boothId, participantId: String(person.id), ...(goal ? { stampGoal: goal } : {}) } };
+}
+
+// A corrected (wrongly scanned) visit stays in the record but no longer counts:
+// not toward a booth's limit, the stamp goal, or the booth-mode lock.
+function activeVisits(workspace) {
+  return list(workspace.visits).filter((visit) => visit && visit.corrected !== true);
+}
+
+// Per-event stamp-tour goal: collect stamps at `count` different booths and
+// earn one on-site prize. Absent or malformed means no goal (the default).
+function stampGoalOf(workspace) {
+  const goal = object(workspace.stampGoal);
+  const count = Number(goal.count);
+  const prize = clean(goal.prize, 80);
+  return Number.isSafeInteger(count) && count >= 1 && count <= 100 && prize ? { count, prize } : null;
+}
+
+function stampedBooths(workspace, participantId) {
+  return new Set(activeVisits(workspace).filter((visit) => String(visit.participantId) === String(participantId))
+    .map((visit) => String(visit.boothId))).size;
+}
+
+// Mint the completion prize in the same transaction as the visit (or goal
+// save) that reaches the goal. One per person under a fixed id, so a retry or
+// a later stamp never mints twice. Only a prize cancelled BY A CORRECTION comes
+// back when the goal holds again; a manager's own 경품 취소 stays cancelled.
+function stampGoalReward(workspace, event, person, now) {
+  const goal = stampGoalOf(workspace);
+  if (!goal || !list(event.features).includes('reward')) return null;
+  const stamped = stampedBooths(workspace, person.id);
+  if (stamped < goal.count) return { reached: false, stamped, count: goal.count };
+  if (!Array.isArray(workspace.rewards)) workspace.rewards = [];
+  const id = `stampgoal-${person.id}`;
+  const existing = workspace.rewards.find((item) => item && item.id === id);
+  if (existing && !(existing.status === 'CANCELLED' && existing.cancelledBy === 'correction')) {
+    return { reached: true, stamped, count: goal.count, prize: String(existing.name || goal.prize), minted: false };
+  }
+  if (existing) {
+    existing.status = 'READY';
+    existing.name = goal.prize;
+    existing.source = { kind: 'stamp', count: goal.count };
+    existing.at = now;
+    existing.reissuedAt = now;
+    delete existing.cancelReason;
+    delete existing.cancelledBy;
+    delete existing.goalInvalidated;
+  } else {
+    workspace.rewards.push({ id, participantId: String(person.id), name: goal.prize, method: 'ONSITE', status: 'READY', at: now,
+      code: '', claim: null, source: { kind: 'stamp', count: goal.count } });
+  }
+  return { reached: true, stamped, count: goal.count, prize: goal.prize, minted: true };
+}
+
+function saveStampGoal(workspace, event, input) {
+  if (!list(event.features).includes('stamp')) throw failure(409, '이 행사에서 부스 인증 기능을 먼저 켜세요.');
+  const prize = clean(input.prize, 80);
+  if (!prize) {
+    delete workspace.stampGoal;
+    return { body: { stampGoal: null } };
+  }
+  const count = Number(input.count);
+  if (!Number.isSafeInteger(count) || count < 1 || count > 100) throw failure(400, '완주 기준은 1~100곳으로 입력하세요.', 'count');
+  workspace.stampGoal = { count, prize };
+  // A goal set or lowered mid-event pays out to everyone who already meets it,
+  // in this same transaction: their phones would otherwise say 완주 with no prize.
+  let minted = 0;
+  const now = new Date().toISOString();
+  for (const person of list(workspace.participants)) {
+    if (!person || person.id === undefined || person.status !== 'APPROVED' || person.cancelled === true) continue;
+    if (stampGoalReward(workspace, event, person, now)?.minted) minted += 1;
+  }
+  return { body: { stampGoal: { ...workspace.stampGoal }, rewardEnabled: list(event.features).includes('reward'), minted } };
+}
+
+// A wrongly scanned stamp is corrected, not deleted: the row keeps who and
+// when, plus who corrected it and why. Its booth stock comes back, and a
+// completion prize that no longer holds is cancelled unless already handed over.
+function correctVisit(workspace, event, actor, input, now) {
+  if (!list(event.features).includes('stamp')) throw failure(409, '이 행사에서 부스 인증 기능을 먼저 켜세요.');
+  const reason = clean(input.reason, 200);
+  if (!reason) throw failure(400, '정정 사유를 입력하세요.', 'reason');
+  const visit = list(workspace.visits).find((item) => item && String(item.id) === clean(input.visitId, 160));
+  if (!visit) throw failure(404, '부스 인증 기록을 찾을 수 없습니다.', 'visitId');
+  if (visit.corrected === true) throw failure(409, '이미 정정한 인증입니다.', undefined, 'VISIT_ALREADY_CORRECTED');
+  visit.corrected = true;
+  visit.correction = { at: now, actor: String(actor.id), reason };
+  const booth = list(workspace.booths).find((item) => item && String(item.id) === String(visit.boothId));
+  if (booth) booth.used = Math.max(0, (Number(booth.used) || 0) - 1);
+  const body = { visitId: String(visit.id), boothId: String(visit.boothId), participantId: String(visit.participantId) };
+  const goal = stampGoalOf(workspace);
+  const reward = list(workspace.rewards).find((item) => item && item.id === `stampgoal-${visit.participantId}`);
+  if (goal && reward && stampedBooths(workspace, visit.participantId) < goal.count) {
+    if (reward.status === 'READY') {
+      reward.status = 'CANCELLED';
+      reward.cancelledBy = 'correction';
+      reward.cancelReason = '스탬프 정정으로 완주 기준에 못 미침';
+      body.rewardCancelled = true;
+    } else if (reward.status === 'RECEIVED') {
+      // Already handed over: the operator recovers it by hand. Mark it so a
+      // later 수령 취소 cancels it instead of making it claimable again.
+      reward.goalInvalidated = true;
+      body.rewardReceived = true;
+    }
+  }
+  return { body };
 }
 
 function appendAudit(workspace, event, account, command, input, commandId, now, reconciliation, reentry) {
@@ -1447,6 +1555,12 @@ function createOperationsCommands(database) {
           );
           boothRequest = { boothId: result.body.boothId, assignmentId: boothAssignmentId,
             ticketHash: ticketHash(guest ? ticketToken : ticketCode(input.ticket)), mode: guest ? 'SELF' : 'STAFF' };
+          break;
+        case 'stamp.goal.save':
+          result = saveStampGoal(workspace, event, input);
+          break;
+        case 'booth.visit-correct':
+          result = correctVisit(workspace, event, operationActor, input, now);
           break;
         case 'reward.lookup':
           result = await lookupRewards(client, workspace, event, operationActor, authorized.assignment, input);

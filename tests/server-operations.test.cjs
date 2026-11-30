@@ -1708,3 +1708,126 @@ test('manager-membership-is-required-for-operation-setup-and-archived-event-writ
   });
   assert.equal(denied.status, 403);
 });
+
+// 2026-11-30 (운영 기본값): a per-event stamp-tour goal mints one on-site prize
+// in the same transaction as the stamp that reaches it; a wrongly scanned stamp
+// is corrected (not deleted), gives its booth stock back and, while the prize
+// is still unclaimed, cancels a completion that no longer holds.
+test('a stamp goal mints one prize at completion and a correction takes it back', async () => {
+  const person = makeParticipant('stamp-goal', '완주 참가자', { inside: true, everIn: true });
+  const event = await createFixture({ features: ['stamp', 'reward'], participants: [person] });
+  const saved = await readWorkspace(event.id);
+  const second = `booth-second-${crypto.randomUUID()}`;
+  saved.booths.push({ ...saved.booths[0], id: second, name: '두 번째 부스', used: 0 });
+  await writeWorkspace(event.id, saved);
+
+  const badGoal = await operatorCommand(event.id, 'stamp.goal.save', { count: 0, prize: '텀블러' });
+  assert.deepEqual([badGoal.status, badGoal.json.field], [400, 'count']);
+  const goal = await operatorCommand(event.id, 'stamp.goal.save', { count: 2, prize: '완주 텀블러' });
+  assert.equal(goal.status, 200, JSON.stringify(goal.json));
+  assert.deepEqual(goal.json.stampGoal, { count: 2, prize: '완주 텀블러' });
+  const staffGoal = await operatorCommand(event.id, 'stamp.goal.save', { count: 1, prize: 'x' }, { actor: 'staff' });
+  assert.equal(staffGoal.status, 403, 'field staff cannot change the goal');
+
+  const first = await operatorCommand(event.id, 'booth.visit', { boothId: event.boothId, ticket: person.ticket });
+  assert.equal(first.status, 201, JSON.stringify(first.json));
+  assert.deepEqual(first.json.stampGoal, { reached: false, stamped: 1, count: 2 });
+  const projected = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace;
+  assert.deepEqual(projected.stampGoal, { count: 2, prize: '완주 텀블러' }, 'every stamp tab sees the goal');
+
+  const done = await operatorCommand(event.id, 'booth.visit', { boothId: second, ticket: person.ticket });
+  assert.equal(done.status, 201, JSON.stringify(done.json));
+  assert.equal(done.json.stampGoal.reached, true);
+  assert.equal(done.json.stampGoal.minted, true);
+  let state = await readWorkspace(event.id);
+  const prizes = state.rewards.filter((reward) => reward.participantId === person.id);
+  assert.equal(prizes.length, 1, 'one prize per person');
+  assert.deepEqual([prizes[0].name, prizes[0].status, prizes[0].method, prizes[0].source.kind], ['완주 텀블러', 'READY', 'ONSITE', 'stamp']);
+
+  // The same command replays its receipt; it never mints again.
+  const replay = await operatorCommand(event.id, 'booth.visit', { boothId: second, ticket: person.ticket }, { id: done.json.visitId });
+  assert.equal(replay.status, 200, JSON.stringify(replay.json));
+  const crossed = await operatorCommand(event.id, 'booth.visit', { boothId: second, ticket: person.ticket }, { id: first.json.visitId });
+  assert.equal(crossed.status, 409, 'another booth under the same command id is refused');
+  assert.equal((await readWorkspace(event.id)).rewards.filter((reward) => reward.participantId === person.id).length, 1);
+
+  // Correct the second stamp: reason required, staff cannot, stock returns, the unclaimed prize is cancelled.
+  assert.equal((await operatorCommand(event.id, 'booth.visit-correct', { visitId: done.json.visitId })).json.field, 'reason');
+  assert.equal((await operatorCommand(event.id, 'booth.visit-correct', { visitId: done.json.visitId, reason: '다른 사람 티켓' }, { actor: 'staff' })).status, 403);
+  const corrected = await operatorCommand(event.id, 'booth.visit-correct', { visitId: done.json.visitId, reason: '다른 사람 티켓' });
+  assert.equal(corrected.status, 200, JSON.stringify(corrected.json));
+  assert.equal(corrected.json.rewardCancelled, true);
+  state = await readWorkspace(event.id);
+  const visit = state.visits.find((row) => row.id === done.json.visitId);
+  assert.equal(visit.corrected, true, 'kept, marked corrected');
+  assert.equal(visit.correction.reason, '다른 사람 티켓');
+  assert.equal(state.booths.find((booth) => booth.id === second).used, 0, 'stock comes back');
+  assert.equal(state.rewards.find((reward) => reward.id === `stampgoal-${person.id}`).status, 'CANCELLED');
+  assert.equal((await operatorCommand(event.id, 'booth.visit-correct', { visitId: done.json.visitId, reason: '다시' })).json.code, 'VISIT_ALREADY_CORRECTED');
+  const own = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}/ticket`, { headers: { authorization: `Bearer ${person.ticket}` } })).json.workspace;
+  assert.equal(own.visits.length, 1, 'the attendee no longer counts the corrected stamp');
+
+  // The corrected stamp no longer uses the booth limit: the real visit counts and re-earns the prize.
+  const again = await operatorCommand(event.id, 'booth.visit', { boothId: second, ticket: person.ticket });
+  assert.equal(again.status, 201, JSON.stringify(again.json));
+  assert.equal(again.json.stampGoal.minted, true);
+  state = await readWorkspace(event.id);
+  assert.equal(state.rewards.filter((reward) => reward.participantId === person.id).length, 1);
+  assert.equal(state.rewards.find((reward) => reward.id === `stampgoal-${person.id}`).status, 'READY');
+
+  // Clearing the prize removes the goal.
+  const cleared = await operatorCommand(event.id, 'stamp.goal.save', { prize: '' });
+  assert.equal(cleared.json.stampGoal, null);
+  assert.equal(Object.hasOwn(await readWorkspace(event.id), 'stampGoal'), false);
+});
+
+// Review follow-ups: a manager's own 경품 취소 is never undone by a later stamp;
+// a goal saved mid-event pays out to people who already meet it; a received
+// prize whose goal a correction broke cannot be made claimable again.
+test('stamp goal edge cases: manual cancel sticks, mid-event goal backfills, broken goal is not re-claimable', async () => {
+  const done = makeParticipant('stamp-edge', '먼저 완주', { inside: true, everIn: true });
+  const other = makeParticipant('stamp-edge', '나중 참가', { inside: true, everIn: true });
+  const event = await createFixture({ features: ['stamp', 'reward'], participants: [done, other] });
+  const saved = await readWorkspace(event.id);
+  const second = `booth-edge-${crypto.randomUUID()}`;
+  saved.booths.push({ ...saved.booths[0], id: second, name: '두 번째 부스', used: 0 });
+  await writeWorkspace(event.id, saved);
+  for (const booth of [event.boothId, second]) {
+    assert.equal((await operatorCommand(event.id, 'booth.visit', { boothId: booth, ticket: done.ticket })).status, 201);
+  }
+  // No goal yet: nothing minted. Setting it now backfills the person who already qualifies.
+  assert.equal(((await readWorkspace(event.id)).rewards || []).length, 0);
+  const goal = await operatorCommand(event.id, 'stamp.goal.save', { count: 2, prize: '완주 배지' });
+  assert.equal(goal.json.minted, 1, JSON.stringify(goal.json));
+  let reward = (await readWorkspace(event.id)).rewards.find((row) => row.id === `stampgoal-${done.id}`);
+  assert.deepEqual([reward.status, reward.name], ['READY', '완주 배지']);
+
+  // A manager cancels it on purpose; a later stamp by the same person does not bring it back.
+  assert.equal((await operatorCommand(event.id, 'reward.cancel', { id: reward.id })).status, 200);
+  const third = `booth-edge3-${crypto.randomUUID()}`;
+  const ws = await readWorkspace(event.id);
+  ws.booths.push({ ...ws.booths[0], id: third, name: '세 번째 부스', used: 0 });
+  await writeWorkspace(event.id, ws);
+  const extra = await operatorCommand(event.id, 'booth.visit', { boothId: third, ticket: done.ticket });
+  assert.equal(extra.status, 201);
+  assert.equal(extra.json.stampGoal.minted, false);
+  assert.equal((await readWorkspace(event.id)).rewards.find((row) => row.id === reward.id).status, 'CANCELLED', 'a manual cancel sticks');
+
+  // The other person completes, receives the prize, then a correction breaks the goal: unreceive cancels it.
+  const visits = [];
+  for (const booth of [event.boothId, second]) visits.push((await operatorCommand(event.id, 'booth.visit', { boothId: booth, ticket: other.ticket })).json);
+  assert.equal(visits[1].stampGoal.minted, true);
+  const otherReward = `stampgoal-${other.id}`;
+  assert.equal((await operatorCommand(event.id, 'reward.fulfill', { id: otherReward })).status, 200);
+  const corrected = await operatorCommand(event.id, 'booth.visit-correct', { visitId: visits[1].visitId, reason: '중복 스캔' });
+  assert.equal(corrected.json.rewardReceived, true, 'the operator is told it was already handed over');
+  const undone = await operatorCommand(event.id, 'reward.unreceive', { id: otherReward, reason: '현장 회수' });
+  assert.equal(undone.status, 200, JSON.stringify(undone.json));
+  assert.equal(undone.json.reward.status, 'CANCELLED', 'a prize whose goal broke is not claimable again');
+
+  // The goal is public only while both stamp and reward are on.
+  const projected = async () => (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace;
+  assert.ok((await projected()).stampGoal);
+  await harness.database.query(`UPDATE events SET payload = jsonb_set(payload, '{features}', '["stamp"]'::jsonb) WHERE id = $1`, [event.id]);
+  assert.equal(Object.hasOwn(await projected(), 'stampGoal'), false, 'no prize to promise without the reward feature');
+});

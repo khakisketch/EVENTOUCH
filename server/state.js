@@ -1172,6 +1172,7 @@ function createState(database, { env = process.env } = {}) {
           })) : [];
           projected.visits = boothIds.size ? array(workspace.visits).filter((visit) => boothIds.has(String(visit.boothId))).map((visit) => ({
             id: String(visit.id || ''), boothId: String(visit.boothId || ''), participantId: String(visit.participantId || ''), at: String(visit.at || ''),
+            ...(visit.corrected === true ? { corrected: true } : {}),
           })) : [];
           workspaces[String(row.id)] = projected;
         } else {
@@ -1687,6 +1688,7 @@ function createState(database, { env = process.env } = {}) {
         })) : [];
         projected.visits = boothIds.size ? array(workspace.visits).filter((visit) => boothIds.has(String(visit.boothId))).map((visit) => ({
           id: String(visit.id || ''), boothId: String(visit.boothId || ''), participantId: String(visit.participantId || ''), at: String(visit.at || ''),
+          ...(visit.corrected === true ? { corrected: true } : {}),
         })) : [];
         projectedWorkspace = projected;
       } else {

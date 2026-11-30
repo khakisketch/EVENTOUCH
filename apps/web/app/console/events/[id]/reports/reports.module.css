@@ -379,6 +379,14 @@
   margin: 0;
 }
 
+.reportOutcome {
+  margin: var(--s1) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 .reportEmpty,
 .reportUnavailable {
   color: var(--muted);

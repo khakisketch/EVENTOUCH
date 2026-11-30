@@ -85,6 +85,7 @@ function sameDefinition(old, next) {
     const type = String(source.type || '');
     return [type, String(source.title || ''),
       type === 'poll' ? list(source.options) : null,
+      type === 'poll' ? source.resultsAfterClose === true : null,
       type === 'quiz' ? String(source.answer || '') : null,
       type === 'survey' ? list(source.questions) : null];
   };
@@ -128,13 +129,18 @@ function saveModule(ctx, input) {
     questions,
     published: old ? old.published === true : false,
     revealed: old ? old.revealed === true : false,
+    // Poll only, per program: hide the tally from phones and the venue board
+    // until the poll closes. Off by default (live results, the common format).
+    ...(type === 'poll' && input.resultsAfterClose === true ? { resultsAfterClose: true } : {}),
   };
   const previousVersion = contentVersion(old);
   const changed = !old || !sameDefinition(old, module);
   if (changed && previousVersion >= Number.MAX_SAFE_INTEGER) throw ctx.fail(409, '콘텐츠 버전을 갱신할 수 없습니다. 운영자에게 문의하세요');
   module.contentVersion = previousVersion + (changed ? 1 : 0);
-  if (old) Object.assign(old, module);
-  else ctx.workspace.modules.push(module);
+  if (old) {
+    Object.assign(old, module);
+    if (module.resultsAfterClose !== true) delete old.resultsAfterClose;
+  } else ctx.workspace.modules.push(module);
   return { status: old ? 200 : 201, body: { module } };
 }
 
@@ -283,7 +289,8 @@ function manageQuestion(ctx, input) {
     throw ctx.fail(409, '질문이 변경되었습니다. 새로고침한 뒤 다시 검토하세요');
   }
   const answer = ctx.clean(input.answer, 500);
-  if (input.approved === true && !answer) throw ctx.fail(400, '답변을 입력한 뒤 공개하세요', 'answer');
+  // An answer is optional: the speaker often answers on stage, so a question
+  // can go public (and on the venue board) with no written answer.
   question.answer = answer;
   question.approved = input.approved === true;
   return { body: { question } };

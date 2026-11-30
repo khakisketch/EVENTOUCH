@@ -1024,6 +1024,13 @@ export function confirmsOperationsCommand(command: string, payload: unknown, val
   }
   if (command === "staff.unassign") return result.ok === true && typeof input.id === "string";
   if (command === "booth.mode") return result.stampMode === input.mode && input.acknowledge === true;
+  if (command === "stamp.goal.save") {
+    const prize = typeof input.prize === "string" ? input.prize.trim() : "";
+    if (!prize) return result.stampGoal === null;
+    const goal = asRecord(result.stampGoal);
+    return Boolean(goal && goal.prize === prize.slice(0, 80) && goal.count === Number(input.count));
+  }
+  if (command === "booth.visit-correct") return typeof input.visitId === "string" && result.visitId === input.visitId;
   if (command === "booth.mode-reviewed") return result.stampMode === input.mode && result.previousMode === input.expectedMode && input.acknowledge === true;
   if (["booth.map.save", "booth.map.publish", "booth.map.unpublish"].includes(command)) {
     const map = asRecord(result.boothMap);
@@ -1065,6 +1072,7 @@ export function confirmsModuleSave(payload: unknown, value: unknown): boolean {
     const expected = (input[key] as unknown[]).map((item) => typeof item === "string" ? item.trim().slice(0, 200) : "").filter(Boolean);
     if (JSON.stringify(module[key]) !== JSON.stringify(expected)) return false;
   }
+  if (Object.hasOwn(input, "resultsAfterClose") && (module.resultsAfterClose === true) !== (input.resultsAfterClose === true)) return false;
   return !Object.hasOwn(input, "answer") || (typeof input.answer === "string" && module.answer === input.answer.trim());
 }
 
@@ -1143,7 +1151,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
     if (typeof body !== "string") return false;
     try { return confirmsEvidenceCommand(pointer.command, pointer.commandId, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
-  if (["desk.save", "desk.set-open", "booth.save", "booth.mode", "booth.mode-reviewed", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign"].includes(pointer.command)) {
+  if (["desk.save", "desk.set-open", "booth.save", "booth.mode", "booth.mode-reviewed", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsOperationsCommand(pointer.command, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
@@ -1173,7 +1181,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
   if (pointer.command === "participant.update") return false;
   // The reward desk keeps its pointer until it has refreshed the current
   // list. A plausible or incomplete response alone must not release a lock.
-  if (["reward.fulfill", "reward.cancel"].includes(pointer.command)) return false;
+  if (["reward.fulfill", "reward.cancel", "reward.unreceive"].includes(pointer.command)) return false;
   if (["attendee.page.save", "attendee.page.publish", "attendee.page.publish-reviewed"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     // Publishing carries only a version; the editor owns the submitted

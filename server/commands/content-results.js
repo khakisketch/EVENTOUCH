@@ -30,6 +30,7 @@ const COMMANDS = new Set([
   'reward.assign',
   'reward.fulfill',
   'reward.cancel',
+  'reward.unreceive',
   'report.create',
   'report.update',
   'report.publish',
@@ -881,6 +882,23 @@ function fulfillReward(ctx, input) {
   return { body: { reward: { ...reward } } };
 }
 
+// Undo a handoff marked by mistake (wrong person or prize). Manager-only by
+// permission scope, a reason is required, and the earlier claim is kept in
+// history rather than erased; the prize goes back to 지급 대기.
+function unreceiveReward(ctx, input) {
+  requireFeature(ctx, 'reward');
+  const reward = list(ctx.workspace.rewards).find((item) => item && item.id === ctx.clean(input.id, 120));
+  if (!reward) throw ctx.fail(404, '경품을 찾을 수 없습니다');
+  if (reward.status !== 'RECEIVED') throw ctx.fail(409, '수령 완료된 경품만 수령을 취소할 수 있습니다', undefined, 'REWARD_NOT_RECEIVED');
+  const reason = requireText(ctx, input.reason, '취소 사유', 200, 'reason');
+  if (!Array.isArray(reward.history)) reward.history = [];
+  reward.history.push({ kind: 'unreceive', at: ctx.now, actor: ctx.actor.id, reason, claim: reward.claim || null });
+  // A stamp prize whose goal a correction broke is not claimable again.
+  reward.status = reward.goalInvalidated === true ? 'CANCELLED' : 'READY';
+  reward.claim = null;
+  return { body: { reward: { ...reward } } };
+}
+
 function cancelReward(ctx, input) {
   requireFeature(ctx, 'reward');
   const reward = list(ctx.workspace.rewards).find((item) => item.id === ctx.clean(input.id, 120));
@@ -897,6 +915,25 @@ function guardReportSources(ctx) {
   const labels = { venue: '행사 장소', participants: '참가자', checks: '입장 기록', responses: '응답', modules: '참여 콘텐츠', groups: '참가자 그룹', booths: '부스', questions: '질문', photos: '사진', survey: '설문 응답', draw: '추첨' };
   const missing = Object.keys(labels).find((key) => !available[key]);
   if (missing) throw ctx.fail(409, `${labels[missing]} 자료를 확인할 수 없어 보고서를 만들 수 없습니다. 조직 관리자에게 문의하세요.`, undefined, 'REPORT_SOURCE_UNAVAILABLE');
+}
+
+// What a program decided, for the client report: a poll's per-option tally and
+// a quiz's correct count (manual grade first, else exact match with the stored
+// answer, the same rule as the programs screen). Aggregates only, no names.
+function programOutcome(module, responses) {
+  const own = responses.filter((response) => response && response.moduleId === module.id);
+  if (module.type === 'poll') {
+    return { results: list(module.options).map((option) => ({
+      option: String(option), count: own.filter((response) => response.answer === option).length,
+    })) };
+  }
+  if (module.type === 'quiz') {
+    const answer = String(module.answer || '').trim();
+    const correct = own.filter((response) => response.manualGrade === 'CORRECT' ||
+      (response.manualGrade !== 'INCORRECT' && answer && String(response.answer || '').trim() === answer)).length;
+    return { correct };
+  }
+  return {};
 }
 
 async function reportSnapshot(ctx) {
@@ -977,6 +1014,7 @@ async function reportSnapshot(ctx) {
         : module.type === 'draw'
           ? list(module.drawHistory).reduce((sum, result) => sum + list(result.winners).length, 0)
           : responses.filter((response) => response.moduleId === module.id).length,
+      ...programOutcome(module, responses),
     })),
     survey,
     photos: list(ctx.workspace.photos)
@@ -1138,6 +1176,7 @@ async function apply(ctx) {
     case 'reward.assign': return assignReward(ctx, ctx.input);
     case 'reward.fulfill': return fulfillReward(ctx, ctx.input);
     case 'reward.cancel': return cancelReward(ctx, ctx.input);
+    case 'reward.unreceive': return unreceiveReward(ctx, ctx.input);
     case 'report.create': return createReport(ctx, ctx.input);
     case 'report.update': return updateReport(ctx, ctx.input);
     case 'report.publish': return publishReport(ctx, ctx.input);

@@ -12,9 +12,9 @@ const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
 
 test("a prize payout asks before an irreversible step", () => {
   const rewards = read("console/events/[id]/rewards/RewardsWorkspace.tsx");
-  // The server refuses a cancel once the prize is received, so the single
-  // irreversible action must confirm like its neighbour does.
-  assert.match(rewards, /처리한 뒤에는 취소할 수 없습니다/u);
+  // A received prize can no longer be cancelled; since 2026-11-30 a manager can
+  // undo the handoff with a reason, and the payout confirm says so before it runs.
+  assert.match(rewards, /잘못 처리했다면 상세에서 사유를 적고 수령을 취소할 수 있습니다/u);
   assert.match(rewards, /ConsoleConfirm/u);
   assert.doesNotMatch(rewards, /window\.confirm/u);
 });
