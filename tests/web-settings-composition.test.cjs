@@ -150,18 +150,21 @@ test('a finished event leads with the report and folds the intake and feature se
   // 2026-12-01: at ENDED the page was 3311px on a 390px phone and had no report action
   // on the first screen. The wrap-up comes first; the two work panels fold behind one
   // summary. Other stages render exactly as before (the fold stays open, no summary).
-  assert.match(workspace, /const ended = currentStage === "ENDED";/u);
+  assert.match(workspace, /const endedPublishBlocked = currentStage === "ENDED";\n  const ended = endedPublishBlocked;/u, 'one stage predicate, two names for the two readings');
   assert.match(workspace, /data-work-fold=""/u, 'the work panels sit in one disclosure');
-  assert.match(workspace, /open=\{!ended \|\| workFoldOpen\}/u, 'every other stage keeps the panels open');
+  assert.match(workspace, /open=\{!ended \|\| workFoldOpen \|\| stillNeedsIntakeClose\}/u, 'every other stage keeps the panels open, and so does a finished event whose intake is still open');
   assert.match(workspace, /onToggle=\{\(event\) => \{ if \(ended\) setWorkFoldOpen\(event\.currentTarget\.open\); \}\}/u, 'the fold is controllable from the keyboard');
   assert.match(workspace, /ended\s*\n\s*\? <summary className=\{styles\.workFoldSummary\}>접수와 운영 기능 설정<\/summary>/u, 'only a finished event shows the summary');
   assert.match(workspace, /: <summary hidden \/>\}/u, 'other stages get a hidden summary so no browser default marker appears');
   assert.match(workspace, /className=\{styles\.wrapUp\}[^>]*aria-labelledby="settings-wrapup"/u);
   assert.match(workspace, /href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/reports`\}>결과 보고서 만들기</u, 'the wrap-up links to the report');
   // A deep link or the table of contents must open the fold first, or the scroll lands on nothing.
-  assert.match(workspace, /const reveal = section === "intake" \|\| section === "features";/u);
-  assert.match(workspace, /if \(reveal\) setWorkFoldOpen\(true\);/u);
-  assert.match(workspace, /if \(reveal\) requestAnimationFrame\(move\);/u, 'the closed details is display:none, so the scroll waits one frame');
+  // The DOM is opened in the same tick: a state update plus rAF can lose that race.
+  assert.match(workspace, /const fold = element\?\.closest\("details\[data-work-fold\]"\) as HTMLDetailsElement \| null;/u);
+  assert.match(workspace, /if \(fold && !fold\.open\) fold\.open = true;/u);
+  assert.doesNotMatch(workspace, /requestAnimationFrame\(move\)/u, 'no frame is needed once the DOM is opened directly');
+  // 보관 전제조건: 접수가 열려 있으면 접수 닫기 버튼이 접힌 구역에 숨지 않는다.
+  assert.match(workspace, /const stillNeedsIntakeClose = ended && state\.registrationOpen;/u);
   assert.match(css, /\.wrapUp \{[^}]*border-radius: var\(--r-card\)/su);
   assert.match(css, /\.workFoldSummary \{[^}]*min-height: 44px/su, 'the summary is touch-sized');
   assert.match(css, /\.workFoldSummary:focus-visible \{[^}]*outline: 3px solid var\(--focus\)/su);

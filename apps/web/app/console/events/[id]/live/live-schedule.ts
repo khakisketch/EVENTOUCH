@@ -168,15 +168,14 @@ export function drawCountIssue(raw: string, received: number): string | null {
 }
 
 /**
- * A stored output that names a published quiz is only a pointer. The venue screen
- * draws the quiz while it takes responses (problem) or once it is revealed
- * (answer); a closed, unrevealed quiz leaves the screen on its rotation.
+ * A stored output that names a quiz is only a pointer. The venue screen draws the
+ * quiz while it takes responses (problem) or once it is revealed (answer). A closed,
+ * unrevealed, or unpublished quiz draws nothing, so the screen keeps its rotation.
  */
 export function quizRotates(display: LiveDisplay, options: LiveDisplayOptions): boolean {
   if (display.type !== "quiz") return false;
   const quiz = options.modules.find((module) => module.id === display.moduleId && module.type === "quiz");
   if (!quiz) return false;
-  // 미게시 퀴즈는 행사장 화면에 나가지 않으므로 순환으로 본다(2026-12-01).
   if (!quiz.published) return true;
   return quiz.enabled !== false && !quiz.revealed && quiz.status !== "OPEN";
 }

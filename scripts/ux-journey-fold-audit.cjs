@@ -157,8 +157,22 @@ const SCENARIOS = [
     ready: (page) => consoleReady(page, 'settings'),
     targets: [
       // 계획 2.5: ENDED 설정 첫 화면에 "보고서로 가는 행동". 2026-12-01에 들어와 게이트로 건다.
-      { name: '보고서로 가는 행동', expect: 'first-screen', locator: (page) => page.getByRole('link', { name: /보고서/ }).first() },
+      // 콘솔 레일에도 '결과 보고서' 링크가 있어 화면 안 마무리 구역으로 좁힌다.
+      { name: '보고서로 가는 행동', expect: 'first-screen', locator: (page) => page.locator('section[aria-labelledby="settings-wrapup"]').getByRole('link', { name: '결과 보고서 만들기', exact: true }) },
       { name: '설정 첫 구역', locator: (page) => page.locator('[data-console-page="settings"] section').first() },
+    ],
+  },
+  {
+    id: 'settings-ended-wide',
+    role: 'manager',
+    stage: 'ENDED',
+    viewport: { width: 1280, height: 900 },
+    label: '행사 설정 1280×900 (종료)',
+    path: ({ eventId }) => `/console/events/${eventId}/settings`,
+    ready: (page) => consoleReady(page, 'settings'),
+    targets: [
+      { name: '보고서로 가는 행동', expect: 'first-screen', locator: (page) => page.locator('section[aria-labelledby="settings-wrapup"]').getByRole('link', { name: '결과 보고서 만들기', exact: true }) },
+      { name: '접힌 설정 요약', locator: (page) => page.locator('[data-work-fold] > summary') },
     ],
   },
   {
@@ -409,6 +423,11 @@ async function main() {
 
   const scenarios = SCENARIOS.filter((scenario) => !SCENARIO_FILTER || scenario.id.includes(SCENARIO_FILTER));
   if (!scenarios.length) throw new Error(`no scenario matches ${SCENARIO_FILTER}`);
+  if (process.env.EVENTOUCH_FOLD_SELFTEST === '1') {
+    // 게이트 자체가 실패를 실패로 만드는지 확인하는 자체 검사. 없는 요소를 first-screen으로
+    // 요구하므로 target 모드는 반드시 exit 1이어야 한다(거짓 통과 감시).
+    scenarios[0].targets = [...scenarios[0].targets, { name: '자체 검사(항상 없음)', expect: 'first-screen', locator: (page) => page.locator('[data-selftest-missing]') }];
+  }
 
   const results = [];
   const failures = [];

@@ -404,6 +404,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // 종료된 행사에서는 마무리(보고서)가 먼저이고 접수·기능 설정은 접어 둔다. 접힌 구역을
   // 가리키는 딥링크·목차 이동은 scrollToSection이 먼저 펼친다(아래 해시 동기화가 같은 길을 쓴다).
   const [workFoldOpen, setWorkFoldOpen] = useState(false);
+  // 같은 해시를 상태 갱신마다 다시 적용하면, 운영자가 접은 구역을 저장할 때마다 다시 연다.
+  const appliedHashRef = useRef("");
   const [notice, setNotice] = useState<string | null>(null);
   const [showTicketReview, setShowTicketReview] = useState(false);
   const [showScheduleReview, setShowScheduleReview] = useState(false);
@@ -419,19 +421,15 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // 스크롤 대신 드로어를 연다.
   const scrollToSection = useCallback((section: SettingsAnchorId) => {
     if (section === "basics") { setBasicsOpen(true); return; }
-    // 접힌 구역으로 이동할 때는 먼저 펼친다. 닫힌 details 안은 display:none이라
-    // 같은 틱에 재면 위치가 0이므로, 펼친 다음 프레임에 스크롤한다.
-    const reveal = section === "intake" || section === "features";
-    if (reveal) setWorkFoldOpen(true);
-    const move = () => {
-      const element = document.getElementById(SECTION_ANCHORS[section]);
-      if (element) {
-        element.scrollIntoView({ block: "start" });
-        flashSection(section);
-      }
-    };
-    if (reveal) requestAnimationFrame(move);
-    else move();
+    const element = document.getElementById(SECTION_ANCHORS[section]);
+    // 닫힌 details 안은 display:none이라 재기 전에 펼쳐야 한다. 상태 갱신은 다음 렌더에나
+    // 반영되므로 DOM을 같은 틱에 열고(React가 onToggle로 상태를 맞춘다), 곧바로 스크롤한다.
+    const fold = element?.closest("details[data-work-fold]") as HTMLDetailsElement | null;
+    if (fold && !fold.open) fold.open = true;
+    if (element) {
+      element.scrollIntoView({ block: "start" });
+      flashSection(section);
+    }
   }, []);
 
   // 저장 실패가 가리킨 구역으로 이동한다. consentText는 접수 구역으로,
@@ -874,6 +872,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       const section = sectionFromHash(window.location.hash);
       if (!section) return;
       if (section === "basics") { setBasicsOpen(true); return; }
+      if (appliedHashRef.current === window.location.hash) return;
+      appliedHashRef.current = window.location.hash;
       scrollToSection(section);
     };
     applyHash();
@@ -1427,8 +1427,12 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // publishForm): the button stays visible for layout stability but cannot
   // be pressed, with the reason inline. form.close stays available so the
   // archive precondition can still be met from ENDED.
+  // 양식 게시는 종료된 행사에서 서버가 거부한다. 화면 이름은 그 사실을 그대로 쓴다.
   const endedPublishBlocked = currentStage === "ENDED";
-  const ended = currentStage === "ENDED";
+  const ended = endedPublishBlocked;
+  // 보관하려면 접수를 먼저 닫아야 한다. 그 버튼이 접힌 구역에 숨지 않도록, 접수가 열려
+  // 있는 동안은 펼쳐 둔다(단계 전환 직후 마감 업무가 사라지지 않게).
+  const stillNeedsIntakeClose = ended && state.registrationOpen;
   // 기획 단계에서는 양식을 게시해도 공개 접수가 열리지 않는다(접수 플래그만 켜지고
   // 운영 준비로 바뀌면 열린다). 그래서 띠·목차·버튼이 "접수 중"이라 말하지 않는다.
   const intakeWaiting = currentStage === "DRAFT" && state.registrationOpen;
@@ -2041,7 +2045,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       <details
         className={styles.workFold}
         data-work-fold=""
-        open={!ended || workFoldOpen}
+        aria-label={ended ? "접수와 운영 기능 설정" : undefined}
+        open={!ended || workFoldOpen || stillNeedsIntakeClose}
         onToggle={(event) => { if (ended) setWorkFoldOpen(event.currentTarget.open); }}
       >
       {/* summary가 없으면 브라우저가 기본 삼각형을 그려 다른 단계의 화면이 바뀐다. */}
@@ -2266,12 +2271,12 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             </ProductButton>
             {!state.registrationOpen ? (
               <p role="status" className={styles.help}>
-                {endedPublishBlocked
+                {ended
                   ? "접수가 닫혀 있습니다."
                   : "접수가 닫혀 있습니다. 다시 열려면 양식을 게시하세요."}
               </p>
             ) : null}
-            {endedPublishBlocked ? (
+            {ended ? (
               <p className={styles.help} role="note">{endedPublishReason}</p>
             ) : null}
             {intakeDirty ? (

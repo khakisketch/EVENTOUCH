@@ -213,5 +213,5 @@ test('a menu that needs a ticket never sits above one the attendee can use', () 
   assert.doesNotMatch(landing, /ticketNote/u, 'the old per-page lock sentence is replaced by that heading');
   // 타일 구성에서 열린 메뉴가 하나도 없어도 "내 신청 정보" 타일은 남는다.
   assert.match(landing, /shape === "tile" && showLinks && !groups\.length/u, 'the application tile survives an empty open-menu list');
-  assert.match(read('app/event/[slug]/home/home-layouts.module.css'), /\[data-locked-menus\] :global\(svg\) \{ opacity: 0\.75; \}/u);
+  assert.match(read('app/event/[slug]/home/home-layouts.module.css'), /\[data-locked-menus\] \.row::after \{ opacity: 0\.5; \}/u, 'the quiet list keeps only its chevron muted');
 });
