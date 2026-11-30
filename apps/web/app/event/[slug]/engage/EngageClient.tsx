@@ -8,7 +8,7 @@ import ProductLink from "../../../ui/ProductLink";
 import ProductButton from "../../../ui/ProductButton";
 import { fetchWithDeadline, withRequestDeadline } from "../../../../lib/request-deadline";
 import styles from "./engage.module.css";
-import { normalizeHomeStyle, readableInk } from "../../../../lib/attendee-home";
+import { normalizeHomeStyle } from "../../../../lib/attendee-home";
 import EventBanner from "../EventBanner";
 import AttendeeIcon, { type AttendeeIconName } from "../AttendeeIcons";
 import AttendeeSurface from "../ui/AttendeeSurface";

@@ -16,7 +16,6 @@ import { homeSurfaceStyle } from "../../../../lib/home-surface";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeStateMessage from "../ui/AttendeeStateMessage";
 import BottomAction from "../ui/BottomAction";
-import AttendeeIcon from "../ui/AttendeeIcon";
 import { attendeeLook } from "../../../../lib/attendee-look";
 import { readAttendeeTheme } from "../event-theme";
 import { normalizeHomeMenus, type HomeMenus, type HomeProgram } from "../../../../lib/attendee-home-menus";
@@ -171,10 +170,6 @@ type LoadState =
       homeMenus: HomeMenus;
       programs: HomeProgram[];
       photos: HomePhoto[];
-      eventDate: string;
-      eventTime: string;
-      ticketStatus: string;
-      ticketName: string;
       hasTicket: boolean;
       ticketToken: string;
       notices: Notice[];
@@ -627,10 +622,6 @@ export default function HomeShell({ slug }: { slug: string }) {
               homeMenus,
               programs,
               photos,
-              eventDate: event.date,
-              eventTime: `${event.start} ~ ${event.end}`,
-              ticketStatus: "",
-              ticketName: "",
               hasTicket: false,
               ticketToken: "",
               notices,
@@ -848,10 +839,6 @@ export default function HomeShell({ slug }: { slug: string }) {
             homeMenus,
             programs,
             photos,
-            eventDate: event.date,
-            eventTime: `${event.start} ~ ${event.end}`,
-            ticketStatus: text(ticketData.participant.status) || "APPROVED",
-            ticketName: text(ticketData.participant.name),
             hasTicket: true,
             ticketToken: resolvedTicket,
             notices,

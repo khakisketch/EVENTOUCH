@@ -158,7 +158,7 @@ export default function AttendeeHomeLanding({
       ) : (
         // Console preview only (a public page with no photos reads as the tile home).
         <ul className={L.feedList}>
-          <li className={`${L.feedCard} ${L.feedEmpty}`}>
+          <li className={L.feedCard}>
             <span className={L.feedEmptyArt} aria-hidden="true" />
             <p className={L.feedCaption}>승인된 참가자 사진이 여기에 표시됩니다<small>사진을 승인하면 최근 사진부터 보여요</small></p>
           </li>
