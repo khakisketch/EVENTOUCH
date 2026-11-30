@@ -46,6 +46,15 @@ test('commandIdForKey keeps one id per form key until the caller settles it', ()
   assert.notEqual(commandIdForKey(ids, 'poll:a'), first, 'a settled write mints a new id for the next attempt');
 });
 
+test('the shared receipt hook keeps one id map per screen and updates the ref before state', () => {
+  // The deadline tests wrap lib/command-id by hand, so pin the hook's own lines here.
+  const hook = read('lib/use-guest-receipts.ts');
+  assert.match(hook, /const commandIdsRef = useRef<Record<string, string>>\(\{\}\);/u, 'the id map is made once per mounted screen, never per call');
+  assert.match(hook, /commandIdForKey\(commandIdsRef\.current, key\), \[\]\)/u, 'commandIdFor reads the same map every screen deletes from, with a stable identity');
+  assert.match(hook, /receiptsRef\.current = items;\s*setReceipts\(items\);/u, 'a read right after remember or forget sees the new list');
+  assert.match(hook, /\}, \[slug\]\);/u, 'the storage key follows the slug of the render that made the call');
+});
+
 function sessionStorageWorld(behavior = {}) {
   const map = new Map();
   const storage = {
