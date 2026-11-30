@@ -407,9 +407,12 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // 접수를 닫는 순간 판이 접히면 누른 버튼의 포커스와 "접수를 닫았습니다" 줄이 함께 사라진다.
   // 한 번 필요해진 판은 운영자가 직접 접을 때까지 펼쳐 둔다(직접 접으면 onToggle이 이긴다).
   // 이 훅은 조기 return보다 위에 있어야 한다(로딩/실패 렌더와 훅 순서가 같아야 함).
+  const intakeFoldLatchRef = useRef(false);
   useEffect(() => {
     if (state.kind !== "ready") return;
     if (state.stage.toUpperCase() !== "ENDED" || !state.registrationOpen) return;
+    if (intakeFoldLatchRef.current) return;
+    intakeFoldLatchRef.current = true;
     setWorkFoldOpen(true);
   }, [state]);
   // 같은 해시를 상태 갱신마다 다시 적용하면, 운영자가 접은 구역을 저장할 때마다 다시 연다.

@@ -166,7 +166,7 @@ test('a finished event leads with the report and folds the intake and feature se
   // 보관 전제조건: 접수가 열려 있으면 접수 닫기 버튼이 접힌 구역에 숨지 않는다.
   assert.match(workspace, /const stillNeedsIntakeClose = ended && state\.registrationOpen;/u);
   // 접수를 닫는 순간 판이 접히면 누른 버튼의 포커스와 결과 줄이 사라진다. 한 번 열린 판은 남는다.
-  assert.match(workspace, /if \(state\.stage\.toUpperCase\(\) !== "ENDED" \|\| !state\.registrationOpen\) return;\n\s*setWorkFoldOpen\(true\);/u);
+  assert.match(workspace, /if \(state\.stage\.toUpperCase\(\) !== "ENDED" \|\| !state\.registrationOpen\) return;\n\s*if \(intakeFoldLatchRef\.current\) return;\n\s*intakeFoldLatchRef\.current = true;\n\s*setWorkFoldOpen\(true\);/u);
   // 그 훅은 조기 return보다 위에 있어야 한다(로딩·실패 렌더와 훅 순서가 같아야 함).
   const hookAt = workspace.indexOf("if (state.stage.toUpperCase() !== \"ENDED\"");
   const earlyReturnAt = workspace.indexOf('if (state.kind === "loading" || (state.kind === "ready" && loadedSettingsEventRef.current !== eventId))');
