@@ -404,6 +404,14 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // 종료된 행사에서는 마무리(보고서)가 먼저이고 접수·기능 설정은 접어 둔다. 접힌 구역을
   // 가리키는 딥링크·목차 이동은 scrollToSection이 먼저 펼친다(아래 해시 동기화가 같은 길을 쓴다).
   const [workFoldOpen, setWorkFoldOpen] = useState(false);
+  // 접수를 닫는 순간 판이 접히면 누른 버튼의 포커스와 "접수를 닫았습니다" 줄이 함께 사라진다.
+  // 한 번 필요해진 판은 운영자가 직접 접을 때까지 펼쳐 둔다(직접 접으면 onToggle이 이긴다).
+  // 이 훅은 조기 return보다 위에 있어야 한다(로딩/실패 렌더와 훅 순서가 같아야 함).
+  useEffect(() => {
+    if (state.kind !== "ready") return;
+    if (state.stage.toUpperCase() !== "ENDED" || !state.registrationOpen) return;
+    setWorkFoldOpen(true);
+  }, [state]);
   // 같은 해시를 상태 갱신마다 다시 적용하면, 운영자가 접은 구역을 저장할 때마다 다시 연다.
   const appliedHashRef = useRef("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -872,8 +880,9 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       const section = sectionFromHash(window.location.hash);
       if (!section) return;
       if (section === "basics") { setBasicsOpen(true); return; }
-      if (appliedHashRef.current === window.location.hash) return;
-      appliedHashRef.current = window.location.hash;
+      const hashKey = `${eventId}${window.location.hash}`;
+      if (appliedHashRef.current === hashKey) return;
+      appliedHashRef.current = hashKey;
       scrollToSection(section);
     };
     applyHash();

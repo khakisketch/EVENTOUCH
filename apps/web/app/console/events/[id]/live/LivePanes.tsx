@@ -268,7 +268,16 @@ export function LiveStagePane(props: {
     if (!next || !scope(next)) return null;
     const module = "moduleId" in next ? model.modules.find((item) => item.id === next.moduleId) : undefined;
     const pinned = next.kind === "status" || next.kind === "reveal" ? next.pin : undefined;
-    if (pinned && !quizActionValid(next, module)) return <GuardGone onClose={() => props.onConfirm(null)} />;
+    if (pinned && !quizActionValid(next, module)) {
+      // 닫기는 원래 누르려던 확인 버튼이 사라진 뒤다. 무대로 돌아가 다음 할 일에 포커스를 둔다.
+      const closeGuard = () => {
+        props.onConfirm(null);
+        const pane = document.querySelector<HTMLElement>('[data-live-pane="stage"]');
+        const target = pane?.querySelector<HTMLElement>('select, button:not([disabled]), a[href]') ?? pane;
+        target?.focus?.();
+      };
+      return <GuardGone onClose={closeGuard} />;
+    }
     const current = pinned && module ? quizPin(module, model.display, screenOn, props.canDisplay) : null;
     const guard = pinned && current ? quizGuard(pinned, current, props.reread) : "ok";
     const note = guard === "ok" ? null : <p className={styles.guardNote} role="status">{GUARD_NOTE[guard]}</p>;

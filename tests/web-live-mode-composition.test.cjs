@@ -432,7 +432,8 @@ test('the live stage names what the screen really shows and keeps focus when a g
   const panes = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/live/LivePanes.tsx'), 'utf8');
   assert.match(panes, /function GuardGone\(\{ onClose \}: \{ onClose: \(\) => void \}\)/u);
   assert.match(panes, /closeRef\.current\?\.focus\(\)/u, 'the replacement notice moves focus to 닫기');
-  assert.match(panes, /return <GuardGone onClose=\{\(\) => props\.onConfirm\(null\)\} \/>;/u);
+  assert.match(panes, /return <GuardGone onClose=\{closeGuard\} \/>;/u);
+  assert.match(panes, /document\.querySelector<HTMLElement>\('\[data-live-pane="stage"\]'\)/u, 'closing hands focus back to the stage');
   assert.match(panes, /quizRotates\(model\.display, model\.displayOptions\) \? "지금 도는 자동 순환 대신 나갑니다"/u, 'a rotating pointer is not named as what is on air');
   assert.match(panes, /const active = document\.activeElement;[\s\S]{0,200}closeRef\.current\?\.focus\(\)/u, 'the notice never steals focus from someone already typing');
   assert.match(panes, /id="live-events-heading">무대 이벤트</u, 'the list includes the selected event, so it is not "다른"');
