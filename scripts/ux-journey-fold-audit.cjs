@@ -2,7 +2,11 @@
 
 // 역할별 여정의 "첫 화면" 계측기.
 //
-// 계획 `.omc/plans/2026-11-30-eventouch-ux-journeys.md` 4.2의 V(기하·적중) 판정을
+// 계약: 화면마다 "다음 행동"은 스크롤 없이 첫 화면에 있어야 하고, 그 행동은 표시·활성이며
+// 가려지지 않아야 한다. 아래 시나리오 목록이 그 계약의 현재 판본이다(화면·역할·뷰포트를
+// 바꾸면 목록도 바꾼다). 배경 판단은 계획 `.omc/plans/2026-11-30-eventouch-ux-journeys.md`
+// 4.2의 V(기하·적중) 판정을 따른다.
+//
 // 실제 렌더에서 잰다. 한 시나리오 = (역할 · 행사 단계 · 뷰포트 · 화면). 각 대상에 대해
 //   - present / visible / enabled(계획 4.2의 "표시·활성")
 //   - 첫 화면 안 여부(visualViewport offset 반영, 아래 여유 8px)
@@ -426,7 +430,10 @@ async function main() {
   if (process.env.EVENTOUCH_FOLD_SELFTEST === '1') {
     // 게이트 자체가 실패를 실패로 만드는지 확인하는 자체 검사. 없는 요소를 first-screen으로
     // 요구하므로 target 모드는 반드시 exit 1이어야 한다(거짓 통과 감시).
-    scenarios[0].targets = [...scenarios[0].targets, { name: '자체 검사(항상 없음)', expect: 'first-screen', locator: (page) => page.locator('[data-selftest-missing]') }];
+    scenarios[0].targets = [
+      ...scenarios[0].targets,
+      { name: '자체 검사(항상 없음)', expect: 'first-screen', locator: (page) => page.locator('[data-selftest-missing]') },
+    ];
   }
 
   const results = [];
