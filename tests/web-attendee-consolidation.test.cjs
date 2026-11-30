@@ -131,7 +131,14 @@ test('the four screens that copied the helpers import the shared ones and keep n
       assert.doesNotMatch(source, new RegExp(`^(?:function|const)\\s+${name}\\b`, 'mu'), `${file} keeps no top-level ${name}`);
     }
   }
-  assert.match(read('app/event/[slug]/home/HomeShell.tsx'), /from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/attendee-ticket-storage"/u);
+  // Home and 참여하기 reach the tab-ticket storage only through the shared intake; the ticket screen keeps its own recovery contract and imports the storage directly.
+  for (const file of ['app/event/[slug]/home/HomeShell.tsx', 'app/event/[slug]/engage/EngageClient.tsx']) {
+    const source = read(file);
+    assert.match(source, /from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/attendee-ticket-intake"/u, `${file} uses the shared ticket intake`);
+    assert.doesNotMatch(source, /lib\/attendee-ticket-(?:storage|identity)"/u, `${file} keeps no direct copy of the tab-ticket steps`);
+  }
+  assert.match(read('lib/attendee-ticket-intake.ts'), /from "\.\/attendee-ticket-storage"/u);
+  assert.doesNotMatch(read('app/event/[slug]/ticket/TicketView.tsx'), /attendee-ticket-intake/u, 'TicketView owns recovery and ranks its bearer differently, so it stays off the shared intake');
   assert.match(read('app/event/[slug]/ticket/TicketView.tsx'), /from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/attendee-ticket-storage"/u);
   // Home and 참여하기 take the command id and the receipt pointers from one hook
   // (lib/use-guest-receipts, which mints ids through lib/command-id); neither

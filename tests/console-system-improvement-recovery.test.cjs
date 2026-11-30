@@ -165,7 +165,9 @@ test('attendee-home-distinguishes-404-ticket-and-transient', () => {
   // Ticket read path: a 404 verdict stops replaying the bearer (like the
   // ticket screen); a transient failure keeps it for the retry.
   // Reopened 2026-11-20: the clear goes through the shared tab-ticket storage.
-  assert.match(shell, /markTicketRejected\(slug\);\s*ticketRef\.current = "";\s*clearStoredTicket\(slug\);/);
+  // Reopened 2026-11-30: the refusal goes through the shared intake's forgetRefusedTicket (markTicketRejected + clearStoredTicket).
+  assert.match(shell, /forgetRefusedTicket\(slug\);\s*ticketRef\.current = "";/);
+  assert.match(read('lib/attendee-ticket-intake.ts'), /export function forgetRefusedTicket\(slug: string\): void \{\s*markTicketRejected\(slug\);\s*clearStoredTicket\(slug\);\s*\}/);
   assert.match(read('lib/attendee-ticket-storage.ts'), /removeItem\(TICKET_STORAGE_PREFIX \+ slug\)/);
   assert.match(shell, /ticketRes\.status === 404/);
   // Recovery links stay scoped: invalid tickets point at recovery (unless

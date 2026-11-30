@@ -25,8 +25,7 @@ import type { GuestReceiptPointer } from "../../../../lib/receipt-recovery";
 import { useCommandIds, useGuestReceipts } from "../../../../lib/use-guest-receipts";
 import { confirmsGuestCommand, confirmsGuestPhotoUpload } from "../../../../lib/guest-command-result";
 import { useUnsavedNavigationGuard } from "../../../../lib/use-unsaved-navigation-guard";
-import { allowSessionForTab, clearSessionForTab, clearTicketRejected, getAllowedTicketForTab, isTicketRejected, markTicketRejected, REJECTED_TICKET_BEARER, ticketStorageAvailable } from "../../../../lib/attendee-ticket-identity";
-import { clearStoredTicket, readStoredTicket, storeTicket } from "../../../../lib/attendee-ticket-storage";
+import { consumeTicketIntake, fetchAttendeeTicket, forgetRefusedTicket, settleVerifiedTicket } from "../../../../lib/attendee-ticket-intake";
 import { fitImage } from "../../../../lib/image-fit";
 import { noTicketHereNote, organizerContactLine } from "../attendee-guidance";
 import { mayHaveTicket, signupAvailability, type SignupAvailability } from "../signup-availability";
@@ -461,23 +460,9 @@ export default function EngageClient({ slug }: { slug: string }) {
         ticketSlugRef.current = slug;
         ticketRef.current = "";
       }
-      const query = new URLSearchParams(window.location.search);
-      const fromLink = query.get("ticket") || "";
-      // Consume a linked bearer once, exactly like the ticket screen: it
-      // must not linger in history. Tab-kept afterwards.
-      const explicitSession = !fromLink && query.get("session") === "1";
-      const rejected = !fromLink && !explicitSession && (query.get("ticket-error") === "1" || isTicketRejected(slug));
-      if (fromLink) { clearSessionForTab(slug); clearTicketRejected(slug); storeTicket(slug, fromLink); }
-      if (fromLink) {
-        query.delete("ticket");
-        query.delete("ticket-error");
-        query.delete("session");
-        const cleaned = `${window.location.pathname}${query.toString() ? `?${query.toString()}` : ""}${window.location.hash}`;
-        window.history.replaceState(null, "", cleaned);
-      }
-      const storageUsable = ticketStorageAvailable(slug);
-      const ticket = rejected ? REJECTED_TICKET_BEARER : explicitSession ? "" : fromLink || getAllowedTicketForTab(slug) || ticketRef.current || (storageUsable ? readStoredTicket(slug) : "");
-      const allowSession = !rejected && explicitSession;
+      // A ticket in the link is consumed once; see lib/attendee-ticket-intake.ts.
+      const intake = consumeTicketIntake(slug, ticketRef.current);
+      const { ticket, allowSession, storageUsable } = intake;
       ticketRef.current = ticket;
       try {
         const publicRes = await fetch(`/api/public/events/${encodeURIComponent(slug)}`, {
@@ -494,23 +479,16 @@ export default function EngageClient({ slug }: { slug: string }) {
           if (!cancelled) fail({ kind: "failed", message: "행사 정보를 불러오지 못했습니다.", eventName, hasTicket: Boolean(ticket) });
           return;
         }
-        const ticketRes = await fetch(`/api/public/events/${encodeURIComponent(slug)}/ticket`, {
-          ...(ticket ? { headers: { authorization: `Bearer ${ticket}` } } : {}),
-          credentials: ticket || storageUsable || allowSession ? "same-origin" : "omit",
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        const ticketData = (await ticketRes.json().catch(() => null)) as {
+        const { res: ticketRes, data: ticketData } = await fetchAttendeeTicket<{
           error?: unknown;
           event?: { id?: unknown; name?: unknown } | null;
           participant?: Record<string, unknown> | null;
           workspace?: Record<string, unknown> | null;
-        } | null;
+        }>(slug, { ...intake, signal: controller.signal });
         if (!live()) return;
         if (!ticketRes.ok || !ticketData?.participant || !ticketData.workspace) {
           if (ticketRes.status === 404 && ticket) {
-            markTicketRejected(slug);
-            clearStoredTicket(slug);
+            forgetRefusedTicket(slug);
             ticketRef.current = "";
           }
           if (!cancelled) {
@@ -543,19 +521,8 @@ export default function EngageClient({ slug }: { slug: string }) {
         const eventId = typeof ticketData.event?.id === "string" ? ticketData.event.id : "";
         const participant = ticketData.participant;
         const restoredTicket = ticket || text(participant.ticket);
-        if (!ticket && allowSession) {
-          const current = new URLSearchParams(window.location.search);
-          current.delete("ticket-error"); current.delete("session");
-          window.history.replaceState(null, "", `${window.location.pathname}${current.toString() ? `?${current.toString()}` : ""}${window.location.hash}`);
-        }
-        if (restoredTicket) {
-          clearTicketRejected(slug);
-          ticketRef.current = restoredTicket;
-          const stored = storeTicket(slug, restoredTicket);
-          if (stored && storageUsable) clearSessionForTab(slug);
-          else allowSessionForTab(slug, restoredTicket);
-        }
-        if (!restoredTicket && !ticket) markTicketRejected(slug);
+        settleVerifiedTicket(slug, { ticket, resolvedTicket: restoredTicket, allowSession, storageUsable });
+        if (restoredTicket) ticketRef.current = restoredTicket;
         const ownResponses: Array<{ moduleId: string }> = Array.isArray(workspace.responses)
           ? workspace.responses.flatMap((value) => {
               const item = asRecord(value);

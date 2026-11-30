@@ -69,12 +69,17 @@ test("the ticket bearer still lives in tab memory only", () => {
   // The token is read from tab memory and kept in the shell's state; it is
   // never written to persistent storage.
   // Reopened 2026-11-20: the tab bearer is read through lib/attendee-ticket-storage (one key for home, ticket and engage).
-  assert.match(shell, /import \{ clearStoredTicket, readStoredTicket, storeTicket \} from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/attendee-ticket-storage"/u);
+  // Reopened 2026-11-30: home and engage run the tab/URL/storage steps through lib/attendee-ticket-intake; ticket/TicketView keeps its own contract.
+  const intake = read("apps/web/lib/attendee-ticket-intake.ts");
+  assert.match(shell, /import \{ consumeTicketIntake, fetchAttendeeTicket, forgetRefusedTicket, settleVerifiedTicket \} from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/attendee-ticket-intake"/u);
+  assert.match(shell, /consumeTicketIntake\(slug, ticketRef\.current\)/u);
+  assert.match(intake, /import \{ clearStoredTicket, readStoredTicket, storeTicket \} from "\.\/attendee-ticket-storage"/u);
   assert.match(read("apps/web/lib/attendee-ticket-storage.ts"), /window\.sessionStorage\.getItem\(TICKET_STORAGE_PREFIX \+ slug\)/u);
   assert.doesNotMatch(shell, /window\.sessionStorage/u);
+  assert.doesNotMatch(intake, /window\.sessionStorage|localStorage/u);
   // A rejected link and an explicit session selection must take precedence
   // over the old tab bearer; the normal path retains the same order.
-  assert.match(shell, /const ticket = rejected \? REJECTED_TICKET_BEARER : explicitSession \? "" : fromLink \|\| getAllowedTicketForTab\(slug\) \|\| ticketRef\.current \|\| \(storageUsable \? readStoredTicket\(slug\) : ""\)/u);
+  assert.match(intake, /const ticket = rejected \? REJECTED_TICKET_BEARER : explicitSession \? "" : fromLink \|\| getAllowedTicketForTab\(slug\) \|\| currentTicket \|\| \(storageUsable \? readStoredTicket\(slug\) : ""\)/u);
   assert.match(shell, /const resolvedTicket = ticket \|\| text\(ticketData\.participant\.ticket\)/u);
   assert.match(shell, /ticketToken: resolvedTicket/u);
   assert.match(shell, /ticketRef\.current = resolvedTicket/u);

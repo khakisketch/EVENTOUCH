@@ -26,8 +26,7 @@ import type { GuestReceiptPointer } from "../../../../lib/receipt-recovery";
 import { useCommandIds, useGuestReceipts } from "../../../../lib/use-guest-receipts";
 import { boothCanAttempt, boothOperatingStatus, formatBoothScheduleTime, isBoothContextChanged } from "../../../../lib/booth-availability";
 import { captureServerClock, readServerClock, type ServerClock } from "../../../../lib/server-clock";
-import { allowSessionForTab, clearSessionForTab, clearTicketRejected, getAllowedTicketForTab, isTicketRejected, markTicketRejected, REJECTED_TICKET_BEARER, ticketStorageAvailable } from "../../../../lib/attendee-ticket-identity";
-import { clearStoredTicket, readStoredTicket, storeTicket } from "../../../../lib/attendee-ticket-storage";
+import { consumeTicketIntake, fetchAttendeeTicket, forgetRefusedTicket, settleVerifiedTicket } from "../../../../lib/attendee-ticket-intake";
 import { noTicketHereNote } from "../attendee-guidance";
 import { asRecord, text } from "../../../../lib/json-guards";
 
@@ -466,22 +465,9 @@ export default function HomeShell({ slug }: { slug: string }) {
         ticketSlugRef.current = slug;
         currentContextRef.current = null;
       }
-      const query = new URLSearchParams(window.location.search);
-      const fromLink = query.get("ticket") || "";
-      const explicitSession = !fromLink && query.get("session") === "1";
-      const rejected = !fromLink && !explicitSession && (query.get("ticket-error") === "1" || isTicketRejected(slug));
-      // Consume a linked bearer once, exactly like the ticket screen.
-      if (fromLink) { clearSessionForTab(slug); clearTicketRejected(slug); storeTicket(slug, fromLink); }
-      if (fromLink) {
-        query.delete("ticket");
-        query.delete("ticket-error");
-        query.delete("session");
-        const cleaned = `${window.location.pathname}${query.toString() ? `?${query.toString()}` : ""}${window.location.hash}`;
-        window.history.replaceState(null, "", cleaned);
-      }
-      const storageUsable = ticketStorageAvailable(slug);
-      const ticket = rejected ? REJECTED_TICKET_BEARER : explicitSession ? "" : fromLink || getAllowedTicketForTab(slug) || ticketRef.current || (storageUsable ? readStoredTicket(slug) : "");
-      const allowSession = !rejected && explicitSession;
+      // A ticket in the link is consumed once; see lib/attendee-ticket-intake.ts.
+      const intake = consumeTicketIntake(slug, ticketRef.current);
+      const { ticket, allowSession, storageUsable } = intake;
       ticketRef.current = ticket;
       if (currentContextRef.current &&
         (currentContextRef.current.slug !== slug || currentContextRef.current.ticketToken !== ticket)) {
@@ -566,19 +552,13 @@ export default function HomeShell({ slug }: { slug: string }) {
             })
           : [];
         const ticketReadStarted = performance.now();
-        const ticketRes = await fetch(`/api/public/events/${encodeURIComponent(slug)}/ticket`, {
-          ...(ticket ? { headers: { authorization: `Bearer ${ticket}` } } : {}),
-          credentials: ticket || storageUsable || allowSession ? "same-origin" : "omit",
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        const ticketData = (await ticketRes.json().catch(() => null)) as {
+        const { res: ticketRes, data: ticketData } = await fetchAttendeeTicket<{
           serverTimeMs?: unknown;
           error?: unknown;
           event?: { id?: unknown; name?: unknown } | null;
           participant?: Record<string, unknown> | null;
           workspace?: TicketWorkspace | null;
-        } | null;
+        }>(slug, { ...intake, signal: controller.signal });
         const serverClock = captureServerClock(ticketData?.serverTimeMs, ticketReadStarted, performance.now(), Date.now());
         if (!ticket && ticketRes.status === 404) {
           if (!cancelled) {
@@ -626,9 +606,8 @@ export default function HomeShell({ slug }: { slug: string }) {
             // the next load, exactly like the ticket screen. A dropped
             // connection keeps the stored bearer for the retry instead.
             if (ticketRes.status === 404) {
-              markTicketRejected(slug);
+              forgetRefusedTicket(slug);
               ticketRef.current = "";
-              clearStoredTicket(slug);
             }
             failLoad(
               invalid ? "ticket-invalid" : "transient",
@@ -642,20 +621,13 @@ export default function HomeShell({ slug }: { slug: string }) {
           return;
         }
         const resolvedTicket = ticket || text(ticketData.participant.ticket);
-        if (!cancelled && !ticket && allowSession) {
-          const current = new URLSearchParams(window.location.search);
-          current.delete("ticket-error"); current.delete("session");
-          window.history.replaceState(null, "", `${window.location.pathname}${current.toString() ? `?${current.toString()}` : ""}${window.location.hash}`);
+        if (!cancelled) {
+          settleVerifiedTicket(slug, { ticket, resolvedTicket, allowSession, storageUsable });
+          if (resolvedTicket) {
+            ticketRef.current = resolvedTicket;
+            currentContextRef.current = { slug, eventId: text(ticketData.event?.id), ticketToken: resolvedTicket };
+          }
         }
-        if (!cancelled && resolvedTicket) {
-          clearTicketRejected(slug);
-          ticketRef.current = resolvedTicket;
-          currentContextRef.current = { slug, eventId: text(ticketData.event?.id), ticketToken: resolvedTicket };
-          const stored = storeTicket(slug, resolvedTicket);
-          if (stored && storageUsable) clearSessionForTab(slug);
-          else allowSessionForTab(slug, resolvedTicket);
-        }
-        if (!cancelled && !resolvedTicket && !ticket) markTicketRejected(slug);
         const workspace = ticketData.workspace;
         const teams: Team[] = Array.isArray(workspace.teams)
           ? (workspace.teams as unknown[]).flatMap((item) => {

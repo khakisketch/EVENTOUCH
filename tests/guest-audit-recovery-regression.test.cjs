@@ -81,8 +81,6 @@ function engageWorld(settlement) {
     slug: 'synthetic', liveSlugRef: { current: 'synthetic' }, ticketSlugRef: { current: 'synthetic' }, ticketRef: { current: '' },
     // Reopened 2026-11-23: the load effect now reads the background-refresh flag; these races are user-triggered reads.
     silentReloadRef: { current: false },
-    ticketStorageAvailable: () => true, getAllowedTicketForTab: () => '', isTicketRejected: () => false,
-    clearSessionForTab() {}, clearTicketRejected() {}, allowSessionForTab() {}, markTicketRejected: () => writes.push('rejected'), REJECTED_TICKET_BEARER: 'rejected',
     // The page reads the event's home color for its ground; these races do not care which.
     normalizeHomeStyle: () => ({ backgroundColor: '#B9DEF0' }),
     // Reopened 2026-11-19: the page header also wears the published banner.
@@ -127,8 +125,17 @@ function engageWorld(settlement) {
   sandbox.exports = exports;
   vm.runInContext(compile(source('lib/request-deadline.ts')), sandbox);
   vm.runInContext(compile(source('lib/json-guards.ts')), sandbox);
-  vm.runInContext(compile(source('lib/attendee-ticket-storage.ts')), sandbox);
-  Object.assign(sandbox, exports);
+  // Reopened 2026-11-30: the tab/URL/storage steps are the shared lib/attendee-ticket-intake; it, the identity helpers and the
+  // storage helpers run for real, so a stale settlement is proven not to touch the rejection marker, storage or session.
+  const libs = new Map();
+  const loadLib = name => {
+    if (libs.has(name)) return libs.get(name);
+    const mod = {};
+    libs.set(name, mod);
+    vm.runInContext(`(function(exports, require) { ${compile(source(`lib/${name}.ts`))}\n})`, sandbox)(mod, spec => loadLib(spec.replace('./', '')));
+    return mod;
+  };
+  Object.assign(sandbox, exports, loadLib('attendee-ticket-intake'));
   vm.runInContext(compile(`${declarations.join('\n')}\nglobalThis.startEffect = ${effect};`), sandbox);
   return { sandbox, storage, writes, old, oldSignal: () => oldSignal, timers, ticketData };
 }

@@ -169,9 +169,7 @@ function engageReadWorld(fetch) {
     liveSlugRef: { current: 'synthetic' }, ticketSlugRef: { current: 'synthetic' }, ticketRef: { current: 'bearer-original' },
     // Reopened 2026-11-23: the load effect now reads the background-refresh flag; these deadline tests are user-triggered reads.
     silentReloadRef: { current: false },
-    ticketStorageAvailable: () => true, getAllowedTicketForTab: () => '', readStoredTicket: () => '', isTicketRejected: () => false,
-    clearSessionForTab() {}, clearTicketRejected() {}, storeTicket: () => true, markTicketRejected() {}, clearStoredTicket() {}, allowSessionForTab() {},
-    REJECTED_TICKET_BEARER: 'rejected', state: { kind: 'loading' },
+    state: { kind: 'loading' },
     // The page reads the event's home color for its ground; the deadline tests do not care which.
     normalizeHomeStyle: () => ({ backgroundColor: '#B9DEF0' }),
     // Reopened 2026-11-19: the header also wears the published banner.
@@ -181,6 +179,8 @@ function engageReadWorld(fetch) {
   stateSetters(world.sandbox, ['state', 'questionTexts']);
   // Reopened 2026-11-20: text/asRecord are the shared lib/json-guards, not engage-private copies.
   Object.assign(world.sandbox, world.load('lib/json-guards.ts'));
+  // Reopened 2026-11-30: the tab/URL/storage steps are the shared lib/attendee-ticket-intake, run for real over the fake window.sessionStorage.
+  Object.assign(world.sandbox, world.load('lib/attendee-ticket-intake.ts'));
   world.functions(ENGAGE, ['parseModule']);
   return world;
 }

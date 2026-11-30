@@ -142,7 +142,11 @@ test('web-engage-reads-the-public-projection-and-reuses-the-ticket-key', () => {
   assert.match(client, /DRAFT/);
   // The tab-kept ticket key is the one TicketView owns; no new keys.
   // Reopened 2026-11-20: the key and its sessionStorage calls live in lib/attendee-ticket-storage, shared with home and ticket.
-  assert.match(client, /from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/attendee-ticket-storage"/);
+  // Reopened 2026-11-30: engage reaches that storage through lib/attendee-ticket-intake (shared with home).
+  assert.match(client, /from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/attendee-ticket-intake"/);
+  assert.doesNotMatch(client, /lib\/attendee-ticket-storage"/);
+  assert.match(read('lib/attendee-ticket-intake.ts'), /from "\.\/attendee-ticket-storage"/);
+  assert.doesNotMatch(read('lib/attendee-ticket-intake.ts'), /localStorage|window\.sessionStorage/);
   assert.match(read('lib/attendee-ticket-storage.ts'), /"eventouch\.ticket\."/);
   assert.doesNotMatch(client, /window\.(?:local|session)Storage/);
   assert.doesNotMatch(read('lib/attendee-ticket-storage.ts'), /localStorage/);
