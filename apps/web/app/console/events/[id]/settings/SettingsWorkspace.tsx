@@ -401,6 +401,18 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     highlightTimerRef.current = window.setTimeout(() => setHighlight(null), 1600);
   }
   useEffect(() => () => { if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current); }, []);
+  // 종료된 행사에서는 마무리(보고서)가 먼저이고 접수·기능 설정은 접어 둔다. 접힌 구역을
+  // 가리키는 딥링크·목차 이동이 오면 먼저 펼쳐서 스크롤이 빈 곳에 떨어지지 않게 한다.
+  const [workFoldOpen, setWorkFoldOpen] = useState(false);
+  useEffect(() => {
+    const revealForHash = () => {
+      const section = sectionFromHash(window.location.hash);
+      if (section === "intake" || section === "features") setWorkFoldOpen(true);
+    };
+    revealForHash();
+    window.addEventListener("hashchange", revealForHash);
+    return () => window.removeEventListener("hashchange", revealForHash);
+  }, []);
   const [notice, setNotice] = useState<string | null>(null);
   const [showTicketReview, setShowTicketReview] = useState(false);
   const [showScheduleReview, setShowScheduleReview] = useState(false);
@@ -416,6 +428,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // 스크롤 대신 드로어를 연다.
   const scrollToSection = useCallback((section: SettingsAnchorId) => {
     if (section === "basics") { setBasicsOpen(true); return; }
+    // 접힌 구역으로 이동할 때는 먼저 펼친다(아래 펼치기가 렌더된 뒤 스크롤한다).
+    if (section === "intake" || section === "features") setWorkFoldOpen(true);
     const element = document.getElementById(SECTION_ANCHORS[section]);
     if (element) {
       element.scrollIntoView({ block: "start" });
@@ -1417,6 +1431,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // be pressed, with the reason inline. form.close stays available so the
   // archive precondition can still be met from ENDED.
   const endedPublishBlocked = currentStage === "ENDED";
+  const ended = currentStage === "ENDED";
   // 기획 단계에서는 양식을 게시해도 공개 접수가 열리지 않는다(접수 플래그만 켜지고
   // 운영 준비로 바뀌면 열린다). 그래서 띠·목차·버튼이 "접수 중"이라 말하지 않는다.
   const intakeWaiting = currentStage === "DRAFT" && state.registrationOpen;
@@ -1625,6 +1640,14 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         { id: "features", label: "운영 기능", hint: `${featureOnCount}개 켜짐`, note: `나머지 ${featureTotal - featureOnCount}개 꺼짐`, tone: "neutral", dirty: Boolean(featuresDirty), href: "#settings-features" },
       ]} />
       <div className={styles.main}>
+      {ended ? (
+        // 끝난 행사에서 이 화면에 올 일은 보고서와 정산이다. 행사 카드·단계보다 먼저 둔다.
+        <section className={styles.wrapUp} aria-labelledby="settings-wrapup">
+          <h2 id="settings-wrapup" className={styles.blockTitle}>행사가 끝났습니다</h2>
+          <p className={styles.help}>결과 보고서를 만들고 남은 지급·응답을 확인하세요.</p>
+          <ProductLink variant="primary" href={`/console/events/${encodeURIComponent(eventId)}/reports`}>결과 보고서 만들기</ProductLink>
+        </section>
+      ) : null}
       <section className={styles.eventCard} aria-label="행사 개요와 진행 단계">
         <div className={styles.eventTop} id="panel-settings-basics" data-settings-section="basics">
           <div className={styles.cal} aria-hidden="true">
@@ -2018,6 +2041,16 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           {!canWriteEvent(capabilities, "program.save") || !canWriteEvent(capabilities, "notice.save") ? <p>확인할 권한이 없는 안내는 담당 운영자에게 검토를 요청하세요.</p> : null}
         </section>
       ) : null}
+      <details
+        className={styles.workFold}
+        data-work-fold=""
+        open={!ended || workFoldOpen}
+        onToggle={(event) => { if (ended) setWorkFoldOpen(event.currentTarget.open); }}
+      >
+      {/* summary가 없으면 브라우저가 기본 삼각형을 그려 다른 단계의 화면이 바뀐다. */}
+      {ended
+        ? <summary className={styles.workFoldSummary}>접수와 운영 기능 설정</summary>
+        : <summary hidden />}
       <div className={styles.workPanels}>
       <section
         id="panel-settings-intake"
@@ -2356,6 +2389,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       </ConsoleSection>
       </section>
       </div>
+      </details>
 
       <div className={styles.settingsFooter}>
         <ProductLink

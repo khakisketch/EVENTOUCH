@@ -235,6 +235,45 @@
   font-size: var(--text-sm);
 }
 
+/* 종료된 행사(2026-12-01): 끝난 뒤에 올 일은 보고서·정산이므로 마무리를 맨 위에 두고,
+   접수·기능 설정은 접어서 필요할 때만 연다. 펼친 구역은 종전과 같은 작업 판이다. */
+.wrapUp {
+  display: grid;
+  gap: var(--s2);
+  justify-items: start;
+  margin-top: var(--s4);
+  padding: var(--s4) var(--s5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface-work);
+}
+
+.wrapUp > .help { margin: 0; }
+
+.workFold { margin: 0; }
+
+.workFoldSummary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: var(--s4);
+  padding: 0 var(--s3);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-ctl);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.workFoldSummary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* 접힌 구역 머리말과 작업 판 사이가 두 번 벌어지지 않게. */
+.workFold .workPanels { margin-top: var(--s3); }
+
 /* 한 장의 작업 판: 맨 위 행사 카드, 아래 두 작업 판(참가 접수·운영 기능).
    좁은 화면에서는 세로로 쌓는다. */
 .workPanels {
