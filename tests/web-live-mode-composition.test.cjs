@@ -31,19 +31,33 @@ test("the live room has three panes, a top bar and keeps its stack order", () =>
   assert.match(page, /<LiveWorkspace eventId=\{id\} \/>/u);
   assert.match(workspace, /pageId="live"/u, "ConsolePage keeps data-console-page=\"live\"");
   for (const pane of ["cues", "stage", "side"]) assert.match(panes, new RegExp(`data-live-pane="${pane}"`, "u"));
-  // Top bar: event name, clock, entry progress, venue-display pill, way back.
+  // Top bar (reopened 2026-12-01): event name, clock, venue-display pill, way back. Entry figures
+  // and the freshness line moved to the folded 입장 section and the screen block.
   assert.match(workspace, /eventName/u);
+  const header = workspace.slice(workspace.indexOf("<header className={styles.top}>"), workspace.indexOf("</header>"));
+  assert.doesNotMatch(header, /누적 입장|마지막 갱신|명단 보기/u, "the dark header stays minimal");
+  assert.match(workspace, /entry=\{entry\}/u);
+  assert.match(workspace, /fresh=\{fresh\}/u);
+  for (const fold of ["events", "programs", "more"]) assert.match(panes, new RegExp(`data-live-fold="${fold}"`, "u"), `${fold} is behind a disclosure`);
+  assert.match(panes, /<summary className=\{styles\.foldSummary\} onClick=\{\(event\) => \{ if \(programConfirm\) event\.preventDefault\(\); \}\}>/u, "an open draw confirmation is never folded away");
   assert.match(workspace, /입장 <b>/u);
   assert.match(workspace, /행사장 화면 송출 중/u);
   assert.match(workspace, />관리 화면으로</u);
-  // Source order is cues, stage, side (focus order = reading order); phones keep the
-  // stage controls first by folding the cues pane, never by reordering the DOM.
+  // Source order is cues, stage, side; narrower rooms show the cues last through CSS order only
+  // (the DOM and the wide layout are unchanged), and fold them so the workbench comes first.
   const order = ["<LiveCuesPane", "<LiveStagePane", "<LiveSidePane"].map((tag) => workspace.indexOf(tag));
   assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2], "cues, stage, side in DOM order");
-  assert.match(css, /@container \(min-width: 880px\)\s*\{[^}]*grid-template-columns:\s*240px minmax\(0, 1fr\) 280px/su, "three panes from 880px of room width");
-  assert.match(css, /@container \(min-width: 1080px\)\s*\{[^}]*grid-template-columns:\s*280px minmax\(0, 1fr\) 320px/su, "roomier columns on wide rooms");
+  // Reopened 2026-12-01 (workbench first): below 1080px of room width the stage and the venue screen
+  // sit side by side (a 1024 window with the console menu open) and the order folds under them.
+  assert.match(css, /@container \(min-width: 640px\)\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1\.5fr\) minmax\(0, 1fr\)/su, "stage beside the venue screen from 640px of room width");
+  assert.match(css, /@container \(min-width: 1080px\)\s*\{[^}]*grid-template-columns:\s*280px minmax\(0, 1fr\) 320px/su, "three panes from 1080px of room width");
+  assert.match(css, /\.paneCues \{ order: 3; \}/u, "narrower rooms put the order after the workbench, without moving the DOM");
+  assert.match(css, /\.paneCues \{ grid-column: auto; order: 0; \}/u, "wide rooms keep the order on the left");
+  // Short laptop windows (1024x660): one step smaller preview keeps the output apply button clear of the fold.
+  assert.match(css, /@media \(min-width: 641px\) and \(max-height: 760px\)\s*\{[^}]*\.tvGlass \{ width: min\(100%, 220px\)/u);
+  assert.match(css, /\.confirmOption \{[^}]*color: var\(--room-ink\)/u, "the screen choice reads on the dark confirm panel");
   assert.match(panes, /<details className=\{styles\.cuesFold\} open=\{open\}/u, "the schedule folds on narrow rooms");
-  assert.match(panes, /LIVE_THREE_PANES = 880/u, "the fold follows the room width used by the layout");
+  assert.match(panes, /LIVE_THREE_PANES = 1080/u, "the fold follows the room width used by the layout");
   // The left pane names today's order with done/current/next; the center shows the venue screen in a TV frame.
   assert.match(panes, /aria-current=\{cue\.status === "current" \? "step" : undefined\}/u);
   assert.match(panes, /<DeviceFrame variant="screen"/u);
@@ -104,25 +118,110 @@ test("draw module: 추첨 실행 is primary until a result waits, then 결과 �
 
 // Reopened 2026-11-29 (운영 흐름): 마감 직후 패널이 다음 진행 중 이벤트로 튀어
 // 「결과 공개 · 정답」이 시야에서 사라지던 문제. 선택 상태만 고친다.
-test("closing a quiz keeps the panel in place and offers the next step on the same card", () => {
+// Reopened 2026-12-01 (퀴즈 무대): while the quiz takes responses the one primary is
+// 마감하고 정답 공개 (the existing atomic reveal); 응답만 마감 is the alternative.
+test("closing a quiz keeps the panel in place; the primary is 정답 공개 and 응답만 마감 is the alternative", () => {
   const workspace = read("LiveWorkspace.tsx");
   const panes = read("LivePanes.tsx");
   assert.match(workspace, /if \(target\) setSelectedId\(target\.id\)/u, "the acted-on module is pinned before the status changes");
-  assert.match(panes, /variant=\{selected\.status === "CLOSED" \? "primary" : "secondary"\} size="lg" disabled=\{locked\} onClick=\{\(\) => props\.onConfirm\(\{ kind: "reveal"/u,
-    "after 마감 the follow-up 공개 is the one primary");
-  assert.match(panes, /kind: "status", moduleId: selected\.id, to: "OPEN"[\s\S]{0,40}?다시 열기|다시 열기/u, "다시 열기 stays on the same card");
+  assert.match(panes, /const quizReveal = type === "quiz" && Boolean\(selected\?\.published\) && !selected\?\.revealed && \(selected\?\.status === "OPEN" \|\| selected\?\.status === "CLOSED"\)/u);
+  assert.match(panes, /<ProductButton type="button" variant="primary" size="lg" disabled=\{locked\} onClick=\{\(\) => props\.onConfirm\(revealConfirm\(selected, quizPin\(selected, model\.display, screenOn, props\.canDisplay\)\)\)\}>\s*\{selected\.status === "OPEN" \? "마감하고 정답 공개" : "결과 공개 · 정답"\}/u,
+    "one primary: 마감하고 정답 공개 while open, 결과 공개 · 정답 once closed");
+  assert.match(panes, /askStatus\(selected, selected\.status === "OPEN" \? "CLOSED" : "OPEN"\)\}>\s*\{selected\.status === "OPEN" \? "응답만 마감" : "다시 열기"\}/u, "응답만 마감 while open, 다시 열기 once closed and unrevealed");
+  assert.match(panes, /selected\.status === "OPEN" && props\.canDisplay && screenOn && !selectedPicked \? \([\s\S]{0,260}variant="ghost"[\s\S]{0,160}문제를 화면에 표시/u, "putting the problem on the screen is an explicit, quiet button, never a side effect of selecting");
+  // Selecting never writes: only the buttons above call a command.
+  assert.doesNotMatch(panes, /onClick=\{\(\) => props\.onSelect\([^)]*\)\}[^>]*>[\s\S]{0,40}display\.set/u);
+  assert.match(workspace, /문제를 행사장 화면에 표시했습니다\./u);
+  assert.match(workspace, /payload: \{ type: module\.type, moduleId: module\.id \}/u, "the problem output is the existing display.set payload");
 });
 
 // 2026-11-29 (공개 순간 2-1): 정답 공개 확인창 하나로 전광판까지 같은 단계로.
-test("revealing a quiz can also put the answer on the venue screen from the same confirmation", () => {
+// Reopened 2026-12-01: where the stored output already is this quiz there is nothing to choose, so no checkbox.
+test("revealing a quiz says what the venue screen will do; a checkbox only where unchecking changes something", () => {
   const workspace = read("LiveWorkspace.tsx");
   const panes = read("LivePanes.tsx");
-  assert.match(panes, /detail=\{next\.kind === "reveal" && props\.screenOn && props\.canDisplay \?/u);
-  assert.match(panes, /행사장 화면에도 정답 표시/u);
+  assert.match(panes, /if \(mode === "same"\) return <p className=\{styles\.screenNote\}>이 퀴즈가 행사장 화면의 출력으로 저장돼 있어, 공개하면 화면이 정답 장면으로 바뀝니다\.<\/p>;/u);
+  assert.match(panes, /if \(mode !== "replace" && mode !== "idle"\) return null;/u, "no screen control without the screen feature or the display permission");
+  assert.match(panes, /행사장 화면에도 정답 표시 · 지금 나가는 “\$\{currentDisplayLabel\(model\.display, model\.displayOptions\)\}”을\(를\) 바꿉니다/u, "a replacement names what it replaces");
   assert.match(panes, /showOnScreen: event\.target\.checked/u, "the checkbox edits the same pending confirmation");
-  assert.match(panes, /kind: "reveal", moduleId: selected\.id, showOnScreen: screenOn && props\.canDisplay/u, "기본 켜짐 only where display.set is allowed");
-  assert.match(workspace, /payload: \{ id: target\.id, \.\.\.\(next\.showOnScreen \? \{ showOnScreen: true \} : \{\}\) \}/u);
+  assert.match(panes, /showOnScreen: quizRevealShow\(pin, previous\), pin/u, "default on only where a replacement is offered; a re-confirmation keeps the operator's choice");
+  assert.match(panes, /revealConfirm\(module, current, next\)/u, "the changed-state re-confirmation hands over the old choice");
+  assert.match(workspace, /payload: \{ id: target\.id, \.\.\.\(next\.showOnScreen \? \{ showOnScreen: true \} : \{\}\) \}/u, "the same module.reveal payload");
   assert.match(workspace, /퀴즈 정답을 공개하고 행사장 화면에 표시했습니다\./u);
+  assert.match(panes, /응답 접수도 함께 마감됩니다\./u, "revealing an open quiz says it also closes responses");
+  assert.match(panes, /행사장 화면은 자동 순환으로 돌아가고, 정답은 아직 공개되지 않습니다\./u, "응답만 마감 says what the screen does");
+});
+
+test("quiz screen words keep the stored output apart from the scene the screen really draws", () => {
+  const { quizRotates, quizScene, quizScreenMode, quizPin, quizPinsMatch, quizGuard, quizRevealShow, currentDisplayLabel, QUIZ_STALE_MS } = load("live-schedule.ts");
+  const quiz = (id, status, revealed) => ({ id, title: `퀴즈 ${id}`, type: "quiz", published: true, revealed, status, draws: [] });
+  const options = { notices: [], modules: [quiz("open", "OPEN", false), quiz("closed", "CLOSED", false), quiz("done", "CLOSED", true), { id: "p", title: "투표", type: "poll", published: true, revealed: false, status: "OPEN", draws: [] }], approvedPhotos: 0, approvedQuestions: 0 };
+  const on = (id, type = "quiz") => ({ type, moduleId: id, noticeId: "", drawId: "" });
+  const idle = { type: "idle", moduleId: "", noticeId: "", drawId: "" };
+  assert.equal(quizScene({ id: "x", status: "OPEN", revealed: false }), "problem");
+  assert.equal(quizScene({ id: "x", status: "CLOSED", revealed: false }), "rotation", "a closed, unrevealed quiz draws no scene");
+  assert.equal(quizScene({ id: "x", status: "CLOSED", revealed: true }), "answer");
+  assert.equal(quizRotates(on("closed"), options), true, "the pointer names the closed quiz but the screen rotates");
+  assert.equal(quizRotates(on("open"), options), false);
+  assert.equal(quizRotates(on("done"), options), false);
+  assert.equal(quizRotates(on("p", "poll"), options), false);
+  assert.equal(currentDisplayLabel(on("closed"), options), "퀴즈 · 퀴즈 closed · 마감됨, 화면은 자동 순환");
+  assert.equal(currentDisplayLabel(on("open"), options), "퀴즈 문제 · 퀴즈 open (참여 중)");
+  assert.equal(currentDisplayLabel(on("done"), options), "퀴즈 정답 · 퀴즈 done");
+  const open = { id: "open", status: "OPEN", revealed: false };
+  assert.equal(quizScreenMode(open, on("open"), true, true), "same");
+  assert.equal(quizScreenMode(open, on("open"), true, false), "same", "the screen changes with the quiz whatever the operator may do");
+  assert.equal(quizScreenMode(open, on("p", "poll"), true, true), "replace");
+  assert.equal(quizScreenMode(open, idle, true, true), "idle");
+  assert.equal(quizScreenMode(open, idle, true, false), "locked");
+  assert.equal(quizScreenMode(open, on("open"), false, true), "off");
+  // The guard: any change in what the words described blocks the send; a re-read decides what shows.
+  const pinned = quizPin(open, on("open"), true, true);
+  assert.equal(quizPinsMatch(pinned, quizPin(open, on("open"), true, true)), true);
+  for (const changed of [quizPin({ ...open, status: "CLOSED" }, on("open"), true, true), quizPin({ ...open, revealed: true }, on("open"), true, true), quizPin(open, on("p", "poll"), true, true), quizPin(open, on("open"), false, true)]) {
+    assert.equal(quizPinsMatch(pinned, changed), false);
+    assert.equal(quizGuard(pinned, changed, "none"), "changed");
+  }
+  assert.equal(quizPinsMatch(quizPin(open, idle, true, true), quizPin(open, idle, true, false)), false, "losing the display permission changes what the words may offer");
+  // A re-confirmation never turns a replacement on by itself.
+  const swap = quizPin(open, on("p", "poll"), true, true);
+  const swapOther = quizPin(open, on("closed"), true, true);
+  assert.equal(quizRevealShow(swap), true, "first open: on where a replacement is offered");
+  assert.equal(quizRevealShow(pinned), false, "this quiz is already the output: nothing to replace");
+  assert.equal(quizRevealShow(swapOther, { pin: swap, showOnScreen: false }), false, "explicit OFF stays OFF after the output changed");
+  assert.equal(quizRevealShow(swapOther, { pin: swap, showOnScreen: true }), true, "explicit ON stays ON while a replacement is still offered");
+  assert.equal(quizRevealShow(quizPin(open, idle, true, true), { pin: swap, showOnScreen: false }), false, "replace to idle keeps OFF");
+  assert.equal(quizRevealShow(swap, { pin: pinned, showOnScreen: false }), false, "a replacement that was not offered before starts OFF");
+  assert.equal(quizRevealShow(swap, { pin: quizPin(open, idle, true, false), showOnScreen: true }), false, "not offered before (no display permission) starts OFF");
+  assert.equal(quizGuard(pinned, pinned, "none"), "ok");
+  assert.equal(quizGuard(pinned, pinned, "reading"), "reading");
+  assert.equal(quizGuard(pinned, pinned, "failed"), "failed");
+  assert.equal(quizGuard(pinned, pinned, "done"), "reread", "a stale-only re-read still asks for a fresh click");
+  assert.ok(QUIZ_STALE_MS > 10000 + 8000, "longer than one poll plus one read timeout");
+});
+
+test("quiz confirmations never send from old data or a changed state, and never auto-send after a re-read", () => {
+  const workspace = read("LiveWorkspace.tsx");
+  const panes = read("LivePanes.tsx");
+  assert.match(workspace, /\(next\.kind === "status" \|\| next\.kind === "reveal"\) && !can\.programs\) \{[^}]*changeConfirm\(null\);[^}]*cmd\.setFailure\([^)]*\);\s*return;/u, "a permission lost after the confirmation opened sends nothing");
+  // Click time: changed state sends nothing (the panel shows why); old data asks for one read and sends nothing.
+  assert.match(workspace, /if \(!current \|\| !quizPinsMatch\(next\.pin, current\)\) return;\s*if \(refreshError \|\| Date\.now\(\) - readAt\.getTime\(\) > QUIZ_STALE_MS\) \{ startRecheck\(\); return; \}/u);
+  assert.match(workspace, /function startRecheck\(\) \{\s*setRecheck\(\{ seq: readDone \}\);\s*forceFullRef\.current = true;\s*setReloadTick/u);
+  assert.doesNotMatch(workspace.slice(workspace.indexOf("function startRecheck"), workspace.indexOf("async function applyDisplay")), /cmd\.send/u, "re-reading never sends");
+  assert.match(workspace, /const reread: QuizReread = !recheck \? "none" : readDone <= recheck\.seq \? "reading" : refreshError \? "failed" : "done"/u);
+  assert.match(workspace, /setReadDone\(\(count\) => count \+ 1\)/u, "every finished read answers a pending re-read");
+  assert.match(workspace, /function changeConfirm\(next: LiveConfirm \| null\) \{\s*setConfirm\(next\);\s*setRecheck\(null\);/u);
+  // The panel: the guard notice, the re-confirm and retry buttons, and a closed-off state when the action no longer applies.
+  for (const note of ["최신 내용을 확인하는 중입니다. 아직 보내지 않았습니다.", "최신 내용을 확인하지 못해 보내지 않았습니다. 다시 시도하세요.", "그 사이 상태가 바뀌어 보내지 않았습니다. 바뀐 내용으로 다시 확인하세요.", "최신 내용을 다시 읽었습니다. 바뀐 것은 없습니다. 내용을 확인하고 한 번 더 누르세요."]) {
+    assert.ok(panes.includes(note), note);
+  }
+  assert.match(panes, /guard === "changed" \? "바뀐 내용으로 다시 확인" : guard === "failed" \? "다시 시도" : confirmLabel\(next\)/u);
+  assert.match(panes, /busy=\{props\.busy \|\| guard === "reading"\}/u);
+  assert.match(panes, /else if \(guard === "failed"\) props\.onRecheck\(\);\s*else props\.onRun\(next\);/u);
+  assert.match(panes, /function quizActionValid/u);
+  assert.match(panes, /그 사이 이 퀴즈의 상태가 바뀌어 이 작업은 보내지 않았습니다\./u);
+  // This is a UI guard only: the hook, the command list and the receipt grammar are untouched.
+  assert.doesNotMatch(read("useLiveCommand.ts"), /quizPin|recheck/u);
 });
 
 test("draw module: why 추첨 실행 will not run is one status line beside the buttons", () => {  const panes = read("LivePanes.tsx");

@@ -11,7 +11,7 @@ import Link from "../ui/ProductLink";
 import { usePathname, useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../auth-redirect";
 import { CONSOLE_PAGES, EVENT_HUBS, RAIL_HIDDEN_PAGE_IDS, consoleHubForPage, consolePageHref, eventMenuShortcuts, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, type ConsolePageId } from "./console-navigation";
-import { BarsIcon } from "./console-ui/ConsoleIcons";
+import { BarsIcon, DocumentIcon, FilterIcon, GiftIcon, MessageIcon, TicketIcon, UsersIcon } from "./console-ui/ConsoleIcons";
 import EventMenuSearch from "./console-ui/EventMenuSearch";
 import EventSwitcher from "./console-ui/EventSwitcher";
 import { ConsolePageSkeleton } from "./console-ui/ConsoleSkeleton";
@@ -126,6 +126,68 @@ function TeamIcon() {
   );
 }
 
+function OverviewIcon() {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+    </svg>
+  );
+}
+
+function AttendeePageIcon() {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <rect x="7" y="3.75" width="10" height="16.5" rx="2" />
+      <path d="M10.5 17.5h3" />
+    </svg>
+  );
+}
+
+function LiveIcon() {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="2" />
+      <path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.5 4.75a10.5 10.5 0 0 0 0 14.5M19.5 4.75a10.5 10.5 0 0 1 0 14.5" />
+    </svg>
+  );
+}
+
+function PhotosIcon() {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <rect x="3.75" y="5.25" width="16.5" height="13.5" rx="2" />
+      <circle cx="9" cy="10" r="1.5" />
+      <path d="m4.5 17.5 4.5-4.25 3 2.75 3-3.25 4.5 4.75" />
+    </svg>
+  );
+}
+
+function RailToggleIcon() {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <rect x="3.75" y="4.75" width="16.5" height="14.5" rx="2.5" />
+      <path d="M9.25 4.75v14.5" />
+    </svg>
+  );
+}
+
+/** One familiar outline icon per rail page; the collapsed rail shows only these. */
+const RAIL_ICONS: Partial<Record<ConsolePageId, (props: { className?: string }) => React.JSX.Element>> = {
+  overview: OverviewIcon,
+  participants: UsersIcon,
+  messages: MessageIcon,
+  attendeePage: AttendeePageIcon,
+  operations: TicketIcon,
+  live: LiveIcon,
+  reports: DocumentIcon,
+  rewards: GiftIcon,
+  photos: PhotosIcon,
+  settings: FilterIcon,
+};
+
 // Menu intent (2026-11-23): the data read of the screen a link opens can start
 // as soon as the pointer rests on the link, or a finger touches it, so it runs
 // alongside the route payload instead of after it. Only event screens read
@@ -163,6 +225,16 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   const isEventPath = Boolean(eventId);
   const eventBasePath = eventId ? consolePageHref("overview", eventId) ?? "" : "";
 
+  // Rail width: expanded on ordinary pages, collapsed on the live stage. The default comes
+  // from the route during render, so a /live deep link never paints the wide rail first.
+  // A manual choice holds only inside the mode it was made in; crossing the boundary
+  // returns to that mode's default. No storage.
+  const railDefaultCollapsed = currentPageId === "live";
+  const [railChoice, setRailChoice] = useState<{ base: boolean; collapsed: boolean } | null>(null);
+  const railCollapsed = railChoice && railChoice.base === railDefaultCollapsed ? railChoice.collapsed : railDefaultCollapsed;
+  const [railTip, setRailTip] = useState<{ label: string; top: number; left: number } | null>(null);
+  useEffect(() => { setRailChoice(null); }, [railDefaultCollapsed]);
+
   const [shellData, setShellData] = useState<ShellData | null>(null);
   const [shellTick, setShellTick] = useState(0);
   const [messageSummary, setMessageSummary] = useState<{ eventId: string; status: "blocked" | "clear" | "unknown"; due: boolean } | null>(null);
@@ -186,6 +258,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   const globalTriggerRef = useRef<HTMLButtonElement>(null);
   const globalMenuRef = useRef<HTMLElement>(null);
   const desktopNavRef = useRef<HTMLElement>(null);
+  const asideRef = useRef<HTMLElement>(null);
   const [menuHasMore, setMenuHasMore] = useState(false);
   const menuFocusPendingRef = useRef(false);
   const globalFocusPendingRef = useRef(false);
@@ -847,9 +920,10 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         className={`console-nav-item console-nav-root-item${isHome ? " active" : isEventPath ? " active-path" : ""}`}
         href={consolePageHref("events")!}
         aria-current={isHome ? "page" : isEventPath ? "location" : undefined}
+        data-rail-tip={label ?? CONSOLE_PAGES.events.label}
       >
         <EventsIcon />
-        <span>{label ?? CONSOLE_PAGES.events.label}</span>
+        <span className="console-nav-label">{label ?? CONSOLE_PAGES.events.label}</span>
       </Link>
     ) : null;
   }
@@ -861,9 +935,10 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         className={`console-nav-item console-nav-root-item${isClients ? " active" : ""}`}
         href={consolePageHref("clients")!}
         aria-current={isClients ? "page" : undefined}
+        data-rail-tip={label ?? CONSOLE_PAGES.clients.label}
       >
         <ClientsIcon />
-        <span>{label ?? CONSOLE_PAGES.clients.label}</span>
+        <span className="console-nav-label">{label ?? CONSOLE_PAGES.clients.label}</span>
       </Link>
     ) : null;
   }
@@ -875,9 +950,10 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         className={`console-nav-item console-nav-root-item${isTeam ? " active" : ""}`}
         href={consolePageHref("team")!}
         aria-current={isTeam ? "page" : undefined}
+        data-rail-tip={label ?? CONSOLE_PAGES.team.label}
       >
         <TeamIcon />
-        <span>{label ?? CONSOLE_PAGES.team.label}</span>
+        <span className="console-nav-label">{label ?? CONSOLE_PAGES.team.label}</span>
       </Link>
     ) : null;
   }
@@ -906,11 +982,14 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     return true;
   }
 
-  const matchingHubs = EVENT_HUBS.map((hub) => ({
+  const hubsForQuery = (query: string) => EVENT_HUBS.map((hub) => ({
     hub,
-    pages: hub.pageIds.filter((id) => !RAIL_HIDDEN_PAGE_IDS.includes(id) && isPageVisible(id) && matchesEventMenu(id, hub.label, eventMenuQuery)),
-    shortcuts: hub.pageIds.flatMap((id) => isPageVisible(id) ? eventMenuShortcuts(id, eventId ?? undefined, eventMenuQuery, eventFeatures) : []),
+    pages: hub.pageIds.filter((id) => !RAIL_HIDDEN_PAGE_IDS.includes(id) && isPageVisible(id) && matchesEventMenu(id, hub.label, query)),
+    shortcuts: hub.pageIds.flatMap((id) => isPageVisible(id) ? eventMenuShortcuts(id, eventId ?? undefined, query, eventFeatures) : []),
   })).filter(({ pages, shortcuts }) => pages.length + shortcuts.length > 0);
+  const matchingHubs = hubsForQuery(eventMenuQuery);
+  // The collapsed rail has no search field: it always lists every page, never a stale search's shortcuts.
+  const railHubs = railCollapsed ? hubsForQuery("") : matchingHubs;
   const menuResultCount = matchingHubs.reduce((count, { pages, shortcuts }) => count + pages.length + shortcuts.length, 0);
 
 
@@ -938,7 +1017,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   }
 
   function renderEventHubs() {
-    return matchingHubs.map(({ hub, pages, shortcuts }) => {
+    return railHubs.map(({ hub, pages, shortcuts }) => {
       return (
         <div key={hub.id} className="console-nav-group" role="group" aria-label={hub.label}>
           <p className="nav-section-label">{hub.label}</p>
@@ -946,9 +1025,10 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           {pages.map((pageId) => {
             const href = pageHref(pageId);
             if (!href) return null;
+            const RailIcon = RAIL_ICONS[pageId];
             return <Link key={pageId} className={`console-nav-item console-workspace-link${railPageId === pageId ? " active" : ""}`}
-              href={href} aria-current={railPageId === pageId ? "page" : undefined}>
-              <span>{railLabel(pageId)}</span>{renderPageBadges(pageId)}
+              href={href} aria-current={railPageId === pageId ? "page" : undefined} data-rail-tip={railLabel(pageId)}>
+              {RailIcon ? <RailIcon /> : null}<span className="console-nav-label">{railLabel(pageId)}</span>{renderPageBadges(pageId)}
             </Link>;
           })}
         </div>
@@ -1019,7 +1099,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           aria-labelledby={eventsLinkId}
         >
           {shellData?.currentEventMeta ? (
-            <div className="nav-event-card">
+            <div key={railCollapsed ? "collapsed" : "expanded"} className="nav-event-card" data-rail-tip={shellData?.currentEventName ?? "현재 행사"}>
               <EventSwitcher eventId={eventId} pageId={currentPageId ?? "overview"} variant="rail">
                 <span className="nav-event-head">
                   <span className={`nav-stage-dot nav-stage-${stageTone(shellData.currentEventMeta.stage)}`} aria-hidden="true" />
@@ -1098,8 +1178,42 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   };
   useEffect(() => cancelWarm, []);
 
+  // Collapsed rail: the reduced label shows on hover and keyboard focus beside the icon.
+  // The rail clips its own overflow, so the tip is a fixed element outside the scroll area.
+  useEffect(() => {
+    const aside = asideRef.current;
+    setRailTip(null);
+    if (!aside || !railCollapsed) return;
+    const show = (event: Event) => {
+      const item = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-rail-tip]") : null;
+      if (!item) { setRailTip(null); return; }
+      const rect = item.getBoundingClientRect();
+      const next = { label: item.dataset.railTip ?? "", top: rect.top + rect.height / 2, left: rect.right + 8 };
+      setRailTip((prev) => (prev && prev.label === next.label && prev.top === next.top && prev.left === next.left ? prev : next));
+    };
+    const hide = () => setRailTip(null);
+    aside.addEventListener("scroll", hide, true);
+    aside.addEventListener("pointerover", show);
+    aside.addEventListener("focusin", show);
+    aside.addEventListener("pointerout", hide);
+    aside.addEventListener("focusout", hide);
+    return () => {
+      aside.removeEventListener("scroll", hide, true);
+      aside.removeEventListener("pointerover", show);
+      aside.removeEventListener("focusin", show);
+      aside.removeEventListener("pointerout", hide);
+      aside.removeEventListener("focusout", hide);
+    };
+  }, [railCollapsed]);
+  function toggleRail() {
+    setEventMenuQuery("");
+    setRailTip(null);
+    setRailChoice({ base: railDefaultCollapsed, collapsed: !railCollapsed });
+  }
+
   const menuItems = portalReady
     ? createPortal(
+        <>
         <div
           ref={operatorMenuRef}
           id="operator-menu"
@@ -1152,15 +1266,21 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
             <span>{logoutPending ? "로그아웃 중…" : "로그아웃"}</span>
           </ProductButton>
           {logoutError ? <p className="operator-menu-error" role="alert">{logoutError}</p> : null}
-        </div>,
+        </div>
+        {/* Same <body> portal: the sticky rail is its own stacking context and would put the tip under the page. */}
+        {railCollapsed && railTip ? (
+          <span className="console-rail-tip" aria-hidden="true" style={{ top: railTip.top, left: railTip.left }}>{railTip.label}</span>
+        ) : null}
+        </>,
         document.body
       )
     : null;
 
 
   return (
-    <div className="console-shell">
+    <div className="console-shell" data-rail={railCollapsed ? "collapsed" : "expanded"}>
       <aside
+        ref={asideRef}
         className="console-sidebar"
         aria-label="운영 콘솔"
         onPointerOver={(event) => warmFor(event.target, event.pointerType === "mouse" ? WARM_HOVER_DELAY_MS : 0)}
@@ -1207,6 +1327,17 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         <Link className="console-brand" href="/console">
           <span className="console-wordmark">EVENTOUCH</span>
         </Link>
+        <ProductButton
+          type="button"
+          variant="ghost"
+          className="console-rail-toggle"
+          aria-label="사이드 메뉴"
+          tooltip={railCollapsed ? "메뉴 펼치기" : "메뉴 접기"}
+          aria-expanded={!railCollapsed}
+          aria-controls="console-rail-nav"
+          icon={<RailToggleIcon />}
+          onClick={toggleRail}
+        />
 
         <ProductButton
           ref={mobileOperatorTriggerRef}
@@ -1221,7 +1352,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           <Avatar className="operator-avatar" name={userName} size={32} shape="circle" tooltip={false} aria-hidden="true" />
         </ProductButton>
 
-        <nav ref={desktopNavRef} className="side-nav desktop-side-nav" aria-label="주요 메뉴">
+        <nav ref={desktopNavRef} className="side-nav desktop-side-nav" id="console-rail-nav" aria-label="주요 메뉴">
           {renderEventsLink("workspace-events-link")}
           {renderEventBranch("workspace-events-link")}
           {renderClientsLink("workspace-clients-link")}
@@ -1233,6 +1364,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
             ref={operatorTriggerRef}
             type="button"
             className="operator-block operator-menu-trigger"
+            data-rail-tip={userName}
             icon={<Avatar className="operator-avatar" name={userName} size={32} shape="circle" tooltip={false} aria-hidden="true" />}
             endContent={<span className="operator-menu-caret" aria-hidden="true" />}
             aria-haspopup="dialog"

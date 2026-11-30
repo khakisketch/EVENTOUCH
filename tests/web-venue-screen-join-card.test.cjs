@@ -27,11 +27,11 @@ test('only the poll, quiz and Q&A scenes ask for the card', () => {
   assert.match(branch('poll'), /join: !pollClosed/u, 'poll joins while open');
   for (const type of ['notice', 'photo']) assert.doesNotMatch(branch(type), /join: true/u, `${type} does not`);
   assert.doesNotMatch(branch('draw'), /join: true/u, 'the draw keeps its violet and gold stage without a card');
-  // The quiz has two on-air scenes (problem while open, answer once revealed);
-  // both take part from a phone, so both carry the card.
-  assert.equal((board.match(/join: true/gu) ?? []).length, 3);
-  assert.match(board, /key: `quiz-problem-\$\{module\.id\}`/u);
-  assert.match(board, /selected\.join && !drawSelected \? <JoinCard slug=\{slug\} publicBase=\{publicBase\} \/> : null/u);
+  // The quiz is one stage (answering, then revealed) and always carries the card;
+  // once revealed the card only opens the event page.
+  assert.equal((board.match(/join: true/gu) ?? []).length, 2);
+  assert.match(board, /key: `quiz-\$\{module\.id\}`/u);
+  assert.match(board, /selected\.join && !drawSelected \? <JoinCard slug=\{slug\} publicBase=\{publicBase\} purpose=\{selected\.joinPurpose\} \/> : null/u);
   assert.match(board, /data-join=\{selected\.join && !drawSelected \? "true" : undefined\}/u);
   // The rotating frames (notices, program, venue) are built after the selected return and never join.
   const rotation = board.slice(board.indexOf('const frames: Array'));
@@ -47,6 +47,15 @@ test('the card uses the existing QR renderer and the attendee page address', () 
   assert.match(page, /<DisplayBoard slug=\{slug\} publicBase=\{configuredPublicBase\(\)\} \/>/u);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../apps/web/package.json'), 'utf8'));
   assert.ok(pkg.dependencies['react-qr-code'], 'no new dependency: the ticket QR library is reused');
+});
+
+test('a revealed quiz card opens the event page and does not invite an answer; the quiz card is larger', () => {
+  assert.match(card, /purpose\?: "join" \| "page"/u);
+  assert.match(card, /스캔해 행사 페이지 열기/u);
+  assert.match(card, /스캔해 참여하세요/u, 'the default caption stays');
+  assert.match(card, /<QRCode[^>]*value=\{url\}/u, 'both captions share one QR for the same address');
+  assert.match(css, /\[data-quiz\] \.joinQr\s*\{[^}]*width:\s*min\(32vh,\s*100%\)/su, 'about a third of the screen height: 230px at 1280x720');
+  assert.match(css, /\[data-quiz\] \.joinCard\s*\{[^}]*width:\s*clamp\(280px,\s*25vw,\s*520px\)[^}]*padding:\s*clamp\(18px,\s*2\.2vw,\s*44px\)/su, 'wide enough for the QR plus a quiet zone');
 });
 
 test('before the address is known or when the QR fails there is no card', () => {

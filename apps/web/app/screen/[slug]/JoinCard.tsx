@@ -41,7 +41,17 @@ class JoinCardBoundary extends Component<{ children: ReactNode }, { failed: bool
   }
 }
 
-export default function JoinCard({ slug, publicBase = null }: { slug: string; publicBase?: string | null }) {
+// purpose "page": the scene no longer takes part from a phone (a revealed quiz), so the
+// card only opens the event page.
+export default function JoinCard({
+  slug,
+  publicBase = null,
+  purpose = "join",
+}: {
+  slug: string;
+  publicBase?: string | null;
+  purpose?: "join" | "page";
+}) {
   const [origin, setOrigin] = useState(publicBase ?? "");
   useEffect(() => {
     setOrigin(publicBase ?? window.location.origin);
@@ -53,9 +63,11 @@ export default function JoinCard({ slug, publicBase = null }: { slug: string; pu
   const unconfigured = !publicBase && isInternalOrigin(origin);
   return (
     <JoinCardBoundary>
-      <div className={stageStyles.joinCard} role="group" aria-label="참여 안내">
+      <div className={stageStyles.joinCard} role="group" aria-label={purpose === "page" ? "행사 페이지 안내" : "참여 안내"}>
         <QRCode className={stageStyles.joinQr} value={url} size={256} level="M" title="참가자 페이지 QR" />
-        <strong>휴대폰 카메라로<br />스캔해 참여하세요</strong>
+        {purpose === "page"
+          ? <strong>휴대폰 카메라로<br />스캔해 행사 페이지 열기</strong>
+          : <strong>휴대폰 카메라로<br />스캔해 참여하세요</strong>}
         <small>{shown}</small>
         {unconfigured ? (
           <small role="status" className={stageStyles.joinWarn}>

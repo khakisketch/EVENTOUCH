@@ -138,6 +138,10 @@ export function displayChoices(options: LiveDisplayOptions): Array<{ value: stri
 /** What the venue screen shows now, in words. */
 export function currentDisplayLabel(display: LiveDisplay, options: LiveDisplayOptions): string {
   if (display.type === "idle") return "유휴 화면";
+  // The stored output can name a quiz that no longer renders as a scene: a closed,
+  // unrevealed quiz leaves the venue screen on its rotation (DisplayBoard).
+  const quiz = display.type === "quiz" ? options.modules.find((module) => module.id === display.moduleId && module.type === "quiz") : undefined;
+  if (quiz && quiz.enabled !== false && !quiz.revealed && quiz.status !== "OPEN") return `퀴즈 · ${quiz.title} · 마감됨, 화면은 자동 순환`;
   const choices = collectChoices(options, true);
   const drawModule = display.type === "draw"
     ? options.modules.find((module) => module.id === display.moduleId && module.type === "draw" && module.published)
@@ -162,3 +166,85 @@ export function drawCountIssue(raw: string, received: number): string | null {
   if (received > 0 && count > received) return `받은 응답 ${received}건보다 많이 뽑을 수 없습니다. 인원을 줄여 주세요.`;
   return null;
 }
+
+/**
+ * A stored output that names a published quiz is only a pointer. The venue screen
+ * draws the quiz while it takes responses (problem) or once it is revealed
+ * (answer); a closed, unrevealed quiz leaves the screen on its rotation.
+ */
+export function quizRotates(display: LiveDisplay, options: LiveDisplayOptions): boolean {
+  if (display.type !== "quiz") return false;
+  const quiz = options.modules.find((module) => module.id === display.moduleId && module.type === "quiz");
+  return Boolean(quiz && quiz.enabled !== false && !quiz.revealed && quiz.status !== "OPEN");
+}
+
+type QuizLike = { id: string; status: string; revealed: boolean };
+
+export type QuizScreenMode =
+  /** The screen feature is off: nothing here touches a screen. */
+  | "off"
+  /** The stored output is this quiz: its scene changes with the quiz. */
+  | "same"
+  /** Another output is on air and this operator may replace it. */
+  | "replace"
+  /** The rotation is on air and this operator may replace it. */
+  | "idle"
+  /** Another output or the rotation, and this operator may not change the output. */
+  | "locked";
+
+export type QuizScene = "problem" | "answer" | "rotation";
+
+export function quizScreenMode(module: QuizLike, display: LiveDisplay, screenOn: boolean, canDisplay: boolean): QuizScreenMode {
+  if (!screenOn) return "off";
+  if (display.type === "quiz" && display.moduleId === module.id) return "same";
+  if (!canDisplay) return "locked";
+  return display.type === "idle" ? "idle" : "replace";
+}
+
+/** The scene the venue screen really draws for a quiz that is the stored output. */
+export function quizScene(module: QuizLike): QuizScene {
+  return module.revealed ? "answer" : module.status === "OPEN" ? "problem" : "rotation";
+}
+
+/**
+ * What a confirmation was opened against. A confirmation sends nothing when any
+ * of these differ at click time: the words it showed no longer describe the
+ * result. This is a UI guard, not a compare-and-set; the server stays the judge.
+ */
+export type QuizPin = { moduleId: string; status: string; revealed: boolean; output: string; mode: QuizScreenMode };
+
+export function quizPin(module: QuizLike, display: LiveDisplay, screenOn: boolean, canDisplay: boolean): QuizPin {
+  return { moduleId: module.id, status: module.status, revealed: module.revealed, output: displayKey(display), mode: quizScreenMode(module, display, screenOn, canDisplay) };
+}
+
+/**
+ * Whether a reveal confirmation starts with "행사장 화면에도 정답 표시" on. First open: on where a
+ * replacement is offered. After a change re-opened the confirmation, an explicit choice carries over
+ * only when the old confirmation offered a replacement too; a replacement that was not offered before
+ * starts off, so a changed output is never replaced without the operator choosing it.
+ */
+export function quizRevealShow(pin: QuizPin, previous?: { pin?: QuizPin; showOnScreen: boolean }): boolean {
+  const offers = (mode: QuizScreenMode) => mode === "replace" || mode === "idle";
+  if (!offers(pin.mode)) return false;
+  if (!previous) return true;
+  return previous.pin && offers(previous.pin.mode) ? previous.showOnScreen : false;
+}
+
+export function quizPinsMatch(left: QuizPin, right: QuizPin): boolean {
+  return left.moduleId === right.moduleId && left.status === right.status && left.revealed === right.revealed
+    && left.output === right.output && left.mode === right.mode;
+}
+
+/** How a re-read requested by a confirmation stands: none asked, waiting, failed, or answered. */
+export type QuizReread = "none" | "reading" | "failed" | "done";
+export type QuizGuard = "ok" | "reading" | "failed" | "changed" | "reread";
+
+export function quizGuard(pinned: QuizPin, current: QuizPin, reread: QuizReread): QuizGuard {
+  if (reread === "reading") return "reading";
+  if (reread === "failed") return "failed";
+  if (!quizPinsMatch(pinned, current)) return "changed";
+  return reread === "done" ? "reread" : "ok";
+}
+
+/** Data this old is not trusted for a consequential click (polling runs every 10s while visible). */
+export const QUIZ_STALE_MS = 25000;

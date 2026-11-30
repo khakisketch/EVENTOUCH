@@ -557,6 +557,8 @@ Reopened 2026-11-25: the entry line adds "도착 대기 N" while people are wait
 
 Reopened 2026-11-29 (owner: 운영 흐름, `tests/web-live-mode-composition.test.cjs` asserts it): acting on an event pins that event as the selected one before its status changes, so closing a quiz leaves the same panel in place with 받은 응답 and makes the next step 「결과 공개 · 정답」 the one primary (다시 열기 stays supporting). The 정답 공개 confirmation carries one optional checkbox, 「행사장 화면에도 정답 표시」, on by default only where `display.set` is allowed; confirming sends `module.reveal` with `showOnScreen` in the same transaction and receipt, so the venue screen moves to the quiz answer scene without a second 출력 적용, and a missing screen setup rolls the reveal back instead of leaving the quiz half-published. The output picker's first choice is named 「자동 순환 (공지 · 프로그램)」 for what it actually runs.
 
+Reopened 2026-12-01 (owner: 무대 우선 시안 + 접힌 아이콘 메뉴): 일반 콘솔은 펼친 메뉴, 현장 모드는 메뉴 아이콘만 보이는 좁은 레일이 기본이다. 토글로 언제든 펼치거나 접고, 기존 메뉴 접근·활성 상태는 유지한다. 모바일 드로어는 그대로다. 현재 프로그램과 행사장 출력을 먼저 두고 일정·검토·경품 등 보조 작업은 아래 또는 접기 뒤에 둔다. 진행 중인 퀴즈의 주 행동은 「마감하고 정답 공개」, 보조 행동은 「응답만 마감」이다. 정답이 미공개된 마감 퀴즈는 다시 열 수 있다. 「송출 창 열기」는 별도 관객 탭을 재사용한다.
+
 ## 행사 목록 확정 구성
 
 The owner approved this composition on 2026-11-14 (`apps/web/app/console/ConsoleHome.tsx`, mockup B2). Change it only on a new owner decision; a redesign pass on another screen is not one. `tests/web-console-events-composition.test.cjs` ("approved event list design stays locked") guards it.
@@ -777,6 +779,8 @@ Reopened 2026-11-24 (owner: 참여형 장면에 QR 카드; `tests/web-venue-scre
 - Notices, program, photos, the venue frame, idle and the draw (violet and gold stage) carry no card. Stage colour, room-scale type, the selection rules, quiz answers only after reveal and the stale and offline notices are unchanged. Until the address is known, or if the QR cannot be drawn, no card shows and the scene is exactly what it was, so taking part is never blocked.
 
 Reopened 2026-11-29 (owner: 운영 흐름 2-2; `tests/web-venue-screen-composition.test.cjs` asserts it): an open quiz goes on air as its problem scene — the title, the join QR card, 「퀴즈 진행 중」 and 「폰으로 참여하세요 · N명 응답」. The count is the public aggregate (who-free, like the poll totals); the answer never renders here because the public projection withholds it until revealed. The output picker offers it as 「퀴즈 문제 · 제목 (참여 중)」 beside the revealed 「퀴즈 정답 · 제목」; a closed, unrevealed quiz is neither scene and the server refuses it. The 유휴 first choice stays 「자동 순환 (공지 · 프로그램)」.
+
+Reopened 2026-12-01 (owner: 같은 질문 무대와 더 큰 QR): 진행 중인 퀴즈를 바로 공개할 때 관객 화면은 같은 질문·QR을 유지하고 상태 및 응답 안내 자리만 정답으로 바꾼다. 퀴즈의 QR은 화면 높이의 약 32%를 쓰며, 공개 뒤에도 같은 주소의 행사 페이지를 열 수 있다. 응답만 마감해 아직 정답이 없으면 저장 출력은 바꾸지 않고 기존 자동 순환을 보여 준다. 다른 참여 장면의 QR 크기·배치는 바꾸지 않는다.
 
 ## 스태프 목록과 로그인 확정 구성
 

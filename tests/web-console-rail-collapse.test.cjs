@@ -1,0 +1,76 @@
+'use strict';
+
+// Desktop console rail: expanded on ordinary pages, collapsed on the live stage (/live), and the
+// collapsed rail keeps every page as a familiar icon link (not a blank strip). Source checks only;
+// the rendered rail needs a browser (see the rail gate in the live-focus plan).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..', 'apps', 'web', 'app');
+const shell = fs.readFileSync(path.join(root, 'console', 'ConsoleShell.tsx'), 'utf8');
+const nav = fs.readFileSync(path.join(root, 'console', 'console-navigation.ts'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'globals.css'), 'utf8');
+
+test('the default rail width comes from the route during render and a choice stays inside its mode', () => {
+  assert.match(shell, /const railDefaultCollapsed = currentPageId === "live"/u);
+  assert.match(shell, /const railCollapsed = railChoice && railChoice\.base === railDefaultCollapsed \? railChoice\.collapsed : railDefaultCollapsed/u);
+  assert.match(shell, /useEffect\(\(\) => \{ setRailChoice\(null\); \}, \[railDefaultCollapsed\]\)/u);
+  assert.match(shell, /data-rail=\{railCollapsed \? "collapsed" : "expanded"\}/u);
+  assert.doesNotMatch(shell, /localStorage|sessionStorage|document\.cookie/u, 'no storage: the choice is React state only');
+});
+
+test('the toggle is a named disclosure that controls the rail menu and returns to the default on a mode change', () => {
+  const toggle = shell.slice(shell.indexOf('className="console-rail-toggle"') - 120, shell.indexOf('onClick={toggleRail}') + 30);
+  assert.match(toggle, /aria-label="사이드 메뉴"/u);
+  assert.match(toggle, /aria-expanded=\{!railCollapsed\}/u);
+  assert.match(toggle, /aria-controls="console-rail-nav"/u);
+  assert.match(shell, /<nav ref=\{desktopNavRef\} className="side-nav desktop-side-nav" id="console-rail-nav"/u);
+  assert.match(shell, /function toggleRail\(\) \{[^}]*setEventMenuQuery\(""\)/u, 'a menu search never stays applied to a rail that hides its field');
+});
+
+test('every visible rail page has an icon and the collapsed rail renders the same links', () => {
+  const hubs = [...nav.slice(nav.indexOf('EVENT_HUBS')).matchAll(/pageIds: \[([^\]]+)\]/gu)]
+    .flatMap((match) => [...match[1].matchAll(/"(\w+)"/gu)].map((id) => id[1]));
+  const hidden = [...nav.match(/RAIL_HIDDEN_PAGE_IDS[^=]*= \[([^\]]*)\]/u)[1].matchAll(/"(\w+)"/gu)].map((id) => id[1]);
+  const icons = shell.slice(shell.indexOf('const RAIL_ICONS'), shell.indexOf('// Menu intent'));
+  const visible = hubs.filter((id) => !hidden.includes(id));
+  assert.ok(visible.length >= 8);
+  for (const id of visible) assert.match(icons, new RegExp(`\\b${id}:`, 'u'), `rail page ${id} needs an icon`);
+  assert.match(shell, /\{RailIcon \? <RailIcon \/> : null\}<span className="console-nav-label">\{railLabel\(pageId\)\}<\/span>\{renderPageBadges\(pageId\)\}/u, 'icon, name and badge live in the one existing link');
+  assert.equal((shell.match(/desktop-side-nav/gu) ?? []).length, 1, 'no second desktop link set for the collapsed rail');
+  assert.doesNotMatch(shell, /\binert\b/u);
+});
+
+test('collapsed styles are desktop-only, keep labels for assistive technology and show the badge as a dot', () => {
+  const block = css.slice(css.indexOf('/* Console rail collapse'));
+  assert.match(block, /\.console-sidebar \.console-rail-toggle,\s*\.console-rail-tip,\s*\.console-workspace-link svg \{\s*display: none;/u, 'phone: no toggle, no tip, no icons');
+  const desktop = block.slice(block.indexOf('@media (min-width: 769px)'));
+  assert.match(desktop, /\.console-shell\[data-rail="collapsed"\] \{\s*grid-template-columns: 64px minmax\(0, 1fr\)/u);
+  assert.match(desktop, /\.console-shell\[data-rail="collapsed"\] \.console-nav-label[^{]*\{[^}]*clip-path: inset\(50%\)/u);
+  assert.match(desktop, /\.console-nav-item \.nav-badge \{[^}]*width: var\(--s2\)[^}]*font-size: 0/u);
+  assert.match(desktop, /\.console-workspace-link svg \{\s*display: block/u);
+  assert.match(desktop, /\.nav-event-branch > search \{\s*display: none !important/u, 'the unlayered search module must not win');
+  assert.doesNotMatch(desktop, /> span:not\(/u, 'ProductLink wraps children in a display: contents span');
+  assert.doesNotMatch(desktop, /\.console-nav-item[^{]*\{[^}]*display: none/u, 'collapsed links stay visible');
+  assert.doesNotMatch(desktop, /\.side-nav[^{]*\{[^}]*display: none/u);
+  assert.equal(css.slice(0, css.indexOf('/* Console rail collapse')).includes('data-rail="collapsed"'), false, 'no collapsed rule outside the desktop block');
+});
+
+test('the reduced label shows beside the icon on hover and focus without becoming a second accessible name', () => {
+  assert.match(shell, /data-rail-tip=\{railLabel\(pageId\)\}/u);
+  assert.match(shell, /aside\.addEventListener\("focusin", show\)/u, 'keyboard focus shows the tip like hover');
+  assert.match(shell, /aside\.addEventListener\("focusout", hide\)/u);
+  assert.match(shell, /<span className="console-rail-tip" aria-hidden="true"/u);
+  assert.match(shell, /if \(!aside \|\| !railCollapsed\) return;/u, 'the expanded rail never listens or shows a tip');
+});
+
+test('the collapsed rail ignores a stale menu search, drops its tip on scroll and resets the open switcher', () => {
+  assert.match(shell, /const railHubs = railCollapsed \? hubsForQuery\(""\) : matchingHubs/u);
+  assert.match(shell, /return railHubs\.map\(\(\{ hub, pages, shortcuts \}\) =>/u, 'only the rail lists from railHubs; the phone menu keeps its search');
+  assert.match(shell, /aside\.addEventListener\("scroll", hide, true\)/u);
+  assert.match(shell, /<div key=\{railCollapsed \? "collapsed" : "expanded"\} className="nav-event-card"/u, 'a width change remounts the card, closing its switcher panel');
+  assert.match(shell, /<\/div>\s*\{\/\*[^\n]*\*\/\}\s*\{railCollapsed && railTip \? \(\s*<span className="console-rail-tip"/u, 'the tip lives in the existing <body> portal, outside the sticky rail');
+  assert.equal(shell.match(/createPortal\(/gu).length, 1);
+});

@@ -20,7 +20,7 @@ import ConsolePage from "../../../console-ui/ConsolePage";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { RefreshIcon } from "../../../console-ui/ConsoleIcons";
-import { displayChoices, displayKey, liveCues, currentDisplayLabel } from "./live-schedule";
+import { displayChoices, displayKey, liveCues, currentDisplayLabel, quizPin, quizPinsMatch, quizRotates, QUIZ_STALE_MS, type QuizReread } from "./live-schedule";
 import { parseLiveModel, type LiveModel, type LiveModule } from "./live-model";
 import { useLiveCommand } from "./useLiveCommand";
 import { LiveCuesPane, LiveScreenBlock, LiveSidePane, LiveStagePane, type LiveConfirm } from "./LivePanes";
@@ -60,6 +60,9 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   const [displayChoice, setDisplayChoice] = useState("");
   const [confirm, setConfirm] = useState<LiveConfirm | null>(null);
   const [counts, setCounts] = useState<Record<string, string>>({});
+  // A quiz confirmation that met old data asks for one fresh read: `seq` is the read count then.
+  const [readDone, setReadDone] = useState(0);
+  const [recheck, setRecheck] = useState<{ seq: number } | null>(null);
   const versionRef = useRef<{ eventId: string; version: string; reads: number } | null>(null);
   const forceFullRef = useRef(true);
 
@@ -83,7 +86,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
 
   // A new event never keeps the last event's picks.
   useEffect(() => {
-    setSelectedId(""); setDisplayChoice(""); setConfirm(null); setCounts({});
+    setSelectedId(""); setDisplayChoice(""); setConfirm(null); setRecheck(null); setCounts({});
     versionRef.current = null; forceFullRef.current = true;
   }, [eventId]);
 
@@ -141,7 +144,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
         setState((current) => current.kind === "ready" ? current : { kind: "failed", message: "현장 모드 정보를 불러오지 못했습니다." });
       } finally {
         window.clearTimeout(timeout);
-        if (!cancelled) setRefreshing(false);
+        if (!cancelled) { setRefreshing(false); setReadDone((count) => count + 1); }
       }
     }
     void load();
@@ -227,6 +230,24 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   const cues = liveCues(model.programs, model.eventDate, now);
   const choices = displayChoices(model.displayOptions);
   const currentKey = displayKey(model.display);
+  // The stored output can name a closed quiz; the screen then rotates instead of drawing it.
+  const rotating = screenOn && quizRotates(model.display, model.displayOptions);
+  const sceneState = !screenOn ? "off" : model.display.type === "idle" || rotating ? "idle" : "live";
+  const readAt = state.readAt;
+  const storedDisplay = model.display;
+  const reread: QuizReread = !recheck ? "none" : readDone <= recheck.seq ? "reading" : refreshError ? "failed" : "done";
+
+  function changeConfirm(next: LiveConfirm | null) {
+    setConfirm(next);
+    setRecheck(null);
+  }
+
+  // Old data never decides a consequential click: ask for one fresh read, send nothing.
+  function startRecheck() {
+    setRecheck({ seq: readDone });
+    forceFullRef.current = true;
+    setReloadTick((tick) => tick + 1);
+  }
 
   async function applyDisplay() {
     const payload = displayPayload(displayChoice);
@@ -241,6 +262,20 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   async function runConfirmed(next: LiveConfirm) {
     let ok = false;
     const target = modules.find((module) => module.id === ("moduleId" in next ? next.moduleId : ""));
+    // A quiz confirmation sends only what its words described: if the quiz, the stored
+    // output or the screen gate changed since it opened, the panel asks again instead.
+    // This is a UI guard, not a compare-and-set; the server's gates and receipts are unchanged.
+    if ((next.kind === "status" || next.kind === "reveal") && !can.programs) {
+      // The permission went away after the confirmation opened: nothing is sent.
+      changeConfirm(null);
+      cmd.setFailure("이 계정은 지금 진행 상태를 바꿀 수 없어 보내지 않았습니다.");
+      return;
+    }
+    if ((next.kind === "status" || next.kind === "reveal") && next.pin) {
+      const current = target ? quizPin(target, storedDisplay, screenOn, can.display) : null;
+      if (!current || !quizPinsMatch(next.pin, current)) return;
+      if (refreshError || Date.now() - readAt.getTime() > QUIZ_STALE_MS) { startRecheck(); return; }
+    }
     // Pin the panel being acted on before the status changes. Without this the
     // implicit 「first OPEN」 pick moves to the next running item the moment a
     // quiz closes, and the follow-up 「결과 공개 · 정답」 disappears from view.
@@ -272,15 +307,16 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
         });
       }
     }
-    if (ok || !cmd.pending) setConfirm(null);
+    if (ok || !cmd.pending) changeConfirm(null);
   }
 
   async function showResults(module: LiveModule) {
+    const quiz = module.type === "quiz";
     await cmd.send({
       command: "display.set",
       payload: { type: module.type, moduleId: module.id },
-      label: `“${module.title}” 결과를 행사장 화면에 표시`,
-      successMessage: "결과를 행사장 화면에 표시했습니다.",
+      label: `“${module.title}” ${quiz ? "문제를" : "결과를"} 행사장 화면에 표시`,
+      successMessage: quiz ? "문제를 행사장 화면에 표시했습니다." : "결과를 행사장 화면에 표시했습니다.",
     });
   }
 
@@ -291,6 +327,33 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   const entryPct = model.approved ? Math.round(((model.everIn ?? 0) / model.approved) * 100) : 0;
   const displayLabel = currentDisplayLabel(model.display, model.displayOptions);
 
+  // Entry figures and the freshness line sit with what they belong to (the folded
+  // 입장 section, the screen block) so the top bar stays name, clock, screen state.
+  const entry = (
+    <div className={styles.entryBlock}>
+      {model.approved !== null ? (
+        <span className={styles.entry} role="img" aria-label={`누적 입장 ${model.everIn ?? 0}명, 승인 ${model.approved}명, 승인 대비 ${entryPct}%, 지금 안에 ${model.inside}명${model.capacity ? `, 정원 ${model.capacity}명` : ""}${model.waiting ? `, 도착 대기 ${model.waiting}명` : ""}`}>
+          <span aria-hidden="true">누적 입장 <b>{model.everIn ?? 0}</b> / 승인 {model.approved} ({entryPct}%)<em> · 지금 안에 {model.inside}</em><em>{model.capacity ? ` · 정원 ${model.capacity}` : ""}</em>{model.waiting ? <em> · 도착 대기 {model.waiting}</em> : null}</span>
+          <i className={styles.entryBar} aria-hidden="true"><i style={{ width: `${Math.min(100, entryPct)}%` }} /></i>
+        </span>
+      ) : <span className={styles.entry}>입장 현황을 읽을 수 없습니다</span>}
+      <span className={styles.entryLinks}>
+        <ProductLink variant="ghost" size="sm" href={`${base}/participants`}>명단 보기</ProductLink>
+        <ProductLink variant="ghost" size="sm" href="/staff" target="_blank" rel="noreferrer">스태프 화면<span className="sr-only"> (새 탭)</span></ProductLink>
+      </span>
+    </div>
+  );
+  const fresh = (
+    <p className={styles.fresh}>
+      <span>마지막 갱신 <time dateTime={readAt.toISOString()}>{TIME_SECONDS.format(readAt)}</time></span>
+      <ProductButton
+        type="button" variant="ghost" size="sm" className={styles.refresh} busy={refreshing}
+        icon={<RefreshIcon />}
+        onClick={() => { forceFullRef.current = true; setReloadTick((tick) => tick + 1); }}
+      >지금 확인</ProductButton>
+    </p>
+  );
+
   return (
     <ConsolePage pageId="live" eventId={eventId} eventName={model.eventName || undefined} meta={meta}>
       <div className={styles.room} data-live-room data-stage={model.stage}>
@@ -298,33 +361,13 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
           <div className={styles.topMain}>
             <strong className={styles.eventName}>{model.eventName || "이름 없는 행사"}</strong>
             <span className={styles.clock}><time dateTime={now.toISOString()}>{TIME.format(now)}</time></span>
-            {model.approved !== null ? (
-              <span className={styles.entry} role="img" aria-label={`누적 입장 ${model.everIn ?? 0}명, 승인 ${model.approved}명, 승인 대비 ${entryPct}%, 지금 안에 ${model.inside}명${model.capacity ? `, 정원 ${model.capacity}명` : ""}${model.waiting ? `, 도착 대기 ${model.waiting}명` : ""}`}>
-                <span aria-hidden="true">누적 입장 <b>{model.everIn ?? 0}</b> / 승인 {model.approved} ({entryPct}%)<em> · 지금 안에 {model.inside}</em><em>{model.capacity ? ` · 정원 ${model.capacity}` : ""}</em>{model.waiting ? <em> · 도착 대기 {model.waiting}</em> : null}</span>
-                <i className={styles.entryBar} aria-hidden="true"><i style={{ width: `${Math.min(100, entryPct)}%` }} /></i>
-              </span>
-            ) : <span className={styles.entry}>입장 현황을 읽을 수 없습니다</span>}
-            <span className={styles.entryLinks}>
-              <ProductLink variant="ghost" size="sm" href={`${base}/participants`}>명단 보기</ProductLink>
-              <ProductLink variant="ghost" size="sm" href="/staff" target="_blank" rel="noreferrer">스태프 화면<span className="sr-only"> (새 탭)</span></ProductLink>
-            </span>
           </div>
           <div className={styles.topSide}>
-            <div className={styles.topSideRow}>
-            <span className={styles.onair} data-state={!screenOn ? "off" : model.display.type === "idle" ? "idle" : "live"}>
+            <span className={styles.onair} data-state={sceneState}>
               <i aria-hidden="true" />
-              {!screenOn ? "행사장 화면 꺼짐" : model.display.type === "idle" ? "행사장 화면 대기 중" : "행사장 화면 송출 중"}
+              {!screenOn ? "행사장 화면 꺼짐" : sceneState === "idle" ? "행사장 화면 대기 중" : "행사장 화면 송출 중"}
             </span>
             <ProductLink variant="ghost" className={styles.backLink} href={base}>관리 화면으로</ProductLink>
-            </div>
-            <p className={styles.fresh}>
-              <span>마지막 갱신 <time dateTime={state.readAt.toISOString()}>{TIME_SECONDS.format(state.readAt)}</time></span>
-              <ProductButton
-                type="button" variant="ghost" size="sm" className={styles.refresh} busy={refreshing}
-                icon={<RefreshIcon />}
-                onClick={() => { forceFullRef.current = true; setReloadTick((tick) => tick + 1); }}
-              >지금 확인</ProductButton>
-            </p>
           </div>
         </header>
 
@@ -361,12 +404,12 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
         ) : null}
 
         <div className={styles.grid}>
-          <LiveCuesPane model={model} eventId={eventId} cues={cues.cues} cueDate={cues.date} now={now} selectedId={selected?.id ?? ""} onSelect={(id) => { setSelectedId(id); setConfirm(null); }} />
+          <LiveCuesPane model={model} eventId={eventId} cues={cues.cues} cueDate={cues.date} now={now} selectedId={selected?.id ?? ""} onSelect={(id) => { setSelectedId(id); changeConfirm(null); }} />
           <LiveStagePane
             model={model}
             eventId={eventId}
             selected={selected}
-            onSelect={(id) => { setSelectedId(id); setConfirm(null); }}
+            onSelect={(id) => { setSelectedId(id); changeConfirm(null); }}
             screenOn={screenOn}
             canDisplay={can.display}
             canPrograms={can.programs}
@@ -374,8 +417,10 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
             locked={cmd.locked}
             busy={cmd.busy}
             confirm={confirm}
-            onConfirm={setConfirm}
+            onConfirm={changeConfirm}
             onRun={(next) => void runConfirmed(next)}
+            reread={reread}
+            onRecheck={startRecheck}
             onShowResults={(module) => void showResults(module)}
             counts={counts}
             onCount={(key, value) => setCounts((current) => ({ ...current, [key]: value }))}
@@ -387,7 +432,8 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
             cues={cues.cues}
             canRewards={can.rewards}
             locked={cmd.locked}
-            onSelect={(id) => { setSelectedId(id); setConfirm(null); }}
+            onSelect={(id) => { setSelectedId(id); changeConfirm(null); }}
+            entry={entry}
             onFulfill={(reward) => void fulfill(reward.id, reward.name, reward.who)}
             screen={(
               <LiveScreenBlock
@@ -402,6 +448,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
                 locked={cmd.locked}
                 busy={cmd.busy}
                 onApplyDisplay={() => void applyDisplay()}
+                fresh={fresh}
               />
             )}
           />

@@ -3025,6 +3025,174 @@ a.pill:hover {
   .console-workspace-link > span:first-child { flex: 1; }
   .console-hub-list { gap: 0; }
 }
+
+/* Console rail collapse (ConsoleShell railCollapsed). ProductLink renders its children inside
+   a `display: contents` span, so item parts are styled by class or as descendants, never `> span`. Expanded on ordinary pages, collapsed on the
+   live stage. Collapsed keeps every permitted page as an icon link: same links, labels kept for
+   assistive technology, the count badge reduced to a dot. Desktop only; the phone menu is untouched. */
+.console-sidebar .console-rail-toggle,
+.console-rail-tip,
+.console-workspace-link svg {
+  display: none;
+}
+
+@media (min-width: 769px) {
+  .console-sidebar .console-rail-toggle {
+    position: absolute;
+    top: calc(var(--s5) - var(--s1));
+    right: var(--s3);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--nav-muted);
+  }
+
+  .console-sidebar .console-rail-toggle:hover {
+    background: var(--nav-hover);
+    color: var(--nav-text);
+  }
+
+  .console-sidebar .console-rail-toggle:focus-visible {
+    outline-color: var(--nav-text);
+    outline-offset: 2px;
+  }
+
+  .console-rail-toggle svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.7;
+  }
+
+  .console-rail-tip {
+    position: fixed;
+    z-index: 40;
+    display: block;
+    padding: var(--s1) var(--s2);
+    border-radius: var(--radius-small);
+    background: var(--ink);
+    color: var(--paper);
+    font-size: var(--small);
+    font-weight: 600;
+    line-height: 1.4;
+    pointer-events: none;
+    transform: translateY(-50%);
+    white-space: nowrap;
+  }
+
+  .console-shell[data-rail="collapsed"] {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .console-shell[data-rail="collapsed"] .console-sidebar {
+    padding-inline: var(--s2);
+  }
+
+  .console-shell[data-rail="collapsed"] .console-brand,
+  .console-shell[data-rail="collapsed"] .nav-section-label,
+  .console-shell[data-rail="collapsed"] .nav-triage,
+  .console-shell[data-rail="collapsed"] .nav-event-skeleton,
+  .console-shell[data-rail="collapsed"] .nav-current-event,
+  .console-shell[data-rail="collapsed"] .nav-event-card button > span[aria-hidden="true"],
+  .console-shell[data-rail="collapsed"] .operator-menu-caret {
+    display: none;
+  }
+
+  .console-shell[data-rail="collapsed"] .console-sidebar .console-rail-toggle {
+    position: static;
+    margin: 0 auto var(--s2);
+    flex: none;
+  }
+
+  .console-shell[data-rail="collapsed"] .console-nav-item {
+    justify-content: center;
+    padding: var(--s2);
+  }
+
+  .console-shell[data-rail="collapsed"] .console-workspace-link svg {
+    display: block;
+  }
+
+  /* The menu-search field is a CSS module (unlayered), which outranks this layered file. */
+  .console-shell[data-rail="collapsed"] .nav-event-branch > search {
+    display: none !important;
+  }
+
+  /* Labels stay in the accessibility tree (the link name) and move out of sight. */
+  .console-shell[data-rail="collapsed"] .console-nav-label,
+  .console-shell[data-rail="collapsed"] .nav-event-head strong,
+  .console-shell[data-rail="collapsed"] .nav-event-meta,
+  .console-shell[data-rail="collapsed"] .operator-identity {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    border: 0;
+    white-space: nowrap;
+  }
+
+  .console-shell[data-rail="collapsed"] .console-nav-item .nav-badge {
+    position: absolute;
+    top: var(--s2);
+    right: var(--s2);
+    min-width: 0;
+    width: var(--s2);
+    height: var(--s2);
+    margin: 0;
+    padding: 0;
+    box-shadow: 0 0 0 2px var(--nav);
+    font-size: 0;
+    line-height: 0;
+  }
+
+  .console-shell[data-rail="collapsed"] .console-nav-group {
+    margin-bottom: var(--s2);
+  }
+
+  .console-shell[data-rail="collapsed"] .console-nav-group + .console-nav-group {
+    padding-top: var(--s2);
+    border-top: 1px solid var(--stage-line);
+  }
+
+  .console-shell[data-rail="collapsed"] .nav-event-card {
+    position: relative;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .console-shell[data-rail="collapsed"] .nav-event-card button {
+    justify-content: center;
+  }
+
+  .console-shell[data-rail="collapsed"] .nav-event-card button > span > .nav-event-head {
+    justify-content: center;
+  }
+
+  .console-shell[data-rail="collapsed"] .nav-stage-dot {
+    width: 10px;
+    height: 10px;
+  }
+
+  .console-shell[data-rail="collapsed"] .sidebar-bottom .operator-menu-trigger {
+    justify-content: center;
+    gap: 0;
+    padding-inline: 0;
+  }
+}
 .auth-password { position: relative; }
 .auth-password input { width: 100%; padding-right: calc(var(--s8) + var(--s2)); }
 .auth-password button { position: absolute; top: 2px; right: 2px; bottom: 2px; min-width: 56px; min-height: 0; padding: 0 var(--s3); background: transparent; border: 0; border-radius: calc(var(--radius-medium) - 2px); color: var(--muted); font-size: var(--small); font-weight: 650; }

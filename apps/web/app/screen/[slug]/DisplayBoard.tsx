@@ -671,7 +671,17 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
   // Operator-selected output wins when it resolves to published content;
   // otherwise the board cycles what exists instead of showing a blank.
   // join: scenes the room takes part in from a phone (poll, quiz, Q&A) carry the QR card.
-  let selected: { key: string; title: string; body: React.ReactNode; join?: boolean } | null = null;
+  // quiz: one stage for a quiz's whole on-air life (answering, then revealed): same key, so
+  // the status pill, the question and the QR card stay mounted and only their words change.
+  let selected: {
+    key: string;
+    title: string;
+    body: React.ReactNode;
+    join?: boolean;
+    joinPurpose?: "page";
+    lead?: React.ReactNode;
+    quiz?: { scale: string; state: "open" | "revealed" };
+  } | null = null;
   if (data.display.type === "notice") {
     const notice = data.notices.find((item) => item.id === data.display.noticeId)
       ?? (data.notices.length === 1 ? data.notices[0] : undefined);
@@ -718,26 +728,27 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
         </div>
       ),
     };
-  } else if (data.display.type === "quiz" && module && module.type === "quiz" && module.revealed) {
+  } else if (data.display.type === "quiz" && module && module.type === "quiz" && (module.revealed || module.status === "OPEN")) {
+    // The answer renders only behind module.revealed (the public projection withholds it
+    // until then). Once revealed the quiz no longer takes responses, so the card says it
+    // opens the event page instead of inviting an answer.
+    const revealed = module.revealed;
+    const length = Array.from(module.title).length;
+    const answerLength = revealed ? Array.from(module.answer).length : 0;
     selected = {
       key: `quiz-${module.id}`,
       title: module.title,
       join: true,
-      body: <p className="display-answer">정답 · {module.answer}</p>,
-    };
-  } else if (data.display.type === "quiz" && module && module.type === "quiz" && module.status === "OPEN") {
-    // Problem scene while the quiz takes responses: title, join QR and the
-    // response count only. The answer never renders here (the public
-    // projection withholds it until revealed).
-    selected = {
-      key: `quiz-problem-${module.id}`,
-      title: module.title,
-      join: true,
+      joinPurpose: revealed ? "page" : undefined,
+      quiz: { scale: length <= 22 ? "m" : length <= 56 ? "l" : length <= 110 ? "xl" : "xxl", state: revealed ? "revealed" : "open" },
+      lead: <span className="display-live">{revealed ? "정답 공개" : "답변 받는 중"}</span>,
       body: (
-        <>
-          <span className="display-live">퀴즈 진행 중</span>
-          <p className="display-count">폰으로 참여하세요 · {module.responseCount}명 응답</p>
-        </>
+        <div className={stageStyles.quizSlot}>
+          <p className={stageStyles.quizSlotLabel} data-quiz-slot="label">{revealed ? "정답" : `${module.responseCount}명 응답`}</p>
+          <p className={stageStyles.quizSlotValue} data-quiz-slot="value" data-answer={answerLength > 48 ? "l" : answerLength > 16 ? "m" : "s"}>
+            {revealed ? module.answer : "휴대폰으로 답변하세요"}
+          </p>
+        </div>
       ),
     };
   } else if (data.display.type === "draw" && module && module.type === "draw") {
@@ -800,13 +811,19 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
         <div
           className={`display-content ${drawSelected ? drawStyles.cinematicContent : ""}`}
           data-join={selected.join && !drawSelected ? "true" : undefined}
+          data-quiz={selected.quiz?.scale}
         >
           <h1>{data.name}</h1>
-          <article className={`display-frame ${drawSelected ? drawStyles.cinematicFrame : ""}`} key={selected.key}>
+          <article
+            className={`display-frame ${drawSelected ? drawStyles.cinematicFrame : ""}`}
+            key={selected.key}
+            data-quiz-state={selected.quiz?.state}
+          >
+            {selected.lead}
             <h2 className={drawSelected ? drawStyles.cinematicHeading : undefined}>{selected.title}</h2>
             {selected.body}
           </article>
-          {selected.join && !drawSelected ? <JoinCard slug={slug} publicBase={publicBase} /> : null}
+          {selected.join && !drawSelected ? <JoinCard slug={slug} publicBase={publicBase} purpose={selected.joinPurpose} /> : null}
         </div>
         {drawSelected
           ? data.venueName ? <footer className="display-footer"><span>{data.venueName}</span></footer> : null

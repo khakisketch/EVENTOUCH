@@ -68,19 +68,54 @@ test('selection rules, the draw scene and the stale notice are unchanged', () =>
   }
 });
 
-// 2026-11-29 (운영 흐름 2-2): an open, unrevealed quiz goes on air as its
-// problem scene — title, join QR and the response count, never the answer.
-test('an open quiz airs its problem scene; the answer scene stays reveal-gated', () => {
-  assert.match(board, /data\.display\.type === "quiz" && module && module\.type === "quiz" && module\.status === "OPEN"/u);
-  assert.match(board, /key: `quiz-problem-\$\{module\.id\}`/u);
-  assert.match(board, /퀴즈 진행 중/u);
-  assert.match(board, /폰으로 참여하세요 · \{module\.responseCount\}명 응답/u);
+// 2026-12-01 (live focus V2): an on-air quiz is one stage. While it takes answers and once
+// it is revealed it keeps the key `quiz-${id}`, so the question and the QR card stay in
+// place; only the status words and the slot below the rule change. The answer never
+// renders before the reveal, and a closed unrevealed quiz falls back to the rotation.
+test('an on-air quiz keeps one stage; the answer stays reveal-gated', () => {
+  const start = board.indexOf('data.display.type === "quiz"');
+  const scene = board.slice(start, board.indexOf('data.display.type === "draw" && module', start));
+  assert.match(scene, /\(module\.revealed \|\| module\.status === "OPEN"\)/u, 'only revealed or open quizzes take the stage');
+  assert.match(scene, /key: `quiz-\$\{module\.id\}`/u);
+  assert.doesNotMatch(board, /quiz-problem/u, 'no separate problem scene key');
+  assert.equal((scene.match(/key:/gu) ?? []).length, 1, 'one key for the whole quiz');
+  assert.match(scene, /답변 받는 중/u);
+  assert.match(scene, /정답 공개/u);
+  assert.match(scene, /휴대폰으로 답변하세요/u);
+  assert.match(scene, /\$\{module\.responseCount\}명 응답/u);
   assert.match(board, /responseCount: Number\(module\.count\) \|\| 0/u, 'the scene reads the public aggregate count');
-  // The answer scene still requires revealed; the answer text renders only there.
-  const answerScene = board.indexOf('module.revealed)');
-  const problemScene = board.indexOf('module.status === "OPEN"');
-  assert.ok(answerScene > 0 && problemScene > answerScene, 'answer scene first, problem scene after');
-  assert.doesNotMatch(board.slice(problemScene, problemScene + 800), /module\.answer/u, 'no answer in the problem scene');
+  // The answer text is only reachable through the revealed flag: the one render is a
+  // `revealed ? module.answer : ...` ternary, and every other read (the length for the size
+  // tier) is guarded on the same line. Outside toBoard's mapping nothing else reads it.
+  assert.match(scene, /const revealed = module\.revealed;/u);
+  assert.match(scene, /\{revealed \? module\.answer : "휴대폰으로 답변하세요"\}/u);
+  assert.match(scene, /const answerLength = revealed \? Array\.from\(module\.answer\)\.length : 0;/u);
+  const reads = board.split('\n').filter((line) => /module\.answer/u.test(line) && !/text\(module\.answer\)/u.test(line));
+  assert.equal(reads.length, 2, 'only the length tier and the render read the answer');
+  for (const line of reads) assert.match(line, /revealed \?/u, 'every answer read is behind revealed');
+  assert.doesNotMatch(scene, /module\.status === "CLOSED"/u, 'a closed, unrevealed quiz is not a scene: the rotation takes over');
+});
+
+test('the quiz stage is a stable grid whose question and answer are capped to fit above the footer', () => {
+  assert.match(board, /key=\{selected\.key\}/u);
+  assert.match(board, /data-quiz=\{selected\.quiz\?\.scale\}/u);
+  assert.match(board, /data-quiz-state=\{selected\.quiz\?\.state\}/u);
+  assert.match(board, /\{selected\.lead\}\s*<h2/u, 'the status pill sits above the question');
+  assert.match(board, /purpose=\{selected\.joinPurpose\}/u);
+  assert.match(board, /joinPurpose: revealed \? "page" : undefined/u, 'a revealed quiz no longer invites an answer');
+  const grid = css.match(/\.dark :global\(\.display-content\)\[data-quiz\]\s*\{[^}]*\}/su)?.[0] ?? '';
+  assert.match(grid, /grid-template-rows:\s*auto minmax\(0,\s*1fr\)/u);
+  assert.match(css, /\[data-quiz\] > :global\(\.display-frame\)\s*\{[^}]*align-self:\s*start/su, 'the question is anchored to the top');
+  const block = css.slice(css.indexOf('Quiz stage'), css.indexOf('Reopened 2026-11-20: states'));
+  const heading = block.match(/\[data-quiz\] > :global\(\.display-frame\) h2\s*\{[^}]*\}/su)?.[0] ?? '';
+  assert.match(heading, /-webkit-line-clamp:\s*3/u, 'the question is capped so it cannot reach the footer');
+  assert.match(heading, /overflow:\s*hidden/u);
+  for (const scale of ['l', 'xl', 'xxl']) assert.match(block, new RegExp(`\\[data-quiz="${scale}"\\][^}]*-webkit-line-clamp:\\s*\\d`, 'u'), `${scale} steps the question size down and keeps a line cap`);
+  const value = block.match(/\.quizSlotValue\s*\{[^}]*\}/su)?.[0] ?? '';
+  assert.match(value, /-webkit-line-clamp:\s*2/u, 'the answer is capped too');
+  for (const tier of ['m', 'l']) assert.match(block, new RegExp(`quizSlotValue\\[data-answer="${tier}"\\][^}]*-webkit-line-clamp`, 'u'), `answer tier ${tier}`);
+  assert.match(block, /\.quizSlot\s*\{[^}]*width:\s*100%/su, 'the slot spans the column so the rule keeps its length');
+  assert.doesNotMatch(block, /text-overflow|#[0-9a-fA-F]{3,8}\b/u);
 });
 
 // Reopened 2026-11-19: depth and hierarchy over the same markup and sizes.

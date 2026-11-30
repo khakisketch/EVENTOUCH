@@ -12,19 +12,24 @@ import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
 import { ArrowRightIcon, ExternalLinkIcon } from "../../../console-ui/ConsoleIcons";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
-import { drawCountIssue, titlesMatch, type LiveCue } from "./live-schedule";
+import {
+  currentDisplayLabel, drawCountIssue, quizGuard, quizPin, quizRevealShow, quizRotates, quizScene, quizScreenMode, titlesMatch,
+  type LiveCue, type QuizPin, type QuizReread,
+} from "./live-schedule";
 import type { LiveDrawProgram, LiveModel, LiveModule, LiveReward } from "./live-model";
 import styles from "./live.module.css";
 
+// `pin` is what a quiz confirmation was opened against (see quizPin in live-schedule.ts).
 export type LiveConfirm =
-  | { kind: "status"; moduleId: string; to: "OPEN" | "CLOSED" }
-  | { kind: "reveal"; moduleId: string; showOnScreen: boolean }
+  | { kind: "status"; moduleId: string; to: "OPEN" | "CLOSED"; pin?: QuizPin }
+  | { kind: "reveal"; moduleId: string; showOnScreen: boolean; pin?: QuizPin }
   | { kind: "draw-run"; moduleId: string; count: number }
   | { kind: "draw-publish"; moduleId: string; drawId: string }
   | { kind: "program-run"; programId: string; count: number; toStage: boolean };
 
 // Room width (px) from which the three panes sit side by side; keep in step with live.module.css.
-const LIVE_THREE_PANES = 880;
+// Below it the stage and the venue screen sit side by side and the order folds under them.
+const LIVE_THREE_PANES = 1080;
 
 const STATUS_LABEL: Record<string, string> = { DRAFT: "준비 중", OPEN: "진행 중", CLOSED: "마감" };
 const CUE_LABEL: Record<string, string> = { done: "지난 일정", current: "지금", next: "다음", upcoming: "예정" };
@@ -149,21 +154,34 @@ export function LiveCuesPane({ model, eventId, cues, cueDate, now, selectedId, o
   );
 }
 
-/* ───────────────────────── center: 지금 행사장 화면 ───────────────────────── */
+/* ───────────────────────── center: 지금 진행 ───────────────────────── */
+
+// A quiz action is still the one the operator was asked about: the module must
+// be in the state the action starts from.
+function quizActionValid(next: LiveConfirm, module: LiveModule | undefined): boolean {
+  if (!module) return false;
+  if (next.kind === "reveal") return module.published && !module.revealed && (module.status === "OPEN" || module.status === "CLOSED");
+  if (next.kind === "status") return next.to === "CLOSED" ? module.status === "OPEN" : module.status !== "OPEN" && !module.revealed;
+  return true;
+}
 
 export function LiveStagePane(props: {
   model: LiveModel; eventId: string; selected: LiveModule | null; onSelect: (id: string) => void;
   screenOn: boolean;
   canDisplay: boolean; canPrograms: boolean; canDraws: boolean; locked: boolean; busy: boolean;
   confirm: LiveConfirm | null; onConfirm: (next: LiveConfirm | null) => void; onRun: (next: LiveConfirm) => void;
+  /** A quiz confirmation asked for a fresh read: waiting, failed or answered. */
+  reread: QuizReread; onRecheck: () => void;
   onShowResults: (module: LiveModule) => void;
   counts: Record<string, string>; onCount: (key: string, value: string) => void;
 }) {
   const { model, eventId, selected, screenOn, locked, confirm } = props;
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
+  const [programsOpen, setProgramsOpen] = useState(false);
   const base = `/console/events/${encodeURIComponent(eventId)}`;
   const selectedPicked = model.display.moduleId === selected?.id && model.display.type !== "idle";
   const selectedApprovedQuestions = model.displayOptions.modules.find((module) => module.id === selected?.id)?.approvedQuestions ?? model.displayOptions.approvedQuestions;
+  const programConfirm = confirm?.kind === "program-run";
 
   function askCount(key: string, max: number, make: (count: number) => LiveConfirm) {
     const count = Number(props.counts[key] ?? "1");
@@ -175,12 +193,36 @@ export function LiveStagePane(props: {
     props.onConfirm(make(count));
   }
 
+  // A quiz confirmation remembers what it was opened against (see quizPin); the two
+  // actions that start from a quiz's state carry it, everything else is unchanged.
+  function askStatus(module: LiveModule, to: "OPEN" | "CLOSED") {
+    props.onConfirm({ kind: "status", moduleId: module.id, to, ...(module.type === "quiz" ? { pin: quizPin(module, model.display, screenOn, props.canDisplay) } : {}) });
+  }
+  function revealConfirm(module: LiveModule, pin: QuizPin, previous?: Extract<LiveConfirm, { kind: "reveal" }>): LiveConfirm {
+    return { kind: "reveal", moduleId: module.id, showOnScreen: quizRevealShow(pin, previous), pin };
+  }
+
+  // The stored output (what display.set holds) is not what the screen draws: a closed,
+  // unrevealed quiz that is still the stored output leaves the screen on its rotation.
+  function screenPhrase(module: LiveModule): string {
+    if (module.type !== "quiz") return selectedPicked ? "행사장 화면에 나가는 중" : "";
+    if (!module.published) return "";
+    const mode = quizScreenMode(module, model.display, screenOn, props.canDisplay);
+    if (mode === "off") return "행사장 화면 꺼짐";
+    if (mode === "same") {
+      const scene = quizScene(module);
+      return scene === "problem" ? "행사장 화면에 문제 표시 중" : scene === "answer" ? "행사장 화면에 정답 표시 중" : "출력은 이 퀴즈로 저장돼 있지만 마감되어 화면은 자동 순환 중";
+    }
+    return model.display.type === "idle" ? "행사장 화면은 자동 순환 중" : "행사장 화면은 다른 출력 중";
+  }
+
   function summary(next: LiveConfirm): ReactNode {
     const module = model.modules.find((item) => "moduleId" in next && item.id === next.moduleId);
+    const same = module?.type === "quiz" && quizScreenMode(module, model.display, screenOn, props.canDisplay) === "same";
     if (next.kind === "status") return next.to === "OPEN"
-      ? `“${module?.title}”을(를) 열까요? 참가자가 바로 참여할 수 있습니다.`
-      : `“${module?.title}”을(를) 마감할까요? 마감하면 참가자가 더 이상 참여할 수 없습니다.`;
-    if (next.kind === "reveal") return `“${module?.title}” 퀴즈 정답을 공개할까요? 공개하면 콘텐츠가 종료됩니다.${next.showOnScreen ? " 행사장 화면도 정답 장면으로 바뀝니다." : ""}`;
+      ? `“${module?.title}”을(를) 열까요? 참가자가 바로 참여할 수 있습니다.${same ? " 행사장 화면에 문제 장면이 다시 나옵니다." : ""}`
+      : `“${module?.title}”을(를) 마감할까요? 마감하면 참가자가 더 이상 참여할 수 없습니다.${same && module?.status === "OPEN" ? " 행사장 화면은 자동 순환으로 돌아가고, 정답은 아직 공개되지 않습니다." : ""}`;
+    if (next.kind === "reveal") return `“${module?.title}” 퀴즈 정답을 공개할까요? 공개하면 콘텐츠가 종료됩니다.${module?.status === "OPEN" ? " 응답 접수도 함께 마감됩니다." : ""}`;
     if (next.kind === "draw-run") return `“${module?.title}” 추첨을 ${next.count}명으로 실행할까요? 이미 당첨된 참가자는 제외됩니다.`;
     if (next.kind === "draw-publish") {
       const names = module?.pendingDrawNames.slice(0, 3).join(", ") || "없음";
@@ -198,22 +240,63 @@ export function LiveStagePane(props: {
   const confirmLabel = (next: LiveConfirm) => next.kind === "status" ? (next.to === "OPEN" ? "연다" : "마감한다")
     : next.kind === "reveal" || next.kind === "draw-publish" ? "공개한다" : "실행한다";
 
-  const confirmBox = (next: LiveConfirm | null, scope: (value: LiveConfirm) => boolean) => next && scope(next) ? (
-    <ConsoleConfirm
-      summary={summary(next)}
-      detail={next.kind === "reveal" && props.screenOn && props.canDisplay ? (
-        <label className={styles.confirmOption}>
-          <input type="checkbox" checked={next.showOnScreen} disabled={props.busy}
-            onChange={(event) => props.onConfirm({ ...next, showOnScreen: event.target.checked })} />
-          <span>행사장 화면에도 정답 표시</span>
-        </label>
-      ) : null}
-      confirmLabel={confirmLabel(next)}
-      busy={props.busy}
-      onConfirm={() => props.onRun(next)}
-      onCancel={() => props.onConfirm(null)}
-    />
-  ) : null;
+  const GUARD_NOTE = {
+    reading: "최신 내용을 확인하는 중입니다. 아직 보내지 않았습니다.",
+    failed: "최신 내용을 확인하지 못해 보내지 않았습니다. 다시 시도하세요.",
+    changed: "그 사이 상태가 바뀌어 보내지 않았습니다. 바뀐 내용으로 다시 확인하세요.",
+    reread: "최신 내용을 다시 읽었습니다. 바뀐 것은 없습니다. 내용을 확인하고 한 번 더 누르세요.",
+  } as const;
+
+  // What a reveal does to the venue screen: no checkbox where unchecking would change
+  // nothing (this quiz is already the stored output), a plain replacement choice otherwise.
+  function revealDetail(next: Extract<LiveConfirm, { kind: "reveal" }>, module: LiveModule): ReactNode {
+    const mode = quizScreenMode(module, model.display, screenOn, props.canDisplay);
+    if (mode === "same") return <p className={styles.screenNote}>이 퀴즈가 행사장 화면의 출력으로 저장돼 있어, 공개하면 화면이 정답 장면으로 바뀝니다.</p>;
+    if (mode !== "replace" && mode !== "idle") return null;
+    return (
+      <label className={styles.confirmOption}>
+        <input type="checkbox" checked={next.showOnScreen} disabled={props.busy}
+          onChange={(event) => props.onConfirm({ ...next, showOnScreen: event.target.checked })} />
+        <span>{mode === "replace" ? `행사장 화면에도 정답 표시 · 지금 나가는 “${currentDisplayLabel(model.display, model.displayOptions)}”을(를) 바꿉니다` : "행사장 화면에도 정답 표시 · 자동 순환 대신 나갑니다"}</span>
+      </label>
+    );
+  }
+
+  const confirmBox = (next: LiveConfirm | null, scope: (value: LiveConfirm) => boolean) => {
+    if (!next || !scope(next)) return null;
+    const module = "moduleId" in next ? model.modules.find((item) => item.id === next.moduleId) : undefined;
+    const pinned = next.kind === "status" || next.kind === "reveal" ? next.pin : undefined;
+    if (pinned && !quizActionValid(next, module)) {
+      return (
+        <div className={styles.guardGone} role="group" aria-label="실행 확인">
+          <p role="alert">그 사이 이 퀴즈의 상태가 바뀌어 이 작업은 보내지 않았습니다. 바뀐 상태를 확인하세요.</p>
+          <ProductButton type="button" variant="ghost" onClick={() => props.onConfirm(null)}>닫기</ProductButton>
+        </div>
+      );
+    }
+    const current = pinned && module ? quizPin(module, model.display, screenOn, props.canDisplay) : null;
+    const guard = pinned && current ? quizGuard(pinned, current, props.reread) : "ok";
+    const note = guard === "ok" ? null : <p className={styles.guardNote} role="status">{GUARD_NOTE[guard]}</p>;
+    return (
+      <ConsoleConfirm
+        summary={summary(next)}
+        detail={(
+          <>
+            {note}
+            {guard !== "changed" && next.kind === "reveal" && module ? revealDetail(next, module) : null}
+          </>
+        )}
+        confirmLabel={guard === "changed" ? "바뀐 내용으로 다시 확인" : guard === "failed" ? "다시 시도" : confirmLabel(next)}
+        busy={props.busy || guard === "reading"}
+        onConfirm={() => {
+          if (guard === "changed" && current && module && (next.kind === "reveal" || next.kind === "status")) props.onConfirm(next.kind === "reveal" ? revealConfirm(module, current, next) : { ...next, pin: current });
+          else if (guard === "failed") props.onRecheck();
+          else props.onRun(next);
+        }}
+        onCancel={() => props.onConfirm(null)}
+      />
+    );
+  };
 
   const programs = model.drawPrograms;
   const writable = props.canPrograms;
@@ -222,38 +305,24 @@ export function LiveStagePane(props: {
   const drawReceived = selected ? model.received[selected.id] ?? 0 : 0;
   // 추첨 실행이 막히거나 눌러도 실행되지 않는 이유 (버튼 옆 한 줄). 누른 뒤의 오류 알림이 떠 있으면 같은 말을 두 번 하지 않는다.
   const drawIssue = type === "draw" && selected ? (selected.status !== "OPEN" ? "진행 중인 추첨만 실행할 수 있습니다. 먼저 열어 주세요." : drawCountIssue(props.counts[countKey] ?? "1", drawReceived)) : null;
+  // The quiz that takes responses: its one primary is 마감하고 정답 공개; a closed one keeps 결과 공개 · 정답.
+  const quizReveal = type === "quiz" && Boolean(selected?.published) && !selected?.revealed && (selected?.status === "OPEN" || selected?.status === "CLOSED");
+  const phrase = selected ? screenPhrase(selected) : "";
+  const others = model.modules.filter((module) => module.id !== selected?.id);
+  const othersOpen = others.filter((module) => module.status === "OPEN").length;
 
   return (
     <section className={`${styles.pane} ${styles.paneStage}`} aria-labelledby="live-stage-heading" data-live-pane="stage">
       <h2 id="live-stage-heading" className={styles.paneTitle}>지금 진행</h2>
 
-      <h3 className={styles.miniTitle} id="live-events-heading">무대 이벤트</h3>
-      {model.modules.length ? (
-        <ul className={styles.pick} aria-labelledby="live-events-heading">
-          {model.modules.map((module) => (
-            <li key={module.id}>
-              <button type="button" className={styles.pickItem} data-status={module.status} aria-pressed={module.id === selected?.id} onClick={() => props.onSelect(module.id)}>
-                <span className={styles.chipTitle}>{module.title}</span>
-                <span className={styles.chipMeta}>{participationTypeLabel(module.type)} <StatusPill tone={statusTone(module)} size="sm" dot>{statusLabel(module)}</StatusPill></span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className={styles.empty}>
-          진행할 참여 이벤트가 없습니다.
-          <ProductLink variant="ghost" href={`${base}/programs`}>참여 이벤트 보기<ArrowRightIcon /></ProductLink>
-        </p>
-      )}
-
       {selected ? (
         <div className={styles.eventPanel} data-live-event={selected.id} data-status={selected.status}>
           <div className={styles.eventHead}>
             <div>
-              <h3 className={styles.eventTitle}>{selected.title}</h3>
+              <h3 className={styles.eventTitle} title={selected.title}>{selected.title}</h3>
               <p className={styles.eventMeta}>
                 {participationTypeLabel(selected.type)} <StatusPill tone={statusTone(selected)} size="sm" dot>{statusLabel(selected)}</StatusPill>
-                {selectedPicked ? " · 행사장 화면에 나가는 중" : ""}
+                {phrase ? ` · ${phrase}` : ""}
                 {` · 받은 ${model.received[selected.id] ?? 0}${receivedUnit(selected.type)}`}
               </p>
             </div>
@@ -261,19 +330,28 @@ export function LiveStagePane(props: {
 
           {writable ? (
             <div className={styles.bigRow}>
-              {selected.status === "OPEN" ? (
+              {quizReveal ? (
+                <>
+                  <ProductButton type="button" variant="primary" size="lg" disabled={locked} onClick={() => props.onConfirm(revealConfirm(selected, quizPin(selected, model.display, screenOn, props.canDisplay)))}>
+                    {selected.status === "OPEN" ? "마감하고 정답 공개" : "결과 공개 · 정답"}
+                  </ProductButton>
+                  <ProductButton type="button" variant="secondary" size="lg" disabled={locked} onClick={() => askStatus(selected, selected.status === "OPEN" ? "CLOSED" : "OPEN")}>
+                    {selected.status === "OPEN" ? "응답만 마감" : "다시 열기"}
+                  </ProductButton>
+                  {selected.status === "OPEN" && props.canDisplay && screenOn && !selectedPicked ? (
+                    <ProductButton type="button" variant="ghost" size="lg" disabled={locked} onClick={() => props.onShowResults(selected)}>문제를 화면에 표시</ProductButton>
+                  ) : null}
+                </>
+              ) : selected.status === "OPEN" ? (
                 <ProductButton type="button" variant={type === "draw" ? "secondary" : "primary"} size="lg" disabled={locked} onClick={() => props.onConfirm({ kind: "status", moduleId: selected.id, to: "CLOSED" })}>마감</ProductButton>
               ) : type === "quiz" && selected.revealed ? (
                 // The answer is public; reopening would take answers while it shows (server: QUIZ_REVEALED).
                 <p className={styles.hintLine}>정답을 공개한 퀴즈입니다. 이어서 진행하려면 새 퀴즈를 만드세요.</p>
               ) : (
-                <ProductButton type="button" variant={selected.status === "DRAFT" ? "primary" : "secondary"} size="lg" disabled={locked} onClick={() => props.onConfirm({ kind: "status", moduleId: selected.id, to: "OPEN" })}>
+                <ProductButton type="button" variant={selected.status === "DRAFT" ? "primary" : "secondary"} size="lg" disabled={locked} onClick={() => askStatus(selected, "OPEN")}>
                   {selected.status === "CLOSED" ? "다시 열기" : "열기"}
                 </ProductButton>
               )}
-              {type === "quiz" && selected.published && !selected.revealed && (selected.status === "OPEN" || selected.status === "CLOSED") ? (
-                <ProductButton type="button" variant={selected.status === "CLOSED" ? "primary" : "secondary"} size="lg" disabled={locked} onClick={() => props.onConfirm({ kind: "reveal", moduleId: selected.id, showOnScreen: screenOn && props.canDisplay })}>결과 공개 · 정답</ProductButton>
-              ) : null}
               {(type === "poll" || type === "qa") && selected.published && props.canDisplay && screenOn ? (
                 <ProductButton type="button" variant="secondary" size="lg" disabled={locked || selectedPicked || (type === "qa" && selectedApprovedQuestions === 0)} title={selectedPicked ? "이미 행사장 화면에 나가고 있습니다" : type === "qa" && selectedApprovedQuestions === 0 ? "이 Q&A에 승인된 질문이 있어야 화면에 표시할 수 있습니다" : undefined} onClick={() => props.onShowResults(selected)}>
                   결과 공개 · 화면에 표시
@@ -302,13 +380,39 @@ export function LiveStagePane(props: {
           {error?.key === countKey ? <p id="live-count-error" className={styles.fail} role="alert">{error.message}</p> : null}
           {confirmBox(confirm, (value) => "moduleId" in value && value.moduleId === selected.id)}
         </div>
+      ) : (
+        <p className={styles.empty}>
+          진행할 참여 이벤트가 없습니다.
+          <ProductLink variant="ghost" href={`${base}/programs`}>참여 이벤트 보기<ArrowRightIcon /></ProductLink>
+        </p>
+      )}
+
+      {others.length ? (
+        <details className={styles.fold} data-live-fold="events">
+          <summary className={styles.foldSummary}>
+            <h3 className={styles.foldTitle} id="live-events-heading">다른 무대 이벤트</h3>
+            <span className={styles.foldHint}>{others.length}개{othersOpen ? ` · 진행 중 ${othersOpen}개` : ""}</span>
+          </summary>
+          <ul className={styles.pick} aria-labelledby="live-events-heading">
+            {model.modules.map((module) => (
+              <li key={module.id}>
+                <button type="button" className={styles.pickItem} data-status={module.status} aria-pressed={module.id === selected?.id} onClick={() => props.onSelect(module.id)}>
+                  <span className={styles.chipTitle}>{module.title}</span>
+                  <span className={styles.chipMeta}>{participationTypeLabel(module.type)} <StatusPill tone={statusTone(module)} size="sm" dot>{statusLabel(module)}</StatusPill></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
       ) : null}
 
       {programs.length ? (
-        <>
-          <div className={styles.divider} />
-          <div className={styles.rowHead}>
-            <h3 className={styles.miniTitle} id="live-programs-heading">추첨 프로그램</h3>
+        <details className={styles.fold} data-live-fold="programs" open={programsOpen || programConfirm} onToggle={(event) => setProgramsOpen(event.currentTarget.open)}>
+          <summary className={styles.foldSummary} onClick={(event) => { if (programConfirm) event.preventDefault(); }}>
+            <h3 className={styles.foldTitle} id="live-programs-heading">추첨 프로그램</h3>
+            <span className={styles.foldHint}>{programs.length}개</span>
+          </summary>
+          <div className={styles.foldTools}>
             <ProductLink variant="ghost" href={`${base}/draws`}>추첨 관리<ArrowRightIcon /></ProductLink>
           </div>
           <ul className={styles.programs} aria-labelledby="live-programs-heading">
@@ -342,7 +446,7 @@ export function LiveStagePane(props: {
               );
             })}
           </ul>
-        </>
+        </details>
       ) : null}
     </section>
   );
@@ -358,9 +462,13 @@ export function LiveScreenBlock(props: {
   model: LiveModel; screenOn: boolean; displayLabel: string; choices: Array<{ value: string; label: string }>;
   displayChoice: string; onDisplayChoice: (value: string) => void; currentKey: string;
   canDisplay: boolean; locked: boolean; busy: boolean; onApplyDisplay: () => void;
+  /** When the screen state was last read, with its refresh control. */
+  fresh?: ReactNode;
 }) {
   const { model, screenOn, choices, displayChoice, currentKey, locked } = props;
   const changed = displayChoice !== "" && displayChoice !== currentKey;
+  // The stored output can name a closed quiz, which the screen does not draw: it rotates.
+  const dotState = !screenOn ? "off" : model.display.type === "idle" || quizRotates(model.display, model.displayOptions) ? "idle" : "live";
   return (
     <section aria-labelledby="live-screen-heading" className={styles.block} data-live-screen>
       <div className={styles.rowHead}>
@@ -391,7 +499,7 @@ export function LiveScreenBlock(props: {
             )}
           </DeviceFrame>
         </div>
-        <p className={styles.tvLabel}><span className={styles.tvDot} data-state={!screenOn ? "off" : model.display.type === "idle" ? "idle" : "live"} aria-hidden="true" />현재 출력 · <strong>{props.displayLabel}</strong></p>
+        <p className={styles.tvLabel}><span className={styles.tvDot} data-state={dotState} aria-hidden="true" />현재 출력 · <strong>{props.displayLabel}</strong></p>
       </div>
       {screenOn && props.canDisplay ? (
         <div className={styles.outputRow}>
@@ -411,15 +519,18 @@ export function LiveScreenBlock(props: {
         </div>
       ) : null}
       {changed ? <p className={styles.hintLine} role="status">선택한 출력은 아직 적용되지 않았습니다. ‘출력 적용’을 누르면 행사장 화면에 나옵니다.</p> : null}
+      {props.fresh}
     </section>
   );
 }
 
 /* ───────────────────────── right: 실시간 응답 · 다음 · 검토 · 경품 ───────────────────────── */
 
-export function LiveSidePane({ model, eventId, selected, cues, canRewards, locked, onSelect, onFulfill, screen }: {
+export function LiveSidePane({ model, eventId, selected, cues, canRewards, locked, onSelect, onFulfill, screen, entry }: {
   model: LiveModel; eventId: string; selected: LiveModule | null; cues: LiveCue[]; canRewards: boolean; locked: boolean;
   screen?: ReactNode;
+  /** Entry figures and their links (built by the workspace, shown under 입장). */
+  entry?: ReactNode;
   onSelect: (id: string) => void; onFulfill: (reward: LiveReward) => void;
 }) {
   const base = `/console/events/${encodeURIComponent(eventId)}`;
@@ -435,107 +546,127 @@ export function LiveSidePane({ model, eventId, selected, cues, canRewards, locke
   // Handing over a prize cannot be undone and the next person's row moves up
   // into the same spot, so the row asks first, in place, as the 경품 지급 screen does.
   const [pendingRewardId, setPendingRewardId] = useState<string | null>(null);
+  // What waits for the operator stays visible on the closed fold.
+  const moreHint = [
+    model.approved !== null ? `입장 ${model.everIn ?? 0}/${model.approved}` : "",
+    model.rewardsOn && model.rewardsWaiting.length ? `경품 대기 ${model.rewardsWaiting.length}` : "",
+    model.rewardsOn && model.rewardsAttention ? `경품 확인 필요 ${model.rewardsAttention}` : "",
+    tasks.length ? "검토할 항목 있음" : "",
+  ].filter(Boolean).join(" · ");
 
   return (
     <aside className={`${styles.pane} ${styles.paneSide}`} aria-label="행사장 화면과 실시간 현황" data-live-pane="side">
       {screen}
-      <section aria-labelledby="live-next-heading" className={styles.block}>
-        <h2 id="live-next-heading" className={styles.paneTitle}>다음에 할 일</h2>
-        {next || waiting.length ? (
-          <ul className={styles.todo}>
-            {next ? (nextModule ? (
-              <li>
-                <button type="button" className={styles.todoButton} onClick={() => onSelect(nextModule.id)}>
-                  <span>{next.title}</span><em>{next.start || "시간 미정"} · {participationTypeLabel(nextModule.type)} 대기</em>
-                </button>
-              </li>
-            ) : <li><span>{next.title}</span><em>{next.start || "시간 미정"}</em></li>) : null}
-            {waiting.map((module) => (
-              <li key={module.id}>
-                <button type="button" className={styles.todoButton} onClick={() => onSelect(module.id)}>
-                  <span>{module.title}</span><em>대기 · {participationTypeLabel(module.type)}</em>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : <p className={styles.empty}>예정된 일정과 대기 중인 이벤트가 없습니다.</p>}
-      </section>
-
-      <section aria-labelledby="live-response-heading" className={styles.block}>
-        <h2 id="live-response-heading" className={styles.paneTitle}>실시간 응답</h2>
-        {selected ? (
-          <>
-            <p className={styles.bigFigure}><b>{received}</b><span>{receivedUnit(selected.type)}</span></p>
-            <p className={styles.figureNote}>{selected.title} · {statusLabel(selected)}{sharePct !== null ? ` · 입장자의 ${sharePct}%` : ""}</p>
-            {sharePct !== null ? <i className={styles.meter} aria-hidden="true"><i style={{ width: `${sharePct}%` }} /></i> : null}
-            {tally && tallyTotal > 0 ? (
-              <ul className={styles.tally} aria-label="선택지별 응답">
-                {selected.options.map((option, index) => {
-                  const pct = Math.round(((tally[index] ?? 0) / tallyTotal) * 100);
-                  return (
-                    <li key={`${option}-${index}`}>
-                      <span>{option}</span>
-                      <i aria-hidden="true"><i style={{ width: `${pct}%` }} /></i>
-                      <b>{tally[index] ?? 0}<small> · {pct}%</small></b>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
-          </>
-        ) : <p className={styles.empty}>선택한 참여 이벤트가 없습니다.</p>}
-      </section>
-
-      <section aria-labelledby="live-review-heading" className={styles.block}>
-        <h2 id="live-review-heading" className={styles.paneTitle}>검토 대기</h2>
-        {tasks.length ? (
-          <ul className={styles.todo}>
-            {tasks.map((task) => (
-              <li key={task.key}>
-                <span>{task.title}<small>{task.hint}</small></span>
-                <ProductLink variant="ghost" href={`${base}/programs?review=${task.review}&from=live`}>{task.count}<span className="sr-only"> · {task.action}</span><ArrowRightIcon /></ProductLink>
-              </li>
-            ))}
-          </ul>
-        ) : <p className={styles.empty}>검토할 질문이나 참여 응답이 없습니다.</p>}
-      </section>
-
-      {model.rewardsOn ? (
-        <section aria-labelledby="live-reward-heading" className={styles.block}>
-          <div className={styles.rowHead}>
-            <h2 id="live-reward-heading" className={styles.paneTitle}>경품 지급 대기{model.rewardsWaiting.length ? <span className={styles.count}>{model.rewardsWaiting.length}</span> : null}</h2>
-            <ProductLink variant="ghost" href={`${base}/rewards`}>전체 보기<ArrowRightIcon /></ProductLink>
-          </div>
-          {model.rewardsWaiting.length ? (
-            <ul className={styles.todo} data-live-rewards>
-              {model.rewardsWaiting.slice(0, 5).map((reward) => (
-                <li key={reward.id} className={styles.rewardItem}>
-                  <span className={styles.rewardWho}>{reward.who}<small>{reward.name}</small></span>
-                  {canRewards ? (
-                    <ProductButton type="button" variant="secondary" className={styles.rewardAct} disabled={locked} aria-label={`${reward.who} ${reward.name} 지급 처리`} onClick={() => setPendingRewardId(reward.id)}>지급 처리</ProductButton>
-                  ) : null}
-                  {canRewards && pendingRewardId === reward.id ? (
-                    <div className={styles.rewardConfirm}>
-                      <ConsoleConfirm
-                        summary={`${reward.who}님께 ${reward.name}을(를) 지급할까요? 처리한 뒤에는 취소할 수 없습니다.`}
-                        confirmLabel="지급 처리하기"
-                        cancelLabel="돌아가기"
-                        busy={locked}
-                        onConfirm={() => { setPendingRewardId(null); onFulfill(reward); }}
-                        onCancel={() => setPendingRewardId(null)}
-                      />
-                    </div>
-                  ) : null}
+      <details className={styles.fold} data-live-fold="more">
+        <summary className={styles.foldSummary}>
+          <h2 className={styles.foldTitle}>다음 순서 · 입장 · 응답 · 경품</h2>
+          <span className={styles.foldHint}>{moreHint || "열어서 보기"}</span>
+        </summary>
+        <section aria-labelledby="live-next-heading" className={styles.block}>
+          <h2 id="live-next-heading" className={styles.paneTitle}>다음에 할 일</h2>
+          {next || waiting.length ? (
+            <ul className={styles.todo}>
+              {next ? (nextModule ? (
+                <li>
+                  <button type="button" className={styles.todoButton} onClick={() => onSelect(nextModule.id)}>
+                    <span>{next.title}</span><em>{next.start || "시간 미정"} · {participationTypeLabel(nextModule.type)} 대기</em>
+                  </button>
+                </li>
+              ) : <li><span>{next.title}</span><em>{next.start || "시간 미정"}</em></li>) : null}
+              {waiting.map((module) => (
+                <li key={module.id}>
+                  <button type="button" className={styles.todoButton} onClick={() => onSelect(module.id)}>
+                    <span>{module.title}</span><em>대기 · {participationTypeLabel(module.type)}</em>
+                  </button>
                 </li>
               ))}
             </ul>
-          ) : <p className={styles.empty}>지급을 기다리는 경품이 없습니다.</p>}
-          {model.rewardsWaiting.length > 5 ? <p className={styles.paneFoot}>외 {model.rewardsWaiting.length - 5}건은 경품 지급에서 확인하세요.</p> : null}
-          {model.rewardsAttention ? (
-            <p className={styles.attention}><ProductLink variant="ghost" href={`${base}/rewards`}>확인 필요 {model.rewardsAttention}건<ArrowRightIcon /></ProductLink></p>
-          ) : null}
+          ) : <p className={styles.empty}>예정된 일정과 대기 중인 이벤트가 없습니다.</p>}
         </section>
-      ) : null}
+
+        {entry ? (
+          <section aria-labelledby="live-entry-heading" className={styles.block}>
+            <h2 id="live-entry-heading" className={styles.paneTitle}>입장</h2>
+            {entry}
+          </section>
+        ) : null}
+
+        <section aria-labelledby="live-response-heading" className={styles.block}>
+          <h2 id="live-response-heading" className={styles.paneTitle}>실시간 응답</h2>
+          {selected ? (
+            <>
+              <p className={styles.bigFigure}><b>{received}</b><span>{receivedUnit(selected.type)}</span></p>
+              <p className={styles.figureNote}>{selected.title} · {statusLabel(selected)}{sharePct !== null ? ` · 입장자의 ${sharePct}%` : ""}</p>
+              {sharePct !== null ? <i className={styles.meter} aria-hidden="true"><i style={{ width: `${sharePct}%` }} /></i> : null}
+              {tally && tallyTotal > 0 ? (
+                <ul className={styles.tally} aria-label="선택지별 응답">
+                  {selected.options.map((option, index) => {
+                    const pct = Math.round(((tally[index] ?? 0) / tallyTotal) * 100);
+                    return (
+                      <li key={`${option}-${index}`}>
+                        <span>{option}</span>
+                        <i aria-hidden="true"><i style={{ width: `${pct}%` }} /></i>
+                        <b>{tally[index] ?? 0}<small> · {pct}%</small></b>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </>
+          ) : <p className={styles.empty}>선택한 참여 이벤트가 없습니다.</p>}
+        </section>
+
+        <section aria-labelledby="live-review-heading" className={styles.block}>
+          <h2 id="live-review-heading" className={styles.paneTitle}>검토 대기</h2>
+          {tasks.length ? (
+            <ul className={styles.todo}>
+              {tasks.map((task) => (
+                <li key={task.key}>
+                  <span>{task.title}<small>{task.hint}</small></span>
+                  <ProductLink variant="ghost" href={`${base}/programs?review=${task.review}&from=live`}>{task.count}<span className="sr-only"> · {task.action}</span><ArrowRightIcon /></ProductLink>
+                </li>
+              ))}
+            </ul>
+          ) : <p className={styles.empty}>검토할 질문이나 참여 응답이 없습니다.</p>}
+        </section>
+
+        {model.rewardsOn ? (
+          <section aria-labelledby="live-reward-heading" className={styles.block}>
+            <div className={styles.rowHead}>
+              <h2 id="live-reward-heading" className={styles.paneTitle}>경품 지급 대기{model.rewardsWaiting.length ? <span className={styles.count}>{model.rewardsWaiting.length}</span> : null}</h2>
+              <ProductLink variant="ghost" href={`${base}/rewards`}>전체 보기<ArrowRightIcon /></ProductLink>
+            </div>
+            {model.rewardsWaiting.length ? (
+              <ul className={styles.todo} data-live-rewards>
+                {model.rewardsWaiting.slice(0, 5).map((reward) => (
+                  <li key={reward.id} className={styles.rewardItem}>
+                    <span className={styles.rewardWho}>{reward.who}<small>{reward.name}</small></span>
+                    {canRewards ? (
+                      <ProductButton type="button" variant="secondary" className={styles.rewardAct} disabled={locked} aria-label={`${reward.who} ${reward.name} 지급 처리`} onClick={() => setPendingRewardId(reward.id)}>지급 처리</ProductButton>
+                    ) : null}
+                    {canRewards && pendingRewardId === reward.id ? (
+                      <div className={styles.rewardConfirm}>
+                        <ConsoleConfirm
+                          summary={`${reward.who}님께 ${reward.name}을(를) 지급할까요? 처리한 뒤에는 취소할 수 없습니다.`}
+                          confirmLabel="지급 처리하기"
+                          cancelLabel="돌아가기"
+                          busy={locked}
+                          onConfirm={() => { setPendingRewardId(null); onFulfill(reward); }}
+                          onCancel={() => setPendingRewardId(null)}
+                        />
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : <p className={styles.empty}>지급을 기다리는 경품이 없습니다.</p>}
+            {model.rewardsWaiting.length > 5 ? <p className={styles.paneFoot}>외 {model.rewardsWaiting.length - 5}건은 경품 지급에서 확인하세요.</p> : null}
+            {model.rewardsAttention ? (
+              <p className={styles.attention}><ProductLink variant="ghost" href={`${base}/rewards`}>확인 필요 {model.rewardsAttention}건<ArrowRightIcon /></ProductLink></p>
+            ) : null}
+          </section>
+        ) : null}
+      </details>
     </aside>
   );
 }

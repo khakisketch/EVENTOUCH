@@ -103,17 +103,25 @@ async function main() {
     const room = (page) => page.locator('[data-live-room]');
     const goLive = async (page) => { await page.goto(`${base}/live`); await room(page).waitFor(); };
     const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    // The folds (다른 무대 이벤트, 추첨 프로그램, 다음 순서·입장·응답·경품) start closed.
+    const openFold = async (page, name) => {
+      const fold = page.locator(`[data-live-fold="${name}"]`);
+      if (!(await fold.evaluate((node) => node.open))) await fold.locator('> summary').click();
+    };
     const notice = (page, text) => page.locator('[aria-live="polite"]').getByText(text).waitFor();
     const { page } = await open('manager');
 
     await step('세 칸(진행 순서·행사장 화면·실시간 응답)과 상단 현황', async () => {
       await goLive(page);
       for (const pane of ['cues', 'stage', 'side']) await page.locator(`[data-live-pane="${pane}"]`).waitFor();
+      // 2026-12-01 (퀴즈 무대): the dark header is name, clock, screen state, way back; entry figures sit in the folded 입장 section.
       const top = await room(page).locator('header').innerText();
       assert.match(top, /감사 검증 행사/);
       assert.match(top, /13:24/);
-      assert.match(top, /누적 입장 5 \/ 승인 8/);
+      assert.doesNotMatch(top, /누적 입장/);
       assert.match(top, /행사장 화면 송출 중/);
+      await openFold(page, 'more');
+      assert.match(await page.locator('[data-live-fold="more"]').innerText(), /누적 입장 5 \/ 승인 8/);
       assert.equal(await page.getByRole('link', { name: '관리 화면으로' }).getAttribute('href'), `/console/events/${f.eventId}`);
       assert.equal(await page.locator('[data-console-page="live"]').count(), 1);
       // 진행 순서: 지난 일정·지금·다음이 시계로 정해진다.
@@ -167,6 +175,8 @@ async function main() {
     });
 
     await step('추첨 실행은 확인 후 draw.program.run, 경품 지급은 reward.fulfill', async () => {
+      await openFold(page, 'programs');
+      await openFold(page, 'more');
       await page.getByRole('button', { name: '추첨 실행', exact: true }).last().click();
       await page.getByText(/“현장 경품 추첨”에서 1명을 추첨할까요/).waitFor();
       await page.getByRole('button', { name: '실행한다', exact: true }).click();
@@ -179,6 +189,121 @@ async function main() {
       await page.locator('[aria-live="polite"]').getByText(/지급을 기록했습니다/).waitFor();
       assert.equal((await readWorkspace(f)).rewards.filter((reward) => reward.status === 'RECEIVED').length, 1);
       await page.waitForFunction(() => document.querySelectorAll('[data-live-rewards] li').length === 3); // 남은 2건 + 방금 추첨으로 생긴 경품 1건
+    });
+
+    // 2026-12-01 (퀴즈 무대): the quiz workbench. Every write below is an existing command (module.status,
+    // module.reveal, display.set); the guard is UI-only, so these steps also prove it sends nothing early.
+    const callApi = async (command, payload) => {
+      const response = await f.helpers.requestJson(f.harness.baseUrl, `/api/events/${f.eventId}/commands`, {
+        method: 'POST', cookie: f.manager.cookie, body: { commandId: crypto.randomUUID(), command, payload },
+      });
+      if (response.status < 200 || response.status >= 300) throw new Error(`${command}: ${response.status} ${JSON.stringify(response.json)}`);
+      return response.json;
+    };
+    const stagePane = () => page.locator('[data-live-pane="stage"]');
+    const pickEvent = async (title) => {
+      await openFold(page, 'events');
+      await page.locator('[data-live-fold="events"] button', { hasText: title }).click();
+      await stagePane().locator('[data-live-event]').getByRole('heading', { name: title }).waitFor();
+    };
+    const confirmBox = () => stagePane().getByRole('group', { name: '실행 확인' });
+    const quizRow = async (id) => (await readWorkspace(f)).modules.find((m) => m.id === id);
+
+    await step('퀴즈: 1차는 마감하고 정답 공개, 응답만 마감은 출력을 바꾸지 않고 다시 열 수 있다', async () => {
+      await pickEvent('오프닝 OX 퀴즈');
+      const panel = stagePane().locator('[data-live-event]');
+      const primary = panel.getByRole('button', { name: '마감하고 정답 공개', exact: true });
+      assert.equal(await primary.getAttribute('data-product-variant'), 'primary');
+      assert.equal(await panel.locator('[data-product-variant="primary"]').count(), 1, '상태당 1차 행동 하나');
+      assert.match(await panel.innerText(), /행사장 화면은 다른 출력 중/, '저장된 출력은 다른 장면(투표)');
+      await primary.click();
+      const text = await confirmBox().innerText();
+      assert.match(text, /퀴즈 정답을 공개할까요\? 공개하면 콘텐츠가 종료됩니다\. 응답 접수도 함께 마감됩니다\./);
+      assert.match(text, /지금 나가는 “투표 · 가장 기대되는 세션은\?”을\(를\) 바꿉니다/, '교체되는 출력을 이름으로 알린다');
+      await confirmBox().getByRole('button', { name: '취소', exact: true }).click();
+      assert.equal((await quizRow(seed.quiz.id)).revealed === true, false, '취소하면 바뀌지 않는다');
+      await panel.getByRole('button', { name: '응답만 마감', exact: true }).click();
+      await confirmBox().getByRole('button', { name: '마감한다', exact: true }).click();
+      await notice(page, '“오프닝 OX 퀴즈”을(를) 마감했습니다.');
+      const closed = await readWorkspace(f);
+      assert.equal(closed.modules.find((m) => m.id === seed.quiz.id).status, 'CLOSED');
+      assert.equal(closed.modules.find((m) => m.id === seed.quiz.id).revealed === true, false);
+      assert.equal(closed.display.moduleId, seed.poll.id, '마감은 출력 포인터를 바꾸지 않는다');
+      await panel.getByRole('button', { name: '결과 공개 · 정답', exact: true }).waitFor();
+      await panel.getByRole('button', { name: '다시 열기', exact: true }).click();
+      await confirmBox().getByRole('button', { name: '연다', exact: true }).click();
+      await notice(page, '“오프닝 OX 퀴즈”을(를) 열었습니다.');
+      assert.equal((await quizRow(seed.quiz.id)).status, 'OPEN');
+    });
+
+    await step('퀴즈: 출력이 이 퀴즈면 체크박스 없이 화면이 바뀐다고 알리고, 마감은 화면이 순환으로 돌아간다고 알린다', async () => {
+      const panel = stagePane().locator('[data-live-event]');
+      await panel.getByRole('button', { name: '문제를 화면에 표시', exact: true }).click();
+      await notice(page, '문제를 행사장 화면에 표시했습니다.');
+      assert.equal((await readWorkspace(f)).display.moduleId, seed.quiz.id);
+      await panel.getByText('행사장 화면에 문제 표시 중').waitFor();
+      await panel.getByRole('button', { name: '응답만 마감', exact: true }).click();
+      assert.match(await confirmBox().innerText(), /행사장 화면은 자동 순환으로 돌아가고, 정답은 아직 공개되지 않습니다\./);
+      await confirmBox().getByRole('button', { name: '취소', exact: true }).click();
+      await panel.getByRole('button', { name: '마감하고 정답 공개', exact: true }).click();
+      assert.equal(await confirmBox().locator('input[type="checkbox"]').count(), 0, '효과 없는 체크박스를 두지 않는다');
+      assert.match(await confirmBox().innerText(), /공개하면 화면이 정답 장면으로 바뀝니다\./);
+      await confirmBox().getByRole('button', { name: '공개한다', exact: true }).click();
+      await notice(page, '퀴즈 정답을 공개했습니다.');
+      const done = await readWorkspace(f);
+      assert.equal(done.modules.find((m) => m.id === seed.quiz.id).revealed, true);
+      assert.equal(done.display.type, 'quiz');
+      await panel.getByText('행사장 화면에 정답 표시 중').waitFor();
+      await panel.getByText('정답을 공개한 퀴즈입니다').waitFor();
+    });
+
+    await step('퀴즈: 확인창을 연 뒤 상태가 바뀌면 보내지 않고, 바뀐 내용으로 다시 확인받는다', async () => {
+      const second = (await callApi('module.save', { type: 'quiz', title: '둘째 퀴즈', options: ['A', 'B'], answer: 'A' })).module;
+      await callApi('module.status', { id: second.id, status: 'OPEN' });
+      await page.getByRole('button', { name: '지금 확인' }).click();
+      await pickEvent('둘째 퀴즈');
+      const panel = stagePane().locator('[data-live-event]');
+      await panel.getByRole('button', { name: '마감하고 정답 공개', exact: true }).click();
+      // 다른 출력(앞의 퀴즈 정답)이 나가는 중이라 교체 선택이 있다. 운영자가 끈 선택은 상태가 바뀌어도 켜지지 않는다.
+      const replace = confirmBox().getByRole('checkbox');
+      assert.equal(await replace.isChecked(), true, '처음 열 때는 켜짐');
+      await replace.uncheck();
+      await callApi('module.status', { id: second.id, status: 'CLOSED' });
+      await page.getByRole('button', { name: '지금 확인' }).click();
+      await confirmBox().getByText('그 사이 상태가 바뀌어 보내지 않았습니다').waitFor();
+      assert.equal((await quizRow(second.id)).revealed === true, false, '원래 클릭으로는 보내지 않았다');
+      await confirmBox().getByRole('button', { name: '바뀐 내용으로 다시 확인', exact: true }).click();
+      assert.doesNotMatch(await confirmBox().innerText(), /응답 접수도 함께 마감됩니다/, '새 상태의 문구');
+      assert.equal((await quizRow(second.id)).revealed === true, false, '다시 확인만으로는 보내지 않았다');
+      assert.equal(await confirmBox().getByRole('checkbox').isChecked(), false, '끈 교체 선택이 다시 켜지지 않는다');
+      await confirmBox().getByRole('button', { name: '공개한다', exact: true }).click();
+      await notice(page, '퀴즈 정답을 공개했습니다.');
+      assert.equal((await quizRow(second.id)).revealed, true);
+      assert.equal((await readWorkspace(f)).display.moduleId, seed.quiz.id, '끈 선택이면 기존 출력을 유지한다');
+    });
+
+    await step('퀴즈: 최신 내용을 읽지 못하면 보내지 않고, 다시 읽은 뒤에도 한 번 더 누르게 한다', async () => {
+      const third = (await callApi('module.save', { type: 'quiz', title: '셋째 퀴즈', options: ['A', 'B'], answer: 'B' })).module;
+      await callApi('module.status', { id: third.id, status: 'OPEN' });
+      await page.getByRole('button', { name: '지금 확인' }).click();
+      await pickEvent('셋째 퀴즈');
+      const panel = stagePane().locator('[data-live-event]');
+      await panel.getByRole('button', { name: '마감하고 정답 공개', exact: true }).click();
+      const bootstrap = `**/api/events/${f.eventId}/bootstrap**`;
+      await page.route(bootstrap, (route) => route.abort());
+      await page.getByRole('button', { name: '지금 확인' }).click();
+      await page.locator('[data-live-refresh-error]').waitFor();
+      await confirmBox().getByRole('button', { name: '공개한다', exact: true }).click();
+      await confirmBox().getByText('최신 내용을 확인하지 못해 보내지 않았습니다').waitFor();
+      assert.equal((await quizRow(third.id)).revealed === true, false);
+      await page.unroute(bootstrap);
+      await confirmBox().getByRole('button', { name: '다시 시도', exact: true }).click();
+      await confirmBox().getByText('최신 내용을 다시 읽었습니다. 바뀐 것은 없습니다.').waitFor();
+      assert.equal((await quizRow(third.id)).revealed === true, false, '다시 읽은 뒤 자동으로 보내지 않는다');
+      await confirmBox().getByRole('button', { name: '공개한다', exact: true }).click();
+      await notice(page, '퀴즈 정답을 공개하고 행사장 화면에 표시했습니다.');
+      assert.equal((await quizRow(third.id)).revealed, true);
+      assert.equal((await readWorkspace(f)).display.moduleId, third.id, '켜 둔 교체 선택은 공개와 같은 영수증으로 출력을 바꾼다');
     });
 
     await step('새로고침이 실패해도 이전 내용을 지우지 않고 다시 시도할 수 있다', async () => {
@@ -207,9 +332,17 @@ async function main() {
           assert.equal(await page.locator('[data-live-pane="cues"] details').evaluate((node) => node.open), false);
           assert.ok(stage.y < 700, `진행 조작이 첫 화면 안에 있다 ${stage.y}`);
         } else {
-          assert.equal(await page.locator('[data-live-pane="cues"] details').evaluate((node) => node.open), true);
+          // From 1080px of room width three panes (order on the left); below it the stage and the venue screen
+          // sit side by side and the order folds under them (2026-12-01).
           const boxes = await Promise.all(['cues', 'stage', 'side'].map((pane) => page.locator(`[data-live-pane="${pane}"]`).boundingBox()));
-          assert.ok(boxes[0].x < boxes[1].x && boxes[1].x < boxes[2].x, '세 칸이 왼쪽부터 놓인다');
+          const roomWidth = await room(page).evaluate((node) => node.clientWidth);
+          if (roomWidth >= 1080) {
+            assert.equal(await page.locator('[data-live-pane="cues"] details').evaluate((node) => node.open), true);
+            assert.ok(boxes[0].x < boxes[1].x && boxes[1].x < boxes[2].x, '세 칸이 왼쪽부터 놓인다');
+          } else {
+            assert.ok(boxes[1].x < boxes[2].x && Math.abs(boxes[1].y - boxes[2].y) < 4, `${width}px: 진행 무대와 행사장 화면이 나란히`);
+            assert.ok(boxes[0].y > boxes[1].y, '진행 순서는 작업판 아래');
+          }
         }
         await page.screenshot({ path: path.join(out, `live-${width}.png`), fullPage: true });
       }
@@ -251,9 +384,11 @@ async function main() {
       await room(reader).waitFor();
       for (const pane of ['cues', 'stage', 'side']) await reader.locator(`[data-live-pane="${pane}"]`).waitFor();
       await reader.getByText(/현장 진행 권한이 없어 조회만 할 수 있습니다/).waitFor();
-      for (const label of ['열기', '마감', '다시 열기', '출력 적용', '추첨 실행', '지급']) assert.equal(await reader.getByRole('button', { name: new RegExp(`^${label}`) }).count(), 0, `읽기 전용에 ${label} 없음`);
+      for (const label of ['열기', '마감', '다시 열기', '출력 적용', '추첨 실행', '지급', '결과 공개']) assert.equal(await reader.getByRole('button', { name: new RegExp(`^${label}`) }).count(), 0, `읽기 전용에 ${label} 없음`);
       assert.equal(await reader.locator('#live-display-pick').count(), 0);
+      await reader.locator('[data-live-fold="more"] > summary').click();
       assert.match(await reader.locator('[data-live-pane="side"]').innerText(), /경품 지급 대기/);
+      for (const label of ['마감하고 정답 공개', '응답만 마감', '문제를 화면에 표시']) assert.equal(await reader.getByRole('button', { name: label, exact: true }).count(), 0, `읽기 전용에 ${label} 없음`);
       await reader.screenshot({ path: path.join(out, 'live-readonly.png'), fullPage: true });
       await context.close();
     });
