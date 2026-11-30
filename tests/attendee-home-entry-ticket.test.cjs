@@ -48,8 +48,11 @@ test("ticket need reads on the entry itself while additional paths may scroll", 
   assert.match(landing, /티켓 필요/u);
   // Reopened 2026-11-29: no per-entry "티켓 필요" text; one line above the menus says it once.
   assert.doesNotMatch(landing, /L\.needTicket/u);
-  assert.equal((landing.match(/티켓이 있어야 쓸 수 있습니다/gu) ?? []).length, 1);
-  assert.match(landing, /const lockedNote = !hasTicket && entries\.some\(\(menu\) => NEEDS_TICKET\.has\(menu\.key\)\)/u);
+  // Reopened 2026-12-01: the note above the menus became the heading of the ticket-only
+  // list; the per-entry words stay in the accessible name.
+  assert.match(landing, /title="티켓이 있으면 열려요"/u);
+  assert.match(landing, /const lockedMenus = entries\.filter\(needsTicket\);/u);
+  assert.doesNotMatch(landing, /티켓이 있어야 쓸 수 있습니다/u);
   assert.doesNotMatch(landing, /styles\.ticketNeeded/u);
   assert.doesNotMatch(landing, /티켓이 있어야 일부 기능/u);
   assert.match(shell, /hasTicket=\{state\.hasTicket && Boolean\(state\.ticketToken\)\}/u);

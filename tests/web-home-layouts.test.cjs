@@ -208,8 +208,10 @@ test('a menu that needs a ticket never sits above one the attendee can use', () 
   const locked = landing.indexOf('data-locked-menus=""');
   assert.ok(nav >= 0 && open > nav, 'the open menus render inside the menu nav');
   assert.ok(locked > open, 'the ticket-only list renders after every open menu group');
-  assert.match(landing, /shape="row"[\s\S]{0,80}needsTicket/u, 'ticket-only entries take the quiet row shape');
+  assert.match(landing, /lockedMenus\.map\(\(menu\) => renderEntry\(menu, "row", true\)\)/u, 'ticket-only entries take the quiet row shape');
   assert.match(landing, /title="티켓이 있으면 열려요"/u, 'one heading explains the lock for the whole list');
   assert.doesNotMatch(landing, /ticketNote/u, 'the old per-page lock sentence is replaced by that heading');
-  assert.match(read('app/event/[slug]/home/home-layouts.module.css'), /\[data-locked-menus\] \{ border-radius: var\(--lay-radius\); \}/u);
+  // 타일 구성에서 열린 메뉴가 하나도 없어도 "내 신청 정보" 타일은 남는다.
+  assert.match(landing, /shape === "tile" && showLinks && !groups\.length/u, 'the application tile survives an empty open-menu list');
+  assert.match(read('app/event/[slug]/home/home-layouts.module.css'), /\[data-locked-menus\] :global\(svg\) \{ opacity: 0\.75; \}/u);
 });

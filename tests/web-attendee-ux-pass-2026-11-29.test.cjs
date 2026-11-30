@@ -54,11 +54,13 @@ test("the consent block points at the notice's own retention line and names who 
 
 test("the home explains the lock once and keeps the words for assistive technology", () => {
   const landing = read(`${EVENT}/home/AttendeeHomeLanding.tsx`);
-  assert.equal((landing.match(/티켓이 있어야 쓸 수 있습니다/gu) ?? []).length, 1);
-  assert.match(landing, /\{lockedNote \? <p className=\{L\.ticketNote\} role="note">/u);
+  // 2026-12-01: the one-line note above the menus became the heading of the ticket-only
+  // list, so the explanation is still said once and still not repeated on every entry.
+  assert.equal((landing.match(/티켓이 있으면 열려요/gu) ?? []).length, 1);
+  assert.match(landing, /title="티켓이 있으면 열려요"/u);
   assert.doesNotMatch(landing, /<span className=\{L\.needTicket\}>/u);
   // Tiles, round icons and rows all take the same lock; the ticket-holding home is unchanged.
-  assert.match(landing, /needsTicket=\{!hasTicket && NEEDS_TICKET\.has\(menu\.key\)\}/u);
+  assert.match(landing, /const needsTicket = \(menu: Menu\) => !hasTicket && NEEDS_TICKET\.has\(menu\.key\);/u);
   assert.match(landing, /const lock = needsTicket \?/u);
   assert.equal((landing.match(/\{menu\.label\}\{lock\}/gu) ?? []).length, 2);
 });

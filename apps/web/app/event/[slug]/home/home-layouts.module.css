@@ -126,8 +126,8 @@
    name; entries that need a ticket sit in their own quiet list under the open menus
    (2026-12-01: same-size locked tiles hid the menus the attendee can actually use). */
 .root .menus .lockIcon { flex: none; width: 14px; height: 14px; margin-inline-start: var(--s1); vertical-align: -2px; color: inherit; opacity: 0.8; }
-.root .menus [data-locked-menus] { border-radius: var(--lay-radius); }
 .root .menus [data-locked-menus] .row::after { opacity: 0.5; }
+.root .menus [data-locked-menus] :global(svg) { opacity: 0.75; }
 
 /* tile: square, icon over label. a1 is a quiet soft card, a2 a white card on the event color. */
 .root .tile {

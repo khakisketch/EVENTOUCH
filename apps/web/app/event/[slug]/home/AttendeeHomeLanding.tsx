@@ -35,8 +35,8 @@ const NEEDS_TICKET: ReadonlySet<HomeMenuKey> = new Set(["lucky", "roulette", "vo
 type AttendeeHomeLandingProps = {
   eventName: string;
   // Whether this browser actually holds a ticket. Entries that need one carry a
-  // lock (and say so to screen readers) and one line above the menus explains
-  // it, instead of repeating a label on every entry.
+  // lock (and say so to screen readers) and gather in one list under the open
+  // menus, instead of repeating a label on every entry.
   hasTicket: boolean;
   // The landing stays the simple entry list. A QR is not handed to every
   // participant, so the home never assumes one; the ticket opens from the
@@ -137,12 +137,12 @@ export default function AttendeeHomeLanding({
     </ProductButton>
   ) : null;
 
-  const renderEntry = (menu: Menu) => (
+  const renderEntry = (menu: Menu, entryShape: "tile" | "circle" | "row" = shape, locked = false) => (
     <MenuEntry
       key={menu.key}
       menu={menu}
-      shape={shape}
-      needsTicket={!hasTicket && NEEDS_TICKET.has(menu.key)}
+      shape={entryShape}
+      needsTicket={locked}
       onOpen={onOpen ? () => onOpen(menu.key) : undefined}
       buttonRef={menuButtonRef ? (node) => menuButtonRef(menu.key, node) : undefined}
       preview={preview}
@@ -176,17 +176,6 @@ export default function AttendeeHomeLanding({
     category,
     items: openMenus.filter((menu) => menu.category === category),
   })).filter((group) => group.items.length);
-  const lockedEntry = (menu: Menu) => (
-    <MenuEntry
-      key={menu.key}
-      menu={menu}
-      shape="row"
-      needsTicket
-      onOpen={onOpen ? () => onOpen(menu.key) : undefined}
-      buttonRef={menuButtonRef ? (node) => menuButtonRef(menu.key, node) : undefined}
-      preview={preview}
-    />
-  );
 
   return (
     <AttendeeSurface color={look.color} mode={look.mode} ground={look.ground} className={`${L.root} ${L[layout]}`} style={rootStyle} data-layout={layout} data-menu-shape={shape}>
@@ -198,18 +187,28 @@ export default function AttendeeHomeLanding({
           <Fragment key={group.category}>
             <AttendeeSectionHeader className={L.sectionHead} size="sm" title={group.category === "info" ? "행사 안내" : "행사 참여"} />
             <div className={`${L.group} ${L[`group_${shape}`]}`}>
-              {group.items.map(renderEntry)}
+              {group.items.map((menu) => renderEntry(menu))}
               {shape === "tile" && showLinks && index === groups.length - 1 ? (
                 <ApplicationEntry shape="tile" menuButtonRef={menuButtonRef} onOpen={onOpen} preview={preview} />
               ) : null}
             </div>
           </Fragment>
         ))}
+        {/* 타일 구성에서 "내 신청 정보"는 마지막 열린 그룹에 붙는다. 열린 메뉴가 하나도
+            없으면(공지 숨김 + 티켓 없음) 그 타일이 통째로 사라지므로 제 구역을 준다. */}
+        {shape === "tile" && showLinks && !groups.length ? (
+          <>
+            <AttendeeSectionHeader className={L.sectionHead} size="sm" title="행사 참여" />
+            <div className={`${L.group} ${L.group_tile}`}>
+              <ApplicationEntry shape="tile" menuButtonRef={menuButtonRef} onOpen={onOpen} preview={preview} />
+            </div>
+          </>
+        ) : null}
         {lockedMenus.length ? (
           <>
             <AttendeeSectionHeader className={L.sectionHead} size="sm" title="티켓이 있으면 열려요" />
             <div className={`${L.group} ${L.group_row}`} data-locked-menus="">
-              {lockedMenus.map(lockedEntry)}
+              {lockedMenus.map((menu) => renderEntry(menu, "row", true))}
             </div>
           </>
         ) : null}
