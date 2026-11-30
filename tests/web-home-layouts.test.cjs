@@ -195,3 +195,21 @@ test('the color field is a real picker: swatches, field, hue, hex, eyedropper, r
   const css = read('app/console/events/[id]/page/color-field.module.css');
   assert.match(css, /\.swatch \{[^}]*width: 44px;[^}]*height: 44px;/su, 'swatches are touch-sized');
 });
+
+test('a menu that needs a ticket never sits above one the attendee can use', () => {
+  // 2026-12-01: without a ticket four of five entries lock, and they used to render as
+  // tiles the same size as the open ones. Open menus keep their composition; the
+  // ticket-only ones drop to one quiet list under them.
+  const landing = read('app/event/[slug]/home/AttendeeHomeLanding.tsx');
+  assert.match(landing, /const openMenus = entries\.filter\(\(menu\) => !needsTicket\(menu\)\);/u);
+  assert.match(landing, /const lockedMenus = entries\.filter\(needsTicket\);/u);
+  const nav = landing.indexOf('aria-label="참가 메뉴"');
+  const open = landing.indexOf('{groups.map((group, index) => (');
+  const locked = landing.indexOf('data-locked-menus=""');
+  assert.ok(nav >= 0 && open > nav, 'the open menus render inside the menu nav');
+  assert.ok(locked > open, 'the ticket-only list renders after every open menu group');
+  assert.match(landing, /shape="row"[\s\S]{0,80}needsTicket/u, 'ticket-only entries take the quiet row shape');
+  assert.match(landing, /title="티켓이 있으면 열려요"/u, 'one heading explains the lock for the whole list');
+  assert.doesNotMatch(landing, /ticketNote/u, 'the old per-page lock sentence is replaced by that heading');
+  assert.match(read('app/event/[slug]/home/home-layouts.module.css'), /\[data-locked-menus\] \{ border-radius: var\(--lay-radius\); \}/u);
+});

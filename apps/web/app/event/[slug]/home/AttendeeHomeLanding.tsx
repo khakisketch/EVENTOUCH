@@ -167,17 +167,31 @@ export default function AttendeeHomeLanding({
       {photos.length > feedPhotos.length ? <p className={L.feedMore}>최근 {feedPhotos.length}장을 보여 드려요. 전체 사진은 참여 콘텐츠에서 볼 수 있어요.</p> : null}
     </section>
   ) : null;
-  const lockedNote = !hasTicket && entries.some((menu) => NEEDS_TICKET.has(menu.key));
+  // 티켓이 없으면 잠기는 메뉴를 같은 무게로 늘어놓지 않는다. 쓸 수 있는 메뉴가 먼저
+  // 자기 구역을 차지하고, 잠긴 메뉴는 아래 한 구역에 낮은 위계로 모인다. 숨기지는 않는다.
+  const needsTicket = (menu: Menu) => !hasTicket && NEEDS_TICKET.has(menu.key);
+  const openMenus = entries.filter((menu) => !needsTicket(menu));
+  const lockedMenus = entries.filter(needsTicket);
   const groups = (["info", "Engagement"] as const).map((category) => ({
     category,
-    items: entries.filter((menu) => menu.category === category),
+    items: openMenus.filter((menu) => menu.category === category),
   })).filter((group) => group.items.length);
+  const lockedEntry = (menu: Menu) => (
+    <MenuEntry
+      key={menu.key}
+      menu={menu}
+      shape="row"
+      needsTicket
+      onOpen={onOpen ? () => onOpen(menu.key) : undefined}
+      buttonRef={menuButtonRef ? (node) => menuButtonRef(menu.key, node) : undefined}
+      preview={preview}
+    />
+  );
 
   return (
     <AttendeeSurface color={look.color} mode={look.mode} ground={look.ground} className={`${L.root} ${L[layout]}`} style={rootStyle} data-layout={layout} data-menu-shape={shape}>
       {hero}
       {ticketEntry ? <div className={L.ticketWrap}>{ticketEntry}</div> : null}
-      {lockedNote ? <p className={L.ticketNote} role="note">잠금 표시가 있는 메뉴는 티켓이 있어야 쓸 수 있습니다.</p> : null}
       {feed}
       <nav className={L.menus} aria-label="참가 메뉴">
         {groups.map((group, index) => (
@@ -191,6 +205,14 @@ export default function AttendeeHomeLanding({
             </div>
           </Fragment>
         ))}
+        {lockedMenus.length ? (
+          <>
+            <AttendeeSectionHeader className={L.sectionHead} size="sm" title="티켓이 있으면 열려요" />
+            <div className={`${L.group} ${L.group_row}`} data-locked-menus="">
+              {lockedMenus.map(lockedEntry)}
+            </div>
+          </>
+        ) : null}
       </nav>
       {showLinks ? (
         <nav className={L.links} aria-label="행사 안내와 참여">
