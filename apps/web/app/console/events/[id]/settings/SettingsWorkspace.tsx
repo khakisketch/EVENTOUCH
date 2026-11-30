@@ -5,7 +5,7 @@ import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ValidatedForm from "../../../../ui/ValidatedForm";
 
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ProductLink from "../../../../ui/ProductLink";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
@@ -401,22 +401,11 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     highlightTimerRef.current = window.setTimeout(() => setHighlight(null), 1600);
   }
   useEffect(() => () => { if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current); }, []);
-  // 종료된 행사에서는 마무리(보고서)가 먼저이고 접수·기능 설정은 접어 둔다. 접힌 구역을
-  // 가리키는 딥링크·목차 이동은 scrollToSection이 먼저 펼친다(아래 해시 동기화가 같은 길을 쓴다).
-  const [workFoldOpen, setWorkFoldOpen] = useState(false);
-  // 접수를 닫는 순간 판이 접히면 누른 버튼의 포커스와 "접수를 닫았습니다" 줄이 함께 사라진다.
-  // 한 번 필요해진 판은 운영자가 직접 접을 때까지 펼쳐 둔다(직접 접으면 onToggle이 이긴다).
-  // 이 훅은 조기 return보다 위에 있어야 한다(로딩/실패 렌더와 훅 순서가 같아야 함).
-  const intakeFoldLatchRef = useRef(false);
-  useEffect(() => {
-    if (state.kind !== "ready") return;
-    if (state.stage.toUpperCase() !== "ENDED" || !state.registrationOpen) return;
-    if (intakeFoldLatchRef.current) return;
-    intakeFoldLatchRef.current = true;
-    setWorkFoldOpen(true);
-  }, [state]);
-  // 같은 해시를 상태 갱신마다 다시 적용하면, 운영자가 접은 구역을 저장할 때마다 다시 연다.
-  const appliedHashRef = useRef("");
+  // 종료된 행사에서는 마무리(보고서)가 먼저이고 접수·기능 설정은 접어 둔다.
+  // 접힘은 이 DOM(details)이 소유하고, React는 화면에 들어올 때 초기값만 쓴다. 렌더마다
+  // open을 계산하면 (a) React는 값이 바뀔 때만 DOM에 쓰므로 상태가 어긋나고 (b) 접수를
+  // 닫는 순간 자동으로 접혀 포커스와 결과 줄이 사라진다. 명령하는 순간을 정해 두는 편이 낫다.
+  const workFoldRef = useRef<HTMLDetailsElement | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showTicketReview, setShowTicketReview] = useState(false);
   const [showScheduleReview, setShowScheduleReview] = useState(false);
@@ -430,11 +419,21 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const [featuresStatus, setFeaturesStatus] = useState<SectionStatus | null>(null);
   // 구역으로 스크롤하고 잠깐 강조한다. 기본 정보는 드로어가 편집면이므로
   // 스크롤 대신 드로어를 연다.
+  // 화면에 들어올 때(행사·단계가 바뀔 때) 한 번만 초기값을 정한다. 마감할 일이 남아 있으면
+  // 펼친 채로 시작하고, 그 뒤의 접기는 운영자가 정한다.
+  useLayoutEffect(() => {
+    const fold = workFoldRef.current;
+    if (!fold || state.kind !== "ready") return;
+    fold.open = state.stage.toUpperCase() !== "ENDED" || state.registrationOpen;
+    // registrationOpen은 일부러 의존성에서 뺀다: 접수를 닫는 순간 판이 접히면 안 된다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventId, state.kind, state.kind === "ready" ? state.stage : null]);
+
   const scrollToSection = useCallback((section: SettingsAnchorId) => {
     if (section === "basics") { setBasicsOpen(true); return; }
     const element = document.getElementById(SECTION_ANCHORS[section]);
-    // 닫힌 details 안은 display:none이라 재기 전에 펼쳐야 한다. 상태 갱신은 다음 렌더에나
-    // 반영되므로 DOM을 같은 틱에 열고(React가 onToggle로 상태를 맞춘다), 곧바로 스크롤한다.
+    // 닫힌 details 안은 display:none이라 재기 전에 펼쳐야 한다. 접힘은 DOM이 소유하므로
+    // 여기서 바로 열고 곧바로 스크롤한다(상태 갱신을 기다리지 않는다).
     const fold = element?.closest("details[data-work-fold]") as HTMLDetailsElement | null;
     if (fold && !fold.open) fold.open = true;
     if (element) {
@@ -883,9 +882,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       const section = sectionFromHash(window.location.hash);
       if (!section) return;
       if (section === "basics") { setBasicsOpen(true); return; }
-      const hashKey = `${eventId}${window.location.hash}`;
-      if (appliedHashRef.current === hashKey) return;
-      appliedHashRef.current = hashKey;
       scrollToSection(section);
     };
     applyHash();
@@ -909,7 +905,9 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       if (frame) cancelAnimationFrame(frame);
       window.removeEventListener("hashchange", applyHash);
     };
-  }, [state, eventId, scrollToSection]);
+    // state 전체가 아니라 '준비됨'으로 넘어간 순간에만 붙인다. 저장·폴링마다 다시 돌면
+    // 운영자가 접은 구역을 다시 열고 스크롤을 옮긴다.
+  }, [state.kind, eventId, scrollToSection]);
 
   // 선형 마감 "다음" 인계의 제목 포커스. 캡처 리스너가 "다음" 활성화
   // 순간에만 예약하며, 뒤로/앞으로·일반 딥링크에서는 예약되지 않으므로
@@ -1444,7 +1442,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const ended = endedPublishBlocked;
   // 보관하려면 접수를 먼저 닫아야 한다. 그 버튼이 접힌 구역에 숨지 않도록, 접수가 열려
   // 있는 동안은 펼쳐 둔다(단계 전환 직후 마감 업무가 사라지지 않게).
-  const stillNeedsIntakeClose = ended && state.registrationOpen;
   // 기획 단계에서는 양식을 게시해도 공개 접수가 열리지 않는다(접수 플래그만 켜지고
   // 운영 준비로 바뀌면 열린다). 그래서 띠·목차·버튼이 "접수 중"이라 말하지 않는다.
   const intakeWaiting = currentStage === "DRAFT" && state.registrationOpen;
@@ -2058,8 +2055,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         className={styles.workFold}
         data-work-fold=""
         aria-label={ended ? "접수와 운영 기능 설정" : undefined}
-        open={!ended || workFoldOpen || stillNeedsIntakeClose}
-        onToggle={(event) => { if (ended) setWorkFoldOpen(event.currentTarget.open); }}
+        ref={workFoldRef}
       >
       {/* summary가 없으면 브라우저가 기본 삼각형을 그려 다른 단계의 화면이 바뀐다. */}
       {ended

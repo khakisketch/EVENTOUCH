@@ -152,25 +152,27 @@ test('a finished event leads with the report and folds the intake and feature se
   // summary. Other stages render exactly as before (the fold stays open, no summary).
   assert.match(workspace, /const endedPublishBlocked = currentStage === "ENDED";\n  const ended = endedPublishBlocked;/u, 'one stage predicate, two names for the two readings');
   assert.match(workspace, /data-work-fold=""/u, 'the work panels sit in one disclosure');
-  assert.match(workspace, /open=\{!ended \|\| workFoldOpen \|\| stillNeedsIntakeClose\}/u, 'every other stage keeps the panels open, and so does a finished event whose intake is still open');
-  assert.match(workspace, /onToggle=\{\(event\) => \{ if \(ended\) setWorkFoldOpen\(event\.currentTarget\.open\); \}\}/u, 'the fold is controllable from the keyboard');
+  // 접힘은 DOM이 소유한다. React는 화면에 들어올 때 초기값만 쓴다(렌더마다 open을 계산하면
+  // React가 값이 바뀔 때만 DOM에 쓰므로 상태가 어긋나고, 접수를 닫는 순간 자동으로 접힌다).
+  assert.match(workspace, /const workFoldRef = useRef<HTMLDetailsElement \| null>\(null\);/u);
+  assert.match(workspace, /ref=\{workFoldRef\}/u, 'the disclosure is uncontrolled');
+  assert.doesNotMatch(workspace, /open=\{!ended/u, 'no per-render open value');
+  assert.doesNotMatch(workspace, /onToggle=/u, 'no state to keep in sync with the DOM');
+  assert.match(workspace, /fold\.open = state\.stage\.toUpperCase\(\) !== "ENDED" \|\| state\.registrationOpen;/u, 'a finished event starts folded unless closing intake is still work to do');
+  assert.match(workspace, /\}, \[eventId, state\.kind, state\.kind === "ready" \? state\.stage : null\]\);/u, 'the initial value is written on entry, not on every data refresh');
   assert.match(workspace, /ended\s*\n\s*\? <summary className=\{styles\.workFoldSummary\}>접수와 운영 기능 설정<\/summary>/u, 'only a finished event shows the summary');
   assert.match(workspace, /: <summary hidden \/>\}/u, 'other stages get a hidden summary so no browser default marker appears');
   assert.match(workspace, /className=\{styles\.wrapUp\}[^>]*aria-labelledby="settings-wrapup"/u);
-  assert.match(workspace, /href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/reports`\}>결과 보고서 만들기</u, 'the wrap-up links to the report');
+  assert.match(workspace, /href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/reports`\}>결과 보고서 만들기/u, 'the wrap-up links to the report');
   // A deep link or the table of contents must open the fold first, or the scroll lands on nothing.
-  // The DOM is opened in the same tick: a state update plus rAF can lose that race.
   assert.match(workspace, /const fold = element\?\.closest\("details\[data-work-fold\]"\) as HTMLDetailsElement \| null;/u);
   assert.match(workspace, /if \(fold && !fold\.open\) fold\.open = true;/u);
-  assert.doesNotMatch(workspace, /requestAnimationFrame\(move\)/u, 'no frame is needed once the DOM is opened directly');
-  // 보관 전제조건: 접수가 열려 있으면 접수 닫기 버튼이 접힌 구역에 숨지 않는다.
-  assert.match(workspace, /const stillNeedsIntakeClose = ended && state\.registrationOpen;/u);
-  // 접수를 닫는 순간 판이 접히면 누른 버튼의 포커스와 결과 줄이 사라진다. 한 번 열린 판은 남는다.
-  assert.match(workspace, /if \(state\.stage\.toUpperCase\(\) !== "ENDED" \|\| !state\.registrationOpen\) return;\n\s*if \(intakeFoldLatchRef\.current\) return;\n\s*intakeFoldLatchRef\.current = true;\n\s*setWorkFoldOpen\(true\);/u);
-  // 그 훅은 조기 return보다 위에 있어야 한다(로딩·실패 렌더와 훅 순서가 같아야 함).
-  const hookAt = workspace.indexOf("if (state.stage.toUpperCase() !== \"ENDED\"");
+  // 해시는 '준비됨'으로 넘어간 순간과 hashchange에서만 적용한다(state 전체 의존이면 저장마다 다시 연다).
+  assert.match(workspace, /\}, \[state\.kind, eventId, scrollToSection\]\);/u, 'the hash effect does not re-run on every data refresh');
+  // 그 훅들은 조기 return보다 위에 있어야 한다(로딩·실패 렌더와 훅 순서가 같아야 함).
+  const hookAt = workspace.indexOf("fold.open = state.stage.toUpperCase() !== \"ENDED\"");
   const earlyReturnAt = workspace.indexOf('if (state.kind === "loading" || (state.kind === "ready" && loadedSettingsEventRef.current !== eventId))');
-  assert.ok(hookAt > 0 && earlyReturnAt > hookAt, 'the fold hook is declared before the component returns early');
+  assert.ok(hookAt > 0 && earlyReturnAt > hookAt, 'the fold effect is declared before the component returns early');
   assert.match(css, /\.wrapUp \{[^}]*border-radius: var\(--r-card\)/su);
   assert.match(css, /\.workFoldSummary \{[^}]*min-height: 44px/su, 'the summary is touch-sized');
   assert.match(css, /\.workFoldSummary:focus-visible \{[^}]*outline: 3px solid var\(--focus\)/su);
