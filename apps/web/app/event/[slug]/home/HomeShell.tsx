@@ -22,13 +22,13 @@ import { normalizeHomeMenus, type HomeMenus, type HomeProgram } from "../../../.
 import { isRecoveryBlocked, useVerificationMode } from "../../../../lib/use-verification-mode";
 import { usePublicOrganizerContact } from "../../../../lib/use-public-organizer-contact";
 import { useUnsavedNavigationGuard } from "../../../../lib/use-unsaved-navigation-guard";
-import { readGuestReceipts, writeGuestReceipts, type GuestReceiptPointer } from "../../../../lib/receipt-recovery";
+import type { GuestReceiptPointer } from "../../../../lib/receipt-recovery";
+import { useCommandIds, useGuestReceipts } from "../../../../lib/use-guest-receipts";
 import { boothCanAttempt, boothOperatingStatus, formatBoothScheduleTime, isBoothContextChanged } from "../../../../lib/booth-availability";
 import { captureServerClock, readServerClock, type ServerClock } from "../../../../lib/server-clock";
 import { allowSessionForTab, clearSessionForTab, clearTicketRejected, getAllowedTicketForTab, isTicketRejected, markTicketRejected, REJECTED_TICKET_BEARER, ticketStorageAvailable } from "../../../../lib/attendee-ticket-identity";
 import { clearStoredTicket, readStoredTicket, storeTicket } from "../../../../lib/attendee-ticket-storage";
 import { noTicketHereNote } from "../attendee-guidance";
-import { randomCommandId } from "../../../../lib/command-id";
 import { asRecord, text } from "../../../../lib/json-guards";
 
 // The scanner (and its decoder) loads only when the attendee opens it: the
@@ -356,7 +356,7 @@ export default function HomeShell({ slug }: { slug: string }) {
   const ticketRef = useRef<string>("");
   const ticketSlugRef = useRef(slug);
   const currentContextRef = useRef<LoadedTicketContext | null>(null);
-  const commandIdsRef = useRef<Record<string, string>>({});
+  const { commandIdsRef, commandIdFor } = useCommandIds();
   const currentCommandIdsRef = useRef<Record<string, string>>({});
   const pendingCommandsRef = useRef<Record<string, PendingGuestCommand>>({});
   const [pendingCommands, setPendingCommands] = useState<Record<string, PendingGuestCommand>>({});
@@ -364,9 +364,7 @@ export default function HomeShell({ slug }: { slug: string }) {
   const [recoveringCommandKey, setRecoveringCommandKey] = useState<string | null>(null);
   const [detailDirty, setDetailDirty] = useState(false);
   const [activeWrites, setActiveWrites] = useState(0);
-  const [receipts, setReceipts] = useState<GuestReceiptPointer[]>([]);
-  const receiptsRef = useRef<GuestReceiptPointer[]>([]);
-  const [receiptStorageAvailable, setReceiptStorageAvailable] = useState(true);
+  const { receipts, receiptsRef, storageAvailable: receiptStorageAvailable, rememberReceipt, forgetReceipt } = useGuestReceipts(slug);
   const [receiptMessage, setReceiptMessage] = useState<string | null>(null);
   const onDetailDirtyChange = useCallback((dirty: boolean) => setDetailDirty(dirty), []);
   const hasPendingWork = Object.keys(pendingCommands).length > 0 || activeWrites > 0;
@@ -386,27 +384,6 @@ export default function HomeShell({ slug }: { slug: string }) {
   });
   const previousTabRef = useRef<Tab | null>(null);
 
-  useEffect(() => {
-    const saved = readGuestReceipts(slug);
-    receiptsRef.current = saved.items;
-    setReceipts(saved.items);
-    setReceiptStorageAvailable(saved.available);
-  }, [slug]);
-
-  function saveReceipts(items: GuestReceiptPointer[]) {
-    receiptsRef.current = items;
-    setReceipts(items);
-    if (!writeGuestReceipts(slug, items)) setReceiptStorageAvailable(false);
-  }
-  function rememberReceipt(snapshot: PendingGuestCommand) {
-    if (!receiptsRef.current.some((item) => item.commandId === snapshot.commandId)) {
-      saveReceipts([...receiptsRef.current, { eventId: snapshot.eventId, commandId: snapshot.commandId, command: snapshot.command }]);
-    }
-  }
-  function forgetReceipt(id: string) {
-    saveReceipts(receiptsRef.current.filter((item) => item.commandId !== id));
-  }
-
   function tabFromLocation(): Tab | null {
     const value = new URLSearchParams(window.location.search).get("view");
     return value === "application" || HOME_MENUS.some((menu) => menu.key === value) ? (value as Tab) : null;
@@ -424,11 +401,6 @@ export default function HomeShell({ slug }: { slug: string }) {
     else if (!activeTab && previousTabRef.current) (menuButtonRefs.current[previousTabRef.current] ?? menuButtonRefs.current.qr)?.focus();
     previousTabRef.current = activeTab;
   }, [activeTab, state.kind]);
-
-  function commandIdFor(key: string): string {
-    if (!commandIdsRef.current[key]) commandIdsRef.current[key] = randomCommandId();
-    return commandIdsRef.current[key];
-  }
 
   function updatePendingCommand(key: string, pending: PendingGuestCommand | null) {
     const next = { ...pendingCommandsRef.current };

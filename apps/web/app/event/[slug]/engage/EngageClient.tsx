@@ -21,7 +21,8 @@ import { attendeeLook } from "../../../../lib/attendee-look";
 import { readAttendeeTheme, type AttendeeTheme } from "../event-theme";
 import { isRecoveryBlocked, useVerificationMode } from "../../../../lib/use-verification-mode";
 import { usePublicOrganizerContact } from "../../../../lib/use-public-organizer-contact";
-import { readGuestReceipts, writeGuestReceipts, type GuestReceiptPointer } from "../../../../lib/receipt-recovery";
+import type { GuestReceiptPointer } from "../../../../lib/receipt-recovery";
+import { useCommandIds, useGuestReceipts } from "../../../../lib/use-guest-receipts";
 import { confirmsGuestCommand, confirmsGuestPhotoUpload } from "../../../../lib/guest-command-result";
 import { useUnsavedNavigationGuard } from "../../../../lib/use-unsaved-navigation-guard";
 import { allowSessionForTab, clearSessionForTab, clearTicketRejected, getAllowedTicketForTab, isTicketRejected, markTicketRejected, REJECTED_TICKET_BEARER, ticketStorageAvailable } from "../../../../lib/attendee-ticket-identity";
@@ -30,7 +31,6 @@ import { fitImage } from "../../../../lib/image-fit";
 import { noTicketHereNote, organizerContactLine } from "../attendee-guidance";
 import { mayHaveTicket, signupAvailability, type SignupAvailability } from "../signup-availability";
 import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
-import { randomCommandId } from "../../../../lib/command-id";
 import { asRecord, text } from "../../../../lib/json-guards";
 
 // The upload limit of a shared photo; a larger phone photo is shrunk to fit (lib/image-fit).
@@ -239,7 +239,7 @@ export default function EngageClient({ slug }: { slug: string }) {
   const liveSlugRef = useRef(slug);
   // A route change invalidates the previous effect even before its cleanup.
   liveSlugRef.current = slug;
-  const commandIdsRef = useRef<Record<string, string>>({});
+  const { commandIdsRef, commandIdFor } = useCommandIds();
   // Preserve the exact id + payload after an ambiguous response. A user may
   // keep editing the visible form, but replaying that id with changed data
   // would violate the server's idempotency contract.
@@ -261,9 +261,7 @@ export default function EngageClient({ slug }: { slug: string }) {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoSelected, setPhotoSelected] = useState<Record<string, boolean>>({});
   const [editDirty, setEditDirty] = useState<Record<string, boolean>>({});
-  const [receipts, setReceipts] = useState<GuestReceiptPointer[]>([]);
-  const receiptsRef = useRef<GuestReceiptPointer[]>([]);
-  const [receiptStorageAvailable, setReceiptStorageAvailable] = useState(true);
+  const { receipts, storageAvailable: receiptStorageAvailable, rememberReceipt, forgetReceipt } = useGuestReceipts(slug);
   const [receiptMessage, setReceiptMessage] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   // A background refresh (2026-11-23) must never disturb work in progress and
@@ -294,28 +292,6 @@ export default function EngageClient({ slug }: { slug: string }) {
     target?.scrollIntoView({ block: "start" });
   }, [requestedProgram, state.kind]);
 
-  useEffect(() => {
-    const saved = readGuestReceipts(slug);
-    receiptsRef.current = saved.items;
-    setReceipts(saved.items);
-    setReceiptStorageAvailable(saved.available);
-  }, [slug]);
-
-  function saveReceipts(items: GuestReceiptPointer[]) {
-    receiptsRef.current = items;
-    setReceipts(items);
-    if (!writeGuestReceipts(slug, items)) setReceiptStorageAvailable(false);
-  }
-
-  function rememberReceipt(pending: PendingCommand) {
-    if (receiptsRef.current.some((item) => item.commandId === pending.commandId)) return;
-    saveReceipts([...receiptsRef.current, { eventId: pending.eventId, commandId: pending.commandId, command: pending.command }]);
-  }
-
-  function forgetReceipt(commandId: string) {
-    saveReceipts(receiptsRef.current.filter((item) => item.commandId !== commandId));
-  }
-
   const setQuestionEditDirty = useCallback((id: string, dirty: boolean) => {
     setEditDirty((current) => {
       if (Boolean(current[id]) === dirty) return current;
@@ -335,11 +311,6 @@ export default function EngageClient({ slug }: { slug: string }) {
     hasMemoryRequest || submitting !== null
       ? "확인 중인 요청과 작성한 입력이 있습니다. 이동하면 이 화면에서 원래 내용을 다시 보낼 수 없습니다. 서버 처리는 취소되지 않습니다."
       : "작성 중인 입력이 있습니다. 이동하면 저장하지 않은 내용이 사라집니다.");
-
-  function commandIdFor(key: string): string {
-    if (!commandIdsRef.current[key]) commandIdsRef.current[key] = randomCommandId();
-    return commandIdsRef.current[key];
-  }
 
   function markResponseDraft(formKey: string, module: PublicModule) {
     if (draftContentBaselinesRef.current[formKey]) return;

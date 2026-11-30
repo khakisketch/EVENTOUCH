@@ -8,3 +8,10 @@ export function randomCommandId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return `web-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }
+
+// One id per form key: the same key keeps its id so a retry replays the same
+// write, and the caller deletes the key once the write is settled.
+export function commandIdForKey(ids: Record<string, string>, key: string): string {
+  if (!ids[key]) ids[key] = randomCommandId();
+  return ids[key];
+}

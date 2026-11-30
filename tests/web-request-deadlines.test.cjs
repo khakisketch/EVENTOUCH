@@ -339,7 +339,9 @@ for (const stage of ['headers', 'body', 'rejection-body']) test(`engage command 
   stateSetters(s, ['submitting', 'formError', 'notice', 'pendingRevision', 'reloadTick', 'pollChoices', 'quizAnswers', 'questionTexts', 'draftContentBaselines']);
   // Reopened 2026-11-20: the request id is the shared lib/command-id.
   Object.assign(s, world.load('lib/command-id.ts'));
-  world.functions(ENGAGE, ['submitGuestForm', 'postGuestCommand', 'beginRequest', 'isCurrentRequest', 'finishRequest', 'commandIdFor', 'isRetryableStatus', 'hasPendingRecord', 'clearSubmittedDraft', 'clearResponseBaseline']);
+  // The screen's commandIdFor comes from useCommandIds (lib/use-guest-receipts): the same one-line wrapper over the real lib/command-id rule.
+  s.commandIdFor = key => s.commandIdForKey(s.commandIdsRef.current, key);
+  world.functions(ENGAGE, ['submitGuestForm', 'postGuestCommand', 'beginRequest', 'isCurrentRequest', 'finishRequest', 'isRetryableStatus', 'hasPendingRecord', 'clearSubmittedDraft', 'clearResponseBaseline']);
   const body = deferred();
   if (stage !== 'headers') s.fetch = async (url, init) => { world.calls.push({ url, init }); return deferredResponse(body, undefined, stage === 'rejection-body' ? 403 : 200); };
   const first = s.submitGuestForm('event-original', 'poll', 'response.submit', { moduleId: 'module', answer: s.pollChoices.module }, 'success');
@@ -369,7 +371,9 @@ for (const stage of ['headers', 'body', 'rejection-body']) test(`home command ${
   stateSetters(s, ['activeWrites', 'completedCommands', 'pendingCommands', 'recoveringCommandKey', 'state']);
   // Reopened 2026-11-20: the request id and the JSON guards are shared lib modules.
   Object.assign(s, world.load('lib/command-id.ts'), world.load('lib/json-guards.ts'));
-  world.functions(HOME, ['postGuestCommand', 'sendGuestCommand', 'retryPendingCommand', 'updatePendingCommand', 'commandIdFor']);
+  // The screen's commandIdFor comes from useCommandIds (lib/use-guest-receipts): the same one-line wrapper over the real lib/command-id rule.
+  s.commandIdFor = key => s.commandIdForKey(s.commandIdsRef.current, key);
+  world.functions(HOME, ['postGuestCommand', 'sendGuestCommand', 'retryPendingCommand', 'updatePendingCommand']);
   const body = deferred();
   if (stage !== 'headers') s.fetch = async (url, init) => { world.calls.push({ url, init }); return deferredResponse(body, undefined, stage === 'rejection-body' ? 403 : 200); };
   let failure;

@@ -36,6 +36,16 @@ test('randomCommandId uses randomUUID when present and an unpredictable 128-bit 
   for (const id of ids) assert.match(id, /^web-[0-9a-f]{32}$/u, 'the id can recover a ticket, so it is never a clock or Math.random value');
 });
 
+test('commandIdForKey keeps one id per form key until the caller settles it', () => {
+  const { commandIdForKey } = load('lib/command-id.ts', { crypto: webcrypto });
+  const ids = {};
+  const first = commandIdForKey(ids, 'poll:a');
+  assert.equal(commandIdForKey(ids, 'poll:a'), first, 'a retry of the same form replays the same id');
+  assert.notEqual(commandIdForKey(ids, 'poll:b'), first, 'another form gets its own id');
+  delete ids['poll:a'];
+  assert.notEqual(commandIdForKey(ids, 'poll:a'), first, 'a settled write mints a new id for the next attempt');
+});
+
 function sessionStorageWorld(behavior = {}) {
   const map = new Map();
   const storage = {
@@ -114,7 +124,20 @@ test('the four screens that copied the helpers import the shared ones and keep n
   }
   assert.match(read('app/event/[slug]/home/HomeShell.tsx'), /from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/attendee-ticket-storage"/u);
   assert.match(read('app/event/[slug]/ticket/TicketView.tsx'), /from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/attendee-ticket-storage"/u);
-  assert.match(read('app/event/[slug]/engage/EngageClient.tsx'), /from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/command-id"/u);
+  // Home and 참여하기 take the command id and the receipt pointers from one hook
+  // (lib/use-guest-receipts, which mints ids through lib/command-id); neither
+  // screen keeps its own copy of the receipt helpers any more.
+  for (const file of ['app/event/[slug]/home/HomeShell.tsx', 'app/event/[slug]/engage/EngageClient.tsx']) {
+    const source = read(file);
+    assert.match(source, /useCommandIds, useGuestReceipts \} from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/use-guest-receipts"/u, `${file} uses the shared receipt hook`);
+    for (const name of ['saveReceipts', 'rememberReceipt', 'forgetReceipt', 'commandIdFor']) {
+      assert.doesNotMatch(source, new RegExp(`^\\s*function\\s+${name}\\b`, 'mu'), `${file} keeps no local ${name}`);
+    }
+    assert.doesNotMatch(source, /readGuestReceipts|writeGuestReceipts|randomCommandId/u, `${file} reaches the receipt storage and id minting only through the hook`);
+  }
+  const hook = read('lib/use-guest-receipts.ts');
+  assert.match(hook, /from "\.\/command-id"/u, 'the hook mints ids through the shared command-id module');
+  assert.match(hook, /from "\.\/receipt-recovery"/u, 'the hook keeps the one receipt storage key both screens share');
   assert.match(read('app/event/[slug]/register/RegisterForm.tsx'), /from "\.\.\/\.\.\/\.\.\/\.\.\/lib\/command-id"/u);
   assert.match(read('app/staff/StaffEventWork.tsx'), /from "\.\.\/\.\.\/lib\/command-id"/u);
   // The published look is parsed once (event-theme) and read by the home.
