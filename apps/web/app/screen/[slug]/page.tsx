@@ -1,4 +1,5 @@
 import DisplayBoard from "./DisplayBoard";
+import FullscreenToggle from "./FullscreenToggle";
 import { configuredPublicBase } from "../../../lib/public-origin";
 
 // Public venue board. The client polls the safe public projection, honors the
@@ -13,6 +14,7 @@ export default async function ScreenPage({
   return (
       <main id="main-content" tabIndex={-1} className="display-page">
       <DisplayBoard slug={slug} publicBase={configuredPublicBase()} />
+      <FullscreenToggle />
     </main>
   );
 }

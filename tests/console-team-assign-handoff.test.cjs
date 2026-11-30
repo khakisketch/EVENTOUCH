@@ -188,7 +188,6 @@ test('the display output moved to 현장 모드 with its copy and handlers, and 
   const live = read('app/console/events/[id]/live/LivePanes.tsx') + read('app/console/events/[id]/live/live-schedule.ts');
   assert.match(live, /htmlFor="live-display-pick">행사장 화면 출력 선택/u);
   assert.match(live, /<option value="">출력 고르기<\/option>/u);
-  assert.match(live, /추첨은 무대별 최근 공개 결과를 고를 수 있습니다/u);
   assert.match(live, /if \(notice\.published\) choices\.push/u);
   assert.match(live, /if \(!module\.published\) continue/u);
   assert.match(live, /선택한 출력은 아직 적용되지 않았습니다/u);

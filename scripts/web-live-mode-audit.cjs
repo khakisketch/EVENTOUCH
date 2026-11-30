@@ -193,7 +193,7 @@ async function main() {
       await page.locator('[data-live-refresh-error]').waitFor({ state: 'detached' });
     });
 
-    await step('데스크톱·태블릿·휴대폰: 가로 넘침 없음, 조작 48px, 좁은 화면은 화면 미리보기가 먼저', async () => {
+    await step('데스크톱·태블릿·휴대폰: 가로 넘침 없음, 조작 48px, 좁은 화면은 진행 조작이 먼저', async () => {
       for (const width of [1280, 768, 390]) {
         await page.setViewportSize({ width, height: width > 768 ? 900 : 1000 });
         await page.waitForTimeout(250);
@@ -205,7 +205,7 @@ async function main() {
           const cues = await page.locator('[data-live-pane="cues"]').boundingBox();
           assert.ok(cues.height < 130, `접힌 진행 순서는 한 줄 요약 ${cues.height}`);
           assert.equal(await page.locator('[data-live-pane="cues"] details').evaluate((node) => node.open), false);
-          assert.ok(stage.y < 700, `화면 미리보기가 첫 화면 안에 있다 ${stage.y}`);
+          assert.ok(stage.y < 700, `진행 조작이 첫 화면 안에 있다 ${stage.y}`);
         } else {
           assert.equal(await page.locator('[data-live-pane="cues"] details').evaluate((node) => node.open), true);
           const boxes = await Promise.all(['cues', 'stage', 'side'].map((pane) => page.locator(`[data-live-pane="${pane}"]`).boundingBox()));

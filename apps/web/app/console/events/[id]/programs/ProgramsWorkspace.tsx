@@ -39,6 +39,8 @@ import QuizGrading, { type GradePayload, type GradeResult } from "./QuizGrading"
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
 import { readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
 
+const PHOTO_APPROVED_NOTICE = "사진을 승인했습니다.";
+
 // Operator screen for the engagement bundle. Reads the operator bootstrap
 // (modules, responses, questions, photos, posts); every write goes through
 // the idempotent event command path. The server re-checks role, membership,
@@ -1642,7 +1644,7 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
     try {
       await postCommand("photo.moderate", { id: photo.id, status });
       if (activeProgramEventRef.current !== eventId) return;
-      setNotice(`사진을 ${action}했습니다.`);
+      setNotice(status === "APPROVED" ? PHOTO_APPROVED_NOTICE : `사진을 ${action}했습니다.`);
       // Confirmed success only: next visible row of this same rendered
       // list, else the moderation status line. Never on failure.
       const scope = drawerOpenRef.current ? "drawer" : "list";
@@ -1880,7 +1882,15 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
       feedback={
         <>
           {handoffNotice ? <ConsoleFeedback kind="info">{handoffNotice}</ConsoleFeedback> : null}
-          {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
+          {notice ? (
+            <ConsoleFeedback kind="success">
+              {notice}
+              {/* 승인은 행사장 화면을 바꾸지 않는다(출력은 현장 모드에서 고른다). 다음 행동만 바로 잇는다. */}
+              {notice === PHOTO_APPROVED_NOTICE && state.kind === "ready" && state.features.includes("screen") ? (
+                <> <ProductLink variant="ghost" size="sm" href={`/console/events/${encodeURIComponent(eventId)}/live`}>현장 모드에서 화면에 띄우기</ProductLink></>
+              ) : null}
+            </ConsoleFeedback>
+          ) : null}
           {failure && !pendingOperation ? <ConsoleFeedback kind="error">{failure}</ConsoleFeedback> : null}
           {gradeRetry ? <ConsoleFeedback kind="warning"><p>채점 결과가 아직 확인되지 않았습니다. 다른 채점을 하기 전에 같은 요청을 확인하세요.</p><ProductButton type="button" variant="secondary" disabled={busy !== null || writeLocked} onClick={() => void submitGrade(gradeRetry, true)}>같은 채점 다시 확인</ProductButton></ConsoleFeedback> : null}
           {!state.canManage ? (

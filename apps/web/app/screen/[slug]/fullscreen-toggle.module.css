@@ -1,0 +1,35 @@
+/* Operator-only control on the guests' screen: bottom corner, quiet, gone
+   while the mouse rests. Tokens from tokens.css; the dark stage tints match
+   board-stage.module.css. */
+.toggle {
+  position: fixed;
+  z-index: 30;
+  right: var(--s5);
+  bottom: var(--s5);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-block-size: 48px;
+  padding: 0 var(--s4);
+  border: 1px solid color-mix(in srgb, var(--paper) 24%, transparent);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ink) 82%, transparent);
+  color: var(--paper);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+  transition: opacity 200ms ease;
+}
+
+.toggle:hover { background: var(--ink); }
+.toggle:focus-visible { outline: 3px solid var(--paper); outline-offset: 3px; }
+.toggle[data-hidden="true"] { opacity: 0; pointer-events: none; }
+.toggle svg { inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+:global(html[data-screen-idle]) :global(.display-page),
+:global(html[data-screen-idle]) :global(.display-page) * { cursor: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle { transition: none; }
+}

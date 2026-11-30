@@ -153,17 +153,15 @@ export function LiveCuesPane({ model, eventId, cues, cueDate, now, selectedId, o
 
 export function LiveStagePane(props: {
   model: LiveModel; eventId: string; selected: LiveModule | null; onSelect: (id: string) => void;
-  screenOn: boolean; displayLabel: string; choices: Array<{ value: string; label: string }>;
-  displayChoice: string; onDisplayChoice: (value: string) => void; currentKey: string;
+  screenOn: boolean;
   canDisplay: boolean; canPrograms: boolean; canDraws: boolean; locked: boolean; busy: boolean;
   confirm: LiveConfirm | null; onConfirm: (next: LiveConfirm | null) => void; onRun: (next: LiveConfirm) => void;
-  onApplyDisplay: () => void; onShowResults: (module: LiveModule) => void;
+  onShowResults: (module: LiveModule) => void;
   counts: Record<string, string>; onCount: (key: string, value: string) => void;
 }) {
-  const { model, eventId, selected, screenOn, choices, displayChoice, currentKey, locked, confirm } = props;
+  const { model, eventId, selected, screenOn, locked, confirm } = props;
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
   const base = `/console/events/${encodeURIComponent(eventId)}`;
-  const changed = displayChoice !== "" && displayChoice !== currentKey;
   const selectedPicked = model.display.moduleId === selected?.id && model.display.type !== "idle";
   const selectedApprovedQuestions = model.displayOptions.modules.find((module) => module.id === selected?.id)?.approvedQuestions ?? model.displayOptions.approvedQuestions;
 
@@ -306,60 +304,6 @@ export function LiveStagePane(props: {
         </div>
       ) : null}
 
-      <div className={styles.divider} />
-      <h3 className={styles.miniTitle} id="live-screen-heading">행사장 화면</h3>
-      <div className={styles.tv} data-live-tv>
-        <div className={styles.tvGlass} aria-hidden="true">
-          <DeviceFrame variant="screen" fixed maxDisplayWidth={820} className={styles.tvDevice}>
-            {screenOn && model.eventSlug ? (
-              <iframe
-                key={currentKey}
-                className={styles.tvFrame}
-                src={`/screen/${encodeURIComponent(model.eventSlug)}`}
-                title="행사장 화면 미리보기"
-                tabIndex={-1}
-                loading="lazy"
-              />
-            ) : (
-              <div className={styles.tvOff}>
-                <strong>행사장 화면 기능이 꺼져 있습니다</strong>
-                <span>행사 설정의 기능에서 켜면 이곳에 송출 화면이 보입니다.</span>
-              </div>
-            )}
-          </DeviceFrame>
-        </div>
-        <p className={styles.tvLabel}><span className={styles.tvDot} data-state={!screenOn ? "off" : model.display.type === "idle" ? "idle" : "live"} aria-hidden="true" />현재 출력 · <strong>{props.displayLabel}</strong></p>
-      </div>
-
-      {screenOn ? (
-        <div className={styles.outputRow}>
-          {props.canDisplay ? (
-            <>
-              <label className="sr-only" htmlFor="live-display-pick">행사장 화면 출력 선택</label>
-              <select id="live-display-pick" className={styles.select} value={displayChoice} disabled={locked} onChange={(event) => props.onDisplayChoice(event.target.value)}>
-                <option value="">출력 고르기</option>
-                {choices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-              </select>
-              <ProductButton
-                type="button" variant="secondary" size="lg" busy={props.busy && changed}
-                disabled={locked || !changed}
-                title={!displayChoice ? "출력을 먼저 고르세요" : !changed ? "이미 적용된 출력입니다" : undefined}
-                onClick={props.onApplyDisplay}
-              >
-                {changed && displayChoice.startsWith("idle") ? "유휴로 내리기" : "출력 적용"}
-              </ProductButton>
-            </>
-          ) : null}
-          {model.eventSlug ? (
-            <ProductLink variant="ghost" href={`/screen/${encodeURIComponent(model.eventSlug)}`} target="_blank" rel="noreferrer">
-              행사장 화면 열기<ExternalLinkIcon /><span className="sr-only"> (새 탭)</span>
-            </ProductLink>
-          ) : null}
-        </div>
-      ) : null}
-      {screenOn && props.canDisplay ? <p className={styles.hintLine}>추첨은 무대별 최근 공개 결과를 고를 수 있습니다. 공개 중인 결과는 다른 출력을 적용할 때까지 유지됩니다.</p> : null}
-      {changed ? <p className={styles.hintLine} role="status">선택한 출력은 아직 적용되지 않았습니다. ‘출력 적용’을 누르면 행사장 화면에 나옵니다.</p> : null}
-
       {programs.length ? (
         <>
           <div className={styles.divider} />
@@ -404,10 +348,78 @@ export function LiveStagePane(props: {
   );
 }
 
+/* ───────────────────────── right, first: 행사장 화면 (small preview + output) ───────────────────────── */
+
+// The venue screen sits small at the top of the right pane so the output choice
+// is in view next to the stage controls; the guests' screen itself opens in its
+// own window, which goes full screen on the external monitor. The named target
+// (same site, so no rel) brings a second click back to that one tab.
+export function LiveScreenBlock(props: {
+  model: LiveModel; screenOn: boolean; displayLabel: string; choices: Array<{ value: string; label: string }>;
+  displayChoice: string; onDisplayChoice: (value: string) => void; currentKey: string;
+  canDisplay: boolean; locked: boolean; busy: boolean; onApplyDisplay: () => void;
+}) {
+  const { model, screenOn, choices, displayChoice, currentKey, locked } = props;
+  const changed = displayChoice !== "" && displayChoice !== currentKey;
+  return (
+    <section aria-labelledby="live-screen-heading" className={styles.block} data-live-screen>
+      <div className={styles.rowHead}>
+        <h2 className={styles.paneTitle} id="live-screen-heading">행사장 화면</h2>
+        {screenOn && model.eventSlug ? (
+          <ProductLink variant="ghost" size="sm" href={`/screen/${encodeURIComponent(model.eventSlug)}`} target="eventouch-screen">
+            송출 창 열기<ExternalLinkIcon /><span className="sr-only"> (새 탭)</span>
+          </ProductLink>
+        ) : null}
+      </div>
+      <div className={styles.tv} data-live-tv>
+        <div className={styles.tvGlass} aria-hidden="true">
+          <DeviceFrame variant="screen" fixed maxDisplayWidth={820} className={styles.tvDevice}>
+            {screenOn && model.eventSlug ? (
+              <iframe
+                key={currentKey}
+                className={styles.tvFrame}
+                src={`/screen/${encodeURIComponent(model.eventSlug)}`}
+                title="행사장 화면 미리보기"
+                tabIndex={-1}
+                loading="lazy"
+              />
+            ) : (
+              <div className={styles.tvOff}>
+                <strong>행사장 화면 기능이 꺼져 있습니다</strong>
+                <span>행사 설정의 기능에서 켜면 이곳에 송출 화면이 보입니다.</span>
+              </div>
+            )}
+          </DeviceFrame>
+        </div>
+        <p className={styles.tvLabel}><span className={styles.tvDot} data-state={!screenOn ? "off" : model.display.type === "idle" ? "idle" : "live"} aria-hidden="true" />현재 출력 · <strong>{props.displayLabel}</strong></p>
+      </div>
+      {screenOn && props.canDisplay ? (
+        <div className={styles.outputRow}>
+          <label className="sr-only" htmlFor="live-display-pick">행사장 화면 출력 선택</label>
+          <select id="live-display-pick" className={styles.select} value={displayChoice} disabled={locked} onChange={(event) => props.onDisplayChoice(event.target.value)}>
+            <option value="">출력 고르기</option>
+            {choices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+          </select>
+          <ProductButton
+            type="button" variant="secondary" size="lg" busy={props.busy && changed}
+            disabled={locked || !changed}
+            title={!displayChoice ? "출력을 먼저 고르세요" : !changed ? "이미 적용된 출력입니다" : undefined}
+            onClick={props.onApplyDisplay}
+          >
+            {changed && displayChoice.startsWith("idle") ? "유휴로 내리기" : "출력 적용"}
+          </ProductButton>
+        </div>
+      ) : null}
+      {changed ? <p className={styles.hintLine} role="status">선택한 출력은 아직 적용되지 않았습니다. ‘출력 적용’을 누르면 행사장 화면에 나옵니다.</p> : null}
+    </section>
+  );
+}
+
 /* ───────────────────────── right: 실시간 응답 · 다음 · 검토 · 경품 ───────────────────────── */
 
-export function LiveSidePane({ model, eventId, selected, cues, canRewards, locked, onSelect, onFulfill }: {
+export function LiveSidePane({ model, eventId, selected, cues, canRewards, locked, onSelect, onFulfill, screen }: {
   model: LiveModel; eventId: string; selected: LiveModule | null; cues: LiveCue[]; canRewards: boolean; locked: boolean;
+  screen?: ReactNode;
   onSelect: (id: string) => void; onFulfill: (reward: LiveReward) => void;
 }) {
   const base = `/console/events/${encodeURIComponent(eventId)}`;
@@ -425,7 +437,8 @@ export function LiveSidePane({ model, eventId, selected, cues, canRewards, locke
   const [pendingRewardId, setPendingRewardId] = useState<string | null>(null);
 
   return (
-    <aside className={`${styles.pane} ${styles.paneSide}`} aria-label="실시간 현황" data-live-pane="side">
+    <aside className={`${styles.pane} ${styles.paneSide}`} aria-label="행사장 화면과 실시간 현황" data-live-pane="side">
+      {screen}
       <section aria-labelledby="live-next-heading" className={styles.block}>
         <h2 id="live-next-heading" className={styles.paneTitle}>다음에 할 일</h2>
         {next || waiting.length ? (

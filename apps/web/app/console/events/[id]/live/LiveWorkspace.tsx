@@ -23,7 +23,7 @@ import { RefreshIcon } from "../../../console-ui/ConsoleIcons";
 import { displayChoices, displayKey, liveCues, currentDisplayLabel } from "./live-schedule";
 import { parseLiveModel, type LiveModel, type LiveModule } from "./live-model";
 import { useLiveCommand } from "./useLiveCommand";
-import { LiveCuesPane, LiveSidePane, LiveStagePane, type LiveConfirm } from "./LivePanes";
+import { LiveCuesPane, LiveScreenBlock, LiveSidePane, LiveStagePane, type LiveConfirm } from "./LivePanes";
 import styles from "./live.module.css";
 
 type State =
@@ -368,11 +368,6 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
             selected={selected}
             onSelect={(id) => { setSelectedId(id); setConfirm(null); }}
             screenOn={screenOn}
-            displayLabel={displayLabel}
-            choices={choices}
-            displayChoice={displayChoice}
-            onDisplayChoice={setDisplayChoice}
-            currentKey={currentKey}
             canDisplay={can.display}
             canPrograms={can.programs}
             canDraws={can.draws}
@@ -381,7 +376,6 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
             confirm={confirm}
             onConfirm={setConfirm}
             onRun={(next) => void runConfirmed(next)}
-            onApplyDisplay={() => void applyDisplay()}
             onShowResults={(module) => void showResults(module)}
             counts={counts}
             onCount={(key, value) => setCounts((current) => ({ ...current, [key]: value }))}
@@ -395,6 +389,21 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
             locked={cmd.locked}
             onSelect={(id) => { setSelectedId(id); setConfirm(null); }}
             onFulfill={(reward) => void fulfill(reward.id, reward.name, reward.who)}
+            screen={(
+              <LiveScreenBlock
+                model={model}
+                screenOn={screenOn}
+                displayLabel={displayLabel}
+                choices={choices}
+                displayChoice={displayChoice}
+                onDisplayChoice={setDisplayChoice}
+                currentKey={currentKey}
+                canDisplay={can.display}
+                locked={cmd.locked}
+                busy={cmd.busy}
+                onApplyDisplay={() => void applyDisplay()}
+              />
+            )}
           />
         </div>
       </div>

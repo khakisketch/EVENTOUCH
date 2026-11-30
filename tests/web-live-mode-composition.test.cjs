@@ -37,7 +37,7 @@ test("the live room has three panes, a top bar and keeps its stack order", () =>
   assert.match(workspace, /행사장 화면 송출 중/u);
   assert.match(workspace, />관리 화면으로</u);
   // Source order is cues, stage, side (focus order = reading order); phones keep the
-  // preview first by folding the cues pane, never by reordering the DOM.
+  // stage controls first by folding the cues pane, never by reordering the DOM.
   const order = ["<LiveCuesPane", "<LiveStagePane", "<LiveSidePane"].map((tag) => workspace.indexOf(tag));
   assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2], "cues, stage, side in DOM order");
   assert.match(css, /@container \(min-width: 880px\)\s*\{[^}]*grid-template-columns:\s*240px minmax\(0, 1fr\) 280px/su, "three panes from 880px of room width");
@@ -49,6 +49,14 @@ test("the live room has three panes, a top bar and keeps its stack order", () =>
   assert.match(panes, /<DeviceFrame variant="screen"/u);
   assert.match(panes, /\/screen\/\$\{encodeURIComponent\(model\.eventSlug\)\}/u);
   assert.match(panes, /data-live-tv/u);
+  // Reopened 2026-11-30 (1월 무대 진행): the venue screen block is small at the top of the
+  // right pane, so the output choice stays in view beside the stage controls without scrolling.
+  const stage = panes.slice(panes.indexOf("export function LiveStagePane"), panes.indexOf("export function LiveScreenBlock"));
+  assert.doesNotMatch(stage, /data-live-tv|live-display-pick/u, "the stage pane no longer carries the screen preview");
+  const side = panes.slice(panes.indexOf("export function LiveSidePane"));
+  assert.ok(side.indexOf("{screen}") > 0 && side.indexOf("{screen}") < side.indexOf("다음에 할 일"), "screen block comes first in the right pane");
+  assert.match(workspace, /screen=\{\(\s*<LiveScreenBlock/u);
+  assert.match(panes, /송출 창 열기<ExternalLinkIcon \/>/u);
   // Right pane: response count, next, reviews, rewards waiting.
   for (const heading of ["실시간 응답", "다음에 할 일", "검토 대기", "경품 지급 대기"]) assert.match(panes, new RegExp(heading, "u"));
 });
@@ -286,4 +294,25 @@ test("entry figures use the desk's rules for approved, inside and waiting", () =
   assert.match(workspaceSource, /누적 입장 <b>\{model\.everIn \?\? 0\}<\/b>/u);
   assert.match(workspaceSource, /· 지금 안에 \{model\.inside\}/u);
   assert.match(workspaceSource, /const entryPct = model\.approved \?/u);
+});
+
+test("the guests' screen offers full screen to the operator only, outside the console preview", () => {
+  const screenDir = path.join(WEB, "app", "screen", "[slug]");
+  const page = fs.readFileSync(path.join(screenDir, "page.tsx"), "utf8");
+  const toggle = fs.readFileSync(path.join(screenDir, "FullscreenToggle.tsx"), "utf8");
+  const css = fs.readFileSync(path.join(screenDir, "fullscreen-toggle.module.css"), "utf8");
+  assert.match(page, /<FullscreenToggle \/>/u);
+  assert.match(toggle, /window\.self !== window\.top/u, "never inside the 현장 모드 preview iframe");
+  assert.match(toggle, /document\.fullscreenEnabled/u);
+  assert.match(toggle, /if \(!available \|\| full\) return null;/u, "gone while full screen");
+  assert.match(toggle, /requestFullscreen/u);
+  assert.match(toggle, /aria-keyshortcuts="F"/u);
+  assert.match(css, /\.toggle\[data-hidden="true"\] \{ opacity: 0; pointer-events: none; \}/u, "hidden while the mouse rests");
+});
+
+test("approving a photo hands off to 현장 모드, because approval alone does not change the venue screen", () => {
+  const programs = fs.readFileSync(path.join(WEB, "app", "console", "events", "[id]", "programs", "ProgramsWorkspace.tsx"), "utf8");
+  assert.match(programs, /setNotice\(status === "APPROVED" \? PHOTO_APPROVED_NOTICE : /u);
+  assert.match(programs, /notice === PHOTO_APPROVED_NOTICE && state\.kind === "ready" && state\.features\.includes\("screen"\)/u);
+  assert.match(programs, /href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/live`\}>현장 모드에서 화면에 띄우기</u);
 });
