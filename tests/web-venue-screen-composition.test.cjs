@@ -63,7 +63,7 @@ test('the program row in progress is read from the server clock', () => {
 });
 
 test('selection rules, the draw scene and the stale notice are unchanged', () => {
-  for (const text of ['data.display.type === "poll"', 'module.revealed', 'data.questions.slice(0, 4)', 'data.photos.slice(0, 6)', 'richPlainText', 'DrawReveal', '연결 확인 중 · 마지막 화면입니다', 'prefersReducedMotion']) {
+  for (const text of ['data.display.type === "poll"', 'module.revealed', 'boardQuestions(data).slice(0, 4)', 'data.photos.slice(0, 6)', 'richPlainText', 'DrawReveal', '연결 확인 중 · 마지막 화면입니다', 'prefersReducedMotion']) {
     assert.ok(board.includes(text), `${text} stays`);
   }
 });

@@ -77,7 +77,13 @@ type BoardModule = {
   responseCount: number;
   drawHistory: DrawOutcome[];
 };
-type BoardQuestion = { id: string; text: string; answer: string; name: string };
+type BoardQuestion = { id: string; text: string; answer: string; name: string; moduleId: string };
+// The Q&A board follows the program picked in live mode; an older selection
+// without a program keeps showing every approved question.
+function boardQuestions(data: { display: { moduleId: string | null }; questions: BoardQuestion[] }): BoardQuestion[] {
+  const moduleId = data.display.moduleId;
+  return moduleId ? data.questions.filter((question) => question.moduleId === moduleId) : data.questions;
+}
 type BoardPhoto = { id: string; caption: string; fileId: string; data: string };
 type DisplaySelection = {
   type: string;
@@ -222,6 +228,7 @@ function toBoard(
           text: question.text,
           answer: text(question.answer),
           name: text(question.name),
+          moduleId: text(question.moduleId),
         }];
       })
     : [];
@@ -676,13 +683,15 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
   } else if (data.display.type === "poll" && module && module.type === "poll") {
     const total = module.counts.reduce((sum, count) => sum + count, 0);
     const shownOptions = module.options.slice(0, 8);
+    // A closed poll's board is its final tally: no join QR, no "진행 중".
+    const pollClosed = module.status === "CLOSED";
     selected = {
       key: `poll-${module.id}`,
       title: module.title,
-      join: true,
+      join: !pollClosed,
       body: (
         <div className="display-poll">
-          <span className="display-live">투표 진행 중</span>
+          <span className="display-live">{pollClosed ? "최종 결과" : "투표 진행 중"}</span>
           {shownOptions.map((option, index) => {
             const count = module.counts[index] ?? 0;
             const ratio = total ? Math.round((count / total) * 100) : 0;
@@ -737,14 +746,14 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
         />
       ),
     };
-  } else if (data.display.type === "qa" && data.questions.length) {
+  } else if (data.display.type === "qa" && boardQuestions(data).length) {
     selected = {
       key: "qa",
       title: "질문과 답변",
       join: true,
       body: (
         <div className="display-questions">
-          {data.questions.slice(0, 4).map((question) => (
+          {boardQuestions(data).slice(0, 4).map((question) => (
             <section className="display-question" key={question.id}>
               <h3>{question.text}</h3>
               {question.answer ? <p>{question.answer}</p> : null}

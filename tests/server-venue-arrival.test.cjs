@@ -478,3 +478,31 @@ test('a plain handover replays under its first command id', async () => {
   const before = crypto.createHash('sha256').update(JSON.stringify(['arrival.handover', event.gate, arrivalId, '', '', false, false])).digest('hex');
   assert.equal(saved.arrivalProof, before);
 });
+
+// 2026-11-30 (운영 흐름 3): an older workspace saved before the re-entry
+// setting existed has no `allowReentry`. The ticket page and settings read that
+// as "re-entry allowed", so the desk must too, or a returning attendee is told
+// one thing on the phone and refused at the gate. An explicit false still blocks.
+test('a legacy workspace without the re-entry setting admits a returning attendee like its ticket page says', async () => {
+  const event = await fixture({ exit: true, people: (id) => [person(id, '돌아온', '01023100001', { everIn: true })] });
+  const stored = await workspace(event);
+  delete stored.allowReentry;
+  await harness.database.query('UPDATE event_workspaces SET payload=$2 WHERE event_id=$1', [event.id, stored]);
+  const projected = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace;
+  assert.equal(projected.allowReentry, true, 'the public page says re-entry is allowed');
+  assert.equal((await arrive(event, { action: 'arrive', deskId: event.gate, commandId: command(), name: '돌아온', phone: '01023100001' })).status, 200);
+  const arrival = (await list(event, event.gate)).json.arrivals.find((item) => item.participantId === event.participants[0].id);
+  assert.notEqual(arrival.review, 'REENTRY', 'the arrivals queue agrees');
+  const scanned = await run(event, 'check.scan', { deskId: event.gate, ticket: event.participants[0].ticket, expectedAction: 'IN' });
+  assert.equal(scanned.status, 200, JSON.stringify(scanned.json));
+  assert.equal((await workspace(event)).participants[0].inside, true);
+  assert.equal(Object.hasOwn(await workspace(event), 'allowReentry'), false, 'reading the default never writes a setting');
+
+  const strict = await fixture({ exit: true, allowReentry: false, people: (id) => [person(id, '막힘', '01023100002', { everIn: true })] });
+  const refused = await run(strict, 'check.scan', { deskId: strict.gate, ticket: strict.participants[0].ticket, expectedAction: 'IN' });
+  assert.deepEqual([refused.status, refused.json.code], [409, 'REENTRY_NOT_ALLOWED'], 'an explicit opt-out still blocks');
+  assert.equal((await arrive(strict, { action: 'arrive', deskId: strict.gate, commandId: command(), name: '막힘', phone: '01023100002' })).status, 200);
+  const queued = (await list(strict, strict.gate)).json.arrivals.find((item) => item.participantId === strict.participants[0].id);
+  assert.equal(queued.review, 'REENTRY', 'the arrivals queue agrees with an explicit opt-out');
+  assert.equal((await requestJson(harness.baseUrl, `/api/public/events/${strict.slug}`)).json.workspace.allowReentry, false);
+});

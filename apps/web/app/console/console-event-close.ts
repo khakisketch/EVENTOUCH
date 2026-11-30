@@ -44,6 +44,10 @@ export type CloseSnapshot = CloseInputs & {
   modulesAvailable: boolean;
   registrationAvailable: boolean;
   archiveAvailable: boolean;
+  // Advisory only (never a gate): open draw/team-vote/roulette rounds and
+  // unfinished prize handoffs that the module-only close check cannot see.
+  openDrawWork: number;
+  rewardsUnfinished: number;
 };
 
 // The workspace that already owns the page's bootstrap owns this read too.
@@ -54,6 +58,7 @@ export function readCloseSnapshot(eventValue: unknown, workspaceValue: unknown):
   const event = record(eventValue);
   const workspace = record(workspaceValue);
   const proof = record(workspace.archivePreconditions);
+  const eventFeatures = Array.isArray(event.features) ? event.features.filter((value): value is string => typeof value === "string") : [];
   const source = record(workspace.reportSourceAvailability);
   const validRecords = (value: unknown) => Array.isArray(value) && value.every(item => typeof item === "object" && item !== null && !Array.isArray(item));
   const participantsAvailable = proof.version === 1 && proof.participantsAvailable === true && source.participants === true && validRecords(workspace.participants);
@@ -69,6 +74,12 @@ export function readCloseSnapshot(eventValue: unknown, workspaceValue: unknown):
     openModules: openModules.map(module => ({ name: typeof module.title === "string" ? module.title : "이름 없는 프로그램", type: typeof module.type === "string" ? module.type : "" })),
     participantsAvailable, modulesAvailable, registrationAvailable, archiveAvailable: participantsAvailable && modulesAvailable && registrationAvailable,
     features: Array.isArray(event.features) ? event.features.filter((value): value is string => typeof value === "string") : [],
+    // Only rounds whose feature is still on: a switched-off feature has no screen that could close it.
+    openDrawWork: (eventFeatures.includes("draw") ? list(workspace.drawPrograms).filter(program => typeof program.status === "string" && program.status.toUpperCase() === "OPEN").length : 0)
+      + ([[workspace.voteConfig, "poll"], [workspace.rouletteConfig, "draw"]] as const).filter(([config, feature]) => eventFeatures.includes(feature) && typeof record(config).status === "string" && String(record(config).status).toUpperCase() === "OPEN").length,
+    // Same split as lib/reward-status rewardBucket: everything not RECEIVED or CANCELLED is still open
+    // (지급 대기 or 확인 필요). Kept inline: this module loads without the app bundler in tests.
+    rewardsUnfinished: list(workspace.rewards).filter(reward => typeof reward.id === "string" && reward.status !== "RECEIVED" && reward.status !== "CANCELLED").length,
     reports: list(workspace.reports).flatMap(report => typeof report.id === "string" && typeof report.status === "string" ? [{ id: report.id, status: report.status }] : []),
   };
 }
@@ -111,6 +122,8 @@ export function linearCloseProgress(eventId: string, page: CloseLinearPage, snap
   if (!snapshot.registrationAvailable) warnings.push('참가 접수 상태를 확인할 수 없음');
   if (position > 1 && snapshot.pending) warnings.push(`승인 대기 ${snapshot.pending}명 미처리${ended ? ' · 종료 이후 참가자 변경 불가' : ''}`);
   if (position > 2 && snapshot.openModules.length) warnings.push(`진행 프로그램 ${snapshot.openModules.length}개 남음`);
+  if (position > 1 && snapshot.openDrawWork) warnings.push(`추첨·투표·룰렛 진행 중 ${snapshot.openDrawWork}개`);
+  if (position > 1 && snapshot.rewardsUnfinished) warnings.push(`경품 지급 미완료 ${snapshot.rewardsUnfinished}건`);
   if (position > 3 && snapshot.registrationOpen) warnings.push('참가 접수 열림');
   if (position > 4 && !ended) warnings.push('행사 종료 미확인');
   if (position > 5 && !published) warnings.push('선택한 마감 보고서 확정 미확인');

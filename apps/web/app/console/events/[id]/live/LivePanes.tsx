@@ -165,6 +165,7 @@ export function LiveStagePane(props: {
   const base = `/console/events/${encodeURIComponent(eventId)}`;
   const changed = displayChoice !== "" && displayChoice !== currentKey;
   const selectedPicked = model.display.moduleId === selected?.id && model.display.type !== "idle";
+  const selectedApprovedQuestions = model.displayOptions.modules.find((module) => module.id === selected?.id)?.approvedQuestions ?? model.displayOptions.approvedQuestions;
 
   function askCount(key: string, max: number, make: (count: number) => LiveConfirm) {
     const count = Number(props.counts[key] ?? "1");
@@ -264,6 +265,9 @@ export function LiveStagePane(props: {
             <div className={styles.bigRow}>
               {selected.status === "OPEN" ? (
                 <ProductButton type="button" variant={type === "draw" ? "secondary" : "primary"} size="lg" disabled={locked} onClick={() => props.onConfirm({ kind: "status", moduleId: selected.id, to: "CLOSED" })}>마감</ProductButton>
+              ) : type === "quiz" && selected.revealed ? (
+                // The answer is public; reopening would take answers while it shows (server: QUIZ_REVEALED).
+                <p className={styles.hintLine}>정답을 공개한 퀴즈입니다. 이어서 진행하려면 새 퀴즈를 만드세요.</p>
               ) : (
                 <ProductButton type="button" variant={selected.status === "DRAFT" ? "primary" : "secondary"} size="lg" disabled={locked} onClick={() => props.onConfirm({ kind: "status", moduleId: selected.id, to: "OPEN" })}>
                   {selected.status === "CLOSED" ? "다시 열기" : "열기"}
@@ -273,7 +277,7 @@ export function LiveStagePane(props: {
                 <ProductButton type="button" variant={selected.status === "CLOSED" ? "primary" : "secondary"} size="lg" disabled={locked} onClick={() => props.onConfirm({ kind: "reveal", moduleId: selected.id, showOnScreen: screenOn && props.canDisplay })}>결과 공개 · 정답</ProductButton>
               ) : null}
               {(type === "poll" || type === "qa") && selected.published && props.canDisplay && screenOn ? (
-                <ProductButton type="button" variant="secondary" size="lg" disabled={locked || selectedPicked || (type === "qa" && model.displayOptions.approvedQuestions === 0)} title={selectedPicked ? "이미 행사장 화면에 나가고 있습니다" : type === "qa" && model.displayOptions.approvedQuestions === 0 ? "승인된 질문이 있어야 화면에 표시할 수 있습니다" : undefined} onClick={() => props.onShowResults(selected)}>
+                <ProductButton type="button" variant="secondary" size="lg" disabled={locked || selectedPicked || (type === "qa" && selectedApprovedQuestions === 0)} title={selectedPicked ? "이미 행사장 화면에 나가고 있습니다" : type === "qa" && selectedApprovedQuestions === 0 ? "이 Q&A에 승인된 질문이 있어야 화면에 표시할 수 있습니다" : undefined} onClick={() => props.onShowResults(selected)}>
                   결과 공개 · 화면에 표시
                 </ProductButton>
               ) : null}

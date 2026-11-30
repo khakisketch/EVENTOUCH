@@ -3162,7 +3162,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             {signedOutLine}
             {manualSearchTerm && deskSourcesAvailable ? (
               <div>
-                <p role="status">{manualMatches.length ? `${manualMatches.length}명 검색됨${manualMatches.length > manualVisibleLimit ? ` · ${manualVisibleLimit}명 표시` : ""}` : "일치하는 참가자가 없습니다. 이름을 확인하세요."}</p>
+                <p role="status">{manualMatches.length ? `${manualMatches.length}명 검색됨${manualMatches.length > manualVisibleLimit ? ` · ${manualVisibleLimit}명 표시` : ""}` : "일치하는 참가자가 없습니다. 이름을 다시 확인하고, 명단에 없는 분이면 현장 책임자에게 현장 등록을 요청하세요."}</p>
                 {manualHandoffGroups.length ? (
                   <section id="staff-manual-handoff" className={prizeStyles.manualHandoff} aria-label="현장 책임자 확인 요청">
                     <h3>이름·소속 확인이 필요합니다</h3>
@@ -3198,13 +3198,16 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                         </span>
                         {needsAssistance ? <span className={prizeStyles.manualWarning}>{ambiguous ? "같은 이름·소속이 있습니다." : "소속 정보가 없습니다."} 책임자에게 확인하세요.</span> : null}
                       </div>
-                      {operatorViewer && person.status === "PENDING" ? (
+                      {operatorViewer && (person.status === "PENDING" || person.status === "WAITLIST") ? (
                         <span className={prizeStyles.manualNext}>
-                          <small className={prizeStyles.manualCompany}>승인 후 입장</small>
-                          <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(activeScope.eventId)}/participants?status=PENDING&q=${encodeURIComponent(person.name)}`}>
+                          <small className={prizeStyles.manualCompany}>{person.status === "WAITLIST" ? "대기 명단 · 승인 후 입장" : "승인 후 입장"}</small>
+                          <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(activeScope.eventId)}/participants?status=${person.status}&q=${encodeURIComponent(person.name)}`}>
                             명단에서 승인
                           </ProductLink>
                         </span>
+                      ) : !isExitDesk && (person.status === "PENDING" || person.status === "WAITLIST") ? (
+                        // Staff cannot approve: say who can, instead of a dead disabled button.
+                        <small className={prizeStyles.manualNext}>책임자 승인 후 입장</small>
                       ) : (
                         <ProductButton type="button" variant="secondary" disabled={!ready || writeLocked || submitting || manualRefreshRequired || needsAssistance || person.status !== "APPROVED"}
                           aria-label={`${person.name} ${person.company || "소속 미입력"} ${isExitDesk ? "퇴장" : "입장"} 처리`}

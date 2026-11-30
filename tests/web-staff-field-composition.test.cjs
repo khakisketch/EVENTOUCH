@@ -156,8 +156,12 @@ test('an admission hold from an approver names the person and links to the roste
   assert.match(work, /승인이 필요합니다/u);
   assert.match(work, /명단에서 승인한 뒤 같은 티켓을 다시 찍거나, 명단의 「입장 처리」를 누르세요\./u);
   // 명단의 승인 대기 줄도 같은 길을 보여 준다(운영자 화면에서만).
-  assert.match(work, /operatorViewer && person\.status === "PENDING"/u);
-  assert.match(work, /participants\?status=PENDING&q=\$\{encodeURIComponent\(person\.name\)\}/u);
+  // 2026-11-30 (운영 흐름 3): 대기 명단도 같은 길을 받는다. 일반 스태프에게는 막힌 버튼 대신 누가 처리하는지 말한다.
+  assert.match(work, /operatorViewer && \(person\.status === "PENDING" \|\| person\.status === "WAITLIST"\)/u);
+  assert.match(work, /participants\?status=\$\{person\.status\}&q=\$\{encodeURIComponent\(person\.name\)\}/u);
+  assert.match(work, /대기 명단 · 승인 후 입장/u);
+  assert.match(work, /책임자 승인 후 입장/u);
+  assert.match(work, /명단에 없는 분이면 현장 책임자에게 현장 등록을 요청하세요\./u);
   // Plain staff keeps the generic card: nothing about who is pending leaves the desk that can settle it.
   assert.match(work, /행사 책임자의 확인이 끝난 뒤 같은 티켓을 다시 처리하세요\./u);
 });

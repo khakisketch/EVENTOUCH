@@ -51,7 +51,8 @@ function arrivalReview(workspace, person, checkIndex) {
   if (expiry && !(Date.parse(expiry) > Date.now())) return 'EXPIRED';
   if (!['FREE', 'PAID'].includes(String(person.paymentStatus || '').toUpperCase())) return 'PAYMENT';
   if (attendanceNeedsReview(person, checkIndex || indexLatestChecks(workspace.checks))) return 'ATTENDANCE';
-  if (person.inside !== true && person.everIn === true && workspace.allowReentry !== true) return 'REENTRY';
+  // Only an explicit false blocks, matching the entry scan, settings and the ticket page.
+  if (person.inside !== true && person.everIn === true && workspace.allowReentry === false) return 'REENTRY';
   return null;
 }
 

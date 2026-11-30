@@ -1292,6 +1292,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             }}
           />
         )}
+        {(activeTab === "roulette" || activeTab === "stamp") && !state.unavailable.includes(activeTab) ? <PersonalRewards rewards={state.rewards} /> : null}
         {activeTab === "vote" && !state.unavailable.includes(activeTab) && (
           <VoteTab
             slug={slug}
@@ -1435,20 +1436,7 @@ function LuckyTab({
           </>
         )}
       </div>
-      {rewards.length ? (
-        <section className={styles.personalRewards} aria-label="내 경품">
-          <h3 className={styles.personalRewardsTitle}>내 경품</h3>
-          <ul className={styles.personalRewardList}>
-            {rewards.map((reward) => (
-              <li key={reward.id} className={styles.personalRewardItem}>
-                <strong>{reward.name}</strong>
-                <span>{reward.status === "RECEIVED" ? "수령 완료" : reward.status === "READY" ? "수령 대기" : "운영자 확인 중"}</span>
-              </li>
-            ))}
-          </ul>
-          <p className={styles.personalRewardsNote}>경품은 행사장 안내에 따라 수령하세요.</p>
-        </section>
-      ) : null}
+      <PersonalRewards rewards={rewards} />
       {drawPrograms.filter((program) => program.published && program.winners.length).length ? (
         <section className={styles.luckyWinners} aria-label="발표된 추첨 결과">
           <h3 className={styles.luckyWinnersTitle}>발표된 추첨 결과</h3>
@@ -1642,6 +1630,28 @@ function RouletteTab({
 const ROULETTE_SPIN_MS = 3400;
 const ROULETTE_SPIN_FALLBACK_MS = ROULETTE_SPIN_MS + 500;
 const ROULETTE_SPIN_TURNS = 4;
+
+// The attendee's own prizes, wherever one can be won (lucky draw, roulette,
+// stamp tab), so an event without the lucky tab still shows them. Only a
+// READY prize can be handed over; the desk scans the ticket QR.
+function PersonalRewards({ rewards }: { rewards: RewardEntitlement[] }) {
+  if (!rewards.length) return null;
+  const ready = rewards.some((reward) => reward.status === "READY");
+  return (
+    <section className={styles.personalRewards} aria-label="내 경품">
+      <h3 className={styles.personalRewardsTitle}>내 경품</h3>
+      <ul className={styles.personalRewardList}>
+        {rewards.map((reward) => (
+          <li key={reward.id} className={styles.personalRewardItem}>
+            <strong>{reward.name}</strong>
+            <span>{reward.status === "RECEIVED" ? "수령 완료" : reward.status === "READY" ? "수령 대기" : reward.status === "CANCELLED" ? "취소됨" : "운영자 확인 중"}</span>
+          </li>
+        ))}
+      </ul>
+      <p className={styles.personalRewardsNote}>{ready ? "경품 지급 데스크에서 티켓 QR을 보여 주세요." : "경품은 행사장 안내에 따라 수령하세요."}</p>
+    </section>
+  );
+}
 
 function roulettePrizeIndex(prizes: RoulettePrize[], result: RouletteResult): number {
   if (!Number.isInteger(result.tier) || result.tier < 1) return -1;

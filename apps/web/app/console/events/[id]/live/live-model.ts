@@ -152,6 +152,8 @@ export function parseLiveModel(
         id: module.id, title: text(module.title), type: module.type, published: module.published === true, revealed: module.revealed === true,
         // The picker offers a quiz problem scene only while it takes responses.
         status: text(module.status, "DRAFT"),
+        // The venue Q&A board shows one program's approved questions.
+        ...(module.type === "qa" ? { approvedQuestions: enabled.has("qa") ? questions.filter((question) => question.approved === true && question.moduleId === module.id).length : 0 } : {}),
         draws: module.type === "draw" && enabled.has("draw") && module.status !== "DRAFT"
           ? records(module.drawHistory).flatMap((draw) => draw.published === true && typeof draw.id === "string" && draw.id
             ? [{ id: draw.id, name: text(draw.programName), at: text(draw.at) }] : [])

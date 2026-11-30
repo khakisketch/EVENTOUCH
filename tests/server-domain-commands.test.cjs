@@ -755,6 +755,64 @@ test('a quiz problem scene goes on air while it takes responses, never with the 
   assert.equal((await readWorkspace(event.id)).display.type, 'idle', 'a refused output leaves the current screen alone');
 });
 
+// 2026-11-30 (운영 흐름 3): once revealed, a quiz's answer is public, so it
+// cannot take answers again. Reopen (and unpublish, which would allow a later
+// reopen) is refused; the answer stays revealed and closed.
+test('a revealed quiz cannot be reopened while its answer is public', async () => {
+  const person = participant('pending', '늦은 응답자');
+  const event = await createFixture({ stage: 'LIVE', features: ['quiz'], participants: [person] });
+  const id = (await operator(event, 'module.save', { type: 'quiz', title: '공개된 퀴즈', answer: 'EVENTOUCH' })).json.module.id;
+  await operator(event, 'module.status', { id, status: 'OPEN' });
+  assert.equal((await operator(event, 'module.reveal', { id })).status, 200);
+  for (const status of ['OPEN', 'DRAFT']) {
+    const refused = await operator(event, 'module.status', { id, status });
+    assert.deepEqual([refused.status, refused.json.code], [409, 'QUIZ_REVEALED'], status);
+    assert.match(refused.json.error, /새 퀴즈를 만드세요/u);
+  }
+  const stored = (await readWorkspace(event.id)).modules.find((item) => item.id === id);
+  assert.deepEqual([stored.status, stored.revealed, stored.published], ['CLOSED', true, true]);
+  const late = await attendee(event, person.ticket, 'response.submit', { moduleId: id, answer: 'EVENTOUCH' });
+  assert.equal(late.status, 409, 'nobody answers with the answer showing');
+  // An unrevealed closed quiz still reopens as before.
+  const other = (await operator(event, 'module.save', { type: 'quiz', title: '다시 여는 퀴즈', answer: 'B' })).json.module.id;
+  await operator(event, 'module.status', { id: other, status: 'OPEN' });
+  await operator(event, 'module.status', { id: other, status: 'CLOSED' });
+  assert.equal((await operator(event, 'module.status', { id: other, status: 'OPEN' })).status, 200);
+});
+
+// A full roster answers with a code the roster screen turns into a 「정원 조정」
+// link, for both the walk-in add and the approval that would exceed capacity.
+test('capacity refusals carry CAPACITY_FULL so the console can point at the capacity setting', async () => {
+  const full = Array.from({ length: 100 }, (_, index) => participant('pending', `정원 ${index + 1}`));
+  const event = await createFixture({ stage: 'LIVE', participants: full });
+  const added = await operator(event, 'participant.create', { name: '현장 등록', phone: '01077770001', registrationType: 'ONSITE' });
+  assert.deepEqual([added.status, added.json.code], [409, 'CAPACITY_FULL'], JSON.stringify(added.json));
+  assert.match(added.json.error, /등록 정원이 마감되었습니다/u);
+  const waiting = participant('pending', '대기자', { status: 'WAITLIST' });
+  const approvalEvent = await createFixture({ stage: 'LIVE', participants: [...full.map((person) => ({ ...person, id: `person-${crypto.randomUUID()}` })), waiting], workspace: { approvalRequired: true } });
+  const approved = await operator(approvalEvent, 'participant.status', { id: waiting.id, status: 'APPROVED' });
+  assert.deepEqual([approved.status, approved.json.code], [409, 'CAPACITY_FULL'], JSON.stringify(approved.json));
+});
+
+// The venue Q&A board follows the program picked in live mode, so putting a
+// Q&A on air needs an approved question of that program, not of any program.
+test('a Q&A goes on air only with an approved question of its own', async () => {
+  const person = participant('pending', '질문자');
+  const event = await createFixture({ stage: 'LIVE', features: ['qa', 'screen'], participants: [person] });
+  const first = (await operator(event, 'module.save', { type: 'qa', title: '오전 세션 질문' })).json.module.id;
+  const second = (await operator(event, 'module.save', { type: 'qa', title: '오후 세션 질문' })).json.module.id;
+  for (const id of [first, second]) await operator(event, 'module.status', { id, status: 'OPEN' });
+  assert.equal((await attendee(event, person.ticket, 'question.submit', { moduleId: first, text: '오전 발표 자료를 받을 수 있나요?' })).status, 201);
+  const question = (await readWorkspace(event.id)).questions[0];
+  assert.equal((await operator(event, 'question.manage', { id: question.id, answer: '메일로 보내드립니다.', approved: true })).status, 200);
+  const refused = await operator(event, 'display.set', { type: 'qa', moduleId: second });
+  assert.equal(refused.status, 409, JSON.stringify(refused.json));
+  assert.match(refused.json.error, /승인된 질문이 없습니다/u);
+  const shown = await operator(event, 'display.set', { type: 'qa', moduleId: first });
+  assert.equal(shown.status, 200, JSON.stringify(shown.json));
+  assert.equal(shown.json.display.moduleId, first);
+});
+
 test('an attendee-scoped draw projection marks only their own win, never a namesake', async () => {
   const winner = participant('pending', '동명이인');
   const namesake = participant('pending', '동명이인');

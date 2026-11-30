@@ -2326,7 +2326,9 @@ function ModuleCard(props: {
   }, [Boolean(statusConfirm)]); // eslint-disable-line react-hooks/exhaustive-deps
   const summary = rowSummary(module, props.moduleResponses, props.questions, props.photos, props.posts);
   const state = module.status === "OPEN" ? "live" : module.status === "CLOSED" ? "done" : "prep";
-  const rowAction = module.status === "DRAFT" ? { label: "시작", to: "OPEN" as const } : module.status === "CLOSED" ? { label: "다시 열기", to: "OPEN" as const } : module.status === "OPEN" ? { label: "종료", to: "CLOSED" as const } : null;
+  // A revealed quiz stays closed: its answer is public, so the server refuses to reopen it.
+  const revealedQuiz = module.type === "quiz" && module.revealed;
+  const rowAction = module.status === "DRAFT" ? { label: "시작", to: "OPEN" as const } : module.status === "CLOSED" && !revealedQuiz ? { label: "다시 열기", to: "OPEN" as const } : module.status === "OPEN" ? { label: "종료", to: "CLOSED" as const } : null;
   // 종료 cuts attendee participation and repeats on every running row, so it is a quiet text action
   // (no outline) and its confirmation starts on the safe choice; 시작 / 다시 열기 keep the outlined pill.
   const closing = rowAction?.to === "CLOSED";

@@ -82,7 +82,7 @@ export type LiveDisplay = { type: string; moduleId: string; noticeId: string; dr
 export type LiveDisplayDraw = { id: string; name: string; at: string };
 export type LiveDisplayOptions = {
   notices: Array<{ id: string; title: string; published: boolean }>;
-  modules: Array<{ id: string; title: string; type: string; published: boolean; revealed: boolean; draws: LiveDisplayDraw[]; /** Its feature is on; missing counts as on. */ enabled?: boolean; /** Participation state; the quiz problem scene needs OPEN. */ status?: string }>;
+  modules: Array<{ id: string; title: string; type: string; published: boolean; revealed: boolean; draws: LiveDisplayDraw[]; /** Its feature is on; missing counts as on. */ enabled?: boolean; /** Participation state; the quiz problem scene needs OPEN. */ status?: string; /** Q&A only: this program's approved questions. */ approvedQuestions?: number }>;
   approvedPhotos: number;
   approvedQuestions: number;
 };
@@ -124,7 +124,7 @@ function collectChoices(options: LiveDisplayOptions, includeOff: boolean): Displ
     if (module.type === "quiz" && module.revealed) choices.push({ value: `quiz|${module.id}`, label: `퀴즈 정답 · ${module.title}`, ...mark });
     else if (module.type === "quiz" && module.status === "OPEN") choices.push({ value: `quiz|${module.id}`, label: `퀴즈 문제 · ${module.title} (참여 중)`, ...mark });
     if (module.type === "draw" && module.draws[0]) choices.push({ value: `draw|${module.id}|${module.draws[0].id}`, label: drawDisplayLabel(module.draws[0], module.title), ...mark });
-    if (module.type === "qa" && (options.approvedQuestions > 0 || includeOff)) choices.push({ value: `qa|${module.id}`, label: `Q&A · ${module.title}`, ...mark });
+    if (module.type === "qa" && ((module.approvedQuestions ?? options.approvedQuestions) > 0 || includeOff)) choices.push({ value: `qa|${module.id}`, label: `Q&A · ${module.title}`, ...mark });
   }
   if (options.approvedPhotos > 0 || includeOff) choices.push({ value: "photo|", label: options.approvedPhotos > 0 ? `사진 · 승인 ${options.approvedPhotos}장` : "사진" });
   return choices;

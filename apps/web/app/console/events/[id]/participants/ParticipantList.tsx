@@ -423,6 +423,8 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   const [state, setState] = useState<ListState>({ kind: "loading" });
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  // The failure text a capacity refusal produced; the 정원 조정 link shows only while that text is the one on screen.
+  const [capacityFailure, setCapacityFailure] = useState<string | null>(null);
   const [reviewedExitTarget, setReviewedExitTarget] = useState<string | null>(null);
   const [reconcileTarget, setReconcileTarget] = useState<string | null>(null);
   const [cancellationConflictTarget, setCancellationConflictTarget] = useState<string | null>(null);
@@ -563,7 +565,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   }
   const [addBusy, setAddBusy] = useState(false);
   const [addUnconfirmed, setAddUnconfirmed] = useState(false);
-  const [addError, setAddError] = useState<{ message: string; field: string | null } | null>(null);
+  const [addError, setAddError] = useState<{ message: string; field: string | null; capacity?: boolean } | null>(null);
   // One command id per distinct registration: a lost response replays the
   // same receipt instead of adding the person twice.
   const pendingAddRef = useRef<{ fingerprint: string; commandId: string } | null>(null);
@@ -1156,6 +1158,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           pendingBulkRef.current = null;
           setBulkRetry(null);
           setFailure(message);
+          if (data?.code === "CAPACITY_FULL") setCapacityFailure(message);
         } else {
           setBulkRetry({ attempt, message });
         }
@@ -1273,6 +1276,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
             ? "응답을 확인하지 못했습니다. 같은 내용으로 다시 시도하세요."
             : typeof data?.error === "string" ? data.error : "참가자를 추가하지 못했습니다.",
           field: typeof data?.field === "string" ? data.field : null,
+          capacity: !stillUnconfirmed && (data as { code?: unknown } | null)?.code === "CAPACITY_FULL",
         });
         return;
       }
@@ -1288,11 +1292,13 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
       const addedOnsite = addDraft.registrationType === "ONSITE" && state.kind === "ready" && state.eventStage.toUpperCase() === "LIVE" &&
         (data.participant as { status?: unknown }).status === "APPROVED";
       const added = typeof data?.participant?.name === "string" ? data.participant.name : name;
+      // Over capacity at an approval event the person lands on the waitlist, not the roster.
+      const waitlisted = (data.participant as { status?: unknown }).status === "WAITLIST";
       setAddDraft({ name: "", phone: "", company: "", email: "", registrationType: addDefaultType });
       setReuseFrom(null);
       setAddOpen(false);
       setApprovedHandoffIds(null);
-      setNotice(`${added}님을 등록했습니다.`);
+      setNotice(`${added}님을 등록했습니다.${waitlisted ? " 정원이 차 있어 대기 명단에 넣었습니다. 승인 전에는 입장할 수 없습니다." : ""}`);
       setNoticeEntry(addedOnsite ? { id: addedId, notice: `${added}님을 등록했습니다.` } : null);
       await load(true);
     } catch {
@@ -1383,6 +1389,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           pendingStatusRef.current = null;
           setStatusRetry(null);
           setFailure(serverMessage);
+          if (data?.code === "CAPACITY_FULL") setCapacityFailure(serverMessage);
         } else {
           attempt.uncertain = true;
           setStatusRetry({ person, status });
@@ -2230,6 +2237,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           {failure && !(toolsOpenId && selectedPerson?.id === statusFeedbackId && !rewardTarget && !addOpen && !groupDialogOpen && !editTargetId && !ticketTarget && !reviewedExitTarget) ? (
             <ConsoleFeedback kind="error">
               {failure}{" "}
+              {failure === capacityFailure ? <ProductLink href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-basics`}>정원 조정</ProductLink> : null}{" "}
               {statusRetry ? (
                 <ProductButton
                   type="button"
@@ -2718,6 +2726,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                     {failure && selectedPerson.id === statusFeedbackId ? (
                       <ConsoleFeedback kind="error" id="roster-inspector-status-error">
                         {failure}{" "}
+                        {failure === capacityFailure ? <ProductLink href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-basics`}>정원 조정</ProductLink> : null}{" "}
                         {statusRetry ? (
                           <ProductButton type="button" className="button button-secondary" disabled={savingId === statusRetry.person.id}
                             onClick={() => void changeStatus(statusRetry.person, statusRetry.status)}>
@@ -2933,7 +2942,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
             {!addDraft.name.trim() || !addDraft.phone.trim() ? (
               <p className={styles.addHint} role="status">{!addDraft.name.trim() ? "이름을 입력하면 등록할 수 있습니다." : "연락처를 입력하면 등록할 수 있습니다."}</p>
             ) : null}
-            {addError ? <ConsoleFeedback kind="error">{addError.message}{existingForAdd ? <>{" "}이미 등록된 사람은 {existingForAdd.name} ({maskPhone(existingForAdd.phone)})입니다.{" "}
+            {addError ? <ConsoleFeedback kind="error">{addError.message}{addError.capacity ? <>{" "}<ProductLink href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-basics`}>정원 조정</ProductLink></> : null}{existingForAdd ? <>{" "}이미 등록된 사람은 {existingForAdd.name} ({maskPhone(existingForAdd.phone)})입니다.{" "}
               <ProductButton type="button" variant="ghost" onClick={() => { setAddOpen(false); setAddError(null); setReuseFrom(null); inspectorReturnFocusRef.current = null; setToolsOpenId(existingForAdd.id); }}>보기</ProductButton></> : null}</ConsoleFeedback> : null}
           </ValidatedForm>
         </ConsoleDialog>

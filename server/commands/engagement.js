@@ -143,6 +143,12 @@ function updateModuleStatus(ctx, input) {
   const status = ctx.clean(input.status, 16).toUpperCase();
   if (!['DRAFT', 'OPEN', 'CLOSED'].includes(status)) throw ctx.fail(400, '프로그램 상태를 선택하세요', 'status');
   featureEnabled(ctx, module.type);
+  // A revealed quiz's answer is already public (phones and the venue screen
+  // read `revealed`). Reopening or unpublishing it would accept answers while
+  // the answer is showing, so the only way forward is a new quiz.
+  if (module.type === 'quiz' && module.revealed === true && status !== 'CLOSED') {
+    throw ctx.fail(409, '정답을 공개한 퀴즈는 다시 열 수 없습니다. 이어서 진행하려면 새 퀴즈를 만드세요', undefined, 'QUIZ_REVEALED');
+  }
   module.status = status;
   module.published = status !== 'DRAFT';
   return { body: { module } };
@@ -512,7 +518,8 @@ function setDisplay(ctx, input) {
     // is open for responses, the answer scene once revealed. A closed,
     // unrevealed quiz is neither (participation is over, answers not public).
     if (type === 'quiz' && module.revealed !== true && module.status !== 'OPEN') throw ctx.fail(409, '진행 중인 퀴즈를 선택하세요');
-    if (type === 'qa' && !list(ctx.workspace.questions).some((question) => question.approved === true)) {
+    // The board shows the selected program's questions only, so it needs one of its own.
+    if (type === 'qa' && !list(ctx.workspace.questions).some((question) => question && question.approved === true && question.moduleId === module.id)) {
       throw ctx.fail(409, '공개 승인된 질문이 없습니다');
     }
     display.moduleId = module.id;

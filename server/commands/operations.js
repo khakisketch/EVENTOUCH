@@ -706,7 +706,9 @@ function scan(workspace, event, actor, input, assignment, { trusted = false, ree
     }
     throw failure(409, '현재 입장 상태가 아닙니다. 퇴장 처리하지 않았습니다.');
   }
-  const reentryBlocked = action === 'IN' && person.everIn === true && workspace.allowReentry !== true;
+  // One reading everywhere (settings, ticket page, arrivals): only an explicit
+  // false blocks; an unset value on a legacy workspace allows re-entry.
+  const reentryBlocked = action === 'IN' && person.everIn === true && workspace.allowReentry === false;
   if (reentryBlocked && !reentryReason) {
     throw failure(409, '재입장을 허용하지 않는 행사입니다. 행사 책임자에게 요청하세요.', undefined, 'REENTRY_NOT_ALLOWED');
   }

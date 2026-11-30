@@ -1,5 +1,6 @@
 "use client";
 import ProductButton from "../../../../ui/ProductButton";
+import ProductLink from "../../../../ui/ProductLink";
 
 import { useEffect, useRef, useState } from "react";
 import { consoleFetch } from "../../../../../lib/console-api";
@@ -7,6 +8,7 @@ import { acknowledgeOperatorReceipt, isOrganizationContextBlock } from "../../..
 import { forgetOperatorReceipt, manageOperatorReceipt, operatorReceipts, subscribeOperatorReceipts } from "../../../../../lib/operator-receipts";
 import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-context";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
+import { buildApprovedMessageHandoffHref } from "../../../console-handoff";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
@@ -207,6 +209,10 @@ export default function TicketReissue({ eventId, slug, eventName, person, resume
         {recoverable ? <p>닫은 뒤에도 처리 결과 확인에서 링크를 다시 확인할 수 있습니다.</p> : <ConsoleFeedback kind="warning">복구 기록을 확인할 수 없습니다. 창을 닫거나 새로고침하기 전에 링크를 복사하세요.</ConsoleFeedback>}
         <ProductButton ref={copyButton} type="button" className="button button-primary" onClick={() => void copy()}>새 티켓 링크 복사</ProductButton>
         {copied ? <p role="status">새 티켓 링크를 복사했습니다.</p> : null}
+        {/* Handoff only: the composer opens with this person selected; nothing is sent until the operator sends it there. */}
+        <p className={styles.ticketReissueCopy}>문자로 보내려면{" "}
+          <ProductLink href={buildApprovedMessageHandoffHref(eventId, [person.id])}>메시지 작성</ProductLink>에서 본문에 {"{{티켓링크}}"}를 넣으세요. 새 링크가 들어갑니다.
+        </p>
         <details ref={manualCopy}>
           <summary>링크 직접 복사</summary>
           <div className="form-field">

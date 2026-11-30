@@ -22,12 +22,14 @@ function branch(type) {
 }
 
 test('only the poll, quiz and Q&A scenes ask for the card', () => {
-  for (const type of ['poll', 'quiz', 'qa']) assert.match(branch(type), /join: true/u, `${type} joins`);
+  for (const type of ['quiz', 'qa']) assert.match(branch(type), /join: true/u, `${type} joins`);
+  // 2026-11-30: a poll joins while it takes votes; once closed its board is the final tally.
+  assert.match(branch('poll'), /join: !pollClosed/u, 'poll joins while open');
   for (const type of ['notice', 'photo']) assert.doesNotMatch(branch(type), /join: true/u, `${type} does not`);
   assert.doesNotMatch(branch('draw'), /join: true/u, 'the draw keeps its violet and gold stage without a card');
   // The quiz has two on-air scenes (problem while open, answer once revealed);
   // both take part from a phone, so both carry the card.
-  assert.equal((board.match(/join: true/gu) ?? []).length, 4);
+  assert.equal((board.match(/join: true/gu) ?? []).length, 3);
   assert.match(board, /key: `quiz-problem-\$\{module\.id\}`/u);
   assert.match(board, /selected\.join && !drawSelected \? <JoinCard slug=\{slug\} publicBase=\{publicBase\} \/> : null/u);
   assert.match(board, /data-join=\{selected\.join && !drawSelected \? "true" : undefined\}/u);

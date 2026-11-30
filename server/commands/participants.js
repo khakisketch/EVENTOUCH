@@ -182,7 +182,7 @@ function createParticipant(event, workspace, input, { registrationType, publicSi
   const activeCount = list(workspace.participants).filter(isActive).length;
   const full = capacity > 0 && activeCount >= capacity;
   if (full && workspace.approvalRequired !== true) {
-    throw failure(409, '등록 정원이 마감되었습니다');
+    throw failure(409, '등록 정원이 마감되었습니다', undefined, 'CAPACITY_FULL');
   }
 
   const nowMs = Date.parse(now);
@@ -575,7 +575,7 @@ function setParticipantStatus(event, workspace, person, status, now) {
   if (status === 'APPROVED' && person.status !== 'APPROVED') {
     const capacity = eventCapacity(event);
     const approved = list(workspace.participants).filter((item) => item && item.status === 'APPROVED').length;
-    if (capacity > 0 && approved >= capacity) throw failure(409, '확정 정원을 초과합니다');
+    if (capacity > 0 && approved >= capacity) throw failure(409, '확정 정원을 초과합니다', undefined, 'CAPACITY_FULL');
   }
   person.status = status;
   if (person.revoked === true && person.ticketNeedsExplicitReissue !== true) reissueTicket(event, person, now);

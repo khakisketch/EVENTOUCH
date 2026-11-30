@@ -248,6 +248,15 @@ function SetupFold({ live, open, onToggle, remaining, address, copied, onCopy, c
   );
 }
 
+// The server stops certifying silently once a booth's stock is used up
+// (operations.js boothUnavailableMessage), so the row says so first.
+function boothStockWarning(capacity: number, used: number): string | null {
+  if (!(capacity > 0)) return null;
+  const left = Math.max(0, capacity - used);
+  if (left === 0) return "수량 소진 · 더 이상 인증을 받을 수 없습니다. 상세에서 수량을 늘리세요.";
+  return left <= Math.max(1, Math.floor(capacity / 10)) ? `수량 ${left}개 남음 · 곧 인증이 멈춥니다.` : null;
+}
+
 export default function OperationsWorkspace({ eventId, publicBase = null }: { eventId: string; publicBase?: string | null }) {
   const router = useRouter();
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -1694,7 +1703,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
                         : `인증 ${booth.used}회 · 잔여 제한 없음`}`}
                       staff={boothStaff}
                       staffSummary={staffLabel(boothStaff)}
-                      warning={boothScheduleNeedsReview(booth.startsAt, booth.endsAt) ? "운영 시간 확인 필요 · 확인 전에는 부스 인증을 받을 수 없습니다." : null}
+                      warning={boothScheduleNeedsReview(booth.startsAt, booth.endsAt) ? "운영 시간 확인 필요 · 확인 전에는 부스 인증을 받을 수 없습니다." : boothStockWarning(booth.capacity, booth.used)}
                       kind="booth"
                       tone={booth.status === "OPEN" ? "on" : booth.status === "WAITING" ? "wait" : "off"}
                       openLabel="상세"
