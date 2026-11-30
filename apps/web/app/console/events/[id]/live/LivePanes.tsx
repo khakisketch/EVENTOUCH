@@ -257,7 +257,11 @@ export function LiveStagePane(props: {
       <label className={styles.confirmOption}>
         <input type="checkbox" checked={next.showOnScreen} disabled={props.busy}
           onChange={(event) => props.onConfirm({ ...next, showOnScreen: event.target.checked })} />
-        <span>{mode === "replace" ? `행사장 화면에도 정답 표시 · 지금 나가는 “${currentDisplayLabel(model.display, model.displayOptions)}”을(를) 바꿉니다` : "행사장 화면에도 정답 표시 · 자동 순환 대신 나갑니다"}</span>
+        {/* 마감·미공개 퀴즈를 가리키는 출력은 화면에 나가지 않는다(순환 중). 그때는
+            보이지도 않는 퀴즈 이름을 "지금 나가는" 것으로 적지 않는다(2026-12-01). */}
+        <span>{mode === "replace"
+          ? `행사장 화면에도 정답 표시 · ${quizRotates(model.display, model.displayOptions) ? "지금 도는 자동 순환 대신" : `지금 나가는 “${currentDisplayLabel(model.display, model.displayOptions)}”을(를) 바꿉니다`}`
+          : "행사장 화면에도 정답 표시 · 자동 순환 대신 나갑니다"}</span>
       </label>
     );
   }
@@ -267,12 +271,8 @@ export function LiveStagePane(props: {
     const module = "moduleId" in next ? model.modules.find((item) => item.id === next.moduleId) : undefined;
     const pinned = next.kind === "status" || next.kind === "reveal" ? next.pin : undefined;
     if (pinned && !quizActionValid(next, module)) {
-      return (
-        <div className={styles.guardGone} role="group" aria-label="실행 확인">
-          <p role="alert">그 사이 이 퀴즈의 상태가 바뀌어 이 작업은 보내지 않았습니다. 바뀐 상태를 확인하세요.</p>
-          <ProductButton type="button" variant="ghost" onClick={() => props.onConfirm(null)}>닫기</ProductButton>
-        </div>
-      );
+      // 확인 상자를 대신하는 안내라 포커스가 사라진다. 닫기로 옮겨 준다(2026-12-01).
+      return <GuardGone onClose={() => props.onConfirm(null)} />;
     }
     const current = pinned && module ? quizPin(module, model.display, screenOn, props.canDisplay) : null;
     const guard = pinned && current ? quizGuard(pinned, current, props.reread) : "ok";
@@ -390,7 +390,8 @@ export function LiveStagePane(props: {
       {others.length ? (
         <details className={styles.fold} data-live-fold="events">
           <summary className={styles.foldSummary}>
-            <h3 className={styles.foldTitle} id="live-events-heading">다른 무대 이벤트</h3>
+            {/* 목록에 지금 고른 이벤트도 들어 있다(aria-pressed로 위치를 보여 준다). "다른"이 아니다. */}
+            <h3 className={styles.foldTitle} id="live-events-heading">무대 이벤트</h3>
             <span className={styles.foldHint}>{others.length}개{othersOpen ? ` · 진행 중 ${othersOpen}개` : ""}</span>
           </summary>
           <ul className={styles.pick} aria-labelledby="live-events-heading">
@@ -668,5 +669,20 @@ export function LiveSidePane({ model, eventId, selected, cues, canRewards, locke
         ) : null}
       </details>
     </aside>
+  );
+}
+
+/**
+ * 확인 상자를 대신하는 안내. 원래 누르려던 버튼이 사라지므로 포커스를 닫기로 옮겨,
+ * 키보드 사용자가 화면 맨 위로 되돌아가지 않게 한다(2026-12-01, WCAG 2.4.3).
+ */
+function GuardGone({ onClose }: { onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => { closeRef.current?.focus(); }, []);
+  return (
+    <div className={styles.guardGone} role="group" aria-label="실행 확인">
+      <p role="alert">그 사이 이 퀴즈의 상태가 바뀌어 이 작업은 보내지 않았습니다. 바뀐 상태를 확인하세요.</p>
+      <ProductButton ref={closeRef} type="button" variant="ghost" onClick={onClose}>닫기</ProductButton>
+    </div>
   );
 }

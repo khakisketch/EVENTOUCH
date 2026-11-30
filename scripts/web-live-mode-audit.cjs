@@ -103,7 +103,7 @@ async function main() {
     const room = (page) => page.locator('[data-live-room]');
     const goLive = async (page) => { await page.goto(`${base}/live`); await room(page).waitFor(); };
     const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    // The folds (다른 무대 이벤트, 추첨 프로그램, 다음 순서·입장·응답·경품) start closed.
+    // The folds (무대 이벤트, 추첨 프로그램, 다음 순서·입장·응답·경품) start closed.
     const openFold = async (page, name) => {
       const fold = page.locator(`[data-live-fold="${name}"]`);
       if (!(await fold.evaluate((node) => node.open))) await fold.locator('> summary').click();

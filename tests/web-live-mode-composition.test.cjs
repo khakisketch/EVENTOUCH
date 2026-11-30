@@ -142,7 +142,8 @@ test("revealing a quiz says what the venue screen will do; a checkbox only where
   const panes = read("LivePanes.tsx");
   assert.match(panes, /if \(mode === "same"\) return <p className=\{styles\.screenNote\}>이 퀴즈가 행사장 화면의 출력으로 저장돼 있어, 공개하면 화면이 정답 장면으로 바뀝니다\.<\/p>;/u);
   assert.match(panes, /if \(mode !== "replace" && mode !== "idle"\) return null;/u, "no screen control without the screen feature or the display permission");
-  assert.match(panes, /행사장 화면에도 정답 표시 · 지금 나가는 “\$\{currentDisplayLabel\(model\.display, model\.displayOptions\)\}”을\(를\) 바꿉니다/u, "a replacement names what it replaces");
+  // 2026-12-01: 마감·미게시 퀴즈를 가리키는 출력은 화면에 나가지 않는다. 그때는 순환이라고 적는다.
+  assert.match(panes, /\$\{quizRotates\(model\.display, model\.displayOptions\) \? "지금 도는 자동 순환 대신" : `지금 나가는 “\$\{currentDisplayLabel\(model\.display, model\.displayOptions\)\}”을\(를\) 바꿉니다`\}/u, "a replacement names what it replaces, unless the pointer draws nothing");
   assert.match(panes, /showOnScreen: event\.target\.checked/u, "the checkbox edits the same pending confirmation");
   assert.match(panes, /showOnScreen: quizRevealShow\(pin, previous\), pin/u, "default on only where a replacement is offered; a re-confirmation keeps the operator's choice");
   assert.match(panes, /revealConfirm\(module, current, next\)/u, "the changed-state re-confirmation hands over the old choice");
@@ -414,4 +415,21 @@ test("approving a photo hands off to 현장 모드, because approval alone does 
   assert.match(programs, /setNotice\(status === "APPROVED" \? PHOTO_APPROVED_NOTICE : /u);
   assert.match(programs, /notice === PHOTO_APPROVED_NOTICE && state\.kind === "ready" && state\.features\.includes\("screen"\)/u);
   assert.match(programs, /href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/live`\}>현장 모드에서 화면에 띄우기</u);
+});
+
+test('the live stage names what the screen really shows and keeps focus when a guard fires', () => {
+  // 2026-12-01 리뷰 후속: 미게시 퀴즈는 화면에 나가지 않으므로 순환이다. 확인을 대신하는
+  // 안내는 포커스를 받아야 하고, 다른 무대 이벤트 목록에는 지금 고른 이벤트도 들어 있다.
+  const { quizRotates } = load("live-schedule.ts");
+  const quiz = (id, published) => ({ id, title: id, type: "quiz", published, revealed: false, status: "CLOSED", draws: [] });
+  const options = (published) => ({ notices: [], modules: [quiz("q", published)], approvedPhotos: 0, approvedQuestions: 0 });
+  const pointer = { type: "quiz", moduleId: "q", noticeId: "", drawId: "" };
+  assert.equal(quizRotates(pointer, options(true)), true, "a published closed quiz leaves the screen on its rotation");
+  assert.equal(quizRotates(pointer, options(false)), true, "an unpublished quiz never reaches the screen");
+  const panes = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/live/LivePanes.tsx'), 'utf8');
+  assert.match(panes, /function GuardGone\(\{ onClose \}: \{ onClose: \(\) => void \}\)/u);
+  assert.match(panes, /closeRef\.current\?\.focus\(\)/u, 'the replacement notice moves focus to 닫기');
+  assert.match(panes, /return <GuardGone onClose=\{\(\) => props\.onConfirm\(null\)\} \/>;/u);
+  assert.match(panes, /quizRotates\(model\.display, model\.displayOptions\) \? "지금 도는 자동 순환 대신"/u, 'a rotating pointer is not named as what is on air');
+  assert.match(panes, /id="live-events-heading">무대 이벤트</u, 'the list includes the selected event, so it is not "다른"');
 });

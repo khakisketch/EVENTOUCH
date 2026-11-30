@@ -144,9 +144,8 @@ const SCENARIOS = [
     path: ({ eventId }) => `/console/events/${eventId}/settings`,
     ready: (page) => consoleReady(page, 'settings'),
     targets: [
-      // 계획 2.5의 목표: ENDED 설정 첫 화면에 "보고서로 가는 행동". 아직 없으므로 target
-      // 게이트에는 걸지 않고 deferred로 기록한다.
-      { name: '보고서로 가는 행동', deferred: true, locator: (page) => page.getByRole('link', { name: /보고서/ }).first() },
+      // 계획 2.5: ENDED 설정 첫 화면에 "보고서로 가는 행동". 2026-12-01에 들어와 게이트로 건다.
+      { name: '보고서로 가는 행동', expect: 'first-screen', locator: (page) => page.getByRole('link', { name: /보고서/ }).first() },
       { name: '설정 첫 구역', locator: (page) => page.locator('[data-console-page="settings"] section').first() },
     ],
   },

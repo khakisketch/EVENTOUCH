@@ -175,7 +175,10 @@ export function drawCountIssue(raw: string, received: number): string | null {
 export function quizRotates(display: LiveDisplay, options: LiveDisplayOptions): boolean {
   if (display.type !== "quiz") return false;
   const quiz = options.modules.find((module) => module.id === display.moduleId && module.type === "quiz");
-  return Boolean(quiz && quiz.enabled !== false && !quiz.revealed && quiz.status !== "OPEN");
+  if (!quiz) return false;
+  // 미게시 퀴즈는 행사장 화면에 나가지 않으므로 순환으로 본다(2026-12-01).
+  if (!quiz.published) return true;
+  return quiz.enabled !== false && !quiz.revealed && quiz.status !== "OPEN";
 }
 
 type QuizLike = { id: string; status: string; revealed: boolean };
