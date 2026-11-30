@@ -41,6 +41,8 @@ import styles from "./participants.module.css";
 import ParticipantEditor from "./ParticipantEditor";
 import ImportWizard from "./import/ImportWizard";
 import CompanyField from "./CompanyField";
+import RosterAddAnswers from "./RosterAddAnswers";
+import { readRosterAddForm, reconcileRosterAddAnswers, rosterAddAnswerPayload, rosterAddHasAnswers, rosterAddMissing, type RosterAddAnswers as AddAnswers, type RosterAddForm } from "../../../../../lib/roster-add-form";
 import { emailLooksValid } from "../../../../../lib/contact-normalize.cjs";
 import BulkCancelDialog from "./BulkCancelDialog";
 import TicketReissue from "./TicketReissue";
@@ -120,6 +122,8 @@ type ListState =
       intakeOpen: boolean;
       people: Person[];
       publishedFields: ExportField[];
+      // The published application form the 참가자 추가 dialog asks, read from the same bootstrap.
+      addForm: RosterAddForm;
       exportIssue: "fields" | "roster" | "answers" | null;
       groups: string[];
       role: string;
@@ -521,17 +525,35 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   // Adding one participant by hand is a first-class way to work, not a
   // side door: no file, no import wizard.
   const [addOpen, setAddOpen] = useState(false);
+  const [addFormRead, setAddFormRead] = useState<"checking" | "ready" | "failed">("checking");
+  const addFormReadSequence = useRef(0);
+  const addFormBasis = useRef<{ eventId: string; form: RosterAddForm } | null>(null);
+  const addNameRef = useRef<HTMLInputElement>(null);
   // 사전 등록 is the default before the event runs; during it, people are added at the door.
   const addDefaultType = state.kind === "ready" && state.eventStage.toUpperCase() !== "LIVE" ? "PRE" : "ONSITE";
-  const [addDraft, setAddDraft] = useState({ name: "", phone: "", company: "", email: "", registrationType: addDefaultType });
+  const [addDraft, setAddDraft] = useState<{ name: string; phone: string; company: string; email: string; registrationType: string; answers: AddAnswers }>(
+    { name: "", phone: "", company: "", email: "", registrationType: addDefaultType, answers: {} });
   useEffect(() => {
-    setAddDraft((draft) => draft.registrationType !== addDefaultType && !draft.name && !draft.phone && !draft.company && !draft.email
+    setAddDraft((draft) => draft.registrationType !== addDefaultType && !draft.name && !draft.phone && !draft.company && !draft.email && !rosterAddHasAnswers(draft.answers)
       ? { ...draft, registrationType: addDefaultType } : draft);
   }, [addDefaultType]);
+  async function refreshAddForm() {
+    const sequence = ++addFormReadSequence.current;
+    setAddFormRead("checking");
+    const ok = await load(true);
+    if (activeEventRef.current === eventId && addFormReadSequence.current === sequence) {
+      setAddFormRead(ok ? "ready" : "failed");
+    }
+  }
+
+  function openAddDialog() {
+    setAddOpen(true);
+    if (!pendingAddRef.current) void refreshAddForm();
+  }
   // Reuse source label: the opened form names whose name/company it started
   // from. Cleared on close and on proven create; never stored or sent.
   const [reuseFrom, setReuseFrom] = useState<string | null>(null);
-  const addDirty = addDraft.name.trim() !== "" || addDraft.phone.trim() !== "" || addDraft.company.trim() !== "" || addDraft.email.trim() !== "" || addDraft.registrationType !== addDefaultType;
+  const addDirty = addDraft.name.trim() !== "" || addDraft.phone.trim() !== "" || addDraft.company.trim() !== "" || addDraft.email.trim() !== "" || rosterAddHasAnswers(addDraft.answers) || addDraft.registrationType !== addDefaultType;
   // An existing row seeds ONLY name + company into a new registration.
   // Phone, email, consent, ticket, attendance, rewards, results and files
   // are never copied; the operator types the contact fresh. A dirty or
@@ -540,7 +562,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   function reuseForNewRegistration(person: Person): void {
     if (!canMutateStatus) return;
     if (addBusy || pendingAddRef.current !== null) {
-      setAddOpen(true);
+      openAddDialog();
       setAddError({ message: "결과 미확인인 등록이 있습니다. 같은 내용으로 다시 시도한 뒤 새 등록을 선택하세요.", field: null });
       setReuseFrom(null);
       window.setTimeout(() => document.getElementById("participant-add-name")?.focus(), 0);
@@ -550,17 +572,17 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
     // draft is kept, so reopening it must resurface the pending work with
     // its receipt instead of replacing it with the row.
     if (addDirty) {
-      setAddOpen(true);
+      openAddDialog();
       setAddError({ message: "작성 중인 새 등록 내용이 있습니다. 먼저 등록하거나 취소한 뒤 다시 선택하세요.", field: null });
       setReuseFrom(null);
       window.setTimeout(() => document.getElementById("participant-add-name")?.focus(), 0);
       return;
     }
     pendingAddRef.current = null;
-    setAddDraft({ name: person.name, phone: "", company: person.company, email: "", registrationType: addDefaultType });
+    setAddDraft({ name: person.name, phone: "", company: person.company, email: "", registrationType: addDefaultType, answers: {} });
     setAddError(null);
     setReuseFrom(person.name);
-    setAddOpen(true);
+    openAddDialog();
     window.setTimeout(() => document.getElementById("participant-add-phone")?.focus(), 0);
   }
   const [addBusy, setAddBusy] = useState(false);
@@ -568,7 +590,9 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   const [addError, setAddError] = useState<{ message: string; field: string | null; capacity?: boolean } | null>(null);
   // One command id per distinct registration: a lost response replays the
   // same receipt instead of adding the person twice.
-  const pendingAddRef = useRef<{ fingerprint: string; commandId: string } | null>(null);
+  // `payload` is the exact request the attempt was first sent with (form version
+  // and answers included), so a retry replays it even if the form was re-read.
+  const pendingAddRef = useRef<{ fingerprint: string; commandId: string; payload: Record<string, unknown> } | null>(null);
   // Same-request retry state: an ambiguous write (network loss, 5xx, 408/425/429, or
   // an unparseable success body) keeps its command id so the retry replays
   // the original request instead of duplicating it. A definitive 4xx clears
@@ -986,6 +1010,13 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
         Array.isArray(workspace.publishedFields) && workspace.rosterExportFieldCount === workspace.publishedFields.length;
       const publishedFields = fieldsComplete ? exportFields(workspace.publishedFields) : [];
       const exportIssue = !fieldsComplete ? "fields" : !participantCountKnown ? "roster" : participants.every((person) => exportParticipantComplete(person, publishedFields)) ? null : "answers";
+      const addForm = readRosterAddForm(workspace);
+      if (!pendingAddRef.current && addForm.kind === "ready") {
+        const previous = addFormBasis.current?.eventId === selectedEvent ? addFormBasis.current.form : undefined;
+        addFormBasis.current = { eventId: selectedEvent, form: addForm };
+        setAddDraft((draft) => rosterAddHasAnswers(draft.answers)
+          ? { ...draft, answers: reconcileRosterAddAnswers(previous, addForm, draft.answers) } : draft);
+      }
       setState({
         kind: "ready",
         closeSnapshot: readCloseSnapshot(event, workspace),
@@ -1007,6 +1038,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
         intakeOpen: workspace.registrationOpen === true && ["READY", "LIVE"].includes(typeof event?.stage === "string" ? event.stage.toUpperCase() : ""),
         people,
         publishedFields,
+        addForm,
         exportIssue,
         groups,
         role,
@@ -1222,15 +1254,43 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
       addDraft.company.trim(),
       addDraft.email.trim(),
       addDraft.registrationType,
+      Object.entries(addDraft.answers)
+        .filter(([, value]) => value === true || (typeof value === "string" && value.trim() !== ""))
+        .map(([id, value]) => [id, typeof value === "string" ? value.trim() : value])
+        .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
     ]);
     if (pendingAddRef.current && pendingAddRef.current.fingerprint !== fingerprint) {
       setAddUnconfirmed(true);
       setAddError({ message: "등록 결과를 먼저 같은 요청으로 다시 확인하세요.", field: null });
       return;
     }
-    const attempt = pendingAddRef.current?.fingerprint === fingerprint
-      ? pendingAddRef.current
-      : { fingerprint, commandId: randomCommandId() };
+    let attempt = pendingAddRef.current?.fingerprint === fingerprint ? pendingAddRef.current : null;
+    if (!attempt) {
+      // A new attempt freezes the published form version and the answers it was reviewed with.
+      const form = state.kind === "ready" ? state.addForm : null;
+      if (addFormRead !== "ready" || refreshing || !form || form.kind !== "ready") {
+        setAddError({ message: "신청 항목을 확인한 뒤 등록하세요.", field: null });
+        return;
+      }
+      const missing = rosterAddMissing(form, addDraft);
+      if (missing) {
+        setAddError({ message: `${missing.label} 항목을 입력하세요.`, field: missing.id });
+        return;
+      }
+      attempt = {
+        fingerprint,
+        commandId: randomCommandId(),
+        payload: {
+          name,
+          phone,
+          company: addDraft.company.trim(),
+          email: addDraft.email.trim(),
+          registrationType: addDraft.registrationType,
+          expectedPublishedVersion: form.version,
+          answers: rosterAddAnswerPayload(form, addDraft.answers),
+        },
+      };
+    }
     pendingAddRef.current = attempt;
     writeBusyRef.current = true;
     setAddBusy(true);
@@ -1244,13 +1304,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           body: JSON.stringify({
             commandId: attempt.commandId,
             command: "participant.create",
-            payload: {
-              name,
-              phone,
-              company: addDraft.company.trim(),
-              email: addDraft.email.trim(),
-              registrationType: addDraft.registrationType,
-            },
+            payload: attempt.payload,
           }),
         }
       );
@@ -1259,6 +1313,18 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
         field?: unknown;
         participant?: { id?: unknown; name?: unknown; phone?: unknown };
       } | null;
+      if (res.status === 409 && (data as { code?: unknown } | null)?.code === "PARTICIPANT_FORM_CHANGED") {
+        // The server answers a committed command id from its receipt before it checks the form
+        // version, so this refusal proves the id never wrote anything: drop it, keep the typed
+        // values, and re-read the published form for the next attempt.
+        abandonOperatorAttempt(attempt.commandId);
+        forgetOperatorReceipt(attempt.commandId);
+        pendingAddRef.current = null;
+        setAddUnconfirmed(false);
+        setAddError({ message: typeof data?.error === "string" ? data.error : "신청 양식이 변경되었습니다. 최신 항목을 확인한 뒤 다시 등록하세요.", field: null });
+        await refreshAddForm();
+        return;
+      }
       if (!res.ok) {
         // Ambiguous outcomes (the server may have applied the create before
         // the response was lost) keep the frozen id so the retry replays the
@@ -1294,7 +1360,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
       const added = typeof data?.participant?.name === "string" ? data.participant.name : name;
       // Over capacity at an approval event the person lands on the waitlist, not the roster.
       const waitlisted = (data.participant as { status?: unknown }).status === "WAITLIST";
-      setAddDraft({ name: "", phone: "", company: "", email: "", registrationType: addDefaultType });
+      setAddDraft({ name: "", phone: "", company: "", email: "", registrationType: addDefaultType, answers: {} });
       setReuseFrom(null);
       setAddOpen(false);
       setApprovedHandoffIds(null);
@@ -1477,6 +1543,11 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   // A duplicate-contact refusal names who already holds the number, so the operator
   // can open that person instead of guessing.
   const addPhoneDigits = addDraft.phone.replace(/\D/g, "");
+  // A retry of an unconfirmed attempt replays its frozen request, so only a new attempt needs the form.
+  const addReady = state.addForm.kind === "ready" ? state.addForm : null;
+  const addMissing = !pendingAddRef.current && addReady ? rosterAddMissing(addReady, addDraft) : null;
+  const addFormChecking = !pendingAddRef.current && (addFormRead === "checking" || refreshing);
+  const addFormBlocked = !pendingAddRef.current && (addFormChecking || addFormRead !== "ready" || !addReady);
   const existingForAdd = addError?.field === "phone" && addPhoneDigits
     ? state.people.find((person) => person.phone.replace(/\D/g, "") === addPhoneDigits) ?? null : null;
   const search = query.trim().toLocaleLowerCase("ko-KR");
@@ -2174,7 +2245,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
               </details>
               {canMutateStatus ? <ProductButton type="button" variant="ghost" onClick={() => setImportOpen(true)} className={styles.toolbarImport} icon={<UploadIcon />}>명단 가져오기</ProductButton> : null}
               {canMutateStatus ? (
-                <ProductButton type="button" className="button button-primary" aria-label="참가자 추가" disabled={unconfirmedAdd} onClick={() => { setAddError(addUnconfirmed ? { message: "등록 결과가 확인되지 않았습니다. 같은 요청으로 다시 확인하세요.", field: null } : null); setAddOpen(true); }} icon={<PlusIcon />}>
+                <ProductButton type="button" className="button button-primary" aria-label="참가자 추가" disabled={unconfirmedAdd} onClick={() => { setAddError(addUnconfirmed ? { message: "등록 결과가 확인되지 않았습니다. 같은 요청으로 다시 확인하세요.", field: null } : null); openAddDialog(); }} icon={<PlusIcon />}>
 
                   <span className={styles.longAction}>참가자 추가</span><span className={styles.shortAction} aria-hidden="true">추가</span>
                 </ProductButton>
@@ -2840,7 +2911,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
               <ProductButton type="button" variant="secondary" onClick={() => setImportOpen(true)} icon={<UploadIcon />}>
                 명단 가져오기
               </ProductButton>
-              <ProductButton type="button" variant="ghost" onClick={() => { setAddError(addUnconfirmed ? { message: "등록 결과가 확인되지 않았습니다. 같은 요청으로 다시 확인하세요.", field: null } : null); setAddOpen(true); }} icon={<PlusIcon />} disabled={unconfirmedAdd}>
+              <ProductButton type="button" variant="ghost" onClick={() => { setAddError(addUnconfirmed ? { message: "등록 결과가 확인되지 않았습니다. 같은 요청으로 다시 확인하세요.", field: null } : null); openAddDialog(); }} icon={<PlusIcon />} disabled={unconfirmedAdd}>
                 한 명 추가
               </ProductButton>
               {state.intakeOpen
@@ -2876,17 +2947,18 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
       {addOpen ? (
         <ConsoleDialog
           title="참가자 추가"
-          description={reuseFrom ? `${reuseFrom}님의 이름·소속을 가져왔습니다. 연락처를 입력하세요. 다른 정보는 복사되지 않습니다.` : "한 명을 바로 등록합니다. 여러 명은 파일로 등록하세요."}
+          stickyChrome
+          initialFocusRef={addNameRef}
+          description={reuseFrom ? `${reuseFrom}님의 이름·소속을 가져왔습니다. 연락처를 입력하세요. 다른 정보는 복사되지 않습니다.` : undefined}
           onClose={() => { if (!addBusy) { setAddOpen(false); setAddError(null); setReuseFrom(null); } }}
           busy={addBusy}
           canClose={() => !addBusy}
           footer={
             <ConsoleFormActions>
-              <ProductButton type="button" variant="ghost" disabled={addBusy} onClick={() => { setAddOpen(false); setAddError(null); setReuseFrom(null); }}>
-                {addUnconfirmed ? "닫기" : "취소"}
-              </ProductButton>
-              <ProductButton type="submit" form="participant-add-form" className="button button-primary" disabled={addBusy || !addDraft.name.trim() || !addDraft.phone.trim()}>
-                {addBusy ? "등록 중입니다" : addUnconfirmed ? "등록 결과 다시 확인" : "등록"}
+              <ProductButton type={addFormBlocked && !addFormChecking ? "button" : "submit"} form="participant-add-form" variant="primary" className="button button-primary"
+                disabled={addBusy || addFormChecking || (!addFormBlocked && (!addDraft.name.trim() || !addDraft.phone.trim() || addMissing !== null))}
+                onClick={addFormBlocked && !addFormChecking ? () => { void refreshAddForm(); } : undefined}>
+                {addBusy ? "등록 중입니다" : addUnconfirmed ? "등록 결과 다시 확인" : addFormChecking ? "항목 확인 중…" : addFormBlocked ? "신청 항목 다시 확인" : "등록"}
               </ProductButton>
             </ConsoleFormActions>
           }
@@ -2894,10 +2966,12 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           <ValidatedForm id="participant-add-form" className={uiStyles.formStack} onSubmit={(event) => { event.preventDefault(); void createParticipant(); }}>
             <fieldset className={`${uiStyles.formStack} ${styles.addFields}`} disabled={addBusy || addUnconfirmed}>
             <legend className="sr-only">참가자 정보</legend>
+            <div className={uiStyles.formGrid}>
             <div>
               <label htmlFor="participant-add-name">이름</label>
               <input
                 id="participant-add-name"
+                ref={addNameRef}
                 type="text"
                 maxLength={60}
                 value={addDraft.name}
@@ -2920,27 +2994,36 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
               />
             </div>
             <div>
-              <label htmlFor="participant-add-company">소속 (선택)</label>
-              <CompanyField id="participant-add-company" value={addDraft.company} counts={companyCounts}
-                onChange={(company) => setAddDraft({ ...addDraft, company })} />
+              <label htmlFor="participant-add-company">{addReady?.company.required ? addReady.company.label : `${addReady?.company.label ?? "소속"} (선택)`}</label>
+              <CompanyField id="participant-add-company" value={addDraft.company} counts={companyCounts} required={addReady?.company.required === true}
+                invalid={addError?.field === "company"} onChange={(company) => setAddDraft({ ...addDraft, company })} />
             </div>
             <div>
-              <label htmlFor="participant-add-email">이메일 (선택)</label>
+              <label htmlFor="participant-add-email">{addReady?.email.required ? addReady.email.label : `${addReady?.email.label ?? "이메일"} (선택)`}</label>
               <input
                 id="participant-add-email"
                 type="email"
                 maxLength={120}
                 value={addDraft.email}
+                aria-invalid={addError?.field === "email" || undefined}
+                required={addReady?.email.required === true}
                 onChange={(event) => setAddDraft({ ...addDraft, email: event.target.value })}
               />
+            </div>
             </div>
             <ConsoleChoiceGroup id="participant-add-type" label="등록 방식" value={addDraft.registrationType}
               onChange={(value) => setAddDraft({ ...addDraft, registrationType: value })}
               options={[{ value: "ONSITE", label: "현장 등록" }, { value: "PRE", label: "사전 등록" }]}
               hint="사전 등록은 이름이 이미 정해진 명단, 현장 등록은 당일 현장에서 추가하는 참가자입니다." />
+            {addReady && !addFormBlocked ? <RosterAddAnswers fields={addReady.fields} answers={addDraft.answers} errorField={addError?.field ?? null}
+              onChange={(id, value) => setAddDraft((draft) => ({ ...draft, answers: { ...draft.answers, [id]: value } }))} /> : null}
             </fieldset>
-            {!addDraft.name.trim() || !addDraft.phone.trim() ? (
+            {addFormBlocked && !addFormChecking ? (
+              <p className={styles.addHint} role="status">게시된 신청 항목을 불러오지 못했습니다.</p>
+            ) : !addFormBlocked && (!addDraft.name.trim() || !addDraft.phone.trim()) ? (
               <p className={styles.addHint} role="status">{!addDraft.name.trim() ? "이름을 입력하면 등록할 수 있습니다." : "연락처를 입력하면 등록할 수 있습니다."}</p>
+            ) : !addFormBlocked && addMissing ? (
+              <p className={styles.addHint} role="status">필수 항목 ‘{addMissing.label}’을 입력하면 등록할 수 있습니다.</p>
             ) : null}
             {addError ? <ConsoleFeedback kind="error">{addError.message}{addError.capacity ? <>{" "}<ProductLink href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-basics`}>정원 조정</ProductLink></> : null}{existingForAdd ? <>{" "}이미 등록된 사람은 {existingForAdd.name} ({maskPhone(existingForAdd.phone)})입니다.{" "}
               <ProductButton type="button" variant="ghost" onClick={() => { setAddOpen(false); setAddError(null); setReuseFrom(null); inspectorReturnFocusRef.current = null; setToolsOpenId(existingForAdd.id); }}>보기</ProductButton></> : null}</ConsoleFeedback> : null}

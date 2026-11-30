@@ -60,7 +60,7 @@ function existingParticipant(workspace, id) {
 }
 
 function validateParticipant(inputValue, workspace, { fields, existing, excludeId, enforcePublishedCompanyRequired = false,
-  grandfatherMissingPublishedRequired = false, lenientEmail = false } = {}) {
+  grandfatherMissingPublishedRequired = false, lenientEmail = false, reviewed = false } = {}) {
   const input = object(inputValue);
   const name = clean(input.name === undefined && existing ? existing.name : input.name, 60);
   if (!name) throw failure(400, '이름을 입력하세요', 'name');
@@ -95,7 +95,7 @@ function validateParticipant(inputValue, workspace, { fields, existing, excludeI
     if (!field || typeof field !== 'object' || Array.isArray(field)) continue;
     const id = clean(field && field.id, 100);
     if (!id || ['name', 'phone', 'company'].includes(id)) continue;
-    const hasDirectValue = Object.hasOwn(input, id);
+    const hasDirectValue = Object.hasOwn(input, id) && (!reviewed || id === 'email');
     const hasAnswerValue = Object.hasOwn(suppliedAnswers, id);
     const explicitlySupplied = hasDirectValue || hasAnswerValue;
     const value = hasDirectValue
@@ -106,7 +106,9 @@ function validateParticipant(inputValue, workspace, { fields, existing, excludeI
           ? priorAnswers[id]
           : undefined;
     const type = clean(field && field.type, 24).toLowerCase();
-    const empty = value === undefined || value === null || value === '' || (type === 'checkbox' && value !== true);
+    const empty = value === undefined || value === null || value === '' ||
+      (reviewed && typeof value === 'string' && value.trim() === '') ||
+      (type === 'checkbox' && value !== true);
     if (!['text', 'email', 'select', 'checkbox'].includes(type)) {
       throw failure(400, `${clean(field.label, 160) || '항목'} 형식을 확인하세요`, id);
     }
@@ -170,9 +172,10 @@ function importFieldsFor(workspace, carried) {
   });
 }
 
-function createParticipant(event, workspace, input, { registrationType, publicSignup = false, fields, now, lenientEmail = false }) {
+function createParticipant(event, workspace, input, { registrationType, publicSignup = false, fields, now, lenientEmail = false,
+  enforcePublishedCompanyRequired = publicSignup, reviewed = false }) {
   const form = fields || list(publicSignup ? workspace.publishedFields : workspace.fields);
-  const values = validateParticipant(input, workspace, { fields: form, enforcePublishedCompanyRequired: publicSignup, lenientEmail });
+  const values = validateParticipant(input, workspace, { fields: form, enforcePublishedCompanyRequired, lenientEmail, reviewed });
   const visibleConsent = clean(workspace.consentText, 3000).length > 0;
   if (publicSignup && visibleConsent && object(input).consent !== true) {
     throw failure(400, '필수 정보 수집 안내에 동의해주세요', 'consent');
@@ -208,6 +211,78 @@ function createParticipant(event, workspace, input, { registrationType, publicSi
   addPaymentIfNeeded(event, workspace, participant, now);
   workspace.participants.push(participant);
   return participant;
+}
+
+// Operator registration normally validates against the draft form (legacy
+// callers omit the guard below and keep exactly that). The roster dialog names
+// the published form version it showed; the write then validates against the
+// published fields under the event lock, so a required published question can
+// neither be skipped nor can an unpublished draft question block the add.
+// Version 0 with an explicitly empty list, or with the key absent altogether,
+// is a genuinely unpublished form (base fields only); an explicitly empty list
+// at a positive version is the same reviewed base form. A missing list at a
+// positive version, or a present list that is not an array, cannot be read as
+// a complete published form and fails closed.
+// Only `email` among the reviewed ids is read from direct request input by the
+// answer loop; every other extra id is read from `answers` only, so direct
+// request extras can never smuggle a reviewed value past the frozen attempt.
+// Name, phone and company travel as their own create fields (phone keeps its
+// legacy `tel` projection), never as answers.
+const REVIEWED_EXTRA_TYPES = new Set(['text', 'email', 'select', 'checkbox']);
+// Base columns keep their own create input; a reviewed list may only project
+// them with a supported type, and they are never extra answers.
+const REVIEWED_BASE_TYPES = {
+  name: new Set(['text']),
+  phone: new Set(['text', 'tel']),
+  company: new Set(['text']),
+  email: new Set(['text', 'email']),
+};
+// A reviewed-form id that collides with the participant record shape can
+// never be accepted as an extra question.
+const REVIEWED_RESERVED_IDS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function reviewedPublishedFields(rawWorkspace, input) {
+  if (input.expectedPublishedVersion === undefined) return null;
+  const expected = input.expectedPublishedVersion;
+  if (!Number.isSafeInteger(expected) || expected < 0) {
+    throw failure(400, '신청 양식 기준을 확인하세요', 'expectedPublishedVersion');
+  }
+  const raw = object(rawWorkspace);
+  const unavailable = () => failure(409, '게시된 신청 양식을 확인할 수 없습니다. 조직 관리자에게 문의하세요', 'expectedPublishedVersion', 'PARTICIPANT_FORM_UNAVAILABLE');
+  const stored = Object.hasOwn(raw, 'publishedVersion') ? raw.publishedVersion : 0;
+  if (!Number.isSafeInteger(stored) || stored < 0) throw unavailable();
+  if (stored !== expected) {
+    throw failure(409, '신청 양식이 변경되었습니다. 최신 항목을 확인한 뒤 다시 등록하세요', 'expectedPublishedVersion', 'PARTICIPANT_FORM_CHANGED');
+  }
+  const published = Object.hasOwn(raw, 'publishedFields') ? raw.publishedFields : stored === 0 ? [] : undefined;
+  if (!Array.isArray(published)) throw unavailable();
+  if (stored === 0 && published.length !== 0) throw unavailable();
+  const seen = new Set();
+  const normalized = [];
+  for (const field of published) {
+    const id = object(field).id;
+    const type = typeof object(field).type === 'string' ? field.type.trim().toLowerCase() : '';
+    if (!field || typeof field !== 'object' || Array.isArray(field) ||
+        typeof id !== 'string' || !id || id !== id.trim() || id.length > 100 || seen.has(id) ||
+        REVIEWED_RESERVED_IDS.has(id) ||
+        typeof field.label !== 'string' || !field.label.trim() || !type ||
+        (field.required !== undefined && typeof field.required !== 'boolean')) {
+      throw unavailable();
+    }
+    seen.add(id);
+    if (Object.hasOwn(REVIEWED_BASE_TYPES, id)) {
+      if (!REVIEWED_BASE_TYPES[id].has(type)) throw unavailable();
+      normalized.push({ ...field, type: id === 'phone' && type === 'tel' ? 'text' : field.type });
+      continue;
+    }
+    if (!REVIEWED_EXTRA_TYPES.has(type)) throw unavailable();
+    if (type === 'select' && (!Array.isArray(field.options) || !field.options.length ||
+        field.options.some((option) => typeof option !== 'string' || !option))) {
+      throw unavailable();
+    }
+    normalized.push(field);
+  }
+  return normalized;
 }
 
 function activeTicketParticipant(workspace, token, nowMs) {
@@ -894,9 +969,11 @@ function createParticipantCommands(database) {
           if (requestedType && !['PRE', 'ONSITE'].includes(requestedType)) {
             throw failure(400, '등록 방식을 확인하세요', 'registrationType');
           }
+          const reviewedFields = reviewedPublishedFields(rawWorkspace, input);
           const participant = createParticipant(event, workspace, input, {
             registrationType: requestedType === 'PRE' ? 'PRE' : 'ONSITE',
             now,
+            ...(reviewedFields ? { fields: reviewedFields, enforcePublishedCompanyRequired: true, reviewed: true } : {}),
           });
           return { status: 201, body: { participant: projectParticipant(workspace, event, participant) } };
         }

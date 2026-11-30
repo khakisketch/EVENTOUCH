@@ -16,12 +16,14 @@ export function withRo(word: string): string {
 // 소속 is free text, but the people already in this event suggest the spelling:
 // the browser lists existing names while typing, and a new name that looks like
 // a well-used one (삼상전자 vs 삼성전자) gets a one-tap fix. Nothing is changed on its own.
-export default function CompanyField({ id, value, onChange, counts, disabled = false }: {
+export default function CompanyField({ id, value, onChange, counts, disabled = false, required = false, invalid = false }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
   counts: Map<string, number>;
   disabled?: boolean;
+  required?: boolean;
+  invalid?: boolean;
 }) {
   const listId = `${id}-options`;
   const options = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ko")).slice(0, 200);
@@ -30,7 +32,7 @@ export default function CompanyField({ id, value, onChange, counts, disabled = f
   return (
     <>
       <input id={id} type="text" maxLength={200} value={value} disabled={disabled} list={listId} autoComplete="off"
-        aria-describedby={`${id}-hint`} onChange={(event) => onChange(event.target.value)} />
+        required={required} aria-invalid={invalid || undefined} aria-describedby={`${id}-hint`} onChange={(event) => onChange(event.target.value)} />
       <datalist id={listId}>
         {options.map(([name, count]) => <option key={name} value={name} label={`${count}명`} />)}
       </datalist>

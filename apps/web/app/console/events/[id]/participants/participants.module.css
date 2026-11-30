@@ -209,6 +209,7 @@
    and disclose the two deliberately different multi-select scopes on demand. */
 .mobileScope, .mobileScopeSingle { display: none; }
 .addFields { margin: 0; padding: 0; border: 0; min-width: 0; }
+.addOptional { display: grid; gap: var(--s3); padding-bottom: var(--s2); }
 .selectionActions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); }
 .selectionMore { position: relative; }
 .selectionMore > summary { display: flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; padding: var(--s2) var(--s3); border: 1px solid var(--line-strong); border-radius: var(--radius-medium); background: var(--paper); font-weight: var(--fw-strong); cursor: pointer; list-style: none; }

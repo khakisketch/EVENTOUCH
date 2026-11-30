@@ -279,6 +279,7 @@ function operatorWorkspaceProjection(workspace, rawWorkspace, event) {
     // from the established legacy absence before exporting application data.
     rosterExportFieldsAvailable: !Object.hasOwn(raw, 'publishedFields') || Array.isArray(raw.publishedFields),
     rosterExportFieldCount: !Object.hasOwn(raw, 'publishedFields') ? 0 : Array.isArray(raw.publishedFields) ? raw.publishedFields.length : null,
+    rosterAddPublishedFieldsPresent: Array.isArray(raw.publishedFields),
     rosterExportParticipantCount: !Object.hasOwn(raw, 'participants') ? 0 : Array.isArray(raw.participants) ? raw.participants.length : null,
     archivePreconditions: archivePreconditions(rawWorkspace),
     reportCancellationReviewVersion: 1,
