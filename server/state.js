@@ -330,7 +330,8 @@ function projectParticipant(workspace, event, participant) {
   return publicWorkspace(workspace, event, participant).participants[0] || null;
 }
 
-function accountProjection(row, fullOrganization) {
+// A member always sees their own grants; other members' grants are owner-only.
+function accountProjection(row, fullOrganization, viewerId = null) {
   return {
     id: String(row.id),
     email: String(row.email || ''),
@@ -338,7 +339,7 @@ function accountProjection(row, fullOrganization) {
     role: String(row.role),
     active: row.active === true,
     orgOwner: row.role === 'AGENCY',
-    orgPermissions: fullOrganization && Array.isArray(row.org_permissions) ? copy(row.org_permissions) : [],
+    orgPermissions: (fullOrganization || (viewerId !== null && String(row.id) === String(viewerId))) && Array.isArray(row.org_permissions) ? copy(row.org_permissions) : [],
     // Shared global identity (memberships in more than one org, however
     // flagged): boolean only, never the other orgs' names. Lets the console
     // explain why a global reset is blocked without leaking anything.
@@ -1100,7 +1101,7 @@ function createState(database, { env = process.env } = {}) {
         accountValues = [actor.id, org.orgId];
       }
       const accountRows = (await client.query(accountQuery, accountValues)).rows;
-      const accounts = accountRows.map((row) => accountProjection(row, actor.role === 'AGENCY'));
+      const accounts = accountRows.map((row) => accountProjection(row, actor.role === 'AGENCY', actor.id));
 
       const clientIds = [...new Set(rows.map((row) => row.client_id).filter(Boolean).map(String))];
       let clients = [];
@@ -1406,7 +1407,7 @@ function createState(database, { env = process.env } = {}) {
           [actor.id, org.orgId]
         )).rows;
       }
-      const accounts = accountRows.map((row) => accountProjection(row, actor.role === 'AGENCY'));
+      const accounts = accountRows.map((row) => accountProjection(row, actor.role === 'AGENCY', actor.id));
 
       const clientIds = [...new Set(summaryRows.map((row) => row.client_id).filter(Boolean).map(String))];
       let clients = [];
@@ -1618,7 +1619,7 @@ function createState(database, { env = process.env } = {}) {
           [actor.id, org.orgId]
         )).rows;
       }
-      const accounts = accountRows.map((item) => accountProjection(item, actor.role === 'AGENCY'));
+      const accounts = accountRows.map((item) => accountProjection(item, actor.role === 'AGENCY', actor.id));
 
       let clients = [];
       if (row.client_id) {

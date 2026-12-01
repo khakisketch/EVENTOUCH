@@ -286,7 +286,9 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           ? state.accounts.map(record).filter((item): item is JsonRecord => item !== null)
           : [];
         const account = accounts.find((item) => item.id === userId);
-        const rawOrgPermissions = account?.orgPermissions ?? user.orgPermissions;
+        // The viewer block carries the session's own grants; another member's
+        // account row is hidden from non-owners and reads as an empty list.
+        const rawOrgPermissions = Array.isArray(user.orgPermissions) ? user.orgPermissions : account?.orgPermissions;
         const orgPermissions = Array.isArray(rawOrgPermissions)
           ? rawOrgPermissions.filter((value): value is string => typeof value === "string")
           : [];
