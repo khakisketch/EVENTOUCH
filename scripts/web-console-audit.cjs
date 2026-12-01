@@ -898,6 +898,100 @@ async function main() {
       }
     });
 
+    // V3.3 V14-V16: events list header action, retired 승인 대기만, dark running-event card, calendar controls,
+    // roving-focus keyboard model and the side panel that starts level with the grid.
+    await check('events/calendar-and-header@1440', async () => {
+      const context = await newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
+      const page = await context.newPage();
+      const screen = SCREENS.find((item) => item.key === 'events');
+      try {
+        await page.goto(`${baseUrl}/console?needsWork=1`, { waitUntil: 'networkidle' });
+        await assertConsoleScreen(page, screen, eventId, eventName);
+        if (new URL(page.url()).searchParams.has('needsWork')) throw new Error('an old ?needsWork=1 stayed in the URL');
+        if (await page.getByText('승인 대기만', { exact: false }).count()) throw new Error('retired 승인 대기만 filter is still drawn');
+        const header = page.locator('[data-console-page="events"] header');
+        const create = header.getByRole('button', { name: '새 행사 만들기', exact: true });
+        const createBox = await create.boundingBox();
+        const titleBox = await header.getByRole('heading', { level: 1, name: '행사', exact: true }).boundingBox();
+        if (!createBox || !titleBox || createBox.x < titleBox.x + titleBox.width) throw new Error(`새 행사 만들기 is not the header's right-hand action: ${JSON.stringify({ createBox, titleBox })}`);
+        // Running-event card: dark surface, text at 4.5:1 or more; the waiting-approval link is text, not a fill.
+        const live = page.locator('section[aria-labelledby="console-live-event"]');
+        if (await live.count()) {
+          const ratios = await live.evaluate((card) => {
+            // Computed colors are rgb()/rgba(), or color(srgb 0-1 ...) for color-mix() tokens.
+            const parse = (value) => (value.match(/[\d.]+/g) || []).slice(0, 3).map((number) => Number(number) * (value.startsWith('color(') ? 255 : 1));
+            const lum = ([r, g, b]) => { const f = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+            const background = parse(getComputedStyle(card).backgroundColor);
+            return [...card.querySelectorAll('h3, p, a')].map((node) => {
+              const color = parse(getComputedStyle(node).color);
+              const alpha = Number((getComputedStyle(node).color.match(/[\d.]+/g) || [])[3] ?? 1);
+              const mixed = color.map((value, index) => value * alpha + background[index] * (1 - alpha));
+              const [a, b] = [lum(mixed), lum(background)].sort((x, y) => y - x);
+              return { text: node.textContent.trim().slice(0, 20), ratio: (a + 0.05) / (b + 0.05) };
+            });
+          });
+          const weak = ratios.filter((entry) => entry.ratio < 4.5);
+          if (weak.length) throw new Error(`running-event card text below 4.5:1: ${JSON.stringify(weak)}`);
+        }
+        const queueLinks = await page.locator('main a[aria-label$="명 처리"]').evaluateAll((links) => links.map((link) => getComputedStyle(link).backgroundColor));
+        if (queueLinks.some((color) => color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent')) throw new Error(`a waiting-approval link is filled: ${JSON.stringify(queueLinks)}`);
+
+        await page.goto(`${baseUrl}/console?view=calendar`, { waitUntil: 'networkidle' });
+        await assertConsoleScreen(page, screen, eventId, eventName);
+        const grid = page.locator('[data-calendar-grid="true"]');
+        const agenda = page.locator('[data-calendar-agenda="true"]');
+        await grid.waitFor({ state: 'visible' });
+        const [gridBox, agendaBox] = [await grid.boundingBox(), await agenda.boundingBox()];
+        if (!gridBox || !agendaBox || Math.abs(gridBox.y - agendaBox.y) > 1 || agendaBox.x < gridBox.x + gridBox.width) {
+          throw new Error(`the day list is not a right-hand panel level with the grid: ${JSON.stringify({ gridBox, agendaBox })}`);
+        }
+        for (const name of ['이전 달', '다음 달']) {
+          const state = await page.getByRole('button', { name, exact: true }).evaluate((button) => ({ svg: Boolean(button.querySelector('svg')), text: button.textContent.trim() }));
+          if (!state.svg || state.text) throw new Error(`${name} is not an SVG-only button: ${JSON.stringify(state)}`);
+        }
+        const yearSelect = page.getByRole('combobox', { name: '연도', exact: true });
+        const monthSelect = page.getByRole('combobox', { name: '월', exact: true });
+        const today = await page.evaluate(() => { const now = new Date(); return { year: now.getFullYear(), month: now.getMonth(), key: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}` }; });
+        await page.getByRole('button', { name: '다음 달', exact: true }).click();
+        const moved = Number(await monthSelect.inputValue());
+        if (moved !== (today.month + 1) % 12) throw new Error(`다음 달 did not move the month select (${moved})`);
+        await page.getByRole('button', { name: '오늘', exact: true }).click();
+        if (Number(await monthSelect.inputValue()) !== today.month || Number(await yearSelect.inputValue()) !== today.year) throw new Error('오늘 did not return to the current month');
+        if (await page.locator(`#calendar-day-${today.key}`).getAttribute('aria-pressed') !== 'true') throw new Error('오늘 did not select today');
+        // Roving tabindex: exactly one tab stop in the grid; arrows move focus, Enter selects.
+        const tabStops = await page.locator('[data-calendar-grid="true"] button[id^="calendar-day-"]:not([tabindex="-1"])').count();
+        if (tabStops !== 1) throw new Error(`${tabStops} day buttons are tab stops, expected 1`);
+        const shift = (key, days) => { const [y, m, d] = key.split('-').map(Number); const date = new Date(y, m - 1, d + days); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; };
+        await page.locator(`#calendar-day-${today.key}`).focus();
+        await page.keyboard.press('ArrowRight');
+        if (await page.evaluate(() => document.activeElement?.id) !== `calendar-day-${shift(today.key, 1)}`) throw new Error('ArrowRight did not move focus to the next day');
+        await page.keyboard.press('ArrowDown');
+        if (await page.evaluate(() => document.activeElement?.id) !== `calendar-day-${shift(today.key, 8)}`) throw new Error('ArrowDown did not move focus one week on');
+        await page.keyboard.press('Enter');
+        const picked = shift(today.key, 8);
+        if (await page.locator(`#calendar-day-${picked}`).getAttribute('aria-pressed') !== 'true') throw new Error('Enter did not select the focused day');
+        // Month edges turn the page: walk back past the 1st.
+        await page.getByRole('button', { name: '오늘', exact: true }).click();
+        const first = `${today.key.slice(0, 7)}-01`;
+        await page.locator(`#calendar-day-${first}`).focus();
+        await page.keyboard.press('ArrowLeft');
+        const previousMonth = (today.month + 11) % 12;
+        if (Number(await monthSelect.inputValue()) !== previousMonth) throw new Error('ArrowLeft past the 1st did not turn to the previous month');
+        if (await page.evaluate(() => document.activeElement?.id) !== `calendar-day-${shift(first, -1)}`) throw new Error('focus did not follow across the month edge');
+        // Chips: real overview links; a schedule-only chip looks different from the stored-day chip.
+        const chips = await grid.locator('a[data-kind]').evaluateAll((links) => links.map((link) => ({ kind: link.getAttribute('data-kind'), href: link.getAttribute('href'), background: getComputedStyle(link).backgroundColor })));
+        for (const chip of chips) if (!/^\/console\/events\/[^/]+$/.test(chip.href || '')) throw new Error(`calendar chip does not open the overview: ${JSON.stringify(chip)}`);
+        const dateColors = new Set(chips.filter((chip) => chip.kind === 'date').map((chip) => chip.background));
+        const scheduleColors = new Set(chips.filter((chip) => chip.kind === 'schedule').map((chip) => chip.background));
+        if ([...scheduleColors].some((color) => dateColors.has(color))) throw new Error('a schedule-only chip looks like a stored-day chip');
+        await page.screenshot({ path: path.join(CAPTURE_DIR, 'desktop-events-calendar-1440.png') });
+      } finally {
+        await page.close();
+        await context.close();
+      }
+    });
+
     // Phone composition is an outcome, not just zero document overflow.
     // These are the screenshot-feedback widths; keep both independently.
     for (const width of [360, 412]) {
@@ -924,10 +1018,18 @@ async function main() {
             throw new Error(`search does not fill the phone column inside the 16px gutter: ${JSON.stringify(layout)}`);
           }
           const first = await page.locator('main article').first().boundingBox();
-          // The B2 phone header stacks title, search, stage filter and 승인 대기만; the first row must still
-          // start on the first screen with room to read it.
-          const viewportHeight = page.viewportSize().height;
-          if (!first || first.y + Math.min(first.height, 80) > viewportHeight) throw new Error(`first event starts below the first screen: ${first?.y}px of ${viewportHeight}px`);
+          // V3.3 V14: the phone header stacks title, description, the 새 행사 만들기 action, stage filter, search and
+          // view switch above the dark running-event card; the first event must still start within the first 700px.
+          if (!first || first.y >= 700) throw new Error(`first event starts below the first screen: ${first?.y}px, limit 700px`);
+          // The page's one primary action is in the header (above the search), never in the toolbar row.
+          const headerAction = await page.locator('[data-console-page="events"] header').getByRole('button', { name: '새 행사 만들기', exact: true }).boundingBox();
+          const searchBox = await page.getByRole('searchbox', { name: '행사명·고객사·장소 검색', exact: true }).boundingBox();
+          if (!headerAction || !searchBox || headerAction.y + headerAction.height > searchBox.y) throw new Error(`새 행사 만들기 is not above the search: ${JSON.stringify({ headerAction, searchBox })}`);
+          // The 승인 대기만 filter is retired; an old ?needsWork=1 is ignored without an error and dropped from the URL.
+          if (await page.getByText('승인 대기만', { exact: false }).count()) throw new Error('retired 승인 대기만 filter is still drawn');
+          await go('events', '?needsWork=1');
+          if (new URL(page.url()).searchParams.has('needsWork')) throw new Error('needsWork stayed in the URL');
+          await go('events');
           for (const tab of await page.getByRole('group', { name: '진행 단계' }).getByRole('button').all()) {
             const box = await tab.boundingBox();
             if (!box || box.height < 44) throw new Error(`stage filter button below 44px: ${JSON.stringify(box)}`);
@@ -938,6 +1040,28 @@ async function main() {
           await page.getByRole('searchbox', { name: '행사명·고객사·장소 검색', exact: true }).fill('존재하지 않는 검색');
           await page.getByRole('button', { name: '필터 초기화', exact: true }).click();
           if (await page.getByRole('searchbox', { name: '행사명·고객사·장소 검색', exact: true }).inputValue()) throw new Error('home reset lost');
+        });
+        await check(`phone/calendar@${width}`, async () => {
+          await go('events', '?view=calendar');
+          const grid = page.locator('[data-calendar-grid="true"]');
+          const agenda = page.locator('[data-calendar-agenda="true"]');
+          await grid.waitFor({ state: 'visible' });
+          const gridBox = await grid.boundingBox();
+          const agendaBox = await agenda.boundingBox();
+          if (!gridBox || !agendaBox || agendaBox.y < gridBox.y + gridBox.height - 1) throw new Error(`the day list is not below the grid: ${JSON.stringify({ gridBox, agendaBox })}`);
+          if (gridBox.x < 16 - 1 || gridBox.x + gridBox.width > width - 16 + 1) throw new Error(`calendar leaves the 16px gutter: ${JSON.stringify(gridBox)}`);
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+          if (overflow !== 0) throw new Error(`calendar overflows the phone by ${overflow}px`);
+          // Every press area is at least 44px: the day buttons (whole cell), month buttons, selects and 오늘.
+          const small = await page.evaluate(() => [...document.querySelectorAll('[data-calendar-grid="true"] button, [data-console-page="events"] select')]
+            .concat([...document.querySelectorAll('button')].filter((button) => ['이전 달', '다음 달', '오늘'].includes(button.getAttribute('aria-label') || button.textContent.trim())))
+            .map((element) => { const box = element.getBoundingClientRect(); return { label: element.getAttribute('aria-label') || element.textContent.trim(), width: Math.round(box.width), height: Math.round(box.height) }; })
+            .filter((box) => box.width < 44 || box.height < 44));
+          if (small.length) throw new Error(`calendar controls below 44px: ${JSON.stringify(small.slice(0, 5))}`);
+          // Chips give way to dots on phones (the cell button and the list below are the way in).
+          const chipsShown = await page.evaluate(() => [...document.querySelectorAll('[data-calendar-grid="true"] a[data-kind]')].some((link) => link.getClientRects().length > 0));
+          if (chipsShown) throw new Error('event chips are still drawn in the phone calendar');
+          await shot('events-calendar');
         });
         await check(`phone/card-follow-up@${width}`, async () => {
           await go('events');

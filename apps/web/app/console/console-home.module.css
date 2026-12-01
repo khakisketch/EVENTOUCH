@@ -48,37 +48,10 @@
   min-width: 0;
 }
 .homeSearch { flex: 1 1 280px; max-width: 460px; }
-.homeWork { flex: none; }
 .searchField { position: relative; display: block; min-width: 0; width: 100%; margin: 0; }
 .searchField input { width: 100%; min-height: var(--control-min-size); margin: 0; padding-left: calc(var(--s3) + var(--text-lg) + var(--s2)); border-radius: var(--r-pill); font-size: var(--text-md); }
 .searchGlyph { position: absolute; inset-block: 0; left: var(--s3); z-index: 1; display: inline-flex; align-items: center; color: var(--muted); pointer-events: none; }
 .searchGlyph svg { width: var(--text-lg); height: var(--text-lg); }
-
-.workFilter {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-  min-height: var(--control-min-size);
-  margin: 0;
-  padding: 0 var(--s4);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-pill);
-  background: var(--paper);
-  color: var(--ink);
-  font-size: var(--text-sm);
-  font-weight: var(--fw-strong);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--exit), border-color var(--exit);
-}
-.workFilter:hover { background: var(--surface-sunken); }
-.workFilter b { min-width: var(--s5); padding: 1px var(--s2); border-radius: var(--r-pill); background: var(--surface-sunken); color: var(--ink); font-size: var(--text-xs); font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums; text-align: center; }
-.workFilter[data-alert="true"] b { background: var(--warning-soft); color: var(--warning); }
-.workFilter input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
-.workFilter:has(input:checked) { border-color: var(--ink); background: var(--ink); color: var(--paper); }
-.workFilter:has(input:checked) b { background: var(--paper); color: var(--ink); }
-.workFilter:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .viewSwitch { display: inline-flex; flex: none; margin-left: auto; padding: 3px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface-sunken); }
 .viewButton {
@@ -101,13 +74,17 @@
 .viewActive { background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 1px 2px color-mix(in srgb, var(--ink) 14%, transparent); color: var(--ink); font-weight: var(--fw-heavy); }
 
 .viewButton:focus-visible,
-.dayCell:focus-visible,
+.dayChip:focus-visible,
+.dayMore:focus-visible,
+.monthSelect:focus-visible,
 .eventRowLink:focus-visible,
 .rowAction:focus-visible,
 .liveLink:focus-visible,
 .liveQueue:focus-visible,
 .cardLink:focus-visible,
-.cardAction:focus-visible {
+.cardAction:focus-visible,
+.agendaLink:focus-visible,
+.agendaAction:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
@@ -119,66 +96,33 @@
 /* 지금 챙길 행사: 제목 옆 개수가 amber가 아니라 ink 알약. 대기 업무(승인 대기)만 amber로 남긴다. */
 .groupTitle[data-urgent] .groupCount { background: var(--ink); color: var(--paper); }
 
-/* 진행 중인 행사: 어두운 상황판 카드 하나. */
+/* 진행 중인 행사 (V3.3 V14): 어두운 카드 하나. 진행 중 점, 이름, 날짜·장소, 개요 열기 ›.
+   평평한 잉크 면 위의 흰 글자와 on-dark 보조 글자는 모두 4.5:1 이상이다. 승인 대기는 채움 없는 조용한 링크다. */
 .liveCard {
-  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--s4);
   overflow: hidden;
-  padding: clamp(var(--s4), 3vw, var(--s6));
+  padding: var(--s5) var(--s6);
   border: 1px solid var(--ink);
   border-radius: var(--r-card);
-  background: radial-gradient(420px 220px at 100% 0%, color-mix(in srgb, var(--brand) 42%, transparent), transparent 70%), var(--ink);
+  background: var(--ink);
   color: var(--paper);
 }
 .liveBody { display: grid; gap: var(--s1); min-width: 0; }
-.liveKicker { display: inline-flex; align-items: center; justify-self: start; gap: var(--s2); margin: 0; padding: 5px var(--s3); border-radius: var(--r-pill); background: color-mix(in srgb, var(--paper) 14%, transparent); color: var(--paper); font-size: var(--text-xs); font-weight: var(--fw-heavy); }
-.liveKicker::before { width: var(--s2); height: var(--s2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--success) 45%, var(--paper)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--success) 35%, transparent); content: ""; }
-.liveName { margin: var(--s2) 0 var(--s1); color: var(--paper); font-size: var(--text-2xl); font-weight: var(--fw-heavy); line-height: var(--lh-tight); letter-spacing: var(--ls-heading); word-break: keep-all; overflow-wrap: anywhere; }
-.liveMeta { margin: 0; color: color-mix(in srgb, var(--paper) 74%, transparent); font-size: var(--text-sm); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.liveActions { display: grid; justify-items: stretch; gap: var(--s2); }
-.liveLink { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 48px; padding: 0 var(--s5); border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font-weight: var(--fw-heavy); white-space: nowrap; text-decoration: none; transition: background-color var(--exit); }
+.liveKicker { display: inline-flex; align-items: center; justify-self: start; gap: var(--s2); margin: 0; color: var(--on-dark-72); font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.liveKicker::before { width: var(--s2); height: var(--s2); border-radius: var(--r-pill); background: var(--on-dark-ok); content: ""; }
+.liveName { margin: var(--s1) 0; color: var(--paper); font-size: var(--text-2xl); font-weight: var(--fw-heavy); line-height: var(--lh-tight); letter-spacing: var(--ls-heading); word-break: keep-all; overflow-wrap: anywhere; }
+.liveMeta { margin: 0; color: var(--on-dark-72); font-size: var(--text-sm); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.liveActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s1) var(--s5); }
+.liveLink { display: inline-flex; align-items: center; gap: var(--s1); min-height: var(--control-min-size); color: var(--paper); font-weight: var(--fw-strong); white-space: nowrap; text-decoration: none; }
 .liveLink svg { width: var(--text-lg); height: var(--text-lg); }
-.liveLink:hover { background: var(--surface-sunken); }
-/* 진행 중 행사의 승인 대기: 카드 안에서 바로 처리하는 두 번째 줄. 어두운 바탕 위 amber 알약. */
-.liveQueue { display: inline-flex; align-items: center; justify-content: center; min-height: var(--control-min-size); padding: 0 var(--s4); border-radius: var(--r-pill); background: var(--warning-soft); color: var(--warning); font-size: var(--text-sm); font-weight: var(--fw-strong); white-space: nowrap; text-decoration: none; }
-.liveQueue:hover { background: var(--paper); }
+.liveLink:hover { text-decoration: underline; text-underline-offset: 3px; }
+.liveQueue { display: inline-flex; align-items: center; min-height: var(--control-min-size); color: var(--on-dark-88); font-size: var(--text-sm); font-weight: var(--fw-strong); white-space: nowrap; text-decoration: underline; text-decoration-color: var(--on-dark-24); text-underline-offset: 3px; }
+.liveQueue:hover { color: var(--paper); text-decoration-color: var(--paper); }
 .liveCard .liveLink:focus-visible,
 .liveCard .liveQueue:focus-visible { outline-color: var(--paper); }
-
-/* 진행 중 행사 히어로 (2026-12-01, 테마 히어로): 그 행사의 테마색을 잉크에 섞은 큰 면.
-   배경·조용한 줄의 색은 event-card-theme.ts의 heroTheme이 4.5:1 이상으로 계산해
-   --hero-bg / --hero-quiet로 넘긴다. 테마색이 없으면 기존 잉크 카드로 돌아간다. */
-.themeHero {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: var(--s5);
-  min-height: 280px;
-  overflow: hidden;
-  padding: var(--s6) var(--s7);
-  border-radius: var(--r-card);
-  background: radial-gradient(420px 220px at 100% 0%, color-mix(in srgb, var(--brand) 42%, transparent), transparent 70%), var(--hero-bg, var(--ink));
-  color: var(--paper);
-}
-.heroBody { display: grid; justify-items: start; gap: var(--s1); min-width: 0; }
-.heroName {
-  margin: var(--s3) 0 var(--s2);
-  color: var(--paper);
-  font-size: clamp(var(--text-2xl), 2.6vw, var(--text-stage));
-  font-weight: var(--fw-heavy);
-  line-height: var(--lh-tight);
-  letter-spacing: var(--ls-heading);
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-.heroMeta { margin: 0; color: var(--hero-quiet, color-mix(in srgb, var(--paper) 74%, transparent)); font-size: var(--text-md); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.heroFoot { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s4); }
-.themeHero .liveLink:focus-visible,
-.themeHero .liveQueue:focus-visible { outline-color: var(--paper); }
 
 /* 나머지 행사: 차분한 카드 격자. 위 띠는 그 행사 테마색의 연한 색(cardHeaderTheme),
    날짜 타일이 띠에 걸친다. 카드 전체가 링크 하나이고 승인 대기만 그 아래 형제 링크다. */
@@ -263,9 +207,8 @@
 .cardLink:hover .cardName { text-decoration: underline; text-underline-offset: 3px; }
 .cardLine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .cardPlace { margin: 0; overflow: hidden; color: var(--muted); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
-/* 승인 대기: 카드 링크 밖, 카드 아래 한 줄. 대기 업무가 있을 때만 있다. */
-.cardAction { display: inline-flex; align-items: center; justify-content: flex-start; min-height: 44px; margin: 0 var(--s4) var(--s3); text-decoration: none; }
-.cardAction:hover .rowActionPill { background: var(--paper); }
+/* 승인 대기: 카드 링크 밖, 카드 아래 한 줄. 대기 업무가 있을 때만 있다. 채움 없는 조용한 링크다 (V3.3 V14). */
+.cardAction { display: inline-flex; align-items: center; justify-content: flex-start; min-height: 44px; margin: 0 var(--s4) var(--s3); }
 /* 지난 행사: 띠만 흐리게. 글자는 불투명도를 쓰지 않고 muted로 낮춰 대비를 지킨다. */
 .card[data-past] .cardBand { filter: saturate(0.5); }
 .card[data-past] .cardName { color: var(--muted); }
@@ -372,104 +315,145 @@
   white-space: nowrap;
   text-decoration: none;
 }
-/* 승인 대기 알약: StatusPill tone="wait"가 색을 낸다. 행 끝에서 눌러 처리하는 작업이라 크기만 키운다. */
-.rowActionPill { min-height: 36px; padding-inline: var(--s4); font-size: var(--text-sm); box-shadow: inset 0 0 0 1px var(--warning-line); }
-.rowAction:hover .rowActionPill { background: var(--paper); }
+/* 승인 대기 링크 (행·카드·선택 날짜 목록 공통): 채움이 아니라 밑줄 글자. 행 끝에서 눌러 처리하는 작업이다. */
+.rowAction,
+.cardAction,
+.agendaAction { color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.rowAction:hover,
+.cardAction:hover,
+.agendaAction:hover { text-decoration-color: var(--ink); }
 
-.calendarPanel {
-  margin-top: var(--s3);
-  padding: var(--s4);
+/* 달력 (V3.3 V15): 위 줄은 이전/다음 달(SVG), 연·월 선택, 오늘. 아래는 6주 격자와 오른쪽 선택 날짜 목록이 같은 높이에서 시작한다.
+   날짜 버튼은 칸 전체가 누름 영역이고, 칸 안 행사 칩이 그 위에 놓인다. 저장 행사일 칩은 진하고, 게시 일정만 있는 날의 칩은 옅다. */
+.calendarPanel { display: grid; gap: var(--s4); min-width: 0; margin-top: var(--s3); }
+.monthBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
+.monthControl { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.monthControl > button { min-width: var(--control-min-size); min-height: var(--control-min-size); }
+.monthSelectLabel { display: block; margin: 0; }
+.monthSelect {
+  min-height: var(--control-min-size);
+  margin: 0;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-lg);
+  font-weight: var(--fw-heavy);
+  cursor: pointer;
+}
+.todayButton { margin-left: auto; }
+.calendarLayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 248px); align-items: start; gap: var(--s5); min-width: 0; }
+
+.monthGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  min-width: 0;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   background: var(--paper);
 }
-
-.monthBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s2);
-  margin-bottom: var(--s3);
-}
-
-.monthBar strong {
-  flex: 1 1 8ch;
-  min-width: 8ch;
-  text-align: center;
-  font-size: var(--text-lg);
-  font-weight: var(--fw-heavy);
-  font-variant-numeric: tabular-nums;
-}
-
-.monthGrid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: var(--s1);
-}
-
 .weekday {
-  padding-block: var(--s1);
+  padding: var(--s3) 0;
+  background: var(--surface-sunken);
   color: var(--muted);
   font-size: var(--text-xs);
   font-weight: var(--fw-strong);
-  letter-spacing: 0.06em;
   text-align: center;
 }
-
 .dayCell {
+  position: relative;
   display: grid;
   align-content: start;
-  justify-items: center;
-  gap: var(--s1);
-  min-height: 64px;
-  padding: var(--s2) var(--s1);
-  border: 1px solid transparent;
-  border-radius: var(--r-ctl);
-  background: var(--surface-sunken);
+  gap: 2px;
+  min-width: 0;
+  min-height: 104px;
+  padding: calc(var(--s1) + 28px + var(--s1)) 0 var(--s2);
+  border-top: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  background: var(--paper);
+}
+.dayCell:nth-child(7n) { border-right: 0; }
+.dayCell[data-outside] { background: var(--surface-sunken); }
+.dayCell[data-outside] .dayNumber { color: var(--muted); }
+.dayCell[data-selected] { background: var(--surface-accent-soft); box-shadow: inset 0 0 0 1px var(--ink); }
+.dayButton {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: var(--s1) var(--s2);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--ink);
   font: inherit;
   cursor: pointer;
-  transition: border-color var(--exit), background-color var(--exit);
 }
+.dayButton:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.dayButton:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.dayNumber { display: grid; place-items: center; min-width: 28px; height: 28px; border-radius: var(--r-pill); font-size: var(--text-xs); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; }
+.dayCell[data-today] .dayNumber { background: var(--ink); color: var(--paper); }
 
-.dayCell:hover {
-  border-color: var(--line-strong);
-  background: var(--paper);
-}
-
-.dayNumber {
-  display: inline-grid;
-  place-items: center;
-  min-width: 28px;
-  height: 28px;
-  border-radius: var(--r-pill);
-  font-weight: var(--fw-strong);
-  font-variant-numeric: tabular-nums;
-}
-
-.dayCount {
-  padding: 1px var(--s2);
-  border-radius: var(--r-pill);
-  background: var(--surface-accent-soft);
-  color: var(--brand-text);
+.dayChips { position: relative; z-index: 1; display: grid; gap: 2px; min-width: 0; }
+.dayChip {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-ctl);
+  background: var(--muted);
+  color: var(--paper);
   font-size: var(--text-xs);
   font-weight: var(--fw-strong);
-  font-variant-numeric: tabular-nums;
+  text-decoration: none;
 }
+.dayChip[data-kind="date"][data-tone="live"] { background: var(--success); }
+.dayChip[data-kind="date"][data-tone="prep"] { background: var(--info); }
+.dayChip[data-kind="schedule"] { background: var(--surface-sunken); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.dayChip[data-kind="schedule"][data-tone="live"] { background: var(--success-soft); color: var(--success); box-shadow: none; }
+.dayChip[data-kind="schedule"][data-tone="prep"] { background: var(--info-soft); color: var(--info); box-shadow: none; }
+.dayChip:hover { text-decoration: underline; text-underline-offset: 2px; }
+.dayChipKind { flex: none; font-weight: var(--fw-regular); }
+.dayChipName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dayMore { justify-self: start; min-height: 24px; margin: 0; padding: 0 var(--s2); border: 0; background: transparent; color: var(--muted); font: inherit; font-size: var(--text-xs); font-weight: var(--fw-strong); cursor: pointer; }
+.dayMore:hover { color: var(--ink); text-decoration: underline; }
+/* 휴대폰: 칸이 좁아 칩 대신 점만 그린다. 날짜 버튼(칸 전체)과 아래 목록이 길을 대신한다. */
+.dayDots { display: none; }
 
-.dayToday .dayNumber {
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.daySelected {
-  border-color: var(--ink);
-  background: var(--paper);
-  box-shadow: inset 0 0 0 1px var(--ink);
-}
+.agenda { min-width: 0; min-height: 210px; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); }
+.agendaHead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); padding-bottom: var(--s2); }
+.agendaTitle { margin: 0; font-size: var(--text-md); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); }
+.agendaCount { color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
+.agendaList { margin: 0; padding: 0; list-style: none; }
+.agendaItem { padding-top: var(--s1); border-top: 1px solid var(--line); }
+.agendaItem:first-child { border-top: 0; }
+.agendaLink { display: grid; justify-items: start; gap: var(--s1); min-height: var(--control-min-size); padding: var(--s2) 0; color: inherit; text-decoration: none; }
+.agendaName { font-size: var(--text-md); font-weight: var(--fw-strong); line-height: var(--lh-tight); word-break: keep-all; overflow-wrap: anywhere; }
+.agendaLink:hover .agendaName { text-decoration: underline; text-underline-offset: 3px; }
+.agendaMeta { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.agendaOpen { display: inline-flex; align-items: center; gap: var(--s1); color: var(--brand-text); font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.agendaOpen svg { width: var(--text-md); height: var(--text-md); }
+.agendaAction { display: inline-flex; align-items: center; min-height: var(--control-min-size); }
+.agendaEmpty { display: grid; justify-items: center; gap: var(--s2); padding: var(--s5) 0; color: var(--muted); font-size: var(--text-sm); text-align: center; }
+.agendaEmpty svg { width: var(--s5); height: var(--s5); }
+.agendaEmpty p { margin: 0; }
 
 @media (min-width: 769px) and (max-width: 1099px) {
   .cardGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 1099px) {
+  .calendarLayout { grid-template-columns: minmax(0, 1fr); }
+  .agenda { min-height: 0; }
 }
 
 @media (max-width: 768px) {
@@ -481,29 +465,30 @@
   .rowAction { justify-content: flex-start; margin-left: calc(52px + var(--s4)); min-height: 44px; }
   .eventRowLink { grid-template-columns: auto minmax(0, 1fr) auto; }
   .rowArrow { display: none; }
-  .themeHero { min-height: 220px; gap: var(--s4); padding: var(--s5) var(--s5); }
-  .heroName { margin: var(--s2) 0 var(--s1); font-size: var(--text-2xl); }
-  .heroFoot { flex-direction: column; align-items: stretch; gap: var(--s3); }
-  .heroFoot .liveLink { min-height: 48px; }
-  .heroFoot .liveQueue { justify-content: center; }
   .cardGrid { grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
   .cardBand { height: 64px; }
-  .liveCard { grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding: var(--s4); }
-  .liveActions { justify-items: start; }
+  .liveCard { grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding: var(--s4); }
+  .liveActions { justify-content: flex-start; gap: 0 var(--s5); }
   .liveName { margin: var(--s1) 0; font-size: var(--text-xl); }
-  .liveLink { min-height: 44px; }
-  .calendarPanel { padding: var(--s3); }
-  .dayCell { min-height: 52px; }
-  .dayCount { padding: 0 var(--s1); }
+  .dayCell { min-height: 56px; padding-top: calc(var(--s1) + 24px + var(--s1)); }
+  .dayButton { justify-items: center; padding: var(--s1) 0; }
+  .dayNumber { min-width: 24px; height: 24px; }
+  .dayChips { display: none; }
+  .dayDots { position: absolute; right: 0; bottom: var(--s1); left: 0; display: flex; justify-content: center; gap: 3px; pointer-events: none; }
+  .dayDots i { width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--muted); }
+  .dayDots i[data-tone="live"] { background: var(--success); }
+  .dayDots i[data-tone="prep"] { background: var(--info); }
+  .dayDots i[data-kind="schedule"] { background: var(--line-strong); }
 }
 
 @media (max-width: 480px) {
   .createTrigger { width: 100%; }
-  .monthGrid { gap: 2px; }
+  .monthControl { gap: var(--s1); }
+  .monthSelect { padding: 0 var(--s2); font-size: var(--text-md); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workFilter, .eventRow, .dayCell, .liveLink, .card { transition: none; }
+  .eventRow, .liveLink, .card { transition: none; }
 }
 
 .slugHint {

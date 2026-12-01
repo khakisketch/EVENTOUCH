@@ -97,9 +97,9 @@ test('toolbars separate filters, actions and conditional selection', () => {
   assert.match(home, /filters=\{/u);
   const tree = ts.createSourceFile('ConsoleHome.tsx', home, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const openings = findNodes(tree, (node) => ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node));
-  // Reopened 2026-12-01: the events page has no visible header row; creation is the last control of the filter toolbar.
+  // Reopened 2026-12-02 (V3.3 V14): 새 행사 만들기 is the page header's primary action (also while loading/failed, so the header never jumps).
   const headerOwners = openings.filter((node) => node.tagName.getText(tree) === 'ConsolePage' && jsxAttribute(node, 'headerActions'));
-  assert.equal(headerOwners.length, 0, 'the events list has no page header actions');
+  assert.equal(headerOwners.length, 3, 'loading, failed and ready all carry the header action');
   const eventsPage = openings.filter((node) => node.tagName.getText(tree) === 'ConsolePage' && jsxAttribute(node, 'pageId')?.initializer?.text === 'events');
   assert.ok(eventsPage.length >= 1);
   const toolbar = openings.filter((node) => node.tagName.getText(tree) === 'ConsoleToolbar');

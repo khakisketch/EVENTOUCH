@@ -1297,6 +1297,12 @@ function createState(database, { env = process.env } = {}) {
                         THEN ARRAY(SELECT m->>'scheduled' FROM jsonb_array_elements(COALESCE(w.payload->'messages', '[]'::jsonb)) AS m
                                    WHERE m->>'status' = 'SCHEDULED')
                         ELSE ARRAY[]::text[] END AS scheduled_times,
+                  CASE WHEN jsonb_typeof(COALESCE(w.payload->'program', '[]'::jsonb)) = 'array'
+                       THEN (SELECT ARRAY[MIN(p->>'date'), MAX(p->>'date')]
+                             FROM jsonb_array_elements(COALESCE(w.payload->'program', '[]'::jsonb)) AS p
+                             WHERE jsonb_typeof(p) = 'object' AND p->'published' = 'true'::jsonb
+                               AND p->>'date' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+                       ELSE NULL END AS schedule_range,
                   w.payload->'pageExperience'->>'publishedAt' AS published_at,
                   w.payload->'pageExperience'->'published'->'homeStyle'->>'backgroundColor' AS theme_color
            FROM events e LEFT JOIN event_workspaces w ON w.event_id = e.id
@@ -1335,6 +1341,13 @@ function createState(database, { env = process.env } = {}) {
               row.scheduled_times.some(time => !Number.isFinite(explicitScheduleInstant(time))),
             scheduledMessages: Array.isArray(row.scheduled_times) ? row.scheduled_times.length : 0,
           }),
+          // First and last day of the PUBLISHED schedule items (top-level date of
+          // a published program item = the published copy). Dates only: no
+          // titles, places or staff data. Omitted for STAFF and when no item is
+          // published, so the legacy summary shape stays as it was.
+          ...(actor.role !== 'STAFF' && Array.isArray(row.schedule_range) && row.schedule_range[0] && row.schedule_range[1]
+            ? { scheduleFrom: String(row.schedule_range[0]), scheduleTo: String(row.schedule_range[1]) }
+            : {}),
           manualDue: (Array.isArray(row.scheduled_times) ? row.scheduled_times : []).filter(time => {
             const scheduled = explicitScheduleInstant(time);
             return Number.isFinite(scheduled) && scheduled <= summaryNow;

@@ -77,9 +77,12 @@ test('home keeps its heading contract while the count row only appears when narr
   assert.match(home, /participants\?status=PENDING/u);
   assert.match(home, /aria-label=\{`\$\{event\.name\} 승인 대기 \$\{event\.pending\}명 처리`\}/u);
   // URL filter semantics are untouched: same params, same replaceState sync.
-  for (const param of ['"q"', '"stage"', '"needsWork"', '"view"', '"date"', '"month"']) {
+  for (const param of ['"q"', '"stage"', '"view"', '"date"', '"month"']) {
     assert.ok(home.includes(`params.set(${param}`) || home.includes(`params.get(${param}`), `${param} sync stays`);
   }
+  // V3.3 V14: the retired 승인 대기만 filter is never read or written; an old ?needsWork=1 is dropped silently.
+  assert.doesNotMatch(home, /params\.(?:set|get)\("needsWork"|needsWork,|setNeedsWork|useState\(false\);\s*\n\s*const \[view/u);
+  assert.match(home, /params\.delete\("needsWork"\)/u);
 });
 
 

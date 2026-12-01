@@ -2,6 +2,7 @@
 import ProductButton from "../ui/ProductButton";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import ProductLink from "../ui/ProductLink";
 import { loginHrefForLocation } from "../auth-redirect";
@@ -14,11 +15,11 @@ import ConsoleFeedback from "./console-ui/ConsoleFeedback";
 import ConsoleEmptyState from "./console-ui/ConsoleEmptyState";
 import StatusPill from "./console-ui/StatusPill";
 import type { StatusPillTone } from "./console-ui/StatusPill";
-import { ArrowRightIcon, ChevronRightIcon, PlusIcon, SearchIcon } from "./console-ui/ConsoleIcons";
+import { BackIcon, ChevronRightIcon, PlusIcon, SearchIcon } from "./console-ui/ConsoleIcons";
 import { CalendarIcon, RowsIcon } from "./admin-icons";
 import CreateEventDialog from "./CreateEventDialog";
 import type { CSSProperties } from "react";
-import { cardHeaderTheme, heroTheme } from "./event-card-theme";
+import { cardHeaderTheme } from "./event-card-theme";
 import styles from "./console-home.module.css";
 import CountTabs from "./console-ui/CountTabs";
 import { consoleFetch, subscribeConsoleFreshness } from "../../lib/console-api";
@@ -39,6 +40,11 @@ type ConsoleEvent = {
   // has no trustworthy published style. Drafts never reach cards; the header
   // falls back to the existing `--soft` surface.
   themeColor: string | null;
+  // First and last day of the PUBLISHED schedule items (directory summary,
+  // dates only). Empty when no item is published. Calendar-only: the stored
+  // event date stays the single `date`.
+  scheduleFrom: string;
+  scheduleTo: string;
 };
 type EventFilter = "all" | "preparing" | "live" | "closed";
 type HomeView = "cards" | "calendar";
@@ -89,7 +95,6 @@ function monthKeyOf(year: number, month: number): string {
 function readHomeFilters(search: string): {
   query: string;
   filter: EventFilter;
-  needsWork: boolean;
   view: HomeView;
   selectedDate: string | null;
   month: { year: number; month: number } | null;
@@ -97,7 +102,8 @@ function readHomeFilters(search: string): {
   // Home directory state restores from the URL so a return from a work
   // queue (participants?status=PENDING) lands back in context. Values are
   // allowlisted; anything else falls back to the unfiltered cards view.
-  // Unrelated params are never touched by the reader.
+  // Unrelated params are never touched by the reader. The retired
+  // `needsWork` filter (V3.3 V14) is ignored here and dropped from the URL.
   try {
     const params = new URLSearchParams(search);
     const rawFilter = params.get("stage") ?? "";
@@ -126,14 +132,17 @@ function readHomeFilters(search: string): {
     return {
       query: params.get("q") ?? params.get("query") ?? "",
       filter,
-      needsWork: params.get("needsWork") === "1",
       view,
       selectedDate,
       month,
     };
   } catch {
-    return { query: "", filter: "all", needsWork: false, view: "cards", selectedDate: null, month: null };
+    return { query: "", filter: "all", view: "cards", selectedDate: null, month: null };
   }
+}
+
+function dateKeyOrEmpty(value: unknown): string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
 }
 
 function describeDate(date: string): string {
@@ -176,16 +185,17 @@ const STAGE_PILL_TONE: Record<ReturnType<typeof stageDotTone>, StatusPillTone> =
   unknown: "neutral",
 };
 
-// "Needs attention now": a running event, one that is today or tomorrow, or
-// one with approvals waiting. Closed events never are, whatever they hold.
+// "Needs attention now": a running event, or one that is today or tomorrow.
+// Waiting approvals never decide urgency (V3.3 V14: they are a quiet link on
+// the row). Closed events never are, whatever they hold.
 function isUrgentEvent(event: ConsoleEvent, todayKey: string): boolean {
   if (event.stage === "ENDED" || event.stage === "ARCHIVED") return false;
-  if (event.stage === "LIVE" || event.pending > 0) return true;
+  if (event.stage === "LIVE") return true;
   const recency = eventRecency(event.date, todayKey);
   return recency === "오늘" || recency === "내일";
 }
 
-// Today first, then tomorrow, then the most approvals waiting, then the date.
+// Today first, then tomorrow, then the date.
 function urgencyRank(event: ConsoleEvent, todayKey: string): number {
   const recency = eventRecency(event.date, todayKey);
   if (event.stage === "LIVE") return 0;
@@ -194,25 +204,20 @@ function urgencyRank(event: ConsoleEvent, todayKey: string): number {
   return 3;
 }
 
-// The running event: one tall hero tinted by its published theme color. The
-// color math (heroTheme) guarantees white text and the quiet line reach 4.5:1
-// on every surface the hero paints; no theme keeps the plain ink card. The
-// approval follow-up stays the one amber link it has always been.
-function EventHero({ event, clientName, todayKey }: { event: ConsoleEvent; clientName: string; todayKey: string }) {
-  const theme = heroTheme(event.themeColor);
-  const style = theme
-    ? ({ "--hero-bg": theme.background, "--hero-quiet": theme.quiet } as CSSProperties)
-    : undefined;
+// The running event: one dark card (running dot, name, date and place, 개요 열기 ›).
+// White text and the quiet line sit on the ink surface at 4.5:1 or more. The
+// approval follow-up is a quiet sibling link beside the entry, never a fill.
+function LiveCard({ event, clientName, todayKey }: { event: ConsoleEvent; clientName: string; todayKey: string }) {
   const day = eventRecency(event.date, todayKey) === "오늘" ? "오늘" : formatEventDay(event.date, todayKey);
   const meta = [day, [event.start, event.end].filter(Boolean).join("–"), clientName, event.venue].filter(Boolean).join(" · ");
   return (
-    <section className={styles.themeHero} data-themed={theme ? "true" : undefined} style={style} aria-labelledby="console-live-event">
-      <div className={styles.heroBody}>
+    <section className={styles.liveCard} aria-labelledby="console-live-event">
+      <div className={styles.liveBody}>
         <p className={styles.liveKicker}>진행 중</p>
-        <h3 id="console-live-event" className={styles.heroName}>{event.name}</h3>
-        <p className={styles.heroMeta}>{meta}</p>
+        <h3 id="console-live-event" className={styles.liveName}>{event.name}</h3>
+        <p className={styles.liveMeta}>{meta}</p>
       </div>
-      <div className={styles.heroFoot}>
+      <div className={styles.liveActions}>
         {event.pending > 0 ? (
           <ProductLink
             className={styles.liveQueue}
@@ -221,10 +226,10 @@ function EventHero({ event, clientName, todayKey }: { event: ConsoleEvent; clien
           >
             승인 대기 {event.pending}명 처리 ›
           </ProductLink>
-        ) : <span />}
+        ) : null}
         <ProductLink className={styles.liveLink} href={`/console/events/${encodeURIComponent(event.id)}`}>
           개요 열기
-          <ArrowRightIcon />
+          <ChevronRightIcon />
         </ProductLink>
       </div>
     </section>
@@ -290,7 +295,7 @@ function EventCard({ event, clientName, todayKey }: { event: ConsoleEvent; clien
           href={`/console/events/${encodeURIComponent(event.id)}/participants?status=PENDING`}
           aria-label={`${event.name} 승인 대기 ${event.pending}명 처리`}
         >
-          <StatusPill tone="wait" className={styles.rowActionPill}>승인 대기 {event.pending}명 처리 ›</StatusPill>
+          승인 대기 {event.pending}명 처리 ›
         </ProductLink>
       ) : null}
     </article>
@@ -375,10 +380,85 @@ function EventRow({
           href={`/console/events/${encodeURIComponent(event.id)}/participants?status=PENDING`}
           aria-label={`${event.name} 승인 대기 ${event.pending}명 처리`}
         >
-          <StatusPill tone="wait" className={styles.rowActionPill}>승인 대기 {event.pending}명 처리 ›</StatusPill>
+          승인 대기 {event.pending}명 처리 ›
         </ProductLink>
       ) : null}
     </article>
+  );
+}
+
+// ---- Calendar helpers (local dates; keys are YYYY-MM-DD) ----
+
+function shiftDayKey(key: string, days: number): string {
+  const [year, month, day] = key.split("-").map(Number);
+  return todayKeyOf(new Date(year, month - 1, day + days));
+}
+
+type CalendarCell = { key: string; day: number; inMonth: boolean };
+
+// Always six weeks (42 days) so the grid keeps one height from month to month;
+// days of the neighbouring months are drawn muted.
+function monthGridCells(year: number, month: number): CalendarCell[] {
+  const firstWeekday = new Date(year, month, 1).getDay();
+  const prefix = monthKeyOf(year, month);
+  const cells: CalendarCell[] = [];
+  for (let i = 0; i < 42; i += 1) {
+    const date = new Date(year, month, 1 - firstWeekday + i);
+    const key = todayKeyOf(date);
+    cells.push({ key, day: date.getDate(), inMonth: key.startsWith(prefix) });
+  }
+  return cells;
+}
+
+// "date" = the stored event day (dark chip). "schedule" = a day inside the
+// published schedule range that is not the stored day (light chip).
+type CalendarEntry = { event: ConsoleEvent; kind: "date" | "schedule" };
+
+const MAX_DAY_CHIPS = 2;
+
+function monthDayText(key: string): string {
+  return key.slice(5).replace("-", ".");
+}
+
+function scheduleRangeText(event: ConsoleEvent): string {
+  return event.scheduleFrom && event.scheduleTo && event.scheduleFrom !== event.scheduleTo
+    ? `${monthDayText(event.scheduleFrom)}–${monthDayText(event.scheduleTo)}`
+    : "";
+}
+
+// One event on the selected day: the link opens the overview; the approval
+// follow-up is a quiet sibling link (never nested).
+function AgendaItem({ entry, clientName }: { entry: CalendarEntry; clientName: string }) {
+  const { event, kind } = entry;
+  const tone = stageDotTone(event.stage);
+  const stageLabel = KNOWN_STAGES.includes(event.stage) ? eventStageLabel(event.stage) : "단계 미정";
+  const range = scheduleRangeText(event);
+  const time = [event.start, event.end].filter(Boolean).join("–");
+  const lead = kind === "schedule"
+    ? `게시 일정${range ? ` ${range}` : ""}`
+    : [time, range ? `일정 ${range}` : ""].filter(Boolean).join(" · ");
+  const meta = [lead, clientName, event.venue].filter(Boolean).join(" · ");
+  return (
+    <li className={styles.agendaItem} data-kind={kind}>
+      <ProductLink className={styles.agendaLink} href={`/console/events/${encodeURIComponent(event.id)}`}>
+        <span aria-hidden="true">
+          <StatusPill tone={STAGE_PILL_TONE[tone]} size="sm" dot>{stageLabel}</StatusPill>
+        </span>
+        <strong className={styles.agendaName}>{event.name}</strong>
+        {meta ? <span className={styles.agendaMeta}>{meta}</span> : null}
+        <span className={styles.agendaOpen}>개요 열기 <ChevronRightIcon /></span>
+        <span className="sr-only"> {stageLabel}{kind === "schedule" ? " · 게시 일정" : ""}</span>
+      </ProductLink>
+      {event.pending > 0 ? (
+        <ProductLink
+          className={styles.agendaAction}
+          href={`/console/events/${encodeURIComponent(event.id)}/participants?status=PENDING`}
+          aria-label={`${event.name} 승인 대기 ${event.pending}명 처리`}
+        >
+          승인 대기 {event.pending}명 처리 ›
+        </ProductLink>
+      ) : null}
+    </li>
   );
 }
 
@@ -387,13 +467,16 @@ export default function ConsoleHome() {
   const [state, setState] = useState<HomeState>({ kind: "loading" });
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<EventFilter>("all");
-  const [needsWork, setNeedsWork] = useState(false);
   const [view, setView] = useState<HomeView>("cards");
   const [monthCursor, setMonthCursor] = useState(() => {
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() };
   });
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  // Roving focus of the day buttons (arrow keys move it, Enter selects). Never
+  // written to the URL; falls back to today / the 1st when it is off the grid.
+  const [cursorDate, setCursorDate] = useState<string | null>(null);
+  const moveFocusToCursorRef = useRef(false);
   const [createOpen, setCreateOpen] = useState(false);
   // Only the organization owner may create events (the server answers 403 to
   // anyone else). null = not known yet or the check failed: the button stays
@@ -419,7 +502,6 @@ export default function ConsoleHome() {
       const initial = readHomeFilters(window.location.search);
       setQuery(initial.query);
       setFilter(initial.filter);
-      setNeedsWork(initial.needsWork);
       setView(initial.view);
       setSelectedDate(initial.selectedDate);
       if (initial.month) setMonthCursor(initial.month);
@@ -442,10 +524,8 @@ export default function ConsoleHome() {
       if (rawMonth && !/^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth)) {
         params.delete("month");
       }
-      const rawWork = params.get("needsWork") ?? "";
-      if (rawWork && rawWork !== "1") {
-        params.delete("needsWork");
-      }
+      // Retired filter (V3.3 V14): ignored, and removed so the URL never promises it.
+      params.delete("needsWork");
       const scrubbed = params.toString();
       const current = new URLSearchParams(window.location.search).toString();
       if (scrubbed !== current) {
@@ -463,7 +543,6 @@ export default function ConsoleHome() {
         const next = readHomeFilters(window.location.search);
         setQuery(next.query);
         setFilter(next.filter);
-        setNeedsWork(next.needsWork);
         setView(next.view);
         setSelectedDate(next.selectedDate);
         if (next.month) setMonthCursor(next.month);
@@ -495,8 +574,7 @@ export default function ConsoleHome() {
       }
       if (filter !== "all") params.set("stage", filter);
       else params.delete("stage");
-      if (needsWork) params.set("needsWork", "1");
-      else params.delete("needsWork");
+      params.delete("needsWork");
       if (view !== "cards") params.set("view", view);
       else params.delete("view");
       if (view === "calendar" && selectedDate) params.set("date", selectedDate);
@@ -515,7 +593,7 @@ export default function ConsoleHome() {
     } catch {
       // Filtering still works; only shareable URLs lose the sync.
     }
-  }, [query, filter, needsWork, view, selectedDate, monthCursor]);
+  }, [query, filter, view, selectedDate, monthCursor]);
 
   useEffect(() => {
     let cancelled = false;
@@ -570,6 +648,8 @@ export default function ConsoleHome() {
                  pending: typeof event.pending === "number" ? event.pending : 0,
                 capacity: Number.isFinite(capacity) && capacity > 0 ? capacity : 0,
                 themeColor,
+                scheduleFrom: dateKeyOrEmpty(event.scheduleFrom),
+                scheduleTo: dateKeyOrEmpty(event.scheduleTo),
               }];
             })
           : [];
@@ -609,6 +689,7 @@ export default function ConsoleHome() {
   }, [reloadTick, router]);
 
   const todayKey = todayKeyOf(new Date());
+  const todayYear = Number(todayKey.slice(0, 4));
 
   const stageQueryFiltered = useMemo(() => {
     if (state.kind !== "ready") return [];
@@ -621,17 +702,11 @@ export default function ConsoleHome() {
         (filter === "preparing" && ["DRAFT", "READY"].includes(event.stage)) ||
         (filter === "live" && event.stage === "LIVE") ||
         (filter === "closed" && ["ENDED", "ARCHIVED"].includes(event.stage));
-      // Triage first: the pending queue is the operator's Monday-morning
-      // question, and calendar order buries it.
-      const matchesWork = !needsWork || event.pending > 0;
-      return matchesQuery && matchesFilter && matchesWork;
+      return matchesQuery && matchesFilter;
     });
-  }, [filter, needsWork, query, state]);
+  }, [filter, query, state]);
 
   const visibleEvents = useMemo(() => {
-    const dated = selectedDate && view === "calendar"
-      ? stageQueryFiltered.filter((event) => event.date === selectedDate)
-      : stageQueryFiltered;
     // The calendar is the primary index: today's sessions first, then the
     // nearest future date, recent past events, and finally undated events.
     const bucket = (event: ConsoleEvent) => {
@@ -639,53 +714,119 @@ export default function ConsoleHome() {
       if (event.date === todayKey) return 0;
       return event.date > todayKey ? 1 : 2;
     };
-    return [...dated].sort((a, b) => {
-      // With the triage filter on, urgency outranks the calendar: most
-      // pending approvals first.
-      if (needsWork && a.pending !== b.pending) return b.pending - a.pending;
+    return [...stageQueryFiltered].sort((a, b) => {
       const aBucket = bucket(a);
       const bBucket = bucket(b);
       if (aBucket !== bBucket) return aBucket - bBucket;
       const dateOrder = aBucket === 2 ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date);
       return dateOrder || a.start.localeCompare(b.start) || a.name.localeCompare(b.name, "ko-KR");
     });
-  }, [stageQueryFiltered, selectedDate, view, todayKey, needsWork]);
+  }, [stageQueryFiltered, todayKey]);
 
   const unscheduled = useMemo(
     () => visibleEvents.filter((event) => !event.date),
     [visibleEvents]
   );
-  const datedVisible = useMemo(
-    () => visibleEvents.filter((event) => event.date),
-    [visibleEvents]
-  );
 
-  const monthCells = useMemo(() => {
-    const firstWeekday = new Date(monthCursor.year, monthCursor.month, 1).getDay();
-    const days = new Date(monthCursor.year, monthCursor.month + 1, 0).getDate();
-    const cells: Array<{ key: string; day: number | null }> = [];
-    for (let i = 0; i < firstWeekday; i += 1) cells.push({ key: `blank-${i}`, day: null });
-    for (let day = 1; day <= days; day += 1) {
-      cells.push({
-        key: `${monthKeyOf(monthCursor.year, monthCursor.month)}-${String(day).padStart(2, "0")}`,
-        day,
-      });
-    }
-    return cells;
-  }, [monthCursor]);
+  const monthKey = monthKeyOf(monthCursor.year, monthCursor.month);
+  const gridCells = useMemo(() => monthGridCells(monthCursor.year, monthCursor.month), [monthCursor]);
 
-  const eventDates = useMemo(() => {
-    const dates = new Map<string, number>();
+  // Per day of the grid: the stored event day (dark chip) first, then days that
+  // only fall inside a published schedule range (light chip).
+  const dayEntries = useMemo(() => {
+    const map = new Map<string, CalendarEntry[]>();
+    const add = (key: string, entry: CalendarEntry) => {
+      const list = map.get(key);
+      if (list) list.push(entry);
+      else map.set(key, [entry]);
+    };
+    const first = gridCells[0].key;
+    const last = gridCells[gridCells.length - 1].key;
     for (const event of stageQueryFiltered) {
-      if (!event.date) continue;
-      dates.set(event.date, (dates.get(event.date) ?? 0) + 1);
+      if (event.date && event.date >= first && event.date <= last) add(event.date, { event, kind: "date" });
+      if (event.scheduleFrom && event.scheduleTo) {
+        for (const cell of gridCells) {
+          if (cell.key >= event.scheduleFrom && cell.key <= event.scheduleTo && cell.key !== event.date) {
+            add(cell.key, { event, kind: "schedule" });
+          }
+        }
+      }
     }
-    return dates;
-  }, [stageQueryFiltered]);
+    for (const list of map.values()) {
+      list.sort((a, b) =>
+        (a.kind === b.kind ? 0 : a.kind === "date" ? -1 : 1)
+        || a.event.start.localeCompare(b.event.start)
+        || a.event.name.localeCompare(b.event.name, "ko-KR"));
+    }
+    return map;
+  }, [gridCells, stageQueryFiltered]);
+
+  // The panel shows the picked day when it is in the shown month, else today
+  // (current month) or the 1st; the tab stop follows the roving cursor.
+  const defaultDay = todayKey.startsWith(monthKey) ? todayKey : `${monthKey}-01`;
+  const panelDate = selectedDate && selectedDate.startsWith(monthKey) ? selectedDate : defaultDay;
+  const rovingDate = cursorDate && gridCells.some((cell) => cell.key === cursorDate) ? cursorDate : panelDate;
+  const panelEntries = dayEntries.get(panelDate) ?? [];
+
+  useEffect(() => {
+    if (!moveFocusToCursorRef.current || !cursorDate) return;
+    moveFocusToCursorRef.current = false;
+    document.getElementById(`calendar-day-${cursorDate}`)?.focus();
+  }, [cursorDate, monthCursor]);
+
+  const stepMonth = (delta: number) => setMonthCursor((cursor) => {
+    const next = new Date(cursor.year, cursor.month + delta, 1);
+    return { year: next.getFullYear(), month: next.getMonth() };
+  });
+  const goToday = () => {
+    setMonthCursor({ year: todayYear, month: Number(todayKey.slice(5, 7)) - 1 });
+    setSelectedDate(todayKey);
+    setCursorDate(todayKey);
+  };
+  const pickDay = (cell: CalendarCell) => {
+    setSelectedDate(cell.key);
+    setCursorDate(cell.key);
+    if (!cell.inMonth) {
+      const [year, month] = cell.key.split("-").map(Number);
+      setMonthCursor({ year, month: month - 1 });
+    }
+  };
+  // Arrow keys move the roving cursor (Enter or Space selects through the
+  // button's own click); a move across a month edge turns the page.
+  const onDayKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, key: string) => {
+    const [year, month, day] = key.split("-").map(Number);
+    const weekday = new Date(year, month - 1, day).getDay();
+    const steps: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -weekday, End: 6 - weekday };
+    if (!Object.prototype.hasOwnProperty.call(steps, event.key)) return;
+    event.preventDefault();
+    const next = shiftDayKey(key, steps[event.key]);
+    const [nextYear, nextMonth] = next.split("-").map(Number);
+    moveFocusToCursorRef.current = true;
+    setCursorDate(next);
+    setMonthCursor((cursor) => cursor.year === nextYear && cursor.month === nextMonth - 1
+      ? cursor
+      : { year: nextYear, month: nextMonth - 1 });
+  };
+
+  // The page's one primary action sits in the header (V3.3 V14). It keeps its
+  // place while the list loads or fails so the header never jumps.
+  const headerCreate = canCreate === false ? (
+    <p className={styles.createDenied} role="note">조직 소유자만 새 행사를 만들 수 있습니다.</p>
+  ) : (
+    <ProductButton
+      type="button"
+      className={`button button-primary ${styles.createTrigger}`}
+      disabled={state.kind !== "ready"}
+      onClick={() => setCreateOpen(true)}
+      icon={<PlusIcon />}
+    >
+      새 행사 만들기
+    </ProductButton>
+  );
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="events">
+      <ConsolePage pageId="events" headerActions={headerCreate}>
         {/* Page title comes from the ConsolePage registry; this file owns no heading. */}
         <ConsoleStatePanel kind="loading" shape="cards" message="행사 목록을 불러오고 있습니다." />
       </ConsolePage>
@@ -693,7 +834,7 @@ export default function ConsoleHome() {
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="events">
+      <ConsolePage pageId="events" headerActions={headerCreate}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload before the directory retry. */}
         <ConsoleStatePanel
           kind="failed"
@@ -713,24 +854,26 @@ export default function ConsoleHome() {
     closed: state.events.filter((event) => ["ENDED", "ARCHIVED"].includes(event.stage)).length,
   };
   const clearAll = () => {
-    // needsWork is a narrowing filter too: leaving it set makes the
-    // pending-approval queue look uncleared after "필터 초기화".
     setQuery("");
     setFilter("all");
-    setNeedsWork(false);
-    setSelectedDate(null);
   };
-  const dateFilterActive = view === "calendar" && selectedDate !== null;
-  const hasNarrowing = query.trim() !== "" || filter !== "all" || needsWork || dateFilterActive;
-  const pendingQueueCount = state.events.filter((event) => event.pending > 0).length;
+  const hasNarrowing = query.trim() !== "" || filter !== "all";
+  const clientOf = (event: ConsoleEvent) => event.clientId ? state.clients.get(event.clientId) ?? "" : "";
   // The directory count lives in the section header description so the list
   // needs no extra 44px count row on first paint. The narrowing-only row
   // below keeps just the reset action; the sr-only status keeps the full
   // context for assistive technology.
-  const directoryDescription =
-    filter === "all" && !needsWork && !query.trim() && !dateFilterActive
-      ? `전체 ${state.events.length}개 행사`
-      : `검색 결과 ${visibleEvents.length}개 / 전체 ${state.events.length}개${needsWork ? " · 승인 대기 있는 행사만" : ""}`;
+  const directoryDescription = hasNarrowing
+    ? `검색 결과 ${visibleEvents.length}개 / 전체 ${state.events.length}개`
+    : `전체 ${state.events.length}개 행사`;
+  const yearOptions: number[] = [];
+  {
+    const years = state.events.flatMap((event) => [event.date, event.scheduleFrom, event.scheduleTo]
+      .filter(Boolean).map((value) => Number(value.slice(0, 4))));
+    const low = Math.min(todayYear - 3, monthCursor.year, ...years);
+    const high = Math.max(todayYear + 3, monthCursor.year, ...years);
+    for (let year = low; year <= high; year += 1) yearOptions.push(year);
+  }
   const viewSwitch = (
     <div className={styles.viewSwitch} role="group" aria-label="목록 보기 방식">
       <button
@@ -762,18 +905,17 @@ export default function ConsoleHome() {
       items={FILTERS.map((item) => ({ key: item.id, label: item.label, count: counts[item.id] }))}
     />
   );
-  // Four groups, in this order: the running event as the page's one card, the
-  // events that need attention now (running, today, tomorrow, approvals
-  // waiting), then upcoming and past. Closed events are never "urgent".
-  const renderGroups = (list: ConsoleEvent[], layout: "cards" | "rows") => {
-    const clientOf = (event: ConsoleEvent) => event.clientId ? state.clients.get(event.clientId) ?? "" : "";
+  // Four groups, in this order: the running event as the page's one dark card,
+  // the events that need attention now (running, today, tomorrow), then
+  // upcoming and past. Closed events are never "urgent"; waiting approvals
+  // never decide the group (they are a quiet link on the row).
+  const renderGroups = (list: ConsoleEvent[]) => {
     const live = list.filter((event) => event.stage === "LIVE")[0] ?? null;
     const rest = live ? list.filter((event) => event.id !== live.id) : list;
     const urgent = rest
       .filter((event) => isUrgentEvent(event, todayKey))
       .sort((a, b) =>
         urgencyRank(a, todayKey) - urgencyRank(b, todayKey)
-        || b.pending - a.pending
         || a.date.localeCompare(b.date)
         || a.start.localeCompare(b.start)
         || a.name.localeCompare(b.name, "ko-KR"));
@@ -781,15 +923,6 @@ export default function ConsoleHome() {
     const calm = rest.filter((event) => !urgentIds.has(event.id));
     const upcoming = calm.filter((event) => !event.date || event.date >= todayKey);
     const past = calm.filter((event) => event.date && event.date < todayKey);
-    const renderRows = (rows: ConsoleEvent[], rowUrgent = false) => (
-      <ul className={styles.eventGrid}>
-        {rows.map((event) => (
-          <li key={event.id}>
-            <EventRow event={event} clientName={clientOf(event)} todayKey={todayKey} urgent={rowUrgent} />
-          </li>
-        ))}
-      </ul>
-    );
     const renderCards = (cards: ConsoleEvent[]) => (
       <ul className={styles.cardGrid}>
         {cards.map((event) => (
@@ -799,53 +932,25 @@ export default function ConsoleHome() {
         ))}
       </ul>
     );
-    const renderList = layout === "cards" ? renderCards : renderRows;
     return (
       <>
-        {live && layout === "cards" ? (
-          <EventHero event={live} clientName={clientOf(live)} todayKey={todayKey} />
-        ) : live ? (
-          <section className={styles.liveCard} aria-labelledby="console-live-event">
-            <div className={styles.liveBody}>
-              <p className={styles.liveKicker}>진행 중</p>
-              <h3 id="console-live-event" className={styles.liveName}>{live.name}</h3>
-              <p className={styles.liveMeta}>
-                {[eventRecency(live.date, todayKey) === "오늘" ? "오늘" : formatEventDay(live.date, todayKey), [live.start, live.end].filter(Boolean).join("–"), clientOf(live), live.venue].filter(Boolean).join(" · ")}
-              </p>
-            </div>
-            <div className={styles.liveActions}>
-              <ProductLink className={styles.liveLink} href={`/console/events/${encodeURIComponent(live.id)}`}>
-                개요 열기
-                <ArrowRightIcon />
-              </ProductLink>
-              {live.pending > 0 ? (
-                <ProductLink
-                  className={styles.liveQueue}
-                  href={`/console/events/${encodeURIComponent(live.id)}/participants?status=PENDING`}
-                  aria-label={`${live.name} 승인 대기 ${live.pending}명 처리`}
-                >
-                  승인 대기 {live.pending}명 처리 ›
-                </ProductLink>
-              ) : null}
-            </div>
-          </section>
-        ) : null}
+        {live ? <LiveCard event={live} clientName={clientOf(live)} todayKey={todayKey} /> : null}
         {urgent.length ? (
           <>
             <h3 className={styles.groupTitle} data-urgent="true">지금 챙길 행사 <span className={styles.groupCount}>{urgent.length}</span></h3>
-            {layout === "cards" ? renderCards(urgent) : renderRows(urgent, true)}
+            {renderCards(urgent)}
           </>
         ) : null}
         {upcoming.length ? (
           <>
             <h3 className={styles.groupTitle}>다가오는 행사 <span className={styles.groupCount}>{upcoming.length}</span></h3>
-            {renderList(upcoming)}
+            {renderCards(upcoming)}
           </>
         ) : null}
         {past.length ? (
           <>
             <h3 className={styles.groupTitle}>지난 행사 <span className={styles.groupCount}>{past.length}</span></h3>
-            {renderList(past)}
+            {renderCards(past)}
           </>
         ) : null}
       </>
@@ -854,6 +959,7 @@ export default function ConsoleHome() {
   return (
     <ConsolePage
       pageId="events"
+      headerActions={headerCreate}
       feedback={refreshError || receiptNotice ? <>
         {refreshError ? <ConsoleFeedback kind="error">{refreshError} 이전 목록은 유지됩니다. <ProductButton variant="ghost" type="button" onClick={() => setReloadTick((tick) => tick + 1)}>다시 불러오기</ProductButton></ConsoleFeedback> : null}
         {receiptNotice ? <ConsoleFeedback kind="success">{receiptNotice}</ConsoleFeedback> : null}
@@ -906,94 +1012,124 @@ export default function ConsoleHome() {
                   onChange={(event) => setQuery(event.target.value)}
                 />
               </label>
-              <label className={`${styles.workFilter} ${styles.homeWork}`} data-alert={pendingQueueCount > 0 ? "true" : undefined}>
-                <input
-                  type="checkbox"
-                  checked={needsWork}
-                  onChange={(event) => setNeedsWork(event.target.checked)}
-                  aria-label={`승인 대기 있는 행사만 보기 (${pendingQueueCount}건)`}
-                />
-                <span aria-hidden="true">승인 대기만 <b>{pendingQueueCount}</b></span>
-              </label>
               {viewSwitch}
-              {canCreate === false ? (
-                <p className={styles.createDenied} role="note">조직 소유자만 새 행사를 만들 수 있습니다.</p>
-              ) : (
-                <ProductButton
-                  type="button"
-                  className={`button button-primary ${styles.createTrigger}`}
-                  onClick={() => setCreateOpen(true)}
-                  icon={<PlusIcon />}
-                >
-                  새 행사 만들기
-                </ProductButton>
-              )}
             </div>
           }
         />
         <div className={styles.directory}>
-        <p className="sr-only" role="status">
-          {filter === "all" && !needsWork && !query.trim() && !dateFilterActive
-            ? `전체 ${state.events.length}개 행사`
-            : `검색 결과 ${visibleEvents.length}개 / 전체 ${state.events.length}개${needsWork ? " · 승인 대기 있는 행사만" : ""}`}
-        </p>
+        <p className="sr-only" role="status">{directoryDescription}</p>
 
         {view === "calendar" ? (
           <div className={styles.calendarPanel}>
             <div className={styles.monthBar}>
-              <ProductButton
-                type="button"
-                className="button button-secondary"
-                onClick={() => setMonthCursor((cursor) => cursor.month === 0
-                  ? { year: cursor.year - 1, month: 11 }
-                  : { year: cursor.year, month: cursor.month - 1 })}
-                aria-label="이전 달"
-              >
-                ‹
-              </ProductButton>
-              <strong>{monthCursor.year}년 {monthCursor.month + 1}월</strong>
-              <ProductButton
-                type="button"
-                className="button button-secondary"
-                onClick={() => setMonthCursor((cursor) => cursor.month === 11
-                  ? { year: cursor.year + 1, month: 0 }
-                  : { year: cursor.year, month: cursor.month + 1 })}
-                aria-label="다음 달"
-              >
-                ›
-              </ProductButton>
-              {selectedDate ? (
-                <ProductButton
-                  type="button"
-                  className="button button-secondary"
-                  onClick={() => setSelectedDate(null)}
-                >
-                  {describeDate(selectedDate)} 해제
-                </ProductButton>
-              ) : null}
-            </div>
-            <div className={styles.monthGrid} role="group" aria-label="날짜 선택">
-              {["일", "월", "화", "수", "목", "금", "토"].map((weekday) => (
-                <span key={weekday} className={styles.weekday} aria-hidden="true">{weekday}</span>
-              ))}
-              {monthCells.map((cell) => {
-                if (cell.day === null) return <span key={cell.key} aria-hidden="true" />;
-                const count = eventDates.get(cell.key) ?? 0;
-                const selected = selectedDate === cell.key;
-                return (
-                  <button
-                    key={cell.key}
-                    type="button"
-                    className={`${styles.dayCell}${selected ? ` ${styles.daySelected}` : ""}${cell.key === todayKey ? ` ${styles.dayToday}` : ""}`}
-                    aria-pressed={selected}
-                    aria-label={`${describeDate(cell.key)}${count ? `, 행사 ${count}건` : ", 행사 없음"}`}
-                    onClick={() => setSelectedDate(selected ? null : cell.key)}
+              <div className={styles.monthControl}>
+                <ProductButton type="button" className="button button-secondary" onClick={() => stepMonth(-1)} aria-label="이전 달" icon={<BackIcon />} />
+                <label className={styles.monthSelectLabel}>
+                  <span className="sr-only">연도</span>
+                  <select
+                    className={styles.monthSelect}
+                    value={monthCursor.year}
+                    onChange={(event) => setMonthCursor((cursor) => ({ ...cursor, year: Number(event.target.value) }))}
                   >
-                    <span className={styles.dayNumber}>{cell.day}</span>
-                    {count ? <span className={styles.dayCount}>{count}건</span> : null}
-                  </button>
-                );
-              })}
+                    {yearOptions.map((year) => <option key={year} value={year}>{year}년</option>)}
+                  </select>
+                </label>
+                <label className={styles.monthSelectLabel}>
+                  <span className="sr-only">월</span>
+                  <select
+                    className={styles.monthSelect}
+                    value={monthCursor.month}
+                    onChange={(event) => setMonthCursor((cursor) => ({ ...cursor, month: Number(event.target.value) }))}
+                  >
+                    {Array.from({ length: 12 }, (_, month) => <option key={month} value={month}>{month + 1}월</option>)}
+                  </select>
+                </label>
+                <ProductButton type="button" className="button button-secondary" onClick={() => stepMonth(1)} aria-label="다음 달" icon={<ChevronRightIcon />} />
+              </div>
+              <ProductButton type="button" className={`button button-secondary ${styles.todayButton}`} onClick={goToday}>오늘</ProductButton>
+            </div>
+            <div className={styles.calendarLayout}>
+              <div className={styles.monthGrid} role="group" aria-label="날짜 선택" data-calendar-grid="true">
+                {WEEKDAYS.map((weekday) => (
+                  <span key={weekday} className={styles.weekday} aria-hidden="true">{weekday}</span>
+                ))}
+                {gridCells.map((cell) => {
+                  const entries = dayEntries.get(cell.key) ?? [];
+                  const shown = entries.slice(0, MAX_DAY_CHIPS);
+                  const extra = entries.length - shown.length;
+                  const selected = cell.key === panelDate;
+                  return (
+                    <div
+                      key={cell.key}
+                      className={styles.dayCell}
+                      data-outside={cell.inMonth ? undefined : "true"}
+                      data-selected={selected ? "true" : undefined}
+                      data-today={cell.key === todayKey ? "true" : undefined}
+                    >
+                      <button
+                        type="button"
+                        id={`calendar-day-${cell.key}`}
+                        className={styles.dayButton}
+                        tabIndex={cell.key === rovingDate ? 0 : -1}
+                        aria-pressed={selected}
+                        aria-label={`${describeDate(cell.key)}${entries.length ? `, 행사 ${entries.length}건` : ", 행사 없음"}`}
+                        onClick={() => pickDay(cell)}
+                        onKeyDown={(event) => onDayKeyDown(event, cell.key)}
+                      >
+                        <span className={styles.dayNumber}>{cell.day}</span>
+                      </button>
+                      {entries.length ? (
+                        <span className={styles.dayDots} aria-hidden="true">
+                          {entries.slice(0, 3).map((entry) => (
+                            <i key={`${entry.event.id}-${entry.kind}`} data-kind={entry.kind} data-tone={stageDotTone(entry.event.stage)} />
+                          ))}
+                        </span>
+                      ) : null}
+                      {shown.length ? (
+                        <div className={styles.dayChips}>
+                          {shown.map((entry) => (
+                            <ProductLink
+                              key={`${entry.event.id}-${entry.kind}`}
+                              className={styles.dayChip}
+                              data-kind={entry.kind}
+                              data-tone={stageDotTone(entry.event.stage)}
+                              href={`/console/events/${encodeURIComponent(entry.event.id)}`}
+                              title={entry.kind === "schedule" ? `${entry.event.name} · 게시 일정` : entry.event.name}
+                              aria-label={`${entry.event.name}${entry.kind === "schedule" ? " 게시 일정" : ""} 개요 열기`}
+                            >
+                              {entry.kind === "schedule" ? <span className={styles.dayChipKind}>일정</span> : null}
+                              <span className={styles.dayChipName}>{entry.event.name}</span>
+                            </ProductLink>
+                          ))}
+                          {extra > 0 ? (
+                            <button type="button" className={styles.dayMore} onClick={() => pickDay(cell)} aria-label={`${describeDate(cell.key)} 행사 ${extra}건 더 보기`}>
+                              +{extra}
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+              <aside className={styles.agenda} aria-labelledby="calendar-agenda-title" data-calendar-agenda="true">
+                <div className={styles.agendaHead}>
+                  <h3 id="calendar-agenda-title" className={styles.agendaTitle}>{formatEventDay(panelDate, todayKey)}</h3>
+                  <span className={styles.agendaCount}>{panelEntries.length}개 행사</span>
+                </div>
+                {panelEntries.length ? (
+                  <ul className={styles.agendaList}>
+                    {panelEntries.map((entry) => (
+                      <AgendaItem key={`${entry.event.id}-${entry.kind}`} entry={entry} clientName={clientOf(entry.event)} />
+                    ))}
+                  </ul>
+                ) : (
+                  <div className={styles.agendaEmpty}>
+                    <CalendarIcon />
+                    <p>등록된 행사가 없습니다.</p>
+                  </div>
+                )}
+              </aside>
             </div>
           </div>
         ) : null}
@@ -1019,12 +1155,25 @@ export default function ConsoleHome() {
               </ProductButton>
             )}
           />
+        ) : view === "calendar" ? (
+          unscheduled.length ? (
+            <>
+              <h3 className={styles.sectionTitle}>일정 미정 {unscheduled.length}건</h3>
+              <ul className={styles.eventGrid}>
+                {unscheduled.map((event) => (
+                  <li key={event.id}>
+                    <EventRow event={event} clientName={clientOf(event)} todayKey={todayKey} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null
         ) : !visibleEvents.length ? (
           <ConsoleEmptyState
             kind="filtered"
             titleAs="h3"
             title="조건에 맞는 행사가 없습니다"
-            description="검색어를 바꾸거나 다른 진행 단계·날짜에서 찾아보세요."
+            description="검색어를 바꾸거나 다른 진행 단계에서 찾아보세요."
             action={
               <ProductButton
                 type="button"
@@ -1036,31 +1185,7 @@ export default function ConsoleHome() {
             }
           />
         ) : (
-          <>
-            {view === "calendar" && selectedDate ? (
-              <h3 className={styles.sectionTitle}>{describeDate(selectedDate)} 행사</h3>
-            ) : null}
-            {renderGroups(
-              view === "calendar" && selectedDate ? datedVisible : visibleEvents.filter((event) => view === "cards" || event.date),
-              view === "calendar" ? "rows" : "cards"
-            )}
-            {view === "calendar" && !selectedDate && unscheduled.length ? (
-              <>
-                <h3 className={styles.sectionTitle}>일정 미정 {unscheduled.length}건</h3>
-                <ul className={styles.eventGrid}>
-                  {unscheduled.map((event) => (
-                    <li key={event.id}>
-                      <EventRow
-                        event={event}
-                        clientName={event.clientId ? state.clients.get(event.clientId) ?? "" : ""}
-                        todayKey={todayKey}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : null}
-          </>
+          renderGroups(visibleEvents)
         )}
         </div>
       </ConsoleSection>

@@ -97,7 +97,7 @@ test('console-audit-cannot-really-send', () => {
 
 test('console-audit-checks-phone-composition-and-real-two-tab-recovery', () => {
   const source = read('scripts/web-console-audit.cjs');
-  for (const phase of ['phone/home-composition', 'phone/roster-disclosure', 'phone/section-destinations', 'phone/preview-status', 'theme/two-tab-field-merge']) {
+  for (const phase of ['phone/home-composition', 'phone/calendar', 'events/calendar-and-header@1440', 'phone/roster-disclosure', 'phone/section-destinations', 'phone/preview-status', 'theme/two-tab-field-merge']) {
     assert.ok(source.includes(phase), `${phase} is a browser outcome`);
   }
   for (const phase of ['phone/global-navigation', 'roles/mobile-global-navigation']) {
@@ -107,7 +107,8 @@ test('console-audit-checks-phone-composition-and-real-two-tab-recovery', () => {
   assert.match(source, /cancelled leave discarded the settings draft/, 'top menu cancellation preserves the editing context');
   assert.match(source, /outside pointer stole input focus/, 'pointer dismissal preserves the actual target');
   assert.match(source, /for \(const width of \[360, 412\]\)/);
-  assert.match(source, /first event starts below the first screen/, 'first task content has an independent visibility target');
+  assert.match(source, /first event starts below the first screen: \$\{first\?\.y\}px, limit 700px/, 'first task content has an independent visibility target (V3.3: within 700px)');
+  assert.match(source, /first\.y >= 700/, 'the events home keeps its first event within the first 700px');
   assert.match(source, /stage filter button below 44px/, 'stage filter buttons keep their touch target');
   assert.match(source, /filter reset discarded selection/);
   assert.match(source, /content panel covered by sticky rail/);

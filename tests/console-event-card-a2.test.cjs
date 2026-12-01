@@ -130,12 +130,13 @@ test("hero falls back to the plain ink card without a valid color", () => {
   }
 });
 
-test("hero constants match the stylesheet that paints the glow and chip", () => {
+// Reopened 2026-12-02 (V3.3 V14): the running event is the plain dark card, so no stylesheet paints the themed hero's
+// glow or chip any more. heroTheme stays a tested pure function; only its --brand token constant is still pinned.
+test("hero glow color constant still equals the --brand token", () => {
   const tokens = fs.readFileSync(path.join(WEB, "app", "tokens.css"), "utf8");
   assert.equal(/--brand:\s*(#[0-9A-Fa-f]{6})/.exec(tokens)[1].toUpperCase(), theme.HERO_BRAND, "glow color is the --brand token");
   const css = read("app/console/console-home.module.css");
-  assert.match(css, new RegExp(`color-mix\\(in srgb, var\\(--brand\\) ${Math.round(theme.HERO_GLOW_ALPHA * 100)}%, transparent\\)`, "u"), "glow opacity matches HERO_GLOW_ALPHA");
-  assert.match(css, new RegExp(`\\.liveKicker \\{[^}]*color-mix\\(in srgb, var\\(--paper\\) ${Math.round(theme.HERO_CHIP_ALPHA * 100)}%`, "u"), "chip opacity matches HERO_CHIP_ALPHA");
+  assert.doesNotMatch(css, /\.themeHero|--hero-bg/u, "the themed hero card is retired");
 });
 
 // --- 3. Card wiring: one entry link, published theme, no per-card fetch ------

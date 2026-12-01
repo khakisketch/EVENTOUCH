@@ -409,7 +409,8 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   // schedule order needs no visible explainer above the filters. The H1
   // comes from the ConsolePage registry (this file owns no heading).
   assert.doesNotMatch(home, /오늘과 가까운 일정부터/);
-  assert.match(home, /<ConsolePage pageId="events">/);
+  // V3.3 V14: 새 행사 만들기 is the page header's primary action (ConsolePage headerActions); the file still owns no heading.
+  assert.match(home, /<ConsolePage pageId="events" headerActions=\{headerCreate\}/);
   assert.doesNotMatch(home, /<ConsolePageHeader\b|<h1\b/);
   // Keep one page heading, a visible result count near the list, and a
   // screen-reader status announcement without adding a second live region.
@@ -425,27 +426,24 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   // A card with no date but a time says so instead of showing a bare clock
   // under 일정 미정.
   assert.match(home, /시간 \$\{time\}/);
-  // B2: events render as flat rows (one card only for the running event), and
-  // the calendar only filters those same rows by date.
+  // B2: the running event is one dark card; the calendar draws chips per day and lists the picked day in a side panel.
   assert.match(home, /className=\{styles\.eventGrid\}/);
   assert.match(home, /className=\{styles\.eventRow\}/);
   assert.match(home, /className=\{styles\.liveCard\}/);
   assert.match(home, /styles\.dayCell/);
   assert.match(home, /selectedDate/);
+  assert.match(home, /styles\.agenda\b/);
   // The four stable filters are ink-underline tabs with their counts.
   // Reopened 2026-11-20: the stage filter is CountTabs (role="group" aria-pressed buttons).
   assert.match(home, /<CountTabs\s+ariaLabel="진행 단계"/);
   assert.match(home, /value=\{filter\}\s+onChange=\{\(key\) => setFilter\(key as EventFilter\)\}/);
   assert.match(home, /FILTERS\.map\(\(item\) =>/);
   assert.match(home, /counts\[item\.id\]/);
-  // Triage: the pending queue outranks the calendar when asked. Counts come
-  // from the directory event summaries, never a client-side roster scan.
-  assert.match(home, /승인 대기 있는 행사만/);
-  assert.match(home, /needsWork/);
+  // V3.3 V14: no 승인 대기만 filter and no pending-based urgency. The count stays a directory summary
+  // (never a client-side roster scan) and is shown as a quiet link on the row.
+  assert.doesNotMatch(home, /승인 대기 있는 행사만|setNeedsWork|workFilter|b\.pending - a\.pending/);
   assert.match(home, /event\.pending > 0/);
   assert.match(home, /typeof event\.pending === "number" \? event\.pending : 0/);
-  assert.match(home, /b\.pending - a\.pending/);
-  assert.match(home, /workFilter/);
   assert.doesNotMatch(home, /nextAction|승인 처리하기|현장 보기|이어서 만들기/);
   assert.match(home, /일정 미정/);
   // A recoverable connection failure restores shell navigation with the list.
@@ -528,11 +526,11 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   // strings still break so narrow cards never overflow.
   assert.match(css, /\.eventName\s*\{[^}]*word-break:\s*keep-all/s);
   assert.match(css, /\.eventRow\s*\{/, 'B2 rows are flat rows, not cards');
-  // 2026-12-01 (테마 히어로): the cards view uses a hero and a card grid; rows stay for the calendar view.
+  // 2026-12-02 (V3.3 V14): the cards view uses the dark running-event card and a card grid; rows stay for undated events in the calendar view.
   assert.match(home, /className=\{styles\.cardGrid\}/);
-  assert.match(home, /className=\{styles\.themeHero\}/);
+  assert.match(home, /className=\{styles\.liveCard\}/);
   assert.match(css, /\.cardGrid\s*\{/);
-  assert.match(css, /\.themeHero\s*\{/);
+  assert.match(css, /\.liveCard\s*\{/);
   assert.doesNotMatch(css, /min-height: 40px/);
 });
 
