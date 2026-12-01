@@ -235,6 +235,8 @@ The owner approved this composition on 2026-11-13 and reopened it on 2026-11-19,
 
 Reopened 2026-11-29 (owner: 진행 중 카드 입장률 기준): while the event is live the dark card divides by 참가 확정, the same figure 현장 모드 shows, so one 누적 입장 reads the same on both screens (22 / 참가 확정 58명 · 38%). The foot line names the basis and keeps the other counts as one muted sentence: "참가 확정 기준 · 신청 70명 · 승인 대기 8명 · 대기 명단 4명" ("참가 확정 기준 · 취소 기록 확인 필요 인원 포함 · …" while cancellations need review). The four rows, the roster links and the finished-stage summary are unchanged; the final 입장률 and the report snapshot keep the 신청 기준 definition. `tests/web-event-home-contract.test.cjs` pins both denominators.
 
+Reopened 2026-12-01 (owner: 빈 상태 정리): 승인 대기 행은 0명이면 상태 알약 없이 숫자만 보이고, 1명 이상일 때만 "검토 필요" 알약이 붙는다. 지금 할 일이 없을 때의 초록 줄은 작은 체크와 한 줄 문구만 있는 얇은 줄이고, 빈 최근 출입은 점선 박스 없이 카드 안의 muted 한 줄이다. 일정 카드의 형제 높이 유지는 그대로다.
+
 ## 기간 분석 확정 구성
 
 Reopened 2026-11-20 (owner: 기간 분석이 다른 화면과 다르게 조잡하고 미완성 같다). The screen (`analysis/PeriodAnalysisWorkspace.tsx`, `PeriodCharts.tsx`, `lib/period-analysis.ts`) now speaks the 운영 현황 board language. Definitions, copy and the table contract (`tests/web-event-overview-range.test.cjs`, `scripts/web-period-analysis-audit.cjs`) are unchanged; only composition moved. This section wins over the one-line description of the analysis screen in 운영 현황 확정 구성.
@@ -500,6 +502,8 @@ Reopened 2026-11-26 (owner: 부분 시안을 비교한 뒤 "전체 개선안"을
 
 Reopened 2026-11-29 (owner: UX 개선 7호): the order is now **1 무엇을 · 2 누구에게 · 3 어떻게 · 4 언제 · 5 내용**. 무엇을 (purpose chips plus 직접 쓰기, the saved-template select, or the approved 알림톡 template cards) sits right under the sentence; the body, personalization chips and record name stay last as 내용 (no heading for 알림톡, whose text is not editable). What a chip fills is unchanged. Superseded here: "4 무엇을" above.
 
+Reopened 2026-12-01 (owner: 경고 정리): 상단 연결 띠는 두 줄이다. 1행은 상태 칩, 연결 문장, 도움말 링크(ghost, 미연동일 때만; 600px 이하에서는 다음 줄)이고, 2행은 예약 자동 실행 안내와 확인 시각을 띠 전체 폭의 muted 보조 줄로 두며 해당될 때만 보인다. 문구와 의미는 바뀌지 않았다.
+
 ## 현장 운영 확정 구성
 
 The owner approved this composition on 2026-11-14 (`apps/web/app/console/events/[id]/operations/OperationsWorkspace.tsx`, mockup scene A3). Change it only on a new owner decision; a redesign pass on another screen is not one. `tests/web-operations-composition.test.cjs` ("approved operations design stays locked") guards it.
@@ -560,6 +564,8 @@ Reopened 2026-11-25: the entry line adds "도착 대기 N" while people are wait
 Reopened 2026-11-29 (owner: 운영 흐름, `tests/web-live-mode-composition.test.cjs` asserts it): acting on an event pins that event as the selected one before its status changes, so closing a quiz leaves the same panel in place with 받은 응답 and makes the next step 「결과 공개 · 정답」 the one primary (다시 열기 stays supporting). The 정답 공개 confirmation carries one optional checkbox, 「행사장 화면에도 정답 표시」, on by default only where `display.set` is allowed; confirming sends `module.reveal` with `showOnScreen` in the same transaction and receipt, so the venue screen moves to the quiz answer scene without a second 출력 적용, and a missing screen setup rolls the reveal back instead of leaving the quiz half-published. The output picker's first choice is named 「자동 순환 (공지 · 프로그램)」 for what it actually runs.
 
 Reopened 2026-12-01 (owner: 무대 우선 시안 + 접힌 아이콘 메뉴): 일반 콘솔은 펼친 메뉴, 현장 모드는 메뉴 아이콘만 보이는 좁은 레일이 기본이다. 토글로 언제든 펼치거나 접고, 기존 메뉴 접근·활성 상태는 유지한다. 모바일 드로어는 그대로다. 현재 프로그램과 행사장 출력을 먼저 두고 일정·검토·경품 등 보조 작업은 아래 또는 접기 뒤에 둔다. 진행 중인 퀴즈의 주 행동은 「마감하고 정답 공개」, 보조 행동은 「응답만 마감」이다. 정답이 미공개된 마감 퀴즈는 다시 열 수 있다. 「송출 창 열기」는 별도 관객 탭을 재사용한다.
+
+Reopened 2026-12-01 (owner: 빈 상태 정리): 비활성 "출력 적용"은 헤어라인과 옅은 채움으로 버튼 모양을 유지한다. 640px 이상에서 진행 순서와 지금 진행 카드는 행 높이까지 늘어나고(빈 문구는 위쪽 정렬), 오른쪽 레일은 자기 높이와 sticky를 유지한다. 좁은 화면의 순서와 DOM 순서는 그대로다.
 
 ## 행사 목록 확정 구성
 

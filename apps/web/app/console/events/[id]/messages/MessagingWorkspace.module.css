@@ -744,9 +744,11 @@
 /* The strip tells the connection truth before the sentence does: unconnected
    is a warning, new-org simulation-only is information, a live connection is
    a success. Approved soft/line/ink feedback pairs only, no new colors. */
+/* 2026-12-01: two lines. Line 1 = status chip, one headline sentence, the help link (own column,
+   never wrapped under the sentence on desktop); line 2 = the scheduler note, a quieter secondary line. */
 .connectionBar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--s2) var(--s3);
   margin-bottom: var(--s4);
@@ -756,8 +758,13 @@
   background: var(--paper);
   font-size: var(--text-sm);
 }
-.connectionBar > p { min-width: 0; margin: 0; flex: 1 1 260px; color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-regular); line-height: 1.5; }
-.connectionBar > .connectionNote { flex: 1 1 100%; margin: 0; color: var(--muted); font-size: var(--text-xs); }
+.connectionBar > p { min-width: 0; margin: 0; color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-regular); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.connectionBar > .inkLink { white-space: nowrap; }
+.connectionBar > .connectionNote { grid-column: 1 / -1; max-width: none; margin: 0; padding-top: var(--s2); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--text-xs); }
+@media (max-width: 600px) {
+  .connectionBar { grid-template-columns: auto minmax(0, 1fr); }
+  .connectionBar > .inkLink { grid-column: 1 / -1; justify-self: start; }
+}
 /* The check time sits outside the status sentence, on its own line. */
 .connectionChecked { display: block; margin-top: var(--s1); font-variant-numeric: tabular-nums; }
 /* The strip tells the connection truth before the sentence does: unconnected is a warning,

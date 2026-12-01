@@ -32,7 +32,8 @@
 .room [data-product-action], .room [data-action-variant] { min-block-size: 48px; }
 .room [data-product-variant="secondary"] { border-color: var(--paper); background: var(--paper); color: var(--ink); }
 .room [data-product-variant="secondary"]:hover:not([aria-disabled="true"]) { background: var(--surface-muted); }
-.room [data-product-variant="secondary"][aria-disabled="true"] { border-color: var(--room-line); background: transparent; color: var(--room-muted); }
+/* Disabled keeps its button shape (hairline plus a faint fill) so 출력 적용 reads as a button that wakes up after a choice. */
+.room [data-product-variant="secondary"][aria-disabled="true"], .room [data-product-variant="secondary"]:disabled { border-color: var(--room-line); background: var(--side-hover); color: var(--room-muted); opacity: 1; }
 .room [data-product-variant="ghost"], .room [data-action-variant="ghost"] { color: var(--room-ink); }
 .room [data-product-variant="ghost"]:hover:not([aria-disabled="true"]), .room [data-action-variant="ghost"]:hover { background: var(--side-hover); color: var(--room-ink); }
 .room [data-product-variant="ghost"][aria-disabled="true"] { color: var(--room-muted); }
@@ -247,7 +248,10 @@
    under them. The three-pane layout (order on the left) needs 1080px of room width. */
 .paneCues { order: 3; }
 @container (min-width: 640px) {
-  .grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; }
+  /* The order and the current event stretch to the row (empty text stays at the top: .pane is align-content: start),
+     so a quiet room reads as filled columns instead of short cards over black. The side rail keeps its own height. */
+  .grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: stretch; }
+  .paneSide { align-self: start; }
   .paneCues { grid-column: 1 / -1; }
 }
 @container (min-width: 1080px) {

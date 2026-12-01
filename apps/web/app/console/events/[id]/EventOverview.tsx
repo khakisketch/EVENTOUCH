@@ -1234,7 +1234,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           <div className={board.kpis} role="group" aria-label="신청과 입장 현황">
             <ListRow as="div" density="dense" href={`${base}/participants`} chevron title={<>신청<small className={board.rowHint}>{overview.cancellationReview ? "신청 상태 기준" : "취소 제외 등록"}</small></>} trailing={<strong className={board.kpiValue}>{overview.registered}<small>명</small></strong>} />
             <ListRow as="div" density="dense" href={approvedRosterHref} chevron title={<>{overview.cancellationReview ? "승인 상태" : "참가 확정"}<small className={board.rowHint}>{overview.cancellationReview ? "취소 확인 필요 인원 포함" : "승인된 참가자"}</small></>} trailing={<strong className={board.kpiValue}>{overview.approved}<small>명</small></strong>} />
-            <ListRow as="div" density="dense" href={`${base}/participants?status=PENDING`} chevron title={<>승인 대기<small className={board.rowHint}>검토가 필요한 신청</small></>} trailing={<><StatusPill tone="wait" size="sm">{overview.pendingApproval > 0 ? "검토 필요" : "없음"}</StatusPill><strong className={board.kpiValue}>{overview.pendingApproval}<small>명</small></strong></>} />
+            <ListRow as="div" density="dense" href={`${base}/participants?status=PENDING`} chevron title={<>승인 대기<small className={board.rowHint}>검토가 필요한 신청</small></>} trailing={<>{overview.pendingApproval > 0 ? <StatusPill tone="wait" size="sm">검토 필요</StatusPill> : null}<strong className={board.kpiValue}>{overview.pendingApproval}<small>명</small></strong></>} />
             <ListRow as="div" density="dense" href={notEnteredRosterHref} chevron title={<>{overview.cancellationReview ? "승인 상태 중 미입장" : "확정자 중 미입장"}<small className={board.rowHint}>아직 입장하지 않음</small></>} trailing={<strong className={board.kpiValue}>{overview.confirmedNotEntered}<small>명</small></strong>} />
           </div>
           {overview.participantsAvailable && overview.checksAvailable ? (
@@ -1490,12 +1490,11 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             })}
           </ul>
         ) : (
-          <ConsoleEmptyState
-            title="아직 출입 기록이 없습니다"
-            description={overview.canManageEvent
-              ? "입장 관리에서 입장을 받으면 여기에 표시됩니다."
-              : "담당 데스크에서 입장 기록이 생기면 여기에 표시됩니다."}
-          />
+          <p className={styles.recentEmptyLine}>
+            {overview.canManageEvent
+              ? "아직 출입 기록이 없습니다. 입장 관리에서 입장을 받으면 여기에 표시됩니다."
+              : "아직 출입 기록이 없습니다. 담당 데스크에서 입장 기록이 생기면 여기에 표시됩니다."}
+          </p>
         )}
       </ConsoleSection>
       )}
