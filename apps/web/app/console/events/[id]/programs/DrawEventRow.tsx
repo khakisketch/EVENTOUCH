@@ -29,7 +29,7 @@ export default function DrawEventRow({ event, eventId, featureOn, closeHref }: {
   const rewardsHref = `${base}/rewards`;
   const id = `event-row-${event.key.replace(/[^A-Za-z0-9_-]/gu, "-")}`;
   return (
-    <li className={styles.moduleCard} data-status={event.status} data-kind={event.kind} data-feature-off={featureOn ? undefined : "true"}>
+    <li className={styles.moduleCard} data-status={event.status} data-kind={event.kind} data-feature-off={featureOn ? undefined : "true"} data-stage-link="true">
       <details className={styles.moduleDetails}>
         <summary className={styles.moduleSummary}>
           <ProgramTypeIcon type={event.icon} state={state} />
@@ -63,6 +63,7 @@ export default function DrawEventRow({ event, eventId, featureOn, closeHref }: {
           </div>
         </div>
       </details>
+      <ProductLink variant="ghost" className={`${styles.rowAction} ${styles.rowActionQuiet}`} href={stageHref} aria-describedby={id}>당일 무대 열기 →</ProductLink>
     </li>
   );
 }

@@ -100,13 +100,13 @@ test('shared section header pairs title and action on one grid row', () => {
   assert.doesNotMatch(css, /@media\s*\(max-width:\s*420px\)\s*\{\s*\.sectionHead/su);
 });
 
-test('shared page header aligns title and action while retaining context, metadata and mobile wrapping', () => {
+test('shared page header aligns title and action while retaining metadata and mobile wrapping', () => {
   const css = read('app/console/console-ui/console-ui.module.css');
   assert.equal(cssDeclarations(css, '.pageIdentity h1')['font-size'], '30px');
   assert.equal(cssDeclarations(css, '.pageIdentity h1', '(max-width: 768px)')['font-size'], '26px');
   assert.equal(cssDeclarations(css, '.pageTitleRow').display, 'contents');
-  assert.equal(cssDeclarations(css, '.pageHeader')['grid-template-areas'], '"back back" "context context" "title actions" "meta meta" "badges badges"');
-  assert.equal(cssDeclarations(css, '.pageContext')['grid-area'], 'context');
+  assert.equal(cssDeclarations(css, '.pageHeader')['grid-template-areas'], '"back back" "title actions" "meta meta" "badges badges"');
+  assert.doesNotMatch(css, /\.pageContext|\.contextLink|"context"/u, 'no breadcrumb row or grid area');
   assert.equal(cssDeclarations(css, '.pageSubline')['grid-area'], 'meta');
   assert.equal(cssDeclarations(css, '.pageBadges')['grid-area'], 'badges');
   assert.equal(cssDeclarations(css, '.pageMeta')['overflow-wrap'], 'anywhere');
@@ -118,8 +118,8 @@ test('shared page header aligns title and action while retaining context, metada
   assert.match(css, /\.pageActions\s*>\s*\*\s*\{[^}]*flex:\s*0\s+1\s+auto/su);
   assert.doesNotMatch(css, /\.pageActions\s*>\s*\*\s*\{[^}]*flex:\s*1\s+1\s+140px/su);
   // Two or more actions keep the full-width pair row instead of cramping H1.
-  for (const selector of ['.pageHeader:has(.pageActions > :nth-child(2))', '.pageHeader:has(.pageActions > :global(.console-header-group))']) {
-    assert.equal(cssDeclarations(css, selector, '(max-width: 768px)')['grid-template-areas'], '"back" "context" "title" "meta" "badges" "actions"');
+  for (const selector of ['.pageHeader:has(.pageActions > :nth-child(2))']) {
+    assert.equal(cssDeclarations(css, selector, '(max-width: 768px)')['grid-template-areas'], '"back" "title" "meta" "badges" "actions"');
     assert.equal(cssDeclarations(css, selector + ' .pageActions', '(max-width: 768px)')['justify-content'], 'flex-start');
   }
   // The new title-row wrapper preserves the existing shared actions API.

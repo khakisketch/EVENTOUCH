@@ -262,7 +262,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
       ? state.fields.map((field) => field.id === draft.id ? edited : field)
       : [...state.fields, edited];
   })();
-  return <ConsolePage pageId="settings" title="신청 항목" parentContext={{ href: `/console/events/${encodeURIComponent(eventId)}/settings#settings-intake`, label: "행사 설정 · 참가 접수" }} eventId={eventId} eventName={state.name} headerActions={<ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-intake`}>참가 접수로</ProductLink>} feedback={<>
+  return <ConsolePage pageId="settings" title="신청 항목" eventId={eventId} eventName={state.name} headerActions={<ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-intake`}>참가 접수로</ProductLink>} feedback={<>
     {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
     {error && !pending ? <ConsoleFeedback kind="error">{error}</ConsoleFeedback> : null}
     {!writable ? <ConsoleFeedback kind="warning">{state.archived ? "보관된 행사는 읽기 전용입니다." : "신청 항목을 바꾸려면 참가자 쓰기 권한이 필요합니다."}</ConsoleFeedback> : null}

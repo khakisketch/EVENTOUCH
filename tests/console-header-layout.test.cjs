@@ -34,28 +34,36 @@ const render = (props) => renderToStaticMarkup(React.createElement(Header, props
 test('page title and page-level action share a dedicated composition row', () => {
   const html = render({
     title: '행사',
-    context: React.createElement('a', { href: '/console' }, '행사 / 합성 행사'),
+    eventName: '합성 행사',
     actions: React.createElement('button', { type: 'button' }, '새 행사 만들기'),
   });
   const row = /<div class="pageTitleRow">([\s\S]*?)<\/div>/.exec(html);
   assert.ok(row, 'the title/action row is a real shared layout region');
   assert.match(row[1], /<h1\b[^>]*>행사<\/h1>/);
   assert.match(row[1], /<button type="button">새 행사 만들기<\/button>/);
-  assert.doesNotMatch(row[1], /행사 \/ 합성 행사/, 'breadcrumb does not consume title/action alignment');
+  assert.doesNotMatch(row[1], /합성 행사/, 'event name never consumes title/action alignment');
 });
 
-test('header preserves context, metadata, state and action semantics', () => {
+test('header keeps the phone-only event name, metadata, state and action semantics', () => {
   const html = render({
     title: '참가자 명단',
-    context: React.createElement('a', { href: '/console/events/synthetic' }, '행사 / 합성 검증 행사'),
+    eventName: '합성 검증 행사',
     meta: '2026.11.10 · 09:00–17:00',
     badges: React.createElement('span', null, '접수 중'),
     actions: React.createElement('button', { type: 'button', disabled: true, 'aria-label': '최신 내용 확인' }, '새로고침'),
   });
   assert.equal((html.match(/<h1\b/g) || []).length, 1);
-  assert.match(html, /href="\/console\/events\/synthetic"/);
-  for (const text of ['행사 / 합성 검증 행사', '참가자 명단', '2026.11.10 · 09:00–17:00', '접수 중']) assert.ok(html.includes(text));
+  assert.doesNotMatch(html, /<a\b/, 'no breadcrumb link: the rail owns event navigation');
+  assert.doesNotMatch(html, /행사 \//, 'no 행사 / breadcrumb row');
+  assert.match(html, /<span class="pageEventName">합성 검증 행사 · <\/span>2026\.11\.10 · 09:00–17:00/, 'plain event name leads the meta line (phones)');
+  for (const text of ['참가자 명단', '2026.11.10 · 09:00–17:00', '접수 중']) assert.ok(html.includes(text));
   assert.match(html, /<button type="button" disabled="" aria-label="최신 내용 확인">/);
+});
+
+test('an event name without meta still renders a phone-only line', () => {
+  const html = render({ title: '행사', eventName: '합성 검증 행사' });
+  assert.match(html, /class="pageSubline" data-name-only="true"/);
+  assert.match(html, /<span class="pageEventName">합성 검증 행사<\/span>/);
 });
 
 test('a header without actions does not manufacture an empty actions region', () => {

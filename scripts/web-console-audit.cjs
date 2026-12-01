@@ -60,7 +60,7 @@ const SCREENS = [
   { key: 'participants', path: '/console/events/:id/participants', title: '참가자 명단', scope: 'event', marker: { css: 'input[placeholder*="이름·소속·연락처 검색"]' } },
   { key: 'import', path: '/console/events/:id/participants/import', title: '명단 가져오기', scope: 'event', marker: { css: '#participant-import-file-heading' } },
   { key: 'messages', path: '/console/events/:id/messages', title: '메시지 발송', scope: 'event', marker: { css: '#history-heading' } },
-  { key: 'operations', path: '/console/events/:id/operations?setup=1', title: '입장 관리', scope: 'event', marker: { css: '#ops-board, #ops-desks' } }, // 진행 중에는 데스크 보드가, 그 밖에는 1단계가 먼저 보인다
+  { key: 'operations', path: '/console/events/:id/operations?setup=1', title: '출입 관리', scope: 'event', marker: { css: '#ops-board, #ops-desks' } }, // 진행 중에는 데스크 보드가, 그 밖에는 1단계가 먼저 보인다
   { key: 'live', path: '/console/events/:id/live', title: '현장 모드', scope: 'event', marker: { css: '[data-live-room]' } },
   { key: 'programs', path: '/console/events/:id/programs', title: '참여 이벤트', scope: 'event', marker: { role: 'button', name: '이벤트 만들기' } },
   { key: 'draws', path: '/console/events/:id/draws', title: '추첨·투표', scope: 'event', marker: { css: 'section[aria-label="무대"]' } },
@@ -315,7 +315,7 @@ async function waitForMarker(page, marker, timeout = 15000) {
 }
 
 // The shared frame contract: exactly one H1 with the registry title, the
-// compact event context only on event scope, and one real loaded marker —
+// the phone-only event name on event scope (no breadcrumb), and one real loaded marker —
 // ConsolePage renders the same shell for error states, so the H1 alone
 // cannot prove the screen loaded.
 async function assertConsoleScreen(page, screen, eventId, eventName) {
@@ -340,12 +340,30 @@ async function assertConsoleScreen(page, screen, eventId, eventName) {
   if (await page.getByRole('link', { name: '← 운영 현황' }).count()) {
     throw new Error(`${screen.key}: legacy back row is present`);
   }
-  const contextCount = await page.getByRole('link', { name: `행사 / ${eventName}` }).count();
-  if (screen.scope === 'event' && contextCount !== 1) {
-    throw new Error(`${screen.key}: missing compact event context for ${JSON.stringify(eventName)}`);
+  // 2026-12-01: the 행사 / {name} breadcrumb is gone everywhere. Wide screens read the event in the rail;
+  // phones (rail collapsed) keep the plain, non-link event name in front of the meta line.
+  const breadcrumbCount = await page.getByRole('link', { name: `행사 / ${eventName}` }).count();
+  if (breadcrumbCount !== 0) {
+    throw new Error(`${screen.key}: the 행사 / event breadcrumb link must not render`);
   }
-  if (screen.scope === 'organization' && contextCount !== 0) {
-    throw new Error(`${screen.key}: organization page must not render an event context`);
+  const phoneName = page.locator('main [class*="pageEventName"]');
+  const phoneNameCount = await phoneName.count();
+  if (screen.scope === 'event') {
+    if (phoneNameCount !== 1) throw new Error(`${screen.key}: expected one phone event-name span, found ${phoneNameCount}`);
+    const nameVisible = await phoneName.first().isVisible();
+    const phone = (page.viewportSize()?.width ?? 1280) <= 768;
+    if (nameVisible !== phone) {
+      throw new Error(`${screen.key}: event name should be ${phone ? 'visible on phones' : 'hidden on wide screens'}`);
+    }
+    if (phone && !(await phoneName.first().innerText()).includes(eventName)) {
+      throw new Error(`${screen.key}: phone event name does not show ${JSON.stringify(eventName)}`);
+    }
+    if (await phoneName.first().evaluate((node) => Boolean(node.closest('a')))) {
+      throw new Error(`${screen.key}: phone event name must be plain text, not a link`);
+    }
+  }
+  if (screen.scope === 'organization' && phoneNameCount !== 0) {
+    throw new Error(`${screen.key}: organization page must not render an event name line`);
   }
   for (const text of ERROR_TEXT) {
     if (await page.getByText(text, { exact: false }).count()) {
@@ -819,8 +837,8 @@ async function main() {
             return { checked: nodes.length, broken };
           });
           if (!wrap.checked || wrap.broken.length) throw new Error(`Korean draw premise breaks inside words: ${JSON.stringify(wrap)}`);
-          // The group filter lives in the 추첨 프로그램 만들기 dialog now.
-          await page.getByRole('button', { name: '추첨 프로그램 만들기', exact: true }).first().click();
+          // The group filter lives in the 추첨 프로그램 만들기 dialog, which 참여 이벤트 opens through /draws?new=program (2026-12-01: no header button).
+          await page.goto(`${baseUrl}${screenPath(SCREENS.find((screen) => screen.key === 'draws'), eventId)}?new=program`, { waitUntil: 'networkidle' });
           const input = page.locator('#draw-groups-input');
           await input.fill('알파 운영팀');
           await input.press('Enter');
@@ -1881,10 +1899,9 @@ async function main() {
       try {
         await page.goto(`${baseUrl}/console/events/${eventId}/programs`, { waitUntil: 'networkidle', timeout: 30000 });
         await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'programs'), eventId, eventName);
-        // Stage draws live on 추첨·투표; the content list ends with one link there.
-        // Reopened 2026-11-26: the link uses the menu name 추첨·투표.
-        const link = page.getByRole('link', { name: '추첨·투표 (무대 운영·룰렛)', exact: true });
-        if (!await link.count() || !(await link.getAttribute('href')).endsWith('/draws')) {
+        // Stage draws run on 추첨·투표; every draw-type row carries a quiet link there (2026-12-01, replaces the list-end link).
+        const link = page.getByRole('link', { name: '당일 무대 열기 →', exact: true }).first();
+        if (!await link.count() || !(await link.getAttribute('href')).includes('/draws')) {
           throw new Error('programs list does not link to the draws screen');
         }
         await saveShot(page, 'programs/draw-link.png');

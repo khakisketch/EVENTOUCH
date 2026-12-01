@@ -419,6 +419,11 @@
 .drawHint a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-weight: var(--fw-heavy); text-decoration: underline; text-underline-offset: 3px; }
 .emptyInfo .drawHint { margin: 0; }
 
+/* Nothing to run yet: the one way in is 참여 이벤트, so the empty state names it and links there once. */
+.noStages { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s4); margin-top: var(--s5); padding: var(--s5); border: 1px dashed var(--line-strong); border-radius: var(--r-card); word-break: keep-all; }
+.noStages b { color: var(--ink); font-weight: var(--fw-heavy); }
+.noStages p { margin: var(--s1) 0 0; color: var(--muted); font-size: var(--text-sm); line-height: var(--lh-body); }
+
 /* ---- empty stage: a dashed empty phone, and the tool's one next step beside it ---- */
 .emptyPhone {
   position: relative;

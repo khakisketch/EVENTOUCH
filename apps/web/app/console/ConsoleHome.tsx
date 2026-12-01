@@ -739,20 +739,6 @@ export default function ConsoleHome() {
   return (
     <ConsolePage
       pageId="events"
-      headerActions={
-        canCreate === false ? (
-          <p className={styles.createDenied} role="note">조직 소유자만 새 행사를 만들 수 있습니다.</p>
-        ) : (
-          <ProductButton
-            type="button"
-            className={`button button-primary ${styles.createTrigger}`}
-            onClick={() => setCreateOpen(true)}
-            icon={<PlusIcon />}
-          >
-            새 행사 만들기
-          </ProductButton>
-        )
-      }
       feedback={refreshError || receiptNotice ? <>
         {refreshError ? <ConsoleFeedback kind="error">{refreshError} 이전 목록은 유지됩니다. <ProductButton variant="ghost" type="button" onClick={() => setReloadTick((tick) => tick + 1)}>다시 불러오기</ProductButton></ConsoleFeedback> : null}
         {receiptNotice ? <ConsoleFeedback kind="success">{receiptNotice}</ConsoleFeedback> : null}
@@ -815,6 +801,18 @@ export default function ConsoleHome() {
                 <span aria-hidden="true">승인 대기만 <b>{pendingQueueCount}</b></span>
               </label>
               {viewSwitch}
+              {canCreate === false ? (
+                <p className={styles.createDenied} role="note">조직 소유자만 새 행사를 만들 수 있습니다.</p>
+              ) : (
+                <ProductButton
+                  type="button"
+                  className={`button button-primary ${styles.createTrigger}`}
+                  onClick={() => setCreateOpen(true)}
+                  icon={<PlusIcon />}
+                >
+                  새 행사 만들기
+                </ProductButton>
+              )}
             </div>
           }
         />

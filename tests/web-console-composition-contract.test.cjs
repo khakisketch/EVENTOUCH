@@ -102,24 +102,39 @@ test('console layout primitives expose stable, hook-free composition', () => {
   };
   // Actions now belong beside the title, not after metadata in source order.
   assert.deepEqual(renderedChildren(region('pageIdentity')).map((node) => classExpression(node, tree)), [
-    'styles.backLink', 'styles.pageContext', 'styles.pageTitleRow', 'styles.pageSubline', 'styles.pageBadges',
+    'styles.backLink', 'styles.pageTitleRow', 'styles.pageSubline', 'styles.pageBadges',
   ]);
   const titleRow = renderedChildren(region('pageTitleRow'));
-  assert.equal(titleRow[0].openingElement.tagName.getText(tree), 'Heading');
-  assert.equal(jsxAttribute(titleRow[0].openingElement, 'level')?.initializer?.getText(tree), '{1}');
-  assert.equal(titleRow[0].getText(tree), '<Heading level={1}>{title}</Heading>');
+  // 2026-12-01: an optional titleAddon (the 참가자 화면 publish chip) rides in a group with the heading,
+  // so the heading and its chip share one flex cell; without an addon the heading is rendered alone.
+  const titleGroup = region('pageTitleGroup').children.filter((child) => ts.isJsxElement(child));
+  assert.equal(classExpression(titleRow[0], tree), 'styles.pageTitleGroup');
+  assert.equal(titleGroup[0].openingElement.tagName.getText(tree), 'Heading');
+  assert.equal(jsxAttribute(titleGroup[0].openingElement, 'level')?.initializer?.getText(tree), '{1}');
+  assert.equal(titleGroup[0].getText(tree), '<Heading level={1}>{title}</Heading>');
+  assert.match(header, /\) : <Heading level=\{1\}>\{title\}<\/Heading>\}/, 'no addon: the heading stays alone in the row');
   assert.equal(classExpression(titleRow[1], tree), 'styles.pageActions');
-  assert.equal(titleRow.length, 2, 'only the title and its optional actions share the alignment row');
+  assert.equal(titleRow.length, 2, 'only the title (with its optional chip) and its optional actions share the alignment row');
   assert.deepEqual(renderedChildren(region('pageSubline')).map((node) => classExpression(node, tree)), ['styles.pageMeta']);
-  for (const [prop, name] of [['context', 'pageContext'], ['meta', 'pageSubline'], ['badges', 'pageBadges'], ['actions', 'pageActions']]) {
+  for (const [prop, name] of [['badges', 'pageBadges'], ['actions', 'pageActions']]) {
     const conditional = region(name).parent;
     assert.ok(ts.isConditionalExpression(conditional), name + ' stays optional');
     assert.equal(conditional.condition.getText(tree), prop, name + ' renders when its own slot is populated');
     assert.equal(conditional.whenFalse.kind, ts.SyntaxKind.NullKeyword, name + ' leaves no empty region');
-    const content = region(prop === 'meta' ? 'pageMeta' : name);
+    const content = region(name);
     const expressions = content.children.filter(ts.isJsxExpression).map((child) => child.expression.getText(tree));
     assert.deepEqual(expressions, [prop], name + ' renders the actual supplied slot content');
   }
+  // The meta line also carries the phone-only event name, so it renders for either slot and leaves nothing otherwise.
+  const subline = region('pageSubline').parent.parent; // JsxElement -> ParenthesizedExpression -> ConditionalExpression
+  assert.ok(ts.isConditionalExpression(subline), 'pageSubline stays optional');
+  assert.equal(subline.condition.getText(tree), 'meta || eventName');
+  assert.equal(subline.whenFalse.kind, ts.SyntaxKind.NullKeyword, 'pageSubline leaves no empty region');
+  const metaExpressions = region('pageMeta').children.filter(ts.isJsxExpression).map((child) => child.expression.getText(tree));
+  assert.equal(metaExpressions.length, 2, 'the meta paragraph holds the event name and the supplied meta only');
+  assert.match(metaExpressions[0], /^eventName \? <span className=\{styles\.pageEventName\}>/, 'the event name is plain text, not a link');
+  assert.equal(metaExpressions[1], 'meta', 'pageMeta renders the actual supplied slot content');
+  assert.doesNotMatch(header, /pageContext|context\b/, 'the header has no breadcrumb slot; only the optional back link renders a Link');
 
   assert.match(section, /<Section variant="transparent" padding=\{0\} className=\{classNames\} role="region" aria-labelledby=\{headingId\} data-workspace-section=\{headingId\}>/);
   assert.match(section, /<Heading level=\{2\} className=\{styles\.sectionTitle\} id=\{headingId\}>\{title\}<\/Heading>/);
@@ -162,10 +177,10 @@ test('all seventeen menus use the registry-owned page frame, not individual titl
   }
 });
 
-test('event context is centralized while domain actions retain their meaning and hierarchy', () => {
+test('event identity is centralized while domain actions retain their meaning and hierarchy', () => {
   const frame = read('app/console/console-ui/ConsolePage.tsx');
-  assert.match(frame, /consolePageHref\("overview", eventId\)/u);
-  assert.match(frame, /`행사 \/ \$\{trimmedName\}`/u);
+  assert.doesNotMatch(frame, /consolePageHref|contextLink|parentContext|행사 \//u, 'no breadcrumb row: the rail owns event navigation on wide screens');
+  assert.match(frame, /eventName=\{trimmedName\}/u, 'phones read the plain event name from the header');
   assert.match(frame, /title=\{title \?\? page\.title\}/u, 'nested tasks may name their title while other pages keep the registered title');
   assert.doesNotMatch(frame, /\bback=\{/u);
 
@@ -220,7 +235,7 @@ test('event workspaces keep factual meta and action-specific sections inside the
   // Field operations owns one page-level assignment action in the header: it is
   // the page's only primary while some place has no one on duty, a ghost after.
   assert.match(operations, /headerActions=\{\(\s*<ProductButton\s+id="ops-staff-assign"[\s\S]*?variant="ghost"/u);
-  // Reopened 2026-11-20: step 2 of 입장 관리 keeps the anchor and gains a status pill.
+  // Reopened 2026-11-20: step 2 of 출입 관리 keeps the anchor and gains a status pill.
   assert.match(operations, /headingId="ops-staff"\s+title="휴대폰 스태프 \(선택\)"/u, 'the staff anchor section stays');
   assert.match(operations, /className="button button-primary"[^>]*>[\s\S]*?초안 저장/u, 'map draft save remains a primary body action');
 });

@@ -116,10 +116,11 @@ test('reopened 2026-11-24: the review link works on the screen that is already o
   const hub = web('app/console/events/[id]/AttendeeScreenHub.tsx');
   // Same address means no navigation: the hub tells the open screen instead.
   assert.match(hub, /export const HUB_REVIEW_EVENT = "eventouch:attendee-hub-review";/);
-  assert.match(hub, /if \(!pending \|\| pending\.tab !== active\) return;\s*event\.preventDefault\(\);\s*window\.dispatchEvent\(new CustomEvent<HubReviewDetail>\(HUB_REVIEW_EVENT/);
-  assert.equal((hub.match(/onClick=\{reviewClick\}/g) || []).length, 2, 'the phone line and the desktop button both use it');
+  assert.match(hub, /function dispatchReview\(tab: ScreenTab, source\?: ContentSource, origin\?: HTMLElement \| null\) \{\s*window\.dispatchEvent\(new CustomEvent<HubReviewDetail>\(HUB_REVIEW_EVENT/);
+  assert.match(hub, /if \(here\) \{ event\.preventDefault\(\); dispatchReview\(status\.tab, status\.source, event\.currentTarget\); \}/, 'a popover link to the open tab dispatches instead of navigating');
+  assert.match(hub, /onClick=\{\(event\) => dispatchReview\(pending\.tab, pending\.source, event\.currentTarget\)\}/, 'the header review on the tab that holds the item dispatches');
   // From another tab the text names the tab, so 참여 이벤트 never reads "nothing to review" beside "게시 전 1건".
-  assert.match(hub, /\$\{pendingTab\.label\}에 게시 전 \$\{pending\.tabCount\}건/);
+  assert.match(hub, /\$\{target\?\.label\}에 게시 전 \$\{pending\.tabCount\}건/);
   const content = web('app/console/events/[id]/content/ContentWorkspace.tsx');
   assert.match(content, /window\.addEventListener\(HUB_REVIEW_EVENT, fromHub\)/);
   assert.match(content, /data-highlight=\{highlight \? "true" : undefined\}/);
@@ -127,6 +128,126 @@ test('reopened 2026-11-24: the review link works on the screen that is already o
   assert.match(theme, /window\.addEventListener\(HUB_REVIEW_EVENT, onHubReview\)/);
   const programs = web('app/console/events/[id]/programs/ProgramsWorkspace.tsx');
   assert.match(programs, /참가자가 올린 질문·사진·글 중 검토할 항목이 없습니다/, 'the moderation line speaks only for this tab');
+});
+
+// Reopened 2026-12-01 (owner picked option A of design-review/structure-pass-20261201.html): the publish
+// state is said once. One chip beside the title with a popover, one "게시 검토" at the header right,
+// 초안 저장 and 되돌리기 in the design header; the 게시 상태 bar, the 저장된 초안 card and the old pill are gone.
+test('reopened 2026-12-01: publish state is one chip beside the title and one 게시 검토 in the header', () => {
+  const hub = web('app/console/events/[id]/AttendeeScreenHub.tsx');
+  const css = web('app/console/events/[id]/attendee-screen-hub.module.css');
+  // The removed bar: no 게시 상태 group, no phone summary line, no orange review link, no tab dot.
+  assert.doesNotMatch(hub, /aria-label="게시 상태"|게시 상태 ·|styles\.status\b|styles\.review\b|styles\.summary\b|styles\.dot\b|게시 전 항목 있음/u);
+  assert.doesNotMatch(css, /\.status\s*\{|\.statusLabel|\.chips|\.review\b|\.summary\b|\.dot\s*\{/u);
+  // The chip is a real button with aria-expanded; the popover closes with Esc and gives focus back.
+  assert.match(hub, /export function AttendeeScreenStatus\(\)/);
+  assert.match(hub, /<button\s+ref=\{triggerRef\}\s+type="button"\s+className=\{styles\.statusChip\}\s+data-attendee-status-chip=""\s+aria-expanded=\{open\}\s+aria-controls=\{open \? popoverId : undefined\}/);
+  assert.match(hub, /event\.key === "Escape"[\s\S]*?setOpen\(false\);\s*triggerRef\.current\?\.focus\(\);/, 'Esc closes the popover and returns focus to the chip');
+  assert.match(hub, /document\.addEventListener\("pointerdown", onPointerDown, true\)/, 'a click outside closes it');
+  assert.match(hub, /게시 전 \$\{waiting\}건/);
+  assert.match(hub, /"게시됨"/);
+  assert.match(css, /\.statusChip\s*\{[^}]*min-height:\s*44px/s, 'the chip is a 44px target');
+  assert.match(css, /\.popoverLink\s*\{[^}]*min-height:\s*44px/s);
+  // The review button: same on every tab, never publishes by itself, only the design tab owns the orange.
+  assert.match(hub, /export function AttendeeScreenReview\(\{ own, primary = false \}/);
+  assert.match(hub, /const variant = primary \? "primary" : "ghost";/);
+  assert.doesNotMatch(hub, /\/commands|method: "(POST|PUT|PATCH|DELETE)"/u, 'read-only: no command from the hub');
+  // Tabs keep a count badge only.
+  assert.match(hub, /className=\{styles\.count\} role="img" aria-label=\{`게시 전 \$\{waiting\}건`\}/);
+  // Every workspace shows the chip beside the title and the review in its header; the provider wraps each screen.
+  for (const [dir, tab, workspace, primary] of [['page', 'design', 'ThemeWorkspace', true], ['content', 'content', 'ContentWorkspace', false], ['programs', 'programs', 'ProgramsWorkspace', false]]) {
+    const page = web(`app/console/events/[id]/${dir}/page.tsx`);
+    assert.match(page, new RegExp(`<AttendeeScreenProvider eventId=\\{id\\} active="${tab}">\\s*<${workspace} `), `${dir} is wrapped by the provider`);
+    const source = web(`app/console/events/[id]/${dir}/${workspace}.tsx`);
+    assert.match(source, /titleAddon=\{<AttendeeScreenStatus \/>\}/, `${workspace} puts the chip beside the title`);
+    assert.match(source, /<AttendeeScreenReview/, `${workspace} has the one 게시 검토`);
+    assert.equal(/<AttendeeScreenReview\s+primary/.test(source), primary, `${workspace}: only the design screen makes 게시 검토 the orange action`);
+  }
+  // The design header: ghost 초안 저장, ⋯ 되돌리기 menu, and the old save card, 되돌리기 block and pill are gone.
+  const theme = web('app/console/events/[id]/page/ThemeWorkspace.tsx');
+  assert.match(theme, /id="theme-save-draft" variant=\{dirty \? "secondary" : "ghost"\}/, 'save is secondary with unsaved changes, ghost otherwise: the one orange stays the 게시 검토');
+  assert.match(theme, /<AttendeeScreenMenu\s+label="되돌리기"/);
+  assert.doesNotMatch(theme, /page-recovery-heading|recoveryGroup|저장된 초안 → 편집 중|workflowHelp|disabledReason|saveBar/u);
+  assert.match(theme, /<div className="sr-only">\s*\{saveReason \? <p id="theme-save-reason">[\s\S]*?\{publishReason && !publishNeeds \? <p id="theme-publish-reason">/, 'the everyday reasons (nothing to save or publish) are screen-reader text; the one needed step is visible');
+  // 공지·안내: the editor carries its own 게시 검토, so the header one stands down while an editor is on screen.
+  const content = web('app/console/events/[id]/content/ContentWorkspace.tsx');
+  assert.match(content, /const editorOnScreen = noticeDialogOpen \|\| programDialogOpen \|\| activeTab === "venue";/);
+  assert.match(content, /const headerReview = !editorOnScreen && /);
+  // The existing server calls and receipts are untouched.
+  assert.match(theme, /command: "attendee\.page\.publish-reviewed"/);
+  assert.match(theme, /command: "attendee\.page\.save"/);
+});
+
+// Review fix 2026-12-01: focus never drops to <body> when a hub control unmounts, and the design header's
+// 게시 검토 stays truthful while the user has unsaved work.
+test('reopened 2026-12-01: a review request on the open screen always leaves focus on something', () => {
+  const hub = web('app/console/events/[id]/AttendeeScreenHub.tsx');
+  // The fallback chain: waiting row, 장소 form heading, enabled 게시 검토, save region, then the chip itself.
+  assert.match(hub, /REVIEW_FOCUS_TARGETS = \['\[data-highlight="true"\]', "#content-venue-heading", "#theme-publish-review", "#theme-save", "\[data-attendee-status-chip\]"\]/);
+  assert.match(hub, /window\.requestAnimationFrame\(\(\) => window\.requestAnimationFrame\(\(\) => \{[\s\S]*?active !== document\.body && active !== origin && active\.isConnected\) return;/, 'a screen that already moved focus keeps it');
+  assert.match(hub, /target\.matches\(":disabled"\)\) continue;[\s\S]*?target\.focus\(\{ preventScroll: true \}\);\s*if \(document\.activeElement === target\) return;/, 'a disabled or unfocusable candidate is skipped');
+  assert.match(hub, /data-attendee-status-chip=""/);
+  const theme = web('app/console/events/[id]/page/ThemeWorkspace.tsx');
+  assert.match(theme, /review && !review\.matches\(":disabled"\) \? review : document\.getElementById\("theme-save"\)/, 'a disabled 게시 검토 cannot take the focus, so the save region does');
+  const content = web('app/console/events/[id]/content/ContentWorkspace.tsx');
+  assert.match(content, /row\?\.focus\(\{ preventScroll: true \}\);/, 'the waiting row takes focus');
+  assert.match(content, /data-highlight=\{highlight \? "true" : undefined\} tabIndex=\{highlight \? -1 : undefined\}/, 'the waiting row can take it');
+  assert.match(content, /<h3 className=\{styles\.groupTitle\} id="content-venue-heading" tabIndex=\{-1\}>장소 기본<\/h3>/, 'the 장소 form heading catches focus when the header review stands down');
+});
+
+test('reopened 2026-12-01: the header review follows permissions and leaves no empty actions slot', () => {
+  const content = web('app/console/events/[id]/content/ContentWorkspace.tsx');
+  assert.match(content, /const headerReview = !editorOnScreen && \(activeTab === "program" \? canWritePrograms : canWritePage\) \? <AttendeeScreenReview \/> : null;/, 'no review button for someone who cannot write that tab');
+  assert.match(content, /headerActions=\{headerReview \|\| headerAdd \? <>\{headerReview\}\{headerAdd\}<\/> : undefined\}/, 'no empty fragment, so no empty actions div');
+  const programs = web('app/console/events/[id]/programs/ProgramsWorkspace.tsx');
+  assert.match(programs, /\{state\.canManage \? <AttendeeScreenReview \/> : null\}/);
+  const row = web('app/console/events/[id]/programs/DrawEventRow.tsx');
+  assert.match(row, /href=\{stageHref\} aria-describedby=\{id\}>당일 무대 열기 →/, 'each repeated stage link names its row');
+});
+
+test('reopened 2026-12-01: the design header never says "nothing to publish" while there is local work, and says the one needed step', () => {
+  const theme = web('app/console/events/[id]/page/ThemeWorkspace.tsx');
+  assert.match(theme, /own=\{alreadyPublished && !dirty && !upload \? undefined : \{/, 'unsaved changes or an upload keep the design screen\'s own button');
+  assert.match(theme, /alreadyPublished && !dirty && !upload \? "게시된 내용과 같아 게시할 변경이 없습니다\."/, 'the "same as published" reason is only given with no local work');
+  assert.match(theme, /const publishDescribedBy = canPublish \? undefined : publishReason \? "theme-publish-reason" : dirty \|\| uploadBlocked \? \(uploadBlocked \? "theme-upload-help" : "theme-publish-help"\)/);
+  // The one action-needed reason is a visible muted line in the feedback slot (not only sr-only or a title).
+  assert.match(theme, /\{publishNeeds \? <p id=\{publishNeeds\.id\} className=\{styles\.help\}>\{publishNeeds\.text\}<\/p> : null\}/);
+  assert.match(theme, /const publishNeeds = publishReason && \(state\.archived \|\| conflict\) \? \{ id: "theme-publish-reason", text: `게시 검토: \$\{publishReason\}` \}\s*: publishNeedsSave \? \{ id: "theme-publish-help", text: "게시 검토: 저장한 초안에만 쓸 수 있습니다\. 먼저 초안을 저장하세요\." \}/);
+  const feedbackAt = theme.indexOf('feedback={');
+  assert.ok(theme.indexOf('publishNeeds ?', feedbackAt) > feedbackAt && theme.indexOf('publishNeeds ?', feedbackAt) < theme.indexOf('>\n      {loadPublishedPending', feedbackAt), 'the line sits in the page feedback slot under the header');
+  assert.doesNotMatch(theme, /id="theme-publish-help"/, 'the help id exists only once, on the visible line');
+});
+
+// The 되돌리기 ⋯ menu follows the WAI-ARIA menu-button pattern, tested at the same strictness as the chip.
+test('reopened 2026-12-01: the header ⋯ menu is a keyboard-complete menu button', () => {
+  const hub = web('app/console/events/[id]/AttendeeScreenHub.tsx');
+  const menu = hub.slice(hub.indexOf('export function AttendeeScreenMenu'));
+  const css = web('app/console/events/[id]/attendee-screen-hub.module.css');
+  // Roles and state.
+  assert.match(menu, /aria-haspopup="menu" aria-expanded=\{open\}\s*aria-controls=\{open \? menuId : undefined\}/);
+  assert.match(menu, /role="menu" aria-labelledby=\{triggerId\}/);
+  assert.match(menu, /role="menuitem" tabIndex=\{-1\}/, 'items are roving-focus targets, not tab stops');
+  // Closed trigger: ArrowDown/ArrowUp open on the first/last enabled item.
+  assert.match(menu, /\(event\.key === "ArrowDown" \|\| event\.key === "ArrowUp"\) && event\.target === triggerRef\.current[\s\S]*?startAtRef\.current = event\.key === "ArrowUp" \? "last" : "first";\s*setOpen\(true\);/);
+  assert.match(menu, /list\[startAtRef\.current === "last" \? list\.length - 1 : 0\] \?\? menuRef\.current\)\?\.focus\(\)/, 'opening moves focus into the menu');
+  // Open menu: Arrow/Home/End among enabled items only, wrapping.
+  assert.match(menu, /\[role="menuitem"\]:not\(:disabled\)/);
+  assert.match(menu, /\["ArrowDown", "ArrowUp", "Home", "End"\]\.includes\(event\.key\)/);
+  assert.match(menu, /event\.key === "ArrowDown"\) next = current < 0 \? 0 : \(current \+ 1\) % list\.length;/);
+  assert.match(menu, /event\.key === "ArrowUp"\) next = current <= 0 \? list\.length - 1 : current - 1;/);
+  assert.match(menu, /event\.key === "End"\) next = list\.length - 1;/);
+  // Esc returns focus to the trigger; Tab closes; an outside pointer closes.
+  assert.match(menu, /event\.key === "Escape"\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*close\(true\);/);
+  assert.match(menu, /event\.key === "Tab"\) \{ close\(true\); return; \}/);
+  assert.match(menu, /document\.addEventListener\("pointerdown", onPointerDown, true\)/);
+  assert.match(menu, /if \(restoreFocus\) triggerRef\.current\?\.focus\(\);/);
+  // Choosing an item closes the menu (focus back on the trigger) before running it; a click on the trigger toggles.
+  assert.match(menu, /onClick=\{\(\) => \{\s*close\(true\);\s*item\.onSelect\(\);/);
+  assert.match(menu, /if \(open\) \{ close\(true\); return; \}/);
+  // A menu with nothing to do is not offered.
+  assert.match(menu, /const allDisabled = items\.every\(\(item\) => item\.disabled\);/);
+  assert.match(menu, /endContent=\{<MoreIcon \/>\} disabled=\{allDisabled\}/);
+  assert.match(css, /\.menuItem\s*\{[^}]*min-height:\s*44px/s, 'items are 44px targets');
 });
 
 test('reopened 2026-11-24: the editor says what is true about reaching attendees; a status says why an item is not live', () => {

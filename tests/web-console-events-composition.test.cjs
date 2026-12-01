@@ -99,8 +99,10 @@ test("the countdown stays quiet text; only today and tomorrow are emphasised", (
 });
 
 test("create stays the lone page-level action; view switch and calendar are kept", () => {
-  assert.match(home, /headerActions=\{[\s\S]*?setCreateOpen\(true\)[\s\S]*?새 행사 만들기/u);
-  assert.equal((home.match(/headerActions=/g) || []).length, 1);
+  // Reopened 2026-12-01 (owner: 머리 줄이 불필요하다): the page title row is quiet, so creation sits at the end of the one toolbar row.
+  assert.equal((home.match(/headerActions=/g) || []).length, 0, 'no page header row on the events list');
+  assert.match(home, /\{viewSwitch\}[\s\S]*?setCreateOpen\(true\)[\s\S]*?새 행사 만들기/u, 'creation follows the view switch in the toolbar');
+  assert.equal((home.match(/setCreateOpen\(true\)/g) || []).length, 2, 'two creation entries: the toolbar button and the empty-directory action');
   assert.match(home, /className=\{`button button-primary \$\{styles\.createTrigger\}`\}/u);
   assert.match(home, /aria-pressed=\{view === "calendar"\}/u);
   assert.match(home, /aria-pressed=\{view === "cards"\}/u);

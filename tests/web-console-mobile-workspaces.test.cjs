@@ -100,7 +100,8 @@ test('mobile-workspaces: attendee page editor wraps without squishing Korean', (
   assert.doesNotMatch(css, /\.previewHeader|\.liveMark|\.statePill/u, 'dead preview-header and bespoke pill rules are removed');
   assert.match(css, /\.conflictPanel \.panelTitle, \.conflictPanel p \{[^}]*word-break:\s*keep-all/su, 'conflict copy keeps Korean syllables whole');
   assert.match(css, /@media \(max-width: 680px\)[\s\S]*\.conflictPanel \{ flex-direction: column; \}/u, 'conflict actions stack under the copy on phones');
-  assert.match(css, /\.saveBar \.versionSummary \{[^}]*flex-wrap:\s*nowrap/su, 'the save bar status stays one row');
+  // 2026-12-01 (option A): the save card is gone; its status row and button lane no longer exist.
+  assert.doesNotMatch(css, /\.saveBar|\.versionSummary|\.saveButtons/u, 'the retired save card styles are removed');
 });
 
 test('mobile-workspaces: analysis header folds refresh and stamp beside the KPIs', () => {

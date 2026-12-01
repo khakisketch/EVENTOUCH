@@ -25,11 +25,16 @@ test('the missing-contact warning shows in every verification mode and says who 
   assert.doesNotMatch(settings.slice(publishAt - 900, publishAt), /recoveryContact|isRecoveryBlocked/u, 'opening intake is not gated');
 });
 
-test('입장 관리 sits in the 당일 group, before 현장 모드', () => {
+test('출입 관리 sits in the 당일 group, before 추첨·투표 and 현장 모드', () => {
   const pages = Object.fromEntries(navigation.EVENT_HUBS.map((hub) => [hub.id, [...hub.pageIds]]));
   assert.deepEqual(pages.prepare, ['attendeePage', 'content', 'programs', 'settings']);
-  assert.deepEqual(pages.onsite, ['operations', 'live']);
+  assert.deepEqual(pages.onsite, ['operations', 'draws', 'live']);
   assert.equal(navigation.consoleHubForPage('operations').label, '당일');
+  // Reopened 2026-12-01: 추첨·투표 runs stages on the day, so it has its own rail item and lights itself.
+  assert.equal(navigation.consoleHubForPage('draws').label, '당일');
+  assert.equal(navigation.railPageFor('draws'), 'draws');
+  assert.ok(!navigation.RAIL_HIDDEN_PAGE_IDS.includes('draws'));
+  assert.equal(navigation.railPageFor('programs'), 'attendeePage');
 });
 
 test('menu search leads to 기간 분석 although it has no rail item', () => {
@@ -52,7 +57,9 @@ test('links and titles that name a console destination use its menu name', () =>
   assert.match(settings, /참가자 화면으로 이동/u);
   assert.doesNotMatch(settings, /참가자 페이지 편집/u);
   const programs = read('events/[id]/programs/ProgramsWorkspace.tsx');
-  assert.match(programs, />추첨·투표 \(무대 운영·룰렛\)<\/ProductLink>/u);
+  // Reopened 2026-12-01: the list's bottom link is gone; each draw-type row links to its day-of stage instead.
+  assert.doesNotMatch(programs, />추첨·투표 \(무대 운영·룰렛\)<\/ProductLink>/u);
+  assert.match(read('events/[id]/programs/DrawEventRow.tsx'), />당일 무대 열기 →<\/ProductLink>/u);
   assert.match(programs, />추첨·투표<\/ProductLink> 화면에서 관리합니다\./u);
   // 참여 진행 moved to 현장 모드; the way back goes there under its menu name.
   assert.match(programs, /label: fromOverview \? "운영 현황으로" : "현장 모드로"/u);

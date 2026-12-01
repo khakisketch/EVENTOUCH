@@ -40,7 +40,7 @@ test('허브: 링크가 여는 탭의 건수를 따로 알려, 약속한 건수�
   assert.deepEqual(firstPendingTab(statuses), { tab: 'design', count: 2, tabCount: 1 });
   const hub = read('console', 'events', '[id]', 'AttendeeScreenHub.tsx');
   assert.match(hub, /pending\.count > pending\.tabCount/);
-  assert.match(hub, /\$\{pendingTab\.label\} \$\{pending\.tabCount\}건부터 확인/);
+  assert.match(hub, /\$\{target\.label\} \$\{pending\.tabCount\}건부터 확인/);
 });
 
 test('허브: 더 새로운 읽기만 덮어쓰고, 새 읽기가 실패해도 이미 받은 좋은 결과를 버리지 않으며, 다른 행사에는 보이지 않는다', () => {
@@ -124,5 +124,5 @@ test('허브: 꺼진 기능의 남은 모듈·추첨은 "준비 중"으로 세�
   const venueOnly = attendeeScreenStatuses({ features: ['venue'] }, { ...published, notices: [], program: [], venue: { name: '홀', draft: { name: '새 홀' } } })[1];
   assert.equal(firstPendingTab([venueOnly]).source, 'venue');
   const hub = read('console', 'events', '[id]', 'AttendeeScreenHub.tsx');
-  assert.match(hub, /#content-\$\{\(\{ notice: "notices", program: "program", venue: "venue" \}\)\[pending\.source\]\}/);
+  assert.match(hub, /#content-\$\{\(\{ notice: "notices", program: "program", venue: "venue" \}\)\[source\]\}/);
 });

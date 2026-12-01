@@ -1,7 +1,6 @@
 import { VStack } from "@astryxdesign/core/VStack";
 import { Suspense, type ReactNode } from "react";
-import Link from "../../ui/ProductLink";
-import { CONSOLE_PAGES, consolePageHref, type ConsolePageId } from "../console-navigation";
+import { CONSOLE_PAGES, RAIL_HIDDEN_PAGE_IDS, type ConsolePageId } from "../console-navigation";
 import ConsolePageHeader from "./ConsolePageHeader";
 import styles from "./console-ui.module.css";
 import EventCloseReturn from "./EventCloseReturn";
@@ -11,7 +10,6 @@ type ConsolePageProps = {
   pageId: ConsolePageId;
   /** A nested task may keep its parent menu active while naming its own page. */
   title?: string;
-  parentContext?: { href: string; label: string };
   eventId?: string;
   eventName?: string;
   meta?: ReactNode;
@@ -19,6 +17,8 @@ type ConsolePageProps = {
   badges?: ReactNode;
   /** Page-level actions such as creation; contextual writes stay with their task. */
   headerActions?: ReactNode;
+  /** One small state control right beside the title. */
+  titleAddon?: ReactNode;
   /** A frame element that belongs under the title, e.g. the 참가자 화면 tab row. */
   afterHeader?: ReactNode;
   toolbar?: ReactNode;
@@ -35,25 +35,24 @@ type ConsolePageProps = {
 };
 
 /**
- * Shared menu-page frame: one title from the registry, one small event
- * context link, one body rhythm. Domain bodies differ inside; the chrome
- * around them does not.
+ * Shared menu-page frame: one title from the registry, one body rhythm.
+ * Domain bodies differ inside; the chrome around them does not.
  *
- * Event pages show `행사 / {eventName}` below the H1, linked to the event
- * overview. There is no repeated giant event H1 and no back row: the rail
- * already owns event navigation. Organization pages render no context row.
+ * Event pages render no breadcrumb row: on wide screens the rail already
+ * names the event and links to its overview. Phones collapse the rail, so
+ * the header keeps the plain event name in front of its meta line there.
  *
  * Hook-free: title and href resolution are pure registry lookups.
  */
 export default function ConsolePage({
   pageId,
   title,
-  parentContext,
   eventId,
   eventName,
   meta,
   badges,
   headerActions,
+  titleAddon,
   afterHeader,
   toolbar,
   feedback,
@@ -67,19 +66,10 @@ export default function ConsolePage({
   closeArchiveOpen,
 }: ConsolePageProps) {
   const page = CONSOLE_PAGES[pageId];
-  const overviewHref =
-    page.scope === "event" && eventId?.trim()
-      ? consolePageHref("overview", eventId)
-      : undefined;
-  const trimmedName = eventName?.trim();
-  const context = overviewHref ? (
-    <>
-      <Link className={styles.contextLink} href={overviewHref}>
-        {trimmedName ? `행사 / ${trimmedName}` : "행사"}
-      </Link>
-      {parentContext ? <> <span aria-hidden="true"> / </span> <Link className={styles.contextLink} href={parentContext.href}>{parentContext.label}</Link></> : null}
-    </>
-  ) : null;
+  // A page that is a rail item and keeps its registry title is named by the rail on wide screens: its title row and
+  // date line are hidden there (CSS), leaving only badges and actions. Nested pages and pages with a title chip keep theirs.
+  const railNamed = !title && !titleAddon && !RAIL_HIDDEN_PAGE_IDS.includes(pageId);
+  const trimmedName = page.scope === "event" && eventId?.trim() ? eventName?.trim() || undefined : undefined;
 
   const classNames = [styles.page, className].filter(Boolean).join(" ");
 
@@ -87,10 +77,12 @@ export default function ConsolePage({
     <VStack gap={5} className={classNames} data-console-page={pageId}>
       <ConsolePageHeader
         title={title ?? page.title}
-        context={context}
+        eventName={trimmedName}
         meta={meta}
         badges={badges}
         actions={headerActions}
+        titleAddon={titleAddon}
+        railNamed={railNamed}
       />
       {afterHeader ?? null}
       {eventId && ["settings", "participants", "programs", "draws", "messages"].includes(pageId) ? (

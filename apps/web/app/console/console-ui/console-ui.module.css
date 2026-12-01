@@ -1,7 +1,7 @@
 .pageHeader {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "back back" "context context" "title actions" "meta meta" "badges badges";
+  grid-template-areas: "back back" "title actions" "meta meta" "badges badges";
   align-items: center;
   column-gap: var(--s5);
   row-gap: 0;
@@ -11,13 +11,22 @@
 }
 .pageHeader:not(:has(.pageActions)) {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "back" "context" "title" "meta" "badges";
+  grid-template-areas: "back" "title" "meta" "badges";
 }
 .pageIdentity {
   min-width: 0;
   display: contents; }
 .pageTitleRow {
   display: contents;
+}
+.pageTitleGroup {
+  grid-area: title;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
 }
 .pageIdentity h1 {
   grid-area: title;
@@ -46,17 +55,6 @@
   background: var(--surface-muted);
 }
 
-/* Event link and optional parent link share one wrapping row, so a long name or a
-   long parent label wraps instead of clipping. (행사 바꾸기 moved to the menu, 2026-11-21.) */
-.pageContext {
-  grid-area: context;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--s3);
-  min-width: 0;
-  margin: 0 0 var(--s1);
-}
 .backLink {
   grid-area: back;
   display: inline-flex;
@@ -306,40 +304,23 @@
   width: 100%;
   max-width: var(--web-content-max);
   min-width: 0;
-  margin-inline: 0;
+  /* Beyond the cap the page sits in the middle of the work surface instead of leaving a one-sided gap. */
+  margin-inline: auto;
 }
 
-/* Name the task first; the event link and schedule share its context line. */
+/* Name the task first; the schedule sits on its own meta line. */
 
-.pageSubline .pageContext,
 .pageSubline .pageMeta {
   margin: 0;
   min-width: 0;
 }
 
-.pageSubline .contextLink { font-weight: 500; }
-
-.contextLink {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  margin-inline: calc(var(--s2) * -1);
-  padding-inline: var(--s2);
-  border: 0;
-  border-radius: var(--radius-medium);
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-  text-decoration: none;
-  text-underline-offset: 3px;
-  overflow-wrap: anywhere;
-}
-
-.contextLink:hover {
-  background: var(--surface-muted);
-  color: var(--ink);
-  text-decoration: none;
+/* Phones collapse the rail, so the plain event name leads the meta line there;
+   wide screens already read it in the rail. */
+.pageEventName { color: var(--ink); font-weight: 600; }
+@media (min-width: 769px) {
+  .pageEventName { display: none; }
+  .pageSubline[data-name-only] { display: none; }
 }
 
 /* ------------------------------------------------------------------
@@ -1029,7 +1010,7 @@
 /* ------------------------------------------------------------------
    Print: hide editing and navigation chrome, keep article content.
    Toolbars (filters/actions/selection), the section jump nav, form
-   action rows, the header context/action slots and per-record buttons
+   action rows, the header action slot and per-record buttons
    never print; mounted dialogs stay out of the way. Section bodies,
    tables, feedback, collections and empty states always print, so
    report article and export content survive. Report-specific scoping
@@ -1040,29 +1021,26 @@
  .page { gap: var(--s4); }
  .pageHeader { column-gap: var(--s3); padding-bottom: var(--s4); }
  .pageIdentity h1 { font-size: 26px; }
- .pageHeader:has(.pageActions > :nth-child(2)),
- .pageHeader:has(.pageActions > :global(.console-header-group)) {
+ .pageHeader:has(.pageActions > :nth-child(2)) {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "back" "context" "title" "meta" "badges" "actions";
+  grid-template-areas: "back" "title" "meta" "badges" "actions";
  }
- .pageHeader:has(.pageActions > :nth-child(2)) .pageActions,
- .pageHeader:has(.pageActions > :global(.console-header-group)) .pageActions {
+ .pageHeader:has(.pageActions > :nth-child(2)) .pageActions {
   justify-content: flex-start;
   margin-top: var(--s3);
  }
  /* A small status+refresh pair stays beside the title instead of dropping under it. */
  .pageHeader:has(.pageActions > :global(.console-header-inline)) {
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "back back" "context context" "title actions" "meta meta" "badges badges";
+  grid-template-areas: "back back" "title actions" "meta meta" "badges badges";
  }
  .pageHeader:has(.pageActions > :global(.console-header-inline)) .pageActions { justify-content: flex-end; margin-top: 0; }
- /* Overview: open/copy stay beside the title; the check time rides the badge row. */
+ /* Overview: the check time + refresh ride the badge row. */
  .pageHeader:has(.pageActions > :global(.console-header-updated)) {
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "back back" "context context" "title actions" "meta meta" "badges updated";
+  grid-template-areas: "back back" "title title" "meta meta" "badges updated";
  }
  .pageHeader:has(.pageActions > :global(.console-header-updated)) .pageActions { display: contents; }
- .pageHeader:has(.pageActions > :global(.console-header-updated)) .pageActions > :global(.console-header-group) { grid-area: actions; justify-self: end; }
  .pageHeader:has(.pageActions > :global(.console-header-updated)) .pageActions > :global(.console-header-updated) { grid-area: updated; justify-self: end; margin-top: var(--s3); }
  .sectionPanel { padding: var(--s4); }
 }
@@ -1072,7 +1050,7 @@
 @media (min-width: 769px) {
  .pageHeader:has(.pageActions > :global(.console-header-updated)) {
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "back back back" "context context context" "title title actions" "meta badges badges";
+  grid-template-areas: "back back back" "title title actions" "meta badges badges";
  }
  .pageHeader:has(.pageActions > :global(.console-header-updated)) .pageBadges { margin-top: var(--s2); }
 }
@@ -1081,7 +1059,6 @@
   .toolbar,
   .sectionNav,
   .formActions,
-  .pageContext,
   .pageActions,
   .sectionAction,
   .recordActions,
@@ -1171,9 +1148,6 @@
   padding: var(--s5); border-left: 1px solid var(--line); background: var(--paper);
 }
 .inspectorPanel > h2 { margin: 0 0 var(--s2); font-size: var(--h3); }
-@media (min-width: 769px) {
-  .contextLink { min-height: 44px; }
-}
 
 /* Entrances (2026-11-23). The drawer slides in from its own edge, the stage
    only fades (its content brings its own motion). Backward fill leaves no
@@ -1200,4 +1174,41 @@
   :global(.dialog).drawerPanel {
     animation-name: drawer-in-bottom;
   }
+}
+
+/* Reopened 2026-12-01 (owner: 불필요한 머리 영역): on wide screens the rail already names the page and the
+   event, so a rail-named page header shows no title row and no event-date line. The h1 stays for assistive tech.
+   What is left is one slim row of state badges (left) and actions (right); a header with neither disappears
+   (still readable by assistive tech). Phones keep the full header because the rail is collapsed there. */
+@media (min-width: 769px) {
+  .pageHeader[data-rail-named] h1 {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    border: 0;
+    white-space: nowrap;
+  }
+  .pageHeader[data-rail-named] .pageSubline { display: none; }
+  .pageHeader[data-rail-named]:not(:has(.pageActions, .pageBadges)) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    border: 0;
+  }
+  .pageHeader[data-rail-named]:has(.pageActions, .pageBadges) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "badges actions";
+    padding-bottom: var(--s3);
+  }
+  .pageHeader[data-rail-named]:has(.pageActions, .pageBadges) .pageBadges { margin-top: 0; }
 }

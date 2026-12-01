@@ -1,12 +1,9 @@
-/* 참가자 화면 허브: tab row and a read-only publish-state line above the three
-   attendee-screen workspaces (AttendeeScreenHub.tsx). Tokens only. */
+/* 참가자 화면 허브: the tab row, the one publish-state chip beside the title, its popover,
+   the header's ⋯ menu (AttendeeScreenHub.tsx). Tokens only. */
 
 .hub {
   display: grid;
   align-content: start;
-  /* Reserves the publish-state row before the read answers, so the tab row does not
-     jump when the line appears (reopened 2026-11-24). */
-  min-height: calc(var(--s7) + var(--s7));
   margin-bottom: var(--s4);
   border-bottom: 1px solid var(--line);
 }
@@ -65,80 +62,186 @@
 }
 
 .tab:focus-visible,
-.review:focus-visible {
+.statusChip:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
-.dot {
-  width: 8px;
-  height: 8px;
+/* A tab shows a count only while something on it waits for a publish (no dot). */
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding-inline: var(--s1);
   border-radius: var(--r-pill);
-  background: var(--brand);
+  background: var(--surface-accent-soft);
+  color: var(--brand-text);
+  font-size: var(--text-xs);
+  font-weight: var(--fw-strong);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
-.status {
-  display: flex;
-  flex-wrap: wrap;
+/* The chip beside the title. The button is the 44px target; the pill inside is the look. */
+.statusWrap {
+  display: inline-flex;
+}
+
+.statusChip {
+  display: inline-flex;
   align-items: center;
-  gap: var(--s2) var(--s3);
-  padding-block: var(--s2);
-  background: var(--surface-muted);
+  gap: var(--s1);
+  min-height: 44px;
+  padding: 0 var(--s1);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
 }
 
-.statusLabel {
+.chevron {
+  width: 7px;
+  height: 7px;
+  margin-right: var(--s1);
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform var(--exit) var(--ease-out);
+}
+
+.statusChip[aria-expanded="true"] .chevron {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+/* Anchored to the title group (position: relative in console-ui), so on a phone it keeps
+   inside the page gutters instead of hanging off the chip. */
+.popover {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + var(--s1));
+  left: 0;
+  display: grid;
+  gap: var(--s2);
+  width: min(360px, calc(100vw - var(--s6)));
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--paper);
+  box-shadow: var(--shadow-raised);
   color: var(--ink);
   font-size: var(--text-sm);
+}
+
+.popoverTitle {
+  margin: 0;
   font-weight: var(--fw-strong);
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
+.popoverList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.review {
+.popoverList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+}
+
+.popoverText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.popoverLink,
+.popoverHere {
+  flex: none;
+  font-weight: var(--fw-strong);
+}
+
+.popoverLink {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  margin-left: auto;
-  padding-inline: var(--s3);
-  border-radius: var(--r-ctl);
-  background: var(--action-primary-on-dark);
-  color: var(--action-primary-on-dark-ink);
-  font-size: var(--text-sm);
-  font-weight: var(--fw-strong);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.review:hover {
-  background: var(--brand-hover);
-  color: var(--on-brand-hover);
-}
-
-/* One-line publish summary: phones only. Wide screens keep the chips. */
-.summary {
-  display: none;
-  align-items: center;
-  min-height: 44px;
-  margin: 0;
-  padding-inline: var(--s3);
-  background: var(--surface-muted);
-  color: var(--ink);
-  font-size: var(--text-sm);
-  font-weight: var(--fw-strong);
-  text-decoration: none;
-}
-
-a.summary:hover {
+  padding-inline: var(--s2);
   color: var(--brand-text);
+  text-decoration: underline;
 }
 
-a.summary:focus-visible {
+.popoverLink:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: -3px;
+}
+
+.popoverHere {
+  color: var(--muted);
+}
+
+.popoverNote {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* The header's ⋯ menu (design tab: 되돌리기). */
+.menuWrap {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + var(--s1));
+  right: 0;
+  display: grid;
+  min-width: 220px;
+  padding: var(--s1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--paper);
+  box-shadow: var(--shadow-raised);
+}
+
+.menu:focus {
+  outline: none;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuItem:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+.menuItem:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+  background: var(--surface-muted);
+}
+
+.menuItem:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
 }
 
 @media (max-width: 640px) {
@@ -146,19 +249,12 @@ a.summary:focus-visible {
     display: none;
   }
 
-  .summary {
-    display: flex;
-  }
-
-  .status {
-    display: none;
-  }
-
   .tabs {
     gap: var(--s4);
   }
 
-  .review {
-    margin-left: 0;
+  .menu {
+    right: auto;
+    left: 0;
   }
 }

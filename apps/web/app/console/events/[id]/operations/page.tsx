@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import EntryHome from "./EntryHome";
 import { configuredPublicBase } from "../../../../../lib/public-origin";
 
-// 입장 관리: the receiving screen itself, with desk, booth and staff setup behind it.
+// 출입 관리: the receiving screen itself, with desk, booth and staff setup behind it.
 export default async function ConsoleOperationsPage({
   params,
 }: {

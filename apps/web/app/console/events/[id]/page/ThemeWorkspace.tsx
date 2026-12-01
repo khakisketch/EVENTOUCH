@@ -27,10 +27,8 @@ import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import PublicationReview from "../../../console-ui/PublicationReview";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
-import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
-import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
 import { Switch } from "@astryxdesign/core/Switch";
 import ColorField from "./ColorField";
 import LayoutPicker from "./LayoutPicker";
@@ -42,7 +40,7 @@ import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import styles from "./page.module.css";
 import hubStyles from "../attendee-screen-hub.module.css";
-import { HUB_REVIEW_EVENT, type HubReviewDetail } from "../AttendeeScreenHub";
+import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, HUB_REVIEW_EVENT, type HubReviewDetail } from "../AttendeeScreenHub";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { bannerAppearance } from "../../../../../lib/banner-appearance";
 import { fitImage } from "../../../../../lib/image-fit";
@@ -619,14 +617,16 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
     }
   }
 
-  // The hub's "게시 전 N건 확인" link on this very screen changes no address, so it asks the
-  // screen to bring the save/publish bar into view instead (reopened 2026-11-24).
+  // A review link of the hub on this very screen changes no address, so it asks the screen to
+  // bring the header's 게시 검토 into view and focus it instead (reopened 2026-11-24, 2026-12-01).
   useEffect(() => {
     const onHubReview = (event: Event) => {
       if ((event as CustomEvent<HubReviewDetail>).detail?.tab !== "design") return;
-      const bar = document.getElementById("theme-save");
-      bar?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-      bar?.focus({ preventScroll: true });
+      // A disabled button refuses focus, so the save region (focusable by script) is the fallback.
+      const review = document.getElementById("theme-publish-review");
+      const action = review && !review.matches(":disabled") ? review : document.getElementById("theme-save");
+      action?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      action?.focus({ preventScroll: true });
     };
     window.addEventListener(HUB_REVIEW_EVENT, onHubReview);
     return () => window.removeEventListener(HUB_REVIEW_EVENT, onHubReview);
@@ -1319,34 +1319,32 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
   const publishedStateLabel = publicAvailable ? "현재 초안 게시됨"
     : state.eventStage === "DRAFT" ? "페이지 게시됨 · 행사 비공개"
       : state.eventStage === "ARCHIVED" ? "페이지 게시됨 · 행사 보관" : "페이지 게시됨 · 공개 상태 확인 필요";
-  // Reopened 2026-11-20 (디자인 시스템 적용): one tone feeds the save region's pill and a
-  // short, non-live pill in the page header, so the draft/publish state reads at the
-  // top of the page, not only after the fields. Only the save region stays aria-live.
-  const stateTone: StatusPillTone = statusNeedsReview || dirty ? "wait"
-    : alreadyPublished ? (publicAvailable ? "ok" : "info")
-      : state.publishedAt ? "wait" : "neutral";
-  const headerStateLabel = statusNeedsReview ? "확인 필요"
-    : dirty ? "저장 전 변경"
-      : alreadyPublished ? (publicAvailable ? "게시됨" : "게시됨 · 비공개")
-        : state.publishedAt ? "게시본과 다름" : "게시 전 초안";
   // 보관된 행사는 서버가 모든 쓰기를 거부하므로(409) 저장·게시 affordance를
   // 잠그고 읽기·미리보기만 둡니다.
   const canSave = dirty && !uploadBlocked && !commandBusy && !conflict && !state.archived;
   const canPublish = !dirty && !upload && !commandBusy && !conflict && !alreadyPublished && !state.archived && !stageUnknown;
-  // 비활성 버튼의 이유를 버튼 근처에 한 줄로 보이고 aria-describedby로 잇는다. 활성 조건은 위 canSave·canPublish가 정한다.
-  // 이미지 업로드·저장 전 변경·행사 상태 확인 필요는 아래에 이미 설명 문단이 있어 그 문단을 가리킨다.
+  // 비활성 버튼의 이유는 aria-describedby로 이어 두고, 사용자가 해야 할 한 가지(보관·최신 확인·초안 저장)만
+  // 머리 아래 한 줄로 보인다(publishNeeds). 이미 게시된 내용과 같아 쓸 게 없는 평상시 이유는 칩("게시됨")이 말하므로
+  // 화면 낭독용으로만 둔다. 이미지 업로드·행사 상태 확인 필요는 아래에 이미 설명 문단이 있어 그 문단을 가리킨다.
   const saveReason = canSave || commandBusy ? null
     : state.archived ? "보관된 행사는 저장할 수 없습니다."
       : conflict ? "최신 상태를 확인한 뒤 저장할 수 있습니다."
         : !dirty ? (alreadyPublished ? "게시된 내용과 같아 저장할 변경이 없습니다." : "저장된 초안과 같아 저장할 변경이 없습니다.")
           : null;
+  // With unsaved local work the design may equal the published one, but "nothing to publish" would be false then.
   const publishReason = canPublish || commandBusy ? null
     : state.archived ? "보관된 행사는 게시할 수 없습니다."
       : conflict ? "최신 상태를 확인한 뒤 게시할 수 있습니다."
-        : alreadyPublished ? "게시된 내용과 같아 게시할 변경이 없습니다."
+        : alreadyPublished && !dirty && !upload ? "게시된 내용과 같아 게시할 변경이 없습니다."
           : null;
+  const publishNeedsSave = dirty && !uploadBlocked;
+  const publishNeeds = publishReason && (state.archived || conflict) ? { id: "theme-publish-reason", text: `게시 검토: ${publishReason}` }
+    : publishNeedsSave ? { id: "theme-publish-help", text: "게시 검토: 저장한 초안에만 쓸 수 있습니다. 먼저 초안을 저장하세요." }
+      : null;
   const saveDescribedBy = canSave ? undefined : saveReason ? "theme-save-reason" : uploadBlocked ? "theme-upload-help" : undefined;
-  const publishDescribedBy = canPublish ? undefined : publishReason ? "theme-publish-reason" : dirty ? (uploadBlocked ? "theme-upload-help" : "theme-publish-help") : stageUnknown ? "theme-stage-help" : undefined;
+  const publishDescribedBy = canPublish ? undefined : publishReason ? "theme-publish-reason" : dirty || uploadBlocked ? (uploadBlocked ? "theme-upload-help" : "theme-publish-help") : stageUnknown ? "theme-stage-help" : undefined;
+  // The last publish rides the meta line: the one place that says when attendees last got a new page.
+  const headerMeta = state.publishedAt ? [state.eventMeta, `최근 게시 ${formatPublishedAt(state.publishedAt)}`].filter(Boolean).join(" · ") : state.eventMeta;
   const pendingLocalImage = upload?.objectUrl ?? null;
   const imageUrl = pendingLocalImage || (state.form.keyvisual?.fileId
     ? `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(state.form.keyvisual.fileId)}`
@@ -1409,9 +1407,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
     ...describeChangedDesign(state.publishedDesign, state.savedForm),
     ...describeChangedPageFields(state.publishedPageFields, state.savedPageFields),
   ];
-  const reviewRows = dirty
-    ? comparisonRows(state.savedForm, state.savedPageFields, state.form, state.pageFields, state.programOptions)
-    : state.publishedAt ? comparisonRows(state.publishedDesign, state.publishedPageFields, state.savedForm, state.savedPageFields, state.programOptions) : [];
   const latestChanges = conflict?.latest ? [
     ...describeChangedDesign(state.savedForm, conflict.latest.form),
     ...describeChangedPageFields(state.savedPageFields, conflict.latest.pageFields),
@@ -1501,8 +1496,28 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
       pageId="attendeePage"
       eventId={eventId} afterHeader={afterHeader} className={hubStyles.frame}
       eventName={state.eventName}
-      meta={state.eventMeta}
-      headerActions={publicAvailable ? <AttendeeGuideQr eventName={state.eventName} slug={state.slug} publicBase={publicBase} /> : undefined}
+      meta={headerMeta}
+      titleAddon={<AttendeeScreenStatus />}
+      headerActions={
+        <>
+          {publicAvailable ? <AttendeeGuideQr eventName={state.eventName} slug={state.slug} publicBase={publicBase} /> : null}
+          <ProductButton id="theme-save-draft" variant={dirty ? "secondary" : "ghost"} type="button" onClick={() => void saveDraft()} disabled={!canSave} aria-describedby={saveDescribedBy} title={canSave ? undefined : saveReason ?? undefined}>
+            {commandBusy === "save" ? "초안 저장 중…" : "초안 저장"}
+          </ProductButton>
+          <AttendeeScreenMenu
+            label="되돌리기"
+            items={[
+              { key: "published", label: "게시된 디자인 불러오기", disabled: Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading"), onSelect: requestLoadPublishedDesign },
+              { key: "defaults", label: "기본 디자인으로", disabled: Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading"), onSelect: requestResetDesignDefaults },
+              ...(dirty ? [{ key: "discard", label: "저장 전 변경 취소", disabled: Boolean(commandBusy || state.archived || upload?.status === "uploading"), onSelect: requestDiscardChanges }] : []),
+            ]}
+          />
+          <AttendeeScreenReview
+            primary
+            own={alreadyPublished && !dirty && !upload ? undefined : { onReview: requestPublishDraft, disabled: !canPublish, busy: commandBusy === "publish", describedBy: publishDescribedBy, reason: publishReason ?? (publishNeedsSave ? "저장한 초안에만 게시 검토를 쓸 수 있습니다. 먼저 초안을 저장하세요." : null) }}
+          />
+        </>
+      }
       feedback={
         <>
           {failure ? <div id="theme-error" tabIndex={-1}><ConsoleFeedback kind="error">{failure.message}</ConsoleFeedback></div> : null}
@@ -1510,15 +1525,36 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
           {state.archived ? (
             <ConsoleFeedback kind="warning">보관된 행사는 읽기 전용입니다. 디자인과 소개를 볼 수 있지만 저장·게시는 할 수 없습니다.</ConsoleFeedback>
           ) : null}
-        </>
-      }
-      badges={
-        <>
-          <StatusPill tone={stateTone} dot>{headerStateLabel}</StatusPill>
-          {state.publishedAt ? <span>최근 게시 {formatPublishedAt(state.publishedAt)}</span> : null}
+          {publishNeeds ? <p id={publishNeeds.id} className={styles.help}>{publishNeeds.text}</p> : null}
         </>
       }
     >
+      {loadPublishedPending ? (
+        <ConsoleConfirm
+          summary={`게시된 디자인으로 현재 편집 내용을 바꿀까요?${upload ? " 선택한 이미지는 초안에서 연결 해제되며, 이미 올라간 파일은 서버에 남을 수 있습니다." : ""} 바뀐 값은 저장 전까지 초안에 반영되지 않습니다.`}
+          confirmLabel="게시된 디자인 불러오기"
+          onConfirm={confirmLoadPublishedDesign}
+          onCancel={() => setLoadPublishedPending(false)}
+        />
+      ) : null}
+      {defaultsPending ? (
+        <ConsoleConfirm
+          summary={`저장하지 않은 디자인 변경을 버리고 기본 디자인으로 바꿀까요?${upload ? " 선택한 이미지는 초안에서 연결 해제되며, 이미 올라간 파일은 서버에 남을 수 있습니다." : ""} 실제 초안과 게시 화면은 저장·게시 전까지 바뀌지 않습니다.`}
+          confirmLabel="기본 디자인으로 바꾸기"
+          onConfirm={confirmResetDesignDefaults}
+          onCancel={() => setDefaultsPending(false)}
+        />
+      ) : null}
+      {discardPending ? (
+        <ConsoleConfirm
+          summary={upload
+            ? "저장하지 않은 변경을 취소할까요? 업로드한 파일은 초안에 연결되지 않으며 서버 저장소에서 삭제되지 않습니다. 저장된 초안과 게시본은 유지됩니다."
+            : "저장하지 않은 변경을 취소하고 마지막으로 저장된 초안을 불러올까요? 현재 게시된 화면은 바뀌지 않습니다."}
+          confirmLabel="변경 취소하기"
+          onConfirm={confirmDiscardChanges}
+          onCancel={() => setDiscardPending(false)}
+        />
+      ) : null}
       {conflict ? (
         <section className={styles.conflictPanel} aria-labelledby="page-conflict-title">
           <div>
@@ -1939,33 +1975,11 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
               ) : null}
             </section>
           )}
-          <div id="theme-save" tabIndex={-1} className={`${styles.saveAnchor} ${styles.saveBar}`}>
-            <div className={styles.versionSummary} aria-live="polite">
-              <StatusPill tone={stateTone}>
-                {statusNeedsReview ? "최신 상태 확인 필요" : dirty ? "저장되지 않은 변경" : alreadyPublished ? publishedStateLabel : "저장된 초안"}
-              </StatusPill>
-              <span>
-                {statusNeedsReview ? "편집 중인 초안은 최신 상태와 다를 수 있습니다" : state.publishedAt
-                  ? state.publishedVersion === state.draftVersion ? "게시된 내용과 저장한 초안이 같습니다" : "게시한 뒤 저장한 변경이 있습니다"
-                  : "아직 게시하지 않았습니다"}
-              </span>
-            </div>
-            <p className={styles.workflowHelp}>{statusNeedsReview ? "요청 결과와 최신 페이지 상태를 확인한 뒤 저장하거나 게시하세요." : dirty ? "편집 내용은 아직 저장되지 않았습니다. 초안 저장은 참가자 화면을 바꾸지 않습니다." : alreadyPublished ? publicAvailable ? "저장된 초안이 참가자 화면에 게시되어 있습니다." : state.eventStage === "DRAFT" ? "페이지 설정은 게시됐지만 행사가 기획 단계라 참가자에게 공개되지 않습니다." : "페이지 설정은 게시됐지만 행사 공개 상태를 확인할 수 없습니다." : "저장된 초안은 아직 참가자 화면에 적용되지 않았습니다. 게시 검토를 눌러 확인하세요."}</p>
-            {dirty ? <p className={styles.changeSummary}>저장할 변경: {[...describeChangedDesign(state.savedForm, state.form), ...describeChangedPageFields(state.savedPageFields, state.pageFields)].join(" · ") || "선택한 이미지"}</p> : null}
-            {reviewRows.length ? (
-              <details className={styles.reviewChanges}>
-                <summary data-disclosure-indicator="">{dirty ? "저장 전 변경 내용 확인" : "게시할 변경 내용 확인"} ({reviewRows.length})</summary>
-                <p>{dirty ? "저장된 초안 → 편집 중" : "게시본 → 저장된 초안"}</p>
-                <dl>{reviewRows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd><span>{row.before}</span> → <strong>{row.after}</strong></dd></div>)}</dl>
-              </details>
-            ) : null}
-            {state.publishedAt && publishedChanges.length ? (
-              <details className={styles.diffFold}>
-                <summary className={styles.advancedSummary}>게시본과 다른 저장된 변경 {publishedChanges.length}개</summary>
-                <p className={styles.publishedNote}>게시본과 다른 저장된 변경: {publishedChanges.join(" · ")}</p>
-              </details>
-            ) : null}
-            {dirty && !uploadBlocked ? <p id="theme-publish-help" className={styles.inlineHelp}>‘게시 검토’는 저장한 초안에만 쓸 수 있습니다. 먼저 초안을 저장하세요.</p> : null}
+          <div id="theme-save" tabIndex={-1} className={styles.saveAnchor}>
+            <p className="sr-only" aria-live="polite">
+              {statusNeedsReview ? "최신 상태 확인 필요" : dirty ? "저장되지 않은 변경" : alreadyPublished ? publishedStateLabel : "저장된 초안"}
+            </p>
+            {statusNeedsReview ? <p className={styles.inlineHelp}>요청 결과와 최신 페이지 상태를 확인한 뒤 저장하거나 게시하세요.</p> : null}
             {stageUnknown ? <div id="theme-stage-help" className={styles.inlineHelp}>
               <p>행사 공개 상태나 주소를 확인하지 못했습니다. 최신 행사 정보를 확인한 뒤 게시하세요.</p>
               <ProductButton variant="secondary" type="button" disabled={Boolean(commandBusy || conflict)} onClick={() => void reloadLatestDraft(true)}>최신 상태 확인</ProductButton>
@@ -1975,18 +1989,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
                 {upload?.status === "uploading" ? "이미지를 올리는 중입니다. 완료될 때까지 초안 저장이 잠깁니다." : "이미지 업로드 결과를 확인해야 초안을 저장할 수 있습니다. 같은 요청으로 다시 시도하세요."}
               </p>
             ) : null}
-            <div className={styles.saveButtons}>
-            <ConsoleFormActions>
-              <ProductButton id="theme-save-draft" variant={dirty ? "primary" : "secondary"} type="button" onClick={() => void saveDraft()} disabled={!canSave} aria-describedby={saveDescribedBy}>
-                {commandBusy === "save" ? "초안 저장 중…" : "초안 저장"}
-              </ProductButton>
-              <ProductButton variant={!dirty && canPublish ? "primary" : "secondary"} type="button" onClick={() => void requestPublishDraft()} disabled={!canPublish} aria-describedby={publishDescribedBy}>
-                {commandBusy === "publish" ? "게시 중…" : "게시 검토"}
-              </ProductButton>
-            </ConsoleFormActions>
-            </div>
-            {saveReason ? <p id="theme-save-reason" className={styles.disabledReason}>초안 저장: {saveReason}</p> : null}
-            {publishReason ? <p id="theme-publish-reason" className={styles.disabledReason}>게시 검토: {publishReason}</p> : null}
             {publishPending ? (
               <PublicationReview
                 title="참가자 페이지 게시 검토"
@@ -2008,41 +2010,10 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
               </PublicationReview>
             ) : null}
           </div>
-          <section className={styles.recoveryGroup} aria-labelledby="page-recovery-heading">
-            <h2 id="page-recovery-heading" className={styles.panelTitle}>되돌리기</h2>
-            <p className={styles.help}>아래 동작은 편집기에만 적용됩니다. 저장과 게시를 따로 해야 참가자 화면이 바뀝니다.</p>
-            <div className={styles.smallActions}>
-              <ProductButton variant="ghost" type="button" onClick={requestLoadPublishedDesign} disabled={Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading")}>게시된 디자인 불러오기</ProductButton>
-              <ProductButton variant="ghost" type="button" onClick={requestResetDesignDefaults} disabled={Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading")}>기본 디자인으로</ProductButton>
-              {dirty ? <ProductButton variant="ghost" type="button" onClick={requestDiscardChanges} disabled={Boolean(commandBusy || state.archived || upload?.status === "uploading")}>저장 전 변경 취소</ProductButton> : null}
-            </div>
-            {loadPublishedPending ? (
-              <ConsoleConfirm
-                summary={`게시된 디자인으로 현재 편집 내용을 바꿀까요?${upload ? " 선택한 이미지는 초안에서 연결 해제되며, 이미 올라간 파일은 서버에 남을 수 있습니다." : ""} 바뀐 값은 저장 전까지 초안에 반영되지 않습니다.`}
-                confirmLabel="게시된 디자인 불러오기"
-                onConfirm={confirmLoadPublishedDesign}
-                onCancel={() => setLoadPublishedPending(false)}
-              />
-            ) : null}
-            {defaultsPending ? (
-              <ConsoleConfirm
-                summary={`저장하지 않은 디자인 변경을 버리고 기본 디자인으로 바꿀까요?${upload ? " 선택한 이미지는 초안에서 연결 해제되며, 이미 올라간 파일은 서버에 남을 수 있습니다." : ""} 실제 초안과 게시 화면은 저장·게시 전까지 바뀌지 않습니다.`}
-                confirmLabel="기본 디자인으로 바꾸기"
-                onConfirm={confirmResetDesignDefaults}
-                onCancel={() => setDefaultsPending(false)}
-              />
-            ) : null}
-            {discardPending ? (
-              <ConsoleConfirm
-                summary={upload
-                  ? "저장하지 않은 변경을 취소할까요? 업로드한 파일은 초안에 연결되지 않으며 서버 저장소에서 삭제되지 않습니다. 저장된 초안과 게시본은 유지됩니다."
-                  : "저장하지 않은 변경을 취소하고 마지막으로 저장된 초안을 불러올까요? 현재 게시된 화면은 바뀌지 않습니다."}
-                confirmLabel="변경 취소하기"
-                onConfirm={confirmDiscardChanges}
-                onCancel={() => setDiscardPending(false)}
-              />
-            ) : null}
-          </section>
+          <div className="sr-only">
+            {saveReason ? <p id="theme-save-reason">초안 저장: {saveReason}</p> : null}
+            {publishReason && !publishNeeds ? <p id="theme-publish-reason">게시 검토: {publishReason}</p> : null}
+          </div>
         </div>
       </div>
 

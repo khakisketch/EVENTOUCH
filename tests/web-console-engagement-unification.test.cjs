@@ -42,7 +42,7 @@ test('unified-frame: every engagement page renders the shared frame, not a bespo
     const source = read(file);
     assert.match(source, new RegExp(`<ConsolePage pageId="${pageIds[file]}"`), `${file} uses the shared frame`);
     assert.match(source, /eventName=\{state\.eventName\}/, `${file} passes the event name`);
-    assert.match(source, /meta=\{state\.eventMeta\}/, `${file} passes the shared meta line`);
+    assert.match(source, /meta=\{(?:state\.eventMeta|headerMeta)\}/, `${file} passes the shared meta line`);
     assert.match(source, /kind="loading"/, `${file} keeps the shared loading state`);
     assert.match(source, /kind="failed"/, `${file} keeps the shared failed state`);
     // The unification removes the repeated giant event H1 and back row: the
@@ -235,17 +235,16 @@ test('unified-frame: draws jumps its four long sections through the shared nav',
   assert.match(draws, /key: `program:\$\{item\.id\}`/, 'every stage draw is selectable');
 });
 
-test('unified-frame: theme status lives in header badges and save closes the editing column', () => {
+test('unified-frame: theme publish state is the hub chip beside the title; save and publish live in the header', () => {
   const theme = read(THEME);
-  assert.match(theme, /badges=\{/, 'version summary rides the shared badges slot');
-  assert.match(theme, /className=\{styles\.versionSummary\}/, 'domain pill styles stay');
-  // Reopened 2026-11-20 (디자인 시스템 적용): the domain pill is the shared StatusPill.
-  assert.match(theme, /<StatusPill tone=\{stateTone\}>/, 'state pill stays (shared StatusPill)');
+  // Reopened 2026-12-01 (option A): no version-summary pill and no badges slot; the one chip is the hub's.
+  assert.match(theme, /titleAddon=\{<AttendeeScreenStatus \/>\}/, 'the one state chip rides the shared titleAddon slot');
+  assert.doesNotMatch(theme, /badges=\{|styles\.versionSummary|<StatusPill/, 'no second state display');
   assert.doesNotMatch(theme, /styles\.statePill/, 'the bespoke state pill is gone');
   assert.doesNotMatch(theme, /<ConsoleSectionNav/, 'the studio left the section nav for settings rows');
   assert.match(theme, /id="theme-edit"/, 'editing anchor wraps the controls column');
-  assert.match(theme, /id="theme-save"/, 'save anchor wraps the relocated actions');
-  assert.match(theme, /<ConsoleFormActions>/, 'save/publish close the editing unit uniformly');
+  assert.match(theme, /id="theme-save"/, 'status anchor keeps the reviewed-publish dialog and the live announcement');
+  assert.doesNotMatch(theme, /<ConsoleFormActions>/, 'save/publish moved to the page header actions');
   assert.match(theme, /onClick=\{\(\) => void saveDraft\(\)\}/, 'save selector and handler unchanged');
   assert.match(theme, /setPublishPending\(true\)/, 'publish asks before it runs');
   assert.match(theme, /<PublicationReview/, 'publish uses the shared explicit review');

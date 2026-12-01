@@ -320,7 +320,10 @@
 }
 
 
-.drawsLink { margin: var(--s4) 0 0 calc(var(--s4) * -1); }
+/* Draw-type rows carry a quiet 당일 무대 열기 link, wider than the 시작/종료 pill, so the summary leaves it room. */
+@media (min-width: 769px) {
+  .moduleCard[data-stage-link] .moduleSummary { padding-right: 176px; }
+}
 
 /* 4-segment life cycle: 준비 · 진행 · 결과 · 경품 */
 .lifeMeter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s1); margin: 0; padding: 0; list-style: none; }

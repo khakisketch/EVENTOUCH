@@ -71,7 +71,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   participants: { label: "참가자 명단", title: "참가자 명단", scope: "event", layout: "workspace" },
   participantImport: { label: "명단 가져오기", title: "명단 가져오기", scope: "event", layout: "workspace" },
   messages: { label: "메시지", title: "메시지 발송", scope: "event", layout: "workspace" },
-  operations: { label: "입장 관리", title: "입장 관리", scope: "event", layout: "workspace" },
+  operations: { label: "출입 관리", title: "출입 관리", scope: "event", layout: "workspace" },
   live: { label: "현장 모드", title: "현장 모드", scope: "event", layout: "workspace" },
   programs: { label: "참여 이벤트", title: "참여 이벤트", scope: "event", layout: "workspace" },
   draws: { label: "추첨·투표", title: "추첨·투표", scope: "event", layout: "workspace" },
@@ -93,17 +93,18 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
 export const EVENT_HUBS: readonly ConsoleHub[] = [
   { id: "today", label: "운영", pageIds: ["overview", "participants", "messages"], defaultPageId: "overview" },
   { id: "prepare", label: "행사 준비", pageIds: ["attendeePage", "content", "programs", "settings"], defaultPageId: "attendeePage" },
-  // Reopened 2026-11-26: 입장 관리 is used on the day, so it leads the 당일 group, before 현장 모드.
-  { id: "onsite", label: "당일", pageIds: ["operations", "live"], defaultPageId: "live" },
+  // Reopened 2026-11-26: 출입 관리 is used on the day, so it leads the 당일 group, before 현장 모드.
+  // Reopened 2026-12-01: 추첨·투표 only runs stages, so it sits in the 당일 group between them; stages are made under 참여 이벤트.
+  { id: "onsite", label: "당일", pageIds: ["operations", "draws", "live"], defaultPageId: "live" },
   { id: "results", label: "결과", pageIds: ["reports", "rewards", "photos", "analysis"], defaultPageId: "reports" },
 ];
 
 /**
- * Pages that exist and resolve but have no rail item of their own. 추첨·투표
- * lives inside 참여 이벤트 (the same list and life cycle), and 기간 분석 opens
- * from the report page. Deep links, titles and the active group keep working.
+ * Pages that exist and resolve but have no rail item of their own. 기간 분석
+ * opens from the report page; 공지·안내 and 참여 이벤트 are tabs of 참가자 화면.
+ * Deep links, titles and the active group keep working.
  */
-export const RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = ["draws", "analysis", "content", "programs"];
+export const RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = ["analysis", "content", "programs"];
 
 /**
  * Reopened 2026-11-21 (참가자 화면 허브, C안): 참가자 페이지, 공지·안내, 참여 이벤트
@@ -123,7 +124,6 @@ export function railLabel(pageId: ConsolePageId): string {
 /** The rail item a hidden page lights up, so the operator still sees where they are. */
 export function railPageFor(pageId: ConsolePageId): ConsolePageId {
   if (pageId === "content" || pageId === "programs") return "attendeePage";
-  if (pageId === "draws") return "attendeePage";
   if (pageId === "analysis") return "reports";
   return pageId;
 }
@@ -137,6 +137,7 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   participants: "승인 대기 참석자 검색 명찰 티켓 등록자 엑셀 CSV",
   messages: "문자 발송 SMS LMS MMS 알림톡 예약",
   operations: "체크인 입장 퇴장 데스크 부스 스태프 현장 운영",
+  draws: "추첨 투표 당첨 룰렛 럭키번호 무대 순위",
   programs: "이벤트 퀴즈 투표 추첨 당첨 룰렛 럭키번호 설문 질문 게시판 사진 게임",
   rewards: "경품 수령 지급",
   photos: "증빙 보관함 사진 ZIP",

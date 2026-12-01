@@ -13,7 +13,7 @@ import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import styles from "./entry-home.module.css";
 
-// 입장 관리 (owner decision 2026-11-25): the menu opens straight onto the screen people are
+// 출입 관리 (owner decision 2026-11-25): the menu opens straight onto the screen people are
 // received on. Before the event it holds one next step; desks, booths and staff accounts are
 // a separate setup view (`?setup=1`, any `#ops-` link, or a 팀·권한 assignment handoff).
 
@@ -114,7 +114,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
     return sendDeskCommand(eventId, "event.stage", "", { stage: "LIVE" });
   });
 
-  if (setup === null) return <p className={styles.loading} role="status">입장 관리를 불러오고 있습니다.</p>;
+  if (setup === null) return <p className={styles.loading} role="status">출입 관리를 불러오고 있습니다.</p>;
   if (setup) {
     return (
       <>
@@ -129,7 +129,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
         <p role="alert">{error}</p>
         <ProductButton type="button" variant="primary" onClick={() => void load()}>다시 불러오기</ProductButton>
       </section>
-    ) : <p className={styles.loading} role="status">입장 관리를 불러오고 있습니다.</p>;
+    ) : <p className={styles.loading} role="status">출입 관리를 불러오고 있습니다.</p>;
   }
 
   const over = snapshot.stage === "ENDED" || snapshot.stage === "ARCHIVED";
@@ -139,7 +139,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   if (snapshot.stage === "LIVE" && running) {
     return (
       <>
-        <h1 className="sr-only">입장 관리</h1>
+        <h1 className="sr-only">출입 관리</h1>
         <StaffEventWork eventId={eventId} embedded={{ slug: snapshot.slug, publicBase, setupHref }} />
       </>
     );
@@ -151,7 +151,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   const lead = over ? "출입 기록은 결과 보고서에서 확인합니다." : paused ? "다시 받으면 이 화면에서 바로 처리합니다." : ready ? "시작하면 이 화면에서 바로 입장을 받습니다." : "남은 준비를 마치면 이 화면에서 행사를 시작할 수 있습니다.";
   return (
     <>
-      <h1 className="sr-only">입장 관리</h1>
+      <h1 className="sr-only">출입 관리</h1>
       <section id="ops-entry" className={styles.panel} aria-labelledby="ops-entry-title">
         <h2 id="ops-entry-title" className={styles.title}>{title}</h2>
         <p className={styles.lead}>{lead}</p>

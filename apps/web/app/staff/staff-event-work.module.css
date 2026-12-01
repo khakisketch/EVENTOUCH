@@ -1435,7 +1435,7 @@
 .directionSwitch button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* ------------------------------------------------------------------
-   Inside the console (입장 관리, owner decision 2026-11-25): the same screen on paper. The
+   Inside the console (출입 관리, owner decision 2026-11-25): the same screen on paper. The
    whole stage takes the mode's colour (입장 green, 퇴장 blue), one thing is large, and the
    rarely used tools sit behind 더 보기. These rules come last so they win over the dark column.
    ------------------------------------------------------------------ */

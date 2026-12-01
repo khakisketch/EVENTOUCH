@@ -1358,10 +1358,13 @@ async function main() {
         await probeKeyboard(page, task, submit, '초안 저장 버튼');
         await act(task, () => submit.click());
         await page.getByText('초안을 저장했습니다').first().waitFor({ timeout: 15000 });
-        // The status line no longer prints version numbers (2026-11-24); it states how the saved draft
-        // relates to the published page. The version bump itself is still checked via bootstrap below.
-        const versionText = await page.getByText(/아직 게시하지 않았습니다|게시한 뒤 저장한 변경이 있습니다|게시된 내용과 저장한 초안이 같습니다/).first().innerText().catch(() => '');
-        task.resultVisible = versionText.length > 0;
+        // 2026-12-01: the 저장된 초안 card is gone. The saved state is read from the save region's live text
+        // (저장된 초안 / 현재 초안 게시됨 / 저장되지 않은 변경) and the header chip (게시 전 N건 / 게시됨). The version bump
+        // itself is still checked via bootstrap below.
+        const liveText = ((await page.locator('#theme-save [aria-live]').first().textContent({ timeout: 5000 }).catch(() => '')) || '').trim();
+        const chipText = ((await page.locator('[data-attendee-status-chip]').first().innerText({ timeout: 5000 }).catch(() => '')) || '').trim();
+        const versionText = [liveText, chipText].filter(Boolean).join(' · ');
+        task.resultVisible = /저장된 초안|게시됨|게시 전 \d+건/.test(versionText);
         task.resultNote = `저장 안내 + 게시 상태 표시 "${versionText.replace(/\s+/g, ' ').slice(0, 50)}"`;
         try {
           const state = await readBootstrap(helpers, baseUrl, fixture.manager.cookie);
@@ -1658,7 +1661,7 @@ async function main() {
       const { context, page } = await newOperatorPage();
       attachErrorListeners(page, task, baseUrl);
       try {
-        // Reopened 2026-11-20: the venue-display output is set from 현장 모드, not 입장 관리.
+        // Reopened 2026-11-20: the venue-display output is set from 현장 모드, not 출입 관리.
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/live`, { waitUntil: 'networkidle', timeout: 30000 });
         await page.locator('#live-display-pick').waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);

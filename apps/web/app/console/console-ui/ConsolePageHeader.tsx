@@ -19,12 +19,20 @@ export type ConsolePageBack = {
 type ConsolePageHeaderProps = {
   title: string;
   back?: ConsolePageBack;
-  /** Small context row above the title (e.g. the ConsolePage event link). */
-  context?: ReactNode;
+  /** Plain event name shown before the meta line on phones only (the rail names the event on wide screens). */
+  eventName?: string;
   meta?: ReactNode;
   badges?: ReactNode;
   /** Page-level actions; reviewed submissions remain beside their task form. */
   actions?: ReactNode;
+  /** One small state control that sits right beside the title (e.g. the 참가자 화면 publish chip). */
+  titleAddon?: ReactNode;
+  /**
+   * Wide screens: the rail already names this page and the event, so the visible title and date line are
+   * hidden (the h1 stays for assistive tech). Badges and actions stay as one slim row; a header with none
+   * of them disappears. Phones keep everything because the rail is collapsed there.
+   */
+  railNamed?: boolean;
   className?: string;
 };
 
@@ -49,30 +57,41 @@ export function formatConsoleEventMeta(meta: ConsoleEventMeta): string | undefin
 export default function ConsolePageHeader({
   title,
   back,
-  context,
+  eventName,
   meta,
   badges,
   actions,
+  titleAddon,
+  railNamed,
   className,
 }: ConsolePageHeaderProps) {
   const classNames = [styles.pageHeader, className].filter(Boolean).join(" ");
 
   return (
-    <header className={classNames}>
+    <header className={classNames} data-rail-named={railNamed ? "true" : undefined}>
       <div className={styles.pageIdentity}>
         {back ? (
           <Link className={styles.backLink} href={back.href}>
             {back.label}
           </Link>
         ) : null}
-        {context ? <div className={styles.pageContext}>{context}</div> : null}
         <div className={styles.pageTitleRow}>
-          <Heading level={1}>{title}</Heading>
+          {titleAddon ? (
+            <div className={styles.pageTitleGroup}>
+              <Heading level={1}>{title}</Heading>
+              {titleAddon}
+            </div>
+          ) : <Heading level={1}>{title}</Heading>}
           {actions ? <div className={styles.pageActions}>{actions}</div> : null}
         </div>
-        {meta ? <div className={styles.pageSubline}>
-          {meta ? <p className={styles.pageMeta}>{meta}</p> : null}
-        </div> : null}
+        {meta || eventName ? (
+          <div className={styles.pageSubline} data-name-only={meta ? undefined : "true"}>
+            <p className={styles.pageMeta}>
+              {eventName ? <span className={styles.pageEventName}>{eventName}{meta ? " · " : ""}</span> : null}
+              {meta}
+            </p>
+          </div>
+        ) : null}
         {badges ? <div className={styles.pageBadges}>{badges}</div> : null}
       </div>
     </header>

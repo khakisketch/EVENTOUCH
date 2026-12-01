@@ -66,7 +66,7 @@ test('navigation registry covers all seventeen menu pages as metadata only', () 
   const labels = {
     events: '행사', clients: '고객사', team: '팀·권한', overview: '운영 현황',
     participants: '참가자 명단', participantImport: '명단 가져오기', messages: '메시지',
-    operations: '입장 관리', live: '현장 모드', programs: '참여 이벤트', draws: '추첨·투표',
+    operations: '출입 관리', live: '현장 모드', programs: '참여 이벤트', draws: '추첨·투표',
     photos: '현장 사진', content: '공지·안내', attendeePage: '참가자 페이지',
     rewards: '경품 지급', settings: '행사 설정', reports: '결과 보고서', analysis: '기간 분석',
   };
@@ -87,16 +87,18 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   assert.match(nav, /export const EVENT_PAGE_IDS: readonly ConsolePageId\[\] = EVENT_HUBS\.flatMap\(\(hub\) => hub\.pageIds\);/u, 'hubs own the order');
   for (const pages of [
     'pageIds: ["overview", "participants", "messages"]',
-    // Reopened 2026-11-26: 입장 관리 moved from 행사 준비 to the 당일 group, before 현장 모드.
+    // Reopened 2026-11-26: 출입 관리 moved from 행사 준비 to the 당일 group, before 현장 모드.
     'pageIds: ["attendeePage", "content", "programs", "settings"]',
-    'pageIds: ["operations", "live"]',
+    // Reopened 2026-12-01: 추첨·투표 only runs stages, so it joins the 당일 group between them.
+    'pageIds: ["operations", "draws", "live"]',
     'pageIds: ["reports", "rewards", "photos", "analysis"]',
   ]) assert.ok(nav.includes(pages), `work group keeps ${pages}`);
   // Reopened 2026-11-20 (현장·참여 재구성): preparation, then the day-of mode, then results;
-  // 추첨·투표 and 기간 분석 resolve but have no rail item of their own.
+  // 기간 분석 resolves but has no rail item of its own (추첨·투표 got one in the 당일 group, 2026-12-01).
   // Reopened 2026-11-21 (참가자 화면 허브, C안): 공지·안내 and 참여 이벤트 join the 참가자 화면 rail item as tabs;
   // their routes, titles and the hub page ids above are unchanged.
-  assert.ok(nav.includes('RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = ["draws", "analysis", "content", "programs"]'));
+  assert.ok(nav.includes('RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = ["analysis", "content", "programs"]'));
+  assert.doesNotMatch(nav, /pageId === "draws"/u, 'draws lights its own rail item, not 참가자 화면');
   const hubOrder = ['"today"', '"prepare"', '"onsite"', '"results"'].map((id) => nav.indexOf(`{ id: ${id}`));
   assert.ok(hubOrder.every((position) => position >= 0));
   assert.deepEqual(hubOrder, [...hubOrder].sort((a, b) => a - b));
@@ -147,18 +149,19 @@ test('console frame shares one title, context link and body rhythm', () => {
   assert.match(page, /CONSOLE_PAGES\[pageId\]/u, 'menu title comes from the registry');
   assert.match(page, /title=\{title \?\? page\.title\}/u, 'nested task title falls back to the registered menu title');
   assert.match(page, /badges=\{badges\}/u, 'shared header state passes through to the header badges slot');
-  assert.match(page, /consolePageHref\("overview", eventId\)/u, 'context links to the overview');
-  assert.match(page, /`행사 \/ \$\{trimmedName\}`/u);
-  assert.match(page, /className=\{styles\.contextLink\}/u);
+  assert.doesNotMatch(page, /consolePageHref|contextLink|parentContext|행사 \//u, 'no breadcrumb row: the rail owns event navigation');
+  assert.match(page, /eventName=\{trimmedName\}/u, 'the plain event name goes to the header for phones');
   assert.match(page, /<div className=\{styles\.pageFlow\}>\{children\}<\/div>/u, 'body shares one gap');
-  assert.match(page, /import Link from "\.\.\/\.\.\/ui\/ProductLink";/u);
+  assert.doesNotMatch(page, /ProductLink/u, 'the frame renders no links of its own');
 
   const css = readUi('console-ui.module.css');
   const frame = cssDeclarations(css, '.page');
   assert.equal(frame.width, '100%');
   assert.equal(frame['max-width'], 'var(--web-content-max)');
   assert.equal(frame['min-width'], '0');
-  assert.equal(frame['margin-inline'], '0', 'bounded workspace aligns with its rail-side content edge, not the viewport center');
+  // Reopened 2026-12-01 (owner: 화면을 전체적으로 안 쓴다): the cap rose 1360 -> 1680px, and beyond it the page centers in the work surface instead of leaving a one-sided gap.
+  assert.equal(frame['margin-inline'], 'auto', 'beyond the cap the workspace centers instead of leaving a one-sided gap');
+  assert.match(readWeb('app/tokens.css'), /--workspace-max: 1680px;/u, 'the console content cap is 1680px');
   assert.equal(cssDeclarations(readWeb('app/globals.css'), '.console-main').background, 'var(--workspace-ground)');
 });
 
@@ -229,14 +232,25 @@ test('feedback and section surfaces reuse tokens with stable semantics', () => {
   assert.equal(cssDeclarations(css, '.sectionPanel', '(max-width: 768px)').padding, 'var(--s4)');
 
   const header = readUi('ConsolePageHeader.tsx');
-  assert.match(header, /context\?: ReactNode;/u);
+  assert.match(header, /eventName\?: string;/u);
+  assert.doesNotMatch(header, /context\?: ReactNode|styles\.pageContext/u, 'no breadcrumb row above the title');
+  // Reopened 2026-12-01: wide screens hide the title row and the date line of a rail-named page (CSS only; the h1 stays in the DOM).
+  assert.match(header, /railNamed\?: boolean;/u);
+  assert.match(header, /data-rail-named=\{railNamed \? "true" : undefined\}/u);
+  assert.match(css, /@media \(min-width: 769px\)\s*\{\s*\.pageHeader\[data-rail-named\] h1\s*\{[^}]*clip-path: inset\(50%\)/u, 'the h1 is visually hidden, not removed');
+  assert.match(css, /\.pageHeader\[data-rail-named\] \.pageSubline \{ display: none; \}/u, 'no event-date line beside the rail');
+  assert.match(css, /\.pageHeader\[data-rail-named\]:not\(:has\(\.pageActions, \.pageBadges\)\)/u, 'a header with no badges or actions collapses');
+  const visible = header.slice(header.indexOf('const classNames'));
   const order = [
-    header.indexOf('className={styles.backLink}'),
-    header.indexOf('styles.pageContext'),
-    header.indexOf('<Heading level={1}>{title}</Heading>'),
+    visible.indexOf('className={styles.backLink}'),
+    visible.indexOf('<Heading level={1}>{title}</Heading>'),
+    visible.indexOf('styles.pageEventName'),
   ];
   assert.ok(order.every((position) => position >= 0));
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), 'optional back stays first; event context precedes its task title');
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), 'optional back stays first; the phone event name leads the meta line under the title');
+  const frame = readUi('ConsolePage.tsx');
+  assert.match(frame, /const railNamed = !title && !titleAddon && !RAIL_HIDDEN_PAGE_IDS\.includes\(pageId\);/u, 'rail items that keep their registry title are named by the rail on wide screens');
+  assert.match(frame, /railNamed=\{railNamed\}/u);
   assert.doesNotMatch(header, HOOK_CALL);
 });
 
@@ -306,15 +320,18 @@ test('shared body patterns export stable classes without duplicating controls', 
   const mobileHeader = cssDeclarations(css, '.pageHeader', '(max-width: 768px)');
   assert.equal(mobileHeader['column-gap'], 'var(--s3)');
   assert.equal(mobileHeader['padding-bottom'], 'var(--s4)');
-  for (const selector of ['.pageHeader:has(.pageActions > :nth-child(2))', '.pageHeader:has(.pageActions > :global(.console-header-group))']) {
+  for (const selector of ['.pageHeader:has(.pageActions > :nth-child(2))']) {
     const rule = cssDeclarations(css, selector, '(max-width: 768px)');
     assert.equal(rule['grid-template-columns'], 'minmax(0, 1fr)');
-    assert.equal(rule['grid-template-areas'], '"back" "context" "title" "meta" "badges" "actions"');
+    assert.equal(rule['grid-template-areas'], '"back" "title" "meta" "badges" "actions"');
   }
+  assert.doesNotMatch(css, /\.pageContext|\.contextLink|"context"/u, 'the breadcrumb row and its grid area are gone');
+  assert.equal(cssDeclarations(css, '.pageEventName', '(min-width: 769px)').display, 'none', 'the event name shows on phones only');
+  assert.equal(cssDeclarations(css, '.pageSubline[data-name-only]', '(min-width: 769px)').display, 'none');
   assert.doesNotMatch(css, /max-width:\s*680px/u, 'no orphan 680px header breakpoint');
 
   for (const name of [
-    'toolbar', 'sectionNav', 'formActions', 'pageContext',
+    'toolbar', 'sectionNav', 'formActions',
     'pageActions', 'sectionAction', 'recordActions',
   ]) {
     assert.match(css, new RegExp(`@media print\\s*\\{[\\s\\S]*?\\.${name}`, 'u'), `.${name} hides in print`);

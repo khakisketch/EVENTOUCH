@@ -9,7 +9,7 @@ type Variant = "console" | "live" | "home" | "ticket" | "staff" | "report";
 const RAIL: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["운영", ["운영 현황", "참가자 명단", "메시지"]],
   ["행사 준비", ["참가자 화면", "행사 설정"]],
-  ["당일", ["입장 관리", "현장 모드"]],
+  ["당일", ["출입 관리", "현장 모드"]],
   ["결과", ["결과 보고서"]],
 ];
 

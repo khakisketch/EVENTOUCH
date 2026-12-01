@@ -104,7 +104,8 @@ async function main() {
       check(`${width} DRAFT public stage gate`, s.stage === 'DRAFT' && s.publicStatus === 404 && !s.registrationOpen && !s.homeDesignPublished, s);
       await capture('01-draft-overview');
       if (!BEFORE) {
-        check(`${width} draft does not offer broken public link`, await page.getByRole('link', { name: '참가자 페이지 열기', exact: true }).count() === 0);
+        // 2026-12-01: the overview header carries only the check time and refresh; sharing lives in the 참가자 화면 QR dialog.
+        check(`${width} overview header offers no public link or copy button`, await page.getByRole('link', { name: '참가자 페이지 열기', exact: true }).count() === 0 && await page.getByRole('button', { name: '참가자 페이지 링크 복사', exact: true }).count() === 0);
         // Reopened 2026-11-27: one big 신청 count with the capacity bar, then 참가 확정 · 승인 대기 · 대기 명단 tiles.
         const metricRegion = page.locator(':is(section,[role="region"])[aria-labelledby="event-metrics-heading"]');
         check(`${width} counts form one lead count plus three peers`, await metricRegion.locator('a[class*="_countMain"]').count() === 1 && await metricRegion.locator('a[class*="_mini"]').count() === 3, await metricRegion.innerText());

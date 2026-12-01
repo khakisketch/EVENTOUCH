@@ -41,17 +41,24 @@ test('settings are a short list whose rows open sub-panels in place, never a lon
   assert.match(theme, /document\.getElementById\("theme-panel-title"\)\?\.focus\(\)/u, 'opening a panel moves focus to its heading');
 });
 
-test('the save region follows the settings in normal flow and the primary moves with the next step', () => {
-  const regionAt = theme.indexOf('<div id="theme-save" tabIndex={-1} className={`${styles.saveAnchor} ${styles.saveBar}`}>');
-  assert.ok(regionAt > theme.indexOf('<div className={studio.panel}'), 'the save region lives in the settings column');
-  // Never a sticky overlay: the audit measured an overlay covering the last control on a phone.
-  assert.match(themeCss, /\.saveBar\s*\{[^}]*position:\s*static/su);
-  const saveButtonAt = theme.indexOf('초안 저장', regionAt);
-  const publishButtonAt = theme.indexOf(': "게시 검토"', regionAt);
-  assert.ok(saveButtonAt > regionAt && publishButtonAt > saveButtonAt, 'publish still follows save');
-  assert.match(theme, /id="theme-save-draft" variant=\{dirty \? "primary" : "secondary"\}/u, 'save is primary while there is something to save');
-  assert.match(theme, /variant=\{!dirty && canPublish \? "primary" : "secondary"\} type="button" onClick=\{\(\) => void requestPublishDraft\(\)\}/u, 'publish review is primary once saved');
-  assert.match(theme.slice(theme.indexOf('id="theme-save-draft"'), theme.indexOf('</ProductButton>', theme.indexOf('id="theme-save-draft"'))), /disabled=\{!canSave\}/u);
+// Reopened 2026-12-01 (option A, 게시 상태는 한 곳): save and publish moved from the card under the
+// settings into the page header. The region under the settings is now only a slim status landing
+// target (the one live announcement, upload/stage help and the reviewed-publish dialog).
+test('save and publish live in the header; the region under the settings is a slim status landing target', () => {
+  const regionAt = theme.indexOf('<div id="theme-save" tabIndex={-1} className={styles.saveAnchor}>');
+  assert.ok(regionAt > theme.indexOf('<div className={studio.panel}'), 'the status region lives in the settings column');
+  assert.doesNotMatch(theme, /styles\.saveBar|ConsoleFormActions|저장된 초안<\/StatusPill>/u, 'no save card under the settings');
+  const headerAt = theme.indexOf('headerActions={');
+  const headerEnd = theme.indexOf('feedback={', headerAt);
+  const header = theme.slice(headerAt, headerEnd);
+  const saveAt = header.indexOf('초안 저장');
+  const reviewAt = header.indexOf('<AttendeeScreenReview');
+  assert.ok(saveAt >= 0 && reviewAt > saveAt, 'publish still follows save');
+  // 2026-12-01 review fix: unsaved changes lift 초안 저장 to secondary (never orange), clean it stays a quiet disabled ghost.
+  assert.match(header, /id="theme-save-draft" variant=\{dirty \? "secondary" : "ghost"\} type="button" onClick=\{\(\) => void saveDraft\(\)\} disabled=\{!canSave\}/u, 'save is secondary with unsaved changes and a quiet ghost, disabled, when nothing changed');
+  // Local work (unsaved changes or an upload) always passes `own`, so the button's disabled reason is never "nothing to publish".
+  assert.match(header, /<AttendeeScreenReview\s+primary\s+own=\{alreadyPublished && !dirty && !upload \? undefined : \{ onReview: requestPublishDraft, disabled: !canPublish/u, 'publish review is the one orange action');
+  assert.match(header, /<AttendeeScreenMenu\s+label="되돌리기"/u, 'the 되돌리기 actions sit in the header menu');
   assert.match(themeCss, /\.saveAnchor:focus \{/u, 'the programmatic focus target shows its outline');
   assert.doesNotMatch(cssBlock(themeCss, '.saveAnchor'), /#[0-9a-fA-F]{3,8}/u, 'landing target styles use tokens only');
 });

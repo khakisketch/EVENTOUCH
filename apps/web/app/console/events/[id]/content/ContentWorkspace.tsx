@@ -32,7 +32,7 @@ import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { normalizeHomeMenus } from "../../../../../lib/attendee-home-menus";
 import { normalizeVenue } from "../../../../../lib/attendee-screen-status";
-import { HUB_REVIEW_EVENT, type HubReviewDetail } from "../AttendeeScreenHub";
+import { AttendeeScreenReview, AttendeeScreenStatus, HUB_REVIEW_EVENT, type HubReviewDetail } from "../AttendeeScreenHub";
 import { formatDay } from "../../../../../lib/screen-hub-date";
 import { normalizeHomeImage, normalizeHomeStyle } from "../../../../../lib/attendee-home";
 import dynamic from "next/dynamic";
@@ -400,7 +400,7 @@ function LedgerRow({ status, title, summary, pinned = false, attachment = false,
 }) {
   const open = onOpen && !disabled ? onOpen : undefined;
   return (
-    <li className={styles.ledgerItem} data-ledger-status={status} data-highlight={highlight ? "true" : undefined} data-disabled={disabled && onOpen ? "true" : undefined} title={disabled && onOpen ? disabledReason : undefined}>
+    <li className={styles.ledgerItem} data-ledger-status={status} data-highlight={highlight ? "true" : undefined} tabIndex={highlight ? -1 : undefined} data-disabled={disabled && onOpen ? "true" : undefined} title={disabled && onOpen ? disabledReason : undefined}>
       <ListRow
         as="div"
         title={title || "제목 없음"}
@@ -804,7 +804,12 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
     setHighlightId(waiting.id);
     // No cleanup on purpose: clearing reviewFocus above re-runs this effect, which must not
     // cancel the scroll or the fade timers it just started.
-    window.requestAnimationFrame(() => document.querySelector('[data-highlight="true"]')?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+    window.requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>('[data-highlight="true"]');
+      row?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      // The hub link that asked for this may have unmounted with its popover; the waiting row takes focus.
+      row?.focus({ preventScroll: true });
+    });
     window.setTimeout(() => setHighlightId(null), 4000);
   }, [reviewFocus, state]);
 
@@ -1693,6 +1698,11 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
   ) : activeTab === "program" && canWritePrograms && !programDialogOpen ? (
     <ProductButton type="button" variant="primary" disabled={archived || Boolean(pendingContent) || otherContentReceipt} title={archived ? archivedReason : undefined} onClick={openProgramCreate}>일정 추가</ProductButton>
   ) : undefined;
+  // The header 게시 검토 stands down while an editor (or the always-open 장소 form) is on screen:
+  // the editor carries its own 게시 검토, so two buttons of one name never compete.
+  const editorOnScreen = noticeDialogOpen || programDialogOpen || activeTab === "venue";
+  // It only routes to what waits, so it is shown to whoever can write the open tab; the chip's links stay for everyone.
+  const headerReview = !editorOnScreen && (activeTab === "program" ? canWritePrograms : canWritePage) ? <AttendeeScreenReview /> : null;
 
   const noticeDirty = noticeDialogDirty;
   const programDirty = programDialogDirty;
@@ -1704,7 +1714,8 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
       eventId={eventId} afterHeader={afterHeader} className={hubStyles.frame}
       eventName={state.eventName}
       meta={formatConsoleEventMeta(state.eventMeta)}
-      headerActions={headerAdd}
+      titleAddon={<AttendeeScreenStatus />}
+      headerActions={headerReview || headerAdd ? <>{headerReview}{headerAdd}</> : undefined}
       feedback={(
         <>
           {archived ? (
@@ -2113,7 +2124,7 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
                       <ValidatedForm className={uiStyles.formStack} onSubmit={(event) => void saveVenue(event)}>
                         <fieldset className={styles.draftFields} disabled={Boolean(pendingContent) || checkingContent || busy !== null}><legend className="sr-only">장소 안내 초안</legend>
                         <div className={styles.fieldGroup}>
-                          <h3 className={styles.groupTitle}>장소 기본</h3>
+                          <h3 className={styles.groupTitle} id="content-venue-heading" tabIndex={-1}>장소 기본</h3>
                         <div>
                           <label htmlFor="content-venue-name">장소 이름</label>
                           <input

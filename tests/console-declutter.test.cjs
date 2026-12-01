@@ -48,11 +48,12 @@ test('theme draft status lives in the save region, the single announcement', () 
   // only the save region (right under it) names the state and is live.
   assert.doesNotMatch(source, /editStatusLine/u);
   assert.equal((source.match(/aria-live="polite"/g) || []).length, 1);
-  assert.match(source, /id="theme-save"[\s\S]*?className=\{styles.versionSummary\} aria-live="polite"[\s\S]*?저장되지 않은 변경/u);
-  // Reopened 2026-11-24 (H6): version numbers ("초안 0/1") told the operator nothing; the line says what differs.
-  assert.match(source, /id="theme-save"[\s\S]*?게시한 뒤 저장한 변경이 있습니다[\s\S]*?아직 게시하지 않았습니다/u);
-  // Reopened 2026-11-20 (디자인 시스템 적용): the header also carries a short, NON-live
-  // StatusPill (aria-live stays unique to the save region, asserted above); the unique
-  // last-publish evidence still lives in the header.
-  assert.match(source, /badges=\{\s*<>\s*<StatusPill tone=\{stateTone\} dot>\{headerStateLabel\}<\/StatusPill>\s*\{state.publishedAt \? <span>최근 게시/u, 'unique last-publish evidence stays in the header');
+  assert.match(source, /id="theme-save"[\s\S]*?<p className="sr-only" aria-live="polite">[\s\S]*?저장되지 않은 변경/u);
+  // Reopened 2026-12-01 (option A, 게시 상태는 한 곳): the 저장된 초안 card, its two explanatory
+  // sentences and the header pill are gone. The publish state is the hub chip beside the title
+  // (AttendeeScreenStatus); the page itself only keeps the one live announcement and the last-publish
+  // evidence, which rides the meta line.
+  assert.doesNotMatch(source, /versionSummary|workflowHelp|아직 게시하지 않았습니다|게시한 뒤 저장한 변경이 있습니다|headerStateLabel|<StatusPill/u);
+  assert.match(source, /`최근 게시 \$\{formatPublishedAt\(state\.publishedAt\)\}`/u, 'unique last-publish evidence stays in the header meta');
+  assert.match(source, /titleAddon=\{<AttendeeScreenStatus \/>\}/u, 'the one state chip sits beside the title');
 });

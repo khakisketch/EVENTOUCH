@@ -1688,12 +1688,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
       eventName={state.eventName}
       meta={state.eventMeta}
       headerActions={
-        <div className="console-header-group">
-          <ProductLink variant="ghost" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>참여 이벤트</ProductLink>
-          {canWriteDraws && state.drawEnabled ? (
-            <ProductButton type="button" variant="secondary" disabled={busy !== null || writeLocked} onClick={openCreateProgram}>추첨 프로그램 만들기</ProductButton>
-          ) : null}
-        </div>
+        <ProductLink variant="ghost" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>참여 이벤트 관리 →</ProductLink>
       }
       feedback={
         <>
@@ -2383,20 +2378,13 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
           : kind === "lucky" && !state.drawEnabled ? "이 행사에서 럭키번호 기능이 꺼져 있습니다." : null;
 
         const programsHref = closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`);
-        // Stage draws are made and published under 참여 이벤트; until one exists this is the one place that says so.
-        const drawHint = canWriteDraws && !state.drawPrograms.length && !state.drawModules.some((module) => module.published) ? (
+        // Stage draws are made and published under 참여 이벤트 only; this screen runs them.
+        // Shown only when every stage card is still an empty tool; with any card that has content, "no stage yet" would be false.
+        const noStages = canWriteDraws && state.drawEnabled && !state.drawPrograms.length && !state.drawModules.length && rows.every((row) => row.empty);
+        const drawHint = canWriteDraws && !state.drawPrograms.length && state.drawModules.length > 0 && !state.drawModules.some((module) => module.published) ? (
           <div className={styles.drawHint}>
-            {state.drawModules.length ? (
-              <>
-                <p>무대 터치 실행에는 공개된 추첨 무대가 필요합니다. 기존 비공개 결과는 자동 공개하지 않습니다.</p>
-                <ProductLink href={programsHref}>참여 이벤트에서 무대 운영을 시작해 공개하세요.</ProductLink>
-              </>
-            ) : (
-              <>
-                <p>공개한 추첨 무대만 여기서 실행할 수 있어요.</p>
-                <ProductLink href={programsHref}>참여 이벤트에서 추첨 무대를 만들고 공개하세요.</ProductLink>
-              </>
-            )}
+            <p>무대 터치 실행에는 공개된 추첨 무대가 필요합니다. 기존 비공개 결과는 자동 공개하지 않습니다.</p>
+            <ProductLink href={programsHref}>참여 이벤트에서 무대 운영을 시작해 공개하세요.</ProductLink>
           </div>
         ) : null;
         const emptyCopy = kind === "vote" ? "팀을 등록하면 객석 폰에 투표 후보로 나타납니다. 첫 투표가 들어오면 선택 수와 팀 구성이 잠겨요."
@@ -2427,7 +2415,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                       </button>
                       <div className={styles.pickFoot}>
                         <StatusPill tone={row.pill.tone} dot={row.pill.dot}>{row.pill.label}</StatusPill>
-                        {row.next ? <ProductButton type="button" variant="secondary" className={styles.pickNext} aria-describedby={nameId} disabled={actLocked} onClick={row.next.run}>{row.next.label}</ProductButton> : null}
+                        {row.next && !row.empty ? <ProductButton type="button" variant="secondary" className={styles.pickNext} aria-describedby={nameId} disabled={actLocked} onClick={row.next.run}>{row.next.label}</ProductButton> : null}
                       </div>
                     </div>
                   </li>
@@ -2453,7 +2441,6 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
               {featureOffNote ? <p className={styles.featureOff}>{featureOffNote}</p> : emptyMode ? (
                 <>
                   <div className={styles.emptyInfo}>
-                    <StatusPill tone={activeRow.pill.tone} dot={activeRow.pill.dot} className={styles.stageStatus}>{activeRow.pill.label}</StatusPill>
                     <h2 className={styles.stageTitle}>{activeRow.name}</h2>
                     <p className={styles.stageMeta}>{emptyCopy}</p>
                     {activeRow.next ? <ProductButton type="button" variant="primary" className={styles.emptyAction} disabled={actLocked} onClick={activeRow.next.run}>{activeRow.next.label}</ProductButton> : null}
@@ -2463,6 +2450,16 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                 </>
               ) : <>{stageInfoNode}{stageNotesNode}</>}
             </section>
+
+            {noStages ? (
+              <div className={styles.noStages}>
+                <div>
+                  <b>아직 공개한 추첨 무대가 없어요</b>
+                  <p>추첨·투표는 참여 이벤트에서 만들고 공개하면 여기 나타납니다.</p>
+                </div>
+                <ProductLink variant={heroPrimary ? "secondary" : "primary"} href={programsHref}>참여 이벤트에서 만들기</ProductLink>
+              </div>
+            ) : null}
 
             {programFormOpen && canWriteDraws ? (
               <ConsoleDialog title={editingProgramId ? "추첨 설정 수정" : "추첨 프로그램 만들기"} titleId="draws-program-dialog-title" wide busy={busy === "program:save"} onClose={closeProgramForm}>

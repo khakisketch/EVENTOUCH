@@ -72,8 +72,7 @@ async function main() {
     assert.ok((await preview.getByText('티켓 필요').count()) > 0);
     const previewLinks = await preview.getByRole('navigation', { name: '행사 안내와 참여' }).locator('button').allTextContents();
     assert.ok(previewLinks.findIndex(item => item.includes('관객 질문')) < previewLinks.findIndex(item => item.includes('무대 질문')));
-    await editor.locator('summary', { hasText: '저장 전 변경 내용 확인' }).click();
-    assert.ok((await editor.getByText(/관객 질문 → 무대 질문/).count()) > 0, 'change review uses visible names in order');
+    // 2026-12-01: the inline 저장 전 변경 내용 확인 fold is gone; the visible-name order is checked in the 게시 검토 dialog below.
     await editor.screenshot({ path: path.join(out, 'after-editor-1280.png'), fullPage: true });
     await editor.getByRole('button', { name: '게시본', exact: true }).click();
     assert.equal(await preview.getByRole('button', { name: '공지사항', exact: true }).count(), 1, 'published preview remains unchanged');
@@ -114,6 +113,7 @@ async function main() {
 
     phase = 'publish and attendee navigation';
     await editor.getByRole('button', { name: '게시 검토', exact: true }).click();
+    assert.ok((await editor.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true }).getByText(/관객 질문 → 무대 질문/).count()) > 0, 'change review uses visible names in order');
     const publish = editor.waitForResponse(response => {
       try { return response.request().method() === 'POST' && response.request().postDataJSON().command === 'attendee.page.publish-reviewed'; } catch { return false; }
     });

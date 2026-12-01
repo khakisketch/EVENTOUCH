@@ -306,7 +306,7 @@ function forgetConfirmedDirection(id: string) {
   window.history.replaceState(window.history.state, "", address);
 }
 
-// The console's 입장 관리 opens straight onto one desk: the first running entry desk, else the
+// The console's 출입 관리 opens straight onto one desk: the first running entry desk, else the
 // first running one. Nothing is kept on the device; the address carries the choice on reload.
 function mainDesk(scope: StaffScope) {
   const running = scope.desks.filter((desk) => desk.open !== false);
@@ -413,7 +413,7 @@ function ScanFeedback({ tone, enabled }: { tone: ScanTone; enabled: boolean }) {
   return null;
 }
 
-// `embedded` is the console's 입장 관리 screen: same work, light face, no staff header.
+// `embedded` is the console's 출입 관리 screen: same work, light face, no staff header.
 export type EmbeddedDesk = { slug: string; publicBase: string | null; setupHref: string };
 
 export default function StaffEventWork({ eventId, embedded }: { eventId: string; embedded?: EmbeddedDesk }) {
@@ -1228,7 +1228,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         {orgChanged ? <OrganizationContextNotice confirmLeave={confirmLeaveStaff} /> : null}
         <section className={`staff-workspace state-panel ${prizeStyles.hubState}`}>
           <span className={prizeStyles.hubTile} data-tone="danger" aria-hidden="true"><BangIcon /></span>
-          <p role="alert" className={prizeStyles.hubNote}>{loadError ?? (operatorViewer ? "이 행사에 열 수 있는 데스크가 없습니다. 입장 관리에서 데스크를 만들거나 현장 운영 권한을 확인하세요." : "이 행사에 대한 업무 배정이 없습니다. 운영자에게 문의하세요.")}</p>
+          <p role="alert" className={prizeStyles.hubNote}>{loadError ?? (operatorViewer ? "이 행사에 열 수 있는 데스크가 없습니다. 출입 관리에서 데스크를 만들거나 현장 운영 권한을 확인하세요." : "이 행사에 대한 업무 배정이 없습니다. 운영자에게 문의하세요.")}</p>
           <div className={prizeStyles.hubActions}>
             <ProductButton type="button" className="button button-secondary" onClick={() => load()}>
               다시 불러오기
@@ -1267,7 +1267,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const activeScope: StaffScope = scope;
   const hasDeskWork = activeScope.desks.length > 0;
   const hasBoothWork = activeScope.booths.length > 0;
-  // The console's 입장 관리 is the entry screen only; booths are run from the staff screen.
+  // The console's 출입 관리 is the entry screen only; booths are run from the staff screen.
   const activeTask: "desk" | "booth" = embedded && hasDeskWork ? "desk" :
     task === "booth" && hasBoothWork ? "booth" : hasDeskWork ? "desk" : "booth";
   const assignment = activeTask === "desk"

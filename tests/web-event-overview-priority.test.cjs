@@ -46,7 +46,7 @@ test('overview retains accurate filters, counts and recovery surfaces', () => {
   assert.match(source, /overview\.everIn/);
   assert.match(source, /overview\.approved/);
   assert.match(source, /overview\.confirmedNotEntered/);
-  for (const marker of ['기간 분석', '현재·다음 일정', '최근 출입', '참가자 페이지 링크 복사', '이전에 불러온 내용은 유지됩니다']) {
+  for (const marker of ['기간 분석', '현재·다음 일정', '최근 출입', '이전에 불러온 내용은 유지됩니다']) {
     assert.ok(source.includes(marker), marker);
   }
 });
@@ -80,7 +80,7 @@ test('approved overview design stays locked', () => {
   // Recent activity: Reopened 2026-11-20 (디자인 시스템 적용) — shared ListRow rows: avatar, name + action pill, desk, clock.
   for (const marker of ['styles.checkTime', 'styles.checkLine', '<ConsoleAvatar', '<StatusPill', '<ListRow']) assert.ok(source.includes(marker), marker);
   // Exactly one primary on live: the hero owns it, so the queue never adds another.
-  // Reopened 2026-11-20: while live, the one orange action opens 현장 모드; before that it opens 입장 관리.
+  // Reopened 2026-11-20: while live, the one orange action opens 현장 모드; before that it opens 출입 관리.
   assert.match(source, /<Link variant=\{live \? "primary" : "ghost"\} href=\{live \? `\$\{base\}\/live` : `\$\{base\}\/operations`\}>/u);
   assert.match(queue, /variant=\{index === 0 && !liveOverview \? "primary" : "ghost"\}/u);
   // Reopened 2026-11-27: each readiness row is one link (whole row), the destination name sits muted at the end.
@@ -111,13 +111,13 @@ test('live overview compaction removes repeats and blank height without changing
   // Kept: the 집계 기준 note, the attendance-review warning, every roster link and the 기간 분석 line.
   assert.match(liveBoard, /<div className=\{board\.liveFoot\}>\{liveEntryBasis\}<\/div>/u);
   assert.match(liveBoard, /className=\{`\$\{styles\.metricConfig\} \$\{board\.liveNote\}`\}/u);
-  for (const href of ['`${base}/participants`', 'approvedRosterHref', '`${base}/participants?status=PENDING`', 'notEnteredRosterHref', '`${base}/analysis`']) assert.ok(liveBoard.includes(href), href);
-  // Rows: dense, title and short hint on one line (wraps naturally), same four rows and counts.
-  assert.equal((liveBoard.match(/<ListRow as="div" density="dense" href=/g) || []).length, 4, 'four dense KPI rows');
-  assert.equal((liveBoard.match(/className=\{board\.rowHint\}/g) || []).length, 4, 'hint sits beside the title');
+  assert.ok(liveBoard.includes('`${base}/analysis`'), 'the 기간 분석 line stays');
+  // Reopened 2026-12-01 (owner: 카드로 충분하다): the live card stands alone; the four KPI rows beside it are gone.
+  // 신청·참가 확정·미입장 are in the card's foot sentence, 승인 대기 stays in 지금 할 일, the roster is one rail item away.
+  assert.doesNotMatch(liveBoard, /<ListRow as="div" density="dense"|board\.kpis|board\.kpiValue|board\.rowHint/u, 'no KPI list beside the live card');
+  assert.match(fs.readFileSync(path.join(root, 'event-overview-board.module.css'), 'utf8'), /\.live \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/u, 'the live card spans the board');
   assert.doesNotMatch(liveBoard, /\bmeta=/u);
   assert.match(boardCss, /\.rowHint \{[^}]*color: var\(--muted\)[^}]*font-size: var\(--text-xs\)/su);
-  assert.match(boardCss, /\.kpiValue \{[^}]*line-height: var\(--lh-tight\)/su);
   assert.match(boardCss, /\.boardLayout\.boardLayout \{[^}]*gap: var\(--s4\)/su, 'board gap is one step tighter');
   assert.match(boardCss, /\.liveMain \{[^}]*grid-template-rows: minmax\(0, 1fr\) auto/su, 'the dark card fills the card when only a note follows');
   // Preparation keeps both cards and every item; its check rows take the same inline hint.
@@ -126,7 +126,7 @@ test('live overview compaction removes repeats and blank height without changing
   assert.match(source, /<div className=\{board\.countCard\}>/u);
   // Header: on wide screens the stage pill, intake and D-day join the event-meta line; phones keep their rows.
   assert.match(shared, /@media \(min-width: 769px\) \{\s*\.pageHeader:has\(\.pageActions > :global\(\.console-header-updated\)\) \{[^}]*"meta badges badges"/u);
-  assert.match(shared, /grid-template-areas: "back back" "context context" "title actions" "meta meta" "badges updated";/u, 'phone header keeps the badge row beside the check time');
+  assert.match(shared, /grid-template-areas: "back back" "title title" "meta meta" "badges updated";/u, 'phone header keeps the badge row beside the check time');
   // Nothing shrinks to get there.
   assert.doesNotMatch(boardCss, /\.rowHint \{[^}]*font-size: (1[0-1]|[0-9])px/u);
   assert.doesNotMatch(boardCss, /overflow: hidden[^}]*\.kpis|\.kpis \{[^}]*overflow: (hidden|auto)/u);
@@ -137,17 +137,20 @@ test('compact work rows and mobile page action retain readable names and control
   const queueCss = fs.readFileSync(path.join(__dirname, "..", "apps/web/app/console/console-ui/console-task-queue.module.css"), "utf8");
   assert.match(source, /<ConsoleTaskQueue items=\{nowItems\}/);
   assert.match(queue, /item\.hint \? <p className=\{styles\.hint\}>/);
-  assert.match(source, /aria-label="참가자 페이지 열기"/);
-  assert.match(source, /<ExternalLinkIcon className=\{styles\.pageLinkIcon\} \/>/);
-  assert.match(source, /참가자 페이지 링크 복사/);
+  // 2026-12-01: 참가자 페이지 열기·링크 복사는 헤더에서 빠졌다. 공유는 참가자 화면의 행사 안내 QR 창이 맡고, 헤더에는 확인 시각과 새로고침만 남는다.
+  assert.doesNotMatch(source, /참가자 페이지 열기|참가자 페이지 링크 복사|copyParticipantLink|participantPageHref|linkCopied|ExternalLinkIcon|pageLink/u);
+  assert.match(source, /const headerActions = overview\.canManageEvent \? \(\s*<span className=\{`\$\{styles\.overviewUpdated\} console-header-updated`\}>/u, '확인 시각 묶음은 관리 권한에만 달려 있다');
+  assert.match(source, /<ConsoleRefreshButton label="새로고침"/u);
+  assert.doesNotMatch(source, /console-header-group/u);
   assert.match(source, /href=\{eventCloseHref\(eventId\)\}/);
   assert.match(queueCss, /\.queue > li \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto;/);
   assert.match(queueCss, /\.action\s*\{[^}]*min-height: var\(--control-min-size\)/s);
   const tokens = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/tokens.css'), 'utf8');
   assert.match(tokens, /--control-min-size:\s*44px/u, 'shared control token retains the 44px floor');
-  assert.match(css, /\.pageLinkIcon \{ display: inline-block; \}/);
+  assert.doesNotMatch(css, /pageLink/u, '열기 링크 스타일은 헤더와 함께 사라졌다');
+  assert.match(css, /@media \(max-width: 768px\) \{\s*\.updatedLabel \{ display: none; \}/u, '폰에서는 확인 시각 접두어를 줄여 배지 줄에 맞춘다');
   const shared = fs.readFileSync(path.join(__dirname, "..", "apps/web/app/console/console-ui/console-ui.module.css"), "utf8");
-  assert.match(shared, /grid-template-areas: "back back" "context context" "title actions" "meta meta" "badges updated";/, "phone overview header keeps actions beside the title and the check time in the badge row");
+  assert.match(shared, /grid-template-areas: "back back" "title title" "meta meta" "badges updated";/, "phone overview header keeps the check time in the badge row (no title-row actions any more)");
 });
 
 // 2026-11-19: below the stage board each stage keeps only its own companions, as cards.

@@ -33,9 +33,8 @@ test('운영 현황은 안내 발송이 미연결일 때만 전환 버튼 아래
   // 필수 항목 판정은 그대로다: 안내 발송은 선택 항목이고 전환 가능 조건에 들어가지 않는다.
   assert.match(source, /const requiredKeys = currentStage === "READY" \? \["intake", "desk"\] : \["intake"\];/u);
   assert.match(source, /const goLiveReady = currentStage === "READY" && overview\.participantsAvailable && !liveBlocked && !showApprovalAlert/u);
-  // 헤더의 아이콘 전용 링크는 이름과 보이는 설명을 둘 다 가진다.
-  assert.match(source, /aria-label="참가자 페이지 열기" title="참가자 페이지 열기"/u);
-  assert.match(source, /aria-label="참가자 페이지 링크 복사"\s+title="참가자 페이지 링크 복사"/u);
+  // 2026-12-01: 헤더의 열기·복사 아이콘은 없어졌다. 공유는 참가자 화면의 행사 안내 QR 창에서 한다.
+  assert.doesNotMatch(source, /aria-label="참가자 페이지 열기"|aria-label="참가자 페이지 링크 복사"/u);
 });
 
 test('결과 분석 숫자 카드는 3개일 때 폰에서 한 줄, 넓은 레일에서는 마지막이 두 칸을 차지한다', () => {
@@ -51,7 +50,18 @@ test('참가자 화면 편집기와 공지·장소는 비활성 저장·게시 �
   assert.match(theme, /"게시된 내용과 같아 저장할 변경이 없습니다\."/u);
   assert.match(theme, /"게시된 내용과 같아 게시할 변경이 없습니다\."/u);
   assert.match(theme, /disabled=\{!canSave\} aria-describedby=\{saveDescribedBy\}/u);
-  assert.match(theme, /disabled=\{!canPublish\} aria-describedby=\{publishDescribedBy\}/u);
+  // 2026-12-01: the publish button is the header's AttendeeScreenReview; it takes the same ids.
+  assert.match(theme, /disabled: !canPublish, busy: commandBusy === "publish", describedBy: publishDescribedBy/u);
+  // 2026-12-01 review fix: the reason that needs the user to act (보관·최신 상태 확인·먼저 초안 저장) is a visible muted
+  // line under the header (feedback slot, `styles.help`), not only sr-only text or a title. Everyday reasons ("게시된 내용과
+  // 같아…") stay screen-reader text because the chip already says 게시됨.
+  assert.match(theme, /\{publishNeeds \? <p id=\{publishNeeds\.id\} className=\{styles\.help\}>\{publishNeeds\.text\}<\/p> : null\}/u, 'the needed step is a visible, non-sr-only line');
+  assert.match(theme, /"게시 검토: 저장한 초안에만 쓸 수 있습니다\. 먼저 초안을 저장하세요\."/u);
+  assert.match(theme, /`게시 검토: \$\{publishReason\}`/u, 'archived and conflict reasons are shown with the same prefix');
+  const srOnly = theme.slice(theme.indexOf('<div className="sr-only">'));
+  const srOnlyBlock = srOnly.slice(0, srOnly.indexOf('</div>'));
+  assert.doesNotMatch(srOnlyBlock, /theme-publish-help/u, 'the action-needed help is not hidden in the sr-only block');
+  assert.match(srOnlyBlock, /<p id="theme-publish-reason">/u, 'the everyday reason stays in the DOM for aria-describedby');
   // 활성 조건은 그대로다.
   assert.match(theme, /const canSave = dirty && !uploadBlocked && !commandBusy && !conflict && !state\.archived;/u);
   assert.match(theme, /const canPublish = !dirty && !upload && !commandBusy && !conflict && !alreadyPublished && !state\.archived && !stageUnknown;/u);

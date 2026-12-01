@@ -4,7 +4,7 @@
 // operations-options.html, scene A3). Reopened 2026-11-19 by the owner: rows carry
 // a kind tile and the gap list is amber. Reopened 2026-11-20 (owner approved
 // proposal C, design-review/onsite-ux-proposal.html): the screen is renamed
-// 입장 관리 and reads as three steps (desks, staff on duty, scanning on the staff
+// 출입 관리 and reads as three steps (desks, staff on duty, scanning on the staff
 // phone) with booths optional; the 전광판 출력 block and the two-card KPI strip are
 // gone (the display moved to 현장 모드, big-number strips stay off work screens).
 // Reopened 2026-11-24 (owner: 진행 중 데스크 보드): while the event is LIVE the page opens on a

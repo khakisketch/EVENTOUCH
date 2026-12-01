@@ -149,8 +149,8 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
     await page.setViewportSize({ width: 1280, height: 960 });
     phase = 'operations';
     await page.goto(base + '/operations', { waitUntil: 'networkidle' });
-    // Reopened 2026-11-20: 현장 운영 is 입장 관리; participation work moved to 현장 모드 (/live).
-    await page.getByRole('heading', { name: '입장 관리', exact: true }).waitFor(); await capture('02-operations-1280');
+    // Reopened 2026-11-20: 현장 운영 is 출입 관리; participation work moved to 현장 모드 (/live).
+    await page.getByRole('heading', { name: '출입 관리', exact: true }).waitFor(); await capture('02-operations-1280');
     phase = 'participation collection';
     await page.goto(base + '/programs', { waitUntil: 'networkidle' });
     await page.locator('#program-search-label').waitFor({ state: 'attached' }); await capture('03-participation-1280');
@@ -172,19 +172,24 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
         check(name + ': no horizontal overflow', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       };
       await page.setViewportSize({ width: 1280, height: 960 });
-      // Reopened 2026-11-26: the link uses the menu name 추첨·투표.
-      const drawLink = page.getByRole('link', { name: '추첨·투표 (무대 운영·룰렛)' });
-      check('participation has a specialized draw link', await drawLink.isVisible());
-      check('draw management is a separate action with its existing destination',
-        await drawLink.getAttribute('href') === `/console/events/${f.eventId}/draws` &&
-        await drawLink.evaluate(link => link.closest('p')?.textContent.trim() === link.textContent.trim()));
+      // Reopened 2026-12-01 (structure pass, option A): the list-end 추첨·투표 link is gone; each draw-type row
+      // (추첨·투표·룰렛·럭키번호) carries its own quiet "당일 무대 열기 →" link to the draws stage.
+      const stageRow = page.locator('li[data-stage-link="true"]').first();
+      const drawLink = stageRow.getByRole('link', { name: '당일 무대 열기 →' });
+      check('the list-end draw link no longer exists', await page.getByRole('link', { name: '추첨·투표 (무대 운영·룰렛)' }).count() === 0);
+      check('participation has a per-row 당일 무대 열기 link', await drawLink.isVisible());
+      check('the row link keeps the draws destination and sits inside its own row',
+        (await drawLink.getAttribute('href')).startsWith(`/console/events/${f.eventId}/draws`) &&
+        await drawLink.evaluate(link => Boolean(link.closest('li[data-stage-link="true"]'))) &&
+        Boolean(await drawLink.getAttribute('aria-describedby')));
       for (const width of [1280, 390, 320]) {
         await page.setViewportSize({ width, height: 960 });
-        // The confirmed list has no purpose paragraph; the draw link closes the list on its own line.
-        const listBox = await page.getByRole('region', { name: '참여 이벤트 목록', exact: true }).locator('ul, ol').first().boundingBox();
+        // The link rides its row (end of the row on desktop, under the summary on phones) and stays a 44px target.
+        const rowBox = await stageRow.boundingBox();
         const actionBox = await drawLink.boundingBox();
-        check(`draw action follows the list without overlap at ${width}`,
-          listBox && actionBox && actionBox.y >= listBox.y + listBox.height - 1 && actionBox.height >= 44);
+        check(`row stage link stays inside its row at ${width}`,
+          rowBox && actionBox && actionBox.y >= rowBox.y - 1 && actionBox.y + actionBox.height <= rowBox.y + rowBox.height + 1 &&
+          actionBox.x >= rowBox.x - 1 && actionBox.x + actionBox.width <= rowBox.x + rowBox.width + 1 && actionBox.height >= 44);
         check(`participation has no horizontal overflow at ${width}`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       }
       await page.setViewportSize({ width: 1280, height: 960 });

@@ -808,13 +808,9 @@
 .programInfo strong { overflow-wrap: anywhere; }
 .runbookCopy span { overflow: visible; white-space: normal; }
 .rail { position: static; }
-.pageLinkIcon { display: none; }
-/* Phone: the open link is an icon beside the title (see console-ui header),
-   and the check time drops its prefix so it fits the stage-badge row. */
+/* Phone: the check time drops its prefix so it fits the stage-badge row. */
 @media (max-width: 768px) {
-  .pageLinkFull, .updatedLabel { display: none; }
-  .pageLink { width: var(--control-min-size); min-height: var(--control-min-size); padding: 0; justify-content: center; }
-  .pageLinkIcon { display: inline-block; }
+  .updatedLabel { display: none; }
 }
 .runbookCue.done .runbookDot { background: var(--surface-muted); border-color: var(--line-strong); }
 
@@ -1228,5 +1224,12 @@
 }
 .cardDeck[data-stage="prep"] > .timelineCard,
 .cardDeck[data-stage="live"] > .timelineCard { grid-column: 1 / -1; grid-row: auto; }
-/* Live: the time bar needs the full width; the entry feed follows it as its own full-width card. */
+/* Live: the entry feed follows the time bar as its own full-width card on narrower screens. */
 .cardDeck[data-stage="live"] > .regionRecent { grid-column: 1 / -1; grid-row: auto; }
+/* Reopened 2026-12-01 (owner: 일정과 최근 출입을 한 열에서): during the event the schedule (wide) and the recent
+   entries sit side by side and share one height; below 1101px they stack as before. */
+@media (min-width: 1101px) {
+  .overviewCanvas.cardDeck[data-stage="live"] { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
+  .cardDeck[data-stage="live"] > .timelineCard { grid-column: 1; align-self: stretch; margin-top: 0; }
+  .cardDeck[data-stage="live"] > .regionRecent { grid-column: 2; grid-row: auto; align-self: stretch; margin-top: 0; }
+}

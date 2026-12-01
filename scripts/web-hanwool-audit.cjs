@@ -445,8 +445,8 @@ async function main() {
     const companyModule = await createModule('업체 검증 무대');
     await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle' });
     async function createProgram(name, module, eligibility, quota, tier) {
-      // Programs are created in a dialog opened from 추첨 프로그램 만들기 (there is no 무대 추첨 tab).
-      await operator.getByRole('button', { name: '추첨 프로그램 만들기', exact: true }).click();
+      // Programs are created in a dialog that 참여 이벤트 opens through /draws?new=program (there is no 무대 추첨 tab or header button).
+      await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/draws?new=program`, { waitUntil: 'networkidle' });
       await operator.locator('#draws-program-name').fill(name); await operator.locator('#draws-program-quota').fill(String(quota));
       await operator.locator('#draws-program-module').selectOption(module.id); await chooseRadio(operator, 'draws-program-eligibility', eligibility);
       await chooseRadio(operator, 'draws-program-overlap', 'PROGRAM');

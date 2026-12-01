@@ -27,6 +27,7 @@ import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-context";
 import styles from "./programs.module.css";
 import hubStyles from "../attendee-screen-hub.module.css";
+import { AttendeeScreenReview, AttendeeScreenStatus } from "../AttendeeScreenHub";
 import ProgramTypeIcon from "./ProgramIcons";
 import ReviewDrawer, { questionNeedsReview, type ReviewTab } from "./ReviewDrawer";
 import CountTabs from "../../../console-ui/CountTabs";
@@ -1792,7 +1793,7 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
   const reviewTotal = reviewQuestions + reviewPhotos + reviewPosts;
   const runningCount = state.modules.filter((module) => module.status === "OPEN").length;
   const returnBack = handoffReturn?.href ?? `/console/events/${encodeURIComponent(eventId)}/operations`;
-  const returnLabel = handoffReturn?.label ?? "입장 관리";
+  const returnLabel = handoffReturn?.label ?? "출입 관리";
 
   return (
     <ConsolePage
@@ -1801,10 +1802,12 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
       eventId={eventId} afterHeader={afterHeader} className={hubStyles.frame}
       eventName={state.eventName}
       meta={state.eventMeta}
+      titleAddon={<AttendeeScreenStatus />}
       headerActions={
         <div className={`${styles.headerActions} console-header-group`}>
           <ProductLink variant="ghost" href={returnBack}>{returnLabel}</ProductLink>
           {state.canManage ? <ConsoleRefreshButton label="새로고침" disabled={busy !== null} onRefresh={() => load(true)} /> : null}
+          {state.canManage ? <AttendeeScreenReview /> : null}
           {state.canManage ? (
             <ProductButton type="button" variant="primary" aria-haspopup="dialog" onClick={() => setTemplateOpen(true)} disabled={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt}>
               이벤트 만들기
@@ -2088,9 +2091,6 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
                 action={<ProductButton type="button" variant="secondary" onClick={clearProgramFilters}>검색·필터 지우기</ProductButton>}
               />
             )}
-            <p className={styles.drawsLink}>
-              <ProductLink variant="ghost" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/draws`)}>추첨·투표 (무대 운영·룰렛)</ProductLink>
-            </p>
           </section>
         ) : (
           <section className={styles.emptyChooser} aria-label="이벤트 만들기">

@@ -403,14 +403,19 @@ async function main() {
     await page.getByText('초안을 저장했습니다', { exact: false }).first().waitFor();
     const advancedPage = (await bootstrap()).workspaces[f.eventId].pageExperience;
     check('advanced changes save to draft only', advancedPage.draft.homeStyle.imageFocus === 'top' && advancedPage.draft.homeStyle.heroLayout === 'bottom-overlay' && advancedPage.draft.homeStyle.overlay === 'soft' && advancedPage.published.homeStyle.imageFocus === 'center');
-    const savedDifference = page.locator('#theme-save summary', { hasText: '게시본과 다른 저장된 변경' });
-    await savedDifference.focus();
-    await page.keyboard.press('Enter');
-    const differenceCopy = savedDifference.locator('..').locator('p');
-    check('saved versus published difference stays discoverable', await savedDifference.locator('..').evaluate(e => e.open) && await differenceCopy.isVisible() && (await differenceCopy.textContent()).includes('게시본과 다른 저장된 변경:'));
-    const detailedReview = page.locator('#theme-save summary', { hasText: '게시할 변경 내용 확인' });
-    await detailedReview.click();
-    check('saved changes compare published and draft values', await detailedReview.locator('..').evaluate(e => e.open) && (await detailedReview.locator('..').innerText()).includes('게시본 → 저장된 초안') && await detailedReview.locator('..').locator('dl > div').count() > 0);
+    // 2026-12-01 (structure pass): the 게시 상태 card and its two folds are gone. The difference is said by the preview's
+    // note under the phone, the header chip (게시 전 N건), and the "게시 전 비교" rows of the 게시 검토 dialog.
+    const savedDifference = page.getByText('게시본과 다른 저장된 변경:', { exact: false }).first();
+    check('saved versus published difference stays discoverable', await savedDifference.isVisible());
+    const statusChip = page.locator('[data-attendee-status-chip]');
+    check('the header chip says something waits for a publish', await statusChip.filter({ hasText: /게시 전 \d+건/ }).waitFor({ timeout: 10000 }).then(() => true, () => false));
+    await page.locator('#theme-publish-review').click();
+    const detailedReview = page.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true });
+    await detailedReview.waitFor();
+    check('saved changes compare published and draft values', await detailedReview.getByRole('heading', { name: '게시 전 비교' }).isVisible() && (await detailedReview.innerText()).includes('현재 게시본') && await detailedReview.locator('dl > div').count() > 0);
+    check('opening the review does not publish', (await bootstrap()).workspaces[f.eventId].pageExperience.published.homeStyle.imageFocus === 'center');
+    await detailedReview.getByRole('button', { name: '돌아가기', exact: true }).click();
+    await detailedReview.waitFor({ state: 'hidden' });
     await page.screenshot({ path: `${OUT}/state-theme-advanced-draft-1280.png`, fullPage: true });
     // Surrounding states and entry/exit: no selection, pending deep link,
     // mobile keyboard paging, empty search, grouped nav and preset anchors.
@@ -736,7 +741,7 @@ async function main() {
     const eventBasePath = `/console/events/${f.eventId}`;
     const approvedDestinations = [
       {label:'운영 현황',href:eventBasePath},
-      ...[['참가자 명단','participants'],['메시지','messages'],['참가자 화면','page'] /* Reopened 2026-11-20: 참가자 페이지·공지·안내·참여 이벤트 share one 참가자 화면 rail entry */,['행사 설정','settings'],['입장 관리','operations'] /* Reopened 2026-11-26: 입장 관리 leads the 당일 group */,['현장 모드','live'],['결과 보고서','reports'],['경품 지급','rewards'],['현장 사진','photos']].map(([label,route])=>({label,href:`${eventBasePath}/${route}`})),
+      ...[['참가자 명단','participants'],['메시지','messages'],['참가자 화면','page'] /* Reopened 2026-11-20: 참가자 페이지·공지·안내·참여 이벤트 share one 참가자 화면 rail entry */,['행사 설정','settings'],['출입 관리','operations'] /* Reopened 2026-11-26: 출입 관리 leads the 당일 group */,['추첨·투표','draws'] /* Reopened 2026-12-01: 추첨·투표 runs stages on the day, between 출입 관리 and 현장 모드 */,['현장 모드','live'],['결과 보고서','reports'],['경품 지급','rewards'],['현장 사진','photos']].map(([label,route])=>({label,href:`${eventBasePath}/${route}`})),
     ];
 
     check(

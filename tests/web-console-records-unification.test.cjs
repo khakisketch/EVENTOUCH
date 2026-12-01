@@ -93,10 +93,11 @@ test('toolbars separate filters, actions and conditional selection', () => {
   assert.match(home, /filters=\{/u);
   const tree = ts.createSourceFile('ConsoleHome.tsx', home, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const openings = findNodes(tree, (node) => ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node));
+  // Reopened 2026-12-01: the events page has no visible header row; creation is the last control of the filter toolbar.
   const headerOwners = openings.filter((node) => node.tagName.getText(tree) === 'ConsolePage' && jsxAttribute(node, 'headerActions'));
-  assert.equal(headerOwners.length, 1, 'directory creation belongs to one page header, not its filter toolbar');
-  assert.equal(jsxAttribute(headerOwners[0], 'pageId').initializer.text, 'events');
-  assert.match(jsxAttribute(headerOwners[0], 'headerActions').getText(tree), /setCreateOpen\(true\)/u);
+  assert.equal(headerOwners.length, 0, 'the events list has no page header actions');
+  const eventsPage = openings.filter((node) => node.tagName.getText(tree) === 'ConsolePage' && jsxAttribute(node, 'pageId')?.initializer?.text === 'events');
+  assert.ok(eventsPage.length >= 1);
   const toolbar = openings.filter((node) => node.tagName.getText(tree) === 'ConsoleToolbar');
   assert.equal(toolbar.length, 1);
   assert.ok(jsxAttribute(toolbar[0], 'filters'));

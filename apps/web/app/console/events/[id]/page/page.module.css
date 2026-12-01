@@ -3,16 +3,6 @@
    jump-nav and preview-panel rules from earlier layouts are gone (the studio
    grid lives in studio.module.css). */
 
-.versionSummary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s2) var(--s3);
-  min-width: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
 .smallActions,
 .imageActions,
 .conflictActions {
@@ -29,14 +19,6 @@
   border-radius: var(--r-ctl);
   background: var(--info-soft);
   color: var(--info);
-  font-size: var(--text-sm);
-  line-height: var(--lh-body);
-}
-
-/* 비활성 버튼 옆의 이유 한 줄. 경고 상자가 아니라 조용한 보조 글이다. */
-.disabledReason {
-  margin: 0;
-  color: var(--muted);
   font-size: var(--text-sm);
   line-height: var(--lh-body);
 }
@@ -66,9 +48,12 @@
 .conflictDetails { margin-top: var(--s2) !important; font-weight: var(--fw-strong); }
 .conflictActions { flex: none; justify-content: flex-end; }
 
-/* Landing target of the save region. Tabbable only by script (tabIndex -1) so
-   the tab order is unchanged, but focusable so the jump hands focus over. */
+/* The slim status region under the settings: only what needs attention (upload, stage,
+   latest-state) and the publish review. Save and publish live in the page header
+   (AttendeeScreenHub). Tabbable only by script (tabIndex -1). */
 .saveAnchor {
+  display: grid;
+  gap: var(--s3);
   scroll-margin-top: var(--s4);
   border-radius: var(--r-card);
 }
@@ -76,48 +61,6 @@
 .saveAnchor:focus {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
-}
-
-/* The save/publish region sits in the normal form flow after the fields, not
-   over them: a sticky overlay would cover the last control and force
-   scroll-clearance hacks on every focus target. White work surface + hairline
-   (C1), one card, never nested. */
-.saveBar {
-  position: static;
-  display: grid;
-  gap: var(--s3);
-  padding: var(--s4);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--surface-work);
-  box-shadow: none;
-}
-
-/* The bar reads as one compact row: the pill keeps its size while the version
-   text wraps inside its own lane. */
-.saveBar .versionSummary {
-  flex-wrap: nowrap;
-  align-items: center;
-}
-
-.saveBar .versionSummary > span:last-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-weight: var(--fw-strong);
-}
-
-/* Detail diff folds into one summary row; the full sentence stays inside. */
-.diffFold { min-width: 0; }
-
-/* Local button lane: both actions stay on one 44px row on phones. The shared
-   ConsoleFormActions implementation is untouched. */
-.saveButtons { min-width: 0; }
-
-@media (max-width: 768px) {
-  .saveButtons :is([data-product-action], [data-action-variant]) {
-    flex: 1 1 0;
-    min-width: 0;
-  }
 }
 
 /* A real keyboard disclosure: 44px target, persistent plus/minus marker so it
@@ -272,13 +215,6 @@ details[open] > .advancedSummary::before { content: "−"; }
 
 .uploadError p { margin: 0; font-size: var(--text-sm); }
 
-.recoveryGroup {
-  display: grid;
-  gap: var(--s2);
-  padding: var(--s4) 0 0;
-  border-top: 1px solid var(--line);
-}
-
 .phoneStage {
   display: flex;
   justify-content: center;
@@ -300,26 +236,6 @@ details[open] > .advancedSummary::before { content: "−"; }
 
 .publishedNote { color: var(--info); }
 
-.workflowHelp,
-.changeSummary {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: var(--lh-body);
-}
-
-.changeSummary { color: var(--ink); overflow-wrap: anywhere; }
-
-.reviewChanges { min-width: 0; border-top: 1px solid var(--line); }
-.reviewChanges summary { display: flex; align-items: center; min-height: 44px; color: var(--brand-text); cursor: pointer; font-size: var(--text-sm); font-weight: var(--fw-strong); }
-.reviewChanges summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.reviewChanges p { margin: 0 0 var(--s2); color: var(--muted); font-size: var(--text-sm); }
-.reviewChanges dl { display: grid; gap: var(--s2); margin: 0; }
-.reviewChanges dl > div { display: grid; grid-template-columns: minmax(90px, 0.35fr) minmax(0, 1fr); gap: var(--s2); font-size: var(--text-sm); }
-.reviewChanges dt { font-weight: var(--fw-strong); }
-.reviewChanges dd { margin: 0; overflow-wrap: anywhere; }
-.reviewChanges dd span { color: var(--muted); }
-
 .menuGroup { display: grid; gap: var(--s2); }
 .menuGroupTitle { margin: 0; font-size: var(--text-md); font-weight: var(--fw-strong); }
 .menuRows { list-style: none; display: grid; gap: var(--s1); margin: 0; padding: 0; }
@@ -332,7 +248,6 @@ details[open] > .advancedSummary::before { content: "−"; }
 @media (max-width: 680px) {
   .conflictPanel { flex-direction: column; }
   .conflictActions { justify-content: flex-start; }
-  .saveBar { padding: var(--s3); gap: var(--s2); }
 }
 
 /* In the phone console the fixed shell header must not cover a focused

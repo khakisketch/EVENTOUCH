@@ -11,7 +11,7 @@ import Link from "../ui/ProductLink";
 import { usePathname, useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../auth-redirect";
 import { CONSOLE_PAGES, EVENT_HUBS, RAIL_HIDDEN_PAGE_IDS, consoleHubForPage, consolePageHref, eventMenuShortcuts, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, type ConsolePageId } from "./console-navigation";
-import { BarsIcon, DocumentIcon, FilterIcon, GiftIcon, MessageIcon, TicketIcon, UsersIcon } from "./console-ui/ConsoleIcons";
+import { BarsIcon, DocumentIcon, FilterIcon, GiftIcon, ListIcon, MessageIcon, TicketIcon, UsersIcon } from "./console-ui/ConsoleIcons";
 import EventMenuSearch from "./console-ui/EventMenuSearch";
 import EventSwitcher from "./console-ui/EventSwitcher";
 import { ConsolePageSkeleton } from "./console-ui/ConsoleSkeleton";
@@ -181,6 +181,7 @@ const RAIL_ICONS: Partial<Record<ConsolePageId, (props: { className?: string }) 
   messages: MessageIcon,
   attendeePage: AttendeePageIcon,
   operations: TicketIcon,
+  draws: ListIcon,
   live: LiveIcon,
   reports: DocumentIcon,
   rewards: GiftIcon,
@@ -217,7 +218,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   const currentPage = resolveConsolePage(pathname);
   const eventId = currentPage?.eventId ?? null;
   const currentPageId = currentPage?.pageId;
-  // Pages without a rail item light the item that holds them (추첨·투표 → 참여 이벤트).
+  // Pages without a rail item light the item that holds them (공지·안내·참여 이벤트 → 참가자 화면, 기간 분석 → 결과 보고서).
   const railPageId = currentPageId ? railPageFor(currentPageId) : undefined;
   const isHome = currentPage?.pageId === "events";
   const isClients = currentPage?.pageId === "clients";

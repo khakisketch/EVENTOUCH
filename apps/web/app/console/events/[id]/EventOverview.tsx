@@ -19,7 +19,7 @@ import ConsoleAvatar from "../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../console-ui/ConsoleEmptyState";
 import ListRow from "../../console-ui/ListRow";
 import StatusPill, { type StatusPillTone } from "../../console-ui/StatusPill";
-import { CopyIcon, CheckIcon, ExternalLinkIcon, PlusIcon, RefreshIcon } from "../../console-ui/ConsoleIcons";
+import { PlusIcon, RefreshIcon } from "../../console-ui/ConsoleIcons";
 import { eventCloseHref, readCloseSnapshot } from "../../console-event-close";
 import styles from "./event-overview.module.css";
 import board from "./event-overview-board.module.css";
@@ -379,11 +379,6 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const lastFullRead = useRef<{ eventId: string; version: string | null; at: number } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
-  const [linkNotice, setLinkNotice] = useState<string | null>(null);
-  // Copy affordance mirrors the notice: a check replaces the copy icon once
-  // the link lands on the clipboard, so the boxed button itself confirms the
-  // outcome next to the action (the header feedback still announces it).
-  const [linkCopied, setLinkCopied] = useState(false);
   const lastShellAttention = useRef<{ eventId: string; count: number; due: number } | null>(null);
 
   const monitoring = state.kind === "ready" && state.overview.stage === "LIVE" && state.overview.canManageEvent;
@@ -715,10 +710,6 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           },
         });
         setRefreshError(null);
-        if (!reloadRequest.automatic) {
-          setLinkNotice(null);
-          setLinkCopied(false);
-        }
       } catch {
         if (!cancelled) {
           const message = controller.signal.aborted ? "운영 현황 확인이 지연되고 있습니다." : "연결하지 못했습니다. 다시 시도하세요.";
@@ -745,31 +736,6 @@ export default function EventOverview({ eventId }: { eventId: string }) {
 
   function requestOverviewReload() {
     setReloadRequest(({ sequence }) => ({ sequence: sequence + 1, automatic: false }));
-  }
-
-  async function copyParticipantLink(slug: string) {
-    const href = `${window.location.origin}/event/${encodeURIComponent(slug)}`;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(href);
-      } else {
-        const field = document.createElement("textarea");
-        field.value = href;
-        field.setAttribute("readonly", "");
-        field.style.position = "fixed";
-        field.style.opacity = "0";
-        document.body.appendChild(field);
-        field.select();
-        const copied = document.execCommand("copy");
-        field.remove();
-        if (!copied) throw new Error("copy unavailable");
-      }
-      setLinkNotice("참가자 페이지 링크를 복사했습니다.");
-      setLinkCopied(true);
-    } catch {
-      setLinkNotice("링크를 복사하지 못했습니다. 참가자 페이지를 열어 주소를 확인하세요.");
-      setLinkCopied(false);
-    }
   }
 
   const currentStage = state.kind === "ready" ? state.overview.stage.toUpperCase() : "";
@@ -852,9 +818,6 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     ? runbookCues(overview.programs, runbookDate, now)
     : [];
   const dDay = dDayLabel(overview.date, now);
-  const participantPageHref = overview.slug
-    ? `/event/${encodeURIComponent(overview.slug)}`
-    : "";
   const eventMeta = formatConsoleEventMeta({
     clientName: overview.clientName,
     date: overview.date,
@@ -897,35 +860,16 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           ) : null}
         </>
   );
-  const headerActions = overview.canManageEvent && participantPageHref ? (
-        <>
-          <span className={`${styles.overviewUpdated} console-header-updated`}>
-            <time dateTime={overview.updatedAt}>
-              <span className={styles.updatedLabel}>{monitoring ? (refreshError ? "마지막 확인" : "자동 확인") : "갱신"} </span>
-              {(monitoring ? LIVE_CHECK_TIME_FORMAT : UPDATED_TIME_FORMAT).format(new Date(overview.updatedAt))}
-            </time>
-            <ConsoleRefreshButton label="새로고침" busy={refreshing && !reloadRequest.automatic} onRefresh={reloadOverview} />
-          </span>
-          {/* 비가역 마감은 헤더가 아닌 본문 마감 구역의 단일 진입점으로만 둔다. 헤더 Quiet 링크는 가벼운 동작으로 읽혀 오조작 위험이 있다. */}
-          {/* DRAFT는 비공개(공개 화면 404)이므로 여는 링크를 두지 않는다. READY부터 기본 디자인으로 열린다. */}
-          {stageKnown && currentStage !== "DRAFT" ? (
-            <span className="console-header-group">
-              <Link variant="ghost" className={styles.pageLink} href={participantPageHref} target="_blank" rel="noreferrer" aria-label="참가자 페이지 열기" title="참가자 페이지 열기">
-                <span className={styles.pageLinkFull}>참가자 페이지 열기</span><ExternalLinkIcon className={styles.pageLinkIcon} />
-              </Link>
-              <ProductButton
-                type="button"
-                className="button button-quiet console-icon-button"
-                aria-label="참가자 페이지 링크 복사"
-                title="참가자 페이지 링크 복사"
-                onClick={() => void copyParticipantLink(overview.slug)}
-              >
-                {linkCopied ? <CheckIcon /> : <CopyIcon />}
-              </ProductButton>
-            </span>
-          ) : null}
-        </>
+  const headerActions = overview.canManageEvent ? (
+        <span className={`${styles.overviewUpdated} console-header-updated`}>
+          <time dateTime={overview.updatedAt}>
+            <span className={styles.updatedLabel}>{monitoring ? (refreshError ? "마지막 확인" : "자동 확인") : "갱신"} </span>
+            {(monitoring ? LIVE_CHECK_TIME_FORMAT : UPDATED_TIME_FORMAT).format(new Date(overview.updatedAt))}
+          </time>
+          <ConsoleRefreshButton label="새로고침" busy={refreshing && !reloadRequest.automatic} onRefresh={reloadOverview} />
+        </span>
       ) : null;
+  // 참가자 페이지 공유(열기·복사·QR 인쇄)는 참가자 화면의 행사 안내 QR 창이 맡는다. 비가역 마감은 본문 마감 구역의 단일 진입점으로만 둔다.
 
   // "지금 할 일" ledger: open items as quiet tiles with secondary actions.
   // The overview keeps zero primary actions by contract: navigation and
@@ -1015,7 +959,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
 
   const fieldOperationsLink = (
     <Link variant={live ? "primary" : "ghost"} href={live ? `${base}/live` : `${base}/operations`}>
-      {live ? "현장 모드 열기" : "입장 관리 열기"}
+      {live ? "현장 모드 열기" : "출입 관리 열기"}
     </Link>
   );
 
@@ -1051,7 +995,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       label: "현장 준비",
       state: !liveBlocked ? "done" : currentStage === "READY" ? "todo" : "optional",
       text: liveBlocked ? "가동 중인 입장 데스크가 없습니다" : `입장 데스크 ${overview.openEntryDeskCount}개 가동`,
-      action: "입장 관리 확인",
+      action: "출입 관리 확인",
       href: `${base}/operations`,
     },
     {
@@ -1231,12 +1175,6 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             </div>
             <div className={board.liveFoot}>{liveEntryBasis}</div>
           </div>
-          <div className={board.kpis} role="group" aria-label="신청과 입장 현황">
-            <ListRow as="div" density="dense" href={`${base}/participants`} chevron title={<>신청<small className={board.rowHint}>{overview.cancellationReview ? "신청 상태 기준" : "취소 제외 등록"}</small></>} trailing={<strong className={board.kpiValue}>{overview.registered}<small>명</small></strong>} />
-            <ListRow as="div" density="dense" href={approvedRosterHref} chevron title={<>{overview.cancellationReview ? "승인 상태" : "참가 확정"}<small className={board.rowHint}>{overview.cancellationReview ? "취소 확인 필요 인원 포함" : "승인된 참가자"}</small></>} trailing={<strong className={board.kpiValue}>{overview.approved}<small>명</small></strong>} />
-            <ListRow as="div" density="dense" href={`${base}/participants?status=PENDING`} chevron title={<>승인 대기<small className={board.rowHint}>검토가 필요한 신청</small></>} trailing={<>{overview.pendingApproval > 0 ? <StatusPill tone="wait" size="sm">검토 필요</StatusPill> : null}<strong className={board.kpiValue}>{overview.pendingApproval}<small>명</small></strong></>} />
-            <ListRow as="div" density="dense" href={notEnteredRosterHref} chevron title={<>{overview.cancellationReview ? "승인 상태 중 미입장" : "확정자 중 미입장"}<small className={board.rowHint}>아직 입장하지 않음</small></>} trailing={<strong className={board.kpiValue}>{overview.confirmedNotEntered}<small>명</small></strong>} />
-          </div>
           {overview.participantsAvailable && overview.checksAvailable ? (
             <p className={board.liveFlow}>
               <span>오늘 신청 <strong>{overview.periods.today.applications}명</strong> · 오늘 입장 <strong>{overview.periods.today.entries}명</strong> · 최근 7일 신청 <strong>{overview.periods.last7.applications}명</strong></span>
@@ -1260,8 +1198,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   return (
     <ConsolePage pageId="overview" eventId={eventId} eventName={overview.name || "이름 없는 행사"}
       meta={eventMeta} badges={stageBadges} headerActions={headerActions}
-      feedback={linkNotice || (overview.participantsAvailable && overview.cancellationReview > 0) || !overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable ? <>
-        {linkNotice ? <ConsoleFeedback kind="info">{linkNotice}</ConsoleFeedback> : null}
+      feedback={(overview.participantsAvailable && overview.cancellationReview > 0) || !overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable ? <>
         {overview.canManageEvent && (!overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable) ? <ConsoleFeedback kind="warning">{[!overview.participantsAvailable ? "참가자" : "", !overview.checksAvailable ? "출입 기록" : "", !overview.modulesAvailable ? "참여 이벤트" : ""].filter(Boolean).join(" · ")} 자료를 확인할 수 없어 일부 현황을 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
         {overview.participantsAvailable && overview.cancellationReview > 0 ? <ConsoleFeedback kind="warning">취소 기록과 신청 상태가 다른 {overview.cancellationReview}명이 등록 집계에 포함돼 있습니다. 참가 여부를 확인해야 하며 승인 상태·입장 집계에도 반영될 수 있습니다. {finished ? "종료 이후에는 참가자 상태를 변경할 수 없습니다. " : ""}<Link href={`${base}/participants?ticket=review`}>티켓 확인 필요 명단 보기</Link></ConsoleFeedback> : null}
       </> : undefined}>
@@ -1447,7 +1384,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           {refreshing ? <p className={styles.refreshStatus} role="status">최신 운영 현황을 불러오고 있습니다.</p> : null}
           <p className={styles.recentCompactEmpty}>
             {overview.canManageEvent
-              ? "아직 출입 기록이 없습니다. 입장 관리에서 입장을 받으면 여기에 표시됩니다."
+              ? "아직 출입 기록이 없습니다. 출입 관리에서 입장을 받으면 여기에 표시됩니다."
               : "배정된 데스크에 아직 출입 기록이 없습니다. 담당 데스크에서 입장 기록이 생기면 여기에 표시됩니다."}
           </p>
         </div>
@@ -1459,7 +1396,11 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         description={!overview.canManageEvent ? <time dateTime={overview.updatedAt}>마지막 갱신 {UPDATED_TIME_FORMAT.format(new Date(overview.updatedAt))}</time> : undefined}
         action={(
           <div className={styles.recentActions}>
-            <span className={styles.recentCount}>{overview.checksAvailable ? `${overview.recent.length}건` : "확인 불가"}</span>
+            {overview.canManageEvent && overview.checksAvailable ? (
+              <Link variant="ghost" href={`${base}/operations`}>출입 관리</Link>
+            ) : (
+              <span className={styles.recentCount}>{overview.checksAvailable ? `${overview.recent.length}건` : "확인 불가"}</span>
+            )}
             <RecentRefreshButton onClick={reloadOverview} busy={refreshing} />
           </div>
         )}
@@ -1492,7 +1433,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         ) : (
           <p className={styles.recentEmptyLine}>
             {overview.canManageEvent
-              ? "아직 출입 기록이 없습니다. 입장 관리에서 입장을 받으면 여기에 표시됩니다."
+              ? "아직 출입 기록이 없습니다. 출입 관리에서 입장을 받으면 여기에 표시됩니다."
               : "아직 출입 기록이 없습니다. 담당 데스크에서 입장 기록이 생기면 여기에 표시됩니다."}
           </p>
         )}
