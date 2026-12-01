@@ -62,3 +62,24 @@
   color: var(--nav-muted);
   font-size: var(--small);
 }
+
+/* Rail rhythm: a precise pointer gets a 36px field (touch keeps 44px); the field sits
+   flush so the menu list below carries the spacing (the global label rule would add 8px
+   under the field). Rail only, never the phone drawer. */
+@media (min-width: 769px) {
+  :global(.nav-event-branch) .search,
+  :global(.nav-event-branch) .field { margin-block-end: 0; }
+}
+
+@media (min-width: 769px) and (pointer: fine) {
+  :global(.nav-event-branch) .field,
+  :global(.nav-event-branch) .field input { min-height: 36px; }
+  /* The clear button matches the field height instead of overhanging it. */
+  :global(.nav-event-branch) .search .clear { min-height: 36px; block-size: 36px; }
+}
+
+@media (min-width: 769px) and (pointer: fine) and (max-height: 789px) {
+  :global(.nav-event-branch) .field,
+  :global(.nav-event-branch) .field input { min-height: 32px; }
+  :global(.nav-event-branch) .search .clear { min-height: 32px; block-size: 32px; }
+}

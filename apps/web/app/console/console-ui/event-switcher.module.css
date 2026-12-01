@@ -230,3 +230,9 @@
 .all:hover {
   text-decoration: underline;
 }
+
+/* Rail rhythm: the current-event card is the trigger; a precise pointer needs 40px,
+   touch keeps 44px. Rail only. */
+@media (min-width: 769px) and (pointer: fine) {
+  :global(.nav-event-card) .trigger { min-height: 40px; }
+}
