@@ -98,7 +98,7 @@
 .preset:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: var(--r-ctl); }
 
 .stageDialog { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--s3); height: 100%; min-height: 0; color: var(--paper); }
-.stageDialogBar { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s4) 0; }
+.stageDialogBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s4) 0; }
 .stageDialogBody { display: grid; place-items: start center; min-height: 0; padding: 0 var(--s3) var(--s4); overflow: auto; }
 .stageDialogBody > * { width: 100%; max-width: 440px; }
 .stageClose { min-height: 44px; padding: 0 var(--s4); border: 1px solid color-mix(in srgb, var(--paper) 45%, transparent); border-radius: var(--r-ctl); background: transparent; color: var(--paper); font: inherit; font-weight: var(--fw-strong); cursor: pointer; }

@@ -29,6 +29,7 @@ import type { HomeMenus } from "../../../../../lib/attendee-home-menus";
 import { attendeeLook } from "../../../../../lib/attendee-look";
 import { homeSurfaceStyle } from "../../../../../lib/home-surface";
 import DeviceFrame, { deviceSize } from "../../../console-ui/DeviceFrame";
+import PreviewHead, { type PreviewAudience, type PreviewSource } from "../../../console-ui/PreviewHead";
 import ProductLink from "../../../../ui/ProductLink";
 import styles from "./content-preview.module.css";
 
@@ -67,6 +68,12 @@ type Props = {
   eventDate: string;
   screen: PreviewScreen;
   onScreen: (screen: PreviewScreen) => void;
+  // 편집 중 draws the published items plus the one being edited (outlined); 게시본 draws only what
+  // attendees see, with no draft outline. 등록 후 is the home with a ticket, 첫 방문 without one.
+  source: PreviewSource;
+  onSource: (source: PreviewSource) => void;
+  audience: PreviewAudience;
+  onAudience: (audience: PreviewAudience) => void;
   design: PreviewDesign;
   notices: PreviewNotice[];
   programs: PreviewProgram[];
@@ -80,7 +87,7 @@ type Props = {
   onClose?: () => void;
 };
 
-export default function ContentPhonePreview({ eventName, eventDate, screen, onScreen, design, notices, programs, venue, designHref, imageSrc, mode = "rail", onExpand, onClose }: Props) {
+export default function ContentPhonePreview({ eventName, eventDate, screen, onScreen, source, onSource, audience, onAudience, design, notices, programs, venue, designHref, imageSrc, mode = "rail", onExpand, onClose }: Props) {
   const stage = mode === "stage";
   const hostRef = useRef<HTMLDivElement | null>(null);
   // Stage fit: on a real phone the screen fills the viewport edge to edge
@@ -134,7 +141,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
           <div className={`${styles.home} ${attendeeHomeStyles.homePage}`}>
             <AttendeeHomeLanding
               eventName={eventName}
-              hasTicket
+              hasTicket={audience === "registered"}
               keyvisual={design.keyvisualUrl}
               defaultHomeBanner={design.defaultHomeBanner}
               homeStyle={design.homeStyle}
@@ -234,17 +241,32 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
     </DeviceFrame>
   );
 
+  // Only the home screen differs between a first visit and a registered attendee; the guide pages are the same.
+  const head = (
+    <PreviewHead
+      source={source} onSource={onSource}
+      audience={audience} onAudience={onAudience}
+      audienceDisabled={screen === "home" ? undefined : "첫 방문과 등록 후는 홈 화면에서만 달라집니다."}
+      onExpand={onExpand}
+      tone={stage ? "dark" : "light"}
+    />
+  );
+  const screenTabs = (
+    <div className={styles.screenTabs} role="group" aria-label="미리볼 화면">
+      {SCREENS.map((item) => (
+        <button key={item.id} type="button" className={styles.screenTab} aria-pressed={screen === item.id} onClick={() => onScreen(item.id)}>
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+
   if (stage) {
     return (
       <div className={`${styles.stage} ${fit?.bare ? styles.stageBare : ""}`}>
         <div className={styles.stageBar}>
-          <div className={styles.screenTabs} role="group" aria-label="미리볼 화면">
-            {SCREENS.map((item) => (
-              <button key={item.id} type="button" className={styles.screenTab} aria-pressed={screen === item.id} onClick={() => onScreen(item.id)}>
-                {item.label}
-              </button>
-            ))}
-          </div>
+          {head}
+          {screenTabs}
           <button type="button" className={styles.stageClose} onClick={onClose}>닫기</button>
         </div>
         <div className={styles.stageHost} ref={hostRef} style={scaled}>
@@ -257,17 +279,8 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
   return (
     <aside className={styles.rail} aria-label="참가자 폰 미리보기">
       <h2 className="sr-only">참가자 폰 미리보기</h2>
-      <div className={styles.captionRow}>
-        <p className={styles.caption}>참가자 폰 · 실시간 미리보기</p>
-        {onExpand ? <button type="button" className={styles.expand} onClick={onExpand}>크게 보기<span aria-hidden="true">›</span></button> : null}
-      </div>
-      <div className={styles.screenTabs} role="group" aria-label="미리볼 화면">
-        {SCREENS.map((item) => (
-          <button key={item.id} type="button" className={styles.screenTab} aria-pressed={screen === item.id} onClick={() => onScreen(item.id)}>
-            {item.label}
-          </button>
-        ))}
-      </div>
+      {head}
+      {screenTabs}
       {phoneEl}
       <p className={styles.themeLine}>
         <span className={styles.swatch} style={{ background }} aria-hidden="true" />

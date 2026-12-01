@@ -69,12 +69,16 @@ test('editors open in place, publish review needs a saved draft, and the editor 
 
 test('the phone shows published items plus the edited draft, outlined, with no copy of attendee rules', () => {
   assert.match(workspace, /previewNotices: PreviewNotice\[\]/u);
-  assert.match(workspace, /noticeDialogOpen && noticeDraft\.id === item\.id/u);
+  assert.match(workspace, /showDraft && noticeDialogOpen && noticeDraft\.id === item\.id/u);
   assert.match(workspace, /return item\.published \?/u, 'unpublished items stay off the phone unless being edited');
   assert.match(workspace, /eventDate=\{state\.eventMeta\.date \?\? ""\}/u, 'the event date supplies dates missing from program entries');
   assert.match(workspace, /showSchedule: publishedDesign\.showSchedule !== false/u, 'the preview follows published event date visibility');
   assert.match(workspace, /date: programDraft\.date, start: programDraft\.start, end: programDraft\.end, place: programDraft\.place/u, 'the preview receives timeline fields rather than a flattened meta string');
-  assert.match(workspace, /const venueEditing = venueDraft !== null && \(venueDirty \|\| Boolean\(venueFile\)\)/u);
+  assert.match(workspace, /const venueEditing = showDraft && venueDraft !== null && \(venueDirty \|\| Boolean\(venueFile\)\)/u);
+  // The common head (V3.3 U7): 게시본 draws only what attendees see, with no draft outline; 첫 방문 | 등록 후 is the home's ticket.
+  assert.match(workspace, /const showDraft = previewSource === "draft"/u);
+  assert.match(preview, /<PreviewHead/u);
+  assert.match(preview, /hasTicket=\{audience === "registered"\}/u);
   // Reopened 2026-11-20: the notice list and the venue card are the guide's own components; the preview feeds them the item being edited.
   assert.match(preview, /editing: item\.editing,/u);
   assert.match(read('../../../../event/[slug]/GuideNoticeList.tsx'), /data-editing=\{notice\.editing \|\| undefined\}/u);
@@ -106,7 +110,8 @@ test('the phone is sticky on wide screens and a full view elsewhere, at real pho
   assert.match(workspace, /<ConsoleDialog titleId="content-phone-title" title="참가자 폰 미리보기" presentation="stage"/u);
   assert.doesNotMatch(workspace, /presentation="drawer"/u);
   assert.match(workspace, /onExpand=\{mode === "rail" \? \(\) => setPreviewStageOpen\(true\) : undefined\}/u);
-  assert.match(preview, /크게 보기/u);
+  assert.match(read('../../../console-ui/PreviewHead.tsx'), /크게 보기/u);
+  assert.match(preview, /onExpand=\{onExpand\}/u);
   assert.match(preview, /window\.innerWidth <= 768/u);
   assert.match(preview, /new ResizeObserver\(measure\)/u, 'the stage fits the phone to the room it has');
   assert.match(previewCss, /\.stageBare \.phone\s*\{[^}]*padding:\s*0/su);

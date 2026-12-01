@@ -31,6 +31,7 @@ import PublicationReview from "../../../console-ui/PublicationReview";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
+import PreviewHead from "../../../console-ui/PreviewHead";
 import { Switch } from "@astryxdesign/core/Switch";
 import ColorField from "./ColorField";
 import LayoutPicker from "./LayoutPicker";
@@ -1648,7 +1649,11 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
       <div className={studio.studio} data-layout={homeStyle.layout}>
         <div className={studio.stage}>
           <div className={studio.stageBar}>
-            <Seg label="미리보기 기준" value={previewSource} onChange={setPreviewSource} options={[{ value: "draft", name: "편집 중" }, { value: "published", name: "게시본" }]} />
+            <PreviewHead
+              source={previewSource} onSource={setPreviewSource}
+              audience={previewHasTicket ? "registered" : "first"} onAudience={(next) => setPreviewHasTicket(next === "registered")}
+              onExpand={() => setStageOpen(true)}
+            />
           </div>
           <div className={studio.phoneSlot}>
             <h2 id="home-preview-heading" tabIndex={-1} className="sr-only">홈 디자인 미리보기</h2>
@@ -1690,13 +1695,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
           </div>
           <div className={studio.phoneOptions}>
             <label>
-              <span className="sr-only">참가자 티켓</span>
-              <select value={previewHasTicket ? "yes" : "no"} onChange={(event) => setPreviewHasTicket(event.target.value === "yes")}>
-                <option value="yes">티켓 있음</option>
-                <option value="no">티켓 없음</option>
-              </select>
-            </label>
-            <label>
               <span className="sr-only">미리보기 화면 크기</span>
               <select value={`${previewSize.width}x${previewSize.height}`} onChange={(event) => { const [width, height] = event.target.value.split("x").map(Number); setPreviewSize({ width, height }); }}>
                 <option value="320x568">짧은 화면 320×568</option>
@@ -1704,7 +1702,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                 <option value="390x844">390×844</option>
               </select>
             </label>
-            <button type="button" className={studio.expand} onClick={() => setStageOpen(true)}>크게 보기</button>
+            <button type="button" className={`${studio.expand} ${studio.phoneOnly}`} onClick={() => setStageOpen(true)}>크게 보기</button>
           </div>
           <p className={`${styles.previewNote} ${studio.phoneOnly}`}>‘크게 보기’로 참가자 휴대폰에 보일 모습을 확인하세요.</p>
           {/* Home presentation and menu configuration reflect the selected
@@ -2037,7 +2035,11 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
         <ConsoleDialog titleId="theme-stage-title" title="참가자 홈 미리보기" presentation="stage" onClose={() => setStageOpen(false)}>
           <div className={studio.stageDialog}>
             <div className={studio.stageDialogBar}>
-              <Seg label="미리보기 기준" value={previewSource} onChange={setPreviewSource} options={[{ value: "draft", name: "편집 중" }, { value: "published", name: "게시본" }]} />
+              <PreviewHead
+                tone="dark"
+                source={previewSource} onSource={setPreviewSource}
+                audience={previewHasTicket ? "registered" : "first"} onAudience={(next) => setPreviewHasTicket(next === "registered")}
+              />
               <ProductButton type="button" variant="ghost" className={studio.stageClose} onClick={() => setStageOpen(false)}>닫기</ProductButton>
             </div>
             <div className={studio.stageDialogBody}>          <div className={styles.phoneStage}>

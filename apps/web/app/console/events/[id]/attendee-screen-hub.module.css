@@ -159,3 +159,12 @@
     left: 0;
   }
 }
+
+/* A row's ⋯ menu sits at the row's right edge, so on phones it keeps opening leftwards. */
+@media (max-width: 640px) {
+  .menu.menuEnd {
+    right: 0;
+    left: auto;
+    min-width: min(220px, calc(100vw - var(--s6)));
+  }
+}

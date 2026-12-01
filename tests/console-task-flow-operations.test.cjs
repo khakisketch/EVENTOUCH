@@ -19,57 +19,54 @@ const ops = () => read("app/console/events/[id]/operations/OperationsWorkspace.t
 const contentCss = () => read("app/console/events/[id]/content/content.module.css");
 const opsCss = () => read("app/console/events/[id]/operations/operations.module.css");
 
-test("content: a published notice shows live screen status and a direct output action", () => {
+test("content: a published notice shows its pinned status; pin and return live in the row's ⋯ menu", () => {
   const source = content();
   // Bootstrap truth for the status: the workspace display is parsed, not
   // invented, and the screen feature gates the shortcut.
   assert.match(source, /display: \{ type: string; noticeId: string \}/u);
   assert.match(source, /asRecord\(workspace\.display\)/u);
   assert.match(source, /screenEnabled: features\.includes\("screen"\)/u);
-  // Status badge reuses the existing badge tokens. The display reference
-  // survives unpublishing server-side and the board only shows published
+  // The display reference survives unpublishing server-side and the board only shows published
   // notices, so the label names the actual state instead of claiming output.
-  assert.match(source, /전광판 출력으로 선택됨/u);
-  assert.match(source, /전광판 선택됨 · 비공개로 출력되지 않음/u);
-  assert.match(source, /전광판 선택됨 · 기능 꺼짐/u);
-  assert.doesNotMatch(source, /전광판 출력 중/u, "no label may claim live output from a stale reference");
+  assert.match(source, /대형 화면에 고정됨/u);
+  assert.match(source, /대형 화면에 고정됨 · 비공개로 출력되지 않음/u);
+  assert.match(source, /대형 화면에 고정됨 · 기능 꺼짐/u);
+  assert.doesNotMatch(source, /전광판 출력/u, "the old editor button and its wording are gone (V3.3 V32)");
   assert.match(source, /function noticeDisplayLabel\(state: ReadyWorkspace, item: Notice\): string/u);
   assert.match(source, /state\.display\.type === "notice" && state\.display\.noticeId === item\.id/u);
-  assert.match(source, /note=\{noticeDisplayLabel\(state, item\)\}/u, "the ledger row names the selected state");
+  assert.match(source, /note=\{noticeDisplayLabel\(state, item\)\}/u, "the ledger row names the pinned state");
   assert.match(source, /!state\.screenEnabled/u);
   assert.match(source, /!item\.published/u);
-  // The editor action is labelled and busy-guarded.
-  assert.match(source, /requestNoticeDisplay/u);
-  assert.match(source, /applyNoticeDisplay/u);
-  assert.match(source, /전광판 출력<\/ProductButton>|"전광판 출력"/u, "the editor action reads 전광판 출력");
-  assert.match(source, /`notice-display:\$\{editingNotice\.id\}`/u);
-  // Explicit external-output confirmation carries the notice title.
+  // The row menu is a sibling of the row button (ListRow's action slot), named by the notice title.
+  assert.match(source, /action=\{menu\.length \? <AttendeeScreenMenu iconOnly label=\{`\$\{item\.draft\.title \|\| "제목 없음"\} 대형 화면 메뉴`\} items=\{menu\} \/> : undefined\}/u);
+  assert.match(source, /label: "기본 안내로 돌아가기"/u);
+  assert.match(source, /label: "대형 화면에 고정"/u);
+  assert.match(source, /`notice-display:\$\{item\.id\}`/u);
+  // Explicit confirmation names what is on the screen now.
   assert.match(source, /<ConsoleConfirm/u);
-  assert.match(source, /행사장 전광판에 출력할까요\?/u);
-  assert.match(source, /외부 화면에 나옵니다/u);
-  assert.match(source, /confirmLabel="전광판 출력"/u);
+  assert.match(source, /지금 대형 화면에는 “\$\{screenNowLabel\(state\.screen\)\}”이\(가\) 나가고 있습니다\./u);
+  assert.match(source, /confirmLabel=\{noticeDisplayPending\.mode === "return" \? "기본 안내로 돌아가기" : "대형 화면에 고정"\}/u);
   // The write reuses the existing command path and refresh discipline.
-  assert.match(source, /postCommand\("display\.set", \{ type: "notice", noticeId: item\.id \}\)/u);
-  assert.match(source, /setNotice\("전광판 출력을 바꿨습니다\."\)/u);
+  assert.match(source, /postCommand\("display\.set", mode === "return" \? SCREEN_IDLE_PAYLOAD : \{ type: "notice", noticeId: item\.id \}\)/u);
+  assert.match(source, /setNotice\(mode === "return" \? "대형 화면을 기본 안내로 돌렸습니다\." : "공지를 대형 화면에 고정했습니다\."\)/u);
   assert.match(source, /await load\(true\)/u);
 });
 
 test("content: no autopublish, hidden when it must be, old buttons intact", () => {
   const source = content();
-  assert.match(source, /canOutputNotice && editingNotice\.published/u);
   // Output is the programs-scoped display.set shortcut; notices/venue stay
   // page-scoped. Neither gate widens the other.
   assert.match(source, /canOutputNotice = state\.screenEnabled && canWritePrograms && !archived/u);
   assert.match(source, /const canWritePage = canWriteEvent\(capabilities, "notice\.save"\)/u);
   assert.match(source, /const canWritePrograms = canWriteEvent\(capabilities, "program\.save"\)/u);
-  assert.match(source, /\{canOutputNotice && editingNotice\.published \? \(/u, "the action hides instead of disabling");
-  assert.match(source, /\{editingNotice && noticeDisplayPendingId === editingNotice\.id && canOutputNotice && editingNotice\.published && noticeDeletePendingId !== editingNotice\.id \? \(/u);
-  assert.match(source, /\{editingNotice && noticeDeletePendingId === editingNotice\.id && noticeDisplayPendingId !== editingNotice\.id \? \(/u, "output and delete confirms never share an editor");
+  assert.match(source, /canOutputNotice && item\.published\s*\? \[/u, "no output right or an unpublished row: no menu items, so no ⋯ button at all");
+  assert.match(source, /\{editingNotice && noticeDeletePendingId === editingNotice\.id \? \(/u);
+  assert.doesNotMatch(source, /requestNoticeDisplay\(editingNotice/u, "the editor no longer carries an output action");
   assert.match(source, /\{displayNote \? <p className=\{styles\.help\}>\{displayNote\}<\/p> : null\}/u, "the status shows only for the edited notice");
   // Mutual exclusivity: opening one confirm clears the other, and both
   // requests refuse while any command is in flight.
-  assert.match(source, /function requestNoticeDisplay\(item: Notice\) \{\s*if \(busy !== null \|\| archived\) return;\s*setNoticeDeletePendingId\(null\);\s*setNoticeDisplayPendingId\(item\.id\);/u);
-  assert.match(source, /function requestNoticeDelete\(item: Notice\) \{\s*if \(busy !== null \|\| archived\) return;\s*setNoticeDisplayPendingId\(null\);\s*setNoticeDeletePendingId\(item\.id\);/u);
+  assert.match(source, /function requestNoticeDisplay\(item: Notice, mode: "pin" \| "return"\) \{\s*if \(busy !== null \|\| archived \|\| pendingContentRef\.current\) return;\s*setNoticeDeletePendingId\(null\);\s*setNoticeDisplayPending\(\{ id: item\.id, mode \}\);/u);
+  assert.match(source, /function requestNoticeDelete\(item: Notice\) \{\s*if \(busy !== null \|\| archived\) return;\s*setNoticeDisplayPending\(null\);\s*setNoticeDeletePendingId\(item\.id\);/u);
   assert.match(source, /busy=\{busy !== null\}/u, "both confirms disable while a write runs");
   assert.match(source, /commandBusyRef\.current/u, "the shared in-flight gate still guards applies");
   assert.doesNotMatch(source, /published: true, pinned[\s\S]{0,200}display\.set|display\.set[\s\S]{0,200}published: true/u, "publishing and output stay separate writes");
@@ -81,11 +78,11 @@ test("content: no autopublish, hidden when it must be, old buttons intact", () =
   assert.match(source, /콘텐츠를 관리할 운영 권한이 없습니다/u);
   // The only fragment read is the tab deep link (#content-notices etc.),
   // never a handoff for the output operation.
-  const added = source.slice(source.indexOf("noticeDisplayPendingId")).replace(/useEffect\(\(\) => \{\s*const fromHash[\s\S]*?\}, \[\]\);/u, "");
+  const added = source.slice(source.indexOf("noticeDisplayPending")).replace(/useEffect\(\(\) => \{\s*const fromHash[\s\S]*?\}, \[\]\);/u, "");
   assert.doesNotMatch(added, /localStorage|sessionStorage|location\.hash|useSearchParams/u, "no fragment/query handoff for the direct operation");
 });
 
-test("content: an accepted refresh invalidates pending output intent, failures keep it retryable", () => {
+test("content: an accepted refresh invalidates pending output intent; the screen is read again right before sending", () => {
   const source = content();
   // Any successful notice/content write refreshes through load(true), so an
   // accepted canonical snapshot clears the pending output confirm: the
@@ -93,24 +90,29 @@ test("content: an accepted refresh invalidates pending output intent, failures k
   const loadStart = source.indexOf("async function load(silent = false, adoptVenue = false)");
   const loadBody = source.slice(loadStart, source.indexOf("useEffect(() => {", loadStart));
   const accepted = loadBody.slice(loadBody.indexOf('kind: "ready"'));
-  assert.match(accepted, /setNoticeDisplayPendingId\(null\)/u, "accepted workspace clears the output intent");
+  assert.match(accepted, /setNoticeDisplayPending\(null\)/u, "accepted workspace clears the output intent");
+  assert.match(accepted, /screen: screenReadRef\.current = parseProgramScreen\(event, workspace\)/u, "the read keeps the screen output the way 참여 프로그램 reads it");
   assert.match(accepted, /Preserve an independently dirty venue draft/u, "venue preservation stays intact");
   assert.match(accepted, /venueBaselineRef\.current = venue\.draft;/u);
   for (const failed of ["콘텐츠 정보를 불러오지 못했습니다.", "행사를 찾을 수 없습니다.", "연결하지 못했습니다. 다시 시도하세요."]) {
     const at = loadBody.indexOf(failed);
     assert.ok(at >= 0, `the failed branch still reports: ${failed}`);
     const around = loadBody.slice(Math.max(0, at - 200), at + 200);
-    assert.doesNotMatch(around, /setNoticeDisplayPendingId/u, "failed loads keep the confirm for retry");
+    assert.doesNotMatch(around, /setNoticeDisplayPending/u, "failed loads keep the confirm for retry");
   }
-  // Own success clears after the successful load; a rejected write leaves
-  // the confirm open and only releases the busy gate.
   const applyBody = source.slice(
     source.indexOf("async function applyNoticeDisplay"),
     source.indexOf("function openProgramCreate()")
   );
-  assert.match(applyBody, /await load\(true\);\s*\n(\s*\/\/[^\n]*\n)+\s*setNoticeDisplayPendingId\(null\);/u, "own success clears after the accepted load");
+  // Read, then compare, then send: a stale 「기본 안내로」 never takes down a vote that went on air since.
+  const read = applyBody.indexOf("await load(true)");
+  const compare = applyBody.indexOf("noticePinned(fresh, item.id)");
+  const send = applyBody.indexOf('postCommand("display.set"');
+  assert.ok(read >= 0 && compare > read && send > compare, "re-read, compare with the pinned notice, then send");
+  assert.match(applyBody, /대형 화면이 그사이 바뀌었습니다\. 지금은 “\$\{screenNowLabel\(fresh\)\}”이\(가\) 나가고 있어/u, "the changed screen is named and nothing is sent");
+  assert.match(applyBody, /await load\(true\);\s*setNoticeDisplayPending\(null\);/u, "own success clears after the accepted load");
   const applyFinally = applyBody.slice(applyBody.indexOf("} finally {"));
-  assert.doesNotMatch(applyFinally, /setNoticeDisplayPendingId/u, "failure keeps the confirm for retry");
+  assert.doesNotMatch(applyFinally, /setNoticeDisplayPending/u);
   assert.match(applyFinally, /setBusy\(null\);/u, "failure still releases the busy gate");
 });
 

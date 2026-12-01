@@ -65,7 +65,10 @@ test("content keeps its copy, handlers and in-place confirms", () => {
   assert.match(workspace, /onConfirm=\{\(\) => void deleteProgram\(editingProgram\)\}/);
   assert.match(workspace, /<PublicationReview/);
   assert.match(workspace, /onConfirm=\{\(\) => void applyPublication\(\)\}/);
-  assert.match(workspace, /전광판 출력/);
+  // 2026-12-02 (V3.3 V32·V33): the editor's 전광판 출력 button is gone; pin and return live in the row's ⋯ menu.
+  assert.doesNotMatch(workspace, /전광판 출력/);
+  assert.match(workspace, /대형 화면에 고정/);
+  assert.match(workspace, /기본 안내로 돌아가기/);
 });
 
 test("the shared confirm keeps its primary default and focus contract", () => {

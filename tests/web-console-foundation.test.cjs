@@ -427,7 +427,6 @@ test('stand-alone action links share one shape: brand-text, no resting underline
   // Every link rule says `text-decoration: none` outright (a missing declaration would let a browser or a later rule
   // underline it) and spaces its arrow with the one --s1 gap.
   for (const [file, selector] of [
-    ['content/content-preview.module.css', '.expand'],
     ['page/attendee-guide-qr.module.css', '.openLink'],
     ['content/content.module.css', '.crumb'],
     ['event-overview-board.module.css', '.stepLink'],
@@ -438,18 +437,23 @@ test('stand-alone action links share one shape: brand-text, no resting underline
     assert.equal(rule['text-decoration'], 'none', `${file} ${selector} says no resting underline`);
     assert.equal(rule.gap, 'var(--s1)', `${file} ${selector} spaces its icon or arrow with --s1`);
   }
+  // The common preview head's 「크게 보기」 (V3.3 U7) has the same shape.
+  const expand = cssDeclarations(readWeb('app/console/console-ui/preview-head.module.css'), '.expand');
+  assert.equal(expand.color, 'var(--brand-text)');
+  assert.equal(expand['text-decoration'], 'none');
+  assert.equal(expand.gap, 'var(--s1)');
   assert.equal(decl('event-overview.module.css', '.rosterGo').gap, 'var(--s1)');
   assert.equal(decl('event-overview.module.css', '.rosterGo').color, 'var(--brand-text)');
   assert.match(readWeb(ws + 'programs/programs.module.css'), /\.stepLink \{ gap: var\(--s1\);/u);
   assert.match(readWeb(ws + 'operations/desk-poster.module.css'), /\.openLink \{[^}]*gap: var\(--s1\);[^}]*color: var\(--brand-text\);[^}]*text-decoration: none; \}/u);
   // The arrow is a bare decorative glyph: the space comes from the gap, not from a typed space.
-  assert.match(readWeb(ws + 'content/ContentPhonePreview.tsx'), /크게 보기<span aria-hidden="true">›<\/span><\/button>/u, 'the arrow is decoration; the button name stays 크게 보기');
+  assert.match(readWeb('app/console/console-ui/PreviewHead.tsx'), /크게 보기<span aria-hidden="true">›<\/span><\/button>/u, 'the arrow is decoration; the button name stays 크게 보기');
   assert.match(readWeb(ws + 'programs/EventLifecycle.tsx'), /<span aria-hidden="true">›<\/span><\/ProductLink>/u);
   assert.match(readWeb(ws + 'page/AttendeeGuideQr.tsx'), /행사 안내 페이지 열기<ExternalLinkIcon \/>/u);
   assert.match(readWeb(ws + 'operations/DeskPoster.tsx'), /접수 화면 열어 보기<ExternalLinkIcon \/>/u);
   const overview = readWeb(ws + 'EventOverview.tsx');
   for (const label of ['단계 설정', '기간 분석 보기', '명단 보기']) assert.ok(overview.includes(`${label}<span aria-hidden="true">›</span>`), `${label} ends in an arrow`);
-  assert.doesNotMatch(overview + readWeb(ws + 'programs/EventLifecycle.tsx') + readWeb(ws + 'content/ContentPhonePreview.tsx'), /<span aria-hidden="true"> ›<\/span>/u, 'no typed space before an arrow');
+  assert.doesNotMatch(overview + readWeb(ws + 'programs/EventLifecycle.tsx') + readWeb('app/console/console-ui/PreviewHead.tsx'), /<span aria-hidden="true"> ›<\/span>/u, 'no typed space before an arrow');
 });
 
 test('phones keep the event-name line while the event name loads, so bundle tabs do not jump (V12, V38)', () => {

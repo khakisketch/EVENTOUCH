@@ -62,7 +62,8 @@ async function main() {
     page.on('response', r => { if (r.status() >= 400 && r.url().startsWith(f.baseUrl) && r.url().includes('/api/')) errors.push(`${r.status()} ${r.url()}`); });
     const base = `/console/events/${f.eventId}`;
     // Reopened 2026-11-20: 공지·안내는 탭 화면이라 구역 id #content-notices 대신 탭 패널 #content-panel을 기다린다. 공지 행은 눌러서 여는
-    // 한 줄(LedgerRow)이고 전광판 출력·게시 내리기·게시 검토는 열린 편집기(#content-panel form) 안에 있다.
+    // 한 줄(LedgerRow)이고 게시 내리기·게시 검토는 열린 편집기(#content-panel form) 안에 있다. 대형 화면 고정·기본 안내로 돌아가기는
+    // 2026-12-02(V3.3 U7)부터 공지 행의 ⋯ 메뉴(행 버튼의 형제, 접근 이름 "<공지 제목> 대형 화면 메뉴")에 있다.
     const openNotice = title => page.locator('li').filter({ hasText: title }).first().getByRole('button').first().click();
     const noticeEditor = () => page.locator('#content-panel form');
     const go = async (suffix, marker) => { await page.goto(f.baseUrl + base + suffix); await page.locator(marker).first().waitFor(); };
@@ -97,7 +98,7 @@ async function main() {
         await go(suffix, marker);
         await shot(`${name}-${width}`, true);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} overflow`);
-        const targets = await page.getByRole('button', { name: /전광판 출력|내용·대상 불러오기/ }).evaluateAll(elements => elements.map(el => {
+        const targets = await page.getByRole('button', { name: /대형 화면 메뉴$|내용·대상 불러오기/ }).evaluateAll(elements => elements.map(el => {
           const r = el.getBoundingClientRect();
           return { name: el.getAttribute('aria-label') || el.textContent.trim(), width: r.width, height: r.height };
         }));
@@ -115,15 +116,31 @@ async function main() {
         await act(() => page.locator('#ops-display-pick').selectOption(`notice|${notice.id}`));
         await act(() => page.getByRole('button', { name: '출력 적용', exact: true }).click());
       } else {
-        await act(() => openNotice('동문 입장 안내'));
-        await act(() => noticeEditor().getByRole('button', { name: '전광판 출력', exact: true }).click());
+        await act(() => page.getByRole('button', { name: '동문 입장 안내 대형 화면 메뉴', exact: true }).click());
+        await act(() => page.getByRole('menuitem', { name: '대형 화면에 고정', exact: true }).click());
         await shot('notice-output-confirm-390');
-        await act(() => noticeEditor().getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '전광판 출력', exact: true }).click());
+        await act(() => page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '대형 화면에 고정', exact: true }).click());
         await shot('notice-output-result-390');
       }
-      await page.getByText('전광판 출력을 바꿨습니다.', { exact: true }).waitFor();
+      await page.getByText(before ? '전광판 출력을 바꿨습니다.' : '공지를 대형 화면에 고정했습니다.', { exact: true }).waitFor();
       assert.equal((await boot()).workspaces[f.eventId].display.noticeId, notice.id);
     });
+    if (!before) {
+      // 기본 안내로 돌아가기: only while this notice is pinned; the confirm names what is on the screen now.
+      await page.getByRole('button', { name: '동문 입장 안내 대형 화면 메뉴', exact: true }).click();
+      assert.equal(await page.getByRole('menuitem', { name: '대형 화면에 고정', exact: true }).count(), 0, 'a pinned notice offers only the way back');
+      await page.getByRole('menuitem', { name: '기본 안내로 돌아가기', exact: true }).click();
+      const confirm = page.getByRole('group', { name: '실행 확인' });
+      assert.match(await confirm.innerText(), /지금 대형 화면에는 “공지 · 동문 입장 안내”이\(가\) 나가고 있습니다\./);
+      await confirm.getByRole('button', { name: '기본 안내로 돌아가기', exact: true }).click();
+      await page.getByText('대형 화면을 기본 안내로 돌렸습니다.', { exact: true }).waitFor();
+      assert.equal((await boot()).workspaces[f.eventId].display.type, 'idle');
+      // The later steps start from a pinned notice again.
+      await page.getByRole('button', { name: '동문 입장 안내 대형 화면 메뉴', exact: true }).click();
+      await page.getByRole('menuitem', { name: '대형 화면에 고정', exact: true }).click();
+      await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '대형 화면에 고정', exact: true }).click();
+      await page.getByText('공지를 대형 화면에 고정했습니다.', { exact: true }).waitFor();
+    }
     for (const [kind, target, title] of [['DESK', desk, '동문 입장 데스크'], ['BOOTH', booth, '체험 부스']]) {
       // 2026-12-02 staff freeze: staff assignment has no entry on the setup screen (no header button, no row button,
       // no 휴대폰 스태프 step). The retained command still assigns, so the later steps keep their precondition.
@@ -254,15 +271,15 @@ async function main() {
       // A notice can keep an old display reference after unpublishing. It is
       // not evidence of output; stale/off status must be stated accurately.
       await go('/content', '#content-panel');
+      assert.equal((await boot()).workspaces[f.eventId].display.noticeId, notice.id, 'the notice is still pinned from the earlier step');
       await openNotice(notice.title);
-      await noticeEditor().getByRole('button', { name: '전광판 출력', exact: true }).click();
       await noticeEditor().getByRole('button', { name: '게시 내리기', exact: true }).click();
       await page.getByRole('dialog', { name: '공지 게시 내리기', exact: true }).getByRole('button', { name: '게시 내리기', exact: true }).click();
       await page.getByRole('dialog').waitFor({ state: 'hidden' });
-      await page.getByText('전광판 선택됨 · 비공개로 출력되지 않음', { exact: true }).waitFor();
+      await page.getByText('대형 화면에 고정됨 · 비공개로 출력되지 않음', { exact: true }).waitFor();
       // 편집기가 열린 채이므로 같은 편집기(#content-panel form)에서 확인한다(행이 아니라 편집기가 버튼을 가짐).
       assert.equal(await noticeEditor().count(), 1, 'the notice editor stays open after unpublishing');
-      assert.equal(await noticeEditor().getByRole('button', { name: '전광판 출력', exact: true }).count(), 0);
+      assert.equal(await noticeEditor().getByRole('button', { name: /대형 화면/ }).count(), 0, 'the editor carries no output action');
       await shot('notice-unpublished-status-390');
       await noticeEditor().getByRole('button', { name: '게시 검토', exact: true }).click();
       await page.getByRole('dialog', { name: '공지 게시 검토', exact: true }).getByRole('button', { name: '게시하기', exact: true }).click();
