@@ -54,9 +54,8 @@ async function main() {
     for (const width of [1440, 1280, 390, 320]) {
       await page.setViewportSize({ width, height: width > 768 ? 900 : 844 }); await loaded();
       if (!before) {
-        // Reopened 2026-12-01 (메뉴 8개, 불필요한 머리 제거): the page is named by the rail on wide screens, so the header's title and event line are hidden there
-        // (the h1 stays for assistive tech) and the rail card + lit item carry the event and page. Phones keep the rail collapsed, so the header shows the title
-        // with the plain event name (no link, no breadcrumb) under it.
+        // V3.3 V1·V6·V13a (2026-12-02): every width draws the visible title (h1) in the header; the rail card + lit item still name the event and page on
+        // wide screens, and phones (rail collapsed) add the plain event name (no link, no breadcrumb) ABOVE the title.
         const header = await page.locator('main header').first().evaluate(el => {
           const box = node => { if (!node) return null; const rect = node.getBoundingClientRect(); return { top: rect.top, width: rect.width, height: rect.height }; };
           const title = el.querySelector('h1');
@@ -70,9 +69,10 @@ async function main() {
             railLit: lit?.textContent.trim() ?? null, railEventHref: eventLink?.getAttribute('href') ?? null,
           };
         });
-        check(`header@${width}: the page is named by the rail on wide screens and by the header on phones`, header.title === '참가자' && !header.eventLinkInHeader && (width > 768
+        const titleDrawn = header.titleBox.width > 0 && header.titleBox.height > 0;
+        check(`header@${width}: the visible title names the page on every width; wide screens keep the rail card and lit item, phones put the event name above the title`, header.title === '참가자' && !header.eventLinkInHeader && titleDrawn && (width > 768
           ? header.railVisible && header.railLit?.includes('참가자') && header.railEventHref?.includes('/console/events/')
-          : header.titleBox.width > 0 && header.titleBox.height > 0 && header.eventBox?.width > 0 && header.eventBox.height > 0 && header.titleBox.top < header.eventBox.top), header);
+          : header.eventBox?.width > 0 && header.eventBox.height > 0 && header.eventBox.top < header.titleBox.top), header);
         const table = page.getByRole('table', { name: /참가자 목록/ });
         check(`roster@${width}: correct responsive data surface`, width > 768 ? await table.isVisible() : await page.locator('li[class*="participantRow"]').first().isVisible());
         check(`roster@${width}: no permanent inspector`, await page.locator('[class*="rosterInspector"]').count() === 0);

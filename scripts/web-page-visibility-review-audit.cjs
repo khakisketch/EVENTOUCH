@@ -74,9 +74,11 @@ async function main() {
     assert.equal(qrAddress.pathname, `/event/${fixture.slug}`);
     assert.equal(qrAddress.search, '', 'attendee QR excludes login, ticket and private query tokens');
     assert.equal(qrAddress.hash, '', 'attendee QR excludes console deep links and fragments');
-    const screenQr = await guideDialog.locator('svg path').last().getAttribute('d');
+    // The QR is the react-qr-code svg (viewBox 0 0 256 256 and a `d` of module squares), not an icon of the menu or the dialog chrome: pick the svg with the most path data.
+    const qrPathOf = (scope) => scope.locator('svg').evaluateAll((svgs) => svgs.map((svg) => svg.querySelector('path:last-of-type')?.getAttribute('d') ?? '').sort((a, b) => b.length - a.length)[0] || null);
+    const screenQr = await qrPathOf(guideDialog);
     assert.ok(screenQr, 'the preview renders a QR');
-    assert.equal(await page.locator('body > article svg path').last().getAttribute('d'), screenQr, 'the same QR is printed on A4');
+    assert.equal(await qrPathOf(page.locator('body > article')), screenQr, 'the same QR is printed on A4');
     assert.equal(await guideDialog.getByRole('link', { name: '행사 안내 페이지 열기' }).getAttribute('href'), eventUrl);
     await guideDialog.getByRole('button', { name: '닫기', exact: true }).click();
     await guideDialog.waitFor({ state: 'hidden' });

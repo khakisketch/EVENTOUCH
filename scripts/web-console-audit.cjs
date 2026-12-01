@@ -676,7 +676,12 @@ async function main() {
           if (screen.key === 'events') {
             for (const card of await page.locator('main article').all()) {
               // 행사 카드 격자(2026-12-01)의 카드 이름은 h4, 한 줄 행의 이름은 h3다.
-              const name = await card.locator('h3, h4').first().textContent();
+              // The name link also carries a visually hidden date/stage/열기 tail (its accessible name); the event name is the heading without it.
+              const name = (await card.locator('h3, h4').first().evaluate((heading) => {
+                const copy = heading.cloneNode(true);
+                copy.querySelectorAll('.sr-only').forEach((node) => node.remove());
+                return copy.textContent;
+              })).trim();
               const event = state.events.find((item) => item.name === name);
               if (!event) throw new Error(`unexpected event card ${name}`);
               const pending = (state.workspaces[event.id]?.participants || []).filter((person) => person.status === 'PENDING').length;
