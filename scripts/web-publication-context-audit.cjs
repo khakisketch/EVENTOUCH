@@ -180,7 +180,7 @@ async function main() {
       : route.continue();
     await page.route('**/api/events/*/bootstrap', failBootstrap);
     assert.equal((await submit('notice')).status(), 409);
-    const refresh = dialog.getByRole('button', { name: '최신 내용 다시 불러오기', exact: true });
+    const refresh = dialog.getByRole('button', { name: '최신 내용 새로고침', exact: true });
     await refresh.waitFor();
     assert.ok(await dialog.getByRole('button', { name: '게시하기', exact: true }).isDisabled());
     assert.equal((await read()).notices.find(item => item.id === refreshDraft.id).published, false);

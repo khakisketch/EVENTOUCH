@@ -162,3 +162,13 @@ test("the common preview head serves the content and design tabs and leaves a se
   assert.match(workspace, /showDraft && programDialogOpen && !programDraft\.id/u);
   assert.doesNotMatch(workspace, /label: "신청 양식"|id: "form"/u, "the 신청 양식 tab itself is U5's");
 });
+
+test("one main action per tab: an empty list points at the header's 공지 작성 / 일정 추가 instead of repeating it", () => {
+  const source = read("content", "ContentWorkspace.tsx");
+  for (const label of ["공지 작성", "일정 추가"]) {
+    const buttons = source.match(new RegExp(`<ProductButton[^\\n]*>${label}</ProductButton>`, "gu")) ?? [];
+    assert.equal(buttons.length, 1, `${label} is one button (the header's primary), so a page query by name is unambiguous`);
+  }
+  assert.match(source, /<ConsoleEmptyState title="등록된 공지가 없습니다\."\s*description=\{canWritePage \? "위의 「공지 작성」으로 첫 공지를 작성하세요\." : undefined\} \/>/u);
+  assert.match(source, /<ConsoleEmptyState title="등록된 일정이 없습니다\."\s*description=\{canWritePrograms \? "위의 「일정 추가」로 첫 일정을 추가하세요\." : undefined\} \/>/u);
+});
