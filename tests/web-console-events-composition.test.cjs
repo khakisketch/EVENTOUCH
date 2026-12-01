@@ -102,7 +102,7 @@ test("create stays the lone page-level action; view switch and calendar are kept
   // Reopened 2026-12-01 (owner: 머리 줄이 불필요하다): the page title row is quiet, so creation sits at the end of the one toolbar row.
   assert.equal((home.match(/headerActions=/g) || []).length, 0, 'no page header row on the events list');
   assert.match(home, /\{viewSwitch\}[\s\S]*?setCreateOpen\(true\)[\s\S]*?새 행사 만들기/u, 'creation follows the view switch in the toolbar');
-  assert.equal((home.match(/setCreateOpen\(true\)/g) || []).length, 3, 'three creation entries: the toolbar button, the empty-directory action and the one-event dashed tile');
+  assert.equal((home.match(/setCreateOpen\(true\)/g) || []).length, 2, 'two creation entries: the toolbar button and the empty-directory action (the dashed tile was removed 2026-12-01)');
   assert.match(home, /className=\{`button button-primary \$\{styles\.createTrigger\}`\}/u);
   assert.match(home, /aria-pressed=\{view === "calendar"\}/u);
   assert.match(home, /aria-pressed=\{view === "cards"\}/u);
@@ -156,7 +156,7 @@ test("cards view: a themed hero, then calm cards grouped as before, one link per
   assert.match(css, /\.card\[data-past\] \.cardBand\s*\{[^}]*saturate/su, "past events are muted");
   assert.doesNotMatch(css, /\.card\[data-past\]\s*\{[^}]*opacity/su, "muting never lowers text contrast with opacity");
   assert.match(css, /\.cardAction\s*\{[^}]*min-height:\s*44px/su);
-  for (const sel of [".cardLink:focus-visible", ".cardAction:focus-visible", ".ghostTile:focus-visible"]) {
+  for (const sel of [".cardLink:focus-visible", ".cardAction:focus-visible"]) {
     assert.ok(css.includes(sel), `${sel} keeps a visible focus style`);
   }
   // Grid: 3 columns on wide screens, 2 on tablets, 1 on phones.
@@ -166,7 +166,7 @@ test("cards view: a themed hero, then calm cards grouped as before, one link per
   assert.match(phone, /\.cardGrid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/su);
   assert.match(phone, /\.themeHero\s*\{[^}]*min-height:\s*220px/su, "shorter on phones, still tall");
   assert.match(phone, /\.heroFoot\s*\{[^}]*flex-direction:\s*column/su);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.card,\s*\.ghostTile\s*\{\s*transition:\s*none/su);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.card\s*\{\s*transition:\s*none/su);
   // Groups keep their order and counts; the calendar keeps the old rows and card.
   const groups = ["<EventHero", "지금 챙길 행사", "다가오는 행사", "지난 행사"].map((t) => home.indexOf(t));
   assert.ok(groups.every((p) => p >= 0) && groups[0] < groups[1] && groups[1] < groups[2] && groups[2] < groups[3]);
@@ -174,12 +174,9 @@ test("cards view: a themed hero, then calm cards grouped as before, one link per
   assert.match(home, /view === "calendar" \? "rows" : "cards"/u, "the calendar view keeps its row list");
 });
 
-test("one event only: a very light dashed tile under it, never orange, only for those who can create", () => {
-  assert.match(home, /const soleEvent = view === "cards" && state\.events\.length === 1 && visibleEvents\.length === 1 && canCreate !== false;/u);
-  assert.match(home, /\{soleEvent \? \([\s\S]*?className=\{styles\.ghostTile\} onClick=\{\(\) => setCreateOpen\(true\)\}[\s\S]*?새 행사\s*<\/button>/u, "the tile opens the same create dialog");
-  assert.match(css, /\.ghostTile\s*\{[^}]*border:\s*2px dashed var\(--line\)/su);
-  assert.match(css, /\.ghostTile\s*\{[^}]*min-height:\s*120px/su);
-  const tile = css.slice(css.indexOf(".ghostTile {"), css.indexOf(".eventGrid {"));
-  assert.doesNotMatch(tile, /--brand|--action-primary/u, "the toolbar's 새 행사 만들기 stays the one orange");
+test("Reopened 2026-12-01: no dashed 새 행사 tile; the toolbar's 새 행사 만들기 is the only way to create", () => {
+  assert.doesNotMatch(home, /\bsoleEvent\b|ghostTile/u, "the duplicate dashed tile is gone");
+  assert.doesNotMatch(css, /\.ghostTile|\.soleGrid/u);
+  assert.match(home, /onClick=\{\(\) => setCreateOpen\(true\)\}/u, "the remaining create buttons still open the same dialog");
   assert.equal((home.match(/button-primary/g) || []).length, 1, "one primary on the page");
 });

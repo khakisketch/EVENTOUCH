@@ -107,8 +107,7 @@
 .liveLink:focus-visible,
 .liveQueue:focus-visible,
 .cardLink:focus-visible,
-.cardAction:focus-visible,
-.ghostTile:focus-visible {
+.cardAction:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
@@ -270,30 +269,6 @@
 /* 지난 행사: 띠만 흐리게. 글자는 불투명도를 쓰지 않고 muted로 낮춰 대비를 지킨다. */
 .card[data-past] .cardBand { filter: saturate(0.5); }
 .card[data-past] .cardName { color: var(--muted); }
-
-/* The lone tile sits under the running-event hero, so it needs its own space above. */
-.soleGrid { margin-top: var(--s4); }
-
-/* 행사가 하나뿐일 때만: 아주 연한 점선 타일. 주황이 아니다(새 행사 만들기가 유일한 주황). */
-.ghostTile {
-  display: inline-flex;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s2);
-  min-height: 120px;
-  border: 2px dashed var(--line);
-  border-radius: var(--r-card);
-  background: var(--surface-muted);
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--text-md);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-  transition: border-color var(--exit), color var(--exit), background-color var(--exit);
-}
-.ghostTile svg { width: var(--text-lg); height: var(--text-lg); }
-.ghostTile:hover { border-color: var(--ink); background: var(--paper); color: var(--ink); }
 
 .eventGrid {
   display: grid;
@@ -528,7 +503,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workFilter, .eventRow, .dayCell, .liveLink, .card, .ghostTile { transition: none; }
+  .workFilter, .eventRow, .dayCell, .liveLink, .card { transition: none; }
 }
 
 .slugHint {
@@ -644,6 +619,8 @@
 .createName {
   display: grid;
   gap: var(--s2);
+  /* Reopened 2026-12-01 (owner: 간격이 이상하다): the name field's focus ring must not touch the mode tabs above. */
+  padding-top: var(--s2);
 }
 
 .createName > p {
@@ -825,7 +802,25 @@
    voice; narrow screens keep both actions on one intrinsic row so the fixed
    chrome never over-occupies the dialog and covers fields or errors. */
 .createFooter {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  width: 100%;
   min-width: 0;
+}
+
+/* The actions row grows so its own flex-end keeps the buttons right, and takes the full width when it wraps. */
+.createFooter > div {
+  flex: 1 1 auto;
+}
+
+/* Below desktop the note takes its own line so the two actions keep one full-width row. */
+@media (max-width: 768px) {
+  .createFooter > .createSay {
+    flex-basis: 100%;
+  }
 }
 
 @media (max-width: 480px) {
@@ -954,6 +949,7 @@
   .createSummaryCard span {
     color: var(--muted);
     font-size: var(--text-sm);
+    word-break: keep-all;
   }
 
   .createSummaryList {

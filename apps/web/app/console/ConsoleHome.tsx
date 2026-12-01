@@ -722,10 +722,6 @@ export default function ConsoleHome() {
   };
   const dateFilterActive = view === "calendar" && selectedDate !== null;
   const hasNarrowing = query.trim() !== "" || filter !== "all" || needsWork || dateFilterActive;
-  // With one event in the whole directory the list is that event alone; a very
-  // light dashed tile (not orange: the toolbar button stays the one orange)
-  // is the only other thing under it, and only for someone who may create.
-  const soleEvent = view === "cards" && state.events.length === 1 && visibleEvents.length === 1 && canCreate !== false;
   const pendingQueueCount = state.events.filter((event) => event.pending > 0).length;
   // The directory count lives in the section header description so the list
   // needs no extra 44px count row on first paint. The narrowing-only row
@@ -1048,16 +1044,6 @@ export default function ConsoleHome() {
               view === "calendar" && selectedDate ? datedVisible : visibleEvents.filter((event) => view === "cards" || event.date),
               view === "calendar" ? "rows" : "cards"
             )}
-            {soleEvent ? (
-              <ul className={`${styles.cardGrid} ${styles.soleGrid}`}>
-                <li>
-                  <button type="button" className={styles.ghostTile} onClick={() => setCreateOpen(true)}>
-                    <PlusIcon />
-                    새 행사
-                  </button>
-                </li>
-              </ul>
-            ) : null}
             {view === "calendar" && !selectedDate && unscheduled.length ? (
               <>
                 <h3 className={styles.sectionTitle}>일정 미정 {unscheduled.length}건</h3>
