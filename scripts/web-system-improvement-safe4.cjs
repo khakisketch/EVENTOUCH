@@ -119,7 +119,8 @@ async function runSafe4Audit() {
     const row = page.getByRole('row').filter({ hasText: '검증 재사용 원본' }).first();
     const reuseFromRow = async () => {
       await row.getByRole('button', { name: /참가자 상세/ }).click();
-      const sheet = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '더 보기', exact: true }) });
+      // 「더 보기」 is inside the closed 「추가 관리」 disclosure, which a role query cannot see: find the sheet by its name instead.
+      const sheet = page.getByRole('dialog', { name: /^참가자 상세/ });
       await openSheetMoreMenu(sheet);
       await sheet.getByRole('menuitem', { name: '이 정보로 새 참가자 등록', exact: true }).click();
     };

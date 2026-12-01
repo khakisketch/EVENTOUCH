@@ -235,7 +235,7 @@ async function main() {
     // The lock notice owns the refresh that releases editing (UX-CONTRACT: 이미 보이는 화면을 최신으로 맞추기 = 새로고침).
     await page.getByText('최신 참가자 목록을 불러온 뒤 수정할 수 있습니다.', { exact: false }).getByRole('button', { name: '새로고침', exact: true }).click();
     await page.getByRole('button', { name: detail3Name }).click();
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent.trim() === '신청 정보 수정' && !button.disabled));
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.getAttribute('aria-label') === '신청 정보 수정' && !button.disabled));
     assert.equal(seen.edit.length, editPosts);
     await page.unroute('**/api/events/*/bootstrap');
     phase = 'bulk cancellation is atomic and retry is idempotent';
