@@ -79,9 +79,9 @@ async function main() {
     await simulate.uncheck();
     const runMode = current.locator('#campaign-schedule-mode');
     assert.equal(await runMode.getAttribute('data-mode'), 'MANUAL', 'new reservation defaults to manual');
-    await runMode.getByRole('button', { name: '자동 발송으로 바꾸기' }).click();
-    assert.equal(await runMode.getAttribute('data-mode'), 'AUTO');
-    await runMode.getByRole('button', { name: '직접 실행으로 바꾸기' }).click();
+    // V3.3 결정 2 (보안): an unconnected organisation cannot choose an automatic run; the toggle is replaced by its reason.
+    assert.equal(await runMode.getByRole('button', { name: '자동 발송으로 바꾸기' }).count(), 0);
+    await runMode.locator('#campaign-auto-blocked-reason').waitFor();
     assert.equal(await runMode.getAttribute('data-mode'), 'MANUAL');
     assert.equal(await current.locator('#campaign-body').inputValue(), raw, 'switching modes preserves the draft');
     await current.addScriptTag({ content: axe });

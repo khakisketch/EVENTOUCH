@@ -100,10 +100,12 @@ let stage = 'setup';
     // Reopened 2026-11-24 (owner: 시안 A): one sentence with three pills opening folded panels. Panels
     // neither hide nor gate each other, and 발송 검토 keeps every validation.
     await page.goto(base+'/messages'); await page.locator('#message-compose-open').click();
-    await page.waitForFunction(()=>document.activeElement?.id==='campaign-who-pill');
+    await page.waitForFunction(()=>document.activeElement?.id==='campaign-step-heading');
     assert.match(await page.locator('#recipient-summary').innerText(),/선택 0명/);
-    assert.equal(await page.locator('#campaign-submit').isDisabled(),true,'empty recipients keep review disabled');
-    assert.match(await page.locator('#campaign-submit-warning').innerText(),/수신자를 먼저 고르세요/);
+    // V3.3: step 2 (and its 발송 검토) opens only once someone is chosen; the empty state keeps 다음 disabled with its reason.
+    assert.equal(await page.locator('#campaign-step-next').isDisabled(),true,'empty recipients keep the next step disabled');
+    assert.equal(await page.locator('#campaign-step-2').isDisabled(),true);
+    assert.match(await page.locator('#campaign-step-note').innerText(),/수신자를 선택하세요/);
     await openRecipientList(page);
     await page.getByRole('checkbox',{name:/감사 참가자 1 감사 업체 1/}).check();
     await messageStep(page,2);
@@ -111,7 +113,7 @@ let stage = 'setup';
     await openMessageMore(page);
     await page.locator('#campaign-title').fill('합성 단계 안내');
     await page.locator('#campaign-body').fill('{{이름}}님 안내입니다.');
-    assert.match(await page.locator('#campaign-who-pill').innerText(),/1명/,'the recipient count stays on screen in the sentence while writing');
+    assert.match(await page.locator('#campaign-submit-warning').innerText(),/선택 1명/,'the recipient count stays on screen in the footer summary while writing');
     await shot('message-step2-1280.png'); await a11y();
     await messageStep(page,1);
     assert.match(await page.locator('#recipient-summary').innerText(),/선택 1명/);

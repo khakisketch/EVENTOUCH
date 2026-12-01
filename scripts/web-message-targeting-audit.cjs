@@ -155,8 +155,12 @@ let phase = 'setup';
       await page.getByText(/최신 수신자를 불러오지 못했습니다/).waitFor();
       const failedRefreshCommands = commands.length;
       await messageStep(page, 2);
-      await page.locator('#campaign-submit').click();
-      check('a failed refresh keeps the draft and the review lock', await reloadRecipients.isEnabled() && await page.getByRole('group', { name: '실행 확인', exact: true }).count() === 0 && commands.length === failedRefreshCommands && await page.locator('#campaign-body').inputValue() === '그룹 대상 합성 안내입니다.');
+      await page.locator('#campaign-submit').click(); // a required recipient reload sends the operator back to step 1 and its reload button
+      await page.waitForFunction(() => document.activeElement?.id === 'recipient-review-refresh');
+      check('a failed refresh keeps the review lock and no confirmation', await reloadRecipients.isEnabled() && await page.getByRole('group', { name: '실행 확인', exact: true }).count() === 0 && commands.length === failedRefreshCommands);
+      await messageStep(page, 2);
+      check('a failed refresh keeps the draft', await page.locator('#campaign-body').inputValue() === '그룹 대상 합성 안내입니다.');
+      await messageStep(page, 1);
       await reloadRecipients.click();
       await page.getByText(/최신 수신자를 불러왔습니다/).waitFor();
       await ensureListOpen();

@@ -98,7 +98,9 @@ test('알림톡 chooses an approved template in the top zone and shows its note,
   assert.match(what, /approvedAlimtalkTemplates\.length > ALIMTALK_CARD_LIMIT \? templatePickerNode/u, 'a long, data-driven list stays the native select');
   assert.match(SOURCE, /field === "templateId" \? document\.getElementById\("campaign-template"\) : null/u, 'an error still lands on the select when it replaces the cards');
   // The use-confirm dialog is shared by both channels, so a typed text is never replaced silently.
-  assert.equal((SOURCE.match(/\{templateUseDialogNode\}/gu) ?? []).length, 2, 'rendered once per channel branch');
+  // V3.3: rendered once at the composer level, outside the step branches, so a template picked from the 템플릿 tab asks on any step.
+  assert.equal((SOURCE.match(/\{templateUseDialogNode\}/gu) ?? []).length, 1, 'rendered once, outside the step branches');
+  assert.ok(SOURCE.indexOf('{templateUseDialogNode}') > SOURCE.indexOf('data-step="review"'), 'after every step panel');
   assert.match(SOURCE, /hidden=\{campaignDraft\.channel === "ALIMTALK"\}/u, 'the approved text is not editable');
   // Server and form: the note is optional, 80 characters, and not sent to recipients.
   assert.match(SOURCE, /id="template-description"[\s\S]{0,200}maxLength=\{80\}/u);
@@ -167,7 +169,9 @@ test('a locked composer can still be read: step 1 shows the selected people and 
   }
   assert.match(pick, /type="checkbox"\s+disabled=\{messagesLocked \|\| compositionPending\}\s+checked=\{selectedSet\.has\(person\.id\)\}/u, 'the rows cannot change recipients');
   // Reading stays possible: the step buttons and 이전/다음 live outside the locked fieldset.
-  const lockAt = SOURCE.indexOf('<fieldset className={styles.composeLock} disabled={messagesLocked || compositionPending}>');
-  assert.ok(lockAt !== -1 && SOURCE.indexOf('id="campaign-step-1"') < lockAt && SOURCE.indexOf('id="campaign-step-next"') > SOURCE.indexOf('</fieldset>', lockAt), 'navigation is outside the lock');
+  const lockAt = SOURCE.indexOf('<fieldset className={`${styles.stepMain} ${styles.composeLock}`} disabled={messagesLocked || compositionPending}>');
+  assert.ok(lockAt !== -1 && SOURCE.indexOf('id={`campaign-step-${step}`}') < lockAt && SOURCE.indexOf('id="campaign-step-next"') > SOURCE.indexOf('</fieldset>', lockAt), 'navigation is outside the lock');
+  // the preview pager is outside the lock too, so recipients can be paged while reading a locked draft
+  assert.equal((SOURCE.match(/<\/fieldset>\s*<div className=\{styles\.stepAside\}>\s*\{renderPreview\(/gu) ?? []).length, 2, 'steps 2 and 3 render the preview after their locked fieldset closes');
   assert.match(SOURCE, /disabled=\{selectedCount === 0 \|\| busyAction !== null \|\| compositionPending\} title=\{selectedCount === 0 \? "수신자를 먼저 고르세요\." : undefined\} onClick=\{\(\) => goComposeStep\(2\)\}/u, 'step 1 → 2 is only blocked by an empty selection or a request in flight, never by the write lock');
 });

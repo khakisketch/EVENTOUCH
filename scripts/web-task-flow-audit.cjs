@@ -153,15 +153,16 @@ async function main() {
         await act(() => page.getByRole('checkbox', { name: /모의 발송으로 기록/ }).check());
       } else {
         await act(() => failedRowAction(old.id));
+        // A cancelled historical recipient sends the operator through the recipient review first:
+        // V3.3: the reload opens step 1 (수신자 선택) and focuses its search; the message itself lives in step 2.
+        assert.equal(await page.locator('#campaign-recipients').isVisible(), true);
+        await page.waitForFunction(() => document.activeElement?.id === 'recipient-search');
+        await act(() => messageStep(page, 2));
         assert.equal(await page.locator('#campaign-title').inputValue(), old.title);
         assert.equal(await page.locator('#campaign-body').inputValue(), old.body);
         // Reopened 2026-11-23: no reservation carried over means 지금 is chosen and no datetime field exists.
         assert.equal(await page.locator('#campaign-scheduled').count(), 0);
         assert.equal(await page.locator('#campaign-schedule-choice input[value="NOW"]').isChecked(), true);
-        // A cancelled historical recipient sends the operator through the recipient review first:
-        // Reopened 2026-11-24 (시안 A) the reload opens the 받는 사람 panel and focuses its search.
-        assert.equal(await page.locator('#campaign-recipients').isVisible(), true);
-        await page.waitForFunction(() => document.activeElement?.id === 'recipient-search');
         // The skip link then moves straight to the message body (the record title is optional, under 더 보기).
         await act(async () => { await page.locator('a[data-skip-to="campaign-body"]').focus(); await page.keyboard.press('Enter'); });
         await page.waitForFunction(() => document.activeElement?.id === 'campaign-body');

@@ -89,7 +89,13 @@ test('the confirm checkbox has no state of its own: it derives from the staged r
 });
 
 test('the final button is the one existing executor: same id, receipt, and lost-response recovery', () => {
-  assert.match(SOURCE, /function confirmSend\(\) \{\s*if \(!sendPending \|\| !reviewIsCurrent \|\| !reviewAcknowledged \|\| compositionPending\) return;\s*const pending = sendPending;\s*setSendPending\(null\);\s*setAckedPending\(null\);\s*void executeCampaignCreate\(pending\);/u);
+  const confirm = SOURCE.slice(SOURCE.indexOf('function confirmSend()'), SOURCE.indexOf('// 수신자별 미리보기'));
+  assert.match(confirm, /if \(!sendPending \|\| !reviewIsCurrent \|\| !reviewAcknowledged \|\| compositionPending\) return;/u);
+  // re-checked at the moment of confirming, each keeping the review on screen with a reason
+  assert.match(confirm, /immediateRealSendBlocked\(\{ connected: state\.kind === "ready" && state\.integrations\.connected, simulate: sendPending\.payload\.simulate === true, scheduled: typeof sendPending\.payload\.scheduled === "string" \}\)\) \{\s*setCampaignError\(IMMEDIATE_SEND_NEEDS_CONNECTION\);\s*return;/u);
+  assert.match(confirm, /uncertainCreateRef\.current \|\| otherCreateReceipt\) \{\s*setCampaignError\("이전 발송 요청의 서버 처리 결과를 먼저 확인하세요\."\);\s*return;/u);
+  assert.match(confirm, /inFlightRef\.current\) \{\s*setCampaignError\("다른 요청을 처리하는 중입니다/u);
+  assert.match(confirm, /const pending = sendPending;\s*setSendPending\(null\);\s*setAckedPending\(null\);\s*void executeCampaignCreate\(pending\);/u);
   assert.match(SOURCE, /<ProductButton id="campaign-final" type="button" variant="primary" disabled=\{!reviewAcknowledged \|\| busyAction !== null \|\| compositionPending\} onClick=\{confirmSend\}>/u);
   // exactly one place posts the create command, with the id staged at review time
   assert.equal((SOURCE.match(/postCommand\("message\.create-charset-reviewed"/gu) ?? []).length, 1);
@@ -130,7 +136,7 @@ test('steps: a later step needs the earlier one, going back is free, and reading
   assert.match(SOURCE, /const reachable = step === 1 \|\| \(step === 2 && selectedCount > 0\) \|\| \(step === 3 && sendPending !== null\);/u);
   assert.match(SOURCE, /disabled=\{!reachable \|\| busyAction !== null \|\| compositionPending\}/u);
   // the step buttons and 이전/다음 sit outside the write-locked fieldset
-  const fieldsetAt = SOURCE.indexOf('<fieldset className={styles.composeLock} disabled={messagesLocked || compositionPending}>');
+  const fieldsetAt = SOURCE.indexOf('<fieldset className={`${styles.stepMain} ${styles.composeLock}`} disabled={messagesLocked || compositionPending}>');
   const fieldsetEnd = SOURCE.indexOf('</fieldset>', fieldsetAt);
   assert.ok(SOURCE.indexOf('id={`campaign-step-${step}`}') < fieldsetAt, 'the step bar is not inside the lock');
   for (const id of ['id="campaign-step-next"', 'id="campaign-step-back"', 'id="campaign-final"']) assert.ok(SOURCE.indexOf(id, fieldsetEnd) > fieldsetEnd, `${id} is outside the lock`);
@@ -181,4 +187,41 @@ test('work tabs: four underline tabs in the header, 예약 발송 is the SCHEDUL
   // header: refresh -> primary 「메시지 작성」; the same tabs are drawn while loading and on failure so they keep one place
   assert.match(SOURCE, /<ProductButton id="message-compose-open"/u);
   assert.equal((SOURCE.match(/titleSwitch=\{workTabs\}/gu) ?? []).length, 2);
+});
+
+test('보안 M1: nothing is scheduled to run by itself without a known connection', () => {
+  const choose = SOURCE.slice(SOURCE.indexOf('function chooseScheduleMode('), SOURCE.indexOf('// 보내는 방법 cards.'));
+  assert.match(choose, /if \(mode === "AUTO" && \(state\.kind !== "ready" \|\| state\.integrations\.connected !== true\)\) return;/u);
+  assert.match(SOURCE, /campaignDraft\.scheduleMode !== "AUTO" && !state\.integrations\.connected \? \(\s*<small className=\{styles\.stepReason\} id="campaign-auto-blocked-reason">발송 연결이 없어 자동 발송은 쓸 수 없습니다\./u);
+  const request = SOURCE.slice(SOURCE.indexOf('function requestCampaignCreate'), SOURCE.indexOf('function requireRecipientReview'));
+  assert.match(request, /scheduledCampaign && !campaignDraft\.simulate && campaignDraft\.scheduleMode === "AUTO" && state\.kind === "ready" && state\.integrations\.connected !== true\) \{\s*setCampaignFieldError\(\{ field: "scheduled", message: "발송 연결이 없어 자동 실행 예약을 등록할 수 없습니다\. 직접 실행으로 등록하세요\." \}\);\s*return;/u);
+  assert.ok(request.indexOf('자동 실행 예약을 등록할 수 없습니다') < request.indexOf('takeCommandId(campaignCreateRef'));
+  assert.match(SOURCE, /\$\{args\.connected \|\| args\.scheduleMode === "AUTO" \? "" : " 발송 연결이 없어 지금은 직접 실행이 기본이며/u);
+});
+
+test('보안 L1 · M4: the provider state and the schedule card are part of what was reviewed', () => {
+  assert.match(SOURCE, /reviewedConnected: state\.kind === "ready" && state\.integrations\.connected === true,\s*reviewedScheduleChoice: effectiveScheduleChoice,\s*reviewedEventOffset: eventOffset,/u);
+  assert.match(SOURCE, /sendPending\.reviewedConnected === \(state\.integrations\.connected === true\) &&\s*sendPending\.reviewedScheduleChoice === effectiveScheduleChoice &&\s*sendPending\.reviewedEventOffset === eventOffset &&/u);
+  assert.ok(SOURCE.indexOf('const effectiveScheduleChoice') < SOURCE.indexOf('const reviewIsCurrent'));
+  assert.match(SOURCE, /예약 기준: \$\{eventOffsetLabel\(eventOffset\)\} · 행사 날짜가 바뀌면 함께 이동/u);
+  assert.match(SOURCE, /예약 기준: 지정한 날짜·시각\(행사 날짜가 바뀌어도 그대로\)/u);
+});
+
+test('M1: a required recipient reload sends the operator to step 1 instead of doing nothing', () => {
+  const request = SOURCE.slice(SOURCE.indexOf('function requestCampaignCreate'), SOURCE.indexOf('function requireRecipientReview'));
+  assert.match(request, /if \(recipientReviewRequired\) \{[^}]*setComposeStep\(1\);[^}]*getElementById\("recipient-review-refresh"\)\?\.focus\(\)[^}]*return;/su);
+});
+
+test('M2 and LOW: the 예약 발송 view ignores the status filter, its late-warning button switches to 발송 내역, and a send lands there', () => {
+  assert.match(SOURCE, /\(historyView === "scheduled" \|\| historyStatus === "ALL" \|\| campaign\.status === historyStatus\)/u);
+  assert.match(SOURCE, /setAttentionOnly\(true\); setHistoryStatus\("ALL"\); setHistoryQuery\(""\); setHistoryLimit\(10\); setHistoryView\("history"\); requestConsoleTask\("history-heading"\);/u);
+  assert.match(SOURCE, /setHistoryView\("history"\);\s*requestConsoleTask\("history-heading"\);\s*await refresh\(true\);/u);
+});
+
+test('LOWs: refresh stays locked during a template recovery, 3rd step explains itself, select-all is hidden in review modes, tabs do not close a sending composer', () => {
+  assert.match(SOURCE, /label="상태 새로고침" disabled=\{busyAction !== null \|\| refreshingOtherTemplate\}/u);
+  assert.match(SOURCE, /title=\{!reachable \? \(step === 3 && selectedCount > 0 \? "발송 검토를 먼저 눌러 주세요\." : "수신자를 먼저 고르세요\."\) : undefined\}/u);
+  assert.match(SOURCE, /\{showSelectedOnly \|\| charsetCandidatesOnly \? <span className=\{styles\.help\}>/u);
+  assert.match(SOURCE, /if \(!inFlightRef\.current && !uploadingImage && !uncertainMmsUpload\) setComposerOpen\(false\);/u);
+  assert.match(SOURCE, /\{reviewTicketInvalid > 0 \? <p className=\{styles\.help\} role="note">/u);
 });

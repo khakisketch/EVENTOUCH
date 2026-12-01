@@ -212,13 +212,13 @@ test('overwrite confirm stays disabled while any action or upload runs', () => {
 
 test('reloaded-source summary renders as info above the sentence panels, never as global success', () => {
   assert.match(SOURCE, /const \[reloadSummary, setReloadSummary\]/u);
-  // In-form placement directly under the sentence, ahead of every panel and field.
+  // In-form placement directly under the step bar, ahead of every step panel and field.
   const summaryRender = SOURCE.indexOf('id="campaign-reload-summary"');
-  const titleField = SOURCE.indexOf('id="campaign-body"'); // the first field below the sentence panels
+  const titleField = SOURCE.indexOf('id="campaign-body"'); // the first field of step 2, below the summary
   assert.ok(summaryRender !== -1, 'expected the reload summary element');
   assert.ok(titleField !== -1, 'expected the message body');
   assert.ok(summaryRender < titleField, 'summary must precede the message body');
-  assert.ok(summaryRender > SOURCE.indexOf('id="campaign-sentence"'), 'summary sits under the sentence');
+  assert.ok(SOURCE.indexOf('aria-label="메시지 작성 단계"') !== -1 && summaryRender > SOURCE.indexOf('aria-label="메시지 작성 단계"'), 'summary sits under the step bar');
   assert.ok(summaryRender < SOURCE.indexOf('id="campaign-recipients"'), 'summary precedes the zones');
   assert.match(SOURCE, /<ConsoleFeedback kind="info" id="campaign-reload-summary">\{reloadSummary\}<\/ConsoleFeedback>/u);
   // Reopened 2026-11-24 (시안 A): the summary renders once directly under the sentence

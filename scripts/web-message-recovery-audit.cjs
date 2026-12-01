@@ -133,7 +133,9 @@ async function main() {
     await recovery.getByRole('button', { name: '서버 처리 확인' }).click();
     await recovery.getByText('서버에 발송 요청 기록이 있습니다.', { exact: false }).waitFor();
     assert.equal(requests.get(second).length, beforeStatus, 'status check does not resend');
-    assert.equal(await page.locator('#campaign-review-lines').count() > 0 && (await page.locator('[aria-label="발송 요약"]').innerText()).includes(second), true, 'status-only lookup keeps the original request on screen');
+    const keptReview = await page.locator('[aria-label="발송 요약"]').innerText();
+    assert.ok(keptReview.includes(second) && keptReview.includes('외부로 나가지 않는 합성 본문'), 'status-only lookup keeps the original title and body on screen');
+    assert.equal(await page.locator('#campaign-final').isDisabled(), true, 'and the original stays frozen');
     await recovery.getByRole('button', { name: '같은 요청 다시 시도' }).click();
     await recovery.waitFor({ state: 'hidden' });
     assert.equal(requests.get(second).length, beforeStatus + 1, 'explicit replay verifies original payload');

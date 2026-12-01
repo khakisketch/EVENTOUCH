@@ -101,7 +101,7 @@ test('M7/M8: one visible connection row, tab change clears the notice, plain con
   assert.match(WORKSPACE, /className=\{`\$\{styles\.connectionBar\}/u);
   assert.doesNotMatch(WORKSPACE, /<summary data-disclosure-indicator="">자세히<\/summary>/u);
   // V3.3: the work tabs sit in the header; choosing one clears the notice and leaves the composer (the draft stays).
-  assert.match(WORKSPACE, /onNavigate=\{\(\) => \{ setCampaignFeedback\(null\); setComposerOpen\(false\); \}\}/u);
+  assert.match(WORKSPACE, /onNavigate=\{\(\) => \{ setCampaignFeedback\(null\); if \(!inFlightRef\.current && !uploadingImage && !uncertainMmsUpload\) setComposerOpen\(false\); \}\}/u);
   for (const label of ['예약 등록한다', '예약을 취소한다', '실행한다', '재시도한다', '발송 요청한다', '모의 발송을 기록한다']) {
     assert.ok(!WORKSPACE.includes(`"${label}"`), `${label} is gone`);
   }

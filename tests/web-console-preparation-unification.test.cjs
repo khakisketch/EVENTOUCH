@@ -71,7 +71,7 @@ test('preparation tabs keep stable anchors and form reading width', () => {
     assert.match(PAGES.messages, new RegExp(`headingId="${id}"|"${id}"`), `messages keeps ${id}`);
   }
   const composeStart = PAGES.messages.indexOf('headingId="campaign-heading"');
-  const composeHeader = PAGES.messages.slice(composeStart, PAGES.messages.indexOf('<form', composeStart));
+  const composeHeader = PAGES.messages.slice(composeStart, PAGES.messages.indexOf('<ValidatedForm', composeStart));
   assert.ok(composeStart > 0);
   assert.match(composeHeader, /surface="plain"/u, 'compose is one flat sheet, not a card panel');
   assert.doesNotMatch(composeHeader, /width="form"/u, 'two-column workbench uses the shared full workspace width');

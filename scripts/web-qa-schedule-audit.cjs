@@ -317,33 +317,27 @@ const snapshot = async (page, name) => {
     // Reopened 2026-11-26: the run mode is one toggle under the schedule ("자동 발송으로 바꾸기" / "직접 실행으로 바꾸기").
     // A simulation hides it, because a simulated run is always run by hand.
     const modeGroup = manager.locator('#campaign-schedule-mode');
-    const modeToggle = modeGroup.getByRole('button', { name: /(자동 발송|직접 실행)으로 바꾸기/ });
     assert.equal(await modeGroup.getAttribute('data-mode'), 'MANUAL');
-    await modeToggle.click();
-    assert.equal(await modeGroup.getAttribute('data-mode'), 'AUTO');
+    // V3.3 결정 2 (보안): this organisation has no connection, so the automatic run is not offered; only the reason is shown.
+    assert.equal(await modeGroup.getByRole('button', { name: /자동 발송으로 바꾸기/ }).count(), 0);
+    await manager.locator('#campaign-auto-blocked-reason').waitFor();
     await manager.getByLabel('모의 발송으로 기록', { exact: false }).check();
     assert.equal(await manager.locator('#campaign-schedule-mode').count(), 0, 'simulation hides the run-mode toggle');
     await manager.getByLabel('모의 발송으로 기록', { exact: false }).uncheck();
-    assert.equal(await modeGroup.getAttribute('data-mode'), 'MANUAL', 'simulation clears the prior auto choice');
-    await modeToggle.click();
-    assert.equal(await modeGroup.getAttribute('data-mode'), 'AUTO');
+    assert.equal(await modeGroup.getAttribute('data-mode'), 'MANUAL', 'a real reservation stays manual');
     await manager.locator('#campaign-submit').click();
-    await manager.getByText(/나중에 설정을 켜면 발송될 수 있습니다/).last().waitFor();
-    await snapshot(manager, 'schedule-auto-review');
+    await manager.getByText(/발송 연결이 없어 지금은 직접 실행이 기본이며/).last().waitFor();
+    await snapshot(manager, 'schedule-manual-review');
     await manager.addScriptTag({ content: axeSource });
     const scheduleAxe = await manager.evaluate(async () => window.axe.run());
     assert.deepEqual(scheduleAxe.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id), []);
-    {
-      const box = await modeToggle.boundingBox();
-      assert.ok(box && box.width >= 44 && box.height >= 44, 'schedule run-mode toggle has a 44px touch target');
-    }
     await confirmMessageSend(manager, '예약 등록');
     // 기록 이름 글자는 서버 저장이 끝나기 전에도 화면에 있어 이름만 기다리면 DB를 너무 일찍 읽는다. 저장 확인 안내를 먼저 기다린다.
-    await manager.getByText('예약 등록했습니다. 예약 시각이 되면 자동으로 발송을 시도합니다.', { exact: false }).first().waitFor();
+    await manager.getByText('예약 등록했습니다 · 직접 실행 필요', { exact: false }).first().waitFor();
     await manager.getByText('새 자동 예약 검증', { exact: true }).first().waitFor();
     const stored = (await db.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
-    assert.equal(stored.messages.find(item => item.title === '새 자동 예약 검증').scheduleMode, 'AUTO');
-    assert.equal(stored.messages.find(item => item.title === '새 자동 예약 검증').autoScheduleIntent, 'confirmed-v1');
+    assert.notEqual(stored.messages.find(item => item.title === '새 자동 예약 검증').scheduleMode, 'AUTO');
+    assert.equal(stored.messages.find(item => item.title === '새 자동 예약 검증').autoScheduleIntent, undefined);
     assert.equal(stored.messages.find(item => item.id === 'qa-audit-schedule').scheduleMode, undefined);
     for (const page of [guest, manager]) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     console.log('[qa-schedule-audit] author edit/revision, approval/rejection, response-loss replay, public privacy and schedule status passed');

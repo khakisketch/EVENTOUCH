@@ -175,15 +175,18 @@ async function main() {
     // Reopened 2026-11-26 (owner): the execution radios became one line plus a switch. This fixture's server cannot run
     // reservations itself, so the default is 직접 실행; the audit then switches to 자동 발송.
     assert.match(await page.locator('#campaign-schedule-mode').innerText(), /발송 실행/);
-    await page.getByRole('button', { name: '자동 발송으로 바꾸기', exact: true }).click();
+    // V3.3 결정 2 (보안): without a connection the automatic run is not offered; only the reason is shown and the default stays 직접 실행.
+    assert.equal(await page.getByRole('button', { name: '자동 발송으로 바꾸기', exact: true }).count(), 0);
+    await page.locator('#campaign-auto-blocked-reason').waitFor();
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.screenshot({ path: path.join(out, 'schedule-1280.png'), fullPage: true });
     if (!before) {
-      assert.equal(await page.locator('#message-composer').getByText(/이 서버는 지금 자동 발송이 꺼져 있어/).count(), 1, 'server status appears once in the editor');
+      assert.equal(await page.locator('#message-composer').getByText(/이 서버는 자동 발송이 꺼져 있습니다/).count(), 1, 'server status appears once in the editor');
       await page.locator('#campaign-submit').click();
       const confirmation = page.locator('[aria-label="발송 요약"]');
-      assert.match(await confirmation.innerText(), /자동 실행/);
-      assert.match(await confirmation.innerText(), /나중에 설정을 켜면 발송될 수 있습니다/);
+      assert.match(await confirmation.innerText(), /수동 실행/);
+      assert.match(await confirmation.innerText(), /발송 연결이 없어 지금은 직접 실행이 기본이며/);
+      assert.doesNotMatch(await confirmation.innerText(), /자동 실행 ·/);
       assert.equal(fixture.gateway.commands.filter(call => ['message.create', 'message.create-reviewed', 'message.create-charset-reviewed'].includes(call.command)).length, createsBeforeReview, 'review never sends');
       await page.setViewportSize({ width: 390, height: 844 });
       await page.screenshot({ path: path.join(out, 'schedule-confirm-390.png'), fullPage: true });

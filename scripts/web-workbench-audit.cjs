@@ -542,6 +542,20 @@ async function main() {
     };
     await page.locator('#campaign-submit').click();
     check('review is offered for an unchanged draft', await reviewOffered() && await sendConfirmation.isVisible());
+    // V3.3 step 3 contract: the final button waits for the confirmation, the one bottom area stays inside the viewport, and the
+    // recipient list reaches its last person by scrolling.
+    check('the final button is disabled before the confirmation is ticked', await page.locator('#campaign-final').isDisabled() && !(await page.locator('#campaign-review-ack').isChecked()));
+    const priorViewport = page.viewportSize();
+    for (const [reviewWidth, reviewHeight] of [[1440, 900], [390, 844]]) {
+      await page.setViewportSize({ width: reviewWidth, height: reviewHeight });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const footer = await page.locator('#campaign-final').evaluate(button => ({ bottom: button.closest('[data-step="review"]').getBoundingClientRect().bottom, height: innerHeight }));
+      check(`review footer with the checkbox and the final button stays inside the viewport at ${reviewWidth}`, footer.bottom <= footer.height + 1, footer);
+      const lastPerson = page.locator('ul[aria-label="수신자 목록"] > li').last();
+      await lastPerson.scrollIntoViewIfNeeded();
+      check(`the last recipient is reachable by scrolling at ${reviewWidth}`, await lastPerson.evaluate(li => { const box = li.parentElement.getBoundingClientRect(), row = li.getBoundingClientRect(); return row.bottom <= box.bottom + 1 && row.top >= box.top - 1 && row.height > 0; }));
+    }
+    if (priorViewport) await page.setViewportSize(priorViewport);
     await messageStep(page, 1);
     await openRecipientList(page);
     await safetyBoxes.nth(0).uncheck();
@@ -589,18 +603,19 @@ async function main() {
       && (await page.locator('[aria-label="발송 요약"]').innerText()).includes('2028'));
     await page.locator('#campaign-step-back').click();
     await openMessagePanel(page, 'when');
-    await page.locator('#campaign-schedule-mode').getByRole('button', { name: '자동 발송으로 바꾸기' }).click();
+    // V3.3 결정 2 (보안): no connection means no automatic run; the review names the manual default.
+    check('an automatic run is not offered without a connection', await page.locator('#campaign-schedule-mode').getByRole('button', { name: '자동 발송으로 바꾸기' }).count() === 0 && await page.locator('#campaign-auto-blocked-reason').isVisible());
     await page.locator('#campaign-submit').click();
-    check('explicit auto reservation confirmation names the mode and future activation',
-      (await page.locator('[aria-label="발송 요약"]').innerText()).includes('자동 실행')
-      && (await page.locator('[aria-label="발송 요약"]').innerText()).includes('나중에 설정을 켜면 발송될 수 있습니다'));
+    check('the real reservation review states the manual default without a connection',
+      (await page.locator('[aria-label="발송 요약"]').innerText()).includes('직접 실행이 기본이며'));
     await sendConfirmation.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/state-real-scheduled-review-320.png` });
     await page.locator('#campaign-step-back').click();
     await page.getByLabel('모의 발송으로 기록', { exact: false }).check();
     await openMessagePanel(page, 'when');
     await page.locator('#campaign-scheduled').fill('');
-    check('removing the new schedule does not revive the earlier confirmation', !await sendConfirmation.isVisible());
+    check('removing the new schedule does not revive the earlier confirmation', await reviewStale());
+    await messageStep(page, 2);
     await page.locator('#campaign-submit').click();
     await page.locator('#campaign-step-back').click();
     check('message navigation does not send or change server state', f.gateway.commands.length === commandsBeforeJumps);
@@ -632,7 +647,7 @@ async function main() {
     await messageStep(page, 3);
     await page.locator('#campaign-submit').click();
     await page.locator('#campaign-image-error').waitFor({ state: 'visible' });
-    check('a 사진 문자 without its photo is refused before review', (await page.locator('#campaign-image-error').innerText()).includes('사진을 첨부해야') && !(await sendConfirmation.isVisible()));
+    check('a 사진 문자 without its photo is refused before review', (await page.locator('#campaign-image-error').innerText()).includes('사진을 첨부해야') && await page.locator('#campaign-step-3').isDisabled() && await page.locator('#campaign-final').count() === 0);
     await messageStep(page, 2);
     await page.locator('#campaign-image').setInputFiles({ name: 'review-test.jpg', mimeType: 'image/jpeg', buffer: jpeg });
     await page.waitForFunction(() => document.querySelector('#campaign-image-help')?.textContent?.includes('첨부됨:'));
