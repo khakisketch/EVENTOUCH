@@ -117,11 +117,10 @@ async function main() {
               schedule: { top: s.top },
             };
           });
-          check(`LIVE overview prioritizes work and entry before the schedule at ${width}`,
-            Boolean(order && order.dom && order.schedule.top >= order.queue.bottom - 1 && order.schedule.top > order.metric.top
-              && (Math.abs(order.queue.left - order.metric.left) > 40
-                ? Math.abs(order.queue.top - order.metric.top) <= 2
-                : order.schedule.top >= Math.max(order.queue.bottom, order.metric.bottom) - 1)), order);
+          // V3.3 V17 (2026-12-02): the entry card leads; 지금 할 일 | 일정 follow it side by side from 1180px (same top), stacked below.
+          check(`LIVE overview prioritizes entry, then work beside the schedule at ${width}`,
+            Boolean(order && order.dom && order.queue.top >= order.metric.bottom - 1 && order.schedule.top > order.metric.top
+              && (width >= 1180 ? Math.abs(order.queue.top - order.schedule.top) <= 1 : order.schedule.top >= order.queue.bottom - 1)), order);
         }
         if (name === 'participants-100' && (width === 1280 || width === 390)) {
           // Both the desktop table and phone list exist in the DOM. The
@@ -819,11 +818,11 @@ async function main() {
           const queue = rect('event-now-heading'), metric = rect('event-metrics-heading'), schedule = rect('event-runbook-heading');
           return { queueTop: queue?.top, queueBottom: queue?.bottom, metricTop: metric?.top, metricBottom: metric?.bottom, queueLeft: queue?.left, metricLeft: metric?.left, scheduleTop: schedule?.top };
         });
-        // Reopened 2026-11-27: the readiness checklist lives in the board, the queue is an exception strip
-        // above it (absent with nothing to add), and the schedule is the time bar under the board.
+        // V3.3 V22 (2026-12-02): the 「행사 준비」 card holds the checklist cells and the queue and the schedule are two columns under the board
+        // (no exception strip above it), so the board leads, then 지금 할 일 beside the schedule.
         const prepHeadings = await page.locator('main :is(h2,h3)').evaluateAll(nodes => nodes.map(e => (e.textContent ?? '').trim()));
         const boardAt = prepHeadings.indexOf('준비 현황과 주요 지표');
-        check(`${stage} presents the readiness board with its checklist, then the schedule`, boardAt >= 0 && prepHeadings[boardAt + 1] === '행사 준비 확인' && prepHeadings.indexOf('행사 일정') > boardAt + 1 && (geometry.queueTop === undefined || geometry.queueTop < geometry.metricTop) && geometry.metricTop < geometry.scheduleTop, prepHeadings);
+        check(`${stage} presents the readiness board with its checklist, then the schedule`, boardAt >= 0 && prepHeadings[boardAt + 1] === '행사 준비' && prepHeadings.indexOf('행사 일정') > boardAt + 1 && geometry.queueTop >= geometry.metricBottom - 1 && Math.abs(geometry.queueTop - geometry.scheduleTop) <= 1, geometry);
       } else {
         check(`${stage} prioritizes its real task`, headings[0] === (stage === 'ARCHIVED' ? '보관된 행사 마감 확인' : '행사 마감'), headings[0]);
         check(`${stage} retains summary ahead of the schedule`, headings.indexOf('최종 요약') > 0 && headings.indexOf('최종 요약') < headings.indexOf('행사 일정'), headings);

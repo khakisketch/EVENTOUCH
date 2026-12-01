@@ -890,11 +890,9 @@ test('web-event-stage-moves-forward-through-the-command-path-only', () => {
   assert.match(overview, /formatCheckTime\(check\.at\)/);
   // The saved intake flag is not public availability in DRAFT or ENDED.
   assert.match(overview, /\["READY", "LIVE"\]\.includes\(currentStage\) && overview\.registrationOpen/);
-  // Reopened 2026-12-02 (E1·E2): the header carries only read-only pills (intake state, D-day); the intake wording lives with
-  // IntakeStatusPill, and neither it nor the overview sends a stage or intake command or links into the stage/intake steps.
-  const intakePill = read('app/console/console-ui/IntakeStatusPill.tsx');
-  assert.match(intakePill, /\["READY", "LIVE"\]\.includes\(stage\) && registrationOpen[\s\S]*?stage === "DRAFT"[\s\S]*?"접수 공개 전"/);
-  assert.doesNotMatch(intakePill, /consoleFetch|\/commands|command:|<button|<Link|href=/);
+  // V3.3 (V7·V21, 2026-12-02): the overview header carries no pill at all; the intake wording lives in the 참가 접수 check, and neither
+  // the overview nor any removed pill sends a stage or intake command or links into the stage/intake steps.
+  assert.equal(fs.existsSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/IntakeStatusPill.tsx')), false, 'the unused intake pill is deleted');
   assert.doesNotMatch(overview, /className="notice"/);
   assert.doesNotMatch(overview, /problemsForStage|event-operations-heading|event-stage-heading/);
   assert.doesNotMatch(read('app/console/events/[id]/page.tsx'), /eyebrow/);

@@ -15,7 +15,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const WEEKDAY = new Intl.DateTimeFormat("ko-KR", { weekday: "short" });
 const MAX_DAYS = 4;
 
-function minutes(value: string): number | null {
+export function minutes(value: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value);
   if (!match) return null;
   const hour = Number(match[1]);
@@ -28,7 +28,7 @@ export function compareProgramTime(a: TimelineProgram, b: TimelineProgram): numb
   return a.date.localeCompare(b.date) || (minutes(a.start) ?? 24 * 60) - (minutes(b.start) ?? 24 * 60) || a.title.localeCompare(b.title, "ko");
 }
 
-function dateKey(date: Date): string {
+export function dateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
@@ -36,7 +36,7 @@ function clock(total: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
-function dayLabel(day: string, today: string): { name: string; sub: string } {
+export function dayLabel(day: string, today: string): { name: string; sub: string } {
   const [y, m, d] = day.split("-").map(Number);
   const target = new Date(y, m - 1, d);
   const base = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, Number(today.slice(8, 10)));
@@ -46,13 +46,23 @@ function dayLabel(day: string, today: string): { name: string; sub: string } {
   return { name: distance === 0 ? "오늘" : `${m}.${d}`, sub: distance === 0 ? `${m}.${d} ${weekday}` : `${weekday}${dday}` };
 }
 
-/** Days to draw: the event day plus other program days from today on, oldest first. */
-export function timelineDays(programs: TimelineProgram[], eventDate: string, now: Date): { days: string[]; hidden: number } {
+/**
+ * Days to draw, oldest first: every program day counts (a day that is over is still a day of the event), at most four are drawn,
+ * and the window starts at today (or the next day) and backs up over finished days only to fill the four. The rest is `hidden`.
+ */
+export function timelineDays(programs: TimelineProgram[], now: Date): { days: string[]; hidden: number } {
   const today = dateKey(now);
-  const all = [...new Set(programs.map((program) => program.date).filter((date) => DATE_RE.test(date)))]
-    .filter((date) => date === eventDate || date >= today)
-    .sort();
-  return { days: all.slice(0, MAX_DAYS), hidden: Math.max(0, all.length - MAX_DAYS) };
+  const all = [...new Set(programs.map((program) => program.date).filter((date) => DATE_RE.test(date)))].sort();
+  const ahead = all.findIndex((date) => date >= today);
+  const start = Math.max(0, Math.min(ahead === -1 ? all.length : ahead, all.length - MAX_DAYS));
+  return { days: all.slice(start, start + MAX_DAYS), hidden: Math.max(0, all.length - MAX_DAYS) };
+}
+
+/** A timed program ends at its end time, or 30 minutes after its start when it has none (or an end before the start). */
+export function programEnd(program: TimelineProgram): number {
+  const start = minutes(program.start) as number;
+  const end = minutes(program.end);
+  return end !== null && end > start ? end : start + 30;
 }
 
 export type TimelineNow =
@@ -63,15 +73,11 @@ export type TimelineNow =
 export function timelineNow(programs: TimelineProgram[], eventDate: string, now: Date): TimelineNow | null {
   const today = dateKey(now);
   const nowMinute = now.getHours() * 60 + now.getMinutes();
-  const { days } = timelineDays(programs, eventDate, now);
+  const { days } = timelineDays(programs, now);
   const ordered = programs
     .filter((program) => days.includes(program.date) && minutes(program.start) !== null)
     .sort(compareProgramTime);
-  const endOf = (program: TimelineProgram) => {
-    const start = minutes(program.start) as number;
-    const end = minutes(program.end);
-    return end !== null && end > start ? end : start + 30;
-  };
+  const endOf = programEnd;
   const running = ordered.filter((program) => program.date === today && (minutes(program.start) as number) <= nowMinute && nowMinute <= endOf(program));
   if (running.length) {
     return {
@@ -86,24 +92,6 @@ export function timelineNow(programs: TimelineProgram[], eventDate: string, now:
   if (!upcoming) return null;
   const when = `${upcoming.date === today ? "오늘" : dayLabel(upcoming.date, today).name} ${upcoming.start}`;
   return { kind: "next", title: upcoming.title, detail: [when, upcoming.place].filter(Boolean).join(" · ") };
-}
-
-/**
- * The schedule's "what is on / what is next" line. Running (today only) keeps its tinted head line;
- * next (G3, 2026-12-02) is a plain line under the head that starts with the time: "다음 · 10:00 개회 · 대강당".
- */
-export function OverviewTimelineNow({ summary }: { summary: TimelineNow }) {
-  if (summary.kind === "next") {
-    const [when, ...place] = summary.detail.split(" · ");
-    return <p className={styles.nextLine}><span>다음</span> · <strong>{when.replace(/^오늘 /, "")} {summary.title}</strong>{place.length ? ` · ${place.join(" · ")}` : ""}</p>;
-  }
-  return (
-    <span className={styles.nowLine}>
-      <strong>{summary.titles.length > 1 ? `진행 중 ${summary.titles.length}개` : "진행 중"}</strong>
-      <span aria-live="polite">{summary.titles.join(" · ")}</span>
-      <small>{summary.detail}</small>
-    </span>
-  );
 }
 
 /**
@@ -141,13 +129,14 @@ function ScheduleList({ programs, days, today, hidden }: { programs: TimelinePro
   );
 }
 
-export default function OverviewTimeline({ programs, eventDate, eventStart, eventEnd, now }: {
-  programs: TimelineProgram[]; eventDate: string; eventStart: string; eventEnd: string; now: Date;
+/** `bars` is the 시간표 view: bars, lanes and the 시간 미정 note for every day, the now line only on today's row. Without it a day that is not today is the dated list. */
+export default function OverviewTimeline({ programs, eventDate, eventStart, eventEnd, now, bars = false }: {
+  programs: TimelineProgram[]; eventDate: string; eventStart: string; eventEnd: string; now: Date; bars?: boolean;
 }) {
   const today = dateKey(now);
   const nowMinute = now.getHours() * 60 + now.getMinutes();
-  const { days, hidden } = timelineDays(programs, eventDate, now);
-  const asList = !days.includes(today);
+  const { days, hidden } = timelineDays(programs, now);
+  const asList = !bars && !days.includes(today);
   // 레인 계산은 막대의 실제 폭으로 한다. 측정 전(첫 그림)에는 가장 좁은 데스크톱 폭으로 어림해 글자가 덮이지 않게 한다.
   const rootRef = useRef<HTMLDivElement>(null);
   const [trackPx, setTrackPx] = useState(TRACK_PX);

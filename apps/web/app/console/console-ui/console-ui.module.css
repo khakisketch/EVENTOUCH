@@ -344,6 +344,21 @@
 @media (min-width: 769px) {
   .pageSubline { display: none; }
 }
+/* The overview's title is the event name, so it draws no event-name line above it on phones either. */
+.pageHeader[data-event-line="off"] .pageSubline { display: none; }
+/* A long event name takes up to two lines instead of being cut (the overview only; every other title stays one line). */
+.pageHeader[data-event-line="off"] .pageIdentity h1 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+  padding-block: var(--s1);
+}
+@media (min-width: 769px) {
+  .pageHeader[data-event-line="off"] { grid-template-rows: auto auto minmax(var(--control-min-size), auto) auto auto auto; }
+}
 
 /* ------------------------------------------------------------------
    Toolbar: filters stretch left, actions pin right, and the selection

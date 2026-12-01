@@ -357,8 +357,10 @@ async function assertConsoleScreen(page, screen, eventId, eventName) {
   const h1Count = await page.locator('main h1').count();
   if (h1Count !== 1) throw new Error(`${screen.key}: expected a single H1, found ${h1Count}`);
   const h1Text = (await page.locator('main h1').first().innerText()).trim();
-  if (h1Text !== screen.title) {
-    throw new Error(`${screen.key}: H1 is ${JSON.stringify(h1Text)}, expected ${JSON.stringify(screen.title)}`);
+  // V3.3 V7: the overview's title is the event name itself (its description line is the date, time and place).
+  const expectedTitle = screen.key === 'overview' ? eventName : screen.title;
+  if (h1Text !== expectedTitle) {
+    throw new Error(`${screen.key}: H1 is ${JSON.stringify(h1Text)}, expected ${JSON.stringify(expectedTitle)}`);
   }
   // No legacy back row: the rail owns navigation, the frame owns context.
   if (await page.getByRole('link', { name: '← 운영 현황' }).count()) {
@@ -372,7 +374,10 @@ async function assertConsoleScreen(page, screen, eventId, eventName) {
   }
   const phoneName = page.locator('main [class*="pageMeta"]');
   const phoneNameCount = await phoneName.count();
-  if (screen.scope === 'event') {
+  if (screen.key === 'overview') {
+    // The h1 is the event name, so the separate phone event-name line is never visible (it is hidden on every width).
+    if (phoneNameCount && await phoneName.first().isVisible()) throw new Error('overview: no separate event-name line above the event-name title');
+  } else if (screen.scope === 'event') {
     if (phoneNameCount !== 1) throw new Error(`${screen.key}: expected one phone event-name span, found ${phoneNameCount}`);
     const nameVisible = await phoneName.first().isVisible();
     const phone = (page.viewportSize()?.width ?? 1280) <= 768;
@@ -705,14 +710,14 @@ async function main() {
             }
           }
           if (screen.key === 'overview' && viewport.width === 1280) {
-            // Reopened 2026-12-02 (F1-F4): each live task is one full-row link (label, count once, arrow);
+            // V3.3 (2026-12-02): each task is one full-row link (icon, name, judgment, count once, chevron);
             // the arrow sits inside the same 44px target as the text, and the queue has no gray card.
             const queue = page.locator(':is(section,[role="region"])[aria-labelledby="event-now-heading"]');
-            const link = queue.locator('[data-task="approval"]').getByRole('link', { name: /^신청 \d+명 검토$/ });
+            const link = queue.locator('[data-task="approval"]').getByRole('link', { name: /^승인 대기.*\d+명$/ });
             const [box, textBox, arrowBox] = await Promise.all([
               link.boundingBox(),
               link.locator('strong').boundingBox(), // the count sits inside the label, left of the arrow
-              link.locator('svg').boundingBox(),
+              link.locator('[class*="rowChevron"]').boundingBox(),
             ]);
             if (!box || !textBox || !arrowBox || box.height < 44 || textBox.x < box.x - 1 || arrowBox.x + arrowBox.width > box.x + box.width + 1 || arrowBox.x < textBox.x + textBox.width - 1) {
               throw new Error(`overview task link is not one row with its arrow: ${JSON.stringify({ box, textBox, arrowBox })}`);
@@ -1128,7 +1133,7 @@ async function main() {
           if (liveIsAudited) {
             await liveCard.getByRole('link', { name: /개요 열기/ }).click();
             await page.waitForURL((url) => url.pathname === `/console/events/${eventId}`);
-            const queue = page.locator('[data-task="approval"]').getByRole('link', { name: /^신청 \d+명 검토$/ });
+            const queue = page.locator('[data-task="approval"]').getByRole('link', { name: /^승인 대기.*\d+명$/ });
             await queue.focus();
           } else {
             const card = page.locator('main article').filter({ has: page.getByRole('heading', { name: eventName }) });

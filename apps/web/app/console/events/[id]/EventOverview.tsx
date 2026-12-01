@@ -18,8 +18,7 @@ import ConsoleAvatar from "../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../console-ui/ConsoleEmptyState";
 import ListRow from "../../console-ui/ListRow";
 import StatusPill from "../../console-ui/StatusPill";
-import IntakeStatusPill from "../../console-ui/IntakeStatusPill";
-import { PlusIcon, RefreshIcon } from "../../console-ui/ConsoleIcons";
+import { CheckIcon, ChevronRightIcon, PlusIcon, RefreshIcon } from "../../console-ui/ConsoleIcons";
 import { eventCloseHref, readCloseSnapshot } from "../../console-event-close";
 import styles from "./event-overview.module.css";
 import board from "./event-overview-board.module.css";
@@ -28,7 +27,7 @@ import { hasValidScheduledInstant, messageNeedsAttention } from "../../../../lib
 import { attendanceNeedsReview, attendanceNotEntered } from "../../../../lib/attendance-state.cjs";
 import { cancellationNeedsReview } from "../../../../lib/cancellation-state.cjs";
 import { countRewardAttention } from "../../../../lib/reward-status";
-import OverviewTimeline, { OverviewTimelineNow, timelineDays, timelineNow } from "./OverviewTimeline";
+import OverviewSchedule from "./OverviewSchedule";
 
 type CheckRow = {
   id: string;
@@ -45,6 +44,7 @@ type ScheduledProgram = {
   start: string;
   end: string;
   place: string;
+  published: boolean;
 };
 
 // Calendar-day buckets for the operator's situational awareness. Applications
@@ -208,26 +208,6 @@ function relativeAgo(value: string, now: Date): string | null {
 
 function localDateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-function dateDistance(value: string, now: Date): number | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return null;
-  const target = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  if (
-    target.getFullYear() !== Number(match[1]) ||
-    target.getMonth() !== Number(match[2]) - 1 ||
-    target.getDate() !== Number(match[3])
-  ) return null;
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  return Math.round((target.getTime() - today.getTime()) / 86_400_000);
-}
-
-function dDayLabel(value: string, now: Date): string | null {
-  const distance = dateDistance(value, now);
-  if (distance === null) return null;
-  if (distance === 0) return "D-day";
-  return distance > 0 ? `D-${distance}` : `D+${Math.abs(distance)}`;
 }
 
 function timeInMinutes(value: string): number | null {
@@ -468,7 +448,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         if (controller.signal.aborted) throw controller.signal.reason;
         const bootstrap = data?.state;
         if (!res.ok || !bootstrap) {
-          const message = "운영 현황을 불러오지 못했습니다.";
+          const message = "운영 현황을 불러오지 못했습니다. 다시 시도하세요.";
           setRefreshError(message);
           setState((current) => current.kind === "ready" ? current : { kind: "failed", message });
           return;
@@ -566,6 +546,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             start: text(program.start),
             end: text(program.end),
             place: text(program.place),
+            published: program.published === true,
           }];
         });
         const checkRecords = records(workspace.checks)
@@ -714,7 +695,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         setRefreshError(null);
       } catch {
         if (!cancelled) {
-          const message = controller.signal.aborted ? "운영 현황 확인이 지연되고 있습니다." : "연결하지 못했습니다. 다시 시도하세요.";
+          const message = controller.signal.aborted ? "운영 현황 확인이 지연되고 있습니다. 다시 시도하세요." : "연결하지 못했습니다. 다시 시도하세요.";
           setRefreshError(message);
           setState((current) => current.kind === "ready" ? current : { kind: "failed", message });
         }
@@ -744,7 +725,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="overview" eventId={eventId}>
+      <ConsolePage pageId="overview" eventId={eventId} eventLine={false} description={"\u00a0"}>
         <ConsoleStatePanel
           kind="loading" shape="overview"
           message="운영 현황을 불러오고 있습니다."
@@ -754,7 +735,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="overview" eventId={eventId}>
+      <ConsolePage pageId="overview" eventId={eventId} eventLine={false} description={"\u00a0"}>
         <ConsoleStatePanel
           kind="failed"
           message={state.message}
@@ -817,7 +798,6 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const runbook = overview.canManageEvent
     ? runbookCues(overview.programs, runbookDate, now)
     : [];
-  const dDay = dDayLabel(overview.date, now);
 
   // 준비 단계의 다음 행동 판단 재료. 공개·접수·디자인은 서로 독립적이다:
   // DRAFT는 비공개, READY부터 기본 디자인으로 공개되며, 접수는 양식 게시로
@@ -832,19 +812,19 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   // still private, and an ended event cannot receive them either. Distinguish
   // the saved intake setting from what an attendee can actually do.
   const publicIntakeOpen = ["READY", "LIVE"].includes(currentStage) && overview.registrationOpen;
-  // Reopened 2026-12-02 (owner: 진행 단계 칩 제거, docs/design-decisions.md E1·E2): the header carries no stage chip and
-  // no menu. The stage is read in the event picker; changing it stays in 행사 설정 and the close flow. Intake and the
-  // countdown are read-only pills.
-  const stageBadges = (
-        <>
-          <IntakeStatusPill stage={currentStage} registrationOpen={overview.registrationOpen} />
-          {dDay && (dDay !== "D-day" || live) && !finished ? (
-            <StatusPill tone="neutral" title="일정 표시이며 단계는 자동 변경되지 않습니다.">
-              {dDay === "D-day" ? "오늘" : dDay}
-            </StatusPill>
-          ) : null}
-        </>
-  );
+  // V3.3 V7 (2026-12-02): the header is the event name and one line of its date, time and place; no stage, intake or D-day pill.
+  // The day count lives in the schedule's day heads and the intake state in the 참가 접수 check. When published schedule items
+  // fall on other days, the saved event day stays the date and the range is told after it ("· 일정 MM.DD–MM.DD", with the year
+  // when the range crosses years); no end date is guessed. With no saved date the line says 일정 미정 unless a range says more.
+  const scheduleDays = [...new Set([...(overview.date ? [overview.date] : []), ...overview.programs.filter((program) => program.published).map((program) => program.date)]
+    .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)))].sort();
+  const firstDay = scheduleDays[0];
+  const lastDay = scheduleDays[scheduleDays.length - 1];
+  const rangeDay = (date: string) => (firstDay.slice(0, 4) === lastDay.slice(0, 4) ? date.slice(5) : date).replace(/-/g, ".");
+  const scheduleRange = scheduleDays.length > 1 ? `일정 ${rangeDay(firstDay)}–${rangeDay(lastDay)}` : "";
+  const eventTime = overview.start && overview.end ? `${overview.start}–${overview.end}` : overview.start ? `${overview.start} 시작` : overview.end ? `${overview.end} 종료` : "";
+  const eventDay = overview.date ? formatEventDate(overview.date) : scheduleRange ? "" : "일정 미정";
+  const eventMeta = [[eventDay, eventTime, scheduleRange].filter(Boolean).join(" · "), overview.venue].filter(Boolean).join(" · ");
   const headerActions = overview.canManageEvent ? (
         <span className={`${styles.overviewUpdated} console-header-updated`}>
           <time dateTime={overview.updatedAt}>
@@ -946,36 +926,36 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     <Link variant={live ? "primary" : "ghost"} href={`${base}/operations`}>현장 관리 열기</Link>
   );
 
-  // 진행 중 개요의 「지금 할 일」(2026-12-02 F1–F4): 항목마다 "동작 + 건수"를 한 번만 말하고, 조건·순서·목적지는 위 목록 그대로다.
-  // 판단에 필요한 설명(note)만 남기고 같은 말을 되풀이하는 안내는 뺀다.
-  const liveRowCopy: Record<string, { lead: string; tail: string; note?: (item: NowItem) => string }> = {
-    "cancellation-review": { lead: "취소 기록 ", tail: " 확인", note: () => "신청 상태와 다른 취소 기록" },
-    approval: { lead: "신청 ", tail: " 검토" },
-    "waitlist-review": { lead: "대기 명단 ", tail: " 확인", note: (item) => item.hint },
-    "message-attention": { lead: "발송 ", tail: " 확인", note: (item) => (overview.messageReviewIncomplete ? item.hint : "") },
-    qa: { lead: "", tail: " 확인", note: (item) => item.hint },
-    photo: { lead: "참여 사진 ", tail: " 검토" },
-    post: { lead: "게시글 ", tail: " 검토" },
-    "reward-waiting": { lead: "경품 ", tail: " 지급" },
-    "reward-attention": { lead: "경품 ", tail: " 확인", note: (item) => item.hint },
+  // 준비·진행 중 개요의 「지금 할 일」(V3.3 V17): 한 줄에 업무명, 판단 한 줄, 건수, 이동. 조건·순서·목적지는 위 목록 그대로다.
+  // 판단에 필요한 설명만 남기고, 대응표에 없는 작업 키는 기존 안내(hint)를 그대로 읽는다.
+  const boardStage = preparing || live;
+  const rowJudgment: Record<string, (item: NowItem) => string> = {
+    "cancellation-review": () => "신청 상태와 다른 취소 기록",
+    approval: () => "확정 전 신청",
+    "waitlist-review": (item) => item.hint,
+    "message-attention": (item) => (overview.messageReviewIncomplete ? item.hint : "발송 결과와 예약 상태"),
+    qa: (item) => item.hint,
+    photo: () => "공개 전 사진",
+    post: () => "공개 전 게시글",
+    "reward-waiting": () => "수령 대기",
+    "reward-attention": (item) => item.hint,
   };
-  // 대응표에 없는 작업 키도 "제목 건수" 한 줄과 기존 안내로 읽힌다(띄어쓰기가 붙어 깨지지 않게).
-  const queueItems: NowItem[] = live ? nowItems.map((item) => {
-    const copy = liveRowCopy[item.key] ?? { lead: `${item.title} `, tail: "", note: (row: NowItem) => row.hint };
-    return { ...item, lead: item.count ? copy.lead : copy.lead.trimEnd(), tail: copy.tail, note: copy.note?.(item) ?? "" };
-  }) : nowItems;
+  const queueItems: NowItem[] = boardStage ? nowItems.map((item) => ({ ...item, note: (rowJudgment[item.key] ?? ((row: NowItem) => row.hint))(item) })) : nowItems;
   // 일부 자료를 확인하지 못했을 때: 빈 상태(초록)와 구별되는 경고이고, 알려진 항목이 있어도 가리지 않는다.
   // 경품 읽기 실패는 서버가 깨진 rewards를 []로 정규화해 현재 응답으로는 구별할 수 없으므로 여기에 넣지 않는다.
   const queuePartial = !(overview.participantsAvailable && overview.modulesAvailable);
+  const queuePartialText = "일부 업무 자료를 확인할 수 없어 할 일을 모두 판단할 수 없습니다.";
   const nowSection = (
-    <ConsoleSection headingId="event-now-heading" title="지금 할 일" className={`${live ? (queueItems.length || queuePartial ? styles.queueLive : styles.queueIdle) : styles.regionQueue} ${preparing ? styles.queueExceptions : ""}`}
-      action={!live && (nowItems.length || !preparing) ? (
+    <ConsoleSection headingId="event-now-heading" title="지금 할 일" className={boardStage ? board.workColumn : styles.regionQueue}
+      action={!boardStage ? (
         <div className={styles.queueActions}>
           {nowItems.length ? <span className={styles.queueCount}>{nowItems.length}가지</span> : null}
-          {currentStage !== "ARCHIVED" && !preparing ? fieldOperationsLink : null}
+          {fieldOperationsLink}
         </div>
       ) : undefined}>
-      <ConsoleTaskQueue items={queueItems} label="지금 할 일" empty={live ? "지금 확인할 항목 없음" : queuePartial ? "일부 업무 자료를 확인할 수 없어 할 일을 모두 판단할 수 없습니다." : "지금 확인할 운영 항목이 없습니다."} variant={live ? "live-overview" : undefined} notice={live && queuePartial ? "일부 업무 자료를 확인할 수 없어 할 일을 모두 판단할 수 없습니다." : undefined} />
+      <ConsoleTaskQueue items={queueItems} label="지금 할 일"
+        empty={boardStage ? (live ? "지금 확인할 항목 없음" : "지금 확인할 운영 항목이 없습니다.") : queuePartial ? queuePartialText : "지금 확인할 운영 항목이 없습니다."}
+        variant={boardStage ? "rows" : undefined} notice={boardStage && queuePartial ? queuePartialText : undefined} />
     </ConsoleSection>
   );
 
@@ -988,7 +968,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       label: "참가 접수",
       state: publicIntakeOpen ? "done" : "todo",
       text: publicIntakeOpen ? `접수 중 · 양식 버전 ${overview.formVersion}` : currentStage === "DRAFT"
-        ? (overview.registrationOpen ? "접수 설정됨 · 운영 준비로 전환하면 공개됩니다" : "양식을 게시하고 접수를 여세요") : "접수가 닫혀 있습니다",
+        ? (overview.registrationOpen ? "양식 게시됨 · 접수 대기 · 운영 준비로 전환하면 공개됩니다" : "양식을 게시하고 접수를 여세요") : "접수가 닫혀 있습니다",
       action: currentStage === "DRAFT" && overview.registrationOpen ? "운영 준비 단계 확인" : "접수 설정",
       href: currentStage === "DRAFT" && overview.registrationOpen ? `${base}/settings#settings-stage` : `${base}/settings#settings-intake`,
     },
@@ -1034,18 +1014,29 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const requiredDone = requiredItems.filter((item) => item.state === "done").length;
   const optionalDone = optionalItems.filter((item) => item.state === "done").length;
   const readyPercent = requiredItems.length ? Math.round((requiredDone / requiredItems.length) * 100) : 0;
+  // The go-live switch needs more than the required checks: readable participants, no pending approvals, no scheduled send already due.
+  const goLiveReady = currentStage === "READY" && overview.participantsAvailable && !liveBlocked && !showApprovalAlert
+    && !overview.allMessageDueAt.some((at) => at <= overview.messageClockAt);
+  const draftReady = currentStage === "DRAFT" && readyRequired.length === 0;
+  // READY with every required check done but the switch still held back (V22: one remaining action is always shown): name what holds it.
+  const messagesDue = overview.allMessageDueAt.some((at) => at <= overview.messageClockAt);
+  const holdBack = currentStage === "READY" && readyRequired.length === 0 && !goLiveReady
+    ? !overview.participantsAvailable ? { text: "참가자 자료를 확인할 수 없습니다", action: "참가자 확인", href: `${base}/participants` }
+      : showApprovalAlert ? { text: `승인 대기 ${overview.pendingApproval}명이 남았습니다`, action: "승인 대기 처리", href: `${base}/participants?status=PENDING` }
+      : messagesDue ? { text: "실행 시각이 지난 예약 발송이 있습니다", action: "발송 확인", href: `${base}/messages?attention=1` }
+      : null
+    : null;
   const readyHeadline = readyRequired.length
     ? `${currentStage === "DRAFT" ? "접수를 열기까지" : `${nextStageText} 단계로 넘어가기까지`} ${readyRequired.length}가지 남았습니다`
+    : holdBack ? `${nextStageText} 단계로 넘어가기 전에 확인할 것이 있습니다`
     : currentStage === "DRAFT" ? "접수를 열 준비가 됐습니다" : "진행 중으로 전환할 준비가 됐습니다";
-  const readySub = `필수 ${requiredDone}/${requiredItems.length} · 선택 ${optionalDone}/${optionalItems.length}.${optionalDone < optionalItems.length ? " 선택 항목은 나중에 해도 됩니다." : ""}`;
+  const readySub = holdBack ? holdBack.text : `선택 항목 ${optionalDone}/${optionalItems.length} 완료`;
+  const nextTodo = readyRequired[0] ?? null;
   const countsUnavailable = !overview.participantsAvailable;
 
   // Reopened 2026-11-27 (owner: 화살표가 너무 많고 아래 영역이 쓸모없다): one readiness card holds the
   // stage steps, the ring, the go-live action and the checklist; a second card holds the counts and the
   // 14-day signup trend. Nothing below repeats them, so the page ends inside the first screen.
-  const goLiveReady = currentStage === "READY" && overview.participantsAvailable && !liveBlocked && !showApprovalAlert
-    && !overview.allMessageDueAt.some((at) => at <= overview.messageClockAt);
-  const draftReady = currentStage === "DRAFT" && readyRequired.length === 0;
   const stageSteps = STAGE_ORDER.slice(0, 4);
   const trend = overview.applicationTrend;
   const trendMax = Math.max(1, ...trend);
@@ -1054,49 +1045,60 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     <section className={board.prepBoard} aria-labelledby="event-metrics-heading">
       <h2 id="event-metrics-heading" className="sr-only">준비 현황과 주요 지표</h2>
       <div className={board.prepHero}>
-        <div className={board.stepRow}>
-          <ol className={board.steps} aria-label="진행 단계">
-            {stageSteps.map((step, index) => (
-              <li key={step} data-state={index < stageIndex ? "done" : index === stageIndex ? "current" : "next"} aria-current={index === stageIndex ? "step" : undefined}>{eventStageLabel(step)}</li>
-            ))}
-          </ol>
+        <div className={board.cardHead}>
+          <h3 className={board.cardTitle}>행사 준비</h3>
           {goLiveReady || draftReady ? null : <Link className={board.stepLink} href={`${base}/settings#settings-stage`}>단계 설정<span aria-hidden="true">›</span></Link>}
         </div>
+        <ol className={board.steps} aria-label="진행 단계">
+          {stageSteps.map((step, index) => (
+            <li key={step} data-state={index < stageIndex ? "done" : index === stageIndex ? "current" : "next"} aria-current={index === stageIndex ? "step" : undefined}>{eventStageLabel(step)}</li>
+          ))}
+        </ol>
         <div className={board.prepTop}>
-          <div className={board.ring} style={{ "--p": readyPercent } as CSSProperties} role="img" aria-label={`필수 항목 ${requiredItems.length}개 중 ${requiredDone}개 완료, 선택 항목 ${optionalItems.length}개 중 ${optionalDone}개 완료`}>
-            <div><strong>{requiredDone}</strong><span>/{requiredItems.length} 필수</span></div>
-          </div>
+          <p className={board.prepFraction}><strong>{requiredDone}</strong><span>/{requiredItems.length} 필수 준비</span></p>
           <div className={board.prepCopy}>
             <p className={board.headline}>{readyHeadline}</p>
             <p className={board.sub}>{readySub}</p>
-            {goLiveReady || draftReady ? (
-              <p className={board.prepAction}><Link variant="secondary" href={`${base}/settings#settings-stage`}>{goLiveReady ? "진행 중으로 전환" : `${nextStageText}로 전환`}</Link></p>
-            ) : null}
+          </div>
+        </div>
+        <div className={board.readyTrack} role="progressbar" aria-label={`필수 항목 ${requiredItems.length}개 중 ${requiredDone}개 완료, 선택 항목 ${optionalItems.length}개 중 ${optionalDone}개 완료`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={readyPercent}>
+          <span style={{ width: `${readyPercent}%` }} />
+        </div>
+        <div className={board.checkRegion} role="region" aria-labelledby="event-readiness-heading">
+          <h4 id="event-readiness-heading" className="sr-only">행사 준비 확인</h4>
+          <ul className={board.checkGrid}>
+            {readyItems.map((item) => (
+              <li key={item.key} data-state={item.state}>
+                <Link variant="ghost" className={board.checkCell} href={item.href}>
+                  <span className={board.checkMark} data-state={item.state} role="img" aria-label={item.state === "done" ? "완료" : item.state === "todo" ? "필요" : "선택"}>
+                    {item.state === "done" ? <CheckIcon /> : item.state === "todo" ? <span aria-hidden="true">!</span> : null}
+                  </span>
+                  <span className={board.checkCopy}><strong>{item.label}</strong><small>{item.text}</small></span>
+                  <ChevronRightIcon className={board.checkChevron} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className={board.prepFoot}>
+          <div className={board.footCopy}>
+            {optionalDone < optionalItems.length ? <p>선택 항목은 나중에 해도 됩니다.</p> : null}
             {(goLiveReady || draftReady) && overview.messageConnection === "disconnected" ? (
               <p className={board.prepNotice} role="note">안내 발송은 아직 연결되지 않아 문자·알림톡이 실제로 나가지 않습니다. 전환은 그대로 할 수 있습니다.</p>
             ) : null}
           </div>
-        </div>
-        <div className={board.checkRegion} role="region" aria-labelledby="event-readiness-heading">
-          <h3 id="event-readiness-heading" className="sr-only">행사 준비 확인</h3>
-          <ul className={board.checklist}>
-            {readyItems.map((item) => (
-              <ListRow
-                as="li"
-                key={item.key}
-                className={board.checkRow}
-                density="dense"
-                href={item.href}
-                data-state={item.state}
-                leading={<span className={board.checkDot} data-state={item.state} aria-label={item.state === "done" ? "완료" : item.state === "todo" ? "필요" : "선택"} role="img" />}
-                title={<>{item.label}<small className={board.rowHint}>{item.text}</small></>}
-                trailing={<span className={board.checkGo}>{item.action}</span>}
-              />
-            ))}
-          </ul>
+          {goLiveReady || draftReady ? (
+            <Link className={board.footAction} variant="secondary" href={`${base}/settings#settings-stage`}>{goLiveReady ? "진행 중으로 전환" : `${nextStageText}로 전환`}</Link>
+          ) : nextTodo || holdBack ? (
+            <Link className={`${board.stepLink} ${board.footAction}`} href={(nextTodo ?? holdBack)!.href}>{(nextTodo ?? holdBack)!.action}<span aria-hidden="true">›</span></Link>
+          ) : null}
         </div>
       </div>
       <div className={board.countCard}>
+        <div className={board.cardHead}>
+          <h3 className={board.cardTitle}>참가 신청</h3>
+          <Link className={board.stepLink} href={`${base}/participants`}>참가자 관리<span aria-hidden="true">›</span></Link>
+        </div>
         {countsUnavailable ? (
           <p className={styles.restrictedNote}>집계를 표시할 수 없습니다.</p>
         ) : (
@@ -1156,7 +1158,19 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const liveBoard = live ? (
     <section className={board.live} aria-labelledby="event-metrics-heading">
       <h2 id="event-metrics-heading" className="sr-only">입장 진행</h2>
-      {!liveAvailable ? <p className={styles.restrictedNote}>집계를 표시할 수 없습니다.</p> : (
+      {!liveAvailable ? (
+        // A read failure is not an empty count: the card says 확인 불가 instead of a 0, and the page feedback names what could not be read.
+        <div className={board.liveMain}>
+          <div className={board.liveDark}>
+            <div className={board.liveTop}>
+              <p className={board.liveLabel}>누적 입장</p>
+              {fieldOperationsLink}
+            </div>
+            <p className={board.liveCount}><strong className={board.liveUnknown}>확인 불가</strong></p>
+            <p className={board.liveLabel}>집계를 표시할 수 없습니다. 출입·참가자 자료를 확인하세요.</p>
+          </div>
+        </div>
+      ) : (
         <>
           <div className={board.liveMain}>
             <div className={board.liveDark}>
@@ -1188,23 +1202,20 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     </section>
   ) : null;
 
-  const boardStage = preparing || live;
   // 기록이 0건이면 최근 출입은 얇은 한 줄이다(준비 단계 운영자는 줄 자체가 없다). 확인 불가는 빈 상태가 아니다.
   const recentThin = overview.checksAvailable && overview.recent.length === 0;
-  const timelineSummary = boardStage ? timelineNow(overview.programs, runbookDate, now) : null;
 
   return (
-    <ConsolePage pageId="overview" eventId={eventId} eventName={overview.name || "이름 없는 행사"}
-      badges={stageBadges} headerActions={headerActions}
+    <ConsolePage pageId="overview" eventId={eventId}
+      title={overview.name || "이름 없는 행사"} description={eventMeta || undefined} eventLine={false} headerActions={headerActions}
       feedback={(overview.participantsAvailable && overview.cancellationReview > 0) || !overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable ? <>
         {overview.canManageEvent && (!overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable) ? <ConsoleFeedback kind="warning">{[!overview.participantsAvailable ? "참가자" : "", !overview.checksAvailable ? "출입 기록" : "", !overview.modulesAvailable ? "참여 프로그램" : ""].filter(Boolean).join(" · ")} 자료를 확인할 수 없어 일부 현황을 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
         {overview.participantsAvailable && overview.cancellationReview > 0 ? <ConsoleFeedback kind="warning">취소 기록과 신청 상태가 다른 {overview.cancellationReview}명이 등록 집계에 포함돼 있습니다. 참가 여부를 확인해야 하며 승인 상태·입장 집계에도 반영될 수 있습니다. {finished ? "종료 이후에는 참가자 상태를 변경할 수 없습니다. " : ""}<Link href={`${base}/participants?ticket=review`}>티켓 확인 필요 명단 보기</Link></ConsoleFeedback> : null}
       </> : undefined}>
-      <div className={overview.canManageEvent ? [styles.overviewCanvas, styles.cardDeck, boardStage ? board.boardLayout : "", currentStage === "LIVE" ? styles.liveOverview : "", currentStage === "ARCHIVED" ? styles.overviewArchived : ""].filter(Boolean).join(" ") : styles.overviewSingle} data-stage={preparing ? "prep" : live ? "live" : "done"} data-recent={recentThin ? "thin" : undefined}>
+      <div className={overview.canManageEvent ? (boardStage ? board.boardLayout : [styles.overviewCanvas, styles.cardDeck, currentStage === "ARCHIVED" ? styles.overviewArchived : ""].filter(Boolean).join(" ")) : styles.overviewSingle} data-stage={preparing ? "prep" : live ? "live" : "done"}>
       {refreshError ? <p className={`${styles.refreshAlert} state-error`} role="alert">{refreshError} 이전에 불러온 내용은 유지됩니다.</p> : null}
       {overview.canManageEvent ? (
         <>
-          {preparing && nowItems.length ? nowSection : null}
           {prepHero}
           {liveBoard}
           {finished ? (
@@ -1215,7 +1226,13 @@ export default function EventOverview({ eventId }: { eventId: string }) {
               </div>
             </ConsoleSection>
           ) : null}
-          {!preparing && currentStage !== "ARCHIVED" ? nowSection : null}
+          {boardStage ? (
+            <div className={board.workGrid}>
+              {nowSection}
+              <OverviewSchedule programs={overview.programs} eventDate={runbookDate} eventStart={overview.start} eventEnd={overview.end} now={now}
+                title={runbookIsToday ? "오늘의 일정" : "행사 일정"} contentHref={`${base}/content`} />
+            </div>
+          ) : currentStage !== "ARCHIVED" ? nowSection : null}
           {!boardStage ? <ConsoleSection
             headingId="event-metrics-heading"
             title={currentStage === "LIVE" ? "입장 진행" : currentStage === "ENDED" || currentStage === "ARCHIVED" ? "최종 요약" : "주요 지표"}
@@ -1281,22 +1298,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             ) : null}
             </div>
         </ConsoleSection> : null}
-          {boardStage ? (
-            <ConsoleSection
-              headingId="event-runbook-heading"
-              title={runbookIsToday ? "오늘의 일정" : "행사 일정"}
-              description={timelineSummary?.kind === "running" ? <OverviewTimelineNow summary={timelineSummary} /> : undefined}
-              action={<Link className={styles.goLink} href={`${base}/content`}><span className={styles.rosterGo}>일정 관리<span aria-hidden="true">›</span></span></Link>}
-              className={[styles.regionRunbook, styles.timelineCard].join(" ")}
-            >
-              {timelineSummary?.kind === "next" ? <OverviewTimelineNow summary={timelineSummary} /> : null}
-              {timelineDays(overview.programs, runbookDate, now).days.length ? (
-                <OverviewTimeline programs={overview.programs} eventDate={runbookDate} eventStart={overview.start} eventEnd={overview.end} now={now} />
-              ) : (
-                <p className={styles.runbookEmpty}>등록된 프로그램이 없습니다. <Link href={`${base}/content`}>일정 추가</Link></p>
-              )}
-            </ConsoleSection>
-          ) : <>
+          {!boardStage ? <>
           <ConsoleSection
             headingId="event-runbook-heading"
             title={runbookIsToday ? "오늘의 일정" : "행사 일정"}
@@ -1364,41 +1366,32 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           ) : null}
           </aside>
           ) : null}
-          </>}
+          </> : null}
       </>
       ) : (
         <p className={styles.restrictedNote}>행사 지표는 행사 운영자에게 표시됩니다.</p>
       )}
 
-      {preparing && overview.canManageEvent && overview.checksAvailable && overview.recent.length === 0 ? null : recentThin ? (
-        // G5 (2026-12-02): no records is one thin line: title, a short note, the way to 현장 관리 (managers only), refresh.
+      {overview.canManageEvent ? null : recentThin ? (
+        // G5 (2026-12-02): no records is one thin line: title, a short note, refresh. Only the assigned-desk view draws recent
+        // entries now (V3.3 V20): the manager's overview no longer lists them, and its read failure shows on the entry card.
         <div className={`${styles.recentCompact} ${styles.regionRecent}`}>
-          <h2 id="event-recent-heading" className={styles.recentCompactTitle}>
-            {overview.canManageEvent ? "최근 출입" : "배정 데스크 최근 출입"}
-          </h2>
+          <h2 id="event-recent-heading" className={styles.recentCompactTitle}>배정 데스크 최근 출입</h2>
           <span className={styles.recentCompactMeta}>
-            <span aria-hidden="true">· </span>아직 기록이 없습니다
-            {overview.canManageEvent ? null : <> · <time dateTime={overview.updatedAt}>마지막 갱신 {UPDATED_TIME_FORMAT.format(new Date(overview.updatedAt))}</time></>}
+            <span aria-hidden="true">· </span>아직 기록이 없습니다 · <time dateTime={overview.updatedAt}>마지막 갱신 {UPDATED_TIME_FORMAT.format(new Date(overview.updatedAt))}</time>
           </span>
-          {overview.canManageEvent ? (
-            <Link className={`${styles.goLink} ${styles.recentGo}`} href={`${base}/operations`}><span className={styles.rosterGo}>현장 관리<span aria-hidden="true">›</span></span></Link>
-          ) : null}
           <RecentRefreshButton onClick={reloadOverview} busy={refreshing} />
           {refreshing ? <p className={styles.refreshStatus} role="status">최신 운영 현황을 불러오고 있습니다.</p> : null}
         </div>
       ) : (
       <ConsoleSection
         headingId="event-recent-heading"
-        title={overview.canManageEvent ? "최근 출입" : "배정 데스크 최근 출입"}
+        title="배정 데스크 최근 출입"
         className={styles.regionRecent}
-        description={!overview.canManageEvent ? <time dateTime={overview.updatedAt}>마지막 갱신 {UPDATED_TIME_FORMAT.format(new Date(overview.updatedAt))}</time> : undefined}
+        description={<time dateTime={overview.updatedAt}>마지막 갱신 {UPDATED_TIME_FORMAT.format(new Date(overview.updatedAt))}</time>}
         action={(
           <div className={styles.recentActions}>
-            {overview.canManageEvent && overview.checksAvailable ? (
-              <Link variant="ghost" href={`${base}/operations`}>현장 관리</Link>
-            ) : (
-              <span className={styles.recentCount}>{overview.checksAvailable ? `${overview.recent.length}건` : "확인 불가"}</span>
-            )}
+            <span className={styles.recentCount}>{overview.checksAvailable ? `${overview.recent.length}건` : "확인 불가"}</span>
             <RecentRefreshButton onClick={reloadOverview} busy={refreshing} />
           </div>
         )}

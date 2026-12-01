@@ -35,8 +35,6 @@
 }
 .runbookIdle { gap: var(--s3); }
 .runbookIdle .runbookEmpty { padding-block: var(--s3); }
-.liveOverview .regionMetrics > :first-child,
-.liveOverview .regionQueue > :first-child { min-height: 44px; }
 .queueActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 /* Stack before the metrics rail becomes too narrow for four-digit counts. */
 @media (max-width: 1100px) {
@@ -543,9 +541,6 @@
   overflow-wrap: anywhere;
 }
 
-/* G5 (2026-12-02): the thin line also carries the way to 현장 관리 (D3 shape, pushed to the right) beside the hidden-on-canvas refresh. */
-.recentGo { margin-inline-start: auto; }
-
 /* The rail keeps the monitor status and the next-up schedule beside the
    full day order: a deliberate secondary region, not a second queue. */
 .rail {
@@ -883,12 +878,6 @@
 }
 .liveEntryLabel { font-weight: var(--fw-strong); }
 
-/* The entry card anchors the live screen: raised, roomier, hairline-free surroundings. */
-@media (min-width: 1101px) {
-  .liveOverview { column-gap: var(--s6); }
-  .liveOverview .regionMetrics { padding: var(--s6); box-shadow: var(--shadow-raised); }
-}
-
 .entryBasis {
   margin: 0;
   color: var(--muted);
@@ -936,63 +925,6 @@
   text-underline-offset: 3px;
 }
 
-/* Live: the entry state leads on every width; the queue follows it and shrinks when empty. */
-.liveOverview {
-  grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.85fr);
-  grid-template-areas: "alert alert" "status status" "metrics queue" "metrics runbook" "readiness readiness" "secondary secondary" "recent recent" "analysis analysis";
-}
-.queueIdle { padding-block: var(--s4); }
-@media (min-width: 1101px) {
-  /* The tall entry card spans queue + schedule; the schedule row absorbs the extra height so the right column stays packed. */
-  .liveOverview { grid-template-rows: auto auto auto 1fr auto auto auto auto; }
-  .liveOverview .regionMetrics { margin-bottom: var(--s5); }
-  .liveOverview .regionRunbook { margin-top: var(--s5); padding: 0; border-top: 0; align-self: start; }
-  /* The empty schedule slot fills down to the entry card's bottom edge instead of leaving a gap. */
-  .liveOverview .regionRunbook.runbookIdle { gap: var(--s2); align-self: stretch; align-content: center; margin-bottom: var(--s5); }
-}
-@media (max-width: 1100px) {
-  .liveOverview {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "alert" "status" "metrics" "queue" "runbook" "readiness" "secondary" "recent" "analysis";
-  }
-  .liveOverview .regionMetrics { margin-bottom: var(--s4); box-shadow: var(--shadow-raised); }
-}
-
-/* Live: each region takes the form of its role instead of sharing one panel.
-   Queue = status strip (green when clear), schedule = add slot when empty,
-   recent = flat ledger. Only the entry card is a raised white unit. */
-/* 2026-12-01: the all-clear is one slim line (small check + text), not a padded band. */
-.liveOverview .queueIdle {
-  padding: var(--s1) var(--s3);
-  border-radius: var(--radius-large);
-  background: var(--success-soft);
-}
-.liveOverview .queueIdle > :global(.astryx-section) { display: flex; align-items: center; gap: var(--s3); }
-.liveOverview .queueIdle > :global(.astryx-section) > :first-child { min-height: 0; flex: none; }
-.liveOverview .queueIdle [data-console-section-head] h2 { font-size: var(--small); font-weight: var(--fw-strong); color: var(--success); }
-.liveOverview .queueIdle > :global(.astryx-section) > :last-child { min-width: 0; }
-
-/* Reopened 2026-12-02 (F1): the live 지금 할 일 is a white band under a hairline with the title only; its rows live in ConsoleTaskQueue. */
-.liveOverview .queueLive { padding: var(--s3) 0 0; border-top: 1px solid var(--line); background: transparent; }
-.liveOverview .queueLive > :global(.astryx-section) { gap: var(--s1); }
-.liveOverview .queueLive > :global(.astryx-section) > :first-child { min-height: 0; }
-.liveOverview .queueLive > :global(.astryx-section) > :last-child { display: grid; gap: var(--s2); min-width: 0; }
-
-.liveOverview .runbookIdle {
-  padding: var(--s4) var(--s4) var(--s4) var(--s5);
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-card);
-  background: transparent;
-}
-.liveOverview .runbookIdle > :first-child { min-height: 0; }
-.liveOverview .runbookEmpty { padding-block: 0; }
-
-.liveOverview .regionRecent {
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
 /* Add-schedule is an icon action: ink glyph in a round 44px target. */
 .addIconLink {
   display: inline-grid;
@@ -1006,19 +938,6 @@
 }
 .addIconLink svg { width: 20px; height: 20px; stroke-width: 2.4; }
 .addIconLink:hover { background: var(--surface-muted); }
-
-@media (min-width: 1101px) {
-  .liveOverview .regionRunbook { margin-top: var(--s4); align-self: start; }
-  .liveOverview .regionMetrics { align-self: start; }
-  .liveOverview .regionRecent { margin-top: var(--s5); }
-}
-@media (max-width: 1100px) {
-  .liveOverview .regionRunbook,
-  .liveOverview .regionRecent { margin-top: var(--s4); }
-}
-/* On the green all-clear strip the check sits on white so it stays visible. */
-.liveOverview .queueIdle p[role="status"]::before { width: 18px; height: 18px; background: var(--paper); }
-.liveOverview .queueIdle p[role="status"] { padding-block: 0; color: var(--ink); }
 
 /* D3 action link (brand text, bold, arrow) as its own 44px target: 일정 관리, 현장 관리. */
 .goLink { display: inline-flex; align-items: center; min-height: var(--control-min-size); text-decoration: none; }
@@ -1038,26 +957,6 @@
 .rosterGo svg { width: 14px; height: 14px; color: currentColor; }
 .liveRosterLinks > a:hover .rosterGo { text-decoration: underline; text-underline-offset: 3px; }
 
-/* Recent activity is the second white unit beside the entry card: same border,
-   radius and inner padding, so the page has two anchors instead of one plus a bare list. */
-.liveOverview .regionRecent {
-  padding: var(--s5);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-large);
-  background: var(--paper);
-}
-.liveOverview .regionRecent .recentCount {
-  padding: 2px var(--s3);
-  border-radius: var(--r-pill);
-  background: var(--surface-muted);
-  font-weight: var(--fw-strong);
-}
-.liveOverview .regionRecent .activityList { margin-top: var(--s3); }
-@media (max-width: 1100px) {
-  .liveOverview .regionRecent { padding: var(--s4); }
-}
-.liveOverview .regionAnalysis { margin-top: var(--s4); }
-
 /* 2026-11-19 stage decks. Below the stage board every stage reads as cards, and
    each stage keeps only what it needs: before the event the schedule sits beside
    the signup flow (no empty entry log); during the event the day's schedule sits
@@ -1074,28 +973,6 @@
 }
 .cardDeck .rail { position: static; }
 .cardDeck .regionSecondary { margin-bottom: 0; }
-
-/* Layout for the board stages: wide schedule on the left, the stage's companion cards on the right. */
-.overviewCanvas.cardDeck[data-stage="prep"],
-.overviewCanvas.cardDeck[data-stage="live"] {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  grid-auto-flow: row dense;
-  align-items: start;
-  column-gap: var(--s4);
-}
-.cardDeck[data-stage="prep"] > *,
-.cardDeck[data-stage="live"] > * { grid-area: auto; grid-column: 1 / -1; margin-bottom: 0; }
-@media (min-width: 1101px) {
-.cardDeck[data-stage="prep"] > .regionRunbook { grid-column: 1; grid-row: span 3; }
-.cardDeck[data-stage="prep"] > .regionSecondary,
-.cardDeck[data-stage="prep"] > .regionAnalysis { grid-column: 2; }
-/* During the event the live feed is the tall companion; schedule and flow stack beside it. */
-.cardDeck[data-stage="live"] > .regionRunbook,
-.cardDeck[data-stage="live"] > .regionSecondary,
-.cardDeck[data-stage="live"] > .regionAnalysis { grid-column: 1; }
-.cardDeck[data-stage="live"] > .regionRecent { grid-column: 2; grid-row: span 3; }
-}
 
 /* Schedule: time column, title, place and a status pill; the current cue is ink. */
 .cardDeck .runbookList { border-top: 0; display: grid; gap: var(--s2); }
@@ -1136,10 +1013,6 @@
 .endTop { display: flex; align-items: center; gap: var(--s5); }
 .endTop > :last-child { flex: 1 1 auto; min-width: 0; }
 
-@media (max-width: 1100px) {
-  .overviewCanvas.cardDeck[data-stage="prep"],
-  .overviewCanvas.cardDeck[data-stage="live"] { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 640px) {
   .cardDeck .regionRunbook, .cardDeck .regionRecent, .cardDeck .regionAnalysis, .cardDeck .rail { padding: var(--s4); }
   .cardDeck .runbookCue { grid-template-columns: 52px minmax(0, 1fr); }
@@ -1164,45 +1037,3 @@
 .cardDeck .runbookStatus { justify-self: end; }
 .cardDeck .runbookCue.current .runbookStatus { background: var(--surface-work); color: var(--brand-text); }
 
-/* Reopened 2026-11-27: before the event the queue is an exception strip that appears only when the
-   readiness card does not already say it (approvals, failed sends, cancellations, waitlist). */
-.cardDeck .queueExceptions { padding: var(--s3) var(--s4); border: 1px solid var(--warning-line); border-radius: var(--radius-large); background: var(--warning-soft); }
-/* The day schedule as a time bar (OverviewTimeline). */
-.cardDeck .timelineCard { padding: var(--s4) var(--s5); }
-/* The current/next line shares the title row on wide screens; phones keep it under the title. */
-@media (min-width: 761px) {
-  .cardDeck .timelineCard [data-console-section-head]:has(p) {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "title desc action";
-    column-gap: var(--s4);
-  }
-  .cardDeck .timelineCard [data-console-section-head] > div > p { margin: 0; }
-}
-.cardDeck[data-stage="prep"] > .timelineCard,
-.cardDeck[data-stage="live"] > .timelineCard { grid-column: 1 / -1; grid-row: auto; }
-/* Live: the entry feed follows the time bar as its own full-width card on narrower screens. */
-.cardDeck[data-stage="live"] > .regionRecent { grid-column: 1 / -1; grid-row: auto; }
-/* Reopened 2026-12-01 (owner: 일정과 최근 출입을 한 열에서): during the event the schedule (wide) and the recent
-   entries sit side by side and share one height; below 1101px they stack as before. */
-@media (min-width: 1101px) {
-  .overviewCanvas.cardDeck[data-stage="live"] { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
-  .cardDeck[data-stage="live"] > .timelineCard { grid-column: 1; align-self: stretch; margin-top: 0; }
-  .cardDeck[data-stage="live"] > .regionRecent { grid-column: 2; grid-row: auto; align-self: stretch; margin-top: 0; }
-}
-
-/* G5: on the board stages a thin recent-entries line spans the deck, and the live schedule then spans it too instead of leaving the
-   right column empty. Ended and archived events keep their named `recent` area (below the status card), so no rule here may place them. */
-.cardDeck[data-stage="prep"] > .recentCompact,
-.cardDeck[data-stage="live"] > .recentCompact { grid-column: 1 / -1; grid-row: auto; align-self: start; }
-@media (min-width: 1101px) {
-  .overviewCanvas.cardDeck[data-stage="live"][data-recent="thin"] > .timelineCard { grid-column: 1 / -1; }
-  .overviewCanvas.cardDeck[data-stage="live"] > .recentCompact { grid-column: 1 / -1; }
-}
-/* The thin line is not the live card: drop the card's border, radius and padding that `.regionRecent` adds, keep a hairline above. */
-.cardDeck .recentCompact.regionRecent {
-  padding: var(--s1) 0 0;
-  border: 0;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-}

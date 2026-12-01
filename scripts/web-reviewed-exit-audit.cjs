@@ -154,7 +154,7 @@ async function main() {
     assert.equal(await page.evaluate(id => Object.keys(localStorage).some(key => key.endsWith(id)), ids[0]), false, 'success does not resurrect a receipt pointer');
     const overview = await context.newPage();
     await overview.goto(`${f.baseUrl}/console/events/${f.eventId}`, { waitUntil: 'networkidle' });
-    await overview.getByRole('heading', { name: '개요', exact: true }).waitFor();
+    await overview.locator('#event-metrics-heading').waitFor(); // V3.3: the h1 is the event name; the board heading marks the loaded overview
     await overview.getByText(/^운영자 확인/).first().waitFor();
     await overview.close();
 

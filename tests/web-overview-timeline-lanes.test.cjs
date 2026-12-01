@@ -114,17 +114,10 @@ test('markup contract: reading order, label, live region, no focusable blocks, 3
   // the ol keeps time order: the rows sorted by start are the same list the lanes are computed from
   assert.match(tsx, /\.sort\(\(a, b\) => \(minutes\(a\.start\) as number\) - \(minutes\(b\.start\) as number\)/u);
   assert.match(tsx, /detail\.map\(\(row\) => \(\{ id: row\.program\.id/u);
-  // only "what is running" is live; the minutes left sit outside the live region
-  assert.match(tsx, /<span aria-live="polite">\{summary\.titles\.join\(" · "\)\}<\/span>/u);
-  assert.match(tsx, /`진행 중 \$\{summary\.titles\.length\}개`/u);
-  assert.doesNotMatch(tsx, /nowLine\} aria-live/u);
-  // the current/next line moved to the section head (one copy, not under the bars)
-  // 2026-12-02 (G3): only the running summary keeps the tinted head line; the next program is a plain line with no gray chip.
-  assert.equal((tsx.match(/styles\.nowLine/g) || []).length, 1, 'only the running variant keeps the chip');
-  assert.match(tsx, /<p className=\{styles\.nextLine\}><span>다음<\/span> · <strong>\{when\.replace\(\/\^오늘 \/, ""\)\} \{summary\.title\}<\/strong>/u, 'next reads time first: 다음 · 10:00 title · place');
-  assert.doesNotMatch(css, /nowLine\[data-kind="next"\]/u, 'the gray next chip is gone');
-  assert.doesNotMatch(tsx.slice(tsx.indexOf('export default function OverviewTimeline')), /nowLine/u);
-  assert.match(css, /\.nowLine\s*\{[^}]*overflow-wrap:\s*anywhere/u);
+  // V3.3 V19 (2026-12-02): the old current/next head line is gone; the running band, the 진행 중 mark and the next mark live in
+  // OverviewSchedule (today only), so the bar file draws bars and the dated list only.
+  assert.doesNotMatch(tsx, /OverviewTimelineNow|nowLine|nextLine/u);
+  assert.doesNotMatch(css, /\.nowLine|\.nextLine/u);
   // running state is text plus shape, not colour alone
   assert.match(tsx, /`진행 중 · \$\{end - nowMinute\}분 남음`/u);
   assert.match(css, /\.block\[data-status="current"\][^}]*box-shadow/u);

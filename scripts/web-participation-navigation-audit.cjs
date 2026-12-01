@@ -143,7 +143,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
     const base = `${f.baseUrl}/console/events/${f.eventId}`;
     phase = 'live overview';
     await page.goto(base, { waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: '개요', exact: true }).waitFor();
+    await page.locator('#event-metrics-heading').waitFor();
     await capture('01-live-home-1280');
     await page.setViewportSize({ width: 390, height: 844 }); await capture('01-live-home-390');
     await page.setViewportSize({ width: 1280, height: 960 });
@@ -254,7 +254,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       check('the roster 확정자 중 미입장 tab opens the confirmed non-entry filter', await page.getByLabel('출입 상태별 보기').inputValue() === 'NOT_ENTERED' &&
         await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^확정자 중 미입장/ }).getAttribute('aria-pressed') === 'true');
       await page.goto(base, { waitUntil: 'networkidle' });
-      await page.locator('[data-task="approval"]').getByRole('link', { name: /^신청 \d+명 검토$/ }).click();
+      await page.locator('[data-task="approval"]').getByRole('link', { name: /^승인 대기.*\d+명$/ }).click();
       await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^승인 대기/ }).waitFor();
       check('the lead action opens the pending roster without writing', await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^승인 대기/ }).getAttribute('aria-pressed') === 'true' && writes.length === 0);
       await page.goto(base, { waitUntil: 'networkidle' });
@@ -352,7 +352,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       phase = 'feature-aware work queue';
       await call('event.features', { features: ['quiz', 'photo', 'board', 'venue', 'screen'] });
       await page.goto(base, { waitUntil: 'networkidle' });
-      await page.getByRole('heading', { name: '개요', exact: true }).waitFor();
+      await page.locator('#event-metrics-heading').waitFor();
       check('disabled Q&A does not appear as actionable home work', await page.locator('[data-task="qa"]').count() === 0);
       check('disabling a feature preserves its questions', (await read()).questions.length === 2);
       await call('event.features', { features: ['qa', 'quiz', 'photo', 'board', 'venue', 'screen'] });
@@ -363,7 +363,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await call('question.manage', { id: pendingQuestion.id, answer: '행사 안내의 자료실에서 확인하실 수 있습니다.', approved: true });
       await call('participant.status', { ids: pendingParticipants, status: 'APPROVED' });
       const pendingPost = (await read()).posts[0];
-      await page.locator('[data-task="post"]').getByRole('link', { name: /^게시글 \d+건 검토$/ }).click();
+      await page.locator('[data-task="post"]').getByRole('link', { name: /^게시글 검토.*\d+건$/ }).click();
       await page.waitForFunction(() => /^review-post-/.test(document.activeElement?.id || ''));
       const postRow = page.locator(`[id="review-post-${pendingPost.id}"]`);
       check('post handoff reveals the fifteenth module', await postRow.isVisible() && /참여 후기/.test(await postRow.locator('xpath=ancestor::section[1]').innerText()));
@@ -374,7 +374,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       check('explicit post approval reaches the workspace', (await read()).posts.find(post => post.id === pendingPost.id).status === 'APPROVED');
       if (await page.getByRole('dialog').count()) await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).first().click();
       await page.getByRole('link', { name: '개요로', exact: true }).first().click();
-      await page.getByRole('heading', { name: '개요', exact: true }).waitFor();
+      await page.locator('#event-metrics-heading').waitFor();
       await page.getByText('지금 확인할 항목 없음', { exact: true }).waitFor();
       check('handled questions and posts leave a quiet truthful home', await page.locator('[data-task="qa"], [data-task="post"]').count() === 0);
       check('the entry readout stays visible with no tasks', await progress.isVisible() && /누적 입장/.test(await entry.innerText())); // 2026-12-01: 입장 카드에는 명단 링크가 없다(참가자 탭이 그 명단을 연다)

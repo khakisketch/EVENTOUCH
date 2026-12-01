@@ -1,9 +1,10 @@
 'use strict';
 
-// 진행 중 개요의 「지금 할 일」(docs/design-decisions.md F1~F4), real browser, real build.
-// 얇은 띠(회색 카드·가짓수 없음), 항목마다 전체가 링크인 한 줄(동작+건수 한 번, 화살표), 데스크톱은 칸 폭을 지키며
-// 옆으로 놓였다가 줄바꿈, 휴대폰은 44px 이상 세로 줄. 빈 상태(초록)와 일부 자료 경고(앰버)는 서로 다른 것이고,
-// 항목이 있어도 경고가 가려지지 않는다.
+// 진행 중 개요의 「지금 할 일」(docs/design-decisions.md V17·V18, V3.3 2026-12-02), real browser, real build.
+// 아이콘·업무명·판단 한 줄·건수·› 가 한 링크인 행(가짓수 없음, 주 행동 없음), 데스크톱은 「지금 할 일 | 오늘의 일정」 좌우 2열
+// (top 차이 1px 이하, 각 폭 400px 이상), 휴대폰은 세로로 쌓인 44px 이상 행. 접지 않는 키 3종은 항상 보인다.
+// 빈 상태(초록)와 일부 자료 경고(앰버)는 서로 다른 것이고, 항목이 있어도 경고가 가려지지 않는다.
+// 3개 초과 접기(aria-expanded)는 이 픽스처로 4개 일반 항목을 만들 수 없어 렌더 단위 테스트(tests/web-overview-v33-behavior)가 맡는다.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
@@ -50,22 +51,29 @@ async function main() {
     const url = `${f.baseUrl}/console/events/${f.eventId}`;
     const probe = () => page.evaluate(() => {
       const region = document.querySelector('[aria-labelledby="event-now-heading"]');
+      const schedule = document.querySelector('[aria-labelledby="event-runbook-heading"]');
       const cs = (e) => getComputedStyle(e);
       const rows = [...region.querySelectorAll('[data-task]')].map((li) => {
-        const a = li.querySelector('a'); const r = a.getBoundingClientRect(); const lr = a.querySelector('[class*="liveLabel"]').getBoundingClientRect(); const arrow = a.querySelector('svg').getBoundingClientRect();
-        const note = li.querySelector('[id^="task-note-"]'); const lir = li.getBoundingClientRect();
-        // The name is the visible link text (action and count); the note is outside the anchor, as its description, and the anchor's layer covers the row.
-        const name = a.textContent.replace(/\s+/g, ' ').trim();
-        const layer = getComputedStyle(a, '::after'); const covers = layer.position === 'absolute' && li.contains(a) && getComputedStyle(li).position === 'relative';
-        return { task: li.dataset.task, name, note: note && note.textContent.trim(), describedBy: a.getAttribute('aria-describedby'), href: a.getAttribute('href'), variant: a.dataset.actionVariant, covers, noteInsideLink: !!a.querySelector('[id^="task-note-"]'), liH: Math.round(lir.height), liW: Math.round(lir.width), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), gapToArrow: Math.round(arrow.x - lr.right), color: cs(a).color, chevron: cs(a.querySelector('svg')).color };
+        const a = li.querySelector('a'); const r = a.getBoundingClientRect(); const lir = li.getBoundingClientRect();
+        const part = (name) => a.querySelector(`[class*="${name}"]`);
+        const arrow = part('rowChevron').getBoundingClientRect();
+        // The whole row is the link: its icon, name, judgment line and count are all inside the anchor, and the anchor fills the item.
+        return {
+          task: li.dataset.task, name: part('rowName')?.textContent.trim(), note: part('rowNote')?.textContent.trim() || null, count: part('rowCount')?.textContent.trim() || null,
+          href: a.getAttribute('href'), variant: a.dataset.actionVariant, attention: li.hasAttribute('data-attention'), hasIcon: !!part('rowIcon'),
+          fills: Math.abs(r.width - lir.width) <= 1 && Math.abs(r.height - lir.height) <= 1, liH: Math.round(lir.height), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height),
+          arrowRight: Math.round(arrow.right), chevron: cs(part('rowChevron')).color,
+        };
       });
       const notice = region.querySelector('[class*="liveNotice"]');
       const slot = region.querySelectorAll('div[role="status"]');
       const empty = [...region.querySelectorAll('p[role="status"]')].map((p) => p.textContent.trim());
+      const rr = region.getBoundingClientRect(); const sr = schedule && schedule.getBoundingClientRect();
       return {
-        rows, slots: slot.length, slotDisplay: slot[0] && cs(slot[0]).display, regionH: Math.round(region.getBoundingClientRect().height), empty,
-        notice: notice && { text: notice.textContent.trim(), bg: cs(notice).backgroundColor, markHidden: notice.querySelector('[aria-hidden="true"]')?.textContent === '!', regionTextHasMark: notice.innerText.includes('!') },
-        regionBg: cs(region).backgroundColor, borderTop: cs(region).borderTopWidth, total: /가지/.test(region.innerText), listCount: region.querySelectorAll('ul').length,
+        rows, slots: slot.length, slotDisplay: slot[0] && cs(slot[0]).display, empty, more: region.querySelectorAll('button[aria-expanded]').length,
+        columns: sr && { taskTop: Math.round(rr.top), scheduleTop: Math.round(sr.top), taskW: Math.round(rr.width), scheduleW: Math.round(sr.width), scheduleBelow: Math.round(sr.top - rr.bottom) },
+        notice: notice && { text: notice.textContent.trim(), bg: cs(notice).backgroundColor, markHidden: notice.querySelector('[aria-hidden="true"]')?.textContent === '!' },
+        total: /가지/.test(region.innerText), listCount: region.querySelectorAll('ul').length,
         overflow: document.documentElement.scrollWidth > innerWidth + 1, primaries: document.querySelectorAll('main [data-action-variant="primary"]').length,
       };
     });
@@ -82,57 +90,42 @@ async function main() {
       return result;
     };
 
-    // 1) four tasks: three on a line, the fourth wraps (desktop); a phone stacks 44px rows
+    // 1) four tasks (two ordinary, the message and reward-attention never-fold keys): all four rows are visible, nothing folds
     for (const width of [1440, 390]) {
       const r = await show('rich', rich, { width });
-      assert.deepEqual(r.rows.map((row) => row.name), ['신청 3명 검토', '발송 1건 확인', '경품 2건 지급', '경품 1건 확인']);
-      assert.ok(r.rows.every((row) => row.variant === 'ghost' && row.h >= 44 && row.liH >= 44), 'quiet 44px+ links');
-      assert.ok(r.rows.every((row) => row.covers && !row.noteInsideLink), 'the whole row is the target and the note is not part of the link name');
+      assert.deepEqual(r.rows.map((row) => row.task), ['approval', 'message-attention', 'reward-waiting', 'reward-attention']);
+      assert.deepEqual(r.rows.map((row) => row.name), ['승인 대기', '발송 확인 필요', '경품 지급 대기', '경품 확인 필요']);
+      assert.deepEqual(r.rows.map((row) => row.count), ['3명', '1건', '2건', '1건']);
+      assert.ok(r.rows.every((row) => row.variant === 'ghost' && row.hasIcon && row.fills && row.h >= 44), 'quiet 44px+ links that fill their row, each with an icon');
+      assert.deepEqual(r.rows.map((row) => row.attention), [false, true, false, true], 'the never-fold keys are marked');
+      assert.ok(r.rows.every((row) => row.note), 'each row has one judgment line');
+      assert.equal(r.more, 0, 'four rows with two ordinary tasks never fold');
       assert.equal(r.primaries, 1, 'the entry card keeps the one primary');
-      assert.equal(r.regionBg, 'rgba(0, 0, 0, 0)'); assert.equal(r.borderTop, '1px');
-      assert.equal(r.rows[3].describedBy, 'task-note-reward-attention'); assert.ok(r.rows[3].note);
-      assert.equal(r.rows[0].note, null, 'a redundant hint is not repeated');
-      assert.ok(r.rows[3].chevron === 'rgb(142, 53, 31)');
+      assert.ok(r.rows.every((row, i) => i === 0 || (row.y > r.rows[i - 1].y && row.x === r.rows[0].x)), 'one column of rows');
       if (width === 1440) {
-        assert.ok(r.rows[0].y === r.rows[1].y && r.rows[1].y === r.rows[2].y && r.rows[0].x < r.rows[1].x && r.rows[1].x < r.rows[2].x, 'three on one line');
-        assert.ok(r.rows[3].y > r.rows[0].y && r.rows[3].x === r.rows[0].x, 'the fourth wraps, nothing hidden');
-        assert.ok(r.rows.every((row) => row.w >= 280 && row.w <= 400), `column width is kept: ${r.rows.map((row) => row.w)}`);
+        assert.ok(Math.abs(r.columns.taskTop - r.columns.scheduleTop) <= 1, `지금 할 일 and 일정 share a top: ${JSON.stringify(r.columns)}`);
+        assert.ok(r.columns.taskW >= 400 && r.columns.scheduleW >= 400, `each column is at least 400px: ${JSON.stringify(r.columns)}`);
       } else {
-        assert.ok(r.rows.every((row) => row.x === r.rows[0].x) && r.rows.every((row, i) => i === 0 || row.y > r.rows[i - 1].y), 'stacked on a phone');
+        assert.ok(r.columns.scheduleBelow >= 0 && r.columns.scheduleTop > r.columns.taskTop, `the schedule stacks under 지금 할 일 on a phone: ${JSON.stringify(r.columns)}`);
       }
     }
-    // 1b) the note and the item's padding are part of the target, and :active never shrinks the layer to the anchor
+    // 1b) the row's padding is part of the target: pressing at its left edge opens the same destination
     {
       await show('rich', rich, { width: 1440 });
-      const row = page.locator('[data-task="reward-attention"]');
-      const noteBox = await row.locator('[id^="task-note-"]').boundingBox();
-      const itemBox = await row.boundingBox();
-      const anchorBox = await row.locator('a').boundingBox();
-      assert.ok(noteBox && itemBox && noteBox.y >= anchorBox.y + anchorBox.height - 10, 'the note sits below the anchor row, outside the anchor box');
-      await page.mouse.move(noteBox.x + noteBox.width / 2, noteBox.y + noteBox.height / 2);
-      await page.mouse.down();
-      const pressed = await page.evaluate(([x, y]) => {
-        const a = document.querySelector('[data-task="reward-attention"] a'); const hit = document.elementFromPoint(x, y);
-        return { transform: getComputedStyle(a).transform, hitIsLink: !!hit && a.contains(hit) };
-      }, [noteBox.x + noteBox.width / 2, noteBox.y + noteBox.height / 2]);
-      assert.equal(pressed.transform, 'none', 'the anchor is not pressed down while the note is pressed');
-      assert.equal(pressed.hitIsLink, true, 'the note area hits the link layer');
-      await Promise.all([page.waitForURL(/\/rewards$/), page.mouse.up()]);
-      await show('rich', rich, { width: 1440 });
       const item = await page.locator('[data-task="reward-attention"]').boundingBox();
-      await Promise.all([page.waitForURL(/\/rewards$/), page.mouse.click(item.x + 3, item.y + item.height / 2)]); // the item's left padding
+      await Promise.all([page.waitForURL(/\/rewards$/), page.mouse.click(item.x + 3, item.y + item.height / 2)]);
     }
-    // 2) one task keeps its column width, so the arrow stays beside its text (the old full-width stretch put it 800px away)
+    // 2) one task is one row and no fold button
     const one = await show('single', single);
     assert.equal(one.rows.length, 1);
-    assert.ok(one.rows[0].w <= 400 && one.rows[0].gapToArrow <= 340, `arrow stays near the text: ${JSON.stringify(one.rows[0])}`);
-    assert.match(one.rows[0].name, /^발송 \d+건 확인$/u);
+    assert.equal(one.more, 0);
+    assert.equal(one.rows[0].name, '발송 확인 필요');
+    assert.match(one.rows[0].count, /^\d+건$/u);
     // 3) nothing to do: the thin green line, no warning
     for (const width of [1440, 390]) {
       const r = await show('clear', clear, { width });
       assert.deepEqual(r.empty, ['지금 확인할 항목 없음']); assert.equal(r.notice, null); assert.equal(r.listCount, 0);
       assert.equal(r.slotDisplay, 'block', 'the empty status slot stays in the accessibility tree');
-      assert.ok(r.regionH <= 40, `the all-clear stays one thin line: ${r.regionH}px`);
     }
     // 4) partial data with known tasks: the warning sits beside them
     const withTasks = await show('partial-with-items', single, { isPartial: true });
@@ -146,7 +139,7 @@ async function main() {
       assert.equal(r.rows.length, 0); assert.deepEqual(r.empty, [], 'no green all-clear when data is missing'); assert.ok(r.notice); assert.equal(r.listCount, 0);
     }
     assert.deepEqual(errors, []);
-    console.log('Live 지금 할 일: thin rows, wrap, 44px targets, green empty line vs amber partial notice');
+    console.log('Live 지금 할 일: icon rows, two columns with the schedule, 44px targets, green empty line vs amber partial notice');
   } finally { if (browser) await browser.close(); await f.close(); }
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

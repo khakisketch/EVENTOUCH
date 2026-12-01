@@ -10,6 +10,10 @@ type ConsolePageProps = {
   pageId: ConsolePageId;
   /** A nested task may keep its parent menu active while naming its own page. */
   title?: string;
+  /** Replaces the menu-parent description line (the overview reads the event's date, time and place there). */
+  description?: string;
+  /** False when the title is the event name itself (the overview): phones draw no separate event-name line above it. */
+  eventLine?: boolean;
   eventId?: string;
   eventName?: string;
   /** "Entered" screens (명단 가져오기 · 추첨·투표) name the screen they came from with one link above the title. */
@@ -52,6 +56,8 @@ const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["participantImport", "draws"
 export default function ConsolePage({
   pageId,
   title,
+  description: descriptionOverride,
+  eventLine,
   eventId,
   eventName,
   back,
@@ -88,7 +94,8 @@ export default function ConsolePage({
         eventName={trimmedName}
         // Phones: an event screen keeps the event-name line while the name is still loading, so the title and tabs do not jump.
         reserveEventLine={page.scope === "event" && Boolean(eventId?.trim())}
-        description={description}
+        description={descriptionOverride ?? description}
+        eventLine={eventLine}
         back={back}
         badges={badges}
         actions={headerActions}
