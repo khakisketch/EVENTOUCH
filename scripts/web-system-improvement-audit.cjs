@@ -165,7 +165,7 @@ async function main() {
     await page.locator('#message-compose-open').waitFor();
     check('participant-only scope cannot open a new message draft', await page.locator('#message-compose-open').isDisabled());
     check('participant scope cannot send messages', await page.locator('#campaign-submit').isDisabled());
-    check('read-only messaging retains history access', await page.getByRole('heading', { name: '발송 기록', exact: true }).isVisible());
+    check('read-only messaging retains history access', await page.getByRole('heading', { name: '발송 내역', exact: true }).isVisible());
     await page.setViewportSize({ width: 390, height: 844 });
     await capture('messages-no-write-390');
 

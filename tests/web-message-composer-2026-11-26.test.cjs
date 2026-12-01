@@ -1,6 +1,7 @@
 'use strict';
 
-// Reopened 2026-11-26 (owner: 한 화면 네 구역). The composer is one sentence over four always-mounted zones
+// Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): the composer is three steps inside the page; the zones below are the sections of step 2 and the
+// choice cards, drop zone and execution line are unchanged. (Reopened 2026-11-26 (owner: 한 화면 네 구역). The composer was one sentence over four always-mounted zones
 // (누구에게 · 어떻게 · 언제 · 무엇을), each a set of cards. Reopened 2026-11-29 (owner: UX 개선 7호): 무엇을 moved to the top. This pins what is new in that composition:
 // the choice cards, 사진 문자 and its drop zone, 알림톡 approved-template cards chosen in zone 4, the
 // reservation that goes out by itself only where the server can run it, and the sticky sentence + send rail.
@@ -44,7 +45,7 @@ test('a reservation is automatic only where this server can really run it', () =
 });
 
 test('the execution line states what will really happen and offers the other mode', () => {
-  const zone = SOURCE.slice(SOURCE.indexOf('id="campaign-schedule"'), SOURCE.indexOf('id="campaign-text"'));
+  const zone = SOURCE.slice(SOURCE.indexOf('id="campaign-schedule"'), SOURCE.indexOf('className={styles.recordName}'));
   assert.match(zone, /에 자동으로 나갑니다/u);
   assert.match(zone, /이 서버는 지금 자동 발송이 꺼져 있어, 켜지기 전에는 나가지 않습니다/u, 'AUTO on a server that cannot run it says so instead of promising');
   assert.match(zone, /발송 기록에서 ‘발송 실행’을 눌러야 나갑니다/u, 'MANUAL names what to press');
@@ -127,45 +128,46 @@ test('the event-relative card names the day in words and keeps every offset', ()
   assert.match(SOURCE, /disabled: !eventDateKnown/u, 'without an event date the card is off, never faked');
 });
 
-test('the audience cards: 직접 고르기 is the fourth card and the summary is one number with pills', () => {
-  const who = SOURCE.slice(SOURCE.indexOf('id="campaign-recipients"'), SOURCE.indexOf('id="campaign-how-panel"'));
-  assert.match(who, /id="recipient-direct-open"[^>]*aria-haspopup="dialog"[^>]*aria-expanded=\{recipientListOpen\}/u);
-  assert.match(who, /\{directPicked \? `\$\{selectedCount\}명 선택 중` : "열기"\}/u, 'the card shows an open arrow, not a count that reads as a preset');
+test('the audience presets are quick choices and the summary is one number with pills', () => {
+  const who = SOURCE.slice(SOURCE.indexOf('data-step="recipients"'), SOURCE.indexOf('data-step="content"'));
+  assert.doesNotMatch(who, /recipient-direct-open|aria-haspopup="dialog"/u, 'the list is inline in step 1, there is no 직접 고르기 card or dialog');
+  assert.match(who, /<p className=\{styles\.purposeLabel\} id="recipient-preset-label">빠른 선택<\/p>/u);
   assert.match(who, /<strong className=\{styles\.selectionCount\}>선택 \{selectedCount\}명<\/strong>/u);
-  assert.doesNotMatch(who, /발송 가능/u, 'the same number is not written twice');
+  assert.doesNotMatch(who, /발송 가능 \$\{activeParticipants\.length\}명 ·.*발송 가능/u, 'the same number is not written twice');
   assert.match(SOURCE, /const everyoneAlreadyIn = /u);
   assert.match(SOURCE, /아직 입장 안 한 분 · 지금은 전원과 같음/u, 'identical audiences are explained on the card, not in a banner');
   assert.match(SOURCE, /입장 기록이 확인된 사람만 셉니다/u, 'the exact counting rule stays reachable as the card title');
 });
 
-test('the sentence stays in view on wide screens and the send rail sits under the preview', () => {
-  assert.match(CSS, /@media \(min-width: 1025px\) \{\s*\.sentenceBlock \{ position: sticky; top: 0;/u);
-  assert.match(CSS, /\.composeMain :is\(input, select, textarea, button, label, summary, \[tabindex\]\) \{ scroll-margin-top: 140px; \}/u, 'keyboard focus never lands under the sticky sentence');
-  assert.match(CSS, /\.rail \{ position: sticky;/u);
-  assert.match(SOURCE, /<div className=\{styles\.rail\}>\s*<aside className=\{styles\.previewPane\}/u);
-  assert.match(CSS, /\.composeGrid\[data-layout="simple"\], \.rail \{ display: contents; \}/u, 'on small screens the rail flattens so the dock sticks to the bottom');
-  assert.match(SOURCE, /<p className=\{styles\.dockFollow\} aria-hidden="true">\{followText\}<\/p>/u, 'the phone dock repeats the sentence for sighted users only');
-  assert.match(SOURCE, /data-follow=\{sentenceOut && selectedCount > 0 \? "true" : undefined\}/u, 'and only once the sentence has scrolled away with someone chosen');
-  assert.match(SOURCE, /new IntersectionObserver\(/u);
+test('the step footer is the one bottom area: sticky, with the step\'s single primary action', () => {
+  assert.match(CSS, /\.stepFooter \{ position: sticky; bottom: 0;/u);
+  assert.match(CSS, /\.workbench\[data-composing="true"\] > :not\(\[id="message-composer"\]\) \{ display: none; \}/u, 'while composing the tab panels are hidden and the tabs stay');
+  assert.match(CSS, /\.stepMain :is\(input, select, textarea, button, label, summary, \[tabindex\]\) \{ scroll-margin-bottom: 140px; \}/u, 'keyboard focus never lands under the sticky footer');
+  assert.match(SOURCE, /<div className=\{styles\.stepFooter\}>\s*<p className=\{styles\.stepNote\} id="campaign-step-note">/u);
+  assert.match(SOURCE, /id="campaign-step-next" type="button" variant="primary"/u, 'step 1 ends in 내용 작성');
+  assert.match(SOURCE, /id="campaign-submit"\s+variant="primary"\s+type="submit"/u, 'step 2 ends in 발송 검토');
+  assert.match(SOURCE, /id="campaign-final" type="button" variant="primary"/u, 'step 3 ends in the final button');
+  assert.match(SOURCE, /<div className=\{styles\.stepFooter\} data-step="review">\s*<div className=\{styles\.finalGroup\} role="group" aria-label="실행 확인"/u, 'the confirm checkbox and the final button share one group');
 });
 
-test('the 직접 고르기 list is a dialog: Enter never sends and the clean reload does not interrupt', () => {
-  assert.match(SOURCE, /setRecipientListOpen\(nextStep === 1\)/u, 'a reloaded set opens the dialog only when something needs a decision');
+test('the recipient list is inline: Enter never sends and a clean reload does not interrupt', () => {
+  assert.match(SOURCE, /setComposeStep\(nextStep\)/u, 'a reloaded set that needs a decision opens step 1; a clean one opens step 2');
   assert.match(SOURCE, /if \(event\.key === "Enter"\) event\.preventDefault\(\)/u);
-  assert.match(SOURCE, /id="recipient-list-close"/u, 'a stable hook closes it');
-  assert.match(SOURCE, /onClose=\{\(\) => setRecipientListOpen\(false\)\}\s+stickyChrome\s+footer=/u, 'the title row and 완료 stay in reach however long the list is, on phones too');
-  assert.match(SOURCE, /\{recipientListOpen \? null : recipientReviewNode\}/u, 'the review banner shows once: in the zone, or in the open dialog');
+  assert.match(SOURCE, /\{recipientReviewNode\}/u, 'the review banner shows once, at the top of step 1');
 });
 
-test('a locked composer can still be read: the list dialog opens by itself and every control in it is locked', () => {
+test('a locked composer can still be read: step 1 shows the selected people and every control in it is locked', () => {
   const reveal = SOURCE.slice(SOURCE.indexOf('function revealComposer()'), SOURCE.indexOf('return (\n    <ConsolePage'));
-  assert.match(reveal, /if \(messagesLocked\) \{\s*setShowSelectedOnly\(true\); setRecipientListOpen\(true\);/u, 'archived or read-only drafts show their selected people by themselves');
-  const pick = SOURCE.slice(SOURCE.indexOf('title="직접 고르기"'), SOURCE.indexOf('</ValidatedForm>'));
-  // The dialog is outside the composer's disabled fieldset (so its own close buttons keep working), hence each control locks itself.
+  assert.match(reveal, /if \(messagesLocked\) \{\s*setShowSelectedOnly\(true\); setComposeStep\(1\);/u, 'archived or read-only drafts show their selected people by themselves');
+  const pick = SOURCE.slice(SOURCE.indexOf('<fieldset id="campaign-recipients"'), SOURCE.indexOf('data-step="content"'));
   for (const id of ['recipient-status-filter', 'recipient-group-filter', 'recipient-search', 'recipient-selected-only', 'recipient-clear-all']) {
     const at = pick.indexOf(`id="${id}"`);
     assert.ok(at !== -1, `${id} exists`);
     assert.match(pick.slice(at, at + 420), /disabled=\{[^}]*messagesLocked/u, `${id} is locked with the composer`);
   }
   assert.match(pick, /type="checkbox"\s+disabled=\{messagesLocked \|\| compositionPending\}\s+checked=\{selectedSet\.has\(person\.id\)\}/u, 'the rows cannot change recipients');
+  // Reading stays possible: the step buttons and 이전/다음 live outside the locked fieldset.
+  const lockAt = SOURCE.indexOf('<fieldset className={styles.composeLock} disabled={messagesLocked || compositionPending}>');
+  assert.ok(lockAt !== -1 && SOURCE.indexOf('id="campaign-step-1"') < lockAt && SOURCE.indexOf('id="campaign-step-next"') > SOURCE.indexOf('</fieldset>', lockAt), 'navigation is outside the lock');
+  assert.match(SOURCE, /disabled=\{selectedCount === 0 \|\| busyAction !== null \|\| compositionPending\} title=\{selectedCount === 0 \? "수신자를 먼저 고르세요\." : undefined\} onClick=\{\(\) => goComposeStep\(2\)\}/u, 'step 1 → 2 is only blocked by an empty selection or a request in flight, never by the write lock');
 });

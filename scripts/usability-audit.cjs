@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, openStudioPanel, chooseScheduleDate, openMessagePanel, closeMessagePanel, openMessageMore, openRecipientList } = require('./ui-journey-helpers.cjs');
+const { messageStep, openStudioPanel, chooseScheduleDate, openMessagePanel, closeMessagePanel, openMessageMore, openRecipientList, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 
 
 // Usability audit: measures how many user operations it takes to finish real
@@ -831,7 +831,7 @@ async function main() {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/messages`, { waitUntil: 'networkidle', timeout: 30000 });
         await act(task, () => page.locator('#message-compose-open').click());
         // Reopened 2026-11-24 (owner: 시안 A): the composer is one sentence; the sentence is the composer-open marker.
-        await page.locator('#campaign-sentence').waitFor();
+        await page.locator('#campaign-step-heading').waitFor();
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // 받는 사람 구역 → 직접 고르기 대화상자 → one checkbox. The step buttons are gone, so there is nothing to press
@@ -850,8 +850,8 @@ async function main() {
         await messageStep(page, 3);
         await probeKeyboard(page, task, page.locator('#campaign-submit'), '발송 요청 버튼');
         await act(task, () => page.locator('#campaign-submit').click());
-        await page.getByRole('button', { name: '발송 요청', exact: true }).waitFor({ state: 'visible', timeout: 10000 });
-        await act(task, () => page.getByRole('button', { name: '발송 요청', exact: true }).click());
+        await page.locator('#campaign-final').waitFor({ state: 'visible', timeout: 10000 });
+        await act(task, () => confirmMessageSend(page, '발송 요청'));
         await page.getByText('발송 요청을 기록했습니다').first().waitFor({ timeout: 15000 });
         // Read the status off the new history table row itself: the page also
         // carries a static "모의 발송도 전달되지 않습니다" warning, so a
@@ -1233,7 +1233,7 @@ async function main() {
       try {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/messages`, { waitUntil: 'networkidle', timeout: 30000 });
         await act(task, () => page.locator('#message-compose-open').click());
-        await page.locator('#campaign-sentence').waitFor(); // Reopened 2026-11-24 (시안 A): see the 발송 요청 task
+        await page.locator('#campaign-step-heading').waitFor(); // Reopened 2026-11-24 (시안 A): see the 발송 요청 task
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // Reopened 2026-11-26: 직접 고르기 is a modal dialog (#recipient-direct-open); the old inline summary id is gone.
@@ -1249,8 +1249,8 @@ async function main() {
         await page.getByLabel('모의 발송으로 기록', { exact: false }).uncheck(); // Reopened 2026-11-24: 미연동 기본값은 모의 발송
         await probeKeyboard(page, task, page.locator('#campaign-submit'), '예약 등록 버튼');
         await act(task, () => page.locator('#campaign-submit').click());
-        await page.getByRole('button', { name: '예약 등록', exact: true }).waitFor({ state: 'visible', timeout: 10000 });
-        await act(task, () => page.getByRole('button', { name: '예약 등록', exact: true }).click());
+        await page.locator('#campaign-final').waitFor({ state: 'visible', timeout: 10000 });
+        await act(task, () => confirmMessageSend(page, '예약 등록'));
         await page.getByText('예약 등록했습니다').first().waitFor({ timeout: 15000 });
         const historyItem = page.locator('tr[data-history-row]').filter({ hasText: title }).first();
         const historyTitle = await settledVisible(historyItem);

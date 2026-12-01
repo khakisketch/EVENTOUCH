@@ -12,7 +12,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { messageStep, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 const before = process.argv.includes('--before');
 const out = (process.env.CAPTURE_DIR || '').trim()
   || path.join(defaultCaptureDir(`task-flow-${runStamp()}`), before ? 'before' : 'after');
@@ -69,7 +69,7 @@ async function main() {
     const shot = async (name, fullPage = false) => { await page.screenshot({ path: path.join(out, `${name}.png`), fullPage }); };
     const rowFor = title => page.locator('li').filter({ has: page.getByRole('heading', { name: title, exact: true }) }).last();
     const failedRowAction = async id => {
-      const back = page.getByRole('button', { name: '발송 기록 보기', exact: true });
+      const back = page.getByRole('button', { name: '발송 내역 보기', exact: true });
       if (await back.isVisible()) await back.click();
       const expand = page.locator('summary').filter({ hasText: /^기록 목록 펼치기/ });
       if (await expand.isVisible()) await expand.click();
@@ -172,7 +172,7 @@ async function main() {
       }
       assert.equal(task.writes, 0, 'draft preparation never sends automatically');
       await act(() => page.locator('#campaign-submit').click());
-      await act(() => page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: /모의 발송|발송 요청|요청한다|발송한다/ }).click());
+      await act(() => confirmMessageSend(page, '모의 발송 기록')); // V3.3: the mock path of this audit
       await page.getByText(/모의 발송을 기록했습니다|발송 요청을 기록했습니다/).first().waitFor();
       const campaigns = (await boot()).workspaces[f.eventId].messages;
       const created = campaigns.find(c => c.id !== old.id && c.title === old.title);
@@ -231,7 +231,7 @@ async function main() {
       });
       await messageStep(page, 3);
       await page.locator('#campaign-submit').click();
-      await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '모의 발송 기록', exact: true }).click();
+      await confirmMessageSend(page, '모의 발송 기록');
       const sendRecovery = page.getByRole('region', { name: '발송 요청 확인 필요', exact: true });
       await sendRecovery.getByRole('alert').filter({ hasText: '발송 요청 결과를 확인하지 못했습니다.' }).waitFor();
       await failedRowAction(old.id);

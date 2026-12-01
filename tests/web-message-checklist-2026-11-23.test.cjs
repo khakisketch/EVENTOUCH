@@ -86,66 +86,64 @@ test('보낼 때 sends the event-relative rule and states that it follows later 
   assert.match(SOURCE, /예약 시각은 현재 이후로 설정하세요\./u);
 });
 
-// Reopened 2026-11-26 (owner: 한 화면 네 구역): the three pills no longer open folded panels. 누구에게 · 어떻게 ·
-// 언제 · 무엇을 are four always-mounted zones; the pills scroll to the first three, the sentence stays in view on
-// wide screens, 직접 고르기 is a dialog, and the send dock sits under the preview.
-test('one sentence: three pills scroll to four always-mounted zones', () => {
-  assert.doesNotMatch(SOURCE, /hidden=\{composeStep !== 3\}|composeStep|goComposeStep|composeChecklist|data-layout="checklist"|data-step=/u, 'no step state or checklist remains');
-  assert.doesNotMatch(SOURCE, /aria-label="메시지 작성 항목"|aria-label="메시지 작성 단계"/u);
-  assert.doesNotMatch(SOURCE, /openPanel|setOpenPanel|togglePanel|closePanel/u, 'no folded panels remain');
-  assert.match(SOURCE, /function jumpToSection\(sectionId: string\)/u);
-  for (const [pill, zone] of [['campaign-who-pill', 'campaign-recipients'], ['campaign-how-pill', 'campaign-how-panel'], ['campaign-when-pill', 'campaign-schedule']]) {
-    assert.match(SOURCE, new RegExp(`<button type="button" id="${pill}"[^>]*aria-controls="${zone}"[^>]*onClick=\\{\\(\\) => jumpToSection\\("${zone}"\\)\\}`, 'u'), `${pill} scrolls to ${zone}`);
-    assert.doesNotMatch(SOURCE, new RegExp(`id="${zone}"[^>]*hidden=`, 'u'), `${zone} is always visible`);
-  }
-  // The zones hold their fields: who → audience cards and summary (the 직접 고르기 list is a dialog after the
-  // composer's fieldset, so a locked composer can still be read); how → channel cards, fallback and the photo drop
-  // zone; when → the choice cards, offsets, the exact date and the execution line; what → the purpose chips or the
-  // approved alimtalk template cards.
-  const who = SOURCE.slice(SOURCE.indexOf('id="campaign-recipients"'), SOURCE.indexOf('id="campaign-how-panel"'));
-  for (const id of ['recipient-preset-', 'recipient-direct-open', 'recipient-summary']) assert.ok(who.includes(id), `who zone holds ${id}`);
-  const pick = SOURCE.slice(SOURCE.indexOf('title="직접 고르기"'), SOURCE.indexOf('</ValidatedForm>'));
-  for (const id of ['recipient-status-filter', 'recipient-group-filter', 'recipient-search', 'recipient-selected-only', 'recipient-clear-all']) assert.ok(pick.includes(id), `the list dialog holds ${id}`);
-  assert.ok(SOURCE.indexOf('title="직접 고르기"') > SOURCE.indexOf('</fieldset>', SOURCE.indexOf('className={styles.composeLock}')), 'the dialog follows the composer fieldset');
-  const how = SOURCE.slice(SOURCE.indexOf('id="campaign-how-panel"'), SOURCE.indexOf('id="campaign-schedule"'));
-  for (const id of ['campaign-channel', 'campaign-sms-fallback', 'campaign-image']) assert.ok(how.includes(id), `how zone holds ${id}`);
-  assert.doesNotMatch(how, /templatePickerNode/u, 'the alimtalk template is chosen in zone 4, not in zone 2');
-  const when = SOURCE.slice(SOURCE.indexOf('id="campaign-schedule"'), SOURCE.indexOf('id="campaign-text"'));
-  for (const id of ['campaign-schedule-choice', 'campaign-event-offset', 'campaign-event-time', 'campaign-scheduled', 'campaign-schedule-mode']) assert.ok(when.includes(id), `when zone holds ${id}`);
+// Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): composing is three steps inside the page (not a modal): 1 수신자 선택 → 2 내용 작성 →
+// 3 발송 검토. The 2026-11-26 sentence with three pills over four always-mounted zones is replaced. Every field of a zone is still
+// there, in the step that owns it; the draft, selection and photo live in the workspace state, so no step loses anything.
+test('three steps inside the page, each holding the fields of its zones', () => {
+  assert.doesNotMatch(SOURCE, /campaign-sentence|campaign-who-pill|campaign-how-pill|campaign-when-pill|jumpToSection|sentenceRef|aria-haspopup="dialog"/u, 'no sentence, pills or dialog remain');
+  assert.doesNotMatch(SOURCE, /aria-label="메시지 작성 항목"|openPanel|setOpenPanel|togglePanel|closePanel/u, 'no folded panels remain');
+  assert.match(SOURCE, /<ol className=\{styles\.stepBar\} aria-label="메시지 작성 단계">/u, 'the step bar names the three steps');
+  for (const label of ['수신자 선택', '내용 작성', '발송 검토']) assert.ok(SOURCE.includes(`"${label}"`), `${label} is a step`);
+  const step1 = SOURCE.indexOf('data-step="recipients"');
+  const step2 = SOURCE.indexOf('data-step="content"');
+  const step3 = SOURCE.indexOf('data-step="review"');
+  assert.ok(step1 !== -1 && step1 < step2 && step2 < step3, 'steps follow recipients, content, review');
+  // 1: presets, filters, select-all, selected-only, list and the summary.
+  const who = SOURCE.slice(step1, step2);
+  for (const id of ['recipient-preset-', 'recipient-summary', 'recipient-status-filter', 'recipient-group-filter', 'recipient-search', 'recipient-selected-only', 'recipient-clear-all', 'campaign-step-next']) assert.ok(who.includes(id), `step 1 holds ${id}`);
+  // 2: channel cards, fallback and photo; the content (purpose chips or approved 알림톡 cards, body); schedule; record name; mock option.
+  const content = SOURCE.slice(step2, step3);
+  for (const id of ['campaign-channel', 'campaign-sms-fallback', 'campaign-image', 'campaign-content', 'campaign-body', 'campaign-schedule-choice', 'campaign-event-offset', 'campaign-event-time', 'campaign-scheduled', 'campaign-schedule-mode', 'campaign-title']) assert.ok(content.includes(id), `step 2 holds ${id}`);
+  const how = SOURCE.slice(SOURCE.indexOf('id="campaign-how-panel"'), SOURCE.indexOf('id="campaign-content"'));
+  assert.doesNotMatch(how, /templatePickerNode/u, 'the alimtalk template is chosen with the content, not with the channel');
+  const when = SOURCE.slice(SOURCE.indexOf('id="campaign-schedule"'), SOURCE.indexOf('className={styles.recordName}'));
   assert.match(when, /effectiveScheduleChoice === "DATE" \? <div className=\{styles\.dateField\}>[\s\S]*?id="campaign-scheduled"/u, 'the exact date input appears only when 날짜·시각 지정 is chosen');
-  const what = SOURCE.slice(SOURCE.indexOf('id="campaign-content"'), SOURCE.indexOf('className={styles.recordName}'));
+  const what = SOURCE.slice(SOURCE.indexOf('id="campaign-content"'), SOURCE.indexOf('id="campaign-schedule"'));
   assert.match(what, /id="campaign-template-cards"/u, 'alimtalk shows the approved templates as cards');
   assert.match(what, /campaignDraft\.channel !== "ALIMTALK" \? templatePickerNode : null/u, 'the saved-template picker belongs to the text channels');
   assert.match(what, /hidden=\{campaignDraft\.channel === "ALIMTALK"\}/u, 'approved text is never edited');
-  // Order: sentence, 무엇을 (purpose chips first, owner 2026-11-29), zones, content, preview rail with the dock, send area.
-  const order = ['id="campaign-sentence"', 'id="campaign-content"', 'id="campaign-recipients"', 'id="campaign-how-panel"', 'id="campaign-schedule"', 'id="campaign-text"', 'id="campaign-body"', 'className={styles.previewPane}', 'className={styles.sendDock}', 'id="campaign-submit"', 'className={styles.sendArea}', 'id="campaign-review-heading"'].map(id => SOURCE.indexOf(id));
+  // 3: the review reads the staged request, the full recipient list, and ends in the confirm checkbox + the final button.
+  const review = SOURCE.slice(step3);
+  for (const id of ['campaign-review-lines', 'campaign-review-ack', 'campaign-final', 'aria-label="수신자 목록"']) assert.ok(review.includes(id), `step 3 holds ${id}`);
+  assert.match(review, /confirmLines\(reviewView\.summary\)/u, 'every confirmLines sentence is shown in the review');
+  // Order inside step 2: how → content → text → schedule → record name.
+  const order = ['id="campaign-how-panel"', 'id="campaign-content"', 'id="campaign-text"', 'id="campaign-schedule"', 'className={styles.recordName}', 'id="campaign-submit"'].map(id => SOURCE.indexOf(id));
   assert.ok(order.every(at => at !== -1), 'every landmark exists');
-  assert.deepEqual([...order].sort((a, b) => a - b), order, 'zones follow the sentence order, the dock follows the preview');
+  assert.deepEqual([...order].sort((a, b) => a - b), order, 'fields follow the step order');
   assert.equal((SOURCE.match(/id="campaign-submit"/gu) ?? []).length, 1);
   // The heading landings that survive keep their focus-landing contract.
-  assert.match(SOURCE, /id="campaign-content" tabIndex=\{-1\}/u);
+  assert.match(SOURCE, /id="campaign-step-heading" tabIndex=\{-1\}/u);
   assert.match(SOURCE, /id="campaign-review-heading" tabIndex=\{-1\}/u);
   assert.match(SOURCE, /id="campaign-submit-warning" tabIndex=\{-1\}/u);
 });
 
-test('the preview stays beside the writing and becomes a dismissible bottom sheet on small screens', () => {
-  const preview = SOURCE.slice(SOURCE.indexOf('<aside className={styles.previewPane}'), SOURCE.indexOf('</aside>', SOURCE.indexOf('<aside className={styles.previewPane}')));
-  assert.match(preview, /data-open=\{previewOpen \? "true" : undefined\}/u);
+test('the preview stays beside the writing, steps through the recipients and never shows a real ticket token', () => {
+  const start = SOURCE.indexOf('<aside className={styles.previewPane}');
+  const preview = SOURCE.slice(start, SOURCE.indexOf('</aside>', start));
   assert.match(preview, /id="message-preview-heading"/u);
-  assert.match(preview, /id="message-preview-close"[^>]*onClick=\{closePreview\}/u);
   assert.match(preview, /id="message-draft-preview"/u);
-  assert.match(SOURCE, /id="message-preview-open"[^>]*aria-expanded=\{previewOpen\}[^>]*onClick=\{openPreview\}/u);
-  // Esc closes the sheet and focus returns to the opener.
-  const effect = SOURCE.slice(SOURCE.indexOf('if (!previewOpen) return;'), SOURCE.indexOf('}, [previewOpen]);'));
-  assert.match(effect, /message-preview-close/u);
-  assert.match(effect, /event\.key === "Escape"\) closePreview\(\)/u);
-  assert.match(SOURCE, /function closePreview\(\) \{\s*setPreviewOpen\(false\);\s*window\.requestAnimationFrame\(\(\) => document\.getElementById\("message-preview-open"\)\?\.focus/u);
-  // Open/close only toggles visibility; it never sends and never touches the draft.
-  assert.doesNotMatch(SOURCE.slice(SOURCE.indexOf('function openPreview()'), SOURCE.indexOf('useEffect(() => {\n    if (!previewOpen) return;')), /postCommand|executeCampaignCreate|setCampaignDraft|setSelectedIds/u);
-  // Desktop shows the pane; ≤1024px it is hidden until opened as a fixed bottom sheet.
+  assert.match(preview, /id="message-preview-prev"[^>]*aria-label="이전 수신자"/u, 'one recipient back');
+  assert.match(preview, /id="message-preview-next"[^>]*aria-label="다음 수신자"/u, 'one recipient forward');
+  assert.match(preview, /\{at \+ 1\}\/\{people\.length\}/u, 'the position reads i/N');
+  // Only values already on screen are substituted: the recipient's name. The ticket link and number stay placeholders.
+  assert.match(preview, /previewMessageParts\(draft\.body, state\.eventName, state\.eventDate, person\?\.name\)/u);
+  assert.match(SOURCE, /티켓링크: "\[개별 티켓 링크\]"/u);
+  assert.match(SOURCE, /type Participant = \{[^}]*\};/u);
+  assert.doesNotMatch(SOURCE.match(/type Participant = \{[^}]*\};/u)[0], /token|bearer|ticketUrl|ticketLink/iu, 'the recipient record never carries a ticket token, so none can reach the DOM');
+  // Paging only changes which person is shown; it never sends and never touches the draft.
+  assert.match(preview, /onClick=\{\(\) => setPreviewIndex\(at - 1\)\}/u);
+  assert.doesNotMatch(preview, /postCommand|executeCampaignCreate|setCampaignDraft|setSelectedIds/u);
   const CSS = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/events/[id]/messages/MessagingWorkspace.module.css'), 'utf8');
-  // Reopened 2026-11-26: the preview and the send dock share one sticky rail.
-  assert.match(CSS, /\.rail \{ position: sticky;/u);
-  assert.match(CSS, /@media \(max-width: 1024px\) \{[\s\S]*?\.previewPane \{ display: none; position: static; \}[\s\S]*?\.previewPane\[data-open="true"\] \{ display: grid; position: fixed; inset: auto 0 0 0;/u);
-  assert.match(CSS, /\.previewClose, \.previewOpen \{ display: inline-flex;/u, 'the opener and closer only exist where the sheet does');
+  assert.match(CSS, /\.stepLayout:not\(\[data-step="recipients"\]\) > \.stepAside \{ position: sticky;/u, 'the preview stays in view beside the writing on wide screens');
+  assert.match(CSS, /@media \(max-width: 1024px\) \{[\s\S]*?\.stepLayout \{ grid-template-columns: minmax\(0, 1fr\); \}/u, 'on small screens the preview follows the fields in one column');
 });

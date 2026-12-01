@@ -70,11 +70,12 @@ test('message badge opens the attention campaign history with a clear path back 
   assert.match(messages, /const ATTENTION_STATUSES = \["FAILED", "PARTIAL", "NEEDS_CONNECTION"\]/);
   assert.match(messages, /setAttentionOnly\(attentionParam === "1"\)/);
   assert.match(messages, /const attentionCampaigns = state\.campaigns\.filter/);
-  assert.match(messages, /historyScope = attentionOnly \? attentionCampaigns : state\.campaigns/);
+  // V3.3: 「예약 발송」 is the SCHEDULED view of the same records; 발송 내역 keeps 전체 · 확인 필요.
+  assert.match(messages, /historyScope = historyView === "scheduled"\s*\? state\.campaigns\.filter\(\(campaign\) => campaign\.status === "SCHEDULED"\)\s*: attentionOnly \? attentionCampaigns : state\.campaigns/);
   assert.match(messages, /visibleCampaigns = historyScope\.filter/);
   assert.match(messages, /history-heading[\s\S]*scrollIntoView/);
   assert.match(messages, /발송 확인이 필요한 발송만 보고 있습니다/);
-  assert.match(messages, /전체 발송 기록 보기/);
+  assert.match(messages, /전체 발송 내역 보기/);
 });
 
 test('settings owns forward-only stage confirmation and reuses the command id after an uncertain response', () => {

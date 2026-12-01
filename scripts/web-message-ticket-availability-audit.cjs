@@ -6,7 +6,7 @@ const path = require('node:path');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { messageStep, openMessageMore, chooseScheduleDate } = require('./ui-journey-helpers.cjs');
 const axeSource = require('axe-core').source;
 let stage = 'setup';
 (async () => {
@@ -32,6 +32,8 @@ let stage = 'setup';
     await page.locator('#campaign-title').fill('합성 티켓 안내');
     await page.locator('#campaign-body').fill('입장 안내 {{티켓링크}}');
     await page.getByLabel('모의 발송으로 기록', { exact: false }).uncheck(); // Reopened 2026-11-24 (owner decision 11): 미연동 기본값은 모의 발송, 이 감사는 실제 요청 경로
+    // V3.3 결정 2: without a connection a real send is a reservation (an immediate real send is not offered), so the real path is a future reservation.
+    await (await chooseScheduleDate(page)).fill('2099-01-16T10:00');
     // Reopened 2026-11-23: the review zone is always on screen; the checklist link only moves there.
     await messageStep(page, 3);
     await page.getByRole('heading', { name: '발송 전 검토' }).waitFor();

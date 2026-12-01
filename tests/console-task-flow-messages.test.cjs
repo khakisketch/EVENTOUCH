@@ -149,9 +149,8 @@ test('reload requires no acceptance trace and a proven safe charset cancellation
   assert.match(SOURCE, /\{reloadable \? <ProductButton[^\n]+내용·대상 불러오기/u);
 });
 
-// Reopened 2026-11-24 (owner: 시안 A): there is no active step any more. The reload opens the
-// who panel when the set needs a second look (or the list is revealed for review), and lands
-// focus on the recipient search in that case, otherwise on the message body.
+// Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): the reload opens step 1 when the set needs a second look (someone was left
+// out or changed) and lands focus on the recipient search, otherwise it opens step 2 on the message body.
 test('reload preloads content, reveals any retained selection, and focuses the relevant field', () => {
   assert.match(SOURCE, /setCampaignDraft\(\{/u);
   assert.match(SOURCE, /body: source\.body/u);
@@ -166,7 +165,7 @@ test('reload preloads content, reveals any retained selection, and focuses the r
   // moving the viewport again (title focus contract preserved).
   assert.match(SOURCE, /getElementById\("campaign-reload-summary"\)\?\.scrollIntoView/u);
   assert.match(SOURCE, /const nextStep = eligible\.length && !excluded && !source\.recipientChangeCount \? 2 : 1;\s*setComposerOpen\(true\)/u);
-  assert.match(SOURCE, /setRecipientListOpen\(nextStep === 1\);\s*setSendPending\(null\)/u, 'a set that needs a decision opens the picker dialog; a clean one does not');
+  assert.match(SOURCE, /setSendPending\(null\);\s*setAckedPending\(null\);\s*setComposeStep\(nextStep\);/u, 'a set that needs a decision opens step 1; a clean one opens step 2; any staged review is dropped');
   assert.match(SOURCE, /getElementById\(nextStep === 1 \? "recipient-search" : "campaign-body"\)\?\.focus/u);
   assert.doesNotMatch(SOURCE, /getElementById\("campaign-(?:title|body)"\)\?\.scrollIntoView/u);
   // Image references survive only for MMS; other channels drop them.
@@ -285,8 +284,11 @@ test('blocked reload recovers focus onto the real submit next to the inline erro
   // recovery action: instant scroll onto the submit plus focus, no submit.
   assert.match(helperBody, /setReloadPending\(null\)/u);
   assert.match(helperBody, /응답을 확인하지 못한 발송 요청이 있습니다\. 결과를 먼저 확인한 뒤 내용을 불러오세요\./u);
-  assert.match(helperBody, /getElementById\("campaign-submit"\)\?\.scrollIntoView\(\{ behavior: "instant" as ScrollBehavior, block: "center" \}\)/u);
-  assert.match(helperBody, /getElementById\("campaign-submit"\)\?\.focus\(\{ preventScroll: true \}\)/u);
+  // The submit lives in step 2's footer: show step 2 (step 1 without a selection) and land on the submit, or on the step heading.
+  assert.match(helperBody, /setComposeStep\(selectedIds\.length \? 2 : 1\)/u);
+  assert.match(helperBody, /document\.getElementById\("campaign-submit"\) \?\? document\.getElementById\("campaign-step-heading"\)/u);
+  assert.match(helperBody, /target\?\.scrollIntoView\(\{ behavior: "instant" as ScrollBehavior, block: "center" \}\)/u);
+  assert.match(helperBody, /target\?\.focus\(\{ preventScroll: true \}\)/u);
   // No new send action: no post, no executor, no smooth global motion.
   assert.doesNotMatch(helperBody, /postCommand|executeCampaignCreate|requestCampaignCreate/u);
   assert.doesNotMatch(helperBody, /behavior: "smooth"/u);

@@ -50,7 +50,7 @@ test('recipient picker filters by status, searches contact fields, and reports s
   // Visible-set bulk selection is one tri-state native checkbox (check adds
   // the visible recipients, uncheck removes only them); the union helper
   // and the explicit full clear below are unchanged.
-  assert.match(SOURCE, /표시 \{visibleRecipients\.length\}명 모두 선택/u);
+  assert.match(SOURCE, /필터 결과 \{visibleRecipients\.length\}명 모두 선택/u);
   assert.match(SOURCE, /setAllRecipients\(event\.target\.checked, visibleRecipients\)/u);
   assert.match(SOURCE, /id="recipient-selected-only"/u);
   assert.match(SOURCE, /선택 대상만 보기/u);
@@ -59,8 +59,10 @@ test('recipient picker filters by status, searches contact fields, and reports s
 });
 
 test('template management uses its own persistent task while compose keeps template choice', () => {
-  assert.match(SOURCE, /<ConsoleSectionNav mode="tabs" label="메시지 업무"/u);
-  assert.match(SOURCE, /id: "templates-heading", label:/u);
+  // Reopened 2026-12-02 (V3.3): four underline work tabs in the page header; templates keep their own persistent panel.
+  assert.match(SOURCE, /<ConsoleSectionNav mode="tabs" variant="switch" label="메시지 업무" initialId="history-heading"/u);
+  for (const id of ['history-heading', 'scheduled-heading', 'auto-notify-heading', 'templates-heading']) assert.match(SOURCE, new RegExp(`id: "${id}", label:`, 'u'), `${id} is a work tab`);
+  for (const label of ['발송 내역', '예약 발송', '자동 안내']) assert.match(SOURCE, new RegExp(`label: "${label}"`, 'u'), label);
   assert.match(SOURCE, /id="campaign-template"/u);
   assert.match(SOURCE, /headingId="templates-heading"/u);
   assert.match(SOURCE, /className=\{styles\.templateManager\} id="template-details"/u);
@@ -82,7 +84,9 @@ test('scheduling names the chosen execution mode and a separate simulated path',
   assert.match(SOURCE, /모의 예약/u);
   assert.match(SOURCE, /실행해도 수신자에게 전달되지 않습니다/u);
   assert.match(SOURCE, /createdStatus/u);
-  assert.match(SOURCE, /아직 실제로 전달되지 않고, 요청은 ‘연결 필요’ 상태로 기록만 남습니다/u);
+  // V3.3 결정 2: no known connection means no immediate real send; mock records and real reservations stay possible.
+  assert.match(SOURCE, /발송 연결이 없거나 확인할 수 없어 즉시 실제 발송은 할 수 없고, 모의 발송 기록과 예약 등록만 할 수 있습니다/u);
+  assert.match(SOURCE, /발송 연결이 없어 지금은 직접 실행이 기본이며, 실행 시점에 서버가 연결을 다시 확인합니다/u);
   assert.match(SOURCE, /공급사 승인 ID/u);
 });
 
@@ -109,8 +113,8 @@ test('stored simulate mode drives history and retry copy', () => {
 });
 
 test('user-facing copy reads 발송 while command and anchor names stay internal', () => {
-  assert.match(SOURCE, /title="발송 기록"/u);
-  assert.match(SOURCE, /전체 발송 기록 보기/u);
+  assert.match(SOURCE, /title=\{view === "history" \? "발송 내역" : "예약 발송"\}/u);
+  assert.match(SOURCE, /전체 발송 내역 보기/u);
   assert.match(SOURCE, /message\.create/u);
   assert.match(SOURCE, /message\.retry/u);
   assert.match(SOURCE, /message\.sync/u);
@@ -121,39 +125,27 @@ test('user-facing copy reads 발송 while command and anchor names stay internal
 });
 
 test('approved messages design stays locked', () => {
-  // DESIGN.md "메시지 확정 구성": flat one-sheet composer, ink step row,
-  // wide writing column with a narrow preview, one orange action per step.
+  // DESIGN.md 메시지 구성 (reopened 2026-12-02, owner: V3.3 반영): three steps inside the page; one orange primary per step; a chosen
+  // card or step is ink. Earlier reopenings (one sentence, four zones, ink segment tabs) are replaced by this composition.
   assert.match(SOURCE, /surface="plain"/u, 'compose is one flat sheet, not a card panel');
-  // Reopened 2026-11-19: steps are three pills; the active one is ink-filled. History gets
-  // status pills with a dot beside the colour.
-  // Reopened 2026-11-20: the three filter cards (전체·예약·확인 필요) became one row of count tabs.
-  // Reopened 2026-11-23 (owner decision): the step pills became a four-item checklist on one screen.
-  // Reopened 2026-11-24 (owner: 시안 A): the checklist became ONE sentence — 받는 사람 / 보내는 방법 /
-  // 보낼 때 are three pill buttons that each open one inline panel (one at a time); audience presets
-  // lead the who panel, purpose chips load starting text, the preview stays beside the writing, and
-  // rarely used options fold into 더 보기. No checklist, step row or review card remains.
-  // Reopened 2026-11-26 (owner: 한 화면 네 구역): the three pills only scroll to four always-mounted zones;
-  // 누구에게 · 어떻게 · 언제 · 무엇을 are cards, the direct-pick list is a dialog, and the chosen pill is ink.
-  assert.match(SOURCE, /<p className=\{styles\.sentence\} id="campaign-sentence">/u, 'one sentence names the choices');
-  for (const [pill, zone] of [['campaign-who-pill', 'campaign-recipients'], ['campaign-how-pill', 'campaign-how-panel'], ['campaign-when-pill', 'campaign-schedule']]) {
-    assert.match(SOURCE, new RegExp(`id="${pill}"[^>]*aria-controls="${zone}"[^>]*onClick=\\{\\(\\) => jumpToSection\\("${zone}"\\)\\}`, 'u'), `${pill} scrolls to ${zone}`);
-    assert.doesNotMatch(SOURCE, new RegExp(`id="${zone}"[^>]*hidden=`, 'u'), `${zone} is always mounted and visible`);
-  }
+  assert.match(SOURCE, /<ol className=\{styles\.stepBar\} aria-label="메시지 작성 단계">/u, 'three steps name the order');
+  assert.match(CSS, /\.stepTab\[data-state="current"\] > i \{[^}]*background: var\(--ink\)/u, 'the current step reads as ink, not orange');
   assert.doesNotMatch(SOURCE, /openPanel|togglePanel|closePanel/u, 'no folded panels remain');
-  assert.match(CSS, /\.pill\[data-set="true"\]\s*\{[^}]*background: var\(--ink\)/u, 'a chosen pill reads as ink, not orange');
-  assert.match(SOURCE, /className=\{styles\.audiencePresets\} role="group" aria-label="받는 사람 묶음"/u, 'audience presets lead the recipient zone');
-  assert.match(SOURCE, /id="recipient-direct-open"[^>]*aria-haspopup="dialog"/u, '직접 고르기 is the fourth audience card and opens a dialog');
+  assert.match(SOURCE, /className=\{styles\.audiencePresets\} role="group" aria-labelledby="recipient-preset-label"/u, 'quick presets lead the recipient step');
   assert.match(SOURCE, /PURPOSE_TEMPLATES\.map\(purpose =>/u, 'purpose templates load starting text');
-  assert.doesNotMatch(SOURCE, /composeSteps|data-step=|stepActions|composeChecklist|goComposeStep|composeStep|summaryCard|draftSummary|reviewCard/u, 'no step-only navigation or review card remains');
   assert.doesNotMatch(CSS, /\.historyOverview/u, 'the history filter cards are gone');
-  // Reopened 2026-11-20 (디자인 시스템 적용): history status is the shared StatusPill (always a visible label, never colour alone).
+  // History status is the shared StatusPill (always a visible label, never colour alone).
   assert.match(SOURCE, /<StatusPill tone=\{resultMatchUnconfirmed \? "wait" : statusTone\(campaign\.status\)\}>/u, 'history status is a StatusPill');
   assert.doesNotMatch(SOURCE, /styles\.status\b/u, 'the local status pill classes are gone');
+  // The history count tabs shrink to 전체 · 확인 필요 (예약 발송 is its own tab); 확인 필요 stays the only amber one.
   assert.match(SOURCE, /<CountTabs\s+className=\{styles\.historyTabs\}\s+ariaLabel="발송 빠른 필터"/u, 'history filters are count tabs');
-  for (const key of ['all', 'scheduled', 'attention']) assert.match(SOURCE, new RegExp(`\\{ key: "${key}", label: `, 'u'), `${key} history tab`);
+  for (const key of ['all', 'attention']) assert.match(SOURCE, new RegExp(`\\{ key: "${key}", label: `, 'u'), `${key} history tab`);
+  assert.doesNotMatch(SOURCE, /\{ key: "scheduled", label: "예약"/u, '예약 is the 예약 발송 tab, not a count tab');
   assert.match(SOURCE, /key: "attention", label: "확인 필요", count: attentionCampaigns\.length, tone: "wait"/u, 'only the waiting work is amber');
-  assert.match(CSS, /\.composeGrid\[data-layout="simple"\]\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*minmax\(260px,\s*320px\)/u, 'writing column plus one narrow preview');
-  assert.match(CSS, /\.inkTabs :global\(\[role="tab"\]\[aria-selected="true"\]\)\s*\{[^}]*background:\s*var\(--ink\)/u, 'history/template tabs are an ink-filled segment');
+  assert.match(CSS, /\.stepLayout \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(260px, 320px\)/u, 'writing column plus one narrow preview');
+  // The work tabs are the shared underline tabs of the header, not a local ink segment.
+  assert.doesNotMatch(CSS, /\.inkTabs/u, 'no local segmented tab rule remains');
+  assert.match(SOURCE, /titleSwitch=\{state\.canManage \? workTabs : undefined\}/u);
   assert.match(CSS, /\.inkLink\s*\{\s*color:\s*var\(--ink\)/u, 'utility links are ink, not orange');
   const personalization = CSS.match(/\.personalizationTools > button\s*\{[^}]*\}/u);
   assert.ok(personalization, 'variable chips keep one neutral rule');
@@ -161,11 +153,11 @@ test('approved messages design stays locked', () => {
   for (const id of ['message-compose-close']) {
     assert.match(SOURCE, new RegExp(`id="${id}"[^>]*variant="ghost"`, 'u'), `${id} stays ghost`);
   }
-  assert.doesNotMatch(SOURCE, /<ProductButton[^>]*variant="primary"[^>]*>\s*(내용 작성|발송 검토로)/u, 'no step-advance orange actions; the send review is the one primary');
-  // Within the composer form the only primary action is 발송 검토 (the submit); pills, 완료, 더 보기
-  // and the preview opener are neutral.
+  // Each step shows exactly one primary action (the footer); the review step's primary is the final button.
   const form = SOURCE.slice(SOURCE.indexOf('<ValidatedForm className={uiStyles.formStack} onSubmit={requestCampaignCreate}>'), SOURCE.indexOf('</ValidatedForm>', SOURCE.indexOf('onSubmit={requestCampaignCreate}')));
-  assert.equal((form.match(/variant="primary"/gu) ?? []).length, 1, 'the composer form holds exactly one primary action');
-  assert.match(form, /id="campaign-submit"\s+variant="primary"/u, 'and it is the send review button');
+  assert.equal((form.match(/variant="primary"/gu) ?? []).length, 4, 'one primary per step (다음, 발송 검토, and on the review step 발송 검토 다시 하기 or the final button)');
+  assert.match(form, /id="campaign-submit"\s+variant="primary"/u, 'step 2 ends in the send review button');
+  assert.match(form, /id="campaign-final" type="button" variant="primary"/u, 'step 3 ends in the final button');
+  assert.doesNotMatch(form, /<ProductButton[^>]*variant="primary"[^>]*>\s*(내용 작성으로|발송 검토로)/u, 'no step-advance orange action besides the footer buttons');
   assert.match(SOURCE, /<ProductLink className=\{styles\.inkLink\} variant="ghost"[^>]*>참가자 명단에서 확인/u, '참가자 명단에서 확인 stays an ink ghost link');
 });

@@ -741,7 +741,7 @@ test('web-messaging-uses-operator-commands-and-keeps-ticket-bearers-out-of-histo
   // One tri-state native checkbox drives the visible set (check adds the
   // visible recipients by union, uncheck removes only them); the full clear
   // stays its own explicit control.
-  assert.match(messaging, /표시 \{visibleRecipients\.length\}명 모두 선택/u);
+  assert.match(messaging, /필터 결과 \{visibleRecipients\.length\}명 모두 선택/u);
   assert.match(messaging, /node\.indeterminate = someVisibleSelected/u);
   assert.match(messaging, /setAllRecipients\(event\.target\.checked, visibleRecipients\)/u);
   assert.match(messaging, /id="recipient-clear-all"/);

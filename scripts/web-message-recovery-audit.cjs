@@ -11,7 +11,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { messageStep, openRecipientList, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { messageStep, openRecipientList, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 const before = process.argv.includes('--before');
 let phase = 'setup';
 async function main() {
@@ -86,8 +86,8 @@ async function main() {
       const mock = page.getByLabel(/모의 발송으로 기록/);
       if (!(await mock.isChecked())) await mock.check();
       await page.locator('#campaign-submit').click();
-      const confirm = page.getByRole('group', { name: '실행 확인' });
-      await confirm.getByRole('button', { name: '모의 발송 기록' }).click();
+      // V3.3: the review is step 3; its confirm checkbox and final button live in the group 「실행 확인」.
+      await confirmMessageSend(page, '모의 발송 기록');
     }
     const recovery = page.getByRole('region', { name: '발송 요청 확인 필요' });
     const first = '합성 발송 복구 원래 요청';
@@ -101,9 +101,10 @@ async function main() {
       return;
     }
     await recovery.waitFor();
-    assert.equal(await page.locator('#campaign-title').isDisabled(), true, 'original message is frozen');
-    assert.equal(await page.locator('#campaign-body').isDisabled(), true);
-    assert.equal(await page.locator('#campaign-submit').isDisabled(), true);
+    // V3.3: the frozen original is the review step (step 3) of the request that was sent; every step button and the final button are locked.
+    for (const step of [1, 2, 3]) assert.equal(await page.locator(`#campaign-step-${step}`).isDisabled(), true, `step ${step} is frozen`);
+    assert.equal(await page.locator('#campaign-final').isDisabled(), true, 'original message is frozen');
+    assert.equal(await page.locator('#campaign-review-ack').count(), 0, 'no new confirmation is offered for the unconfirmed request');
     assert.equal((await readWorkspace()).messages.filter((item) => item.title === first).length, 1);
     phase = 'lost then 403 and 429';
     for (const status of [403, 429]) {
@@ -111,7 +112,7 @@ async function main() {
       await recovery.getByRole('button', { name: '같은 요청 다시 시도' }).click();
       await response;
       await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === '같은 요청 다시 시도' && !button.disabled));
-      assert.equal(await page.locator('#campaign-title').isDisabled(), true, `${status} cannot settle the earlier lost response`);
+      assert.equal(await page.locator('#campaign-final').isDisabled(), true, `${status} cannot settle the earlier lost response`);
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: path.join(out, 'unconfirmed-390.png'), fullPage: true });
@@ -132,7 +133,7 @@ async function main() {
     await recovery.getByRole('button', { name: '서버 처리 확인' }).click();
     await recovery.getByText('서버에 발송 요청 기록이 있습니다.', { exact: false }).waitFor();
     assert.equal(requests.get(second).length, beforeStatus, 'status check does not resend');
-    assert.equal(await page.locator('#campaign-title').inputValue(), second, 'status-only lookup keeps the original draft');
+    assert.equal(await page.locator('#campaign-review-lines').count() > 0 && (await page.locator('[aria-label="발송 요약"]').innerText()).includes(second), true, 'status-only lookup keeps the original request on screen');
     await recovery.getByRole('button', { name: '같은 요청 다시 시도' }).click();
     await recovery.waitFor({ state: 'hidden' });
     assert.equal(requests.get(second).length, beforeStatus + 1, 'explicit replay verifies original payload');

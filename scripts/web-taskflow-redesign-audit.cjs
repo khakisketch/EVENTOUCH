@@ -7,7 +7,7 @@ const { startAuditFixture } = require('./audit-fixture.cjs');
 const { extendFixtureSeed } = require('./web-console-audit.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, chooseScheduleDate, openRecipientList, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { messageStep, chooseScheduleDate, openRecipientList, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 let stage = 'setup';
 (async () => {
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'taskflow-redesign');
@@ -148,10 +148,10 @@ let stage = 'setup';
       return route.continue();
     });
     await page.locator('#campaign-submit').click();
-    await page.getByRole('group',{name:'실행 확인'}).getByRole('button',{name:'예약 등록',exact:true}).click();
+    await confirmMessageSend(page,'예약 등록');
     const recovery=page.getByRole('region',{name:'발송 요청 확인 필요'});
     await recovery.waitFor();
-    assert.equal(await page.locator('#campaign-title').isDisabled(),true);
+    assert.equal(await page.locator('#campaign-final').isDisabled(),true); // V3.3: the frozen original is the review step
     assert.equal((await read()).messages.filter(m=>m.title==='합성 단계 안내').length,1);
     await recovery.getByRole('button',{name:'같은 요청 다시 시도',exact:true}).click();
     await recovery.waitFor({state:'hidden'});

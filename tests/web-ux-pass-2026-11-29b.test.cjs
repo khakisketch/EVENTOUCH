@@ -14,17 +14,18 @@ const root = path.join(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const CONSOLE = "apps/web/app/console/events/[id]";
 
-test("7호: the purpose chips are the first zone of the composer and the body is its own last zone", () => {
+test("7호: the purpose chips and the body belong to step 2 of the composer (V3.3: three steps inside the page)", () => {
   const source = read(`${CONSOLE}/messages/MessagingWorkspace.tsx`);
   const at = (needle) => source.indexOf(needle);
-  assert.ok(at('id="campaign-sentence"') < at('id="campaign-content"') && at('id="campaign-content"') < at('id="campaign-recipients"'), "무엇을 보낼까요 sits between the sentence and 누구에게");
-  assert.ok(at('id="campaign-schedule"') < at('id="campaign-text"') && at('id="campaign-text"') < at('id="campaign-body"'), "the body zone is last");
-  const top = source.slice(at('id="campaign-content"'), at('id="campaign-recipients"'));
+  // Reopened 2026-12-02: 누구에게 is step 1; step 2 holds the channel, the purpose chips, the body and the schedule.
+  assert.ok(at('id="campaign-recipients"') < at('data-step="content"') && at('data-step="content"') < at('id="campaign-content"'), "the recipient step comes before the content step");
+  assert.ok(at('id="campaign-content"') < at('id="campaign-text"') && at('id="campaign-text"') < at('id="campaign-body"') && at('id="campaign-body"') < at('id="campaign-schedule"'), "purpose chips, then the body, then the schedule");
+  const top = source.slice(at('id="campaign-content"'), at('id="campaign-text"'));
   assert.match(top, /PURPOSE_TEMPLATES\.map/u, "the chips moved with the heading");
   assert.match(top, /<strong>직접 쓰기<\/strong>/u, "a way to skip the templates and write");
   assert.match(top, /id="campaign-template-cards"/u, "알림톡 templates are chosen in the same zone");
-  for (const [number, title] of [[1, "무엇을 보낼까요"], [2, "누구에게 보낼까요"], [3, "어떻게 보낼까요"], [4, "언제 보낼까요"], [5, "내용"]]) {
-    assert.match(source, new RegExp(`aria-hidden="true">${number}</span>${title}`, "u"), `${number} ${title}`);
+  for (const title of ["누구에게 보낼까요?", "어떤 내용을 보낼까요?", "발송 전 최종 확인", "무엇을 보낼까요", "보내는 방법", "발송 시점"]) {
+    assert.ok(source.includes(title), `${title} names its section`);
   }
   // What a chip fills is unchanged: only an empty audience and an empty time, the text only after the confirm.
   assert.match(source, /if \(!selectedIds\.length && purpose\.audience\)/u);

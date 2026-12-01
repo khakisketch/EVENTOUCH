@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, chooseScheduleDate, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { messageStep, chooseScheduleDate, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 
 
 // Browser -> real API -> isolated PostgreSQL. Fixture records and captures are synthetic.
@@ -337,7 +337,7 @@ const snapshot = async (page, name) => {
       const box = await modeToggle.boundingBox();
       assert.ok(box && box.width >= 44 && box.height >= 44, 'schedule run-mode toggle has a 44px touch target');
     }
-    await manager.getByRole('button', { name: '예약 등록', exact: true }).click();
+    await confirmMessageSend(manager, '예약 등록');
     // 기록 이름 글자는 서버 저장이 끝나기 전에도 화면에 있어 이름만 기다리면 DB를 너무 일찍 읽는다. 저장 확인 안내를 먼저 기다린다.
     await manager.getByText('예약 등록했습니다. 예약 시각이 되면 자동으로 발송을 시도합니다.', { exact: false }).first().waitFor();
     await manager.getByText('새 자동 예약 검증', { exact: true }).first().waitFor();

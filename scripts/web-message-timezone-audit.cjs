@@ -11,7 +11,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openMessageMore, openMessagePanel } = require('./ui-journey-helpers.cjs');
+const { messageStep, openMessageMore, openMessagePanel, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -84,7 +84,7 @@ async function main() {
       await input.focus();
       await page.keyboard.type('02302030');
       assert.equal(await input.evaluate(node => node.validity.badInput), true, 'incomplete or invalid native date is not treated as immediate');
-      await page.locator('#campaign-when-pill').filter({ hasText: '시각 확인 필요' }).waitFor(); // the sentence's 시점 pill names the problem
+      await page.locator('#campaign-submit-warning').filter({ hasText: '예약 날짜·시간 확인 필요' }).waitFor(); // V3.3: the step 2 footer summary names the problem
       assert.match(await page.locator('#campaign-submit-warning').innerText(), /예약 날짜·시간 확인 필요/);
       await page.getByRole('checkbox', { name: /^모의 발송으로 기록/ }).focus();
       await page.locator('#campaign-scheduled-error').waitFor();
@@ -102,34 +102,33 @@ async function main() {
       await input.fill('2030-11-12T09:00');
       const mock = page.getByRole('checkbox', { name: /^모의 발송으로 기록/ });
       if (!await mock.isChecked()) await mock.check();
-      // Reopened 2026-11-24: the sentence reads the reservation back the way a person says it (Korea time, year shown because 2030 is not this year).
-      assert.match(await page.locator('#campaign-sentence').innerText(), /2030년 11월 12일 \(화\) 오전 9:00에 보냅니다/);
+      // V3.3: the reservation is read back the way a person says it (Korea time, year shown because 2030 is not this year) in the review step below.
       assert.match(await page.locator('#campaign-submit-warning').innerText(), /모의 예약/);
       await page.screenshot({ path: path.join(out, `compose-${width}.png`), fullPage: true });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, 'no page overflow');
       await page.evaluate(axeSource);
       assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id)), []);
       await page.locator('#campaign-submit').click();
-      const confirmation = page.getByRole('group', { name: '실행 확인', exact: true });
+      const confirmation = page.locator('[aria-label="발송 요약"]');
       await confirmation.waitFor();
       assert.match(await confirmation.innerText(), /예약 시각: 2030년 11월 12일 \(화\) 오전 9:00/);
       assert.match(await confirmation.innerText(), /전달되지 않습니다/);
       await page.screenshot({ path: path.join(out, `review-${width}.png`), fullPage: true });
-      await confirmation.getByRole('button', { name: '예약 등록', exact: true }).click();
+      await confirmMessageSend(page, '예약 등록');
       if (timezoneId === 'UTC') {
         phase = 'lost response and permission denial';
         const recovery = page.getByRole('region', { name: '발송 요청 확인 필요' });
         await recovery.waitFor();
-        assert.equal(await input.isDisabled(), true, 'unresolved request freezes original draft');
+        assert.equal(await page.locator('#campaign-final').isDisabled(), true, 'unresolved request freezes the original request');
         await recovery.getByRole('button', { name: '같은 요청 다시 시도' }).click();
         await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent?.trim() === '같은 요청 다시 시도' && !button.disabled));
-        assert.equal(await input.isDisabled(), true, '403 cannot settle prior lost response');
+        assert.equal(await page.locator('#campaign-final').isDisabled(), true, '403 cannot settle prior lost response');
         await recovery.getByRole('button', { name: '같은 요청 다시 시도' }).click();
         await recovery.waitFor({ state: 'hidden' });
         assert.equal(new Set(requests.map(req => req.commandId)).size, 1);
         assert.equal(new Set(requests.map(req => JSON.stringify(req.payload))).size, 1);
       }
-      await page.locator('#message-compose-open').waitFor({ state: 'visible' });
+      await page.locator('#message-composer').waitFor({ state: 'hidden' });
       assert.ok(requests.length >= 1);
       assert.ok(requests.every(req => req.payload.scheduled === '2030-11-12T00:00:00.000Z'));
       const stored = (await read()).messages.filter(m => m.title === `합성 예약 ${timezoneId}`);

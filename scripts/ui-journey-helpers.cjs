@@ -69,34 +69,50 @@ async function chooseRadio(root, id, value) {
   }
   throw new Error(`Unavailable single choice: ${id}/${value}`);
 }
-// Reopened 2026-11-26 (owner: 한 화면 네 구역): the composer is one sentence (#campaign-who-pill 받는 사람 /
-// #campaign-how-pill 보내는 방법 / #campaign-when-pill 시점) over four always-mounted zones. The pills only scroll to
-// their zone; nothing is folded, so these helpers scroll the zone into view and never click a pill. 직접 고르기 is a
-// dialog (#recipient-direct-open). Nothing is validated or blocked by moving between zones; validation lives in the
-// 발송 검토 submit, so these helpers never manufacture recipients or bypass it.
+// Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): the composer is three steps inside the page (not a modal): 1 수신자 선택 (#campaign-step-1,
+// the list and filters are inline), 2 내용 작성 (#campaign-step-2: channel, content, schedule, record name, 모의 발송; its footer holds
+// #campaign-submit 「발송 검토」), 3 발송 검토 (#campaign-step-3: every confirmLines sentence, the recipient list, and a sticky group
+// 「실행 확인」 with the checkbox #campaign-review-ack and the final button #campaign-final). A later step is disabled while the earlier is
+// empty, so a journey selects recipients (or arrives through ?to=) before it moves on. Moving between steps validates nothing and sends
+// nothing; validation lives in the 발송 검토 submit, so these helpers never manufacture recipients or bypass it.
 const MESSAGE_PANEL = {
-  who: { pill: '#campaign-who-pill', panel: '#campaign-recipients' },
-  how: { pill: '#campaign-how-pill', panel: '#campaign-how-panel' },
-  when: { pill: '#campaign-when-pill', panel: '#campaign-schedule' },
+  who: { step: 1, panel: '#campaign-recipients' },
+  how: { step: 2, panel: '#campaign-how-panel' },
+  when: { step: 2, panel: '#campaign-schedule' },
 };
-// The 직접 고르기 list is a modal dialog: any journey that moves on to another zone must dismiss it first (idempotent).
-async function closeRecipientList(page) {
-  const done = page.locator('#recipient-list-close');
-  if (await done.isVisible()) {
-    await done.click();
-    await page.locator('#recipient-list-close').waitFor({ state: 'detached' });
+// The recipient list is inline in step 1 now; kept so older journeys keep their shape.
+async function closeRecipientList() {}
+// Shows one step (idempotent): clicks its step tab (enabled once the earlier step is filled) and waits for the step's own heading.
+async function messageGoStep(page, step) {
+  const tab = page.locator(`#campaign-step-${step}`);
+  await tab.waitFor({ state: 'visible' });
+  if ((await tab.getAttribute('aria-current')) !== 'step') {
+    // A step tab is disabled while an earlier step is empty; wait for it to enable instead of failing on a stale render.
+    await page.waitForFunction((id) => !document.getElementById(id)?.disabled, `campaign-step-${step}`);
+    await tab.click();
   }
+  await page.locator(`#campaign-step-${step}[aria-current="step"]`).waitFor();
+  await page.locator('#campaign-step-heading').waitFor({ state: 'visible' });
 }
 // Brings one zone into view (idempotent) and waits until it is visible.
 async function openMessagePanel(page, which) {
-  if (which !== 'who') await closeRecipientList(page);
-  const { panel } = MESSAGE_PANEL[which];
+  const { step, panel } = MESSAGE_PANEL[which];
+  await messageGoStep(page, step);
   await page.locator(panel).scrollIntoViewIfNeeded();
   await page.locator(panel).waitFor({ state: 'visible' });
 }
 // Zones never fold; kept so older journeys keep their shape.
 async function closeMessagePanel(page, which) {
   await page.locator(MESSAGE_PANEL[which].panel).waitFor({ state: 'visible' });
+}
+// The final confirm of step 3: tick 「… 확인했습니다」, then press the final button (named by its confirmLabel: 발송 요청 / 예약 등록 / 모의 발송 기록).
+async function confirmMessageSend(page, name) {
+  const group = page.getByRole('group', { name: '실행 확인', exact: true });
+  await group.waitFor();
+  const ack = group.getByRole('checkbox');
+  if (!(await ack.isChecked())) await ack.check();
+  const button = group.getByRole('button', { name, exact: true });
+  await button.click();
 }
 // 참가자 상세 시트의 「더 보기」 메뉴 (SheetMoreMenu): 확인 후 퇴장 기록·신청 취소 기록 확인·이 정보로 새 참가자 등록은
 // 이 메뉴의 role="menuitem" 이다. scope 는 시트(dialog) locator. 이미 열려 있으면(aria-expanded) 다시 누르지 않는다.
@@ -112,51 +128,46 @@ async function openSheetMoreMenu(scope, { optional = false } = {}) {
 // 더 보기 (저장한 템플릿 · 사진 · 기록 제목): idempotent open.
 // Reopened 2026-11-25: there is no 더 보기 fold any more; this opens the record-name field ("바꾸기").
 async function openMessageMore(page) {
-  await closeRecipientList(page);
+  await messageGoStep(page, 2);
   const toggle = page.locator('#campaign-title-edit');
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   await page.locator('#campaign-title').waitFor({ state: 'visible' });
 }
-// The phone preview sits beside the writing on desktop; at <=1024px it is a bottom sheet opened by
-// #message-preview-open ("미리보기") and closed by #message-preview-close or Esc. Opens it only when
-// the opener is shown (idempotent) and waits for the bubble.
+// The recipient preview sits beside the writing on desktop and under the fields on phones (step 2) and in step 3; there is no sheet any
+// more. Shows step 2 (idempotent) and waits for the bubble.
 async function openMessagePreview(page) {
-  const opener = page.locator('#message-preview-open');
-  if (await opener.isVisible() && (await opener.getAttribute('aria-expanded')) !== 'true') await opener.click();
+  await messageGoStep(page, 2);
   await page.locator('#message-draft-preview').waitFor({ state: 'visible' });
 }
-async function closeMessagePreview(page) {
-  if ((await page.locator('#message-preview-open').getAttribute('aria-expanded')) === 'true') await page.locator('#message-preview-close').click();
-}
+async function closeMessagePreview() {}
 // The saved-template picker sits with the purpose chips in zone 4 for the text channels. 알림톡 has no picker: its approved
 // templates are cards (#campaign-template-cards), so a journey that needs the select stays on 문자.
 async function openTemplatePicker(page) {
-  await closeRecipientList(page);
+  await messageGoStep(page, 2);
   const select = page.locator('#campaign-template');
   await select.scrollIntoViewIfNeeded();
   await select.waitFor({ state: 'visible' });
   return select;
 }
-// Step 1 = 받는 사람 (opens the who panel), 2 = 내용 (the message body), 3 = 검토·발송 (the dock).
+// Step 1 = 수신자 선택, 2 = 내용 작성 (the message body), 3 = 「발송 검토」 (#campaign-submit in step 2's footer, the way to the review step).
 async function messageStep(page, step) {
-  if (step !== 1) await closeRecipientList(page);
-  if (step === 1) await openMessagePanel(page, 'who');
+  if (step === 1) await messageGoStep(page, 1);
   else if (step === 2) {
+    await messageGoStep(page, 2);
     // 알림톡 shows approved-template cards instead of an editable body (the textarea stays mounted but hidden).
     const target = (await page.locator('#campaign-body').isVisible()) ? '#campaign-body' : '#campaign-content';
     await page.locator(target).scrollIntoViewIfNeeded();
     await page.locator(target).waitFor({ state: 'visible' });
   } else {
+    await messageGoStep(page, 2);
     await page.locator('#campaign-submit').scrollIntoViewIfNeeded();
     await page.locator('#campaign-submit').waitFor({ state: 'visible' });
   }
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 30))));
 }
-// The "직접 고르기" list is a dialog opened by the fourth audience card; open it (idempotent) before touching its
-// filters or checkboxes. Close it with #recipient-list-close (완료) or Escape.
+// The recipient list is inline in step 1 (no dialog): show step 1 and wait for its filter.
 async function openRecipientList(page) {
-  await openMessagePanel(page, 'who');
-  if (!(await page.locator('#recipient-status-filter').isVisible())) await page.locator('#recipient-direct-open').click();
+  await messageGoStep(page, 1);
   await page.locator('#recipient-status-filter').waitFor({ state: 'visible' });
 }
 // "시점" panel: the datetime-local only exists once 날짜·시각 지정 is chosen.
@@ -230,4 +241,4 @@ async function openLocationEditor(page, kind, hasText) {
   await page.getByRole('button', { name: `${kind} 편집`, exact: true }).click();
 }
 
-module.exports = { openStageFold, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };
+module.exports = { messageGoStep, confirmMessageSend, openStageFold, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };

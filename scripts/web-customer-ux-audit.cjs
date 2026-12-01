@@ -11,7 +11,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openSettingsBasics, openRecipientList, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { messageStep, openSettingsBasics, openRecipientList, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 const axe = require('axe-core').source;
 const OUT = process.env.EVENTOUCH_CAPTURE_ROOT
   ? path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'customer-ux')
@@ -101,8 +101,7 @@ async function main() {
       // recipient, write the body, and check the same intent at the end (the send dock never covers the send summary above it).
       // Reopened 2026-11-26: the list is a dialog opened from the 받는 사람 card.
       await openRecipientList(page);
-      await page.getByRole('dialog').locator('ul input[type="checkbox"]').first().check();
-      await page.locator('#recipient-list-close').click();
+      await page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check(); // V3.3: the list is inline in step 1
       await messageStep(page, 2);
       await openMessageMore(page);
       await page.locator('#campaign-title').fill('검수 안내');
@@ -182,8 +181,7 @@ async function main() {
     await page.locator('#message-compose-open').click();
     // Reopened 2026-11-24 (시안 A): 받는 사람 panel → 직접 고르기 list → body → review; the title is optional, under 더 보기.
     await openRecipientList(page);
-    await page.getByRole('dialog').locator('ul input[type="checkbox"]').first().check();
-    await page.locator('#recipient-list-close').click();
+    await page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check(); // V3.3: the list is inline in step 1
     await messageStep(page, 2);
     await openMessageMore(page);
     await page.locator('#campaign-title').fill('검수 안내');
@@ -192,9 +190,9 @@ async function main() {
     await page.getByLabel('모의 발송으로 기록', { exact: false }).check();
     const beforeMessages = (await bootstrap()).workspaces[f.eventId].messages.length;
     await page.locator('#campaign-submit').click();
-    await page.getByRole('button', { name: '모의 발송 기록', exact: true }).waitFor();
+    await page.locator('#campaign-final').waitFor(); // V3.3: the review step ends in the confirm checkbox and the final button
     check('messages: review alone never sends', (await bootstrap()).workspaces[f.eventId].messages.length === beforeMessages);
-    await page.getByRole('button', { name: '모의 발송 기록', exact: true }).click();
+    await confirmMessageSend(page, '모의 발송 기록');
     await page.getByText('모의 발송을 기록했습니다', { exact: false }).first().waitFor();
     const messages = (await bootstrap()).workspaces[f.eventId].messages;
     check('messages: confirmed simulation is recorded once', messages.length === beforeMessages + 1 && messages.some(m => m.title === '검수 안내' && m.simulate === true));

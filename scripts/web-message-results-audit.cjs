@@ -121,7 +121,7 @@ async function main() {
       await changed.getByRole('button', { name: '내용·대상 불러오기', exact: true }).press('Enter');
       await page.locator('#campaign-reload-summary').waitFor();
       assert.match(await page.locator('#campaign-reload-summary').innerText(), /선택 1명 · 제외 1명/);
-      assert.match(await page.getByRole('dialog').innerText(), /9998/); // Reopened 2026-11-26: the review list is the 직접 고르기 dialog
+      assert.match(await page.getByRole('list', { name: '참가자 선택', exact: true }).innerText(), /9998/); // V3.3: the review list is inline in step 1
       await page.waitForFunction(() => document.activeElement?.id === 'recipient-search');
       await page.evaluate(axeSource);
       for (const width of [320, 390, 768, 1280]) {
@@ -149,7 +149,8 @@ async function main() {
       await page.getByRole('checkbox', { name: /^모의 발송으로 기록/ }).check();
       await page.locator('#campaign-submit').click();
       const newReview = page.getByRole('group', { name: '실행 확인', exact: true });
-      assert.match(await newReview.innerText(), /1명/);
+      assert.match(await page.locator('[aria-label="발송 요약"]').innerText(), /1명/);
+      await newReview.getByRole('checkbox').check(); // V3.3: the final button waits for the confirm checkbox
       const [created] = await Promise.all([
         page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/commands')),
         newReview.getByRole('button', { name: '모의 발송 기록', exact: true }).click(),
@@ -180,7 +181,7 @@ async function main() {
     if (!before) {
       assert.equal(await page.locator('#message-composer').getByText(/이 서버는 지금 자동 발송이 꺼져 있어/).count(), 1, 'server status appears once in the editor');
       await page.locator('#campaign-submit').click();
-      const confirmation = page.getByRole('group', { name: '실행 확인', exact: true });
+      const confirmation = page.locator('[aria-label="발송 요약"]');
       assert.match(await confirmation.innerText(), /자동 실행/);
       assert.match(await confirmation.innerText(), /나중에 설정을 켜면 발송될 수 있습니다/);
       assert.equal(fixture.gateway.commands.filter(call => ['message.create', 'message.create-reviewed', 'message.create-charset-reviewed'].includes(call.command)).length, createsBeforeReview, 'review never sends');

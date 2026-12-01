@@ -47,6 +47,12 @@ type ConsoleSectionNavProps = {
    * scroll spy, which cannot see headings parked outside its band.
    */
   onNavigate?: (id: string) => void;
+  /**
+   * Tabs mode only: fired whenever a panel becomes the shown one, also for a hash or a `requestConsoleTask` move
+   * (onNavigate only hears clicks). A workspace whose tabs share one list (메시지 발송 내역 | 예약 발송) fills
+   * only the shown panel with it, so no row id exists twice.
+   */
+  onActivate?: (id: string) => void;
 };
 
 /**
@@ -59,11 +65,13 @@ type ConsoleSectionNavProps = {
  * next Tab continues inside it instead of back at the top of the page. The
  * fragment still changes, so a section can be copied and reopened.
  */
-export default function ConsoleSectionNav({ items, label, activeId, onNavigate, mode = "anchors", variant, initialId }: ConsoleSectionNavProps) {
+export default function ConsoleSectionNav({ items, label, activeId, onNavigate, onActivate, mode = "anchors", variant, initialId }: ConsoleSectionNavProps) {
   const navRef = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(initialId ?? items[0]?.id);
   const navigateRef = useRef(onNavigate);
   navigateRef.current = onNavigate;
+  const activeRef = useRef(onActivate);
+  activeRef.current = onActivate;
   const ids = items.map((item) => item.id).join("|");
   const activateRef = useRef<(id: string) => void>(() => {});
   const grouped = mode === "tabs" && items.length > 0 && items.every((item) => item.group);
@@ -95,6 +103,7 @@ export default function ConsoleSectionNav({ items, label, activeId, onNavigate, 
 
       }
       setSelected(id);
+      activeRef.current?.(id);
     }
     activateRef.current = activate;
     function fromHash() {

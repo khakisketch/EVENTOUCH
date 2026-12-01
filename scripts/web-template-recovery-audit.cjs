@@ -58,7 +58,7 @@ async function main() {
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/messages`, { waitUntil: 'networkidle' });
     const details = page.locator('#template-details');
     if (before) await details.locator('summary').click();
-    else await page.getByRole('tab', { name: '템플릿 관리', exact: true }).click();
+    else await page.getByRole('tab', { name: '템플릿', exact: true }).click();
     const name = page.locator('#template-name');
     const content = page.locator('#template-body');
     const add = page.getByRole('button', { name: '템플릿 추가', exact: true });
@@ -115,7 +115,7 @@ async function main() {
     const reloadWrites = requests.get(reloaded).length;
     await page.reload({ waitUntil: 'networkidle' });
     if (before) await details.locator('summary').click();
-    else await page.getByRole('tab', { name: '템플릿 관리', exact: true }).click();
+    else await page.getByRole('tab', { name: '템플릿', exact: true }).click();
     const shared = page.getByRole('region', { name: '처리 결과 확인' });
     await shared.getByText('메시지 템플릿 저장', { exact: true }).waitFor();
     assert.equal(await name.isDisabled(), true, 'a reload cannot create another template before checking');
