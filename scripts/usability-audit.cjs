@@ -866,7 +866,7 @@ async function main() {
         const titleExact = historyTitle ? await settledVisible(historyItem.getByText(title, { exact: true })) : false;
         const itemText = await historyItem.innerText().catch(() => '');
         const statusRead = itemText.includes('연결 필요') ? '연결 필요'
-          : ['모의 발송', '예약', '발송 요청', '전달'].find((word) => itemText.includes(word)) || '';
+          : ['모의 발송 · 전달 없음', '예약', '발송 요청', '전달'].find((word) => itemText.includes(word)) || ''; // the history pill reads 「모의 발송 · 전달 없음」 (exact text)
         const statusExact = historyTitle && statusRead ? await settledVisible(historyItem.getByText(statusRead, { exact: true })) : false;
         task.resultVisible = historyTitle && titleExact && statusRead !== '' && statusExact;
         task.resultNote = `발송 기록에 "${title}" 표시 + 상태 "${statusRead || '읽히지 않음'}"`;

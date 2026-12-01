@@ -147,6 +147,8 @@ let phase = 'setup';
     const cancelled = (await getWorkspace()).messages.find(item => item.id === scheduled.id);
     assert.equal(cancelled.status, 'CANCELLED'); assert.equal(cancelled.smsTextReloadSafe, true); assert.equal(cancelled.smsTextProblemCount, 1);
     await scheduledRow.getByRole('button', { name: '내용·대상 불러오기', exact: true }).click();
+    // A reload whose recipient changed opens step 1 so the set is reviewed first; the kept draft is in step 2 (the selection is kept).
+    await messageStep(page, 2);
     assert.equal(await page.locator('#campaign-body').inputValue(), '{{이름}}님 행사 안내');
     assert.equal(providerCalls().length, 1, 'reload never sends');
     phase = 'uncertain cancellation stays read-only';

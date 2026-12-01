@@ -49,7 +49,8 @@ async function main() {
     // On a phone the example is a bottom sheet opened by 미리보기; beside the writing on desktop.
     await openMessagePreview(current);
     const preview = await current.locator('#message-draft-preview').innerText();
-    assert.match(preview, /홍길동님 감사 검증 행사 2027-01-16/);
+    // V3.3 V30: the preview substitutes the selected recipient's name (the one on screen), not a stock example name.
+    assert.match(preview, /감사 참가자 1님 감사 검증 행사 2027-01-16/);
     assert.match(preview, /\[개별 티켓 링크\] \[배정된 번호\]/);
     assert.equal(await current.locator('#campaign-body').inputValue(), raw);
     assert.equal(preview.includes('{{이름}}'), false);
