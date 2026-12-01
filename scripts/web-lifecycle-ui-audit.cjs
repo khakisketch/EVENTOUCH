@@ -1,5 +1,5 @@
 'use strict';
-const { openCreateSettings, openSettingsBasics } = require('./ui-journey-helpers.cjs');
+const { openCreateSettings, openSettingsBasics, openStageFold } = require('./ui-journey-helpers.cjs');
 
 // Full lifecycle through the rendered UI: ONE event created in the browser,
 // then public setup/publish, participant signup, operator approval, staff
@@ -330,6 +330,7 @@ async function main() {
     await pubOpen.close();
 
     // ---- 5. DRAFT→READY; both note variants clear once public ----
+    await openStageFold(login);
     await login.locator('#panel-settings-stage').scrollIntoViewIfNeeded();
     await login.getByRole('button', { name: '운영 준비 단계로 전환', exact: true }).click();
     await login.getByRole('button', { name: '정말 전환합니다 · 운영 준비 단계로', exact: true }).waitFor({ timeout: 15000 });
@@ -468,6 +469,7 @@ async function main() {
 
     // ---- 13. READY→LIVE with the intake still open (ENDED edge needs it) ----
     await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/settings`);
+    await openStageFold(login);
     await login.locator('#panel-settings-stage').scrollIntoViewIfNeeded();
     await login.getByRole('button', { name: '진행 중 단계로 전환', exact: true }).click();
     await login.getByRole('button', { name: '정말 전환합니다 · 진행 중 단계로', exact: true }).waitFor({ timeout: 15000 });
@@ -700,6 +702,7 @@ async function main() {
     // ---- 20. LIVE→ENDED with the intake still open (server permits it) ----
     const peopleBefore = (await snapshot()).participants.length;
     await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/settings`);
+    await openStageFold(login);
     await login.locator('#panel-settings-stage').scrollIntoViewIfNeeded();
     check('ENDED transition is offered while the intake is still open',
       (await login.getByRole('button', { name: '종료 단계로 전환', exact: true }).count()) === 1
@@ -760,6 +763,7 @@ async function main() {
     await login.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 닫기', exact: true }).click();
     await login.getByText('접수를 닫았습니다').first().waitFor({ timeout: 15000 });
     check('intake closed through settings UI in ENDED', (await snapshot()).registrationOpen === false);
+    await openStageFold(login);
     await login.locator('#panel-settings-stage').scrollIntoViewIfNeeded();
     await login.getByRole('button', { name: '보관 단계로 전환', exact: true }).click();
     await login.getByRole('button', { name: '정말 전환합니다 · 보관 단계로', exact: true }).waitFor({ timeout: 15000 });

@@ -76,7 +76,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   programs: { label: "참여 이벤트", title: "참여 이벤트", scope: "event", layout: "workspace" },
   draws: { label: "추첨·투표", title: "추첨·투표", scope: "event", layout: "workspace" },
   photos: { label: "현장 사진", title: "현장 사진", scope: "event", layout: "workspace" },
-  content: { label: "공지·안내", title: "공지·안내", scope: "event", layout: "workspace" },
+  content: { label: "행사 안내", title: "행사 안내", scope: "event", layout: "workspace" },
   attendeePage: { label: "참가자 페이지", title: "참가자 화면", scope: "event", layout: "workspace" },
   rewards: { label: "경품 지급", title: "경품 지급", scope: "event", layout: "workspace" },
   settings: { label: "행사 설정", title: "행사 설정", scope: "event", layout: "workspace" },
@@ -92,7 +92,10 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
  */
 export const EVENT_HUBS: readonly ConsoleHub[] = [
   { id: "today", label: "운영", pageIds: ["overview", "participants", "messages"], defaultPageId: "overview" },
-  { id: "prepare", label: "행사 준비", pageIds: ["attendeePage", "content", "programs", "settings"], defaultPageId: "attendeePage" },
+  // Reopened 2026-12-01 (메뉴 구조 1단계): the 참가자 화면 hub's tabs are rail pages again, in working order:
+  // what to tell attendees (행사 안내) -> what to do together (참여 이벤트) -> how it looks (참가자 화면).
+  // 행사 설정 left this group; it is pinned below the groups (EVENT_PINNED_PAGE_IDS).
+  { id: "prepare", label: "행사 준비", pageIds: ["content", "programs", "attendeePage"], defaultPageId: "content" },
   // Reopened 2026-11-26: 출입 관리 is used on the day, so it leads the 당일 group, before 현장 모드.
   // Reopened 2026-12-01: 추첨·투표 only runs stages, so it sits in the 당일 group between them; stages are made under 참여 이벤트.
   { id: "onsite", label: "당일", pageIds: ["operations", "draws", "live"], defaultPageId: "live" },
@@ -100,36 +103,33 @@ export const EVENT_HUBS: readonly ConsoleHub[] = [
 ];
 
 /**
- * Pages that exist and resolve but have no rail item of their own. 기간 분석
- * opens from the report page; 공지·안내 and 참여 이벤트 are tabs of 참가자 화면.
- * Deep links, titles and the active group keep working.
+ * Event pages that sit below every group as one quiet row with no group title
+ * (2026-12-01): set once, then rarely opened, so it stays reachable in the rail,
+ * the collapsed rail, the phone menu and the menu search without taking a group.
  */
-export const RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = ["analysis", "content", "programs"];
+export const EVENT_PINNED_PAGE_IDS: readonly ConsolePageId[] = ["settings"];
 
 /**
- * Reopened 2026-11-21 (참가자 화면 허브, C안): 참가자 페이지, 공지·안내, 참여 이벤트
- * share one rail item named 참가자 화면. The three routes, titles and page
- * metadata above are unchanged; the hub (AttendeeScreenHub) joins them with a
- * tab row inside the pages.
+ * Pages that exist and resolve but have no rail item of their own. 기간 분석
+ * opens from the report page. Deep links, titles and the active group keep working.
  */
-export const ATTENDEE_SCREEN_PAGE_IDS: readonly ConsolePageId[] = ["attendeePage", "content", "programs"];
+export const RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = ["analysis"];
 
 const RAIL_LABELS: Partial<Record<ConsolePageId, string>> = { attendeePage: "참가자 화면" };
 
-/** Rail/menu label; differs from the page label only for the merged 참가자 화면 item. */
+/** Rail/menu label; differs from the page label only for the 참가자 화면 item (page label 참가자 페이지). */
 export function railLabel(pageId: ConsolePageId): string {
   return RAIL_LABELS[pageId] ?? CONSOLE_PAGES[pageId].label;
 }
 
 /** The rail item a hidden page lights up, so the operator still sees where they are. */
 export function railPageFor(pageId: ConsolePageId): ConsolePageId {
-  if (pageId === "content" || pageId === "programs") return "attendeePage";
   if (pageId === "analysis") return "reports";
   return pageId;
 }
 
 /** Flattened order for callers that only need a page list. */
-export const EVENT_PAGE_IDS: readonly ConsolePageId[] = EVENT_HUBS.flatMap((hub) => hub.pageIds);
+export const EVENT_PAGE_IDS: readonly ConsolePageId[] = [...EVENT_HUBS.flatMap((hub) => hub.pageIds), ...EVENT_PINNED_PAGE_IDS];
 
 const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   live: "당일 진행 무대 전광판 행사장 화면 컨트롤 룸 큐시트",
@@ -138,12 +138,12 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   messages: "문자 발송 SMS LMS MMS 알림톡 예약",
   operations: "체크인 입장 퇴장 데스크 부스 스태프 현장 운영",
   draws: "추첨 투표 당첨 룰렛 럭키번호 무대 순위",
-  programs: "이벤트 퀴즈 투표 추첨 당첨 룰렛 럭키번호 설문 질문 게시판 사진 게임",
+  programs: "이벤트 퀴즈 투표 추첨 당첨 룰렛 럭키번호 설문 질문 게시판 사진 게임 참가자 화면",
   rewards: "경품 수령 지급",
   photos: "증빙 보관함 사진 ZIP",
-  content: "공지사항 일정 시간표 장소 오시는 길",
+  content: "공지·안내 공지 공지사항 일정 프로그램 시간표 장소 오시는 길 참가자 화면",
   attendeePage: "안내 QR 안내판 배너 디자인 인쇄 참가자 화면 참가자 페이지",
-  settings: "신청 접수 양식 진행 단계 정원",
+  settings: "기본 정보 신청 접수 양식 진행 단계 정원 사용 기능 행사 단계 기능",
   reports: "결과 보고서 PDF 인쇄 마감",
   analysis: "통계 기간별 일별 신청 입장",
 };
@@ -162,26 +162,18 @@ export function matchesEventMenu(pageId: ConsolePageId, hubLabel: string, query:
 const SETTINGS_MENU_SHORTCUTS = [
   { label: "참가 접수", terms: "양식 게시 접수 열기 접수 닫기 접수 마감", target: "#settings-intake" },
   { label: "신청 항목", terms: "신청 항목 편집 필수 항목 등록 질문 필드", target: "/fields" },
+  { label: "행사 단계", terms: "진행 단계 단계 전환 기획 운영 준비 진행 중 종료 보관", target: "#settings-stage" },
+  { label: "사용 기능", terms: "기능 켜기 끄기 사용 기능 저장 프로그램 기능", target: "#settings-features" },
 ];
 
 /**
  * Search can lead to a section of a visible page without adding more rail items.
- * Reopened 2026-11-21: 공지·안내 and 참여 이벤트 no longer have rail items, so a
- * search that matches them leads straight to their tab of 참가자 화면.
- * Reopened 2026-11-26: 기간 분석 has no rail item either; a matching search leads to it from the 결과 group.
+ * Reopened 2026-12-01: 행사 안내 and 참여 이벤트 are rail items again, so the 참가자 화면
+ * shortcuts to them are gone; they match as pages.
+ * Reopened 2026-11-26: 기간 분석 has no rail item; a matching search leads to it from the 결과 group.
  */
-export function eventMenuShortcuts(pageId: ConsolePageId, eventId: string | undefined, query: string, features: readonly string[] = []) {
+export function eventMenuShortcuts(pageId: ConsolePageId, eventId: string | undefined, query: string) {
   if (!query.trim()) return [];
-  if (pageId === "attendeePage") {
-    const hasParticipation = features.some((feature) => PARTICIPATION_FEATURE_IDS.includes(feature));
-    return (["content", "programs"] as const)
-      .filter((id) => id !== "programs" || hasParticipation)
-      .filter((id) => matchesMenuWords(`${CONSOLE_PAGES[id].label} ${EVENT_MENU_TERMS[id] ?? ""}`, query))
-      .flatMap((id) => {
-        const href = consolePageHref(id, eventId);
-        return href ? [{ label: CONSOLE_PAGES[id].label, href }] : [];
-      });
-  }
   if (pageId === "reports") {
     const href = consolePageHref("analysis", eventId);
     const { label } = CONSOLE_PAGES.analysis;
@@ -193,8 +185,6 @@ export function eventMenuShortcuts(pageId: ConsolePageId, eventId: string | unde
   return SETTINGS_MENU_SHORTCUTS.filter(({ label, terms }) => matchesMenuWords(`${label} ${terms}`, query))
     .map(({ label, target }) => ({ label, href: `${href}${target}` }));
 }
-
-const PARTICIPATION_FEATURE_IDS: readonly string[] = ["poll", "quiz", "qa", "draw", "survey", "stamp", "photo", "board"];
 
 /** Finds the hub that owns a page. Organization pages return undefined. */
 export function consoleHubForPage(pageId: ConsolePageId): ConsoleHub | undefined {

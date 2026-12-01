@@ -99,9 +99,9 @@
 
 
 
-/* One filled pill carries the stage; intake and countdown read as plain status text. */
+/* One filled pill carries the stage; the countdown reads as plain status text. Stage and intake are menu
+   buttons (ConsoleStatusMenu, 2026-12-01); only the countdown is styled here. */
 
-.intakeBadge,
 .dDay {
   display: inline-flex;
   min-height: 32px;
@@ -113,20 +113,6 @@
   font-size: var(--small);
   font-weight: var(--fw-strong);
   white-space: nowrap;
-}
-
-.intakeBadge::before {
-  content: "";
-  inline-size: 8px;
-  block-size: 8px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.intakeOpen { color: var(--success); }
-.intakeClosed { color: var(--muted); }
-
-.dDay {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }

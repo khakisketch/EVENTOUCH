@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, openSettingsBasics, settleLayout, openRecipientList, closeRecipientList, openMessagePanel, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { openStageFold, messageStep, openSettingsBasics, settleLayout, openRecipientList, closeRecipientList, openMessagePanel, openMessageMore } = require('./ui-journey-helpers.cjs');
 
 
 // Event-close paired journey: one operator closes out a LIVE event end to
@@ -418,8 +418,10 @@ async function main() {
         await act('open', () => openSettingsBasics(page));
         return;
       }
-      const id = { '참가 접수': 'settings-intake', '진행 단계': 'settings-stage', '운영 기능': 'settings-features' }[name];
+      const id = { '참가 접수': 'settings-intake', '진행 단계': 'settings-stage', '사용 기능': 'settings-features' }[name];
       if (!id) throw new Error(`settings: unknown zone ${name}`);
+      // Reopened 2026-12-01: 행사 단계 is one folded line; a hash or closeStep opens it on arrival, this opens it otherwise.
+      if (id === 'settings-stage') await act('open', () => openStageFold(page));
       await act('scroll', () => page.locator(`#${id}`).scrollIntoViewIfNeeded());
       await page.locator(`#${id}:visible`).waitFor({ state: 'visible', timeout: 15000 });
     };
@@ -1014,8 +1016,8 @@ async function main() {
       await page.locator('[data-close-linear-next]').click();
       assert.equal(discarded, true, 'linear next uses the existing unsaved-change guard');
       assert.equal(new URL(page.url()).pathname, `/console/events/${disabledId}/settings`);
-      await page.getByRole('button', { name: '운영 기능 저장', exact: true }).click();
-      await page.getByText('운영 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
+      await page.getByRole('button', { name: '사용 기능 저장', exact: true }).click();
+      await page.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
       await page.locator('[data-close-linear-next]').click();
       // The module row is a disclosure: expand it so its 종료 action is reachable.
       { const row = page.locator('li > details').first(); if (!await row.evaluate((el) => el.open)) await row.locator(':scope > summary').click(); }

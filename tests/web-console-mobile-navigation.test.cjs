@@ -133,6 +133,12 @@ test('event menu finds intake and application-field destinations by the names op
   assert.deepEqual(search('신청 항목 편집'), [['신청 항목', '/console/events/demo%20event/settings/fields']]);
   assert.deepEqual(search('참가 접수'), [['참가 접수', '/console/events/demo%20event/settings#settings-intake']]);
   assert.deepEqual(search(''), []);
+  // Review L3: the stage and the 사용 기능 section are reachable by the names operators use.
+  assert.deepEqual(search('행사 단계'), [['행사 단계', '/console/events/demo%20event/settings#settings-stage']]);
+  assert.deepEqual(search('사용 기능'), [['사용 기능', '/console/events/demo%20event/settings#settings-features']]);
+  const { matchesEventMenu } = require('../apps/web/app/console/console-navigation.ts');
+  assert.equal(matchesEventMenu('settings', '행사 준비', '사용 기능'), true, 'the settings page itself matches 사용 기능');
+  assert.equal(matchesEventMenu('settings', '행사 준비', '행사 단계'), true);
   assert.deepEqual(eventMenuShortcuts('settings', undefined, '참가 접수'), []);
   assert.deepEqual(eventMenuShortcuts('participants', 'demo event', '신청 항목'), []);
 });

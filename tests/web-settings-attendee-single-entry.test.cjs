@@ -31,11 +31,8 @@ test('settings-attendee-single-entry: page editing lives only in the theme edito
   assert.match(theme, /attendee\.page\.save/);
   assert.match(theme, /attendee\.page\.publish/);
   assert.doesNotMatch(settings, /label: "참가자 페이지"/u);
-  // Reopened 2026-11-26: the link uses the menu name 참가자 화면.
-  assert.match(settings, /참가자 화면으로 이동/);
-  assert.match(settings, /\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/page/);
-  assert.match(settings, /pagePublishedAt/);
-  assert.match(settings, /최근 게시/);
+  // Reopened 2026-12-01: settings no longer links to or summarises the attendee page (it is a rail item of its own).
+  assert.doesNotMatch(settings, /참가자 화면으로 이동|pagePublishedAt|최근 게시/);
 });
 
 test('settings-attendee-single-entry: theme edits intro, accent and visibility with guarded saves', () => {
@@ -69,10 +66,11 @@ test('settings-attendee-single-entry: zones stay in preparation order with deep-
   for (const id of ['settings-basics', 'settings-intake', 'settings-features', 'settings-stage']) {
     assert.ok(settings.includes(id), `deep-link anchor survives: ${id}`);
   }
-  // The attendee-page supporting block is content, never a zone of its own.
-  // Reopened 2026-11-26: the link uses the menu name 참가자 화면.
-  assert.match(settings, /참가자 화면으로 이동/);
+  // The attendee-page supporting block is content, never a zone of its own (and, since 2026-12-01, not a disclosure here either).
+  assert.doesNotMatch(settings, /참가자 화면으로 이동/);
   assert.doesNotMatch(settings, /label: "참가자 페이지"/u);
+  // The stage block follows the features, folded into one line.
+  assert.ok(settings.indexOf('id="panel-settings-stage"') > featuresAt, 'stage panel sits after the features in its fold');
 });
 
 test('settings-attendee-single-entry: stage preconditions block instead of failing remotely', () => {

@@ -1,7 +1,8 @@
 'use strict';
 
-// 참가자 화면 허브 (2026-11-21, C안): 레일은 한 줄, 세 화면은 탭으로 묶이고
-// 게시 상태 줄은 읽기 전용이다. 화면 안쪽·주소·게시 동작은 바뀌지 않는다.
+// 참가자 화면 게시 상태 (2026-11-21 C안 허브; 2026-12-01 메뉴 구조 1단계로 탭 줄을 없앴다):
+// 행사 안내 · 참여 이벤트 · 참가자 화면은 각자 레일 항목이고, 게시 상태 칩 하나를 세 화면이 공유한다.
+// 게시 상태 읽기는 읽기 전용이다. 화면 안쪽·주소·게시 동작은 바뀌지 않는다.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -15,11 +16,11 @@ const publishedPage = { pageExperience: { publishedAt: '2026-11-20T00:00:00Z', d
 
 test('design status follows the screen: never published, differs from published, published', () => {
   const never = attendeeScreenStatuses({}, { pageExperience: { publishedAt: null, draftVersion: 1 } });
-  assert.deepEqual([never[0].label, never[0].tone, never[0].pending], ['디자인 · 게시 전 초안', 'wait', 1]);
+  assert.deepEqual([never[0].label, never[0].tone, never[0].pending], ['참가자 화면 · 게시 전 초안', 'wait', 1]);
   const differs = attendeeScreenStatuses({}, { pageExperience: { publishedAt: 'x', draftVersion: 4, publishedVersion: 3 } });
-  assert.equal(differs[0].label, '디자인 · 게시본과 다름');
+  assert.equal(differs[0].label, '참가자 화면 · 게시본과 다름');
   const same = attendeeScreenStatuses({}, publishedPage);
-  assert.deepEqual([same[0].label, same[0].tone, same[0].pending], ['디자인 · 게시됨', 'ok', 0]);
+  assert.deepEqual([same[0].label, same[0].tone, same[0].pending], ['참가자 화면 · 게시됨', 'ok', 0]);
 });
 
 // Reopened 2026-11-24 (H1): a notice that was never published is saved work (임시 저장), and one
@@ -37,18 +38,18 @@ test('content status counts only published items with an unpublished edit; 임�
     program: [{ id: 'p', title: '개회', date: '2027-01-16', start: '09:00', end: '10:00', place: '', description: '', published: true, draft: { title: '개회', date: '2027-01-16', start: '09:00', end: '10:00', place: '', description: '' } }],
   };
   const content = attendeeScreenStatuses({}, workspace)[1];
-  assert.deepEqual([content.label, content.tone, content.pending, content.drafts], ['공지·안내 · 게시 전 1건 · 임시 저장 1건', 'wait', 1, 1]);
+  assert.deepEqual([content.label, content.tone, content.pending, content.drafts], ['행사 안내 · 게시 전 1건 · 임시 저장 1건', 'wait', 1, 1]);
   assert.equal(isNeverPublished(workspace.notices[1]), true);
   assert.equal(isNeverPublished(workspace.notices[3]), false, 'a taken-down notice was published once');
   assert.equal(isNeverPublished(workspace.notices[0]), false);
   const onlyDrafts = attendeeScreenStatuses({}, { ...publishedPage, notices: [workspace.notices[1]], program: [] })[1];
-  assert.deepEqual([onlyDrafts.label, onlyDrafts.tone, onlyDrafts.pending], ['공지·안내 · 임시 저장 1건', 'neutral', 0]);
+  assert.deepEqual([onlyDrafts.label, onlyDrafts.tone, onlyDrafts.pending], ['행사 안내 · 임시 저장 1건', 'neutral', 0]);
   const takenDown = attendeeScreenStatuses({}, { ...publishedPage, notices: [workspace.notices[3]], program: [] })[1];
   assert.equal(takenDown.pending, 0, 'a deliberate 게시 내림 never waits');
   const clean = attendeeScreenStatuses({}, { ...publishedPage, notices: [workspace.notices[0]], program: [] })[1];
-  assert.deepEqual([clean.label, clean.tone], ['공지·안내 · 게시됨', 'ok']);
+  assert.deepEqual([clean.label, clean.tone], ['행사 안내 · 게시됨', 'ok']);
   const empty = attendeeScreenStatuses({}, { ...publishedPage, notices: [], program: [] })[1];
-  assert.deepEqual([empty.label, empty.tone, empty.pending], ['공지·안내 · 등록 없음', 'neutral', 0]);
+  assert.deepEqual([empty.label, empty.tone, empty.pending], ['행사 안내 · 등록 없음', 'neutral', 0]);
 });
 
 test('programs status appears only for events with a participation feature and never counts as pending', () => {
@@ -73,43 +74,59 @@ test('the one-click review targets the first tab with something waiting', () => 
   // Reopened 2026-11-22: tabCount is what the linked tab itself holds (count stays the hub-wide total).
   assert.deepEqual(firstPendingTab(waiting), { tab: 'design', count: 2, tabCount: 1 });
   const onlyContent = attendeeScreenStatuses({}, { ...publishedPage, notices: [edited], program: [] });
-  // source: the 공지·안내 sub-tab that holds it (the hub links straight to it).
+  // source: the 행사 안내 sub-tab that holds it (the hub links straight to it).
   assert.deepEqual(firstPendingTab(onlyContent), { tab: 'content', count: 1, tabCount: 1, source: 'notice' });
   assert.equal(firstPendingTab(attendeeScreenStatuses({}, publishedPage)), null);
 });
 
-test('the hub frames the three existing screens without touching them', () => {
+test('the three screens are plain rail pages that share one provider; the tab row is gone', () => {
   for (const [dir, tab, workspace] of [['page', 'design', 'ThemeWorkspace'], ['content', 'content', 'ContentWorkspace'], ['programs', 'programs', 'ProgramsWorkspace']]) {
     const page = web(`app/console/events/[id]/${dir}/page.tsx`);
-    // Reopened 2026-11-21: the hub moved from above the screen to under its
-    // title, handed to the workspace as `afterHeader`; the workspace only
-    // forwards it to ConsolePage.
-    assert.match(page, new RegExp(`afterHeader=\\{<AttendeeScreenHub eventId=\\{id\\} active="${tab}" />\\}`), `${dir} hands the hub to its workspace under the title`);
+    // Reopened 2026-12-01: no tab row under the title, so no screen hands anything to `afterHeader`.
+    assert.doesNotMatch(page, /AttendeeScreenHub\b(?!["'])|afterHeader/, `${dir} no longer renders the hub tab row`);
+    assert.match(page, /import \{ AttendeeScreenProvider \} from "\.\.\/AttendeeScreenHub";/, `${dir} still shares the provider`);
     assert.match(page, new RegExp(`<${workspace} `), `${dir} keeps its own workspace`);
     const source = web(`app/console/events/[id]/${dir}/${workspace}.tsx`);
-    assert.match(source, /afterHeader\?: ReactNode/, `${workspace} accepts afterHeader`);
-    assert.doesNotMatch(source, /<ConsolePage(?![^>]*afterHeader=\{afterHeader\})[^>]*eventId=\{eventId\}/, `${workspace} forwards afterHeader to every ConsolePage`);
+    assert.doesNotMatch(source, /afterHeader|hubStyles/, `${workspace} has no tab row slot`);
   }
-  const frame = web('app/console/console-ui/ConsolePage.tsx');
-  assert.match(frame, /\{afterHeader \?\? null\}/, 'the frame renders afterHeader right below the header');
   const hub = web('app/console/events/[id]/AttendeeScreenHub.tsx');
+  assert.doesNotMatch(hub, /export default function AttendeeScreenHub|data-attendee-screen-hub|aria-current=\{tab === active/, 'the tab row component is gone');
   // Read-only: the hub reads bootstrap and links; it never sends a command.
   assert.match(hub, /\/bootstrap/);
   assert.doesNotMatch(hub, /\/commands|method: "(POST|PUT|PATCH|DELETE)"/u);
   // Plain same-tab links keep the console draft guard in charge of unsaved screens.
   assert.match(hub, /import Link from "next\/link"/);
-  assert.match(hub, /aria-current=\{tab === active \? "page" : undefined\}/);
+  // The popover names the screens as the rail does and links to each one's own route.
+  assert.match(hub, /\{ tab: "design", label: "참가자 화면", pageId: "attendeePage" \}/);
+  assert.match(hub, /\{ tab: "content", label: "행사 안내", pageId: "content" \}/);
+  assert.match(hub, /\{ tab: "programs", label: "참여 이벤트", pageId: "programs" \}/);
+  assert.match(hub, /aria-label="화면별 게시 상태"/);
 });
 
-test('the rail shows one 참가자 화면 item; routes and page metadata stay', () => {
-  const nav = web('app/console/console-navigation.ts');
-  assert.match(nav, /attendeePage: \{ label: "참가자 페이지"/u, 'page metadata is unchanged');
-  assert.match(nav, /content: \{ label: "공지·안내"/u);
-  assert.match(nav, /programs: \{ label: "참여 이벤트"/u);
-  assert.match(nav, /RAIL_LABELS[^=]*= \{ attendeePage: "참가자 화면" \}/u);
-  assert.match(nav, /if \(pageId === "content" \|\| pageId === "programs"\) return "attendeePage";/u);
-  assert.match(nav, /return `\$\{base\}\/programs`/u);
-  assert.match(nav, /return `\$\{base\}\/content`/u);
+test('the rail lists 행사 안내, 참여 이벤트 and 참가자 화면 as three items; 행사 설정 is pinned below the groups', () => {
+  const nav = require('../apps/web/app/console/console-navigation.ts');
+  const source = web('app/console/console-navigation.ts');
+  assert.match(source, /attendeePage: \{ label: "참가자 페이지", title: "참가자 화면"/u, 'page metadata is unchanged');
+  assert.match(source, /content: \{ label: "행사 안내", title: "행사 안내"/u);
+  assert.match(source, /programs: \{ label: "참여 이벤트"/u);
+  assert.deepEqual(nav.EVENT_HUBS.find((hub) => hub.id === 'prepare').pageIds, ['content', 'programs', 'attendeePage']);
+  assert.deepEqual(['content', 'programs', 'attendeePage'].map(nav.railLabel), ['행사 안내', '참여 이벤트', '참가자 화면']);
+  assert.deepEqual([...nav.EVENT_PINNED_PAGE_IDS], ['settings']);
+  assert.equal(nav.EVENT_HUBS.some((hub) => hub.pageIds.includes('settings')), false, '행사 설정 is in no group');
+  assert.deepEqual([...nav.RAIL_HIDDEN_PAGE_IDS], ['analysis'], 'content and programs are no longer rail-hidden');
+  // Each page lights its own rail item.
+  for (const pageId of ['content', 'programs', 'attendeePage', 'settings']) assert.equal(nav.railPageFor(pageId), pageId);
+  assert.equal(nav.railPageFor('analysis'), 'reports');
+  assert.equal(nav.consolePageHref('content', 'e1'), '/console/events/e1/content');
+  assert.equal(nav.consolePageHref('programs', 'e1'), '/console/events/e1/programs');
+  assert.equal(nav.consolePageHref('attendeePage', 'e1'), '/console/events/e1/page');
+  // Search still finds the three pages and the pinned row by their old words.
+  for (const [query, pageId] of [['공지', 'content'], ['공지·안내', 'content'], ['일정', 'content'], ['장소', 'content'], ['퀴즈', 'programs'], ['참가자 화면', 'attendeePage'], ['참가자 화면', 'content'], ['설정', 'settings']]) {
+    assert.equal(nav.matchesEventMenu(pageId, nav.consoleHubForPage(pageId)?.label ?? '', query), true, `${query} finds ${pageId}`);
+  }
+  assert.deepEqual(nav.eventMenuShortcuts('attendeePage', 'e1', '공지'), [], 'no shortcut detour: 행사 안내 is a rail page now');
+  assert.match(source, /return `\$\{base\}\/programs`/u);
+  assert.match(source, /return `\$\{base\}\/content`/u);
 });
 
 test('reopened 2026-11-24: the review link works on the screen that is already open, and says where the waiting items are', () => {
@@ -148,12 +165,13 @@ test('reopened 2026-12-01: publish state is one chip beside the title and one �
   assert.match(hub, /"게시됨"/);
   assert.match(css, /\.statusChip\s*\{[^}]*min-height:\s*44px/s, 'the chip is a 44px target');
   assert.match(css, /\.popoverLink\s*\{[^}]*min-height:\s*44px/s);
-  // The review button: same on every tab, never publishes by itself, only the design tab owns the orange.
+  // The review button: same on every screen, never publishes by itself, only the design tab owns the orange.
   assert.match(hub, /export function AttendeeScreenReview\(\{ own, primary = false \}/);
   assert.match(hub, /const variant = primary \? "primary" : "ghost";/);
   assert.doesNotMatch(hub, /\/commands|method: "(POST|PUT|PATCH|DELETE)"/u, 'read-only: no command from the hub');
-  // Tabs keep a count badge only.
-  assert.match(hub, /className=\{styles\.count\} role="img" aria-label=\{`게시 전 \$\{waiting\}건`\}/);
+  // The tab row and its count badge are gone; the chip alone says how many wait.
+  assert.doesNotMatch(css, /\.tabs?\b|\.count\b/u);
+  assert.doesNotMatch(hub, /styles\.count|styles\.tabs?\b/u);
   // Every workspace shows the chip beside the title and the review in its header; the provider wraps each screen.
   for (const [dir, tab, workspace, primary] of [['page', 'design', 'ThemeWorkspace', true], ['content', 'content', 'ContentWorkspace', false], ['programs', 'programs', 'ProgramsWorkspace', false]]) {
     const page = web(`app/console/events/[id]/${dir}/page.tsx`);
@@ -260,11 +278,11 @@ test('reopened 2026-11-24: the editor says what is true about reaching attendees
   assert.match(content, /setTab\(next\);\s*setPreviewScreen\(next\);\s*\/\/ A success banner[^\n]*\n\s*setNotice\(null\);/);
 });
 
-test('reopened 2026-11-24: hub frame keeps tab rows still; day labels are M월 D일 (요일)', () => {
+test('reopened 2026-12-01: no tab row left to keep still, so the shared header frame is gone; day labels are M월 D일 (요일)', () => {
   const css = web('app/console/events/[id]/attendee-screen-hub.module.css');
-  assert.match(css, /\.frame > header\s*\{[^}]*min-height/s);
+  assert.doesNotMatch(css, /\.frame\b/);
   for (const file of ['page/ThemeWorkspace.tsx', 'content/ContentWorkspace.tsx', 'programs/ProgramsWorkspace.tsx']) {
-    assert.match(web(`app/console/events/[id]/${file}`), /className=\{hubStyles\.frame\}/, `${file} uses the shared header frame`);
+    assert.doesNotMatch(web(`app/console/events/[id]/${file}`), /hubStyles\.frame/, `${file} no longer uses the header frame`);
   }
   const { formatDay, formatDayTime } = require('../apps/web/lib/screen-hub-date.ts');
   const now = new Date(2026, 10, 24, 12);

@@ -3,7 +3,7 @@
 import ValidatedForm from "../../../../ui/ValidatedForm";
 import ProductButton from "../../../../ui/ProductButton";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import ProductLink from "../../../../ui/ProductLink";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
@@ -25,7 +25,6 @@ import CountTabs from "../../../console-ui/CountTabs";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import styles from "./content.module.css";
-import hubStyles from "../attendee-screen-hub.module.css";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsContentCommand, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
@@ -430,7 +429,7 @@ class CommandFailure extends Error {
   }
 }
 
-export default function ContentWorkspace({ eventId, afterHeader }: { eventId: string; afterHeader?: ReactNode }) {
+export default function ContentWorkspace({ eventId }: { eventId: string }) {
   const router = useRouter();
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
   const [notice, setNotice] = useState<string | null>(null);
@@ -1569,7 +1568,7 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="content" eventId={eventId} afterHeader={afterHeader}>
+      <ConsolePage pageId="content" eventId={eventId}>
         <ConsoleStatePanel
           kind="loading" shape="split"
           message="콘텐츠 정보를 불러오고 있습니다."
@@ -1579,7 +1578,7 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="content" eventId={eventId} afterHeader={afterHeader}>
+      <ConsolePage pageId="content" eventId={eventId}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
         <ConsoleStatePanel
           kind="failed"
@@ -1711,7 +1710,7 @@ export default function ContentWorkspace({ eventId, afterHeader }: { eventId: st
   return (
     <ConsolePage
       pageId="content"
-      eventId={eventId} afterHeader={afterHeader} className={hubStyles.frame}
+      eventId={eventId}
       eventName={state.eventName}
       meta={formatConsoleEventMeta(state.eventMeta)}
       titleAddon={<AttendeeScreenStatus />}

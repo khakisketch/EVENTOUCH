@@ -18,12 +18,14 @@ import ConsoleStatePanel, { type ConsoleStateReason } from "../../console-ui/Con
 import ConsoleAvatar from "../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../console-ui/ConsoleEmptyState";
 import ListRow from "../../console-ui/ListRow";
-import StatusPill, { type StatusPillTone } from "../../console-ui/StatusPill";
+import StatusPill from "../../console-ui/StatusPill";
+import { IntakeMenu, StageMenu } from "../../console-ui/StageIntakeMenus";
 import { PlusIcon, RefreshIcon } from "../../console-ui/ConsoleIcons";
 import { eventCloseHref, readCloseSnapshot } from "../../console-event-close";
 import styles from "./event-overview.module.css";
 import board from "./event-overview-board.module.css";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../lib/console-api";
+import { canWriteEvent } from "../../../../lib/event-capabilities";
 import { hasValidScheduledInstant, messageNeedsAttention } from "../../../../lib/message-attention";
 import { attendanceNeedsReview, attendanceNotEntered } from "../../../../lib/attendance-state.cjs";
 import { cancellationNeedsReview } from "../../../../lib/cancellation-state.cjs";
@@ -105,6 +107,13 @@ type Overview = {
   participation: ParticipationSnapshot;
   updatedAt: string;
   canManageEvent: boolean;
+  // The stage and intake menus follow the same write grants 행사 설정 and the roster use (event.stage = settings,
+  // form.publish = participants); canManageEvent above only says the viewer is an operator.
+  canChangeStage: boolean;
+  canChangeIntake: boolean;
+  // Archive preconditions for the stage menu, read from the same snapshot 행사 설정 uses.
+  openModuleCount: number;
+  archiveDataUnavailable: boolean;
   messageAttention: number;
   messageAttentionBase: number;
   messageDueAt: number[];
@@ -319,16 +328,6 @@ function runbookCues(programs: ScheduledProgram[], eventDate: string, now: Date)
     });
 }
 
-/** Stage pill colour: live reads as the brand, ended as ink, planning as info. */
-function stageTone(stage: string): StatusPillTone {
-  switch (stage) {
-    case "LIVE": return "live";
-    case "READY": return "info";
-    case "ENDED": return "ink";
-    default: return "neutral";
-  }
-}
-
 function getReportStatus(overview: Overview): string {
   if (overview.reportCount === 0) return "미작성";
   if (overview.publishedReportCount > 0 && overview.draftReportCount > 0) {
@@ -377,6 +376,8 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const [state, setState] = useState<OverviewState>({ kind: "loading" });
   const [reloadRequest, setReloadRequest] = useState({ sequence: 0, automatic: false });
   const lastFullRead = useRef<{ eventId: string; version: string | null; at: number } | null>(null);
+  // The signed-in actor (role and id), read once per page like 행사 설정 reads it; unknown stays fail-closed.
+  const actorRef = useRef<{ role: string; userId: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const lastShellAttention = useRef<{ eventId: string; count: number; due: number } | null>(null);
@@ -434,10 +435,17 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         const version = reloadRequest.automatic && previous?.eventId === eventId
           && performance.now() - previous.at < LIVE_FULL_READ_INTERVAL_MS ? previous.version : null;
         const endpoint = `/api/events/${encodeURIComponent(eventId)}/bootstrap`;
-        const res = await consoleFetch(version ? `${endpoint}?ifVersion=${encodeURIComponent(version)}&messageRecipientReview=1` : `${endpoint}?messageRecipientReview=1`, {
-          cache: "no-store", signal: controller.signal,
-        });
+        const [res, meRes] = await Promise.all([
+          consoleFetch(version ? `${endpoint}?ifVersion=${encodeURIComponent(version)}&messageRecipientReview=1` : `${endpoint}?messageRecipientReview=1`, {
+            cache: "no-store", signal: controller.signal,
+          }),
+          actorRef.current ? Promise.resolve(null) : consoleFetch("/api/auth/me", { cache: "no-store", signal: controller.signal }).catch(() => null),
+        ]);
         if (cancelled) return;
+        if (meRes?.ok) {
+          const me = asRecord(asRecord(await meRes.json().catch(() => null))?.user);
+          if (me && typeof me.id === "string" && typeof me.role === "string") actorRef.current = { role: me.role, userId: me.id };
+        }
         if (res.status === 401) {
           router.push(
             loginHrefForLocation(window.location.pathname, window.location.search)
@@ -456,6 +464,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             events?: unknown;
             clients?: unknown;
             accounts?: unknown;
+            memberships?: unknown;
             integrations?: unknown;
             messageSchedule?: unknown;
             messageReadObservedAt?: unknown;
@@ -501,13 +510,22 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         const canManageEvent = accounts.some((account) =>
           ["AGENCY", "MANAGER"].includes(text(account.role))
         );
+        const capabilities = {
+          role: actorRef.current?.role ?? "",
+          userId: actorRef.current?.userId ?? "",
+          memberships: records(bootstrap.memberships).flatMap((item) =>
+            typeof item.accountId === "string" && typeof item.eventId === "string"
+              ? [{ accountId: item.accountId, eventId: item.eventId, write: item.write }] : []),
+          eventId,
+        };
+        const closeSnapshot = readCloseSnapshot(event, workspace);
         const clients = records(bootstrap.clients);
         const client = clients.find((item) => item.id === event.clientId);
         const sourceAvailability = asRecord(workspace.reportSourceAvailability);
         const completeRecords = (value: unknown) => Array.isArray(value) && records(value).length === value.length;
         const participantsAvailable = (canManageEvent ? sourceAvailability?.participants === true : workspace.participantsAvailable === true) && completeRecords(workspace.participants);
         const checksAvailable = (canManageEvent ? sourceAvailability?.checks === true : workspace.checksAvailable === true) && completeRecords(workspace.checks);
-        const modulesAvailable = readCloseSnapshot(event, workspace).modulesAvailable;
+        const modulesAvailable = closeSnapshot.modulesAvailable;
         const participantRows = records(workspace.participants).filter(
           (person) => String(person.status || "").toUpperCase() !== "CANCELLED"
         );
@@ -695,6 +713,10 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             participation: participationSnapshot(workspace, Array.isArray(event.features) ? event.features.filter((feature): feature is string => typeof feature === "string") : []),
             updatedAt: now.toISOString(),
             canManageEvent,
+            canChangeStage: canWriteEvent(capabilities, "event.stage"),
+            canChangeIntake: canWriteEvent(capabilities, "form.publish"),
+            openModuleCount: closeSnapshot.openModules.length,
+            archiveDataUnavailable: !closeSnapshot.archiveAvailable,
             messageAttention,
             messageAttentionBase,
             messageDueAt,
@@ -844,20 +866,16 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   // still private, and an ended event cannot receive them either. Distinguish
   // the saved intake setting from what an attendee can actually do.
   const publicIntakeOpen = ["READY", "LIVE"].includes(currentStage) && overview.registrationOpen;
-  const intakeBadgeText = publicIntakeOpen
-    ? "접수 중"
-    : currentStage === "DRAFT"
-      ? "접수 공개 전"
-      : finished
-        ? "접수 종료"
-        : stageKnown ? "접수 닫힘" : "접수 상태 확인 필요";
-
+  // Reopened 2026-12-01 (owner: 단계 상태 줄이 메뉴가 되는 것도 괜찮다): the stage pill and the intake state are
+  // small menus for managers (plain pill and text for everyone else and for archived events). The menus state the
+  // next move and lead to the confirmed step in 행사 설정; D-day stays plain text.
   const stageBadges = (
         <>
-          <StatusPill tone={stageTone(currentStage)} dot={live}>{stageText}</StatusPill>
-          <span className={`${styles.intakeBadge} ${publicIntakeOpen ? styles.intakeOpen : styles.intakeClosed}`}>
-            {intakeBadgeText}
-          </span>
+          <StageMenu stage={currentStage} base={base} openEntryDeskCount={overview.openEntryDeskCount}
+            registrationOpen={overview.registrationOpen} openModules={overview.openModuleCount}
+            archiveDataUnavailable={overview.archiveDataUnavailable} canChange={overview.canChangeStage} />
+          <IntakeMenu stage={currentStage} base={base} registrationOpen={overview.registrationOpen}
+            publishedVersion={overview.formVersion} canChange={overview.canChangeIntake} canChangeStage={overview.canChangeStage} />
           {dDay && (dDay !== "D-day" || live) && !finished ? (
             <span className={styles.dDay} title="일정 표시이며 단계는 자동 변경되지 않습니다.">
               {dDay === "D-day" ? "오늘" : dDay}
@@ -1196,7 +1214,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
 
   return (
     <ConsolePage pageId="overview" eventId={eventId} eventName={overview.name || "이름 없는 행사"}
-      meta={eventMeta} badges={stageBadges} headerActions={headerActions} phoneHeaderOnly={live}
+      meta={eventMeta} badges={stageBadges} headerActions={headerActions}
       feedback={(overview.participantsAvailable && overview.cancellationReview > 0) || !overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable ? <>
         {overview.canManageEvent && (!overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable) ? <ConsoleFeedback kind="warning">{[!overview.participantsAvailable ? "참가자" : "", !overview.checksAvailable ? "출입 기록" : "", !overview.modulesAvailable ? "참여 이벤트" : ""].filter(Boolean).join(" · ")} 자료를 확인할 수 없어 일부 현황을 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
         {overview.participantsAvailable && overview.cancellationReview > 0 ? <ConsoleFeedback kind="warning">취소 기록과 신청 상태가 다른 {overview.cancellationReview}명이 등록 집계에 포함돼 있습니다. 참가 여부를 확인해야 하며 승인 상태·입장 집계에도 반영될 수 있습니다. {finished ? "종료 이후에는 참가자 상태를 변경할 수 없습니다. " : ""}<Link href={`${base}/participants?ticket=review`}>티켓 확인 필요 명단 보기</Link></ConsoleFeedback> : null}

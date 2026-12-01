@@ -21,10 +21,10 @@ import ConsoleSection from "../../../console-ui/ConsoleSection";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import StageTransitionConfirmation from "../../../console-ui/StageTransitionConfirmation";
 import StatusPill from "../../../console-ui/StatusPill";
-import SettingsToc from "./SettingsToc";
 import styles from "./settings.module.css";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
+import { stageTransitionGuard } from "../../../console-ui/stage-guards";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsSettingsCommand, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
@@ -37,18 +37,20 @@ import { parsePublishedRegisterFields, type PublishedField } from "../../../../e
 
 // Mirrors server/commands/preparation.js FEATURES. A toggle that the server
 // does not accept would fail on save, so the list is deliberate.
-const FEATURES: Array<{ id: string; label: string }> = [
-  { id: "poll", label: "투표" },
-  { id: "quiz", label: "퀴즈" },
-  { id: "qa", label: "Q&A" },
-  { id: "draw", label: "추첨" },
-  { id: "survey", label: "만족도" },
-  { id: "stamp", label: "스탬프(부스)" },
-  { id: "photo", label: "사진" },
-  { id: "board", label: "게시판" },
-  { id: "venue", label: "장소 안내" },
-  { id: "screen", label: "행사장 출력" },
-  { id: "reward", label: "경품" },
+// Each hint is one plain line on what the feature adds to the console menu or the attendee app while it is on; the
+// wording follows the real menu names (참여 이벤트, 추첨·투표, 경품 지급, 행사 안내) and the 참여하기 / 오시는 길 parts of the attendee app.
+const FEATURES: Array<{ id: string; label: string; hint: string }> = [
+  { id: "poll", label: "투표", hint: "투표를 만들 수 있고, 참가자는 참여하기에서 투표해요. 추첨·투표 메뉴도 열려요." },
+  { id: "quiz", label: "퀴즈", hint: "퀴즈를 만들 수 있고, 참가자는 참여하기에서 풀어요." },
+  { id: "qa", label: "Q&A", hint: "참가자 질문을 받아 승인한 뒤 답변하는 Q&A를 만들 수 있어요." },
+  { id: "draw", label: "추첨", hint: "룰렛·럭키번호·무대 추첨을 만들 수 있고, 추첨·투표 메뉴가 열려요." },
+  { id: "survey", label: "만족도", hint: "만족도 설문을 만들 수 있고, 응답은 결과 보고서에 반영돼요." },
+  { id: "stamp", label: "스탬프(부스)", hint: "부스 방문 스탬프를 쓸 수 있고, 부스 인증은 출입 관리에서 설정해요." },
+  { id: "photo", label: "사진", hint: "참가자가 올린 사진을 받아 승인하고 참가자 화면에 보여 줘요." },
+  { id: "board", label: "게시판", hint: "응원·후기 글을 받고 공개할 글을 골라요." },
+  { id: "venue", label: "장소 안내", hint: "행사 안내에서 장소를 입력할 수 있고, 참가자 화면에 오시는 길이 나와요." },
+  { id: "screen", label: "행사장 출력", hint: "행사장 큰 화면에 안내를 띄워요. 끄면 열린 화면도 멈춰요." },
+  { id: "reward", label: "경품", hint: "경품 지급 메뉴가 열리고, 당첨 결과에 경품을 연결할 수 있어요." },
 ];
 
 // Payment is deliberately absent: this product is an event-agency console and
@@ -109,9 +111,6 @@ type Ready = {
   // 새 API를 쓰지 않는다. 편집은 신청 항목 페이지가 맡는다.
   fields: Array<{ label: string; required: boolean; type: string }>;
   publishedFields: PublishedField[] | null;
-  pageDraftVersion: number;
-  pagePublishedVersion: number;
-  pagePublishedAt: string;
 };
 type State = { kind: "loading" } | { kind: "failed"; message: string; reason?: ConsoleStateReason } | Ready;
 type LatestIntake = {
@@ -237,16 +236,6 @@ function finiteNumber(value: unknown): boolean {
   return (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) && Number.isFinite(Number(value));
 }
 
-function formatPublishedAt(value: string): string {
-  if (!value) return "";
-  const time = Date.parse(value);
-  if (!Number.isFinite(time)) return value.slice(0, 10);
-  return new Intl.DateTimeFormat("ko-KR", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(time));
-}
-
 function formatClockNow(): string {
   return new Intl.DateTimeFormat("ko-KR", {
     hour: "2-digit",
@@ -263,7 +252,7 @@ function normalizeContact(value: string): string {
   return value.replace(/\s+/g, " ").trim().slice(0, CONTACT_MAX);
 }
 const SETTINGS_COMMAND_LABEL: Record<string, string> = {
-  "event.update": "기본 정보 저장", "event.basics.save": "기본 정보 저장", "event.features": "운영 기능 저장", "form.publish": "양식 게시",
+  "event.update": "기본 정보 저장", "event.basics.save": "기본 정보 저장", "event.features": "사용 기능 저장", "form.publish": "양식 게시",
   "form.close": "접수 닫기", "event.stage": "행사 단계 전환", "contact.save": "참가자 문의처 저장",
 };
 type SettingsAttempt = {
@@ -305,7 +294,7 @@ type SectionStatus = {
 };
 
 // Reopened 2026-11-20: the footer shows the most recent section result. Comparing only the minute-resolution clock
-// let an earlier 운영 기능 저장 outrank a 기본 정보 저장 made seconds later (its drawer closes, so the footer is the only
+// let an earlier 사용 기능 저장 outrank a 기본 정보 저장 made seconds later (its drawer closes, so the footer is the only
 // place that confirms it). Every status takes the next order number instead.
 let sectionStatusOrder = 0;
 function stampNow(): Pick<SectionStatus, "at" | "order"> {
@@ -316,10 +305,10 @@ function stampNow(): Pick<SectionStatus, "at" | "order"> {
 const SETTINGS_SECTION_LABEL: Record<SettingsSectionId, string> = {
   basics: "기본 정보",
   intake: "참가 접수",
-  features: "운영 기능",
+  features: "사용 기능",
 };
 
-// 한 장의 작업 판. 탭은 없애고 네 구역(기본 정보·참가 접수·운영 기능·진행
+// 한 장의 작업 판. 탭은 없애고 네 구역(기본 정보·참가 접수·사용 기능·진행
 // 단계)이 세로로 이어진다. 기본 정보만 드로어에서 고친다. 앵커
 // id(settings-*)는 기존 딥링크와 closeStep 복귀 흐름이 그대로 쓰므로 바꾸지
 // 않는다: #settings-basics는 드로어를 열고, 나머지는 해당 구역으로 스크롤한다.
@@ -406,6 +395,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // open을 계산하면 (a) React는 값이 바뀔 때만 DOM에 쓰므로 상태가 어긋나고 (b) 접수를
   // 닫는 순간 자동으로 접혀 포커스와 결과 줄이 사라진다. 명령하는 순간을 정해 두는 편이 낫다.
   const workFoldRef = useRef<HTMLDetailsElement | null>(null);
+  // 행사 단계 줄은 닫아 두고, 해시(#settings-stage)나 마감 흐름(closeStep)으로 왔을 때만 열린 채 시작한다.
+  const stageFoldRef = useRef<HTMLDetailsElement | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showTicketReview, setShowTicketReview] = useState(false);
   const [showScheduleReview, setShowScheduleReview] = useState(false);
@@ -428,6 +419,13 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     // registrationOpen은 일부러 의존성에서 뺀다: 접수를 닫는 순간 판이 접히면 안 된다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, state.kind, state.kind === "ready" ? state.stage : null]);
+
+  // 한 번만 정한다(단계가 바뀌어도 방금 연 줄과 그 결과 줄이 접히면 안 된다).
+  useLayoutEffect(() => {
+    const stageFold = stageFoldRef.current;
+    if (!stageFold || state.kind !== "ready") return;
+    stageFold.open = window.location.hash === `#${SECTION_ANCHORS.stage}` || new URLSearchParams(window.location.search).has("closeStep");
+  }, [eventId, state.kind]);
 
   const scrollToSection = useCallback((section: SettingsAnchorId) => {
     if (section === "basics") { setBasicsOpen(true); return; }
@@ -630,7 +628,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
               // 신청 항목 미리보기용. 편집은 신청 항목 페이지가 맡는다.
               fields?: unknown;
               publishedFields?: unknown;
-              pageExperience?: unknown;
               desks?: unknown;
               modules?: unknown;
             }>;
@@ -668,7 +665,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           return;
         }
         if (!Array.isArray(event.features) || event.features.some((feature) => typeof feature !== "string")) {
-          loadFailed("운영 기능을 확인하지 못했습니다. 연결을 확인한 뒤 다시 시도하세요.");
+          loadFailed("사용 기능을 확인하지 못했습니다. 연결을 확인한 뒤 다시 시도하세요.");
           return;
         }
         const clients = (dirClients.length ? dirClients : Array.isArray(bootstrap.clients)
@@ -693,9 +690,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         const modules = Array.isArray(workspace.modules) ? workspace.modules : [];
         const openEntryDeskCount = desks.filter((item) => record(item)?.open !== false && text(record(item)?.action).toUpperCase() === "IN").length;
         const openModules = modules.filter((item) => text(record(item)?.status).toUpperCase() === "OPEN").length;
-        const pageExperience = typeof workspace.pageExperience === "object" && workspace.pageExperience !== null
-          ? (workspace.pageExperience as Record<string, unknown>)
-          : {};
         const newBasics: Basics = {
           name: text(event.name),
           slug: text(event.slug),
@@ -715,12 +709,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           : [];
         const newConsentText = text(workspace.consentText);
         const newParticipantContact = participantContactOf(workspace);
-        const pageDraftVersion = Number.isSafeInteger(pageExperience.draftVersion)
-          ? Number(pageExperience.draftVersion)
-          : 0;
-        const pagePublishedVersion = Number.isSafeInteger(pageExperience.publishedVersion)
-          ? Number(pageExperience.publishedVersion)
-          : 0;
         const live = liveRef.current;
         const previous = live.state.kind === "ready" ? live.state : null;
         const settledSection = settledSectionRef.current;
@@ -769,9 +757,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           consentVersion: preserveIntake && previous ? previous.consentVersion : Number(workspace.consentVersion) || 1,
           fields: preserveIntake && previous ? previous.fields : loadedFields,
           publishedFields: parsePublishedRegisterFields(workspace.publishedFields, "workspace"),
-          pageDraftVersion,
-          pagePublishedVersion,
-          pagePublishedAt: text(pageExperience.publishedAt),
         });
         // Preserve independent dirty sections: a local form that differs from
         // its previous server baseline keeps the operator's edits; a clean
@@ -1410,13 +1395,20 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         : "단계 정보가 확인되지 않아 전환할 수 없습니다.";
   const archiveDataUnavailable = nextStage === "ARCHIVED" && (!state.closeSnapshot.archiveAvailable || archiveRecheckRequired);
   const archiveUnavailableNames = [!state.closeSnapshot.participantsAvailable ? "참가자" : "", !state.closeSnapshot.registrationAvailable ? "접수" : "", !state.closeSnapshot.modulesAvailable ? "참여 이벤트" : ""].filter(Boolean).join(" · ") || "보관 전제";
-  const stagePrecondition = nextStage === "LIVE" && state.openEntryDeskCount === 0
+  const stageGuardCode = stageTransitionGuard({
+    next: nextStage,
+    openEntryDeskCount: state.openEntryDeskCount,
+    archiveDataUnavailable,
+    registrationOpen: state.registrationOpen,
+    openModules: state.openModules,
+  });
+  const stagePrecondition = stageGuardCode === "NO_ENTRY_DESK"
     ? "진행 중으로 바꾸려면 입장 데스크를 하나 이상 가동하세요."
-    : archiveDataUnavailable
+    : stageGuardCode === "ARCHIVE_DATA_UNAVAILABLE"
       ? `${archiveUnavailableNames} 상태를 확인할 수 없어 보관할 수 없습니다. 다시 확인해도 계속되면 조직 관리자에게 문의하세요.`
-    : nextStage === "ARCHIVED" && (state.registrationOpen || state.openModules > 0)
-      ? "보관하려면 접수를 닫고 진행 중인 참여 이벤트를 모두 닫아야 합니다."
-      : null;
+      : stageGuardCode === "ARCHIVE_OPEN_WORK"
+        ? "보관하려면 접수를 닫고 진행 중인 참여 이벤트를 모두 닫아야 합니다."
+        : null;
   // A known-failing transition is blocked before confirmation instead of
   // sent to the server for a predictable rejection. Server rules stay
   // authoritative; this only avoids the wasted round trip.
@@ -1573,13 +1565,12 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       ? { kind: "success" as const, message: notice }
       : latestSectionStatus;
 
-  // 운영 기능 summary for the TOC tiles and the group headers (2026-11-21): only features the
+  // 사용 기능 summary for the TOC tiles and the group headers (2026-11-21): only features the
   // screen can switch count; an unknown stored feature never shows up as "켜짐".
   const switchableFeatureIds = FEATURE_GROUPS.flatMap((group) => group.ids);
   const featureTotal = switchableFeatureIds.length;
   const featureOnCount = switchableFeatureIds.filter((id) => (features ?? state.features).includes(id)).length;
   const featureChangeCount = switchableFeatureIds.filter((id) => (features ?? state.features).includes(id) !== state.features.includes(id)).length;
-  const recoveryGap = isRecoveryBlocked(verificationMode) && !state.recoveryContact;
 
   return (
     <ConsolePage
@@ -1600,7 +1591,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           {showTicketReview ? <p><ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/participants?ticket=review`}>티켓 확인이 필요한 참가자 보기</ProductLink></p> : null}
           {intakeConflict ? <ConsoleFeedback kind="warning">참가 접수 설정이 변경되어 최신 내용을 확인해야 합니다. 아래 참가 접수 구역에서 작성 중인 안내를 확인하세요.</ConsoleFeedback> : null}
           {basicsConflict ? <ConsoleFeedback kind="warning">기본 정보가 변경되어 최신 내용을 확인해야 합니다. 기본 정보 드로어를 열어 작성 중인 내용을 확인하세요.</ConsoleFeedback> : null}
-          {featuresConflict ? <ConsoleFeedback kind="warning">운영 기능이 변경되어 최신 내용을 확인해야 합니다. 아래 운영 기능 구역에서 선택 중인 기능을 확인하세요.</ConsoleFeedback> : null}
+          {featuresConflict ? <ConsoleFeedback kind="warning">사용 기능이 변경되어 최신 내용을 확인해야 합니다. 아래 사용 기능 구역에서 선택 중인 기능을 확인하세요.</ConsoleFeedback> : null}
           {refreshingAfterWrite ? <ConsoleFeedback kind="info">최신 행사 설정을 불러오고 있습니다.</ConsoleFeedback> : null}
         </>
       )}
@@ -1643,12 +1634,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       </section> : null}
       {otherSettingsReceipt ? <ConsoleFeedback kind="warning">이전 행사 설정의 처리 결과를 화면 위에서 먼저 확인하세요. 서버 확인은 요청을 다시 보내지 않습니다.</ConsoleFeedback> : null}
       <div className={styles.layout}>
-      <SettingsToc items={[
-        { id: "basics", label: "기본 정보", hint: `정원 ${state.basics.capacity === "0" ? "제한 없음" : `${state.basics.capacity}명`}`, tone: "ok", dirty: Boolean(basicsDirty), onSelect: () => setBasicsOpen(true), disabled: archived || !canWriteSettings },
-        { id: "stage", label: "진행 단계", hint: stageText, tone: "ok", href: "#settings-stage" },
-        { id: "intake", label: "참가 접수", hint: intakeWaiting ? "양식 게시됨 · 접수 대기" : state.registrationOpen ? "접수 중" : "접수 닫힘", note: recoveryGap ? "확인할 안내 1건" : undefined, tone: recoveryGap ? "attention" : state.registrationOpen ? "ok" : "neutral", dirty: Boolean(intakeDirty || contactDirty), href: "#settings-intake" },
-        { id: "features", label: "운영 기능", hint: `${featureOnCount}개 켜짐`, note: `나머지 ${featureTotal - featureOnCount}개 꺼짐`, tone: "neutral", dirty: Boolean(featuresDirty), href: "#settings-features" },
-      ]} />
       <div className={styles.main}>
       {ended ? (
         // 끝난 행사에서 이 화면에 올 일은 보고서와 정산이다. 행사 카드·단계보다 먼저 둔다.
@@ -1658,7 +1643,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           <ProductLink variant="primary" href={`/console/events/${encodeURIComponent(eventId)}/reports`}>결과 보고서 만들기</ProductLink>
         </section>
       ) : null}
-      <section className={styles.eventCard} aria-label="행사 개요와 진행 단계">
+      <section className={styles.eventCard} aria-label="행사 개요">
         <div className={styles.eventTop} id="panel-settings-basics" data-settings-section="basics">
           <div className={styles.cal} aria-hidden="true">
             <small>{eventCalendar().month}</small>
@@ -1673,12 +1658,12 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
               {savedPolicyFlags().length ? ` · ${savedPolicyFlags().join(" · ")}` : ""}
             </p>
             {!state.venueName ? (
-              // 장소는 이 드로어가 아니라 공지·안내의 장소 안내에서 입력한다. 기능이
-              // 꺼져 있으면 그 화면에서 입력할 수 없으므로 이 자리에서 바로 켠다. 운영 기능
+              // 장소는 이 드로어가 아니라 행사 안내의 장소 안내에서 입력한다. 기능이
+              // 꺼져 있으면 그 화면에서 입력할 수 없으므로 이 자리에서 바로 켠다. 사용 기능
               // 저장과 같은 event.features 명령(예상 기능 목록·멱등 영수증 포함)을 그대로 쓴다.
               (features ?? state.features).includes("venue") ? (
                 <p className={styles.help}>
-                  장소가 아직 없습니다. 공지·안내의 장소 안내에서 입력하세요.{" "}
+                  장소가 아직 없습니다. 행사 안내의 장소 안내에서 입력하세요.{" "}
                   {canWriteEvent(capabilities, "venue.save")
                     ? <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/content#content-venue`}>장소 입력하기</ProductLink>
                     : null}
@@ -1691,14 +1676,14 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
                       type="button"
                       variant="ghost"
                       disabled={settingsLocked || Boolean(featuresConflict) || archived || featuresDirty}
-                      title={archived ? archivedReason : featuresDirty ? "운영 기능에 저장하지 않은 변경이 있습니다" : undefined}
+                      title={archived ? archivedReason : featuresDirty ? "사용 기능에 저장하지 않은 변경이 있습니다" : undefined}
                       aria-describedby={featuresDirty ? "settings-venue-off-dirty" : undefined}
                       onClick={() => void runCommand("event.features", { features: [...state.features, "venue"], expectedFeatures: state.features }, "장소 안내를 켰습니다. 이제 장소를 입력할 수 있습니다.", "features")}
                     >
                       {busy ? "처리 중…" : "장소 안내 켜기"}
                     </ProductButton>
-                  ) : "운영 기능은 설정 권한이 있는 운영자가 켤 수 있습니다."}
-                  {featuresDirty ? <span id="settings-venue-off-dirty"> 아래 운영 기능에 저장하지 않은 변경이 있습니다. 먼저 저장하거나 되돌려 주세요.</span> : null}
+                  ) : "사용 기능은 설정 권한이 있는 운영자가 켤 수 있습니다."}
+                  {featuresDirty ? <span id="settings-venue-off-dirty"> 아래 사용 기능에 저장하지 않은 변경이 있습니다. 먼저 저장하거나 되돌려 주세요.</span> : null}
                 </p>
               )
             ) : null}
@@ -1717,92 +1702,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
               <span role="status" className={styles.unsavedTag}>
                 <StatusPill tone="wait" size="sm" dot>저장 안 됨</StatusPill>
               </span>
-            ) : null}
-          </div>
-        </div>
-        <div
-          id="panel-settings-stage"
-          data-settings-section="stage"
-          className={`${styles.cardStage} ${highlight === "stage" ? styles.sectionFlash : ""}`}
-        >
-          <h2 id="settings-stage" className={styles.stageName}>
-            <span className={styles.stageDot} aria-hidden="true" />
-            {stageText}
-          </h2>
-          <p className={styles.stagePrompt}>{stagePrompt}</p>
-          <ol className={styles.stageTimeline} aria-label="전체 진행 단계">
-            {STAGE_ORDER.map((stage) => {
-              const isCurrent = stage === currentStage;
-              const isNext = stage === nextStage;
-              const isDone = stageIndex > STAGE_ORDER.indexOf(stage);
-              return (
-                <li
-                  key={stage}
-                  aria-current={isCurrent ? "step" : undefined}
-                  data-done={isDone ? "true" : undefined}
-                  className={`${styles.stageStep} ${isCurrent ? styles.stageStepCurrent : ""} ${isNext && !isCurrent ? styles.stageStepNext : ""}`}
-                >
-                  <span>{eventStageLabel(stage)}</span>
-                  {isCurrent ? (
-                    <span className={styles.stageStepMark}>현재</span>
-                  ) : isNext ? (
-                    <span className={styles.stageStepMark}>다음</span>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ol>
-          {stagePrecondition ? (
-            <div id="settings-stage-precondition" className={styles.stagePrecondition} role="note">
-              <span>{stagePrecondition}</span>
-              <span>
-              {archiveDataUnavailable ? (
-                <ProductButton type="button" className="button button-secondary" disabled={refreshingAfterWrite} onClick={() => { setStageError(null); setRefreshingAfterWrite(true); setReloadTick((tick) => tick + 1); }}>{refreshingAfterWrite ? "상태 확인 중" : "상태 다시 확인"}</ProductButton>
-              ) : nextStage === "LIVE" ? (
-                <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>입장 데스크 열기</ProductLink>
-              ) : (
-                <>
-                  <a className="button button-secondary" href="#settings-intake">접수 닫기</a>
-                  {" · "}
-                  <ProductLink className="button button-secondary" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>프로그램 닫기</ProductLink>
-                </>
-              )}
-              </span>
-            </div>
-          ) : null}
-          {stageError ? <ConsoleFeedback kind="error">{stageError}</ConsoleFeedback> : null}
-          {stageNotice ? <ConsoleFeedback kind="success">{stageNotice}</ConsoleFeedback> : null}
-          <div className={styles.stageActions}>
-            {!canWriteSettings ? (
-              <p className={styles.help}>행사 단계 변경 권한이 없습니다.</p>
-            ) : nextStage && !stageConfirm ? (
-              <ProductButton
-                type="button"
-                className="button button-secondary"
-                onClick={() => {
-                  setStageError(null);
-                  setStageNotice(null);
-                  setStageConfirm(true);
-                }}
-                disabled={settingsLocked || stageBlocked}
-                aria-describedby={stageBlocked ? "settings-stage-precondition" : undefined}
-              >
-                {eventStageLabel(nextStage)} 단계로 전환
-              </ProductButton>
-            ) : nextStage ? (
-              <StageTransitionConfirmation className={styles.stageConfirmation} label={eventStageLabel(nextStage)}
-                busy={stageBusy} disabled={settingsLocked || stageBlocked} cancelDisabled={settingsLocked}
-                retry={Boolean(stageCommandIdRef.current && stageError)}
-                describedBy={stageBlocked ? "settings-stage-precondition" : undefined}
-                onConfirm={() => void submitStageTransition()}
-                onCancel={() => { setStageConfirm(false); setStageError(null); }}>
-                {nextStage === "ENDED" ? (
-                  <p className={styles.help}>
-                    종료하면 참가자 변경이 막힙니다. 승인 대기 등 필요한 참가자 처리는 종료 전에 마치세요.
-                    결과 보고서는 생성 시점 값으로 고정됩니다. 종료 뒤 마감 집계를 생성·검토하고 확정(수정 잠금)할 수 있으며, 편집이나 공유 완료 기록만으로 집계가 갱신되지는 않습니다.
-                  </p>
-                ) : null}
-              </StageTransitionConfirmation>
             ) : null}
           </div>
         </div>
@@ -2054,12 +1953,12 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       <details
         className={styles.workFold}
         data-work-fold=""
-        aria-label={ended ? "접수와 운영 기능 설정" : undefined}
+        aria-label={ended ? "접수와 사용 기능 설정" : undefined}
         ref={workFoldRef}
       >
       {/* summary가 없으면 브라우저가 기본 삼각형을 그려 다른 단계의 화면이 바뀐다. */}
       {ended
-        ? <summary className={styles.workFoldSummary}>접수와 운영 기능 설정</summary>
+        ? <summary className={styles.workFoldSummary}>접수와 사용 기능 설정</summary>
         : <summary hidden />}
       <div className={styles.workPanels}>
       <section
@@ -2306,7 +2205,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         data-settings-section="features"
         className={highlight === "features" ? styles.sectionFlash : undefined}
       >
-      <ConsoleSection headingId="settings-features" title="운영 기능" heading="rule" surface="panel">
+      <ConsoleSection headingId="settings-features" title="사용 기능" heading="rule" surface="panel">
         {!canWriteSettings ? (
           <p className={styles.help} role="note">{settingsNoWriteReason}</p>
         ) : null}
@@ -2314,12 +2213,12 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         <p className={styles.help}>행사장 출력을 끄면 열린 전광판도 다음 확인 때 멈춥니다. 다시 켜면 저장된 출력을 표시합니다.</p>
         <p className={styles.featureSummary}>{featureOnCount}개 켜짐 · {featureTotal - featureOnCount}개 꺼짐</p>
         {featuresConflict ? <section className={styles.conflict} aria-labelledby="features-conflict-heading">
-          <h3 id="features-conflict-heading" tabIndex={-1} className={styles.blockTitle}>다른 작업에서 운영 기능이 변경됐습니다</h3>
+          <h3 id="features-conflict-heading" tabIndex={-1} className={styles.blockTitle}>다른 작업에서 사용 기능이 변경됐습니다</h3>
           <p>이번 저장 요청은 반영되지 않았습니다. 선택 중인 기능은 그대로 있습니다. 최신 설정과 비교해 사용할 선택을 정해 주세요.</p>
           {featuresConflict.error ? <p role="alert">{featuresConflict.error}</p> : null}
           {featuresConflict.latest ? <>
             <table className={styles.settingsComparison}>
-              <caption>최신 설정과 내가 선택한 운영 기능 비교</caption>
+              <caption>최신 설정과 내가 선택한 사용 기능 비교</caption>
               <thead><tr><th scope="col">기능</th><th scope="col">최신 설정</th><th scope="col">내 선택</th></tr></thead>
               <tbody>{FEATURES.map((feature) => <tr key={feature.id} className={featuresConflict.latest?.includes(feature.id) !== features.includes(feature.id) ? styles.comparisonChanged : undefined}>
                 <th scope="row">{feature.label}{featuresConflict.latest?.includes(feature.id) !== features.includes(feature.id) ? <span className={styles.comparisonDifference}>다름</span> : null}</th>
@@ -2343,15 +2242,17 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
                 {group.label}
                 <span className={styles.featureGroupCount}>{group.ids.filter((id) => features.includes(id)).length} / {group.ids.length} 켜짐</span>
               </p>
-              <div className={styles.featureGrid}>
+              <div className={styles.featureList}>
                 {group.ids.map((id) => {
                   const feature = FEATURES.find((item) => item.id === id);
                   if (!feature) return null;
                   return (
-                    <label key={feature.id} className={styles.check}>
+                    <div key={feature.id} className={styles.featureRow} data-on={features.includes(feature.id) ? "true" : undefined}>
                       <input
+                        id={`feature-${feature.id}`}
                         type="checkbox"
                         checked={features.includes(feature.id)}
+                        aria-describedby={`feature-${feature.id}-hint`}
                         onChange={(event) => {
                           setFeatures((prev) => {
                             const list = prev ?? [];
@@ -2361,8 +2262,9 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
                           });
                         }}
                       />
-                      {feature.label}
-                    </label>
+                      <label htmlFor={`feature-${feature.id}`} className={styles.featureName}>{feature.label}</label>
+                      <span id={`feature-${feature.id}-hint`} className={styles.featureHint}>{feature.hint}</span>
+                    </div>
                   );
                 })}
               </div>
@@ -2370,7 +2272,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           ))}
         </fieldset>
         <ConsoleFormActions sticky>
-          <span className="sr-only">운영 기능</span>
+          <span className="sr-only">사용 기능</span>
           {featuresDirty ? (
             <span role="status" className={styles.unsavedTag}>
               <StatusPill tone="wait" size="sm" dot>저장 안 된 변경{featureChangeCount > 0 ? ` ${featureChangeCount}개` : ""}</StatusPill>
@@ -2386,20 +2288,118 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
               되돌리기
             </ProductButton>
           ) : null}
+          {/* Action role rules: 양식 게시 above is the screen's one orange action; this save is the quieter, rarer one. */}
           <ProductButton
             type="button"
-            className="button button-primary"
+            variant="secondary"
             disabled={settingsLocked || Boolean(featuresConflict) || archived || !canWriteSettings}
             title={archived ? archivedReason : !canWriteSettings ? settingsNoWriteReason : undefined}
-            onClick={() => { if (!featuresConflict) void runCommand("event.features", { features, expectedFeatures: state.features }, "운영 기능 설정을 저장했습니다.", "features"); }}
+            onClick={() => { if (!featuresConflict) void runCommand("event.features", { features, expectedFeatures: state.features }, "사용 기능 설정을 저장했습니다.", "features"); }}
           >
-            {busy ? "저장 중입니다" : "운영 기능 저장"}
+            {busy ? "저장 중입니다" : "사용 기능 저장"}
           </ProductButton>
         </ConsoleFormActions>
         {sectionStatusLine(featuresStatus, "features")}
       </ConsoleSection>
       </section>
       </div>
+      </details>
+
+      {/* Reopened 2026-12-01 (owner: 행사 설정을 한 번 정하는 것만): 단계 전환은 일하는 화면이 아니라 이 접힌 줄에 둔다.
+          운영 현황의 단계 알약 메뉴와 마감 흐름이 #settings-stage로 여기에 온다(전환 명령·2단계 확인·영수증은 그대로).
+          열고 닫음은 DOM(details)이 소유하고, 해시·마감 흐름이 열어 준다. */}
+      <details className={styles.stageFold} data-work-fold="" data-settings-collapse="stage" ref={stageFoldRef}>
+        <summary data-disclosure-indicator="">
+          <span className={styles.foldTitle}>행사 단계</span>
+          <span className={styles.foldHint}>건너뛰거나 되돌릴 수 없어요</span>
+          <span className={styles.foldState}>{stageText}</span>
+        </summary>
+          <div
+            id="panel-settings-stage"
+            data-settings-section="stage"
+            className={`${styles.cardStage} ${highlight === "stage" ? styles.sectionFlash : ""}`}
+          >
+            <h2 id="settings-stage" className={styles.stageName}>
+              <span className={styles.stageDot} aria-hidden="true" />
+              {stageText}
+            </h2>
+            <p className={styles.stagePrompt}>{stagePrompt}</p>
+            <ol className={styles.stageTimeline} aria-label="전체 진행 단계">
+              {STAGE_ORDER.map((stage) => {
+                const isCurrent = stage === currentStage;
+                const isNext = stage === nextStage;
+                const isDone = stageIndex > STAGE_ORDER.indexOf(stage);
+                return (
+                  <li
+                    key={stage}
+                    aria-current={isCurrent ? "step" : undefined}
+                    data-done={isDone ? "true" : undefined}
+                    className={`${styles.stageStep} ${isCurrent ? styles.stageStepCurrent : ""} ${isNext && !isCurrent ? styles.stageStepNext : ""}`}
+                  >
+                    <span>{eventStageLabel(stage)}</span>
+                    {isCurrent ? (
+                      <span className={styles.stageStepMark}>현재</span>
+                    ) : isNext ? (
+                      <span className={styles.stageStepMark}>다음</span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+            {stagePrecondition ? (
+              <div id="settings-stage-precondition" className={styles.stagePrecondition} role="note">
+                <span>{stagePrecondition}</span>
+                <span>
+                {archiveDataUnavailable ? (
+                  <ProductButton type="button" variant="ghost" disabled={refreshingAfterWrite} onClick={() => { setStageError(null); setRefreshingAfterWrite(true); setReloadTick((tick) => tick + 1); }}>{refreshingAfterWrite ? "상태 확인 중" : "상태 다시 확인"}</ProductButton>
+                ) : nextStage === "LIVE" ? (
+                  <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>입장 데스크 열기</ProductLink>
+                ) : (
+                  <>
+                    <a className="button button-secondary" href="#settings-intake">접수 닫기</a>
+                    {" · "}
+                    <ProductLink className="button button-secondary" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>프로그램 닫기</ProductLink>
+                  </>
+                )}
+                </span>
+              </div>
+            ) : null}
+            {stageError ? <ConsoleFeedback kind="error">{stageError}</ConsoleFeedback> : null}
+            {stageNotice ? <ConsoleFeedback kind="success">{stageNotice}</ConsoleFeedback> : null}
+            <div className={styles.stageActions}>
+              {!canWriteSettings ? (
+                <p className={styles.help}>행사 단계 변경 권한이 없습니다.</p>
+              ) : nextStage && !stageConfirm ? (
+                <ProductButton
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => {
+                    setStageError(null);
+                    setStageNotice(null);
+                    setStageConfirm(true);
+                  }}
+                  disabled={settingsLocked || stageBlocked}
+                  aria-describedby={stageBlocked ? "settings-stage-precondition" : undefined}
+                >
+                  {eventStageLabel(nextStage)} 단계로 전환
+                </ProductButton>
+              ) : nextStage ? (
+                <StageTransitionConfirmation className={styles.stageConfirmation} label={eventStageLabel(nextStage)}
+                  busy={stageBusy} disabled={settingsLocked || stageBlocked} cancelDisabled={settingsLocked}
+                  retry={Boolean(stageCommandIdRef.current && stageError)}
+                  describedBy={stageBlocked ? "settings-stage-precondition" : undefined}
+                  onConfirm={() => void submitStageTransition()}
+                  onCancel={() => { setStageConfirm(false); setStageError(null); }}>
+                  {nextStage === "ENDED" ? (
+                    <p className={styles.help}>
+                      종료하면 참가자 변경이 막힙니다. 승인 대기 등 필요한 참가자 처리는 종료 전에 마치세요.
+                      결과 보고서는 생성 시점 값으로 고정됩니다. 종료 뒤 마감 집계를 생성·검토하고 확정(수정 잠금)할 수 있으며, 편집이나 공유 완료 기록만으로 집계가 갱신되지는 않습니다.
+                    </p>
+                  ) : null}
+                </StageTransitionConfirmation>
+              ) : null}
+            </div>
+          </div>
       </details>
 
       <div className={styles.settingsFooter}>
@@ -2422,38 +2422,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         )}
       </div>
 
-      {/* 꾸미기는 선택 사항이므로 탭 과업과 복귀 흐름 사이에 별도 섹션을 두지 않고
-          푸터 뒤의 종속 안내로 둔다. 두 번째 primary를 두지 않는다. */}
-      <details className={styles.pageDisclosure} id="settings-page">
-        <summary data-disclosure-indicator="">
-          <span className={styles.pageTitle}>참가자 화면</span>
-          <span className={styles.pageHint}>소개·강조색·노출 항목 · 선택 사항</span>
-          <span className={styles.pageState}>
-            {state.pagePublishedAt
-              ? `게시 버전 ${state.pagePublishedVersion}${state.pageDraftVersion > state.pagePublishedVersion ? " · 새 초안" : ""}`
-              : state.pageDraftVersion > 0 ? `초안 ${state.pageDraftVersion} · 미게시` : "아직 게시 안 됨"}
-          </span>
-        </summary>
-        <div className={styles.pageFold}>
-          <p>
-            {state.pagePublishedAt
-              ? `초안 ${state.pageDraftVersion} · 게시 버전 ${state.pagePublishedVersion} · 최근 게시 ${formatPublishedAt(state.pagePublishedAt)}`
-              : `초안 ${state.pageDraftVersion} · 아직 게시하지 않음`}
-          </p>
-          <p className={styles.help}>
-            소개·강조색·노출 항목과 디자인은 참가자 화면에서 저장·게시합니다. 이 화면에서는 바꾸지 않습니다.
-            게시하지 않아도 공개·접수·진행에 영향이 없습니다.
-          </p>
-          <p>
-            <ProductLink
-              className="button button-secondary"
-              href={`/console/events/${encodeURIComponent(eventId)}/page`}
-            >
-              참가자 화면으로 이동
-            </ProductLink>
-          </p>
-        </div>
-      </details>
       </div>
       </div>
     </ConsolePage>

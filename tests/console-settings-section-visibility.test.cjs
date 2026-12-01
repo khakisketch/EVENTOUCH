@@ -27,7 +27,11 @@ test('no tab strip remains; sections carry the deep-link anchors', () => {
     assert.ok(SOURCE.includes(`id="${id}"`), `${id} anchors its section`);
   }
   assert.ok(SOURCE.includes('id="settings-basics"'), 'event card carries the basics anchor');
-  assert.ok(SOURCE.includes('id="settings-page"'), 'optional disclosure keeps its deep-link id');
+  // Reopened 2026-12-01: the 참가자 화면 disclosure is gone (it has its own rail item); the stage panel sits in one
+  // folded line that a #settings-stage hash or a closeStep return opens (scrollToSection finds details[data-work-fold]).
+  assert.ok(!SOURCE.includes('id="settings-page"'), 'the attendee-page disclosure is gone');
+  assert.match(SOURCE, /<details className=\{styles\.stageFold\} data-work-fold="" data-settings-collapse="stage" ref=\{stageFoldRef\}>/u, 'the stage panel sits in a folded line');
+  assert.match(SOURCE, /closest\("details\[data-work-fold\]"\)/u, 'a deep link opens the fold it lands in');
 });
 
 test('a hash deep link scrolls to its section and flashes it, without stealing focus', () => {

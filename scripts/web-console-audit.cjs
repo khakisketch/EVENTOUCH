@@ -65,7 +65,7 @@ const SCREENS = [
   { key: 'programs', path: '/console/events/:id/programs', title: '참여 이벤트', scope: 'event', marker: { role: 'button', name: '이벤트 만들기' } },
   { key: 'draws', path: '/console/events/:id/draws', title: '추첨·투표', scope: 'event', marker: { css: 'section[aria-label="무대"]' } },
   { key: 'photos', path: '/console/events/:id/photos', title: '현장 사진', scope: 'event', marker: { css: '#evidence-photo-sections' } },
-  { key: 'content', path: '/console/events/:id/content', title: '공지·안내', scope: 'event', marker: { css: '#content-panel' } },
+  { key: 'content', path: '/console/events/:id/content', title: '행사 안내', scope: 'event', marker: { css: '#content-panel' } },
   { key: 'attendeePage', path: '/console/events/:id/page', title: '참가자 화면', scope: 'event', marker: { css: '#theme-save-draft' } },
   { key: 'rewards', path: '/console/events/:id/rewards', title: '경품 지급', scope: 'event', marker: { role: 'region', name: '경품 지급 목록' } },
   { key: 'settings', path: '/console/events/:id/settings', title: '행사 설정', scope: 'event', marker: { css: '#settings-basics' } },
@@ -1126,7 +1126,9 @@ async function main() {
           // and the two work panels are always visible, basics editing opens
           // a drawer, and the section anchors keep deep links.
           await go('settings');
-          for (const [name, id] of [['기본 정보', 'panel-settings-basics'], ['참가 접수', 'panel-settings-intake'], ['운영 기능', 'panel-settings-features'], ['진행 단계', 'panel-settings-stage']]) {
+          // Reopened 2026-12-01: 행사 단계 is one folded line after the features; open it before measuring the zone.
+          await page.locator('details[data-settings-collapse="stage"] > summary').click();
+          for (const [name, id] of [['기본 정보', 'panel-settings-basics'], ['참가 접수', 'panel-settings-intake'], ['사용 기능', 'panel-settings-features'], ['진행 단계', 'panel-settings-stage']]) {
             const section = page.locator(`#${id}:visible`).first();
             if (!await section.count()) throw new Error(`settings: missing zone ${name}`);
             await section.scrollIntoViewIfNeeded();
@@ -2194,7 +2196,8 @@ async function main() {
         if (!announced) throw new Error(`no stage-board selection reported the unapplied state: ${options.join(', ')}`);
 
         // Settings: ending a stage reminds the operator to freeze the report.
-        await page.goto(`${baseUrl}/console/events/${eventId}/settings`, { waitUntil: 'networkidle', timeout: 30000 });
+        // Reopened 2026-12-01: the stage block is a folded line; the #settings-stage hash opens it.
+        await page.goto(`${baseUrl}/console/events/${eventId}/settings#settings-stage`, { waitUntil: 'networkidle', timeout: 30000 });
         await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'settings'), eventId, eventName);
         await page.locator('#settings-stage').waitFor({ state: 'visible', timeout: 15000 });
         await page.getByRole('button', { name: '종료 단계로 전환', exact: true }).click();

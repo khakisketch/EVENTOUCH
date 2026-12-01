@@ -44,10 +44,18 @@ async function openSettingsBasics(page, timeout = 15000) {
   await page.locator('#set-name').waitFor({ state: 'visible', timeout });
 }
 // Reopened 2026-11-20: 기본 정보 드로어는 뒤쪽 화면을 막는 모달이다. 작성 중인 값은 닫아도 남고('저장 안 됨'), 같은 드로어를 다시 열어 저장한다.
-// 뒤쪽 구역(참가 접수·운영 기능)을 조작하려면 먼저 닫아야 한다.
+// 뒤쪽 구역(참가 접수·사용 기능)을 조작하려면 먼저 닫아야 한다.
 async function closeSettingsBasics(page, timeout = 15000) {
   await page.getByRole('dialog', { name: '기본 정보', exact: true }).getByRole('button', { name: '닫기', exact: true }).click();
   await page.locator('#set-name').waitFor({ state: 'hidden', timeout });
+}
+// Reopened 2026-12-01: the 행사 단계 block of 행사 설정 is one folded line after the features. A hash (#settings-stage) or a
+// closeStep return opens it on arrival; this opens it after a plain navigation or reload (same DOM the summary toggles).
+async function openStageFold(page, timeout = 15000) {
+  const fold = page.locator('details[data-settings-collapse="stage"]');
+  await fold.waitFor({ state: 'attached', timeout });
+  if (!await fold.evaluate((el) => el.open)) await fold.locator(':scope > summary').click();
+  await page.locator('#panel-settings-stage').waitFor({ state: 'visible', timeout });
 }
 async function chooseRadio(root, id, value) {
   const choices = await root.locator(`#${id} input[type="radio"]`).all();
@@ -222,4 +230,4 @@ async function openLocationEditor(page, kind, hasText) {
   await page.getByRole('button', { name: `${kind} 편집`, exact: true }).click();
 }
 
-module.exports = { openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };
+module.exports = { openStageFold, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };

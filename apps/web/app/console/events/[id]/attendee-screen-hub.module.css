@@ -1,87 +1,5 @@
-/* 참가자 화면 허브: the tab row, the one publish-state chip beside the title, its popover,
-   the header's ⋯ menu (AttendeeScreenHub.tsx). Tokens only. */
-
-.hub {
-  display: grid;
-  align-content: start;
-  margin-bottom: var(--s4);
-  border-bottom: 1px solid var(--line);
-}
-
-/* The three attendee screens put different things in their headers (QR button, one
-   or two action buttons, no action while an editor is open), which moved the tab
-   row 40px between tabs. The frame gives every one of them the same header rows
-   (reopened 2026-11-24). Passed to ConsolePage as className. */
-.frame > header {
-  min-height: calc(var(--s8) + var(--s6) + var(--s5));
-  align-content: start;
-}
-
-.tabs {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--s5);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.title {
-  align-self: center;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: var(--fw-strong);
-  white-space: nowrap;
-}
-
-.tab {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--s2);
-  min-height: 48px;
-  margin-bottom: -1px;
-  border-bottom: 3px solid transparent;
-  color: var(--muted);
-  font-size: var(--text-base);
-  font-weight: var(--fw-strong);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.tab:hover {
-  color: var(--ink);
-}
-
-.tab[aria-current="page"] {
-  border-bottom-color: var(--brand);
-  color: var(--ink);
-}
-
-.tab:focus-visible,
-.statusChip:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-
-/* A tab shows a count only while something on it waits for a publish (no dot). */
-.count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding-inline: var(--s1);
-  border-radius: var(--r-pill);
-  background: var(--surface-accent-soft);
-  color: var(--brand-text);
-  font-size: var(--text-xs);
-  font-weight: var(--fw-strong);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
+/* 참가자 화면 게시 상태: the one publish-state chip beside the title (행사 안내 · 참여 이벤트 ·
+   참가자 화면), its popover, the design screen's ⋯ menu (AttendeeScreenHub.tsx). Tokens only. */
 
 /* The chip beside the title. The button is the 44px target; the pill inside is the look. */
 .statusWrap {
@@ -100,6 +18,11 @@
   color: var(--muted);
   font: inherit;
   cursor: pointer;
+}
+
+.statusChip:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .chevron {
@@ -245,14 +168,6 @@
 }
 
 @media (max-width: 640px) {
-  .title {
-    display: none;
-  }
-
-  .tabs {
-    gap: var(--s4);
-  }
-
   .menu {
     right: auto;
     left: 0;

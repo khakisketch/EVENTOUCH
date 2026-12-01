@@ -7,6 +7,10 @@
 // 변경됨 pill per section), the two panels stack as full-width hairline section cards (heading="rule"),
 // each save row is a sticky bar (ConsoleFormActions sticky), the dirty tag is a StatusPill, and the stage dot is ink.
 // Everything else below (event card, drawer, anchors, behaviour) is unchanged.
+// Reopened 2026-12-01 (owner: 한 번 정하는 것만, 구조 시안 B · V1): the page is one column with no contents list
+// (SettingsToc is gone): 기본 정보 card, 신청 접수, 사용 기능 (a grouped checklist with one plain line per feature),
+// and the 행사 단계 block folded into one quiet line after them (the 운영 현황 stage and intake pills lead here).
+// The 참가자 화면 disclosure is gone (it has its own rail item). Save, publish, transition and conflict behaviour is unchanged.
 // Approved 행사 설정 composition (2026-11-15, option A5): one workbench page
 // (event card with identity plus stage on top, intake and features panels
 // below, basics editing in a right-edge drawer). Behavior (per-section save,
@@ -85,26 +89,36 @@ test('intake reads as a status band plus the participant form', () => {
   assert.match(workspace, /\? \(intakeWaiting && intakeDirty \? "변경 게시" : "양식 게시"\)/u);
   assert.match(workspace, /!state\.registrationOpen \? "양식 게시·접수 열기" : intakeDirty \? "변경 게시" : "양식 다시 게시"/u);
   assert.match(workspace, /양식 게시됨 · 접수 대기 \(행사 단계를 운영 준비로 바꾸면 열립니다\)/u);
-  assert.match(workspace, /hint: intakeWaiting \? "양식 게시됨 · 접수 대기"/u);
   assert.match(workspace, /void runCommand\("form\.close"/u);
 });
 
-test('reopened 2026-11-19: stage is a stepper and each feature tile shows a switch', () => {
+test('reopened 2026-11-19: stage is a stepper (and, since 2026-12-01, the features are a checklist)', () => {
   assert.match(workspace, /data-done=\{isDone \? "true" : undefined\}/u);
   assert.match(css, /\.stageStep\[data-done="true"\]::before\s*\{[^}]*var\(--success\)/su, 'finished steps are green with a check');
   assert.match(css, /\.stageStepCurrent::before\s*\{[^}]*background:\s*var\(--ink\)/su, 'the current step is ink, orange stays for actions');
-  assert.match(css, /\.featureGrid > \.check::after\s*\{[^}]*width:\s*40px/su, 'the switch track');
-  assert.match(css, /\.featureGrid > \.check input\s*\{[^}]*opacity:\s*0/su, 'the real checkbox stays in the tile for keyboard and screen readers');
+  // 사용 기능 V1: the real checkbox is visible in a ledger row; the label covers the row so any tap toggles it.
+  assert.match(css, /\.featureRow input\s*\{[^}]*width:\s*20px/su, 'the real checkbox stays in the row for keyboard and screen readers');
+  assert.match(css, /\.featureName::after\s*\{[^}]*inset:\s*0/su, 'the label covers the whole row');
+  assert.doesNotMatch(css, /\.featureGrid/u, 'the 11 tiles are gone');
 });
 
-test('features are always-visible tiles with revert beside save', () => {
+test('features are an always-visible grouped checklist with revert beside save', () => {
   assert.match(workspace, /<fieldset className=\{styles\.featureGroups\}/u);
+  // Every feature row names what turning it on adds, in one plain line, and the checkbox points at that line.
+  assert.match(workspace, /const FEATURES: Array<\{ id: string; label: string; hint: string \}>/u);
+  assert.equal((workspace.match(/\{ id: "[a-z]+", label: "[^"]+", hint: "[^"]+" \}/gu) || []).length, 11, 'all eleven features keep their switch and gain a line');
+  assert.match(workspace, /aria-describedby=\{`feature-\$\{feature\.id\}-hint`\}/u);
+  for (const group of ['참여 이벤트', '안내·기록', '경품']) assert.ok(workspace.includes(`label: "${group}"`), `${group} group`);
+  // One orange per screen: 양식 게시 is the primary, the features save is the quieter secondary.
+  assert.match(workspace, /variant="secondary"[^>]*\n[^>]*disabled=\{settingsLocked \|\| Boolean\(featuresConflict\)/u);
+  assert.match(workspace, /\{busy \? "저장 중입니다" : "사용 기능 저장"\}/u);
+  assert.equal((workspace.match(/className="button button-primary"/gu) || []).length, 2, 'drawer save plus the one 양식 게시');
   assert.match(workspace, /legend id="settings-features-legend"/u);
   assert.match(workspace, /onClick=\{\(\) => \{ setFeatures\(state\.features\); setFeaturesStatus\(null\); \}\}/u, 'revert restores the server selection');
   assert.match(workspace, /되돌리기/u);
   assert.match(workspace, /저장 안 된 변경/u);
-  assert.match(css, /\.featureGrid > \.check \{/u);
-  assert.match(css, /:has\(input:checked\)/u, 'the checked tile reads selected');
+  assert.match(css, /\.featureRow \{/u);
+  assert.match(css, /\.featureRow\[data-on="true"\]/u, 'the checked row reads selected');
   assert.match(css, /:has\(input:focus-visible\)/u, 'keyboard focus stays visible');
 });
 
@@ -123,27 +137,36 @@ test('section and dialog chrome reuse tokens with 44px targets', () => {
   assert.doesNotMatch(cal, /opacity/u);
 });
 
-// Reopened 2026-11-20 (디자인 시스템 적용)
-test('Reopened 2026-11-20: left contents list, hairline section cards and a sticky save bar', () => {
-  const toc = read('SettingsToc.tsx');
-  const tocCss = read('settings-toc.module.css');
-  assert.match(workspace, /<SettingsToc items=\{\[/u);
-  assert.match(toc, /aria-label="설정 목차"/u);
-  assert.match(toc, /<StatusPill tone="wait" size="sm" dot>변경됨<\/StatusPill>/u, 'each dirty section is named in the list');
-  assert.match(toc, /item\.href \? \(/u, 'sections are anchors, basics opens the drawer');
-  // 2026-11-24: 참가자 문의처 저장 기준(contactDirty)도 참가 접수 구역의 변경 표시에 든다.
-  for (const flag of ['basicsDirty', 'intakeDirty || contactDirty', 'featuresDirty']) assert.ok(workspace.includes(`dirty: Boolean(${flag})`), `${flag} reaches the list`);
+// Reopened 2026-11-20 (디자인 시스템 적용), Reopened 2026-12-01 (no contents list, stage folded)
+test('Reopened 2026-12-01: one column without a contents list, hairline section cards and a sticky save bar', () => {
+  assert.ok(!fs.existsSync(path.join(DIR, 'SettingsToc.tsx')), 'the contents list is gone');
+  assert.ok(!fs.existsSync(path.join(DIR, 'settings-toc.module.css')));
+  assert.doesNotMatch(workspace, /SettingsToc|설정 목차/u);
   assert.match(workspace, /title="참가 접수" heading="rule" surface="panel"/u);
-  assert.match(workspace, /title="운영 기능" heading="rule" surface="panel"/u);
+  assert.match(workspace, /title="사용 기능" heading="rule" surface="panel"/u);
   // Reopened 2026-11-20 (shared gaps): the sticky save row is ConsoleFormActions' own `sticky` option, not a local .saveBar.
   assert.equal((workspace.match(/<ConsoleFormActions sticky>/g) || []).length, 2, 'intake and features keep their save row in view');
   assert.doesNotMatch(css, /\.saveBar/u, 'no local save bar');
-  assert.match(css, /\.layout \{[^}]*grid-template-columns: 188px/su);
-  assert.match(css, /\.workPanels \{[^}]*grid-template-columns: minmax\(0, 1fr\)/su, 'panels stack beside the list');
+  assert.doesNotMatch(css, /grid-template-columns: 188px/u, 'no contents column');
+  assert.match(css, /\.workPanels \{[^}]*grid-template-columns: minmax\(0, 1fr\)/su, 'panels stack in one column');
   assert.match(workspace, /<StatusPill tone="wait" size="sm" dot>저장 안 됨<\/StatusPill>/u);
   assert.match(css, /\.stageDot \{[^}]*background: var\(--ink\)/su, 'the stage dot is ink, not a second orange');
-  assert.doesNotMatch(tocCss, /#[0-9a-fA-F]{3,8}|font-size:\s*\d+px/u);
   assert.doesNotMatch(css, /:global\(\[data-variant/u, 'no Astryx variant overrides');
+});
+
+test('Reopened 2026-12-01: the stage block is one folded line after the features, opened by #settings-stage or closeStep', () => {
+  // The transition itself (command, two-step confirm, receipts, recovery) did not move: the 운영 현황 stage pill menu
+  // links here, and the close flow already looks for details[data-settings-collapse="stage"].
+  const fold = workspace.indexOf('<details className={styles.stageFold} data-work-fold="" data-settings-collapse="stage" ref={stageFoldRef}>');
+  assert.ok(fold > workspace.indexOf('id="panel-settings-features"'), 'the fold follows the features panel');
+  assert.ok(workspace.indexOf('id="panel-settings-stage"') > fold && workspace.indexOf('id="panel-settings-stage"') < workspace.indexOf('현황으로 돌아가기'), 'the stage panel is inside the fold');
+  assert.match(workspace, /<span className=\{styles\.foldTitle\}>행사 단계<\/span>/u);
+  assert.match(workspace, /stageFold\.open = window\.location\.hash === `#\$\{SECTION_ANCHORS\.stage\}` \|\| new URLSearchParams\(window\.location\.search\)\.has\("closeStep"\);/u);
+  assert.match(workspace, /\}, \[eventId, state\.kind\]\);/u, 'the fold is decided once, a stage change never folds the result line away');
+  assert.match(workspace, /submitStageTransition/u);
+  assert.match(workspace, /<StageTransitionConfirmation/u);
+  assert.match(css, /\.stageFold \{[^}]*border: 1px solid var\(--line\)/su);
+  assert.doesNotMatch(workspace, /settings-page|pageDisclosure|참가자 화면으로 이동/u, 'the 참가자 화면 disclosure is gone');
 });
 
 test('a finished event leads with the report and folds the intake and feature settings', () => {
@@ -160,7 +183,7 @@ test('a finished event leads with the report and folds the intake and feature se
   assert.doesNotMatch(workspace, /onToggle=/u, 'no state to keep in sync with the DOM');
   assert.match(workspace, /fold\.open = state\.stage\.toUpperCase\(\) !== "ENDED" \|\| state\.registrationOpen;/u, 'a finished event starts folded unless closing intake is still work to do');
   assert.match(workspace, /\}, \[eventId, state\.kind, state\.kind === "ready" \? state\.stage : null\]\);/u, 'the initial value is written on entry, not on every data refresh');
-  assert.match(workspace, /ended\s*\n\s*\? <summary className=\{styles\.workFoldSummary\}>접수와 운영 기능 설정<\/summary>/u, 'only a finished event shows the summary');
+  assert.match(workspace, /ended\s*\n\s*\? <summary className=\{styles\.workFoldSummary\}>접수와 사용 기능 설정<\/summary>/u, 'only a finished event shows the summary');
   assert.match(workspace, /: <summary hidden \/>\}/u, 'other stages get a hidden summary so no browser default marker appears');
   assert.match(workspace, /className=\{styles\.wrapUp\}[^>]*aria-labelledby="settings-wrapup"/u);
   assert.match(workspace, /href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/reports`\}>결과 보고서 만들기/u, 'the wrap-up links to the report');

@@ -75,8 +75,13 @@ test('approved overview design stays locked', () => {
   assert.doesNotMatch(source, /styles\.(entryFoot|notEntered)\b/u, 'no roster tiles');
   assert.match(css, /\.entryFill \{[^}]*background: var\(--ink\)/su, 'progress reads in ink');
   assert.match(css, /\.entryRate \{\s*color: var\(--ink\)/u);
-  // Header: one stage pill; intake and D-day are text.
-  assert.match(css, /\.intakeBadge,\s*\.dDay \{[^}]*border: 0;[^}]*background: none/su);
+  // Header: one stage pill; D-day is text. Reopened 2026-12-01: the stage pill and the intake state are menu buttons
+  // (StageMenu / IntakeMenu, links into 행사 설정), and the live overview keeps that slim header row on wide screens.
+  assert.match(css, /\.dDay \{[^}]*border: 0;[^}]*background: none/su);
+  assert.doesNotMatch(css, /\.intakeBadge/u, 'the intake state is the IntakeMenu pill now');
+  assert.match(source, /<StageMenu stage=\{currentStage\} base=\{base\}/u);
+  assert.match(source, /<IntakeMenu stage=\{currentStage\} base=\{base\}/u);
+  assert.doesNotMatch(source, /phoneHeaderOnly/u, 'the live overview keeps its header row (the stage and intake menus live there)');
   // Recent activity: Reopened 2026-11-20 (디자인 시스템 적용) — shared ListRow rows: avatar, name + action pill, desk, clock.
   for (const marker of ['styles.checkTime', 'styles.checkLine', '<ConsoleAvatar', '<StatusPill', '<ListRow']) assert.ok(source.includes(marker), marker);
   // Exactly one primary on live: the hero owns it, so the queue never adds another.

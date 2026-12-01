@@ -58,7 +58,8 @@ async function main() {
 
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: width === 1280 ? 900 : 844 });
-      await page.goto(`${base}/settings`);
+      // Reopened 2026-12-01: the stage block is a folded line; the #settings-stage hash opens it.
+      await page.goto(`${base}/settings#settings-stage`);
       await page.locator('#settings-stage').waitFor();
       check(`settings@${width}: sections stay mounted`, await page.locator('[data-settings-section]').count() === 4);
       await page.getByRole('button', { name: '수정', exact: true }).click();

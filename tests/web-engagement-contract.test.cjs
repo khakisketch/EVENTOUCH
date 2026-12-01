@@ -125,7 +125,10 @@ test('web-console-shell-links-programs-between-operations-and-settings', () => {
   // Hub order is the operator's setup-to-live sequence: preparation (settings
   // through programs) before the onsite hub that holds operations.
   // Reopened 2026-11-26: 출입 관리 moved from 행사 준비 to the 당일 group, before 현장 모드.
-  assert.match(navigation, /pageIds: \["attendeePage", "content", "programs", "settings"\]/);
+  // Reopened 2026-12-01 (메뉴 구조 1단계): 행사 안내 -> 참여 이벤트 -> 참가자 화면; 행사 설정 is pinned below the groups.
+  assert.match(navigation, /pageIds: \["content", "programs", "attendeePage"\]/);
+  assert.match(navigation, /EVENT_PINNED_PAGE_IDS: readonly ConsolePageId\[\] = \["settings"\]/);
+  assert.match(shell, /EVENT_PINNED_PAGE_IDS\.filter/, 'the shell renders the pinned row');
   assert.match(navigation, /pageIds: \["operations", "draws", "live"\]/);
   const hubsBlock = navigation.slice(navigation.indexOf('EVENT_HUBS'));
   const prepareAt = hubsBlock.indexOf('"prepare"');

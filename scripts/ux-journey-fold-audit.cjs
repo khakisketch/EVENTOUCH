@@ -145,9 +145,11 @@ const SCENARIOS = [
     viewport: { width: 1280, height: 900 },
     label: '행사 설정 1280×900 (준비)',
     path: ({ eventId }) => `/console/events/${eventId}/settings`,
-    ready: (page) => page.locator('#settings-stage').waitFor(),
+    // Reopened 2026-12-01: the stage block is one folded line after the features; the first screen is 기본 정보 and 신청 접수.
+    ready: (page) => page.locator('#settings-intake').waitFor(),
     targets: [
-      { name: '단계 전환 구역', expect: 'first-screen', locator: (page) => page.locator('#settings-stage') },
+      { name: '신청 접수 구역', expect: 'first-screen', locator: (page) => page.locator('#settings-intake') },
+      { name: '행사 단계 줄', locator: (page) => page.locator('details[data-settings-collapse="stage"] > summary') },
       { name: '첫 설정 구역', locator: (page) => page.locator('[data-console-page="settings"] section').first() },
     ],
   },
@@ -176,7 +178,7 @@ const SCENARIOS = [
     ready: (page) => consoleReady(page, 'settings'),
     targets: [
       { name: '보고서로 가는 행동', expect: 'first-screen', locator: (page) => page.locator('section[aria-labelledby="settings-wrapup"]').getByRole('link', { name: '결과 보고서 만들기', exact: true }) },
-      { name: '접힌 설정 요약', locator: (page) => page.locator('[data-work-fold] > summary') },
+      { name: '접힌 설정 요약', locator: (page) => page.locator('details[data-work-fold]:not([data-settings-collapse]) > summary') },
     ],
   },
   {

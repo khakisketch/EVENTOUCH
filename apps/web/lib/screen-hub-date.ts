@@ -1,5 +1,5 @@
 /**
- * 참가자 화면 허브(디자인·공지·안내·참여 이벤트)의 날짜 표기 (2026-11-24).
+ * 참가자 화면 세 화면(참가자 화면·행사 안내·참여 이벤트)의 날짜 표기 (2026-11-24).
  *
  * "M월 D일 (요일)" and "M월 D일 (요일) 오후 H:MM"; the year is added only when it is
  * not the current year. Pure functions with an injectable "now" so they are testable.

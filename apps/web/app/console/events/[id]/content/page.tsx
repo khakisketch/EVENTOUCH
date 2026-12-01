@@ -1,4 +1,4 @@
-import AttendeeScreenHub, { AttendeeScreenProvider } from "../AttendeeScreenHub";
+import { AttendeeScreenProvider } from "../AttendeeScreenHub";
 import ContentWorkspace from "./ContentWorkspace";
 
 export default async function ConsoleContentPage({
@@ -10,7 +10,7 @@ export default async function ConsoleContentPage({
   return (
     <section className="console-page content-page">
       <AttendeeScreenProvider eventId={id} active="content">
-        <ContentWorkspace eventId={id} afterHeader={<AttendeeScreenHub eventId={id} active="content" />} />
+        <ContentWorkspace eventId={id} />
       </AttendeeScreenProvider>
     </section>
   );

@@ -7,7 +7,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { openSettingsBasics } = require('./ui-journey-helpers.cjs');
+const { openSettingsBasics, openStageFold } = require('./ui-journey-helpers.cjs');
 const before = process.argv.includes('--before');
 let phase = 'setup';
 async function main() {
@@ -57,8 +57,10 @@ async function main() {
         await openSettingsBasics(page);
         return;
       }
-      const id = { '참가 접수': 'settings-intake', '진행 단계': 'settings-stage', '운영 기능': 'settings-features' }[name];
+      const id = { '참가 접수': 'settings-intake', '진행 단계': 'settings-stage', '사용 기능': 'settings-features' }[name];
       if (!id) throw new Error(`settings: unknown zone ${name}`);
+      // Reopened 2026-12-01: 행사 단계 is one folded line; open it before scrolling to the stage block.
+      if (id === 'settings-stage') await openStageFold(page);
       await page.locator(`#${id}`).scrollIntoViewIfNeeded();
     };
     async function checkBasicsLock(expected) {
@@ -126,11 +128,11 @@ async function main() {
     assert.equal((await event()).name, partial);
 
     phase = 'features response must match the selected flags';
-    await tab('운영 기능');
+    await tab('사용 기능');
     const checkbox = page.getByRole('checkbox', { name: 'Q&A', exact: true });
     const next = !(await checkbox.isChecked());
     await checkbox.setChecked(next);
-    await page.getByRole('button', { name: '운영 기능 저장', exact: true }).click();
+    await page.getByRole('button', { name: '사용 기능 저장', exact: true }).click();
     await panel.waitFor();
     assert.equal(await checkbox.isDisabled(), true);
     await panel.getByRole('button', { name: '서버 처리 확인' }).click();

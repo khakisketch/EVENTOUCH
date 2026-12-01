@@ -39,7 +39,6 @@ import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import styles from "./page.module.css";
-import hubStyles from "../attendee-screen-hub.module.css";
 import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, HUB_REVIEW_EVENT, type HubReviewDetail } from "../AttendeeScreenHub";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { bannerAppearance } from "../../../../../lib/banner-appearance";
@@ -431,7 +430,7 @@ async function loadSnapshot(eventId: string, afterWrite = false): Promise<Snapsh
   }
 }
 
-export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader }: { eventId: string; publicBase?: string | null; afterHeader?: ReactNode }) {
+export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId: string; publicBase?: string | null }) {
   const router = useRouter();
   const [state, setState] = useState<EditorState>({ kind: "loading" });
   // Which sub-panel replaces the settings list (null = the list), and the
@@ -1289,21 +1288,21 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
 
   if (state.kind === "loading" || (state.kind === "ready" && loadedThemeEventRef.current !== eventId)) {
     return (
-      <ConsolePage pageId="attendeePage" eventId={eventId} afterHeader={afterHeader}>
+      <ConsolePage pageId="attendeePage" eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="split" message="참가자 페이지 설정을 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="attendeePage" eventId={eventId} afterHeader={afterHeader}>
+      <ConsolePage pageId="attendeePage" eventId={eventId}>
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
     );
   }
   if (state.kind === "denied") {
     return (
-      <ConsolePage pageId="attendeePage" eventId={eventId} afterHeader={afterHeader} feedback={<ConsoleFeedback kind="error">{state.message}</ConsoleFeedback>}>
+      <ConsolePage pageId="attendeePage" eventId={eventId} feedback={<ConsoleFeedback kind="error">{state.message}</ConsoleFeedback>}>
         <p className={styles.help}>담당 행사로 지정되고 화면 쓰기 권한이 있어야 열 수 있습니다. 필요하면 조직 소유자나 담당 운영자에게 요청하세요.</p>
         <ProductLink variant="secondary" href="/console">행사 목록으로</ProductLink>
       </ConsolePage>
@@ -1494,7 +1493,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
   return (
     <ConsolePage
       pageId="attendeePage"
-      eventId={eventId} afterHeader={afterHeader} className={hubStyles.frame}
+      eventId={eventId}
       eventName={state.eventName}
       meta={headerMeta}
       titleAddon={<AttendeeScreenStatus />}

@@ -195,18 +195,19 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await page.setViewportSize({ width: 1280, height: 960 });
       check('actual initial page count is 12 of 15', await page.getByRole('button', { name: '더 보기 (3)' }).count() === 1);
       const preparation = page.getByRole('group', { name: '행사 준비', exact: true });
-      // Reopened 2026-11-24: the rail no longer lists 공지·안내 and 참여 이벤트 (2026-11-21 merged them into one 참가자 화면 item);
-      // the path to each is the hub's tab row on the 참가자 화면 pages, and the two tabs keep separate destinations.
-      check('preparation holds one 참가자 화면 item instead of separate guidance and participation links',
-        await preparation.getByRole('link', { name: /^참가자 화면/ }).count() === 1 &&
-        await preparation.getByRole('link', { name: '공지·안내', exact: true }).count() === 0 &&
-        await preparation.getByRole('link', { name: '참여 이벤트', exact: true }).count() === 0);
-      const hubTabs = page.getByRole('navigation', { name: '참가자 화면', exact: true });
-      const guidanceTab = hubTabs.getByRole('link', { name: /^공지·안내/ });
-      const participationTab = hubTabs.getByRole('link', { name: /^참여 이벤트/ });
-      check('the 참가자 화면 hub still tells guidance from participation content',
-        await guidanceTab.count() === 1 && await participationTab.count() === 1 &&
-        (await guidanceTab.getAttribute('href')).endsWith('/content') && (await participationTab.getAttribute('href')).endsWith('/programs'));
+      // Reopened 2026-12-01 (메뉴 구조 1단계): the 참가자 화면 tab row is gone. 행사 준비 lists 행사 안내, 참여 이벤트 and
+      // 참가자 화면 as three rail items of their own, in that order, and 행사 설정 is pinned below every group.
+      const preparationLinks = preparation.getByRole('link');
+      check('preparation lists 행사 안내, 참여 이벤트 and 참가자 화면 in working order, without 행사 설정',
+        await preparationLinks.count() === 3 &&
+        (await preparationLinks.allTextContents()).map((text) => text.trim()).join('|') === '행사 안내|참여 이벤트|참가자 화면' &&
+        (await preparationLinks.evaluateAll((nodes) => nodes.map((node) => new URL(node.getAttribute('href'), location.href).pathname.split('/').pop()))).join('|') === 'content|programs|page');
+      check('the old 참가자 화면 tab row is gone', await page.getByRole('navigation', { name: '참가자 화면', exact: true }).count() === 0);
+      const pinnedGroup = page.getByRole('group', { name: '행사 설정', exact: true });
+      check('행사 설정 is one pinned row below the groups, with no group title',
+        await pinnedGroup.getByRole('link', { name: '행사 설정', exact: true }).count() === 1 &&
+        await pinnedGroup.locator('.nav-section-label').count() === 0 &&
+        await page.locator('.desktop-side-nav .console-nav-group').last().getAttribute('aria-label') === '행사 설정');
       check('onsite group leads with operational destinations', await page.getByRole('group', { name: '당일', exact: true }).getByRole('link', { name: '참여 이벤트', exact: true }).count() === 0);
       check('old participation title is absent', await page.getByRole('heading', { name: '참여 프로그램', exact: true }).count() === 0);
       phase = 'home work queue';

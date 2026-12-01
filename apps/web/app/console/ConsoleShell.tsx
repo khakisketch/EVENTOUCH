@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import Link from "../ui/ProductLink";
 import { usePathname, useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../auth-redirect";
-import { CONSOLE_PAGES, EVENT_HUBS, RAIL_HIDDEN_PAGE_IDS, consoleHubForPage, consolePageHref, eventMenuShortcuts, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, type ConsolePageId } from "./console-navigation";
+import { CONSOLE_PAGES, EVENT_HUBS, EVENT_PINNED_PAGE_IDS, RAIL_HIDDEN_PAGE_IDS, consoleHubForPage, consolePageHref, eventMenuShortcuts, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, type ConsolePageId } from "./console-navigation";
 import { BarsIcon, DocumentIcon, FilterIcon, GiftIcon, ListIcon, MessageIcon, TicketIcon, UsersIcon } from "./console-ui/ConsoleIcons";
 import EventMenuSearch from "./console-ui/EventMenuSearch";
 import EventSwitcher from "./console-ui/EventSwitcher";
@@ -146,6 +146,24 @@ function AttendeePageIcon() {
   );
 }
 
+// 2026-12-01: 행사 안내 and 참여 이벤트 are rail items again, so the collapsed rail needs their icons.
+function ContentIcon() {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <path d="M4 10v4a1 1 0 0 0 1 1h2.5l7 4V5l-7 4H5a1 1 0 0 0-1 1z" />
+      <path d="M18 9.5a3.5 3.5 0 0 1 0 5" />
+    </svg>
+  );
+}
+
+function ProgramsIcon() {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.8L12 18.5l-1.8-5.9-5.7-1.8L10.2 9z" />
+    </svg>
+  );
+}
+
 function LiveIcon() {
   return (
     <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -179,6 +197,8 @@ const RAIL_ICONS: Partial<Record<ConsolePageId, (props: { className?: string }) 
   overview: OverviewIcon,
   participants: UsersIcon,
   messages: MessageIcon,
+  content: ContentIcon,
+  programs: ProgramsIcon,
   attendeePage: AttendeePageIcon,
   operations: TicketIcon,
   draws: ListIcon,
@@ -218,7 +238,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   const currentPage = resolveConsolePage(pathname);
   const eventId = currentPage?.eventId ?? null;
   const currentPageId = currentPage?.pageId;
-  // Pages without a rail item light the item that holds them (공지·안내·참여 이벤트 → 참가자 화면, 기간 분석 → 결과 보고서).
+  // Pages without a rail item light the item that holds them (기간 분석 → 결과 보고서).
   const railPageId = currentPageId ? railPageFor(currentPageId) : undefined;
   const isHome = currentPage?.pageId === "events";
   const isClients = currentPage?.pageId === "clients";
@@ -986,12 +1006,19 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   const hubsForQuery = (query: string) => EVENT_HUBS.map((hub) => ({
     hub,
     pages: hub.pageIds.filter((id) => !RAIL_HIDDEN_PAGE_IDS.includes(id) && isPageVisible(id) && matchesEventMenu(id, hub.label, query)),
-    shortcuts: hub.pageIds.flatMap((id) => isPageVisible(id) ? eventMenuShortcuts(id, eventId ?? undefined, query, eventFeatures) : []),
+    shortcuts: hub.pageIds.flatMap((id) => isPageVisible(id) ? eventMenuShortcuts(id, eventId ?? undefined, query) : []),
   })).filter(({ pages, shortcuts }) => pages.length + shortcuts.length > 0);
+  // Pinned pages (행사 설정) form one untitled last group with the same visibility and search rules as the hubs.
+  const pinnedForQuery = (query: string) => ({
+    pages: EVENT_PINNED_PAGE_IDS.filter((id) => isPageVisible(id) && matchesEventMenu(id, "", query)),
+    shortcuts: EVENT_PINNED_PAGE_IDS.flatMap((id) => isPageVisible(id) ? eventMenuShortcuts(id, eventId ?? undefined, query) : []),
+  });
   const matchingHubs = hubsForQuery(eventMenuQuery);
+  const matchingPinned = pinnedForQuery(eventMenuQuery);
   // The collapsed rail has no search field: it always lists every page, never a stale search's shortcuts.
   const railHubs = railCollapsed ? hubsForQuery("") : matchingHubs;
-  const menuResultCount = matchingHubs.reduce((count, { pages, shortcuts }) => count + pages.length + shortcuts.length, 0);
+  const railPinned = railCollapsed ? pinnedForQuery("") : matchingPinned;
+  const menuResultCount = [...matchingHubs, matchingPinned].reduce((count, { pages, shortcuts }) => count + pages.length + shortcuts.length, 0);
 
 
   function renderPageBadges(pageId: ConsolePageId) {
@@ -1017,24 +1044,35 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
       href={href} data-event-menu-shortcut="" aria-current={pathname === href ? "page" : undefined}>{label}</Link>);
   }
 
+  function renderRailPages(pages: ConsolePageId[]) {
+    return pages.map((pageId) => {
+      const href = pageHref(pageId);
+      if (!href) return null;
+      const RailIcon = RAIL_ICONS[pageId];
+      return <Link key={pageId} className={`console-nav-item console-workspace-link${railPageId === pageId ? " active" : ""}`}
+        href={href} aria-current={railPageId === pageId ? "page" : undefined} data-rail-tip={railLabel(pageId)}>
+        {RailIcon ? <RailIcon /> : null}<span className="console-nav-label">{railLabel(pageId)}</span>{renderPageBadges(pageId)}
+      </Link>;
+    });
+  }
+
   function renderEventHubs() {
-    return railHubs.map(({ hub, pages, shortcuts }) => {
-      return (
+    return [
+      ...railHubs.map(({ hub, pages, shortcuts }) => (
         <div key={hub.id} className="console-nav-group" role="group" aria-label={hub.label}>
           <p className="nav-section-label">{hub.label}</p>
           {renderShortcuts(shortcuts, "console-nav-item console-workspace-link")}
-          {pages.map((pageId) => {
-            const href = pageHref(pageId);
-            if (!href) return null;
-            const RailIcon = RAIL_ICONS[pageId];
-            return <Link key={pageId} className={`console-nav-item console-workspace-link${railPageId === pageId ? " active" : ""}`}
-              href={href} aria-current={railPageId === pageId ? "page" : undefined} data-rail-tip={railLabel(pageId)}>
-              {RailIcon ? <RailIcon /> : null}<span className="console-nav-label">{railLabel(pageId)}</span>{renderPageBadges(pageId)}
-            </Link>;
-          })}
+          {renderRailPages(pages)}
         </div>
-      );
-    });
+      )),
+      // Pinned row (2026-12-01): 행사 설정 closes the menu as an untitled divider block of its own (no group role: its one link already names it).
+      railPinned.pages.length + railPinned.shortcuts.length > 0 ? (
+        <div key="pinned" className="console-nav-group" data-nav-pinned="settings">
+          {renderShortcuts(railPinned.shortcuts, "console-nav-item console-workspace-link")}
+          {renderRailPages(railPinned.pages)}
+        </div>
+      ) : null,
+    ];
   }
 
   /** Phone menu and desktop rail share the complete permitted event map. */
@@ -1086,6 +1124,23 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
               </div>
             );
           })}
+          {/* Pinned row (2026-12-01): 행사 설정 closes the phone menu with no group title. */}
+          {matchingPinned.pages.length + matchingPinned.shortcuts.length > 0 ? (
+            <div className="console-menu-hub-group" data-nav-pinned="settings">
+              <div className="console-menu-subnav">
+                {renderShortcuts(matchingPinned.shortcuts, "console-menu-subitem")}
+                {matchingPinned.pages.map((pageId) => {
+                  const pageLink = pageHref(pageId);
+                  if (!pageLink) return null;
+                  return (
+                    <Link key={pageId} className="console-menu-subitem" href={pageLink} aria-current={railPageId === pageId ? "page" : undefined}>
+                      <span>{railLabel(pageId)}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
     );

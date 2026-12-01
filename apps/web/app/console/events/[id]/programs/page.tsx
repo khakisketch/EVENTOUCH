@@ -1,4 +1,4 @@
-import AttendeeScreenHub, { AttendeeScreenProvider } from "../AttendeeScreenHub";
+import { AttendeeScreenProvider } from "../AttendeeScreenHub";
 import ProgramsWorkspace from "./ProgramsWorkspace";
 
 export default async function ConsoleProgramsPage({
@@ -10,7 +10,7 @@ export default async function ConsoleProgramsPage({
   return (
     <section className="console-page programs-page">
       <AttendeeScreenProvider eventId={id} active="programs">
-        <ProgramsWorkspace eventId={id} afterHeader={<AttendeeScreenHub eventId={id} active="programs" />} />
+        <ProgramsWorkspace eventId={id} />
       </AttendeeScreenProvider>
     </section>
   );

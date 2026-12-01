@@ -228,7 +228,8 @@ test('event workspaces keep factual meta and action-specific sections inside the
   }
   assert.doesNotMatch(settings, /role="tablist"/u);
   assert.doesNotMatch(settings, /label: "참가자 페이지"/u);
-  assert.ok(settings.includes('id="settings-page"'), 'optional disclosure keeps its deep-link id');
+  // Reopened 2026-12-01: the 참가자 화면 disclosure is gone (rail item of its own); no settings-page anchor remains.
+  assert.ok(!settings.includes('id="settings-page"'), 'the attendee-page disclosure is gone');
   assert.doesNotMatch(settings, /headingId="settings-page"/u);
 
   const operations = read(eventPhaseTwoTargets[0]);

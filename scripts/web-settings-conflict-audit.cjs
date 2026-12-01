@@ -140,8 +140,8 @@ const axeSource = require('axe-core').source;
     });
     assert.equal(changed.status, 200);
     await page.getByLabel('퀴즈', { exact: true }).check();
-    await page.getByRole('button', { name: '운영 기능 저장' }).click();
-    await page.getByText('운영 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
+    await page.getByRole('button', { name: '사용 기능 저장' }).click();
+    await page.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
     await openSettingsBasics(page);
     assert.equal(await page.locator('#set-name').inputValue(), '합성 운영자 A의 이름');
     const [basicResponse] = await Promise.all([
@@ -234,8 +234,8 @@ const axeSource = require('axe-core').source;
       options: ['선택 하나', '선택 둘'], expectedFormVersion: fieldBefore.formVersion })).status, 200);
     const quiz = fresh.getByLabel('퀴즈', { exact: true });
     await quiz.setChecked(!(await quiz.isChecked()));
-    await fresh.getByRole('button', { name: '운영 기능 저장' }).click();
-    await fresh.getByText('운영 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
+    await fresh.getByRole('button', { name: '사용 기능 저장' }).click();
+    await fresh.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
     const [fieldConflict] = await Promise.all([
       fresh.waitForResponse((response) => response.url().endsWith('/commands') && response.request().postDataJSON()?.command === 'form.publish'),
       fresh.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click(),

@@ -350,7 +350,7 @@ async function main() {
       // Reopened 2026-11-24: 새 행사는 기획(DRAFT) 단계라 버튼은 '양식 게시'이고, 게시 뒤 접수 구역은
       // '접수 중' 대신 '접수 대기'(행사 단계를 운영 준비로 바꾸면 열림)로 말한다. 접수 플래그(registrationOpen)는 아래에서 그대로 확인한다.
       await act(() => page.getByRole('button', { name: '양식 게시', exact: true }).click());
-      // Reopened 2026-11-20: 설정 화면 왼쪽 목차에도 같은 힌트가 있어(좁은 폭에서는 숨김) 첫 일치가 보이지 않는 요소일 수 있다.
+      // Reopened 2026-12-01: the settings contents list is gone; the hint is read inside the 참가 접수 panel.
       // 접수 상태는 참가 접수 구역 안의 표시로 확인한다.
       await page.locator('#panel-settings-intake').getByText('접수 대기', { exact: false }).first().waitFor({ timeout: 15000 });
       const workspace = (await readBootstrap(helpers, harness.baseUrl, ownerCookie)).workspaces[createdEventId];
@@ -532,7 +532,8 @@ async function main() {
       task.screens = [`/console/events/${fixture.eventId}/settings (진행 단계 구역)`];
       task.fields = ['진행 단계 구역', 'button 종료(으)로 전환', 'group 단계 전환 확인 / button aria 정말 전환합니다 · 종료 단계로'];
       // The stage action reads "<다음 단계> 단계로 전환"; wait on the stage section, not #set-name (that opens the basics drawer).
-      await go(`/console/events/${fixture.eventId}/settings`, '#settings-stage');
+      // Reopened 2026-12-01: 행사 단계 is a folded line; the #settings-stage hash opens it on arrival.
+      await go(`/console/events/${fixture.eventId}/settings#settings-stage`, '#settings-stage');
       await page.getByRole('button', { name: '종료 단계로 전환', exact: true }).waitFor({ timeout: 10000 });
       await act(() => page.getByRole('button', { name: '종료 단계로 전환', exact: true }).click());
       await page.getByRole('group', { name: '단계 전환 확인' }).waitFor({ timeout: 10000 });
@@ -551,7 +552,8 @@ async function main() {
     await measure('stage-archive', '보관(으)로 전환 (ENDED -> ARCHIVED)', async (act, task) => {
       task.screens = [`/console/events/${fixture.eventId}/settings (진행 단계 구역)`];
       task.fields = ['진행 단계 구역', 'button 보관(으)로 전환', 'group 단계 전환 확인 / button aria 정말 보관합니다 · 보관 단계로'];
-      await go(`/console/events/${fixture.eventId}/settings`, '#settings-stage');
+      // Reopened 2026-12-01: 행사 단계 is a folded line; the #settings-stage hash opens it on arrival.
+      await go(`/console/events/${fixture.eventId}/settings#settings-stage`, '#settings-stage');
       task.serverNote = 'section scroll counted as 1 step; no collapsed summary remains. ';
       await page.getByRole('button', { name: '보관 단계로 전환', exact: true }).waitFor({ timeout: 10000 });
       await act(() => page.getByRole('button', { name: '보관 단계로 전환', exact: true }).click());

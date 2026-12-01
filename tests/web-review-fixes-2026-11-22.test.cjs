@@ -27,7 +27,7 @@ test('허브: 게시하지 않은 장소 안내 수정은 "모두 게시됨"으�
   const clean = attendeeScreenStatuses(event, { ...published, notices: [], program: [], venue: venue({}) })[1];
   assert.equal(clean.pending, 0);
   const edited = attendeeScreenStatuses(event, { ...published, notices: [], program: [], venue: venue({ address: '부산' }) })[1];
-  assert.deepEqual([edited.tone, edited.pending, edited.label], ['wait', 1, '공지·안내 · 게시 전 1건']);
+  assert.deepEqual([edited.tone, edited.pending, edited.label], ['wait', 1, '행사 안내 · 게시 전 1건']);
   const mapChanged = attendeeScreenStatuses(event, { ...published, notices: [], program: [], venue: venue({ map: { image: { fileId: 'b' }, alt: 'x' } }, { image: { fileId: 'a' }, alt: 'x' }) })[1];
   assert.equal(mapChanged.pending, 1, 'a replaced 안내도 is an unpublished edit');
   const off = attendeeScreenStatuses({ features: [] }, { ...published, notices: [], program: [], venue: venue({ address: '부산' }) })[1];

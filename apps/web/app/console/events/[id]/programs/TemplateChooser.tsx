@@ -14,7 +14,7 @@ import styles from "./programs.module.css";
 type Props = {
   eventId: string;
   closeHref: (target: string) => string;
-  /** 행사 설정 > 운영 기능, where a switched-off type is turned on. */
+  /** 행사 설정 > 사용 기능, where a switched-off type is turned on. */
   settingsHref: string;
   /** Types switched off in 행사 설정; their module tiles are disabled with the reason. */
   isTypeEnabled: (type: string) => boolean;

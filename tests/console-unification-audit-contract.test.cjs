@@ -46,7 +46,8 @@ const EXPECTED_TITLES = {
   programs: '참여 이벤트',
   draws: '추첨·투표',
   photos: '현장 사진',
-  content: '공지·안내',
+  // Reopened 2026-12-01 (메뉴 구조 1단계): 공지·안내 is 행사 안내 (일정 · 장소 · 공지).
+  content: '행사 안내',
   // Reopened 2026-11-24 (H6): the H1 now matches the rail item and the hub, 참가자 화면.
   attendeePage: '참가자 화면',
   rewards: '경품 지급',

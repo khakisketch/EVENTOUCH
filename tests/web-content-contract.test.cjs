@@ -142,10 +142,11 @@ test('web-console-shell-groups-content-before-field-programs-and-settings', () =
   assert.match(shell, /showOperatorNavBadges/);
   assert.match(shell, /canManageEvidencePhotos/);
   const navigation = read('app/console/console-navigation.ts');
-  assert.match(navigation, /content: \{ label: "공지·안내"/);
+  assert.match(navigation, /content: \{ label: "행사 안내", title: "행사 안내"/);
   assert.match(navigation, /return `\$\{base\}\/content`/);
   // Preparation hub order: settings opens the setup sequence, content feeds
   // programs, so content sits before programs inside one hub.
   // Reopened 2026-11-26: 출입 관리 moved to the 당일 group.
-  assert.match(navigation, /pageIds: \["attendeePage", "content", "programs", "settings"\]/);
+  // Reopened 2026-12-01: 행사 안내 leads 행사 준비 and has its own rail item; 행사 설정 is pinned below the groups.
+  assert.match(navigation, /pageIds: \["content", "programs", "attendeePage"\]/);
 });

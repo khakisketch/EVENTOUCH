@@ -71,7 +71,7 @@ async function main() {
 
     await run('display.set', { type: 'notice', noticeId: first.id });
     await screen.getByRole('heading', { name: first.title, exact: true }).waitFor();
-    const save = operator.getByRole('button', { name: '운영 기능 저장', exact: true });
+    const save = operator.getByRole('button', { name: '사용 기능 저장', exact: true });
     const setEnabled = async enabled => {
       await screenFeature.setChecked(enabled);
       const [response] = await Promise.all([

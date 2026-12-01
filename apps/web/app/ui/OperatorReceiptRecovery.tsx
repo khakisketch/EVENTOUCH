@@ -54,7 +54,7 @@ function ticketRecoveryContext(pointer: OperatorReceiptPointer, value: unknown, 
 
 function label(command: string): string {
   const labels: Record<string, string> = {
-    "event.create": "행사 생성", "event.duplicate": "행사 복제", "event.update": "행사 정보 저장", "event.basics.save": "행사 정보 저장", "event.features": "운영 기능 저장", "event.stage": "행사 단계 전환", "form.publish": "참가 양식 게시", "form.close": "참가 접수 닫기", "field.save": "신청 항목 저장", "field.move": "신청 항목 순서 변경", "field.delete": "신청 항목 제외", "client.save": "고객사 저장",
+    "event.create": "행사 생성", "event.duplicate": "행사 복제", "event.update": "행사 정보 저장", "event.basics.save": "행사 정보 저장", "event.features": "사용 기능 저장", "event.stage": "행사 단계 전환", "form.publish": "참가 양식 게시", "form.close": "참가 접수 닫기", "field.save": "신청 항목 저장", "field.move": "신청 항목 순서 변경", "field.delete": "신청 항목 제외", "client.save": "고객사 저장",
     "member.assign": "행사 권한 저장", "org.permissions.save": "팀 권한 저장", "invitation.create": "구성원 초대", "account.password-reset": "비밀번호 재설정",
     "message.create": "발송 요청", "message.create-reviewed": "발송 요청", "message.create-charset-reviewed": "발송 요청", "message.record-provider-check": "공급사 확인 기록", "message.retry": "발송 재시도", "message.retry-charset-reviewed": "발송 재시도", "message.cancel": "발송 취소", "message.sync": "발송 결과 조회", "template.save": "메시지 템플릿 저장", "template.archive": "메시지 템플릿 보관·복원",
     "check.scan": "출입 처리", "check.correct": "출입 정정", "check.reviewed-exit": "확인 후 퇴장 기록", "check.reconcile": "출입 상태 복구", "booth.visit": "부스 방문 처리",

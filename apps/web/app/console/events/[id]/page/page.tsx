@@ -1,4 +1,4 @@
-import AttendeeScreenHub, { AttendeeScreenProvider } from "../AttendeeScreenHub";
+import { AttendeeScreenProvider } from "../AttendeeScreenHub";
 import ThemeWorkspace from "./ThemeWorkspace";
 import { configuredPublicBase } from "../../../../../lib/public-origin";
 
@@ -11,7 +11,7 @@ export default async function ConsoleAttendeePage({
   return (
     <section className="console-page">
       <AttendeeScreenProvider eventId={id} active="design">
-        <ThemeWorkspace eventId={id} publicBase={configuredPublicBase()} afterHeader={<AttendeeScreenHub eventId={id} active="design" />} />
+        <ThemeWorkspace eventId={id} publicBase={configuredPublicBase()} />
       </AttendeeScreenProvider>
     </section>
   );

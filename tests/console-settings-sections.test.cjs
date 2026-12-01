@@ -43,11 +43,11 @@ test("a one-line scope note states each tab saves only itself", () => {
     .split("\n")
     .find((line) => line.includes("각 구역의 저장·게시·전환은 그 구역에만 적용됩니다"));
   assert.ok(noteLine, "scope note line must exist");
-  assert.doesNotMatch(noteLine, /기본 정보·참가 접수·운영 기능·진행 단계/u, "the note does not repeat the visible tab labels");
-  for (const label of ["기본 정보", "참가 접수", "운영 기능"]) {
+  assert.doesNotMatch(noteLine, /기본 정보·참가 접수·사용 기능·진행 단계/u, "the note does not repeat the visible tab labels");
+  for (const label of ["기본 정보", "참가 접수", "사용 기능"]) {
     assert.ok(source.includes(label), `${label} remains discoverable as a section`);
   }
-  assert.ok(source.includes("진행 단계"), "진행 단계 remains discoverable in the event card");
+  assert.ok(source.includes("행사 단계"), "행사 단계 remains discoverable as the folded stage line");
 });
 
 test("each saving tab keeps its own success/failure line with a clock time", () => {
@@ -68,7 +68,7 @@ test("each saving tab keeps its own success/failure line with a clock time", () 
   // Both outcomes land in place, not only in the page-top banner.
   assert.match(source, /sectionStatusSetter\(attempt\.section\)\(\{ kind: "success", message, \.\.\.stampNow\(\) \}\)/u);
   // The footer shows the most recent result. `at` has minute resolution, so recency is decided by a monotonic order
-  // number: a 기본 정보 저장 made seconds after a 운영 기능 저장 must replace it, not lose a same-minute tie.
+  // number: a 기본 정보 저장 made seconds after a 사용 기능 저장 must replace it, not lose a same-minute tie.
   assert.match(source, /function stampNow\(\)[\s\S]*?sectionStatusOrder \+= 1;[\s\S]*?return \{ at: formatClockNow\(\), order: sectionStatusOrder \};/u);
   assert.match(source, /status\.order >= latest\.order/u);
   assert.doesNotMatch(source, /status\.at >= latest\.at/u);
@@ -85,23 +85,25 @@ test("each saving tab keeps its own success/failure line with a clock time", () 
   // Tab saves thread their section through the shared command runner.
   assert.match(source, /"기본 정보를 저장했습니다\.", "basics"/u);
   assert.match(source, /"접수를 닫았습니다\.", "intake"/u);
-  assert.match(source, /"운영 기능 설정을 저장했습니다\.", "features"/u);
+  assert.match(source, /"사용 기능 설정을 저장했습니다\.", "features"/u);
 });
 
-test("settings is one workbench page; only the optional page block discloses", () => {
-  // The old ConsoleSectionNav anchor list, the collapsed stage panel and the
-  // tab strip are gone; one page owns the zones (event card, intake and
-  // features panels, basics in a drawer). The single remaining details is
-  // the optional attendee-page disclosure after the return footer.
+test("settings is one workbench page; only the folded 행사 단계 line discloses", () => {
+  // The old ConsoleSectionNav anchor list, the left contents list (SettingsToc) and the
+  // tab strip are gone; one column owns the zones (event card, intake and
+  // features panels, basics in a drawer). Reopened 2026-12-01: the stage block is one
+  // folded line (`details[data-settings-collapse="stage"]`, the hook EventCloseReturn opens)
+  // after the features panel; the attendee-page disclosure is gone.
   assert.doesNotMatch(source, /<ConsoleSectionNav/u);
-  assert.doesNotMatch(source, /data-settings-collapse/u);
+  assert.doesNotMatch(source, /SettingsToc/u);
+  assert.equal((source.match(/data-settings-collapse="stage"/gu) || []).length, 1);
   assert.doesNotMatch(source, /role="tablist"/u);
   assert.doesNotMatch(source, /role="tabpanel"/u);
   assert.doesNotMatch(source, /hidden=\{activeTab !==/u);
-  for (const label of ["기본 정보", "참가 접수", "운영 기능"]) {
+  for (const label of ["기본 정보", "참가 접수", "사용 기능"]) {
     assert.ok(source.includes(label), `section label missing: ${label}`);
   }
-  assert.ok(source.includes("진행 단계"), "stage label missing from the event card");
+  assert.ok(source.includes("행사 단계"), "stage label missing from the folded stage line");
   assert.doesNotMatch(source, /label: "참가자 페이지"/u);
   // Deep-link anchors survive for the four zones.
   for (const id of ["settings-basics", "settings-intake", "settings-features", "settings-stage"]) {
@@ -111,7 +113,7 @@ test("settings is one workbench page; only the optional page block discloses", (
   assert.match(source, /<ConsoleDialog/u);
   assert.match(source, /presentation="drawer"/u);
   assert.match(source, /title="기본 정보"/u);
-  // Stage keeps its existing behavior inside the event card, with the full
+  // Stage keeps its existing behavior (inside the folded line now), with the full
   // five-stage timeline ahead of the transition control.
   assert.match(source, /submitStageTransition/u);
   assert.match(source, /<StageTransitionConfirmation/u);
@@ -119,32 +121,20 @@ test("settings is one workbench page; only the optional page block discloses", (
   assert.match(source, /aria-label="전체 진행 단계"/u);
   assert.match(source, /aria-current=\{isCurrent \? "step" : undefined\}/u);
   assert.match(source, /STAGE_ORDER\.map\(\(stage\)/u);
-  // Page order follows the preparation flow: card, then intake, then features.
+  // Page order follows the preparation flow: card, then intake, then features, then the folded stage line.
   const intakeAt = source.indexOf('id="panel-settings-intake"');
   const featuresAt = source.indexOf('id="panel-settings-features"');
   const stageAt = source.indexOf('id="panel-settings-stage"');
   assert.ok(intakeAt > 0 && featuresAt > intakeAt, "intake panel precedes features panel");
-  assert.ok(stageAt > 0 && stageAt < intakeAt, "stage lives in the top event card");
+  assert.ok(stageAt > featuresAt, "stage lives in the folded line after the features panel");
+  assert.ok(source.indexOf("data-settings-collapse=\"stage\"") < stageAt && stageAt < source.indexOf("현황으로 돌아가기"), "the fold wraps the stage panel and precedes the return footer");
 });
 
-test("the optional page disclosure sits after the return footer, not as a section", () => {
-  // Optional and independent: a small details with its own anchor id, never
-  // a ConsoleSection heading, placed after the return footer.
-  assert.match(source, /<details className=\{styles\.pageDisclosure\} id="settings-page"/u);
-  assert.doesNotMatch(source, /headingId="settings-page"/u);
-  // Reopened 2026-11-26: the disclosure and its link use the menu name 참가자 화면.
-  assert.match(source, /<span className=\{styles\.pageTitle\}>참가자 화면<\/span>/u);
-  assert.match(source, /<span className=\{styles\.pageHint\}>[^<]*선택 사항<\/span>/u);
+test("the 참가자 화면 disclosure is gone: the page has its own rail item", () => {
+  // Reopened 2026-12-01: 참가자 화면 is a rail page (꾸미기·게시), so settings no longer repeats it.
+  assert.doesNotMatch(source, /settings-page/u);
+  assert.doesNotMatch(source, /pageDisclosure|pagePublishedAt|pageDraftVersion|참가자 화면으로 이동/u);
   assert.match(source, /현황으로 돌아가기/u);
-  assert.ok(
-    source.indexOf("현황으로 돌아가기") < source.indexOf('id="settings-page"'),
-    "return footer precedes the optional disclosure"
-  );
-  assert.match(source, /참가자 화면으로 이동/u);
-  assert.match(source, /\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/page/);
-  assert.match(source, /pagePublishedAt/u);
-  assert.match(source, /최근 게시/u);
-  assert.match(source, /게시하지 않아도 공개·접수·진행에 영향이 없습니다/u);
 });
 
 test("the existing draft-guard passage names the dirty sections", () => {
@@ -153,7 +143,7 @@ test("the existing draft-guard passage names the dirty sections", () => {
   assert.match(source, /dirtySectionNames/u);
   assert.match(source, /기본 정보/u);
   assert.match(source, /참가 접수/u);
-  assert.match(source, /운영 기능/u);
+  assert.match(source, /사용 기능/u);
   assert.equal(
     (source.match(/useConsoleDraftGuard\(/g) || []).length,
     1,
@@ -181,11 +171,12 @@ test("workbench and status styles reuse existing tokens and keep 44px targets", 
   assert.match(css, /\.workPanels \{/u);
   assert.match(css, /\.intakeBand \{/u);
   assert.match(css, /\.formPreview \{/u);
-  assert.match(css, /\.featureGrid > \.check \{/u);
+  assert.match(css, /\.featureRow \{/u);
+  assert.match(css, /\.featureHint \{/u);
   assert.match(css, /\.sectionFlash \{/u);
   assert.match(css, /\.unsavedTag \{/u);
   assert.match(css, /\.stageTimeline \{/u);
-  assert.match(css, /\.pageDisclosure \{/u);
+  assert.match(css, /\.stageFold \{/u);
   assert.match(css, /\.settingsFooter \{/u);
   assert.match(css, /min-height: 44px/u);
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}/u);

@@ -26,7 +26,6 @@ import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-context";
 import styles from "./programs.module.css";
-import hubStyles from "../attendee-screen-hub.module.css";
 import { AttendeeScreenReview, AttendeeScreenStatus } from "../AttendeeScreenHub";
 import ProgramTypeIcon from "./ProgramIcons";
 import ReviewDrawer, { questionNeedsReview, type ReviewTab } from "./ReviewDrawer";
@@ -325,7 +324,7 @@ class CommandFailure extends Error {
   }
 }
 
-export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: string; afterHeader?: ReactNode }) {
+export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const closeHref = useEventCloseHandoff(eventId);
   const router = useRouter();
   const pendingCommandsRef = useRef(new Map<string, string>());
@@ -1697,14 +1696,14 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
 
   if (state.kind === "loading" || (state.kind === "ready" && loadedProgramEventRef.current !== eventId)) {
     return (
-      <ConsolePage pageId="programs" eventId={eventId} afterHeader={afterHeader}>
+      <ConsolePage pageId="programs" eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="list" message="참여 이벤트 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="programs" eventId={eventId} afterHeader={afterHeader}>
+      <ConsolePage pageId="programs" eventId={eventId}>
         {/* ConsoleStatePanel renders "다시 불러오기" and dispatches eventouch:shell-reload before retrying. */}
         <ConsoleStatePanel
           kind="failed"
@@ -1799,7 +1798,7 @@ export default function ProgramsWorkspace({ eventId, afterHeader }: { eventId: s
     <ConsolePage
       pageId="programs"
       closeSnapshot={state.closeSnapshot}
-      eventId={eventId} afterHeader={afterHeader} className={hubStyles.frame}
+      eventId={eventId}
       eventName={state.eventName}
       meta={state.eventMeta}
       titleAddon={<AttendeeScreenStatus />}

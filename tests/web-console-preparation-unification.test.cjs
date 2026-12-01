@@ -44,7 +44,7 @@ test('settings exposes its zones on one workbench page', () => {
   assert.doesNotMatch(PAGES.settings, /role="tablist"/u);
   assert.doesNotMatch(PAGES.settings, /role="tabpanel"/u);
   assert.doesNotMatch(PAGES.settings, /<ConsoleSectionNav/u);
-  for (const label of ['기본 정보', '참가 접수', '운영 기능', '진행 단계']) {
+  for (const label of ['기본 정보', '참가 접수', '사용 기능', '진행 단계']) {
     assert.ok(PAGES.settings.includes(label), `settings zone reaches ${label}`);
   }
   for (const id of ['settings-basics', 'settings-intake', 'settings-features', 'settings-stage']) {
@@ -79,8 +79,8 @@ test('preparation tabs keep stable anchors and form reading width', () => {
   }
   // The attendee-page supporting block is not a fifth tab label.
   assert.doesNotMatch(PAGES.settings, /label: "참가자 페이지"/u);
-  // The optional disclosure keeps its own anchor id without a section heading.
-  assert.ok(PAGES.settings.includes('id="settings-page"'), 'optional disclosure keeps its deep-link id');
+  // Reopened 2026-12-01: the 참가자 화면 disclosure is gone (rail item of its own).
+  assert.ok(!PAGES.settings.includes('id="settings-page"'), 'the attendee-page disclosure is gone');
   assert.doesNotMatch(PAGES.settings, /headingId="settings-page"/u);
   // The old section anchors still deep-link: settings links to them and the
   // workspace maps each hash to its section (basics opens the drawer).

@@ -34,7 +34,8 @@ async function main() {
       if (process.argv.includes('--baseline-roster')) { console.log('REPRODUCED: unreadable roster appears empty'); return; }
       damaged.participants = participants; await save(damaged);
     }
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/settings`, { waitUntil: 'networkidle' });
+    // Reopened 2026-12-01: the stage block is a folded line; the #settings-stage hash opens it.
+    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/settings#settings-stage`, { waitUntil: 'networkidle' });
     const stage = page.locator('#panel-settings-stage');
     await stage.waitFor();
     const archive = stage.getByRole('button', { name: '보관 단계로 전환', exact: true });
@@ -106,7 +107,7 @@ async function main() {
     assert.match(await page.locator('[data-close-progress]').innerText(), /참여 이벤트.*확인할 수 없/);
     assert.deepEqual((await read()).modules, source.modules, 'unavailable data is not repaired by viewing');
     const repaired = await read(); repaired.modules = modules; await save(repaired);
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/settings`, { waitUntil: 'networkidle' });
+    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/settings#settings-stage`, { waitUntil: 'networkidle' });
     assert.equal(await archive.isEnabled(), true, 'normal archive is available once sources are verified');
     const noIntake = await read(); noIntake.registrationOpen = null; await save(noIntake);
     await page.reload({ waitUntil: 'networkidle' });

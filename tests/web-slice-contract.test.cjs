@@ -526,6 +526,11 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   // strings still break so narrow cards never overflow.
   assert.match(css, /\.eventName\s*\{[^}]*word-break:\s*keep-all/s);
   assert.match(css, /\.eventRow\s*\{/, 'B2 rows are flat rows, not cards');
+  // 2026-12-01 (테마 히어로): the cards view uses a hero and a card grid; rows stay for the calendar view.
+  assert.match(home, /className=\{styles\.cardGrid\}/);
+  assert.match(home, /className=\{styles\.themeHero\}/);
+  assert.match(css, /\.cardGrid\s*\{/);
+  assert.match(css, /\.themeHero\s*\{/);
   assert.doesNotMatch(css, /min-height: 40px/);
 });
 
@@ -777,7 +782,7 @@ test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {
   // Content authoring and the reward desk are registry destinations inside
   // the event branch; the shell keeps badges, permissions and feature gates.
   const navigation = read('app/console/console-navigation.ts');
-  assert.match(navigation, /content: \{ label: "공지·안내"/);
+  assert.match(navigation, /content: \{ label: "행사 안내", title: "행사 안내"/);
   assert.match(navigation, /rewards: \{ label: "경품 지급"/);
   assert.match(navigation, /return `\$\{base\}\/content`/);
   assert.match(navigation, /return `\$\{base\}\/rewards`/);
@@ -883,7 +888,13 @@ test('web-event-stage-moves-forward-through-the-command-path-only', () => {
   assert.match(overview, /formatCheckTime\(check\.at\)/);
   // The saved intake flag is not public availability in DRAFT or ENDED.
   assert.match(overview, /\["READY", "LIVE"\]\.includes\(currentStage\) && overview\.registrationOpen/);
-  assert.match(overview, /currentStage === "DRAFT"[\s\S]*?"접수 공개 전"/);
+  // Reopened 2026-12-01: the header pills are menus (StageMenu / IntakeMenu) whose items only link into 행사 설정; the
+  // intake wording lives with the menu and the overview itself sends no stage or intake command.
+  const menus = read('app/console/console-ui/StageIntakeMenus.tsx');
+  assert.match(menus, /\["READY", "LIVE"\]\.includes\(stage\) && registrationOpen[\s\S]*?stage === "DRAFT"[\s\S]*?"접수 공개 전"/);
+  assert.doesNotMatch(menus, /consoleFetch|\/commands|command:/);
+  assert.match(menus, /\/settings#settings-stage/);
+  assert.match(menus, /\/settings#settings-intake/);
   assert.doesNotMatch(overview, /className="notice"/);
   assert.doesNotMatch(overview, /problemsForStage|event-operations-heading|event-stage-heading/);
   assert.doesNotMatch(read('app/console/events/[id]/page.tsx'), /eyebrow/);

@@ -26,6 +26,7 @@ import {
   type ConsoleEventMeta,
 } from "../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
+import { IntakeMenu } from "../../../console-ui/StageIntakeMenus";
 import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
 import NameTagPrint, { type NameTagIdentity } from "../../../../ui/NameTagPrint";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
@@ -120,6 +121,9 @@ type ListState =
       // Public intake is really open: the form is published (registrationOpen)
       // and the stage lets it accept (READY or LIVE).
       intakeOpen: boolean;
+      // The stored intake flag and the published form version: the intake pill (menu) in the header reads them.
+      registrationOpen: boolean;
+      publishedVersion: number;
       people: Person[];
       publishedFields: ExportField[];
       // The published application form the 참가자 추가 dialog asks, read from the same bootstrap.
@@ -1036,6 +1040,8 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
         eventStage: typeof event?.stage === "string" ? event.stage : "",
         eventSlug,
         intakeOpen: workspace.registrationOpen === true && ["READY", "LIVE"].includes(typeof event?.stage === "string" ? event.stage.toUpperCase() : ""),
+        registrationOpen: workspace.registrationOpen === true,
+        publishedVersion: Number(workspace.publishedVersion) || 0,
         people,
         publishedFields,
         addForm,
@@ -2144,6 +2150,8 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
       eventId={eventId}
       eventName={state.eventName}
       meta={formatConsoleEventMeta(state.eventMeta)}
+      badges={<IntakeMenu stage={stageKey} base={`/console/events/${encodeURIComponent(eventId)}`} registrationOpen={state.registrationOpen}
+        publishedVersion={state.publishedVersion} canChange={canWriteEvent(capabilities, "form.publish")} canChangeStage={canWriteEvent(capabilities, "event.stage")} />}
       className={styles.workbenchPage}
       toolbar={
         <div className={styles.workbenchControls}>
