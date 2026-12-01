@@ -17,8 +17,22 @@
 //   - backdate timestamps: the API stamps "now", so check-ins, audit rows,
 //     poll answers, messages and sign-up times of the demo events are set to
 //     the story times, plus events.created_at;
+//   - refresh-dates: the same story times (demo- events only, only rows inside
+//     each event's own story window) move by whole days to follow the new
+//     event date; see "Refresh dates" below;
 //   - nothing else. Accounts, invitations, assignments and memberships all
 //     use the API.
+//
+// Refresh dates: the demo events are anchored to the day they were seeded, so
+// a day later the "live" event is a past one. --refresh-dates re-anchors them
+// to today (Asia/Seoul): A = today (09:00-23:30, one session running right now),
+// B = today + 11 days, C = the 8th of next month, D = today - 17 days (ended).
+// Stage is kept. Event dates and sessions change through the real commands
+// (event.update, program.save); only the story timestamps that no command can
+// set (check-ins, audit, answers, messages, sign-up times, event.created_at)
+// are moved in the database, by the same whole-day shift as the event date.
+// The shift is derived from each event's first demo participant, so running it
+// twice, or after an interrupted run, moves nothing twice.
 //
 // Safety: refuses to run unless both DATABASE_URL and the API address point
 // at this machine. Never sends a real message: every campaign is created with
@@ -28,6 +42,13 @@
 //   DATABASE_URL=postgresql://... \
 //   SEED_EMAIL=<org owner login> SEED_PASSWORD=<password> \
 //   [SEED_API=http://127.0.0.1:8776] node scripts/seed-local-demo.cjs
+//
+//   Same environment, only move the existing demo events to today (run this
+//   each morning, or whenever the "live" event looks stale):
+//   node scripts/seed-local-demo.cjs --refresh-dates
+//
+//   SEED_TODAY=YYYY-MM-DD overrides "today" (testing). A full run ends with
+//   the same refresh.
 //
 // The org owner must be an AGENCY member of org-legacy. The server should run
 // with EVENTOUCH_SMS_MOCK=1.
@@ -54,9 +75,11 @@ function hostOf(url, label) {
   }
 }
 
-if (!LOCAL_HOSTS.has(hostOf(DATABASE_URL, 'DATABASE_URL'))) refuse('DATABASE_URL must point at 127.0.0.1 or localhost');
-if (!LOCAL_HOSTS.has(hostOf(API, 'SEED_API'))) refuse('SEED_API must point at 127.0.0.1 or localhost');
-if (!SEED_EMAIL || !SEED_PASSWORD) refuse('set SEED_EMAIL and SEED_PASSWORD (an AGENCY member of org-legacy)');
+function assertLocalEnvironment() {
+  if (!LOCAL_HOSTS.has(hostOf(DATABASE_URL, 'DATABASE_URL'))) refuse('DATABASE_URL must point at 127.0.0.1 or localhost');
+  if (!LOCAL_HOSTS.has(hostOf(API, 'SEED_API'))) refuse('SEED_API must point at 127.0.0.1 or localhost');
+  if (!SEED_EMAIL || !SEED_PASSWORD) refuse('set SEED_EMAIL and SEED_PASSWORD (an AGENCY member of org-legacy)');
+}
 
 // ---------------------------------------------------------------------------
 // Time helpers. Everything is Korean local time; the API stamps "now", so the
@@ -265,12 +288,18 @@ const PEOPLE_ACCOUNTS = [
 // ---------------------------------------------------------------------------
 
 async function main() {
+  assertLocalEnvironment();
   pool = new Pool({ connectionString: DATABASE_URL, max: 2 });
   const owner = new Session('owner');
   const login = await owner.login(SEED_EMAIL, SEED_PASSWORD);
   if (!login.ok) throw new Error(`login failed (${login.status}); check SEED_EMAIL / SEED_PASSWORD`);
   if (owner.user.organizationId !== LEGACY_ORG || owner.user.role !== 'AGENCY') {
     throw new Error(`the seed account must be an AGENCY member of ${LEGACY_ORG}`);
+  }
+  if (process.argv.includes('--refresh-dates')) {
+    for (const line of await refreshDates(owner)) process.stdout.write(`${line}\n`);
+    await pool.end();
+    return;
   }
   const summary = [];
 
@@ -327,6 +356,7 @@ async function main() {
   summary.push(await seedEventB(owner, ids.b));
   summary.push(await seedEventC(owner, ids.c));
   summary.push(await seedEventD(owner, ids.d));
+  summary.push(...await refreshDates(owner));
 
   // ---- report ----------------------------------------------------------------
   process.stdout.write(`\nseed-local-demo finished: ${stats.commands} commands\n`);
@@ -771,6 +801,199 @@ async function seedEventD(owner, eventId) {
 }
 
 // ---------------------------------------------------------------------------
+// Refresh dates: move the demo events to today
+// ---------------------------------------------------------------------------
+
+const DAY_MS = 86400000;
+const dayNumber = (date) => { const [y, m, d] = date.split('-').map(Number); return Date.UTC(y, m - 1, d) / DAY_MS; };
+const addDays = (date, days) => new Date((dayNumber(date) + days) * DAY_MS).toISOString().slice(0, 10);
+const diffDays = (to, from) => dayNumber(to) - dayNumber(from);
+const isCalendarDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && addDays(value, 0) === value;
+const hhmm = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+function seoulToday(now = new Date()) {
+  const override = process.env.SEED_TODAY;
+  if (override) {
+    if (!isCalendarDate(override)) refuse('SEED_TODAY must be a calendar date like 2026-12-02');
+    return override;
+  }
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+function seoulMinutes(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+  const part = (type) => Number(parts.find((item) => item.type === type).value);
+  return part('hour') * 60 + part('minute');
+}
+
+// A = today, B = today + 11 days, C = the 8th of next month, D = today - 17 days.
+function targetDates(today) {
+  const [year, month] = today.split('-').map(Number);
+  return { a: today, b: addDays(today, 11), c: new Date(Date.UTC(year, month, 8)).toISOString().slice(0, 10), d: addDays(today, -17) };
+}
+
+// What the seed first created, which every shift is measured from: the event
+// date, the first demo participant's sign-up time (the shift marker), the
+// created_at, and the window of days the story rows live in (end exclusive).
+const DEMO_EVENTS = {
+  a: { slug: 'demo-winter-devcon', date: '2026-12-01', anchorPhone: '010-0000-1001', anchorAt: kst('2026-11-12', '09:00'), createdAt: kst('2026-11-10', '10:00'), storyFrom: '2026-11-10', storyTo: '2026-12-02' },
+  b: { slug: 'demo-launch-showcase', date: '2026-12-12', anchorPhone: '010-0000-2001', anchorAt: kst('2026-11-25', '10:00'), createdAt: kst('2026-11-20', '10:00'), storyFrom: '2026-11-20', storyTo: '2026-12-13' },
+  c: { slug: 'demo-newyear-2027', date: '2027-01-08', anchorPhone: '010-0000-3001', anchorAt: kst('2026-11-29', '11:00'), createdAt: kst('2026-11-28', '10:00'), storyFrom: '2026-11-28', storyTo: '2026-11-30' },
+  d: { slug: 'demo-autumn-partner-day', date: '2026-11-14', anchorPhone: '010-0000-4001', anchorAt: kst('2026-10-21', '09:00'), createdAt: kst('2026-10-20', '10:00'), storyFrom: '2026-10-20', storyTo: '2026-11-17' },
+};
+
+const LIVE_EVENT_START = '09:00';
+const LIVE_EVENT_END = '23:30';
+const LIVE_SESSION_MINUTES = [30, 50, 50, 50, 90, 60];
+const LIVE_SESSION_GAP = 10;
+
+// Six sessions laid out around "now" so that one is running: the live one
+// started 15-19 minutes ago. Prefers the 3rd session, and moves to another one
+// only when the day would not fit. Returns null when nothing fits (just after
+// midnight or in the last minutes of the day).
+function planLiveSessions(nowMinutes) {
+  const offsets = [];
+  let cursor = 0;
+  for (const minutes of LIVE_SESSION_MINUTES) { offsets.push(cursor); cursor += minutes + LIVE_SESSION_GAP; }
+  const total = cursor - LIVE_SESSION_GAP;
+  const liveStart = Math.floor((nowMinutes - 15) / 5) * 5;
+  for (const liveIndex of [2, 1, 3, 0, 4, 5]) {
+    const first = liveStart - offsets[liveIndex];
+    if (first < 0 || first + total > 1439) continue;
+    return { liveIndex, slots: LIVE_SESSION_MINUTES.map((minutes, i) => ({ start: hhmm(first + offsets[i]), end: hhmm(first + offsets[i] + minutes) })) };
+  }
+  return null;
+}
+
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+const PLAIN_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function shiftIso(text, ms) {
+  const next = Date.parse(text) + ms;
+  if (text.endsWith('+09:00')) return `${new Date(next + 9 * 3600000).toISOString().slice(0, 19)}+09:00`;
+  return new Date(next).toISOString();
+}
+
+// Moves every timestamp that lies in [fromMs, toMs) by shiftMs, in place.
+// Timestamps outside the window (tickets that expire next spring, anything an
+// operator did on a later day) stay. Plain dates move only inside a report
+// snapshot; the program list is the API's.
+function shiftWorkspace(workspace, { shiftMs, fromMs, toMs }) {
+  let moved = 0;
+  const walk = (node, inSnapshot) => {
+    for (const key of Array.isArray(node) ? node.keys() : Object.keys(node)) {
+      const child = node[key];
+      if (typeof child === 'string') {
+        if (/expires/i.test(String(key))) continue;
+        if (ISO_TIME.test(child)) {
+          const time = Date.parse(child);
+          if (time >= fromMs && time < toMs) { node[key] = shiftIso(child, shiftMs); moved += 1; }
+        } else if (inSnapshot && PLAIN_DATE.test(child) && isCalendarDate(child)) {
+          const time = Date.parse(`${child}T00:00:00+09:00`);
+          if (time >= fromMs && time < toMs) { node[key] = addDays(child, shiftMs / DAY_MS); moved += 1; }
+        }
+      } else if (child && typeof child === 'object') {
+        walk(child, inSnapshot || key === 'snapshot');
+      }
+    }
+  };
+  walk(workspace, false);
+  return moved;
+}
+
+// A refresh only sends a command when the value really differs, so ids need not
+// repeat: a replayed receipt would silently skip a date that moved back.
+function refreshCommandId(key, name) {
+  return `demo-refresh-${key}-${name}-${Date.now().toString(36)}`;
+}
+
+async function refreshEvent(owner, key, targetDate, nowMinutes) {
+  const def = DEMO_EVENTS[key];
+  const found = (await pool.query('SELECT id, payload FROM events WHERE slug = $1 AND org_id = $2', [def.slug, LEGACY_ORG])).rows[0];
+  if (!found) return `[${key.toUpperCase()}] ${def.slug}: 없음 (건너뜀)`;
+  const eventId = found.id;
+  const event = found.payload;
+  const workspace = (await pool.query('SELECT payload FROM event_workspaces WHERE event_id = $1', [eventId])).rows[0].payload;
+  const notes = [];
+
+  // Whole days the story rows have already moved, read off the shift marker.
+  const anchor = (workspace.participants || []).find((person) => digitsOf(person.phone) === digitsOf(def.anchorPhone));
+  let currentShift = null;
+  if (anchor) {
+    const days = (Date.parse(anchor.createdAt) - Date.parse(def.anchorAt)) / DAY_MS;
+    if (Math.abs(days - Math.round(days)) > 0.001) throw new Error(`${def.slug}: shift marker is not a whole number of days (${days}); refusing to guess`);
+    currentShift = Math.round(days);
+  }
+  const targetShift = diffDays(targetDate, def.date);
+
+  // 1) Real commands: event date/time and the schedule.
+  const wantStart = key === 'a' ? LIVE_EVENT_START : event.start;
+  const wantEnd = key === 'a' ? LIVE_EVENT_END : event.end;
+  if (event.date !== targetDate || event.start !== wantStart || event.end !== wantEnd) {
+    const payload = { name: event.name, slug: event.slug, date: targetDate, start: wantStart, end: wantEnd, capacity: event.capacity };
+    await command(owner, eventId, 'event.update', payload, { id: refreshCommandId(key, 'event') });
+    notes.push(`일정 ${event.date} ${event.start}-${event.end} → ${targetDate} ${wantStart}-${wantEnd}`);
+  }
+  const program = [...(workspace.program || [])].sort((x, y) => x.id.localeCompare(y.id));
+  let plan = null;
+  if (key === 'a') {
+    const liveNow = program.some((item) => item.date === targetDate && item.start <= hhmm(nowMinutes) && hhmm(nowMinutes) < item.end);
+    if (!(liveNow && program.every((item) => item.date === targetDate))) plan = planLiveSessions(nowMinutes);
+  }
+  const dayShift = diffDays(targetDate, event.date);
+  for (const [i, item] of program.entries()) {
+    const slot = plan && plan.slots[i];
+    const date = plan ? targetDate : addDays(item.date, dayShift);
+    const start = slot ? slot.start : item.start;
+    const end = slot ? slot.end : item.end;
+    if (date === item.date && start === item.start && end === item.end) continue;
+    const payload = { id: item.id, title: item.title, date, start, end, place: item.place || '', description: item.description || '', published: item.published === true };
+    await command(owner, eventId, 'program.save', payload, { id: refreshCommandId(key, `program-${i + 1}`) });
+  }
+  if (plan) notes.push(`세션 ${plan.slots.map((slot) => `${slot.start}-${slot.end}`).join(' ')} (진행 중: ${plan.liveIndex + 1}번째)`);
+
+  // 2) Direct database writes: story timestamps no command can set.
+  if (currentShift === null) {
+    notes.push('기록 시각 기준 참가자가 없어 이동 안 함');
+  } else {
+    const deltaDays = targetShift - currentShift;
+    const deltaMs = deltaDays * DAY_MS;
+    const fromMs = Date.parse(kst(def.storyFrom, '00:00')) + currentShift * DAY_MS;
+    const toMs = Date.parse(kst(def.storyTo, '00:00')) + currentShift * DAY_MS;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      if (deltaDays !== 0) {
+        const row = (await client.query('SELECT payload FROM event_workspaces WHERE event_id = $1 FOR UPDATE', [eventId])).rows[0];
+        const moved = shiftWorkspace(row.payload, { shiftMs: deltaMs, fromMs, toMs });
+        await client.query('UPDATE event_workspaces SET payload = $2::jsonb, revision = revision + 1, updated_at = now() WHERE event_id = $1', [eventId, JSON.stringify(row.payload)]);
+        const checks = await client.query(
+          'UPDATE checkin_records SET at = at + make_interval(secs => $2::double precision) WHERE event_id = $1 AND at >= $3 AND at < $4',
+          [eventId, deltaMs / 1000, new Date(fromMs).toISOString(), new Date(toMs).toISOString()]);
+        notes.push(`기록 시각 ${deltaDays > 0 ? '+' : ''}${deltaDays}일 (${moved}건, 출입 ${checks.rowCount}건)`);
+      }
+      await client.query('UPDATE events SET created_at = $2 WHERE id = $1', [eventId, new Date(Date.parse(def.createdAt) + targetShift * DAY_MS).toISOString()]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  return `[${key.toUpperCase()}] ${def.slug} ${targetDate} ${event.stage}${notes.length ? `: ${notes.join(', ')}` : ': 이미 오늘 기준'}`;
+}
+
+async function refreshDates(owner) {
+  const today = seoulToday();
+  const dates = targetDates(today);
+  const nowMinutes = seoulMinutes();
+  const lines = [`refresh-dates: 오늘 ${today} (Asia/Seoul)`];
+  for (const key of ['a', 'b', 'c', 'd']) lines.push(await refreshEvent(owner, key, dates[key], nowMinutes));
+  return lines;
+}
+
+// ---------------------------------------------------------------------------
 // Read back
 // ---------------------------------------------------------------------------
 
@@ -783,8 +1006,12 @@ async function describe(session, eventId, label, title) {
   return `[${label}] ${title}: 참가자 ${people.length} (승인 ${count('APPROVED')} / 대기 ${count('PENDING')} / 취소 ${count('CANCELLED')}), 입장한 사람 ${everIn}, 현재 입장 중 ${inside}, 출입 기록 ${ws.checks.length}, 공지 ${ws.notices.length}, 일정 ${ws.program.length}, 참여 콘텐츠 ${ws.modules.length}, 응답 ${ws.responses.length}, 질문 ${ws.questions.length}, 경품 ${ws.rewards.length}, 메시지 ${ws.messages.length}, 보고서 ${ws.reports.length}`;
 }
 
-main().catch((error) => {
-  process.stderr.write(`seed-local-demo failed: ${error && error.stack || error}\n`);
-  if (pool) pool.end().catch(() => {});
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((error) => {
+    process.stderr.write(`seed-local-demo failed: ${error && error.stack || error}\n`);
+    if (pool) pool.end().catch(() => {});
+    process.exit(1);
+  });
+}
+
+module.exports = { targetDates, planLiveSessions, shiftWorkspace, shiftIso, addDays, diffDays, seoulToday, seoulMinutes, DEMO_EVENTS };
