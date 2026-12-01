@@ -102,7 +102,7 @@ test("create stays the lone page-level action; view switch and calendar are kept
   // Reopened 2026-12-01 (owner: 머리 줄이 불필요하다): the page title row is quiet, so creation sits at the end of the one toolbar row.
   assert.equal((home.match(/headerActions=/g) || []).length, 0, 'no page header row on the events list');
   assert.match(home, /\{viewSwitch\}[\s\S]*?setCreateOpen\(true\)[\s\S]*?새 행사 만들기/u, 'creation follows the view switch in the toolbar');
-  assert.equal((home.match(/setCreateOpen\(true\)/g) || []).length, 2, 'two creation entries: the toolbar button and the empty-directory action');
+  assert.equal((home.match(/setCreateOpen\(true\)/g) || []).length, 3, 'three creation entries: the toolbar button, the empty-directory action and the one-event dashed tile');
   assert.match(home, /className=\{`button button-primary \$\{styles\.createTrigger\}`\}/u);
   assert.match(home, /aria-pressed=\{view === "calendar"\}/u);
   assert.match(home, /aria-pressed=\{view === "cards"\}/u);
@@ -119,4 +119,67 @@ test("phones stack the row to one column and tokens only", () => {
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgb\(/u);
   // 2026-11-20: sizes, radii and weights are tokens (guard: tests/web-design-tokens-guard.test.cjs).
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ""), /font-weight:\s*(?:[1-9]\d\d)\b(?!\))/u, "only var(--fw-*) weights");
+});
+
+// Reopened 2026-12-01 (owner: 테마 히어로, option V1 of events-home-visual-20261201.html): the cards view
+// swaps the row list for a theme-tinted hero and a calm card grid. The calendar view keeps the rows above.
+test("cards view: a themed hero, then calm cards grouped as before, one link per card", () => {
+  const hero = home.slice(home.indexOf("function EventHero("), home.indexOf("function EventCard("));
+  const card = home.slice(home.indexOf("function EventCard("), home.indexOf("function EventRow("));
+  // Hero: tinted from the event's own color by the contrast-safe function, ink card without a color.
+  assert.match(home, /import \{ cardHeaderTheme, heroTheme \} from "\.\/event-card-theme";/u);
+  assert.match(hero, /heroTheme\(event\.themeColor\)/u);
+  assert.match(hero, /"--hero-bg": theme\.background, "--hero-quiet": theme\.quiet/u, "only computed hex reaches the style");
+  assert.match(hero, /<section className=\{styles\.themeHero\}[^>]*aria-labelledby="console-live-event"/u);
+  assert.match(hero, /<h3 id="console-live-event" className=\{styles\.heroName\}>/u, "the audit and assistive tech still find the running event by its heading");
+  assert.match(hero, /운영 현황 열기/u);
+  assert.match(hero, /participants\?status=PENDING/u, "the approval follow-up the running card had stays");
+  assert.match(css, /\.themeHero\s*\{[^}]*min-height:\s*280px[^}]*var\(--hero-bg,\s*var\(--ink\)\)/su, "about 280px tall; no theme falls back to ink");
+  assert.match(css, /\.heroMeta\s*\{[^}]*var\(--hero-quiet,/su, "the quiet line takes the computed solid color");
+  assert.match(css, /\.themeHero\s*\{[^}]*radial-gradient\([^}]*var\(--brand\) 42%/su, "the existing orange glow stays");
+  // Cards: band tinted by cardHeaderTheme, date tile overlapping, name, small stage pill, one date line.
+  assert.match(card, /cardHeaderTheme\(event\.themeColor\)/u);
+  assert.match(card, /"--card-band": theme\.background/u);
+  assert.match(card, /<article className=\{styles\.card\}/u);
+  assert.match(card, /<h4 className=\{styles\.cardName\}>\{event\.name\}<\/h4>/u, "h1 > h2 section > h3 group > h4 card");
+  assert.match(card, /<StatusPill tone=\{STAGE_PILL_TONE\[tone\]\} size="sm" dot>\{stageLabel\}<\/StatusPill>/u);
+  assert.match(card, /<StatusPill tone="ink" size="sm" className=\{styles\.cardRecency\}>/u, "today and tomorrow keep the ink pill");
+  assert.match(card, /data-soon=\{soon \|\| undefined\}/u);
+  assert.match(card, /<span className="sr-only"> \{stageLabel\}\{recency \? ` · \$\{recency\}` : ""\} · 열기<\/span>/u, "the link's name carries name, date, stage and then the D-day");
+  assert.match(card, /<span aria-hidden="true">\s*\{soon\s*\?/u, "the visible D-day is decorative, so the accessible name does not start with it");
+  assert.doesNotMatch(card, /fetch\s*\(|draft|복제|<dl|등록 인원|현재 입장/iu, "no new data, no counts");
+  assert.equal((card.match(/<ProductLink/g) || []).length, 2, "one entry link and one optional approval link");
+  assert.match(card, /\{event\.pending > 0 \? \(\s*<ProductLink\s+className=\{styles\.cardAction\}/su);
+  assert.ok(card.indexOf("</ProductLink>") < card.indexOf("styles.cardAction"), "the approval link is a sibling, never nested");
+  assert.doesNotMatch(card, /<button/u, "no nested controls");
+  assert.match(css, /\.cardTile\s*\{[^}]*bottom:\s*calc\(var\(--s5\) \* -1\)/su, "the date tile overlaps the band");
+  assert.match(css, /\.card\[data-past\] \.cardBand\s*\{[^}]*saturate/su, "past events are muted");
+  assert.doesNotMatch(css, /\.card\[data-past\]\s*\{[^}]*opacity/su, "muting never lowers text contrast with opacity");
+  assert.match(css, /\.cardAction\s*\{[^}]*min-height:\s*44px/su);
+  for (const sel of [".cardLink:focus-visible", ".cardAction:focus-visible", ".ghostTile:focus-visible"]) {
+    assert.ok(css.includes(sel), `${sel} keeps a visible focus style`);
+  }
+  // Grid: 3 columns on wide screens, 2 on tablets, 1 on phones.
+  assert.match(css, /\.cardGrid\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/su);
+  assert.match(css, /@media \(min-width: 769px\) and \(max-width: 1099px\)\s*\{\s*\.cardGrid\s*\{[^}]*repeat\(2,/su);
+  const phone = css.slice(css.indexOf("@media (max-width: 768px)"));
+  assert.match(phone, /\.cardGrid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/su);
+  assert.match(phone, /\.themeHero\s*\{[^}]*min-height:\s*220px/su, "shorter on phones, still tall");
+  assert.match(phone, /\.heroFoot\s*\{[^}]*flex-direction:\s*column/su);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.card,\s*\.ghostTile\s*\{\s*transition:\s*none/su);
+  // Groups keep their order and counts; the calendar keeps the old rows and card.
+  const groups = ["<EventHero", "지금 챙길 행사", "다가오는 행사", "지난 행사"].map((t) => home.indexOf(t));
+  assert.ok(groups.every((p) => p >= 0) && groups[0] < groups[1] && groups[1] < groups[2] && groups[2] < groups[3]);
+  assert.match(home, /layout: "cards" \| "rows"/u);
+  assert.match(home, /view === "calendar" \? "rows" : "cards"/u, "the calendar view keeps its row list");
+});
+
+test("one event only: a very light dashed tile under it, never orange, only for those who can create", () => {
+  assert.match(home, /const soleEvent = view === "cards" && state\.events\.length === 1 && visibleEvents\.length === 1 && canCreate !== false;/u);
+  assert.match(home, /\{soleEvent \? \([\s\S]*?className=\{styles\.ghostTile\} onClick=\{\(\) => setCreateOpen\(true\)\}[\s\S]*?새 행사\s*<\/button>/u, "the tile opens the same create dialog");
+  assert.match(css, /\.ghostTile\s*\{[^}]*border:\s*2px dashed var\(--line\)/su);
+  assert.match(css, /\.ghostTile\s*\{[^}]*min-height:\s*120px/su);
+  const tile = css.slice(css.indexOf(".ghostTile {"), css.indexOf(".eventGrid {"));
+  assert.doesNotMatch(tile, /--brand|--action-primary/u, "the toolbar's 새 행사 만들기 stays the one orange");
+  assert.equal((home.match(/button-primary/g) || []).length, 1, "one primary on the page");
 });

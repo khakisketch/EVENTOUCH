@@ -18,7 +18,7 @@ import { ArrowRightIcon, ChevronRightIcon, PlusIcon, SearchIcon } from "./consol
 import { CalendarIcon, RowsIcon } from "./admin-icons";
 import CreateEventDialog from "./CreateEventDialog";
 import type { CSSProperties } from "react";
-import { cardHeaderTheme } from "./event-card-theme";
+import { cardHeaderTheme, heroTheme } from "./event-card-theme";
 import styles from "./console-home.module.css";
 import CountTabs from "./console-ui/CountTabs";
 import { consoleFetch, subscribeConsoleFreshness } from "../../lib/console-api";
@@ -192,6 +192,109 @@ function urgencyRank(event: ConsoleEvent, todayKey: string): number {
   if (recency === "오늘") return 1;
   if (recency === "내일") return 2;
   return 3;
+}
+
+// The running event: one tall hero tinted by its published theme color. The
+// color math (heroTheme) guarantees white text and the quiet line reach 4.5:1
+// on every surface the hero paints; no theme keeps the plain ink card. The
+// approval follow-up stays the one amber link it has always been.
+function EventHero({ event, clientName, todayKey }: { event: ConsoleEvent; clientName: string; todayKey: string }) {
+  const theme = heroTheme(event.themeColor);
+  const style = theme
+    ? ({ "--hero-bg": theme.background, "--hero-quiet": theme.quiet } as CSSProperties)
+    : undefined;
+  const day = eventRecency(event.date, todayKey) === "오늘" ? "오늘" : formatEventDay(event.date, todayKey);
+  const meta = [day, [event.start, event.end].filter(Boolean).join("–"), clientName, event.venue].filter(Boolean).join(" · ");
+  return (
+    <section className={styles.themeHero} data-themed={theme ? "true" : undefined} style={style} aria-labelledby="console-live-event">
+      <div className={styles.heroBody}>
+        <p className={styles.liveKicker}>진행 중</p>
+        <h3 id="console-live-event" className={styles.heroName}>{event.name}</h3>
+        <p className={styles.heroMeta}>{meta}</p>
+      </div>
+      <div className={styles.heroFoot}>
+        {event.pending > 0 ? (
+          <ProductLink
+            className={styles.liveQueue}
+            href={`/console/events/${encodeURIComponent(event.id)}/participants?status=PENDING`}
+            aria-label={`${event.name} 승인 대기 ${event.pending}명 처리`}
+          >
+            승인 대기 {event.pending}명 처리 ›
+          </ProductLink>
+        ) : <span />}
+        <ProductLink className={styles.liveLink} href={`/console/events/${encodeURIComponent(event.id)}`}>
+          운영 현황 열기
+          <ArrowRightIcon />
+        </ProductLink>
+      </div>
+    </section>
+  );
+}
+
+// A calm card: a light theme-colored band, the date tile overlapping it, the
+// name, a small stage pill and one date/time line. The card body is one link;
+// the approval follow-up, when there is one, is a sibling under it.
+function EventCard({ event, clientName, todayKey }: { event: ConsoleEvent; clientName: string; todayKey: string }) {
+  const recency = eventRecency(event.date, todayKey);
+  const stageKnown = KNOWN_STAGES.includes(event.stage);
+  const stageLabel = stageKnown ? eventStageLabel(event.stage) : "단계 미정";
+  const tone = stageDotTone(event.stage);
+  const time = event.start || event.end;
+  const day = event.date ? formatEventDay(event.date, todayKey) : "";
+  const when = event.date ? [day, time].filter(Boolean).join(" ") : time ? `시간 ${time}` : "일정 미정";
+  const place = [clientName, event.venue].filter(Boolean).join(" · ");
+  const theme = cardHeaderTheme(event.themeColor);
+  const bandStyle = theme ? ({ "--card-band": theme.background } as CSSProperties) : undefined;
+  const [, tileMonth, tileDay] = event.date ? event.date.split("-") : [];
+  const soon = recency === "오늘" || recency === "내일";
+  const past = tone === "done" || (tone !== "live" && Boolean(event.date) && event.date < todayKey);
+
+  return (
+    <article className={styles.card} data-tone={tone} data-past={past || undefined}>
+      <ProductLink className={styles.cardLink} href={`/console/events/${encodeURIComponent(event.id)}`}>
+        <div className={styles.cardBand} style={bandStyle}>
+          <span className={styles.cardTile} data-soon={soon || undefined} aria-hidden="true">
+            {tileMonth && tileDay ? (
+              <>
+                <small>{Number(tileMonth)}월</small>
+                <b>{Number(tileDay)}</b>
+              </>
+            ) : (
+              <small>미정</small>
+            )}
+          </span>
+          {/* Decorative here: the link's name starts with the event name and date; the D-day is read after them. */}
+          {recency ? (
+            <span aria-hidden="true">
+              {soon
+                ? <StatusPill tone="ink" size="sm" className={styles.cardRecency}>{recency}</StatusPill>
+                : <span className={styles.cardRecency}>{recency}</span>}
+            </span>
+          ) : null}
+        </div>
+        <div className={styles.cardBody}>
+          <h4 className={styles.cardName}>{event.name}</h4>
+          <div className={styles.cardLine}>
+            <span aria-hidden="true">
+              <StatusPill tone={STAGE_PILL_TONE[tone]} size="sm" dot>{stageLabel}</StatusPill>
+            </span>
+            <span>{when}</span>
+          </div>
+          {place ? <p className={styles.cardPlace}>{place}</p> : null}
+        </div>
+        <span className="sr-only"> {stageLabel}{recency ? ` · ${recency}` : ""} · 열기</span>
+      </ProductLink>
+      {event.pending > 0 ? (
+        <ProductLink
+          className={styles.cardAction}
+          href={`/console/events/${encodeURIComponent(event.id)}/participants?status=PENDING`}
+          aria-label={`${event.name} 승인 대기 ${event.pending}명 처리`}
+        >
+          <StatusPill tone="wait" className={styles.rowActionPill}>승인 대기 {event.pending}명 처리 ›</StatusPill>
+        </ProductLink>
+      ) : null}
+    </article>
+  );
 }
 
 function EventRow({
@@ -619,6 +722,10 @@ export default function ConsoleHome() {
   };
   const dateFilterActive = view === "calendar" && selectedDate !== null;
   const hasNarrowing = query.trim() !== "" || filter !== "all" || needsWork || dateFilterActive;
+  // With one event in the whole directory the list is that event alone; a very
+  // light dashed tile (not orange: the toolbar button stays the one orange)
+  // is the only other thing under it, and only for someone who may create.
+  const soleEvent = view === "cards" && state.events.length === 1 && visibleEvents.length === 1 && canCreate !== false;
   const pendingQueueCount = state.events.filter((event) => event.pending > 0).length;
   // The directory count lives in the section header description so the list
   // needs no extra 44px count row on first paint. The narrowing-only row
@@ -662,7 +769,7 @@ export default function ConsoleHome() {
   // Four groups, in this order: the running event as the page's one card, the
   // events that need attention now (running, today, tomorrow, approvals
   // waiting), then upcoming and past. Closed events are never "urgent".
-  const renderGroups = (list: ConsoleEvent[]) => {
+  const renderGroups = (list: ConsoleEvent[], layout: "cards" | "rows") => {
     const clientOf = (event: ConsoleEvent) => event.clientId ? state.clients.get(event.clientId) ?? "" : "";
     const live = list.filter((event) => event.stage === "LIVE")[0] ?? null;
     const rest = live ? list.filter((event) => event.id !== live.id) : list;
@@ -687,9 +794,21 @@ export default function ConsoleHome() {
         ))}
       </ul>
     );
+    const renderCards = (cards: ConsoleEvent[]) => (
+      <ul className={styles.cardGrid}>
+        {cards.map((event) => (
+          <li key={event.id}>
+            <EventCard event={event} clientName={clientOf(event)} todayKey={todayKey} />
+          </li>
+        ))}
+      </ul>
+    );
+    const renderList = layout === "cards" ? renderCards : renderRows;
     return (
       <>
-        {live ? (
+        {live && layout === "cards" ? (
+          <EventHero event={live} clientName={clientOf(live)} todayKey={todayKey} />
+        ) : live ? (
           <section className={styles.liveCard} aria-labelledby="console-live-event">
             <div className={styles.liveBody}>
               <p className={styles.liveKicker}>진행 중</p>
@@ -718,19 +837,19 @@ export default function ConsoleHome() {
         {urgent.length ? (
           <>
             <h3 className={styles.groupTitle} data-urgent="true">지금 챙길 행사 <span className={styles.groupCount}>{urgent.length}</span></h3>
-            {renderRows(urgent, true)}
+            {layout === "cards" ? renderCards(urgent) : renderRows(urgent, true)}
           </>
         ) : null}
         {upcoming.length ? (
           <>
             <h3 className={styles.groupTitle}>다가오는 행사 <span className={styles.groupCount}>{upcoming.length}</span></h3>
-            {renderRows(upcoming)}
+            {renderList(upcoming)}
           </>
         ) : null}
         {past.length ? (
           <>
             <h3 className={styles.groupTitle}>지난 행사 <span className={styles.groupCount}>{past.length}</span></h3>
-            {renderRows(past)}
+            {renderList(past)}
           </>
         ) : null}
       </>
@@ -925,7 +1044,20 @@ export default function ConsoleHome() {
             {view === "calendar" && selectedDate ? (
               <h3 className={styles.sectionTitle}>{describeDate(selectedDate)} 행사</h3>
             ) : null}
-            {renderGroups(view === "calendar" && selectedDate ? datedVisible : visibleEvents.filter((event) => view === "cards" || event.date))}
+            {renderGroups(
+              view === "calendar" && selectedDate ? datedVisible : visibleEvents.filter((event) => view === "cards" || event.date),
+              view === "calendar" ? "rows" : "cards"
+            )}
+            {soleEvent ? (
+              <ul className={styles.cardGrid}>
+                <li>
+                  <button type="button" className={styles.ghostTile} onClick={() => setCreateOpen(true)}>
+                    <PlusIcon />
+                    새 행사
+                  </button>
+                </li>
+              </ul>
+            ) : null}
             {view === "calendar" && !selectedDate && unscheduled.length ? (
               <>
                 <h3 className={styles.sectionTitle}>일정 미정 {unscheduled.length}건</h3>

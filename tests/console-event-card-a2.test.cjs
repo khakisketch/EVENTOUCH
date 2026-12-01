@@ -81,6 +81,63 @@ test("default soft surface keeps brand-text date text readable", () => {
   assert.ok(ratio >= 4.5, `fallback pairing reaches ${ratio.toFixed(2)}:1`);
 });
 
+// --- 2b. Running-event hero: white text clears 4.5:1 for ANY theme color ------
+
+const HERO_COLORS = [
+  "#FFF6CC", "#E8F4FF", "#FFFFFF", "#F5F5F5", "#FFD23F", "#B9DEF0", "#FDEEE4",
+  "#2D5BE3", "#E76D26", "#1A7A4C", "#FF0000", "#00FF00", "#00FFFF", "#FFFF00", "#7A1F3D", "#000000",
+];
+
+test("hero search aims above the 4.5 minimum so rounding and compositing cannot land under it (review L6)", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "apps", "web", "app", "console", "event-card-theme.ts"), "utf8");
+  assert.match(source, /export const HERO_MIN_CONTRAST = 4\.5;/u);
+  assert.match(source, /const HERO_SEARCH_CONTRAST = 4\.6;/u);
+  assert.match(source, /contrastRatio\(WHITE, surface\) >= HERO_SEARCH_CONTRAST/u);
+  assert.match(source, /contrastRatio\(quiet, surface\) >= HERO_SEARCH_CONTRAST/u);
+});
+
+test("hero paint keeps white text and the quiet line at 4.5:1 on every surface, for any color", () => {
+  const glow = (background) => theme.mixHex(theme.HERO_BRAND, background, theme.HERO_GLOW_ALPHA);
+  for (const color of HERO_COLORS) {
+    const hero = theme.heroTheme(color);
+    assert.ok(hero, `${color} always yields a hero paint`);
+    assert.match(hero.background, /^#[0-9A-F]{6}$/, `${color} background is plain hex`);
+    assert.match(hero.quiet, /^#[0-9A-F]{6}$/, `${color} quiet line is plain hex`);
+    const surfaces = [hero.background, glow(hero.background)];
+    surfaces.push(theme.mixHex("#FFFFFF", surfaces[0], theme.HERO_CHIP_ALPHA), theme.mixHex("#FFFFFF", surfaces[1], theme.HERO_CHIP_ALPHA));
+    for (const surface of surfaces) {
+      const white = theme.contrastRatio("#FFFFFF", surface);
+      assert.ok(white >= 4.5, `${color}: white on ${surface} is ${white.toFixed(2)}:1`);
+    }
+    for (const surface of surfaces.slice(0, 2)) {
+      const quiet = theme.contrastRatio(hero.quiet, surface);
+      assert.ok(quiet >= 4.5, `${color}: quiet ${hero.quiet} on ${surface} is ${quiet.toFixed(2)}:1`);
+    }
+  }
+});
+
+test("hero keeps the theme where it can and gives ground to pale colors", () => {
+  assert.equal(theme.heroTheme("#2D5BE3").themeShare, 0.6, "a deep blue keeps the mockup's 60% theme share");
+  assert.ok(theme.heroTheme("#FFF6CC").themeShare < 0.6, "a pale yellow gets more ink");
+  assert.ok(theme.heroTheme("#E8F4FF").themeShare < 0.6, "a pale blue gets more ink");
+  assert.notEqual(theme.heroTheme("#2D5BE3").background, theme.HERO_BASE_INK);
+  assert.equal(theme.heroTheme("#2d5be3").background, theme.heroTheme("#2D5BE3").background, "case does not matter");
+});
+
+test("hero falls back to the plain ink card without a valid color", () => {
+  for (const bad of [null, "", "red", "#fff", "#12345G", "javascript:alert(1)", "#B9DEF0;behavior:url(x)"]) {
+    assert.equal(theme.heroTheme(bad), null, JSON.stringify(bad));
+  }
+});
+
+test("hero constants match the stylesheet that paints the glow and chip", () => {
+  const tokens = fs.readFileSync(path.join(WEB, "app", "tokens.css"), "utf8");
+  assert.equal(/--brand:\s*(#[0-9A-Fa-f]{6})/.exec(tokens)[1].toUpperCase(), theme.HERO_BRAND, "glow color is the --brand token");
+  const css = read("app/console/console-home.module.css");
+  assert.match(css, new RegExp(`color-mix\\(in srgb, var\\(--brand\\) ${Math.round(theme.HERO_GLOW_ALPHA * 100)}%, transparent\\)`, "u"), "glow opacity matches HERO_GLOW_ALPHA");
+  assert.match(css, new RegExp(`\\.liveKicker \\{[^}]*color-mix\\(in srgb, var\\(--paper\\) ${Math.round(theme.HERO_CHIP_ALPHA * 100)}%`, "u"), "chip opacity matches HERO_CHIP_ALPHA");
+});
+
 // --- 3. Card wiring: one entry link, published theme, no per-card fetch ------
 
 

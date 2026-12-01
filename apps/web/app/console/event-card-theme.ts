@@ -102,3 +102,84 @@ export function cardHeaderTheme(publishedColor: string | null): CardHeaderTheme 
   const background = tintAgainstWhite(publishedColor.trim().toUpperCase());
   return { background, color: THEME_INK };
 }
+
+// ---------------------------------------------------------------------------
+// Running-event hero (2026-12-01, owner: 테마 히어로).
+//
+// The one running event is a tall card tinted by its published color. The
+// color is mixed with a near-black base so white text can sit on it, but a
+// pale or neon theme would fail contrast if mixed at a fixed ratio. So the
+// ratio is searched here, from the hex, instead of trusted: the theme share
+// starts at 60% and falls in 5% steps until every surface the white text can
+// land on reaches HERO_SEARCH_CONTRAST (a hair above HERO_MIN_CONTRAST). Surfaces checked: the flat background,
+// the brand glow's peak over it (the radial glow is painted in CSS from
+// `--brand` at HERO_GLOW_ALPHA), and the translucent white kicker chip over
+// both. The quiet meta line is a solid color (white mixed toward the
+// background) so it can be measured exactly, on the flat background and under
+// the glow. At share 0 the background is the base ink itself, which passes by
+// a wide margin, so a themed hero can always be drawn.
+// ---------------------------------------------------------------------------
+
+/** Near-black the theme color is mixed into (the console's dark face). */
+export const HERO_BASE_INK = "#101114";
+/** Must equal `--brand` in tokens.css; the glow in CSS uses the token. */
+export const HERO_BRAND = "#EA552E";
+/** Opacity of the brand glow at its peak (console-home.module.css). */
+export const HERO_GLOW_ALPHA = 0.42;
+/** Opacity of the white kicker chip over the hero (console-home.module.css). */
+export const HERO_CHIP_ALPHA = 0.14;
+/** Share of white in the quiet meta line (rest is the hero background). */
+export const HERO_QUIET_ALPHA = 0.8;
+/** Minimum contrast for every text on the hero (WCAG AA for body text). */
+export const HERO_MIN_CONTRAST = 4.5;
+/**
+ * What the search aims for: a little above the minimum, so the rounding of the mixed colors to whole bytes and the
+ * browser's own compositing of the translucent layers cannot land the painted result under HERO_MIN_CONTRAST.
+ */
+const HERO_SEARCH_CONTRAST = 4.6;
+const HERO_START_SHARE = 0.6;
+const HERO_SHARE_STEP = 0.05;
+const WHITE = "#FFFFFF";
+
+/** Mix `a` and `b`: `ratioA` of `a`, the rest of `b`. Both `#RRGGBB`. */
+export function mixHex(a: string, b: string, ratioA: number): string {
+  const pa = a.slice(1).match(/.{2}/g) ?? ["00", "00", "00"];
+  const pb = b.slice(1).match(/.{2}/g) ?? ["00", "00", "00"];
+  return `#${pa.map((part, index) => toHexByte(parseInt(part, 16) * ratioA + parseInt(pb[index], 16) * (1 - ratioA))).join("")}`;
+}
+
+export type HeroTheme = {
+  /** Flat hero background, `#RRGGBB`. */
+  background: string;
+  /** Solid color of the quiet date/place line, `#RRGGBB`. */
+  quiet: string;
+  /** Share of the published color that survived the contrast search (0-0.6). */
+  themeShare: number;
+};
+
+/** Every surface white text may sit on for one hero background. */
+function heroSurfaces(background: string): { flat: string[]; all: string[] } {
+  const glow = mixHex(HERO_BRAND, background, HERO_GLOW_ALPHA);
+  const flat = [background, glow];
+  return { flat, all: [...flat, mixHex(WHITE, background, HERO_CHIP_ALPHA), mixHex(WHITE, glow, HERO_CHIP_ALPHA)] };
+}
+
+/**
+ * Resolve the hero paint for a published color, or null when there is none
+ * (the caller keeps the plain ink card). White text, the kicker chip and the
+ * quiet line all reach HERO_MIN_CONTRAST on every surface, for any hex (the search aims at HERO_SEARCH_CONTRAST).
+ */
+export function heroTheme(publishedColor: string | null): HeroTheme | null {
+  if (publishedColor === null || !isThemeColor(publishedColor)) return null;
+  const color = publishedColor.trim().toUpperCase();
+  for (let share = HERO_START_SHARE; share > -HERO_SHARE_STEP / 2; share -= HERO_SHARE_STEP) {
+    const themeShare = Math.max(0, Math.round(share * 100) / 100);
+    const background = mixHex(color, HERO_BASE_INK, themeShare);
+    const surfaces = heroSurfaces(background);
+    const quiet = mixHex(WHITE, background, HERO_QUIET_ALPHA);
+    const whiteOk = surfaces.all.every((surface) => contrastRatio(WHITE, surface) >= HERO_SEARCH_CONTRAST);
+    const quietOk = surfaces.flat.every((surface) => contrastRatio(quiet, surface) >= HERO_SEARCH_CONTRAST);
+    if (whiteOk && quietOk) return { background, quiet, themeShare };
+  }
+  return null;
+}
