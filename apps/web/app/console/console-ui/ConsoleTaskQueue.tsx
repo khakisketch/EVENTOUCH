@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "../../ui/ProductLink";
-import { BangIcon, ChevronRightIcon, DocumentIcon, GiftIcon, ListIcon, MessageIcon, UsersIcon } from "./ConsoleIcons";
+import { BangIcon, ChevronRightIcon, DocumentIcon, GiftIcon, InfoIcon, ListIcon, MessageIcon, PencilIcon, UploadIcon, UsersIcon } from "./ConsoleIcons";
 import styles from "./console-task-queue.module.css";
 
 /** `note` is the one-line judgment under the name in the overview rows; other variants read `hint`. */
@@ -17,8 +17,9 @@ const ROW_ICONS: Record<string, ReactNode> = {
   approval: <UsersIcon />,
   "waitlist-review": <ListIcon />,
   "message-attention": <MessageIcon />,
-  qa: <MessageIcon />,
-  post: <MessageIcon />,
+  qa: <InfoIcon />,
+  photo: <UploadIcon />,
+  post: <PencilIcon />,
   "reward-waiting": <GiftIcon />,
   "reward-attention": <GiftIcon />,
   reports: <DocumentIcon />,
@@ -34,6 +35,13 @@ export default function ConsoleTaskQueue({ items, label, empty = "확인할 항�
   items: ConsoleTask[]; label: string; empty?: string; variant?: "rows"; notice?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+  const listRef = useRef<HTMLUListElement>(null);
+  const moreFocused = useRef(false);
+  // A refresh can remove the focused fold button (the folded tasks were handled); focus goes to the list, not the page body.
+  useEffect(() => {
+    if (moreFocused.current && document.activeElement === document.body) listRef.current?.focus();
+  });
   if (variant === "rows") {
     // One row per task, the whole row is the link: icon, name, one judgment line, count, chevron. Zero primary actions.
     // `notice` is the partial-data warning; it never replaces the all-clear line with a lookalike. The warning mark is
@@ -43,7 +51,7 @@ export default function ConsoleTaskQueue({ items, label, empty = "확인할 항�
     const folded = items.filter((item) => !NEVER_FOLD_TASK_KEYS.includes(item.key) && ++ordinary > FOLD_AFTER);
     const visible = expanded ? items : items.filter((item) => !folded.includes(item));
     return <>
-      {items.length ? <ul className={styles.rows} aria-label={label} id="overview-task-rows">
+      {items.length ? <ul className={styles.rows} aria-label={label} id={listId} ref={listRef} tabIndex={-1}>
         {visible.map((item) => {
           const judgment = item.note ?? item.hint;
           const parts = item.count ? countParts(item.count) : null;
@@ -61,7 +69,9 @@ export default function ConsoleTaskQueue({ items, label, empty = "확인할 항�
         })}
       </ul> : notice ? null : <p className={styles.empty} role="status">{empty}</p>}
       {folded.length ? (
-        <button type="button" className={styles.more} aria-expanded={expanded} aria-controls="overview-task-rows" onClick={() => setExpanded((open) => !open)}>
+        <button type="button" className={styles.more} aria-expanded={expanded} aria-controls={listId}
+          onFocus={() => { moreFocused.current = true; }} onBlur={(event) => { if (event.relatedTarget || event.currentTarget.isConnected) moreFocused.current = false; }}
+          onClick={() => setExpanded((open) => !open)}>
           {expanded ? "간단히 보기" : `나머지 ${folded.length}개 보기`}
           <ChevronRightIcon className={styles.moreChevron} />
         </button>

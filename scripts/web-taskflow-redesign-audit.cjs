@@ -31,7 +31,7 @@ let stage = 'setup';
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth + 2), 'no document overflow');
     };
     stage = 'overview';
-    await page.goto(base); await page.getByRole('heading',{name:'개요',exact:true}).waitFor();
+    await page.goto(base); await page.locator('#event-metrics-heading').waitFor();
     await page.locator('#event-metrics-heading').waitFor();
     assert.equal(await page.getByRole('navigation',{name:'주요 메뉴'}).getByRole('link',{name:'명단 가져오기',exact:true}).count(),0);
     const analysisOrder = await page.evaluate(()=> {

@@ -29,6 +29,7 @@
 /* Overview rows (V3.3 V17, 2026-12-02): one row per task: icon, name, one judgment line, count, chevron. The whole row is the
    link (44px+ high); no primary action. More than three ordinary rows fold behind one button (the never-fold keys stay). */
 .rows { list-style: none; margin: 0; padding: 0; }
+.rows:focus { outline: none; }
 .rows > li { position: relative; min-width: 0; border-top: 1px solid var(--line); }
 .rows > li:first-child { border-top: 0; }
 .rows > li:hover { background: var(--surface-muted); }
@@ -64,9 +65,10 @@
 .rowCopy { display: grid; gap: 2px; min-width: 0; }
 .rowName { font-weight: var(--fw-heavy); overflow-wrap: anywhere; word-break: keep-all; }
 .rowNote { color: var(--muted); font-size: var(--small); font-weight: var(--fw-regular); line-height: 1.45; overflow-wrap: anywhere; word-break: keep-all; }
-.rowCount { display: inline-flex; align-items: baseline; gap: 2px; color: var(--ink); white-space: nowrap; }
+/* Inline children, not flex items: flex items would make "3" and "명" two blocks and the link name would read "3 명". */
+.rowCount { display: block; color: var(--ink); white-space: nowrap; }
 .rowCount strong { font-size: var(--text-xl); font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums; line-height: 1; }
-.rowCount span { color: var(--muted); font-size: var(--small); }
+.rowCount span { margin-inline-start: 2px; color: var(--muted); font-size: var(--small); }
 .rows > li[data-attention] .rowCount strong { color: var(--warning); }
 .rowChevron { width: 18px; height: 18px; color: var(--muted); transition: transform var(--exit) var(--ease-out); }
 .rows > li:hover .rowChevron { transform: translateX(2px); color: var(--brand-text); }

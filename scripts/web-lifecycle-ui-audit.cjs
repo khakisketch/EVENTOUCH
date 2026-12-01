@@ -203,9 +203,10 @@ async function main() {
     check('subject event persists with the UI-driven slug', row && row.slug === eventSlug && row.payload.name === eventName);
     check('single subject identity: one event row, one workspace', (await harness.database.query(
       'SELECT count(*)::int AS n FROM events WHERE slug=$1', [eventSlug])).rows[0].n === 1);
-    await login.getByText('접수 공개 전', { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+    // V3.3 V21: no intake pill in the header; the 참가 접수 check in the 행사 준비 card says what is still missing.
+    await login.getByText('양식을 게시하고 접수를 여세요', { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
     check('closed DRAFT overview does not claim public intake',
-      await login.getByText('접수 공개 전', { exact: true }).isVisible()
+      await login.getByText('양식을 게시하고 접수를 여세요', { exact: true }).isVisible()
       && (await login.getByText('접수 중', { exact: true }).count()) === 0
       && (await login.getByRole('link', { name: /접수 설정$/ }).first().getAttribute('href')).endsWith('#settings-intake'));
     await login.screenshot({ path: path.join(OUT, '04-event-overview-1280-first.png'), fullPage: true });
@@ -304,7 +305,7 @@ async function main() {
     await login390.screenshot({ path: path.join(OUT, '07d-intake-open-note-390-first.png') });
     await geometry(login390, 'intake open note 390', null);
     await login390.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}`);
-    await login390.getByText('접수 공개 전', { exact: true }).waitFor();
+    await login390.getByText(/^양식 게시됨 · 접수 대기/u).waitFor();
     check('published DRAFT overview still says intake is private and points to its remaining step',
       (await login390.getByText('접수 중', { exact: true }).count()) === 0
       && (await login390.getByRole('link', { name: /운영 준비 단계 확인$/ }).getAttribute('href')).endsWith('#settings-stage'));

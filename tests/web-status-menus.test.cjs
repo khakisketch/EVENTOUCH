@@ -1,9 +1,9 @@
 'use strict';
 
 // Reopened 2026-12-02 (owner, docs/design-decisions.md E1·E2): the overview header no longer carries a stage chip or the
-// stage/intake menus. What stays: the read-only intake pill and D-day pill, the one stage-move rule that 행사 설정 still
+// stage/intake menus. V3.3 (V7·V21) then removed the intake and D-day pills too (IntakeStatusPill is deleted). What stays: the one stage-move rule that 행사 설정 still
 // applies (stage-guards), and the menu-pill shape that the publish-state chip still uses (StatusMenuPill).
-// Source-contract test plus a server render of the real intake pill.
+// Source-contract test plus a server render of the stage guard.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -47,7 +47,7 @@ test('menu pills are StatusPill with the chevron inside, drawn once for the publ
   assert.match(read('console-ui', 'status-menu-pill.module.css'), /\.chevron \{[^}]*border-right: 1\.5px solid currentColor/su);
 });
 
-// ---- Rendered behaviour of the intake pill (server render of the real component) ----
+// ---- Rendered behaviour (server render of the real modules) ----
 const { createRequire } = require('node:module');
 const webRequire = createRequire(path.join(__dirname, '../apps/web/package.json'));
 const ts = webRequire('typescript');
@@ -73,29 +73,8 @@ function loadTs(file, cache = new Map()) {
   new Function('require', 'module', 'exports', output)(localRequire, mod, mod.exports);
   return mod.exports;
 }
-const intakeModule = loadTs(path.join(app, 'console-ui', 'IntakeStatusPill.tsx'));
-const IntakeStatusPill = intakeModule.default;
 const { stageTransitionGuard } = loadTs(path.join(app, 'console-ui', 'stage-guards.ts'));
 const html = (element) => renderToStaticMarkup(element);
-
-test('rendered: the intake pill follows what the public can do and is never pressable', () => {
-  const pill = (props) => html(React.createElement(IntakeStatusPill, { registrationOpen: true, ...props }));
-  for (const [props, label, tone] of [
-    [{ stage: 'LIVE' }, '접수 중', 'ok'],
-    [{ stage: 'READY' }, '접수 중', 'ok'],
-    [{ stage: 'READY', registrationOpen: false }, '접수 닫힘', 'neutral'],
-    [{ stage: 'DRAFT', registrationOpen: false }, '접수 공개 전', 'neutral'],
-    [{ stage: 'DRAFT' }, '접수 공개 전', 'neutral'],
-    [{ stage: 'ENDED' }, '접수 종료', 'neutral'],
-    [{ stage: 'ARCHIVED' }, '접수 종료', 'neutral'],
-    [{ stage: '' }, '접수 상태 확인 필요', 'neutral'],
-  ]) {
-    const out = pill(props);
-    assert.match(out, new RegExp(`^<span[^>]*data-status-pill="${tone}"[^>]*><i[^>]*></i>${label}</span>$`, 'u'), `${JSON.stringify(props)} reads ${label}`);
-    assert.doesNotMatch(out, /<button|<a |chevron|aria-haspopup/u, 'a read-only pill has no menu and no arrow');
-  }
-  assert.equal(intakeModule.intakeLabel('LIVE', true), '접수 중');
-});
 
 test('stageTransitionGuard: the one rule for desks, unreadable archive data and open work', () => {
   const base = { next: 'ARCHIVED', openEntryDeskCount: 0, archiveDataUnavailable: false, registrationOpen: false, openModules: 0 };

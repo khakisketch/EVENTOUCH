@@ -69,8 +69,8 @@ async function main() {
     Object.assign(seeded.program.find((program) => program.title === '시간 미정 행사'), { start: '', end: '' });
     await writeWorkspace(seeded);
     const md = (date) => `${Number(date.slice(5, 7))}.${Number(date.slice(8, 10))}`;
-    const chips = () => schedule.locator('[role="group"] button[aria-pressed]');
-    const tableButton = () => schedule.locator('button[aria-controls="overview-schedule-body"]');
+    const chips = () => schedule.locator('[role="radiogroup"] [role="radio"]');
+    const tableButton = () => schedule.locator('button[aria-pressed]');
     const rowsOf = () => schedule.locator('ol[aria-label] > li');
     const probeSchedule = () => schedule.evaluate((root) => {
       const cs = (e) => getComputedStyle(e);
@@ -78,7 +78,7 @@ async function main() {
       const lr = link.getBoundingClientRect();
       const rows = [...root.querySelectorAll('ol[aria-label] > li')].map((li) => { const r = li.getBoundingClientRect(); return { text: li.innerText.replace(/\s+/g, ' ').trim(), next: li.hasAttribute('data-next'), status: li.dataset.status, h: Math.round(r.height) }; });
       return {
-        chips: [...root.querySelectorAll('[role="group"] button[aria-pressed]')].map((b) => { const r = b.getBoundingClientRect(); return { text: b.innerText.replace(/\s+/g, ' ').trim(), pressed: b.getAttribute('aria-pressed'), h: Math.round(r.height) }; }),
+        chips: [...root.querySelectorAll('[role="radiogroup"] [role="radio"]')].map((b) => { const r = b.getBoundingClientRect(); return { text: b.innerText.replace(/\s+/g, ' ').trim(), pressed: b.getAttribute('aria-checked'), tab: b.getAttribute('tabindex'), h: Math.round(r.height) }; }),
         rows, caption: root.querySelector('p[class*="caption"]')?.textContent.trim() ?? null, band: !!root.querySelector('p[class*="band"]'), hasTrack: !!root.querySelector('[data-track]'),
         listHeads: [...root.querySelectorAll('h3')].map((h) => h.textContent.trim()), running: /진행 중/.test(root.innerText),
         link: { href: link.getAttribute('href'), h: Math.round(lr.height), color: cs(link).color, deco: cs(link).textDecorationLine, text: link.textContent.trim() },
@@ -92,6 +92,7 @@ async function main() {
       assert.ok(probe.chips.every((chip) => chip.h >= 44), 'chips keep the 44px target');
       assert.match(probe.chips[0].text, new RegExp(`^${String(Number(eventDay.slice(5, 7))).padStart(2, '0')}\\.${eventDay.slice(8, 10)} `, 'u'));
       assert.deepEqual(probe.chips.map((chip) => chip.pressed), ['true', 'false'], 'the next program day is picked');
+      assert.deepEqual(probe.chips.map((chip) => chip.tab), ['0', '-1'], 'roving tabindex: only the picked chip is a tab stop');
       assert.equal(probe.hasTrack, false, 'a distant date draws no time bar in the list view');
       assert.equal(probe.band || probe.running || probe.rows.some((row) => row.status === 'current'), false, 'no current band or 진행 중 mark on a day that is not today');
       assert.match(probe.caption, new RegExp(`^${md(eventDay)} [일월화수목금토] · D-\\d+$`, 'u'), 'the day head keeps the D-day');
@@ -110,12 +111,21 @@ async function main() {
       assert.equal(second.rows.length, 2);
       assert.match(second.rows[1].text, /^시간 미정 시간 미정 행사 로비$/u);
       assert.equal(second.rows.some((row) => row.next), false, 'the next mark belongs to the first upcoming program only');
-      // 시간표 opens the existing view: not today, so the dated list (no bar), and it closes back to the chips
+      // keyboard: ArrowLeft on the picked chip moves the pick (and the focus) to the first day
+      await chips().nth(1).focus();
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await chips().nth(0).getAttribute('aria-checked'), 'true');
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'radio', 'the focus follows the pick');
+      await chips().nth(1).click();
+      // 시간표 always draws bars (V19): even for days that are not today, one track per day, no now line, and no dated list
       await tableButton().click();
       const table = await probeSchedule();
       assert.equal(table.chips.length, 0, 'the chips give way to the time view');
-      assert.equal(table.hasTrack, false); assert.equal(table.listHeads.length, 2);
-      assert.match(table.listHeads[0], new RegExp(`^${md(eventDay)} [일월화수목금토] · D-\\d+$`, 'u'));
+      assert.equal(table.hasTrack, true, 'the 시간표 view draws bars for days that are not today');
+      assert.equal(table.listHeads.length, 0, 'no dated list in the bar view');
+      assert.equal(await schedule.locator('[data-track]').count(), 2, 'one bar track per program day');
+      assert.equal(await schedule.locator('[class*="now"]:not([class*="nowLine"])').count(), 0, 'no now line on days that are not today');
+      assert.match(await schedule.innerText(), /시간 미정 1개/u, 'the untimed program is told under the bars');
       assert.equal(await tableButton().getAttribute('aria-pressed'), 'true');
       await tableButton().click();
       assert.equal((await probeSchedule()).chips.length, 2);

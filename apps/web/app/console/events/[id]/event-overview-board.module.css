@@ -90,8 +90,10 @@
 .checkCell[href]:hover .checkChevron { color: var(--brand-text); }
 .checkChevron { width: 18px; height: 18px; color: var(--muted); }
 .prepFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s4); padding-top: var(--s3); border-top: 1px solid var(--line); }
-.prepFoot p { margin: 0; color: var(--muted); font-size: var(--text-sm); }
-.prepFoot a:only-child { margin-inline-start: auto; }
+.footCopy { display: grid; gap: var(--s2); min-width: 0; flex: 1 1 240px; }
+.footCopy p { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.footCopy .prepNotice { margin: 0; color: var(--warning); }
+.footAction { margin-inline-start: auto; }
 
 /* 참가 현황 카드. */
 .countMain { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2); color: var(--ink); text-decoration: none; }

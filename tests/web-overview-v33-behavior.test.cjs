@@ -67,7 +67,7 @@ test('fold: more than three ordinary tasks show three and fold the rest behind o
   const items = [task('approval'), task('waitlist-review'), task('qa'), task('photo'), task('post')];
   const html = renderQueue(items);
   assert.deepEqual(rowKeys(html), ['approval', 'waitlist-review', 'qa']);
-  assert.match(html, /<button type="button" class="more" aria-expanded="false" aria-controls="overview-task-rows">나머지 2개 보기/);
+  assert.match(html, /<button type="button" class="more" aria-expanded="false" aria-controls="[^"]+">나머지 2개 보기/);
 });
 
 test('fold: exactly three ordinary tasks do not fold', () => {
@@ -128,6 +128,8 @@ test('schedule today: chip, current band, only what is ahead, 진행 중 and 다
   const html = renderSchedule(programs, at('2026-12-02', '10:50'), '2026-12-02');
   assert.equal((html.match(/class="chip"/g) || []).length, 1);
   assert.match(html, /<strong>12\.02<\/strong><small>오늘<\/small>/);
+  assert.match(html, /role="radiogroup"[^>]*aria-label="일정 날짜"/);
+  assert.match(html, /role="radio" aria-checked="true" tabindex="0" class="chip"/);
   assert.match(html, /현재 10:50 · 2개 일정 진행 중/);
   assert.equal((html.match(/data-status="current"/g) || []).length, 2);
   assert.equal((html.match(/class="state">진행 중</g) || []).length, 2);
@@ -137,7 +139,7 @@ test('schedule today: chip, current band, only what is ahead, 진행 중 and 다
   assert.doesNotMatch(html, /개회/);
   assert.match(html, /6개 일정 모두 보기/);
   assert.match(html, /aria-expanded="false"/);
-  assert.match(html, /<button type="button" class="tableButton" aria-pressed="false" aria-controls="overview-schedule-body">/);
+  assert.match(html, /<button type="button" class="tableButton" aria-pressed="false" aria-controls="[^"]+">/);
 });
 
 test('schedule: no current band, no 진행 중 mark and no current row on a day that is not today', () => {
@@ -165,4 +167,145 @@ test('schedule: a program without a time is a row (시간 미정), never dropped
   const html = renderSchedule([prog('u', '미정 세션', '2026-12-05', '', '')], at('2026-12-02', '09:00'), '2026-12-05');
   assert.match(html, /<strong>시간 미정<\/strong>/);
   assert.match(html, /미정 세션/);
+});
+
+// ---- Interaction (client render in a linkedom document) ----
+const { parseHTML } = require('node:module').createRequire(path.join(__dirname, '../package.json'))('linkedom');
+const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>');
+Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, Event: window.Event });
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const { createRoot } = webRequire('react-dom/client');
+const { act } = React;
+
+async function mount(element) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => { root.render(element); });
+  return { container, root, render: (next) => act(async () => { root.render(next); }) };
+}
+const fire = (node, type, extra = {}) => act(async () => {
+  const event = new window.Event(type, { bubbles: true, cancelable: true });
+  Object.assign(event, extra);
+  node.dispatchEvent(event);
+});
+const queueEl = (items, extra = {}) => React.createElement(Queue, { items, label: '지금 할 일', variant: 'rows', ...extra });
+const scheduleEl = (programs, now, eventDate) => React.createElement(Schedule, {
+  programs, eventDate, eventStart: '09:00', eventEnd: '17:00', now, title: '행사 일정', contentHref: '/console/events/e1/content',
+});
+
+test('interaction: the fold button opens and closes the folded tasks and reports aria-expanded', async () => {
+  const items = [task('approval'), task('waitlist-review'), task('qa'), task('photo'), task('post')];
+  const view = await mount(queueEl(items));
+  const keys = () => [...view.container.querySelectorAll('[data-task]')].map((li) => li.getAttribute('data-task'));
+  const button = () => view.container.querySelector('button[aria-expanded]');
+  assert.deepEqual(keys(), ['approval', 'waitlist-review', 'qa']);
+  assert.equal(button().getAttribute('aria-expanded'), 'false');
+  await fire(button(), 'click');
+  assert.deepEqual(keys(), ['approval', 'waitlist-review', 'qa', 'photo', 'post']);
+  assert.equal(button().getAttribute('aria-expanded'), 'true');
+  assert.match(button().textContent, /간단히 보기/);
+  assert.equal(button().getAttribute('aria-controls'), view.container.querySelector('ul').getAttribute('id'), 'the button controls the list');
+  await fire(button(), 'click');
+  assert.equal(keys().length, 3);
+});
+
+test('interaction: a refresh that handles the folded tasks removes the button and keeps the rest', async () => {
+  const view = await mount(queueEl([task('approval'), task('waitlist-review'), task('qa'), task('photo')]));
+  assert.ok(view.container.querySelector('button[aria-expanded]'));
+  await view.render(queueEl([task('approval'), task('waitlist-review'), task('qa')]));
+  assert.equal(view.container.querySelector('button[aria-expanded]'), null);
+  assert.equal(view.container.querySelectorAll('[data-task]').length, 3);
+});
+
+const programs = [
+  prog('a', '둘째 날 개회', '2026-12-03', '10:00', '11:00', '대강당'),
+  prog('b', '첫날 개회', '2026-12-02', '10:00', '11:00', '대강당'),
+  prog('c', '셋째 날 폐회', '2026-12-04', '16:00', '17:00'),
+];
+
+test('interaction: chips are a radio group: click and arrow keys pick one day, only the picked chip is a tab stop', async () => {
+  const view = await mount(scheduleEl(programs, at('2026-12-02', '09:00'), '2026-12-02'));
+  const radios = () => [...view.container.querySelectorAll('[role="radio"]')];
+  const checked = () => radios().map((radio) => radio.getAttribute('aria-checked'));
+  const titles = () => [...view.container.querySelectorAll('ol[aria-label] li')].map((li) => li.textContent);
+  assert.deepEqual(checked(), ['true', 'false', 'false']);
+  assert.deepEqual(radios().map((radio) => radio.getAttribute('tabindex')), ['0', '-1', '-1'], 'roving tabindex');
+  assert.match(titles()[0], /첫날 개회/);
+  await fire(radios()[0], 'keydown', { key: 'ArrowRight' });
+  assert.deepEqual(checked(), ['false', 'true', 'false']);
+  assert.match(titles()[0], /둘째 날 개회/);
+  await fire(radios()[1], 'keydown', { key: 'End' });
+  assert.deepEqual(checked(), ['false', 'false', 'true']);
+  await fire(radios()[2], 'keydown', { key: 'ArrowRight' });
+  assert.deepEqual(checked(), ['true', 'false', 'false'], 'the arrow wraps');
+  await fire(radios()[1], 'click');
+  assert.deepEqual(checked(), ['false', 'true', 'false']);
+});
+
+test('interaction: the picked day and the 시간표 view survive an auto refresh; a day that disappears falls back to the default', async () => {
+  const view = await mount(scheduleEl(programs, at('2026-12-02', '09:00'), '2026-12-02'));
+  const radios = () => [...view.container.querySelectorAll('[role="radio"]')];
+  const table = () => view.container.querySelector('button[aria-pressed]');
+  await fire(radios()[2], 'click');
+  await view.render(scheduleEl(programs, at('2026-12-02', '09:05'), '2026-12-02'));
+  assert.equal(radios()[2].getAttribute('aria-checked'), 'true', 'the picked day is kept after a refresh');
+  await fire(table(), 'click');
+  assert.equal(table().getAttribute('aria-pressed'), 'true');
+  assert.equal(view.container.querySelectorAll('[role="radio"]').length, 0, 'the time view replaces the chips');
+  assert.ok(view.container.querySelector('[data-track]'), 'the 시간표 view draws bars even for days that are not today');
+  await view.render(scheduleEl(programs, at('2026-12-02', '09:01'), '2026-12-02'));
+  assert.equal(table().getAttribute('aria-pressed'), 'true', 'the 시간표 view is kept after a refresh');
+  await fire(table(), 'click');
+  await view.render(scheduleEl(programs.filter((program) => program.date !== '2026-12-04'), at('2026-12-02', '09:02'), '2026-12-02'));
+  assert.deepEqual([...view.container.querySelectorAll('[role="radio"]')].map((radio) => radio.getAttribute('aria-checked')), ['true', 'false'], 'the removed picked day falls back to today');
+});
+
+test('interaction: 시간표 draws bars for a day that is not today, the now line only on today, and the 시간 미정 note', async () => {
+  const mixed = [...programs, prog('u', '미정 세션', '2026-12-03', '', '')];
+  const view = await mount(scheduleEl(mixed, at('2026-12-02', '10:30'), '2026-12-02'));
+  await fire(view.container.querySelector('button[aria-pressed]'), 'click');
+  assert.equal(view.container.querySelectorAll('[data-track]').length, 3, 'a bar track per program day');
+  assert.equal(view.container.querySelectorAll('li[class*="block"], li.block').length >= 3, true);
+  assert.equal(view.container.querySelectorAll('.now').length, 1, 'one now line, on today only');
+  assert.match(view.container.textContent, /시간 미정 1개 · 미정 세션/);
+});
+
+test('past program days still count: they take chips while there is room and the rest is told as other days', async () => {
+  const many = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'].map((date, index) => prog(`d${index}`, `세션${index}`, date, '10:00', '11:00'));
+  const view = await mount(scheduleEl(many, at('2026-12-03', '09:00'), '2026-12-03'));
+  const chips = [...view.container.querySelectorAll('[role="radio"]')].map((radio) => radio.querySelector('strong').textContent);
+  assert.deepEqual(chips, ['12.02', '12.03', '12.04', '12.05'], 'the window starts at today and backs up over the latest finished day only to fill four');
+  assert.match(view.container.textContent, /다른 행사일 2일 더 있음/);
+  const done = await mount(scheduleEl(many.slice(0, 3), at('2026-12-09', '09:00'), '2026-12-02'));
+  assert.equal(done.container.querySelectorAll('[role="radio"]').length, 3, 'an event that is over still shows its days');
+});
+
+test('nowItems snapshot: the task keys, their order and their destinations are the pre-V3.3 queue', () => {
+  const source = fs.readFileSync(path.join(eventDir, 'EventOverview.tsx'), 'utf8');
+  const block = source.slice(source.indexOf('const nowItems: NowItem[] = [];'), source.indexOf('const fieldOperationsLink'));
+  const keys = [...block.matchAll(/key: "([a-z-]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(keys, ['cancellation-review', 'approval', 'waitlist-review', 'message-attention', 'reports', 'reward-waiting', 'reward-attention']);
+  assert.match(block, /for \(const task of overview\.modulesAvailable \? overview\.participation\.tasks : \[\]\)/, 'participation tasks follow the message row and precede reports');
+  assert.ok(block.indexOf('message-attention') < block.indexOf('overview.participation.tasks') && block.indexOf('overview.participation.tasks') < block.indexOf('"reports"'));
+  const hrefs = [...block.matchAll(/href: (overview\.messageReviewIncomplete \? `[^`]*` : `[^`]*`|`[^`]*`)/g)].map((match) => match[1]);
+  assert.deepEqual(hrefs, [
+    '`${base}/participants?ticket=review`',
+    '`${base}/participants?status=PENDING`',
+    '`${base}/participants?status=WAITLIST`',
+    'overview.messageReviewIncomplete ? `${base}/messages` : `${base}/messages?attention=1`',
+    '`${base}/programs?review=${task.review}&from=overview`',
+    '`${base}/reports`',
+    '`${base}/rewards`',
+    '`${base}/rewards`',
+  ]);
+  for (const condition of [
+    'overview.participantsAvailable && overview.cancellationReview > 0 && !finished',
+    'if (showApprovalAlert)',
+    '(preparing || live) && overview.waitlistOpportunity',
+    'overview.messageAttention > 0 || overview.messageReviewIncomplete',
+    'currentStage === "ENDED"',
+    'live && overview.rewardWaiting !== null && overview.rewardWaiting > 0',
+    'overview.rewardAttention !== null && overview.rewardAttention > 0',
+  ]) assert.ok(block.includes(condition), condition);
 });

@@ -66,7 +66,7 @@ test('approved overview design stays locked', () => {
   assert.doesNotMatch(source, /prepCards/u, 'no separate readiness section under the board');
   assert.match(source, /<ol className=\{board\.steps\} aria-label="진행 단계">/u, 'stage reads as steps, not an arrow sentence');
   assert.doesNotMatch(source, /<span aria-hidden="true"> → <\/span>/u);
-  assert.match(source, /<Link variant="secondary" href=\{`\$\{base\}\/settings#settings-stage`\}>\{goLiveReady \? "진행 중으로 전환"/u, 'one go-live action in the board');
+  assert.match(source, /<Link className=\{board\.footAction\} variant="secondary" href=\{`\$\{base\}\/settings#settings-stage`\}>\{goLiveReady \? "진행 중으로 전환"/u, 'one go-live action in the board');
   assert.doesNotMatch(source, /ArrowRightIcon/u, 'no arrow glyphs on the overview');
   assert.match(boardCss, /\.ring \{[^}]*conic-gradient\(var\(--brand\)/su, 'readiness reads as a ring');
   assert.match(boardCss, /\.liveDark \{[^}]*var\(--ink\)/su, 'the live card is ink');
@@ -85,7 +85,10 @@ test('approved overview design stays locked', () => {
   assert.doesNotMatch(css, /\.dDay\b/u, 'the countdown pill is gone');
   assert.doesNotMatch(source, /IntakeStatusPill|badges=\{|dDayLabel|stageBadges/u, 'no pill in the overview header');
   assert.match(source, /title=\{overview\.name \|\| "이름 없는 행사"\} description=\{eventMeta \|\| undefined\} eventLine=\{false\}/u, 'the h1 is the event name and the description is its date/time/place line');
-  assert.match(source, / · 일정 \$\{scheduleDays\[0\]/u, 'published schedule on other days is told as a range after the saved date');
+  assert.match(source, /`일정 \$\{rangeDay\(firstDay\)\}–\$\{rangeDay\(lastDay\)\}`/u, 'published schedule on other days is told as a range after the saved date');
+  assert.match(source, /firstDay\.slice\(0, 4\) === lastDay\.slice\(0, 4\) \? date\.slice\(5\) : date/u, 'a range that crosses years carries the year');
+  assert.match(source, /`\$\{overview\.start\} 시작`/u, 'a start-only time is not read as a range');
+  assert.match(source, /`\$\{overview\.end\} 종료`/u, 'an end-only time says 종료');
   assert.match(source, /program\.published/u, 'only published schedule items extend the range');
   assert.doesNotMatch(source, /StageMenu|IntakeMenu|StageIntakeMenus|stageTone/u, 'no stage chip or stage/intake menu in the overview header');
   assert.doesNotMatch(source, /phoneHeaderOnly/u, 'the live overview keeps its header row');
@@ -101,13 +104,14 @@ test('approved overview design stays locked', () => {
   assert.match(source, /<Link variant="ghost" className=\{board\.checkCell\} href=\{item\.href\}>/u);
   assert.match(source, /<span className=\{board\.checkMark\} data-state=\{item\.state\} role="img"/u);
   assert.match(source, /<ul className=\{board\.checkGrid\}>/u, 'two-column task cells');
+  assert.doesNotMatch(boardCss, /:only-child/u, 'no selector that depends on the foot having one child');
   assert.match(boardCss, /\.checkGrid \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/su);
   assert.equal((source.match(/key: "(intake|desk|program|page|message)"/g) || []).length, 5, 'five readiness cards');
   // V3.3 V19: the day schedule is date chips + a short list on both board stages; the 시간표 button opens the existing time bar.
   assert.match(source, /<OverviewSchedule programs=\{overview\.programs\}/u);
   assert.doesNotMatch(source, /OverviewTimelineNow|timelineSummary/u, 'the old current/next head line is gone');
   const schedule = fs.readFileSync(path.join(root, 'OverviewSchedule.tsx'), 'utf8');
-  assert.match(schedule, /<OverviewTimeline programs=\{programs\} eventDate=\{eventDate\} eventStart=\{eventStart\} eventEnd=\{eventEnd\} now=\{now\} \/>/u, 'the time bar is the 시간표 view');
+  assert.match(schedule, /<OverviewTimeline programs=\{programs\} eventDate=\{eventDate\} eventStart=\{eventStart\} eventEnd=\{eventEnd\} now=\{now\} bars \/>/u, 'the time bar is the 시간표 view');
 });
 
 // Reopened 2026-11-29 (owner: 운영 현황부터 기존 구도 유지하면서 압축): same composition, less empty height,
@@ -231,8 +235,15 @@ test('preparation card counts required items and says so in its bar name and sub
   // V3.3 V22: "n/m 필수 준비" and a bar replace the ring; no orange top card and no ring on the prep board.
   assert.match(source, /<p className=\{board\.prepFraction\}><strong>\{requiredDone\}<\/strong><span>\/\{requiredItems\.length\} 필수 준비<\/span><\/p>/u);
   assert.match(source, /<div className=\{board\.readyTrack\} role="progressbar" aria-label=\{`필수 항목 \$\{requiredItems\.length\}개 중 \$\{requiredDone\}개 완료, 선택 항목 \$\{optionalItems\.length\}개 중 \$\{optionalDone\}개 완료`\}/u);
-  assert.match(source, /const readySub = `선택 항목 \$\{optionalDone\}\/\$\{optionalItems\.length\} 완료`;/u);
-  assert.match(source, /optionalDone < optionalItems\.length \? "선택 항목은 나중에 해도 됩니다\." : ""/u);
+  assert.match(source, /const readySub = holdBack \? holdBack\.text : `선택 항목 \$\{optionalDone\}\/\$\{optionalItems\.length\} 완료`;/u);
+  assert.match(source, /\{optionalDone < optionalItems\.length \? <p>선택 항목은 나중에 해도 됩니다\.<\/p> : null\}/u, 'no empty paragraph in the foot');
+  // V22: READY with every required check done but the switch held back (pending approvals, an unreadable roster, a due send) still shows one remaining action.
+  assert.match(source, /const holdBack = currentStage === "READY" && readyRequired\.length === 0 && !goLiveReady/u);
+  assert.match(source, /href: `\$\{base\}\/participants\?status=PENDING`/u);
+  assert.match(source, /\(nextTodo \?\? holdBack\)!\.href/u, 'the one remaining action is the first open check, else what holds the switch back');
+  assert.match(source, /holdBack \? `\$\{nextStageText\} 단계로 넘어가기 전에 확인할 것이 있습니다`/u, 'never "준비가 됐습니다" while the switch is held back');
+  assert.match(source, /양식 게시됨 · 접수 대기 · 운영 준비로 전환하면 공개됩니다/u, 'a published DRAFT says 접수 대기 and that it is not public yet');
+  assert.match(source, /description=\{"\\u00a0"\}/u, 'the loading and failed headers reserve the description line');
   assert.match(source, /const nextTodo = readyRequired\[0\] \?\? null;/u, 'one remaining action: the first required item that is still open');
   assert.doesNotMatch(source, /className=\{board\.ring\} style=\{\{ "--p": readyPercent/u, 'the prep ring is gone (the ended summary keeps its own)');
   assert.match(source, /const readyPercent = requiredItems\.length \? Math\.round\(\(requiredDone \/ requiredItems\.length\) \* 100\) : 0;/u);
@@ -257,28 +268,40 @@ test('every task key has row copy and unknown keys still read as "title count"',
 });
 
 // 2026-12-02 V3.3 V19·V20 (docs/design-decisions.md): 일정 and 최근 출입 in the overview.
-test('일정: date chips + a short list; 시간표 opens the existing time bar; the dated list for other days stays in the bar view', () => {
+test('일정: date chips + a short list; 시간표 opens the bars for every day; the dated list stays only in the bar file', () => {
   const timeline = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/OverviewTimeline.tsx'), 'utf8');
   const timelineCss = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/overview-timeline.module.css'), 'utf8');
   const schedule = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/OverviewSchedule.tsx'), 'utf8');
   const scheduleCss = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/overview-schedule.module.css'), 'utf8');
   // The 시간표 view is the existing bar: G1's "today is not among the drawn days" dated list, the day cap and its note stay.
-  assert.match(timeline, /const asList = !days\.includes\(today\);/u);
+  assert.match(timeline, /const asList = !bars && !days\.includes\(today\);/u, 'the bar view (시간표) never falls back to the list');
   assert.match(timeline, /if \(asList\) return <ScheduleList programs=\{programs\} days=\{days\} today=\{today\} hidden=\{hidden\} \/>;/u);
   assert.match(timeline, /<h3 className=\{styles\.listHead\}>\{label\.name\} \{label\.sub\}<\/h3>/u, 'day head reads "12.12 토 · D-10"');
+  assert.match(timeline, /aria-label=\{`\$\{label\.name\} 일정 \$\{rows\.length\}개`\}/u, 'the list keeps its accessible name');
+  assert.match(timeline, /data-next=\{program === next \? "" : undefined\}/u, 'one next row');
+  const listPart = timeline.slice(timeline.indexOf('function ScheduleList'), timeline.indexOf('export default function OverviewTimeline'));
+  assert.doesNotMatch(listPart, /data-track|이후 일정 없음|styles\.now\b/u, 'no bar, now line or picture caption in the list');
   assert.match(timeline, /minutes\(program\.start\) === null \? "시간 미정"/u, 'untimed programs are rows, not hidden');
   assert.match(timeline, /다른 행사일 \{hidden\}일 더 있음/u, 'the day cap keeps its note');
   assert.match(timelineCss, /\.listRow\[data-next\] strong \{ font-weight: var\(--fw-heavy\); \}/u);
   const barPart = timeline.slice(timeline.indexOf('export default function OverviewTimeline'));
   for (const marker of ['data-track=""', 'styles.now}', '{clock(lastEnd)} 이후 일정 없음']) assert.ok(barPart.includes(marker), marker);
   // V19: chips (at most the four days the bar draws), the "other days" note with a link, one band only when the picked day is today, the 시간표 button.
-  assert.match(schedule, /const \{ days, hidden \} = timelineDays\(programs, eventDate, now\);/u, 'chips are the days the bar draws: at most four');
+  assert.match(schedule, /const \{ days, hidden \} = timelineDays\(programs, now\);/u, 'chips are the days the bar draws: at most four');
+  assert.match(schedule, /now=\{now\} bars \/>/u, 'the 시간표 view always draws bars');
+  // M3: the chips are one single-select radio group with a roving tabindex and arrow keys.
+  assert.match(schedule, /role="radiogroup" aria-label="일정 날짜"/u);
+  assert.match(schedule, /role="radio" aria-checked=\{selected\} tabIndex=\{selected \? 0 : -1\}/u);
+  assert.match(schedule, /event\.key === "ArrowRight" \|\| event\.key === "ArrowDown"/u);
+  assert.match(schedule, /useId\(\)/u, 'ids come from useId, not fixed strings');
+  assert.match(schedule, /<div className=\{styles\.liveSlot\} aria-live="polite">/u, 'the current band sits in a polite live region that stays rendered');
+  assert.match(schedule, /aria-expanded=\{showAll\} aria-controls=\{rowsId\}/u);
   assert.match(schedule, /다른 행사일 \{hidden\}일 더 있음 · <Link href=\{contentHref\}>일정 관리에서 보기<\/Link>/u);
   assert.match(schedule, /const running = isToday && summary\?\.kind === "running" \? summary : null;/u, 'the current band and the 진행 중 mark are for today only');
   assert.match(schedule, /status === "current" \? <span className=\{styles\.state\}>진행 중<\/span>/u);
   assert.match(schedule, /const \[picked, setPicked\] = useState<string \| null>\(null\);/u, 'the picked day, fold and 시간표 view are component state, so an auto refresh keeps them');
   assert.match(schedule, /picked && days\.includes\(picked\) \? picked/u, 'a picked day that is still drawn survives the refresh');
-  assert.match(schedule, /aria-pressed=\{timetable\} aria-controls="overview-schedule-body"/u);
+  assert.match(schedule, /aria-pressed=\{timetable\} aria-controls=\{bodyId\}/u);
   assert.match(schedule, /`\$\{rows\.length\}개 일정 모두 보기`/u);
   assert.match(schedule, /aria-expanded=\{showAll\}/u);
   assert.match(schedule, /등록된 프로그램이 없습니다\. <Link href=\{contentHref\}>일정 추가<\/Link>/u, 'the empty hint and link stay');
