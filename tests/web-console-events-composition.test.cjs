@@ -63,16 +63,15 @@ test("approved event list design stays locked", () => {
   assert.doesNotMatch(home, /styles\.emptyState/u);
 });
 
-test("a row is name, one date line, countdown, arrow; the next action is a sibling link", () => {
-  // Reopened 2026-11-19: a date tile leads and the stage is a tinted pill with a dot.
-  // Reopened 2026-11-20: that pill is the shared StatusPill (green running, blue
-  // preparing, grey closed; amber is kept for approvals waiting).
+test("a row is date tile, name, one quiet line, stage pill, chevron; the next action is a sibling link", () => {
+  // V3.3: full-width bordered rows (no card grid). Stage = the shared StatusPill (green running, blue
+  // preparing, grey closed); waiting approvals are a quiet link, never a fill.
   assert.match(row, /styles\.dateTile/u, "a date tile leads the row");
   assert.match(row, /<StatusPill tone=\{STAGE_PILL_TONE\[tone\]\} size="sm" dot>\{stageLabel\}<\/StatusPill>/u, "the stage reads as a tinted pill with a dot");
   assert.doesNotMatch(row, /styles\.stageChip|styles\.stageDot/u, "no hand-rolled stage chip");
   assert.match(home, /const STAGE_PILL_TONE[^=]*= \{\s*live: "ok",\s*prep: "info",\s*done: "neutral",/u);
   assert.doesNotMatch(row, /stage-badge|eventStageClassName/u);
-  assert.match(row, /<strong>\{lead\}<\/strong>/u, "the date leads in strong type");
+  assert.match(row, /<h4 className=\{styles\.eventName\}/u, "h1 > h2 section > h3 group > h4 row");
   assert.match(row, /"일정 미정"/u, "unknown dates stay explicit");
   assert.match(row, /`시간 \$\{time\}`/u, "time-only events keep their explicit label");
   assert.match(row, /cardHeaderTheme\(event\.themeColor\)/u, "published-only theme dot");
@@ -80,7 +79,15 @@ test("a row is name, one date line, countdown, arrow; the next action is a sibli
   assert.doesNotMatch(row, /draft/iu, "drafts never reach rows");
   assert.doesNotMatch(row, /onDuplicate|복제|등록 인원|현재 입장|<dl/u, "no duplicate control and no permanent KPIs");
   assert.doesNotMatch(row, /aria-label=\{`[^`]*열기[^`]*`\}/u, "the entry link's name comes from its contents");
-  assert.match(row, /<span className="sr-only"> \{stageLabel\} · 열기<\/span>/u, "the stage word lives in the accessible name");
+  // The tile is decorative: the date words, the stage word and "열기" live in the link's accessible name.
+  assert.match(row, /<span className=\{styles\.dateTile\}[^>]*aria-hidden="true">/u);
+  assert.match(row, /formatEventDay\(event\.date, todayKey\)[\s\S]{0,120}\{stageLabel\} · 열기/u);
+  // No countdown column; today and tomorrow turn the tile ink (data-soon).
+  assert.doesNotMatch(row, /styles\.eventRecency|<StatusPill tone="ink"/u);
+  assert.match(css, /\.dateTile\[data-soon\]\s*\{[^}]*background:\s*var\(--ink\)/su);
+  assert.doesNotMatch(css, /\.eventRecency/u);
+  for (const token of ["오늘", "내일", "어제", "D-${days}", "D+${days}"]) assert.ok(home.includes(token), `recency keeps ${token} for the running card and urgency`);
+  assert.match(home, /date === todayKey/u);
 
   // Approval: exactly one visible summary, a separate real destination, never nested.
   assert.equal((row.match(/승인 대기 \{event\.pending\}명 처리/g) || []).length, 1);
@@ -92,30 +99,29 @@ test("a row is name, one date line, countdown, arrow; the next action is a sibli
   assert.match(css, /\.rowAction\s*\{[^}]*min-height:\s*44px/su);
   assert.doesNotMatch(row, /tone="wait"|rowActionPill/u, "the waiting-approval link is quiet text, not an amber fill (V14)");
   assert.doesNotMatch(css, /rowActionPill/u);
-  assert.match(css, /\.rowAction,\s*\.cardAction,\s*\.agendaAction\s*\{[^}]*text-decoration:\s*underline/su, "one underlined text link for waiting approvals");
+  assert.match(css, /\.rowAction,\s*\.agendaAction\s*\{[^}]*text-decoration:\s*underline/su, "one underlined text link for waiting approvals");
   assert.match(css, /\.rowAction\s*\{[^}]*word-break:\s*keep-all[^}]*overflow-wrap:\s*anywhere/su);
   for (const sel of [".eventRowLink:focus-visible", ".rowAction:focus-visible"]) {
     assert.ok(css.includes(sel), `${sel} keeps a visible focus style`);
   }
-});
-
-test("the countdown stays quiet text; only today and tomorrow are emphasised", () => {
-  assert.doesNotMatch(css, /\.eventRecency\s*\{[^}]*background/su, "the countdown stays text unless it is today or tomorrow");
-  assert.match(css, /\.eventRecency\s*\{[^}]*color:\s*var\(--muted\)[^}]*font-variant-numeric:\s*tabular-nums/su);
-  // Reopened 2026-11-20: today and tomorrow become an ink StatusPill and the date tile itself turns ink.
-  assert.match(row, /<StatusPill tone="ink" className=\{styles\.eventRecency\}>\{recency\}<\/StatusPill>/u, "today and tomorrow become an ink pill");
-  assert.match(css, /\.dateTile\[data-soon\]\s*\{[^}]*background:\s*var\(--ink\)/su, "the tile is ink on the same days");
-  assert.match(home, /recency === "오늘" \|\| recency === "내일"/u);
-  for (const token of ["오늘", "내일", "어제", "D-${days}", "D+${days}"]) assert.ok(home.includes(token), `countdown keeps ${token}`);
-  assert.match(home, /event\.date > todayKey/u);
-  assert.match(home, /date === todayKey/u);
+  // Bordered full-width rows, a gap between them; the old flat list and the card grid are gone.
+  assert.match(css, /\.eventRow\s*\{[^}]*border:\s*1px solid var\(--line\)[^}]*border-radius:\s*var\(--r-card\)/su);
+  assert.match(css, /\.eventGrid\s*\{[^}]*gap:\s*var\(--s2\)/su);
+  assert.doesNotMatch(css, /\.cardGrid|\.cardBand|\.cardTile|\.cardRecency|\.cardAction/u, "the card grid styles are removed");
+  assert.doesNotMatch(home, /function EventCard|styles\.card\w*/u, "no card component");
 });
 
 test("새 행사 만들기 is the header's primary action; view switch and calendar are kept", () => {
   // Reopened 2026-12-02 (V3.3 V14): creation moved from the toolbar row to the page header, also while loading or failed.
   assert.equal((home.match(/headerActions=\{headerCreate\}/g) || []).length, 3, "loading, failed and ready share one header action");
   assert.match(home, /const headerCreate = canCreate === false \? \(\s*<p className=\{styles\.createDenied\} role="note">조직 소유자만 새 행사를 만들 수 있습니다\.<\/p>/u, "no permission keeps the existing explanation");
-  assert.match(home, /disabled=\{state\.kind !== "ready"\}/u, "the header button only waits while the list loads");
+  // Review M2: pressable only once the list is ready AND the viewer is known to be allowed; a disabled button says why.
+  assert.match(home, /disabled=\{state\.kind !== "ready" \|\| canCreate !== true\}/u);
+  assert.match(home, /aria-describedby=\{state\.kind !== "ready" \|\| canCreate !== true \? "events-create-reason" : undefined\}/u);
+  assert.match(home, /<span id="events-create-reason" className="sr-only">\{createReason\}<\/span>/u);
+  for (const reason of ["행사 목록을 불러오는 중입니다.", "행사 목록을 불러오지 못했습니다.", "만들 수 있는 권한을 확인하는 중입니다."]) assert.ok(home.includes(reason), reason);
+  assert.match(home, /async function loadViewer\(\)[\s\S]*?"\/api\/auth\/me"/u, "the viewer is read in its own effect, in parallel with the directory");
+  assert.doesNotMatch(home.slice(home.indexOf("async function load()"), home.indexOf("}, [reloadTick, router]);")), /\/api\/auth\/me/u, "not after the directory");
   assert.match(home, /className=\{`button button-primary \$\{styles\.createTrigger\}`\}/u);
   const toolbar = home.slice(home.indexOf("<ConsoleToolbar"), home.indexOf('<div className={styles.directory}>'));
   assert.doesNotMatch(toolbar, /button-primary|setCreateOpen/u, "the toolbar row no longer holds the creation button");
@@ -128,9 +134,10 @@ test("새 행사 만들기 is the header's primary action; view switch and calen
   assert.equal((home.match(/button-primary/g) || []).length, 1, "one primary on the page");
 });
 
-test("phones stack the row to one column and tokens only", () => {
-  const phone = css.slice(css.indexOf("@media (max-width: 768px)"));
-  assert.match(phone, /\.eventRow\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/su);
+test("phones keep the row compact and tokens only", () => {
+  const phone = css.slice(css.indexOf("@media (max-width: 768px) {"));
+  assert.match(phone, /\.eventRowLink\s*\{[^}]*grid-template-columns:\s*auto minmax\(0,\s*1fr\)\s+auto;/su);
+  assert.match(phone, /\.rowArrow\s*\{\s*display:\s*none/su);
   assert.match(phone, /\.liveCard\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/su);
   assert.match(css, /\.eventName\s*\{[^}]*word-break:\s*keep-all[^}]*overflow-wrap:\s*anywhere/su);
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgb\(/u);
@@ -138,55 +145,32 @@ test("phones stack the row to one column and tokens only", () => {
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ""), /font-weight:\s*(?:[1-9]\d\d)\b(?!\))/u, "only var(--fw-*) weights");
 });
 
-// Reopened 2026-12-01 (owner: 테마 히어로, option V1 of events-home-visual-20261201.html): the cards view
-// swaps the row list for a hero and a calm card grid. Reopened 2026-12-02 (V3.3 V14): the hero is the dark running-event card.
-test("cards view: the dark running-event card, then calm cards grouped as before, one link per card", () => {
-  const hero = home.slice(home.indexOf("function LiveCard("), home.indexOf("function EventCard("));
-  const card = home.slice(home.indexOf("function EventCard("), home.indexOf("function EventRow("));
+// Reopened 2026-12-02 (V3.3 V14): every running event is a dark card; the rest are full-width bordered rows.
+test("list body: dark running-event cards, then rows grouped by urgency, upcoming and past", () => {
+  const hero = home.slice(home.indexOf("function LiveCard("), home.indexOf("function EventRow("));
   assert.doesNotMatch(home, /heroTheme|EventHero|themeHero/u, "the theme-tinted hero is retired");
-  assert.match(hero, /<section className=\{styles\.liveCard\} aria-labelledby="console-live-event">/u);
-  assert.match(hero, /<h3 id="console-live-event" className=\{styles\.liveName\}>/u, "the audit and assistive tech still find the running event by its heading");
+  assert.match(hero, /<section className=\{styles\.liveCard\} aria-labelledby=\{labelId\}>/u);
+  assert.match(hero, /<h3 id=\{labelId\} className=\{styles\.liveName\}>/u, "the audit and assistive tech find a running event by its heading");
   assert.match(hero, /<p className=\{styles\.liveKicker\}>진행 중<\/p>/u);
   assert.match(hero, /개요 열기\s*<ChevronRightIcon \/>/u);
   assert.match(hero, /participants\?status=PENDING/u, "the approval follow-up the running card had stays, as a quiet sibling link");
   assert.match(css, /\.liveCard\s*\{[^}]*background:\s*var\(--ink\)/su, "a flat ink surface");
   assert.doesNotMatch(css, /\.liveCard\s*\{[^}]*radial-gradient/su, "no glow behind the text");
   assert.match(css, /\.liveMeta\s*\{[^}]*color:\s*var\(--on-dark-72\)/su, "the quiet line uses the on-dark token (4.5:1 on ink)");
-  // Cards: band tinted by cardHeaderTheme, date tile overlapping, name, small stage pill, one date line.
-  assert.match(card, /cardHeaderTheme\(event\.themeColor\)/u);
-  assert.match(card, /"--card-band": theme\.background/u);
-  assert.match(card, /<article className=\{styles\.card\}/u);
-  assert.match(card, /<h4 className=\{styles\.cardName\}>\{event\.name\}<\/h4>/u, "h1 > h2 section > h3 group > h4 card");
-  assert.match(card, /<StatusPill tone=\{STAGE_PILL_TONE\[tone\]\} size="sm" dot>\{stageLabel\}<\/StatusPill>/u);
-  assert.match(card, /<StatusPill tone="ink" size="sm" className=\{styles\.cardRecency\}>/u, "today and tomorrow keep the ink pill");
-  assert.doesNotMatch(card, /tone="wait"/u, "waiting approvals are a quiet link on the card, not an amber fill");
-  assert.match(card, /data-soon=\{soon \|\| undefined\}/u);
-  assert.match(card, /<span className="sr-only"> \{stageLabel\}\{recency \? ` · \$\{recency\}` : ""\} · 열기<\/span>/u, "the link's name carries name, date, stage and then the D-day");
-  assert.match(card, /<span aria-hidden="true">\s*\{soon\s*\?/u, "the visible D-day is decorative, so the accessible name does not start with it");
-  assert.doesNotMatch(card, /fetch\s*\(|draft|복제|<dl|등록 인원|현재 입장/iu, "no new data, no counts");
-  assert.equal((card.match(/<ProductLink/g) || []).length, 2, "one entry link and one optional approval link");
-  assert.match(card, /\{event\.pending > 0 \? \(\s*<ProductLink\s+className=\{styles\.cardAction\}/su);
-  assert.ok(card.indexOf("</ProductLink>") < card.indexOf("styles.cardAction"), "the approval link is a sibling, never nested");
-  assert.doesNotMatch(card, /<button/u, "no nested controls");
-  assert.match(css, /\.cardTile\s*\{[^}]*bottom:\s*calc\(var\(--s5\) \* -1\)/su, "the date tile overlaps the band");
-  assert.match(css, /\.card\[data-past\] \.cardBand\s*\{[^}]*saturate/su, "past events are muted");
-  assert.doesNotMatch(css, /\.card\[data-past\]\s*\{[^}]*opacity/su, "muting never lowers text contrast with opacity");
-  assert.match(css, /\.cardAction\s*\{[^}]*min-height:\s*44px/su);
-  for (const sel of [".cardLink:focus-visible", ".cardAction:focus-visible"]) {
-    assert.ok(css.includes(sel), `${sel} keeps a visible focus style`);
-  }
-  // Grid: 3 columns on wide screens, 2 on tablets, 1 on phones.
-  assert.match(css, /\.cardGrid\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/su);
-  assert.match(css, /@media \(min-width: 769px\) and \(max-width: 1099px\)\s*\{\s*\.cardGrid\s*\{[^}]*repeat\(2,/su);
-  const phone = css.slice(css.indexOf("@media (max-width: 768px)"));
-  assert.match(phone, /\.cardGrid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/su);
-  assert.match(phone, /\.liveCard\s*\{[^}]*padding:\s*var\(--s4\)/su, "compact on phones so the first event stays on the first screen");
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.card\s*\{\s*transition:\s*none/su);
-  // Groups keep their order and counts; the calendar view lists undated events as rows below the grid.
+  // Two running events are two cards (the first keeps the audited label id, the rest get their own).
+  assert.match(home, /const lives = list\.filter\(\(event\) => event\.stage === "LIVE"\)\.sort\(byDay\);/u);
+  assert.match(home, /lives\.map\(\(event, index\) => \(\s*<LiveCard[\s\S]*?labelId=\{index === 0 \? "console-live-event" : `console-live-event-\$\{index \+ 1\}`\}/u);
+  assert.match(css, /\.liveStack\s*\{[^}]*display:\s*grid/su);
+  // The non-running events are rows in groups, in this order; the undated ones stay in "다가오는 행사".
   const groups = ["<LiveCard", "지금 챙길 행사", "다가오는 행사", "지난 행사"].map((t) => home.indexOf(t));
   assert.ok(groups.every((p) => p >= 0) && groups[0] < groups[1] && groups[1] < groups[2] && groups[2] < groups[3]);
+  assert.match(home, /const renderRows = \(rows: ConsoleEvent\[\]\) => \(\s*<ul className=\{styles\.eventGrid\}>/u);
+  assert.equal((home.match(/renderRows\(/g) || []).length, 3, "urgent, upcoming and past all render rows");
+  assert.match(home, /!event\.date \|\| event\.date >= todayKey/u, "undated events sit with the upcoming ones");
   assert.match(home, /renderGroups\(visibleEvents\)/u);
-  assert.match(home, /일정 미정 \{unscheduled\.length\}건/u, "undated events keep their own group");
+  assert.match(home, /일정 미정 \{unscheduled\.length\}건/u, "undated events keep their own group in the calendar view");
+  assert.match(home, /className=\{styles\.liveCard\}/u);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.eventRow/su);
 });
 
 test("Reopened 2026-12-01: no dashed 새 행사 tile; the header's 새 행사 만들기 is the only way to create", () => {
@@ -249,4 +233,31 @@ test("calendar: the stored event day is a dark chip; days only inside the PUBLIS
   assert.match(calendarHelpers, /<\/ProductLink>\s*\{event\.pending > 0 \? \(\s*<ProductLink\s+className=\{styles\.agendaAction\}/u);
   // No second end-date field is invented: the saved single date stays the only date the list sorts by.
   assert.doesNotMatch(home, /event\.scheduleTo\.localeCompare|sort\([^)]*scheduleFrom/u);
+});
+
+// V3.3 U2 review fixes: coarse pointers, key handling, date validation, accessible names.
+test("calendar: coarse pointers get dots and a whole-cell day button instead of 24px chips", () => {
+  assert.match(css, /@media \(max-width: 768px\), \(pointer: coarse\)\s*\{[\s\S]*?\.dayChips\s*\{\s*display:\s*none;?\s*\}[\s\S]*?\.dayDots\s*\{[^}]*display:\s*flex/su);
+  assert.doesNotMatch(css.slice(css.indexOf("@media (max-width: 768px) {"), css.indexOf("@media (max-width: 768px), (pointer: coarse)")), /\.dayChips|\.dayDots/u, "the dot rules live only in the shared query");
+});
+
+test("calendar: Home/End no-ops keep no pending focus, URL dates are real days inside the year range, names carry the weekday", () => {
+  // L1: a key that does not move the cursor must not leave the focus request set.
+  assert.match(home, /if \(next === key \|\| !calendarYearInRange\(nextYear\)\) return;\s*moveFocusToCursorRef\.current = true;/u);
+  // L2/L3: ?date and ?month go through a Date round trip and a ±10 year range; so do the selects and the month buttons.
+  assert.match(home, /const CALENDAR_YEAR_SPAN = 10;/u);
+  assert.match(home, /date\.getFullYear\(\) === year && date\.getMonth\(\) === month - 1 && date\.getDate\(\) === day && calendarYearInRange\(year\)/u);
+  assert.match(home, /const selectedDate = validCalendarDay\(rawDate\) \? rawDate : null;/u);
+  assert.match(home, /monthIndex <= 11 && calendarYearInRange\(year\)/u);
+  assert.match(home, /if \(rawDate && !validCalendarDay\(rawDate\)\) \{\s*params\.delete\("date"\);/u);
+  assert.match(home, /for \(let year = todayYear - CALENDAR_YEAR_SPAN; year <= todayYear \+ CALENDAR_YEAR_SPAN; year \+= 1\) yearOptions\.push\(year\);/u);
+  assert.doesNotMatch(home, /Math\.min\(todayYear - 3|\.\.\.years/u, "the year options never depend on event dates");
+  assert.match(home, /calendarYearInRange\(next\.getFullYear\(\)\) \? \{ year: next\.getFullYear\(\), month: next\.getMonth\(\) \} : cursor/u);
+  assert.match(home, /const rovingDate = inGrid\(cursorDate\) \? cursorDate : inGrid\(panelDate\) \? panelDate : defaultDay;/u);
+  // L4: day buttons name the weekday and today; the panel count is a status region.
+  assert.match(home, /function dayLabel\(date: string\): string/u);
+  assert.match(home, /\$\{dayLabel\(cell\.key\)\}\$\{cell\.key === todayKey \? ", 오늘" : ""\}/u);
+  assert.match(home, /<span className=\{styles\.agendaCount\} role="status">/u);
+  // L6: the reset stays reachable in the calendar view even when nothing matches.
+  assert.match(home, /\{hasNarrowing && \(view === "calendar" \|\| visibleEvents\.length > 0\) \? \(/u);
 });

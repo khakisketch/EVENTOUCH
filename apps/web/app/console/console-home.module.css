@@ -81,8 +81,6 @@
 .rowAction:focus-visible,
 .liveLink:focus-visible,
 .liveQueue:focus-visible,
-.cardLink:focus-visible,
-.cardAction:focus-visible,
 .agendaLink:focus-visible,
 .agendaAction:focus-visible {
   outline: 3px solid var(--focus);
@@ -124,121 +122,36 @@
 .liveCard .liveLink:focus-visible,
 .liveCard .liveQueue:focus-visible { outline-color: var(--paper); }
 
-/* 나머지 행사: 차분한 카드 격자. 위 띠는 그 행사 테마색의 연한 색(cardHeaderTheme),
-   날짜 타일이 띠에 걸친다. 카드 전체가 링크 하나이고 승인 대기만 그 아래 형제 링크다. */
-.cardGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--s4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.cardGrid > li { display: flex; min-width: 0; }
-/* A group of exactly two events uses two columns so the row is balanced instead of leaving a blank third. */
-@media (min-width: 1100px) {
-  .cardGrid:has(> li:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
+/* 진행 중 행사가 둘 이상이면 어두운 카드가 각각 한 장씩 세로로 쌓인다. */
+.liveStack { display: grid; gap: var(--s3); }
 
-.card {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  align-items: stretch;
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--paper);
-  transition: border-color var(--exit), box-shadow var(--exit);
-}
-.card:hover { border-color: var(--line-strong); box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 8%, transparent); }
-.cardLink { display: flex; flex: 1 1 auto; flex-direction: column; align-self: stretch; align-items: stretch; width: 100%; min-width: 0; border-radius: var(--r-card); color: inherit; text-decoration: none; }
-.cardBand {
-  position: relative;
-  height: 84px;
-  border-radius: calc(var(--r-card) - 1px) calc(var(--r-card) - 1px) 0 0;
-  background: var(--card-band, var(--surface-sunken));
-}
-.cardTile {
-  position: absolute;
-  left: var(--s4);
-  bottom: calc(var(--s5) * -1);
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  width: 56px;
-  height: 60px;
-  border-radius: var(--r-ctl);
-  background: var(--paper);
-  box-shadow: 0 0 0 1px var(--line);
-  color: var(--ink);
-  line-height: var(--lh-tight);
-}
-.cardTile small { color: var(--muted); font-size: var(--text-xs); font-weight: var(--fw-strong); }
-.cardTile b { font-size: var(--text-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); font-variant-numeric: tabular-nums; }
-/* 오늘·내일은 타일과 D-day 알약이 함께 ink로 찍힌다. */
-.cardTile[data-soon] { background: var(--ink); box-shadow: none; }
-.cardTile[data-soon] small, .cardTile[data-soon] b { color: var(--paper); }
-.cardRecency {
-  position: absolute;
-  top: var(--s3);
-  right: var(--s4);
-  padding: 2px var(--s3);
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--paper) 85%, transparent);
-  color: var(--ink);
-  font-size: var(--text-xs);
-  font-weight: var(--fw-strong);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.cardRecency[data-status-pill] { background: var(--ink); color: var(--paper); }
-.cardBody { display: grid; gap: var(--s2); padding: calc(var(--s6) + var(--s1)) var(--s4) var(--s4); min-width: 0; }
-.cardName {
-  margin: 0;
-  color: var(--ink);
-  font-size: var(--text-lg);
-  font-weight: var(--fw-strong);
-  line-height: var(--lh-tight);
-  letter-spacing: var(--ls-heading);
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-.cardLink:hover .cardName { text-decoration: underline; text-underline-offset: 3px; }
-.cardLine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.cardPlace { margin: 0; overflow: hidden; color: var(--muted); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
-/* 승인 대기: 카드 링크 밖, 카드 아래 한 줄. 대기 업무가 있을 때만 있다. 채움 없는 조용한 링크다 (V3.3 V14). */
-.cardAction { display: inline-flex; align-items: center; justify-content: flex-start; min-height: 44px; margin: 0 var(--s4) var(--s3); }
-/* 지난 행사: 띠만 흐리게. 글자는 불투명도를 쓰지 않고 muted로 낮춰 대비를 지킨다. */
-.card[data-past] .cardBand { filter: saturate(0.5); }
-.card[data-past] .cardName { color: var(--muted); }
-
+/* 나머지 행사 (V3.3): 가로 전체 폭의 테두리 행. 월/일 타일, 이름, 조용한 한 줄, 단계 알약, 쉐브론. */
 .eventGrid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0;
+  gap: var(--s2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .eventGrid > li { min-width: 0; }
 
-/* A row: date tile, name with stage pill, date line, countdown, arrow, and
-   (only when there is one) the next action as an amber pill at the end. */
+/* A row: one entry link (date tile, name, one line, stage pill, chevron) and, only when there is one, the
+   waiting-approvals link as a sibling line under it. */
 .eventRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--s4);
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  border-bottom: 1px solid var(--line);
-  transition: background-color var(--exit);
+  padding-inline: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--paper);
+  transition: background-color var(--exit), border-color var(--exit);
 }
-.eventRow:hover { background: var(--surface-sunken); }
+.eventRow:hover { border-color: var(--line-strong); }
 
 .eventRowLink {
   display: grid;
-  grid-column: 1;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--s4);
@@ -273,7 +186,6 @@
 .dateTile[data-soon] { background: var(--ink); }
 .dateTile[data-soon] small, .dateTile[data-soon] b { color: var(--paper); }
 
-.eventNameRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-width: 0; }
 .eventName {
   margin: 0;
   color: var(--ink);
@@ -295,9 +207,6 @@
 }
 .eventDateTime strong { color: var(--ink); font-weight: var(--fw-strong); }
 
-/* 카운트다운: 조용한 숫자. 오늘·내일만 ink StatusPill(console-ui/StatusPill)로 올라온다. */
-.eventRecency { min-width: 52px; color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-.eventRecency[data-status-pill] { min-width: 0; justify-self: end; }
 .rowArrow { display: inline-flex; width: var(--s5); color: var(--muted); }
 .rowArrow svg { width: var(--s5); height: var(--s5); }
 .eventRowLink:hover .rowArrow { color: var(--ink); }
@@ -307,20 +216,15 @@
   overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
-  justify-content: flex-end;
-  grid-column: 2;
+  justify-self: start;
   min-height: 44px;
-  font-size: var(--text-sm);
-  font-weight: var(--fw-strong);
+  margin-left: calc(52px + var(--s4));
   white-space: nowrap;
-  text-decoration: none;
 }
-/* 승인 대기 링크 (행·카드·선택 날짜 목록 공통): 채움이 아니라 밑줄 글자. 행 끝에서 눌러 처리하는 작업이다. */
+/* 승인 대기 링크 (행·선택 날짜 목록 공통): 채움이 아니라 밑줄 글자. 행 끝에서 눌러 처리하는 작업이다. */
 .rowAction,
-.cardAction,
 .agendaAction { color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .rowAction:hover,
-.cardAction:hover,
 .agendaAction:hover { text-decoration-color: var(--ink); }
 
 /* 달력 (V3.3 V15): 위 줄은 이전/다음 달(SVG), 연·월 선택, 오늘. 아래는 6주 격자와 오른쪽 선택 날짜 목록이 같은 높이에서 시작한다.
@@ -447,10 +351,6 @@
 .agendaEmpty svg { width: var(--s5); height: var(--s5); }
 .agendaEmpty p { margin: 0; }
 
-@media (min-width: 769px) and (max-width: 1099px) {
-  .cardGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
 @media (max-width: 1099px) {
   .calendarLayout { grid-template-columns: minmax(0, 1fr); }
   .agenda { min-height: 0; }
@@ -460,16 +360,18 @@
   .homeFilters { flex-wrap: wrap; gap: var(--s2) var(--s3); }
   .homeSearch { flex: 1 1 100%; max-width: none; }
   .viewSwitch { margin-left: 0; }
-  .eventRow { grid-template-columns: minmax(0, 1fr); row-gap: 0; padding-bottom: var(--s2); }
-  .eventRowLink, .rowAction { grid-column: 1; }
-  .rowAction { justify-content: flex-start; margin-left: calc(52px + var(--s4)); min-height: 44px; }
-  .eventRowLink { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .eventRow { padding-inline: var(--s3); }
+  .eventRowLink { grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s3); }
+  .rowAction { margin-left: calc(52px + var(--s3)); }
   .rowArrow { display: none; }
-  .cardGrid { grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
-  .cardBand { height: 64px; }
   .liveCard { grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding: var(--s4); }
   .liveActions { justify-content: flex-start; gap: 0 var(--s5); }
   .liveName { margin: var(--s1) 0; font-size: var(--text-xl); }
+}
+
+/* 칸이 좁거나(휴대폰) 손가락으로 누르는 화면(터치 태블릿 포함)에서는 24px 칩 대신 점만 그린다.
+   날짜 버튼(칸 전체)과 아래·옆 목록 패널이 길을 대신한다. 누름 영역은 모두 44px 이상이다. */
+@media (max-width: 768px), (pointer: coarse) {
   .dayCell { min-height: 56px; padding-top: calc(var(--s1) + 24px + var(--s1)); }
   .dayButton { justify-items: center; padding: var(--s1) 0; }
   .dayNumber { min-width: 24px; height: 24px; }
@@ -488,7 +390,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .eventRow, .liveLink, .card { transition: none; }
+  .eventRow, .liveLink { transition: none; }
 }
 
 .slugHint {

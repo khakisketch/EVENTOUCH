@@ -513,7 +513,7 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   assert.match(dialogCss, /\.dialog-backdrop/);
   assert.match(dialogCss, /\.dialog-actions/);
   const css = read('app/console/console-home.module.css');
-  assert.match(css, /\.eventRecency/);
+  assert.doesNotMatch(css, /\.eventRecency/, 'V3.3: rows have no countdown column; today and tomorrow turn the date tile ink');
   assert.match(css, /\.eventDateTime/);
   assert.match(css, /\.eventRowMain/);
   assert.doesNotMatch(css, /\.eventCardTop/);
@@ -526,10 +526,9 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   // strings still break so narrow cards never overflow.
   assert.match(css, /\.eventName\s*\{[^}]*word-break:\s*keep-all/s);
   assert.match(css, /\.eventRow\s*\{/, 'B2 rows are flat rows, not cards');
-  // 2026-12-02 (V3.3 V14): the cards view uses the dark running-event card and a card grid; rows stay for undated events in the calendar view.
-  assert.match(home, /className=\{styles\.cardGrid\}/);
+  // 2026-12-02 (V3.3 V14): the list is dark running-event cards plus full-width bordered rows (no card grid).
+  assert.doesNotMatch(home, /cardGrid|EventCard/);
   assert.match(home, /className=\{styles\.liveCard\}/);
-  assert.match(css, /\.cardGrid\s*\{/);
   assert.match(css, /\.liveCard\s*\{/);
   assert.doesNotMatch(css, /min-height: 40px/);
 });

@@ -97,7 +97,10 @@ test('P4: a non-owner sees who can create events, and a failure with no field is
   assert.match(HOME, /canCreate === false \?/u);
   assert.match(HOME, /조직 소유자만 새 행사를 만들 수 있습니다\./u);
   assert.match(HOME, /조직 소유자에게 행사 생성을 요청하세요/u);
-  assert.match(HOME, /<ProductButton type="button" variant="ghost" icon=\{<PlusIcon \/>\} onClick=\{\(\) => setCreateOpen\(true\)\}>/u, 'the empty list offers the same action, quietly');
+  assert.match(HOME, /<ProductButton type="button" variant="ghost" icon=\{<PlusIcon \/>\} disabled=\{canCreate !== true\} onClick=\{\(\) => setCreateOpen\(true\)\}>/u, 'the empty list offers the same action, quietly, once the viewer is known to be the owner');
+  // V3.3 review M2: the viewer is read in parallel with the directory; unknown keeps the header action disabled with its reason.
+  assert.match(HOME, /async function loadViewer\(\)/u);
+  assert.match(HOME, /disabled=\{state\.kind !== "ready" \|\| canCreate !== true\}/u);
   assert.match(DIALOG, /<p role="alert" ref=\{formFailureRef\} tabIndex=\{-1\}>\{failure\.message\}<\/p>/u);
   assert.match(DIALOG, /note\.scrollIntoView\(\{ block: "nearest" \}\)/u);
   assert.ok(DIALOG.indexOf('ref={formFailureRef}') < DIALOG.indexOf('id="create-name"'), 'the failure sits above the fields');
