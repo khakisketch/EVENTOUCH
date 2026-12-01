@@ -720,7 +720,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     // the search button just like focus inside the field.
     globalFocusPendingRef.current = false;
     setGlobalMenuOpen(false);
-    const searchHadFocus = Boolean(document.activeElement?.closest("#rail-event-menu-search, #rail-event-menu-results [data-event-menu-shortcut]"));
+    const searchHadFocus = Boolean(document.activeElement?.closest("#rail-event-menu-search, #rail-event-menu-results [data-event-menu-shortcut], #rail-event-menu-results [data-nav-pinned] a"));
     closeRailSearch(searchHadFocus);
   }, [pathname, organization.context?.organizationId]);
 
@@ -1162,12 +1162,14 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           {matchingPinned.pages.length + matchingPinned.shortcuts.length > 0 ? (
             <div className="console-menu-hub-group" data-nav-pinned="settings">
               <div className="console-menu-subnav">
-                {renderShortcuts(matchingPinned.shortcuts, "console-menu-subitem")}
+                {renderShortcuts(matchingPinned.shortcuts, "console-menu-subitem console-menu-shortcut")}
                 {matchingPinned.pages.map((pageId) => {
                   const pageLink = pageHref(pageId);
                   if (!pageLink) return null;
+                  const RailIcon = RAIL_ICONS[pageId];
                   return (
                     <Link key={pageId} className="console-menu-subitem" href={pageLink} aria-current={railPageId === pageId ? "page" : undefined}>
+                      {RailIcon ? <RailIcon /> : null}
                       <span>{railLabel(pageId)}</span>
                     </Link>
                   );

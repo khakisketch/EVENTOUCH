@@ -738,7 +738,7 @@ async function main() {
     const hubLabels = await page.locator('.desktop-side-nav .console-nav-group > .nav-section-label').allTextContents();
     check('event rail keeps four work groups (운영·행사 준비·당일·결과)', hubLabels.join('|') === '운영|행사 준비|당일|결과', hubLabels);
     // Reopened 2026-12-01: 행사 설정 closes the rail as one untitled group of its own.
-    check('행사 설정 is pinned last in the rail without a group title', await page.locator('.desktop-side-nav .console-nav-group').last().evaluate(group => group.getAttribute('aria-label') === '행사 설정' && !group.querySelector('.nav-section-label') && group.querySelectorAll('.console-workspace-link').length === 1));
+    check('행사 설정 is pinned last in the rail without a group title', await page.locator('.desktop-side-nav .console-nav-group').last().evaluate(group => group.getAttribute('data-nav-pinned') === 'settings' && !group.querySelector('.nav-section-label') && group.querySelectorAll('.console-workspace-link').length === 1));
     const hubDestinations = await page.locator('.desktop-side-nav .console-workspace-link').evaluateAll(nodes => nodes.map(e => ({ label: e.querySelector(':scope > span')?.textContent?.trim(), href: e.getAttribute('href') })));
     const eventBasePath = `/console/events/${f.eventId}`;
     const approvedDestinations = [

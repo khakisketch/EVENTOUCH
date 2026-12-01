@@ -203,11 +203,11 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
         (await preparationLinks.allTextContents()).map((text) => text.trim()).join('|') === '행사 안내|참여 이벤트|참가자 화면' &&
         (await preparationLinks.evaluateAll((nodes) => nodes.map((node) => new URL(node.getAttribute('href'), location.href).pathname.split('/').pop()))).join('|') === 'content|programs|page');
       check('the old 참가자 화면 tab row is gone', await page.getByRole('navigation', { name: '참가자 화면', exact: true }).count() === 0);
-      const pinnedGroup = page.getByRole('group', { name: '행사 설정', exact: true });
+      const pinnedGroup = page.locator('.desktop-side-nav [data-nav-pinned="settings"]');
       check('행사 설정 is one pinned row below the groups, with no group title',
         await pinnedGroup.getByRole('link', { name: '행사 설정', exact: true }).count() === 1 &&
         await pinnedGroup.locator('.nav-section-label').count() === 0 &&
-        await page.locator('.desktop-side-nav .console-nav-group').last().getAttribute('aria-label') === '행사 설정');
+        await page.locator('.desktop-side-nav .console-nav-group').last().getAttribute('data-nav-pinned') === 'settings');
       check('onsite group leads with operational destinations', await page.getByRole('group', { name: '당일', exact: true }).getByRole('link', { name: '참여 이벤트', exact: true }).count() === 0);
       check('old participation title is absent', await page.getByRole('heading', { name: '참여 프로그램', exact: true }).count() === 0);
       phase = 'home work queue';

@@ -101,6 +101,7 @@ test('trigger only exists for permitted destinations, never as a fallback', () =
 
 test('menu closes on arrival, never on click, so a guard cancel keeps state', () => {
   const source = shell();
+  assert.match(source, /closest\("#rail-event-menu-search, #rail-event-menu-results \[data-event-menu-shortcut\], #rail-event-menu-results \[data-nav-pinned\] a"\)/u, 'every result link that arrival removes hands focus back');
   assert.match(
     source,
     /globalFocusPendingRef\.current = false;\s*setGlobalMenuOpen\(false\);\s*const searchHadFocus = [^;]+;\s*closeRailSearch\(searchHadFocus\);\s*\}, \[pathname, organization\.context\?\.organizationId\]/su
