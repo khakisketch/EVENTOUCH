@@ -213,7 +213,7 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
 
   return (
     <div ref={root} className={styles.root} data-variant={variant}
-      onKeyDown={(event) => { if (event.key === "Escape" && open) { event.stopPropagation(); close(); } }}>
+      onKeyDown={(event) => { if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); close(); } }}>
       <button ref={trigger} type="button" className={styles.trigger} aria-expanded={open} aria-controls={`${id}-panel`} onClick={toggle}>
         <span className={styles.triggerBody}>{children}</span>
         <span className="sr-only">행사 바꾸기</span>

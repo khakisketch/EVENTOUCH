@@ -95,8 +95,8 @@ test('the reduced label shows beside the icon on hover and focus without becomin
 });
 
 test('the collapsed rail ignores a stale menu search, drops its tip on scroll and resets the open switcher', () => {
-  assert.match(shell, /const railHubs = railCollapsed \? hubsForQuery\(""\) : matchingHubs/u);
-  assert.match(shell, /const railPinned = railCollapsed \? pinnedForQuery\(""\) : matchingPinned/u, 'the pinned 행사 설정 row follows the same rule');
+  assert.match(shell, /const railHubs = !railCollapsed && railSearchOpen \? matchingHubs : hubsForQuery\(""\)/u);
+  assert.match(shell, /const railPinned = !railCollapsed && railSearchOpen \? matchingPinned : pinnedForQuery\(""\)/u, 'the pinned 행사 설정 row follows the same rule');
   assert.match(shell, /\.\.\.railHubs\.map\(\(\{ hub, pages, shortcuts \}\) =>/u, 'only the rail lists from railHubs; the phone menu keeps its search');
   assert.match(shell, /aside\.addEventListener\("scroll", hide, true\)/u);
   assert.match(shell, /<div key=\{railCollapsed \? "collapsed" : "expanded"\} className="nav-event-card"/u, 'a width change remounts the card, closing its switcher panel');

@@ -718,8 +718,8 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     // the link state stay exactly as they were.
     globalFocusPendingRef.current = false;
     setGlobalMenuOpen(false);
-    setEventMenuQuery("");
-    setRailSearchOpen(false);
+    const searchHadFocus = document.getElementById("rail-event-menu-search")?.contains(document.activeElement) ?? false;
+    closeRailSearch(searchHadFocus);
   }, [pathname, organization.context?.organizationId]);
 
   // Audit S4 (2026-11-24): on a short window the rail scrolls, and the current
@@ -875,6 +875,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
       closeGlobalMenu();
     } else {
       setEventMenuQuery("");
+      setRailSearchOpen(false);
       // The two popups are mutually exclusive.
       menuFocusPendingRef.current = false;
       setOperatorMenuOpen(false);
@@ -1019,8 +1020,8 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   const matchingHubs = hubsForQuery(eventMenuQuery);
   const matchingPinned = pinnedForQuery(eventMenuQuery);
   // The collapsed rail has no search field: it always lists every page, never a stale search's shortcuts.
-  const railHubs = railCollapsed ? hubsForQuery("") : matchingHubs;
-  const railPinned = railCollapsed ? pinnedForQuery("") : matchingPinned;
+  const railHubs = !railCollapsed && railSearchOpen ? matchingHubs : hubsForQuery("");
+  const railPinned = !railCollapsed && railSearchOpen ? matchingPinned : pinnedForQuery("");
   const menuResultCount = [...matchingHubs, matchingPinned].reduce((count, { pages, shortcuts }) => count + pages.length + shortcuts.length, 0);
 
 
@@ -1346,6 +1347,8 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         onFocus={(event) => warmFor(event.target, 0)}
         onTouchStart={(event) => warmFor(event.target, 0)}
         onKeyDown={(event) => {
+          // An Escape that only ends Hangul composition stays with the input.
+          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
           // The switch list stops its own Escape; the search field closes through onDismiss.
           if (event.key !== "Escape" || event.defaultPrevented || !railSearchOpen) return;
           event.preventDefault();

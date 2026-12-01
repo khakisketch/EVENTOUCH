@@ -103,7 +103,7 @@ test('menu closes on arrival, never on click, so a guard cancel keeps state', ()
   const source = shell();
   assert.match(
     source,
-    /globalFocusPendingRef\.current = false;\s*setGlobalMenuOpen\(false\);\s*setEventMenuQuery\(""\);\s*setRailSearchOpen\(false\);\s*\}, \[pathname, organization\.context\?\.organizationId\]/su
+    /globalFocusPendingRef\.current = false;\s*setGlobalMenuOpen\(false\);\s*const searchHadFocus = [^;]+;\s*closeRailSearch\(searchHadFocus\);\s*\}, \[pathname, organization\.context\?\.organizationId\]/su
   );
   // Links stay plain client-side Links: no onClick closer that could run
   // before the draft guard answers.
