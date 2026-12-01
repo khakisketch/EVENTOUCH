@@ -1422,6 +1422,13 @@ a.pill:hover {
   min-width: 0;
 }
 
+.console-event-facts {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--s2);
+}
+
 .console-event-stage {
   display: flex;
   align-items: center;
@@ -3096,12 +3103,20 @@ a.pill:hover {
   /* A search shortcut has no icon: its text lines up with the page names. */
   .console-sidebar .side-nav .console-nav-item[data-event-menu-shortcut] { padding-left: calc(var(--s3) * 2 + 20px); }
 
-  .console-sidebar .side-nav > .console-rail-pinned { flex: none; padding-block: var(--rail-space-hair); border-top: 1px solid var(--side-line); }
-
   .console-rail-org { display: grid; flex: none; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: var(--s1); padding-block: var(--s1); border-top: 1px solid var(--side-line); }
   .console-sidebar .side-nav .console-rail-org .console-nav-item { justify-content: center; gap: var(--rail-space-snug); min-height: var(--rail-org); padding-inline: var(--rail-space-snug); font-size: var(--rail-org-text); }
   .console-sidebar .console-rail-org .console-nav-item svg { width: 18px; height: 18px; }
   .console-sidebar .console-rail-org .console-nav-label { flex: 0 1 auto; }
+
+  /* One footer row: 행사 설정 and the organization links in equal columns, icon above name. */
+  .console-rail-foot { display: flex; flex: none; gap: var(--s1); padding-block: var(--s1); border-top: 1px solid var(--side-line); }
+  .console-rail-foot:empty { display: none; }
+  .console-rail-foot > .console-rail-pinned { display: grid; flex: 1 1 0; min-width: 0; }
+  .console-rail-foot > .console-rail-org { flex: 2 1 0; min-width: 0; padding: 0; border: 0; }
+  .console-rail-foot > .console-rail-org:has(> :only-child) { flex-grow: 1; }
+  .console-sidebar .side-nav .console-rail-foot .console-nav-item { flex-direction: column; justify-content: center; gap: var(--rail-space-hair); min-height: var(--rail-org); padding: 0 var(--rail-space-hair); font-size: var(--rail-org-text); line-height: 16px; }
+  .console-sidebar .console-rail-foot .console-nav-item svg { width: 18px; height: 18px; }
+  .console-sidebar .console-rail-foot .console-nav-label { flex: 0 1 auto; max-width: 100%; }
 
   .sidebar-bottom { padding-top: var(--rail-space-snug); }
   .sidebar-bottom .operator-block { min-height: 44px; padding-block: var(--s1); }
@@ -3113,11 +3128,11 @@ a.pill:hover {
 }
 
 @media (min-width: 769px) and (pointer: fine) {
-  .console-shell { --rail-row: 37px; --rail-org: 40px; }
+  .console-shell { --rail-row: 37px; --rail-org: 44px; }
 }
 
 @media (min-width: 769px) and (pointer: fine) and (min-height: 900px) {
-  .console-shell { --rail-row: 43px; --rail-org: 44px; }
+  .console-shell { --rail-row: 41px; --rail-org: 48px; }
 }
 
 @media (min-width: 769px) and (pointer: fine) and (max-height: 789px) {
@@ -3314,6 +3329,7 @@ a.pill:hover {
   }
 
   .console-shell[data-rail="collapsed"] .console-event-card,
+  .console-shell[data-rail="collapsed"] .console-event-facts,
   .console-shell[data-rail="collapsed"] .console-event-stage {
     justify-content: center;
   }
@@ -3325,6 +3341,10 @@ a.pill:hover {
   .console-shell[data-rail="collapsed"] .nav-stage-dot {
     width: 10px;
     height: 10px;
+  }
+
+  .console-shell[data-rail="collapsed"] .console-rail-foot {
+    flex-direction: column;
   }
 
   .console-shell[data-rail="collapsed"] .console-rail-org {

@@ -54,11 +54,19 @@ test('고객사 | 팀·권한 follow their permissions: both split the row, one 
   assert.match(css, /\.console-rail-org \{ display: grid; flex: none; grid-auto-columns: minmax\(0, 1fr\); grid-auto-flow: column;[^}]*border-top: 1px solid var\(--side-line\); \}/u);
 });
 
-test('a precise pointer gets 43, 37 or 32px rows by window height; touch keeps 44px', () => {
+test('행사 설정 shares one footer row with the organization links, icon above name', () => {
+  assert.match(shell, /<div className="console-rail-foot">\s*\{showCurrentEvent && eventId && !pinnedInList \? renderRailPinned\(\) : null\}\s*\{renderOrgLinks\("workspace-clients-link", "workspace-team-link"\)\}\s*<\/div>/u);
+  assert.match(css, /\.console-rail-foot \{ display: flex;[^}]*border-top: 1px solid var\(--side-line\); \}/u);
+  assert.match(css, /\.console-rail-foot > \.console-rail-org:has\(> :only-child\) \{ flex-grow: 1; \}/u);
+  assert.match(css, /\.console-rail-foot \.console-nav-item \{ flex-direction: column;[^}]*min-height: var\(--rail-org\);/u);
+  assert.match(css, /\.console-shell\[data-rail="collapsed"\] \.console-rail-foot \{\s*flex-direction: column;/u);
+});
+
+test('a precise pointer gets 41, 37 or 32px rows by window height; touch keeps 44px', () => {
   assert.match(css, /\.console-shell \{ --rail-brand: 50px; --rail-row: 44px; --rail-org: 44px; \}/u);
   assert.match(css, /@media \(min-width: 769px\) and \(min-height: 900px\) \{\s*\.console-shell \{ --rail-brand: 56px; \}/u);
-  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) \{\s*\.console-shell \{ --rail-row: 37px; --rail-org: 40px; \}/u);
-  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) and \(min-height: 900px\) \{\s*\.console-shell \{ --rail-row: 43px; --rail-org: 44px; \}/u);
+  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) \{\s*\.console-shell \{ --rail-row: 37px; --rail-org: 44px; \}/u);
+  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) and \(min-height: 900px\) \{\s*\.console-shell \{ --rail-row: 41px; --rail-org: 48px; \}/u);
   assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) and \(max-height: 789px\) \{\s*\.console-shell \{ --rail-row: 32px; \}/u);
   assert.match(css, /\.console-sidebar \.side-nav \.console-nav-item \{[^}]*min-height: var\(--rail-row\);/u);
 });

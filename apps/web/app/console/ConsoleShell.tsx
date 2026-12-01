@@ -1076,9 +1076,9 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     ];
   }
 
-  // Pinned row (2026-12-01): 행사 설정 is an untitled block of its own (no group role: its one link already
-  // names it). It stays fixed above the organization row; while searching it joins the result list so the
-  // field's result keys reach it.
+  // Pinned page (2026-12-01): 행사 설정 is an untitled block of its own (no group role: its one link already
+  // names it). It shares the fixed footer row with the organization links; while searching it joins the
+  // result list so the field's result keys reach it.
   function renderRailPinned() {
     return railPinned.pages.length + railPinned.shortcuts.length > 0 ? (
       <div key="pinned" className="console-nav-group console-rail-pinned" data-nav-pinned="settings">
@@ -1094,13 +1094,15 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     return (
       <span className="console-event-card">
         <span className="console-event-text">
-          <span className="console-event-stage" data-tone={stageTone(stage)}>
-            <span className={`nav-stage-dot nav-stage-${stageTone(stage)}`} aria-hidden="true" />
-            <span className="console-event-stage-label">{stageLabel(stage)}</span>
-          </span>
           <strong className="console-event-name" title={shellData?.currentEventName ?? undefined}>{shellData?.currentEventName}</strong>
-          <span className="nav-event-meta">
-            {[formatShortDate(eventMeta?.date ?? ""), eventMeta?.venue].filter(Boolean).join(" · ")}
+          <span className="console-event-facts">
+            <span className="console-event-stage" data-tone={stageTone(stage)}>
+              <span className={`nav-stage-dot nav-stage-${stageTone(stage)}`} aria-hidden="true" />
+              <span className="console-event-stage-label">{stageLabel(stage)}</span>
+            </span>
+            <span className="nav-event-meta">
+              {[formatShortDate(eventMeta?.date ?? ""), eventMeta?.venue].filter(Boolean).join(" · ")}
+            </span>
           </span>
         </span>
         {otherEventsPending > 0 ? (
@@ -1439,8 +1441,11 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           {renderEventsLink("workspace-events-link")}
           {/* Only the event card and its menu scroll; 행사 above and the organization row below stay put. */}
           <div className="console-rail-scroll">{renderEventBranch("workspace-events-link")}</div>
-          {showCurrentEvent && eventId && !pinnedInList ? renderRailPinned() : null}
-          {renderOrgLinks("workspace-clients-link", "workspace-team-link")}
+          {/* One footer row (2026-12-01, 시안 A): 행사 설정 · 고객사 · 팀·권한, icon above name. */}
+          <div className="console-rail-foot">
+            {showCurrentEvent && eventId && !pinnedInList ? renderRailPinned() : null}
+            {renderOrgLinks("workspace-clients-link", "workspace-team-link")}
+          </div>
         </nav>
 
         <div className="sidebar-bottom">
