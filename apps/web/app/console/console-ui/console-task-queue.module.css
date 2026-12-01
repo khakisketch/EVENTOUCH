@@ -26,28 +26,22 @@
   .action { justify-self: start; }
 }
 
-/* Live overview (2026-12-02, F1-F4): a thin row, not a card. Desktop lays the rows out side by side and wraps
-   to the next line instead of hiding any; phones stack them as 44px+ rows. */
-.liveQueue {
+/* Overview rows (V3.3 V17, 2026-12-02): one row per task: icon, name, one judgment line, count, chevron. The whole row is the
+   link (44px+ high); no primary action. More than three ordinary rows fold behind one button (the never-fold keys stay). */
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows > li { position: relative; min-width: 0; border-top: 1px solid var(--line); }
+.rows > li:first-child { border-top: 0; }
+.rows > li:hover { background: var(--surface-muted); }
+.rows > li:has(.row:focus-visible) { outline: 3px solid var(--focus); outline-offset: -3px; }
+.row.row {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: 0 var(--s4);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.liveQueue > li { position: relative; min-width: 0; padding-inline: var(--s3); border-radius: var(--radius-medium); }
-.liveQueue > li:hover { background: var(--surface-muted); }
-.liveQueue > li:has(.liveRow:focus-visible) { outline: 3px solid var(--focus); outline-offset: -3px; }
-.liveRow.liveRow {
-  display: flex;
+  grid-template-columns: 40px minmax(0, 1fr) auto 18px;
   align-items: center;
-  justify-content: space-between;
   gap: var(--s3);
   inline-size: 100%;
   box-sizing: border-box;
-  min-block-size: var(--control-min-size);
-  padding: var(--s2) 0;
+  min-block-size: 72px;
+  padding: var(--s3) var(--s2);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -56,26 +50,49 @@
   text-align: start;
   text-decoration: none;
 }
-.liveRow:focus-visible { outline: none; }
+.row:focus-visible { outline: none; }
 /* Without :has the item cannot draw the ring, so the link does. */
 @supports not selector(:has(*)) {
-  .liveRow:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+  .row:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 }
-/* product-action presses the whole anchor down 1px, which would make it the ::after layer's containing block and shrink the
-   row's target to the anchor; feedback goes to the label and arrow instead. */
-.liveRow.liveRow:active { transform: none; }
-.liveRow:active .liveLabel, .liveRow:active .liveChevron { transform: translateY(1px); }
-/* The whole row is the link: the anchor stays unpositioned, so this layer covers the list item. */
-.liveRow::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-.liveLabel { min-width: 0; font-weight: var(--fw-strong); overflow-wrap: anywhere; word-break: keep-all; }
-.liveLabel strong { font-weight: 700; font-variant-numeric: tabular-nums; }
-.liveNote { display: block; margin-block: -6px var(--s2); padding-inline-end: calc(18px + var(--s3)); color: var(--muted); font-size: var(--small); font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; }
-.liveChevron { flex: none; width: 18px; height: 18px; color: var(--brand-text); }
-.liveChevron { transition: transform var(--exit) var(--ease-out); }
-.liveQueue > li:hover .liveChevron { transform: translateX(2px); }
+/* product-action presses the whole anchor down 1px; feedback goes to the copy and arrow instead. */
+.row.row:active { transform: none; }
+.row:active .rowCopy, .row:active .rowChevron { transform: translateY(1px); }
+.rowIcon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-medium); background: var(--surface-muted); color: var(--muted); }
+.rowIcon svg { width: 20px; height: 20px; }
+.rows > li[data-attention] .rowIcon { background: var(--warning-soft); color: var(--warning); }
+.rowCopy { display: grid; gap: 2px; min-width: 0; }
+.rowName { font-weight: var(--fw-heavy); overflow-wrap: anywhere; word-break: keep-all; }
+.rowNote { color: var(--muted); font-size: var(--small); font-weight: var(--fw-regular); line-height: 1.45; overflow-wrap: anywhere; word-break: keep-all; }
+.rowCount { display: inline-flex; align-items: baseline; gap: 2px; color: var(--ink); white-space: nowrap; }
+.rowCount strong { font-size: var(--text-xl); font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums; line-height: 1; }
+.rowCount span { color: var(--muted); font-size: var(--small); }
+.rows > li[data-attention] .rowCount strong { color: var(--warning); }
+.rowChevron { width: 18px; height: 18px; color: var(--muted); transition: transform var(--exit) var(--ease-out); }
+.rows > li:hover .rowChevron { transform: translateX(2px); color: var(--brand-text); }
+.more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s1);
+  inline-size: 100%;
+  min-block-size: var(--control-min-size);
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--brand-text);
+  font: inherit;
+  font-size: var(--small);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+.more:hover { text-decoration: underline; text-underline-offset: 3px; }
+.more:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.moreChevron { width: 16px; height: 16px; transform: rotate(90deg); transition: transform var(--exit) var(--ease-out); }
+.more[aria-expanded="true"] .moreChevron { transform: rotate(-90deg); }
 @media (prefers-reduced-motion: reduce) {
-  .liveChevron { transition: none; }
-  .liveQueue > li:hover .liveChevron { transform: none; }
+  .rowChevron, .moreChevron { transition: none; }
+  .rows > li:hover .rowChevron { transform: none; }
 }
 /* Partial data is a warning, never the green all-clear, and it stays beside any tasks that are known. */
 .liveNotice {
@@ -92,7 +109,8 @@
   font-weight: var(--fw-strong);
   line-height: 1.5;
 }
-/* An empty slot stays in the accessibility tree (a live region that is removed and re-added is not announced) but takes no room. */
+/* A notice sits under any known rows; the empty slot below stays in the accessibility tree (a live region that is removed and re-added is not announced) but takes no room. */
+.liveStatus:not(:empty) { margin-top: var(--s2); }
 .liveStatus:empty { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .liveMark {
   display: grid;
@@ -105,9 +123,4 @@
   color: var(--warning-soft);
   font-size: var(--label);
   font-weight: 800;
-}
-@media (max-width: 600px) {
-  .liveQueue { grid-template-columns: minmax(0, 1fr); }
-  .liveQueue > li + li { border-top: 1px solid var(--line); }
-  .liveQueue > li { padding-inline: var(--s1); border-radius: 0; }
 }

@@ -478,7 +478,7 @@ async function main() {
         task.screens = [eventPath(''), `${eventPath('/participants')}?status=PENDING`];
         task.fields = ['신청 N명 검토 link', '필터 결과 전체 선택', '승인 대기 인원 승인'];
         if (before) {
-          const link = page.locator('[data-task="approval"]').getByRole('link', { name: /^신청 \d+명 검토$/u });
+          const link = page.locator('[data-task="approval"]').getByRole('link', { name: /^승인 대기.*\d+명$/u });
           await touchOk(link, '신청 N명 검토');
           await act('click', () => link.click());
         } else {

@@ -344,6 +344,8 @@
 @media (min-width: 769px) {
   .pageSubline { display: none; }
 }
+/* The overview's title is the event name, so it draws no event-name line above it on phones either. */
+.pageHeader[data-event-line="off"] .pageSubline { display: none; }
 
 /* ------------------------------------------------------------------
    Toolbar: filters stretch left, actions pin right, and the selection

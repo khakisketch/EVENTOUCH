@@ -29,9 +29,8 @@ test('the stage and intake menus are gone, with the code that only they used', (
   assert.match(read('events', '[id]', 'AttendeeScreenHub.tsx'), /StatusMenuPill/u);
 });
 
-test('the overview header shows only read-only pills: intake state and D-day', () => {
-  assert.match(overview, /<IntakeStatusPill stage=\{currentStage\} registrationOpen=\{overview\.registrationOpen\} \/>/u);
-  assert.match(overview, /<StatusPill tone="neutral" title="일정 표시이며 단계는 자동 변경되지 않습니다\.">/u, 'D-day is a plain neutral pill (no dot, no arrow) with its tooltip');
+test('the overview header shows no pill at all (V3.3 V7: the event name and one date/time/place line)', () => {
+  assert.doesNotMatch(overview, /IntakeStatusPill|badges=\{|dDayLabel/u, 'the intake and D-day pills left the overview header; the intake state is the 참가 접수 check and the D-day is in the schedule');
   assert.doesNotMatch(overview, /phoneHeaderOnly/u);
   assert.doesNotMatch(overview, /function stageTone/u);
   assert.doesNotMatch(roster, /IntakeStatusPill|StageIntakeMenus/u);

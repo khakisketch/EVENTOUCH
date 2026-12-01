@@ -50,18 +50,20 @@ test('event-home-leads-with-action-and-keeps-stage-metrics-and-optional-design-c
   // 2026-11-19 redesign: preparing opens with the readiness board (ring, counts, check cards) and
   // live opens with the entry board; both come before the work queue, then the schedule.
   const render = overview.slice(overview.indexOf('return (\n    <ConsolePage'));
-  // Reopened 2026-11-27: before the event an exception strip (only with items) precedes the board; the
-  // readiness checklist lives inside the board; live and finished keep the queue after the board.
-  const exceptionsAt = render.indexOf('{preparing && nowItems.length ? nowSection : null}');
+  // V3.3 V17·V22 (2026-12-02): the stage board (prep cards or the live entry card) leads; 지금 할 일 and the schedule are the two columns
+  // of one grid under it (no orange exception strip above the prep board); finished stages keep queue, summary, schedule in order.
   const heroAt = render.indexOf('{prepHero}');
   const liveAt = render.indexOf('{liveBoard}');
+  const gridAt = render.indexOf('<div className={board.workGrid}>');
+  const boardQueueAt = render.indexOf('{nowSection}', gridAt);
   const scheduleAt = render.lastIndexOf('headingId="event-runbook-heading"');
-  const queueAt = render.indexOf('!preparing && currentStage !== "ARCHIVED" ? nowSection : null');
+  const queueAt = render.indexOf('currentStage !== "ARCHIVED" ? nowSection : null');
   const finishedMetricsAt = render.indexOf('headingId="event-metrics-heading"');
-  assert.ok(exceptionsAt >= 0 && exceptionsAt < heroAt && heroAt < liveAt && liveAt < queueAt, 'the stage board leads, then the work queue');
-  assert.ok(queueAt < finishedMetricsAt && finishedMetricsAt < scheduleAt, 'finished stages keep their summary between the queue and the schedule');
+  assert.ok(heroAt >= 0 && heroAt < liveAt && liveAt < gridAt && gridAt < boardQueueAt, 'the stage board leads, then the work queue');
+  assert.doesNotMatch(render, /preparing && nowItems\.length \? nowSection : null/u, 'no exception strip above the prep board');
+  assert.ok(boardQueueAt < queueAt && queueAt < finishedMetricsAt && finishedMetricsAt < scheduleAt, 'finished stages keep their summary between the queue and the schedule');
   assert.ok(overview.indexOf('id="event-readiness-heading"') >= 0, 'preparation keeps its readiness checklist');
-  assert.match(overview, /!preparing && currentStage !== "ARCHIVED" \? nowSection : null/u, 'archived events omit the queue while retaining metrics and close status');
+  assert.match(overview, /\) : currentStage !== "ARCHIVED" \? nowSection : null/u, 'archived events omit the queue while retaining metrics and close status');
   assert.ok(overview.indexOf('board.steps') >= 0 && overview.indexOf('board.steps') < overview.indexOf('board.countCard'), 'stage steps top the preparation board above the counts');
   assert.ok(render.indexOf('headingId="event-close-status-heading"') < finishedMetricsAt, 'finished events keep close status ahead of metrics');
   assert.match(overview, /href=\{`\$\{base\}\/analysis`\}/u, '기간 분석은 전용 화면으로 연결하는 한 줄만 둔다');
@@ -85,7 +87,7 @@ test('event-home-live-board-uses-the-field-mode-denominator', () => {
   // 2026-11-29 선택 A: 진행 중 카드는 현장 모드와 같은 참가 확정 분모를 쓴다.
   assert.match(overview, /const everInApproved = approved\.filter\(\(person\) => person\.everIn === true\)\.length/);
   assert.match(overview, /const liveEntryRate = overview\.approved \? Math\.round\(\(overview\.everInApproved \/ overview\.approved\) \* 100\) : 0/);
-  const liveBoard = between(overview, 'const liveBoard = live ? (', 'const boardStage = preparing || live;');
+  const liveBoard = between(overview, 'const liveBoard = live ? (', '// 기록이 0건이면 최근 출입은');
   assert.match(liveBoard, /<strong>\{overview\.everInApproved\}<span>명<\/span><\/strong>/);
   assert.match(liveBoard, /\/ 참가 확정 \{overview\.approved\}명/u);
   assert.match(liveBoard, /입장 진행 \$\{overview\.everInApproved\}\/\$\{overview\.approved\}명, 참가 확정 대비 \$\{liveEntryRate\}%/u);

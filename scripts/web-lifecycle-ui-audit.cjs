@@ -344,8 +344,9 @@ async function main() {
       && (await login.locator('#panel-settings-intake p[role="note"]', { hasText: '접수를 열려면 양식을 게시하고' }).count()) === 0);
     const readyOverview = await login.context().newPage();
     await readyOverview.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}`);
-    await readyOverview.getByText('접수 중', { exact: true }).waitFor();
-    check('READY overview shows open public intake', await readyOverview.getByText('접수 중', { exact: true }).isVisible());
+    // V3.3 V21 (2026-12-02): the header carries no intake pill; the 참가 접수 check in the 행사 준비 card says "접수 중 · 양식 버전 N".
+    await readyOverview.getByText(/^접수 중 · 양식 버전 \d+/u).waitFor();
+    check('READY overview shows open public intake', await readyOverview.getByText(/^접수 중 · 양식 버전 \d+/u).isVisible());
     await readyOverview.close();
 
     // ---- 6. Public entry proves the publish (no auth cookie) ----
@@ -717,7 +718,7 @@ async function main() {
       (await eventRow()).payload.stage === 'ENDED' && (await snapshot()).registrationOpen === true);
     const endedOverview = await login.context().newPage();
     await endedOverview.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}`);
-    await endedOverview.getByText('접수 종료', { exact: true }).waitFor();
+    await endedOverview.getByText('공개 접수 종료 · 접수 설정 열림', { exact: false }).waitFor();
     check('ENDED overview distinguishes closed public intake from the still-open setting',
       (await endedOverview.getByText('접수 중', { exact: true }).count()) === 0
       && (await endedOverview.getByText('공개 접수 종료 · 접수 설정 열림', { exact: false }).count()) === 1);

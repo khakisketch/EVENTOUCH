@@ -55,7 +55,7 @@ async function main() {
       if (width !== 320) await page.screenshot({ path: path.join(out, `vacancy-${width}.png`), fullPage: true });
     }
     await page.setViewportSize({ width: 1280, height: 900 });
-    await task.getByRole('link', { name: /^대기 명단( \d+명( 이상)?)? 확인$/u }).click();
+    await task.getByRole('link', { name: /^대기 명단 확인/u }).click();
     await page.waitForURL(/participants\?status=WAITLIST/);
     const firstRow = page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `${people[3].name} 선택`, exact: true }) });
     const [confirmed] = await Promise.all([
@@ -111,7 +111,7 @@ async function main() {
     await readerContext.addCookies([{ name: 'etko_session', value: decodeURIComponent(readerCookie.slice('etko_session='.length)), url: f.baseUrl }]);
     const reader = await readerContext.newPage();
     await reader.goto(`${f.baseUrl}/console/events/${f.eventId}`);
-    await reader.locator('[data-task="waitlist-review"]').getByRole('link', { name: /^대기 명단( \d+명( 이상)?)? 확인$/u }).click();
+    await reader.locator('[data-task="waitlist-review"]').getByRole('link', { name: /^대기 명단 확인/u }).click();
     await reader.waitForURL(/participants\?status=WAITLIST/);
     assert.equal(await reader.getByRole('button', { name: '확정', exact: true }).count(), 0, 'read-only managers can inspect the list without a write action');
     const denied = await f.helpers.requestJson(f.harness.baseUrl, `/api/events/${f.eventId}/commands`, {

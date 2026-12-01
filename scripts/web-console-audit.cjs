@@ -684,7 +684,7 @@ async function main() {
             // Reopened 2026-12-02 (F1-F4): each live task is one full-row link (label, count once, arrow);
             // the arrow sits inside the same 44px target as the text, and the queue has no gray card.
             const queue = page.locator(':is(section,[role="region"])[aria-labelledby="event-now-heading"]');
-            const link = queue.locator('[data-task="approval"]').getByRole('link', { name: /^신청 \d+명 검토$/ });
+            const link = queue.locator('[data-task="approval"]').getByRole('link', { name: /^승인 대기.*\d+명$/ });
             const [box, textBox, arrowBox] = await Promise.all([
               link.boundingBox(),
               link.locator('strong').boundingBox(), // the count sits inside the label, left of the arrow
@@ -950,7 +950,7 @@ async function main() {
           if (liveIsAudited) {
             await liveCard.getByRole('link', { name: /개요 열기/ }).click();
             await page.waitForURL((url) => url.pathname === `/console/events/${eventId}`);
-            const queue = page.locator('[data-task="approval"]').getByRole('link', { name: /^신청 \d+명 검토$/ });
+            const queue = page.locator('[data-task="approval"]').getByRole('link', { name: /^승인 대기.*\d+명$/ });
             await queue.focus();
           } else {
             const card = page.locator('main article').filter({ has: page.getByRole('heading', { name: eventName }) });

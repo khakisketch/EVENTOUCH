@@ -1,0 +1,68 @@
+/* 운영 현황 일정 (V3.3 V19, 2026-12-02): 날짜 칩, 현재 띠, 짧은 시간순 목록, 시간표 버튼. 막대 자체는 overview-timeline.module.css. */
+.schedule { min-width: 0; padding-top: var(--s4); border-top: 1px solid var(--line); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s1) var(--s3); }
+.tableButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: var(--control-min-size);
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--radius-medium);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--small);
+  cursor: pointer;
+}
+.tableButton:hover { background: var(--surface-muted); }
+.tableButton[aria-pressed="true"] { background: var(--surface-muted); font-weight: var(--fw-strong); }
+.tableButton:focus-visible, .chip:focus-visible, .more:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.manage { display: inline-flex; align-items: center; gap: var(--s1); min-height: var(--control-min-size); color: var(--brand-text); font-size: var(--small); font-weight: var(--fw-strong); text-decoration: none; }
+.manage:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.body { display: grid; gap: var(--s3); min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--control-min-size);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-medium);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.chip strong { font-size: var(--small); font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums; }
+.chip small { color: var(--muted); font-size: var(--text-xs); }
+.chip:hover { background: var(--surface-muted); }
+.chip[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.chip[aria-pressed="true"] small { color: color-mix(in srgb, var(--paper) 72%, transparent); }
+
+.note, .caption, .empty { max-width: none; margin: 0; color: var(--muted); font-size: var(--small); }
+.caption { font-weight: var(--fw-strong); color: var(--ink); }
+.band { display: flex; align-items: center; gap: var(--s2); margin: 0; padding: var(--s2) var(--s3); border-radius: var(--radius-medium); background: var(--success-soft); color: var(--success); font-size: var(--small); font-weight: var(--fw-strong); }
+.band i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+.rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.row { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) auto; align-items: center; gap: var(--s1) var(--s4); min-height: var(--control-min-size); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row time { display: grid; gap: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row time strong { font-size: var(--body-work); font-weight: var(--fw-heavy); }
+.row time small, .copy small { color: var(--muted); font-size: var(--text-xs); }
+.copy { display: grid; gap: 2px; min-width: 0; }
+.copy strong { font-weight: var(--fw-strong); overflow-wrap: anywhere; word-break: keep-all; }
+.state { color: var(--success); font-size: var(--text-xs); font-weight: var(--fw-strong); white-space: nowrap; }
+.state[data-quiet] { color: var(--muted); }
+.row[data-status="current"] .copy strong { color: var(--brand-text); }
+.row[data-status="done"] time strong, .row[data-status="done"] .copy strong { color: var(--muted); font-weight: var(--fw-regular); }
+.row[data-next] .copy strong { font-weight: var(--fw-heavy); }
+.more { display: flex; align-items: center; justify-content: center; min-height: var(--control-min-size); border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--brand-text); font: inherit; font-size: var(--small); font-weight: var(--fw-strong); cursor: pointer; }
+.more:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 640px) {
+  .row { grid-template-columns: 4.5em minmax(0, 1fr) auto; gap: var(--s1) var(--s3); }
+}

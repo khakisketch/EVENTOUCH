@@ -68,13 +68,6 @@
 .gap { position: absolute; top: 50%; left: calc(var(--left) + var(--s4)); transform: translateY(-50%); color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
 .now { position: absolute; z-index: 2; top: -6px; bottom: -6px; left: var(--left); width: 2px; background: var(--brand); }
 .now > span { position: absolute; z-index: 3; top: -20px; box-shadow: 0 0 0 3px var(--paper); left: 50%; transform: translateX(-50%); padding: 0 6px; border-radius: var(--radius-small); background: var(--brand); color: var(--on-brand); font-size: var(--text-xs); font-weight: var(--fw-heavy); white-space: nowrap; }
-.nowLine { max-width: 100%; width: fit-content; display: flex; flex-wrap: wrap; overflow-wrap: anywhere; align-items: baseline; gap: 0 var(--s3); margin: 0; padding: var(--s1) var(--s3); border-radius: var(--radius-medium); background: var(--brand-tint); font-size: var(--text-sm); }
-.nowLine strong { color: var(--brand-text); font-weight: var(--fw-heavy); }
-.nowLine span { color: var(--ink); font-weight: var(--fw-strong); }
-.nowLine small { color: var(--muted); font-size: var(--text-xs); }
-/* G3 (2026-12-02): the next program is one plain line under the head, time first; no gray chip. */
-.nextLine { margin: 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; }
-.nextLine strong { color: var(--ink); font-weight: var(--fw-strong); }
 .note { max-width: none; margin: var(--s1) 0 0; color: var(--muted); font-size: var(--text-xs); }
 
 /* G1/G4 (2026-12-02): when the date is not today the schedule is a dated list, on every width. */

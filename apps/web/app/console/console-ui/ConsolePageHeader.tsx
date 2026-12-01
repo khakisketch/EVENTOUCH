@@ -24,6 +24,8 @@ type ConsolePageHeaderProps = {
   eventName?: string;
   /** Draw the event-name line (empty) even before the name is known. */
   reserveEventLine?: boolean;
+  /** False when the title already is the event name (the overview): phones draw no event-name line above it. */
+  eventLine?: boolean;
   /** The one muted description line under the title (per menu parent, V3.3). */
   description?: string;
   badges?: ReactNode;
@@ -61,6 +63,7 @@ export default function ConsolePageHeader({
   back,
   eventName,
   reserveEventLine,
+  eventLine,
   description,
   badges,
   actions,
@@ -72,7 +75,7 @@ export default function ConsolePageHeader({
   const classNames = [styles.pageHeader, className].filter(Boolean).join(" ");
 
   return (
-    <header className={classNames} data-entered={entered || back ? "true" : undefined}>
+    <header className={classNames} data-entered={entered || back ? "true" : undefined} data-event-line={eventLine === false ? "off" : undefined}>
       <div className={styles.pageIdentity}>
         {back ? (
           <Link className={styles.backLink} href={back.href}>

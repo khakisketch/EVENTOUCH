@@ -15,7 +15,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const WEEKDAY = new Intl.DateTimeFormat("ko-KR", { weekday: "short" });
 const MAX_DAYS = 4;
 
-function minutes(value: string): number | null {
+export function minutes(value: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value);
   if (!match) return null;
   const hour = Number(match[1]);
@@ -28,7 +28,7 @@ export function compareProgramTime(a: TimelineProgram, b: TimelineProgram): numb
   return a.date.localeCompare(b.date) || (minutes(a.start) ?? 24 * 60) - (minutes(b.start) ?? 24 * 60) || a.title.localeCompare(b.title, "ko");
 }
 
-function dateKey(date: Date): string {
+export function dateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
@@ -36,7 +36,7 @@ function clock(total: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
-function dayLabel(day: string, today: string): { name: string; sub: string } {
+export function dayLabel(day: string, today: string): { name: string; sub: string } {
   const [y, m, d] = day.split("-").map(Number);
   const target = new Date(y, m - 1, d);
   const base = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, Number(today.slice(8, 10)));
@@ -55,6 +55,13 @@ export function timelineDays(programs: TimelineProgram[], eventDate: string, now
   return { days: all.slice(0, MAX_DAYS), hidden: Math.max(0, all.length - MAX_DAYS) };
 }
 
+/** A timed program ends at its end time, or 30 minutes after its start when it has none (or an end before the start). */
+export function programEnd(program: TimelineProgram): number {
+  const start = minutes(program.start) as number;
+  const end = minutes(program.end);
+  return end !== null && end > start ? end : start + 30;
+}
+
 export type TimelineNow =
   | { kind: "running"; titles: string[]; detail: string }
   | { kind: "next"; title: string; detail: string };
@@ -67,11 +74,7 @@ export function timelineNow(programs: TimelineProgram[], eventDate: string, now:
   const ordered = programs
     .filter((program) => days.includes(program.date) && minutes(program.start) !== null)
     .sort(compareProgramTime);
-  const endOf = (program: TimelineProgram) => {
-    const start = minutes(program.start) as number;
-    const end = minutes(program.end);
-    return end !== null && end > start ? end : start + 30;
-  };
+  const endOf = programEnd;
   const running = ordered.filter((program) => program.date === today && (minutes(program.start) as number) <= nowMinute && nowMinute <= endOf(program));
   if (running.length) {
     return {
@@ -86,24 +89,6 @@ export function timelineNow(programs: TimelineProgram[], eventDate: string, now:
   if (!upcoming) return null;
   const when = `${upcoming.date === today ? "오늘" : dayLabel(upcoming.date, today).name} ${upcoming.start}`;
   return { kind: "next", title: upcoming.title, detail: [when, upcoming.place].filter(Boolean).join(" · ") };
-}
-
-/**
- * The schedule's "what is on / what is next" line. Running (today only) keeps its tinted head line;
- * next (G3, 2026-12-02) is a plain line under the head that starts with the time: "다음 · 10:00 개회 · 대강당".
- */
-export function OverviewTimelineNow({ summary }: { summary: TimelineNow }) {
-  if (summary.kind === "next") {
-    const [when, ...place] = summary.detail.split(" · ");
-    return <p className={styles.nextLine}><span>다음</span> · <strong>{when.replace(/^오늘 /, "")} {summary.title}</strong>{place.length ? ` · ${place.join(" · ")}` : ""}</p>;
-  }
-  return (
-    <span className={styles.nowLine}>
-      <strong>{summary.titles.length > 1 ? `진행 중 ${summary.titles.length}개` : "진행 중"}</strong>
-      <span aria-live="polite">{summary.titles.join(" · ")}</span>
-      <small>{summary.detail}</small>
-    </span>
-  );
 }
 
 /**

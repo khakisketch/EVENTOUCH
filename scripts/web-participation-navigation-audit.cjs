@@ -254,7 +254,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       check('the roster 확정자 중 미입장 tab opens the confirmed non-entry filter', await page.getByLabel('출입 상태별 보기').inputValue() === 'NOT_ENTERED' &&
         await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^확정자 중 미입장/ }).getAttribute('aria-pressed') === 'true');
       await page.goto(base, { waitUntil: 'networkidle' });
-      await page.locator('[data-task="approval"]').getByRole('link', { name: /^신청 \d+명 검토$/ }).click();
+      await page.locator('[data-task="approval"]').getByRole('link', { name: /^승인 대기.*\d+명$/ }).click();
       await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^승인 대기/ }).waitFor();
       check('the lead action opens the pending roster without writing', await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^승인 대기/ }).getAttribute('aria-pressed') === 'true' && writes.length === 0);
       await page.goto(base, { waitUntil: 'networkidle' });
@@ -363,7 +363,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await call('question.manage', { id: pendingQuestion.id, answer: '행사 안내의 자료실에서 확인하실 수 있습니다.', approved: true });
       await call('participant.status', { ids: pendingParticipants, status: 'APPROVED' });
       const pendingPost = (await read()).posts[0];
-      await page.locator('[data-task="post"]').getByRole('link', { name: /^게시글 \d+건 검토$/ }).click();
+      await page.locator('[data-task="post"]').getByRole('link', { name: /^게시글 검토.*\d+건$/ }).click();
       await page.waitForFunction(() => /^review-post-/.test(document.activeElement?.id || ''));
       const postRow = page.locator(`[id="review-post-${pendingPost.id}"]`);
       check('post handoff reveals the fifteenth module', await postRow.isVisible() && /참여 후기/.test(await postRow.locator('xpath=ancestor::section[1]').innerText()));
