@@ -230,3 +230,36 @@ test('tiles keep the square, center a larger icon, and the group titles stay for
   assert.doesNotMatch(css, /\.root \.tile \{[^}]*min-height: 0;/su, 'the square tile grows with large text instead of clipping its label');
   assert.match(landing, /title=\{group\.category === "info" \? "행사 안내" : "행사 참여"\}/u, 'the headings still exist for assistive technology');
 });
+
+test('games gather in one 참여하기 hub, the detail header is a quiet bar, and the hub honors the operator settings (2026-12-01)', () => {
+  const landing = read('app/event/[slug]/home/AttendeeHomeLanding.tsx');
+  const shell = read('app/event/[slug]/home/HomeShell.tsx');
+  const css = read('app/event/[slug]/home/home.module.css');
+  assert.match(landing, /\{ key: "play", label: "참여하기", category: "info" \}/u, 'one hub entry replaces the per-game tiles');
+  assert.match(landing, /export const PLAY_KEYS = \["lucky", "roulette", "vote", "stamp"\] as const;/u);
+  assert.match(landing, /settings\.order\.filter\(/u, 'the hub keeps the operator order');
+  assert.match(landing, /!settings\.hidden\.includes\(key\) && !unavailable\.includes\(key\)/u, 'hidden and disabled games never appear');
+  assert.match(landing, /const entries: Menu\[\] = \[\.\.\.noticeEntries, \.\.\.\(playKeys\.length \|\| hasPrograms \? \[playMenu\] : \[\]\)\];/u, 'the home lists the notice and the hub only');
+  assert.doesNotMatch(landing, /참여 콘텐츠 보기/u, 'the separate engage link is folded into the hub');
+  assert.match(shell, /activeTab === "play" && \(\s*<PlayHub/su, 'the hub is a home tab, so back, focus and the unsaved-work guard behave like the others');
+  assert.match(shell, /href=\{`\$\{base\}\/engage`\}/u, 'quizzes, surveys and Q&A open the existing engage screen');
+  assert.match(shell, /href=\{`\$\{base\}\/ticket\/recover`\}/u, 'a ticketless attendee gets a way to find the ticket first');
+  assert.doesNotMatch(shell, /🔒/u, 'no emoji lock');
+  assert.match(shell, /"참가자 홈으로 돌아가기"/u, 'the icon-only back button keeps a name (the destination is asserted in the navigation test)');
+  assert.match(shell, /<span className=\{styles\.detailTitle\}>\{activeMenu\?\.label \?\? state\.eventName\}<\/span>/u, 'the bar names the current screen');
+  assert.match(css, /\.menuBack \{[^}]*width: 44px;[^}]*height: 44px;[^}]*border: 0;/su, 'a 44px quiet arrow');
+  assert.match(css, /\.menuBack:focus-visible \{ outline: 2px solid var\(--focus\); outline-offset: -2px; \}/u);
+});
+
+test('the hub keeps navigation honest: back names its real destination, focus returns to the game row, an empty hub says so (2026-12-01)', () => {
+  const shell = read('app/event/[slug]/home/HomeShell.tsx');
+  const row = read('app/event/[slug]/ui/AttendeeListRow.tsx');
+  assert.match(shell, /eventouchFrom: activeTab === "play" \? "play" : null/u, 'opening a game from the hub records where it came from');
+  assert.match(shell, /asRecord\(window\.history\.state\)\?\.eventouchFrom === "play"/u, 'back only returns to the hub when it really came from there');
+  assert.match(shell, /aria-label=\{backToHub \? "참여하기로 돌아가기" : "참가자 홈으로 돌아가기"\}/u, 'the arrow is named after where it goes');
+  assert.match(shell, /\$\{destination\}로 이동할까요\?/u, 'the unsaved-work prompt names the same destination');
+  assert.match(shell, /menuButtonRefs\.current\[row as Tab\]/u, 'focus returns to the game row that was opened');
+  assert.match(shell, /menuButtonRefs\.current\[wasGame \? "play" : previous\]/u, 'a deep-linked game returns to the hub tile on the home');
+  assert.match(shell, /지금 참여할 수 있는 항목이 없습니다\./u, 'an empty hub explains itself instead of drawing an empty card');
+  assert.match(row, /forwardRef<HTMLButtonElement, RowProps>/u, 'the list row forwards its button ref');
+});

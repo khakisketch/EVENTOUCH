@@ -10,11 +10,12 @@ import dynamic from "next/dynamic";
 import TicketView from "../ticket/TicketView";
 import { fetchWithDeadline } from "../../../../lib/request-deadline";
 import styles from "./home.module.css";
-import AttendeeHomeLanding, { HOME_MENUS, type HomeMenuKey } from "./AttendeeHomeLanding";
+import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey } from "./AttendeeHomeLanding";
 import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeStateMessage from "../ui/AttendeeStateMessage";
+import AttendeeListRow, { AttendeeList } from "../ui/AttendeeListRow";
 import BottomAction from "../ui/BottomAction";
 import { attendeeLook } from "../../../../lib/attendee-look";
 import { readAttendeeTheme } from "../event-theme";
@@ -376,6 +377,7 @@ export default function HomeShell({ slug }: { slug: string }) {
     qr: null,
     application: null,
     notice: null,
+    play: null,
     lucky: null,
     roulette: null,
     vote: null,
@@ -396,8 +398,19 @@ export default function HomeShell({ slug }: { slug: string }) {
   }, []);
 
   useEffect(() => {
-    if (activeTab && state.kind === "ready") detailBackRef.current?.focus();
-    else if (!activeTab && previousTabRef.current) (menuButtonRefs.current[previousTabRef.current] ?? menuButtonRefs.current.qr)?.focus();
+    const previous = previousTabRef.current;
+    const wasGame = previous !== null && (PLAY_KEYS as readonly string[]).includes(previous);
+    if (activeTab === "play" && wasGame && state.kind === "ready") {
+      // 허브가 막 그려진 직후라 행 버튼이 아직 연결되기 전일 수 있다. 다음 프레임에 그 게임의 행으로 돌려보내고,
+      // 행이 없으면(운영자가 그 사이 게임을 끈 경우) 뒤로가기 버튼으로 둔다.
+      const row = previous!;
+      window.requestAnimationFrame(() => {
+        const node = menuButtonRefs.current[row as Tab];
+        if (node) node.focus(); else detailBackRef.current?.focus();
+      });
+    }
+    else if (activeTab && state.kind === "ready") detailBackRef.current?.focus();
+    else if (!activeTab && previous) (menuButtonRefs.current[wasGame ? "play" : previous] ?? menuButtonRefs.current.qr)?.focus();
     previousTabRef.current = activeTab;
   }, [activeTab, state.kind]);
 
@@ -1035,14 +1048,19 @@ export default function HomeShell({ slug }: { slug: string }) {
   function openTab(tab: Tab) {
     const url = new URL(window.location.href);
     url.searchParams.set("view", tab);
-    window.history.pushState({ eventouchAttendeeDetail: true }, "", `${url.pathname}${url.search}${url.hash}`);
+    window.history.pushState({ eventouchAttendeeDetail: true, eventouchFrom: activeTab === "play" ? "play" : null }, "", `${url.pathname}${url.search}${url.hash}`);
     setActiveTab(tab);
   }
 
+  // 허브에서 연 게임이면 뒤로가기는 참여하기로 돌아간다. 딥링크로 바로 연 게임이나 다른 화면은 홈으로 간다.
+  const backToHub = activeTab !== null && (PLAY_KEYS as readonly string[]).includes(activeTab) &&
+    typeof window !== "undefined" && asRecord(window.history.state)?.eventouchFrom === "play";
+
   function returnToMenu() {
+    const destination = backToHub ? "참여하기" : "참가자 홈";
     if ((detailDirty || activeWrites > 0) && !window.confirm(activeWrites > 0
-      ? "아직 보내는 중입니다. 이동해도 보낸 내용은 취소되지 않습니다. 참가자 홈으로 이동할까요?"
-      : "선택하거나 입력한 내용이 사라집니다. 참가자 홈으로 이동할까요?")) return;
+      ? `아직 보내는 중입니다. 이동해도 보낸 내용은 취소되지 않습니다. ${destination}로 이동할까요?`
+      : `선택하거나 입력한 내용이 사라집니다. ${destination}로 이동할까요?`)) return;
     const historyState = asRecord(window.history.state);
     if (historyState?.eventouchAttendeeDetail === true) {
       window.history.back();
@@ -1160,12 +1178,13 @@ export default function HomeShell({ slug }: { slug: string }) {
               type="button"
               className={styles.menuBack}
               onClick={returnToMenu}
+              aria-label={backToHub ? "참여하기로 돌아가기" : "참가자 홈으로 돌아가기"}
             >
-              <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none">
-                <path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none">
+                <path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              <span>참가자 홈</span>
             </button>
+            <span className={styles.detailTitle}>{activeMenu?.label ?? state.eventName}</span>
             <span className={styles.detailEventName}>{state.eventName}</span>
           </header>
 
@@ -1177,6 +1196,16 @@ export default function HomeShell({ slug }: { slug: string }) {
         {activeTab === "application" && <TicketView slug={slug} initialTicket={state.ticketToken} mode="application" />}
         {state.unavailable.includes(activeTab) && <div className={styles.statePanel}><h1 className={styles.stateTitle}>{activeMenu?.label}</h1><AttendeeStateMessage kind="empty" title="현재 이 행사에서 제공하지 않습니다.">참가자 홈에서 다른 안내를 확인하세요.</AttendeeStateMessage></div>}
         {activeTab === "notice" && !state.unavailable.includes(activeTab) && <NoticeTab slug={slug} notices={state.notices} />}
+        {activeTab === "play" && (
+          <PlayHub
+            slug={slug}
+            hasTicket={state.hasTicket}
+            keys={playMenuKeys(state.homeMenus, state.unavailable)}
+            programs={state.programs}
+            onOpen={openTab}
+            buttonRef={(key, node) => { menuButtonRefs.current[key] = node; }}
+          />
+        )}
         {activeTab === "lucky" && !state.unavailable.includes(activeTab) && (
           <LuckyTab
             slug={slug}
@@ -1256,6 +1285,64 @@ export default function HomeShell({ slug }: { slug: string }) {
         </>
       )}
     </AttendeeSurface>
+  );
+}
+
+// 참여하기: 운영자가 켠 게임·투표·부스 인증·참여 콘텐츠를 한곳에 모은다. 참가자는 무엇이 열려 있는지
+// 여기서 한눈에 보고 고른다. 새 게임이 생겨도 홈의 메뉴 수는 그대로다.
+const PLAY_ROWS: Record<string, { icon: "gift" | "draw" | "vote" | "check"; title: string; meta: string }> = {
+  lucky: { icon: "gift", title: "럭키드로우 번호", meta: "내 번호 받기" },
+  roulette: { icon: "draw", title: "룰렛 이벤트", meta: "돌려서 경품 받기" },
+  vote: { icon: "vote", title: "순위 투표", meta: "좋아하는 팀 고르기" },
+  stamp: { icon: "check", title: "부스 인증", meta: "부스를 돌며 도장 받기" },
+};
+
+function PlayHub({
+  slug, hasTicket, keys, programs, onOpen, buttonRef,
+}: {
+  slug: string;
+  hasTicket: boolean;
+  keys: HomeMenuKey[];
+  programs: HomeProgram[];
+  onOpen: (tab: Tab) => void;
+  buttonRef: (key: HomeMenuKey, node: HTMLButtonElement | null) => void;
+}) {
+  const base = `/event/${encodeURIComponent(slug)}`;
+  return (
+    <section aria-label="참여할 수 있는 것" className={styles.playHub}>
+      {!keys.length && !programs.length ? (
+        <AttendeeStateMessage kind="empty" icon="info" title="지금 참여할 수 있는 항목이 없습니다.">
+          운영자가 참여 프로그램을 열면 이곳에 나타나요.
+        </AttendeeStateMessage>
+      ) : (
+        <>
+          {!hasTicket && keys.length ? (
+            <div className={styles.playNeedTicket}>
+              <AttendeeStateMessage kind="info" icon="ticket" title="게임과 투표는 티켓이 있으면 열려요.">
+                신청한 티켓을 확인하면 참여할 수 있어요.
+              </AttendeeStateMessage>
+              <p className={styles.playTicketLinks}>
+                <ProductLink className={styles.needTicketButton} href={`${base}/ticket/recover`}>내 티켓 찾기</ProductLink>
+              </p>
+            </div>
+          ) : null}
+          <div className={styles.playCard}>
+            <AttendeeList label="참여할 수 있는 것">
+              {keys.map((key) => {
+                const row = PLAY_ROWS[key];
+                return row ? (
+                  <AttendeeListRow key={key} ref={(node) => buttonRef(key, node)} icon={row.icon} title={row.title}
+                    meta={hasTicket ? row.meta : "티켓이 있으면 열려요"} onClick={() => onOpen(key)} disabled={!hasTicket} />
+                ) : null;
+              })}
+              {programs.length ? (
+                <AttendeeListRow icon="poll" title="퀴즈·설문·Q&A" meta={`게시된 프로그램 ${programs.length}개`} href={`${base}/engage`} />
+              ) : null}
+            </AttendeeList>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 

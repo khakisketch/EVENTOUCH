@@ -13,7 +13,7 @@ import { attendeeLook } from "../../../../lib/attendee-look";
 import styles from "./home.module.css";
 import L from "./home-layouts.module.css";
 
-export type HomeMenuKey = "qr" | "application" | "notice" | "lucky" | "roulette" | "vote" | "stamp";
+export type HomeMenuKey = "qr" | "application" | "notice" | "play" | "lucky" | "roulette" | "vote" | "stamp";
 type Menu = {
   key: HomeMenuKey;
   label: string;
@@ -23,11 +23,21 @@ type Menu = {
 export const HOME_MENUS: Menu[] = [
   { key: "qr", label: "모바일 티켓", category: "Utility" },
   { key: "notice", label: "공지사항", category: "info" },
+  // 게임·투표·부스 인증은 홈에 따로 늘어놓지 않고 이 한 항목 안에 모은다(2026-12-01).
+  { key: "play", label: "참여하기", category: "info" },
   { key: "lucky", label: "럭키드로우 번호", category: "info" },
   { key: "roulette", label: "룰렛 이벤트", category: "Engagement" },
   { key: "vote", label: "순위 투표", category: "Engagement" },
   { key: "stamp", label: "부스 인증", category: "Engagement" },
 ];
+
+/** 참여하기 안에 모이는 메뉴. 홈 메뉴 설정(숨김·순서)과 행사 기능 설정을 그대로 따른다. */
+export const PLAY_KEYS = ["lucky", "roulette", "vote", "stamp"] as const;
+export function playMenuKeys(homeMenus: HomeMenus | undefined, unavailable: HomeMenuKey[] = []): HomeMenuKey[] {
+  const settings = normalizeHomeMenus(homeMenus);
+  return settings.order.filter((key): key is typeof PLAY_KEYS[number] =>
+    (PLAY_KEYS as readonly string[]).includes(key) && !settings.hidden.includes(key) && !unavailable.includes(key));
+}
 
 /** Tiles that need a ticket before they do anything useful. */
 const NEEDS_TICKET: ReadonlySet<HomeMenuKey> = new Set(["lucky", "roulette", "vote", "stamp"]);
@@ -97,7 +107,11 @@ export default function AttendeeHomeLanding({
     ...ordered.filter((menu) => menu.category === "Engagement"),
   ].filter((menu) => !unavailable.includes(menu.key) && (menu.key === "qr" || !menuSettings.hidden.includes(menu.key as typeof menuSettings.hidden[number])));
   const ticket = visibleMenus.find((menu) => menu.key === "qr");
-  const entries = visibleMenus.filter((menu) => menu.key !== "qr");
+  const playKeys = playMenuKeys(homeMenus, unavailable);
+  const playMenu = HOME_MENUS.find((menu) => menu.key === "play")!;
+  const noticeEntries = visibleMenus.filter((menu) => menu.key === "notice");
+  // 홈에는 공지·참여하기만 둔다. 퀴즈·설문 같은 참여 콘텐츠가 있어도 참여하기가 열린다.
+  const entries: Menu[] = [...noticeEntries, ...(playKeys.length || hasPrograms ? [playMenu] : [])];
   const programById = new Map(programs.map((program) => [program.id, program]));
   const selectedPrograms = menuSettings.programs.flatMap((id) => programById.has(id) ? [programById.get(id)!] : []);
   const showLinks = Boolean(slug || preview);
@@ -169,6 +183,8 @@ export default function AttendeeHomeLanding({
   ) : null;
   // 티켓이 없으면 잠기는 메뉴를 같은 무게로 늘어놓지 않는다. 쓸 수 있는 메뉴가 먼저
   // 자기 구역을 차지하고, 잠긴 메뉴는 아래 한 구역에 낮은 위계로 모인다. 숨기지는 않는다.
+  // 게임·투표는 참여하기 허브로 옮겨 갔으므로 지금 홈의 항목(공지·참여하기)에는 티켓이 필요한 것이 없다.
+  // 잠긴 메뉴를 따로 모으는 구역은 이 판정이 다시 쓰일 때를 위해 남겨 둔다.
   const needsTicket = (menu: Menu) => !hasTicket && NEEDS_TICKET.has(menu.key);
   const openMenus = entries.filter((menu) => !needsTicket(menu));
   const lockedMenus = entries.filter(needsTicket);
@@ -220,8 +236,6 @@ export default function AttendeeHomeLanding({
           {shape !== "tile" ? <ApplicationEntry shape="link" menuButtonRef={menuButtonRef} onOpen={onOpen} preview={preview} /> : null}
           {preview ? <ProductButton type="button" disabled>행사 안내 보기 <span aria-hidden="true">→</span></ProductButton>
             : <ProductLink className="button button-secondary" href={`/event/${encodeURIComponent(slug!)}`}>행사 안내 보기 <span aria-hidden="true">→</span></ProductLink>}
-          {hasPrograms ? preview ? <ProductButton type="button" disabled>참여 콘텐츠 보기 <span aria-hidden="true">→</span></ProductButton>
-            : <ProductLink className="button button-secondary" href={`/event/${encodeURIComponent(slug!)}/engage`}>참여 콘텐츠 보기 <span aria-hidden="true">→</span></ProductLink> : null}
           {selectedPrograms.map((program) => preview
             ? <ProductButton type="button" disabled key={program.id}>{program.title} <span aria-hidden="true">→</span></ProductButton>
             : <ProductLink key={program.id} className="button button-secondary" href={`/event/${encodeURIComponent(slug!)}/engage?program=${encodeURIComponent(program.id)}`}>{program.title} <span aria-hidden="true">→</span></ProductLink>)}
@@ -351,6 +365,8 @@ function MenuIcon({ type }: { type: HomeMenuKey }) {
       return <svg {...common}><path d="M9 13h3l2.3-3.5h19.4L36 13h3a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3h-3l-2.3 3.5H14.3L12 34h-3a3 3 0 0 1-3-3V16a3 3 0 0 1 3-3Z" /><path d="m22 17 5 .2-2.2 4 4.4 2.5-2.2 3.9-4.2-2.5-3.3 2.6v-5l3.2-1.5Z" /></svg>;
     case "notice":
       return <svg {...common}><path d="M10 6h28v27H10zM15 12h18M15 18h18M15 24h12M17 33v6m14-6v6" /><path d="M7 10v22" /></svg>;
+    case "play":
+      return <svg {...common}><path d="M24 5c1.6 8.4 4.6 11.4 13 13-8.4 1.6-11.4 4.6-13 13-1.6-8.4-4.6-11.4-13-13 8.4-1.6 11.4-4.6 13-13Z" /><path d="M36 30c.6 3.2 1.8 4.4 5 5-3.2.6-4.4 1.8-5 5-.6-3.2-1.8-4.4-5-5 3.2-.6 4.4-1.8 5-5Z" /></svg>;
     case "lucky":
       return <svg {...common}><path d="M9 12h30v21H9zM14 33l-3 6m22-6 3 6" /><path d="m24 17 1.7 3.4 3.8.6-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.6L24 17Z" /></svg>;
     case "roulette":

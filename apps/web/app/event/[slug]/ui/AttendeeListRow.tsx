@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { forwardRef, type ReactNode } from "react";
 import AttendeeIcon, { type AttendeeIconName } from "./AttendeeIcon";
 import styles from "./AttendeeListRow.module.css";
 
@@ -25,7 +25,8 @@ type RowProps = {
   className?: string;
 };
 
-export default function AttendeeListRow({ icon, title, meta, href, onClick, disabled, trailing, className }: RowProps) {
+// The ref reaches the row's button so a caller can return focus to the row it opened from (the 참여하기 hub does).
+const AttendeeListRow = forwardRef<HTMLButtonElement, RowProps>(function AttendeeListRow({ icon, title, meta, href, onClick, disabled, trailing, className }, ref) {
   const body = (
     <>
       <span className={styles.tile} aria-hidden="true"><AttendeeIcon name={icon} size={22} /></span>
@@ -41,7 +42,9 @@ export default function AttendeeListRow({ icon, title, meta, href, onClick, disa
     return <li className={styles.item}><Link className={classes} href={href}>{body}</Link></li>;
   }
   if (onClick) {
-    return <li className={styles.item}><button type="button" className={classes} onClick={onClick} disabled={disabled}>{body}</button></li>;
+    return <li className={styles.item}><button ref={ref} type="button" className={classes} onClick={onClick} disabled={disabled}>{body}</button></li>;
   }
   return <li className={styles.item}><div className={classes}>{body}</div></li>;
-}
+});
+
+export default AttendeeListRow;

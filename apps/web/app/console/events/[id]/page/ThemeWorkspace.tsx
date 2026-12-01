@@ -55,9 +55,11 @@ const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const MENU_LABELS: Record<ConfigurableHomeMenu, string> = {
   notice: "공지사항", lucky: "럭키드로우 번호", roulette: "룰렛 이벤트", vote: "순위 투표", stamp: "부스 인증",
 };
+// 게임·투표·부스 인증은 참가자 홈에 따로 놓이지 않고 '참여하기' 안에 모인다(2026-12-01). 저장되는 값(순서·숨김)은
+// 그대로이고, 아래 두 묶음의 제목만 참가자가 실제로 보는 위치를 말한다.
 const MENU_GROUPS: Array<{ label: string; keys: ConfigurableHomeMenu[] }> = [
-  { label: "행사 안내", keys: ["notice", "lucky"] },
-  { label: "행사 참여", keys: ["roulette", "vote", "stamp"] },
+  { label: "홈에 보이는 메뉴", keys: ["notice"] },
+  { label: "참여하기 안의 항목 (표시·순서)", keys: ["lucky", "roulette", "vote", "stamp"] },
 ];
 
 type PageFields = {
@@ -1867,7 +1869,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null, afterHeader
               {panel === "menus" ? (
                 <fieldset className={studio.bare} disabled={Boolean(commandBusy || conflict || state.archived)}>
                   <legend className="sr-only">메뉴 표시와 순서</legend>
-            <p className={styles.help}>모바일 티켓과 내 신청 정보는 항상 제공됩니다. 꺼진 기능과 미게시 프로그램은 참가자에게 표시되지 않습니다.</p>
+            <p className={styles.help}>모바일 티켓과 내 신청 정보는 항상 제공됩니다. 게임·투표·부스 인증은 홈의 ‘참여하기’ 안에 모여 보이며, 여기서는 그 안의 표시와 순서를 정합니다. 꺼진 기능과 미게시 프로그램은 참가자에게 표시되지 않습니다.</p>
             {MENU_GROUPS.map((group) => {
               const ordered = state.form.homeMenus.order.filter((key) => group.keys.includes(key));
               return <div key={group.label} className={styles.menuGroup}>

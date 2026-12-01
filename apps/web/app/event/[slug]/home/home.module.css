@@ -50,38 +50,47 @@
 }
 
 .detailHeader {
-  display: flex;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) minmax(0, auto);
   align-items: center;
-  gap: 12px;
-  min-height: 64px;
-  padding: 10px 14px;
+  column-gap: 8px;
+  min-height: 56px;
+  padding: 6px 14px 6px 8px;
   background: var(--ev-ground, var(--home-background-color));
 }
-
+/* 조용한 뒤로가기: 테두리 없는 44px 화살표. 현재 화면 이름이 제목이고 행사명은 오른쪽에 작게 둔다. */
 .menuBack {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-medium);
-  background: var(--paper);
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   color: var(--ink);
-  font-size: var(--text-sm);
-  font-weight: 800;
   cursor: pointer;
 }
-
-.menuBack:hover { background: var(--surface-muted); }
-
-.detailEventName {
+.menuBack:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+/* 화면이 열릴 때 코드가 뒤로가기에 포커스를 준다(키보드·화면 읽기 사용자용). 그 링은 버튼 모양에
+   맞춰 가깝게 그리고, 터치로 연 화면에서는 :focus-visible이 켜지지 않아 보이지 않는다. */
+.menuBack:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.detailTitle {
   min-width: 0;
   overflow: hidden;
-  color: var(--ev-ground-ink, var(--home-background-ink));
-  font-size: var(--text-sm);
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.detailEventName {
+  min-width: 0;
+  max-width: 40vw;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -917,8 +926,7 @@
 }
 
 .detailHeader { border-bottom: 1px solid var(--line); background: var(--paper); }
-
-.detailHeader .detailEventName { color: var(--ink); }
+.detailHeader .detailEventName { color: var(--muted); }
 
 /* a2: the ground is the event color, so the strong actions are white pills in the
    accent ink (an event-color button would vanish into its own ground). */
@@ -964,3 +972,17 @@
 .stampGoal span { color: var(--muted); font-size: var(--small); }
 .stampGoal i { position: absolute; left: 0; bottom: 0; height: 6px; background: var(--brand); }
 .stampGoal[data-reached] { border-color: var(--brand); }
+
+
+/* ---- 참여하기 허브 (2026-12-01) ----
+   제목은 상단 바가 맡으므로 본문은 곧바로 하나의 흰 카드 목록이다. 막힌 행은 흐리게 하되
+   안내와 '내 티켓 찾기'가 그 위에 먼저 온다. */
+.playHub { display: flex; flex-direction: column; gap: var(--s4); padding-top: var(--s2); }
+.playNeedTicket { display: grid; gap: var(--s3); }
+.playTicketLinks { margin: 0; }
+.playCard {
+  padding: var(--s1) var(--s4);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+  box-shadow: var(--shadow-raised);
+}

@@ -132,13 +132,17 @@ test('leading and trailing public slots preserve the visible identity and native
 });
 
 test('attendee menu names include the visible ticket prerequisite', () => {
+  // 2026-12-01: the per-game tiles moved into the 참여하기 hub (PlayHub in HomeShell). The home no
+  // longer carries a 티켓 필요 button, so it must offer the single hub entry and no per-game tile,
+  // and the hub's disabled rows must keep the prerequisite in their own text.
   const document = renderComponent('../event/[slug]/home/AttendeeHomeLanding', {
     eventName: '검증 행사', hasTicket: false, keyvisual: null, defaultHomeBanner: 'neutral', onOpen() {},
     homeStyle: { heroTitle: '', heroSubtitle: '', heroLayout: 'centered', textAlign: 'center', textTone: 'light', overlay: 'none', titleScale: 'normal', imageFocus: 'center' },
   });
-  const actions = [...document.querySelectorAll('button')].filter(button => button.textContent.includes('티켓 필요'));
-  assert.equal(actions.length, 4);
-  for (const button of actions) {
-    assert.equal(button.getAttribute('aria-label').replace(/\s+/g, ''), button.textContent.replace(/\s+/g, ''), 'visible prerequisite must not disappear from the action name');
-  }
+  const labels = [...document.querySelectorAll('nav[aria-label="참가 메뉴"] button')].map(button => button.textContent.replace(/\s+/g, ' ').trim());
+  assert.ok(labels.some(label => label.includes('참여하기')), 'the home offers the single hub entry');
+  assert.ok(!labels.some(label => /럭키드로우|룰렛|순위 투표|부스 인증/.test(label)), 'no per-game tile on the home');
+  const shell = require('node:fs').readFileSync(require('node:path').join(__dirname, '../apps/web/app/event/[slug]/home/HomeShell.tsx'), 'utf8');
+  assert.match(shell, /meta=\{hasTicket \? row\.meta : "티켓이 있으면 열려요"\} onClick=\{\(\) => onOpen\(key\)\} disabled=\{!hasTicket\}/u,
+    'a ticketless hub row says why it is closed in its own text');
 });

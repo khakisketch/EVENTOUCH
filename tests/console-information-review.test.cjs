@@ -122,7 +122,7 @@ test("participant home offers self-service booth stamping in the ticket tab", ()
   assert.match(scanner, /await import\("jsqr"\)/u);
   assert.match(scanner, /manualHint = "티켓 코드를 직접 입력하세요\."/u);
   const landing = read("event/[slug]/home/AttendeeHomeLanding.tsx");
-  assert.match(landing, /export type HomeMenuKey = "qr" \| "application" \| "notice" \| "lucky" \| "roulette" \| "vote" \| "stamp";/u);
+  assert.match(landing, /export type HomeMenuKey = "qr" \| "application" \| "notice" \| "play" \| "lucky" \| "roulette" \| "vote" \| "stamp";/u);
   assert.match(landing, /\{ key: "stamp", label: "부스 인증", category: "Engagement" \}/u);
   assert.match(landing, /\{ key: "vote", label: "순위 투표", category: "Engagement" \}/u);
   const staff = read("staff/StaffEventWork.tsx");
