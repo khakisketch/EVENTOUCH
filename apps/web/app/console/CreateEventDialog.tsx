@@ -812,7 +812,7 @@ export default function CreateEventDialog({
             <dl className={styles.copyScope}>
               <div>
                 <dt>복사</dt>
-                <dd>행사 설정·참여 이벤트 정의</dd>
+                <dd>행사 설정·참여 프로그램 정의</dd>
               </div>
               <div>
                 <dt>복사 안 함</dt>

@@ -16,11 +16,11 @@ const publishedPage = { pageExperience: { publishedAt: '2026-11-20T00:00:00Z', d
 
 test('design status follows the screen: never published, differs from published, published', () => {
   const never = attendeeScreenStatuses({}, { pageExperience: { publishedAt: null, draftVersion: 1 } });
-  assert.deepEqual([never[0].label, never[0].tone, never[0].pending], ['참가자 화면 · 게시 전 초안', 'wait', 1]);
+  assert.deepEqual([never[0].label, never[0].tone, never[0].pending], ['화면 디자인 · 게시 전 초안', 'wait', 1]);
   const differs = attendeeScreenStatuses({}, { pageExperience: { publishedAt: 'x', draftVersion: 4, publishedVersion: 3 } });
-  assert.equal(differs[0].label, '참가자 화면 · 게시본과 다름');
+  assert.equal(differs[0].label, '화면 디자인 · 게시본과 다름');
   const same = attendeeScreenStatuses({}, publishedPage);
-  assert.deepEqual([same[0].label, same[0].tone, same[0].pending], ['참가자 화면 · 게시됨', 'ok', 0]);
+  assert.deepEqual([same[0].label, same[0].tone, same[0].pending], ['화면 디자인 · 게시됨', 'ok', 0]);
 });
 
 // Reopened 2026-11-24 (H1): a notice that was never published is saved work (임시 저장), and one
@@ -38,18 +38,18 @@ test('content status counts only published items with an unpublished edit; 임�
     program: [{ id: 'p', title: '개회', date: '2027-01-16', start: '09:00', end: '10:00', place: '', description: '', published: true, draft: { title: '개회', date: '2027-01-16', start: '09:00', end: '10:00', place: '', description: '' } }],
   };
   const content = attendeeScreenStatuses({}, workspace)[1];
-  assert.deepEqual([content.label, content.tone, content.pending, content.drafts], ['행사 안내 · 게시 전 1건 · 임시 저장 1건', 'wait', 1, 1]);
+  assert.deepEqual([content.label, content.tone, content.pending, content.drafts], ['안내 내용 · 게시 전 1건 · 임시 저장 1건', 'wait', 1, 1]);
   assert.equal(isNeverPublished(workspace.notices[1]), true);
   assert.equal(isNeverPublished(workspace.notices[3]), false, 'a taken-down notice was published once');
   assert.equal(isNeverPublished(workspace.notices[0]), false);
   const onlyDrafts = attendeeScreenStatuses({}, { ...publishedPage, notices: [workspace.notices[1]], program: [] })[1];
-  assert.deepEqual([onlyDrafts.label, onlyDrafts.tone, onlyDrafts.pending], ['행사 안내 · 임시 저장 1건', 'neutral', 0]);
+  assert.deepEqual([onlyDrafts.label, onlyDrafts.tone, onlyDrafts.pending], ['안내 내용 · 임시 저장 1건', 'neutral', 0]);
   const takenDown = attendeeScreenStatuses({}, { ...publishedPage, notices: [workspace.notices[3]], program: [] })[1];
   assert.equal(takenDown.pending, 0, 'a deliberate 게시 내림 never waits');
   const clean = attendeeScreenStatuses({}, { ...publishedPage, notices: [workspace.notices[0]], program: [] })[1];
-  assert.deepEqual([clean.label, clean.tone], ['행사 안내 · 게시됨', 'ok']);
+  assert.deepEqual([clean.label, clean.tone], ['안내 내용 · 게시됨', 'ok']);
   const empty = attendeeScreenStatuses({}, { ...publishedPage, notices: [], program: [] })[1];
-  assert.deepEqual([empty.label, empty.tone, empty.pending], ['행사 안내 · 등록 없음', 'neutral', 0]);
+  assert.deepEqual([empty.label, empty.tone, empty.pending], ['안내 내용 · 등록 없음', 'neutral', 0]);
 });
 
 test('programs status appears only for events with a participation feature and never counts as pending', () => {
@@ -61,11 +61,11 @@ test('programs status appears only for events with a participation feature and n
   // Reopened 2026-11-22: the programs line counts only modules of features that are on, so a module carries its type.
   const workspace = { ...publishedPage, notices: [], program: [], modules: [{ type: 'poll', status: 'OPEN' }] };
   const programs = attendeeScreenStatuses({ features: ['poll', 'draw'] }, workspace, ['DRAFT', 'DRAFT'])[2];
-  assert.deepEqual([programs.label, programs.tone, programs.pending], ['참여 이벤트 · 준비 중 2건', 'neutral', 0]);
+  assert.deepEqual([programs.label, programs.tone, programs.pending], ['참여 프로그램 · 준비 중 2건', 'neutral', 0]);
   const running = attendeeScreenStatuses({ features: ['poll'] }, workspace)[2];
-  assert.equal(running.label, '참여 이벤트 · 진행 중 1건');
+  assert.equal(running.label, '참여 프로그램 · 진행 중 1건');
   const none = attendeeScreenStatuses({ features: ['poll'] }, { ...publishedPage, modules: [] })[2];
-  assert.equal(none.label, '참여 이벤트 · 없음');
+  assert.equal(none.label, '참여 프로그램 · 없음');
 });
 
 test('the one-click review targets the first tab with something waiting', () => {
@@ -87,7 +87,9 @@ test('the three screens are plain rail pages that share one provider; the tab ro
     assert.match(page, /import \{ AttendeeScreenProvider \} from "\.\.\/AttendeeScreenHub";/, `${dir} still shares the provider`);
     assert.match(page, new RegExp(`<${workspace} `), `${dir} keeps its own workspace`);
     const source = web(`app/console/events/[id]/${dir}/${workspace}.tsx`);
-    assert.doesNotMatch(source, /afterHeader|hubStyles/, `${workspace} has no tab row slot`);
+    // Reopened 2026-12-01 (메뉴 8개): the two 행사 페이지 screens carry the ConsoleViewSwitch in `afterHeader`; no screen has the old tab row.
+    assert.doesNotMatch(source, /hubStyles/, `${workspace} has no tab row`);
+    if (dir !== 'programs') assert.match(source, /afterHeader=\{<EventPageSwitch /, `${workspace} draws the 행사 페이지 switch`);
   }
   const hub = web('app/console/events/[id]/AttendeeScreenHub.tsx');
   assert.doesNotMatch(hub, /export default function AttendeeScreenHub|data-attendee-screen-hub|aria-current=\{tab === active/, 'the tab row component is gone');
@@ -97,36 +99,52 @@ test('the three screens are plain rail pages that share one provider; the tab ro
   // Plain same-tab links keep the console draft guard in charge of unsaved screens.
   assert.match(hub, /import Link from "next\/link"/);
   // The popover names the screens as the rail does and links to each one's own route.
-  assert.match(hub, /\{ tab: "design", label: "참가자 화면", pageId: "attendeePage" \}/);
-  assert.match(hub, /\{ tab: "content", label: "행사 안내", pageId: "content" \}/);
-  assert.match(hub, /\{ tab: "programs", label: "참여 이벤트", pageId: "programs" \}/);
+  // Reopened 2026-12-01 (메뉴 8개): the popover uses the switch's names (화면 디자인 / 안내 내용) and the menu's 참여 프로그램.
+  assert.match(hub, /\{ tab: "design", label: "화면 디자인", pageId: "attendeePage" \}/);
+  assert.match(hub, /\{ tab: "content", label: "안내 내용", pageId: "content" \}/);
+  assert.match(hub, /\{ tab: "programs", label: "참여 프로그램", pageId: "programs" \}/);
   assert.match(hub, /aria-label="화면별 게시 상태"/);
 });
 
-test('the rail lists 행사 안내, 참여 이벤트 and 참가자 화면 as three items; 행사 설정 is pinned below the groups', () => {
+test('행사 페이지 is one rail item over two screens; 참여 프로그램 has its own item; 행사 설정 is pinned', () => {
   const nav = require('../apps/web/app/console/console-navigation.ts');
   const source = web('app/console/console-navigation.ts');
-  assert.match(source, /attendeePage: \{ label: "참가자 페이지", title: "참가자 화면"/u, 'page metadata is unchanged');
-  assert.match(source, /content: \{ label: "행사 안내", title: "행사 안내"/u);
-  assert.match(source, /programs: \{ label: "참여 이벤트"/u);
-  assert.deepEqual(nav.EVENT_HUBS.find((hub) => hub.id === 'prepare').pageIds, ['content', 'programs', 'attendeePage']);
-  assert.deepEqual(['content', 'programs', 'attendeePage'].map(nav.railLabel), ['행사 안내', '참여 이벤트', '참가자 화면']);
+  assert.match(source, /attendeePage: \{ label: "행사 페이지", title: "행사 페이지"/u);
+  assert.match(source, /content: \{ label: "행사 페이지", title: "행사 페이지"/u);
+  assert.match(source, /programs: \{ label: "참여 프로그램", title: "참여 프로그램"/u);
+  assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS].slice(3, 5), ['content', 'programs']);
+  assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('attendeePage'), false, 'the design screen is a switch segment, not a rail item');
+  assert.deepEqual(['content', 'programs'].map(nav.railLabel), ['행사 페이지', '참여 프로그램']);
   assert.deepEqual([...nav.EVENT_PINNED_PAGE_IDS], ['settings']);
-  assert.equal(nav.EVENT_HUBS.some((hub) => hub.pageIds.includes('settings')), false, '행사 설정 is in no group');
-  assert.deepEqual([...nav.RAIL_HIDDEN_PAGE_IDS], ['analysis'], 'content and programs are no longer rail-hidden');
-  // Each page lights its own rail item.
-  for (const pageId of ['content', 'programs', 'attendeePage', 'settings']) assert.equal(nav.railPageFor(pageId), pageId);
+  assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('settings'), false, '행사 설정 is pinned below the list');
+  assert.ok(nav.RAIL_HIDDEN_PAGE_IDS.includes('attendeePage') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('content') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('programs'));
+  // The design screen lights 행사 페이지; the others light themselves.
+  assert.equal(nav.railPageFor('attendeePage'), 'content');
+  for (const pageId of ['content', 'programs', 'settings']) assert.equal(nav.railPageFor(pageId), pageId);
   assert.equal(nav.railPageFor('analysis'), 'reports');
   assert.equal(nav.consolePageHref('content', 'e1'), '/console/events/e1/content');
   assert.equal(nav.consolePageHref('programs', 'e1'), '/console/events/e1/programs');
   assert.equal(nav.consolePageHref('attendeePage', 'e1'), '/console/events/e1/page');
-  // Search still finds the three pages and the pinned row by their old words.
-  for (const [query, pageId] of [['공지', 'content'], ['공지·안내', 'content'], ['일정', 'content'], ['장소', 'content'], ['퀴즈', 'programs'], ['참가자 화면', 'attendeePage'], ['참가자 화면', 'content'], ['설정', 'settings']]) {
-    assert.equal(nav.matchesEventMenu(pageId, nav.consoleHubForPage(pageId)?.label ?? '', query), true, `${query} finds ${pageId}`);
+  // Search finds the rail pages and the pinned row by their old words; 참가자 화면 work leads to 행사 페이지.
+  for (const [query, pageId] of [['공지', 'content'], ['공지·안내', 'content'], ['일정', 'content'], ['장소', 'content'], ['퀴즈', 'programs'], ['참가자 화면', 'content'], ['디자인', 'content'], ['설정', 'settings']]) {
+    assert.equal(nav.matchesEventMenu(pageId, query), true, `${query} finds ${pageId}`);
   }
-  assert.deepEqual(nav.eventMenuShortcuts('attendeePage', 'e1', '공지'), [], 'no shortcut detour: 행사 안내 is a rail page now');
+  assert.deepEqual(nav.eventMenuShortcuts('content', 'e1', '공지'), [], 'no shortcut detour: 행사 페이지 is a rail page');
   assert.match(source, /return `\$\{base\}\/programs`/u);
   assert.match(source, /return `\$\{base\}\/content`/u);
+});
+
+test('the two 행사 페이지 screens share one two-way switch and one publish chip', () => {
+  const sw = web('app/console/console-ui/ConsoleViewSwitch.tsx');
+  assert.match(sw, /\{ pageId: "content", label: "안내 내용" \}, \{ pageId: "attendeePage", label: "화면 디자인" \}/u);
+  assert.match(sw, /aria-current=\{selected \? "page" : undefined\}/u, 'the current screen is aria-current');
+  assert.match(sw, /import Link from "next\/link"/u, 'segments are plain same-tab links, so the draft guard and keyboard work');
+  for (const [file, current] of [['content/ContentWorkspace.tsx', 'content'], ['page/ThemeWorkspace.tsx', 'attendeePage']]) {
+    const source = web(`app/console/events/[id]/${file}`);
+    assert.ok(source.includes(`<EventPageSwitch eventId={eventId} current="${current}" />`), `${file} draws the switch`);
+    assert.match(source, /titleAddon=\{<AttendeeScreenStatus \/>\}/u, `${file} shows the one shared chip beside its title`);
+    assert.match(web(`app/console/events/[id]/${file.split('/')[0] === 'page' ? 'page' : 'content'}/page.tsx`), /<AttendeeScreenProvider /u);
+  }
 });
 
 test('reopened 2026-11-24: the review link works on the screen that is already open, and says where the waiting items are', () => {
@@ -220,7 +238,7 @@ test('reopened 2026-12-01: the header review follows permissions and leaves no e
   const programs = web('app/console/events/[id]/programs/ProgramsWorkspace.tsx');
   assert.match(programs, /\{state\.canManage \? <AttendeeScreenReview \/> : null\}/);
   const row = web('app/console/events/[id]/programs/DrawEventRow.tsx');
-  assert.match(row, /href=\{stageHref\} aria-describedby=\{id\}>당일 무대 열기 →/, 'each repeated stage link names its row');
+  assert.match(row, /href=\{stageHref\} aria-describedby=\{id\}>\{RUN_LABEL\[event\.kind\]\} →/, 'each repeated stage link names its row');
 });
 
 test('reopened 2026-12-01: the design header never says "nothing to publish" while there is local work, and says the one needed step', () => {

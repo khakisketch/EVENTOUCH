@@ -1228,7 +1228,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         {orgChanged ? <OrganizationContextNotice confirmLeave={confirmLeaveStaff} /> : null}
         <section className={`staff-workspace state-panel ${prizeStyles.hubState}`}>
           <span className={prizeStyles.hubTile} data-tone="danger" aria-hidden="true"><BangIcon /></span>
-          <p role="alert" className={prizeStyles.hubNote}>{loadError ?? (operatorViewer ? "이 행사에 열 수 있는 데스크가 없습니다. 출입 관리에서 데스크를 만들거나 현장 운영 권한을 확인하세요." : "이 행사에 대한 업무 배정이 없습니다. 운영자에게 문의하세요.")}</p>
+          <p role="alert" className={prizeStyles.hubNote}>{loadError ?? (operatorViewer ? "이 행사에 열 수 있는 데스크가 없습니다. 현장 관리에서 데스크를 만들거나 현장 운영 권한을 확인하세요." : "이 행사에 대한 업무 배정이 없습니다. 운영자에게 문의하세요.")}</p>
           <div className={prizeStyles.hubActions}>
             <ProductButton type="button" className="button button-secondary" onClick={() => load()}>
               다시 불러오기

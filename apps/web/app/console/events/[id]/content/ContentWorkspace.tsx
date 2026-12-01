@@ -14,6 +14,7 @@ import PublicationReview, { type PublicationChange, type PublicationDestination 
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsolePage from "../../../console-ui/ConsolePage";
+import { EventPageSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import {
   formatConsoleEventMeta,
   type ConsoleEventMeta,
@@ -1555,7 +1556,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="content" eventId={eventId}>
+      <ConsolePage pageId="content" afterHeader={<EventPageSwitch eventId={eventId} current="content" />} eventId={eventId}>
         <ConsoleStatePanel
           kind="loading" shape="split"
           message="콘텐츠 정보를 불러오고 있습니다."
@@ -1565,7 +1566,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="content" eventId={eventId}>
+      <ConsolePage pageId="content" afterHeader={<EventPageSwitch eventId={eventId} current="content" />} eventId={eventId}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
         <ConsoleStatePanel
           kind="failed"
@@ -1697,6 +1698,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   return (
     <ConsolePage
       pageId="content"
+      titleSwitch={<EventPageSwitch eventId={eventId} current="content" compact />}
       eventId={eventId}
       eventName={state.eventName}
       meta={formatConsoleEventMeta(state.eventMeta)}
@@ -1726,7 +1728,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
             <ConsoleFeedback kind="warning">공지·장소 쓰기 권한이 없습니다. 일정만 볼 수 있으며, 변경이 필요하면 담당 행사 운영자에게 요청하세요.</ConsoleFeedback>
           ) : null}
           {!canWritePrograms ? (
-            <ConsoleFeedback kind="warning">프로그램 일정 변경은 참여 이벤트 쓰기 권한이 필요합니다. 일정 목록은 볼 수 있으며, 필요하면 담당 행사 운영자에게 요청하세요.</ConsoleFeedback>
+            <ConsoleFeedback kind="warning">프로그램 일정 변경은 참여 프로그램 쓰기 권한이 필요합니다. 일정 목록은 볼 수 있으며, 필요하면 담당 행사 운영자에게 요청하세요.</ConsoleFeedback>
           ) : null}
           <div className={styles.layout}>
             <div className={styles.work}>

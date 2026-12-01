@@ -38,14 +38,14 @@ import { parsePublishedRegisterFields, type PublishedField } from "../../../../e
 // Mirrors server/commands/preparation.js FEATURES. A toggle that the server
 // does not accept would fail on save, so the list is deliberate.
 // Each hint is one plain line on what the feature adds to the console menu or the attendee app while it is on; the
-// wording follows the real menu names (참여 이벤트, 추첨·투표, 경품 지급, 행사 안내) and the 참여하기 / 오시는 길 parts of the attendee app.
+// wording follows the real menu names (참여 프로그램, 경품 지급, 행사 안내) and the 참여하기 / 오시는 길 parts of the attendee app.
 const FEATURES: Array<{ id: string; label: string; hint: string }> = [
-  { id: "poll", label: "투표", hint: "투표를 만들 수 있고, 참가자는 참여하기에서 투표해요. 추첨·투표 메뉴도 열려요." },
+  { id: "poll", label: "투표", hint: "투표를 만들 수 있고, 참가자는 참여하기에서 투표해요. 진행은 참여 프로그램에서 해요." },
   { id: "quiz", label: "퀴즈", hint: "퀴즈를 만들 수 있고, 참가자는 참여하기에서 풀어요." },
   { id: "qa", label: "Q&A", hint: "참가자 질문을 받아 승인한 뒤 답변하는 Q&A를 만들 수 있어요." },
-  { id: "draw", label: "추첨", hint: "룰렛·럭키번호·무대 추첨을 만들 수 있고, 추첨·투표 메뉴가 열려요." },
+  { id: "draw", label: "추첨", hint: "룰렛·럭키번호·무대 추첨을 만들 수 있고, 진행은 참여 프로그램에서 해요." },
   { id: "survey", label: "만족도", hint: "만족도 설문을 만들 수 있고, 응답은 결과 보고서에 반영돼요." },
-  { id: "stamp", label: "스탬프(부스)", hint: "부스 방문 스탬프를 쓸 수 있고, 부스 인증은 출입 관리에서 설정해요." },
+  { id: "stamp", label: "스탬프(부스)", hint: "부스 방문 스탬프를 쓸 수 있고, 부스 인증은 현장 관리에서 설정해요." },
   { id: "photo", label: "사진", hint: "참가자가 올린 사진을 받아 승인하고 참가자 화면에 보여 줘요." },
   { id: "board", label: "게시판", hint: "응원·후기 글을 받고 공개할 글을 골라요." },
   { id: "venue", label: "장소 안내", hint: "행사 안내에서 장소를 입력할 수 있고, 참가자 화면에 오시는 길이 나와요." },
@@ -57,7 +57,7 @@ const FEATURES: Array<{ id: string; label: string; hint: string }> = [
 // never collects money (user decision 2026-10-19). The server keeps the
 // feature id for API compatibility, but the screen offers no way to enable it.
 const FEATURE_GROUPS: Array<{ label: string; ids: string[] }> = [
-  { label: "참여 이벤트", ids: ["poll", "quiz", "qa", "draw", "survey", "stamp"] },
+  { label: "참여 프로그램", ids: ["poll", "quiz", "qa", "draw", "survey", "stamp"] },
   { label: "안내·기록", ids: ["photo", "board", "venue", "screen"] },
   { label: "경품", ids: ["reward"] },
 ];
@@ -1394,7 +1394,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         ? "마지막 진행 단계입니다."
         : "단계 정보가 확인되지 않아 전환할 수 없습니다.";
   const archiveDataUnavailable = nextStage === "ARCHIVED" && (!state.closeSnapshot.archiveAvailable || archiveRecheckRequired);
-  const archiveUnavailableNames = [!state.closeSnapshot.participantsAvailable ? "참가자" : "", !state.closeSnapshot.registrationAvailable ? "접수" : "", !state.closeSnapshot.modulesAvailable ? "참여 이벤트" : ""].filter(Boolean).join(" · ") || "보관 전제";
+  const archiveUnavailableNames = [!state.closeSnapshot.participantsAvailable ? "참가자" : "", !state.closeSnapshot.registrationAvailable ? "접수" : "", !state.closeSnapshot.modulesAvailable ? "참여 프로그램" : ""].filter(Boolean).join(" · ") || "보관 전제";
   const stageGuardCode = stageTransitionGuard({
     next: nextStage,
     openEntryDeskCount: state.openEntryDeskCount,
@@ -1407,7 +1407,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     : stageGuardCode === "ARCHIVE_DATA_UNAVAILABLE"
       ? `${archiveUnavailableNames} 상태를 확인할 수 없어 보관할 수 없습니다. 다시 확인해도 계속되면 조직 관리자에게 문의하세요.`
       : stageGuardCode === "ARCHIVE_OPEN_WORK"
-        ? "보관하려면 접수를 닫고 진행 중인 참여 이벤트를 모두 닫아야 합니다."
+        ? "보관하려면 접수를 닫고 진행 중인 참여 프로그램을 모두 닫아야 합니다."
         : null;
   // A known-failing transition is blocked before confirmation instead of
   // sent to the server for a predictable rejection. Server rules stay

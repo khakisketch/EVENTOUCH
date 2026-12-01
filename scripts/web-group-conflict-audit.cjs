@@ -162,7 +162,7 @@ async function main() {
     await dialog.getByRole('button', { name: '지정', exact: true }).click();
     await committedGate;
     await page.goBack({ waitUntil: 'domcontentloaded' });
-    await page.getByRole('heading', { name: '참가자 명단' }).waitFor();
+    await page.getByRole('heading', { level: 1, name: '참가자', exact: true }).waitFor();
     const secondEventPerson = page.getByRole('checkbox', { name: '다른 행사 참가자 선택', exact: true });
     await secondEventPerson.check();
     releaseResponse();

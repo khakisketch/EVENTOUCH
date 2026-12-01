@@ -91,8 +91,8 @@ test('Reopened 2026-11-20: previews are device simulators drawn at real size', (
 // one event list. Its route, heading, ids and #hash selection stay for deep links, audits and handoffs.
 // Reopened 2026-12-01 (structure pass, option A): 추첨·투표 only runs stages; its one header link goes to 참여 이벤트, where stages are made.
 // The program dialog still opens from the ?new=program template link, not from a header button.
-test('Reopened 2026-11-20: the stage links back to 참여 이벤트 and opens 추첨 프로그램 만들기 from the template', () => {
-  assert.match(workspace, /<ProductLink variant="ghost" href=\{closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/programs`\)\}>참여 이벤트 관리 →<\/ProductLink>/u, 'a back link to the one event list sits in the header');
+test('Reopened 2026-11-20: the stage links back to 참여 프로그램 and opens 추첨 프로그램 만들기 from the template', () => {
+  assert.match(workspace, /<ProductLink variant="ghost" href=\{closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/programs`\)\}>참여 프로그램 관리 →<\/ProductLink>/u, 'a back link to the one event list sits in the header');
   assert.match(workspace, /pageId="draws"/u, 'the page keeps its id for audits');
   assert.match(workspace, /get\("new"\) !== "program"/u, '/draws?new=program opens the existing program dialog once');
   assert.match(workspace, /window\.history\.replaceState\(null, "", `\$\{window\.location\.pathname\}\$\{window\.location\.hash\}`\)/u, 'the one-shot query is removed after use');
@@ -163,7 +163,7 @@ test('Reopened 2026-11-24: an empty tool shows a dashed phone and the page\'s on
   assert.equal((workspace.match(/variant=\{heroPrimary \? "secondary" : "primary"\}/gu) || []).length, 3, 'roulette save, the lucky batch button and the no-stages link yield to the hero');
   assert.match(workspace, /const heroPrimary = emptyMode && activeRow\.next !== null;/u);
   // Header (2026-12-01): one ghost link to 참여 이벤트; the 추첨 프로그램 만들기 button and the white 참여 이벤트 button are gone.
-  assert.match(workspace, /<ProductLink variant="ghost"[^>]*>참여 이벤트 관리 →<\/ProductLink>/u);
+  assert.match(workspace, /<ProductLink variant="ghost"[^>]*>참여 프로그램 관리 →<\/ProductLink>/u);
   assert.doesNotMatch(workspace, /<ProductButton[^>]*>추첨 프로그램 만들기<\/ProductButton>/u);
   // The blue "공개 상태로 전환한 무대만…" line is gone; the same hand-off is a quiet line beside the empty phone.
   assert.doesNotMatch(workspace, /공개 상태로 전환한 무대만|stagePrerequisiteActions/u);
@@ -172,7 +172,7 @@ test('Reopened 2026-11-24: an empty tool shows a dashed phone and the page\'s on
   assert.doesNotMatch(workspace, /공개한 추첨 무대만 여기서 실행할 수 있어요|참여 이벤트에서 추첨 무대를 만들고 공개하세요/u);
   // The empty state is true only when every stage card is still an empty tool; with any card that has content it is omitted.
   assert.match(workspace, /const noStages = canWriteDraws && state\.drawEnabled && !state\.drawPrograms\.length && !state\.drawModules\.length && rows\.every\(\(row\) => row\.empty\);/u);
-  assert.match(workspace, /<div className=\{styles\.noStages\}>[\s\S]*아직 공개한 추첨 무대가 없어요[\s\S]*참여 이벤트에서 만들기<\/ProductLink>/u);
+  assert.match(workspace, /<div className=\{styles\.noStages\}>[\s\S]*아직 공개한 추첨 무대가 없어요[\s\S]*참여 프로그램에서 만들기<\/ProductLink>/u);
   // Only an EMPTY card is status-only (its detail carries the orange step); a card with a live next step keeps that button for field speed.
   assert.match(workspace, /\{row\.next && !row\.empty \? <ProductButton type="button" variant="secondary" className=\{styles\.pickNext\}/u, 'an empty tool\'s card has no button of its own; cards with content keep theirs');
   assert.doesNotMatch(workspace, /<StatusPill[^>]*className=\{styles\.stageStatus\}>\{activeRow\.pill\.label\}/u, 'the empty detail does not repeat the card pill');

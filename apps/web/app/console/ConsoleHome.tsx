@@ -223,7 +223,7 @@ function EventHero({ event, clientName, todayKey }: { event: ConsoleEvent; clien
           </ProductLink>
         ) : <span />}
         <ProductLink className={styles.liveLink} href={`/console/events/${encodeURIComponent(event.id)}`}>
-          운영 현황 열기
+          개요 열기
           <ArrowRightIcon />
         </ProductLink>
       </div>
@@ -815,7 +815,7 @@ export default function ConsoleHome() {
             </div>
             <div className={styles.liveActions}>
               <ProductLink className={styles.liveLink} href={`/console/events/${encodeURIComponent(live.id)}`}>
-                운영 현황 열기
+                개요 열기
                 <ArrowRightIcon />
               </ProductLink>
               {live.pending > 0 ? (

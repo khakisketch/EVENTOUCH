@@ -48,7 +48,7 @@ test('web-console-programs-gates-on-the-same-management-membership', () => {
   const workspace = read('app/console/events/[id]/programs/ProgramsWorkspace.tsx');
   assert.match(workspace, /canManage/);
   assert.match(workspace, /memberships\.some/);
-  assert.match(workspace, /참여 이벤트를 관리할 운영 권한이 없습니다/);
+  assert.match(workspace, /참여 프로그램을 관리할 운영 권한이 없습니다/);
   const page = read('app/console/events/[id]/programs/page.tsx');
   assert.match(page, /ProgramsWorkspace/);
 });
@@ -113,28 +113,25 @@ test('web-console-shell-links-programs-between-operations-and-settings', () => {
   const shell = read('app/console/ConsoleShell.tsx');
   // The rail renders the hub order with registry labels and hrefs, not
   // literal duplicate routes; badges and feature gates stay in the shell.
-  assert.match(shell, /EVENT_HUBS\.map\(\(hub\)/);
+  assert.match(shell, /EVENT_RAIL_PAGE_IDS\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
   // Reopened 2026-11-21 (참가자 화면 허브): the rail label comes from railLabel(), which returns the page label except for the merged 참가자 화면 item.
   assert.match(shell, /railLabel\(pageId\)/);
   assert.match(shell, /consolePageHref\(pageId, eventId/);
   assert.match(shell, /nav-badge/);
   assert.match(shell, /eventFeatures\.includes\("reward"\)/);
   const navigation = read('app/console/console-navigation.ts');
-  assert.match(navigation, /programs: \{ label: "참여 이벤트"/);
+  assert.match(navigation, /programs: \{ label: "참여 프로그램"/);
   assert.match(navigation, /return `\$\{base\}\/programs`/);
   // Hub order is the operator's setup-to-live sequence: preparation (settings
   // through programs) before the onsite hub that holds operations.
   // Reopened 2026-11-26: 출입 관리 moved from 행사 준비 to the 당일 group, before 현장 모드.
-  // Reopened 2026-12-01 (메뉴 구조 1단계): 행사 안내 -> 참여 이벤트 -> 참가자 화면; 행사 설정 is pinned below the groups.
-  assert.match(navigation, /pageIds: \["content", "programs", "attendeePage"\]/);
+  // Reopened 2026-12-01 (메뉴 8개): one flat list, 행사 페이지 -> 참여 프로그램 -> 현장 관리 -> 결과 보고서; 행사 설정 is pinned below it.
+  assert.match(navigation, /"overview", "participants", "messages", "content", "programs", "operations", "reports",/);
   assert.match(navigation, /EVENT_PINNED_PAGE_IDS: readonly ConsolePageId\[\] = \["settings"\]/);
   assert.match(shell, /EVENT_PINNED_PAGE_IDS\.filter/, 'the shell renders the pinned row');
-  assert.match(navigation, /pageIds: \["operations", "draws", "live"\]/);
-  const hubsBlock = navigation.slice(navigation.indexOf('EVENT_HUBS'));
-  const prepareAt = hubsBlock.indexOf('"prepare"');
-  const onsiteAt = hubsBlock.indexOf('"onsite"');
-  // Reopened 2026-11-20: preparation comes before the day-of group.
-  assert.ok(prepareAt >= 0 && onsiteAt >= 0 && prepareAt < onsiteAt);
+  // Preparation (행사 페이지, 참여 프로그램) comes before the day-of item (현장 관리).
+  const railList = navigation.slice(navigation.indexOf('EVENT_RAIL_PAGE_IDS'));
+  assert.ok(railList.indexOf('"programs"') >= 0 && railList.indexOf('"programs"') < railList.indexOf('"operations"'));
 });
 
 test('web-engage-reads-the-public-projection-and-reuses-the-ticket-key', () => {

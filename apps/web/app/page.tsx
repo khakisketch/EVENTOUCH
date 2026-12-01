@@ -126,7 +126,7 @@ export default function Home() {
                   <i />
                   <i />
                   <i />
-                  <span>운영 현황</span>
+                  <span>개요</span>
                 </div>
                 <ProductPreview variant="live" />
               </section>

@@ -27,6 +27,8 @@ type ConsolePageHeaderProps = {
   actions?: ReactNode;
   /** One small state control that sits right beside the title (e.g. the 참가자 화면 publish chip). */
   titleAddon?: ReactNode;
+  /** A small view switch drawn in the title row after the title (and chip), instead of a row of its own below the header. */
+  titleSwitch?: ReactNode;
   /**
    * Wide screens: the rail already names this page and the event, so the visible title and date line are
    * hidden (the h1 stays for assistive tech). Badges and actions stay as one slim row; a header with none
@@ -62,6 +64,7 @@ export default function ConsolePageHeader({
   badges,
   actions,
   titleAddon,
+  titleSwitch,
   railNamed,
   className,
 }: ConsolePageHeaderProps) {
@@ -76,10 +79,11 @@ export default function ConsolePageHeader({
           </Link>
         ) : null}
         <div className={styles.pageTitleRow}>
-          {titleAddon ? (
+          {titleAddon || titleSwitch ? (
             <div className={styles.pageTitleGroup}>
               <Heading level={1}>{title}</Heading>
               {titleAddon}
+              {titleSwitch}
             </div>
           ) : <Heading level={1}>{title}</Heading>}
           {actions ? <div className={styles.pageActions}>{actions}</div> : null}

@@ -410,11 +410,13 @@ test("the guests' screen offers full screen to the operator only, outside the co
   assert.match(css, /\.toggle\[data-hidden="true"\] \{ opacity: 0; pointer-events: none; \}/u, "hidden while the mouse rests");
 });
 
-test("approving a photo hands off to 현장 모드, because approval alone does not change the venue screen", () => {
+test("approving a photo offers 대형 화면에 띄우기 in place, because approval alone does not change the venue screen", () => {
+  // 2026-12-01: 현장 모드 is parked; the programs screen sends the same display.set itself.
   const programs = fs.readFileSync(path.join(WEB, "app", "console", "events", "[id]", "programs", "ProgramsWorkspace.tsx"), "utf8");
   assert.match(programs, /setNotice\(status === "APPROVED" \? PHOTO_APPROVED_NOTICE : /u);
-  assert.match(programs, /notice === PHOTO_APPROVED_NOTICE && state\.kind === "ready" && state\.features\.includes\("screen"\)/u);
-  assert.match(programs, /href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/live`\}>현장 모드에서 화면에 띄우기</u);
+  assert.match(programs, /notice === PHOTO_APPROVED_NOTICE && photoScreenAction && !photoScreenAction\.onAir/u);
+  assert.match(programs, /onClick=\{\(\) => photoScreenAction\.onToggle\(true\)\}>대형 화면에 띄우기<\/ProductButton>/u);
+  assert.doesNotMatch(programs, /현장 모드에서 화면에 띄우기/u);
 });
 
 test('the live stage names what the screen really shows and keeps focus when a guard fires', () => {

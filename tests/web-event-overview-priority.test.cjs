@@ -86,7 +86,9 @@ test('approved overview design stays locked', () => {
   for (const marker of ['styles.checkTime', 'styles.checkLine', '<ConsoleAvatar', '<StatusPill', '<ListRow']) assert.ok(source.includes(marker), marker);
   // Exactly one primary on live: the hero owns it, so the queue never adds another.
   // Reopened 2026-11-20: while live, the one orange action opens 현장 모드; before that it opens 출입 관리.
-  assert.match(source, /<Link variant=\{live \? "primary" : "ghost"\} href=\{live \? `\$\{base\}\/live` : `\$\{base\}\/operations`\}>/u);
+  // Reopened 2026-12-01 (MVP 운영 단순화): the overview no longer links to 현장 모드; the one field link is 현장 관리.
+  assert.match(source, /<Link variant=\{live \? "primary" : "ghost"\} href=\{`\$\{base\}\/operations`\}>현장 관리 열기<\/Link>/u);
+  assert.doesNotMatch(source, /\/live`|현장 모드 열기/u, 'the overview has no link to 현장 모드');
   assert.match(queue, /variant=\{index === 0 && !liveOverview \? "primary" : "ghost"\}/u);
   // Reopened 2026-11-27: each readiness row is one link (whole row), the destination name sits muted at the end.
   assert.match(source, /href=\{item\.href\}\s*data-state=\{item\.state\}/u);

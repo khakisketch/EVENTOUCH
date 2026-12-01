@@ -1510,7 +1510,10 @@
 
 @media (min-width: 1024px) {
   .fieldApp.consoleDesk[data-wide="true"] { --fld-name: 4.5rem; --fld-verdict: 2rem; grid-template-columns: minmax(0, 1fr) 280px; }
-  .consoleDesk[data-wide="true"] > .fieldStage { grid-column: 1; min-height: max(420px, calc(100svh - 260px)); }
+  /* 260px of chrome above and below the stage + the 현장 관리 switch (about 52px, 2026-12-01 메뉴 8개). */
+  .consoleDesk[data-wide="true"] > .fieldStage { grid-column: 1; min-height: max(420px, calc(100svh - 312px)); }
+  /* Without the switch (경품 off) the row above is empty and takes no room: give the 52px back. */
+  [data-switch-row]:empty + .consoleDesk[data-wide="true"] > .fieldStage { min-height: max(420px, calc(100svh - 260px)); }
   .consoleDesk[data-wide="true"] > .consoleSide { grid-column: 2; }
 }
 

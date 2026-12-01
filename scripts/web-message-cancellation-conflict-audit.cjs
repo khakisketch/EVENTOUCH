@@ -75,7 +75,7 @@ const { messageStep, openRecipientList, openMessageMore } = require('./ui-journe
     const reviewLink = reviewPage.getByRole('link', { name: '참가자 명단에서 확인', exact: true });
     await reviewLink.focus();
     await reviewPage.keyboard.press('Enter');
-    await reviewPage.getByRole('heading', { name: '참가자 명단', exact: true }).waitFor();
+    await reviewPage.getByRole('heading', { level: 1, name: '참가자', exact: true }).waitFor();
     await reviewPage.getByText(conflict.name, { exact: true }).first().waitFor();
     await reviewPage.getByText('취소 상태 확인 필요', { exact: true }).first().waitFor();
     await messageStep(page, 2);

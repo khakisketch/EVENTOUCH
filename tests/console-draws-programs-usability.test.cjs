@@ -106,6 +106,7 @@ test("draw surface stays stable and programs add response grading and question-e
     "vote.tally",
   ]);
   assert.deepEqual(commandsOf(programs), [
+    "display.set",
     "draw.publish",
     "draw.run",
     "module.reveal",

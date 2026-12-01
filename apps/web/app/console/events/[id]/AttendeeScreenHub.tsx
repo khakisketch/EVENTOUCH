@@ -3,10 +3,12 @@
 /*
  * 참가자 화면 게시 상태 (2026-11-21 C안 허브, 2026-12-01 게시 상태 합치기 A안, 2026-12-01 메뉴 구조 1단계).
  *
- * The three screens attendees' phones are made of are ordinary rail pages: 행사 안내
- * (/content: 일정 · 장소 · 공지), 참여 이벤트 (/programs) and 참가자 화면 (/page: the design
- * editor). The tab row that used to join them is gone; each screen keeps its own route,
- * layout, preview, editing, save and publish behaviour.
+ * The three screens attendees' phones are made of keep their own routes: 안내 내용
+ * (/content: 일정 · 장소 · 공지), 참여 프로그램 (/programs, its own rail item) and 화면 디자인
+ * (/page: the design editor). Since 2026-12-01 (메뉴 8개) 안내 내용 and 화면 디자인 share the one
+ * rail item 행사 페이지 and a two-way switch (console-ui/ConsoleViewSwitch.tsx); each screen keeps
+ * its own layout, preview, editing, save and publish behaviour. The chip is the one publish
+ * state: only one of the two screens is open at a time, so exactly one chip is on screen.
  *
  * Publish state is said once (2026-12-01, owner picked option A of
  * design-review/structure-pass-20261201.html): one chip beside the page title
@@ -32,9 +34,9 @@ import { consolePageHref, type ConsolePageId } from "../../console-navigation";
 import styles from "./attendee-screen-hub.module.css";
 
 const TABS: ReadonlyArray<{ tab: ScreenTab; label: string; pageId: ConsolePageId }> = [
-  { tab: "design", label: "참가자 화면", pageId: "attendeePage" },
-  { tab: "content", label: "행사 안내", pageId: "content" },
-  { tab: "programs", label: "참여 이벤트", pageId: "programs" },
+  { tab: "design", label: "화면 디자인", pageId: "attendeePage" },
+  { tab: "content", label: "안내 내용", pageId: "content" },
+  { tab: "programs", label: "참여 프로그램", pageId: "programs" },
 ];
 
 /**

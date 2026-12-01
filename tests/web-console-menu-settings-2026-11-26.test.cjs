@@ -25,31 +25,27 @@ test('the missing-contact warning shows in every verification mode and says who 
   assert.doesNotMatch(settings.slice(publishAt - 900, publishAt), /recoveryContact|isRecoveryBlocked/u, 'opening intake is not gated');
 });
 
-test('출입 관리 sits in the 당일 group, before 추첨·투표 and 현장 모드', () => {
-  const pages = Object.fromEntries(navigation.EVENT_HUBS.map((hub) => [hub.id, [...hub.pageIds]]));
-  // Reopened 2026-12-01: 행사 준비 works in order 행사 안내 -> 참여 이벤트 -> 참가자 화면; 행사 설정 is pinned below the groups.
-  assert.deepEqual(pages.prepare, ['content', 'programs', 'attendeePage']);
+test('현장 관리 is a flat rail item; 추첨·투표 and 경품 지급 are screens under their parents', () => {
+  // Reopened 2026-12-01 (MVP 운영 단순화): no groups; 추첨·투표 lights 참여 프로그램, 경품 지급 lights 현장 관리.
+  assert.deepEqual([...navigation.EVENT_RAIL_PAGE_IDS], ['overview', 'participants', 'messages', 'content', 'programs', 'operations', 'reports']);
   assert.deepEqual([...navigation.EVENT_PINNED_PAGE_IDS], ['settings']);
-  assert.equal(navigation.consoleHubForPage('settings'), undefined, '행사 설정 belongs to no group');
-  assert.deepEqual(pages.onsite, ['operations', 'draws', 'live']);
-  assert.equal(navigation.consoleHubForPage('operations').label, '당일');
-  // Reopened 2026-12-01: 추첨·투표 runs stages on the day, so it has its own rail item and lights itself.
-  assert.equal(navigation.consoleHubForPage('draws').label, '당일');
-  assert.equal(navigation.railPageFor('draws'), 'draws');
-  assert.ok(!navigation.RAIL_HIDDEN_PAGE_IDS.includes('draws'));
-  assert.equal(navigation.railPageFor('programs'), 'programs', 'each preparation page lights its own rail item');
-  assert.equal(navigation.railPageFor('content'), 'content');
+  assert.equal(navigation.railPageFor('draws'), 'programs');
+  assert.equal(navigation.railPageFor('rewards'), 'operations');
+  assert.ok(navigation.RAIL_HIDDEN_PAGE_IDS.includes('draws') && navigation.RAIL_HIDDEN_PAGE_IDS.includes('rewards'));
+  assert.equal(navigation.railPageFor('programs'), 'programs');
+  assert.equal(navigation.railPageFor('operations'), 'operations');
 });
 
-test('menu search leads to 기간 분석 although it has no rail item', () => {
+test('menu search leads to 기간 분석 and 현장 사진 although they have no rail item', () => {
   const search = (query) => navigation.eventMenuShortcuts('reports', 'demo event', query).map(({ label, href }) => [label, href]);
   const expected = [['기간 분석', '/console/events/demo%20event/analysis']];
   assert.deepEqual(search('기간 분석'), expected);
   assert.deepEqual(search('통계'), expected);
+  assert.deepEqual(search('현장 사진'), [['현장 사진', '/console/events/demo%20event/photos']]);
   assert.deepEqual(search(''), []);
   assert.deepEqual(search('없는 메뉴 예시'), []);
   assert.deepEqual(navigation.eventMenuShortcuts('reports', undefined, '기간 분석'), []);
-  assert.ok(navigation.EVENT_HUBS.find((hub) => hub.id === 'results').pageIds.includes('reports'), 'the shell asks the reports row for shortcuts');
+  assert.ok(navigation.EVENT_RAIL_PAGE_IDS.includes('reports'), 'the shell asks the reports row for shortcuts');
 });
 
 test('links and titles that name a console destination use its menu name', () => {
@@ -63,18 +59,18 @@ test('links and titles that name a console destination use its menu name', () =>
   const programs = read('events/[id]/programs/ProgramsWorkspace.tsx');
   // Reopened 2026-12-01: the list's bottom link is gone; each draw-type row links to its day-of stage instead.
   assert.doesNotMatch(programs, />추첨·투표 \(무대 운영·룰렛\)<\/ProductLink>/u);
-  assert.match(read('events/[id]/programs/DrawEventRow.tsx'), />당일 무대 열기 →<\/ProductLink>/u);
+  assert.match(read('events/[id]/programs/DrawEventRow.tsx'), />\{RUN_LABEL\[event\.kind\]\} →<\/ProductLink>/u);
   assert.match(programs, />추첨·투표<\/ProductLink> 화면에서 관리합니다\./u);
-  // 참여 진행 moved to 현장 모드; the way back goes there under its menu name.
-  assert.match(programs, /label: fromOverview \? "운영 현황으로" : "현장 모드로"/u);
-  assert.match(programs, /: `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/live` \};/u);
+  // 2026-12-01: 현장 모드 is parked, so a handoff without a named origin returns to the overview.
+  assert.match(programs, /label: "개요로", href: `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}` \};/u);
+  assert.doesNotMatch(programs, /\/live`/u, 'the programs screen no longer links to 현장 모드');
   assert.doesNotMatch(programs, /참여 진행으로/u);
   const close = read('events/[id]/reports/EventCloseFlow.tsx');
-  assert.match(close, /label: "참여 이벤트 닫기"/u);
-  assert.match(close, />참여 이벤트에서 닫기<\/ProductLink>/u);
+  assert.match(close, /label: "참여 프로그램 닫기"/u);
+  assert.match(close, />참여 프로그램에서 닫기<\/ProductLink>/u);
   assert.match(close, />참가자 명단에서 승인 처리하기<\/ProductLink>/u);
   assert.match(read('events/[id]/reports/ReportsWorkspace.tsx'), /참가자 명단에서 승인 처리하기/u);
-  assert.match(read('console-event-close.ts'), /참여 이벤트에서 닫으세요/u);
+  assert.match(read('console-event-close.ts'), /참여 프로그램에서 닫으세요/u);
   assert.match(read('events/[id]/rewards/RewardsWorkspace.tsx'), /추첨·투표에서 수령자 지정/u);
   assert.match(read('events/[id]/participants/ParticipantList.tsx'), /경품 지급에서 지급 처리하세요/u);
   const wizard = read('events/[id]/participants/import/ImportWizard.tsx');

@@ -4,6 +4,7 @@ import ProductButton from "../../ui/ProductButton";
 
 import { useEffect, useRef, useState } from "react";
 import styles from "./console-ui.module.css";
+import switchStyles from "./console-view-switch.module.css";
 
 /** Client navigation can change a fragment without firing the browser hashchange event. */
 export function requestConsoleTask(id: string, focus = false) {
@@ -24,6 +25,11 @@ type ConsoleSectionNavProps = {
   items: readonly ConsoleSectionNavItem[];
   /** Persistent panels: switching never unmounts a form or pending request. */
   mode?: "anchors" | "tabs";
+  /**
+   * Tabs mode only: draw the tabs as the in-page segments of a ConsoleViewSwitch (결과 보고서 행사 마감·보고서)
+   * instead of the underlined tab row. Same tablist behavior; the caller places it inside the switch.
+   */
+  variant?: "switch";
   initialId?: string;
   label?: string;
   /**
@@ -53,8 +59,8 @@ type ConsoleSectionNavProps = {
  * next Tab continues inside it instead of back at the top of the page. The
  * fragment still changes, so a section can be copied and reopened.
  */
-export default function ConsoleSectionNav({ items, label, activeId, onNavigate, mode = "anchors", initialId }: ConsoleSectionNavProps) {
-  const navRef = useRef<HTMLElement>(null);
+export default function ConsoleSectionNav({ items, label, activeId, onNavigate, mode = "anchors", variant, initialId }: ConsoleSectionNavProps) {
+  const navRef = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(initialId ?? items[0]?.id);
   const navigateRef = useRef(onNavigate);
   navigateRef.current = onNavigate;
@@ -163,26 +169,36 @@ export default function ConsoleSectionNav({ items, label, activeId, onNavigate, 
       else result.push({ label: item.group!, items: [item] });
       return result;
     }, []) : [];
+    const tabProps = (item: ConsoleSectionNavItem, index: number) => ({
+      type: "button" as const, role: "tab", id: `${item.id}-tab`,
+      "aria-controls": `${item.id}-panel`, "aria-selected": selected === item.id,
+      tabIndex: selected === item.id ? 0 : -1,
+      onKeyDown: (event: React.KeyboardEvent) => {
+        const forward = event.key === "ArrowRight" || (grouped && verticalTabs && event.key === "ArrowDown");
+        const backward = event.key === "ArrowLeft" || (grouped && verticalTabs && event.key === "ArrowUp");
+        const next = forward ? (index + 1) % items.length : backward ? (index + items.length - 1) % items.length : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : -1;
+        if (next < 0) return;
+        event.preventDefault();
+        document.getElementById(`${items[next].id}-tab`)?.focus();
+        document.getElementById(`${items[next].id}-tab`)?.click();
+      },
+      onClick: () => {
+        activateRef.current(item.id);
+        navigateRef.current?.(item.id);
+        history.replaceState(history.state, "", `#${item.fragment ?? item.id}`);
+      },
+    });
     const renderTab = (item: ConsoleSectionNavItem, index: number, groupId?: string) => (
-      <ProductButton type="button" key={item.id} role="tab" id={`${item.id}-tab`}
-        className={styles.sectionNavLink} aria-controls={`${item.id}-panel`} aria-selected={selected === item.id} aria-describedby={groupId}
-        tabIndex={selected === item.id ? 0 : -1}
-        onKeyDown={(event) => {
-          const forward = event.key === "ArrowRight" || (grouped && verticalTabs && event.key === "ArrowDown");
-          const backward = event.key === "ArrowLeft" || (grouped && verticalTabs && event.key === "ArrowUp");
-          const next = forward ? (index + 1) % items.length : backward ? (index + items.length - 1) % items.length : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : -1;
-          if (next < 0) return;
-          event.preventDefault();
-          document.getElementById(`${items[next].id}-tab`)?.focus();
-          document.getElementById(`${items[next].id}-tab`)?.click();
-        }}
-        onClick={() => {
-          activateRef.current(item.id);
-          navigateRef.current?.(item.id);
-          history.replaceState(history.state, "", `#${item.fragment ?? item.id}`);
-        }}>{item.label}</ProductButton>
+      <ProductButton key={item.id} {...tabProps(item, index)} variant="secondary" className={styles.sectionNavLink} aria-describedby={groupId}>{item.label}</ProductButton>
     );
-    return <nav ref={navRef} className={styles.sectionNav} aria-label={label ?? "작업 선택"}>
+    if (variant === "switch") {
+      return <div ref={navRef} className={switchStyles.tabs} role="tablist" aria-label={label ?? "작업 선택"}>
+        {items.map((item, index) => (
+          <button key={item.id} {...tabProps(item, index)} className={switchStyles.segment} data-selected={selected === item.id ? "true" : undefined}>{item.label}</button>
+        ))}
+      </div>;
+    }
+    return <nav ref={navRef as React.RefObject<HTMLElement>} className={styles.sectionNav} aria-label={label ?? "작업 선택"}>
       <div className={`${styles.sectionNavList}${grouped ? ` ${styles.groupedTaskList}` : ""}`} role="tablist" aria-label={label ?? "작업 선택"} aria-orientation={grouped ? (verticalTabs ? "vertical" : "horizontal") : undefined}>
         {grouped ? groups.map((group) => {
           const groupId = `${group.items[0].id}-group`;

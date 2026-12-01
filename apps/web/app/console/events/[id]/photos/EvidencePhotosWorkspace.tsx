@@ -8,6 +8,7 @@ import ProductLink from "../../../../ui/ProductLink";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import ConsolePage from "../../../console-ui/ConsolePage";
+import { ReportViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
@@ -701,7 +702,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="photos" eventId={eventId}>
+      <ConsolePage pageId="photos" afterHeader={<ReportViewSwitch eventId={eventId} current="photos" />} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="cards" message="현장 사진 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
@@ -709,7 +710,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
 
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="photos" eventId={eventId}>
+      <ConsolePage pageId="photos" afterHeader={<ReportViewSwitch eventId={eventId} current="photos" />} eventId={eventId}>
         <ConsoleStatePanel
           kind="failed"
           message={state.message}
@@ -726,12 +727,12 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
   // archived stage and the missing grant).
   if (!(state.role === "AGENCY" || state.memberships.some((membership) => membership.accountId === state.userId && membership.eventId === eventId))) {
     return (
-      <ConsolePage pageId="photos" eventId={eventId}>
+      <ConsolePage pageId="photos" afterHeader={<ReportViewSwitch eventId={eventId} current="photos" />} eventId={eventId}>
         <ConsoleStatePanel
           kind="failed"
           message="현장 사진은 조직 소유자 또는 이 행사의 조직 구성원만 관리할 수 있습니다."
           reason="forbidden"
-          actions={<ProductLink variant="secondary" href={`/console/events/${encodeURIComponent(eventId)}`}>운영 현황으로</ProductLink>}
+          actions={<ProductLink variant="secondary" href={`/console/events/${encodeURIComponent(eventId)}`}>개요로</ProductLink>}
         />
       </ConsolePage>
     );
@@ -777,6 +778,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
   return (
     <ConsolePage
       pageId="photos"
+      afterHeader={<ReportViewSwitch eventId={eventId} current="photos" />}
       eventId={eventId}
       eventName={state.eventName}
       meta={state.eventMeta}

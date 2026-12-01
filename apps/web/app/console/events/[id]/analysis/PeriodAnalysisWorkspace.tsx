@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsolePage from "../../../console-ui/ConsolePage";
+import { ReportViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
@@ -169,14 +170,14 @@ export default function PeriodAnalysisWorkspace({ eventId }: { eventId: string }
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="analysis" eventId={eventId} eventName="">
+      <ConsolePage pageId="analysis" afterHeader={<ReportViewSwitch eventId={eventId} current="analysis" />} eventId={eventId} eventName="">
         <ConsoleStatePanel kind="loading" shape="overview" message="기간 분석을 불러오는 중입니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="analysis" eventId={eventId} eventName="">
+      <ConsolePage pageId="analysis" afterHeader={<ReportViewSwitch eventId={eventId} current="analysis" />} eventId={eventId} eventName="">
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={refresh} />
       </ConsolePage>
     );
@@ -196,7 +197,7 @@ export default function PeriodAnalysisWorkspace({ eventId }: { eventId: string }
   }
 
   return (
-    <ConsolePage pageId="analysis" eventId={eventId} eventName={data.eventName} meta={data.meta}
+    <ConsolePage pageId="analysis" afterHeader={<ReportViewSwitch eventId={eventId} current="analysis" />} eventId={eventId} eventName={data.eventName} meta={data.meta}
       headerActions={data.canManage ? (
         <span className={`${styles.updated} console-header-inline`}>
           <time dateTime={data.updatedAt}><span className={styles.updatedLabel}>조회 </span>{UPDATED_FORMAT.format(new Date(data.updatedAt))}</time>

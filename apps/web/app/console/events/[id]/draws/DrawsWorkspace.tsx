@@ -1688,7 +1688,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
       eventName={state.eventName}
       meta={state.eventMeta}
       headerActions={
-        <ProductLink variant="ghost" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>참여 이벤트 관리 →</ProductLink>
+        <ProductLink variant="ghost" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>참여 프로그램 관리 →</ProductLink>
       }
       feedback={
         <>
@@ -2063,8 +2063,8 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                   {moduleNeedsPublishing ? (
                   <p className={styles.stagePrerequisite} id={`stage-module-prerequisite-${program.id}`}>
                     {!linkedModule
-                      ? <>연결된 추첨용 무대 프로그램이 없습니다. <ProductLink href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>참여 이벤트에서 추첨 무대를 만들고 연결하세요.</ProductLink></>
-                      : <>연결된 무대 프로그램이 비공개입니다. 기존 결과는 자동 공개되지 않습니다. <ProductLink href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>참여 이벤트에서 해당 무대의 운영을 시작해 공개하세요.</ProductLink></>}
+                      ? <>연결된 추첨용 무대 프로그램이 없습니다. <ProductLink href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>참여 프로그램에서 추첨 무대를 만들고 연결하세요.</ProductLink></>
+                      : <>연결된 무대 프로그램이 비공개입니다. 기존 결과는 자동 공개되지 않습니다. <ProductLink href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>참여 프로그램에서 해당 무대의 운영을 시작해 공개하세요.</ProductLink></>}
                   </p>
                   ) : null}
                   </>
@@ -2384,7 +2384,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
         const drawHint = canWriteDraws && !state.drawPrograms.length && state.drawModules.length > 0 && !state.drawModules.some((module) => module.published) ? (
           <div className={styles.drawHint}>
             <p>무대 터치 실행에는 공개된 추첨 무대가 필요합니다. 기존 비공개 결과는 자동 공개하지 않습니다.</p>
-            <ProductLink href={programsHref}>참여 이벤트에서 무대 운영을 시작해 공개하세요.</ProductLink>
+            <ProductLink href={programsHref}>참여 프로그램에서 무대 운영을 시작해 공개하세요.</ProductLink>
           </div>
         ) : null;
         const emptyCopy = kind === "vote" ? "팀을 등록하면 객석 폰에 투표 후보로 나타납니다. 첫 투표가 들어오면 선택 수와 팀 구성이 잠겨요."
@@ -2455,9 +2455,9 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
               <div className={styles.noStages}>
                 <div>
                   <b>아직 공개한 추첨 무대가 없어요</b>
-                  <p>추첨·투표는 참여 이벤트에서 만들고 공개하면 여기 나타납니다.</p>
+                  <p>추첨·투표는 참여 프로그램에서 만들고 공개하면 여기 나타납니다.</p>
                 </div>
-                <ProductLink variant={heroPrimary ? "secondary" : "primary"} href={programsHref}>참여 이벤트에서 만들기</ProductLink>
+                <ProductLink variant={heroPrimary ? "secondary" : "primary"} href={programsHref}>참여 프로그램에서 만들기</ProductLink>
               </div>
             ) : null}
 

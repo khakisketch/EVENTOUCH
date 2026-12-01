@@ -981,9 +981,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   }
 
   const fieldOperationsLink = (
-    <Link variant={live ? "primary" : "ghost"} href={live ? `${base}/live` : `${base}/operations`}>
-      {live ? "현장 모드 열기" : "출입 관리 열기"}
-    </Link>
+    <Link variant={live ? "primary" : "ghost"} href={`${base}/operations`}>현장 관리 열기</Link>
   );
 
   // 경품 대기만 있을 때는 호박색 한 줄("지금 할 일 N · 경품 지급 대기 M건 · 경품 지급 →").
@@ -1018,7 +1016,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       label: "현장 준비",
       state: !liveBlocked ? "done" : currentStage === "READY" ? "todo" : "optional",
       text: liveBlocked ? "가동 중인 입장 데스크가 없습니다" : `입장 데스크 ${overview.openEntryDeskCount}개 가동`,
-      action: "출입 관리 확인",
+      action: "현장 관리 확인",
       href: `${base}/operations`,
     },
     {
@@ -1216,7 +1214,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     <ConsolePage pageId="overview" eventId={eventId} eventName={overview.name || "이름 없는 행사"}
       meta={eventMeta} badges={stageBadges} headerActions={headerActions}
       feedback={(overview.participantsAvailable && overview.cancellationReview > 0) || !overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable ? <>
-        {overview.canManageEvent && (!overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable) ? <ConsoleFeedback kind="warning">{[!overview.participantsAvailable ? "참가자" : "", !overview.checksAvailable ? "출입 기록" : "", !overview.modulesAvailable ? "참여 이벤트" : ""].filter(Boolean).join(" · ")} 자료를 확인할 수 없어 일부 현황을 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
+        {overview.canManageEvent && (!overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable) ? <ConsoleFeedback kind="warning">{[!overview.participantsAvailable ? "참가자" : "", !overview.checksAvailable ? "출입 기록" : "", !overview.modulesAvailable ? "참여 프로그램" : ""].filter(Boolean).join(" · ")} 자료를 확인할 수 없어 일부 현황을 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
         {overview.participantsAvailable && overview.cancellationReview > 0 ? <ConsoleFeedback kind="warning">취소 기록과 신청 상태가 다른 {overview.cancellationReview}명이 등록 집계에 포함돼 있습니다. 참가 여부를 확인해야 하며 승인 상태·입장 집계에도 반영될 수 있습니다. {finished ? "종료 이후에는 참가자 상태를 변경할 수 없습니다. " : ""}<Link href={`${base}/participants?ticket=review`}>티켓 확인 필요 명단 보기</Link></ConsoleFeedback> : null}
       </> : undefined}>
       <div className={overview.canManageEvent ? [styles.overviewCanvas, styles.cardDeck, boardStage ? board.boardLayout : "", currentStage === "LIVE" ? styles.liveOverview : "", currentStage === "ARCHIVED" ? styles.overviewArchived : ""].filter(Boolean).join(" ") : styles.overviewSingle} data-stage={preparing ? "prep" : live ? "live" : "done"}>
@@ -1401,7 +1399,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           {refreshing ? <p className={styles.refreshStatus} role="status">최신 운영 현황을 불러오고 있습니다.</p> : null}
           <p className={styles.recentCompactEmpty}>
             {overview.canManageEvent
-              ? "아직 출입 기록이 없습니다. 출입 관리에서 입장을 받으면 여기에 표시됩니다."
+              ? "아직 출입 기록이 없습니다. 현장 관리에서 입장을 받으면 여기에 표시됩니다."
               : "배정된 데스크에 아직 출입 기록이 없습니다. 담당 데스크에서 입장 기록이 생기면 여기에 표시됩니다."}
           </p>
         </div>
@@ -1414,7 +1412,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         action={(
           <div className={styles.recentActions}>
             {overview.canManageEvent && overview.checksAvailable ? (
-              <Link variant="ghost" href={`${base}/operations`}>출입 관리</Link>
+              <Link variant="ghost" href={`${base}/operations`}>현장 관리</Link>
             ) : (
               <span className={styles.recentCount}>{overview.checksAvailable ? `${overview.recent.length}건` : "확인 불가"}</span>
             )}
@@ -1450,7 +1448,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         ) : (
           <p className={styles.recentEmptyLine}>
             {overview.canManageEvent
-              ? "아직 출입 기록이 없습니다. 출입 관리에서 입장을 받으면 여기에 표시됩니다."
+              ? "아직 출입 기록이 없습니다. 현장 관리에서 입장을 받으면 여기에 표시됩니다."
               : "아직 출입 기록이 없습니다. 담당 데스크에서 입장 기록이 생기면 여기에 표시됩니다."}
           </p>
         )}

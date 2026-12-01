@@ -18,6 +18,7 @@ import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsolePage from "../../../console-ui/ConsolePage";
+import { OnsiteViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
@@ -1140,14 +1141,14 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="operations" eventId={eventId}>
+      <ConsolePage pageId="operations" afterHeader={<OnsiteViewSwitch eventId={eventId} current="operations" />} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="list" message="현장 운영 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="operations" eventId={eventId}>
+      <ConsolePage pageId="operations" afterHeader={<OnsiteViewSwitch eventId={eventId} current="operations" />} eventId={eventId}>
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
     );
@@ -1422,6 +1423,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
   return (
     <ConsolePage
       pageId="operations"
+      afterHeader={<OnsiteViewSwitch eventId={eventId} current="operations" />}
       eventId={eventId}
       eventName={state.eventName || undefined}
       meta={state.eventMeta}

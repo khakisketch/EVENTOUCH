@@ -22,7 +22,7 @@ test('검토할 항목이 없을 때 상태 줄은 숨지만 포커스를 받으
 test('잘못되거나 찾을 수 없는 handoff도 돌아갈 링크를 남긴다', () => {
   const src = read('programs/ProgramsWorkspace.tsx');
   assert.match(src, /setHandoffReturn\(\{ \.\.\.returnTo, moduleId: null \}\);\s*setHandoffNotice\("요청한 작업을 확인하지 못했습니다\./u);
-  assert.match(src, /if \(at < 0\) \{ setHandoffReturn\(\{ \.\.\.returnTo, moduleId: null \}\); setHandoffNotice\("요청한 참여 이벤트를 찾을 수 없습니다\./u);
+  assert.match(src, /if \(at < 0\) \{ setHandoffReturn\(\{ \.\.\.returnTo, moduleId: null \}\); setHandoffNotice\("요청한 참여 프로그램을 찾을 수 없습니다\./u);
 });
 
 test('사진을 올릴 수 없을 때 형식과 용량 한도를 화면에 직접 말한다', () => {

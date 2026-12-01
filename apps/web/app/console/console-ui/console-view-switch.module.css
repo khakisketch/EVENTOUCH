@@ -1,0 +1,34 @@
+/* ConsoleViewSwitch: the same segmented look as CountTabs (pill track, ink-filled current segment),
+   but each segment is a link to its own screen. Tokens only. */
+.switch { display: flex; min-width: 0; max-width: 100%; }
+.track {
+  display: inline-flex; gap: 2px; min-width: 0; max-width: 100%; padding: 3px;
+  border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface-muted);
+}
+.segment {
+  display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center;
+  min-height: var(--control-min-size); padding: 0 var(--s4); border-radius: var(--r-pill);
+  color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); text-decoration: none;
+  white-space: nowrap; word-break: keep-all; transition: background-color var(--enter), color var(--enter);
+}
+.segment:hover:not([data-selected="true"]) { background: var(--surface-work); color: var(--ink); }
+.segment[data-selected="true"] { background: var(--ink); color: var(--surface-work); }
+.segment:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* The in-page tab segments (결과 보고서 행사 마감·보고서) sit in one tablist inside the same track. */
+.tabs { display: inline-flex; flex: 0 0 auto; gap: 2px; min-width: 0; }
+button.segment { border: 0; background: transparent; font-family: inherit; cursor: pointer; }
+button.segment[data-selected="true"] { background: var(--ink); }
+button.segment:hover:not([data-selected="true"]) { background: var(--surface-work); color: var(--ink); }
+/* compact: the switch rides the page-title row (행사 페이지). Slimmer on wide screens only; phones keep the 44px targets. */
+@media (min-width: 769px) {
+  .switch[data-compact="true"] .segment { min-height: 36px; padding: 0 var(--s3); }
+}
+@media (max-width: 768px) {
+  .switch { width: 100%; }
+  .switch[data-compact="true"] { flex: 1 0 100%; }
+  .track { display: flex; width: 100%; }
+  .tabs { display: flex; flex: 2 1 0; }
+  .segment { flex: 1 1 0; padding-inline: var(--s2); }
+}
+@media print { .switch { display: none; } }
+@media (prefers-reduced-motion: reduce) { .segment { transition: none; } }

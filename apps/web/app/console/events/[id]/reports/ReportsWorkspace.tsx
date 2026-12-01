@@ -9,6 +9,7 @@ import ProductLink from "../../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import { closeHandoffHref, closePrerequisite, eventCloseHref, readCloseSnapshot } from "../../../console-event-close";
 import ConsolePage from "../../../console-ui/ConsolePage";
+import { ReportViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
@@ -67,7 +68,7 @@ type Report = {
 
 const REPORT_SOURCE_LABELS = {
   venue: "행사 장소", participants: "참가자", checks: "입장 기록", responses: "응답",
-  modules: "참여 이벤트", groups: "참가자 그룹", booths: "부스", questions: "질문",
+  modules: "참여 프로그램", groups: "참가자 그룹", booths: "부스", questions: "질문",
   photos: "사진", survey: "설문 응답", draw: "추첨",
 } as const;
 type ReportSource = keyof typeof REPORT_SOURCE_LABELS;
@@ -1158,7 +1159,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       if (report.sections.includes("programs") && programs?.length) {
         const slide = pres.addSlide();
         slideCount += 1;
-        slide.addText("참여 이벤트", { x: 0.5, y: 0.4, w: 9, h: 0.5, fontSize: 22, bold: true, color: "1E2026", fontFace: FONT });
+        slide.addText("참여 프로그램", { x: 0.5, y: 0.4, w: 9, h: 0.5, fontSize: 22, bold: true, color: "1E2026", fontFace: FONT });
         programs.slice(0, 8).forEach((program, index) => {
           const y = 1.2 + index * 0.5;
           slide.addText(
@@ -1228,14 +1229,14 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="reports" eventId={eventId}>
+      <ConsolePage pageId="reports" afterHeader={<ReportViewSwitch eventId={eventId} current="reports" />} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="overview" message="결과 데이터를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="reports" eventId={eventId}>
+      <ConsolePage pageId="reports" afterHeader={<ReportViewSwitch eventId={eventId} current="reports" />} eventId={eventId}>
         {/* Shared panel dispatches eventouch:shell-reload before calling this page's retry. */}
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
@@ -1321,16 +1322,15 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   return (
     <ConsolePage
       pageId="reports"
-      eventId={eventId}
-      eventName={state.eventName}
-      meta={state.eventMeta}
       /* 2026-11-15 redesign: 결과 분석·보고서 내용 are no longer their
          own tab — both render inside the always-visible 보고서 panel
-         (desk + rail), so the shared nav keeps only the two real
-         destinations. A selected report still gets its own address via
+         (desk + rail), so the tabs keep only the two real destinations.
+         Reopened 2026-12-01: those two tabs are the first two segments of the 결과 보고서 switch (one row,
+         no second 보고서). A selected report still gets its own address via
          reportFragment/the #report-<id> hash handled below. */
-      sectionNav={
-          <ConsoleSectionNav mode="tabs" initialId="reports-list"
+      afterHeader={
+        <ReportViewSwitch eventId={eventId} current="reports" tabs={
+          <ConsoleSectionNav mode="tabs" variant="switch" initialId="reports-list"
             label="결과 보고서 구역"
             onNavigate={(id) => {
               if (id === "reports-list" || printStatus !== "preparing") return;
@@ -1342,7 +1342,11 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
               { id: "reports-list", label: "보고서", fragment: detail ? reportFragment(detail.id) : "reports-list" },
             ]}
           />
+        } />
       }
+      eventId={eventId}
+      eventName={state.eventName}
+      meta={state.eventMeta}
       feedback={
         <>
           {failure && !createOpen && (failure.field !== "expectedVersion" || !detail) &&
@@ -1376,7 +1380,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
         onReview={() => { if (closeReportId) { openReport(closeReportId); setReloadTick((tick) => tick + 1); } }}
         refreshing={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} /> : (
         <ConsoleSection headingId="event-close" title="행사 마감" action={<ConsoleRefreshButton label="마감 상태 새로고침" busy={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} />}>
-          <ConsoleFeedback kind="warning">참가자, 접수 또는 참여 이벤트 자료를 확인할 수 없어 마감 상태를 확인할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback>
+          <ConsoleFeedback kind="warning">참가자, 접수 또는 참여 프로그램 자료를 확인할 수 없어 마감 상태를 확인할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback>
         </ConsoleSection>
       )}
       <ConsoleSection
@@ -1524,10 +1528,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     ) : null}
                     {detail.sections.includes("programs") ? (
                       <section>
-                        <h3>참여 이벤트</h3>
-                        {savedPrograms.items === null && savedBooths.items === null ? <p className={styles.reportUnavailable}>저장된 참여 이벤트와 부스 정보를 확인할 수 없습니다.</p> : null}
-                        {savedPrograms.items && savedBooths.items && !savedPrograms.invalid && !savedBooths.invalid && !savedPrograms.items.length && !savedBooths.items.length ? <p className={styles.reportEmpty}>기록된 참여 이벤트와 부스가 없습니다.</p> : null}
-                        {savedPrograms.items === null && savedBooths.items !== null ? <p className={styles.reportUnavailable}>저장된 참여 이벤트 정보를 확인할 수 없습니다.</p> : null}
+                        <h3>참여 프로그램</h3>
+                        {savedPrograms.items === null && savedBooths.items === null ? <p className={styles.reportUnavailable}>저장된 참여 프로그램과 부스 정보를 확인할 수 없습니다.</p> : null}
+                        {savedPrograms.items && savedBooths.items && !savedPrograms.invalid && !savedBooths.invalid && !savedPrograms.items.length && !savedBooths.items.length ? <p className={styles.reportEmpty}>기록된 참여 프로그램과 부스가 없습니다.</p> : null}
+                        {savedPrograms.items === null && savedBooths.items !== null ? <p className={styles.reportUnavailable}>저장된 참여 프로그램 정보를 확인할 수 없습니다.</p> : null}
                         {savedBooths.items === null && savedPrograms.items !== null ? <p className={styles.reportUnavailable}>저장된 부스 정보를 확인할 수 없습니다.</p> : null}
                         {programChart.length ? (
                           <div className={styles.barlist}>
@@ -1550,7 +1554,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                         {(savedBooths.items ?? []).map((booth, index) => (
                           <p key={`booth-${index}`} className={programChart.length ? "sr-only" : undefined}>{text(booth.name) || "이름 확인 불가"} · {snapshotValue(booth.used, "건")}</p>
                         ))}
-                        {savedPrograms.invalid ? <p className={styles.reportUnavailable}>일부 참여 이벤트 정보를 확인할 수 없습니다.</p> : null}
+                        {savedPrograms.invalid ? <p className={styles.reportUnavailable}>일부 참여 프로그램 정보를 확인할 수 없습니다.</p> : null}
                         {savedBooths.invalid ? <p className={styles.reportUnavailable}>일부 부스 정보를 확인할 수 없습니다.</p> : null}
                       </section>
                     ) : null}
@@ -1836,7 +1840,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                   </ConsoleFormActions>
                   <details className={styles.fold}>
                     <summary>PPTX 내보내기 안내</summary>
-                  <p className={styles.exportNote}>PPTX는 저장된 집계 기준(표지의 일시)으로 한 번 채워 내려받습니다. 선택 해제한 항목은 제외되며, 참여 이벤트·만족도는 각 최대 8개, 사진은 최대 6개까지 담기고 불러오지 못한 사진은 건너뜁니다. 꾸미기는 파워포인트·키노트·캔바에서 이어가세요.</p>
+                  <p className={styles.exportNote}>PPTX는 저장된 집계 기준(표지의 일시)으로 한 번 채워 내려받습니다. 선택 해제한 항목은 제외되며, 참여 프로그램·만족도는 각 최대 8개, 사진은 최대 6개까지 담기고 불러오지 못한 사진은 건너뜁니다. 꾸미기는 파워포인트·키노트·캔바에서 이어가세요.</p>
                   </details>
                 </div>
                 <div className={styles.viewGroup}>
@@ -1877,7 +1881,6 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
               <div className={styles.analysisBoxHead}>
                 <h3 className={styles.analysisBoxTitle}>결과 분석</h3>
                 <span className={styles.analysisBoxTools}>
-                  <ProductLink variant="ghost" id="reports-open-analysis" href={`/console/events/${encodeURIComponent(eventId)}/analysis`}>기간 분석</ProductLink>
                   <ConsoleRefreshButton label="결과 분석 새로고침" busy={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} />
                 </span>
               </div>
@@ -1966,7 +1969,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
               </div>
               <div className={styles.subgroup}>
               <h3>프로그램 응답</h3>
-              {!sources.modules || !sources.responses || !sources.questions || !sources.draw ? <p className={styles.help}>참여 이벤트 집계를 확인할 수 없습니다.</p> : state.programs.length ? (
+              {!sources.modules || !sources.responses || !sources.questions || !sources.draw ? <p className={styles.help}>참여 프로그램 집계를 확인할 수 없습니다.</p> : state.programs.length ? (
                 <div className={styles.tableScroll} role="region" tabIndex={0} aria-label="프로그램별 응답 표">
                   <table className={styles.dataTable}>
                     <thead><tr><th scope="col">프로그램</th><th scope="col">종류</th><th scope="col" className={styles.num}>응답</th></tr></thead>

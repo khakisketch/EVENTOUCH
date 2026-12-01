@@ -1,4 +1,4 @@
-// 참여 이벤트 life cycle parts: the four-segment meter on every row, the
+// 참여 프로그램 life cycle parts: the four-segment meter on every row, the
 // five-step header inside an opened event, and the status pill. Everything
 // is drawn from `lib/participation-events.ts`, which derives each segment
 // only from data that exists. Decorative color is never the only signal:

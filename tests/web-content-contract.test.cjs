@@ -98,7 +98,7 @@ test('web-console-content-gates-on-the-same-management-membership', () => {
   assert.match(workspace, /canWriteEvent\(capabilities, "program\.save"\)/);
   assert.match(workspace, /콘텐츠를 관리할 운영 권한이 없습니다/);
   assert.match(workspace, /공지·장소 쓰기 권한이 없습니다/);
-  assert.match(workspace, /프로그램 일정 변경은 참여 이벤트 쓰기 권한이 필요합니다/);
+  assert.match(workspace, /프로그램 일정 변경은 참여 프로그램 쓰기 권한이 필요합니다/);
 });
 
 test('web-console-content-editors-sit-beside-the-phone-and-wire-field-errors', () => {
@@ -135,7 +135,7 @@ test('web-console-shell-groups-content-before-field-programs-and-settings', () =
   // The rail renders the hub order with registry labels and hrefs, not
   // literal duplicate routes: badges, permissions and feature gates stay in
   // the shell while the registry owns destinations.
-  assert.match(shell, /EVENT_HUBS\.map\(\(hub\)/);
+  assert.match(shell, /EVENT_RAIL_PAGE_IDS\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
   // Reopened 2026-11-21 (참가자 화면 허브): the rail label comes from railLabel(), which returns the page label except for the merged 참가자 화면 item.
   assert.match(shell, /railLabel\(pageId\)/);
   assert.match(shell, /consolePageHref\(pageId, eventId/);
@@ -143,11 +143,12 @@ test('web-console-shell-groups-content-before-field-programs-and-settings', () =
   assert.match(shell, /showOperatorNavBadges/);
   assert.match(shell, /canManageEvidencePhotos/);
   const navigation = read('app/console/console-navigation.ts');
-  assert.match(navigation, /content: \{ label: "행사 안내", title: "행사 안내"/);
+  assert.match(navigation, /content: \{ label: "행사 페이지", title: "행사 페이지"/);
   assert.match(navigation, /return `\$\{base\}\/content`/);
   // Preparation hub order: settings opens the setup sequence, content feeds
   // programs, so content sits before programs inside one hub.
   // Reopened 2026-11-26: 출입 관리 moved to the 당일 group.
   // Reopened 2026-12-01: 행사 안내 leads 행사 준비 and has its own rail item; 행사 설정 is pinned below the groups.
-  assert.match(navigation, /pageIds: \["content", "programs", "attendeePage"\]/);
+  // Reopened 2026-12-01 (메뉴 8개): 행사 페이지 (content, with the design screen under it) leads the preparation items.
+  assert.match(navigation, /"overview", "participants", "messages", "content", "programs", "operations", "reports",/);
 });

@@ -5,15 +5,10 @@ import styles from "./product-preview.module.css";
 type Variant = "console" | "live" | "home" | "ticket" | "staff" | "report";
 
 // The console menu as the operator sees it today (console-navigation.ts):
-// four labelled groups, 운영 현황 first. Names here must stay product names.
-const RAIL: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ["운영", ["운영 현황", "참가자 명단", "메시지"]],
-  ["행사 준비", ["참가자 화면", "행사 설정"]],
-  ["당일", ["출입 관리", "현장 모드"]],
-  ["결과", ["결과 보고서"]],
-];
+// one flat list without group labels, 개요 first. Names here must stay product names.
+const RAIL: readonly string[] = ["개요", "참가자", "메시지", "행사 페이지", "현장 관리", "결과 보고서", "행사 설정"];
 
-// 운영 현황: one big entry number, the counts that explain it, then who came in.
+// 개요: one big entry number, the counts that explain it, then who came in.
 const COUNTS: ReadonlyArray<{ label: string; hint: string; value: string; tone?: "warn" }> = [
   { label: "신청", hint: "취소 제외 등록", value: "269" },
   { label: "참가 확정", hint: "승인된 참가자", value: "251" },
@@ -44,28 +39,25 @@ const STAFF_TOOLS: ReadonlyArray<{ label: string; icon: LandingIconName }> = [
 export default function ProductPreview({ variant }: { variant: Variant }) {
   if (variant === "console") {
     return (
-      <div className={styles.console} role="img" aria-label="운영 현황 구성 예시. 누적 입장 숫자 하나와 신청·승인 상태 목록, 최근 입장 기록">
+      <div className={styles.console} role="img" aria-label="개요 구성 예시. 누적 입장 숫자 하나와 신청·승인 상태 목록, 최근 입장 기록">
         <div className={styles.workspace}>
           <div className={styles.rail}>
             <strong className={styles.logo}><b>E</b>VENTOUCH</strong>
-            {RAIL.map(([group, items]) => (
-              <div key={group} className={styles.railGroup}>
-                <small>{group}</small>
-                {items.map((item) => <span key={item} data-on={item === "운영 현황" ? "true" : undefined}>{item}</span>)}
-              </div>
-            ))}
+            <div className={styles.railGroup}>
+              {RAIL.map((item) => <span key={item} data-on={item === "개요" ? "true" : undefined}>{item}</span>)}
+            </div>
           </div>
           <div className={styles.canvas}>
             <p className={styles.crumb}>행사 / 파트너 컨퍼런스</p>
             <div className={styles.head}>
-              <p className={styles.title}>운영 현황</p>
+              <p className={styles.title}>개요</p>
               <span className={styles.live}>진행 중</span>
             </div>
             <div className={styles.board}>
               <div className={styles.entry}>
                 <div className={styles.entryTop}>
                   <span>누적 입장</span>
-                  <span className={styles.openButton}>현장 모드 열기<LandingIcon name="arrow" size={14} /></span>
+                  <span className={styles.openButton}>현장 관리 열기<LandingIcon name="arrow" size={14} /></span>
                 </div>
                 <p className={styles.big}><b>221</b><span>명</span><em>/ 269명</em><i className={styles.rate}>82%</i></p>
                 <div className={styles.meter}><i /></div>
@@ -93,14 +85,14 @@ export default function ProductPreview({ variant }: { variant: Variant }) {
     );
   }
 
-  // Hero 가안 (2026-11-25): the same 운영 현황 without the menu and the count list, so the one
+  // Hero 가안 (2026-11-25): the same 개요 without the menu and the count list, so the one
   // number and the latest entries are drawn large enough to read on a phone.
   if (variant === "live") {
     return (
-      <div className={styles.console} role="img" aria-label="운영 현황 구성 예시. 누적 입장 숫자와 최근 입장 기록">
+      <div className={styles.console} role="img" aria-label="개요 구성 예시. 누적 입장 숫자와 최근 입장 기록">
         <div className={styles.liveCanvas}>
           <div className={styles.head}>
-            <p className={styles.title}>운영 현황</p>
+            <p className={styles.title}>개요</p>
             <span className={styles.live}>진행 중</span>
           </div>
           <div className={styles.entry}>

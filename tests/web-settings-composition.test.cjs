@@ -108,7 +108,7 @@ test('features are an always-visible grouped checklist with revert beside save',
   assert.match(workspace, /const FEATURES: Array<\{ id: string; label: string; hint: string \}>/u);
   assert.equal((workspace.match(/\{ id: "[a-z]+", label: "[^"]+", hint: "[^"]+" \}/gu) || []).length, 11, 'all eleven features keep their switch and gain a line');
   assert.match(workspace, /aria-describedby=\{`feature-\$\{feature\.id\}-hint`\}/u);
-  for (const group of ['참여 이벤트', '안내·기록', '경품']) assert.ok(workspace.includes(`label: "${group}"`), `${group} group`);
+  for (const group of ['참여 프로그램', '안내·기록', '경품']) assert.ok(workspace.includes(`label: "${group}"`), `${group} group`);
   // One orange per screen: 양식 게시 is the primary, the features save is the quieter secondary.
   assert.match(workspace, /variant="secondary"[^>]*\n[^>]*disabled=\{settingsLocked \|\| Boolean\(featuresConflict\)/u);
   assert.match(workspace, /\{busy \? "저장 중입니다" : "사용 기능 저장"\}/u);

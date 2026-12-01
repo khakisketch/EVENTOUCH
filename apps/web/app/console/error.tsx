@@ -17,6 +17,6 @@ export default function ConsoleError({
   const eventId = typeof params?.id === "string" ? params.id : "";
   return <RuntimeRecovery error={error} retry={retry} landmark="region"
     back={eventId
-      ? { href: `/console/events/${encodeURIComponent(eventId)}`, label: "운영 현황으로" }
+      ? { href: `/console/events/${encodeURIComponent(eventId)}`, label: "개요로" }
       : { href: "/console", label: "행사 목록으로" }} />;
 }

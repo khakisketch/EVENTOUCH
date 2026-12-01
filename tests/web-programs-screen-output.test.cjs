@@ -1,0 +1,223 @@
+"use strict";
+
+// 2026-12-01 (MVP 운영 단순화, 1단계): 대형 화면 송출은 참여 프로그램에서 한다. Each row sends the SAME
+// display.set body the 현장 모드 picker sends, through the programs screen's own postCommand (one
+// idempotent id, response check, receipt and recovery). No new server command or data shape.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const WEB = path.join(__dirname, "..", "apps", "web");
+const EVENT = path.join(WEB, "app", "console", "events", "[id]");
+const read = (...parts) => fs.readFileSync(path.join(EVENT, ...parts), "utf8");
+const ts = require(require.resolve("typescript", { paths: [WEB] }));
+
+function transpile(source) {
+  return ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+}
+
+// program-display.ts imports live-schedule.ts: run both, the import resolving to the real live module.
+function loadDisplay() {
+  const schedule = {};
+  vm.runInNewContext(transpile(read("live", "live-schedule.ts")), { exports: schedule, Intl, Date, Number, String, Array, Math, RegExp }, { filename: "live-schedule.ts" });
+  const display = {};
+  const requireStub = (name) => {
+    assert.equal(name, "../live/live-schedule", "program-display only depends on the live picker's pure helpers");
+    return schedule;
+  };
+  vm.runInNewContext(transpile(read("programs", "program-display.ts")), { exports: display, require: requireStub, Intl, Date, Number, String, Array, Math, RegExp, Object }, { filename: "program-display.ts" });
+  return { schedule, display };
+}
+
+// Objects built inside the vm carry another realm's prototypes; compare their JSON.
+const plain = (value) => JSON.parse(JSON.stringify(value));
+const event = (features = ["poll", "quiz", "qa", "draw", "photo", "screen"]) => ({ id: "e1", slug: "demo", features });
+const moduleRow = (id, type, extra = {}) => ({ id, type, title: `${type}-${id}`, status: "OPEN", published: true, revealed: false, drawHistory: [], ...extra });
+
+test("a row sends the very display.set body the 현장 모드 picker sends for the same output", () => {
+  const { schedule, display } = loadDisplay();
+  const workspace = {
+    display: { type: "idle" },
+    modules: [
+      moduleRow("p1", "poll"),
+      moduleRow("q1", "quiz"),
+      moduleRow("a1", "qa"),
+      moduleRow("d1", "draw", { status: "CLOSED", drawHistory: [{ id: "r2", published: true, programName: "B", at: "2026-12-01T01:00:00Z" }, { id: "r1", published: true, programName: "A", at: "2026-12-01T00:00:00Z" }] }),
+      moduleRow("ph", "photo"),
+    ],
+    questions: [{ id: "x", moduleId: "a1", approved: true }],
+    photos: [{ id: "f", status: "APPROVED" }],
+  };
+  const screen = display.parseProgramScreen(event(), workspace);
+  const choices = schedule.displayChoices(screen.options).map((choice) => choice.value);
+  for (const module of workspace.modules) {
+    const target = display.moduleScreenTarget(screen, { id: module.id, type: module.type, title: module.title });
+    assert.ok(target, `${module.type} is offered`);
+    assert.ok(choices.includes(target.key), `${target.key} is one of the picker's own choices`);
+    assert.deepEqual(plain(target.payload), plain(schedule.displayPayload(target.key)), "same body as the picker");
+  }
+  assert.deepEqual(plain(display.moduleScreenTarget(screen, { id: "p1", type: "poll", title: "t" }).payload), { type: "poll", moduleId: "p1" });
+  assert.deepEqual(plain(display.moduleScreenTarget(screen, { id: "d1", type: "draw", title: "t" }).payload), { type: "draw", moduleId: "d1", drawId: "r2" }, "newest published result");
+  assert.deepEqual(plain(display.moduleScreenTarget(screen, { id: "ph", type: "photo", title: "t" }).payload), { type: "photo" });
+  assert.deepEqual(JSON.parse(JSON.stringify(display.SCREEN_IDLE_PAYLOAD)), { type: "idle" }, "taking a row off is the picker's idle output");
+});
+
+test("what the picker would not offer is not offered on a row", () => {
+  const { display } = loadDisplay();
+  const target = (workspace, module, features) => display.moduleScreenTarget(display.parseProgramScreen(event(features), workspace), module);
+  const base = { display: { type: "idle" }, questions: [], photos: [] };
+  // A quiz is on the screen while it takes answers or once revealed, never closed and hidden.
+  assert.equal(target({ ...base, modules: [moduleRow("q", "quiz", { status: "CLOSED" })] }, { id: "q", type: "quiz", title: "q" }), null);
+  assert.ok(target({ ...base, modules: [moduleRow("q", "quiz", { status: "CLOSED", revealed: true })] }, { id: "q", type: "quiz", title: "q" }));
+  assert.ok(target({ ...base, modules: [moduleRow("q", "quiz")] }, { id: "q", type: "quiz", title: "q" }));
+  // Unpublished, a Q&A without its own approved question, a draw without a published result, no approved photo.
+  assert.equal(target({ ...base, modules: [moduleRow("p", "poll", { published: false, status: "DRAFT" })] }, { id: "p", type: "poll", title: "p" }), null);
+  assert.equal(target({ ...base, modules: [moduleRow("a", "qa")], questions: [{ id: "x", moduleId: "other", approved: true }] }, { id: "a", type: "qa", title: "a" }), null);
+  assert.equal(target({ ...base, modules: [moduleRow("d", "draw", { drawHistory: [{ id: "r", published: false }] })] }, { id: "d", type: "draw", title: "d" }), null);
+  assert.equal(target({ ...base, modules: [moduleRow("ph", "photo")] }, { id: "ph", type: "photo", title: "ph" }), null);
+  // A survey or board has no screen scene; a switched-off 대형 화면 offers nothing at all.
+  assert.equal(target({ ...base, modules: [moduleRow("s", "survey")] }, { id: "s", type: "survey", title: "s" }), null);
+  assert.equal(target({ ...base, modules: [moduleRow("p", "poll")] }, { id: "p", type: "poll", title: "p" }, ["poll"]), null, "no screen feature");
+  assert.equal(display.parseProgramScreen(event(["poll"]), { modules: [] }).screenOn, false);
+});
+
+test("a stage draw row puts its own newest published result on the screen, not a sibling's", () => {
+  const { display } = loadDisplay();
+  const workspace = {
+    display: { type: "idle" },
+    modules: [moduleRow("dm", "draw", { drawHistory: [
+      { id: "b2", programId: "B", published: true, programName: "B", at: "2026-12-01T03:00:00Z" },
+      { id: "a2", programId: "A", published: true, programName: "A", at: "2026-12-01T02:00:00Z" },
+      { id: "a1", programId: "A", published: true, programName: "A", at: "2026-12-01T01:00:00Z" },
+    ] })],
+    drawPrograms: [{ id: "A", moduleId: "dm" }, { id: "B", moduleId: "dm" }, { id: "C", moduleId: "dm" }],
+  };
+  const screen = display.parseProgramScreen(event(), workspace);
+  assert.deepEqual(plain(display.stageScreenTarget(screen, "A", "A").payload), { type: "draw", moduleId: "dm", drawId: "a2" });
+  assert.deepEqual(plain(display.stageScreenTarget(screen, "B", "B").payload), { type: "draw", moduleId: "dm", drawId: "b2" });
+  assert.equal(display.stageScreenTarget(screen, "C", "C"), null, "no result yet, nothing to put on the screen");
+  assert.equal(display.stageScreenTarget(display.parseProgramScreen(event(["draw"]), workspace), "A", "A"), null, "no screen feature");
+});
+
+test("on air means the stored output names the row; the line says what is on", () => {
+  const { display } = loadDisplay();
+  const workspace = (shown) => ({
+    display: shown,
+    modules: [moduleRow("p1", "poll", { title: "점심 투표" }), moduleRow("p2", "poll")],
+    questions: [], photos: [],
+  });
+  const idle = display.parseProgramScreen(event(), workspace({ type: "idle" }));
+  const poll = display.moduleScreenTarget(idle, { id: "p1", type: "poll", title: "점심 투표" });
+  assert.equal(display.targetOnAir(idle, poll), false);
+  assert.equal(display.screenNowLabel(idle), "자동 순환 (공지 · 프로그램)");
+  const shown = display.parseProgramScreen(event(), workspace({ type: "poll", moduleId: "p1" }));
+  assert.equal(display.targetOnAir(shown, poll), true);
+  assert.equal(display.targetOnAir(shown, display.moduleScreenTarget(shown, { id: "p2", type: "poll", title: "p2" })), false, "another poll is not on air");
+  assert.equal(display.screenNowLabel(shown), "투표 · 점심 투표");
+});
+
+test("the programs screen sends display.set only through its own postCommand, behind the display.set capability", () => {
+  const workspace = read("programs", "ProgramsWorkspace.tsx");
+  // One call site, the id/receipt/recovery path every other write of this screen uses.
+  assert.equal((workspace.match(/postCommand\("display\.set"/gu) || []).length, 1);
+  assert.doesNotMatch(workspace, /commands`[^;]*display\.set/u, "display.set is never sent with a hand-rolled fetch");
+  assert.match(workspace, /"display\.set": "대형 화면 출력 변경"/u, "an unconfirmed answer freezes the request in the shared recovery notice");
+  assert.match(workspace, /command === "display\.set"\s*\?\s*confirmsOperationsCommand\(command, payload, data\) : confirmsProgramOperation/u, "the answer is checked by the output it set, as 현장 모드 does");
+  // The gate is the one 현장 모드 uses; archived events and an unfinished earlier write lock it.
+  assert.match(workspace, /canDisplay = canWriteEvent\(\{ role, userId: myId, memberships, eventId \}, "display\.set"\)/u);
+  assert.match(workspace, /canDisplay: canDisplay && text\(event\.stage\)\.toUpperCase\(\) !== "ARCHIVED"/u);
+  assert.match(workspace, /if \(writeLocked \|\| state\.kind !== "ready" \|\| !state\.canDisplay \|\| !state\.screen\.screenOn\) return;/u);
+  assert.match(workspace, /if \(!target \|\| !state\.canDisplay \|\| !state\.screen\.screenOn\) return null;/u, "no button for a read-only account or a screen that is off");
+  assert.match(workspace, /disabled: writeLocked \|\| busy !== null/u);
+  // Taking a row off is the picker's idle output.
+  assert.match(workspace, /const payload = target \? target\.payload : SCREEN_IDLE_PAYLOAD;/u);
+  // 현장 모드 and the programs rows share one payload builder.
+  const live = read("live", "LiveWorkspace.tsx");
+  assert.match(live, /import \{[^}]*\bdisplayPayload\b[^}]*\} from "\.\/live-schedule"/u);
+  assert.doesNotMatch(live, /function displayPayload/u);
+  assert.match(read("live", "live-schedule.ts"), /export function displayPayload\(choice: string\)/u);
+});
+
+test("rows carry a quiet 띄우기 / 내리기, the head line names what is on and links to the screen", () => {
+  const workspace = read("programs", "ProgramsWorkspace.tsx");
+  const controls = read("programs", "ScreenControls.tsx");
+  const row = read("programs", "DrawEventRow.tsx");
+  const css = read("programs", "programs.module.css");
+  // Ghost, never another white bordered button and never a second orange: 이벤트 만들기 stays the one primary.
+  assert.match(controls, /variant="ghost"[\s\S]{0,200}rowActionQuiet/u);
+  assert.doesNotMatch(controls, /variant="(primary|secondary)"/u);
+  assert.match(controls, /action\.onAir \? "화면에서 내리기" : "대형 화면에 띄우기"/u);
+  assert.match(controls, /aria-label=\{`\$\{action\.busy \? "처리 중" : label\}: \$\{action\.title\}`\}/u, "each repeated button names its row, and says so while it works");
+  assert.match(workspace, /screenAction=\{moduleScreenAction\(module\)\}/u);
+  assert.match(workspace, /event\.kind === "stage" \? screenActionFor\(stageScreenTarget\(/u, "only stage draws have a result to put on the screen");
+  assert.match(row, /<ScreenAction action=\{screenAction\} \/>/u);
+  // The line: what is on, the way to the screen in a new window, and the settings way when the feature is off.
+  assert.match(controls, /대형 화면: <b>\{screenNowLabel\(screen\)\}<\/b>/u);
+  assert.match(controls, /href=\{`\/screen\/\$\{encodeURIComponent\(screen\.slug\)\}`\} target="eventouch-screen"/u);
+  assert.match(controls, /대형 화면 열기/u);
+  assert.match(controls, /대형 화면 기능이 꺼져 있어[\s\S]{0,120}행사 설정에서 켜기/u);
+  assert.match(workspace, /<ScreenLine screen=\{state\.screen\} canDisplay=\{state\.canDisplay\}/u);
+  assert.match(css, /\.rowActions\s*\{[^}]*position:\s*absolute/su);
+  assert.match(css, /@media \(min-width: 1360px\)\s*\{\s*\.moduleCard\[data-screen-action\] \.moduleSummary \{ padding-right: 300px; \}/u, "a wide row leaves room for the cluster");
+  assert.match(css, /@media \(min-width: 769px\) and \(max-width: 1359px\)\s*\{[^@]*\.rowActions \{ position: static;/u, "a laptop row drops the cluster under the name instead of squeezing it");
+  assert.doesNotMatch(css, /#[0-9A-Fa-f]{3,8}\b/u);
+});
+
+test("the programs screen is named 참여 프로그램 and no longer points at 현장 모드", () => {
+  const workspace = read("programs", "ProgramsWorkspace.tsx");
+  assert.match(workspace, /aria-label="참여 프로그램 목록"/u);
+  assert.match(workspace, /참여 프로그램 정보를 불러오고 있습니다/u);
+  assert.doesNotMatch(workspace, /참여 이벤트/u);
+  assert.doesNotMatch(workspace, /현장 모드로|현장 모드에서/u);
+  // The default way back from a handoff is the event overview; one that named its origin keeps its label.
+  assert.match(workspace, /label: "개요로", href: `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}`/u);
+  const row = read("programs", "DrawEventRow.tsx");
+  assert.doesNotMatch(row, /당일 무대 열기/u);
+  assert.match(row, /RUN_LABEL: Record<DrawEvent\["kind"\], string> = \{ stage: "추첨 실행", lucky: "추첨 실행", vote: "투표 진행", roulette: "룰렛 진행" \}/u);
+  assert.match(row, /const stageHref = closeHref\(`\$\{base\}\/draws\$\{event\.hash\}`\);/u, "the way to the draws stage is unchanged");
+});
+
+test("the programs section of DESIGN.md records the 2026-12-01 reopening", () => {
+  const design = fs.readFileSync(path.join(__dirname, "..", "DESIGN.md"), "utf8");
+  const programs = design.slice(design.indexOf("## 참여 콘텐츠 확정 구성"));
+  assert.match(programs, /Reopened 2026-12-01 \(owner: 별도 현장 모드 보류, 대형 화면 송출은 참여 프로그램에서\)/u);
+});
+
+test("a screen change reads the screen again first and sends nothing when it moved (M1)", () => {
+  const workspace = read("programs", "ProgramsWorkspace.tsx");
+  const fn = workspace.slice(workspace.indexOf("async function changeScreen("), workspace.indexOf("function requestDraw("));
+  assert.match(fn, /if \(busy !== null \|\| sendingRef\.current\) return;/u, "no second change while one is running");
+  const reread = fn.indexOf("await load(true)");
+  const send = fn.indexOf('await postCommand("display.set"');
+  assert.ok(reread > 0 && send > reread, "the fresh read comes before the send");
+  assert.match(fn, /options\.takeDown \? targetOnAir\(fresh, options\.takeDown\) : sameScreenOutput\(seen, fresh\)/u, "a row is taken off only while it is still on; a put-up or head-line take-down only while the output is the one the operator saw");
+  assert.match(fn, /대형 화면이 그사이 바뀌었습니다/u);
+  assert.match(fn, /다시 시도하세요\./u, "an unreadable screen sends nothing either");
+  assert.match(workspace, /onTakeDown=\{\(\) => void changeScreen\(null, \{ focusStatus: true \}\)\}/u);
+});
+
+test("the output comparison notices a screen someone else changed", () => {
+  const { display } = loadDisplay();
+  const at = (shown) => display.parseProgramScreen(event(), { display: shown, modules: [moduleRow("p1", "poll"), moduleRow("p2", "poll")], questions: [], photos: [] });
+  assert.equal(display.sameScreenOutput(at({ type: "poll", moduleId: "p1" }), at({ type: "poll", moduleId: "p1" })), true);
+  assert.equal(display.sameScreenOutput(at({ type: "poll", moduleId: "p1" }), at({ type: "poll", moduleId: "p2" })), false, "another poll was put on");
+  assert.equal(display.sameScreenOutput(at({ type: "poll", moduleId: "p1" }), at({ type: "idle" })), false, "it was already taken off");
+});
+
+test("focus goes to the screen status line when the button that was pressed disappears (M2) and the work is announced (L5)", () => {
+  const workspace = read("programs", "ProgramsWorkspace.tsx");
+  const controls = read("programs", "ScreenControls.tsx");
+  assert.match(controls, /<p id="program-screen-status" role="status" tabIndex=\{-1\}/u);
+  assert.match(workspace, /document\.getElementById\("program-screen-status"\)\?\.focus\(/u);
+  assert.match(workspace, /if \(busy !== null \|\| !screenFocusRef\.current\) return;/u, "focus moves after the work ends, success or not");
+  assert.match(workspace, /photoScreenAction\.onToggle\(true\)/u, "the photo-approval button asks for it");
+  assert.match(controls, /aria-busy=\{action\.busy \|\| undefined\}/u);
+  assert.match(controls, /aria-busy=\{busy \|\| undefined\}[^>]*>\{busy \? "처리 중…" : "화면에서 내리기"\}/u);
+});
+
+test("with several photo programs only the first photo row carries 띄우기 / 내리기 (L4)", () => {
+  const workspace = read("programs", "ProgramsWorkspace.tsx");
+  assert.match(workspace, /const moduleScreenAction = \(module: Module\) => module\.type === "photo" && module\.id !== photoModule\?\.id \? null : screenActionFor\(moduleScreenTarget\(state\.screen, module\)\);/u);
+});

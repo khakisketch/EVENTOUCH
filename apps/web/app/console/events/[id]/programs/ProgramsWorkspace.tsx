@@ -21,7 +21,7 @@ import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/cons
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { PARTICIPATION_TYPES, participationTypeLabel, readParticipationHandoff, type ParticipationReview } from "../../../../../lib/participation-work";
 import { drawEventsSnapshot, eventPill, lifecycleSegments, lifecycleSteps, type DrawEvent, type DrawEventsSnapshot, type EventFacts } from "../../../../../lib/participation-events";
-import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsModuleSave, confirmsProgramOperation, confirmsQuestionManagement, isOrganizationContextBlock } from "../../../../../lib/operator-context";
+import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsModuleSave, confirmsOperationsCommand, confirmsProgramOperation, confirmsQuestionManagement, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-context";
@@ -34,6 +34,8 @@ import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import StatusPill from "../../../console-ui/StatusPill";
 import TemplateChooser, { TemplateGroups } from "./TemplateChooser";
 import DrawEventRow from "./DrawEventRow";
+import { ScreenAction, ScreenLine, type ScreenActionProps } from "./ScreenControls";
+import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
 import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
 import QuizGrading, { type GradePayload, type GradeResult } from "./QuizGrading";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
@@ -94,6 +96,7 @@ type ProgramOperationAttempt = { eventId: string; command: string; payload: Reco
 const PROGRAM_OPERATION_LABELS: Record<string, string> = {
   "module.status": "콘텐츠 상태 변경", "module.reveal": "퀴즈 정답 공개", "draw.run": "간단 추첨",
   "draw.publish": "추첨 결과 공개", "photo.moderate": "참여 사진 검토", "post.moderate": "게시글 검토",
+  "display.set": "대형 화면 출력 변경",
 };
 export type Photo = { id: string; caption: string; status: string; at: string; name: string; fileId: string; fileName: string };
 export type Post = { id: string; body: string; status: string; at: string; name: string };
@@ -112,6 +115,9 @@ type WorkspaceState =
       features: string[];
       canManage: boolean;
       canWritePrograms: boolean;
+      /** display.set is writable for this account (the gate 현장 모드 uses) and the event is not archived. */
+      canDisplay: boolean;
+      screen: ProgramScreen;
       modules: Module[];
       responses: Response[];
       questions: Question[];
@@ -329,6 +335,9 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const router = useRouter();
   const pendingCommandsRef = useRef(new Map<string, string>());
   const sendingRef = useRef(false);
+  // The screen read of the newest load, so a click can compare it with what the operator saw.
+  const screenReadRef = useRef<ProgramScreen | null>(null);
+  const screenFocusRef = useRef(false);
   const [gradeRetry, setGradeRetry] = useState<GradePayload | null>(null);
   const gradeRetryRef = useRef<GradePayload | null>(null);
   // Tracks a dialog save whose outcome is still unknown (ambiguous failure
@@ -600,8 +609,8 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     const handoff = readParticipationHandoff(url.searchParams);
     if (!handoff) return;
     handoffAppliedRef.current = eventId;
-    const fromOverview = url.searchParams.get("from") === "overview";
-    const returnTo = { label: fromOverview ? "운영 현황으로" : "현장 모드로", href: fromOverview ? `/console/events/${encodeURIComponent(eventId)}` : `/console/events/${encodeURIComponent(eventId)}/live` };
+    // 현장 모드 is parked (2026-12-01): every handoff returns to the event overview, named like its menu item.
+    const returnTo = { label: "개요로", href: `/console/events/${encodeURIComponent(eventId)}` };
     ["review", "module", "status", "from"].forEach(key => url.searchParams.delete(key));
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     if (handoff.kind === "invalid") {
@@ -615,7 +624,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       setHandoffNotice(moduleId ? "선택한 참여 응답으로 이동했습니다. 확인 후 원래 업무 화면으로 돌아갈 수 있습니다." : "이 검토 조건에 맞는 항목이 없습니다. 최신 목록에서 확인할 항목을 선택하세요.");
     } else if (handoff.kind === "module") {
       const at = state.modules.findIndex(module => module.id === handoff.id);
-      if (at < 0) { setHandoffReturn({ ...returnTo, moduleId: null }); setHandoffNotice("요청한 참여 이벤트를 찾을 수 없습니다. 최신 목록에서 다시 선택하세요."); return; }
+      if (at < 0) { setHandoffReturn({ ...returnTo, moduleId: null }); setHandoffNotice("요청한 참여 프로그램을 찾을 수 없습니다. 최신 목록에서 다시 선택하세요."); return; }
       setProgramQuery(""); setProgramStatusFilter("");
       setModuleLimit(Number.MAX_SAFE_INTEGER);
       handoffFocusRef.current = handoff.id;
@@ -704,7 +713,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       if (activeProgramEventRef.current !== requestEventId) return false;
       if (!meRes.ok || !bootRes.ok || !me?.user || !bootstrap) {
         if (silent && pendingOperationRef.current) { setOperationError("최신 콘텐츠를 불러오지 못했습니다. 잠시 후 다시 확인하세요."); return false; }
-        setState({ kind: "failed", message: "참여 이벤트 정보를 불러오지 못했습니다." });
+        setState({ kind: "failed", message: "참여 프로그램 정보를 불러오지 못했습니다." });
         return false;
       }
       const role = typeof me.user.role === "string" ? me.user.role : "";
@@ -738,6 +747,13 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
             return record && record.id === eventId ? [record] : [];
           })[0]
         : undefined;
+      // The same gate 현장 모드 uses for the venue screen; a helper that throws never opens a write.
+      let canDisplay = false;
+      try {
+        canDisplay = canWriteEvent({ role, userId: myId, memberships, eventId }, "display.set");
+      } catch {
+        canDisplay = false;
+      }
       const workspace = asRecord(bootstrap.workspaces?.[eventId]);
       if (!event || !workspace) {
         if (silent && pendingOperationRef.current) { setOperationError("최신 콘텐츠를 불러오지 못했습니다. 행사 접근 권한을 확인하세요."); return false; }
@@ -836,6 +852,8 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
           : [],
         canManage,
         canWritePrograms,
+        canDisplay: canDisplay && text(event.stage).toUpperCase() !== "ARCHIVED",
+        screen: screenReadRef.current = parseProgramScreen(event, workspace),
         modules,
         responses,
         questions,
@@ -1000,7 +1018,9 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         });
       }
       if (!data || Array.isArray(data)) { rememberOperation(); throw new Error("응답을 확인하지 못했습니다. 같은 내용으로 다시 시도하세요."); }
-      if (Object.hasOwn(PROGRAM_OPERATION_LABELS, command) && !confirmsProgramOperation(command, commandId, payload, data)) {
+      // display.set carries no id: it is confirmed by the output it set, as 현장 모드 does.
+      if (Object.hasOwn(PROGRAM_OPERATION_LABELS, command) && !(command === "display.set"
+        ? confirmsOperationsCommand(command, payload, data) : confirmsProgramOperation(command, commandId, payload, data))) {
         rememberOperation(); throw new Error("요청 결과를 확인하지 못했습니다. 같은 요청으로 다시 확인하세요.");
       }
       if (command === "module.save" && !confirmsModuleSave(payload, data)) throw new Error("콘텐츠 저장 결과를 확인하지 못했습니다. 같은 요청으로 다시 확인하세요.");
@@ -1306,6 +1326,49 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       if (activeProgramEventRef.current === eventId) { setBusy(null); setRevealPendingId(null); }
     }
   }
+
+  // 대형 화면 출력: the same display.set body the 현장 모드 picker sends (idle = 자동 순환 for taking
+  // a program off). It runs through postCommand, so the id, receipt, response check and recovery
+  // are those of every other write on this screen; the screen's own read is refreshed after.
+  // Before sending, the screen is read again: if someone else changed what is on air since this
+  // page was read, nothing is sent (as 현장 모드 does for a quiz) and the operator looks again.
+  // `takeDown` is the row being taken off; a head-line take-down compares the stored output instead.
+  async function changeScreen(target: ScreenTarget | null, options: { takeDown?: ScreenTarget; focusStatus?: boolean } = {}) {
+    if (busy !== null || sendingRef.current) return;
+    if (writeLocked || state.kind !== "ready" || !state.canDisplay || !state.screen.screenOn) return;
+    const seen = state.screen;
+    if (options.focusStatus) screenFocusRef.current = true;
+    const payload = target ? target.payload : SCREEN_IDLE_PAYLOAD;
+    setBusy(`screen:${target?.key ?? "idle"}`);
+    setNotice(null);
+    setFailure(null);
+    try {
+      const read = await load(true);
+      if (activeProgramEventRef.current !== eventId) return;
+      const fresh = read ? screenReadRef.current : null;
+      if (!fresh) { setFailure("대형 화면의 최신 상태를 확인하지 못해 보내지 않았습니다. 다시 시도하세요."); return; }
+      const unchanged = options.takeDown ? targetOnAir(fresh, options.takeDown) : sameScreenOutput(seen, fresh);
+      if (!unchanged) { setFailure("대형 화면이 그사이 바뀌었습니다. 최신 상태를 불러왔으니 확인한 뒤 다시 누르세요."); return; }
+      await postCommand("display.set", payload);
+      if (activeProgramEventRef.current !== eventId) return;
+      setNotice(target ? `‘${target.title}’을(를) 대형 화면에 띄웠습니다.` : "대형 화면을 자동 순환으로 돌렸습니다.");
+      await load(true);
+    } catch (error) {
+      if (activeProgramEventRef.current !== eventId) return;
+      setFailure(error instanceof Error ? error.message : "대형 화면을 바꾸지 못했습니다.");
+      // A refused output usually means the program changed since this list was read.
+      if (!pendingOperationRef.current) void load(true);
+    } finally {
+      if (activeProgramEventRef.current === eventId) setBusy(null);
+    }
+  }
+
+  // The button that started a screen change can disappear with its result; keep focus on the status line.
+  useEffect(() => {
+    if (busy !== null || !screenFocusRef.current) return;
+    screenFocusRef.current = false;
+    document.getElementById("program-screen-status")?.focus({ preventScroll: true });
+  }, [busy]);
 
   function requestDraw(module: Module) {
     if (writeLocked || !isTypeEnabled("draw") || busy !== null) return;
@@ -1698,7 +1761,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   if (state.kind === "loading" || (state.kind === "ready" && loadedProgramEventRef.current !== eventId)) {
     return (
       <ConsolePage pageId="programs" eventId={eventId}>
-        <ConsoleStatePanel kind="loading" shape="list" message="참여 이벤트 정보를 불러오고 있습니다." />
+        <ConsoleStatePanel kind="loading" shape="list" message="참여 프로그램 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
@@ -1718,6 +1781,24 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   }
 
   const settingsHref = closeHref(`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`);
+
+  // A row's 띄우기 / 내리기: shown only to an account that can write display.set, for a row whose
+  // output the 현장 모드 picker would offer (or that is on air now, to take it off).
+  const screenActionFor = (target: ScreenTarget | null): ScreenActionProps | null => {
+    if (!target || !state.canDisplay || !state.screen.screenOn) return null;
+    const onAir = targetOnAir(state.screen, target);
+    return {
+      title: target.title,
+      onAir,
+      disabled: writeLocked || busy !== null,
+      busy: busy === `screen:${onAir ? "idle" : target.key}`,
+      onToggle: (focusStatus) => void changeScreen(onAir ? null : target, { ...(onAir ? { takeDown: target } : {}), focusStatus }),
+    };
+  };
+  const photoModule = state.modules.find((module) => module.type === "photo");
+  const photoScreenAction = photoModule ? screenActionFor(moduleScreenTarget(state.screen, photoModule)) : null;
+  // Every photo program shares one "photo" output, so only the first photo row carries the button.
+  const moduleScreenAction = (module: Module) => module.type === "photo" && module.id !== photoModule?.id ? null : screenActionFor(moduleScreenTarget(state.screen, module));
 
   // Read-only client filter over the already-loaded modules: no new fetch,
   // no command, no permission change. Read-only filters stay unguarded.
@@ -1889,16 +1970,16 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
           {notice ? (
             <ConsoleFeedback kind="success">
               {notice}
-              {/* 승인은 행사장 화면을 바꾸지 않는다(출력은 현장 모드에서 고른다). 다음 행동만 바로 잇는다. */}
-              {notice === PHOTO_APPROVED_NOTICE && state.kind === "ready" && state.features.includes("screen") ? (
-                <> <ProductLink variant="ghost" size="sm" href={`/console/events/${encodeURIComponent(eventId)}/live`}>현장 모드에서 화면에 띄우기</ProductLink></>
+              {/* 승인은 대형 화면을 바꾸지 않는다. 다음 행동만 바로 잇는다. */}
+              {notice === PHOTO_APPROVED_NOTICE && photoScreenAction && !photoScreenAction.onAir ? (
+                <> <ProductButton type="button" variant="ghost" size="sm" disabled={photoScreenAction.disabled} onClick={() => photoScreenAction.onToggle(true)}>대형 화면에 띄우기</ProductButton></>
               ) : null}
             </ConsoleFeedback>
           ) : null}
           {failure && !pendingOperation ? <ConsoleFeedback kind="error">{failure}</ConsoleFeedback> : null}
           {gradeRetry ? <ConsoleFeedback kind="warning"><p>채점 결과가 아직 확인되지 않았습니다. 다른 채점을 하기 전에 같은 요청을 확인하세요.</p><ProductButton type="button" variant="secondary" disabled={busy !== null || writeLocked} onClick={() => void submitGrade(gradeRetry, true)}>같은 채점 다시 확인</ProductButton></ConsoleFeedback> : null}
           {!state.canManage ? (
-            <ConsoleFeedback kind="error">참여 이벤트를 관리할 운영 권한이 없습니다.</ConsoleFeedback>
+            <ConsoleFeedback kind="error">참여 프로그램을 관리할 운영 권한이 없습니다.</ConsoleFeedback>
           ) : null}
           {state.canManage && state.archived ? (
             <ConsoleFeedback kind="warning">보관된 행사는 읽기 전용입니다. 콘텐츠와 응답을 볼 수 있지만 만들거나 바꿀 수 없습니다.</ConsoleFeedback>
@@ -1934,7 +2015,8 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       </section> : null}
       {state.canManage ? (
         totalEvents ? (
-          <section className={styles.listSection} aria-label="참여 이벤트 목록">
+          <section className={styles.listSection} aria-label="참여 프로그램 목록">
+            <ScreenLine screen={state.screen} canDisplay={state.canDisplay} disabled={writeLocked || busy !== null} settingsHref={settingsHref} busy={busy === "screen:idle"} onTakeDown={() => void changeScreen(null, { focusStatus: true })} />
             <div className={styles.listTools}>
               <CountTabs
                 ariaLabel="진행 상태별 보기"
@@ -1985,6 +2067,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                           reviewCount={module.type === "qa" ? state.questions.filter((question) => question.moduleId === module.id && questionNeedsReview(question)).length : module.type === "photo" ? reviewPhotos : module.type === "board" ? reviewPosts : 0}
                           rewardsHref={`/console/events/${encodeURIComponent(eventId)}/rewards`}
                           featureOn={state.features.includes(module.type)}
+                          screenAction={moduleScreenAction(module)}
                           eventId={eventId}
                           busy={busy}
                           locked={writeLocked || questionEditRetry !== null || questionRejectRetry !== null || questionManageRetry !== null || otherQuestionReceipt || otherEditReceipt || moduleSaveRetry !== null || otherModuleReceipt}
@@ -2072,6 +2155,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                           event={event}
                           eventId={eventId}
                           featureOn={state.features.includes(event.featureKey)}
+                          screenAction={event.kind === "stage" ? screenActionFor(stageScreenTarget(state.screen, event.key.replace(/^stage:/u, ""), event.title)) : null}
                           closeHref={closeHref}
                         />
                       ))}
@@ -2264,6 +2348,8 @@ function ModuleCard(props: {
   closeHref: (target: string) => string;
   module: Module;
   featureOn: boolean;
+  /** 대형 화면에 띄우기 / 내리기 for this row; null when the account or the row cannot. */
+  screenAction: ScreenActionProps | null;
   eventId: string;
   busy: string | null;
   locked: boolean;
@@ -2359,7 +2445,7 @@ function ModuleCard(props: {
   };
   const pill = eventPill(facts, props.reviewCount);
   return (
-    <li className={styles.moduleCard} data-status={module.status} data-feature-off={props.featureOn ? undefined : "true"}>
+    <li className={styles.moduleCard} data-status={module.status} data-feature-off={props.featureOn ? undefined : "true"} data-screen-action={props.screenAction ? "true" : undefined}>
       <details ref={detailsRef} className={styles.moduleDetails}>
         <summary className={styles.moduleSummary} data-has-action={rowAction ? "true" : undefined}>
           <ProgramTypeIcon type={module.type} state={state} />
@@ -2540,8 +2626,13 @@ function ModuleCard(props: {
           </div>
         </div>
       </details>
-      {rowAction ? (
-        <ProductButton type="button" variant="ghost" className={closing ? `${styles.rowAction} ${styles.rowActionQuiet}` : styles.rowAction} disabled={actionsDisabled} onClick={() => props.onRequestStatus(rowAction.to)}>{rowAction.label}</ProductButton>
+      {rowAction || props.screenAction ? (
+        <div className={styles.rowActions}>
+          {props.screenAction ? <ScreenAction action={props.screenAction} /> : null}
+          {rowAction ? (
+            <ProductButton type="button" variant="ghost" className={closing ? `${styles.rowAction} ${styles.rowActionQuiet}` : styles.rowAction} disabled={actionsDisabled} onClick={() => props.onRequestStatus(rowAction.to)}>{rowAction.label}</ProductButton>
+          ) : null}
+        </div>
       ) : null}
       {props.statusPending && statusConfirm ? (
         <ConsoleConfirm

@@ -61,13 +61,13 @@ test('navigation registry covers all seventeen menu pages as metadata only', () 
     'attendeePage', 'rewards', 'settings', 'reports', 'analysis',
   ]);
 
-  // The rail names the participants destination apart from its hub: the
-  // hub reads "참가자", the page reads "참가자 명단".
+  // Reopened 2026-12-01 (메뉴 8개): the menu, the page title and the links use one name per item;
+  // 행사 페이지 is the name of both screens under that item (안내 내용 / 화면 디자인).
   const labels = {
-    events: '행사', clients: '고객사', team: '팀·권한', overview: '운영 현황',
-    participants: '참가자 명단', participantImport: '명단 가져오기', messages: '메시지',
-    operations: '출입 관리', live: '현장 모드', programs: '참여 이벤트', draws: '추첨·투표',
-    photos: '현장 사진', content: '행사 안내', attendeePage: '참가자 페이지',
+    events: '행사', clients: '고객사', team: '팀·권한', overview: '개요',
+    participants: '참가자', participantImport: '명단 가져오기', messages: '메시지',
+    operations: '현장 관리', live: '현장 모드', programs: '참여 프로그램', draws: '추첨·투표',
+    photos: '현장 사진', content: '행사 페이지', attendeePage: '행사 페이지',
     rewards: '경품 지급', settings: '행사 설정', reports: '결과 보고서', analysis: '기간 분석',
   };
   for (const [id, label] of Object.entries(labels)) {
@@ -82,28 +82,22 @@ test('navigation registry covers all seventeen menu pages as metadata only', () 
 test('navigation exposes rail order, root ids and existing routes', () => {
   const nav = readWeb('app/console/console-navigation.ts');
 
-  // One ordering authority: the flat page list derives from the hubs, and
-  // participantImport rides the participants hub so the rail can name it.
-  assert.match(nav, /export const EVENT_PAGE_IDS: readonly ConsolePageId\[\] = \[\.\.\.EVENT_HUBS\.flatMap\(\(hub\) => hub\.pageIds\), \.\.\.EVENT_PINNED_PAGE_IDS\];/u, 'hubs own the order, the pinned row closes it');
+  // Reopened 2026-12-01 (MVP 운영 단순화, 메뉴 8개): one flat rail list with no group labels, 행사 설정 pinned below it.
+  // The flat page list derives from the rail list and the pinned row.
+  assert.match(nav, /export const EVENT_PAGE_IDS: readonly ConsolePageId\[\] = \[\.\.\.EVENT_RAIL_PAGE_IDS, \.\.\.EVENT_PINNED_PAGE_IDS\];/u, 'the rail list owns the order, the pinned row closes it');
   assert.ok(nav.includes('EVENT_PINNED_PAGE_IDS: readonly ConsolePageId[] = ["settings"]'), '행사 설정 is the one pinned page');
-  for (const pages of [
-    'pageIds: ["overview", "participants", "messages"]',
-    // Reopened 2026-11-26: 출입 관리 moved from 행사 준비 to the 당일 group, before 현장 모드.
-    // Reopened 2026-12-01 (메뉴 구조 1단계): 행사 안내 -> 참여 이벤트 -> 참가자 화면; 행사 설정 is pinned, in no group.
-    'pageIds: ["content", "programs", "attendeePage"]',
-    // Reopened 2026-12-01: 추첨·투표 only runs stages, so it joins the 당일 group between them.
-    'pageIds: ["operations", "draws", "live"]',
-    'pageIds: ["reports", "rewards", "photos", "analysis"]',
-  ]) assert.ok(nav.includes(pages), `work group keeps ${pages}`);
-  // Reopened 2026-11-20 (현장·참여 재구성): preparation, then the day-of mode, then results;
-  // 기간 분석 resolves but has no rail item of its own (추첨·투표 got one in the 당일 group, 2026-12-01).
-  // Reopened 2026-12-01 (메뉴 구조 1단계): 행사 안내 and 참여 이벤트 are rail items again (the 참가자 화면 tab row is gone);
-  // only 기간 분석 stays without a rail item. Routes and titles are unchanged.
-  assert.ok(nav.includes('RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = ["analysis"]'));
-  assert.doesNotMatch(nav, /pageId === "draws"/u, 'draws lights its own rail item, not 참가자 화면');
-  const hubOrder = ['"today"', '"prepare"', '"onsite"', '"results"'].map((id) => nav.indexOf(`{ id: ${id}`));
-  assert.ok(hubOrder.every((position) => position >= 0));
-  assert.deepEqual(hubOrder, [...hubOrder].sort((a, b) => a - b));
+  assert.deepEqual(
+    quotedList(nav.match(/EVENT_RAIL_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u)[1]),
+    ['overview', 'participants', 'messages', 'content', 'programs', 'operations', 'reports'],
+    'seven rail items plus the pinned 행사 설정 make the eight menu items',
+  );
+  assert.doesNotMatch(nav, /EVENT_HUBS|ConsoleHub|consoleHubForPage/u, 'the group labels are gone');
+  // Screens under a rail item have no item of their own; 현장 모드 keeps its route but is on no menu.
+  assert.deepEqual(
+    quotedList(nav.match(/RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u)[1]).sort(),
+    ['analysis', 'attendeePage', 'draws', 'live', 'participantImport', 'photos', 'rewards'],
+  );
+  assert.doesNotMatch(nav, /pageId === "draws"/u);
 
   const mainIds = nav.match(/export const MAIN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u);
   assert.ok(mainIds, 'MAIN_PAGE_IDS is exported');
@@ -251,7 +245,7 @@ test('feedback and section surfaces reuse tokens with stable semantics', () => {
   assert.ok(order.every((position) => position >= 0));
   assert.deepEqual(order, [...order].sort((a, b) => a - b), 'optional back stays first; the phone event name leads the meta line under the title');
   const frame = readUi('ConsolePage.tsx');
-  assert.match(frame, /const railNamed = !title && !titleAddon && !RAIL_HIDDEN_PAGE_IDS\.includes\(pageId\);/u, 'rail items that keep their registry title are named by the rail on wide screens');
+  assert.match(frame, /const railNamed = !title && !titleAddon && !titleSwitch && !RAIL_HIDDEN_PAGE_IDS\.includes\(pageId\);/u, 'rail items that keep their registry title are named by the rail on wide screens');
   assert.match(frame, /railNamed=\{railNamed\}/u);
   // Removed 2026-12-01 (review L7): the wide-screen "hide the whole header" switch (phoneHeaderOnly / data-phone-only) had no user left.
   assert.doesNotMatch(frame, /phoneHeaderOnly|phoneOnly/u);

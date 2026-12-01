@@ -30,8 +30,12 @@ test('period analysis audit owns an isolated real fixture and does not mock succ
   assert.doesNotMatch(audit, /analyzePeriod|require\([^\n]*period-analysis|\.skip\(|\/Users\//);
 });
 
-// Reopened 2026-11-20: 기간 분석 has no rail item; the report page links to it and the rail keeps 결과 보고서 active.
+// Reopened 2026-11-20: 기간 분석 has no rail item and the rail keeps 결과 보고서 active.
+// Reopened 2026-12-01 (메뉴 8개): the report page reaches it through the 보고서 | 현장 사진 | 기간 분석 switch, not a card link.
 test('workbench navigation keeps the analysis destination reachable from the report page', () => {
   assert.ok(read('scripts/web-workbench-audit.cjs').includes("['결과 보고서','reports']"));
-  assert.match(read('apps/web/app/console/events/[id]/reports/ReportsWorkspace.tsx'), /id="reports-open-analysis"/);
+  const report = read('apps/web/app/console/events/[id]/reports/ReportsWorkspace.tsx');
+  assert.match(report, /<ReportViewSwitch eventId=\{eventId\} current="reports" \/>/);
+  assert.doesNotMatch(report, /reports-open-analysis/, 'the duplicate card link is gone');
+  assert.match(read('apps/web/app/console/console-ui/ConsoleViewSwitch.tsx'), /\{ pageId: "analysis", label: "기간 분석" \}/);
 });

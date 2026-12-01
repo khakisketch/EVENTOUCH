@@ -282,6 +282,17 @@
 .rowActionQuiet { border-color: transparent; background: transparent; color: var(--muted); font-weight: var(--fw-regular); }
 .rowActionQuiet:hover:not(:disabled) { color: var(--ink); }
 
+/* 대형 화면에 띄우기 / 내리기 sits left of 시작 / 종료 (or the draw link) in one right-aligned cluster. */
+.rowActions {
+  position: absolute;
+  top: var(--s4);
+  right: var(--s3);
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.rowActions .rowAction { position: static; }
+
 .moduleBody {
   display: grid;
   gap: var(--s3);
@@ -309,6 +320,32 @@
 @media (min-width: 769px) {
   .moduleCard[data-stage-link] .moduleSummary { padding-right: 176px; }
 }
+
+/* A row with 대형 화면에 띄우기 reserves room for the whole cluster on wide screens; where that would squeeze
+   the name (a 1024-1359px laptop beside the rail), the cluster drops under the row, as on phones. */
+@media (min-width: 1360px) {
+  .moduleCard[data-screen-action] .moduleSummary { padding-right: 300px; }
+}
+@media (min-width: 769px) and (max-width: 1359px) {
+  .moduleCard[data-screen-action] .moduleSummary { padding-right: var(--s3); }
+  .moduleCard[data-screen-action] .rowActions { position: static; justify-content: flex-start; margin: calc(var(--s1) * -1) 0 var(--s2) calc(48px + var(--s4) + var(--s3)); }
+}
+
+/* "대형 화면: 지금 떠 있는 것" and the way to the screen itself. */
+.screenLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  word-break: keep-all;
+}
+.screenLine > p { display: flex; align-items: center; gap: var(--s2); margin: 0; min-width: 0; }
+.screenLine b { color: var(--ink); font-weight: var(--fw-strong); overflow-wrap: anywhere; }
+.screenDot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
+.screenDot[data-state="live"] { background: var(--success); }
 
 /* 4-segment life cycle: 준비 · 진행 · 결과 · 경품 */
 .lifeMeter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s1); margin: 0; padding: 0; list-style: none; }
@@ -848,6 +885,8 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
   .moduleSummary > :nth-child(4) { display: none; }
   .moduleSummary > :nth-child(5) { grid-area: pill; align-self: start; }
   .rowAction { position: static; display: block; margin: calc(var(--s1) * -1) 0 var(--s2) calc(48px + var(--s3) + var(--s2)); }
+  .rowActions { position: static; flex-wrap: wrap; margin: calc(var(--s1) * -1) 0 var(--s2) calc(48px + var(--s3) + var(--s2)); }
+  .rowActions .rowAction { margin: 0; }
   .moduleBody { padding-left: 0; }
   .returnLink { margin-left: 0; }
 

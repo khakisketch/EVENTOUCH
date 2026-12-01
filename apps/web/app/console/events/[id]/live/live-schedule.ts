@@ -92,6 +92,20 @@ export function displayKey(display: LiveDisplay): string {
   return display.drawId ? `${display.type}|${target}|${display.drawId}` : `${display.type}|${target}`;
 }
 
+/**
+ * The display.set payload for one picker value ("type|target|drawId"). The one place that
+ * turns a choice into a command body, shared by 현장 모드 and 참여 프로그램.
+ */
+export function displayPayload(choice: string): Record<string, unknown> | null {
+  const [type, target, drawId] = choice.split("|");
+  if (!type) return null;
+  const payload: Record<string, unknown> = { type };
+  if (type === "notice") payload.noticeId = target;
+  else if (type !== "idle" && type !== "photo") payload.moduleId = target;
+  if (type === "draw") payload.drawId = drawId;
+  return payload;
+}
+
 const DRAW_TIME_FORMAT = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
 });

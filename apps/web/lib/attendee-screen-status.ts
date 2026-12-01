@@ -52,9 +52,9 @@ export function hasParticipationFeature(event: unknown): boolean {
 function designStatus(workspace: Rec): ScreenStatus {
   const page = rec(workspace.pageExperience);
   const publishedAt = typeof page?.publishedAt === "string" && page.publishedAt ? page.publishedAt : null;
-  if (!publishedAt) return { tab: "design", label: "참가자 화면 · 게시 전 초안", tone: "wait", pending: 1 };
-  if (page?.publishedVersion !== page?.draftVersion) return { tab: "design", label: "참가자 화면 · 게시본과 다름", tone: "wait", pending: 1 };
-  return { tab: "design", label: "참가자 화면 · 게시됨", tone: "ok", pending: 0 };
+  if (!publishedAt) return { tab: "design", label: "화면 디자인 · 게시 전 초안", tone: "wait", pending: 1 };
+  if (page?.publishedVersion !== page?.draftVersion) return { tab: "design", label: "화면 디자인 · 게시본과 다름", tone: "wait", pending: 1 };
+  return { tab: "design", label: "화면 디자인 · 게시됨", tone: "ok", pending: 0 };
 }
 
 function noticeHasEdit(item: Rec): boolean {
@@ -143,10 +143,10 @@ function contentStatus(workspace: Rec, venueEnabled: boolean): ScreenStatus {
   // The hub links to the sub-tab that actually holds the first waiting item.
   const source: ContentSource | undefined = noticePending > 0 ? "notice" : programPending > 0 ? "program" : venuePending > 0 ? "venue" : undefined;
   const draftText = drafts > 0 ? ` · 임시 저장 ${drafts}건` : "";
-  if (pending > 0) return { tab: "content", label: `행사 안내 · 게시 전 ${pending}건${draftText}`, tone: "wait", pending, source, drafts };
-  if (notices.length + program.length === 0) return { tab: "content", label: "행사 안내 · 등록 없음", tone: "neutral", pending: 0 };
-  if (drafts > 0) return { tab: "content", label: `행사 안내 · 임시 저장 ${drafts}건`, tone: "neutral", pending: 0, drafts };
-  return { tab: "content", label: "행사 안내 · 게시됨", tone: "ok", pending: 0 };
+  if (pending > 0) return { tab: "content", label: `안내 내용 · 게시 전 ${pending}건${draftText}`, tone: "wait", pending, source, drafts };
+  if (notices.length + program.length === 0) return { tab: "content", label: "안내 내용 · 등록 없음", tone: "neutral", pending: 0 };
+  if (drafts > 0) return { tab: "content", label: `안내 내용 · 임시 저장 ${drafts}건`, tone: "neutral", pending: 0, drafts };
+  return { tab: "content", label: "안내 내용 · 게시됨", tone: "ok", pending: 0 };
 }
 
 function programsStatus(workspace: Rec, drawStatuses: readonly string[], features: readonly string[]): ScreenStatus {
@@ -159,10 +159,10 @@ function programsStatus(workspace: Rec, drawStatuses: readonly string[], feature
     ...(features.includes("draw") ? drawStatuses : []),
   ];
   const count = (status: string) => statuses.filter((value) => value === status).length;
-  if (count("DRAFT") > 0) return { tab: "programs", label: `참여 이벤트 · 준비 중 ${count("DRAFT")}건`, tone: "neutral", pending: 0 };
-  if (count("OPEN") > 0) return { tab: "programs", label: `참여 이벤트 · 진행 중 ${count("OPEN")}건`, tone: "neutral", pending: 0 };
-  if (statuses.length > 0) return { tab: "programs", label: "참여 이벤트 · 모두 종료", tone: "neutral", pending: 0 };
-  return { tab: "programs", label: "참여 이벤트 · 없음", tone: "neutral", pending: 0 };
+  if (count("DRAFT") > 0) return { tab: "programs", label: `참여 프로그램 · 준비 중 ${count("DRAFT")}건`, tone: "neutral", pending: 0 };
+  if (count("OPEN") > 0) return { tab: "programs", label: `참여 프로그램 · 진행 중 ${count("OPEN")}건`, tone: "neutral", pending: 0 };
+  if (statuses.length > 0) return { tab: "programs", label: "참여 프로그램 · 모두 종료", tone: "neutral", pending: 0 };
+  return { tab: "programs", label: "참여 프로그램 · 없음", tone: "neutral", pending: 0 };
 }
 
 /**

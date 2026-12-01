@@ -56,7 +56,7 @@ test('the menus change nothing themselves: items are links into 행사 설정, t
   assert.match(menus, /종료로 바꾸면 참가자 변경이 막히고 되돌릴 수 없어요\. 확인을 두 번 거쳐요\./u);
   assert.match(menus, /보관하면 수정, 메시지 발송, 보고서 정정이 영구히 잠겨요/u);
   assert.match(menus, /진행 중으로 바꾸려면 입장 데스크를 하나 이상 가동하세요\./u);
-  assert.match(menus, /보관하려면 접수를 닫고 진행 중인 참여 이벤트를 모두 닫아야 해요\./u);
+  assert.match(menus, /보관하려면 접수를 닫고 진행 중인 참여 프로그램을 모두 닫아야 해요\./u);
   // Intake: opening needs a published form; without one the menu says so and leads to the publish.
   assert.match(menus, /신청서가 게시돼 있어야 접수를 열 수 있어요\./u);
   assert.match(menus, /label: "설정에서 게시"/u);
@@ -71,7 +71,7 @@ test('the archive guard is one shared pure function used by the stage menu and �
   assert.match(menus, /stageTransitionGuard\(\{ next, openEntryDeskCount, archiveDataUnavailable, registrationOpen, openModules \}\)/u);
   assert.match(settings, /openModules: state\.openModules,/u);
   // The same words as before in 행사 설정: no copy change.
-  assert.match(settings, /보관하려면 접수를 닫고 진행 중인 참여 이벤트를 모두 닫아야 합니다\./u);
+  assert.match(settings, /보관하려면 접수를 닫고 진행 중인 참여 프로그램을 모두 닫아야 합니다\./u);
   assert.match(settings, /상태를 확인할 수 없어 보관할 수 없습니다\./u);
 });
 

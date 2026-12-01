@@ -1,0 +1,147 @@
+'use strict';
+
+// Reopened 2026-12-01 (owner: MVP 운영 단순화, 메뉴 8개): the event menu is one flat list of eight items,
+// 현장 모드 is on no menu (route and code stay), the screens under an item light their parent item,
+// and the hidden screens stay searchable. The switches above the multi-screen items are plain links.
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(root, 'apps/web/app/console', rel), 'utf8');
+const nav = require('../apps/web/app/console/console-navigation.ts');
+const shell = read('ConsoleShell.tsx');
+
+test('the event menu is eight flat items: seven rail items and the pinned 행사 설정', () => {
+  assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS, ...nav.EVENT_PINNED_PAGE_IDS],
+    ['overview', 'participants', 'messages', 'content', 'programs', 'operations', 'reports', 'settings']);
+  assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS, ...nav.EVENT_PINNED_PAGE_IDS].map(nav.railLabel),
+    ['개요', '참가자', '메시지', '행사 페이지', '참여 프로그램', '현장 관리', '결과 보고서', '행사 설정']);
+  // No group labels anywhere: the rail renders one untitled group, the phone menu one untitled group.
+  assert.doesNotMatch(shell, /nav-section-label|console-menu-hub"|\{hub\.label\}|hubsForQuery/u);
+  assert.match(shell, /<div key="items" className="console-nav-group" role="group" aria-label="행사 메뉴">/u);
+});
+
+test('현장 모드 is on no menu and in no search result, but its route and code stay', () => {
+  assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('live'), false);
+  assert.equal(nav.EVENT_PINNED_PAGE_IDS.includes('live'), false);
+  for (const query of ['현장 모드', '관제', '큐시트', '전광판']) {
+    const found = nav.EVENT_RAIL_PAGE_IDS.filter((id) => nav.matchesEventMenu(id, query));
+    assert.equal(found.includes('live'), false, `${query} does not lead to 현장 모드`);
+    assert.deepEqual(nav.EVENT_RAIL_PAGE_IDS.flatMap((id) => nav.eventMenuShortcuts(id, 'e1', query)).filter((item) => item.pageId === 'live'), []);
+  }
+  assert.deepEqual(nav.resolveConsolePage('/console/events/e1/live'), { pageId: 'live', eventId: 'e1' });
+  assert.equal(nav.consolePageHref('live', 'e1'), '/console/events/e1/live');
+  assert.ok(fs.existsSync(path.join(root, 'apps/web/app/console/events/[id]/live/LiveWorkspace.tsx')), 'the live screen is kept, not deleted');
+  // Nothing in the menu, the overview or the shell links to it.
+  assert.doesNotMatch(read('events/[id]/EventOverview.tsx'), /\/live`|"live"\)|현장 모드 열기/u);
+  assert.doesNotMatch(shell, /consolePageHref\("live"/u);
+});
+
+test('the hidden screens stay searchable from the item that holds them', () => {
+  const lead = (parent, query) => nav.eventMenuShortcuts(parent, 'demo event', query).map(({ label, href, pageId }) => [label, href, pageId]);
+  assert.deepEqual(lead('participants', '명단 가져오기'), [['명단 가져오기', '/console/events/demo%20event/participants/import', 'participantImport']]);
+  assert.deepEqual(lead('programs', '추첨'), [['추첨·투표', '/console/events/demo%20event/draws', 'draws']]);
+  assert.deepEqual(lead('operations', '경품'), [['경품 지급', '/console/events/demo%20event/rewards', 'rewards']]);
+  assert.deepEqual(lead('reports', '현장 사진'), [['현장 사진', '/console/events/demo%20event/photos', 'photos']]);
+  assert.deepEqual(lead('reports', '기간 분석'), [['기간 분석', '/console/events/demo%20event/analysis', 'analysis']]);
+  assert.deepEqual(lead('reports', ''), []);
+  // The shell applies each screen's own visibility (경품 off, no photo permission) to its shortcut.
+  assert.match(shell, /filter\(\(shortcut\) => !shortcut\.pageId \|\| isPageVisible\(shortcut\.pageId\)\)/u);
+  // The old names still find the renamed items.
+  const items = (query) => nav.EVENT_RAIL_PAGE_IDS.filter((id) => nav.matchesEventMenu(id, query));
+  assert.deepEqual(items('운영 현황'), ['overview']);
+  assert.deepEqual(items('참가자 명단'), ['participants']);
+  assert.deepEqual(items('출입 관리'), ['operations']);
+  assert.deepEqual(items('참여 이벤트'), ['programs']);
+  assert.deepEqual(items('행사 안내'), ['content']);
+  assert.deepEqual(items('참가자 화면'), ['content']);
+});
+
+test('a screen under an item lights its parent item', () => {
+  const expected = {
+    attendeePage: 'content', draws: 'programs', rewards: 'operations', photos: 'reports', analysis: 'reports',
+    participantImport: 'participants',
+    overview: 'overview', participants: 'participants', messages: 'messages', content: 'content', programs: 'programs',
+    operations: 'operations', reports: 'reports', settings: 'settings',
+  };
+  for (const [page, parent] of Object.entries(expected)) assert.equal(nav.railPageFor(page), parent, `${page} lights ${parent}`);
+  // Every screen that is not a rail item resolves to one that is (or, for 현장 모드, to itself and no item).
+  for (const page of nav.RAIL_HIDDEN_PAGE_IDS) {
+    if (page === 'live') assert.equal(nav.railPageFor(page), 'live');
+    else assert.ok([...nav.EVENT_RAIL_PAGE_IDS, ...nav.EVENT_PINNED_PAGE_IDS].includes(nav.railPageFor(page)), `${page} has a parent item`);
+  }
+  assert.match(shell, /const railPageId = currentPageId \? railPageFor\(currentPageId\) : undefined;/u);
+  assert.match(shell, /aria-current=\{railPageId === pageId \? "page" : undefined\}/u);
+});
+
+test('the switches above the multi-screen items are plain links with aria-current', () => {
+  const sw = read('console-ui/ConsoleViewSwitch.tsx');
+  assert.match(sw, /import Link from "next\/link"/u);
+  assert.match(sw, /aria-current=\{selected \? "page" : undefined\}/u);
+  assert.doesNotMatch(sw, /role="tab"|onClick|useState/u, 'the switch itself holds links, not a client-side tab state');
+  assert.match(sw, /\{ pageId: "content", label: "안내 내용" \}, \{ pageId: "attendeePage", label: "화면 디자인" \}/u);
+  assert.match(sw, /\.\.\.\(tabs \? \[\] : \[\{ pageId: "reports" as const, label: "행사 마감", href: eventCloseHref\(eventId\) \}, \{ pageId: "reports" as const, label: "보고서" \}\]\),\s*\{ pageId: "photos", label: "현장 사진", show: canManageEvidencePhotos === true \},\s*\{ pageId: "analysis", label: "기간 분석" \}/u);
+  assert.match(sw, /\{ pageId: "operations", label: "입퇴장·데스크" \},\s*\{ pageId: "rewards", label: "경품", show: eventFeatures\.includes\("reward"\) \}/u);
+  assert.match(sw, /if \(shown\.length \+ \(tabs \? 2 : 0\) < 2\) return null;/u, 'one segment draws no switch');
+  // 결과 보고서 is one row: 행사 마감 | 보고서 are the report screen's own tabs drawn as the first two segments, so the
+  // underlined tab row is gone and 보고서 appears once. Loading and failed states keep the plain 보고서 link.
+  const reportsSrc = read('events/[id]/reports/ReportsWorkspace.tsx');
+  assert.match(reportsSrc, /<ReportViewSwitch eventId=\{eventId\} current="reports" tabs=\{\s*<ConsoleSectionNav mode="tabs" variant="switch" initialId="reports-list"/u);
+  assert.doesNotMatch(reportsSrc, /sectionNav=\{/u, 'no second tab row under the switch');
+  assert.match(read('console-ui/ConsoleSectionNav.tsx'), /variant === "switch"/u);
+  // 행사 페이지: the switch rides the title row (compact) instead of a row of its own.
+  for (const [file, current] of [['events/[id]/content/ContentWorkspace.tsx', 'content'], ['events/[id]/page/ThemeWorkspace.tsx', 'attendeePage']]) {
+    assert.ok(read(file).includes(`titleSwitch={<EventPageSwitch eventId={eventId} current="${current}" compact />}`), `${file} puts the switch in the title row`);
+  }
+  // Each screen draws its own switch in the same slot, loading and failed states included.
+  const wiring = [
+    ['events/[id]/content/ContentWorkspace.tsx', 'EventPageSwitch', 'content'],
+    ['events/[id]/page/ThemeWorkspace.tsx', 'EventPageSwitch', 'attendeePage'],
+    ['events/[id]/reports/ReportsWorkspace.tsx', 'ReportViewSwitch', 'reports'],
+    ['events/[id]/photos/EvidencePhotosWorkspace.tsx', 'ReportViewSwitch', 'photos'],
+    ['events/[id]/analysis/PeriodAnalysisWorkspace.tsx', 'ReportViewSwitch', 'analysis'],
+    ['events/[id]/operations/OperationsWorkspace.tsx', 'OnsiteViewSwitch', 'operations'],
+    ['events/[id]/operations/EntryHome.tsx', 'OnsiteViewSwitch', 'operations'],
+    ['events/[id]/rewards/RewardsWorkspace.tsx', 'OnsiteViewSwitch', 'rewards'],
+  ];
+  for (const [file, component, current] of wiring) {
+    assert.ok(read(file).includes(`<${component} eventId={eventId} current="${current}" />`), `${file} draws ${component}`);
+  }
+  // The shell hands the switch the event's features and the photo permission it already knows.
+  assert.match(shell, /<ConsoleViewContext\.Provider value=\{\{ eventFeatures, canManageEvidencePhotos: shellData\?\.canManageEvidencePhotos \?\? null \}\}>/u);
+});
+
+test('the 행사 페이지 chip is one model on both screens, and the report card has no second 기간 분석 link', () => {
+  // Both screens read the same bootstrap summary through one provider and render the same chip component.
+  const hub = read('events/[id]/AttendeeScreenHub.tsx');
+  assert.match(hub, /export function AttendeeScreenStatus\(\)/u);
+  for (const file of ['events/[id]/content/ContentWorkspace.tsx', 'events/[id]/page/ThemeWorkspace.tsx']) {
+    assert.equal((read(file).match(/titleAddon=\{<AttendeeScreenStatus \/>\}/gu) ?? []).length, 1, `${file} shows the chip once, in the header`);
+  }
+  assert.doesNotMatch(read('events/[id]/reports/ReportsWorkspace.tsx'), /reports-open-analysis/u);
+});
+
+test('현장 사진·기간 분석 화면에도 행사 마감 칸이 있다: 보고서 화면의 행사 마감 구역으로 가는 링크, 선택되지 않는다', () => {
+  const sw = read('console-ui/ConsoleViewSwitch.tsx');
+  assert.match(sw, /import \{ eventCloseHref \} from "\.\.\/console-event-close"/u);
+  assert.match(sw, /const href = item\.href \?\? consolePageHref\(item\.pageId, eventId\);/u);
+  assert.match(sw, /const selected = item\.pageId === current && !item\.href;/u, 'a part-of-page link is never the current screen');
+  assert.match(fs.readFileSync(path.join(root, 'UX-CONTRACT.md'), 'utf8').replace(/\\/g, ''), /결과 보고서 「행사 마감 \| 보고서 \| 현장 사진 \| 기간 분석」/u);
+});
+
+test('참여 프로그램 is found by the words for putting a program on the venue screen (L6)', () => {
+  const nav = fs.readFileSync(path.join(root, 'apps/web/app/console/console-navigation.ts'), 'utf8');
+  assert.match(nav, /programs: "[^"]*전광판 대형 화면 행사장 화면 송출[^"]*"/u);
+});
+
+test('the 52px for the 현장 관리 switch is taken only while the switch row has something in it (L11)', () => {
+  const staff = fs.readFileSync(path.join(root, 'apps/web/app/staff/staff-event-work.module.css'), 'utf8');
+  assert.match(staff, /\.consoleDesk\[data-wide="true"\] > \.fieldStage \{ grid-column: 1; min-height: max\(420px, calc\(100svh - 312px\)\); \}/u);
+  assert.match(staff, /\[data-switch-row\]:empty \+ \.consoleDesk\[data-wide="true"\] > \.fieldStage \{ min-height: max\(420px, calc\(100svh - 260px\)\); \}/u);
+  const entry = fs.readFileSync(path.join(root, 'apps/web/app/console/events/[id]/operations/entry-home.module.css'), 'utf8');
+  assert.match(entry, /\.switchRow:empty \+ \.panel \{ min-height: max\(420px, calc\(100svh - 160px\)\); \}/u);
+  assert.equal((fs.readFileSync(path.join(root, 'apps/web/app/console/events/[id]/operations/EntryHome.tsx'), 'utf8').match(/className=\{styles\.switchRow\} data-switch-row=""/gu) || []).length, 2);
+});

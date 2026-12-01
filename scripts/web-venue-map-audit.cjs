@@ -58,7 +58,7 @@ async function main() {
       await page.screenshot({ path: path.join(out, 'venue-edit-1280-retry.png'), fullPage: true, timeout: 60000 });
     }
     const warning = page.waitForEvent('dialog').then(async dialog => { const message = dialog.message(); await dialog.dismiss(); return message; });
-    await page.locator('.desktop-side-nav').getByRole('link', { name: '참가자 명단', exact: true }).click({ noWaitAfter: true });
+    await page.locator('.desktop-side-nav').getByRole('link', { name: '참가자', exact: true }).click({ noWaitAfter: true });
     assert.match(await warning, /저장하지 않은 장소 안내/);
     assert.equal(await alt.inputValue(), '동문에서 접수대를 지나 행사장으로 이동');
     stage = 'lost upload response';

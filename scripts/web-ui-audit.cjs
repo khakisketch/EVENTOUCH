@@ -332,7 +332,7 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     await list.keyboard.press('Escape');
     await list.setViewportSize({width:1280,height:900});
     const leavePrompt=list.waitForEvent('dialog');
-    const leaveClick=list.getByRole('link',{name:'운영 현황',exact:true}).first().click(); // Reopened 2026-11-24: 행사 준비 group is collapsed here; 운영 현황 stays visible
+    const leaveClick=list.getByRole('link',{name:'개요',exact:true}).first().click(); // Reopened 2026-11-24: 행사 준비 group is collapsed here; 운영 현황 stays visible
     const leaveDialog=await leavePrompt;
     check('leaving warns that an uncertain registration cannot be rechecked elsewhere', leaveDialog.message().includes('등록 결과가 아직 확인되지 않았습니다'));
     await leaveDialog.dismiss(); await leaveClick;

@@ -19,6 +19,8 @@ type ConsolePageProps = {
   headerActions?: ReactNode;
   /** One small state control right beside the title. */
   titleAddon?: ReactNode;
+  /** A view switch drawn in the title row (keeps the title visible on wide screens like a chip does). */
+  titleSwitch?: ReactNode;
   /** A frame element that belongs under the title, before the page body. */
   afterHeader?: ReactNode;
   toolbar?: ReactNode;
@@ -53,6 +55,7 @@ export default function ConsolePage({
   badges,
   headerActions,
   titleAddon,
+  titleSwitch,
   afterHeader,
   toolbar,
   feedback,
@@ -68,7 +71,7 @@ export default function ConsolePage({
   const page = CONSOLE_PAGES[pageId];
   // A page that is a rail item and keeps its registry title is named by the rail on wide screens: its title row and
   // date line are hidden there (CSS), leaving only badges and actions. Nested pages and pages with a title chip keep theirs.
-  const railNamed = !title && !titleAddon && !RAIL_HIDDEN_PAGE_IDS.includes(pageId);
+  const railNamed = !title && !titleAddon && !titleSwitch && !RAIL_HIDDEN_PAGE_IDS.includes(pageId);
   const trimmedName = page.scope === "event" && eventId?.trim() ? eventName?.trim() || undefined : undefined;
 
   const classNames = [styles.page, className].filter(Boolean).join(" ");
@@ -82,6 +85,7 @@ export default function ConsolePage({
         badges={badges}
         actions={headerActions}
         titleAddon={titleAddon}
+        titleSwitch={titleSwitch}
         railNamed={railNamed}
       />
       {afterHeader ?? null}

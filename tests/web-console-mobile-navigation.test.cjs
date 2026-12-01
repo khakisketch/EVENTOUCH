@@ -121,14 +121,18 @@ test('menu closes on arrival, never on click, so a guard cancel keeps state', ()
 });
 
 test('event menu searches operator terms inside the existing visible page list', () => {
-  const { EVENT_HUBS, matchesEventMenu } = require('../apps/web/app/console/console-navigation.ts');
-  const matches = (query) => EVENT_HUBS.flatMap(hub =>
-    hub.pageIds.filter(id => matchesEventMenu(id, hub.label, query)));
+  const { EVENT_RAIL_PAGE_IDS, matchesEventMenu } = require('../apps/web/app/console/console-navigation.ts');
+  const matches = (query) => EVENT_RAIL_PAGE_IDS.filter(id => matchesEventMenu(id, query));
   assert.deepEqual(matches('문자'), ['messages']);
   assert.deepEqual(matches('체크인'), ['operations']);
-  assert.deepEqual(matches('안내 qr'), ['attendeePage']);
+  // Reopened 2026-12-01 (메뉴 8개): 참가자 화면 work (안내 QR, 디자인) lives under the one 행사 페이지 item.
+  assert.deepEqual(matches('안내 qr'), ['content']);
+  assert.deepEqual(matches('참가자 화면'), ['content']);
+  assert.deepEqual(matches('운영 현황'), ['overview']);
+  assert.deepEqual(matches('출입 관리'), ['operations']);
+  assert.deepEqual(matches('참여 이벤트'), ['programs']);
   assert.deepEqual(matches('없는 메뉴 예시'), []);
-  assert.match(shell(), /isPageVisible\(id\) && matchesEventMenu\(id,/u);
+  assert.match(shell(), /isPageVisible\(id\) && matchesEventMenu\(id, query\)/u);
 });
 
 test('event menu finds intake and application-field destinations by the names operators see', () => {
@@ -141,8 +145,8 @@ test('event menu finds intake and application-field destinations by the names op
   assert.deepEqual(search('행사 단계'), [['행사 단계', '/console/events/demo%20event/settings#settings-stage']]);
   assert.deepEqual(search('사용 기능'), [['사용 기능', '/console/events/demo%20event/settings#settings-features']]);
   const { matchesEventMenu } = require('../apps/web/app/console/console-navigation.ts');
-  assert.equal(matchesEventMenu('settings', '행사 준비', '사용 기능'), true, 'the settings page itself matches 사용 기능');
-  assert.equal(matchesEventMenu('settings', '행사 준비', '행사 단계'), true);
+  assert.equal(matchesEventMenu('settings', '사용 기능'), true, 'the settings page itself matches 사용 기능');
+  assert.equal(matchesEventMenu('settings', '행사 단계'), true);
   assert.deepEqual(eventMenuShortcuts('settings', undefined, '참가 접수'), []);
   assert.deepEqual(eventMenuShortcuts('participants', 'demo event', '신청 항목'), []);
 });

@@ -107,7 +107,7 @@ test('console boundary keeps the shell: region landmark, event-aware way back, e
   assert.match(boundary, /retry: \(\) => void/);
   assert.match(boundary, /<RuntimeRecovery error=\{error\} retry=\{retry\} landmark="region"/);
   assert.match(boundary, /useParams\(\)/);
-  assert.match(boundary, /href: `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}`, label: "운영 현황으로"/);
+  assert.match(boundary, /href: `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}`, label: "개요로"/);
   assert.match(boundary, /href: "\/console", label: "행사 목록으로"/);
   assert.doesNotMatch(boundary, /reset\(\)|location|setTimeout|setInterval|error\.message|error\.digest/);
 });

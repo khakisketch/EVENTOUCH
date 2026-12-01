@@ -735,19 +735,21 @@ async function main() {
     await page.locator('#ops-board, #ops-desks').first().waitFor();
     check('desktop presets start folded', await page.locator('main details').evaluateAll(nodes => nodes.length >= 2 && nodes.length <= 3 && nodes.every(e => !e.open)));
     // Every permitted destination is available without opening another group.
+    // Reopened 2026-12-01 (메뉴 8개): the rail is one flat list with no group labels.
     const hubLabels = await page.locator('.desktop-side-nav .console-nav-group > .nav-section-label').allTextContents();
-    check('event rail keeps four work groups (운영·행사 준비·당일·결과)', hubLabels.join('|') === '운영|행사 준비|당일|결과', hubLabels);
+    check('event rail is one flat list without group labels', hubLabels.length === 0, hubLabels);
     // Reopened 2026-12-01: 행사 설정 closes the rail as one untitled group of its own.
     check('행사 설정 is pinned last in the rail without a group title', await page.locator('.desktop-side-nav .console-nav-group').last().evaluate(group => group.getAttribute('data-nav-pinned') === 'settings' && !group.querySelector('.nav-section-label') && group.querySelectorAll('.console-workspace-link').length === 1));
     const hubDestinations = await page.locator('.desktop-side-nav .console-workspace-link').evaluateAll(nodes => nodes.map(e => ({ label: e.querySelector(':scope > span')?.textContent?.trim(), href: e.getAttribute('href') })));
     const eventBasePath = `/console/events/${f.eventId}`;
     const approvedDestinations = [
-      {label:'운영 현황',href:eventBasePath},
-      ...[['참가자 명단','participants'],['메시지','messages'],['행사 안내','content'] /* Reopened 2026-12-01: 행사 준비 lists 행사 안내 -> 참여 이벤트 -> 참가자 화면 as three rail items (the tab row is gone) */,['참여 이벤트','programs'],['참가자 화면','page'],['출입 관리','operations'] /* Reopened 2026-11-26: 출입 관리 leads the 당일 group */,['추첨·투표','draws'] /* Reopened 2026-12-01: 추첨·투표 runs stages on the day, between 출입 관리 and 현장 모드 */,['현장 모드','live'],['결과 보고서','reports'],['경품 지급','rewards'],['현장 사진','photos'],['행사 설정','settings'] /* Reopened 2026-12-01: 행사 설정 is pinned as the last, untitled row */].map(([label,route])=>({label,href:`${eventBasePath}/${route}`})),
+      {label:'개요',href:eventBasePath},
+      // Reopened 2026-12-01 (메뉴 8개): 행사 페이지 holds /content and /page, 참여 프로그램 holds /draws, 현장 관리 holds /rewards, 결과 보고서 holds /photos and /analysis; 현장 모드 is on no menu; 행사 설정 is pinned as the last, untitled row.
+      ...[['참가자','participants'],['메시지','messages'],['행사 페이지','content'],['참여 프로그램','programs'],['현장 관리','operations'],['결과 보고서','reports'],['행사 설정','settings']].map(([label,route])=>({label,href:`${eventBasePath}/${route}`})),
     ];
 
     check(
-      'all event destinations remain in approved hub order with working routes',
+      'all event destinations remain in the approved flat rail order with working routes',
       hubDestinations.length === approvedDestinations.length
         // Rail links carry live state (participants keeps ?status=PENDING
         // while approvals wait, messages keeps ?attention=1): the route

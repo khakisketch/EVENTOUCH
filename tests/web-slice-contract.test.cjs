@@ -260,7 +260,7 @@ test('web-attendee-home-command-contracts', () => {
   assert.match(messaging, /럭키번호/);
   // The rail renders registry destinations, not literal duplicate routes.
   const shellNav = read('app/console/ConsoleShell.tsx');
-  assert.match(shellNav, /EVENT_HUBS\.map\(\(hub\)/);
+  assert.match(shellNav, /EVENT_RAIL_PAGE_IDS\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
   // Reopened 2026-11-21 (참가자 화면 허브): see railLabel().
   assert.match(shellNav, /railLabel\(pageId\)/);
   assert.match(shellNav, /consolePageHref\(pageId, eventId/);
@@ -783,14 +783,14 @@ test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {
   // Content authoring and the reward desk are registry destinations inside
   // the event branch; the shell keeps badges, permissions and feature gates.
   const navigation = read('app/console/console-navigation.ts');
-  assert.match(navigation, /content: \{ label: "행사 안내", title: "행사 안내"/);
+  assert.match(navigation, /content: \{ label: "행사 페이지", title: "행사 페이지"/);
   assert.match(navigation, /rewards: \{ label: "경품 지급"/);
   assert.match(navigation, /return `\$\{base\}\/content`/);
   assert.match(navigation, /return `\$\{base\}\/rewards`/);
   // Five hubs own the rail: the active hub expands its pages, the other four
   // stay one row, and the phone menu carries the same map without a
   // horizontal strip.
-  assert.match(shell, /EVENT_HUBS\.map\(\(hub\)/);
+  assert.match(shell, /EVENT_RAIL_PAGE_IDS\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
   assert.match(shell, /consolePageHref\(pageId, eventId/);
   assert.match(shell, /eventFeatures\.includes\("reward"\)/);
   assert.match(shell, /currentEventMeta/);
@@ -1168,14 +1168,14 @@ test('web-settings-uses-the-preparation-command-set', () => {
   // Field errors name their control; toggles remain three grouped decisions.
   assert.match(settings, /describedBy/);
   assert.match(settings, /FEATURE_GROUPS/);
-  assert.match(settings, /참여 이벤트/);
+  assert.match(settings, /참여 프로그램/);
   // Phone-verification opt-in rides the basics form into event.update.
   assert.match(settings, /verificationRequired/);
   assert.match(settings, /참가 신청 전 연락처 인증 필요/);
   // The shell renders every live event destination from the registry hubs,
   // not literal duplicate routes.
   const shell = read('app/console/ConsoleShell.tsx');
-  assert.match(shell, /EVENT_HUBS\.map\(\(hub\)/);
+  assert.match(shell, /EVENT_RAIL_PAGE_IDS\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
   // Reopened 2026-11-21 (참가자 화면 허브): the rail label comes from railLabel(), which returns the page label except for the merged 참가자 화면 item.
   assert.match(shell, /railLabel\(pageId\)/);
   assert.match(shell, /consolePageHref\(pageId, eventId/);

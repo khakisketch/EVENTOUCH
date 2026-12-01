@@ -95,7 +95,7 @@ test('report-vs-current attendance renders as a dumbbell, with the exact numbers
   assert.match(workspace, /<th scope="row">\{label\}<\/th><td className=\{styles\.num\}>\{saved\}명<\/td><td className=\{styles\.num\}>\{current\}명<\/td>/u);
 });
 
-test('참여 이벤트 and 만족도 add a same-color bar list / meter, never fabricating a value', () => {
+test('참여 프로그램 and 만족도 add a same-color bar list / meter, never fabricating a value', () => {
   assert.match(workspace, /function programChartRows/u);
   assert.match(workspace, /className=\{styles\.barlist\}/u);
   assert.match(workspace, /function overallSurveyAverage/u);
@@ -155,7 +155,7 @@ test('exportPptx only exports selected sections and says so next to the buttons'
   assert.match(workspace, /report\.sections\.includes\("photos"\) \? snapshotRecords\(snapshot\?\.photos\)\.items \?\? \[\] : \[\]/u);
   // Limits and the snapshot basis are disclosed where the export happens.
   assert.match(workspace, /PPTX는 선택한 항목만 담습니다/u);
-  assert.match(workspace, /참여 이벤트·만족도는 각 최대 8개, 사진은 최대 6개까지/u);
+  assert.match(workspace, /참여 프로그램·만족도는 각 최대 8개, 사진은 최대 6개까지/u);
   assert.match(workspace, /불러오지 못한 사진은 건너뜁니다/u);
   assert.match(workspace, /저장된 집계 기준\(표지의 일시\)/u);
 });

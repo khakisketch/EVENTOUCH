@@ -101,7 +101,7 @@ export function LiveCuesPane({ model, eventId, cues, cueDate, now, selectedId, o
   const nowLabel = now.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
 
   const chips = (modules: LiveModule[]) => modules.length ? (
-    <ul className={styles.cueEvents} aria-label="이 순서의 참여 이벤트">
+    <ul className={styles.cueEvents} aria-label="이 순서의 참여 프로그램">
       {modules.map((module) => (
         <li key={module.id}>
           <button type="button" className={styles.cueEvent} data-status={module.status} aria-pressed={module.id === selectedId} onClick={() => onSelect(module.id)}>
@@ -388,8 +388,8 @@ export function LiveStagePane(props: {
         </div>
       ) : (
         <p className={styles.empty}>
-          진행할 참여 이벤트가 없습니다.
-          <ProductLink variant="ghost" href={`${base}/programs`}>참여 이벤트 보기<ArrowRightIcon /></ProductLink>
+          진행할 참여 프로그램이 없습니다.
+          <ProductLink variant="ghost" href={`${base}/programs`}>참여 프로그램 보기<ArrowRightIcon /></ProductLink>
         </p>
       )}
 
@@ -619,7 +619,7 @@ export function LiveSidePane({ model, eventId, selected, cues, canRewards, locke
                 </ul>
               ) : null}
             </>
-          ) : <p className={styles.empty}>선택한 참여 이벤트가 없습니다.</p>}
+          ) : <p className={styles.empty}>선택한 참여 프로그램이 없습니다.</p>}
         </section>
 
         <section aria-labelledby="live-review-heading" className={styles.block}>

@@ -1,0 +1,137 @@
+// What the venue screen shows, and which participation rows can be put on it.
+// Pure reshaping of the operator bootstrap, with the choices and payloads of the
+// 현장 모드 picker (live-schedule.ts: displayChoices, displayPayload,
+// currentDisplayLabel), so a row sends the same display.set body the picker does.
+// It adds no command and no data shape.
+
+import { currentDisplayLabel, displayChoices, displayKey, displayPayload, quizRotates, type LiveDisplay, type LiveDisplayOptions } from "../live/live-schedule";
+
+export type ProgramScreen = {
+  slug: string;
+  /** The 행사장 화면 feature is on; the server refuses display.set without it. */
+  screenOn: boolean;
+  display: LiveDisplay;
+  options: LiveDisplayOptions;
+  /** A stage draw's own newest published result, by draw program id. */
+  stageResults: Record<string, { moduleId: string; drawId: string }>;
+};
+
+export type ScreenTarget = {
+  /** The same key the picker and the stored output use ("poll|id", "draw|id|drawId"). */
+  key: string;
+  payload: Record<string, unknown>;
+  /** Plain words for the result line and the recovery copy. */
+  title: string;
+};
+
+function record(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+function records(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.map(record).filter((item): item is Record<string, unknown> => item !== null) : [];
+}
+function text(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+/** Reads the output the venue screen holds and what the picker would offer, as live-model.ts does. */
+export function parseProgramScreen(event: Record<string, unknown>, workspace: Record<string, unknown>): ProgramScreen {
+  const enabled = new Set(Array.isArray(event.features) ? event.features.filter((feature): feature is string => typeof feature === "string") : []);
+  const questions = records(workspace.questions);
+  const photos = records(workspace.photos);
+  const display = record(workspace.display);
+  const modules = records(workspace.modules);
+  const options: LiveDisplayOptions = {
+    notices: records(workspace.notices).flatMap((notice) => typeof notice.id === "string" ? [{ id: notice.id, title: text(notice.title), published: notice.published === true }] : []),
+    modules: modules.flatMap((module) => {
+      if (typeof module.id !== "string" || typeof module.type !== "string") return [];
+      return [{
+        enabled: enabled.has(module.type),
+        id: module.id, title: text(module.title), type: module.type, published: module.published === true, revealed: module.revealed === true,
+        status: text(module.status, "DRAFT"),
+        ...(module.type === "qa" ? { approvedQuestions: enabled.has("qa") ? questions.filter((question) => question.approved === true && question.moduleId === module.id).length : 0 } : {}),
+        draws: module.type === "draw" && enabled.has("draw") && module.status !== "DRAFT"
+          ? records(module.drawHistory).flatMap((draw) => draw.published === true && typeof draw.id === "string" && draw.id
+            ? [{ id: draw.id, name: text(draw.programName), at: text(draw.at) }] : [])
+          : [],
+      }];
+    }),
+    approvedPhotos: enabled.has("photo") ? photos.filter((photo) => photo.status === "APPROVED").length : 0,
+    approvedQuestions: enabled.has("qa") ? questions.filter((question) => question.approved === true).length : 0,
+  };
+  // A stage draw mirrors every run into its module's history as published, so its own
+  // newest result is the first published entry carrying its program id.
+  const stageResults: ProgramScreen["stageResults"] = {};
+  if (enabled.has("draw")) {
+    for (const program of records(workspace.drawPrograms)) {
+      if (typeof program.id !== "string" || typeof program.moduleId !== "string") continue;
+      const module = modules.find((item) => item.id === program.moduleId && item.type === "draw" && item.published === true && item.status !== "DRAFT");
+      const result = records(module?.drawHistory).find((draw) => draw.published === true && draw.programId === program.id && typeof draw.id === "string" && draw.id);
+      if (result) stageResults[program.id] = { moduleId: program.moduleId, drawId: String(result.id) };
+    }
+  }
+  return {
+    slug: text(event.slug),
+    screenOn: enabled.has("screen"),
+    display: {
+      type: text(display?.type) || "idle",
+      moduleId: text(display?.moduleId),
+      noticeId: text(display?.noticeId),
+      drawId: display?.type === "draw" ? text(display.drawId) : "",
+    },
+    options,
+    stageResults,
+  };
+}
+
+function targetFor(key: string, title: string): ScreenTarget | null {
+  const payload = displayPayload(key);
+  return payload ? { key, payload, title } : null;
+}
+
+/**
+ * The output a participation row can put on the venue screen, or null when the picker would
+ * not offer it (unpublished, switched off, a closed quiz, a Q&A without an approved question,
+ * no result yet). Same rule as 현장 모드, because the choices come from the same function.
+ */
+export function moduleScreenTarget(screen: ProgramScreen, module: { id: string; type: string; title: string }): ScreenTarget | null {
+  if (!screen.screenOn) return null;
+  const choices = displayChoices(screen.options);
+  const value = module.type === "photo" ? "photo|"
+    : module.type === "draw" ? choices.find((choice) => choice.value.startsWith(`draw|${module.id}|`))?.value
+    : ["poll", "quiz", "qa"].includes(module.type) ? `${module.type}|${module.id}` : undefined;
+  if (!value || !choices.some((choice) => choice.value === value)) return null;
+  return targetFor(value, module.title);
+}
+
+/** A stage draw row puts its own newest published result on the screen. */
+export function stageScreenTarget(screen: ProgramScreen, programId: string, title: string): ScreenTarget | null {
+  const result = screen.stageResults[programId];
+  const module = result ? screen.options.modules.find((item) => item.id === result.moduleId) : undefined;
+  if (!screen.screenOn || !result || !module || module.enabled === false || !module.draws.some((draw) => draw.id === result.drawId)) return null;
+  return targetFor(`draw|${result.moduleId}|${result.drawId}`, title);
+}
+
+/** The venue screen shows this target right now. */
+export function targetOnAir(screen: ProgramScreen, target: ScreenTarget): boolean {
+  if (!screen.screenOn || quizRotates(screen.display, screen.options)) return false;
+  if (displayKey(screen.display) === target.key) return true;
+  // A stored draw output without a result id follows the module's newest published result.
+  const [type, moduleId, drawId] = target.key.split("|");
+  const first = type === "draw" ? screen.options.modules.find((item) => item.id === moduleId)?.draws[0] : undefined;
+  return type === "draw" && screen.display.type === "draw" && screen.display.moduleId === moduleId && !screen.display.drawId && first?.id === drawId;
+}
+
+/** The stored output is the same one in both reads (used to notice that someone else changed the screen). */
+export function sameScreenOutput(a: ProgramScreen, b: ProgramScreen): boolean {
+  return a.screenOn === b.screenOn && displayKey(a.display) === displayKey(b.display);
+}
+
+/** "Taking it off" is the picker's own idle output. */
+export const SCREEN_IDLE_PAYLOAD = displayPayload("idle|") as Record<string, unknown>;
+
+/** The words for "대형 화면: …". */
+export function screenNowLabel(screen: ProgramScreen): string {
+  if (screen.display.type === "idle") return "자동 순환 (공지 · 프로그램)";
+  return currentDisplayLabel(screen.display, screen.options);
+}

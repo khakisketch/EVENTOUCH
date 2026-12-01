@@ -143,14 +143,14 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
     const base = `${f.baseUrl}/console/events/${f.eventId}`;
     phase = 'live overview';
     await page.goto(base, { waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: '운영 현황', exact: true }).waitFor();
+    await page.getByRole('heading', { name: '개요', exact: true }).waitFor();
     await capture('01-live-home-1280');
     await page.setViewportSize({ width: 390, height: 844 }); await capture('01-live-home-390');
     await page.setViewportSize({ width: 1280, height: 960 });
     phase = 'operations';
     await page.goto(base + '/operations', { waitUntil: 'networkidle' });
     // Reopened 2026-11-20: 현장 운영 is 출입 관리; participation work moved to 현장 모드 (/live).
-    await page.getByRole('heading', { name: '출입 관리', exact: true }).waitFor(); await capture('02-operations-1280');
+    await page.getByRole('heading', { name: '현장 관리', exact: true }).waitFor(); await capture('02-operations-1280');
     phase = 'participation collection';
     await page.goto(base + '/programs', { waitUntil: 'networkidle' });
     await page.locator('#program-search-label').waitFor({ state: 'attached' }); await capture('03-participation-1280');
@@ -160,7 +160,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       const check = (name, condition) => { assert.ok(condition, name); checks.push(name); };
       const programs = async (query = '') => {
         await page.goto(base + '/programs' + query, { waitUntil: 'networkidle' });
-        await page.getByRole('heading', { name: '참여 이벤트', exact: true }).waitFor();
+        await page.getByRole('heading', { name: '참여 프로그램', exact: true }).waitFor();
       };
       const qaRow = () => page.locator(`[id="moderation-question-${question.id}"]`);
       // The overview's 단계 카드 status chip (runbookStatus, muted label on a muted surface) fails color-contrast on the base
@@ -173,11 +173,11 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       };
       await page.setViewportSize({ width: 1280, height: 960 });
       // Reopened 2026-12-01 (structure pass, option A): the list-end 추첨·투표 link is gone; each draw-type row
-      // (추첨·투표·룰렛·럭키번호) carries its own quiet "당일 무대 열기 →" link to the draws stage.
+      // (추첨·투표·룰렛·럭키번호) carries its own quiet link to the draws stage, named by its job ("추첨 실행 →", 2026-12-01).
       const stageRow = page.locator('li[data-stage-link="true"]').first();
-      const drawLink = stageRow.getByRole('link', { name: '당일 무대 열기 →' });
+      const drawLink = stageRow.getByRole('link', { name: /^(추첨 실행|투표 진행|룰렛 진행) →$/ });
       check('the list-end draw link no longer exists', await page.getByRole('link', { name: '추첨·투표 (무대 운영·룰렛)' }).count() === 0);
-      check('participation has a per-row 당일 무대 열기 link', await drawLink.isVisible());
+      check('participation has a per-row draw-stage link named by its job', await drawLink.isVisible());
       check('the row link keeps the draws destination and sits inside its own row',
         (await drawLink.getAttribute('href')).startsWith(`/console/events/${f.eventId}/draws`) &&
         await drawLink.evaluate(link => Boolean(link.closest('li[data-stage-link="true"]'))) &&
@@ -194,22 +194,20 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       }
       await page.setViewportSize({ width: 1280, height: 960 });
       check('actual initial page count is 12 of 15', await page.getByRole('button', { name: '더 보기 (3)' }).count() === 1);
-      const preparation = page.getByRole('group', { name: '행사 준비', exact: true });
-      // Reopened 2026-12-01 (메뉴 구조 1단계): the 참가자 화면 tab row is gone. 행사 준비 lists 행사 안내, 참여 이벤트 and
-      // 참가자 화면 as three rail items of their own, in that order, and 행사 설정 is pinned below every group.
-      const preparationLinks = preparation.getByRole('link');
-      check('preparation lists 행사 안내, 참여 이벤트 and 참가자 화면 in working order, without 행사 설정',
-        await preparationLinks.count() === 3 &&
-        (await preparationLinks.allTextContents()).map((text) => text.trim()).join('|') === '행사 안내|참여 이벤트|참가자 화면' &&
-        (await preparationLinks.evaluateAll((nodes) => nodes.map((node) => new URL(node.getAttribute('href'), location.href).pathname.split('/').pop()))).join('|') === 'content|programs|page');
+      // Reopened 2026-12-01 (메뉴 8개): one flat rail list without group labels. 행사 페이지 holds /content and /page,
+      // 참여 프로그램 holds /draws, 현장 관리 holds /rewards, 결과 보고서 holds /photos and /analysis; 현장 모드 is on no menu.
+      const railLinks = page.locator('.desktop-side-nav .console-nav-group[aria-label="행사 메뉴"]').getByRole('link');
+      check('the rail lists the seven items in working order, without 행사 설정 and 현장 모드',
+        (await railLinks.allTextContents()).map((text) => text.trim().replace(/\d+$/u, '')).join('|') === '개요|참가자|메시지|행사 페이지|참여 프로그램|현장 관리|결과 보고서' &&
+        (await railLinks.evaluateAll((nodes) => nodes.map((node) => new URL(node.getAttribute('href'), location.href).pathname.split('/').pop()))).slice(3).join('|') === 'content|programs|operations|reports');
       check('the old 참가자 화면 tab row is gone', await page.getByRole('navigation', { name: '참가자 화면', exact: true }).count() === 0);
+      check('the rail has no group labels', await page.locator('.desktop-side-nav .nav-section-label').count() === 0);
       const pinnedGroup = page.locator('.desktop-side-nav [data-nav-pinned="settings"]');
-      check('행사 설정 is one pinned row below the groups, with no group title',
+      check('행사 설정 is one pinned row below the list, with no group title',
         await pinnedGroup.getByRole('link', { name: '행사 설정', exact: true }).count() === 1 &&
         await pinnedGroup.locator('.nav-section-label').count() === 0 &&
         await page.locator('.desktop-side-nav .console-nav-group').last().getAttribute('data-nav-pinned') === 'settings');
-      check('onsite group leads with operational destinations', await page.getByRole('group', { name: '당일', exact: true }).getByRole('link', { name: '참여 이벤트', exact: true }).count() === 0);
-      check('old participation title is absent', await page.getByRole('heading', { name: '참여 프로그램', exact: true }).count() === 0);
+      check('참여 프로그램 is the rail name and the page title', await page.getByRole('heading', { name: '참여 프로그램', exact: true }).count() >= 1 && await page.locator('.desktop-side-nav').getByRole('link', { name: '참여 프로그램', exact: true }).count() === 1);
       phase = 'home work queue';
       await page.goto(base, { waitUntil: 'networkidle' });
       const qaTask = () => page.locator('[data-task="qa"]');
@@ -260,7 +258,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await page.goto(base, { waitUntil: 'networkidle' });
       phase = 'home to QA handoff';
       await qaTask().getByRole('link', { name: '질문 승인 검토' }).click();
-      await page.getByRole('heading', { name: '참여 이벤트', exact: true }).waitFor();
+      await page.getByRole('heading', { name: '참여 프로그램', exact: true }).waitFor();
       // The shortcut opens the review drawer on its first matching question.
       await page.waitForFunction(() => /^review-question-/.test(document.activeElement?.id || ''));
       const reviewRow = () => page.locator(`[id="review-question-${question.id}"]`);
@@ -293,7 +291,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await guest.screenshot({ path: path.join(out, '06-participant-answer-390.png') });
       await guestContext.close();
       if (await page.getByRole('dialog').count()) await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).first().click();
-      await page.getByRole('link', { name: '운영 현황으로', exact: true }).first().click();
+      await page.getByRole('link', { name: '개요로', exact: true }).first().click();
       await qaTask().waitFor();
       check('return to home refreshes the remaining work count', /질문 1개/.test(await qaTask().innerText()) && /미답변 1건 · 승인 대기 1건/.test(await qaTask().innerText()));
       phase = 'live mode participation work';
@@ -332,7 +330,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
         check(`QA focus is visible at ${width}`, await page.evaluate(() => { const rect = document.activeElement.getBoundingClientRect(); return rect.top < innerHeight && rect.bottom > 0; }));
         await assess(`QA ${width}`); await capture(`08-qa-review-${width}`);
         if (await page.getByRole('dialog').count()) await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).first().click();
-        await page.getByRole('link', { name: '운영 현황으로', exact: true }).first().click();
+        await page.getByRole('link', { name: '개요로', exact: true }).first().click();
         await qaTask().waitFor(); await assess(`overview ${width}`); await capture(`09-home-${width}`);
         const rect = await qaTask().getByRole('link').boundingBox();
         check(`home work action has a 44px target at ${width}`, rect && rect.height >= 44 && rect.width >= 44);
@@ -351,7 +349,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       phase = 'feature-aware work queue';
       await call('event.features', { features: ['quiz', 'photo', 'board', 'venue', 'screen'] });
       await page.goto(base, { waitUntil: 'networkidle' });
-      await page.getByRole('heading', { name: '운영 현황', exact: true }).waitFor();
+      await page.getByRole('heading', { name: '개요', exact: true }).waitFor();
       check('disabled Q&A does not appear as actionable home work', await page.locator('[data-task="qa"]').count() === 0);
       check('disabling a feature preserves its questions', (await read()).questions.length === 2);
       await call('event.features', { features: ['qa', 'quiz', 'photo', 'board', 'venue', 'screen'] });
@@ -372,8 +370,8 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await page.waitForFunction(id => !document.getElementById(`review-post-${id}`), pendingPost.id);
       check('explicit post approval reaches the workspace', (await read()).posts.find(post => post.id === pendingPost.id).status === 'APPROVED');
       if (await page.getByRole('dialog').count()) await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).first().click();
-      await page.getByRole('link', { name: '운영 현황으로', exact: true }).first().click();
-      await page.getByRole('heading', { name: '운영 현황', exact: true }).waitFor();
+      await page.getByRole('link', { name: '개요로', exact: true }).first().click();
+      await page.getByRole('heading', { name: '개요', exact: true }).waitFor();
       await page.getByText('지금 확인할 운영 항목이 없습니다.', { exact: true }).waitFor();
       check('handled questions and posts leave a quiet truthful home', await page.locator('[data-task="qa"], [data-task="post"]').count() === 0);
       check('the entry readout and roster stay visible with no tasks', await progress.isVisible() && await rosterLinks.count() === 1);

@@ -122,7 +122,7 @@ const SCENARIOS = [
     ready: (page) => consoleReady(page, 'overview'),
     targets: [
       // 2.2 표의 LIVE 주 행동은 무대(현장 모드) 하나다. "지금 할 일"은 그 아래 기록만 한다.
-      { name: '단계별 주 행동', expect: 'first-screen', locator: (page) => page.getByRole('link', { name: '현장 모드 열기', exact: true }) },
+      { name: '단계별 주 행동', expect: 'first-screen', locator: (page) => page.getByRole('link', { name: '현장 관리 열기', exact: true }) },
       { name: '지금 할 일', locator: (page) => page.locator('#event-now-heading') },
     ],
   },
@@ -135,7 +135,7 @@ const SCENARIOS = [
     path: ({ eventId }) => `/console/events/${eventId}`,
     ready: (page) => consoleReady(page, 'overview'),
     targets: [
-      { name: '단계별 주 행동', expect: 'first-screen', locator: (page) => page.getByRole('link', { name: '현장 모드 열기', exact: true }) },
+      { name: '단계별 주 행동', expect: 'first-screen', locator: (page) => page.getByRole('link', { name: '현장 관리 열기', exact: true }) },
     ],
   },
   {
@@ -201,7 +201,7 @@ const SCENARIOS = [
     viewport: VIEW.operatorNarrow,
     label: '출입 관리 1024×768 (진행 중)',
     path: ({ eventId }) => `/console/events/${eventId}/operations`,
-    ready: (page) => page.getByRole('heading', { name: '출입 관리' }).waitFor({ state: 'attached' }),
+    ready: (page) => page.getByRole('heading', { name: '현장 관리' }).waitFor({ state: 'attached' }),
     targets: [
       // 콘솔 출입 관리는 공용 데스크 업무를 임베드한다. 첫 화면 조작은 방향 전환과 이름 찾기다
       // (2026-12-01 측정: y46 방향 전환, y665 이름으로 찾기).
@@ -216,7 +216,7 @@ const SCENARIOS = [
     viewport: VIEW.operator,
     label: '출입 관리 1440×900 (진행 중)',
     path: ({ eventId }) => `/console/events/${eventId}/operations`,
-    ready: (page) => page.getByRole('heading', { name: '출입 관리' }).waitFor({ state: 'attached' }),
+    ready: (page) => page.getByRole('heading', { name: '현장 관리' }).waitFor({ state: 'attached' }),
     targets: [
       { name: '입장·퇴장 전환', expect: 'first-screen', locator: (page) => page.getByRole('group', { name: '찍으면 처리할 일' }).getByRole('button', { name: '입장', exact: true }) },
     ],

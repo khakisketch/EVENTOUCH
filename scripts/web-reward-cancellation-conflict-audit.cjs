@@ -66,7 +66,7 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
     await reviewPage.goto(`${f.baseUrl}/console/events/${f.eventId}/rewards`, { waitUntil: 'networkidle' });
     const reviewLink = reviewPage.getByRole('listitem').filter({ hasText: '합성 경품 conflict' }).getByRole('link', { name: /^참가자 명단에서 확인/ });
     await reviewLink.focus(); await reviewPage.keyboard.press('Enter');
-    await reviewPage.getByRole('heading', { name: '참가자 명단', exact: true }).waitFor();
+    await reviewPage.getByRole('heading', { level: 1, name: '참가자', exact: true }).waitFor();
     // This fixture deliberately holds one participant with a numeric id, which the roster now refuses to
     // list as complete; the link's job here is to land on the ticket-review roster, not to render rows.
     assert.equal(new URL(reviewPage.url()).searchParams.get('ticket'), 'review', 'the link opens the ticket-review roster');

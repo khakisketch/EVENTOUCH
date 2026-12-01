@@ -22,7 +22,7 @@ test("approved event list design stays locked", () => {
   assert.doesNotMatch(home, /directoryColumns|<select/u, "no column header and no stage dropdown");
   assert.equal([...css.matchAll(/\.liveCard\s*\{[^}]*border:\s*1px/gsu)].length, 1, "the running event is the page's one card");
   assert.match(home, /className=\{styles\.liveCard\}/u);
-  assert.match(home, /운영 현황 열기/u);
+  assert.match(home, /개요 열기/u);
 
   // Reopened 2026-11-20 (owner: 카드 띠도 개수 탭으로): the stage filter is one row of
   // count tabs (CountTabs: aria-pressed buttons, ink fill when chosen); the toggle keeps its queue count.
@@ -132,7 +132,7 @@ test("cards view: a themed hero, then calm cards grouped as before, one link per
   assert.match(hero, /"--hero-bg": theme\.background, "--hero-quiet": theme\.quiet/u, "only computed hex reaches the style");
   assert.match(hero, /<section className=\{styles\.themeHero\}[^>]*aria-labelledby="console-live-event"/u);
   assert.match(hero, /<h3 id="console-live-event" className=\{styles\.heroName\}>/u, "the audit and assistive tech still find the running event by its heading");
-  assert.match(hero, /운영 현황 열기/u);
+  assert.match(hero, /개요 열기/u);
   assert.match(hero, /participants\?status=PENDING/u, "the approval follow-up the running card had stays");
   assert.match(css, /\.themeHero\s*\{[^}]*min-height:\s*280px[^}]*var\(--hero-bg,\s*var\(--ink\)\)/su, "about 280px tall; no theme falls back to ink");
   assert.match(css, /\.heroMeta\s*\{[^}]*var\(--hero-quiet,/su, "the quiet line takes the computed solid color");

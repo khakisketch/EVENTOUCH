@@ -62,7 +62,7 @@ export function StageMenu({ stage, base, openEntryDeskCount, registrationOpen, o
     : blockedBy === "ARCHIVE_DATA_UNAVAILABLE"
       ? "보관 전제 조건을 확인할 수 없어 보관할 수 없어요. 다시 확인해도 계속되면 조직 관리자에게 문의하세요."
       : blockedBy === "ARCHIVE_OPEN_WORK"
-        ? "보관하려면 접수를 닫고 진행 중인 참여 이벤트를 모두 닫아야 해요."
+        ? "보관하려면 접수를 닫고 진행 중인 참여 프로그램을 모두 닫아야 해요."
         : undefined;
   const items: StatusMenuItem[] = [];
   if (blockedBy === "NO_ENTRY_DESK") {

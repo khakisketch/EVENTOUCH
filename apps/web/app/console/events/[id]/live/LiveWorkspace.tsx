@@ -20,7 +20,7 @@ import ConsolePage from "../../../console-ui/ConsolePage";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { RefreshIcon } from "../../../console-ui/ConsoleIcons";
-import { displayChoices, displayKey, liveCues, currentDisplayLabel, quizPin, quizPinsMatch, quizRotates, QUIZ_STALE_MS, type QuizReread } from "./live-schedule";
+import { displayChoices, displayKey, displayPayload, liveCues, currentDisplayLabel, quizPin, quizPinsMatch, quizRotates, QUIZ_STALE_MS, type QuizReread } from "./live-schedule";
 import { parseLiveModel, type LiveModel, type LiveModule } from "./live-model";
 import { useLiveCommand } from "./useLiveCommand";
 import { LiveCuesPane, LiveScreenBlock, LiveSidePane, LiveStagePane, type LiveConfirm } from "./LivePanes";
@@ -38,16 +38,6 @@ const FULL_READ_EVERY = 6;
 
 const TIME = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
 const TIME_SECONDS = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-
-function displayPayload(choice: string): Record<string, unknown> | null {
-  const [type, target, drawId] = choice.split("|");
-  if (!type) return null;
-  const payload: Record<string, unknown> = { type };
-  if (type === "notice") payload.noticeId = target;
-  else if (type !== "idle" && type !== "photo") payload.moduleId = target;
-  if (type === "draw") payload.drawId = drawId;
-  return payload;
-}
 
 export default function LiveWorkspace({ eventId }: { eventId: string }) {
   const router = useRouter();

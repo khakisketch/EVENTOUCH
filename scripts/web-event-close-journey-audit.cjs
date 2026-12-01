@@ -1010,7 +1010,9 @@ async function main() {
       await shotBoth('states-disabled-open-module');
       await page.locator(HUB.nextAction).focus(); await page.keyboard.press('Enter');
       await page.getByRole('checkbox', { name: '투표', exact: true }).waitFor();
-      await page.getByRole('checkbox', { name: '투표', exact: true }).check();
+      // The feature row's label sits over the checkbox (a custom switch), so a real user clicks the label.
+      await page.locator('label[for="feature-poll"]').click();
+      assert.equal(await page.getByRole('checkbox', { name: '투표', exact: true }).isChecked(), true);
       let discarded = false;
       page.once('dialog', async dialog => { discarded = true; await dialog.dismiss(); });
       await page.locator('[data-close-linear-next]').click();

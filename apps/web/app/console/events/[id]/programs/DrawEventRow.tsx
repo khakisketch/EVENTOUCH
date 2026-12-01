@@ -1,21 +1,28 @@
 // A stage draw, rank vote, roulette or lucky-number item as a row of the
-// 참여 이벤트 list. It reads the same operator bootstrap as every other row;
+// 참여 프로그램 list. It reads the same operator bootstrap as every other row;
 // running it (draw run, 무대 터치, 결과 공개, settings) stays on the draws
 // stage, reachable from the opened row with its existing #hash selection.
+// A stage draw with a published result also carries 대형 화면에 띄우기 / 내리기
+// (the display.set 현장 모드 sends), decided by the parent.
 
 import ProductLink from "../../../../ui/ProductLink";
 import { eventPill, lifecycleSegments, lifecycleSteps, type DrawEvent, type EventFacts } from "../../../../../lib/participation-events";
 import ProgramTypeIcon from "./ProgramIcons";
 import StatusPill from "../../../console-ui/StatusPill";
 import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
+import { ScreenAction, type ScreenActionProps } from "./ScreenControls";
 import styles from "./programs.module.css";
 
 const STATE_LABEL: Record<string, string> = { DRAFT: "준비 중", OPEN: "진행 중", CLOSED: "종료" };
+// The link goes to the draws screen, where the item is run: name the job, not the room.
+const RUN_LABEL: Record<DrawEvent["kind"], string> = { stage: "추첨 실행", lucky: "추첨 실행", vote: "투표 진행", roulette: "룰렛 진행" };
 
-export default function DrawEventRow({ event, eventId, featureOn, closeHref }: {
+export default function DrawEventRow({ event, eventId, featureOn, screenAction, closeHref }: {
   event: DrawEvent;
   eventId: string;
   featureOn: boolean;
+  /** 대형 화면에 띄우기 / 내리기; null when this item or account cannot. */
+  screenAction: ScreenActionProps | null;
   closeHref: (target: string) => string;
 }) {
   const facts: EventFacts = { status: event.status, configured: event.configured, hasResult: event.hasResult, rewardCount: event.rewardCount };
@@ -29,7 +36,7 @@ export default function DrawEventRow({ event, eventId, featureOn, closeHref }: {
   const rewardsHref = `${base}/rewards`;
   const id = `event-row-${event.key.replace(/[^A-Za-z0-9_-]/gu, "-")}`;
   return (
-    <li className={styles.moduleCard} data-status={event.status} data-kind={event.kind} data-feature-off={featureOn ? undefined : "true"} data-stage-link="true">
+    <li className={styles.moduleCard} data-status={event.status} data-kind={event.kind} data-feature-off={featureOn ? undefined : "true"} data-stage-link="true" data-screen-action={screenAction ? "true" : undefined}>
       <details className={styles.moduleDetails}>
         <summary className={styles.moduleSummary}>
           <ProgramTypeIcon type={event.icon} state={state} />
@@ -63,7 +70,10 @@ export default function DrawEventRow({ event, eventId, featureOn, closeHref }: {
           </div>
         </div>
       </details>
-      <ProductLink variant="ghost" className={`${styles.rowAction} ${styles.rowActionQuiet}`} href={stageHref} aria-describedby={id}>당일 무대 열기 →</ProductLink>
+      <div className={styles.rowActions}>
+        {screenAction ? <ScreenAction action={screenAction} /> : null}
+        <ProductLink variant="ghost" className={`${styles.rowAction} ${styles.rowActionQuiet}`} href={stageHref} aria-describedby={id}>{RUN_LABEL[event.kind]} →</ProductLink>
+      </div>
     </li>
   );
 }

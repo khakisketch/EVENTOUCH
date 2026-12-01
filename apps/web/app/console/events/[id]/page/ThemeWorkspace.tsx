@@ -22,6 +22,7 @@ import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type Hom
 import AttendeeHomeLanding from "../../../../event/[slug]/home/AttendeeHomeLanding";
 import attendeeHomeStyles from "../../../../event/[slug]/home/home.module.css";
 import ConsolePage from "../../../console-ui/ConsolePage";
+import { EventPageSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import ProductLink from "../../../../ui/ProductLink";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
@@ -1288,21 +1289,21 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
 
   if (state.kind === "loading" || (state.kind === "ready" && loadedThemeEventRef.current !== eventId)) {
     return (
-      <ConsolePage pageId="attendeePage" eventId={eventId}>
+      <ConsolePage pageId="attendeePage" afterHeader={<EventPageSwitch eventId={eventId} current="attendeePage" />} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="split" message="참가자 페이지 설정을 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="attendeePage" eventId={eventId}>
+      <ConsolePage pageId="attendeePage" afterHeader={<EventPageSwitch eventId={eventId} current="attendeePage" />} eventId={eventId}>
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
     );
   }
   if (state.kind === "denied") {
     return (
-      <ConsolePage pageId="attendeePage" eventId={eventId} feedback={<ConsoleFeedback kind="error">{state.message}</ConsoleFeedback>}>
+      <ConsolePage pageId="attendeePage" afterHeader={<EventPageSwitch eventId={eventId} current="attendeePage" />} eventId={eventId} feedback={<ConsoleFeedback kind="error">{state.message}</ConsoleFeedback>}>
         <p className={styles.help}>담당 행사로 지정되고 화면 쓰기 권한이 있어야 열 수 있습니다. 필요하면 조직 소유자나 담당 운영자에게 요청하세요.</p>
         <ProductLink variant="secondary" href="/console">행사 목록으로</ProductLink>
       </ConsolePage>
@@ -1499,6 +1500,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   return (
     <ConsolePage
       pageId="attendeePage"
+      titleSwitch={<EventPageSwitch eventId={eventId} current="attendeePage" compact />}
       eventId={eventId}
       eventName={state.eventName}
       meta={headerMeta}
@@ -1930,7 +1932,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
               </div>;
             })}
             <div className={styles.menuGroup}>
-              <h3 className={styles.menuGroupTitle}>개별 참여 이벤트</h3>
+              <h3 className={styles.menuGroupTitle}>개별 참여 프로그램</h3>
               <p className={styles.help}>선택한 프로그램으로 바로 가는 링크를 홈에 추가합니다.</p>
               {programOptions.length ? <ol className={styles.menuRows}>{programOptions.map((program) => {
                 const selected = state.form.homeMenus.programs.includes(program.id);
@@ -1949,7 +1951,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                     <ProductButton type="button" variant="ghost" aria-label={`${program.title} 아래로 이동`} disabled={position === state.form.homeMenus.programs.length - 1} onClick={() => moveHomeProgram(program.id, 1)}>↓</ProductButton>
                   </span> : null}
                 </li>;
-              })}</ol> : <p className={styles.help}>게시된 참여 이벤트가 없습니다.</p>}
+              })}</ol> : <p className={styles.help}>게시된 참여 프로그램이 없습니다.</p>}
             </div>
                 </fieldset>
               ) : null}

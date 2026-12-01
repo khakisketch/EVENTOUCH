@@ -56,17 +56,17 @@ const SCREENS = [
   { key: 'events', path: '/console', title: '행사', scope: 'organization', marker: { css: '#console-event-directory' } },
   { key: 'clients', path: '/console/clients', title: '고객사', scope: 'organization', marker: { css: '#client-list-heading' } },
   { key: 'team', path: '/console/team', title: '팀·권한', scope: 'organization', marker: { css: '#team-members' } },
-  { key: 'overview', path: '/console/events/:id', title: '운영 현황', scope: 'event', marker: { css: '#event-metrics-heading' } },
-  { key: 'participants', path: '/console/events/:id/participants', title: '참가자 명단', scope: 'event', marker: { css: 'input[placeholder*="이름·소속·연락처 검색"]' } },
+  { key: 'overview', path: '/console/events/:id', title: '개요', scope: 'event', marker: { css: '#event-metrics-heading' } },
+  { key: 'participants', path: '/console/events/:id/participants', title: '참가자', scope: 'event', marker: { css: 'input[placeholder*="이름·소속·연락처 검색"]' } },
   { key: 'import', path: '/console/events/:id/participants/import', title: '명단 가져오기', scope: 'event', marker: { css: '#participant-import-file-heading' } },
   { key: 'messages', path: '/console/events/:id/messages', title: '메시지 발송', scope: 'event', marker: { css: '#history-heading' } },
-  { key: 'operations', path: '/console/events/:id/operations?setup=1', title: '출입 관리', scope: 'event', marker: { css: '#ops-board, #ops-desks' } }, // 진행 중에는 데스크 보드가, 그 밖에는 1단계가 먼저 보인다
+  { key: 'operations', path: '/console/events/:id/operations?setup=1', title: '현장 관리', scope: 'event', marker: { css: '#ops-board, #ops-desks' } }, // 진행 중에는 데스크 보드가, 그 밖에는 1단계가 먼저 보인다
   { key: 'live', path: '/console/events/:id/live', title: '현장 모드', scope: 'event', marker: { css: '[data-live-room]' } },
-  { key: 'programs', path: '/console/events/:id/programs', title: '참여 이벤트', scope: 'event', marker: { role: 'button', name: '이벤트 만들기' } },
+  { key: 'programs', path: '/console/events/:id/programs', title: '참여 프로그램', scope: 'event', marker: { role: 'button', name: '이벤트 만들기' } },
   { key: 'draws', path: '/console/events/:id/draws', title: '추첨·투표', scope: 'event', marker: { css: 'section[aria-label="무대"]' } },
   { key: 'photos', path: '/console/events/:id/photos', title: '현장 사진', scope: 'event', marker: { css: '#evidence-photo-sections' } },
-  { key: 'content', path: '/console/events/:id/content', title: '행사 안내', scope: 'event', marker: { css: '#content-panel' } },
-  { key: 'attendeePage', path: '/console/events/:id/page', title: '참가자 화면', scope: 'event', marker: { css: '#theme-save-draft' } },
+  { key: 'content', path: '/console/events/:id/content', title: '행사 페이지', scope: 'event', marker: { css: '#content-panel' } },
+  { key: 'attendeePage', path: '/console/events/:id/page', title: '행사 페이지', scope: 'event', marker: { css: '#theme-save-draft' } },
   { key: 'rewards', path: '/console/events/:id/rewards', title: '경품 지급', scope: 'event', marker: { role: 'region', name: '경품 지급 목록' } },
   { key: 'settings', path: '/console/events/:id/settings', title: '행사 설정', scope: 'event', marker: { css: '#settings-basics' } },
   { key: 'reports', path: '/console/events/:id/reports', title: '결과 보고서', scope: 'event', marker: { role: 'tab', name: '보고서' } },
@@ -942,12 +942,12 @@ async function main() {
           await go('events');
           // Start from the whole directory: a stage filter chosen earlier in this tab may still be applied.
           await page.getByRole('group', { name: '진행 단계' }).getByRole('button', { name: /^전체/ }).click();
-          // B2 shows the running event as the page's one card (운영 현황 열기); its approvals are reached
+          // B2 shows the running event as the page's one card (개요 열기); its approvals are reached
           // through the overview queue. Other events keep the row follow-up.
           const liveCard = page.locator('section[aria-labelledby="console-live-event"]');
           const liveIsAudited = await liveCard.getByRole('heading', { name: eventName }).count() > 0;
           if (liveIsAudited) {
-            await liveCard.getByRole('link', { name: /운영 현황 열기/ }).click();
+            await liveCard.getByRole('link', { name: /개요 열기/ }).click();
             await page.waitForURL((url) => url.pathname === `/console/events/${eventId}`);
             const queue = page.getByRole('link', { name: '승인 대기 처리', exact: true });
             await queue.focus();
@@ -974,7 +974,7 @@ async function main() {
           await createDialog.getByRole('button', { name: '취소', exact: true }).click();
           await createDialog.waitFor({ state: 'detached' });
           if ((await page.evaluate(() => document.activeElement && document.activeElement.textContent)) !== '새 행사 만들기') throw new Error('dialog cancel did not return focus to the create entry');
-          await (liveIsAudited ? liveCard.getByRole('link', { name: /운영 현황 열기/ }) : page.locator('main article').filter({ has: page.getByRole('heading', { name: eventName }) }).locator('a').first()).click();
+          await (liveIsAudited ? liveCard.getByRole('link', { name: /개요 열기/ }) : page.locator('main article').filter({ has: page.getByRole('heading', { name: eventName }) }).locator('a').first()).click();
           await page.waitForURL((url) => url.pathname === `/console/events/${eventId}`);
           await assertConsoleScreen(page, SCREENS.find((item) => item.key === 'overview'), eventId, eventName);
           if (!await page.locator('#event-metrics-heading').isVisible()) throw new Error('event statistics no longer reachable from identity');
@@ -1905,7 +1905,7 @@ async function main() {
         await page.goto(`${baseUrl}/console/events/${eventId}/programs`, { waitUntil: 'networkidle', timeout: 30000 });
         await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'programs'), eventId, eventName);
         // Stage draws run on 추첨·투표; every draw-type row carries a quiet link there (2026-12-01, replaces the list-end link).
-        const link = page.getByRole('link', { name: '당일 무대 열기 →', exact: true }).first();
+        const link = page.getByRole('link', { name: /^(추첨 실행|투표 진행|룰렛 진행) →$/ }).first();
         if (!await link.count() || !(await link.getAttribute('href')).includes('/draws')) {
           throw new Error('programs list does not link to the draws screen');
         }

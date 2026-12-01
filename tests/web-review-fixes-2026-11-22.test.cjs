@@ -27,7 +27,7 @@ test('허브: 게시하지 않은 장소 안내 수정은 "모두 게시됨"으�
   const clean = attendeeScreenStatuses(event, { ...published, notices: [], program: [], venue: venue({}) })[1];
   assert.equal(clean.pending, 0);
   const edited = attendeeScreenStatuses(event, { ...published, notices: [], program: [], venue: venue({ address: '부산' }) })[1];
-  assert.deepEqual([edited.tone, edited.pending, edited.label], ['wait', 1, '행사 안내 · 게시 전 1건']);
+  assert.deepEqual([edited.tone, edited.pending, edited.label], ['wait', 1, '안내 내용 · 게시 전 1건']);
   const mapChanged = attendeeScreenStatuses(event, { ...published, notices: [], program: [], venue: venue({ map: { image: { fileId: 'b' }, alt: 'x' } }, { image: { fileId: 'a' }, alt: 'x' }) })[1];
   assert.equal(mapChanged.pending, 1, 'a replaced 안내도 is an unpublished edit');
   const off = attendeeScreenStatuses({ features: [] }, { ...published, notices: [], program: [], venue: venue({ address: '부산' }) })[1];
@@ -116,9 +116,9 @@ test('허브: 장소 안내 비교는 공지 화면과 같은 정규화를 쓴�
 test('허브: 꺼진 기능의 남은 모듈·추첨은 "준비 중"으로 세지 않고, 링크는 대기 중인 하위 탭으로 간다', () => {
   const stale = { ...published, modules: [{ type: 'poll', status: 'DRAFT' }] };
   const row = attendeeScreenStatuses({ features: ['quiz'] }, stale, ['DRAFT'])[2];
-  assert.equal(row.label, '참여 이벤트 · 없음', 'a switched-off poll and the draws of a draw feature that is off are ignored');
+  assert.equal(row.label, '참여 프로그램 · 없음', 'a switched-off poll and the draws of a draw feature that is off are ignored');
   const on = attendeeScreenStatuses({ features: ['poll', 'draw'] }, stale, ['OPEN'])[2];
-  assert.equal(on.label, '참여 이벤트 · 준비 중 1건');
+  assert.equal(on.label, '참여 프로그램 · 준비 중 1건');
   const onlyProgram = attendeeScreenStatuses({ features: ['venue'] }, { ...published, notices: [], program: [{ id: 'p', title: '세션', date: '', start: '', end: '', place: '', description: '', published: true, draft: { title: '세션 수정' } }], venue: { name: '홀', draft: { name: '홀' } } })[1];
   assert.equal(onlyProgram.source, 'program');
   const venueOnly = attendeeScreenStatuses({ features: ['venue'] }, { ...published, notices: [], program: [], venue: { name: '홀', draft: { name: '새 홀' } } })[1];
