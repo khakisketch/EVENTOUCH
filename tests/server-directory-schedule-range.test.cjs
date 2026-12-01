@@ -37,6 +37,13 @@ const ids = {
   foreign: `range-foreign-${suffix}`,
   desk: `range-desk-${suffix}`,
   assignment: `range-assignment-${suffix}`,
+  crossManager: `range-cross-manager-${suffix}`,
+  idleStaff: `range-idle-staff-${suffix}`,
+  idleAssignment: `range-idle-assignment-${suffix}`,
+  notArray: `range-not-array-${suffix}`,
+  noWorkspace: `range-no-workspace-${suffix}`,
+  unpublished: `range-unpublished-${suffix}`,
+  nonBoolean: `range-non-boolean-${suffix}`,
 };
 const foreignOrg = `range-org-${suffix}`;
 let harness;
@@ -85,6 +92,32 @@ before(async () => {
     payload: eventPayload(ids.foreign, '다른 조직의 비공개 행사', '2030-05-05'),
     workspace: { participants: [], program: [{ id: 'f-1', published: true, date: '2030-05-07', title: '다른 조직 세션' }] },
   });
+  // Shapes the stored JSON may legally have: a program that is not a list, an event with no workspace row,
+  // an item that was published and then unpublished, and "published" values that are not the boolean true.
+  await insertEvent(harness.database, {
+    orgId: LEGACY_ORG, id: ids.notArray, slug: `slug-${ids.notArray}`,
+    payload: eventPayload(ids.notArray, '목록이 아닌 일정', '2026-12-21'),
+    workspace: { participants: [], program: { id: 'x', published: true, date: '2026-12-22' } },
+  });
+  await harness.database.query(
+    'INSERT INTO events (id, slug, payload, org_id) VALUES ($1, $2, $3::jsonb, $4)',
+    [ids.noWorkspace, `slug-${ids.noWorkspace}`, JSON.stringify(eventPayload(ids.noWorkspace, '작업 영역 없는 행사', '2026-12-22')), LEGACY_ORG]
+  );
+  await insertEvent(harness.database, {
+    orgId: LEGACY_ORG, id: ids.unpublished, slug: `slug-${ids.unpublished}`,
+    payload: eventPayload(ids.unpublished, '게시를 내린 일정', '2026-12-23'),
+    workspace: { participants: [], program: [{ id: 'u-1', published: false, publishedAt: '2026-11-01T00:00:00.000Z', date: '2026-12-24', draft: { date: '2026-12-25' } }] },
+  });
+  await insertEvent(harness.database, {
+    orgId: LEGACY_ORG, id: ids.nonBoolean, slug: `slug-${ids.nonBoolean}`,
+    payload: eventPayload(ids.nonBoolean, '불리언이 아닌 게시값', '2026-12-24'),
+    workspace: { participants: [], program: [{ id: 'n-1', published: 'true', date: '2026-12-25' }, { id: 'n-2', published: 1, date: '2026-12-26' }, { id: 'n-3', published: null, date: '2026-12-27' }] },
+  });
+  await insertAccount(harness.database, { orgId: LEGACY_ORG, id: ids.crossManager, role: 'MANAGER', name: '두 조직 담당', email: `${ids.crossManager}@example.test` });
+  await insertMembership(harness.database, ids.crossManager, ids.multi, ['all']);
+  await insertMembership(harness.database, ids.crossManager, ids.foreign, ['all']);
+  await insertAccount(harness.database, { orgId: LEGACY_ORG, id: ids.idleStaff, role: 'STAFF', name: '배정 해제 스태프', email: `${ids.idleStaff}@example.test` });
+  await insertAssignment(harness.database, { id: ids.idleAssignment, accountId: ids.idleStaff, eventId: ids.multi, type: 'DESK', targetId: ids.desk, active: false });
   await insertMembership(harness.database, ids.manager, ids.multi, ['all']);
   await insertAssignment(harness.database, { id: ids.assignment, accountId: ids.staff, eventId: ids.multi, type: 'DESK', targetId: ids.desk });
 });
@@ -93,8 +126,8 @@ after(async () => {
   if (!harness) return;
   try {
     await deleteFixtureRows(harness.database, {
-      eventIds: [ids.multi, ids.quiet, ids.foreign],
-      accountIds: [ids.agency, ids.manager, ids.staff, ids.other],
+      eventIds: [ids.multi, ids.quiet, ids.foreign, ids.notArray, ids.noWorkspace, ids.unpublished, ids.nonBoolean],
+      accountIds: [ids.agency, ids.manager, ids.staff, ids.other, ids.crossManager, ids.idleStaff],
     });
     await harness.database.query('DELETE FROM organizations WHERE id = $1', [foreignOrg]);
   } finally {
@@ -138,6 +171,32 @@ test('the range stays inside the organisation and the viewer scope', async () =>
   assert.deepEqual(manager.events.map((event) => event.id), [ids.multi]);
   assert.equal(manager.events[0].scheduleFrom, '2026-12-13');
   assert.equal(manager.events[0].scheduleTo, '2026-12-15');
+});
+
+test('odd stored shapes never produce a range', async () => {
+  const directory = await state.loadDirectory({ id: ids.agency });
+  for (const id of [ids.notArray, ids.noWorkspace, ids.unpublished, ids.nonBoolean]) {
+    const event = directory.events.find((item) => item.id === id);
+    assert.ok(event, `${id} is still listed`);
+    assert.ok(!('scheduleFrom' in event) && !('scheduleTo' in event), `${id}: no range from a non-list program, a missing workspace, an unpublished item or a non-boolean published value`);
+  }
+  const flat = JSON.stringify(directory);
+  for (const secret of ['2026-12-22', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27']) {
+    assert.ok(!flat.includes(`"scheduleFrom":"${secret}"`) && !flat.includes(`"scheduleTo":"${secret}"`), `${secret} never becomes a range end`);
+  }
+});
+
+test('a manager with a membership row in another organisation never gets that event or its range', async () => {
+  const manager = await state.loadDirectory({ id: ids.crossManager });
+  assert.deepEqual(manager.events.map((event) => event.id), [ids.multi]);
+  assert.equal(manager.events[0].scheduleTo, '2026-12-15');
+  assert.ok(!JSON.stringify(manager).includes('2030-05'));
+});
+
+test('a staff member whose assignment is inactive sees no events and no range', async () => {
+  const idle = await state.loadDirectory({ id: ids.idleStaff });
+  assert.deepEqual(idle.events, []);
+  assert.ok(!JSON.stringify(idle).includes('2026-12-15'));
 });
 
 test('staff never receive the schedule range', async () => {

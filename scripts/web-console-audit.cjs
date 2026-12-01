@@ -253,6 +253,29 @@ async function extendFixtureSeed(fixture) {
     });
   }
 
+  // A multi-day event with PUBLISHED schedule items in the current month, so the calendar checks always find chips:
+  // stored day = the 10th, published items on the 10th, 11th and 12th (the 11th and 12th are schedule-only days).
+  // A draft-only item far away must never widen the range.
+  const now = new Date();
+  const calendarMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const calendarEventId = `console-audit-calendar-${fixture.suffix}`;
+  const calendarWorkspace = helpers.emptyWorkspace();
+  calendarWorkspace.program = [
+    { id: 'cal-1', published: true, date: `${calendarMonth}-10`, start: '10:00', end: '11:00', title: '첫날 세션', place: '대강당' },
+    { id: 'cal-2', published: true, date: `${calendarMonth}-12`, start: '10:00', end: '11:00', title: '마지막 날 세션', place: '대강당' },
+    { id: 'cal-3', published: false, date: `${calendarMonth}-25`, start: '10:00', end: '11:00', title: '게시 전 세션', place: '대강당' },
+  ];
+  await helpers.insertEvent(harness.database, {
+    orgId: helpers.LEGACY_ORG,
+    id: calendarEventId,
+    slug: calendarEventId,
+    payload: {
+      id: calendarEventId, slug: calendarEventId, name: '통합 감사 달력 행사',
+      date: `${calendarMonth}-10`, start: '09:00', end: '18:00', capacity: 100, stage: 'READY', features: [],
+    },
+    workspace: calendarWorkspace,
+  });
+
   // Unassigned staffer: session only, no membership or desk, for the
   // direct-access visibility check (no permission is invented for them).
   const outsiderId = `console-audit-outsider-${fixture.suffix}`;
@@ -297,6 +320,7 @@ async function extendFixtureSeed(fixture) {
     ownerCookie,
     outsiderCookie,
     boothId: String(booth.id),
+    calendarEventName: '통합 감사 달력 행사',
     endedEventId: `console-audit-ended-${fixture.suffix}`,
     archivedEventId: `console-audit-archived-${fixture.suffix}`,
   };
@@ -916,9 +940,18 @@ async function main() {
         const titleBox = await header.getByRole('heading', { level: 1, name: '행사', exact: true }).boundingBox();
         if (!createBox || !titleBox || createBox.x < titleBox.x + titleBox.width) throw new Error(`새 행사 만들기 is not the header's right-hand action: ${JSON.stringify({ createBox, titleBox })}`);
         // Running-event card: dark surface, text at 4.5:1 or more; the waiting-approval link is text, not a fill.
-        const live = page.locator('section[aria-labelledby="console-live-event"]');
+        // Every running event is its own dark card (two running events = two cards).
+        const live = page.locator('section[aria-labelledby^="console-live-event"]');
+        const liveEvents = state.events.filter((item) => item.stage === 'LIVE').length;
+        if (await live.count() !== liveEvents) throw new Error(`${await live.count()} dark running-event cards for ${liveEvents} running events`);
+        // The rest are full-width bordered rows stacked one under another, not a card grid.
+        const rowBoxes = await page.locator('main article').evaluateAll((rows) => rows.slice(0, 4).map((row) => { const box = row.getBoundingClientRect(); return { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), border: getComputedStyle(row).borderTopWidth }; }));
+        if (rowBoxes.length >= 2 && (rowBoxes.some((box) => box.x !== rowBoxes[0].x || box.width !== rowBoxes[0].width || box.border !== '1px') || rowBoxes[1].y <= rowBoxes[0].y)) {
+          throw new Error(`event rows are not full-width stacked bordered rows: ${JSON.stringify(rowBoxes)}`);
+        }
+        if (rowBoxes.length && rowBoxes[0].width < 600) throw new Error(`event row is not full width: ${JSON.stringify(rowBoxes[0])}`);
         if (await live.count()) {
-          const ratios = await live.evaluate((card) => {
+          const ratios = await live.first().evaluate((card) => {
             // Computed colors are rgb()/rgba(), or color(srgb 0-1 ...) for color-mix() tokens.
             const parse = (value) => (value.match(/[\d.]+/g) || []).slice(0, 3).map((number) => Number(number) * (value.startsWith('color(') ? 255 : 1));
             const lum = ([r, g, b]) => { const f = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
@@ -979,9 +1012,25 @@ async function main() {
         const previousMonth = (today.month + 11) % 12;
         if (Number(await monthSelect.inputValue()) !== previousMonth) throw new Error('ArrowLeft past the 1st did not turn to the previous month');
         if (await page.evaluate(() => document.activeElement?.id) !== `calendar-day-${shift(first, -1)}`) throw new Error('focus did not follow across the month edge');
-        // Chips: real overview links; a schedule-only chip looks different from the stored-day chip.
-        const chips = await grid.locator('a[data-kind]').evaluateAll((links) => links.map((link) => ({ kind: link.getAttribute('data-kind'), href: link.getAttribute('href'), background: getComputedStyle(link).backgroundColor })));
+        // Chips (back on the current month, where the seeded multi-day event lives): real overview links; the stored
+        // day is a strong chip, schedule-only days a light one; the unpublished item far away never widens the range.
+        await page.getByRole('button', { name: '오늘', exact: true }).click();
+        const chips = await grid.locator('a[data-kind]').evaluateAll((links) => links.map((link) => {
+          const cell = link.closest('div').parentElement;
+          return {
+            kind: link.getAttribute('data-kind'),
+            href: link.getAttribute('href'),
+            name: link.textContent.trim(),
+            day: Number(cell.querySelector('button[id^="calendar-day-"]').id.slice(-2)),
+            background: getComputedStyle(link).backgroundColor,
+          };
+        }));
+        if (!chips.length) throw new Error('the current month shows no event chips although a seeded event lives in it');
         for (const chip of chips) if (!/^\/console\/events\/[^/]+$/.test(chip.href || '')) throw new Error(`calendar chip does not open the overview: ${JSON.stringify(chip)}`);
+        const seeded = chips.filter((chip) => chip.name.includes(extended.calendarEventName));
+        const seededDate = seeded.filter((chip) => chip.kind === 'date').map((chip) => chip.day);
+        const seededSchedule = seeded.filter((chip) => chip.kind === 'schedule').map((chip) => chip.day).sort((a, b) => a - b);
+        if (seededDate.join() !== '10' || seededSchedule.join() !== '11,12') throw new Error(`published schedule range wrong: stored day ${seededDate}, schedule-only days ${seededSchedule} (expected 10 / 11,12)`);
         const dateColors = new Set(chips.filter((chip) => chip.kind === 'date').map((chip) => chip.background));
         const scheduleColors = new Set(chips.filter((chip) => chip.kind === 'schedule').map((chip) => chip.background));
         if ([...scheduleColors].some((color) => dateColors.has(color))) throw new Error('a schedule-only chip looks like a stored-day chip');
@@ -1058,9 +1107,13 @@ async function main() {
             .map((element) => { const box = element.getBoundingClientRect(); return { label: element.getAttribute('aria-label') || element.textContent.trim(), width: Math.round(box.width), height: Math.round(box.height) }; })
             .filter((box) => box.width < 44 || box.height < 44));
           if (small.length) throw new Error(`calendar controls below 44px: ${JSON.stringify(small.slice(0, 5))}`);
-          // Chips give way to dots on phones (the cell button and the list below are the way in).
+          // Chips give way to dots on phones (the cell button and the list below are the way in); the current month
+          // holds the seeded multi-day event, so both kinds of dot must be drawn.
+          await page.getByRole('button', { name: '오늘', exact: true }).click();
           const chipsShown = await page.evaluate(() => [...document.querySelectorAll('[data-calendar-grid="true"] a[data-kind]')].some((link) => link.getClientRects().length > 0));
           if (chipsShown) throw new Error('event chips are still drawn in the phone calendar');
+          const dotKinds = await page.evaluate(() => [...document.querySelectorAll('[data-calendar-grid="true"] i[data-kind]')].filter((dot) => dot.getClientRects().length > 0).map((dot) => dot.getAttribute('data-kind')));
+          if (!dotKinds.includes('date') || !dotKinds.includes('schedule')) throw new Error(`phone calendar dots missing a kind: ${JSON.stringify([...new Set(dotKinds)])}`);
           await shot('events-calendar');
         });
         await check(`phone/card-follow-up@${width}`, async () => {
@@ -1069,8 +1122,9 @@ async function main() {
           await page.getByRole('group', { name: '진행 단계' }).getByRole('button', { name: /^전체/ }).click();
           // B2 shows the running event as the page's one card (개요 열기); its approvals are reached
           // through the overview queue. Other events keep the row follow-up.
-          const liveCard = page.locator('section[aria-labelledby="console-live-event"]');
-          const liveIsAudited = await liveCard.getByRole('heading', { name: eventName }).count() > 0;
+          // Every running event is its own dark card (ids console-live-event, console-live-event-2, ...).
+          const liveCard = page.locator('section[aria-labelledby^="console-live-event"]').filter({ has: page.getByRole('heading', { name: eventName }) });
+          const liveIsAudited = await liveCard.count() > 0;
           if (liveIsAudited) {
             await liveCard.getByRole('link', { name: /개요 열기/ }).click();
             await page.waitForURL((url) => url.pathname === `/console/events/${eventId}`);

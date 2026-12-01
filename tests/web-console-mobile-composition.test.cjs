@@ -72,7 +72,7 @@ test('home keeps its heading contract while the count row only appears when narr
   const home = read('app/console/ConsoleHome.tsx');
   assert.match(home, /headingId="console-event-directory" title="행사 목록"/u);
   assert.match(home, /검색 결과 \$\{visibleEvents\.length\}개 \/ 전체 \$\{state\.events\.length\}개/u);
-  assert.match(home, /\{hasNarrowing && visibleEvents\.length > 0 \? \(\s*<div className=\{styles\.resultsMeta\}>/su);
+  assert.match(home, /\{hasNarrowing && \(view === "calendar" \|\| visibleEvents\.length > 0\) \? \(\s*<div className=\{styles\.resultsMeta\}>/su);
   // Approval triage keeps its direct queue link, never nested in the card link.
   assert.match(home, /participants\?status=PENDING/u);
   assert.match(home, /aria-label=\{`\$\{event\.name\} 승인 대기 \$\{event\.pending\}명 처리`\}/u);

@@ -1228,8 +1228,9 @@ function createState(database, { env = process.env } = {}) {
   // - Same session/role scoping as loadBootstrap (AGENCY all events, MANAGER
   //   membership events, STAFF actively assigned events). No new isolation.
   // - Never selects event_workspaces.payload: per-event venue, PENDING and
-  //   message-attention counts, and the published card color are extracted in
-  //   SQL as scalars. Participant rows, tickets, contact secrets, message
+  //   message-attention counts, the published card color and the first/last
+  //   day of the published schedule (AGENCY/MANAGER only, dates only) are
+  //   extracted in SQL as scalars. Participant rows, tickets, contact secrets, message
   //   bodies, reports and global prizes never leave the database here.
   // - Membership/account/client/invitation scoping mirrors loadBootstrap so
   //   the shell keeps seeing the same permission signals, only the workspace
@@ -1297,15 +1298,16 @@ function createState(database, { env = process.env } = {}) {
                         THEN ARRAY(SELECT m->>'scheduled' FROM jsonb_array_elements(COALESCE(w.payload->'messages', '[]'::jsonb)) AS m
                                    WHERE m->>'status' = 'SCHEDULED')
                         ELSE ARRAY[]::text[] END AS scheduled_times,
-                  CASE WHEN jsonb_typeof(COALESCE(w.payload->'program', '[]'::jsonb)) = 'array'
-                       THEN (SELECT ARRAY[MIN(p->>'date'), MAX(p->>'date')]
-                             FROM jsonb_array_elements(COALESCE(w.payload->'program', '[]'::jsonb)) AS p
-                             WHERE jsonb_typeof(p) = 'object' AND p->'published' = 'true'::jsonb
-                               AND p->>'date' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-                       ELSE NULL END AS schedule_range,
+                  (SELECT ARRAY[MIN(p->>'date'), MAX(p->>'date')]
+                   FROM jsonb_array_elements(program.items) AS p
+                   WHERE jsonb_typeof(p) = 'object' AND p->'published' = 'true'::jsonb
+                     AND p->>'date' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') AS schedule_range,
                   w.payload->'pageExperience'->>'publishedAt' AS published_at,
                   w.payload->'pageExperience'->'published'->'homeStyle'->>'backgroundColor' AS theme_color
            FROM events e LEFT JOIN event_workspaces w ON w.event_id = e.id
+           LEFT JOIN LATERAL (
+             SELECT CASE WHEN jsonb_typeof(w.payload->'program') = 'array' THEN w.payload->'program' ELSE '[]'::jsonb END AS items
+           ) AS program ON true
            ${filter}
            ORDER BY e.created_at, e.id`,
           values
@@ -1343,9 +1345,10 @@ function createState(database, { env = process.env } = {}) {
           }),
           // First and last day of the PUBLISHED schedule items (top-level date of
           // a published program item = the published copy). Dates only: no
-          // titles, places or staff data. Omitted for STAFF and when no item is
-          // published, so the legacy summary shape stays as it was.
-          ...(actor.role !== 'STAFF' && Array.isArray(row.schedule_range) && row.schedule_range[0] && row.schedule_range[1]
+          // titles, places or staff data. Allow-list: only AGENCY and MANAGER
+          // viewers get it (never STAFF or any future role); omitted when no
+          // item is published, so the legacy summary shape stays as it was.
+          ...((actor.role === 'AGENCY' || actor.role === 'MANAGER') && Array.isArray(row.schedule_range) && row.schedule_range[0] && row.schedule_range[1]
             ? { scheduleFrom: String(row.schedule_range[0]), scheduleTo: String(row.schedule_range[1]) }
             : {}),
           manualDue: (Array.isArray(row.scheduled_times) ? row.scheduled_times : []).filter(time => {
