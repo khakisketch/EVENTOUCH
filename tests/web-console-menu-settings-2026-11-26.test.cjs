@@ -48,7 +48,7 @@ test('links and titles that name a console destination use its menu name', () =>
   assert.match(overview, /key: "page",\s*label: "참가자 화면"/u);
   assert.match(overview, /action: "경품 지급",/u);
   assert.doesNotMatch(overview, /action: "경품 지급 현황"/u);
-  assert.match(settings, /참가자 화면 · 선택 사항/u);
+  assert.match(settings, /<span className=\{styles\.pageTitle\}>참가자 화면<\/span>/u);
   assert.match(settings, /참가자 화면으로 이동/u);
   assert.doesNotMatch(settings, /참가자 페이지 편집/u);
   const programs = read('events/[id]/programs/ProgramsWorkspace.tsx');

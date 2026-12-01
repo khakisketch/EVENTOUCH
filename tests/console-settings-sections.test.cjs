@@ -133,7 +133,8 @@ test("the optional page disclosure sits after the return footer, not as a sectio
   assert.match(source, /<details className=\{styles\.pageDisclosure\} id="settings-page"/u);
   assert.doesNotMatch(source, /headingId="settings-page"/u);
   // Reopened 2026-11-26: the disclosure and its link use the menu name 참가자 화면.
-  assert.match(source, /참가자 화면 · 선택 사항/u);
+  assert.match(source, /<span className=\{styles\.pageTitle\}>참가자 화면<\/span>/u);
+  assert.match(source, /<span className=\{styles\.pageHint\}>[^<]*선택 사항<\/span>/u);
   assert.match(source, /현황으로 돌아가기/u);
   assert.ok(
     source.indexOf("현황으로 돌아가기") < source.indexOf('id="settings-page"'),

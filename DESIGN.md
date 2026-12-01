@@ -450,6 +450,8 @@ Reopened 2026-11-19 (owner: the screens look plain; improve directly, keep behav
 - Reopened 2026-11-20 (디자인 시스템 적용): 구조(탭 없음, 기본 정보 드로어, 참가비·진행 형태 없음)는 그대로 두고, 왼쪽에 설정 목차(`SettingsToc`: 번호·현재 상태 한 줄·"변경됨" 알약, 폰은 가로 칩 줄)를 붙였다. 행사 카드·참가 접수·운영 기능은 목차 오른쪽 한 열의 흰 카드+헤어라인(`heading="rule"`)으로 쌓고, 참가 접수는 상태 띠 아래에서 신청서 미리보기와 동의 안내를 나란히 둔다. 게시·저장 줄은 카드 아래에 붙는 sticky 바라 스크롤해도 같은 자리다. 저장 안 됨 표시는 `StatusPill`, 진행 단계 점은 주황이 아니라 잉크다. 운영 기능 타일은 데스크톱 3열.
 - Reopened 2026-11-20 (공용 부품 보강): 접수 양식·운영 기능의 고정 저장 줄은 지역 `.saveBar`가 아니라 `ConsoleFormActions sticky`다. 목차(`SettingsToc`)는 지역 구현 그대로다.
 
+Reopened 2026-12-01 (레이아웃 결함 수정, 구성은 그대로): 참가 접수의 게시 줄은 운영 기능 저장 줄과 같은 위치(보드 전체 폭, 그리드 아래)에 두고, 두 줄 모두 보드 이름 라벨을 화면에 되풀이하지 않는다(`sr-only`로만 남김). 동의 안내 textarea는 최소 열 줄 높이이고, `field-sizing`을 지원하는 브라우저에서는 화면 높이 60%까지 내용만큼 늘어난 뒤 안에서 스크롤되며, 하단 "참가자 화면" 펼침은 점선이 아닌 실선 줄에 제목·설명(선택 사항)·게시 상태를 나란히 보인다.
+
 ## 메시지 확정 구성
 
 The owner approved this composition on 2026-11-14 (`apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx`, option B with a widened writing column). Change it only on a new owner decision; a redesign pass on another screen is not one. `tests/web-messages-composer-contract.test.cjs` guards it.

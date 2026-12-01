@@ -50,7 +50,9 @@ test('운영 기능 keeps its switches and save; only counts, tiles and the save
   assert.match(workspace, /group\.ids\.filter\(\(id\) => features\.includes\(id\)\)\.length\} \/ \{group\.ids\.length\} 켜짐/);
   assert.match(workspace, /저장 안 된 변경\{featureChangeCount > 0 \? ` \$\{featureChangeCount\}개` : ""\}/);
   assert.equal((workspace.match(/<ConsoleFormActions sticky>/g) || []).length, 2, 'both save rows stay sticky and unchanged in role');
-  assert.match(workspace, /<span className=\{styles\.barSection\}>운영 기능<\/span>/);
+  assert.match(workspace, /<span className="sr-only">운영 기능<\/span>/, 'the board title is not repeated on screen; it is still read in order before the bar');
+  assert.match(workspace, /<span className="sr-only">참가 접수<\/span>/, 'the intake bar drops its visible board label the same way');
+  assert.match(workspace, /<\/ConsoleFormActions>\s*\{sectionStatusLine\(intakeStatus[\s\S]{0,200}?<\/ConsoleSection>/, 'the intake publish bar sits at the board foot, not inside the compose column');
   assert.match(settingsCss, /\.featureGrid > \.check:has\(input:checked\) \{\s*background: var\(--brand-tint\)/);
   assert.match(settingsCss, /@media \(max-width: 768px\) \{\s*\.featureGrid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
 });

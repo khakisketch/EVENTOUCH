@@ -2239,7 +2239,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             /> : null}
             <textarea data-resize-none="true"
               id="set-consent"
-              rows={3}
+              className={styles.consentText}
+              rows={10}
               value={consentText}
               onChange={(event) => {
                 setConsentText(event.target.value);
@@ -2262,41 +2263,41 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
               }}>기존 안내 되돌리기</ProductButton> : null}
             </> : null}
           </div>
-          <ConsoleFormActions sticky>
-            <span className={styles.barSection}>참가 접수</span>
-            {/* 게시 버튼은 항상 둔다. 신청 항목은 별도 페이지에서 바뀌어
-                동의 문구가 그대로어도 게시할 일이 있다(버전이 바뀌면 게시
-                검토에서 충돌로 알려준다). 바뀐 게 있으면 "변경 게시"라고
-                부른다. */}
-            <ProductButton
-              type="button"
-              className="button button-primary"
-              disabled={settingsLocked || Boolean(intakeConflict) || archived || !canWriteIntake || endedPublishBlocked}
-              title={archived ? archivedReason : !canWriteIntake ? intakeNoWriteReason : endedPublishBlocked ? endedPublishReason : undefined}
-              onClick={requestFormPublish}
-            >
-              {busy ? "처리 중입니다" : publishLabel}
-            </ProductButton>
-            {!state.registrationOpen ? (
-              <p role="status" className={styles.help}>
-                {ended
-                  ? "접수가 닫혀 있습니다."
-                  : "접수가 닫혀 있습니다. 다시 열려면 양식을 게시하세요."}
-              </p>
-            ) : null}
-            {ended ? (
-              <p className={styles.help} role="note">{endedPublishReason}</p>
-            ) : null}
-            {intakeDirty ? (
-              <span role="status" className={styles.unsavedTag}>
-                <StatusPill tone="wait" size="sm" dot>저장 안 됨</StatusPill>
-              </span>
-            ) : null}
-          </ConsoleFormActions>
-          {sectionStatusLine(intakeStatus, "intake")}
         </div>
         </div>
         </div>
+        <ConsoleFormActions sticky>
+          {/* 게시 버튼은 항상 둔다. 신청 항목은 별도 페이지에서 바뀌어
+              동의 문구가 그대로어도 게시할 일이 있다(버전이 바뀌면 게시
+              검토에서 충돌로 알려준다). 바뀐 게 있으면 "변경 게시"라고
+              부른다. 구역 이름은 화면에 되풀이하지 않고 보조기기에만 읽힌다. */}
+          <span className="sr-only">참가 접수</span>
+          {!state.registrationOpen ? (
+            <p role="status" className={styles.help}>
+              {ended
+                ? "접수가 닫혀 있습니다."
+                : "접수가 닫혀 있습니다. 다시 열려면 양식을 게시하세요."}
+            </p>
+          ) : null}
+          {ended ? (
+            <p className={styles.help} role="note">{endedPublishReason}</p>
+          ) : null}
+          {intakeDirty ? (
+            <span role="status" className={styles.unsavedTag}>
+              <StatusPill tone="wait" size="sm" dot>저장 안 됨</StatusPill>
+            </span>
+          ) : null}
+          <ProductButton
+            type="button"
+            className="button button-primary"
+            disabled={settingsLocked || Boolean(intakeConflict) || archived || !canWriteIntake || endedPublishBlocked}
+            title={archived ? archivedReason : !canWriteIntake ? intakeNoWriteReason : endedPublishBlocked ? endedPublishReason : undefined}
+            onClick={requestFormPublish}
+          >
+            {busy ? "처리 중입니다" : publishLabel}
+          </ProductButton>
+        </ConsoleFormActions>
+        {sectionStatusLine(intakeStatus, "intake")}
       </ConsoleSection>
       </section>
 
@@ -2369,7 +2370,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           ))}
         </fieldset>
         <ConsoleFormActions sticky>
-          <span className={styles.barSection}>운영 기능</span>
+          <span className="sr-only">운영 기능</span>
           {featuresDirty ? (
             <span role="status" className={styles.unsavedTag}>
               <StatusPill tone="wait" size="sm" dot>저장 안 된 변경{featureChangeCount > 0 ? ` ${featureChangeCount}개` : ""}</StatusPill>
@@ -2425,9 +2426,13 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           푸터 뒤의 종속 안내로 둔다. 두 번째 primary를 두지 않는다. */}
       <details className={styles.pageDisclosure} id="settings-page">
         <summary data-disclosure-indicator="">
-          참가자 화면 · 선택 사항 · {state.pagePublishedAt
-            ? `게시 버전 ${state.pagePublishedVersion}${state.pageDraftVersion > state.pagePublishedVersion ? " · 새 초안" : ""}`
-            : `초안 ${state.pageDraftVersion} · 미게시`}
+          <span className={styles.pageTitle}>참가자 화면</span>
+          <span className={styles.pageHint}>소개·강조색·노출 항목 · 선택 사항</span>
+          <span className={styles.pageState}>
+            {state.pagePublishedAt
+              ? `게시 버전 ${state.pagePublishedVersion}${state.pageDraftVersion > state.pagePublishedVersion ? " · 새 초안" : ""}`
+              : state.pageDraftVersion > 0 ? `초안 ${state.pageDraftVersion} · 미게시` : "아직 게시 안 됨"}
+          </span>
         </summary>
         <div className={styles.pageFold}>
           <p>
