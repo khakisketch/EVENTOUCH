@@ -29,7 +29,6 @@
 /* The segmented items keep a 44px touch height and a little less side padding than the studio's own. */
 .choices [role="radio"] { min-height: 44px; padding-inline: var(--s3); font-size: var(--text-sm); }
 
-.head[data-tone="dark"] .title { color: var(--paper); }
 .head[data-tone="dark"] .expand { color: var(--paper); }
 .head[data-tone="dark"] .expand:focus-visible { outline-color: var(--paper); }
 .head[data-tone="dark"] [role="radiogroup"] { background: color-mix(in srgb, var(--paper) 14%, transparent); }

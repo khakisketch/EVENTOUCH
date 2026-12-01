@@ -7,7 +7,8 @@
 // preview: it never writes. A tab whose preview cannot offer a choice disables it and says why
 // (`publishedDisabled`, `audienceDisabled`), the same way a locked write is shown elsewhere.
 
-import { Seg } from "../events/[id]/page/StudioControls";
+import { useId } from "react";
+import { Seg } from "./Seg";
 import styles from "./preview-head.module.css";
 
 export type PreviewSource = "draft" | "published";
@@ -28,21 +29,28 @@ type Props = {
 };
 
 export default function PreviewHead({ title = "참가자 화면", source, onSource, audience, onAudience, publishedDisabled, audienceDisabled, onExpand, tone = "light" }: Props) {
+  const publishedReasonId = useId();
+  const audienceReasonId = useId();
   return (
     <div className={styles.head} data-tone={tone}>
-      <div className={styles.titleRow}>
-        <p className={styles.title}>{title}</p>
-        {onExpand ? <button type="button" className={styles.expand} onClick={onExpand}>크게 보기<span aria-hidden="true">›</span></button> : null}
-      </div>
+      {/* The full-view stage already carries its own dialog title, so the dark head leaves the title out. */}
+      {tone === "light" || onExpand ? (
+        <div className={styles.titleRow}>
+          {tone === "light" ? <p className={styles.title}>{title}</p> : null}
+          {onExpand ? <button type="button" className={styles.expand} onClick={onExpand}>크게 보기<span aria-hidden="true">›</span></button> : null}
+        </div>
+      ) : null}
       <div className={styles.choices}>
-        <span title={publishedDisabled}>
-          <Seg label="미리보기 기준" value={source} onChange={onSource}
+        <div title={publishedDisabled}>
+          <Seg label="미리보기 기준" value={source} onChange={onSource} describedBy={publishedDisabled ? publishedReasonId : undefined}
             options={[{ value: "draft", name: "편집 중" }, { value: "published", name: "게시본", disabled: Boolean(publishedDisabled) }]} />
-        </span>
-        <span title={audienceDisabled}>
-          <Seg label="미리보기 대상" value={audience} onChange={onAudience} disabled={Boolean(audienceDisabled)}
+          {publishedDisabled ? <span id={publishedReasonId} className="sr-only">게시본: {publishedDisabled}</span> : null}
+        </div>
+        <div title={audienceDisabled}>
+          <Seg label="미리보기 대상" value={audience} onChange={onAudience} disabled={Boolean(audienceDisabled)} describedBy={audienceDisabled ? audienceReasonId : undefined}
             options={[{ value: "first", name: "첫 방문" }, { value: "registered", name: "등록 후" }]} />
-        </span>
+          {audienceDisabled ? <span id={audienceReasonId} className="sr-only">{audienceDisabled}</span> : null}
+        </div>
       </div>
     </div>
   );

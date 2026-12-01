@@ -34,7 +34,8 @@ import { normalizeHomeMenus } from "../../../../../lib/attendee-home-menus";
 import { normalizeVenue } from "../../../../../lib/attendee-screen-status";
 import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, HUB_REVIEW_EVENT, type HeaderMenuItem, type HubReviewDetail } from "../AttendeeScreenHub";
 import { quizRotates } from "../live/live-schedule";
-import { SCREEN_IDLE_PAYLOAD, noticePinned, parseProgramScreen, sameScreenOutput, screenNowLabel, type ProgramScreen } from "../programs/program-display";
+import { SCREEN_IDLE_PAYLOAD, noticePinned, parseProgramScreen, screenNowLabel, type ProgramScreen } from "../programs/program-display";
+import { changeNoticeScreen, noticeScreenPayload, readScreen, type NoticeScreenMode } from "./notice-screen";
 import type { PreviewAudience, PreviewSource } from "../../../console-ui/PreviewHead";
 import { formatDay } from "../../../../../lib/screen-hub-date";
 import { normalizeHomeImage, normalizeHomeStyle } from "../../../../../lib/attendee-home";
@@ -501,9 +502,9 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   // rotation, is asked once in place (UI only): it holds the row and which of the two. The actual
   // write reuses postCommand("display.set") with the same idempotency and busy discipline as every
   // other command here. Publishing never touches the screen; only these two menu items do.
-  const [noticeDisplayPending, setNoticeDisplayPending] = useState<{ id: string; mode: "pin" | "return" } | null>(null);
-  // The screen output as of the latest accepted read (the read right before a write compares to it).
-  const screenReadRef = useRef<ProgramScreen | null>(null);
+  const [noticeDisplayPending, setNoticeDisplayPending] = useState<{ id: string; mode: NoticeScreenMode } | null>(null);
+  // Synchronous guard: state flags flip only after a rerender, so a double confirm would otherwise run twice.
+  const displayApplyRef = useRef(false);
   const [previewSource, setPreviewSource] = useState<PreviewSource>("draft");
   const [previewAudience, setPreviewAudience] = useState<PreviewAudience>("registered");
 
@@ -650,7 +651,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
         venue,
         screenEnabled: features.includes("screen"),
         display,
-        screen: screenReadRef.current = parseProgramScreen(event, workspace),
+        screen: parseProgramScreen(event, workspace),
         design,
       });
       // An accepted canonical refresh invalidates a pending output intent: a
@@ -931,6 +932,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
 
   function openNoticeEdit(item: Notice) {
     if (pendingContentRef.current || otherContentReceipt) { setFailure({ message: "이전 콘텐츠 저장 결과를 먼저 확인하세요.", field: null }); return; }
+    setNoticeDisplayPending(null);
     const snapshot = {
       id: item.id,
       ...item.draft,
@@ -1042,52 +1044,67 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   // choice here pins one (display.set {notice}) or hands the screen back to the rotation
   // (display.set {idle}), and each is confirmed in place first. Output and delete confirms stay
   // mutually exclusive, and either write runs under the shared busy + idempotency gates.
-  function requestNoticeDisplay(item: Notice, mode: "pin" | "return") {
-    if (busy !== null || archived || pendingContentRef.current) return;
+  function requestNoticeDisplay(item: Notice, mode: NoticeScreenMode) {
+    if (busy !== null || archived || pendingContentRef.current || otherContentReceipt) return;
     setNoticeDeletePendingId(null);
     setNoticeDisplayPending({ id: item.id, mode });
   }
 
-  // The screen is read again right before sending: someone else (참여 프로그램, 현장 모드) may have put
-  // a vote, quiz or draw on it since this page was read, and a stale 「기본 안내로」 would take that down.
-  // If what is on air is no longer what the operator confirmed, nothing is sent and the screen's
-  // current item is named. The gap between this read and the write is a server compare (later work).
-  async function applyNoticeDisplay(item: Notice, mode: "pin" | "return") {
-    if (state.kind !== "ready") return;
+  // The row's ⋯ trigger takes focus back when its confirm ends: the confirm unmounts, and the trigger is
+  // disabled until the write's busy flag clears, so it is focused a couple of frames later.
+  function focusNoticeMenu(id: string) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`[data-notice-menu="${CSS.escape(id)}"] button`)?.focus();
+    }));
+  }
+
+  // The screen is read again right before sending (notice-screen.ts): someone else (참여 프로그램, 현장 모드)
+  // may have put a vote, quiz or draw on it since this page was read, and a stale 「기본 안내로」 would take
+  // that down. The read does not touch this screen's state, so the confirm stays open with its busy flag
+  // until the whole step ends. If what is on air is no longer what the operator confirmed, nothing is sent
+  // and the screen's current item is named; if it already is what was asked, that counts as done. The gap
+  // between this read and the write is a server compare (later work).
+  async function applyNoticeDisplay(item: Notice, mode: NoticeScreenMode) {
+    if (state.kind !== "ready" || displayApplyRef.current) return;
+    displayApplyRef.current = true;
     const seen = state.screen;
     setBusy(`notice-display:${item.id}`);
     setNotice(null);
     setFailure(null);
+    let refocus = false;
     try {
-      const read = await load(true);
+      const result = await changeNoticeScreen({
+        noticeId: item.id, mode, seen,
+        read: () => readScreen(eventId, consoleFetch),
+        // A declined or lost earlier try may have left a cached command id: the server would replay its
+        // stored answer without changing the screen, so every accepted read starts from a fresh id.
+        forget: () => {
+          for (const payload of [SCREEN_IDLE_PAYLOAD, noticeScreenPayload(item.id, "pin")]) commandIdCache.current.delete(`display.set:${JSON.stringify(payload)}`);
+        },
+        send: async (payload) => { await postCommand("display.set", payload); },
+      });
       if (activeEventRef.current !== eventId) return;
-      const fresh = read ? screenReadRef.current : null;
-      if (!fresh) {
-        setFailure({ message: "대형 화면의 최신 상태를 확인하지 못해 보내지 않았습니다. 다시 시도하세요.", field: null });
+      if (result.kind === "unreadable") {
+        setFailure({ message: result.message, field: null });
         return;
       }
-      if (mode === "return" ? !noticePinned(fresh, item.id) : !sameScreenOutput(seen, fresh)) {
-        setFailure({
-          message: mode === "return" && fresh.display.type === "idle"
-            ? "대형 화면은 이미 기본 안내로 돌아가 있어 보내지 않았습니다."
-            : `대형 화면이 그사이 바뀌었습니다. 지금은 “${screenNowLabel(fresh)}”이(가) 나가고 있어 ${mode === "return" ? "기본 안내로 돌리지" : "이 공지를 고정하지"} 않았습니다. 확인한 뒤 다시 누르세요.`,
-          field: null,
-        });
-        return;
-      }
-      await postCommand("display.set", mode === "return" ? SCREEN_IDLE_PAYLOAD : { type: "notice", noticeId: item.id });
-      if (activeEventRef.current !== eventId) return;
-      setNotice(mode === "return" ? "대형 화면을 기본 안내로 돌렸습니다." : "공지를 대형 화면에 고정했습니다.");
+      if (result.kind === "declined") setFailure({ message: result.message, field: null });
+      else setNotice(result.kind === "already" ? result.message : mode === "return" ? "대형 화면을 기본 안내로 돌렸습니다." : "공지를 대형 화면에 고정했습니다.");
       await load(true);
       setNoticeDisplayPending(null);
+      refocus = true;
     } catch (error) {
       if (activeEventRef.current !== eventId) return;
+      const message = error instanceof Error ? error.message : "대형 화면을 바꾸지 못했습니다.";
       setFailure({
-        message: error instanceof Error ? error.message : "대형 화면을 바꾸지 못했습니다.",
+        message: error instanceof CommandFailure && error.field === null && ["연결하지 못했습니다. 다시 시도하세요.", "요청을 처리하지 못했습니다."].includes(message)
+          ? "반영됐을 수 있습니다. 다시 누르면 최신 상태를 먼저 확인합니다." : message,
         field: error instanceof CommandFailure ? error.field : null,
       });
     } finally {
+      displayApplyRef.current = false;
       setBusy(null);
+      if (refocus) focusNoticeMenu(item.id);
     }
   }
 
@@ -1538,7 +1555,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
         destinations: [
           { label: "행사 안내 · 공지", detail: showNotice ? hidden || "게시 후 공개됩니다." : "참가자 화면 설정에서 공지 표시가 꺼져 있어 현재 보이지 않습니다.", href: `${eventUrl}#public-notices`, warning: !showNotice },
           { label: "참가자 홈 · 공지", detail: homeHidden ? "참가자 페이지의 공지 메뉴가 숨겨져 있습니다. 게시 후에도 메뉴를 켜야 보입니다." : hidden || "게시 후 같은 내용이 보입니다.", href: `${eventUrl}/home`, warning: homeHidden },
-          { label: "대형 화면 · 기본 안내", detail: selected && state.screenEnabled
+          { label: selected && state.screenEnabled ? "대형 화면 · 고정" : "대형 화면 · 기본 안내", detail: selected && state.screenEnabled
             ? publication.published ? "이 공지가 대형 화면에 고정되어 있어 게시하면 대형 화면 내용도 즉시 바뀝니다." : "이 공지가 대형 화면에 고정되어 있습니다. 게시를 내리면 대형 화면에서도 공지가 사라집니다."
             : state.screenEnabled ? publication.published ? "게시하면 대형 화면 기본 안내에 자동으로 포함됩니다. 지정해 둔 투표·퀴즈·추첨 화면은 바뀌지 않습니다." : "게시를 내리면 대형 화면 기본 안내에서 빠집니다." : "대형 화면 기능이 꺼져 있습니다.",
             ...(state.screenEnabled ? { href: `/screen/${encodeURIComponent(state.slug)}` } : {}), warning: selected && state.screenEnabled },
@@ -1709,6 +1726,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
       if (next === "program" && programDialogOpen) closeProgramEditor();
       return;
     }
+    setNoticeDisplayPending(null);
     setTab(next);
     setPreviewScreen(next);
     // A success banner ("게시했습니다") belongs to the tab it was raised in.
@@ -1735,8 +1753,9 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   const displayNote = editingNotice ? noticeDisplayLabel(state, editingNotice) : "";
 
   // One line above the notice list: published notices are part of the venue screen's default
-  // rotation on their own (nothing to pick). A vote, quiz or draw the operator put on the screen
-  // wins over that rotation, so the line says so while one is on air.
+  // rotation on their own (nothing to pick). A vote, quiz or draw the operator designated, or a notice
+  // pinned from a row menu, wins over that rotation, so the line says so while one is on air.
+  const pinnedNotice = state.screenEnabled && state.screen.display.type === "notice" ? state.notices.find((item) => item.published && noticePinned(state.screen, item.id)) : undefined;
   const designated = state.screenEnabled && state.screen.display.type !== "idle" && state.screen.display.type !== "notice" && !quizRotates(state.screen.display, state.screen.options);
   const screenStrip = (
     <div className={styles.screenStrip} data-screen-strip="notices">
@@ -1745,6 +1764,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
           ? "게시한 안내는 대형 화면 기본 안내에 자동으로 포함됩니다."
           : "대형 화면 기능이 꺼져 있습니다. 켜면 게시한 안내가 기본 안내에 자동으로 포함됩니다."}
         {designated ? <span className={styles.screenStripNote}>지금은 “{screenNowLabel(state.screen)}”이(가) 지정되어 있어 기본 안내 순환은 쉬고 있습니다.</span> : null}
+        {pinnedNotice ? <span className={styles.screenStripNote}>“{pinnedNotice.title}” 공지가 고정되어 있어 기본 안내 순환은 쉬고 있습니다. 목록의 ⋯ 메뉴에서 풀 수 있습니다.</span> : null}
       </p>
       {state.screenEnabled && state.slug ? (
         <ProductLink variant="ghost" href={`/screen/${encodeURIComponent(state.slug)}`} target="eventouch-screen" aria-label="대형 화면 열기 (새 탭)">
@@ -1759,12 +1779,12 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
       summary={noticeDisplayPending.mode === "return"
         ? `지금 대형 화면에는 “${screenNowLabel(state.screen)}”이(가) 나가고 있습니다. 고정을 풀고 기본 안내(자동 순환)로 돌아갈까요?`
         : state.screen.display.type === "idle"
-          ? `“${pendingNotice.title}” 공지를 대형 화면에 고정할까요? 풀 때까지 이 공지만 나가고 기본 안내 순환은 멈춥니다.`
-          : `지금 대형 화면에는 “${screenNowLabel(state.screen)}”이(가) 나가고 있습니다. “${pendingNotice.title}” 공지로 바꿔 고정할까요? 풀 때까지 이 공지만 나갑니다.`}
+          ? `게시본 “${pendingNotice.title}” 공지를 대형 화면에 고정할까요? 풀 때까지 이 공지만 나가고 기본 안내 순환은 멈춥니다.`
+          : `지금 대형 화면에는 “${screenNowLabel(state.screen)}”이(가) 나가고 있습니다. 게시본 “${pendingNotice.title}” 공지로 바꿔 고정할까요? 풀 때까지 이 공지만 나갑니다.`}
       confirmLabel={noticeDisplayPending.mode === "return" ? "기본 안내로 돌아가기" : "대형 화면에 고정"}
       busy={busy !== null}
       onConfirm={() => void applyNoticeDisplay(pendingNotice, noticeDisplayPending.mode)}
-      onCancel={() => setNoticeDisplayPending(null)}
+      onCancel={() => { setNoticeDisplayPending(null); focusNoticeMenu(pendingNotice.id); }}
     />
   ) : null;
 
@@ -1921,8 +1941,8 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                         const pinnedHere = canOutputNotice && item.published && noticePinned(state.screen, item.id);
                         const menu: HeaderMenuItem[] = canOutputNotice && item.published
                           ? [pinnedHere
-                            ? { key: "return", label: "기본 안내로 돌아가기", onSelect: () => requestNoticeDisplay(item, "return") }
-                            : { key: "pin", label: "대형 화면에 고정", onSelect: () => requestNoticeDisplay(item, "pin") }]
+                            ? { key: "return", label: "기본 안내로 돌아가기", disabled: gated, onSelect: () => requestNoticeDisplay(item, "return") }
+                            : { key: "pin", label: "대형 화면에 고정", disabled: gated, onSelect: () => requestNoticeDisplay(item, "pin") }]
                           : [];
                         return (
                           <LedgerRow
@@ -1934,7 +1954,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                             pinned={item.pinned}
                             note={noticeDisplayLabel(state, item)}
                             onOpen={canWritePage ? () => openNoticeEdit(item) : undefined}
-                            action={menu.length ? <AttendeeScreenMenu iconOnly label={`${item.draft.title || "제목 없음"} 대형 화면 메뉴`} items={menu} /> : undefined}
+                            action={menu.length ? <span data-notice-menu={item.id}><AttendeeScreenMenu iconOnly label={`${item.draft.title || "제목 없음"} 대형 화면 메뉴`} items={menu} disabledReason={blockedReason ?? undefined} /></span> : undefined}
                             disabled={gated}
                             disabledReason={archived ? archivedReason : undefined}
                           />

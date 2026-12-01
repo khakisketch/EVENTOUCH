@@ -121,36 +121,35 @@ for (const [kind, designate] of Object.entries(designations)) {
   });
 }
 
-test('revealing a quiz answer and publishing a draw result without showOnScreen leave a designated vote alone', async () => {
-  const f = await fixture();
-  await designations.poll(f);
-  const before = await f.display();
-  const quiz = await openModule(f, 'quiz', '다른 퀴즈', { answer: '정답' });
-  const revealed = await f.ok('module.reveal', { id: quiz.id });
-  assert.equal(revealed.display, undefined, 'a reveal without showOnScreen carries no display');
-  assert.deepEqual(await f.display(), before, 'module.reveal without showOnScreen');
-  const draw = await openModule(f, 'draw', '다른 추첨');
-  const drawn = await f.ok('draw.run', { id: draw.id, count: 1 });
-  await f.ok('draw.publish', { id: draw.id, expectedDrawId: drawn.draw.id });
-  assert.deepEqual(await f.display(), before, 'draw.run + draw.publish');
-});
-
-test('running a draw program without showOnScreen leaves a designated vote alone, and with it the draw goes on air', async () => {
-  const f = await fixture();
-  await designations.poll(f);
-  const before = await f.display();
-  const module = await openModule(f, 'draw', '프로그램 추첨');
-  const saved = await f.ok('draw.program.save', {
-    name: '개인 추첨', quota: 2, moduleId: module.id, status: 'OPEN', eligibility: 'PERSON', overlap: 'PROGRAM',
-    prizeTiers: [{ name: '1등', count: 1 }, { name: '2등', count: 1 }],
+// The showOnScreen-less operator paths, each with every kind of designation on the screen.
+for (const kind of Object.keys(designations)) {
+  test(`revealing a quiz, publishing a draw result and running a draw program without showOnScreen leave a designated ${kind} alone`, async () => {
+    const f = await fixture();
+    await designations[kind](f);
+    const before = await f.display();
+    const unchanged = async (step) => assert.deepEqual(await f.display(), before, `${step} without showOnScreen`);
+    const quiz = await openModule(f, 'quiz', '다른 퀴즈', { answer: '정답' });
+    const revealed = await f.ok('module.reveal', { id: quiz.id });
+    assert.equal(revealed.display, undefined, 'a reveal without showOnScreen carries no display');
+    await unchanged('module.reveal');
+    const draw = await openModule(f, 'draw', '다른 추첨');
+    const drawn = await f.ok('draw.run', { id: draw.id, count: 1 });
+    await unchanged('draw.run');
+    await f.ok('draw.publish', { id: draw.id, expectedDrawId: drawn.draw.id });
+    await unchanged('draw.publish');
+    const module = await openModule(f, 'draw', '프로그램 추첨');
+    const saved = await f.ok('draw.program.save', {
+      name: '개인 추첨', quota: 2, moduleId: module.id, status: 'OPEN', eligibility: 'PERSON', overlap: 'PROGRAM',
+      prizeTiers: [{ name: '1등', count: 1 }, { name: '2등', count: 1 }],
+    });
+    await f.ok('draw.program.run', { id: saved.program.id, count: 1 });
+    await unchanged('draw.program.run');
+    // The explicit choice is the one path that may change the screen.
+    const shown = await f.ok('draw.program.run', { id: saved.program.id, count: 1, showOnScreen: true });
+    assert.equal(shown.display.type, 'draw');
+    assert.deepEqual([(await f.display()).type, (await f.display()).moduleId], ['draw', module.id]);
   });
-  await f.ok('draw.program.run', { id: saved.program.id, count: 1 });
-  assert.deepEqual(await f.display(), before, 'draw.program.run without showOnScreen');
-  // The explicit choice is the one path that may change the screen.
-  const shown = await f.ok('draw.program.run', { id: saved.program.id, count: 1, showOnScreen: true });
-  assert.equal(shown.display.type, 'draw');
-  assert.deepEqual([(await f.display()).type, (await f.display()).moduleId], ['draw', module.id]);
-});
+}
 
 test('a quiz reveal that explicitly asks for the screen still puts the answer on it', async () => {
   const f = await fixture();

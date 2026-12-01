@@ -24,6 +24,13 @@ function loadDisplay() {
   vm.runInNewContext(transpile(read("programs", "program-display.ts")), { exports: display, require: () => schedule, ...globals }, { filename: "program-display.ts" });
   return display;
 }
+function loadNoticeScreen() {
+  const display = loadDisplay();
+  const globals = { Intl, Date, Number, String, Array, Math, RegExp, Object, JSON, encodeURIComponent, Promise };
+  const mod = {};
+  vm.runInNewContext(transpile(read("content", "notice-screen.ts")), { exports: mod, require: () => display, ...globals }, { filename: "notice-screen.ts" });
+  return { display, mod };
+}
 const event = { id: "e1", slug: "demo", features: ["poll", "quiz", "draw", "screen"] };
 const workspace = (display) => ({
   display,
@@ -51,13 +58,15 @@ test("the content screen: one strip, no per-notice 화면에 띄우기, pin and 
   assert.equal((source.match(/data-screen-strip="notices"/gu) ?? []).length, 1, "one strip above the notice list");
   assert.match(source, /게시한 안내는 대형 화면 기본 안내에 자동으로 포함됩니다\./u);
   assert.match(source, /대형 화면 기능이 꺼져 있습니다\. 켜면 게시한 안내가 기본 안내에 자동으로 포함됩니다\./u, "a screen-off event gets the sentence only");
+  assert.match(source, /pinnedNotice \? <span className=\{styles\.screenStripNote\}>/u, "a pinned notice says the rotation is paused");
+  assert.match(source, /label: selected && state\.screenEnabled \? "대형 화면 · 고정" : "대형 화면 · 기본 안내"/u);
   assert.match(source, /\{state\.screenEnabled && state\.slug \? \(\s*<ProductLink variant="ghost" href=\{`\/screen\/\$\{encodeURIComponent\(state\.slug\)\}`\} target="eventouch-screen" aria-label="대형 화면 열기 \(새 탭\)">/u);
   assert.doesNotMatch(source, /전광판 출력/u, "no editor button, no 'pick it separately' wording");
   assert.match(source, /게시하면 대형 화면 기본 안내에 자동으로 포함됩니다\./u, "the publish review says the same");
   // The menu: ListRow's `action` slot is rendered outside the row button (never nested).
   const row = readWeb("app", "console", "console-ui", "ListRow.tsx");
   assert.match(row, /<\/button>\s*\) : \(\s*<div className=\{styles\.body\}[^]*?\)\}\s*\{action \? <span className=\{styles\.action\}>\{action\}<\/span> : null\}/u, "the action is a sibling of the body button");
-  assert.match(source, /action=\{menu\.length \? <AttendeeScreenMenu iconOnly label=\{`\$\{item\.draft\.title \|\| "제목 없음"\} 대형 화면 메뉴`\}/u, "named by the notice title");
+  assert.match(source, /action=\{menu\.length \? <span data-notice-menu=\{item\.id\}><AttendeeScreenMenu iconOnly label=\{`\$\{item\.draft\.title \|\| "제목 없음"\} 대형 화면 메뉴`\}/u, "named by the notice title");
   assert.match(source, /const menu: HeaderMenuItem\[\] = canOutputNotice && item\.published\s*\? \[[^\]]*\]\s*: \[\];/u, "no pin right or an unpublished row: no items, so no menu button");
   assert.match(source, /pinnedHere\s*\? \{ key: "return"[^}]*"기본 안내로 돌아가기"[^}]*\}\s*: \{ key: "pin"[^}]*"대형 화면에 고정"/u, "return only while this notice is pinned, otherwise pin");
   // The menu panel is the shared one: 44px items, and a phone keeps it under the row's right edge.
@@ -66,19 +75,78 @@ test("the content screen: one strip, no per-notice 화면에 띄우기, pin and 
   assert.match(hub, /\.menu\.menuEnd \{\s*right: 0;/u);
 });
 
-test("the re-read happens before the idle is sent, and the sent body is the picker's own idle", () => {
+test("the re-read decision runs for real: a stubbed bootstrap with a running vote sends nothing", async () => {
+  const { display, mod } = loadNoticeScreen();
+  const bootstrap = (workspace) => async (url) => {
+    assert.equal(url, "/api/events/e1/bootstrap");
+    return { ok: true, json: async () => ({ state: { events: [event], workspaces: { e1: workspace } } }) };
+  };
+  const run = async (mode, seenDisplay, nowDisplay, nowFeatures = event.features) => {
+    const posts = [];
+    let forgotten = 0;
+    const seen = display.parseProgramScreen(event, workspace(seenDisplay));
+    const result = await mod.changeNoticeScreen({
+      noticeId: "n1", mode, seen,
+      read: () => mod.readScreen("e1", bootstrap(workspace(nowDisplay))).then((screen) => nowFeatures === event.features ? screen : display.parseProgramScreen({ ...event, features: nowFeatures }, workspace(nowDisplay))),
+      forget: () => { forgotten += 1; },
+      send: async (payload) => { posts.push(JSON.parse(JSON.stringify(payload))); },
+    });
+    return { result: JSON.parse(JSON.stringify(result)), posts, forgotten };
+  };
+  // 돌아가기: the confirm was opened on a pinned notice, a vote is running now: zero POSTs, the vote is named.
+  const stale = await run("return", { type: "notice", noticeId: "n1" }, { type: "poll", moduleId: "p1" });
+  assert.equal(stale.posts.length, 0, "a stale idle never takes down a running vote");
+  assert.equal(stale.result.kind, "declined");
+  assert.match(stale.result.message, /지금은 “투표 · 투표”이\(가\) 나가고 있어 기본 안내로 돌리지 않았습니다/u);
+  assert.equal(stale.forgotten, 1, "an accepted read drops cached command ids even when nothing is sent");
+  // Still pinned: the idle is sent, and it is the picker's own idle.
+  const sent = await run("return", { type: "notice", noticeId: "n1" }, { type: "notice", noticeId: "n1" });
+  assert.deepEqual([sent.result.kind, sent.posts], ["sent", [{ type: "idle" }]]);
+  // Already idle / already pinned: no POST, reported as done.
+  const idle = await run("return", { type: "notice", noticeId: "n1" }, { type: "idle" });
+  assert.deepEqual([idle.result.kind, idle.result.message, idle.posts.length], ["already", "이미 기본 안내입니다.", 0]);
+  const pinned = await run("pin", { type: "idle" }, { type: "notice", noticeId: "n1" });
+  assert.deepEqual([pinned.result.kind, pinned.result.message, pinned.posts.length], ["already", "이미 고정되어 있습니다.", 0]);
+  // 고정: a vote went on air since the confirm opened: not replaced.
+  const replaced = await run("pin", { type: "idle" }, { type: "poll", moduleId: "p1" });
+  assert.deepEqual([replaced.result.kind, replaced.posts.length], ["declined", 0]);
+  const pinSent = await run("pin", { type: "idle" }, { type: "idle" });
+  assert.deepEqual([pinSent.result.kind, pinSent.posts], ["sent", [{ type: "notice", noticeId: "n1" }]]);
+  // The screen feature went off: its own message, nothing sent.
+  const off = await run("pin", { type: "idle" }, { type: "idle" }, ["poll"]);
+  assert.equal(off.result.kind, "declined");
+  assert.match(off.result.message, /대형 화면 기능이 꺼져 있어/u);
+  assert.equal(off.posts.length, 0);
+  // An unreadable screen: nothing is sent, and no command id is dropped.
+  const posts = [];
+  const unreadable = await mod.changeNoticeScreen({
+    noticeId: "n1", mode: "return", seen: display.parseProgramScreen(event, workspace({ type: "notice", noticeId: "n1" })),
+    read: () => mod.readScreen("e1", async () => { throw new Error("offline"); }),
+    forget: () => assert.fail("an unaccepted read drops nothing"), send: async (payload) => { posts.push(payload); },
+  });
+  assert.equal(unreadable.kind, "unreadable");
+  assert.equal(posts.length, 0);
+});
+
+test("the workspace hands the read and the send to that decision, once, and returns focus to the row's trigger", () => {
   const source = read("content", "ContentWorkspace.tsx");
   const body = source.slice(source.indexOf("async function applyNoticeDisplay"), source.indexOf("function openProgramCreate()"));
-  assert.match(body, /SCREEN_IDLE_PAYLOAD/u);
-  assert.ok(body.indexOf("await load(true)") < body.indexOf("noticePinned(fresh, item.id)") && body.indexOf("noticePinned(fresh, item.id)") < body.indexOf('postCommand("display.set"'));
-  assert.match(body, /대형 화면은 이미 기본 안내로 돌아가 있어 보내지 않았습니다\./u);
-  const display = readWeb("app", "console", "events", "[id]", "programs", "program-display.ts");
-  assert.match(display, /export const SCREEN_IDLE_PAYLOAD = displayPayload\("idle\|"\)/u);
+  assert.match(body, /read: \(\) => readScreen\(eventId, consoleFetch\)/u);
+  assert.match(body, /displayApplyRef\.current = true/u);
+  assert.match(body, /if \(refocus\) focusNoticeMenu\(item\.id\)/u);
+  assert.match(source, /\[data-notice-menu="\$\{CSS\.escape\(id\)\}"\] button/u);
+  const screen = readWeb("app", "console", "events", "[id]", "content", "notice-screen.ts");
+  assert.match(screen, /export const SCREEN_IDLE_PAYLOAD|SCREEN_IDLE_PAYLOAD/u);
+  assert.ok(screen.indexOf("await read()") < screen.indexOf("await send("), "read, then send");
 });
 
 test("the common preview head serves the content and design tabs and leaves a seam for the 신청 양식 tab", () => {
   const head = readWeb("app", "console", "console-ui", "PreviewHead.tsx");
   for (const text of ["편집 중", "게시본", "첫 방문", "등록 후", "크게 보기", "미리보기 기준", "미리보기 대상"]) assert.ok(head.includes(text), `the head says ${text}`);
+  assert.match(head, /import \{ Seg \} from "\.\/Seg"/u, "the head does not reach into a page folder");
+  assert.match(head, /describedBy=\{audienceDisabled \? audienceReasonId : undefined\}/u, "a disabled choice says why to assistive tech");
+  assert.doesNotMatch(head, /<span title=/u);
+  assert.match(head, /tone === "light" \? <p className=\{styles\.title\}>/u, "the full-view stage does not repeat the dialog title");
   assert.match(head, /publishedDisabled\?: string/u, "a tab with no published data to draw disables 게시본 and says why");
   assert.match(head, /audienceDisabled\?: string/u);
   const preview = read("content", "ContentPhonePreview.tsx");

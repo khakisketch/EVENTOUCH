@@ -1,25 +1,3 @@
-.seg {
-  display: inline-flex;
-  gap: var(--s1);
-  padding: var(--s1);
-  border-radius: var(--r-pill);
-  background: var(--surface-muted);
-}
-.segItem {
-  min-height: 40px;
-  padding: 0 var(--s4);
-  border: 0;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-}
-.segItem[aria-checked="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgb(30 32 38 / 18%); }
-.segItem:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.segItem:disabled { cursor: not-allowed; opacity: 0.5; }
-
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--s3); }
 .card {
   display: grid;
