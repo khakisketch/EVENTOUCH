@@ -19,13 +19,13 @@
 button.segment { border: 0; background: transparent; font-family: inherit; cursor: pointer; }
 button.segment[data-selected="true"] { background: var(--ink); }
 button.segment:hover:not([data-selected="true"]) { background: var(--surface-work); color: var(--ink); }
-/* compact: the switch rides the page-title row (행사 페이지). Slimmer on wide screens only; phones keep the 44px targets. */
-@media (min-width: 769px) {
-  .switch[data-compact="true"] .segment { min-height: 36px; padding: 0 var(--s3); }
+/* The switch rides the header's top row: slimmer only on wide screens with a precise pointer (same rule as the rail);
+   touch screens and phones keep the 44px targets. */
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  .segment { min-height: 36px; padding: 0 var(--s3); }
 }
 @media (max-width: 768px) {
   .switch { width: 100%; }
-  .switch[data-compact="true"] { flex: 1 0 100%; }
   .track { display: flex; width: 100%; }
   .tabs { display: flex; flex: 2 1 0; }
   .segment { flex: 1 1 0; padding-inline: var(--s2); }

@@ -1229,14 +1229,14 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="reports" afterHeader={<ReportViewSwitch eventId={eventId} current="reports" />} eventId={eventId}>
+      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" />} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="overview" message="결과 데이터를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="reports" afterHeader={<ReportViewSwitch eventId={eventId} current="reports" />} eventId={eventId}>
+      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" />} eventId={eventId}>
         {/* Shared panel dispatches eventouch:shell-reload before calling this page's retry. */}
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
@@ -1328,7 +1328,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
          Reopened 2026-12-01: those two tabs are the first two segments of the 결과 보고서 switch (one row,
          no second 보고서). A selected report still gets its own address via
          reportFragment/the #report-<id> hash handled below. */
-      afterHeader={
+      titleSwitch={
         <ReportViewSwitch eventId={eventId} current="reports" tabs={
           <ConsoleSectionNav mode="tabs" variant="switch" initialId="reports-list"
             label="결과 보고서 구역"
@@ -1346,7 +1346,6 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       }
       eventId={eventId}
       eventName={state.eventName}
-      meta={state.eventMeta}
       feedback={
         <>
           {failure && !createOpen && (failure.field !== "expectedVersion" || !detail) &&

@@ -22,7 +22,6 @@ import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import {
-  formatConsoleEventMeta,
   type ConsoleEventMeta,
 } from "../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
@@ -2148,7 +2147,6 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
       closeSnapshot={state.closeSnapshot}
       eventId={eventId}
       eventName={state.eventName}
-      meta={formatConsoleEventMeta(state.eventMeta)}
       className={styles.workbenchPage}
       toolbar={
         <div className={styles.workbenchControls}>
@@ -2335,7 +2333,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
             <ConsoleFeedback kind="error">
               {refreshError}{" "}
               <ProductButton type="button" className="button button-secondary" onClick={() => void refreshQuietly()}>
-                다시 시도
+                다시 불러오기
               </ProductButton>
             </ConsoleFeedback>
           ) : null}

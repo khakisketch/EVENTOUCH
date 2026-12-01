@@ -42,7 +42,8 @@ test('unified-frame: every engagement page renders the shared frame, not a bespo
     const source = read(file);
     assert.match(source, new RegExp(`<ConsolePage pageId="${pageIds[file]}"`), `${file} uses the shared frame`);
     assert.match(source, /eventName=\{state\.eventName\}/, `${file} passes the event name`);
-    assert.match(source, /meta=\{(?:state\.eventMeta|headerMeta)\}/, `${file} passes the shared meta line`);
+    // Reopened 2026-12-01 (공통 부분 일관성): no screen header draws the event date line, so none passes it.
+    assert.doesNotMatch(source, /meta=\{(?:state\.eventMeta|headerMeta)\}|headerMeta/, `${file} passes no date meta line to the frame`);
     assert.match(source, /kind="loading"/, `${file} keeps the shared loading state`);
     assert.match(source, /kind="failed"/, `${file} keeps the shared failed state`);
     // The unification removes the repeated giant event H1 and back row: the

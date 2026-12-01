@@ -13,7 +13,6 @@ import ConsoleConfirm from "../../../../console-ui/ConsoleConfirm";
 import ConsoleAvatar from "../../../../console-ui/ConsoleAvatar";
 import { CheckIcon, DocumentIcon, DownloadIcon, UploadIcon } from "../../../../console-ui/ConsoleIcons";
 import {
-  formatConsoleEventMeta,
   type ConsoleEventMeta,
 } from "../../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../../console-ui/ConsoleSection";
@@ -822,9 +821,10 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
     finally { setCheckingImport(false); }
   }
 
+  const importBack = { href: `/console/events/${encodeURIComponent(eventId)}/participants`, label: "참가자" };
   if (gate.kind === "loading") {
     return (
-      <ImportFrame pageId="participantImport" eventId={eventId} onDismiss={onDismiss} busy={committing || checkingImport} canClose={canDismiss}>
+      <ImportFrame pageId="participantImport" back={importBack} eventId={eventId} onDismiss={onDismiss} busy={committing || checkingImport} canClose={canDismiss}>
         <ConsoleStatePanel
           kind="loading" shape="form"
           message="가져오기 화면을 불러오고 있습니다."
@@ -834,7 +834,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
   }
   if (gate.kind === "failed") {
     return (
-      <ImportFrame pageId="participantImport" eventId={eventId} onDismiss={onDismiss} busy={committing || checkingImport} canClose={canDismiss}>
+      <ImportFrame pageId="participantImport" back={importBack} eventId={eventId} onDismiss={onDismiss} busy={committing || checkingImport} canClose={canDismiss}>
         <ConsoleStatePanel
           kind="failed"
           message={gate.message}
@@ -949,9 +949,9 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
   return (
     <ImportFrame onDismiss={onDismiss} busy={committing || checkingImport} canClose={canDismiss}
       pageId="participantImport"
+      back={importBack}
       eventId={eventId}
       eventName={gate.eventName}
-      meta={formatConsoleEventMeta(gate.eventMeta)}
       footer={actions}
       feedback={
         <>

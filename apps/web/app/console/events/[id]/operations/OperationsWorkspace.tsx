@@ -263,7 +263,8 @@ function boothStockWarning(capacity: number, used: number): string | null {
   return left <= Math.max(1, Math.floor(capacity / 10)) ? `수량 ${left}개 남음 · 곧 인증이 멈춥니다.` : null;
 }
 
-export default function OperationsWorkspace({ eventId, publicBase = null }: { eventId: string; publicBase?: string | null }) {
+/** `receiveHref`: the setup view (`?setup=1`) offers its way back to the receiving screen as the first header button, so its switch stays in the top row like the other 현장 관리 screens. */
+export default function OperationsWorkspace({ eventId, publicBase = null, receiveHref }: { eventId: string; publicBase?: string | null; receiveHref?: string }) {
   const router = useRouter();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reloadTick, setReloadTick] = useState(0);
@@ -1139,16 +1140,17 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
     setStampModePending(null);
   }
 
+  const receiveLink = receiveHref ? <ProductLink variant="ghost" href={receiveHref}>← 접수 화면으로</ProductLink> : undefined;
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="operations" afterHeader={<OnsiteViewSwitch eventId={eventId} current="operations" />} eventId={eventId}>
+      <ConsolePage pageId="operations" titleSwitch={<OnsiteViewSwitch eventId={eventId} current="operations" />} headerActions={receiveLink} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="list" message="현장 운영 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="operations" afterHeader={<OnsiteViewSwitch eventId={eventId} current="operations" />} eventId={eventId}>
+      <ConsolePage pageId="operations" titleSwitch={<OnsiteViewSwitch eventId={eventId} current="operations" />} headerActions={receiveLink} eventId={eventId}>
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
     );
@@ -1423,21 +1425,23 @@ export default function OperationsWorkspace({ eventId, publicBase = null }: { ev
   return (
     <ConsolePage
       pageId="operations"
-      afterHeader={<OnsiteViewSwitch eventId={eventId} current="operations" />}
+      titleSwitch={<OnsiteViewSwitch eventId={eventId} current="operations" />}
       eventId={eventId}
       eventName={state.eventName || undefined}
-      meta={state.eventMeta}
       headerActions={(
-        <ProductButton
-          id="ops-staff-assign"
-          type="button"
-          variant="ghost"
-          onClick={() => { setAssignPreset(null); setAssignOpen(true); setFailure(null); }}
-          disabled={assignableTargets === 0 || onsiteBlocked}
-          title={onsiteBlocked ? onsiteNoWriteReason : assignableTargets === 0 ? "데스크나 부스를 먼저 만드세요" : undefined}
-        >
-          스태프 배정
-        </ProductButton>
+        <>
+          {receiveLink}
+          <ProductButton
+            id="ops-staff-assign"
+            type="button"
+            variant="ghost"
+            onClick={() => { setAssignPreset(null); setAssignOpen(true); setFailure(null); }}
+            disabled={assignableTargets === 0 || onsiteBlocked}
+            title={onsiteBlocked ? onsiteNoWriteReason : assignableTargets === 0 ? "데스크나 부스를 먼저 만드세요" : undefined}
+          >
+            스태프 배정
+          </ProductButton>
+        </>
       )}
       feedback={(
         <>

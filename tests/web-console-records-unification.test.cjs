@@ -64,9 +64,9 @@ test('records pages share the ConsolePage frame with registry menu ids', () => {
     assert.doesNotMatch(source, /<ConsolePageHeader\b/u, `${key} renders no bespoke header`);
     assert.doesNotMatch(source, /← 운영 현황/u, `${key} keeps no local back row`);
   }
-  // Event pages still project their bootstrap meta through the frame.
+  // Reopened 2026-12-01 (공통 부분 일관성): no header draws the event date line, so these pages no longer pass bootstrap meta to the frame.
   for (const key of ['participants', 'participantImport', 'rewards']) {
-    assert.match(read(PAGES[key]), /formatConsoleEventMeta/u, `${key} formats bootstrap meta for the frame`);
+    assert.doesNotMatch(read(PAGES[key]), /\bmeta=\{(?:state\.eventMeta|formatConsoleEventMeta|gate\.eventMeta)/u, `${key} passes no date meta to the frame`);
   }
 });
 

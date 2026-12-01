@@ -16,7 +16,6 @@ import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import { EventPageSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import {
-  formatConsoleEventMeta,
   type ConsoleEventMeta,
 } from "../../../console-ui/ConsolePageHeader";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
@@ -1556,7 +1555,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="content" afterHeader={<EventPageSwitch eventId={eventId} current="content" />} eventId={eventId}>
+      <ConsolePage pageId="content" titleSwitch={<EventPageSwitch eventId={eventId} current="content" />} titleAddon={<AttendeeScreenStatus />} eventId={eventId}>
         <ConsoleStatePanel
           kind="loading" shape="split"
           message="콘텐츠 정보를 불러오고 있습니다."
@@ -1566,7 +1565,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="content" afterHeader={<EventPageSwitch eventId={eventId} current="content" />} eventId={eventId}>
+      <ConsolePage pageId="content" titleSwitch={<EventPageSwitch eventId={eventId} current="content" />} titleAddon={<AttendeeScreenStatus />} eventId={eventId}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
         <ConsoleStatePanel
           kind="failed"
@@ -1698,10 +1697,9 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   return (
     <ConsolePage
       pageId="content"
-      titleSwitch={<EventPageSwitch eventId={eventId} current="content" compact />}
+      titleSwitch={<EventPageSwitch eventId={eventId} current="content" />}
       eventId={eventId}
       eventName={state.eventName}
-      meta={formatConsoleEventMeta(state.eventMeta)}
       titleAddon={<AttendeeScreenStatus />}
       headerActions={headerReview || headerAdd ? <>{headerReview}{headerAdd}</> : undefined}
       feedback={(

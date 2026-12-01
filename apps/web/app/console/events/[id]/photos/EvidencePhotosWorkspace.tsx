@@ -702,7 +702,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="photos" afterHeader={<ReportViewSwitch eventId={eventId} current="photos" />} eventId={eventId}>
+      <ConsolePage pageId="photos" titleSwitch={<ReportViewSwitch eventId={eventId} current="photos" />} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="cards" message="현장 사진 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
@@ -710,7 +710,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
 
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="photos" afterHeader={<ReportViewSwitch eventId={eventId} current="photos" />} eventId={eventId}>
+      <ConsolePage pageId="photos" titleSwitch={<ReportViewSwitch eventId={eventId} current="photos" />} eventId={eventId}>
         <ConsoleStatePanel
           kind="failed"
           message={state.message}
@@ -727,7 +727,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
   // archived stage and the missing grant).
   if (!(state.role === "AGENCY" || state.memberships.some((membership) => membership.accountId === state.userId && membership.eventId === eventId))) {
     return (
-      <ConsolePage pageId="photos" afterHeader={<ReportViewSwitch eventId={eventId} current="photos" />} eventId={eventId}>
+      <ConsolePage pageId="photos" titleSwitch={<ReportViewSwitch eventId={eventId} current="photos" />} eventId={eventId}>
         <ConsoleStatePanel
           kind="failed"
           message="현장 사진은 조직 소유자 또는 이 행사의 조직 구성원만 관리할 수 있습니다."
@@ -778,10 +778,9 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
   return (
     <ConsolePage
       pageId="photos"
-      afterHeader={<ReportViewSwitch eventId={eventId} current="photos" />}
+      titleSwitch={<ReportViewSwitch eventId={eventId} current="photos" />}
       eventId={eventId}
       eventName={state.eventName}
-      meta={state.eventMeta}
       headerActions={writeLocked ? undefined : (
         // 선택(고르기)과 올리기(저장)를 다른 말로 쓴다. 고른 사진이 있으면 주 버튼은 아래의 "올리기"이고 여기는 보조다.
         <ProductButton type="button" variant={stagedJobs.length ? "secondary" : "primary"} disabled={queueBusy} aria-describedby="evidence-photo-file-guidance" onClick={() => fileInputRef.current?.click()}>사진 선택</ProductButton>

@@ -341,12 +341,12 @@ async function assertConsoleScreen(page, screen, eventId, eventName) {
     throw new Error(`${screen.key}: legacy back row is present`);
   }
   // 2026-12-01: the 행사 / {name} breadcrumb is gone everywhere. Wide screens read the event in the rail;
-  // phones (rail collapsed) keep the plain, non-link event name in front of the meta line.
+  // phones (rail collapsed) keep the plain, non-link event name under the title (no date line, 2026-12-01).
   const breadcrumbCount = await page.getByRole('link', { name: `행사 / ${eventName}` }).count();
   if (breadcrumbCount !== 0) {
     throw new Error(`${screen.key}: the 행사 / event breadcrumb link must not render`);
   }
-  const phoneName = page.locator('main [class*="pageEventName"]');
+  const phoneName = page.locator('main [class*="pageMeta"]');
   const phoneNameCount = await phoneName.count();
   if (screen.scope === 'event') {
     if (phoneNameCount !== 1) throw new Error(`${screen.key}: expected one phone event-name span, found ${phoneNameCount}`);

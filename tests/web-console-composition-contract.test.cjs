@@ -113,10 +113,14 @@ test('console layout primitives expose stable, hook-free composition', () => {
   assert.equal(jsxAttribute(titleGroup[0].openingElement, 'level')?.initializer?.getText(tree), '{1}');
   assert.equal(titleGroup[0].getText(tree), '<Heading level={1}>{title}</Heading>');
   assert.match(header, /\) : <Heading level=\{1\}>\{title\}<\/Heading>\}/, 'no addon: the heading stays alone in the row');
-  assert.equal(classExpression(titleRow[1], tree), 'styles.pageActions');
-  assert.equal(titleRow.length, 2, 'only the title (with its optional chip) and its optional actions share the alignment row');
+  // 2026-12-01 (공통 부분 일관성): the view switch is its own cell after the title group, so phones can order it under the event name.
+  assert.equal(classExpression(titleRow[1], tree), 'styles.pageSwitch');
+  // With a switch the chip is drawn a second time after it (wide screens); CSS hides one copy, so keyboard order equals visual order.
+  assert.equal(classExpression(titleRow[2], tree), 'styles.pageChipAfter');
+  assert.equal(classExpression(titleRow[3], tree), 'styles.pageActions');
+  assert.equal(titleRow.length, 4, 'only the title (with its optional chip), the optional view switch, its chip copy and the optional actions share the alignment row');
   assert.deepEqual(renderedChildren(region('pageSubline')).map((node) => classExpression(node, tree)), ['styles.pageMeta']);
-  for (const [prop, name] of [['badges', 'pageBadges'], ['actions', 'pageActions']]) {
+  for (const [prop, name] of [['badges', 'pageBadges'], ['titleSwitch', 'pageSwitch'], ['actions', 'pageActions']]) {
     const conditional = region(name).parent;
     assert.ok(ts.isConditionalExpression(conditional), name + ' stays optional');
     assert.equal(conditional.condition.getText(tree), prop, name + ' renders when its own slot is populated');
@@ -125,20 +129,19 @@ test('console layout primitives expose stable, hook-free composition', () => {
     const expressions = content.children.filter(ts.isJsxExpression).map((child) => child.expression.getText(tree));
     assert.deepEqual(expressions, [prop], name + ' renders the actual supplied slot content');
   }
-  // The meta line also carries the phone-only event name, so it renders for either slot and leaves nothing otherwise.
+  // The line under the title is the phone-only event name (no date line anywhere, 2026-12-01), so it renders for the name only and leaves nothing otherwise.
   const subline = region('pageSubline').parent.parent; // JsxElement -> ParenthesizedExpression -> ConditionalExpression
   assert.ok(ts.isConditionalExpression(subline), 'pageSubline stays optional');
-  assert.equal(subline.condition.getText(tree), 'meta || eventName');
+  assert.equal(subline.condition.getText(tree), 'eventName');
   assert.equal(subline.whenFalse.kind, ts.SyntaxKind.NullKeyword, 'pageSubline leaves no empty region');
   const metaExpressions = region('pageMeta').children.filter(ts.isJsxExpression).map((child) => child.expression.getText(tree));
-  assert.equal(metaExpressions.length, 2, 'the meta paragraph holds the event name and the supplied meta only');
-  assert.match(metaExpressions[0], /^eventName \? <span className=\{styles\.pageEventName\}>/, 'the event name is plain text, not a link');
-  assert.equal(metaExpressions[1], 'meta', 'pageMeta renders the actual supplied slot content');
+  assert.deepEqual(metaExpressions, ['eventName'], 'the line holds the plain event name only, not a link and not the date');
   assert.doesNotMatch(header, /pageContext|context\b/, 'the header has no breadcrumb slot; only the optional back link renders a Link');
 
   assert.match(section, /<Section variant="transparent" padding=\{0\} className=\{classNames\} role="region" aria-labelledby=\{headingId\} data-workspace-section=\{headingId\}>/);
   assert.match(section, /<Heading level=\{2\} className=\{styles\.sectionTitle\} id=\{headingId\}>\{title\}<\/Heading>/);
   assert.match(header, /formatConsoleEventMeta/);
+  assert.doesNotMatch(header, /\bmeta\??: ReactNode|\bmeta,/u, 'the header takes no date meta');
   assert.match(header, /actions\?: ReactNode/);
   assert.match(section, /action\?: ReactNode/);
 });
@@ -182,7 +185,8 @@ test('event identity is centralized while domain actions retain their meaning an
   assert.doesNotMatch(frame, /consolePageHref|contextLink|parentContext|행사 \//u, 'no breadcrumb row: the rail owns event navigation on wide screens');
   assert.match(frame, /eventName=\{trimmedName\}/u, 'phones read the plain event name from the header');
   assert.match(frame, /title=\{title \?\? page\.title\}/u, 'nested tasks may name their title while other pages keep the registered title');
-  assert.doesNotMatch(frame, /\bback=\{/u);
+  assert.match(frame, /\bback=\{back\}/u, 'the entered screens pass their one back link through to the header');
+  assert.doesNotMatch(frame, /afterHeader|\bmeta=\{/u, 'no frame slot under the header and no date meta reach the header');
 
   const content = read(targets[3]);
   // Write affordances gate on the page/programs grants. The first notice is
@@ -235,7 +239,8 @@ test('event workspaces keep factual meta and action-specific sections inside the
   const operations = read(eventPhaseTwoTargets[0]);
   // Field operations owns one page-level assignment action in the header: it is
   // the page's only primary while some place has no one on duty, a ghost after.
-  assert.match(operations, /headerActions=\{\(\s*<ProductButton\s+id="ops-staff-assign"[\s\S]*?variant="ghost"/u);
+  // Reopened 2026-12-01 (공통 부분 일관성): the setup view's way back to the receiving screen is the first header button, ahead of 스태프 배정.
+  assert.match(operations, /headerActions=\{\(\s*<>\s*\{receiveLink\}\s*<ProductButton\s+id="ops-staff-assign"[\s\S]*?variant="ghost"/u);
   // Reopened 2026-11-20: step 2 of 출입 관리 keeps the anchor and gains a status pill.
   assert.match(operations, /headingId="ops-staff"\s+title="휴대폰 스태프 \(선택\)"/u, 'the staff anchor section stays');
   assert.match(operations, /className="button button-primary"[^>]*>[\s\S]*?초안 저장/u, 'map draft save remains a primary body action');

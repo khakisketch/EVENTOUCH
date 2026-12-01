@@ -9,14 +9,6 @@
   min-width: 0;
 }
 
-.updated {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
 /* ---- 기간 고르기: 하나로 묶인 세그먼트 ---- */
 .controls {
   display: flex;
@@ -455,7 +447,6 @@
 }
 
 @media (max-width: 768px) {
-  .updatedLabel { display: none; }
   .view { gap: var(--s4); }
   .presets { display: flex; border-radius: var(--r-card); }
   .preset { flex: 1 1 auto; }

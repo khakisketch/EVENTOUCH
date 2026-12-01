@@ -17,7 +17,6 @@ import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/cons
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import ConsolePage from "../../../console-ui/ConsolePage";
-import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { RefreshIcon } from "../../../console-ui/ConsoleIcons";
 import { displayChoices, displayKey, displayPayload, liveCues, currentDisplayLabel, quizPin, quizPinsMatch, quizRotates, QUIZ_STALE_MS, type QuizReread } from "./live-schedule";
@@ -192,12 +191,11 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   }
 
   const base = `/console/events/${encodeURIComponent(eventId)}`;
-  const meta = formatConsoleEventMeta({ date: model.eventDate, venue: model.venue });
 
   // Before 진행 중 nothing here can run, so say how to get there.
   if (model.stage === "DRAFT" || model.stage === "READY") {
     return (
-      <ConsolePage pageId="live" eventId={eventId} eventName={model.eventName || undefined} meta={meta}>
+      <ConsolePage pageId="live" eventId={eventId} eventName={model.eventName || undefined}>
         <section className={styles.gate} aria-labelledby="live-gate-heading" data-live-gate="before">
           <h2 id="live-gate-heading">행사를 진행 중 단계로 바꾸면 사용할 수 있습니다</h2>
           <p>현장 모드는 행사 당일에 무대 옆에서 켜 두는 진행 화면입니다. 지금은 {model.stage === "DRAFT" ? "준비 중" : "운영 준비"} 단계입니다.</p>
@@ -345,7 +343,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   );
 
   return (
-    <ConsolePage pageId="live" eventId={eventId} eventName={model.eventName || undefined} meta={meta}>
+    <ConsolePage pageId="live" eventId={eventId} eventName={model.eventName || undefined}>
       <div className={styles.room} data-live-room data-stage={model.stage}>
         <header className={styles.top}>
           <div className={styles.topMain}>

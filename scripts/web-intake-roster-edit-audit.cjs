@@ -131,7 +131,7 @@ async function main() {
     await page.getByRole('button', { name: '급식 선택 위로 이동' }).click();
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.getAttribute('aria-label') === '급식 선택 위로 이동' && !button.disabled));
     phase = 'publish and public form';
-    await page.getByRole('link', { name: '참가 접수로' }).click();
+    await page.locator('main header').getByRole('link', { name: '행사 설정', exact: true }).click();
     await page.getByRole('button', { name: /^(양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click();
     await page.getByText('양식을 게시하고 접수를 열었습니다.', { exact: false }).first().waitFor();
     const guest = await browser.newContext(); const guestPage = await guest.newPage();
@@ -223,7 +223,8 @@ async function main() {
     await page.getByRole('button', { name: detail3Name }).click();
     assert.equal(await page.getByRole('button', { name: '신청 정보 수정' }).isDisabled(), true);
     await closeDetail3();
-    await page.getByRole('button', { name: '다시 불러오기' }).click();
+    // The lock notice owns the refresh that releases editing (UX-CONTRACT: 이미 보이는 화면을 최신으로 맞추기 = 새로고침).
+    await page.getByText('최신 참가자 목록을 불러온 뒤 수정할 수 있습니다.', { exact: false }).getByRole('button', { name: '새로고침', exact: true }).click();
     await page.getByRole('button', { name: detail3Name }).click();
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent.trim() === '신청 정보 수정' && !button.disabled));
     assert.equal(seen.edit.length, editPosts);

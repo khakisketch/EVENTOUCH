@@ -25,7 +25,6 @@ import ConsoleChoiceGroup from "../../../console-ui/ConsoleChoiceGroup";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import {
-  formatConsoleEventMeta,
   type ConsoleEventMeta,
 } from "../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
@@ -3359,7 +3358,6 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       ) : undefined}
       eventId={eventId}
       eventName={state.eventName}
-      meta={formatConsoleEventMeta(state.eventMeta)}
       feedback={(
         <>
           {archiveError ? <ConsoleFeedback kind="error">{archiveError}</ConsoleFeedback> : null}

@@ -1,7 +1,7 @@
 .pageHeader {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "back back" "title actions" "meta meta" "badges badges";
+  grid-template-areas: "back back" "title actions" "meta meta" "switch switch" "badges badges";
   align-items: center;
   column-gap: var(--s5);
   row-gap: 0;
@@ -11,7 +11,7 @@
 }
 .pageHeader:not(:has(.pageActions)) {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "back" "title" "meta" "badges";
+  grid-template-areas: "back" "title" "meta" "switch" "badges";
 }
 .pageIdentity {
   min-width: 0;
@@ -36,9 +36,22 @@
   line-height: 1.25;
   font-weight: 700;
   letter-spacing: -0.035em;
-  word-break: keep-all;
-  overflow-wrap: break-word;
+  /* The title is one line: buttons that do not fit beside it drop under the header instead (phones, below). */
+  white-space: nowrap;
+  /* An oversized or long title is cut with an ellipsis instead of running under the buttons. */
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+.pageSwitch {
+  grid-area: switch;
+  display: flex;
+  min-width: 0;
+  margin-top: var(--s3);
+}
+/* A switch with one segment draws nothing (경품 off): its cell takes no room. */
+.pageSwitch:empty { display: none; }
+/* The wide-screen copy of the chip (after the switch) is hidden on phones; the title-group copy is hidden on wide screens. */
+.pageChipAfter { display: none; }
 /* Reopened 2026-11-21 (owner: 링크가 글자처럼 보인다): a navigation link placed in the
    page header actions reads as a bordered 44px button, so it is seen as something
    to press. Same destination, same label; icon buttons and real buttons are untouched. */
@@ -55,17 +68,16 @@
   background: var(--surface-muted);
 }
 
+/* Reopened 2026-12-01 (공통 부분 일관성): the back link is a plain ghost text link (no box). Phones keep it above the title
+   (44px target); wide screens put it left of the title on the same line (see the min-width: 769px block). */
 .backLink {
   grid-area: back;
   display: inline-flex;
   min-height: 44px;
   align-items: center;
+  gap: var(--s1);
   justify-self: start;
   margin-bottom: var(--s1);
-  padding-inline: var(--s3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-medium);
-  background: var(--paper);
   color: var(--brand-text);
   font-size: var(--small);
   font-weight: 600;
@@ -131,9 +143,7 @@
 }
 
 .backLink:hover {
-  border-color: var(--line-strong);
-  background: var(--surface-muted);
-  text-decoration: none;
+  text-decoration: underline;
 }
 
 .section {
@@ -315,12 +325,11 @@
   min-width: 0;
 }
 
-/* Phones collapse the rail, so the plain event name leads the meta line there;
-   wide screens already read it in the rail. */
-.pageEventName { color: var(--ink); font-weight: 600; }
+/* Phones collapse the rail, so the plain event name sits under the title there (no date line);
+   wide screens already read the event in the rail. */
+.pageSubline .pageMeta { color: var(--ink); font-weight: 600; }
 @media (min-width: 769px) {
-  .pageEventName { display: none; }
-  .pageSubline[data-name-only] { display: none; }
+  .pageSubline { display: none; }
 }
 
 /* ------------------------------------------------------------------
@@ -1020,21 +1029,26 @@
 @media (max-width: 768px) {
  .page { gap: var(--s4); }
  .pageHeader { column-gap: var(--s3); padding-bottom: var(--s4); }
+ /* On a screen with a view switch the title row is 44px high with or without buttons beside it, so a bundle's
+    switch sits at the same y on every screen. Screens without a switch keep the shorter row (행사 목록 keeps its
+    first event on the first phone screen). */
  .pageIdentity h1 { font-size: 26px; }
- .pageHeader:has(.pageActions > :nth-child(2)) {
+ .pageHeader:has(.pageSwitch:not(:empty)) .pageIdentity h1 { line-height: 44px; }
+ .pageHeader:has(.pageSwitch:not(:empty)) .pageTitleGroup { min-height: 44px; }
+ /* Order: title, event name, view switch, buttons. Buttons that would crowd the one-line title (two or more, or the
+    wrapped 참여 프로그램 group) drop to their own row under the rest; a single small button stays beside the title
+    (a screen-reader-only status span, a tooltip or a template after it does not count). */
+ .pageHeader:has(.pageActions > :nth-child(n+2):not(:global(.sr-only), :global(.astryx-tooltip), template)),
+ .pageHeader:has(.pageActions > :global(.console-header-group)) {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "back" "title" "meta" "badges" "actions";
+  grid-template-areas: "back" "title" "meta" "switch" "badges" "actions";
  }
- .pageHeader:has(.pageActions > :nth-child(2)) .pageActions {
+ .pageHeader:has(.pageActions > :nth-child(n+2):not(:global(.sr-only), :global(.astryx-tooltip), template)) .pageActions,
+ .pageHeader:has(.pageActions > :global(.console-header-group)) .pageActions {
   justify-content: flex-start;
   margin-top: var(--s3);
  }
- /* A small status+refresh pair stays beside the title instead of dropping under it. */
- .pageHeader:has(.pageActions > :global(.console-header-inline)) {
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "back back" "title actions" "meta meta" "badges badges";
- }
- .pageHeader:has(.pageActions > :global(.console-header-inline)) .pageActions { justify-content: flex-end; margin-top: 0; }
+ .pageHeader:has(.pageActions > :global(.console-header-group)) .pageActions > :global(.console-header-group) { flex-wrap: wrap; }
  /* Overview: the check time + refresh ride the badge row. */
  .pageHeader:has(.pageActions > :global(.console-header-updated)) {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1043,27 +1057,6 @@
  .pageHeader:has(.pageActions > :global(.console-header-updated)) .pageActions { display: contents; }
  .pageHeader:has(.pageActions > :global(.console-header-updated)) .pageActions > :global(.console-header-updated) { grid-area: updated; justify-self: end; margin-top: var(--s3); }
  .sectionPanel { padding: var(--s4); }
-}
-
-/* Overview on wide screens: the stage pill, intake state and D-day share the event-meta line
-   (plain text after the pill), which drops one 44px row from the first screen. Phones keep their own rows above. */
-@media (min-width: 769px) {
- .pageHeader:has(.pageActions > :global(.console-header-updated)) {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "back back back" "title title actions" "meta badges badges";
- }
- .pageHeader:has(.pageActions > :global(.console-header-updated)) .pageBadges { margin-top: var(--s2); }
-}
-
-/* Very narrow phones: a header whose actions are one wrapped group (참여 프로그램: 새로고침 + 게시 검토 + 이벤트 만들기) left the
-   title a one-character column at 320px. The group drops under the title and may wrap. */
-@media (max-width: 360px) {
- .pageHeader:has(.pageActions > :global(.console-header-group)) {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "back" "title" "meta" "badges" "actions";
- }
- .pageHeader:has(.pageActions > :global(.console-header-group)) .pageActions { justify-content: flex-start; margin-top: var(--s3); }
- .pageHeader:has(.pageActions > :global(.console-header-group)) .pageActions > :global(.console-header-group) { flex-wrap: wrap; }
 }
 
 @media print {
@@ -1187,11 +1180,28 @@
   }
 }
 
-/* Reopened 2026-12-01 (owner: 불필요한 머리 영역): on wide screens the rail already names the page and the
-   event, so a rail-named page header shows no title row and no event-date line. The h1 stays for assistive tech.
-   What is left is one slim row of state badges (left) and actions (right); a header with neither disappears
-   (still readable by assistive tech). Phones keep the full header because the rail is collapsed there. */
+/* Reopened 2026-12-01 (owner: 불필요한 머리 영역, 공통 부분 일관성): on wide screens the rail or the view switch names every
+   screen and the rail names the event, so only the "entered" screens (명단 가져오기 · 추첨·투표 · 신청 항목) draw a title.
+   Every other header is one top row with no rule under it, the same height on every screen: state chip, badges and view
+   switch on the left, buttons on the right. The h1 stays for assistive tech; a header with nothing to put in the row
+   disappears (still readable by assistive tech). Phones keep the title and the event name (rail collapsed). */
 @media (min-width: 769px) {
+  /* Entered screens: the back link shares the title's line ("‹ 행사 설정  신청 항목"). */
+  .pageHeader:has(.backLink) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "back title actions" "meta meta meta" "switch switch switch" "badges badges badges";
+    column-gap: var(--s3);
+  }
+  .pageHeader:has(.backLink) .backLink { margin-bottom: 0; }
+  .pageHeader[data-rail-named] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2) var(--s3);
+    min-height: 44px;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
   .pageHeader[data-rail-named] h1 {
     position: absolute;
     inline-size: 1px;
@@ -1204,11 +1214,20 @@
     border: 0;
     white-space: nowrap;
   }
-  .pageHeader[data-rail-named] .pageSubline { display: none; }
-  .pageHeader[data-rail-named]:not(:has(.pageActions, .pageBadges)) {
+  .pageHeader[data-rail-named] .pageSwitch,
+  .pageHeader[data-rail-named] .pageBadges { margin-top: 0; }
+  /* Switch first, then the chip. A header with a switch draws the chip twice (title group: phones; after the switch: wide
+     screens) and hides one with display: none, so keyboard order always equals the visible order. */
+  .pageHeader[data-rail-named]:has(.pageChipAfter) .pageTitleGroup { display: contents; }
+  .pageHeader[data-rail-named] .pageChipTitle { display: none; }
+  .pageHeader[data-rail-named] .pageChipAfter { display: flex; position: relative; }
+  .pageHeader[data-rail-named] .pageBadges { order: 1; }
+  .pageHeader[data-rail-named] .pageActions { order: 2; margin-left: auto; }
+  .pageHeader[data-rail-named]:not([data-title-addon]):not(:has(.pageActions, .pageBadges, .pageSwitch:not(:empty))) {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
+    min-height: 0;
     margin: -1px;
     padding: 0;
     overflow: hidden;
@@ -1216,19 +1235,4 @@
     clip-path: inset(50%);
     border: 0;
   }
-  .pageHeader[data-rail-named]:has(.pageActions, .pageBadges) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "badges actions";
-    padding-bottom: var(--s3);
-  }
-  .pageHeader[data-rail-named]:has(.pageActions, .pageBadges) .pageBadges { margin-top: 0; }
-}
-
-/* Reopened 2026-12-01 (owner: 날짜 줄은 메뉴에 이미 있다): a header with a title chip (행사 안내 · 참여 이벤트 · 참가자 화면)
-   keeps its title but drops the event-date line on wide screens. A page may mark the part of its meta that is
-   not the date with [data-meta-note] (and the date part with [data-meta-date]); only that note stays visible.
-   Phones keep the full line. */
-@media (min-width: 769px) {
-  .pageHeader[data-title-addon] .pageSubline:not(:has([data-meta-note])) { display: none; }
-  .pageHeader[data-title-addon] [data-meta-date] { display: none; }
 }

@@ -82,14 +82,14 @@ test('the one-click review targets the first tab with something waiting', () => 
 test('the three screens are plain rail pages that share one provider; the tab row is gone', () => {
   for (const [dir, tab, workspace] of [['page', 'design', 'ThemeWorkspace'], ['content', 'content', 'ContentWorkspace'], ['programs', 'programs', 'ProgramsWorkspace']]) {
     const page = web(`app/console/events/[id]/${dir}/page.tsx`);
-    // Reopened 2026-12-01: no tab row under the title, so no screen hands anything to `afterHeader`.
+    // Reopened 2026-12-01: no tab row under the title, and `afterHeader` is gone from the frame.
     assert.doesNotMatch(page, /AttendeeScreenHub\b(?!["'])|afterHeader/, `${dir} no longer renders the hub tab row`);
     assert.match(page, /import \{ AttendeeScreenProvider \} from "\.\.\/AttendeeScreenHub";/, `${dir} still shares the provider`);
     assert.match(page, new RegExp(`<${workspace} `), `${dir} keeps its own workspace`);
     const source = web(`app/console/events/[id]/${dir}/${workspace}.tsx`);
-    // Reopened 2026-12-01 (메뉴 8개): the two 행사 페이지 screens carry the ConsoleViewSwitch in `afterHeader`; no screen has the old tab row.
+    // Reopened 2026-12-01 (메뉴 8개, 공통 부분 일관성): the two 행사 페이지 screens carry the ConsoleViewSwitch in the header's `titleSwitch` slot; no screen has the old tab row.
     assert.doesNotMatch(source, /hubStyles/, `${workspace} has no tab row`);
-    if (dir !== 'programs') assert.match(source, /afterHeader=\{<EventPageSwitch /, `${workspace} draws the 행사 페이지 switch`);
+    if (dir !== 'programs') assert.match(source, /titleSwitch=\{<EventPageSwitch /, `${workspace} draws the 행사 페이지 switch`);
   }
   const hub = web('app/console/events/[id]/AttendeeScreenHub.tsx');
   assert.doesNotMatch(hub, /export default function AttendeeScreenHub|data-attendee-screen-hub|aria-current=\{tab === active/, 'the tab row component is gone');
@@ -175,7 +175,7 @@ test('reopened 2026-12-01: publish state is one chip beside the title and one �
   assert.doesNotMatch(hub, /aria-label="게시 상태"|게시 상태 ·|styles\.status\b|styles\.review\b|styles\.summary\b|styles\.dot\b|게시 전 항목 있음/u);
   assert.doesNotMatch(css, /\.status\s*\{|\.statusLabel|\.chips|\.review\b|\.summary\b|\.dot\s*\{/u);
   // The chip is a real button with aria-expanded; the popover closes with Esc and gives focus back.
-  assert.match(hub, /export function AttendeeScreenStatus\(\)/);
+  assert.match(hub, /export function AttendeeScreenStatus\(\{ note \}: \{ note\?: string \} = \{\}\)/);
   assert.match(hub, /<button\s+ref=\{triggerRef\}\s+type="button"\s+className=\{styles\.statusChip\}\s+data-attendee-status-chip=""\s+aria-expanded=\{open\}\s+aria-controls=\{open \? popoverId : undefined\}/);
   assert.match(hub, /event\.key === "Escape"[\s\S]*?setOpen\(false\);\s*triggerRef\.current\?\.focus\(\);/, 'Esc closes the popover and returns focus to the chip');
   assert.match(hub, /document\.addEventListener\("pointerdown", onPointerDown, true\)/, 'a click outside closes it');
@@ -195,7 +195,7 @@ test('reopened 2026-12-01: publish state is one chip beside the title and one �
     const page = web(`app/console/events/[id]/${dir}/page.tsx`);
     assert.match(page, new RegExp(`<AttendeeScreenProvider eventId=\\{id\\} active="${tab}">\\s*<${workspace} `), `${dir} is wrapped by the provider`);
     const source = web(`app/console/events/[id]/${dir}/${workspace}.tsx`);
-    assert.match(source, /titleAddon=\{<AttendeeScreenStatus \/>\}/, `${workspace} puts the chip beside the title`);
+    assert.match(source, /titleAddon=\{<AttendeeScreenStatus\b/, `${workspace} puts the chip at the start of the top row`);
     assert.match(source, /<AttendeeScreenReview/, `${workspace} has the one 게시 검토`);
     assert.equal(/<AttendeeScreenReview\s+primary/.test(source), primary, `${workspace}: only the design screen makes 게시 검토 the orange action`);
   }

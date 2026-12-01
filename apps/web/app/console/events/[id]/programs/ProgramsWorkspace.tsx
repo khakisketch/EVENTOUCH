@@ -1883,12 +1883,11 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       closeSnapshot={state.closeSnapshot}
       eventId={eventId}
       eventName={state.eventName}
-      meta={state.eventMeta}
       titleAddon={<AttendeeScreenStatus />}
       headerActions={
         <div className={`${styles.headerActions} console-header-group`}>
-          {handoffReturn ? <ProductLink variant="ghost" href={handoffReturn.href}>{handoffReturn.label}</ProductLink> : null}
           {state.canManage ? <ConsoleRefreshButton label="새로고침" disabled={busy !== null} onRefresh={() => load(true)} /> : null}
+          {handoffReturn ? <ProductLink variant="ghost" href={handoffReturn.href}>{handoffReturn.label}</ProductLink> : null}
           {state.canManage ? <AttendeeScreenReview /> : null}
           {state.canManage ? (
             <ProductButton type="button" variant="primary" aria-haspopup="dialog" onClick={() => setTemplateOpen(true)} disabled={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt}>

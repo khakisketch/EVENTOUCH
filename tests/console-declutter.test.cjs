@@ -52,8 +52,8 @@ test('theme draft status lives in the save region, the single announcement', () 
   // Reopened 2026-12-01 (option A, 게시 상태는 한 곳): the 저장된 초안 card, its two explanatory
   // sentences and the header pill are gone. The publish state is the hub chip beside the title
   // (AttendeeScreenStatus); the page itself only keeps the one live announcement and the last-publish
-  // evidence, which rides the meta line.
+  // evidence, which rides the chip's popover as `note` (2026-12-01, 공통 부분 일관성: no header date/meta line).
   assert.doesNotMatch(source, /versionSummary|workflowHelp|아직 게시하지 않았습니다|게시한 뒤 저장한 변경이 있습니다|headerStateLabel|<StatusPill/u);
-  assert.match(source, /`최근 게시 \$\{formatPublishedAt\(state\.publishedAt\)\}`/u, 'unique last-publish evidence stays in the header meta');
-  assert.match(source, /titleAddon=\{<AttendeeScreenStatus \/>\}/u, 'the one state chip sits beside the title');
+  assert.match(source, /titleAddon=\{<AttendeeScreenStatus note=\{state\.publishedAt \? `최근 게시 \$\{formatPublishedAt\(state\.publishedAt\)\}` : undefined\} \/>\}/u, 'the ready screen hands the last-publish evidence to the chip popover');
+  assert.doesNotMatch(source, /headerMeta|data-meta-note|data-meta-date/u, 'no header meta line carries it any more');
 });

@@ -11,8 +11,8 @@
  * state: only one of the two screens is open at a time, so exactly one chip is on screen.
  *
  * Publish state is said once (2026-12-01, owner picked option A of
- * design-review/structure-pass-20261201.html): one chip beside the page title
- * (AttendeeScreenStatus) whose popover lists what still waits on each screen and links to that
+ * design-review/structure-pass-20261201.html): one chip in the header (beside the title on phones,
+ * after the view switch on wide screens; AttendeeScreenStatus) whose popover lists what still waits on each screen and links to that
  * screen's own page, and one "게시 검토" at the header right (AttendeeScreenReview), the same on
  * all three. The provider reads the bootstrap workspace once and shares the summary with the
  * chip and the review button. Nothing here writes: the review button either runs the design
@@ -127,21 +127,23 @@ function dispatchReview(tab: ScreenTab, source?: ContentSource, origin?: HTMLEle
   window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
     const active = document.activeElement;
     if (active instanceof HTMLElement && active !== document.body && active !== origin && active.isConnected) return;
+    // The chip exists twice in a header with a view switch (one copy is display: none and cannot take focus), so every match is tried.
     for (const selector of REVIEW_FOCUS_TARGETS) {
-      const target = document.querySelector<HTMLElement>(selector);
-      if (!target || target.matches(":disabled")) continue;
-      target.focus({ preventScroll: true });
-      if (document.activeElement === target) return;
+      for (const target of document.querySelectorAll<HTMLElement>(selector)) {
+        if (target.matches(":disabled")) continue;
+        target.focus({ preventScroll: true });
+        if (document.activeElement === target) return;
+      }
     }
   }));
 }
 
 /**
- * The one publish-state chip beside the title. It is a button (aria-expanded) that opens
- * a small list of each screen's state with a link to that screen; Esc and a click outside close
- * it, and Esc from inside returns focus to the chip.
+ * The one publish-state chip at the start of the header's top row. It is a button (aria-expanded) that opens
+ * a small list of each screen's state with a link to that screen (and `note`, e.g. the last publish time);
+ * Esc and a click outside close it, and Esc from inside returns focus to the chip.
  */
-export function AttendeeScreenStatus() {
+export function AttendeeScreenStatus({ note }: { note?: string } = {}) {
   const hub = useContext(HubContext);
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -226,6 +228,7 @@ export function AttendeeScreenStatus() {
             })}
           </ul>
           {waiting === 0 ? <p className={styles.popoverNote}>게시 대기 중인 항목이 없습니다.</p> : null}
+          {note ? <p className={styles.popoverNote}>{note}</p> : null}
         </div>
       ) : null}
     </div>

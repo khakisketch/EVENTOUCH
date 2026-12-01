@@ -132,7 +132,7 @@ test('console frame shares one title, context link and body rhythm', () => {
 
   for (const prop of [
     'pageId: ConsolePageId;', 'eventId?: string;', 'eventName?: string;',
-    'meta?: ReactNode;', 'badges?: ReactNode;', 'headerActions?: ReactNode;', 'toolbar?: ReactNode;',
+    'back?: ConsolePageBack;', 'badges?: ReactNode;', 'headerActions?: ReactNode;', 'titleAddon?: ReactNode;', 'titleSwitch?: ReactNode;', 'toolbar?: ReactNode;',
     'feedback?: ReactNode;', 'sectionNav?: ReactNode;',
     'children: ReactNode;', 'className?: string;',
   ]) {
@@ -140,7 +140,9 @@ test('console frame shares one title, context link and body rhythm', () => {
   }
   assert.doesNotMatch(page, /width\?:/u, 'pages choose no arbitrary width');
   assert.doesNotMatch(page, HOOK_CALL, 'frame stays hook-free');
-  assert.doesNotMatch(page, /\bback=\{/u, 'no repeated back row; the rail owns navigation (Suspense fallback is not a back prop)');
+  assert.doesNotMatch(page, /meta\?: ReactNode|afterHeader/u, 'the frame takes no date meta and no slot under the header (2026-12-01)');
+  // Reopened 2026-12-01 (공통 부분 일관성): only the entered screens pass one back link above the title; the rail owns all other navigation.
+  assert.match(page, /\bback=\{back\}/u, 'the one back link of an entered screen reaches the header');
 
   assert.match(page, /CONSOLE_PAGES\[pageId\]/u, 'menu title comes from the registry');
   assert.match(page, /title=\{title \?\? page\.title\}/u, 'nested task title falls back to the registered menu title');
@@ -230,22 +232,27 @@ test('feedback and section surfaces reuse tokens with stable semantics', () => {
   const header = readUi('ConsolePageHeader.tsx');
   assert.match(header, /eventName\?: string;/u);
   assert.doesNotMatch(header, /context\?: ReactNode|styles\.pageContext/u, 'no breadcrumb row above the title');
-  // Reopened 2026-12-01: wide screens hide the title row and the date line of a rail-named page (CSS only; the h1 stays in the DOM).
+  // Reopened 2026-12-01: wide screens hide the title of a rail- or switch-named page (CSS only; the h1 stays in the DOM) and draw one top row with no rule under it.
   assert.match(header, /railNamed\?: boolean;/u);
   assert.match(header, /data-rail-named=\{railNamed \? "true" : undefined\}/u);
-  assert.match(css, /@media \(min-width: 769px\)\s*\{\s*\.pageHeader\[data-rail-named\] h1\s*\{[^}]*clip-path: inset\(50%\)/u, 'the h1 is visually hidden, not removed');
-  assert.match(css, /\.pageHeader\[data-rail-named\] \.pageSubline \{ display: none; \}/u, 'no event-date line beside the rail');
-  assert.match(css, /\.pageHeader\[data-rail-named\]:not\(:has\(\.pageActions, \.pageBadges\)\)/u, 'a header with no badges or actions collapses');
+  assert.match(css, /@media \(min-width: 769px\)\s*\{[^@]*\.pageHeader\[data-rail-named\] h1\s*\{[^}]*clip-path: inset\(50%\)/u, 'the h1 is visually hidden, not removed');
+  const topRow = cssDeclarations(css, '.pageHeader[data-rail-named]', '(min-width: 769px)');
+  assert.equal(topRow['border-bottom'], '0', 'no rule under the one top row');
+  assert.equal(topRow['min-height'], '44px', 'every top row starts at the same height');
+  assert.equal(cssDeclarations(css, '.pageSubline', '(min-width: 769px)').display, 'none', 'no event line beside the rail');
+  assert.match(css, /\.pageHeader\[data-rail-named\]:not\(\[data-title-addon\]\):not\(:has\(\.pageActions, \.pageBadges, \.pageSwitch:not\(:empty\)\)\)/u, 'a header with no chip, badges, switch or actions collapses');
   const visible = header.slice(header.indexOf('const classNames'));
   const order = [
     visible.indexOf('className={styles.backLink}'),
     visible.indexOf('<Heading level={1}>{title}</Heading>'),
-    visible.indexOf('styles.pageEventName'),
+    visible.indexOf('styles.pageMeta'),
   ];
   assert.ok(order.every((position) => position >= 0));
   assert.deepEqual(order, [...order].sort((a, b) => a - b), 'optional back stays first; the phone event name leads the meta line under the title');
   const frame = readUi('ConsolePage.tsx');
-  assert.match(frame, /const railNamed = !title && !titleAddon && !titleSwitch && !RAIL_HIDDEN_PAGE_IDS\.includes\(pageId\);/u, 'rail items that keep their registry title are named by the rail on wide screens');
+  // Reopened 2026-12-01 (공통 부분 일관성): every screen but the entered ones (and 현장 모드) is named by the rail or its view switch.
+  assert.match(frame, /const ENTERED_PAGE_IDS: readonly ConsolePageId\[\] = \["participantImport", "draws", "live"\];/u);
+  assert.match(frame, /const railNamed = !title && !ENTERED_PAGE_IDS\.includes\(pageId\);/u, 'screens named by the rail or a view switch hide their title on wide screens');
   assert.match(frame, /railNamed=\{railNamed\}/u);
   // Removed 2026-12-01 (review L7): the wide-screen "hide the whole header" switch (phoneHeaderOnly / data-phone-only) had no user left.
   assert.doesNotMatch(frame, /phoneHeaderOnly|phoneOnly/u);
@@ -320,14 +327,18 @@ test('shared body patterns export stable classes without duplicating controls', 
   const mobileHeader = cssDeclarations(css, '.pageHeader', '(max-width: 768px)');
   assert.equal(mobileHeader['column-gap'], 'var(--s3)');
   assert.equal(mobileHeader['padding-bottom'], 'var(--s4)');
-  for (const selector of ['.pageHeader:has(.pageActions > :nth-child(2))']) {
+  // Phones: title, event name, view switch, badges, then buttons; two or more buttons (or the 참여 프로그램 group) drop under the rest.
+  for (const selector of [
+    '.pageHeader:has(.pageActions > :nth-child(n+2):not(:global(.sr-only), :global(.astryx-tooltip), template))',
+    '.pageHeader:has(.pageActions > :global(.console-header-group))',
+  ]) {
     const rule = cssDeclarations(css, selector, '(max-width: 768px)');
     assert.equal(rule['grid-template-columns'], 'minmax(0, 1fr)');
-    assert.equal(rule['grid-template-areas'], '"back" "title" "meta" "badges" "actions"');
+    assert.equal(rule['grid-template-areas'], '"back" "title" "meta" "switch" "badges" "actions"');
   }
+  assert.equal(cssDeclarations(css, '.pageIdentity h1')['white-space'], 'nowrap', 'the title never wraps');
   assert.doesNotMatch(css, /\.pageContext|\.contextLink|"context"/u, 'the breadcrumb row and its grid area are gone');
-  assert.equal(cssDeclarations(css, '.pageEventName', '(min-width: 769px)').display, 'none', 'the event name shows on phones only');
-  assert.equal(cssDeclarations(css, '.pageSubline[data-name-only]', '(min-width: 769px)').display, 'none');
+  assert.equal(cssDeclarations(css, '.pageSubline', '(min-width: 769px)').display, 'none', 'the event name shows on phones only');
   assert.doesNotMatch(css, /max-width:\s*680px/u, 'no orphan 680px header breakpoint');
 
   for (const name of [
@@ -352,4 +363,43 @@ test('toolbar responsive composition keeps actions on the first control row', ()
   assert.match(css, /\.toolbarSelection\s*\{[^}]*min-height:\s*44px/su, 'selection row keeps touch height');
   assert.doesNotMatch(css, /\.toolbar\w*\s*\{[^}]*[{;]\s*height:/su, 'no fixed control heights in toolbar rules');
   assert.doesNotMatch(css, /(^|[\s{;])width:\s*\d+px/um, 'no per-page magic pixel widths');
+});
+
+// Reopened 2026-12-01 (owner: 공통 부분 일관성; docs/design-decisions.md C6, C7, C9): the common-header contract that
+// is easy to break by accident, pinned from source.
+test('common header contract: entered screens, refresh hint, phone title row, chip placement', () => {
+  const css = readUi('console-ui.module.css');
+  const wsDir = 'app/console/events/[id]/';
+  // C6: 명단 가져오기 and 신청 항목 carry one back link with the plain name; the old header-right buttons are gone.
+  assert.match(readWeb(wsDir + 'participants/import/ImportWizard.tsx'), /label: "참가자"/u);
+  const fields = readWeb(wsDir + 'settings/fields/FieldsWorkspace.tsx');
+  assert.match(fields, /back=\{\{ href: `[^`]*\/settings#settings-intake`, label: "행사 설정" \}\}/u);
+  for (const file of ['settings/fields/FieldsWorkspace.tsx', 'participants/import/ImportWizard.tsx', 'draws/DrawsWorkspace.tsx']) {
+    assert.doesNotMatch(readWeb(wsDir + file), /참가 접수로|참여 프로그램 관리 →/u, `${file} has no header-right back button`);
+  }
+  assert.match(readUi('ConsolePageHeader.tsx'), /<span aria-hidden="true">‹<\/span>/u, 'the "‹" mark is decoration, not part of the link name');
+  // C7: 기간 분석 draws no check-time text; the refresh button's tooltip says it.
+  const analysis = readWeb(wsDir + 'analysis/PeriodAnalysisWorkspace.tsx');
+  assert.doesNotMatch(analysis, /조회 <\/span>|updatedLabel|console-header-inline/u);
+  assert.match(analysis, /<ConsoleRefreshButton label="새로고침" hint=\{`마지막 조회 /u);
+  // C9: the 44px phone title row applies only to headers that have a view switch (행사 목록 keeps its first event on the first phone screen).
+  const phone = [];
+  postcss.parse(css).walkAtRules('media', (media) => {
+    if (media.params !== '(max-width: 768px)') return;
+    media.walkRules((rule) => { if (/min-height: 44px|line-height: 44px/u.test(rule.toString()) && /pageIdentity h1|pageTitleGroup/u.test(rule.selector)) phone.push(rule.selector); });
+  });
+  assert.ok(phone.length >= 1);
+  for (const selector of phone) assert.match(selector, /^\.pageHeader:has\(\.pageSwitch:not\(:empty\)\) /u, `${selector} is scoped to headers with a view switch`);
+  // The title is one line that ends in an ellipsis instead of running under the buttons.
+  const h1 = cssDeclarations(css, '.pageIdentity h1');
+  assert.equal(h1['white-space'], 'nowrap');
+  assert.equal(h1['text-overflow'], 'ellipsis');
+  assert.equal(h1.overflow, 'hidden');
+  // Chip placement: tabs first on wide screens, with the chip drawn twice so keyboard order equals visual order; no order trick.
+  assert.doesNotMatch(css, /\.pageSwitch\s*\{[^}]*order:\s*-1/u);
+  assert.equal(cssDeclarations(css, '.pageChipAfter').display, 'none', 'phones hide the wide-screen copy');
+  assert.equal(cssDeclarations(css, '.pageHeader[data-rail-named] .pageChipTitle', '(min-width: 769px)').display, 'none', 'wide screens hide the title-group copy');
+  assert.equal(cssDeclarations(css, '.pageHeader[data-rail-named] .pageChipAfter', '(min-width: 769px)').display, 'flex');
+  // The 36px switch segments are for precise pointers only (the rail's rule); touch keeps 44px.
+  assert.match(readUi('console-view-switch.module.css'), /@media \(min-width: 769px\) and \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.segment\s*\{[^}]*min-height: 36px/u);
 });

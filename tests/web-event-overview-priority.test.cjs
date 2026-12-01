@@ -131,8 +131,8 @@ test('live overview compaction removes repeats and blank height without changing
   assert.match(source, /title=\{<>\{item\.label\}<small className=\{board\.rowHint\}>\{item\.text\}<\/small><\/>\}/u);
   assert.match(source, /id="event-readiness-heading"/u);
   assert.match(source, /<div className=\{board\.countCard\}>/u);
-  // Header: on wide screens the stage pill, intake and D-day join the event-meta line; phones keep their rows.
-  assert.match(shared, /@media \(min-width: 769px\) \{\s*\.pageHeader:has\(\.pageActions > :global\(\.console-header-updated\)\) \{[^}]*"meta badges badges"/u);
+  // Header: on wide screens the stage pill, intake and D-day lead the one top row and the check time + refresh close it (badges before actions); phones keep their rows.
+  assert.match(shared, /\.pageHeader\[data-rail-named\] \.pageBadges \{ order: 1; \}\s*\.pageHeader\[data-rail-named\] \.pageActions \{ order: 2; margin-left: auto; \}/u);
   assert.match(shared, /grid-template-areas: "back back" "title title" "meta meta" "badges updated";/u, 'phone header keeps the badge row beside the check time');
   // Nothing shrinks to get there.
   assert.doesNotMatch(boardCss, /\.rowHint \{[^}]*font-size: (1[0-1]|[0-9])px/u);

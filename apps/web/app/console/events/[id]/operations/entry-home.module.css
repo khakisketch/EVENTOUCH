@@ -7,8 +7,11 @@
 .panel .cta { min-width: min(360px, 100%); min-height: 64px; justify-content: center; margin-top: var(--s3); font-size: var(--text-xl); }
 .quiet { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); margin-top: var(--s5); }
 .loading { padding: var(--s6) var(--s4); color: var(--muted); text-align: center; }
-.back { margin: 0 0 var(--s2); }
 .switchRow { margin: 0 0 var(--s3); }
+/* Wide screens: the switch sits where the console header's top row puts it (44px row, switch centered), so it does not move between 현장 관리 screens. */
+@media (min-width: 769px) {
+  .switchRow { display: flex; align-items: center; min-height: 44px; }
+}
 .switchRow:empty { display: none; }
 /* No switch (경품 off): the row takes no room, so the panel gets its 56px back. */
 .switchRow:empty + .panel { min-height: max(420px, calc(100svh - 160px)); }

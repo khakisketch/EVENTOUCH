@@ -170,14 +170,14 @@ export default function PeriodAnalysisWorkspace({ eventId }: { eventId: string }
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="analysis" afterHeader={<ReportViewSwitch eventId={eventId} current="analysis" />} eventId={eventId} eventName="">
+      <ConsolePage pageId="analysis" titleSwitch={<ReportViewSwitch eventId={eventId} current="analysis" />} eventId={eventId} eventName="">
         <ConsoleStatePanel kind="loading" shape="overview" message="기간 분석을 불러오는 중입니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="analysis" afterHeader={<ReportViewSwitch eventId={eventId} current="analysis" />} eventId={eventId} eventName="">
+      <ConsolePage pageId="analysis" titleSwitch={<ReportViewSwitch eventId={eventId} current="analysis" />} eventId={eventId} eventName="">
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={refresh} />
       </ConsolePage>
     );
@@ -197,12 +197,9 @@ export default function PeriodAnalysisWorkspace({ eventId }: { eventId: string }
   }
 
   return (
-    <ConsolePage pageId="analysis" afterHeader={<ReportViewSwitch eventId={eventId} current="analysis" />} eventId={eventId} eventName={data.eventName} meta={data.meta}
+    <ConsolePage pageId="analysis" titleSwitch={<ReportViewSwitch eventId={eventId} current="analysis" />} eventId={eventId} eventName={data.eventName}
       headerActions={data.canManage ? (
-        <span className={`${styles.updated} console-header-inline`}>
-          <time dateTime={data.updatedAt}><span className={styles.updatedLabel}>조회 </span>{UPDATED_FORMAT.format(new Date(data.updatedAt))}</time>
-          <ConsoleRefreshButton label="새로고침" busy={refreshing} onRefresh={refresh} />
-        </span>
+        <ConsoleRefreshButton label="새로고침" hint={`마지막 조회 ${UPDATED_FORMAT.format(new Date(data.updatedAt))}`} busy={refreshing} onRefresh={refresh} />
       ) : undefined}>
       {!data.canManage ? (
         <ConsoleFeedback kind="warning">기간 분석은 행사 운영자만 볼 수 있습니다.</ConsoleFeedback>

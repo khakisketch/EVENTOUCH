@@ -90,7 +90,8 @@ export const EVENT_PINNED_PAGE_IDS: readonly ConsolePageId[] = ["settings"];
 /**
  * Pages that exist and resolve but have no rail item of their own: each belongs to
  * a rail item (RAIL_PARENT) or, for 현장 모드, to none. Deep links, titles and the lit
- * parent keep working; a page here keeps its own visible title.
+ * parent keep working. Which of them draws a visible title on wide screens is decided by
+ * ConsolePage (ENTERED_PAGE_IDS), not by this list.
  */
 export const RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = [
   "participantImport", "attendeePage", "draws", "rewards", "photos", "analysis", "live",

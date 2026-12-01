@@ -15,7 +15,6 @@ import FieldsPhonePreview, { type PreviewSheet } from "./FieldsPhonePreview";
 import ConsoleStatePanel from "../../../../console-ui/ConsoleStatePanel";
 import ListRow, { ListRowOpen } from "../../../../console-ui/ListRow";
 import StatusPill from "../../../../console-ui/StatusPill";
-import ProductLink from "../../../../../ui/ProductLink";
 import { useConsoleDraftGuard } from "../../../../console-draft-guard";
 import { consoleFetch } from "../../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
@@ -242,8 +241,8 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
     setDeleteId(null);
     void execute({ eventId, command: "field.delete", commandId: commandId(), payload: { id, expectedOrder, expectedFormVersion: state.formVersion } }, false);
   }
-  if (state.kind === "loading" || (state.kind === "ready" && loadedIdRef.current !== eventId)) return <ConsolePage pageId="settings" title="신청 항목" eventId={eventId}><ConsoleStatePanel kind="loading" shape="form" message="신청 항목을 불러오고 있습니다." /></ConsolePage>;
-  if (state.kind === "failed") return <ConsolePage pageId="settings" title="신청 항목" eventId={eventId}><ConsoleStatePanel kind="failed" message={state.message} onRetry={() => void load()} /></ConsolePage>;
+  if (state.kind === "loading" || (state.kind === "ready" && loadedIdRef.current !== eventId)) return <ConsolePage pageId="settings" title="신청 항목" back={{ href: `/console/events/${encodeURIComponent(eventId)}/settings#settings-intake`, label: "행사 설정" }} eventId={eventId}><ConsoleStatePanel kind="loading" shape="form" message="신청 항목을 불러오고 있습니다." /></ConsolePage>;
+  if (state.kind === "failed") return <ConsolePage pageId="settings" title="신청 항목" back={{ href: `/console/events/${encodeURIComponent(eventId)}/settings#settings-intake`, label: "행사 설정" }} eventId={eventId}><ConsoleStatePanel kind="failed" message={state.message} onRetry={() => void load()} /></ConsolePage>;
   const writable = state.canWrite && !state.archived;
   const unpublished = state.formVersion > state.publishedVersion;
   const showPublish = unpublished && !draft && !state.archived && state.canPublish;
@@ -261,7 +260,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
       ? state.fields.map((field) => field.id === draft.id ? edited : field)
       : [...state.fields, edited];
   })();
-  return <ConsolePage pageId="settings" title="신청 항목" eventId={eventId} eventName={state.name} titleAddon={<span role="status"><StatusPill tone={unpublished ? "wait" : "ok"} dot>{unpublished ? (state.publishedVersion ? "게시 안 된 변경 있음" : "아직 게시 전") : "게시된 양식과 같음"}</StatusPill></span>} headerActions={<ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-intake`}>참가 접수로</ProductLink>} feedback={<>
+  return <ConsolePage pageId="settings" title="신청 항목" back={{ href: `/console/events/${encodeURIComponent(eventId)}/settings#settings-intake`, label: "행사 설정" }} eventId={eventId} eventName={state.name} titleAddon={<span role="status"><StatusPill tone={unpublished ? "wait" : "ok"} dot>{unpublished ? (state.publishedVersion ? "게시 안 된 변경 있음" : "아직 게시 전") : "게시된 양식과 같음"}</StatusPill></span>} feedback={<>
     {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
     {error && !pending ? <ConsoleFeedback kind="error">{error}</ConsoleFeedback> : null}
     {!writable ? <ConsoleFeedback kind="warning">{state.archived ? "보관된 행사는 읽기 전용입니다." : "신청 항목을 바꾸려면 참가자 쓰기 권한이 필요합니다."}</ConsoleFeedback> : null}

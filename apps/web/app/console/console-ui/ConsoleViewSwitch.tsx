@@ -1,16 +1,17 @@
 "use client";
 
 /*
- * ConsoleViewSwitch — the two- or three-way switch above a rail item's screens
+ * ConsoleViewSwitch — the two- or four-way switch of a rail item's screens
  * (reopened 2026-12-01, owner: MVP 운영 단순화, 메뉴 8개). A rail item that holds more than one
- * screen shows the same switch on each of them, in the same place under the header:
+ * screen shows the same switch on each of them, in the same place: the header's switch slot
+ * (ConsolePage titleSwitch), first in the top row and before the state chip, also while the screen loads or fails
+ * (reopened 2026-12-01, owner: 공통 부분 일관성):
  *   행사 페이지   안내 내용 | 화면 디자인          (/content, /page)
  *   결과 보고서   행사 마감 | 보고서 | 현장 사진 | 기간 분석  (/reports 안의 두 칸 + /photos, /analysis)
  *   현장 관리     입퇴장·데스크 | 경품              (/operations, /rewards)
  * 결과 보고서의 앞 두 칸(행사 마감·보고서)은 보고서 화면 안의 탭이라 `tabs`로 받는 한 줄이다
  * (ConsoleSectionNav variant="switch", 방향키·aria-selected·주소 조각은 그쪽이 맡는다). 보고서 화면이 아직
  * 불러오는 중이거나 실패했을 때는 `tabs` 없이 보고서 칸이 링크로 남는다.
- * 행사 페이지는 제목 줄 안에 `compact`로 들어간다(ConsolePage titleSwitch).
  * Each other segment is a plain same-tab link to a screen that keeps its own route, so the console
  * draft guard still asks before an unsaved screen is left and Tab/Enter reach every segment.
  * The current screen is `aria-current="page"`. A segment for a screen the operator cannot use
@@ -34,20 +35,18 @@ export const ConsoleViewContext = createContext<ConsoleViewContextValue>({ event
 /** `href` overrides the page address for a segment that opens a part of a page (never the current screen). */
 type SwitchItem = { pageId: ConsolePageId; label: string; show?: boolean; href?: string };
 
-function ConsoleViewSwitch({ eventId, current, items, ariaLabel, compact, tabs }: {
+function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs }: {
   eventId: string;
   current: ConsolePageId;
   items: readonly SwitchItem[];
   ariaLabel: string;
-  /** Sits inside a page header row instead of on its own row. */
-  compact?: boolean;
   /** In-page tab segments (two of them) drawn before the link segments. */
   tabs?: ReactNode;
 }) {
   const shown = items.filter((item) => item.pageId === current || item.show !== false);
   if (shown.length + (tabs ? 2 : 0) < 2) return null;
   return (
-    <nav className={styles.switch} aria-label={ariaLabel} data-console-view-switch="" data-compact={compact ? "true" : undefined}>
+    <nav className={styles.switch} aria-label={ariaLabel} data-console-view-switch="">
       <div className={styles.track}>
         {tabs ?? null}
         {shown.map((item) => {
@@ -65,9 +64,9 @@ function ConsoleViewSwitch({ eventId, current, items, ariaLabel, compact, tabs }
 }
 
 /** 행사 페이지: what the attendee page says | how it looks. */
-export function EventPageSwitch({ eventId, current, compact }: { eventId: string; current: "content" | "attendeePage"; compact?: boolean }) {
+export function EventPageSwitch({ eventId, current }: { eventId: string; current: "content" | "attendeePage" }) {
   return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="행사 페이지 화면" compact={compact}
+    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="행사 페이지 화면"
       items={[{ pageId: "content", label: "안내 내용" }, { pageId: "attendeePage", label: "화면 디자인" }]} />
   );
 }

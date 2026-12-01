@@ -1289,21 +1289,21 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
 
   if (state.kind === "loading" || (state.kind === "ready" && loadedThemeEventRef.current !== eventId)) {
     return (
-      <ConsolePage pageId="attendeePage" afterHeader={<EventPageSwitch eventId={eventId} current="attendeePage" />} eventId={eventId}>
+      <ConsolePage pageId="attendeePage" titleSwitch={<EventPageSwitch eventId={eventId} current="attendeePage" />} titleAddon={<AttendeeScreenStatus />} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="split" message="참가자 페이지 설정을 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="attendeePage" afterHeader={<EventPageSwitch eventId={eventId} current="attendeePage" />} eventId={eventId}>
+      <ConsolePage pageId="attendeePage" titleSwitch={<EventPageSwitch eventId={eventId} current="attendeePage" />} titleAddon={<AttendeeScreenStatus />} eventId={eventId}>
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
     );
   }
   if (state.kind === "denied") {
     return (
-      <ConsolePage pageId="attendeePage" afterHeader={<EventPageSwitch eventId={eventId} current="attendeePage" />} eventId={eventId} feedback={<ConsoleFeedback kind="error">{state.message}</ConsoleFeedback>}>
+      <ConsolePage pageId="attendeePage" titleSwitch={<EventPageSwitch eventId={eventId} current="attendeePage" />} titleAddon={<AttendeeScreenStatus />} eventId={eventId} feedback={<ConsoleFeedback kind="error">{state.message}</ConsoleFeedback>}>
         <p className={styles.help}>담당 행사로 지정되고 화면 쓰기 권한이 있어야 열 수 있습니다. 필요하면 조직 소유자나 담당 운영자에게 요청하세요.</p>
         <ProductLink variant="secondary" href="/console">행사 목록으로</ProductLink>
       </ConsolePage>
@@ -1343,14 +1343,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
       : null;
   const saveDescribedBy = canSave ? undefined : saveReason ? "theme-save-reason" : uploadBlocked ? "theme-upload-help" : undefined;
   const publishDescribedBy = canPublish ? undefined : publishReason ? "theme-publish-reason" : dirty || uploadBlocked ? (uploadBlocked ? "theme-upload-help" : "theme-publish-help") : stageUnknown ? "theme-stage-help" : undefined;
-  // The last publish rides the meta line: the one place that says when attendees last got a new page.
-  // Wide screens drop the event-date part (the menu already shows it); the last-publish evidence stays.
-  const headerMeta = state.publishedAt ? (
-    <>
-      {state.eventMeta ? <span data-meta-date>{state.eventMeta} · </span> : null}
-      <span data-meta-note>{`최근 게시 ${formatPublishedAt(state.publishedAt)}`}</span>
-    </>
-  ) : state.eventMeta;
   const pendingLocalImage = upload?.objectUrl ?? null;
   const imageUrl = pendingLocalImage || (state.form.keyvisual?.fileId
     ? `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(state.form.keyvisual.fileId)}`
@@ -1500,11 +1492,10 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   return (
     <ConsolePage
       pageId="attendeePage"
-      titleSwitch={<EventPageSwitch eventId={eventId} current="attendeePage" compact />}
+      titleSwitch={<EventPageSwitch eventId={eventId} current="attendeePage" />}
       eventId={eventId}
       eventName={state.eventName}
-      meta={headerMeta}
-      titleAddon={<AttendeeScreenStatus />}
+      titleAddon={<AttendeeScreenStatus note={state.publishedAt ? `최근 게시 ${formatPublishedAt(state.publishedAt)}` : undefined} />}
       headerActions={
         <>
           {publicAvailable ? <AttendeeGuideQr eventName={state.eventName} slug={state.slug} publicBase={publicBase} /> : null}

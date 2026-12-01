@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation";
 import Link from "../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../auth-redirect";
 import { eventStageLabel } from "../../../event-stage";
-import { formatConsoleEventMeta } from "../../console-ui/ConsolePageHeader";
 import ConsolePage from "../../console-ui/ConsolePage";
 import ConsoleFeedback from "../../console-ui/ConsoleFeedback";
 import ConsoleSection from "../../console-ui/ConsoleSection";
@@ -845,13 +844,6 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     ? runbookCues(overview.programs, runbookDate, now)
     : [];
   const dDay = dDayLabel(overview.date, now);
-  const eventMeta = formatConsoleEventMeta({
-    clientName: overview.clientName,
-    date: overview.date,
-    start: overview.start,
-    end: overview.end,
-    venue: overview.venue,
-  });
 
   // 준비 단계의 다음 행동 판단 재료. 공개·접수·디자인은 서로 독립적이다:
   // DRAFT는 비공개, READY부터 기본 디자인으로 공개되며, 접수는 양식 게시로
@@ -1212,7 +1204,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
 
   return (
     <ConsolePage pageId="overview" eventId={eventId} eventName={overview.name || "이름 없는 행사"}
-      meta={eventMeta} badges={stageBadges} headerActions={headerActions}
+      badges={stageBadges} headerActions={headerActions}
       feedback={(overview.participantsAvailable && overview.cancellationReview > 0) || !overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable ? <>
         {overview.canManageEvent && (!overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable) ? <ConsoleFeedback kind="warning">{[!overview.participantsAvailable ? "참가자" : "", !overview.checksAvailable ? "출입 기록" : "", !overview.modulesAvailable ? "참여 프로그램" : ""].filter(Boolean).join(" · ")} 자료를 확인할 수 없어 일부 현황을 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
         {overview.participantsAvailable && overview.cancellationReview > 0 ? <ConsoleFeedback kind="warning">취소 기록과 신청 상태가 다른 {overview.cancellationReview}명이 등록 집계에 포함돼 있습니다. 참가 여부를 확인해야 하며 승인 상태·입장 집계에도 반영될 수 있습니다. {finished ? "종료 이후에는 참가자 상태를 변경할 수 없습니다. " : ""}<Link href={`${base}/participants?ticket=review`}>티켓 확인 필요 명단 보기</Link></ConsoleFeedback> : null}

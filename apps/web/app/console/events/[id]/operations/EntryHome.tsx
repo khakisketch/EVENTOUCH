@@ -117,12 +117,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
 
   if (setup === null) return <p className={styles.loading} role="status">현장 관리를 불러오고 있습니다.</p>;
   if (setup) {
-    return (
-      <>
-        <p className={styles.back}><ProductLink variant="ghost" href={`${base}/operations`}>← 접수 화면으로</ProductLink></p>
-        <OperationsWorkspace eventId={eventId} publicBase={publicBase} />
-      </>
-    );
+    return <OperationsWorkspace eventId={eventId} publicBase={publicBase} receiveHref={`${base}/operations`} />;
   }
   if (!snapshot) {
     return error ? (

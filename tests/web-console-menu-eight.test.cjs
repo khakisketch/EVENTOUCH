@@ -92,9 +92,13 @@ test('the switches above the multi-screen items are plain links with aria-curren
   assert.match(reportsSrc, /<ReportViewSwitch eventId=\{eventId\} current="reports" tabs=\{\s*<ConsoleSectionNav mode="tabs" variant="switch" initialId="reports-list"/u);
   assert.doesNotMatch(reportsSrc, /sectionNav=\{/u, 'no second tab row under the switch');
   assert.match(read('console-ui/ConsoleSectionNav.tsx'), /variant === "switch"/u);
-  // 행사 페이지: the switch rides the title row (compact) instead of a row of its own.
+  // Reopened 2026-12-01 (공통 부분 일관성): every bundle puts its switch in the header's one `titleSwitch` slot (no row of its own, no `compact` variant), loading and failed states included.
+  assert.doesNotMatch(sw, /compact/u, 'one switch size: it always rides the header top row');
   for (const [file, current] of [['events/[id]/content/ContentWorkspace.tsx', 'content'], ['events/[id]/page/ThemeWorkspace.tsx', 'attendeePage']]) {
-    assert.ok(read(file).includes(`titleSwitch={<EventPageSwitch eventId={eventId} current="${current}" compact />}`), `${file} puts the switch in the title row`);
+    assert.ok(read(file).includes(`titleSwitch={<EventPageSwitch eventId={eventId} current="${current}" />}`), `${file} puts the switch in the header slot`);
+  }
+  for (const file of ['events/[id]/content/ContentWorkspace.tsx', 'events/[id]/page/ThemeWorkspace.tsx', 'events/[id]/reports/ReportsWorkspace.tsx', 'events/[id]/photos/EvidencePhotosWorkspace.tsx', 'events/[id]/analysis/PeriodAnalysisWorkspace.tsx', 'events/[id]/operations/OperationsWorkspace.tsx', 'events/[id]/rewards/RewardsWorkspace.tsx']) {
+    assert.doesNotMatch(read(file), /afterHeader/u, `${file} no longer puts the switch under the header`);
   }
   // Each screen draws its own switch in the same slot, loading and failed states included.
   const wiring = [
@@ -117,9 +121,13 @@ test('the switches above the multi-screen items are plain links with aria-curren
 test('the 행사 페이지 chip is one model on both screens, and the report card has no second 기간 분석 link', () => {
   // Both screens read the same bootstrap summary through one provider and render the same chip component.
   const hub = read('events/[id]/AttendeeScreenHub.tsx');
-  assert.match(hub, /export function AttendeeScreenStatus\(\)/u);
+  assert.match(hub, /export function AttendeeScreenStatus\(\{ note \}: \{ note\?: string \} = \{\}\)/u);
+  // The chip stays in front of the switch while the screen loads or fails, so the switch never slides: one chip wherever one switch is drawn.
   for (const file of ['events/[id]/content/ContentWorkspace.tsx', 'events/[id]/page/ThemeWorkspace.tsx']) {
-    assert.equal((read(file).match(/titleAddon=\{<AttendeeScreenStatus \/>\}/gu) ?? []).length, 1, `${file} shows the chip once, in the header`);
+    const source = read(file);
+    const chips = (source.match(/titleAddon=\{<AttendeeScreenStatus\b/gu) ?? []).length;
+    assert.equal(chips, (source.match(/titleSwitch=\{<EventPageSwitch /gu) ?? []).length, `${file} shows the chip in the header of every state that shows the switch`);
+    assert.ok(chips >= 1);
   }
   assert.doesNotMatch(read('events/[id]/reports/ReportsWorkspace.tsx'), /reports-open-analysis/u);
 });

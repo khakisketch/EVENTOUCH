@@ -13,26 +13,31 @@ export type ConsoleEventMeta = {
 
 export type ConsolePageBack = {
   href: string;
+  /** The link name only; the "‹" mark is drawn here and hidden from assistive tech. */
   label: string;
 };
 
 type ConsolePageHeaderProps = {
   title: string;
   back?: ConsolePageBack;
-  /** Plain event name shown before the meta line on phones only (the rail names the event on wide screens). */
+  /** Plain event name under the title on phones only (the rail names the event on wide screens). */
   eventName?: string;
-  meta?: ReactNode;
   badges?: ReactNode;
   /** Page-level actions; reviewed submissions remain beside their task form. */
   actions?: ReactNode;
-  /** One small state control that sits right beside the title (e.g. the 참가자 화면 publish chip). */
+  /**
+   * One small state control (e.g. the 참가자 화면 publish chip). Without a view switch it sits beside the title.
+   * With one it is drawn twice, beside the title (phones) and after the switch (wide screens); CSS hides one copy,
+   * so only the visible one is reachable.
+   */
   titleAddon?: ReactNode;
-  /** A small view switch drawn in the title row after the title (and chip), instead of a row of its own below the header. */
+  /** The bundle's view switch: its own cell, first in the wide-screen top row and under the event name on phones. */
   titleSwitch?: ReactNode;
   /**
-   * Wide screens: the rail already names this page and the event, so the visible title and date line are
-   * hidden (the h1 stays for assistive tech). Badges and actions stay as one slim row; a header with none
-   * of them disappears. Phones keep everything because the rail is collapsed there.
+   * Wide screens: the rail or the view switch already names this page, so the visible title is hidden (the h1
+   * stays for assistive tech) and the header is one top row with no rule under it: switch, chip and badges
+   * on the left, buttons on the right; a header with none of them disappears. Phones keep the title and
+   * the event name because the rail is collapsed there.
    */
   railNamed?: boolean;
   className?: string;
@@ -60,7 +65,6 @@ export default function ConsolePageHeader({
   title,
   back,
   eventName,
-  meta,
   badges,
   actions,
   titleAddon,
@@ -75,25 +79,24 @@ export default function ConsolePageHeader({
       <div className={styles.pageIdentity}>
         {back ? (
           <Link className={styles.backLink} href={back.href}>
+            <span aria-hidden="true">‹</span>
             {back.label}
           </Link>
         ) : null}
         <div className={styles.pageTitleRow}>
-          {titleAddon || titleSwitch ? (
+          {titleAddon ? (
             <div className={styles.pageTitleGroup}>
               <Heading level={1}>{title}</Heading>
-              {titleAddon}
-              {titleSwitch}
+              {titleSwitch ? <div className={styles.pageChipTitle}>{titleAddon}</div> : titleAddon}
             </div>
           ) : <Heading level={1}>{title}</Heading>}
+          {titleSwitch ? <div className={styles.pageSwitch}>{titleSwitch}</div> : null}
+          {titleSwitch && titleAddon ? <div className={styles.pageChipAfter}>{titleAddon}</div> : null}
           {actions ? <div className={styles.pageActions}>{actions}</div> : null}
         </div>
-        {meta || eventName ? (
-          <div className={styles.pageSubline} data-name-only={meta ? undefined : "true"}>
-            <p className={styles.pageMeta}>
-              {eventName ? <span className={styles.pageEventName}>{eventName}{meta ? " · " : ""}</span> : null}
-              {meta}
-            </p>
+        {eventName ? (
+          <div className={styles.pageSubline}>
+            <p className={styles.pageMeta}>{eventName}</p>
           </div>
         ) : null}
         {badges ? <div className={styles.pageBadges}>{badges}</div> : null}

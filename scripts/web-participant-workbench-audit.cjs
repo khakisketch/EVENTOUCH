@@ -59,7 +59,7 @@ async function main() {
         const header = await page.locator('main header').first().evaluate(el => {
           const box = node => { if (!node) return null; const rect = node.getBoundingClientRect(); return { top: rect.top, width: rect.width, height: rect.height }; };
           const title = el.querySelector('h1');
-          const eventName = el.querySelector('[class*="pageEventName"]');
+          const eventName = el.querySelector('[class*="pageMeta"]');
           const side = document.querySelector('.console-sidebar');
           const lit = side?.querySelector('a[aria-current="page"]');
           const eventLink = [...(side?.querySelectorAll('a') ?? [])].find(link => /\/console\/events\/[^/]+$/.test(link.getAttribute('href') ?? ''));

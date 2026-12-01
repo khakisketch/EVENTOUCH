@@ -1578,7 +1578,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       closeSnapshot={state.closeSnapshot}
       eventId={eventId}
       eventName={basics?.name || state.basics.name}
-      meta={state.eventMeta}
       feedback={(
         <>
           {archived ? (

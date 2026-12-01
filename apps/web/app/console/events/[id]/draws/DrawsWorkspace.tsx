@@ -1636,14 +1636,14 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading" || (state.kind === "ready" && loadedDrawEventRef.current !== eventId)) {
     return (
-      <ConsolePage pageId="draws" eventId={eventId}>
+      <ConsolePage pageId="draws" back={{ href: closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`), label: "참여 프로그램" }} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="list" message="추첨·투표 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="draws" eventId={eventId}>
+      <ConsolePage pageId="draws" back={{ href: closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`), label: "참여 프로그램" }} eventId={eventId}>
         <ConsoleStatePanel
           kind="failed"
           message={state.message}
@@ -1683,13 +1683,10 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   return (
     <ConsolePage
       pageId="draws"
+      back={{ href: closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`), label: "참여 프로그램" }}
       closeSnapshot={state.closeSnapshot}
       eventId={eventId}
       eventName={state.eventName}
-      meta={state.eventMeta}
-      headerActions={
-        <ProductLink variant="ghost" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>참여 프로그램 관리 →</ProductLink>
-      }
       feedback={
         <>
           {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
