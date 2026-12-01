@@ -130,7 +130,7 @@ test('new orgs compose simulation-only; a disconnected provider blocks an immedi
   assert.match(MESSAGES, /발송이 연결되면 이 선택은 기본으로 꺼집니다/, 'connecting turns the simulation default off, never the real send on');
   assert.match(MESSAGES, /실제 발송은 확인 창에서 한 번 더 확인합니다/, 'a real send still needs the confirmation step');
   // V3.3 결정 2: no known connection means no immediate real send at all (it used to be recorded as 연결 필요); mock and reservations stay.
-  assert.match(MESSAGES, /const immediateRealBlocked = immediateRealSendBlocked\(\{ connected: state\.integrations\.connected, simulate: simulateDraft, scheduled: scheduledDraft \}\);/, 'an unknown or missing connection is treated as not connected');
+  assert.match(MESSAGES, /const immediateRealBlocked = immediateRealSendBlocked\(\{ connected: state\.integrations\.connected, simulate: simulateDraft, scheduled: scheduledDraft \|\| scheduleBadInput \}\);/, 'an unknown or missing connection is treated as not connected');
   assert.match(MESSAGES, /immediateRealSendBlocked\(\{ connected: state\.integrations\.connected, simulate: campaignDraft\.simulate, scheduled: scheduledCampaign \}\)\) \{\s*setCampaignError\(IMMEDIATE_SEND_NEEDS_CONNECTION\);\s*return;/, 'the review request itself refuses it, not only the disabled button');
   assert.match(MESSAGES, /새 조직에는 발송 수단이 없으므로 모의 기록만 남습니다/, 'new-org mock-only copy is explicit');
   assert.match(MESSAGES, /발송 연결이 없거나 확인할 수 없어 즉시 실제 발송은 할 수 없고, 모의 발송 기록과 예약 등록만 할 수 있습니다/, 'a disconnected provider is stated honestly: no immediate real send, mock and reservation only');

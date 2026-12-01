@@ -96,6 +96,9 @@ const { messageStep, openRecipientList, openMessageMore } = require('./ui-journe
     assert.equal(response[0].status(), 409, 'a new cancellation conflict invalidates the final review');
     await page.getByRole('button', { name: '최신 수신자 불러오기', exact: true }).click();
     await page.getByText(/신청 상태와 취소 기록이 일치하지 않는 2명/).waitFor();
+    // The one chosen person is now cancelled, so the reload left nobody selected and step 2 is closed: choose someone to read the kept draft.
+    await openRecipientList(page);
+    await page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check();
     await messageStep(page, 2);
     assert.equal(await page.locator('#campaign-body').inputValue(), '작성한 내용은 보존됩니다.');
     assert.equal(creates.length, 1);

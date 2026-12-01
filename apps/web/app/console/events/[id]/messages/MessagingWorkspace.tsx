@@ -1168,8 +1168,9 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   }, [composeStep, composerOpen]);
   // 검토 단계는 검토할 요청이 있을 때만 있다: 보낼 요청이 사라지면(실패·정정) 내용 단계로 돌아가 사유를 보여 준다.
   useEffect(() => {
-    if (composeStep === 3 && sendPending === null && executingPending === null && uncertainCreate === null) setComposeStep(2);
-  }, [composeStep, sendPending, executingPending, uncertainCreate]);
+    // A server field error belongs to its own step (the recipient error to step 1); never override that with a blanket step 2.
+    if (composeStep === 3 && sendPending === null && executingPending === null && uncertainCreate === null) setComposeStep(campaignFieldError?.field === "ids" ? 1 : 2);
+  }, [composeStep, sendPending, executingPending, uncertainCreate, campaignFieldError]);
   useLayoutEffect(() => {
     if (composerOpen || !historyOpen || !focusHistoryOnCloseRef.current) return;
     focusHistoryOnCloseRef.current = false;
@@ -3275,7 +3276,8 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   const reviewTicketInvalid = reviewView && reviewView.reviewedDraft.body.includes("{{티켓링크}}")
     ? reviewView.reviewedIds.filter((id) => participantsById.get(id)?.ticketReview !== "valid").length : 0;
   // V3.3 결정 2: not connected (or a state nobody can read) means no immediate real send; a mock record and a real reservation stay possible.
-  const immediateRealBlocked = immediateRealSendBlocked({ connected: state.integrations.connected, simulate: simulateDraft, scheduled: scheduledDraft });
+  // A half-typed reservation time counts as a reservation here, so the button stays pressable and the review names the date problem.
+  const immediateRealBlocked = immediateRealSendBlocked({ connected: state.integrations.connected, simulate: simulateDraft, scheduled: scheduledDraft || scheduleBadInput });
   const autoTitlePreview = autoCampaignTitle(loadedPurpose?.label ?? "", campaignDraft.scheduled, koreaToday());
   const audiencePresets = ([
     { key: "approved", label: "참가 확정 전원", hint: "가장 많이 쓰는 대상" },
