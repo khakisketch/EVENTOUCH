@@ -3096,6 +3096,8 @@ a.pill:hover {
   /* A search shortcut has no icon: its text lines up with the page names. */
   .console-sidebar .side-nav .console-nav-item[data-event-menu-shortcut] { padding-left: calc(var(--s3) * 2 + 20px); }
 
+  .console-sidebar .side-nav > .console-rail-pinned { flex: none; padding-block: var(--rail-space-hair); border-top: 1px solid var(--side-line); }
+
   .console-rail-org { display: grid; flex: none; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: var(--s1); padding-block: var(--s1); border-top: 1px solid var(--side-line); }
   .console-sidebar .side-nav .console-rail-org .console-nav-item { justify-content: center; gap: var(--rail-space-snug); min-height: var(--rail-org); padding-inline: var(--rail-space-snug); font-size: var(--rail-org-text); }
   .console-sidebar .console-rail-org .console-nav-item svg { width: 18px; height: 18px; }

@@ -1024,6 +1024,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   // The collapsed rail has no search field: it always lists every page, never a stale search's shortcuts.
   const railHubs = !railCollapsed && railSearchOpen ? matchingHubs : hubsForQuery("");
   const railPinned = !railCollapsed && railSearchOpen ? matchingPinned : pinnedForQuery("");
+  const pinnedInList = !railCollapsed && railSearchOpen && eventMenuQuery.trim() !== "";
   const menuResultCount = [...matchingHubs, matchingPinned].reduce((count, { pages, shortcuts }) => count + pages.length + shortcuts.length, 0);
 
 
@@ -1071,14 +1072,20 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           {renderRailPages(pages)}
         </div>
       )),
-      // Pinned row (2026-12-01): 행사 설정 closes the menu as an untitled divider block of its own (no group role: its one link already names it).
-      railPinned.pages.length + railPinned.shortcuts.length > 0 ? (
-        <div key="pinned" className="console-nav-group" data-nav-pinned="settings">
-          {renderShortcuts(railPinned.shortcuts, "console-nav-item console-workspace-link")}
-          {renderRailPages(railPinned.pages)}
-        </div>
-      ) : null,
+      pinnedInList ? renderRailPinned() : null,
     ];
+  }
+
+  // Pinned row (2026-12-01): 행사 설정 is an untitled block of its own (no group role: its one link already
+  // names it). It stays fixed above the organization row; while searching it joins the result list so the
+  // field's result keys reach it.
+  function renderRailPinned() {
+    return railPinned.pages.length + railPinned.shortcuts.length > 0 ? (
+      <div key="pinned" className="console-nav-group console-rail-pinned" data-nav-pinned="settings">
+        {renderShortcuts(railPinned.shortcuts, "console-nav-item console-workspace-link")}
+        {renderRailPages(railPinned.pages)}
+      </div>
+    ) : null;
   }
 
   /** The current-event card, shared by the rail and the phone drawer; it is the switch control's face. */
@@ -1432,6 +1439,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           {renderEventsLink("workspace-events-link")}
           {/* Only the event card and its menu scroll; 행사 above and the organization row below stay put. */}
           <div className="console-rail-scroll">{renderEventBranch("workspace-events-link")}</div>
+          {showCurrentEvent && eventId && !pinnedInList ? renderRailPinned() : null}
           {renderOrgLinks("workspace-clients-link", "workspace-team-link")}
         </nav>
 
