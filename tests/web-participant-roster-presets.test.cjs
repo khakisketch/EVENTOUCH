@@ -39,11 +39,14 @@ test('approved roster design stays locked', () => {
   assert.doesNotMatch(css, /\.funnel/u, 'the funnel cards are gone');
   assert.match(list, /srLabel: `\$\{preset\.label\} · \$\{preset\.count\}명`/u, 'the tab keeps its full accessible name');
   assert.match(list, /tone: preset\.key === "pending" \? "wait" : "default"/u, 'waiting approvals are flagged amber');
-  // Search, filter and tools carry icons; rows carry an initial avatar; the bulk bar actions carry icons.
+  // Search, filter and tools carry icons; rows are name over 소속 with no initial avatar; the bulk bar actions carry icons.
   assert.match(list, /<span className=\{styles\.searchGlyph\} aria-hidden="true"><SearchIcon \/><\/span>/u, 'search has a magnifier');
   assert.match(list, /<FilterIcon \/>\s*<span>필터/u, 'filter control has a filter icon');
-  // Reopened 2026-11-20 (디자인 시스템 적용): the initial avatar is the shared ConsoleAvatar, tinted by status.
-  assert.match(list, /<ConsoleAvatar name=\{person\.name\} tone=\{avatarTone\(person\.status\)\} \/>/u, 'rows carry an initial avatar');
+  // Reopened 2026-12-01 (owner: the initial avatar carries no information): roster rows drop it and tighten to ~48px;
+  // the details sheet keeps its large ConsoleAvatar.
+  assert.doesNotMatch(list, /<ConsoleAvatar name=\{person\.name\}/u, 'roster rows no longer carry an initial avatar');
+  assert.match(list, /className=\{styles\.sheetAvatar\} name=\{selectedPerson\.name\}/u, 'the details sheet keeps its avatar');
+  assert.match(css, /\.rosterTable tbody td \{ height: 48px; padding-block: 2px; \}/u, 'roster rows are about 48px');
   assert.match(list, /icon=\{<UsersIcon \/>\}/u);
   assert.match(list, /<MessageIcon \/> 메시지 작성/u);
   assert.match(list, /data-bulk="danger"/u, 'bulk cancel is marked destructive');

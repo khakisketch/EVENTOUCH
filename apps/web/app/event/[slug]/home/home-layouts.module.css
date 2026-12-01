@@ -126,6 +126,14 @@
 
 .group { display: grid; gap: var(--s3); }
 .group_tile { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 한 구역의 타일이 홀수면 마지막 타일이 두 칸을 차지해 빈 칸이 남지 않는다(2026-12-01).
+   높이는 정사각 타일 한 칸과 같고(구역 너비 기준), 큰 글씨에서는 글자에 맞춰 늘어난다. */
+.group_tile { container-type: inline-size; }
+.group_tile > .tile:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  aspect-ratio: auto;
+  min-height: calc((100cqw - var(--s3)) / 2);
+}
 .group_circle { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4) var(--s2); }
 .group_row { gap: 0; }
 

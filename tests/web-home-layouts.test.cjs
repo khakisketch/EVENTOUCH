@@ -146,6 +146,7 @@ test('the landing renders one of three compositions with the same entries; the f
   assert.match(css, /\.poster \.hero \{ height: clamp\(300px, 88cqi, 460px\); justify-content: flex-end; \}/u);
   assert.match(css, /\.group_tile \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/u, 'tiles are two square columns');
   assert.match(css, /\.root \.tile \{[^}]*aspect-ratio: 1;/su);
+  assert.match(css, /\.group_tile > \.tile:last-child:nth-child\(odd\) \{[^}]*grid-column: 1 \/ -1;[^}]*aspect-ratio: auto;[^}]*min-height: calc\(\(100cqw - var\(--s3\)\) \/ 2\);/su, 'an odd last tile spans both columns at one square tile of height (2026-12-01)');
   // The floating ticket rides over the banner's lower edge (approved tile and
   // poster mock); the entry grid below it clears the banner by audit.
   // The ticket's "열기" pill sits on the brand color, so its text uses the

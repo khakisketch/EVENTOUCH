@@ -46,6 +46,8 @@
 .rosterTable th, .rosterTable td { padding: var(--s3) var(--s2); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line); padding-block: var(--s1); }
 .rosterHead th { position: sticky; top: 0; z-index: 1; height: 44px; background: var(--paper); color: var(--muted); font-weight: var(--fw-strong); font-size: var(--label); letter-spacing: .06em; white-space: nowrap; }
 .rosterTable tbody tr:last-child td { border-bottom: 0; }
+/* 한 줄 48px: 44px 작업 버튼과 2px 여백이 행 높이를 정한다. 높이는 하한이라 줄바꿈된 셀은 늘어나되 구분선에 붙지 않는다. */
+.rosterTable tbody td { height: 48px; padding-block: 2px; }
 .rosterTable tbody tr:hover { background: var(--surface-muted); }
 .rosterRow { cursor: pointer; }
 .rosterTable tbody tr[data-selected="true"] { background: var(--soft); }
@@ -53,9 +55,9 @@
 .rosterTable .selectColumn { width: 52px; padding-inline: var(--s1); }
 .rosterGroup { min-width: 76px; word-break: keep-all; overflow-wrap: anywhere; }
 .rosterTable .actionColumn { width: 132px; text-align: right; }
-.tableIdentity { display: grid; gap: var(--s1); min-width: 140px; }
-.tableIdentity strong { font-weight: var(--fw-strong); font-size: var(--body-work); overflow-wrap: anywhere; }
-.tableIdentity small { color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; line-height: 1.5; }
+.tableIdentity { display: grid; gap: 0; min-width: 140px; }
+.tableIdentity strong { font-weight: var(--fw-strong); font-size: var(--body-work); line-height: 1.4; overflow-wrap: anywhere; }
+.tableIdentity small { color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; line-height: 1.4; }
 .rosterContact { font-size: var(--small); color: var(--muted); font-weight: var(--fw-regular); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .participantStatus { display: inline-flex; width: max-content; white-space: nowrap; }
 .ticketReviewLabel { color: var(--warning); font-size: var(--label); font-weight: var(--fw-strong); overflow-wrap: anywhere; word-break: keep-all; }
@@ -292,7 +294,7 @@
 .workbenchControls .rosterUtilities summary { gap: var(--s2); border-color: var(--line-strong); border-radius: var(--r-pill); background: var(--paper); }
 .workbenchControls .rosterUtilities summary:hover, .workbenchControls .rosterUtilities[open] > summary { background: var(--surface-muted); }
 
-/* Rows: an initial avatar and an entry dot make a row readable at a glance. */
+/* Rows: name over 소속, no initial avatar (2026-12-01); the row is about 48px so more people fit. */
 .nameCell { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
 .rosterHead th { text-transform: none; }
 .rosterTable tbody tr { transition: background-color .12s; }
@@ -339,7 +341,6 @@
 .rosterTable tbody tr[data-pending="true"]:not([data-selected="true"]):hover { background: var(--warning-soft); }
 .participantRow[data-pending="true"] { box-shadow: inset 3px 0 var(--warning); }
 .participantRow[data-pending="true"]:not([data-selected="true"]) { background: color-mix(in srgb, var(--warning-soft) 45%, var(--paper)); }
-.nameCell :global([data-console-avatar]) { flex: none; }
 
 @media (prefers-reduced-motion: reduce) { .rosterTable tbody tr { transition: none; } }
 .selectionWorkbench .selectionActions > :global([data-bulk="primary"]:disabled) { background: transparent; color: var(--side-muted); border-color: var(--side-muted); opacity: 1; }

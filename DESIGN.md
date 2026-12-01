@@ -270,6 +270,8 @@ The owner approved this composition on 2026-11-13 (`apps/web/app/console/events/
 - Reopened 2026-11-24 (owner: 현장 등록 직후 입장 처리): an operator can admit a person from the console. The sheet gets one block directly under the status pill (above the hairline action list): for an 참가 확정 person who is not inside yet during a LIVE event it is the sheet's only primary, "입장 처리" (accessible name "{이름} 입장 처리"), with "○○ 데스크에서 처리" beside it as small text when one entry desk is open, or a small desk select (remembered per event in the tab) when several are. A person already inside shows one line, "입장함 · 시각 · 데스크", and no button; otherwise one muted line says why not (행사가 진행 중이 아님, 승인 대기, 열린 입장 데스크 없음 with a link to 입장·스태프). Cancelled and erased people show nothing. After a door registration (현장 등록) in a LIVE event, the "등록했습니다" notice carries a secondary "바로 입장 처리" in the same line; it is never primary, so the toolbar's 참가자 추가 and the sheet stay the only orange actions. It uses the existing `check.scan` command by participant id (no staff assignment); the server owns every rule and its sentence is shown with what to do next. A lost answer is only re-checked with the same command id. No exit, bulk entry or list change.
 - Reopened 2026-11-25 (owner: 참가자 상세 시각 정리): 신청 정보·출입·동의 are bordered cards; the actions are a two-column grid of cards with the status select across both columns (superseded 2026-11-28, owner chose A in `design-review/review-20261128-before-after.html`: back to the 2026-11-20 hairline list; the sheet has at most one primary (승인/확정, 입장 처리, or 출입 상태 확인 with a one-line reason), 신청 정보 수정 · 티켓 재발급 · 경품 등록 are 48px ghost rows, the rare 확인 후 퇴장 기록 · 참가 취소 기록 확인 · 이 정보로 새 참가자 등록 fold into 「더 보기」, and the status select sits under the list). Outside the live stage the entry block shows nothing (the "행사가 진행 중일 때…" line is gone; other reasons stay). 개인정보 삭제 is one quiet button at the bottom of the sheet without heading or explanation; the explanation and the typed-name check stay in the confirm dialog.
 
+Reopened 2026-12-01 (owner): 명단 행의 이니셜 아바타를 없애고(상세 시트의 큰 아바타는 유지) 행 높이를 48px로 줄였다. 이름 아래 소속 두 줄, 44px 작업 버튼, 행 전체 클릭과 chevron은 그대로다. 위의 행 앞 이니셜 아바타 설명은 이 줄로 대체된다.
+
 ## 현장 사진 확정 구성
 
 The owner approved this composition on 2026-11-14 (`apps/web/app/console/events/[id]/photos/`, option A with a Google-Photos-style gallery). Change it only on a new owner decision; a redesign pass on another screen is not one. `tests/web-photos-composition.test.cjs` guards it. This is the agency's own evidence archive (8 shooting sections, per-section ZIP), separate from attendee photos.
@@ -433,6 +435,8 @@ The owner approved this composition on 2026-11-14 (`apps/web/app/console/events/
 Reopened 2026-11-20 (owner: 미리보기를 모바일 껍데기 시뮬레이션으로):
 - The editor's home preview (and its "크게 보기" stage) is the shared `DeviceFrame` phone: the home renders at the chosen screen size (320×568, 390×700, 390×844) with a status bar and home indicator, scaled to the column, instead of a squeezed 340px box.
 - Reopened 2026-11-20 (디자인 시스템 적용): 페이지 머리와 저장 줄이 하나의 `StatusPill`을 공유한다. 머리의 문구는 aria-live가 아닌 짧은 상태(게시 전 초안·저장 전 변경·게시됨·게시본과 다름·확인 필요)이고, 저장 영역만 live 영역으로 남는다. 저장 영역은 흰 헤어라인 카드, 편집기 CSS는 토큰만 쓴다. 색 선택기의 색상환·슬라이더는 사용자가 고르는 색 자체라 `hsl()` 정지점을 예외로 둔다.
+
+Reopened 2026-12-01 (owner): 홈 타일 구역의 타일 수가 홀수이면 마지막 타일이 두 칸을 차지한다. 높이는 정사각 타일 한 칸과 같고 큰 글씨에서는 글자에 맞춰 늘어난다. 빈 칸을 남기지 않는 용도이며 구역 구성과 아이콘·라벨 정렬은 바뀌지 않는다.
 
 ## 행사 설정 확정 구성
 
