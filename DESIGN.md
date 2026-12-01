@@ -274,6 +274,8 @@ The owner approved this composition on 2026-11-13 (`apps/web/app/console/events/
 
 Reopened 2026-12-01 (owner): 명단 행의 이니셜 아바타를 없애고(상세 시트의 큰 아바타는 유지) 행 높이를 48px로 줄였다. 이름 아래 소속 두 줄, 44px 작업 버튼, 행 전체 클릭과 chevron은 그대로다. 위의 행 앞 이니셜 아바타 설명은 이 줄로 대체된다.
 
+Reopened 2026-12-01 (owner: 불필요한 머리·중복 문구 제거): the 참가자 명단 has no header strip (the intake-state pill menu stays on 운영 현황 and 행사 설정; the rail-named header collapses), no standing "전체 N명(취소 포함) · 조회 HH:MM:SS" line and no bottom pager on a single page. The 전체 tab carries the total ("취소 포함" lives in its tooltip and accessible name); a result count "N명 / 전체 M명(취소 포함)" shows at the end of the tab row only while a search or filter is active. 새로고침 is an icon button at the left of the toolbar actions (a menu item inside ⋯ on phones); the last check time is only its tooltip. 이전·다음·"검색창으로 올라가기" and the skip link to them render only with more than one page. A tab with a zero count (승인 대기, 취소된 신청 …) keeps its place but draws no number; 승인 대기 still gets its amber badge when above zero. The toolbar, tabs and list sit closer together. This supersedes the earlier line that the roster header also shows the intake menu.
+
 ## 현장 사진 확정 구성
 
 The owner approved this composition on 2026-11-14 (`apps/web/app/console/events/[id]/photos/`, option A with a Google-Photos-style gallery). Change it only on a new owner decision; a redesign pass on another screen is not one. `tests/web-photos-composition.test.cjs` guards it. This is the agency's own evidence archive (8 shooting sections, per-section ZIP), separate from attendee photos.
@@ -517,6 +519,8 @@ Reopened 2026-11-26 (owner: 부분 시안을 비교한 뒤 "전체 개선안"을
 Reopened 2026-11-29 (owner: UX 개선 7호): the order is now **1 무엇을 · 2 누구에게 · 3 어떻게 · 4 언제 · 5 내용**. 무엇을 (purpose chips plus 직접 쓰기, the saved-template select, or the approved 알림톡 template cards) sits right under the sentence; the body, personalization chips and record name stay last as 내용 (no heading for 알림톡, whose text is not editable). What a chip fills is unchanged. Superseded here: "4 무엇을" above.
 
 Reopened 2026-12-01 (owner: 경고 정리): 상단 연결 띠는 두 줄이다. 1행은 상태 칩, 연결 문장, 도움말 링크(ghost, 미연동일 때만; 600px 이하에서는 다음 줄)이고, 2행은 예약 자동 실행 안내와 확인 시각을 띠 전체 폭의 muted 보조 줄로 두며 해당될 때만 보인다. 문구와 의미는 바뀌지 않았다.
+
+Reopened 2026-12-01 (owner: 불필요한 머리 정리): 연결 띠는 한 줄이다. 상태 칩, 연결 문장, ghost "예약 실행 안내"(예약 자동 실행이 꺼져 있거나 작업자 시작을 확인하지 못했을 때만), ghost "도움말 보기"(미연동일 때만)가 같은 줄에 놓이고, 좁으면 다음 줄로 감긴다. 예약 자동 실행 안내와 확인 시각은 "예약 실행 안내"를 눌러야 띠 아래에 펼쳐진다(aria-expanded). 탭과 같은 이름의 소제목(발송 기록·메시지 템플릿·자동 안내)은 화면에서 빼고 영역 이름으로만 남기며(스크린 리더용), 새로고침과 "메시지 작성"(발송 기록 탭), 목록 새로고침(템플릿 관리 탭)은 탭 줄 오른쪽에 열린 탭의 것만 보인다. 템플릿 관리의 설명 한 줄은 탭 이름의 되풀이라 없앴다. 의미·권한 게이팅은 그대로다.
 
 ## 현장 운영 확정 구성
 

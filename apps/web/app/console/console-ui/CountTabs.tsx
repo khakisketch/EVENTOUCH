@@ -37,6 +37,8 @@ export type CountTabItem = {
   tone?: "wait" | "default";
   /** Full accessible name when the visible label is compact ("승인 대기 · 6명"). */
   srLabel?: string;
+  /** Tooltip for a compact label whose full meaning needs a few more words. */
+  title?: string;
   disabled?: boolean;
 };
 
@@ -152,6 +154,7 @@ export default function CountTabs({
               type="button"
               className={styles.tab}
               data-tab={item.key}
+              title={item.title}
               data-selected={selected ? "true" : undefined}
               data-tone={item.tone === "wait" && (item.count ?? 0) > 0 ? "wait" : undefined}
               disabled={item.disabled}

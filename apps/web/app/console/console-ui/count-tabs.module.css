@@ -35,6 +35,8 @@
 .toggle { border: 1px solid var(--line); background: var(--surface-muted); }
 .toggle[data-selected="true"] { border-color: var(--ink); }
 .aside { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+/* An empty live region keeps its place in the accessibility tree but takes no room (no stray gap in the row). */
+.aside:has(> [role="status"]:empty) { position: absolute; width: 0; height: 0; overflow: hidden; }
 @media (max-width: 768px) {
   .row { flex-wrap: wrap; gap: var(--s2); }
   .track { width: 100%; }

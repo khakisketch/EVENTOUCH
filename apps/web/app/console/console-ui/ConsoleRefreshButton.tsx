@@ -8,13 +8,15 @@ import styles from "./console-ui.module.css";
 
 type ConsoleRefreshButtonProps = {
   label: string;
+  /** Quiet extra for the tooltip only ("마지막 조회 18:40:17"); the accessible name stays `label`. */
+  hint?: string;
   onRefresh: () => void | Promise<unknown>;
   busy?: boolean;
   disabled?: boolean;
 };
 
 export default function ConsoleRefreshButton({
-  label, onRefresh, busy = false, disabled = false,
+  label, hint, onRefresh, busy = false, disabled = false,
 }: ConsoleRefreshButtonProps) {
   const [pending, setPending] = useState(false);
   const refreshing = busy || pending;
@@ -35,7 +37,7 @@ export default function ConsoleRefreshButton({
         type="button"
         className={`button button-quiet console-icon-button ${styles.refreshTool}`}
         aria-label={label}
-        title={label}
+        title={hint ? `${label} · ${hint}` : label}
         busy={refreshing}
         aria-disabled={refreshing || undefined}
         disabled={disabled}

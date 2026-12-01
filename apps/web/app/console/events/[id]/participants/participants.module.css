@@ -1,6 +1,6 @@
 /* Participant data workbench. Query, selection and records share one full-width
    surface. Details do not reserve an empty column; they open on request. */
-.workbenchPage { gap: var(--s4); }
+.workbenchPage { gap: var(--s3); }
 .workbenchPage > header { padding-bottom: var(--s3); }
 /* One quiet ledger: controls, tabs and rows share the page surface; hairlines divide, boxes do not. */
 .workbenchControls { min-width: 0; padding: 0; color: var(--ink); background: transparent; }
@@ -34,9 +34,10 @@
 /* The section name remains a heading/skip destination, not a second title
    between the query and data. All record actions are in the workbench. */
 .rosterSection [data-console-section-head] { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-.rosterMeta { display: flex; align-items: center; gap: var(--s2) var(--s3); min-width: 0; min-height: 52px; flex: 1 1 100%; margin: 0; padding: var(--s2) 0; background: transparent; flex-wrap: wrap; }
-.rosterMeta p { margin: 0; color: var(--muted); font-size: var(--small); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
+/* Phone-only strip for the "여러 명 선택" scope action; wide screens select from the table head and the selection bar. */
+.rosterMeta { display: none; }
 .rosterMeta :global(.astryx-button) { min-height: 44px; font-size: var(--small); }
+.refreshSlot { display: inline-flex; align-items: center; }
 .rosterWorkbench, .rosterMain { min-width: 0; }
 /* Internal scroll container: a cropped next row at the bottom edge is the
    expected overflow affordance (header stays sticky, pagination stays
@@ -114,7 +115,10 @@
 @media (max-width: 768px) {
   .workbenchControls .searchField[data-toolbar-span="full"] { flex: 1 1 150px; }
   .rosterTabs { align-items: center; gap: var(--s2); border-bottom: 0; }
-  .rosterMeta { flex: 1 1 100%; margin-left: 0; min-height: 44px; padding-inline: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; padding: var(--s2) 0; background: transparent; gap: 0 var(--s2); }
+  .rosterMeta { flex: 1 1 100%; margin-left: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; background: transparent; gap: 0 var(--s2); }
+  .rosterMeta:empty { display: none; }
+  /* The first phone row holds search, 필터 and ⋯ only: 새로고침 moves into the ⋯ menu. */
+  .refreshSlot { display: none; }
   .filterToggle { flex-wrap: wrap; justify-content: space-between; }
   .filterToggleSummary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .advancedFilters[data-open="true"] { display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -131,10 +135,6 @@
      first row of people stays in view on phones. */
   .workbenchControls .utilityPair > :global([data-variant="primary"]) { grid-column: 1 / -1; grid-row: 2; width: 100%; min-width: 76px; }
   .workbenchControls .utilityPair > :global([data-variant="ghost"]) { grid-column: 2; grid-row: 1; }
-  /* Narrow meta reads in two deterministic rows — count + refresh share
-     the first, the scope pair owns the second — so the count never
-     collapses into a syllable-wide column beside nowrap controls. */
-  .rosterMeta p { min-width: 0; font-size: var(--text-sm); flex: 1 1 auto; grid-column: auto; }
   .rosterMeta :global(.astryx-button) { flex: none; }
   .tableScroll { display: none; }
   .participantList { display: block; margin: 0; padding: 0; list-style: none; background: transparent; border-top: 1px solid var(--line); }
@@ -242,14 +242,13 @@
 /* Dense desktop rows retain the full 44px controls without adding 24px around them. */
 
 /* Mobile lookup keeps status, list tools and add on one row. The full
-   count and action names remain available to assistive technology. */
-.shortAction, .metaShort { display: none; }
+   action names remain available to assistive technology. */
+.shortAction { display: none; }
 @media (max-width: 768px) {
   .rosterUtilities summary { min-width: 64px; padding-inline: var(--s2); font-size: var(--small); }
   .utilityPair > :global([data-variant="primary"]) { min-width: 72px; padding-inline: var(--s2); }
   .longAction { display: none; }
-  .shortAction, .metaShort { display: inline; }
-  .metaLong { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .shortAction { display: inline; }
   .rosterMeta > :global(.astryx-button) { min-width: 44px; padding-inline: var(--s2); }
   .mobileScopeSingle { padding-inline: var(--s2); }
 }
@@ -268,7 +267,7 @@
    (console-ui/CountTabs). Ink marks the chosen view; amber is reserved for
    work waiting on a person (승인 대기). */
 .rosterTabs { border-bottom: 0; }
-.quickPresets { padding: var(--s3) 0 var(--s2); }
+.quickPresets { padding: var(--s1) 0 var(--s2); }
 /* The status tabs scroll sideways on a phone: a soft edge fades in on the side that has more tabs (it
    disappears at the scroll end), so the cut-off row reads as "more this way". Tokens only. */
 @media (max-width: 768px) {
@@ -459,7 +458,7 @@
    bottom of the screen, so the first person starts about 130px higher.
    Desktop and the table are untouched. The toolbar slots are flattened with
    display: contents so the three controls become grid cells of one row. */
-.summaryMore, .menuImport { display: none; }
+.summaryMore, .menuImport, .menuRefresh { display: none; }
 /* The export summary keeps its icon beside the word (a block icon stacked above it). */
 .summaryDesktop { display: inline-flex; align-items: center; gap: var(--s2); }
 @media (max-width: 768px) {
@@ -478,6 +477,7 @@
   .workbenchControls .advancedFilters[data-open="true"] { grid-column: 1 / -1; grid-row: 2; }
   .workbenchControls .utilityMenu { right: 0; left: auto; width: min(272px, calc(100vw - 32px)); max-width: none; }
   .workbenchControls .utilityMenu .menuImport { display: inline-flex; }
+  .workbenchControls .utilityMenu .menuRefresh { display: inline-flex; }
   .workbenchControls .utilityPair > .toolbarImport { display: none; }
   .workbenchControls .utilityPair > :global([data-variant="primary"]) {
     position: fixed; z-index: 4; left: var(--s4); right: var(--s4); bottom: var(--s3);

@@ -44,6 +44,7 @@ test("approved clients design stays locked", () => {
   assert.equal([...list.matchAll(/button-primary/gu)].length, 2, "고객사 등록 and the drawer save, nothing else");
   assert.match(css, /\.listSection \[data-console-section-head\]\s*\{[^}]*clip:/su);
   assert.doesNotMatch(list, /검색 지우기/u, "the search input clears itself");
+  assert.match(list, /loadedClientCount === 0\) setClientQuery\(""\)/u, "an emptied directory drops a stale search query");
 });
 
 test("reopened 2026-11-20 (디자인 시스템 적용): count tabs with the quiet count, shared empty states, from real data only", () => {

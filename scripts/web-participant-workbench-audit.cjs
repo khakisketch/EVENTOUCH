@@ -66,40 +66,23 @@ async function main() {
         check(`roster@${width}: correct responsive data surface`, width > 768 ? await table.isVisible() : await page.locator('li[class*="participantRow"]').first().isVisible());
         check(`roster@${width}: no permanent inspector`, await page.locator('[class*="rosterInspector"]').count() === 0);
         if (width > 768) check(`roster@${width}: table owns width`, await table.evaluate(el => el.getBoundingClientRect().width / el.closest('main').getBoundingClientRect().width > .85));
-        // The meta row must never squeeze its count into a syllable-wide
-        // column beside the nowrap controls, nor strand the scope caption
-        // apart from its select button. Geometry, not screenshots: count
-        // width, Range line boxes, and caption/button row alignment.
-        const metaCountWidth = await page.locator('.participant-count').evaluate(el => el.getBoundingClientRect().width);
-        check(`roster@${width}: meta count keeps a readable width`, metaCountWidth >= 120, { width: metaCountWidth });
-        const metaCountLines = await page.locator('.participant-count').evaluate(el => {
-          // A Range over the whole element includes nested span rectangles as
-          // well as each text node, so counting rectangles is not counting
-          // lines. Measure visible text fragments and group by their top edge.
-          const tops = new Set();
-          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-            if (!node.textContent?.trim()) continue;
-            const range = document.createRange(); range.selectNodeContents(node);
-            for (const rect of range.getClientRects()) if (rect.width > 0 && rect.height > 0) tops.add(Math.round(rect.top));
-          }
-          return tops.size;
-        });
-        check(`roster@${width}: meta count avoids letter-by-letter wrapping`, metaCountLines <= 3, { lines: metaCountLines });
-        // A 16–20px caption vertically centered beside a 44px button
-        // differs in `top` by 10px+ on a healthy row, so same-row means
-        // vertical overlap (shared span), not equal tops. A caption
-        // stranded on another flex line shares no vertical span and fails.
+        // Reopened 2026-12-01: the standing count line is gone; a result count ("N명 / 전체 M명") appears only while a
+        // filter is active, so the always-present live region is empty on the unfiltered roster. The refresh icon sits in
+        // the toolbar (44px, accessible name 새로고침; the check time is only its tooltip) on wide screens; on phones the
+        // toolbar slot is hidden and 새로고침 is an item inside the ⋯ menu.
+        check(`roster@${width}: no standing count text on the unfiltered roster`, (await page.locator('.participant-count').innerText()).trim() === '');
         if (width > 768) {
-          // Reopened 2026-11-20: 명단 재설계로 넓은 폭의 메타 줄에는 '범위 캡션 + 선택 버튼' 묶음(scopeGroup)이 없다(전체 선택은 표 머리와 선택 작업 줄로 옮겨짐).
-          // 같은 의도('줄의 글자가 컨트롤과 따로 떨어져 다른 줄에 남지 않는다')를 메타 줄의 개수 문구와 새로고침 버튼으로 확인한다.
-          const metaRow = await page.locator('.participant-count').evaluate(el => {
-            const count = el.getBoundingClientRect();
-            const refresh = el.parentElement.querySelector('button').getBoundingClientRect();
-            return { overlap: Math.min(count.bottom, refresh.bottom) - Math.max(count.top, refresh.top) };
-          });
-          check(`roster@${width}: count caption stays on its refresh button's line`, metaRow.overlap >= 8, metaRow);
+          const refreshBox = await page.getByRole('button', { name: '새로고침', exact: true }).first().boundingBox();
+          check(`roster@${width}: refresh icon is a touch-sized toolbar button`, !!refreshBox && refreshBox.width >= 40 && refreshBox.height >= 40, refreshBox);
         } else {
+          check(`roster@${width}: toolbar refresh slot is hidden on phones`, !(await page.locator('[class*="refreshSlot"]').first().isVisible()));
+          await page.locator('summary[aria-label="새로고침·내보내기·가져오기"]').click();
+          const menuRefresh = page.locator('[class*="utilityMenu"]').getByRole('button', { name: '새로고침', exact: true });
+          const menuRefreshBox = await menuRefresh.boundingBox();
+          check(`roster@${width}: ⋯ menu shows a touch-sized 새로고침 item`, await menuRefresh.isVisible() && menuRefreshBox?.height >= 44, menuRefreshBox);
+          await page.locator('summary[aria-label="새로고침·내보내기·가져오기"]').click();
+        }
+        if (width <= 768) {
           const scope = await page.getByText('여러 명 선택', { exact: true }).isVisible()
             ? page.getByText('여러 명 선택', { exact: true })
             : page.getByRole('button', { name: /^전체 \d+명 선택$/ });
@@ -175,7 +158,7 @@ async function main() {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.getByRole('button', { name: /참가자.*이름순 정렬/ }).click();
     check('table sort reports ascending', await page.locator('th[aria-sort="ascending"]').count() === 1);
-    await page.locator('summary[aria-label="내보내기·가져오기"]').click();
+    await page.locator('summary[aria-label="새로고침·내보내기·가져오기"]').click();
     const download = page.waitForEvent('download'); await page.getByRole('button', { name: /CSV 내보내기/ }).click();
     const csvName = (await download).suggestedFilename();
     // Reopened 2026-11-24: 내보내기 파일명이 `{행사명}_참가자명단_{YYYYMMDD}.csv`로 바뀌었다. 여전히 실제 CSV 다운로드인지 확인한다.

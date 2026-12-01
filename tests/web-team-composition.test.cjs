@@ -56,8 +56,13 @@ test("reopened 2026-11-20 (디자인 시스템 적용): count tabs that also nar
   assert.match(team, /\.\.\.\(state\.isOwner \? \[\{ key: "invites", label: "대기 중인 초대"/u, "the invitation count is owner-only like the queue");
   assert.match(team, /tone: state\.invitations\.length > 0 \? "wait" as const : "default" as const/u, "waiting invitations are the only amber count");
   assert.match(team, /const \[peopleFilter, setPeopleFilter\] = useState<PeopleFilter>\("all"\)/u);
-  assert.match(team, /<ConsoleAvatar name=\{account\.name\} size="lg"/u, "the shared avatar, not a hand-rolled one");
-  assert.match(team, /<ConsoleAvatar name=\{invitation\.name\} size="lg" tone="wait" \/>/u);
+  // Reopened 2026-12-01 (owner: 불필요한 요소 정리): rows carry no initial avatar (like the participant roster), a long address is
+  // one ellipsis line with the full address as its title, and roles or states nobody holds are not filter pills ("전체" always is).
+  assert.doesNotMatch(team, /ConsoleAvatar/u, "member and invitation rows have no initial avatar");
+  assert.match(team, /<p className=\{teamStyles\.personContact\} title=\{account\.email\}>/u);
+  assert.match(css, /\.personContact\s*\{[^}]*text-overflow:\s*ellipsis/su, "a long address ends in an ellipsis on one line");
+  assert.match(css, /\.personContact \.contactDomain\s*\{[^}]*display:\s*inline;/su, "inside a one-line row the domain is inline, so the ellipsis can cut it anywhere (member and permission rows share .personContact)");
+  assert.match(team, /\.filter\(\(item\) => item\.key === "all" \|\| item\.key === peopleFilter \|\| item\.count > 0\)/u, "empty roles are hidden, 전체 and the chosen one stay");
   assert.match(team, /const ROLE_PILL_TONE: Record<string, StatusPillTone> = \{ AGENCY: "ink", MANAGER: "info", STAFF: "ok" \}/u);
   assert.match(team, /<StatusPill tone="wait" size="sm" dot>대기 중<\/StatusPill>/u);
   assert.match(team, /<StatusPill tone="neutral" size="sm" dot>사용 중지<\/StatusPill>/u);

@@ -37,7 +37,12 @@ test('approved roster design stays locked', () => {
   // tabs that are still the filter. Amber badge only for 승인 대기, never orange.
   assert.match(list, /<CountTabs\s+className=\{styles\.quickPresets\}/u, 'view filters are one row of count tabs');
   assert.doesNotMatch(css, /\.funnel/u, 'the funnel cards are gone');
-  assert.match(list, /srLabel: `\$\{preset\.label\} · \$\{preset\.count\}명`/u, 'the tab keeps its full accessible name');
+  assert.match(list, /srLabel: `\$\{preset\.label\} · \$\{preset\.count\}명\$\{preset\.key === "all" \? " \(취소 포함\)" : ""\}`/u, 'the tab keeps its full accessible name');
+  // Reopened 2026-12-01 (owner: 불필요한 줄 제거): a zero count is not drawn (the name still says it); 전체 always shows its number.
+  assert.match(list, /count: preset\.key === "all" \|\| preset\.count > 0 \? preset\.count : undefined/u, 'zero badges are hidden, tabs stay');
+  // One page needs no pager: the bar and its skip link render only with more than one page.
+  assert.match(list, /\{totalPages > 1 \? \(\s*<nav aria-label="참가자 목록 페이지"/u, 'no pager on a single page');
+  assert.match(list, /\{totalPages > 1 \? <a className="skip-link" href="#roster-next-page"/u, 'no skip link to a pager that is not there');
   assert.match(list, /tone: preset\.key === "pending" \? "wait" : "default"/u, 'waiting approvals are flagged amber');
   // Search, filter and tools carry icons; rows are name over 소속 with no initial avatar; the bulk bar actions carry icons.
   assert.match(list, /<span className=\{styles\.searchGlyph\} aria-hidden="true"><SearchIcon \/><\/span>/u, 'search has a magnifier');

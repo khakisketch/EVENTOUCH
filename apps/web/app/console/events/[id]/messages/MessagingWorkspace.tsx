@@ -918,14 +918,19 @@ class CommandFailure extends Error {
 
 const TEMPLATE_VARIABLE_NAMES = ["이름", "행사명", "행사일", "티켓링크", "럭키번호"] as const;
 
-function MessageWorkbench({ history, composer, templates, autoNotify, composerOpen, templateAttention, onTabChange }: { history: ReactNode; composer: ReactNode; templates: ReactNode; autoNotify: ReactNode; composerOpen: boolean; templateAttention: boolean; onTabChange?: () => void }) {
+function MessageWorkbench({ history, composer, templates, autoNotify, historyTools, templateTools, composerOpen, templateAttention, onTabChange }: { history: ReactNode; composer: ReactNode; templates: ReactNode; autoNotify: ReactNode; historyTools: ReactNode; templateTools: ReactNode; composerOpen: boolean; templateAttention: boolean; onTabChange?: () => void }) {
   useEffect(() => { if (composerOpen) requestConsoleTask("history-heading"); }, [composerOpen]);
   return <>
-    <div className={styles.inkTabs} hidden={composerOpen}><ConsoleSectionNav mode="tabs" label="메시지 업무" initialId="history-heading" items={[
-      { id: "history-heading", label: "발송 기록" },
-      { id: "templates-heading", label: templateAttention ? "템플릿 관리 · 확인 필요" : "템플릿 관리" },
-      { id: "auto-notify-heading", label: "자동 안내" },
-    ]} onNavigate={onTabChange} /></div>
+    {/* 탭 줄 오른쪽에는 지금 열린 탭의 도구만 보인다(패널 hidden 상태를 CSS가 따른다). */}
+    <div className={styles.workbenchBar} hidden={composerOpen}>
+      <div className={styles.inkTabs}><ConsoleSectionNav mode="tabs" label="메시지 업무" initialId="history-heading" items={[
+        { id: "history-heading", label: "발송 기록" },
+        { id: "templates-heading", label: templateAttention ? "템플릿 관리 · 확인 필요" : "템플릿 관리" },
+        { id: "auto-notify-heading", label: "자동 안내" },
+      ]} onNavigate={onTabChange} /></div>
+      <div className={`${styles.tabTools} ${styles.toolsHistory}`}>{historyTools}</div>
+      <div className={`${styles.tabTools} ${styles.toolsTemplates}`}>{templateTools}</div>
+    </div>
     {history}{composer}{templates}{autoNotify}
   </>;
 }
@@ -995,6 +1000,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   const [loadedPurpose, setLoadedPurpose] = useState<PurposeTemplate | null>(null);
   const [pendingPurpose, setPendingPurpose] = useState<PurposeTemplate | null>(null);
   const [composeNotice, setComposeNotice] = useState<string | null>(null);
+  const [scheduleNoteOpen, setScheduleNoteOpen] = useState(false);
   // A status line clears itself: it confirms what just happened and stops taking space.
   useEffect(() => {
     if (!composeNotice) return;
@@ -3169,6 +3175,8 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   void nowTick;
   const nowMs = messageNow();
   const newOrgSimOnly = state.kind === "ready" && isNewOrgSimOnly(state.integrations);
+  // 예약 자동 실행이 꺼져 있을 때만 의미가 있는 안내다. 연결 띠 한 줄 뒤에 접어 둔다.
+  const scheduleNoteApplies = state.kind === "ready" && Boolean(state.messageSchedule?.eligibleForAuto && (!state.messageSchedule.autoConfigured || !state.messageSchedule.workerStarted));
   const blockedById = new Map(state.messageSchedule?.blocked.map(item => [item.id, item]));
   const attentionCampaigns = state.campaigns.filter((campaign) => needsAttention(campaign, nowMs) || blockedById.has(campaign.id));
   const scheduledCount = state.campaigns.filter((campaign) => campaign.status === "SCHEDULED").length;
@@ -3443,16 +3451,26 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                   ? "새 조직에는 발송 수단이 없으므로 모의 기록만 남습니다. 실제로 전달되지 않습니다."
                   : "아직 실제로 전달되지 않고, 요청은 ‘연결 필요’ 상태로 기록만 남습니다."}
             </p>
+            {scheduleNoteApplies
+              ? <ProductButton type="button" variant="ghost" className={styles.connectionMore} aria-expanded={scheduleNoteOpen} aria-controls="connection-schedule-note" onClick={() => setScheduleNoteOpen((open) => !open)}>예약 실행 안내</ProductButton>
+              : null}
             {state.integrations.connected ? null : <ProductLink className={styles.inkLink} variant="ghost" href="/help">도움말 보기</ProductLink>}
-            {state.messageSchedule?.eligibleForAuto && (!state.messageSchedule.autoConfigured || !state.messageSchedule.workerStarted)
-              ? <p className={styles.connectionNote}>
+            {scheduleNoteApplies
+              ? <p id="connection-schedule-note" className={styles.connectionNote} hidden={!scheduleNoteOpen}>
                 {scheduleServerStatus(state.messageSchedule)} 예약 메시지는 직접 ‘발송 실행’을 눌러야 나갑니다.
                 {scheduleCheckedAt(state.messageSchedule) ? <span className={styles.connectionChecked}>{scheduleCheckedAt(state.messageSchedule)}</span> : null}
               </p>
               : null}
           </div>
 
-          <MessageWorkbench composerOpen={composerOpen} templateAttention={Boolean(pendingTemplate)} onTabChange={() => setCampaignFeedback(null)} composer={(
+          <MessageWorkbench composerOpen={composerOpen} historyTools={(
+            <>
+              <ConsoleRefreshButton label="상태 새로고침" disabled={busyAction !== null} onRefresh={() => refresh(true)} />
+              <ProductButton id="message-compose-open" type="button" variant={composerOpen || messagesLocked ? "secondary" : "primary"} disabled={messagesLocked && !composeDirty && !uncertainCreate} title={messagesLocked ? messagesLockReason : undefined} aria-expanded={composerOpen} aria-controls="message-composer" onClick={revealComposer}>
+                {messagesLocked && composeDirty ? "작성 내용 보기" : composerOpen ? "작성 화면으로" : composeDirty ? "작성 이어가기" : "메시지 작성"}
+              </ProductButton>
+            </>
+          )} templateTools={<ConsoleRefreshButton label="목록 새로고침" disabled={busyAction !== null || refreshingOtherTemplate} onRefresh={() => refresh(true)} />} templateAttention={Boolean(pendingTemplate)} onTabChange={() => setCampaignFeedback(null)} composer={(
           <div id="message-composer" hidden={!composerOpen}>
           <ConsoleSection
             headingId="campaign-heading"
@@ -4015,10 +4033,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
             <ConsoleSection
               headingId="templates-heading"
               title="메시지 템플릿"
-              description="자주 쓰는 문자 문구와 승인된 알림톡 정보를 관리합니다."
-              action={<ConsoleRefreshButton label="목록 새로고침" disabled={busyAction !== null || refreshingOtherTemplate} onRefresh={() => refresh(true)} />}
-              divider
-              className={styles.templateSection}
+              className={`${styles.templateSection} ${styles.bareHead}`}
             >
               {templateNotice ? <ConsoleFeedback kind="success">{templateNotice}</ConsoleFeedback> : null}
               {templateError && !pendingTemplate ? <ConsoleFeedback kind="error">{templateError}</ConsoleFeedback> : null}
@@ -4178,16 +4193,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
           <ConsoleSection
             headingId="history-heading"
             title="발송 기록"
-            className={styles.historySection}
-            action={(
-              <div className={styles.historyTools}>
-              <ConsoleRefreshButton label="상태 새로고침" disabled={busyAction !== null} onRefresh={() => refresh(true)} />
-              <ProductButton id="message-compose-open" type="button" variant={composerOpen || messagesLocked ? "secondary" : "primary"} disabled={messagesLocked && !composeDirty && !uncertainCreate} title={messagesLocked ? messagesLockReason : undefined} aria-expanded={composerOpen} aria-controls="message-composer" onClick={revealComposer}>
-                {messagesLocked && composeDirty ? "작성 내용 보기" : composerOpen ? "작성 화면으로" : composeDirty ? "작성 이어가기" : "메시지 작성"}
-              </ProductButton>
-              </div>
-            )}
-            divider
+            className={`${styles.historySection} ${styles.bareHead}`}
           >
             {archived && campaignNotice ? <p className={styles.help} role="status">{campaignNotice.message}</p> : null}
             {state.campaigns.length === 0 && !attentionOnly ? (

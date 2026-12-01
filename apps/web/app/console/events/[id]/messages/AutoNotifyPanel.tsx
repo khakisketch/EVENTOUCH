@@ -184,7 +184,7 @@ export default function AutoNotifyPanel({ eventId, rules, canWrite, active, serv
       headingId="auto-notify-heading"
       title="자동 안내"
       description="조건이 맞으면 문자를 자동으로 보냅니다. 기본은 꺼져 있고, 안내마다 따로 켭니다."
-      divider
+      className={styles.titleHidden}
     >
       {!canWrite ? <ConsoleFeedback kind="info">자동 안내를 바꿀 권한이 없거나 읽기 전용 상태입니다.</ConsoleFeedback> : null}
       <div className={styles.rules}>

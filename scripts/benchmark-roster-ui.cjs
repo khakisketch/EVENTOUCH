@@ -37,7 +37,7 @@ async function main() {
     for (let sample = 0; sample < 6; sample += 1) {
       const start = performance.now();
       await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants`, { waitUntil: 'domcontentloaded' });
-      await page.locator('.participant-count').filter({ hasText: '전체 2500명' }).first().waitFor();
+      await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^전체 · 2500명/ }).waitFor();
       await page.getByText('합성 참가자 00000', { exact: true }).first().waitFor();
       if (sample) loads.push(performance.now() - start);
     }

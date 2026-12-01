@@ -62,7 +62,7 @@ test('unified-frame: primary actions live in toolbars or editing areas, feedback
   // The task-first redesign puts create alongside its report list instead of
   // in a separate toolbar, while retaining its real permission gate.
   const reportList = reports.slice(reports.indexOf('headingId="reports-list"'), reports.indexOf('</ConsoleSection>', reports.indexOf('headingId="reports-list"')));
-  assert.match(reportList, /action=\{\(/, 'reports create rides the list header action');
+  assert.match(reportList, /className=\{styles\.listBar\}/, 'reports create rides the one slim row of the report tab');
   assert.match(reportList, /disabled=\{writeLocked \|\| !reportSourcesAvailable\}/, 'reports create keeps the write gate and requires available sources');
   assert.match(reportList, /onClick=\{openReportCreate\}/, 'reports create opens the existing form');
   assert.match(reportList, />\s*보고서 만들기\s*</, 'reports keeps the standard create action');

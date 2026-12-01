@@ -23,8 +23,14 @@ test("the roster count names that it includes cancellations", () => {
   const list = read("console/events/[id]/participants/ParticipantList.tsx");
   // The overview and the report count "취소 제외 등록"; the roster said
   // "전체 N명" for a different set, so the two numbers looked inconsistent.
-  assert.match(list, /전체 \$\{state\.people\.length\}명\(취소 포함\)/u);
-  assert.match(list, /전체 \$\{state\.people\.length\}명\(취소 포함\)/u);
+  // Reopened 2026-12-01: the standing count line is gone (the 전체 tab carries the number); the scope stays in the tab's
+  // tooltip and accessible name, and a filtered result still says "N명 / 전체 M명(취소 포함)".
+  assert.match(list, /title: preset\.key === "all" \? "취소된 신청을 포함한 전체"/u);
+  assert.match(list, /\(취소 포함\)/u);
+  assert.match(list, /`\$\{visiblePeople\.length\}명 \/ 전체 \$\{state\.people\.length\}명\(취소 포함\)\$\{refreshing \? " · 새로고침 중…" : ""\}`/u);
+  // The live region is always in the DOM (only its text is conditional), so a count that appears later is announced.
+  assert.match(list, /aside=\{\s*(?:\/\/[^\n]*\n\s*)?<span className="participant-count" role="status">\s*\{statusFilter \|\| groupFilter \|\| attendanceFilter \|\| ticketFilter \|\| search\s*\?/u);
+  assert.match(list, /hint=\{fetchedAt \? `마지막 조회 \$\{formatClock\(fetchedAt\)\}`/u, 'the check time is only the refresh tooltip');
 });
 
 test("the roster search is named for what it actually searches", () => {

@@ -295,9 +295,15 @@ const snapshot = async (page, name) => {
       scheduled: '2020-01-01T00:00:00Z', at: '2020-01-01T00:00:00Z', recipientIds: [owner.id], deliveries: [], simulate: false, attempts: 0 });
     await db.query('UPDATE event_workspaces SET payload=$2 WHERE event_id=$1', [f.eventId, latest]);
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
-    // Reopened 2026-11-25: 서버 예약 자동 실행이 꺼진 사실은 발송 연결 한 줄에 접기 없이 바로 보인다(꺼진 경우에만 주석).
+    // Reopened 2026-12-01: 예약 자동 실행 안내는 연결 띠의 '예약 실행 안내' 버튼 뒤에 접혀 있다. 접힌 동안 안내는 숨김이고, 누르면 aria-expanded가 켜지며 문구가 보인다.
+    const scheduleNoteToggle = connectionRow.getByRole('button', { name: '예약 실행 안내', exact: true });
+    await scheduleNoteToggle.waitFor();
+    assert.equal(await scheduleNoteToggle.getAttribute('aria-expanded'), 'false', 'the schedule note starts folded');
+    assert.equal(await connectionRow.locator('#connection-schedule-note').isHidden(), true, 'the folded note is hidden but stays in the DOM');
+    assert.equal(await scheduleNoteToggle.getAttribute('aria-controls'), 'connection-schedule-note');
+    await scheduleNoteToggle.click();
+    assert.equal(await scheduleNoteToggle.getAttribute('aria-expanded'), 'true');
     await connectionRow.getByText('이 서버의 예약 자동 실행 설정이 꺼져 있습니다.', { exact: false }).waitFor();
-    assert.equal(await connectionRow.evaluate(el => !!el.closest('details')), false, 'the automatic-run limit is not folded away');
     await manager.getByRole('button', { name: '예약 점검 상세', exact: true }).click();
     await manager.getByText(/수신자 1명의 럭키번호가 배정되지 않았습니다/).waitFor();
     await snapshot(manager, 'schedule-after');

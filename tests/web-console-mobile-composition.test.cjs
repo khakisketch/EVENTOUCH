@@ -169,7 +169,8 @@ test('shared section nav wraps to fully reachable rows on mobile', () => {
   assert.doesNotMatch(content, /ConsoleSectionNav|navIndexLabel/u, 'content authoring left the jump nav for ink tabs beside an always-on phone');
   assert.match(content, /<CountTabs\s+mode="tablist"\s+ariaLabel="콘텐츠 종류"/u);
   const reports = read('app/console/events/[id]/reports/ReportsWorkspace.tsx');
-  assert.match(reports, /navIndexLabel[^>]*aria-hidden="true">보고서 작업/u);
+  // Reopened 2026-12-01: the visible "보고서 작업" caption is gone; the tabs keep their accessible name.
+  assert.doesNotMatch(reports, /보고서 작업/u);
   assert.match(reports, /label="결과 보고서 구역"/u);
   // Draws and the attendee page editor get the same quiet index signal in
   // their own scope words (no new buttons, no behavior change): the shared

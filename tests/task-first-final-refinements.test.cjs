@@ -218,10 +218,12 @@ test("states script reveals paged activity before asserting older labels", () =>
   assert.match(script, /attempt < 3/u, "expansion stays bounded (8 + 2 pages cover all 20)");
   assert.match(script, /9a0884f0d5e342bba250f44b7388f69a/u, "long-hash wrap dataset is seeded");
   assert.match(script, /extraordinarily-long-subdomain/u, "overlong-domain overflow dataset is seeded");
-  assert.match(script, /domainAtomic/u, "rendered runs assert @domain on one line");
+  // Reopened 2026-12-01: member contacts are one ellipsized line (team.module.css .personContact), not a wrapped run.
+  assert.match(script, /lineCount, 1/u, "rendered contacts assert a single line");
+  assert.match(script, /textOverflow, 'ellipsis'/u, "rendered contacts assert the ellipsis");
+  assert.match(script, /report\.title, report\.text/u, "the title holds the full address");
+  assert.match(script, /pageScrollWidth <= report\.viewportWidth/u, "no horizontal page scroll from a long contact");
   assert.match(script, /photoGuidance/u, "upload guidance widths recorded for before/after");
-  assert.match(script, /ch: node\.data\[offset\]/u, "Range probes read actual Text.data characters, not indexed DOM nodes");
-  assert.match(script, /domainAtomic, true/u, "normal domains must occupy a single rendered line");
 });
 
 test("photos upload stacks full-width on phones; import file aligns left", () => {

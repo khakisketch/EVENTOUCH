@@ -1,4 +1,15 @@
 /* 자동 안내 패널 (2026-11-24). 토큰만 사용한다. */
+/* 탭 이름과 같은 제목은 화면에서 빼고 영역 이름으로만 남긴다. */
+.titleHidden [data-console-section-head] h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .rules {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

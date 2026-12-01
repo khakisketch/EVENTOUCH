@@ -104,7 +104,7 @@ test('mobile-workspaces: attendee page editor wraps without squishing Korean', (
   assert.doesNotMatch(css, /\.saveBar|\.versionSummary|\.saveButtons/u, 'the retired save card styles are removed');
 });
 
-test('mobile-workspaces: analysis header folds refresh and stamp beside the KPIs', () => {
+test('mobile-workspaces: analysis card keeps refresh in its header and the basis note under the KPIs', () => {
   const reports = read(REPORTS);
   // 새로고침 stays beside the 결과 분석 h3 inside the rail's analysis box —
   // a secondary slot action, never a new stacked 44px body row. 2026-11-15:
@@ -113,17 +113,25 @@ test('mobile-workspaces: analysis header folds refresh and stamp beside the KPIs
   assert.match(reports, /id="reports-analysis" data-workspace-section="reports-analysis"/u, 'analysis section stays');
   // 2026-11-10: 동일한 새로고침 버튼의 접근 이름을 화면에 맞게 구체화했다(시각 변화 없음).
   assert.match(reports, /<ConsoleRefreshButton label="결과 분석 새로고침"/u, 'refresh action stays');
-  // The frozen basis stamp moves into the description next to the header
-  // instead of stacking its own row above the KPIs; the explanation persists.
-  assert.match(reports, /누적 입장은 한 번 이상 입장한 참가자 기준/u, 'explanation persists');
-  assert.match(reports, /조회 기준 시각/u, 'stamp phrase persists');
-  assert.match(reports, /styles\.stamp/u, 'stamp rides the compact header style');
+  // 2026-12-01: the 조회 기준 시각 stamp and the explanation sit in the folded 집계 기준 note, but the
+  // cancellation-review caveat is not hidden there: a short line under the KPIs shows it outside the fold,
+  // only while cancellationReview > 0.
+  const analysis = reports.slice(reports.indexOf('id="reports-analysis"'), reports.indexOf('<details className={styles.analysisDetails}>'));
+  const fold = analysis.slice(analysis.indexOf('<details className={styles.analysisNote}>'), analysis.indexOf('</details>'));
+  assert.match(fold, /<summary>집계 기준<\/summary>/u, 'basis fold stays');
+  assert.match(fold, /누적 입장은 한 번 이상 입장한 참가자 기준/u, 'explanation persists inside the fold');
+  assert.match(fold, /조회 기준 시각/u, 'stamp phrase persists inside the fold');
+  assert.match(fold, /styles\.stamp/u, 'stamp keeps the compact style');
+  assert.doesNotMatch(fold, /취소 기록 확인 필요 인원 포함/u, 'the caveat is not folded away');
+  const outside = analysis.replace(fold, '');
+  assert.match(outside, /\{attendanceAvailable && state\.metrics\.cancellationReview > 0 \? <p className=\{styles\.stamp\} data-cancellation-basis>신청 상태 기준 · 취소 기록 확인 필요 인원 포함<\/p> : null\}/u, 'caveat line is outside the fold and only appears when cancellationReview > 0');
+  assert.ok(outside.indexOf('data-cancellation-basis') > outside.indexOf('metricGrid'), 'caveat line sits under the KPIs, inside the analysis card');
   assert.doesNotMatch(reports, /<p className=\{styles\.help\}>조회 기준 시각/u, 'stamp no longer stacks a body row');
   // The redesign moves the create action from a separate toolbar into the
   // report-list header. It remains a real, permission-gated action; the
   // toolbar's former DOM placement was a presentation-only contract.
   const reportList = reports.slice(reports.indexOf('headingId="reports-list"'), reports.indexOf('</ConsoleSection>', reports.indexOf('headingId="reports-list"')));
-  assert.match(reportList, /action=\{\(/u, 'create lives in the report section header');
+  assert.match(reportList, /className=\{styles\.listBar\}/u, 'create lives in the one slim row at the top of the report tab');
   assert.match(reportList, /disabled=\{writeLocked \|\| !reportSourcesAvailable\}/u, 'create respects permission, archive lock, and source availability');
   assert.match(reportList, /onClick=\{openReportCreate\}/u, 'create opens the existing protected form');
   assert.match(reportList, />\s*보고서 만들기\s*</u, 'create action stays obvious');

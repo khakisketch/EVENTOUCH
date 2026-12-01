@@ -11,8 +11,6 @@ import { buildStaffAssignHandoffHref, sortTeamEventsForAssign, teamEventOptionLa
 import { loginHrefForLocation } from "../../auth-redirect";
 import ConsoleConfirm from "../console-ui/ConsoleConfirm";
 import { ChevronRightIcon, CopyIcon, PlusIcon } from "../console-ui/ConsoleIcons";
-import ConsoleAvatar from "../console-ui/ConsoleAvatar";
-import type { ConsoleAvatarTone } from "../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../console-ui/ConsoleEmptyState";
 import CountTabs from "../console-ui/CountTabs";
 import StatusPill from "../console-ui/StatusPill";
@@ -193,7 +191,6 @@ const ROLE_NOTES: Record<string, string> = {
 
 // Role colours are the shared console pairs: owner ink, member blue, staff green.
 const ROLE_PILL_TONE: Record<string, StatusPillTone> = { AGENCY: "ink", MANAGER: "info", STAFF: "ok" };
-const ROLE_AVATAR_TONE: Record<string, ConsoleAvatarTone> = { AGENCY: "neutral", MANAGER: "info", STAFF: "ok" };
 
 // The count tabs above the member list also narrow it (local only, no API).
 type PeopleFilter = "all" | "AGENCY" | "MANAGER" | "STAFF" | "invites" | "inactive";
@@ -511,6 +508,18 @@ export default function TeamWorkspace() {
       : peopleFilter === "invites" ? false
         : peopleFilter === "inactive" ? !account.active
           : account.role === peopleFilter);
+  // Roles with nobody in them are not filters: only 전체 is always there, and the chosen one never disappears under the pointer.
+  const peopleTabItems = [
+    { key: "all", label: "전체", count: state.accounts.length, srLabel: `전체 구성원 · ${state.accounts.length}명` },
+    ...(["AGENCY", "MANAGER", "STAFF"] as const).map((role) => {
+      const count = state.accounts.filter((account) => account.role === role).length;
+      return { key: role, label: roleLabel(role), count, srLabel: `${roleLabel(role)} · ${count}명` };
+    }),
+    ...(state.isOwner ? [{ key: "invites", label: "대기 중인 초대", count: state.invitations.length, tone: state.invitations.length > 0 ? "wait" as const : "default" as const, srLabel: `대기 중인 초대 · ${state.invitations.length}건` }] : []),
+    { key: "inactive", label: "사용 중지", count: inactiveCount, srLabel: `사용 중지 · ${inactiveCount}명` },
+  ].filter((item) => item.key === "all" || item.key === peopleFilter || item.count > 0);
+  // One role holding everyone, with nothing to narrow by, leaves a pill that only repeats 전체.
+  const showPeopleTabs = state.accounts.length > 0 && (peopleTabItems.length > 2 || (peopleTabItems.length === 2 && peopleTabItems[1].count !== state.accounts.length));
   const tabItems = [
     { id: "team-members", label: "구성원" },
     ...(state.isOwner ? [{ id: "team-event-permissions", label: "행사별 권한" }] : []),
@@ -603,21 +612,13 @@ export default function TeamWorkspace() {
       <div className={teamStyles.teamFieldsContent}>
       <div className={teamStyles.memberLayout} data-open={memberRow && state.canManageTeam ? "" : undefined}>
       <ConsoleSection headingId="team-members" title="구성원" surface="plain" width="full" className={teamStyles.hiddenHead}>
-        {state.accounts.length ? (
+        {showPeopleTabs ? (
           <CountTabs
             className={teamStyles.peopleTabs}
             ariaLabel="구성원 보기"
             value={peopleFilter}
             onChange={(key) => setPeopleFilter(key as PeopleFilter)}
-            items={[
-              { key: "all", label: "전체", count: state.accounts.length, srLabel: `전체 구성원 · ${state.accounts.length}명` },
-              ...(["AGENCY", "MANAGER", "STAFF"] as const).map((role) => {
-                const count = state.accounts.filter((account) => account.role === role).length;
-                return { key: role, label: roleLabel(role), count, srLabel: `${roleLabel(role)} · ${count}명` };
-              }),
-              ...(state.isOwner ? [{ key: "invites", label: "대기 중인 초대", count: state.invitations.length, tone: state.invitations.length > 0 ? "wait" as const : "default" as const, srLabel: `대기 중인 초대 · ${state.invitations.length}건` }] : []),
-              { key: "inactive", label: "사용 중지", count: inactiveCount, srLabel: `사용 중지 · ${inactiveCount}명` },
-            ]}
+            items={peopleTabItems}
           />
         ) : null}
         {showInvites && state.invitations.length ? (
@@ -633,12 +634,11 @@ export default function TeamWorkspace() {
                 const expiry = invitation.expiresAt ? formatInviteExpiry(invitation.expiresAt) : "";
                 return (
                   <li className={teamStyles.personRow} key={invitation.id}>
-                    <ConsoleAvatar name={invitation.name} size="lg" tone="wait" />
                     <div className={teamStyles.personMain}>
                       <h3 className={teamStyles.personName}>
                         <button type="button" id={`invite-open-${invitation.id}`} className={teamStyles.rowOpen} onClick={() => setInviteViewId(invitation.id)}>{invitation.name}</button>
                       </h3>
-                      <p className={teamStyles.personContact}><SafeContact value={invitation.email} /></p>
+                      <p className={teamStyles.personContact} title={invitation.email}><SafeContact value={invitation.email} /></p>
                     </div>
                     <p className={teamStyles.personRole}>
                       <StatusPill tone={ROLE_PILL_TONE[invitation.role] ?? "neutral"} size="sm">{roleLabel(invitation.role)}</StatusPill>
@@ -679,7 +679,6 @@ export default function TeamWorkspace() {
                 : 0;
               return (
                 <li className={teamStyles.personRow} key={account.id}>
-                  <ConsoleAvatar name={account.name} size="lg" tone={account.active ? ROLE_AVATAR_TONE[account.role] ?? "neutral" : "neutral"} />
                   <div className={teamStyles.personMain}>
                     <h3 className={teamStyles.personName}>
                       {/* The name button's ::after covers the row, so the whole row is
@@ -694,7 +693,7 @@ export default function TeamWorkspace() {
                       ) : account.name}
                       {isSelf ? <small className={teamStyles.selfMark}>나</small> : null}
                     </h3>
-                    <p className={teamStyles.personContact}><SafeContact value={account.email} /></p>
+                    <p className={teamStyles.personContact} title={account.email}><SafeContact value={account.email} /></p>
                   </div>
                   <p className={teamStyles.personRole} data-role={account.role}>
                     <StatusPill tone={ROLE_PILL_TONE[account.role] ?? "neutral"} size="sm">{roleLabel(account.role)}</StatusPill>
@@ -1237,7 +1236,7 @@ function EventPermissionEditor({
                       {/* The name button's ::after covers the row: the whole row opens the drawer. */}
                       <button type="button" className={teamStyles.rowOpen} disabled={frozen} onClick={() => openEditor(account.id)}>{account.name}</button>
                     </h3>
-                    <p className={teamStyles.personContact}><SafeContact value={account.email} /></p>
+                    <p className={teamStyles.personContact} title={account.email}><SafeContact value={account.email} /></p>
                   </div>
                   <div className={teamStyles.gauge}>
                     <p className={teamStyles.gaugeTop}>

@@ -171,66 +171,59 @@ async function main() {
 
       await page.getByRole('tab', { name: '구성원' }).click(); // back to the member list for the contact checks
       await page.locator('#team-members').waitFor({ timeout: UI_TIMEOUT });
-      // --- Team: contact wrap invariants via per-character line rects. ---
-      // Owner plus the long-hash probe must wrap only at safe points with
-      // @domain on one line; the overlong-domain probe must never overflow.
-      async function wrapReport(needle) {
+      // --- Team: contact one-line invariants (team.module.css .personContact). ---
+      // Reopened 2026-12-01: a member contact is ONE line that ends in an ellipsis
+      // when it is too long; the full address is the title. Every character shares
+      // one line top, and the visible box never adds horizontal page scroll.
+      async function contactReport(needle) {
         return page.evaluate((target) => {
           const el = [...document.querySelectorAll('[class*=personContact]')]
             .find((node) => node.textContent.includes(target));
           if (!el) return { found: false };
-          const containerWidth = el.getBoundingClientRect().width;
-          const flat = [];
+          const style = getComputedStyle(el);
           const range = document.createRange();
           const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          const tops = new Set();
           let node = walker.nextNode();
           while (node) {
             for (let offset = 0; offset < node.length; offset += 1) {
               range.setStart(node, offset);
               range.setEnd(node, offset + 1);
               const rect = range.getClientRects()[0];
-              flat.push({ ch: node.data[offset], top: rect ? Math.round(rect.top) : null });
+              if (rect) tops.add(Math.round(rect.top));
             }
             node = walker.nextNode();
           }
-          const lines = [];
-          for (const item of flat) {
-            const last = lines[lines.length - 1];
-            if (!last || last.top !== item.top) lines.push({ top: item.top, chars: '' });
-            lines[lines.length - 1].chars += item.ch;
-          }
-          // A normal address may wrap AFTER a local-part delimiter or BEFORE
-          // its atomic @domain. Do not mistake the latter for a mid-token
-          // split, and do not use estimated character widths as an escape.
-          const violations = lines.slice(0, -1).filter((line, index) =>
-            !/[-_]$/.test(line.chars) && !lines[index + 1].chars.startsWith('@')
-          ).map((line) => line.chars);
-          const full = flat.map((item) => item.ch).join('');
-          const domainStart = full.lastIndexOf('@');
-          const domainTops = new Set(flat.slice(domainStart < 0 ? 0 : domainStart).map((item) => item.top));
+          const box = el.getBoundingClientRect();
           return {
             found: true,
-            containerWidth,
-            lines: lines.map((line) => line.chars),
-            violations,
-            domainAtomic: domainStart >= 0 ? domainTops.size === 1 : null,
-            overflow: el.scrollWidth > el.clientWidth + 1,
+            lineCount: tops.size,
+            whiteSpace: style.whiteSpace,
+            textOverflow: style.textOverflow,
+            overflowX: style.overflowX,
+            title: el.getAttribute('title'),
+            text: el.textContent,
+            clipped: el.scrollWidth > el.clientWidth + 1,
+            boxRight: Math.round(box.right),
+            viewportWidth: innerWidth,
+            pageScrollWidth: document.documentElement.scrollWidth,
           };
         }, needle);
       }
-      for (const needle of [`audit-owner-${f.suffix}`, '9a0884f0d5e342bba250f44b7388f69a']) {
-        const wrap = await wrapReport(needle);
-        assert.ok(wrap.found, `${needle}: contact row present for wrap measurement`);
-        assert.deepEqual(wrap.violations, [], `${needle}: wraps only at safe points: ${JSON.stringify(wrap.lines)}`);
-        assert.equal(wrap.domainAtomic, true, `${needle}: @domain stays on one line`);
-        contactWraps.push({ width, ...wrap });
+      for (const needle of [`audit-owner-${f.suffix}`, '9a0884f0d5e342bba250f44b7388f69a', 'extraordinarily-long-subdomain']) {
+        const report = await contactReport(needle);
+        assert.ok(report.found, `${needle}: contact row present for the one-line check`);
+        assert.equal(report.lineCount, 1, `${needle}: contact stays on one line`);
+        assert.equal(report.whiteSpace, 'nowrap', `${needle}: contact never wraps`);
+        assert.equal(report.textOverflow, 'ellipsis', `${needle}: a long contact ends in an ellipsis`);
+        assert.equal(report.overflowX, 'hidden', `${needle}: the overflowing tail is clipped, not spilled`);
+        assert.equal(report.title, report.text, `${needle}: title holds the full address`);
+        assert.ok(report.boxRight <= report.viewportWidth, `${needle}: contact box stays inside the viewport`);
+        assert.ok(report.pageScrollWidth <= report.viewportWidth, `${needle}: no horizontal page scroll`);
+        if (needle === 'extraordinarily-long-subdomain') assert.equal(report.clipped, true, 'overlong domain is cut by the ellipsis instead of wrapping');
+        contactWraps.push({ width, needle, ...report });
         counts.wraps += 1;
       }
-      const domainWrap = await wrapReport('extraordinarily-long-subdomain');
-      assert.ok(domainWrap.found, 'overlong-domain contact row present');
-      assert.equal(domainWrap.overflow, false, 'overlong domain wraps without overflowing');
-      contactWraps.push({ width, overlongDomain: true, ...domainWrap });
-      counts.wraps += 1;
 
       // --- Photos: empty on first sight, then a real synthetic PNG persists. ---
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/photos`, { waitUntil: 'networkidle' });

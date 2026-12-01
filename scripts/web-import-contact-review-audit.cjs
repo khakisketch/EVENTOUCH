@@ -125,7 +125,7 @@ async function main() {
     await roster.setViewportSize({ width: 390, height: 850 });
     await roster.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     // Reopened 2026-11-21 (owner: 시안 A, 모바일): 휴대폰 폭에서는 명단 가져오기가 도구 줄의 ⋯ 메뉴 안에 접힌다.
-    const utilities = roster.locator('summary[aria-label="내보내기·가져오기"]');
+    const utilities = roster.locator('summary[aria-label="새로고침·내보내기·가져오기"]');
     await utilities.waitFor();
     const utilityBox = await utilities.boundingBox();
     assert.ok(utilityBox.width >= 44 && utilityBox.height >= 44, 'phone ⋯ menu keeps a 44px target');

@@ -1,7 +1,7 @@
 'use strict';
 
 // Reopened 2026-12-01 (owner: 단계 상태 줄이 메뉴가 되는 것도 괜찮다): the stage pill and the intake state of the
-// overview header (and the intake state of the roster header) are small menus. The menus carry no command: their
+// overview header are small menus (the roster header dropped its copy 2026-12-01). The menus carry no command: their
 // items are links into 행사 설정, which still runs the confirmed transition, the guarded close and the form publish
 // (receipts, conflicts and recovery did not move). Source-contract test only.
 const { test } = require('node:test');
@@ -100,11 +100,9 @@ test('the overview header carries both menus, D-day stays text, and the live ove
   assert.doesNotMatch(overview, /function stageTone/u, 'the pill colour lives with the stage menu');
 });
 
-test('the roster header shows the same intake menu, gated by the publish permission', () => {
-  assert.match(roster, /import \{ IntakeMenu \} from "\.\.\/\.\.\/\.\.\/console-ui\/StageIntakeMenus";/u);
-  assert.match(roster, /badges=\{<IntakeMenu stage=\{stageKey\} base=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}`\} registrationOpen=\{state\.registrationOpen\}/u);
-  assert.match(roster, /canChange=\{canWriteEvent\(capabilities, "form\.publish"\)\}/u);
-  assert.match(roster, /canChangeStage=\{canWriteEvent\(capabilities, "event\.stage"\)\}/u, 'the stage shortcut in the intake menu needs the settings grant');
+test('the roster header no longer carries the intake menu (reopened 2026-12-01: the state pill lives on the overview)', () => {
+  assert.doesNotMatch(roster, /IntakeMenu|StageIntakeMenus/u);
+  assert.doesNotMatch(roster, /badges=/u, 'no header badges, so the rail-named header collapses');
   assert.match(roster, /publishedVersion: Number\(workspace\.publishedVersion\) \|\| 0,/u);
 });
 

@@ -26,14 +26,13 @@ import {
   type ConsoleEventMeta,
 } from "../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
-import { IntakeMenu } from "../../../console-ui/StageIntakeMenus";
 import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
 import NameTagPrint, { type NameTagIdentity } from "../../../../ui/NameTagPrint";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleChoiceGroup from "../../../console-ui/ConsoleChoiceGroup";
 import uiStyles from "../../../console-ui/console-ui.module.css";
-import { CheckIcon, ChevronRightIcon, CopyIcon, DownloadIcon, FilterIcon, MessageIcon, MoreIcon, PlusIcon, SearchIcon, UploadIcon, UsersIcon, XIcon } from "../../../console-ui/ConsoleIcons";
+import { CheckIcon, ChevronRightIcon, CopyIcon, DownloadIcon, FilterIcon, MessageIcon, MoreIcon, PlusIcon, RefreshIcon, SearchIcon, UploadIcon, UsersIcon, XIcon } from "../../../console-ui/ConsoleIcons";
 import { UNCONFIRMED_WRITE_CLOSE_MESSAGE, useConsoleDraftGuard } from "../../../console-draft-guard";
 import { buildApprovedMessageHandoffHref } from "../../../console-handoff";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
@@ -2150,8 +2149,6 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
       eventId={eventId}
       eventName={state.eventName}
       meta={formatConsoleEventMeta(state.eventMeta)}
-      badges={<IntakeMenu stage={stageKey} base={`/console/events/${encodeURIComponent(eventId)}`} registrationOpen={state.registrationOpen}
-        publishedVersion={state.publishedVersion} canChange={canWriteEvent(capabilities, "form.publish")} canChangeStage={canWriteEvent(capabilities, "event.stage")} />}
       className={styles.workbenchPage}
       toolbar={
         <div className={styles.workbenchControls}>
@@ -2236,8 +2233,11 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           }
           actions={
             <span data-toolbar-inline className={styles.utilityPair}>
+              <span className={styles.refreshSlot}>
+                <ConsoleRefreshButton label="새로고침" hint={fetchedAt ? `마지막 조회 ${formatClock(fetchedAt)}` : undefined} busy={refreshing} onRefresh={refreshQuietly} />
+              </span>
               <details className={styles.rosterUtilities} ref={rosterUtilitiesRef}>
-                <summary aria-label="내보내기·가져오기"><span className={styles.summaryDesktop}><DownloadIcon /><span className={styles.longAction}>내보내기</span><span className={styles.shortAction} aria-hidden="true">내보내기</span></span><span className={styles.summaryMore} aria-hidden="true"><MoreIcon /></span></summary>
+                <summary aria-label="새로고침·내보내기·가져오기"><span className={styles.summaryDesktop}><DownloadIcon /><span className={styles.longAction}>내보내기</span><span className={styles.shortAction} aria-hidden="true">내보내기</span></span><span className={styles.summaryMore} aria-hidden="true"><MoreIcon /></span></summary>
                 <div className={styles.utilityMenu}>
               <ProductButton type="button" variant="ghost" aria-label={`엑셀 내보내기 · 검색·필터 결과 ${visiblePeople.length}명`} aria-describedby={state.exportIssue ? "roster-export-unavailable" : undefined} title={`검색·필터 결과 ${visiblePeople.length}명을 현재 정렬 순서로 내보냅니다.`} disabled={exporting || rosterUnavailable || Boolean(state.exportIssue)} onClick={() => void exportXlsx()} icon={<DownloadIcon />}>
 
@@ -2247,6 +2247,8 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
 
                 CSV 내보내기
               </ProductButton>
+              {/* Phones fold 새로고침 into this menu too (the toolbar icon is hidden there). */}
+              <ProductButton type="button" variant="ghost" className={styles.menuRefresh} disabled={refreshing} onClick={() => { if (rosterUtilitiesRef.current) rosterUtilitiesRef.current.open = false; void refreshQuietly(); }} icon={<RefreshIcon />}>새로고침</ProductButton>
               {/* Phones fold 명단 가져오기 into this menu (시안 A, 2026-11-21); the toolbar copy below is hidden there. */}
               {canMutateStatus ? <ProductButton type="button" variant="ghost" className={styles.menuImport} onClick={() => { if (rosterUtilitiesRef.current) rosterUtilitiesRef.current.open = false; setImportOpen(true); }} icon={<UploadIcon />}>명단 가져오기</ProductButton> : null}
               </div>
@@ -2367,27 +2369,26 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           // An extra 출입 filter on top of a status keeps that status tab lit (the filter button shows the count).
           ?? rosterPresets.find((preset) => statusFilter === preset.status && preset.attendance === ""))?.key ?? null}
         onChange={(key) => { const preset = rosterPresets.find((item) => item.key === key); if (preset) applyRosterPreset(preset); }}
-        items={rosterPresets.map((preset) => ({ key: preset.key, label: preset.label, count: preset.count, tone: preset.key === "pending" ? "wait" : "default", srLabel: `${preset.label} · ${preset.count}명` }))}
+        items={rosterPresets.map((preset) => ({
+          key: preset.key,
+          label: preset.label,
+          // A zero is not shown (the name still says it), so the badge only appears when there is something to look at.
+          count: preset.key === "all" || preset.count > 0 ? preset.count : undefined,
+          tone: preset.key === "pending" ? "wait" : "default",
+          srLabel: `${preset.label} · ${preset.count}명${preset.key === "all" ? " (취소 포함)" : ""}`,
+          title: preset.key === "all" ? "취소된 신청을 포함한 전체" : undefined,
+        }))}
+        aside={
+          // The live region stays in the DOM so a result count that appears later is announced; only its text is conditional.
+          <span className="participant-count" role="status">
+            {statusFilter || groupFilter || attendanceFilter || ticketFilter || search
+              ? `${visiblePeople.length}명 / 전체 ${state.people.length}명(취소 포함)${refreshing ? " · 새로고침 중…" : ""}`
+              : refreshing ? "새로고침 중…" : ""}
+          </span>
+        }
       />
       {ticketFilter && visiblePeople.some((person) => person.ticketReview === "unknown") ? <ConsoleFeedback kind="warning">일부 티켓의 상태를 불러오지 못해 확인 목록에 함께 표시했습니다. 최신 서버 연결을 확인한 뒤 명단을 새로고침하세요.</ConsoleFeedback> : null}
       <div className={styles.rosterMeta}>
-      <p className="participant-count" role="status">
-        <span className={styles.metaLong}>
-        {statusFilter || groupFilter || attendanceFilter || ticketFilter || search
-          ? `${visiblePeople.length}명 / 전체 ${state.people.length}명(취소 포함)`
-          : `전체 ${state.people.length}명(취소 포함)`}
-        {fetchedAt ? ` · 조회 ${formatClock(fetchedAt)}` : ""}
-        {refreshing ? " · 새로고침 중…" : ""}
-        </span>
-        <span className={styles.metaShort} aria-hidden="true">
-          {statusFilter || groupFilter || attendanceFilter || ticketFilter || search
-            ? `${visiblePeople.length}명 / 전체 ${state.people.length}명(취소 포함)`
-            : `전체 ${state.people.length}명(취소 포함)`}
-          {fetchedAt && !refreshing ? ` · 조회 ${formatClock(fetchedAt)}` : ""}
-          {refreshing ? " · 갱신 중" : ""}
-        </span>
-      </p>
-      <ConsoleRefreshButton label="새로고침" busy={refreshing} onRefresh={refreshQuietly} />
       {canAssignGroup && visiblePeople.length > pagePeople.length ? (
         <details className={styles.mobileScope}>
           <summary>여러 명 선택</summary>
@@ -2400,8 +2401,8 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
       ) : canAssignGroup && visiblePeople.length ? (
         <ProductButton type="button" className={`button button-quiet ${styles.mobileScopeSingle}`} onClick={selectVisible} aria-describedby="roster-select-all-help">전체 {visiblePeople.length}명 선택</ProductButton>
       ) : null}
-      <span id="roster-select-all-help" className="sr-only">검색·필터에 맞는 전체를 선택합니다. 기존 선택은 유지됩니다.{visiblePeople.length > pagePeople.length ? " 다른 페이지의 결과도 포함됩니다." : ""}</span>
       </div>
+      <span id="roster-select-all-help" className="sr-only">검색·필터에 맞는 전체를 선택합니다. 기존 선택은 유지됩니다.{visiblePeople.length > pagePeople.length ? " 다른 페이지의 결과도 포함됩니다." : ""}</span>
       </div>
       {/* Reopened 2026-11-20: the scope suffix on 그룹 변경·메시지 작성·신청 취소 ("· 현재 필터 N명") is visible text, so it stays in
           the accessible name (WCAG 2.5.3 Label in Name; axe label-content-name-mismatch flagged it while it was aria-hidden). */}
@@ -2535,7 +2536,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
         <>
           <div className={styles.rosterWorkbench}>
           <div className={styles.rosterMain}>
-          <a className="skip-link" href="#roster-next-page" data-skip-to="roster-next-page" onClick={focusRosterPagination}>명단 페이지 이동으로 건너뛰기</a>
+          {totalPages > 1 ? <a className="skip-link" href="#roster-next-page" data-skip-to="roster-next-page" onClick={focusRosterPagination}>명단 페이지 이동으로 건너뛰기</a> : null}
           <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="참가자 명단 표">
           <table className={styles.rosterTable}>
             <caption className="sr-only">참가자 목록. 연락처는 마스킹되며, 이름 정렬과 이 페이지 선택을 사용할 수 있습니다.</caption>
@@ -2857,6 +2858,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
             </ConsoleDialog>
           ) : null}
           </div>
+          {totalPages > 1 ? (
           <nav aria-label="참가자 목록 페이지" className={styles.paginationBar}>
               <span role="status" id="roster-page-position" className={styles.paginationPosition}>
                 {pageStart}–{pageEnd} / {visiblePeople.length}명 · {safePage} / {totalPages} 페이지
@@ -2893,6 +2895,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                 </ProductButton>
               </span>
             </nav>
+          ) : null}
         </>
       ) : state.people.length ? (
         <ConsoleEmptyState

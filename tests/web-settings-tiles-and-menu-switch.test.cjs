@@ -62,5 +62,5 @@ test('the rail popover follows its card on outside scroll, closes once the card 
 
 test('the roster ⋯ menu trigger is named for everything in it', () => {
   const roster = fs.readFileSync(path.join(app, 'console', 'events', '[id]', 'participants', 'ParticipantList.tsx'), 'utf8');
-  assert.match(roster, /<summary aria-label="내보내기·가져오기">/);
+  assert.match(roster, /<summary aria-label="새로고침·내보내기·가져오기">/);
 });

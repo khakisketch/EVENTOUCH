@@ -79,7 +79,9 @@ test('Reopened 2026-11-19: attendance shows a ring and number tiles only from ve
   assert.match(workspace, /<RateRing value=\{savedKpi\.rate\}/u);
   assert.match(css, /^\.kpiRow \{/mu);
   assert.match(css, /^\.scoreSegments \{/mu);
-  assert.match(workspace, /<StepBar position=\{closeStatus\.position\} \/>/u);
+  // Reopened 2026-12-01: the 보고서 tab keeps a text-only close status (the 7-step bar lives in 행사 마감).
+  assert.doesNotMatch(workspace, /<StepBar position=\{closeStatus\.position\} \/>/u);
+  assert.match(closeFlow, /<StepBar position=\{stepNumber\} \/>/u);
 });
 
 test('report-vs-current attendance renders as a dumbbell, with the exact numbers still in a disclosed table', () => {

@@ -46,7 +46,7 @@
 
 .peopleTabs { margin: 0 0 var(--s3); }
 
-/* People are a flat list: avatar, name and contact, role, state, arrow.
+/* People are a flat list: name and contact, role, state, arrow.
    A row holds no buttons; the name button's ::after covers it, so the whole
    row is one entry into the drawer. Hairlines divide, no card. */
 .peopleList {
@@ -71,7 +71,7 @@
   border-bottom: 1px solid var(--line);
 }
 .personRow {
-  grid-template-columns: 48px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr) var(--s5);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 200px) minmax(0, 120px) var(--s5);
 }
 .permRow {
   grid-template-columns: minmax(0, 1fr) minmax(0, 300px) var(--s5);
@@ -136,6 +136,19 @@
   font-size: var(--text-sm);
   word-break: keep-all;
   overflow-wrap: break-word;
+  /* One line: a long address ends in an ellipsis (the full address is the title). */
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* <wbr> would still allow a break inside the one-line address; the drawer headers keep their safe wrapping. */
+.personContact wbr { display: none; }
+/* In a one-line row the domain is plain inline text, so the ellipsis can cut it anywhere; the atomic box above stays for the drawer headers. */
+.personContact .contactDomain {
+  display: inline;
+  width: auto;
+  max-width: none;
 }
 
 .personRole {
@@ -405,17 +418,16 @@
   .tabsHost :global([role="tab"]) { padding: 0 var(--s3); }
 
   .personRow {
-    grid-template-columns: 48px minmax(0, 1fr) var(--s5);
+    grid-template-columns: minmax(0, 1fr) var(--s5);
     grid-template-rows: auto auto auto;
     column-gap: var(--s3);
     row-gap: 2px;
     padding: var(--s3) 0;
   }
-  .personRow > :first-child { grid-row: 1 / span 3; align-self: start; }
-  .personRow > .personMain { grid-column: 2; grid-row: 1; }
-  .personRow > .personRole { grid-column: 2; grid-row: 2; font-size: var(--text-sm); }
-  .personRow > .personState { grid-column: 2; grid-row: 3; }
-  .personRow > .rowArrow { grid-column: 3; grid-row: 1 / span 3; }
+  .personRow > .personMain { grid-column: 1; grid-row: 1; }
+  .personRow > .personRole { grid-column: 1; grid-row: 2; font-size: var(--text-sm); }
+  .personRow > .personState { grid-column: 1; grid-row: 3; }
+  .personRow > .rowArrow { grid-column: 2; grid-row: 1 / span 3; }
 
   .permRow {
     grid-template-columns: minmax(0, 1fr) var(--s5);

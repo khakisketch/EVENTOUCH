@@ -230,6 +230,12 @@ export default function ClientsList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadTick]);
 
+  // The search field only exists while there are clients; an emptied directory must not keep a stale query that would hide the next client added.
+  const loadedClientCount = state.kind === "ready" ? state.clients.length : null;
+  useEffect(() => {
+    if (loadedClientCount === 0) setClientQuery("");
+  }, [loadedClientCount]);
+
   async function saveClient(event: React.FormEvent) {
     event.preventDefault();
     if (!draft || saving || checkingClient || clientWriteRef.current || otherClientReceipt || pendingAttachmentRef.current) return;
@@ -558,7 +564,7 @@ export default function ClientsList() {
       pageId="clients"
       toolbar={
         <ConsoleToolbar
-          filters={
+          filters={state.clients.length ? (
             <label className={styles.searchField}>
               <span className="sr-only" id="client-search-label">고객사 검색</span>
               <span className={styles.searchGlyph} aria-hidden="true"><SearchIcon /></span>
@@ -570,7 +576,7 @@ export default function ClientsList() {
                 onChange={(event) => setClientQuery(event.target.value)}
               />
             </label>
-          }
+          ) : undefined}
           actions={
             state.canManage ? (
               <ProductButton type="button" className="button button-primary" disabled={writeLocked} onClick={() => openDraft({ ...EMPTY_DRAFT })} icon={<PlusIcon />}>

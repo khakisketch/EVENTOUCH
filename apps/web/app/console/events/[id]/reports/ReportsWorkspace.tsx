@@ -27,7 +27,7 @@ import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import ui from "../../../console-ui/console-ui.module.css";
 import styles from "./reports.module.css";
 import EventCloseFlow from "./EventCloseFlow";
-import { RateRing, StepBar, inkTone } from "./ReportVisuals";
+import { RateRing, inkTone } from "./ReportVisuals";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { attendanceNeedsReview } from "../../../../../lib/attendance-state.cjs";
@@ -1301,6 +1301,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     if (!whole(total) || !whole(checked) || !whole(inside) || typeof rate !== "number" || !Number.isSafeInteger(rate) || rate < 0 || rate > 100) return null;
     return { total, checked, inside, rate };
   })();
+  // Nobody has entered yet: the analysis card keeps its values but drops the oversized empty ring and tiles.
+  const noEntryYet = attendanceAvailable && state.metrics.checked === 0 && state.metrics.inside === 0 && state.metrics.rate === 0;
   const boothCapacityRows = state.booths.filter((booth) => Number.isSafeInteger(booth.capacity) && booth.capacity > 0);
 
   // The deliverable owns its creation: the 만들기 control lives in the
@@ -1322,15 +1324,12 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       eventId={eventId}
       eventName={state.eventName}
       meta={state.eventMeta}
-      headerActions={<ProductLink variant="ghost" id="reports-open-analysis" href={`/console/events/${encodeURIComponent(eventId)}/analysis`}>기간 분석</ProductLink>}
+      /* 2026-11-15 redesign: 결과 분석·보고서 내용 are no longer their
+         own tab — both render inside the always-visible 보고서 panel
+         (desk + rail), so the shared nav keeps only the two real
+         destinations. A selected report still gets its own address via
+         reportFragment/the #report-<id> hash handled below. */
       sectionNav={
-        <div className={styles.navIndex}>
-          <p className={styles.navIndexLabel} aria-hidden="true">보고서 작업</p>
-          {/* 2026-11-15 redesign: 결과 분석·보고서 내용 are no longer their
-              own tab — both render inside the always-visible 보고서 panel
-              (desk + rail), so the shared nav keeps only the two real
-              destinations. A selected report still gets its own address via
-              reportFragment/the #report-<id> hash handled below. */}
           <ConsoleSectionNav mode="tabs" initialId="reports-list"
             label="결과 보고서 구역"
             onNavigate={(id) => {
@@ -1343,7 +1342,6 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
               { id: "reports-list", label: "보고서", fragment: detail ? reportFragment(detail.id) : "reports-list" },
             ]}
           />
-        </div>
       }
       feedback={
         <>
@@ -1384,34 +1382,34 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       <ConsoleSection
         headingId="reports-list"
         title="보고서"
-        description="생성 시점 고정 · 파일 전달 후 공유 완료 기록"
-        action={(
-          <div className={ui.recordActions}>
-          {!reportSourcesAvailable ? <ConsoleRefreshButton label="보고서 자료 다시 확인" busy={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} /> : null}
-          <ProductButton type="button" icon={<PlusIcon />} variant={state.reports.length ? "secondary" : "primary"} disabled={writeLocked || !reportSourcesAvailable}
-            onClick={openReportCreate}>
-            보고서 만들기
-          </ProductButton>
-          </div>
-        )}
+        className={styles.reportsSection}
       >
+        {/* The tab already says 보고서: the section title is for assistive tech only. One slim row holds the close
+            status (only while the close is unfinished) and the create action; the creation rule is its tooltip. */}
+        <div className={styles.listBar}>
+          {closeStatus && !closeStatus.done ? (
+            <div className={styles.statusLine}>
+              <span className={styles.statusDot} aria-hidden="true" />
+              <strong>마감 {closeStatus.position}/7 · {closeStatus.label}</strong>
+              <ProductLink variant="ghost" href={eventCloseHref(eventId, closeReportId)} onNavigate={() => requestConsoleTask("event-close", true)}>
+                마감 단계 보기
+              </ProductLink>
+            </div>
+          ) : null}
+          <div className={`${ui.recordActions} ${styles.listBarAction}`}>
+            {!reportSourcesAvailable ? <ConsoleRefreshButton label="보고서 자료 다시 확인" busy={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} /> : null}
+            <ProductButton type="button" icon={<PlusIcon />} variant={state.reports.length ? "secondary" : "primary"} disabled={writeLocked || !reportSourcesAvailable}
+              title="생성 시점의 집계로 고정됩니다. 파일을 전달한 뒤 공유 완료로 기록하세요."
+              onClick={openReportCreate}>
+              보고서 만들기
+            </ProductButton>
+          </div>
+        </div>
         {!reportSourcesAvailable ? <ConsoleFeedback kind="warning">{missingSourceText} 자료를 확인할 수 없어 현재 집계로 보고서를 만들 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요. 기존 보고서는 확인할 수 있습니다.</ConsoleFeedback> : null}
         {/* 2026-11-15 redesign: the saved-report list is an ink-underline
             switcher (title + status dot/text), not a row list — picking a
             report and reading its content/analysis is now one always-visible
             view instead of three separately-reached sections. */}
-        {closeStatus ? (
-          <div className={styles.statusLine}>
-            <span className={styles.statusDot} aria-hidden="true" />
-            <strong>마감 {closeStatus.position}/7 · {closeStatus.label}</strong>
-            <StepBar position={closeStatus.position} />
-            {closeStatus.done ? null : (
-              <ProductLink variant="ghost" href={eventCloseHref(eventId, closeReportId)} onNavigate={() => requestConsoleTask("event-close", true)}>
-                마감 단계 보기 <ArrowRightIcon />
-              </ProductLink>
-            )}
-          </div>
-        ) : null}
         {state.reports.length ? (
           <div className={styles.switchbar} role="tablist" aria-label="보고서 선택" onKeyDown={onReportTabKeyDown}>
             {state.reports.map((report) => (
@@ -1878,17 +1876,19 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             <div className={styles.analysisBox} id="reports-analysis" data-workspace-section="reports-analysis" aria-label="결과 분석 (조회 기준)">
               <div className={styles.analysisBoxHead}>
                 <h3 className={styles.analysisBoxTitle}>결과 분석</h3>
-                <ConsoleRefreshButton label="결과 분석 새로고침" busy={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} />
+                <span className={styles.analysisBoxTools}>
+                  <ProductLink variant="ghost" id="reports-open-analysis" href={`/console/events/${encodeURIComponent(eventId)}/analysis`}>기간 분석</ProductLink>
+                  <ConsoleRefreshButton label="결과 분석 새로고침" busy={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} />
+                </span>
               </div>
-              <p className={styles.stamp}>{state.metrics.cancellationReview > 0 ? "신청 상태 기준 · 취소 기록 확인 필요 인원 포함" : "취소 제외 등록 기준"} · 조회 기준 시각 {loadedAt ? capturedLabel(loadedAt) : "확인 중"}</p>
               {attendanceAvailable && !reportSourcesAvailable ? <ConsoleFeedback kind="warning">{missingSourceText} 자료를 확인할 수 없습니다. 다른 집계는 확인 가능한 자료를 표시합니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
               <div className={styles.analysisSubheads}>
               {/* Headline first: the outcome rate leads at double width, the
                   supporting counts follow. Same five values, same labels, only
                   reading order and proportion change. */}
-              {attendanceAvailable ? <div className={styles.metricGrid}>
+              {attendanceAvailable ? <div className={styles.metricGrid} data-quiet={noEntryYet || undefined}>
                 <div className={`${styles.metricCard} ${styles.metricLead}`}>
-                  <RateRing value={state.metrics.rate} size={76} />
+                  <RateRing value={state.metrics.rate} size={noEntryYet ? 48 : 76} />
                   <div className={styles.leadText}>
                     <strong>{state.metrics.rate}<span aria-hidden="true">%</span></strong><span>누적 입장률</span>
                   </div>
@@ -1900,6 +1900,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                   {state.metrics.pending > 0 ? <StatCard tone="wait" label="승인 대기" value={state.metrics.pending} unit="명" /> : null}
                 </StatRow>
               </div> : <ConsoleFeedback kind="warning">참가·입장 자료를 확인할 수 없어 집계를 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback>}
+              {attendanceAvailable && state.metrics.cancellationReview > 0 ? <p className={styles.stamp} data-cancellation-basis>신청 상태 기준 · 취소 기록 확인 필요 인원 포함</p> : null}
               {attendanceAvailable && state.metrics.attendanceReview > 0 ? (
                 <ConsoleFeedback kind="warning">
                   일부 출입 기록이 명확하지 않아 입장 수와 입장률이 실제와 다를 수 있습니다.{" "}
@@ -1911,6 +1912,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
               ) : null}
               <details className={styles.analysisNote}>
                 <summary>집계 기준</summary>
+                <p className={styles.stamp}>{state.metrics.cancellationReview > 0 ? "신청 상태 기준" : "취소 제외 등록 기준"} · 조회 기준 시각 {loadedAt ? capturedLabel(loadedAt) : "확인 중"}</p>
                 <p>누적 입장은 한 번 이상 입장한 참가자 기준이며 재입장을 중복 집계하지 않습니다. 신청 상태가 취소인 신청은 제외합니다.{state.metrics.cancellationReview > 0 ? " 신청 상태와 취소 기록이 다른 사람은 확인 전까지 신청 상태 기준 집계에 포함합니다." : ""}</p>
               </details>
               <details className={styles.analysisDetails}>
