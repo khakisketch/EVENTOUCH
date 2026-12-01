@@ -139,19 +139,24 @@ test('event menu searches operator terms inside the existing visible page list',
 });
 
 test('event menu finds intake and application-field destinations by the names operators see', () => {
-  const { eventMenuShortcuts } = require('../apps/web/app/console/console-navigation.ts');
-  const search = query => eventMenuShortcuts('settings', 'demo event', query).map(({ label, href }) => [label, href]);
-  assert.deepEqual(search('신청 항목 편집'), [['신청 항목', '/console/events/demo%20event/settings/fields']]);
-  assert.deepEqual(search('참가 접수'), [['참가 접수', '/console/events/demo%20event/settings#settings-intake']]);
-  assert.deepEqual(search(''), []);
+  // V3.3 (2026-12-02): 참가 접수 → 참가자 › 신청 및 접수, 신청 항목·신청 양식 → 행사 페이지 › 신청 양식. Neither is a 행사 설정 section any more.
+  const { eventMenuShortcuts, matchesEventMenu } = require('../apps/web/app/console/console-navigation.ts');
+  const search = (parent, query) => eventMenuShortcuts(parent, 'demo event', query).map(({ label, href, pageId }) => [label, href, pageId]);
+  const registration = [['신청 및 접수', '/console/events/demo%20event/participants/registration', 'participantRegistration']];
+  const form = [['신청 양식', '/console/events/demo%20event/form', 'form']];
+  for (const query of ['참가 접수', '접수 정책', '접수 마감', '접수 열기', '정원', '승인 방식']) assert.deepEqual(search('participants', query), registration, `participants finds ${query}`);
+  for (const query of ['신청 항목 편집', '신청 양식', '동의 문구']) assert.deepEqual(search('content', query), form, `행사 페이지 finds ${query}`);
+  assert.deepEqual(search('settings', '신청 항목 편집'), [], 'settings no longer offers the application fields');
+  assert.deepEqual(search('settings', '참가 접수'), [], 'settings no longer offers the intake section');
+  assert.deepEqual(search('participants', '신청 항목'), [], 'the roster is not where the form is edited');
+  assert.deepEqual(search('settings', ''), []);
   // Review L3: the stage and the 사용 기능 section are reachable by the names operators use.
-  assert.deepEqual(search('행사 단계'), [['행사 단계', '/console/events/demo%20event/settings#settings-stage']]);
-  assert.deepEqual(search('사용 기능'), [['사용 기능', '/console/events/demo%20event/settings#settings-features']]);
-  const { matchesEventMenu } = require('../apps/web/app/console/console-navigation.ts');
+  assert.deepEqual(search('settings', '행사 단계'), [['행사 단계', '/console/events/demo%20event/settings#settings-stage', undefined]]);
+  assert.deepEqual(search('settings', '사용 기능'), [['사용 기능', '/console/events/demo%20event/settings#settings-features', undefined]]);
   assert.equal(matchesEventMenu('settings', '사용 기능'), true, 'the settings page itself matches 사용 기능');
   assert.equal(matchesEventMenu('settings', '행사 단계'), true);
-  assert.deepEqual(eventMenuShortcuts('settings', undefined, '참가 접수'), []);
-  assert.deepEqual(eventMenuShortcuts('participants', 'demo event', '신청 항목'), []);
+  assert.equal(matchesEventMenu('settings', '접수'), false, 'the settings row no longer answers to intake words');
+  assert.deepEqual(eventMenuShortcuts('participants', undefined, '참가 접수'), []);
 });
 
 test('current-destination link closes the menu; guarded leaves stay open', () => {

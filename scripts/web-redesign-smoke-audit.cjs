@@ -48,7 +48,9 @@ const VIEWPORTS = [
       ['messages', `${event}/messages`],
       ['reports', `${event}/reports`],
       ['settings', `${event}/settings`],
-      ['fields', `${event}/settings/fields`],
+      ['form', `${event}/form`],
+      ['registration', `${event}/participants/registration`],
+      ['fields-redirect', `${event}/settings/fields`],
     ];
     const anonymous = [
       ['landing', '/'],

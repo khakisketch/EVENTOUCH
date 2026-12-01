@@ -21,8 +21,9 @@ test('the settings contents list (status tiles, chip bar) is gone: the page is t
   assert.ok(!fs.existsSync(path.join(app, ...settingsDir, 'SettingsToc.tsx')));
   assert.ok(!fs.existsSync(path.join(app, ...settingsDir, 'settings-toc.module.css')));
   assert.doesNotMatch(workspace, /SettingsToc|recoveryGap \? "확인할 안내 1건"/);
-  // The recovery-contact gap still shows where it matters: the 참가자 문의처 warning inside 참가 접수.
-  assert.match(workspace, /참가자 문의처가 없습니다/);
+  // The recovery-contact gap still shows where it matters: the 참가자 문의처 warning on 참가자 › 신청 및 접수 (V3.3).
+  assert.match(read('console', 'events', '[id]', 'participants', 'registration', 'RegistrationWorkspace.tsx'), /참가자 문의처가 없습니다/);
+  assert.doesNotMatch(workspace, /참가자 문의처가 없습니다/);
 });
 
 test('참가자 추가 sits in the page header (V3.3 2026-12-02), so nothing is docked over the phone screen or the drawer', () => {
@@ -33,10 +34,8 @@ test('사용 기능 keeps its checkboxes and save; only counts, one plain line p
   assert.match(workspace, /featureOnCount\}개 켜짐 · \{featureTotal - featureOnCount\}개 꺼짐/);
   assert.match(workspace, /group\.ids\.filter\(\(id\) => features\.includes\(id\)\)\.length\} \/ \{group\.ids\.length\} 켜짐/);
   assert.match(workspace, /저장 안 된 변경\{featureChangeCount > 0 \? ` \$\{featureChangeCount\}개` : ""\}/);
-  assert.equal((workspace.match(/<ConsoleFormActions sticky>/g) || []).length, 2, 'both save rows stay sticky and unchanged in role');
+  assert.equal((workspace.match(/<ConsoleFormActions sticky>/g) || []).length, 1, 'the features save row stays sticky and unchanged in role');
   assert.match(workspace, /<span className="sr-only">사용 기능<\/span>/, 'the board title is not repeated on screen; it is still read in order before the bar');
-  assert.match(workspace, /<span className="sr-only">참가 접수<\/span>/, 'the intake bar drops its visible board label the same way');
-  assert.match(workspace, /<\/ConsoleFormActions>\s*\{sectionStatusLine\(intakeStatus[\s\S]{0,200}?<\/ConsoleSection>/, 'the intake publish bar sits at the board foot, not inside the compose column');
   assert.match(settingsCss, /\.featureRow\[data-on="true"\] \{ background: color-mix\(in srgb, var\(--ink\) 4%, var\(--paper\)\); \}/);
   assert.match(settingsCss, /\.featureRow \{[^}]*grid-template-areas: "box name" "\. hint"/s);
 });

@@ -9,20 +9,23 @@ const read = (file) => fs.readFileSync(path.join(root, 'apps/web/app/console', f
 const navigation = require('../apps/web/app/console/console-navigation.ts');
 
 const settings = read('events/[id]/settings/SettingsWorkspace.tsx');
+// V3.3 (2026-12-02): 참가자 문의처 and the intake band moved to 참가자 › 신청 및 접수.
+const registration = read('events/[id]/participants/registration/RegistrationWorkspace.tsx');
 const shell = read('ConsoleShell.tsx');
 const confirmation = read('console-ui/StageTransitionConfirmation.tsx');
 
 test('the missing-contact warning shows in every verification mode and says who is left without help', () => {
-  assert.match(settings, /\{!state\.participantContact && !state\.recoveryContact \? \(\s*<ConsoleFeedback kind="warning">/u,
+  assert.match(registration, /\{!ready\.participantContact && !ready\.recoveryContact \? <ConsoleFeedback kind="warning">/u,
     'no verification-mode condition hides the warning');
-  assert.match(settings, /참가자 문의처가 없습니다\. 티켓을 잃은 참가자가 연락할 곳이 없습니다\./u);
-  assert.match(settings, /참가자 문의처가 없습니다\. 문자로 티켓을 다시 연결할 수 없어, 문의처를 저장하기 전까지 티켓을 잃은 참가자는 물어볼 곳이 없습니다\./u);
-  assert.equal((settings.match(/<ConsoleFeedback kind="warning">[\s\S]{0,200}?isRecoveryBlocked\(verificationMode\)/gu) ?? []).length, 1,
+  assert.match(registration, /참가자 문의처가 없습니다\. 티켓을 잃은 참가자가 연락할 곳이 없습니다\./u);
+  assert.match(registration, /참가자 문의처가 없습니다\. 문자로 티켓을 다시 연결할 수 없어, 문의처를 저장하기 전까지 티켓을 잃은 참가자는 물어볼 곳이 없습니다\./u);
+  assert.equal((registration.match(/<ConsoleFeedback kind="warning">[\s\S]{0,200}?isRecoveryBlocked\(verificationMode\)/gu) ?? []).length, 1,
     'one warning, worded by mode');
-  assert.doesNotMatch(settings, /참가자에게 표시되는 문의처도 없습니다/u, 'the second blocked-mode warning is merged into the first');
-  assert.match(settings, /장소 안내의 문의 정보/u, 'the venue contact link stays');
-  const publishAt = settings.indexOf('onClick={requestFormPublish}');
-  assert.doesNotMatch(settings.slice(publishAt - 900, publishAt), /recoveryContact|isRecoveryBlocked/u, 'opening intake is not gated');
+  assert.doesNotMatch(registration, /참가자에게 표시되는 문의처도 없습니다/u, 'the second blocked-mode warning is merged into the first');
+  assert.match(registration, /장소 안내의 문의 정보/u, 'the venue contact link stays');
+  const publishAt = registration.indexOf('onClick={publishForm}');
+  assert.doesNotMatch(registration.slice(publishAt - 900, publishAt), /recoveryContact|isRecoveryBlocked/u, 'opening intake is not gated');
+  assert.doesNotMatch(settings, /participantContact|recoveryContact|set-contact/u, 'settings no longer holds the contact');
 });
 
 test('현장 관리 is a flat rail item; 추첨·투표 and 경품 지급 are screens under their parents', () => {

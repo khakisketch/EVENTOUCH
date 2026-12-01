@@ -17,6 +17,7 @@ import { exportAnswers, exportFields, exportFieldsComplete, exportParticipantCom
 import { attendanceNeedsReview } from "../../../../../lib/attendance-state.cjs";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import ConsolePage from "../../../console-ui/ConsolePage";
+import { ParticipantsViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import ConsoleToolbar from "../../../console-ui/ConsoleToolbar";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
@@ -1592,7 +1593,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="participants" eventId={eventId}>
+      <ConsolePage pageId="participants" titleSwitch={<ParticipantsViewSwitch eventId={eventId} current="participants" />} eventId={eventId}>
         <ConsoleStatePanel
           kind="loading" shape="list"
           message="참가자 목록을 불러오고 있습니다."
@@ -1602,7 +1603,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="participants" eventId={eventId}>
+      <ConsolePage pageId="participants" titleSwitch={<ParticipantsViewSwitch eventId={eventId} current="participants" />} eventId={eventId}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
         <ConsoleStatePanel
           kind="failed"
@@ -2231,6 +2232,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   return (
     <ConsolePage
       pageId="participants"
+      titleSwitch={<ParticipantsViewSwitch eventId={eventId} current="participants" />}
       closeSnapshot={state.closeSnapshot}
       eventId={eventId}
       eventName={state.eventName}
@@ -3052,7 +3054,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           title="아직 등록된 참가자가 없습니다."
           description={state.intakeOpen
             ? "명단 가져오기로 여러 명을 한 번에 등록하거나, 참가 신청 링크를 보내 참가자가 직접 신청하게 하세요."
-            : "명단 가져오기로 여러 명을 한 번에 등록하거나, 한 명씩 추가하세요. 참가자가 직접 신청하게 하려면 행사 설정에서 접수를 열어야 합니다."}
+            : "명단 가져오기로 여러 명을 한 번에 등록하거나, 한 명씩 추가하세요. 참가자가 직접 신청하게 하려면 신청 및 접수에서 접수를 열어야 합니다."}
           action={canMutateStatus ? (
             <span className={styles.emptyActions}>
               <ProductButton type="button" variant="secondary" onClick={() => setImportOpen(true)} icon={<UploadIcon />}>

@@ -58,12 +58,12 @@ test('settings-attendee-single-entry: zones stay in preparation order with deep-
   assert.doesNotMatch(settings, /<ConsoleSectionNav/);
   assert.doesNotMatch(settings, /role="tablist"/u);
   assert.doesNotMatch(settings, /role="tabpanel"/u);
-  // Page order follows the preparation flow: event card, intake, features.
+  // Page order follows the preparation flow: event card, features (V3.3: the intake section moved to 참가자 › 신청 및 접수).
   const cardAt = settings.indexOf('id="panel-settings-basics"');
-  const intakeAt = settings.indexOf('id="panel-settings-intake"');
   const featuresAt = settings.indexOf('id="panel-settings-features"');
-  assert.ok(cardAt > 0 && intakeAt > cardAt && featuresAt > intakeAt, 'card, intake, features in order');
-  for (const id of ['settings-basics', 'settings-intake', 'settings-features', 'settings-stage']) {
+  assert.ok(cardAt > 0 && featuresAt > cardAt, 'card, features in order');
+  assert.doesNotMatch(settings, /id="panel-settings-intake"/, 'no intake section here any more');
+  for (const id of ['settings-basics', 'settings-features', 'settings-stage']) {
     assert.ok(settings.includes(id), `deep-link anchor survives: ${id}`);
   }
   // The attendee-page supporting block is content, never a zone of its own (and, since 2026-12-01, not a disclosure here either).
@@ -81,7 +81,7 @@ test('settings-attendee-single-entry: stage preconditions block instead of faili
   assert.match(settings, /!stageConfirm \|\| stageBlocked/);
   assert.match(settings, /\/operations/);
   assert.match(settings, /\/programs/);
-  assert.match(settings, /href="#settings-intake"/);
+  assert.match(settings, /participants\/registration/, 'an open intake is closed on 신청 및 접수');
   assert.match(settings, /retry=\{Boolean\(stageCommandIdRef\.current && stageError\)\}/);
   assert.match(read('app/console/console-ui/StageTransitionConfirmation.tsx'), /같은 요청 다시 시도/);
   assert.match(settings, /pendingSettingsRef\.current = attempt/);
@@ -91,7 +91,9 @@ test('settings-attendee-single-entry: stage preconditions block instead of faili
 test('settings-attendee-single-entry: closed registration shows status, not a dead button', () => {
   const settings = read(SETTINGS);
   assert.doesNotMatch(settings, /disabled=\{busy \|\| !state\.registrationOpen\}/);
-  assert.match(settings, /접수가 닫혀 있습니다/);
+  const registration = read('app/console/events/[id]/participants/registration/RegistrationWorkspace.tsx');
+  assert.match(registration, /\{ready\.registrationOpen \? <ProductButton type="button" variant="secondary" disabled=\{intakeLocked\}[\s\S]*?>접수 닫기<\/ProductButton> : null\}/, '접수 닫기 is drawn only while intake is open');
+  assert.match(registration, /현재 \{ready\.registrationOpen \? "접수 중" : "접수 닫힘"\}/);
 });
 
 test('settings-attendee-single-entry: in-flight commands share a synchronous guard', () => {
@@ -152,6 +154,5 @@ test('settings-attendee-single-entry: retries reuse one id per command fingerpri
   assert.match(settings, /const role = text\(user\.role\)/);
   assert.match(settings, /const myId = text\(user\.id\)/);
   assert.match(settings, /const canWriteSettings = canWriteEvent\(capabilities, "event\.basics\.save"\)/);
-  assert.match(settings, /const canWriteIntake = canWriteEvent\(capabilities, "form\.publish"\)/);
   assert.match(settings, /!canWriteEvent\(\{ role: state\.role, userId: state\.userId, memberships: state\.memberships, eventId \}, attempt\.command\)\) return false/);
 });

@@ -164,12 +164,13 @@ async function main() {
       }
       await publicPage.screenshot({ path: `${OUT}/${width}-public-ready-default-home.png`, fullPage: true });
       await phase('접수 게시 → 현황 재확인', async act => {
+        // V3.3 (2026-12-02): 접수 설정 leads to 참가자 › 신청 및 접수; the form and its consent notice are 행사 페이지 › 신청 양식.
         await act(() => page.getByRole('link', { name: /접수 설정$/ }).first().click());
-        await page.locator('#set-consent').waitFor();
+        await page.locator('#registration-band-title').waitFor();
         if (!BEFORE) {
-          check(`${width} intake deeplink lands on its section`, await page.locator('#panel-settings-intake:visible').count() === 1);
-          const fieldLink = page.getByRole('link', { name: '신청 항목 편집', exact: true });
-          check(`${width} field editing is a separate action`, await fieldLink.isVisible() && await fieldLink.evaluate(node => !node.closest('p')) && (await fieldLink.getAttribute('href')) === `${base}/settings/fields`);
+          check(`${width} intake deeplink lands on 신청 및 접수`, new URL(page.url()).pathname.endsWith('/participants/registration') && await page.getByRole('link', { name: '신청 및 접수', exact: true }).first().isVisible());
+          const fieldLink = page.getByRole('link', { name: '신청 양식 편집', exact: true });
+          check(`${width} field editing is a separate action`, await fieldLink.isVisible() && await fieldLink.evaluate(node => !node.closest('p')) && (await fieldLink.getAttribute('href')) === `${base}/form`);
           const contactLink = page.getByRole('link', { name: '장소 안내의 문의 정보', exact: true });
           check(`${width} recovery guidance keeps its action outside the sentence`, await contactLink.isVisible() && await contactLink.evaluate(node => {
             const paragraph = node.previousElementSibling;
@@ -177,11 +178,10 @@ async function main() {
           }));
         }
         const beforePublish = (await bootstrap()).workspaces[id];
-        await act(() => page.locator('#set-consent').fill('행사 신청과 입장 확인을 위해 이름과 연락처를 사용합니다.'));
         await act(() => page.getByRole('button', { name: '양식 게시·접수 열기', exact: true }).click());
-        await page.locator('[data-settings-section-status="intake"]').filter({ hasText: '양식을 게시하고 접수를 열었습니다.' }).waitFor();
+        await page.getByText('양식을 게시하고 접수를 열었습니다.', { exact: false }).first().waitFor();
         const afterPublish = (await bootstrap()).workspaces[id];
-        check(`${width} consent publication advances public form version`, afterPublish.publishedVersion > beforePublish.publishedVersion && afterPublish.publishedVersion === afterPublish.formVersion);
+        check(`${width} opening intake publishes the form and advances the public form version`, afterPublish.publishedVersion > beforePublish.publishedVersion && afterPublish.publishedVersion === afterPublish.formVersion);
         await page.getByText(`현재 접수 중 · 게시된 양식 버전 ${afterPublish.publishedVersion}`, { exact: false }).first().waitFor();
         await capture('05-intake-result');
         await toOverview(act);
@@ -217,15 +217,15 @@ async function main() {
           await page.keyboard.press('Escape');
           await page.getByRole('dialog', { name: '기본 정보' }).waitFor({ state: 'hidden', timeout: 15000 });
         };
+        await page.goto(`${f.baseUrl}${base}/settings`);
         await openBasics();
         await page.locator('#set-name').fill('저장 전 행사명 초안');
-        await page.locator('#set-consent').fill('독립 저장 검증 동의 문구');
         check(`${width} dirty basics names itself on the card`, await page.locator('#panel-settings-basics [class*="unsavedTag"]').count() === 1);
         await closeBasics();
         check(`${width} Escape closes the drawer onto its trigger`, await page.getByRole('button', { name: '수정', exact: true }).evaluate(e => e === document.activeElement));
-        await page.getByRole('button', { name: '변경 게시', exact: true }).click();
-        await page.waitForFunction(() => !document.querySelector('#panel-settings-intake [class*="unsavedTag"]'));
-        check(`${width} independent consent save persisted`, (await bootstrap()).workspaces[id].consentText === '독립 저장 검증 동의 문구');
+        await page.getByLabel('퀴즈', { exact: true }).setChecked(!(await page.getByLabel('퀴즈', { exact: true }).isChecked()));
+        await page.getByRole('button', { name: '사용 기능 저장', exact: true }).click();
+        await page.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
         await openBasics();
         check(`${width} save elsewhere preserves basic draft`, await page.locator('#set-name').inputValue() === '저장 전 행사명 초안');
         await closeBasics();
@@ -235,15 +235,16 @@ async function main() {
         await openBasics();
         check(`${width} dirty return cancellation keeps section and input`, new URL(page.url()).pathname.endsWith('/settings') && await page.locator('#set-name').inputValue() === '저장 전 행사명 초안');
         await page.locator('#set-name').fill('모집 준비 흐름 검증 행사');
-        check(`${width} four zones stay mounted`, await page.locator('[data-settings-section]').count() === 4);
+        check(`${width} three zones stay mounted (신청 및 접수 moved out)`, await page.locator('[data-settings-section]').count() === 3);
         await closeBasics();
         let stops = 0;
         while (stops < KEYBOARD_CAP && !await page.getByRole('link', { name: '현황으로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement)) { await page.keyboard.press('Tab'); stops += 1; }
         check(`${width} return reachable within unchanged keyboard40`, stops <= KEYBOARD_CAP && await page.getByRole('link', { name: '현황으로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement), { stops });
         await capture('08-sections-draft-guard');
-        // Hide one REAL committed response; exact request replays its receipt.
-        await page.locator('#set-consent').fill('응답 유실 재시도 검증 문구');
-        const previousConsentVersion = Number((await bootstrap()).workspaces[id].consentVersion) || 0;
+        // Hide one REAL committed response; exact request replays its receipt. The publish is sent from 신청 및 접수.
+        await page.goto(`${f.baseUrl}${base}/participants/registration`);
+        await page.locator('#registration-band-title').waitFor();
+        const previousPublished = Number((await bootstrap()).workspaces[id].publishedVersion) || 0;
         const attempts = [];
         let lose = true;
         await page.route(`**/api/events/${id}/commands`, async route => {
@@ -254,23 +255,22 @@ async function main() {
           if (lose) { lose = false; return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'audit: committed response lost' }) }); }
           return route.fulfill({ response });
         });
-        await page.getByRole('button', { name: '변경 게시', exact: true }).click();
-        const settingsRecovery = page.getByRole('region', { name: '행사 설정 처리 확인 필요' });
+        await page.getByRole('button', { name: '양식 다시 게시', exact: true }).click();
+        const settingsRecovery = page.getByRole('region', { name: '신청 및 접수 처리 확인 필요' });
         await settingsRecovery.getByText(/처리 결과를 확인하지 못했습니다/).waitFor();
-        check(`${width} committed intake with lost response`, (await bootstrap()).workspaces[id].consentText === '응답 유실 재시도 검증 문구');
-        check(`${width} unconfirmed intake keeps its original text locked`, await page.locator('#set-consent').isDisabled() && await page.locator('#set-consent').inputValue() === '응답 유실 재시도 검증 문구');
+        check(`${width} unconfirmed intake locks the other writes`, await page.locator('#registration-capacity').isDisabled());
         page.once('dialog', d => d.dismiss());
-        await page.getByRole('link', { name: '현황으로 돌아가기', exact: true }).first().click();
-        check(`${width} unconfirmed request protects return`, new URL(page.url()).pathname.endsWith('/settings'));
+        await page.getByRole('link', { name: '명단', exact: true }).first().click();
+        check(`${width} unconfirmed request protects the tab switch`, new URL(page.url()).pathname.endsWith('/participants/registration'));
         await settingsRecovery.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).click();
-        await page.waitForFunction(() => !document.querySelector('#panel-settings-intake [class*="unsavedTag"]'));
+        await settingsRecovery.waitFor({ state: 'hidden' });
         check(`${width} response loss retries exact commandId and payload`, attempts.length === 2 && JSON.stringify(attempts[0]) === JSON.stringify(attempts[1]));
-        check(`${width} retry does not duplicate consent change`, (await bootstrap()).workspaces[id].consentVersion === previousConsentVersion + 1);
+        check(`${width} retry does not duplicate the publication`, (await bootstrap()).workspaces[id].publishedVersion === previousPublished);
         await page.unroute(`**/api/events/${id}/commands`);
         await capture('09-response-loss-recovered');
         await page.addScriptTag({ content: axeSource });
         const violations = await page.evaluate(async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })).violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.map(n => ({ target: n.target, html: n.html, failureSummary: n.failureSummary })) })));
-        check(`${width} settings axe serious critical zero`, violations.length === 0, violations);
+        check(`${width} 신청 및 접수 axe serious critical zero`, violations.length === 0, violations);
       }
       const eventRow = await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [id]);
       const workspaceRow = await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [id]);

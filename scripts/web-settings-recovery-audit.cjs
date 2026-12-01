@@ -57,7 +57,8 @@ async function main() {
         await openSettingsBasics(page);
         return;
       }
-      const id = { '참가 접수': 'settings-intake', '진행 단계': 'settings-stage', '사용 기능': 'settings-features' }[name];
+      // V3.3 (2026-12-02): 참가 접수 moved to 참가자 › 신청 및 접수 (동의 안내는 행사 페이지 › 신청 양식).
+      const id = { '진행 단계': 'settings-stage', '사용 기능': 'settings-features' }[name];
       if (!id) throw new Error(`settings: unknown zone ${name}`);
       // Reopened 2026-12-01: 행사 단계 is one folded line; open it before scrolling to the stage block.
       if (id === 'settings-stage') await openStageFold(page);
@@ -73,11 +74,6 @@ async function main() {
     const panel = page.getByRole('region', { name: '행사 설정 처리 확인 필요' });
     const original = '합성 설정 복구 원래 요청';
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/settings`, { waitUntil: 'networkidle' });
-    if (!before) {
-      await tab('참가 접수');
-      await page.locator('#set-consent').fill('합성 동의 초안');
-      await tab('기본 정보');
-    }
     phase = 'lost event update';
     await page.locator('#set-name').fill(original);
     await page.getByRole('button', { name: '기본 정보 저장', exact: true }).click();
@@ -108,8 +104,6 @@ async function main() {
     assert.equal(new Set(requests.get(original).map((item) => item.commandId)).size, 1);
     assert.equal(new Set(requests.get(original).map((item) => JSON.stringify(item.payload))).size, 1);
     assert.equal((await event()).name, original);
-    await tab('참가 접수');
-    assert.equal(await page.locator('#set-consent').inputValue(), '합성 동의 초안', 'saving another section preserves the draft');
 
     phase = 'partial update and status-only read';
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -140,39 +134,53 @@ async function main() {
     assert.equal((await event()).features.includes('qa'), next);
     assert.equal(requests.get('features').length, 1);
 
-    phase = 'publish retains the original consent';
-    await tab('참가 접수');
-    assert.equal(await page.locator('#set-consent').inputValue(), '합성 동의 초안');
-    const publishChanges = page.getByRole('button', { name: '변경 게시', exact: true });
-    await publishChanges.click();
-    await panel.waitFor();
-    await panel.getByRole('button', { name: '서버 처리 확인' }).click();
-    await panel.waitFor({ state: 'hidden' });
+    phase = 'publish retains the original consent (행사 페이지 › 신청 양식)';
+    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/form`, { waitUntil: 'networkidle' });
+    await page.locator('#form-consent').fill('합성 동의 초안');
+    const formPanel = page.getByRole('region', { name: '신청 항목 처리 확인 필요' });
+    const publishName = /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/;
+    await page.getByRole('button', { name: publishName }).click();
+    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: publishName }).click();
+    await formPanel.waitFor();
+    await formPanel.getByRole('button', { name: '서버 처리 확인' }).click();
+    await formPanel.waitFor({ state: 'hidden' });
     assert.equal((await workspace()).consentText, '합성 동의 초안');
     assert.equal((await workspace()).registrationOpen, true);
     assert.equal(requests.get('publish').length, 1);
-    await page.locator('#set-consent').fill('');
+    await page.locator('#form-consent').fill('');
     const publishCount = publishRequests;
-    await publishChanges.click();
+    await page.getByRole('button', { name: publishName }).click();
+    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: publishName }).click();
     await page.getByText('빈 동의 안내는 저장되지 않습니다. 기존 안내를 유지하거나 내용을 입력하세요.').first().waitFor();
     assert.equal(await page.getByText('빈 동의 안내는 저장되지 않습니다. 기존 안내를 유지하거나 내용을 입력하세요.').count(), 1);
-    for (const notice of await page.getByText('서버에 설정이 반영된 것을 확인했습니다. 최신 내용을 확인하세요.', { exact: false }).all()) {
-      if (await notice.isVisible()) {
-        assert.equal(await notice.getAttribute('data-settings-section-status'), 'features', 'only the independent features section may retain its previous confirmation');
-      }
-    }
     assert.equal(publishRequests, publishCount, 'an empty editor never silently reuses stored consent');
-    assert.equal(await page.locator('#set-consent').inputValue(), '');
-    assert.equal(await page.locator('#set-consent').getAttribute('aria-describedby'), 'settings-consent-error');
-    await page.waitForFunction(() => document.activeElement?.id === 'set-consent');
+    assert.equal(await page.locator('#form-consent').inputValue(), '');
+    assert.equal(await page.locator('#form-consent').getAttribute('aria-describedby'), 'form-consent-error');
+    await page.waitForFunction(() => document.activeElement?.id === 'form-consent');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: path.join(out, 'consent-error-390.png'), fullPage: true });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+    await page.evaluate(axeSource);
     assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id)), []);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.getByRole('button', { name: '기존 안내 되돌리기' }).click();
-    assert.equal(await page.locator('#set-consent').inputValue(), '합성 동의 초안');
+    assert.equal(await page.locator('#form-consent').inputValue(), '합성 동의 초안');
     assert.equal(publishRequests, publishCount, 'restoring the draft does not publish it');
+
+    phase = 'intake close and policy recover on 신청 및 접수';
+    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants/registration`, { waitUntil: 'networkidle' });
+    const intakePanel = page.getByRole('region', { name: '신청 및 접수 처리 확인 필요' });
+    await page.locator('#registration-capacity').fill('77');
+    await page.getByRole('button', { name: '접수 정책 저장', exact: true }).click();
+    await page.waitForResponse((item) => item.url().includes('/commands') && item.request().postDataJSON()?.command === 'event.basics.save');
+    await page.getByText('접수 정책을 저장했습니다.', { exact: false }).first().waitFor();
+    assert.equal((await event()).capacity, 77);
+    assert.equal((await event()).name, '합성 설정 복구 부분 응답', 'the policy save keeps every other value');
+    await page.getByRole('button', { name: '접수 닫기', exact: true }).click();
+    await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '접수 닫기', exact: true }).click();
+    await page.getByText('접수를 닫았습니다.', { exact: false }).first().waitFor();
+    assert.equal((await workspace()).registrationOpen, false);
+    assert.equal(await intakePanel.count(), 0);
 
     phase = 'reload leaves only a scoped pointer';
     await tab('기본 정보');

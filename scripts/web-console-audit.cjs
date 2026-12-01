@@ -1316,7 +1316,7 @@ async function main() {
           await go('settings');
           // Reopened 2026-12-01: 행사 단계 is one folded line after the features; open it before measuring the zone.
           await page.locator('details[data-settings-collapse="stage"] > summary').click();
-          for (const [name, id] of [['기본 정보', 'panel-settings-basics'], ['참가 접수', 'panel-settings-intake'], ['사용 기능', 'panel-settings-features'], ['진행 단계', 'panel-settings-stage']]) {
+          for (const [name, id] of [['기본 정보', 'panel-settings-basics'], ['사용 기능', 'panel-settings-features'], ['진행 단계', 'panel-settings-stage']]) {
             const section = page.locator(`#${id}:visible`).first();
             if (!await section.count()) throw new Error(`settings: missing zone ${name}`);
             await section.scrollIntoViewIfNeeded();

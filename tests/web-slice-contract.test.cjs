@@ -1164,9 +1164,11 @@ test('web-settings-uses-the-preparation-command-set', () => {
   assert.match(settings, /describedBy/);
   assert.match(settings, /FEATURE_GROUPS/);
   assert.match(settings, /참여 프로그램/);
-  // Phone-verification opt-in rides the basics form into event.update.
-  assert.match(settings, /verificationRequired/);
-  assert.match(settings, /참가 신청 전 연락처 인증 필요/);
+  // Phone-verification opt-in rides event.basics.save from 참가자 › 신청 및 접수 (V3.3); settings sends the loaded value unchanged.
+  const registration = read('app/console/events/[id]/participants/registration/RegistrationWorkspace.tsx');
+  assert.match(registration, /verificationRequired/);
+  assert.match(registration, /참가 신청 전 연락처 인증 필요/);
+  assert.doesNotMatch(settings, /참가 신청 전 연락처 인증 필요/);
   // The shell renders every live event destination from the registry hubs,
   // not literal duplicate routes.
   const shell = read('app/console/ConsoleShell.tsx');

@@ -7,7 +7,8 @@
  * screen shows the same switch on each of them, in the same place: the header's switch slot
  * (ConsolePage titleSwitch), first in the top row and before the state chip, also while the screen loads or fails
  * (reopened 2026-12-01, owner: 공통 부분 일관성):
- *   행사 페이지   안내 내용 | 화면 디자인          (/content, /page)
+ *   행사 페이지   안내 내용 | 화면 디자인 | 신청 양식  (/content, /page, /form)
+ *   참가자        명단 | 신청 및 접수                (/participants, /participants/registration)
  *   결과 보고서   행사 마감 | 보고서 | 현장 사진 | 기간 분석  (/reports 안의 두 칸 + /photos, /analysis)
  *   현장 관리     입퇴장·데스크 | 경품              (/operations, /rewards)
  * 결과 보고서의 앞 두 칸(행사 마감·보고서)은 보고서 화면 안의 탭이라 `tabs`로 받는 한 줄이다
@@ -80,11 +81,19 @@ export function ConsoleWorkTabs({ ariaLabel, children }: { ariaLabel: string; ch
   );
 }
 
-/** 행사 페이지: what the attendee page says | how it looks. */
-export function EventPageSwitch({ eventId, current }: { eventId: string; current: "content" | "attendeePage" }) {
+/** 행사 페이지: what the attendee page says | how it looks | the application form the attendee fills. */
+export function EventPageSwitch({ eventId, current }: { eventId: string; current: "content" | "attendeePage" | "form" }) {
   return (
     <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="행사 페이지 화면"
-      items={[{ pageId: "content", label: "안내 내용" }, { pageId: "attendeePage", label: "화면 디자인" }]} />
+      items={[{ pageId: "content", label: "안내 내용" }, { pageId: "attendeePage", label: "화면 디자인" }, { pageId: "form", label: "신청 양식" }]} />
+  );
+}
+
+/** 참가자: the roster | how applications are received (접수 열기·닫기, 확정 방식, 정원). */
+export function ParticipantsViewSwitch({ eventId, current }: { eventId: string; current: "participants" | "participantRegistration" }) {
+  return (
+    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="참가자 화면"
+      items={[{ pageId: "participants", label: "명단" }, { pageId: "participantRegistration", label: "신청 및 접수" }]} />
   );
 }
 

@@ -970,7 +970,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       text: publicIntakeOpen ? `접수 중 · 양식 버전 ${overview.formVersion}` : currentStage === "DRAFT"
         ? (overview.registrationOpen ? "양식 게시됨 · 접수 대기 · 운영 준비로 전환하면 공개됩니다" : "양식을 게시하고 접수를 여세요") : "접수가 닫혀 있습니다",
       action: currentStage === "DRAFT" && overview.registrationOpen ? "운영 준비 단계 확인" : "접수 설정",
-      href: currentStage === "DRAFT" && overview.registrationOpen ? `${base}/settings#settings-stage` : `${base}/settings#settings-intake`,
+      href: currentStage === "DRAFT" && overview.registrationOpen ? `${base}/settings#settings-stage` : `${base}/participants/registration`,
     },
     {
       key: "desk",

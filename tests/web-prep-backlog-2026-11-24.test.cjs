@@ -166,20 +166,24 @@ test('P17: the invite dialog says what each role can do and that no email is sen
 test('P5/P6/P7/P9: planning-stage intake wording, safe address codes, venue pointer and the basics drawer', () => {
   const SETTINGS = read('apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx');
   const CSS = read('apps/web/app/console/events/[id]/settings/settings.module.css');
-  assert.match(SETTINGS, /const intakeWaiting = currentStage === "DRAFT" && state\.registrationOpen;/u);
+  // V3.3 (2026-12-02): the intake band and the policy moved to 참가자 › 신청 및 접수.
+  const REGISTRATION = read('apps/web/app/console/events/[id]/participants/registration/RegistrationWorkspace.tsx');
+  assert.match(REGISTRATION, /const waiting = ready\.stage === "DRAFT" && ready\.registrationOpen;/u);
   assert.match(SETTINGS, /장소가 아직 없습니다\. 행사 안내의 장소 안내에서 입력하세요\./u);
   assert.match(SETTINGS, /장소를 입력하려면 장소 안내 기능이 켜져 있어야 합니다\./u);
   // 이 자리에서 바로 켠다: 사용 기능 저장과 같은 event.features 명령을 쓰고, 저장 안 된 기능 변경이 있으면 막는다.
   assert.match(SETTINGS, /runCommand\("event\.features", \{ features: \[\.\.\.state\.features, "venue"\], expectedFeatures: state\.features \}/u);
   assert.match(SETTINGS, /disabled=\{settingsLocked \|\| Boolean\(featuresConflict\) \|\| archived \|\| featuresDirty\}/u);
   assert.doesNotMatch(SETTINGS, /운영 기능에서 켜기/u);
-  assert.match(SETTINGS, /placeholder="제한 없음"\s+value=\{basics\.capacity === "0" \? "" : basics\.capacity\}/u);
+  assert.match(REGISTRATION, /placeholder="제한 없음"\s+value=\{draftPolicy\.capacity === "0" \? "" : draftPolicy\.capacity\}/u);
+  assert.doesNotMatch(SETTINGS, /set-capacity/u, 'the capacity has one editor');
   assert.doesNotMatch(SETTINGS, /정원 \(0=제한 없음\)/u);
+  assert.match(REGISTRATION, /정원 \(0 = 제한 없음\)/u);
   assert.match(CSS, /div\.scheduleFields \{ grid-template-columns: minmax\(0, 1fr\); \}/u);
   assert.match(CSS, /\.scheduleFields \.twoCols \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/u);
   // The verification note sits inside the policy list, right after its checkbox.
-  const policy = SETTINGS.slice(SETTINGS.indexOf('<div className={styles.policyList}>'));
-  assert.ok(policy.indexOf('참가 신청 전 연락처 인증 필요') < policy.indexOf('인증번호는 신청자의 휴대전화로 발송됩니다') && policy.indexOf('인증번호는 신청자의 휴대전화로 발송됩니다') < policy.indexOf('</div>'));
+  const policy = REGISTRATION.slice(REGISTRATION.indexOf('<label className={styles.check}>'));
+  assert.ok(policy.indexOf('참가 신청 전 연락처 인증 필요') < policy.indexOf('인증번호는 신청자의 휴대전화로 발송됩니다') && policy.indexOf('인증번호는 신청자의 휴대전화로 발송됩니다') < policy.indexOf('</fieldset>'));
 });
 
 test('P18/P19: logos shrink instead of being refused, client chips say their state, and the fields screen drops version jargon', () => {

@@ -16,6 +16,7 @@ export type ConsolePageId =
   | "team"
   | "overview"
   | "participants"
+  | "participantRegistration"
   | "participantImport"
   | "messages"
   | "operations"
@@ -25,6 +26,7 @@ export type ConsolePageId =
   | "photos"
   | "content"
   | "attendeePage"
+  | "form"
   | "rewards"
   | "settings"
   | "reports"
@@ -59,6 +61,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   team: { label: "팀·권한", title: "팀·권한", description: "팀원과 행사별 운영 권한을 관리합니다.", scope: "organization", layout: "workspace" },
   overview: { label: "개요", title: "개요", scope: "event", layout: "workspace" },
   participants: { label: "참가자", title: "참가자", description: "신청 접수부터 티켓과 참가자 명단까지 관리합니다.", scope: "event", layout: "workspace" },
+  participantRegistration: { label: "신청 및 접수", title: "신청 및 접수", scope: "event", layout: "workspace" },
   participantImport: { label: "명단 가져오기", title: "명단 가져오기", scope: "event", layout: "workspace" },
   messages: { label: "메시지", title: "메시지", description: "문자·알림톡을 작성하고 발송 및 예약 내역을 확인합니다.", scope: "event", layout: "workspace" },
   operations: { label: "현장 관리", title: "현장 관리", scope: "event", layout: "workspace" },
@@ -68,6 +71,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   photos: { label: "현장 사진", title: "현장 사진", scope: "event", layout: "workspace" },
   content: { label: "행사 페이지", title: "행사 페이지", description: "참가자가 휴대폰에서 보는 행사 안내와 디자인을 관리합니다.", scope: "event", layout: "workspace" },
   attendeePage: { label: "행사 페이지", title: "행사 페이지", scope: "event", layout: "workspace" },
+  form: { label: "신청 양식", title: "신청 양식", scope: "event", layout: "workspace" },
   rewards: { label: "경품 지급", title: "경품 지급", scope: "event", layout: "workspace" },
   settings: { label: "행사 설정", title: "행사 설정", description: "행사 기본 정보, 사용 기능과 진행 단계를 관리합니다.", scope: "event", layout: "workspace" },
   reports: { label: "결과 보고서", title: "결과 보고서", description: "행사 통계와 현장 기록을 정리하고 결과 보고서를 작성합니다.", scope: "event", layout: "workspace" },
@@ -92,12 +96,14 @@ export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId[] = [
  * ConsolePage (ENTERED_PAGE_IDS), not by this list.
  */
 export const RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = [
-  "participantImport", "attendeePage", "draws", "rewards", "photos", "analysis", "live",
+  "participantRegistration", "participantImport", "attendeePage", "form", "draws", "rewards", "photos", "analysis", "live",
 ];
 
 const RAIL_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
+  participantRegistration: "participants",
   participantImport: "participants",
   attendeePage: "content",
+  form: "content",
   draws: "programs",
   rewards: "operations",
   photos: "reports",
@@ -133,6 +139,8 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   live: "당일 진행 무대 전광판 행사장 화면 컨트롤 룸 큐시트",
   overview: "운영 현황 대시보드 오늘 할 일 입장률",
   participants: "참가자 명단 승인 대기 참석자 검색 명찰 티켓 등록자 엑셀 CSV",
+  participantRegistration: "참가 접수 접수 정책 접수 열기 접수 닫기 접수 마감 양식 게시 참가 확정 방식 자동 확정 운영자 승인 정원 재입장 연락처 인증 문의처",
+  form: "신청 항목 신청 양식 항목 편집 필수 항목 등록 질문 필드 동의 문구 정보 수집 동의 양식 게시",
   participantImport: "명단 가져오기 업로드 엑셀 CSV 등록",
   messages: "문자 발송 SMS LMS MMS 알림톡 예약",
   operations: "출입 관리 체크인 입장 퇴장 데스크 부스 현장 운영",
@@ -142,7 +150,7 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   photos: "증빙 보관함 사진 ZIP",
   content: "행사 안내 참가자 화면 참가자 페이지 공지·안내 공지 공지사항 일정 프로그램 시간표 장소 오시는 길 안내 QR 안내판 배너 디자인 인쇄",
   attendeePage: "안내 QR 안내판 배너 디자인 인쇄 참가자 화면 참가자 페이지",
-  settings: "행사 설정 기본 정보 신청 접수 양식 진행 단계 정원 사용 기능 행사 단계 기능",
+  settings: "행사 설정 기본 정보 진행 단계 사용 기능 행사 단계 기능",
   reports: "결과 보고서 PDF 인쇄 마감",
   analysis: "통계 기간별 일별 신청 입장",
 };
@@ -159,8 +167,6 @@ export function matchesEventMenu(pageId: ConsolePageId, query: string): boolean 
 }
 
 const SETTINGS_MENU_SHORTCUTS = [
-  { label: "참가 접수", terms: "양식 게시 접수 열기 접수 닫기 접수 마감", target: "#settings-intake" },
-  { label: "신청 항목", terms: "신청 항목 편집 필수 항목 등록 질문 필드", target: "/fields" },
   { label: "행사 단계", terms: "진행 단계 단계 전환 기획 운영 준비 진행 중 종료 보관", target: "#settings-stage" },
   { label: "사용 기능", terms: "기능 켜기 끄기 사용 기능 저장 프로그램 기능", target: "#settings-features" },
 ];
@@ -171,7 +177,9 @@ const SETTINGS_MENU_SHORTCUTS = [
  * `pageId` lets the caller apply the screen's own visibility (feature switched off, no permission).
  */
 const MENU_SUBPAGE_SHORTCUTS: ReadonlyArray<{ parent: ConsolePageId; pageId: ConsolePageId }> = [
+  { parent: "participants", pageId: "participantRegistration" },
   { parent: "participants", pageId: "participantImport" },
+  { parent: "content", pageId: "form" },
   { parent: "programs", pageId: "draws" },
   { parent: "operations", pageId: "rewards" },
   { parent: "reports", pageId: "photos" },
@@ -218,6 +226,7 @@ export function consolePageHref(pageId: ConsolePageId, eventId?: string): string
       return "/console/team";
     case "overview":
     case "participants":
+    case "participantRegistration":
     case "participantImport":
     case "messages":
     case "operations":
@@ -227,6 +236,7 @@ export function consolePageHref(pageId: ConsolePageId, eventId?: string): string
     case "photos":
     case "content":
     case "attendeePage":
+    case "form":
     case "rewards":
     case "settings":
     case "reports":
@@ -239,6 +249,8 @@ export function consolePageHref(pageId: ConsolePageId, eventId?: string): string
           return base;
         case "participants":
           return `${base}/participants`;
+        case "participantRegistration":
+          return `${base}/participants/registration`;
         case "participantImport":
           return `${base}/participants/import`;
         case "messages":
@@ -257,6 +269,8 @@ export function consolePageHref(pageId: ConsolePageId, eventId?: string): string
           return `${base}/content`;
         case "attendeePage":
           return `${base}/page`;
+        case "form":
+          return `${base}/form`;
         case "rewards":
           return `${base}/rewards`;
         case "settings":
@@ -279,7 +293,7 @@ export type ConsolePageResolution = {
  * Resolves a console pathname to its page. Query strings and hashes are
  * ignored. Only exact known routes classify: unknown descendants resolve to
  * `null` so arbitrary subpaths never masquerade as menu pages. The single
- * known child is `participants/import`. Only the event id segment is
+ * known children are `participants/import` and `participants/registration`. Only the event id segment is
  * decoded, inside a guard; undecodable segments resolve to `null`.
  *
  * No parent is returned: callers needing rail state derive the active
@@ -325,6 +339,8 @@ export function resolveConsolePage(pathname: string): ConsolePageResolution | nu
         return { pageId: "content", eventId };
       case "page":
         return { pageId: "attendeePage", eventId };
+      case "form":
+        return { pageId: "form", eventId };
       case "rewards":
         return { pageId: "rewards", eventId };
       case "settings":
@@ -340,8 +356,12 @@ export function resolveConsolePage(pathname: string): ConsolePageResolution | nu
   if (segments.length === 2 && segments[0] === "participants" && segments[1] === "import") {
     return { pageId: "participantImport", eventId };
   }
+  if (segments.length === 2 && segments[0] === "participants" && segments[1] === "registration") {
+    return { pageId: "participantRegistration", eventId };
+  }
+  // The old 신청 항목 address only redirects (query and hash kept) to the 신청 양식 tab; it resolves there meanwhile.
   if (segments.length === 2 && segments[0] === "settings" && segments[1] === "fields") {
-    return { pageId: "settings", eventId };
+    return { pageId: "form", eventId };
   }
   return null;
 }

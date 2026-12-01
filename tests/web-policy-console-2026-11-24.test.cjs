@@ -13,7 +13,10 @@ const vm = require('node:vm');
 const ROOT = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const SETTINGS = read('apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx');
-const SETTINGS_CSS = read('apps/web/app/console/events/[id]/settings/settings.module.css');
+const REGISTRATION = read('apps/web/app/console/events/[id]/participants/registration/RegistrationWorkspace.tsx');
+const REGISTRATION_CSS = read('apps/web/app/console/events/[id]/participants/registration/registration.module.css');
+const INTAKE_WRITES = read('apps/web/app/console/events/[id]/participants/registration/use-intake-writes.ts');
+const FIELDS = read('apps/web/app/console/events/[id]/settings/fields/FieldsWorkspace.tsx');
 const LIST = read('apps/web/app/console/events/[id]/participants/ParticipantList.tsx');
 const ERASE = read('apps/web/app/console/events/[id]/participants/PersonErase.tsx');
 const MESSAGES = read('apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx');
@@ -46,42 +49,46 @@ test('receipt recovery knows contact.save and participant.erase', () => {
   assert.match(lib, /pointer\.command === "participant\.erase"[\s\S]{0,400}erased\.erased === true/u);
 });
 
-test('settings: 참가자 문의처 sits at the top of 참가 접수 and saves through contact.save', () => {
-  const intake = SETTINGS.slice(SETTINGS.indexOf('<ConsoleSection headingId="settings-intake"'));
-  const contactAt = intake.indexOf('id="settings-contact"');
-  assert.ok(contactAt > 0 && contactAt < intake.indexOf('styles.intakeBand'), 'the contact block precedes the intake band');
-  assert.match(intake, /<label htmlFor="set-contact">참가자 문의처<\/label>/u);
-  assert.match(SETTINGS, /runCommand\("contact\.save", \{ participantContact: next \}/u);
-  assert.match(SETTINGS, /canWriteEvent\(capabilities, "contact\.save"\)/u);
-  assert.match(SETTINGS, /const CONTACT_MAX = 200;/u);
-  assert.match(SETTINGS, /"contact\.save": "참가자 문의처 저장"/u);
-  assert.match(SETTINGS, /new Set\(\[[^\]]*"contact\.save"/u, 'an unconfirmed contact save is recoverable like the other settings commands');
-  assert.match(SETTINGS, /failure\?\.field === "participantContact"/u);
-  assert.match(SETTINGS_CSS, /\.contactBlock/u);
+// V3.3 (2026-12-02): 참가자 문의처 moved to 참가자 › 신청 및 접수; the consent notice is edited on 행사 페이지 › 신청 양식.
+test('registration: 참가자 문의처 saves through contact.save', () => {
+  const contactAt = REGISTRATION.indexOf('id="registration-contact"');
+  assert.ok(contactAt > 0, 'the contact input lives on the intake screen');
+  assert.match(REGISTRATION, /<label className="sr-only" htmlFor="registration-contact">참가자 문의처<\/label>/u);
+  assert.match(REGISTRATION, /writes\.run\("contact\.save", \{ participantContact: next \}/u);
+  assert.match(REGISTRATION, /canWriteEvent\(capabilities, "contact\.save"\)/u);
+  assert.match(REGISTRATION, /const CONTACT_MAX = 200;/u);
+  assert.match(INTAKE_WRITES, /"contact\.save": "참가자 문의처 저장"/u);
+  assert.match(INTAKE_WRITES, /new Set\(\[[^\]]*"contact\.save"/u, 'an unconfirmed contact save is recoverable like the other settings commands');
+  assert.match(SETTINGS, /new Set\(\[[^\]]*"contact\.save"/u, 'and settings waits on it too');
+  assert.match(REGISTRATION, /writes\.failure\?\.field === "participantContact"/u);
+  assert.match(REGISTRATION_CSS, /\.contactRow/u);
+  assert.doesNotMatch(SETTINGS, /set-contact|settings-contact/u, 'settings holds no contact input');
 });
 
-test('settings: the two preparation warnings use the confirmed wording and never block intake', () => {
-  assert.match(SETTINGS, /참가자 문의처가 없습니다\. 티켓을 잃은 참가자가 연락할 곳이 없습니다\./u);
-  assert.match(SETTINGS, /동의 안내가 기본 한 줄입니다\. 기본 동의 안내를 불러와 확인하세요\./u);
-  assert.match(SETTINGS, /isLegacyDefaultConsentText\(consentText\)/u, 'the old one-liner is judged by the shared helper');
+test('the two preparation warnings use the confirmed wording and never block intake', () => {
+  assert.match(REGISTRATION, /참가자 문의처가 없습니다\. 티켓을 잃은 참가자가 연락할 곳이 없습니다\./u);
+  assert.match(FIELDS, /동의 안내가 기본 한 줄입니다\. 기본 동의 안내를 불러와 확인하세요\./u);
+  assert.match(FIELDS, /isLegacyDefaultConsentText\(consentDraft \?\? state\.sheet\.consentText\)/u, 'the old one-liner is judged by the shared helper');
   // A venue contact that is really shown is not "no contact": the warning says so only when nothing is shown.
-  assert.match(SETTINGS, /!state\.participantContact && !state\.recoveryContact/u);
-  const publishAt = SETTINGS.indexOf('onClick={requestFormPublish}');
-  const around = SETTINGS.slice(publishAt - 900, publishAt);
+  assert.match(REGISTRATION, /!ready\.participantContact && !ready\.recoveryContact/u);
+  const publishAt = REGISTRATION.indexOf('onClick={publishForm}');
+  const around = REGISTRATION.slice(publishAt - 900, publishAt);
   assert.doesNotMatch(around, /participantContact|isLegacyDefaultConsentText/u, 'the publish button is not gated by the warnings');
+  const formPublishAt = FIELDS.indexOf('onClick={() => setPublishAsk(true)}');
+  assert.doesNotMatch(FIELDS.slice(formPublishAt - 500, formPublishAt), /isLegacyDefaultConsentText/u, 'nor is the form screen publish');
 });
 
-test('settings: 기본 동의 안내 불러오기 fills the textarea from the shared template and publishes nothing', () => {
-  assert.match(SETTINGS, /from "\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/lib\/consent-template"/u);
-  assert.match(SETTINGS, /기본 동의 안내 불러오기/u);
-  const fill = SETTINGS.slice(SETTINGS.indexOf('function fillDefaultConsent()'), SETTINGS.indexOf('function requestDefaultConsent()'));
-  assert.match(fill, /consentTemplate\(state\.basics\.name, normalizeContact\(contactDraft\)\)/u);
-  assert.match(fill, /setConsentText\(filled\)/u);
-  assert.doesNotMatch(fill, /runCommand|consoleFetch/u, 'loading the template never sends a command');
-  assert.match(SETTINGS, /기본 동의 안내는 법무 검토 전 초안입니다/u);
-  assert.match(SETTINGS, /자동으로 파기하지는 않으니/u, 'no promise of automatic deletion');
+test('신청 양식: 기본 동의 안내 불러오기 fills the textarea from the shared template and publishes nothing', () => {
+  assert.match(FIELDS, /from "\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/lib\/consent-template"/u);
+  assert.match(FIELDS, /기본 동의 안내 불러오기/u);
+  const fill = FIELDS.slice(FIELDS.indexOf('function fillDefaultConsent()'), FIELDS.indexOf('function requestDefaultConsent()'));
+  assert.match(fill, /consentTemplate\(state\.name, state\.participantContact\)/u);
+  assert.match(fill, /setConsentDraft\(consentTemplate/u);
+  assert.doesNotMatch(fill, /execute|consoleFetch/u, 'loading the template never sends a command');
+  assert.match(FIELDS, /법무 검토 전 초안/u);
+  assert.match(FIELDS, /자동으로 파기하지는 않으니/u, 'no promise of automatic deletion');
   // A written notice is replaced only after a confirmation.
-  assert.match(SETTINGS, /setTemplateConfirm\(true\)/u);
+  assert.match(FIELDS, /setTemplateAsk\(true\)/u);
 });
 
 test('roster: 개인정보 삭제 is a separate bottom area behind a typed-name confirmation', () => {

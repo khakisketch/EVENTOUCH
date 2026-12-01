@@ -145,10 +145,10 @@ const SCENARIOS = [
     viewport: { width: 1280, height: 900 },
     label: '행사 설정 1280×900 (준비)',
     path: ({ eventId }) => `/console/events/${eventId}/settings`,
-    // Reopened 2026-12-01: the stage block is one folded line after the features; the first screen is 기본 정보 and 신청 접수.
-    ready: (page) => page.locator('#settings-intake').waitFor(),
+    // Reopened 2026-12-01: the stage block is one folded line after the features; the first screen is 기본 정보 and 사용 기능 (신청 접수 moved to 참가자 › 신청 및 접수 in V3.3).
+    ready: (page) => page.locator('#settings-features').waitFor(),
     targets: [
-      { name: '신청 접수 구역', expect: 'first-screen', locator: (page) => page.locator('#settings-intake') },
+      { name: '사용 기능 구역', expect: 'first-screen', locator: (page) => page.locator('#settings-features') },
       { name: '행사 단계 줄', locator: (page) => page.locator('details[data-settings-collapse="stage"] > summary') },
       { name: '첫 설정 구역', locator: (page) => page.locator('[data-console-page="settings"] section').first() },
     ],

@@ -29,9 +29,6 @@
    registration sheet (banner, facts, numbered sections) on the event's ground,
    drawn at 390px inside DeviceFrame and scaled down. */
 .previewRail { position: sticky; top: var(--s4); display: grid; gap: var(--s2); margin: 0; }
-.previewCaption { margin: 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); }
-.previewModes { display: flex; flex-wrap: wrap; gap: var(--s1); }
-.previewModes :is([data-product-action], [data-action-variant]) { min-height: 40px; }
 /* AttendeeSurface paints the ground and ink (a1 white, a2 the event ground) like the real page. */
 .phoneSurface { min-height: 100%; }
 .phone { min-width: 0; min-height: 100%; margin: 0; padding: var(--s4); border: 0; }
@@ -51,3 +48,15 @@
   .split { grid-template-columns: minmax(0, 1fr); }
   .previewRail { position: static; max-width: 340px; }
 }
+
+/* 정보 수집 동의 안내 (예전 행사 설정 › 참가 접수에서 옮겨 온 편집면): 게시는 신청 항목과 같은 양식 게시다. */
+.consent { display: grid; gap: var(--s2); min-width: 0; padding-top: var(--s4); border-top: 1px solid var(--line); }
+.labelRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s2); }
+.consentText { min-height: calc(10lh + var(--s4)); max-height: 60vh; overflow-y: auto; field-sizing: content; width: 100%; }
+.fieldError { margin: 0; color: var(--danger); font-size: var(--text-sm); }
+.consentLink { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.conflictCompare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.conflictCompare > div { min-width: 0; }
+.conflictCompare strong { font-size: var(--text-sm); }
+.conflictCompare p { margin: var(--s1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .conflictCompare { grid-template-columns: minmax(0, 1fr); } }

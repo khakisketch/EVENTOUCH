@@ -101,16 +101,17 @@ test('event-close audit separates direct reference from the linear path and pres
   assert.match(source, /fromMapEntry/, 'the overview launcher is counted and entry-only numbers are labelled separately');
 });
 
-test('linear measured phases use direct next controls and a single settings intake/end visit', () => {
+test('linear measured phases use direct next controls: intake on 신청 및 접수, then one settings stage visit', () => {
 
   const source = read();
   const phases = source.slice(source.indexOf('// ---- Phase 1:'), source.indexOf('// ---- Final proof'));
   assert.doesNotMatch(phases, /backToHub\(|page\.goto\(/, 'no mandatory hub return or hidden measured navigation');
   assert.match(source, /data-close-linear-next/);
   assert.match(source, /data-close-report-next/);
-  assert.match(source, /intake and ENDED stay in one settings visit/);
+  assert.match(source, /the stage step is on 행사 설정 \(step 3 was on 신청 및 접수\)/);
+  assert.match(source, /step 3 lands on the intake screen/);
   assert.match(source, /linear-completed-messages/);
-  assert.match(source, /totals\.pathChanges <= 6/, 'the original six-transition goal is not raised');
+  assert.match(source, /totals\.pathChanges <= 7/, 'the budget is the original six plus the one intake screen V3.3 added; no further');
   assert.match(source, /result notice and archive stay on the messages screen/);
 });
 

@@ -29,13 +29,14 @@ async function main() {
     page = await context.newPage();
     page.setDefaultTimeout(10000);
     const errors = []; page.on('pageerror', (error) => errors.push(error.message)); page.on('dialog', (dialog) => dialog.accept());
-    const settings = `${fixture.baseUrl}/console/events/${fixture.eventId}/settings#settings-intake`;
+    // V3.3 (2026-12-02): the intake screen is 참가자 › 신청 및 접수; 신청 항목 is the 행사 페이지 › 신청 양식 tab.
+    const settings = `${fixture.baseUrl}/console/events/${fixture.eventId}/participants/registration`;
     const roster = `${fixture.baseUrl}/console/events/${fixture.eventId}/participants`;
     if (before) {
       phase = 'capture current intake and participant detail';
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(settings, { waitUntil: 'networkidle' });
-      await page.getByRole('heading', { name: '참가 접수', exact: true }).waitFor();
+      await page.getByRole('heading', { name: '온라인 참가 접수', exact: true }).waitFor();
       await page.screenshot({ path: path.join(out, 'intake-before-390.png'), fullPage: true });
       await page.goto(roster, { waitUntil: 'networkidle' });
       await page.getByRole('button', { name: '감사 참가자 1 참가자 상세' }).click();
@@ -62,8 +63,9 @@ async function main() {
     });
     phase = 'create field, lost response and denial';
     await page.goto(settings, { waitUntil: 'networkidle' });
-    await page.getByRole('link', { name: '신청 항목 편집' }).click();
-    await page.getByRole('heading', { name: '신청 항목', exact: true }).waitFor();
+    await page.getByRole('link', { name: '신청 양식 편집' }).click();
+    await page.getByRole('tab', { name: '신청 양식' }).or(page.getByRole('link', { name: '신청 양식', exact: true })).first().waitFor();
+    assert.ok(new URL(page.url()).pathname.endsWith('/form'), 'the form editor is the 신청 양식 tab');
     await page.getByRole('button', { name: '항목 추가' }).click();
     await page.getByRole('button', { name: '항목 저장' }).click();
     await page.getByRole('alert').getByText('입력 내용을 확인해 주세요.').waitFor();
@@ -131,7 +133,10 @@ async function main() {
     await page.getByRole('button', { name: '급식 선택 위로 이동' }).click();
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.getAttribute('aria-label') === '급식 선택 위로 이동' && !button.disabled));
     phase = 'publish and public form';
-    await page.locator('main header').getByRole('link', { name: '행사 설정', exact: true }).click();
+    // 신청 양식 tab: the draft changed, so 양식 게시 is offered here (with its confirm); 신청 및 접수 opens intake with the same publish.
+    await page.getByRole('link', { name: '참가자', exact: true }).first().click();
+    await page.getByRole('link', { name: '신청 및 접수', exact: true }).first().click();
+    await page.getByText('함께 공개됩니다', { exact: false }).first().waitFor();
     await page.getByRole('button', { name: /^(양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click();
     await page.getByText('양식을 게시하고 접수를 열었습니다.', { exact: false }).first().waitFor();
     const guest = await browser.newContext(); const guestPage = await guest.newPage();
@@ -347,7 +352,7 @@ async function main() {
     assert.equal(denied.status, 403);
     const staffContext = await browser.newContext(); await staffContext.addCookies([{ ...cookieForContext(fixture, 'staff'), url: fixture.baseUrl }]);
     const staffPage = await staffContext.newPage();
-    await staffPage.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/settings/fields`, { waitUntil: 'networkidle' });
+    await staffPage.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/form`, { waitUntil: 'networkidle' });
     await staffPage.getByText('신청 항목을 바꾸려면 참가자 쓰기 권한이 필요합니다.', { exact: false }).waitFor();
     assert.equal(await staffPage.getByRole('button', { name: '항목 추가' }).isDisabled(), true); await staffContext.close();
     assert.deepEqual(errors, []);

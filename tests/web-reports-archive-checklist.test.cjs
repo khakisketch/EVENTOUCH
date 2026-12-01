@@ -18,7 +18,9 @@ const REPORTS = 'app/console/events/[id]/reports/ReportsWorkspace.tsx';
 test('each archive prerequisite links to its own fix', () => {
   const workspace = read('app/console/events/[id]/reports/EventCloseFlow.tsx');
   assert.match(workspace, /settings#settings-stage/u, 'stage item jumps to the stage gate');
-  assert.match(workspace, /settings#settings-intake/u, 'open intake jumps to the intake switch');
+  // V3.3 (2026-12-02): closing intake is on 참가자 › 신청 및 접수.
+  assert.match(workspace, /participants\/registration/u, 'open intake jumps to the intake screen');
+  assert.doesNotMatch(workspace, /settings#settings-intake|settings\?closeStep=intake/u, 'no step points at the removed settings section');
   assert.match(workspace, /participants\?status=PENDING/u, 'pending approvals jump to the filtered roster');
   assert.match(workspace, /승인 대기 \{inputs\.pending\}명/u, 'pending count reads the same parent bootstrap state');
   assert.match(read(REPORTS), /pending: state\.metrics\.pending/u, 'hub receives the current pending count, not a second copy');

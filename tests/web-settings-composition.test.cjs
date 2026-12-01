@@ -39,7 +39,8 @@ test('one workbench page: event card on top, two panels below, no tabs', () => {
   assert.match(workspace, /savedPolicyFlags\(\)/u);
   assert.match(workspace, /onClick=\{\(\) => setBasicsOpen\(true\)\}/u);
   assert.match(workspace, /id="panel-settings-stage"/u);
-  assert.match(workspace, /id="panel-settings-intake"/u);
+  // V3.3 (2026-12-02): the 참가 접수 section moved to 참가자 › 신청 및 접수, so the page is the card plus the features panel and the folded stage line.
+  assert.doesNotMatch(workspace, /id="panel-settings-intake"/u);
   assert.match(workspace, /id="panel-settings-features"/u);
   // Basics editing lives in a drawer; the card mirrors its dirty state.
   assert.match(workspace, /<ConsoleDialog[\s\S]{0,300}title="기본 정보"[\s\S]{0,300}presentation="drawer"/u);
@@ -54,9 +55,10 @@ test('the screen edits no price and no display format', () => {
   assert.doesNotMatch(workspace, /id="set-format"/u);
   assert.doesNotMatch(workspace, /EVENT_FORMAT_CHOICES/u);
   assert.doesNotMatch(workspace, /참가비 \(원\)/u);
-  // Stored values still travel verbatim in saves and baselines.
-  assert.match(workspace, /price: Number\(basics\.price\) \|\| 0/u);
-  assert.match(workspace, /format: basics\.format/u);
+  // Stored values still travel verbatim in saves and baselines (the shared payload builder, apps/web/lib/event-basics-payload.ts).
+  const payload = fs.readFileSync(path.join(__dirname, '..', 'apps/web/lib/event-basics-payload.ts'), 'utf8');
+  assert.match(payload, /price: Number\(basics\.price\) \|\| 0/u);
+  assert.match(payload, /format: basics\.format/u);
 });
 
 test('published address-code changes confirm with before/after', () => {
@@ -68,28 +70,25 @@ test('published address-code changes confirm with before/after', () => {
   assert.match(workspace, /confirmLabel="주소 바꾸고 저장"/u);
 });
 
-test('intake reads as a status band plus the participant form', () => {
-  assert.match(workspace, /className=\{`\$\{styles\.intakeBand\} \$\{state\.registrationOpen \? styles\.bandOpen : styles\.bandClosed\}`\}/u);
+test('the intake status band and the policy live on 참가자 › 신청 및 접수; the settings card keeps a read-only line and one link', () => {
+  const registration = fs.readFileSync(path.join(DIR, '..', 'participants', 'registration', 'RegistrationWorkspace.tsx'), 'utf8');
+  const registrationCss = fs.readFileSync(path.join(DIR, '..', 'participants', 'registration', 'registration.module.css'), 'utf8');
+  assert.match(registration, /className=\{`\$\{styles\.band\} \$\{ready\.registrationOpen \? styles\.bandOpen : styles\.bandClosed\}`\}/u);
   // The honest publicity lines stay verbatim.
-  assert.match(workspace, /현재 \{state\.registrationOpen \? "접수 중" : "접수 닫힘"\} · 게시된 양식 버전 \{state\.publishedVersion\}/u);
-  assert.match(workspace, /\(설정\) · 게시된 양식 버전 \{state\.publishedVersion\}/u);
-  // Use the published snapshot whenever there is a live form.
-  assert.match(workspace, /className=\{styles\.formPreview\}/u);
-  assert.match(workspace, /현재 게시된 신청서/u);
-  assert.match(workspace, /신청서 초안/u);
-  assert.match(workspace, /항목 편집/u);
-  assert.match(workspace, /hasPublishedForm \? state\.publishedFields : state\.fields/u);
-  assert.match(workspace, /formPreviewFields\.map/u);
-  // The publish button stays visible because application fields change on
-  // their own page: even a clean consent may need a publish (a version
-  // conflict then surfaces in review). Unpublished edits rename it 변경 게시.
-  // Reopened 2026-11-24 (전수 점검 P5): in 기획 the intake stays closed after a
-  // publish, so the button is "양식 게시" and the band says "접수 대기"; an open
-  // intake with nothing changed offers "양식 다시 게시" instead of repeating 열기.
-  assert.match(workspace, /\? \(intakeWaiting && intakeDirty \? "변경 게시" : "양식 게시"\)/u);
-  assert.match(workspace, /!state\.registrationOpen \? "양식 게시·접수 열기" : intakeDirty \? "변경 게시" : "양식 다시 게시"/u);
-  assert.match(workspace, /양식 게시됨 · 접수 대기 \(행사 단계를 운영 준비로 바꾸면 열립니다\)/u);
-  assert.match(workspace, /void runCommand\("form\.close"/u);
+  assert.match(registration, /현재 \{ready\.registrationOpen \? "접수 중" : "접수 닫힘"\} · 게시된 양식 버전 \{ready\.publishedVersion\}/u);
+  assert.match(registration, /\(설정\) · 게시된 양식 버전 \{ready\.publishedVersion\}/u);
+  assert.match(registration, /양식 게시됨 · 접수 대기 \(행사 단계를 운영 준비로 바꾸면 열립니다\)/u);
+  assert.match(registration, /writes\.run\("form\.close"/u);
+  assert.match(registrationCss, /\.band \{/u);
+  // 확정 방식 is two native radios (role radio), capacity 0 = 제한 없음, 재입장 and 연락처 인증 stay.
+  assert.equal((registration.match(/type="radio" name="registration-approval"/g) || []).length, 2);
+  assert.match(registration, /정원 \(0 = 제한 없음\)/u);
+  assert.match(registration, /정책 변경은 기존 신청 상태를 바꾸지 않습니다/u);
+  assert.doesNotMatch(registration, /type="date"|deadline/iu, 'there is no 접수 마감 input: the server has no such field');
+  // Settings: no intake input, the saved policy as read-only text and one link.
+  assert.doesNotMatch(workspace, /set-capacity|참가 신청 전 연락처 인증 필요|신청 후 운영자 승인 필요|재입장 허용<\/label>/u);
+  assert.match(workspace, /savedPolicyFlags\(\)/u);
+  assert.equal((workspace.match(/href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/participants\/registration`\}>신청 및 접수</g) || []).length, 1, 'one link to 신청 및 접수');
 });
 
 test('reopened 2026-11-19: stage is a stepper (and, since 2026-12-01, the features are a checklist)', () => {
@@ -109,10 +108,10 @@ test('features are an always-visible grouped checklist with revert beside save',
   assert.equal((workspace.match(/\{ id: "[a-z]+", label: "[^"]+", hint: "[^"]+" \}/gu) || []).length, 11, 'all eleven features keep their switch and gain a line');
   assert.match(workspace, /aria-describedby=\{`feature-\$\{feature\.id\}-hint`\}/u);
   for (const group of ['참여 프로그램', '안내·기록', '경품']) assert.ok(workspace.includes(`label: "${group}"`), `${group} group`);
-  // One orange per screen: 양식 게시 is the primary, the features save is the quieter secondary.
+  // The features save is the quieter secondary.
   assert.match(workspace, /variant="secondary"[^>]*\n[^>]*disabled=\{settingsLocked \|\| Boolean\(featuresConflict\)/u);
   assert.match(workspace, /\{busy \? "저장 중입니다" : "사용 기능 저장"\}/u);
-  assert.equal((workspace.match(/className="button button-primary"/gu) || []).length, 2, 'drawer save plus the one 양식 게시');
+  assert.equal((workspace.match(/className="button button-primary"/gu) || []).length, 1, 'the drawer save is the only orange here (양식 게시 moved with the intake)');
   assert.match(workspace, /legend id="settings-features-legend"/u);
   assert.match(workspace, /onClick=\{\(\) => \{ setFeatures\(state\.features\); setFeaturesStatus\(null\); \}\}/u, 'revert restores the server selection');
   assert.match(workspace, /되돌리기/u);
@@ -123,7 +122,7 @@ test('features are an always-visible grouped checklist with revert beside save',
 });
 
 test('section and dialog chrome reuse tokens with 44px targets', () => {
-  for (const cls of ['eventCard', 'workPanels', 'cardStage', 'intakeBand', 'formPreview', 'sectionFlash', 'stageName', 'stageDot']) {
+  for (const cls of ['eventCard', 'workPanels', 'cardStage', 'sectionFlash', 'stageName', 'stageDot']) {
     assert.match(css, new RegExp(`\\.${cls} \\{`, 'u'), `${cls} style exists`);
   }
   assert.match(css, /\.eventTop \{/u);
@@ -142,10 +141,9 @@ test('Reopened 2026-12-01: one column without a contents list, hairline section 
   assert.ok(!fs.existsSync(path.join(DIR, 'SettingsToc.tsx')), 'the contents list is gone');
   assert.ok(!fs.existsSync(path.join(DIR, 'settings-toc.module.css')));
   assert.doesNotMatch(workspace, /SettingsToc|설정 목차/u);
-  assert.match(workspace, /title="참가 접수" heading="rule" surface="panel"/u);
   assert.match(workspace, /title="사용 기능" heading="rule" surface="panel"/u);
   // Reopened 2026-11-20 (shared gaps): the sticky save row is ConsoleFormActions' own `sticky` option, not a local .saveBar.
-  assert.equal((workspace.match(/<ConsoleFormActions sticky>/g) || []).length, 2, 'intake and features keep their save row in view');
+  assert.equal((workspace.match(/<ConsoleFormActions sticky>/g) || []).length, 1, 'the features keep their save row in view');
   assert.doesNotMatch(css, /\.saveBar/u, 'no local save bar');
   assert.doesNotMatch(css, /grid-template-columns: 188px/u, 'no contents column');
   assert.match(css, /\.workPanels \{[^}]*grid-template-columns: minmax\(0, 1fr\)/su, 'panels stack in one column');
@@ -169,11 +167,11 @@ test('Reopened 2026-12-01: the stage block is one folded line after the features
   assert.doesNotMatch(workspace, /settings-page|pageDisclosure|참가자 화면으로 이동/u, 'the 참가자 화면 disclosure is gone');
 });
 
-test('a finished event leads with the report and folds the intake and feature settings', () => {
+test('a finished event leads with the report and folds the feature settings', () => {
   // 2026-12-01: at ENDED the page was 3311px on a 390px phone and had no report action
   // on the first screen. The wrap-up comes first; the two work panels fold behind one
   // summary. Other stages render exactly as before (the fold stays open, no summary).
-  assert.match(workspace, /const endedPublishBlocked = currentStage === "ENDED";\n  const ended = endedPublishBlocked;/u, 'one stage predicate, two names for the two readings');
+  assert.match(workspace, /const ended = currentStage === "ENDED";/u, 'one stage predicate');
   assert.match(workspace, /data-work-fold=""/u, 'the work panels sit in one disclosure');
   // 접힘은 DOM이 소유한다. React는 화면에 들어올 때 초기값만 쓴다(렌더마다 open을 계산하면
   // React가 값이 바뀔 때만 DOM에 쓰므로 상태가 어긋나고, 접수를 닫는 순간 자동으로 접힌다).
@@ -181,9 +179,9 @@ test('a finished event leads with the report and folds the intake and feature se
   assert.match(workspace, /ref=\{workFoldRef\}/u, 'the disclosure is uncontrolled');
   assert.doesNotMatch(workspace, /open=\{!ended/u, 'no per-render open value');
   assert.doesNotMatch(workspace, /onToggle=/u, 'no state to keep in sync with the DOM');
-  assert.match(workspace, /fold\.open = state\.stage\.toUpperCase\(\) !== "ENDED" \|\| state\.registrationOpen;/u, 'a finished event starts folded unless closing intake is still work to do');
+  assert.match(workspace, /fold\.open = state\.stage\.toUpperCase\(\) !== "ENDED";/u, 'a finished event starts folded (closing intake is on 신청 및 접수 now)');
   assert.match(workspace, /\}, \[eventId, state\.kind, state\.kind === "ready" \? state\.stage : null\]\);/u, 'the initial value is written on entry, not on every data refresh');
-  assert.match(workspace, /ended\s*\n\s*\? <summary className=\{styles\.workFoldSummary\}>접수와 사용 기능 설정<\/summary>/u, 'only a finished event shows the summary');
+  assert.match(workspace, /ended\s*\n\s*\? <summary className=\{styles\.workFoldSummary\}>사용 기능 설정<\/summary>/u, 'only a finished event shows the summary');
   assert.match(workspace, /: <summary hidden \/>\}/u, 'other stages get a hidden summary so no browser default marker appears');
   assert.match(workspace, /className=\{styles\.wrapUp\}[^>]*aria-labelledby="settings-wrapup"/u);
   assert.match(workspace, /href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/reports`\}>결과 보고서 만들기/u, 'the wrap-up links to the report');

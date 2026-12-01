@@ -22,6 +22,11 @@ test('operator form preview uses the attendee field order and real disabled cont
       if (id === 'react') return React;
       if (id === 'react/jsx-runtime') return require(path.join(__dirname, '..', 'apps/web/node_modules/react/jsx-runtime'));
       if (id.endsWith('fields.module.css') || id.endsWith('register.module.css')) return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
+      // V3.3 (2026-12-02): the common preview head (편집 중 | 게시본, 첫 방문 | 등록 후) replaces the two ghost buttons.
+      if (id.endsWith('/PreviewHead')) return { default: (props) => React.createElement('div', {
+        'data-preview-head': '', 'data-source': props.source, 'data-audience': props.audience,
+        'data-published-disabled': props.publishedDisabled || undefined, 'data-audience-disabled': props.audienceDisabled || undefined,
+      }, props.title) };
       if (id.endsWith('/DeviceFrame')) return { default: (props) => React.createElement('div', { 'data-device': props.variant }, props.children) };
       if (id.endsWith('/AttendeeIcons')) return { default: () => null };
       if (id.endsWith('/EventBanner')) return { default: (props) => React.createElement('div', { className: props.className, 'data-banner': '' }, props.title, props.kicker) };
@@ -69,7 +74,12 @@ test('operator form preview uses the attendee field order and real disabled cont
 
   const published = renderToStaticMarkup(React.createElement(Preview, { ...props, draftVersion: 2 }));
   assert.doesNotMatch(published, /phoneStatus/);
-  assert.match(published, /aria-pressed="true">현재 게시본</);
+  assert.match(published, /data-source="published"/, 'a form that equals the published one opens on 게시본');
+  assert.match(html, /data-source="draft"/, 'an unpublished change opens on the draft');
+  assert.doesNotMatch(published, /data-published-disabled/, 'published data on the client turns 게시본 on');
+  assert.match(published, /data-audience="first"[^>]*data-audience-disabled=/, 'the application form is only what a first visit sees');
+  const neverPublished = renderToStaticMarkup(React.createElement(Preview, { ...props, publishedVersion: 0, publishedFields: null, draftVersion: 1 }));
+  assert.match(neverPublished, /data-source="draft"[^>]*data-published-disabled="아직 게시된 신청 양식이 없습니다\."/, '게시본 is off while nothing is published');
   assert.match(published, /<label[^>]*>소속<span[^>]*> \(선택\)<\/span><\/label>/);
   assert.doesNotMatch(published, /소속 기관/);
 

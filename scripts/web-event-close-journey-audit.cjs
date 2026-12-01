@@ -36,7 +36,7 @@ const { openStageFold, messageStep, openSettingsBasics, settleLayout, openRecipi
 // Scenario (owner, UI-driven, each step verified against the bootstrap):
 //   1. approve-pending   overview approval link -> roster -> 선택 승인
 //   2. program-close     programs screen -> OPEN module -> 종료
-//   3. intake-close      settings -> 접수 닫기 (form.close)
+//   3. intake-close      참가자 › 신청 및 접수 -> 접수 닫기 (form.close; V3.3 moved it out of 행사 설정)
 //   4. stage-end         settings stage gate -> LIVE -> ENDED (+ checkpoint)
 //   5. report-create     reports -> 보고서 만들기 dialog (DRAFT snapshot)
 //   6. report-freeze     report detail -> 공유 완료·잠금 (PUBLISHED)
@@ -560,12 +560,12 @@ async function main() {
       });
 
       // ---- Phase 3: close registration (form.close) ----
-      await measure('intake-close', '참가 접수 닫기 (행사 설정 → 접수 닫기)', async (act, task, { touchOk }) => {
-        task.screens = [eventPath('/settings')];
+      await measure('intake-close', '참가 접수 닫기 (신청 및 접수 → 접수 닫기)', async (act, task, { touchOk }) => {
+        task.screens = [eventPath(before ? '/settings' : '/participants/registration')];
         task.fields = ['참가 접수 구역', '접수 닫기 button'];
-        if (before) await menuTo('/settings', '#set-name', act);
-        else { await followLinear(act, '#set-consent', /참가 접수 닫기/); }
-        await selectSettingsTab(act, '참가 접수');
+        // The --before run measures the previous build, where the intake section was on 행사 설정.
+        if (before) { await menuTo('/settings', '#set-name', act); await selectSettingsTab(act, '참가 접수'); }
+        else { await followLinear(act, '#registration-band-title', /참가 접수 닫기/); assert.ok(new URL(page.url()).pathname.endsWith('/participants/registration'), 'step 3 lands on the intake screen'); }
         const close = page.getByRole('button', { name: '접수 닫기', exact: true });
         await touchOk(close, '접수 닫기');
         await act('click', () => close.click());
@@ -574,7 +574,7 @@ async function main() {
         const workspace = (await readBootstrap(helpers, harness.baseUrl, ownerCookie)).workspaces[eventId];
         assert.equal(workspace.registrationOpen, false);
         if (!before) {
-          await page.getByText('참가 접수 닫힘 · 진행 단계도 같은 화면에서 처리할 수 있습니다.', { exact: true }).waitFor();
+          await page.getByText('참가 접수 닫힘 · 다음은 행사 설정의 진행 단계에서 종료로 전환합니다.', { exact: true }).waitFor();
           await page.waitForFunction(() => document.activeElement?.hasAttribute('data-close-linear-next'));
         }
         task.state = `workspace: registrationOpen=${workspace.registrationOpen}`;
@@ -588,9 +588,8 @@ async function main() {
         task.fields = ['tab 진행 단계', '종료 단계로 전환', '단계 전환 확인 / 정말 전환합니다'];
         if (before) await selectSettingsTab(act, '진행 단계');
         else {
-          const pathBefore = new URL(page.url()).pathname;
           await followLinear(act, 'button:has-text("종료 단계로 전환")', /ENDED/);
-          assert.equal(new URL(page.url()).pathname, pathBefore, 'intake and ENDED stay in one settings visit');
+          assert.ok(new URL(page.url()).pathname.endsWith('/settings'), 'the stage step is on 행사 설정 (step 3 was on 신청 및 접수)');
         }
         await stagePanelReady();
         await confirmTransition(act, task, touchOk, '종료');
@@ -789,7 +788,9 @@ async function main() {
     const measuredNavigation = [...nav.trace];
     const revisitedScreens = [...nav.revisitedPaths];
     if (!before) {
-      assert.ok(totals.pathChanges <= 6, `linear path ${totals.pathChanges} exceeds original before 6; do not raise this goal`);
+      // V3.3 (2026-12-02): 참가 접수 닫기 is on 참가자 › 신청 및 접수 and the stage step stays on 행사 설정, so the linear path has one more
+      // screen than the original six (intake and ENDED were one settings visit). That is the only increase; do not raise it further.
+      assert.ok(totals.pathChanges <= 7, `linear path ${totals.pathChanges} exceeds the V3.3 budget of 7 (original 6 + the intake screen); do not raise this goal`);
       assert.equal(measuredNavigation.filter(move => move.to === eventPath('/settings')).length, 1, 'one settings visit handles intake and ENDED');
       assert.equal(new URL(page.url()).pathname, eventPath('/messages'), 'archive finishes on messages with no forced settings/map return');
     }
@@ -1051,7 +1052,7 @@ async function main() {
       assert.equal(await page.locator(HUB.backLink).count(), 0);
       stateChecks.push('external closeReturn ignored in actual render');
       // Keyboard-only linear handoff, after the full stale chain so shared
-      // state stays intact: start on the intake hash (stage panel hidden),
+      // state stays intact: start on 신청 및 접수 (step 3, closed),
       // focus the real linear next and press Enter. The always-visible stage
       // section must receive focus on its heading.
       // Unmeasured recovery, so the paired click totals do not move; the
@@ -1059,12 +1060,9 @@ async function main() {
       // /reports#event-close form; nothing relaxes readCloseReturn.
       const focusVariantId = await seedVariant('선형 다음 키보드 인계');
       await apiCommand(helpers, harness.baseUrl, ownerCookie, focusVariantId, 'form.close', {});
-      await go(`/console/events/${focusVariantId}/settings?closeStep=intake&closeReturn=${encodeURIComponent(`/console/events/${focusVariantId}/reports#event-close`)}#settings-intake`, '[data-close-linear-next]');
-      // Readiness before activation: the linear next can render before the
-      // initial hash sync, so wait for the intake section's own marker —
-      // not just the link visible.
-      await page.locator('#set-consent').waitFor({ state: 'visible', timeout: 15000 });
-      await page.locator('#panel-settings-intake:visible').waitFor({ state: 'visible', timeout: 15000 });
+      await go(`/console/events/${focusVariantId}/participants/registration?closeStep=intake&closeReturn=${encodeURIComponent(`/console/events/${focusVariantId}/reports#event-close`)}`, '[data-close-linear-next]');
+      // Readiness before activation: wait for the intake screen's own marker, not just the link visible.
+      await page.locator('#registration-band-title').waitFor({ state: 'visible', timeout: 15000 });
       const linearNext = page.locator('[data-close-linear-next]');
       await linearNext.focus();
       await page.keyboard.press('Enter');
@@ -1079,7 +1077,7 @@ async function main() {
       before, build: buildId(),
       mode: before
         ? 'known-sequence direct menu route + report detail freeze'
-        : 'linear event-close path; optional map returns only; one settings intake/end visit',
+        : 'linear event-close path; optional map returns only; intake on 신청 및 접수, then one settings stage visit',
       comparisonNote: 'Same initial overview and LIVE/pending=1/open=1/intake-open/no-report scenario. All pathname moves including overview→map are counted. Entry-only numbers subtract exactly that recorded first move, not an invisible setup navigation.',
       fixture: 'isolated random schema; owner UI login with the test-only password; PENDING via participant.create+participant.status; OPEN poll via module.save+module.status; every counted step is a real UI op verified by bootstrap re-read',
       setupNotMetrics,

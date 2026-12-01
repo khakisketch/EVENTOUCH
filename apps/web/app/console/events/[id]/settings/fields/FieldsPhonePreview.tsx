@@ -3,6 +3,7 @@ import ProductButton from "../../../../../ui/ProductButton";
 import ProductInput from "../../../../../ui/ProductInput";
 import ProductSelect from "../../../../../ui/ProductSelect";
 import DeviceFrame from "../../../../console-ui/DeviceFrame";
+import PreviewHead, { type PreviewAudience, type PreviewSource } from "../../../../console-ui/PreviewHead";
 import AttendeeIcon from "../../../../../event/[slug]/AttendeeIcons";
 import EventBanner from "../../../../../event/[slug]/EventBanner";
 import EventFacts from "../../../../../event/[slug]/EventFacts";
@@ -24,7 +25,7 @@ export type PreviewSheet = {
   consentText: string;
   consentVersion: number;
 };
-type PreviewMode = "published" | "draft";
+type PreviewMode = PreviewSource;
 
 const EMPTY_SHEET: PreviewSheet = {
   theme: DEFAULT_ATTENDEE_THEME,
@@ -51,12 +52,16 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
   draftVersion: number;
   sheet?: PreviewSheet;
 }) {
-  const [mode, setMode] = useState<PreviewMode>(publishedVersion > 0 && publishedVersion === draftVersion ? "published" : "draft");
-  const isPublished = mode === "published";
+  // 「게시본」 is offered only while the published form data is on the client (V3.3 7절).
+  const publishedReason = publishedVersion === 0 ? "아직 게시된 신청 양식이 없습니다." : !publishedFields ? "게시된 항목을 확인하지 못했습니다." : undefined;
+  const [mode, setMode] = useState<PreviewMode>(publishedVersion > 0 && publishedVersion === draftVersion && !publishedReason ? "published" : "draft");
+  // 신청 양식 is what a visitor without a ticket sees: the audience choice is shown fixed on 「첫 방문」.
+  const [audience, setAudience] = useState<PreviewAudience>("first");
+  const isPublished = mode === "published" && !publishedReason;
   const fields = isPublished ? publishedFields ?? [] : draftFields;
   const screenRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (activeId || draftVersion > publishedVersion) setMode("draft");
+    if (activeId || draftVersion > publishedVersion || publishedReason) setMode("draft");
     else if (publishedVersion > 0 && draftVersion === publishedVersion) setMode("published");
   }, [activeId, draftVersion, publishedVersion]);
   // The field being edited scrolls into view inside the phone.
@@ -75,11 +80,9 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
 
   return (
     <div className={styles.previewRail}>
-      <p className={styles.previewCaption}>참가자 신청 화면 미리보기</p>
-      <nav className={styles.previewModes} aria-label="신청서 미리보기 선택">
-        <ProductButton type="button" variant="ghost" aria-pressed={isPublished} onClick={() => setMode("published")}>현재 게시본</ProductButton>
-        <ProductButton type="button" variant="ghost" aria-pressed={!isPublished} onClick={() => setMode("draft")}>게시할 초안</ProductButton>
-      </nav>
+      <PreviewHead title="참가자 신청 화면" source={isPublished ? "published" : "draft"} onSource={setMode}
+        audience={audience} onAudience={setAudience} publishedDisabled={publishedReason}
+        audienceDisabled="신청 화면은 등록 전 방문자에게만 보입니다." />
       <DeviceFrame variant="phone" viewportHeight={700} maxDisplayWidth={340} chromeColor={chrome} contentRef={screenRef} scrollLabel="참가 신청 화면 미리보기 (스크롤)">
       <AttendeeSurface color={look.color} mode={look.mode} ground={look.ground} className={styles.phoneSurface} style={ground}>
       <fieldset className={styles.phone} aria-hidden="true" inert disabled>

@@ -24,7 +24,7 @@ export function readCloseReturn(raw: string | null, eventId: string): string | n
 export function closeHandoffHref(target: string, eventId: string, reportId?: string | null): string {
   const base = `/console/events/${encodeURIComponent(eventId)}`;
   const url = new URL(target, "https://eventouch.invalid");
-  const allowed = ["settings", "participants", "programs", "draws", "messages", "reports"];
+  const allowed = ["settings", "participants", "participants/registration", "programs", "draws", "messages", "reports"];
   if (url.origin !== "https://eventouch.invalid" || !allowed.some((page) => url.pathname === `${base}/${page}`)) throw new Error("Invalid event-close destination");
   url.searchParams.set("closeReturn", eventCloseHref(eventId, reportId));
   return `${url.pathname}${url.search}${url.hash}`;
@@ -84,7 +84,7 @@ export function readCloseSnapshot(eventValue: unknown, workspaceValue: unknown):
   };
 }
 
-export type CloseLinearPage = "participants" | "programs" | "draws" | "settings" | "messages";
+export type CloseLinearPage = "participants" | "registration" | "programs" | "draws" | "settings" | "messages";
 export type CloseLinearNext = { label: string; href: string; localStage?: boolean };
 
 export function linearCloseProgress(eventId: string, page: CloseLinearPage, snapshot: CloseSnapshot, reportId: string | null, intent: string | null, hash: string, noticeStatus?: string, archiveOpen = false) {
@@ -97,7 +97,7 @@ export function linearCloseProgress(eventId: string, page: CloseLinearPage, snap
     if (step < 2 && snapshot.openModules.length) return disabledOpen
       ? link('/settings?closeStep=programs#settings-features', '프로그램 기능 설정 확인')
       : link('/programs', '진행 중 프로그램 닫기');
-    if (step < 3 && snapshot.registrationOpen) return link('/settings?closeStep=intake#settings-intake', '참가 접수 닫기');
+    if (step < 3 && snapshot.registrationOpen) return link('/participants/registration?closeStep=intake', '참가 접수 닫기');
     // The current step is step 4 (stage) whenever settings shows position 4.
     // Offering the report here would let the operator skip the transition the
     // strip is asking for, so the same-screen stage control stays until ENDED.
@@ -109,9 +109,9 @@ export function linearCloseProgress(eventId: string, page: CloseLinearPage, snap
     if (step < 7) return link('/settings?closeStep=archive#settings-stage', '보관');
     return null;
   };
-  let position = page === "participants" ? 1 : page === "programs" || page === "draws" ? 2 : page === "messages" ? archiveOpen ? 7 : 6
-    : intent === "archive" ? 7 : intent === "programs" ? 2
-      : (!ended || snapshot.registrationOpen) && (intent === "intake" || !intent && hash === "#settings-intake") && hash !== "#settings-stage" ? 3 : 4;
+  // 참가 접수 닫기(3) lives on 참가자 › 신청 및 접수 (V3.3); 행사 설정 holds the stage (4) and the archive (7) steps.
+  let position = page === "participants" ? 1 : page === "programs" || page === "draws" ? 2 : page === "registration" ? 3 : page === "messages" ? archiveOpen ? 7 : 6
+    : intent === "archive" ? 7 : intent === "programs" ? 2 : 4;
   if (snapshot.stage === "ARCHIVED") position = 7;
   const labels = ['', '승인 대기 처리', '진행 프로그램 닫기', '참가 접수 닫기', '행사 종료', '보고서 검토·확정', '결과 안내', '보관'];
   const complete = position === 1 ? snapshot.participantsAvailable && snapshot.pending === 0 : position === 2 ? snapshot.modulesAvailable && snapshot.openModules.length === 0
@@ -133,7 +133,7 @@ export function linearCloseProgress(eventId: string, page: CloseLinearPage, snap
       : after(position);
   const detail = position === 1 ? (!snapshot.participantsAvailable ? '참가자 정보를 확인할 수 없어 승인 대기를 판단할 수 없습니다.' : complete ? '승인 대기 없음' : ended ? `승인 대기 ${snapshot.pending}명 · 종료 이후에는 참가자를 변경할 수 없습니다. 상태를 확인하고 다음 단계로 이어갈 수 있습니다.` : `승인 대기 ${snapshot.pending}명 · 종료 전 필요한 처리를 마치세요.`)
     : position === 2 ? (!snapshot.modulesAvailable ? '참여 프로그램 상태를 확인할 수 없어 진행 여부를 판단할 수 없습니다.' : complete ? '진행 중 프로그램 없음' : page === 'settings' && intent === 'programs' ? `진행 프로그램 ${snapshot.openModules.length}개 · 필요한 기능을 켜서 저장한 뒤 참여 프로그램에서 닫으세요.` : disabledOpen ? `진행 프로그램 ${snapshot.openModules.length}개 · 사용 중인 기능이 꺼져 있습니다. 기능 설정을 확인한 뒤 닫으세요.` : `진행 프로그램 ${snapshot.openModules.length}개 · 이 화면에서 닫으세요.`)
-      : position === 3 ? (!snapshot.registrationAvailable ? '참가 접수 상태를 확인할 수 없습니다.' : complete ? '참가 접수 닫힘 · 진행 단계도 같은 화면에서 처리할 수 있습니다.' : '기존 접수 닫기 동작으로 새 신청을 중단하세요.')
+      : position === 3 ? (!snapshot.registrationAvailable ? '참가 접수 상태를 확인할 수 없습니다.' : complete ? '참가 접수 닫힘 · 다음은 행사 설정의 진행 단계에서 종료로 전환합니다.' : '이 화면의 접수 닫기로 새 신청을 중단하세요.')
         : position === 4 ? (complete ? '행사 종료 확인 · 다음은 보고서입니다.' : '기존 진행 단계 확인을 거쳐 종료로 전환하세요. 자동 전환하지 않습니다.')
           : position === 6 ? (noticeStatus === 'SIMULATED' ? '모의 안내 기록 확인 · 실제로 전달되지 않았습니다.' : noticeStatus === 'SCHEDULED' ? '예약 안내 등록됨 · 자동 발송되지 않습니다. 이 화면에서 실행을 확인한 뒤 보관하세요.' : noticeStatus ? '안내 기록 생성 확인 · 실제 발송 결과는 이 화면에서 확인하세요.' : '새 안내를 작성하거나 기존 안내의 대상·내용·발송 상태를 확인하세요.')
             : snapshot.stage === "ARCHIVED" ? '보관 완료 · 읽기 전용입니다.' : '보관 확인을 거쳐 확정하세요. 보관 후에는 메시지를 포함한 모든 쓰기가 잠깁니다.';

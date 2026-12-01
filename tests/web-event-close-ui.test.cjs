@@ -22,7 +22,10 @@ test('handoffs preserve filters and anchors, reject other events and unsafe dest
   assert.equal(parsed.searchParams.get('closeReturn'), eventCloseHref('e', 'r'));
   assert.equal(new URL(closeHandoffHref('/console/events/e/settings#settings-stage', 'e'), 'https://eventouch.invalid').hash, '#settings-stage');
   assert.match(closeHandoffHref('/console/events/e/reports?closeFlow=1#event-close', 'e'), /closeFlow=1/);
-  for (const bad of ['https://evil.test', '/console/events/other/settings', '/console/events/e/operations', '//evil.test/settings']) assert.throws(() => closeHandoffHref(bad, 'e'));
+  const registration = closeHandoffHref('/console/events/e/participants/registration?closeStep=intake', 'e', 'r');
+  assert.equal(new URL(registration, 'https://eventouch.invalid').pathname, '/console/events/e/participants/registration');
+  assert.equal(new URL(registration, 'https://eventouch.invalid').searchParams.get('closeStep'), 'intake');
+  for (const bad of ['https://evil.test', '/console/events/other/settings', '/console/events/e/operations', '//evil.test/settings', '/console/events/e/participants/registration/extra']) assert.throws(() => closeHandoffHref(bad, 'e'));
 });
 
 test('close progression protects approvals, disabled open modules and archive lock', () => {
@@ -55,10 +58,11 @@ test('one hub owns the complete checklist; detail is a handoff outside print', (
   assert.ok(reports.indexOf('archiveCheck') > reports.indexOf('</article>'));
 });
 
-test('shared return handles five existing destinations and keeps draft guards', () => {
+test('shared return handles six destinations (참가 접수 닫기 now lives on 신청 및 접수) and keeps draft guards', () => {
   const page = read('console-ui/ConsolePage.tsx');
   const back = read('console-ui/EventCloseReturn.tsx');
-  assert.match(page, /\["settings", "participants", "programs", "draws", "messages"\]/);
+  assert.match(page, /\["settings", "participants", "participantRegistration", "programs", "draws", "messages"\]/);
+  assert.match(page, /pageId=\{pageId === "participantRegistration" \? "registration" : pageId\}/, 'the intake screen is the registration step of the linear close');
   assert.match(page, /<Suspense fallback=\{null\}/);
   assert.match(back, /readCloseReturn/);
   assert.match(back, /prefetch=\{false\} data-close-back/);
@@ -74,10 +78,20 @@ test('linear close skips fulfilled steps and never forces an optional map return
   assert.match(progress('participants', { openModules: [] }).next.href, /closeStep=intake/);
   assert.match(progress('participants', { openModules: [], registrationOpen: false }).next.href, /closeStep=end/);
   assert.match(progress('programs', { registrationOpen: false }).next.href, /closeStep=end/);
-  const intakeDone = progress('settings', { openModules: [], registrationOpen: false }, 'intake', '#settings-intake');
+  // V3.3 (2026-12-02): step 3 (참가 접수 닫기) is 참가자 › 신청 및 접수; the stage step stays on 행사 설정.
+  const intakeOpen = progress('registration', { openModules: [] }, 'intake');
+  assert.equal(intakeOpen.position, 3);
+  assert.equal(intakeOpen.complete, false, 'open intake is not a finished step');
+  const intakeDone = progress('registration', { openModules: [], registrationOpen: false }, 'intake');
   assert.equal(intakeDone.position, 3);
-  assert.equal(intakeDone.next.href, '#settings-stage');
-  assert.equal(intakeDone.next.localStage, true);
+  assert.equal(intakeDone.complete, true);
+  assert.match(intakeDone.next.href, /\/settings\?closeStep=end&closeReturn=[^#]*#settings-stage$/, 'closing intake leads on to the stage step');
+  assert.ok(!intakeDone.next.localStage, 'the stage control is on another screen now');
+  const intakeEnded = progress('registration', { stage: 'ENDED', openModules: [], registrationOpen: false }, 'intake');
+  assert.equal(intakeEnded.position, 3);
+  assert.match(intakeEnded.next.href, /\/reports\?closeFlow=1/, 'an ended event goes on to the report');
+  // The settings screen no longer lands on step 3, even for a stale closeStep=intake or #settings-intake link.
+  assert.equal(progress('settings', { openModules: [], registrationOpen: false }, 'intake', '#settings-intake').position, 4);
   const ended = progress('settings', { stage: 'ENDED', openModules: [], registrationOpen: false }, 'intake', '#settings-stage');
   assert.equal(ended.position, 4);
   assert.match(ended.next.href, /\/reports\?closeFlow=1/);
@@ -119,6 +133,9 @@ test('linear snapshots come from the page bootstrap, with no polling or success 
     assert.match(source, /closeSnapshot: readCloseSnapshot\(event, workspace\)/);
     assert.match(source, /closeSnapshot=\{state\.closeSnapshot\}/);
   }
+  const registration = read('events/[id]/participants/registration/RegistrationWorkspace.tsx');
+  assert.match(registration, /closeSnapshot: readCloseSnapshot\(event, workspace\)/);
+  assert.match(registration, /closeSnapshot=\{ready\.closeSnapshot\}/);
   const back = read('console-ui/EventCloseReturn.tsx');
   assert.match(back, /data-close-linear-next/);
   assert.doesNotMatch(back, /fetch\(|setInterval\(/);

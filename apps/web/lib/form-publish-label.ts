@@ -1,0 +1,51 @@
+// The one label (and write lock) of 양식 게시 for 참가자 › 신청 및 접수 and 행사 페이지 › 신청 양식 (V3.3 V27).
+// form.publish publishes the draft AND opens intake, so the wording depends on the stage, whether intake is open
+// and whether the draft differs from what is published. Button visibility stays per screen: the form screen shows the
+// button only while there is a change, the intake screen always. Pure module (no imports): tests load it directly.
+
+export type FormPublishInput = {
+  stage: string;
+  registrationOpen: boolean;
+  /** The draft differs from the published form (unpublished field changes or an edited consent text). */
+  hasChanges: boolean;
+};
+
+export type FormPublishLabel = { label: string; disabled: boolean; reason: string | null };
+
+export const ENDED_PUBLISH_REASON = "종료된 행사에서는 양식을 게시할 수 없습니다. 접수를 닫은 뒤 보관하세요.";
+
+export function formPublishLabel({ stage, registrationOpen, hasChanges }: FormPublishInput): FormPublishLabel {
+  const current = stage.toUpperCase();
+  if (current === "ENDED") return { label: "양식 게시", disabled: true, reason: ENDED_PUBLISH_REASON };
+  if (current === "DRAFT") {
+    // 기획 단계의 게시는 접수 대기다(운영 준비로 바뀌면 열린다).
+    const label = registrationOpen && hasChanges ? "변경 게시" : "양식 게시";
+    return { label, disabled: false, reason: null };
+  }
+  if (!registrationOpen) return { label: "양식 게시·접수 열기", disabled: false, reason: null };
+  return { label: hasChanges ? "변경 게시" : "양식 다시 게시", disabled: false, reason: null };
+}
+
+export type FormFieldShape = { id: string; label: string; type: string; required: boolean; options?: readonly string[] };
+
+/**
+ * How many entries of the saved draft differ from the published form: each added, removed or edited field counts one, and
+ * a different order of the fields both forms share counts one more. null when the published form could not be read
+ * (the caller then only knows the versions differ).
+ */
+export function countFormChanges(draft: readonly FormFieldShape[], published: readonly FormFieldShape[] | null): number | null {
+  if (!published) return null;
+  const byId = new Map(published.map((field) => [field.id, field]));
+  let changes = 0;
+  for (const field of draft) {
+    const live = byId.get(field.id);
+    if (!live) { changes += 1; continue; }
+    if (live.label !== field.label || live.type !== field.type || live.required !== field.required ||
+        JSON.stringify(live.options ?? []) !== JSON.stringify(field.options ?? [])) changes += 1;
+  }
+  const draftIds = new Set(draft.map((field) => field.id));
+  changes += published.filter((field) => !draftIds.has(field.id)).length;
+  const sharedOrder = (fields: readonly FormFieldShape[], other: Set<string>) => fields.filter((field) => other.has(field.id)).map((field) => field.id).join("\u0000");
+  if (sharedOrder(draft, new Set(published.map((field) => field.id))) !== sharedOrder(published, draftIds)) changes += 1;
+  return changes;
+}

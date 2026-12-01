@@ -20,9 +20,9 @@ const staff = read("apps/web/app/staff/StaffEventWork.tsx");
 const staffBootstrap = read("apps/web/app/staff/staff-bootstrap.ts");
 const staffCss = read("apps/web/app/staff/staff-event-work.module.css");
 
-test("settings names its four zones on one workbench page", () => {
+test("settings names its three zones on one workbench page", () => {
   // The shared jump nav is replaced by one workbench page: an event card
-  // (basics summary), intake and features panels, a folded stage line, and a drawer
+  // (basics summary), the features panel, a folded stage line, and a drawer
   // for basics editing. Dirty zones name their state in place.
   assert.doesNotMatch(settings, /<ConsoleSectionNav/u);
   assert.doesNotMatch(settings, /role="tablist"/u);
@@ -31,7 +31,6 @@ test("settings names its four zones on one workbench page", () => {
   assert.match(settings, /저장 안 됨|저장 안 된 변경/u);
   for (const [id, label] of [
     ["settings-basics", "기본 정보"],
-    ["settings-intake", "참가 접수"],
     ["settings-features", "사용 기능"],
     ["settings-stage", "진행 단계"],
   ]) {
@@ -49,7 +48,6 @@ test("settings names its four zones on one workbench page", () => {
 
 test("settings keeps its sections, save state, and scope note", () => {
   assert.match(settings, /sectionStatusLine\(basicsStatus, "basics"\)/u);
-  assert.match(settings, /sectionStatusLine\(intakeStatus, "intake"\)/u);
   assert.match(settings, /sectionStatusLine\(featuresStatus, "features"\)/u);
   assert.equal((settings.match(/data-settings-collapse="stage"/gu) || []).length, 1, "only the 행사 단계 line is folded");
   assert.match(settings, /data-settings-scope-note/u);

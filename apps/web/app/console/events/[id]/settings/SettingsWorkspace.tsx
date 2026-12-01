@@ -30,10 +30,7 @@ import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { readCloseReturn, readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
-import { isRecoveryBlocked, useVerificationMode } from "../../../../../lib/use-verification-mode";
-import { participantContactOf, publicRecoveryContact } from "../../../../../lib/public-recovery-contact";
-import { consentTemplate, isLegacyDefaultConsentText } from "../../../../../lib/consent-template";
-import { parsePublishedRegisterFields, type PublishedField } from "../../../../event/[slug]/register/register-data";
+import { basicsSavePayload, readBasics, type Basics } from "../../../../../lib/event-basics-payload";
 
 // Mirrors server/commands/preparation.js FEATURES. A toggle that the server
 // does not accept would fail on save, so the list is deliberate.
@@ -68,22 +65,6 @@ const STAGE_ORDER = ["DRAFT", "READY", "LIVE", "ENDED", "ARCHIVED"];
 // which guards saves with expectedDraftVersion. Settings keeps a read-only
 // status link so the two editors can never silently overwrite each other.
 
-type Basics = {
-  name: string;
-  slug: string;
-  clientId: string;
-  date: string;
-  start: string;
-  end: string;
-  capacity: string;
-  price: string;
-  // Display-only progress shape: '' means unspecified (absent key), never an
-  // invented default. Submitted verbatim; the server keeps '' semantics.
-  format: string;
-  approvalRequired: boolean;
-  allowReentry: boolean;
-  verificationRequired: boolean;
-};
 type Ready = {
   kind: "ready";
   closeSnapshot: CloseSnapshot;
@@ -91,9 +72,6 @@ type Ready = {
   eventMeta?: string;
   clientName: string;
   venueName: string;
-  recoveryContact: string;
-  // 행사의 "참가자 문의처"(workspace.participantContact). 비어 있으면 빈 문자열.
-  participantContact: string;
   clients: Array<{ id: string; name: string }>;
   role: string;
   userId: string;
@@ -102,49 +80,27 @@ type Ready = {
   openModules: number;
   basics: Basics;
   features: string[];
+  // 접수가 열려 있는지는 단계 전환 가드(보관 전 접수 닫기)만 읽는다. 접수 열기·닫기와 정책은 참가자 › 신청 및 접수다.
   registrationOpen: boolean;
-  formVersion: number;
-  publishedVersion: number;
-  consentText: string;
-  consentVersion: number;
-  // 신청 항목 미리보기용. 같은 bootstrap 응답의 workspace.fields에서 읽으며,
-  // 새 API를 쓰지 않는다. 편집은 신청 항목 페이지가 맡는다.
-  fields: Array<{ label: string; required: boolean; type: string }>;
-  publishedFields: PublishedField[] | null;
 };
 type State = { kind: "loading" } | { kind: "failed"; message: string; reason?: ConsoleStateReason } | Ready;
-type LatestIntake = {
-  formVersion: number;
-  publishedVersion: number;
-  consentVersion: number;
-  consentText: string;
-  registrationOpen: boolean;
-  fields: Array<{ label: string; required: boolean; type: string; options: string[] }>;
-  publishedFields: PublishedField[] | null;
-};
-type IntakeConflict = { latest: LatestIntake | null; loading: boolean; error: string | null };
 type BasicsConflict = { latest: Basics | null; loading: boolean; error: string | null };
 type FeaturesConflict = { latest: string[] | null; loading: boolean; error: string | null };
 
 const BASIC_COMPARISON_FIELDS: Array<{ key: keyof Basics; label: string }> = [
   { key: "name", label: "행사명" }, { key: "slug", label: "참가자 페이지 주소" }, { key: "clientId", label: "고객사" },
   { key: "date", label: "날짜" }, { key: "start", label: "시작" }, { key: "end", label: "종료" },
-  { key: "capacity", label: "정원" },
-  { key: "approvalRequired", label: "참가 승인" }, { key: "allowReentry", label: "재입장" },
-  { key: "verificationRequired", label: "본인 확인" },
 ];
 // The screen no longer edits 참가비 or 진행 형태 (2026-11-15): the price only
 // matters with the payment feature this product never offers, and the format
 // is display-only metadata shown nowhere. Stored values are preserved verbatim
-// in saves and conflict baselines; they just have no inputs.
+// in saves and conflict baselines; they just have no inputs. Since V3.3 (2026-12-02) the intake policy (정원, 확정 방식,
+// 재입장, 연락처 인증) lives on 참가자 › 신청 및 접수 too: this screen sends the loaded values for it (policyFromSaved),
+// never an older draft copy, so a policy saved there is not overwritten from here.
 
 function basicComparisonValue(key: keyof Basics, values: Basics, clients: Ready["clients"]): string {
   switch (key) {
     case "clientId": return clients.find((client) => client.id === values.clientId)?.name || values.clientId || "미지정";
-    case "capacity": return values.capacity === "0" ? "제한 없음" : values.capacity || "미지정";
-    case "approvalRequired": return values.approvalRequired ? "필요" : "불필요";
-    case "allowReentry": return values.allowReentry ? "허용" : "불허";
-    case "verificationRequired": return values.verificationRequired ? "필요" : "불필요";
     default: return String(values[key] || "미지정");
   }
 }
@@ -155,46 +111,9 @@ function sameFeatures(left: string[], right: string[]): boolean {
   return a.size === b.size && [...a].every((item) => b.has(item));
 }
 
-const CAPACITY_MAX = 10_000_000;
-
-/**
- * 정원 to send, or null when the box cannot be saved: empty, text, negative, fractional or
- * absurdly large (0 means 제한 없음, never a stand-in for a bad entry). A value the operator
- * did not touch is sent as it was stored, so an older record with an odd stored capacity
- * does not block unrelated edits.
- */
-function capacityToSave(draft: string, saved: string): number | null {
-  if (draft === saved) return Number(draft) || 0;
-  const value = draft.trim();
-  if (!/^\d{1,8}$/.test(value)) return null;
-  const parsed = Number(value);
-  return parsed <= CAPACITY_MAX ? parsed : null;
-}
-
-const CAPACITY_MESSAGE = "정원은 0 이상 1천만 이하의 숫자로 입력해 주세요. 제한이 없으면 0을 입력합니다.";
-
-/** The event.basics.save payload; both save paths (direct and slug-confirm) build it here. */
-function basicsSavePayload(basics: Basics, saved: Basics, capacity: number) {
-  return {
-    name: basics.name,
-    slug: basics.slug,
-    clientId: basics.clientId,
-    date: basics.date,
-    start: basics.start,
-    end: basics.end,
-    capacity,
-    // price/format은 화면에서 고치지 않지만 저장값은 그대로 유지한다.
-    price: Number(basics.price) || 0,
-    format: basics.format,
-    approvalRequired: basics.approvalRequired,
-    allowReentry: basics.allowReentry,
-    verificationRequired: basics.verificationRequired,
-    expectedBasics: basicsPayload(saved),
-  };
-}
-
-function basicsPayload(basics: Basics) {
-  return { ...basics, capacity: Number(basics.capacity) || 0, price: Number(basics.price) || 0 };
+/** The basics draft with the intake policy taken from the saved baseline (the policy has no input on this screen). */
+function policyFromSaved(draft: Basics, saved: Basics): Basics {
+  return { ...draft, capacity: saved.capacity, approvalRequired: saved.approvalRequired, allowReentry: saved.allowReentry, verificationRequired: saved.verificationRequired };
 }
 
 function randomCommandId(): string {
@@ -244,13 +163,8 @@ function formatClockNow(): string {
   }).format(new Date());
 }
 
-type SettingsSectionId = "basics" | "intake" | "features";
+type SettingsSectionId = "basics" | "features";
 const SETTINGS_COMMANDS = new Set(["event.update", "event.basics.save", "event.features", "form.publish", "form.close", "event.stage", "contact.save", "field.save", "field.move", "field.delete"]);
-const CONTACT_MAX = 200;
-// 서버가 저장하는 모양(공백을 한 칸으로, 앞뒤 공백 제거, 200자)과 같게 맞춘다.
-function normalizeContact(value: string): string {
-  return value.replace(/\s+/g, " ").trim().slice(0, CONTACT_MAX);
-}
 const SETTINGS_COMMAND_LABEL: Record<string, string> = {
   "event.update": "기본 정보 저장", "event.basics.save": "기본 정보 저장", "event.features": "사용 기능 저장", "form.publish": "양식 게시",
   "form.close": "접수 닫기", "event.stage": "행사 단계 전환", "contact.save": "참가자 문의처 저장",
@@ -304,19 +218,17 @@ function stampNow(): Pick<SectionStatus, "at" | "order"> {
 
 const SETTINGS_SECTION_LABEL: Record<SettingsSectionId, string> = {
   basics: "기본 정보",
-  intake: "참가 접수",
   features: "사용 기능",
 };
 
-// 한 장의 작업 판. 탭은 없애고 네 구역(기본 정보·참가 접수·사용 기능·진행
-// 단계)이 세로로 이어진다. 기본 정보만 드로어에서 고친다. 앵커
+// 한 장의 작업 판. 탭은 없애고 세 구역(기본 정보·사용 기능·진행
+// 단계)이 세로로 이어진다(참가 접수는 참가자 › 신청 및 접수로 옮겼다). 기본 정보만 드로어에서 고친다. 앵커
 // id(settings-*)는 기존 딥링크와 closeStep 복귀 흐름이 그대로 쓰므로 바꾸지
 // 않는다: #settings-basics는 드로어를 열고, 나머지는 해당 구역으로 스크롤한다.
-type SettingsAnchorId = "basics" | "intake" | "features" | "stage";
+type SettingsAnchorId = "basics" | "features" | "stage";
 
 const SECTION_ANCHORS: Record<SettingsAnchorId, string> = {
   basics: "settings-basics",
-  intake: "settings-intake",
   features: "settings-features",
   stage: "settings-stage",
 };
@@ -338,7 +250,6 @@ function buildEventMeta(clientName: string, basics: Basics, venueName: string): 
 
 export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const router = useRouter();
-  const verificationMode = useVerificationMode();
   const closeHref = useEventCloseHandoff(eventId);
   const closeLandingRef = useRef<string | null>(null);
   // 선형 마감 "다음" 인계로 예약된 제목 포커스. 렌더 뒤 효과에서 소비한다.
@@ -354,7 +265,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const [failureSection, setFailureSection] = useState<SettingsAnchorId | null>(null);
   useEffect(() => {
     if (!failure?.field || failure.field === "serverUnsupported") { setFailureSection(null); return; }
-    if (failure.field === "consentText") { setFailureSection("intake"); return; }
     const section = document.getElementById(failure.field)?.closest("[data-settings-section]");
     const anchor = section?.id.replace(/^panel-/, "");
     setFailureSection(
@@ -390,7 +300,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     highlightTimerRef.current = window.setTimeout(() => setHighlight(null), 1600);
   }
   useEffect(() => () => { if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current); }, []);
-  // 종료된 행사에서는 마무리(보고서)가 먼저이고 접수·기능 설정은 접어 둔다.
+  // 종료된 행사에서는 마무리(보고서)가 먼저이고 기능 설정은 접어 둔다.
   // 접힘은 이 DOM(details)이 소유하고, React는 화면에 들어올 때 초기값만 쓴다. 렌더마다
   // open을 계산하면 (a) React는 값이 바뀔 때만 DOM에 쓰므로 상태가 어긋나고 (b) 접수를
   // 닫는 순간 자동으로 접혀 포커스와 결과 줄이 사라진다. 명령하는 순간을 정해 두는 편이 낫다.
@@ -406,7 +316,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // result; these lines persist per section with a timestamp instead of
   // adding another global banner.
   const [basicsStatus, setBasicsStatus] = useState<SectionStatus | null>(null);
-  const [intakeStatus, setIntakeStatus] = useState<SectionStatus | null>(null);
   const [featuresStatus, setFeaturesStatus] = useState<SectionStatus | null>(null);
   // 구역으로 스크롤하고 잠깐 강조한다. 기본 정보는 드로어가 편집면이므로
   // 스크롤 대신 드로어를 연다.
@@ -415,9 +324,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   useLayoutEffect(() => {
     const fold = workFoldRef.current;
     if (!fold || state.kind !== "ready") return;
-    fold.open = state.stage.toUpperCase() !== "ENDED" || state.registrationOpen;
-    // registrationOpen은 일부러 의존성에서 뺀다: 접수를 닫는 순간 판이 접히면 안 된다.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    fold.open = state.stage.toUpperCase() !== "ENDED";
   }, [eventId, state.kind, state.kind === "ready" ? state.stage : null]);
 
   // 한 번만 정한다(단계가 바뀌어도 방금 연 줄과 그 결과 줄이 접히면 안 된다).
@@ -440,8 +347,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     }
   }, []);
 
-  // 저장 실패가 가리킨 구역으로 이동한다. consentText는 접수 구역으로,
-  // 기본 정보 필드는 드로어로.
+  // 저장 실패가 가리킨 구역으로 이동한다. 기본 정보 필드는 드로어로.
   useEffect(() => {
     if (!failureSection) return;
     if (failureSection === "basics") { setBasicsOpen(true); return; }
@@ -449,7 +355,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   }, [failureSection, scrollToSection]);
   const [stageBusy, setStageBusy] = useState(false);
   const [stageConfirm, setStageConfirm] = useState(false);
-  const [closeIntakeConfirm, setCloseIntakeConfirm] = useState(false);
   const [archiveRecheckRequired, setArchiveRecheckRequired] = useState(false);
   const [stageError, setStageError] = useState<string | null>(null);
   const [stageNotice, setStageNotice] = useState<string | null>(null);
@@ -463,9 +368,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // the command twice; success and definitive 4xx responses clear it.
   const commandIdCache = useRef(new Map<string, string>());
   const [pendingSettings, setPendingSettings] = useState<SettingsAttempt | null>(null);
-  const [intakeConflict, setIntakeConflict] = useState<IntakeConflict | null>(null);
-  const intakeConflictRef = useRef<IntakeConflict | null>(null);
-  const intakeReadRef = useRef<AbortController | null>(null);
   const [basicsConflict, setBasicsConflict] = useState<BasicsConflict | null>(null);
   const basicsConflictRef = useRef<BasicsConflict | null>(null);
   const basicsReadRef = useRef<AbortController | null>(null);
@@ -490,20 +392,15 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     previousSettingsEventRef.current = eventId;
     loadedSettingsEventRef.current = null;
     settledSectionRef.current = null;
-    liveRef.current = { state: { kind: "loading" }, basics: null, features: null, consentText: "", fields: null };
+    liveRef.current = { state: { kind: "loading" }, basics: null, features: null };
     setState({ kind: "loading" });
     setBasics(null);
     setFeatures(null);
-    setConsentText("");
-    setContactDraft("");
-    setTemplateConfirm(false);
-    setConsentNote(null);
     setFailure(null);
     setNotice(null);
     setShowTicketReview(false);
     setShowScheduleReview(false);
     setBasicsStatus(null);
-    setIntakeStatus(null);
     setFeaturesStatus(null);
     setStageConfirm(false);
     setArchiveRecheckRequired(false);
@@ -515,9 +412,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     hadOtherSettingsReceiptRef.current = false;
     pendingSettingsRef.current = null;
     setPendingSettings(null);
-    intakeReadRef.current?.abort();
-    intakeConflictRef.current = null;
-    setIntakeConflict(null);
     basicsReadRef.current?.abort();
     basicsConflictRef.current = null;
     setBasicsConflict(null);
@@ -534,7 +428,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     setCheckingSettings(false);
     setRefreshingAfterWrite(false);
   }, [eventId]);
-  useEffect(() => () => { intakeReadRef.current?.abort(); basicsReadRef.current?.abort(); featuresReadRef.current?.abort(); }, []);
+  useEffect(() => () => { basicsReadRef.current?.abort(); featuresReadRef.current?.abort(); }, []);
   const hadOtherSettingsReceiptRef = useRef(false);
   useEffect(() => {
     if (hadOtherSettingsReceiptRef.current && !otherSettingsReceipt && !pendingSettings) {
@@ -561,20 +455,13 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     state: State;
     basics: Basics | null;
     features: string[] | null;
-    consentText: string;
-    fields: Array<{ label: string; required: boolean; type: string }> | null;
-  }>({ state: { kind: "loading" }, basics: null, features: null, consentText: "", fields: null });
+  }>({ state: { kind: "loading" }, basics: null, features: null });
 
   const [basics, setBasics] = useState<Basics | null>(null);
   const [features, setFeatures] = useState<string[] | null>(null);
-  const [consentText, setConsentText] = useState("");
-  // 참가자 문의처 입력. 저장 기준은 state.participantContact이고 저장은 contact.save 하나다.
-  const [contactDraft, setContactDraft] = useState("");
-  const [templateConfirm, setTemplateConfirm] = useState(false);
-  const [consentNote, setConsentNote] = useState<string | null>(null);
 
   useEffect(() => {
-    if (loadedSettingsEventRef.current === eventId) liveRef.current = { state, basics, features, consentText, fields: state.kind === "ready" ? state.fields : null };
+    if (loadedSettingsEventRef.current === eventId) liveRef.current = { state, basics, features };
   });
 
   useEffect(() => {
@@ -621,13 +508,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
               allowReentry?: unknown;
               verificationRequired?: unknown;
               registrationOpen?: unknown;
-              formVersion?: unknown;
-              publishedVersion?: unknown;
-              consentText?: unknown;
-              consentVersion?: unknown;
-              // 신청 항목 미리보기용. 편집은 신청 항목 페이지가 맡는다.
-              fields?: unknown;
-              publishedFields?: unknown;
               desks?: unknown;
               modules?: unknown;
             }>;
@@ -690,25 +570,10 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         const modules = Array.isArray(workspace.modules) ? workspace.modules : [];
         const openEntryDeskCount = desks.filter((item) => record(item)?.open !== false && text(record(item)?.action).toUpperCase() === "IN").length;
         const openModules = modules.filter((item) => text(record(item)?.status).toUpperCase() === "OPEN").length;
-        const newBasics: Basics = {
-          name: text(event.name),
-          slug: text(event.slug),
-          clientId: text(event.clientId),
-          date: text(event.date),
-          start: text(event.start) || "09:00",
-          end: text(event.end) || "18:00",
-          capacity: String(Number(event.capacity) || 0),
-          price: String(Number(workspace.price) || 0),
-          format: ["offline", "online", "hybrid"].includes(text(event.format)) ? text(event.format) : "",
-          approvalRequired: workspace.approvalRequired === true,
-          allowReentry: workspace.allowReentry !== false,
-          verificationRequired: workspace.verificationRequired === true,
-        };
+        const newBasics: Basics = readBasics(event, workspace);
         const newFeatures = Array.isArray(event.features)
           ? event.features.filter((feature): feature is string => typeof feature === "string")
           : [];
-        const newConsentText = text(workspace.consentText);
-        const newParticipantContact = participantContactOf(workspace);
         const live = liveRef.current;
         const previous = live.state.kind === "ready" ? live.state : null;
         const settledSection = settledSectionRef.current;
@@ -716,16 +581,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           (settledSection !== "basics" && JSON.stringify(live.basics) !== JSON.stringify(previous.basics))));
         const preserveFeatures = Boolean(previous && live.features && (featuresConflictRef.current ||
           (settledSection !== "features" && !sameFeatures(live.features, previous.features))));
-        // Unrelated refreshes must not silently mark changed application
-        // fields as reviewed, even if the consent editor itself was clean.
-        const preserveIntake = Boolean(previous && (intakeConflictRef.current || settledSection !== "intake"));
-        // 신청 항목 미리보기. 편집이 아니라 읽기 전용 요약이므로 관대하게
-        // 읽는다(배열이 아니면 빈 목록).
-        const loadedFields = Array.isArray(workspace.fields)
-          ? workspace.fields.map(record).filter((item): item is Record<string, unknown> => item !== null)
-            .filter((item) => typeof item.label === "string")
-            .map((item) => ({ label: text(item.label), required: item.required === true, type: text(item.type) }))
-          : [];
         loadedSettingsEventRef.current = eventId;
         setArchiveRecheckRequired(false);
         setState({
@@ -735,8 +590,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           eventMeta: buildEventMeta(clientName, newBasics, venueName),
           clientName,
           venueName,
-          recoveryContact: publicRecoveryContact(workspace, newFeatures),
-          participantContact: newParticipantContact,
           clients: clients
             .map((client) => ({ id: text(client.id), name: text(client.name) }))
             .filter((client) => client.id !== ""),
@@ -751,12 +604,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           basics: preserveBasics && previous ? previous.basics : newBasics,
           features: preserveFeatures && previous ? previous.features : newFeatures,
           registrationOpen: workspace.registrationOpen === true,
-          formVersion: preserveIntake && previous ? previous.formVersion : Number(workspace.formVersion) || 0,
-          publishedVersion: Number(workspace.publishedVersion) || 0,
-          consentText: preserveIntake && previous ? previous.consentText : newConsentText,
-          consentVersion: preserveIntake && previous ? previous.consentVersion : Number(workspace.consentVersion) || 1,
-          fields: preserveIntake && previous ? previous.fields : loadedFields,
-          publishedFields: parsePublishedRegisterFields(workspace.publishedFields, "workspace"),
         });
         // Preserve independent dirty sections: a local form that differs from
         // its previous server baseline keeps the operator's edits; a clean
@@ -772,21 +619,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             ? live.features
             : newFeatures
         );
-        setConsentText(
-          preserveIntake ? live.consentText : newConsentText
-        );
-        // 문의처 입력은 저장 기준값이 바뀌지 않은 동안만 새 값을 따르고, 작성 중이면 그대로 둔다.
-        setContactDraft((current) => {
-          const baseline = previous ? previous.participantContact : null;
-          return baseline === null || current === baseline || normalizeContact(current) === newParticipantContact ? newParticipantContact : current;
-        });
-        if (intakeConflictRef.current) {
-          const conflict = { latest: null, loading: false, error: null };
-          intakeReadRef.current?.abort();
-          intakeReadRef.current = null;
-          intakeConflictRef.current = conflict;
-          setIntakeConflict(conflict);
-        }
         if (basicsConflictRef.current) {
           const conflict = { latest: null, loading: false, error: null };
           basicsReadRef.current?.abort();
@@ -819,27 +651,23 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // diffs of the independently dirty sections against their server baselines
   // (not mere input focus), plus pending ambiguous intent kept in the
   // command refs. Clean post-save screens navigate without a confirm.
+  // The intake policy has no input here (it is sent from the loaded baseline), so it never makes this form dirty.
   const basicsDirty =
     state.kind === "ready" &&
     basics !== null &&
-    JSON.stringify(basics) !== JSON.stringify(state.basics);
-  const intakeDirty =
-    state.kind === "ready" && consentText !== state.consentText;
+    JSON.stringify(policyFromSaved(basics, state.basics)) !== JSON.stringify(state.basics);
   const featuresDirty =
     state.kind === "ready" &&
     features !== null &&
     !sameFeatures(features, state.features);
-  const contactDirty =
-    state.kind === "ready" && normalizeContact(contactDraft) !== state.participantContact;
-  const sectionsDirty = Boolean(basicsDirty || intakeDirty || contactDirty || featuresDirty);
+  const sectionsDirty = Boolean(basicsDirty || featuresDirty);
   const pendingIntent =
     pendingSettings !== null || otherSettingsReceipt || stageCommandIdRef.current !== null || commandIdCache.current.size > 0;
-  const unresolvedConflict = Boolean(intakeConflict || basicsConflict || featuresConflict);
+  const unresolvedConflict = Boolean(basicsConflict || featuresConflict);
   // The existing draft-guard passage, improved to name the sections that
   // still hold unsaved edits so the operator knows where to go back to.
   const dirtySectionNames: string[] = [
     basicsDirty ? SETTINGS_SECTION_LABEL.basics : null,
-    intakeDirty || contactDirty ? SETTINGS_SECTION_LABEL.intake : null,
     featuresDirty ? SETTINGS_SECTION_LABEL.features : null,
   ].filter((name): name is string => name !== null);
   const guardReason = dirtySectionNames.length > 0
@@ -864,6 +692,11 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       return;
     }
     const applyHash = () => {
+      // The 참가 접수 section moved to 참가자 › 신청 및 접수 (V3.3): an old #settings-intake link follows it.
+      if (window.location.hash === "#settings-intake") {
+        router.replace(`/console/events/${encodeURIComponent(eventId)}/participants/registration${window.location.search}`);
+        return;
+      }
       const section = sectionFromHash(window.location.hash);
       if (!section) return;
       if (section === "basics") { setBasicsOpen(true); return; }
@@ -943,7 +776,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   }
 
   function sectionStatusSetter(section: SettingsSectionId) {
-    return section === "basics" ? setBasicsStatus : section === "intake" ? setIntakeStatus : setFeaturesStatus;
+    return section === "basics" ? setBasicsStatus : setFeaturesStatus;
   }
 
   function finishSettings(attempt: SettingsAttempt, checked: boolean, response?: Record<string, unknown>) {
@@ -994,7 +827,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     // The loader keeps unrelated dirty sections; bootstrap is authoritative
     // for workspace fields the write response does not include.
     settledSectionRef.current = isBasicsCommand(attempt.command) ? "basics" :
-      attempt.command === "event.features" ? "features" : attempt.command === "form.publish" ? "intake" : null;
+      attempt.command === "event.features" ? "features" : null;
     setRefreshingAfterWrite(true);
     setReloadTick((tick) => tick + 1);
   }
@@ -1033,25 +866,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       if (activeSettingsEventRef.current !== attempt.eventId) return false;
       if (!res.ok || data === null) {
-        // These guards run inside the locked publish command, after receipt
-        // replay. Even a retry following a lost response is therefore a
-        // definitive rejection; a generic 409/403 is not.
-        if (attempt.command === "form.publish" && res.status === 409 &&
-            ["expectedFormVersion", "expectedConsentVersion", "expectedConsentText"].includes(String(data?.field))) {
-          commandIdCache.current.delete(attempt.fingerprint);
-          abandonOperatorAttempt(attempt.commandId);
-          forgetOperatorReceipt(attempt.commandId);
-          pendingSettingsRef.current = null;
-          setPendingSettings(null);
-          setSettingsRecoveryError(null);
-          setAbandonSettingsConfirm(false);
-          const conflict = { latest: null, loading: false, error: null };
-          intakeConflictRef.current = conflict;
-          setIntakeConflict(conflict);
-          setFailure(null);
-          setIntakeStatus(null);
-          requestFocusAfterCommit("intake-conflict-heading");
-        } else if (isBasicsCommand(attempt.command) && res.status === 409 && data?.code === "EVENT_BASICS_CHANGED") {
+        // A definitive EVENT_BASICS_CHANGED runs inside the locked command, after receipt replay: even a retry is final.
+        if (isBasicsCommand(attempt.command) && res.status === 409 && data?.code === "EVENT_BASICS_CHANGED") {
           commandIdCache.current.delete(attempt.fingerprint);
           abandonOperatorAttempt(attempt.commandId);
           forgetOperatorReceipt(attempt.commandId);
@@ -1099,12 +915,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             if (unsupportedServer) {
               setBasicsOpen(true);
               requestFocusAfterCommit("settings-basics-save");
-            }
-            if (data?.field === "consentText") {
-              requestFocusAfterCommit("set-consent");
-            }
-            if (data?.field === "participantContact") {
-              requestFocusAfterCommit("set-contact");
             }
           }
         } else {
@@ -1189,68 +999,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     const attempt = pendingSettingsRef.current;
     if (!attempt || checkingSettings || attempt.eventId !== activeSettingsEventRef.current) return;
     await executeSettingsAttempt(attempt, true);
-  }
-
-  async function readLatestIntake() {
-    if (!intakeConflictRef.current || intakeReadRef.current) return;
-    const controller = new AbortController();
-    intakeReadRef.current = controller;
-    const timeout = window.setTimeout(() => controller.abort(), 12000);
-    const loading = { latest: null, loading: true, error: null };
-    intakeConflictRef.current = loading;
-    setIntakeConflict(loading);
-    try {
-      const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/bootstrap`, { cache: "no-store", signal: controller.signal });
-      const body = record(await response.json());
-      const bootstrap = record(body?.state);
-      const workspaces = record(bootstrap?.workspaces);
-      const workspace = record(workspaces?.[eventId]);
-      const events = bootstrap?.events;
-      const event = Array.isArray(events) ? events.map(record).find((item) => item?.id === eventId) : null;
-      if (!response.ok || !workspace || !event || !Array.isArray(workspace.fields)) throw new Error("invalid response");
-      if (![workspace.formVersion, workspace.publishedVersion, workspace.consentVersion].every(finiteNumber) ||
-          typeof workspace.consentText !== "string" || typeof workspace.registrationOpen !== "boolean") throw new Error("incomplete response");
-      const formVersion = Number(workspace.formVersion);
-      const publishedVersion = Number(workspace.publishedVersion);
-      const consentVersion = Number(workspace.consentVersion) || 1;
-      if (![formVersion, publishedVersion, consentVersion].every((version) => Number.isSafeInteger(version) && version >= 0) ||
-          (workspace.consentText != null && typeof workspace.consentText !== "string")) throw new Error("invalid version");
-      const fields = workspace.fields.map(record);
-      if (fields.some((field) => !field || typeof field.id !== "string" || typeof field.label !== "string" ||
-          typeof field.type !== "string" || (field.required !== undefined && typeof field.required !== "boolean") ||
-          (field.options !== undefined && (!Array.isArray(field.options) || field.options.some((value) => typeof value !== "string"))))) throw new Error("invalid fields");
-      if (controller.signal.aborted || activeSettingsEventRef.current !== eventId || intakeReadRef.current !== controller) return;
-      const latest: LatestIntake = { formVersion, publishedVersion, consentVersion, consentText: text(workspace.consentText),
-        publishedFields: parsePublishedRegisterFields(workspace.publishedFields, "workspace"),
-        registrationOpen: workspace.registrationOpen === true, fields: fields.map((field) => ({ label: text(field?.label),
-          required: field?.required === true, type: text(field?.type),
-          options: Array.isArray(field?.options) ? field.options.filter((value): value is string => typeof value === "string") : [] })) };
-      const resolved = { latest, loading: false, error: null };
-      intakeConflictRef.current = resolved;
-      setIntakeConflict(resolved);
-    } catch {
-      if (activeSettingsEventRef.current !== eventId || intakeReadRef.current !== controller) return;
-      const failed = { latest: null, loading: false, error: "최신 설정을 불러오지 못했습니다. 작성 중인 내용은 그대로 있습니다. 연결과 접근 권한을 확인한 뒤 다시 시도하세요." };
-      intakeConflictRef.current = failed;
-      setIntakeConflict(failed);
-    } finally {
-      window.clearTimeout(timeout);
-      if (intakeReadRef.current === controller) intakeReadRef.current = null;
-    }
-  }
-
-  function resolveIntakeConflict(useLatest: boolean) {
-    const latest = intakeConflictRef.current?.latest;
-    if (!latest || activeSettingsEventRef.current !== eventId) return;
-    setState((previous) => previous.kind === "ready" ? { ...previous, formVersion: latest.formVersion,
-      publishedVersion: latest.publishedVersion, consentVersion: latest.consentVersion,
-      fields: latest.fields, publishedFields: latest.publishedFields,
-      consentText: latest.consentText, registrationOpen: latest.registrationOpen } : previous);
-    if (useLatest) setConsentText(latest.consentText);
-    intakeConflictRef.current = null;
-    setIntakeConflict(null);
-    setIntakeStatus({ kind: "success", message: "선택한 안내를 확인했습니다. 게시하려면 아래 버튼을 직접 눌러 주세요.", ...stampNow() });
-    window.requestAnimationFrame(() => document.getElementById("set-consent")?.focus());
   }
 
   async function readLatestBasics() {
@@ -1377,9 +1125,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     failure?.field === field ? "settings-error" : undefined;
 
   const currentStage = state.stage.toUpperCase();
-  const hasPublishedForm = state.publishedVersion > 0;
-  const formPreviewFields = hasPublishedForm ? state.publishedFields : state.fields;
-  const formPreviewTitle = hasPublishedForm ? "현재 게시된 신청서" : "신청서 초안";
   const stageKnown = STAGE_ORDER.includes(currentStage);
   const stageIndex = STAGE_ORDER.indexOf(currentStage);
   const nextStage = stageIndex >= 0 && stageIndex < STAGE_ORDER.length - 1
@@ -1422,52 +1167,9 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // Neither gate invents access; the server re-checks every command.
   const capabilities = { role: state.role, userId: state.userId, memberships: state.memberships, eventId };
     const canWriteSettings = canWriteEvent(capabilities, "event.basics.save");
-  const canWriteIntake = canWriteEvent(capabilities, "form.publish");
-  const canWriteContact = canWriteEvent(capabilities, "contact.save");
   const settingsLocked = Boolean(pendingSettings) || otherSettingsReceipt || busy || stageBusy || checkingSettings || refreshingAfterWrite;
-  // form.publish is rejected server-side once the event ends (preparation.js
-  // publishForm): the button stays visible for layout stability but cannot
-  // be pressed, with the reason inline. form.close stays available so the
-  // archive precondition can still be met from ENDED.
-  // 양식 게시는 종료된 행사에서 서버가 거부한다. 화면 이름은 그 사실을 그대로 쓴다.
-  const endedPublishBlocked = currentStage === "ENDED";
-  const ended = endedPublishBlocked;
-  // 보관하려면 접수를 먼저 닫아야 한다. 그 버튼이 접힌 구역에 숨지 않도록, 접수가 열려
-  // 있는 동안은 펼쳐 둔다(단계 전환 직후 마감 업무가 사라지지 않게).
-  // 기획 단계에서는 양식을 게시해도 공개 접수가 열리지 않는다(접수 플래그만 켜지고
-  // 운영 준비로 바뀌면 열린다). 그래서 띠·목차·버튼이 "접수 중"이라 말하지 않는다.
-  const intakeWaiting = currentStage === "DRAFT" && state.registrationOpen;
-  const publishLabel = currentStage === "DRAFT"
-    ? (intakeWaiting && intakeDirty ? "변경 게시" : "양식 게시")
-    : !state.registrationOpen ? "양식 게시·접수 열기" : intakeDirty ? "변경 게시" : "양식 다시 게시";
-  const endedPublishReason = "종료된 행사에서는 양식을 게시할 수 없습니다. 접수를 닫은 뒤 보관하세요.";
+  const ended = currentStage === "ENDED";
   const settingsNoWriteReason = "행사 정보 변경 권한이 없습니다. 필요하면 담당 행사 운영자에게 요청하세요.";
-  const intakeNoWriteReason = "접수 게시·마감은 참가자 쓰기 권한이 필요합니다. 행사 정보 권한과는 별개이며, 필요하면 담당 행사 운영자에게 요청하세요.";
-
-  function saveContact() {
-    if (state.kind !== "ready" || !canWriteContact || archived || settingsLocked || !contactDirty) return;
-    const next = normalizeContact(contactDraft);
-    void runCommand("contact.save", { participantContact: next }, next ? "참가자 문의처를 저장했습니다." : "참가자 문의처를 비웠습니다.", "intake");
-  }
-
-  // 새 행사의 기본 동의 안내를 현재 행사명·문의처로 채운다. 게시는 따로 눌러야 반영된다.
-  function fillDefaultConsent() {
-    if (state.kind !== "ready") return;
-    const filled = consentTemplate(state.basics.name, normalizeContact(contactDraft));
-    setConsentText(filled);
-    setTemplateConfirm(false);
-    if (failure?.field === "consentText") { setFailure(null); setIntakeStatus(null); }
-    setConsentNote("기본 동의 안내를 불러왔습니다. 내용을 확인한 뒤 ‘" + publishLabel + "’을 눌러야 참가자에게 반영됩니다.");
-    window.requestAnimationFrame(() => document.getElementById("set-consent")?.focus());
-  }
-  function requestDefaultConsent() {
-    if (state.kind !== "ready") return;
-    const current = consentText.trim();
-    const filled = consentTemplate(state.basics.name, normalizeContact(contactDraft)).trim();
-    if (current && current !== filled && !isLegacyDefaultConsentText(consentText)) { setTemplateConfirm(true); return; }
-    fillDefaultConsent();
-  }
-
   function sectionStatusLine(status: SectionStatus | null, section: SettingsSectionId) {
     if (!status) return null;
     return (
@@ -1478,29 +1180,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       >
         {status.message} · {status.at}
       </p>
-    );
-  }
-
-  function requestFormPublish() {
-    if (state.kind !== "ready" || settingsLocked || intakeConflict) return;
-    // Omitted consent leaves the server's previous text unchanged. Do not
-    // make an emptied editor look as if it will remove that stored text.
-    if (!consentText.trim() && consentText !== state.consentText) {
-      const message = "빈 동의 안내는 저장되지 않습니다. 기존 안내를 유지하거나 내용을 입력하세요.";
-      setFailure({ message, field: "consentText" });
-      setNotice(null);
-      setIntakeStatus(null);
-      window.requestAnimationFrame(() => document.getElementById("set-consent")?.focus());
-      return;
-    }
-    void runCommand(
-      "form.publish",
-      { ...(consentText.trim() ? { consentText } : {}), expectedFormVersion: state.formVersion,
-        expectedConsentVersion: state.consentVersion, expectedConsentText: state.consentText },
-      currentStage === "DRAFT"
-        ? "양식을 게시했습니다. 진행 단계에서 운영 준비 단계로 전환하면 접수가 열립니다."
-        : "양식을 게시하고 접수를 열었습니다.",
-      "intake"
     );
   }
 
@@ -1538,20 +1217,14 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // 먼저 확인 창을 거친다. 기획 단계에서는 바로 저장한다.
   function submitBasicsForm() {
     if (state.kind !== "ready" || !basics || basicsConflict) return;
-    // 0 means 제한 없음; an empty or malformed box must not silently become it.
-    const capacity = capacityToSave(basics.capacity, state.basics.capacity);
-    if (capacity === null) {
-      setFailure({ message: CAPACITY_MESSAGE, field: "capacity" });
-      return;
-    }
     if (currentStage !== "DRAFT" && basics.slug !== state.basics.slug) {
       setSlugConfirm(true);
       return;
     }
-    void runCommand("event.basics.save", basicsSavePayload(basics, state.basics, capacity), "기본 정보를 저장했습니다.", "basics");
+    void runCommand("event.basics.save", basicsSavePayload(policyFromSaved(basics, state.basics), state.basics, Number(state.basics.capacity) || 0), "기본 정보를 저장했습니다.", "basics");
   }
 
-  const latestSectionStatus = [basicsStatus, intakeStatus, featuresStatus].reduce<SectionStatus | null>(
+  const latestSectionStatus = [basicsStatus, featuresStatus].reduce<SectionStatus | null>(
     (latest, status) => {
       if (!status) return latest;
       if (!latest || status.order >= latest.order) return status;
@@ -1560,7 +1233,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     null
   );
   const lastResult = failure
-    ? failure.field === "consentText" || failure.field === "participantContact" || failure.field === "serverUnsupported" ? null : { kind: "error" as const, message: failure.message }
+    ? failure.field === "serverUnsupported" ? null : { kind: "error" as const, message: failure.message }
     : notice
       ? { kind: "success" as const, message: notice }
       : latestSectionStatus;
@@ -1585,11 +1258,10 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
               보관된 행사는 읽기 전용입니다. 설정은 볼 수 있지만 저장·게시·전환할 수 없습니다.
             </ConsoleFeedback>
           ) : null}
-          {failure && failure.field !== "serverUnsupported" && failure.field !== "consentText" && failure.field !== "participantContact" ? <ConsoleFeedback kind="error" id="settings-error">{failure.message}</ConsoleFeedback> : null}
+          {failure && failure.field !== "serverUnsupported" ? <ConsoleFeedback kind="error" id="settings-error">{failure.message}</ConsoleFeedback> : null}
           {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
           {showTicketReview ? <p><ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/participants?ticket=review`}>티켓 확인이 필요한 참가자 보기</ProductLink></p> : null}
-          {intakeConflict ? <ConsoleFeedback kind="warning">참가 접수 설정이 변경되어 최신 내용을 확인해야 합니다. 아래 참가 접수 구역에서 작성 중인 안내를 확인하세요.</ConsoleFeedback> : null}
-          {basicsConflict ? <ConsoleFeedback kind="warning">기본 정보가 변경되어 최신 내용을 확인해야 합니다. 기본 정보 드로어를 열어 작성 중인 내용을 확인하세요.</ConsoleFeedback> : null}
+                    {basicsConflict ? <ConsoleFeedback kind="warning">기본 정보가 변경되어 최신 내용을 확인해야 합니다. 기본 정보 드로어를 열어 작성 중인 내용을 확인하세요.</ConsoleFeedback> : null}
           {featuresConflict ? <ConsoleFeedback kind="warning">사용 기능이 변경되어 최신 내용을 확인해야 합니다. 아래 사용 기능 구역에서 선택 중인 기능을 확인하세요.</ConsoleFeedback> : null}
           {refreshingAfterWrite ? <ConsoleFeedback kind="info">최신 행사 설정을 불러오고 있습니다.</ConsoleFeedback> : null}
         </>
@@ -1655,6 +1327,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             <p className={styles.eventFlags}>
               정원 {state.basics.capacity === "0" ? "제한 없음" : `${state.basics.capacity}명`}
               {savedPolicyFlags().length ? ` · ${savedPolicyFlags().join(" · ")}` : ""}
+              {" · "}
+              <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants/registration`}>신청 및 접수</ProductLink>
             </p>
             {!state.venueName ? (
               // 장소는 이 드로어가 아니라 행사 안내의 장소 안내에서 입력한다. 기능이
@@ -1750,7 +1424,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           }}
         >
           <fieldset disabled={!canWriteSettings || archived || settingsLocked} className={styles.bareFieldset}>
-          {/* 기본 정보 안의 과제 묶음: 식별 → 일시·규모 → 접수 정책.
+          {/* 기본 정보 안의 과제 묶음: 식별 → 일시(정원·접수 정책은 참가자 › 신청 및 접수).
               그룹 래퍼와 소제목만 추가하며 입력 id·순서·검증은 그대로. */}
           <div className={styles.fieldGroup}>
             <h3 className={styles.groupTitle}>행사 식별</h3>
@@ -1805,7 +1479,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           ) : null}
           </div>
           <div className={styles.fieldGroup}>
-            <h3 className={styles.groupTitle}>일시·규모</h3>
+            <h3 className={styles.groupTitle}>일시</h3>
           <div className={`${uiStyles.formGrid} ${styles.scheduleFields}`}>
             <div>
               <label htmlFor="set-date">행사 날짜</label>
@@ -1847,54 +1521,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
               </div>
             </div>
           </div>
-          <div className={uiStyles.formGrid}>
-            <div>
-              <label htmlFor="set-capacity">정원</label>
-              <input
-                id="set-capacity"
-                type="number"
-                min={0}
-                inputMode="numeric"
-                placeholder="제한 없음"
-                value={basics.capacity === "0" ? "" : basics.capacity}
-                onChange={(event) => setBasics({ ...basics, capacity: event.target.value })}
-                aria-invalid={invalid("capacity") || undefined}
-                aria-describedby={describedBy("capacity") || undefined}
-              />
-            </div>
           </div>
-          </div>
-          <div className={styles.fieldGroup}>
-            <h3 className={styles.groupTitle}>접수 정책</h3>
-          <div className={styles.policyList}>
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={basics.approvalRequired}
-              onChange={(event) => setBasics({ ...basics, approvalRequired: event.target.checked })}
-            />
-            신청 후 운영자 승인 필요
-          </label>
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={basics.allowReentry}
-              onChange={(event) => setBasics({ ...basics, allowReentry: event.target.checked })}
-            />
-            재입장 허용
-          </label>
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={basics.verificationRequired}
-              onChange={(event) => setBasics({ ...basics, verificationRequired: event.target.checked })}
-            />
-            참가 신청 전 연락처 인증 필요
-          </label>
-          <p className={`${styles.help} ${styles.policyHelp}`}>인증번호는 신청자의 휴대전화로 발송됩니다. 발송 준비가 안 된 상태에서는 신청이 막히므로, 먼저 인증번호 1건을 테스트하세요.</p>
-          </div>
-          </div>
-          {failure && failure.field !== "serverUnsupported" && failure.field !== "consentText" && failure.field !== "participantContact" ? (
+          {failure && failure.field !== "serverUnsupported" ? (
             <p role="alert" className={styles.fieldError}>{failure.message}</p>
           ) : null}
           <ConsoleFormActions>
@@ -1922,10 +1550,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             confirmLabel="주소 바꾸고 저장"
             onConfirm={() => {
               setSlugConfirm(false);
-              // The box may have changed since the confirm opened: validate again, same rule.
-              const capacity = capacityToSave(basics.capacity, state.basics.capacity);
-              if (capacity === null) { setFailure({ message: CAPACITY_MESSAGE, field: "capacity" }); return; }
-              void runCommand("event.basics.save", basicsSavePayload(basics, state.basics, capacity), "기본 정보를 저장했습니다.", "basics");
+              void runCommand("event.basics.save", basicsSavePayload(policyFromSaved(basics, state.basics), state.basics, Number(state.basics.capacity) || 0), "기본 정보를 저장했습니다.", "basics");
             }}
             onCancel={() => setSlugConfirm(false)}
           />
@@ -1952,253 +1577,14 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       <details
         className={styles.workFold}
         data-work-fold=""
-        aria-label={ended ? "접수와 사용 기능 설정" : undefined}
+        aria-label={ended ? "사용 기능 설정" : undefined}
         ref={workFoldRef}
       >
       {/* summary가 없으면 브라우저가 기본 삼각형을 그려 다른 단계의 화면이 바뀐다. */}
       {ended
-        ? <summary className={styles.workFoldSummary}>접수와 사용 기능 설정</summary>
+        ? <summary className={styles.workFoldSummary}>사용 기능 설정</summary>
         : <summary hidden />}
       <div className={styles.workPanels}>
-      <section
-        id="panel-settings-intake"
-        data-settings-section="intake"
-        className={highlight === "intake" ? styles.sectionFlash : undefined}
-      >
-      <ConsoleSection headingId="settings-intake" title="참가 접수" heading="rule" surface="panel">
-        <div className={styles.intakeGrid}>
-        <div className={styles.intakeStatus}>
-        <div className={styles.contactBlock} id="settings-contact">
-          <label htmlFor="set-contact">참가자 문의처</label>
-          <div className={styles.contactRow}>
-            <input
-              id="set-contact"
-              type="text"
-              maxLength={CONTACT_MAX}
-              value={contactDraft}
-              placeholder="예: 운영 사무국 02-123-4567 · help@example.com"
-              onChange={(event) => {
-                setContactDraft(event.target.value);
-                if (failure?.field === "participantContact") { setFailure(null); setIntakeStatus(null); }
-              }}
-              onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); saveContact(); } }}
-              aria-invalid={invalid("participantContact") || undefined}
-              aria-describedby={failure?.field === "participantContact" ? "settings-contact-error settings-contact-help" : "settings-contact-help"}
-              disabled={!canWriteContact || archived || settingsLocked}
-            />
-            <ProductButton
-              type="button"
-              variant="ghost"
-              disabled={settingsLocked || archived || !canWriteContact || !contactDirty}
-              title={archived ? archivedReason : !canWriteContact ? settingsNoWriteReason : undefined}
-              onClick={saveContact}
-            >
-              문의처 저장
-            </ProductButton>
-            {contactDirty ? <StatusPill tone="wait" size="sm" dot>저장 안 됨</StatusPill> : null}
-          </div>
-          <p className={styles.help} id="settings-contact-help">티켓을 잃은 참가자와 신청 중 문제가 생긴 참가자에게 보여 줍니다. 전화번호나 이메일을 한 줄로 적으세요. (최대 {CONTACT_MAX}자)</p>
-          {failure?.field === "participantContact" ? <p className={styles.fieldError} id="settings-contact-error" role="alert">{failure.message}</p> : null}
-          {!state.participantContact && state.recoveryContact ? (
-            <p className={styles.help} role="note">문의처가 비어 있어 장소 안내의 연락처({state.recoveryContact})를 대신 보여 줍니다.</p>
-          ) : null}
-          {!state.participantContact && !state.recoveryContact ? (
-            <ConsoleFeedback kind="warning">
-              {isRecoveryBlocked(verificationMode) ? (
-                <>
-                  <p className={styles.intakeWarningText}>참가자 문의처가 없습니다. 문자로 티켓을 다시 연결할 수 없어, 문의처를 저장하기 전까지 티켓을 잃은 참가자는 물어볼 곳이 없습니다.</p>
-                  <ProductLink variant="ghost" className={styles.intakeWarningLink} href={`/console/events/${encodeURIComponent(eventId)}/content#content-venue`}>장소 안내의 문의 정보</ProductLink>
-                </>
-              ) : "참가자 문의처가 없습니다. 티켓을 잃은 참가자가 연락할 곳이 없습니다."}
-            </ConsoleFeedback>
-          ) : null}
-        </div>
-        {!canWriteIntake ? (
-          <p className={styles.help} role="note">{intakeNoWriteReason}</p>
-        ) : null}
-        <div className={`${styles.intakeBand} ${state.registrationOpen ? styles.bandOpen : styles.bandClosed}`}>
-          <span className={styles.bandDot} data-open={state.registrationOpen} aria-hidden="true" />
-          <p className={styles.intakeSummary}>
-            {currentStage === "READY" || currentStage === "LIVE" ? (
-              <>현재 {state.registrationOpen ? "접수 중" : "접수 닫힘"} · 게시된 양식 버전 {state.publishedVersion}</>
-            ) : currentStage === "DRAFT" ? (
-              // 기획 단계는 공개 접수가 열리지 않는다. 게시한 양식은 "접수 대기"로
-              // 말하고, 단계를 운영 준비로 바꾸면 열린다는 다음 행동을 함께 적는다.
-              state.registrationOpen
-                ? <>양식 게시됨 · 접수 대기 (행사 단계를 운영 준비로 바꾸면 열립니다)</>
-                : <>현재 접수 닫힘 · {state.publishedVersion ? `게시된 양식 ${state.publishedVersion}회차` : "아직 게시한 양식이 없습니다"}</>
-            ) : (
-              // ENDED cannot publicly accept no matter the flag, so the
-              // stored line names itself as a setting; the acceptance line
-              // below carries the honest public state.
-              <>현재 {state.registrationOpen ? "접수 중" : "접수 닫힘"} (설정) · 게시된 양식 버전 {state.publishedVersion}</>
-            )}
-          </p>
-          {state.registrationOpen ? (
-            <>
-            <ProductButton
-              type="button"
-              className="button button-quiet"
-              disabled={settingsLocked || Boolean(intakeConflict) || archived || !canWriteIntake}
-              title={archived ? archivedReason : !canWriteIntake ? intakeNoWriteReason : undefined}
-              onClick={() => setCloseIntakeConfirm(true)}
-            >
-              접수 닫기
-            </ProductButton>
-            {closeIntakeConfirm ? <ConsoleConfirm
-              summary="접수를 닫으면 새 신청을 받지 않습니다. 이미 접수된 참가자와 티켓은 유지됩니다. 접수를 닫을까요?"
-              confirmLabel="접수 닫기"
-              onConfirm={() => { setCloseIntakeConfirm(false); void runCommand("form.close", {}, "접수를 닫았습니다.", "intake"); }}
-              onCancel={() => setCloseIntakeConfirm(false)}
-            /> : null}
-            </>
-          ) : null}
-        </div>
-        {currentStage === "DRAFT" && !state.registrationOpen ? (
-          <p className={styles.help} role="note">
-            공개 접수: 닫힘 — 기획 단계에서는 공개 페이지가 열리지 않습니다. 접수를 열려면 양식을 게시하고,{" "}
-            <a href="#settings-stage">진행 단계에서 운영 준비 단계로 전환</a>하세요.
-          </p>
-        ) : null}
-        {currentStage === "DRAFT" && state.registrationOpen ? (
-          <p className={styles.help} role="note">
-            공개 접수: 닫힘 — 기획 단계에서는 공개 페이지가 열리지 않아 참가 신청을 받을 수 없습니다.{" "}
-            <a href="#settings-stage">진행 단계에서 운영 준비 단계로 전환</a>하면 게시된 양식대로 접수가 열립니다.
-          </p>
-        ) : null}
-        {currentStage === "ENDED" && state.registrationOpen ? (
-          <p className={styles.help} role="note">
-            공개 접수: 닫힘 — 종료된 행사에서는 신청을 받을 수 없습니다. 공개 신청 화면은 닫혀 있습니다. 보관하려면 접수를 닫으세요.
-          </p>
-        ) : null}
-        </div>
-        <section className={styles.formPreview} aria-label={formPreviewTitle}>
-          <div className={styles.previewHead}>
-            <b>{formPreviewTitle}</b>
-            <ProductLink variant="ghost" className={styles.intakeFieldsLink} href={`/console/events/${encodeURIComponent(eventId)}/settings/fields`}>신청 항목 편집</ProductLink>
-          </div>
-          {formPreviewFields?.length ? (
-            <ul className={styles.previewFields}>
-              {formPreviewFields.map((field, index) => (
-                <li key={`${field.label}-${index}`}>{field.label}{field.required ? " *" : ""}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className={styles.help}>{formPreviewFields ? "등록된 신청 항목이 없습니다. 항목 편집에서 추가하세요." : "게시된 항목을 확인하지 못했습니다. 신청 항목 편집에서 최신 게시본을 확인하세요."}</p>
-          )}
-        </section>
-        <div className={styles.intakeCompose}>
-        {intakeConflict ? <section className={styles.conflict} aria-labelledby="intake-conflict-heading">
-          <h3 id="intake-conflict-heading" tabIndex={-1} className={styles.blockTitle}>다른 작업에서 참가 접수 설정이 변경됐습니다</h3>
-          <p>이번 게시 요청은 반영되지 않았습니다. 작성 중인 안내는 그대로 있습니다. 최신 설정을 확인하고 사용할 안내를 선택해 주세요.</p>
-          {intakeConflict.error ? <p role="alert">{intakeConflict.error}</p> : null}
-          {intakeConflict.latest ? <>
-            <div className={styles.conflictComparison}>
-              <div><strong>최신 동의 안내</strong><p>{intakeConflict.latest.consentText || "등록된 안내 없음"}</p></div>
-              <div><strong>내가 작성 중인 안내</strong><p>{consentText || "입력된 안내 없음"}</p></div>
-            </div>
-            <div>
-              <strong>게시될 신청 항목 {intakeConflict.latest.fields.length}개</strong>
-              <ul className={styles.conflictFields}>{intakeConflict.latest.fields.map((field, index) => <li key={index}>
-                {field.label} · {field.required ? "필수" : "선택"} · {({ text: "텍스트", email: "이메일", select: "선택형", checkbox: "체크" } as Record<string, string>)[field.type] || field.type}
-                {field.options.length ? ` (${field.options.join(", ")})` : ""}
-              </li>)}</ul>
-            </div>
-            <p className={styles.help}>게시하면 최신 신청 항목과 선택한 안내가 적용됩니다.</p>
-            <div className={styles.recoveryActions}>
-              <ProductButton type="button" className="button button-secondary" disabled={settingsLocked} onClick={() => resolveIntakeConflict(false)}>내 작성 내용으로 계속</ProductButton>
-              <ProductButton type="button" variant="ghost" disabled={settingsLocked} onClick={() => resolveIntakeConflict(true)}>최신 안내 사용</ProductButton>
-            </div>
-            <p className={styles.help}>선택만으로 게시되지 않습니다.</p>
-          </> : <ProductButton type="button" className="button button-secondary" disabled={intakeConflict.loading || settingsLocked} onClick={() => void readLatestIntake()}>{intakeConflict.loading ? "최신 설정 확인 중…" : "최신 설정 확인"}</ProductButton>}
-        </section> : null}
-        <div className={uiStyles.formStack}>
-          {isLegacyDefaultConsentText(consentText) ? (
-            <ConsoleFeedback kind="warning">동의 안내가 기본 한 줄입니다. 기본 동의 안내를 불러와 확인하세요.</ConsoleFeedback>
-          ) : null}
-          <div>
-            <div className={styles.labelRow}>
-              <label htmlFor="set-consent">정보 수집 동의 안내</label>
-              <ProductButton
-                type="button"
-                variant="ghost"
-                disabled={!canWriteIntake || archived || settingsLocked || Boolean(intakeConflict)}
-                title={archived ? archivedReason : !canWriteIntake ? intakeNoWriteReason : undefined}
-                onClick={requestDefaultConsent}
-              >
-                기본 동의 안내 불러오기
-              </ProductButton>
-            </div>
-            {templateConfirm ? <ConsoleConfirm
-              summary="지금 작성한 동의 안내가 기본 동의 안내로 바뀝니다. 바꿀까요? 게시하기 전에는 참가자에게 반영되지 않습니다."
-              confirmLabel="기본 안내로 바꾸기"
-              onConfirm={fillDefaultConsent}
-              onCancel={() => setTemplateConfirm(false)}
-            /> : null}
-            <textarea data-resize-none="true"
-              id="set-consent"
-              className={styles.consentText}
-              rows={10}
-              value={consentText}
-              onChange={(event) => {
-                setConsentText(event.target.value);
-                setConsentNote(null);
-                if (failure?.field === "consentText") { setFailure(null); setIntakeStatus(null); }
-              }}
-              aria-invalid={invalid("consentText") || undefined}
-              aria-describedby={failure?.field === "consentText" ? "settings-consent-error" : undefined}
-              disabled={!canWriteIntake || archived || settingsLocked}
-            />
-            <p className={styles.help} role="note">기본 동의 안내는 법무 검토 전 초안입니다. 기본 안내는 행사 종료 후 6개월까지 보관하고 주최 측 요청에 따라 파기한다고 적습니다. 시스템이 자동으로 파기하지는 않으니, 실제 운영과 맞는지 주최 측이 확인한 뒤 게시하세요.</p>
-            {consentNote && intakeDirty ? <p className={styles.help} role="status">{consentNote}</p> : null}
-            {failure?.field === "consentText" ? <>
-              <p className={styles.fieldError} id="settings-consent-error">{failure.message}</p>
-              {state.consentText && !consentText.trim() ? <ProductButton type="button" className={`button button-secondary ${styles.fieldRecovery}`} disabled={settingsLocked || !canWriteIntake || archived} onClick={() => {
-                setConsentText(state.consentText);
-                setFailure(null);
-                setIntakeStatus(null);
-                window.requestAnimationFrame(() => document.getElementById("set-consent")?.focus());
-              }}>기존 안내 되돌리기</ProductButton> : null}
-            </> : null}
-          </div>
-        </div>
-        </div>
-        </div>
-        <ConsoleFormActions sticky>
-          {/* 게시 버튼은 항상 둔다. 신청 항목은 별도 페이지에서 바뀌어
-              동의 문구가 그대로어도 게시할 일이 있다(버전이 바뀌면 게시
-              검토에서 충돌로 알려준다). 바뀐 게 있으면 "변경 게시"라고
-              부른다. 구역 이름은 화면에 되풀이하지 않고 보조기기에만 읽힌다. */}
-          <span className="sr-only">참가 접수</span>
-          {!state.registrationOpen ? (
-            <p role="status" className={styles.help}>
-              {ended
-                ? "접수가 닫혀 있습니다."
-                : "접수가 닫혀 있습니다. 다시 열려면 양식을 게시하세요."}
-            </p>
-          ) : null}
-          {ended ? (
-            <p className={styles.help} role="note">{endedPublishReason}</p>
-          ) : null}
-          {intakeDirty ? (
-            <span role="status" className={styles.unsavedTag}>
-              <StatusPill tone="wait" size="sm" dot>저장 안 됨</StatusPill>
-            </span>
-          ) : null}
-          <ProductButton
-            type="button"
-            className="button button-primary"
-            disabled={settingsLocked || Boolean(intakeConflict) || archived || !canWriteIntake || endedPublishBlocked}
-            title={archived ? archivedReason : !canWriteIntake ? intakeNoWriteReason : endedPublishBlocked ? endedPublishReason : undefined}
-            onClick={requestFormPublish}
-          >
-            {busy ? "처리 중입니다" : publishLabel}
-          </ProductButton>
-        </ConsoleFormActions>
-        {sectionStatusLine(intakeStatus, "intake")}
-      </ConsoleSection>
-      </section>
-
       <section
         id="panel-settings-features"
         data-settings-section="features"
@@ -2355,7 +1741,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
                   <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>입장 데스크 열기</ProductLink>
                 ) : (
                   <>
-                    <a className="button button-secondary" href="#settings-intake">접수 닫기</a>
+                    <ProductLink className="button button-secondary" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/participants/registration`)}>접수 닫기</ProductLink>
                     {" · "}
                     <ProductLink className="button button-secondary" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>프로그램 닫기</ProductLink>
                   </>

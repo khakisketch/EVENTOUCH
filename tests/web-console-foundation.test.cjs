@@ -50,24 +50,24 @@ function quotedList(block) {
 
 const HOOK_CALL = /\buse(?:State|Effect|Memo|Callback|Ref|Id)\s*\(/u;
 
-test('navigation registry covers all seventeen menu pages as metadata only', () => {
+test('navigation registry covers every menu page as metadata only', () => {
   const nav = readWeb('app/console/console-navigation.ts');
 
   const unionBlock = nav.match(/export type ConsolePageId =([\s\S]*?);/u);
   assert.ok(unionBlock, 'ConsolePageId union is exported');
   assert.deepEqual(quotedList(unionBlock[1]), [
-    'events', 'clients', 'team', 'overview', 'participants', 'participantImport',
+    'events', 'clients', 'team', 'overview', 'participants', 'participantRegistration', 'participantImport',
     'messages', 'operations', 'live', 'programs', 'draws', 'photos', 'content',
-    'attendeePage', 'rewards', 'settings', 'reports', 'analysis',
+    'attendeePage', 'form', 'rewards', 'settings', 'reports', 'analysis',
   ]);
 
   // Reopened 2026-12-01 (메뉴 8개): the menu, the page title and the links use one name per item;
   // 행사 페이지 is the name of both screens under that item (안내 내용 / 화면 디자인).
   const labels = {
     events: '행사', clients: '고객사', team: '팀·권한', overview: '개요',
-    participants: '참가자', participantImport: '명단 가져오기', messages: '메시지',
+    participants: '참가자', participantRegistration: '신청 및 접수', participantImport: '명단 가져오기', messages: '메시지',
     operations: '현장 관리', live: '현장 모드', programs: '참여 프로그램', draws: '추첨·투표',
-    photos: '현장 사진', content: '행사 페이지', attendeePage: '행사 페이지',
+    photos: '현장 사진', content: '행사 페이지', attendeePage: '행사 페이지', form: '신청 양식',
     rewards: '경품 지급', settings: '행사 설정', reports: '결과 보고서', analysis: '기간 분석',
   };
   for (const [id, label] of Object.entries(labels)) {
@@ -95,7 +95,7 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   // Screens under a rail item have no item of their own; 현장 모드 keeps its route but is on no menu.
   assert.deepEqual(
     quotedList(nav.match(/RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u)[1]).sort(),
-    ['analysis', 'attendeePage', 'draws', 'live', 'participantImport', 'photos', 'rewards'],
+    ['analysis', 'attendeePage', 'draws', 'form', 'live', 'participantImport', 'participantRegistration', 'photos', 'rewards'],
   );
   assert.doesNotMatch(nav, /pageId === "draws"/u);
 
@@ -108,7 +108,7 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   assert.match(nav, /encodeURIComponent\(id\)/u);
   for (const route of [
     '"/console"', '"/console/clients"', '"/console/team"',
-    '`${base}/participants/import`', '`${base}/messages`', '`${base}/operations`',
+    '`${base}/participants/registration`', '`${base}/participants/import`', '`${base}/form`', '`${base}/messages`', '`${base}/operations`',
     '`${base}/programs`', '`${base}/draws`', '`${base}/photos`',
     '`${base}/content`', '`${base}/page`', '`${base}/rewards`',
     '`${base}/settings`', '`${base}/reports`',
@@ -121,7 +121,10 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   assert.match(nav, /split\(\/\[\?#\]\//u, 'query strings and hashes are ignored');
   assert.match(nav, /decodeURIComponent\(eventMatch\[1\]\)/u);
   assert.match(nav, /if \(segments\.length === 1\)/u, 'single-segment routes classify exactly');
-  assert.match(nav, /segments\.length === 2 && segments\[0\] === "participants" && segments\[1\] === "import"/u, 'only the known import child classifies');
+  assert.match(nav, /segments\.length === 2 && segments\[0\] === "participants" && segments\[1\] === "import"/u, 'the known import child classifies');
+  assert.match(nav, /segments\.length === 2 && segments\[0\] === "participants" && segments\[1\] === "registration"/u, 'so does the registration child (V3.3)');
+  assert.match(nav, /case "form":\s*\n\s*return \{ pageId: "form", eventId \};/u, '신청 양식 is a single-segment route');
+  assert.match(nav, /segments\[0\] === "settings" && segments\[1\] === "fields"\) \{\s*\n\s*return \{ pageId: "form", eventId \};/u, 'the old fields route resolves to the form tab while it redirects');
   assert.match(nav, /case "page":\s*\n\s*return \{ pageId: "attendeePage", eventId \};/u);
   assert.match(nav, /participantImport → participants/u, 'rail parent is caller-derived');
   assert.doesNotMatch(nav, /startsWith\("import\/"\)/u, 'no prefix matching like import-bogus');
@@ -370,10 +373,12 @@ test('toolbar responsive composition keeps actions on the first control row', ()
 test('common header contract: entered screens, refresh hint, phone title row, chip placement', () => {
   const css = readUi('console-ui.module.css');
   const wsDir = 'app/console/events/[id]/';
-  // C6: 명단 가져오기 and 신청 항목 carry one back link with the plain name; the old header-right buttons are gone.
+  // C6 (V11): 명단 가져오기 carries one back link with the plain name; the old header-right buttons are gone. 신청 항목 is the
+  // 행사 페이지 › 신청 양식 tab since 2026-12-02 (V26): a tab of the bundle, no back link.
   assert.match(readWeb(wsDir + 'participants/import/ImportWizard.tsx'), /label: "참가자"/u);
   const fields = readWeb(wsDir + 'settings/fields/FieldsWorkspace.tsx');
-  assert.match(fields, /back=\{\{ href: `[^`]*\/settings#settings-intake`, label: "행사 설정" \}\}/u);
+  assert.doesNotMatch(fields, /back=\{\{/u, 'the form tab has no back link');
+  assert.match(fields, /pageId="form" titleSwitch=\{<EventPageSwitch eventId=\{eventId\} current="form" \/>\}/u);
   for (const file of ['settings/fields/FieldsWorkspace.tsx', 'participants/import/ImportWizard.tsx', 'draws/DrawsWorkspace.tsx']) {
     assert.doesNotMatch(readWeb(wsDir + file), /참가 접수로|참여 프로그램 관리 →/u, `${file} has no header-right back button`);
   }

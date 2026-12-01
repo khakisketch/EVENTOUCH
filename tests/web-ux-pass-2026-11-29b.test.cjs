@@ -111,13 +111,16 @@ test("11호: the desk wires the keys to the same actions as its buttons and name
 
 test("12호: 양식 게시 on the 신청 항목 screen is the one orange only while there is something to publish", () => {
   const work = read(`${CONSOLE}/settings/fields/FieldsWorkspace.tsx`);
-  assert.match(work, /const showPublish = unpublished && !draft && !state\.archived && state\.canPublish;/u, "hidden with no unpublished change, while editing, and without the right");
+  // V3.3 (2026-12-02): the label and the ENDED lock come from the shared table; the consent notice is edited here too, so an edited
+  // notice counts as something to publish like an unpublished field change.
+  assert.match(work, /const pendingChange = unpublished \|\| consentDirty;/u);
+  assert.match(work, /const showPublish = pendingChange && !draft && !state\.archived && state\.canPublish;/u, "hidden with no unpublished change, while editing, and without the right");
   assert.match(work, /variant=\{showPublish \? "ghost" : "primary"\} icon=\{<PlusIcon \/>\}/u, "adding steps back so the screen keeps one orange");
-  assert.match(work, /variant="primary" disabled=\{writeLocked \|\| state\.stage === "ENDED"\} onClick=\{\(\) => setPublishAsk\(true\)\}/u);
+  assert.match(work, /variant="primary" disabled=\{writeLocked \|\| publishInfo\.disabled\} title=\{publishInfo\.reason \?\? undefined\} onClick=\{\(\) => setPublishAsk\(true\)\}/u);
   assert.match(work, /\{showPublish \? \(publishAsk \? <ConsoleConfirm/u, "the confirm replaces the button, so there is never a second orange");
-  // The same command and the same reviewed versions as 참가 접수; the consent text is not sent, so it cannot change here.
-  assert.match(work, /command: "form\.publish", commandId: commandId\(\), payload: \{\s*expectedFormVersion: state\.formVersion, expectedConsentVersion: state\.sheet\.consentVersion, expectedConsentText: state\.sheet\.consentText \}/u);
-  assert.doesNotMatch(work.slice(work.indexOf("function publish()"), work.indexOf("function reorder(")), /consentText:/u);
+  // The same command and the same reviewed versions as 신청 및 접수; the consent text is sent only when it was edited here.
+  assert.match(work, /command: "form\.publish", commandId: commandId\(\), payload: \{\s*\.\.\.\(consent\.trim\(\) && consentDirty \? \{ consentText: consent \} : \{\}\),\s*expectedFormVersion: state\.formVersion, expectedConsentVersion: state\.sheet\.consentVersion, expectedConsentText: state\.sheet\.consentText \}/u);
+  assert.match(work, /빈 동의 안내는 저장되지 않습니다/u, "an emptied notice is refused: the server would keep the old text");
   assert.match(work, /\["expectedFormVersion", "expectedConsentVersion", "expectedConsentText"\]\.includes\(str\(body\?\.field\)\)/u, "a changed form or notice keeps the input and asks to re-read");
   assert.match(work, /!\(attempt\.command === "form\.publish" \? state\.canPublish : state\.canWrite\)/u, "publishing needs form.publish, saving needs field.save");
   assert.match(work, /"form\.publish": "양식 게시"/u, "an unconfirmed publish goes through the same recovery panel");

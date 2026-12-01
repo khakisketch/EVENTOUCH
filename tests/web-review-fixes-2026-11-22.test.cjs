@@ -50,11 +50,10 @@ test('허브: 더 새로운 읽기만 덮어쓰고, 새 읽기가 실패해도 �
   assert.match(hub, /const summary = read\?\.eventId === eventId \? read\.summary : null;/);
 });
 
-test('행사 설정: 정원 빈 칸·오타·과대값은 무제한(0)으로 저장되지 않고, 두 저장 경로가 같은 규칙과 같은 페이로드를 쓴다', () => {
-  const workspace = read('console', 'events', '[id]', 'settings', 'SettingsWorkspace.tsx');
-  const a = workspace.indexOf('const CAPACITY_MAX');
-  const b = workspace.indexOf('const CAPACITY_MESSAGE');
-  const { capacityToSave } = runTs(workspace.slice(a, b) + '\nexports.capacityToSave = capacityToSave;');
+test('정원 빈 칸·오타·과대값은 무제한(0)으로 저장되지 않고, 두 화면이 같은 규칙과 같은 페이로드 빌더를 쓴다', () => {
+  // V3.3 (2026-12-02): the capacity box lives on 참가자 › 신청 및 접수; the rule and the event.basics.save payload live in one lib
+  // that 행사 설정 and the intake screen both import (tests/web-event-basics-payload.test.cjs holds the payload contract).
+  const { capacityToSave } = require('../apps/web/lib/event-basics-payload.ts');
   assert.equal(capacityToSave('', '200'), null, 'empty box is not 0');
   assert.equal(capacityToSave('  ', '200'), null);
   assert.equal(capacityToSave('abc', '200'), null);
@@ -65,9 +64,14 @@ test('행사 설정: 정원 빈 칸·오타·과대값은 무제한(0)으로 저
   assert.equal(capacityToSave('0', '200'), 0, '0 is the explicit 제한 없음');
   assert.equal(capacityToSave('300', '200'), 300);
   assert.equal(capacityToSave('12.5', '12.5'), 12.5, 'an untouched stored value never blocks an unrelated save');
-  assert.equal((workspace.match(/basicsSavePayload\(basics, state\.basics, capacity\)/g) || []).length, 2, 'direct save and slug-confirm share one payload');
-  assert.equal((workspace.match(/capacityToSave\(basics\.capacity, state\.basics\.capacity\)/g) || []).length, 2, 'the slug-confirm path validates again');
-  assert.equal((workspace.match(/capacity: Number\(basics\.capacity\) \|\| 0/g) || []).length, 1, 'only the saved-baseline payload keeps the lenient reading');
+  const settings = read('console', 'events', '[id]', 'settings', 'SettingsWorkspace.tsx');
+  const registration = read('console', 'events', '[id]', 'participants', 'registration', 'RegistrationWorkspace.tsx');
+  assert.match(settings, /from "\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/lib\/event-basics-payload"/);
+  assert.match(registration, /from "\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/lib\/event-basics-payload"/);
+  assert.equal((settings.match(/basicsSavePayload\(policyFromSaved\(basics, state\.basics\), state\.basics, Number\(state\.basics\.capacity\) \|\| 0\)/g) || []).length, 2, 'direct save and slug-confirm share one payload, with the policy from the saved baseline');
+  assert.doesNotMatch(settings, /function basicsSavePayload|function capacityToSave|const CAPACITY_MAX/, 'no second copy of the builder or the rule');
+  assert.match(registration, /intakePolicySavePayload\(ready\.basics, draftPolicy\)/);
+  assert.match(registration, /CAPACITY_MESSAGE/);
 });
 
 test('취소 확정 요청 id는 프로젝트 공용 randomCommandId(시계·Math.random 없는 128비트)를 쓴다', () => {

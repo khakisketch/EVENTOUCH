@@ -50,7 +50,8 @@ const CONSOLE = [
   ['page', '/console/events/:id/page', '#theme-save-draft'],
   ['rewards', '/console/events/:id/rewards', { role: 'link', name: '참가자 명단' }],
   ['settings', '/console/events/:id/settings', '#settings-basics'],
-  ['application-fields', '/console/events/:id/settings/fields', '#application-fields-heading'],
+  ['application-fields', '/console/events/:id/form', '#application-fields-heading'],
+  ['registration', '/console/events/:id/participants/registration', '#registration-band-title'],
   ['reports', '/console/events/:id/reports', { role: 'tab', name: /^보고서/ }],
   ['analysis', '/console/events/:id/analysis', '#period-preset-2'],
 ];

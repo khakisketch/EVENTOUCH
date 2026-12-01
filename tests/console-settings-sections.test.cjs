@@ -44,14 +44,15 @@ test("a one-line scope note states each tab saves only itself", () => {
     .find((line) => line.includes("각 구역의 저장·게시·전환은 그 구역에만 적용됩니다"));
   assert.ok(noteLine, "scope note line must exist");
   assert.doesNotMatch(noteLine, /기본 정보·참가 접수·사용 기능·진행 단계/u, "the note does not repeat the visible tab labels");
-  for (const label of ["기본 정보", "참가 접수", "사용 기능"]) {
+  // V3.3 (2026-12-02): 참가 접수 moved to 참가자 › 신청 및 접수, so settings keeps three zones.
+  for (const label of ["기본 정보", "사용 기능"]) {
     assert.ok(source.includes(label), `${label} remains discoverable as a section`);
   }
   assert.ok(source.includes("행사 단계"), "행사 단계 remains discoverable as the folded stage line");
 });
 
 test("each saving tab keeps its own success/failure line with a clock time", () => {
-  for (const section of ["basics", "intake", "features"]) {
+  for (const section of ["basics", "features"]) {
     assert.ok(
       source.includes(`data-settings-section-status={`) ||
         source.includes("data-settings-section-status"),
@@ -59,7 +60,6 @@ test("each saving tab keeps its own success/failure line with a clock time", () 
     );
   }
   assert.match(source, /sectionStatusLine\(basicsStatus, "basics"\)/u);
-  assert.match(source, /sectionStatusLine\(intakeStatus, "intake"\)/u);
   assert.match(source, /sectionStatusLine\(featuresStatus, "features"\)/u);
   // Status line renders message + HH:MM and announces politely.
   assert.match(source, /\{status\.message\} · \{status\.at\}/u);
@@ -76,15 +76,14 @@ test("each saving tab keeps its own success/failure line with a clock time", () 
   // The page-top feedback strip is retained (no silent removal). Every
   // section is visible on the single page, so the banner no longer hides
   // per-tab failures; only the inline consent error stays local.
-  assert.match(source, /\{failure && failure\.field !== "serverUnsupported" && failure\.field !== "consentText" && failure\.field !== "participantContact" \? <ConsoleFeedback kind="error"/u);
+  assert.match(source, /\{failure && failure\.field !== "serverUnsupported" \? <ConsoleFeedback kind="error"/u);
   // The old-server error remains actionable by the save button and is
   // announced there once rather than repeated at the top and footer.
   assert.match(source, /role=\{status\.kind === "error" && failure\?\.field === "serverUnsupported" \? "alert" : "status"\}/u);
-  assert.match(source, /failure\.field === "consentText" \|\| failure\.field === "participantContact" \|\| failure\.field === "serverUnsupported" \? null/u);
+  assert.match(source, /failure\.field === "serverUnsupported" \? null/u);
   assert.match(source, /\{notice \? <ConsoleFeedback kind="success"/u);
   // Tab saves thread their section through the shared command runner.
   assert.match(source, /"기본 정보를 저장했습니다\.", "basics"/u);
-  assert.match(source, /"접수를 닫았습니다\.", "intake"/u);
   assert.match(source, /"사용 기능 설정을 저장했습니다\.", "features"/u);
 });
 
@@ -100,13 +99,13 @@ test("settings is one workbench page; only the folded 행사 단계 line disclos
   assert.doesNotMatch(source, /role="tablist"/u);
   assert.doesNotMatch(source, /role="tabpanel"/u);
   assert.doesNotMatch(source, /hidden=\{activeTab !==/u);
-  for (const label of ["기본 정보", "참가 접수", "사용 기능"]) {
+  for (const label of ["기본 정보", "사용 기능"]) {
     assert.ok(source.includes(label), `section label missing: ${label}`);
   }
   assert.ok(source.includes("행사 단계"), "stage label missing from the folded stage line");
   assert.doesNotMatch(source, /label: "참가자 페이지"/u);
-  // Deep-link anchors survive for the four zones.
-  for (const id of ["settings-basics", "settings-intake", "settings-features", "settings-stage"]) {
+  // Deep-link anchors survive for the three zones (a stale #settings-intake follows the moved section).
+  for (const id of ["settings-basics", "settings-features", "settings-stage"]) {
     assert.ok(source.includes(id), `deep-link anchor missing: ${id}`);
   }
   // Basics editing lives in a drawer; the card opens it.
@@ -122,10 +121,9 @@ test("settings is one workbench page; only the folded 행사 단계 line disclos
   assert.match(source, /aria-current=\{isCurrent \? "step" : undefined\}/u);
   assert.match(source, /STAGE_ORDER\.map\(\(stage\)/u);
   // Page order follows the preparation flow: card, then intake, then features, then the folded stage line.
-  const intakeAt = source.indexOf('id="panel-settings-intake"');
   const featuresAt = source.indexOf('id="panel-settings-features"');
   const stageAt = source.indexOf('id="panel-settings-stage"');
-  assert.ok(intakeAt > 0 && featuresAt > intakeAt, "intake panel precedes features panel");
+  assert.ok(featuresAt > 0 && !source.includes('id="panel-settings-intake"'), "the intake panel moved to 참가자 › 신청 및 접수");
   assert.ok(stageAt > featuresAt, "stage lives in the folded line after the features panel");
   assert.ok(source.indexOf("data-settings-collapse=\"stage\"") < stageAt && stageAt < source.indexOf("현황으로 돌아가기"), "the fold wraps the stage panel and precedes the return footer");
 });
@@ -142,7 +140,6 @@ test("the existing draft-guard passage names the dirty sections", () => {
   assert.match(source, /SETTINGS_SECTION_LABEL/u);
   assert.match(source, /dirtySectionNames/u);
   assert.match(source, /기본 정보/u);
-  assert.match(source, /참가 접수/u);
   assert.match(source, /사용 기능/u);
   assert.equal(
     (source.match(/useConsoleDraftGuard\(/g) || []).length,
@@ -154,13 +151,13 @@ test("the existing draft-guard passage names the dirty sections", () => {
   // can never hide behind another tab. Dirty sections carry a visible mark
   // next to their own save action.
   assert.match(source, /저장 안 됨|저장 안 된 변경/u);
-  for (const flag of ["basicsDirty", "intakeDirty", "featuresDirty"]) {
+  for (const flag of ["basicsDirty", "featuresDirty"]) {
     assert.ok(source.includes(`${flag} ? (`), `${flag} shows its own in-form unsaved label`);
   }
   assert.equal(
     (source.match(/styles\.unsavedTag/g) || []).length,
-    4,
-    "each of the three saving forms labels its own dirty state, plus the event card mirrors basics"
+    3,
+    "each of the two saving forms labels its own dirty state, plus the event card mirrors basics"
   );
 });
 
@@ -169,8 +166,6 @@ test("workbench and status styles reuse existing tokens and keep 44px targets", 
   assert.match(css, /\.sectionStatus/u);
   assert.match(css, /\.eventCard \{/u);
   assert.match(css, /\.workPanels \{/u);
-  assert.match(css, /\.intakeBand \{/u);
-  assert.match(css, /\.formPreview \{/u);
   assert.match(css, /\.featureRow \{/u);
   assert.match(css, /\.featureHint \{/u);
   assert.match(css, /\.sectionFlash \{/u);

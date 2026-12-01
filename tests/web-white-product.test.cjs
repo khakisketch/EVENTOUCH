@@ -116,7 +116,8 @@ test('the full-product renderer owns isolated fixtures and checks actual loaded 
 });
 
 for (const [name, route] of [
-  ['application-fields', '/console/events/:id/settings/fields'],
+  ['application-fields', '/console/events/:id/form'],
+  ['registration', '/console/events/:id/participants/registration'],
   ['account-email', '/account/email'],
   ['account-password', '/account/password'],
   ['recover', '/recover'],
@@ -157,7 +158,8 @@ test('every non-redirect application page has an actual capture destination', ()
   const app = path.join(__dirname, '../apps/web/app');
   walk(app);
   const routes = pages.map(filename => normalized('/' + path.relative(app, path.dirname(filename)).split(path.sep).join('/')));
-  const missing = covered => routes.filter(route => route !== '/staff/login' && !covered.has(route));
+  // /console/events/:id/settings/fields only redirects (query and hash kept) to /form since V3.3 (2026-12-02).
+  const missing = covered => routes.filter(route => route !== '/staff/login' && route !== '/console/events/:parameter/settings/fields' && !covered.has(route));
   assert.deepEqual(missing(destinations), [], 'a parent screen is not coverage for a standalone page');
   const withoutRecovery = new Set(destinations); withoutRecovery.delete('/recover');
   assert.ok(missing(withoutRecovery).includes('/recover'), 'the coverage gate detects a missing real destination');

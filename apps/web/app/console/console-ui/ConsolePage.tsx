@@ -103,8 +103,8 @@ export default function ConsolePage({
         titleSwitch={titleSwitch}
         entered={entered}
       />
-      {eventId && ["settings", "participants", "programs", "draws", "messages"].includes(pageId) ? (
-        <Suspense fallback={null}><EventCloseReturn eventId={eventId} pageId={pageId} snapshot={closeSnapshot} noticeStatus={closeNoticeStatus} archiveControl={closeArchiveControl} archiveOpen={closeArchiveOpen} /></Suspense>
+      {eventId && ["settings", "participants", "participantRegistration", "programs", "draws", "messages"].includes(pageId) ? (
+        <Suspense fallback={null}><EventCloseReturn eventId={eventId} pageId={pageId === "participantRegistration" ? "registration" : pageId} snapshot={closeSnapshot} noticeStatus={closeNoticeStatus} archiveControl={closeArchiveControl} archiveOpen={closeArchiveOpen} /></Suspense>
       ) : null}
       {toolbar ?? null}
       {feedback ?? null}

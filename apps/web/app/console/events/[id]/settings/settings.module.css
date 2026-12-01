@@ -4,18 +4,9 @@
   gap: var(--s3);
 }
 
-.check {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-height: 44px;
-  font-size: var(--text-sm);
-}
 
-.check input {
-  width: auto;
-  min-height: auto;
-}
+
+
 
 .featureGroups {
   display: grid;
@@ -105,88 +96,6 @@
   overflow-wrap: break-word;
 }
 
-/* 참가 접수 상태 띠: 접수 중은 초록 바탕, 닫힘은 회색 바탕. 상태 문구와
-   버전은 그대로 두고, 접수 닫기 버튼이 띠 안에 함께 있다. */
-.intakeBand {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--s2) var(--s3);
-  padding: var(--s3) var(--s4);
-  border-radius: var(--r-ctl);
-}
-
-.bandOpen {
-  background: var(--success-soft);
-}
-
-.bandClosed {
-  background: var(--surface-muted);
-}
-
-.bandDot {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--success);
-}
-
-.bandDot[data-open="false"] {
-  background: var(--line-strong);
-}
-
-/* 참가자가 보는 신청서 미리보기: 읽기 전용 이름 목록. 편집은 신청 항목
-   페이지가 맡는다. */
-.formPreview {
-  display: grid;
-  gap: var(--s2);
-  min-width: 0;
-  padding: var(--s3) var(--s4);
-  border-radius: var(--r-ctl);
-  background: var(--surface-muted);
-}
-
-.previewHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s2);
-}
-
-.previewHead > b {
-  font-size: var(--text-md);
-  letter-spacing: -0.01em;
-}
-
-.previewFields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s1) var(--s4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.previewFields > li {
-  min-height: 44px;
-  padding: var(--s2) var(--s3);
-  border-radius: var(--r-ctl);
-  background: var(--paper);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--muted);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 640px) {
-  .previewFields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.intakeWarningText { margin: 0; }
-.intakeWarningLink { margin-top: var(--s1); }
-
 .ticketExpiryHelp { margin-block-start: var(--s2); }
 
 /* 기본 정보 탭 안의 과제 묶음(식별 → 일시·규모 → 접수 정책): 위에는
@@ -216,41 +125,14 @@
 /* 접수 정책 선택지: 떠다니는 체크 3행을 원장 ledger로 묶는다. 행 사이
    공백이 아니라 헤어라인으로 구분해 밀도를 올리고, 도움말은 목록 밖에
    둔다. 입력 id·순서·검증·44px는 그대로. */
-.policyList {
-  display: grid;
-  min-width: 0;
-  margin: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--r-ctl);
-  background: var(--paper);
-}
 
-.policyList > .check {
-  margin: 0;
-  padding: var(--s1) var(--s3);
-}
+
+
 
 /* The verification note belongs to the last checkbox, so it sits right under it. */
-.policyList > .policyHelp {
-  margin: 0;
-  padding: 0 var(--s3) var(--s2) calc(var(--s3) + var(--s5));
-}
 
-.policyList > .check + .check {
-  border-top: 1px solid var(--line);
-}
 
-/* 참가 접수 현재 상태 문구: 상태 띠 안에서 굵게 읽힌다. 문구·버전·조건
-   분기는 그대로, 띠가 색으로 상태를 말한다. */
-.intakeSummary {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: var(--fw-heavy);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
+
 
 .scopeNote {
   margin: 0;
@@ -298,7 +180,7 @@
    간격도 그대로다. */
 .workFoldSummary + .workPanels { margin-top: var(--s3); }
 
-/* 한 장의 작업 판: 맨 위 행사 카드, 아래 두 작업 판(참가 접수·운영 기능).
+/* 한 장의 작업 판: 맨 위 행사 카드, 아래 작업 판(운영 기능).
    좁은 화면에서는 세로로 쌓는다. */
 .workPanels {
   display: grid;
@@ -505,7 +387,7 @@
   font-size: var(--text-sm);
   font-weight: var(--fw-strong);
 }
-.fieldRecovery { margin-top: var(--s2); }
+
 
 /* 행사 단계 줄 (2026-12-01): 한 번 정하는 설정이 아니라 가끔 하는 전환이라 접어 둔다. 실선 줄에 이름·설명·현재
    단계가 읽힌다. 두 번째 primary 없음. 열린 안쪽은 진행 단계 카드(.cardStage) 그대로다. */
@@ -707,15 +589,11 @@ div.scheduleFields { grid-template-columns: minmax(0, 1fr); }
 }
 .conflict p { margin: 0; }
 .conflict > button { justify-self: start; }
-.conflictComparison {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s3);
-}
-.conflictComparison > div { min-width: 0; }
-.conflictComparison strong { font-size: var(--text-sm); }
-.conflictComparison p { margin-top: var(--s1); white-space: pre-wrap; overflow-wrap: anywhere; }
-.conflictFields { margin: var(--s2) 0 0; padding-left: var(--s4); overflow-wrap: anywhere; }
+
+
+
+
+
 .settingsComparison { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; text-align: left; }
 .settingsComparison caption { margin-bottom: var(--s2); text-align: left; font-weight: var(--fw-strong); }
 .settingsComparison th, .settingsComparison td { padding: var(--s2); border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
@@ -724,9 +602,7 @@ div.scheduleFields { grid-template-columns: minmax(0, 1fr); }
 .settingsComparison tbody th { font-weight: var(--fw-strong); }
 .settingsComparison .comparisonChanged { background: var(--surface-muted); }
 .comparisonDifference { display: block; color: var(--brand-text); font-size: var(--text-xs); font-weight: var(--fw-strong); }
-@media (max-width: 640px) {
-  .conflictComparison { grid-template-columns: minmax(0, 1fr); }
-}
+
 
 /* ---- 재설계 2026-11-19 ----
    진행 단계는 이어진 단계 표시(지난 단계는 ink 원+체크, 현재는 brand 링, 다음은 윤곽)로,
@@ -762,8 +638,8 @@ div.scheduleFields { grid-template-columns: minmax(0, 1fr); }
 
 .featureGroupLabel { color: var(--ink); font-weight: var(--fw-strong); }
 
-.intakeBand { border-radius: var(--r-card); }
-.bandOpen .bandDot { box-shadow: 0 0 0 5px color-mix(in srgb, var(--success) 22%, transparent); }
+
+
 
 @media (max-width: 768px) {
   .stageStep { font-size: var(--text-xs); padding-inline: 0; }
@@ -786,29 +662,13 @@ div.scheduleFields { grid-template-columns: minmax(0, 1fr); }
   min-width: 0;
 }
 
-.intakeGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--s5);
-  align-items: start;
-}
 
-.intakeStatus {
-  grid-column: 1 / -1;
-}
 
-.intakeStatus,
-.intakeCompose {
-  display: grid;
-  gap: var(--s3);
-  min-width: 0;
-}
 
-@media (max-width: 1180px) {
-  .intakeGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
+
+
+
+
 
 .featureGroups { position: relative; }
 
@@ -842,43 +702,6 @@ div.scheduleFields { grid-template-columns: minmax(0, 1fr); }
   font-size: var(--text-xs);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
-}
-
-/* 참가자 문의처: 참가 접수 구역 맨 위의 한 줄 입력. 저장은 입력 옆의 텍스트 버튼. */
-.contactBlock {
-  display: grid;
-  gap: var(--s2);
-  min-width: 0;
-}
-
-.contactRow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--s2);
-  min-width: 0;
-}
-
-.contactRow input {
-  flex: 1 1 280px;
-  min-width: 0;
-}
-
-/* 동의 안내: 기본 안내 전문이 잘리지 않게 열 줄 높이를 최소로 잡고, 더 길면 내용만큼 늘어난다. */
-.consentText {
-  min-height: calc(10lh + var(--s4));
-  max-height: 60vh;
-  overflow-y: auto;
-  field-sizing: content;
-}
-
-/* 동의 안내 라벨 줄: 라벨 오른쪽에 "기본 동의 안내 불러오기" 유틸 버튼. */
-.labelRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--s2);
 }
 
 .stageFold .cardStage {

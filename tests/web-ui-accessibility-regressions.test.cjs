@@ -30,7 +30,8 @@ test('reward empty titles are section headings without changing their visual sty
 
 test('settings anchor wrappers do not duplicate their named ConsoleSection landmarks', () => {
   const settings = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx'), 'utf8');
-  for (const key of ['intake', 'features']) {
+  // V3.3 (2026-12-02): the 참가 접수 section moved to 참가자 › 신청 및 접수, so settings keeps the features wrapper.
+  for (const key of ['features']) {
     const wrapper = settings.match(new RegExp(`<section\\s+id="panel-settings-${key}"[^>]*>`));
     assert.ok(wrapper, '기존 스크롤 앵커와 구성은 보존한다');
     assert.doesNotMatch(wrapper[0], /aria-labelledby/);

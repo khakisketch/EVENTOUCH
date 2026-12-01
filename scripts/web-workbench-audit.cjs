@@ -93,7 +93,7 @@ async function main() {
         ['theme', '/page', '#theme-save-draft'],
         ['overview-live', '', '#event-metrics-heading'],
         ['operations', '/operations?setup=1', '#ops-desks'],
-        ['settings', '/settings', '#settings-intake'],
+        ['settings', '/settings', '#settings-basics'],
       ]) {
         await page.goto(base + route);
         await page.locator(marker).waitFor({ state: 'attached' });
@@ -823,7 +823,7 @@ async function main() {
         // The entry CTA repeats inside the readiness checklist: every
         // same-named link must keep the exact deep anchor, not just one.
         const intakeHrefs = await page.getByRole('link', { name: /접수 설정$/ }).evaluateAll(nodes => nodes.map(e => e.getAttribute('href')));
-        check('preparation links preserve exact settings anchors', intakeHrefs.length >= 1 && intakeHrefs.every(href => href === `/console/events/${id}/settings#settings-intake`), intakeHrefs);
+        check('preparation links preserve exact settings anchors', intakeHrefs.length >= 1 && intakeHrefs.every(href => href === `/console/events/${id}/participants/registration`), intakeHrefs);
         check('unpublished page reads as the basic design in use', (await page.locator(':is(section,[role=region])[aria-labelledby="event-readiness-heading"]').textContent()).includes('기본 디자인 사용 중'));
       }
       await page.screenshot({ path: `${OUT}/state-overview-${stage.toLowerCase()}-1280.png`, fullPage: true });

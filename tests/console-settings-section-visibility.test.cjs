@@ -23,9 +23,11 @@ test('no tab strip remains; sections carry the deep-link anchors', () => {
   assert.doesNotMatch(SOURCE, /role="tablist"/u, 'no tab strip');
   assert.doesNotMatch(SOURCE, /role="tabpanel"/u, 'no tab panels');
   assert.doesNotMatch(SOURCE, /hidden=\{activeTab !==/u, 'no tab-gated panels');
-  for (const id of ['panel-settings-intake', 'panel-settings-features', 'panel-settings-stage']) {
+  // V3.3 (2026-12-02): the 참가 접수 section moved to 참가자 › 신청 및 접수 (RegistrationWorkspace).
+  for (const id of ['panel-settings-features', 'panel-settings-stage']) {
     assert.ok(SOURCE.includes(`id="${id}"`), `${id} anchors its section`);
   }
+  assert.ok(!SOURCE.includes('id="panel-settings-intake"'), 'the intake section moved out of settings');
   assert.ok(SOURCE.includes('id="settings-basics"'), 'event card carries the basics anchor');
   // Reopened 2026-12-01: the 참가자 화면 disclosure is gone (it has its own rail item); the stage panel sits in one
   // folded line that a #settings-stage hash or a closeStep return opens (scrollToSection finds details[data-work-fold]).
