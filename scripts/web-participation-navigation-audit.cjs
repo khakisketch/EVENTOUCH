@@ -227,7 +227,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       const leadTask = page.locator('[data-task="approval"]');
       const [boardBox, leadTaskBox, secondTaskBox] = await Promise.all([entry.boundingBox(), leadTask.boundingBox(), qaTask().boundingBox()]);
       check('the task band sits below the entry board and leads with the pending approval', boardBox && leadTaskBox && secondTaskBox &&
-        leadTaskBox.y >= boardBox.y + boardBox.height - 1 && leadTaskBox.y < secondTaskBox.y);
+        leadTaskBox.y >= boardBox.y + boardBox.height - 1 && (leadTaskBox.y < secondTaskBox.y || (Math.abs(leadTaskBox.y - secondTaskBox.y) < 2 && leadTaskBox.x < secondTaskBox.x))); // 2026-12-02: desktop rows sit side by side, so reading order is row then column
       // The 2026-11-19 board: the cumulative count is the hero number, with the registered total, the rate and a progress bar.
       const boardText = await entry.innerText();
       check('the board shows the cumulative entry, the registered total and the rate',
@@ -255,12 +255,12 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       check('the roster 확정자 중 미입장 tab opens the confirmed non-entry filter', await page.getByLabel('출입 상태별 보기').inputValue() === 'NOT_ENTERED' &&
         await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^확정자 중 미입장/ }).getAttribute('aria-pressed') === 'true');
       await page.goto(base, { waitUntil: 'networkidle' });
-      await page.getByRole('link', { name: '승인 대기 처리', exact: true }).click();
+      await page.locator('[data-task="approval"]').getByRole('link', { name: /^신청 \d+명 검토$/ }).click();
       await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^승인 대기/ }).waitFor();
       check('the lead action opens the pending roster without writing', await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^승인 대기/ }).getAttribute('aria-pressed') === 'true' && writes.length === 0);
       await page.goto(base, { waitUntil: 'networkidle' });
       phase = 'home to QA handoff';
-      await qaTask().getByRole('link', { name: '질문 승인 검토' }).click();
+      await qaTask().getByRole('link').click();
       await page.getByRole('heading', { name: '참여 프로그램', exact: true }).waitFor();
       // The shortcut opens the review drawer on its first matching question.
       await page.waitForFunction(() => /^review-question-/.test(document.activeElement?.id || ''));
@@ -364,7 +364,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await call('question.manage', { id: pendingQuestion.id, answer: '행사 안내의 자료실에서 확인하실 수 있습니다.', approved: true });
       await call('participant.status', { ids: pendingParticipants, status: 'APPROVED' });
       const pendingPost = (await read()).posts[0];
-      await page.locator('[data-task="post"]').getByRole('link', { name: '게시글 검토', exact: true }).click();
+      await page.locator('[data-task="post"]').getByRole('link', { name: /^게시글 \d+건 검토$/ }).click();
       await page.waitForFunction(() => /^review-post-/.test(document.activeElement?.id || ''));
       const postRow = page.locator(`[id="review-post-${pendingPost.id}"]`);
       check('post handoff reveals the fifteenth module', await postRow.isVisible() && /참여 후기/.test(await postRow.locator('xpath=ancestor::section[1]').innerText()));
@@ -376,7 +376,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       if (await page.getByRole('dialog').count()) await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).first().click();
       await page.getByRole('link', { name: '개요로', exact: true }).first().click();
       await page.getByRole('heading', { name: '개요', exact: true }).waitFor();
-      await page.getByText('지금 확인할 운영 항목이 없습니다.', { exact: true }).waitFor();
+      await page.getByText('지금 확인할 항목 없음', { exact: true }).waitFor();
       check('handled questions and posts leave a quiet truthful home', await page.locator('[data-task="qa"], [data-task="post"]').count() === 0);
       check('the entry readout stays visible with no tasks', await progress.isVisible() && /누적 입장/.test(await entry.innerText())); // 2026-12-01: 입장 카드에는 명단 링크가 없다(참가자 탭이 그 명단을 연다)
       await page.goto(base + '/live', { waitUntil: 'networkidle' });

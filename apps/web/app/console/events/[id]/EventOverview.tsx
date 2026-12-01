@@ -936,17 +936,35 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     <Link variant={live ? "primary" : "ghost"} href={`${base}/operations`}>현장 관리 열기</Link>
   );
 
-  // 경품 대기만 있을 때는 호박색 한 줄("지금 할 일 N · 경품 지급 대기 M건 · 경품 지급 →").
-  const nowWarnLine = live && nowItems.length === 1 && nowItems[0].key === "reward-waiting";
+  // 진행 중 개요의 「지금 할 일」(2026-12-02 F1–F4): 항목마다 "동작 + 건수"를 한 번만 말하고, 조건·순서·목적지는 위 목록 그대로다.
+  // 판단에 필요한 설명(note)만 남기고 같은 말을 되풀이하는 안내는 뺀다.
+  const liveRowCopy: Record<string, { lead: string; tail: string; note?: (item: NowItem) => string }> = {
+    "cancellation-review": { lead: "취소 기록 ", tail: " 확인", note: () => "신청 상태와 다른 취소 기록" },
+    approval: { lead: "신청 ", tail: " 검토" },
+    "waitlist-review": { lead: "대기 명단 ", tail: " 확인", note: (item) => item.hint },
+    "message-attention": { lead: "발송 ", tail: " 확인", note: (item) => (overview.messageReviewIncomplete ? item.hint : "") },
+    qa: { lead: "", tail: " 확인", note: (item) => item.hint },
+    photo: { lead: "참여 사진 ", tail: " 검토" },
+    post: { lead: "게시글 ", tail: " 검토" },
+    "reward-waiting": { lead: "경품 ", tail: " 지급" },
+    "reward-attention": { lead: "경품 ", tail: " 확인", note: (item) => item.hint },
+  };
+  const queueItems: NowItem[] = live ? nowItems.map((item) => {
+    const copy = liveRowCopy[item.key];
+    if (!copy) return item;
+    return { ...item, lead: item.count ? copy.lead : copy.lead.trimEnd(), tail: copy.tail, note: copy.note?.(item) ?? "" };
+  }) : nowItems;
+  // 일부 자료를 확인하지 못했을 때: 빈 상태(초록)와 구별되는 경고이고, 알려진 항목이 있어도 가리지 않는다.
+  const queuePartial = !(overview.participantsAvailable && overview.modulesAvailable);
   const nowSection = (
-    <ConsoleSection headingId="event-now-heading" title={nowWarnLine ? `지금 할 일 ${nowItems.length}` : "지금 할 일"} className={`${styles.regionQueue} ${live && !nowItems.length ? styles.queueIdle : ""} ${nowWarnLine ? styles.queueWarn : ""} ${preparing ? styles.queueExceptions : ""}`}
-      action={(nowItems.length && !nowWarnLine) || (currentStage !== "LIVE" && !preparing) ? (
+    <ConsoleSection headingId="event-now-heading" title="지금 할 일" className={`${live ? (queueItems.length || queuePartial ? styles.queueLive : styles.queueIdle) : styles.regionQueue} ${preparing ? styles.queueExceptions : ""}`}
+      action={!live && (nowItems.length || !preparing) ? (
         <div className={styles.queueActions}>
           {nowItems.length ? <span className={styles.queueCount}>{nowItems.length}가지</span> : null}
-          {currentStage !== "LIVE" && currentStage !== "ARCHIVED" && !preparing ? fieldOperationsLink : null}
+          {currentStage !== "ARCHIVED" && !preparing ? fieldOperationsLink : null}
         </div>
       ) : undefined}>
-      <ConsoleTaskQueue items={nowItems} label="지금 할 일" empty={overview.participantsAvailable && overview.modulesAvailable ? "지금 확인할 운영 항목이 없습니다." : "일부 업무 자료를 확인할 수 없어 할 일을 모두 판단할 수 없습니다."} variant={live ? "live-overview" : undefined} />
+      <ConsoleTaskQueue items={queueItems} label="지금 할 일" empty={live ? "지금 확인할 항목 없음" : queuePartial ? "일부 업무 자료를 확인할 수 없어 할 일을 모두 판단할 수 없습니다." : "지금 확인할 운영 항목이 없습니다."} variant={live ? "live-overview" : undefined} notice={live && queuePartial ? "일부 업무 자료를 확인할 수 없어 할 일을 모두 판단할 수 없습니다." : undefined} />
     </ConsoleSection>
   );
 

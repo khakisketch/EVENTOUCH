@@ -43,7 +43,7 @@ test('the 경품 지급 대기 row precedes the 확인 필요 row and is built f
 test('the queue still gives only its first row the primary role', () => {
   // The four readiness links stay pinned by web-event-overview-priority.test.cjs.
   const queue = fs.readFileSync(path.join(root, 'apps/web/app/console/console-ui/ConsoleTaskQueue.tsx'), 'utf8');
-  assert.match(queue, /variant=\{index === 0 && !liveOverview \? "primary" : "ghost"\}/u, 'the queue still gives only its first row the primary role');
+  assert.match(queue, /variant=\{index === 0 \? "primary" : "ghost"\}/u, 'the queue still gives only its first row the primary role');
 });
 
 test('the rail names the screen as an oversight view and the action keeps its own name', () => {

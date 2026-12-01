@@ -44,7 +44,7 @@ test('overview has one current region layout and a structural schedule, not a on
 
 test('overview queue summary remains actual work and preserves filtered destinations', () => {
   assert.match(overview, /nowItems\.length \? <span className=\{styles.queueCount\}>\{nowItems.length\}가지/u);
-  assert.match(overview, /<ConsoleTaskQueue items=\{nowItems\}/u);
+  assert.match(overview, /<ConsoleTaskQueue items=\{queueItems\}/u);
   for (const token of ['status=PENDING', 'status=APPROVED', 'attendance=NOT_ENTERED', 'attendance=REVIEW', 'ticket=review']) {
     assert.ok(overview.includes(token), token);
   }

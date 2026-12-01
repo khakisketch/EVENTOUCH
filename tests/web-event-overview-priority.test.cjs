@@ -90,7 +90,7 @@ test('approved overview design stays locked', () => {
   // Reopened 2026-12-01 (MVP 운영 단순화): the overview no longer links to 현장 모드; the one field link is 현장 관리.
   assert.match(source, /<Link variant=\{live \? "primary" : "ghost"\} href=\{`\$\{base\}\/operations`\}>현장 관리 열기<\/Link>/u);
   assert.doesNotMatch(source, /\/live`|현장 모드 열기/u, 'the overview has no link to 현장 모드');
-  assert.match(queue, /variant=\{index === 0 && !liveOverview \? "primary" : "ghost"\}/u);
+  assert.match(queue, /variant=\{index === 0 \? "primary" : "ghost"\}/u);
   // Reopened 2026-11-27: each readiness row is one link (whole row), the destination name sits muted at the end.
   assert.match(source, /href=\{item\.href\}\s*data-state=\{item\.state\}/u);
   assert.match(source, /trailing=\{<span className=\{board\.checkGo\}>\{item\.action\}<\/span>\}/u);
@@ -143,7 +143,7 @@ test('live overview compaction removes repeats and blank height without changing
 test('compact work rows and mobile page action retain readable names and controls', () => {
   const queue = fs.readFileSync(path.join(__dirname, "..", "apps/web/app/console/console-ui/ConsoleTaskQueue.tsx"), "utf8");
   const queueCss = fs.readFileSync(path.join(__dirname, "..", "apps/web/app/console/console-ui/console-task-queue.module.css"), "utf8");
-  assert.match(source, /<ConsoleTaskQueue items=\{nowItems\}/);
+  assert.match(source, /<ConsoleTaskQueue items=\{queueItems\}/);
   assert.match(queue, /item\.hint \? <p className=\{styles\.hint\}>/);
   // 2026-12-01: 참가자 페이지 열기·링크 복사는 헤더에서 빠졌다. 공유는 참가자 화면의 행사 안내 QR 창이 맡고, 헤더에는 확인 시각과 새로고침만 남는다.
   assert.doesNotMatch(source, /참가자 페이지 열기|참가자 페이지 링크 복사|copyParticipantLink|participantPageHref|linkCopied|ExternalLinkIcon|pageLink/u);
@@ -187,14 +187,24 @@ test('live "지금 할 일" counts 경품 지급 대기 with the same definition
   assert.match(row, /action: "경품 지급"/u);
   assert.match(row, /href: `\$\{base\}\/rewards`/u);
   assert.ok(source.indexOf('key: "approval"') < rowAt && source.indexOf('key: "message-attention"') < rowAt, 'it joins the same list after the existing 확인 필요 rows');
-  // A lone waiting row reads as one amber line "지금 할 일 N"; otherwise the existing list and green idle line stay.
-  assert.match(source, /const nowWarnLine = live && nowItems\.length === 1 && nowItems\[0\]\.key === "reward-waiting";/u);
-  assert.match(source, /title=\{nowWarnLine \? `지금 할 일 \$\{nowItems\.length\}` : "지금 할 일"\}/u);
-  assert.match(source, /"지금 확인할 운영 항목이 없습니다\."/u, 'no items keeps the green all-clear line');
-  assert.match(css, /\.liveOverview \.queueWarn \{[^}]*border: 1px solid var\(--warning-line\)[^}]*background: var\(--warning-soft\)/su, 'amber line uses warning tokens');
+  // Reopened 2026-12-02 (F1–F4): live 지금 할 일 is a thin titled band; each task is one full-row link that tells its count once.
+  assert.doesNotMatch(source, /nowWarnLine/u, 'the lone amber line is gone: 경품 지급 대기 is a normal row');
+  assert.match(source, /title="지금 할 일"/u, 'the heading never carries a count');
+  assert.match(source, /action=\{!live && \(nowItems\.length \|\| !preparing\)/u, 'live shows no total count or header action');
+  assert.match(source, /"reward-waiting": \{ lead: "경품 ", tail: " 지급" \}/u);
+  assert.match(source, /approval: \{ lead: "신청 ", tail: " 검토" \}/u);
+  assert.match(source, /empty=\{live \? "지금 확인할 항목 없음"/u, 'live empty is one short line');
+  assert.match(source, /"지금 확인할 운영 항목이 없습니다\."/u, 'other stages keep their all-clear line');
+  assert.match(css, /\.liveOverview \.queueLive \{[^}]*border-top: 1px solid var\(--line\)[^}]*background: transparent/su, 'a hairline and no gray card');
   assert.match(css, /\.liveOverview \.queueIdle \{[^}]*background: var\(--success-soft\)/su, 'all-clear stays green');
   const queue = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/ConsoleTaskQueue.tsx'), 'utf8');
-  assert.match(queue, /variant=\{index === 0 && !liveOverview \? "primary" : "ghost"\}/u, 'the link is ghost on live');
+  const queueCss = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/console-task-queue.module.css'), 'utf8');
+  assert.match(queue, /<Link variant="ghost" className=\{styles\.liveRow\} href=\{item\.href\}>/u, 'the whole live row is one quiet link');
+  assert.match(queue, /<ChevronRightIcon className=\{styles\.liveChevron\} \/>/u, 'the arrow is the shared chevron icon');
+  assert.match(queue, /notice \? <p className=\{styles\.liveNotice\} role="status">/u, 'partial data is announced beside any known rows');
+  assert.match(queueCss, /\.liveNotice \{[^}]*border: 1px solid var\(--warning-line\)[^}]*background: var\(--warning-soft\)/su, 'partial data uses warning tokens, never the green all-clear');
+  assert.match(queueCss, /\.liveQueue \{[^}]*repeat\(auto-fit, minmax\(min\(100%, 280px\), 1fr\)\)/su, 'rows sit side by side and wrap instead of hiding');
+  assert.match(queueCss, /\.liveRow\.liveRow \{[^}]*min-block-size: var\(--control-min-size\)/su, 'every row keeps the 44px target');
 });
 
 test('preparation ring counts required items and says so in its name and sub line', () => {

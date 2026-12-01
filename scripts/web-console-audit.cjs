@@ -683,23 +683,20 @@ async function main() {
             }
           }
           if (screen.key === 'overview' && viewport.width === 1280) {
-            // A full-width queue should not separate a short task from its
-            // corresponding action by hundreds of blank pixels. Measure the
-            // painted task and count, not the potentially stretched row.
+            // Reopened 2026-12-02 (F1-F4): each live task is one full-row link (label, count once, arrow);
+            // the arrow sits inside the same 44px target as the text, and the queue has no gray card.
             const queue = page.locator(':is(section,[role="region"])[aria-labelledby="event-now-heading"]');
-            const task = queue.locator('[data-task="approval"] > div > div');
-            const action = queue.getByRole('link', { name: '승인 대기 처리', exact: true });
-            const taskRight = await task.evaluate((element) => {
-              const range = document.createRange(); range.selectNodeContents(element);
-              return range.getBoundingClientRect().right;
-            });
-            const box = await action.boundingBox();
-            const row = await task.locator('xpath=../..').boundingBox();
-            // The chosen workspace uses a consistent right action column.
-            // Verify the task and action share a bounded row, not a text-gap limit.
-            if (!box || !row || box.x < taskRight || box.x + box.width > row.x + row.width + 1 || box.y < row.y || box.y + box.height > row.y + row.height + 1) {
-              throw new Error(`overview action is outside its task row: ${JSON.stringify({ taskRight, action: box, row })}`);
+            const link = queue.locator('[data-task="approval"]').getByRole('link', { name: /^신청 \d+명 검토$/ });
+            const [box, textBox, arrowBox] = await Promise.all([
+              link.boundingBox(),
+              link.locator('strong').boundingBox(), // the count sits inside the label, left of the arrow
+              link.locator('svg').boundingBox(),
+            ]);
+            if (!box || !textBox || !arrowBox || box.height < 44 || textBox.x < box.x - 1 || arrowBox.x + arrowBox.width > box.x + box.width + 1 || arrowBox.x < textBox.x + textBox.width - 1) {
+              throw new Error(`overview task link is not one row with its arrow: ${JSON.stringify({ box, textBox, arrowBox })}`);
             }
+            const surface = await queue.evaluate((element) => getComputedStyle(element).backgroundColor);
+            if (surface !== 'rgba(0, 0, 0, 0)') throw new Error(`live task band must not be a filled card: ${surface}`);
           }
           const geometry = await headerGeometry(page);
           if (!geometry) throw new Error('header geometry unreadable');
@@ -955,7 +952,7 @@ async function main() {
           if (liveIsAudited) {
             await liveCard.getByRole('link', { name: /개요 열기/ }).click();
             await page.waitForURL((url) => url.pathname === `/console/events/${eventId}`);
-            const queue = page.getByRole('link', { name: '승인 대기 처리', exact: true });
+            const queue = page.locator('[data-task="approval"]').getByRole('link', { name: /^신청 \d+명 검토$/ });
             await queue.focus();
           } else {
             const card = page.locator('main article').filter({ has: page.getByRole('heading', { name: eventName }) });
