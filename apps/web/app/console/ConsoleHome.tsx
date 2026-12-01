@@ -1049,7 +1049,7 @@ export default function ConsoleHome() {
               view === "calendar" ? "rows" : "cards"
             )}
             {soleEvent ? (
-              <ul className={styles.cardGrid}>
+              <ul className={`${styles.cardGrid} ${styles.soleGrid}`}>
                 <li>
                   <button type="button" className={styles.ghostTile} onClick={() => setCreateOpen(true)}>
                     <PlusIcon />
