@@ -1343,7 +1343,13 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   const saveDescribedBy = canSave ? undefined : saveReason ? "theme-save-reason" : uploadBlocked ? "theme-upload-help" : undefined;
   const publishDescribedBy = canPublish ? undefined : publishReason ? "theme-publish-reason" : dirty || uploadBlocked ? (uploadBlocked ? "theme-upload-help" : "theme-publish-help") : stageUnknown ? "theme-stage-help" : undefined;
   // The last publish rides the meta line: the one place that says when attendees last got a new page.
-  const headerMeta = state.publishedAt ? [state.eventMeta, `최근 게시 ${formatPublishedAt(state.publishedAt)}`].filter(Boolean).join(" · ") : state.eventMeta;
+  // Wide screens drop the event-date part (the menu already shows it); the last-publish evidence stays.
+  const headerMeta = state.publishedAt ? (
+    <>
+      {state.eventMeta ? <span data-meta-date>{state.eventMeta} · </span> : null}
+      <span data-meta-note>{`최근 게시 ${formatPublishedAt(state.publishedAt)}`}</span>
+    </>
+  ) : state.eventMeta;
   const pendingLocalImage = upload?.objectUrl ?? null;
   const imageUrl = pendingLocalImage || (state.form.keyvisual?.fileId
     ? `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(state.form.keyvisual.fileId)}`
@@ -1633,7 +1639,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
           </div>
           <div className={studio.phoneSlot}>
             <h2 id="home-preview-heading" tabIndex={-1} className="sr-only">홈 디자인 미리보기</h2>
-          <div className={styles.phoneStage}>
+          <div className={styles.phoneStage} title="미리보기 메뉴는 작동하지 않습니다. 행사 안내의 소개·강조색·일정·장소·프로그램은 안내 화면에서 확인하세요.">
             <DeviceFrame
               variant="phone"
               width={previewSize.width}
@@ -1688,7 +1694,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
             <button type="button" className={studio.expand} onClick={() => setStageOpen(true)}>크게 보기</button>
           </div>
           <p className={`${styles.previewNote} ${studio.phoneOnly}`}>‘크게 보기’로 참가자 휴대폰에 보일 모습을 확인하세요.</p>
-          <p className={`${styles.previewNote} ${studio.wideOnly}`}>미리보기 메뉴는 작동하지 않습니다. 행사 안내의 소개·강조색·일정·장소·프로그램은 안내 화면에서 확인하세요.</p>
           {/* Home presentation and menu configuration reflect the selected
               draft or published version; event-page content remains separate. */}
           {!showingPublished && designDirty && !uploadBlocked ? <p className={styles.previewNote}>미저장 변경이 미리보기에 바로 반영됩니다.</p> : null}
@@ -1709,7 +1714,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
             <>
               <section className={studio.section} aria-labelledby="studio-layout">
                 <h2 id="studio-layout" className={studio.sectionTitle}>레이아웃</h2>
-                <p className={studio.sectionHint}>행사 성격에 맞는 구성을 고르세요. 다른 설정은 그대로 유지됩니다.</p>
                 <fieldset className={studio.bare} disabled={editsLocked}>
                   <LayoutPicker
                     value={homeStyle.layout}

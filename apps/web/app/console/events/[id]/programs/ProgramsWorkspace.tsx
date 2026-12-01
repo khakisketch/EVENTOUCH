@@ -605,6 +605,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     ["review", "module", "status", "from"].forEach(key => url.searchParams.delete(key));
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     if (handoff.kind === "invalid") {
+      setHandoffReturn({ ...returnTo, moduleId: null });
       setHandoffNotice("요청한 작업을 확인하지 못했습니다. 목록에서 콘텐츠나 검토 항목을 선택하세요.");
       return;
     }
@@ -614,7 +615,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       setHandoffNotice(moduleId ? "선택한 참여 응답으로 이동했습니다. 확인 후 원래 업무 화면으로 돌아갈 수 있습니다." : "이 검토 조건에 맞는 항목이 없습니다. 최신 목록에서 확인할 항목을 선택하세요.");
     } else if (handoff.kind === "module") {
       const at = state.modules.findIndex(module => module.id === handoff.id);
-      if (at < 0) { setHandoffNotice("요청한 참여 이벤트를 찾을 수 없습니다. 최신 목록에서 다시 선택하세요."); return; }
+      if (at < 0) { setHandoffReturn({ ...returnTo, moduleId: null }); setHandoffNotice("요청한 참여 이벤트를 찾을 수 없습니다. 최신 목록에서 다시 선택하세요."); return; }
       setProgramQuery(""); setProgramStatusFilter("");
       setModuleLimit(Number.MAX_SAFE_INTEGER);
       handoffFocusRef.current = handoff.id;
@@ -1791,8 +1792,9 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const reviewPosts = state.kind === "ready" ? state.posts.filter((post) => post.status === "PENDING").length : 0;
   const reviewTotal = reviewQuestions + reviewPhotos + reviewPosts;
   const runningCount = state.modules.filter((module) => module.status === "OPEN").length;
-  const returnBack = handoffReturn?.href ?? `/console/events/${encodeURIComponent(eventId)}/operations`;
-  const returnLabel = handoffReturn?.label ?? "출입 관리";
+  // The rail already carries 출입 관리; the header only offers a way back when another screen handed this one a task.
+  // A group head repeats the selected tab (or the only group on screen), so it is spoken for assistive tech only then.
+  const showGroupHeads = moduleGroups.length > 1 && !moduleGroups.some((group) => group.key === programStatusFilter);
 
   return (
     <ConsolePage
@@ -1804,7 +1806,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       titleAddon={<AttendeeScreenStatus />}
       headerActions={
         <div className={`${styles.headerActions} console-header-group`}>
-          <ProductLink variant="ghost" href={returnBack}>{returnLabel}</ProductLink>
+          {handoffReturn ? <ProductLink variant="ghost" href={handoffReturn.href}>{handoffReturn.label}</ProductLink> : null}
           {state.canManage ? <ConsoleRefreshButton label="새로고침" disabled={busy !== null} onRefresh={() => load(true)} /> : null}
           {state.canManage ? <AttendeeScreenReview /> : null}
           {state.canManage ? (
@@ -1871,7 +1873,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                 onClick={() => void rejectQuestionEdit(questionRejectRetry, true)}>원래 반려 재확인</ProductButton>
             </div>
           ) : null}
-          <div className={`${styles.reviewLine} ${reviewTotal ? "" : styles.reviewLineCalm}`} id="moderation-status" tabIndex={-1} role="status">
+          <div className={reviewTotal ? styles.reviewLine : styles.reviewLineQuiet} id="moderation-status" tabIndex={-1} role="status">
             {reviewTotal ? (
               <button type="button" className={styles.reviewToggle} aria-haspopup="dialog" aria-expanded={drawerOpen} onClick={() => { setDrawerTab("all"); setDrawerOpen(true); }}>
                 <span>검토할 것 {reviewTotal}<small>{[reviewQuestions ? `질문 ${reviewQuestions}` : "", reviewPhotos ? `사진 ${reviewPhotos}` : "", reviewPosts ? `글 ${reviewPosts}` : ""].filter(Boolean).join(" · ")}</small></span>
@@ -1945,7 +1947,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                   { key: "CLOSED", label: "종료", count: statusCount("CLOSED") },
                 ]}
                 dots={{ OPEN: "live" }}
-                aside={<>받은 응답 <b>{state.responses.length}</b>건</>}
+                aside={state.responses.length ? <>받은 응답 <b>{state.responses.length}</b>건</> : undefined}
               />
               {totalEvents > 8 || hasProgramFilter ? (
                 <label>
@@ -1971,7 +1973,9 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
               <>
                 {moduleGroups.map((group) => (
                   <div key={group.key} className={styles.moduleGroup}>
-                    <h2 className={styles.groupTitle} data-group={group.key}>{group.label}<span className={styles.groupCount}>{group.modules.length + group.draws.length}</span></h2>
+                    {showGroupHeads ? (
+                      <h2 className={styles.groupTitle} data-group={group.key}>{group.label}<span className={styles.groupCount}>{group.modules.length + group.draws.length}</span></h2>
+                    ) : <h2 className="sr-only">{group.label}</h2>}
                     <ul className={styles.moduleList}>
                       {group.modules.map((module) => (
                         <ModuleCard

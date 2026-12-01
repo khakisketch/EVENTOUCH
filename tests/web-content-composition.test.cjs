@@ -34,7 +34,8 @@ test('content screen is ink tabs over flat ledgers with one orange add action', 
   assert.match(workspace, /<span className=\{styles\.dot\} data-status=\{status\} aria-hidden="true" \/>/u, 'state tile is decoration; the pill text carries the meaning');
   assert.match(workspace, /function ContentStatusPill\(/u);
   assert.match(workspace, /<ConsoleEmptyState title="등록된 공지가 없습니다\."/u);
-  assert.match(workspace, /<LedgerNote/u, 'the ledger says how many items the attendee phone shows');
+  // Reopened 2026-12-01 (owner: 불필요한 머리·중복 문구 제거): the "참가자 폰에는 게시 중 N개만 보입니다" line repeated the header chip and the row pills.
+  assert.doesNotMatch(workspace, /LedgerNote|참가자 폰에는/u, 'no standing ledger sentence under the tabs');
   assert.doesNotMatch(workspace, /styles\.badge\b/u, 'no state chips');
   // Reopened 2026-11-20 (shared gaps): the ink-filled chosen tab is the shared CountTabs' look, not a local .tab rule.
   const countTabsCss = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/console-ui/count-tabs.module.css'), 'utf8');
@@ -91,7 +92,7 @@ test('the phone shows published items plus the edited draft, outlined, with no c
   assert.match(workspace, /normalizeHomeMenus\(publishedDesign\.homeMenus\)/u);
   assert.match(workspace, /showVenue: publishedDesign\.showVenue !== false && features\.includes\("venue"\)/u);
   assert.match(workspace, /designHref = `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/page`/u);
-  assert.match(preview, /참가자 페이지 디자인을 그대로 반영합니다/u);
+  assert.match(preview, /참가자 화면 디자인 반영 중/u);
   // Hidden sections say so instead of looking empty.
   assert.match(preview, /참가자 페이지에서 숨겨져 있어/u);
 });

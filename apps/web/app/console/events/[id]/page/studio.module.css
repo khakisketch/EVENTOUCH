@@ -21,7 +21,6 @@
 
 .section { display: grid; gap: var(--s3); min-width: 0; }
 .sectionTitle { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: var(--text-lg); font-weight: var(--fw-heavy); line-height: var(--lh-tight); }
-.sectionHint { margin: calc(var(--s2) * -1) 0 0; color: var(--muted); font-size: var(--text-sm); }
 .bare { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: var(--s4); }
 
 .dirtyDot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warning); }
@@ -113,6 +112,6 @@
   .phoneOptions { justify-content: flex-start; }
   /* Reopened 2026-11-24 (H7): the folded phone left its ticket and size pickers with
      nothing to act on. Phones keep one "크게 보기" and one line saying what it does. */
-  .phoneOptions label, .wideOnly { display: none; }
+  .phoneOptions label { display: none; }
   .phoneOnly { display: block; }
 }

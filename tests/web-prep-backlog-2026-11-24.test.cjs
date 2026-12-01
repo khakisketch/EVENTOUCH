@@ -183,6 +183,6 @@ test('P18/P19: logos shrink instead of being refused, client chips say their sta
   assert.match(CLIENTS, /const fitted = await fitImage\(file\);/u);
   assert.match(CLIENTS, /로고 \{client\.logoFileId \? "등록됨" : "없음"\}/u);
   const FIELDS = read('apps/web/app/console/events/[id]/settings/fields/FieldsWorkspace.tsx');
-  assert.match(FIELDS, /저장된 수정 \{state\.formVersion\}건/u);
+  assert.doesNotMatch(FIELDS, /초안 버전/u);
   assert.doesNotMatch(read('apps/web/app/console/events/[id]/settings/fields/FieldsPhonePreview.tsx'), /게시 \$\{publishedVersion\}차|초안 버전/u);
 });

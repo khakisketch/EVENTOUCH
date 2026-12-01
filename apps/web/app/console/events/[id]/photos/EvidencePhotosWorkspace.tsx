@@ -752,7 +752,6 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
   const selectedLabel = sectionLabel(selectedSection);
   const fileHref = (photo: EvidencePhoto) => `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(photo.image.fileId)}`;
   const filledSections = sectionCounts.filter((section) => section.count > 0).length;
-  const emptySections = sectionCounts.filter((section) => section.count === 0);
   const galleryItems: GalleryItem[] = selectedPhotos.map((photo, index) => ({
     id: photo.id,
     src: fileHref(photo),
@@ -799,16 +798,11 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
         </>
       }
     >
-      <p className={styles.intro}>
-        참가자 사진과 별도로 보관합니다.
-      </p>
-
       <section className={styles.coverage} aria-label="증빙 구간 현황">
         <div className={styles.coverageNumber}><b>{state.photos.length}</b><span>장 · {EVIDENCE_SECTIONS.length}구간 중 {filledSections}구간</span></div>
         <div className={styles.coverageBar} role="img" aria-label={`${EVIDENCE_SECTIONS.length}구간 중 ${filledSections}구간에 사진이 있습니다`}>
           {sectionCounts.map((section) => <i key={section.key} data-filled={section.count > 0 || undefined} />)}
         </div>
-        {emptySections.length ? <p className={styles.coverageNote}><b>{emptySections.map((section) => section.label).join(" · ")}</b> 구간이 비어 있습니다</p> : <p className={styles.coverageNote}>모든 구간에 사진이 있습니다</p>}
       </section>
 
       <h2 className="sr-only" id="evidence-photo-sections">촬영 구간</h2>
@@ -855,14 +849,16 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
             <a
               className="product-action product-link" data-action-variant="ghost" data-native-control="download"
               href={evidenceZipHref(eventId, selectedSection)}
+              title="ZIP 한도: 최대 1,000장 · 512MB"
             >
               <span className={styles.zipLong}>이 구간 ZIP 다운로드 ({selectedPhotos.length}장)</span>
               <span className={styles.zipShort}>ZIP · {selectedPhotos.length}장</span>
             </a>
           ) : null}
         </div>
-        <p id="evidence-photo-file-guidance" className={styles.guidance}>
-          현재 구간 <strong>{selectedLabel}</strong>에 저장 · PNG, JPG, WebP · 장당 8MB 이하 · 사진을 끌어 놓아도 됩니다 · ZIP 한도: 최대 1,000장 · 512MB
+        {/* 형식·용량 한도는 화면에 늘어놓지 않고 버튼의 설명과 빈 구간 안내로만 말한다. */}
+        <p id="evidence-photo-file-guidance" className="sr-only">
+          현재 구간 {selectedLabel}에 저장 · PNG, JPG, WebP · 장당 8MB 이하 · 사진을 끌어 놓아도 됩니다 · ZIP 한도: 최대 1,000장 · 512MB
         </p>
         <input
           id="evidence-photo-files"
@@ -892,7 +888,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
                 <p className={styles.guidance}>
                   {selectedJobs.length
                     ? `${selectedJobs.length}장을 올릴 수 있습니다. 사진별 저장 구간을 확인하세요.`
-                    : "올릴 수 있는 파일이 없습니다. 형식과 용량을 확인하세요."}
+                    : "올릴 수 있는 파일이 없습니다. PNG·JPG·WebP, 장당 8MB 이하만 올릴 수 있습니다."}
                 </p>
               </div>
               <button type="button" className={styles.textButton} onClick={clearDraftJobs} disabled={queueBusy}>
@@ -1010,7 +1006,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
               items={galleryItems.slice(0, photoLimit)}
               onOpen={openViewer}
               addSlot={writeLocked ? undefined : (
-                <button type="button" className={styles.addTile} disabled={queueBusy} aria-describedby="evidence-photo-file-guidance" onClick={() => fileInputRef.current?.click()}>
+                <button type="button" className={styles.addTile} disabled={queueBusy} title="PNG, JPG, WebP · 장당 8MB 이하 · 사진을 끌어 놓아도 됩니다" aria-describedby="evidence-photo-file-guidance" onClick={() => fileInputRef.current?.click()}>
                   <PlusGlyph />{stagedJobs.length ? "사진 더 선택" : "사진 추가"}
                 </button>
               )}
@@ -1026,7 +1022,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
         ) : (
           <ConsoleEmptyState
             title="이 구간에는 아직 등록된 사진이 없습니다."
-            description={writeLocked ? undefined : "‘사진 선택’으로 사진을 고른 뒤 올리세요."}
+            description={writeLocked ? undefined : "‘사진 선택’으로 고르거나 여기에 끌어 놓으세요 · PNG, JPG, WebP · 장당 8MB 이하"}
           />
         )}
       </div>

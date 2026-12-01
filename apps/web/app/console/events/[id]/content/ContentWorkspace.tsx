@@ -357,19 +357,6 @@ function previewTieText(item: { published: boolean; publishedAt: string } | null
   return `${lead}아직 게시하지 않아 참가자에게는 보이지 않습니다. 게시 검토를 거쳐 게시하세요.`;
 }
 
-// Ties the list to the phone: only published items reach attendees, so the
-// ledger says how many of them the phone shows and how many drafts still wait.
-function LedgerNote({ live, waiting, drafts = 0, hint }: { live: number; waiting: number; drafts?: number; hint?: string }) {
-  return (
-    <p className={styles.ledgerNote} data-ledger-note>
-      <span>참가자 폰에는 <strong>게시 중 {live}개</strong>만 보입니다.</span>
-      {waiting ? <span>수정본 {waiting}개는 게시 검토를 기다립니다.</span> : null}
-      {drafts ? <span>임시 저장 {drafts}개는 아직 게시한 적이 없습니다.</span> : null}
-      {hint ? <span>{hint}</span> : null}
-    </p>
-  );
-}
-
 // Reopened 2026-11-20 (디자인 시스템 적용): state is one StatusPill everywhere
 // (ledger rows, editor head). 게시 중 = ok, 수정본 있음 = wait (the draft waits
 // on a publish review), 비공개 = neutral. The text carries the meaning.
@@ -1865,11 +1852,6 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                     </div>
                   ) : state.notices.length ? (
                     <>
-                    <LedgerNote
-                      live={state.notices.filter((item) => item.published).length}
-                      waiting={state.notices.filter((item) => item.published && hasChanges(noticeChanges(item))).length}
-                      drafts={state.notices.filter((item) => contentStatusOf(item, false) === "draft").length}
-                    />
                     <ul className={styles.ledger}>
                       {state.notices.map((item) => {
                         const edited = item.published && hasChanges(noticeChanges(item));
@@ -2074,12 +2056,6 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                     </div>
                   ) : state.program.length ? (
                     <>
-                    <LedgerNote
-                      live={state.program.filter((item) => item.published).length}
-                      waiting={state.program.filter((item) => item.published && hasChanges(programChanges(item))).length}
-                      drafts={state.program.filter((item) => contentStatusOf(item, false) === "draft").length}
-                      hint="날짜·시작 시간 순으로 보입니다."
-                    />
                     <ul className={styles.ledger}>
                       {state.program.map((item) => {
                         const edited = item.published && hasChanges(programChanges(item));

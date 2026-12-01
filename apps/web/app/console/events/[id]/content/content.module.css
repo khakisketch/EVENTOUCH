@@ -142,16 +142,6 @@
 .panel { display: grid; gap: var(--s2); min-width: 0; }
 
 /* The ledger says what the attendee phone shows, so the list and the phone read as one thing. */
-.ledgerNote {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1) var(--s3);
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.ledgerNote strong { color: var(--ink); font-weight: var(--fw-strong); }
-
 .ledger { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .ledgerItem[data-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
 .ledgerItem[data-disabled="true"] > * { pointer-events: none; }

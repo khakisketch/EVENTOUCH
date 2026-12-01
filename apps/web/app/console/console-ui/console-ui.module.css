@@ -1212,3 +1212,12 @@
   }
   .pageHeader[data-rail-named]:has(.pageActions, .pageBadges) .pageBadges { margin-top: 0; }
 }
+
+/* Reopened 2026-12-01 (owner: 날짜 줄은 메뉴에 이미 있다): a header with a title chip (행사 안내 · 참여 이벤트 · 참가자 화면)
+   keeps its title but drops the event-date line on wide screens. A page may mark the part of its meta that is
+   not the date with [data-meta-note] (and the date part with [data-meta-date]); only that note stays visible.
+   Phones keep the full line. */
+@media (min-width: 769px) {
+  .pageHeader[data-title-addon] .pageSubline:not(:has([data-meta-note])) { display: none; }
+  .pageHeader[data-title-addon] [data-meta-date] { display: none; }
+}

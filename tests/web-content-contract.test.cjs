@@ -77,7 +77,8 @@ test('web-console-content-keeps-the-publish-flow-visible', () => {
   // Notices pin; programs read in date+start order like attendees see.
   assert.match(workspace, /고정/);
   assert.match(workspace, /localeCompare\(right\.date \+ right\.start\)/);
-  assert.match(workspace, /날짜·시작 시간 순으로 보입니다/);
+  // Reopened 2026-12-01: the "날짜·시작 시간 순" sentence went with the ledger note; the row times and the sort above carry it.
+  assert.doesNotMatch(workspace, /날짜·시작 시간 순으로 보입니다/);
   // Venue needs its feature flag first; the guidance points at settings.
   assert.match(workspace, /장소 안내 기능이 꺼져 있습니다/);
   assert.match(workspace, /기능을 먼저 켜세요/);

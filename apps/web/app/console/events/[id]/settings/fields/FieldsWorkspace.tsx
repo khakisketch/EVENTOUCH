@@ -7,7 +7,6 @@ import { loginHrefForLocation } from "../../../../../auth-redirect";
 import { parsePublishedRegisterFields } from "../../../../../event/[slug]/register/register-data";
 import ValidatedForm from "../../../../../ui/ValidatedForm";
 import ConsolePage from "../../../../console-ui/ConsolePage";
-import ConsoleSection from "../../../../console-ui/ConsoleSection";
 import ConsoleFeedback from "../../../../console-ui/ConsoleFeedback";
 import ConsoleConfirm from "../../../../console-ui/ConsoleConfirm";
 import ConsoleChoiceGroup from "../../../../console-ui/ConsoleChoiceGroup";
@@ -262,7 +261,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
       ? state.fields.map((field) => field.id === draft.id ? edited : field)
       : [...state.fields, edited];
   })();
-  return <ConsolePage pageId="settings" title="신청 항목" eventId={eventId} eventName={state.name} headerActions={<ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-intake`}>참가 접수로</ProductLink>} feedback={<>
+  return <ConsolePage pageId="settings" title="신청 항목" eventId={eventId} eventName={state.name} titleAddon={<span role="status"><StatusPill tone={unpublished ? "wait" : "ok"} dot>{unpublished ? (state.publishedVersion ? "게시 안 된 변경 있음" : "아직 게시 전") : "게시된 양식과 같음"}</StatusPill></span>} headerActions={<ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-intake`}>참가 접수로</ProductLink>} feedback={<>
     {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
     {error && !pending ? <ConsoleFeedback kind="error">{error}</ConsoleFeedback> : null}
     {!writable ? <ConsoleFeedback kind="warning">{state.archived ? "보관된 행사는 읽기 전용입니다." : "신청 항목을 바꾸려면 참가자 쓰기 권한이 필요합니다."}</ConsoleFeedback> : null}
@@ -270,9 +269,8 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
     {refreshingOther ? <ConsoleFeedback kind="info">최신 신청 항목을 불러오고 있습니다.</ConsoleFeedback> : null}
     {needsRefresh && !refreshingOther ? <ConsoleFeedback kind="warning">최신 신청 항목을 불러온 뒤 변경할 수 있습니다. <ProductButton type="button" className="button button-secondary" onClick={() => { setRefreshingOther(true); void load(true).then((ok) => { if (ok) setNeedsRefresh(false); }).finally(() => setRefreshingOther(false)); }}>새로고침</ProductButton></ConsoleFeedback> : null}
   </>}>
-    <ConsoleSection headingId="application-fields-heading" title="항목 관리" heading="rule">
-      <p className={styles.help}>항목 변경은 초안에 저장됩니다. 참가 신청 화면에는 ‘양식 게시’를 누른 뒤 적용됩니다. 저장된 수정 {state.formVersion}건 · {state.publishedVersion ? `게시됨 ${state.publishedVersion}회` : "아직 게시 안 함"}</p>
-      <p className={styles.help}>이름과 연락처는 필수입니다. 항목을 제외해도 기존 답변은 즉시 삭제되지 않지만 새 양식과 내보내기에서는 빠질 수 있습니다.</p>
+    <section className={styles.board} aria-labelledby="application-fields-heading">
+      <h2 className="sr-only" id="application-fields-heading">항목 관리</h2>
       {conflict ? <section className={styles.recovery} aria-labelledby="field-conflict-heading">
         <h3 id="field-conflict-heading" className={styles.editorTitle}>신청 항목이 변경됐습니다</h3>
         <p>다른 작업에서 양식이 바뀌었습니다. 입력한 내용은 유지했습니다. 최신 목록을 확인한 뒤 다시 저장하세요.</p>
@@ -295,7 +293,6 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
           void load(true).then((ok) => { if (activeIdRef.current === attempt.eventId && ok) setNeedsRefresh(false); }).finally(() => { if (activeIdRef.current === attempt.eventId) setRefreshingOther(false); });
         }} onCancel={() => setAbandon(false)} /> : null}
       </section> : null}
-      <p className={styles.stateLine} role="status"><StatusPill tone={state.formVersion > state.publishedVersion ? "wait" : "ok"} dot>{state.formVersion > state.publishedVersion ? (state.publishedVersion ? "게시 안 된 변경 있음" : "아직 게시 전") : "게시된 양식과 같음"}</StatusPill></p>
       {showPublish ? (publishAsk ? <ConsoleConfirm summary={state.registrationOpen || state.stage === "DRAFT"
         ? "저장된 신청 항목을 참가자 신청서에 게시할까요? 게시하면 새 신청부터 바로 적용됩니다."
         : "저장된 신청 항목을 게시하고 참가 접수를 열까요? 접수가 열리면 참가자가 바로 신청할 수 있습니다."}
@@ -348,6 +345,6 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
           publishedFields={state.publishedFields} draftFields={draftPreviewFields}
           publishedVersion={state.publishedVersion} draftVersion={state.formVersion} sheet={state.sheet} />
       </section>
-    </ConsoleSection>
+    </section>
   </ConsolePage>;
 }

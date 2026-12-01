@@ -291,6 +291,8 @@ Reopened 2026-11-19 (owner: 얇은 선·작은 회색 글씨). 구성은 그대�
 
 Reopened 2026-11-20 (디자인 시스템 적용, C1): composition unchanged. The coverage band is flat (hairline, no grey box) with one bar segment per section, and a section with no photos is amber everywhere it appears (bar segment, dashed tile, `StatusPill` 비어 있음). Empty gallery uses `ConsoleEmptyState`. `evidence-photos.module.css` was rewritten without the dead pre-redesign rules and uses only tokens (weights 400/600/800, `--text-*`, `--r-*`).
 
+Reopened 2026-12-01 (owner: 불필요한 머리·중복 문구 제거): 현장 사진에서 "참가자 사진과 별도로 보관합니다." 줄, 요약 줄 오른쪽의 빈 구간 이름 나열(구간 타일의 "비어 있음"이 같은 말을 한다), 업로드 안내 상자를 없앴다. 형식·용량 안내는 빈 구간 상자 안의 한 줄("‘사진 선택’으로 고르거나 여기에 끌어 놓으세요 · PNG, JPG, WebP · 장당 8MB 이하")로 옮기고, 사진이 있을 때는 "사진 추가" 타일의 title과 스크린 리더용 설명(`evidence-photo-file-guidance`, sr-only)이, ZIP 한도는 ZIP 다운로드 링크의 title이 말한다. 합계·8칸 막대·구간 타일과 확정 구성은 그대로다.
+
 ## 감사 개선 (2026-11-26)
 
 Reopened 2026-11-26 (owner: 감사에서 찾은 항목 모두 개선). Where this differs from a block below, this block wins.
@@ -319,6 +321,8 @@ Reopened 2026-11-19 (owner: 얇은 선·작은 글씨·필터가 다른 버튼�
 - Reopened 2026-11-20 (owner: 카드 띠도 개수 탭으로): 카드 띠 → 개수 탭. The progress ring and the three status tiles are replaced by one row of count tabs (전체 · 확인 필요 · 지급 대기 · 수령 완료; 확인 필요 and 지급 대기 amber) with a quiet "지급 완료 n / m" text; the urgency-grouped ledger below is unchanged. Shared component `console-ui/CountTabs` (segmented control, pill count badges, ink fill when chosen, amber badge only for waiting work, scrolls inside its own box on phones). Big-number cards and rings stay only on 운영 현황, 현장 모드, 결과 보고서 and 기간 분석.
 
 Reopened 2026-11-20 (디자인 시스템 적용, C1): 지급 대기 (and 확인 필요) lead; 완료·취소 is folded (`details`, opens by itself while the 수령 완료 tab or a search is active). Rows are the shared `ListRow` + `ConsoleAvatar` (tone by state) + `StatusPill`; the row action (수령 처리 / 참가자 명단에서 확인 / 추첨에서 수령자 지정) sits beside the row and 경품 취소 moves behind a 상세 disclosure button under the row (`aria-expanded`). Empty states use `ConsoleEmptyState`; groups use `ConsoleSection heading="rule"`. Confirms, recovery and write locks are unchanged.
+
+Reopened 2026-12-01 (owner: 불필요한 머리 제거): 등록된 경품이 없으면 머리의 "참가자 명단" ghost 링크를 그리지 않아 머리가 레일 이름 규칙대로 접힌다(빈 상태 안의 "참가자 명단 열기"가 같은 길이다). 경품이 있을 때의 머리와 목록은 그대로다.
 
 ## 추첨·투표 확정 구성
 
@@ -394,6 +398,8 @@ Reopened 2026-11-20 (참여 이벤트 통합; owner approved proposal B in `desi
 - An opened event starts with a 5-step header (문항·설정 준비 → 화면·공개 → 진행 → 결과 → 경품 연결) whose current step comes from real state, followed by the existing editors and results. A draw-type item links "무대에서 진행·당첨 보기" to its `/draws#…` selection; its reward step links to 경품 지급.
 - Reopened 2026-11-20 (디자인 시스템 적용): 필터 줄은 공용 `CountTabs`(진행 중 점, 준비 중 amber, 받은 응답은 aside), 행 상태는 공용 `StatusPill`(진행 중 녹색·준비/검토 amber·준비 완료 파랑·종료 회색), 행은 헤어라인으로 나누고 4칸 생명주기 막대와 개수는 유지한다. 필터 결과 없음은 `ConsoleEmptyState`(filtered), 검토 드로어는 `CountTabs`와 `ConsoleAvatar`를 쓴다. 스타일은 토큰만 쓴다(글자 크기·굵기 400/600/800·모서리 3종). 드로어 구성과 단일 주황 행동(이벤트 만들기)은 그대로다.
 
+Reopened 2026-12-01 (owner: 불필요한 머리·중복 문구 제거, 참여 이벤트): the header no longer carries the default "출입 관리" link (the rail has it; a return link appears only when another screen handed over a task) and drops the event-date line on wide screens. The moderation line is shown only while something needs review (its calm text stays as a screen-reader status and focus anchor), "받은 응답 N건" at the end of the tab row shows only above zero, and a status group head ("준비 중 1") appears only when the list really shows more than one group and the selected tab is 전체. 당일 무대 열기 paths are unchanged.
+
 ## 공지·안내 확정 구성
 
 The owner approved this composition on 2026-11-14 (`apps/web/app/console/events/[id]/content/`, option C: an always-on attendee phone). Change it only on a new owner decision; a redesign pass on another screen is not one. `tests/web-content-composition.test.cjs` guards it. This is where notices, the schedule and the venue guide that attendees read are written; draft, publish review and unpublish rules are unchanged.
@@ -415,6 +421,8 @@ Reopened 2026-11-20 (owner: 미리보기를 모바일 껍데기 시뮬레이션�
 - Reopened 2026-11-20 (디자인 시스템 적용): 공지·일정 행은 공용 `ListRow`+`StatusPill`(게시 중=ok, 수정본 있음=wait, 비공개=neutral), 빈 상태는 `ConsoleEmptyState`. 탭은 `CountTabs`와 같은 모양을 `role="tab"` 시맨틱으로 유지한다. 목록 위에 "참가자 폰에는 게시 중 N개만 보입니다" 안내를, 편집기 머리에 상태·저장 전 변경 알약과 폰 미리보기 윤곽선 안내를 둬 편집과 미리보기를 한 흐름으로 묶었다. 폰 미리보기·디자인 연동 구조(C안)는 그대로다. CSS는 글자 크기·모서리·굵기를 토큰으로 정리해 수치 0.
 - Reopened 2026-11-20 (참가자 쪽 정리): the phone's 공지·일정·장소 screens are the real guide's own `GuideSection`, `GuideNoticeList` and `GuideVenueCard` inside `AttendeeSurface` with `attendeeLook` (now `lib/attendee-look.ts`), so a white ground gets a1 and any other ground gets a2 exactly as for attendees; the 홈 screen and both 참가자 페이지 phones pass the published 강조색 to the landing. Empty and hidden-section notes are `AttendeeStateMessage`. The 신청 항목 phone wears the same surface. The old copy of the ink algorithm (`readableInk`) is gone; the label of every section was unreadable on a dark ground before.
 - Reopened 2026-11-20 (공용 부품 보강): 공지 · 일정 · 장소 안내 탭은 `CountTabs mode="tablist"`(`idPrefix="content-tab-"`, `controls="content-panel"`)다. 지역 탭 CSS와 키보드 처리는 없어졌고 방향키·Home·End는 부품이 맡는다. 장소 탭의 상태 알약은 `StatusPill align="start"`다.
+
+Reopened 2026-12-01 (owner: 불필요한 머리·중복 문구 제거, 행사 안내): the sentence under the tabs ("참가자 폰에는 게시 중 N개만 보입니다 · 임시 저장 N개는 …") is gone because the header chip and each row's pill already say it. The header drops the event-date line on wide screens (the menu has it). The line under the phone is shortened to "참가자 화면 디자인 반영 중 · 바꾸기".
 
 ## 참가자 화면 허브 (2026-11-21)
 
@@ -447,6 +455,8 @@ Reopened 2026-11-20 (owner: 미리보기를 모바일 껍데기 시뮬레이션�
 - Reopened 2026-11-20 (디자인 시스템 적용): 페이지 머리와 저장 줄이 하나의 `StatusPill`을 공유한다. 머리의 문구는 aria-live가 아닌 짧은 상태(게시 전 초안·저장 전 변경·게시됨·게시본과 다름·확인 필요)이고, 저장 영역만 live 영역으로 남는다. 저장 영역은 흰 헤어라인 카드, 편집기 CSS는 토큰만 쓴다. 색 선택기의 색상환·슬라이더는 사용자가 고르는 색 자체라 `hsl()` 정지점을 예외로 둔다.
 
 Reopened 2026-12-01 (owner): 홈 타일 구역의 타일 수가 홀수이면 마지막 타일이 두 칸을 차지한다. 높이는 정사각 타일 한 칸과 같고 큰 글씨에서는 글자에 맞춰 늘어난다. 빈 칸을 남기지 않는 용도이며 구역 구성과 아이콘·라벨 정렬은 바뀌지 않는다.
+
+Reopened 2026-12-01 (owner: 불필요한 머리·중복 문구 제거, 참가자 화면): the caption under the phone ("미리보기 메뉴는 작동하지 않습니다 …") and the sentence under 레이아웃 ("행사 성격에 맞는 구성을 고르세요 …") are gone; the caption survives only as the preview's tooltip. The header meta line (event date) is hidden on wide screens beside the title chip; only "최근 게시 …" stays when a page has been published, and phones keep the full line. Header actions and the one chip are unchanged.
 
 ## 행사 설정 확정 구성
 
@@ -764,6 +774,8 @@ Reopened 2026-11-20 (owner: 미리보기를 모바일 껍데기 시뮬레이션�
 - The preview is the real registration sheet inside the shared `DeviceFrame` phone: the published event banner (`EventBanner`), when and where (`EventFacts`), then numbered sections 참가자 정보, 연락처 인증 (only when the event asks for a phone check) and 정보 수집 동의 (only when a consent notice exists), on the event's ground color. The field being edited scrolls into view and stays outlined. Still decorative (`aria-hidden`, `inert`), still no second orange.
 - Reopened 2026-11-20 (디자인 시스템 적용): 항목 행은 `ListRow`(이름 버튼의 `::after`가 행 전체를 누르는 대상으로 유지), 필수/선택과 게시 상태는 `StatusPill`(필수=잉크, 선택=중립, 게시 안 된 변경=앰버, 같음=초록), 섹션 제목은 `heading="rule"`. 폰 미리보기·편집 패널·쓰기 계약은 그대로.
 - Reopened 2026-11-20 (공용 부품 보강): 항목 행은 `ListRow cover`+`ListRowOpen`이다(이름 버튼의 `::after`가 행 전체를 덮고, 순서 버튼은 그 위에 남는다). 지역 `.rowOpen`·`z-index` 처리는 없어졌다.
+
+Reopened 2026-12-01 (owner: 불필요한 머리·중복 문구 제거): 신청 항목에서 "항목 관리" 소제목(스크린 리더용 영역 이름으로만 남김), 항목 변경·필수 항목·기존 답변 설명 두 문단, 미리보기 위 "게시됨 N회"와 폰 아래 캡션을 없앴다. 게시 상태 알약("게시된 양식과 같음" 등)은 제목 옆으로 옮겼고, 기존 답변 보존 안내는 항목 제외 확인에만 남는다. "현재 게시본 / 게시할 초안" 전환, "참가 접수로", 폰 미리보기와 평면 목록 구성은 그대로다.
 
 ## 참여하기 확정 구성
 

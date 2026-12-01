@@ -271,7 +271,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
       {phoneEl}
       <p className={styles.themeLine}>
         <span className={styles.swatch} style={{ background }} aria-hidden="true" />
-        <span>참가자 페이지 디자인을 그대로 반영합니다</span>
+        <span>참가자 화면 디자인 반영 중</span>
         <ProductLink className={styles.themeLink} href={designHref}>바꾸기</ProductLink>
       </p>
     </aside>

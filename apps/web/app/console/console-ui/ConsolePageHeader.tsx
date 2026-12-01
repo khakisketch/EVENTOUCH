@@ -68,7 +68,7 @@ export default function ConsolePageHeader({
   const classNames = [styles.pageHeader, className].filter(Boolean).join(" ");
 
   return (
-    <header className={classNames} data-rail-named={railNamed ? "true" : undefined}>
+    <header className={classNames} data-rail-named={railNamed ? "true" : undefined} data-title-addon={titleAddon ? "true" : undefined}>
       <div className={styles.pageIdentity}>
         {back ? (
           <Link className={styles.backLink} href={back.href}>

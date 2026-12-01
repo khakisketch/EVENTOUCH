@@ -739,9 +739,9 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
       eventId={eventId}
       eventName={state.eventName}
       meta={state.eventMeta}
-      headerActions={(
+      headerActions={state.rewards.length ? (
         <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants`}>참가자 명단</ProductLink>
-      )}
+      ) : undefined}
       feedback={
         <>
           {failure && !pendingAction ? <ConsoleFeedback kind="error">{failure}</ConsoleFeedback> : null}
