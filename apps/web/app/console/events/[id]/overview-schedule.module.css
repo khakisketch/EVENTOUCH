@@ -43,6 +43,8 @@
 .chip[aria-checked="true"] small { color: color-mix(in srgb, var(--paper) 72%, transparent); }
 
 .note, .caption, .empty { max-width: none; margin: 0; color: var(--muted); font-size: var(--small); }
+/* The in-sentence 「일정 추가」 link is a 44px target; its negative block margin keeps the sentence's line height. */
+.empty a { display: inline-flex; align-items: center; min-block-size: var(--control-min-size); min-inline-size: var(--control-min-size); margin-block: -12px; }
 .caption { font-weight: var(--fw-strong); color: var(--ink); }
 /* The polite live region stays in the tree even when no band is drawn (a region that appears with its text is not announced). */
 .liveSlot:empty { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }

@@ -58,8 +58,9 @@ test('rows: icon, name, one judgment line, count and chevron are one link to the
   assert.equal((html.match(/<button/g) || []).length, 0, 'no fold button for one task');
 });
 
-test('rows: a count without a leading number reads as it is, and no count draws no count', () => {
-  assert.match(renderQueue([task('qa', '질문 2개')]), /<span class="rowCount"><strong>질문 2개<\/strong><\/span>/);
+test('rows: every count is a number and a unit in one format; a leading word stays in the name only, and no count draws no count', () => {
+  assert.match(renderQueue([task('qa', '질문 2개')]), /<span class="rowCount"><span class="sr-only">질문 <\/span><strong>2<\/strong><span>개<\/span><\/span>/);
+  assert.match(renderQueue([task('message-attention', '1건')]), /<span class="rowCount"><strong>1<\/strong><span>건<\/span><\/span>/);
   assert.doesNotMatch(renderQueue([task('message-attention', null)]), /rowCount/);
 });
 

@@ -84,7 +84,9 @@ test('approved overview design stays locked', () => {
   // header carries no stage chip, intake pill or D-day pill (the intake state is the 참가 접수 check, the D-day sits in the schedule's day heads).
   assert.doesNotMatch(css, /\.dDay\b/u, 'the countdown pill is gone');
   assert.doesNotMatch(source, /IntakeStatusPill|badges=\{|dDayLabel|stageBadges/u, 'no pill in the overview header');
-  assert.match(source, /title=\{overview\.name \|\| "이름 없는 행사"\} description=\{eventMeta \|\| undefined\} eventLine=\{false\}/u, 'the h1 is the event name and the description is its date/time/place line');
+  assert.match(source, /title=\{overview\.name \|\| "이름 없는 행사"\} description=\{eventMeta\} eventLine=\{false\}/u, 'the h1 is the event name and the description is its date/time/place line');
+  assert.match(source, /<CalendarIcon \/>\{eventDayLine\}/u, 'the date line carries the prototype calendar mark');
+  assert.match(source, /<MapPinIcon \/>\{overview\.venue\}/u, 'the place carries the prototype pin mark');
   assert.match(source, /`일정 \$\{rangeDay\(firstDay\)\}–\$\{rangeDay\(lastDay\)\}`/u, 'published schedule on other days is told as a range after the saved date');
   assert.match(source, /firstDay\.slice\(0, 4\) === lastDay\.slice\(0, 4\) \? date\.slice\(5\) : date/u, 'a range that crosses years carries the year');
   assert.match(source, /`\$\{overview\.start\} 시작`/u, 'a start-only time is not read as a range');
@@ -148,6 +150,12 @@ test('live overview compaction removes repeats and blank height without changing
   assert.match(shared, /\.pageActions \{\s*grid-area: actions;/u);
   assert.match(shared, /\.pageBadges \{\s*grid-area: badges;/u);
   assert.match(shared, /grid-template-areas: "back" "meta" "title" "desc" "actions" "switch" "badges";/u, 'phone header stacks event name, title, description, buttons, tabs, badges');
+  assert.match(shared, /\.pageHeader:has\(:global\(\.console-header-updated\)\) \{\s*grid-template-columns: minmax\(0, 1fr\) auto;\s*grid-template-areas: "meta meta" "title actions"/u, 'phones keep the refresh on the title row');
+  assert.match(boardCss, /\.workColumn \[data-console-section-head\] \{ min-height: var\(--control-min-size\); \}/u, '지금 할 일 머리는 일정 머리와 같은 높이라 제목 기준선이 같다');
+  assert.doesNotMatch(boardCss, /\.prepHero \{ background/u, '행사 준비 카드는 흰 카드다');
+  // Polish 2026-12-02: the in-sentence 「일정 추가」 link of an empty schedule is a 44px target on every width.
+  const scheduleCss = fs.readFileSync(path.join(root, 'overview-schedule.module.css'), 'utf8');
+  assert.match(scheduleCss, /\.empty a \{[^}]*display: inline-flex[^}]*min-block-size: var\(--control-min-size\)/u);
   // Nothing shrinks to get there.
   assert.doesNotMatch(boardCss, /overflow: hidden[^}]*\.kpis|\.kpis \{[^}]*overflow: (hidden|auto)/u);
 });
@@ -161,7 +169,7 @@ test('compact work rows and mobile page action retain readable names and control
   // 2026-12-01: 참가자 페이지 열기·링크 복사는 헤더에서 빠졌다. 공유는 참가자 화면의 행사 안내 QR 창이 맡고, 헤더에는 확인 시각과 새로고침만 남는다.
   assert.doesNotMatch(source, /참가자 페이지 열기|참가자 페이지 링크 복사|copyParticipantLink|participantPageHref|linkCopied|ExternalLinkIcon|pageLink/u);
   assert.match(source, /const headerActions = overview\.canManageEvent \? \(\s*<span className=\{`\$\{styles\.overviewUpdated\} console-header-updated`\}>/u, '확인 시각 묶음은 관리 권한에만 달려 있다');
-  assert.match(source, /<ConsoleRefreshButton label="새로고침"/u);
+  assert.match(source, /<ConsoleRefreshButton label="새로고침" hint=\{`\$\{updatedLabel\} \$\{updatedTime\}`\}/u, 'the check time is the refresh button tooltip, so phones can draw the icon alone');
   assert.doesNotMatch(source, /console-header-group/u);
   assert.match(source, /href=\{eventCloseHref\(eventId\)\}/);
   assert.match(queueCss, /\.queue > li \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto;/);
@@ -169,7 +177,7 @@ test('compact work rows and mobile page action retain readable names and control
   const tokens = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/tokens.css'), 'utf8');
   assert.match(tokens, /--control-min-size:\s*44px/u, 'shared control token retains the 44px floor');
   assert.doesNotMatch(css, /pageLink/u, '열기 링크 스타일은 헤더와 함께 사라졌다');
-  assert.match(css, /@media \(max-width: 768px\) \{\s*\.updatedLabel \{ display: none; \}/u, '폰에서는 확인 시각 접두어를 줄여 배지 줄에 맞춘다');
+  assert.match(css, /@media \(max-width: 768px\) \{\s*\.overviewUpdated > time \{ position: absolute;/u, '폰에서는 새로고침 아이콘만 제목 줄 오른쪽에 그리고, 확인 시각은 DOM과 단추 툴팁에 남긴다');
   const shared = fs.readFileSync(path.join(__dirname, "..", "apps/web/app/console/console-ui/console-ui.module.css"), "utf8");
   assert.match(shared, /grid-template-areas: "back" "meta" "title" "desc" "actions" "switch" "badges";/, "phone header gives the buttons (here the check time + refresh) their own row under the title");
 });

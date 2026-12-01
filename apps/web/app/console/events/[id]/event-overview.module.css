@@ -768,9 +768,10 @@
 .programInfo strong { overflow-wrap: anywhere; }
 .runbookCopy span { overflow: visible; white-space: normal; }
 .rail { position: static; }
-/* Phone: the check time drops its prefix so it fits the stage-badge row. */
+/* Phone: the refresh icon sits on the title row's right (like the V3.3 prototype); the check time stays in the DOM and in the
+   button's tooltip but is not drawn, because a long event name needs the width. */
 @media (max-width: 768px) {
-  .updatedLabel { display: none; }
+  .overviewUpdated > time { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 .runbookCue.done .runbookDot { background: var(--surface-muted); border-color: var(--line-strong); }
 
@@ -787,6 +788,13 @@
 .overviewCanvas .entryMetricsLayout { display: block; }
 .overviewCanvas .entryMetricsLayout .entryProgress { display: grid; gap: var(--s3); }
 .overviewUpdated { display: flex; align-items: center; gap: var(--s2); color: var(--muted); font-size: var(--small); }
+/* Date·time and place under the event name, each with its decorative mark; phones stack them. */
+.metaLine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); }
+.metaItem { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; }
+.metaItem svg { width: 16px; height: 16px; }
+@media (max-width: 768px) {
+  .metaLine { flex-direction: column; align-items: flex-start; gap: 2px; }
+}
 
 .overviewCanvas .entryMetricsLayout .entryProgress { grid-template-columns: minmax(0,1fr); }
 .overviewCanvas .entryMetricsLayout .entrySummary, .overviewCanvas .entryMetricsLayout .entryTrack { grid-column: auto; grid-row: auto; }

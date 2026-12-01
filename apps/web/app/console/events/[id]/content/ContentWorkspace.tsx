@@ -374,8 +374,8 @@ function ContentStatusPill({ status, size = "md" }: { status: ContentStatus; siz
   return <StatusPill tone={STATUS_TONE[status]} size={size} dot>{STATUS_LABEL[status]}</StatusPill>;
 }
 
-// One flat ledger row for every content type (shared ListRow): a state tile,
-// the title with a one-line summary, and the state pill on the right. The row
+// One flat ledger row for every content type (shared ListRow): a state tile, the title with its state pill beside it
+// (the name keeps one line and ends in an ellipsis; the pills never shrink), and a one-line summary. The row
 // itself opens the editor; the only other control is a ⋯ menu beside it (a sibling, never nested). A row that is shown
 // on the attendee phone says so in its tile (green); the amber tile is an
 // edited draft that still waits for a publish review.
@@ -398,16 +398,16 @@ function LedgerRow({ status, title, summary, pinned = false, attachment = false,
     <li className={styles.ledgerItem} data-ledger-status={status} data-highlight={highlight ? "true" : undefined} tabIndex={highlight ? -1 : undefined} data-disabled={disabled && onOpen ? "true" : undefined} title={disabled && onOpen ? disabledReason : undefined}>
       <ListRow
         as="div"
-        title={title || "제목 없음"}
-        meta={summary || note ? <span className={styles.rowSummary}>{[note, summary].filter(Boolean).join(" · ")}</span> : undefined}
-        leading={<span className={styles.dot} data-status={status} aria-hidden="true" />}
-        trailing={(
-          <>
+        title={(
+          <span className={styles.ledgerTitle}>
+            <span className={styles.ledgerName}>{title || "제목 없음"}</span>
             {pinned ? <StatusPill tone="info" size="sm">고정</StatusPill> : null}
             {attachment ? <StatusPill tone="neutral" size="sm">PDF</StatusPill> : null}
-            <ContentStatusPill status={status} />
-          </>
+            <ContentStatusPill status={status} size="sm" />
+          </span>
         )}
+        meta={summary || note ? <span className={styles.rowSummary}>{[note, summary].filter(Boolean).join(" · ")}</span> : undefined}
+        leading={<span className={styles.dot} data-status={status} aria-hidden="true" />}
         onClick={open}
         action={action}
         chevron={Boolean(open)}

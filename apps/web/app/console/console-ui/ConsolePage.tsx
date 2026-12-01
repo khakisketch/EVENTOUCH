@@ -11,7 +11,7 @@ type ConsolePageProps = {
   /** A nested task may keep its parent menu active while naming its own page. */
   title?: string;
   /** Replaces the menu-parent description line (the overview reads the event's date, time and place there). */
-  description?: string;
+  description?: ReactNode;
   /** False when the title is the event name itself (the overview): phones draw no separate event-name line above it. */
   eventLine?: boolean;
   eventId?: string;

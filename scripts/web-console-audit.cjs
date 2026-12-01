@@ -676,7 +676,12 @@ async function main() {
           if (screen.key === 'events') {
             for (const card of await page.locator('main article').all()) {
               // 행사 카드 격자(2026-12-01)의 카드 이름은 h4, 한 줄 행의 이름은 h3다.
-              const name = await card.locator('h3, h4').first().textContent();
+              // The name link also carries a visually hidden date/stage/열기 tail (its accessible name); the event name is the heading without it.
+              const name = (await card.locator('h3, h4').first().evaluate((heading) => {
+                const copy = heading.cloneNode(true);
+                copy.querySelectorAll('.sr-only').forEach((node) => node.remove());
+                return copy.textContent;
+              })).trim();
               const event = state.events.find((item) => item.name === name);
               if (!event) throw new Error(`unexpected event card ${name}`);
               const pending = (state.workspaces[event.id]?.participants || []).filter((person) => person.status === 'PENDING').length;
@@ -696,7 +701,9 @@ async function main() {
               const entry = card.locator(`a[href="/console/events/${encodeURIComponent(event.id)}"]`);
               if ((await entry.count()) !== 1) throw new Error('row entry link missing or duplicated');
               if (!((await entry.first().innerText()) || '').includes(name)) throw new Error('row entry lost the event identity');
-              if (!await entry.locator('h3, h4').first().isVisible()) throw new Error('row title left the entry link');
+              // Polish 2026-12-02: the name link sits inside the row's heading and covers the row; the approval link is its sibling in the quiet line.
+              const entryHref = `/console/events/${encodeURIComponent(event.id)}`;
+              if (!await card.locator(`h3 a[href="${entryHref}"], h4 a[href="${entryHref}"]`).first().isVisible()) throw new Error('row entry link left the row title');
             }
           }
           if (screen.key === 'team' && viewport.width === 1280) {

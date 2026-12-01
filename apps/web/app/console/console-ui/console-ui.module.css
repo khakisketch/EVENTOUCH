@@ -1083,6 +1083,12 @@
  .pageHeader:has(.pageSwitch:not(:empty)) .pageActions { align-self: start; flex-wrap: nowrap; height: var(--control-min-size); min-height: 0; margin-top: var(--s3); }
  .pageHeader:has(.pageSwitch:not(:empty)) .pageActions > * { flex-shrink: 0; }
  .pageActions > :global(.console-header-group) { flex-wrap: wrap; }
+ /* The overview's refresh sits on the title row's right (V3.3 prototype), not on its own row under the description. */
+ .pageHeader:has(:global(.console-header-updated)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "meta meta" "title actions" "desc desc" "switch switch" "badges badges";
+ }
+ .pageHeader:has(:global(.console-header-updated)) .pageActions { margin-top: 0; min-height: 0; justify-content: flex-end; }
  .sectionPanel { padding: var(--s4); }
 }
 

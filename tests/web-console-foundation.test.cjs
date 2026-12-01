@@ -238,7 +238,7 @@ test('feedback and section surfaces reuse tokens with stable semantics', () => {
   assert.doesNotMatch(header, /context\?: ReactNode|styles\.pageContext/u, 'no breadcrumb row above the title');
   // Reopened 2026-12-02 (V3.3 V1·V5): every screen draws its title (h1), one muted description line, the actions and the
   // underline tabs (현장 관리 too, without a description line); entered screens keep one hairline.
-  assert.match(header, /description\?: string;/u);
+  assert.match(header, /description\?: ReactNode;/u);
   assert.doesNotMatch(header, /workFirst|data-work-first|railNamed|data-rail-named/u, 'no screen hides its title: the 현장 관리 bundle draws the ordinary header (V8)');
   assert.doesNotMatch(css, /data-rail-named/u);
   assert.doesNotMatch(css, /data-work-first|clip-path: inset\(50%\)/u, 'no header hides its h1');
@@ -407,7 +407,8 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   assert.equal(cssDeclarations(css, `${tabsHeader} .pageTitleGroup`, '(max-width: 768px)')['flex-wrap'], 'nowrap');
   assert.match(readWeb('app/console/console-ui/use-phone-viewport.ts'), /\(max-width: 768px\)/u);
   const theme = readWeb('app/console/events/[id]/page/ThemeWorkspace.tsx');
-  assert.match(theme, /if \(phone\) \{[\s\S]*?label="더 보기" items=\{\[\.\.\.\(publicAvailable \? \[\{ key: "qr", label: "행사 안내 QR"[\s\S]*?\.\.\.revertItems\]\}/u, 'phones: 초안 저장 + 더 보기 (QR, 되돌리기 항목) + the primary on one line');
+  assert.match(theme, /\{saveButton\}\s*<AttendeeScreenMenu label="더 보기" items=\{\[\.\.\.\(publicAvailable \? \[\{ key: "qr", label: "행사 안내 QR"[\s\S]*?\.\.\.revertItems\]\} \/>\s*\{review\}/u, 'every width: 초안 저장 + 더 보기 (QR, 되돌리기 항목) + the primary on one line');
+  assert.doesNotMatch(theme, /if \(phone\) \{/u, 'no separate phone branch for the header actions');
   // A header without tabs takes the compact title line on phones (the events list keeps its first event on the first screen).
   assert.equal(cssDeclarations(css, '.pageIdentity h1', '(max-width: 768px)')['line-height'], 'var(--lh-tight)');
   // The title is one line that ends in an ellipsis instead of running under the buttons.

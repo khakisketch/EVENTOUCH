@@ -58,7 +58,7 @@ test('save and publish live in the header; the region under the settings is a sl
   assert.match(header, /id="theme-save-draft" variant=\{dirty \? "secondary" : "ghost"\} type="button" onClick=\{\(\) => void saveDraft\(\)\} disabled=\{!canSave\}/u, 'save is secondary with unsaved changes and a quiet ghost, disabled, when nothing changed');
   // Local work (unsaved changes or an upload) always passes `own`, so the button's disabled reason is never "nothing to publish".
   assert.match(header, /<AttendeeScreenReview\s+primary\s+own=\{alreadyPublished && !dirty && !upload \? undefined : \{ onReview: requestPublishDraft, disabled: !canPublish/u, 'publish review is the one orange action');
-  assert.match(header, /<AttendeeScreenMenu\s+label="되돌리기"/u, 'the 되돌리기 actions sit in the header menu');
+  assert.match(header, /<AttendeeScreenMenu\s+label="더 보기"\s+items=\{\[\.\.\.\(publicAvailable \? \[\{ key: "qr", label: "행사 안내 QR"[\s\S]*?\.\.\.revertItems\]\}/u, 'the 되돌리기 items and 행사 안내 QR sit in the one header 더 보기 menu');
   assert.match(themeCss, /\.saveAnchor:focus \{/u, 'the programmatic focus target shows its outline');
   assert.doesNotMatch(cssBlock(themeCss, '.saveAnchor'), /#[0-9a-fA-F]{3,8}/u, 'landing target styles use tokens only');
 });

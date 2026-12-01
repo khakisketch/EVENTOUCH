@@ -93,7 +93,10 @@ test("a row is date tile, name, one quiet line, stage pill, chevron; the next ac
   assert.equal((row.match(/승인 대기 \{event\.pending\}명 처리/g) || []).length, 1);
   assert.match(row, /participants\?status=PENDING/u);
   assert.match(row, /aria-label=\{`\$\{event\.name\} 승인 대기 \$\{event\.pending\}명 처리`\}/u);
-  assert.match(row, /\{event\.pending > 0 \? \(\s*<ProductLink\s+className=\{styles\.rowAction\}/su, "the action renders only for a real queue");
+  assert.match(row, /\{event\.pending > 0 \? \(\s*<>[\s\S]*?<ProductLink\s+className=\{styles\.rowAction\}/su, "the action renders only for a real queue, inside the quiet line");
+  assert.match(row, /<p className=\{styles\.eventDateTime\}>[\s\S]*styles\.rowAction[\s\S]*<\/p>/u, "the waiting-approvals link sits in the meta line, not on a line of its own");
+  assert.match(css, /\.eventRowOpen::after\s*\{[^}]*position:\s*absolute;\s*inset:\s*0/su, "the name link covers the row, so the sibling action is not inside the entry link");
+  assert.match(css, /\.rowAction\s*\{[^}]*position:\s*relative;\s*z-index:\s*1/su, "the action stays above the cover and is its own target");
   assert.ok(row.indexOf("</ProductLink>") < row.indexOf("styles.rowAction"), "the action is not nested in the entry link");
   assert.equal((row.match(/<ProductLink/g) || []).length, 2, "one entry and one optional action");
   assert.match(css, /\.rowAction\s*\{[^}]*min-height:\s*44px/su);
@@ -101,7 +104,7 @@ test("a row is date tile, name, one quiet line, stage pill, chevron; the next ac
   assert.doesNotMatch(css, /rowActionPill/u);
   assert.match(css, /\.rowAction,\s*\.agendaAction\s*\{[^}]*text-decoration:\s*underline/su, "one underlined text link for waiting approvals");
   assert.match(css, /\.rowAction\s*\{[^}]*word-break:\s*keep-all[^}]*overflow-wrap:\s*anywhere/su);
-  for (const sel of [".eventRowLink:focus-visible", ".rowAction:focus-visible"]) {
+  for (const sel of [".eventRowOpen:focus-visible", ".rowAction:focus-visible"]) {
     assert.ok(css.includes(sel), `${sel} keeps a visible focus style`);
   }
   // Bordered full-width rows, a gap between them; the old flat list and the card grid are gone.
@@ -136,7 +139,7 @@ test("새 행사 만들기 is the header's primary action; view switch and calen
 
 test("phones keep the row compact and tokens only", () => {
   const phone = css.slice(css.indexOf("@media (max-width: 768px) {"));
-  assert.match(phone, /\.eventRowLink\s*\{[^}]*grid-template-columns:\s*auto minmax\(0,\s*1fr\)\s+auto;/su);
+  assert.match(phone, /\.eventRowBody\s*\{[^}]*grid-template-columns:\s*auto minmax\(0,\s*1fr\)\s+auto;/su);
   assert.match(phone, /\.rowArrow\s*\{\s*display:\s*none/su);
   assert.match(phone, /\.liveCard\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/su);
   assert.match(css, /\.eventName\s*\{[^}]*word-break:\s*keep-all[^}]*overflow-wrap:\s*anywhere/su);

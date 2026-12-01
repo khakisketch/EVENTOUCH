@@ -255,8 +255,8 @@ function LiveCard({ event, clientName, todayKey, labelId }: { event: ConsoleEven
 }
 
 // One event row (V3.3: bordered full-width rows): a month/day tile, the name, one quiet line, the stage pill and
-// a chevron. The row body is one entry into the event overview; the waiting-approvals link is a sibling under it
-// (never nested). Today and tomorrow turn the tile ink; there is no countdown column.
+// a chevron. The name link covers the row (one entry into the event overview); the waiting-approvals link is its
+// sibling inside the quiet line (never nested). Today and tomorrow turn the tile ink; there is no countdown column.
 function EventRow({ event, clientName, todayKey }: { event: ConsoleEvent; clientName: string; todayKey: string }) {
   const recency = eventRecency(event.date, todayKey);
   const stageKnown = KNOWN_STAGES.includes(event.stage);
@@ -278,10 +278,7 @@ function EventRow({ event, clientName, todayKey }: { event: ConsoleEvent; client
 
   return (
     <article className={styles.eventRow} data-tone={tone} data-soon={soon || undefined}>
-      <ProductLink
-        className={styles.eventRowLink}
-        href={`/console/events/${encodeURIComponent(event.id)}`}
-      >
+      <div className={styles.eventRowBody}>
         <span className={styles.dateTile} data-tone={tone} data-soon={soon || undefined} aria-hidden="true">
           {tileMonth && tileDay ? (
             <>
@@ -293,12 +290,34 @@ function EventRow({ event, clientName, todayKey }: { event: ConsoleEvent; client
           )}
         </span>
         <div className={styles.eventRowMain}>
-          <h4 className={styles.eventName} style={zoneStyle}>{event.name}</h4>
-          {lead || rest ? (
+          {/* The name is the one entry link and its ::after covers the whole row; the waiting-approvals link sits in the
+              quiet line as its sibling (never nested) and stays above the cover, so it is a separate, keyboard-reachable target. */}
+          <h4 className={styles.eventName} style={zoneStyle}>
+            <ProductLink className={styles.eventRowOpen} href={`/console/events/${encodeURIComponent(event.id)}`}>
+              {event.name}
+              <span className="sr-only">
+                {" "}{event.date ? formatEventDay(event.date, todayKey) : ""}{recency ? ` · ${recency}` : ""} · {stageLabel} · 열기
+              </span>
+            </ProductLink>
+          </h4>
+          {lead || rest || event.pending > 0 ? (
             <p className={styles.eventDateTime}>
               {lead ? <strong>{lead}</strong> : null}
               {lead && rest ? " " : ""}
               {rest}
+              {event.pending > 0 ? (
+                <>
+                  {lead || rest ? " · " : ""}
+                  {/* The next action sits in the line only when there is one: no permanent footer, no `0명` indicator. */}
+                  <ProductLink
+                    className={styles.rowAction}
+                    href={`/console/events/${encodeURIComponent(event.id)}/participants?status=PENDING`}
+                    aria-label={`${event.name} 승인 대기 ${event.pending}명 처리`}
+                  >
+                    승인 대기 {event.pending}명 처리 ›
+                  </ProductLink>
+                </>
+              ) : null}
             </p>
           ) : null}
         </div>
@@ -308,20 +327,7 @@ function EventRow({ event, clientName, todayKey }: { event: ConsoleEvent; client
         <span className={styles.rowArrow} aria-hidden="true">
           <ChevronRightIcon />
         </span>
-        <span className="sr-only">
-          {" "}{event.date ? formatEventDay(event.date, todayKey) : ""}{recency ? ` · ${recency}` : ""} · {stageLabel} · 열기
-        </span>
-      </ProductLink>
-      {/* The next action sits under the row only when there is one: no permanent footer, no `0명` indicator. */}
-      {event.pending > 0 ? (
-        <ProductLink
-          className={styles.rowAction}
-          href={`/console/events/${encodeURIComponent(event.id)}/participants?status=PENDING`}
-          aria-label={`${event.name} 승인 대기 ${event.pending}명 처리`}
-        >
-          승인 대기 {event.pending}명 처리 ›
-        </ProductLink>
-      ) : null}
+      </div>
     </article>
   );
 }

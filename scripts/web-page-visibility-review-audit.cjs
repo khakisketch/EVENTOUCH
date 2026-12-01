@@ -61,9 +61,11 @@ async function main() {
     // Reopened 2026-12-01: the caption under the phone is gone; the explanation survives as the preview stage's tooltip.
     assert.ok(await page.locator('[title*="미리보기 메뉴는 작동하지 않습니다"]').count(), 'read-only preview controls are explained');
     assert.equal(await page.getByRole('region', { name: '390×700 홈 디자인 미리보기' }).getByRole('button', { name: '모바일 티켓' }).isDisabled(), true);
-    const guideQrButton = page.getByRole('button', { name: '행사 안내 QR', exact: true });
-    assert.equal(await guideQrButton.count(), 1, 'public events offer an attendee guide QR from the page editor');
-    await guideQrButton.click();
+    // Polish 2026-12-02: the design header keeps 초안 저장 and the one primary; 행사 안내 QR sits in the 더 보기 menu at every width.
+    await page.getByRole('button', { name: '더 보기', exact: true }).click();
+    const guideQrItem = page.getByRole('menuitem', { name: '행사 안내 QR', exact: true });
+    assert.equal(await guideQrItem.count(), 1, 'public events offer an attendee guide QR from the page editor');
+    await guideQrItem.click();
     const guideDialog = page.getByRole('dialog', { name: '행사 안내 QR', exact: true });
     await guideDialog.waitFor();
     const guideUrl = await guideDialog.locator('#attendee-guide-public-url').inputValue();
@@ -72,9 +74,11 @@ async function main() {
     assert.equal(qrAddress.pathname, `/event/${fixture.slug}`);
     assert.equal(qrAddress.search, '', 'attendee QR excludes login, ticket and private query tokens');
     assert.equal(qrAddress.hash, '', 'attendee QR excludes console deep links and fragments');
-    const screenQr = await guideDialog.locator('svg path').last().getAttribute('d');
+    // The QR is the react-qr-code svg (viewBox 0 0 256 256 and a `d` of module squares), not an icon of the menu or the dialog chrome: pick the svg with the most path data.
+    const qrPathOf = (scope) => scope.locator('svg').evaluateAll((svgs) => svgs.map((svg) => svg.querySelector('path:last-of-type')?.getAttribute('d') ?? '').sort((a, b) => b.length - a.length)[0] || null);
+    const screenQr = await qrPathOf(guideDialog);
     assert.ok(screenQr, 'the preview renders a QR');
-    assert.equal(await page.locator('body > article svg path').last().getAttribute('d'), screenQr, 'the same QR is printed on A4');
+    assert.equal(await qrPathOf(page.locator('body > article')), screenQr, 'the same QR is printed on A4');
     assert.equal(await guideDialog.getByRole('link', { name: '행사 안내 페이지 열기' }).getAttribute('href'), eventUrl);
     await guideDialog.getByRole('button', { name: '닫기', exact: true }).click();
     await guideDialog.waitFor({ state: 'hidden' });
@@ -248,7 +252,9 @@ async function main() {
     const unavailable = await attendee.goto(draftEventUrl, { waitUntil: 'networkidle' });
     assert.equal(unavailable.status(), 404, 'a planning-stage event has no public event page');
     await page.goto(`${fixture.baseUrl}/console/events/${draftId}/page`, { waitUntil: 'networkidle' });
-    assert.equal(await page.getByRole('button', { name: '행사 안내 QR', exact: true }).count(), 0, 'private planning events do not offer a public guide QR');
+    await page.getByRole('button', { name: '더 보기', exact: true }).click();
+    assert.equal(await page.getByRole('menuitem', { name: '행사 안내 QR', exact: true }).count(), 0, 'private planning events do not offer a public guide QR');
+    await page.keyboard.press('Escape');
     assert.ok(await page.locator('[title*="미리보기 메뉴는 작동하지 않습니다"]').count(), 'planning-stage preview controls are explained'); // 2026-12-01: 안내 문구는 미리보기 무대의 tooltip으로 남았다
     await openStudioPanel(page, 'exposure');
     await page.locator('#home-intro').fill('합성 기획 행사 안내');
