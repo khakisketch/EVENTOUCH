@@ -95,7 +95,8 @@ async function main() {
     await fields.getByRole('heading', { name: '항목 관리', exact: true }).waitFor();
     await fields.getByRole('button', { name: '항목 추가', exact: true }).click();
     await fields.locator('#field-label').fill('보존할 합성 항목');
-    await fields.getByRole('link', { name: '행사 설정 · 참가 접수' }).click();
+    // The entered screen's one back link is 「‹ 행사 설정」 since the 2026-12-01 header rule (C-series, kept by V3.3).
+    await fields.getByRole('link', { name: '행사 설정', exact: true }).click();
     assert.equal(await fields.locator('#field-label').inputValue(), '보존할 합성 항목');
     assert.match(fields.url(), /settings\/fields$/);
     accept = true;
@@ -177,7 +178,8 @@ async function main() {
     await messageStep(desktopPage, 2);
     await desktopPage.locator('#campaign-body').fill(raw);
     await desktopPage.locator('#message-draft-preview').scrollIntoViewIfNeeded();
-    assert.match(await desktopPage.locator('#message-draft-preview').innerText(), /홍길동님/);
+    // V30: the preview substitutes the selected recipient (not a sample name).
+    assert.match(await desktopPage.locator('#message-draft-preview').innerText(), /감사 참가자 1님/);
     assert.equal(await desktopPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await desktopPage.screenshot({ path: path.join(out, 'message-example-1440.png') });
     await desktopPage.goto(`${f.baseUrl}/console/events/${f.eventId}/settings/fields`);

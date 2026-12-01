@@ -466,3 +466,9 @@ test('phones keep the event-name line while the event name loads, so bundle tabs
   const entry = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/operations/EntryHome.tsx'), 'utf8');
   assert.match(entry, /eventName=\{snapshot\?\.name \|\| undefined\} reserveEventLine/u);
 });
+
+test('section tabs point at a panel only after it exists (loading/failure tabs have no dangling aria-controls)', () => {
+  const nav = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/console-ui/ConsoleSectionNav.tsx'), 'utf8');
+  assert.match(nav, /setRegisteredPanels\(\[\.\.\.panels\.keys\(\)\]\.join\("\|"\)\);/u);
+  assert.match(nav, /"aria-controls": registeredPanels\.split\("\|"\)\.includes\(item\.id\) \? `\$\{item\.id\}-panel` : undefined/u);
+});

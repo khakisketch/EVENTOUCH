@@ -76,6 +76,9 @@ export default function ConsoleSectionNav({ items, label, activeId, onNavigate, 
   const activateRef = useRef<(id: string) => void>(() => {});
   const grouped = mode === "tabs" && items.length > 0 && items.every((item) => item.group);
   const [verticalTabs, setVerticalTabs] = useState(false);
+  // Tabs point at their panel (aria-controls) only once that panel exists: loading and failure screens draw the
+  // tabs in place before any panel renders, and a reference to a missing id is invalid ARIA.
+  const [registeredPanels, setRegisteredPanels] = useState("");
 
   useEffect(() => {
     if (!grouped) return;
@@ -129,6 +132,7 @@ export default function ConsoleSectionNav({ items, label, activeId, onNavigate, 
           panels.set(id, section);
         }
       }
+      setRegisteredPanels([...panels.keys()].join("|"));
       activate(panels.has(active) ? active : [...panels.keys()][0]);
       if (newPanel || knownHash !== location.hash) fromHash();
     }
@@ -180,7 +184,7 @@ export default function ConsoleSectionNav({ items, label, activeId, onNavigate, 
     }, []) : [];
     const tabProps = (item: ConsoleSectionNavItem, index: number) => ({
       type: "button" as const, role: "tab", id: `${item.id}-tab`,
-      "aria-controls": `${item.id}-panel`, "aria-selected": selected === item.id,
+      "aria-controls": registeredPanels.split("|").includes(item.id) ? `${item.id}-panel` : undefined, "aria-selected": selected === item.id,
       tabIndex: selected === item.id ? 0 : -1,
       onKeyDown: (event: React.KeyboardEvent) => {
         const forward = event.key === "ArrowRight" || (grouped && verticalTabs && event.key === "ArrowDown");
