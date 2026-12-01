@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>구조 정리 시안 · 게시 상태 / 추첨·투표 위치</title>
+<style>
+:root{--brand:#EA552E;--brand-hover:#C7441C;--brand-text:#8E351F;--brand-tint:#FDEEE4;--soft:#FFF1E8;--ink:#1E2026;--muted:#61656C;--line:#E5E5E7;--line-strong:#8A939F;--paper:#FFFFFF;--surface:#FAFAFB;--side:#101114;--side-muted:#A9AEB6;--success:#2F6B4F;--success-soft:#E4EFE7;--warning:#81520E;--warning-soft:#FFF4E1;--info:#315B82;--info-soft:#EAF0F7;--danger:#B21E35;}
+*{box-sizing:border-box}
+body{margin:0;background:#EDEEF1;color:var(--ink);font-family:'Pretendard Variable',Pretendard,'Noto Sans KR','Malgun Gothic',system-ui,sans-serif;font-size:14px;line-height:1.55;letter-spacing:-.006em;word-break:keep-all}
+.sheet{width:1440px;margin:0 auto;padding:32px 0 80px}
+.sheet>h1{font-size:26px;margin:0 0 6px;letter-spacing:-.03em}
+.lead{color:var(--muted);max-width:90ch;margin:0 0 28px}
+h2.prob{font-size:21px;margin:56px 0 4px;letter-spacing:-.03em}
+.prob-note{color:var(--muted);margin:0 0 20px;max-width:100ch}
+.var{margin:0 0 44px}
+.var>header{display:flex;gap:12px;align-items:baseline;margin-bottom:6px}
+.var>header h3{margin:0;font-size:17px}
+.tag{font-size:12px;font-weight:700;padding:3px 11px;border-radius:999px;background:var(--soft);color:var(--brand-text)}
+.tag.cur{background:#E5E5E7;color:var(--muted)}.tag.rec{background:var(--success-soft);color:var(--success)}
+.note{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 12px}
+.note div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px;font-size:13px}
+.note b{display:block;margin-bottom:2px}.note .rm b{color:var(--danger)}.note .ch b{color:var(--info)}
+.note ul{margin:4px 0 0;padding-left:18px}
+/* app frame */
+.app{display:grid;grid-template-columns:224px 1fr;width:1440px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 1px 2px #1E20260D,0 20px 50px -24px #1E202640}
+.rail{background:var(--side);color:#fff;padding:20px 12px;font-size:13px}
+.rail .logo{font-weight:800;font-size:18px;padding:0 10px 14px;letter-spacing:-.03em}.rail .logo i{color:var(--brand);font-style:normal}
+.rail .ev{padding:12px 10px;border-top:1px solid #34363B;border-bottom:1px solid #34363B;margin-bottom:12px;font-weight:700}
+.rail .ev small{display:block;font-weight:400;color:var(--side-muted);font-size:12px}
+.rail .grp{margin:14px 0 2px;padding:0 12px;font-size:11px;font-weight:600;color:#7c818a}
+.rail a{display:block;padding:9px 12px;border-radius:8px;color:#d6d9de;position:relative}
+.rail a.on{background:#FFFFFF1F;color:#fff;box-shadow:inset 3px 0 var(--brand)}
+.rail a.new{outline:2px dashed #F6B39F;outline-offset:-2px}
+.rail a.gone{color:#7c818a;text-decoration:line-through}
+.main{padding:24px 40px 40px;min-width:0}
+.crumb{font-size:12px;color:var(--muted)}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin:6px 0 14px}
+.head h4{margin:0;font-size:30px;line-height:1.25;letter-spacing:-.035em}
+.meta{color:var(--muted);margin-top:2px}
+.act{display:flex;gap:8px;align-items:center}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:8px 18px;border-radius:10px;font-weight:700;font-size:14px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#19191C}
+.btn.sec2{background:#F2F3F5;border-color:#F2F3F5}
+.btn.ghost{border-color:transparent;background:none;color:var(--ink)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--muted)}
+.chip.warn{background:var(--warning-soft);color:var(--warning);border-color:#F0DDB4}
+.chip.ok{background:var(--success-soft);color:var(--success);border-color:transparent}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+.tabs{display:flex;gap:24px;border-top:1px solid var(--line);margin-top:6px}
+.tabs span{padding:14px 0 12px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent}
+.tabs span.on{color:var(--ink);border-color:var(--brand)}
+.tabs em{font-style:normal;display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:var(--brand-tint);color:var(--brand-text);font-size:11px;margin-left:6px;padding:0 5px}
+.tabs i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--brand);margin-left:6px}
+.statusbar{display:flex;align-items:center;gap:10px;background:#F6F7F9;padding:8px 0 8px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:20px;font-weight:700}
+.statusbar .btn{margin-left:auto}
+.studio{display:grid;grid-template-columns:330px 1fr;gap:56px;margin-top:20px}
+.phonecol{text-align:center;color:var(--muted);font-size:12px}
+.seg{display:inline-flex;background:#F2F3F5;border-radius:999px;padding:4px;margin-bottom:14px}.seg b,.seg span{padding:8px 18px;border-radius:999px;font-size:13px}.seg b{background:#fff;color:var(--ink);box-shadow:0 1px 3px #0002}
+.phone{width:240px;height:400px;margin:0 auto 10px;border:8px solid #1E2026;border-radius:34px;background:#B9DDF0;padding:14px 10px;position:relative;overflow:hidden}
+.phone .t{background:#fff;border-radius:10px;height:48px;margin-bottom:10px}.phone .g{display:grid;grid-template-columns:1fr 1fr;gap:8px}.phone .g i{background:#fff;border-radius:10px;height:78px}
+.edit .h5{font-weight:700;margin:0 0 2px;font-size:18px}.edit .sub{color:var(--muted);margin:0 0 12px}
+.lay{display:flex;gap:14px;margin-bottom:22px}.lay i{width:100px;height:130px;border-radius:12px;background:#B9DDF0;border:2px solid transparent}.lay i:first-child{border-color:var(--ink)}
+.sw{display:flex;gap:10px;margin-bottom:18px}.sw i{width:42px;height:42px;border-radius:50%;border:1px solid var(--line)}
+.row{display:flex;justify-content:space-between;padding:14px 0;border-top:1px solid var(--line)}.row b{display:block}.row small{color:var(--muted)}
+.card{border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin-top:18px}
+.card p{margin:6px 0}.card .act{justify-content:flex-end}
+.mark{outline:2px dashed var(--danger);outline-offset:3px;border-radius:10px;position:relative}
+.mark::after{content:attr(data-x);position:absolute;top:-11px;right:8px;background:var(--danger);color:#fff;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px}
+.mark.add{outline-color:var(--info)}.mark.add::after{background:var(--info)}
+.sticky{position:sticky;bottom:0;display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px 10px 18px;box-shadow:0 10px 30px -12px #1E202655;margin-top:26px}
+.sticky .btn:first-of-type{margin-left:auto}
+.pop{position:absolute;right:0;top:52px;width:340px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px -16px #1E20266b;padding:14px 16px;z-index:2;font-size:13px}
+.pop li{list-style:none;display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line)}.pop ul{margin:6px 0 0;padding:0}
+.rel{position:relative}
+/* draws */
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:12px 0 22px}
+.sc{border:1px solid var(--line);border-radius:16px;padding:18px;min-height:130px;display:flex;flex-direction:column;justify-content:space-between}
+.sc.on{border:2px solid var(--ink)}.sc b{font-size:15px}.sc small{display:block;color:var(--muted)}
+.stage{border:1px solid var(--line);border-radius:16px;padding:22px;display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.dash{border:2px dashed var(--line-strong);border-radius:24px;height:260px;width:170px;margin:0 auto;display:grid;place-items:center;color:var(--muted);text-align:center;font-size:12px;padding:12px}
+.lnk{color:var(--brand-text);font-weight:700;text-decoration:underline}
+.lh{font-size:12px;font-weight:700;color:var(--muted);margin:14px 0 6px}
+.ledger{border-top:1px solid var(--line)}.ledger .r{display:grid;grid-template-columns:44px 1fr auto auto;gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.ico{width:40px;height:40px;border-radius:12px;background:var(--soft)}
+.verdict{background:#fff;border:1px solid var(--success);border-radius:12px;padding:14px 18px;margin-top:12px}
+</style>
+</head>
+<body>
+<div class="sheet">
+<h1>구조 정리 시안 2건 · 참가자 화면 게시 상태 / 추첨·투표 위치</h1>
+<p class="lead">색·글꼴·반경·버튼 역할은 현행 토큰(#EA552E, Pretendard, 10/16px)을 그대로 씁니다. 바꾸는 것은 정보 구조와 동선뿐입니다. 점선 빨강은 <b style="color:var(--danger)">빠지는 것</b>, 점선 파랑은 <b style="color:var(--info)">새로 생기거나 옮겨 가는 것</b>입니다. 화면마다 주 행동(주황)은 하나입니다.</p>
+
+<!-- ================= PROBLEM 1 ================= -->
+<h2 class="prob">문제 1 · 참가자 화면: 게시 상태가 세 번 나온다</h2>
+<p class="prob-note">코드 확인: 머리 배지와 오른쪽 카드는 디자인 탭 한 화면의 상태(ThemeWorkspace의 publishedStateLabel, 저장·게시 영역)이고, "게시 상태" 줄은 허브(AttendeeScreenHub)가 세 탭의 대기 건수를 합쳐 보여 주는 줄입니다. 셋 다 같은 질문("지금 참가자에게 나갔나, 무엇이 대기 중인가")에 답하고, 게시 버튼도 둘(줄의 "게시 전 1건 확인", 카드의 "게시 검토")입니다. 두 버튼 모두 같은 게시 검토 흐름으로 이어집니다.</p>
+
+<!-- BEFORE -->
+<section class="var"><header><h3>현재</h3><span class="tag cur">before</span></header>
+<div class="note"><div class="rm"><b>문제</b>상태 3곳(머리 배지·게시 상태 줄·오른쪽 카드), 주황 버튼 2개(줄의 확인, 카드의 게시 검토), 저장 위치가 화면 맨 아래라 스크롤해야 보임.</div><div class="ch"><b>그대로 둘 것</b>폰 미리보기, 편집 중/게시본 전환, 레이아웃·배경·행 편집.</div></div>
+<div class="app"><nav class="rail"><div class="logo"><i>E</i>VENTOUCH</div><div class="ev">감사 검증 행사<small>2027.01.16</small></div><p class="grp">운영</p><a>운영 현황</a><a>참가자 명단</a><a>메시지</a><p class="grp">행사 준비</p><a class="on">참가자 화면</a><a>행사 설정</a><p class="grp">당일</p><a>입장 관리</a><a>현장 모드</a><p class="grp">결과</p><a>결과 보고서</a><a>경품 지급</a></nav>
+<div class="main"><div class="crumb">행사 / 감사 검증 행사</div>
+<div class="head"><div><h4>참가자 화면</h4><div class="meta">2027.01.16 · 09:00–17:00</div><div style="margin-top:8px"><span class="chip mark" data-x="1번째">게시 전 초안</span></div></div><span style="font-weight:600">행사 안내 QR</span></div>
+<div class="tabs"><span>참가자 화면</span><span class="on">디자인<i></i></span><span>공지·안내</span><span>참여 이벤트</span></div>
+<div class="statusbar mark" data-x="2번째"><span>게시 상태</span><span class="chip warn">디자인 · 게시 전 초안</span><span class="chip">공지·안내 · 임시 저장 1건</span><span class="chip">참여 이벤트 · 준비 중 1건</span><a class="btn pri">게시 전 1건 확인</a></div>
+<div class="studio"><div class="phonecol"><div class="seg"><b>편집 중</b><span>게시본</span></div><div class="phone"><div class="t"></div><div class="g"><i></i><i></i><i></i></div></div>티켓 있음 · 390×700<br>크게 보기</div>
+<div class="edit"><p class="h5">레이아웃</p><p class="sub">행사 성격에 맞는 구성을 고르세요.</p><div class="lay"><i></i><i style="border-color:transparent"></i><i style="border-color:transparent"></i></div><p class="h5">배경</p><div class="sw"><i style="background:#B9DDF0"></i><i style="background:#F3EEE6"></i><i style="background:#FBD9CB"></i><i style="background:#DCEBDD"></i><i style="background:#E4DFF4"></i><i style="background:#1E2026"></i></div>
+<div class="row"><div><b>배너</b><small>기본 배너 이미지</small></div>›</div><div class="row"><div><b>제목과 문구</b><small>감사 검증 행사</small></div>›</div><div class="row"><div><b>홈 메뉴</b><small>5개 중 5개 표시</small></div>›</div><div class="row"><div><b>소개와 공개 범위</b><small>공지 · 일정 · 장소 · 프로그램 모두 표시</small></div>›</div>
+<div class="card mark" data-x="3번째 · 스크롤 아래"><span class="chip">저장된 초안</span> <b>아직 게시하지 않았습니다</b><p style="color:var(--muted)">저장된 초안은 아직 참가자 화면에 적용되지 않았습니다. 게시 검토를 눌러 확인하세요.</p><div class="act"><a class="btn sec2">초안 저장</a><a class="btn pri">게시 검토</a></div><p style="color:var(--muted)">초안 저장: 저장된 초안과 같아 저장할 변경이 없습니다.</p></div>
+<p class="h5" style="margin-top:22px">되돌리기</p><p class="sub">저장과 게시를 따로 해야 참가자 화면이 바뀝니다.</p><span class="btn">게시된 디자인 불러오기</span> <span class="btn">기본 디자인으로</span></div></div></div></div></section>
+
+<!-- OPTION A -->
+<section class="var"><header><h3>A · 머리 한 줄로 합치기 (추천)</h3><span class="tag rec">추천</span></header>
+<div class="note"><div class="rm"><b>무엇이 빠지나</b><ul><li>"게시 상태" 줄 전체와 그 안의 칩 3개</li><li>오른쪽 "저장된 초안" 카드와 그 안의 안내 문장 2개</li><li>주황 버튼 하나(두 개 → 하나)</li><li>되돌리기 블록(머리의 ⋯ 메뉴로 이동)</li></ul></div><div class="ch"><b>무엇이 바뀌나</b><ul><li>상태는 제목 옆 칩 하나만. 칩을 누르면 세 탭의 대기 항목 목록이 펼쳐지고 각 항목은 해당 탭으로 가는 링크.</li><li>주 행동은 머리 오른쪽 "게시 검토" 하나. 세 탭 어디서든 같은 버튼, 같은 검토 창이 열려 디자인·공지·참여 이벤트를 한 번에 검토.</li><li>"초안 저장"은 ghost. 저장할 변경이 없으면 비활성(안내 문장 대신).</li><li>탭에는 대기 건수 배지만(숫자 의미 있음). 주황 점은 제거.</li></ul></div></div>
+<div class="app"><nav class="rail"><div class="logo"><i>E</i>VENTOUCH</div><div class="ev">감사 검증 행사<small>2027.01.16</small></div><p class="grp">운영</p><a>운영 현황</a><a>참가자 명단</a><a>메시지</a><p class="grp">행사 준비</p><a class="on">참가자 화면</a><a>행사 설정</a><p class="grp">당일</p><a>입장 관리</a><a>현장 모드</a><p class="grp">결과</p><a>결과 보고서</a><a>경품 지급</a></nav>
+<div class="main"><div class="crumb">행사 / 감사 검증 행사</div>
+<div class="head rel"><div><div style="display:flex;align-items:center;gap:12px"><h4>참가자 화면</h4><span class="chip warn mark add" data-x="유일한 상태 표시"><i class="dot"></i>게시 전 3건 ▾</span></div><div class="meta">2027.01.16 · 09:00–17:00 · 행사 안내 QR</div></div>
+<div class="act"><a class="btn ghost" title="더보기">⋯ 되돌리기</a><a class="btn ghost">초안 저장</a><a class="btn pri mark add" data-x="주 행동 하나">게시 검토</a></div>
+<div class="pop" style="right:230px;top:50px"><b>참가자에게 아직 나가지 않은 것</b><ul><li><span>디자인 · 게시 전 초안</span><span class="lnk">디자인</span></li><li><span>공지·안내 · 임시 저장 1건</span><span class="lnk">이동</span></li><li><span>참여 이벤트 · 준비 중 1건</span><span class="lnk">이동</span></li></ul><div style="color:var(--muted);margin-top:8px">모두 게시되면 이 칩은 "게시됨"으로 바뀝니다.</div></div></div>
+<div class="tabs"><span>참가자 화면</span><span class="on">디자인</span><span>공지·안내<em>1</em></span><span>참여 이벤트<em>1</em></span></div>
+<div class="studio" style="margin-top:28px"><div class="phonecol"><div class="seg"><b>편집 중</b><span>게시본</span></div><div class="phone"><div class="t"></div><div class="g"><i></i><i></i><i></i></div></div>티켓 있음 · 390×700<br>크게 보기</div>
+<div class="edit"><p class="h5">레이아웃</p><p class="sub">행사 성격에 맞는 구성을 고르세요.</p><div class="lay"><i></i><i style="border-color:transparent"></i><i style="border-color:transparent"></i></div><p class="h5">배경</p><div class="sw"><i style="background:#B9DDF0"></i><i style="background:#F3EEE6"></i><i style="background:#FBD9CB"></i><i style="background:#DCEBDD"></i><i style="background:#E4DFF4"></i><i style="background:#1E2026"></i></div>
+<div class="row"><div><b>배너</b><small>기본 배너 이미지</small></div>›</div><div class="row"><div><b>제목과 문구</b><small>감사 검증 행사</small></div>›</div><div class="row"><div><b>홈 메뉴</b><small>5개 중 5개 표시</small></div>›</div><div class="row"><div><b>소개와 공개 범위</b><small>공지 · 일정 · 장소 · 프로그램 모두 표시</small></div>›</div></div></div></div></div></section>
+
+<!-- OPTION B -->
+<section class="var"><header><h3>B · 하단 고정 저장 줄</h3><span class="tag">대안</span></header>
+<div class="note"><div class="rm"><b>무엇이 빠지나</b><ul><li>머리 배지, "게시 상태" 줄, 오른쪽 카드, 되돌리기 블록(전부)</li><li>머리 영역은 제목·날짜만 남아 가장 조용해짐</li></ul></div><div class="ch"><b>무엇이 바뀌나</b><ul><li>상태·저장·게시를 편집 화면 맨 아래에 붙은 한 줄에 모음. 긴 편집 목록을 내려도 항상 보임.</li><li>줄 안: "● 게시 전 초안 · 공지 1건·참여 이벤트 1건도 대기" 문장 + ghost "초안 저장" + 주황 "게시 검토" + ⋯(되돌리기).</li><li>공지·안내, 참여 이벤트 탭에도 같은 줄이 붙어 게시 동선이 하나로 통일.</li></ul></div></div>
+<div class="app"><nav class="rail"><div class="logo"><i>E</i>VENTOUCH</div><div class="ev">감사 검증 행사<small>2027.01.16</small></div><p class="grp">운영</p><a>운영 현황</a><a>참가자 명단</a><a>메시지</a><p class="grp">행사 준비</p><a class="on">참가자 화면</a><a>행사 설정</a><p class="grp">당일</p><a>입장 관리</a><a>현장 모드</a><p class="grp">결과</p><a>결과 보고서</a><a>경품 지급</a></nav>
+<div class="main" style="min-height:760px;display:flex;flex-direction:column"><div class="crumb">행사 / 감사 검증 행사</div>
+<div class="head"><div><h4>참가자 화면</h4><div class="meta">2027.01.16 · 09:00–17:00</div></div><span style="font-weight:600">행사 안내 QR</span></div>
+<div class="tabs"><span>참가자 화면</span><span class="on">디자인</span><span>공지·안내<em>1</em></span><span>참여 이벤트<em>1</em></span></div>
+<div class="studio" style="margin-top:22px"><div class="phonecol"><div class="seg"><b>편집 중</b><span>게시본</span></div><div class="phone"><div class="t"></div><div class="g"><i></i><i></i><i></i></div></div>티켓 있음 · 390×700<br>크게 보기</div>
+<div class="edit"><p class="h5">레이아웃</p><div class="lay"><i></i><i style="border-color:transparent"></i><i style="border-color:transparent"></i></div><p class="h5">배경</p><div class="sw"><i style="background:#B9DDF0"></i><i style="background:#F3EEE6"></i><i style="background:#FBD9CB"></i><i style="background:#DCEBDD"></i><i style="background:#E4DFF4"></i><i style="background:#1E2026"></i></div><div class="row"><div><b>배너</b><small>기본 배너 이미지</small></div>›</div><div class="row"><div><b>제목과 문구</b><small>감사 검증 행사</small></div>›</div></div></div>
+<div style="flex:1"></div>
+<div class="sticky mark add" data-x="상태·저장·게시를 한 줄에"><span class="chip warn"><i class="dot"></i>게시 전 초안</span><span style="color:var(--muted)">공지·안내 1건, 참여 이벤트 1건도 게시 대기</span><a class="btn ghost">초안 저장</a><a class="btn pri">게시 검토</a><a class="btn ghost">⋯</a></div></div></div></section>
+<div class="verdict"><b>추천: A.</b> 상태를 읽는 자리(제목 옆)와 행동하는 자리(머리 오른쪽)가 붙어 있어 시선이 한 번만 움직이고, 세 탭에서 똑같이 쓸 수 있으며 스크롤이 필요 없습니다. B는 편집 중 항상 보이는 장점이 있지만 하단 고정 줄이 모바일·작은 창에서 화면을 가립니다. 게시 검토 창이 세 탭 항목을 함께 다루려면 서버 계약 변경 없이 기존 "게시 전 N건 확인" 링크가 이미 모으는 목록을 재사용하면 됩니다(구현 시 확인 필요).</div>
+
+<!-- ================= PROBLEM 2 ================= -->
+<h2 class="prob">문제 2 · 추첨·투표: 메뉴 위치와 만드는 길이 둘</h2>
+<p class="prob-note">코드 확인: console-navigation.ts에서 draws는 RAIL_HIDDEN_PAGE_IDS에 있고 railPageFor("draws")가 attendeePage를 돌려줘 "행사 준비 &gt; 참가자 화면"이 켜집니다. 그런데 이 화면은 당일 무대 실행(청중 화면 미리보기, 투표 마감, 서버 집계)입니다. DrawsWorkspace는 머리에 "추첨 프로그램 만들기"(secondary)와 "참여 이벤트"(secondary)를 두고, 본문에서도 "참여 이벤트에서 추첨 무대를 만들고 공개하세요" 링크를 한 번 더 둡니다. "팀 등록 필요"는 카드 칩과 상세 칩에 중복되고 같은 일을 하는 "팀 등록하기" 버튼도 카드와 상세에 둘입니다.</p>
+
+<section class="var"><header><h3>현재</h3><span class="tag cur">before</span></header>
+<div class="note"><div class="rm"><b>문제</b><ul><li>당일 업무인데 사이드바는 "행사 준비 · 참가자 화면"을 켬</li><li>만들기 길 셋: 머리 버튼, 본문 링크, 참여 이벤트 쪽 "이벤트 만들기"</li><li>"팀 등록 필요" 칩 2회, "팀 등록하기" 버튼 2회</li></ul></div><div class="ch"><b>그대로 둘 것</b>무대 카드 3종, 청중 화면 미리보기, 투표 설정·마감 접힘.</div></div>
+<div class="app"><nav class="rail"><div class="logo"><i>E</i>VENTOUCH</div><div class="ev">감사 검증 행사<small>2027.01.16</small></div><p class="grp">운영</p><a>운영 현황</a><a>참가자 명단</a><a>메시지</a><p class="grp">행사 준비</p><a class="on mark" data-x="엉뚱한 곳이 켜짐">참가자 화면</a><a>행사 설정</a><p class="grp">당일</p><a>입장 관리</a><a>현장 모드</a><p class="grp">결과</p><a>결과 보고서</a><a>경품 지급</a></nav>
+<div class="main"><div class="crumb">행사 / 감사 검증 행사</div><div class="head"><div><h4>추첨·투표</h4><div class="meta">2027.01.16 · 09:00–17:00</div></div><div class="act"><a class="btn">참여 이벤트</a><a class="btn sec2 mark" data-x="길 1">추첨 프로그램 만들기</a></div></div>
+<div class="lh">무대 선택</div><div class="cards"><div class="sc on"><div><b>순위 투표</b><small>팀 0 · 참가자당 5명 선택</small></div><div style="display:flex;justify-content:space-between;align-items:center"><span class="chip warn mark" data-x="중복 1">팀 등록 필요</span><a class="btn sec2">팀 등록하기</a></div></div><div class="sc"><div><b>모바일 룰렛</b><small>경품 0종 · 마감</small></div><span class="chip">마감</span></div><div class="sc"><div><b>럭키번호 사전 배정</b><small>승인 참가자 8명 · 번호 0명</small></div><div style="display:flex;justify-content:space-between;align-items:center"><span class="chip warn">배정 전</span><a class="btn sec2">번호 배정하기</a></div></div></div>
+<div class="stage"><div><div class="lh" style="margin:0 0 6px">청중 화면 · 참가자 폰</div><div class="dash">고른 카드의 객석 화면이 여기에 나와요</div></div><div><span class="chip warn mark" data-x="중복 2">팀 등록 필요</span><h4 style="font-size:26px;margin:10px 0">순위 투표</h4><p style="color:var(--muted)">팀을 등록하면 객석 폰에 투표 후보로 나타납니다.</p><a class="btn pri">팀 등록하기</a><p>공개한 추첨 무대만 여기서 실행할 수 있어요.</p><p><span class="lnk mark" data-x="길 2">참여 이벤트에서 추첨 무대를 만들고 공개하세요.</span></p></div></div></div></div></section>
+
+<!-- OPTION A -->
+<section class="var"><header><h3>A · 당일 그룹으로 이동, 만들기는 참여 이벤트 한 곳 (추천)</h3><span class="tag rec">추천</span></header>
+<div class="note"><div class="rm"><b>무엇이 빠지나</b><ul><li>추첨·투표 머리의 "추첨 프로그램 만들기"와 "참여 이벤트" 버튼 둘</li><li>본문 "참여 이벤트에서 …만드세요" 밑줄 링크(무대가 하나도 없을 때의 빈 화면에만 남김)</li><li>상세 쪽 "팀 필요" 칩과 중복 "팀 등록하기" 버튼(카드에는 상태만, 행동은 상세의 주황 하나)</li><li>"행사 준비 · 참가자 화면"이 켜지는 오작동</li></ul></div>
+<div class="ch"><b>무엇이 바뀌나</b><ul><li>사이드바 "당일" 그룹이 입장 관리 · <b>추첨·투표</b> · 현장 모드 세 개가 됨. railPageFor("draws")는 draws 자신을 돌려줌. 단 "당일"에 항목이 3개로 늘어 메뉴가 한 줄 길어지는 대신 숨은 페이지 하나가 사라짐.</li><li>추첨·투표는 "실행하는 곳", 참여 이벤트는 "만드는 곳"으로 역할 분리. 머리에는 주 행동 없이 보조 ghost "참여 이벤트 관리"만 둠(주황은 상세의 실행 버튼 하나).</li><li>참여 이벤트 목록의 추첨·룰렛·럭키번호 행에 ghost "당일 무대 열기 →"를 달아 반대 방향 이동도 한 길.</li></ul></div></div>
+<div class="app"><nav class="rail"><div class="logo"><i>E</i>VENTOUCH</div><div class="ev">감사 검증 행사<small>2027.01.16</small></div><p class="grp">운영</p><a>운영 현황</a><a>참가자 명단</a><a>메시지</a><p class="grp">행사 준비</p><a>참가자 화면</a><a>행사 설정</a><p class="grp">당일</p><a>입장 관리</a><a class="on new">추첨·투표</a><a>현장 모드</a><p class="grp">결과</p><a>결과 보고서</a><a>경품 지급</a></nav>
+<div class="main"><div class="crumb">행사 / 감사 검증 행사</div><div class="head"><div><h4>추첨·투표</h4><div class="meta">2027.01.16 · 09:00–17:00</div></div><div class="act"><a class="btn ghost mark add" data-x="유일한 이동">참여 이벤트 관리 →</a></div></div>
+<div class="lh">무대 선택</div><div class="cards"><div class="sc on"><div><b>순위 투표</b><small>팀 0 · 참가자당 5명 선택</small></div><span class="chip warn">팀 등록 필요</span></div><div class="sc"><div><b>모바일 룰렛</b><small>경품 0종 · 마감</small></div><span class="chip">마감</span></div><div class="sc"><div><b>럭키번호 사전 배정</b><small>승인 참가자 8명 · 번호 0명</small></div><span class="chip warn">배정 전</span></div></div>
+<div class="stage"><div><div class="lh" style="margin:0 0 6px">청중 화면 · 참가자 폰</div><div class="dash">고른 카드의 객석 화면이 여기에 나와요</div></div><div><h4 style="font-size:26px;margin:0 0 10px">순위 투표</h4><p style="color:var(--muted)">팀을 등록하면 객석 폰에 투표 후보로 나타납니다. 첫 투표가 들어오면 선택 수와 팀 구성이 잠겨요.</p><a class="btn pri mark add" data-x="주 행동 하나">팀 등록하기</a><p style="color:var(--muted);margin-top:16px">공개한 추첨 무대만 여기서 실행할 수 있어요.</p></div></div>
+<div class="lh" style="margin-top:22px">추첨 무대가 하나도 없을 때(빈 화면)</div>
+<div style="border:1px dashed var(--line-strong);border-radius:16px;padding:22px;display:flex;justify-content:space-between;align-items:center"><div><b>아직 공개한 추첨 무대가 없어요</b><div style="color:var(--muted)">추첨·투표는 참여 이벤트에서 만들고 공개하면 여기 나타납니다.</div></div><a class="btn pri mark add" data-x="유일한 만들기 입구">참여 이벤트에서 만들기</a></div></div></div></section>
+
+<section class="var"><header><h3>A의 짝 화면 · 참여 이벤트 (행사 준비)</h3><span class="tag rec">추천 · 만들기는 여기 하나</span></header>
+<div class="app"><nav class="rail"><div class="logo"><i>E</i>VENTOUCH</div><div class="ev">감사 검증 행사<small>2027.01.16</small></div><p class="grp">운영</p><a>운영 현황</a><a>참가자 명단</a><a>메시지</a><p class="grp">행사 준비</p><a class="on">참가자 화면</a><a>행사 설정</a><p class="grp">당일</p><a>입장 관리</a><a>추첨·투표</a><a>현장 모드</a><p class="grp">결과</p><a>결과 보고서</a><a>경품 지급</a></nav>
+<div class="main"><div class="crumb">행사 / 감사 검증 행사</div><div class="head"><div><div style="display:flex;gap:12px;align-items:center"><h4>참여 이벤트</h4><span class="chip warn"><i class="dot"></i>게시 전 3건 ▾</span></div><div class="meta">2027.01.16 · 09:00–17:00</div></div><div class="act"><a class="btn ghost">입장 관리</a><a class="btn ghost">게시 검토</a><a class="btn pri">이벤트 만들기</a></div></div>
+<div class="tabs"><span>참가자 화면</span><span>디자인</span><span>공지·안내<em>1</em></span><span class="on">참여 이벤트<em>1</em></span></div>
+<div class="lh" style="margin-top:20px">준비 중 1</div><div class="ledger"><div class="r"><div class="ico"></div><div><b>럭키번호</b><div style="color:var(--muted)">배정 0명 · 범위 1–900</div></div><span class="chip warn">번호 미배정</span><span class="lnk mark add" data-x="무대는 당일 화면으로" style="text-decoration:none">당일 무대 열기 →</span></div></div>
+<p style="color:var(--muted);margin-top:14px">이 화면의 주황 "이벤트 만들기"가 추첨·룰렛·럭키번호·투표를 포함한 유일한 만들기 입구입니다. 목록 아래 떠 있던 주황 글자 링크 "추첨·투표(무대 운영·룰렛)"는 행마다의 ghost 링크로 대체되어 빠집니다. 게시 검토는 문제 1의 A와 동일한 머리 버튼(여기서는 주황이 둘이 되지 않도록 ghost로 내림).</p></div></div></section>
+
+<!-- OPTION B -->
+<section class="var"><header><h3>B · 추첨·투표 안에서 만들기, 참여 이벤트에서는 만들기 입구 제거</h3><span class="tag">대안</span></header>
+<div class="note"><div class="rm"><b>무엇이 빠지나</b><ul><li>참여 이벤트의 "이벤트 만들기"에서 추첨·룰렛·럭키번호 유형(퀴즈·설문 등 응답형만 남김)</li><li>추첨·투표 본문의 "참여 이벤트에서 만들고 공개하세요" 문구와 링크</li><li>머리의 "참여 이벤트" 버튼</li></ul></div><div class="ch"><b>무엇이 바뀌나</b><ul><li>사이드바는 A와 같이 "당일 · 추첨·투표"로 이동.</li><li>머리에 주황 "무대 만들기" 하나가 생기고, 만들기 대화상자가 추첨·룰렛·럭키번호·투표 유형을 직접 보여 줌. 만든 무대는 바로 공개되어 같은 화면의 카드로 나타남.</li><li>단점: "참여 이벤트 = 참가자에게 나가는 프로그램" 개념이 갈라지고, 준비는 행사 준비 그룹에서 해야 한다는 현재 흐름(당일 전에 미리 만들기)과 어긋남. 코드상 참여 이벤트 생애주기(EventLifecycle)와 TemplateChooser 분리가 필요한 큰 변경.</li></ul></div></div>
+<div class="app"><nav class="rail"><div class="logo"><i>E</i>VENTOUCH</div><div class="ev">감사 검증 행사<small>2027.01.16</small></div><p class="grp">운영</p><a>운영 현황</a><a>참가자 명단</a><a>메시지</a><p class="grp">행사 준비</p><a>참가자 화면</a><a>행사 설정</a><p class="grp">당일</p><a>입장 관리</a><a class="on new">추첨·투표</a><a>현장 모드</a><p class="grp">결과</p><a>결과 보고서</a></nav>
+<div class="main"><div class="crumb">행사 / 감사 검증 행사</div><div class="head"><div><h4>추첨·투표</h4><div class="meta">2027.01.16 · 09:00–17:00</div></div><div class="act"><a class="btn pri mark add" data-x="유일한 만들기 입구">무대 만들기</a></div></div>
+<div class="lh">무대 선택</div><div class="cards"><div class="sc on"><div><b>순위 투표</b><small>팀 0 · 참가자당 5명 선택</small></div><span class="chip warn">팀 등록 필요</span></div><div class="sc"><div><b>모바일 룰렛</b><small>경품 0종 · 마감</small></div><span class="chip">마감</span></div><div class="sc"><div><b>럭키번호 사전 배정</b><small>승인 참가자 8명</small></div><span class="chip warn">배정 전</span></div></div>
+<div class="stage"><div><div class="dash">객석 화면</div></div><div><h4 style="font-size:26px;margin:0 0 10px">순위 투표</h4><p style="color:var(--muted)">팀 등록은 상세 안의 단계로 두고, 머리 버튼은 만들기에만 씁니다.</p><a class="btn sec2">팀 등록하기</a></div></div></div></div></section>
+<div class="verdict"><b>추천: A.</b> 추첨·투표는 당일 그룹에서 "실행만" 하고, 만들기·공개는 참여 이벤트 하나로 모읍니다. 메뉴 수정은 console-navigation.ts의 RAIL_HIDDEN_PAGE_IDS에서 draws를 빼고 EVENT_HUBS의 onsite에 추가하며 railPageFor 분기를 지우는 정도로 작고, 기존 딥링크·권한은 그대로입니다. B는 개념이 더 단순해 보이지만 참여 이벤트 생애주기를 둘로 쪼개야 해서 범위가 큽니다.</div>
+</div>
+</body>
+</html>
