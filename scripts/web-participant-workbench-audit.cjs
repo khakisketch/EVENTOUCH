@@ -12,6 +12,7 @@ const path = require('node:path');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const axe = require('axe-core').source;
+const { openSheetManage } = require('./ui-journey-helpers.cjs');
 const before = process.argv.includes('--before');
 const OUT = path.join(process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`participant-workbench-20261027-${runStamp()}`), before ? 'before' : 'after');
 
@@ -143,6 +144,7 @@ async function main() {
     const detailButton = page.getByRole('button', { name: `${pending[1].name} 참가자 상세`, exact: true });
     await detailButton.click(); await dialog.getByRole('heading', { name: pending[1].name, exact: true }).waitFor();
     await shot('detail', 1280);
+    await openSheetManage(dialog);
     await dialog.getByLabel(`${pending[1].name} 상태 변경`, { exact: true }).selectOption('CANCELLED');
     check('cancellation requires explicit confirm', (await workspace()).participants.find(p => p.id === pending[1].id).status === 'PENDING');
     await dialog.getByRole('button', { name: '돌아가기', exact: true }).click();
@@ -156,6 +158,7 @@ async function main() {
     await page.setViewportSize({ width: 390, height: 844 });
     const mobileDetailButton = page.getByRole('button', { name: `${pending[1].name} 참가자 상세`, exact: true });
     await mobileDetailButton.click();
+    await openSheetManage(dialog);
     const mobileStatus = dialog.getByLabel(`${pending[1].name} 상태 변경`, { exact: true });
     await mobileStatus.selectOption('CANCELLED');
     await dialog.getByRole('button', { name: '돌아가기', exact: true }).click();

@@ -25,9 +25,8 @@ test('the settings contents list (status tiles, chip bar) is gone: the page is t
   assert.match(workspace, /참가자 문의처가 없습니다/);
 });
 
-test('the docked 참가자 추가 button also stays under the phone top bar', () => {
-  const z = Number(/\[data-variant="primary"\]\)\s*\{\s*position: fixed; z-index: (\d+)/.exec(rosterCss)[1]);
-  assert.ok(z < 5, 'the drawer opens over the docked add button');
+test('참가자 추가 sits in the page header (V3.3 2026-12-02), so nothing is docked over the phone screen or the drawer', () => {
+  assert.doesNotMatch(rosterCss, /\[data-variant="primary"\]\)\s*\{\s*position: fixed/u, 'the phone dock is gone');
 });
 
 test('사용 기능 keeps its checkboxes and save; only counts, one plain line per feature and the save-bar label changed', () => {

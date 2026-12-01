@@ -7,6 +7,7 @@ const { source: axeSource } = require('axe-core');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { openSheetManage } = require('./ui-journey-helpers.cjs');
 const before = process.argv.includes('--before');
 const unknownBefore = process.argv.includes('--unknown-before');
 async function main() {
@@ -33,6 +34,7 @@ async function main() {
     await page.locator('#roster-search').fill(person.name);
     await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: person.name });
+    await openSheetManage(dialog);
     await dialog.getByLabel(`${person.name} 상태 변경`).waitFor();
     if (unknownBefore) {
       await dialog.getByText('미입장', { exact: true }).waitFor();
@@ -111,6 +113,7 @@ async function main() {
       assert.equal(response.status(), 200);
       return route.abort('failed');
     });
+    await openSheetManage(otherDialog);
     await otherDialog.getByLabel(`${other.name} 상태 변경`).selectOption('PENDING');
     const retry = otherDialog.getByRole('button', { name: '같은 요청으로 다시 시도', exact: true });
     await retry.waitFor();

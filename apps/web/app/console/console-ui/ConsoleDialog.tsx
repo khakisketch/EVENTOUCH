@@ -7,7 +7,8 @@ import type { ReactNode, RefObject } from "react";
 import styles from "./console-ui.module.css";
 
 type ConsoleDialogProps = {
-  title: string;
+  /** A node is allowed so a short heading can carry a visually hidden qualifier (the drawer's person name). */
+  title: ReactNode;
   /**
    * "inspector": a nonmodal side panel on wide screens; the same content is
    * modal on phones. "drawer": always modal (focus trap, scrim), a right-edge

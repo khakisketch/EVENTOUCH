@@ -336,7 +336,7 @@ test('roster quick approval keeps the gated status menu in row details', () => {
   // retained in row details with the existing command/cancel/stage gates.
   assert.match(list, /"승인"/u);
   assert.match(list, /경품 등록/u);
-  assert.match(list, /canMutateStatus \? \(\s*<select/u, 'status menu renders under the same gate');
+  assert.match(list, /sheetView\.showStatusSelect \? \(\s*<select/u, 'status menu renders under the same gate (the sheet view derives it from canMutateStatus)');
   assert.match(list, /aria-label=\{`?\$\{selectedPerson\.name\} 상태 변경`?\}/u, 'inspector menu names its participant for keyboard users');
   // Revealed controls keep the same touch floor.
   assert.match(

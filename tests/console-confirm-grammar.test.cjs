@@ -123,7 +123,7 @@ test("the roster keeps one-tap approval and folds the rest of the row tools", ()
   // Reopened 2026-11-20: details are an overlay sheet (rosterSheet), no docked inspector.
   assert.match(list, /rosterSheet/u);
   assert.match(css, /\.participantActions \.rowToolsToggle \{\s*display: inline-flex;/u);
-  assert.match(css, /\.participantDetails \{/u);
+  assert.match(css, /\.sheetBody \{/u, 'the sheet body is the one scrolling column');
   assert.match(css, /\.rowConfirm \{\s*grid-column: 1 \/ -1;/u);
 });
 

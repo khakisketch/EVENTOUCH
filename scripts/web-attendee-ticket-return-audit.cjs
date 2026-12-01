@@ -7,6 +7,7 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { confirmInitialStaffDesk, typeTicket } = require('./audit-staff-direction.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
+const { openSheetManage } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a new private EVENTOUCH_CAPTURE_ROOT');
@@ -118,6 +119,7 @@ async function main() {
     async function openReissue(page) {
       await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants`);
       await page.getByRole('button', { name: `${attendee.name} 참가자 상세`, exact: true }).first().click();
+      await openSheetManage(page);
       await page.getByRole('button', { name: '티켓 재발급', exact: true }).click();
       return page.getByRole('dialog', { name: '티켓 재발급', exact: true });
     }
@@ -170,6 +172,7 @@ async function main() {
     await recoveryPanel.getByRole('button', { name: '서버 처리 확인', exact: true }).click();
     await recoveryPanel.getByText(/서버에 티켓 재발급 기록이 있습니다/).waitFor();
     await observer.getByRole('button', { name: `${attendee.name} 참가자 상세`, exact: true }).first().click();
+    await openSheetManage(observer);
     assert.equal(await observer.getByRole('button', { name: '티켓 재발급', exact: true }).isDisabled(), true, 'status-only verification in another tab does not release the unresolved original request');
     await observer.close();
     await dialog.getByRole('button', { name: '서버 처리 확인', exact: true }).click();
@@ -222,7 +225,8 @@ async function main() {
     await staleDialog.getByRole('alert').filter({ hasText: '최신 참가자 정보를 불러오지 못했습니다' }).waitFor();
     await latest.press('Enter');
     await staleDialog.waitFor({ state: 'hidden' });
-    const inspector = second.getByRole('dialog', { name: attendee.name, exact: true });
+    const inspector = second.getByRole('dialog', { name: `참가자 상세 · ${attendee.name}`, exact: true });
+    await openSheetManage(inspector);
     await inspector.getByRole('button', { name: '티켓 재발급', exact: true }).waitFor();
     assert.equal(staleWrites, 1, 'refreshing the participant after a conflict is read-only');
 

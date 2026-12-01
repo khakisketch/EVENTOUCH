@@ -27,14 +27,17 @@ for (const width of [320, 390]) {
     // Reopened 2026-11-20: the native status picker left the toolbar (count tabs carry the
     // views), so tools and import share row 1 and creation owns row 2.
     // Reopened 2026-11-21 (owner: 명단 모바일 컨트롤 시안 A): search, 필터 and the ⋯ menu share
-    // one row; 내보내기 and 명단 가져오기 live in that menu; 참가자 추가 docks at the bottom.
+    // one row; 내보내기 and 명단 가져오기 live in that menu; 참가자 추가 moved to the page header (V3.3).
     assert.equal(propertyAt('.workbenchControls [data-console-toolbar="main"]', 'grid-template-columns', width), 'minmax(0, 1fr) auto 44px');
     assert.equal(propertyAt('.workbenchControls .searchField[data-toolbar-span="full"]', 'grid-row', width), '1');
     assert.equal(propertyAt('.workbenchControls .filterToggle', 'grid-column', width), '2');
     assert.equal(propertyAt('.workbenchControls .rosterUtilities', 'grid-column', width), '3', 'the ⋯ menu is the third cell of the tools row');
     assert.equal(propertyAt('.workbenchControls .utilityPair > .toolbarImport', 'display', width), 'none', 'import moved into the ⋯ menu on phones');
     assert.equal(propertyAt('.workbenchControls .utilityMenu .menuImport', 'display', width), 'inline-flex');
-    assert.equal(propertyAt('.workbenchControls .utilityPair > :global([data-variant="primary"])', 'position', width), 'fixed', 'creation docks at the bottom of the screen');
-    assert.equal(propertyAt('.workbenchControls .utilityPair > :global([data-variant="primary"])', 'bottom', width), 'var(--s3)');
+    // V3.3 (2026-12-02): 참가자 추가 moved into the page header, so the toolbar has no primary to dock any more.
+    const list = fs.readFileSync(path.join(path.dirname(file), 'ParticipantList.tsx'), 'utf8');
+    assert.match(list, /headerActions=\{canMutateStatus \? \(\s*<ProductButton type="button" className="button button-primary" aria-label="참가자 추가"/u, 'creation is the page header action');
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /\[data-variant="primary"\]\)\s*\{[^}]*position:\s*fixed/u, 'nothing docks over the screen');
+    assert.ok(propertyAt('.workbenchControls [data-console-toolbar="main"]', 'display', width) !== 'none');
   });
 }

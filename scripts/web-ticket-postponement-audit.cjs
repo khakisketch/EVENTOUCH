@@ -7,7 +7,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { openSettingsBasics, settleLayout } = require('./ui-journey-helpers.cjs');
+const { openSettingsBasics, settleLayout, openSheetManage } = require('./ui-journey-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private capture root');
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'ticket-postponement');
@@ -104,6 +104,7 @@ const { openSettingsBasics, settleLayout } = require('./ui-journey-helpers.cjs')
     assert.equal(await page.getByText('감사 참가자 4', { exact: true }).count(), 0);
     await page.getByRole('button', { name: '감사 참가자 1 참가자 상세' }).first().click();
     await page.getByText('티켓이 만료됐습니다.', { exact: false }).waitFor();
+    await openSheetManage(page);
     assert.equal(await page.getByRole('button', { name: '티켓 재발급' }).count(), 1);
     await page.getByRole('button', { name: '닫기', exact: true }).last().click();
     await page.reload({ waitUntil: 'networkidle' });

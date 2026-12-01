@@ -5,7 +5,7 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
+const { openSheetMoreMenu, openSheetManage } = require('./ui-journey-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const oldLost = process.argv.includes('--old-lost'), old = process.argv.includes('--old') || oldLost, pending = process.argv.includes('--pending'), reload = process.argv.includes('--reload'), lost = process.argv.includes('--lost') || reload || oldLost, stale = process.argv.includes('--stale');
@@ -118,6 +118,7 @@ const { openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
         assert.equal(after.participants[0].ticket, oldTicket);
         await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).first().click();
       }
+      await openSheetManage(newDetail);
       await newDetail.getByRole('button', { name: '티켓 재발급', exact: true }).click();
       const ticket = page.getByRole('dialog', { name: '티켓 재발급' });
       await ticket.getByRole('button', { name: '기존 티켓 무효화 및 재발급' }).click();

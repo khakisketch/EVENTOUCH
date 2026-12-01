@@ -1,5 +1,5 @@
 'use strict';
-const { openCreateSettings, openSettingsBasics, openStageFold } = require('./ui-journey-helpers.cjs');
+const { openCreateSettings, openSettingsBasics, openStageFold, openSheetManage } = require('./ui-journey-helpers.cjs');
 
 // Full lifecycle through the rendered UI: ONE event created in the browser,
 // then public setup/publish, participant signup, operator approval, staff
@@ -624,6 +624,7 @@ async function main() {
     await roster.getByRole('button', { name: /새로고침( 중…)?/, exact: true }).click();
     await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill(participantBName);
     await roster.getByRole('button', { name: `${participantBName} 참가자 상세`, exact: true }).click();
+    await openSheetManage(roster);
     await roster.getByLabel(`${participantBName} 상태 변경`).selectOption('CANCELLED');
     await roster.getByRole('button', { name: '신청 취소하기', exact: true }).click();
     await roster.getByText(/바꿨습니다/).first().waitFor({ timeout: 15000 });
@@ -654,6 +655,7 @@ async function main() {
     await roster.getByRole('button', { name: /새로고침( 중…)?/, exact: true }).click();
     await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill(participantBName);
     await roster.getByRole('button', { name: `${participantBName} 참가자 상세`, exact: true }).click();
+    await openSheetManage(roster);
     await roster.getByLabel(`${participantBName} 상태 변경`).selectOption('APPROVED');
     await roster.getByText(/바꿨습니다/).first().waitFor({ timeout: 15000 });
     const reapprovedB = (await snapshot()).participants.find((p) => p.phone === participantBPhone) || {};

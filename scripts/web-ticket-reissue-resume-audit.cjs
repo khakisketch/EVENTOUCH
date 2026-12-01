@@ -5,6 +5,7 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { openSheetManage } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -34,6 +35,7 @@ async function main() {
     });
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).first().click();
+    await openSheetManage(page);
     await page.getByRole('button', { name: '티켓 재발급', exact: true }).click();
     const first = page.getByRole('dialog', { name: '티켓 재발급' });
     await first.getByRole('button', { name: '기존 티켓 무효화 및 재발급' }).click();

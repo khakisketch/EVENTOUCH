@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, openRecipientList, openMessagePanel, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { messageStep, openRecipientList, openMessagePanel, openMessageMore, openSheetManage } = require('./ui-journey-helpers.cjs');
 
 const { chooseRadio, openStudioPanel } = require('./ui-journey-helpers.cjs');
 
@@ -199,7 +199,7 @@ async function main() {
         const add = page.getByRole('button', { name: '참가자 추가', exact: true });
         // Reopened 2026-11-21 (시안 A): phones fold 명단 가져오기 into the ⋯ menu, so the visible controls are the menu and 참가자 추가.
         const controls = await Promise.all([tools.boundingBox(), add.boundingBox()]);
-        // 참가자 추가 is the bottom-docked primary on phones, so the pair is no longer one row; each stays touch sized and inside the viewport.
+        // 참가자 추가 is the page header's primary (V3.3 2026-12-02), so it is not a toolbar cell; each control stays touch sized and inside the viewport.
         check(`mobile roster controls stay touch sized and inside the viewport at ${width}`,
           controls.every(box => box && box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= width), controls);
         // Reopened 2026-11-20: phones keep the same count-tab row, scrolling inside its own box.
@@ -292,6 +292,7 @@ async function main() {
       const row = rowFor(first.name);
       await row.getByRole('button', { name: `${first.name} 참가자 상세`, exact: true }).click();
       const detail = page.getByRole('dialog');
+      await openSheetManage(detail);
       await detail.getByRole('combobox', { name: `${first.name} 상태 변경`, exact: true }).selectOption('CANCELLED');
       check('cancel remains explicit before write', (await bootstrap()).workspaces[f.eventId].participants.find(p => p.id === first.id).status === 'APPROVED');
       await detail.getByRole('button', { name: '돌아가기', exact: true }).click(); // the cancel confirm's dismiss label is 돌아가기

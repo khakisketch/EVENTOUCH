@@ -10,6 +10,7 @@ const axe = require('axe-core').source;
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
+const { openSheetManage } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   const out = prepareCaptureDir(process.env.EVENTOUCH_CAPTURE_ROOT);
@@ -61,7 +62,9 @@ async function main() {
           await page.getByRole('button', { name: `${name} 참가자 상세` }).first().click();
           const dialog = page.getByRole('dialog');
           await dialog.waitFor();
-          const disclosure = dialog.locator('details').filter({ has: page.getByText('동의한 안내 보기', { exact: true }) });
+          await openSheetManage(dialog);
+          // 추가 관리 (the outer disclosure) also contains the consent notice disclosure: take the innermost one.
+          const disclosure = dialog.locator('details').filter({ has: page.getByText('동의한 안내 보기', { exact: true }) }).last();
           if (label === 'known') await disclosure.locator('summary').click();
           const content = await dialog.innerText();
           if (label === 'none') assert.ok(content.includes('동의 기록이 없습니다.'));
@@ -81,7 +84,8 @@ async function main() {
           assert.deepEqual(violations, []);
           await dialog.screenshot({ path: path.join(out, `${label}-${width}.png`),
             mask: [dialog.locator('h2'), dialog.locator('[id$="-description"]'),
-              dialog.locator('p').filter({ hasText: /010/ })] });
+              dialog.locator('p').filter({ hasText: /010/ }), dialog.locator('dd').filter({ hasText: /010/ }),
+              dialog.locator('[class*="sheetName"]'), dialog.locator('[class*="sheetOrg"]')] });
           cases.push({ width, state: label, correct: true });
           await dialog.getByRole('button', { name: '닫기', exact: true }).click();
         }

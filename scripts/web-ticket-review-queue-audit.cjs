@@ -6,6 +6,7 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { openSheetManage } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -56,6 +57,7 @@ async function main() {
       await details.focus();
       await page.keyboard.press('Enter');
       await page.getByText(/최신 목록을 새로고침한 뒤 다시 확인하세요/).waitFor();
+      await openSheetManage(page);
       const reissue = page.getByRole('button', { name: '티켓 재발급', exact: true });
       assert.equal(await reissue.isDisabled(), true);
       assert.ok(await reissue.getAttribute('aria-describedby'));
@@ -67,7 +69,8 @@ async function main() {
       await row('감사 참가자 7').getByText('취소 상태 확인 필요', { exact: true }).waitFor({ timeout: 5000 });
       await page.getByRole('button', { name: '감사 참가자 7 참가자 상세' }).first().click();
       await page.getByText(/신청 상태와 취소 기록이 일치하지 않습니다/).waitFor();
-      assert.equal(await page.getByRole('button', { name: '티켓 재발급', exact: true }).isDisabled(), true);
+      await openSheetManage(page); // a role query skips a closed disclosure, so open it before asserting absence
+      assert.equal(await page.getByRole('button', { name: '티켓 재발급', exact: true }).count(), 0, 'the server refuses a conflicted ticket, so the drawer does not offer it');
       await page.getByRole('button', { name: '닫기', exact: true }).last().click();
       for (const width of [320, 390, 1280]) {
         await page.setViewportSize({ width, height: 900 });
@@ -90,6 +93,7 @@ async function main() {
       await reader.close();
     } else if (mode === 'concurrent') {
       await page.getByRole('button', { name: '감사 참가자 4 참가자 상세' }).first().click();
+      await openSheetManage(page);
       await page.getByRole('button', { name: '티켓 재발급', exact: true }).click();
       const dialog = page.getByRole('dialog', { name: '티켓 재발급' });
       const changed = await read(), originalTicket = changed.participants[3].ticket;
@@ -100,9 +104,11 @@ async function main() {
       assert.equal((await read()).participants[3].ticket, originalTicket, 'concurrent cancellation flag cannot mint a ticket');
       await dialog.getByRole('button', { name: '최신 참가자 정보 보기' }).click();
       await page.getByText(/신청 상태와 취소 기록이 일치하지 않습니다/).waitFor();
-      assert.equal(await page.getByRole('button', { name: '티켓 재발급', exact: true }).isDisabled(), true);
+      await openSheetManage(page); // same
+      assert.equal(await page.getByRole('button', { name: '티켓 재발급', exact: true }).count(), 0, 'the server refuses a conflicted ticket, so the drawer does not offer it');
     } else {
       await page.getByRole('button', { name: '감사 참가자 1 참가자 상세' }).first().click();
+      await openSheetManage(page);
       await page.getByRole('button', { name: '티켓 재발급', exact: true }).click();
       const dialog = page.getByRole('dialog', { name: '티켓 재발급' });
       let oldServer = true;

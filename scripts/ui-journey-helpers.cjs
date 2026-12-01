@@ -102,11 +102,20 @@ async function closeMessagePanel(page, which) {
 // 이 메뉴의 role="menuitem" 이다. scope 는 시트(dialog) locator. 이미 열려 있으면(aria-expanded) 다시 누르지 않는다.
 // optional 이면 트리거가 없을 때(항목이 하나도 없는 시트) 기다리지 않고 false 를 돌려준다.
 async function openSheetMoreMenu(scope, { optional = false } = {}) {
+  await openSheetManage(scope);
   const trigger = scope.getByRole('button', { name: '더 보기', exact: true });
   if (optional) { if (!(await trigger.count())) return false; } else await trigger.waitFor();
   if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
   await scope.getByRole('menu').waitFor();
   return true;
+}
+
+// 참가자 상세 드로어의 「추가 관리」 (V3.3 U4, 접힌 구역): 티켓 재발급·상태 변경·동의 기록·개인정보 삭제·더 보기가 이 안에 있다.
+// scope 는 시트(dialog) 또는 page locator. 이미 열려 있으면(처리할 일이 있어 처음부터 펼쳐진 경우 포함) 다시 누르지 않는다.
+async function openSheetManage(scope) {
+  const summary = scope.locator('summary:has-text("추가 관리")').first();
+  await summary.waitFor();
+  if (!(await summary.evaluate((element) => element.parentElement.open))) await summary.click();
 }
 
 // 더 보기 (저장한 템플릿 · 사진 · 기록 제목): idempotent open.
@@ -230,4 +239,4 @@ async function openLocationEditor(page, kind, hasText) {
   await page.getByRole('button', { name: `${kind} 편집`, exact: true }).click();
 }
 
-module.exports = { openStageFold, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };
+module.exports = { openStageFold, openSheetManage, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };
