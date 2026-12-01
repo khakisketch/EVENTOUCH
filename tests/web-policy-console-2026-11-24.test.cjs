@@ -58,8 +58,10 @@ test('registration: 참가자 문의처 saves through contact.save', () => {
   assert.match(REGISTRATION, /canWriteEvent\(capabilities, "contact\.save"\)/u);
   assert.match(REGISTRATION, /const CONTACT_MAX = 200;/u);
   assert.match(INTAKE_WRITES, /"contact\.save": "참가자 문의처 저장"/u);
-  assert.match(INTAKE_WRITES, /new Set\(\[[^\]]*"contact\.save"/u, 'an unconfirmed contact save is recoverable like the other settings commands');
-  assert.match(SETTINGS, /new Set\(\[[^\]]*"contact\.save"/u, 'and settings waits on it too');
+  const OUTCOME = read('apps/web/lib/command-outcome.ts');
+  assert.match(OUTCOME, /new Set\(\[[^\]]*"contact\.save"/u, 'an unconfirmed contact save is recoverable like the other settings commands');
+  assert.match(INTAKE_WRITES, /= SETTINGS_RECEIPT_COMMANDS/u, 'this screen waits on the shared set');
+  assert.match(SETTINGS, /= SETTINGS_RECEIPT_COMMANDS/u, 'and settings waits on it too');
   assert.match(REGISTRATION, /writes\.failure\?\.field === "participantContact"/u);
   assert.match(REGISTRATION_CSS, /\.contactRow/u);
   assert.doesNotMatch(SETTINGS, /set-contact|settings-contact/u, 'settings holds no contact input');
@@ -83,7 +85,7 @@ test('신청 양식: 기본 동의 안내 불러오기 fills the textarea from t
   assert.match(FIELDS, /기본 동의 안내 불러오기/u);
   const fill = FIELDS.slice(FIELDS.indexOf('function fillDefaultConsent()'), FIELDS.indexOf('function requestDefaultConsent()'));
   assert.match(fill, /consentTemplate\(state\.name, state\.participantContact\)/u);
-  assert.match(fill, /setConsentDraft\(consentTemplate/u);
+  assert.match(fill, /editConsent\(consentTemplate/u);
   assert.doesNotMatch(fill, /execute|consoleFetch/u, 'loading the template never sends a command');
   assert.match(FIELDS, /법무 검토 전 초안/u);
   assert.match(FIELDS, /자동으로 파기하지는 않으니/u, 'no promise of automatic deletion');

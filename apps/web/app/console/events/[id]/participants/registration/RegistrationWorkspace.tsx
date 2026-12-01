@@ -21,7 +21,7 @@ import { useEventCloseHandoff } from "../../../../use-event-close-handoff";
 import { parsePublishedRegisterFields, type PublishedField } from "../../../../../event/[slug]/register/register-data";
 import { consoleFetch } from "../../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
-import { CAPACITY_MESSAGE, intakePolicySavePayload, readBasics, type Basics, type IntakePolicy } from "../../../../../../lib/event-basics-payload";
+import { CAPACITY_MESSAGE, intakePolicySavePayload, mergePolicyDraft, policyOf, POLICY_FIELD_LABEL, readBasics, type Basics, type IntakePolicy, type PolicyField } from "../../../../../../lib/event-basics-payload";
 import { countFormChanges, formPublishLabel } from "../../../../../../lib/form-publish-label";
 import { participantContactOf, publicRecoveryContact } from "../../../../../../lib/public-recovery-contact";
 import { isRecoveryBlocked, useVerificationMode } from "../../../../../../lib/use-verification-mode";
@@ -72,6 +72,7 @@ function draftFieldsFrom(value: unknown): DraftField[] {
 }
 
 const POLICY_NO_WRITE_REASON = "접수 정책 저장은 행사 정보 변경 권한이 필요합니다. 필요하면 담당 행사 운영자에게 요청하세요.";
+const CONTACT_NO_WRITE_REASON = "참가자 문의처 저장은 행사 정보 변경 권한이 필요합니다. 접수 열기·닫기 권한과는 별개이며, 필요하면 담당 행사 운영자에게 요청하세요.";
 const INTAKE_NO_WRITE_REASON = "접수 게시·마감은 참가자 쓰기 권한이 필요합니다. 행사 정보 권한과는 별개이며, 필요하면 담당 행사 운영자에게 요청하세요.";
 const ARCHIVED_REASON = "보관된 행사는 읽기 전용입니다";
 
@@ -87,6 +88,10 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
   const [contactDraft, setContactDraft] = useState("");
   const [capacityError, setCapacityError] = useState<string | null>(null);
   const [closeAsk, setCloseAsk] = useState(false);
+  const [publishAsk, setPublishAsk] = useState(false);
+  // Policy fields the operator edited that another screen changed to something else: the choice is theirs (「내 입력으로 계속 / 최신 사용」).
+  const [policyConflict, setPolicyConflict] = useState<{ fields: PolicyField[]; latest: IntakePolicy } | null>(null);
+  const [policyNotice, setPolicyNotice] = useState<string | null>(null);
   const [loadNote, setFailureNote] = useState<string | null>(null);
   // Mirrors of the independently dirty inputs and their loaded baselines: a refresh after another write keeps what
   // the operator is still typing (a dirty form against its previous baseline).
@@ -124,6 +129,9 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
         const row = record(value);
         return row && typeof row.accountId === "string" && typeof row.eventId === "string" ? [{ accountId: row.accountId, eventId: row.eventId, write: row.write }] : [];
       }) : [];
+      if (![workspace.formVersion, workspace.publishedVersion, workspace.consentVersion].every((value) => Number.isSafeInteger(Number(value)) && value !== null && value !== undefined && value !== "") || typeof workspace.consentText !== "string") {
+        return fail("신청 및 접수를 불러오지 못했습니다.");
+      }
       const features = Array.isArray(event.features) ? event.features.filter((feature): feature is string => typeof feature === "string") : [];
       const people = (Array.isArray(workspace.participants) ? workspace.participants : []).map(record).filter((item): item is Record<string, unknown> => item !== null);
       const basics = readBasics(event, workspace);
@@ -154,8 +162,16 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
         },
       });
       // A clean form takes the fresh values; a form the operator edited keeps its edits (the baseline moved, the choices stay).
-      const policyClean = !live.policy || !previous || JSON.stringify(live.policy) === JSON.stringify(policyOf(previous.basics));
-      setPolicy(policyClean ? policyOf(basics) : live.policy);
+      // Three-way merge per field (base = what the draft was written against): an untouched field takes the latest value, so it is
+      // never reverted by the next save; a touched one keeps the draft, and a touched one another screen also changed is a conflict.
+      if (!live.policy || !previous) {
+        setPolicy(policyOf(basics));
+      } else {
+        const merge = mergePolicyDraft(policyOf(previous.basics), live.policy, policyOf(basics));
+        setPolicy(merge.merged);
+        setPolicyConflict(merge.conflicts.length ? { fields: merge.conflicts, latest: policyOf(basics) } : null);
+        setPolicyNotice(merge.changedElsewhere.length ? `다른 화면에서 ${merge.changedElsewhere.map((field) => POLICY_FIELD_LABEL[field]).join("·")}이(가) 바뀌어 최신 값을 반영했습니다.` : null);
+      }
       setContactDraft((current) => !previous || normalizeContact(current) === previous.participantContact || normalizeContact(current) === contact ? contact : current);
       return true;
     } catch {
@@ -174,15 +190,15 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
   useEffect(() => {
     loadedEventRef.current = null;
     liveRef.current = { state: { kind: "loading" }, policy: null, contact: "" };
-    setPolicy(null); setContactDraft(""); setCapacityError(null); setCloseAsk(false); setFailureNote(null);
+    setPolicy(null); setContactDraft(""); setCapacityError(null); setCloseAsk(false); setPublishAsk(false); setPolicyConflict(null); setPolicyNotice(null); setFailureNote(null);
     void load(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
 
   const policyDirty = Boolean(readyState && policy && JSON.stringify(policy) !== JSON.stringify(policyOf(readyState.basics)));
-  const contactDirty = Boolean(readyState && normalizeContact(contactDraft) !== readyState.participantContact);
+    const contactDirty = Boolean(readyState && normalizeContact(contactDraft) !== readyState.participantContact);
   useConsoleDraftGuard(
-    policyDirty || contactDirty || Boolean(writes.pending) || writes.otherReceipt,
+    policyDirty || contactDirty || Boolean(policyConflict) || Boolean(writes.pending) || writes.otherReceipt,
     writes.pending || writes.otherReceipt ? "응답을 확인하지 못한 요청이 있습니다. 페이지를 떠나기 전에 처리 결과를 확인하세요."
       : "저장하지 않은 접수 정책 변경이 있습니다. 페이지를 떠나면 사라집니다.",
   );
@@ -209,10 +225,14 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
   const publish = formPublishLabel({ stage: ready.stage, registrationOpen: ready.registrationOpen, hasChanges });
   const waiting = ready.stage === "DRAFT" && ready.registrationOpen;
   const publiclyOpen = ready.registrationOpen && (ready.stage === "READY" || ready.stage === "LIVE");
-  const policyLocked = writes.locked || archived || !canPolicy;
+  const policyLocked = writes.locked || archived || !canPolicy || Boolean(policyConflict);
   const intakeLocked = writes.locked || archived || !canIntake;
-  const capacityNumber = Number(draftPolicy.capacity) || 0;
-  const seatsLeft = capacityNumber > 0 ? Math.max(capacityNumber - ready.counts.active, 0) : null;
+  // 문의처는 settings 권한의 contact.save이므로 접수 열기·닫기 권한과 따로 잠근다.
+  const contactLocked = writes.locked || archived || !canContact;
+  // The seats left are read from the saved capacity: an unsaved box does not change what the server will accept.
+  const savedCapacity = Number(ready.basics.capacity) || 0;
+  const seatsLeft = savedCapacity > 0 ? Math.max(savedCapacity - ready.counts.active, 0) : null;
+  const needsPublishConfirm = (changes ?? 0) >= 1 || (!ready.registrationOpen && (ready.stage === "READY" || ready.stage === "LIVE"));
   const publishVariant = !ready.registrationOpen && !policyDirty && !publish.disabled ? "primary" : "secondary";
 
   function savePolicy() {
@@ -223,11 +243,18 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
     void writes.run("event.basics.save", payload, "접수 정책을 저장했습니다. 기존 신청 상태는 바뀌지 않았습니다.");
   }
   function saveContact() {
-    if (intakeLocked || !canContact || !contactDirty) return;
+    if (contactLocked || !contactDirty) return;
     const next = normalizeContact(contactDraft);
     void writes.run("contact.save", { participantContact: next }, next ? "참가자 문의처를 저장했습니다." : "참가자 문의처를 비웠습니다.");
   }
+  // 게시·접수 열기 asks first when something is published with it or when it opens a closed intake (the same as the form screen).
   function publishForm() {
+    if (intakeLocked || publish.disabled) return;
+    if (needsPublishConfirm) { setPublishAsk(true); return; }
+    confirmPublish();
+  }
+  function confirmPublish() {
+    setPublishAsk(false);
     if (intakeLocked || publish.disabled) return;
     // Omitted consent text leaves the stored notice as it is; the form screen owns its editing.
     void writes.run("form.publish",
@@ -297,6 +324,12 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
           {ready.registrationOpen ? <ProductButton type="button" variant="secondary" disabled={intakeLocked} title={archived ? ARCHIVED_REASON : !canIntake ? INTAKE_NO_WRITE_REASON : undefined} onClick={() => setCloseAsk(true)}>접수 닫기</ProductButton> : null}
           <ProductButton type="button" variant={publishVariant} disabled={intakeLocked || publish.disabled} title={archived ? ARCHIVED_REASON : !canIntake ? INTAKE_NO_WRITE_REASON : publish.reason ?? undefined} onClick={publishForm}>{writes.busy ? "처리 중입니다" : publish.label}</ProductButton>
         </div>
+        {publishAsk ? <ConsoleConfirm
+          summary={ready.registrationOpen || ready.stage === "DRAFT"
+            ? `저장된 신청 양식을 참가자 신청서에 게시할까요?${changeLine ? ` ${changeLine}.` : ""} 게시하면 새 신청부터 바로 적용됩니다.`
+            : `저장된 신청 양식을 게시하고 참가 접수를 열까요?${changeLine ? ` ${changeLine}.` : ""} 접수가 열리면 참가자가 바로 신청할 수 있습니다.`}
+          confirmLabel={publish.label} busy={writes.busy} onConfirm={confirmPublish} onCancel={() => setPublishAsk(false)}
+        /> : null}
         {closeAsk ? <ConsoleConfirm
           summary="접수를 닫으면 새 신청을 받지 않습니다. 이미 접수된 참가자와 티켓은 유지됩니다. 접수를 닫을까요?"
           confirmLabel="접수 닫기"
@@ -307,6 +340,24 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
 
       <div className={styles.layout}>
         <div className={styles.main}>
+          {policyNotice ? <p className={styles.help} role="status">{policyNotice}</p> : null}
+          {policyConflict ? <section className={styles.recovery} aria-labelledby="policy-conflict-heading">
+            <h2 id="policy-conflict-heading" tabIndex={-1} className={styles.title}>다른 화면에서도 바뀐 접수 정책이 있습니다</h2>
+            <p>아래 항목은 내가 바꾼 값과 다른 화면에서 저장된 값이 다릅니다. 선택만으로 저장되지는 않습니다.</p>
+            <table className={styles.compare}>
+              <caption className="sr-only">최신 접수 정책과 내 입력 비교</caption>
+              <thead><tr><th scope="col">항목</th><th scope="col">최신</th><th scope="col">내 입력</th></tr></thead>
+              <tbody>{policyConflict.fields.map((field) => <tr key={field}>
+                <th scope="row">{POLICY_FIELD_LABEL[field]}</th>
+                <td>{policyValueText(field, policyConflict.latest[field])}</td>
+                <td>{policyValueText(field, draftPolicy[field])}</td>
+              </tr>)}</tbody>
+            </table>
+            <div className={styles.recoveryActions}>
+              <ProductButton type="button" variant="ghost" disabled={writes.locked} onClick={() => setPolicyConflict(null)}>내 입력으로 계속</ProductButton>
+              <ProductButton type="button" variant="ghost" disabled={writes.locked} onClick={() => { setPolicy({ ...draftPolicy, ...Object.fromEntries(policyConflict.fields.map((field) => [field, policyConflict.latest[field]])) } as IntakePolicy); setPolicyConflict(null); }}>최신 사용</ProductButton>
+            </div>
+          </section> : null}
           <fieldset className={styles.choiceGroup} disabled={policyLocked}>
             <legend>참가 확정 방식</legend>
             <p className={styles.help}>행사에 맞는 신청 처리 방식을 선택하세요.</p>
@@ -377,16 +428,16 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
               <label className="sr-only" htmlFor="registration-contact">참가자 문의처</label>
               <input id="registration-contact" type="text" maxLength={CONTACT_MAX} value={contactDraft}
                 placeholder="예: 운영 사무국 02-123-4567 · help@example.com"
-                aria-describedby="registration-contact-help" disabled={!canContact || archived || writes.locked}
+                aria-describedby="registration-contact-help" disabled={contactLocked}
                 aria-invalid={writes.failure?.field === "participantContact" || undefined}
                 onChange={(event) => setContactDraft(event.target.value)}
                 onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); saveContact(); } }} />
-              <ProductButton type="button" variant="ghost" disabled={writes.locked || archived || !canContact || !contactDirty}
-                title={archived ? ARCHIVED_REASON : !canContact ? POLICY_NO_WRITE_REASON : undefined} onClick={saveContact}>문의처 저장</ProductButton>
+              <ProductButton type="button" variant="ghost" disabled={contactLocked || !contactDirty}
+                title={archived ? ARCHIVED_REASON : !canContact ? CONTACT_NO_WRITE_REASON : undefined} onClick={saveContact}>문의처 저장</ProductButton>
               {contactDirty ? <StatusPill tone="wait" size="sm" dot>저장 안 됨</StatusPill> : null}
             </div>
             <p className={styles.help} id="registration-contact-help">티켓을 잃은 참가자와 신청 중 문제가 생긴 참가자에게 보여 줍니다. 전화번호나 이메일을 한 줄로 적으세요. (최대 {CONTACT_MAX}자)</p>
-            {!canContact ? <p className={styles.help} role="note">{POLICY_NO_WRITE_REASON}</p> : null}
+            {!canContact ? <p className={styles.help} role="note">{CONTACT_NO_WRITE_REASON}</p> : null}
             {!ready.participantContact && ready.recoveryContact ? <p className={styles.help} role="note">문의처가 비어 있어 장소 안내의 연락처({ready.recoveryContact})를 대신 보여 줍니다.</p> : null}
             {!ready.participantContact && !ready.recoveryContact ? <ConsoleFeedback kind="warning">
               {isRecoveryBlocked(verificationMode)
@@ -404,8 +455,8 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
             <h2 id="registration-form-title" className={styles.title}>참가 신청 페이지</h2>
             <StatusPill tone={publiclyOpen ? "ok" : "neutral"} dot>{publiclyOpen ? "접수 중" : waiting ? "접수 대기" : "접수 닫힘"}</StatusPill>
           </div>
-          <p className={styles.help}>게시된 신청 양식 · 버전 {ready.publishedVersion}</p>
-          {ready.publishedFields?.length ? <ul className={styles.fieldList}>
+          <p className={styles.help}>{ready.publishedVersion > 0 ? `게시된 신청 양식 · 버전 ${ready.publishedVersion}` : "아직 게시된 신청 양식이 없습니다"}</p>
+          {ready.publishedVersion === 0 ? <p className={styles.help}>신청 양식에서 항목을 확인하고 게시하면 참가자에게 보입니다.</p> : ready.publishedFields?.length ? <ul className={styles.fieldList}>
             {ready.publishedFields.map((field) => <li key={field.id}>{field.label}<span>{field.required ? "필수" : "선택"}</span></li>)}
           </ul> : <p className={styles.help}>{ready.publishedFields ? "게시된 신청 항목이 없습니다. 신청 양식에서 추가하고 게시하세요." : "게시된 항목을 확인하지 못했습니다. 신청 양식에서 최신 게시본을 확인하세요."}</p>}
           <div className={styles.sideLinks}>
@@ -419,6 +470,8 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
   );
 }
 
-function policyOf(basics: Basics): IntakePolicy {
-  return { capacity: basics.capacity, approvalRequired: basics.approvalRequired, allowReentry: basics.allowReentry, verificationRequired: basics.verificationRequired };
+function policyValueText(field: PolicyField, value: string | boolean): string {
+  if (field === "capacity") return value === "0" || value === "" ? "제한 없음" : `${value}명`;
+  if (field === "approvalRequired") return value ? "운영자 승인" : "자동 확정";
+  return value ? "켜짐" : "꺼짐";
 }

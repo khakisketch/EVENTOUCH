@@ -13,10 +13,14 @@ export type FormPublishInput = {
 export type FormPublishLabel = { label: string; disabled: boolean; reason: string | null };
 
 export const ENDED_PUBLISH_REASON = "종료된 행사에서는 양식을 게시할 수 없습니다. 접수를 닫은 뒤 보관하세요.";
+export const ARCHIVED_PUBLISH_REASON = "보관된 행사는 읽기 전용입니다.";
+export const UNKNOWN_STAGE_PUBLISH_REASON = "행사 단계를 확인할 수 없어 양식을 게시할 수 없습니다.";
 
 export function formPublishLabel({ stage, registrationOpen, hasChanges }: FormPublishInput): FormPublishLabel {
   const current = stage.toUpperCase();
   if (current === "ENDED") return { label: "양식 게시", disabled: true, reason: ENDED_PUBLISH_REASON };
+  if (current === "ARCHIVED") return { label: "양식 게시", disabled: true, reason: ARCHIVED_PUBLISH_REASON };
+  if (!["DRAFT", "READY", "LIVE"].includes(current)) return { label: "양식 게시", disabled: true, reason: UNKNOWN_STAGE_PUBLISH_REASON };
   if (current === "DRAFT") {
     // 기획 단계의 게시는 접수 대기다(운영 준비로 바뀌면 열린다).
     const label = registrationOpen && hasChanges ? "변경 게시" : "양식 게시";

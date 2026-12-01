@@ -286,6 +286,17 @@ async function main() {
     await pubClosed.close();
 
     // ---- 4. Publish while still DRAFT: open-DRAFT variant + mouse link ----
+    // V3.3: the organizer's consent notice is written on 행사 페이지 › 신청 양식; publishing there publishes the form with it. 신청 및 접수 then
+    // publishes the same form again (nothing changed) and shows the open-DRAFT variant.
+    await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/form`);
+    await login.locator('#form-consent').waitFor({ timeout: 15000 });
+    await login.locator('#form-consent').fill('완주 여정 동의 안내 초안');
+    await login.getByRole('button', { name: '양식 게시', exact: true }).click();
+    await login.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '양식 게시', exact: true }).click();
+    await login.getByText('양식을 게시했습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
+    check('consent notice published through the 신청 양식 UI', (await snapshot()).consentText === '완주 여정 동의 안내 초안');
+    await login.goto(registrationUrl);
+    await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
     await login.getByRole('button', { name: '양식 게시', exact: true }).click();
     await login.getByText('양식을 게시했습니다. 진행 단계에서 운영 준비 단계로 전환하면 접수가 열립니다.').first().waitFor({ timeout: 15000 });
     check('DRAFT publish success names the remaining stage step', true);

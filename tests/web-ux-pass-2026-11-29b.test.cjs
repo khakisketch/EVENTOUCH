@@ -119,9 +119,10 @@ test("12호: 양식 게시 on the 신청 항목 screen is the one orange only wh
   assert.match(work, /variant="primary" disabled=\{writeLocked \|\| publishInfo\.disabled\} title=\{publishInfo\.reason \?\? undefined\} onClick=\{\(\) => setPublishAsk\(true\)\}/u);
   assert.match(work, /\{showPublish \? \(publishAsk \? <ConsoleConfirm/u, "the confirm replaces the button, so there is never a second orange");
   // The same command and the same reviewed versions as 신청 및 접수; the consent text is sent only when it was edited here.
-  assert.match(work, /command: "form\.publish", commandId: commandId\(\), payload: \{\s*\.\.\.\(consent\.trim\(\) && consentDirty \? \{ consentText: consent \} : \{\}\),\s*expectedFormVersion: state\.formVersion, expectedConsentVersion: state\.sheet\.consentVersion, expectedConsentText: state\.sheet\.consentText \}/u);
+  assert.match(work, /command: "form\.publish", commandId: commandId\(\), payload: \{\s*\.\.\.\(consent\.trim\(\) && consentDirty \? \{ consentText: consent \} : \{\}\),\s*expectedFormVersion: state\.formVersion, expectedConsentVersion: base\.version, expectedConsentText: base\.text \}/u);
   assert.match(work, /빈 동의 안내는 저장되지 않습니다/u, "an emptied notice is refused: the server would keep the old text");
-  assert.match(work, /\["expectedFormVersion", "expectedConsentVersion", "expectedConsentText"\]\.includes\(str\(body\?\.field\)\)/u, "a changed form or notice keeps the input and asks to re-read");
+  assert.match(work, /classifyRejection\(\{ command: attempt\.command, status: response\.status, ok: false, data: body, retry: uncertainBefore \}\)/u, "a changed form or notice (also on a retry) keeps the input and asks to re-read, by the shared rules");
+  assert.match(work, /outcome\.kind === "form-conflict"/u);
   assert.match(work, /!\(attempt\.command === "form\.publish" \? state\.canPublish : state\.canWrite\)/u, "publishing needs form.publish, saving needs field.save");
   assert.match(work, /"form\.publish": "양식 게시"/u, "an unconfirmed publish goes through the same recovery panel");
   assert.match(work, /attempt\.command === "form\.publish" \? confirmsSettingsCommand\(attempt\.command, attempt\.eventId, attempt\.payload, body\) : confirmsFieldCommand/u, "the answer to a publish is proved by the same check as 참가 접수, not the field one");

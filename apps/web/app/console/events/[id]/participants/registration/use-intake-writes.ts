@@ -12,16 +12,14 @@ import { useEffect, useRef, useState } from "react";
 import { consoleFetch } from "../../../../../../lib/console-api";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsSettingsCommand, isOrganizationContextBlock } from "../../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../../lib/operator-receipts";
+import { classifyRejection, SETTINGS_RECEIPT_COMMANDS, UNSUPPORTED_BASICS_SERVER_MESSAGE } from "../../../../../../lib/command-outcome";
 import { useEventReceipts } from "../../../../../../lib/use-event-receipts";
 import { useOperatorContextSnapshot } from "../../../../../../lib/use-operator-context";
 
 export type IntakeCommand = "event.basics.save" | "form.publish" | "form.close" | "contact.save";
 
-/** Every command whose unsettled receipt makes this screen wait (the same set 행사 설정 waits on). */
-export const INTAKE_RECEIPT_COMMANDS: ReadonlySet<string> = new Set([
-  "event.update", "event.basics.save", "event.features", "form.publish", "form.close", "event.stage", "contact.save",
-  "field.save", "field.move", "field.delete",
-]);
+/** Every command whose unsettled receipt makes this screen wait (the one set 행사 설정 and 신청 양식 wait on too). */
+export const INTAKE_RECEIPT_COMMANDS: ReadonlySet<string> = SETTINGS_RECEIPT_COMMANDS;
 
 export const INTAKE_COMMAND_LABEL: Record<IntakeCommand, string> = {
   "event.basics.save": "접수 정책 저장", "form.publish": "양식 게시", "form.close": "접수 닫기", "contact.save": "참가자 문의처 저장",
@@ -52,13 +50,6 @@ function stableStringify(value: unknown): string {
   const source = value as Record<string, unknown>;
   return `{${Object.keys(source).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(source[key])}`).join(",")}}`;
 }
-
-// Timeouts, temporary limits, 5xx and an unreadable body leave the outcome unknown; other 4xx answers are final.
-function isAmbiguousFailure(status: number, body: unknown): boolean {
-  return [408, 425, 429].includes(status) || status >= 500 || body === null;
-}
-
-const FORM_CONFLICT_FIELDS = ["expectedFormVersion", "expectedConsentVersion", "expectedConsentText"];
 
 export function useIntakeWrites({ eventId, canWrite, archived, reload }: {
   eventId: string;
@@ -163,19 +154,18 @@ export function useIntakeWrites({ eventId, canWrite, archived, reload }: {
       const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       if (activeEventRef.current !== attempt.eventId) return false;
       if (!res.ok || data === null) {
-        // These guards run inside the locked command, after receipt replay: even a retry following a lost
-        // response is a definitive rejection, a generic 409 is not.
-        if (attempt.command === "form.publish" && res.status === 409 && FORM_CONFLICT_FIELDS.includes(String(data?.field))) {
+        // The shared rules (lib/command-outcome): a version conflict is final even on a retry, a generic 4xx is final only on
+        // the first send, everything else leaves the outcome unknown.
+        const outcome = classifyRejection({ command: attempt.command, status: res.status, ok: res.ok, data, retry });
+        if (outcome.kind === "form-conflict" || outcome.kind === "basics-conflict") {
           settleDefinitively(attempt);
-          setConflict("form");
-          void latest.current.reload();
-        } else if (attempt.command === "event.basics.save" && res.status === 409 && data?.code === "EVENT_BASICS_CHANGED") {
-          settleDefinitively(attempt);
-          setConflict("basics");
-          void latest.current.reload();
-        } else if (!retry && !res.ok && !isAmbiguousFailure(res.status, data)) {
+          setConflict(outcome.kind === "form-conflict" ? "form" : "basics");
+          // Writes stay locked while the latest values are read again, so nothing is sent against a stale baseline.
+          setRefreshing(true);
+          void latest.current.reload().finally(() => { if (activeEventRef.current === attempt.eventId) setRefreshing(false); });
+        } else if (outcome.kind === "definitive") {
           commandIds.current.delete(attempt.fingerprint);
-          setFailure({ message: typeof data?.error === "string" ? data.error : "처리하지 못했습니다.", field: typeof data?.field === "string" ? data.field : undefined });
+          setFailure({ message: outcome.unsupportedServer ? UNSUPPORTED_BASICS_SERVER_MESSAGE : typeof data?.error === "string" ? data.error : "처리하지 못했습니다.", field: typeof data?.field === "string" ? data.field : undefined });
         } else {
           unconfirmed();
         }

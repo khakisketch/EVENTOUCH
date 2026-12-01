@@ -105,7 +105,9 @@ const axeSource = require('axe-core').source;
       allowReentry: otherWorkspace.allowReentry !== false, verificationRequired: true,
     });
     assert.equal(changed.status, 200);
-    await page.getByLabel('퀴즈', { exact: true }).check();
+    // The feature row's label covers the whole row (one big tap target): an operator clicks the label, which toggles the checkbox.
+    await page.locator('label[for="feature-quiz"]').click();
+    assert.equal(await page.getByLabel('퀴즈', { exact: true }).isChecked(), true);
     await page.getByRole('button', { name: '사용 기능 저장' }).click();
     await page.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
     await openSettingsBasics(page);
@@ -203,6 +205,105 @@ const axeSource = require('axe-core').source;
     assert.equal(await page.locator('#form-consent').inputValue(), '합성 운영자 B의 안내');
     assert.equal((await workspace()).consentText, '합성 운영자 B의 안내');
 
+
+    // ---- Restored recovery steps (MEDIUM-3), now on 행사 페이지 › 신청 양식 ----
+    const publishName = /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/;
+    const publishConfirmed = async () => {
+      await publishFromForm().click();
+      await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: publishName }).click();
+    };
+    const raceConsent = async (text) => {
+      const latest = await workspace();
+      const result = await command('form.publish', { consentText: text, expectedFormVersion: latest.formVersion });
+      assert.equal(result.status, 200, JSON.stringify(result.json));
+    };
+
+    phase = 'form: late response keeps the draft and the write lock';
+    await page.locator('#form-consent').fill('합성 늦은 응답 A');
+    await raceConsent('합성 늦은 응답 B');
+    tamper = 'delayed';
+    const lateResponse = page.waitForResponse((r) => r.url().endsWith('/commands') && r.request().postDataJSON()?.command === 'form.publish');
+    await publishConfirmed();
+    assert.equal((await lateResponse).status(), 409);
+    await page.getByRole('heading', { name: '신청 항목이 변경됐습니다' }).waitFor();
+    assert.equal(await page.locator('#form-consent').inputValue(), '합성 늦은 응답 A', 'the draft survives while the latest is still being read');
+    assert.equal(await publishFromForm().isDisabled(), true, 'no write while the re-read is pending');
+    releaseDelayed();
+    await page.getByText('합성 늦은 응답 B', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '최신 안내 사용' }).click();
+
+    for (const mode of ['failure', 'partial-intake']) {
+      phase = `form: ${mode} re-read keeps the draft and never shows stale text as the latest`;
+      await page.locator('#form-consent').fill(`합성 ${mode} A`);
+      await raceConsent(`합성 ${mode} B`);
+      tamper = mode;
+      await publishConfirmed();
+      await page.getByRole('heading', { name: '신청 항목이 변경됐습니다' }).waitFor();
+      await page.getByText('최신 동의 안내를 불러오지 못했습니다', { exact: false }).waitFor();
+      assert.equal(await page.getByText('최신 동의 안내', { exact: true }).count(), 0, 'no comparison from an unread latest');
+      assert.equal(await page.locator('#form-consent').inputValue(), `합성 ${mode} A`);
+      assert.equal(await publishFromForm().count() === 0 || await publishFromForm().isDisabled(), true, 'writes stay locked until the latest is read');
+      await page.getByRole('button', { name: '새로고침', exact: true }).click();
+      await page.getByText(`합성 ${mode} B`, { exact: true }).waitFor();
+      const beforeKeep = posts.length;
+      await page.getByRole('button', { name: '최신 안내 사용' }).click();
+      assert.equal(posts.length, beforeKeep, 'a choice never writes');
+      assert.equal(await page.locator('#form-consent').inputValue(), `합성 ${mode} B`);
+    }
+
+    phase = 'form: unconfirmed receipt versus confirmed conflict';
+    const recovery = page.getByRole('region', { name: '신청 항목 처리 확인 필요' });
+    await page.locator('#form-consent').fill('합성 미확정 A');
+    commandFault = 'abort';
+    await publishConfirmed();
+    await recovery.waitFor();
+    let pendingGuard = '';
+    page.once('dialog', async (dialog) => { pendingGuard = dialog.message(); await dialog.dismiss(); });
+    await page.getByRole('link', { name: '안내 내용', exact: true }).click();
+    assert.match(pendingGuard, /처리 결과가 확인되지 않았습니다/);
+    await raceConsent('합성 미확정 B');
+    commandFault = 'deny';
+    await recovery.getByRole('button', { name: '같은 요청 다시 시도' }).click();
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === '같은 요청 다시 시도' && !button.disabled));
+    assert.equal(await recovery.isVisible(), true, 'a later generic denial cannot settle an uncertain receipt');
+    commandFault = 'generic-conflict';
+    await recovery.getByRole('button', { name: '같은 요청 다시 시도' }).click();
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === '같은 요청 다시 시도' && !button.disabled));
+    assert.equal(await recovery.isVisible(), true, 'a generic conflict cannot settle an uncertain receipt');
+    await recovery.getByRole('button', { name: '같은 요청 다시 시도' }).click();
+    await recovery.waitFor({ state: 'hidden' });
+    await page.getByRole('heading', { name: '신청 항목이 변경됐습니다' }).waitFor();
+    assert.equal(await page.locator('#form-consent').inputValue(), '합성 미확정 A', 'the confirmed conflict keeps the typed notice');
+    await page.getByText('합성 미확정 B', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '내 입력으로 계속' }).click();
+    commandFault = 'commit-loss';
+    await publishConfirmed();
+    await recovery.waitFor();
+    const committed = await workspace();
+    assert.equal(committed.consentText, '합성 미확정 A');
+    await raceConsent('합성 나중 B');
+    await recovery.getByRole('button', { name: '같은 요청 다시 시도' }).click();
+    await recovery.waitFor({ state: 'hidden' });
+    assert.equal(await page.getByRole('heading', { name: '신청 항목이 변경됐습니다' }).count(), 0, 'a committed request replays its receipt, it is not a conflict');
+    assert.equal((await workspace()).consentText, '합성 나중 B', 'the replay did not re-apply the old notice');
+
+    phase = 'saving another section keeps the draft';
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('#form-consent').fill('합성 다른 구역 저장 중인 안내');
+    await page.getByRole('button', { name: '항목 추가' }).click();
+    await page.getByLabel('항목 이름').fill('합성 구역 항목');
+    await page.getByRole('button', { name: '항목 저장' }).click();
+    await page.getByRole('button', { name: '합성 구역 항목 수정' }).waitFor();
+    assert.equal(await page.locator('#form-consent').inputValue(), '합성 다른 구역 저장 중인 안내', 'a field save keeps the unsaved consent notice');
+    await page.goto(registrationUrl);
+    await page.locator('#registration-capacity').waitFor({ state: 'visible' });
+    await page.locator('#registration-capacity').fill('55');
+    await page.locator('#registration-contact').fill('02-000-0000');
+    await page.getByRole('button', { name: '문의처 저장', exact: true }).click();
+    await page.getByText('참가자 문의처를 저장했습니다.', { exact: false }).first().waitFor();
+    assert.equal(await page.locator('#registration-capacity').inputValue(), '55', 'saving the 문의처 keeps the unsaved policy draft');
+    assert.equal((await event()).capacity === 55, false, 'and did not save it');
+
     phase = 'clean consent still requires review of changed fields';
     const fresh = await context.newPage();
     await fresh.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants/registration`);
@@ -220,7 +321,7 @@ const axeSource = require('axe-core').source;
     await fresh.close();
     fs.writeFileSync(path.join(output, 'verification.json'), JSON.stringify({ basicsConflictWithPartialRead: true, basicsBaselineAfterOtherSave: true,
       registrationPolicyConflictKeepsDraft: true, policyNotOverwrittenFromSettings: true, formConsentConflictKeepsDraft: true,
-      explicitChoicesDoNotWrite: true, changedDraftRefusedOnOpen: true, responsiveAndAxe: [320, 390, 1280] }, null, 2), { mode: 0o600 });
+      explicitChoicesDoNotWrite: true, changedDraftRefusedOnOpen: true, lateFailurePartialRereads: true, unconfirmedVersusConfirmedConflict: true, committedReceiptReplay: true, otherSectionSaveKeepsDraft: true, responsiveAndAxe: [320, 390, 1280] }, null, 2), { mode: 0o600 });
     console.log(`settings conflict audit passed: ${output}`);
   } catch (error) {
     console.error(`settings conflict audit failed at ${phase}`);

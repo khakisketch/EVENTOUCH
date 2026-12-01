@@ -90,15 +90,17 @@ async function main() {
     stage = 'nested title and unsaved draft';
     const fields = await newPage();
     let accept = false; fields.on('dialog', dialog => accept ? dialog.accept() : dialog.dismiss());
+    // V3.3 (2026-12-02): 신청 항목 is the 행사 페이지 › 신청 양식 tab (/form); the old address redirects. The h1 is the bundle title.
     await fields.goto(`${f.baseUrl}/console/events/${f.eventId}/settings/fields`);
-    await fields.getByRole('heading', { name: '신청 항목', exact: true, level: 1 }).waitFor();
+    await fields.getByRole('heading', { name: '행사 페이지', exact: true, level: 1 }).waitFor();
+    assert.match(fields.url(), /\/form$/, 'the old fields address redirects to the form tab');
     await fields.getByRole('heading', { name: '항목 관리', exact: true }).waitFor();
     await fields.getByRole('button', { name: '항목 추가', exact: true }).click();
     await fields.locator('#field-label').fill('보존할 합성 항목');
-    // The entered screen's one back link is 「‹ 행사 설정」 since the 2026-12-01 header rule (C-series, kept by V3.3).
-    await fields.getByRole('link', { name: '행사 설정', exact: true }).click();
+    // The draft guard asks before the unsaved field is left through a bundle tab; dismissing keeps the input and the screen.
+    await fields.getByRole('link', { name: '안내 내용', exact: true }).click();
     assert.equal(await fields.locator('#field-label').inputValue(), '보존할 합성 항목');
-    assert.match(fields.url(), /settings\/fields$/);
+    assert.match(fields.url(), /\/form$/);
     accept = true;
     stage = 'Q&A lock and reply';
     const programs = await newPage();
@@ -182,8 +184,8 @@ async function main() {
     assert.match(await desktopPage.locator('#message-draft-preview').innerText(), /감사 참가자 1님/);
     assert.equal(await desktopPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await desktopPage.screenshot({ path: path.join(out, 'message-example-1440.png') });
-    await desktopPage.goto(`${f.baseUrl}/console/events/${f.eventId}/settings/fields`);
-    await desktopPage.getByRole('heading', { name: '신청 항목', exact: true, level: 1 }).waitFor();
+    await desktopPage.goto(`${f.baseUrl}/console/events/${f.eventId}/form`);
+    await desktopPage.getByRole('heading', { name: '행사 페이지', exact: true, level: 1 }).waitFor();
     assert.equal(await desktopPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await desktopPage.screenshot({ path: path.join(out, 'fields-1440.png') });
     const desktopHome = await desktop.newPage();

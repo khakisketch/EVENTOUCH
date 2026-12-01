@@ -260,13 +260,15 @@ async function main() {
       dialogs.push(dialog.message());
       if (answer === 'accept') await dialog.accept(); else await dialog.dismiss();
     });
-    const settingsPath = `/console/events/${fixture.eventId}/settings`;
+    // V3.3: 행사 설정's main has no inline editable field any more (basics edit in a drawer); 신청 및 접수 has one (the capacity), whose
+    // unsaved value the shell's leave guard must protect the same way.
+    const settingsPath = `/console/events/${fixture.eventId}/participants/registration`;
     await page.goto(`${fixture.baseUrl}${settingsPath}`, { waitUntil: 'networkidle' });
-    const field = page.locator('main input:not([type=checkbox]):not([type=radio]):not([type=hidden]):visible, main textarea:visible').first();
-    await field.waitFor({ timeout: 15000 });
+    const field = page.locator('#registration-capacity');
+    await field.waitFor({ state: 'visible', timeout: 15000 });
     await field.click();
     await field.press('End');
-    await field.type(' 임시');
+    await field.type('7');
     await trigger(page).click();
     await page.getByRole('navigation', panelName).getByRole('link', { name: /두 번째 시연 포럼/ }).click();
     await page.waitForTimeout(1500);
@@ -276,8 +278,8 @@ async function main() {
     const panelNow = page.getByRole('navigation', panelName);
     if (!(await panelNow.isVisible())) await trigger(page).click();
     await panelNow.getByRole('link', { name: /두 번째 시연 포럼/ }).click();
-    await page.waitForURL(new RegExp(`/console/events/${otherId}/settings`), { timeout: 15000 }).catch(() => {});
-    check('unsaved draft: confirming opens the chosen event', page.url().includes(`/console/events/${otherId}/settings`));
+    await page.waitForURL(new RegExp(`/console/events/${otherId}/participants/registration`), { timeout: 15000 }).catch(() => {});
+    check('unsaved draft: confirming opens the chosen event', page.url().includes(`/console/events/${otherId}/participants/registration`));
     await context.close();
   } finally {
     if (browser) await browser.close();

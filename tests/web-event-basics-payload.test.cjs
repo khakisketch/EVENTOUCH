@@ -5,8 +5,9 @@
 // Pure functions: node loads the .ts modules directly.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readBasics, capacityToSave, basicsPayload, basicsSavePayload, intakePolicySavePayload, CAPACITY_MESSAGE } = require('../apps/web/lib/event-basics-payload.ts');
-const { formPublishLabel, countFormChanges, ENDED_PUBLISH_REASON } = require('../apps/web/lib/form-publish-label.ts');
+const { readBasics, capacityToSave, basicsPayload, basicsSavePayload, intakePolicySavePayload, CAPACITY_MESSAGE, policyFromSaved, policyOf, mergePolicyDraft } = require('../apps/web/lib/event-basics-payload.ts');
+const { classifyRejection, isAmbiguousFailure, SETTINGS_RECEIPT_COMMANDS } = require('../apps/web/lib/command-outcome.ts');
+const { formPublishLabel, countFormChanges, ENDED_PUBLISH_REASON, ARCHIVED_PUBLISH_REASON, UNKNOWN_STAGE_PUBLISH_REASON } = require('../apps/web/lib/form-publish-label.ts');
 
 const event = { id: 'e1', name: '합성 행사', slug: 'synthetic-event', clientId: 'client-1', date: '2027-01-16', start: '10:00', end: '17:30', capacity: 200, format: 'hybrid', stage: 'READY' };
 const workspace = { price: 5000, approvalRequired: false, allowReentry: true, verificationRequired: true };
@@ -94,4 +95,58 @@ test('countFormChanges: added, removed, edited and reordered fields against the 
   assert.equal(countFormChanges([f('name', '이름'), f('phone'), f('meal'), f('company')], published), 2, 'one edited + one added, the shared order is unchanged');
   assert.equal(countFormChanges(published, null), null, 'unknown published form');
   assert.equal(countFormChanges([f('a', 'a', { options: ['x'] })], [f('a', 'a', { options: ['y'] })]), 1, 'options count');
+});
+
+test('policyFromSaved (the real code 행사 설정 sends): the policy always comes from the saved baseline', () => {
+  const saved = readBasics(event, workspace);
+  const stale = { ...saved, name: '바뀐 이름', capacity: '999', approvalRequired: true, allowReentry: false, verificationRequired: false };
+  const sent = policyFromSaved(stale, saved);
+  assert.equal(sent.name, '바뀐 이름', 'the basics the screen edits are kept');
+  assert.deepEqual(policyOf(sent), policyOf(saved), 'never an older draft copy of the policy');
+});
+
+test('mergePolicyDraft: untouched fields take the latest, touched ones keep the draft, a touched+changed field is a conflict', () => {
+  const base = { capacity: '200', approvalRequired: false, allowReentry: true, verificationRequired: false };
+  // Another screen turned 연락처 인증 on; the operator only edited the capacity: 인증 must stay on.
+  const merged = mergePolicyDraft(base, { ...base, capacity: '120' }, { ...base, verificationRequired: true });
+  assert.deepEqual(merged.merged, { capacity: '120', approvalRequired: false, allowReentry: true, verificationRequired: true });
+  assert.deepEqual(merged.conflicts, []);
+  assert.deepEqual(merged.changedElsewhere, ['verificationRequired'], 'the notice names the field another screen changed');
+  // Both changed the same field to different values: the operator chooses.
+  const clash = mergePolicyDraft(base, { ...base, capacity: '120' }, { ...base, capacity: '300', allowReentry: false });
+  assert.deepEqual(clash.conflicts, ['capacity']);
+  assert.equal(clash.merged.capacity, '120', 'the draft is kept until the choice');
+  assert.equal(clash.merged.allowReentry, false);
+  assert.deepEqual(clash.changedElsewhere, ['capacity', 'allowReentry']);
+  // Both changed it to the same value: nothing to decide. After the operator's own save nothing is reported.
+  assert.deepEqual(mergePolicyDraft(base, { ...base, capacity: '300' }, { ...base, capacity: '300' }), { merged: { ...base, capacity: '300' }, conflicts: [], changedElsewhere: [] });
+  const none = mergePolicyDraft(base, base, base);
+  assert.deepEqual(none, { merged: base, conflicts: [], changedElsewhere: [] });
+});
+
+test('classifyRejection: one reading of a failed write for all three screens', () => {
+  const k = (o) => classifyRejection({ ok: false, retry: false, data: {}, ...o }).kind;
+  // A confirmed version conflict is final even on a retry of a lost response; a generic 409 is not.
+  assert.equal(k({ command: 'form.publish', status: 409, data: { field: 'expectedConsentText' }, retry: true }), 'form-conflict');
+  assert.equal(k({ command: 'field.save', status: 409, data: { field: 'expectedFormVersion' }, retry: true }), 'form-conflict');
+  assert.equal(k({ command: 'form.publish', status: 409, data: { error: 'x' }, retry: true }), 'unconfirmed');
+  assert.equal(k({ command: 'event.basics.save', status: 409, data: { code: 'EVENT_BASICS_CHANGED' }, retry: true }), 'basics-conflict');
+  assert.equal(k({ command: 'event.features', status: 409, data: { code: 'EVENT_FEATURES_CHANGED' } }), 'features-conflict');
+  // First send: a definitive 4xx drops the id; a retry's generic 4xx stays unconfirmed; lost responses never settle.
+  assert.equal(k({ command: 'contact.save', status: 400, data: { error: 'x' } }), 'definitive');
+  assert.equal(k({ command: 'contact.save', status: 403, data: { error: 'x' }, retry: true }), 'unconfirmed');
+  for (const status of [408, 425, 429, 500, 502, 503]) assert.equal(k({ command: 'form.close', status }), 'unconfirmed', String(status));
+  assert.equal(k({ command: 'form.close', status: 400, data: null }), 'unconfirmed', 'an unreadable body is ambiguous');
+  assert.equal(classifyRejection({ command: 'event.basics.save', status: 400, ok: false, retry: false, data: { field: 'command' } }).unsupportedServer, true);
+  assert.equal(isAmbiguousFailure(200, null), true);
+  assert.ok(['event.basics.save', 'form.publish', 'form.close', 'contact.save', 'field.save', 'event.features', 'event.stage', 'event.update', 'field.move', 'field.delete'].every((c) => SETTINGS_RECEIPT_COMMANDS.has(c)));
+});
+
+test('form publish label: archived and an unknown stage are disabled with a reason', () => {
+  const archived = formPublishLabel({ stage: 'ARCHIVED', registrationOpen: false, hasChanges: true });
+  assert.deepEqual([archived.disabled, archived.reason], [true, ARCHIVED_PUBLISH_REASON]);
+  for (const stage of ['', 'PLANNING', 'unknown']) {
+    const unknown = formPublishLabel({ stage, registrationOpen: true, hasChanges: false });
+    assert.deepEqual([unknown.disabled, unknown.reason], [true, UNKNOWN_STAGE_PUBLISH_REASON], stage);
+  }
 });

@@ -68,3 +68,5 @@
 @media (max-width: 640px) {
   .cards { grid-template-columns: minmax(0, 1fr); }
 }
+.compare { width: 100%; border-collapse: collapse; font-size: var(--text-sm); text-align: left; }
+.compare th, .compare td { padding: var(--s1) var(--s2); border-bottom: 1px solid var(--line); }

@@ -135,9 +135,12 @@ test('settings-attendee-single-entry: retries reuse one id per command fingerpri
   const settings = read(SETTINGS);
   assert.match(settings, /commandIdCache/);
   assert.match(settings, /stableStringify/);
-  assert.match(settings, /isAmbiguousFailure/);
-  assert.match(settings, /408/);
-  assert.match(settings, />= 500/);
+  // The rejection rules are one shared module (apps/web/lib/command-outcome.ts) used by 행사 설정, 신청 및 접수 and 신청 양식.
+  assert.match(settings, /classifyRejection\(/);
+  const outcome = read('lib/command-outcome.ts');
+  assert.match(outcome, /isAmbiguousFailure/);
+  assert.match(outcome, /408/);
+  assert.match(outcome, />= 500/);
   assert.match(settings, /commandIdCache\.current\.delete\(attempt\.fingerprint\)/);
   assert.match(settings, /같은 요청 다시 시도/);
   assert.match(settings, /liveRef/);

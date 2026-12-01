@@ -72,7 +72,7 @@ test('Reopened 2026-11-20: the preview is the real registration sheet inside a p
 test('Reopened 2026-11-20: ledger rows use ListRow and states use StatusPill', () => {
   assert.match(work, /<ListRow as="li"/u);
   assert.match(work, /<StatusPill tone=\{field\.required \? "ink" : "neutral"\} size="sm">/u);
-  assert.match(work, /<StatusPill tone=\{unpublished \? "wait" : "ok"\} dot>/u);
+  assert.match(work, /<StatusPill tone=\{pendingChange \? "wait" : "ok"\} dot>/u);
   assert.match(work, /titleAddon=\{<span role="status"><StatusPill/u, 'the draft state chip sits beside the title');
   assert.match(work, /<h2 className="sr-only" id="application-fields-heading">항목 관리<\/h2>/u, 'the region name is for screen readers only (2026-12-01)');
   assert.doesNotMatch(work, /저장된 수정|이름과 연락처는 필수입니다|항목 변경은 초안에 저장됩니다/u);

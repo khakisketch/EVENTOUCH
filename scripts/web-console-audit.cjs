@@ -802,11 +802,9 @@ async function main() {
         try {
           await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
           const page = await context.newPage();
-          const screen = SCREENS.find((item) => item.key === 'settings');
-          await page.goto(`${baseUrl}${screenPath(screen, eventId)}`, { waitUntil: 'networkidle' });
-          await waitForMarker(page, screen.marker);
-          // The registration policy lives in the basics drawer.
-          await openSettingsBasics(page);
+          // V3.3 (2026-12-02): the registration policy lives on 참가자 › 신청 및 접수 (it was in the 행사 설정 basics drawer).
+          await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants/registration`, { waitUntil: 'networkidle' });
+          await page.locator('#registration-band-title').waitFor({ state: 'visible', timeout: 15000 });
           const hint = page.getByText('인증번호는 신청자의 휴대전화로 발송됩니다.', { exact: false });
           await hint.waitFor();
           const broken = await hint.evaluate((node) => {
@@ -826,9 +824,9 @@ async function main() {
                 ? [`${previous.char}/${char.char}`] : [];
             });
           });
-          if (broken.length) throw new Error(`settings policy copy breaks inside Korean words: ${JSON.stringify(broken)}`);
+          if (broken.length) throw new Error(`registration policy copy breaks inside Korean words: ${JSON.stringify(broken)}`);
           const box = await overflow(page);
-          if (box.scrollWidth > box.innerWidth + 1) throw new Error('settings policy causes horizontal overflow');
+          if (box.scrollWidth > box.innerWidth + 1) throw new Error('registration policy causes horizontal overflow');
           await hint.scrollIntoViewIfNeeded();
           await page.screenshot({ path: path.join(CAPTURE_DIR, `settings-policy-${width}.png`) });
         } finally {

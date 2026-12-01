@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { emptyWorkspace } = require('../server/state');
 const { databaseUrl, startApiHarness, insertAccount, insertEvent, insertMembership, sessionCookie, requestJson, LEGACY_ORG } = require('./helpers/postgres-api-server.cjs');
-const { readBasics, basicsSavePayload, intakePolicySavePayload } = require('../apps/web/lib/event-basics-payload.ts');
+const { readBasics, basicsSavePayload, intakePolicySavePayload, mergePolicyDraft, policyOf } = require('../apps/web/lib/event-basics-payload.ts');
 const { countFormChanges, formPublishLabel } = require('../apps/web/lib/form-publish-label.ts');
 const test = databaseUrl ? nodeTest : (name, fn) => nodeTest(name, { skip: 'set EVENTOUCH_TEST_DATABASE_URL to an isolated PostgreSQL database' }, fn);
 
@@ -184,5 +184,45 @@ test('ENDED: publishing is refused (the label says so), closing intake works, an
     assert.equal((await f.read()).event.stage, 'ARCHIVED');
     assert.equal((await f.send('form.publish', {})).status, 409, 'archived is read-only');
     assert.equal((await f.send('form.close', {})).status, 409);
+  } finally { await h.close(); }
+});
+
+test('stale policy draft: an untouched field another screen changed is not reverted (three-way merge), without a 409', async () => {
+  const h = await startApiHarness();
+  try {
+    const f = await fixture(h, { workspace: { verificationRequired: false } });
+    const base = await baseline(f);
+    // The operator opens 신청 및 접수 and edits only the capacity.
+    const draft = { ...policyOf(base), capacity: '80' };
+    // Meanwhile another screen turns 연락처 인증 on.
+    const other = await f.send('event.basics.save', intakePolicySavePayload(base, { ...policyOf(base), verificationRequired: true }));
+    assert.equal(other.status, 200, JSON.stringify(other.json));
+    const latest = await baseline(f);
+    assert.equal(latest.verificationRequired, true);
+    // Without the merge the stale draft would send verificationRequired=false against the latest baseline and revert it silently.
+    const naive = intakePolicySavePayload(latest, draft);
+    assert.equal(naive.verificationRequired, false, 'this is the revert the merge prevents');
+    const { merged, conflicts, changedElsewhere } = mergePolicyDraft(policyOf(base), draft, policyOf(latest));
+    assert.deepEqual(conflicts, []);
+    assert.deepEqual(changedElsewhere, ['verificationRequired']);
+    const saved = await f.send('event.basics.save', intakePolicySavePayload(latest, merged));
+    assert.equal(saved.status, 200, JSON.stringify(saved.json));
+    const { event, workspace } = await f.read();
+    assert.equal(event.capacity, 80, 'the operator\'s own change is saved');
+    assert.equal(workspace.verificationRequired, true, '인증 stays on');
+  } finally { await h.close(); }
+});
+
+test('contact.save is a settings write: a settings-only operator can save the 문의처, a participants-only one cannot', async () => {
+  const h = await startApiHarness();
+  try {
+    const f = await fixture(h);
+    const denied = await f.send('contact.save', { participantContact: '02-123-4567' }, { as: 'participants' });
+    assert.equal(denied.status, 403, 'the screen therefore gates the 문의처 on settings, not on the intake permission');
+    const saved = await f.send('contact.save', { participantContact: '02-123-4567' }, { as: 'settings' });
+    assert.equal(saved.status, 200, JSON.stringify(saved.json));
+    assert.equal((await f.read()).workspace.participantContact, '02-123-4567');
+    // The opposite split on the same event: this settings-only operator cannot open or close intake.
+    assert.equal((await f.send('form.close', {}, { as: 'settings' })).status, 403);
   } finally { await h.close(); }
 });

@@ -89,6 +89,9 @@ async function main() {
       const overview = async () => { await page.locator('#event-metrics-heading').waitFor(); };
       const toOverview = async act => {
         const target = BEFORE ? page.locator(`.console-subnav-item[href="${base}"]:visible`).first() : page.getByRole('link', { name: '현황으로 돌아가기', exact: true }).first();
+        // V3.3: 신청 및 접수 and 신청 양식 are tabs of their menu items and have no 「현황으로 돌아가기」 footer (that is 행사 설정's): the rail is the way
+        // back, so from those screens the operator opens the overview address.
+        if (!BEFORE && !await target.count()) { await act(() => page.goto(`${f.baseUrl}${base}`)); await overview(); return; }
         await act(() => target.click()); await overview();
       };
       const toStage = async act => {
@@ -223,7 +226,7 @@ async function main() {
         check(`${width} dirty basics names itself on the card`, await page.locator('#panel-settings-basics [class*="unsavedTag"]').count() === 1);
         await closeBasics();
         check(`${width} Escape closes the drawer onto its trigger`, await page.getByRole('button', { name: '수정', exact: true }).evaluate(e => e === document.activeElement));
-        await page.getByLabel('퀴즈', { exact: true }).setChecked(!(await page.getByLabel('퀴즈', { exact: true }).isChecked()));
+        await page.locator('label[for="feature-quiz"]').click();
         await page.getByRole('button', { name: '사용 기능 저장', exact: true }).click();
         await page.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
         await openBasics();

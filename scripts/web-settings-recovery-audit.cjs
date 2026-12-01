@@ -75,6 +75,7 @@ async function main() {
     const original = '합성 설정 복구 원래 요청';
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/settings`, { waitUntil: 'networkidle' });
     phase = 'lost event update';
+    await tab('기본 정보');
     await page.locator('#set-name').fill(original);
     await page.getByRole('button', { name: '기본 정보 저장', exact: true }).click();
     if (before) {

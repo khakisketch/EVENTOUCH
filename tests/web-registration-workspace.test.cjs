@@ -86,20 +86,23 @@ test('permissions: policy needs settings, open/close need participants, each wit
 });
 
 test('write engine: one id per fingerprint, ambiguous answers recover, definitive answers do not, other screens lock', () => {
-  assert.match(writes, /INTAKE_RECEIPT_COMMANDS: ReadonlySet<string> = new Set\(\[\s*"event\.update", "event\.basics\.save", "event\.features", "form\.publish", "form\.close", "event\.stage", "contact\.save",\s*"field\.save", "field\.move", "field\.delete",\s*\]\)/);
-  assert.match(settings, /const SETTINGS_COMMANDS = new Set\(\["event\.update", "event\.basics\.save", "event\.features", "form\.publish", "form\.close", "event\.stage", "contact\.save", "field\.save", "field\.move", "field\.delete"\]\)/, 'both screens wait on the same commands');
-  assert.match(fields, /const COMMANDS = new Set\(\["field\.save", "field\.move", "field\.delete", "form\.publish", "form\.close", "event\.basics\.save"\]\)/, 'and so does the form screen');
+  const outcome = fs.readFileSync(path.join(__dirname, '..', 'apps/web/lib/command-outcome.ts'), 'utf8');
+  assert.match(outcome, /SETTINGS_RECEIPT_COMMANDS: ReadonlySet<string> = new Set\(\[\s*"event\.update", "event\.basics\.save", "event\.features", "form\.publish", "form\.close", "event\.stage", "contact\.save",\s*"field\.save", "field\.move", "field\.delete",\s*\]\)/);
+  assert.match(writes, /INTAKE_RECEIPT_COMMANDS: ReadonlySet<string> = SETTINGS_RECEIPT_COMMANDS/, 'this screen waits on the one set');
+  assert.match(settings, /const SETTINGS_COMMANDS = SETTINGS_RECEIPT_COMMANDS/, 'so does 행사 설정');
+  assert.match(fields, /const COMMANDS = SETTINGS_RECEIPT_COMMANDS/, 'and the form screen: no divergence');
   assert.match(writes, /commandIds\.current\.set\(attempt\.fingerprint, attempt\.commandId\)/);
-  assert.match(writes, /\[408, 425, 429\]\.includes\(status\) \|\| status >= 500 \|\| body === null/);
+  assert.match(outcome, /\[408, 425, 429\]\.includes\(status\) \|\| status >= 500 \|\| body === null/);
+  for (const [name, source] of [['registration', writes], ['form', fields], ['settings', settings]]) assert.match(source, /classifyRejection\(/, `${name} reads rejections with the shared rules`);
   assert.match(writes, /confirmsSettingsCommand\(attempt\.command, attempt\.eventId, attempt\.payload, data\)/, 'a response is proof only when it matches the request');
-  assert.match(writes, /res\.status === 409 && data\?\.code === "EVENT_BASICS_CHANGED"/);
-  assert.match(writes, /FORM_CONFLICT_FIELDS = \["expectedFormVersion", "expectedConsentVersion", "expectedConsentText"\]/);
+  assert.match(outcome, /status === 409 && data\?\.code === "EVENT_BASICS_CHANGED"/);
+  assert.match(outcome, /FORM_CONFLICT_FIELDS: readonly string\[\] = \["expectedFormVersion", "expectedConsentVersion", "expectedConsentText"\]/);
   assert.match(writes, /\/command-receipts\//, '서버 처리 확인 reads the receipt by the same command id');
   assert.match(writes, /접수 정책 저장은 기록됐습니다\. 저장 내용을 확인하려면 같은 요청을 다시 시도하세요/, 'a recorded policy save is proven by replaying the request');
   assert.match(writes, /abandonOperatorAttempt\(attempt\.commandId\)/);
   assert.match(registration, /서버 처리 확인/); assert.match(registration, /같은 요청 다시 시도/); assert.match(registration, /확인 전 그만두기/);
   assert.match(registration, /다른 화면에서 행사 정보가 바뀌어 최신 내용을 다시 불러왔습니다/, 'EVENT_BASICS_CHANGED is explained and the latest values are re-read');
-  assert.match(writes, /void latest\.current\.reload\(\)/);
+  assert.match(writes, /setRefreshing\(true\);\s*\/?\/?[^\n]*\n?\s*void latest\.current\.reload\(\)/, 'writes stay locked while the latest is read again after a conflict');
 });
 
 test('open intake publishes the draft with it: reviewed versions, the labels from the shared table, the 함께 공개 sentence', () => {
@@ -124,4 +127,37 @@ test('close flow and links: closing intake happens on the new screen, and nothin
     assert.doesNotMatch(source, /settings-intake/, `${name} no longer targets #settings-intake`);
   }
   assert.match(settings, /router\.replace\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/participants\/registration\$\{window\.location\.search\}`\)/, 'an old #settings-intake link follows the moved section');
+});
+
+test('contact is gated by its own settings permission, not by the intake permission (a settings-only operator can save it)', () => {
+  assert.match(registration, /const contactLocked = writes\.locked \|\| archived \|\| !canContact;/);
+  assert.match(registration, /if \(contactLocked \|\| !contactDirty\) return;/);
+  assert.match(registration, /<ProductButton type="button" variant="ghost" disabled=\{contactLocked \|\| !contactDirty\}/);
+  assert.doesNotMatch(registration.slice(registration.indexOf('function saveContact()'), registration.indexOf('function publishForm()')), /intakeLocked/);
+  assert.match(registration, /참가자 문의처 저장은 행사 정보 변경 권한이 필요합니다\. 접수 열기·닫기 권한과는 별개이며/, 'its own reason');
+});
+
+test('policy re-read is a per-field merge with an explicit choice for a real clash, and writes stay locked', () => {
+  assert.match(registration, /mergePolicyDraft\(policyOf\(previous\.basics\), live\.policy, policyOf\(basics\)\)/);
+  assert.match(registration, /다른 화면에서 \$\{merge\.changedElsewhere\.map\(\(field\) => POLICY_FIELD_LABEL\[field\]\)\.join\("·"\)\}이\(가\) 바뀌어 최신 값을 반영했습니다/, 'the notice names the changed fields');
+  assert.match(registration, /내 입력으로 계속/); assert.match(registration, /최신 사용/);
+  assert.match(registration, /const policyLocked = writes\.locked \|\| archived \|\| !canPolicy \|\| Boolean\(policyConflict\);/, 'no save while a clash is unresolved');
+  assert.match(registration, /const savedCapacity = Number\(ready\.basics\.capacity\) \|\| 0;/, '자리 남음 reads the saved capacity');
+  assert.match(registration, /아직 게시된 신청 양식이 없습니다/, 'version 0 is not shown as a published form');
+});
+
+test('opening or publishing asks first when something is published with it or a closed intake opens (as on the form screen)', () => {
+  assert.match(registration, /const needsPublishConfirm = \(changes \?\? 0\) >= 1 \|\| \(!ready\.registrationOpen && \(ready\.stage === "READY" \|\| ready\.stage === "LIVE"\)\);/);
+  assert.match(registration, /if \(needsPublishConfirm\) \{ setPublishAsk\(true\); return; \}/);
+  assert.match(registration, /onConfirm=\{confirmPublish\}/);
+});
+
+test('form screen: the consent baseline is the last confirmed one, the title row keeps its height while loading and failing', () => {
+  assert.match(fields, /const \[consentBase, setConsentBase\] = useState<\{ text: string; version: number \} \| null>\(null\);/);
+  assert.match(fields, /const base = consentDirty && consentBase \? consentBase : \{ text: state\.sheet\.consentText, version: state\.sheet\.consentVersion \};/);
+  assert.match(fields, /expectedConsentVersion: base\.version, expectedConsentText: base\.text/);
+  assert.match(fields, /setConsentBase\(\(current\) => current \?\? \{ text: state\.sheet\.consentText, version: state\.sheet\.consentVersion \}\)/, 'the baseline is taken when the draft starts and kept across re-reads');
+  assert.match(fields, /내 입력으로 계속/); assert.match(fields, /최신 안내 사용/);
+  assert.equal((fields.match(/titleAddon=\{<span role="status"><StatusPill tone="neutral" dot>/g) || []).length, 2, 'loading and failed carry the same-height pill');
+  assert.match(fields, /최신 동의 안내를 불러오지 못했습니다/, 'no stale text is presented as the latest');
 });

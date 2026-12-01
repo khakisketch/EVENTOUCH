@@ -94,3 +94,39 @@ export function intakePolicySavePayload(saved: Basics, policy: IntakePolicy) {
   if (capacity === null) return null;
   return basicsSavePayload({ ...saved, ...policy }, saved, capacity);
 }
+
+/** The basics draft with the intake policy taken from the saved baseline (the policy has no input on 행사 설정). */
+export function policyFromSaved(draft: Basics, saved: Basics): Basics {
+  return { ...draft, capacity: saved.capacity, approvalRequired: saved.approvalRequired, allowReentry: saved.allowReentry, verificationRequired: saved.verificationRequired };
+}
+
+export type PolicyField = keyof IntakePolicy;
+export const POLICY_FIELDS: readonly PolicyField[] = ["capacity", "approvalRequired", "allowReentry", "verificationRequired"];
+export const POLICY_FIELD_LABEL: Record<PolicyField, string> = { capacity: "정원", approvalRequired: "확정 방식", allowReentry: "재입장", verificationRequired: "연락처 인증" };
+
+export function policyOf(basics: Basics): IntakePolicy {
+  return { capacity: basics.capacity, approvalRequired: basics.approvalRequired, allowReentry: basics.allowReentry, verificationRequired: basics.verificationRequired };
+}
+
+/**
+ * Three-way merge of the policy form after a re-read. `base` is the baseline the draft was written against, `latest` the server
+ * now. A field the operator did not touch takes the latest value (it is never reverted by the next save); a touched field keeps
+ * the draft; when a touched field also changed on the server to something else it is a conflict the operator must resolve
+ * (the draft is kept meanwhile). `changedElsewhere` names every field whose server value differs from what the draft now shows
+ * after the merge or from the base, for the notice.
+ */
+export function mergePolicyDraft(base: IntakePolicy, draft: IntakePolicy, latest: IntakePolicy) {
+  const merged = { ...latest } as IntakePolicy;
+  const conflicts: PolicyField[] = [];
+  const changedElsewhere: PolicyField[] = [];
+  for (const field of POLICY_FIELDS) {
+    const touched = draft[field] !== base[field];
+    const serverChanged = latest[field] !== base[field];
+    if (touched) {
+      (merged as Record<PolicyField, string | boolean>)[field] = draft[field];
+      if (serverChanged && draft[field] !== latest[field]) conflicts.push(field);
+    }
+    if (serverChanged && draft[field] !== latest[field]) changedElsewhere.push(field);
+  }
+  return { merged, conflicts, changedElsewhere };
+}

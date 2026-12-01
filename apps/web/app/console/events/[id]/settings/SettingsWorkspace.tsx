@@ -30,7 +30,9 @@ import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { readCloseReturn, readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
-import { basicsSavePayload, readBasics, type Basics } from "../../../../../lib/event-basics-payload";
+import { basicsSavePayload, policyFromSaved, policyOf, POLICY_FIELDS, POLICY_FIELD_LABEL, readBasics, type Basics } from "../../../../../lib/event-basics-payload";
+// How a rejection is read (lost response vs confirmed conflict vs definitive 4xx) is one shared rule: apps/web/lib/command-outcome.ts.
+import { classifyRejection, SETTINGS_RECEIPT_COMMANDS, UNSUPPORTED_BASICS_SERVER_MESSAGE } from "../../../../../lib/command-outcome";
 
 // Mirrors server/commands/preparation.js FEATURES. A toggle that the server
 // does not accept would fail on save, so the list is deliberate.
@@ -111,11 +113,6 @@ function sameFeatures(left: string[], right: string[]): boolean {
   return a.size === b.size && [...a].every((item) => b.has(item));
 }
 
-/** The basics draft with the intake policy taken from the saved baseline (the policy has no input on this screen). */
-function policyFromSaved(draft: Basics, saved: Basics): Basics {
-  return { ...draft, capacity: saved.capacity, approvalRequired: saved.approvalRequired, allowReentry: saved.allowReentry, verificationRequired: saved.verificationRequired };
-}
-
 function randomCommandId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
   return `web-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
@@ -131,14 +128,6 @@ function stableStringify(value: unknown): string {
     .sort()
     .map((key) => `${JSON.stringify(key)}:${stableStringify(source[key])}`)
     .join(",")}}`;
-}
-
-// Timeouts, temporary limits and 5xx leave the outcome unknown: the server may have applied the
-// command before the response was lost. A missing or unparsable body is
-// equally ambiguous. Definitive 4xx responses (validation, conflicts, auth)
-// mean the command did not apply, so a corrected retry needs a fresh id.
-function isAmbiguousFailure(status: number, body: unknown): boolean {
-  return [408, 425, 429].includes(status) || status >= 500 || body === null;
 }
 
 function text(value: unknown): string {
@@ -164,7 +153,8 @@ function formatClockNow(): string {
 }
 
 type SettingsSectionId = "basics" | "features";
-const SETTINGS_COMMANDS = new Set(["event.update", "event.basics.save", "event.features", "form.publish", "form.close", "event.stage", "contact.save", "field.save", "field.move", "field.delete"]);
+// The one set 행사 설정, 신청 및 접수 and 신청 양식 wait on (apps/web/lib/command-outcome.ts).
+const SETTINGS_COMMANDS = SETTINGS_RECEIPT_COMMANDS;
 const SETTINGS_COMMAND_LABEL: Record<string, string> = {
   "event.update": "기본 정보 저장", "event.basics.save": "기본 정보 저장", "event.features": "사용 기능 저장", "form.publish": "양식 게시",
   "form.close": "접수 닫기", "event.stage": "행사 단계 전환", "contact.save": "참가자 문의처 저장",
@@ -867,7 +857,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       if (activeSettingsEventRef.current !== attempt.eventId) return false;
       if (!res.ok || data === null) {
         // A definitive EVENT_BASICS_CHANGED runs inside the locked command, after receipt replay: even a retry is final.
-        if (isBasicsCommand(attempt.command) && res.status === 409 && data?.code === "EVENT_BASICS_CHANGED") {
+        const outcome = classifyRejection({ command: attempt.command, status: res.status, ok: res.ok, data, retry });
+        if (outcome.kind === "basics-conflict") {
           commandIdCache.current.delete(attempt.fingerprint);
           abandonOperatorAttempt(attempt.commandId);
           forgetOperatorReceipt(attempt.commandId);
@@ -881,7 +872,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           setFailure(null);
           setBasicsStatus(null);
           requestFocusAfterCommit("basics-conflict-heading");
-        } else if (attempt.command === "event.features" && res.status === 409 && data?.code === "EVENT_FEATURES_CHANGED") {
+        } else if (outcome.kind === "features-conflict") {
           commandIdCache.current.delete(attempt.fingerprint);
           abandonOperatorAttempt(attempt.commandId);
           forgetOperatorReceipt(attempt.commandId);
@@ -895,11 +886,11 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           setFailure(null);
           setFeaturesStatus(null);
           requestFocusAfterCommit("features-conflict-heading");
-        } else if (!retry && !res.ok && !isAmbiguousFailure(res.status, data)) {
+        } else if (outcome.kind === "definitive") {
           commandIdCache.current.delete(attempt.fingerprint);
-          const unsupportedServer = attempt.command === "event.basics.save" && res.status === 400 && data?.field === "command";
+          const unsupportedServer = outcome.unsupportedServer;
           const message = unsupportedServer
-            ? "현재 서버에서는 행사 정보를 안전하게 저장할 수 없습니다. 관리자에게 서버 업데이트를 요청하세요. 입력한 내용은 유지됩니다."
+            ? UNSUPPORTED_BASICS_SERVER_MESSAGE
             : typeof data?.error === "string" ? data.error : "처리하지 못했습니다.";
           if (attempt.section === "stage") {
             stageCommandIdRef.current = null;
@@ -1396,6 +1387,13 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           <p>이번 저장 요청은 반영되지 않았습니다. 작성 중인 내용은 그대로 있습니다. 최신 정보와 비교해 사용할 내용을 선택해 주세요.</p>
           {basicsConflict.error ? <p role="alert">{basicsConflict.error}</p> : null}
           {basicsConflict.latest ? <>
+            {(() => {
+              // 정원·확정 방식·재입장·연락처 인증은 신청 및 접수에서 저장한다: 거기서 바뀐 것이 이 충돌의 이유일 수 있다.
+              const latestPolicy = policyOf(basicsConflict.latest);
+              const savedPolicy = policyOf(state.basics);
+              const changedPolicy = POLICY_FIELDS.filter((field) => latestPolicy[field] !== savedPolicy[field]);
+              return changedPolicy.length ? <p role="note"><strong>신청 및 접수에서 정책이 바뀌었습니다</strong> ({changedPolicy.map((field) => POLICY_FIELD_LABEL[field]).join("·")}). 이 화면은 정책을 바꾸지 않고 최신 값을 그대로 둡니다.</p> : null;
+            })()}
             <table className={styles.settingsComparison}>
               <caption>최신 정보와 내가 작성 중인 기본 정보 비교</caption>
               <thead><tr><th scope="col">항목</th><th scope="col">최신 기본 정보</th><th scope="col">내 작성 내용</th></tr></thead>

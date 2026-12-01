@@ -19,6 +19,7 @@ import StatusPill from "../../../../console-ui/StatusPill";
 import { useConsoleDraftGuard } from "../../../../console-draft-guard";
 import { consoleFetch } from "../../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
+import { classifyRejection, SETTINGS_RECEIPT_COMMANDS } from "../../../../../../lib/command-outcome";
 import { formPublishLabel } from "../../../../../../lib/form-publish-label";
 import { consentTemplate, isLegacyDefaultConsentText } from "../../../../../../lib/consent-template";
 import { participantContactOf } from "../../../../../../lib/public-recovery-contact";
@@ -36,8 +37,8 @@ type Draft = { id: string; label: string; type: string; required: boolean; optio
 type Ready = { kind: "ready"; name: string; fields: Field[]; publishedFields: Field[] | null; formVersion: number; publishedVersion: number; archived: boolean; stage: string; registrationOpen: boolean; canWrite: boolean; canPublish: boolean; participantContact: string; sheet: PreviewSheet };
 type State = { kind: "loading" } | { kind: "failed"; message: string } | Ready;
 type Attempt = { eventId: string; command: "field.save" | "field.move" | "field.delete" | "form.publish"; commandId: string; payload: Record<string, unknown> };
-// The same commands 행사 설정 and 신청 및 접수 wait on: an unsettled receipt from either locks this screen too.
-const COMMANDS = new Set(["field.save", "field.move", "field.delete", "form.publish", "form.close", "event.basics.save"]);
+// The one set 행사 설정, 신청 및 접수 and this screen wait on (apps/web/lib/command-outcome.ts): an unsettled receipt from any locks all three.
+const COMMANDS = SETTINGS_RECEIPT_COMMANDS;
 const LABELS: Record<Attempt["command"], string> = { "field.save": "신청 항목 저장", "field.move": "항목 순서 변경", "field.delete": "신청 항목 제외", "form.publish": "양식 게시" };
 const TYPE_LABELS: Record<string, string> = { text: "짧은 답변", email: "이메일", select: "하나 선택", checkbox: "체크" };
 function record(value: unknown): Record<string, unknown> | null { return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null; }
@@ -95,6 +96,10 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
   const [conflict, setConflict] = useState(false);
   // The consent notice the operator is editing; null follows the published text. It goes live with 양식 게시.
   const [consentDraft, setConsentDraft] = useState<string | null>(null);
+  // The consent text/version the draft was written against (the last one the operator confirmed). A re-read after a conflict does
+  // not replace it, so publishing the draft against a notice somebody else published meanwhile is refused again until the
+  // operator has chosen between the two (최신 안내 사용 / 내 입력으로 계속).
+  const [consentBase, setConsentBase] = useState<{ text: string; version: number } | null>(null);
   const [consentError, setConsentError] = useState<string | null>(null);
   const [templateAsk, setTemplateAsk] = useState(false);
   const hadOtherRef = useRef(false);
@@ -138,6 +143,12 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
         else setState({ kind: "failed", message: "신청 항목을 불러오지 못했습니다." });
         return false;
       }
+      // An incomplete read (a version or the notice missing) is never taken as the latest: it would let a stale baseline look current.
+      if (![workspace.formVersion, workspace.publishedVersion, workspace.consentVersion].every((value) => Number.isSafeInteger(Number(value)) && value !== null && value !== undefined && value !== "") || typeof workspace.consentText !== "string") {
+        if (silent) setError("최신 항목을 불러오지 못했습니다. 연결과 행사 접근 권한을 확인하세요.");
+        else setState({ kind: "failed", message: "신청 양식을 불러오지 못했습니다." });
+        return false;
+      }
       const fields = fieldsFrom(workspace.fields);
       const publishedFields = parsePublishedRegisterFields(workspace.publishedFields, "workspace");
       const memberships = Array.isArray(bootstrap.memberships) ? bootstrap.memberships.flatMap((value) => {
@@ -156,7 +167,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
       return false;
     }
   }
-  useEffect(() => { setConsentDraft(null); setConsentError(null); setTemplateAsk(false); pendingRef.current = null; setPending(null); setDraft(null); setError(null); setNotice(null); setDeleteId(null); setPublishAsk(false); setRefreshingOther(false); setNeedsRefresh(false); setConflict(false); hadOtherRef.current = false; loadedIdRef.current = null; sentIdRef.current = null; inFlightRef.current = null; setBusy(false); void load(); }, [eventId]);
+  useEffect(() => { setConsentDraft(null); setConsentBase(null); setConsentError(null); setTemplateAsk(false); pendingRef.current = null; setPending(null); setDraft(null); setError(null); setNotice(null); setDeleteId(null); setPublishAsk(false); setRefreshingOther(false); setNeedsRefresh(false); setConflict(false); hadOtherRef.current = false; loadedIdRef.current = null; sentIdRef.current = null; inFlightRef.current = null; setBusy(false); void load(); }, [eventId]);
   useEffect(() => {
     if (hadOtherRef.current && !otherReceipt && !pending) {
       const selectedEvent = eventId; setRefreshingOther(true); setNeedsRefresh(true);
@@ -169,7 +180,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
     acknowledgeOperatorReceipt(attempt.commandId); forgetOperatorReceipt(attempt.commandId);
     pendingRef.current = null; sentIdRef.current = null; setPending(null); setError(null); setAbandon(false); setDeleteId(null); setPublishAsk(false); setConflict(false);
     if (attempt.command === "field.save" || attempt.command === "field.delete") { setDraft(null); initialDraftRef.current = ""; }
-    if (attempt.command === "form.publish") { setConsentDraft(null); setConsentError(null); setTemplateAsk(false); }
+    if (attempt.command === "form.publish") { setConsentDraft(null); setConsentBase(null); setConsentError(null); setTemplateAsk(false); }
     setNotice(checked ? "서버 처리를 확인했습니다. 최신 신청 항목을 불러왔습니다." : attempt.command === "form.publish" ? "양식을 게시했습니다. 참가자 신청서에 적용됩니다." : "신청 항목을 저장했습니다. 참가자에게 적용하려면 양식을 게시하세요.");
   }
   async function execute(attempt: Attempt, retry: boolean) {
@@ -182,14 +193,19 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
       const body = record(await response.json().catch(() => null));
       if (activeIdRef.current !== attempt.eventId) return;
       if (!response.ok) {
-        const uncertain = uncertainBefore || response.status >= 500 || [408, 425, 429].includes(response.status);
-        if (uncertain) { mark(); return; }
+        const outcome = classifyRejection({ command: attempt.command, status: response.status, ok: false, data: body, retry: uncertainBefore });
+        if (outcome.kind === "unconfirmed") { mark(); return; }
         sentIdRef.current = null;
-        setError(str(body?.error) || "신청 항목을 저장하지 못했습니다.");
-        if (response.status === 409 && ["expectedFormVersion", "expectedConsentVersion", "expectedConsentText"].includes(str(body?.field))) {
+        if (outcome.kind === "form-conflict") {
+          // A confirmed version conflict, also on a retry of a lost response: the pointer is settled, the latest is read again.
+          abandonOperatorAttempt(attempt.commandId); forgetOperatorReceipt(attempt.commandId);
+          pendingRef.current = null; setPending(null); setAbandon(false);
+          setError(str(body?.error) || "신청 항목을 저장하지 못했습니다.");
           setConflict(true);
           if (!await load(true)) setNeedsRefresh(true);
+          return;
         }
+        setError(str(body?.error) || "신청 항목을 저장하지 못했습니다.");
         return;
       }
       if (!(attempt.command === "form.publish" ? confirmsSettingsCommand(attempt.command, attempt.eventId, attempt.payload, body) : confirmsFieldCommand(attempt.command, attempt.payload, body))) { mark(); return; }
@@ -234,6 +250,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
   function publish() {
     if (state.kind !== "ready" || writeLocked || !state.canPublish || state.archived || state.stage === "ENDED") return;
     const consent = consentDraft ?? state.sheet.consentText;
+    const base = consentDirty && consentBase ? consentBase : { text: state.sheet.consentText, version: state.sheet.consentVersion };
     if (!consent.trim() && consent !== state.sheet.consentText) {
       setConsentError("빈 동의 안내는 저장되지 않습니다. 기존 안내를 유지하거나 내용을 입력하세요."); setPublishAsk(false);
       requestAnimationFrame(() => document.getElementById("form-consent")?.focus()); return;
@@ -242,11 +259,16 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
     focusOriginRef.current = document.activeElement;
     void execute({ eventId, command: "form.publish", commandId: commandId(), payload: {
       ...(consent.trim() && consentDirty ? { consentText: consent } : {}),
-      expectedFormVersion: state.formVersion, expectedConsentVersion: state.sheet.consentVersion, expectedConsentText: state.sheet.consentText } }, false);
+      expectedFormVersion: state.formVersion, expectedConsentVersion: base.version, expectedConsentText: base.text } }, false);
+  }
+  function editConsent(next: string) {
+    if (state.kind !== "ready") return;
+    setConsentBase((current) => current ?? { text: state.sheet.consentText, version: state.sheet.consentVersion });
+    setConsentDraft(next);
   }
   function fillDefaultConsent() {
     if (state.kind !== "ready") return;
-    setConsentDraft(consentTemplate(state.name, state.participantContact)); setTemplateAsk(false); setConsentError(null);
+    editConsent(consentTemplate(state.name, state.participantContact)); setTemplateAsk(false); setConsentError(null);
     requestAnimationFrame(() => document.getElementById("form-consent")?.focus());
   }
   function requestDefaultConsent() {
@@ -271,8 +293,8 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
     setDeleteId(null);
     void execute({ eventId, command: "field.delete", commandId: commandId(), payload: { id, expectedOrder, expectedFormVersion: state.formVersion } }, false);
   }
-  if (state.kind === "loading" || (state.kind === "ready" && loadedIdRef.current !== eventId)) return <ConsolePage pageId="form" titleSwitch={<EventPageSwitch eventId={eventId} current="form" />} eventId={eventId}><ConsoleStatePanel kind="loading" shape="form" message="신청 양식을 불러오고 있습니다." /></ConsolePage>;
-  if (state.kind === "failed") return <ConsolePage pageId="form" titleSwitch={<EventPageSwitch eventId={eventId} current="form" />} eventId={eventId}><ConsoleStatePanel kind="failed" message={state.message} onRetry={() => void load()} /></ConsolePage>;
+  if (state.kind === "loading" || (state.kind === "ready" && loadedIdRef.current !== eventId)) return <ConsolePage pageId="form" titleSwitch={<EventPageSwitch eventId={eventId} current="form" />} titleAddon={<span role="status"><StatusPill tone="neutral" dot>불러오는 중</StatusPill></span>} eventId={eventId}><ConsoleStatePanel kind="loading" shape="form" message="신청 양식을 불러오고 있습니다." /></ConsolePage>;
+  if (state.kind === "failed") return <ConsolePage pageId="form" titleSwitch={<EventPageSwitch eventId={eventId} current="form" />} titleAddon={<span role="status"><StatusPill tone="neutral" dot>확인 필요</StatusPill></span>} eventId={eventId}><ConsoleStatePanel kind="failed" message={state.message} onRetry={() => void load()} /></ConsolePage>;
   const writable = state.canWrite && !state.archived;
   const unpublished = state.formVersion > state.publishedVersion;
   // 게시 버튼은 바뀐 것이 있을 때만 보이고(신청 및 접수 화면은 항상), 이름과 종료 잠금은 공용 표를 따른다.
@@ -293,7 +315,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
       ? state.fields.map((field) => field.id === draft.id ? edited : field)
       : [...state.fields, edited];
   })();
-  return <ConsolePage pageId="form" titleSwitch={<EventPageSwitch eventId={eventId} current="form" />} eventId={eventId} eventName={state.name} titleAddon={<span role="status"><StatusPill tone={unpublished ? "wait" : "ok"} dot>{unpublished ? (state.publishedVersion ? "게시 안 된 변경 있음" : "아직 게시 전") : "게시된 양식과 같음"}</StatusPill></span>} feedback={<>
+  return <ConsolePage pageId="form" titleSwitch={<EventPageSwitch eventId={eventId} current="form" />} eventId={eventId} eventName={state.name} titleAddon={<span role="status"><StatusPill tone={pendingChange ? "wait" : "ok"} dot>{pendingChange ? (state.publishedVersion ? "게시 안 된 변경 있음" : "아직 게시 전") : "게시된 양식과 같음"}</StatusPill></span>} feedback={<>
     {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
     {error && !pending ? <ConsoleFeedback kind="error">{error}</ConsoleFeedback> : null}
     {!writable ? <ConsoleFeedback kind="warning">{state.archived ? "보관된 행사는 읽기 전용입니다." : "신청 항목을 바꾸려면 참가자 쓰기 권한이 필요합니다."}</ConsoleFeedback> : null}
@@ -307,13 +329,14 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
         <h3 id="field-conflict-heading" className={styles.editorTitle}>신청 항목이 변경됐습니다</h3>
         <p>다른 작업에서 양식이 바뀌었습니다. 입력한 내용은 유지했습니다. 최신 목록을 확인한 뒤 다시 저장하세요.{consentDirty ? " 작성 중인 동의 안내도 그대로 있습니다." : ""}</p>
         {draft?.existing ? <p>{latestField ? `현재 서버 항목: ${latestField.label} · ${TYPE_LABELS[latestField.type] || latestField.type} · ${latestField.required ? "필수" : "선택"}${latestField.type === "select" ? ` · ${latestField.options.join(", ")}` : ""}` : "이 항목이 최신 양식에서 제외됐습니다. 입력을 확인한 뒤 취소하고 새 항목으로 추가하세요."}</p> : null}
-        {consentDirty ? <div className={styles.conflictCompare}>
+        {consentDirty && (needsRefresh || refreshingOther) ? <p role="status">최신 동의 안내를 불러오지 못했습니다. 불러온 뒤 비교할 수 있습니다.</p> : null}
+        {consentDirty && !needsRefresh && !refreshingOther ? <div className={styles.conflictCompare}>
           <div><strong>최신 동의 안내</strong><p>{state.sheet.consentText || "등록된 안내 없음"}</p></div>
           <div><strong>내가 작성 중인 안내</strong><p>{consentDraft}</p></div>
         </div> : null}
         <nav className={styles.actions} aria-label="최신 변경 작업">
-          <ProductButton type="button" className="button button-secondary" disabled={locked} onClick={() => { setConflict(false); setError(null); }}>최신 변경 확인</ProductButton>
-          {consentDirty ? <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => { setConsentDraft(null); setConsentError(null); setConflict(false); setError(null); }}>최신 안내 사용</ProductButton> : null}
+          <ProductButton type="button" className="button button-secondary" disabled={locked} onClick={() => { if (consentDirty) setConsentBase({ text: state.sheet.consentText, version: state.sheet.consentVersion }); setConflict(false); setError(null); }}>{consentDirty ? "내 입력으로 계속" : "최신 변경 확인"}</ProductButton>
+          {consentDirty ? <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => { setConsentDraft(null); setConsentBase(null); setConsentError(null); setConflict(false); setError(null); }}>최신 안내 사용</ProductButton> : null}
         </nav>
         {consentDirty ? <p className={styles.help}>선택만으로 게시되지 않습니다. 게시하려면 양식 게시를 직접 누르세요.</p> : null}
       </section> : null}
@@ -391,11 +414,11 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
             <textarea data-resize-none="true" id="form-consent" className={styles.consentText} rows={10}
               value={consentDraft ?? state.sheet.consentText} aria-invalid={consentError ? true : undefined} aria-describedby={consentError ? "form-consent-error" : "form-consent-help"}
               disabled={!state.canPublish || state.archived || writeLocked}
-              onChange={(event) => { setConsentDraft(event.target.value); setConsentError(null); }} />
+              onChange={(event) => { editConsent(event.target.value); setConsentError(null); }} />
             <p className={styles.help} id="form-consent-help" role="note">동의 안내는 양식 게시와 함께 참가자에게 적용됩니다. 기본 동의 안내는 법무 검토 전 초안이며, 행사 종료 후 6개월까지 보관하고 주최 측 요청에 따라 파기한다고 적습니다. 시스템이 자동으로 파기하지는 않으니, 실제 운영과 맞는지 주최 측이 확인한 뒤 게시하세요.</p>
             {consentError ? <>
               <p className={styles.fieldError} id="form-consent-error" role="alert">{consentError}</p>
-              {state.sheet.consentText && !(consentDraft ?? "").trim() ? <ProductButton type="button" variant="ghost" disabled={writeLocked} onClick={() => { setConsentDraft(null); setConsentError(null); requestAnimationFrame(() => document.getElementById("form-consent")?.focus()); }}>기존 안내 되돌리기</ProductButton> : null}
+              {state.sheet.consentText && !(consentDraft ?? "").trim() ? <ProductButton type="button" variant="ghost" disabled={writeLocked} onClick={() => { setConsentDraft(null); setConsentBase(null); setConsentError(null); requestAnimationFrame(() => document.getElementById("form-consent")?.focus()); }}>기존 안내 되돌리기</ProductButton> : null}
             </> : null}
             <p className={styles.consentLink}>
               <span className={styles.help}>접수 열기·닫기와 확정 방식, 정원은 참가자 › 신청 및 접수에서 관리합니다.</span>
