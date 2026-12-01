@@ -92,7 +92,7 @@ test('roster: 개인정보 삭제 is a separate bottom area behind a typed-name 
   assert.match(sheet, /aria-label="개인정보 삭제"/u);
   assert.match(sheet, /variant="destructive"/u);
   assert.ok(LIST.indexOf('id="roster-cancel-confirm"') < LIST.indexOf('className={styles.eraseZone}'), 'the erase area comes last in the sheet');
-  assert.match(LIST, /selectedPerson\.erased \? <p role="note">개인정보가 삭제된 참가자입니다/u, 'edit, ticket and status actions are hidden once erased');
+  assert.match(LIST, /selectedPerson\.erased \? <p role="note" className=\{styles\.sheetNote\}>개인정보가 삭제된 참가자입니다/u, 'edit, ticket and status actions are hidden once erased');
   assert.match(ERASE, /command: "participant\.erase", payload: attempt\.payload/u);
   assert.match(ERASE, /payload: \{ id: person\.id, expectedName: person\.name \}/u);
   assert.match(ERASE, /disabled=\{!matches \|\| busy/u, 'the destructive button waits for the typed name');

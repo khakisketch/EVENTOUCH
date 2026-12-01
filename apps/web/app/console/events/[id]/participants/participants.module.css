@@ -99,7 +99,6 @@
 .editRecovery h3, .editRecovery p { margin: 0; }
 .editActions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .editActions :global(.astryx-button) { min-height: 44px; }
-.participantDetails { display: grid; gap: var(--s3); min-width: 0; }
 .consentRecord { display: grid; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--line); min-width: 0; }
 .consentRecord h4, .consentRecord p { margin: 0; }
 .consentRecord h4 { font-size: var(--body); }
@@ -131,9 +130,6 @@
      its own pairing. Every target keeps its 44px floor. */
   .workbenchControls span[data-toolbar-inline].utilityPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); width: 100%; align-items: stretch; }
   .workbenchControls .utilityPair > :global(.astryx-button) { width: 100%; min-width: 0; }
-  /* Three utilities left: the primary owns the second row full-width so the
-     first row of people stays in view on phones. */
-  .workbenchControls .utilityPair > :global([data-variant="primary"]) { grid-column: 1 / -1; grid-row: 2; width: 100%; min-width: 76px; }
   .workbenchControls .utilityPair > :global([data-variant="ghost"]) { grid-column: 2; grid-row: 1; }
   .rosterMeta :global(.astryx-button) { flex: none; }
   .tableScroll { display: none; }
@@ -165,7 +161,6 @@
 /* A working queue: choose a view, choose its scope, then act on the selection
    beside the records. Utilities remain separate from those contextual actions. */
 .nametagDisclosure { border-top: 1px solid var(--line); }
-.participantDetails > .nametagDisclosure { margin-top: var(--s3); }
 .nametagDisclosure > summary {
   display: flex;
   align-items: center;
@@ -246,7 +241,6 @@
 .shortAction { display: none; }
 @media (max-width: 768px) {
   .rosterUtilities summary { min-width: 64px; padding-inline: var(--s2); font-size: var(--small); }
-  .utilityPair > :global([data-variant="primary"]) { min-width: 72px; padding-inline: var(--s2); }
   .longAction { display: none; }
   .shortAction { display: inline; }
   .rosterMeta > :global(.astryx-button) { min-width: 44px; padding-inline: var(--s2); }
@@ -317,7 +311,8 @@
 /* Inspector actions (2026-11-28, owner chose A): the sheet has at most one primary above the sections; the
    everyday actions are the 2026-11-20 hairline list (ghost rows, 48px, 44px touch kept) and the rare ones fold into
    「더 보기」. The status select sits under the list. */
-.detailActions { display: grid; gap: 0; align-items: stretch; border-top: 1px solid var(--line); }
+.detailActions { display: grid; gap: 0; align-items: stretch; }
+.detailActions:empty { display: none; }
 .detailActions > :global(.astryx-button), .detailActions > .moreMenu > :global(.astryx-button) { justify-content: space-between; width: 100%; min-height: 48px; padding-inline: var(--s1); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); font-weight: var(--fw-strong); text-align: left; white-space: normal; }
 .detailActions > :global(.astryx-button:hover:not(:disabled)), .detailActions > .moreMenu > :global(.astryx-button:hover:not(:disabled)) { background: var(--surface-muted); }
 .detailActions select { flex: none; width: 100%; margin-top: var(--s3); }
@@ -353,93 +348,85 @@
 
 /* Details sheet: an overlay over the page (the shared drawer: scrim, focus
    trap, right edge on desktop, bottom sheet on phones). The table behind it
-   never changes width. The dialog's own title and description become the
-   identity block beside the avatar; everything else stacks under it. */
+   never changes width. V3.3 (2026-12-02): the dialog's own title is the header 「참가자 상세」 with the close
+   icon beside it, then the prev/next row, then one scrolling body, then the 닫기 footer on the bottom edge. */
 :global(.dialog)[role="dialog"]:has(> .rosterSheet) {
-  /* Fixed rows so the close footer can sit on the sheet's bottom edge
-     (row 9 absorbs the free height). Row 6 is 현장 입장 처리 (2026-11-24). */
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto auto auto auto auto auto auto 1fr auto;
-  column-gap: var(--s3);
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  column-gap: var(--s2);
   row-gap: 0;
   align-content: stretch;
   width: min(100%, 460px);
-  padding: 0 var(--s4) var(--s4);
+  padding: 0 var(--s4);
+  overflow: hidden;
   background: var(--paper);
   animation: sheetIn .22s ease-out;
 }
 :global(.dialog)[role="dialog"]:has(> .rosterSheet) > h2 {
-  grid-area: 2 / 2;
-  align-self: end;
-  padding: var(--s3) 0 0;
+  grid-area: 1 / 1;
+  align-self: center;
+  padding: var(--s3) 0;
   font-size: var(--h3);
   font-weight: var(--fw-heavy);
   line-height: 1.25;
   word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-:global(.dialog)[role="dialog"]:has(> .rosterSheet) > h2 + div {
-  grid-area: 3 / 2;
-  align-self: start;
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--small);
-  word-break: keep-all;
-  overflow-wrap: anywhere;
 }
 :global(.dialog)[role="dialog"]:has(> .rosterSheet) > :global(.dialog-actions) {
-  grid-area: 10 / 1 / 11 / -1;
-  position: sticky;
-  bottom: calc(var(--s4) * -1);
-  z-index: 2;
-  margin: 0 calc(var(--s4) * -1) calc(var(--s4) * -1);
+  grid-area: 4 / 1 / 5 / -1;
+  margin: 0 calc(var(--s4) * -1);
   padding: var(--s3) var(--s4);
   background: var(--paper);
   border-top: 1px solid var(--line);
 }
 .rosterSheet { display: contents; }
-.rosterSheet > * { grid-column: 1 / -1; min-width: 0; }
-.rosterSheet > .sheetBadges { grid-row: 4; margin-top: var(--s3); }
-.rosterSheet > .sheetPrimary { grid-row: 5; margin-top: var(--s3); }
-.rosterSheet > .entryBlock { grid-row: 6; margin-top: var(--s3); }
-.rosterSheet > .participantDetails { grid-row: 7; margin-top: var(--s2); }
-.rosterSheet > .rowConfirm { grid-row: 8; }
-/* 되돌릴 수 없는 개인정보 삭제는 시트의 맨 아래 칸에 둔다(2026-11-24 결정 4). */
-.rosterSheet > .eraseZone { grid-row: 9; }
+.sheetClose { grid-area: 1 / 2; align-self: center; min-height: 44px; min-width: 44px; color: var(--ink); }
 .sheetNav {
-  grid-row: 1;
-  position: sticky;
-  top: 0;
-  z-index: 2;
+  grid-area: 2 / 1 / 3 / -1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--s2);
   margin: 0 calc(var(--s4) * -1);
-  padding: var(--s2) var(--s3);
+  padding: var(--s1) var(--s3);
   background: var(--paper);
-  border-bottom: 1px solid var(--line);
+  border-block: 1px solid var(--line);
 }
-.sheetStep { min-height: 44px; min-width: 44px; padding-inline: var(--s2); color: var(--ink); font-weight: var(--fw-strong); }
+.sheetStep { min-height: 44px; min-width: 44px; padding-inline: var(--s2); color: var(--ink); font-weight: var(--fw-strong); flex-wrap: nowrap; white-space: nowrap; }
 .chevronBack { transform: scaleX(-1); }
 .sheetPosition { color: var(--muted); font-size: var(--small); font-variant-numeric: tabular-nums; }
-.rosterSheet > .sheetAvatar { grid-area: 2 / 1 / 4 / 2; width: 56px; height: 56px; align-self: center; margin-top: var(--s3); font-size: var(--h3); }
-.sheetBadges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: 0; }
-.rosterSheet > .sheetPrimary { width: 100%; min-height: 48px; }
-.rosterSheet > .participantDetails { gap: 0; }
-.sheetSection, .consentRecord { display: grid; gap: var(--s2); margin-top: var(--s2); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--radius-medium); min-width: 0; }
+.sheetBody { grid-area: 3 / 1 / 4 / -1; display: grid; grid-auto-rows: max-content; align-content: start; gap: var(--s3); min-width: 0; min-height: 0; overflow-y: auto; margin-inline: calc(var(--s4) * -1); padding: var(--s4); }
+.sheetBody > * { min-width: 0; }
+.sheetIdentity { display: flex; align-items: center; gap: var(--s3); }
+.sheetAvatar { flex: none; width: 56px; height: 56px; font-size: var(--h3); }
+.sheetWho { flex: 1 1 auto; min-width: 0; display: grid; gap: var(--s1); }
+.sheetName { margin: 0; font-size: var(--h3); font-weight: var(--fw-heavy); line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
+.sheetOrg { margin: 0; color: var(--muted); font-size: var(--small); word-break: keep-all; overflow-wrap: anywhere; }
+.sheetIdentity > .participantStatus { flex: none; align-self: flex-start; }
+.sheetCells { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius-medium); background: var(--surface-muted); }
+.sheetCell { display: grid; gap: var(--s1); align-content: start; min-width: 0; padding: var(--s3); }
+.sheetCell + .sheetCell { border-left: 1px solid var(--line); }
+.sheetCell > span { color: var(--muted); font-size: var(--small); }
+.sheetCell > strong { font-size: var(--body); font-weight: var(--fw-strong); word-break: keep-all; overflow-wrap: anywhere; }
+.sheetCell > strong[data-tone="positive"] { color: var(--success); }
+.sheetCell > strong[data-tone="warn"] { color: var(--warning); }
+.sheetNote { margin: 0; color: var(--muted); font-size: var(--small); word-break: keep-all; overflow-wrap: break-word; }
+.sheetPrimary { width: 100%; min-height: 48px; }
+.sheetSection { display: grid; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--line); min-width: 0; }
 .sheetSection h3, .sheetSection h4, .sheetSection p { margin: 0; }
-.sheetSection h3, .sheetSection h4, .consentRecord h4 { color: var(--muted); font-size: var(--small); font-weight: var(--fw-strong); }
+.sheetSection h3 { font-size: var(--body); font-weight: var(--fw-strong); }
 .sheetSection h3:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: var(--radius-small); }
+.sheetSectionHead { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 44px; }
+.sheetLink { min-height: 44px; padding-inline: var(--s2); color: var(--brand-text); font-weight: var(--fw-strong); }
+.sheetMessage { justify-self: start; display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding-inline: var(--s2); font-weight: var(--fw-strong); }
 .sheetFacts { display: grid; gap: var(--s2); margin: 0; }
-.sheetFacts > div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--s2); align-items: baseline; }
+.sheetFacts > div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--s2); align-items: baseline; }
 .sheetFacts dt { color: var(--muted); font-size: var(--small); }
 .sheetFacts dd { margin: 0; color: var(--ink); font-size: var(--body); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .sheetFlag { display: inline-block; margin-left: var(--s2); padding: 0 var(--s2); border-radius: var(--r-pill); background: var(--warning-soft); color: var(--warning); font-size: var(--small); font-weight: var(--fw-strong); white-space: nowrap; }
 .sheetPresence { color: var(--ink); font-size: var(--body); }
-.participantDetails > p[role="note"] { margin: 0; padding: var(--s3) 0; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--small); word-break: keep-all; overflow-wrap: break-word; }
-.participantDetails > .detailActions { margin-top: var(--s2); }
-.sheetStep { flex-wrap: nowrap; white-space: nowrap; }
+.sheetRecent { color: var(--muted); font-size: var(--small); }
+.sheetSection .nametagDisclosure { margin-top: var(--s2); }
+.sheetSection > .consentRecord { margin-top: var(--s2); }
 
 @keyframes sheetIn { from { transform: translateX(32px); } to { transform: none; } }
 @keyframes sheetUp { from { transform: translateY(24px); } to { transform: none; } }
@@ -454,15 +441,13 @@
 @media (prefers-reduced-motion: reduce) { :global(.dialog)[role="dialog"]:has(> .rosterSheet) { animation: none; } }
 
 /* Reopened 2026-11-21 (owner: 명단 모바일 컨트롤 시안 A). Phones: search, 필터 and a
-   ⋯ menu (내보내기 + 명단 가져오기) share one row, and 참가자 추가 docks at the
-   bottom of the screen, so the first person starts about 130px higher.
+   ⋯ menu (내보내기 + 명단 가져오기) share one row (참가자 추가 sits in the page header since 2026-12-02), so the first person starts higher.
    Desktop and the table are untouched. The toolbar slots are flattened with
    display: contents so the three controls become grid cells of one row. */
 .summaryMore, .menuImport, .menuRefresh { display: none; }
 /* The export summary keeps its icon beside the word (a block icon stacked above it). */
 .summaryDesktop { display: inline-flex; align-items: center; gap: var(--s2); }
 @media (max-width: 768px) {
-  .workbenchPage { padding-bottom: calc(52px + var(--s6)); }
   .workbenchControls [data-console-toolbar="main"] { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: var(--s2); }
   .workbenchControls [data-console-toolbar="filters"],
   .workbenchControls [data-console-toolbar="actions"],
@@ -479,13 +464,6 @@
   .workbenchControls .utilityMenu .menuImport { display: inline-flex; }
   .workbenchControls .utilityMenu .menuRefresh { display: inline-flex; }
   .workbenchControls .utilityPair > .toolbarImport { display: none; }
-  .workbenchControls .utilityPair > :global([data-variant="primary"]) {
-    position: fixed; z-index: 4; left: var(--s4); right: var(--s4); bottom: var(--s3);
-    grid-column: auto; grid-row: auto; width: auto; min-height: 52px; font-size: var(--text-base);
-    box-shadow: 0 0 0 var(--s3) var(--paper), 0 -6px 18px var(--s2) var(--shadow-color);
-  }
-  .workbenchControls .utilityPair > :global([data-variant="primary"]) .longAction { display: inline; }
-  .workbenchControls .utilityPair > :global([data-variant="primary"]) .shortAction { display: none; }
 }
 
 /* Empty roster: import leads, a single add and the intake link follow. */

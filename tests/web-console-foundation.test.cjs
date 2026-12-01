@@ -272,7 +272,7 @@ test('dialog owns chrome only, with safe focus handling and busy gating', () => 
 
   assert.match(dialog, /"use client";/u);
   for (const prop of [
-    'title: string;', 'titleId?: string;', 'description?: ReactNode;',
+    'title: ReactNode;', 'titleId?: string;', 'description?: ReactNode;',
     'descriptionId?: string;',
     'onClose: () => void;', 'busy?: boolean;', 'canClose?: () => boolean;',
     'initialFocusRef?: RefObject<HTMLElement | null>;',

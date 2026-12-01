@@ -178,7 +178,16 @@ async function main() {
     phase = 'concurrent edit and explicit merge';
     await page.setViewportSize({ width: 1280, height: 900 });
     // Details are a modal sheet now (2026-11-20): it is still open after the editor closed.
-    await page.getByRole('dialog', { name: '수정된 합성 참가자' }).waitFor();
+    const detailSheet = page.getByRole('dialog', { name: '수정된 합성 참가자' });
+    await detailSheet.waitFor();
+    // V3.3 U4 (2026-12-02): the drawer shows the published answer as label and value, never an answer whose field
+    // is no longer published (the stored 'retired' answer), and 「메시지 작성」 hands the person over with ?to=<id>.
+    await detailSheet.getByRole('heading', { name: '신청 정보', exact: true }).waitFor();
+    await detailSheet.getByText('급식 선택', { exact: true }).waitFor();
+    await detailSheet.getByText('일반', { exact: true }).first().waitFor();
+    assert.equal(await detailSheet.getByText('기존 답변 보존').count(), 0, 'an unpublished field answer stays stored but unseen');
+    assert.match(await detailSheet.getByRole('link', { name: '메시지 작성' }).getAttribute('href'), new RegExp(`/messages\\?to=${first.id}(&|$)`));
+    assert.equal(await detailSheet.getByRole('group', { name: '출입과 티켓' }).count(), 1);
     await page.getByRole('button', { name: '신청 정보 수정' }).click();
     editor = page.getByRole('dialog', { name: '참가자 정보 수정' });
     await editor.getByLabel('소속', { exact: true }).fill('내 입력 회사');

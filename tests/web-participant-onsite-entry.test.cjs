@@ -65,11 +65,10 @@ test('the sheet has exactly one primary: 입장 처리, named for the person, 44
   assert.match(css, /\.entryAction \{[^}]*min-height: 48px/);
   assert.match(css, /\.entryNoticeAction \{[^}]*min-height: 44px/);
   assert.match(css, /\.entryDeskPick select \{[^}]*min-height: 44px/);
-  // Right under the status pill, before the "신청 정보 수정" list, in its own sheet row.
-  assert.ok(list.indexOf('<EntrySheetBlock') > list.indexOf('styles.sheetPrimary') && list.indexOf('<EntrySheetBlock') < list.indexOf('className={styles.participantDetails}'));
-  assert.match(css, /\.rosterSheet > \.entryBlock \{ grid-row: 6;/);
-  assert.match(css, /\.rosterSheet > \.participantDetails \{ grid-row: 7;/);
-  assert.match(css, /grid-template-rows: auto auto auto auto auto auto auto auto 1fr auto;/);
+  // V3.3 (2026-12-02): right under the 출입 | 티켓 cells and the other primary, before 신청 정보, inside the one scrolling sheet body.
+  assert.ok(list.indexOf('<EntrySheetBlock') > list.indexOf('styles.sheetPrimary') && list.indexOf('<EntrySheetBlock') < list.indexOf('aria-labelledby={`sheet-info-'));
+  assert.match(css, /\.sheetBody \{ grid-area: 3 \/ 1 \/ 4 \/ -1;[^}]*overflow-y: auto;/);
+  assert.match(css, /grid-template-rows: auto auto minmax\(0, 1fr\) auto;/, 'header, prev/next, one scrolling body, footer');
 });
 
 test('right after a door registration in a LIVE event the notice carries 바로 입장 처리 as a secondary action', () => {

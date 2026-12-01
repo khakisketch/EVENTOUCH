@@ -222,7 +222,7 @@ async function main() {
     await staleDialog.getByRole('alert').filter({ hasText: '최신 참가자 정보를 불러오지 못했습니다' }).waitFor();
     await latest.press('Enter');
     await staleDialog.waitFor({ state: 'hidden' });
-    const inspector = second.getByRole('dialog', { name: attendee.name, exact: true });
+    const inspector = second.getByRole('dialog', { name: attendee.name });
     await inspector.getByRole('button', { name: '티켓 재발급', exact: true }).waitFor();
     assert.equal(staleWrites, 1, 'refreshing the participant after a conflict is read-only');
 
