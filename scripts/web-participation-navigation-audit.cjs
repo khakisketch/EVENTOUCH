@@ -76,7 +76,9 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
     await page.waitForFunction(previous => Number(document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')) > previous, startValue);
     check('the operator gets the staff entry without reloading or writing', managerWrites === 0 &&
       await stale.count() === 0 && await time.getAttribute('datetime') !== lastTime &&
-      await page.getByText(participant.name, { exact: true }).first().isVisible());
+      // V20 (2026-12-02 V3.3): the manager overview no longer lists recent entries, so the new entry shows as
+      // the progress increase above, not as the participant's name in a 최근 출입 list.
+      await page.getByRole('heading', { name: '최근 출입', exact: true }).count() === 0);
     await page.screenshot({ path: path.join(out, 'live-overview-auto-1280.png') });
 
     await page.evaluate(() => {
