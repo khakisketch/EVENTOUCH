@@ -555,7 +555,8 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
 
   const userName = shellData?.userName ?? "운영자";
   // One character everywhere: word initials read oddly for Korean names ("디확").
-  const userInitial = Array.from(userName.trim())[0] || "운";
+  // First letter or digit: the avatar drops punctuation, so "(주)홍길동" must not start with "(".
+  const userInitial = (userName.match(/[\p{L}\p{N}]/u)?.[0] ?? "운").toUpperCase();
   const canSeeEvents = shellData?.canSeeEvents ?? false;
   const canSeeClients = shellData?.canSeeClients ?? false;
   const canManageTeam = shellData?.canManageTeam ?? false;
@@ -1432,7 +1433,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           >
             <span className="operator-identity">
               <strong>{userName}</strong>{" "}
-              <small>{organization.context?.organizationName ?? "조직"} · {shellData?.roleLabel ?? "역할 확인 중"}</small>
+              <small>{shellData?.roleLabel ?? "역할 확인 중"} · {organization.context?.organizationName ?? "조직"}</small>
             </span>
           </ProductButton>
         </div>
