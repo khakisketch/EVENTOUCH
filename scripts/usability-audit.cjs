@@ -1145,7 +1145,7 @@ async function main() {
         await page.locator('#client-list-heading').waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);
         await installScrollCounter(page);
-        await act(task, () => page.getByRole('button', { name: '고객사 등록', exact: true }).click());
+        await act(task, () => page.getByRole('button', { name: '고객사 추가', exact: true }).click());
         await page.locator('#client-name').waitFor({ state: 'visible', timeout: 10000 });
         await act(task, () => page.locator('#client-name').fill(clientName));
         await act(task, () => page.locator('#client-contact').fill('사용성 담당'));
@@ -1184,10 +1184,10 @@ async function main() {
       attachErrorListeners(page, task, baseUrl);
       try {
         await page.goto(`${baseUrl}/console/team`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.getByRole('button', { name: '구성원 초대', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+        await page.getByRole('button', { name: '팀원 초대', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);
         await installScrollCounter(page);
-        await act(task, () => page.getByRole('button', { name: '구성원 초대', exact: true }).click());
+        await act(task, () => page.getByRole('button', { name: '팀원 초대', exact: true }).click());
         await page.locator('#invite-name').waitFor({ state: 'visible', timeout: 10000 });
         await act(task, () => page.locator('#invite-name').fill(inviteName));
         await act(task, () => page.locator('#invite-email').fill(inviteEmail));

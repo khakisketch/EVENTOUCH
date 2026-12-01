@@ -79,10 +79,13 @@ test('dropdown is a plain nav disclosure reusing the existing link gates', () =>
   // Disclosure semantics: links in a labelled nav, never a menu/modal role.
   assert.doesNotMatch(source, /id="console-global-menu"[^>]*role="menu"/u);
   assert.doesNotMatch(source, /createPortal\(\s*<nav/u);
-  assert.match(source, /renderEventsLink\("workspace-events-link-global"\)/u);
-  assert.match(source, /renderOrgLinks\("workspace-clients-link-global", "workspace-team-link-global"\)/u);
+  assert.match(source, /renderEventsLink\("workspace-events-link-global", true\)/u);
+  assert.match(source, /renderOrgList\("workspace-events-link-global", "workspace-clients-link-global", "workspace-team-link-global"\)/u);
+  assert.match(source, /\{renderRailOpenLinks\(\)\}\s*<\/nav>/u, 'event screens close the drawer with the two new-tab links');
   // Rail C1 (2026-12-01): the phone's first item is 행사 as on the desktop; every label comes from the registry.
-  assert.match(source, /<span className="console-nav-label">\{CONSOLE_PAGES\.events\.label\}<\/span>/u);
+  // V3.3: on an event screen the first row is 「← 전체 행사」; on organization screens it is 행사 in the list.
+  assert.match(source, /const label = back \? "전체 행사" : CONSOLE_PAGES\.events\.label;/u);
+  assert.match(source, /<span className="console-nav-label">\{label\}<\/span>/u);
   assert.match(source, /<span className="console-nav-label">\{CONSOLE_PAGES\.clients\.label\}<\/span>/u);
   assert.match(source, /<span className="console-nav-label">\{CONSOLE_PAGES\.team\.label\}<\/span>/u);
   assert.doesNotMatch(source, /"행사 목록"/u);
@@ -101,7 +104,7 @@ test('trigger only exists for permitted destinations, never as a fallback', () =
 
 test('menu closes on arrival, never on click, so a guard cancel keeps state', () => {
   const source = shell();
-  assert.match(source, /closest\("#rail-event-menu-search, #rail-event-menu-results \[data-event-menu-shortcut\], #rail-event-menu-results \[data-nav-pinned\] a"\)/u, 'every result link that arrival removes hands focus back');
+  assert.match(source, /closest\("#rail-event-menu-search, #rail-event-menu-results \[data-event-menu-shortcut\]"\)/u, 'every result link that arrival removes hands focus back');
   assert.match(
     source,
     /globalFocusPendingRef\.current = false;\s*setGlobalMenuOpen\(false\);\s*const searchHadFocus = [^;]+;\s*closeRailSearch\(searchHadFocus\);\s*\}, \[pathname, organization\.context\?\.organizationId\]/su
@@ -237,12 +240,12 @@ test('event map carries its own section label in the phone menu', () => {
   assert.match(source, /현재 행사/u);
 });
 
-test('the phone menu keeps 행사 on top and 고객사 | 팀·권한 at the bottom around one scrolling middle', () => {
+test('the phone menu keeps 행사 (or the organization list) on top and the new-tab links at the bottom around one scrolling middle', () => {
   const source = shell();
   const menu = source.slice(source.indexOf('id="console-global-menu"'), source.indexOf('</nav>', source.indexOf('id="console-global-menu"')));
-  const order = ['renderEventsLink(', 'className="console-menu-scroll"', 'renderMobileEventMenu()', 'console-menu-more-button', 'renderOrgLinks('].map((part) => menu.indexOf(part));
+  const order = ['renderEventsLink(', 'className="console-menu-scroll"', 'renderMobileEventMenu()', 'console-menu-more-button', '{renderRailOpenLinks()}'].map((part) => menu.indexOf(part));
   assert.ok(order.every((at, index) => at > (index ? order[index - 1] : -1)), `order ${order}`);
-  assert.ok(menu.indexOf('console-menu-more-button') < menu.indexOf('</div>\n              {renderOrgLinks('), 'the 더 보기 cue stays inside the scrolling middle');
+  assert.ok(menu.indexOf('console-menu-more-button') < menu.indexOf('</div>\n              {renderRailOpenLinks()}'), 'the 더 보기 cue stays inside the scrolling middle');
   const event = source.slice(source.indexOf('function renderMobileEventMenu'), source.indexOf('function renderEventBranch'));
   const parts = ['variant="drawer"', 'renderEventCard()', '<EventMenuSearch', 'id="mobile-event-menu-results"', '<RailIcon />', '{railLabel(pageId)}'].map((part) => event.indexOf(part));
   assert.ok(parts.every((at, index) => at > (index ? parts[index - 1] : -1)), `card, search, then icon and name rows ${parts}`);
@@ -252,7 +255,8 @@ test('the phone menu keeps 행사 on top and 고객사 | 팀·권한 at the bott
   assert.match(css, /\.console-menu-scroll\s*\{[^}]*flex:\s*1 1 auto;[^}]*overflow-y:\s*auto/su);
   assert.match(css, /\.console-menu-subitem\s*\{[^}]*min-height:\s*46px/su);
   assert.match(css, /\.console-menu-scroll:empty\s*\{\s*display:\s*none/su, 'screens without an event show no empty middle');
-  assert.match(css, /\.console-global-menu \.console-rail-org\s*\{[^}]*flex:\s*none;[^}]*grid-auto-flow:\s*column;[^}]*border-top:\s*1px solid var\(--line\)/su);
+  assert.match(css, /\.console-global-menu \.console-rail-org\s*\{[^}]*display:\s*grid;[^}]*flex:\s*none;[^}]*gap:\s*0;/su, 'organization screens: one vertical list');
+  assert.match(css, /\.console-global-menu \.console-rail-foot\s*\{[^}]*flex:\s*none;[^}]*border-top:\s*1px solid var\(--line\)/su, 'event screens: the new-tab links under a hairline');
 });
 
 test('bottom-bar styles are gone; ordinary bottom spacing stays', () => {

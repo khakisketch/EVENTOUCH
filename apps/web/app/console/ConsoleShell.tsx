@@ -10,8 +10,8 @@ import { createPortal } from "react-dom";
 import Link from "../ui/ProductLink";
 import { usePathname, useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../auth-redirect";
-import { CONSOLE_PAGES, EVENT_PINNED_PAGE_IDS, EVENT_RAIL_PAGE_IDS, consolePageHref, eventMenuShortcuts, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, type ConsolePageId } from "./console-navigation";
-import { BarsIcon, DocumentIcon, FilterIcon, MessageIcon, SearchIcon, TicketIcon, UsersIcon } from "./console-ui/ConsoleIcons";
+import { CONSOLE_PAGES, EVENT_RAIL_PAGE_IDS, consolePageHref, eventMenuShortcuts, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, type ConsolePageId } from "./console-navigation";
+import { BackIcon, BarsIcon, ExternalLinkIcon, FilterIcon, MessageIcon, SearchIcon, UsersIcon } from "./console-ui/ConsoleIcons";
 import { ConsoleViewContext } from "./console-ui/ConsoleViewSwitch";
 import EventMenuSearch from "./console-ui/EventMenuSearch";
 import EventSwitcher from "./console-ui/EventSwitcher";
@@ -39,6 +39,7 @@ type ShellData = {
   currentEventName: string | null;
   canAccessCurrentEvent: boolean;
   currentEventMeta: {
+    slug: string;
     stage: string;
     date: string;
     venue: string;
@@ -141,10 +142,35 @@ function AttendeePageIcon() {
   );
 }
 
-function ProgramsIcon() {
+function ScreenIcon() {
   return (
     <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-      <path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.8L12 18.5l-1.8-5.9-5.7-1.8L10.2 9z" />
+      <rect x="3.75" y="4.75" width="16.5" height="11.5" rx="2" />
+      <path d="M9 20.25h6M12 16.25v4" />
+    </svg>
+  );
+}
+
+function GameIcon() {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <path d="M6 12h4m-2-2v4m7-2h.01m3 2h.01M6 7h12a4 4 0 0 1 4 3.4l1 6a3 3 0 0 1-5 2.7l-3-2.6H9l-3 2.6A3 3 0 0 1 1 16.4l1-6A4 4 0 0 1 6 7Z" />
+    </svg>
+  );
+}
+
+function ScanIcon() {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <path d="M4 7V4h3m10 0h3v3m0 10v3h-3M7 20H4v-3M4 12h16" />
+    </svg>
+  );
+}
+
+function ChartIcon() {
+  return (
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <path d="M3 3v18h18M8 16v-5m5 5V6m5 10v-8" />
     </svg>
   );
 }
@@ -155,9 +181,9 @@ const RAIL_ICONS: Partial<Record<ConsolePageId, (props: { className?: string }) 
   participants: UsersIcon,
   messages: MessageIcon,
   content: AttendeePageIcon,
-  programs: ProgramsIcon,
-  operations: TicketIcon,
-  reports: DocumentIcon,
+  programs: GameIcon,
+  operations: ScanIcon,
+  reports: ChartIcon,
   settings: FilterIcon,
 };
 
@@ -334,6 +360,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         const currentEventMeta = currentEvent
           ? {
               ...summarize(currentEvent),
+              slug: text(currentEvent.slug),
               messageAttention: messageAttentionOf(text(currentEvent.id)),
               manualDue: typeof currentEvent.manualDue === "number" ? currentEvent.manualDue : 0,
               invalidScheduled: currentEvent.invalidScheduled === true,
@@ -688,7 +715,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     // the search button just like focus inside the field.
     globalFocusPendingRef.current = false;
     setGlobalMenuOpen(false);
-    const searchHadFocus = Boolean(document.activeElement?.closest("#rail-event-menu-search, #rail-event-menu-results [data-event-menu-shortcut], #rail-event-menu-results [data-nav-pinned] a"));
+    const searchHadFocus = Boolean(document.activeElement?.closest("#rail-event-menu-search, #rail-event-menu-results [data-event-menu-shortcut]"));
     closeRailSearch(searchHadFocus);
   }, [pathname, organization.context?.organizationId]);
 
@@ -898,17 +925,19 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     closeGlobalMenu(true);
   }
 
-  function renderEventsLink(id: string) {
+  /** On an event screen the top row is the way back to the list (「← 전체 행사」); on organization screens it is the 행사 row of the list. */
+  function renderEventsLink(id: string, back = false) {
+    const label = back ? "전체 행사" : CONSOLE_PAGES.events.label;
     return canSeeEvents ? (
       <Link
         id={id}
         className={`console-nav-item console-nav-root-item${isHome ? " active" : isEventPath ? " active-path" : ""}`}
         href={consolePageHref("events")!}
         aria-current={isHome ? "page" : isEventPath ? "location" : undefined}
-        data-rail-tip={CONSOLE_PAGES.events.label}
+        data-rail-tip={label}
       >
-        <EventsIcon />
-        <span className="console-nav-label">{CONSOLE_PAGES.events.label}</span>
+        {back ? <BackIcon /> : <EventsIcon />}
+        <span className="console-nav-label">{label}</span>
       </Link>
     ) : null;
   }
@@ -943,14 +972,50 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     ) : null;
   }
 
-  /** 고객사 | 팀·권한, pinned under the menu on every console screen; one permitted link takes the full row. */
-  function renderOrgLinks(clientsLinkId: string, teamLinkId: string) {
-    return canSeeClients || canManageTeam ? (
-      <div className="console-rail-org" role="group" aria-label="조직 메뉴">
+  /**
+   * Organization screens (행사 · 고객사 · 팀·권한): one vertical list, each permitted link a full row. Event screens
+   * draw no 고객사 / 팀·권한 foot (the account popover keeps 팀·권한); their top row is the 행사 link alone.
+   */
+  function renderOrgList(eventsLinkId: string, clientsLinkId: string, teamLinkId: string) {
+    return canSeeEvents || canSeeClients || canManageTeam ? (
+      <div className="console-nav-group console-rail-org" role="group" aria-label="조직 메뉴">
+        {renderEventsLink(eventsLinkId)}
         {renderClientsLink(clientsLinkId)}
         {renderTeamLink(teamLinkId)}
       </div>
     ) : null;
+  }
+
+  /**
+   * The rail's foot on event screens: the attendee page and the venue screen open in a new tab (V3.3 V13). They are
+   * plain links, not broadcast commands; the venue screen link is absent while the event's 대형 화면 feature is off.
+   * Only READY, LIVE and ENDED events have public pages (server/public-events.js): before that each row is disabled
+   * with its reason (aria-disabled, no href) instead of a link to a page that answers 404.
+   */
+  function renderRailOpenLinks() {
+    const slug = shellData?.currentEventMeta?.slug;
+    if (!showCurrentEvent || !eventId || !slug) return null;
+    const screenOn = eventFeatures.includes("screen");
+    const isPublic = ["READY", "LIVE", "ENDED"].includes(eventMeta?.stage ?? "");
+    const reason = "행사 준비를 마친 뒤 열 수 있습니다.";
+    const row = (label: string, icon: React.JSX.Element, href: string, target: string, rel?: string) => isPublic ? (
+      <Link className="console-nav-item console-rail-open" href={href} target={target} rel={rel} data-rail-tip={`${label} (새 탭)`}>
+        {icon}
+        <span className="console-nav-label">{label}<span className="sr-only"> (새 탭)</span></span>
+        <ExternalLinkIcon className="console-rail-open-mark" />
+      </Link>
+    ) : (
+      <button type="button" className="console-nav-item console-rail-open" aria-disabled="true" data-rail-tip={`${label} · ${reason}`} title={reason}>
+        {icon}
+        <span className="console-nav-label">{label}<span className="sr-only">. {reason}</span></span>
+      </button>
+    );
+    return (
+      <div className="console-rail-foot" role="group" aria-label="새 탭으로 열기">
+        {row("참가자 페이지 열기", <AttendeePageIcon />, `/event/${encodeURIComponent(slug)}`, "_blank", "noopener noreferrer")}
+        {screenOn ? row("대형 화면 열기", <ScreenIcon />, `/screen/${encodeURIComponent(slug)}`, "eventouch-screen") : null}
+      </div>
+    );
   }
 
   function pageHref(pageId: ConsolePageId): string | undefined {
@@ -977,26 +1042,18 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     return true;
   }
 
-  // One flat list of rail pages (no group labels). A search also offers the screens that live under an item
-  // (명단 가져오기, 추첨·투표, 경품 지급, 현장 사진, 기간 분석) as shortcuts, each with its own visibility.
+  // One flat list of rail pages (no group labels; 행사 설정 is its last row). A search also offers the screens that live
+  // under an item (명단 가져오기, 추첨·투표, 경품 지급, 현장 사진, 기간 분석) as shortcuts, each with its own visibility.
   const itemsForQuery = (query: string) => ({
     pages: EVENT_RAIL_PAGE_IDS.filter((id) => isPageVisible(id) && matchesEventMenu(id, query)),
     shortcuts: EVENT_RAIL_PAGE_IDS.flatMap((id) => isPageVisible(id)
       ? eventMenuShortcuts(id, eventId ?? undefined, query).filter((shortcut) => !shortcut.pageId || isPageVisible(shortcut.pageId))
       : []),
   });
-  // Pinned pages (행사 설정) form one untitled last group with the same visibility and search rules.
-  const pinnedForQuery = (query: string) => ({
-    pages: EVENT_PINNED_PAGE_IDS.filter((id) => isPageVisible(id) && matchesEventMenu(id, query)),
-    shortcuts: EVENT_PINNED_PAGE_IDS.flatMap((id) => isPageVisible(id) ? eventMenuShortcuts(id, eventId ?? undefined, query) : []),
-  });
   const matchingItems = itemsForQuery(eventMenuQuery);
-  const matchingPinned = pinnedForQuery(eventMenuQuery);
   // The collapsed rail has no search field: it always lists every page, never a stale search's shortcuts.
   const railItems = !railCollapsed && railSearchOpen ? matchingItems : itemsForQuery("");
-  const railPinned = !railCollapsed && railSearchOpen ? matchingPinned : pinnedForQuery("");
-  const pinnedInList = !railCollapsed && railSearchOpen && eventMenuQuery.trim() !== "";
-  const menuResultCount = [matchingItems, matchingPinned].reduce((count, { pages, shortcuts }) => count + pages.length + shortcuts.length, 0);
+  const menuResultCount = matchingItems.pages.length + matchingItems.shortcuts.length;
 
 
   function renderPageBadges(pageId: ConsolePageId) {
@@ -1035,25 +1092,12 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   }
 
   function renderEventHubs() {
-    return [
+    return (
       <div key="items" className="console-nav-group" role="group" aria-label="행사 메뉴">
         {renderShortcuts(railItems.shortcuts, "console-nav-item console-workspace-link")}
         {renderRailPages(railItems.pages)}
-      </div>,
-      pinnedInList ? renderRailPinned() : null,
-    ];
-  }
-
-  // Pinned page (2026-12-01): 행사 설정 is an untitled block of its own (no group role: its one link already
-  // names it). It shares the fixed footer row with the organization links; while searching it joins the
-  // result list so the field's result keys reach it.
-  function renderRailPinned() {
-    return railPinned.pages.length + railPinned.shortcuts.length > 0 ? (
-      <div key="pinned" className="console-nav-group console-rail-pinned" data-nav-pinned="settings">
-        {renderShortcuts(railPinned.shortcuts, "console-nav-item console-workspace-link")}
-        {renderRailPages(railPinned.pages)}
       </div>
-    ) : null;
+    );
   }
 
   /** The current-event card, shared by the rail and the phone drawer; it is the switch control's face. */
@@ -1116,25 +1160,6 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
               })}
             </div>
           </div>
-          {/* Pinned row (2026-12-01): 행사 설정 closes the phone menu with no group title. */}
-          {matchingPinned.pages.length + matchingPinned.shortcuts.length > 0 ? (
-            <div className="console-menu-hub-group" data-nav-pinned="settings">
-              <div className="console-menu-subnav">
-                {renderShortcuts(matchingPinned.shortcuts, "console-menu-subitem console-menu-shortcut")}
-                {matchingPinned.pages.map((pageId) => {
-                  const pageLink = pageHref(pageId);
-                  if (!pageLink) return null;
-                  const RailIcon = RAIL_ICONS[pageId];
-                  return (
-                    <Link key={pageId} className="console-menu-subitem" href={pageLink} aria-current={railPageId === pageId ? "page" : undefined}>
-                      {RailIcon ? <RailIcon /> : null}
-                      <span>{railLabel(pageId)}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
         </div>
       </div>
     );
@@ -1347,7 +1372,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
               hidden={!globalMenuOpen}
               onClickCapture={handleGlobalMenuNavigate}
             >
-              {renderEventsLink("workspace-events-link-global")}
+              {isEventPath ? renderEventsLink("workspace-events-link-global", true) : renderOrgList("workspace-events-link-global", "workspace-clients-link-global", "workspace-team-link-global")}
               <div ref={globalScrollRef} className="console-menu-scroll">
                 {renderMobileEventMenu()}
                 {/* Reopened 2026-11-21 (owner: 메뉴 서랍 시안 A+B): a zero-height sticky row paints a fade
@@ -1361,7 +1386,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
                   </div>
                 ) : null}
               </div>
-              {renderOrgLinks("workspace-clients-link-global", "workspace-team-link-global")}
+              {renderRailOpenLinks()}
             </nav>
           </div>
         ) : null}
@@ -1398,14 +1423,11 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         </ProductButton>
 
         <nav ref={desktopNavRef} className="side-nav desktop-side-nav" id="console-rail-nav" aria-label="주요 메뉴">
-          {renderEventsLink("workspace-events-link")}
-          {/* Only the event card and its menu scroll; 행사 above and the organization row below stay put. */}
+          {isEventPath ? renderEventsLink("workspace-events-link", true) : renderOrgList("workspace-events-link", "workspace-clients-link", "workspace-team-link")}
+          {/* Only the event card and its menu scroll; 행사 above and the new-tab links below stay put. */}
           <div className="console-rail-scroll">{renderEventBranch("workspace-events-link")}</div>
-          {/* One footer row (2026-12-01, 시안 A): 행사 설정 · 고객사 · 팀·권한, icon above name. */}
-          <div className="console-rail-foot">
-            {showCurrentEvent && eventId && !pinnedInList ? renderRailPinned() : null}
-            {renderOrgLinks("workspace-clients-link", "workspace-team-link")}
-          </div>
+          {/* Event screens end with two new-tab links (참가자 페이지 · 대형 화면); organization screens have no foot. */}
+          {renderRailOpenLinks()}
         </nav>
 
         <div className="sidebar-bottom">
@@ -1468,7 +1490,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           ) : null}
           <fieldset disabled={organization.changed} className={freshnessStyles.contextLock}>
             <legend className="sr-only">{organization.context.organizationName} 작업 화면{organization.changed ? " · 작업 중인 조직이 바뀌어 잠김" : ""}</legend>
-            <ConsoleViewContext.Provider value={{ eventFeatures, canManageEvidencePhotos: shellData?.canManageEvidencePhotos ?? null }}>
+            <ConsoleViewContext.Provider value={{ eventFeatures: shellData?.scopedEventId === eventId ? eventFeatures : null, canManageEvidencePhotos: shellData?.canManageEvidencePhotos ?? null }}>
               <div key={`${eventId ?? "organization"}:${pageRevision}`} className="console-route-content">{children}</div>
             </ConsoleViewContext.Provider>
           </fieldset>

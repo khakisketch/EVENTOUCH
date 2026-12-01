@@ -71,9 +71,13 @@ test('records pages share the ConsolePage frame with registry menu ids', () => {
 });
 
 test('toolbars separate filters, actions and conditional selection', () => {
-  for (const key of ['home', 'clients', 'team', 'participants']) {
+  for (const key of ['home', 'clients', 'participants']) {
     assert.match(read(PAGES[key]), /ConsoleToolbar/u, `${key} uses the shared toolbar`);
   }
+  // Reopened 2026-12-02 (V3.3 V37): team and client creation sit in the page header's right side, not a toolbar row.
+  assert.doesNotMatch(read(PAGES.team), /ConsoleToolbar/u, 'team has no toolbar row; its one action is in the header');
+  assert.match(read(PAGES.team), /headerActions=\{/u);
+  assert.match(read(PAGES.clients), /headerActions=\{\s*state\.canManage \? \(\s*<ProductButton[^>]*button-primary/u, 'the client creation action is in the header');
   // Rewards left the toolbar for summary tiles + underline tabs (oversight
   // screen): it still filters its loaded list locally, with no selection row.
   const rewards = read(PAGES.rewards);
@@ -105,7 +109,7 @@ test('toolbars separate filters, actions and conditional selection', () => {
   assert.doesNotMatch(home, /selection=\{/u, 'home has no selection row');
   const clients = read(PAGES.clients);
   assert.match(clients, /filters=\{/u, 'clients filters by name/contact/email');
-  assert.match(clients, /actions=\{/u);
+  assert.match(clients, /headerActions=\{/u, 'the creation action sits in the page header (V3.3)');
   assert.match(clients, /고객사명·담당자·이메일 검색/u);
   assert.doesNotMatch(clients, /selection=\{/u, 'clients has no selection row');
   const wizard = read(PAGES.participantImport);

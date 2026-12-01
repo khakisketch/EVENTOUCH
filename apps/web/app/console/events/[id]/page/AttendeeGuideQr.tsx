@@ -1,7 +1,7 @@
 "use client";
 
 import QRCode from "react-qr-code";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import { ExternalLinkIcon } from "../../../console-ui/ConsoleIcons";
@@ -10,8 +10,15 @@ import styles from "./attendee-guide-qr.module.css";
 
 // publicBase is the configured attendee-facing address. Without it the QR uses
 // the address this console is open on, which is only right when both match.
-export default function AttendeeGuideQr({ eventName, slug, publicBase = null }: { eventName: string; slug: string; publicBase?: string | null }) {
+// `open` / `onClose` let another control (a header 「더 보기」 menu on phones) open and close the dialog; the button is then not drawn.
+export default function AttendeeGuideQr({ eventName, slug, publicBase = null, open, onClose }: { eventName: string; slug: string; publicBase?: string | null; open?: boolean; onClose?: () => void }) {
+  const controlled = open !== undefined;
   const [origin, setOrigin] = useState("");
+  useEffect(() => {
+    if (!controlled) return;
+    setCopyMessage("");
+    setOrigin(open ? publicBase ?? window.location.origin : "");
+  }, [controlled, open, publicBase]);
   const [copyMessage, setCopyMessage] = useState("");
   const addressRef = useRef<HTMLInputElement>(null);
   const publicUrl = origin ? new URL(`${origin}/event/${encodeURIComponent(slug)}`).href : "";
@@ -40,18 +47,20 @@ export default function AttendeeGuideQr({ eventName, slug, publicBase = null }: 
 
   return (
     <>
-      <ProductButton
-        type="button"
-        variant="ghost"
-        onClick={() => {
-          setCopyMessage("");
-          setOrigin(publicBase ?? window.location.origin);
-        }}
-        aria-haspopup="dialog"
-        aria-expanded={Boolean(publicUrl)}
-      >
-        행사 안내 QR
-      </ProductButton>
+      {controlled ? null : (
+        <ProductButton
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            setCopyMessage("");
+            setOrigin(publicBase ?? window.location.origin);
+          }}
+          aria-haspopup="dialog"
+          aria-expanded={Boolean(publicUrl)}
+        >
+          행사 안내 QR
+        </ProductButton>
+      )}
       {publicUrl ? (
         <ConsoleDialog
           title="행사 안내 QR"
@@ -59,7 +68,7 @@ export default function AttendeeGuideQr({ eventName, slug, publicBase = null }: 
           description="입구에 안내판을 붙이면 참가자가 휴대폰으로 행사 안내를 열 수 있습니다."
           presentation="drawer"
           stickyChrome
-          onClose={() => setOrigin("")}
+          onClose={() => { setOrigin(""); onClose?.(); }}
           footer={(
             <div className={styles.actions}>
               <ProductButton type="button" variant="primary" onClick={printGuide}>

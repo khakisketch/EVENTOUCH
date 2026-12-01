@@ -32,7 +32,7 @@ async function main() {
     const db = fixture.harness.database;
     const count = async (table, name) => (await db.query(`SELECT count(*)::int AS n FROM ${table} WHERE payload->>'name'=$1`, [name])).rows[0].n;
     await page.goto(`${fixture.baseUrl}/console/clients`, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: '고객사 등록', exact: true }).click();
+    await page.getByRole('button', { name: '고객사 추가', exact: true }).click();
     await page.locator('#client-name').fill('합성 고객사 보호');
     await page.screenshot({ path: path.join(out, 'client-form-1280.png'), fullPage: true });
     if (before) {
@@ -119,7 +119,7 @@ async function main() {
     const fileRecovery = page.getByRole('region', { name: '파일 처리 확인' });
     await fileRecovery.getByRole('button', { name: '같은 파일 요청 다시 확인' }).waitFor();
     await page.getByText(/연결이 끊겨 파일 처리 결과/).waitFor();
-    assert.equal(await page.getByRole('button', { name: '고객사 등록', exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: '고객사 추가', exact: true }).isDisabled(), true);
     await page.screenshot({ path: path.join(out, 'file-unconfirmed-1280.png'), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: path.join(out, 'file-unconfirmed-390.png'), fullPage: true });
@@ -144,7 +144,7 @@ async function main() {
 
     stage = 'client lost response, rejection, same-id replay';
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.getByRole('button', { name: '고객사 등록', exact: true }).click();
+    await page.getByRole('button', { name: '고객사 추가', exact: true }).click();
     await page.locator('#client-name').fill('합성 고객사 재시도');
     clientMode = 'lost';
     await dialog.getByRole('button', { name: '저장', exact: true }).click();
@@ -158,7 +158,7 @@ async function main() {
     assert.equal(await count('clients', '합성 고객사 재시도'), 1);
 
     stage = 'reload retains only pointer';
-    await page.getByRole('button', { name: '고객사 등록', exact: true }).click();
+    await page.getByRole('button', { name: '고객사 추가', exact: true }).click();
     await page.locator('#client-name').fill('합성 고객사 새로고침');
     clientMode = 'malformed';
     await dialog.getByRole('button', { name: '저장', exact: true }).click();
@@ -167,10 +167,10 @@ async function main() {
     assert.ok(pointer && !pointer.includes('합성 고객사 새로고침'));
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('region', { name: '처리 결과 확인' }).waitFor();
-    assert.equal(await page.getByRole('button', { name: '고객사 등록', exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: '고객사 추가', exact: true }).isDisabled(), true);
     await page.getByRole('region', { name: '처리 결과 확인' }).getByRole('button', { name: '서버 처리 확인' }).click();
-    await page.getByRole('button', { name: '고객사 등록', exact: true }).waitFor({ state: 'visible' });
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === '고객사 등록' && !button.disabled));
+    await page.getByRole('button', { name: '고객사 추가', exact: true }).waitFor({ state: 'visible' });
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === '고객사 추가' && !button.disabled));
     assert.equal(await count('clients', '합성 고객사 새로고침'), 1);
 
     stage = 'inline client status check preserves event draft';

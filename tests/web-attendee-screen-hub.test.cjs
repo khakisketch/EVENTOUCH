@@ -106,7 +106,7 @@ test('the three screens are plain rail pages that share one provider; the tab ro
   assert.match(hub, /aria-label="화면별 게시 상태"/);
 });
 
-test('행사 페이지 is one rail item over two screens; 참여 프로그램 has its own item; 행사 설정 is pinned', () => {
+test('행사 페이지 is one rail item over two screens; 참여 프로그램 has its own item; 행사 설정 is the last row', () => {
   const nav = require('../apps/web/app/console/console-navigation.ts');
   const source = web('app/console/console-navigation.ts');
   assert.match(source, /attendeePage: \{ label: "행사 페이지", title: "행사 페이지"/u);
@@ -115,8 +115,8 @@ test('행사 페이지 is one rail item over two screens; 참여 프로그램 ha
   assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS].slice(3, 5), ['content', 'programs']);
   assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('attendeePage'), false, 'the design screen is a switch segment, not a rail item');
   assert.deepEqual(['content', 'programs'].map(nav.railLabel), ['행사 페이지', '참여 프로그램']);
-  assert.deepEqual([...nav.EVENT_PINNED_PAGE_IDS], ['settings']);
-  assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('settings'), false, '행사 설정 is pinned below the list');
+  assert.equal(nav.EVENT_PINNED_PAGE_IDS, undefined, 'no pinned row any more (V3.3 V13)');
+  assert.equal(nav.EVENT_RAIL_PAGE_IDS[nav.EVENT_RAIL_PAGE_IDS.length - 1], 'settings', '행사 설정 is the last row of the list');
   assert.ok(nav.RAIL_HIDDEN_PAGE_IDS.includes('attendeePage') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('content') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('programs'));
   // The design screen lights 행사 페이지; the others light themselves.
   assert.equal(nav.railPageFor('attendeePage'), 'content');
@@ -125,7 +125,7 @@ test('행사 페이지 is one rail item over two screens; 참여 프로그램 ha
   assert.equal(nav.consolePageHref('content', 'e1'), '/console/events/e1/content');
   assert.equal(nav.consolePageHref('programs', 'e1'), '/console/events/e1/programs');
   assert.equal(nav.consolePageHref('attendeePage', 'e1'), '/console/events/e1/page');
-  // Search finds the rail pages and the pinned row by their old words; 참가자 화면 work leads to 행사 페이지.
+  // Search finds the rail pages (행사 설정 included) by their old words; 참가자 화면 work leads to 행사 페이지.
   for (const [query, pageId] of [['공지', 'content'], ['공지·안내', 'content'], ['일정', 'content'], ['장소', 'content'], ['퀴즈', 'programs'], ['참가자 화면', 'content'], ['디자인', 'content'], ['설정', 'settings']]) {
     assert.equal(nav.matchesEventMenu(pageId, query), true, `${query} finds ${pageId}`);
   }

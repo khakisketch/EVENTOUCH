@@ -43,7 +43,7 @@ async function main() {
     const rowButton = page.locator(`#member-open-${id}`);
     const drawer = page.getByRole('dialog');
     const invite = async (name, email) => {
-      await page.getByRole('button', { name: '구성원 초대', exact: true }).click();
+      await page.getByRole('button', { name: '팀원 초대', exact: true }).click();
       await page.locator('#invite-name').fill(name);
       await page.locator('#invite-email').fill(email);
       await page.getByRole('dialog').getByRole('button', { name: '초대 링크 발급', exact: true }).click();
@@ -66,7 +66,7 @@ async function main() {
     await link.waitFor();
     assert.equal(await page.getByRole('button', { name: '링크 복사' }).isEnabled(), true);
     assert.equal(await rowButton.isDisabled(), true, 'stale data locks the member rows');
-    assert.equal(await page.getByRole('button', { name: '구성원 초대', exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: '팀원 초대', exact: true }).isDisabled(), true);
     const linkText = await page.locator('code').first().innerText();
     assert.ok(linkText.includes('/invite/'));
     for (const width of [320, 390, 1280]) {

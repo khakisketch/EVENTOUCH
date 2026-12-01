@@ -59,18 +59,18 @@ const SCREENS = [
   { key: 'overview', path: '/console/events/:id', title: '개요', scope: 'event', marker: { css: '#event-metrics-heading' } },
   { key: 'participants', path: '/console/events/:id/participants', title: '참가자', scope: 'event', marker: { css: 'input[placeholder*="이름·소속·연락처 검색"]' } },
   { key: 'import', path: '/console/events/:id/participants/import', title: '명단 가져오기', scope: 'event', marker: { css: '#participant-import-file-heading' } },
-  { key: 'messages', path: '/console/events/:id/messages', title: '메시지 발송', scope: 'event', marker: { css: '#history-heading' } },
+  { key: 'messages', path: '/console/events/:id/messages', title: '메시지', scope: 'event', marker: { css: '#history-heading' } },
   { key: 'operations', path: '/console/events/:id/operations?setup=1', title: '현장 관리', scope: 'event', marker: { css: '#ops-board, #ops-desks' } }, // 진행 중에는 데스크 보드가, 그 밖에는 1단계가 먼저 보인다
   { key: 'live', path: '/console/events/:id/live', title: '현장 모드', scope: 'event', marker: { css: '[data-live-room]' } },
   { key: 'programs', path: '/console/events/:id/programs', title: '참여 프로그램', scope: 'event', marker: { role: 'button', name: '이벤트 만들기' } },
   { key: 'draws', path: '/console/events/:id/draws', title: '추첨·투표', scope: 'event', marker: { css: 'section[aria-label="무대"]' } },
-  { key: 'photos', path: '/console/events/:id/photos', title: '현장 사진', scope: 'event', marker: { css: '#evidence-photo-sections' } },
+  { key: 'photos', path: '/console/events/:id/photos', title: '결과 보고서', scope: 'event', marker: { css: '#evidence-photo-sections' } },
   { key: 'content', path: '/console/events/:id/content', title: '행사 페이지', scope: 'event', marker: { css: '#content-panel' } },
   { key: 'attendeePage', path: '/console/events/:id/page', title: '행사 페이지', scope: 'event', marker: { css: '#theme-save-draft' } },
-  { key: 'rewards', path: '/console/events/:id/rewards', title: '경품 지급', scope: 'event', marker: { role: 'region', name: '경품 지급 목록' } },
+  { key: 'rewards', path: '/console/events/:id/rewards', title: '현장 관리', scope: 'event', marker: { role: 'region', name: '경품 지급 목록' } },
   { key: 'settings', path: '/console/events/:id/settings', title: '행사 설정', scope: 'event', marker: { css: '#settings-basics' } },
   { key: 'reports', path: '/console/events/:id/reports', title: '결과 보고서', scope: 'event', marker: { role: 'tab', name: '보고서' } },
-  { key: 'analysis', path: '/console/events/:id/analysis', title: '기간 분석', scope: 'event', marker: { css: '#period-preset-2' } },
+  { key: 'analysis', path: '/console/events/:id/analysis', title: '결과 보고서', scope: 'event', marker: { css: '#period-preset-2' } },
 ];
 
 const ERROR_TEXT = ['Application error', 'Something went wrong', 'Minified React'];
@@ -378,10 +378,8 @@ async function headerGeometry(page) {
     const header = h1 ? h1.closest('header') : null;
     if (!h1 || !header) return null;
     const box = header.getBoundingClientRect();
-    // 2026-12-01: on wide screens a page that the rail already names collapses its header (the h1 stays for assistive tech only),
-    // so its box and type size are not the shared visible header the geometry rule compares.
-    const collapsed = header.hasAttribute('data-rail-named') && window.innerWidth > 768;
-    return { x: box.x, width: box.width, fontSize: window.getComputedStyle(h1).fontSize, collapsed };
+    // 2026-12-02 (V3.3): every header draws its visible title (현장 관리 too), so every header takes part in the geometry rule.
+    return { x: box.x, width: box.width, fontSize: window.getComputedStyle(h1).fontSize, collapsed: false };
   });
 }
 
@@ -995,7 +993,7 @@ async function main() {
           await trigger.focus();
           await page.keyboard.press('Enter');
           await page.waitForFunction(() => document.activeElement?.id === 'workspace-events-link-global');
-          // Rail C1 (2026-12-01): 행사 on top, 고객사 | 팀·권한 pinned at the bottom.
+          // Rail C1 (2026-12-01; V3.3 2026-12-02): organization screens list 행사 · 고객사 · 팀·권한 as one vertical list.
           if ((await menu.getByRole('link').allInnerTexts()).join('|') !== '행사|고객사|팀·권한') throw new Error('owner global destinations changed');
           await shot('global-menu');
           await page.keyboard.press('Tab');
@@ -1039,8 +1037,9 @@ async function main() {
           const closeBasics = async () => { await page.keyboard.press('Escape'); await page.getByRole('dialog', { name: '기본 정보' }).waitFor({ state: 'hidden' }); };
           await closeBasics();
           await trigger.click();
+          // Event screens carry no 고객사 / 팀·권한 in the menu (V3.3 V13): the guarded leave goes through the 「← 전체 행사」 link.
           const rejected = page.waitForEvent('dialog');
-          const rejectClick = menu.getByRole('link', { name: '고객사', exact: true }).click();
+          const rejectClick = menu.getByRole('link', { name: '전체 행사', exact: true }).click();
           const rejectDialog = await rejected;
           const guardMessage = rejectDialog.message();
           await rejectDialog.dismiss();
@@ -1055,10 +1054,10 @@ async function main() {
           await closeBasics();
           await trigger.click();
           const accepted = page.waitForEvent('dialog');
-          const acceptClick = menu.getByRole('link', { name: '고객사', exact: true }).click();
+          const acceptClick = menu.getByRole('link', { name: '전체 행사', exact: true }).click();
           await (await accepted).accept();
           await acceptClick;
-          await page.waitForURL('**/console/clients');
+          await page.waitForURL('**/console');
           await menu.waitFor({ state: 'hidden' });
           await page.setViewportSize({ width: 320, height: 568 });
           await trigger.click();
@@ -1697,7 +1696,7 @@ async function main() {
         await assertResponseLossRetry(page, helpers, baseUrl, eventId, eventName, {
           label: 'writes/response-loss-client',
           screen: SCREENS.find((screen) => screen.key === 'clients'),
-          openName: '고객사 등록',
+          openName: '고객사 추가',
           fields: [
             { selector: '#client-name', value: clientName },
             { selector: '#client-contact', value: '유실 담당' },
@@ -2340,11 +2339,22 @@ async function main() {
             // the org root alone. The root escape stays first, and every
             // other destination must stay inside the accessible event —
             // no cross-event leakage, no unauthorized org destinations.
-            if (await links.count() < 2 || await links.first().innerText() !== '행사') {
+            if (await links.count() < 2 || await links.first().innerText() !== '전체 행사') {
               throw new Error('manager global menu lost its list escape or event map');
             }
             const eventBase = `/console/events/${encodeURIComponent(eventId)}`;
+            // V3.3 V13: the menu's foot holds the current event's public pages (참가자 페이지 · 대형 화면), opened in a new tab.
+            // They are not console destinations: they must be new-tab links to this event's slug only and nothing else.
+            const publicLinks = menu.locator('.console-rail-foot').getByRole('link');
+            for (const link of await publicLinks.all()) {
+              const href = await link.getAttribute('href');
+              const target = await link.getAttribute('target');
+              const ownPage = href === `/event/${encodeURIComponent(fixture.slug)}` && target === '_blank';
+              const ownScreen = href === `/screen/${encodeURIComponent(fixture.slug)}` && target === 'eventouch-screen';
+              if (!ownPage && !ownScreen) throw new Error(`manager menu public link is not this event's new-tab page: ${href} (${target})`);
+            }
             for (const link of await links.all()) {
+              if (await link.evaluate((node) => Boolean(node.closest('.console-rail-foot')))) continue;
               const href = await link.getAttribute('href');
               if (href !== '/console' && !(href && href.startsWith(eventBase))) {
                 throw new Error(`manager global destination escapes the permitted scope: ${href}`);

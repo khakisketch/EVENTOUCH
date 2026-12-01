@@ -187,7 +187,8 @@ async function runSafe4Audit() {
 
     // ---- C. Arbitrary period analysis reuses the fixed-bucket definitions.
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/analysis`);
-    await page.getByRole('heading', { name: '기간 분석', exact: true }).waitFor();
+    // The page title is the bundle's 결과 보고서; this screen is the selected 기간 분석 tab.
+    await page.getByRole('link', { name: '기간 분석', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
     // The period analysis is its own screen; date inputs appear under 직접 선택.
     await page.getByRole('radio', { name: '직접 선택' }).check();
     const rangeFrom = page.locator('#range-from');

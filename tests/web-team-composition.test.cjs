@@ -17,8 +17,9 @@ const css = fs.readFileSync(path.join(DIR, "team.module.css"), "utf8");
 
 test("approved team design stays locked: three tabs, flat people rows, no buttons in a row", () => {
   // Tabs: 구성원 / 행사별 권한 (owner only) / 연동·활동; panels stay mounted.
-  assert.match(team, /<ConsoleSectionNav mode="tabs" label="팀·권한 작업" items=\{tabItems\} initialId="team-members" onNavigate=\{setActiveTab\} \/>/u);
-  assert.match(css, /\.tabsHost :global\(\[role="tab"\]\[aria-selected="true"\]\)\s*\{[^}]*background:\s*var\(--ink\)/su, "the chosen tab is an ink-filled segment");
+  // Reopened 2026-12-02 (V3.3 V9, one tab rule): the work tabs are underline tabs in the header's tab row, drawn by the shared switch frame.
+  assert.match(team, /titleSwitch=\{<ConsoleWorkTabs ariaLabel="팀·권한 화면"><ConsoleSectionNav mode="tabs" variant="switch" label="팀·권한 작업" items=\{tabItems\} initialId="team-members" onNavigate=\{setActiveTab\} \/><\/ConsoleWorkTabs>\}/u);
+  assert.doesNotMatch(css, /tabsHost/u, "no local capsule styling of the tabs");
   assert.match(team, /\.\.\.\(state\.isOwner \? \[\{ id: "team-event-permissions", label: "행사별 권한" \}\] : \[\]\)/u);
   assert.match(team, /\{ id: "team-operations", label: "연동·활동" \}/u);
   assert.doesNotMatch(team, /operationsDetails|<details/u, "연동·활동 is a tab, not a folded box");
@@ -41,8 +42,8 @@ test("approved team design stays locked: three tabs, flat people rows, no button
   assert.ok(team.indexOf('headingId="pending-invites"') < team.indexOf('aria-label="구성원 목록"'), "pending invites stay above members");
   assert.match(team, /대기 중인 초대를 확인할 수 없습니다\./u, "an unknown queue is never reported as an empty one");
 
-  // One orange action on the page.
-  assert.match(team, /className="button button-primary"\s+disabled=\{hasUnconfirmedInvite \|\| refreshState !== "idle"\}/u);
+  // One orange action on the page, in the header's right side (V3.3 V37).
+  assert.match(team, /headerActions=\{\s*state\.isOwner \? \(\s*<ProductButton\s+type="button"\s+className="button button-primary"\s+disabled=\{hasUnconfirmedInvite \|\| refreshState !== "idle"\}/u);
 });
 
 test("reopened 2026-11-20 (디자인 시스템 적용): count tabs that also narrow the list, shared avatar, role and state pills", () => {

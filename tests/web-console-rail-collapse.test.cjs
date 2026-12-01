@@ -55,11 +55,11 @@ test('every visible rail page has an icon and the collapsed rail renders the sam
   const hubs = [...nav.match(/EVENT_RAIL_PAGE_IDS[^=]*= \[([^\]]*)\]/u)[1].matchAll(/"(\w+)"/gu)].map((id) => id[1]);
   const hidden = [...nav.match(/RAIL_HIDDEN_PAGE_IDS[^=]*= \[([^\]]*)\]/u)[1].matchAll(/"(\w+)"/gu)].map((id) => id[1]);
   const icons = shell.slice(shell.indexOf('const RAIL_ICONS'), shell.indexOf('// Menu intent'));
-  // Reopened 2026-12-01: the pinned 행사 설정 row is a rail item too (collapsed rail shows its icon).
-  const pinned = [...nav.match(/EVENT_PINNED_PAGE_IDS[^=]*= \[([^\]]*)\]/u)[1].matchAll(/"(\w+)"/gu)].map((id) => id[1]);
-  assert.deepEqual(pinned, ['settings']);
-  const visible = [...hubs, ...pinned].filter((id) => !hidden.includes(id));
-  assert.equal(visible.length, 8, 'seven rail items and the pinned 행사 설정 make the eight menu items');
+  // Reopened 2026-12-02 (V3.3 V13): 행사 설정 is the last row of the one list (the collapsed rail shows its icon).
+  assert.equal(hubs[hubs.length - 1], 'settings');
+  assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned row any more');
+  const visible = hubs.filter((id) => !hidden.includes(id));
+  assert.equal(visible.length, 8, 'seven work items and 행사 설정 make the eight menu items');
   for (const id of visible) assert.match(icons, new RegExp(`\\b${id}:`, 'u'), `rail page ${id} needs an icon`);
   assert.match(shell, /\{RailIcon \? <RailIcon \/> : null\}<span className="console-nav-label">\{railLabel\(pageId\)\}<\/span>\{renderPageBadges\(pageId\)\}/u, 'icon, name and badge live in the one existing link');
   assert.equal((shell.match(/desktop-side-nav/gu) ?? []).length, 1, 'no second desktop link set for the collapsed rail');
@@ -79,7 +79,7 @@ test('collapsed styles are desktop-only, keep labels for assistive technology an
   assert.match(desktop, /\.console-brand \.console-wordmark \{\s*font-size: 0;/u, 'the logo collapses to its first letter without leaving the link name');
   assert.match(desktop, /\.console-wordmark::first-letter \{\s*font-size: 25px;/u);
   assert.match(desktop, /\.console-brand-row > \.console-brand \{\s*flex: 0 0 34px;/u, 'the logo link stops before the handle hit area (42px)');
-  assert.match(desktop, /\.console-shell\[data-rail="collapsed"\] \.console-rail-org \{\s*grid-auto-flow: row;/u, 'organization links stack');
+  assert.match(desktop, /\.console-shell\[data-rail="collapsed"\] \.console-rail-open-mark \{\s*display: none;/u, 'the two new-tab links keep their icon alone');
   assert.doesNotMatch(desktop, /> span:not\(/u, 'ProductLink wraps children in a display: contents span');
   assert.doesNotMatch(desktop, /\.console-nav-item[^{]*\{[^}]*display: none/u, 'collapsed links stay visible');
   assert.doesNotMatch(desktop, /\.side-nav[^{]*\{[^}]*display: none/u);
@@ -96,7 +96,6 @@ test('the reduced label shows beside the icon on hover and focus without becomin
 
 test('the collapsed rail ignores a stale menu search, drops its tip on scroll and resets the open switcher', () => {
   assert.match(shell, /const railItems = !railCollapsed && railSearchOpen \? matchingItems : itemsForQuery\(""\)/u);
-  assert.match(shell, /const railPinned = !railCollapsed && railSearchOpen \? matchingPinned : pinnedForQuery\(""\)/u, 'the pinned 행사 설정 row follows the same rule');
   assert.match(shell, /\{renderRailPages\(railItems\.pages\)\}/u, 'only the rail lists from railItems; the phone menu keeps its search');
   assert.match(shell, /aside\.addEventListener\("scroll", hide, true\)/u);
   assert.match(shell, /<div key=\{railCollapsed \? "collapsed" : "expanded"\} className="nav-event-card"/u, 'a width change remounts the card, closing its switcher panel');
@@ -104,8 +103,7 @@ test('the collapsed rail ignores a stale menu search, drops its tip on scroll an
   assert.equal(shell.match(/createPortal\(/gu).length, 1);
 });
 
-test('the pinned 행사 설정 row is a divider block, not a group named like its only link (review L2)', () => {
-  const shell = fs.readFileSync(path.join(__dirname, '..', 'apps', 'web', 'app', 'console', 'ConsoleShell.tsx'), 'utf8');
-  assert.equal((shell.match(/data-nav-pinned="settings"/gu) || []).length, 2, 'rail and phone menu keep a stable hook');
-  assert.doesNotMatch(shell, /role="group" aria-label="행사 설정"/u);
+test('행사 설정 is the last row of the one menu list: no pinned block and no group named like its only link', () => {
+  assert.doesNotMatch(shell, /data-nav-pinned|console-rail-pinned|role="group" aria-label="행사 설정"/u);
+  assert.equal((shell.match(/role="group" aria-label="행사 메뉴"/gu) || []).length, 1, 'one group holds every menu row, 행사 설정 included');
 });

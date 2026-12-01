@@ -739,8 +739,8 @@ async function main() {
     // Reopened 2026-12-01 (메뉴 8개): the rail is one flat list with no group labels.
     const hubLabels = await page.locator('.desktop-side-nav .console-nav-group > .nav-section-label').allTextContents();
     check('event rail is one flat list without group labels', hubLabels.length === 0, hubLabels);
-    // Reopened 2026-12-01: 행사 설정 closes the rail as one untitled group of its own.
-    check('행사 설정 is pinned last in the rail without a group title', await page.locator('.desktop-side-nav .console-nav-group').last().evaluate(group => group.getAttribute('data-nav-pinned') === 'settings' && !group.querySelector('.nav-section-label') && group.querySelectorAll('.console-workspace-link').length === 1));
+    // Reopened 2026-12-02 (V3.3 V13): 행사 설정 is the last row of the one list; the rail carries no pinned block.
+    check('행사 설정 is the last row of the rail list, with no pinned block', await page.locator('.desktop-side-nav [data-nav-pinned]').count() === 0 && await page.locator('.desktop-side-nav .console-nav-group[aria-label="행사 메뉴"] .console-workspace-link').last().evaluate(link => link.textContent.trim() === '행사 설정'));
     const hubDestinations = await page.locator('.desktop-side-nav .console-workspace-link').evaluateAll(nodes => nodes.map(e => ({ label: e.querySelector(':scope > span')?.textContent?.trim(), href: e.getAttribute('href') })));
     const eventBasePath = `/console/events/${f.eventId}`;
     const approvedDestinations = [

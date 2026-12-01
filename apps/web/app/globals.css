@@ -1517,19 +1517,17 @@ a.pill:hover {
   letter-spacing: 0.04em;
 }
 
+/* The count or word at the right of a menu row is plain brand-coloured text, not a filled pill (V3.3 prototype);
+   the collapsed rail turns it back into a dot (see the collapsed block). */
 .nav-badge {
   flex: none;
   margin-left: auto;
-  min-width: 26px;
-  height: 22px;
-  padding-inline: var(--s2);
-  border-radius: 999px;
-  background: var(--brand);
-  color: var(--on-brand);
+  padding-inline: 0;
+  color: var(--brand);
   font-size: var(--small);
   font-weight: 800;
   line-height: 22px;
-  text-align: center;
+  text-align: right;
 }
 
 .sidebar-bottom {
@@ -2268,32 +2266,37 @@ a.pill:hover {
     color: var(--nav-text);
   }
 
+  /* Organization screens: 행사 · 고객사 · 팀·권한 as one vertical list of full rows. */
   .console-global-menu .console-rail-org {
     display: grid;
     flex: none;
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
-    gap: var(--s1);
-    padding-top: var(--s1);
-    border-top: 1px solid var(--line);
-  }
-
-  .console-global-menu .console-rail-org .console-nav-item {
-    justify-content: center;
-    gap: var(--rail-space-snug);
-    padding-inline: var(--rail-space-snug);
-    color: var(--nav-text);
-    font-size: var(--rail-org-text);
-  }
-
-  .console-global-menu .console-rail-org .console-nav-item svg {
-    width: 18px;
-    height: 18px;
+    gap: 0;
   }
 
   .console-global-menu .console-rail-org .console-nav-item.active {
     color: var(--brand-text);
   }
+
+  /* Event screens: the two new-tab links close the drawer, one full row each. */
+  .console-global-menu .console-rail-foot {
+    display: grid;
+    flex: none;
+    gap: 0;
+    padding-top: var(--s1);
+    border-top: 1px solid var(--line);
+  }
+
+  .console-global-menu .console-rail-foot .console-nav-item {
+    justify-content: flex-start;
+    gap: var(--s3);
+    padding-inline: var(--s3);
+    color: var(--nav-text);
+    font-size: var(--rail-org-text);
+  }
+
+  .console-global-menu .console-rail-foot .console-nav-label { flex: 1; }
+  .console-global-menu .console-rail-open-mark { width: 16px; height: 16px; flex: none; }
+  .console-global-menu .console-rail-foot button.console-rail-open[aria-disabled="true"] { border: 0; background: transparent; text-align: left; cursor: not-allowed; opacity: 0.55; }
 
   .console-global-menu .console-nav-item.active svg {
     color: var(--brand);
@@ -3049,12 +3052,11 @@ a.pill:hover {
 
 /* Operational workspace: all permitted destinations remain discoverable. */
 [hidden] { display: none !important; }
-/* Console rail C1 (owner mockup 2026-12-01, design-review/console-rail-card-20261201.html).
-   Top to bottom: logo row, 행사, event card, the four work groups, then the pinned
-   고객사 | 팀·권한 row and the account. Only the card and its groups scroll. All of it
-   fits 1440x900 and 1440x800; 1366x700 overflows inside the rail with the edge fade.
-   Row height follows the window for a precise pointer; touch keeps 44px. Measured with
-   13 menu rows (행사, 11 event pages, and the organization row). */
+/* Console rail C1 (owner mockup 2026-12-01, design-review/console-rail-card-20261201.html; V3.3 2026-12-02).
+   Top to bottom on an event screen: logo row, 행사, event card, the flat menu list (행사 설정 is its last row),
+   the two new-tab links (참가자 페이지 · 대형 화면 열기), then the account. Organization screens list
+   행사 · 고객사 · 팀·권한 vertically and have no foot. Only the card and the list scroll.
+   Row height follows the window for a precise pointer; touch keeps 44px. */
 /* Desktop-only controls: the phone has its own menu button and search field. */
 .console-shell .console-rail-toggle,
 .console-shell .console-rail-search,
@@ -3063,7 +3065,7 @@ a.pill:hover {
 }
 
 @media (min-width: 769px) {
-  .console-shell { --rail-brand: 50px; --rail-row: 44px; --rail-org: 44px; }
+  .console-shell { --rail-brand: 50px; --rail-row: 44px; }
   .console-sidebar { gap: 0; padding: var(--s2) var(--s3); }
 
   /* The logo starts on the same line as the menu icons. The right padding keeps the
@@ -3105,20 +3107,17 @@ a.pill:hover {
   /* A search shortcut has no icon: its text lines up with the page names. */
   .console-sidebar .side-nav .console-nav-item[data-event-menu-shortcut] { padding-left: calc(var(--s3) * 2 + 20px); }
 
-  .console-rail-org { display: grid; flex: none; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: var(--s1); padding-block: var(--s1); border-top: 1px solid var(--side-line); }
-  .console-sidebar .side-nav .console-rail-org .console-nav-item { justify-content: center; gap: var(--rail-space-snug); min-height: var(--rail-org); padding-inline: var(--rail-space-snug); font-size: var(--rail-org-text); }
-  .console-sidebar .console-rail-org .console-nav-item svg { width: 18px; height: 18px; }
-  .console-sidebar .console-rail-org .console-nav-label { flex: 0 1 auto; }
+  /* Organization screens: 행사 · 고객사 · 팀·권한 are one vertical list of ordinary menu rows. */
+  .console-rail-org { flex: none; }
 
-  /* One footer row: 행사 설정 and the organization links in equal columns, icon above name. */
-  .console-rail-foot { display: flex; flex: none; gap: var(--s1); padding-block: var(--s1); border-top: 1px solid var(--side-line); }
+  /* Event screens end with the two new-tab links (참가자 페이지 · 대형 화면 열기): menu-height rows under a hairline, the
+     new-tab mark at the right end. Each row is a plain link; the collapsed rail keeps the icon alone. */
+  .console-rail-foot { display: grid; flex: none; gap: 0; padding-block: var(--rail-space-hair); border-top: 1px solid var(--side-line); }
   .console-rail-foot:empty { display: none; }
-  .console-rail-foot > .console-rail-pinned { display: grid; flex: 1 1 0; min-width: 0; }
-  .console-rail-foot > .console-rail-org { flex: 2 1 0; min-width: 0; padding: 0; border: 0; }
-  .console-rail-foot > .console-rail-org:has(> :only-child) { flex-grow: 1; }
-  .console-sidebar .side-nav .console-rail-foot .console-nav-item { flex-direction: column; justify-content: center; gap: var(--rail-space-hair); min-height: var(--rail-org); padding: 0 var(--rail-space-hair); font-size: var(--rail-org-text); line-height: 16px; }
-  .console-sidebar .console-rail-foot .console-nav-item svg { width: 18px; height: 18px; }
-  .console-sidebar .console-rail-foot .console-nav-label { flex: 0 1 auto; max-width: 100%; }
+  .console-sidebar .side-nav .console-rail-foot .console-nav-item { min-height: var(--rail-row); font-size: var(--rail-org-text); }
+  .console-sidebar .console-rail-foot .console-rail-open-mark { width: 16px; height: 16px; flex: none; }
+  /* A row that cannot open yet (the event has no public page): same row, quiet, the reason is its name and tooltip. */
+  .console-sidebar .console-rail-foot button.console-rail-open[aria-disabled="true"] { width: 100%; border: 0; background: transparent; font: inherit; font-size: var(--rail-org-text); text-align: left; cursor: not-allowed; opacity: 0.55; }
 
   .sidebar-bottom { padding-top: var(--rail-space-snug); }
   .sidebar-bottom .operator-block { min-height: 44px; padding-block: var(--s1); }
@@ -3130,11 +3129,11 @@ a.pill:hover {
 }
 
 @media (min-width: 769px) and (pointer: fine) {
-  .console-shell { --rail-row: 37px; --rail-org: 44px; }
+  .console-shell { --rail-row: 37px; }
 }
 
 @media (min-width: 769px) and (pointer: fine) and (min-height: 900px) {
-  .console-shell { --rail-row: 41px; --rail-org: 48px; }
+  .console-shell { --rail-row: 41px; }
 }
 
 @media (min-width: 769px) and (pointer: fine) and (max-height: 789px) {
@@ -3315,6 +3314,8 @@ a.pill:hover {
     height: var(--s2);
     margin: 0;
     padding: 0;
+    border-radius: 999px;
+    background: var(--brand);
     box-shadow: 0 0 0 2px var(--nav);
     font-size: 0;
     line-height: 0;
@@ -3345,12 +3346,8 @@ a.pill:hover {
     height: 10px;
   }
 
-  .console-shell[data-rail="collapsed"] .console-rail-foot {
-    flex-direction: column;
-  }
-
-  .console-shell[data-rail="collapsed"] .console-rail-org {
-    grid-auto-flow: row;
+  .console-shell[data-rail="collapsed"] .console-rail-open-mark {
+    display: none;
   }
 
   .console-shell[data-rail="collapsed"] .sidebar-bottom .operator-menu-trigger {

@@ -27,8 +27,9 @@ test('the missing-contact warning shows in every verification mode and says who 
 
 test('현장 관리 is a flat rail item; 추첨·투표 and 경품 지급 are screens under their parents', () => {
   // Reopened 2026-12-01 (MVP 운영 단순화): no groups; 추첨·투표 lights 참여 프로그램, 경품 지급 lights 현장 관리.
-  assert.deepEqual([...navigation.EVENT_RAIL_PAGE_IDS], ['overview', 'participants', 'messages', 'content', 'programs', 'operations', 'reports']);
-  assert.deepEqual([...navigation.EVENT_PINNED_PAGE_IDS], ['settings']);
+  // Reopened 2026-12-02 (V3.3 V13): 행사 설정 is the last row of the list, not a pinned foot.
+  assert.deepEqual([...navigation.EVENT_RAIL_PAGE_IDS], ['overview', 'participants', 'messages', 'content', 'programs', 'operations', 'reports', 'settings']);
+  assert.equal(navigation.EVENT_PINNED_PAGE_IDS, undefined);
   assert.equal(navigation.railPageFor('draws'), 'programs');
   assert.equal(navigation.railPageFor('rewards'), 'operations');
   assert.ok(navigation.RAIL_HIDDEN_PAGE_IDS.includes('draws') && navigation.RAIL_HIDDEN_PAGE_IDS.includes('rewards'));

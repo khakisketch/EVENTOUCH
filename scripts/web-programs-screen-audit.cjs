@@ -159,7 +159,8 @@ async function main() {
       await reader.getByRole('heading', { name: '오프닝 OX 퀴즈', exact: true }).waitFor();
       await reader.locator('[data-screen-line="on"]').waitFor();
       assert.equal(await reader.getByRole('button', { name: /대형 화면에 띄우기|화면에서 내리기/ }).count(), 0);
-      assert.equal(await reader.getByRole('link', { name: /대형 화면 열기/ }).count(), 1);
+      // Scoped to the programs header: the rail's foot has its own 대형 화면 열기 link (V3.3 V13).
+      assert.equal(await reader.locator('[data-screen-line="on"]').getByRole('link', { name: /대형 화면 열기/ }).count(), 1);
       await reader.screenshot({ path: path.join(out, 'programs-readonly.png'), fullPage: true });
       await context.close();
     });

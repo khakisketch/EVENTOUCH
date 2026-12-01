@@ -577,14 +577,14 @@ export default function ClientsList() {
               />
             </label>
           ) : undefined}
-          actions={
-            state.canManage ? (
-              <ProductButton type="button" className="button button-primary" disabled={writeLocked} onClick={() => openDraft({ ...EMPTY_DRAFT })} icon={<PlusIcon />}>
-                고객사 등록
-              </ProductButton>
-            ) : undefined
-          }
         />
+      }
+      headerActions={
+        state.canManage ? (
+          <ProductButton type="button" className="button button-primary" disabled={writeLocked} onClick={() => openDraft({ ...EMPTY_DRAFT })} icon={<PlusIcon />}>
+            고객사 추가
+          </ProductButton>
+        ) : undefined
       }
       feedback={
         <>

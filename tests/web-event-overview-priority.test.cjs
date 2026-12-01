@@ -133,9 +133,10 @@ test('live overview compaction removes repeats and blank height without changing
   assert.match(source, /title=\{<>\{item\.label\}<small className=\{board\.rowHint\}>\{item\.text\}<\/small><\/>\}/u);
   assert.match(source, /id="event-readiness-heading"/u);
   assert.match(source, /<div className=\{board\.countCard\}>/u);
-  // Header: on wide screens the stage pill, intake and D-day lead the one top row and the check time + refresh close it (badges before actions); phones keep their rows.
-  assert.match(shared, /\.pageHeader\[data-rail-named\] \.pageBadges \{ order: 1; \}\s*\.pageHeader\[data-rail-named\] \.pageActions \{ order: 2; margin-left: auto; \}/u);
-  assert.match(shared, /grid-template-areas: "back back" "title title" "meta meta" "badges updated";/u, 'phone header keeps the badge row beside the check time');
+  // Header (V3.3 2026-12-02, shared frame): the title row carries the check time + refresh at the right, badges sit under the title; phones stack event name, title, buttons, badges.
+  assert.match(shared, /\.pageActions \{\s*grid-area: actions;/u);
+  assert.match(shared, /\.pageBadges \{\s*grid-area: badges;/u);
+  assert.match(shared, /grid-template-areas: "back" "meta" "title" "desc" "actions" "switch" "badges";/u, 'phone header stacks event name, title, description, buttons, tabs, badges');
   // Nothing shrinks to get there.
   assert.doesNotMatch(boardCss, /\.rowHint \{[^}]*font-size: (1[0-1]|[0-9])px/u);
   assert.doesNotMatch(boardCss, /overflow: hidden[^}]*\.kpis|\.kpis \{[^}]*overflow: (hidden|auto)/u);
@@ -159,7 +160,7 @@ test('compact work rows and mobile page action retain readable names and control
   assert.doesNotMatch(css, /pageLink/u, '열기 링크 스타일은 헤더와 함께 사라졌다');
   assert.match(css, /@media \(max-width: 768px\) \{\s*\.updatedLabel \{ display: none; \}/u, '폰에서는 확인 시각 접두어를 줄여 배지 줄에 맞춘다');
   const shared = fs.readFileSync(path.join(__dirname, "..", "apps/web/app/console/console-ui/console-ui.module.css"), "utf8");
-  assert.match(shared, /grid-template-areas: "back back" "title title" "meta meta" "badges updated";/, "phone overview header keeps the check time in the badge row (no title-row actions any more)");
+  assert.match(shared, /grid-template-areas: "back" "meta" "title" "desc" "actions" "switch" "badges";/, "phone header gives the buttons (here the check time + refresh) their own row under the title");
 });
 
 // 2026-11-19: below the stage board each stage keeps only its own companions, as cards.

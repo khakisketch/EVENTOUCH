@@ -14,19 +14,40 @@ const read = (rel) => fs.readFileSync(path.join(root, 'apps/web/app/console', re
 const nav = require('../apps/web/app/console/console-navigation.ts');
 const shell = read('ConsoleShell.tsx');
 
-test('the event menu is eight flat items: seven rail items and the pinned 행사 설정', () => {
-  assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS, ...nav.EVENT_PINNED_PAGE_IDS],
+test('the event menu is eight flat items: seven work items and 행사 설정 as the last row of the list', () => {
+  assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS],
     ['overview', 'participants', 'messages', 'content', 'programs', 'operations', 'reports', 'settings']);
-  assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS, ...nav.EVENT_PINNED_PAGE_IDS].map(nav.railLabel),
+  assert.equal(nav.EVENT_PINNED_PAGE_IDS, undefined, 'no pinned row any more (V3.3 V13)');
+  assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS].map(nav.railLabel),
     ['개요', '참가자', '메시지', '행사 페이지', '참여 프로그램', '현장 관리', '결과 보고서', '행사 설정']);
   // No group labels anywhere: the rail renders one untitled group, the phone menu one untitled group.
   assert.doesNotMatch(shell, /nav-section-label|console-menu-hub"|\{hub\.label\}|hubsForQuery/u);
   assert.match(shell, /<div key="items" className="console-nav-group" role="group" aria-label="행사 메뉴">/u);
 });
 
+test('every menu parent has one description line (V3.3 V10); entered screens and the overview draw none', () => {
+  const expected = {
+    events: '관리 중인 행사를 확인하고 운영합니다.',
+    clients: '행사를 의뢰한 고객사 정보를 관리합니다.',
+    team: '팀원과 행사별 운영 권한을 관리합니다.',
+    participants: '신청 접수부터 티켓과 참가자 명단까지 관리합니다.',
+    messages: '문자·알림톡을 작성하고 발송 및 예약 내역을 확인합니다.',
+    content: '참가자가 휴대폰에서 보는 행사 안내와 디자인을 관리합니다.',
+    programs: '투표, 퀴즈, 추첨 등 참여 프로그램을 만들고 운영합니다.',
+    reports: '행사 통계와 현장 기록을 정리하고 결과 보고서를 작성합니다.',
+    settings: '행사 기본 정보, 사용 기능과 진행 단계를 관리합니다.',
+  };
+  for (const [page, line] of Object.entries(expected)) assert.equal(nav.consolePageDescription(page), line, `${page} description`);
+  // A screen under a parent shares its parent's line.
+  for (const [page, parent] of [['attendeePage', 'content'], ['photos', 'reports'], ['analysis', 'reports']]) {
+    assert.equal(nav.consolePageDescription(page), expected[parent], `${page} shares ${parent}`);
+  }
+  // 현장 관리 (and its 경품 screen) has no description line (V8): the title and the 44px tabs only.
+  for (const page of ['operations', 'rewards', 'overview', 'participantImport', 'draws', 'live']) assert.equal(nav.consolePageDescription(page), undefined, `${page} draws no description`);
+});
+
 test('현장 모드 is on no menu and in no search result, but its route and code stay', () => {
   assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('live'), false);
-  assert.equal(nav.EVENT_PINNED_PAGE_IDS.includes('live'), false);
   for (const query of ['현장 모드', '관제', '큐시트', '전광판']) {
     const found = nav.EVENT_RAIL_PAGE_IDS.filter((id) => nav.matchesEventMenu(id, query));
     assert.equal(found.includes('live'), false, `${query} does not lead to 현장 모드`);
@@ -71,7 +92,7 @@ test('a screen under an item lights its parent item', () => {
   // Every screen that is not a rail item resolves to one that is (or, for 현장 모드, to itself and no item).
   for (const page of nav.RAIL_HIDDEN_PAGE_IDS) {
     if (page === 'live') assert.equal(nav.railPageFor(page), 'live');
-    else assert.ok([...nav.EVENT_RAIL_PAGE_IDS, ...nav.EVENT_PINNED_PAGE_IDS].includes(nav.railPageFor(page)), `${page} has a parent item`);
+    else assert.ok(nav.EVENT_RAIL_PAGE_IDS.includes(nav.railPageFor(page)), `${page} has a parent item`);
   }
   assert.match(shell, /const railPageId = currentPageId \? railPageFor\(currentPageId\) : undefined;/u);
   assert.match(shell, /aria-current=\{railPageId === pageId \? "page" : undefined\}/u);
@@ -82,9 +103,15 @@ test('the switches above the multi-screen items are plain links with aria-curren
   assert.match(sw, /import Link from "next\/link"/u);
   assert.match(sw, /aria-current=\{selected \? "page" : undefined\}/u);
   assert.doesNotMatch(sw, /role="tab"|onClick|useState/u, 'the switch itself holds links, not a client-side tab state');
+  // One tab rule (V3.3 V9): the switch is underline tabs (no radius, 2px rule, one hairline under the row); a capsule is for list filters.
+  const swCss = read('console-ui/console-view-switch.module.css');
+  assert.match(swCss, /\.segment \{[^}]*border-bottom: 2px solid transparent; border-radius: 0;/u);
+  assert.match(swCss, /\.segment\[data-selected="true"\] \{ border-bottom-color: var\(--brand\);/u);
+  assert.match(swCss, /\.switch \{[^}]*border-bottom: 1px solid var\(--line\);/u);
+  assert.doesNotMatch(swCss, /border-radius: var\(--r-pill\)/u, 'no capsule track or segment');
   assert.match(sw, /\{ pageId: "content", label: "안내 내용" \}, \{ pageId: "attendeePage", label: "화면 디자인" \}/u);
-  assert.match(sw, /\.\.\.\(tabs \? \[\] : \[\{ pageId: "reports" as const, label: "행사 마감", href: eventCloseHref\(eventId\) \}, \{ pageId: "reports" as const, label: "보고서" \}\]\),\s*\{ pageId: "photos", label: "현장 사진", show: canManageEvidencePhotos === true \},\s*\{ pageId: "analysis", label: "기간 분석" \}/u);
-  assert.match(sw, /\{ pageId: "operations", label: "입퇴장·데스크" \},\s*\{ pageId: "rewards", label: "경품", show: eventFeatures\.includes\("reward"\) \}/u);
+  assert.match(sw, /\.\.\.\(tabs \? \[\] : \[\{ pageId: "reports" as const, label: "행사 마감", href: eventCloseHref\(eventId\) \}, \{ pageId: "reports" as const, label: "보고서" \}\]\),\s*\{ pageId: "photos", label: "현장 사진", show: canManageEvidencePhotos !== false \},\s*\{ pageId: "analysis", label: "기간 분석" \}/u);
+  assert.match(sw, /\{ pageId: "operations", label: "입퇴장·데스크" \},\s*\{ pageId: "rewards", label: "경품", show: eventFeatures === null \|\| eventFeatures\.includes\("reward"\) \}/u, "a segment that depends on a feature or permission is drawn while that is unknown, so tabs keep their final place while loading");
   assert.match(sw, /if \(shown\.length \+ \(tabs \? 2 : 0\) < 2\) return null;/u, 'one segment draws no switch');
   // 결과 보고서 is one row: 행사 마감 | 보고서 are the report screen's own tabs drawn as the first two segments, so the
   // underlined tab row is gone and 보고서 appears once. Loading and failed states keep the plain 보고서 link.
@@ -115,7 +142,7 @@ test('the switches above the multi-screen items are plain links with aria-curren
     assert.ok(read(file).includes(`<${component} eventId={eventId} current="${current}" />`), `${file} draws ${component}`);
   }
   // The shell hands the switch the event's features and the photo permission it already knows.
-  assert.match(shell, /<ConsoleViewContext\.Provider value=\{\{ eventFeatures, canManageEvidencePhotos: shellData\?\.canManageEvidencePhotos \?\? null \}\}>/u);
+  assert.match(shell, /<ConsoleViewContext\.Provider value=\{\{ eventFeatures: shellData\?\.scopedEventId === eventId \? eventFeatures : null, canManageEvidencePhotos: shellData\?\.canManageEvidencePhotos \?\? null \}\}>/u);
 });
 
 test('the 행사 페이지 chip is one model on both screens, and the report card has no second 기간 분석 link', () => {
@@ -145,11 +172,14 @@ test('참여 프로그램 is found by the words for putting a program on the ven
   assert.match(nav, /programs: "[^"]*전광판 대형 화면 행사장 화면 송출[^"]*"/u);
 });
 
-test('the 52px for the 현장 관리 switch is taken only while the switch row has something in it (L11)', () => {
+test('the 현장 관리 receiving screen draws the console header once (visible title, 44px tabs); the work area gives the tab row back without 경품 (L11)', () => {
   const staff = fs.readFileSync(path.join(root, 'apps/web/app/staff/staff-event-work.module.css'), 'utf8');
-  assert.match(staff, /\.consoleDesk\[data-wide="true"\] > \.fieldStage \{ grid-column: 1; min-height: max\(420px, calc\(100svh - 312px\)\); \}/u);
-  assert.match(staff, /\[data-switch-row\]:empty \+ \.consoleDesk\[data-wide="true"\] > \.fieldStage \{ min-height: max\(420px, calc\(100svh - 260px\)\); \}/u);
+  assert.match(staff, /\.consoleDesk\[data-wide="true"\] > \.fieldStage \{ grid-column: 1; min-height: max\(420px, calc\(100svh - 376px\)\); \}/u);
+  assert.match(staff, /\[data-entry-head\]:not\(:has\(\[data-console-view-switch\]\)\) \+ \.consoleDesk\[data-wide="true"\] > \.fieldStage \{ min-height: max\(420px, calc\(100svh - 316px\)\); \}/u);
   const entry = fs.readFileSync(path.join(root, 'apps/web/app/console/events/[id]/operations/entry-home.module.css'), 'utf8');
-  assert.match(entry, /\.switchRow:empty \+ \.panel \{ min-height: max\(420px, calc\(100svh - 160px\)\); \}/u);
-  assert.equal((fs.readFileSync(path.join(root, 'apps/web/app/console/events/[id]/operations/EntryHome.tsx'), 'utf8').match(/className=\{styles\.switchRow\} data-switch-row=""/gu) || []).length, 2);
+  assert.match(entry, /\.head:not\(:has\(\[data-console-view-switch\]\)\) \+ \.panel \{ min-height: max\(420px, calc\(100svh - 208px\)\); \}/u);
+  const source = fs.readFileSync(path.join(root, 'apps/web/app/console/events/[id]/operations/EntryHome.tsx'), 'utf8');
+  assert.doesNotMatch(source, /sr-only|switchRow|data-switch-row/u, 'no hidden h1 and no bare switch row: the header is visible');
+  assert.match(source, /<ConsolePageHeader title=\{CONSOLE_PAGES\.operations\.title\} eventName=\{snapshot\?\.name \|\| undefined\} reserveEventLine\s*titleSwitch=\{<OnsiteViewSwitch eventId=\{eventId\} current="operations" \/>\} \/>/u);
+  assert.equal((source.match(/\{head\}/gu) || []).length, 4, 'loading, failed, running and idle states all start with the header (one h1 each)');
 });

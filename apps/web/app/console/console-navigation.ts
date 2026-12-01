@@ -39,6 +39,11 @@ export type ConsolePageMeta = {
   label: string;
   /** Menu title used for the page H1. */
   title: string;
+  /**
+   * The one muted description line under the title, written once per menu parent (V3.3, 2026-12-02): the
+   * screens that live under a parent share it (railPageFor), see consolePageDescription.
+   */
+  description?: string;
   /** Organization pages render without an event context row. */
   scope: ConsolePageScope;
   /**
@@ -49,43 +54,36 @@ export type ConsolePageMeta = {
 };
 
 export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
-  events: { label: "행사", title: "행사", scope: "organization", layout: "directory" },
-  clients: { label: "고객사", title: "고객사", scope: "organization", layout: "workspace" },
-  team: { label: "팀·권한", title: "팀·권한", scope: "organization", layout: "workspace" },
+  events: { label: "행사", title: "행사", description: "관리 중인 행사를 확인하고 운영합니다.", scope: "organization", layout: "directory" },
+  clients: { label: "고객사", title: "고객사", description: "행사를 의뢰한 고객사 정보를 관리합니다.", scope: "organization", layout: "workspace" },
+  team: { label: "팀·권한", title: "팀·권한", description: "팀원과 행사별 운영 권한을 관리합니다.", scope: "organization", layout: "workspace" },
   overview: { label: "개요", title: "개요", scope: "event", layout: "workspace" },
-  participants: { label: "참가자", title: "참가자", scope: "event", layout: "workspace" },
+  participants: { label: "참가자", title: "참가자", description: "신청 접수부터 티켓과 참가자 명단까지 관리합니다.", scope: "event", layout: "workspace" },
   participantImport: { label: "명단 가져오기", title: "명단 가져오기", scope: "event", layout: "workspace" },
-  messages: { label: "메시지", title: "메시지 발송", scope: "event", layout: "workspace" },
+  messages: { label: "메시지", title: "메시지", description: "문자·알림톡을 작성하고 발송 및 예약 내역을 확인합니다.", scope: "event", layout: "workspace" },
   operations: { label: "현장 관리", title: "현장 관리", scope: "event", layout: "workspace" },
   live: { label: "현장 모드", title: "현장 모드", scope: "event", layout: "workspace" },
-  programs: { label: "참여 프로그램", title: "참여 프로그램", scope: "event", layout: "workspace" },
+  programs: { label: "참여 프로그램", title: "참여 프로그램", description: "투표, 퀴즈, 추첨 등 참여 프로그램을 만들고 운영합니다.", scope: "event", layout: "workspace" },
   draws: { label: "추첨·투표", title: "추첨·투표", scope: "event", layout: "workspace" },
   photos: { label: "현장 사진", title: "현장 사진", scope: "event", layout: "workspace" },
-  content: { label: "행사 페이지", title: "행사 페이지", scope: "event", layout: "workspace" },
+  content: { label: "행사 페이지", title: "행사 페이지", description: "참가자가 휴대폰에서 보는 행사 안내와 디자인을 관리합니다.", scope: "event", layout: "workspace" },
   attendeePage: { label: "행사 페이지", title: "행사 페이지", scope: "event", layout: "workspace" },
   rewards: { label: "경품 지급", title: "경품 지급", scope: "event", layout: "workspace" },
-  settings: { label: "행사 설정", title: "행사 설정", scope: "event", layout: "workspace" },
-  reports: { label: "결과 보고서", title: "결과 보고서", scope: "event", layout: "workspace" },
+  settings: { label: "행사 설정", title: "행사 설정", description: "행사 기본 정보, 사용 기능과 진행 단계를 관리합니다.", scope: "event", layout: "workspace" },
+  reports: { label: "결과 보고서", title: "결과 보고서", description: "행사 통계와 현장 기록을 정리하고 결과 보고서를 작성합니다.", scope: "event", layout: "workspace" },
   analysis: { label: "기간 분석", title: "기간 분석", scope: "event", layout: "workspace" },
 };
 
 /**
- * Event rail order (reopened 2026-12-01, owner: MVP 운영 단순화): one flat list with no
- * group labels, in the order the work is done. 행사 설정 is pinned below it
- * (the pinned row). Pages that live under one of these items (draws, rewards, photos,
+ * Event rail order (reopened 2026-12-01, owner: MVP 운영 단순화; V3.3 2026-12-02): one flat list with no
+ * group labels, in the order the work is done. 행사 설정 is the last row of the list (the fixed foot is
+ * retired). Pages that live under one of these items (draws, rewards, photos,
  * analysis, attendeePage, participantImport) have no item of their own and light their
  * parent (railPageFor); 현장 모드 (live) keeps its route and code but is on no menu.
  */
 export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId[] = [
-  "overview", "participants", "messages", "content", "programs", "operations", "reports",
+  "overview", "participants", "messages", "content", "programs", "operations", "reports", "settings",
 ];
-
-/**
- * Event pages that sit below the list as one quiet row with no group title
- * (2026-12-01): set once, then rarely opened, so it stays reachable in the rail,
- * the collapsed rail, the phone menu and the menu search without taking a group.
- */
-export const EVENT_PINNED_PAGE_IDS: readonly ConsolePageId[] = ["settings"];
 
 /**
  * Pages that exist and resolve but have no rail item of their own: each belongs to
@@ -117,7 +115,19 @@ export function railPageFor(pageId: ConsolePageId): ConsolePageId {
 }
 
 /** Flattened order for callers that only need a page list. */
-export const EVENT_PAGE_IDS: readonly ConsolePageId[] = [...EVENT_RAIL_PAGE_IDS, ...EVENT_PINNED_PAGE_IDS];
+export const EVENT_PAGE_IDS: readonly ConsolePageId[] = EVENT_RAIL_PAGE_IDS;
+
+/**
+ * Screens that draw no description line: the overview (its header reads the event instead), the "entered"
+ * screens (a back link and a title) and the parked 현장 모드.
+ */
+const NO_DESCRIPTION_PAGE_IDS: readonly ConsolePageId[] = ["overview", "participantImport", "draws", "live"];
+
+/** The one muted line under a page title: the description of the menu parent the page lives under. */
+export function consolePageDescription(pageId: ConsolePageId): string | undefined {
+  if (NO_DESCRIPTION_PAGE_IDS.includes(pageId)) return undefined;
+  return CONSOLE_PAGES[railPageFor(pageId)].description;
+}
 
 const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   live: "당일 진행 무대 전광판 행사장 화면 컨트롤 룸 큐시트",

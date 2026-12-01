@@ -26,8 +26,8 @@ type ConsoleSectionNavProps = {
   /** Persistent panels: switching never unmounts a form or pending request. */
   mode?: "anchors" | "tabs";
   /**
-   * Tabs mode only: draw the tabs as the in-page segments of a ConsoleViewSwitch (결과 보고서 행사 마감·보고서)
-   * instead of the underlined tab row. Same tablist behavior; the caller places it inside the switch.
+   * Tabs mode only: draw the tabs as the in-page segments of a ConsoleViewSwitch or ConsoleWorkTabs (결과 보고서 행사 마감·보고서, 팀·권한)
+   * instead of the section-nav tab row. Same tablist behavior; the caller places it inside the switch.
    */
   variant?: "switch";
   initialId?: string;

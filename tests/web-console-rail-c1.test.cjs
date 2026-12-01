@@ -1,8 +1,9 @@
 'use strict';
 
-// Console rail C1 (owner mockup 2026-12-01, design-review/console-rail-card-20261201.html):
-// order, logo row with the on-demand menu search, window-height row rhythm, and the pinned
-// 고객사 | 팀·권한 row. Source contracts; scripts/web-event-switcher-audit.cjs drives the browser.
+// Console rail C1 (owner mockup 2026-12-01, design-review/console-rail-card-20261201.html; V3.3 2026-12-02):
+// order, logo row with the on-demand menu search, window-height row rhythm, the organization list on organization
+// screens and the two new-tab links closing event screens. Source contracts; scripts/web-event-switcher-audit.cjs
+// drives the browser.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -18,11 +19,11 @@ const switcherCss = read('console', 'console-ui', 'event-switcher.module.css');
 
 const aside = shell.slice(shell.indexOf('<aside'), shell.indexOf('</aside>'));
 
-test('top to bottom: logo row, 행사, the scrolling card and menu, the pinned organization row, the account', () => {
+test('top to bottom: logo row, 행사, the scrolling card and menu, the two new-tab links, the account', () => {
   const order = [
-    'className="console-brand-row"', 'className="console-rail-search"', 'id="console-rail-nav"', 'renderEventsLink("workspace-events-link")',
-    'className="console-rail-scroll">{renderEventBranch(', 'renderOrgLinks("workspace-clients-link", "workspace-team-link")', 'className="sidebar-bottom"',
-  ].map((part) => aside.indexOf(part));
+    'className="console-brand-row"', 'className="console-rail-search"', 'id="console-rail-nav"', 'renderEventsLink("workspace-events-link", true)',
+    'className="console-rail-scroll">{renderEventBranch(', '{renderRailOpenLinks()}', 'className="sidebar-bottom"',
+  ].map((part) => aside.indexOf(part, part === 'className="console-brand-row"' || part === 'className="console-rail-search"' ? 0 : aside.indexOf('id="console-rail-nav"')));
   assert.ok(order.every((at, index) => at > (index ? order[index - 1] : -1)), `order ${order}`);
   const branch = shell.slice(shell.indexOf('function renderEventBranch'), shell.indexOf('const organizationPermissionSummary'));
   const parts = ['className="nav-event-card"', '<EventMenuSearch', 'id="rail-event-menu-results"'].map((part) => branch.indexOf(part));
@@ -45,28 +46,42 @@ test('the menu search opens from a magnifier on event screens only and Escape cl
   assert.match(css, /\.console-brand-row \{[^}]*padding-inline: var\(--s3\) var\(--rail-space-roomy\); \}/u);
 });
 
-test('고객사 | 팀·권한 follow their permissions: both split the row, one fills it, none leaves no row', () => {
-  const org = shell.slice(shell.indexOf('function renderOrgLinks'), shell.indexOf('function pageHref'));
-  assert.match(org, /return canSeeClients \|\| canManageTeam \? \(\s*<div className="console-rail-org" role="group" aria-label="조직 메뉴">\s*\{renderClientsLink\(clientsLinkId\)\}\s*\{renderTeamLink\(teamLinkId\)\}\s*<\/div>\s*\) : null;/u);
+test('organization screens list 행사 · 고객사 · 팀·권한 vertically by permission; event screens draw no such foot', () => {
+  const org = shell.slice(shell.indexOf('function renderOrgList'), shell.indexOf('function renderRailOpenLinks'));
+  assert.match(org, /return canSeeEvents \|\| canSeeClients \|\| canManageTeam \? \(\s*<div className="console-nav-group console-rail-org" role="group" aria-label="조직 메뉴">\s*\{renderEventsLink\(eventsLinkId\)\}\s*\{renderClientsLink\(clientsLinkId\)\}\s*\{renderTeamLink\(teamLinkId\)\}\s*<\/div>\s*\) : null;/u);
   assert.match(shell, /function renderClientsLink\(id: string\) \{\s*return canSeeClients \? \(/u);
   assert.match(shell, /function renderTeamLink\(id: string\) \{\s*return canManageTeam \? \(/u);
   assert.match(shell, /aria-current=\{isTeam \? "page" : undefined\}/u);
-  assert.match(css, /\.console-rail-org \{ display: grid; flex: none; grid-auto-columns: minmax\(0, 1fr\); grid-auto-flow: column;[^}]*border-top: 1px solid var\(--side-line\); \}/u);
+  // Event screens keep the 행사 link alone on top; the org list stands in only where there is no event.
+  assert.match(shell, /\{isEventPath \? renderEventsLink\("workspace-events-link", true\) : renderOrgList\("workspace-events-link", "workspace-clients-link", "workspace-team-link"\)\}/u);
+  assert.doesNotMatch(shell, /renderOrgLinks|renderRailPinned|EVENT_PINNED_PAGE_IDS/u, 'no foot of 고객사 · 팀·권한 and no pinned 행사 설정 any more');
+  assert.match(css, /\.console-rail-org \{ flex: none; \}/u);
+  assert.doesNotMatch(css, /grid-auto-flow: column/u, 'the organization row of two cells is gone');
 });
 
-test('행사 설정 shares one footer row with the organization links, icon above name', () => {
-  assert.match(shell, /<div className="console-rail-foot">\s*\{showCurrentEvent && eventId && !pinnedInList \? renderRailPinned\(\) : null\}\s*\{renderOrgLinks\("workspace-clients-link", "workspace-team-link"\)\}\s*<\/div>/u);
-  assert.match(css, /\.console-rail-foot \{ display: flex;[^}]*border-top: 1px solid var\(--side-line\); \}/u);
-  assert.match(css, /\.console-rail-foot > \.console-rail-org:has\(> :only-child\) \{ flex-grow: 1; \}/u);
-  assert.match(css, /\.console-rail-foot \.console-nav-item \{ flex-direction: column;[^}]*min-height: var\(--rail-org\);/u);
-  assert.match(css, /\.console-shell\[data-rail="collapsed"\] \.console-rail-foot \{\s*flex-direction: column;/u);
+test('event screens end with 참가자 페이지 열기 and 대형 화면 열기 as new-tab links, the second only while 대형 화면 is on', () => {
+  const links = shell.slice(shell.indexOf('function renderRailOpenLinks'), shell.indexOf('function pageHref'));
+  assert.match(links, /if \(!showCurrentEvent \|\| !eventId \|\| !slug\) return null;/u);
+  assert.match(links, /const screenOn = eventFeatures\.includes\("screen"\);/u);
+  assert.match(links, /row\("참가자 페이지 열기", <AttendeePageIcon \/>, `\/event\/\$\{encodeURIComponent\(slug\)\}`, "_blank", "noopener noreferrer"\)/u);
+  assert.match(links, /\{screenOn \? row\("대형 화면 열기", <ScreenIcon \/>, `\/screen\/\$\{encodeURIComponent\(slug\)\}`, "eventouch-screen"\) : null\}/u, 'the named window is reused like the programs screen link');
+  assert.match(links, /\{label\}<span className="sr-only"> \(새 탭\)<\/span>/u);
+  assert.match(links, /data-rail-tip=\{`\$\{label\} \(새 탭\)`\}/u, 'the collapsed rail tooltip says it opens a new tab');
+  // Only READY, LIVE and ENDED events have public pages: before that each row is disabled with its reason, never a dead link.
+  assert.match(links, /\["READY", "LIVE", "ENDED"\]\.includes\(eventMeta\?\.stage \?\? ""\)/u);
+  assert.match(links, /<button type="button" className="console-nav-item console-rail-open" aria-disabled="true"[^>]*title=\{reason\}>/u);
+  assert.match(links, /행사 준비를 마친 뒤 열 수 있습니다\./u);
+  assert.doesNotMatch(links, /postCommand|display\.set|fetch\(/u, 'opening is navigation, not a broadcast command');
+  assert.match(css, /\.console-rail-foot \{ display: grid; flex: none; gap: 0;[^}]*border-top: 1px solid var\(--side-line\); \}/u);
+  assert.match(css, /\.console-sidebar \.side-nav \.console-rail-foot \.console-nav-item \{ min-height: var\(--rail-row\);/u);
+  assert.match(css, /\.console-shell\[data-rail="collapsed"\] \.console-rail-open-mark \{\s*display: none;/u);
 });
 
 test('a precise pointer gets 41, 37 or 32px rows by window height; touch keeps 44px', () => {
-  assert.match(css, /\.console-shell \{ --rail-brand: 50px; --rail-row: 44px; --rail-org: 44px; \}/u);
+  assert.match(css, /\.console-shell \{ --rail-brand: 50px; --rail-row: 44px; \}/u);
   assert.match(css, /@media \(min-width: 769px\) and \(min-height: 900px\) \{\s*\.console-shell \{ --rail-brand: 56px; \}/u);
-  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) \{\s*\.console-shell \{ --rail-row: 37px; --rail-org: 44px; \}/u);
-  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) and \(min-height: 900px\) \{\s*\.console-shell \{ --rail-row: 41px; --rail-org: 48px; \}/u);
+  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) \{\s*\.console-shell \{ --rail-row: 37px; \}/u);
+  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) and \(min-height: 900px\) \{\s*\.console-shell \{ --rail-row: 41px; \}/u);
   assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) and \(max-height: 789px\) \{\s*\.console-shell \{ --rail-row: 32px; \}/u);
   assert.match(css, /\.console-sidebar \.side-nav \.console-nav-item \{[^}]*min-height: var\(--rail-row\);/u);
 });

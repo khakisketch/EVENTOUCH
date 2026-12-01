@@ -10,7 +10,9 @@ import { sendDeskCommand } from "../../../../staff/DeskArrivals";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import ConsolePageHeader from "../../../console-ui/ConsolePageHeader";
 import { OnsiteViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
+import { CONSOLE_PAGES } from "../../../console-navigation";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import styles from "./entry-home.module.css";
 
@@ -122,17 +124,24 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
     return sendDeskCommand(eventId, "event.stage", "", { stage: "LIVE" });
   });
 
-  if (setup === null) return <p className={styles.loading} role="status">현장 관리를 불러오고 있습니다.</p>;
+  // The same header as the setup view and 경품 (V3.3 V8): visible title 「현장 관리」, no description, the 44px tabs; one h1.
+  const head = (
+    <div className={styles.head} data-entry-head="">
+      <ConsolePageHeader title={CONSOLE_PAGES.operations.title} eventName={snapshot?.name || undefined} reserveEventLine
+        titleSwitch={<OnsiteViewSwitch eventId={eventId} current="operations" />} />
+    </div>
+  );
+  if (setup === null) return <>{head}<p className={styles.loading} role="status">현장 관리를 불러오고 있습니다.</p></>;
   if (setup) {
     return <OperationsWorkspace eventId={eventId} publicBase={publicBase} receiveHref={`${base}/operations`} />;
   }
   if (!snapshot) {
-    return error ? (
+    return <>{head}{error ? (
       <section className={styles.panel}>
         <p role="alert">{error}</p>
         <ProductButton type="button" variant="primary" onClick={() => void load()}>다시 불러오기</ProductButton>
       </section>
-    ) : <p className={styles.loading} role="status">현장 관리를 불러오고 있습니다.</p>;
+    ) : <p className={styles.loading} role="status">현장 관리를 불러오고 있습니다.</p>}</>;
   }
 
   const over = snapshot.stage === "ENDED" || snapshot.stage === "ARCHIVED";
@@ -144,8 +153,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   if (snapshot.stage === "LIVE" && running) {
     return (
       <>
-        <h1 className="sr-only">현장 관리</h1>
-        <div className={styles.switchRow} data-switch-row=""><OnsiteViewSwitch eventId={eventId} current="operations" /></div>
+        {head}
         <StaffEventWork eventId={eventId} embedded={{ slug: snapshot.slug, publicBase, setupHref }} />
       </>
     );
@@ -157,8 +165,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   const lead = over ? "출입 기록은 결과 보고서에서 확인합니다." : paused ? "다시 받으면 이 화면에서 바로 처리합니다." : ready ? "시작하면 이 화면에서 바로 입장을 받습니다." : "남은 준비를 마치면 이 화면에서 행사를 시작할 수 있습니다.";
   return (
     <>
-      <h1 className="sr-only">현장 관리</h1>
-      <div className={styles.switchRow} data-switch-row=""><OnsiteViewSwitch eventId={eventId} current="operations" /></div>
+      {head}
       <section id="ops-entry" className={styles.panel} aria-labelledby="ops-entry-title">
         <h2 id="ops-entry-title" className={styles.title}>{title}</h2>
         <p className={styles.lead}>{lead}</p>

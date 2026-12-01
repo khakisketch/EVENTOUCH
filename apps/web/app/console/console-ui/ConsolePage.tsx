@@ -1,6 +1,6 @@
 import { VStack } from "@astryxdesign/core/VStack";
 import { Suspense, type ReactNode } from "react";
-import { CONSOLE_PAGES, type ConsolePageId } from "../console-navigation";
+import { CONSOLE_PAGES, consolePageDescription, railPageFor, type ConsolePageId } from "../console-navigation";
 import ConsolePageHeader, { type ConsolePageBack } from "./ConsolePageHeader";
 import styles from "./console-ui.module.css";
 import EventCloseReturn from "./EventCloseReturn";
@@ -12,15 +12,15 @@ type ConsolePageProps = {
   title?: string;
   eventId?: string;
   eventName?: string;
-  /** "Entered" screens (명단 가져오기 · 추첨·투표 · 신청 항목) name the screen they came from with one link above the title. */
+  /** "Entered" screens (명단 가져오기 · 추첨·투표) name the screen they came from with one link above the title. */
   back?: ConsolePageBack;
-  /** Shared header state (stage/intake/D-day); pass-through to the header badges slot. */
+  /** Shared header state; pass-through to the header badges slot. */
   badges?: ReactNode;
   /** Page-level actions such as creation; contextual writes stay with their task. */
   headerActions?: ReactNode;
-  /** One small state control (chip): beside the title, or after the view switch when the screen has one. */
+  /** One small state control (chip), right beside the title. */
   titleAddon?: ReactNode;
-  /** The screen-bundle view switch: one slot in the header, the same place on every screen of the bundle. */
+  /** The screen's underline tabs (bundle switch or work tabs): one slot under the description, the same place on every screen of the bundle. */
   titleSwitch?: ReactNode;
   toolbar?: ReactNode;
   feedback?: ReactNode;
@@ -35,16 +35,17 @@ type ConsolePageProps = {
   closeArchiveOpen?: boolean;
 };
 
-/** Screens without a menu item or switch tab of their own keep a visible title: entered ones with a back link, 현장 모드 as before. */
+/** "Entered" screens (no menu row, no tab) keep a hairline under their back link and title; 현장 모드 as before. */
 const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["participantImport", "draws", "live"];
 
 /**
  * Shared menu-page frame: one title from the registry, one body rhythm.
  * Domain bodies differ inside; the chrome around them does not.
  *
- * Event pages render no breadcrumb row: on wide screens the rail already
- * names the event and links to its overview. Phones collapse the rail, so
- * the header keeps the plain event name under the title there (no date line anywhere).
+ * Reopened 2026-12-02 (owner: V3.3 반영): every screen draws its title (h1), one muted description line per
+ * menu parent, the right-side actions and the underline tabs. Event pages render no breadcrumb row: on wide
+ * screens the rail already names the event. Phones collapse the rail, so the header keeps the plain event
+ * name above the title there (no date line anywhere).
  *
  * Hook-free: title and href resolution are pure registry lookups.
  */
@@ -70,9 +71,12 @@ export default function ConsolePage({
   closeArchiveOpen,
 }: ConsolePageProps) {
   const page = CONSOLE_PAGES[pageId];
-  // On wide screens the rail or the view switch names every screen except the "entered" ones, so their title is
-  // hidden (CSS) and the header is one top row: state chip and view switch left, buttons right.
-  const railNamed = !title && !ENTERED_PAGE_IDS.includes(pageId);
+  const entered = ENTERED_PAGE_IDS.includes(pageId) || Boolean(back);
+  // A bundle shows one title on every screen of it: the name of the menu row that holds the screen (경품 → 현장 관리,
+  // 현장 사진·기간 분석 → 결과 보고서). Entered screens name themselves.
+  const headingTitle = entered ? page.title : CONSOLE_PAGES[railPageFor(pageId)].title;
+  // A nested task naming its own page (title) or an entered screen (back link) has no menu-parent description.
+  const description = entered || title ? undefined : consolePageDescription(pageId);
   const trimmedName = page.scope === "event" && eventId?.trim() ? eventName?.trim() || undefined : undefined;
 
   const classNames = [styles.page, className].filter(Boolean).join(" ");
@@ -80,14 +84,17 @@ export default function ConsolePage({
   return (
     <VStack gap={5} className={classNames} data-console-page={pageId}>
       <ConsolePageHeader
-        title={title ?? page.title}
+        title={title ?? headingTitle}
         eventName={trimmedName}
+        // Phones: an event screen keeps the event-name line while the name is still loading, so the title and tabs do not jump.
+        reserveEventLine={page.scope === "event" && Boolean(eventId?.trim())}
+        description={description}
         back={back}
         badges={badges}
         actions={headerActions}
         titleAddon={titleAddon}
         titleSwitch={titleSwitch}
-        railNamed={railNamed}
+        entered={entered}
       />
       {eventId && ["settings", "participants", "programs", "draws", "messages"].includes(pageId) ? (
         <Suspense fallback={null}><EventCloseReturn eventId={eventId} pageId={pageId} snapshot={closeSnapshot} noticeStatus={closeNoticeStatus} archiveControl={closeArchiveControl} archiveOpen={closeArchiveOpen} /></Suspense>

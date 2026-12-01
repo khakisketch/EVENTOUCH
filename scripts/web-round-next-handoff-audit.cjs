@@ -115,7 +115,7 @@ async function main() {
       await shot(`team-no-assignment-entry-${width}.png`);
       await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).last().click();
       // The lifecycle-aware event options now live on the invite dialog's 담당 행사 picker (same sorting and stage labels).
-      await page.getByRole('button', { name: '구성원 초대', exact: true }).click();
+      await page.getByRole('button', { name: '팀원 초대', exact: true }).click();
       const select = page.locator('#invite-event');
       const options = await select.locator('option').evaluateAll(es => es.filter(e => e.value).map(e => ({ value: e.value, label: e.textContent })));
       assert.deepEqual(await page.locator('#invite-role option').evaluateAll(es => es.map(e => e.value)), ['AGENCY', 'MANAGER'], '현장 스태프 is not an invite role');

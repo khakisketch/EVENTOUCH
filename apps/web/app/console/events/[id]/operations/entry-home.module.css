@@ -1,17 +1,13 @@
 /* 출입 관리 before and around the live screen (owner decision 2026-11-25): one panel in the
    place of the receiving stage, one primary, setup as a quiet link. */
-.panel { display: flex; min-height: max(420px, calc(100svh - 216px)); flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s6) var(--s4); border: 2px solid var(--line); border-radius: var(--r-card); background: var(--surface-muted); text-align: center; word-break: keep-all; }
+.panel { display: flex; min-height: max(420px, calc(100svh - 268px)); flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s6) var(--s4); border: 2px solid var(--line); border-radius: var(--r-card); background: var(--surface-muted); text-align: center; word-break: keep-all; }
 .title { margin: 0; font-size: var(--h1); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); }
 .lead { margin: 0; color: var(--muted); font-size: var(--text-md); }
 .error { margin: 0; color: var(--danger); font-weight: var(--fw-strong); }
 .panel .cta { min-width: min(360px, 100%); min-height: 64px; justify-content: center; margin-top: var(--s3); font-size: var(--text-xl); }
 .quiet { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); margin-top: var(--s5); }
 .loading { padding: var(--s6) var(--s4); color: var(--muted); text-align: center; }
-.switchRow { margin: 0 0 var(--s3); }
-/* Wide screens: the switch sits where the console header's top row puts it (switch centered, same y on every 현장 관리 screen). 현장 관리 keeps 44px segments on every pointer (data-roomy, H11), so this row is taller than other screens' 44px row (track = 44 + 2x3 padding + 2 border = 52px by the CSS; not measured in a browser). */
-@media (min-width: 769px) {
-  .switchRow { display: flex; align-items: center; min-height: 44px; }
-}
-.switchRow:empty { display: none; }
-/* No switch (경품 off): the row takes no room, so the panel gets its 56px back. */
-.switchRow:empty + .panel { min-height: max(420px, calc(100svh - 160px)); }
+/* The console header (title, 44px tabs) above the work area, the same box as the setup view and 경품 draw (V3.3 V8). */
+.head { margin: 0 0 var(--s3); }
+/* No tabs (경품 off): the header is the title row alone, so the panel gets its 60px back. */
+.head:not(:has([data-console-view-switch])) + .panel { min-height: max(420px, calc(100svh - 208px)); }

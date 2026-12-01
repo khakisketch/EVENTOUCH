@@ -68,9 +68,10 @@ test('the event name is a phone-only line that wide screens hide', () => {
   assert.ok(wide.some((media) => media.nodes.some((rule) => rule.type === 'rule' && rule.selector === '.pageSubline' && /display:\s*none/.test(rule.toString()))), 'wide screens read the event in the rail');
 });
 
-test('the view switch is its own header cell after the title group, and a back link comes first', () => {
+test('title, description, then the tabs row: a back link comes first and the chip is drawn once beside the title', () => {
   const html = render({
     title: '행사 페이지',
+    description: '참가자가 휴대폰에서 보는 행사 안내와 디자인을 관리합니다.',
     back: { href: '/console/x', label: '참가자' },
     titleAddon: React.createElement('span', null, '게시됨'),
     titleSwitch: React.createElement('nav', null, '전환'),
@@ -79,11 +80,23 @@ test('the view switch is its own header cell after the title group, and a back l
   assert.ok(html.includes('class="backLink"'), 'the back link is rendered');
   assert.ok(html.indexOf('class="backLink"') < html.indexOf('<h1'), 'back link above the title');
   assert.match(html, /<a class="backLink" href="\/console\/x"><span aria-hidden="true">‹<\/span>참가자<\/a>/, 'the "‹" mark is hidden from assistive tech and the link name is the plain label');
-  // With a view switch the chip is drawn twice (phones: title group; wide screens: after the switch) so keyboard order equals visual order.
-  assert.match(html, /<div class="pageTitleGroup"><h1\b[^>]*>행사 페이지<\/h1><div class="pageChipTitle"><span>게시됨<\/span><\/div><\/div><div class="pageSwitch"><nav>전환<\/nav><\/div><div class="pageChipAfter"><span>게시됨<\/span><\/div><div class="pageActions">/);
+  // V3.3: the title group (h1 + chip, drawn once), the actions, the description line, then the tabs in their own row.
+  assert.match(html, /<div class="pageTitleGroup"><h1\b[^>]*>행사 페이지<\/h1><span>게시됨<\/span><\/div><div class="pageActions"><button type="button">공지 작성<\/button><\/div>/);
+  assert.match(html, /<p class="pageDescription">참가자가 휴대폰에서 보는 행사 안내와 디자인을 관리합니다\.<\/p><div class="pageSwitch"><nav>전환<\/nav><\/div>/);
+  assert.equal((html.match(/게시됨/g) || []).length, 1, 'the chip is drawn once');
+  assert.doesNotMatch(html, /pageChipAfter|pageChipTitle/);
   const alone = render({ title: '참여 프로그램', titleAddon: React.createElement('span', null, '게시됨') });
   assert.equal((alone.match(/게시됨/g) || []).length, 1, 'without a switch the chip is drawn once, beside the title');
-  assert.doesNotMatch(alone, /pageChipAfter|pageChipTitle/);
+  assert.doesNotMatch(alone, /pageDescription|pageSwitch/, 'no description or tabs row unless given');
+});
+
+test('an entered header marks its hairline; the 현장 관리 header is the ordinary one (title and tabs, no description)', () => {
+  const work = render({ title: '현장 관리', titleSwitch: React.createElement('nav', null, '전환') });
+  assert.match(work, /<h1\b[^>]*>현장 관리<\/h1>/);
+  assert.doesNotMatch(work, /pageDescription|data-work-first/);
+  const entered = render({ title: '명단 가져오기', entered: true, back: { href: '/console/x', label: '참가자' } });
+  assert.match(entered, /data-entered="true"/);
+  assert.doesNotMatch(render({ title: '행사' }), /data-entered/);
 });
 
 test('a header without actions does not manufacture an empty actions region', () => {

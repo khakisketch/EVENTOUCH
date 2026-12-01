@@ -20,26 +20,21 @@ export type ConsolePageBack = {
 type ConsolePageHeaderProps = {
   title: string;
   back?: ConsolePageBack;
-  /** Plain event name under the title on phones only (the rail names the event on wide screens). */
+  /** Plain event name above the title on phones only (the rail names the event on wide screens). */
   eventName?: string;
+  /** Draw the event-name line (empty) even before the name is known. */
+  reserveEventLine?: boolean;
+  /** The one muted description line under the title (per menu parent, V3.3). */
+  description?: string;
   badges?: ReactNode;
   /** Page-level actions; reviewed submissions remain beside their task form. */
   actions?: ReactNode;
-  /**
-   * One small state control (e.g. the 참가자 화면 publish chip). Without a view switch it sits beside the title.
-   * With one it is drawn twice, beside the title (phones) and after the switch (wide screens); CSS hides one copy,
-   * so only the visible one is reachable.
-   */
+  /** One small state control (e.g. the 참가자 화면 publish chip), drawn once, right beside the title. */
   titleAddon?: ReactNode;
-  /** The bundle's view switch: its own cell, first in the wide-screen top row and under the event name on phones. */
+  /** The screen's underline tabs: their own row under the description, with the hairline below them. */
   titleSwitch?: ReactNode;
-  /**
-   * Wide screens: the rail or the view switch already names this page, so the visible title is hidden (the h1
-   * stays for assistive tech) and the header is one top row with no rule under it: switch, chip and badges
-   * on the left, buttons on the right; a header with none of them disappears. Phones keep the title and
-   * the event name because the rail is collapsed there.
-   */
-  railNamed?: boolean;
+  /** "Entered" screens (a back link and a title) keep one hairline under the header. */
+  entered?: boolean;
   className?: string;
 };
 
@@ -65,17 +60,19 @@ export default function ConsolePageHeader({
   title,
   back,
   eventName,
+  reserveEventLine,
+  description,
   badges,
   actions,
   titleAddon,
   titleSwitch,
-  railNamed,
+  entered,
   className,
 }: ConsolePageHeaderProps) {
   const classNames = [styles.pageHeader, className].filter(Boolean).join(" ");
 
   return (
-    <header className={classNames} data-rail-named={railNamed ? "true" : undefined} data-title-addon={titleAddon ? "true" : undefined}>
+    <header className={classNames} data-entered={entered || back ? "true" : undefined}>
       <div className={styles.pageIdentity}>
         {back ? (
           <Link className={styles.backLink} href={back.href}>
@@ -83,22 +80,22 @@ export default function ConsolePageHeader({
             {back.label}
           </Link>
         ) : null}
+        {eventName || reserveEventLine ? (
+          <div className={styles.pageSubline}>
+            <p className={styles.pageMeta} aria-hidden={eventName ? undefined : "true"}>{eventName || "\u00a0"}</p>
+          </div>
+        ) : null}
         <div className={styles.pageTitleRow}>
           {titleAddon ? (
             <div className={styles.pageTitleGroup}>
               <Heading level={1}>{title}</Heading>
-              {titleSwitch ? <div className={styles.pageChipTitle}>{titleAddon}</div> : titleAddon}
+              {titleAddon}
             </div>
           ) : <Heading level={1}>{title}</Heading>}
-          {titleSwitch ? <div className={styles.pageSwitch}>{titleSwitch}</div> : null}
-          {titleSwitch && titleAddon ? <div className={styles.pageChipAfter}>{titleAddon}</div> : null}
           {actions ? <div className={styles.pageActions}>{actions}</div> : null}
         </div>
-        {eventName ? (
-          <div className={styles.pageSubline}>
-            <p className={styles.pageMeta}>{eventName}</p>
-          </div>
-        ) : null}
+        {description ? <p className={styles.pageDescription}>{description}</p> : null}
+        {titleSwitch ? <div className={styles.pageSwitch}>{titleSwitch}</div> : null}
         {badges ? <div className={styles.pageBadges}>{badges}</div> : null}
       </div>
     </header>

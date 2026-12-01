@@ -196,7 +196,7 @@ async function runOrganizationRoleAudit() {
         await lockNotice.waitFor({ state: 'hidden', timeout: 15000 });
         check(`explicit restore control clears the lock (${stage})`, await lockNotice.count() === 0);
       }
-      const inviteAction = page.getByRole('button', { name: '구성원 초대', exact: true });
+      const inviteAction = page.getByRole('button', { name: '팀원 초대', exact: true });
       check(`invite action is enabled once the lock is gone (${stage})`, await inviteAction.isEnabled());
     };
     const openEditor = async (accountId) => {
@@ -233,7 +233,7 @@ async function runOrganizationRoleAudit() {
     await page.setViewportSize({ width: 1280, height: 900 });
 
     // Owner invite: AGENCY stages an in-place org-wide confirm; only the staged send POSTs.
-    await page.getByRole('button', { name: '구성원 초대', exact: true }).click();
+    await page.getByRole('button', { name: '팀원 초대', exact: true }).click();
     await page.locator('#invite-form').waitFor();
     const inviteRole = page.locator('#invite-role');
     const agencyOffered = await inviteRole.locator('option[value="AGENCY"]').count();

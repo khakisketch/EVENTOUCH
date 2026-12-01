@@ -23,6 +23,7 @@ import AttendeeHomeLanding from "../../../../event/[slug]/home/AttendeeHomeLandi
 import attendeeHomeStyles from "../../../../event/[slug]/home/home.module.css";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import { EventPageSwitch } from "../../../console-ui/ConsoleViewSwitch";
+import usePhoneViewport from "../../../console-ui/use-phone-viewport";
 import ProductLink from "../../../../ui/ProductLink";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
@@ -448,6 +449,8 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   const [failure, setFailure] = useState<{ message: string; field?: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [commandBusy, setCommandBusy] = useState<"save" | "publish" | null>(null);
+  const phone = usePhoneViewport();
+  const [qrOpen, setQrOpen] = useState(false);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [cancelImagePending, setCancelImagePending] = useState(false);
   const [clearImagePending, setClearImagePending] = useState(false);
@@ -1496,26 +1499,43 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
       eventId={eventId}
       eventName={state.eventName}
       titleAddon={<AttendeeScreenStatus note={state.publishedAt ? `최근 게시 ${formatPublishedAt(state.publishedAt)}` : undefined} />}
-      headerActions={
-        <>
-          {publicAvailable ? <AttendeeGuideQr eventName={state.eventName} slug={state.slug} publicBase={publicBase} /> : null}
+      headerActions={(() => {
+        const revertItems = [
+          { key: "published", label: "게시된 디자인 불러오기", disabled: Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading"), onSelect: requestLoadPublishedDesign },
+          { key: "defaults", label: "기본 디자인으로", disabled: Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading"), onSelect: requestResetDesignDefaults },
+          ...(dirty ? [{ key: "discard", label: "저장 전 변경 취소", disabled: Boolean(commandBusy || state.archived || upload?.status === "uploading"), onSelect: requestDiscardChanges }] : []),
+        ];
+        const saveButton = (
           <ProductButton id="theme-save-draft" variant={dirty ? "secondary" : "ghost"} type="button" onClick={() => void saveDraft()} disabled={!canSave} aria-describedby={saveDescribedBy} title={canSave ? undefined : saveReason ?? undefined}>
             {commandBusy === "save" ? "초안 저장 중…" : "초안 저장"}
           </ProductButton>
-          <AttendeeScreenMenu
-            label="되돌리기"
-            items={[
-              { key: "published", label: "게시된 디자인 불러오기", disabled: Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading"), onSelect: requestLoadPublishedDesign },
-              { key: "defaults", label: "기본 디자인으로", disabled: Boolean(commandBusy || conflict || state.archived || upload?.status === "uploading"), onSelect: requestResetDesignDefaults },
-              ...(dirty ? [{ key: "discard", label: "저장 전 변경 취소", disabled: Boolean(commandBusy || state.archived || upload?.status === "uploading"), onSelect: requestDiscardChanges }] : []),
-            ]}
-          />
+        );
+        const review = (
           <AttendeeScreenReview
             primary
             own={alreadyPublished && !dirty && !upload ? undefined : { onReview: requestPublishDraft, disabled: !canPublish, busy: commandBusy === "publish", describedBy: publishDescribedBy, reason: publishReason ?? (publishNeedsSave ? "저장한 초안에만 게시 검토를 쓸 수 있습니다. 먼저 초안을 저장하세요." : null) }}
           />
-        </>
-      }
+        );
+        // Phones: the buttons row is one line, so 초안 저장 and the primary stay and the rest (행사 안내 QR, 되돌리기) is one 더 보기 menu.
+        if (phone) {
+          return (
+            <>
+              {saveButton}
+              <AttendeeScreenMenu label="더 보기" items={[...(publicAvailable ? [{ key: "qr", label: "행사 안내 QR", onSelect: () => setQrOpen(true) }] : []), ...revertItems]} />
+              {review}
+              {publicAvailable ? <AttendeeGuideQr eventName={state.eventName} slug={state.slug} publicBase={publicBase} open={qrOpen} onClose={() => setQrOpen(false)} /> : null}
+            </>
+          );
+        }
+        return (
+          <>
+            {publicAvailable ? <AttendeeGuideQr eventName={state.eventName} slug={state.slug} publicBase={publicBase} /> : null}
+            {saveButton}
+            <AttendeeScreenMenu label="되돌리기" items={revertItems} />
+            {review}
+          </>
+        );
+      })()}
       feedback={
         <>
           {failure ? <div id="theme-error" tabIndex={-1}><ConsoleFeedback kind="error">{failure.message}</ConsoleFeedback></div> : null}

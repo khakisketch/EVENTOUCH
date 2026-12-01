@@ -100,9 +100,9 @@ test('console layout primitives expose stable, hook-free composition', () => {
     assert.equal(matches.length, 1, name + ' is rendered exactly once');
     return matches[0];
   };
-  // Actions now belong beside the title, not after metadata in source order.
+  // Actions belong beside the title; the phone event name leads, then title row, description and the tabs (V3.3 2026-12-02).
   assert.deepEqual(renderedChildren(region('pageIdentity')).map((node) => classExpression(node, tree)), [
-    'styles.backLink', 'styles.pageTitleRow', 'styles.pageSubline', 'styles.pageBadges',
+    'styles.backLink', 'styles.pageSubline', 'styles.pageTitleRow', 'styles.pageDescription', 'styles.pageSwitch', 'styles.pageBadges',
   ]);
   const titleRow = renderedChildren(region('pageTitleRow'));
   // 2026-12-01: an optional titleAddon (the 참가자 화면 publish chip) rides in a group with the heading,
@@ -113,14 +113,11 @@ test('console layout primitives expose stable, hook-free composition', () => {
   assert.equal(jsxAttribute(titleGroup[0].openingElement, 'level')?.initializer?.getText(tree), '{1}');
   assert.equal(titleGroup[0].getText(tree), '<Heading level={1}>{title}</Heading>');
   assert.match(header, /\) : <Heading level=\{1\}>\{title\}<\/Heading>\}/, 'no addon: the heading stays alone in the row');
-  // 2026-12-01 (공통 부분 일관성): the view switch is its own cell after the title group, so phones can order it under the event name.
-  assert.equal(classExpression(titleRow[1], tree), 'styles.pageSwitch');
-  // With a switch the chip is drawn a second time after it (wide screens); CSS hides one copy, so keyboard order equals visual order.
-  assert.equal(classExpression(titleRow[2], tree), 'styles.pageChipAfter');
-  assert.equal(classExpression(titleRow[3], tree), 'styles.pageActions');
-  assert.equal(titleRow.length, 4, 'only the title (with its optional chip), the optional view switch, its chip copy and the optional actions share the alignment row');
+  // V3.3: the tabs are their own row under the description (not part of the title row); the chip is drawn once beside the title.
+  assert.equal(classExpression(titleRow[1], tree), 'styles.pageActions');
+  assert.equal(titleRow.length, 2, 'only the title (with its optional chip) and the optional actions share the alignment row');
   assert.deepEqual(renderedChildren(region('pageSubline')).map((node) => classExpression(node, tree)), ['styles.pageMeta']);
-  for (const [prop, name] of [['badges', 'pageBadges'], ['titleSwitch', 'pageSwitch'], ['actions', 'pageActions']]) {
+  for (const [prop, name] of [['badges', 'pageBadges'], ['titleSwitch', 'pageSwitch'], ['actions', 'pageActions'], ['description', 'pageDescription']]) {
     const conditional = region(name).parent;
     assert.ok(ts.isConditionalExpression(conditional), name + ' stays optional');
     assert.equal(conditional.condition.getText(tree), prop, name + ' renders when its own slot is populated');
@@ -132,10 +129,11 @@ test('console layout primitives expose stable, hook-free composition', () => {
   // The line under the title is the phone-only event name (no date line anywhere, 2026-12-01), so it renders for the name only and leaves nothing otherwise.
   const subline = region('pageSubline').parent.parent; // JsxElement -> ParenthesizedExpression -> ConditionalExpression
   assert.ok(ts.isConditionalExpression(subline), 'pageSubline stays optional');
-  assert.equal(subline.condition.getText(tree), 'eventName');
+  // Event screens also reserve the line (empty, aria-hidden) while the name loads, so phone tabs do not jump (V12, V38).
+  assert.equal(subline.condition.getText(tree), 'eventName || reserveEventLine');
   assert.equal(subline.whenFalse.kind, ts.SyntaxKind.NullKeyword, 'pageSubline leaves no empty region');
   const metaExpressions = region('pageMeta').children.filter(ts.isJsxExpression).map((child) => child.expression.getText(tree));
-  assert.deepEqual(metaExpressions, ['eventName'], 'the line holds the plain event name only, not a link and not the date');
+  assert.deepEqual(metaExpressions, ['eventName || "\\u00a0"'], 'the line holds the plain event name only (or a hidden placeholder while it loads), not a link and not the date');
   assert.doesNotMatch(header, /pageContext|context\b/, 'the header has no breadcrumb slot; only the optional back link renders a Link');
 
   assert.match(section, /<Section variant="transparent" padding=\{0\} className=\{classNames\} role="region" aria-labelledby=\{headingId\} data-workspace-section=\{headingId\}>/);
@@ -184,7 +182,7 @@ test('event identity is centralized while domain actions retain their meaning an
   const frame = read('app/console/console-ui/ConsolePage.tsx');
   assert.doesNotMatch(frame, /consolePageHref|contextLink|parentContext|행사 \//u, 'no breadcrumb row: the rail owns event navigation on wide screens');
   assert.match(frame, /eventName=\{trimmedName\}/u, 'phones read the plain event name from the header');
-  assert.match(frame, /title=\{title \?\? page\.title\}/u, 'nested tasks may name their title while other pages keep the registered title');
+  assert.match(frame, /title=\{title \?\? headingTitle\}/u, 'nested tasks may name their title; a bundle shows the title of the menu row that holds it');
   assert.match(frame, /\bback=\{back\}/u, 'the entered screens pass their one back link through to the header');
   assert.doesNotMatch(frame, /afterHeader|\bmeta=\{/u, 'no frame slot under the header and no date meta reach the header');
 

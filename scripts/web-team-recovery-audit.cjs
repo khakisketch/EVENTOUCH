@@ -27,7 +27,7 @@ async function main() {
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('dialog', (dialog) => dialog.accept());
     await page.goto(`${fixture.baseUrl}/console/team`, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: '구성원 초대', exact: true }).click();
+    await page.getByRole('button', { name: '팀원 초대', exact: true }).click();
     await page.locator('#invite-name').fill('합성 초대');
     await page.locator('#invite-email').fill('synthetic-invite@example.invalid');
     await page.screenshot({ path: path.join(out, 'invite-form-1280.png'), fullPage: true });
@@ -91,7 +91,7 @@ async function main() {
     assert.equal(await page.getByText('초대 링크는 지금 한 번만 표시됩니다. 복사해서 전달하세요.').count(), 0, 'a lost link is never fabricated');
 
     stage = 'invitation read-only status';
-    await page.getByRole('button', { name: '구성원 초대', exact: true }).click();
+    await page.getByRole('button', { name: '팀원 초대', exact: true }).click();
     await page.locator('#invite-name').fill('합성 확인 초대');
     await page.locator('#invite-email').fill('synthetic-status@example.invalid');
     inviteMode = 'malformed';
@@ -104,7 +104,7 @@ async function main() {
     assert.equal((await fixture.harness.database.query('SELECT count(*)::int AS n FROM invitations WHERE email=$1', ['synthetic-status@example.invalid'])).rows[0].n, 1);
 
     stage = 'invitation pointer after reload';
-    await page.getByRole('button', { name: '구성원 초대', exact: true }).click();
+    await page.getByRole('button', { name: '팀원 초대', exact: true }).click();
     await page.locator('#invite-name').fill('합성 새로고침 초대');
     await page.locator('#invite-email').fill('synthetic-reload@example.invalid');
     inviteMode = 'malformed';
@@ -113,7 +113,7 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' });
     const shared = page.getByRole('region', { name: '처리 결과 확인' });
     await shared.waitFor();
-    assert.equal(await page.getByRole('button', { name: '구성원 초대', exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: '팀원 초대', exact: true }).isDisabled(), true);
     const postsBeforeReloadCheck = inviteIds.length;
     let rateOnce = true;
     await page.route('**/api/command-receipts/*', async (route) => {
@@ -122,9 +122,9 @@ async function main() {
     });
     await shared.getByRole('button', { name: '서버 처리 확인' }).click();
     await shared.getByText(/일시적으로 처리 결과를 확인하지 못했습니다/).waitFor();
-    assert.equal(await page.getByRole('button', { name: '구성원 초대', exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: '팀원 초대', exact: true }).isDisabled(), true);
     await shared.getByRole('button', { name: '서버 처리 확인' }).click();
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === '구성원 초대' && !button.disabled));
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === '팀원 초대' && !button.disabled));
     assert.equal(inviteIds.length, postsBeforeReloadCheck);
 
     stage = 'password reset lost, rejected and replayed';

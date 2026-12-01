@@ -38,12 +38,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Page tabs (구성원 / 행사별 권한 / 연동·활동): one segmented pill row. */
-.tabsHost :global([role="tablist"]) { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface-sunken); }
-.tabsHost :global([role="tab"]) { min-height: var(--control-min-size); padding: 0 var(--s5); border: 0; border-radius: var(--r-pill); font-weight: var(--fw-strong); }
-.tabsHost :global([role="tab"][aria-selected="true"]) { background: var(--ink); color: var(--paper); font-weight: var(--fw-heavy); }
-.tabsHost :global([role="tab"]:hover:not([aria-selected="true"])) { background: var(--paper); color: var(--ink); }
-
 .peopleTabs { margin: 0 0 var(--s3); }
 
 /* People are a flat list: name and contact, role, state, arrow.
@@ -415,8 +409,6 @@
 }
 
 @media (max-width: 768px) {
-  .tabsHost :global([role="tab"]) { padding: 0 var(--s3); }
-
   .personRow {
     grid-template-columns: minmax(0, 1fr) var(--s5);
     grid-template-rows: auto auto auto;

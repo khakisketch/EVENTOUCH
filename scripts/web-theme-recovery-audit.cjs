@@ -79,7 +79,11 @@ async function main() {
     const sampleContrast = async (state, target = save) => {
       contrastSamples.push(...await target.evaluate(async (element, state) => {
         const channel = value => { const part = value / 255; return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4; };
-        const luminance = color => { const rgb = (color.match(/[0-9.]+/g) || []).slice(0, 3).map(Number); return 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]); };
+        // Composite a translucent background (the secondary hover overlay rgba(0,0,0,.06)) over the white work surface
+        // before measuring, so readability is judged as seen; opaque fills (the landing primary) are unchanged.
+        const parts = color => (color.match(/[0-9.]+/g) || []).map(Number);
+        const over = color => { const [r, g, b, a = 1] = parts(color); return [r, g, b].map(v => v * a + 255 * (1 - a)); };
+        const luminance = color => { const [r, g, b] = over(color); return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b); };
         const frames = [];
         for (let frame = 0; frame < 14; frame++) {
           await new Promise(resolve => requestAnimationFrame(resolve));
@@ -103,7 +107,7 @@ async function main() {
     await publicContext.close();
 
     fs.writeFileSync(path.join(out, 'button-contrast.json'), JSON.stringify(contrastSamples, null, 2), { mode: 0o600 });
-    assert.ok(contrastSamples.every(frame => frame.ratio >= 4.5), `primary button contrast drops during its transition: ${Math.min(...contrastSamples.map(frame => frame.ratio)).toFixed(2)}`);
+    assert.ok(contrastSamples.every(frame => frame.ratio >= 4.5), `action button contrast drops during its transition: ${Math.min(...contrastSamples.map(frame => frame.ratio)).toFixed(2)}`);
 
     await save.click();
     if (!before) {

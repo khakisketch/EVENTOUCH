@@ -452,7 +452,9 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   assert.match(home, /eventouch:shell-reload/);
   const shell = read('app/console/ConsoleShell.tsx');
   assert.match(shell, /eventouch:shell-reload/);
-  assert.doesNotMatch(shell, /aria-disabled/);
+  // Only the rail's new-tab rows of an event without a public page say aria-disabled (a disabled row with its reason, no dead link; V3.3 V13).
+  assert.equal((shell.match(/aria-disabled="true"/g) ?? []).length, 1);
+  assert.match(shell, /<button type="button" className="console-nav-item console-rail-open" aria-disabled="true"/);
   // One wordmark, one heading, one name: no breadcrumb bar, tagline,
   // footer line, or two-line operator identity competing above the work.
   assert.doesNotMatch(shell, /topbarLabel/);
@@ -806,7 +808,7 @@ test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {
   assert.doesNotMatch(globalStyles, /\.mobile-event-nav\s*\{/, 'no strip styles remain');
   assert.doesNotMatch(shell, /mobile-primary-nav/, 'global destinations no longer occupy a persistent bottom bar');
   assert.match(shell, /aria-expanded=\{[^}]*\}/, 'top menu exposes its disclosure state');
-  assert.match(shell, /renderEventsLink\("workspace-events-link-global"\)/, 'there is an explicit list escape beyond the logo');
+  assert.match(shell, /renderEventsLink\("workspace-events-link-global", true\)/, 'there is an explicit list escape beyond the logo (「전체 행사」 on event screens)');
   assert.match(read('app/console/console-ui/EventSwitcher.tsx'), />전체 행사 목록<\/Link>/);
   assert.match(shell, /aria-current=\{isHome \? "page" : isEventPath \? "location"/);
   assert.match(shell, /mobileOperatorTriggerRef\.current\?\.contains\(target\)/);

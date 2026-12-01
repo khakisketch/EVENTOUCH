@@ -1,7 +1,7 @@
 'use strict';
 // Browser check for the 행사 바꾸기 switcher (rail card / drawer card) and its unsaved-draft guard, plus
 // the rail C1 behaviours around it (2026-12-01): waiting-approval badges, the rail menu search, and the
-// permission-shaped 고객사 | 팀·권한 row. Synthetic fixture data only: the audit fixture event, a second
+// permission-shaped organization list (행사 · 고객사 · 팀·권한; event screens carry none). Synthetic fixture data only: the audit fixture event, a second
 // event with approvals waiting and an ended one whose leftovers must not count.
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -103,7 +103,8 @@ async function main() {
       await context.close();
     }
 
-    // The organization row follows permissions: two links split it, one fills it, none leaves no row.
+    // Reopened 2026-12-02 (V3.3 V13): an event screen carries no 고객사 / 팀·권한 foot at all (the account popover keeps 팀·권한); an
+    // organization screen lists 행사 · 고객사 · 팀·권한 as one vertical list, each permitted link a full row.
     for (const [who, permissions, expected] of [
       ['both', ['clients.manage', 'team.manage'], ['고객사', '팀·권한']],
       ['clients', ['clients.manage'], ['고객사']],
@@ -129,14 +130,123 @@ async function main() {
         await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}`, { waitUntil: 'networkidle' });
         await openMenu(page);
         await trigger(page).waitFor({ timeout: 15000 });
-        const row = await page.evaluate((selector) => {
+        const onEvent = await page.evaluate((selector) => ({
+          org: document.querySelector(`${selector} .console-rail-org`) !== null,
+          orgLinks: [...document.querySelectorAll(`${selector} a`)].filter((a) => ['고객사', '팀·권한'].includes(a.textContent.trim())).length,
+        }), root);
+        check(`${label}: no 고객사 / 팀·권한 foot on an event screen for ${who} permission`, !onEvent.org && onEvent.orgLinks === 0);
+        await page.goto(`${fixture.baseUrl}/console`, { waitUntil: 'networkidle' });
+        await openMenu(page);
+        await page.waitForFunction((selector) => document.querySelector(`${selector} .console-rail-org`) !== null, root, { timeout: 15000 });
+        const list = await page.evaluate((selector) => {
           const org = document.querySelector(`${selector} .console-rail-org`);
-          return org && { width: org.getBoundingClientRect().width, links: [...org.querySelectorAll('a')].map((a) => ({ text: a.textContent, width: a.getBoundingClientRect().width })) };
+          const links = [...org.querySelectorAll('a')].map((a) => ({ text: a.textContent.trim(), top: a.getBoundingClientRect().top, width: a.getBoundingClientRect().width }));
+          return { width: org.getBoundingClientRect().width, links };
         }, root);
-        const names = row ? row.links.map((link) => link.text) : [];
-        const shares = !row || row.links.every((link) => Math.abs(link.width - (row.width - 4 * (row.links.length - 1)) / row.links.length) <= 1);
-        check(`${label}: organization row for ${who} permission`, names.join('|') === expected.join('|') && Boolean(row) === expected.length > 0 && shares);
+        const names = list.links.map((link) => link.text);
+        const vertical = list.links.every((link, index) => index === 0 || link.top > list.links[index - 1].top);
+        const full = list.links.every((link) => Math.abs(link.width - list.width) <= 1);
+        check(`${label}: organization list for ${who} permission is 행사 then the permitted links, one per row`,
+          names.join('|') === ['행사', ...expected].join('|') && vertical && full);
         await context.close();
+      }
+    }
+
+    // V3.3 shell (2026-12-02): the rail's new-tab links, the rail's inner scroll, the visible header and the one tab rule.
+    {
+      const mk = async (suffix, stage, features) => {
+        const id = `audit-shell-${suffix}-${fixture.suffix}`;
+        await fixture.helpers.insertEvent(fixture.harness.database, {
+          orgId: fixture.helpers.LEGACY_ORG, id, slug: `shell-${suffix}-${fixture.suffix}`,
+          payload: { id, slug: `shell-${suffix}-${fixture.suffix}`, name: `셸 확인 ${suffix}`, stage, date: '2027-04-05', start: '09:30', end: '17:00', capacity: 100, features },
+          workspace: fixture.helpers.emptyWorkspace(),
+        });
+        await fixture.helpers.insertMembership(fixture.harness.database, fixture.manager.id, id, ['all']);
+        return { id, slug: `shell-${suffix}-${fixture.suffix}` };
+      };
+      const full = await mk('full', 'READY', ['venue', 'screen', 'reward', 'poll', 'draw']);
+      const noScreen = await mk('noscreen', 'READY', ['venue', 'reward']);
+      const draft = await mk('draft', 'DRAFT', ['venue', 'screen', 'reward']);
+      const open = async (viewport, pathName) => {
+        const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
+        await context.addCookies([{ ...cookieForContext(fixture, 'manager'), url: fixture.baseUrl }]);
+        const page = await context.newPage();
+        await page.goto(`${fixture.baseUrl}${pathName}`, { waitUntil: 'networkidle' });
+        return { page, context };
+      };
+      const rail = (page) => page.locator('.desktop-side-nav .console-rail-foot');
+      {
+        const { page, context } = await open({ width: 1440, height: 800 }, `/console/events/${full.id}/participants`);
+        await page.locator('.desktop-side-nav .console-rail-foot').waitFor({ timeout: 15000 });
+        const attendee = rail(page).getByRole('link', { name: '참가자 페이지 열기 (새 탭)', exact: true });
+        const screen = rail(page).getByRole('link', { name: '대형 화면 열기 (새 탭)', exact: true });
+        check('rail foot: 참가자 페이지 열기 opens a new tab at the public page', await attendee.count() === 1 && await attendee.getAttribute('target') === '_blank' && (await attendee.getAttribute('href')) === `/event/${full.slug}`);
+        check('rail foot: 대형 화면 열기 reuses the named screen window', await screen.count() === 1 && await screen.getAttribute('target') === 'eventouch-screen' && (await screen.getAttribute('href')) === `/screen/${full.slug}`);
+        check('rail: no 고객사 / 팀·권한 link on an event screen', await page.locator('.desktop-side-nav').getByRole('link', { name: /^(고객사|팀·권한)$/ }).count() === 0);
+        check('rail: 행사 설정 is the last menu row', (await page.locator('.desktop-side-nav .console-nav-group[aria-label="행사 메뉴"] a').last().textContent()).trim() === '행사 설정');
+        const inner = await page.locator('.console-rail-scroll').evaluate((node) => node.scrollHeight - node.clientHeight);
+        check(`rail: inner scroll is 0 at 1440x800 (${inner}px)`, inner <= 0);
+        await page.setViewportSize({ width: 1366, height: 700 });
+        const inner700 = await page.locator('.console-rail-scroll').evaluate((node) => node.scrollHeight - node.clientHeight);
+        check(`rail: inner scroll is at most 35px at 1366x700 (${inner700}px)`, inner700 <= 35);
+        await context.close();
+      }
+      {
+        const { page, context } = await open({ width: 1440, height: 800 }, `/console/events/${noScreen.id}/participants`);
+        await page.locator('.desktop-side-nav .console-rail-foot').waitFor({ timeout: 15000 });
+        check('rail foot: 대형 화면 기능이 꺼진 행사에는 대형 화면 링크가 없다', await rail(page).getByRole('link', { name: /대형 화면 열기/ }).count() === 0 && await rail(page).getByRole('link', { name: /참가자 페이지 열기/ }).count() === 1);
+        await context.close();
+      }
+      {
+        const { page, context } = await open({ width: 1440, height: 800 }, `/console/events/${draft.id}/participants`);
+        await page.locator('.desktop-side-nav .console-rail-foot').waitFor({ timeout: 15000 });
+        const rows = rail(page).locator('[aria-disabled="true"]');
+        check('rail foot: a DRAFT event shows both rows disabled with the reason and no link', await rows.count() === 2 && await rail(page).getByRole('link').count() === 0 &&
+          (await rows.first().textContent()).includes('행사 준비를 마친 뒤 열 수 있습니다.') && await rows.first().getAttribute('href') === null);
+        await context.close();
+      }
+      // The visible header and the one tab rule, desktop and phone.
+      for (const [label, viewport] of [['desktop', { width: 1440, height: 800 }], ['mobile', { width: 390, height: 844 }]]) {
+        const geometry = async (pathName) => {
+          const { page, context } = await open(viewport, `/console/events/${full.id}${pathName}`);
+          await page.locator('main h1').first().waitFor({ timeout: 15000 });
+          await page.locator('[data-console-view-switch]').first().waitFor({ timeout: 15000 });
+          const result = await page.evaluate(() => {
+            const rect = (node) => { if (!node) return null; const box = node.getBoundingClientRect(); return { x: Math.round(box.x), y: Math.round(box.y), w: box.width, h: box.height }; };
+            const h1 = document.querySelector('main h1');
+            const header = h1.closest('header');
+            const tabs = header.querySelector('[data-console-view-switch]');
+            const first = tabs.querySelector('a, button');
+            const selected = tabs.querySelector('[data-selected="true"], [aria-selected="true"]');
+            const style = selected ? getComputedStyle(selected) : null;
+            return {
+              h1: rect(h1), h1Visible: getComputedStyle(h1).clipPath === 'none' && h1.getBoundingClientRect().height > 8,
+              name: rect(header.querySelector('[class*="pageMeta"]')), description: rect(header.querySelector('[class*="pageDescription"]')),
+              primary: rect(header.querySelector('[class*="pageActions"] button, [class*="pageActions"] a')), tabs: rect(tabs), firstTab: rect(first),
+              selected: style && { radius: style.borderBottomLeftRadius, width: style.borderBottomWidth, height: selected.getBoundingClientRect().height },
+              line: parseFloat(getComputedStyle(h1).lineHeight), size: parseFloat(getComputedStyle(h1).fontSize), titleHeight: h1.getBoundingClientRect().height,
+              doc: document.documentElement.scrollWidth - innerWidth,
+            };
+          });
+          await context.close();
+          return result;
+        };
+        const content = await geometry('/content');
+        const design = await geometry('/page');
+        check(`${label}: 행사 페이지 tabs keep one x and y across 안내 내용 / 화면 디자인`, content.firstTab.x === design.firstTab.x && content.firstTab.y === design.firstTab.y);
+        check(`${label}: the h1 is visible and the page does not overflow`, content.h1Visible && design.h1Visible && content.doc <= 0 && design.doc <= 0);
+        check(`${label}: the selected tab is a 2px underline cell with no radius`, content.selected.width === '2px' && content.selected.radius === '0px');
+        check(`${label}: the description line sits under the title`, content.description && content.description.y > content.h1.y);
+        if (label === 'mobile') {
+          const tops = [content.name, content.h1, content.description, content.primary, content.tabs].filter(Boolean).map((box) => box.y);
+          check('mobile: event name, title, description, primary, tabs run top to bottom', content.name && content.description && tops.every((y, index) => index === 0 || y > tops[index - 1]));
+          check('mobile: the title stays on one line', content.titleHeight <= content.line * 1.2);
+        }
+        const ops = await geometry('/operations');
+        const rewards = await geometry('/rewards');
+        check(`${label}: 현장 관리 tabs keep one x and y across 입퇴장·데스크 / 경품`, ops.firstTab.x === rewards.firstTab.x && ops.firstTab.y === rewards.firstTab.y);
+        check(`${label}: 현장 관리 shows the title, tabs of 44px and no description`, ops.h1Visible && rewards.h1Visible && !ops.description && !rewards.description && ops.selected.height >= 44);
+        console.log(`INFO ${label}: 현장 관리 tab row y=${ops.firstTab.y}, title y=${ops.h1.y}`);
       }
     }
 

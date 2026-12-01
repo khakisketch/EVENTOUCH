@@ -2,7 +2,8 @@
 
 /*
  * ConsoleViewSwitch — the two- or four-way switch of a rail item's screens
- * (reopened 2026-12-01, owner: MVP 운영 단순화, 메뉴 8개). A rail item that holds more than one
+ * (reopened 2026-12-01, owner: MVP 운영 단순화, 메뉴 8개; drawn as underline tabs since 2026-12-02, V3.3 V9:
+ * screen-level work tabs are underline tabs, list filters stay capsules). A rail item that holds more than one
  * screen shows the same switch on each of them, in the same place: the header's switch slot
  * (ConsolePage titleSwitch), first in the top row and before the state chip, also while the screen loads or fails
  * (reopened 2026-12-01, owner: 공통 부분 일관성):
@@ -25,12 +26,13 @@ import { eventCloseHref } from "../console-event-close";
 import styles from "./console-view-switch.module.css";
 
 export type ConsoleViewContextValue = {
-  eventFeatures: readonly string[];
+  /** null until the shell has read this event: a segment that depends on a feature is drawn while it is unknown (tabs keep their final place while loading). */
+  eventFeatures: readonly string[] | null;
   /** null until the shell has read the account. */
   canManageEvidencePhotos: boolean | null;
 };
 
-export const ConsoleViewContext = createContext<ConsoleViewContextValue>({ eventFeatures: [], canManageEvidencePhotos: null });
+export const ConsoleViewContext = createContext<ConsoleViewContextValue>({ eventFeatures: null, canManageEvidencePhotos: null });
 
 /** `href` overrides the page address for a segment that opens a part of a page (never the current screen). */
 type SwitchItem = { pageId: ConsolePageId; label: string; show?: boolean; href?: string };
@@ -65,6 +67,19 @@ function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs, roomy }: 
   );
 }
 
+/**
+ * The same underline tab row for a screen's own work tabs (팀·권한 구성원 | 행사별 권한 | 연동·활동, and the screens
+ * that adopt the one tab rule): a plain frame for `ConsoleSectionNav mode="tabs" variant="switch"`, so every
+ * screen-level tab in the console shares one shape, height and hairline.
+ */
+export function ConsoleWorkTabs({ ariaLabel, children }: { ariaLabel: string; children: ReactNode }) {
+  return (
+    <nav className={styles.switch} aria-label={ariaLabel} data-console-view-switch="">
+      <div className={styles.track}>{children}</div>
+    </nav>
+  );
+}
+
 /** 행사 페이지: what the attendee page says | how it looks. */
 export function EventPageSwitch({ eventId, current }: { eventId: string; current: "content" | "attendeePage" }) {
   return (
@@ -81,7 +96,7 @@ export function ReportViewSwitch({ eventId, current, tabs }: { eventId: string; 
       items={[
         // The two report-screen tabs stand in for these two links; on 현장 사진·기간 분석 (and while the report loads) they are links.
         ...(tabs ? [] : [{ pageId: "reports" as const, label: "행사 마감", href: eventCloseHref(eventId) }, { pageId: "reports" as const, label: "보고서" }]),
-        { pageId: "photos", label: "현장 사진", show: canManageEvidencePhotos === true },
+        { pageId: "photos", label: "현장 사진", show: canManageEvidencePhotos !== false },
         { pageId: "analysis", label: "기간 분석" },
       ]} />
   );
@@ -94,7 +109,7 @@ export function OnsiteViewSwitch({ eventId, current }: { eventId: string; curren
     <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="현장 관리 화면" roomy
       items={[
         { pageId: "operations", label: "입퇴장·데스크" },
-        { pageId: "rewards", label: "경품", show: eventFeatures.includes("reward") },
+        { pageId: "rewards", label: "경품", show: eventFeatures === null || eventFeatures.includes("reward") },
       ]} />
   );
 }

@@ -16,12 +16,12 @@ import CountTabs from "../console-ui/CountTabs";
 import StatusPill from "../console-ui/StatusPill";
 import type { StatusPillTone } from "../console-ui/StatusPill";
 import ConsolePage from "../console-ui/ConsolePage";
-import ConsoleToolbar from "../console-ui/ConsoleToolbar";
 import ConsoleFeedback from "../console-ui/ConsoleFeedback";
 import ConsoleDialog from "../console-ui/ConsoleDialog";
 import ConsoleFormActions from "../console-ui/ConsoleFormActions";
 import ConsoleSection from "../console-ui/ConsoleSection";
 import ConsoleSectionNav from "../console-ui/ConsoleSectionNav";
+import { ConsoleWorkTabs } from "../console-ui/ConsoleViewSwitch";
 import ConsoleStatePanel from "../console-ui/ConsoleStatePanel";
 import { UNCONFIRMED_WRITE_CLOSE_MESSAGE, useConsoleDraftGuard } from "../console-draft-guard";
 import consoleUiStyles from "../console-ui/console-ui.module.css";
@@ -530,22 +530,18 @@ export default function TeamWorkspace() {
   return (
     <ConsolePage
       pageId="team"
-      sectionNav={<div className={teamStyles.tabsHost}><ConsoleSectionNav mode="tabs" label="팀·권한 작업" items={tabItems} initialId="team-members" onNavigate={setActiveTab} /></div>}
-      toolbar={
+      titleSwitch={<ConsoleWorkTabs ariaLabel="팀·권한 화면"><ConsoleSectionNav mode="tabs" variant="switch" label="팀·권한 작업" items={tabItems} initialId="team-members" onNavigate={setActiveTab} /></ConsoleWorkTabs>}
+      headerActions={
         state.isOwner ? (
-          <ConsoleToolbar
-            actions={
-              <ProductButton
-                type="button"
-                className="button button-primary"
-                disabled={hasUnconfirmedInvite || refreshState !== "idle"}
-                onClick={requestInviteOpen}
-                icon={<PlusIcon />}
-              >
-                구성원 초대
-              </ProductButton>
-            }
-          />
+          <ProductButton
+            type="button"
+            className="button button-primary"
+            disabled={hasUnconfirmedInvite || refreshState !== "idle"}
+            onClick={requestInviteOpen}
+            icon={<PlusIcon />}
+          >
+            팀원 초대
+          </ProductButton>
         ) : undefined
       }
       feedback={
@@ -668,7 +664,7 @@ export default function TeamWorkspace() {
             kind="filtered"
             titleAs="h3"
             title="대기 중인 초대가 없습니다."
-            description="구성원 초대 버튼으로 새 초대를 보낼 수 있습니다."
+            description="팀원 초대 버튼으로 새 초대를 보낼 수 있습니다."
           />
         ) : null}
         {peopleFilter === "invites" ? null : visibleAccounts.length ? (
@@ -722,7 +718,7 @@ export default function TeamWorkspace() {
           <ConsoleEmptyState
             titleAs="h3"
             title="등록된 구성원이 없습니다."
-            description="필요하면 구성원 초대 버튼으로 첫 초대를 보내세요."
+            description="필요하면 팀원 초대 버튼으로 첫 초대를 보내세요."
           />
         )}
       </ConsoleSection>

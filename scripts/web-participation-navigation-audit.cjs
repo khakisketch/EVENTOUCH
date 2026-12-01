@@ -197,16 +197,15 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       // Reopened 2026-12-01 (메뉴 8개): one flat rail list without group labels. 행사 페이지 holds /content and /page,
       // 참여 프로그램 holds /draws, 현장 관리 holds /rewards, 결과 보고서 holds /photos and /analysis; 현장 모드 is on no menu.
       const railLinks = page.locator('.desktop-side-nav .console-nav-group[aria-label="행사 메뉴"]').getByRole('link');
-      check('the rail lists the seven items in working order, without 행사 설정 and 현장 모드',
-        (await railLinks.allTextContents()).map((text) => text.trim().replace(/\d+$/u, '')).join('|') === '개요|참가자|메시지|행사 페이지|참여 프로그램|현장 관리|결과 보고서' &&
-        (await railLinks.evaluateAll((nodes) => nodes.map((node) => new URL(node.getAttribute('href'), location.href).pathname.split('/').pop()))).slice(3).join('|') === 'content|programs|operations|reports');
+      check('the rail lists the eight items in working order (행사 설정 last), without 현장 모드',
+        (await railLinks.allTextContents()).map((text) => text.trim().replace(/\d+$/u, '')).join('|') === '개요|참가자|메시지|행사 페이지|참여 프로그램|현장 관리|결과 보고서|행사 설정' &&
+        (await railLinks.evaluateAll((nodes) => nodes.map((node) => new URL(node.getAttribute('href'), location.href).pathname.split('/').pop()))).slice(3).join('|') === 'content|programs|operations|reports|settings');
       check('the old 참가자 화면 tab row is gone', await page.getByRole('navigation', { name: '참가자 화면', exact: true }).count() === 0);
       check('the rail has no group labels', await page.locator('.desktop-side-nav .nav-section-label').count() === 0);
-      const pinnedGroup = page.locator('.desktop-side-nav [data-nav-pinned="settings"]');
-      check('행사 설정 is one pinned row below the list, with no group title',
-        await pinnedGroup.getByRole('link', { name: '행사 설정', exact: true }).count() === 1 &&
-        await pinnedGroup.locator('.nav-section-label').count() === 0 &&
-        await page.locator('.desktop-side-nav .console-nav-group').last().getAttribute('data-nav-pinned') === 'settings');
+      // Reopened 2026-12-02 (V3.3 V13): 행사 설정 is the last row of the one list, not a pinned foot.
+      check('행사 설정 is the last row of the one list, with no pinned block and no group title',
+        await page.locator('.desktop-side-nav [data-nav-pinned]').count() === 0 &&
+        await railLinks.last().textContent().then((text) => text.trim() === '행사 설정'));
       check('참여 프로그램 is the rail name and the page title', await page.getByRole('heading', { name: '참여 프로그램', exact: true }).count() >= 1 && await page.locator('.desktop-side-nav').getByRole('link', { name: '참여 프로그램', exact: true }).count() === 1);
       phase = 'home work queue';
       await page.goto(base, { waitUntil: 'networkidle' });

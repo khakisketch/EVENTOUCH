@@ -105,7 +105,7 @@ test('shared page header aligns title and action while retaining metadata and mo
   assert.equal(cssDeclarations(css, '.pageIdentity h1')['font-size'], '30px');
   assert.equal(cssDeclarations(css, '.pageIdentity h1', '(max-width: 768px)')['font-size'], '26px');
   assert.equal(cssDeclarations(css, '.pageTitleRow').display, 'contents');
-  assert.equal(cssDeclarations(css, '.pageHeader')['grid-template-areas'], '"back back" "title actions" "meta meta" "switch switch" "badges badges"');
+  assert.equal(cssDeclarations(css, '.pageHeader')['grid-template-areas'], '"back back" "meta meta" "title actions" "desc desc" "switch switch" "badges badges"');
   assert.doesNotMatch(css, /\.pageContext|\.contextLink|"context"/u, 'no breadcrumb row or grid area');
   assert.equal(cssDeclarations(css, '.pageSubline')['grid-area'], 'meta');
   assert.equal(cssDeclarations(css, '.pageBadges')['grid-area'], 'badges');
@@ -117,14 +117,10 @@ test('shared page header aligns title and action while retaining metadata and mo
   assert.match(css, /\.pageActions\s*\{[^}]*grid-area:\s*actions/su);
   assert.match(css, /\.pageActions\s*>\s*\*\s*\{[^}]*flex:\s*0\s+1\s+auto/su);
   assert.doesNotMatch(css, /\.pageActions\s*>\s*\*\s*\{[^}]*flex:\s*1\s+1\s+140px/su);
-  // Two or more actions (or the 참여 프로그램 group) keep the full-width row under the rest instead of cramping the one-line H1.
-  for (const selector of [
-    '.pageHeader:has(.pageActions > :nth-child(n+2):not(:global(.sr-only), :global(.astryx-tooltip), template))',
-    '.pageHeader:has(.pageActions > :global(.console-header-group))',
-  ]) {
-    assert.equal(cssDeclarations(css, selector, '(max-width: 768px)')['grid-template-areas'], '"back" "title" "meta" "switch" "badges" "actions"');
-  }
-  assert.equal(cssDeclarations(css, '.pageHeader:has(.pageActions > :nth-child(n+2):not(:global(.sr-only), :global(.astryx-tooltip), template)) .pageActions', '(max-width: 768px)')['justify-content'], 'flex-start');
+  // Phones (V3.3 V6): the buttons always keep their own row under the description, left-aligned, instead of cramping the one-line H1.
+  assert.equal(cssDeclarations(css, '.pageHeader', '(max-width: 768px)')['grid-template-areas'], '"back" "meta" "title" "desc" "actions" "switch" "badges"');
+  assert.equal(cssDeclarations(css, '.pageActions', '(max-width: 768px)')['justify-content'], 'flex-start');
+  assert.equal(cssDeclarations(css, '.pageActions', '(max-width: 768px)')['min-height'], 'var(--control-min-size)');
   // The new title-row wrapper preserves the existing shared actions API.
   const header = read('app/console/console-ui/ConsolePageHeader.tsx');
   assert.match(header, /actions\?: ReactNode/u);

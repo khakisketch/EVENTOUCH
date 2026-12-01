@@ -158,9 +158,11 @@ test("globals use tokens: no literal colors, no off-scale type or spacing", () =
   for (const size of ["12px", "13px", "15px"]) {
     assert.doesNotMatch(css, new RegExp(`font-size:\\s*${size}`, "u"), `no ${size} type outside tokens`);
   }
-  assert.match(css, /\.nav-badge\s*\{[^}]*color:\s*var\(--on-brand\)/su, "badge reads on-brand, not white");
+  // Reopened 2026-12-02 (V3.3 prototype): the badge is plain brand-coloured text, not a filled pill; the collapsed rail keeps a dot.
+  assert.match(css, /\.nav-badge\s*\{[^}]*color:\s*var\(--brand\)/su, "badge reads as brand-coloured text");
+  assert.doesNotMatch(css, /\.nav-badge\s*\{[^}]*background/su, "no filled pill at rest");
   assert.match(css, /\.nav-badge\s*\{[^}]*font-size:\s*var\(--small\)/su);
-  assert.match(css, /\.nav-badge\s*\{[^}]*padding-inline:\s*var\(--s2\)/su);
+  assert.match(css, /\.nav-badge\s*\{[^}]*padding-inline:\s*0/su);
   assert.match(css, /\.nav-stage-dot\.nav-stage-live\s*\{\s*background:\s*var\(--success-line\)/su);
   assert.match(css, /\.nav-stage-dot\.nav-stage-planned\s*\{\s*background:\s*var\(--warning-line\)/su);
   assert.match(css, /\.status-chip\s*\{[^}]*gap:\s*var\(--s2\)/su);
