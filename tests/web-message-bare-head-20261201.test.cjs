@@ -29,17 +29,22 @@ test('탭과 같은 이름의 소제목은 화면에서 빠지고 영역 이름�
   const source = read('MessagingWorkspace.tsx');
   const css = read('MessagingWorkspace.module.css');
   const auto = read('AutoNotifyPanel.tsx');
-  assert.match(source, /headingId="history-heading"\s*title="발송 기록"\s*className=\{`\$\{styles\.historySection\} \$\{styles\.bareHead\}`\}/u);
-  assert.match(source, /headingId="templates-heading"\s*title="메시지 템플릿"\s*className=\{`\$\{styles\.templateSection\} \$\{styles\.bareHead\}`\}/u);
+  // 2026-12-02 (V3.3): 발송 내역 and 예약 발송 are two panels over one list; the tab names them, the heading only names the region.
+  assert.match(source, /headingId=\{view === "history" \? "history-heading" : "scheduled-heading"\}\s*title=\{view === "history" \? "발송 내역" : "예약 발송"\}\s*className=\{`\$\{styles\.historySection\} \$\{styles\.bareHead\}`\}/u);
+  assert.match(source, /headingId="templates-heading"\s*title="템플릿"\s*className=\{`\$\{styles\.templateSection\} \$\{styles\.bareHead\}`\}/u);
   assert.match(auto, /className=\{styles\.titleHidden\}/u);
   assert.match(css, /\.bareHead \[data-console-section-head\] \{[^}]*clip-path: inset\(50%\)/u);
 });
 
-test('새로고침과 메시지 작성은 탭 줄 오른쪽에 열린 탭의 것만 보인다', () => {
+test('새로고침과 메시지 작성은 머리 오른쪽의 주 행동이고 탭은 머리의 밑줄 탭이다', () => {
   const source = read('MessagingWorkspace.tsx');
   const css = read('MessagingWorkspace.module.css');
-  assert.match(source, /<div className=\{`\$\{styles\.tabTools\} \$\{styles\.toolsHistory\}`\}>\{historyTools\}<\/div>/u);
+  // The header carries refresh -> 메시지 작성 (V3.3 V29); the tab row is the shared underline tabs, not a local segmented control.
+  assert.match(source, /headerActions=\{state\.canManage \? \(\s*<>\s*<ConsoleRefreshButton label="상태 새로고침"/u);
   assert.match(source, /<ProductButton id="message-compose-open"/u);
-  assert.match(css, /\.workbenchPage:has\(\[id="history-heading-panel"\]:not\(\[hidden\]\)\) \.toolsHistory/u);
-  assert.match(css, /\.workbenchPage:has\(\[id="templates-heading-panel"\]:not\(\[hidden\]\)\) \.toolsTemplates/u);
+  assert.match(source, /titleSwitch=\{state\.canManage \? workTabs : undefined\}/u);
+  assert.match(source, /<ConsoleWorkTabs ariaLabel="메시지 화면">/u);
+  assert.doesNotMatch(css, /\.workbenchBar|\.tabTools|\.toolsHistory|\.toolsTemplates|\.inkTabs/u, 'the local tab bar and per-tab tools are gone');
+  // Loading and failure draw the same tabs so they keep one place while the screen loads.
+  assert.equal((source.match(/titleSwitch=\{workTabs\}/gu) ?? []).length, 2, 'loading and failed states draw the tabs too');
 });

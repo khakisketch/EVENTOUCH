@@ -17,15 +17,14 @@ async function main() {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR' });
     await ctx.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);
     page = await ctx.newPage(); page.on('dialog', dialog => dialog.accept());
-    // Reopened 2026-11-24 (owner: 시안 A): the composer is one sentence with folded panels. The
-    // recipient list opens from the 받는 사람 pill's 직접 고르기, and the record title lives under
-    // 더 보기 (optional, auto-filled), so each step opens what it touches.
+    // Reopened 2026-12-02 (V3.3 결정 3): the composer is three steps. Recipients are chosen inline in step 1; the record title lives
+    // under 바꾸기 in step 2 (optional, auto-filled), so each helper shows the step it touches.
     const open = async () => {
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`);
       await page.locator('#message-compose-open').click();
       await openRecipientList(page);
-      await page.getByRole('checkbox', { name: /표시 \d+명 모두 선택/ }).check();
-      await closeRecipientList(page); // Reopened 2026-11-26: the list is a dialog; the work continues behind it
+      await page.getByRole('checkbox', { name: /필터 결과 \d+명 모두 선택/ }).check();
+      await messageStep(page, 2); // the next step opens once someone is chosen
     };
     // The skip link is the only jump left: it moves focus to the body without gating anything.
     await open();

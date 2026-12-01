@@ -1,13 +1,10 @@
 'use strict';
 
-// Message review: the field-level prerequisites, the review reason surface and the
-// recipient-list keyboard escape must stay operable by keyboard with many recipients,
-// including the empty/disabled case. Source-only assertions; rendered keyboard behavior
-// belongs to main's browser audit.
-// Reopened 2026-11-24 (owner: 시안 A): the step-era forward/back/review jump buttons
-// (내용 작성으로 계속, 수신자 다시 확인, 발송 검토로 이동) are gone with the steps. What
-// they guaranteed is now carried by 발송 검토 itself: it names the missing prerequisite,
-// opens the folded panel that owns the field and focuses the field.
+// Message review: the field-level prerequisites, the review reason surface and the recipient-list keyboard escape must stay
+// operable by keyboard with many recipients, including the empty/disabled case. Source-only assertions; rendered keyboard
+// behavior belongs to main's browser audit.
+// Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): composing is three steps. 발송 검토 (the submit of step 2) names the missing
+// prerequisite, shows the step that owns the field and focuses it.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -34,21 +31,23 @@ test('review navigation shows the relevant input panel when prerequisites are mi
   assert.match(fn, /field: campaignDraft\.channel === "ALIMTALK" \? "templateId" : "body"/u);
   assert.match(fn, /messageContentIssue\(campaignDraft, boundTemplate\)/u);
   assert.doesNotMatch(fn, /postCommand|executeCampaignCreate|requestSubmit|\.submit\(/u);
-  // Reopened 2026-11-26: every zone is always visible, so a field error only focuses its field (nothing to unfold).
+  // A field error shows the step that owns the field (step 1 for the recipient, step 2 for the rest) and then focuses it.
   assert.doesNotMatch(SOURCE, /setOpenPanel/u);
   assert.match(SOURCE, /campaignFieldError\.field === "title"\) setTitleOpen\(true\)/u);
+  assert.match(SOURCE, /setComposeStep\(campaignFieldError\.field === "ids" \? 1 : 2\)/u);
   assert.match(SOURCE, /ids: "recipient-status-filter", title: "campaign-title", body: "campaign-body", channel: "campaign-channel", smsFallback: "campaign-sms-fallback", templateId: campaignDraft\.channel === "ALIMTALK" \? "campaign-template-cards" : "campaign-template", imageFileId: "campaign-image", scheduled: "campaign-scheduled"/u);
-  assert.match(SOURCE, /#campaign-recipients button:not\(:disabled\)/u, 'no list open: land on the first audience card');
   assert.match(SOURCE, /document\.getElementById\(ids\[campaignFieldError\.field\]/u);
 });
 
 test('the disabled submit still describes its blocking reason before activation', () => {
   const submitAt = SOURCE.indexOf('id="campaign-submit"');
   assert.ok(submitAt !== -1, 'expected the submit control');
-  const submitWindow = SOURCE.slice(submitAt, submitAt + 700);
+  const submitWindow = SOURCE.slice(submitAt, submitAt + 900);
   assert.match(submitWindow, /aria-describedby=\{[^}]*"campaign-submit-warning/u, 'the submit describes the blocking reason');
   assert.match(submitWindow, /disabled=\{selectedCount === 0 \|\|/u);
-  assert.match(submitWindow, /title=\{messagesLocked \? messagesLockReason : selectedCount === 0 \? "수신자를 먼저 고르세요\." : undefined\}/u);
+  // V3.3 결정 2: an immediate real send without a known connection is one more blocking reason, named in the title.
+  assert.match(submitWindow, /immediateRealBlocked/u);
+  assert.match(submitWindow, /title=\{messagesLocked \? messagesLockReason : selectedCount === 0 \? "수신자를 먼저 고르세요\." : immediateRealBlocked \? IMMEDIATE_SEND_NEEDS_CONNECTION : undefined\}/u);
 });
 
 test('review summary is a focusable reason surface, never a tab stop', () => {
@@ -61,22 +60,19 @@ test('review summary is a focusable reason surface, never a tab stop', () => {
   assert.match(CSS, /#campaign-submit-warning\)?:focus/u, 'programmatic landing draws visible focus');
 });
 
-test('the who pill and the 이름 확인 link reach the picker, never send', () => {
-  // Replaces the forward/back jump brackets: the pill scrolls to its zone; the name-review link
-  // opens the list dialog, then focuses the status filter.
-  assert.match(SOURCE, /function jumpToSection\(sectionId: string\) \{/u);
+test('the step bar and the 이름 확인 link reach the picker, never send', () => {
+  // The step bar moves between steps; the name-review link shows step 1, then focuses the status filter.
+  assert.match(SOURCE, /function goComposeStep\(next: 1 \| 2 \| 3\) \{/u);
   const fnAt = SOURCE.indexOf('function jumpToRecipientFilter()');
   assert.ok(fnAt !== -1, 'expected the picker jump handler');
   const fnWindow = SOURCE.slice(fnAt, fnAt + 600);
-  assert.match(fnWindow, /setRecipientListOpen\(true\)/u, 'the jump opens the list');
+  assert.match(fnWindow, /setComposeStep\(1\)/u, 'the jump shows step 1');
   assert.match(fnWindow, /getElementById\("recipient-status-filter"\)/u, 'landing returns to the picker');
   assert.match(fnWindow, /\.focus\(/u, 'the jump moves focus');
   assert.match(fnWindow, /scrollIntoView/u, 'sighted operators follow the return');
   assert.doesNotMatch(fnWindow, /postCommand|executeCampaignCreate|requestSubmit|\.submit\(|message\.create/u, 'the return never sends');
-  // 완료 closes the list dialog; nothing in it submits.
-  assert.match(SOURCE, /onClick=\{\(\) => setRecipientListOpen\(false\)\}>\{selectedCount > 0 \? `선택 \$\{selectedCount\}명 완료` : "완료"\}/u);
-  assert.match(SOURCE, /id="campaign-who-pill" className=\{styles\.pill\}/u);
-  assert.equal((SOURCE.match(/<button type="button" id="campaign-(?:who|how|when)-pill"/gu) ?? []).length, 3, 'pills are plain buttons');
+  // The step bar buttons are plain buttons (not links or invented widgets).
+  assert.match(SOURCE, /<button type="button" id=\{`campaign-step-\$\{step\}`\} className=\{styles\.stepTab\}/u);
 });
 
 test('new jump controls keep native semantics and the 44px floor', () => {
@@ -85,16 +81,12 @@ test('new jump controls keep native semantics and the 44px floor', () => {
   assert.doesNotMatch(CSS, /#[0-9a-fA-F]{3,8}\b/u, 'tokens only, no hex colors');
 });
 
-// Reopened 2026-11-26: the list is the shared dialog, so Escape, the scrim, focus return and the trap are its job.
-test('the open recipient list is a dialog that closes without changing the selection', () => {
-  const dialogAt = SOURCE.indexOf('title="직접 고르기"');
-  assert.ok(dialogAt !== -1, 'expected the direct-pick dialog');
-  const dialog = SOURCE.slice(dialogAt - 80, dialogAt + 1200);
-  assert.match(dialog, /<ConsoleDialog\s+title="직접 고르기"\s+presentation="drawer"\s+onClose=\{\(\) => setRecipientListOpen\(false\)\}/u, 'the shared dialog closes the list');
-  assert.doesNotMatch(dialog.slice(0, dialog.indexOf('footer=')), /setSelectedIds|clearAllRecipients/u, 'closing the list cannot alter recipients');
-  assert.match(SOURCE, /recipientListOpen \? \(\s*<ConsoleDialog/u, 'the dialog is mounted only while open');
+// The recipient list is inline in step 1 now: closing nothing, so there is no dialog to dismiss and Enter in the search never sends.
+test('the inline recipient list changes the selection only through its own controls', () => {
+  assert.doesNotMatch(SOURCE, /title="직접 고르기"|presentation="drawer"/u, 'the list is not a dialog any more');
   assert.match(SOURCE, /if \(event\.key === "Enter"\) event\.preventDefault\(\)/u, 'Enter in the search never submits the send review');
-  assert.doesNotMatch(SOURCE, /recipient-list-summary|className=\{styles\.recipientDetails\}/u, 'the folded disclosure is gone');
+  assert.match(SOURCE, /onChange=\{\(\) => toggleRecipient\(person\.id\)\}/u);
+  assert.doesNotMatch(SOURCE.slice(SOURCE.indexOf('function goComposeStep('), SOURCE.indexOf('function goComposeStep(') + 500), /setSelectedIds|clearAllRecipients/u, 'moving between steps cannot alter recipients');
 });
 
 test('a staged message cannot be confirmed after its recipients or draft change', () => {
@@ -106,6 +98,8 @@ test('a staged message cannot be confirmed after its recipients or draft change'
   assert.match(SOURCE, /sendPending\.reviewedIds === selectedIds/u);
   assert.match(SOURCE, /sendPending\.reviewedTemplateId === selectedTemplateId/u);
   assert.match(SOURCE, /sendPending\.reviewedAttachmentRevision === attachmentRevision/u);
-  assert.match(SOURCE, /sendPending && reviewIsCurrent \? \([\s\S]*?<ConsoleConfirm/u, 'only the current review offers confirmation');
+  assert.match(SOURCE, /sendPending && reviewIsCurrent \? \(\s*<label className=\{styles\.ackOption\}>/u, 'only the current review offers the confirm checkbox');
+  assert.match(SOURCE, /const reviewAcknowledged = reviewIsCurrent && sendPending !== null && ackedPending === sendPending;/u, 'the checkbox derives from reviewIsCurrent, not from a separate flag');
+  assert.match(SOURCE, /if \(!sendPending \|\| !reviewIsCurrent \|\| !reviewAcknowledged \|\| compositionPending\) return;/u, 'the final action re-checks every guard');
   assert.match(SOURCE, /발송 검토를 다시 눌러 주세요/u, 'a changed review names the recovery action');
 });

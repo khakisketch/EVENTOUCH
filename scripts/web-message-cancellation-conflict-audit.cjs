@@ -87,6 +87,8 @@ const { messageStep, openRecipientList, openMessageMore } = require('./ui-journe
     await page.locator('#campaign-submit').click();
     const confirm = page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '모의 발송 기록', exact: true });
     await confirm.waitFor();
+    // V3.3: the final button waits for the confirm checkbox of step 3.
+    await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('checkbox').check();
     const changed = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
     changed.participants.find(person => person.id === valid.id).cancelled = true;
     await f.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(changed)]);
@@ -94,6 +96,7 @@ const { messageStep, openRecipientList, openMessageMore } = require('./ui-journe
     assert.equal(response[0].status(), 409, 'a new cancellation conflict invalidates the final review');
     await page.getByRole('button', { name: '최신 수신자 불러오기', exact: true }).click();
     await page.getByText(/신청 상태와 취소 기록이 일치하지 않는 2명/).waitFor();
+    await messageStep(page, 2);
     assert.equal(await page.locator('#campaign-body').inputValue(), '작성한 내용은 보존됩니다.');
     assert.equal(creates.length, 1);
     assert.equal((await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload.messages.length, ws.messages.length, 'the refused request creates no campaign');

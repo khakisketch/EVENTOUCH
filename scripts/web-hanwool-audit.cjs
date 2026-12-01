@@ -261,7 +261,7 @@ async function main() {
     await operator.locator('#message-compose-open').click();
     // Reopened 2026-11-24 (시안 A): the list is folded inside the 받는 사람 panel and the optional title sits under 더 보기.
     await openRecipientList(operator);
-    await operator.getByRole('checkbox', { name: /표시 \d+명 모두 선택/ }).check();
+    await operator.getByRole('checkbox', { name: /필터 결과 \d+명 모두 선택/ }).check();
     await messageStep(operator, 2);
     await openMessageMore(operator);
     await operator.locator('#campaign-title').fill('검증 초대');

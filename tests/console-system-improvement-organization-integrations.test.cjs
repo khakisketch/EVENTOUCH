@@ -122,15 +122,19 @@ test('message composer reads the scoped org integrations, never health', () => {
   assert.doesNotMatch(MESSAGES, /^let (cached|global|current)Role/m, 'no module-level role cache');
 });
 
-test('new orgs compose simulation-only; legacy disconnects keep NEEDS_CONNECTION', () => {
+test('new orgs compose simulation-only; a disconnected provider blocks an immediate real send (V3.3 결정 2)', () => {
   assert.match(MESSAGES, /isNewOrgSimOnly\(scopedIntegrations\)/, 'refresh gates the lock on the scoped value');
   assert.match(MESSAGES, /\{ \.\.\.current, simulate: true, scheduleMode: "MANUAL" \}/, 'the lock forces simulation and clears any prior automatic choice');
   assert.equal((MESSAGES.match(/simulate: false/g) ?? []).length, 1, 'no other write ever clears the flag (single EMPTY_CAMPAIGN default)');
   assert.match(MESSAGES, /disabled=\{newOrgSimOnly\}/, 'the simulate toggle locks with the gate');
   assert.match(MESSAGES, /발송이 연결되면 이 선택은 기본으로 꺼집니다/, 'connecting turns the simulation default off, never the real send on');
   assert.match(MESSAGES, /실제 발송은 확인 창에서 한 번 더 확인합니다/, 'a real send still needs the confirmation step');
+  // V3.3 결정 2: no known connection means no immediate real send at all (it used to be recorded as 연결 필요); mock and reservations stay.
+  assert.match(MESSAGES, /const immediateRealBlocked = immediateRealSendBlocked\(\{ connected: state\.integrations\.connected, simulate: simulateDraft, scheduled: scheduledDraft \}\);/, 'an unknown or missing connection is treated as not connected');
+  assert.match(MESSAGES, /immediateRealSendBlocked\(\{ connected: state\.integrations\.connected, simulate: campaignDraft\.simulate, scheduled: scheduledCampaign \}\)\) \{\s*setCampaignError\(IMMEDIATE_SEND_NEEDS_CONNECTION\);\s*return;/, 'the review request itself refuses it, not only the disabled button');
   assert.match(MESSAGES, /새 조직에는 발송 수단이 없으므로 모의 기록만 남습니다/, 'new-org mock-only copy is explicit');
-  assert.match(MESSAGES, /아직 실제로 전달되지 않고, 요청은 ‘연결 필요’ 상태로 기록만 남습니다/, 'legacy disconnects stay honest NEEDS_CONNECTION, not mock-only');
+  assert.match(MESSAGES, /발송 연결이 없거나 확인할 수 없어 즉시 실제 발송은 할 수 없고, 모의 발송 기록과 예약 등록만 할 수 있습니다/, 'a disconnected provider is stated honestly: no immediate real send, mock and reservation only');
+  assert.doesNotMatch(MESSAGES, /요청은 ‘연결 필요’ 상태로 기록만 남습니다/, 'the composer no longer promises a 연결 필요 record for an immediate send');
   const retry = MESSAGES.slice(MESSAGES.indexOf('async function executeRetry'), MESSAGES.indexOf('async function syncCampaign'));
   assert.match(retry, /storedSimulate = campaign\.simulate/, 'retries key off the stored campaign mode');
   assert.doesNotMatch(retry, /campaignDraft\.simulate/, 'retries never read the composer override');

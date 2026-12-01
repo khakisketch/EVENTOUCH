@@ -31,6 +31,7 @@ import ConsoleSection from "../../../console-ui/ConsoleSection";
 import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
 import { CalendarIcon, MessageIcon, UsersIcon } from "../../../admin-icons";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
+import { ConsoleWorkTabs } from "../../../console-ui/ConsoleViewSwitch";
 import CountTabs from "../../../console-ui/CountTabs";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
@@ -171,6 +172,10 @@ type SendPending = {
   reviewedIds: string[];
   reviewedTemplateId: string;
   reviewedAttachmentRevision: number;
+  // The provider state and the schedule card the review was made under: a change of either makes it stale (결정 2, M4).
+  reviewedConnected: boolean;
+  reviewedScheduleChoice: "NOW" | "EVENT" | "DATE";
+  reviewedEventOffset: EventOffset;
 };
 type ProviderCheckAttempt = {
   eventId: string; id: string; name: string; uncertain: boolean;
@@ -217,9 +222,10 @@ function previewMessageExample(body: string, eventName: string, eventDate: strin
 }
 // Same example values as above, with the substituted parts marked so the operator can see
 // which words change per person (Reopened 2026-11-24, 시안 A).
-function previewMessageParts(body: string, eventName: string, eventDate: string): ReactNode {
+// `personName` is the recipient on screen (이름 only; the ticket link and number stay placeholders: no ticket token ever reaches this view).
+function previewMessageParts(body: string, eventName: string, eventDate: string, personName = "홍길동"): ReactNode {
   const values: Record<string, string> = {
-    이름: "홍길동",
+    이름: personName,
     행사명: eventName || "행사명",
     행사일: eventDate || "행사일",
     티켓링크: "[개별 티켓 링크]",
@@ -365,6 +371,13 @@ function isAmbiguousStatus(status: number): boolean {
   return status >= 500 || [408, 425, 429].includes(status);
 }
 
+// V3.3 결정 2 (owner 2026-12-02): an unknown provider state reads as not connected (parseOrgIntegrations never reports an unknown shape as
+// connected). Without a connection an immediate real send is not offered; a mock record and a real reservation (run by hand, checked
+// again by the server when it runs) are.
+export function immediateRealSendBlocked(args: { connected: boolean; simulate: boolean; scheduled: boolean }): boolean {
+  return args.connected !== true && !args.simulate && !args.scheduled;
+}
+const IMMEDIATE_SEND_NEEDS_CONNECTION = "발송 연결이 없어 지금은 즉시 실제 발송을 할 수 없습니다. 모의 발송으로 기록하거나 예약 등록을 하세요. 예약은 직접 실행이 기본이며, 실행 시점에 서버가 연결을 다시 확인합니다.";
 const ALIMTALK_FALLBACK_NOTICE = "알림톡 미전달 시 문자(SMS/LMS)로 대체 발송을 시도합니다. 대체 문자 요금이 적용될 수 있습니다.";
 const ALIMTALK_NO_FALLBACK_NOTICE = "알림톡을 전달하지 못해도 문자로 대체 발송하지 않습니다.";
 
@@ -476,6 +489,10 @@ function campaignCreateSummary(args: {
   scheduleStatus: string;
   scheduleMode: "MANUAL" | "AUTO";
   smsFallback: boolean;
+  // V3.3 결정 2: without a known provider connection a real reservation is allowed, but it waits for a manual run.
+  connected: boolean;
+  // Event-anchored reservations move with the event date; a fixed date does not (the review says which).
+  anchorLabel?: string;
   bodyFirstLine?: string;
 }): string {
   // One block so the operator sees who gets what before the long notices: count, channel, first line.
@@ -486,8 +503,8 @@ function campaignCreateSummary(args: {
     const manualRun = args.simulate || args.scheduleMode !== "AUTO";
     const execution = `${manualRun ? "예약됨 · 직접 실행 필요\n" : ""}${args.simulate
       ? "모의 예약은 시각 이후 직접 실행하며, 실행해도 수신자에게 전달되지 않습니다."
-      : `${args.scheduleMode === "AUTO" ? "자동 실행" : "수동 실행"} · ${args.scheduleStatus} ${scheduleModeNotice(args.scheduleMode)} 발송 후에는 되돌릴 수 없습니다.`}`;
-    return `선택 ${args.count}명에게 ${args.simulate ? "모의 예약" : "예약"} 등록을 진행할까요?\n\n${digest}예약 시각: ${formatDate(args.scheduledAt)}\n${execution}${args.isMms && !args.simulate ? " MMS 사진 문자로 발송되며 별도 요금이 발생합니다." : ""}${args.riskLine}${fallbackLine}`;
+      : `${args.scheduleMode === "AUTO" ? "자동 실행" : "수동 실행"} · ${args.scheduleStatus} ${scheduleModeNotice(args.scheduleMode)} 발송 후에는 되돌릴 수 없습니다.${args.connected || args.scheduleMode === "AUTO" ? "" : " 발송 연결이 없어 지금은 직접 실행이 기본이며, 실행 시점에 서버가 연결을 다시 확인합니다."}`}`;
+    return `선택 ${args.count}명에게 ${args.simulate ? "모의 예약" : "예약"} 등록을 진행할까요?\n\n${digest}예약 시각: ${formatDate(args.scheduledAt)}${args.anchorLabel ? `\n${args.anchorLabel}` : ""}\n${execution}${args.isMms && !args.simulate ? " MMS 사진 문자로 발송되며 별도 요금이 발생합니다." : ""}${args.riskLine}${fallbackLine}`;
   }
   if (args.simulate) {
     return `선택 ${args.count}명에게 모의 발송 기록을 진행할까요?\n\n${digest}모의 발송은 실제로 전달되지 않습니다.${args.riskLine}${fallbackLine}`;
@@ -917,21 +934,24 @@ class CommandFailure extends Error {
 
 const TEMPLATE_VARIABLE_NAMES = ["이름", "행사명", "행사일", "티켓링크", "럭키번호"] as const;
 
-function MessageWorkbench({ history, composer, templates, autoNotify, historyTools, templateTools, composerOpen, templateAttention, onTabChange }: { history: ReactNode; composer: ReactNode; templates: ReactNode; autoNotify: ReactNode; historyTools: ReactNode; templateTools: ReactNode; composerOpen: boolean; templateAttention: boolean; onTabChange?: () => void }) {
-  useEffect(() => { if (composerOpen) requestConsoleTask("history-heading"); }, [composerOpen]);
-  return <>
-    {/* 탭 줄 오른쪽에는 지금 열린 탭의 도구만 보인다(패널 hidden 상태를 CSS가 따른다). */}
-    <div className={styles.workbenchBar} hidden={composerOpen}>
-      <div className={styles.inkTabs}><ConsoleSectionNav mode="tabs" label="메시지 업무" initialId="history-heading" items={[
-        { id: "history-heading", label: "발송 기록" },
-        { id: "templates-heading", label: templateAttention ? "템플릿 관리 · 확인 필요" : "템플릿 관리" },
+// Reopened 2026-12-02 (owner: V3.3 반영): the four work tabs are the shared underline tabs in the page header
+// (발송 내역 | 예약 발송 | 자동 안내 | 템플릿). Composing is a mode of the page, not a tab: while it is open the tab panels are
+// hidden by CSS (the tabs stay in place) and choosing a tab closes the composer without touching the draft.
+function MessageWorkTabs({ templateAttention, onNavigate, onActivate }: { templateAttention: boolean; onNavigate: (id: string) => void; onActivate: (id: string) => void }) {
+  return (
+    <ConsoleWorkTabs ariaLabel="메시지 화면">
+      <ConsoleSectionNav mode="tabs" variant="switch" label="메시지 업무" initialId="history-heading" items={[
+        { id: "history-heading", label: "발송 내역" },
+        { id: "scheduled-heading", label: "예약 발송" },
         { id: "auto-notify-heading", label: "자동 안내" },
-      ]} onNavigate={onTabChange} /></div>
-      <div className={`${styles.tabTools} ${styles.toolsHistory}`}>{historyTools}</div>
-      <div className={`${styles.tabTools} ${styles.toolsTemplates}`}>{templateTools}</div>
-    </div>
-    {history}{composer}{templates}{autoNotify}
-  </>;
+        { id: "templates-heading", label: templateAttention ? "템플릿 · 확인 필요" : "템플릿" },
+      ]} onNavigate={onNavigate} onActivate={onActivate} />
+    </ConsoleWorkTabs>
+  );
+}
+
+function MessageWorkbench({ history, scheduled, composer, templates, autoNotify, composerOpen }: { history: ReactNode; scheduled: ReactNode; composer: ReactNode; templates: ReactNode; autoNotify: ReactNode; composerOpen: boolean }) {
+  return <div className={styles.workbench} data-composing={composerOpen ? "true" : undefined}>{history}{scheduled}{composer}{templates}{autoNotify}</div>;
 }
 
 export default function MessagingWorkspace({ eventId }: { eventId: string }) {
@@ -1072,92 +1092,62 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [pendingTemplate?.id]);
-  // The recipient list: desktop unfolds it next to the draft by default
-  // (see below); mobile starts folded and unfolds on demand.
-  const [recipientListOpen, setRecipientListOpen] = useState(false);
   const [recipientReviewRequired, setRecipientReviewRequired] = useState(false);
-  // Desktop starts with the recipient list unfolded next to the draft so
-  // counts, off-screen picks and caution targets stay visible. Mobile
-  // starts folded and can unfold on demand; the handoff/reload paths
-  // below still force it open when they select a set for review.
-  // Reopened 2026-11-24: the list lives inside the 누구에게 panel and opens from 직접 고르기
-  // (or from a handoff that needs review); audience presets are what the panel shows first.
+  // Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): composing is three steps inside the page, not a modal. 1 수신자 선택 → 2 내용 작성 →
+  // 3 발송 검토. Every draft value lives in this one component, so moving between steps keeps inputs, selection and the photo.
+  const [composeStep, setComposeStep] = useState<1 | 2 | 3>(1);
+  const composeStepFocusRef = useRef(false);
+  // The review the operator checked: the confirm checkbox is only ever true while that same staged review is still current.
+  const [ackedPending, setAckedPending] = useState<SendPending | null>(null);
+  // The request that was handed to the server, kept for display while it is in flight or unconfirmed.
+  const [executingPending, setExecutingPending] = useState<SendPending | null>(null);
+  const [previewIndex, setPreviewIndex] = useState(0);
+  const [historyView, setHistoryView] = useState<"history" | "scheduled">("history");
   const [historyPending, setHistoryPending] = useState<{
     id: string;
     kind: "retry" | "execute" | "cancel";
   } | null>(null);
-  // History folds under the composer in a native details region. It opens
+  // History folds under the tabs in a native details region. It opens
   // on the attention deep link and after a successful send that needs to
   // show its row; the operator can fold it otherwise.
   const [historyOpen, setHistoryOpen] = useState(true);
   const [composerOpen, setComposerOpen] = useState(false);
-  // Reopened 2026-11-26 (owner: 한 화면 네 구역): the four zones are always mounted and the sentence pills
-  // only scroll to them. The direct-pick list is a dialog (recipientListOpen), not a folded panel.
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [flashSection, setFlashSection] = useState<string | null>(null);
-  useEffect(() => {
-    if (!flashSection) return;
-    const timer = window.setTimeout(() => setFlashSection(null), 900);
-    return () => window.clearTimeout(timer);
-  }, [flashSection]);
-  function jumpToSection(sectionId: string) {
-    const section = document.getElementById(sectionId);
-    if (!section) return;
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    section.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
-    setFlashSection(sectionId);
-  }
-  // The sentence scrolls away on phones; the send bar then repeats it so the choice never gets lost.
-  const sentenceRef = useRef<HTMLDivElement>(null);
-  const [sentenceOut, setSentenceOut] = useState(false);
   const scheduleModeTouchedRef = useRef(false);
   const [photoDrag, setPhotoDrag] = useState(false);
-  useEffect(() => {
-    const node = sentenceRef.current;
-    if (!node || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(([entry]) => setSentenceOut(!entry.isIntersecting && entry.boundingClientRect.top < 0), { threshold: 0 });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [composerOpen, state.kind]);
-  function openPreview() { setPreviewOpen(true); }
-  function closePreview() {
-    setPreviewOpen(false);
-    window.requestAnimationFrame(() => document.getElementById("message-preview-open")?.focus({ preventScroll: true }));
-  }
-  useEffect(() => {
-    if (!previewOpen) return;
-    document.getElementById("message-preview-close")?.focus({ preventScroll: true });
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") closePreview(); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [previewOpen]);
+  // A field error belongs to one step (수신자 is step 1, everything else step 2): show that step first, then focus the field.
+  const errorFocusPendingRef = useRef(false);
   useEffect(() => {
     if (!campaignFieldError) return;
     if (campaignFieldError.field === "title") setTitleOpen(true);
     if (recipientReviewRequired) return;
+    errorFocusPendingRef.current = true;
+    setComposeStep(campaignFieldError.field === "ids" ? 1 : 2);
+  }, [campaignFieldError, recipientReviewRequired]);
+  useEffect(() => {
+    if (!campaignFieldError || !errorFocusPendingRef.current) return;
     const focusOrigin = document.activeElement;
     const timer = window.setTimeout(() => {
       const active = document.activeElement;
       if (active && active !== document.body && active !== focusOrigin && active.isConnected) return;
       const ids: Record<string, string> = { ids: "recipient-status-filter", title: "campaign-title", body: "campaign-body", channel: "campaign-channel", smsFallback: "campaign-sms-fallback", templateId: campaignDraft.channel === "ALIMTALK" ? "campaign-template-cards" : "campaign-template", imageFileId: "campaign-image", scheduled: "campaign-scheduled" };
-      // Nobody chosen and the list closed: land on the first audience card instead of a hidden filter.
-      const element = campaignFieldError.field === "ids" && !document.getElementById("recipient-status-filter")
-        ? document.querySelector<HTMLElement>("#campaign-recipients button:not(:disabled)")
-        : document.getElementById(ids[campaignFieldError.field] || "campaign-body") ?? (campaignFieldError.field === "templateId" ? document.getElementById("campaign-template") : null);
-      element?.focus();
+      const element = document.getElementById(ids[campaignFieldError.field] || "campaign-body") ?? (campaignFieldError.field === "templateId" ? document.getElementById("campaign-template") : null);
+      // The field's step may not be on screen yet; the next run (after the step change) lands on it.
+      if (!element) return;
+      errorFocusPendingRef.current = false;
+      element.focus();
       if (typeof campaignFieldError.index === "number" && (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement)) {
         const code = element.value.codePointAt(campaignFieldError.index) ?? 0;
         element.setSelectionRange(campaignFieldError.index, campaignFieldError.index + (code > 0xffff ? 2 : 1));
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [campaignFieldError, recipientReviewRequired]);
+  }, [campaignFieldError, composeStep]);
   useEffect(() => {
     if (recipientReviewRequired && busyAction === null) {
       document.getElementById("recipient-review-refresh")?.focus();
     }
   }, [busyAction, recipientReviewRequired]);
-  useEffect(() => { setRecipientListOpen(false); scheduleModeTouchedRef.current = false; setTitleOpen(false); setPreviewOpen(false); setPendingTemplateUse(null); setRecipientGroup(""); setCharsetCandidatesOnly(false); setScheduleChoice("NOW"); setEventOffset({ days: 1, time: "18:00" }); setLoadedPurpose(null); setPendingPurpose(null); setComposeNotice(null); }, [eventId]);
+  useEffect(() => { setComposeStep(1); setPreviewIndex(0); setAckedPending(null); setExecutingPending(null); scheduleModeTouchedRef.current = false; setTitleOpen(false); setPendingTemplateUse(null); setRecipientGroup(""); setCharsetCandidatesOnly(false); setScheduleChoice("NOW"); setEventOffset({ days: 1, time: "18:00" }); setLoadedPurpose(null); setPendingPurpose(null); setComposeNotice(null); setHistoryView("history"); }, [eventId]);
 
   const focusComposerOnOpenRef = useRef(false);
   const focusHistoryOnCloseRef = useRef(false);
@@ -1167,8 +1157,19 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     if (!composerOpen || !focusComposerOnOpenRef.current) return;
     focusComposerOnOpenRef.current = false;
     document.getElementById("campaign-heading")?.scrollIntoView({ block: "start" });
-    document.getElementById("campaign-who-pill")?.focus({ preventScroll: true });
+    document.getElementById("campaign-step-heading")?.focus({ preventScroll: true });
   }, [composerOpen]);
+  // A step change the operator asked for lands on that step's heading (the composer top), never on a stale control.
+  useLayoutEffect(() => {
+    if (!composerOpen || !composeStepFocusRef.current) return;
+    composeStepFocusRef.current = false;
+    document.getElementById("campaign-heading")?.scrollIntoView({ block: "start" });
+    document.getElementById("campaign-step-heading")?.focus({ preventScroll: true });
+  }, [composeStep, composerOpen]);
+  // 검토 단계는 검토할 요청이 있을 때만 있다: 보낼 요청이 사라지면(실패·정정) 내용 단계로 돌아가 사유를 보여 준다.
+  useEffect(() => {
+    if (composeStep === 3 && sendPending === null && executingPending === null && uncertainCreate === null) setComposeStep(2);
+  }, [composeStep, sendPending, executingPending, uncertainCreate]);
   useLayoutEffect(() => {
     if (composerOpen || !historyOpen || !focusHistoryOnCloseRef.current) return;
     focusHistoryOnCloseRef.current = false;
@@ -1780,6 +1781,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     }
     setSelectedIds(valid);
     setComposerOpen(true);
+    setComposeStep(1);
     setHistoryOpen(false);
     window.setTimeout(() => document.getElementById("campaign-heading")?.scrollIntoView({ block: "start" }), 0);
     if (valid.length > 0) { setShowSelectedOnly(true); setCharsetCandidatesOnly(false); }
@@ -2176,6 +2178,8 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   }
   function chooseScheduleMode(mode: "AUTO" | "MANUAL") {
     if (messagesLocked) return;
+    // 결정 2 (보안): without a known provider connection nothing may be scheduled to run by itself.
+    if (mode === "AUTO" && (state.kind !== "ready" || state.integrations.connected !== true)) return;
     scheduleModeTouchedRef.current = true;
     setCampaignDraft(current => ({ ...current, scheduleMode: mode }));
   }
@@ -2231,9 +2235,14 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     if (state.kind === "ready") setCampaignDraft(current => ({ ...current, scheduled: eventRelativeSchedule(state.eventDate, next) }));
     setCampaignFieldError(current => current?.field === "scheduled" ? null : current);
   }
-  function openDirectPick() {
-    setRecipientListOpen(true);
-    window.setTimeout(() => document.getElementById("recipient-status-filter")?.focus(), 0);
+  // Step navigation. A later step needs the earlier one filled (a recipient for 내용, a staged review for 검토); going back is
+  // always possible. Moving only changes what is shown: inputs, selection and the photo stay where they are, and nothing is sent.
+  function goComposeStep(next: 1 | 2 | 3) {
+    if (next === composeStep || inFlightRef.current) return;
+    if (next >= 2 && selectedIds.length === 0) return;
+    if (next === 3 && sendPending === null) return;
+    composeStepFocusRef.current = true;
+    setComposeStep(next);
   }
 
   // Inserts {{name}} at the caret of the template body (end of text when nothing is focused).
@@ -2331,22 +2340,25 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     setCampaignFieldError(null);
   }
 
-  // Back path from the review bar to the picker: the draft sits between
-  // them, so Shift+Tab from the submit would otherwise walk the whole
-  // draft backwards. Filters live inside the native disclosure now, so
-  // reveal it first and land after React commits — never into hidden
-  // content. Never sends.
+  // Back path to the picker from a warning on another step (이름 확인이 필요한 참가자 보기): show step 1, then land on its filter
+  // after React commits. Never sends.
   function jumpToRecipientFilter() {
-    setRecipientListOpen(true);
+    setComposeStep(1);
     window.setTimeout(() => {
       document.getElementById("campaign-recipients")?.scrollIntoView({ block: "start", behavior: "instant" });
       document.getElementById("recipient-status-filter")?.focus({ preventScroll: true });
     }, 0);
   }
 
-  function requestCampaignCreate(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (inFlightRef.current || uploadingImage || uncertainMmsUpload || recipientReviewRequired) return;
+  function requestCampaignCreate(event?: React.FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    if (inFlightRef.current || uploadingImage || uncertainMmsUpload) return;
+    if (recipientReviewRequired) {
+      // The latest recipients must be loaded first: show step 1 and land on its reload button instead of doing nothing.
+      setComposeStep(1);
+      window.setTimeout(() => document.getElementById("recipient-review-refresh")?.focus(), 0);
+      return;
+    }
     if (uncertainCreateRef.current || otherCreateReceipt) {
       setCampaignError("이전 발송 요청의 서버 처리 결과를 먼저 확인하세요.");
       return;
@@ -2361,6 +2373,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     // A re-submit invalidates any earlier pending summary: validation below
     // either replaces it or leaves it cleared.
     setSendPending(null);
+    setAckedPending(null);
     if (!selectedIds.length) {
       setCampaignFieldError({ field: "ids", message: "발송 대상을 선택하세요." });
       return;
@@ -2427,6 +2440,16 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       return;
     }
     const scheduledCampaign = Boolean(scheduled);
+    // V3.3 결정 2: no known provider connection means an immediate real send is not offered (see immediateRealSendBlocked).
+    if (state.kind === "ready" && immediateRealSendBlocked({ connected: state.integrations.connected, simulate: campaignDraft.simulate, scheduled: scheduledCampaign })) {
+      setCampaignError(IMMEDIATE_SEND_NEEDS_CONNECTION);
+      return;
+    }
+    // 결정 2 (보안): a leftover automatic-run choice (made while a connection existed) is not registered without one.
+    if (scheduledCampaign && !campaignDraft.simulate && campaignDraft.scheduleMode === "AUTO" && state.kind === "ready" && state.integrations.connected !== true) {
+      setCampaignFieldError({ field: "scheduled", message: "발송 연결이 없어 자동 실행 예약을 등록할 수 없습니다. 직접 실행으로 등록하세요." });
+      return;
+    }
     const riskCount = selectedIds.filter(id => {
       const status = reviewedPeople.get(id)?.status;
       return status === "PENDING" || status === "WAITLIST";
@@ -2465,6 +2488,9 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       reviewedIds: selectedIds,
       reviewedTemplateId: selectedTemplateId,
       reviewedAttachmentRevision: attachmentRevision,
+      reviewedConnected: state.kind === "ready" && state.integrations.connected === true,
+      reviewedScheduleChoice: effectiveScheduleChoice,
+      reviewedEventOffset: eventOffset,
       summary: campaignCreateSummary({
         channel: campaignDraft.channel,
         scheduled: scheduledCampaign,
@@ -2476,6 +2502,8 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
         scheduleStatus: state.kind === "ready" ? scheduleStatusWithTime(state.messageSchedule) : "이 서버의 예약 실행 설정을 확인할 수 없습니다.",
         scheduleMode: campaignDraft.scheduleMode,
         smsFallback: campaignDraft.smsFallback,
+        connected: state.kind === "ready" && state.integrations.connected === true,
+        anchorLabel: scheduledCampaign ? (effectiveScheduleChoice === "EVENT" ? `예약 기준: ${eventOffsetLabel(eventOffset)} · 행사 날짜가 바뀌면 함께 이동` : "예약 기준: 지정한 날짜·시각(행사 날짜가 바뀌어도 그대로)") : undefined,
         bodyFirstLine: previewMessageExample(campaignDraft.body, state.kind === "ready" ? state.eventName : "", state.kind === "ready" ? state.eventDate : "").split("\n").find((line) => line.trim()) || "",
       }),
       confirmLabel: scheduledCampaign
@@ -2484,12 +2512,16 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
           ? "모의 발송 기록"
           : "발송 요청",
     });
+    // The review is its own step: nothing is sent until the confirm there.
+    composeStepFocusRef.current = true;
+    setComposeStep(3);
   }
 
   function requireRecipientReview(message = "검토 후 수신자 정보가 바뀌었습니다. 최신 목록을 불러와 대상을 다시 확인하세요.") {
     setSendPending(null);
+    setAckedPending(null);
     setRecipientReviewRequired(true);
-    setRecipientListOpen(true);
+    setComposeStep(1);
     setCampaignFieldError({ field: "ids", message });
   }
 
@@ -2513,6 +2545,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   async function executeCampaignCreate(pending: SendPending) {
     if (pending.eventId !== activeMessageEventRef.current) return;
     if (!beginAction("campaign")) return;
+    setExecutingPending(pending);
     const wasUnconfirmed = uncertainCreateRef.current?.id === pending.id;
     const markUnconfirmed = () => {
       uncertainCreateRef.current = pending;
@@ -2545,6 +2578,8 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       acknowledgeOperatorReceipt(pending.id);
       forgetOperatorReceipt(pending.id);
       setCampaignError(null);
+      setAckedPending(null);
+      setComposeStep(1); setPreviewIndex(0);
       // Copy follows the returned record's status, not the draft flags:
       // scheduled+simulate comes back SCHEDULED, never SIMULATED.
       const createdStatus = text(created.status);
@@ -2580,6 +2615,9 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       setHistoryQuery("");
       setHistoryStatus("ALL");
       setHistoryLimit(10);
+      // A send made from the 예약 발송 tab lands on 발송 내역, where its new row is.
+      setHistoryView("history");
+      requestConsoleTask("history-heading");
       await refresh(true);
       // The composer closed above, so the ledger is visible again: unfold
       // so the scroll below lands on the new row.
@@ -2634,6 +2672,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
         markUnconfirmed();
       }
     } finally {
+      setExecutingPending(null);
       endAction();
     }
   }
@@ -2910,6 +2949,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   // global jump/motion behavior is untouched.
   function reportBlockedReload() {
     setComposerOpen(true);
+    setComposeStep(selectedIds.length ? 2 : 1);
     setHistoryOpen(false);
     setReloadPending(null);
     if (uncertainMmsUpload) {
@@ -2928,8 +2968,9 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       return;
     }
     window.setTimeout(() => {
-      document.getElementById("campaign-submit")?.scrollIntoView({ behavior: "instant" as ScrollBehavior, block: "center" });
-      document.getElementById("campaign-submit")?.focus({ preventScroll: true });
+      const target = document.getElementById("campaign-submit") ?? document.getElementById("campaign-step-heading");
+      target?.scrollIntoView({ behavior: "instant" as ScrollBehavior, block: "center" });
+      target?.focus({ preventScroll: true });
     }, 0);
   }
 
@@ -3013,8 +3054,9 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     setRecipientGroup("");
     setShowSelectedOnly(eligible.length > 0);
     setCharsetCandidatesOnly(false);
-    setRecipientListOpen(nextStep === 1);
     setSendPending(null);
+    setAckedPending(null);
+    setComposeStep(nextStep);
     setHistoryPending(null);
     setReloadPending(null);
     setCampaignFieldError(null);
@@ -3071,9 +3113,16 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     applyFailedReload(campaign);
   }
 
+  const workTabs = (
+    <MessageWorkTabs
+      templateAttention={Boolean(pendingTemplate)}
+      onNavigate={() => { setCampaignFeedback(null); if (!inFlightRef.current && !uploadingImage && !uncertainMmsUpload) setComposerOpen(false); }}
+      onActivate={(id) => { if (id === "history-heading") setHistoryView("history"); else if (id === "scheduled-heading") setHistoryView("scheduled"); }}
+    />
+  );
   if (state.kind === "loading" || (state.kind === "ready" && loadedMessageEventRef.current !== eventId)) {
     return (
-      <ConsolePage pageId="messages" eventId={eventId}>
+      <ConsolePage pageId="messages" eventId={eventId} titleSwitch={workTabs}>
         <ConsoleStatePanel
           kind="loading" shape="list"
           message="메시지 정보를 불러오고 있습니다."
@@ -3083,7 +3132,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="messages" eventId={eventId}>
+      <ConsolePage pageId="messages" eventId={eventId} titleSwitch={workTabs}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
         <ConsoleStatePanel
           kind="failed"
@@ -3103,6 +3152,9 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   const messagesLocked = archived || !state.canWriteMessages;
   const compositionPending = Boolean(uncertainCreate) || busyAction === "campaign" || busyAction === "recipient-review" || checkingCreate || uncertainMmsUpload;
   const reviewRecipientsCurrent = !sendPending || recipientVersionsMatch(sendPending, state.participants);
+  const eventDateKnown = Boolean(eventRelativeSchedule(state.eventDate, { days: 0, time: "09:00" }));
+  const effectiveScheduleChoice: "NOW" | "EVENT" | "DATE" = scheduleChoice === "EVENT" && eventDateKnown ? "EVENT"
+    : campaignDraft.scheduled || scheduleBadInput || scheduleChoice !== "NOW" ? "DATE" : "NOW";
   // React state updates replace the draft and selection, so even editing and
   // then reverting to identical text cannot resurrect an old confirmation.
   const reviewIsCurrent = sendPending !== null &&
@@ -3110,8 +3162,16 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     sendPending.reviewedIds === selectedIds &&
     sendPending.reviewedTemplateId === selectedTemplateId &&
     sendPending.reviewedAttachmentRevision === attachmentRevision &&
+    // the provider state and the schedule card are part of what was reviewed (결정 2, 보안 L1, M4)
+    sendPending.reviewedConnected === (state.integrations.connected === true) &&
+    sendPending.reviewedScheduleChoice === effectiveScheduleChoice &&
+    sendPending.reviewedEventOffset === eventOffset &&
     reviewRecipientsCurrent &&
     !messagesLocked && !uploadingImage && !uncertainMmsUpload;
+  // 검토 단계는 방금 보낸(또는 처리 결과를 확인 중인) 요청도 읽기 전용으로 그대로 보여 준다.
+  const reviewView = sendPending ?? executingPending ?? uncertainCreate;
+  // 확인 체크는 저장된 값이 아니라 "지금 검토가 최신인가"에서 나온다: 같은 검토를 체크한 경우에만 참이다.
+  const reviewAcknowledged = reviewIsCurrent && sendPending !== null && ackedPending === sendPending;
   const messagesLockReason = archived ? archivedReason : "메시지 쓰기 권한이 없습니다. 기록은 볼 수 있습니다";
   const activeTemplates = state.templates.filter(template => !template.archived);
   const templateSearch = templateQuery.trim().normalize("NFKC").toLocaleLowerCase("ko-KR");
@@ -3187,10 +3247,13 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   const scheduledManualReminders = state.campaigns.filter((campaign) => campaign.status === "SCHEDULED" && campaign.title.includes("리마인드") && !campaign.title.includes("(자동)")).length;
   const autoReminderOn = state.autoNotify.reminder?.enabled === true;
   const manualOverdueCampaigns = overdueCampaigns.filter((campaign) => campaign.simulate || campaign.scheduleMode !== "AUTO");
-  const historyScope = attentionOnly ? attentionCampaigns : state.campaigns;
+  // 「예약 발송」 is the SCHEDULED view of the same records (V3.3 V29); 「발송 내역」 keeps 전체 · 확인 필요.
+  const historyScope = historyView === "scheduled"
+    ? state.campaigns.filter((campaign) => campaign.status === "SCHEDULED")
+    : attentionOnly ? attentionCampaigns : state.campaigns;
   const historySearch = historyQuery.trim().toLocaleLowerCase("ko-KR");
   const visibleCampaigns = historyScope.filter((campaign) =>
-    (historyStatus === "ALL" || campaign.status === historyStatus) &&
+    (historyView === "scheduled" || historyStatus === "ALL" || campaign.status === historyStatus) &&
     (!historySearch || campaign.title.toLocaleLowerCase("ko-KR").includes(historySearch))
   );
   // Long history reveals incrementally: first 10, then 10 per click. Filters,
@@ -3208,9 +3271,11 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     : simulateDraft
       ? "모의 발송(전달 없음)"
       : "실제 발송 시도";
-  const eventDateKnown = Boolean(eventRelativeSchedule(state.eventDate, { days: 0, time: "09:00" }));
-  const effectiveScheduleChoice: "NOW" | "EVENT" | "DATE" = scheduleChoice === "EVENT" && eventDateKnown ? "EVENT"
-    : campaignDraft.scheduled || scheduleBadInput || scheduleChoice !== "NOW" ? "DATE" : "NOW";
+  const participantsById = new Map(state.participants.map((person) => [person.id, person] as const));
+  const reviewTicketInvalid = reviewView && reviewView.reviewedDraft.body.includes("{{티켓링크}}")
+    ? reviewView.reviewedIds.filter((id) => participantsById.get(id)?.ticketReview !== "valid").length : 0;
+  // V3.3 결정 2: not connected (or a state nobody can read) means no immediate real send; a mock record and a real reservation stay possible.
+  const immediateRealBlocked = immediateRealSendBlocked({ connected: state.integrations.connected, simulate: simulateDraft, scheduled: scheduledDraft });
   const autoTitlePreview = autoCampaignTitle(loadedPurpose?.label ?? "", campaignDraft.scheduled, koreaToday());
   const audiencePresets = ([
     { key: "approved", label: "참가 확정 전원", hint: "가장 많이 쓰는 대상" },
@@ -3220,19 +3285,11 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     const ids = audienceIds(preset.key);
     return { ...preset, count: ids.length, active: chosenPreset === preset.key && ids.length > 0 && ids.length === selectedCount && ids.every(id => selectedSet.has(id)) };
   });
-  // The sentence pills (Reopened 2026-11-24, 시안 A): who / how / when in the operator's words.
-  const activePreset = audiencePresets.find(preset => preset.active);
-  const whoLabel = selectedCount === 0 ? "받는 사람 선택"
-    : activePreset ? `${activePreset.key === "approved" ? "참가 확정" : activePreset.key === "pending" ? "승인 대기" : "미입장 확정자"} ${selectedCount}명`
-    : `선택한 ${selectedCount}명`;
-  const howLabel = campaignDraft.channel === "ALIMTALK" ? "카카오 알림톡" : campaignDraft.channel === "MMS" ? "사진 문자" : "문자";
-  const howJosa = campaignDraft.channel === "ALIMTALK" ? "으로" : "로";
   const eventDayLabel = (days: number) => EVENT_OFFSET_CHOICES.find(choice => choice.days === days)?.label ?? (days > 0 ? `행사 ${days}일 전` : `행사 ${-days}일 후`);
   const whenLabel = scheduleBadInput ? "시각 확인 필요" : campaignDraft.scheduled
     ? (effectiveScheduleChoice === "EVENT" ? `${eventDayLabel(eventOffset.days)} ${eventOffset.time}` : formatWhenShort(campaignDraft.scheduled)) || "시각 확인 필요" : "지금 바로";
   // The audience cards: two presets can hold the same people, so only the chosen one reads as chosen.
   const everyoneAlreadyIn = audiencePresets[0].count > 0 && audiencePresets[0].count === audiencePresets[1].count;
-  const directPicked = selectedCount > 0 && !activePreset;
   const audienceCardText: Record<AudiencePreset, { hint: string; note: string }> = {
     approved: { hint: "", note: "" },
     "not-entered": { hint: everyoneAlreadyIn ? "아직 입장 안 한 분 · 지금은 전원과 같음" : "아직 입장 안 한 분", note: "입장 기록이 확인된 사람만 셉니다. 입장 여부를 알 수 없는 사람은 포함하지 않습니다." },
@@ -3250,7 +3307,6 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     { value: "DATE", label: "날짜·시각 지정", hint: "직접 지정", icon: <CalendarIcon /> },
   ];
   const serverCanAuto = scheduleModeDefault(state.messageSchedule, state.integrations.connected) === "AUTO";
-  const followText = `${whoLabel}에게 ${howLabel}${howJosa} ${whenLabel}${scheduledDraft ? "에" : ""} 보냅니다`;
   // Approved = an alimtalk template that carries the provider's approval id and is not archived.
   const approvedAlimtalkTemplates = state.templates.filter(template => template.channel === "ALIMTALK" && Boolean(template.solapiTemplateId) && !template.archived);
   const alimtalkNeedsTemplate = campaignDraft.channel === "ALIMTALK" && !approvedAlimtalkTemplates.some(template => template.id === selectedTemplateId);
@@ -3311,909 +3367,92 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                   </div>
   );
 
-  function revealComposer() {
-    if (messagesLocked && !composeDirty && !uncertainCreate) return;
-    if (messagesLocked) {
-      setShowSelectedOnly(true); setRecipientListOpen(true);
-      window.requestAnimationFrame(() => {
-        const heading = document.getElementById("campaign-heading");
-        heading?.setAttribute("tabindex", "-1"); heading?.focus({ preventScroll: true });
-      });
-    }
-    setHistoryOpen(false);
-    if (composerOpen) {
-      document.getElementById("campaign-heading")?.scrollIntoView({ block: "start" });
-      document.getElementById("campaign-who-pill")?.focus({ preventScroll: true });
+  // 3단계의 최종 버튼. 체크는 `reviewAcknowledged`(지금 검토가 최신이고 같은 검토를 체크했는가)에서만 나오므로 본문·대상·예약·첨부가
+  // 바뀌면 자동으로 풀리고, 요청은 기존 executeCampaignCreate(같은 id·영수증·복구 경로) 하나뿐이다.
+  function confirmSend() {
+    if (!sendPending || !reviewIsCurrent || !reviewAcknowledged || compositionPending) return;
+    // Re-check at the moment of confirming (the page may have changed since the review was staged): the provider rule, a request
+    // still in flight and an earlier unconfirmed create each keep the review on screen with a reason instead of dropping it.
+    if (immediateRealSendBlocked({ connected: state.kind === "ready" && state.integrations.connected, simulate: sendPending.payload.simulate === true, scheduled: typeof sendPending.payload.scheduled === "string" })) {
+      setCampaignError(IMMEDIATE_SEND_NEEDS_CONNECTION);
       return;
     }
-    focusComposerOnOpenRef.current = true;
-    setComposerOpen(true);
+    if (uncertainCreateRef.current || otherCreateReceipt) {
+      setCampaignError("이전 발송 요청의 서버 처리 결과를 먼저 확인하세요.");
+      return;
+    }
+    if (inFlightRef.current) {
+      setCampaignError("다른 요청을 처리하는 중입니다. 끝난 뒤 다시 눌러 주세요.");
+      return;
+    }
+    const pending = sendPending;
+    setSendPending(null);
+    setAckedPending(null);
+    void executeCampaignCreate(pending);
   }
 
-  return (
-    <ConsolePage
-      pageId="messages"
-      className={styles.workbenchPage}
-      closeSnapshot={state.closeSnapshot}
-      closeNoticeStatus={closeNoticeStatus}
-      closeArchiveOpen={archiveConfirm}
-      closeArchiveControl={state.canManage && state.canArchive && state.stage === "ENDED" && state.closeSnapshot.archiveAvailable && !state.closeSnapshot.registrationOpen && state.closeSnapshot.openModules.length === 0 ? (
-        <div className={styles.closeArchive}>
-          {archiveConfirm ? <StageTransitionConfirmation label="보관" busy={busyAction === "archive"} disabled={busyAction !== null} cancelDisabled={busyAction !== null} retry={archiveUnresolved}
-            onConfirm={() => void archiveFromCloseFlow()}
-            onCancel={() => {
-              if (inFlightRef.current || archiveUnresolved && !confirmLeaveForArchive()) return;
-              setArchiveConfirm(false);
-              requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("[data-close-inline-archive]")?.focus());
-            }}>
-            <p>보관 후에는 메시지를 포함한 모든 쓰기가 잠깁니다. 작성 중이거나 예약·연결 대기인 안내도 더 실행할 수 없으므로 대상·내용·발송 결과를 먼저 확인하세요.</p>
-          </StageTransitionConfirmation> : <ProductButton type="button" variant="secondary" data-close-inline-archive data-close-linear-next
-            disabled={busyAction !== null}
-            onClick={() => {
-              if (inFlightRef.current || !confirmLeaveForArchive()) return;
-              setArchiveError(null);
-              setArchiveConfirm(true);
-            }}>다음: 보관</ProductButton>}
-        </div>
-      ) : undefined}
-      eventId={eventId}
-      eventName={state.eventName}
-      feedback={(
-        <>
-          {archiveError ? <ConsoleFeedback kind="error">{archiveError}</ConsoleFeedback> : null}
-          {archiveNotice && !archived ? <ConsoleFeedback kind="success">{archiveNotice}</ConsoleFeedback> : null}
-          {archived ? (
-            <ConsoleFeedback kind={archiveNotice ? "success" : "info"}>
-              {archiveNotice ? `${archiveNotice} ` : ""}보관된 행사는 읽기 전용입니다. 발송 기록은 볼 수 있지만 새로 발송·예약·취소할 수 없습니다.
-            </ConsoleFeedback>
-          ) : null}
-          {state.canManage && !state.canWriteMessages && !archived ? (
-            <ConsoleFeedback kind="warning">
-              이 행사에 대한 메시지 쓰기 권한이 없습니다. 새로 작성·발송·취소할 수 없습니다. 발송 기록과 템플릿 내용은 확인할 수 있습니다.
-            </ConsoleFeedback>
-          ) : null}
-          {state.canManage && !state.canArchive && !archived && state.stage === "ENDED" ? (
-            <ConsoleFeedback kind="warning">
-              보관(행사 단계 변경) 권한이 없습니다. 마감 보관은 설정 쓰기 권한이 있는 운영자에게 요청하세요.
-            </ConsoleFeedback>
-          ) : null}
-          {handoffNotice ? <ConsoleFeedback kind="info" id="handoff-notice">{handoffNotice}</ConsoleFeedback> : null}
-          {campaignNotice && !archived ? <ConsoleFeedback kind={campaignNotice.kind}>{campaignNotice.message}</ConsoleFeedback> : null}
-          {campaignError && !composerOpen && !uncertainCreate ? <ConsoleFeedback kind="error">{campaignError}</ConsoleFeedback> : null}
-        </>
-      )}
-    >
-          {uncertainCreate ? (
-            <section className={styles.sendRecovery} aria-labelledby="message-recovery-heading">
-              <h2 id="message-recovery-heading" tabIndex={-1}>발송 요청 확인 필요</h2>
-              <p>이미 요청이 기록됐을 수 있습니다. 서버 확인은 메시지를 다시 보내지 않습니다. 같은 요청 재시도는 아직 처리되지 않은 경우 발송을 진행할 수 있습니다.</p>
-              {campaignError ? <p className={styles.fieldError} role="alert">{campaignError}</p> : null}
-              <div className={styles.sendRecoveryActions}>
-                <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingCreate || abandonCreateConfirm} onClick={() => void checkCampaignCreate()}>{checkingCreate ? "확인 중…" : "서버 처리 확인"}</ProductButton>
-                <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingCreate || abandonCreateConfirm || messagesLocked} onClick={() => void executeCampaignCreate(uncertainCreate)}>같은 요청 다시 시도</ProductButton>
-                <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingCreate || abandonCreateConfirm} onClick={() => setAbandonCreateConfirm(true)}>확인 전 그만두기</ProductButton>
-              </div>
-              {abandonCreateConfirm ? <ConsoleConfirm
-                summary="이전 요청이 이미 발송됐을 수 있습니다. 확인을 그만둬도 요청은 취소되지 않습니다. 발송 기록을 확인하기 전 같은 안내를 다시 보내지 마세요."
-                confirmLabel="확인 그만두기"
-                onConfirm={() => {
-                  const attempt = uncertainCreateRef.current;
-                  if (!attempt) return;
-                  abandonOperatorAttempt(attempt.id);
-                  forgetOperatorReceipt(attempt.id);
-                  campaignCreateRef.current = null;
-                  uncertainCreateRef.current = null;
-                  setUncertainCreate(null);
-                  setAbandonCreateConfirm(false);
-                  setCampaignError("이전 요청이 발송됐을 수 있습니다. 발송 기록을 확인한 뒤 다시 진행하세요.");
-                }}
-                onCancel={() => setAbandonCreateConfirm(false)}
-              /> : null}
-            </section>
-          ) : otherCreateReceipt ? (
-            <ConsoleFeedback kind="warning">이전에 요청한 발송의 처리 결과를 먼저 확인하세요. 화면 위의 처리 결과 확인에서 서버에 다시 보내지 않고 조회할 수 있습니다.</ConsoleFeedback>
-          ) : null}
-          {otherHistoryReceipt ? <ConsoleFeedback kind="warning">이전 발송 기록 작업의 처리 결과를 먼저 확인하세요. 화면 위의 처리 결과 확인에서 서버에 다시 보내지 않고 조회할 수 있습니다.</ConsoleFeedback> : null}
-
-      {uncertainMmsUpload ? <section className={styles.sendRecovery} aria-labelledby="mms-upload-recovery-heading">
-        <h2 id="mms-upload-recovery-heading" tabIndex={-1}>MMS 사진 확인 필요</h2>
-        <p>사진이 이미 올라갔을 수 있습니다. 같은 사진 요청을 다시 시도해 확인하세요. 이 동작은 메시지를 발송하지 않습니다. 선택한 사진은 이 화면에만 유지됩니다.</p>
-        {mmsUploadError ? <p className={styles.fieldError} role="alert">{mmsUploadError}</p> : null}
-        <div className={styles.sendRecoveryActions}>
-          <ProductButton type="button" variant="secondary" disabled={uploadingImage || busyAction !== null || messagesLocked || abandonMmsUploadConfirm} onClick={() => { const attempt = mmsUploadRef.current; if (attempt) void uploadMmsImage(attempt.file); }}>같은 사진 요청 다시 시도</ProductButton>
-          <ProductButton type="button" variant="secondary" disabled={uploadingImage || busyAction !== null || abandonMmsUploadConfirm} onClick={() => setAbandonMmsUploadConfirm(true)}>확인 전 그만두기</ProductButton>
-        </div>
-        {abandonMmsUploadConfirm ? <ConsoleConfirm
-          summary="확인을 그만둬도 이미 업로드된 사진이 서버에 남을 수 있습니다. 발송할 사진을 다시 선택해야 합니다. 그만둘까요?"
-          confirmLabel="확인 그만두기"
-          onConfirm={() => {
-            mmsUploadRef.current = null;
-            setUncertainMmsUpload(false);
-            setMmsUploadError(null);
-            setAbandonMmsUploadConfirm(false);
-            setCampaignDraft((current) => ({ ...current, imageFileId: "", imageName: "" }));
-            setCampaignFieldError({ field: "imageFileId", message: "발송할 사진을 다시 선택하세요." });
-          }}
-          onCancel={() => setAbandonMmsUploadConfirm(false)}
-        /> : null}
-      </section> : null}
-      {!state.canManage ? (
-        <ConsoleFeedback kind="error">메시지 발송을 관리할 운영 권한이 없습니다.</ConsoleFeedback>
-      ) : (
-        <>
-          <div className={`${styles.connectionBar} ${state.integrations.connected ? styles.connectionOk : newOrgSimOnly ? styles.connectionSim : styles.connectionOff}`} role="status">
-            <StatusPill tone={state.integrations.connected ? "ok" : "wait"}>{state.integrations.connected ? "발송 연결됨" : "미연동"}</StatusPill>
-            <p>
-              현재 조직 발송 연결:{" "}
-              {state.integrations.connected
-                ? `발신 ${state.integrations.sender || "설정됨"}. 문자는 실제로 발송됩니다.`
-                : newOrgSimOnly
-                  ? "새 조직에는 발송 수단이 없으므로 모의 기록만 남습니다. 실제로 전달되지 않습니다."
-                  : "아직 실제로 전달되지 않고, 요청은 ‘연결 필요’ 상태로 기록만 남습니다."}
-            </p>
-            {scheduleNoteApplies && !scheduleNoteForced
-              ? <ProductButton type="button" variant="ghost" className={styles.connectionMore} aria-expanded={scheduleNoteOpen} aria-controls="connection-schedule-note" onClick={() => setScheduleNoteOpen((open) => !open)}>예약 실행 안내</ProductButton>
-              : null}
-            {state.integrations.connected ? null : <ProductLink className={styles.inkLink} variant="ghost" href="/help">도움말 보기</ProductLink>}
-            {scheduleNoteApplies
-              ? <p id="connection-schedule-note" className={styles.connectionNote} hidden={!scheduleNoteOpen && !scheduleNoteForced}>
-                {scheduleServerStatus(state.messageSchedule)} 예약 메시지는 직접 ‘발송 실행’을 눌러야 나갑니다.
-                {scheduleCheckedAt(state.messageSchedule) ? <span className={styles.connectionChecked}>{scheduleCheckedAt(state.messageSchedule)}</span> : null}
-              </p>
-              : null}
-          </div>
-
-          <MessageWorkbench composerOpen={composerOpen} historyTools={(
-            <>
-              <ConsoleRefreshButton label="상태 새로고침" disabled={busyAction !== null} onRefresh={() => refresh(true)} />
-              <ProductButton id="message-compose-open" type="button" variant={composerOpen || messagesLocked ? "secondary" : "primary"} disabled={messagesLocked && !composeDirty && !uncertainCreate} title={messagesLocked ? messagesLockReason : undefined} aria-expanded={composerOpen} aria-controls="message-composer" onClick={revealComposer}>
-                {messagesLocked && composeDirty ? "작성 내용 보기" : composerOpen ? "작성 화면으로" : composeDirty ? "작성 이어가기" : "메시지 작성"}
-              </ProductButton>
-            </>
-          )} templateTools={<ConsoleRefreshButton label="목록 새로고침" disabled={busyAction !== null || refreshingOtherTemplate} onRefresh={() => refresh(true)} />} templateAttention={Boolean(pendingTemplate)} onTabChange={() => setCampaignFeedback(null)} composer={(
-          <div id="message-composer" hidden={!composerOpen}>
-          <ConsoleSection
-            headingId="campaign-heading"
-              title={messagesLocked ? "작성 내용 확인" : "메시지 작성"}
-              surface="plain"
-              className={styles.composeSection}
-              action={<div className={styles.composeReturn}><ProductButton id="message-compose-close" type="button" variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={() => {
-                focusHistoryOnCloseRef.current = true;
-                setComposerOpen(false);
-                setHistoryOpen(true);
-                requestConsoleTask("history-heading");
-                window.history.replaceState(window.history.state, "", "#history-heading");
-              }}>발송 기록 보기</ProductButton></div>}
-            >
-              <ValidatedForm className={uiStyles.formStack} onSubmit={requestCampaignCreate}>
-                {/* Reopened 2026-11-24 (owner: 시안 A): one sentence names who/how/when, the purpose chips load text,
-                    the phone preview stays beside the writing, rarely used options fold into 더 보기. */}
-                <fieldset className={styles.composeLock} disabled={messagesLocked || compositionPending}>
-                <legend className="sr-only">발송 내용과 수신자</legend>
-                <a
-                  className="skip-link"
-                  href="#campaign-body"
-                  data-skip-to="campaign-body"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    document.getElementById("campaign-body")?.focus();
-                  }}
-                >
-                  메시지 작성으로 건너뛰기
-                </a>
-                <div className={styles.composeGrid} data-layout="simple">
-                  <div className={styles.composeMain}>
-                    <div className={styles.sentenceBlock} ref={sentenceRef}>
-                      <p className={styles.sentence} id="campaign-sentence">
-                        <button type="button" id="campaign-who-pill" className={styles.pill} data-empty={selectedCount === 0 ? "true" : undefined} data-set={selectedCount ? "true" : undefined} aria-controls="campaign-recipients" onClick={() => jumpToSection("campaign-recipients")}>{whoLabel}</button>
-                        {" "}에게{" "}
-                        <span className={styles.keepTogether}><button type="button" id="campaign-how-pill" className={styles.pill} aria-controls="campaign-how-panel" onClick={() => jumpToSection("campaign-how-panel")}>{howLabel}</button>{howJosa}</span>{" "}
-                        <span className={styles.keepTogether}><button type="button" id="campaign-when-pill" className={styles.pill} data-empty={scheduleBadInput ? "true" : undefined} aria-controls="campaign-schedule" onClick={() => jumpToSection("campaign-schedule")}>{whenLabel}</button>{scheduledDraft ? "에" : ""} 보냅니다</span>
-                      </p>
-                      {composeNotice ? <p className={styles.composeNotice} role="status">{composeNotice}</p> : null}
-                    </div>
-                    {reloadSummary ? (
-                      <ConsoleFeedback kind="info" id="campaign-reload-summary">{reloadSummary}</ConsoleFeedback>
-                    ) : null}
-
-                    <div className={styles.section} data-flash={flashSection === "campaign-content" ? "true" : undefined}>
-                      <h3 className={styles.sectionTitle} id="campaign-content" tabIndex={-1}><span className={styles.stepNo} aria-hidden="true">1</span>무엇을 보낼까요</h3>
-                      {loadedPurpose?.key === "reminder" && autoReminderOn ? (
-                        <ConsoleFeedback kind="warning" id="campaign-auto-reminder-overlap">자동 리마인드가 이미 켜져 있습니다. 같은 문자가 두 번 갈 수 있어요. 자동 안내에서 확인하세요.</ConsoleFeedback>
-                      ) : null}
-                      {campaignDraft.channel === "ALIMTALK" ? (
-                        <div className={styles.templateCards}>
-                          {approvedAlimtalkTemplates.length > ALIMTALK_CARD_LIMIT ? templatePickerNode : approvedAlimtalkTemplates.length ? (
-                            <OptionCards
-                              id="campaign-template-cards"
-                              legend="승인된 알림톡 템플릿"
-                              value={alimtalkNeedsTemplate ? "" : selectedTemplateId}
-                              columns={2}
-                              invalid={campaignFieldError?.field === "templateId"}
-                              describedBy={campaignFieldError?.field === "templateId" ? "campaign-template-error" : undefined}
-                              options={approvedAlimtalkTemplates.map((template): OptionCard => ({ value: template.id, label: template.name, hint: template.description || undefined, icon: <KakaoGlyph />, tone: "kakao" }))}
-                              onChange={(value) => { const template = approvedAlimtalkTemplates.find(item => item.id === value); if (template) pickAlimtalkTemplate(template); }}
-                            />
-                          ) : (
-                            <p className={styles.help} id="campaign-template-empty" role="note">승인된 알림톡 템플릿이 없습니다. <ProductButton type="button" className={styles.textButton} variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>템플릿 관리에서 등록하세요</ProductButton></p>
-                          )}
-                          {campaignFieldError?.field === "templateId" ? <p className={styles.fieldError} id="campaign-template-error" role="alert">{campaignFieldError.message}</p> : null}
-                          <div className={styles.templateHelp}>
-                            <p className={styles.help}>승인된 문구는 바꿀 수 없고, 받는 사람마다 이름 등만 바뀝니다.</p>
-                            <ProductButton type="button" className={styles.textButton} variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>템플릿 관리</ProductButton>
-                          </div>
-                          {templateUseDialogNode}
-                        </div>
-                      ) : null}
-                      {campaignDraft.channel !== "ALIMTALK" ? (
-                      <div className={styles.purposeLoader} role="group" aria-labelledby="campaign-purpose-label">
-                    <p id="campaign-purpose-label" className={styles.purposeLabel}>템플릿으로 시작</p>
-                    <div className={styles.purposeChips}>
-                      {PURPOSE_TEMPLATES.map(purpose => <button key={purpose.key} type="button" className={styles.purposeChip} aria-pressed={loadedPurpose?.key === purpose.key && campaignDraft.body === purpose.body} disabled={messagesLocked} title={purpose.hint} onClick={() => requestPurpose(purpose)}>
-                        <strong>{purpose.label}</strong><small>{purpose.hint}</small>
-                      </button>)}
-                      <button type="button" className={styles.purposeChip} disabled={messagesLocked} onClick={() => campaignBodyRef.current?.focus()}><strong>직접 쓰기</strong></button>
-                    </div>
-                    {campaignDraft.channel !== "ALIMTALK" ? templatePickerNode : null}
-                    {pendingPurpose ? (
-                      <ConsoleDialog title="문구를 바꿀까요?" onClose={() => setPendingPurpose(null)} busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}>
-                        <div className={styles.modalConfirm}>
-                        <ConsoleConfirm
-                          summary={`〈${pendingPurpose.label}〉 문구로 바꿉니다. 받는 사람과 예약은 그대로 두며, 발송되지 않습니다.`}
-                          confirmLabel="문구 바꾸기" cancelLabel="현재 내용 유지"
-                          busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}
-                          onConfirm={() => applyPurpose(pendingPurpose)} onCancel={() => setPendingPurpose(null)} />
-                        </div>
-                      </ConsoleDialog>
-                    ) : null}
-                    {templateUseDialogNode}
-                  </div>
-                      ) : null}
-                    </div>
-
-                    <fieldset id="campaign-recipients" className={styles.section} data-flash={flashSection === "campaign-recipients" ? "true" : undefined} aria-describedby={campaignFieldError?.field === "ids" ? "campaign-recipients-error" : "recipient-summary"}>
-                      <legend className={styles.sectionTitle}><span className={styles.stepNo} aria-hidden="true">2</span>누구에게 보낼까요</legend>
-                      {recipientListOpen ? null : recipientReviewNode}
-                      <div className={styles.audiencePresets} role="group" aria-label="받는 사람 묶음">
-                        {audiencePresets.map(preset => <button key={preset.key} type="button" id={`recipient-preset-${preset.key}`} className={styles.audienceCard} aria-pressed={preset.active} disabled={preset.count === 0 || messagesLocked} title={audienceCardText[preset.key].note || undefined} onClick={() => selectAudience(preset.key, preset.label)}>
-                          <span className={styles.audienceTile} aria-hidden="true">{preset.key === "approved" ? <CheckIcon /> : preset.key === "pending" ? <BangIcon /> : <ClockIcon />}</span>
-                          <span className={styles.audienceText}><strong>{preset.label}</strong>{audienceCardText[preset.key].hint ? <small>{audienceCardText[preset.key].hint}</small> : null}</span>
-                          {preset.count === 0 ? <em className={styles.audienceZero}>0명</em> : <b>{preset.count}</b>}
-                        </button>)}
-                        <button type="button" id="recipient-direct-open" className={styles.audienceCard} aria-haspopup="dialog" aria-expanded={recipientListOpen} data-picked={directPicked ? "true" : undefined} onClick={openDirectPick}>
-                          <span className={styles.audienceTile} aria-hidden="true"><PencilIcon /></span>
-                          <span className={styles.audienceText}><strong>직접 고르기</strong><small>한 명씩 직접</small></span>
-                          <span className={styles.audienceOpen}>{directPicked ? `${selectedCount}명 선택 중` : "열기"}<ArrowRightIcon /></span>
-                        </button>
-                      </div>
-                      <div className={styles.selectionBar} id="recipient-summary" role="status" data-empty={selectedCount === 0 ? "true" : undefined}>
-                        <strong className={styles.selectionCount}>선택 {selectedCount}명</strong>
-                        <span className={styles.selectionPills}>
-                          {selectedApproved > 0 ? <StatusPill tone="ok">확정 {selectedApproved}</StatusPill> : null}
-                          {selectedPending > 0 ? <StatusPill tone="wait">승인 대기 {selectedPending}</StatusPill> : null}
-                          {selectedWaitlist > 0 ? <StatusPill tone="info">대기 명단 {selectedWaitlist}</StatusPill> : null}
-                          {selectedMissing > 0 ? <StatusPill tone="neutral">목록 제외 {selectedMissing}</StatusPill> : null}
-                        </span>
-                      </div>
-                      {pendingRiskCount > 0 ? (
-                        <p className={styles.riskWarning} id="recipient-risk-warning" role="alert">
-                          선택 대상 중 승인 대기·대기 명단이 {pendingRiskCount}명 있습니다. 발송 전에 대상을 다시 확인하세요.
-                        </p>
-                      ) : null}
-                      {conflictingRecipients > 0 ? <p className={styles.help} role="note">
-                        신청 상태와 취소 기록이 일치하지 않는 {conflictingRecipients}명은 수신 대상에서 제외했습니다. {" "}
-                        <ProductLink className={styles.inkLink} variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants?ticket=review`}>참가자 명단에서 확인</ProductLink>
-                      </p> : null}
-                      {campaignFieldError?.field === "ids" && !recipientReviewRequired ? <p className={styles.fieldError} id="campaign-recipients-error" role="alert">{campaignFieldError.message}</p> : null}
-                    </fieldset>
-
-                    <fieldset id="campaign-how-panel" className={styles.section} data-flash={flashSection === "campaign-how-panel" ? "true" : undefined}>
-                      <legend className={styles.sectionTitle}><span className={styles.stepNo} aria-hidden="true">3</span>어떻게 보낼까요</legend>
-                      <OptionCards
-                        id="campaign-channel"
-                        legend="보내는 방법"
-                        value={campaignDraft.channel === "ALIMTALK" ? "ALIMTALK" : campaignDraft.channel === "MMS" ? "MMS" : "SMS"}
-                        options={channelCards}
-                        columns={3}
-                        invalid={campaignFieldError?.field === "channel"}
-                        describedBy={campaignFieldError?.field === "channel" ? "campaign-channel-error" : undefined}
-                        onChange={(value) => chooseChannel(value === "ALIMTALK" ? "ALIMTALK" : value === "MMS" ? "MMS" : "SMS")}
-                      />
-                      {campaignFieldError?.field === "channel" ? <p className={styles.fieldError} id="campaign-channel-error" role="alert">{campaignFieldError.message}</p> : null}
-                      {campaignDraft.channel === "ALIMTALK" ? (
-                        <div className={styles.channelExtra}>
-                          <ConsoleChoiceGroup id="campaign-sms-fallback" label="알림톡 미전달 시" value={campaignDraft.smsFallback ? "on" : "off"} disabled={messagesLocked}
-                            options={[
-                              { value: "on", label: "문자로 대체", description: ALIMTALK_FALLBACK_NOTICE },
-                              { value: "off", label: "대체하지 않음", description: ALIMTALK_NO_FALLBACK_NOTICE },
-                            ]}
-                            invalid={campaignFieldError?.field === "smsFallback"}
-                            describedBy={campaignFieldError?.field === "smsFallback" ? "campaign-sms-fallback-error" : undefined}
-                            onChange={(value) => { setCampaignDraft({ ...campaignDraft, smsFallback: value === "on" }); setCampaignFieldError(current => current?.field === "smsFallback" ? null : current); }} />
-                          {campaignFieldError?.field === "smsFallback" ? <p id="campaign-sms-fallback-error" className={styles.fieldError} role="alert">{campaignFieldError.message}</p> : null}
-                        </div>
-                      ) : null}
-                      {campaignDraft.channel === "MMS" ? (
-                        <div className={styles.photo} data-message-attachment>
-                          <input
-                            id="campaign-image"
-                            className={styles.photoInput}
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            disabled={uploadingImage || messagesLocked}
-                            title={messagesLocked ? messagesLockReason : undefined}
-                            aria-invalid={campaignFieldError?.field === "imageFileId"}
-                            aria-describedby={campaignFieldError?.field === "imageFileId" ? "campaign-image-error" : "campaign-image-help"}
-                            onChange={(event) => { attachPhoto(event.target.files?.[0]); event.target.value = ""; }}
-                          />
-                          {campaignDraft.imageFileId ? (
-                            <div className={styles.photoRow}>
-                              <img className={styles.photoThumb} src={imagePreviewUrl ?? `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(campaignDraft.imageFileId)}`} alt="첨부한 사진 미리보기" />
-                              <span className={styles.photoMeta}><strong>{campaignDraft.imageName || "사진 1장"}</strong><small>사진 1장 · 사진 문자로 발송</small></span>
-                              <label className={styles.photoAction} htmlFor="campaign-image">바꾸기</label>
-                              <ProductButton type="button" variant="ghost" disabled={uploadingImage || messagesLocked || uncertainMmsUpload} onClick={removePhoto}>삭제</ProductButton>
-                            </div>
-                          ) : (
-                            <label
-                              className={styles.drop}
-                              htmlFor="campaign-image"
-                              data-over={photoDrag ? "true" : undefined}
-                              data-busy={uploadingImage ? "true" : undefined}
-                              onDragOver={(event) => { event.preventDefault(); setPhotoDrag(true); }}
-                              onDragLeave={() => setPhotoDrag(false)}
-                              onDrop={(event) => { event.preventDefault(); setPhotoDrag(false); attachPhoto(event.dataTransfer.files?.[0]); }}
-                            >
-                              <UploadIcon />
-                              <strong>{uploadingImage ? "사진을 준비해 올리는 중입니다" : "사진을 끌어다 놓거나 눌러서 선택"}</strong>
-                              <small>사진 1장 · JPG·PNG·WebP · 큰 사진은 자동으로 줄입니다</small>
-                            </label>
-                          )}
-                          <p className={styles.help} id="campaign-image-help" role="status">{uploadingImage ? "사진을 준비해 올리는 중입니다." : campaignDraft.imageFileId ? `첨부됨: ${campaignDraft.imageName || "사진 1장"} · 사진 문자로 보냅니다. 별도 요금이 발생합니다.` : "사진 문자는 별도 요금이 발생합니다."}</p>
-                          {campaignFieldError?.field === "imageFileId" ? <p className={styles.fieldError} id="campaign-image-error" role="alert">{campaignFieldError.message}</p> : null}
-                        </div>
-                      ) : null}
-                    </fieldset>
-
-                    <fieldset id="campaign-schedule" className={styles.section} data-flash={flashSection === "campaign-schedule" ? "true" : undefined}>
-                      <legend className={styles.sectionTitle}><span className={styles.stepNo} aria-hidden="true">4</span>언제 보낼까요</legend>
-                      <OptionCards
-                        id="campaign-schedule-choice"
-                        legend="보내는 시점"
-                        value={effectiveScheduleChoice}
-                        options={scheduleCards}
-                        columns={3}
-                        disabled={messagesLocked}
-                        onChange={(value) => chooseSchedule(value === "EVENT" ? (eventDateKnown ? "EVENT" : "DATE") : value === "DATE" ? "DATE" : "NOW")}
-                      />
-                      {effectiveScheduleChoice === "EVENT" ? <div className={styles.eventOffsetRow}>
-                        <div>
-                          <label htmlFor="campaign-event-offset">행사 기준</label>
-                          <select id="campaign-event-offset" value={eventOffset.days} onChange={(event) => changeEventOffset({ ...eventOffset, days: Number(event.target.value) })}>
-                            {EVENT_OFFSET_CHOICES.map(choice => <option key={choice.days} value={choice.days}>{choice.label}</option>)}
-                          </select>
-                        </div>
-                        <div>
-                          <label htmlFor="campaign-event-time">시각 (한국 시간)</label>
-                          <input id="campaign-event-time" type="time" step={60} value={eventOffset.time} onChange={(event) => { if (/^([01]\d|2[0-3]):[0-5]\d$/.test(event.target.value)) changeEventOffset({ ...eventOffset, time: event.target.value }); }} />
-                        </div>
-                        <p className={styles.eventOffsetResult} id="campaign-event-result" aria-live="polite">{campaignDraft.scheduled ? `→ ${formatScheduledInput(campaignDraft.scheduled)}` : "행사일을 확인할 수 없습니다."}</p>
-                        <p className={styles.help}>행사 날짜가 바뀌면 이 예약도 같은 기준으로 함께 옮겨집니다. 옮긴 시각이 이미 지났다면 발송하지 않고 예약을 취소합니다.</p>
-                      </div> : null}
-                      {effectiveScheduleChoice === "DATE" ? <div className={styles.dateField}>
-                        <label htmlFor="campaign-scheduled">예약 시각 (한국 시간)</label>
-                        <input
-                          id="campaign-scheduled"
-                          ref={scheduleInputRef}
-                          type="datetime-local"
-                          step={60}
-                          value={campaignDraft.scheduled}
-                          aria-invalid={campaignFieldError?.field === "scheduled"}
-                          aria-describedby={campaignFieldError?.field === "scheduled" ? "campaign-scheduled-error campaign-scheduled-help" : "campaign-scheduled-help"}
-                          onChange={(event) => {
-                            setScheduleBadInput(event.target.validity.badInput);
-                            const value = event.target.value;
-                            setCampaignDraft(current => ({ ...current, scheduled: value, scheduleMode: !value ? "MANUAL" : current.scheduled || scheduleModeTouchedRef.current ? current.scheduleMode : defaultScheduleMode() }));
-                            setCampaignFieldError((current) => current?.field === "scheduled" ? null : current);
-                          }}
-                          onInput={(event) => {
-                            if (!event.currentTarget.validity.badInput) {
-                              setScheduleBadInput(false);
-                              setCampaignFieldError((current) => current?.field === "scheduled" ? null : current);
-                            }
-                          }}
-                          onKeyUp={(event) => setScheduleBadInput(event.currentTarget.validity.badInput)}
-                          onBlur={(event) => {
-                            if (event.target.validity.badInput) {
-                              setScheduleBadInput(true);
-                              setCampaignFieldError({ field: "scheduled", message: "예약 날짜와 시간을 모두 입력하거나 지워 주세요." });
-                            }
-                          }}
-                        />
-                        <p className={styles.help} id="campaign-scheduled-help">
-                          {!campaignDraft.scheduled
-                            ? "한국 시간 기준입니다. 시각을 입력하지 않으면 즉시 처리합니다."
-                            : campaignDraft.simulate
-                            ? "한국 시간 기준입니다. 모의 예약은 시각 이후 직접 실행하며, 실행해도 수신자에게 전달되지 않습니다."
-                            : "한국 시간 기준입니다."}
-                        </p>
-                      </div> : null}
-                      {scheduledDraft && !simulateDraft && !scheduleBadInput ? (
-                        <div className={styles.execution} id="campaign-schedule-mode" role="group" aria-label="예약 실행 방식" data-mode={campaignDraft.scheduleMode} data-ready={campaignDraft.scheduleMode === "AUTO" && serverCanAuto ? "true" : undefined}>
-                          <p role="note">
-                            {campaignDraft.scheduleMode === "AUTO"
-                              ? serverCanAuto
-                                ? `→ ${formatScheduledInput(campaignDraft.scheduled)}에 자동으로 나갑니다.`
-                                : `→ ${formatScheduledInput(campaignDraft.scheduled)} 예약. 이 서버는 지금 자동 발송이 꺼져 있어, 켜지기 전에는 나가지 않습니다.`
-                              : `→ ${formatScheduledInput(campaignDraft.scheduled)} 이후, 발송 기록에서 ‘발송 실행’을 눌러야 나갑니다.${serverCanAuto ? "" : " 이 서버는 자동 발송이 꺼져 있습니다."}`}
-                          </p>
-                          <ProductButton type="button" variant="ghost" className={styles.textButton} onClick={() => chooseScheduleMode(campaignDraft.scheduleMode === "AUTO" ? "MANUAL" : "AUTO")}>
-                            {campaignDraft.scheduleMode === "AUTO" ? "직접 실행으로 바꾸기" : "자동 발송으로 바꾸기"}
-                          </ProductButton>
-                        </div>
-                      ) : null}
-                      {scheduledDraft && simulateDraft && effectiveScheduleChoice !== "DATE" ? <p className={styles.help} role="note">모의 예약은 시각 이후 직접 실행하며, 실행해도 수신자에게 전달되지 않습니다.</p> : null}
-                      {campaignFieldError?.field === "scheduled" ? <p className={styles.fieldError} id="campaign-scheduled-error" role="alert">{campaignFieldError.message}</p> : null}
-                    </fieldset>
-
-                    <div className={styles.composeContent}>
-                      {campaignDraft.channel !== "ALIMTALK" ? <h3 className={styles.sectionTitle} id="campaign-text"><span className={styles.stepNo} aria-hidden="true">5</span>내용</h3> : null}
-                      <div>
-                  <label className="sr-only" htmlFor="campaign-body">메시지 내용</label>
-                  {campaignDraft.channel !== "ALIMTALK" ? (
-                    <div className={styles.editHistory} role="group" aria-label="내용 되돌리기">
-                      <ProductButton type="button" variant="ghost" disabled={messagesLocked || bodyHistory.current.past.length === 0} aria-keyshortcuts="Control+Z Meta+Z" onClick={() => stepBody("undo")}>실행 취소</ProductButton>
-                      <ProductButton type="button" variant="ghost" disabled={messagesLocked || bodyHistory.current.future.length === 0} aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" onClick={() => stepBody("redo")}>다시 실행</ProductButton>
-                      <small>Ctrl/⌘ + Z</small>
-                    </div>
-                  ) : null}
-                  <textarea data-resize-none="true"
-                    id="campaign-body"
-                    ref={campaignBodyRef}
-                    maxLength={2000}
-                    rows={5}
-                    value={campaignDraft.body}
-                    readOnly={campaignDraft.channel === "ALIMTALK"}
-                    hidden={campaignDraft.channel === "ALIMTALK"}
-                    aria-invalid={campaignFieldError?.field === "body"}
-                    aria-describedby={campaignFieldError?.field === "body" ? "campaign-body-error campaign-variables campaign-body-length" : "campaign-variables campaign-body-length"}
-                    onChange={(event) => {
-                      setCampaignDraft({ ...campaignDraft, body: event.target.value });
-                      setCampaignFieldError(current => current?.field === "body" ? null : current);
-                    }}
-                    onKeyDown={(event) => {
-                      if (campaignDraft.channel === "ALIMTALK" || !(event.metaKey || event.ctrlKey) || event.altKey) return;
-                      const key = event.key.toLowerCase();
-                      if (key === "z" && !event.shiftKey) { event.preventDefault(); stepBody("undo"); }
-                      else if ((key === "z" && event.shiftKey) || key === "y") { event.preventDefault(); stepBody("redo"); }
-                    }}
-                  />
-                  {campaignFieldError?.field === "body" ? <p className={styles.fieldError} id="campaign-body-error" role="alert">{campaignFieldError.message}</p> : null}
-                  <p id="campaign-body-length" className={contentIssue?.field === "body" ? styles.fieldError : styles.help}>
-                    {campaignDraft.channel === "ALIMTALK" ? `원문 ${bodyMeasure.characters.toLocaleString("ko-KR")}자 · 알림톡 최대 1,000자` : `${bodyMeasure.characters.toLocaleString("ko-KR")}자 · 한글 45자(영문 90자)까지는 단문 SMS, 넘으면 장문 LMS(한글 약 1,000자까지)`}
-                    {bodyMeasure.personalized ? " · 개인화 후 길이와 문자 유형은 수신자별로 확인합니다." : campaignDraft.channel === "SMS" ? ` · 지금은 ${bodyMeasure.bytes <= 90 ? "단문 SMS" : "장문 LMS"}로 보냅니다` : ""}
-                  </p>
-                  {state.integrations.provider === "solapi" && !campaignDraft.simulate && (campaignDraft.channel !== "ALIMTALK" || campaignDraft.smsFallback) ? <p className={styles.help}>문자로 보낼 수 없는 일부 이모지·제어문자를 확인합니다. 개인화 후 내용과 예약 시점의 수신자 정보도 발송 전에 다시 확인합니다. 다른 문자까지 모두 전달된다는 보장은 아닙니다.</p> : null}
-                  {charsetIssue && !campaignFieldError ? <p className={styles.fieldError} role="status">{charsetIssue.message}</p> : null}
-                  {eventNameCharsetIssue ? <p className={styles.fieldError} role="note">현재 행사명에 문자로 보낼 수 없는 글자가 있습니다. 행사 설정에서 이름을 확인하거나 행사명 삽입을 지워 주세요. 최종 내용은 발송 전에 다시 확인합니다.</p> : null}
-                  {charsetCandidateIds.size ? <p className={styles.fieldError} role="note">현재 화면 기준으로 선택한 참가자 {charsetCandidateIds.size}명의 이름에 문자로 보낼 수 없는 글자가 있습니다. 발송 전 서버에서 다시 확인합니다. {" "}<ProductButton type="button" className={styles.textButton} variant="ghost" onClick={() => { setShowSelectedOnly(false); setCharsetCandidatesOnly(true); jumpToRecipientFilter(); window.setTimeout(() => document.getElementById("recipient-charset-reset")?.focus(), 0); }}>이름 확인이 필요한 참가자 보기</ProductButton></p> : null}
-                  {campaignDraft.channel !== "ALIMTALK" ? <div className={styles.personalizationTools} role="group" aria-label="개인화 정보 넣기">
-                    <span>개인화 정보</span>
-                    {["이름", "행사명", "행사일", "티켓링크", "럭키번호"].map(name => {
-                      const label = name === "티켓링크" ? "티켓 링크" : name === "럭키번호" ? "럭키 번호" : name;
-                      return <ProductButton key={name} type="button" variant="ghost" aria-label={`${label} 넣기`} disabled={messagesLocked} onClick={() => insertPersonalization(name)}>{label}</ProductButton>;
-                    })}
-                  </div> : null}
-                  <p className={styles.help} id="campaign-variables" hidden={campaignDraft.channel === "ALIMTALK"}>
-                    {campaignDraft.channel === "ALIMTALK" ? "선택한 템플릿 문구를 그대로 쓰고 개인화 정보만 자동으로 바뀝니다. 문구를 바꾸려면 템플릿 관리에서 승인 내용과 맞추거나 문자로 바꾸세요." : "받는 사람마다 이름 등이 자동으로 바뀝니다."}
-                    {campaignDraft.body.includes("{{럭키번호}}") ? <> 럭키 번호는 추첨·투표에서 먼저 발급해야 합니다. <ProductLink className={styles.guideAction} variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws`}>추첨·투표 열기 <ArrowRightIcon /></ProductLink></> : null}
-                  </p>
-                </div>
-                    </div>
-
-                  <div className={styles.recordName}>
-                    <p>기록 이름 <strong>{campaignDraft.title.trim() || autoTitlePreview}</strong></p>
-                    <ProductButton type="button" variant="ghost" id="campaign-title-edit" aria-expanded={titleOpen} aria-controls="campaign-title-field" onClick={() => setTitleOpen((open) => !open)}>{titleOpen ? "닫기" : "바꾸기"}</ProductButton>
-                    <div id="campaign-title-field" hidden={!titleOpen}>
-                      <label className="sr-only" htmlFor="campaign-title">기록 이름</label>
-                      <input
-                        id="campaign-title"
-                        maxLength={100}
-                        value={campaignDraft.title}
-                        placeholder={autoTitlePreview}
-                        aria-invalid={campaignFieldError?.field === "title"}
-                        aria-describedby={campaignFieldError?.field === "title" ? "campaign-title-help campaign-title-error" : "campaign-title-help"}
-                        onChange={(event) => setCampaignDraft({ ...campaignDraft, title: event.target.value })}
-                      />
-                      <p className={styles.help} id="campaign-title-help">비워 두면 자동 이름을 씁니다. 장문·사진 문자에는 앞부분이 제목으로 표시됩니다.</p>
-                      {campaignFieldError?.field === "title" ? <p className={styles.fieldError} id="campaign-title-error" role="alert">{campaignFieldError.message}</p> : null}
-                    </div>
-                  </div>
-                  </div>
-
-                  <div className={styles.rail}>
-                  <aside className={styles.previewPane} data-open={previewOpen ? "true" : undefined} aria-labelledby="message-preview-heading">
-                    <div className={styles.previewHead}>
-                      <h3 id="message-preview-heading">받는 화면 예시</h3>
-                      <button type="button" id="message-preview-close" className={styles.previewClose} onClick={closePreview}>닫기</button>
-                    </div>
-                    <div className={styles.phone} data-channel={campaignDraft.channel}>
-                      <div className={styles.phoneBar} aria-hidden="true"><span>{scheduledDraft ? "예약" : "지금"}</span><span>●●● ▮</span></div>
-                      {campaignDraft.channel === "ALIMTALK" ? <div className={styles.kakaoExampleHeader}>{alimtalkNeedsTemplate ? "카카오 알림톡" : "카카오 알림톡 도착 예시"}</div> : <div className={styles.phoneWho}>{state.integrations.connected && state.integrations.sender ? <b>{state.integrations.sender}</b> : null}<span>문자 메시지</span></div>}
-                      <div className={styles.thread}>
-                        <small>{scheduledDraft ? whenLabel : "받는 즉시"}</small>
-                        {campaignDraft.channel === "MMS" && campaignDraft.imageFileId ? <div className={styles.attachmentPreview}>
-                      <img key={`${campaignDraft.imageFileId}-${imagePreviewRevision}`} hidden={imagePreviewFailed} src={`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(campaignDraft.imageFileId)}?preview=${imagePreviewRevision}`} alt={`첨부 사진: ${campaignDraft.imageName || "사진 1장"}`} onError={() => setImagePreviewFailed(true)} onLoad={() => setImagePreviewFailed(false)} />
-                      {imagePreviewFailed ? <p className={styles.help}>첨부 사진 미리보기를 불러오지 못했습니다. <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={() => { setImagePreviewFailed(false); setImagePreviewRevision(value => value + 1); }}>사진 다시 보기</ProductButton></p> : null}
-                    </div> : null}
-                        <p className={`${styles.bubble} ${campaignDraft.channel === "ALIMTALK" ? styles.kakaoBubble : ""}`} id="message-draft-preview">
-                          {alimtalkNeedsTemplate ? <span className={styles.bubbleEmpty}>승인된 알림톡 템플릿을 고르면 받는 사람 화면 예시가 보입니다.</span>
-                            : campaignDraft.body ? previewMessageParts(campaignDraft.body, state.eventName, state.eventDate) : <span className={styles.bubbleEmpty}>내용을 쓰면 받는 사람 화면에 이렇게 보입니다.</span>}
-                        </p>
-                      </div>
-                    </div>
-                    <p className={styles.help}>{authoringTypeLabel(campaignDraft.channel)} · 이름·티켓 링크·번호는 예시이고 받는 사람마다 달라집니다.</p>
-                  </aside>
-                  <div className={styles.sendDock} data-follow={sentenceOut && selectedCount > 0 ? "true" : undefined}>
-                      <p className={styles.dockFollow} aria-hidden="true">{followText}</p>
-                      {selectedCount === 0 && !messagesLocked ? <p className={styles.sendDockReason} id="campaign-submit-reason">받는 사람을 고르면 발송 검토를 누를 수 있습니다.</p> : null}
-                      <button type="button" id="message-preview-open" className={styles.previewOpen} aria-expanded={previewOpen} onClick={openPreview}>미리보기</button>
-                      <ProductButton
-                    id="campaign-submit"
-                    variant="primary"
-                    type="submit"
-                    disabled={selectedCount === 0 || busyAction !== null || uploadingImage || messagesLocked || otherCreateReceipt || uncertainMmsUpload}
-                    aria-describedby={campaignError && !uncertainCreate ? "campaign-submit-warning campaign-request-error" : "campaign-submit-warning"}
-                    title={messagesLocked ? messagesLockReason : selectedCount === 0 ? "수신자를 먼저 고르세요." : undefined}
-                  >
-                    {busyAction === "campaign" ? "요청 중…" : "발송 검토"}
-                  </ProductButton>
-                    </div>
-                  </div>
-                </div>
-
-                <div className={styles.sendArea}>
-                  {campaignError && !uncertainCreate ? <p className={styles.fieldError} id="campaign-request-error" role="alert">{campaignError}</p> : null}
-                  {ticketLinkInvalidCount > 0 ? <p className={styles.help} role="note">
-                    티켓을 사용할 수 없거나 상태를 확인할 수 없는 수신자 {ticketLinkInvalidCount}명 · {simulateDraft ? "모의 기록은 가능하지만 실제 발송 전 확인이 필요합니다." : "실제 발송 전에 티켓을 확인해 주세요."}{" "}
-                    <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants?ticket=review`}>티켓 확인이 필요한 참가자 보기</ProductLink>
-                  </p> : null}
-                  <p className={styles.reviewInvalidated} id="campaign-review-status" role="status" aria-atomic="true">
-                  {sendPending && !reviewIsCurrent ? "수신자·발송 내용이나 발송 가능 상태가 바뀌었습니다. 발송 검토를 다시 눌러 주세요." : ""}
-                </p>
-                  {sendPending && reviewIsCurrent ? (
-                  <ConsoleConfirm
-                    summary={confirmLines(sendPending.summary)}
-                    confirmLabel={sendPending.confirmLabel}
-                    busy={busyAction === "campaign"}
-                    onConfirm={() => {
-                      if (!reviewIsCurrent) return;
-                      const pending = sendPending;
-                      setSendPending(null);
-                      void executeCampaignCreate(pending);
-                    }}
-                    onCancel={() => setSendPending(null)}
-                  />
-                ) : null}
-                  <div className={styles.sendMeta}>
-                      <label className={styles.simulateOption}>
-                    <input
-                      type="checkbox"
-                      checked={campaignDraft.simulate}
-                      disabled={newOrgSimOnly}
-                      title={newOrgSimOnly ? "새 조직에는 발송 수단이 없으므로 모의 기록만 가능합니다. 발송이 연결되면 이 선택은 기본으로 꺼집니다." : undefined}
-                      onChange={(event) => { simulateTouchedRef.current = true; setCampaignDraft({ ...campaignDraft, simulate: event.target.checked, scheduleMode: event.target.checked ? "MANUAL" : campaignDraft.scheduleMode }); }}
-                    />
-                    <span><strong>모의 발송으로 기록</strong><small>{newOrgSimOnly ? "새 조직은 미연동이라 모의 기록만 가능합니다. 발송이 연결되면 이 선택은 기본으로 꺼지고, 실제 발송은 확인 창에서 한 번 더 확인합니다." : !state.integrations.connected ? "발송이 연결되지 않아 기본으로 켜져 있습니다. 끄면 ‘연결 필요’로 남습니다." : "실제 수신자에게 전달되지 않습니다."}</small></span>
-                  </label>
-                      <h3 className="sr-only" id="campaign-review-heading" tabIndex={-1}>발송 전 검토</h3>
-                      <p className={styles.reviewSummary} id="campaign-submit-warning" tabIndex={-1}>
-                    선택 {selectedCount}명 · {channelLabel(campaignDraft.channel)} · {submitModeLabel}{simulateDraft ? "" : " · 발송은 되돌릴 수 없습니다."}
-                    {campaignDraft.channel === "MMS" && !simulateDraft ? " 별도 요금이 발생합니다." : ""}
-                    {selectedCount === 0 ? " 수신자를 먼저 고르세요." : ""}
-                    {messagesLocked ? ` ${messagesLockReason}` : ""}
-                  </p>
-                    </div>
-                </div>
-                </fieldset>
-                    {recipientListOpen ? (
-                      <ConsoleDialog
-                        title="직접 고르기"
-                        presentation="drawer"
-                        onClose={() => setRecipientListOpen(false)}
-                        stickyChrome
-                        footer={
-                          <div className={styles.pickFoot}>
-                            <span><strong>선택 {selectedCount}명</strong>{outsideVisibleCount > 0 ? <small>화면 밖 선택 {outsideVisibleCount}명 유지 중</small> : null}</span>
-                            <ProductButton id="recipient-list-close" type="button" variant="ghost" className={styles.doneInk} icon={<CheckIcon />} onClick={() => setRecipientListOpen(false)}>{selectedCount > 0 ? `선택 ${selectedCount}명 완료` : "완료"}</ProductButton>
-                          </div>
-                        }
-                      >
-                        <div className={styles.pickBody}>
-                          {recipientReviewNode}
-                          <p className={styles.help} role="status">
-                            {recipientSearch || showSelectedOnly || recipientStatus !== "ALL" || recipientGroup
-                              ? `표시 ${visibleRecipients.length}명`
-                              : `발송 가능 ${activeParticipants.length}명`} · 상태·그룹·이름으로 한 명씩 고릅니다.
-                          </p>
-                          <div className={styles.recipientFilters}>
-                            <div>
-                              <label htmlFor="recipient-status-filter">수신자 상태</label>
-                              <select
-                                id="recipient-status-filter"
-                                value={recipientStatus}
-                                disabled={messagesLocked || compositionPending}
-                                onChange={(event) => setRecipientStatus(event.target.value)}
-                              >
-                                {RECIPIENT_STATUS_OPTIONS.map((option) => (
-                                  <option value={option.value} key={option.value}>{option.label}</option>
-                                ))}
-                              </select>
-                            </div>
-                            <div>
-                              <label htmlFor="recipient-group-filter">수신자 그룹</label>
-                              <select id="recipient-group-filter" value={recipientGroup} disabled={messagesLocked || compositionPending} onChange={event => setRecipientGroup(event.target.value)}>
-                                <option value="">전체 그룹</option>
-                                {recipientGroups.map(group => <option key={group} value={group}>{group}</option>)}
-                              </select>
-                            </div>
-                            <div className={styles.recipientSearch}>
-                              <label htmlFor="recipient-search">
-                                <span className="sr-only">수신자 이름·소속·연락처 검색</span>
-                              </label>
-                              <input
-                                id="recipient-search"
-                                type="search"
-                                disabled={messagesLocked || compositionPending}
-                                placeholder="수신자 이름·소속·연락처 검색"
-                                value={recipientQuery}
-                                onChange={(event) => setRecipientQuery(event.target.value)}
-                                onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
-                              />
-                            </div>
-                          </div>
-                          <div className={styles.recipientTools}>
-                            <label className={styles.selectAllOption}>
-                              <input
-                                type="checkbox"
-                                checked={allVisibleSelected}
-                                disabled={visibleRecipients.length === 0 || messagesLocked || compositionPending}
-                                ref={(node) => { if (node) node.indeterminate = someVisibleSelected; }}
-                                onChange={(event) => setAllRecipients(event.target.checked, visibleRecipients)}
-                              />
-                              표시 {visibleRecipients.length}명 모두 선택
-                            </label>
-                            <ProductButton type="button" className={styles.textButton} variant="ghost" id="recipient-clear-all" disabled={messagesLocked || compositionPending} onClick={clearAllRecipients} icon={<XIcon />}>전체 선택 해제</ProductButton>
-                          </div>
-                          <label className={styles.selectedOnlyOption}>
-                            <input
-                              id="recipient-selected-only"
-                              type="checkbox"
-                              disabled={messagesLocked || compositionPending}
-                              checked={showSelectedOnly}
-                              aria-describedby={showSelectedOnly ? "recipient-selected-help" : undefined}
-                              onChange={(event) => { setShowSelectedOnly(event.target.checked); if (event.target.checked) setCharsetCandidatesOnly(false); }}
-                            />
-                            선택 대상만 보기
-                          </label>
-                          {showSelectedOnly ? <p className={styles.help} id="recipient-selected-help">상태·그룹·검색 조건에 관계없이 선택한 {selectedCount}명 전체를 표시합니다. 조건으로 찾으려면 선택 대상만 보기를 끄세요.</p> : null}
-                          {charsetCandidatesOnly ? <p className={styles.help} role="status">현재 선택한 참가자 중 이름에 확인이 필요한 {charsetCandidateIds.size}명을 표시합니다. <ProductButton id="recipient-charset-reset" type="button" className={styles.textButton} variant="ghost" disabled={messagesLocked || compositionPending} onClick={() => setCharsetCandidatesOnly(false)}>전체 명단으로</ProductButton></p> : null}
-                          {visibleRecipients.length ? (
-                            <ul className={styles.recipientList} aria-label="참가자 선택" tabIndex={messagesLocked || compositionPending ? 0 : undefined} data-locked={messagesLocked || compositionPending ? "true" : undefined}>
-                              {visibleRecipients.map((person) => (
-                                <li key={person.id}>
-                                  <label className={styles.recipientRow}>
-                                    <input
-                                      type="checkbox"
-                                      disabled={messagesLocked || compositionPending}
-                                      checked={selectedSet.has(person.id)}
-                                      onChange={() => toggleRecipient(person.id)}
-                                    />
-                                    <span className={styles.recipientName}>{person.name}</span><ConsoleAvatar className={styles.recipientAvatar} name={person.name} tone={person.status === "APPROVED" ? "ok" : person.status === "PENDING" ? "wait" : person.status === "WAITLIST" ? "info" : "neutral"} />
-                                    <span className={styles.recipientMeta} data-recipient-meta>
-                                      {person.company ? `${person.company} · ` : ""}{person.group} · {maskPhone(person.phone)} · {participantStatusLabel(person.status)}
-                                    </span>
-                                  </label>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : showSelectedOnly ? (
-                            <ConsoleEmptyState kind="filtered" title="선택한 대상이 없습니다." />
-                          ) : activeParticipants.length ? (
-                            <ConsoleEmptyState kind="filtered" title="조건에 맞는 수신자가 없습니다." />
-                          ) : (
-                            <ConsoleEmptyState title="등록된 참가자가 없습니다." />
-                          )}
-                        </div>
-                      </ConsoleDialog>
-                    ) : null}
-              </ValidatedForm>
-            </ConsoleSection>
+  // 수신자별 미리보기 ‹ i/N ›: 화면에 있는 이름만 바꿔 넣고, 티켓 링크·럭키 번호는 자리 표시로 둔다(이 화면에는 실제 티켓 토큰이 오지 않는다).
+  function renderPreview(draft: CampaignDraft, templateId: string, people: Participant[]) {
+    if (state.kind !== "ready") return null;
+    const needsTemplate = draft.channel === "ALIMTALK" && !approvedAlimtalkTemplates.some((template) => template.id === templateId);
+    const at = people.length ? Math.min(previewIndex, people.length - 1) : 0;
+    const person = people[at];
+    return (
+      <aside className={styles.previewPane} aria-labelledby="message-preview-heading">
+        <div className={styles.previewHead}>
+          <h3 id="message-preview-heading">수신자 미리보기</h3>
+          {people.length > 0 ? (
+            <div className={styles.previewPager} role="group" aria-label="수신자 넘기기">
+              <button type="button" id="message-preview-prev" aria-label="이전 수신자" disabled={at <= 0} onClick={() => setPreviewIndex(at - 1)}>‹</button>
+              <span id="message-preview-position" role="status">{at + 1}/{people.length}</span>
+              <button type="button" id="message-preview-next" aria-label="다음 수신자" disabled={at >= people.length - 1} onClick={() => setPreviewIndex(at + 1)}>›</button>
             </div>
-            )} templates={(
-            <ConsoleSection
-              headingId="templates-heading"
-              title="메시지 템플릿"
-              className={`${styles.templateSection} ${styles.bareHead}`}
-            >
-              {templateNotice ? <ConsoleFeedback kind="success">{templateNotice}</ConsoleFeedback> : null}
-              {templateError && !pendingTemplate ? <ConsoleFeedback kind="error">{templateError}</ConsoleFeedback> : null}
-              {pendingTemplate ? <section className={styles.sendRecovery} aria-labelledby="template-recovery-heading">
-                <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.payload.archived ? "템플릿 보관 확인 필요" : "템플릿 복원 확인 필요"}</h2>
-                <p>변경이 이미 반영됐을 수 있습니다. 서버 처리 확인은 변경 요청을 다시 보내지 않습니다.</p>
-                {templateError ? <p role="alert">{templateError}</p> : null}
-                <div className={styles.sendRecoveryActions}>
-                  <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingTemplate || abandonTemplateConfirm} onClick={() => void checkTemplateSave()}>{checkingTemplate ? "확인 중…" : "서버 처리 확인"}</ProductButton>
-                  <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingTemplate || abandonTemplateConfirm || messagesLocked} onClick={() => void executeTemplateSave(pendingTemplate, true)}>같은 요청 다시 시도</ProductButton>
-                  <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingTemplate || abandonTemplateConfirm} onClick={() => setAbandonTemplateConfirm(true)}>확인 전 그만두기</ProductButton>
-                </div>
-                {abandonTemplateConfirm ? <ConsoleConfirm summary="이미 반영된 변경은 취소되지 않습니다. 확인을 그만두고 목록을 확인할까요?" confirmLabel="확인 그만두기" onConfirm={() => {
-                  const attempt = pendingTemplateRef.current;
-                  if (!attempt) return;
-                  abandonOperatorAttempt(attempt.id); forgetOperatorReceipt(attempt.id);
-                  templateSaveRef.current = null; pendingTemplateRef.current = null; setPendingTemplate(null);
-                  setAbandonTemplateConfirm(false); setTemplateError("이전 변경이 반영됐을 수 있습니다. 목록을 확인한 뒤 다시 진행하세요.");
-                  setRefreshingOtherTemplate(true);
-                  void refresh(true).finally(() => { if (activeMessageEventRef.current === attempt.eventId) setRefreshingOtherTemplate(false); });
-                }} onCancel={() => setAbandonTemplateConfirm(false)} /> : null}
-              </section> : otherTemplateReceipt ? <ConsoleFeedback kind="warning">이전 템플릿 변경 결과를 화면 위의 ‘처리 결과 확인’에서 먼저 확인하세요.</ConsoleFeedback> : null}
-              {refreshingOtherTemplate ? <ConsoleFeedback kind="info">최신 템플릿 목록을 불러오고 있습니다.</ConsoleFeedback> : null}
-              <div className={styles.templateManager} id="template-details" data-empty={state.templates.length === 0 ? true : undefined}>
-                <div className={styles.templateLibraryTools}>
-                  <label><span className="sr-only">템플릿 이름·내용 검색</span><input id="template-search" type="search" maxLength={120} placeholder="이름·내용으로 템플릿 찾기" value={templateQuery} onChange={event => setTemplateQuery(event.target.value)} /></label>
-                  <label><span className="sr-only">템플릿 상태</span><select id="template-scope" value={templateScope} onChange={event => setTemplateScope(event.target.value)}>
-                    <option value="ACTIVE">사용 중 ({activeTemplates.length})</option><option value="ARCHIVED">보관됨 ({state.templates.length - activeTemplates.length})</option><option value="ALL">전체 ({state.templates.length})</option>
-                  </select></label>
-                  <span role="status" aria-live="polite">{visibleTemplates.length}개</span>
-                </div>
-                {templateArchiveConfirm ? <div className={styles.templateArchiveReview}>
-                  <ConsoleConfirm summary={confirmLines(`〈${templateArchiveConfirm.name}〉 템플릿을 보관할까요?\n\n새 메시지의 선택 목록에서 숨깁니다. 기존 발송 기록과 등록된 예약은 바뀌지 않으며 보관 목록에서 복원할 수 있습니다. 작성 중인 내용은 이 화면에 유지합니다.`)} confirmLabel="템플릿 보관" busy={busyAction !== null || templateRecoveryLocked || messagesLocked} onConfirm={() => { void changeTemplateArchive(templateArchiveConfirm, true); }} onCancel={() => setTemplateArchiveConfirm(null)} />
-                </div> : null}
-                <div className={styles.templateListPanel}>
-                  {visibleTemplates.length ? <ul className={styles.templateList} tabIndex={0} aria-label="메시지 템플릿 목록">
-                    {visibleTemplates.map(template => <li key={template.id} className={styles.templateRow} data-template-id={template.id}>
-                      <div className={styles.templateSummary}>
-                        <strong>{template.name}</strong><span>{familyLabel(template.channel)}</span>
-                        {template.description ? <small>{template.description}</small> : null}
-                        {template.archived ? <small>보관됨</small> : null}
-                        {template.channel === "ALIMTALK" ? <small>승인 ID {template.solapiTemplateId ? "등록됨" : "미등록"}</small> : null}
-                      </div>
-                      <div className={styles.templateActions}>
-                        {!template.archived ? <ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={() => useTemplate(template)}>사용</ProductButton> : null}
-                        <ProductButton type="button" variant="secondary" disabled={template.archived || templateRecoveryLocked || busyAction !== null} onClick={() => requestTemplateEdit(template)} icon={<PencilIcon />}>{messagesLocked ? "내용 보기" : "편집"}</ProductButton>
-                        <ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={() => { if (template.archived) void changeTemplateArchive(template, false); else { setTemplateEditConfirm(null); setTemplateResetConfirm(false); setTemplateArchiveConfirm({ ...template }); } }}>{template.archived ? "복원" : "보관"}</ProductButton>
-                      </div>
-                    </li>)}
-                  </ul> : <div className={styles.templateLibraryEmpty}>
-                    <p className={styles.help}>{state.templates.length === 0 ? "자주 쓰는 안내를 저장해 두면 다음 발송에 다시 사용할 수 있습니다." : templateScope === "ARCHIVED" && !templateSearch ? "보관된 템플릿이 없습니다. 사용하지 않는 문구를 보관하면 여기에 표시됩니다." : "조건에 맞는 템플릿이 없습니다."}</p>
-                    {state.templates.length > 0 ? <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={() => { setTemplateQuery(""); setTemplateScope("ACTIVE"); }}>검색·필터 초기화</ProductButton> : null}
-                  </div>}
-                </div>
+          ) : null}
+        </div>
+        <div className={styles.phone} data-channel={draft.channel}>
+          <div className={styles.phoneBar} aria-hidden="true"><span>{draft.scheduled ? "예약" : "지금"}</span><span>●●● ▮</span></div>
+          {draft.channel === "ALIMTALK" ? <div className={styles.kakaoExampleHeader}>{needsTemplate ? "카카오 알림톡" : "카카오 알림톡 도착 예시"}</div> : <div className={styles.phoneWho}>{state.integrations.connected && state.integrations.sender ? <b>{state.integrations.sender}</b> : null}<span>문자 메시지</span></div>}
+          <div className={styles.thread}>
+            <small>{draft.scheduled ? formatWhenShort(draft.scheduled) || "예약" : "받는 즉시"}</small>
+            {draft.channel === "MMS" && draft.imageFileId ? <div className={styles.attachmentPreview}>
+              <img key={`${draft.imageFileId}-${imagePreviewRevision}`} hidden={imagePreviewFailed} src={`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(draft.imageFileId)}?preview=${imagePreviewRevision}`} alt={`첨부 사진: ${draft.imageName || "사진 1장"}`} onError={() => setImagePreviewFailed(true)} onLoad={() => setImagePreviewFailed(false)} />
+              {imagePreviewFailed ? <p className={styles.help}>첨부 사진 미리보기를 불러오지 못했습니다. <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={() => { setImagePreviewFailed(false); setImagePreviewRevision(value => value + 1); }}>사진 다시 보기</ProductButton></p> : null}
+            </div> : null}
+            <p className={`${styles.bubble} ${draft.channel === "ALIMTALK" ? styles.kakaoBubble : ""}`} id="message-draft-preview">
+              {needsTemplate ? <span className={styles.bubbleEmpty}>승인된 알림톡 템플릿을 고르면 받는 사람 화면 예시가 보입니다.</span>
+                : draft.body ? previewMessageParts(draft.body, state.eventName, state.eventDate, person?.name) : <span className={styles.bubbleEmpty}>내용을 쓰면 받는 사람 화면에 이렇게 보입니다.</span>}
+            </p>
+          </div>
+        </div>
+        <p className={styles.previewCaption} id="message-preview-person">{person ? `${person.name}${person.company ? ` · ${person.company}` : ""} · ${maskPhone(person.phone)}` : "수신자를 고르면 그 사람의 이름으로 보입니다."}</p>
+        <p className={styles.help}>{authoringTypeLabel(draft.channel)} · 이름은 고른 수신자의 값이고 티켓 링크·번호는 자리 표시입니다. 개인화 후 길이와 문자 유형은 발송 전에 다시 확인합니다.</p>
+      </aside>
+    );
+  }
 
-                <ValidatedForm className={uiStyles.formStack} onSubmit={saveTemplate}>
-                  {templateEditConfirm ? <ConsoleConfirm summary={`작성 중인 내용을 비우고 〈${templateEditConfirm.name}〉 템플릿을 편집할까요?`} confirmLabel="선택한 템플릿 편집" onConfirm={() => {
-                    const latest = state.templates.find(item => item.id === templateEditConfirm.id);
-                    if (!latest || latest.archived || latest.version !== templateEditConfirm.version) { setTemplateEditConfirm(null); setTemplateError("템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 선택하세요."); return; }
-                    openTemplateEditor(latest);
-                  }} onCancel={() => setTemplateEditConfirm(null)} /> : null}
-                  {templateResetConfirm ? <ConsoleConfirm summary="작성 중인 템플릿 내용을 비우고 새로 작성할까요? 저장된 템플릿은 바뀌지 않습니다." confirmLabel="내용 비우고 새로 작성" onConfirm={clearTemplateDraft} onCancel={() => setTemplateResetConfirm(false)} /> : null}
-                  {editingTemplate?.archived ? <div className={styles.templateLibraryEmpty}><p className={styles.help}>보관된 템플릿입니다. 입력은 유지하며 복원한 뒤 수정할 수 있습니다.</p><ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={requestNewTemplate}>새 템플릿 작성</ProductButton></div> : null}
-                  <fieldset className={styles.composeLock} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || editingTemplate?.archived}>
-                  <h3>{messagesLocked ? "템플릿 내용" : templateDraft.id ? "템플릿 수정" : "새 템플릿"}</h3>
-                  <div>
-                    <label htmlFor="template-name">템플릿 이름</label>
-                    <input
-                      id="template-name"
-                      maxLength={80}
-                      required
-                      value={templateDraft.name}
-                      aria-invalid={templateFieldError?.field === "name"}
-                      aria-describedby={templateFieldError?.field === "name" ? "template-name-error" : undefined}
-                      onChange={(event) => setTemplateDraft({ ...templateDraft, name: event.target.value })}
-                    />
-                    {templateFieldError?.field === "name" ? <p className={styles.fieldError} id="template-name-error" role="alert">{templateFieldError.message}</p> : null}
-                  </div>
-                  <div>
-                    <label htmlFor="template-description">설명 (선택)</label>
-                    <input
-                      id="template-description"
-                      maxLength={80}
-                      value={templateDraft.description}
-                      placeholder="예: 입장 전날 저녁에 보내는 기본 안내"
-                      aria-describedby="template-description-help"
-                      onChange={(event) => setTemplateDraft({ ...templateDraft, description: event.target.value })}
-                    />
-                    <p className={styles.help} id="template-description-help">보낼 때 템플릿 카드에 한 줄로 보입니다. 받는 사람에게는 나가지 않습니다.</p>
-                  </div>
-                  <div>
-                    <ConsoleChoiceGroup layout="compare" id="template-channel" label="보내는 방법" value={templateDraft.channel === "ALIMTALK" ? "ALIMTALK" : "SMS"}
-                      options={TEMPLATE_CHANNEL_CHOICES} invalid={templateFieldError?.field === "channel"}
-                      describedBy={templateFieldError?.field === "channel" ? "template-channel-error" : undefined}
-                      onChange={(channel) => setTemplateDraft({ ...templateDraft, channel })} />
-                    {templateFieldError?.field === "channel" ? <p className={styles.fieldError} id="template-channel-error" role="alert">{templateFieldError.message}</p> : null}
-                  </div>
-                  {templateDraft.channel === "ALIMTALK" ? (
-                    <div>
-                      <label htmlFor="template-solapi-id">공급사 승인 ID (Solapi)</label>
-                      <input
-                        id="template-solapi-id"
-                        maxLength={120}
-                        required
-                        value={templateDraft.solapiTemplateId}
-                        aria-invalid={templateFieldError?.field === "solapiTemplateId"}
-                        aria-describedby={templateFieldError?.field === "solapiTemplateId" ? "template-solapi-id-error" : undefined}
-                        onChange={(event) => setTemplateDraft({ ...templateDraft, solapiTemplateId: event.target.value })}
-                      />
-                      {templateFieldError?.field === "solapiTemplateId" ? <p className={styles.fieldError} id="template-solapi-id-error" role="alert">{templateFieldError.message}</p> : null}
-                    </div>
-                  ) : null}
-                  <div>
-                    <label htmlFor="template-body">메시지 내용</label>
-                    <textarea data-resize-none="true"
-                      id="template-body"
-                      maxLength={2000}
-                      required
-                      rows={3}
-                      value={templateDraft.body}
-                      aria-invalid={templateFieldError?.field === "body"}
-                      aria-describedby={templateFieldError?.field === "body" ? "template-body-error template-variables" : "template-variables"}
-                      onChange={(event) => setTemplateDraft({ ...templateDraft, body: event.target.value })}
-                    />
-                    <div className={styles.varChips} role="group" aria-label="변수 넣기">
-                      {TEMPLATE_VARIABLE_NAMES.map(name => <button key={name} type="button" className={styles.varChip} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || Boolean(editingTemplate?.archived)} onClick={() => insertTemplateVariable(name)}>{`{{${name}}}`}</button>)}
-                    </div>
-                    <p className={styles.help} id="template-variables">위 변수를 누르면 커서 위치에 들어갑니다. 받는 사람마다 이름·행사 정보로 바뀝니다. 럭키번호는 추첨·투표에서 먼저 발급하세요.</p>
-                    {templateDraft.channel === "ALIMTALK" ? <p className={styles.help}>공급사(Solapi)에서 승인받은 ID와 문구를 확인해 등록하세요. 승인 문구의 {"#{이름}"} 같은 변수는 위의 {"{{이름}}"} 형식으로 입력하며, 변수명은 제공된 개인화 정보와 같아야 합니다.</p> : null}
-                    {templateFieldError?.field === "body" ? <p className={styles.fieldError} id="template-body-error" role="alert">{templateFieldError.message}</p> : null}
-                  </div>
-                  {templateFieldError && !FIELD_LABELS[templateFieldError.field] ? <p className={styles.fieldError} role="alert">{templateFieldError.message}</p> : null}
-                  <ConsoleFormActions>
-                    <ProductButton variant="primary" type="submit" disabled={busyAction !== null || messagesLocked} title={messagesLocked ? messagesLockReason : undefined}>
-                      {busyAction === "template" ? "저장 중…" : templateDraft.id ? "템플릿 저장" : "템플릿 추가"}
-                    </ProductButton>
-                    {templateDraft.id ? (
-                      <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={requestNewTemplate} icon={<PlusIcon />}>새로 작성</ProductButton>
-                    ) : null}
-                  </ConsoleFormActions>
-                  </fieldset>
-                </ValidatedForm>
-              </div>
-            </ConsoleSection>
-            )} autoNotify={(
-              <AutoNotifyPanel
-                eventId={eventId}
-                rules={state.autoNotify}
-                canWrite={state.canWriteMessages && !messagesLocked && busyAction === null}
-                active={state.integrations.connected && state.messageSchedule?.autoConfigured === true}
-                serverNote={`${state.integrations.connected ? "" : "발송 연결이 없어 지금은 보내지 않습니다. "}${scheduleStatusWithTime(state.messageSchedule)} 켜 두면 보내기 전에 연락처·문자 글자·티켓 링크를 확인한 뒤 보냅니다.`}
-                preview={(body) => previewMessageParts(body, state.eventName, state.eventDate)}
-                scheduledReminders={scheduledManualReminders}
-                onSaved={() => void refresh(true)}
-              />
-            )} history={(
+  // 「발송 내역」 and 「예약 발송」 are two panels over one list of records. Only the shown panel fills itself, so no row id exists twice.
+  const renderHistory = (view: "history" | "scheduled") => (
           <ConsoleSection
-            headingId="history-heading"
-            title="발송 기록"
+            headingId={view === "history" ? "history-heading" : "scheduled-heading"}
+            title={view === "history" ? "발송 내역" : "예약 발송"}
             className={`${styles.historySection} ${styles.bareHead}`}
           >
+            {view === historyView ? (<>
             {archived && campaignNotice ? <p className={styles.help} role="status">{campaignNotice.message}</p> : null}
-            {state.campaigns.length === 0 && !attentionOnly ? (
+            {view === "history" && state.campaigns.length === 0 && !attentionOnly ? (
               <div className={styles.firstMessage}>
                 <strong>아직 발송 기록이 없습니다</strong>
                 <p>{messagesLocked ? "등록된 발송 기록은 이곳에서 확인합니다." : "메시지를 작성하고 수신자를 선택하면 발송 전에 내용을 확인할 수 있습니다."}</p>
               </div>
             ) : (<>
-            <CountTabs
+            {view === "history" ? <CountTabs
               className={styles.historyTabs}
               ariaLabel="발송 빠른 필터"
-              value={attentionOnly ? "attention" : historyStatus === "ALL" ? "all" : historyStatus === "SCHEDULED" ? "scheduled" : null}
+              value={attentionOnly ? "attention" : historyStatus === "ALL" ? "all" : null}
               onChange={(key) => {
                 if (key === "all") {
                   setAttentionOnly(false);
                   setHistoryStatus("ALL"); setHistoryQuery(""); setHistoryLimit(10);
-                } else if (key === "scheduled") {
-                  setAttentionOnly(false);
-                  setHistoryStatus((current) => !attentionOnly && current === "SCHEDULED" ? "ALL" : "SCHEDULED");
-                  setHistoryQuery(""); setHistoryLimit(10); setHistoryOpen(true);
                 } else {
                   setAttentionOnly((current) => !current);
                   setHistoryStatus("ALL"); setHistoryQuery(""); setHistoryLimit(10); setHistoryOpen(true);
@@ -4221,33 +3460,32 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
               }}
               items={[
                 { key: "all", label: "전체", count: state.campaigns.length, srLabel: `전체 발송 ${state.campaigns.length}건` },
-                { key: "scheduled", label: "예약", count: scheduledCount, srLabel: `예약된 발송 ${scheduledCount}건` },
                 { key: "attention", label: "확인 필요", count: attentionCampaigns.length, tone: "wait", srLabel: `확인 필요한 발송 ${attentionCampaigns.length}건` },
               ]}
-            />
+            /> : null}
             <div className={styles.historyFilters}>
               <label><span className="sr-only">발송 제목 검색</span><input id="message-history-search" type="search" placeholder="발송 제목 검색" value={historyQuery} onChange={(event) => { setHistoryQuery(event.target.value); setHistoryLimit(10); }} /></label>
-              <label><span className="sr-only">발송 상태</span><select id="message-history-status" value={historyStatus} onChange={(event) => { setHistoryStatus(event.target.value); setHistoryLimit(10); }}>
+              {view === "history" ? <label><span className="sr-only">발송 상태</span><select id="message-history-status" value={historyStatus} onChange={(event) => { setHistoryStatus(event.target.value); setHistoryLimit(10); }}>
                 <option value="ALL">모든 상태</option>
                 {["SCHEDULED", "NEEDS_CONNECTION", "SENDING", "ACCEPTED", "PARTIAL", "FAILED", "SENT", "SIMULATED", "CANCELLED"].map((status) => <option key={status} value={status}>{messageStatusLabel(status)}</option>)}
-              </select></label>
-              <span role="status">{historyQuery || historyStatus !== "ALL" ? `검색 결과 ${visibleCampaigns.length}건 · 전체 ${historyScope.length}건` : `총 ${historyScope.length}건`}</span>
+              </select></label> : null}
+              <span role="status">{historyQuery || (view === "history" && historyStatus !== "ALL") ? `검색 결과 ${visibleCampaigns.length}건 · 전체 ${historyScope.length}건` : view === "scheduled" ? `예약 ${historyScope.length}건` : `총 ${historyScope.length}건`}</span>
             </div>
             <details className={styles.historyDetails} open={historyOpen} onToggle={(event) => setHistoryOpen((event.target as HTMLDetailsElement).open)}>
               <summary>
                 {historyOpen ? "기록 목록 접기" : `기록 목록 펼치기 (${visibleCampaigns.length}건)`}
               </summary>
-            {!attentionOnly && manualOverdueCampaigns.length ? (
+            {(view === "scheduled" || !attentionOnly) && manualOverdueCampaigns.length ? (
               <ConsoleFeedback kind="warning" id="message-overdue-alert">
                 예약 시각이 지났지만 아직 실행하지 않은 발송이 {manualOverdueCampaigns.length}건 있습니다. 기록에서 ‘발송 실행’을 눌러야 보내집니다.{" "}
-                <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={() => { setAttentionOnly(true); setHistoryStatus("ALL"); setHistoryQuery(""); setHistoryLimit(10); }}>확인 필요한 발송 보기</ProductButton>
+                <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={() => { setAttentionOnly(true); setHistoryStatus("ALL"); setHistoryQuery(""); setHistoryLimit(10); setHistoryView("history"); requestConsoleTask("history-heading"); }}>확인 필요한 발송 보기</ProductButton>
               </ConsoleFeedback>
             ) : null}
-            {attentionOnly ? (
+            {view === "history" && attentionOnly ? (
               <div className={styles.attentionFilter}>
                 <p role="status">발송 확인이 필요한 발송만 보고 있습니다 · {visibleCampaigns.length}건{overdueCampaigns.length ? ` · 실행 시점 지난 예약 ${overdueCampaigns.length}건 포함` : ""}</p>
                 <ProductButton type="button" variant="ghost" onClick={() => { setAttentionOnly(false); setHistoryStatus("ALL"); setHistoryQuery(""); }}>
-                  전체 발송 기록 보기
+                  전체 발송 내역 보기
                 </ProductButton>
               </div>
             ) : null}
@@ -4536,16 +3774,951 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
             ) : (
               <ConsoleEmptyState
                 kind={historyQuery || historyStatus !== "ALL" || attentionOnly ? "filtered" : "empty"}
-                title={historyQuery || historyStatus !== "ALL" ? "조건에 맞는 발송이 없습니다." : attentionOnly ? "확인이 필요한 발송이 없습니다." : "아직 발송 기록이 없습니다."}
-                description={historyQuery || historyStatus !== "ALL" ? undefined : attentionOnly ? "전체 발송 기록에서 최근 상태를 확인할 수 있습니다." : "메시지 작성에서 첫 안내를 준비하세요."}
+                title={historyQuery || (view === "history" && historyStatus !== "ALL") ? "조건에 맞는 발송이 없습니다." : view === "scheduled" ? "예약된 발송이 없습니다." : attentionOnly ? "확인이 필요한 발송이 없습니다." : "아직 발송 기록이 없습니다."}
+                description={historyQuery || (view === "history" && historyStatus !== "ALL") ? undefined : view === "scheduled" ? "메시지 작성에서 날짜·시각을 정하면 예약 발송으로 등록됩니다." : attentionOnly ? "전체 발송 내역에서 최근 상태를 확인할 수 있습니다." : "메시지 작성에서 첫 안내를 준비하세요."}
               />
             )}
-            {historyQuery || historyStatus !== "ALL" ? <ProductButton type="button" variant="ghost" onClick={() => { setHistoryQuery(""); setHistoryStatus("ALL"); setHistoryLimit(10); }}>기록 검색·필터 초기화</ProductButton> : null}
+            {historyQuery || (view === "history" && historyStatus !== "ALL") ? <ProductButton type="button" variant="ghost" onClick={() => { setHistoryQuery(""); setHistoryStatus("ALL"); setHistoryLimit(10); }}>기록 검색·필터 초기화</ProductButton> : null}
             </details>
             <p className={`${styles.help} ${styles.historyFootnote}`}>발송 기록에는 참가자 티켓 링크가 표시되지 않습니다.</p>
             </>)}
+            </>) : null}
           </ConsoleSection>
-          )} />
+  );
+
+  function revealComposer() {
+    if (messagesLocked && !composeDirty && !uncertainCreate) return;
+    if (messagesLocked) {
+      setShowSelectedOnly(true); setComposeStep(1);
+      window.requestAnimationFrame(() => {
+        const heading = document.getElementById("campaign-heading");
+        heading?.setAttribute("tabindex", "-1"); heading?.focus({ preventScroll: true });
+      });
+    }
+    setHistoryOpen(false);
+    if (composerOpen) {
+      document.getElementById("campaign-heading")?.scrollIntoView({ block: "start" });
+      document.getElementById("campaign-step-heading")?.focus({ preventScroll: true });
+      return;
+    }
+    focusComposerOnOpenRef.current = true;
+    setComposerOpen(true);
+  }
+
+  return (
+    <ConsolePage
+      pageId="messages"
+      className={styles.workbenchPage}
+      titleSwitch={state.canManage ? workTabs : undefined}
+      headerActions={state.canManage ? (
+        <>
+          <ConsoleRefreshButton label="상태 새로고침" disabled={busyAction !== null || refreshingOtherTemplate} onRefresh={() => refresh(true)} />
+          <ProductButton id="message-compose-open" type="button" variant={composerOpen || messagesLocked ? "secondary" : "primary"} disabled={messagesLocked && !composeDirty && !uncertainCreate} title={messagesLocked ? messagesLockReason : undefined} aria-expanded={composerOpen} aria-controls="message-composer" onClick={revealComposer}>
+            {messagesLocked && composeDirty ? "작성 내용 보기" : composerOpen ? "작성 중" : composeDirty ? "작성 이어가기" : "메시지 작성"}
+          </ProductButton>
+        </>
+      ) : undefined}
+      closeSnapshot={state.closeSnapshot}
+      closeNoticeStatus={closeNoticeStatus}
+      closeArchiveOpen={archiveConfirm}
+      closeArchiveControl={state.canManage && state.canArchive && state.stage === "ENDED" && state.closeSnapshot.archiveAvailable && !state.closeSnapshot.registrationOpen && state.closeSnapshot.openModules.length === 0 ? (
+        <div className={styles.closeArchive}>
+          {archiveConfirm ? <StageTransitionConfirmation label="보관" busy={busyAction === "archive"} disabled={busyAction !== null} cancelDisabled={busyAction !== null} retry={archiveUnresolved}
+            onConfirm={() => void archiveFromCloseFlow()}
+            onCancel={() => {
+              if (inFlightRef.current || archiveUnresolved && !confirmLeaveForArchive()) return;
+              setArchiveConfirm(false);
+              requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("[data-close-inline-archive]")?.focus());
+            }}>
+            <p>보관 후에는 메시지를 포함한 모든 쓰기가 잠깁니다. 작성 중이거나 예약·연결 대기인 안내도 더 실행할 수 없으므로 대상·내용·발송 결과를 먼저 확인하세요.</p>
+          </StageTransitionConfirmation> : <ProductButton type="button" variant="secondary" data-close-inline-archive data-close-linear-next
+            disabled={busyAction !== null}
+            onClick={() => {
+              if (inFlightRef.current || !confirmLeaveForArchive()) return;
+              setArchiveError(null);
+              setArchiveConfirm(true);
+            }}>다음: 보관</ProductButton>}
+        </div>
+      ) : undefined}
+      eventId={eventId}
+      eventName={state.eventName}
+      feedback={(
+        <>
+          {archiveError ? <ConsoleFeedback kind="error">{archiveError}</ConsoleFeedback> : null}
+          {archiveNotice && !archived ? <ConsoleFeedback kind="success">{archiveNotice}</ConsoleFeedback> : null}
+          {archived ? (
+            <ConsoleFeedback kind={archiveNotice ? "success" : "info"}>
+              {archiveNotice ? `${archiveNotice} ` : ""}보관된 행사는 읽기 전용입니다. 발송 기록은 볼 수 있지만 새로 발송·예약·취소할 수 없습니다.
+            </ConsoleFeedback>
+          ) : null}
+          {state.canManage && !state.canWriteMessages && !archived ? (
+            <ConsoleFeedback kind="warning">
+              이 행사에 대한 메시지 쓰기 권한이 없습니다. 새로 작성·발송·취소할 수 없습니다. 발송 기록과 템플릿 내용은 확인할 수 있습니다.
+            </ConsoleFeedback>
+          ) : null}
+          {state.canManage && !state.canArchive && !archived && state.stage === "ENDED" ? (
+            <ConsoleFeedback kind="warning">
+              보관(행사 단계 변경) 권한이 없습니다. 마감 보관은 설정 쓰기 권한이 있는 운영자에게 요청하세요.
+            </ConsoleFeedback>
+          ) : null}
+          {handoffNotice ? <ConsoleFeedback kind="info" id="handoff-notice">{handoffNotice}</ConsoleFeedback> : null}
+          {campaignNotice && !archived ? <ConsoleFeedback kind={campaignNotice.kind}>{campaignNotice.message}</ConsoleFeedback> : null}
+          {campaignError && !composerOpen && !uncertainCreate ? <ConsoleFeedback kind="error">{campaignError}</ConsoleFeedback> : null}
+        </>
+      )}
+    >
+          {uncertainCreate ? (
+            <section className={styles.sendRecovery} aria-labelledby="message-recovery-heading">
+              <h2 id="message-recovery-heading" tabIndex={-1}>발송 요청 확인 필요</h2>
+              <p>이미 요청이 기록됐을 수 있습니다. 서버 확인은 메시지를 다시 보내지 않습니다. 같은 요청 재시도는 아직 처리되지 않은 경우 발송을 진행할 수 있습니다.</p>
+              {campaignError ? <p className={styles.fieldError} role="alert">{campaignError}</p> : null}
+              <div className={styles.sendRecoveryActions}>
+                <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingCreate || abandonCreateConfirm} onClick={() => void checkCampaignCreate()}>{checkingCreate ? "확인 중…" : "서버 처리 확인"}</ProductButton>
+                <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingCreate || abandonCreateConfirm || messagesLocked} onClick={() => void executeCampaignCreate(uncertainCreate)}>같은 요청 다시 시도</ProductButton>
+                <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingCreate || abandonCreateConfirm} onClick={() => setAbandonCreateConfirm(true)}>확인 전 그만두기</ProductButton>
+              </div>
+              {abandonCreateConfirm ? <ConsoleConfirm
+                summary="이전 요청이 이미 발송됐을 수 있습니다. 확인을 그만둬도 요청은 취소되지 않습니다. 발송 기록을 확인하기 전 같은 안내를 다시 보내지 마세요."
+                confirmLabel="확인 그만두기"
+                onConfirm={() => {
+                  const attempt = uncertainCreateRef.current;
+                  if (!attempt) return;
+                  abandonOperatorAttempt(attempt.id);
+                  forgetOperatorReceipt(attempt.id);
+                  campaignCreateRef.current = null;
+                  uncertainCreateRef.current = null;
+                  setUncertainCreate(null);
+                  setAbandonCreateConfirm(false);
+                  setCampaignError("이전 요청이 발송됐을 수 있습니다. 발송 기록을 확인한 뒤 다시 진행하세요.");
+                }}
+                onCancel={() => setAbandonCreateConfirm(false)}
+              /> : null}
+            </section>
+          ) : otherCreateReceipt ? (
+            <ConsoleFeedback kind="warning">이전에 요청한 발송의 처리 결과를 먼저 확인하세요. 화면 위의 처리 결과 확인에서 서버에 다시 보내지 않고 조회할 수 있습니다.</ConsoleFeedback>
+          ) : null}
+          {otherHistoryReceipt ? <ConsoleFeedback kind="warning">이전 발송 기록 작업의 처리 결과를 먼저 확인하세요. 화면 위의 처리 결과 확인에서 서버에 다시 보내지 않고 조회할 수 있습니다.</ConsoleFeedback> : null}
+
+      {uncertainMmsUpload ? <section className={styles.sendRecovery} aria-labelledby="mms-upload-recovery-heading">
+        <h2 id="mms-upload-recovery-heading" tabIndex={-1}>MMS 사진 확인 필요</h2>
+        <p>사진이 이미 올라갔을 수 있습니다. 같은 사진 요청을 다시 시도해 확인하세요. 이 동작은 메시지를 발송하지 않습니다. 선택한 사진은 이 화면에만 유지됩니다.</p>
+        {mmsUploadError ? <p className={styles.fieldError} role="alert">{mmsUploadError}</p> : null}
+        <div className={styles.sendRecoveryActions}>
+          <ProductButton type="button" variant="secondary" disabled={uploadingImage || busyAction !== null || messagesLocked || abandonMmsUploadConfirm} onClick={() => { const attempt = mmsUploadRef.current; if (attempt) void uploadMmsImage(attempt.file); }}>같은 사진 요청 다시 시도</ProductButton>
+          <ProductButton type="button" variant="secondary" disabled={uploadingImage || busyAction !== null || abandonMmsUploadConfirm} onClick={() => setAbandonMmsUploadConfirm(true)}>확인 전 그만두기</ProductButton>
+        </div>
+        {abandonMmsUploadConfirm ? <ConsoleConfirm
+          summary="확인을 그만둬도 이미 업로드된 사진이 서버에 남을 수 있습니다. 발송할 사진을 다시 선택해야 합니다. 그만둘까요?"
+          confirmLabel="확인 그만두기"
+          onConfirm={() => {
+            mmsUploadRef.current = null;
+            setUncertainMmsUpload(false);
+            setMmsUploadError(null);
+            setAbandonMmsUploadConfirm(false);
+            setCampaignDraft((current) => ({ ...current, imageFileId: "", imageName: "" }));
+            setCampaignFieldError({ field: "imageFileId", message: "발송할 사진을 다시 선택하세요." });
+          }}
+          onCancel={() => setAbandonMmsUploadConfirm(false)}
+        /> : null}
+      </section> : null}
+      {!state.canManage ? (
+        <ConsoleFeedback kind="error">메시지 발송을 관리할 운영 권한이 없습니다.</ConsoleFeedback>
+      ) : (
+        <>
+          <div className={`${styles.connectionBar} ${state.integrations.connected ? styles.connectionOk : newOrgSimOnly ? styles.connectionSim : styles.connectionOff}`} role="status">
+            <StatusPill tone={state.integrations.connected ? "ok" : "wait"}>{state.integrations.connected ? "발송 연결됨" : "미연동"}</StatusPill>
+            <p>
+              현재 조직 발송 연결:{" "}
+              {state.integrations.connected
+                ? `발신 ${state.integrations.sender || "설정됨"}. 문자는 실제로 발송됩니다.`
+                : newOrgSimOnly
+                  ? "새 조직에는 발송 수단이 없으므로 모의 기록만 남습니다. 실제로 전달되지 않습니다."
+                  : "발송 연결이 없거나 확인할 수 없어 즉시 실제 발송은 할 수 없고, 모의 발송 기록과 예약 등록만 할 수 있습니다."}
+            </p>
+            {scheduleNoteApplies && !scheduleNoteForced
+              ? <ProductButton type="button" variant="ghost" className={styles.connectionMore} aria-expanded={scheduleNoteOpen} aria-controls="connection-schedule-note" onClick={() => setScheduleNoteOpen((open) => !open)}>예약 실행 안내</ProductButton>
+              : null}
+            {state.integrations.connected ? null : <ProductLink className={styles.inkLink} variant="ghost" href="/help">도움말 보기</ProductLink>}
+            {scheduleNoteApplies
+              ? <p id="connection-schedule-note" className={styles.connectionNote} hidden={!scheduleNoteOpen && !scheduleNoteForced}>
+                {scheduleServerStatus(state.messageSchedule)} 예약 메시지는 직접 ‘발송 실행’을 눌러야 나갑니다.
+                {scheduleCheckedAt(state.messageSchedule) ? <span className={styles.connectionChecked}>{scheduleCheckedAt(state.messageSchedule)}</span> : null}
+              </p>
+              : null}
+          </div>
+
+          <MessageWorkbench composerOpen={composerOpen} composer={(
+          <div id="message-composer" hidden={!composerOpen}>
+          <ConsoleSection
+            headingId="campaign-heading"
+              title={messagesLocked ? "작성 내용 확인" : "메시지 작성"}
+              surface="plain"
+              className={styles.composeSection}
+              action={<div className={styles.composeReturn}><ProductButton id="message-compose-close" type="button" variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={() => {
+                focusHistoryOnCloseRef.current = true;
+                setComposerOpen(false);
+                setHistoryOpen(true);
+                requestConsoleTask("history-heading");
+                window.history.replaceState(window.history.state, "", "#history-heading");
+              }}>발송 내역 보기</ProductButton></div>}
+            >
+              <ValidatedForm className={uiStyles.formStack} onSubmit={requestCampaignCreate}>
+                {/* Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): three steps inside the page. Each step is one screen of the same form;
+                    the draft, the selection and the photo live in the workspace state, so moving between steps loses nothing. */}
+                <ol className={styles.stepBar} aria-label="메시지 작성 단계">
+                  {([[1, "수신자 선택"], [2, "내용 작성"], [3, "발송 검토"]] as const).map(([step, label]) => {
+                    const reachable = step === 1 || (step === 2 && selectedCount > 0) || (step === 3 && sendPending !== null);
+                    return (
+                      <li key={step}>
+                        <button type="button" id={`campaign-step-${step}`} className={styles.stepTab}
+                          data-state={composeStep === step ? "current" : step < composeStep ? "done" : "todo"}
+                          aria-current={composeStep === step ? "step" : undefined}
+                          disabled={!reachable || busyAction !== null || compositionPending}
+                          title={!reachable ? (step === 3 && selectedCount > 0 ? "발송 검토를 먼저 눌러 주세요." : "수신자를 먼저 고르세요.") : undefined}
+                          onClick={() => goComposeStep(step)}>
+                          <i aria-hidden="true">{step < composeStep ? <CheckIcon /> : step}</i>
+                          <span>{label}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+                {composeNotice ? <p className={styles.composeNotice} role="status">{composeNotice}</p> : null}
+                {reloadSummary ? (
+                  <ConsoleFeedback kind="info" id="campaign-reload-summary">{reloadSummary}</ConsoleFeedback>
+                ) : null}
+                {composeStep === 1 ? (
+                <div className={styles.stepLayout} data-step="recipients">
+                  <fieldset className={`${styles.stepMain} ${styles.composeLock}`} disabled={messagesLocked || compositionPending}>
+                    <legend className="sr-only">발송 내용과 수신자</legend>
+                    <a
+                      className="skip-link"
+                      href="#campaign-step-next"
+                      data-skip-to="campaign-step-next"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        document.getElementById("campaign-step-next")?.focus();
+                      }}
+                    >
+                      다음 단계로 건너뛰기
+                    </a>
+                    <h3 className={styles.stepTitle} id="campaign-step-heading" tabIndex={-1}>누구에게 보낼까요?</h3>
+                    {recipientReviewNode}
+                    <div className={styles.purposeLoader}>
+                      <p className={styles.purposeLabel} id="recipient-preset-label">빠른 선택</p>
+                      <div className={styles.audiencePresets} role="group" aria-labelledby="recipient-preset-label">
+                        {audiencePresets.map(preset => <button key={preset.key} type="button" id={`recipient-preset-${preset.key}`} className={styles.audienceCard} aria-pressed={preset.active} disabled={preset.count === 0 || messagesLocked} title={audienceCardText[preset.key].note || undefined} onClick={() => selectAudience(preset.key, preset.label)}>
+                          <span className={styles.audienceTile} aria-hidden="true">{preset.key === "approved" ? <CheckIcon /> : preset.key === "pending" ? <BangIcon /> : <ClockIcon />}</span>
+                          <span className={styles.audienceText}><strong>{preset.label}</strong>{audienceCardText[preset.key].hint ? <small>{audienceCardText[preset.key].hint}</small> : null}</span>
+                          {preset.count === 0 ? <em className={styles.audienceZero}>0명</em> : <b>{preset.count}</b>}
+                        </button>)}
+                      </div>
+                    </div>
+                    <fieldset id="campaign-recipients" className={styles.recipientPick} aria-describedby={campaignFieldError?.field === "ids" ? "campaign-recipients-error" : "recipient-summary"}>
+                      <legend className="sr-only">받는 사람 고르기</legend>
+                          <p className={styles.help} role="status">
+                            {recipientSearch || showSelectedOnly || recipientStatus !== "ALL" || recipientGroup
+                              ? `표시 ${visibleRecipients.length}명`
+                              : `발송 가능 ${activeParticipants.length}명`} · 상태·그룹·이름으로 한 명씩 고릅니다.
+                          </p>
+                          <div className={styles.recipientFilters}>
+                            <div>
+                              <label htmlFor="recipient-status-filter">수신자 상태</label>
+                              <select
+                                id="recipient-status-filter"
+                                value={recipientStatus}
+                                disabled={messagesLocked || compositionPending}
+                                onChange={(event) => setRecipientStatus(event.target.value)}
+                              >
+                                {RECIPIENT_STATUS_OPTIONS.map((option) => (
+                                  <option value={option.value} key={option.value}>{option.label}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label htmlFor="recipient-group-filter">수신자 그룹</label>
+                              <select id="recipient-group-filter" value={recipientGroup} disabled={messagesLocked || compositionPending} onChange={event => setRecipientGroup(event.target.value)}>
+                                <option value="">전체 그룹</option>
+                                {recipientGroups.map(group => <option key={group} value={group}>{group}</option>)}
+                              </select>
+                            </div>
+                            <div className={styles.recipientSearch}>
+                              <label htmlFor="recipient-search">
+                                <span className="sr-only">수신자 이름·소속·연락처 검색</span>
+                              </label>
+                              <input
+                                id="recipient-search"
+                                type="search"
+                                disabled={messagesLocked || compositionPending}
+                                placeholder="수신자 이름·소속·연락처 검색"
+                                value={recipientQuery}
+                                onChange={(event) => setRecipientQuery(event.target.value)}
+                                onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
+                              />
+                            </div>
+                          </div>
+                          <div className={styles.recipientTools}>
+                            {showSelectedOnly || charsetCandidatesOnly ? <span className={styles.help}>{showSelectedOnly ? "선택 대상만 보는 중입니다." : "이름 확인이 필요한 참가자만 보는 중입니다."}</span> : <label className={styles.selectAllOption}>
+                              <input
+                                type="checkbox"
+                                checked={allVisibleSelected}
+                                disabled={visibleRecipients.length === 0 || messagesLocked || compositionPending}
+                                ref={(node) => { if (node) node.indeterminate = someVisibleSelected; }}
+                                onChange={(event) => setAllRecipients(event.target.checked, visibleRecipients)}
+                              />
+                              필터 결과 {visibleRecipients.length}명 모두 선택
+                            </label>}
+                            <ProductButton type="button" className={styles.textButton} variant="ghost" id="recipient-clear-all" disabled={messagesLocked || compositionPending} onClick={clearAllRecipients} icon={<XIcon />}>전체 선택 해제</ProductButton>
+                          </div>
+                          <label className={styles.selectedOnlyOption}>
+                            <input
+                              id="recipient-selected-only"
+                              type="checkbox"
+                              disabled={messagesLocked || compositionPending}
+                              checked={showSelectedOnly}
+                              aria-describedby={showSelectedOnly ? "recipient-selected-help" : undefined}
+                              onChange={(event) => { setShowSelectedOnly(event.target.checked); if (event.target.checked) setCharsetCandidatesOnly(false); }}
+                            />
+                            선택 대상만 보기
+                          </label>
+                          {showSelectedOnly ? <p className={styles.help} id="recipient-selected-help">상태·그룹·검색 조건에 관계없이 선택한 {selectedCount}명 전체를 표시합니다. 조건으로 찾으려면 선택 대상만 보기를 끄세요.</p> : null}
+                          {charsetCandidatesOnly ? <p className={styles.help} role="status">현재 선택한 참가자 중 이름에 확인이 필요한 {charsetCandidateIds.size}명을 표시합니다. <ProductButton id="recipient-charset-reset" type="button" className={styles.textButton} variant="ghost" disabled={messagesLocked || compositionPending} onClick={() => setCharsetCandidatesOnly(false)}>전체 명단으로</ProductButton></p> : null}
+                          {visibleRecipients.length ? (
+                            <ul className={styles.recipientList} aria-label="참가자 선택" tabIndex={messagesLocked || compositionPending ? 0 : undefined} data-locked={messagesLocked || compositionPending ? "true" : undefined}>
+                              {visibleRecipients.map((person) => (
+                                <li key={person.id}>
+                                  <label className={styles.recipientRow}>
+                                    <input
+                                      type="checkbox"
+                                      disabled={messagesLocked || compositionPending}
+                                      checked={selectedSet.has(person.id)}
+                                      onChange={() => toggleRecipient(person.id)}
+                                    />
+                                    <span className={styles.recipientName}>{person.name}</span><ConsoleAvatar className={styles.recipientAvatar} name={person.name} tone={person.status === "APPROVED" ? "ok" : person.status === "PENDING" ? "wait" : person.status === "WAITLIST" ? "info" : "neutral"} />
+                                    <span className={styles.recipientMeta} data-recipient-meta>
+                                      {person.company ? `${person.company} · ` : ""}{person.group} · {maskPhone(person.phone)} · {participantStatusLabel(person.status)}
+                                    </span>
+                                  </label>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : showSelectedOnly ? (
+                            <ConsoleEmptyState kind="filtered" title="선택한 대상이 없습니다." />
+                          ) : activeParticipants.length ? (
+                            <ConsoleEmptyState kind="filtered" title="조건에 맞는 수신자가 없습니다." />
+                          ) : (
+                            <ConsoleEmptyState title="등록된 참가자가 없습니다." />
+                          )}
+                    </fieldset>
+                  </fieldset>
+                  <aside className={styles.stepAside} aria-label="선택 요약">
+                    <div className={styles.selectionBar} id="recipient-summary" role="status" data-empty={selectedCount === 0 ? "true" : undefined}>
+                      <span className={styles.asideLabel}>선택된 수신자</span>
+                      <strong className={styles.selectionCount}>선택 {selectedCount}명</strong>
+                      <span className={styles.selectionPills}>
+                        {selectedApproved > 0 ? <StatusPill tone="ok">확정 {selectedApproved}</StatusPill> : null}
+                        {selectedPending > 0 ? <StatusPill tone="wait">승인 대기 {selectedPending}</StatusPill> : null}
+                        {selectedWaitlist > 0 ? <StatusPill tone="info">대기 명단 {selectedWaitlist}</StatusPill> : null}
+                        {selectedMissing > 0 ? <StatusPill tone="neutral">목록 제외 {selectedMissing}</StatusPill> : null}
+                      </span>
+                    </div>
+                    {outsideVisibleCount > 0 ? <p className={styles.help} id="recipient-outside-count" role="status">화면 밖 선택 {outsideVisibleCount}명 유지 중</p> : null}
+                    <p className={styles.help}>필터를 바꿔도 이미 고른 대상은 유지됩니다.</p>
+                    {pendingRiskCount > 0 ? (
+                      <p className={styles.riskWarning} id="recipient-risk-warning" role="alert">
+                        선택 대상 중 승인 대기·대기 명단이 {pendingRiskCount}명 있습니다. 발송 전에 대상을 다시 확인하세요.
+                      </p>
+                    ) : null}
+                    {conflictingRecipients > 0 ? <p className={styles.help} role="note">
+                      신청 상태와 취소 기록이 일치하지 않는 {conflictingRecipients}명은 수신 대상에서 제외했습니다. {" "}
+                      <ProductLink className={styles.inkLink} variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants?ticket=review`}>참가자 명단에서 확인</ProductLink>
+                    </p> : null}
+                    {campaignFieldError?.field === "ids" && !recipientReviewRequired ? <p className={styles.fieldError} id="campaign-recipients-error" role="alert">{campaignFieldError.message}</p> : null}
+                  </aside>
+                </div>
+                ) : composeStep === 2 ? (
+                <div className={styles.stepLayout} data-step="content">
+                  <fieldset className={`${styles.stepMain} ${styles.composeLock}`} disabled={messagesLocked || compositionPending}>
+                    <legend className="sr-only">발송 내용과 수신자</legend>
+                    <a
+                      className="skip-link"
+                      href="#campaign-body"
+                      data-skip-to="campaign-body"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        document.getElementById("campaign-body")?.focus();
+                      }}
+                    >
+                      메시지 작성으로 건너뛰기
+                    </a>
+                    <h3 className={styles.stepTitle} id="campaign-step-heading" tabIndex={-1}>어떤 내용을 보낼까요? <small>수신자 {selectedCount}명</small></h3>
+                    <fieldset id="campaign-how-panel" className={styles.stepSection}>
+                      <legend className={styles.sectionTitle}>보내는 방법</legend>
+                      <OptionCards
+                        id="campaign-channel"
+                        legend="보내는 방법"
+                        value={campaignDraft.channel === "ALIMTALK" ? "ALIMTALK" : campaignDraft.channel === "MMS" ? "MMS" : "SMS"}
+                        options={channelCards}
+                        columns={3}
+                        invalid={campaignFieldError?.field === "channel"}
+                        describedBy={campaignFieldError?.field === "channel" ? "campaign-channel-error" : undefined}
+                        onChange={(value) => chooseChannel(value === "ALIMTALK" ? "ALIMTALK" : value === "MMS" ? "MMS" : "SMS")}
+                      />
+                      {campaignFieldError?.field === "channel" ? <p className={styles.fieldError} id="campaign-channel-error" role="alert">{campaignFieldError.message}</p> : null}
+                      {campaignDraft.channel === "ALIMTALK" ? (
+                        <div className={styles.channelExtra}>
+                          <ConsoleChoiceGroup id="campaign-sms-fallback" label="알림톡 미전달 시" value={campaignDraft.smsFallback ? "on" : "off"} disabled={messagesLocked}
+                            options={[
+                              { value: "on", label: "문자로 대체", description: ALIMTALK_FALLBACK_NOTICE },
+                              { value: "off", label: "대체하지 않음", description: ALIMTALK_NO_FALLBACK_NOTICE },
+                            ]}
+                            invalid={campaignFieldError?.field === "smsFallback"}
+                            describedBy={campaignFieldError?.field === "smsFallback" ? "campaign-sms-fallback-error" : undefined}
+                            onChange={(value) => { setCampaignDraft({ ...campaignDraft, smsFallback: value === "on" }); setCampaignFieldError(current => current?.field === "smsFallback" ? null : current); }} />
+                          {campaignFieldError?.field === "smsFallback" ? <p id="campaign-sms-fallback-error" className={styles.fieldError} role="alert">{campaignFieldError.message}</p> : null}
+                        </div>
+                      ) : null}
+                      {campaignDraft.channel === "MMS" ? (
+                        <div className={styles.photo} data-message-attachment>
+                          <input
+                            id="campaign-image"
+                            className={styles.photoInput}
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            disabled={uploadingImage || messagesLocked}
+                            title={messagesLocked ? messagesLockReason : undefined}
+                            aria-invalid={campaignFieldError?.field === "imageFileId"}
+                            aria-describedby={campaignFieldError?.field === "imageFileId" ? "campaign-image-error" : "campaign-image-help"}
+                            onChange={(event) => { attachPhoto(event.target.files?.[0]); event.target.value = ""; }}
+                          />
+                          {campaignDraft.imageFileId ? (
+                            <div className={styles.photoRow}>
+                              <img className={styles.photoThumb} src={imagePreviewUrl ?? `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(campaignDraft.imageFileId)}`} alt="첨부한 사진 미리보기" />
+                              <span className={styles.photoMeta}><strong>{campaignDraft.imageName || "사진 1장"}</strong><small>사진 1장 · 사진 문자로 발송</small></span>
+                              <label className={styles.photoAction} htmlFor="campaign-image">바꾸기</label>
+                              <ProductButton type="button" variant="ghost" disabled={uploadingImage || messagesLocked || uncertainMmsUpload} onClick={removePhoto}>삭제</ProductButton>
+                            </div>
+                          ) : (
+                            <label
+                              className={styles.drop}
+                              htmlFor="campaign-image"
+                              data-over={photoDrag ? "true" : undefined}
+                              data-busy={uploadingImage ? "true" : undefined}
+                              onDragOver={(event) => { event.preventDefault(); setPhotoDrag(true); }}
+                              onDragLeave={() => setPhotoDrag(false)}
+                              onDrop={(event) => { event.preventDefault(); setPhotoDrag(false); attachPhoto(event.dataTransfer.files?.[0]); }}
+                            >
+                              <UploadIcon />
+                              <strong>{uploadingImage ? "사진을 준비해 올리는 중입니다" : "사진을 끌어다 놓거나 눌러서 선택"}</strong>
+                              <small>사진 1장 · JPG·PNG·WebP · 큰 사진은 자동으로 줄입니다</small>
+                            </label>
+                          )}
+                          <p className={styles.help} id="campaign-image-help" role="status">{uploadingImage ? "사진을 준비해 올리는 중입니다." : campaignDraft.imageFileId ? `첨부됨: ${campaignDraft.imageName || "사진 1장"} · 사진 문자로 보냅니다. 별도 요금이 발생합니다.` : "사진 문자는 별도 요금이 발생합니다."}</p>
+                          {campaignFieldError?.field === "imageFileId" ? <p className={styles.fieldError} id="campaign-image-error" role="alert">{campaignFieldError.message}</p> : null}
+                        </div>
+                      ) : null}
+                    </fieldset>
+
+                    <div className={styles.stepSection}>
+                      <h3 className={styles.sectionTitle} id="campaign-content" tabIndex={-1}>무엇을 보낼까요</h3>
+                      {loadedPurpose?.key === "reminder" && autoReminderOn ? (
+                        <ConsoleFeedback kind="warning" id="campaign-auto-reminder-overlap">자동 리마인드가 이미 켜져 있습니다. 같은 문자가 두 번 갈 수 있어요. 자동 안내에서 확인하세요.</ConsoleFeedback>
+                      ) : null}
+                      {campaignDraft.channel === "ALIMTALK" ? (
+                        <div className={styles.templateCards}>
+                          {approvedAlimtalkTemplates.length > ALIMTALK_CARD_LIMIT ? templatePickerNode : approvedAlimtalkTemplates.length ? (
+                            <OptionCards
+                              id="campaign-template-cards"
+                              legend="승인된 알림톡 템플릿"
+                              value={alimtalkNeedsTemplate ? "" : selectedTemplateId}
+                              columns={2}
+                              invalid={campaignFieldError?.field === "templateId"}
+                              describedBy={campaignFieldError?.field === "templateId" ? "campaign-template-error" : undefined}
+                              options={approvedAlimtalkTemplates.map((template): OptionCard => ({ value: template.id, label: template.name, hint: template.description || undefined, icon: <KakaoGlyph />, tone: "kakao" }))}
+                              onChange={(value) => { const template = approvedAlimtalkTemplates.find(item => item.id === value); if (template) pickAlimtalkTemplate(template); }}
+                            />
+                          ) : (
+                            <p className={styles.help} id="campaign-template-empty" role="note">승인된 알림톡 템플릿이 없습니다. <ProductButton type="button" className={styles.textButton} variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>템플릿 관리에서 등록하세요</ProductButton></p>
+                          )}
+                          {campaignFieldError?.field === "templateId" ? <p className={styles.fieldError} id="campaign-template-error" role="alert">{campaignFieldError.message}</p> : null}
+                          <div className={styles.templateHelp}>
+                            <p className={styles.help}>승인된 문구는 바꿀 수 없고, 받는 사람마다 이름 등만 바뀝니다.</p>
+                            <ProductButton type="button" className={styles.textButton} variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>템플릿 관리</ProductButton>
+                          </div>
+                        </div>
+                      ) : null}
+                      {campaignDraft.channel !== "ALIMTALK" ? (
+                      <div className={styles.purposeLoader} role="group" aria-labelledby="campaign-purpose-label">
+                    <p id="campaign-purpose-label" className={styles.purposeLabel}>템플릿으로 시작</p>
+                    <div className={styles.purposeChips}>
+                      {PURPOSE_TEMPLATES.map(purpose => <button key={purpose.key} type="button" className={styles.purposeChip} aria-pressed={loadedPurpose?.key === purpose.key && campaignDraft.body === purpose.body} disabled={messagesLocked} title={purpose.hint} onClick={() => requestPurpose(purpose)}>
+                        <strong>{purpose.label}</strong><small>{purpose.hint}</small>
+                      </button>)}
+                      <button type="button" className={styles.purposeChip} disabled={messagesLocked} onClick={() => campaignBodyRef.current?.focus()}><strong>직접 쓰기</strong></button>
+                    </div>
+                    {campaignDraft.channel !== "ALIMTALK" ? templatePickerNode : null}
+                    {pendingPurpose ? (
+                      <ConsoleDialog title="문구를 바꿀까요?" onClose={() => setPendingPurpose(null)} busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}>
+                        <div className={styles.modalConfirm}>
+                        <ConsoleConfirm
+                          summary={`〈${pendingPurpose.label}〉 문구로 바꿉니다. 받는 사람과 예약은 그대로 두며, 발송되지 않습니다.`}
+                          confirmLabel="문구 바꾸기" cancelLabel="현재 내용 유지"
+                          busy={busyAction !== null || uncertainMmsUpload || Boolean(uncertainCreate)}
+                          onConfirm={() => applyPurpose(pendingPurpose)} onCancel={() => setPendingPurpose(null)} />
+                        </div>
+                      </ConsoleDialog>
+                    ) : null}
+                  </div>
+                      ) : null}
+                    </div>
+
+                    <div className={`${styles.composeContent} ${styles.stepSection}`}>
+                      {campaignDraft.channel !== "ALIMTALK" ? <h3 className={styles.sectionTitle} id="campaign-text">내용</h3> : null}
+                      <div>
+                  <label className="sr-only" htmlFor="campaign-body">메시지 내용</label>
+                  {campaignDraft.channel !== "ALIMTALK" ? (
+                    <div className={styles.editHistory} role="group" aria-label="내용 되돌리기">
+                      <ProductButton type="button" variant="ghost" disabled={messagesLocked || bodyHistory.current.past.length === 0} aria-keyshortcuts="Control+Z Meta+Z" onClick={() => stepBody("undo")}>실행 취소</ProductButton>
+                      <ProductButton type="button" variant="ghost" disabled={messagesLocked || bodyHistory.current.future.length === 0} aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" onClick={() => stepBody("redo")}>다시 실행</ProductButton>
+                      <small>Ctrl/⌘ + Z</small>
+                    </div>
+                  ) : null}
+                  <textarea data-resize-none="true"
+                    id="campaign-body"
+                    ref={campaignBodyRef}
+                    maxLength={2000}
+                    rows={5}
+                    value={campaignDraft.body}
+                    readOnly={campaignDraft.channel === "ALIMTALK"}
+                    hidden={campaignDraft.channel === "ALIMTALK"}
+                    aria-invalid={campaignFieldError?.field === "body"}
+                    aria-describedby={campaignFieldError?.field === "body" ? "campaign-body-error campaign-variables campaign-body-length" : "campaign-variables campaign-body-length"}
+                    onChange={(event) => {
+                      setCampaignDraft({ ...campaignDraft, body: event.target.value });
+                      setCampaignFieldError(current => current?.field === "body" ? null : current);
+                    }}
+                    onKeyDown={(event) => {
+                      if (campaignDraft.channel === "ALIMTALK" || !(event.metaKey || event.ctrlKey) || event.altKey) return;
+                      const key = event.key.toLowerCase();
+                      if (key === "z" && !event.shiftKey) { event.preventDefault(); stepBody("undo"); }
+                      else if ((key === "z" && event.shiftKey) || key === "y") { event.preventDefault(); stepBody("redo"); }
+                    }}
+                  />
+                  {campaignFieldError?.field === "body" ? <p className={styles.fieldError} id="campaign-body-error" role="alert">{campaignFieldError.message}</p> : null}
+                  <p id="campaign-body-length" className={contentIssue?.field === "body" ? styles.fieldError : styles.help}>
+                    {campaignDraft.channel === "ALIMTALK" ? `원문 ${bodyMeasure.characters.toLocaleString("ko-KR")}자 · 알림톡 최대 1,000자` : `${bodyMeasure.characters.toLocaleString("ko-KR")}자 · 한글 45자(영문 90자)까지는 단문 SMS, 넘으면 장문 LMS(한글 약 1,000자까지)`}
+                    {bodyMeasure.personalized ? " · 개인화 후 길이와 문자 유형은 수신자별로 확인합니다." : campaignDraft.channel === "SMS" ? ` · 지금은 ${bodyMeasure.bytes <= 90 ? "단문 SMS" : "장문 LMS"}로 보냅니다` : ""}
+                  </p>
+                  {state.integrations.provider === "solapi" && !campaignDraft.simulate && (campaignDraft.channel !== "ALIMTALK" || campaignDraft.smsFallback) ? <p className={styles.help}>문자로 보낼 수 없는 일부 이모지·제어문자를 확인합니다. 개인화 후 내용과 예약 시점의 수신자 정보도 발송 전에 다시 확인합니다. 다른 문자까지 모두 전달된다는 보장은 아닙니다.</p> : null}
+                  {charsetIssue && !campaignFieldError ? <p className={styles.fieldError} role="status">{charsetIssue.message}</p> : null}
+                  {eventNameCharsetIssue ? <p className={styles.fieldError} role="note">현재 행사명에 문자로 보낼 수 없는 글자가 있습니다. 행사 설정에서 이름을 확인하거나 행사명 삽입을 지워 주세요. 최종 내용은 발송 전에 다시 확인합니다.</p> : null}
+                  {charsetCandidateIds.size ? <p className={styles.fieldError} role="note">현재 화면 기준으로 선택한 참가자 {charsetCandidateIds.size}명의 이름에 문자로 보낼 수 없는 글자가 있습니다. 발송 전 서버에서 다시 확인합니다. {" "}<ProductButton type="button" className={styles.textButton} variant="ghost" onClick={() => { setShowSelectedOnly(false); setCharsetCandidatesOnly(true); jumpToRecipientFilter(); window.setTimeout(() => document.getElementById("recipient-charset-reset")?.focus(), 0); }}>이름 확인이 필요한 참가자 보기</ProductButton></p> : null}
+                  {campaignDraft.channel !== "ALIMTALK" ? <div className={styles.personalizationTools} role="group" aria-label="개인화 정보 넣기">
+                    <span>개인화 정보</span>
+                    {["이름", "행사명", "행사일", "티켓링크", "럭키번호"].map(name => {
+                      const label = name === "티켓링크" ? "티켓 링크" : name === "럭키번호" ? "럭키 번호" : name;
+                      return <ProductButton key={name} type="button" variant="ghost" aria-label={`${label} 넣기`} disabled={messagesLocked} onClick={() => insertPersonalization(name)}>{label}</ProductButton>;
+                    })}
+                  </div> : null}
+                  <p className={styles.help} id="campaign-variables" hidden={campaignDraft.channel === "ALIMTALK"}>
+                    {campaignDraft.channel === "ALIMTALK" ? "선택한 템플릿 문구를 그대로 쓰고 개인화 정보만 자동으로 바뀝니다. 문구를 바꾸려면 템플릿 관리에서 승인 내용과 맞추거나 문자로 바꾸세요." : "받는 사람마다 이름 등이 자동으로 바뀝니다."}
+                    {campaignDraft.body.includes("{{럭키번호}}") ? <> 럭키 번호는 추첨·투표에서 먼저 발급해야 합니다. <ProductLink className={styles.guideAction} variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws`}>추첨·투표 열기 <ArrowRightIcon /></ProductLink></> : null}
+                  </p>
+                </div>
+                    </div>
+
+                    <fieldset id="campaign-schedule" className={styles.stepSection}>
+                      <legend className={styles.sectionTitle}>발송 시점</legend>
+                      <OptionCards
+                        id="campaign-schedule-choice"
+                        legend="보내는 시점"
+                        value={effectiveScheduleChoice}
+                        options={scheduleCards}
+                        columns={3}
+                        disabled={messagesLocked}
+                        onChange={(value) => chooseSchedule(value === "EVENT" ? (eventDateKnown ? "EVENT" : "DATE") : value === "DATE" ? "DATE" : "NOW")}
+                      />
+                      {effectiveScheduleChoice === "EVENT" ? <div className={styles.eventOffsetRow}>
+                        <div>
+                          <label htmlFor="campaign-event-offset">행사 기준</label>
+                          <select id="campaign-event-offset" value={eventOffset.days} onChange={(event) => changeEventOffset({ ...eventOffset, days: Number(event.target.value) })}>
+                            {EVENT_OFFSET_CHOICES.map(choice => <option key={choice.days} value={choice.days}>{choice.label}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="campaign-event-time">시각 (한국 시간)</label>
+                          <input id="campaign-event-time" type="time" step={60} value={eventOffset.time} onChange={(event) => { if (/^([01]\d|2[0-3]):[0-5]\d$/.test(event.target.value)) changeEventOffset({ ...eventOffset, time: event.target.value }); }} />
+                        </div>
+                        <p className={styles.eventOffsetResult} id="campaign-event-result" aria-live="polite">{campaignDraft.scheduled ? `→ ${formatScheduledInput(campaignDraft.scheduled)}` : "행사일을 확인할 수 없습니다."}</p>
+                        <p className={styles.help}>행사 날짜가 바뀌면 이 예약도 같은 기준으로 함께 옮겨집니다. 옮긴 시각이 이미 지났다면 발송하지 않고 예약을 취소합니다.</p>
+                      </div> : null}
+                      {effectiveScheduleChoice === "DATE" ? <div className={styles.dateField}>
+                        <label htmlFor="campaign-scheduled">예약 시각 (한국 시간)</label>
+                        <input
+                          id="campaign-scheduled"
+                          ref={scheduleInputRef}
+                          type="datetime-local"
+                          step={60}
+                          value={campaignDraft.scheduled}
+                          aria-invalid={campaignFieldError?.field === "scheduled"}
+                          aria-describedby={campaignFieldError?.field === "scheduled" ? "campaign-scheduled-error campaign-scheduled-help" : "campaign-scheduled-help"}
+                          onChange={(event) => {
+                            setScheduleBadInput(event.target.validity.badInput);
+                            const value = event.target.value;
+                            setCampaignDraft(current => ({ ...current, scheduled: value, scheduleMode: !value ? "MANUAL" : current.scheduled || scheduleModeTouchedRef.current ? current.scheduleMode : defaultScheduleMode() }));
+                            setCampaignFieldError((current) => current?.field === "scheduled" ? null : current);
+                          }}
+                          onInput={(event) => {
+                            if (!event.currentTarget.validity.badInput) {
+                              setScheduleBadInput(false);
+                              setCampaignFieldError((current) => current?.field === "scheduled" ? null : current);
+                            }
+                          }}
+                          onKeyUp={(event) => setScheduleBadInput(event.currentTarget.validity.badInput)}
+                          onBlur={(event) => {
+                            if (event.target.validity.badInput) {
+                              setScheduleBadInput(true);
+                              setCampaignFieldError({ field: "scheduled", message: "예약 날짜와 시간을 모두 입력하거나 지워 주세요." });
+                            }
+                          }}
+                        />
+                        <p className={styles.help} id="campaign-scheduled-help">
+                          {!campaignDraft.scheduled
+                            ? "한국 시간 기준입니다. 시각을 입력하지 않으면 즉시 처리합니다."
+                            : campaignDraft.simulate
+                            ? "한국 시간 기준입니다. 모의 예약은 시각 이후 직접 실행하며, 실행해도 수신자에게 전달되지 않습니다."
+                            : "한국 시간 기준입니다."}
+                        </p>
+                      </div> : null}
+                      {scheduledDraft && !simulateDraft && !scheduleBadInput ? (
+                        <div className={styles.execution} id="campaign-schedule-mode" role="group" aria-label="예약 실행 방식" data-mode={campaignDraft.scheduleMode} data-ready={campaignDraft.scheduleMode === "AUTO" && serverCanAuto ? "true" : undefined}>
+                          <p role="note">
+                            {campaignDraft.scheduleMode === "AUTO"
+                              ? serverCanAuto
+                                ? `→ ${formatScheduledInput(campaignDraft.scheduled)}에 자동으로 나갑니다.`
+                                : `→ ${formatScheduledInput(campaignDraft.scheduled)} 예약. 이 서버는 지금 자동 발송이 꺼져 있어, 켜지기 전에는 나가지 않습니다.`
+                              : `→ ${formatScheduledInput(campaignDraft.scheduled)} 이후, 발송 기록에서 ‘발송 실행’을 눌러야 나갑니다.${serverCanAuto ? "" : " 이 서버는 자동 발송이 꺼져 있습니다."}`}
+                          </p>
+                          {campaignDraft.scheduleMode !== "AUTO" && !state.integrations.connected ? (
+                            <small className={styles.stepReason} id="campaign-auto-blocked-reason">발송 연결이 없어 자동 발송은 쓸 수 없습니다.</small>
+                          ) : (
+                            <ProductButton type="button" variant="ghost" className={styles.textButton} onClick={() => chooseScheduleMode(campaignDraft.scheduleMode === "AUTO" ? "MANUAL" : "AUTO")}>
+                              {campaignDraft.scheduleMode === "AUTO" ? "직접 실행으로 바꾸기" : "자동 발송으로 바꾸기"}
+                            </ProductButton>
+                          )}
+                        </div>
+                      ) : null}
+                      {scheduledDraft && simulateDraft && effectiveScheduleChoice !== "DATE" ? <p className={styles.help} role="note">모의 예약은 시각 이후 직접 실행하며, 실행해도 수신자에게 전달되지 않습니다.</p> : null}
+                      {campaignFieldError?.field === "scheduled" ? <p className={styles.fieldError} id="campaign-scheduled-error" role="alert">{campaignFieldError.message}</p> : null}
+                    </fieldset>
+
+                  <div className={styles.recordName}>
+                    <p>기록 이름 <strong>{campaignDraft.title.trim() || autoTitlePreview}</strong></p>
+                    <ProductButton type="button" variant="ghost" id="campaign-title-edit" aria-expanded={titleOpen} aria-controls="campaign-title-field" onClick={() => setTitleOpen((open) => !open)}>{titleOpen ? "닫기" : "바꾸기"}</ProductButton>
+                    <div id="campaign-title-field" hidden={!titleOpen}>
+                      <label className="sr-only" htmlFor="campaign-title">기록 이름</label>
+                      <input
+                        id="campaign-title"
+                        maxLength={100}
+                        value={campaignDraft.title}
+                        placeholder={autoTitlePreview}
+                        aria-invalid={campaignFieldError?.field === "title"}
+                        aria-describedby={campaignFieldError?.field === "title" ? "campaign-title-help campaign-title-error" : "campaign-title-help"}
+                        onChange={(event) => setCampaignDraft({ ...campaignDraft, title: event.target.value })}
+                      />
+                      <p className={styles.help} id="campaign-title-help">비워 두면 자동 이름을 씁니다. 장문·사진 문자에는 앞부분이 제목으로 표시됩니다.</p>
+                      {campaignFieldError?.field === "title" ? <p className={styles.fieldError} id="campaign-title-error" role="alert">{campaignFieldError.message}</p> : null}
+                    </div>
+                  </div>
+                      <div className={styles.stepSection}><label className={styles.simulateOption}>
+                    <input
+                      type="checkbox"
+                      checked={campaignDraft.simulate}
+                      disabled={newOrgSimOnly}
+                      title={newOrgSimOnly ? "새 조직에는 발송 수단이 없으므로 모의 기록만 가능합니다. 발송이 연결되면 이 선택은 기본으로 꺼집니다." : undefined}
+                      onChange={(event) => { simulateTouchedRef.current = true; setCampaignDraft({ ...campaignDraft, simulate: event.target.checked, scheduleMode: event.target.checked ? "MANUAL" : campaignDraft.scheduleMode }); }}
+                    />
+                    <span><strong>모의 발송으로 기록</strong><small>{newOrgSimOnly ? "새 조직은 미연동이라 모의 기록만 가능합니다. 발송이 연결되면 이 선택은 기본으로 꺼지고, 실제 발송은 확인 창에서 한 번 더 확인합니다." : !state.integrations.connected ? "발송이 연결되지 않아 기본으로 켜져 있습니다. 끄면 즉시 실제 발송은 할 수 없고 예약 등록만 할 수 있습니다." : "실제 수신자에게 전달되지 않습니다."}</small></span>
+                  </label></div>
+                  </fieldset>
+                  <div className={styles.stepAside}>
+                    {renderPreview(campaignDraft, selectedTemplateId, selectedPeople)}
+                  </div>
+                </div>
+                ) : (
+                <div className={styles.stepLayout} data-step="review">
+                  <fieldset className={`${styles.stepMain} ${styles.composeLock}`} disabled={messagesLocked || compositionPending}>
+                    <legend className="sr-only">발송 내용과 수신자</legend>
+                    <h3 className={styles.stepTitle} id="campaign-step-heading" tabIndex={-1}>발송 전 최종 확인</h3>
+                    <p className={styles.help} id="campaign-review-intro">대상·내용·발송 시점을 검토하세요. 이 단계에서는 아직 발송하지 않습니다.</p>
+                    {reviewView ? (
+                      <section className={styles.reviewPanel} aria-label="발송 요약">
+                        <p className={styles.reviewLines} id="campaign-review-lines">{confirmLines(reviewView.summary)}</p>
+                        {reviewTicketInvalid > 0 ? <p className={styles.help} role="note">
+                          티켓을 사용할 수 없거나 상태를 확인할 수 없는 수신자 {reviewTicketInvalid}명 · {reviewView.reviewedDraft.simulate ? "모의 기록은 가능하지만 실제 발송 전 확인이 필요합니다." : "실제 발송 전에 티켓을 확인해 주세요."}
+                        </p> : null}
+                        <dl className={styles.reviewFacts}>
+                          <div><dt>행사</dt><dd>{state.eventName}</dd></div>
+                          <div><dt>기록 이름</dt><dd>{text(reviewView.payload.title)}</dd></div>
+                          <div><dt>발송 시점</dt><dd>{typeof reviewView.payload.scheduled === "string" ? formatDate(reviewView.payload.scheduled) : "지금 바로"}</dd></div>
+                          <div><dt>발송 연결</dt><dd>{state.integrations.connected ? `연결됨${state.integrations.sender ? ` · 발신 ${state.integrations.sender}` : ""}` : "미연동"}</dd></div>
+                        </dl>
+                        <h4 className={styles.reviewListTitle}>수신자 {reviewView.reviewedIds.length}명</h4>
+                        <ul className={styles.reviewRecipients} aria-label="수신자 목록" tabIndex={0}>
+                          {reviewView.reviewedIds.map((id) => {
+                            const person = participantsById.get(id);
+                            return <li key={id}><span className={styles.recipientName}>{person?.name ?? "목록에 없는 수신자"}</span><span className={styles.recipientMeta}>{person ? `${person.company ? `${person.company} · ` : ""}${person.group} · ${maskPhone(person.phone)} · ${participantStatusLabel(person.status)}` : "최신 목록에서 확인할 수 없습니다"}</span></li>;
+                          })}
+                        </ul>
+                      </section>
+                    ) : null}
+                  </fieldset>
+                  <div className={styles.stepAside}>
+                    {renderPreview(reviewView?.reviewedDraft ?? campaignDraft, reviewView?.reviewedTemplateId ?? selectedTemplateId, reviewView ? reviewView.reviewedIds.flatMap((id) => participantsById.get(id) ?? []) : selectedPeople)}
+                  </div>
+                </div>
+                )}
+                {templateUseDialogNode}
+                {composeStep === 1 ? (
+                <div className={styles.stepFooter}>
+                  <p className={styles.stepNote} id="campaign-step-note">{selectedCount === 0 ? "수신자를 선택하세요." : `선택 ${selectedCount}명${outsideVisibleCount > 0 ? ` · 화면 밖 ${outsideVisibleCount}명 포함` : ""}`}</p>
+                  <div className={styles.stepActions}>
+                    <ProductButton id="campaign-step-next" type="button" variant="primary" disabled={selectedCount === 0 || busyAction !== null || compositionPending} title={selectedCount === 0 ? "수신자를 먼저 고르세요." : undefined} onClick={() => goComposeStep(2)}>
+                      {selectedCount > 0 ? `내용 작성 (${selectedCount}명)` : "내용 작성"}
+                    </ProductButton>
+                  </div>
+                </div>
+                ) : composeStep === 2 ? (
+                <div className={styles.stepFooter}>
+                  <div className={styles.stepNoteBlock}>
+                    {campaignError && !uncertainCreate ? <p className={styles.fieldError} id="campaign-request-error" role="alert">{campaignError}</p> : null}
+                    {ticketLinkInvalidCount > 0 ? <p className={styles.help} role="note">
+                      티켓을 사용할 수 없거나 상태를 확인할 수 없는 수신자 {ticketLinkInvalidCount}명 · {simulateDraft ? "모의 기록은 가능하지만 실제 발송 전 확인이 필요합니다." : "실제 발송 전에 티켓을 확인해 주세요."}{" "}
+                      <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants?ticket=review`}>티켓 확인이 필요한 참가자 보기</ProductLink>
+                    </p> : null}
+                    <p className={styles.reviewInvalidated} id="campaign-review-status" role="status" aria-atomic="true">
+                      {sendPending && !reviewIsCurrent ? "수신자·발송 내용이나 발송 가능 상태가 바뀌었습니다. 발송 검토를 다시 눌러 주세요." : ""}
+                    </p>
+                    {immediateRealBlocked && !messagesLocked ? <p className={styles.stepReason} id="campaign-submit-reason">{IMMEDIATE_SEND_NEEDS_CONNECTION}</p> : null}
+                    <h3 className="sr-only" id="campaign-review-heading" tabIndex={-1}>발송 전 검토</h3>
+                    <p className={styles.reviewSummary} id="campaign-submit-warning" tabIndex={-1}>
+                      선택 {selectedCount}명 · {channelLabel(campaignDraft.channel)} · {submitModeLabel}{simulateDraft ? "" : " · 발송은 되돌릴 수 없습니다."}
+                      {campaignDraft.channel === "MMS" && !simulateDraft ? " 별도 요금이 발생합니다." : ""}
+                      {selectedCount === 0 ? " 수신자를 먼저 고르세요." : ""}
+                      {messagesLocked ? ` ${messagesLockReason}` : ""}
+                    </p>
+                  </div>
+                  <div className={styles.stepActions}>
+                    <ProductButton id="campaign-step-back" type="button" variant="ghost" disabled={busyAction !== null || compositionPending} onClick={() => goComposeStep(1)}>이전</ProductButton>
+                    <ProductButton
+                      id="campaign-submit"
+                      variant="primary"
+                      type="submit"
+                      disabled={selectedCount === 0 || busyAction !== null || uploadingImage || messagesLocked || otherCreateReceipt || uncertainMmsUpload || compositionPending || immediateRealBlocked}
+                      aria-describedby={campaignError && !uncertainCreate ? "campaign-submit-warning campaign-request-error" : "campaign-submit-warning"}
+                      title={messagesLocked ? messagesLockReason : selectedCount === 0 ? "수신자를 먼저 고르세요." : immediateRealBlocked ? IMMEDIATE_SEND_NEEDS_CONNECTION : undefined}
+                    >
+                      {busyAction === "campaign" ? "요청 중…" : "발송 검토"}
+                    </ProductButton>
+                  </div>
+                </div>
+                ) : (
+                <div className={styles.stepFooter} data-step="review">
+                  <div className={styles.finalGroup} role="group" aria-label="실행 확인" aria-describedby="campaign-review-lines">
+                    {sendPending && reviewIsCurrent ? (
+                      <label className={styles.ackOption}>
+                        <input
+                          id="campaign-review-ack"
+                          type="checkbox"
+                          checked={reviewAcknowledged}
+                          disabled={busyAction !== null || compositionPending}
+                          onChange={(event) => setAckedPending(event.target.checked ? sendPending : null)}
+                        />
+                        <span>수신자 {sendPending.reviewedIds.length}명, 내용 및 발송 시점을 확인했습니다.</span>
+                      </label>
+                    ) : sendPending ? (
+                      <p className={styles.reviewInvalidated} id="campaign-review-status" role="status">수신자·발송 내용이나 발송 가능 상태가 바뀌었습니다. 발송 검토를 다시 눌러 주세요.</p>
+                    ) : (
+                      <p className={styles.stepNote} id="campaign-review-status" role="status">{busyAction === "campaign" ? "서버에 요청을 보내고 있습니다." : "처리 결과를 확인하는 중입니다. 위 안내의 서버 처리 확인을 사용하세요."}</p>
+                    )}
+                    {campaignError && !uncertainCreate ? <p className={styles.fieldError} id="campaign-request-error" role="alert">{campaignError}</p> : null}
+                    <div className={styles.stepActions}>
+                      <ProductButton id="campaign-step-back" type="button" variant="ghost" disabled={busyAction !== null || compositionPending} onClick={() => goComposeStep(2)}>이전</ProductButton>
+                      {sendPending && !reviewIsCurrent ? (
+                        <ProductButton id="campaign-rereview" type="button" variant="primary" disabled={busyAction !== null || compositionPending || messagesLocked} onClick={() => requestCampaignCreate()}>발송 검토 다시 하기</ProductButton>
+                      ) : (
+                        <ProductButton id="campaign-final" type="button" variant="primary" disabled={!reviewAcknowledged || busyAction !== null || compositionPending} onClick={confirmSend}>
+                          {busyAction === "campaign" ? "요청 중…" : reviewView?.confirmLabel ?? "발송 요청"}
+                        </ProductButton>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                )}
+              </ValidatedForm>
+            </ConsoleSection>
+            </div>
+            )} templates={(
+            <ConsoleSection
+              headingId="templates-heading"
+              title="템플릿"
+              className={`${styles.templateSection} ${styles.bareHead}`}
+            >
+              {templateNotice ? <ConsoleFeedback kind="success">{templateNotice}</ConsoleFeedback> : null}
+              {templateError && !pendingTemplate ? <ConsoleFeedback kind="error">{templateError}</ConsoleFeedback> : null}
+              {pendingTemplate ? <section className={styles.sendRecovery} aria-labelledby="template-recovery-heading">
+                <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.payload.archived ? "템플릿 보관 확인 필요" : "템플릿 복원 확인 필요"}</h2>
+                <p>변경이 이미 반영됐을 수 있습니다. 서버 처리 확인은 변경 요청을 다시 보내지 않습니다.</p>
+                {templateError ? <p role="alert">{templateError}</p> : null}
+                <div className={styles.sendRecoveryActions}>
+                  <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingTemplate || abandonTemplateConfirm} onClick={() => void checkTemplateSave()}>{checkingTemplate ? "확인 중…" : "서버 처리 확인"}</ProductButton>
+                  <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingTemplate || abandonTemplateConfirm || messagesLocked} onClick={() => void executeTemplateSave(pendingTemplate, true)}>같은 요청 다시 시도</ProductButton>
+                  <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingTemplate || abandonTemplateConfirm} onClick={() => setAbandonTemplateConfirm(true)}>확인 전 그만두기</ProductButton>
+                </div>
+                {abandonTemplateConfirm ? <ConsoleConfirm summary="이미 반영된 변경은 취소되지 않습니다. 확인을 그만두고 목록을 확인할까요?" confirmLabel="확인 그만두기" onConfirm={() => {
+                  const attempt = pendingTemplateRef.current;
+                  if (!attempt) return;
+                  abandonOperatorAttempt(attempt.id); forgetOperatorReceipt(attempt.id);
+                  templateSaveRef.current = null; pendingTemplateRef.current = null; setPendingTemplate(null);
+                  setAbandonTemplateConfirm(false); setTemplateError("이전 변경이 반영됐을 수 있습니다. 목록을 확인한 뒤 다시 진행하세요.");
+                  setRefreshingOtherTemplate(true);
+                  void refresh(true).finally(() => { if (activeMessageEventRef.current === attempt.eventId) setRefreshingOtherTemplate(false); });
+                }} onCancel={() => setAbandonTemplateConfirm(false)} /> : null}
+              </section> : otherTemplateReceipt ? <ConsoleFeedback kind="warning">이전 템플릿 변경 결과를 화면 위의 ‘처리 결과 확인’에서 먼저 확인하세요.</ConsoleFeedback> : null}
+              {refreshingOtherTemplate ? <ConsoleFeedback kind="info">최신 템플릿 목록을 불러오고 있습니다.</ConsoleFeedback> : null}
+              <div className={styles.templateManager} id="template-details" data-empty={state.templates.length === 0 ? true : undefined}>
+                <div className={styles.templateLibraryTools}>
+                  <label><span className="sr-only">템플릿 이름·내용 검색</span><input id="template-search" type="search" maxLength={120} placeholder="이름·내용으로 템플릿 찾기" value={templateQuery} onChange={event => setTemplateQuery(event.target.value)} /></label>
+                  <label><span className="sr-only">템플릿 상태</span><select id="template-scope" value={templateScope} onChange={event => setTemplateScope(event.target.value)}>
+                    <option value="ACTIVE">사용 중 ({activeTemplates.length})</option><option value="ARCHIVED">보관됨 ({state.templates.length - activeTemplates.length})</option><option value="ALL">전체 ({state.templates.length})</option>
+                  </select></label>
+                  <span role="status" aria-live="polite">{visibleTemplates.length}개</span>
+                </div>
+                {templateArchiveConfirm ? <div className={styles.templateArchiveReview}>
+                  <ConsoleConfirm summary={confirmLines(`〈${templateArchiveConfirm.name}〉 템플릿을 보관할까요?\n\n새 메시지의 선택 목록에서 숨깁니다. 기존 발송 기록과 등록된 예약은 바뀌지 않으며 보관 목록에서 복원할 수 있습니다. 작성 중인 내용은 이 화면에 유지합니다.`)} confirmLabel="템플릿 보관" busy={busyAction !== null || templateRecoveryLocked || messagesLocked} onConfirm={() => { void changeTemplateArchive(templateArchiveConfirm, true); }} onCancel={() => setTemplateArchiveConfirm(null)} />
+                </div> : null}
+                <div className={styles.templateListPanel}>
+                  {visibleTemplates.length ? <ul className={styles.templateList} tabIndex={0} aria-label="메시지 템플릿 목록">
+                    {visibleTemplates.map(template => <li key={template.id} className={styles.templateRow} data-template-id={template.id}>
+                      <div className={styles.templateSummary}>
+                        <strong>{template.name}</strong><span>{familyLabel(template.channel)}</span>
+                        {template.description ? <small>{template.description}</small> : null}
+                        {template.archived ? <small>보관됨</small> : null}
+                        {template.channel === "ALIMTALK" ? <small>승인 ID {template.solapiTemplateId ? "등록됨" : "미등록"}</small> : null}
+                      </div>
+                      <div className={styles.templateActions}>
+                        {!template.archived ? <ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={() => useTemplate(template)}>사용</ProductButton> : null}
+                        <ProductButton type="button" variant="secondary" disabled={template.archived || templateRecoveryLocked || busyAction !== null} onClick={() => requestTemplateEdit(template)} icon={<PencilIcon />}>{messagesLocked ? "내용 보기" : "편집"}</ProductButton>
+                        <ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={() => { if (template.archived) void changeTemplateArchive(template, false); else { setTemplateEditConfirm(null); setTemplateResetConfirm(false); setTemplateArchiveConfirm({ ...template }); } }}>{template.archived ? "복원" : "보관"}</ProductButton>
+                      </div>
+                    </li>)}
+                  </ul> : <div className={styles.templateLibraryEmpty}>
+                    <p className={styles.help}>{state.templates.length === 0 ? "자주 쓰는 안내를 저장해 두면 다음 발송에 다시 사용할 수 있습니다." : templateScope === "ARCHIVED" && !templateSearch ? "보관된 템플릿이 없습니다. 사용하지 않는 문구를 보관하면 여기에 표시됩니다." : "조건에 맞는 템플릿이 없습니다."}</p>
+                    {state.templates.length > 0 ? <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={() => { setTemplateQuery(""); setTemplateScope("ACTIVE"); }}>검색·필터 초기화</ProductButton> : null}
+                  </div>}
+                </div>
+
+                <ValidatedForm className={uiStyles.formStack} onSubmit={saveTemplate}>
+                  {templateEditConfirm ? <ConsoleConfirm summary={`작성 중인 내용을 비우고 〈${templateEditConfirm.name}〉 템플릿을 편집할까요?`} confirmLabel="선택한 템플릿 편집" onConfirm={() => {
+                    const latest = state.templates.find(item => item.id === templateEditConfirm.id);
+                    if (!latest || latest.archived || latest.version !== templateEditConfirm.version) { setTemplateEditConfirm(null); setTemplateError("템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 선택하세요."); return; }
+                    openTemplateEditor(latest);
+                  }} onCancel={() => setTemplateEditConfirm(null)} /> : null}
+                  {templateResetConfirm ? <ConsoleConfirm summary="작성 중인 템플릿 내용을 비우고 새로 작성할까요? 저장된 템플릿은 바뀌지 않습니다." confirmLabel="내용 비우고 새로 작성" onConfirm={clearTemplateDraft} onCancel={() => setTemplateResetConfirm(false)} /> : null}
+                  {editingTemplate?.archived ? <div className={styles.templateLibraryEmpty}><p className={styles.help}>보관된 템플릿입니다. 입력은 유지하며 복원한 뒤 수정할 수 있습니다.</p><ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={requestNewTemplate}>새 템플릿 작성</ProductButton></div> : null}
+                  <fieldset className={styles.composeLock} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || editingTemplate?.archived}>
+                  <h3>{messagesLocked ? "템플릿 내용" : templateDraft.id ? "템플릿 수정" : "새 템플릿"}</h3>
+                  <div>
+                    <label htmlFor="template-name">템플릿 이름</label>
+                    <input
+                      id="template-name"
+                      maxLength={80}
+                      required
+                      value={templateDraft.name}
+                      aria-invalid={templateFieldError?.field === "name"}
+                      aria-describedby={templateFieldError?.field === "name" ? "template-name-error" : undefined}
+                      onChange={(event) => setTemplateDraft({ ...templateDraft, name: event.target.value })}
+                    />
+                    {templateFieldError?.field === "name" ? <p className={styles.fieldError} id="template-name-error" role="alert">{templateFieldError.message}</p> : null}
+                  </div>
+                  <div>
+                    <label htmlFor="template-description">설명 (선택)</label>
+                    <input
+                      id="template-description"
+                      maxLength={80}
+                      value={templateDraft.description}
+                      placeholder="예: 입장 전날 저녁에 보내는 기본 안내"
+                      aria-describedby="template-description-help"
+                      onChange={(event) => setTemplateDraft({ ...templateDraft, description: event.target.value })}
+                    />
+                    <p className={styles.help} id="template-description-help">보낼 때 템플릿 카드에 한 줄로 보입니다. 받는 사람에게는 나가지 않습니다.</p>
+                  </div>
+                  <div>
+                    <ConsoleChoiceGroup layout="compare" id="template-channel" label="보내는 방법" value={templateDraft.channel === "ALIMTALK" ? "ALIMTALK" : "SMS"}
+                      options={TEMPLATE_CHANNEL_CHOICES} invalid={templateFieldError?.field === "channel"}
+                      describedBy={templateFieldError?.field === "channel" ? "template-channel-error" : undefined}
+                      onChange={(channel) => setTemplateDraft({ ...templateDraft, channel })} />
+                    {templateFieldError?.field === "channel" ? <p className={styles.fieldError} id="template-channel-error" role="alert">{templateFieldError.message}</p> : null}
+                  </div>
+                  {templateDraft.channel === "ALIMTALK" ? (
+                    <div>
+                      <label htmlFor="template-solapi-id">공급사 승인 ID (Solapi)</label>
+                      <input
+                        id="template-solapi-id"
+                        maxLength={120}
+                        required
+                        value={templateDraft.solapiTemplateId}
+                        aria-invalid={templateFieldError?.field === "solapiTemplateId"}
+                        aria-describedby={templateFieldError?.field === "solapiTemplateId" ? "template-solapi-id-error" : undefined}
+                        onChange={(event) => setTemplateDraft({ ...templateDraft, solapiTemplateId: event.target.value })}
+                      />
+                      {templateFieldError?.field === "solapiTemplateId" ? <p className={styles.fieldError} id="template-solapi-id-error" role="alert">{templateFieldError.message}</p> : null}
+                    </div>
+                  ) : null}
+                  <div>
+                    <label htmlFor="template-body">메시지 내용</label>
+                    <textarea data-resize-none="true"
+                      id="template-body"
+                      maxLength={2000}
+                      required
+                      rows={3}
+                      value={templateDraft.body}
+                      aria-invalid={templateFieldError?.field === "body"}
+                      aria-describedby={templateFieldError?.field === "body" ? "template-body-error template-variables" : "template-variables"}
+                      onChange={(event) => setTemplateDraft({ ...templateDraft, body: event.target.value })}
+                    />
+                    <div className={styles.varChips} role="group" aria-label="변수 넣기">
+                      {TEMPLATE_VARIABLE_NAMES.map(name => <button key={name} type="button" className={styles.varChip} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || Boolean(editingTemplate?.archived)} onClick={() => insertTemplateVariable(name)}>{`{{${name}}}`}</button>)}
+                    </div>
+                    <p className={styles.help} id="template-variables">위 변수를 누르면 커서 위치에 들어갑니다. 받는 사람마다 이름·행사 정보로 바뀝니다. 럭키번호는 추첨·투표에서 먼저 발급하세요.</p>
+                    {templateDraft.channel === "ALIMTALK" ? <p className={styles.help}>공급사(Solapi)에서 승인받은 ID와 문구를 확인해 등록하세요. 승인 문구의 {"#{이름}"} 같은 변수는 위의 {"{{이름}}"} 형식으로 입력하며, 변수명은 제공된 개인화 정보와 같아야 합니다.</p> : null}
+                    {templateFieldError?.field === "body" ? <p className={styles.fieldError} id="template-body-error" role="alert">{templateFieldError.message}</p> : null}
+                  </div>
+                  {templateFieldError && !FIELD_LABELS[templateFieldError.field] ? <p className={styles.fieldError} role="alert">{templateFieldError.message}</p> : null}
+                  <ConsoleFormActions>
+                    <ProductButton variant="primary" type="submit" disabled={busyAction !== null || messagesLocked} title={messagesLocked ? messagesLockReason : undefined}>
+                      {busyAction === "template" ? "저장 중…" : templateDraft.id ? "템플릿 저장" : "템플릿 추가"}
+                    </ProductButton>
+                    {templateDraft.id ? (
+                      <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={requestNewTemplate} icon={<PlusIcon />}>새로 작성</ProductButton>
+                    ) : null}
+                  </ConsoleFormActions>
+                  </fieldset>
+                </ValidatedForm>
+              </div>
+            </ConsoleSection>
+            )} autoNotify={(
+              <AutoNotifyPanel
+                eventId={eventId}
+                rules={state.autoNotify}
+                canWrite={state.canWriteMessages && !messagesLocked && busyAction === null}
+                active={state.integrations.connected && state.messageSchedule?.autoConfigured === true}
+                serverNote={`${state.integrations.connected ? "" : "발송 연결이 없어 지금은 보내지 않습니다. "}${scheduleStatusWithTime(state.messageSchedule)} 켜 두면 보내기 전에 연락처·문자 글자·티켓 링크를 확인한 뒤 보냅니다.`}
+                preview={(body) => previewMessageParts(body, state.eventName, state.eventDate)}
+                scheduledReminders={scheduledManualReminders}
+                onSaved={() => void refresh(true)}
+              />
+            )} history={renderHistory("history")} scheduled={renderHistory("scheduled")} />
         </>
       )}
     </ConsolePage>

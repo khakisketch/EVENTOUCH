@@ -65,7 +65,7 @@ test('M3: a scheduled record shows its body and the reservation time on the reci
 test('M4: 알림톡 without an approved template explains it and keeps the SMS body out of the preview', () => {
   assert.match(WORKSPACE, /승인된 알림톡 템플릿이 없습니다\./u);
   assert.match(WORKSPACE, /알림톡을 쓰려면 승인된 템플릿을 선택해야 합니다\./u);
-  assert.match(WORKSPACE, /alimtalkNeedsTemplate \? <span className=\{styles\.bubbleEmpty\}>/u);
+  assert.match(WORKSPACE, /needsTemplate \? <span className=\{styles\.bubbleEmpty\}>/u);
   assert.doesNotMatch(WORKSPACE, /Solapi 승인 ID가 있는 템플릿을 선택해야 합니다/u);
   assert.doesNotMatch(read('apps/web/lib/message-composition.ts'), /Solapi 승인 ID가 있는/u);
 });
@@ -100,8 +100,8 @@ test('M7/M8: one visible connection row, tab change clears the notice, plain con
   // Reopened 2026-11-25 (owner: 접고 펴기 불편): the connection state is one visible row, no disclosure.
   assert.match(WORKSPACE, /className=\{`\$\{styles\.connectionBar\}/u);
   assert.doesNotMatch(WORKSPACE, /<summary data-disclosure-indicator="">자세히<\/summary>/u);
-  assert.match(WORKSPACE, /onNavigate=\{onTabChange\}/u);
-  assert.match(WORKSPACE, /onTabChange=\{\(\) => setCampaignFeedback\(null\)\}/u);
+  // V3.3: the work tabs sit in the header; choosing one clears the notice and leaves the composer (the draft stays).
+  assert.match(WORKSPACE, /onNavigate=\{\(\) => \{ setCampaignFeedback\(null\); if \(!inFlightRef\.current && !uploadingImage && !uncertainMmsUpload\) setComposerOpen\(false\); \}\}/u);
   for (const label of ['예약 등록한다', '예약을 취소한다', '실행한다', '재시도한다', '발송 요청한다', '모의 발송을 기록한다']) {
     assert.ok(!WORKSPACE.includes(`"${label}"`), `${label} is gone`);
   }

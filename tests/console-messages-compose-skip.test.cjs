@@ -1,11 +1,8 @@
 'use strict';
 
-// Message compose skip: the sentence panels (받는 사람 list, 보내는 방법, 시점)
-// are folded by default, but the recipient list can still be opened ahead of
-// the draft. A focus-only skip link at the form front bypasses everything
-// straight into the message body without adding visible guidance.
-// Source-only assertions; rendered keyboard behavior belongs to main's
-// browser audit.
+// Message compose skip. Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): composing is three steps inside the page, so each long
+// step carries one focus-only skip at its front: step 1 jumps past the recipient list to the step's 다음 button, step 2 jumps
+// straight into the message body. Source-only assertions; rendered keyboard behavior belongs to main's browser audit.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -20,36 +17,41 @@ const SOURCE = fs.readFileSync(
 
 test('a focus-only skip leads into the draft before the recipient list', () => {
   assert.match(SOURCE, /className="skip-link"/u, 'skip uses the shared focus-only pattern');
-  // Reopened 2026-11-23: the record title is optional (auto-filled), so the
-  // skip lands in the message body, the first thing the operator writes.
+  // The record title is optional (auto-filled), so the step 2 skip lands in the message body, the first thing the operator writes.
   assert.match(SOURCE, /data-skip-to="campaign-body"/u, 'skip carries the audit hook');
   assert.match(SOURCE, /메시지 작성으로 건너뛰기/u, 'skip names the draft');
   assert.match(SOURCE, /href="#campaign-body"/u, 'skip targets the message body');
   const skipAt = SOURCE.indexOf('data-skip-to="campaign-body"');
   assert.ok(skipAt !== -1, 'expected the compose skip');
   const skipWindow = SOURCE.slice(Math.max(0, skipAt - 600), skipAt + 600);
-  // Reopened 2026-11-24 (owner: 시안 A): there are no steps to reveal any more; the body is always
-  // mounted, so the skip only has to move focus onto it.
-  assert.doesNotMatch(SOURCE, /goComposeStep|composeStep/u, 'no step navigation remains');
-  assert.match(skipWindow, /document\.getElementById\("campaign-body"\)\?\.focus\(\)/u, 'skip focuses the always-mounted body');
+  assert.match(skipWindow, /document\.getElementById\("campaign-body"\)\?\.focus\(\)/u, 'skip focuses the body of its own step');
   assert.match(skipWindow, /event\.preventDefault\(\)/u, 'no navigation side effects');
   assert.doesNotMatch(skipWindow, /postCommand|message\.create|requestSubmit/u, 'the skip never sends');
-  // Order: form front, ahead of the sentence pills and the recipient picker,
-  // so one Tab from the form start reaches the bypass before any panel.
-  const formAt = SOURCE.indexOf('<ValidatedForm className={uiStyles.formStack} onSubmit=');
-  assert.ok(formAt >= 0 && formAt < skipAt, 'skip sits at the form front');
-  assert.ok(skipAt < SOURCE.indexOf('id="campaign-sentence"'), 'skip precedes the sentence pills');
-  assert.ok(skipAt < SOURCE.indexOf('id="campaign-recipients"'), 'skip precedes the recipient picker');
-  // The body it targets exists and sits after the folded panels.
-  assert.ok(SOURCE.indexOf('id="campaign-body"') > SOURCE.indexOf('id="campaign-schedule"'), 'the body follows the panels');
+  // Order: the skip is the first thing of its step, ahead of the step heading and every field.
+  const stepAt = SOURCE.lastIndexOf('<div className={styles.stepLayout} data-step="content">', skipAt);
+  assert.ok(stepAt !== -1 && stepAt < skipAt && skipAt < SOURCE.indexOf('id="campaign-how-panel"'), 'skip leads step 2');
+  assert.ok(skipAt < SOURCE.indexOf('id="campaign-schedule"'), 'skip precedes the schedule fields');
+  // The body it targets exists in the same step.
+  assert.ok(SOURCE.indexOf('id="campaign-body"') > SOURCE.indexOf('id="campaign-schedule"') || SOURCE.indexOf('id="campaign-body"') > skipAt, 'the body follows the skip');
 });
 
-// Reopened 2026-11-24 (owner: 시안 A): the visible 내용 작성으로 계속 / 발송 검토로 이동 / 수신자 다시 확인
-// buttons left with the steps. The sentence pills are the return path to the pickers.
-test('the sentence pills are the return paths while selected-only avoids a duplicate count', () => {
-  assert.doesNotMatch(SOURCE, /내용 작성으로 계속|수신자 다시 확인|발송 검토로 이동|campaign-send-skip|recipientTopBar/u, 'no step-only jump buttons remain');
-  assert.match(SOURCE, /id="campaign-who-pill"[^>]*aria-controls="campaign-recipients"/u, 'the who pill opens the picker');
-  assert.match(SOURCE, /onClick=\{jumpToRecipientFilter\}|jumpToRecipientFilter\(\)/u, 'the 이름 확인 return still opens and focuses the picker');
+test('step 1 skips the long recipient list to its next button without choosing anyone', () => {
+  const skipAt = SOURCE.indexOf('data-skip-to="campaign-step-next"');
+  assert.ok(skipAt !== -1, 'step 1 skip exists');
+  const win = SOURCE.slice(Math.max(0, skipAt - 300), skipAt + 500);
+  assert.match(win, /href="#campaign-step-next"/u);
+  assert.match(win, /다음 단계로 건너뛰기/u);
+  assert.match(win, /document\.getElementById\("campaign-step-next"\)\?\.focus\(\)/u);
+  assert.match(win, /event\.preventDefault\(\)/u);
+  assert.doesNotMatch(win, /setSelectedIds|postCommand|requestSubmit/u, 'skipping never selects or sends');
+  assert.ok(skipAt < SOURCE.indexOf('id="campaign-recipients"'), 'the skip precedes the recipient picker');
+});
+
+// The step bar and 이전/다음 are the return paths between steps; selected-only avoids a duplicate count.
+test('the step bar is the return path while selected-only avoids a duplicate count', () => {
+  assert.doesNotMatch(SOURCE, /내용 작성으로 계속|수신자 다시 확인|발송 검토로 이동|campaign-send-skip|recipientTopBar|campaign-who-pill/u, 'no sentence pills or step-era jump buttons remain');
+  assert.match(SOURCE, /id=\{`campaign-step-\$\{step\}`\}/u, 'the step bar names each step');
+  assert.match(SOURCE, /onClick=\{jumpToRecipientFilter\}|jumpToRecipientFilter\(\)/u, 'the 이름 확인 return still shows step 1 and focuses the picker');
   assert.match(SOURCE, /id="recipient-selected-only"/u, 'selected-only toggle stays');
   assert.match(SOURCE, /선택 대상만 보기/u);
   assert.doesNotMatch(SOURCE, /선택 대상만 보기\(/u, 'no duplicated count on the toggle');

@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, openRecipientList, openMessageMore, closeRecipientList } = require('./ui-journey-helpers.cjs');
+const { messageStep, openRecipientList, openMessageMore, closeRecipientList, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 // Reopened 2026-11-24 (owner: 시안 A): the record title now sits under 더 보기, so the always-visible
 // message body is the marker for "the composer is on screen".
 
@@ -50,7 +50,7 @@ async function main() {
     const loaded = async (url = base) => {
       await page.goto(url, { waitUntil: 'networkidle' });
       const handoff = new URL(url).searchParams.has('to');
-      await page.locator(before || handoff ? '#campaign-body' : '#history-heading').waitFor();
+      await page.locator(before || handoff ? '#campaign-step-heading' : '#history-heading').waitFor();
     };
     const shot = async (name, width, anchor = null) => {
       await page.evaluate(() => document.fonts.ready); await page.evaluate(() => scrollTo(0, 0));
@@ -211,8 +211,8 @@ async function main() {
             && Math.abs(g.innerTop) <= 2 && Math.abs(g.innerBottom) <= 2), rows);
       }
       if (!before) {
-        // Reopened 2026-11-24: the sentence (with its three pills) is the always-visible head of the composer.
-        await page.locator('#message-compose-open').click(); await page.locator('#campaign-sentence').waitFor();
+        // Reopened 2026-12-02 (V3.3): the step heading is the always-visible head of the composer.
+        await page.locator('#message-compose-open').click(); await page.locator('#campaign-step-heading').waitFor();
         check(`compose@${width}: history yields to the active workspace`,
           !await page.locator('#history-heading').isVisible() && await page.locator('#message-compose-close').isVisible());
         await shot('compose', width, '#campaign-heading');
@@ -224,18 +224,18 @@ async function main() {
     if (before) { completed = true; return; }
     // Behavioral scenarios follow the same persisted workspace, not API stubs.
     await page.setViewportSize({ width: 1280, height: 900 }); await loaded(`${base}?to=${ids.join(',')}`);
-    await page.locator('#campaign-body').waitFor();
+    await page.locator('#campaign-step-heading').waitFor();
     check('exact-ID handoff reveals composer', (await page.locator('#recipient-summary').innerText()).includes('선택 2명'));
     check('handoff is consumed without send', !new URL(page.url()).searchParams.has('to') && f.gateway.commands.length === 0);
     await openMessageMore(page); await page.locator('#campaign-title').fill('보존할 안내'); await page.locator('#campaign-body').fill('입력과 선택을 보존합니다.');
     await page.locator('#message-compose-close').click();
     check('history return hides but does not destroy draft', !await page.locator('#campaign-body').isVisible());
     await page.locator('#message-compose-open').click();
-    check('compose return retains input and exact selection', await page.locator('#campaign-title').inputValue() === '보존할 안내' && (await page.locator('#recipient-summary').innerText()).includes('선택 2명'));
+    check('compose return retains input and exact selection', await page.locator('#campaign-title').inputValue() === '보존할 안내' && (await page.locator('#campaign-submit-warning').innerText()).includes('선택 2명')); // step 2 summary; the compose button returns to the step where the draft was left
     await openRecipientList(page);
     await page.locator('#recipient-selected-only').uncheck();
     await page.locator('#recipient-search').fill(people[0].name);
-    check('recipient filter keeps hidden selection', (await page.getByRole('dialog').innerText()).includes('화면 밖 선택 1명')); // Reopened 2026-11-26: the off-screen count sits in the list dialog's footer
+    check('recipient filter keeps hidden selection', (await page.locator('#recipient-outside-count').innerText()).includes('화면 밖 선택 1명')); // V3.3: the off-screen count sits in the step 1 summary
     await closeRecipientList(page);
     await page.locator('#message-compose-close').click();
     const failedRow = page.locator(`#campaign-${failed.id}`);
@@ -245,7 +245,7 @@ async function main() {
     check('failed reload cancel preserves draft', await page.locator('#campaign-title').inputValue() === '보존할 안내');
     await failedRow.getByRole('button', { name: '내용·대상 불러오기', exact: true }).click();
     await overwrite.getByRole('button', { name: '불러오기', exact: true }).click();
-    await page.locator('#campaign-body').waitFor();
+    await messageStep(page, 2);
     check('failed reload reveals exact saved content without sending', await page.locator('#campaign-body').inputValue() === failed.body && await page.locator('#campaign-scheduled').count() === 0 && await page.locator('#campaign-schedule-choice input[value="NOW"]').isChecked() && f.gateway.commands.length === 0);
     await messageStep(page, 3);
     await page.getByLabel('모의 발송으로 기록', { exact: false }).check();
@@ -261,12 +261,12 @@ async function main() {
     });
     await page.locator('#campaign-submit').click();
     check('review does not send', (await workspace()).messages.length === countBefore);
-    await page.getByRole('button', { name: '모의 발송 기록', exact: true }).click();
+    await confirmMessageSend(page, '모의 발송 기록');
     const recovery = page.getByRole('region', { name: '발송 요청 확인 필요', exact: true });
     await recovery.waitFor();
     check('lost response freezes the original draft and send request',
-      await page.locator('#campaign-title').isDisabled() && await page.locator('#campaign-body').isDisabled()
-      && await page.locator('#campaign-schedule-choice input[value="NOW"]').isDisabled() && await page.locator('#campaign-submit').isDisabled());
+      await page.locator('#campaign-step-1').isDisabled() && await page.locator('#campaign-step-2').isDisabled()
+      && await page.locator('#campaign-final').isDisabled() && await page.locator('#campaign-review-ack').count() === 0);
     await shot('lost-response', 1280, '#message-recovery-heading');
     // Recovery actions must remain reachable while the frozen compose fields
     // cannot change the original request. The preview cannot paint over them.
@@ -280,8 +280,8 @@ async function main() {
       });
       check(`lost response: ${name} stays reachable`, geometry.width >= 44 && geometry.height >= 44 && geometry.unobscured, geometry);
     }
-    // Reopened 2026-11-26: the checked rows live in the list dialog, which is not mounted here; the summary carries the count.
-    check('lost response preserves the original recipient selection', (await page.locator('#recipient-summary').textContent()).includes(`선택 ${failed.recipientIds.length}명`));
+    // V3.3: the frozen request is the review step; it names the original recipient count.
+    check('lost response preserves the original recipient selection', (await page.locator('[aria-label="발송 요약"]').textContent()).includes(`수신자 ${failed.recipientIds.length}명`));
     await page.locator('#message-compose-close').click();
     await failedRow.getByRole('button', { name: '내용·대상 불러오기', exact: true }).click();
     await page.locator('#campaign-submit').waitFor();
@@ -309,11 +309,11 @@ async function main() {
     check('history detail opens by keyboard', await page.locator(`#campaign-detail-${failed.id}`).isVisible());
     await shot('detail', 1280, `#campaign-${failed.id}`);
     await detailsButton.click();
-    const template = page.locator('#template-details'); await page.getByRole('tab', { name: '템플릿 관리', exact: true }).click();
+    const template = page.locator('#template-details'); await page.getByRole('tab', { name: '템플릿', exact: true }).click();
     await template.getByRole('button', { name: '사용', exact: true }).first().click();
     const applyTemplate = page.getByRole('button', { name: '템플릿 적용', exact: true });
     if (await applyTemplate.isVisible()) await applyTemplate.click();
-    await page.locator('#campaign-sentence').waitFor();
+    await page.locator('#campaign-step-heading').waitFor();
     await openRecipientList(page);
     check('a completed draft does not leave a stale selected-only filter', !await page.locator('#recipient-selected-only').isChecked());
     await page.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check();

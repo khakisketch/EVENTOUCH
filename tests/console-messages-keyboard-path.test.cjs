@@ -1,13 +1,9 @@
 'use strict';
 
 // Keyboard path from confirmed recipients to the send request button.
-// Reopened 2026-11-24 (owner: 시안 A): the recipient list, schedule inputs and
-// channel options now live in folded panels under the sentence pills, so the
-// composer holds only the three pills, the purpose chips, the body, the
-// personalization chips and 더 보기 ahead of the submit. The old in-form
-// "발송 검토로 이동" move (and its step heading focus) left with the steps;
-// the submit itself is a few Tab stops away and sits in a sticky dock. Source-only
-// assertions; rendering and browser exercise belong to main.
+// Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): the composer is three steps inside the page. The review button 「발송 검토」
+// ends step 2 in its sticky footer; the recipient list, schedule inputs and channel options are the step's own fields ahead
+// of it. Source-only assertions; rendering and browser exercise belong to main.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -24,19 +20,23 @@ const CSS = fs.readFileSync(
   'utf8'
 );
 
-test('no step jump remains: the four zones are always mounted and the submit is reachable without a jump control', () => {
-  assert.doesNotMatch(SOURCE, /campaign-send-skip|jumpToCampaignSubmit|jumpToCampaignTitle|goComposeStep|발송 검토로 이동/u, 'the step-era jumps are gone');
-  // Reopened 2026-11-26: nothing is folded away from the tab order any more; the only mounted-on-demand part is the list dialog.
-  for (const zone of ['campaign-recipients', 'campaign-how-panel', 'campaign-schedule']) assert.doesNotMatch(SOURCE, new RegExp(`id="${zone}"[^>]*hidden=`, 'u'), `${zone} is never hidden`);
-  assert.doesNotMatch(CSS, /\.panel\[hidden\]/u, 'the folded-panel rule is gone');
-  // The recipient list dialog is closed by default; it opens from 직접 고르기 or a flow that needs review.
-  assert.match(SOURCE, /const \[recipientListOpen, setRecipientListOpen\] = useState\(false\)/u, 'the long list starts closed');
-  // The submit follows every panel, the body and the photo field in DOM order.
+test('each step shows only its own fields and the submit is reachable without a jump control', () => {
+  assert.doesNotMatch(SOURCE, /campaign-send-skip|jumpToCampaignSubmit|jumpToCampaignTitle|발송 검토로 이동/u, 'the old step-era jump buttons are gone');
+  // Steps are one screen each of the same form: the step state only decides what is shown, never the draft.
+  assert.match(SOURCE, /const \[composeStep, setComposeStep\] = useState<1 \| 2 \| 3>\(1\)/u);
+  assert.match(SOURCE, /function goComposeStep\(next: 1 \| 2 \| 3\)/u);
+  assert.match(SOURCE, /\{composeStep === 1 \? \([\s\S]*?\) : composeStep === 2 \? \([\s\S]*?\) : \(/u, 'one panel per step');
+  const guard = SOURCE.slice(SOURCE.indexOf('function goComposeStep('), SOURCE.indexOf('function goComposeStep(') + 700);
+  assert.match(guard, /next >= 2 && selectedIds\.length === 0\) return/u, 'a later step needs an earlier one filled');
+  assert.match(guard, /next === 3 && sendPending === null\) return/u, 'the review step needs a staged review');
+  assert.doesNotMatch(guard, /postCommand|executeCampaignCreate|requestCampaignCreate/u, 'moving between steps never sends');
+  // The submit follows the schedule, the body, the photo field and the title in DOM order.
   const submitAt = SOURCE.indexOf('id="campaign-submit"');
   for (const id of ['id="campaign-recipients"', 'id="campaign-schedule"', 'id="campaign-body"', 'id="campaign-image"', 'id="campaign-title"']) {
     assert.ok(SOURCE.indexOf(id) < submitAt, `${id} precedes the submit`);
   }
   assert.equal((SOURCE.match(/id="campaign-submit"/gu) ?? []).length, 1, 'one submit remains');
+  assert.equal((SOURCE.match(/id="campaign-final"/gu) ?? []).length, 1, 'one final button remains');
 });
 
 test('the dock lands on the review summary or the submit without sending', () => {
@@ -47,10 +47,11 @@ test('the dock lands on the review summary or the submit without sending', () =>
   const submit = SOURCE.slice(SOURCE.indexOf('function requestCampaignCreate'), SOURCE.indexOf('const fingerprint = fingerprintFor("message.create-charset-reviewed"'));
   assert.match(submit, /!selectedIds\.length/u);
   assert.match(submit, /!campaignDraft\.body\.trim\(\)/u);
-  assert.match(submit, /event\.preventDefault\(\)/u);
-  // Field errors focus the field that owns them; every zone is visible, so nothing has to be unfolded first.
-  const reveal = SOURCE.slice(SOURCE.indexOf('if (!campaignFieldError) return;'), SOURCE.indexOf('if (recipientReviewRequired) return;'));
+  assert.match(submit, /event\?\.preventDefault\(\)/u);
+  // A field error belongs to one step: show that step, then focus the field. Nothing is sent by the move.
+  const reveal = SOURCE.slice(SOURCE.indexOf('const errorFocusPendingRef'), SOURCE.indexOf('if (recipientReviewRequired && busyAction === null)'));
   assert.match(reveal, /field === "title"\) setTitleOpen\(true\)/u);
+  assert.match(reveal, /setComposeStep\(campaignFieldError\.field === "ids" \? 1 : 2\)/u, 'the recipient error shows step 1, every other field step 2');
   assert.doesNotMatch(reveal, /setOpenPanel/u);
   assert.doesNotMatch(reveal, /postCommand|executeCampaignCreate|requestSubmit|\.click\(/u);
 });
@@ -63,9 +64,9 @@ test('submit button id and labelling are preserved', () => {
   const submitWindow = SOURCE.slice(submitAt, submitEnd);
   assert.match(submitWindow, /type="submit"/u);
   assert.match(submitWindow, /발송 검토/u);
-  // The submit lives in the send dock beside the preview opener, under the preview in the rail.
-  assert.match(SOURCE, /<div className=\{styles\.sendDock\}[^>]*>[\s\S]*?id="message-preview-open"[\s\S]*?id="campaign-submit"/u);
-  assert.match(CSS, /@media \(max-width: 1024px\) \{[\s\S]*?\.sendDock \{ position: sticky; bottom: 0;/u, 'on small screens the dock sticks to the bottom');
+  // The submit ends step 2 in the sticky footer, next to 이전.
+  assert.match(SOURCE, /<div className=\{styles\.stepFooter\}>[\s\S]*?id="campaign-step-back"[\s\S]*?id="campaign-submit"/u);
+  assert.match(CSS, /\.stepFooter \{[^}]*position: sticky; bottom: 0/u, 'the footer sticks to the bottom on every width');
   // Scroll target stays reachable for sighted operators.
   assert.match(CSS, /#campaign-submit/u);
   assert.match(CSS, /scroll-margin-top/u);
@@ -86,19 +87,15 @@ test('existing send, mock and cancel wording plus API surface are intact', () =>
 });
 
 test('touch target and token-only styling hold', () => {
-  // The sentence pills, the preview opener and the text buttons reuse 44px/token-only controls.
-  assert.match(CSS, /\.pill \{[^}]*min-height: var\(--control-min-size\)/u);
-  assert.match(CSS, /\.previewOpen \{[^}]*min-height: var\(--control-min-size\)/u);
+  // The step tabs, the preview pager and the text buttons reuse 44px/token-only controls.
+  assert.match(CSS, /\.stepTab \{[^}]*min-height: var\(--control-min-size\)/u);
+  assert.match(CSS, /\.previewPager > button \{[^}]*min-height: var\(--control-min-size\)/u);
   assert.match(CSS, /\.textButton \{[^}]*min-height: 44px/u);
   assert.doesNotMatch(CSS, /#[0-9a-fA-F]{3,8}\b/u);
-  // Reopened 2026-11-24 (시안 A): the send dock is deliberately sticky so 발송 검토 stays in reach;
-  // on a phone it clears the home indicator and keeps a top rule instead of covering fields blindly.
-  assert.match(CSS, /\.sendDock \{[^}]*env\(safe-area-inset-bottom/u, 'the dock clears the device inset');
-  assert.match(
-    CSS,
-    /@media \(max-width: 1024px\) \{[\s\S]*?\.sendDock \{[^}]*border-top: 1px solid var\(--line\)/u,
-    'the phone dock is separated from the fields it floats over'
-  );
+  // The footer is deliberately sticky so the step's primary action stays in reach; it clears the home indicator and keeps a
+  // top rule instead of covering fields blindly.
+  assert.match(CSS, /\.stepFooter \{[^}]*env\(safe-area-inset-bottom/u, 'the footer clears the device inset');
+  assert.match(CSS, /\.stepFooter \{[^}]*border-top: 1px solid var\(--line\)/u, 'the footer is separated from the fields it floats over');
 });
 
 test("the skip control carries the product-wide hook the audit measures", () => {

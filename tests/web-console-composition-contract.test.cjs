@@ -203,11 +203,11 @@ test('event identity is centralized while domain actions retain their meaning an
 
   const messages = read(targets[4]);
   assert.equal((messages.match(/id="campaign-submit"/gu) ?? []).length, 1, 'one final submit remains');
-  // Reopened 2026-11-24 (owner: 시안 A): one sentence names who/how/when with three pill buttons;
-  // no checklist and no step-only navigation actions remain.
-  assert.match(messages, /<p className=\{styles\.sentence\} id="campaign-sentence">/u, 'one sentence names every choice');
-  for (const pill of ['campaign-who-pill', 'campaign-how-pill', 'campaign-when-pill']) assert.match(messages, new RegExp(`id="${pill}"`, 'u'), `${pill} opens its inline panel`);
-  assert.doesNotMatch(messages, /aria-label="메시지 작성 항목"|composeChecklist|goComposeStep/u, 'no checklist or step navigation remains');
+  // Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): the composer is three steps inside the page; the step bar names them and each
+  // step ends in one primary footer action. No sentence pills and no checklist remain.
+  assert.match(messages, /<ol className=\{styles\.stepBar\} aria-label="메시지 작성 단계">/u, 'the step bar names the three steps');
+  for (const step of ['data-step="recipients"', 'data-step="content"', 'data-step="review"']) assert.ok(messages.includes(step), `${step} is a step`);
+  assert.doesNotMatch(messages, /campaign-sentence|campaign-who-pill|aria-label="메시지 작성 항목"|composeChecklist/u, 'no sentence, pills or checklist remain');
   assert.equal((messages.match(/variant="primary"/gu) ?? []).length >= 1, true);
   assert.doesNotMatch(content, />\s*운영 현황\s*<\/Link>/u);
   assert.doesNotMatch(participants, />\s*운영 현황으로\s*<\/Link>/u);

@@ -20,30 +20,28 @@ const CSS = fs.readFileSync(
   'utf8'
 );
 
-// Reopened 2026-11-24 (owner: 시안 A): the recipient state heads the compose form as the first
-// pill of one sentence; the picker is an inline panel that opens from that pill. The
-// recipientTopBar and its 수신자 다시 확인 / 내용 작성으로 계속 jumps left with the steps.
-test('recipient state heads the compose form as the sentence\'s first pill with a folded picker', () => {
-  assert.doesNotMatch(SOURCE, /recipientTopBar|수신자 다시 확인|recipient-heading/u);
-  // Reopened 2026-11-26: the pill scrolls to the always-visible zone; the list is a dialog opened by 직접 고르기.
-  assert.match(SOURCE, /id="campaign-who-pill"[^>]*aria-controls="campaign-recipients"[^>]*onClick=\{\(\) => jumpToSection\("campaign-recipients"\)\}/u);
-  assert.match(SOURCE, /id="campaign-recipients"/u);
+// Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): the recipient state is step 1 of three. Step 1 shows the quick presets, the
+// filters, 「필터 결과 N명 모두 선택」 and the list inline (no dialog); the selection summary sits beside it.
+test('step 1 shows the recipient picker inline with the selection summary beside it', () => {
+  assert.doesNotMatch(SOURCE, /recipientTopBar|수신자 다시 확인|recipient-heading|campaign-who-pill|recipientListOpen|recipient-direct-open/u);
+  // The 이름 확인 return shows step 1 and then lands on the filter.
   assert.match(SOURCE, /getElementById\("campaign-recipients"\)\?\.scrollIntoView/u);
   assert.match(SOURCE, /getElementById\("recipient-status-filter"\)\?\.focus/u);
-  // The sentence precedes the long form: title, body, and the folded picker's list.
-  const head = SOURCE.indexOf('id="campaign-sentence"');
-  assert.ok(head !== -1, 'expected the sentence');
-  assert.ok(head < SOURCE.indexOf('id="campaign-body"'), 'sentence must precede the message body');
-  assert.ok(head < SOURCE.indexOf('id="campaign-body"'), 'sentence must precede the body field');
-  assert.ok(SOURCE.indexOf('id="campaign-who-pill"') > head && SOURCE.indexOf('id="campaign-who-pill"') < SOURCE.indexOf('id="campaign-recipients"'), 'the pill leads the panel it opens');
-  assert.ok(SOURCE.indexOf('id="campaign-recipients"') < SOURCE.indexOf('id="recipient-status-filter"'), 'the long list follows the zone, inside its dialog');
-  // The zone keeps its title and summary, and starts with the audience cards.
-  assert.match(SOURCE, /<legend className=\{styles\.sectionTitle\}><span className=\{styles\.stepNo\} aria-hidden="true">2<\/span>누구에게 보낼까요<\/legend>/u);
-  assert.match(SOURCE, /className=\{styles\.audiencePresets\} role="group" aria-label="받는 사람 묶음"/u);
+  // The first step precedes the second: title, body and schedule only exist in step 2.
+  const step1 = SOURCE.indexOf('data-step="recipients"');
+  const step2 = SOURCE.indexOf('data-step="content"');
+  assert.ok(step1 !== -1 && step2 > step1, 'recipients come first');
+  assert.ok(step1 < SOURCE.indexOf('id="campaign-body"'), 'the recipient step precedes the message body');
+  assert.ok(SOURCE.indexOf('id="campaign-recipients"') < SOURCE.indexOf('id="recipient-status-filter"'), 'the filters sit inside the recipient picker');
+  assert.ok(SOURCE.indexOf('id="recipient-status-filter"') < step2, 'the filter list is part of step 1, not a dialog');
+  assert.match(SOURCE, /<h3 className=\{styles\.stepTitle\} id="campaign-step-heading" tabIndex=\{-1\}>누구에게 보낼까요\?<\/h3>/u);
+  assert.match(SOURCE, /className=\{styles\.audiencePresets\} role="group" aria-labelledby="recipient-preset-label"/u, 'quick presets lead the picker');
   assert.match(SOURCE, /id="recipient-summary"/u);
   assert.match(SOURCE, /<StatusPill tone="ok">확정 \{selectedApproved\}<\/StatusPill>/u);
-  assert.match(CSS, /\.sentence \{/u);
-  assert.match(CSS, /\.pill \{/u);
+  assert.match(SOURCE, /화면 밖 선택 \{outsideVisibleCount\}명 유지 중/u, 'selection kept across filters is stated');
+  assert.match(SOURCE, /필터 결과 \{visibleRecipients\.length\}명 모두 선택/u, 'one select-all for the filter result (the list is not paginated)');
+  assert.match(CSS, /\.stepLayout \{/u);
+  assert.match(CSS, /\.stepAside \.selectionBar/u);
 });
 
 test('zero-recipient block is stated next to the submit button, UI-only', () => {

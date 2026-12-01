@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, openStudioPanel, chooseScheduleDate, openMessagePanel, closeMessagePanel, openMessageMore, openRecipientList } = require('./ui-journey-helpers.cjs');
+const { messageStep, openStudioPanel, chooseScheduleDate, openMessagePanel, closeMessagePanel, openMessageMore, openRecipientList, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 
 
 // Usability audit: measures how many user operations it takes to finish real
@@ -20,7 +20,8 @@ const { messageStep, openStudioPanel, chooseScheduleDate, openMessagePanel, clos
 //
 // Messaging posture is forced before any helper loads: provider keys are
 // deleted, EVENTOUCH_SMS_MOCK=1 is set, and campaigns are sent without
-// simulate so they land as NEEDS_CONNECTION (recorded, never delivered).
+// simulate so they land as NEEDS_CONNECTION (recorded, never delivered). Since V3.3 (결정 2) an immediate real send is not offered
+// without a connection, so the message tasks use the mock record and a real reservation.
 //
 // What each task measures:
 //   steps          user operations to reach the goal (click/fill/select/check
@@ -831,7 +832,7 @@ async function main() {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/messages`, { waitUntil: 'networkidle', timeout: 30000 });
         await act(task, () => page.locator('#message-compose-open').click());
         // Reopened 2026-11-24 (owner: 시안 A): the composer is one sentence; the sentence is the composer-open marker.
-        await page.locator('#campaign-sentence').waitFor();
+        await page.locator('#campaign-step-heading').waitFor();
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // 받는 사람 구역 → 직접 고르기 대화상자 → one checkbox. The step buttons are gone, so there is nothing to press
@@ -845,14 +846,14 @@ async function main() {
         await act(task, () => openMessageMore(page));
         await act(task, () => page.locator('#campaign-title').fill(title));
         await act(task, () => page.locator('#campaign-body').fill('{{이름}}님 사용성 감사 안내입니다.'));
-        // Reopened 2026-11-24 (owner decision 11): 미연동이면 모의 발송이 기본 켜짐 — 이 과제는 실제 발송 요청 경로를 잰다.
-        await page.getByLabel('모의 발송으로 기록', { exact: false }).uncheck();
+        // V3.3 결정 2: 공급사 미연동 격리에서는 즉시 실제 발송이 막히므로(비활성+사유) 이 과제는 기본값인 모의 발송 기록 경로를 잰다.
+        assert.equal(await page.getByLabel('모의 발송으로 기록', { exact: false }).isChecked(), true, '미연동 기본값은 모의 발송');
         await messageStep(page, 3);
-        await probeKeyboard(page, task, page.locator('#campaign-submit'), '발송 요청 버튼');
+        await probeKeyboard(page, task, page.locator('#campaign-submit'), '발송 검토 버튼');
         await act(task, () => page.locator('#campaign-submit').click());
-        await page.getByRole('button', { name: '발송 요청', exact: true }).waitFor({ state: 'visible', timeout: 10000 });
-        await act(task, () => page.getByRole('button', { name: '발송 요청', exact: true }).click());
-        await page.getByText('발송 요청을 기록했습니다').first().waitFor({ timeout: 15000 });
+        await page.locator('#campaign-final').waitFor({ state: 'visible', timeout: 10000 });
+        await act(task, () => confirmMessageSend(page, '모의 발송 기록'));
+        await page.getByText('모의 발송을 기록했습니다').first().waitFor({ timeout: 15000 });
         // Read the status off the new history table row itself: the page also
         // carries a static "모의 발송도 전달되지 않습니다" warning, so a
         // body-wide match would prove nothing about this campaign. History
@@ -1233,7 +1234,7 @@ async function main() {
       try {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/messages`, { waitUntil: 'networkidle', timeout: 30000 });
         await act(task, () => page.locator('#message-compose-open').click());
-        await page.locator('#campaign-sentence').waitFor(); // Reopened 2026-11-24 (시안 A): see the 발송 요청 task
+        await page.locator('#campaign-step-heading').waitFor(); // Reopened 2026-11-24 (시안 A): see the 발송 요청 task
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // Reopened 2026-11-26: 직접 고르기 is a modal dialog (#recipient-direct-open); the old inline summary id is gone.
@@ -1249,8 +1250,8 @@ async function main() {
         await page.getByLabel('모의 발송으로 기록', { exact: false }).uncheck(); // Reopened 2026-11-24: 미연동 기본값은 모의 발송
         await probeKeyboard(page, task, page.locator('#campaign-submit'), '예약 등록 버튼');
         await act(task, () => page.locator('#campaign-submit').click());
-        await page.getByRole('button', { name: '예약 등록', exact: true }).waitFor({ state: 'visible', timeout: 10000 });
-        await act(task, () => page.getByRole('button', { name: '예약 등록', exact: true }).click());
+        await page.locator('#campaign-final').waitFor({ state: 'visible', timeout: 10000 });
+        await act(task, () => confirmMessageSend(page, '예약 등록'));
         await page.getByText('예약 등록했습니다').first().waitFor({ timeout: 15000 });
         const historyItem = page.locator('tr[data-history-row]').filter({ hasText: title }).first();
         const historyTitle = await settledVisible(historyItem);
@@ -1887,7 +1888,7 @@ async function main() {
   line('- 이해도·선호·만족도: 조작 수는 재지만 왜 헷갈렸는지는 모른다. 관찰 인터뷰가 필요하다.');
   line('- 스크린리더 실청취: Tab 도달만 재고 낭독 순서는 재지 않는다.');
   line('- 실기기 터치·카메라 스캔·발열/네트워크 열악 환경: Chromium 에뮬레이션과 격리망만 본다.');
-  line('- 실제 메시지 전달: 공급사 미연동 격리이므로 NEEDS_CONNECTION까지만 확인한다.');
+  line('- 실제 메시지 전달: 공급사 미연동 격리이므로 모의 발송 기록과 예약 등록까지만 확인한다(V3.3 결정 2: 미연동 즉시 실제 발송은 막힘).');
   line('- 장기 학습 효과: 첫 시도 1회만 재고 반복 사용 숙련도 변화는 모른다.');
   line('');
   line('== 재현 방법 ==');

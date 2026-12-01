@@ -28,6 +28,7 @@ test('workbench and overview backgrounds cannot accidentally inherit stage black
 // which splits the body into React text nodes plus <mark> elements (escaped by React).
 test('message preview is escaped and clearly identifies synthetic substitutions', () => {
   const source = read('console/events/[id]/messages/MessagingWorkspace.tsx');
+  // V3.3: the preview is one function rendering the same aside for steps 2 and 3, one recipient at a time.
   const start = source.indexOf('<aside className={styles.previewPane}');
   const end = source.indexOf('</aside>', start);
   assert.ok(start >= 0 && end > start, 'the actual preview region must exist');
@@ -35,8 +36,8 @@ test('message preview is escaped and clearly identifies synthetic substitutions'
   assert.match(preview, /aria-labelledby="message-preview-heading"/u);
   assert.match(preview, /id="message-preview-heading"/u);
   assert.match(preview, /id="message-draft-preview"/u);
-  assert.match(preview, /previewMessageParts\(campaignDraft\.body, state\.eventName, state\.eventDate\)/u);
-  assert.match(preview, /이름·티켓 링크·번호는 예시이고 받는 사람마다 달라집니다/u);
+  assert.match(preview, /previewMessageParts\(draft\.body, state\.eventName, state\.eventDate, person\?\.name\)/u);
+  assert.match(preview, /티켓 링크·번호는 자리 표시입니다/u);
   assert.doesNotMatch(preview, /아직 저장·발송하지 않았습니다/u, 'a committed response may be lost; the preview cannot assert non-delivery');
   assert.doesNotMatch(preview, /dangerouslySetInnerHTML|replaceAll|ticket\}|ticket\.|fetch\(|postCommand|executeCampaignCreate/u);
   // Substituted values are visibly marked and the helper builds React nodes only.
@@ -87,7 +88,10 @@ test('message preview does not replace recipient review or explicit command conf
   const source = read('console/events/[id]/messages/MessagingWorkspace.tsx');
   assert.match(source, /id="campaign-recipients"/u);
   assert.match(source, /id="campaign-submit"/u);
-  assert.match(source, /<ConsoleConfirm\s+summary=\{confirmLines\(sendPending\.summary\)\}/u);
+  // V3.3: the review is step 3; its confirm checkbox and final button replace the in-place ConsoleConfirm and still end in the one executor.
+  assert.match(source, /confirmLines\(reviewView\.summary\)/u);
+  assert.match(source, /id="campaign-review-ack"/u);
+  assert.match(source, /onClick=\{confirmSend\}/u);
   assert.match(source, /void executeCampaignCreate\(pending\)/u);
 });
 

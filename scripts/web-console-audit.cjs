@@ -2358,7 +2358,7 @@ async function main() {
         // Text templates store reusable wording; the campaign attachment determines MMS.
         await page.goto(`${baseUrl}/console/events/${eventId}/messages`, { waitUntil: 'networkidle', timeout: 30000 });
         await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'messages'), eventId, eventName);
-        await page.getByRole('tab', { name: '템플릿 관리', exact: true }).click();
+        await page.getByRole('tab', { name: '템플릿', exact: true }).click();
         const channel = page.locator('#template-channel');
         await channel.waitFor({ timeout: 10000 });
         await chooseRadio(page, 'template-channel', 'SMS');

@@ -67,14 +67,15 @@ test('settings exposes its zones on one workbench page', () => {
 
 test('preparation tabs keep stable anchors and form reading width', () => {
   for (const id of ['campaign-heading', 'templates-heading', 'history-heading']) {
-    assert.match(PAGES.messages, new RegExp(`headingId="${id}"`), `messages keeps ${id}`);
+    // V3.3: 발송 내역 and 예약 발송 share one renderer, so the history heading id is a branch of it.
+    assert.match(PAGES.messages, new RegExp(`headingId="${id}"|"${id}"`), `messages keeps ${id}`);
   }
   const composeStart = PAGES.messages.indexOf('headingId="campaign-heading"');
-  const composeHeader = PAGES.messages.slice(composeStart, PAGES.messages.indexOf('<form', composeStart));
+  const composeHeader = PAGES.messages.slice(composeStart, PAGES.messages.indexOf('<ValidatedForm', composeStart));
   assert.ok(composeStart > 0);
   assert.match(composeHeader, /surface="plain"/u, 'compose is one flat sheet, not a card panel');
   assert.doesNotMatch(composeHeader, /width="form"/u, 'two-column workbench uses the shared full workspace width');
-  assert.match(PAGES.messages, /className=\{styles\.composeGrid\}/u, 'composition and recipients share one workbench');
+  assert.match(PAGES.messages, /className=\{styles\.stepLayout\} data-step="content"/u, 'composition and its preview share one workbench (V3.3 step 2)');
   for (const id of ['settings-basics', 'settings-intake', 'settings-features', 'settings-stage']) {
     assert.ok(PAGES.settings.includes(id), `settings keeps deep-link anchor ${id}`);
   }
@@ -101,12 +102,11 @@ test('preparation feedback and editing-unit actions use the shared components', 
     assert.match(source, /<ConsoleFormActions/u, `${pageId} closes editing units with shared actions`);
   }
   assert.match(PAGES.messages, /<ConsoleFormActions/u);
-  // Reopened 2026-11-24 (owner: 시안 A): the review bar became the send area + dock. Reopened 2026-11-26: the dock
-  // moved under the phone preview, so the one submit comes first; the target/mode summary stays in the send area it
-  // describes, still bound to the submit by aria-describedby, and the review step that follows repeats it in full.
-  assert.match(PAGES.messages, /className=\{styles\.sendArea\}/u, 'compose keeps its target/mode safeguard');
+  // Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): the target/mode summary sits in step 2's footer, beside the submit it describes and
+  // bound to it by aria-describedby; the review step that follows repeats every sentence in full.
+  assert.match(PAGES.messages, /className=\{styles\.stepFooter\}/u, 'compose keeps its target/mode safeguard in the footer');
   assert.match(PAGES.messages, /className=\{styles\.reviewSummary\} id="campaign-submit-warning"/u);
-  assert.ok(PAGES.messages.indexOf('id="campaign-submit"') < PAGES.messages.indexOf('id="campaign-submit-warning"'), 'the submit sits in the dock under the preview, ahead of the send area');
+  assert.ok(PAGES.messages.indexOf('id="campaign-submit-warning"') < PAGES.messages.indexOf('id="campaign-submit"'), 'the summary precedes the submit it describes in the same footer');
   assert.match(PAGES.messages, /aria-describedby=\{campaignError && !uncertainCreate \? "campaign-submit-warning campaign-request-error" : "campaign-submit-warning"\}/u, 'the submit still names its summary');
   assert.match(PAGES.messages, /id="campaign-submit-warning"/u);
 });
@@ -147,7 +147,8 @@ test('archived events read as read-only with the reason on every write control',
   assert.match(PAGES.settings, /<fieldset disabled=\{!canWriteSettings \|\| archived \|\| settingsLocked\}/u);
   assert.match(PAGES.settings, /disabled=\{!canWriteIntake \|\| archived \|\| settingsLocked\}/u);
   assert.match(PAGES.messages, /const messagesLocked = archived \|\| !state\.canWriteMessages/u);
-  assert.match(PAGES.messages, /disabled=\{selectedCount === 0 \|\| busyAction !== null \|\| uploadingImage \|\| messagesLocked \|\| otherCreateReceipt \|\| uncertainMmsUpload\}/u);
+  // V3.3: the submit also waits for a pending request and refuses an immediate real send without a known connection (결정 2).
+  assert.match(PAGES.messages, /disabled=\{selectedCount === 0 \|\| busyAction !== null \|\| uploadingImage \|\| messagesLocked \|\| otherCreateReceipt \|\| uncertainMmsUpload \|\| compositionPending \|\| immediateRealBlocked\}/u);
   assert.match(PAGES.content, /const gated = busy !== null \|\| archived \|\| Boolean\(pendingContent\) \|\| otherContentReceipt;/u);
   assert.match(PAGES.content, /disabled=\{gated\}/u);
   for (const [section, permission] of [['onsite', 'Onsite'], ['booth', 'Booth']]) {
@@ -182,7 +183,7 @@ test('render corrections: warning spacing and truthful draft guard', () => {
   // Reopened 2026-11-25 (owner: 접고 펴기 불편): one visible connection row; the non-delivery limit
   // stays visible before sending without opening anything.
   assert.match(PAGES.messages, /현재 조직 발송 연결:\{" "\}/u, 'the connection line names the organization scope');
-  assert.match(PAGES.messages, /아직 실제로 전달되지 않고, 요청은 ‘연결 필요’ 상태로 기록만 남습니다/u, 'the non-delivery limit stays visible');
+  assert.match(PAGES.messages, /발송 연결이 없거나 확인할 수 없어 즉시 실제 발송은 할 수 없고, 모의 발송 기록과 예약 등록만 할 수 있습니다/u, 'the non-delivery limit stays visible');
   assert.match(PAGES.messages, /className=\{`\$\{styles\.connectionBar\}/u, 'provider state is a visible row, not a disclosure');
   assert.match(
     PAGES.operations,

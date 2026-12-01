@@ -7,7 +7,7 @@ const path = require('node:path');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, chooseScheduleDate, openRecipientList, openMessageMore, openMessagePanel, openTemplatePicker } = require('./ui-journey-helpers.cjs');
+const { messageStep, chooseScheduleDate, openRecipientList, openMessageMore, openMessagePanel, openTemplatePicker, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 const axe = require('axe-core').source;
 let phase = 'setup';
 (async () => {
@@ -73,7 +73,7 @@ let phase = 'setup';
       if (body?.command === 'message.create-charset-reviewed') return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: '지원하지 않는 명령입니다.' }) });
       return route.continue();
     });
-    await page.locator('#campaign-submit').click(); await page.getByRole('button', { name: '발송 요청', exact: true }).click();
+    await page.locator('#campaign-submit').click(); await confirmMessageSend(page, '발송 요청');
     await page.getByText('지원하지 않는 명령입니다.', { exact: false }).waitFor();
     assert.equal(await page.locator('#campaign-body').inputValue(), '환영합니다'); assert.equal(providerCalls().length, 0);
     await page.unroute('**/api/events/*/commands');
@@ -89,7 +89,7 @@ let phase = 'setup';
     assert.equal(await candidates.locator('li').count(), 1); assert.ok(await candidates.getByText('합성 🎉').isVisible());
     assert.equal(await candidates.locator('input[type=checkbox]').isChecked(), true, 'candidate navigation preserves the selected target');
     await messageStep(page, 2); await messageStep(page, 3);
-    await page.locator('#campaign-submit').click(); await page.getByRole('button', { name: '발송 요청', exact: true }).click();
+    await page.locator('#campaign-submit').click(); await confirmMessageSend(page, '발송 요청');
     await page.getByRole('alert').filter({ hasText: '문자로 보낼 수 없는 글자' }).waitFor();
     assert.equal(await page.locator('#campaign-body').inputValue(), '{{이름}}님 환영합니다'); assert.equal(providerCalls().length, 0);
     await page.screenshot({ path: path.join(out, 'personalized-rejected-390.png'), fullPage: true });
@@ -116,8 +116,8 @@ let phase = 'setup';
     await openMessagePanel(page, 'how'); await page.locator('#campaign-sms-fallback').getByText(noFallback, { exact: false }).first().waitFor();
     await messageStep(page, 3);
     await page.locator('#campaign-submit').click();
-    await page.getByRole('group', { name: '실행 확인', exact: true }).getByText(noFallback, { exact: false }).waitFor();
-    await page.getByRole('button', { name: '발송 요청', exact: true }).click();
+    await page.locator('[aria-label="발송 요약"]').getByText(noFallback, { exact: false }).waitFor(); // V3.3: the review step shows every confirmation sentence
+    await confirmMessageSend(page, '발송 요청');
     try { await page.getByRole('button', { name: '메시지 작성', exact: true }).waitFor(); }
     catch (error) { console.error('Alimtalk response:', (await page.locator('body').innerText()).slice(-2200)); await page.screenshot({ path: path.join(out, 'alimtalk-failure.png'), fullPage: true }); throw error; }
     assert.equal(providerCalls().length, 1); const sent = providerCalls()[0].body.messages[0];
@@ -127,7 +127,7 @@ let phase = 'setup';
     await open('합성 예약'); await page.locator('#campaign-body').fill('{{이름}}님 행사 안내'); await messageStep(page, 3);
     const futureSeoul = new Date(Date.now() + (9 * 60 + 10) * 60000).toISOString().slice(0, 16);
     await (await chooseScheduleDate(page)).fill(futureSeoul);
-    await page.locator('#campaign-submit').click(); await page.getByRole('button', { name: '예약 등록', exact: true }).click();
+    await page.locator('#campaign-submit').click(); await confirmMessageSend(page, '예약 등록');
     await page.getByRole('button', { name: '메시지 작성', exact: true }).waitFor();
     assert.equal(providerCalls().length, 1, 'reservation does not send');
     const changed = await getWorkspace(); changed.participants.find(item => item.id === person.id).name = '합성 🎉'; await saveWorkspace(changed);

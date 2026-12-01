@@ -8,6 +8,7 @@ const { source: axe } = require('axe-core');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { messageStep } = require('./ui-journey-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private capture root');
   const out = prepareCaptureDir(path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'message-name-review'));
@@ -79,6 +80,7 @@ const { launchBrowser } = require('./audit-browser.cjs');
     await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '예약 취소하기' }).click();
     await row.getByRole('button', { name: '내용·대상 불러오기' }).click();
     await page.locator('#campaign-reload-summary').getByText(/선택 1명/).waitFor();
+    await messageStep(page, 2); // a reload whose recipients changed opens step 1 for review; the body is in step 2
     assert.equal(await page.locator('#campaign-body').inputValue(), '{{이름}}님, 안내드립니다.');
     const final = await read(); assert.equal(final.messages.find(item => item.id === namedId).status, 'CANCELLED');
     fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ synthetic: true, noExternalProvider: true, changedNameBlocked: true, genericUnaffected: true, unknownNameBlocked: true, recoveryPreservesBody: true, widths: [320, 390, 1280], physicalDevices: false }, null, 2));

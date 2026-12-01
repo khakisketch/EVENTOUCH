@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, waitForDialogExitFocus, openRecipientList, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { messageStep, waitForDialogExitFocus, openRecipientList, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 
 
 // Approved white product system: real routes and real API, synthetic data in
@@ -360,7 +360,7 @@ async function main() {
           if (width <= 390) {
             // Reopened 2026-11-24 (owner: 시안 A): the checklist became one sentence with three pills. The same
             // readability promise holds for the pills and the one primary 발송 검토 action (one line, touch width).
-            const actionLines = await page.locator('#campaign-sentence button, #campaign-submit').evaluateAll(buttons => buttons.map(button => {
+            const actionLines = await page.locator('#campaign-submit').evaluateAll(buttons => buttons.map(button => {
               const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
               const lines = new Set();
               while (walker.nextNode()) {
@@ -382,10 +382,10 @@ async function main() {
           await messageStep(page, 3);
           await page.getByLabel('모의 발송으로 기록', { exact: false }).check();
           await page.locator('#campaign-submit').click();
-          await page.getByRole('button', { name: '모의 발송 기록', exact: true }).waitFor();
+          await page.locator('#campaign-final').waitFor(); // V3.3: the review step ends in the confirm checkbox and the final button
           await render(page, 'message-review', width);
           check(`review@${width}: preview and review do not dispatch`, f.gateway.commands.length === 0);
-          await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '취소', exact: true }).click();
+          await page.locator('#campaign-step-back').click();
           await messageStep(page, 2);
           await openMessageMore(page);
           await page.locator('#campaign-title').fill(''); await page.locator('#campaign-body').fill('');
@@ -473,7 +473,7 @@ async function main() {
     await uncertainPage.getByLabel('모의 발송으로 기록', { exact: false }).check();
     const confirmMessage = async () => {
       await uncertainPage.locator('#campaign-submit').click();
-      await uncertainPage.getByRole('button', { name: '모의 발송 기록', exact: true }).click();
+      await confirmMessageSend(uncertainPage, '모의 발송 기록');
     };
     const lostResponse = uncertainPage.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) &&
       response.request().method() === 'POST' && response.request().postDataJSON().command === 'message.create-charset-reviewed');

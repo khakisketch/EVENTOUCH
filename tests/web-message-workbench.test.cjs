@@ -10,8 +10,8 @@ const source = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/eve
 const css = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/messages/MessagingWorkspace.module.css'), 'utf8');
 
 test('message workbench leads with comparable history and mounts the draft without clearing it', () => {
-  assert.match(source, /\{history\}\{composer\}\{templates\}/u);
-  assert.match(source, /<ConsoleSectionNav mode="tabs" label="메시지 업무"/u);
+  assert.match(source, /\{history\}\{scheduled\}\{composer\}\{templates\}\{autoNotify\}/u);
+  assert.match(source, /<ConsoleSectionNav mode="tabs" variant="switch" label="메시지 업무"/u);
   assert.match(source, /\[historyOpen, setHistoryOpen\] = useState\(true\)/u);
   assert.match(source, /\[composerOpen, setComposerOpen\] = useState\(false\)/u);
   assert.match(source, /id="message-composer" hidden=\{!composerOpen\}/u);
@@ -24,23 +24,22 @@ test('message workbench leads with comparable history and mounts the draft witho
   assert.doesNotMatch(close, /setSelectedIds|setCampaignDraft|campaignCreateRef|postCommand/u);
 });
 
-// Reopened 2026-11-24 (owner: 시안 A): there is no composeStep; each entry path reveals the mounted
-// composer. Reopened 2026-11-26: the zones are always visible, so no path opens a panel; the list dialog opens only
-// when a reloaded set needs a decision.
+// Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): composing is three steps (composeStep) inside the mounted composer; each entry
+// path reveals it, and a reloaded set that needs a decision opens step 1.
 test('handoff, template use and failed-reload recovery reveal the mounted composer', () => {
-  assert.doesNotMatch(source, /setComposeStep|composeStep/u, 'no step state remains');
+  assert.match(source, /const \[composeStep, setComposeStep\] = useState<1 \| 2 \| 3>\(1\)/u, 'the step is one state of the workspace');
   assert.match(source, /setSelectedIds\(valid\);\s*setComposerOpen\(true\)/u);
   const apply = source.slice(source.indexOf('function applyTemplate('), source.indexOf('function useTemplate('));
   assert.match(apply, /if \(template\.archived\)/u);
   assert.match(apply, /if \(!composerOpen\) \{ focusComposerOnOpenRef\.current = true; revealComposer\(\); \}/u, 'an inline pick never jumps the page');
   assert.match(source, /setSelectedIds\(eligible\);\s*const nextStep = eligible\.length && !excluded && !source\.recipientChangeCount \? 2 : 1;\s*setComposerOpen\(true\)/u);
   assert.match(source, /function reportBlockedReload\(\) \{\s*setComposerOpen\(true\)/u);
-  // The opened composer lands on the first pill of the sentence.
-  assert.match(source, /document\.getElementById\("campaign-who-pill"\)\?\.focus\(\{ preventScroll: true \}\)/u);
+  // The opened composer lands on the heading of its step.
+  assert.match(source, /document\.getElementById\("campaign-step-heading"\)\?\.focus\(\{ preventScroll: true \}\)/u);
   assert.match(source, /id="message-history-search"/u);
   assert.match(source, /historyScope\.filter/u);
-  // Reopened 2026-11-24: sentence + writing column, with the preview as the narrow side column.
-  assert.match(css, /\.composeGrid\[data-layout="simple"\] \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(260px, 320px\)/u, 'writing column plus one narrow preview');
+  // Writing column plus the preview as the narrow side column.
+  assert.match(css, /\.stepLayout \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(260px, 320px\)/u, 'writing column plus one narrow preview');
   assert.match(css, /\.historyTable tr\[data-history-row\]/u, 'mobile retains every field and action in compact records');
 });
 
