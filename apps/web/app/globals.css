@@ -1315,7 +1315,18 @@ a.pill:hover {
   background: var(--nav-active);
   color: var(--side-text);
   font-weight: 650;
-  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+/* A separate straight bar: an inset shadow bends around the rounded corners. */
+.console-nav-item.active::before {
+  position: absolute;
+  top: var(--s2);
+  bottom: var(--s2);
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--brand);
+  content: "";
 }
 
 .console-sidebar .side-nav {
@@ -1325,9 +1336,11 @@ a.pill:hover {
   padding-block-end: var(--s4);
   /* Overlay scrollbars hide on macOS, so short windows looked like they had
      fewer menus. Edge shadows show only while more items sit past that edge. */
+  /* Each 28px cover stays solid across the whole 16px shadow, so a menu that
+     does not scroll shows no smudge at its edges. */
   background:
-    linear-gradient(var(--nav) 30%, transparent) top / 100% 28px no-repeat local,
-    linear-gradient(transparent, var(--nav) 70%) bottom / 100% 28px no-repeat local,
+    linear-gradient(var(--nav) 60%, transparent) top / 100% 28px no-repeat local,
+    linear-gradient(transparent, var(--nav) 40%) bottom / 100% 28px no-repeat local,
     radial-gradient(farthest-side at 50% 0, color-mix(in srgb, var(--side-text) 60%, transparent), transparent) top / 100% 16px no-repeat scroll,
     radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--side-text) 60%, transparent), transparent) bottom / 100% 16px no-repeat scroll;
 }
@@ -1609,6 +1622,32 @@ a.pill:hover {
   padding: var(--s2);
 }
 
+/* The avatar starts on the same line as the menu icons above it, whatever the
+   name length: the identity column takes the free width instead of the button
+   centring its content. */
+.sidebar-bottom .operator-block {
+  padding-inline: var(--s3);
+}
+
+/* The button's icon slot is narrower than the 32px avatar, which then spills
+   past the padding on both sides. */
+.sidebar-bottom .operator-block span:has(> .operator-avatar) {
+  width: var(--s6);
+  height: var(--s6);
+}
+
+.console-shell[data-rail="expanded"] .sidebar-bottom .operator-block span:has(> .operator-identity) {
+  flex: 1;
+  text-align: left;
+}
+
+/* The initial sits in its own element with the light-surface ink; on the ink
+   rail it needs the rail text colour to be readable. */
+.console-sidebar .operator-avatar .astryx-avatar-fallback {
+  background: var(--side-hover);
+  color: var(--side-text);
+}
+
 .operator-avatar {
   display: grid;
   width: var(--s6);
@@ -1626,7 +1665,7 @@ a.pill:hover {
 .operator-identity {
   display: grid;
   min-width: 0;
-  gap: var(--s1);
+  gap: 0;
 }
 
 .operator-identity strong {
@@ -1641,7 +1680,7 @@ a.pill:hover {
 .operator-identity small {
   overflow: hidden;
   color: var(--nav-muted);
-  font-size: 10px;
+  font-size: var(--label);
   line-height: 1.35;
   white-space: normal;
   display: -webkit-box;

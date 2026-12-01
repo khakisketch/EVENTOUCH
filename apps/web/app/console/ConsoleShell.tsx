@@ -554,6 +554,8 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   useEffect(() => setUpdateAvailable(false), [pathname]);
 
   const userName = shellData?.userName ?? "운영자";
+  // One character everywhere: word initials read oddly for Korean names ("디확").
+  const userInitial = Array.from(userName.trim())[0] || "운";
   const canSeeEvents = shellData?.canSeeEvents ?? false;
   const canSeeClients = shellData?.canSeeClients ?? false;
   const canManageTeam = shellData?.canManageTeam ?? false;
@@ -1281,7 +1283,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         >
           <div className="operator-menu-profile" role="group" aria-label="계정 정보">
             <div className="operator-menu-profile-heading">
-              <span className="operator-avatar operator-menu-profile-avatar" aria-hidden="true">{Array.from(userName.trim())[0] || "운"}</span>
+              <span className="operator-avatar operator-menu-profile-avatar" aria-hidden="true">{userInitial}</span>
               <div className="operator-menu-profile-identity">
                 <strong>{userName}</strong>
                 <span>{shellData?.roleLabel ?? "운영자"}</span>
@@ -1405,7 +1407,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           aria-controls="operator-menu"
           onClick={handleOperatorMenuTrigger}
         >
-          <Avatar className="operator-avatar" name={userName} size={32} shape="circle" tooltip={false} aria-hidden="true" />
+          <Avatar className="operator-avatar" name={userInitial} size={32} shape="circle" tooltip={false} aria-hidden="true" />
         </ProductButton>
 
         <nav ref={desktopNavRef} className="side-nav desktop-side-nav" id="console-rail-nav" aria-label="주요 메뉴">
@@ -1421,7 +1423,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
             type="button"
             className="operator-block operator-menu-trigger"
             data-rail-tip={userName}
-            icon={<Avatar className="operator-avatar" name={userName} size={32} shape="circle" tooltip={false} aria-hidden="true" />}
+            icon={<Avatar className="operator-avatar" name={userInitial} size={32} shape="circle" tooltip={false} aria-hidden="true" />}
             endContent={<span className="operator-menu-caret" aria-hidden="true" />}
             aria-haspopup="dialog"
             aria-expanded={operatorMenuOpen}
