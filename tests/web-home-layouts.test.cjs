@@ -215,3 +215,18 @@ test('a menu that needs a ticket never sits above one the attendee can use', () 
   assert.match(landing, /shape === "tile" && showLinks && !groups\.length/u, 'the application tile survives an empty open-menu list');
   assert.match(read('app/event/[slug]/home/home-layouts.module.css'), /\[data-locked-menus\] \.row::after \{ opacity: 0\.5; \}/u, 'the quiet list keeps only its chevron muted');
 });
+
+test('tiles keep the square, center a larger icon, and the group titles stay for screen readers only (2026-12-01)', () => {
+  const css = read('app/event/[slug]/home/home-layouts.module.css');
+  const landing = read('app/event/[slug]/home/AttendeeHomeLanding.tsx');
+  assert.match(css, /\.root \.tile \{[^}]*aspect-ratio: 1;/su, 'the square tile is kept');
+  assert.match(css, /\.root \.tile \{[^}]*align-items: center;[^}]*justify-content: center;/su, 'icon and label are centered');
+  assert.match(css, /button\.tile :global\(svg\) \{[^}]*width: 44px;[^}]*height: 44px;/u, 'the tile icon is larger');
+  assert.match(css, /\.root \.tile > span:first-child > span:first-child \{[^}]*width: 44px;[^}]*height: 44px;/u, 'the icon holder grows with the icon so it never overlaps the label');
+  assert.match(css, /\.ticket :global\(svg\) \{[^}]*width: 30px;/u, 'the ticket card icon keeps its size');
+  assert.match(css, /\.root \.menus > \.quietHead \{[^}]*clip-path: inset\(50%\)/su, 'group titles are visually hidden');
+  assert.equal((landing.match(/L\.quietHead/g) || []).length, 2, 'both group headings use the quiet head');
+  assert.match(css, /\.root \.menus \.group \+ \.quietHead \+ \.group \{ margin-top: var\(--s4\); \}/u, 'hidden headings leave no gap, so the next group carries the spacing');
+  assert.doesNotMatch(css, /\.root \.tile \{[^}]*min-height: 0;/su, 'the square tile grows with large text instead of clipping its label');
+  assert.match(landing, /title=\{group\.category === "info" \? "행사 안내" : "행사 참여"\}/u, 'the headings still exist for assistive technology');
+});

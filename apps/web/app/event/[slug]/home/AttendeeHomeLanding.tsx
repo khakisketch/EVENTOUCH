@@ -185,7 +185,9 @@ export default function AttendeeHomeLanding({
       <nav className={L.menus} aria-label="참가 메뉴">
         {groups.map((group, index) => (
           <Fragment key={group.category}>
-            <AttendeeSectionHeader className={L.sectionHead} size="sm" title={group.category === "info" ? "행사 안내" : "행사 참여"} />
+            {/* 안내/참여 구역 제목은 눈에는 보이지 않고 화면 읽기 프로그램에만 남는다(2026-12-01):
+                메뉴 이름과 아이콘만으로 충분해서 제목이 세로 공간만 차지했다. */}
+            <AttendeeSectionHeader className={`${L.sectionHead} ${L.quietHead}`} size="sm" title={group.category === "info" ? "행사 안내" : "행사 참여"} />
             <div className={`${L.group} ${L[`group_${shape}`]}`}>
               {group.items.map((menu) => renderEntry(menu))}
               {shape === "tile" && showLinks && index === groups.length - 1 ? (
@@ -198,7 +200,7 @@ export default function AttendeeHomeLanding({
             없으면(공지 숨김 + 티켓 없음) 그 타일이 통째로 사라지므로 제 구역을 준다. */}
         {shape === "tile" && showLinks && !groups.length ? (
           <>
-            <AttendeeSectionHeader className={L.sectionHead} size="sm" title="행사 참여" />
+            <AttendeeSectionHeader className={`${L.sectionHead} ${L.quietHead}`} size="sm" title="행사 참여" />
             <div className={`${L.group} ${L.group_tile}`}>
               <ApplicationEntry shape="tile" menuButtonRef={menuButtonRef} onOpen={onOpen} preview={preview} />
             </div>

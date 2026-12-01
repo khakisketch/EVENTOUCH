@@ -62,6 +62,7 @@
 .factIcon :global(svg) {
   width: 26px;
   height: 26px;
+  color: var(--ev-accent-ink, var(--brand-text));
 }
 
 .factText {
@@ -287,6 +288,7 @@
 .noticeIcon :global(svg) {
   width: 22px;
   height: 22px;
+  color: var(--ev-accent-ink, var(--brand-text));
 }
 
 .noticeBody {
@@ -367,6 +369,7 @@
 .venueBubble :global(svg) {
   width: 30px;
   height: 30px;
+  color: var(--ev-accent-ink, var(--brand-text));
 }
 
 .venueBody {
