@@ -1963,11 +1963,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                     </ul>
                     ) : (
                     <ConsoleEmptyState title="등록된 공지가 없습니다."
-                      description={canWritePage ? "첫 공지를 작성하세요." : undefined}
-                      action={canWritePage ? (
-                        <ProductButton type="button" variant="ghost" disabled={archived || Boolean(pendingContent) || otherContentReceipt} title={archived ? archivedReason : undefined} onClick={openNoticeCreate}>공지 작성</ProductButton>
-                      ) : undefined}
-                    />
+                      description={canWritePage ? "위의 「공지 작성」으로 첫 공지를 작성하세요." : undefined} />
                     )}
                     </>
                   )
@@ -2168,11 +2164,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                     </>
                   ) : (
                     <ConsoleEmptyState title="등록된 일정이 없습니다."
-                      description={canWritePrograms ? "첫 일정을 추가하세요." : undefined}
-                      action={canWritePrograms ? (
-                        <ProductButton type="button" variant="ghost" disabled={archived || Boolean(pendingContent) || otherContentReceipt} title={archived ? archivedReason : undefined} onClick={openProgramCreate}>일정 추가</ProductButton>
-                      ) : undefined}
-                    />
+                      description={canWritePrograms ? "위의 「일정 추가」로 첫 일정을 추가하세요." : undefined} />
                   )
                 ) : null}
                 {activeTab === "venue" ? (

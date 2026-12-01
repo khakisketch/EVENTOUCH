@@ -155,7 +155,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       await rowNamed('입장 장소 변경 안내').getByText('게시 대기', { exact: true }).waitFor();
       await openReview('입장 장소 변경 안내');
       check('review compares live and draft content together', await dialog.locator('dd').filter({ hasText: notice.body }).isVisible() && await dialog.locator('dd').filter({ hasText: '서문 데스크에서 QR 티켓을 보여 주세요.' }).isVisible());
-      check('review names actual participant and screen destinations', await dialog.getByText('행사 안내 · 공지', { exact: true }).isVisible() && await dialog.getByText('참가자 홈 · 공지', { exact: true }).isVisible() && await dialog.getByText('대형 화면 · 기본 안내', { exact: true }).isVisible());
+      check('review names actual participant and screen destinations', await dialog.getByText('행사 안내 · 공지', { exact: true }).isVisible() && await dialog.getByText('참가자 홈 · 공지', { exact: true }).isVisible() && await dialog.getByText('대형 화면 · 고정', { exact: true }).isVisible());
       check('review warns about an already selected public screen', await dialog.getByText(/대형 화면 내용도 즉시 바뀝니다/).isVisible());
       check('destination links lead to existing routes without bearer data', (await dialog.getByRole('link').evaluateAll(links => links.map(a => a.getAttribute('href')))).every(url => /^\/(event|screen)\//.test(url) && !/ticket|token|session/.test(url)));
       await capture('03-review-1280'); await audit('notice review 1280');
