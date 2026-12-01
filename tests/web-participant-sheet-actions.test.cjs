@@ -69,11 +69,15 @@ test('roster sheet wires the decision, the hairline list and the 더 보기 menu
   assert.match(menu, /event\.nativeEvent\.stopImmediatePropagation\(\)/u, 'Escape in the menu must not reach the dialog');
   // V3.3 (2026-12-02): the exception actions live under 「추가 관리」 and the drawer hides the writes it cannot use.
   const manage = list.slice(list.indexOf('<div className={styles.detailActions}>'), list.indexOf('{sheetView.showErase ? ('));
+  assert.match(list, /<details className=\{`\$\{styles\.sheetSection\} \$\{styles\.sheetManage\}`\}[^>]*open=\{manageAttention \|\| undefined\}>/u, '추가 관리 is a native disclosure, closed unless something needs attention');
+  assert.match(list, /const manageAttention = Boolean\(sheetView && \(sheetView\.showCancellationConflict \|\| \(ticketNoteShown && sheetView\.showReissue\)\)\)/u);
   assert.doesNotMatch(manage, /button-secondary|variant="secondary"/u, 'the action list has no white bordered buttons');
   assert.match(list, /sheetAction === "approve"/u);
   assert.match(list, /sheetAction === "reconcile"/u);
   for (const label of ['티켓 재발급']) assert.match(manage, new RegExp(`${label}</ProductButton>`, 'u'), label);
-  assert.match(list, /경품 등록\n\s*<\/ProductButton>/u, '경품 등록 keeps its name in the 경품 section');
+  assert.match(list, /경품 등록\n\s*<\/ProductButton> : null\}/u, '경품 등록 keeps its name in the 경품 section');
+  assert.match(list, /readPersonRewards\(workspace\.rewards\)/u, 'the reward list reads the bootstrap rewards, no new server read');
+  assert.doesNotMatch(list, /selectedPerson\.ticketReview === "cancelled"\} aria-describedby/u, 'no disabled reissue branch for a conflicted ticket');
   assert.match(list, /aria-label="신청 정보 수정"[^>]*endContent=\{<ChevronRightIcon \/>\}[\s\S]{0,160}>수정<\/ProductButton>/u, '수정 › keeps the full accessible name');
   for (const label of ['확인 후 퇴장 기록', '신청 취소 기록 확인', '이 정보로 새 참가자 등록']) {
     assert.ok(list.indexOf(`label: "${label}"`) >= 0, `${label} lives in the menu`);
@@ -120,8 +124,8 @@ const view = (patch) => {
   const primary = sheetPrimaryAction(input);
   return { primary, primaryReason: sheetPrimaryReason(primary, input.presenceUnknown), ...participantSheetWrites({ ...input, primary }) };
 };
-const WRITES = ['showEdit', 'showReward', 'showReissue', 'showStatusSelect', 'showReviewedExit', 'showCancellationConflict', 'showReuse', 'showReconcileRow', 'showErase'];
-const noWrites = { canMutateStatus: false, canReviewExit: false, canEditParticipant: false, canReissueTicket: false, canResolveCancellationConflict: false, canEraseParticipant: false, canRewardHere: false };
+const WRITES = ['showEdit', 'showMessage', 'showReward', 'showReissue', 'showStatusSelect', 'showReviewedExit', 'showCancellationConflict', 'showReuse', 'showReconcileRow', 'showErase'];
+const noWrites = { canMutateStatus: false, canReviewExit: false, canEditParticipant: false, canReissueTicket: false, canResolveCancellationConflict: false, canEraseParticipant: false, canRewardHere: false, canMessage: false };
 
 test('drawer fixture 1: APPROVED and inside has no entry button and no primary', () => {
   const v = view({ status: 'APPROVED', inside: true, entryKind: 'inside' });
@@ -146,6 +150,21 @@ test('drawer fixture 5: a cancellation-record conflict never approves and offers
   assert.equal(view({ status: 'PENDING', ticketReview: 'cancelled', cancellationConflictReview: 'conflict', canResolveCancellationConflict: false }).showCancellationConflict, false);
   assert.equal(view({ status: 'PENDING', ticketReview: 'cancelled', cancellationConflictReview: 'conflict', participantsLocked: true }).showCancellationConflict, false);
   assert.equal(v.showMessage, false, 'a conflicted person is not a message recipient');
+  // The server rejects 경품 등록 (404) and 티켓 재발급 (TICKET_STATUS_CONFLICT) for a conflicted but still approved person.
+  const approved = view({ status: 'APPROVED', ticketReview: 'cancelled', cancellationConflictReview: 'conflict' });
+  assert.equal(approved.showReward, false, 'no 경품 등록 for a conflicted person');
+  assert.equal(approved.showReissue, false, 'no 티켓 재발급 for a conflicted person');
+  assert.equal(approved.showCancellationConflict, true, 'the review path stays');
+  assert.equal(view({ status: 'approved' }).showReward, true, 'the normalized status is used');
+});
+
+test('drawer hides the status select and the early erase for someone inside, keeps the exit-record path', () => {
+  const inside = view({ status: 'APPROVED', inside: true, entryKind: 'inside' });
+  assert.equal(inside.showStatusSelect, false, 'the server answers PARTICIPANT_INSIDE to every status change');
+  assert.equal(inside.showErase, false, 'erase is refused before the event ends');
+  assert.equal(inside.showReviewedExit, true, 'the reviewed-exit path is the way out');
+  assert.equal(view({ status: 'APPROVED', inside: true, participantsLocked: true }).showErase, true, 'after the event ends the server allows erase');
+  assert.equal(view({ status: 'APPROVED', presenceUnknown: true, inside: false }).showStatusSelect, true, 'only the server-equivalent inside flag hides it, not a client guess');
 });
 
 test('drawer fixture 6/7: a review target raises 출입 상태 확인 with its reason, unknown presence has its own reason', () => {
@@ -186,9 +205,9 @@ test('drawer order and content: header, identity, 출입 | 티켓, one primary, 
   const css = read('app/console/events/[id]/participants/participants.module.css');
   const at = (needle) => { const i = list.indexOf(needle); assert.ok(i >= 0, needle); return i; };
   const order = [
-    'aria-label="참가자 상세 닫기"', 'aria-label="이전 참가자"', 'className={styles.sheetIdentity}', 'className={styles.sheetCells}',
+    'aria-label="참가자 상세 닫기"', 'className={styles.sheetNav}', 'aria-label="이전 참가자"', 'className={styles.sheetIdentity}', 'className={styles.sheetCells}',
     'sheetAction === "approve"', '<EntrySheetBlock', 'aria-labelledby={`sheet-info-', 'aria-labelledby={`sheet-onsite-',
-    'aria-labelledby={`sheet-reward-', 'aria-labelledby={`sheet-manage-',
+    'aria-labelledby={`sheet-reward-', 'id={`sheet-manage-',
   ].map(at);
   assert.match(list, /footer=\{<ProductButton type="button" className="button button-secondary"[^>]*onClick=\{closeInspector\}>닫기<\/ProductButton>\}>/u, 'the 닫기 footer stays');
   assert.deepEqual(order, [...order].sort((a, b) => a - b), 'the sections keep the V3.3 order');
@@ -202,12 +221,14 @@ test('drawer order and content: header, identity, 출입 | 티켓, one primary, 
   // Published answers only, as label and value; hidden fields' answers stay stored and unseen.
   assert.match(list, /sheetAnswerRows\(selectedPerson, state\.publishedFields\)/u);
   // 메시지 작성 goes through the existing handoff (?to=<id>), only when the view allows it.
-  assert.match(list, /sheetView\.showMessage \? <ProductLink variant="ghost" className=\{styles\.sheetMessage\} href=\{closeHref\(buildApprovedMessageHandoffHref\(eventId, \[selectedPerson\.id\]\)\)\}>/u);
+  assert.match(list, /sheetView\.showMessage \? <ProductLink variant="ghost" className=\{styles\.sheetMessage\} href=\{closeHref\(buildMessageHandoffHref\(eventId, \[selectedPerson\.id\], selectedPerson\.status\)\)\}>/u);
+  assert.match(list, /추가 응답을 불러오지 못했습니다/u, 'a failed field read is said, not shown as no answers');
+  assert.match(list, /href=\{closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/operations`\)\}>현장 관리/u);
   assert.match(list, /canWriteEvent\(capabilities, "message\.create-reviewed"\)/u);
   // 현장 기록: sentence, recent record, name tag, 현장 관리 link. 경품: only the register action (no per-person list data here).
   assert.match(list, /<p className=\{styles\.sheetPresence\}>\{presenceSentence\(selectedPerson\)\}<\/p>/u);
   assert.match(list, /현장 관리<ChevronRightIcon \/>/u);
-  assert.match(list, /sheetView\.showReward \? \(/u);
+  assert.match(list, /sheetView\.showReward \|\| personRewardList\.length \? \(/u, 'register when allowed, the list when the data is there');
   // The header 참가자 추가 moved into the page header slot and the phone dock is gone.
   assert.match(list, /headerActions=\{canMutateStatus \? \(\s*<ProductButton type="button" className="button button-primary" aria-label="참가자 추가"/u);
   assert.doesNotMatch(css, /\[data-variant="primary"\]\)\s*\{\s*position:\s*fixed/u);

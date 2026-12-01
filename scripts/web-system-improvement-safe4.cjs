@@ -137,7 +137,7 @@ async function runSafe4Audit() {
     // Reopened 2026-11-25 (참가자 상세 시트): 상세에서 연 등록 창을 닫으면 그 참가자의 상세 시트로 돌아온다. 시트를 닫아야 명단을 조작할 수 있다.
     const returnToRoster = async (label) => {
       await page.keyboard.press('Escape');
-      const sheet = page.getByRole('dialog', { name: '검증 재사용 원본', exact: true });
+      const sheet = page.getByRole('dialog', { name: '참가자 상세 · 검증 재사용 원본', exact: true });
       await sheet.waitFor();
       check(`${label}: closing the reused form returns to the source participant detail`, await page.locator('#participant-add-form:visible').count() === 0);
       await sheet.getByRole('button', { name: '닫기', exact: true }).last().click();

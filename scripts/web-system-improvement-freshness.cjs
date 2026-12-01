@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openStudioPanel } = require('./ui-journey-helpers.cjs');
+const { openStudioPanel, openSheetManage } = require('./ui-journey-helpers.cjs');
 const captureRoot = process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`system-improvement-20261024/ux-${runStamp()}`);
 const runId = process.env.EVENTOUCH_AUDIT_RUN_ID || new Date().toISOString().replace(/[:.]/g, '-');
 const OUT = path.join(captureRoot, `freshness-${runId}`);
@@ -35,7 +35,8 @@ const OUT = path.join(captureRoot, `freshness-${runId}`);
     // Reopened 2026-11-20 (참가자 명단 확정): 넓은 화면의 명단은 표이고, 상태 변경은 행이 아니라 참가자 상세 시트에 있다.
     const row = roster.locator('tbody tr').filter({ has: roster.getByRole('checkbox', { name: '감사 참가자 1 선택', exact: true, includeHidden: true }) });
     await row.getByRole('button', { name: '감사 참가자 1 참가자 상세', exact: true }).click();
-    await roster.getByRole('dialog', { name: '감사 참가자 1' })
+    await openSheetManage(roster);
+    await roster.getByRole('dialog', { name: '참가자 상세 · 감사 참가자 1', exact: true })
       .getByRole('combobox', { name: '감사 참가자 1 상태 변경', exact: true }).selectOption('WAITLIST');
     await row.getByText('대기 명단', { exact: true }).first().waitFor();
     const saved = (await fixture.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [fixture.eventId])).rows[0].payload;

@@ -394,6 +394,7 @@
 .sheetStep { min-height: 44px; min-width: 44px; padding-inline: var(--s2); color: var(--ink); font-weight: var(--fw-strong); flex-wrap: nowrap; white-space: nowrap; }
 .chevronBack { transform: scaleX(-1); }
 .sheetPosition { color: var(--muted); font-size: var(--small); font-variant-numeric: tabular-nums; }
+.sheetSteps { display: inline-flex; align-items: center; gap: var(--s1); }
 .sheetBody { grid-area: 3 / 1 / 4 / -1; display: grid; grid-auto-rows: max-content; align-content: start; gap: var(--s3); min-width: 0; min-height: 0; overflow-y: auto; margin-inline: calc(var(--s4) * -1); padding: var(--s4); }
 .sheetBody > * { min-width: 0; }
 .sheetIdentity { display: flex; align-items: center; gap: var(--s3); }
@@ -406,6 +407,7 @@
 .sheetCell { display: grid; gap: var(--s1); align-content: start; min-width: 0; padding: var(--s3); }
 .sheetCell + .sheetCell { border-left: 1px solid var(--line); }
 .sheetCell > span { color: var(--muted); font-size: var(--small); }
+.sheetCell > small { color: var(--muted); font-size: var(--label); }
 .sheetCell > strong { font-size: var(--body); font-weight: var(--fw-strong); word-break: keep-all; overflow-wrap: anywhere; }
 .sheetCell > strong[data-tone="positive"] { color: var(--success); }
 .sheetCell > strong[data-tone="warn"] { color: var(--warning); }
@@ -426,6 +428,19 @@
 .sheetPresence { color: var(--ink); font-size: var(--body); }
 .sheetRecent { color: var(--muted); font-size: var(--small); }
 .sheetSection .nametagDisclosure { margin-top: var(--s2); }
+.sheetRewards { display: grid; gap: var(--s1); margin: 0; padding: 0; list-style: none; }
+.sheetRewards > li { display: flex; justify-content: space-between; gap: var(--s2); font-size: var(--small); }
+.sheetRewards > li > span:first-child { min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
+.sheetRewards > li > span:last-child { flex: none; color: var(--muted); }
+/* 추가 관리: 접힌 구역(V3.3 시안). 펼치면 줄 목록이 나온다. */
+.sheetManage { display: block; }
+.sheetManage > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; list-style: none; font-size: var(--body); font-weight: var(--fw-strong); }
+.sheetManage > summary::-webkit-details-marker { display: none; }
+.sheetManage > summary::after { content: ""; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); flex: none; }
+.sheetManage[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.sheetManage > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-small); }
+.sheetManageBody { display: grid; gap: var(--s2); padding-top: var(--s2); min-width: 0; }
+.sheetManageBody > p, .sheetManageBody > .consentRecord, .sheetManageBody > .rowConfirm { margin: 0; }
 .sheetSection > .consentRecord { margin-top: var(--s2); }
 
 @keyframes sheetIn { from { transform: translateX(32px); } to { transform: none; } }

@@ -66,6 +66,15 @@ test('approved handoff href carries exactly the approved ids plus the filter', (
   );
 });
 
+// V3.3 U4: 참가자 상세의 「메시지 작성」 names the person's own status when the composer accepts it.
+test('single-person message handoff names the status the composer accepts, otherwise ?to= only', () => {
+  assert.equal(handoff.buildMessageHandoffHref('e1', ['p1'], 'PENDING'), '/console/events/e1/messages?to=p1&status=PENDING');
+  assert.equal(handoff.buildMessageHandoffHref('e1', ['p1'], 'waitlist'), '/console/events/e1/messages?to=p1&status=WAITLIST');
+  assert.equal(handoff.buildMessageHandoffHref('e1', ['p1'], 'APPROVED'), handoff.buildApprovedMessageHandoffHref('e1', ['p1']));
+  assert.equal(handoff.buildMessageHandoffHref('e1', ['p1'], 'CANCELLED'), '/console/events/e1/messages?to=p1');
+  assert.equal(handoff.buildMessageHandoffHref('e1', ['p1']), '/console/events/e1/messages?to=p1');
+});
+
 // --- roster wiring --------------------------------------------------------------
 
 test('bulk approval keeps its success copy and links only proven approvals', () => {

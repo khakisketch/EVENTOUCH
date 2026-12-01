@@ -24,6 +24,7 @@ const axe = require('axe-core').source;
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { confirmInitialStaffDesk, typeTicket, readCode, holdResults, codeField } = require('./audit-staff-direction.cjs');
+const { openSheetManage } = require('./ui-journey-helpers.cjs');
 
 // Each default run gets its own evidence directory. Do not overwrite earlier
 // captures; callers such as CI may still select an explicit capture root.
@@ -87,7 +88,7 @@ async function bounded(promise, label, milliseconds = 15000) {
 // dialog deliberately ignores Escape while busy, so wait for its real close
 // button to become actionable and verify that the backdrop is actually gone.
 async function closeParticipantDetails(roster, name) {
-  const dialog = roster.getByRole('dialog', { name, exact: true });
+  const dialog = roster.getByRole('dialog', { name: `참가자 상세 · ${name}`, exact: true });
   await dialog.getByRole('button', { name: '닫기', exact: true }).click({ timeout: 15000 });
   await dialog.waitFor({ state: 'hidden', timeout: 15000 });
 }
@@ -871,6 +872,7 @@ async function main() {
       await roster.getByRole('button', { name: /새로고침( 중…)?/, exact: true }).click();
       await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill('무효 검증 참가자');
       await roster.getByRole('button', { name: '무효 검증 참가자 참가자 상세', exact: true }).click();
+      await openSheetManage(roster);
       await roster.getByLabel('무효 검증 참가자 상태 변경').selectOption('CANCELLED');
       await roster.getByRole('button', { name: '신청 취소하기', exact: true }).click();
       await roster.getByText('무효 검증 참가자 상태를 ‘신청 취소’로 바꿨습니다.', { exact: true }).waitFor({ timeout: 15000 });
@@ -985,6 +987,7 @@ async function main() {
       // pinned, so cancel first, re-check, then approve via the dialog.
       await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill('감사 참가자 1');
       await roster.getByRole('button', { name: /참가자 상세/, exact: false }).first().click();
+      await openSheetManage(roster);
       await roster.getByLabel('감사 참가자 1 상태 변경').selectOption('CANCELLED');
       await roster.getByRole('button', { name: '신청 취소하기', exact: true }).click();
       await roster.getByText('감사 참가자 1 상태를 ‘신청 취소’로 바꿨습니다.', { exact: true }).waitFor({ timeout: 15000 });
@@ -999,7 +1002,7 @@ async function main() {
       await page.screenshot({ path: path.join(OUT, 'w-ticket-waitlist-after-free-seat-390.png') });
       await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill('여정 참가자 병');
       await roster.getByRole('button', { name: '여정 참가자 병 참가자 상세', exact: true }).click();
-      const waitlistDetails = roster.getByRole('dialog', { name: '여정 참가자 병', exact: true });
+      const waitlistDetails = roster.getByRole('dialog', { name: '참가자 상세 · 여정 참가자 병', exact: true });
       let bootstrapStarted = false;
       let resolveBootstrap, rejectBootstrap, releaseBootstrap, finishBootstrap;
       const bootstrapReady = new Promise((resolve, reject) => { resolveBootstrap = resolve; rejectBootstrap = reject; });
@@ -1023,6 +1026,7 @@ async function main() {
       await roster.route('**/api/events/*/bootstrap', delayedBootstrap);
       let closingWaitlistDetails;
       try {
+        await openSheetManage(roster);
         await roster.getByLabel('여정 참가자 병 상태 변경').selectOption('APPROVED');
         check('waitlist approval reload reaches the real API', await bounded(bootstrapReady, 'held roster refresh') === 200);
         await roster.getByText('여정 참가자 병 상태를 ‘참가 확정’으로 바꿨습니다.', { exact: true }).waitFor({ timeout: 15000 });
@@ -1137,6 +1141,7 @@ async function main() {
     await roster.getByRole('button', { name: /새로고침( 중…)?/, exact: true }).click();
     await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill('여정 참가자 무');
     await roster.getByRole('button', { name: '여정 참가자 무 참가자 상세', exact: true }).click();
+    await openSheetManage(roster);
     await roster.getByLabel('여정 참가자 무 상태 변경').selectOption('CANCELLED');
     await roster.getByRole('button', { name: '신청 취소하기', exact: true }).click();
     await roster.getByText('여정 참가자 무 상태를 ‘신청 취소’로 바꿨습니다.', { exact: true }).waitFor({ timeout: 15000 });

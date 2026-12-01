@@ -81,6 +81,15 @@ export function readRecipientStatusHandoff(search: string): string | null {
 // Bulk-approval follow-up: exactly the ids just approved travel on the
 // existing ?to= handoff, with the approved filter stated explicitly.
 export function buildApprovedMessageHandoffHref(eventId: string, ids: string[]): string {
+  return buildMessageHandoffHref(eventId, ids, "APPROVED");
+}
+
+// One person (참가자 상세) or any chosen set: the status filter is named only when it is one the composer accepts
+// (readRecipientStatusHandoff), so a pending person is not hidden behind the approved filter; any other status
+// leaves the filter alone (?to= only).
+export function buildMessageHandoffHref(eventId: string, ids: string[], status?: string): string {
   const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
-  return `/console/events/${encodeURIComponent(eventId)}/messages?to=${encodeURIComponent(unique.join(","))}&status=APPROVED`;
+  const key = status?.trim().toUpperCase() ?? "";
+  const base = `/console/events/${encodeURIComponent(eventId)}/messages?to=${encodeURIComponent(unique.join(","))}`;
+  return key === "APPROVED" || key === "PENDING" || key === "WAITLIST" ? `${base}&status=${key}` : base;
 }

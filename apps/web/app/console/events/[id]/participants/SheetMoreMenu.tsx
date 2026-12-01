@@ -10,7 +10,7 @@ import styles from "./participants.module.css";
 
 export type SheetMenuItem = { key: string; label: string; disabled?: boolean; onSelect: () => void };
 
-// 시트 맨 위 이전/다음 줄과 맨 아래 닫기 줄이 메뉴를 가리는 만큼(px).
+// 본문 경계를 모를 때(다른 화면) 시트 맨 위 줄이 메뉴를 가리는 만큼(px).
 const TOP_CLEARANCE = 56;
 const MENU_GAP = 8;
 
@@ -39,9 +39,11 @@ export default function SheetMoreMenu({ items }: { items: SheetMenuItem[] }) {
     if (!trigger || !menu) return;
     const dialog = trigger.closest<HTMLElement>('[role="dialog"]');
     const footer = dialog?.querySelector<HTMLElement>(":scope > .dialog-actions");
+    // 메뉴가 스크롤 본문 안에서 펼쳐지므로 본문의 위·아래 경계가 한계다(머리·이전/다음 줄과 푸터는 본문 밖이다).
+    const body = trigger.closest<HTMLElement>("[data-sheet-body]");
     const rect = trigger.getBoundingClientRect();
-    const bottomLimit = footer ? footer.getBoundingClientRect().top : window.innerHeight;
-    const topLimit = (dialog ? Math.max(0, dialog.getBoundingClientRect().top) : 0) + TOP_CLEARANCE;
+    const bottomLimit = body ? body.getBoundingClientRect().bottom : footer ? footer.getBoundingClientRect().top : window.innerHeight;
+    const topLimit = body ? body.getBoundingClientRect().top : (dialog ? Math.max(0, dialog.getBoundingClientRect().top) : 0) + TOP_CLEARANCE;
     const below = bottomLimit - rect.bottom;
     const above = rect.top - topLimit;
     const need = menu.offsetHeight + MENU_GAP;

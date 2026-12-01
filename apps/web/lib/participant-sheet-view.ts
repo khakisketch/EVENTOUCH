@@ -42,18 +42,23 @@ export type SheetWrites = {
 export function participantSheetWrites(input: SheetWritesInput): SheetWrites {
   const live = !input.erased;
   const status = input.status.toUpperCase();
+  // 취소 기록과 신청 상태가 어긋난 사람: 서버는 경품 등록(404)과 티켓 재발급(TICKET_STATUS_CONFLICT)을 거절한다.
+  const conflict = input.ticketReview === "cancelled" && status !== "CANCELLED";
+  // 입장 중인 사람의 상태 변경(취소·대기)과, 행사가 끝나기 전의 개인정보 삭제는 서버가 PARTICIPANT_INSIDE로 거절한다.
+  // 클라이언트가 추정한 presenceUnknown이 아니라 서버와 같은 inside만 본다. 퇴장 기록 경로(showReviewedExit)는 그대로 둔다.
+  const blockedInside = input.inside && !input.participantsLocked;
   return {
     showEdit: live && input.canEditParticipant && !input.participantsLocked,
     // 메시지 작성 인계는 취소·취소 기록 충돌·삭제된 사람을 받는 사람에서 제외한다(메시지 화면의 recipientEligible과 같다).
     showMessage: live && input.canMessage && status !== "CANCELLED" && input.ticketReview !== "cancelled",
-    showReward: live && input.status === "APPROVED" && input.canRewardHere,
-    showReissue: live && input.canReissueTicket && !input.participantsLocked && status !== "CANCELLED" && input.hasEventSlug,
-    showStatusSelect: live && input.canMutateStatus,
+    showReward: live && status === "APPROVED" && !conflict && input.canRewardHere,
+    showReissue: live && input.canReissueTicket && !input.participantsLocked && status !== "CANCELLED" && !conflict && input.hasEventSlug,
+    showStatusSelect: live && input.canMutateStatus && !input.inside,
     showReviewedExit: live && input.canReviewExit && input.inside,
     showCancellationConflict: live && input.canResolveCancellationConflict && !input.participantsLocked
-      && Boolean(input.cancellationConflictReview) && input.ticketReview === "cancelled" && status !== "CANCELLED",
+      && Boolean(input.cancellationConflictReview) && conflict,
     showReuse: live && input.canMutateStatus,
     showReconcileRow: live && input.primary !== "reconcile" && input.canReviewExit && input.attendanceReview,
-    showErase: live && input.canEraseParticipant,
+    showErase: live && input.canEraseParticipant && !blockedInside,
   };
 }

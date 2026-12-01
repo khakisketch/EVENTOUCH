@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, openRecipientList, openMessagePanel, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { messageStep, openRecipientList, openMessagePanel, openMessageMore, openSheetManage } = require('./ui-journey-helpers.cjs');
 
 const { chooseRadio, openStudioPanel } = require('./ui-journey-helpers.cjs');
 
@@ -293,6 +293,7 @@ async function main() {
       const row = rowFor(first.name);
       await row.getByRole('button', { name: `${first.name} 참가자 상세`, exact: true }).click();
       const detail = page.getByRole('dialog');
+      await openSheetManage(detail);
       await detail.getByRole('combobox', { name: `${first.name} 상태 변경`, exact: true }).selectOption('CANCELLED');
       check('cancel remains explicit before write', (await bootstrap()).workspaces[f.eventId].participants.find(p => p.id === first.id).status === 'APPROVED');
       await detail.getByRole('button', { name: '돌아가기', exact: true }).click(); // the cancel confirm's dismiss label is 돌아가기

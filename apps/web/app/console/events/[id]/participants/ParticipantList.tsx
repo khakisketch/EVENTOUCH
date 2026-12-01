@@ -33,7 +33,7 @@ import ConsoleChoiceGroup from "../../../console-ui/ConsoleChoiceGroup";
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import { CheckIcon, ChevronRightIcon, CopyIcon, DownloadIcon, FilterIcon, MessageIcon, MoreIcon, PlusIcon, RefreshIcon, SearchIcon, UploadIcon, UsersIcon, XIcon } from "../../../console-ui/ConsoleIcons";
 import { UNCONFIRMED_WRITE_CLOSE_MESSAGE, useConsoleDraftGuard } from "../../../console-draft-guard";
-import { buildApprovedMessageHandoffHref } from "../../../console-handoff";
+import { buildApprovedMessageHandoffHref, buildMessageHandoffHref } from "../../../console-handoff";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
 import { readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
 import styles from "./participants.module.css";
@@ -133,6 +133,8 @@ type ListState =
       userId: string;
       memberships: Membership[];
       rewardFeature: boolean;
+      // 참가자별 경품 목록(읽기 전용). 경품 기능이 꺼져 있거나 서버가 목록을 주지 않으면 null이고, 그때는 등록 행동만 보인다.
+      personRewards: Record<string, Array<{ id: string; name: string; status: string }>> | null;
       // 현장 입장 처리 (2026-11-24): open IN desks and the latest entry per person; null = not readable.
       entryDesks: EntryDesk[] | null;
       entryRecords: EntryRecords | null;
@@ -359,14 +361,39 @@ function sheetOrg(person: { company: string; group: string }): string {
 }
 
 // 티켓 칸의 값은 서버가 계산한 티켓 검토 상태다. 값만 말하고 이유와 다음 행동은 칸 아래 안내가 맡는다.
-function ticketCellValue(person: { ticketReview: TicketReview; status: string; erased: boolean }): { text: string; warn: boolean } {
-  if (person.erased) return { text: "사용 불가", warn: false };
+function ticketCellValue(person: { ticketReview: TicketReview; status: string; erased: boolean }): { text: string; warn: boolean; sub: string } {
+  if (person.erased) return { text: "사용 불가", warn: false, sub: "" };
+  const status = person.status.toUpperCase();
   switch (person.ticketReview) {
-    case "valid": return { text: "유효", warn: false };
-    case "expired": return { text: "만료", warn: true };
-    case "revoked": return { text: "철회", warn: true };
-    case "cancelled": return person.status.toUpperCase() === "CANCELLED" ? { text: "취소됨", warn: false } : { text: "확인 필요", warn: true };
-    default: return { text: "확인 불가", warn: true };
+    case "valid": return { text: "유효", warn: false, sub: status === "APPROVED" ? "입장에 사용" : status === "CANCELLED" ? "" : "참가 확정 후 사용" };
+    case "expired": return { text: "만료", warn: true, sub: "" };
+    case "revoked": return { text: "철회", warn: true, sub: "" };
+    case "cancelled": return status === "CANCELLED" ? { text: "취소됨", warn: false, sub: "" } : { text: "확인 필요", warn: true, sub: "" };
+    default: return { text: "확인 불가", warn: true, sub: "" };
+  }
+}
+
+// 경품 구역은 부트스트랩이 이미 주는 경품 기록을 참가자별로 묶어 읽기만 한다(새 서버 읽기 없음).
+function readPersonRewards(items: unknown[]): Record<string, Array<{ id: string; name: string; status: string }>> {
+  const byPerson: Record<string, Array<{ id: string; name: string; status: string }>> = Object.create(null);
+  for (const item of items) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+    const reward = item as Record<string, unknown>;
+    if (typeof reward.id !== "string" || typeof reward.participantId !== "string" || !reward.participantId) continue;
+    (byPerson[reward.participantId] ??= []).push({ id: reward.id, name: typeof reward.name === "string" && reward.name.trim() ? reward.name.trim() : "경품", status: typeof reward.status === "string" ? reward.status : "" });
+  }
+  return byPerson;
+}
+
+function rewardStatusLabel(status: string): string {
+  switch (status) {
+    case "READY": return "지급 대기";
+    case "RECEIVED": return "수령 완료";
+    case "NEEDS_CONNECTION": return "연결 필요";
+    case "CANCELLED": return "취소";
+    case "FAILED": return "지급 실패";
+    case "PENDING": return "수령자 지정 대기";
+    default: return "상태 확인 필요";
   }
 }
 
@@ -516,6 +543,12 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
     const frame = window.requestAnimationFrame(() => document.getElementById("roster-cancel-confirm")?.scrollIntoView({ block: "nearest" }));
     return () => window.cancelAnimationFrame(frame);
   }, [cancelConfirm]);
+  // 상태 변경 실패 안내는 시트 위쪽(주 행동 아래)에 있고 상태 선택은 맨 아래라, 실패하면 안내가 보이게 맞춘다.
+  useEffect(() => {
+    if (!failure || !statusFeedbackId) return;
+    const frame = window.requestAnimationFrame(() => document.getElementById("roster-inspector-status-error")?.scrollIntoView({ block: "nearest" }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [failure, statusFeedbackId]);
   // Row details open on demand on every viewport; the one-tap approval
   // stays directly visible on PENDING rows.
   const [toolsOpenId, setToolsOpenId] = useState<string | null>(null);
@@ -1076,6 +1109,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
         userId: myId,
         memberships,
         rewardFeature: features.includes("reward"),
+        personRewards: features.includes("reward") && Array.isArray(workspace.rewards) ? readPersonRewards(workspace.rewards) : null,
         entryDesks: readEntryDesks(workspace),
         entryRecords: readEntryRecords(workspace),
       });
@@ -2085,8 +2119,11 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
     canMutateStatus, canReviewExit, canEditParticipant, canReissueTicket, canResolveCancellationConflict, canEraseParticipant, canRewardHere, canMessage,
     participantsLocked, hasEventSlug: Boolean(state.eventSlug),
   }) : null;
-  const ticketCell = selectedPerson ? ticketCellValue(selectedPerson) : { text: "", warn: false };
-  const ticketNoteShown = Boolean(selectedPerson && selectedPerson.ticketReview !== "valid" && (selectedPerson.ticketReview !== "cancelled" || selectedPerson.status.toUpperCase() !== "CANCELLED"));
+  const ticketCell = selectedPerson ? ticketCellValue(selectedPerson) : { text: "", warn: false, sub: "" };
+  const ticketNoteShown = Boolean(selectedPerson && !selectedPerson.erased && selectedPerson.ticketReview !== "valid" && (selectedPerson.ticketReview !== "cancelled" || selectedPerson.status.toUpperCase() !== "CANCELLED"));
+  // 추가 관리는 기본으로 접혀 있고, 거기서 처리할 일이 있을 때(취소 기록 충돌, 티켓 재발급 안내)만 처음부터 펼친다.
+  const manageAttention = Boolean(sheetView && (sheetView.showCancellationConflict || (ticketNoteShown && sheetView.showReissue)));
+  const personRewardList = selectedPerson ? state.personRewards?.[selectedPerson.id] ?? [] : [];
   // 최근 입장 기록은 입장 중이 아닌 사람에게만 따로 적는다(입장 중이면 입장 블록이 같은 줄을 이미 보인다).
   const recentEntry = selectedPerson ? entryContext.records?.[selectedPerson.id] ?? null : null;
   // 드물게 쓰는 작업은 「더 보기」에 접는다. 활성 조건과 잠금은 예전 버튼과 같다.
@@ -2712,17 +2749,19 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                   <ProductButton type="button" variant="ghost" className={styles.sheetClose} aria-label="참가자 상세 닫기" icon={<XIcon />}
                     disabled={savingId === selectedPerson.id || entry.busy} onClick={closeInspector} />
                   <div className={styles.sheetNav}>
-                    <ProductButton type="button" variant="ghost" className={styles.sheetStep} aria-label="이전 참가자" icon={<ChevronRightIcon className={styles.chevronBack} />}
-                      disabled={sheetIndex < 1 || savingId === selectedPerson.id} onClick={(event) => stepSheet(-1, event.currentTarget)}>이전</ProductButton>
                     <span role="status" className={styles.sheetPosition}>{sheetIndex >= 0 ? `${sheetIndex + 1} / ${orderedPeople.length}` : "목록 밖"}</span>
-                    <ProductButton type="button" variant="ghost" className={styles.sheetStep} aria-label="다음 참가자"
-                      disabled={sheetIndex < 0 || sheetIndex >= orderedPeople.length - 1 || savingId === selectedPerson.id} endContent={<ChevronRightIcon />} onClick={(event) => stepSheet(1, event.currentTarget)}>다음</ProductButton>
+                    <span className={styles.sheetSteps}>
+                      <ProductButton type="button" variant="ghost" className={styles.sheetStep} aria-label="이전 참가자" icon={<ChevronRightIcon className={styles.chevronBack} />}
+                        disabled={sheetIndex < 1 || savingId === selectedPerson.id} onClick={(event) => stepSheet(-1, event.currentTarget)} />
+                      <ProductButton type="button" variant="ghost" className={styles.sheetStep} aria-label="다음 참가자" icon={<ChevronRightIcon />}
+                        disabled={sheetIndex < 0 || sheetIndex >= orderedPeople.length - 1 || savingId === selectedPerson.id} onClick={(event) => stepSheet(1, event.currentTarget)} />
+                    </span>
                   </div>
-                  <div className={styles.sheetBody}>
+                  <div className={styles.sheetBody} data-sheet-body="">
                   <div className={styles.sheetIdentity}>
                     <ConsoleAvatar className={styles.sheetAvatar} name={selectedPerson.name} tone={avatarTone(selectedPerson.status)} size="lg" />
                     <div className={styles.sheetWho}>
-                      <p className={styles.sheetName}>{selectedPerson.name}</p>
+                      <h3 className={styles.sheetName}>{selectedPerson.name}</h3>
                       <p className={styles.sheetOrg}>{sheetOrg(selectedPerson)}</p>
                     </div>
                     <StatusPill className={styles.participantStatus} tone={statusTone(selectedPerson.status)}>{statusLabel(selectedPerson.status)}</StatusPill>
@@ -2731,15 +2770,17 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                     <div className={styles.sheetCell}>
                       <span>출입</span>
                       <strong data-tone={selectedPerson.inside ? "positive" : selectedPerson.presenceUnknown ? "warn" : undefined}>{presenceLabel(selectedPerson)}</strong>
+                      {recentEntry ? <small>최근 처리 {formatEntryTime(recentEntry.at)}</small> : null}
                     </div>
                     <div className={styles.sheetCell}>
                       <span>티켓</span>
-                      <strong data-tone={ticketCell.warn ? "warn" : undefined} aria-describedby={ticketNoteShown ? `ticket-state-note-${selectedPerson.id}` : undefined}>{ticketCell.text}</strong>
+                      <strong data-tone={ticketCell.warn ? "warn" : undefined}>{ticketCell.text}</strong>
+                      {ticketCell.sub ? <small>{ticketCell.sub}</small> : null}
                     </div>
                   </div>
                   {ticketNoteShown ? <p role="note" className={styles.sheetNote} id={`ticket-state-note-${selectedPerson.id}`}>
                     {selectedPerson.ticketReview === "expired" ? "티켓이 만료됐습니다." : selectedPerson.ticketReview === "revoked" ? "티켓이 철회됐습니다." : selectedPerson.ticketReview === "cancelled" ? "신청 상태와 취소 기록이 일치하지 않습니다." : "티켓 상태를 확인할 수 없습니다."}
-                    {selectedPerson.ticketReview === "unknown" ? " 최신 목록을 새로고침한 뒤 다시 확인하세요." : selectedPerson.ticketReview === "cancelled" ? selectedPerson.cancellationConflictReview && canResolveCancellationConflict && !participantsLocked ? " 참가자의 의사를 확인한 뒤 아래 추가 관리에서 기록을 검토하세요." : " 행사 담당자나 조직 관리자에게 확인하세요." : canReissueTicket && !participantsLocked ? " 필요하면 아래 추가 관리의 티켓 재발급을 이용하세요." : " 행사 담당자에게 확인하세요."}
+                    {selectedPerson.ticketReview === "unknown" ? " 최신 목록을 새로고침한 뒤 다시 확인하세요." : selectedPerson.ticketReview === "cancelled" ? sheetView.showCancellationConflict ? " 참가자의 의사를 확인한 뒤 아래 추가 관리 › 더 보기에서 기록을 검토하세요." : " 행사 담당자나 조직 관리자에게 확인하세요." : sheetView.showReissue ? " 필요하면 아래 추가 관리의 티켓 재발급을 이용하세요." : " 행사 담당자에게 확인하세요."}
                   </p> : null}
                   {sheetAction === "approve" ? (
                     <ProductButton type="button" variant="primary" className={styles.sheetPrimary} disabled={savingId === selectedPerson.id}
@@ -2788,18 +2829,19 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                             {selectedPerson.email.trim() && !emailLooksValid(selectedPerson.email) ? <span className={styles.sheetFlag}>형식 확인 필요</span> : null}
                           </dd>
                         </div>
-                        {sheetAnswerRows(selectedPerson, state.publishedFields).map((row) => (
+                        {state.exportIssue === "fields" ? null : sheetAnswerRows(selectedPerson, state.publishedFields).map((row) => (
                           <div key={row.id}><dt>{row.label}</dt><dd>{row.text}</dd></div>
                         ))}
                       </dl>
-                      {sheetView.showMessage ? <ProductLink variant="ghost" className={styles.sheetMessage} href={closeHref(buildApprovedMessageHandoffHref(eventId, [selectedPerson.id]))}>
+                      {state.exportIssue === "fields" ? <p role="note" className={styles.sheetNote}>추가 응답을 불러오지 못했습니다. 새로고침해 다시 확인하세요.</p> : null}
+                      {sheetView.showMessage ? <ProductLink variant="ghost" className={styles.sheetMessage} href={closeHref(buildMessageHandoffHref(eventId, [selectedPerson.id], selectedPerson.status))}>
                         <MessageIcon />메시지 작성</ProductLink> : null}
                     </>}
                   </section>
                   <section className={styles.sheetSection} aria-labelledby={`sheet-onsite-${selectedPerson.id}`}>
                     <div className={styles.sheetSectionHead}>
                       <h3 id={`sheet-onsite-${selectedPerson.id}`}>현장 기록</h3>
-                      <ProductLink variant="ghost" className={styles.sheetLink} href={`/console/events/${encodeURIComponent(eventId)}/operations`}>현장 관리<ChevronRightIcon /></ProductLink>
+                      <ProductLink variant="ghost" className={styles.sheetLink} href={closeHref(`/console/events/${encodeURIComponent(eventId)}/operations`)}>현장 관리<ChevronRightIcon /></ProductLink>
                     </div>
                     <p className={styles.sheetPresence}>{presenceSentence(selectedPerson)}</p>
                     {recentEntry && !selectedPerson.inside ? (
@@ -2809,14 +2851,15 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                       <RosterNameTag key={selectedPerson.id} eventId={eventId} person={selectedPerson} eventName={state.eventName} />
                     ) : null}
                   </section>
-                  {sheetView.showReward ? (
+                  {sheetView.showReward || personRewardList.length ? (
                     <section className={styles.sheetSection} aria-labelledby={`sheet-reward-${selectedPerson.id}`}>
                       <div className={styles.sheetSectionHead}>
-                        <h3 id={`sheet-reward-${selectedPerson.id}`}>경품</h3>
-                        <ProductButton
+                        <h3 id={`sheet-reward-${selectedPerson.id}`}>경품{personRewardList.length ? ` ${personRewardList.length}건` : ""}</h3>
+                        {sheetView.showReward ? <ProductButton
                           type="button"
                           variant="ghost"
                           className={styles.sheetLink}
+                          endContent={<ChevronRightIcon />}
                           disabled={unconfirmedReward}
                           onClick={() => {
                             if (pendingRewardRef.current?.uncertain) {
@@ -2834,12 +2877,18 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                           }}
                         >
                           경품 등록
-                        </ProductButton>
+                        </ProductButton> : null}
                       </div>
+                      {personRewardList.length ? (
+                        <ul className={styles.sheetRewards}>
+                          {personRewardList.map((reward) => <li key={reward.id}><span>{reward.name}</span><span>{rewardStatusLabel(reward.status)}</span></li>)}
+                        </ul>
+                      ) : null}
                     </section>
                   ) : null}
-                  <section className={styles.sheetSection} aria-labelledby={`sheet-manage-${selectedPerson.id}`}>
-                    <h3 id={`sheet-manage-${selectedPerson.id}`}>추가 관리</h3>
+                  <details className={`${styles.sheetSection} ${styles.sheetManage}`} key={`manage-${selectedPerson.id}`} open={manageAttention || undefined}>
+                    <summary id={`sheet-manage-${selectedPerson.id}`} data-disclosure-indicator="">추가 관리</summary>
+                    <div className={styles.sheetManageBody}>
                     <section className={styles.consentRecord} aria-label="정보 수집 동의 기록">
                       <h4>정보 수집 동의</h4>
                       {selectedPerson.consent ? <>
@@ -2856,7 +2905,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                       {sheetView.showReconcileRow ? <ProductButton type="button" variant="ghost" disabled={unconfirmedExit || unconfirmedReconciliation || receiptRefreshLock}
                         onClick={() => setReconcileTarget(selectedPerson.id)}>출입 상태 확인</ProductButton> : null}
                       {sheetView.showReissue ? (
-                        <ProductButton type="button" variant="ghost" disabled={unconfirmedTicket || receiptRefreshLock || selectedPerson.ticketReview === "unknown" || selectedPerson.ticketReview === "cancelled"} aria-describedby={selectedPerson.ticketReview === "unknown" || selectedPerson.ticketReview === "cancelled" ? `ticket-state-note-${selectedPerson.id}` : undefined} onClick={() => {
+                        <ProductButton type="button" variant="ghost" disabled={unconfirmedTicket || receiptRefreshLock || selectedPerson.ticketReview === "unknown"} aria-describedby={selectedPerson.ticketReview === "unknown" ? `ticket-state-note-${selectedPerson.id}` : undefined} onClick={() => {
                           if (!writeBusyRef.current) setTicketTarget({
                             id: selectedPerson.id,
                             name: selectedPerson.name,
@@ -2926,7 +2975,8 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                           onClick={() => setEraseTarget({ id: selectedPerson.id, name: selectedPerson.name })}>개인정보 삭제…</ProductButton>
                       </section>
                     ) : null}
-                  </section>
+                    </div>
+                  </details>
                   </div>
                 </>
               </div>

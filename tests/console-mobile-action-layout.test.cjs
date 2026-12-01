@@ -35,6 +35,9 @@ for (const width of [320, 390]) {
     assert.equal(propertyAt('.workbenchControls .utilityPair > .toolbarImport', 'display', width), 'none', 'import moved into the ⋯ menu on phones');
     assert.equal(propertyAt('.workbenchControls .utilityMenu .menuImport', 'display', width), 'inline-flex');
     // V3.3 (2026-12-02): 참가자 추가 moved into the page header, so the toolbar has no primary to dock any more.
-    assert.equal(propertyAt('.workbenchControls .utilityPair > :global([data-variant="primary"])', 'position', width), undefined, 'creation no longer docks over the screen');
+    const list = fs.readFileSync(path.join(path.dirname(file), 'ParticipantList.tsx'), 'utf8');
+    assert.match(list, /headerActions=\{canMutateStatus \? \(\s*<ProductButton type="button" className="button button-primary" aria-label="참가자 추가"/u, 'creation is the page header action');
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /\[data-variant="primary"\]\)\s*\{[^}]*position:\s*fixed/u, 'nothing docks over the screen');
+    assert.ok(propertyAt('.workbenchControls [data-console-toolbar="main"]', 'display', width) !== 'none');
   });
 }

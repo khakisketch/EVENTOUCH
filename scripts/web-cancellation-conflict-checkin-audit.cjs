@@ -6,7 +6,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { typeTicket, holdResults, confirmDeskDirection } = require('./audit-staff-direction.cjs');
-const { openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
+const { openSheetMoreMenu, openSheetManage } = require('./ui-journey-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const lost = process.argv.includes('--lost');
@@ -76,7 +76,7 @@ const { openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
     await manager.getByRole('button', { name: `${conflict.name} 참가자 상세`, exact: true }).first().click();
     const detail = manager.getByRole('dialog', { name: conflict.name });
     await detail.getByText(/신청 상태와 취소 기록이 일치하지 않습니다/).waitFor();
-    assert.equal(await detail.getByRole('button', { name: '티켓 재발급', exact: true }).isDisabled(), true);
+    assert.equal(await detail.getByRole('button', { name: '티켓 재발급', exact: true }).count(), 0, 'the server refuses a conflicted ticket, so the drawer does not offer it');
     await manager.screenshot({ path: path.join(out, 'manager-1280.png'), fullPage: true });
     await manager.keyboard.press('Escape');
     await manager.getByRole('button', { name: `${valid.name} 참가자 상세`, exact: true }).first().click();

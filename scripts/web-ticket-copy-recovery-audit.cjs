@@ -5,6 +5,7 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { openSheetManage } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -59,6 +60,7 @@ async function main() {
       Storage.prototype.removeItem = () => { throw new Error('storage denied'); };
     });
     await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).first().click();
+    await openSheetManage(page);
     await page.getByRole('button', { name: '티켓 재발급', exact: true }).click();
     let dialog = page.getByRole('dialog', { name: '티켓 재발급' });
     const review = await dialog.innerText();
@@ -136,6 +138,7 @@ async function main() {
     await page.reload();
     assert.equal(await page.getByRole('region', { name: '처리 결과 확인' }).count(), 0);
     await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).first().click();
+    await openSheetManage(page);
     assert.equal(await page.getByRole('button', { name: '티켓 재발급', exact: true }).isEnabled(), true, 'completion releases the ticket workflow');
     assert.deepEqual(errors, []);
     console.log(`ticket copy recovery ${mode}: passed`);
