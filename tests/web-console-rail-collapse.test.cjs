@@ -24,10 +24,30 @@ test('the default rail width comes from the route during render and a choice sta
 test('the toggle is a named disclosure that controls the rail menu and returns to the default on a mode change', () => {
   const toggle = shell.slice(shell.indexOf('className="console-rail-toggle"') - 120, shell.indexOf('onClick={toggleRail}') + 30);
   assert.match(toggle, /aria-label="사이드 메뉴"/u);
+  assert.match(toggle, /tooltip=\{railCollapsed \? "메뉴 펼치기" : "메뉴 접기"\}/u);
+  assert.match(toggle, /icon=\{<span className="console-rail-handle" aria-hidden="true" \/>\}/u);
   assert.match(toggle, /aria-expanded=\{!railCollapsed\}/u);
   assert.match(toggle, /aria-controls="console-rail-nav"/u);
   assert.match(shell, /<nav ref=\{desktopNavRef\} className="side-nav desktop-side-nav" id="console-rail-nav"/u);
-  assert.match(shell, /function toggleRail\(\) \{[^}]*setEventMenuQuery\(""\)/u, 'a menu search never stays applied to a rail that hides its field');
+  assert.match(shell, /function toggleRail\(\) \{\s*setEventMenuQuery\(""\);\s*setRailSearchOpen\(false\);/u, 'a menu search never stays applied to a rail that hides its field');
+});
+
+test('the toggle is a round handle on the rail edge that the rail cannot clip and never raises over the page', () => {
+  assert.equal((shell.match(/className="console-rail-toggle"/gu) ?? []).length, 1);
+  assert.ok(shell.indexOf('className="console-rail-toggle"') < shell.indexOf('<aside'), 'outside the clipping rail, ahead of it in tab order');
+  const handle = css.slice(css.indexOf('/* Console rail collapse'));
+  const rule = /\.console-shell \.console-rail-toggle \{\s*position: fixed;([^}]*)\}/u.exec(handle)?.[1] ?? '';
+  assert.match(rule, /z-index: 9;/u, 'above page sticky bars, below popovers (20+) and dialogs');
+  assert.match(rule, /top: calc\(var\(--s2\) \+ var\(--rail-brand\) \/ 2 - 22px\);/u, 'centred on the logo row');
+  assert.match(rule, /left: calc\(var\(--rail-width\) - 22px\);/u, 'centred on the rail edge in both widths');
+  assert.match(rule, /width: 44px;[^}]*height: 44px;/u, '44px hit area');
+  assert.match(handle, /\.console-rail-handle \{[^}]*width: 28px;\s*height: 28px;[^}]*border-radius: 50%;\s*background: var\(--paper\);/u, '28px visible circle');
+  assert.match(handle, /\.console-shell\[data-rail="collapsed"\] \.console-rail-handle::before \{[^}]*rotate\(225deg\)/u, 'the chevron points the other way when collapsed');
+  assert.match(handle, /\.console-shell \.console-rail-toggle:focus-visible \{\s*outline: 0 !important;/u, 'one focus ring, not a second one around the hit area');
+  assert.match(handle, /\.console-rail-toggle:focus-visible \.console-rail-handle \{\s*outline: 3px solid var\(--focus\);/u);
+  assert.match(handle, /body:has\(\.dialog-backdrop, dialog\[open\]\) \.console-rail-toggle \{\s*visibility: hidden;/u);
+  assert.match(css, /\.console-shell \{\s*display: grid;[^}]*--rail-width: 240px;\s*grid-template-columns: var\(--rail-width\) minmax\(0, 1fr\);/u);
+  assert.match(css, /\.console-sidebar,\s*\.console-rail-toggle,\s*\.console-topbar,\s*\.console-footer \{\s*display: none !important;/u, 'never printed');
 });
 
 test('every visible rail page has an icon and the collapsed rail renders the same links', () => {
@@ -48,13 +68,18 @@ test('every visible rail page has an icon and the collapsed rail renders the sam
 
 test('collapsed styles are desktop-only, keep labels for assistive technology and show the badge as a dot', () => {
   const block = css.slice(css.indexOf('/* Console rail collapse'));
-  assert.match(block, /\.console-sidebar \.console-rail-toggle,\s*\.console-rail-tip,\s*\.console-workspace-link svg \{\s*display: none;/u, 'phone: no toggle, no tip, no icons');
+  assert.match(css, /\.console-shell \.console-rail-toggle,\s*\.console-shell \.console-rail-search,\s*\.console-rail-tip \{\s*display: none;\s*\}\s*@media \(min-width: 769px\)/u, 'phone: no handle, no rail search button, no tip; the desktop rules come after');
   const desktop = block.slice(block.indexOf('@media (min-width: 769px)'));
   assert.match(desktop, /\.console-shell\[data-rail="collapsed"\] \{\s*grid-template-columns: 64px minmax\(0, 1fr\)/u);
   assert.match(desktop, /\.console-shell\[data-rail="collapsed"\] \.console-nav-label[^{]*\{[^}]*clip-path: inset\(50%\)/u);
-  assert.match(desktop, /\.console-nav-item \.nav-badge \{[^}]*width: var\(--s2\)[^}]*font-size: 0/u);
-  assert.match(desktop, /\.console-workspace-link svg \{\s*display: block/u);
-  assert.match(desktop, /\.nav-event-branch > search \{\s*display: none !important/u, 'the unlayered search module must not win');
+  assert.match(desktop, /\.console-nav-item \.nav-badge,\s*\.console-shell\[data-rail="collapsed"\] \.console-event-count \{[^}]*width: var\(--s2\)[^}]*font-size: 0/u);
+  assert.doesNotMatch(css, /\.console-workspace-link svg[^{]*\{[^}]*display: none/u, 'page icons show beside the names and alone on the collapsed rail');
+  assert.match(shell, /\{railSearchOpen && !railCollapsed \? \(\s*<div id="rail-event-menu-search">/u, 'the collapsed rail renders no search field');
+  assert.match(shell, /\{showCurrentEvent && !railCollapsed \? \(\s*<ProductButton\s*ref=\{railSearchTriggerRef\}/u, 'and no magnifier');
+  assert.match(desktop, /\.console-brand \.console-wordmark \{\s*font-size: 0;/u, 'the logo collapses to its first letter without leaving the link name');
+  assert.match(desktop, /\.console-wordmark::first-letter \{\s*font-size: 25px;/u);
+  assert.match(desktop, /\.console-brand-row > \.console-brand \{\s*flex: 0 0 34px;/u, 'the logo link stops before the handle hit area (42px)');
+  assert.match(desktop, /\.console-shell\[data-rail="collapsed"\] \.console-rail-org \{\s*grid-auto-flow: row;/u, 'organization links stack');
   assert.doesNotMatch(desktop, /> span:not\(/u, 'ProductLink wraps children in a display: contents span');
   assert.doesNotMatch(desktop, /\.console-nav-item[^{]*\{[^}]*display: none/u, 'collapsed links stay visible');
   assert.doesNotMatch(desktop, /\.side-nav[^{]*\{[^}]*display: none/u);
@@ -70,8 +95,8 @@ test('the reduced label shows beside the icon on hover and focus without becomin
 });
 
 test('the collapsed rail ignores a stale menu search, drops its tip on scroll and resets the open switcher', () => {
-  assert.match(shell, /const railHubs = railCollapsed \? hubsForQuery\(""\) : matchingHubs/u);
-  assert.match(shell, /const railPinned = railCollapsed \? pinnedForQuery\(""\) : matchingPinned/u, 'the pinned 행사 설정 row follows the same rule');
+  assert.match(shell, /const railHubs = !railCollapsed && railSearchOpen \? matchingHubs : hubsForQuery\(""\)/u);
+  assert.match(shell, /const railPinned = !railCollapsed && railSearchOpen \? matchingPinned : pinnedForQuery\(""\)/u, 'the pinned 행사 설정 row follows the same rule');
   assert.match(shell, /\.\.\.railHubs\.map\(\(\{ hub, pages, shortcuts \}\) =>/u, 'only the rail lists from railHubs; the phone menu keeps its search');
   assert.match(shell, /aside\.addEventListener\("scroll", hide, true\)/u);
   assert.match(shell, /<div key=\{railCollapsed \? "collapsed" : "expanded"\} className="nav-event-card"/u, 'a width change remounts the card, closing its switcher panel');

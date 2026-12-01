@@ -992,10 +992,13 @@ async function main() {
           await trigger.focus();
           await page.keyboard.press('Enter');
           await page.waitForFunction(() => document.activeElement?.id === 'workspace-events-link-global');
-          if (await menu.getByRole('link').count() !== 2) throw new Error('owner global destinations changed');
+          // Rail C1 (2026-12-01): 행사 on top, 고객사 | 팀·권한 pinned at the bottom.
+          if ((await menu.getByRole('link').allInnerTexts()).join('|') !== '행사|고객사|팀·권한') throw new Error('owner global destinations changed');
           await shot('global-menu');
           await page.keyboard.press('Tab');
           if (!(await menu.getByRole('link', { name: '고객사', exact: true }).evaluate((e) => e === document.activeElement))) throw new Error('Tab skipped second destination');
+          await page.keyboard.press('Tab');
+          if (!(await menu.getByRole('link', { name: '팀·권한', exact: true }).evaluate((e) => e === document.activeElement))) throw new Error('Tab skipped third destination');
           await page.keyboard.press('Tab');
           await menu.waitFor({ state: 'hidden' });
           if (await page.evaluate(() => document.activeElement?.closest('#console-global-menu') !== null)) throw new Error('Tab trapped in global menu');
@@ -2328,7 +2331,7 @@ async function main() {
             // the org root alone. The root escape stays first, and every
             // other destination must stay inside the accessible event —
             // no cross-event leakage, no unauthorized org destinations.
-            if (await links.count() < 2 || await links.first().innerText() !== '행사 목록') {
+            if (await links.count() < 2 || await links.first().innerText() !== '행사') {
               throw new Error('manager global menu lost its list escape or event map');
             }
             const eventBase = `/console/events/${encodeURIComponent(eventId)}`;

@@ -63,11 +63,15 @@
   font-size: var(--small);
 }
 
-/* Rail rhythm: a precise pointer gets a 36px field (touch keeps 44px); the field sits
-   flush so the menu list below carries the spacing (the global label rule would add 8px
-   under the field). Rail only, never the phone drawer. */
+/* Rail rhythm: the field opens under the event card, as wide as it. A precise pointer
+   gets a 36px field (touch keeps 44px); it sits flush so the menu list below carries the
+   spacing (the global label rule would add 8px under the field). Rail only, never the
+   phone drawer. */
+/* Phone menu: the field lines up with the event card above it. */
+:global(.console-menu-event) .search { margin-block-start: var(--s1); margin-inline: 0; }
+
 @media (min-width: 769px) {
-  :global(.nav-event-branch) .search,
+  :global(.nav-event-branch) .search { margin: var(--s1) 0 0; }
   :global(.nav-event-branch) .field { margin-block-end: 0; }
 }
 

@@ -40,10 +40,36 @@
   outline-offset: 2px;
 }
 
+/* The current-event card (rail C1, 2026-12-01): the same rounded card on the ink
+   rail and in the phone drawer. */
+.root[data-variant="rail"] .trigger,
 .root[data-variant="drawer"] .trigger {
-  padding: var(--s2) var(--s3);
-  border: 1px solid var(--line);
-  background: var(--paper);
+  padding: 10px var(--s3);
+  border: 1px solid var(--side-line);
+  border-radius: var(--r-event-card);
+  background: var(--side-card);
+}
+
+.root[data-variant="rail"] .trigger:hover {
+  background: color-mix(in srgb, var(--side-card), var(--side-text) 6%);
+}
+
+/* Inset: the scrolling menu would clip a ring drawn outside the card. */
+.root[data-variant="rail"] .trigger:focus-visible {
+  outline-color: var(--side-text);
+  outline-offset: -3px;
+}
+
+.root[data-variant="rail"] .chevron,
+.root[data-variant="drawer"] .chevron {
+  margin-right: 0;
+  border-width: 0 2px 2px 0;
+  color: var(--nav-muted);
+}
+
+.root[data-variant="drawer"] .trigger {
+  border-color: var(--line);
+  background: var(--surface-muted);
 }
 
 .root[data-variant="drawer"] .trigger[aria-expanded="true"] {
@@ -84,8 +110,11 @@
 
 .panel[data-variant="rail"] {
   position: fixed;
-  width: min(360px, calc(100vw - 32px));
-  box-shadow: var(--shadow-raised);
+  width: min(340px, calc(100vw - 32px));
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: 0 14px 34px var(--shadow-color);
 }
 
 .panel[data-variant="drawer"] {
@@ -109,6 +138,16 @@
   overscroll-behavior: contain;
 }
 
+/* The popover has the height for more cards than the old row list; the phone drawer
+   already scrolls, so its list does not scroll a second time inside it. */
+.panel[data-variant="rail"] .groups {
+  max-height: 480px;
+}
+
+.panel[data-variant="drawer"] .groups {
+  max-height: none;
+}
+
 .group {
   display: grid;
   gap: 2px;
@@ -124,27 +163,38 @@
 
 .list {
   display: grid;
-  gap: 2px;
+  gap: var(--s2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Each event is a card; the current one is tinted and outlined in the brand colour. */
 .item {
   display: flex;
   align-items: center;
   gap: var(--s2);
   min-height: 56px;
-  padding: var(--s1) var(--s2);
-  border-radius: var(--r-ctl);
+  padding: 10px var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-event-card);
   color: var(--ink);
   text-decoration: none;
 }
 
-.item:hover,
-.item[aria-current="true"] {
+.item:hover {
   background: var(--surface-muted);
   text-decoration: none;
+}
+
+.item[aria-current="true"] {
+  border-color: var(--brand);
+  background: var(--brand-tint);
+}
+
+/* Inset: the scrolling list would clip a ring drawn outside the card. */
+.item:focus-visible {
+  outline-offset: -3px;
 }
 
 .itemText {
@@ -165,34 +215,24 @@
   font-size: var(--text-xs);
 }
 
+.waiting,
 .pill {
   flex: none;
-  padding: 2px var(--s2);
+  padding: 1px var(--s2);
   border-radius: var(--r-pill);
-  background: var(--surface-muted);
-  color: var(--muted);
   font-size: var(--text-xs);
-  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 
-.pill[data-tone="live"] {
-  background: var(--success-soft);
-  color: var(--success);
+.waiting {
+  background: var(--brand);
+  color: var(--side);
+  font-weight: var(--fw-strong);
 }
 
-.pill[data-tone="wait"] {
-  background: var(--brand-tint);
-  color: var(--brand-text);
-}
-
-.check {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  background: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E") center / contain no-repeat;
+.pill {
+  background: var(--chip-neutral);
+  color: var(--ink);
 }
 
 .note {
@@ -217,11 +257,10 @@
 .all {
   display: flex;
   align-items: center;
+  justify-content: center;
   min-height: 44px;
-  margin-top: var(--s1);
   padding: 0 var(--s2);
-  border-top: 1px solid var(--line);
-  color: var(--ink);
+  color: var(--brand-text);
   font-size: var(--text-sm);
   font-weight: var(--fw-strong);
   text-decoration: none;
@@ -231,8 +270,17 @@
   text-decoration: underline;
 }
 
-/* Rail rhythm: the current-event card is the trigger; a precise pointer needs 40px,
-   touch keeps 44px. Rail only. */
-@media (min-width: 769px) and (pointer: fine) {
-  :global(.nav-event-card) .trigger { min-height: 40px; }
+/* Collapsed rail: the card is just the stage dot; its text stays the button's name. */
+@media (min-width: 769px) {
+  :global(.console-shell[data-rail="collapsed"]) .root[data-variant="rail"] .trigger {
+    justify-content: center;
+    gap: 0;
+    width: 44px;
+    margin-inline: auto;
+    padding: 0;
+  }
+
+  :global(.console-shell[data-rail="collapsed"]) .root[data-variant="rail"] .triggerBody {
+    flex: none;
+  }
 }

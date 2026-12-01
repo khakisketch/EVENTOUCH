@@ -79,11 +79,14 @@ test('dropdown is a plain nav disclosure reusing the existing link gates', () =>
   // Disclosure semantics: links in a labelled nav, never a menu/modal role.
   assert.doesNotMatch(source, /id="console-global-menu"[^>]*role="menu"/u);
   assert.doesNotMatch(source, /createPortal\(\s*<nav/u);
-  assert.match(source, /renderEventsLink\("workspace-events-link-global", "행사 목록"\)/u);
-  assert.match(source, /renderClientsLink\("workspace-clients-link-global"\)/u);
-  // Desktop labels are untouched: the override defaults back to the registry.
-  assert.match(source, /label \?\? CONSOLE_PAGES\.events\.label/u);
-  assert.match(source, /label \?\? CONSOLE_PAGES\.clients\.label/u);
+  assert.match(source, /renderEventsLink\("workspace-events-link-global"\)/u);
+  assert.match(source, /renderOrgLinks\("workspace-clients-link-global", "workspace-team-link-global"\)/u);
+  // Rail C1 (2026-12-01): the phone's first item is 행사 as on the desktop; every label comes from the registry.
+  assert.match(source, /<span className="console-nav-label">\{CONSOLE_PAGES\.events\.label\}<\/span>/u);
+  assert.match(source, /<span className="console-nav-label">\{CONSOLE_PAGES\.clients\.label\}<\/span>/u);
+  assert.match(source, /<span className="console-nav-label">\{CONSOLE_PAGES\.team\.label\}<\/span>/u);
+  assert.doesNotMatch(source, /"행사 목록"/u);
+  assert.equal(require('../apps/web/app/console/console-navigation.ts').CONSOLE_PAGES.events.label, '행사');
   // Active states travel with the reused renderers, including the
   // in-event "행사" parent meaning.
   assert.match(source, /aria-current=\{isHome \? "page" : isEventPath \? "location" : undefined\}/u);
@@ -92,15 +95,16 @@ test('dropdown is a plain nav disclosure reusing the existing link gates', () =>
 
 test('trigger only exists for permitted destinations, never as a fallback', () => {
   const source = shell();
-  assert.match(source, /showGlobalTrigger\s*=\s*canSeeEvents \|\| canSeeClients/u);
+  assert.match(source, /showGlobalTrigger\s*=\s*canSeeEvents \|\| canSeeClients \|\| canManageTeam \|\|/u);
   assert.match(source, /\{showGlobalTrigger \? \(/u);
 });
 
 test('menu closes on arrival, never on click, so a guard cancel keeps state', () => {
   const source = shell();
+  assert.match(source, /closest\("#rail-event-menu-search, #rail-event-menu-results \[data-event-menu-shortcut\], #rail-event-menu-results \[data-nav-pinned\] a"\)/u, 'every result link that arrival removes hands focus back');
   assert.match(
     source,
-    /globalFocusPendingRef\.current = false;\s*setGlobalMenuOpen\(false\);\s*setEventMenuQuery\(""\);\s*\}, \[pathname, organization\.context\?\.organizationId\]/su
+    /globalFocusPendingRef\.current = false;\s*setGlobalMenuOpen\(false\);\s*const searchHadFocus = [^;]+;\s*closeRailSearch\(searchHadFocus\);\s*\}, \[pathname, organization\.context\?\.organizationId\]/su
   );
   // Links stay plain client-side Links: no onClick closer that could run
   // before the draft guard answers.
@@ -227,6 +231,24 @@ test('event map carries its own section label in the phone menu', () => {
   assert.match(source, /renderMobileEventMenu\(\)/u);
   assert.match(source, /console-menu-section-label/u);
   assert.match(source, /현재 행사/u);
+});
+
+test('the phone menu keeps 행사 on top and 고객사 | 팀·권한 at the bottom around one scrolling middle', () => {
+  const source = shell();
+  const menu = source.slice(source.indexOf('id="console-global-menu"'), source.indexOf('</nav>', source.indexOf('id="console-global-menu"')));
+  const order = ['renderEventsLink(', 'className="console-menu-scroll"', 'renderMobileEventMenu()', 'console-menu-more-button', 'renderOrgLinks('].map((part) => menu.indexOf(part));
+  assert.ok(order.every((at, index) => at > (index ? order[index - 1] : -1)), `order ${order}`);
+  assert.ok(menu.indexOf('console-menu-more-button') < menu.indexOf('</div>\n              {renderOrgLinks('), 'the 더 보기 cue stays inside the scrolling middle');
+  const event = source.slice(source.indexOf('function renderMobileEventMenu'), source.indexOf('function renderEventBranch'));
+  const parts = ['variant="drawer"', 'renderEventCard()', '<EventMenuSearch', 'id="mobile-event-menu-results"', '<RailIcon />', '{railLabel(pageId)}'].map((part) => event.indexOf(part));
+  assert.ok(parts.every((at, index) => at > (index ? parts[index - 1] : -1)), `card, search, then icon and name rows ${parts}`);
+  assert.doesNotMatch(event, /onDismiss/u, 'the phone keeps its always-visible search field');
+  const css = globalStyles();
+  assert.match(css, /\.console-global-menu\s*\{[^}]*display:\s*flex;\s*flex-direction:\s*column/su);
+  assert.match(css, /\.console-menu-scroll\s*\{[^}]*flex:\s*1 1 auto;[^}]*overflow-y:\s*auto/su);
+  assert.match(css, /\.console-menu-subitem\s*\{[^}]*min-height:\s*46px/su);
+  assert.match(css, /\.console-menu-scroll:empty\s*\{\s*display:\s*none/su, 'screens without an event show no empty middle');
+  assert.match(css, /\.console-global-menu \.console-rail-org\s*\{[^}]*flex:\s*none;[^}]*grid-auto-flow:\s*column;[^}]*border-top:\s*1px solid var\(--line\)/su);
 });
 
 test('bottom-bar styles are gone; ordinary bottom spacing stays', () => {

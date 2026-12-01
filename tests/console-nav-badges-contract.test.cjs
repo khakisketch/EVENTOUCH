@@ -41,11 +41,11 @@ test('event navigation badges count only operator follow-up and link pending app
   assert.match(shell, /typeof event\?\.messageAttention === "number" \? event\.messageAttention : 0/);
   assert.doesNotMatch(shell, /\["FAILED", "PARTIAL", "NEEDS_CONNECTION"\]/, "shell holds no status list");
   assert.match(shell, /function isApprovalQueueRelevant\(stage: string\)/);
-  const triage = between(shell, 'const triage = events', 'const roleLabel');
-  assert.match(triage, /item\.stage === "LIVE"/);
-  assert.match(triage, /item\.pending > 0 && isApprovalQueueRelevant\(item\.stage\)/);
-  assert.match(triage, /b\.pending - a\.pending/);
-  assert.match(triage, /\.slice\(0, 5\)/);
+  // Rail C1 (2026-12-01): one per-event count feeds both the card badge (other events)
+  // and the switch list; ended and archived queues are left out of both.
+  const waiting = between(shell, 'const pendingByEvent = Object.fromEntries(events', 'const roleLabel');
+  assert.match(waiting, /pending: pendingOf\(text\(item\.id\)\)/);
+  assert.match(waiting, /item\.pending > 0 && isApprovalQueueRelevant\(item\.stage\)/);
   assert.match(shell, /\["AGENCY", "MANAGER"\]\.includes\(shellData\.role\)/);
   assert.match(shell, /This is a display gate only; server reads and command authorization remain authoritative/);
   assert.match(shell, /isApprovalQueueRelevant\(eventMeta\.stage\)/);
@@ -57,8 +57,10 @@ test('event navigation badges count only operator follow-up and link pending app
   assert.match(subnav, /participants\?status=PENDING/);
   assert.match(subnav, /nav-badge" role="img" aria-label=\{`승인 대기/);
   assert.match(subnav, /nav-badge" role="img" aria-label="발송 기록에 확인할 항목이 있습니다"/);
-  assert.match(shell, /showOperatorNavBadges && item\.pending > 0/);
-  assert.match(shell, /shellData && shellData\.triage\.length/);
+  assert.match(shell, /const switcherPending = showOperatorNavBadges \? shellData\?\.pendingByEvent : undefined;/, 'the same display gate as the menu badges');
+  assert.match(shell, /const otherEventsPending = Object\.entries\(switcherPending \?\? \{\}\)\s*\.reduce\(\(sum, \[id, count\]\) => \(id === eventId \? sum : sum \+ count\), 0\);/, 'the current event is not counted on its own card');
+  assert.match(shell, /\{otherEventsPending > 0 \? \(\s*<span className="console-event-count" role="img" aria-label=\{`다른 행사 승인 대기 \$\{otherEventsPending\}건`\}>/);
+  assert.doesNotMatch(shell, /triage/);
 });
 
 test('message badge opens the attention campaign history with a clear path back to all campaigns', () => {

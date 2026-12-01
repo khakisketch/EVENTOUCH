@@ -766,15 +766,16 @@ test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {
   assert.match(shell, /행사/);
   assert.match(shell, /고객사/);
   assert.match(shell, /nav/i);
-  // In-place switching: the current event reads as an event card (name with
-  // stage, facts below), and the triage list carries the same signals as the
-  // home cards so busy events sort themselves. Mobile keeps its compact row.
+  // In-place switching (rail C1, 2026-12-01): the current event reads as a card
+  // (stage, name, date and venue, approvals waiting elsewhere) that opens the
+  // switch list; the separate triage list is gone. The phone drawer shows the same card.
   assert.match(shell, /nav-event-card/);
   assert.match(shell, /nav-stage-dot/);
-  // The dot carries the stage visually; its label stays for screen readers.
-  assert.match(shell, /<span className="sr-only">\{stageLabel/);
-  assert.match(shell, /손봐야 할 행사/);
-  assert.match(shell, /nav-event-pick/);
+  // The stage reads as a dot with its label (visible on the expanded rail, text only for assistive tech when collapsed).
+  assert.match(shell, /<span className="console-event-stage-label">\{stageLabel\(stage\)\}<\/span>/);
+  assert.equal((shell.match(/\{renderEventCard\(\)\}/g) || []).length, 2, 'rail and drawer share one card');
+  assert.doesNotMatch(shell, /손봐야 할 행사|nav-triage|nav-event-pick|triage/);
+  assert.match(shell, /pending=\{switcherPending\}/, 'the switch list carries the waiting counts');
   assert.match(shell, /nav-badge/);
   // The 행사 root link already lands on the list home, so no separate
   // view-all link competes with it.
@@ -796,7 +797,8 @@ test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {
   assert.match(shell, /renderEventHubs/);
   assert.match(shell, /renderMobileEventMenu/);
   assert.match(globalStyles, /\.nav-event-card/);
-  assert.match(globalStyles, /\.nav-event-pick/);
+  assert.match(globalStyles, /\.console-event-card/);
+  assert.doesNotMatch(globalStyles, /\.nav-event-pick|\.nav-triage/);
   assert.match(globalStyles, /\.console-hub-subnav/);
   assert.match(globalStyles, /\.console-menu-subnav/);
   assert.doesNotMatch(shell, /EVENT_PAGE_IDS\.map\(\(pageId\)/, 'the flat twelve-row rail is gone');
@@ -804,7 +806,8 @@ test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {
   assert.doesNotMatch(globalStyles, /\.mobile-event-nav\s*\{/, 'no strip styles remain');
   assert.doesNotMatch(shell, /mobile-primary-nav/, 'global destinations no longer occupy a persistent bottom bar');
   assert.match(shell, /aria-expanded=\{[^}]*\}/, 'top menu exposes its disclosure state');
-  assert.match(shell, /행사 목록/, 'there is an explicit list escape beyond the logo');
+  assert.match(shell, /renderEventsLink\("workspace-events-link-global"\)/, 'there is an explicit list escape beyond the logo');
+  assert.match(read('app/console/console-ui/EventSwitcher.tsx'), />전체 행사 목록<\/Link>/);
   assert.match(shell, /aria-current=\{isHome \? "page" : isEventPath \? "location"/);
   assert.match(shell, /mobileOperatorTriggerRef\.current\?\.contains\(target\)/);
   assert.doesNotMatch(globalStyles, /\.mobile-primary-nav\s*\{[^}]*position:\s*fixed;/s, 'no replacement bottom dock');

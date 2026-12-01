@@ -271,6 +271,9 @@
 .card[data-past] .cardBand { filter: saturate(0.5); }
 .card[data-past] .cardName { color: var(--muted); }
 
+/* The lone tile sits under the running-event hero, so it needs its own space above. */
+.soleGrid { margin-top: var(--s4); }
+
 /* 행사가 하나뿐일 때만: 아주 연한 점선 타일. 주황이 아니다(새 행사 만들기가 유일한 주황). */
 .ghostTile {
   display: inline-flex;

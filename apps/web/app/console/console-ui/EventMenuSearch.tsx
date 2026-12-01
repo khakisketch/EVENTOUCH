@@ -1,17 +1,23 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import ProductButton from "../../ui/ProductButton";
 import { SearchIcon, XIcon } from "./ConsoleIcons";
 import styles from "./event-menu-search.module.css";
 
-export default function EventMenuSearch({ query, onChange, resultCount, resultsId }: {
+export default function EventMenuSearch({ query, onChange, resultCount, resultsId, onDismiss }: {
   query: string;
   onChange: (query: string) => void;
   resultCount: number;
   resultsId: string;
+  /** The field was opened on demand (desktop rail): it takes focus, and Escape also closes it. */
+  onDismiss?: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const openedOnDemand = Boolean(onDismiss);
+  useEffect(() => {
+    if (openedOnDemand) input.current?.focus();
+  }, [openedOnDemand]);
   const searching = Boolean(query.trim());
   const resultMessage = resultCount ? `찾은 메뉴 ${resultCount}개` : "일치하는 메뉴가 없습니다.";
 
@@ -24,10 +30,11 @@ export default function EventMenuSearch({ query, onChange, resultCount, resultsI
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-            if (event.key === "Escape" && query) {
+            if (event.key === "Escape" && (query || onDismiss)) {
               event.preventDefault();
               event.stopPropagation();
               onChange("");
+              onDismiss?.();
               return;
             }
             const firstResult = document.getElementById(resultsId)?.querySelector<HTMLAnchorElement>("a[href]");

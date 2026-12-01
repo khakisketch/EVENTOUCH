@@ -45,7 +45,21 @@
   --side-muted: #A9AEB6;
   --side-hover: #FFFFFF14;
   --side-active: #FFFFFF1F;
-  --side-scroll: #FFFFFF33;
+  /* Console rail C1 (owner mockup 2026-12-01): the event card face, menu row
+     text, group labels, and the collapse handle that straddles the rail edge.
+     --r-event-card is the card radius of the rail, drawer and switch list. */
+  --side-card: #1C1E23;
+  --side-item: #C3C7CE;
+  --side-label: #8B919B;
+  --side-handle-line: #D4D4D8;
+  --side-handle-shadow: 0 2px 8px #0000002E;
+  --r-event-card: 14px;
+  --chip-neutral: #F0F0F1;
+  /* Rail steps between the spacing scale, and its organization-row type size. */
+  --rail-space-hair: 2px;
+  --rail-space-snug: 6px;
+  --rail-space-roomy: 10px;
+  --rail-org-text: 13px;
 
   --danger: #B21E35;
   --danger-soft: #F7E4E7;
