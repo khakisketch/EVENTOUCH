@@ -67,12 +67,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--s1);
   min-height: 44px;
   color: var(--brand-text);
   font-weight: var(--fw-strong);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
+  text-decoration: none;
 }
 
 .openLink:focus-visible {

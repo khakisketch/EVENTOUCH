@@ -1,0 +1,15 @@
+/* The chevron inside a menu pill (StatusMenuPill). It takes the pill's own text colour. Tokens only. */
+.chevron {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: var(--s1);
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform var(--exit) var(--ease-out);
+}
+
+.chevron[data-open="true"] {
+  transform: translateY(2px) rotate(-135deg);
+}

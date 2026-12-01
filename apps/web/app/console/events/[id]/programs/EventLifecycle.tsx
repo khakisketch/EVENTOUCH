@@ -48,7 +48,7 @@ export function EventStepper({ steps, rewardsHref, rewardCount }: { steps: Lifec
               <b>{step.label}</b>
               <span>{step.hint}</span>
               {step.key === "reward" && rewardCount !== null ? (
-                <ProductLink variant="ghost" className={styles.stepLink} href={rewardsHref}>{rewardCount > 0 ? `경품 지급 ${rewardCount}건 보기` : "경품 지급 열기"}</ProductLink>
+                <ProductLink variant="ghost" className={styles.stepLink} href={rewardsHref}>{rewardCount > 0 ? `경품 지급 ${rewardCount}건 보기` : "경품 지급 열기"}<span aria-hidden="true">›</span></ProductLink>
               ) : null}
             </span>
           </li>

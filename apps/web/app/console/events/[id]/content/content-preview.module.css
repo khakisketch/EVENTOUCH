@@ -27,12 +27,14 @@
   padding: 0 var(--s1);
   border: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--brand-text);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
   font: inherit;
   font-size: var(--text-sm);
   font-weight: var(--fw-strong);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
 }

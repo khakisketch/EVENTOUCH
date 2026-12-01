@@ -75,13 +75,14 @@ test('approved overview design stays locked', () => {
   assert.doesNotMatch(source, /styles\.(entryFoot|notEntered)\b/u, 'no roster tiles');
   assert.match(css, /\.entryFill \{[^}]*background: var\(--ink\)/su, 'progress reads in ink');
   assert.match(css, /\.entryRate \{\s*color: var\(--ink\)/u);
-  // Header: one stage pill; D-day is text. Reopened 2026-12-01: the stage pill and the intake state are menu buttons
-  // (StageMenu / IntakeMenu, links into 행사 설정), and the live overview keeps that slim header row on wide screens.
-  assert.match(css, /\.dDay \{[^}]*border: 0;[^}]*background: none/su);
-  assert.doesNotMatch(css, /\.intakeBadge/u, 'the intake state is the IntakeMenu pill now');
-  assert.match(source, /<StageMenu stage=\{currentStage\} base=\{base\}/u);
-  assert.match(source, /<IntakeMenu stage=\{currentStage\} base=\{base\}/u);
-  assert.doesNotMatch(source, /phoneHeaderOnly/u, 'the live overview keeps its header row (the stage and intake menus live there)');
+  // Header (reopened 2026-12-02, E1·E2): no stage chip and no stage/intake menu; the intake state and D-day are read-only
+  // StatusPill, and the live overview keeps that slim header row on wide screens.
+  assert.doesNotMatch(css, /\.dDay\b/u, 'the countdown is a StatusPill now, not custom text');
+  assert.match(source, /<StatusPill tone="neutral" title="일정 표시이며 단계는 자동 변경되지 않습니다\.">/u);
+  assert.doesNotMatch(css, /\.intakeBadge/u, 'the intake state is the IntakeStatusPill now');
+  assert.match(source, /<IntakeStatusPill stage=\{currentStage\} registrationOpen=\{overview\.registrationOpen\} \/>/u);
+  assert.doesNotMatch(source, /StageMenu|IntakeMenu|StageIntakeMenus|stageTone/u, 'no stage chip or stage/intake menu in the overview header');
+  assert.doesNotMatch(source, /phoneHeaderOnly/u, 'the live overview keeps its header row (the intake and countdown pills live there)');
   // Recent activity: Reopened 2026-11-20 (디자인 시스템 적용) — shared ListRow rows: avatar, name + action pill, desk, clock.
   for (const marker of ['styles.checkTime', 'styles.checkLine', '<ConsoleAvatar', '<StatusPill', '<ListRow']) assert.ok(source.includes(marker), marker);
   // Exactly one primary on live: the hero owns it, so the queue never adds another.

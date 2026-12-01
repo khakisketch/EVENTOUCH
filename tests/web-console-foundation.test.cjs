@@ -403,3 +403,36 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   // The 36px switch segments are for precise pointers only (the rail's rule); touch keeps 44px.
   assert.match(readUi('console-view-switch.module.css'), /@media \(min-width: 769px\) and \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.segment\s*\{[^}]*min-height: 36px/u);
 });
+
+// Reopened 2026-12-02 (owner: 상태 알약·글자 링크 통일, docs/design-decisions.md D3): an action link on its own line is brand-text,
+// bold, no resting underline, with an arrow (› or ↗). Pinned for the ones that used to be ink-underlined or grey.
+test('stand-alone action links share one shape: brand-text, no resting underline, arrow', () => {
+  const ws = 'app/console/events/[id]/';
+  const decl = (file, selector) => cssDeclarations(readWeb(ws + file), selector);
+  // Every link rule says `text-decoration: none` outright (a missing declaration would let a browser or a later rule
+  // underline it) and spaces its arrow with the one --s1 gap.
+  for (const [file, selector] of [
+    ['content/content-preview.module.css', '.expand'],
+    ['page/attendee-guide-qr.module.css', '.openLink'],
+    ['content/content.module.css', '.crumb'],
+    ['event-overview-board.module.css', '.stepLink'],
+    ['event-overview-board.module.css', '.trendLink'],
+  ]) {
+    const rule = decl(file, selector);
+    assert.equal(rule.color, 'var(--brand-text)', `${file} ${selector} is brand text`);
+    assert.equal(rule['text-decoration'], 'none', `${file} ${selector} says no resting underline`);
+    assert.equal(rule.gap, 'var(--s1)', `${file} ${selector} spaces its icon or arrow with --s1`);
+  }
+  assert.equal(decl('event-overview.module.css', '.rosterGo').gap, 'var(--s1)');
+  assert.equal(decl('event-overview.module.css', '.rosterGo').color, 'var(--brand-text)');
+  assert.match(readWeb(ws + 'programs/programs.module.css'), /\.stepLink \{ gap: var\(--s1\);/u);
+  assert.match(readWeb(ws + 'operations/desk-poster.module.css'), /\.openLink \{[^}]*gap: var\(--s1\);[^}]*color: var\(--brand-text\);[^}]*text-decoration: none; \}/u);
+  // The arrow is a bare decorative glyph: the space comes from the gap, not from a typed space.
+  assert.match(readWeb(ws + 'content/ContentPhonePreview.tsx'), /크게 보기<span aria-hidden="true">›<\/span><\/button>/u, 'the arrow is decoration; the button name stays 크게 보기');
+  assert.match(readWeb(ws + 'programs/EventLifecycle.tsx'), /<span aria-hidden="true">›<\/span><\/ProductLink>/u);
+  assert.match(readWeb(ws + 'page/AttendeeGuideQr.tsx'), /행사 안내 페이지 열기<ExternalLinkIcon \/>/u);
+  assert.match(readWeb(ws + 'operations/DeskPoster.tsx'), /접수 화면 열어 보기<ExternalLinkIcon \/>/u);
+  const overview = readWeb(ws + 'EventOverview.tsx');
+  for (const label of ['단계 설정', '기간 분석 보기', '명단 보기']) assert.ok(overview.includes(`${label}<span aria-hidden="true">›</span>`), `${label} ends in an arrow`);
+  assert.doesNotMatch(overview + readWeb(ws + 'programs/EventLifecycle.tsx') + readWeb(ws + 'content/ContentPhonePreview.tsx'), /<span aria-hidden="true"> ›<\/span>/u, 'no typed space before an arrow');
+});

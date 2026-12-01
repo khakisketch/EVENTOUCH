@@ -2,7 +2,7 @@
 
 import ProductButton from "../../../ui/ProductButton";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import Link from "../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../auth-redirect";
@@ -18,13 +18,12 @@ import ConsoleAvatar from "../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../console-ui/ConsoleEmptyState";
 import ListRow from "../../console-ui/ListRow";
 import StatusPill from "../../console-ui/StatusPill";
-import { IntakeMenu, StageMenu } from "../../console-ui/StageIntakeMenus";
+import IntakeStatusPill from "../../console-ui/IntakeStatusPill";
 import { PlusIcon, RefreshIcon } from "../../console-ui/ConsoleIcons";
 import { eventCloseHref, readCloseSnapshot } from "../../console-event-close";
 import styles from "./event-overview.module.css";
 import board from "./event-overview-board.module.css";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../lib/console-api";
-import { canWriteEvent } from "../../../../lib/event-capabilities";
 import { hasValidScheduledInstant, messageNeedsAttention } from "../../../../lib/message-attention";
 import { attendanceNeedsReview, attendanceNotEntered } from "../../../../lib/attendance-state.cjs";
 import { cancellationNeedsReview } from "../../../../lib/cancellation-state.cjs";
@@ -106,13 +105,6 @@ type Overview = {
   participation: ParticipationSnapshot;
   updatedAt: string;
   canManageEvent: boolean;
-  // The stage and intake menus follow the same write grants 행사 설정 and the roster use (event.stage = settings,
-  // form.publish = participants); canManageEvent above only says the viewer is an operator.
-  canChangeStage: boolean;
-  canChangeIntake: boolean;
-  // Archive preconditions for the stage menu, read from the same snapshot 행사 설정 uses.
-  openModuleCount: number;
-  archiveDataUnavailable: boolean;
   messageAttention: number;
   messageAttentionBase: number;
   messageDueAt: number[];
@@ -375,8 +367,6 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const [state, setState] = useState<OverviewState>({ kind: "loading" });
   const [reloadRequest, setReloadRequest] = useState({ sequence: 0, automatic: false });
   const lastFullRead = useRef<{ eventId: string; version: string | null; at: number } | null>(null);
-  // The signed-in actor (role and id), read once per page like 행사 설정 reads it; unknown stays fail-closed.
-  const actorRef = useRef<{ role: string; userId: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const lastShellAttention = useRef<{ eventId: string; count: number; due: number } | null>(null);
@@ -434,17 +424,10 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         const version = reloadRequest.automatic && previous?.eventId === eventId
           && performance.now() - previous.at < LIVE_FULL_READ_INTERVAL_MS ? previous.version : null;
         const endpoint = `/api/events/${encodeURIComponent(eventId)}/bootstrap`;
-        const [res, meRes] = await Promise.all([
-          consoleFetch(version ? `${endpoint}?ifVersion=${encodeURIComponent(version)}&messageRecipientReview=1` : `${endpoint}?messageRecipientReview=1`, {
-            cache: "no-store", signal: controller.signal,
-          }),
-          actorRef.current ? Promise.resolve(null) : consoleFetch("/api/auth/me", { cache: "no-store", signal: controller.signal }).catch(() => null),
-        ]);
+        const res = await consoleFetch(version ? `${endpoint}?ifVersion=${encodeURIComponent(version)}&messageRecipientReview=1` : `${endpoint}?messageRecipientReview=1`, {
+          cache: "no-store", signal: controller.signal,
+        });
         if (cancelled) return;
-        if (meRes?.ok) {
-          const me = asRecord(asRecord(await meRes.json().catch(() => null))?.user);
-          if (me && typeof me.id === "string" && typeof me.role === "string") actorRef.current = { role: me.role, userId: me.id };
-        }
         if (res.status === 401) {
           router.push(
             loginHrefForLocation(window.location.pathname, window.location.search)
@@ -509,14 +492,6 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         const canManageEvent = accounts.some((account) =>
           ["AGENCY", "MANAGER"].includes(text(account.role))
         );
-        const capabilities = {
-          role: actorRef.current?.role ?? "",
-          userId: actorRef.current?.userId ?? "",
-          memberships: records(bootstrap.memberships).flatMap((item) =>
-            typeof item.accountId === "string" && typeof item.eventId === "string"
-              ? [{ accountId: item.accountId, eventId: item.eventId, write: item.write }] : []),
-          eventId,
-        };
         const closeSnapshot = readCloseSnapshot(event, workspace);
         const clients = records(bootstrap.clients);
         const client = clients.find((item) => item.id === event.clientId);
@@ -712,10 +687,6 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             participation: participationSnapshot(workspace, Array.isArray(event.features) ? event.features.filter((feature): feature is string => typeof feature === "string") : []),
             updatedAt: now.toISOString(),
             canManageEvent,
-            canChangeStage: canWriteEvent(capabilities, "event.stage"),
-            canChangeIntake: canWriteEvent(capabilities, "form.publish"),
-            openModuleCount: closeSnapshot.openModules.length,
-            archiveDataUnavailable: !closeSnapshot.archiveAvailable,
             messageAttention,
             messageAttentionBase,
             messageDueAt,
@@ -805,20 +776,13 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const notEnteredRosterHref = `${approvedRosterHref}&attendance=NOT_ENTERED`;
   const entryBasis = overview.cancellationReview ? <p className={styles.entryBasis}>신청 상태 기준 · 취소 기록 확인 필요 인원 포함</p> : null;
   // 진행 중 카드는 현장 모드와 같은 분모(참가 확정)를 쓴다. 신청 수와 승인 대기 ·
-  // 대기 명단은 아래 기준 줄에 남겨, 22/70(31%)와 22/58(38%)처럼 갈리던 숫자를 없앤다.
+  // 대기 명단은 카드에 싣지 않아, 22/70(31%)와 22/58(38%)처럼 갈리던 숫자를 없앤다.
   const liveEntryRate = overview.approved ? Math.round((overview.everInApproved / overview.approved) * 100) : 0;
   const liveEntryProgress = Math.max(0, Math.min(100, liveEntryRate));
-  // Reopened 2026-12-01 (owner: 텍스트가 애매하다): the card says its own basis ("/ 참가 확정 N명"), so the foot only
-  // speaks when something needs a person: waiting approvals (a link to them), a waitlist, or a cancellation review.
-  const liveFootParts: ReactNode[] = [];
-  if (overview.cancellationReview) liveFootParts.push("취소 기록 확인 필요 인원 포함");
-  if (overview.pendingApproval > 0) liveFootParts.push(<Link key="pending" href={`${base}/participants?status=PENDING`}>승인 대기 {overview.pendingApproval}명</Link>);
-  if (overview.waitlist > 0) liveFootParts.push(`대기 명단 ${overview.waitlist}명`);
-  const liveEntryBasis = liveFootParts.length ? (
-    <p className={styles.entryBasis}>
-      {liveFootParts.map((part, index) => <span key={index}>{index > 0 ? " · " : ""}{part}</span>)}
-    </p>
-  ) : null;
+  // Reopened 2026-12-02 (owner, E3): the card says its own basis ("/ 참가 확정 N명"); the foot speaks only to explain the
+  // count basis when a cancellation review is pending. Waiting approvals stay in 「지금 할 일」, and no desk count or
+  // waitlist line fills the foot.
+  const liveEntryBasis = overview.cancellationReview ? <p className={styles.entryBasis}>취소 기록 확인 필요 인원 포함</p> : null;
   // One legend ties the figures to the bar; a single link opens the roster that matters now.
   // Archived events are read-only, so they point at the confirmed roster instead of the no-shows.
   const entryLegend = (showNotEntered: boolean) => (
@@ -828,7 +792,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         {showNotEntered ? <span><i className={`${styles.legendDot} ${styles.legendDotOpen}`} aria-hidden="true" />{overview.cancellationReview ? "승인 상태 중 미입장" : "확정자 중 미입장"} <strong>{overview.confirmedNotEntered}명</strong></span> : null}
       </p>
       <Link href={showNotEntered ? notEnteredRosterHref : approvedRosterHref} aria-label={showNotEntered ? "미입장 명단 보기" : "참가 확정 명단 보기"}>
-        <span className={styles.rosterGo}>명단 보기</span>
+        <span className={styles.rosterGo}>명단 보기<span aria-hidden="true">›</span></span>
       </Link>
     </div>
   );
@@ -858,20 +822,16 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   // still private, and an ended event cannot receive them either. Distinguish
   // the saved intake setting from what an attendee can actually do.
   const publicIntakeOpen = ["READY", "LIVE"].includes(currentStage) && overview.registrationOpen;
-  // Reopened 2026-12-01 (owner: 단계 상태 줄이 메뉴가 되는 것도 괜찮다): the stage pill and the intake state are
-  // small menus for managers (plain pill and text for everyone else and for archived events). The menus state the
-  // next move and lead to the confirmed step in 행사 설정; D-day stays plain text.
+  // Reopened 2026-12-02 (owner: 진행 단계 칩 제거, docs/design-decisions.md E1·E2): the header carries no stage chip and
+  // no menu. The stage is read in the event picker; changing it stays in 행사 설정 and the close flow. Intake and the
+  // countdown are read-only pills.
   const stageBadges = (
         <>
-          <StageMenu stage={currentStage} base={base} openEntryDeskCount={overview.openEntryDeskCount}
-            registrationOpen={overview.registrationOpen} openModules={overview.openModuleCount}
-            archiveDataUnavailable={overview.archiveDataUnavailable} canChange={overview.canChangeStage} />
-          <IntakeMenu stage={currentStage} base={base} registrationOpen={overview.registrationOpen}
-            publishedVersion={overview.formVersion} canChange={overview.canChangeIntake} canChangeStage={overview.canChangeStage} />
+          <IntakeStatusPill stage={currentStage} registrationOpen={overview.registrationOpen} />
           {dDay && (dDay !== "D-day" || live) && !finished ? (
-            <span className={styles.dDay} title="일정 표시이며 단계는 자동 변경되지 않습니다.">
+            <StatusPill tone="neutral" title="일정 표시이며 단계는 자동 변경되지 않습니다.">
               {dDay === "D-day" ? "오늘" : dDay}
-            </span>
+            </StatusPill>
           ) : null}
         </>
   );
@@ -1071,7 +1031,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
               <li key={step} data-state={index < stageIndex ? "done" : index === stageIndex ? "current" : "next"} aria-current={index === stageIndex ? "step" : undefined}>{eventStageLabel(step)}</li>
             ))}
           </ol>
-          {goLiveReady || draftReady ? null : <Link className={board.stepLink} href={`${base}/settings#settings-stage`}>단계 설정</Link>}
+          {goLiveReady || draftReady ? null : <Link className={board.stepLink} href={`${base}/settings#settings-stage`}>단계 설정<span aria-hidden="true">›</span></Link>}
         </div>
         <div className={board.prepTop}>
           <div className={board.ring} style={{ "--p": readyPercent } as CSSProperties} role="img" aria-label={`필수 항목 ${requiredItems.length}개 중 ${requiredDone}개 완료, 선택 항목 ${optionalItems.length}개 중 ${optionalDone}개 완료`}>
@@ -1146,7 +1106,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
                 </div>
                 <p className={board.trendLine}>
                   <span>오늘 신청 <strong>{overview.periods.today.applications}명</strong> · 최근 7일 신청 <strong>{overview.periods.last7.applications}명</strong></span>
-                  <Link className={board.trendLink} href={`${base}/analysis`}>기간 분석 보기</Link>
+                  <Link className={board.trendLink} href={`${base}/analysis`}>기간 분석 보기<span aria-hidden="true">›</span></Link>
                 </p>
               </div>
             ) : null}
@@ -1464,7 +1424,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
               </>
             ) : <span className={styles.periodMuted}>참가자 또는 출입 기록을 확인할 수 없어 기간 집계를 표시할 수 없습니다.</span>}
             <Link className={styles.periodLink} href={`${base}/analysis`}>
-              <span className={styles.rosterGo}>기간 분석 보기</span>
+              <span className={styles.rosterGo}>기간 분석 보기<span aria-hidden="true">›</span></span>
             </Link>
           </div>
         </div>

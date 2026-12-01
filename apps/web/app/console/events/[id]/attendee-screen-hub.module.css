@@ -11,7 +11,7 @@
   align-items: center;
   gap: var(--s1);
   min-height: 44px;
-  padding: 0 var(--s1);
+  padding: 0;
   border: 0;
   border-radius: var(--r-pill);
   background: transparent;
@@ -23,20 +23,6 @@
 .statusChip:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
-}
-
-.chevron {
-  width: 7px;
-  height: 7px;
-  margin-right: var(--s1);
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: translateY(-2px) rotate(45deg);
-  transition: transform var(--exit) var(--ease-out);
-}
-
-.statusChip[aria-expanded="true"] .chevron {
-  transform: translateY(2px) rotate(-135deg);
 }
 
 /* Anchored to the title group (position: relative in console-ui), so on a phone it keeps

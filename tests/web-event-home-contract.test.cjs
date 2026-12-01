@@ -89,9 +89,11 @@ test('event-home-live-board-uses-the-field-mode-denominator', () => {
   assert.match(liveBoard, /<strong>\{overview\.everInApproved\}<span>명<\/span><\/strong>/);
   assert.match(liveBoard, /\/ 참가 확정 \{overview\.approved\}명/u);
   assert.match(liveBoard, /입장 진행 \$\{overview\.everInApproved\}\/\$\{overview\.approved\}명, 참가 확정 대비 \$\{liveEntryRate\}%/u);
-  // Reopened 2026-12-01: the card names its own basis, so the foot speaks only for exceptions (cancellation review, waiting approvals, waitlist).
-  assert.match(overview, /const liveFootParts: ReactNode\[\] = \[\];[\s\S]{0,900}?취소 기록 확인 필요 인원 포함[\s\S]{0,260}?승인 대기 \{overview\.pendingApproval\}명[\s\S]{0,200}?대기 명단 \$\{overview\.waitlist\}명/u,
-    'the live foot lists only exceptions: cancellation review, waiting approvals, waitlist');
+  // Reopened 2026-12-02 (E3): the card names its own basis; the foot only explains the count basis during a cancellation review.
+  // Waiting approvals stay in 「지금 할 일」; no waitlist, desk count or last-entry line fills the foot.
+  assert.match(overview, /const liveEntryBasis = overview\.cancellationReview \? <p className=\{styles\.entryBasis\}>취소 기록 확인 필요 인원 포함<\/p> : null;/u);
+  assert.doesNotMatch(overview, /liveFootParts/u);
+  assert.doesNotMatch(between(overview, 'const liveEntryBasis', 'One legend ties'), /pendingApproval|waitlist|openEntryDeskCount/u, 'the live foot carries nothing but the count basis');
   assert.match(overview, /\{liveEntryBasis \? <div className=\{board\.liveFoot\}>\{liveEntryBasis\}<\/div> : null\}/u, 'no foot when there is nothing to say');
 });
 

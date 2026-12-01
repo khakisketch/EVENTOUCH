@@ -4,6 +4,7 @@ import QRCode from "react-qr-code";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
+import { ExternalLinkIcon } from "../../../console-ui/ConsoleIcons";
 import ProductButton from "../../../../ui/ProductButton";
 import styles from "./attendee-guide-qr.module.css";
 
@@ -94,7 +95,7 @@ export default function AttendeeGuideQr({ eventName, slug, publicBase = null }: 
               aria-describedby="attendee-guide-url-status"
             />
             <a className={styles.openLink} href={publicUrl} target="_blank" rel="noopener noreferrer">
-              행사 안내 페이지 열기
+              행사 안내 페이지 열기<ExternalLinkIcon />
             </a>
             <p id="attendee-guide-url-status" className={styles.copyMessage} role="status" aria-live="polite">
               {copyMessage}

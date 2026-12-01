@@ -28,7 +28,7 @@
 .steps li { padding-top: var(--s1); border-top: 2px solid var(--ink); font-size: var(--text-xs); font-weight: var(--fw-strong); counter-increment: step; }
 .steps li::before { content: counter(step) ". "; }
 .fine { margin: 0; color: var(--muted); font-size: var(--text-xs); }
-.openLink { display: inline-flex; min-height: var(--control-min-size); align-items: center; justify-content: center; margin-top: var(--s2); color: var(--brand-text); font-weight: var(--fw-strong); text-decoration: underline; }
+.openLink { display: inline-flex; min-height: var(--control-min-size); align-items: center; justify-content: center; gap: var(--s1); margin-top: var(--s2); color: var(--brand-text); font-weight: var(--fw-strong); text-decoration: none; }
 
 .printSheet { display: none; }
 

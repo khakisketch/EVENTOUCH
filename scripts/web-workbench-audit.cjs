@@ -407,8 +407,9 @@ async function main() {
     // note under the phone, the header chip (게시 전 N건), and the "게시 전 비교" rows of the 게시 검토 dialog.
     const savedDifference = page.getByText('게시본과 다른 저장된 변경:', { exact: false }).first();
     check('saved versus published difference stays discoverable', await savedDifference.isVisible());
-    const statusChip = page.locator('[data-attendee-status-chip]');
-    check('the header chip says something waits for a publish', await statusChip.filter({ hasText: /게시 전 \d+건/ }).waitFor({ timeout: 10000 }).then(() => true, () => false));
+    const statusChip = page.locator('[data-attendee-status-chip]:visible');
+    await statusChip.filter({ hasText: /게시 전 \d+건/ }).waitFor({ timeout: 10000 });
+    check('the header chip says something waits for a publish', await statusChip.count() === 1);
     await page.locator('#theme-publish-review').click();
     const detailedReview = page.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true });
     await detailedReview.waitFor();

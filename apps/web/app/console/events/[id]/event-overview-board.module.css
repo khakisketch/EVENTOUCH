@@ -25,8 +25,8 @@
 .prepHero { background: linear-gradient(135deg, var(--paper) 60%, var(--brand-tint)); }
 
 .stepRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
-.stepLink { display: inline-flex; align-items: center; min-height: var(--control-min-size); color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); text-decoration: none; }
-.stepLink:hover { color: var(--brand-text); text-decoration: underline; text-underline-offset: 3px; }
+.stepLink { display: inline-flex; align-items: center; gap: var(--s1); min-height: var(--control-min-size); color: var(--brand-text); font-size: var(--text-sm); font-weight: var(--fw-strong); text-decoration: none; }
+.stepLink:hover { text-decoration: underline; text-underline-offset: 3px; }
 .steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) 0; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--text-sm); }
 .steps li { display: inline-flex; align-items: center; gap: var(--s2); white-space: nowrap; }
 .steps li::before { content: ""; width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; background: var(--line); }
@@ -89,7 +89,7 @@
 .bars span[data-today] { background: var(--ink); }
 .trendLine { max-width: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s3); margin: 0; color: var(--muted); font-size: var(--text-xs); }
 .trendLine strong { color: var(--ink); font-variant-numeric: tabular-nums; }
-.trendLink { display: inline-flex; align-items: center; min-height: var(--control-min-size); color: var(--brand-text); font-weight: var(--fw-strong); text-decoration: none; }
+.trendLink { display: inline-flex; align-items: center; gap: var(--s1); min-height: var(--control-min-size); color: var(--brand-text); font-weight: var(--fw-strong); text-decoration: none; }
 .trendLink:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- 행사 중: 상황판 ---- */

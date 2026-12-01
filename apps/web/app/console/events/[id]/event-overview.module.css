@@ -97,26 +97,6 @@
   border-left: 1px solid var(--line);
 }
 
-
-
-/* One filled pill carries the stage; the countdown reads as plain status text. Stage and intake are menu
-   buttons (ConsoleStatusMenu, 2026-12-01); only the countdown is styled here. */
-
-.dDay {
-  display: inline-flex;
-  min-height: 32px;
-  align-items: center;
-  gap: var(--s2);
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: var(--small);
-  font-weight: var(--fw-strong);
-  white-space: nowrap;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-
 .approvalNotice {
   display: flex;
   flex-wrap: wrap;
@@ -1056,7 +1036,7 @@
 .rosterGo {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--s1);
   color: var(--brand-text);
   font-size: var(--text-sm);
   font-style: normal;

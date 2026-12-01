@@ -259,7 +259,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
       <h2 className="sr-only">참가자 폰 미리보기</h2>
       <div className={styles.captionRow}>
         <p className={styles.caption}>참가자 폰 · 실시간 미리보기</p>
-        {onExpand ? <button type="button" className={styles.expand} onClick={onExpand}>크게 보기</button> : null}
+        {onExpand ? <button type="button" className={styles.expand} onClick={onExpand}>크게 보기<span aria-hidden="true">›</span></button> : null}
       </div>
       <div className={styles.screenTabs} role="group" aria-label="미리볼 화면">
         {SCREENS.map((item) => (

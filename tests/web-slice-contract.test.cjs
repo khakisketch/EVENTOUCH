@@ -891,13 +891,11 @@ test('web-event-stage-moves-forward-through-the-command-path-only', () => {
   assert.match(overview, /formatCheckTime\(check\.at\)/);
   // The saved intake flag is not public availability in DRAFT or ENDED.
   assert.match(overview, /\["READY", "LIVE"\]\.includes\(currentStage\) && overview\.registrationOpen/);
-  // Reopened 2026-12-01: the header pills are menus (StageMenu / IntakeMenu) whose items only link into 행사 설정; the
-  // intake wording lives with the menu and the overview itself sends no stage or intake command.
-  const menus = read('app/console/console-ui/StageIntakeMenus.tsx');
-  assert.match(menus, /\["READY", "LIVE"\]\.includes\(stage\) && registrationOpen[\s\S]*?stage === "DRAFT"[\s\S]*?"접수 공개 전"/);
-  assert.doesNotMatch(menus, /consoleFetch|\/commands|command:/);
-  assert.match(menus, /\/settings#settings-stage/);
-  assert.match(menus, /\/settings#settings-intake/);
+  // Reopened 2026-12-02 (E1·E2): the header carries only read-only pills (intake state, D-day); the intake wording lives with
+  // IntakeStatusPill, and neither it nor the overview sends a stage or intake command or links into the stage/intake steps.
+  const intakePill = read('app/console/console-ui/IntakeStatusPill.tsx');
+  assert.match(intakePill, /\["READY", "LIVE"\]\.includes\(stage\) && registrationOpen[\s\S]*?stage === "DRAFT"[\s\S]*?"접수 공개 전"/);
+  assert.doesNotMatch(intakePill, /consoleFetch|\/commands|command:|<button|<Link|href=/);
   assert.doesNotMatch(overview, /className="notice"/);
   assert.doesNotMatch(overview, /problemsForStage|event-operations-heading|event-stage-heading/);
   assert.doesNotMatch(read('app/console/events/[id]/page.tsx'), /eyebrow/);

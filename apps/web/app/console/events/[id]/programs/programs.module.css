@@ -426,7 +426,7 @@
 .stepText > span { color: var(--muted); font-size: var(--text-xs); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: break-word; }
 .stepper li[data-state="todo"] .stepText b,
 .stepper li[data-state="na"] .stepText b { color: var(--muted); }
-.stepLink { min-height: 44px; justify-self: start; padding-inline: 0; font-size: var(--text-xs); }
+.stepLink { gap: var(--s1); min-height: 44px; justify-self: start; padding-inline: 0; font-size: var(--text-xs); }
 .stepNow { margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .stepNow b { color: var(--ink); }
 

@@ -26,7 +26,7 @@ import {
 import ProductButton from "../../../ui/ProductButton";
 import ProductLink from "../../../ui/ProductLink";
 import { MoreIcon } from "../../console-ui/ConsoleIcons";
-import StatusPill from "../../console-ui/StatusPill";
+import StatusMenuPill from "../../console-ui/StatusMenuPill";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../lib/console-api";
 import { drawEventsSnapshot } from "../../../../lib/participation-events";
 import { attendeeScreenStatuses, firstPendingTab, type ContentSource, type ScreenStatus, type ScreenTab } from "../../../../lib/attendee-screen-status";
@@ -194,9 +194,8 @@ export function AttendeeScreenStatus({ note }: { note?: string } = {}) {
         aria-controls={open ? popoverId : undefined}
         onClick={() => setOpen((value) => !value)}
       >
-        <StatusPill tone={waiting > 0 ? "wait" : "ok"} dot>{waiting > 0 ? `게시 전 ${waiting}건` : "게시됨"}</StatusPill>
+        <StatusMenuPill tone={waiting > 0 ? "wait" : "ok"} dot open={open}>{waiting > 0 ? `게시 전 ${waiting}건` : "게시됨"}</StatusMenuPill>
         <span className="sr-only">, 화면별 게시 상태 보기</span>
-        <span aria-hidden="true" className={styles.chevron} />
       </button>
       {open ? (
         <div id={popoverId} className={styles.popover} role="group" aria-label="화면별 게시 상태">

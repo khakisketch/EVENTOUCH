@@ -4,6 +4,7 @@ import QRCode from "react-qr-code";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
+import { ExternalLinkIcon } from "../../../console-ui/ConsoleIcons";
 import ProductButton from "../../../../ui/ProductButton";
 import styles from "./desk-poster.module.css";
 
@@ -66,7 +67,7 @@ export default function DeskPoster({ eventName, slug, deskId, deskName, nametag,
       {trigger(open)}
       {url ? (
         <PosterDialog title={`${deskName} 안내판`} description="용지 크기는 인쇄 창에서 고르세요." onClose={() => setUrl("")}
-          notes={<a className={styles.openLink} href={url} target="_blank" rel="noopener noreferrer">접수 화면 열어 보기</a>}>
+          notes={<a className={styles.openLink} href={url} target="_blank" rel="noopener noreferrer">접수 화면 열어 보기<ExternalLinkIcon /></a>}>
           <PosterSheet eventName={eventName} deskName={deskName} url={url} nametag={nametag} />
         </PosterDialog>
       ) : null}
