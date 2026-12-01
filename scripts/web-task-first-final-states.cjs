@@ -286,7 +286,7 @@ async function main() {
       await shot('states-import-preview', width);
 
       // --- Operations: explicit state badges with tones; 44px targets. ---
-      // Reopened 2026-11-24: 진행 중에는 설정 3단계가 접혀 있어 앵커로 펼친 상태에서 배지와 44px 대상을 본다.
+      // Reopened 2026-11-24: 진행 중에는 설정 2단계가 접혀 있어 앵커로 펼친 상태에서 배지와 44px 대상을 본다.
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/operations#ops-desks`, { waitUntil: 'networkidle' });
       await page.locator('#ops-desks').waitFor({ timeout: UI_TIMEOUT });
       // Reopened 2026-11-24 (진행 중 데스크 보드): state is a tone dot/tile (on/off) next to explicit text,
@@ -295,7 +295,7 @@ async function main() {
       const tones = await page.locator('#ops-desks ~ * [data-tone], [data-tone]').evaluateAll(nodes => [...new Set(nodes.map(node => node.getAttribute('data-tone')))]);
       assert.ok(tones.includes('on'), `an open desk carries tone on (saw ${tones.join(',')})`);
       counts.badges += 1;
-      const smallTargets = await page.locator('#ops-board, #ops-desks, #ops-booths, #ops-staff').evaluateAll((roots) => {
+      const smallTargets = await page.locator('#ops-board, #ops-desks, #ops-booths').evaluateAll((roots) => {
         const bad = [];
         for (const root of roots) {
           const section = root.closest('section') || root;

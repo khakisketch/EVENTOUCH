@@ -15,13 +15,15 @@ import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import styles from "./entry-home.module.css";
 
 // 현장 관리, formerly 출입 관리 (owner decision 2026-11-25): the menu opens straight onto the screen people are
-// received on. Before the event it holds one next step; desks, booths and staff accounts are
+// received on. Before the event it holds one next step; desks and booths are
 // a separate setup view (`?setup=1`, any `#ops-` link, or a 팀·권한 assignment handoff).
 
 type Desk = { id: string; name: string; action: string; open: boolean; nametag: boolean; mode: string };
 type Snapshot = {
   stage: string; name: string; slug: string; desks: Desk[];
   canRun: boolean; canStart: boolean; canPrepare: boolean;
+  /** Booths certified by ticket check (STAFF mode) are run from this screen too: 2026-12-02 freeze H0·H8. */
+  staffBooths: boolean; canBooth: boolean;
 };
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
@@ -38,9 +40,14 @@ async function readSnapshot(eventId: string, signal: AbortSignal): Promise<Snaps
     id: text(desk.id), name: text(desk.name), action: text(desk.action), open: desk.open !== false,
     nametag: desk.nametag !== false, mode: text(desk.mode) || "desk",
   }));
+  const workspace = (state.workspaces?.[eventId] ?? {}) as Record<string, unknown>;
+  const stampOn = !Array.isArray(event.features) || (event.features as unknown[]).includes("stamp");
+  const boothCount = Array.isArray(workspace.booths) ? (workspace.booths as unknown[]).length : 0;
   return {
     stage: text(event.stage), name: text(event.name), slug: text(event.slug), desks,
     canRun: may("check.scan"), canStart: may("event.stage"), canPrepare: may("desk.save"),
+    // Same reading as staff-scope: a workspace without a stored mode is STAFF.
+    staffBooths: stampOn && boothCount > 0 && workspace.stampMode !== "SELF", canBooth: may("booth.visit"),
   };
 }
 
@@ -130,8 +137,10 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
 
   const over = snapshot.stage === "ENDED" || snapshot.stage === "ARCHIVED";
   // Without field permission there is nothing to receive with: show the read-only setup view.
-  if (!snapshot.canRun && !over) return <OperationsWorkspace eventId={eventId} publicBase={publicBase} />;
-  const running = snapshot.desks.some((item) => item.open && (item.action === "IN" || item.action === "OUT"));
+  const boothWork = snapshot.staffBooths && snapshot.canBooth;
+  if (!snapshot.canRun && !boothWork && !over) return <OperationsWorkspace eventId={eventId} publicBase={publicBase} />;
+  // A STAFF-mode booth is worked here even with no desk running (booth-only events, desks paused).
+  const running = (snapshot.canRun && snapshot.desks.some((item) => item.open && (item.action === "IN" || item.action === "OUT"))) || boothWork;
   if (snapshot.stage === "LIVE" && running) {
     return (
       <>
@@ -176,7 +185,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
             ) : snapshot.canPrepare ? (
               <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => void run(prepareDesk)}>안내판 준비</ProductButton>
             ) : null}
-            <ProductLink variant="ghost" href={setupHref}>여러 곳 · 부스 · 스태프 설정</ProductLink>
+            <ProductLink variant="ghost" href={setupHref}>여러 곳 · 부스 설정</ProductLink>
           </div>
         ) : null}
       </section>

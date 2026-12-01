@@ -59,9 +59,10 @@ test('settings exposes its zones on one workbench page', () => {
   }
   // Field operations reads as one page; its anchors stay for deep links.
   assert.doesNotMatch(PAGES.operations, /<ConsoleSectionNav/u);
-  for (const id of ['ops-desks', 'ops-booths', 'ops-staff']) {
+  for (const id of ['ops-desks', 'ops-booths']) {
     assert.match(PAGES.operations, new RegExp(`headingId="${id}"`), `operations keeps the ${id} anchor`);
   }
+  assert.doesNotMatch(PAGES.operations, /headingId="ops-staff"/u, 'the staff step is hidden since 2026-12-02');
 });
 
 test('preparation tabs keep stable anchors and form reading width', () => {
@@ -88,7 +89,7 @@ test('preparation tabs keep stable anchors and form reading width', () => {
     assert.ok(PAGES.content.includes(`"#${id}"`), `content keeps the ${id} deep link`);
   }
   // Reopened 2026-11-20: ops-display left for 현장 모드; ops-scan (step 3) joined.
-  for (const id of ['ops-desks', 'ops-booths', 'ops-booth-mode', 'ops-booth-map', 'ops-scan', 'ops-staff']) {
+  for (const id of ['ops-desks', 'ops-booths', 'ops-booth-mode', 'ops-booth-map', 'ops-scan']) {
     assert.match(PAGES.operations, new RegExp(`headingId="${id}"`), `operations keeps ${id}`);
   }
   assert.match(PAGES.content, /className=\{styles\.venuePanel\}/u, 'venue keeps its form reading width');
@@ -152,7 +153,9 @@ test('archived events read as read-only with the reason on every write control',
   for (const [section, permission] of [['onsite', 'Onsite'], ['booth', 'Booth']]) {
     assert.match(PAGES.operations, new RegExp(`const ${section}Blocked = archived \\|\\| !canWrite${permission}`, 'u'));
     {
-      assert.match(PAGES.operations, new RegExp(`disabled=\\{busy \\|\\| ${section}Blocked\\}`, 'u'));
+      // 2026-12-02 staff freeze: the onsite 배정 buttons are hidden, so the onsite gate is read on the desk add button.
+      const gate = section === 'onsite' ? `disabled=\\{onsiteBlocked \\|\\| Boolean\\(deskConflict\\)\\}` : `disabled=\\{busy \\|\\| boothBlocked\\}`;
+      assert.match(PAGES.operations, new RegExp(gate, 'u'));
       assert.match(PAGES.operations, new RegExp(`title=\\{${section}Blocked \\? ${section}NoWriteReason : undefined\\}`, 'u'));
     }
   }
@@ -212,11 +215,12 @@ test('ux-case fixes: booth edit, booth-only assignment, masked phones, true sele
   assert.match(ops, /title=\{initial \? "부스 편집" : "부스 추가"\}/u);
   assert.match(ops, /\.\.\.\(initial \? \{ id: initial\.id \} : null\)/u);
   // Assignment works with booths only and defaults to booth without desks.
-  assert.match(ops, /assignableTargets/u);
+  // 2026-12-02 freeze: the generic assignment entry is hidden, so the target count that gated it is gone.
+  assert.doesNotMatch(ops, /assignableTargets/u);
   // Contextual row opens may override the type; the generic entry must keep
   // the original booth-only fallback when no desk exists.
   assert.match(ops, /initialType=\{assignPreset\?\.type \?\? \(desks\.length \? "DESK" : "BOOTH"\)\}/u);
-  assert.match(ops, /배정하려면 먼저 데스크나 부스를 만드세요/u);
+  assert.doesNotMatch(ops, /배정하려면 먼저 데스크나 부스를 만드세요/u, 'the generic assignment entry is hidden since 2026-12-02');
   // Recipient rows show the same masked phone participants show.
   assert.match(messages, /function maskPhone\(phone: string\)/u);
   assert.match(messages, /\$\{digits\.slice\(0, 3\)\}-[*]{4}-\$\{digits\.slice\(-4\)\}/u);

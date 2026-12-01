@@ -36,9 +36,10 @@ async function main() {
     page.on('dialog', (dialog) => dialog.dismiss());
     await page.goto(`${f.baseUrl}/console/team`);
     await page.getByRole('list', { name: '구성원 목록' }).waitFor();
-    const id = `audit-manager-${f.suffix}`.toLowerCase();
+    // 2026-12-02 staff freeze: 현장 스태프 is no longer a role to pick, so the existing STAFF account moves to 조직 구성원 here.
+    const id = `audit-staff-${f.suffix}`.toLowerCase();
     const panel = page.locator(`#org-role-panel-${id}`);
-    const staff = panel.getByRole('radio', { name: '현장 스태프', exact: false });
+    const staff = panel.getByRole('radio', { name: '조직 구성원', exact: false });
     const rowButton = page.locator(`#member-open-${id}`);
     const drawer = page.getByRole('dialog');
     const invite = async (name, email) => {
@@ -128,12 +129,12 @@ async function main() {
     assert.equal(await retry.isEnabled(), true, 'refresh must not disable original role retry');
     await retry.click();
     await panel.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '같은 요청으로 다시 시도' }).click();
-    // Reopened 2026-11-24: 상태·역할 안내는 바뀐 값을 ‘현장 스태프’처럼 따옴표로 묶는다.
-    await page.getByText(/조직 역할을 ‘현장 스태프’로 바꿨습니다/).waitFor();
+    // Reopened 2026-11-24: 상태·역할 안내는 바뀐 값을 따옴표로 묶는다.
+    await page.getByText(/조직 역할을 ‘조직 구성원’(?:으로|로) 바꿨습니다/).waitFor();
     assert.equal(attempts.length, 2);
     assert.deepEqual(attempts[1], attempts[0]);
     assert.equal(await drawer.count(), 0, 'a proven role change closes the drawer');
-    await page.locator(`#member-open-${id}`).locator('xpath=ancestor::li[1]').getByText('현장 스태프').waitFor();
+    await page.locator(`#member-open-${id}`).locator('xpath=ancestor::li[1]').getByText('조직 구성원').waitFor();
     assert.deepEqual(errors, []);
     console.log('Team refresh recovery audit passed');
   } finally { if (browser) await browser.close(); await f.close(); }

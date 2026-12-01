@@ -401,7 +401,10 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   assert.equal(cssDeclarations(css, '.pageHeader[data-rail-named] .pageChipTitle', '(min-width: 769px)').display, 'none', 'wide screens hide the title-group copy');
   assert.equal(cssDeclarations(css, '.pageHeader[data-rail-named] .pageChipAfter', '(min-width: 769px)').display, 'flex');
   // The 36px switch segments are for precise pointers only (the rail's rule); touch keeps 44px.
-  assert.match(readUi('console-view-switch.module.css'), /@media \(min-width: 769px\) and \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.segment\s*\{[^}]*min-height: 36px/u);
+  assert.match(readUi('console-view-switch.module.css'), /@media \(min-width: 769px\) and \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.switch:not\(\[data-roomy="true"\]\) \.segment\s*\{[^}]*min-height: 36px/u);
+  // 현장 관리 (the desk screens) opts out of the slim segment: 44px on every pointer.
+  assert.match(readUi('ConsoleViewSwitch.tsx'), /ariaLabel="현장 관리 화면" roomy/u);
+  assert.match(readUi('ConsoleViewSwitch.tsx'), /data-roomy=\{roomy \? "true" : undefined\}/u);
 });
 
 // Reopened 2026-12-02 (owner: 상태 알약·글자 링크 통일, docs/design-decisions.md D3): an action link on its own line is brand-text,

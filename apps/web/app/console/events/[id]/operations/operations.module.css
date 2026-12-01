@@ -196,7 +196,8 @@
 .locationDuty { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; }
 .dutyCaption { max-width: 9em; overflow: hidden; color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); text-overflow: ellipsis; white-space: nowrap; }
 .dutyCaption[data-empty="true"] { color: var(--muted); }
-.locationChevron { display: inline-flex; color: var(--line-strong); transition: transform 0.12s, color 0.12s; }
+/* Fourth column: the chevron keeps the row edge when there is no 담당 cell (frozen staff entry, 2026-12-02). */
+.locationChevron { grid-column: 4; display: inline-flex; color: var(--line-strong); transition: transform 0.12s, color 0.12s; }
 .locationChevron svg { width: 20px; height: 20px; }
 .locationControl { display: inline-flex; align-items: center; min-width: 44px; justify-content: flex-end; padding-right: var(--s2); }
 .boothRowControls { display: inline-flex; align-items: center; gap: var(--s2); }

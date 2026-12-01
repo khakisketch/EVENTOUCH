@@ -70,13 +70,14 @@ async function main() {
       if (prior.length === 2 && !key.endsWith('부분 응답')) return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"접근을 확인하세요"}' });
       return route.continue();
     });
-    // Reopened 2026-11-24: 진행 중에는 설정 3단계가 접혀 있어 #ops-desks 앵커로 펼친 채 시작한다.
+    // Reopened 2026-11-24: 진행 중에는 설정 2단계가 접혀 있어 #ops-desks 앵커로 펼친 채 시작한다.
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/operations#ops-desks`, { waitUntil: 'networkidle' });
     if (!before && !beforeMap) {
       phase = 'operation sections and keyboard navigation';
       const sections = page.locator('[data-workspace-section^="ops-"]:visible');
       // Reopened 2026-11-20: 출입 관리 is three steps; booths (and their presets) appear only with the feature on.
-      const basic = ['ops-desks', 'ops-staff', 'ops-scan'];
+      // 2026-12-02 staff freeze: the 휴대폰 스태프 step (ops-staff) is hidden.
+      const basic = ['ops-desks', 'ops-scan'];
       // 스탬프 완주 경품(ops-stamp-goal)은 스탬프 기능과 함께 나타나는 구역이다.
       const boothSettings = ['ops-booths', 'ops-booth-mode', 'ops-stamp-goal', 'ops-booth-map'];
       const all = [...basic, ...boothSettings];
@@ -204,22 +205,13 @@ async function main() {
     assert.equal(new Set(requests.get(second).map((body) => JSON.stringify(body.payload))).size, 1);
     assert.equal((await workspace()).desks.filter((item) => item.name === second).length, 1);
 
-    phase = 'staff assignment retains target and id';
-    await page.getByRole('button', { name: `${first}에 스태프 배정` }).click();
-    await dialog.locator('#assign-account').selectOption(fixture.staff.id);
-    const targetId = await dialog.locator('#assign-target').inputValue();
-    await dialog.getByRole('button', { name: '배정 저장' }).click();
-    await panel.waitFor();
-    const deniedAssignment = page.waitForResponse((item) => item.status() === 403 && item.url().includes('/commands'));
-    await panel.getByRole('button', { name: '같은 요청 다시 시도' }).click();
-    await deniedAssignment;
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === '같은 요청 다시 시도' && !button.disabled));
-    await panel.getByRole('button', { name: '서버 처리 확인' }).click();
-    await dialog.waitFor({ state: 'hidden' });
-    assert.equal(new Set(requests.get('assignment').map((body) => body.commandId)).size, 1);
-    assert.equal(new Set(requests.get('assignment').map((body) => JSON.stringify(body.payload))).size, 1);
-    const assigned = await fixture.harness.database.query('SELECT id FROM staff_assignments WHERE event_id=$1 AND account_id=$2 AND target_id=$3 AND active=true', [fixture.eventId, fixture.staff.id, targetId]);
-    assert.equal(assigned.rowCount, 1);
+    // 2026-12-02 staff freeze: staff assignment has no entry on this screen, so its response-loss recovery
+    // can no longer be driven from the UI. The retained command path keeps its server-side receipt tests.
+    phase = 'staff assignment entries are hidden';
+    assert.equal(await page.getByRole('button', { name: `${first}에 스태프 배정` }).count(), 0, '데스크 행에 스태프 배정 버튼이 없다');
+    assert.equal(await page.getByRole('button', { name: '스태프 배정', exact: true }).count(), 0, '머리글에 스태프 배정 버튼이 없다');
+    assert.equal(await page.getByRole('heading', { name: /휴대폰 스태프/ }).count(), 0);
+    assert.equal(requests.get('assignment')?.length ?? 0, 0, '배정 요청이 나가지 않았다');
 
     phase = 'map file retains original upload after response loss';
     const mapSection = page.getByRole('region', { name: '부스 지도', exact: true });

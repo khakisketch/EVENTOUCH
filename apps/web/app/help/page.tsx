@@ -4,7 +4,7 @@ import { SUPPORT_EMAIL, supportMailto } from "../../lib/support-contact";
 
 export const metadata: Metadata = {
   title: "도움말·문의 · EVENTOUCH",
-  description: "행사 운영자와 스태프를 위한 준비 순서, 당일 입장, 메시지, 마감 안내와 자주 묻는 질문입니다.",
+  description: "행사 운영자를 위한 준비 순서, 당일 입장, 메시지, 마감 안내와 자주 묻는 질문입니다.",
 };
 
 // Operator and staff help. Plain steps with the real menu names; nothing here
@@ -33,7 +33,7 @@ const SECTIONS: readonly DocumentSection[] = [
     title: "당일 입장",
     body: (
       <>
-        <p>당일에는 왼쪽 메뉴의 &ldquo;현장 관리&rdquo;를 씁니다. 누르면 바로 접수 화면이고, 위쪽에서 입장과 퇴장을 바꿉니다. 입장 상황은 &ldquo;개요&rdquo;에서 봅니다. 스태프는 스태프 로그인으로 들어가 행사를 고릅니다.</p>
+        <p>당일에는 왼쪽 메뉴의 &ldquo;현장 관리&rdquo;를 씁니다. 누르면 바로 접수 화면이고, 위쪽에서 입장과 퇴장을 바꿉니다. 입장 상황은 &ldquo;개요&rdquo;에서 봅니다.</p>
         <ul>
           <li>참가자는 안내판 QR로 접수하거나 티켓 QR을 보여 줍니다. 노트북에서는 연결한 USB 스캐너로, 휴대폰에서는 카메라로 찍습니다. 연속으로 처리할 수 있고, 결과가 화면에 바로 표시됩니다.</li>
           <li>스캔이 안 되면 &ldquo;코드 입력&rdquo;으로 티켓 코드를 입력하거나 &ldquo;명단에서 찾기&rdquo;로 이름을 검색해 처리합니다.</li>
@@ -84,7 +84,7 @@ const SECTIONS: readonly DocumentSection[] = [
         <Faq question="참가자가 티켓을 잃어버렸어요">
           <p>신청한 기기의 같은 브라우저에서는 신청 화면의 &ldquo;내 티켓 열기&rdquo;로 다시 열 수 있습니다. 다른 기기나 시크릿 창에서는 열리지 않습니다.</p>
           <p>문자를 보낼 수 있는 행사라면 &ldquo;내 티켓 찾기&rdquo;에서 신청한 연락처로 인증해 다시 연결할 수 있습니다. 문자를 보낼 수 없는 행사는 이 방법이 막혀 있고, 참가자는 행사 주최 측에 문의하게 됩니다. 그래서 행사 설정에 참가자 문의처를 꼭 적어 두세요.</p>
-          <p>운영자는 참가자 명단의 참가자 상세에서 &ldquo;티켓 재발급&rdquo;으로 새 티켓을 발급해 전달할 수 있습니다. 재발급하면 이전 티켓은 쓸 수 없습니다. 당일에는 스태프가 &ldquo;명단에서 찾기&rdquo;로 이름을 검색해 입장 처리할 수도 있습니다.</p>
+          <p>운영자는 참가자 명단의 참가자 상세에서 &ldquo;티켓 재발급&rdquo;으로 새 티켓을 발급해 전달할 수 있습니다. 재발급하면 이전 티켓은 쓸 수 없습니다. 당일에는 운영자가 &ldquo;명단에서 찾기&rdquo;로 이름을 검색해 입장 처리할 수도 있습니다.</p>
         </Faq>
         <Faq question="문자가 안 가요">
           <p>메시지 화면의 &ldquo;발송 연결&rdquo;이 &ldquo;미연동&rdquo;이면 실제 문자는 가지 않습니다. 모의 발송 기록만 남습니다. 발송 연결은 서비스 설정으로 켭니다.</p>
@@ -123,7 +123,7 @@ export default function HelpPage() {
     <DocumentPage
       current="help"
       title="도움말·문의"
-      lead={<p>행사 운영자와 스태프를 위한 안내입니다. 화면 이름은 실제 메뉴 이름과 같습니다.</p>}
+      lead={<p>행사 운영자를 위한 안내입니다. 화면 이름은 실제 메뉴 이름과 같습니다.</p>}
       sections={SECTIONS}
     />
   );

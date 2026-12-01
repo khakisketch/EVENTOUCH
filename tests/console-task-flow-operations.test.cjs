@@ -129,24 +129,24 @@ test("operations: each desk and booth row names its staff", () => {
   assert.match(source, /accountName\.get\(assignment\.accountId\)/u, "names come from the loaded accounts");
   assert.match(source, /staffAt\("DESK", desk\.id\)/u, "desk rows read who is on duty");
   assert.match(source, /staffAt\("BOOTH", booth\.id\)/u, "booth rows read who is on duty");
-  assert.match(source, /`담당 \$\{list\.map\(\(person\) => person\.name\)\.join\(", "\)\}` : "담당 없음"/u, "a row speaks its staff, or the gap, to assistive tech");
-  const emptyCount = source.match(/배정된 스태프 없음/g)?.length ?? 0;
-  assert.equal(emptyCount, 1, "the detail dialog names the empty state");
+  // 2026-12-02 staff freeze (H2): existing assignments read out; an empty place says nothing and offers no slot to fill.
+  assert.match(source, /`담당 \$\{list\.map\(\(person\) => person\.name\)\.join\(", "\)\}` : ""\)/u, "a row speaks its staff to assistive tech, and nothing when there is none");
+  assert.doesNotMatch(source, /배정된 스태프 없음|담당 없음/u, "no empty-duty copy invites an assignment");
   const parts = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "apps", "web", "app", "console", "events", "[id]", "operations", "LocationParts.tsx"), "utf8");
-  assert.match(parts, /faceEmpty/u, "an empty place shows a dashed slot");
+  assert.match(parts, /\{staff\.length \? \(\s*<span className=\{styles\.locationDuty\}>/u, "a place with no one on duty draws no duty cell");
+  assert.match(parts, /\{staff\.length \? \(\s*<span className=\{styles\.cardFoot\}>/u, "a desk card with no one on duty draws no staff footer");
+  assert.doesNotMatch(parts, /휴대폰 스태프 없음/u, "no empty-slot prompt remains on a row or card");
 });
 
-test("operations: row assignment reuses the generic dialog preselected, never autosubmits", () => {
+test("operations: the retained assignment dialog is preselected, never autosubmits, and has no visible opener (2026-12-02 freeze)", () => {
   const source = ops();
-  // The generic #ops-staff action keeps its exact accessible name and defaults.
-  assert.match(source, /headingId="ops-staff"/u);
-  assert.match(source, /setAssignPreset\(null\); setAssignOpen\(true\)/u, "generic open resets the preset");
+  // The visible openers are hidden (H2); only the retained team handoff effect can still open the dialog.
+  assert.doesNotMatch(source, /headingId="ops-staff"/u);
+  assert.doesNotMatch(source, /setAssignPreset\(null\); setAssignOpen\(true\)/u, "no generic opener remains");
+  assert.doesNotMatch(source, /에 스태프 배정`/u, "no gap-row opener remains");
+  assert.doesNotMatch(source, /setAssignPreset\(\{ type: (?:target|detail)\./u, "no row or dialog opener remains");
+  assert.doesNotMatch(source, /setAssignPreset\(\{ accountId: person\.id \}\)/u, "H9: the stale handoff no longer presets or opens the dialog");
   assert.match(source, /initialType=\{assignPreset\?\.type \?\? \(desks\.length \? "DESK" : "BOOTH"\)\}/u);
-  // Row actions are visible with the same label but carry a distinctive
-  // accessible name so an exact-name query still finds only the generic one.
-  assert.match(source, /aria-label=\{`\$\{target\.name\}에 스태프 배정`\}/u, "a gap row names its place");
-  assert.match(source, /setAssignPreset\(\{ type: target\.type, targetId: target\.id \}\)/u);
-  assert.match(source, /setAssignPreset\(\{ type: detail\.type, targetId: detail\.id \}\)/u);
   // The dialog preselects without submitting: staff choice stays required.
   assert.match(source, /initialTargetId\?: string;/u);
   assert.match(source, /useState\(initialTargetId \?\? ""\)/u);
@@ -180,7 +180,7 @@ test("operations: gates, commands, and touch reuse stay pinned", () => {
   assert.match(live, /출력을 먼저 고르세요/u, "display keeps its existing guidance");
   assert.match(live, /이미 적용된 출력입니다/u, "display keeps its applied-state guidance");
   // Every mutation button consults its own section gate; reads never gate.
-  assert.ok((source.match(/disabled=\{[^}]*onsiteBlocked[^}]*\}/gu) ?? []).length >= 3, "onsite buttons gate");
+  assert.ok((source.match(/disabled=\{[^}]*onsiteBlocked[^}]*\}/gu) ?? []).length >= 1, "onsite buttons gate (the staff-assignment buttons are hidden since 2026-12-02; the desk add button remains)");
   assert.match(source, /const toggleBlocked = busy \|\| onsiteBlocked/u, "the desk switch consults the onsite gate");
   assert.match(source, /const mapControlsBlocked = boothBlocked \|\| mapUploadUncertain \|\| mapUploading/u);
   assert.ok((source.match(/disabled=\{[^}]*(?:boothBlocked|mapControlsBlocked)[^}]*\}/gu) ?? []).length >= 8, "booth and map buttons gate");
@@ -191,7 +191,7 @@ test("operations: gates, commands, and touch reuse stay pinned", () => {
   assert.match(source, /runCommand\("staff\.assign"/u);
   assert.equal(source.match(/runCommand\("staff\.assign"/g)?.length ?? 0, 1, "the existing assign call stays the only one");
   assert.match(source, /staff\.unassign/u, "the release path is untouched");
-  assert.match(source, /이 기기에서 직접 처리하면 배정이 없어도 됩니다\./u);
+  assert.doesNotMatch(source, /이 기기에서 직접 처리하면 배정이 없어도 됩니다\./u, "the 휴대폰 스태프 guidance is hidden");
   assert.match(source, /className="button button-secondary"/u, "row actions reuse the shared button sizing");
   assert.doesNotMatch(source, /useSearchParams|router\.push\([^)]*#/u, "direct operation never navigates or changes query state; existing hashes only reveal presets");
   const style = opsCss();

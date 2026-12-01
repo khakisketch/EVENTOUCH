@@ -125,7 +125,7 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   participants: "참가자 명단 승인 대기 참석자 검색 명찰 티켓 등록자 엑셀 CSV",
   participantImport: "명단 가져오기 업로드 엑셀 CSV 등록",
   messages: "문자 발송 SMS LMS MMS 알림톡 예약",
-  operations: "출입 관리 체크인 입장 퇴장 데스크 부스 스태프 현장 운영",
+  operations: "출입 관리 체크인 입장 퇴장 데스크 부스 현장 운영",
   draws: "추첨 투표 당첨 룰렛 럭키번호 무대 순위",
   programs: "참여 이벤트 이벤트 퀴즈 투표 추첨 당첨 룰렛 럭키번호 설문 질문 게시판 사진 게임 전광판 대형 화면 행사장 화면 송출 띄우기",
   rewards: "경품 수령 지급",

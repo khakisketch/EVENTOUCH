@@ -28,16 +28,17 @@ test("approved operations design stays locked", () => {
 
   // One page, no sidebar nav; anchors survive for deep links and handoffs.
   assert.doesNotMatch(ops, /ConsoleSectionNav|sectionLayout="sidebar"/u);
-  for (const id of ["ops-desks", "ops-staff", "ops-scan", "ops-booths", "ops-booth-mode", "ops-booth-map"]) {
+  for (const id of ["ops-desks", "ops-scan", "ops-booths", "ops-booth-mode", "ops-booth-map"]) {
     assert.match(ops, new RegExp(`headingId="${id}"`), `${id} keeps its anchor`);
   }
-  // Reopened 2026-11-20: the three steps, each with a status pill in the description slot.
-  // Reopened 2026-11-25: assignment is optional, and scanning covers this device as well as staff phones.
-  for (const [n, title] of [[1, "입장 데스크 만들기"], [2, "휴대폰 스태프 \\(선택\\)"], [3, "입장 처리"]]) {
+  // Reopened 2026-11-20: the steps, each with a status pill in the description slot.
+  // 2026-12-02 staff freeze (H2): the 휴대폰 스태프 step is hidden, so there are two steps: 데스크 만들기 and 입장 처리.
+  for (const [n, title] of [[1, "입장 데스크 만들기"], [2, "입장 처리"]]) {
     assert.match(ops, new RegExp(`title="${title}"[\\s\\S]*?<StepPill n=\\{${n}\\}`, "u"), `step ${n} is ${title}`);
   }
-  assert.match(ops, /<DeviceFrame variant="phone"/u, "step 3 previews the staff scan screen on a phone");
-  assert.match(ops, /\/staff`/u, "step 3 names the staff login address");
+  assert.doesNotMatch(ops, /headingId="ops-staff"|휴대폰 스태프|스태프 로그인/u, "the staff step and the staff login address are hidden");
+  assert.doesNotMatch(ops, /\/staff[`"/]/u, "the setup screen links, copies and names no /staff address (H4)");
+  assert.match(ops, /<DeviceFrame variant="phone"/u, "step 2 previews the scan screen on a phone");
   assert.doesNotMatch(ops, /ops-display|ops-participation|전광판 출력|ScreenIcon/u, "display and participation work left for 현장 모드");
   assert.match(ops, /\{stampEnabled \? \(\s*<ConsoleSection\s+headingId="ops-booths"/u, "booths are an optional section, only with the feature on");
   assert.doesNotMatch(ops, /styles\.kpiStrip|styles\.kpiCard/u, "no big-number strip on a work screen");
@@ -49,7 +50,7 @@ test("approved operations design stays locked", () => {
   assert.match(ops, /<StatusPill tone=\{pillTone\}/u);
   assert.match(ops, /ConsoleEmptyState/u, "empty desk and booth lists use the shared empty state");
   assert.doesNotMatch(ops, /className="empty-state"/u, "no global empty-state class");
-  assert.equal(ops.match(/heading="rule"/g)?.length ?? 0, 4, "the three steps and the booth card share the hairline heading");
+  assert.equal(ops.match(/heading="rule"/g)?.length ?? 0, 3, "the two steps (phone staff hidden since 2026-12-02) and the booth card share the hairline heading");
 
   // A row is a name, one quiet line, faces and one control; it opens its detail.
   assert.match(parts, /export function LocationRow/u);
@@ -75,13 +76,13 @@ test("approved operations design stays locked", () => {
   assert.match(ops, /deskStopPending/u);
   assert.match(ops, /confirmLabel="가동 중지"/u);
 
-  // Assignment: one quiet page-level entry (reopened 2026-11-25: assigning staff is optional).
-  assert.match(ops, /id="ops-staff-assign"\s+type="button"\s+variant="ghost"/u);
-  assert.match(css, /\.gapSurface\s*\{[^}]*background:\s*var\(--surface-muted\)/su, "the optional list is a quiet surface, not a warning");
-
-  // Release lives in the detail dialog, with the same command.
+  // Assignment: hidden since 2026-12-02 (no page-level entry); the detail dialog shows existing duty read-only.
+  assert.doesNotMatch(ops, /id="ops-staff-assign"/u);
+  assert.match(css, /\.gapSurface\s*\{[^}]*background:\s*var\(--surface-muted\)/su, "retained style for the hidden optional list");
   assert.match(ops, /function LocationDialog/u);
-  assert.match(ops, /runCommand\("staff\.unassign"/u);
+  // H9 (2026-12-02): only 「해제」 stays for an existing assignment; there is no 담당 추가.
+  assert.match(ops, /runCommand\("staff\.unassign"/u, "release stays for an existing assignment");
+  assert.doesNotMatch(ops, /담당 추가/u, "no way to add an assignment");
 
   // Dim rows stay readable: muted text, never reduced opacity.
   assert.match(css, /\.locationDim \.locationText strong\s*\{[^}]*color:\s*var\(--muted\)/su);
@@ -106,17 +107,15 @@ test("live stage opens on a desk board and folds the setup steps", () => {
   assert.match(ops, /<DeskCard[\s\S]*?onOpen=\{\(\) => setDetail\(\{ type: "DESK", id: desk\.id \}\)\}/u);
   assert.match(ops, /<DeskCard[\s\S]*?<RunSwitch[\s\S]*?setDeskStopPending\(desk\)/u, "the card's switch reuses the confirm-before-stop flow");
   assert.equal(ops.match(/confirmLabel="가동 중지"/g)?.length, 1, "one stop confirmation serves both lists");
-  assert.match(ops, /enterHref=\{canWriteEvent\(capabilities, "check\.scan"\)[\s\S]*?\/staff\/events\/\$\{encodeURIComponent\(eventId\)\}\?desk=/u, "a running desk opens on this device from its card");
+  assert.doesNotMatch(ops, /enterHref=|\/staff\/events\//u, "the card offers no /staff link while the staff entry is frozen (H4); 현장 관리 itself is the receiving screen");
   assert.match(parts, /export function DeskCard/u);
   assert.match(parts, /<button type="button" className=\{styles\.cardOpen\} onClick=\{onOpen\}>/u);
   assert.match(parts, /명 처리/u);
   assert.match(parts, /마지막 처리 \$\{last\}/u);
-  assert.match(parts, /휴대폰 스태프 없음/u);
+  assert.doesNotMatch(parts, /휴대폰 스태프 없음/u, "a desk without staff prompts nothing (H2)");
   assert.match(parts, /외 \$\{staff\.length - 1\}명/u, "several staff read as the first name plus a count");
   assert.match(parts, /variant=\{enterPrimary \? "primary" : "secondary"\} className=\{styles\.cardEnterLink\}/u, "orange only when a single desk is running");
-  assert.match(ops, /enterPrimary=\{desks\.filter\(\(item\) => item\.open\)\.length === 1\}/u);
-  assert.match(parts, /이 기기에서 열기/u);
-  assert.match(ops, /id="ops-staff-assign"\s+type="button"\s+variant="ghost"/u, "assignment is optional and stays quiet");
+  assert.match(parts, /이 기기에서 열기/u, "the card component keeps the optional link for an unfreeze");
   assert.doesNotMatch(parts, /접속 중|online/u, "no presence indicator: the server records none");
   // Buttons never nest: the switch and 배정 sit beside the opening button, not inside it.
   const cardOpen = parts.slice(parts.indexOf("<button type=\"button\" className={styles.cardOpen}"), parts.indexOf("</button>", parts.indexOf("className={styles.cardOpen}")));
@@ -131,12 +130,11 @@ test("live stage opens on a desk board and folds the setup steps", () => {
 
   // Setup folds to two quiet lines; anchors still work while folded.
   assert.match(ops, /<details className=\{styles\.setupFold\} open=\{open\}/u, "the fold is a native disclosure");
-  assert.match(ops, /설정 3단계/u);
+  assert.match(ops, /설정 2단계/u);
+  assert.match(ops, / · 데스크 만들기, 입장 처리/u);
   assert.match(ops, /\? `\$\{remaining\}단계 남음` : "모두 완료"/u);
-  assert.match(ops, /스태프 로그인 주소/u);
-  assert.match(ops, /aria-label="스태프 로그인 주소 복사"/u);
-  assert.match(ops, /onClick=\{onCopy\}/u);
-  assert.match(css, /\.foldSummary,\s*\.addressRow\s*\{[^}]*min-height:\s*52px/su, "the folded rows keep the touch target");
+  assert.doesNotMatch(ops, /설정 3단계|스태프 로그인 주소|onCopy|copyStaffLink/u, "the staff login address row and its copy action are hidden (H2, H4)");
+  assert.match(css, /\.foldSummary,\s*\.addressRow\s*\{[^}]*min-height:\s*52px/su, "the folded row keeps the touch target");
   assert.match(ops, /const SETUP_ANCHORS = new Set\(\["ops-desks", "ops-staff", "ops-scan", "ops-booths", "ops-booth-mode", "ops-stamp-goal", "ops-booth-map"\]\)/u);
   assert.match(ops, /liveBoard && SETUP_ANCHORS\.has\(anchor\)[\s\S]*?setSetupOpen\(true\)[\s\S]*?scrollIntoView/u, "a hash on a setup anchor opens the fold and scrolls to it");
   assert.match(ops, /\}, \[liveBoard\]\);/u, "the hash is applied again once the live workspace has loaded");

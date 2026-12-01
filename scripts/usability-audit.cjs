@@ -940,59 +940,9 @@ async function main() {
       }
     }
 
-    // ---- Task 5: assign one staffer (operator) ----
-    {
-      const task = createTask('assign', '스태프 1명 배정', 'operator', OPERATOR_STEP_CAP);
-      const started = Date.now();
-      const { context, page } = await newOperatorPage();
-      attachErrorListeners(page, task, baseUrl);
-      try {
-        await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/operations#ops-staff`, { waitUntil: 'networkidle', timeout: 30000 });
-        // 현장 운영 is one board now: every section is on the page, so there is no tab to pick.
-        // (진행 중에는 설정 3단계가 접혀 있어 앵커가 펼친다.)
-        await page.locator('#ops-staff').waitFor({ state: 'visible', timeout: 15000 });
-        await verifySkipLink(page, task);
-        await installScrollCounter(page);
-        await act(task, () => page.getByRole('button', { name: /스태프 배정$/ }).first().click());
-        await page.locator('#assign-account').waitFor({ state: 'visible', timeout: 10000 });
-        // A brand-new staffer must be pickable here for the goal to hold.
-        // Dump the actual options on failure: a MANAGER bootstrap only lists
-        // accounts with a membership or assignment on this event
-        // (server/state.js MANAGER accountQuery), so an unconnected account
-        // never appears — no product code is touched to work around it.
-        await act(task, async () => {
-          const options = await page.locator('#assign-account option').allInnerTexts().catch(() => []);
-          task.detail += ` [현장 스태프 선택지: ${JSON.stringify(options)}]`;
-          await page.locator('#assign-account').selectOption(seed.staff2Id, { timeout: 8000 });
-        });
-        await act(task, () => page.locator('#assign-target').selectOption({ index: 1 }));
-        const submit = page.getByRole('button', { name: '배정 저장', exact: true });
-        await probeKeyboard(page, task, submit, '배정 저장 버튼');
-        await act(task, () => submit.click());
-        await page.getByText('스태프를 배정했습니다').first().waitFor({ timeout: 15000 });
-        // The confirmed board shows who is on duty as initials on the location row; the full name is the row's
-        // spoken summary. The result is the row that now names the new staffer.
-        const inList = await settledVisible(page.locator('li').filter({ hasText: seed.staff2Name }).getByRole('button').first());
-        task.resultVisible = inList;
-        task.resultNote = `담당 위치 행에 "${seed.staff2Name}" 배정 표시(얼굴 + 낭독 요약)`;
-        try {
-          const state = await readBootstrap(helpers, baseUrl, fixture.manager.cookie);
-          const assignment = state.workspaces[eventId].assignments.find((item) => item.accountId === seed.staff2Id);
-          task.serverState = assignment ? `bootstrap 배정 ${assignment.type}→${String(assignment.targetId).slice(0, 18)}…` : null;
-          if (!task.serverState) task.serverNote = '서버 배정 목록에 계정 없음';
-        } catch (error) {
-          task.serverNote = `bootstrap 확인 불가: ${error.message.split('\n')[0]}`;
-        }
-        await shot(page, 'task-5-assign.png');
-      } catch (error) {
-        task.blocked = true;
-        task.detail += ` 막힘: ${blockedReason(error)}`;
-        await shot(page, 'task-5-assign-blocked.png');
-      } finally {
-        await finishTask(task, page, started);
-        await context.close().catch(() => {});
-      }
-    }
+    // ---- Task 5 (assign one staffer) is retired: staff assignment has no entry on 현장 관리 since the 2026-12-02 staff
+    // freeze, so there is no operator goal to measure. The hidden-entry contract is asserted in web-live-mode-audit,
+    // web-operations-recovery-audit, web-task-flow-audit and web-round-next-handoff-audit.
 
     // ---- Task 6: apply and get a ticket (attendee, no session) ----
     let attendeeTicket = '';
@@ -1241,7 +1191,7 @@ async function main() {
         await page.locator('#invite-name').waitFor({ state: 'visible', timeout: 10000 });
         await act(task, () => page.locator('#invite-name').fill(inviteName));
         await act(task, () => page.locator('#invite-email').fill(inviteEmail));
-        await act(task, () => page.locator('#invite-role').selectOption('STAFF'));
+        await act(task, () => page.locator('#invite-role').selectOption('MANAGER'));
         const submit = page.locator('button[type="submit"][form="invite-form"]');
         await probeKeyboard(page, task, submit, '초대 링크 발급 버튼');
         await act(task, () => submit.click());

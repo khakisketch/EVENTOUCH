@@ -447,53 +447,32 @@ async function main() {
     assert.equal(staffLogin.status, 200);
     const journeyStaffId = String(staffLogin.json.user && staffLogin.json.user.id || '');
     assert.ok(journeyStaffId, 'staff account id missing');
-    await measure('team-staff-assignment', '팀 수락 구성원 → 행사 선택 → 현장 배정 (owner)', async (act, task) => {
+    await measure('team-staff-assignment', '팀 수락 STAFF 구성원: 목록에는 보이고 현장 배정 입구는 숨김 (owner, 2026-12-02 동결)', async (act, task) => {
       task.actor = 'owner';
-      task.screens = ['/console/team (#team-members)', `/console/events/${createdEventId}/operations?assignAccount=<staff> (#ops-staff)`, '스태프 배정 dialog (#assign-account, 자동 선택)'];
-      task.fields = ['button 최종 스태프 (구성원 행)', 'select 최종 스태프 배정 행사 선택', 'link 스태프 배정으로 이동', '#assign-account', '#assign-target', 'submit 배정 저장'];
+      task.screens = ['/console/team (#team-members)', `/console/events/${createdEventId}/operations?setup=1`];
+      task.fields = ['button 최종 스태프 (구성원 행)', 'role 현장 스태프', '없음: 배정 행사 선택, 스태프 배정으로 이동 링크, 스태프 배정 버튼'];
       await useCookie(ownerCookie);
       await go('/console/team', '#team-members');
-      // The assignment picker lives in the member drawer opened from the row.
-      const row = page.locator(`#staff-assign-panel-${journeyStaffId}`);
+      // The accepted STAFF account stays in the member list under its role name.
       const memberButton = page.locator('ul[aria-label="구성원 목록"]').getByRole('button', { name: '최종 스태프', exact: true });
       await memberButton.waitFor({ timeout: 10000 });
       await act(() => memberButton.click());
-      const picker = row.locator('select[aria-label="최종 스태프 배정 행사 선택"]');
-      await picker.waitFor({ state: 'visible', timeout: 10000 });
+      await page.getByRole('dialog').waitFor({ timeout: 10000 });
       await shotBoth('final-team-assign-panel');
-      // The fixture holds several events, so no preselect may be assumed.
-      assert.equal(await picker.inputValue(), '', 'event picker must not preselect with several events');
-      await act(() => picker.selectOption(createdEventId));
-      // The link hands the person off as a query before the staff anchor.
-      const expectedHandoff = `/console/events/${createdEventId}/operations?assignAccount=${journeyStaffId}#ops-staff`;
-      const opsHref = await row.getByRole('link', { name: '스태프 배정으로 이동', exact: false }).getAttribute('href');
-      assert.equal(opsHref, expectedHandoff, `assignment link must hand off staff ${journeyStaffId}, got ${opsHref}`);
-      await act(() => row.getByRole('link', { name: '스태프 배정으로 이동', exact: false }).click());
-      // The handoff query is ephemeral (consumed on load), so arrival is
-      // pinned on pathname + anchor only, never on the transient query.
-      await page.waitForURL((url) => {
-        const parsed = new URL(url);
-        return parsed.pathname.endsWith(`/console/events/${createdEventId}/operations`) && parsed.hash === '#ops-staff';
-      }, { timeout: 15000 });
-      // The handoff auto-opens the existing dialog with the person already
-      // chosen: no generic open click, no person reselect.
-      await page.locator('#assign-account').waitFor({ state: 'visible', timeout: 10000 });
-      assert.equal(await page.locator('#assign-account').inputValue(), journeyStaffId, 'handoff must preselect the staff account');
-      assert.equal(new URL(page.url()).searchParams.get('assignAccount'), null, 'ephemeral handoff query must be consumed');
-      // A lone desk may arrive preselected (existing behavior); only choose
-      // when the dialog leaves the target empty.
-      if (!await page.locator('#assign-target').inputValue()) {
-        await act(() => page.locator('#assign-target').selectOption(journeyDesk.id));
-      }
-      await act(() => page.getByRole('dialog').getByRole('button', { name: '배정 저장', exact: true }).click());
-      await page.getByText('스태프를 배정했습니다.', { exact: true }).first().waitFor({ timeout: 15000 });
+      // The member drawer offers no event picker, no hand-off link and no 현장 배정 section.
+      assert.equal(await page.locator(`#staff-assign-panel-${journeyStaffId}`).count(), 0, 'no staff assignment panel in the drawer');
+      assert.equal(await page.locator('select[aria-label="최종 스태프 배정 행사 선택"]').count(), 0);
+      assert.equal(await page.getByRole('link', { name: '스태프 배정으로 이동', exact: false }).count(), 0);
+      assert.equal(await page.getByRole('heading', { name: '현장 배정' }).count(), 0);
+      // The setup screen of the event has no staff assignment entry either.
+      await go(`/console/events/${createdEventId}/operations?setup=1`, '#ops-desks');
+      assert.equal(await page.getByRole('button', { name: /스태프 배정/ }).count(), 0, 'no 스태프 배정 button on 현장 관리 setup');
+      assert.equal(await page.getByRole('heading', { name: /휴대폰 스태프/ }).count(), 0);
       const state = await readBootstrap(helpers, harness.baseUrl, ownerCookie);
-      const assignment = (state.workspaces[createdEventId].assignments || [])
-        .find((item) => item && String(item.accountId) === journeyStaffId && String(item.type) === 'DESK');
-      assert.ok(assignment, 'DESK assignment for the accepted staff missing from workspace.assignments');
-      assert.equal(String(assignment.targetId), String(journeyDesk.id));
-      task.state = `workspace.assignments: accountId=${assignment.accountId} type=${assignment.type} targetId=${assignment.targetId}`;
-      task.serverNote = 'desk seeded via real desk.save; assignment via the handoff-opened operations dialog staff.assign, target chosen explicitly';
+      const assignments = (state.workspaces[createdEventId].assignments || []).filter((item) => item && String(item.accountId) === journeyStaffId);
+      assert.equal(assignments.length, 0, 'viewing the hidden entry writes no assignment');
+      task.state = `workspace.assignments for ${journeyStaffId}: ${assignments.length} (desk ${journeyDesk.id} exists, nothing assigned)`;
+      task.serverNote = 'STAFF invited via real REST; the team list keeps the account, the assignment entries are hidden by the 2026-12-02 staff freeze';
       await shot('final-team-staff-assignment');
     });
 
@@ -527,7 +506,7 @@ async function main() {
     if (errors.length) throw new Error(`browser errors: ${errors.join(' | ').slice(0, 500)}`);
     const report = {
       build: buildId(),
-      fixture: 'isolated random schema; customer/event/report via real UI (first customer response lost, same-receipt retry); invites via real REST + UI accept + UI login; intake/module/desk via real commands (setup); assignment via team link + operations dialog; all counted steps are real UI ops verified by bootstrap re-read',
+      fixture: 'isolated random schema; customer/event/report via real UI (first customer response lost, same-receipt retry); invites via real REST + UI accept + UI login; intake/module/desk via real commands (setup); staff assignment entries asserted hidden; all counted steps are real UI ops verified by bootstrap re-read',
       createdEventId, inlineClientId,
       results, errors,
     };

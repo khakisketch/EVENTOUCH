@@ -220,7 +220,7 @@ async function settleLayout(page) {
 // Reopened 2026-11-24 (진행 중 데스크 보드): while the event is LIVE the setup steps are folded under the
 // board; open that fold first. It is a no-op in every other stage, where the steps are always open.
 async function openSetupFold(page) {
-  const summary = page.locator('summary', { hasText: '설정 3단계' });
+  const summary = page.locator('summary', { hasText: '설정 2단계' });
   if (await summary.count() && !(await summary.evaluate((node) => node.parentElement.open))) await summary.click();
 }
 

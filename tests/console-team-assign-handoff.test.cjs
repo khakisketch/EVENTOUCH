@@ -137,33 +137,27 @@ test('operations reuses its dialog for the handed-off person, never autosubmits'
   assert.match(source, /initialAccountId\?: string;/u);
   assert.match(source, /useState\(initialAccountId \?\? ""\)/u);
   assert.match(source, /accountId !== \(initialAccountId \?\? ""\)/u, 'initial values are not dirty');
-  // Generic entry still resets; row entries still carry their target.
-  assert.match(source, /setAssignPreset\(null\); setAssignOpen\(true\)/u);
-  // Row entries carry their target: the gap list names the place, the detail dialog adds to it.
-  assert.match(source, /setAssignPreset\(\{ type: target\.type, targetId: target\.id \}\)/u);
-  assert.match(source, /setAssignPreset\(\{ type: detail\.type, targetId: detail\.id \}\)/u);
+  // 2026-12-02 staff freeze (H2): the generic and row openers are hidden; the dialog keeps its handoff path only.
+  assert.doesNotMatch(source, /setAssignPreset\(null\); setAssignOpen\(true\)/u, 'no generic opener on the page');
+  assert.doesNotMatch(source, /setAssignPreset\(\{ type: (?:target|detail)\./u, 'no row or detail-dialog opener');
   assert.match(source, /disabled=\{busy \|\| blocked \|\| !accountId \|\| !currentTarget\}/u, 'staff choice and unresolved requests gate submit');
   assert.equal(source.match(/runCommand\("staff\.assign"/g)?.length ?? 0, 1, 'the existing assign call stays the only one');
 });
 
-test('handoff opens the dialog once after load, validates, then consumes the param', () => {
+test('handoff (frozen, H9) consumes the param once and only shows a notice', () => {
   const source = read(OPS);
   assert.match(source, /readAssignAccountParam\(window\.location\.search\)/u);
   assert.match(source, /assignHandoffAppliedRef\.current === eventId/u, 'one application per event');
-  assert.match(source, /handoffBlocked = handoffArchived \|\| !canWriteOnsite/u, 'onsite permission and archived gate the open');
-  assert.match(source, /person\.role !== "STAFF" \|\| !person\.active/u, 'only active staff preselect');
-  assert.match(source, /setAssignPreset\(\{ accountId: person\.id \}\)/u, 'the preset carries the person, no target');
   assert.match(source, /url\.searchParams\.delete\("assignAccount"\)/u, 'only that param is removed');
   assert.match(source, /window\.history\.replaceState/u, 'no navigation on consume');
   assert.match(source, /\$\{url\.hash\}/u, 'the hash survives the consume');
-  // Invalid cases state the reason and write nothing.
-  assert.match(source, /요청한 스태프를 찾을 수 없습니다/u);
-  assert.match(source, /바로 배정하지 않았습니다/u);
-  assert.match(source, /보관된 행사는 읽기 전용이라 배정을 열 수 없습니다/u);
-  assert.match(source, /배정할 데스크나 부스가 없어 배정을 열 수 없습니다/u);
+  assert.match(source, /지금은 현장 스태프 배정을 제공하지 않습니다\./u, 'the notice says staff assignment is not offered');
+  for (const gone of [/handoffBlocked/u, /요청한 스태프를 찾을 수 없습니다/u, /바로 배정하지 않았습니다/u, /배정할 데스크나 부스가 없어 배정을 열 수 없습니다/u]) {
+    assert.doesNotMatch(source, gone, `the dialog-opening branches are gone: ${gone}`);
+  }
   const handoffAt = source.indexOf('Team -> operations handoff');
   const handoffBody = source.slice(handoffAt, source.indexOf('}, [state, eventId]);', handoffAt));
-  assert.doesNotMatch(handoffBody, /runCommand|postCommand/u, 'the handoff itself never commands');
+  assert.doesNotMatch(handoffBody, /runCommand|postCommand|setAssignOpen|setAssignPreset/u, 'the handoff never commands or opens the dialog');
   assert.doesNotMatch(source, /useSearchParams/u, 'no router query hook for the handoff');
 });
 
@@ -172,8 +166,8 @@ test('handoff opens the dialog once after load, validates, then consumes the par
 test('the operations screen has no jump nav; sections keep their anchors in one reading order', () => {
   const source = read(OPS);
   assert.doesNotMatch(source, /ConsoleSectionNav|label="현장 운영 구역"/u, 'the sidebar nav is gone');
-  // Reopened 2026-11-20: three steps first (desks, staff, scan), booths optional, then the booth presets.
-  const order = ['ops-desks', 'ops-staff', 'ops-scan', 'ops-booths', 'ops-booth-mode', 'ops-booth-map'];
+  // Reopened 2026-11-20: steps first (desks, scan; the staff step is hidden since 2026-12-02), booths optional, then the booth presets.
+  const order = ['ops-desks', 'ops-scan', 'ops-booths', 'ops-booth-mode', 'ops-booth-map'];
   let last = -1;
   for (const id of order) {
     const at = source.indexOf(`headingId="${id}"`);

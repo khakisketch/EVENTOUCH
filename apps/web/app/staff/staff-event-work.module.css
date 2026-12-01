@@ -1483,12 +1483,20 @@
 .key { margin-left: var(--s2); padding: 0 var(--s2); border: 1px solid color-mix(in srgb, currentColor 70%, transparent); border-radius: var(--r-ctl); font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong); }
 .modeSwitch button:disabled:not([aria-pressed="true"]) { cursor: default; opacity: 0.5; }
 .modeSwitch button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* 데스크 | 부스 인증 (현장 관리, 부스 인증이 스태프 확인일 때만). 입장·퇴장 전환보다 작게 둔다. */
+.consoleTask { display: grid; width: min(100%, 360px); grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px; border-radius: var(--r-card); background: var(--surface-muted); }
+.consoleTask button { min-height: var(--control-min-size); border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--muted); font: inherit; font-size: var(--text-md); font-weight: var(--fw-strong); cursor: pointer; }
+.consoleTask button[aria-pressed="true"] { background: var(--ink); color: var(--paper); font-weight: var(--fw-heavy); }
+.consoleTask button:disabled:not([aria-pressed="true"]) { cursor: default; opacity: 0.5; }
+.consoleTask button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .consoleCount { display: grid; justify-items: end; margin: 0 0 0 auto; }
 .consoleCount strong { font-size: var(--display-xl); font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums; line-height: 1; }
 .consoleCount span { color: var(--muted); font-size: var(--text-sm); }
 .consolePlace { flex-basis: 100%; margin: 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); }
 
 .consoleDesk .fieldStage { min-height: 420px; border: 3px solid var(--mode); border-radius: var(--r-card); background: var(--mode-soft); color: var(--ink); }
+/* The console stage is light (mode-soft), so the idle line uses body ink, not the dark /staff stage's paper tint. */
+.consoleDesk .idleText { color: var(--ink); }
 .consoleDesk .handed { background: var(--mode-soft); }
 .consoleDesk .handed span { color: var(--mode); }
 

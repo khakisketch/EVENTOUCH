@@ -237,12 +237,11 @@ test('event workspaces keep factual meta and action-specific sections inside the
   assert.doesNotMatch(settings, /headingId="settings-page"/u);
 
   const operations = read(eventPhaseTwoTargets[0]);
-  // Field operations owns one page-level assignment action in the header: it is
-  // the page's only primary while some place has no one on duty, a ghost after.
-  // Reopened 2026-12-01 (공통 부분 일관성): the setup view's way back to the receiving screen is the first header button, ahead of 스태프 배정.
-  assert.match(operations, /headerActions=\{\(\s*<>\s*\{receiveLink\}\s*<ProductButton\s+id="ops-staff-assign"[\s\S]*?variant="ghost"/u);
-  // Reopened 2026-11-20: step 2 of 출입 관리 keeps the anchor and gains a status pill.
-  assert.match(operations, /headingId="ops-staff"\s+title="휴대폰 스태프 \(선택\)"/u, 'the staff anchor section stays');
+  // Reopened 2026-12-01 (공통 부분 일관성): the setup view's way back to the receiving screen is the first header button.
+  // 2026-12-02 staff freeze (H2): 스태프 배정 left the header and the 휴대폰 스태프 section is hidden, so the receiving link stands alone.
+  assert.match(operations, /headerActions=\{receiveLink\}/u);
+  assert.doesNotMatch(operations, /id="ops-staff-assign"/u, 'no staff-assignment header button');
+  assert.doesNotMatch(operations, /headingId="ops-staff"|휴대폰 스태프/u, 'the staff section and its name are hidden');
   assert.match(operations, /className="button button-primary"[^>]*>[\s\S]*?초안 저장/u, 'map draft save remains a primary body action');
 });
 

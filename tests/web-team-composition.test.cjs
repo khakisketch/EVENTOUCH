@@ -87,7 +87,8 @@ test("member drawer is docked, owner-only, and keeps the role and account write 
   // Reset opens its own dialog after the drawer has really closed.
   assert.match(team, /requestCloseMember\(\(\) => \{ setNotice\(null\); setResetTarget\(memberRow\); \}\)/u);
   // Role words say what the role can do.
-  for (const note of ["모든 행사·팀·설정을 관리합니다.", "행사를 운영합니다. 행사마다 쓰기 권한을 정합니다.", "현장에서 스캔·경품 지급만 합니다. 행사 배정이 필요합니다."]) assert.ok(team.includes(note), note);
+  for (const note of ["모든 행사·팀·설정을 관리합니다.", "행사를 운영합니다. 행사마다 쓰기 권한을 정합니다.", "현장에서 스캔·경품 지급만 합니다."]) assert.ok(team.includes(note), note);
+  assert.doesNotMatch(team, /행사 배정이 필요합니다/u, "the role note no longer sends anyone to the hidden assignment flow (2026-12-02 freeze)");
   // Frozen request replay is untouched.
   for (const token of ["const attempt: FrozenMembershipAttempt = isRetry", "ORGANIZATION_CONTEXT_CHANGED", "expectedContextVersion"]) assert.ok(team.includes(token), `${token} stays`);
 });

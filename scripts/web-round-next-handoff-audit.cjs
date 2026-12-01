@@ -107,74 +107,63 @@ async function main() {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       await goto('/console/team');
-      // The assignment picker lives in the member drawer opened from the row.
+      // 2026-12-02 staff freeze: the member drawer of a STAFF account has no 현장 배정 picker or hand-off link any more.
       await page.locator('ul[aria-label="구성원 목록"]').getByRole('button', { name: '배정 인계 대상', exact: true }).click();
-      const select = page.getByRole('combobox', { name: '배정 인계 대상 배정 행사 선택' });
+      assert.equal(await page.getByRole('combobox', { name: '배정 인계 대상 배정 행사 선택' }).count(), 0, 'no staff event picker in the drawer');
+      assert.equal(await page.getByRole('link', { name: /스태프 배정으로 이동/ }).count(), 0, 'no hand-off link in the drawer');
+      assert.equal(await page.getByRole('heading', { name: '현장 배정' }).count(), 0, 'no 현장 배정 section in the drawer');
+      await shot(`team-no-assignment-entry-${width}.png`);
+      await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).last().click();
+      // The lifecycle-aware event options now live on the invite dialog's 담당 행사 picker (same sorting and stage labels).
+      await page.getByRole('button', { name: '구성원 초대', exact: true }).click();
+      const select = page.locator('#invite-event');
       const options = await select.locator('option').evaluateAll(es => es.filter(e => e.value).map(e => ({ value: e.value, label: e.textContent })));
-      await select.selectOption(eventId);
-      await shot(`team-picker-${width}.png`);
+      assert.deepEqual(await page.locator('#invite-role option').evaluateAll(es => es.map(e => e.value)), ['AGENCY', 'MANAGER'], '현장 스태프 is not an invite role');
+      await shot(`team-invite-picker-${width}.png`);
       if (!baseline) {
         assert.match(options.find(o => o.value === eventId).label, /진행 중/);
         assert.match(options.find(o => o.value.includes('round-ended')).label, /종료/);
         assert.match(options.find(o => o.value.includes('round-archived')).label, /보관/);
         assert.ok(options.findIndex(o => o.value.includes('round-draft')) < options.findIndex(o => o.value.includes('round-ended')));
-        await select.selectOption(`round-archived-${suffix}`);
-        await shot(`team-picker-archived-${width}.png`);
-        await select.selectOption(eventId);
         pass(`lifecycle-options-${width}`, options);
       }
       const commandsBefore = fixture.gateway.commands.length;
-      // Reopened 2026-11-20: 팀 화면의 행에는 버튼이 없고 배정 선택과 '출입 관리 · 스태프 배정으로 이동' 링크가 구성원 드로어에 있다
-      // (같은 줄 위에서 드로어를 연 채로 누른다). 행(row)에 묶이지 않고 열린 구성원 패널에서 같은 링크를 누른다.
-      await page.getByRole('link', { name: /현장 관리 · 스태프 배정으로 이동/ }).click();
+      // 2026-12-02 H9: a stale hand-off address opens no dialog and writes nothing; it only says the assignment is not offered.
+      await goto(`${eventRoute}/operations?assignAccount=${otherStaff}`);
       if (baseline) {
         assert.equal(await page.getByRole('dialog').count(), 0);
         pass(`baseline-account-handoff-missing-${width}`, { commands: fixture.gateway.commands.length - commandsBefore });
         continue;
       }
-      await page.getByRole('dialog', { name: '스태프 배정', exact: true }).waitFor();
-      assert.equal(await page.locator('#assign-account').inputValue(), otherStaff);
+      await page.getByText('지금은 현장 스태프 배정을 제공하지 않습니다.', { exact: false }).waitFor();
+      assert.equal(await page.getByRole('dialog').count(), 0, 'the stale address opens no assignment dialog');
       assert.equal(fixture.gateway.commands.length, commandsBefore, 'navigation does not write');
       assert.equal(new URL(page.url()).searchParams.has('assignAccount'), false, 'consumed once');
-      await shot(`assignment-prefilled-${width}.png`, false);
-      await page.getByRole('button', { name: '취소', exact: true }).click();
-      const focusAfterCancel = await page.evaluate(() => ({ tag: document.activeElement?.tagName, id: document.activeElement?.id, text: document.activeElement?.textContent?.trim().slice(0, 60) }));
-      assert.equal(focusAfterCancel.id, 'ops-staff-assign', 'auto-opened dialog returns focus to a local assignment entry');
-      await page.getByRole('button', { name: '스태프 배정', exact: true }).click();
-      assert.equal(await page.locator('#assign-account').inputValue(), '', 'generic reopen has no stale person');
-      await page.getByRole('button', { name: '취소', exact: true }).click();
-      pass(`account-preset-pristine-reopen-${width}`, { automaticWrites: 0, focusAfterCancel });
+      await shot(`assignment-notice-${width}.png`, false);
+      assert.equal(await page.getByRole('button', { name: '스태프 배정', exact: true }).count(), 0, 'no visible assignment entry to reopen it');
+      pass(`account-handoff-notice-${width}`, { automaticWrites: 0 });
     }
 
     if (!baseline) {
       await page.setViewportSize({ width: 1280, height: 900 });
       for (const bad of ['missing', inactiveStaff, fixture.manager.id]) {
         const before = fixture.gateway.commands.length;
-        await goto(`${eventRoute}/operations?keep=1&assignAccount=${bad}#ops-staff`);
-        await page.locator('#ops-staff').waitFor();
-        await page.getByText('요청한 스태프를 찾을 수 없습니다.', { exact: false }).waitFor();
+        await goto(`${eventRoute}/operations?keep=1&assignAccount=${bad}#ops-desks`);
+        await page.getByText('지금은 현장 스태프 배정을 제공하지 않습니다.', { exact: false }).waitFor();
         assert.equal(await page.getByRole('dialog').count(), 0);
         assert.equal(new URL(page.url()).searchParams.get('keep'), '1');
         assert.equal(new URL(page.url()).searchParams.has('assignAccount'), false);
         assert.equal(fixture.gateway.commands.length, before);
         pass(`invalid-account-${bad === inactiveStaff ? 'inactive' : bad === fixture.manager.id ? 'role' : 'missing'}`, { automaticWrites: 0 });
       }
-      for (const [stage, reason] of [['ARCHIVED', '보관된 행사는 읽기 전용이라 배정을 열 수 없습니다.'], ['DRAFT', '배정할 데스크나 부스가 없어']]) {
+      for (const [stage, reason] of [['ARCHIVED', '지금은 현장 스태프 배정을 제공하지 않습니다.'], ['DRAFT', '지금은 현장 스태프 배정을 제공하지 않습니다.']]) {
         const before = fixture.gateway.commands.length;
-        await goto(`/console/events/round-${stage.toLowerCase()}-${suffix}/operations?assignAccount=${otherStaff}#ops-staff`);
+        await goto(`/console/events/round-${stage.toLowerCase()}-${suffix}/operations?assignAccount=${otherStaff}#ops-desks`);
         await page.getByText(reason, { exact: false }).waitFor();
         assert.equal(await page.getByRole('dialog').count(), 0);
         assert.equal(fixture.gateway.commands.length, before);
         pass(`handoff-${stage.toLowerCase()}-blocked`, { automaticWrites: 0 });
       }
-      await goto(`${eventRoute}/operations?assignAccount=${otherStaff}`);
-      await page.getByRole('dialog', { name: '스태프 배정', exact: true }).waitFor();
-      await page.locator('#assign-target').selectOption(fixture.deskId);
-      await page.getByRole('button', { name: '배정 저장', exact: true }).click();
-      await page.getByText('스태프를 배정했습니다.', { exact: true }).waitFor();
-      assert.ok((await read()).workspaces[eventId].assignments.some(a => a.accountId === otherStaff && a.targetId === fixture.deskId));
-      pass('prefilled-assignment-explicit-save', { automaticWrites: 0, explicitWrites: 1 });
-
       const imported = await cmd('participant.import', { rows: [{ name: '승인 인계 가', phone: '01077770001' }, { name: '승인 인계 나', phone: '01077770002' }] });
       const ids = imported.participants.map(p => p.id);
       await cmd('participant.status', { ids, status: 'PENDING' });

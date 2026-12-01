@@ -188,12 +188,12 @@ test("archive checklist stays outside the frozen print article", () => {
 
 // --- 4. Team accepted STAFF -> event assignment connection ----------------
 
-test("team offers an event picker only on active staff rows", () => {
+test("team offers no staff event picker on member rows while the staff scope is frozen (2026-12-02)", () => {
   const team = read("console/team/TeamWorkspace.tsx");
-  assert.match(team, /memberRow\.role === "STAFF" && memberRow\.active/);
-  assert.match(team, /현장 배정/);
-  assert.match(team, /<StaffAssignmentPanel key=\{memberRow\.id\} events=\{state\.events\}/);
-  assert.match(team, /function StaffAssignmentPanel\(/);
+  assert.doesNotMatch(team, /memberRow\.role === "STAFF" && memberRow\.active/, "no staff-only drawer section");
+  assert.doesNotMatch(team, /<StaffAssignmentPanel /, "the panel is not rendered anywhere");
+  assert.doesNotMatch(team, /현장 배정<\/h3>/, "no 현장 배정 heading");
+  assert.match(team, /function StaffAssignmentPanel\(/, "the retained panel code stays for a later unfreeze");
 });
 
 test("team assignment hands the person off per event and never writes", () => {
@@ -260,14 +260,15 @@ test("journey script injects the customer loss and replays the same receipt", ()
   assert.match(script, /exactly one customer record expected/);
 });
 
-test("journey script walks team assignment into the offered operations dialog", () => {
+test("journey script keeps the accepted STAFF member listed and asserts the staff-assignment entries are hidden (2026-12-02 freeze)", () => {
   const script = rootRead("scripts/web-task-first-final-journeys.cjs");
   assert.match(script, /team-staff-assignment/);
-  assert.match(script, /staff-assign-panel/);
-  assert.match(script, /#assign-account/);
-  assert.match(script, /assignAccount/);
-  assert.match(script, /#ops-staff/);
-  assert.match(script, /배정 저장/);
+  assert.match(script, /locator\(`#staff-assign-panel-\$\{journeyStaffId\}`\)\.count\(\), 0/, "no assignment panel in the member drawer");
+  assert.match(script, /getByRole\('link', \{ name: '스태프 배정으로 이동'[^)]*\)\.count\(\), 0/, "no hand-off link");
+  assert.match(script, /getByRole\('button', \{ name: \/스태프 배정\/ \}\)\.count\(\), 0/, "no assignment button on the setup screen");
+  assert.match(script, /getByRole\('heading', \{ name: \/휴대폰 스태프\/ \}\)\.count\(\), 0/, "no phone-staff step");
+  assert.match(script, /assignments\.length, 0, 'viewing the hidden entry writes no assignment'/);
+  assert.doesNotMatch(script, /#assign-account|배정 저장/, "the script no longer drives the hidden dialog");
 });
 
 test("journey script expects only the anonymous session-probe 401", () => {

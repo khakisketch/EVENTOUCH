@@ -117,10 +117,10 @@ test('role confirmation names target, from/to, and org scope without global effe
   assert.match(role, /이 조직\(\$\{orgName \|\| orgId\}\)에만 적용/, 'org scope is explicit, not global');
   assert.match(role, /다른 조직·로그인·비밀번호에는 영향이 없습니다/, 'no cross-org effect is promised');
   assert.match(role, /본인 계정입니다/, 'self changes warn explicitly');
-  assert.match(role, /\["AGENCY", "MANAGER", "STAFF"\]/, 'all three roles are selectable, including inactive rows');
+  assert.match(role, /\["AGENCY", "MANAGER", "STAFF"\] as const\)\.filter\(\(scope\) => scope !== "STAFF" \|\| account\.role === "STAFF"\)/, 'owner and member are selectable, including inactive rows; 현장 스태프 only as the current role of an existing STAFF account (2026-12-02 freeze)');
   assert.match(role, /행사별 쓰기 권한은 바뀌지 않습니다/, 'MANAGER promotion grants no event access here');
   assert.match(role, /‘행사별 권한’ 탭에서 지정하세요/, 'the permission editor is pointed to, not bypassed');
-  assert.match(role, /‘현장 배정’/, 'STAFF keeps the existing assignment workflow');
+  assert.doesNotMatch(role, /‘현장 배정’|roleDraft === "STAFF"/, 'no role change points to the hidden staff-assignment workflow (2026-12-02 freeze)');
   assert.match(role, /사용 중지 상태는 그대로 유지됩니다/, 'inactive rows stay inactive on role change');
 });
 

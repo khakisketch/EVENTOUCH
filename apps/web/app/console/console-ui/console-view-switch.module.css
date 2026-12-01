@@ -20,9 +20,9 @@ button.segment { border: 0; background: transparent; font-family: inherit; curso
 button.segment[data-selected="true"] { background: var(--ink); }
 button.segment:hover:not([data-selected="true"]) { background: var(--surface-work); color: var(--ink); }
 /* The switch rides the header's top row: slimmer only on wide screens with a precise pointer (same rule as the rail);
-   touch screens and phones keep the 44px targets. */
+   touch screens and phones keep the 44px targets. 현장 관리 (data-roomy, the desk screens) keeps 44px on every pointer. */
 @media (min-width: 769px) and (hover: hover) and (pointer: fine) {
-  .segment { min-height: 36px; padding: 0 var(--s3); }
+  .switch:not([data-roomy="true"]) .segment { min-height: 36px; padding: 0 var(--s3); }
 }
 @media (max-width: 768px) {
   .switch { width: 100%; }

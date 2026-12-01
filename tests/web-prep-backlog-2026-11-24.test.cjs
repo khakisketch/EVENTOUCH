@@ -137,7 +137,8 @@ test('P16: a missing or forbidden event offers the event list, not a retry', () 
 test('P17: the invite dialog says what each role can do and that no email is sent; the permission tab opens on the nearest event', () => {
   assert.match(TEAM, /이메일은 발송되지 않으니 링크를 직접 전달하세요/u);
   assert.match(TEAM, /조직 구성원은 지정된 행사의 명단·콘텐츠·메시지 등을 운영합니다/u);
-  assert.match(TEAM, /현장 스태프는 배정된 행사의 입장 확인 화면만 사용합니다/u);
+  assert.doesNotMatch(TEAM, /현장 스태프는 배정된 행사의 입장 확인 화면만 사용합니다/u, '현장 스태프 is no longer offered when inviting (2026-12-02 freeze)');
+  assert.doesNotMatch(TEAM, /<option value="STAFF">/u, 'the invite role list has no 현장 스태프 option');
   assert.match(TEAM, /sortTeamEventsForAssign\(events\)\.map\(\(item\) => \(\s*<option key=\{item\.id\} value=\{item\.id\}>\{teamEventOptionLabel\(item\)\}/u, 'closed events show their stage in the invite list');
   const fn = pick(TEAM, ['closestEventId']);
   const code = ts.transpileModule(fn, { compilerOptions: { target: 'ES2020' } }).outputText;

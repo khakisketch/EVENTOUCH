@@ -29,8 +29,7 @@ import uiStyles from "../../../console-ui/console-ui.module.css";
 import styles from "./operations.module.css";
 import { DeskCard, LocationRow, RunSwitch, StaffFaces, StatusDot, type Staffer } from "./LocationParts";
 import DeskPoster, { BoothPoster } from "./DeskPoster";
-import { CheckIcon, ChevronRightIcon, CopyIcon, PlusIcon } from "../../../console-ui/ConsoleIcons";
-import { CrewIcon } from "./OpsIcons";
+import { ChevronRightIcon } from "../../../console-ui/ConsoleIcons";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { fitImage } from "../../../../../lib/image-fit";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
@@ -216,17 +215,14 @@ function StepPill({ n, tone, children }: { n: number; tone: "ok" | "warn" | "tod
 }
 
 /**
- * 진행 중에는 설정 3단계가 접힌 한 줄(펼치면 세 단계 카드가 그대로)과 로그인 주소 한 줄로 내려간다.
+ * 진행 중에는 설정 2단계가 접힌 한 줄(펼치면 단계 카드가 그대로)로 내려간다.
  * 준비·종료·보관 단계는 접지 않고 children을 그대로 보여 준다.
  */
-function SetupFold({ live, open, onToggle, remaining, address, copied, onCopy, children }: {
+function SetupFold({ live, open, onToggle, remaining, children }: {
   live: boolean;
   open: boolean;
   onToggle: (open: boolean) => void;
   remaining: number;
-  address: string;
-  copied: boolean;
-  onCopy: () => void;
   children: ReactNode;
 }) {
   if (!live) return <>{children}</>;
@@ -235,21 +231,14 @@ function SetupFold({ live, open, onToggle, remaining, address, copied, onCopy, c
       <details className={styles.setupFold} open={open} onToggle={(event) => onToggle((event.target as HTMLDetailsElement).open)}>
         <summary className={styles.foldSummary}>
           <span className={styles.foldText}>
-            <b>설정 3단계</b>
-            <span className={styles.foldDetail}> · 데스크 만들기, 휴대폰 스태프, 입장 처리</span>
+            <b>설정 2단계</b>
+            <span className={styles.foldDetail}> · 데스크 만들기, 입장 처리</span>
           </span>
           <span className={styles.foldState} data-state={remaining ? "todo" : "done"}>{remaining ? `${remaining}단계 남음` : "모두 완료"}</span>
           <span className={styles.foldChevron} aria-hidden="true"><ChevronRightIcon /></span>
         </summary>
         <div className={styles.foldBody}>{children}</div>
       </details>
-      <div className={styles.addressRow}>
-        <span className={styles.foldText}>
-          <b>스태프 로그인 주소</b>
-          <span> · <code className={styles.addressCode}>{address}</code></span>
-        </span>
-        <ProductButton type="button" variant="ghost" icon={copied ? <CheckIcon /> : <CopyIcon />} aria-label="스태프 로그인 주소 복사" onClick={onCopy}>{copied ? "복사했습니다" : "복사"}</ProductButton>
-      </div>
     </div>
   );
 }
@@ -272,7 +261,6 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const [failure, setFailure] = useState<Failure | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [staffLinkCopied, setStaffLinkCopied] = useState(false);
   const [deskOpen, setDeskOpen] = useState(false);
   const [editingDesk, setEditingDesk] = useState<Desk | null>(null);
   const [deskConflict, setDeskConflict] = useState<DeskConflict | null>(null);
@@ -298,8 +286,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const [deskStopPending, setDeskStopPending] = useState<Desk | null>(null);
   // 중지 확인은 누른 자리(진행 중 보드 또는 설정의 목록)에 뜬다.
   const [deskStopOrigin, setDeskStopOrigin] = useState<"board" | "list">("list");
-  // Team handoff notice (UI only): names why a requested ?assignAccount=
-  // did not open the dialog. Reads, never writes.
+  // Team handoff notice (UI only): says why a requested ?assignAccount=
+  // did not open the dialog (staff assignment is frozen). Reads, never writes.
   const [assignHandoffNotice, setAssignHandoffNotice] = useState<string | null>(null);
   // The handoff applies once per event, after the workspace loads.
   const assignHandoffAppliedRef = useRef<string | null>(null);
@@ -331,7 +319,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   // a viewport change never overwrites that choice, and unsaved work keeps
   // its preset open.
   const [presetOpen, setPresetOpen] = useState({ mode: false, map: false });
-  // 진행 중에는 설정 3단계가 접힌 한 줄로 내려간다. 앵커로 들어오면 펼친다.
+  // 진행 중에는 설정 2단계가 접힌 한 줄로 내려간다. 앵커로 들어오면 펼친다.
   const [setupOpen, setSetupOpen] = useState(false);
   const liveBoard = state.kind === "ready" && state.stage === "LIVE";
   // "N분 전" 표시용 시계. 서버 시각이 아니라 화면 표시용이라 30초마다만 갱신한다.
@@ -692,14 +680,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
     setAssignHandoffNotice(null);
   }, [eventId]);
 
-  // Team -> operations handoff: read ?assignAccount= once after the
-  // workspace loads, validate it against the loaded directory, and open
-  // the existing assignment dialog with that person preselected. The
-  // dialog never submits on its own, so the operator still picks the
-  // desk/booth target and confirms. The param is removed with
-  // history.replaceState (no navigation); other params and the hash
-  // survive. Unknown, inactive, non-staff, target-less or read-only cases
-  // open nothing, write nothing, and state the reason instead.
+  // Team -> operations handoff (frozen 2026-12-02, H9): an old ?assignAccount= address is read once, removed
+  // from the address with history.replaceState (other params and the hash survive), and only says that staff
+  // assignment is not offered now. It opens no dialog, writes nothing and leaves focus where it is.
   useEffect(() => {
     if (state.kind !== "ready") return;
     if (assignHandoffAppliedRef.current === eventId) return;
@@ -717,39 +700,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       const next = `${url.pathname}${url.search ? `?${url.searchParams.toString()}` : ""}${url.hash}`;
       window.history.replaceState(null, "", next);
     } catch {
-      // The handoff still applies; only the shareable URL keeps the param.
+      // The notice still applies; only the shareable URL keeps the param.
     }
-    const handoffArchived = state.stage === "ARCHIVED";
-    const handoffBlocked = handoffArchived || !canWriteOnsite;
-    if (handoffBlocked) {
-      setAssignHandoffNotice(
-        handoffArchived
-          ? "보관된 행사는 읽기 전용이라 배정을 열 수 없습니다. 팀·권한으로 돌아가 다른 행사를 선택하세요."
-          : "현장 운영을 변경할 운영 권한이 없어 배정을 열 수 없습니다. 담당 행사 운영자에게 요청하세요."
-      );
-      return;
-    }
-    const person = state.accounts.find((account) => account.id === requested);
-    if (!person || person.role !== "STAFF" || !person.active) {
-      setAssignHandoffNotice(
-        "요청한 스태프를 찾을 수 없습니다. 팀·권한에서 구성원을 확인한 뒤 다시 선택하세요. 바로 배정하지 않았습니다."
-      );
-      return;
-    }
-    const handoffTargets = state.desks.length + (state.stampEnabled ? state.booths.length : 0);
-    if (handoffTargets === 0) {
-      setAssignHandoffNotice(
-        "배정할 데스크나 부스가 없어 배정을 열 수 없습니다. 데스크나 부스를 먼저 만드세요."
-      );
-      return;
-    }
-    setAssignHandoffNotice(null);
-    setFailure(null);
-    setAssignPreset({ accountId: person.id });
-    // The originating link lives on the team screen. Give the dialog a
-    // stable local return target, just as a row-opened dialog has its button.
-    document.getElementById("ops-staff-assign")?.focus({ preventScroll: true });
-    setAssignOpen(true);
+    setAssignHandoffNotice("지금은 현장 스태프 배정을 제공하지 않습니다.");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, eventId]);
 
@@ -782,16 +735,6 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       : []),
     [state]
   );
-
-  async function copyStaffLink() {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}/staff`);
-      setStaffLinkCopied(true);
-      window.setTimeout(() => setStaffLinkCopied(false), 2500);
-    } catch {
-      setFailure({ message: "주소를 복사하지 못했습니다. 위의 주소를 직접 선택해 복사하세요." });
-    }
-  }
 
   function reload() {
     setReloadTick((tick) => tick + 1);
@@ -1222,10 +1165,6 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const accountName = new Map(accounts.map((account) => [account.id, account.name]));
   const deskName = new Map(desks.map((desk) => [desk.id, desk.name]));
   const boothName = new Map(booths.map((booth) => [booth.id, booth.name]));
-  // Staff can be assigned to booths without any desk: the LIVE precondition
-  // still needs a desk separately (see the notice below), but assignment
-  // itself only needs a selectable target of either kind.
-  const assignableTargets = desks.length + (stampEnabled ? booths.length : 0);
 
   const stampMode = state.stampMode;
   const visitsCount = state.visitsCount;
@@ -1255,11 +1194,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const staffAt = (type: "DESK" | "BOOTH", targetId: string): Staffer[] => assignments
     .filter((assignment) => assignment.type === type && assignment.targetId === targetId)
     .map((assignment) => ({ assignmentId: assignment.id, accountId: assignment.accountId, name: accountName.get(assignment.accountId) ?? "알 수 없는 계정" }));
-  const staffLabel = (list: Staffer[]) => (list.length ? `담당 ${list.map((person) => person.name).join(", ")}` : "담당 없음");
-  const gapTargets = [
-    ...desks.filter((desk) => !staffAt("DESK", desk.id).length).map((desk) => ({ type: "DESK" as const, id: desk.id, name: desk.name || "이름 확인 필요" })),
-    ...(stampEnabled ? booths.filter((booth) => !staffAt("BOOTH", booth.id).length).map((booth) => ({ type: "BOOTH" as const, id: booth.id, name: booth.name })) : []),
-  ];
+  const staffLabel = (list: Staffer[]) => (list.length ? `담당 ${list.map((person) => person.name).join(", ")}` : "");
   const deskStopConfirm = deskStopPending ? (
     <ConsoleConfirm
       summary={`${deskStopPending.name || "데스크"}를 중지할까요? 중지하면 이 데스크로 입장·퇴장을 처리할 수 없습니다.`}
@@ -1428,21 +1363,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       titleSwitch={<OnsiteViewSwitch eventId={eventId} current="operations" />}
       eventId={eventId}
       eventName={state.eventName || undefined}
-      headerActions={(
-        <>
-          {receiveLink}
-          <ProductButton
-            id="ops-staff-assign"
-            type="button"
-            variant="ghost"
-            onClick={() => { setAssignPreset(null); setAssignOpen(true); setFailure(null); }}
-            disabled={assignableTargets === 0 || onsiteBlocked}
-            title={onsiteBlocked ? onsiteNoWriteReason : assignableTargets === 0 ? "데스크나 부스를 먼저 만드세요" : undefined}
-          >
-            스태프 배정
-          </ProductButton>
-        </>
-      )}
+      headerActions={receiveLink}
       feedback={(
         <>
           {state.stage === "ARCHIVED" ? (
@@ -1456,7 +1377,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           ) : null}
           {(canWriteOnsite || canWriteBooth) && !canWriteOnsite ? (
             <ConsoleFeedback kind="warning">
-              데스크·스태프 배정 변경은 현장 운영 권한이 없습니다. 다른 구역은 그대로 변경할 수 있습니다.
+              데스크 변경은 현장 운영 권한이 없습니다. 다른 구역은 그대로 변경할 수 있습니다.
             </ConsoleFeedback>
           ) : null}
           {(canWriteOnsite || canWriteBooth) && !canWriteBooth ? (
@@ -1506,9 +1427,6 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                     last={tally ? processedAgo(tally.lastAt, nowMs) : null}
                     staff={deskStaff}
                     onOpen={() => setDetail({ type: "DESK", id: desk.id })}
-                    enterHref={canWriteEvent(capabilities, "check.scan") && !archived && desk.open && !deskIncomplete
-                      ? `/staff/events/${encodeURIComponent(eventId)}?desk=${encodeURIComponent(desk.id)}&as=${encodeURIComponent(desk.action || "")}` : null}
-                    enterPrimary={desks.filter((item) => item.open).length === 1}
                     poster={desk.action === "IN" && !deskIncomplete ? (
                       <DeskPoster eventName={state.eventName} slug={state.eventSlug} deskId={desk.id} deskName={desk.name || "입장 데스크"} nametag={desk.nametag !== false} publicBase={publicBase}
                         trigger={(open) => <ProductButton type="button" variant="ghost" className={styles.posterButton} aria-label={`${deskLabel} 안내판 인쇄`} onClick={open}>안내판 인쇄</ProductButton>} />
@@ -1535,7 +1453,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               })}
             </ul>
           ) : (
-            <ConsoleEmptyState title="등록된 데스크가 없습니다" description="아래 설정 3단계에서 데스크를 만드세요." />
+            <ConsoleEmptyState title="등록된 데스크가 없습니다" description="아래 설정 2단계에서 데스크를 만드세요." />
           )}
           {deskStopOrigin === "board" ? deskStopConfirm : null}
         </ConsoleSection>
@@ -1546,9 +1464,6 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
         open={setupOpen}
         onToggle={setSetupOpen}
         remaining={desks.some((desk) => desk.open && desk.action === "IN") ? 0 : 1}
-        address={typeof window === "undefined" ? "/staff" : `${window.location.host}/staff`}
-        copied={staffLinkCopied}
-        onCopy={() => void copyStaffLink()}
       >
       <div className={styles.steps}>
           <ConsoleSection
@@ -1626,64 +1541,18 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           </ConsoleSection>
 
           <ConsoleSection
-            headingId="ops-staff"
-            title="휴대폰 스태프 (선택)"
-            heading="rule"
-            description={<StepPill n={2} tone={assignableTargets === 0 ? "wait" : assignments.length ? "ok" : "day"}>{assignableTargets === 0 ? "1단계를 먼저" : assignments.length ? `배정 ${assignments.length}건` : "필요할 때만"}</StepPill>}
-            className={`${styles.anchorSection} ${styles.stepSection}`}
-          >
-            {assignableTargets === 0 ? (
-              <ConsoleEmptyState title="배정하려면 먼저 데스크나 부스를 만드세요" />
-            ) : gapTargets.length ? (
-              <div className={styles.gapSurface}>
-                <p className={styles.gapHead}>휴대폰으로 찍을 스태프를 따로 둘 곳만 배정하세요. 이 기기에서 직접 처리하면 배정이 없어도 됩니다.</p>
-                {gapTargets.map((target) => (
-                  <div key={`${target.type}-${target.id}`} className={styles.gapRow}>
-                    <span className={styles.gapName}><strong>{target.name}</strong><em>{target.type === "DESK" ? "데스크" : "부스"}</em></span>
-                    <ProductButton
-                      type="button"
-                      variant="ghost"
-                      icon={<PlusIcon />}
-                      disabled={busy || onsiteBlocked}
-                      title={onsiteBlocked ? onsiteNoWriteReason : undefined}
-                      aria-label={`${target.name}에 스태프 배정`}
-                      onClick={() => { setAssignPreset({ type: target.type, targetId: target.id }); setAssignOpen(true); setFailure(null); }}
-                    >
-                      배정
-                    </ProductButton>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className={styles.gapSurface}>
-                <p className={styles.gapOk}><span className={styles.gapOkMark} aria-hidden="true"><CrewIcon /></span>모든 위치에 담당이 있습니다 · 배정 {assignments.length}건</p>
-              </div>
-            )}
-          </ConsoleSection>
-
-          <ConsoleSection
             headingId="ops-scan"
             title="입장 처리"
             heading="rule"
-            description={<StepPill n={3} tone="day">당일</StepPill>}
+            description={<StepPill n={2} tone="day">당일</StepPill>}
             className={`${styles.anchorSection} ${styles.stepSection}`}
           >
             <div className={styles.scanStep}>
               <div className={styles.scanCopy}>
                 <ol className={styles.scanList}>
-                  <li><b>이 기기</b>: 진행 중에 데스크 카드의 &lsquo;이 기기에서 열기&rsquo;를 누릅니다.</li>
-                  <li><b>휴대폰 스태프</b>: 배정한 스태프가 <b>스태프 로그인</b> 주소를 엽니다.</li>
+                  <li><b>이 기기</b>: 위쪽 &lsquo;접수 화면으로&rsquo;를 눌러 데스크를 열고 처리합니다.</li>
                   <li>USB 스캐너나 카메라로 티켓 QR을 찍거나, 명단에서 찾아 처리합니다.</li>
                 </ol>
-                <p className={styles.scanLink}>
-                  <span>로그인 주소</span>
-                  <code>{typeof window === "undefined" ? "/staff" : `${window.location.origin}/staff`}</code>
-                </p>
-                <div className={styles.scanActions}>
-                  <ProductButton type="button" variant="ghost" icon={staffLinkCopied ? <CheckIcon /> : <CopyIcon />} onClick={() => void copyStaffLink()}>{staffLinkCopied ? "복사했습니다" : "주소 복사"}</ProductButton>
-                  {staffAccounts.length === 0 ? <ProductLink variant="ghost" href="/console/team">스태프 초대하기</ProductLink> : null}
-                </div>
-                <p className={styles.hint} role="status">{staffAccounts.length ? `스태프 계정 ${staffAccounts.length}명` : "스태프 계정은 휴대폰으로 찍을 사람을 따로 둘 때만 필요합니다."}</p>
               </div>
               <div className={styles.scanPhone} aria-hidden="true">
                 <DeviceFrame variant="phone" fixed maxDisplayWidth={196} viewportHeight={500}>
@@ -1772,7 +1641,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           <p className={styles.hint}>
             {stampMode === "SELF"
               ? "참가자가 부스 QR을 직접 스캔합니다. 부스마다 QR을 붙여 주세요."
-              : stampMode === "STAFF" ? "스태프가 참가자 티켓을 확인해 처리합니다. 부스 배정이 필요합니다." : "현재 인증 방식을 확인할 수 없습니다. 조직 관리자에게 문의하세요."}
+              : stampMode === "STAFF" ? "스태프가 참가자 티켓을 확인해 처리합니다. 운영자는 접수 화면에서 직접 처리합니다." : "현재 인증 방식을 확인할 수 없습니다. 조직 관리자에게 문의하세요."}
             {visitsCount ? ` · 이미 인증 ${visitsCount}건이라 방식을 바꿀 수 없습니다.` : ""}
           </p>
           {visitsCount === null ? <ConsoleFeedback kind="warning">부스 인증 기록을 확인할 수 없습니다. 인증 방식을 변경하기 전에 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
@@ -2109,12 +1978,13 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             busy={busy}
             blocked={blocked}
             reason={blocked ? (detail.type === "DESK" ? onsiteNoWriteReason : boothNoWriteReason) : undefined}
+            releaseBlocked={onsiteBlocked}
+            releaseReason={onsiteBlocked ? onsiteNoWriteReason : undefined}
             onClose={() => setDetail(null)}
             poster={desk && desk.action === "IN" ? (
               <DeskPoster eventName={state.eventName} slug={state.eventSlug} deskId={desk.id} deskName={desk.name || "입장 데스크"} nametag={desk.nametag !== false} publicBase={publicBase}
                 trigger={(open) => <ProductButton type="button" variant="ghost" className={styles.posterButton} onClick={open}>안내판 인쇄</ProductButton>} />
             ) : null}
-            onAdd={() => { setDetail(null); setAssignPreset({ type: detail.type, targetId: detail.id }); setAssignOpen(true); setFailure(null); }}
             onEdit={() => {
               setDetail(null);
               if (desk) { setEditingDesk(desk); setDeskOpen(true); } else if (booth) { setEditingBooth(booth); setBoothOpen(true); }
@@ -2158,7 +2028,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   );
 }
 
-function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, poster, extra, onClose, onAdd, onEdit, onRelease }: {
+function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, releaseBlocked, releaseReason, poster, extra, onClose, onEdit, onRelease }: {
   poster?: ReactNode;
   extra?: ReactNode;
   title: string;
@@ -2168,16 +2038,19 @@ function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, poster
   busy: boolean;
   blocked: boolean;
   reason?: string;
+  /** staff.unassign needs the 현장 운영 permission on desks and booths alike, not the booth one. */
+  releaseBlocked: boolean;
+  releaseReason?: string;
   onClose: () => void;
-  onAdd: () => void;
   onEdit: () => void;
   onRelease: (assignmentId: string) => void;
 }) {
   return (
     <ConsoleDialog title={title} description={sub} onClose={onClose} busy={busy}>
       {poster}
-      <section aria-label={`${kind} 담당 스태프`}>
-        {staff.length ? (
+      {/* 2026-12-02 freeze (H9): an existing assignment can only be released; adding one is not offered. */}
+      {staff.length ? (
+        <section aria-label={`${kind} 담당 스태프`}>
           <ul className={styles.dutyList}>
             {staff.map((person) => (
               <li key={person.assignmentId} className={styles.dutyRow}>
@@ -2186,25 +2059,21 @@ function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, poster
                 <ProductButton
                   type="button"
                   variant="destructive"
-                  disabled={busy || blocked}
-                  title={blocked ? reason : undefined}
+                  disabled={busy || releaseBlocked}
+                  title={releaseBlocked ? releaseReason : undefined}
                   aria-label={`${person.name} 배정 해제`}
                   onClick={() => onRelease(person.assignmentId)}
                 >
                   해제
                 </ProductButton>
-                {/* > 해제 </button> legacy source-audit compatibility */}
               </li>
             ))}
           </ul>
-        ) : (
-          <p className={styles.dutyEmpty}>배정된 스태프 없음</p>
-        )}
-      </section>
+        </section>
+      ) : null}
       {extra}
       <ConsoleFormActions>
         <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={blocked ? reason : undefined} onClick={onEdit}>{kind} 편집</ProductButton>
-        <ProductButton type="button" variant="secondary" disabled={busy || blocked} title={blocked ? reason : undefined} onClick={onAdd}>담당 추가</ProductButton>
       </ConsoleFormActions>
     </ConsoleDialog>
   );

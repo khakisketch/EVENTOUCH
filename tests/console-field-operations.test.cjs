@@ -21,20 +21,21 @@ const read = (relative) => fs.readFileSync(path.join(WEB, relative), "utf8");
 const ops = () => read("app/console/events/[id]/operations/OperationsWorkspace.tsx");
 const css = () => read("app/console/events/[id]/operations/operations.module.css");
 
-test("the operations screen reads as one page: no sidebar nav, one primary entry to assignment", () => {
+test("the operations screen reads as one page: no sidebar nav, no staff-assignment entry in the header", () => {
   const source = ops();
   assert.doesNotMatch(source, /ConsoleSectionNav|sectionLayout="sidebar"|activeSection|navPinRef/u, "the sidebar nav and its scroll spy are gone");
-  assert.match(source, /id="ops-staff-assign"/u, "the handoff focus target survives");
-  // Reopened 2026-11-25: assigning staff is optional, so its header entry stays quiet.
-  assert.match(source, /id="ops-staff-assign"\s+type="button"\s+variant="ghost"/u, "assignment is never the page's primary");
+  // 2026-12-02 staff freeze (docs/design-decisions.md H2): the header carries no staff-assignment opener.
+  assert.doesNotMatch(source, /id="ops-staff-assign"/u, "the staff-assignment header button is hidden");
+  assert.doesNotMatch(source, /setAssignPreset\(null\); setAssignOpen\(true\)/u, "nothing on the page opens the generic assignment dialog");
   assert.match(source, /window\.addEventListener\("hashchange", applyHash\)/u, "later fragments still unfold their preset");
 });
 
 test("same-day and before-the-day sections split through one summary slot", () => {
   const source = ops();
   assert.match(source, /<StepPill n=\{1\}/u, "step 1 states its status in the description slot");
-  assert.match(source, /<StepPill n=\{2\} tone=\{assignableTargets === 0 \? "wait" : assignments\.length \? "ok" : "day"\}/u, "step 2 is optional: it never turns amber");
-  assert.match(source, /<StepPill n=\{3\} tone="day">/u);
+  // 2026-12-02 staff freeze: the phone-staff step is hidden, so the day-of scan step is step 2.
+  assert.match(source, /<StepPill n=\{2\} tone="day">/u);
+  assert.doesNotMatch(source, /<StepPill n=\{3\}/u, "there is no third step while the staff step is hidden");
   assert.doesNotMatch(source, /kpiStrip|kpiCard|현장 운영 요약/u, "no big-number strip on a work screen");
   assert.match(source, /description=\{boothSummary\}/u);
   assert.match(source, /<summary[^>]*>인증 방식 · \{modeValueLabel\}<\/summary>/u);
@@ -42,9 +43,10 @@ test("same-day and before-the-day sections split through one summary slot", () =
   assert.doesNotMatch(source, /ops-display|displaySummary|전광판 출력/u, "the display output moved to 현장 모드");
   assert.match(source, /`운영 \$\{boothOpenCount\} \/ 전체 \$\{booths\.length\}`/u);
   assert.doesNotMatch(source, /modeSummary|mapSummary/u, "the folded summaries alone carry preset state");
-  for (const id of ["ops-desks", "ops-staff", "ops-scan", "ops-booths", "ops-booth-mode", "ops-booth-map"]) {
+  for (const id of ["ops-desks", "ops-scan", "ops-booths", "ops-booth-mode", "ops-booth-map"]) {
     assert.match(source, new RegExp(`headingId="${id}"`), `the ${id} section keeps its anchor`);
   }
+  assert.doesNotMatch(source, /headingId="ops-staff"/u, "the 휴대폰 스태프 section is hidden (H2)");
   assert.doesNotMatch(source, /console\/events\/\$\{[^}]*\}\/(?!(?:page|programs)\b)[a-z-]+`(?!\/)/u, "handoffs use only the existing page and participation routes");
 });
 
@@ -79,14 +81,16 @@ test("danger-adjacent presets keep their in-place confirm grammar and copy", () 
   assert.equal(source.match(/window\.confirm/g)?.length ?? 0, 3, "only the dialog dismissal gates ask natively");
 });
 
-test("staff assignment keeps its guidance and its release path", () => {
+test("staff assignment entries are hidden while its code and command path stay (2026-12-02 freeze, H2)", () => {
   const source = ops();
-  assert.match(source, /이 기기에서 직접 처리하면 배정이 없어도 됩니다\./u);
-  assert.match(source, /배정하려면 먼저 데스크나 부스를 만드세요/u);
+  for (const gone of [/이 기기에서 직접 처리하면 배정이 없어도 됩니다\./u, /배정하려면 먼저 데스크나 부스를 만드세요/u, /휴대폰 스태프/u, /스태프 로그인/u, /스태프 초대하기/u, /에 스태프 배정/u, />\s*담당 추가\s*</u]) {
+    assert.doesNotMatch(source, gone, `hidden: ${gone}`);
+  }
   assert.doesNotMatch(source, /진행 중으로 전환하려면 입장 데스크에 스태프를 배정/u, "going live no longer needs an assignment");
-  assert.match(source, /staff\.assign/u);
-  assert.match(source, /staff\.unassign/u);
-  assert.match(source, />\s*해제\s*<\/button>/u, "the release affordance stays on the row");
+  assert.match(source, /staff\.assign/u, "the command path is kept");
+  assert.match(source, /staff\.unassign/u, "the command path is kept");
+  assert.match(source, /<StaffFaces staff=\{\[person\]\} \/>/u, "an existing assignment still shows in the detail dialog");
+  assert.match(source, />\s*해제\s*</u, "H9: an existing assignment can still be released from the detail dialog");
 });
 
 test("no server contract moves with this change", () => {

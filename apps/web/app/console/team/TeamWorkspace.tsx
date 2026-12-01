@@ -186,7 +186,7 @@ const DIRTY_CLOSE_MESSAGE = "작성 중인 내용이 사라집니다. 닫을까�
 const ROLE_NOTES: Record<string, string> = {
   AGENCY: "모든 행사·팀·설정을 관리합니다.",
   MANAGER: "행사를 운영합니다. 행사마다 쓰기 권한을 정합니다.",
-  STAFF: "현장에서 스캔·경품 지급만 합니다. 행사 배정이 필요합니다.",
+  STAFF: "현장에서 스캔·경품 지급만 합니다.",
 };
 
 // Role colours are the shared console pairs: owner ink, member blue, staff green.
@@ -511,7 +511,8 @@ export default function TeamWorkspace() {
   // Roles with nobody in them are not filters: only 전체 is always there, and the chosen one never disappears under the pointer.
   const peopleTabItems = [
     { key: "all", label: "전체", count: state.accounts.length, srLabel: `전체 구성원 · ${state.accounts.length}명` },
-    ...(["AGENCY", "MANAGER", "STAFF"] as const).map((role) => {
+    // 2026-12-02 freeze: 현장 스태프 is not a filter. Existing STAFF rows stay in 전체.
+    ...(["AGENCY", "MANAGER"] as const).map((role) => {
       const count = state.accounts.filter((account) => account.role === role).length;
       return { key: role, label: roleLabel(role), count, srLabel: `${roleLabel(role)} · ${count}명` };
     }),
@@ -767,12 +768,6 @@ export default function TeamWorkspace() {
                 }}
               />
             </section>
-            {memberRow.role === "STAFF" && memberRow.active ? (
-              <section className={teamStyles.drawerSection} aria-labelledby="member-assign-heading">
-                <h3 id="member-assign-heading" className={teamStyles.drawerHeading}>현장 배정</h3>
-                <StaffAssignmentPanel key={memberRow.id} events={state.events} accountId={memberRow.id} accountName={memberRow.name} />
-              </section>
-            ) : null}
             <section className={teamStyles.drawerSection} aria-labelledby="member-account-heading">
               <h3 id="member-account-heading" className={teamStyles.drawerHeading}>계정</h3>
               <div className={teamStyles.accountActions}>
@@ -910,6 +905,7 @@ export default function TeamWorkspace() {
   );
 }
 
+// Frozen 2026-12-02 (staff-only scope is outside the MVP): kept, not rendered.
 function StaffAssignmentPanel({
   events,
   accountId,
@@ -1264,7 +1260,7 @@ function EventPermissionEditor({
       ) : null}
       {chosen && staffWithMembership.length ? (
         <p className={teamStyles.assignLead} role="note">
-          현장 스태프 {staffWithMembership.length}명은 데스크·부스 배정으로만 일하고 행사 쓰기 권한이 없으므로 편집 대상이 아닙니다.
+          현장 스태프 {staffWithMembership.length}명은 행사 쓰기 권한이 없으므로 편집 대상이 아닙니다.
         </p>
       ) : null}
       {editingAccount && chosen ? (
@@ -1937,7 +1933,8 @@ const OrgRoleEditorPanel = forwardRef<RoleEditorHandle, {
         {account.name}님의 조직 역할을 바꿉니다. 현재: {roleLabel(account.role)}.
       </p>
       <div role="group" aria-label={`${account.name} 조직 역할 선택`}>
-        {(["AGENCY", "MANAGER", "STAFF"] as const).map((scope) => (
+        {/* 현장 스태프 is offered only as the current role of an existing STAFF account. */}
+        {(["AGENCY", "MANAGER", "STAFF"] as const).filter((scope) => scope !== "STAFF" || account.role === "STAFF").map((scope) => (
           <label className={teamStyles.roleChoice} key={scope}>
             <input
               type="radio"
@@ -1956,11 +1953,6 @@ const OrgRoleEditorPanel = forwardRef<RoleEditorHandle, {
       {roleDraft === "MANAGER" ? (
         <p className={teamStyles.assignLead}>
           행사별 쓰기 권한은 바뀌지 않습니다. 필요하면 ‘행사별 권한’ 탭에서 지정하세요.
-        </p>
-      ) : null}
-      {roleDraft === "STAFF" ? (
-        <p className={teamStyles.assignLead}>
-          데스크·부스 배정은 아래 ‘현장 배정’에서 이어서 지정합니다. 역할 변경만으로는 배정이 생기지 않습니다.
         </p>
       ) : null}
       {isSelf && roleChanged ? (
@@ -2470,7 +2462,6 @@ function InviteDialog({
           >
             <option value="AGENCY">조직 소유자</option>
             <option value="MANAGER">조직 구성원</option>
-            <option value="STAFF">현장 스태프</option>
           </select>
         </div>
         {role === "AGENCY" ? (
@@ -2481,11 +2472,6 @@ function InviteDialog({
         {role === "MANAGER" ? (
           <p className={teamStyles.assignLead} role="note">
             조직 구성원은 지정된 행사의 명단·콘텐츠·메시지 등을 운영합니다. 행사별 권한은 초대한 뒤 팀·권한에서 정합니다.
-          </p>
-        ) : null}
-        {role === "STAFF" ? (
-          <p className={teamStyles.assignLead} role="note">
-            현장 스태프는 배정된 행사의 입장 확인 화면만 사용합니다. 명단 수정이나 설정은 볼 수 없습니다.
           </p>
         ) : null}
         {role === "MANAGER" ? (

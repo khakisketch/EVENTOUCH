@@ -400,13 +400,16 @@ async function main() {
       // Reopened 2026-11-24 (owner: 진행 중 데스크 보드): LIVE shows one card per desk and folds the three steps.
       await page.getByRole('heading', { name: '데스크 보드' }).waitFor();
       assert.ok(await page.getByRole('button', { name: /명 처리|확인 불가/ }).count(), '데스크 카드(처리 수)');
-      assert.equal(await page.locator('#ops-desks').isVisible(), false, '진행 중에는 설정 3단계가 접혀 있다');
-      await page.locator('summary', { hasText: '설정 3단계' }).click();
-      for (const step of ['입장 데스크 만들기', '휴대폰 스태프 (선택)', '입장 처리']) await page.getByRole('heading', { name: step }).waitFor();
+      assert.equal(await page.locator('#ops-desks').isVisible(), false, '진행 중에는 설정 2단계가 접혀 있다');
+      await page.locator('summary', { hasText: '설정 2단계' }).click();
+      // 2026-12-02 staff freeze: the 휴대폰 스태프 step and the staff login address row are hidden.
+      for (const step of ['입장 데스크 만들기', '입장 처리']) await page.getByRole('heading', { name: step }).waitFor();
+      assert.equal(await page.getByRole('heading', { name: /휴대폰 스태프/ }).count(), 0, '휴대폰 스태프 단계는 숨김');
+      assert.equal(await page.getByText(/스태프 로그인 주소/).count(), 0, '스태프 로그인 주소 줄은 숨김');
       // A deep link on a setup anchor opens the folded steps and lands on it.
       await page.goto('about:blank');
-      await page.goto(`${base}/operations#ops-staff`);
-      await page.locator('#ops-staff').waitFor({ state: 'visible' });
+      await page.goto(`${base}/operations#ops-scan`);
+      await page.locator('#ops-scan').waitFor({ state: 'visible' });
       const text = await page.locator('main').innerText();
       assert.doesNotMatch(text, /전광판 출력/);
       assert.equal(await page.locator('#ops-display-pick').count(), 0);

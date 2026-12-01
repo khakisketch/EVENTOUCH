@@ -97,7 +97,7 @@ async function main() {
         await go(suffix, marker);
         await shot(`${name}-${width}`, true);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} overflow`);
-        const targets = await page.getByRole('button', { name: /전광판 출력|에 스태프 배정|내용·대상 불러오기/ }).evaluateAll(elements => elements.map(el => {
+        const targets = await page.getByRole('button', { name: /전광판 출력|내용·대상 불러오기/ }).evaluateAll(elements => elements.map(el => {
           const r = el.getBoundingClientRect();
           return { name: el.getAttribute('aria-label') || el.textContent.trim(), width: r.width, height: r.height };
         }));
@@ -125,28 +125,18 @@ async function main() {
       assert.equal((await boot()).workspaces[f.eventId].display.noticeId, notice.id);
     });
     for (const [kind, target, title] of [['DESK', desk, '동문 입장 데스크'], ['BOOTH', booth, '체험 부스']]) {
-      // Reopened 2026-11-24: 진행 중에는 배정 목록이 접혀 있어 #ops-staff 앵커로 펼친다.
-      await go('/operations#ops-staff', '#ops-desks');
-      await measure(`${kind.toLowerCase()}-assign`, async act => {
-        if (before) {
-          await act(() => page.getByRole('link', { name: '스태프 배정', exact: true }).click());
-          await act(() => page.getByRole('button', { name: '스태프 배정', exact: true }).click());
-        } else {
-          // Reopened 2026-11-20: 부스는 탭이 아니라 같은 화면의 구역이라 '부스' 탭 누르기가 필요 없다(담당이 없는 곳의 '배정' 버튼이 바로 보인다).
-          await act(() => page.getByRole('button', { name: `${title}에 스태프 배정`, exact: true }).click());
-          assert.equal(await page.locator('#assign-type').inputValue(), kind);
-          assert.equal(await page.locator('#assign-target').inputValue(), target.id);
-          await shot(`${kind.toLowerCase()}-prefill-390`);
-        }
-        await act(() => page.locator('#assign-account').selectOption(staffId));
-        if (before) {
-          if (kind === 'BOOTH') await act(() => page.locator('#assign-type').selectOption(kind));
-          await act(() => page.locator('#assign-target').selectOption(target.id));
-        }
-        await act(() => page.getByRole('button', { name: '배정 저장', exact: true }).click());
-        await page.getByRole('dialog').waitFor({ state: 'hidden' });
+      // 2026-12-02 staff freeze: staff assignment has no entry on the setup screen (no header button, no row button,
+      // no 휴대폰 스태프 step). The retained command still assigns, so the later steps keep their precondition.
+      await go('/operations#ops-desks', '#ops-desks');
+      await measure(`${kind.toLowerCase()}-assign-hidden`, async act => {
+        await act(async () => {
+          assert.equal(await page.getByRole('button', { name: `${title}에 스태프 배정`, exact: true }).count(), 0, `${kind}: no row assign button`);
+          assert.equal(await page.getByRole('button', { name: '스태프 배정', exact: true }).count(), 0, `${kind}: no header assign button`);
+          assert.equal(await page.getByRole('heading', { name: /휴대폰 스태프/ }).count(), 0, `${kind}: no 휴대폰 스태프 step`);
+        });
+        await shot(`${kind.toLowerCase()}-assign-hidden-390`);
+        await run('staff.assign', { accountId: staffId, type: kind, targetId: target.id });
         assert.ok((await boot()).workspaces[f.eventId].assignments.some(a => a.accountId === staffId && a.targetId === target.id && a.type === kind));
-        await shot(`${kind.toLowerCase()}-assigned-390`);
       });
     }
     await go('/messages', '#history-heading');

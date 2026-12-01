@@ -434,7 +434,7 @@ async function assertResponseLossRetry(page, helpers, baseUrl, eventId, eventNam
   // inline: an editor that opens in place instead of a dialog (공지·안내). It has no Escape dismissal;
   // success is its save notice rather than the dialog closing.
   inline = null,
-  // Reopened 2026-11-24: a hash that opens a folded section (진행 중 설정 3단계) before the first click.
+  // Reopened 2026-11-24: a hash that opens a folded section (진행 중 설정 2단계) before the first click.
   hash = '',
 }) {
   await page.goto(`${baseUrl}${screenPath(screen, eventId)}${hash}`, { waitUntil: 'networkidle', timeout: 30000 });

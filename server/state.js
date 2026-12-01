@@ -562,9 +562,11 @@ function createState(database, { env = process.env } = {}) {
           'INSERT INTO events (id, slug, client_id, org_id, payload) VALUES ($1, $2, $3, $4, $5::jsonb)',
           [eventId, slug, clientId, org.orgId, JSON.stringify(payload)]
         );
+        // New events start with attendee self-scan booth certification (2026-12-02 staff-scope freeze).
+        // Only this creation template changes: emptyWorkspace()/normalizeWorkspace keep 'STAFF' for rows that never stored a mode.
         await client.query(
           'INSERT INTO event_workspaces (event_id, payload) VALUES ($1, $2::jsonb)',
-          [eventId, JSON.stringify({ ...emptyWorkspace(), defaultHomeBanner: 'neutral' })]
+          [eventId, JSON.stringify({ ...emptyWorkspace(), defaultHomeBanner: 'neutral', stampMode: 'SELF' })]
         );
         const response = { event };
         await client.query(

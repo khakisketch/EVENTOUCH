@@ -732,7 +732,7 @@ async function main() {
     check('preset anchor opens its controls', await page.locator(':is(section,[role=region])[aria-labelledby="ops-booth-mode"] details').evaluate(e => e.open));
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(base + '/operations?setup=1');
-    // Reopened 2026-11-24: 진행 중에는 데스크 보드가 먼저 보이고 설정 3단계도 접힌 details 하나다(프리셋 2개 + 접힌 설정 1개).
+    // Reopened 2026-11-24: 진행 중에는 데스크 보드가 먼저 보이고 설정 2단계도 접힌 details 하나다(프리셋 2개 + 접힌 설정 1개).
     await page.locator('#ops-board, #ops-desks').first().waitFor();
     check('desktop presets start folded', await page.locator('main details').evaluateAll(nodes => nodes.length >= 2 && nodes.length <= 3 && nodes.every(e => !e.open)));
     // Every permitted destination is available without opening another group.

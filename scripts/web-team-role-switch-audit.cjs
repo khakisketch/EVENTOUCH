@@ -25,16 +25,19 @@ async function main() {
     page.on('dialog', (dialog) => dialog.dismiss());
     await page.goto(`${f.baseUrl}/console/team`);
     await page.getByRole('list', { name: '구성원 목록' }).waitFor();
-    const id = `audit-manager-${f.suffix}`.toLowerCase();
-    const other = `audit-staff-${f.suffix}`.toLowerCase();
+    // 2026-12-02 staff freeze: 현장 스태프 is no longer a role to pick, so the existing STAFF account moves to 조직 구성원 here.
+    const id = `audit-staff-${f.suffix}`.toLowerCase();
+    const other = `audit-manager-${f.suffix}`.toLowerCase();
     const panel = page.locator(`#org-role-panel-${id}`);
     const toggle = page.locator(`#member-open-${id}`);
     const otherToggle = page.locator(`#member-open-${other}`);
     const drawer = page.getByRole('dialog');
     const closeDrawer = () => drawer.getByRole('button', { name: '닫기', exact: true }).last().click();
-    const staff = panel.getByRole('radio', { name: '현장 스태프', exact: false });
+    const staff = panel.getByRole('radio', { name: '조직 구성원', exact: false });
     await toggle.click();
     await panel.waitFor();
+    assert.equal(await panel.getByRole('radio', { name: '현장 스태프', exact: false }).count(), 1, 'an existing STAFF row names 현장 스태프 as its current role');
+    assert.equal(await panel.getByRole('radio', { name: '현장 스태프', exact: false }).isChecked(), true);
     await staff.check();
     // The drawer is docked beside the list: leaving it by 닫기 or by choosing
     // another row asks about the unsaved role pick first.
@@ -104,8 +107,8 @@ async function main() {
     assert.equal(await page.locator(`#org-role-panel-${other}`).count(), 0);
     await panel.getByRole('button', { name: '같은 요청으로 다시 시도' }).first().click();
     await panel.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '같은 요청으로 다시 시도' }).click();
-    // Reopened 2026-11-24: 상태·역할 안내는 바뀐 값을 ‘현장 스태프’처럼 따옴표로 묶는다.
-    await page.getByText(/조직 역할을 ‘현장 스태프’로 바꿨습니다/).waitFor();
+    // Reopened 2026-11-24: 상태·역할 안내는 바뀐 값을 따옴표로 묶는다.
+    await page.getByText(/조직 역할을 ‘조직 구성원’(?:으로|로) 바꿨습니다/).waitFor();
     assert.equal(attempts.length, 2);
     assert.deepEqual(attempts[1], attempts[0], 'retry replays the same request');
     assert.deepEqual(errors, []);

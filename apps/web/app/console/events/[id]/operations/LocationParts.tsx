@@ -71,12 +71,15 @@ export function LocationRow({ name, sub, staff, staffSummary, dim, warning, onOp
           <span className="sr-only">{openLabel}</span>
           <span className={styles.locationSub}>{sub}</span>
           {warning ? <span className={styles.locationWarn}>{warning}</span> : null}
-          <span className="sr-only">{staffSummary}</span>
+          {staffSummary ? <span className="sr-only">{staffSummary}</span> : null}
         </span>
-        <span className={styles.locationDuty}>
-          <StaffFaces staff={staff} />
-          <DutyCaption staff={staff} />
-        </span>
+        {/* 2026-12-02 freeze: only an existing assignment shows; an empty slot offers nothing to fill. */}
+        {staff.length ? (
+          <span className={styles.locationDuty}>
+            <StaffFaces staff={staff} />
+            <DutyCaption staff={staff} />
+          </span>
+        ) : null}
         <span className={styles.locationChevron} aria-hidden="true"><ChevronRightIcon /></span>
       </button>
       <span className={styles.locationControl}>{control}</span>
@@ -125,10 +128,10 @@ type DeskCardProps = {
   last: string | null;
   staff: Staffer[];
   onOpen: () => void;
-  /** The field screen for this desk on this device, or null when it cannot take scans. */
-  enterHref: string | null;
+  /** The field screen for this desk on this device; not offered while the staff entry is frozen (2026-12-02). */
+  enterHref?: string | null;
   /** Orange only when there is a single running desk to open. */
-  enterPrimary: boolean;
+  enterPrimary?: boolean;
   /** The desk's arrival sign, for entry desks. */
   poster?: ReactNode;
   /** The run switch; it sits outside the opening button. */
@@ -161,16 +164,12 @@ export function DeskCard({ name, note, tone, dim, count, last, staff, onOpen, en
           <span className={styles.cardMore} aria-hidden="true">상세<ChevronRightIcon /></span>
         </span>
         {lastLine ? <span className={styles.cardMeta}>{lastLine}</span> : null}
-        <span className={styles.cardFoot}>
-          {staff.length ? (
-            <>
-              <ConsoleAvatar name={staff[0].name} tone="ok" size="sm" />
-              <span className={styles.cardStaff}>{staff[0].name}{staff.length > 1 ? ` 외 ${staff.length - 1}명` : ""}</span>
-            </>
-          ) : (
-            <span className={styles.cardNone}>휴대폰 스태프 없음</span>
-          )}
-        </span>
+        {staff.length ? (
+          <span className={styles.cardFoot}>
+            <ConsoleAvatar name={staff[0].name} tone="ok" size="sm" />
+            <span className={styles.cardStaff}>{staff[0].name}{staff.length > 1 ? ` 외 ${staff.length - 1}명` : ""}</span>
+          </span>
+        ) : null}
         <span className="sr-only">상세 보기</span>
       </button>
       <span className={styles.cardControl}>{control}</span>

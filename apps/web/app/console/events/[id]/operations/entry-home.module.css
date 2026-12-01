@@ -8,7 +8,7 @@
 .quiet { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); margin-top: var(--s5); }
 .loading { padding: var(--s6) var(--s4); color: var(--muted); text-align: center; }
 .switchRow { margin: 0 0 var(--s3); }
-/* Wide screens: the switch sits where the console header's top row puts it (44px row, switch centered), so it does not move between 현장 관리 screens. */
+/* Wide screens: the switch sits where the console header's top row puts it (switch centered, same y on every 현장 관리 screen). 현장 관리 keeps 44px segments on every pointer (data-roomy, H11), so this row is taller than other screens' 44px row (track = 44 + 2x3 padding + 2 border = 52px by the CSS; not measured in a browser). */
 @media (min-width: 769px) {
   .switchRow { display: flex; align-items: center; min-height: 44px; }
 }

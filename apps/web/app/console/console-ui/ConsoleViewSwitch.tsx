@@ -35,18 +35,20 @@ export const ConsoleViewContext = createContext<ConsoleViewContextValue>({ event
 /** `href` overrides the page address for a segment that opens a part of a page (never the current screen). */
 type SwitchItem = { pageId: ConsolePageId; label: string; show?: boolean; href?: string };
 
-function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs }: {
+function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs, roomy }: {
   eventId: string;
   current: ConsolePageId;
   items: readonly SwitchItem[];
   ariaLabel: string;
   /** In-page tab segments (two of them) drawn before the link segments. */
   tabs?: ReactNode;
+  /** Desk screens keep the 44px segments on every pointer (the 36px slim segment is only for the other screens). */
+  roomy?: boolean;
 }) {
   const shown = items.filter((item) => item.pageId === current || item.show !== false);
   if (shown.length + (tabs ? 2 : 0) < 2) return null;
   return (
-    <nav className={styles.switch} aria-label={ariaLabel} data-console-view-switch="">
+    <nav className={styles.switch} aria-label={ariaLabel} data-console-view-switch="" data-roomy={roomy ? "true" : undefined}>
       <div className={styles.track}>
         {tabs ?? null}
         {shown.map((item) => {
@@ -89,7 +91,7 @@ export function ReportViewSwitch({ eventId, current, tabs }: { eventId: string; 
 export function OnsiteViewSwitch({ eventId, current }: { eventId: string; current: "operations" | "rewards" }) {
   const { eventFeatures } = useContext(ConsoleViewContext);
   return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="현장 관리 화면"
+    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="현장 관리 화면" roomy
       items={[
         { pageId: "operations", label: "입퇴장·데스크" },
         { pageId: "rewards", label: "경품", show: eventFeatures.includes("reward") },

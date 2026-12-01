@@ -450,20 +450,21 @@ async function main() {
     await staffWork.screenshot({ path: path.join(OUT, '15-staff-unassigned-390-first.png') });
     await geometry(staffWork, 'staff unassigned 390', null);
 
-    // ---- 12. Operator assigns the staff through the assignment UI ----
-    // Operations is one page now; the 스태프 배정 action sits in its own section, no tab to open.
-    await login.getByRole('button', { name: '스태프 배정', exact: true }).first().click();
-    await login.locator('#assign-account').waitFor({ timeout: 15000 });
-    await login.screenshot({ path: path.join(OUT, '16-assign-dialog-1280.png') });
-    await login.locator('#assign-account').selectOption(staffId);
-    const assignTarget = await login.locator('#assign-target').inputValue().catch(() => '');
-    if (!assignTarget) {
-      await login.locator('#assign-type').selectOption('DESK');
-      await login.locator('#assign-target').selectOption(deskId);
-    }
-    await login.getByRole('button', { name: '배정 저장', exact: true }).click();
-    await login.getByText('스태프를 배정했습니다').first().waitFor({ timeout: 15000 });
-    check('staff assignment persists through operations UI',
+    // ---- 12. Staff assignment: hidden in the operations UI since 2026-12-02; the retained command still works ----
+    // The staff-only scope is frozen: no 스태프 배정 button, 휴대폰 스태프 step or /staff address on the setup screen.
+    await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/operations?setup=1`);
+    await login.getByRole('button', { name: '데스크 추가', exact: true }).waitFor({ timeout: 15000 });
+    check('operations setup offers no staff assignment entry',
+      (await login.getByRole('button', { name: /스태프 배정/ }).count()) === 0
+      && (await login.getByRole('heading', { name: /휴대폰 스태프/ }).count()) === 0
+      && (await login.getByText(/스태프 로그인 주소/).count()) === 0);
+    const assignResponse = await helpers.requestJson(harness.baseUrl, `/api/events/${encodeURIComponent(eventId)}/commands`, {
+      method: 'POST',
+      cookie: await helpers.sessionCookie(harness, ownerId),
+      body: { commandId: `lc-assign-${suffix}`, command: 'staff.assign', payload: { accountId: staffId, type: 'DESK', targetId: deskId } },
+    });
+    check('the retained staff.assign command still assigns an existing STAFF account', assignResponse.status === 201);
+    check('staff assignment persists through the command',
       (await snapshot()).assignments.some((a) => a.accountId === staffId && a.targetId === deskId));
     await login.screenshot({ path: path.join(OUT, '17-assigned-1280.png') });
 

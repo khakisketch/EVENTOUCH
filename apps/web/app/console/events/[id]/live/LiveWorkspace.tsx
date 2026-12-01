@@ -327,7 +327,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
       ) : <span className={styles.entry}>입장 현황을 읽을 수 없습니다</span>}
       <span className={styles.entryLinks}>
         <ProductLink variant="ghost" size="sm" href={`${base}/participants`}>명단 보기</ProductLink>
-        <ProductLink variant="ghost" size="sm" href="/staff" target="_blank" rel="noreferrer">스태프 화면<span className="sr-only"> (새 탭)</span></ProductLink>
+        {/* 2026-12-02 freeze (H10): the /staff link is hidden while the staff entry is deferred. */}
       </span>
     </div>
   );

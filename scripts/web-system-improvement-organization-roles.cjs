@@ -302,8 +302,10 @@ async function runOrganizationRoleAudit() {
     await page.setViewportSize({ width: 1280, height: 900 });
     const workerGroup = page.getByRole('group', { name: '검증 운영 구성원 조직 역할 선택' });
     await workerGroup.getByRole('radio', { name: /조직 구성원/ }).focus();
+    // 2026-12-02 staff freeze: the picker offers 조직 소유자 and 조직 구성원 only (현장 스태프 is not a new pick), so the arrow wraps to 조직 소유자.
+    check('role picker offers no 현장 스태프 radio for a MANAGER row', await workerGroup.getByRole('radio', { name: /현장 스태프/ }).count() === 0);
     await page.keyboard.press('ArrowRight');
-    check('native radio keyboard selection chooses STAFF', await workerGroup.getByRole('radio', { name: /현장 스태프/ }).isChecked());
+    check('native radio keyboard selection chooses 조직 소유자', await workerGroup.getByRole('radio', { name: /조직 소유자/ }).isChecked());
     const rolePostsBefore = memberPosts().length;
     await page.getByRole('button', { name: '변경 확인', exact: true }).focus();
     await page.keyboard.down('Enter');
@@ -321,7 +323,7 @@ async function runOrganizationRoleAudit() {
       memberPosts().map((r) => ({ path: r.path, org: r.headers.org, body: r.body })));
     check('role-only body carries no active flag', !Object.hasOwn(memberPosts()[memberPosts().length - 1].body, 'active'), memberPosts()[memberPosts().length - 1].body);
     let row = await membershipRow(orgId, workerId);
-    check('MANAGER to STAFF commits with other org membership untouched', row.role === 'STAFF' && row.active === true
+    check('MANAGER to AGENCY commits with other org membership untouched', row.role === 'AGENCY' && row.active === true
       && (await membershipRow(orgB, workerId)).role === 'MANAGER' && (await globalRow(workerId)).password_hash === workerHashBefore);
 
     // Committed 502 on a role write: freeze, identical replay, receipt re-confirm.
@@ -338,7 +340,9 @@ async function runOrganizationRoleAudit() {
         await route.fulfill({ status: 502, json: { error: '합성 역할 응답 유실' } });
       } else await route.continue();
     });
-    await openEditor(workerId); // currently STAFF after the previous change
+    // currently AGENCY after the previous change; this 502 flow sends it back to MANAGER (asserted at '502 retry commits the single intended role'),
+    // so the later owner-only and last-owner checks never see the worker as an extra org owner.
+    await openEditor(workerId);
     await page.getByRole('group', { name: '검증 운영 구성원 조직 역할 선택' }).getByRole('radio', { name: /조직 구성원/ }).check();
     await page.getByRole('button', { name: '변경 확인', exact: true }).click();
     await page.getByRole('button', { name: '역할을 바꾼다', exact: true }).click();
