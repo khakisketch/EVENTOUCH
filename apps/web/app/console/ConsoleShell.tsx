@@ -716,9 +716,11 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     // The menu closes on arrival, never on click: when the draft guard
     // cancels a leave, the pathname is unchanged so the menu, its focus and
     // the link state stay exactly as they were.
+    // Shortcut results exist only while searching, so focus on one returns to
+    // the search button just like focus inside the field.
     globalFocusPendingRef.current = false;
     setGlobalMenuOpen(false);
-    const searchHadFocus = document.getElementById("rail-event-menu-search")?.contains(document.activeElement) ?? false;
+    const searchHadFocus = Boolean(document.activeElement?.closest("#rail-event-menu-search, #rail-event-menu-results [data-event-menu-shortcut]"));
     closeRailSearch(searchHadFocus);
   }, [pathname, organization.context?.organizationId]);
 
