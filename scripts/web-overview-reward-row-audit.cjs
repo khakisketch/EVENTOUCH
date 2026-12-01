@@ -70,7 +70,8 @@ async function main() {
     // 2) the same prizes are counted on the destination screen.
     await link.click();
     await page.waitForURL(/\/rewards$/);
-    await page.getByRole('heading', { level: 1, name: '경품 지급', exact: true }).waitFor();
+    // V3.3 V13a: the bundle's h1 is the rail parent 「현장 관리」; the screen itself is named by its list region below.
+    await page.getByRole('heading', { level: 1, name: '현장 관리', exact: true }).waitFor();
     await page.getByRole('region', { name: '경품 지급 목록' }).waitFor();
     // Reopened 2026-11-20: the tiles became count tabs; the accessible name is still label + count.
     await page.getByRole('button', { name: /^확인 필요\s*3$/ }).waitFor();

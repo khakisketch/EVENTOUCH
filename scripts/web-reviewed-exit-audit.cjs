@@ -155,7 +155,9 @@ async function main() {
     const overview = await context.newPage();
     await overview.goto(`${f.baseUrl}/console/events/${f.eventId}`, { waitUntil: 'networkidle' });
     await overview.locator('#event-metrics-heading').waitFor(); // V3.3: the h1 is the event name; the board heading marks the loaded overview
-    await overview.getByText(/^운영자 확인/).first().waitFor();
+    // V3.3 V20: the manager overview no longer lists recent entries (the 「운영자 확인」 desk label lives only in the assigned-desk list), so the
+    // saved REVIEWED_EXIT record is asserted above in the workspace and the overview must not draw a recent-entries block for it.
+    assert.equal(await overview.locator('#event-recent-heading').count(), 0, 'the manager overview has no recent-entries block');
     await overview.close();
 
     // A second lost response can be resolved from another tab without
