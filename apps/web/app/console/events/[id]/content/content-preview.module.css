@@ -14,40 +14,6 @@
   width: 300px;
 }
 
-.captionRow {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--s2);
-}
-
-.expand {
-  min-height: 44px;
-  margin-block: calc(var(--s3) * -1);
-  padding: 0 var(--s1);
-  border: 0;
-  background: transparent;
-  color: var(--brand-text);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s1);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: var(--fw-strong);
-  text-decoration: none;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.expand:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-
-.caption {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: var(--fw-strong);
-}
-
 .screenTabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -181,6 +147,7 @@
 
 .stageBar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s3);

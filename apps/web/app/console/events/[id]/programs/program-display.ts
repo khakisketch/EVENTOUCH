@@ -122,6 +122,14 @@ export function targetOnAir(screen: ProgramScreen, target: ScreenTarget): boolea
   return type === "draw" && screen.display.type === "draw" && screen.display.moduleId === moduleId && !screen.display.drawId && first?.id === drawId;
 }
 
+/**
+ * This notice is the pinned output right now. 「기본 안내로 돌아가기」 asks it of the read made right
+ * before sending, so a stale page never sends idle over a vote, quiz or draw that went on air since.
+ */
+export function noticePinned(screen: ProgramScreen, noticeId: string): boolean {
+  return screen.screenOn && screen.display.type === "notice" && screen.display.noticeId === noticeId;
+}
+
 /** The stored output is the same one in both reads (used to notice that someone else changed the screen). */
 export function sameScreenOutput(a: ProgramScreen, b: ProgramScreen): boolean {
   return a.screenOn === b.screenOn && displayKey(a.display) === displayKey(b.display);

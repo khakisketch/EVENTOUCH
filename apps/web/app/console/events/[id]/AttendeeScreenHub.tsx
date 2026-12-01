@@ -315,7 +315,7 @@ export type HeaderMenuItem = { key: string; label: string; disabled?: boolean; o
  * move between enabled items, Esc, Tab and an outside click close it and focus returns to the trigger.
  * The trigger is disabled while every item is.
  */
-export function AttendeeScreenMenu({ label, items }: { label: string; items: HeaderMenuItem[] }) {
+export function AttendeeScreenMenu({ label, items, iconOnly = false, disabledReason }: { label: string; items: HeaderMenuItem[]; /** A row menu: the trigger is the ⋯ icon alone (named by `label`) and the panel stays under the row's right edge on phones. */ iconOnly?: boolean; /** Why the trigger is disabled (every item is): the tooltip and the trigger's description. */ disabledReason?: string }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -324,6 +324,8 @@ export function AttendeeScreenMenu({ label, items }: { label: string; items: Hea
   const triggerId = useId();
   const startAtRef = useRef<"first" | "last">("first");
   const allDisabled = items.every((item) => item.disabled);
+  const reasonId = useId();
+  const reason = allDisabled ? disabledReason : undefined;
 
   const enabled = () => Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
   const close = (restoreFocus: boolean) => {
@@ -373,14 +375,16 @@ export function AttendeeScreenMenu({ label, items }: { label: string; items: Hea
   return (
     <div className={styles.menuWrap} ref={wrapRef} onKeyDown={onKeyDown}>
       <ProductButton ref={triggerRef} id={triggerId} type="button" variant="ghost" aria-haspopup="menu" aria-expanded={open}
-        aria-controls={open ? menuId : undefined} endContent={<MoreIcon />} disabled={allDisabled}
+        aria-controls={open ? menuId : undefined} aria-describedby={reason ? reasonId : undefined} title={reason} endContent={<MoreIcon />} disabled={allDisabled}
+        {...(iconOnly ? { "aria-label": label, icon: <MoreIcon /> } : {})}
         onClick={() => {
           if (open) { close(true); return; }
           startAtRef.current = "first";
           setOpen(true);
-        }}>{label}</ProductButton>
+        }}>{iconOnly ? null : label}</ProductButton>
+      {reason ? <span id={reasonId} className="sr-only">{reason}</span> : null}
       {open ? (
-        <div className={styles.menu} id={menuId} role="menu" aria-labelledby={triggerId} ref={menuRef} tabIndex={-1}>
+        <div className={`${styles.menu} ${iconOnly ? styles.menuEnd : ""}`} id={menuId} role="menu" aria-labelledby={triggerId} ref={menuRef} tabIndex={-1}>
           {items.map((item) => (
             <button key={item.key} type="button" role="menuitem" tabIndex={-1} className={styles.menuItem} disabled={item.disabled}
               onClick={() => {

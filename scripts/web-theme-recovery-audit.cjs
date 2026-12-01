@@ -115,13 +115,13 @@ async function main() {
       try {
         await Promise.race([firstCommitted, new Promise((_, reject) => { deadline = setTimeout(() => reject(new Error('the initial save did not commit')), 15000); })]);
       } finally { clearTimeout(deadline); }
-      await page.getByLabel('참가자 티켓').focus();
+      await page.getByRole('radiogroup', { name: '미리보기 대상', exact: true }).getByRole('radio', { name: '첫 방문', exact: true }).focus();
       releaseFirstLoss();
     }
     await page.getByRole('alert').filter({ hasText: /저장 응답을 확인하지 못했습니다/ }).waitFor();
     if (!before) {
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      assert.equal(await page.getByLabel('참가자 티켓').evaluate((element) => element === document.activeElement), true, 'a later error must not steal focus moved by the operator');
+      assert.equal(await page.getByRole('radiogroup', { name: '미리보기 대상', exact: true }).getByRole('radio', { name: '첫 방문', exact: true }).evaluate((element) => element === document.activeElement), true, 'a later error must not steal focus moved by the operator');
     }
     const denied = page.waitForResponse((item) => item.status() === 403 && item.url().includes('/commands'));
     await save.click();

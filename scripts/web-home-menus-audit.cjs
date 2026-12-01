@@ -64,7 +64,7 @@ async function main() {
     assert.equal(await config.getByRole('checkbox', { name: /꺼진 설문/ }).isDisabled(), true);
     const programRows = await config.getByRole('heading', { name: '개별 참여 프로그램', exact: true }).locator('..').locator('ol > li').allTextContents();
     assert.match(programRows[0], /관객 질문/); assert.match(programRows[1], /무대 질문/);
-    await editor.getByLabel('참가자 티켓').selectOption('no');
+    await editor.getByRole('radiogroup', { name: '미리보기 대상', exact: true }).getByRole('radio', { name: '첫 방문', exact: true }).click();
     const preview = editor.getByRole('region', { name: /홈 디자인 미리보기/ });
     assert.equal(await preview.getByRole('button', { name: '공지사항', exact: true }).count(), 0);
     assert.equal(await preview.getByRole('button', { name: /모바일 티켓/ }).count(), 1);

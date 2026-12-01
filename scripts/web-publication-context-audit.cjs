@@ -92,7 +92,7 @@ async function main() {
     assert.equal((await read()).notices.find(item => item.id === current.id).title, '합성 공지');
     await dialog.getByRole('button', { name: '돌아가기', exact: true }).click();
     await openReview('무대 입장 공지');
-    await dialog.getByText(/전광판 내용도 즉시 바뀝니다/).waitFor();
+    await dialog.getByText(/대형 화면 내용도 즉시 바뀝니다/).waitFor();
     assert.equal((await submit('notice')).status(), 200); await dialog.waitFor({ state: 'hidden' });
     const screen = await publicCtx.newPage(); await screen.goto(`${f.baseUrl}/screen/${f.slug}`, { waitUntil: 'networkidle' });
     await screen.getByText('변경된 합성 안내', { exact: true }).waitFor(); await screen.close();

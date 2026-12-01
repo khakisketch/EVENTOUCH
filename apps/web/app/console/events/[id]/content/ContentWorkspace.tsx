@@ -3,7 +3,7 @@
 import ValidatedForm from "../../../../ui/ValidatedForm";
 import ProductButton from "../../../../ui/ProductButton";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import ProductLink from "../../../../ui/ProductLink";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
@@ -21,6 +21,7 @@ import {
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import ListRow from "../../../console-ui/ListRow";
+import { ExternalLinkIcon } from "../../../console-ui/ConsoleIcons";
 import CountTabs from "../../../console-ui/CountTabs";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
 import uiStyles from "../../../console-ui/console-ui.module.css";
@@ -31,7 +32,11 @@ import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { normalizeHomeMenus } from "../../../../../lib/attendee-home-menus";
 import { normalizeVenue } from "../../../../../lib/attendee-screen-status";
-import { AttendeeScreenReview, AttendeeScreenStatus, HUB_REVIEW_EVENT, type HubReviewDetail } from "../AttendeeScreenHub";
+import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, HUB_REVIEW_EVENT, type HeaderMenuItem, type HubReviewDetail } from "../AttendeeScreenHub";
+import { quizRotates } from "../live/live-schedule";
+import { SCREEN_IDLE_PAYLOAD, noticePinned, parseProgramScreen, screenNowLabel, type ProgramScreen } from "../programs/program-display";
+import { changeNoticeScreen, noticeScreenPayload, readScreen, type NoticeScreenMode } from "./notice-screen";
+import type { PreviewAudience, PreviewSource } from "../../../console-ui/PreviewHead";
 import { formatDay } from "../../../../../lib/screen-hub-date";
 import { normalizeHomeImage, normalizeHomeStyle } from "../../../../../lib/attendee-home";
 import dynamic from "next/dynamic";
@@ -128,6 +133,8 @@ type WorkspaceState =
       venue: Venue & { draft: Venue; version: number };
       screenEnabled: boolean;
       display: { type: string; noticeId: string };
+      // The venue screen's output as 현장 모드 and 참여 프로그램 read it, to name what is on air.
+      screen: ProgramScreen;
       design: PreviewDesign;
     };
 
@@ -148,14 +155,14 @@ function publicationDestinations(state: ReadyWorkspace, kind: PublicationKind, i
 }
 
 // The display reference survives unpublishing (saveNotice never clears it)
-// and the board only shows published notices, so a bare "출력 중" would
+// and the board only shows published notices, so a bare "고정 중" would
 // falsely claim output. Name the actual state; no live polling — the
 // bootstrap value is the truth for this screen.
 function noticeDisplayLabel(state: ReadyWorkspace, item: Notice): string {
   if (!(state.display.type === "notice" && state.display.noticeId === item.id)) return "";
-  if (!state.screenEnabled) return "전광판 선택됨 · 기능 꺼짐";
-  if (!item.published) return "전광판 선택됨 · 비공개로 출력되지 않음";
-  return "전광판 출력으로 선택됨";
+  if (!state.screenEnabled) return "대형 화면에 고정됨 · 기능 꺼짐";
+  if (!item.published) return "대형 화면에 고정됨 · 비공개로 출력되지 않음";
+  return "대형 화면에 고정됨";
 }
 
 function samePublicationDestinations(left: PublicationDestinations, right: PublicationDestinations): boolean {
@@ -369,10 +376,10 @@ function ContentStatusPill({ status, size = "md" }: { status: ContentStatus; siz
 
 // One flat ledger row for every content type (shared ListRow): a state tile,
 // the title with a one-line summary, and the state pill on the right. The row
-// itself opens the editor; there are no per-row buttons. A row that is shown
+// itself opens the editor; the only other control is a ⋯ menu beside it (a sibling, never nested). A row that is shown
 // on the attendee phone says so in its tile (green); the amber tile is an
 // edited draft that still waits for a publish review.
-function LedgerRow({ status, title, summary, pinned = false, attachment = false, note = "", highlight = false, onOpen, disabled, disabledReason }: {
+function LedgerRow({ status, title, summary, pinned = false, attachment = false, note = "", highlight = false, onOpen, action, disabled, disabledReason }: {
   status: ContentStatus;
   title: string;
   summary: string;
@@ -381,6 +388,8 @@ function LedgerRow({ status, title, summary, pinned = false, attachment = false,
   note?: string;
   highlight?: boolean;
   onOpen?: () => void;
+  // A separate control beside the row button (a ⋯ menu): a sibling of it, never inside it.
+  action?: ReactNode;
   disabled: boolean;
   disabledReason?: string;
 }) {
@@ -400,6 +409,7 @@ function LedgerRow({ status, title, summary, pinned = false, attachment = false,
           </>
         )}
         onClick={open}
+        action={action}
         chevron={Boolean(open)}
         density="comfortable"
       />
@@ -488,11 +498,15 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   // window.confirm via canCloseNoticeDialog/canCloseProgramDialog.
   const [noticeDeletePendingId, setNoticeDeletePendingId] = useState<string | null>(null);
   const [programDeletePendingId, setProgramDeletePendingId] = useState<string | null>(null);
-  // Direct output of a published notice to the venue screen (UI only): holds
-  // only the target id while the shared ConsoleConfirm asks once. The actual
-  // write reuses postCommand("display.set") with the same idempotency and
-  // busy discipline as every other command here.
-  const [noticeDisplayPendingId, setNoticeDisplayPendingId] = useState<string | null>(null);
+  // Pinning a published notice to the venue screen, or giving the screen back to its default
+  // rotation, is asked once in place (UI only): it holds the row and which of the two. The actual
+  // write reuses postCommand("display.set") with the same idempotency and busy discipline as every
+  // other command here. Publishing never touches the screen; only these two menu items do.
+  const [noticeDisplayPending, setNoticeDisplayPending] = useState<{ id: string; mode: NoticeScreenMode } | null>(null);
+  // Synchronous guard: state flags flip only after a rerender, so a double confirm would otherwise run twice.
+  const displayApplyRef = useRef(false);
+  const [previewSource, setPreviewSource] = useState<PreviewSource>("draft");
+  const [previewAudience, setPreviewAudience] = useState<PreviewAudience>("registered");
 
   // One idempotency id per command+payload fingerprint. Payload literals are
   // rebuilt identically on retry, so the same logical write reuses its id;
@@ -637,13 +651,14 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
         venue,
         screenEnabled: features.includes("screen"),
         display,
+        screen: parseProgramScreen(event, workspace),
         design,
       });
       // An accepted canonical refresh invalidates a pending output intent: a
       // notice edited or unpublished-then-republished underneath would
       // otherwise leave a confirm against changed state. Failed loads keep
       // the pending confirm so the operator can still retry it.
-      setNoticeDisplayPendingId(null);
+      setNoticeDisplayPending(null);
       setVenueDraft((current) => {
         // Preserve an independently dirty venue draft across silent reloads
         // (e.g. a notice publish refreshing state must not wipe typed input).
@@ -917,6 +932,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
 
   function openNoticeEdit(item: Notice) {
     if (pendingContentRef.current || otherContentReceipt) { setFailure({ message: "이전 콘텐츠 저장 결과를 먼저 확인하세요.", field: null }); return; }
+    setNoticeDisplayPending(null);
     const snapshot = {
       id: item.id,
       ...item.draft,
@@ -999,7 +1015,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
 
   function requestNoticeDelete(item: Notice) {
     if (busy !== null || archived) return;
-    setNoticeDisplayPendingId(null);
+    setNoticeDisplayPending(null);
     setNoticeDeletePendingId(item.id);
   }
 
@@ -1023,38 +1039,72 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
     }
   }
 
-  // Direct output from the authoring row: no auto-publish and no auto-output.
-  // The operator picks a published notice here, confirms the external-screen
-  // effect in place, and the same display.set path the operations screen uses
-  // applies it. Silent reload keeps an independently dirty venue draft.
-  // Output and delete confirms stay mutually exclusive: opening one clears
-  // the other, and the render guards below never show both on a row. Either
-  // write still runs under the shared busy + idempotency gates, so a second
-  // apply elsewhere cannot overlap it.
-  function requestNoticeDisplay(item: Notice) {
-    if (busy !== null || archived) return;
+  // Pin / return from a notice row's ⋯ menu. Publishing a notice never changes what the venue screen
+  // shows: a published notice simply joins the screen's default rotation. Only the operator's explicit
+  // choice here pins one (display.set {notice}) or hands the screen back to the rotation
+  // (display.set {idle}), and each is confirmed in place first. Output and delete confirms stay
+  // mutually exclusive, and either write runs under the shared busy + idempotency gates.
+  function requestNoticeDisplay(item: Notice, mode: NoticeScreenMode) {
+    if (busy !== null || archived || pendingContentRef.current || otherContentReceipt) return;
     setNoticeDeletePendingId(null);
-    setNoticeDisplayPendingId(item.id);
+    setNoticeDisplayPending({ id: item.id, mode });
   }
 
-  async function applyNoticeDisplay(item: Notice) {
+  // The row's ⋯ trigger takes focus back when its confirm ends: the confirm unmounts, and the trigger is
+  // disabled until the write's busy flag clears, so it is focused a couple of frames later.
+  function focusNoticeMenu(id: string) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`[data-notice-menu="${CSS.escape(id)}"] button`)?.focus();
+    }));
+  }
+
+  // The screen is read again right before sending (notice-screen.ts): someone else (참여 프로그램, 현장 모드)
+  // may have put a vote, quiz or draw on it since this page was read, and a stale 「기본 안내로」 would take
+  // that down. The read does not touch this screen's state, so the confirm stays open with its busy flag
+  // until the whole step ends. If what is on air is no longer what the operator confirmed, nothing is sent
+  // and the screen's current item is named; if it already is what was asked, that counts as done. The gap
+  // between this read and the write is a server compare (later work).
+  async function applyNoticeDisplay(item: Notice, mode: NoticeScreenMode) {
+    if (state.kind !== "ready" || displayApplyRef.current) return;
+    displayApplyRef.current = true;
+    const seen = state.screen;
     setBusy(`notice-display:${item.id}`);
     setNotice(null);
     setFailure(null);
+    let refocus = false;
     try {
-      await postCommand("display.set", { type: "notice", noticeId: item.id });
-      setNotice("전광판 출력을 바꿨습니다.");
+      const result = await changeNoticeScreen({
+        noticeId: item.id, mode, seen,
+        read: () => readScreen(eventId, consoleFetch),
+        // A declined or lost earlier try may have left a cached command id: the server would replay its
+        // stored answer without changing the screen, so every accepted read starts from a fresh id.
+        forget: () => {
+          for (const payload of [SCREEN_IDLE_PAYLOAD, noticeScreenPayload(item.id, "pin")]) commandIdCache.current.delete(`display.set:${JSON.stringify(payload)}`);
+        },
+        send: async (payload) => { await postCommand("display.set", payload); },
+      });
+      if (activeEventRef.current !== eventId) return;
+      if (result.kind === "unreadable") {
+        setFailure({ message: result.message, field: null });
+        return;
+      }
+      if (result.kind === "declined") setFailure({ message: result.message, field: null });
+      else setNotice(result.kind === "already" ? result.message : mode === "return" ? "대형 화면을 기본 안내로 돌렸습니다." : "공지를 대형 화면에 고정했습니다.");
       await load(true);
-      // Own success clears explicitly (load already invalidates on accept);
-      // a rejected write keeps the confirm open for retry.
-      setNoticeDisplayPendingId(null);
+      setNoticeDisplayPending(null);
+      refocus = true;
     } catch (error) {
+      if (activeEventRef.current !== eventId) return;
+      const message = error instanceof Error ? error.message : "대형 화면을 바꾸지 못했습니다.";
       setFailure({
-        message: error instanceof Error ? error.message : "전광판 출력을 바꾸지 못했습니다.",
+        message: error instanceof CommandFailure && error.field === null && ["연결하지 못했습니다. 다시 시도하세요.", "요청을 처리하지 못했습니다."].includes(message)
+          ? "반영됐을 수 있습니다. 다시 누르면 최신 상태를 먼저 확인합니다." : message,
         field: error instanceof CommandFailure ? error.field : null,
       });
     } finally {
+      displayApplyRef.current = false;
       setBusy(null);
+      if (refocus) focusNoticeMenu(item.id);
     }
   }
 
@@ -1505,9 +1555,9 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
         destinations: [
           { label: "행사 안내 · 공지", detail: showNotice ? hidden || "게시 후 공개됩니다." : "참가자 화면 설정에서 공지 표시가 꺼져 있어 현재 보이지 않습니다.", href: `${eventUrl}#public-notices`, warning: !showNotice },
           { label: "참가자 홈 · 공지", detail: homeHidden ? "참가자 페이지의 공지 메뉴가 숨겨져 있습니다. 게시 후에도 메뉴를 켜야 보입니다." : hidden || "게시 후 같은 내용이 보입니다.", href: `${eventUrl}/home`, warning: homeHidden },
-          { label: "행사장 전광판", detail: selected && state.screenEnabled
-            ? publication.published ? "이 공지가 출력으로 선택되어 있어 게시하면 전광판 내용도 즉시 바뀝니다." : "이 공지가 출력으로 선택되어 있습니다. 게시를 내리면 전광판에서도 공지가 사라집니다."
-            : state.screenEnabled ? "게시 후 ‘전광판 출력’에서 따로 선택하세요." : "전광판 기능이 꺼져 있습니다.",
+          { label: selected && state.screenEnabled ? "대형 화면 · 고정" : "대형 화면 · 기본 안내", detail: selected && state.screenEnabled
+            ? publication.published ? "이 공지가 대형 화면에 고정되어 있어 게시하면 대형 화면 내용도 즉시 바뀝니다." : "이 공지가 대형 화면에 고정되어 있습니다. 게시를 내리면 대형 화면에서도 공지가 사라집니다."
+            : state.screenEnabled ? publication.published ? "게시하면 대형 화면 기본 안내에 자동으로 포함됩니다. 지정해 둔 투표·퀴즈·추첨 화면은 바뀌지 않습니다." : "게시를 내리면 대형 화면 기본 안내에서 빠집니다." : "대형 화면 기능이 꺼져 있습니다.",
             ...(state.screenEnabled ? { href: `/screen/${encodeURIComponent(state.slug)}` } : {}), warning: selected && state.screenEnabled },
         ],
       };
@@ -1611,27 +1661,30 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
 
   // Phone content: what attendees see now (published items) plus the one
   // item being edited, drawn from its live draft and outlined.
+  // 게시본 draws only what attendees see (the published values, no draft outline); 편집 중 adds the
+  // item being edited from its live draft.
+  const showDraft = previewSource === "draft";
   const editingNotice = noticeDialogOpen && noticeDraft.id ? state.notices.find((item) => item.id === noticeDraft.id) : undefined;
   const editingProgram = programDialogOpen && programDraft.id ? state.program.find((item) => item.id === programDraft.id) : undefined;
   const previewNotices: PreviewNotice[] = [
     ...state.notices.flatMap((item): PreviewNotice[] => {
-      if (noticeDialogOpen && noticeDraft.id === item.id) {
+      if (showDraft && noticeDialogOpen && noticeDraft.id === item.id) {
         return [{ id: item.id, title: noticeDraft.title, body: noticeDraft.body, pinned: noticeDraft.pinned, editing: true, unpublished: !item.published }];
       }
       return item.published ? [{ id: item.id, title: item.title, body: item.body, pinned: item.pinned, editing: false, unpublished: false }] : [];
     }),
-    ...(noticeDialogOpen && !noticeDraft.id ? [{ id: "", title: noticeDraft.title, body: noticeDraft.body, pinned: noticeDraft.pinned, editing: true, unpublished: true }] : []),
+    ...(showDraft && noticeDialogOpen && !noticeDraft.id ? [{ id: "", title: noticeDraft.title, body: noticeDraft.body, pinned: noticeDraft.pinned, editing: true, unpublished: true }] : []),
   ].sort((left, right) => Number(right.pinned) - Number(left.pinned));
   const previewPrograms: PreviewProgram[] = [
     ...state.program.flatMap((item): PreviewProgram[] => {
-      if (programDialogOpen && programDraft.id === item.id) {
+      if (showDraft && programDialogOpen && programDraft.id === item.id) {
         return [{ id: item.id, title: programDraft.title, date: programDraft.date, start: programDraft.start, end: programDraft.end, place: programDraft.place, description: programDraft.description, editing: true, unpublished: !item.published }];
       }
       return item.published ? [{ id: item.id, title: item.title, date: item.date, start: item.start, end: item.end, place: item.place, description: item.description, editing: false, unpublished: false }] : [];
     }),
-    ...(programDialogOpen && !programDraft.id ? [{ id: "", title: programDraft.title, date: programDraft.date, start: programDraft.start, end: programDraft.end, place: programDraft.place, description: programDraft.description, editing: true, unpublished: true }] : []),
+    ...(showDraft && programDialogOpen && !programDraft.id ? [{ id: "", title: programDraft.title, date: programDraft.date, start: programDraft.start, end: programDraft.end, place: programDraft.place, description: programDraft.description, editing: true, unpublished: true }] : []),
   ];
-  const venueEditing = venueDraft !== null && (venueDirty || Boolean(venueFile));
+  const venueEditing = showDraft && venueDraft !== null && (venueDirty || Boolean(venueFile));
   const venueShown = venueEditing && venueDraft ? venueDraft : state.venue;
   const previewVenue: PreviewVenue = {
     name: venueShown.name, address: venueShown.address, directions: venueShown.directions, contact: venueShown.contact, description: venueShown.description,
@@ -1644,6 +1697,10 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
       eventDate={state.eventMeta.date ?? ""}
       screen={previewScreen}
       onScreen={setPreviewScreen}
+      source={previewSource}
+      onSource={setPreviewSource}
+      audience={previewAudience}
+      onAudience={setPreviewAudience}
       design={state.design}
       notices={previewNotices}
       programs={previewPrograms}
@@ -1669,6 +1726,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
       if (next === "program" && programDialogOpen) closeProgramEditor();
       return;
     }
+    setNoticeDisplayPending(null);
     setTab(next);
     setPreviewScreen(next);
     // A success banner ("게시했습니다") belongs to the tab it was raised in.
@@ -1693,6 +1751,42 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   const noticeDirty = noticeDialogDirty;
   const programDirty = programDialogDirty;
   const displayNote = editingNotice ? noticeDisplayLabel(state, editingNotice) : "";
+
+  // One line above the notice list: published notices are part of the venue screen's default
+  // rotation on their own (nothing to pick). A vote, quiz or draw the operator designated, or a notice
+  // pinned from a row menu, wins over that rotation, so the line says so while one is on air.
+  const pinnedNotice = state.screenEnabled && state.screen.display.type === "notice" ? state.notices.find((item) => item.published && noticePinned(state.screen, item.id)) : undefined;
+  const designated = state.screenEnabled && state.screen.display.type !== "idle" && state.screen.display.type !== "notice" && !quizRotates(state.screen.display, state.screen.options);
+  const screenStrip = (
+    <div className={styles.screenStrip} data-screen-strip="notices">
+      <p className={styles.screenStripText}>
+        {state.screenEnabled
+          ? "게시한 안내는 대형 화면 기본 안내에 자동으로 포함됩니다."
+          : "대형 화면 기능이 꺼져 있습니다. 켜면 게시한 안내가 기본 안내에 자동으로 포함됩니다."}
+        {designated ? <span className={styles.screenStripNote}>지금은 “{screenNowLabel(state.screen)}”이(가) 지정되어 있어 기본 안내 순환은 쉬고 있습니다.</span> : null}
+        {pinnedNotice ? <span className={styles.screenStripNote}>“{pinnedNotice.title}” 공지가 고정되어 있어 기본 안내 순환은 쉬고 있습니다. 목록의 ⋯ 메뉴에서 풀 수 있습니다.</span> : null}
+      </p>
+      {state.screenEnabled && state.slug ? (
+        <ProductLink variant="ghost" href={`/screen/${encodeURIComponent(state.slug)}`} target="eventouch-screen" aria-label="대형 화면 열기 (새 탭)">
+          대형 화면<ExternalLinkIcon />
+        </ProductLink>
+      ) : null}
+    </div>
+  );
+  const pendingNotice = noticeDisplayPending ? state.notices.find((item) => item.id === noticeDisplayPending.id) : undefined;
+  const noticeDisplayConfirm = pendingNotice && noticeDisplayPending && canOutputNotice && pendingNotice.published ? (
+    <ConsoleConfirm
+      summary={noticeDisplayPending.mode === "return"
+        ? `지금 대형 화면에는 “${screenNowLabel(state.screen)}”이(가) 나가고 있습니다. 고정을 풀고 기본 안내(자동 순환)로 돌아갈까요?`
+        : state.screen.display.type === "idle"
+          ? `게시본 “${pendingNotice.title}” 공지를 대형 화면에 고정할까요? 풀 때까지 이 공지만 나가고 기본 안내 순환은 멈춥니다.`
+          : `지금 대형 화면에는 “${screenNowLabel(state.screen)}”이(가) 나가고 있습니다. 게시본 “${pendingNotice.title}” 공지로 바꿔 고정할까요? 풀 때까지 이 공지만 나갑니다.`}
+      confirmLabel={noticeDisplayPending.mode === "return" ? "기본 안내로 돌아가기" : "대형 화면에 고정"}
+      busy={busy !== null}
+      onConfirm={() => void applyNoticeDisplay(pendingNotice, noticeDisplayPending.mode)}
+      onCancel={() => { setNoticeDisplayPending(null); focusNoticeMenu(pendingNotice.id); }}
+    />
+  ) : null;
 
   return (
     <ConsolePage
@@ -1819,26 +1913,12 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                                 title={archived ? archivedReason : noticeDirty ? "초안을 먼저 저장하세요" : undefined}
                                 onClick={() => openPublication("notice", editingNotice.id, editingNotice.version, true)}>게시 검토</ProductButton>
                               {editingNotice.published ? <ProductButton type="button" variant="ghost" disabled={gated || noticeDirty || noticeDialogBusy} onClick={() => openPublication("notice", editingNotice.id, editingNotice.version, false)}>게시 내리기</ProductButton> : null}
-                              {canOutputNotice && editingNotice.published ? (
-                                <ProductButton type="button" variant="ghost" disabled={gated || noticeDirty || noticeDialogBusy} title={archived ? archivedReason : undefined} onClick={() => requestNoticeDisplay(editingNotice)}>
-                                  {busy === `notice-display:${editingNotice.id}` ? "처리 중…" : "전광판 출력"}
-                                </ProductButton>
-                              ) : null}
                               <ProductButton type="button" className={styles.dangerGhost} variant="destructive" disabled={gated || noticeDialogBusy} title={archived ? archivedReason : undefined} onClick={() => requestNoticeDelete(editingNotice)}>삭제</ProductButton>
                             </>
                           ) : null}
                         </ConsoleFormActions>
                         <DisabledReasons idPrefix="content-notice" save={blockedReason} publish={editingNotice ? blockedReason ?? (noticeDirty ? unsavedReason : null) : null} />
-                        {editingNotice && noticeDisplayPendingId === editingNotice.id && canOutputNotice && editingNotice.published && noticeDeletePendingId !== editingNotice.id ? (
-                          <ConsoleConfirm
-                            summary={`“${editingNotice.title}” 공지를 행사장 전광판에 출력할까요? 참가자 화면과 같은 내용이 외부 화면에 나옵니다.`}
-                            confirmLabel="전광판 출력"
-                            busy={busy !== null}
-                            onConfirm={() => void applyNoticeDisplay(editingNotice)}
-                            onCancel={() => setNoticeDisplayPendingId(null)}
-                          />
-                        ) : null}
-                        {editingNotice && noticeDeletePendingId === editingNotice.id && noticeDisplayPendingId !== editingNotice.id ? (
+                        {editingNotice && noticeDeletePendingId === editingNotice.id ? (
                           <ConsoleConfirm
                             summary={`“${editingNotice.title}” 공지를 삭제할까요? ${editingNotice.published ? "참가자 화면에서 바로 사라지고 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}`}
                             confirmLabel="삭제하기"
@@ -1850,11 +1930,20 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                         ) : null}
                       </ValidatedForm>
                     </div>
-                  ) : state.notices.length ? (
+                  ) : (
                     <>
+                    {screenStrip}
+                    {noticeDisplayConfirm}
+                    {state.notices.length ? (
                     <ul className={styles.ledger}>
                       {state.notices.map((item) => {
                         const edited = item.published && hasChanges(noticeChanges(item));
+                        const pinnedHere = canOutputNotice && item.published && noticePinned(state.screen, item.id);
+                        const menu: HeaderMenuItem[] = canOutputNotice && item.published
+                          ? [pinnedHere
+                            ? { key: "return", label: "기본 안내로 돌아가기", disabled: gated, onSelect: () => requestNoticeDisplay(item, "return") }
+                            : { key: "pin", label: "대형 화면에 고정", disabled: gated, onSelect: () => requestNoticeDisplay(item, "pin") }]
+                          : [];
                         return (
                           <LedgerRow
                             key={item.id}
@@ -1865,20 +1954,22 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                             pinned={item.pinned}
                             note={noticeDisplayLabel(state, item)}
                             onOpen={canWritePage ? () => openNoticeEdit(item) : undefined}
+                            action={menu.length ? <span data-notice-menu={item.id}><AttendeeScreenMenu iconOnly label={`${item.draft.title || "제목 없음"} 대형 화면 메뉴`} items={menu} disabledReason={blockedReason ?? undefined} /></span> : undefined}
                             disabled={gated}
                             disabledReason={archived ? archivedReason : undefined}
                           />
                         );
                       })}
                     </ul>
-                    </>
-                  ) : (
+                    ) : (
                     <ConsoleEmptyState title="등록된 공지가 없습니다."
                       description={canWritePage ? "첫 공지를 작성하세요." : undefined}
                       action={canWritePage ? (
                         <ProductButton type="button" variant="ghost" disabled={archived || Boolean(pendingContent) || otherContentReceipt} title={archived ? archivedReason : undefined} onClick={openNoticeCreate}>공지 작성</ProductButton>
                       ) : undefined}
                     />
+                    )}
+                    </>
                   )
                 ) : null}
                 {activeTab === "program" ? (
