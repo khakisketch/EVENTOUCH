@@ -5,6 +5,8 @@
 // drawer is the switch control, so event pages no longer carry a "다른 행사" button
 // beside the title. The card is the trigger; the panel lists events grouped by
 // stage, marks the current one, and opens the same menu page of the chosen event.
+// Each event is a card; one with approvals waiting says how many (rail C1,
+// 2026-12-01: this list replaced the rail's separate triage list).
 // The directory loads once, on first open (never from an effect keyed to load
 // state), and a search field appears only when there are more than six events.
 
@@ -67,11 +69,13 @@ type Props = {
   pageId: ConsolePageId;
   /** "rail": a popover beside the desktop rail. "drawer": opens inline inside the phone menu. */
   variant: "rail" | "drawer";
+  /** Approvals waiting per event, already limited by the shell to what this account may see. */
+  pending?: Readonly<Record<string, number>>;
   /** The current-event card; it is the control itself. */
   children: ReactNode;
 };
 
-export default function EventSwitcher({ eventId, pageId, variant, children }: Props) {
+export default function EventSwitcher({ eventId, pageId, variant, pending, children }: Props) {
   const [open, setOpen] = useState(false);
   const [load, setLoad] = useState<LoadState>({ kind: "idle" });
   const [query, setQuery] = useState("");
@@ -182,6 +186,7 @@ export default function EventSwitcher({ eventId, pageId, variant, children }: Pr
                       {group.events.map((event) => {
                         const current = event.id === eventId;
                         const href = consolePageHref(pageId, event.id) ?? consolePageHref("overview", event.id) ?? "/console";
+                        const waiting = group.key === "end" ? 0 : pending?.[event.id] ?? 0;
                         return (
                           <li key={event.id}>
                             <Link className={styles.item} href={href} aria-current={current ? "true" : undefined} onClick={close}>
@@ -189,8 +194,9 @@ export default function EventSwitcher({ eventId, pageId, variant, children }: Pr
                                 <span className={styles.itemName}>{event.name}</span>
                                 <span className={styles.itemMeta}>{event.date ? event.date.replace(/-/g, ".") : "일정 미정"}</span>
                               </span>
-                              <span className={styles.pill} data-tone={group.key}>{eventStageLabel(event.stage)}</span>
-                              {current ? <span className={styles.check} role="img" aria-label="현재 행사" /> : null}
+                              {waiting > 0 ? <span className={styles.waiting}>승인 대기 {waiting}</span> : null}
+                              <span className={styles.pill}>{eventStageLabel(event.stage)}</span>
+                              {current ? <span className="sr-only">현재 행사</span> : null}
                             </Link>
                           </li>
                         );

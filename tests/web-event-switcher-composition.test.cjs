@@ -25,8 +25,8 @@ test("the event name row has no switcher; the rail card and the drawer card are 
   assert.doesNotMatch(page, /EventSwitcher/);
   assert.match(page, /page\.scope === "event" && eventId\?\.trim\(\)/);
   assert.match(shell, /import EventSwitcher from "\.\/console-ui\/EventSwitcher";/);
-  assert.match(shell, /<EventSwitcher eventId=\{eventId\} pageId=\{currentPageId \?\? "overview"\} variant="rail">/);
-  assert.match(shell, /<EventSwitcher eventId=\{eventId\} pageId=\{currentPageId \?\? "overview"\} variant="drawer">/);
+  assert.match(shell, /<EventSwitcher eventId=\{eventId\} pageId=\{currentPageId \?\? "overview"\} variant="rail" pending=\{switcherPending\}>\s*\{renderEventCard\(\)\}/);
+  assert.match(shell, /<EventSwitcher eventId=\{eventId\} pageId=\{currentPageId \?\? "overview"\} variant="drawer" pending=\{switcherPending\}>\s*\{renderEventCard\(\)\}/);
 });
 
 test("the switcher loads the directory only when opened, never from an effect keyed to load state", () => {
@@ -50,6 +50,19 @@ test("the panel groups events by stage, searches only past six events, and opens
   assert.match(switcher, /\["live", "진행 중"\], \["wait", "준비 중"\], \["end", "종료"\]/);
   assert.match(switcherCss, /\.panel\[data-variant="rail"\] \{[^}]*position: fixed;/);
   assert.match(switcherCss, /\.panel\[data-variant="drawer"\] \{[^}]*position: static;/);
+});
+
+// Rail C1 (2026-12-01): the list replaced the rail's triage list, so it carries the waiting counts.
+test("each event is a card and one with approvals waiting says how many, except ended and archived ones", () => {
+  assert.match(switcher, /const waiting = group\.key === "end" \? 0 : pending\?\.\[event\.id\] \?\? 0;/);
+  assert.match(switcher, /\{waiting > 0 \? <span className=\{styles\.waiting\}>승인 대기 \{waiting\}<\/span> : null\}/);
+  assert.match(switcher, /\{current \? <span className="sr-only">현재 행사<\/span> : null\}/);
+  assert.match(switcherCss, /\.item \{[^}]*border: 1px solid var\(--line\);\s*border-radius: var\(--r-event-card\);/);
+  assert.match(switcherCss, /\.item\[aria-current="true"\] \{\s*border-color: var\(--brand\);\s*background: var\(--brand-tint\);/);
+  assert.match(switcherCss, /\.panel\[data-variant="rail"\] \{[^}]*width: min\(340px, calc\(100vw - 32px\)\);/);
+  assert.match(switcher, />전체 행사 목록<\/Link>/);
+  assert.match(switcherCss, /\.panel\[data-variant="rail"\] \.groups \{\s*max-height: 480px;/);
+  assert.match(switcherCss, /\.panel\[data-variant="drawer"\] \.groups \{\s*max-height: none;/, 'no second scroll box inside the phone menu');
 });
 
 test("new event dialog shows a summary column only on wide screens and keeps the form first", () => {

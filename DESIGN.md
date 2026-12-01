@@ -428,7 +428,7 @@ Reopened 2026-12-01 (owner: 메뉴 재편 1단계, 시안 event-structure-202612
 
 ## 모바일 사용성 개선 (2026-11-21)
 
-Reopened 2026-11-21 (owner: 모바일 실화면 점검 뒤 시안 선택). Only control placement and navigation aids change; columns, previews, editing, save and publish stay as confirmed. Phones (≤768px) on 참가자 명단: search, 필터 and a ⋯ menu (엑셀·CSV 내보내기 + 명단 가져오기) share one row, 참가자 추가 docks at the bottom of the screen, and the first person starts about 100px higher (`data-console-toolbar` markers on `ConsoleToolbar` let the workbench flatten its slots). 참가자 페이지 레이아웃 선택 (≤640px): one swipeable row of 150px previews with the next card peeking. 모바일 메뉴 서랍: the drawer fits the screen height, drops the 현재 행사 label, and shows a "메뉴 더 보기" cue with a fade while it still scrolls. Navigation links in page-header actions and 양식 CSV 받기 / 참가자 목록으로 on 명단 가져오기 read as bordered 44px buttons (still the ghost role, so the secondary-button ceiling is unchanged).
+Reopened 2026-11-21 (owner: 모바일 실화면 점검 뒤 시안 선택). Only control placement and navigation aids change; columns, previews, editing, save and publish stay as confirmed. Phones (≤768px) on 참가자 명단: search, 필터 and a ⋯ menu (엑셀·CSV 내보내기 + 명단 가져오기) share one row, 참가자 추가 docks at the bottom of the screen, and the first person starts about 100px higher (`data-console-toolbar` markers on `ConsoleToolbar` let the workbench flatten its slots). 참가자 페이지 레이아웃 선택 (≤640px): one swipeable row of 150px previews with the next card peeking. 모바일 메뉴 서랍: the drawer fits the screen height, drops the 현재 행사 label, and shows a "메뉴 더 보기" cue with a fade while it still scrolls (its order and pinned rows: 콘솔 사이드 레일 확정 구성, 2026-12-01). Navigation links in page-header actions and 양식 CSV 받기 / 참가자 목록으로 on 명단 가져오기 read as bordered 44px buttons (still the ghost role, so the secondary-button ceiling is unchanged).
 
 행사 설정 (2026-11-21, 시안 A + ① + ②): on phones the section list is four status tiles (current value, a status dot, a note such as "확인할 안내 1건"); once they scroll away a chip bar sticks under the top bar, marks the section being read and ends with 맨 위로. 운영 기능 shows its on/off counts, a count per group and "저장 안 된 변경 N개", two tiles per row with "on" as a tinted tile and a dark switch. Switches, the two sticky save rows and what each section saves are unchanged; each save row names its section.
 
@@ -849,7 +849,20 @@ Reopened 2026-11-20 (owner chose proposal C1 in `design-review/create-event-impr
 
 Reopened 2026-11-20 (owner chose proposal A in `design-review/event-switcher-options.html`): the event name row of event pages has a "다른 행사" control (`apps/web/app/console/console-ui/EventSwitcher.tsx`). It loads the directory only when opened, lists events with stage and date, marks the current one, and links to the same menu page of the chosen event. Phones show it as a bottom sheet. The overview body and its locked composition are not changed.
 
-Reopened 2026-11-21 (owner: 행사를 메뉴에서 바꾸게, 모바일 시안 보드 9): the "다른 행사" button left the event name row, so event pages show only the plain `행사 / {행사명}` path. 행사 바꾸기 is the current-event card itself: the desktop rail card (⌄) opens a panel beside the rail, the phone drawer's 현재 행사 card unfolds the same list inline (`EventSwitcher variant="rail" | "drawer"`). The panel groups events as 진행 중 / 준비 중 / 종료 with a stage pill and a check on the current one, shows a search field only above six events, links to the same menu page of the chosen event, and ends with 전체 행사 목록. The rail panel is portaled to the page body so the rail cannot clip it. 새 행사 stays on the event list.
+Reopened 2026-11-21 (owner: 행사를 메뉴에서 바꾸게, 모바일 시안 보드 9): the "다른 행사" button left the event name row, so event pages show only the plain `행사 / {행사명}` path. 행사 바꾸기 is the current-event card itself: the desktop rail card (⌄) opens a panel beside the rail, the phone drawer's 현재 행사 card unfolds the same list inline (`EventSwitcher variant="rail" | "drawer"`). The panel groups events as 진행 중 / 준비 중 / 종료, shows each as a card with its stage pill (the current one tinted and outlined), shows a search field only above six events, links to the same menu page of the chosen event, and ends with 전체 행사 목록. The rail panel is portaled to the page body so the rail cannot clip it. 새 행사 stays on the event list. The card's contents and the waiting counts are in 콘솔 사이드 레일 below.
+
+## 콘솔 사이드 레일 확정 구성 (2026-12-01)
+
+Reopened 2026-12-01 (owner: 시안 C1 선택, 콘솔 레일; `design-review/console-rail-card-20261201.html`의 C1, 접기 버튼 위치 ① 경계 손잡이, 행사 바꾸기 목록, 폰 메뉴 C1). 이전의 레일 행 간격, "손봐야 할 행사" 선별 목록, 로고 줄의 접기 버튼은 이 항목이 대체한다. Change it only on a new owner decision. `tests/web-console-rail-c1.test.cjs`, `tests/web-console-rail-collapse.test.cjs`, `scripts/web-event-switcher-audit.cjs` guard it.
+
+- 순서: 로고 줄 → 행사 → 행사 카드 → 운영·행사 준비·당일·결과 메뉴 → 고객사 | 팀·권한(아래 고정) → 계정. 행사 카드와 메뉴만 스크롤한다.
+- 폭 240px(접으면 64px). 로고 25px(800, 자간 -0.04em)는 메뉴 아이콘과 같은 x(24px)에서 시작한다. 로고 줄은 창 높이 900 이상 56px, 그보다 낮으면 50px.
+- 메뉴 행은 아이콘 + 이름이고, 선택 행은 옅은 채움과 주황 아이콘이다(왼쪽 막대 없음). 정밀 포인터(`pointer: fine`)에서 행 높이는 창 높이 900 이상 43px, 790~899 37px, 790 미만 32px, 터치(`pointer: coarse`)는 44px. 모든 기능을 켠 소유자의 행사 화면은 1440x900·1440x800에 내부 스크롤이 없고, 1366x700은 카드·메뉴 안에서 스크롤하며 페이드 단서와 현재 항목 노출을 유지한다.
+- 행사 카드(반경 14px, `--r-event-card`): 단계(점 + 이름), 행사명, 날짜·장소, 펼침 화살표. 누르면 행사 바꾸기. 다른 행사의 승인 대기 합계가 1 이상이면 숫자 배지("다른 행사 승인 대기 N건"). 행사 바꾸기 목록의 행사 카드는 승인 대기가 있으면 "승인 대기 N"을 보인다. 종료·보관 행사는 두 곳 모두에서 빼고, 두 배지는 메뉴 배지와 같은 표시 조건(조직 소유자·구성원)을 따른다.
+- 메뉴 찾기: 로고 줄 오른쪽 돋보기(행사 화면의 펼친 레일)가 카드 아래에 입력칸을 연다. Escape는 검색어를 지우고 닫으며 돋보기로 돌아간다.
+- 접기: 레일 오른쪽 경계에 걸친 28px 원 손잡이(눌리는 영역 44px)가 로고 줄 세로 중앙에 있고, 접어도 같은 자리에서 화살표만 반대다. 모달이 열린 동안은 숨는다. 접은 레일은 아이콘만, 로고는 주황 E, 고객사·팀·권한은 세로, 돋보기는 없다.
+- 고객사 | 팀·권한은 좌우 두 칸이다. 권한이 하나면 한 칸이 전체 폭, 둘 다 없으면 줄이 없다. 행사 밖 화면도 같은 자리다.
+- 폰 서랍: 행사 → 현재 행사 카드 → 메뉴 찾기(항상 보이는 입력칸) → 아이콘 + 이름 메뉴(46px) → 아래 고정 고객사 | 팀·권한. "메뉴 더 보기" 단서는 가운데 스크롤 영역 안에만 뜬다.
 
 ## 디자인 시스템 기초 (2026-11-20)
 
@@ -876,8 +889,6 @@ Reopened 2026-11-21 (owner: 행사를 메뉴에서 바꾸게, 모바일 시안 �
   - `CountTabs`: `mode="tablist"`(`role="tablist"`/`tab`, `aria-selected`, 로빙 tabindex, ←→(순환)·Home·End, `idPrefix`·`controls`로 탭 id와 `aria-controls`, `count` 없는 탭은 배지 없음), `fit="wrap|fill"`(768px 이하에서 줄바꿈 또는 균등 분할, 기본은 상자 안 스크롤), `toggle`(선택한 탭과 **함께** 좁히는 `aria-pressed` 알약 하나, 행사 목록의 "승인 대기만"이 쓸 수 있다. 필터 모드 전용).
   - `StatCard`: `size="hero"`(`--text-stage`, 화면에 하나). `ConsoleAvatar`: `src`(로고 이미지, 흰 헤어라인 타일·`contain`). `ConsoleFormActions`: `sticky`(긴 폼 아래에 붙는 저장 줄, 위쪽 헤어라인·흰 면).
   - 쓰지 않은 것: `ConsoleSectionNav`의 세로 목차 모드는 만들지 않았다(설정의 `SettingsToc`가 지역 구현으로 남음). 행사 목록의 승인 대기 토글과 참여 이벤트·고객사·팀 행은 배치가 확정안과 테스트에 묶여 있어 부품 API만 준비하고 화면은 옮기지 않았다.
-
-Console rail rhythm (2026-12-01, owner: 메뉴가 화면에 다 안 들어온다): 데스크톱 콘솔 레일은 정밀 포인터(`pointer: fine`)에서 행 36px(창 높이 790px 미만이면 32px)로 줄여 전체 행사 메뉴가 1440x800에 내부 스크롤 없이 들어간다(1366x700은 아래 참고). 간격은 그룹 제목 위에 두어 제목이 아래 항목과 묶여 읽힌다. 2026-12-01 추첨·투표가 당일 그룹에 들어온 뒤로 1440x800은 그대로 들어가고, 1366x700은 약 25px를 레일 안 스크롤로 넘긴다. 주 포인터가 터치인 환경(`pointer: coarse`)과 모바일 메뉴는 44px 타깃을 유지하고, 아주 낮은 창에서는 기존 페이드와 내부 스크롤이 대비책으로 남는다.
 
 Console page frame (2026-12-01, owner: 화면을 전체적으로 안 쓴다 / 불필요한 머리): (1) The content cap is 1680px (was 1360px) and a wider window centers the page instead of leaving a one-sided gap. (2) A page that is a rail item and keeps its registry title is "rail-named": on wide screens its title row and event-date line are hidden (the h1 stays for assistive tech), leaving only state badges and actions as one slim row; a header with neither disappears. Pages with a title chip (참가자 화면 hub), nested pages with their own title and rail-hidden pages (분석, 공지·안내, 참여 이벤트) keep a visible title. Phones (768px and below) keep the full header, with the plain event name leading the meta line, because the rail is collapsed there.
 

@@ -1201,7 +1201,8 @@ a.pill:hover {
 .console-shell {
   display: grid;
   min-height: 100svh;
-  grid-template-columns: 224px minmax(0, 1fr);
+  --rail-width: 240px;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
   background: var(--workspace-ground);
   font-size: var(--body-work);
   --web-content-max: var(--workspace-max);
@@ -1276,6 +1277,17 @@ a.pill:hover {
   display: none;
 }
 
+.console-brand-row {
+  display: flex;
+  min-width: 0;
+  justify-content: center;
+}
+
+.console-brand-row > .console-brand {
+  flex: 1;
+  min-width: 0;
+}
+
 .console-nav-item {
   scroll-margin-block: var(--s6);
   position: relative;
@@ -1317,26 +1329,12 @@ a.pill:hover {
   font-weight: 650;
 }
 
-/* A separate straight bar: an inset shadow bends around the rounded corners. */
-.console-nav-item.active::before {
-  position: absolute;
-  top: var(--s2);
-  bottom: var(--s2);
-  left: 0;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--brand);
-  content: "";
-}
-
-.console-sidebar .side-nav {
-  scrollbar-color: var(--side-scroll) transparent;
+.console-sidebar .console-rail-scroll {
   /* The current page scrolls clear of the edge shadows (audit S4, 2026-11-24). */
   scroll-padding-block: var(--s6);
-  padding-block-end: var(--s4);
-  /* Overlay scrollbars hide on macOS, so short windows looked like they had
-     fewer menus. Edge shadows show only while more items sit past that edge. */
-  /* Each cover is solid and exactly as tall as its 16px shadow: a menu that
+  /* The scrollbar stays hidden, so short windows looked like they had fewer
+     menus. Edge shadows show only while more items sit past that edge.
+     Each cover is solid and exactly as tall as its 16px shadow: a menu that
      does not scroll shows no smudge, and a few pixels of overflow still show a cue. */
   background:
     linear-gradient(var(--nav), var(--nav)) top / 100% 16px no-repeat local,
@@ -1346,11 +1344,6 @@ a.pill:hover {
 }
 
 /* Hairlines on the ink rail use the stage line, not the paper line. */
-.console-sidebar .nav-event-branch,
-.console-sidebar .nav-event-card {
-  border-color: var(--stage-line);
-}
-
 .console-sidebar .console-hub-subnav {
   border-left-color: var(--stage-line);
 }
@@ -1374,40 +1367,14 @@ a.pill:hover {
 .nav-event-branch {
   display: grid;
   min-width: 0;
-  gap: var(--s2);
-  margin: var(--s3) 0 0;
-  border-left: 0;
-  padding: var(--s3) 0 0;
-  border-top: 1px solid var(--line);
 }
 
-.nav-current-event {
-  display: grid;
-  min-width: 0;
-  gap: var(--s1);
-  padding: var(--s2) var(--s3) 0;
-}
-
-.nav-current-event strong {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--nav-text);
-  font-size: var(--small);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-/* Current event as a card: the box says "this is the event", not a menu.
-   First line carries the name with its stage; the second line carries the
-   facts. Same sidebar voice, no new hue. */
 /* Rail placeholder while the shell data loads (2026-11-23). Neutral blocks in
    the rail's own text colour at low opacity, so it works on the dark rail. */
 .nav-event-skeleton {
   display: grid;
   gap: var(--s3);
-  padding: var(--s2) var(--s3) var(--s4);
+  padding-bottom: var(--s4);
 }
 
 .nav-skeleton-block {
@@ -1418,24 +1385,15 @@ a.pill:hover {
   animation: nav-skeleton-pulse 1.6s ease-in-out infinite;
 }
 
-.nav-skeleton-title {
-  width: 70%;
-  height: var(--s4);
-}
-
-.nav-skeleton-meta {
-  width: 50%;
-  height: var(--s3);
-}
-
-.nav-skeleton-search {
-  height: var(--control-min-size);
-  border-radius: var(--radius-medium);
+.nav-skeleton-card {
+  height: 77px;
+  border-radius: var(--r-event-card);
 }
 
 .nav-skeleton-row {
   height: var(--s5);
   width: 80%;
+  margin-inline: var(--s3);
 }
 
 @keyframes nav-skeleton-pulse {
@@ -1444,38 +1402,76 @@ a.pill:hover {
   }
 }
 
+/* Current event as a card (rail C1, 2026-12-01): stage, name, date and venue,
+   with the approvals waiting in the other events at the right. The card box and
+   its chevron belong to the switch button (event-switcher.module.css). */
 .nav-event-card {
-  display: grid;
-  gap: var(--s1);
-  margin: 0 0 var(--s2);
-  padding: var(--s2) var(--s3) var(--s4);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--rail-space-hair);
 }
 
-.nav-event-head {
+.console-event-card {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: var(--s2);
 }
 
-.nav-event-head strong {
+.console-event-text {
+  display: grid;
   flex: 1;
   min-width: 0;
+}
+
+.console-event-stage {
+  display: flex;
+  align-items: center;
+  gap: var(--rail-space-snug);
+  color: var(--nav-muted);
+  font-size: var(--label);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.console-event-stage[data-tone="live"] { color: var(--on-dark-ok); }
+.console-event-stage[data-tone="planned"] { color: var(--on-dark-wait); }
+
+.console-event-name,
+.nav-event-meta {
+  display: block;
   overflow: hidden;
-  color: var(--nav-text);
-  font-size: var(--small);
+  line-height: 1.35;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.console-event-name {
+  color: var(--nav-text);
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.nav-event-meta {
+  color: var(--nav-muted);
+  font-size: var(--label);
+  font-weight: 400;
+}
+
+.console-event-count {
+  flex: none;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  background: var(--brand);
+  color: var(--side);
+  font-size: var(--label);
+  font-weight: 700;
+  line-height: 1.45;
   white-space: nowrap;
 }
 
 .nav-stage-dot {
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--nav-muted);
 }
@@ -1483,29 +1479,6 @@ a.pill:hover {
 .nav-stage-dot.nav-stage-live { background: var(--success-line); }
 .nav-stage-dot.nav-stage-planned { background: var(--warning-line); }
 .nav-stage-dot.nav-stage-ended { background: var(--nav-muted); }
-
-/* 행사 바꾸기 trigger holds the card's two lines; they stack inside the button. */
-.nav-event-card button > span > .nav-event-head,
-.nav-event-card button > span > .nav-event-meta {
-  display: flex;
-}
-
-.nav-event-card button > span > .nav-event-meta {
-  display: block;
-  margin-top: var(--s1);
-}
-
-.console-menu-event button > span > .console-menu-event-name,
-.console-menu-event button > span > .console-menu-event-meta {
-  display: block;
-}
-
-
-.nav-event-meta {
-  color: var(--nav-muted);
-  font-size: var(--label);
-  overflow-wrap: anywhere;
-}
 
 /* Event hubs: five operator questions instead of twelve equal rows. The hub
    the operator is inside opens its subpages; the other four stay one row, so
@@ -1526,15 +1499,6 @@ a.pill:hover {
   border-left: 1px solid var(--line);
 }
 
-/* Triage list: quick-switch rows with the same signals as the home cards.
-   Pending badges first; zero-pending rows stay quiet. */
-.nav-triage {
-  display: grid;
-  min-width: 0;
-  gap: var(--s1);
-  margin-bottom: var(--s1);
-}
-
 .nav-section-label {
   margin: var(--s2) 0 0;
   padding-inline: var(--s3);
@@ -1542,50 +1506,6 @@ a.pill:hover {
   font-size: var(--small);
   font-weight: 800;
   letter-spacing: 0.04em;
-}
-
-.nav-event-pick {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s2) var(--s3);
-  border-radius: var(--radius-small);
-  color: var(--nav-muted);
-  font-size: var(--small);
-  font-weight: 650;
-  text-decoration: none;
-}
-
-.nav-event-pick:hover {
-  background: var(--nav-hover);
-  color: var(--nav-text);
-  text-decoration: none;
-}
-
-.nav-event-pick:focus-visible {
-  outline-color: var(--nav-text);
-  outline-offset: 2px;
-}
-
-.nav-event-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.nav-event-text strong {
-  display: block;
-  overflow: hidden;
-  color: var(--nav-text);
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.nav-event-text small {
-  display: block;
-  color: var(--nav-muted);
-  font-size: var(--small);
 }
 
 .nav-badge {
@@ -2172,8 +2092,11 @@ a.pill:hover {
     padding: max(var(--s2), env(safe-area-inset-top, 0px)) var(--s4) var(--s1);
   }
 
-  .console-brand {
+  .console-brand-row {
     grid-area: brand;
+  }
+
+  .console-brand {
     min-width: 0;
     min-height: 44px;
     flex-direction: row;
@@ -2281,13 +2204,16 @@ a.pill:hover {
   /* Phone menu: the whole console map in one disclosure. It is taller than
      the old two-row popup, so it scrolls inside its own box and never
      pushes the page. */
+  /* 행사 stays on top and 고객사 | 팀·권한 at the bottom; the middle scrolls
+     (.console-menu-scroll). The box itself only scrolls if a window is too
+     short even for the two pinned rows. */
   .console-global-menu {
     position: absolute;
     z-index: 30;
     top: calc(100% + var(--s2));
     left: 0;
-    display: grid;
-    gap: var(--s1);
+    display: flex;
+    flex-direction: column;
     width: min(320px, calc(100vw - var(--s5)));
     max-height: calc(100svh - var(--s7) - var(--s5) - var(--s2));
     overflow-y: auto;
@@ -2301,6 +2227,20 @@ a.pill:hover {
     scrollbar-width: thin;
   }
 
+  .console-menu-scroll:empty {
+    display: none;
+  }
+
+  .console-menu-scroll {
+    flex: 1 1 auto;
+    min-height: 96px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: var(--nav-active) transparent;
+    scrollbar-width: thin;
+  }
+
   .console-global-menu[hidden] {
     display: none;
   }
@@ -2310,14 +2250,54 @@ a.pill:hover {
     min-height: 44px;
   }
 
+  .console-global-menu > .console-nav-root-item {
+    flex: none;
+    min-height: 46px;
+    margin-bottom: var(--s1);
+    padding-inline: var(--s3);
+    gap: var(--s3);
+    color: var(--nav-text);
+  }
+
+  .console-global-menu .console-rail-org {
+    display: grid;
+    flex: none;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: var(--s1);
+    padding-top: var(--s1);
+    border-top: 1px solid var(--line);
+  }
+
+  .console-global-menu .console-rail-org .console-nav-item {
+    justify-content: center;
+    gap: var(--rail-space-snug);
+    padding-inline: var(--rail-space-snug);
+    color: var(--nav-text);
+    font-size: var(--rail-org-text);
+  }
+
+  .console-global-menu .console-rail-org .console-nav-item svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .console-global-menu .console-rail-org .console-nav-item.active {
+    color: var(--brand-text);
+  }
+
+  .console-global-menu .console-nav-item.active svg {
+    color: var(--brand);
+  }
+
   .console-menu-event {
     display: grid;
     min-width: 0;
     gap: var(--s1);
-    margin-top: 0;
-    padding-top: var(--s2);
-    border-top: 1px solid var(--nav-active);
   }
+
+  .console-menu-event .console-event-stage[data-tone="live"] { color: var(--success); }
+  .console-menu-event .console-event-stage[data-tone="planned"] { color: var(--warning); }
 
   /* 2026-11-21: the event name already says it is the current event; dropping
      the label gives the drawer room to show more menu without scrolling. */
@@ -2336,9 +2316,9 @@ a.pill:hover {
   .console-menu-more::before {
     content: "";
     position: absolute;
-    right: calc(var(--s2) * -1);
-    bottom: calc(var(--s2) * -1);
-    left: calc(var(--s2) * -1);
+    right: 0;
+    bottom: 0;
+    left: 0;
     height: calc(var(--s7) + var(--s4));
     background: linear-gradient(to bottom, transparent, var(--paper) 70%);
   }
@@ -2386,44 +2366,24 @@ a.pill:hover {
     letter-spacing: 0.04em;
   }
 
-  .console-menu-event-name {
-    margin: 0;
-    color: var(--nav-text);
-    font-weight: 750;
-    line-height: 1.35;
-    overflow-wrap: anywhere;
-  }
-
-  .console-menu-event-meta {
-    margin: 0;
-    color: var(--nav-muted);
-    font-size: var(--small);
-    line-height: 1.4;
-    overflow-wrap: anywhere;
-  }
-
   .console-menu-hubs {
     display: grid;
     min-width: 0;
-    gap: var(--s2);
-    margin-top: var(--s1);
   }
 
   .console-menu-hub-group {
     display: grid;
     min-width: 0;
-    gap: var(--s1);
   }
 
   /* A hub label is a signpost, not a destination: the rows beneath it are
      the links, so there is no second control for the same page. */
   .console-menu-hub {
     margin: 0;
-    padding: var(--s1) var(--s3) 0;
+    padding: var(--rail-space-roomy) var(--s3) var(--rail-space-hair);
     color: var(--nav-muted);
-    font-size: var(--small);
-    font-weight: 800;
-    letter-spacing: 0.04em;
+    font-size: var(--label);
+    line-height: 16px;
   }
 
   .console-menu-hub[data-active="true"] {
@@ -2433,20 +2393,36 @@ a.pill:hover {
   .console-menu-subnav {
     display: grid;
     min-width: 0;
-    gap: var(--s1);
   }
 
   .console-menu-subitem {
     display: flex;
-    min-height: 44px;
+    min-height: 46px;
     align-items: center;
-    gap: var(--s2);
-    padding: var(--s2) var(--s3);
-    border-radius: var(--radius-small);
-    color: var(--nav-muted);
-    font-weight: 650;
+    gap: var(--s3);
+    padding: var(--s1) var(--s3);
+    border-radius: var(--r-ctl);
+    color: var(--nav-text);
+    font-size: var(--text-sm);
+    font-weight: 500;
     line-height: 1.35;
     text-decoration: none;
+  }
+
+  .console-menu-subitem svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.7;
+  }
+
+  /* A search shortcut has no icon: its text lines up with the page names. */
+  .console-menu-shortcut {
+    padding-left: calc(var(--s3) * 2 + 20px);
   }
 
   .console-menu-subitem:hover {
@@ -2462,7 +2438,12 @@ a.pill:hover {
 
   .console-menu-subitem[aria-current="page"] {
     background: var(--nav-active);
-    color: var(--nav-text);
+    color: var(--brand-text);
+    font-weight: 650;
+  }
+
+  .console-menu-subitem[aria-current="page"] svg {
+    color: var(--brand);
   }
 
   .console-nav-item {
@@ -2700,6 +2681,7 @@ a.pill:hover {
   }
 
   .console-sidebar,
+  .console-rail-toggle,
   .console-topbar,
   .console-footer {
     display: none !important;
@@ -2808,16 +2790,10 @@ a.pill:hover {
   color: var(--nav-text);
 }
 
-.nav-event-card .nav-event-head strong {
-  color: var(--nav-text);
-}
-
-.nav-event-meta,
 .nav-section-label {
   color: var(--nav-muted);
 }
 
-.nav-event-branch,
 .console-hub-subnav {
   border-left-color: var(--line);
 }
@@ -3064,59 +3040,101 @@ a.pill:hover {
 
 /* Operational workspace: all permitted destinations remain discoverable. */
 [hidden] { display: none !important; }
-@media (min-width: 769px) {
-  .console-nav-group { display: grid; gap: 0; margin-bottom: 0; }
-  .console-nav-group .nav-section-label { margin: 0; padding: 0 var(--s3) var(--s1); font-size: var(--label); font-weight: 500; line-height: 1.3; }
-  /* Space sits above a group label, so each label reads with the items below it. */
-  .console-nav-group { margin-top: var(--s2); }
-  .console-workspace-link { min-height: 44px; padding: var(--s2) var(--s3); font-size: var(--small); }
-  .console-workspace-link > span:first-child { flex: 1; }
-  .console-hub-list { gap: 0; }
-
-  /* Rail vertical rhythm (2026-12-01): the whole event menu fits a 1440x800 window
-     without inner scrolling (the edge fade + scroll stay as the short-window fallback).
-     Spacing tightens for every pointer; row height drops from 44px to 36px only for a
-     precise pointer, so touch tablets keep 44px targets. Below 790px of height the rows
-     step down once more. Measured with 13 rows (행사, 10 event pages, 고객사, 팀·권한). */
-  .console-sidebar { gap: var(--s1); padding-block: var(--s3) var(--s2); }
-  .console-brand { min-height: 44px; padding: 0 var(--s3); }
-  .console-sidebar .side-nav { gap: 0; padding-block-start: 0; padding-block-end: var(--s1); }
-  .nav-event-branch { gap: var(--s1); margin-top: 0; padding-top: var(--s2); }
-  .nav-event-card { margin: 0; padding: 0 var(--s3) var(--s1); }
-  .nav-event-card button > span > .nav-event-meta { margin-top: 0; line-height: 1.35; }
-  .sidebar-bottom { padding-top: var(--s2); }
+/* Console rail C1 (owner mockup 2026-12-01, design-review/console-rail-card-20261201.html).
+   Top to bottom: logo row, 행사, event card, the four work groups, then the pinned
+   고객사 | 팀·권한 row and the account. Only the card and its groups scroll. All of it
+   fits 1440x900 and 1440x800; 1366x700 overflows inside the rail with the edge fade.
+   Row height follows the window for a precise pointer; touch keeps 44px. Measured with
+   13 menu rows (행사, 11 event pages, and the organization row). */
+/* Desktop-only controls: the phone has its own menu button and search field. */
+.console-shell .console-rail-toggle,
+.console-shell .console-rail-search,
+.console-rail-tip {
+  display: none;
 }
 
-@media (min-width: 769px) and (pointer: fine) {
-  /* The toggle keeps its 44px target; it moves up so its centre meets the 36px brand row's centre. */
-  .console-shell .console-sidebar .console-rail-toggle { top: var(--s2); }
-  .console-brand { min-height: 36px; }
-  .console-nav-item,
-  .console-workspace-link { min-height: 36px; padding-block: var(--s1); }
+@media (min-width: 769px) {
+  .console-shell { --rail-brand: 50px; --rail-row: 44px; --rail-org: 44px; }
+  .console-sidebar { gap: 0; padding: var(--s2) var(--s3); }
+
+  /* The logo starts on the same line as the menu icons. The right padding keeps the
+     44px search button (the product action floor) clear of the collapse handle's hit area. */
+  .console-brand-row { flex: none; height: var(--rail-brand); align-items: center; padding-inline: var(--s3) var(--rail-space-roomy); }
+  .console-brand-row > .console-brand { flex-direction: row; align-items: center; justify-content: flex-start; min-height: 44px; padding: 0; }
+  .console-brand .console-wordmark { font-size: 25px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
+  .console-shell .console-rail-search {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-ctl);
+    background: transparent;
+    color: var(--nav-muted);
+  }
+  .console-shell .console-rail-search:hover,
+  .console-shell .console-rail-search[aria-expanded="true"] { background: var(--nav-hover); color: var(--nav-text); }
+  .console-shell .console-rail-search:focus-visible { outline-color: var(--nav-text); outline-offset: -2px; }
+  .console-rail-search svg { width: 18px; height: 18px; }
+
+  .console-sidebar .side-nav { display: flex; flex-direction: column; gap: 0; overflow: hidden; padding: 0; }
+  .console-sidebar .side-nav > .console-nav-root-item { flex: none; margin-bottom: var(--s1); }
+  .console-sidebar .console-rail-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .console-nav-group { display: grid; gap: 0; margin: 0; }
+  .console-nav-group .nav-section-label { margin: 0; padding: 3px var(--s3) var(--rail-space-hair); color: var(--side-label); font-size: var(--label); font-weight: 400; letter-spacing: 0; line-height: 16px; }
+  .console-hub-list { gap: 0; }
+
+  .console-sidebar .side-nav .console-nav-item { gap: var(--s3); min-height: var(--rail-row); padding: 0 var(--s3); border-radius: var(--r-ctl); color: var(--side-item); font-size: var(--text-sm); font-weight: 500; }
+  .console-sidebar .side-nav .console-nav-item:hover,
+  .console-sidebar .side-nav .console-nav-item.active-path { color: var(--nav-text); }
+  .console-sidebar .side-nav .console-nav-item.active { color: var(--side-text); font-weight: 650; }
+  .console-sidebar .side-nav .console-nav-item.active svg { color: var(--brand); }
+  /* Inset: the scrolling menu would clip a ring drawn outside the row. */
+  .console-sidebar .side-nav .console-nav-item:focus-visible { outline-offset: -2px; }
+  .console-sidebar .console-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A search shortcut has no icon: its text lines up with the page names. */
+  .console-sidebar .side-nav .console-nav-item[data-event-menu-shortcut] { padding-left: calc(var(--s3) * 2 + 20px); }
+
+  .console-rail-org { display: grid; flex: none; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: var(--s1); padding-block: var(--s1); border-top: 1px solid var(--side-line); }
+  .console-sidebar .side-nav .console-rail-org .console-nav-item { justify-content: center; gap: var(--rail-space-snug); min-height: var(--rail-org); padding-inline: var(--rail-space-snug); font-size: var(--rail-org-text); }
+  .console-sidebar .console-rail-org .console-nav-item svg { width: 18px; height: 18px; }
+  .console-sidebar .console-rail-org .console-nav-label { flex: 0 1 auto; }
+
+  .sidebar-bottom { padding-top: var(--rail-space-snug); }
   .sidebar-bottom .operator-block { min-height: 44px; padding-block: var(--s1); }
 }
 
+@media (min-width: 769px) and (min-height: 900px) {
+  .console-shell { --rail-brand: 56px; }
+  .console-nav-group .nav-section-label { padding-top: var(--rail-space-roomy); }
+}
+
+@media (min-width: 769px) and (pointer: fine) {
+  .console-shell { --rail-row: 37px; --rail-org: 40px; }
+}
+
+@media (min-width: 769px) and (pointer: fine) and (min-height: 900px) {
+  .console-shell { --rail-row: 43px; --rail-org: 44px; }
+}
+
 @media (min-width: 769px) and (pointer: fine) and (max-height: 789px) {
-  .console-nav-item,
-  .console-workspace-link { min-height: 32px; }
-  .console-nav-group { margin-top: var(--s1); }
+  .console-shell { --rail-row: 32px; }
 }
 
 /* Console rail collapse (ConsoleShell railCollapsed). ProductLink renders its children inside
    a `display: contents` span, so item parts are styled by class or as descendants, never `> span`. Expanded on ordinary pages, collapsed on the
    live stage. Collapsed keeps every permitted page as an icon link: same links, labels kept for
-   assistive technology, the count badge reduced to a dot. Desktop only; the phone menu is untouched. */
-.console-sidebar .console-rail-toggle,
-.console-rail-tip,
-.console-workspace-link svg {
-  display: none;
-}
-
+   assistive technology, the count badge reduced to a dot. The handle that toggles it sits on the
+   rail edge in both widths. Desktop only; the phone menu has its own. */
 @media (min-width: 769px) {
-  .console-sidebar .console-rail-toggle {
-    position: absolute;
-    top: var(--s3);
-    right: var(--s3);
+  /* 44px hit area centred on the rail edge and on the logo row; 28px visible circle. Above the
+     page's sticky bars, below its popovers (20+), the account menu and dialogs. */
+  .console-shell .console-rail-toggle {
+    position: fixed;
+    z-index: 9;
+    top: calc(var(--s2) + var(--rail-brand) / 2 - 22px);
+    left: calc(var(--rail-width) - 22px);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -3126,28 +3144,68 @@ a.pill:hover {
     min-height: 44px;
     padding: 0;
     border: 0;
+    border-radius: 50%;
     background: transparent;
-    color: var(--nav-muted);
   }
 
-  .console-sidebar .console-rail-toggle:hover {
+  /* A dialog opened inside a sticky page block cannot rise above the handle by itself. */
+  body:has(.dialog-backdrop, dialog[open]) .console-rail-toggle {
+    visibility: hidden;
+  }
+
+  .console-shell .console-rail-toggle:hover {
+    background: transparent;
+  }
+
+  /* One ring, on the visible circle. !important: the product action layer comes later
+     and would draw a second ring around the 44px hit area. */
+  .console-shell .console-rail-toggle:focus-visible {
+    outline: 0 !important;
+  }
+
+  /* The button's icon slot is narrower than the 28px circle and would squash it. */
+  .console-rail-toggle span:has(> .console-rail-handle) {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    place-items: center;
+  }
+
+  .console-rail-handle {
+    display: grid;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    place-items: center;
+    border: 1px solid var(--side-handle-line);
+    border-radius: 50%;
+    background: var(--paper);
+    box-shadow: var(--side-handle-shadow);
+  }
+
+  .console-rail-toggle:hover .console-rail-handle {
     background: var(--nav-hover);
-    color: var(--nav-text);
   }
 
-  .console-sidebar .console-rail-toggle:focus-visible {
-    outline-color: var(--nav-text);
+  .console-rail-toggle:focus-visible .console-rail-handle {
+    outline: 3px solid var(--focus);
     outline-offset: 2px;
   }
 
-  .console-rail-toggle svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-width: 1.7;
+  .console-rail-handle::before {
+    width: 7px;
+    height: 7px;
+    margin-left: 3px;
+    border: solid var(--ink);
+    border-width: 0 0 2px 2px;
+    content: "";
+    transform: rotate(45deg);
+  }
+
+  .console-shell[data-rail="collapsed"] .console-rail-handle::before {
+    margin: 0 3px 0 0;
+    transform: rotate(225deg);
   }
 
   .console-rail-tip {
@@ -3168,45 +3226,52 @@ a.pill:hover {
 
   .console-shell[data-rail="collapsed"] {
     grid-template-columns: 64px minmax(0, 1fr);
+    --rail-width: 64px;
   }
 
   .console-shell[data-rail="collapsed"] .console-sidebar {
     padding-inline: var(--s2);
   }
 
-  .console-shell[data-rail="collapsed"] .console-brand,
   .console-shell[data-rail="collapsed"] .nav-section-label,
-  .console-shell[data-rail="collapsed"] .nav-triage,
   .console-shell[data-rail="collapsed"] .nav-event-skeleton,
-  .console-shell[data-rail="collapsed"] .nav-current-event,
   .console-shell[data-rail="collapsed"] .nav-event-card button > span[aria-hidden="true"],
   .console-shell[data-rail="collapsed"] .operator-menu-caret {
     display: none;
   }
 
-  .console-shell[data-rail="collapsed"] .console-sidebar .console-rail-toggle {
-    position: static;
-    margin: 0 auto var(--s2);
-    flex: none;
+  /* The logo keeps its place as the orange first letter; the whole word stays the link name.
+     Its link ends where the handle's hit area begins, with the letter centred over the icons. */
+  .console-shell[data-rail="collapsed"] .console-brand-row {
+    justify-content: flex-start;
+    padding-inline: 0;
   }
 
-  .console-shell[data-rail="collapsed"] .console-nav-item {
+  .console-shell[data-rail="collapsed"] .console-brand-row > .console-brand {
+    flex: 0 0 34px;
+    padding-left: var(--s4);
+  }
+
+  .console-shell[data-rail="collapsed"] .console-brand .console-wordmark {
+    font-size: 0;
+  }
+
+  .console-shell[data-rail="collapsed"] .console-brand .console-wordmark::first-letter {
+    font-size: 25px;
+  }
+
+  .console-shell[data-rail="collapsed"] .console-sidebar .side-nav .console-nav-item {
     justify-content: center;
-    padding: var(--s2);
-  }
-
-  .console-shell[data-rail="collapsed"] .console-workspace-link svg {
-    display: block;
-  }
-
-  /* The menu-search field is a CSS module (unlayered), which outranks this layered file. */
-  .console-shell[data-rail="collapsed"] .nav-event-branch > search {
-    display: none !important;
+    gap: 0;
+    width: 44px;
+    margin-inline: auto;
+    padding: 0;
   }
 
   /* Labels stay in the accessibility tree (the link name) and move out of sight. */
   .console-shell[data-rail="collapsed"] .console-nav-label,
-  .console-shell[data-rail="collapsed"] .nav-event-head strong,
+  .console-shell[data-rail="collapsed"] .console-event-stage-label,
+  .console-shell[data-rail="collapsed"] .console-event-name,
   .console-shell[data-rail="collapsed"] .nav-event-meta,
   .console-shell[data-rail="collapsed"] .operator-identity {
     position: absolute;
@@ -3221,10 +3286,11 @@ a.pill:hover {
     white-space: nowrap;
   }
 
-  .console-shell[data-rail="collapsed"] .console-nav-item .nav-badge {
+  .console-shell[data-rail="collapsed"] .console-nav-item .nav-badge,
+  .console-shell[data-rail="collapsed"] .console-event-count {
     position: absolute;
-    top: var(--s2);
-    right: var(--s2);
+    top: var(--s1);
+    right: var(--s1);
     min-width: 0;
     width: var(--s2);
     height: var(--s2);
@@ -3235,28 +3301,23 @@ a.pill:hover {
     line-height: 0;
   }
 
-  .console-shell[data-rail="collapsed"] .console-nav-group {
-    margin-top: 0;
-    margin-bottom: var(--s2);
-  }
-
   .console-shell[data-rail="collapsed"] .console-nav-group + .console-nav-group {
-    padding-top: var(--s2);
+    margin-top: var(--s1);
+    padding-top: var(--s1);
     border-top: 1px solid var(--stage-line);
   }
 
   .console-shell[data-rail="collapsed"] .nav-event-card {
     position: relative;
-    padding: 0;
-    border-bottom: 0;
   }
 
-  .console-shell[data-rail="collapsed"] .nav-event-card button {
+  .console-shell[data-rail="collapsed"] .console-event-card,
+  .console-shell[data-rail="collapsed"] .console-event-stage {
     justify-content: center;
   }
 
-  .console-shell[data-rail="collapsed"] .nav-event-card button > span > .nav-event-head {
-    justify-content: center;
+  .console-shell[data-rail="collapsed"] .console-event-text {
+    flex: none;
   }
 
   .console-shell[data-rail="collapsed"] .nav-stage-dot {
@@ -3264,10 +3325,21 @@ a.pill:hover {
     height: 10px;
   }
 
+  .console-shell[data-rail="collapsed"] .console-rail-org {
+    grid-auto-flow: row;
+  }
+
   .console-shell[data-rail="collapsed"] .sidebar-bottom .operator-menu-trigger {
     justify-content: center;
     gap: 0;
     padding-inline: 0;
+  }
+}
+
+/* Icons alone need less height than named rows (mockup: 40px); touch keeps 44px. */
+@media (min-width: 769px) and (pointer: fine) {
+  .console-shell[data-rail="collapsed"] .console-sidebar .side-nav .console-nav-item {
+    min-height: min(var(--rail-row), 40px);
   }
 }
 .auth-password { position: relative; }
