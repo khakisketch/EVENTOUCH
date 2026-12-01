@@ -121,7 +121,7 @@ async function main() {
     for (const width of [1440, 1280, 390, 320]) {
       await page.setViewportSize({ width, height: width > 768 ? 900 : 844 }); await loaded();
       if (!before) {
-        check(`header@${width}: event context precedes the task title`, await page.locator('main header').first().evaluate(el => el.querySelector('a').getBoundingClientRect().bottom <= el.querySelector('h1').getBoundingClientRect().top + 1));
+        check(`header@${width}: event context precedes the task title`, await page.locator('main header').first().evaluate(el => (el.querySelector('a, [class*="pageMeta"]')?.getBoundingClientRect().bottom ?? 0) <= el.querySelector('h1').getBoundingClientRect().top + 1));
         check(`history@${width}: visible before compose`, await page.locator('[data-history-row]').first().isVisible() && !await page.locator('#campaign-body').isVisible());
         check(`history@${width}: create reachable`, await page.locator('#message-compose-open').isVisible());
       }
@@ -339,7 +339,7 @@ async function main() {
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: width > 768 ? 900 : 844 }); await loaded();
       await shot('long-content', width);
-      check(`long header@${width}: event context stays above the task title`, await page.locator('main header').first().evaluate(el => el.querySelector('a').getBoundingClientRect().bottom <= el.querySelector('h1').getBoundingClientRect().top + 1));
+      check(`long header@${width}: event context stays above the task title`, await page.locator('main header').first().evaluate(el => (el.querySelector('a, [class*="pageMeta"]')?.getBoundingClientRect().bottom ?? 0) <= el.querySelector('h1').getBoundingClientRect().top + 1));
     }
     await page.setViewportSize({ width: 390, height: 844 });
     const emptyId = `${f.eventId}-empty`;

@@ -52,7 +52,7 @@ test('결정 2: without a connection an immediate real send is blocked; mock rec
 test('결정 2: the button, the review request and the summary all follow the same rule', () => {
   // The 발송 검토 button is disabled with the reason, the request refuses it too (a stale or scripted click cannot pass), and the
   // review step states the manual-run default for a real reservation without a connection.
-  assert.match(SOURCE, /const immediateRealBlocked = immediateRealSendBlocked\(\{ connected: state\.integrations\.connected, simulate: simulateDraft, scheduled: scheduledDraft \}\);/u);
+  assert.match(SOURCE, /const immediateRealBlocked = immediateRealSendBlocked\(\{ connected: state\.integrations\.connected, simulate: simulateDraft, scheduled: scheduledDraft \|\| scheduleBadInput \}\);/u);
   assert.match(SOURCE, /disabled=\{selectedCount === 0 \|\| busyAction !== null \|\| uploadingImage \|\| messagesLocked \|\| otherCreateReceipt \|\| uncertainMmsUpload \|\| compositionPending \|\| immediateRealBlocked\}/u);
   assert.match(SOURCE, /\{immediateRealBlocked && !messagesLocked \? <p className=\{styles\.stepReason\} id="campaign-submit-reason">\{IMMEDIATE_SEND_NEEDS_CONNECTION\}<\/p> : null\}/u, 'the reason is shown, not only a tooltip');
   const request = SOURCE.slice(SOURCE.indexOf('function requestCampaignCreate'), SOURCE.indexOf('function requireRecipientReview'));
@@ -144,7 +144,9 @@ test('steps: a later step needs the earlier one, going back is free, and reading
   assert.match(SOURCE, /if \(messagesLocked\) \{\s*setShowSelectedOnly\(true\); setComposeStep\(1\);/u);
   assert.match(SOURCE, /title=\{messagesLocked \? messagesLockReason : selectedCount === 0 \? "수신자를 먼저 고르세요\." : immediateRealBlocked \? IMMEDIATE_SEND_NEEDS_CONNECTION : undefined\}/u);
   // a review that has nothing to review (failed, corrected) returns to step 2 with its reason instead of staying on an empty step
-  assert.match(SOURCE, /if \(composeStep === 3 && sendPending === null && executingPending === null && uncertainCreate === null\) setComposeStep\(2\);/u);
+  // ...to the step that owns a server field error (the recipient list is step 1), never blindly to step 2
+  assert.match(SOURCE, /if \(composeStep === 3 && sendPending === null && executingPending === null && uncertainCreate === null\) setComposeStep\(campaignFieldError\?\.field === "ids" \? 1 : 2\);/u);
+  assert.match(SOURCE, /\[composeStep, sendPending, executingPending, uncertainCreate, campaignFieldError\]\);/u);
   // a success clears the draft and starts the next one on step 1
   assert.match(SOURCE, /setAckedPending\(null\);\s*setComposeStep\(1\); setPreviewIndex\(0\);/u);
 });

@@ -40,7 +40,7 @@ async function main() {
     await handoff.scrollIntoViewIfNeeded();
     await current.screenshot({ path: path.join(out, 'selection-actions-390.png') });
     await handoff.click();
-    await current.locator('#campaign-body').waitFor();
+    await current.locator('#campaign-step-heading').waitFor(); // V3.3: the handoff opens step 1; the body is in step 2
     assert.match(await current.locator('#recipient-summary').innerText(), /선택 1명/);
     const raw = '{{이름}}님 {{행사명}} {{행사일}} {{티켓링크}} {{럭키번호}}';
     await openMessageMore(current); // Reopened 2026-11-24 (시안 A): the optional record title sits under 더 보기

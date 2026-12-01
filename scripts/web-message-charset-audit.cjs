@@ -90,7 +90,9 @@ let phase = 'setup';
     assert.equal(await candidates.locator('input[type=checkbox]').isChecked(), true, 'candidate navigation preserves the selected target');
     await messageStep(page, 2); await messageStep(page, 3);
     await page.locator('#campaign-submit').click(); await confirmMessageSend(page, '발송 요청');
+    // The server names the recipient list (field ids), so the alert shows in step 1; the draft is in step 2.
     await page.getByRole('alert').filter({ hasText: '문자로 보낼 수 없는 글자' }).waitFor();
+    await messageStep(page, 2);
     assert.equal(await page.locator('#campaign-body').inputValue(), '{{이름}}님 환영합니다'); assert.equal(providerCalls().length, 0);
     await page.screenshot({ path: path.join(out, 'personalized-rejected-390.png'), fullPage: true });
     phase = 'Alimtalk explicit fallback'; await open('합성 알림톡'); await (await openTemplatePicker(page)).selectOption(template.id);

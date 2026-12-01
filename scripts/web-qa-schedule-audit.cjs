@@ -73,7 +73,7 @@ const snapshot = async (page, name) => {
     // Reopened 2026-11-27: the 선택 state is a hollow dot named "선택"; the whole row links to 발송 확인.
     await messageRow.getByRole('img', { name: '선택', exact: true }).waitFor();
     await messageRow.getByText('미연결 · 실제 발송 불가', { exact: true }).waitFor();
-    assert.equal(await manager.getByRole('link', { name: /발송 확인$/ }).count(), 1);
+    assert.equal(await messageRow.getByRole('link', { name: /안내 발송/ }).count(), 1); // V3.3 개요: the whole row is the link to 메시지
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/programs`, { waitUntil: 'networkidle' });
     await manager.getByRole('heading', { name: '질문 검증' }).waitFor();
     // Moderation sits in the review drawer behind the one doorway.

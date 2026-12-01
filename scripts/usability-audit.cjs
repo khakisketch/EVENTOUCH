@@ -1,4 +1,5 @@
 'use strict';
+const assert = require('node:assert/strict');
 const { messageStep, openStudioPanel, chooseScheduleDate, openMessagePanel, closeMessagePanel, openMessageMore, openRecipientList, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 
 
