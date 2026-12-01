@@ -1211,4 +1211,16 @@
     padding-bottom: var(--s3);
   }
   .pageHeader[data-rail-named]:has(.pageActions, .pageBadges) .pageBadges { margin-top: 0; }
+  /* The overview while live: stage, intake and the check time are already told by the page, so no row at all. */
+  .pageHeader[data-rail-named][data-phone-only] {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    border: 0;
+  }
 }

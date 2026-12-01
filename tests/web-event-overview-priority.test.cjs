@@ -111,7 +111,7 @@ test('live overview compaction removes repeats and blank height without changing
   // Kept: the 집계 기준 note, the attendance-review warning, every roster link and the 기간 분석 line.
   assert.match(liveBoard, /<div className=\{board\.liveFoot\}>\{liveEntryBasis\}<\/div>/u);
   assert.match(liveBoard, /className=\{`\$\{styles\.metricConfig\} \$\{board\.liveNote\}`\}/u);
-  assert.ok(liveBoard.includes('`${base}/analysis`'), 'the 기간 분석 line stays');
+  assert.ok(!liveBoard.includes('board.liveFlow') && !liveBoard.includes('오늘 신청'), 'the live board has no today/7-day figures line (mostly zeros during the event); 기간 분석 is reached from 결과');
   // Reopened 2026-12-01 (owner: 카드로 충분하다): the live card stands alone; the four KPI rows beside it are gone.
   // 신청·참가 확정·미입장 are in the card's foot sentence, 승인 대기 stays in 지금 할 일, the roster is one rail item away.
   assert.doesNotMatch(liveBoard, /<ListRow as="div" density="dense"|board\.kpis|board\.kpiValue|board\.rowHint/u, 'no KPI list beside the live card');

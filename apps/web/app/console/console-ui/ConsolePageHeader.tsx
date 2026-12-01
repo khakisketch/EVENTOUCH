@@ -33,6 +33,8 @@ type ConsolePageHeaderProps = {
    * of them disappears. Phones keep everything because the rail is collapsed there.
    */
   railNamed?: boolean;
+  /** With railNamed: hide the whole header (state pills and actions too) on wide screens. */
+  phoneOnly?: boolean;
   className?: string;
 };
 
@@ -63,12 +65,13 @@ export default function ConsolePageHeader({
   actions,
   titleAddon,
   railNamed,
+  phoneOnly,
   className,
 }: ConsolePageHeaderProps) {
   const classNames = [styles.pageHeader, className].filter(Boolean).join(" ");
 
   return (
-    <header className={classNames} data-rail-named={railNamed ? "true" : undefined}>
+    <header className={classNames} data-rail-named={railNamed ? "true" : undefined} data-phone-only={railNamed && phoneOnly ? "true" : undefined}>
       <div className={styles.pageIdentity}>
         {back ? (
           <Link className={styles.backLink} href={back.href}>

@@ -2,7 +2,7 @@
 
 import ProductButton from "../../../ui/ProductButton";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../auth-redirect";
@@ -787,12 +787,17 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   // 대기 명단은 아래 기준 줄에 남겨, 22/70(31%)와 22/58(38%)처럼 갈리던 숫자를 없앤다.
   const liveEntryRate = overview.approved ? Math.round((overview.everInApproved / overview.approved) * 100) : 0;
   const liveEntryProgress = Math.max(0, Math.min(100, liveEntryRate));
-  const liveEntryBasis = (
+  // Reopened 2026-12-01 (owner: 텍스트가 애매하다): the card says its own basis ("/ 참가 확정 N명"), so the foot only
+  // speaks when something needs a person: waiting approvals (a link to them), a waitlist, or a cancellation review.
+  const liveFootParts: ReactNode[] = [];
+  if (overview.cancellationReview) liveFootParts.push("취소 기록 확인 필요 인원 포함");
+  if (overview.pendingApproval > 0) liveFootParts.push(<Link key="pending" href={`${base}/participants?status=PENDING`}>승인 대기 {overview.pendingApproval}명</Link>);
+  if (overview.waitlist > 0) liveFootParts.push(`대기 명단 ${overview.waitlist}명`);
+  const liveEntryBasis = liveFootParts.length ? (
     <p className={styles.entryBasis}>
-      {overview.cancellationReview ? "참가 확정 기준 · 취소 기록 확인 필요 인원 포함" : "참가 확정 기준"}
-      {" · "}신청 {overview.registered}명 · 승인 대기 {overview.pendingApproval}명 · 대기 명단 {overview.waitlist}명
+      {liveFootParts.map((part, index) => <span key={index}>{index > 0 ? " · " : ""}{part}</span>)}
     </p>
-  );
+  ) : null;
   // One legend ties the figures to the bar; a single link opens the roster that matters now.
   // Archived events are read-only, so they point at the confirmed roster instead of the no-shows.
   const entryLegend = (showNotEntered: boolean) => (
@@ -1173,14 +1178,8 @@ export default function EventOverview({ eventId }: { eventId: string }) {
                 <span style={{ width: `${liveEntryProgress}%` }} />
               </div>
             </div>
-            <div className={board.liveFoot}>{liveEntryBasis}</div>
+            {liveEntryBasis ? <div className={board.liveFoot}>{liveEntryBasis}</div> : null}
           </div>
-          {overview.participantsAvailable && overview.checksAvailable ? (
-            <p className={board.liveFlow}>
-              <span>오늘 신청 <strong>{overview.periods.today.applications}명</strong> · 오늘 입장 <strong>{overview.periods.today.entries}명</strong> · 최근 7일 신청 <strong>{overview.periods.last7.applications}명</strong></span>
-              <Link className={board.trendLink} href={`${base}/analysis`}>기간 분석 보기</Link>
-            </p>
-          ) : null}
           {overview.attendanceReview > 0 ? (
             <p className={`${styles.metricConfig} ${board.liveNote}`}>
               일부 출입 기록이 명확하지 않아 입장 수와 입장률이 실제와 다를 수 있습니다.
@@ -1197,7 +1196,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
 
   return (
     <ConsolePage pageId="overview" eventId={eventId} eventName={overview.name || "이름 없는 행사"}
-      meta={eventMeta} badges={stageBadges} headerActions={headerActions}
+      meta={eventMeta} badges={stageBadges} headerActions={headerActions} phoneHeaderOnly={live}
       feedback={(overview.participantsAvailable && overview.cancellationReview > 0) || !overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable ? <>
         {overview.canManageEvent && (!overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable) ? <ConsoleFeedback kind="warning">{[!overview.participantsAvailable ? "참가자" : "", !overview.checksAvailable ? "출입 기록" : "", !overview.modulesAvailable ? "참여 이벤트" : ""].filter(Boolean).join(" · ")} 자료를 확인할 수 없어 일부 현황을 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
         {overview.participantsAvailable && overview.cancellationReview > 0 ? <ConsoleFeedback kind="warning">취소 기록과 신청 상태가 다른 {overview.cancellationReview}명이 등록 집계에 포함돼 있습니다. 참가 여부를 확인해야 하며 승인 상태·입장 집계에도 반영될 수 있습니다. {finished ? "종료 이후에는 참가자 상태를 변경할 수 없습니다. " : ""}<Link href={`${base}/participants?ticket=review`}>티켓 확인 필요 명단 보기</Link></ConsoleFeedback> : null}

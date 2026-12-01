@@ -19,6 +19,8 @@ type ConsolePageProps = {
   headerActions?: ReactNode;
   /** One small state control right beside the title. */
   titleAddon?: ReactNode;
+  /** Wide screens show no header row at all (state lives elsewhere on the page); phones keep it. */
+  phoneHeaderOnly?: boolean;
   /** A frame element that belongs under the title, e.g. the 참가자 화면 tab row. */
   afterHeader?: ReactNode;
   toolbar?: ReactNode;
@@ -53,6 +55,7 @@ export default function ConsolePage({
   badges,
   headerActions,
   titleAddon,
+  phoneHeaderOnly,
   afterHeader,
   toolbar,
   feedback,
@@ -83,6 +86,7 @@ export default function ConsolePage({
         actions={headerActions}
         titleAddon={titleAddon}
         railNamed={railNamed}
+        phoneOnly={phoneHeaderOnly}
       />
       {afterHeader ?? null}
       {eventId && ["settings", "participants", "programs", "draws", "messages"].includes(pageId) ? (

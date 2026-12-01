@@ -251,6 +251,8 @@ test('feedback and section surfaces reuse tokens with stable semantics', () => {
   const frame = readUi('ConsolePage.tsx');
   assert.match(frame, /const railNamed = !title && !titleAddon && !RAIL_HIDDEN_PAGE_IDS\.includes\(pageId\);/u, 'rail items that keep their registry title are named by the rail on wide screens');
   assert.match(frame, /railNamed=\{railNamed\}/u);
+  assert.match(frame, /phoneOnly=\{phoneHeaderOnly\}/u, 'a page can hide its whole header row on wide screens (the live overview)');
+  assert.match(readUi('console-ui.module.css'), /\.pageHeader\[data-rail-named\]\[data-phone-only\] \{[^}]*clip-path: inset\(50%\)/u);
   assert.doesNotMatch(header, HOOK_CALL);
 });
 

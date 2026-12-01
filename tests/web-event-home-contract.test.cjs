@@ -89,8 +89,10 @@ test('event-home-live-board-uses-the-field-mode-denominator', () => {
   assert.match(liveBoard, /<strong>\{overview\.everInApproved\}<span>명<\/span><\/strong>/);
   assert.match(liveBoard, /\/ 참가 확정 \{overview\.approved\}명/u);
   assert.match(liveBoard, /입장 진행 \$\{overview\.everInApproved\}\/\$\{overview\.approved\}명, 참가 확정 대비 \$\{liveEntryRate\}%/u);
-  assert.match(overview, /const liveEntryBasis = \([\s\S]{0,320}?참가 확정 기준[\s\S]{0,160}?신청 \{overview\.registered\}명 · 승인 대기 \{overview\.pendingApproval\}명 · 대기 명단 \{overview\.waitlist\}명/u,
-    'the live basis line keeps 신청 · 승인 대기 · 대기 명단 as supporting counts');
+  // Reopened 2026-12-01: the card names its own basis, so the foot speaks only for exceptions (cancellation review, waiting approvals, waitlist).
+  assert.match(overview, /const liveFootParts: ReactNode\[\] = \[\];[\s\S]{0,900}?취소 기록 확인 필요 인원 포함[\s\S]{0,260}?승인 대기 \{overview\.pendingApproval\}명[\s\S]{0,200}?대기 명단 \$\{overview\.waitlist\}명/u,
+    'the live foot lists only exceptions: cancellation review, waiting approvals, waitlist');
+  assert.match(overview, /\{liveEntryBasis \? <div className=\{board\.liveFoot\}>\{liveEntryBasis\}<\/div> : null\}/u, 'no foot when there is nothing to say');
 });
 
 test('event-home-refresh-stamps-a-successful-read-and-wakes-the-shell', () => {
