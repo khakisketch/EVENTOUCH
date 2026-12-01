@@ -35,10 +35,12 @@ let stage = 'setup';
     await page.locator('#event-metrics-heading').waitFor();
     assert.equal(await page.getByRole('navigation',{name:'주요 메뉴'}).getByRole('link',{name:'명단 가져오기',exact:true}).count(),0);
     const analysisOrder = await page.evaluate(()=> {
-      // 기간 분석은 전용 화면이 맡고, 운영 현황에는 링크 한 줄만 둔다(2026-11-27: 진행 중에는 입장 보드 바로 아래 한 줄).
+      // 기간 분석은 전용 화면(결과 보고서 묶음)이 맡고, 운영 현황에 분석을 펼쳐 두지 않는다. 행사 전에는 신청 카드 안에 링크 한 줄만 있고,
+      // 진행 중 개요(이 감사의 행사)에는 링크도 없다(2026-11-29: 기간 분석은 결과에서 들어간다). 어느 단계든 두 번 나오지 않고 보드 밖에 없다.
       const board=document.querySelector('[aria-labelledby="event-metrics-heading"]');
-      const links=[...document.querySelectorAll('a')].filter(n=>n.textContent.trim()==='기간 분석 보기');
-      return !!board && links.length===1 && board.contains(links[0]);
+      const links=[...document.querySelectorAll('main a')].filter(n=>/^기간 분석 보기/.test(n.textContent.trim()));
+      const inlineAnalysis=[...document.querySelectorAll('main summary')].filter(n=>n.textContent.includes('기간 분석')).length;
+      return !!board && links.length<=1 && links.every(link=>board.contains(link)) && inlineAnalysis===0;
     });
     assert.equal(analysisOrder,true);
     await shot('overview-1280.png'); await a11y();

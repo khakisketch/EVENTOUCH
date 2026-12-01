@@ -133,7 +133,7 @@ async function main() {
       await chips().nth(1).click();
       await page.getByRole('button', { name: '새로고침' }).first().click();
       await page.waitForTimeout(800);
-      assert.equal(await chips().nth(1).getAttribute('aria-pressed'), 'true', 'the picked day is kept after a refresh');
+      assert.equal(await chips().nth(1).getAttribute('aria-checked'), 'true', 'the picked day is kept after a refresh');
       await page.screenshot({ path: path.join(out, `schedule-list-${width}.png`), fullPage: true });
       console.log(`list@${width}`, JSON.stringify({ chips: probe.chips, rows: probe.rows, caption: probe.caption, link: probe.link }));
     }
