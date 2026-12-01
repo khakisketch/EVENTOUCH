@@ -279,8 +279,8 @@ async function photosPhase({ fixture, ownerCookie, baseUrl, eventId, ownerSessio
       );
     }
 
-    // The gallery lays photos out as tiles, not list items.
-    const rowSelector = 'div[id^="evidence-photo-"][tabindex="-1"]';
+    // The justified gallery (EvidenceGallery) draws each photo as a focusable `li` cell with id evidence-photo-<id>.
+    const rowSelector = 'li[id^="evidence-photo-"][tabindex="-1"]';
     let ids = await page.evaluate((selector) => [...document.querySelectorAll(selector)].map((node) => node.id), rowSelector);
     if (ids.length === 0) {
       throw new Error('photos: empty list rendered; refusing to claim more-expansion verified');

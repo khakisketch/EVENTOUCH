@@ -31,6 +31,8 @@ type Props = {
   // Field only: while true (a result is showing or a request is in flight)
   // detections are ignored, so one QR is never submitted twice.
   suspended?: boolean;
+  // Field only: a request is in flight; only then is 다시 시도 held back, not for a result card or sheet.
+  busy?: boolean;
   // Field only: extra round tool buttons beside the torch.
   tools?: ReactNode;
 };
@@ -46,7 +48,7 @@ type Props = {
 // starts (never in the route bundle), the camera is capped at 640x480, and
 // decoding runs at most ~5 times a second on a downscaled frame
 // (see scan-frame.ts, executed by the contract test).
-export default function CameraScan({ onDetected, onClose, focusOrigin, onUseManual, manualHint = "티켓 코드를 직접 입력하세요.", variant = "panel", suspended = false, tools }: Props) {
+export default function CameraScan({ onDetected, onClose, focusOrigin, onUseManual, manualHint = "티켓 코드를 직접 입력하세요.", variant = "panel", suspended = false, busy = false, tools }: Props) {
   const field = variant === "field";
   const panelRef = useRef<HTMLElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -353,7 +355,7 @@ export default function CameraScan({ onDetected, onClose, focusOrigin, onUseManu
         {problem ? (
           <div className={fieldStyles.problem}>
             <p role={failure ? "alert" : "status"}>{problem}</p>
-            <ProductButton type="button" variant="primary" onClick={retry}>다시 시도</ProductButton>
+            <ProductButton type="button" variant="primary" disabled={busy} onClick={retry}>다시 시도</ProductButton>
             {onUseManual ? <ProductButton type="button" variant="ghost" onClick={onUseManual}>명단에서 참가자 찾기</ProductButton> : null}
           </div>
         ) : (

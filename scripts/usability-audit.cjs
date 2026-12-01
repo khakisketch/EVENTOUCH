@@ -1109,6 +1109,8 @@ async function main() {
         await page.locator('nav[aria-label="참가 메뉴"]').waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);
         await installScrollCounter(page);
+        // 2026-12-01: 게임·투표·부스 인증은 홈의 '참여하기' 허브 안으로 모였다(한 걸음이 늘어난다).
+        await act(task, () => page.getByRole('button', { name: /^참여하기/ }).first().click());
         await act(task, () => page.getByRole('button', { name: /부스 인증/ }).first().click());
         await page.locator('#booth-code').waitFor({ state: 'visible', timeout: 15000 });
         await act(task, () => page.locator('#booth-code').fill(code));
@@ -1151,6 +1153,8 @@ async function main() {
         await page.locator('nav[aria-label="참가 메뉴"]').waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);
         await installScrollCounter(page);
+        // 2026-12-01: 게임·투표·부스 인증은 홈의 '참여하기' 허브 안으로 모였다(한 걸음이 늘어난다).
+        await act(task, () => page.getByRole('button', { name: /^참여하기/ }).first().click());
         await act(task, () => page.getByRole('button', { name: /순위 투표/ }).first().click());
         await page.locator('[aria-label="투표 대상 팀"]').waitFor({ state: 'visible', timeout: 15000 });
         await act(task, () => page.getByLabel(`${seed.teamName} 선택`, { exact: true }).click());
@@ -1241,7 +1245,7 @@ async function main() {
         const submit = page.locator('button[type="submit"][form="invite-form"]');
         await probeKeyboard(page, task, submit, '초대 링크 발급 버튼');
         await act(task, () => submit.click());
-        await page.getByText(/님, 초대를 받았습니다/).first().waitFor({ timeout: 15000 });
+        await page.getByText(/님을 초대했습니다/).first().waitFor({ timeout: 15000 });
         const inPending = await settledVisible(page.locator('ul[aria-label="대기 중인 초대 목록"]').getByText(inviteName));
         const linkShown = await settledVisible(page.getByText('발급된 초대 링크'));
         task.resultVisible = inPending && linkShown;
@@ -1746,6 +1750,8 @@ async function main() {
         await page.locator('nav[aria-label="참가 메뉴"]').waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);
         await installScrollCounter(page);
+        // 2026-12-01: 게임·투표·부스 인증은 홈의 '참여하기' 허브 안으로 모였다(한 걸음이 늘어난다).
+        await act(task, () => page.getByRole('button', { name: /^참여하기/ }).first().click());
         await act(task, () => page.getByRole('button', { name: /럭키드로우 번호/ }).first().click());
         const issue = page.getByRole('button', { name: '럭키번호 발급', exact: true });
         await issue.waitFor({ state: 'visible', timeout: 15000 });
@@ -1789,6 +1795,8 @@ async function main() {
         await page.locator('nav[aria-label="참가 메뉴"]').waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);
         await installScrollCounter(page);
+        // 2026-12-01: 게임·투표·부스 인증은 홈의 '참여하기' 허브 안으로 모였다(한 걸음이 늘어난다).
+        await act(task, () => page.getByRole('button', { name: /^참여하기/ }).first().click());
         await act(task, () => page.getByRole('button', { name: /룰렛 이벤트/ }).first().click());
         const start = page.getByRole('button', { name: 'START · 서버 추첨 시작', exact: true });
         await start.waitFor({ state: 'visible', timeout: 15000 });

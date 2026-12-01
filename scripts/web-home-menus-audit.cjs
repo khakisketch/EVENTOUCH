@@ -62,21 +62,23 @@ async function main() {
     await config.getByRole('button', { name: '관객 질문 위로 이동' }).click();
     assert.equal(await config.getByRole('checkbox', { name: /미게시 질문/ }).isDisabled(), true);
     assert.equal(await config.getByRole('checkbox', { name: /꺼진 설문/ }).isDisabled(), true);
-    const programRows = await config.getByRole('heading', { name: '개별 참여 이벤트', exact: true }).locator('..').locator('ol > li').allTextContents();
+    const programRows = await config.getByRole('heading', { name: '개별 참여 프로그램', exact: true }).locator('..').locator('ol > li').allTextContents();
     assert.match(programRows[0], /관객 질문/); assert.match(programRows[1], /무대 질문/);
     await editor.getByLabel('참가자 티켓').selectOption('no');
     const preview = editor.getByRole('region', { name: /홈 디자인 미리보기/ });
     assert.equal(await preview.getByRole('button', { name: '공지사항', exact: true }).count(), 0);
     assert.equal(await preview.getByRole('button', { name: /모바일 티켓/ }).count(), 1);
     assert.equal(await preview.getByRole('button', { name: /내 신청 정보/ }).count(), 1);
-    assert.ok((await preview.getByText('티켓 필요').count()) > 0);
+    // 2026-12-01: 게임·투표·부스 인증은 참여하기 허브 안으로 들어가 홈 타일마다 '티켓 필요' 표식을 달지 않는다. 티켓이 없는 상태는 티켓 카드가
+    // 'QR로 바로 입장' 대신 '신청한 티켓 확인'으로 말하고, 허브 안 행의 '티켓이 있으면 열려요'는 실제 참가자 화면(web-console-audit 부스 감사)이 확인한다.
+    assert.ok((await preview.getByText('신청한 티켓 확인').count()) > 0);
     const previewLinks = await preview.getByRole('navigation', { name: '행사 안내와 참여' }).locator('button').allTextContents();
     assert.ok(previewLinks.findIndex(item => item.includes('관객 질문')) < previewLinks.findIndex(item => item.includes('무대 질문')));
     // 2026-12-01: the inline 저장 전 변경 내용 확인 fold is gone; the visible-name order is checked in the 게시 검토 dialog below.
     await editor.screenshot({ path: path.join(out, 'after-editor-1280.png'), fullPage: true });
-    await editor.getByRole('button', { name: '게시본', exact: true }).click();
+    await editor.getByRole('radio', { name: '게시본', exact: true }).click();
     assert.equal(await preview.getByRole('button', { name: '공지사항', exact: true }).count(), 1, 'published preview remains unchanged');
-    await editor.getByRole('button', { name: '편집 중', exact: true }).click();
+    await editor.getByRole('radio', { name: '편집 중', exact: true }).click();
     assert.equal(await attendeeMenu.getByRole('button', { name: '공지사항', exact: true }).count(), 1, 'unsaved edits are private');
 
     phase = 'commit response loss and retry';
@@ -122,8 +124,12 @@ async function main() {
     await attendee.reload({ waitUntil: 'networkidle' });
     await attendee.getByRole('button', { name: /모바일 티켓/ }).waitFor();
     assert.equal(await attendeeMenu.getByRole('button', { name: '공지사항', exact: true }).count(), 0);
-    const menuText = await attendeeMenu.locator('button').allTextContents();
-    assert.ok(menuText.findIndex(item => item.includes('순위 투표')) < menuText.findIndex(item => item.includes('룰렛 이벤트')));
+    // 2026-12-01: 게임·투표 타일은 홈의 '참여하기' 허브 안의 행이 되었고, 허브가 설정한 순서(순위 투표 → 룰렛)를 그대로 따른다.
+    await attendee.getByRole('button', { name: /^참여하기/ }).click();
+    const hubText = await attendee.getByRole('region', { name: '참여할 수 있는 것' }).locator('button, a').allTextContents();
+    assert.ok(hubText.findIndex(item => item.includes('순위 투표')) >= 0 && hubText.findIndex(item => item.includes('순위 투표')) < hubText.findIndex(item => item.includes('룰렛 이벤트')));
+    await attendee.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
+    await attendeeMenu.getByRole('button', { name: /내 신청 정보/ }).waitFor();
     const more = attendee.getByRole('navigation', { name: '행사 안내와 참여' });
     assert.equal(await attendee.getByRole('button', { name: /내 신청 정보/ }).count(), 1);
     const links = await more.locator('a').allTextContents();

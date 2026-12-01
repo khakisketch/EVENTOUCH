@@ -81,6 +81,12 @@ async function checkTicketRecovery(browser, fixture, pending, out) {
   }
 }
 
+// 2026-12-01: 홈의 '참여 콘텐츠 보기' 링크는 '참여하기' 허브의 '퀴즈·설문·Q&A' 행으로 합쳐졌다(허브를 한 번 열고 들어간다).
+async function openEngageFromHub(page) {
+  await page.getByRole('button', { name: /^참여하기/ }).click();
+  await page.getByRole('link', { name: /퀴즈·설문·Q&A/ }).click();
+}
+
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a new private EVENTOUCH_CAPTURE_ROOT');
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'attendee');
@@ -317,7 +323,7 @@ async function main() {
       await page.screenshot({ path: path.join(out, `home-${width}.png`), fullPage: false });
       await page.getByRole('button', { name: '내 신청 정보' }).click();
       await page.getByRole('heading', { name: '티켓이 확인되지 않습니다', exact: true }).waitFor();
-      await page.getByRole('button', { name: '참가자 홈', exact: true }).click();
+      await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
       await page.getByRole('button', { name: '모바일 티켓' }).focus();
       await page.keyboard.press('Enter');
       await page.getByRole('heading', { name: '티켓이 확인되지 않습니다', exact: true }).waitFor();
@@ -325,7 +331,7 @@ async function main() {
       await page.getByRole('link', { name: /행사 안내/ }).click();
       await page.locator('main.public-event-page h1').waitFor();
       await page.goBack();
-      await page.getByRole('link', { name: /참여 콘텐츠 보기/ }).click();
+      await openEngageFromHub(page);
       await page.getByRole('heading', { name: '티켓이 확인되지 않습니다', exact: true }).waitFor();
       await page.getByRole('link', { name: '참가자 홈으로' }).first().click();
       await page.getByRole('button', { name: '모바일 티켓' }).waitFor();
@@ -339,7 +345,7 @@ async function main() {
       const page = await context.newPage();
       await page.goto(`${f.baseUrl}/event/${f.slug}/home?view=application`, { waitUntil: 'networkidle' });
       await page.getByRole('heading', { name: '내 신청 정보' }).waitFor();
-      assert.equal(await page.getByRole('button', { name: '참가자 홈', exact: true }).evaluate(el => el === document.activeElement), true);
+      assert.equal(await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).evaluate(el => el === document.activeElement), true);
       await page.getByText(state, { exact: true }).waitFor();
       await page.getByText('합성 공개 답변', { exact: true }).waitFor();
       assert.equal(await page.getByText('비공개 답변 표식').count(), 0);
@@ -353,13 +359,13 @@ async function main() {
         await page.screenshot({ path: path.join(out, 'application-320.png'), mask: [page.locator('dd')] });
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       }
-      await page.getByRole('button', { name: '참가자 홈', exact: true }).click();
+      await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
       await page.getByRole('button', { name: '모바일 티켓' }).click();
       if (state === '참가 확정') await page.locator('[aria-label*="입장 및 퇴장용 QR"]').waitFor();
       else assert.equal(await page.locator('[aria-label*="입장 및 퇴장용 QR"]').count(), 0);
       if (state === '참가 확정') {
-        await page.getByRole('button', { name: '참가자 홈', exact: true }).click();
-        await page.getByRole('link', { name: /참여 콘텐츠 보기/ }).click();
+        await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
+        await openEngageFromHub(page);
         // Reopened 2026-11-20: a poll this participant answered sits in the folded "완료한 참여" list (in the page, not visible).
         await page.getByRole('heading', { name: '공개 투표', includeHidden: true }).waitFor({ state: 'attached' });
         assert.equal(await page.getByText('초안 표식').count(), 0);
@@ -383,7 +389,7 @@ async function main() {
       assert.equal(new URL(page.url()).searchParams.has('ticket'), false);
       await page.getByRole('button', { name: '내 신청 정보' }).click();
       await page.getByRole('heading', { name: '내 신청 정보' }).waitFor();
-      await page.getByRole('button', { name: '참가자 홈', exact: true }).click();
+      await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
       await page.getByRole('button', { name: '모바일 티켓' }).click();
       await page.locator('[aria-label*="입장 및 퇴장용 QR"]').waitFor();
       await context.close();
@@ -409,8 +415,8 @@ async function main() {
       await page.getByRole('link', { name: '← 참가자 홈으로' }).click();
       await page.getByRole('button', { name: '내 신청 정보' }).click();
       await page.getByText('합성 공개 답변', { exact: true }).waitFor();
-      await page.getByRole('button', { name: '참가자 홈', exact: true }).click();
-      await page.getByRole('link', { name: /참여 콘텐츠 보기/ }).click();
+      await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
+      await openEngageFromHub(page);
       await page.getByRole('heading', { name: '공개 투표', includeHidden: true }).waitFor({ state: 'attached' });
       // Full reload cannot safely bind the shared cookie to the chosen
       // participant when storage is unavailable; ask again instead.
@@ -431,10 +437,12 @@ async function main() {
       const page = await browser.newPage();
       await page.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: 'networkidle' });
       await page.getByText('현재 이 행사에서 제공하지 않습니다.', { exact: false }).waitFor();
-      await page.getByRole('button', { name: '참가자 홈', exact: true }).click();
+      await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
       await page.getByRole('heading', { name: '게시된 제목' }).waitFor();
       assert.equal(await page.getByText('초안 제목').count(), 0);
-      await page.getByRole('link', { name: /참여 콘텐츠 보기/ }).waitFor();
+      await page.getByRole('button', { name: /^참여하기/ }).click();
+      await page.getByRole('link', { name: /퀴즈·설문·Q&A/ }).waitFor();
+      await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
       await page.getByRole('link', { name: '행사 안내 보기' }).click();
       assert.equal(await page.getByText('감사 안내', { exact: true }).count(), 0);
       assert.equal(await page.getByText('게시된 일정 표식', { exact: true }).count(), 0);
@@ -450,7 +458,7 @@ async function main() {
       const publishedPage = await browser.newPage();
       await publishedPage.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: 'networkidle' });
       await publishedPage.getByText('감사 안내', { exact: true }).waitFor();
-      await publishedPage.getByRole('button', { name: '참가자 홈', exact: true }).click();
+      await publishedPage.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
       await publishedPage.getByRole('link', { name: '행사 안내 보기' }).click();
       await publishedPage.getByText('게시된 일정 표식', { exact: true }).waitFor();
       await publishedPage.getByText('게시된 장소 표식', { exact: true }).first().waitFor();
@@ -485,8 +493,8 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 320, height: 568 } });
     await page.goto(`${f.baseUrl}/event/${f.slug}/home?view=stamp`, { waitUntil: 'networkidle' });
     await page.getByText('현재 이 행사에서 제공하지 않습니다.', { exact: false }).waitFor();
-    await page.getByRole('button', { name: '참가자 홈', exact: true }).click();
-    await page.getByRole('link', { name: /참여 콘텐츠 보기/ }).click();
+    await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
+    await openEngageFromHub(page);
     await page.getByRole('heading', { name: '티켓이 확인되지 않습니다', exact: true }).waitFor();
     await page.close();
     await checkTicketRecovery(browser, f, pending, out);

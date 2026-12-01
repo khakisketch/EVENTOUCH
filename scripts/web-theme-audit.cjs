@@ -187,6 +187,9 @@ async function main() {
       await page.getByText('함께 만드는 특별한 하루', { exact: true }).waitFor();
       assert.equal(await page.getByRole('heading', { name: '우리의 새로운 행사', exact: true }).evaluate((element) => getComputedStyle(element).textAlign), 'left');
       assert.equal(await page.getByRole('main').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(232, 239, 233)');
+      // 2026-12-01: 순위 투표는 홈 타일이 아니라 '참여하기' 허브의 행이다.
+      assert.equal(await page.getByRole('button', { name: /^순위 투표/u }).count(), 0);
+      await page.getByRole('button', { name: /^참여하기/u }).click();
       assert.equal(await page.getByRole('button', { name: /^순위 투표/u }).count(), 1);
     }
     await attendee.screenshot({ path: path.join(directory, 'published-390.png'), fullPage: true });
@@ -200,7 +203,7 @@ async function main() {
     assert.equal(await attendee.getByRole('main').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(232, 239, 233)');
     await attendee.getByRole('button', { name: /^공지사항/u }).click();
     assert.equal(await attendee.getByRole('main').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(232, 239, 233)');
-    await attendee.getByRole('button', { name: '참가자 홈', exact: true }).click();
+    await attendee.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
     await attendee.getByRole('heading', { name: '우리의 새로운 행사', exact: true }).waitFor();
     await second.goto(`${gateway.baseUrl}/event/${eventB}/home`, { waitUntil: 'networkidle' });
     await second.getByRole('heading', { name: '변경하지 않은 행사 B', exact: true }).waitFor();

@@ -1480,7 +1480,7 @@
 .modeSwitch button[data-value="IN"][aria-pressed="true"] { background: var(--success); color: var(--paper); }
 .modeSwitch button[data-value="OUT"][aria-pressed="true"] { background: var(--info); color: var(--paper); }
 /* 노트북 데스크 단축키 힌트 (UX 개선 11호). */
-.key { margin-left: var(--s2); padding: 0 var(--s2); border: 1px solid currentColor; border-radius: var(--r-ctl); font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong); opacity: 0.8; }
+.key { margin-left: var(--s2); padding: 0 var(--s2); border: 1px solid color-mix(in srgb, currentColor 70%, transparent); border-radius: var(--r-ctl); font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong); }
 .modeSwitch button:disabled:not([aria-pressed="true"]) { cursor: default; opacity: 0.5; }
 .modeSwitch button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .consoleCount { display: grid; justify-items: end; margin: 0 0 0 auto; }

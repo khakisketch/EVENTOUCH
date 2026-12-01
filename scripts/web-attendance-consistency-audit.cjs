@@ -28,7 +28,9 @@ async function main() {
     await context.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);
     const page = await context.newPage();
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}`);
-    const link = page.getByRole('link', { name: /(미입장|참가 확정) 명단 보기/ }).first();
+    // Reopened 2026-12-01: 행사 중 개요의 어두운 입장 카드는 혼자 서고 그 발은 예외만 말한다. '확정자 중 미입장' 칸과 '미입장 명단 보기' 링크는 없어졌고,
+    // 같은 사실(출입 기록이 불명확한 사람은 미입장 수에 섞이지 않는다)은 카드의 누적 입장·참가 확정 수와 '출입 기록 확인 필요' 링크가 말한다.
+    const link = before ? page.getByRole('link', { name: /(미입장|참가 확정) 명단 보기/ }).first() : page.getByRole('link', { name: '출입 기록 확인 필요 1명' });
     await link.waitFor();
     await page.screenshot({ path: path.join(out, 'overview-1280.png'), fullPage: true });
     if (before) {
@@ -38,7 +40,9 @@ async function main() {
       await page.screenshot({ path: path.join(out, 'roster-1280.png'), fullPage: true });
       console.log('Reproduced: overview count 1 but linked roster has no matching participants.');
     } else {
-      assert.match(await page.getByText(/확정자 중 미입장/).first().innerText(), /0명/);
+      const board = page.getByRole('region', { name: '입장 진행', exact: true });
+      assert.match((await board.innerText()).replace(/\s+/g, ' '), /누적 입장 .*0명 \/ 참가 확정 1명/);
+      assert.match(await board.innerText(), /일부 출입 기록이 명확하지 않아/);
       const reviewLink = page.getByRole('link', { name: '출입 기록 확인 필요 1명' });
       await reviewLink.waitFor();
       await page.setViewportSize({ width: 390, height: 900 });
@@ -123,16 +127,20 @@ async function main() {
       }
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}`);
       await page.getByRole('link', { name: '출입 기록 확인 필요 3명' }).waitFor();
-      // The entry legend names the count; the one roster link below it opens that roster.
-      assert.match(await page.getByText(/확정자 중 미입장/).first().innerText(), /1명/);
-      await page.getByRole('link', { name: /미입장 명단 보기/ }).click();
+      // Reopened 2026-12-01: the overview's entry card no longer carries a '확정자 중 미입장' count or roster link; the roster's own tab names the count
+      // (review rows are left out of it) and opens that roster.
+      await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
+      const notEntered = page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^확정자 중 미입장/ });
+      assert.match(await notEntered.getAttribute('aria-label') ?? await notEntered.innerText(), /1명/);
+      await notEntered.click();
       await page.getByRole('button', { name: `${matrix.participants[2].name} 참가자 상세`, exact: true }).waitFor();
       for (const index of [0, 1, 3, 4, 5, 6]) assert.equal(await page.getByRole('button', { name: `${matrix.participants[index].name} 참가자 상세`, exact: true }).count(), 0);
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants?attendance=REVIEW`);
       for (const index of [0, 1, 5]) await page.getByRole('button', { name: `${matrix.participants[index].name} 참가자 상세`, exact: true }).waitFor();
       for (const index of [2, 3, 4, 6]) assert.equal(await page.getByRole('button', { name: `${matrix.participants[index].name} 참가자 상세`, exact: true }).count(), 0);
       await page.getByRole('button', { name: `${matrix.participants[1].name} 참가자 상세`, exact: true }).click();
-      await page.getByText('현재 입장 상태와 누적 입장 기록을 함께 확인해 주세요.').waitFor();
+      // The detail sheet states the mismatch in its 출입 상태 확인 block (the old standalone note is shown only when that block does not apply).
+      await page.getByText('출입 기록과 현재 상태가 달라 확인이 필요합니다.').waitFor();
       await page.screenshot({ path: path.join(out, 'contradictory-record-390.png'), fullPage: true });
       console.log('Overview, roster, live and frozen reports, legacy snapshots and stale review guard passed.');
     }

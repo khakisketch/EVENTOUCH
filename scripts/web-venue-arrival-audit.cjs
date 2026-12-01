@@ -40,10 +40,12 @@ async function main() {
     const context = async ({ who, width, height }) => {
       const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR' });
       if (who) await ctx.addCookies([{ ...cookieForContext(f, who), url: f.baseUrl }]);
-      await ctx.addInitScript(() => {
+      // 2026-11-29: 자동 인쇄는 직원이 이 컴퓨터에서 직접 켠 뒤에만 동작한다(저장값 on). 노트북 데스크는 그 선택을 마친 상태로 둔다.
+      await ctx.addInitScript((operator) => {
+        if (operator) { try { window.localStorage.setItem('eventouch.nametag-auto', 'on'); } catch { /* the choice still applies in memory */ } }
         window.__printed = [];
         window.print = () => { window.__printed.push(document.querySelector('[data-nametag-output]')?.innerText || 'page'); window.dispatchEvent(new Event('afterprint')); };
-      });
+      }, Boolean(who));
       const page = await ctx.newPage();
       page.on('pageerror', (error) => errors.push(error.message));
       return page;
@@ -115,14 +117,14 @@ async function main() {
 
     const newcomer = await context({ width: 390, height: 844 });
     await newcomer.goto(poster, { waitUntil: 'networkidle' });
-    await newcomer.getByRole('link', { name: '신청하지 않았어요 · 현장 신청' }).click();
+    await newcomer.getByRole('link', { name: '신청하지 않았다면 현장 신청하기' }).click();
     await newcomer.locator('#field-name').fill('현장 방문객');
     await newcomer.locator('#field-phone').fill('01055550001');
     const consent = newcomer.locator('#consent');
     if (await consent.count()) await consent.check();
     await newcomer.getByRole('button', { name: /신청/ }).last().click();
     await newcomer.getByText('접수됐습니다').waitFor();
-    await newcomer.locator('figure svg').waitFor();
+    await newcomer.getByRole('img', { name: '입장 QR' }).waitFor();
     await noOverflow(newcomer);
     await newcomer.screenshot({ path: path.join(out, 'phone-3-signup-pass.png') });
     await waitFor(async () => (await laptop.getByRole('list', { name: '도착한 참가자' }).innerText()).includes('현장 방문객'), 'signup listed');
@@ -186,7 +188,8 @@ async function main() {
     await ops.goto(`${f.baseUrl}/console/events/${f.eventId}/operations`, { waitUntil: 'networkidle' });
     const modes = ops.getByRole('group', { name: '찍으면 처리할 일' });
     await modes.getByRole('button', { name: '입장', pressed: true }).waitFor();
-    for (const name of ['이름으로 찾기', '안내판 인쇄', '휴대폰 연결', '더 보기']) await ops.getByRole('button', { name, exact: true }).waitFor();
+    // 단축키 힌트(F2)가 버튼 이름 뒤에 붙는다.
+    for (const name of [/^이름으로 찾기(F2)?$/, '안내판 인쇄', '휴대폰 연결', '더 보기']) await ops.getByRole('button', typeof name === 'string' ? { name, exact: true } : { name }).waitFor();
     assert.equal(await ops.getByRole('button', { name: '카메라 켜기' }).count(), 0, 'a laptop offers no camera');
     assert.equal(await ops.getByRole('heading', { name: '데스크 보드' }).count(), 0, 'desk setup is a separate view');
     await noOverflow(ops); await accessible(ops);

@@ -378,7 +378,10 @@ async function headerGeometry(page) {
     const header = h1 ? h1.closest('header') : null;
     if (!h1 || !header) return null;
     const box = header.getBoundingClientRect();
-    return { x: box.x, width: box.width, fontSize: window.getComputedStyle(h1).fontSize };
+    // 2026-12-01: on wide screens a page that the rail already names collapses its header (the h1 stays for assistive tech only),
+    // so its box and type size are not the shared visible header the geometry rule compares.
+    const collapsed = header.hasAttribute('data-rail-named') && window.innerWidth > 768;
+    return { x: box.x, width: box.width, fontSize: window.getComputedStyle(h1).fontSize, collapsed };
   });
 }
 
@@ -645,7 +648,8 @@ async function main() {
           await assertConsoleScreen(page, screen, eventId, eventName);
           if (screen.key === 'events') {
             for (const card of await page.locator('main article').all()) {
-              const name = await card.locator('h3').textContent();
+              // 행사 카드 격자(2026-12-01)의 카드 이름은 h4, 한 줄 행의 이름은 h3다.
+              const name = await card.locator('h3, h4').first().textContent();
               const event = state.events.find((item) => item.name === name);
               if (!event) throw new Error(`unexpected event card ${name}`);
               const pending = (state.workspaces[event.id]?.participants || []).filter((person) => person.status === 'PENDING').length;
@@ -665,7 +669,7 @@ async function main() {
               const entry = card.locator(`a[href="/console/events/${encodeURIComponent(event.id)}"]`);
               if ((await entry.count()) !== 1) throw new Error('row entry link missing or duplicated');
               if (!((await entry.first().innerText()) || '').includes(name)) throw new Error('row entry lost the event identity');
-              if (!await entry.locator('h3').isVisible()) throw new Error('row title left the entry link');
+              if (!await entry.locator('h3, h4').first().isVisible()) throw new Error('row title left the entry link');
             }
           }
           if (screen.key === 'team' && viewport.width === 1280) {
@@ -882,7 +886,9 @@ async function main() {
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(entry);
       }
-      for (const [key, entries] of groups) {
+      for (const [key, allEntries] of groups) {
+        // 현장 모드(보류된 화면)는 접힌 아이콘 레일이 기본이라 본문 시작 위치가 다르다. 메뉴에 있는 화면끼리 머리 정렬을 비교한다.
+        const entries = allEntries.filter((entry) => !entry.collapsed && entry.screen !== 'live');
         if (entries.length < 2) continue;
         const first = entries[0];
         const expectedSize = Number(first.viewport.split('x')[0]) <= 768 ? '26px' : '30px';
@@ -1150,7 +1156,7 @@ async function main() {
           // On a phone the studio hides its inline preview; 크게 보기 opens the full-screen stage. Its source
           // switch (편집 중 / 게시본) must stay one readable line.
           await page.getByRole('button', { name: '크게 보기', exact: true }).click();
-          const status = page.getByRole('dialog', { name: '참가자 홈 미리보기' }).getByRole('group', { name: '미리보기 기준' }).getByRole('button', { name: '편집 중', exact: true }).first();
+          const status = page.getByRole('dialog', { name: '참가자 홈 미리보기' }).getByRole('radiogroup', { name: '미리보기 기준' }).getByRole('radio', { name: '편집 중', exact: true }).first();
           await status.scrollIntoViewIfNeeded();
           const lines = await status.evaluate((element) => {
             // Count painted lines of the label's own text nodes (wrapper boxes would add their own tops).
@@ -1184,22 +1190,17 @@ async function main() {
       await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
       const page = await context.newPage();
       try {
-        // The entry legend names the count; its one roster link opens the not-entered roster.
-        const link = page.getByRole('link', { name: '미입장 명단 보기', exact: true });
+        // Reopened 2026-12-01: the live overview's entry card stands alone (no '미입장 명단 보기' link), so the not-entered roster is opened by its
+        // shared deep link — the same address the roster's own 확정자 중 미입장 tab produces — and the filters, reload and selection are checked from there.
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}`, { waitUntil: 'networkidle', timeout: 30000 });
-        await link.first().waitFor({ state: 'visible', timeout: 15000 });
-        const href = await link.first().getAttribute('href');
-        if (href !== `/console/events/${encodeURIComponent(eventId)}/participants?status=APPROVED&attendance=NOT_ENTERED`) {
-          throw new Error(`deep link href is ${JSON.stringify(href)}`);
-        }
-        await Promise.all([page.waitForURL(/\/participants\?/, { timeout: 15000 }), link.first().click()]);
+        await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants?status=APPROVED&attendance=NOT_ENTERED`, { waitUntil: 'networkidle', timeout: 30000 });
         await waitForMarker(page, SCREENS.find((screen) => screen.key === 'participants').marker);
         const live = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
         const people = live.workspaces[eventId].participants;
         const expected = people.filter((person) => person.status === 'APPROVED' && person.everIn !== true);
         if (!expected.length) throw new Error('seed has no never-entered approved people');
         if (expected.length >= people.length) throw new Error('subset is not a subset');
-        const countText = (await page.locator('p[role="status"]').filter({ hasText: /전체 \d+명/ }).first().innerText()).replace(/\s+/g, ' ');
+        const countText = (await page.locator('[role="status"]').filter({ hasText: /전체 \d+명/ }).first().innerText()).replace(/\s+/g, ' ');
         if (!countText.includes(`${expected.length}명 / 전체 ${people.length}명`)) {
           throw new Error(`filtered count is ${JSON.stringify(countText)}`);
         }
@@ -1234,9 +1235,12 @@ async function main() {
         // Reset through the visible filters restores the full list and URL.
         await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^전체/ }).click();
         await page.getByLabel('출입 상태별 보기', { exact: true }).selectOption('');
-        const resetCount = (await page.locator('p[role="status"]').filter({ hasText: /전체 \d+명/ }).first().innerText()).replace(/\s+/g, ' ');
-        if (!resetCount.includes(`전체 ${people.length}명`) || resetCount.includes('/')) {
-          throw new Error(`reset count is ${JSON.stringify(resetCount)}`);
+        // Reopened 2026-12-01: the standing '전체 N명' line is gone; an unfiltered roster has an empty result count and the 전체 tab carries the total.
+        const resetCount = (await page.locator('.participant-count').first().innerText()).replace(/\s+/g, ' ').trim();
+        if (resetCount !== '') throw new Error(`reset roster still shows a result count ${JSON.stringify(resetCount)}`);
+        const allTab = page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^전체 · \d+명/ });
+        if (!(await allTab.getAttribute('aria-pressed') === 'true') || !(await allTab.innerText()).includes(String(people.length))) {
+          throw new Error(`reset 전체 tab does not carry the total ${people.length}`);
         }
         // Filters replace the current entry rather than adding route visits:
         // Back still returns to the actual overview entry we came from.
@@ -1822,7 +1826,9 @@ async function main() {
         await chooseRadio(directionDialog, 'desk-action', 'OUT');
         if (!await directionDialog.locator('#desk-direction-confirm').isVisible()) throw new Error('direction change did not ask for confirmation');
         if (await directionDialog.getByRole('button', { name: '데스크 저장' }).isEnabled()) throw new Error('direction change saved without confirmation');
-        await directionDialog.locator('#desk-direction-confirm').check();
+        // The checkbox's own label is the pressable target (a pseudo-element can lie over the box), so the confirmation is pressed through its label like a person would.
+        await directionDialog.locator('label[for="desk-direction-confirm"]').click();
+        if (!await directionDialog.locator('#desk-direction-confirm').isChecked()) throw new Error('direction confirmation did not check');
         await directionDialog.getByRole('button', { name: '데스크 저장' }).click();
         await page.waitForFunction(() => ![...document.querySelectorAll('[role="dialog"]')].some((element) => element instanceof HTMLElement && element.offsetParent !== null), null, { timeout: 10000 });
         const desks = (await readBootstrap(helpers, baseUrl, extended.ownerCookie)).workspaces[eventId].desks;
@@ -1979,6 +1985,7 @@ async function main() {
         );
         if (!person || !person.ticket) throw new Error('no checked-in participant with a ticket for stamping');
         await page.goto(`${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home?ticket=${encodeURIComponent(person.ticket)}`, { waitUntil: 'networkidle', timeout: 30000 });
+        await page.getByRole('button', { name: /^참여하기/ }).first().click(); // 2026-12-01: 부스 인증은 홈의 참여하기 허브 안에 있다
         await page.getByRole('button', { name: /^부스 인증/ }).first().click();
         await page.getByRole('button', { name: '카메라로 스캔', exact: true }).click();
         await page.getByText(/인증을 기록했습니다/).first().waitFor({ timeout: 30000 });
@@ -2015,7 +2022,8 @@ async function main() {
         const ticketHome = `${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home?ticket=${encodeURIComponent(person.ticket)}`;
         const openStamp = async () => {
           await page.goto(ticketHome, { waitUntil: 'networkidle', timeout: 30000 });
-          await page.getByRole('button', { name: /^부스 인증/ }).first().click();
+          await page.getByRole('button', { name: /^참여하기/ }).first().click(); // 2026-12-01: 부스 인증은 홈의 참여하기 허브 안에 있다
+        await page.getByRole('button', { name: /^부스 인증/ }).first().click();
         };
         const field = page.getByLabel('부스 코드', { exact: true });
         await openStamp();
@@ -2069,8 +2077,12 @@ async function main() {
       page.on('pageerror', (error) => failures.push(`pageerror attendee booth ticket: ${error.message}`));
       try {
         await page.goto(`${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.getByRole('button', { name: /^부스 인증/ }).first().click();
-        await page.getByText('이 브라우저에서 티켓을 찾지 못했습니다.').first().waitFor({ timeout: 10000 });
+        // 2026-12-01: 티켓이 없으면 허브의 부스 인증 행은 닫혀 있고(비활성), 안내는 허브 머리에서 말한다.
+        await page.getByRole('button', { name: /^참여하기/ }).first().click();
+        await page.getByText('게임과 투표는 티켓이 있으면 열려요.').first().waitFor({ timeout: 10000 });
+        const boothRow = page.getByRole('button', { name: /^부스 인증/ }).first();
+        if (!await boothRow.isDisabled()) throw new Error('booth row is pressable without a ticket');
+        if (!/티켓이 있으면 열려요/.test(await boothRow.innerText())) throw new Error('booth row does not say it needs a ticket');
         // The fixture forces SMS mock, so no recovery code can arrive and the
         // recover screen itself refuses: the dead-end link must stay hidden
         // while device + operator guidance reads on screen.

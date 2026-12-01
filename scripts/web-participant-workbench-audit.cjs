@@ -53,15 +53,25 @@ async function main() {
     for (const width of [1440, 1280, 390, 320]) {
       await page.setViewportSize({ width, height: width > 768 ? 900 : 844 }); await loaded();
       if (!before) {
+        // Reopened 2026-12-01 (메뉴 8개, 불필요한 머리 제거): the page is named by the rail on wide screens, so the header's title and event line are hidden there
+        // (the h1 stays for assistive tech) and the rail card + lit item carry the event and page. Phones keep the rail collapsed, so the header shows the title
+        // with the plain event name (no link, no breadcrumb) under it.
         const header = await page.locator('main header').first().evaluate(el => {
+          const box = node => { if (!node) return null; const rect = node.getBoundingClientRect(); return { top: rect.top, width: rect.width, height: rect.height }; };
           const title = el.querySelector('h1');
-          const event = el.querySelector('a');
-          if (!title || !event) return null;
-          const titleBox = title.getBoundingClientRect();
-          const eventBox = event.getBoundingClientRect();
-          return { title: title.textContent.trim(), eventHref: event.getAttribute('href'), titleBox: { top: titleBox.top, width: titleBox.width, height: titleBox.height }, eventBox: { top: eventBox.top, width: eventBox.width, height: eventBox.height } };
+          const eventName = el.querySelector('[class*="pageEventName"]');
+          const side = document.querySelector('.console-sidebar');
+          const lit = side?.querySelector('a[aria-current="page"]');
+          const eventLink = [...(side?.querySelectorAll('a') ?? [])].find(link => /\/console\/events\/[^/]+$/.test(link.getAttribute('href') ?? ''));
+          return {
+            title: title?.textContent.trim(), titleBox: box(title), eventBox: box(eventName), eventLinkInHeader: Boolean(el.querySelector('a')),
+            railVisible: Boolean(side && side.getBoundingClientRect().width > 0 && getComputedStyle(side).visibility !== 'hidden'),
+            railLit: lit?.textContent.trim() ?? null, railEventHref: eventLink?.getAttribute('href') ?? null,
+          };
         });
-        check(`header@${width}: event context and participant title remain visible in order`, header?.title === '참가자 명단' && header.eventHref?.includes('/console/events/') && header.eventBox.width > 0 && header.eventBox.height > 0 && header.titleBox.width > 0 && header.titleBox.height > 0 && header.eventBox.top < header.titleBox.top, header);
+        check(`header@${width}: the page is named by the rail on wide screens and by the header on phones`, header.title === '참가자' && !header.eventLinkInHeader && (width > 768
+          ? header.railVisible && header.railLit?.includes('참가자') && header.railEventHref?.includes('/console/events/')
+          : header.titleBox.width > 0 && header.titleBox.height > 0 && header.eventBox?.width > 0 && header.eventBox.height > 0 && header.titleBox.top < header.eventBox.top), header);
         const table = page.getByRole('table', { name: /참가자 목록/ });
         check(`roster@${width}: correct responsive data surface`, width > 768 ? await table.isVisible() : await page.locator('li[class*="participantRow"]').first().isVisible());
         check(`roster@${width}: no permanent inspector`, await page.locator('[class*="rosterInspector"]').count() === 0);

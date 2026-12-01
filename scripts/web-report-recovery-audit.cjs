@@ -433,7 +433,7 @@ async function main() {
     assert.equal((await workspace()).reports.length, beforeChange.reports.length);
     await source.getByText(/작성한 입력은 유지됩니다/).waitFor();
     assert.equal(await save.isDisabled(), true);
-    await source.getByRole('button', { name: '최신 집계 다시 불러오기', exact: true }).press('Enter');
+    await source.getByRole('button', { name: '최신 집계 새로고침', exact: true }).press('Enter');
     const accept = source.getByRole('button', { name: '최신 집계 사용', exact: true });
     await accept.waitFor();
     assert.match(await source.innerText(), new RegExp(`${initialTotal}명 → 최신 ${initialTotal - 1}명`));

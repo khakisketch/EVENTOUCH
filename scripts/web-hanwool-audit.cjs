@@ -298,8 +298,14 @@ async function main() {
     assert.ok(workspace.checks.find((check) => check.participantId === people[0].id && check.action === 'IN' && check.at));
 
     phase = 'live exact 5-of-20 ballot and retained choices';
-    await mobile.getByRole('button', { name: '참가자 홈', exact: true }).click();
-    await mobile.getByRole('button', { name: '순위 투표', exact: true }).click();
+    // 2026-12-01: 게임·투표·부스 타일은 홈의 '참여하기' 허브 한 곳으로 모였다. 상세의 뒤로가기는 연 자리(허브 또는 홈)로 돌아간다.
+    const openPlayGame = async (title) => {
+      const back = mobile.getByRole('button', { name: /^(참여하기로|참가자 홈으로) 돌아가기$/ });
+      if (await back.count()) await back.click();
+      if (await mobile.getByRole('button', { name: /^참여하기/ }).count()) await mobile.getByRole('button', { name: /^참여하기/ }).click();
+      await mobile.getByRole('button', { name: new RegExp(`^${title}`) }).click();
+    };
+    await openPlayGame('순위 투표');
     await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle' });
     await operator.evaluate(() => { document.querySelectorAll('details:not([open])').forEach((el) => { el.open = true; }); });
     await selectDrawStage(operator, '순위 투표');
@@ -344,8 +350,7 @@ async function main() {
     await operator.getByLabel('경품 이름', { exact: true }).nth(1).fill('검증 기념품 B');
     await operator.getByLabel('유한 재고 수량', { exact: true }).nth(1).fill('4');
     await clickCommand(operator, operator.getByRole('button', { name: '룰렛 설정 저장', exact: true }), 'roulette.config.save-reviewed');
-    await mobile.getByRole('button', { name: '참가자 홈', exact: true }).click();
-    await mobile.getByRole('button', { name: '룰렛 이벤트', exact: true }).click();
+    await openPlayGame('룰렛 이벤트');
     assert.equal(await spinControl.count(), 0);
     await openRouletteSettings(operator);
     await operator.locator('#roulette-status').selectOption('OPEN');

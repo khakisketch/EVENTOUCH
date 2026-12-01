@@ -118,7 +118,7 @@ const { openSettingsBasics, settleLayout } = require('./ui-journey-helpers.cjs')
     assert.equal(await page.getByText('감사 참가자 4', { exact: true }).count(), 0);
     const preset = page.getByRole('group', { name: '빠른 상태 보기' });
     assert.equal(await preset.locator('[aria-pressed="true"]').count(), 0, 'ticket filter does not masquerade as 전체');
-    await preset.getByRole('button', { name: /^전체 · \d+명$/ }).click();
+    await preset.getByRole('button', { name: /^전체 · \d+명 \(취소 포함\)$/ }).click();
     await page.getByText('감사 참가자 4', { exact: true }).last().waitFor();
     assert.equal(new URL(page.url()).searchParams.has('ticket'), false, '전체 preset clears the ticket filter');
     assert.deepEqual(errors, []);

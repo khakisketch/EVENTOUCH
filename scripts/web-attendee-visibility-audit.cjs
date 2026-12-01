@@ -23,8 +23,14 @@ async function main() {
       await page.goto(`${f.baseUrl}/event/${f.slug}/home`, { waitUntil: 'networkidle' });
       await page.getByRole('button', { name: '모바일 티켓' }).waitFor();
       await page.screenshot({ path: path.join(out, `${enabled ? 'enabled' : 'disabled'}-320.png`) });
-        for (const label of ['럭키드로우 번호', '룰렛 이벤트', '순위 투표', '부스 인증']) {
-          assert.equal(await page.getByRole('button', { name: new RegExp(`^${label}`) }).count(), enabled ? 1 : 0); // tiles may add a hint such as 티켓 필요
+        // 2026-12-01: 게임·투표·부스 인증은 홈 타일이 아니라 '참여하기' 허브의 행이다. 홈에는 없고, 켠 기능만 허브 행으로 나타난다.
+        const gameLabels = ['럭키드로우 번호', '룰렛 이벤트', '순위 투표', '부스 인증'];
+        for (const label of gameLabels) assert.equal(await page.getByRole('button', { name: new RegExp(`^${label}`) }).count(), 0);
+        const hubTile = page.getByRole('button', { name: /^참여하기/ });
+        if (enabled || await hubTile.count()) {
+          await hubTile.click();
+          for (const label of gameLabels) assert.equal(await page.getByRole('button', { name: new RegExp(`^${label}`) }).count(), enabled ? 1 : 0);
+          await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
         }
         assert.equal(await page.locator('[aria-label*="입장 및 퇴장용 QR"]').count(), 0);
         for (const label of ['모바일 티켓', '공지사항', '내 신청 정보']) await page.getByRole('button', { name: new RegExp(`^${label}`) }).first().waitFor();

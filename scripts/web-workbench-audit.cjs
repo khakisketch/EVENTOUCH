@@ -209,7 +209,7 @@ async function main() {
         check(`mobile count tabs are touch sized at ${width}`, (await presets.getByRole('button').evaluateAll(nodes => nodes.every(node => node.getBoundingClientRect().height >= 44))));
         await presets.getByRole('button', { name: /^승인 대기 · \d+명$/ }).click();
         check(`mobile count tab changes the current view at ${width}`, await presets.getByRole('button', { name: /^승인 대기 · \d+명$/ }).getAttribute('aria-pressed') === 'true');
-        await presets.getByRole('button', { name: /^전체 · \d+명$/ }).click();
+        await presets.getByRole('button', { name: /^전체 · \d+명 \(취소 포함\)$/ }).click();
         const scope = page.locator('details').filter({ has: page.getByText('여러 명 선택', { exact: true }) });
         const summary = scope.locator('summary');
         await summary.focus();
@@ -379,7 +379,7 @@ async function main() {
     await page.getByText('게시했습니다. 이 행사를 보는 참가자에게', { exact: false }).first().waitFor();
     pageExperience = (await bootstrap()).workspaces[f.eventId].pageExperience;
     check('published background matches saved draft', pageExperience.published.homeStyle.backgroundColor === '#FFF1E8');
-    await act(theme, () => page.getByRole('button', { name: '게시본', exact: true }).click());
+    await act(theme, () => page.getByRole('radio', { name: '게시본', exact: true }).click());
     if (PHASE === 'after') {
       await openStudioPanel(page, 'text');
       const title = page.locator('#home-hero-title');
@@ -391,7 +391,7 @@ async function main() {
     await finish(theme, 'theme-published');
 
     if (PHASE === 'before') return;
-    await page.getByRole('button', { name: '편집 중', exact: true }).click();
+    await page.getByRole('radio', { name: '편집 중', exact: true }).click();
     await openStudioPanel(page, 'banner');
     const pick = (group, name) => page.getByRole('radiogroup', { name: group, exact: true }).getByRole('radio', { name, exact: true });
     await pick('사진 초점', '위').click();

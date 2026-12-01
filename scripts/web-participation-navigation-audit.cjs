@@ -231,10 +231,10 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       // The 2026-11-19 board: the cumulative count is the hero number, with the registered total, the rate and a progress bar.
       const boardText = await entry.innerText();
       check('the board shows the cumulative entry, the registered total and the rate',
-        /누적 입장/.test(boardText) && /\/ \d+명/.test(boardText) && /\d+%/.test(boardText) && await progress.count() === 1);
-      const rosterLinks = entry.getByRole('link', { name: /미입장 명단 보기|참가 확정 명단 보기/ });
-      check('one roster shortcut sits under the hero number', await rosterLinks.count() === 1);
-      check('the entry roster link leads with the live decision (not yet entered)', /미입장 명단/.test(await rosterLinks.first().getAttribute('aria-label')));
+        /누적 입장/.test(boardText) && /\/ 참가 확정 \d+명/.test(boardText) && /\d+%/.test(boardText) && await progress.count() === 1);
+      // Reopened 2026-12-01: the live entry card stands alone and its foot speaks only for exceptions, so the '미입장 명단 보기' shortcut is gone from the overview.
+      // The same filter is opened from the roster's own 확정자 중 미입장 tab (checked below).
+      check('the entry card carries no roster shortcut of its own', await entry.getByRole('link', { name: /명단 보기/ }).count() === 0);
       const refreshTool = page.getByRole('button', { name: '새로고침', exact: true });
       const toolSize = await refreshTool.boundingBox();
       check('refresh is a named SVG with a 44px target', toolSize && toolSize.width >= 44 && toolSize.height >= 44 &&
@@ -247,9 +247,12 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       check('keyboard refresh retains focus and issues no write', await refreshTool.evaluate(button => document.activeElement === button) && writes.length === 0);
       await assess('overview desktop');
       await capture('04-home-work-1280');
-      await rosterLinks.first().press('Enter');
+      await page.goto(base + '/participants', { waitUntil: 'networkidle' });
+      await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^확정자 중 미입장/ }).click();
+      // The attendance select lives in the folded filter panel; opening it shows the filter the tab applied.
+      if (!await page.getByLabel('출입 상태별 보기').isVisible()) await page.locator('#roster-filter-toggle').click();
       await page.getByLabel('출입 상태별 보기').waitFor();
-      check('the first roster link opens the confirmed non-entry filter', await page.getByLabel('출입 상태별 보기').inputValue() === 'NOT_ENTERED' &&
+      check('the roster 확정자 중 미입장 tab opens the confirmed non-entry filter', await page.getByLabel('출입 상태별 보기').inputValue() === 'NOT_ENTERED' &&
         await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^확정자 중 미입장/ }).getAttribute('aria-pressed') === 'true');
       await page.goto(base, { waitUntil: 'networkidle' });
       await page.getByRole('link', { name: '승인 대기 처리', exact: true }).click();
@@ -299,6 +302,12 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       const opsPanel = () => page.locator('[data-live-pane="side"]');
       await opsPanel().waitFor({ state: 'visible' });
       // Reopened 2026-11-20: the review queue and open events live in the 현장 모드 side and schedule panes.
+      // Reopened 2026-12-01: the supporting panes (순서·입장·응답·검토·경품) sit behind one fold under the stage, so the fold is opened first.
+      const openSideFold = async () => {
+        const sideFold = opsPanel().locator('details').first();
+        if (!await sideFold.evaluate(element => element.open)) await sideFold.locator('summary').first().click();
+      };
+      await openSideFold();
       check('the live room carries the review queue', await opsPanel().getByRole('heading', { name: '검토 대기', exact: true }).isVisible());
       check('live mode queue agrees with home', /Q&A 확인/.test(await opsPanel().innerText()) && /질문 1개/.test(await opsPanel().innerText()));
       check('live mode lists exactly two published open modules', await page.locator('[data-live-pane="stage"] button[aria-pressed][data-status="OPEN"]').count() === 2);
@@ -314,7 +323,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       check('only two open modules are shown', (await page.getByRole('status').allTextContents()).some(text => /검색·필터 결과 2개/.test(text)));
       for (const [suffix, copy] of [
         ['?review=invalid', '요청한 작업을 확인하지 못했습니다.'],
-        ['?module=missing-content&from=operations', '요청한 참여 이벤트를 찾을 수 없습니다.'],
+        ['?module=missing-content&from=operations', '요청한 참여 프로그램을 찾을 수 없습니다.'],
         ['?review=qa-pending&review=post', '요청한 작업을 확인하지 못했습니다.'],
       ]) {
         phase = 'stale or invalid handoff';
@@ -336,13 +345,8 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
         check(`home work action has a 44px target at ${width}`, rect && rect.height >= 44 && rect.width >= 44);
         const entryBox = await entry.boundingBox();
         const queueBox = await page.getByRole('region', { name: '지금 할 일', exact: true }).boundingBox();
-        const [firstRow, secondRow, rosterGroup] = await Promise.all([
-          rosterLinks.first().boundingBox(), rosterLinks.last().boundingBox(), rosterLinks.first().locator('..').boundingBox(),
-        ]);
-        // On a phone the entry panel precedes the queue; its roster link is a compact 44px-high action inside the panel.
-        check(`entry precedes the task queue with a 44px roster link inside the panel at ${width}`,
-          entryBox && queueBox && firstRow && rosterGroup && entryBox.y + entryBox.height <= queueBox.y &&
-          firstRow.height >= 44 && firstRow.width >= 44 && firstRow.x >= rosterGroup.x && firstRow.x + firstRow.width <= rosterGroup.x + rosterGroup.width + 1);
+        // Reopened 2026-12-01: the entry card has no roster link; on a phone the entry panel simply precedes the queue.
+        check(`entry precedes the task queue at ${width}`, entryBox && queueBox && entryBox.y + entryBox.height <= queueBox.y);
         await page.goto(base + '/live', { waitUntil: 'networkidle' });
         await opsPanel().waitFor({ state: 'visible' }); await assess(`live ${width}`); await capture(`10-live-${width}`);
       }
@@ -374,13 +378,14 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await page.getByRole('heading', { name: '개요', exact: true }).waitFor();
       await page.getByText('지금 확인할 운영 항목이 없습니다.', { exact: true }).waitFor();
       check('handled questions and posts leave a quiet truthful home', await page.locator('[data-task="qa"], [data-task="post"]').count() === 0);
-      check('the entry readout and roster stay visible with no tasks', await progress.isVisible() && await rosterLinks.count() === 1);
+      check('the entry readout stays visible with no tasks', await progress.isVisible() && /누적 입장/.test(await entry.innerText())); // 2026-12-01: 입장 카드에는 명단 링크가 없다(참가자 탭이 그 명단을 연다)
       await page.goto(base + '/live', { waitUntil: 'networkidle' });
+      await openSideFold();
       await page.getByText('검토할 질문이나 참여 응답이 없습니다.', { exact: true }).waitFor();
       check('live mode has a matching empty review queue', await opsPanel().getByRole('link', { name: /질문|게시글|사진/ }).count() === 0);
       await call('event.features', { features: [] });
       await page.reload({ waitUntil: 'networkidle' });
-      await page.getByText('진행할 참여 이벤트가 없습니다.', { exact: false }).waitFor();
+      await page.getByText('진행할 참여 프로그램이 없습니다.', { exact: false }).waitFor();
       check('events without participation features list no participation events', await page.locator('[data-live-pane="stage"] [data-live-event]').count() === 0);
       check('disabling all participation features preserves the modules', (await read()).modules.length === 15);
       check('only explicit question and post operations generated commands', writes.length === priorWrites + 1 && writes.at(-1).command === 'post.moderate');

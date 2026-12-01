@@ -77,7 +77,8 @@ async function main() {
       const sections = page.locator('[data-workspace-section^="ops-"]:visible');
       // Reopened 2026-11-20: 출입 관리 is three steps; booths (and their presets) appear only with the feature on.
       const basic = ['ops-desks', 'ops-staff', 'ops-scan'];
-      const boothSettings = ['ops-booths', 'ops-booth-mode', 'ops-booth-map'];
+      // 스탬프 완주 경품(ops-stamp-goal)은 스탬프 기능과 함께 나타나는 구역이다.
+      const boothSettings = ['ops-booths', 'ops-booth-mode', 'ops-stamp-goal', 'ops-booth-map'];
       const all = [...basic, ...boothSettings];
       // 진행 중 데스크 보드(ops-board)는 설정 구역이 아니라 목록에서 뺀다.
       const sectionIds = () => sections.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-labelledby')).filter(id => id !== 'ops-board'));

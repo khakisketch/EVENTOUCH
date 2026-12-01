@@ -68,7 +68,8 @@ const snapshot = async (page, name) => {
     const manager = await managerContext.newPage();
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}`, { waitUntil: 'networkidle' });
     // Reopened 2026-11-20: 운영 현황의 준비 확인이 한 줄 문구('안내 발송 · 선택 사항')에서 제목 + 상태 알약('선택') + 설명 줄로 나뉘었다. 같은 사실을 한 행 안에서 확인한다.
-    const messageRow = manager.getByRole('listitem').filter({ has: manager.getByText('안내 발송', { exact: true }) });
+    // 상태 설명('미연결 · 실제 발송 불가')은 제목 줄 안의 small로 들어가 있어 제목 글자는 앞부분으로 찾는다.
+    const messageRow = manager.getByRole('listitem').filter({ has: manager.getByText(/^안내 발송/) });
     // Reopened 2026-11-27: the 선택 state is a hollow dot named "선택"; the whole row links to 발송 확인.
     await messageRow.getByRole('img', { name: '선택', exact: true }).waitFor();
     await messageRow.getByText('미연결 · 실제 발송 불가', { exact: true }).waitFor();

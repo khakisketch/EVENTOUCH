@@ -26,7 +26,7 @@
 .affiliation { margin: 0; font-size: var(--text-xl); font-weight: var(--fw-strong); }
 .now .hand { min-width: min(360px, 100%); min-height: 64px; justify-content: center; margin-top: var(--s4); font-size: var(--text-xl); }
 /* 노트북 데스크 단축키 힌트 (UX 개선 11호): only shown where a keyboard is the way in; tokens only. */
-.key { margin-left: var(--s2); padding: 0 var(--s2); border: 1px solid currentColor; border-radius: var(--r-ctl); font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong); opacity: 0.8; }
+.key { margin-left: var(--s2); padding: 0 var(--s2); border: 1px solid color-mix(in srgb, currentColor 70%, transparent); border-radius: var(--r-ctl); font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong); }
 .keyHint { margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .nowActions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
 .problem { margin: 0; color: var(--danger); font-size: var(--text-sm); font-weight: var(--fw-strong); }

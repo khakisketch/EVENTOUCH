@@ -2744,6 +2744,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             variant="field"
             focusOrigin={cameraButtonRef.current}
             suspended={scanSuspended}
+            busy={submitting || lineBusy}
             manualHint={activeTask === "desk" ? "참가자 명단에서 확인하거나 현장 책임자에게 도움을 요청하세요." : "티켓 코드가 없다면 현장 책임자에게 도움을 요청하세요."}
             onUseManual={activeTask === "desk" ? () => chooseEntryMode("roster") : undefined}
             onDetected={(code) => {

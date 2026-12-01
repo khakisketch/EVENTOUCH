@@ -73,7 +73,10 @@ async function main() {
     await screen.getByRole('heading', { name: first.title, exact: true }).waitFor();
     const save = operator.getByRole('button', { name: '사용 기능 저장', exact: true });
     const setEnabled = async enabled => {
-      await screenFeature.setChecked(enabled);
+      // 2026-12-01 사용 기능 체크리스트: 행 전체의 이름 줄(label)이 눌림 대상이고 하단 고정 저장 줄이 아래 행을 덮을 수 있어, 가운데로 스크롤한 뒤 이름을 눌러 바꾼다.
+      await screenFeature.evaluate(element => element.scrollIntoView({ block: 'center' }));
+      if (await screenFeature.isChecked() !== enabled) await operator.locator('label[for="feature-screen"]').click();
+      assert.equal(await screenFeature.isChecked(), enabled);
       const [response] = await Promise.all([
         operator.waitForResponse(item => new URL(item.url()).pathname === endpoint && item.request().method() === 'POST'),
         save.click(),

@@ -191,7 +191,9 @@ async function main() {
         await page.locator('#field-phone').fill('01098761239');
         if (await page.locator('#consent').count()) await page.locator('#consent').check();
         check('editing the phone clears its stale error', await page.getByText('연락처를 먼저 입력하세요.', { exact: true }).count() === 0);
-        await page.getByRole('button', { name: '신청하기', exact: true }).click();
+        // 인증 전에는 아래 주 버튼이 '인증번호 받기'이고 '신청하기'는 인증 뒤에 나타난다. 그래도 Enter 등으로 신청 양식이 제출되면 인증 없이는 쓰지 않는다.
+        check('the primary action before verification is 인증번호 받기, not 신청하기', await page.getByRole('button', { name: '신청하기', exact: true }).count() === 0);
+        await page.evaluate(() => document.querySelector('form.registration-form').requestSubmit());
         await page.waitForFunction(() => document.activeElement?.id === 'verification-panel');
         check('signup without a grant returns to the verification panel without writing', attempts.length === 0 && await page.getByText('연락처 인증을 먼저 완료하세요.', { exact: true }).isVisible());
         let releaseRequest;
@@ -215,7 +217,7 @@ async function main() {
         await page.getByRole('button', { name: '인증번호 받기', exact: true }).click();
         await page.locator('#verify-code').waitFor();
         check('local fake supplier received a code', /^\d{6}$/.test(code));
-        await page.locator('#verify-code').fill(code);
+        // 2026-12-01: 여섯 자리를 입력하면 바로 확인한다(별도 '인증 확인' 누름 없이). 그래서 확인 응답을 붙잡는 경로를 입력 전에 걸어 둔다.
         let releaseConfirm;
         let confirmArrived;
         const confirmSeen = new Promise(resolve => { confirmArrived = resolve; });
@@ -226,7 +228,7 @@ async function main() {
           await confirmGate;
           await route.fulfill({ response: actual });
         });
-        await page.getByRole('button', { name: '인증 확인', exact: true }).click();
+        await page.locator('#verify-code').fill(code);
         await confirmSeen;
         await page.locator('#field-phone').fill('');
         releaseConfirm();
@@ -237,7 +239,6 @@ async function main() {
         await page.getByRole('button', { name: '인증번호 받기', exact: true }).click();
         await page.locator('#verify-code').waitFor();
         await page.locator('#verify-code').fill(code);
-        await page.getByRole('button', { name: '인증 확인', exact: true }).click();
         await page.getByText(/연락처 인증됨/).waitFor();
         await page.getByRole('button', { name: '신청하기', exact: true }).click();
         await page.getByRole('alert').filter({ hasText: '신청 결과를 확인하지 못했습니다' }).waitFor();

@@ -1055,6 +1055,17 @@
  .pageHeader:has(.pageActions > :global(.console-header-updated)) .pageBadges { margin-top: var(--s2); }
 }
 
+/* Very narrow phones: a header whose actions are one wrapped group (참여 프로그램: 새로고침 + 게시 검토 + 이벤트 만들기) left the
+   title a one-character column at 320px. The group drops under the title and may wrap. */
+@media (max-width: 360px) {
+ .pageHeader:has(.pageActions > :global(.console-header-group)) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "back" "title" "meta" "badges" "actions";
+ }
+ .pageHeader:has(.pageActions > :global(.console-header-group)) .pageActions { justify-content: flex-start; margin-top: var(--s3); }
+ .pageHeader:has(.pageActions > :global(.console-header-group)) .pageActions > :global(.console-header-group) { flex-wrap: wrap; }
+}
+
 @media print {
   .toolbar,
   .sectionNav,

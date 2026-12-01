@@ -88,13 +88,15 @@ async function main() {
     page.setDefaultTimeout(12000);
     await page.clock.setFixedTime(FIXED_NOW);
 
-    await step('운영 현황 요약과 분석 진입', async () => {
+    await step('결과 보고서 전환 줄에서 분석 진입', async () => {
+      // Reopened 2026-12-01 (MVP 운영 단순화): 행사 중 개요에는 '오늘 신청 · 오늘 입장 · 최근 7일 신청' 줄과 '기간 분석 보기' 링크가 없다.
+      // 기간 분석은 결과 보고서 위 전환 줄(행사 마감 | 보고서 | 현장 사진 | 기간 분석)에서 들어간다. 같은 숫자는 분석 화면이 말한다.
       await page.goto(overview);
-      const link = page.getByRole('link', { name: '기간 분석 보기', exact: true });
+      await page.getByRole('region', { name: '입장 진행', exact: true }).waitFor();
+      assert.equal(await page.getByRole('link', { name: '기간 분석 보기', exact: true }).count(), 0);
+      await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`);
+      const link = page.getByRole('navigation', { name: '결과 보고서 화면' }).getByRole('link', { name: '기간 분석', exact: true });
       await link.waitFor();
-      const line = await link.locator('..').innerText();
-      // Reopened 2026-11-27: during the event the flow is one line under the board (오늘 신청 · 오늘 입장 · 최근 7일 신청).
-      assert.match(line, /오늘 신청\s*1\s*명\s*·\s*오늘 입장\s*4\s*명\s*·\s*최근 7일 신청\s*4\s*명/);
       await link.click();
       await page.waitForURL(analysis);
       await page.getByRole('heading', { level: 1, name: '기간 분석', exact: true }).waitFor();

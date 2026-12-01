@@ -101,7 +101,7 @@ test('web-audit-keeps-the-attendee-home-geometry-outcomes', () => {
   const source = read('scripts/web-audit.cjs');
   for (const marker of [
     'attendeeHomeNavigation', 'clipped or overlaps',
-    'full-width ticket followed by two-column task entries', 'separate, visible regions', "keyboard.press('Enter')",
+    'full-width ticket, two-column tiles and a last tile that fills the odd row', 'separate, visible regions', "keyboard.press('Enter')",
     'browser back did not restore', 'missing browser navigation state',
     'ticket must be visible initially and entries must not overflow horizontally',
     'the ticket entry must be reachable in the first viewport',
@@ -111,9 +111,15 @@ test('web-audit-keeps-the-attendee-home-geometry-outcomes', () => {
   assert.match(source, /boxes\.some\(\(box\) => box\.width < 44 \|\| box\.height < 44\)/);
   const names = source.match(/const names = \[([\s\S]*?)\];/)?.[1];
   assert.ok(names, 'the audit lists the participant destinations');
-  for (const label of ['모바일 티켓', '공지사항', '럭키드로우 번호', '룰렛 이벤트', '순위 투표', '부스 인증']) {
+  // 2026-12-01: the home has the ticket card and three tiles; the games, vote and booth stamp are rows of the 참여하기 hub, which the audit opens and checks.
+  for (const label of ['모바일 티켓', '공지사항', '참여하기', '내 신청 정보']) {
     assert.ok(names.includes(label), `the audit reaches ${label}`);
   }
+  assert.match(
+    source,
+    /for \(const row of \[\/럭키드로우 번호\/, \/룰렛 이벤트\/, \/순위 투표\/, \/부스 인증\/\]\) \{\s*if \(!await page\.getByRole\('button', \{ name: row \}\)\.first\(\)\.isVisible\(\)\) failures\.push\(`\$\{label\}: the 참여하기 hub lost the \$\{row\} row`\)/,
+    'the audit fails when a 참여하기 hub row is not visible',
+  );
   assert.match(source, /for \(let index = 0; index < menu\.length; index \+= 1\)/);
   assert.match(source, /scrollWidth > box\.innerWidth \+ 1/);
   assert.match(source, /\[aria-label\*="입장 및 퇴장용 QR"\]/);

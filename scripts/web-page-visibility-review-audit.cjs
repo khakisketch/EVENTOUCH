@@ -58,7 +58,8 @@ async function main() {
     await screen.goto(`${fixture.baseUrl}/screen/${fixture.slug}`, { waitUntil: 'networkidle' });
     await screen.getByText('합성 공지', { exact: true }).waitFor();
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/page`, { waitUntil: 'networkidle' });
-    assert.ok(await page.getByText(/미리보기.*메뉴는 작동하지 않습니다/).count(), 'read-only preview controls are explained');
+    // Reopened 2026-12-01: the caption under the phone is gone; the explanation survives as the preview stage's tooltip.
+    assert.ok(await page.locator('[title*="미리보기 메뉴는 작동하지 않습니다"]').count(), 'read-only preview controls are explained');
     assert.equal(await page.getByRole('region', { name: '390×700 홈 디자인 미리보기' }).getByRole('button', { name: '모바일 티켓' }).isDisabled(), true);
     const guideQrButton = page.getByRole('button', { name: '행사 안내 QR', exact: true });
     assert.equal(await guideQrButton.count(), 1, 'public events offer an attendee guide QR from the page editor');
@@ -173,7 +174,7 @@ async function main() {
     assert.equal(await registration.locator('time').count(), 0, 'the published setting hides the registration date');
     await venueLink(registration).waitFor();
     await screen.reload({ waitUntil: 'networkidle' });
-    await screen.getByText('2027-01-16', { exact: true }).first().waitFor();
+    await screen.getByText('2027년 1월 16일 (토)', { exact: true }).first().waitFor();
     await attendee.screenshot({ path: path.join(out, 'attendee-schedule-hidden.png'), fullPage: true });
 
     // Venue visibility controls venue guidance, not program places or booth maps.
@@ -229,7 +230,7 @@ async function main() {
     await command('event.features', { features: eventRecord.features.filter(value => value !== 'venue'), expectedFeatures: eventRecord.features });
     await page.reload({ waitUntil: 'networkidle' });
     await openStudioPanel(page, 'exposure');
-    await page.getByRole('group', { name: '미리보기 기준' }).getByRole('button', { name: '게시본', exact: true }).click();
+    await page.getByRole('radiogroup', { name: '미리보기 기준' }).getByRole('radio', { name: '게시본', exact: true }).click();
     await page.getByText(/표시 설정.*모두 켜짐/).waitFor();
     assert.equal(await page.getByText('전체 항목 노출', { exact: false }).count(), 0);
     await attendee.goto(eventUrl, { waitUntil: 'networkidle' });
@@ -248,7 +249,7 @@ async function main() {
     assert.equal(unavailable.status(), 404, 'a planning-stage event has no public event page');
     await page.goto(`${fixture.baseUrl}/console/events/${draftId}/page`, { waitUntil: 'networkidle' });
     assert.equal(await page.getByRole('button', { name: '행사 안내 QR', exact: true }).count(), 0, 'private planning events do not offer a public guide QR');
-    assert.ok(await page.getByText(/미리보기.*메뉴는 작동하지 않습니다/).count(), 'planning-stage preview controls are explained');
+    assert.ok(await page.locator('[title*="미리보기 메뉴는 작동하지 않습니다"]').count(), 'planning-stage preview controls are explained'); // 2026-12-01: 안내 문구는 미리보기 무대의 tooltip으로 남았다
     await openStudioPanel(page, 'exposure');
     await page.locator('#home-intro').fill('합성 기획 행사 안내');
     await save();
@@ -306,8 +307,8 @@ async function main() {
     await dialog.getByRole('button', { name: '게시하기', exact: true }).click();
     await page.getByText(/기획 단계.*참가자.*공개되지/).first().waitFor();
     await page.getByText('페이지 게시됨 · 행사 비공개', { exact: true }).first().waitFor();
-    await page.getByRole('group', { name: '미리보기 기준' }).getByRole('button', { name: '게시본', exact: true }).click();
-    assert.equal(await page.getByRole('group', { name: '미리보기 기준' }).getByRole('button', { name: '게시본', exact: true }).getAttribute('aria-pressed'), 'true', 'the published preview is selected');
+    await page.getByRole('radiogroup', { name: '미리보기 기준' }).getByRole('radio', { name: '게시본', exact: true }).click();
+    assert.equal(await page.getByRole('radiogroup', { name: '미리보기 기준' }).getByRole('radio', { name: '게시본', exact: true }).getAttribute('aria-checked'), 'true', 'the published preview is selected');
     await page.getByText(/기획 단계.*참가자.*공개되지/).first().waitFor();
     await page.screenshot({ path: path.join(out, 'draft-published-1280.png'), fullPage: true });
     assert.equal((await attendee.goto(draftEventUrl, { waitUntil: 'networkidle' })).status(), 404, 'saving page settings does not expose the event');

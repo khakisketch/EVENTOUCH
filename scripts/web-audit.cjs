@@ -68,13 +68,13 @@ async function overflow(page) {
 // Check rendered geometry and navigation against the running API without
 // authorizing any participant or submitting any commands.
 async function attendeeHomeNavigation(page, label, failures, navigate = true) {
+  // 2026-12-01 참여하기 허브: 럭키드로우·룰렛·순위 투표·부스 인증 타일은 홈의 '참여하기' 한 타일 안(허브)으로 모였다.
+  // 홈은 전폭 티켓 카드 + 두 칸 타일(공지사항 · 참여하기) + 홀수 마지막 타일이 두 칸을 차지하는 '내 신청 정보'다.
   const names = [
     /참가자 개인 QR|모바일 티켓/,
     /행사 안내.*공지|공지사항/,
-    /럭키드로우 번호/,
-    /룰렛 이벤트/,
-    /순위 투표/,
-    /부스 인증/,
+    /^참여하기/,
+    /^내 신청 정보/,
   ];
   const menu = names.map((name) => page.getByRole('button', { name })
     .or(page.getByRole('link', { name })));
@@ -103,21 +103,20 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
     if (geometry.clipped || geometry.overlap) failures.push(`${label}: a tile label, ticket hint or icon is clipped or overlaps another item`);
   }
   const near = (a, b) => Math.abs(a - b) <= 2;
+  const right = (box) => box.x + box.width;
   if (boxes.some((box) => !box)
     || boxes.some((box) => box.width < 44 || box.height < 44)
-    || boxes.slice(1).some((box) => !near(box.width, boxes[1].width))
+    || !near(boxes[1].width, boxes[2].width)
     || !near(boxes[0].x, boxes[1].x)
-    || !near(boxes[0].x + boxes[0].width, boxes[2].x + boxes[2].width)
-    || !near(boxes[1].x, boxes[3].x)
-    || !near(boxes[1].x, boxes[5].x)
-    || !near(boxes[2].x, boxes[4].x)
+    || !near(right(boxes[0]), right(boxes[2]))
     || !near(boxes[1].y, boxes[2].y)
-    || !near(boxes[3].y, boxes[4].y)
     || boxes[2].x <= boxes[1].x
     || boxes[1].y <= boxes[0].y
     || boxes[3].y <= boxes[1].y
-    || boxes[5].y <= boxes[3].y) {
-    failures.push(`${label}: expected a full-width ticket followed by two-column task entries`);
+    // 타일이 홀수이면 마지막 타일은 두 칸을 채운다.
+    || !near(boxes[3].x, boxes[1].x)
+    || !near(right(boxes[3]), right(boxes[2]))) {
+    failures.push(`${label}: expected a full-width ticket, two-column tiles and a last tile that fills the odd row`);
   }
   const viewport = await page.evaluate(() => ({
     width: window.innerWidth,
@@ -156,6 +155,12 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
     if (page.url() === homeURL) {
       failures.push(`${label}: destination ${index + 1} is missing browser navigation state`);
       break;
+    }
+    // 참여하기 허브는 게임·투표·부스 인증 행을 그대로 보인다(티켓이 없으면 비활성 행으로 남는다).
+    if (index === 2) {
+      for (const row of [/럭키드로우 번호/, /룰렛 이벤트/, /순위 투표/, /부스 인증/]) {
+        if (!await page.getByRole('button', { name: row }).first().isVisible()) failures.push(`${label}: the 참여하기 hub lost the ${row} row`);
+      }
     }
     const box = await overflow(page);
     if (box.scrollWidth > box.innerWidth + 1) {
@@ -273,7 +278,7 @@ async function main() {
           const query = ticket ? `?ticket=${encodeURIComponent(ticket)}` : "";
           await page.goto(`${baseUrl}/event/${slug}/home${query}`, { waitUntil: 'networkidle', timeout: 30000 });
           const entries = await page.locator('nav[aria-label="참가 메뉴"] button').count();
-          if (entries !== 6) failures.push(`${label}: expected the six home entries, got ${entries}`);
+          if (entries !== 3) failures.push(`${label}: expected the three home tiles (공지사항 · 참여하기 · 내 신청 정보), got ${entries}`);
           // The ticket stays one tap away: the first entry, on screen.
           const ticketEntry = await page.getByRole('button', { name: /모바일 티켓/ }).first().boundingBox();
           if (!ticketEntry || ticketEntry.y < 0 || ticketEntry.y + ticketEntry.height > viewport.height) {

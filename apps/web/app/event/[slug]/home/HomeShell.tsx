@@ -352,7 +352,8 @@ export default function HomeShell({ slug }: { slug: string }) {
   const [activeTab, setActiveTab] = useState<Tab | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const recoveryBlocked = isRecoveryBlocked(useVerificationMode());
-  const organizerContact = usePublicOrganizerContact(slug, recoveryBlocked);
+  // With a ticket in hand nothing here says "ask the organizer", so the contact is not requested.
+  const organizerContact = usePublicOrganizerContact(slug, recoveryBlocked && !(state.kind === "ready" && state.hasTicket));
   const ticketRef = useRef<string>("");
   const ticketSlugRef = useRef(slug);
   const currentContextRef = useRef<LoadedTicketContext | null>(null);
@@ -1200,6 +1201,8 @@ export default function HomeShell({ slug }: { slug: string }) {
           <PlayHub
             slug={slug}
             hasTicket={state.hasTicket}
+            recoveryBlocked={recoveryBlocked}
+            organizerContact={organizerContact}
             keys={playMenuKeys(state.homeMenus, state.unavailable)}
             programs={state.programs}
             onOpen={openTab}
@@ -1298,16 +1301,19 @@ const PLAY_ROWS: Record<string, { icon: "gift" | "draw" | "vote" | "check"; titl
 };
 
 function PlayHub({
-  slug, hasTicket, keys, programs, onOpen, buttonRef,
+  slug, hasTicket, recoveryBlocked, organizerContact, keys, programs, onOpen, buttonRef,
 }: {
   slug: string;
   hasTicket: boolean;
+  recoveryBlocked: boolean;
+  organizerContact: string;
   keys: HomeMenuKey[];
   programs: HomeProgram[];
   onOpen: (tab: Tab) => void;
   buttonRef: (key: HomeMenuKey, node: HTMLButtonElement | null) => void;
 }) {
   const base = `/event/${encodeURIComponent(slug)}`;
+  // Same rule as NeedTicket: where no recovery code can arrive the link is a dead end, so the note says to open the ticket on the device that applied.
   return (
     <section aria-label="참여할 수 있는 것" className={styles.playHub}>
       {!keys.length && !programs.length ? (
@@ -1319,10 +1325,15 @@ function PlayHub({
           {!hasTicket && keys.length ? (
             <div className={styles.playNeedTicket}>
               <AttendeeStateMessage kind="info" icon="ticket" title="게임과 투표는 티켓이 있으면 열려요.">
-                신청한 티켓을 확인하면 참여할 수 있어요.
+                {recoveryBlocked ? noTicketHereNote(organizerContact) : "신청한 티켓을 확인하면 참여할 수 있어요."}
               </AttendeeStateMessage>
               <p className={styles.playTicketLinks}>
-                <ProductLink className={styles.needTicketButton} href={`${base}/ticket/recover`}>내 티켓 찾기</ProductLink>
+                {recoveryBlocked ? null : (
+                  <>
+                    <ProductLink className={styles.needTicketButton} href={`${base}/ticket/recover`}>내 티켓 찾기</ProductLink>{" "}
+                  </>
+                )}
+                <ProductLink className="button button-secondary" href={`${base}/register`}>처음 신청하기</ProductLink>
               </p>
             </div>
           ) : null}

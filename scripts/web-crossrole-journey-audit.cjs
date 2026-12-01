@@ -487,13 +487,14 @@ async function main() {
     await work320.locator('#staff-desk').waitFor({ timeout: 15000 });
     await work320.screenshot({ path: path.join(OUT, 'staff-work-320-first.png') });
     await confirmInitialStaffDesk(work320);
-    await geometry(work320, 'staff scan action 320', 'button:has-text("카메라 켜기")');
+    // 방향을 확인하면 카메라가 곧바로 켜지고, 카메라가 없는 감사 브라우저에서는 그 자리에 '다시 시도'가 주 버튼이 된다. 어느 쪽이든 첫 화면 안의 44px 주 버튼이어야 한다.
+    await geometry(work320, 'staff scan action 320', 'button:has-text("카메라 켜기"), section[aria-label="카메라 스캔"] button:has-text("다시 시도")');
     // A floating scan dock previously passed the camera-button check while
     // covering the selected desk. Both controls must be genuinely hit-testable
     // in the initial 320×568 viewport, not merely present somewhere in DOM.
     for (const [label, target] of [
       ['assigned desk', work320.locator('#staff-desk')],
-      ['camera action', work320.getByRole('button', { name: '카메라 켜기', exact: true })],
+      ['camera action', work320.getByRole('button', { name: '카메라 켜기', exact: true }).or(work320.locator('section[aria-label="카메라 스캔"]').getByRole('button', { name: '다시 시도', exact: true }))],
     ]) {
       const actual = await target.evaluate(element => {
         const rect = element.getBoundingClientRect();
@@ -541,7 +542,7 @@ async function main() {
       await work320.keyboard.press('Control+A');
       await work320.keyboard.type('ET-NEXT-WHILE-SUCCESS-WAITS');
       check('delayed successful scan protects the submitted ticket', await field.inputValue() === ticketB && await field.getAttribute('readonly') !== null);
-      check('delayed successful scan protects the desk, camera and kiosk', await work320.locator('#staff-desk').isDisabled() && await work320.getByRole('button', { name: '카메라 켜기', exact: true }).isDisabled() && await work320.locator('button[role="switch"]:has-text("키오스크")').isDisabled());
+      check('delayed successful scan protects the desk, camera and kiosk', await work320.locator('#staff-desk').isDisabled() && await work320.getByRole('button', { name: '카메라 켜기', exact: true }).or(work320.locator('section[aria-label="카메라 스캔"]').getByRole('button', { name: '다시 시도', exact: true })).isDisabled() && await work320.locator('button[role="switch"]:has-text("키오스크")').isDisabled());
       await work320Back.focus();
     } finally {
       releaseSuccess();
@@ -644,7 +645,7 @@ async function main() {
       await work320.keyboard.press('Control+A');
       await work320.keyboard.type('ET-EDITING-WHILE-WAITING');
       check('a pending scan protects the submitted ticket from editing', await ticketDuringRequest.inputValue() === 'ET-INVALID-CODE-320' && await ticketDuringRequest.getAttribute('readonly') !== null);
-      check('a pending scan prevents desk and camera changes', await work320.locator('#staff-desk').isDisabled() && await work320.getByRole('button', { name: '카메라 켜기', exact: true }).isDisabled());
+      check('a pending scan prevents desk and camera changes', await work320.locator('#staff-desk').isDisabled() && await work320.getByRole('button', { name: '카메라 켜기', exact: true }).or(work320.locator('section[aria-label="카메라 스캔"]').getByRole('button', { name: '다시 시도', exact: true })).isDisabled());
       const backLink = work320.locator('a[href="/staff"]').first();
       await backLink.focus();
       releaseResponse();
