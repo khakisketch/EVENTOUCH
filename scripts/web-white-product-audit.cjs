@@ -234,7 +234,7 @@ async function main() {
               // 무대 ID는 선택 종류마다 달라지므로 이름 있는 영역과 별도 선택기를 확인한다.
               const picker = page.getByRole('heading', { name: '무대 선택', exact: true }).locator('xpath=following-sibling::ul[1]');
               await picker.getByRole('button', { pressed: true }).waitFor({ state: 'visible' });
-              const prerequisite = page.getByRole('link', { name: '참여 이벤트에서 만들기', exact: true });
+              const prerequisite = page.getByRole('link', { name: '참여 프로그램에서 만들기', exact: true });
               check(`draws@${width}: prerequisite action is separate from its explanation`,
                 await prerequisite.isVisible() && await prerequisite.evaluate(link => !link.closest('p')));
               check(`draws@${width}: prerequisite retains its destination`,
