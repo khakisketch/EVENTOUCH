@@ -3180,6 +3180,8 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   const blockedById = new Map(state.messageSchedule?.blocked.map(item => [item.id, item]));
   const attentionCampaigns = state.campaigns.filter((campaign) => needsAttention(campaign, nowMs) || blockedById.has(campaign.id));
   const scheduledCount = state.campaigns.filter((campaign) => campaign.status === "SCHEDULED").length;
+  // 예약 메시지가 실제로 기다리고 있으면 수동 실행 안내를 접지 않고 바로 보인다(2026-12-01 결정, 11-25 "바로 보임" 취지 유지).
+  const scheduleNoteForced = scheduleNoteApplies && scheduledCount > 0;
   const overdueCampaigns = state.campaigns.filter((campaign) => isOverdue(campaign, nowMs));
   // Reservations that only run when someone presses 발송 실행 (manual or simulated) and are already due.
   // A reminder the operator scheduled by hand (title carries the purpose label; automatic ones end with "(자동)").
@@ -3451,12 +3453,12 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                   ? "새 조직에는 발송 수단이 없으므로 모의 기록만 남습니다. 실제로 전달되지 않습니다."
                   : "아직 실제로 전달되지 않고, 요청은 ‘연결 필요’ 상태로 기록만 남습니다."}
             </p>
-            {scheduleNoteApplies
+            {scheduleNoteApplies && !scheduleNoteForced
               ? <ProductButton type="button" variant="ghost" className={styles.connectionMore} aria-expanded={scheduleNoteOpen} aria-controls="connection-schedule-note" onClick={() => setScheduleNoteOpen((open) => !open)}>예약 실행 안내</ProductButton>
               : null}
             {state.integrations.connected ? null : <ProductLink className={styles.inkLink} variant="ghost" href="/help">도움말 보기</ProductLink>}
             {scheduleNoteApplies
-              ? <p id="connection-schedule-note" className={styles.connectionNote} hidden={!scheduleNoteOpen}>
+              ? <p id="connection-schedule-note" className={styles.connectionNote} hidden={!scheduleNoteOpen && !scheduleNoteForced}>
                 {scheduleServerStatus(state.messageSchedule)} 예약 메시지는 직접 ‘발송 실행’을 눌러야 나갑니다.
                 {scheduleCheckedAt(state.messageSchedule) ? <span className={styles.connectionChecked}>{scheduleCheckedAt(state.messageSchedule)}</span> : null}
               </p>

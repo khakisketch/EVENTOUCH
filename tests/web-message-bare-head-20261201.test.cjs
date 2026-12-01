@@ -15,8 +15,14 @@ test('예약 실행 안내와 확인 시각은 접힘 뒤에 있고 조건은 �
   const source = read('MessagingWorkspace.tsx');
   assert.match(source, /const scheduleNoteApplies = state\.kind === "ready" && Boolean\(state\.messageSchedule\?\.eligibleForAuto && \(!state\.messageSchedule\.autoConfigured \|\| !state\.messageSchedule\.workerStarted\)\);/u);
   assert.match(source, /aria-expanded=\{scheduleNoteOpen\} aria-controls="connection-schedule-note"/u);
-  assert.match(source, /scheduleNoteApplies\s*\? <p id="connection-schedule-note" className=\{styles\.connectionNote\} hidden=\{!scheduleNoteOpen\}>/u);
+  assert.match(source, /scheduleNoteApplies\s*\? <p id="connection-schedule-note" className=\{styles\.connectionNote\} hidden=\{!scheduleNoteOpen && !scheduleNoteForced\}>/u);
   assert.match(source, /<span className=\{styles\.connectionChecked\}>/u);
+});
+
+test('예약 메시지가 기다리고 있으면 수동 실행 안내는 접기 없이 바로 보인다', () => {
+  const source = read('MessagingWorkspace.tsx');
+  assert.match(source, /const scheduleNoteForced = scheduleNoteApplies && scheduledCount > 0;/u);
+  assert.match(source, /\{scheduleNoteApplies && !scheduleNoteForced\s*\? <ProductButton[^>]*aria-controls="connection-schedule-note"/u);
 });
 
 test('탭과 같은 이름의 소제목은 화면에서 빠지고 영역 이름과 이동 대상으로만 남는다', () => {
