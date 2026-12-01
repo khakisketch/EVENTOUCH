@@ -339,20 +339,19 @@ async function main() {
     // ---- Task 4: registration consent publish ----
     let publishedBefore = null;
     await measure('intake-publish', '동의 안내 입력·양식 게시·접수 열기', async (act, task) => {
-      task.screens = [`/console/events/${createdEventId}/settings (참가 접수 구역)`];
-      task.fields = ['참가 접수 구역', '#set-consent', 'button 양식 게시'];
-      // Consent and publishing sit on the settings board itself; waiting on #set-name would open the
-      // basics drawer, which covers the board.
-      await go(`/console/events/${createdEventId}/settings`, '#set-consent');
+      // V3.3 (2026-12-02): the consent notice is edited and published on 행사 페이지 › 신청 양식 (/form).
+      task.screens = [`/console/events/${createdEventId}/form (신청 양식)`];
+      task.fields = ['신청 양식 · 정보 수집 동의 안내', '#form-consent', 'button 양식 게시'];
+      await go(`/console/events/${createdEventId}/form`, '#form-consent');
       publishedBefore = (await readBootstrap(helpers, harness.baseUrl, ownerCookie))
         .workspaces[createdEventId].publishedVersion;
-      await act(() => page.locator('#set-consent').fill(CONSENT_TEXT));
+      await act(() => page.locator('#form-consent').fill(CONSENT_TEXT));
       // Reopened 2026-11-24: 새 행사는 기획(DRAFT) 단계라 버튼은 '양식 게시'이고, 게시 뒤 접수 구역은
       // '접수 중' 대신 '접수 대기'(행사 단계를 운영 준비로 바꾸면 열림)로 말한다. 접수 플래그(registrationOpen)는 아래에서 그대로 확인한다.
       await act(() => page.getByRole('button', { name: '양식 게시', exact: true }).click());
-      // Reopened 2026-12-01: the settings contents list is gone; the hint is read inside the 참가 접수 panel.
-      // 접수 상태는 참가 접수 구역 안의 표시로 확인한다.
-      await page.locator('#panel-settings-intake').getByText('접수 대기', { exact: false }).first().waitFor({ timeout: 15000 });
+      // 양식 게시는 확인 줄(실행 확인)을 거쳐 보낸다.
+      await act(() => page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '양식 게시', exact: true }).click());
+      await page.getByText('양식을 게시했습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
       const workspace = (await readBootstrap(helpers, harness.baseUrl, ownerCookie)).workspaces[createdEventId];
       assert.equal(workspace.registrationOpen, true);
       assert.ok(Number(workspace.publishedVersion) > Number(publishedBefore || 0),
@@ -367,13 +366,14 @@ async function main() {
 
     // ---- Task 5: close registration ----
     await measure('intake-close', '접수 닫기', async (act, task) => {
-      task.screens = [`/console/events/${createdEventId}/settings (참가 접수 구역)`];
-      task.fields = ['참가 접수 구역', 'button 접수 닫기'];
-      await go(`/console/events/${createdEventId}/settings`, '#set-consent');
+      // V3.3: 접수 닫기 is on 참가자 › 신청 및 접수.
+      task.screens = [`/console/events/${createdEventId}/participants/registration (신청 및 접수)`];
+      task.fields = ['접수 상태 띠', 'button 접수 닫기'];
+      await go(`/console/events/${createdEventId}/participants/registration`, '#registration-band-title');
       await act(() => page.getByRole('button', { name: '접수 닫기', exact: true }).click());
       // The confirmation is an inline "실행 확인" group, not a dialog.
       await act(() => page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 닫기', exact: true }).click());
-      await page.locator('#panel-settings-intake').getByText('접수 닫힘', { exact: false }).first().waitFor({ timeout: 15000 });
+      await page.locator('section[aria-labelledby="registration-band-title"]').getByText('접수 닫힘', { exact: false }).first().waitFor({ timeout: 15000 });
       const workspace = (await readBootstrap(helpers, harness.baseUrl, ownerCookie)).workspaces[createdEventId];
       assert.equal(workspace.registrationOpen, false);
       task.state = `workspace: registrationOpen=${workspace.registrationOpen} publishedVersion=${workspace.publishedVersion}`;

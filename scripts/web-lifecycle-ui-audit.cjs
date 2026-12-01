@@ -35,6 +35,8 @@ const { confirmInitialStaffDesk, typeTicket, readCode, holdResults, codeField } 
 const captureRoot = process.env.EVENTOUCH_CAPTURE_ROOT
   || defaultCaptureDir(`lifecycle-${crypto.randomUUID()}`);
 const OUT = path.join(captureRoot, 'journey');
+// V3.3: the intake status band of 참가자 › 신청 및 접수 (was the 참가 접수 section of 행사 설정).
+const BAND = 'section[aria-labelledby="registration-band-title"]';
 
 const sha256 = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
 
@@ -208,57 +210,54 @@ async function main() {
     check('closed DRAFT overview does not claim public intake',
       await login.getByText('양식을 게시하고 접수를 여세요', { exact: true }).isVisible()
       && (await login.getByText('접수 중', { exact: true }).count()) === 0
-      && (await login.getByRole('link', { name: /접수 설정$/ }).first().getAttribute('href')).endsWith('#settings-intake'));
+      && (await login.getByRole('link', { name: /접수 설정$/ }).first().getAttribute('href')).endsWith('/participants/registration'));
     await login.screenshot({ path: path.join(OUT, '04-event-overview-1280-first.png'), fullPage: true });
     await geometry(login, 'event overview 1280', null);
     await axePage(login, 'event overview 1280');
 
     // ---- 3. Fresh closed DRAFT: state-specific gate note, link, retention ----
+    // V3.3 (2026-12-02): the intake band and the approval policy live on 참가자 › 신청 및 접수; 행사 설정 keeps basics, features and stage.
+    const registrationUrl = `${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants/registration`;
     await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/settings`);
     await login.locator('#panel-settings-basics').waitFor({ timeout: 15000 });
     await login.screenshot({ path: path.join(OUT, '05-settings-basics-1280-first.png') });
-    // Settings is one board now: basics edit in a drawer, intake and stage are sections of the board.
-    await openSettingsBasics(login);
-    const approvalBox = login.getByLabel('신청 후 운영자 승인 필요');
-    if (!(await approvalBox.isChecked())) await approvalBox.check();
-    await login.getByRole('button', { name: '기본 정보 저장', exact: true }).click();
-    await login.getByText('기본 정보를 저장했습니다').first().waitFor({ timeout: 15000 });
-    check('approval gate saved through settings UI', true);
-    await login.locator('#panel-settings-intake').scrollIntoViewIfNeeded();
+    check('settings no longer holds the intake section', (await login.locator('#panel-settings-intake').count()) === 0);
+    await login.goto(registrationUrl);
+    await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
+    await login.getByLabel('운영자 승인', { exact: false }).check();
+    await login.getByRole('button', { name: '접수 정책 저장', exact: true }).click();
+    await login.getByText('접수 정책을 저장했습니다').first().waitFor({ timeout: 15000 });
+    check('approval gate saved through 신청 및 접수 UI', true);
     // 기획 단계의 게시 버튼은 '접수 열기'를 약속하지 않는다(공개 접수는 운영 준비 단계에서 열린다).
     await login.getByRole('button', { name: '양식 게시', exact: true }).waitFor({ timeout: 15000 });
     await login.screenshot({ path: path.join(OUT, '05b-settings-intake-closed-draft-1280.png') });
     // Closed DRAFT names BOTH remaining steps (publish + stage), not just one.
-    await login.locator('#panel-settings-intake p[role="note"]', { hasText: '접수를 열려면 양식을 게시하고' }).first().waitFor({ timeout: 15000 });
+    await login.locator(BAND + ' p[role="note"]', { hasText: '접수를 열려면 양식을 게시하고' }).first().waitFor({ timeout: 15000 });
     check('closed DRAFT intake names publish plus stage', true);
     check('closed DRAFT note labels the public acceptance',
-      (await login.locator('#panel-settings-intake p[role="note"]', { hasText: '공개 접수: 닫힘' }).count()) >= 1);
+      (await login.locator(BAND + ' p[role="note"]', { hasText: '공개 접수: 닫힘' }).count()) >= 1);
     check('closed DRAFT stored line says nothing is published yet',
       (await login.getByText(/현재 접수 닫힘 · 아직 게시한 양식이 없습니다/).count()) === 1);
-    // Unsaved draft + keyboard-driven stage link: the in-note link sits
-    // immediately before the consent field in tab order, so Shift+Tab from
-    // the field reaches it through real keyboard navigation (not a
-    // programmatic focus); Enter must land on the stage tab.
-    await login.locator('#set-consent').fill('완주 여정 동의 안내 초안');
-    await login.locator('#set-consent').click();
+    // Keyboard-driven stage link: the in-note link sits before the band's buttons in tab order, so Shift+Tab from the publish
+    // button reaches it through real keyboard navigation (not a programmatic focus); Enter must land on the stage section.
+    await login.getByRole('button', { name: '양식 게시', exact: true }).focus();
     let linkReached = false;
     for (let i = 0; i < 8; i++) {
       await login.keyboard.press('Shift+Tab');
       const href = await login.evaluate(
         () => ((document.activeElement instanceof HTMLAnchorElement) ? document.activeElement.getAttribute('href') : null),
       );
-      if (href === '#settings-stage') { linkReached = true; break; }
+      if (href && href.endsWith('#settings-stage')) { linkReached = true; break; }
     }
     check('stage link is reachable by keyboard (Shift+Tab)', linkReached);
     await login.keyboard.press('Enter');
     await login.locator('#panel-settings-stage').waitFor({ state: 'visible', timeout: 15000 });
-    check('stage link lands on the stage tab via keyboard', true);
+    check('stage link lands on the stage section via keyboard', true);
     await login.screenshot({ path: path.join(OUT, '05c-stage-tab-via-link-1280.png') });
-    await login.locator('#panel-settings-intake').scrollIntoViewIfNeeded();
-    check('unsaved consent draft retained after tab return',
-      (await login.locator('#set-consent').inputValue()) === '완주 여정 동의 안내 초안');
+    await login.goto(registrationUrl);
+    await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
     check('closed DRAFT note still shown after return',
-      (await login.locator('#panel-settings-intake p[role="note"]', { hasText: '접수를 열려면 양식을 게시하고' }).count()) === 1);
+      (await login.locator(BAND + ' p[role="note"]', { hasText: '접수를 열려면 양식을 게시하고' }).count()) === 1);
     // Narrow-mobile proof of the closed-DRAFT note on the same state.
     const op390 = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     const login390 = await op390.newPage();
@@ -268,9 +267,9 @@ async function main() {
     await login390.locator('#login-password').fill(fixtureLib.FIXTURE_PASSWORD);
     await login390.getByRole('button', { name: '로그인', exact: true }).click();
     await login390.waitForURL(/\/console/, { timeout: 20000 });
-    await login390.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/settings`);
-    await login390.locator('#panel-settings-intake').scrollIntoViewIfNeeded();
-    await login390.locator('#panel-settings-intake p[role="note"]', { hasText: '접수를 열려면 양식을 게시하고' }).first().waitFor({ timeout: 15000 });
+    await login390.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants/registration`);
+    await login390.locator('#registration-band-title').scrollIntoViewIfNeeded();
+    await login390.locator(BAND + ' p[role="note"]', { hasText: '접수를 열려면 양식을 게시하고' }).first().waitFor({ timeout: 15000 });
     await login390.screenshot({ path: path.join(OUT, '05d-intake-closed-note-390-first.png') });
     await geometry(login390, 'intake closed note 390', null);
     // Public DRAFT-closed: no entry, no register form (stage gate, not assumed).
@@ -290,18 +289,18 @@ async function main() {
     await login.getByRole('button', { name: '양식 게시', exact: true }).click();
     await login.getByText('양식을 게시했습니다. 진행 단계에서 운영 준비 단계로 전환하면 접수가 열립니다.').first().waitFor({ timeout: 15000 });
     check('DRAFT publish success names the remaining stage step', true);
-    check('registration published through settings UI', (await snapshot()).registrationOpen === true);
+    check('registration published through 신청 및 접수 UI', (await snapshot()).registrationOpen === true);
     check('approval gate persists server-side', (await snapshot()).approvalRequired === true);
-    await login.locator('#panel-settings-intake p[role="note"]', { hasText: '공개 페이지가 열리지 않아 참가 신청을 받을 수 없습니다' }).first().waitFor({ timeout: 15000 });
+    await login.locator(BAND + ' p[role="note"]', { hasText: '공개 페이지가 열리지 않아 참가 신청을 받을 수 없습니다' }).first().waitFor({ timeout: 15000 });
     check('open DRAFT intake names the stage step only', true);
     check('open DRAFT note labels the public acceptance',
-      (await login.locator('#panel-settings-intake p[role="note"]', { hasText: '공개 접수: 닫힘' }).count()) >= 1);
+      (await login.locator(BAND + ' p[role="note"]', { hasText: '공개 접수: 닫힘' }).count()) >= 1);
     check('open DRAFT stored line says intake is waiting for the stage change',
       (await login.getByText(/양식 게시됨 · 접수 대기/).count()) >= 1);
     await login.screenshot({ path: path.join(OUT, '07c-intake-open-note-1280.png') });
-    await login390.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/settings`);
-    await login390.locator('#panel-settings-intake').scrollIntoViewIfNeeded();
-    await login390.locator('#panel-settings-intake p[role="note"]', { hasText: '공개 페이지가 열리지 않아' }).first().waitFor({ timeout: 15000 });
+    await login390.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants/registration`);
+    await login390.locator('#registration-band-title').scrollIntoViewIfNeeded();
+    await login390.locator(BAND + ' p[role="note"]', { hasText: '공개 페이지가 열리지 않아' }).first().waitFor({ timeout: 15000 });
     await login390.screenshot({ path: path.join(OUT, '07d-intake-open-note-390-first.png') });
     await geometry(login390, 'intake open note 390', null);
     await login390.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}`);
@@ -313,7 +312,7 @@ async function main() {
     await login390.locator('#panel-settings-stage').waitFor({ state: 'visible', timeout: 15000 });
     check('remaining-step link opens the stage settings', await login390.locator('#panel-settings-stage').isVisible());
     // The in-note stage link itself (mouse path) lands on the stage tab.
-    await login.locator('#panel-settings-intake a[href="#settings-stage"]').first().click();
+    await login.locator(BAND + ' a[href$="#settings-stage"]').first().click();
     await login.locator('#panel-settings-stage').waitFor({ state: 'visible', timeout: 15000 });
     check('stage link lands on the stage tab via mouse click', true);
     await op390.close();
@@ -339,10 +338,11 @@ async function main() {
     await login.getByRole('button', { name: '정말 전환합니다 · 운영 준비 단계로', exact: true }).click();
     await login.getByText(/행사를 운영 준비 단계로 전환했습니다/).first().waitFor({ timeout: 15000 });
     check('event reaches READY before public signup', (await eventRow()).payload.stage === 'READY');
-    await login.locator('#panel-settings-intake').scrollIntoViewIfNeeded();
+    await login.goto(registrationUrl);
+    await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
     check('DRAFT gate notes clear once the event is public (READY)',
-      (await login.locator('#panel-settings-intake p[role="note"]', { hasText: '기획 단계에서는' }).count()) === 0
-      && (await login.locator('#panel-settings-intake p[role="note"]', { hasText: '접수를 열려면 양식을 게시하고' }).count()) === 0);
+      (await login.locator(BAND + ' p[role="note"]', { hasText: '기획 단계에서는' }).count()) === 0
+      && (await login.locator(BAND + ' p[role="note"]', { hasText: '접수를 열려면 양식을 게시하고' }).count()) === 0);
     const readyOverview = await login.context().newPage();
     await readyOverview.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}`);
     // V3.3 V21 (2026-12-02): the header carries no intake pill; the 참가 접수 check in the 행사 준비 card says "접수 중 · 양식 버전 N".
@@ -726,13 +726,14 @@ async function main() {
       (await endedOverview.getByText('접수 중', { exact: true }).count()) === 0
       && (await endedOverview.getByText('공개 접수 종료 · 접수 설정 열림', { exact: false }).count()) === 1);
     await endedOverview.close();
-    await login.locator('#panel-settings-intake').scrollIntoViewIfNeeded();
-    await login.locator('#panel-settings-intake p[role="note"]', { hasText: '종료된 행사에서는 신청을 받을 수 없습니다' }).first().waitFor({ timeout: 15000 });
+    await login.goto(registrationUrl);
+    await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
+    await login.locator(BAND + ' p[role="note"]', { hasText: '종료된 행사에서는 신청을 받을 수 없습니다' }).first().waitFor({ timeout: 15000 });
     check('ENDED-open intake names the closed public route', true);
     check('ENDED-open note labels the public acceptance',
-      (await login.locator('#panel-settings-intake p[role="note"]', { hasText: '공개 접수: 닫힘' }).count()) >= 1);
+      (await login.locator(BAND + ' p[role="note"]', { hasText: '공개 접수: 닫힘' }).count()) >= 1);
     check('ENDED-open publish action is honestly disabled',
-      await login.getByRole('button', { name: '양식 다시 게시', exact: true }).isDisabled());
+      await login.getByRole('button', { name: '양식 게시', exact: true }).isDisabled());
     check('ENDED-open names the impossible publish inline',
       (await login.getByText('종료된 행사에서는 양식을 게시할 수 없습니다. 접수를 닫은 뒤 보관하세요.').count()) === 1);
     await login.screenshot({ path: path.join(OUT, '30b-intake-ended-note-1280.png') });
@@ -767,7 +768,8 @@ async function main() {
     // The confirmation is an inline "실행 확인" group, not a dialog.
     await login.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 닫기', exact: true }).click();
     await login.getByText('접수를 닫았습니다').first().waitFor({ timeout: 15000 });
-    check('intake closed through settings UI in ENDED', (await snapshot()).registrationOpen === false);
+    check('intake closed through 신청 및 접수 UI in ENDED', (await snapshot()).registrationOpen === false);
+    await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/settings`);
     await openStageFold(login);
     await login.locator('#panel-settings-stage').scrollIntoViewIfNeeded();
     await login.getByRole('button', { name: '보관 단계로 전환', exact: true }).click();
