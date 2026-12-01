@@ -23,7 +23,6 @@ import AttendeeHomeLanding from "../../../../event/[slug]/home/AttendeeHomeLandi
 import attendeeHomeStyles from "../../../../event/[slug]/home/home.module.css";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import { EventPageSwitch } from "../../../console-ui/ConsoleViewSwitch";
-import usePhoneViewport from "../../../console-ui/use-phone-viewport";
 import ProductLink from "../../../../ui/ProductLink";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
@@ -450,7 +449,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
   const [failure, setFailure] = useState<{ message: string; field?: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [commandBusy, setCommandBusy] = useState<"save" | "publish" | null>(null);
-  const phone = usePhoneViewport();
   const [qrOpen, setQrOpen] = useState(false);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [cancelImagePending, setCancelImagePending] = useState(false);
@@ -1517,23 +1515,14 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
             own={alreadyPublished && !dirty && !upload ? undefined : { onReview: requestPublishDraft, disabled: !canPublish, busy: commandBusy === "publish", describedBy: publishDescribedBy, reason: publishReason ?? (publishNeedsSave ? "저장한 초안에만 게시 검토를 쓸 수 있습니다. 먼저 초안을 저장하세요." : null) }}
           />
         );
-        // Phones: the buttons row is one line, so 초안 저장 and the primary stay and the rest (행사 안내 QR, 되돌리기) is one 더 보기 menu.
-        if (phone) {
-          return (
-            <>
-              {saveButton}
-              <AttendeeScreenMenu label="더 보기" items={[...(publicAvailable ? [{ key: "qr", label: "행사 안내 QR", onSelect: () => setQrOpen(true) }] : []), ...revertItems]} />
-              {review}
-              {publicAvailable ? <AttendeeGuideQr eventName={state.eventName} slug={state.slug} publicBase={publicBase} open={qrOpen} onClose={() => setQrOpen(false)} /> : null}
-            </>
-          );
-        }
+        // V3.3 lighter header (all widths): 초안 저장 and the one primary stay; the rest (행사 안내 QR, 되돌리기 항목) is one 더 보기 menu,
+        // so a phone's single buttons row and the wide header read the same.
         return (
           <>
-            {publicAvailable ? <AttendeeGuideQr eventName={state.eventName} slug={state.slug} publicBase={publicBase} /> : null}
             {saveButton}
-            <AttendeeScreenMenu label="되돌리기" items={revertItems} />
+            <AttendeeScreenMenu label="더 보기" items={[...(publicAvailable ? [{ key: "qr", label: "행사 안내 QR", onSelect: () => setQrOpen(true) }] : []), ...revertItems]} />
             {review}
+            {publicAvailable ? <AttendeeGuideQr eventName={state.eventName} slug={state.slug} publicBase={publicBase} open={qrOpen} onClose={() => setQrOpen(false)} /> : null}
           </>
         );
       })()}

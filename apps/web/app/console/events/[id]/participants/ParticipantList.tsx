@@ -366,11 +366,15 @@ function sheetOrg(person: { company: string; group: string }): string {
 }
 
 // 티켓 칸의 값은 서버가 계산한 티켓 검토 상태다. 값만 말하고 이유와 다음 행동은 칸 아래 안내가 맡는다.
-function ticketCellValue(person: { ticketReview: TicketReview; status: string; erased: boolean }): { text: string; warn: boolean; sub: string } {
+// 승인·대기 명단에 있는 사람의 티켓은 참가 확정 뒤에야 전달·사용하므로 「확정 후 발급」으로 읽는다(V3.3 시안). 이미 있던 티켓을
+// 무효로 만든 사람(재발급 필요)은 그 사실이 다르므로 기존 문구를 둔다.
+function ticketCellValue(person: { ticketReview: TicketReview; status: string; erased: boolean; ticketNeedsExplicitReissue?: boolean }): { text: string; warn: boolean; sub: string } {
   if (person.erased) return { text: "사용 불가", warn: false, sub: "" };
   const status = person.status.toUpperCase();
   switch (person.ticketReview) {
-    case "valid": return { text: "유효", warn: false, sub: status === "APPROVED" ? "입장에 사용" : status === "CANCELLED" ? "" : "참가 확정 후 사용" };
+    case "valid":
+      if ((status === "PENDING" || status === "WAITLIST") && !person.ticketNeedsExplicitReissue) return { text: "확정 후 발급", warn: false, sub: "" };
+      return { text: "유효", warn: false, sub: status === "APPROVED" ? "입장에 사용" : status === "CANCELLED" ? "" : "참가 확정 후 사용" };
     case "expired": return { text: "만료", warn: true, sub: "" };
     case "revoked": return { text: "철회", warn: true, sub: "" };
     case "cancelled": return status === "CANCELLED" ? { text: "취소됨", warn: false, sub: "" } : { text: "확인 필요", warn: true, sub: "" };
@@ -2832,7 +2836,14 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                     </div>
                     {selectedPerson.erased ? <p role="note" className={styles.sheetNote}>개인정보가 삭제된 참가자입니다. 이름·연락처·신청 답변은 남아 있지 않고 티켓은 쓸 수 없습니다.</p> : <>
                       <dl className={styles.sheetFacts}>
-                        <div><dt>연락처</dt><dd>{maskPhone(selectedPerson.phone)}</dd></div>
+                        <div>
+                          <dt>연락처</dt>
+                          <dd className={styles.sheetContact}>
+                            <span>{maskPhone(selectedPerson.phone)}</span>
+                            {sheetView.showMessage ? <ProductLink variant="secondary" className={styles.sheetMessage} href={closeHref(buildMessageHandoffHref(eventId, [selectedPerson.id], selectedPerson.status))}>
+                              <MessageIcon />메시지 작성</ProductLink> : null}
+                          </dd>
+                        </div>
                         <div>
                           <dt>이메일</dt>
                           <dd>
@@ -2845,8 +2856,6 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                         ))}
                       </dl>
                       {state.exportIssue === "fields" ? <p role="note" className={styles.sheetNote}>추가 응답을 불러오지 못했습니다. 새로고침해 다시 확인하세요.</p> : null}
-                      {sheetView.showMessage ? <ProductLink variant="ghost" className={styles.sheetMessage} href={closeHref(buildMessageHandoffHref(eventId, [selectedPerson.id], selectedPerson.status))}>
-                        <MessageIcon />메시지 작성</ProductLink> : null}
                     </>}
                   </section>
                   <section className={styles.sheetSection} aria-labelledby={`sheet-onsite-${selectedPerson.id}`}>

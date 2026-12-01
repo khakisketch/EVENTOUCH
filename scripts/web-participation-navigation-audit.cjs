@@ -213,7 +213,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await page.goto(base, { waitUntil: 'networkidle' });
       const qaTask = () => page.locator('[data-task="qa"]');
       await qaTask().waitFor();
-      check('home counts two unique questions, not four overlapping work classes', /질문 2개/.test(await qaTask().innerText()));
+      check('home counts two unique questions, not four overlapping work classes', /질문\s*2\s*개/.test(await qaTask().innerText()));
       check('home explains unanswered and pending approval', /미답변 2건 · 승인 대기 2건/.test(await qaTask().innerText()));
       check('home includes the pending board post', /1건/.test(await page.locator('[data-task="post"]').innerText()));
       check('home has no generic onsite-work queue item', await page.locator('[data-task="live"]').count() === 0);
@@ -297,7 +297,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       if (await page.getByRole('dialog').count()) await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).first().click();
       await page.getByRole('link', { name: '개요로', exact: true }).first().click();
       await qaTask().waitFor();
-      check('return to home refreshes the remaining work count', /질문 1개/.test(await qaTask().innerText()) && /미답변 1건 · 승인 대기 1건/.test(await qaTask().innerText()));
+      check('return to home refreshes the remaining work count', /질문\s*1\s*개/.test(await qaTask().innerText()) && /미답변 1건 · 승인 대기 1건/.test(await qaTask().innerText()));
       phase = 'live mode participation work';
       await page.goto(base + '/live', { waitUntil: 'networkidle' });
       const opsPanel = () => page.locator('[data-live-pane="side"]');
@@ -359,7 +359,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       check('disabling a feature preserves its questions', (await read()).questions.length === 2);
       await call('event.features', { features: ['qa', 'quiz', 'photo', 'board', 'venue', 'screen'] });
       await page.reload({ waitUntil: 'networkidle' }); await qaTask().waitFor();
-      check('restoring Q&A restores the pending work', /질문 1개/.test(await qaTask().innerText()));
+      check('restoring Q&A restores the pending work', /질문\s*1\s*개/.test(await qaTask().innerText()));
       phase = 'finish pending work and empty state';
       const pendingQuestion = (await read()).questions.find(row => row.id !== question.id);
       await call('question.manage', { id: pendingQuestion.id, answer: '행사 안내의 자료실에서 확인하실 수 있습니다.', approved: true });

@@ -33,6 +33,10 @@ test('content screen is ink tabs over flat ledgers with one orange add action', 
   assert.match(workspace, /<ListRow\s/u);
   assert.match(workspace, /<span className=\{styles\.dot\} data-status=\{status\} aria-hidden="true" \/>/u, 'state tile is decoration; the pill text carries the meaning');
   assert.match(workspace, /function ContentStatusPill\(/u);
+  // Polish 2026-12-02: the state pill sits beside the title; the name is one line with an ellipsis, so the chevron and the ⋯ menu never squeeze it.
+  assert.match(workspace, /<span className=\{styles\.ledgerTitle\}>\s*<span className=\{styles\.ledgerName\}>\{title \|\| "제목 없음"\}<\/span>[\s\S]*?<ContentStatusPill status=\{status\} size="sm" \/>/u);
+  assert.match(css, /\.ledgerName \{[^}]*white-space: nowrap[^}]*\}/u);
+  assert.match(css, /\.ledgerTitle > :not\(\.ledgerName\) \{ flex: none; \}/u);
   assert.match(workspace, /<ConsoleEmptyState title="등록된 공지가 없습니다\."/u);
   // Reopened 2026-12-01 (owner: 불필요한 머리·중복 문구 제거): the "참가자 폰에는 게시 중 N개만 보입니다" line repeated the header chip and the row pills.
   assert.doesNotMatch(workspace, /LedgerNote|참가자 폰에는/u, 'no standing ledger sentence under the tabs');

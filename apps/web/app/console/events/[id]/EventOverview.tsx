@@ -19,6 +19,7 @@ import ConsoleEmptyState from "../../console-ui/ConsoleEmptyState";
 import ListRow from "../../console-ui/ListRow";
 import StatusPill from "../../console-ui/StatusPill";
 import { CheckIcon, ChevronRightIcon, PlusIcon, RefreshIcon } from "../../console-ui/ConsoleIcons";
+import { CalendarIcon, MapPinIcon } from "../../admin-icons";
 import { eventCloseHref, readCloseSnapshot } from "../../console-event-close";
 import styles from "./event-overview.module.css";
 import board from "./event-overview-board.module.css";
@@ -824,14 +825,25 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const scheduleRange = scheduleDays.length > 1 ? `일정 ${rangeDay(firstDay)}–${rangeDay(lastDay)}` : "";
   const eventTime = overview.start && overview.end ? `${overview.start}–${overview.end}` : overview.start ? `${overview.start} 시작` : overview.end ? `${overview.end} 종료` : "";
   const eventDay = overview.date ? formatEventDate(overview.date) : scheduleRange ? "" : "일정 미정";
-  const eventMeta = [[eventDay, eventTime, scheduleRange].filter(Boolean).join(" · "), overview.venue].filter(Boolean).join(" · ");
+  const eventDayLine = [eventDay, eventTime, scheduleRange].filter(Boolean).join(" · ");
+  // V3.3 prototype: a calendar mark before the date·time and a pin before the place (decorative; the text carries the meaning).
+  // Phones put the two on their own lines.
+  const eventMeta = eventDayLine || overview.venue ? (
+    <span className={styles.metaLine}>
+      {eventDayLine ? <span className={styles.metaItem}><CalendarIcon />{eventDayLine}</span> : null}
+      {eventDayLine && overview.venue ? " " : null}
+      {overview.venue ? <span className={styles.metaItem}><MapPinIcon />{overview.venue}</span> : null}
+    </span>
+  ) : undefined;
+  const updatedLabel = monitoring ? (refreshError ? "마지막 확인" : "자동 확인") : "갱신";
+  const updatedTime = (monitoring ? LIVE_CHECK_TIME_FORMAT : UPDATED_TIME_FORMAT).format(new Date(overview.updatedAt));
   const headerActions = overview.canManageEvent ? (
         <span className={`${styles.overviewUpdated} console-header-updated`}>
           <time dateTime={overview.updatedAt}>
-            <span className={styles.updatedLabel}>{monitoring ? (refreshError ? "마지막 확인" : "자동 확인") : "갱신"} </span>
-            {(monitoring ? LIVE_CHECK_TIME_FORMAT : UPDATED_TIME_FORMAT).format(new Date(overview.updatedAt))}
+            <span className={styles.updatedLabel}>{updatedLabel} </span>
+            {updatedTime}
           </time>
-          <ConsoleRefreshButton label="새로고침" busy={refreshing && !reloadRequest.automatic} onRefresh={reloadOverview} />
+          <ConsoleRefreshButton label="새로고침" hint={`${updatedLabel} ${updatedTime}`} busy={refreshing && !reloadRequest.automatic} onRefresh={reloadOverview} />
         </span>
       ) : null;
   // 참가자 페이지 공유(열기·복사·QR 인쇄)는 참가자 화면의 행사 안내 QR 창이 맡는다. 비가역 마감은 본문 마감 구역의 단일 진입점으로만 둔다.
@@ -1022,7 +1034,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const messagesDue = overview.allMessageDueAt.some((at) => at <= overview.messageClockAt);
   const holdBack = currentStage === "READY" && readyRequired.length === 0 && !goLiveReady
     ? !overview.participantsAvailable ? { text: "참가자 자료를 확인할 수 없습니다", action: "참가자 확인", href: `${base}/participants` }
-      : showApprovalAlert ? { text: `승인 대기 ${overview.pendingApproval}명이 남았습니다`, action: "승인 대기 처리", href: `${base}/participants?status=PENDING` }
+      : showApprovalAlert ? { text: "확정을 기다리는 신청이 있습니다", action: "승인 대기 처리", href: `${base}/participants?status=PENDING` }
       : messagesDue ? { text: "실행 시각이 지난 예약 발송이 있습니다", action: "발송 확인", href: `${base}/messages?attention=1` }
       : null
     : null;
@@ -1207,7 +1219,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
 
   return (
     <ConsolePage pageId="overview" eventId={eventId}
-      title={overview.name || "이름 없는 행사"} description={eventMeta || undefined} eventLine={false} headerActions={headerActions}
+      title={overview.name || "이름 없는 행사"} description={eventMeta} eventLine={false} headerActions={headerActions}
       feedback={(overview.participantsAvailable && overview.cancellationReview > 0) || !overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable ? <>
         {overview.canManageEvent && (!overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable) ? <ConsoleFeedback kind="warning">{[!overview.participantsAvailable ? "참가자" : "", !overview.checksAvailable ? "출입 기록" : "", !overview.modulesAvailable ? "참여 프로그램" : ""].filter(Boolean).join(" · ")} 자료를 확인할 수 없어 일부 현황을 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
         {overview.participantsAvailable && overview.cancellationReview > 0 ? <ConsoleFeedback kind="warning">취소 기록과 신청 상태가 다른 {overview.cancellationReview}명이 등록 집계에 포함돼 있습니다. 참가 여부를 확인해야 하며 승인 상태·입장 집계에도 반영될 수 있습니다. {finished ? "종료 이후에는 참가자 상태를 변경할 수 없습니다. " : ""}<Link href={`${base}/participants?ticket=review`}>티켓 확인 필요 명단 보기</Link></ConsoleFeedback> : null}

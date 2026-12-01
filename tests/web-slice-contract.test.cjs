@@ -472,13 +472,13 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   assert.doesNotMatch(home, /eventMetrics|등록 인원|현재 입장/);
   assert.match(home, /pending: typeof event\.pending === "number" \? event\.pending : 0/);
   assert.doesNotMatch(home, /countPending/);
-  assert.match(home, /event\.pending > 0 \? \(\s*<ProductLink\s+className=\{styles\.rowAction\}/);
+  assert.match(home, /event\.pending > 0 \? \(\s*<>[\s\S]*?<ProductLink\s+className=\{styles\.rowAction\}/);
   const overview = read('app/console/events/[id]/EventOverview.tsx');
   assert.match(overview, /headingId="event-metrics-heading"/);
   assert.match(overview, /overview\.registered/);
   assert.match(overview, /overview\.everIn/);
   const eventCard = home.slice(home.indexOf('function EventRow('), home.indexOf('export default function ConsoleHome()'));
-  assert.match(eventCard, /<ProductLink[\s\S]*className=\{styles\.eventRowLink\}/);
+  assert.match(eventCard, /<ProductLink[\s\S]*className=\{styles\.eventRowOpen\}/);
   assert.match(eventCard, /href=\{`\/console\/events\/\$\{encodeURIComponent\(event\.id\)\}`\}/);
   assert.match(eventCard, /participants\?status=PENDING/);
   // The pending queue is its own link outside the overview link; no nested
@@ -517,7 +517,7 @@ test('web-console-home-is-a-card-grid-with-a-calendar-date-filter', () => {
   assert.match(css, /\.eventDateTime/);
   assert.match(css, /\.eventRowMain/);
   assert.doesNotMatch(css, /\.eventCardTop/);
-  assert.match(css, /\.eventRowLink:focus-visible/);
+  assert.match(css, /\.eventRowOpen:focus-visible/);
   assert.match(css, /\.rowAction:focus-visible/);
   assert.match(css, /\.rowAction\s*\{[^}]*min-height:\s*44px/s);
   assert.match(css, /\.eventGrid/);

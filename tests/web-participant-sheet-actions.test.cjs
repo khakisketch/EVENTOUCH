@@ -226,7 +226,9 @@ test('drawer order and content: header, identity, 출입 | 티켓, one primary, 
   // Published answers only, as label and value; hidden fields' answers stay stored and unseen.
   assert.match(list, /sheetAnswerRows\(selectedPerson, state\.publishedFields\)/u);
   // 메시지 작성 goes through the existing handoff (?to=<id>), only when the view allows it.
-  assert.match(list, /sheetView\.showMessage \? <ProductLink variant="ghost" className=\{styles\.sheetMessage\} href=\{closeHref\(buildMessageHandoffHref\(eventId, \[selectedPerson\.id\], selectedPerson\.status\)\)\}>/u);
+  assert.match(list, /<dd className=\{styles\.sheetContact\}>\s*<span>\{maskPhone\(selectedPerson\.phone\)\}<\/span>\s*\{sheetView\.showMessage \? <ProductLink variant="secondary" className=\{styles\.sheetMessage\} href=\{closeHref\(buildMessageHandoffHref\(eventId, \[selectedPerson\.id\], selectedPerson\.status\)\)\}>/u);
+  assert.match(list, /text: "확정 후 발급"/u, 'a waiting or waitlisted person with a valid, not-yet-reissued ticket reads 확정 후 발급 in the ticket cell');
+  assert.match(list, /\(status === "PENDING" \|\| status === "WAITLIST"\) && !person\.ticketNeedsExplicitReissue/u, 'a ticket that was voided and needs a new one keeps its own wording');
   assert.match(list, /추가 응답을 불러오지 못했습니다/u, 'a failed field read is said, not shown as no answers');
   assert.match(list, /href=\{closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/operations`\)\}>현장 관리/u);
   assert.match(list, /canWriteEvent\(capabilities, "message\.create-reviewed"\)/u);

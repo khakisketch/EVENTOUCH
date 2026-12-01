@@ -27,7 +27,7 @@ type ConsolePageHeaderProps = {
   /** False when the title already is the event name (the overview): phones draw no event-name line above it. */
   eventLine?: boolean;
   /** The one muted description line under the title (per menu parent, V3.3). */
-  description?: string;
+  description?: ReactNode;
   badges?: ReactNode;
   /** Page-level actions; reviewed submissions remain beside their task form. */
   actions?: ReactNode;

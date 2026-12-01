@@ -419,7 +419,9 @@
 .sheetSection h3:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: var(--radius-small); }
 .sheetSectionHead { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 44px; }
 .sheetLink { min-height: 44px; padding-inline: var(--s2); color: var(--brand-text); font-weight: var(--fw-strong); }
-.sheetMessage { justify-self: start; display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding-inline: var(--s2); font-weight: var(--fw-strong); }
+/* 연락처 값 옆의 윤곽선 「메시지 작성」(V3.3 시안): 값은 왼쪽, 단추는 오른쪽 끝. 좁으면 단추가 값 아래로 내려간다. */
+.sheetFacts .sheetContact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
+.sheetMessage { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding-inline: var(--s3); font-weight: var(--fw-strong); }
 .sheetFacts { display: grid; gap: var(--s2); margin: 0; }
 .sheetFacts > div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--s2); align-items: baseline; }
 .sheetFacts dt { color: var(--muted); font-size: var(--small); }

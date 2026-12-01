@@ -22,7 +22,6 @@
   border-radius: var(--r-card);
   background: var(--paper);
 }
-.prepHero { background: linear-gradient(135deg, var(--paper) 60%, var(--brand-tint)); }
 
 .cardHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s4); min-height: var(--control-min-size); }
 .cardTitle { margin: 0; font-size: var(--text-lg); font-weight: var(--fw-heavy); letter-spacing: -0.02em; }
@@ -56,7 +55,7 @@
 .ring strong { font-size: var(--text-2xl); font-weight: var(--fw-heavy); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .ring span { color: var(--muted); font-size: var(--label); }
 .prepCopy { display: grid; gap: var(--s1); min-width: 0; }
-.headline { margin: 0; font-size: clamp(var(--text-lg), 2vw, var(--text-xl)); font-weight: var(--fw-heavy); line-height: 1.3; letter-spacing: -0.03em; text-wrap: balance; word-break: keep-all; }
+.headline { margin: 0; font-size: var(--body); font-weight: var(--fw-heavy); line-height: 1.3; letter-spacing: -0.03em; text-wrap: balance; word-break: keep-all; }
 /* 안내 발송이 미연결일 때만: 전환 버튼 바로 아래의 한 줄 주의. 전환을 막지 않는다. */
 .prepNotice { margin: var(--s2) 0 0; padding: var(--s2) var(--s3); border: 1px solid var(--warning-line); border-radius: var(--radius-medium); background: var(--warning-soft); color: var(--warning); font-size: var(--text-sm); line-height: 1.45; word-break: keep-all; }
 
@@ -152,6 +151,8 @@
 .workGrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5) var(--s6); align-items: start; }
 .workGrid > * { min-width: 0; }
 .workColumn { padding-top: var(--s4); border-top: 1px solid var(--line); }
+/* 두 열 머리는 같은 높이다(오늘의 일정 머리에는 44px 단추가 있다): 제목 기준선이 같다. */
+.workColumn [data-console-section-head] { min-height: var(--control-min-size); }
 @media (min-width: 1180px) {
   .workGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

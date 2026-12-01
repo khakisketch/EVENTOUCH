@@ -696,7 +696,8 @@ async function main() {
               const entry = card.locator(`a[href="/console/events/${encodeURIComponent(event.id)}"]`);
               if ((await entry.count()) !== 1) throw new Error('row entry link missing or duplicated');
               if (!((await entry.first().innerText()) || '').includes(name)) throw new Error('row entry lost the event identity');
-              if (!await entry.locator('h3, h4').first().isVisible()) throw new Error('row title left the entry link');
+              // Polish 2026-12-02: the name link sits inside the row's heading and covers the row; the approval link is its sibling in the quiet line.
+              if (!await card.locator('h3, h4').filter({ has: entry }).first().isVisible()) throw new Error('row entry link left the row title');
             }
           }
           if (screen.key === 'team' && viewport.width === 1280) {

@@ -25,10 +25,10 @@ const ROW_ICONS: Record<string, ReactNode> = {
   reports: <DocumentIcon />,
 };
 
-/** "3명" reads as a big 3 and a small 명; a count without a leading number ("질문 2개") reads as it is. */
-function countParts(count: string): { value: string; unit: string } {
-  const match = /^(\d+)(.*)$/u.exec(count);
-  return match ? { value: match[1], unit: match[2] } : { value: count, unit: "" };
+/** Every count reads the same: a big number and a small unit ("3명", "3개", "1건"). A leading word ("질문 3개") stays in the accessible name but is not drawn. */
+function countParts(count: string): { lead: string; value: string; unit: string } {
+  const match = /^(\D*?)(\d+)(.*)$/u.exec(count);
+  return match ? { lead: match[1].trim(), value: match[2], unit: match[3] } : { lead: "", value: count, unit: "" };
 }
 
 export default function ConsoleTaskQueue({ items, label, empty = "확인할 항목이 없습니다.", variant, notice }: {
@@ -62,7 +62,7 @@ export default function ConsoleTaskQueue({ items, label, empty = "확인할 항�
                 <span className={styles.rowName}>{item.title}</span>
                 {judgment ? <span className={styles.rowNote}>{judgment}</span> : null}
               </span>
-              {parts ? <span className={styles.rowCount}><strong>{parts.value}</strong>{parts.unit ? <span>{parts.unit}</span> : null}</span> : null}
+              {parts ? <span className={styles.rowCount}>{parts.lead ? <span className="sr-only">{parts.lead} </span> : null}<strong>{parts.value}</strong>{parts.unit ? <span>{parts.unit}</span> : null}</span> : null}
               <ChevronRightIcon className={styles.rowChevron} />
             </Link>
           </li>;

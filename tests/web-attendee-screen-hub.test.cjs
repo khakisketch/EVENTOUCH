@@ -202,7 +202,8 @@ test('reopened 2026-12-01: publish state is one chip beside the title and one �
   // The design header: ghost 초안 저장, ⋯ 되돌리기 menu, and the old save card, 되돌리기 block and pill are gone.
   const theme = web('app/console/events/[id]/page/ThemeWorkspace.tsx');
   assert.match(theme, /id="theme-save-draft" variant=\{dirty \? "secondary" : "ghost"\}/, 'save is secondary with unsaved changes, ghost otherwise: the one orange stays the 게시 검토');
-  assert.match(theme, /<AttendeeScreenMenu\s+label="되돌리기"/);
+  assert.match(theme, /<AttendeeScreenMenu\s+label="더 보기"/);
+  assert.doesNotMatch(theme, /<AttendeeScreenMenu\s+label="되돌리기"/, 'no second menu or QR button in the wide header: one primary, 초안 저장 and one 더 보기');
   assert.doesNotMatch(theme, /page-recovery-heading|recoveryGroup|저장된 초안 → 편집 중|workflowHelp|disabledReason|saveBar/u);
   assert.match(theme, /<div className="sr-only">\s*\{saveReason \? <p id="theme-save-reason">[\s\S]*?\{publishReason && !publishNeeds \? <p id="theme-publish-reason">/, 'the everyday reasons (nothing to save or publish) are screen-reader text; the one needed step is visible');
   // 공지·안내: the editor carries its own 게시 검토, so the header one stands down while an editor is on screen.
@@ -216,6 +217,13 @@ test('reopened 2026-12-01: publish state is one chip beside the title and one �
 
 // Review fix 2026-12-01: focus never drops to <body> when a hub control unmounts, and the design header's
 // 게시 검토 stays truthful while the user has unsaved work.
+test('polish 2026-12-02: the design tab puts the phone on the right, like the 안내 내용 tab', () => {
+  const css = web('app/console/events/[id]/page/studio.module.css');
+  assert.match(css, /\.studio \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\) 340px;/u);
+  assert.match(css, /\.studio > \.panel \{ grid-column: 1; grid-row: 1; \}\s*\.studio > \.stage \{ grid-column: 2; grid-row: 1; \}/u);
+  assert.match(css.slice(css.indexOf('@media (max-width: 900px)')), /\.studio > \.panel, \.studio > \.stage \{ grid-column: auto; grid-row: auto; \}/u, 'below 900px the phone leaves the page and the stack keeps its DOM order');
+});
+
 test('reopened 2026-12-01: a review request on the open screen always leaves focus on something', () => {
   const hub = web('app/console/events/[id]/AttendeeScreenHub.tsx');
   // The fallback chain: waiting row, 장소 form heading, enabled 게시 검토, save region, then the chip itself.

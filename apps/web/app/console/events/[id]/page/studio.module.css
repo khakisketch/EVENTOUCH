@@ -1,13 +1,16 @@
 /* Attendee page studio: the phone is the page's subject, the settings are a
    short flat list. Settings open in place (crumb + sub-panel), never as a
    modal, so the phone stays live beside them. */
+/* The phone sits on the right, like the 안내 내용 tab (V3.3): the settings take the first column and the phone the second, whatever the DOM order. */
 .studio {
   display: grid;
-  grid-template-columns: 340px minmax(0, 1fr);
-  gap: var(--s7);
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--s6);
   align-items: start;
   margin-top: var(--s4);
 }
+.studio > .panel { grid-column: 1; grid-row: 1; }
+.studio > .stage { grid-column: 2; grid-row: 1; }
 
 .stage { position: sticky; top: var(--s4); display: grid; justify-items: center; gap: var(--s3); min-width: 0; }
 .stageBar { display: flex; justify-content: center; }
@@ -108,6 +111,7 @@
 @media (max-width: 900px) {
   .studio { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
   .stage { position: static; }
+  .studio > .panel, .studio > .stage { grid-column: auto; grid-row: auto; }
   .phoneSlot, .stageBar { display: none; }
   .phoneOptions { justify-content: flex-start; }
   /* Reopened 2026-11-24 (H7): the folded phone left its ticket and size pickers with

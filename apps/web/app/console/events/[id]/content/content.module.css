@@ -161,6 +161,14 @@
 @media (prefers-reduced-motion: reduce) { .ledgerItem[data-highlight="true"] { animation: none; background: var(--warning-soft); } }
 
 .rowSummary { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The state pill sits beside the name; the name is one line with an ellipsis, so the chevron and the ⋯ menu never squeeze it into rows. */
+.ledgerTitle { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.ledgerName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ledgerTitle > :not(.ledgerName) { flex: none; }
+@media (max-width: 768px) {
+  /* The pill already says the state; the tile would take 48px from a title that has 160px. */
+  .ledgerItem .dot { display: none; }
+}
 
 .editor { display: grid; gap: var(--s3); min-width: 0; }
 .editorHead { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
