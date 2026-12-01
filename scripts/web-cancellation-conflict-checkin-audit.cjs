@@ -76,6 +76,7 @@ const { openSheetMoreMenu, openSheetManage } = require('./ui-journey-helpers.cjs
     await manager.getByRole('button', { name: `${conflict.name} 참가자 상세`, exact: true }).first().click();
     const detail = manager.getByRole('dialog', { name: conflict.name });
     await detail.getByText(/신청 상태와 취소 기록이 일치하지 않습니다/).waitFor();
+    await openSheetManage(detail); // a role query skips a closed disclosure, so open it before asserting absence
     assert.equal(await detail.getByRole('button', { name: '티켓 재발급', exact: true }).count(), 0, 'the server refuses a conflicted ticket, so the drawer does not offer it');
     await manager.screenshot({ path: path.join(out, 'manager-1280.png'), fullPage: true });
     await manager.keyboard.press('Escape');

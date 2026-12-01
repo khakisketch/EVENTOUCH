@@ -14,7 +14,7 @@ export type SheetMenuItem = { key: string; label: string; disabled?: boolean; on
 const TOP_CLEARANCE = 56;
 const MENU_GAP = 8;
 
-export default function SheetMoreMenu({ items }: { items: SheetMenuItem[] }) {
+export default function SheetMoreMenu({ items, restoreFocus = false }: { items: SheetMenuItem[]; /** 이 메뉴의 항목이 연 대화상자가 막 닫혀 시트가 돌아왔다: 트리거로 초점을 돌린다. */ restoreFocus?: boolean }) {
   const [open, setOpen] = useState(false);
   const [placement, setPlacement] = useState<"bottom" | "top">("bottom");
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -22,6 +22,12 @@ export default function SheetMoreMenu({ items }: { items: SheetMenuItem[] }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const triggerId = useId();
+
+  useEffect(() => {
+    if (!restoreFocus) return;
+    const frame = window.requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+    return () => window.cancelAnimationFrame(frame);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function enabledItems(): HTMLButtonElement[] {
     return Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);

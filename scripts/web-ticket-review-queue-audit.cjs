@@ -69,6 +69,7 @@ async function main() {
       await row('감사 참가자 7').getByText('취소 상태 확인 필요', { exact: true }).waitFor({ timeout: 5000 });
       await page.getByRole('button', { name: '감사 참가자 7 참가자 상세' }).first().click();
       await page.getByText(/신청 상태와 취소 기록이 일치하지 않습니다/).waitFor();
+      await openSheetManage(page); // a role query skips a closed disclosure, so open it before asserting absence
       assert.equal(await page.getByRole('button', { name: '티켓 재발급', exact: true }).count(), 0, 'the server refuses a conflicted ticket, so the drawer does not offer it');
       await page.getByRole('button', { name: '닫기', exact: true }).last().click();
       for (const width of [320, 390, 1280]) {
@@ -103,6 +104,7 @@ async function main() {
       assert.equal((await read()).participants[3].ticket, originalTicket, 'concurrent cancellation flag cannot mint a ticket');
       await dialog.getByRole('button', { name: '최신 참가자 정보 보기' }).click();
       await page.getByText(/신청 상태와 취소 기록이 일치하지 않습니다/).waitFor();
+      await openSheetManage(page); // same
       assert.equal(await page.getByRole('button', { name: '티켓 재발급', exact: true }).count(), 0, 'the server refuses a conflicted ticket, so the drawer does not offer it');
     } else {
       await page.getByRole('button', { name: '감사 참가자 1 참가자 상세' }).first().click();

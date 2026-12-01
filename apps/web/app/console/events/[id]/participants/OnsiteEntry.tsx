@@ -342,7 +342,6 @@ export function EntrySheetBlock({ person, state, entry, eventId, locked }: {
   const done = entry.done?.participantId === person.id ? entry.done.message : "";
   return <div className={styles.entryBlock} role="group" aria-label="입장 처리">
     {done ? <p className="sr-only" role="status">{done}</p> : null}
-    {state.kind === "inside" ? <p className={styles.entryDone}>{state.line}</p> : null}
     {state.kind === "reason" ? <p className={styles.entryReason}>{state.text}{state.deskLink ? <>{" "}
       <ProductLink variant="ghost" className={styles.entryLink} href={`/console/events/${encodeURIComponent(eventId)}/operations`}>현장 관리 열기</ProductLink></> : null}</p> : null}
     {state.kind === "ready" ? (() => {

@@ -355,6 +355,11 @@ function identityOrg(person: { company: string; group: string }): string {
   return parts.join(" · ");
 }
 
+// 안쪽 대화상자가 닫혀 시트가 다시 그려질 때, 그 대화상자를 연 버튼이 다시 그려지면 초점을 돌려준다.
+function focusOnMount(element: HTMLElement | null) {
+  if (element) window.requestAnimationFrame(() => element.focus({ preventScroll: true }));
+}
+
 // 드로어 정체 줄: 소속과 그룹을 한 번만 적는다(2026-12-02 V3.3).
 function sheetOrg(person: { company: string; group: string }): string {
   return [person.company.trim() || "소속 미입력", person.group.trim()].filter(Boolean).join(" · ");
@@ -552,6 +557,9 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   // Row details open on demand on every viewport; the one-tap approval
   // stays directly visible on PENDING rows.
   const [toolsOpenId, setToolsOpenId] = useState<string | null>(null);
+  const [manageOpenIds, setManageOpenIds] = useState<Record<string, boolean>>({});
+  // 추가 관리의 안쪽 대화상자(재발급·삭제·출입 확인·더 보기 항목)를 연 버튼. 대화상자가 닫히고 시트가 돌아오면 그 버튼으로 초점을 돌린다.
+  const sheetReturnRef = useRef<string | null>(null);
   const [editTargetId, setEditTargetId] = useState<string | null>(null);
   const [eraseTarget, setEraseTarget] = useState<{ id: string; name: string } | null>(null);
   const [ticketTarget, setTicketTarget] = useState<(Pick<Person, "id" | "name" | "ticketRevision"> & { company: string; maskedPhone: string }) | null>(null);
@@ -2079,6 +2087,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   const anySelected = effectiveSelection.length > 0 || hiddenSelectedCount > 0;
   function closeInspector(): void {
     sheetNavFocusRef.current = null;
+    sheetReturnRef.current = null;
     setToolsOpenId(null);
     window.requestAnimationFrame(() => {
       const trigger = inspectorReturnFocusRef.current;
@@ -2121,18 +2130,20 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   }) : null;
   const ticketCell = selectedPerson ? ticketCellValue(selectedPerson) : { text: "", warn: false, sub: "" };
   const ticketNoteShown = Boolean(selectedPerson && !selectedPerson.erased && selectedPerson.ticketReview !== "valid" && (selectedPerson.ticketReview !== "cancelled" || selectedPerson.status.toUpperCase() !== "CANCELLED"));
-  // 추가 관리는 기본으로 접혀 있고, 거기서 처리할 일이 있을 때(취소 기록 충돌, 티켓 재발급 안내)만 처음부터 펼친다.
-  const manageAttention = Boolean(sheetView && (sheetView.showCancellationConflict || (ticketNoteShown && sheetView.showReissue)));
-  const personRewardList = selectedPerson ? state.personRewards?.[selectedPerson.id] ?? [] : [];
-  // 최근 입장 기록은 입장 중이 아닌 사람에게만 따로 적는다(입장 중이면 입장 블록이 같은 줄을 이미 보인다).
+  // 추가 관리는 기본으로 접혀 있고, 거기서 처리할 일이 있을 때(취소 기록 충돌, 출입 확인, 티켓 재발급 안내, 취소 확인 중)만 처음부터 펼친다.
+  // 운영자가 직접 펼친 것은 참가자별로 기억한다(안쪽 대화상자가 닫히면 시트가 다시 그려지기 때문).
+  const manageAttention = Boolean(selectedPerson && sheetView && (sheetView.showCancellationConflict || sheetView.showReconcileRow || (ticketNoteShown && sheetView.showReissue) || cancelConfirm?.id === selectedPerson.id));
+  const sheetReturnKey = sheetReturnRef.current;
+  const personRewardList = selectedPerson ? (state.personRewards?.[selectedPerson.id] ?? []).filter((reward) => reward.status !== "CANCELLED") : [];
+  // 최근 입장 기록의 시각·데스크는 출입 칸에만 한 번 적는다.
   const recentEntry = selectedPerson ? entryContext.records?.[selectedPerson.id] ?? null : null;
   // 드물게 쓰는 작업은 「더 보기」에 접는다. 활성 조건과 잠금은 예전 버튼과 같다.
   const moreItems: SheetMenuItem[] = !selectedPerson || !sheetView ? [] : [
     ...(sheetView.showReviewedExit ? [{ key: "reviewed-exit", label: "확인 후 퇴장 기록", disabled: unconfirmedExit || unconfirmedReconciliation || receiptRefreshLock,
-      onSelect: () => setReviewedExitTarget(selectedPerson.id) }] : []),
+      onSelect: () => { sheetReturnRef.current = "more"; setReviewedExitTarget(selectedPerson.id); } }] : []),
     ...(sheetView.showCancellationConflict
       ? [{ key: "cancellation-conflict", label: "신청 취소 기록 확인", disabled: unconfirmedCancellationConflict || receiptRefreshLock,
-        onSelect: () => setCancellationConflictTarget(selectedPerson.id) }] : []),
+        onSelect: () => { sheetReturnRef.current = "more"; setCancellationConflictTarget(selectedPerson.id); } }] : []),
     ...(sheetView.showReuse ? [{ key: "reuse", label: "이 정보로 새 참가자 등록", onSelect: () => reuseForNewRegistration(selectedPerson) }] : []),
   ];
   const sheetOpen = Boolean(showRowActions && selectedPerson && !rewardTarget && !addOpen && !groupDialogOpen && !editTargetId && !ticketTarget && !eraseTarget && !reviewedExitTarget && !reconcileTarget && !cancellationConflictTarget);
@@ -2770,7 +2781,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                     <div className={styles.sheetCell}>
                       <span>출입</span>
                       <strong data-tone={selectedPerson.inside ? "positive" : selectedPerson.presenceUnknown ? "warn" : undefined}>{presenceLabel(selectedPerson)}</strong>
-                      {recentEntry ? <small>최근 처리 {formatEntryTime(recentEntry.at)}</small> : null}
+                      {recentEntry ? <small>최근 처리 {[formatEntryTime(recentEntry.at), recentEntry.deskName].filter(Boolean).join(" · ")}</small> : null}
                     </div>
                     <div className={styles.sheetCell}>
                       <span>티켓</span>
@@ -2844,9 +2855,6 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                       <ProductLink variant="ghost" className={styles.sheetLink} href={closeHref(`/console/events/${encodeURIComponent(eventId)}/operations`)}>현장 관리<ChevronRightIcon /></ProductLink>
                     </div>
                     <p className={styles.sheetPresence}>{presenceSentence(selectedPerson)}</p>
-                    {recentEntry && !selectedPerson.inside ? (
-                      <p className={styles.sheetRecent}>최근 입장 기록 · {[formatEntryTime(recentEntry.at), recentEntry.deskName].filter(Boolean).join(" · ")}</p>
-                    ) : null}
                     {selectedPerson.status === "APPROVED" && (canMutateStatus || (canEditParticipant && !participantsLocked)) ? (
                       <RosterNameTag key={selectedPerson.id} eventId={eventId} person={selectedPerson} eventName={state.eventName} />
                     ) : null}
@@ -2886,8 +2894,10 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                       ) : null}
                     </section>
                   ) : null}
-                  <details className={`${styles.sheetSection} ${styles.sheetManage}`} key={`manage-${selectedPerson.id}`} open={manageAttention || undefined}>
-                    <summary id={`sheet-manage-${selectedPerson.id}`} data-disclosure-indicator="">추가 관리</summary>
+                  <details className={`${styles.sheetSection} ${styles.sheetManage}`} key={`manage-${selectedPerson.id}`} open={manageAttention || manageOpenIds[selectedPerson.id] || undefined}
+                    ref={(element) => { if (element) sheetReturnRef.current = null; }}
+                    onToggle={(event) => { const id = selectedPerson.id; const open = event.currentTarget.open; setManageOpenIds((current) => (Boolean(current[id]) === open ? current : { ...current, [id]: open })); }}>
+                    <summary id={`sheet-manage-${selectedPerson.id}`}>추가 관리</summary>
                     <div className={styles.sheetManageBody}>
                     <section className={styles.consentRecord} aria-label="정보 수집 동의 기록">
                       <h4>정보 수집 동의</h4>
@@ -2902,10 +2912,11 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                       </> : <p>동의 기록이 없습니다.</p>}
                     </section>
                     <div className={styles.detailActions}>
-                      {sheetView.showReconcileRow ? <ProductButton type="button" variant="ghost" disabled={unconfirmedExit || unconfirmedReconciliation || receiptRefreshLock}
-                        onClick={() => setReconcileTarget(selectedPerson.id)}>출입 상태 확인</ProductButton> : null}
+                      {sheetView.showReconcileRow ? <ProductButton type="button" variant="ghost" ref={sheetReturnKey === "reconcile" ? focusOnMount : undefined} disabled={unconfirmedExit || unconfirmedReconciliation || receiptRefreshLock}
+                        onClick={() => { sheetReturnRef.current = "reconcile"; setReconcileTarget(selectedPerson.id); }}>출입 상태 확인</ProductButton> : null}
                       {sheetView.showReissue ? (
-                        <ProductButton type="button" variant="ghost" disabled={unconfirmedTicket || receiptRefreshLock || selectedPerson.ticketReview === "unknown"} aria-describedby={selectedPerson.ticketReview === "unknown" ? `ticket-state-note-${selectedPerson.id}` : undefined} onClick={() => {
+                        <ProductButton type="button" variant="ghost" ref={sheetReturnKey === "ticket" ? focusOnMount : undefined} disabled={unconfirmedTicket || receiptRefreshLock || selectedPerson.ticketReview === "unknown"} aria-describedby={selectedPerson.ticketReview === "unknown" ? `ticket-state-note-${selectedPerson.id}` : undefined} onClick={() => {
+                          if (!writeBusyRef.current) sheetReturnRef.current = "ticket";
                           if (!writeBusyRef.current) setTicketTarget({
                             id: selectedPerson.id,
                             name: selectedPerson.name,
@@ -2915,7 +2926,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                           });
                         }}>티켓 재발급</ProductButton>
                       ) : null}
-                      {moreItems.length ? <SheetMoreMenu key={selectedPerson.id} items={moreItems} /> : null}
+                      {moreItems.length ? <SheetMoreMenu key={selectedPerson.id} items={moreItems} restoreFocus={sheetReturnKey === "more"} /> : null}
                       {sheetView.showStatusSelect ? (
                         <select
                           ref={inspectorStatusRef}
@@ -2971,8 +2982,8 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                     ) : null}
                     {sheetView.showErase ? (
                       <section className={styles.eraseZone} aria-label="개인정보 삭제">
-                        <ProductButton type="button" variant="destructive" disabled={unresolvedRosterReceipt || receiptRefreshLock}
-                          onClick={() => setEraseTarget({ id: selectedPerson.id, name: selectedPerson.name })}>개인정보 삭제…</ProductButton>
+                        <ProductButton type="button" variant="destructive" ref={sheetReturnKey === "erase" ? focusOnMount : undefined} disabled={unresolvedRosterReceipt || receiptRefreshLock}
+                          onClick={() => { sheetReturnRef.current = "erase"; setEraseTarget({ id: selectedPerson.id, name: selectedPerson.name }); }}>개인정보 삭제…</ProductButton>
                       </section>
                     ) : null}
                     </div>
@@ -3068,7 +3079,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
         onRefresh={() => load(true)} onClose={() => { setCancellationConflictTarget(null); window.requestAnimationFrame(() => inspectorHeadingRef.current?.focus({ preventScroll: true })); }}
         onDone={() => { setCancellationConflictTarget(null); setFailure(null); setNotice("신청 취소 기록 확인을 저장했습니다. 기존 티켓은 무효 상태입니다. 필요하면 새 티켓을 발급해 전달하세요."); }} /> : null}
       {eraseTarget ? <PersonErase key={`${eventId}-erase-${eraseTarget.id}`} eventId={eventId} person={eraseTarget}
-        onRefresh={() => load(true)} onClose={() => { setEraseTarget(null); window.requestAnimationFrame(() => inspectorHeadingRef.current?.focus({ preventScroll: true })); }}
+        onRefresh={() => load(true)} onClose={() => setEraseTarget(null)}
         onDone={(name) => { setEraseTarget(null); setFailure(null); setNotice(`${name}님의 개인정보를 삭제했습니다. 명단에는 ‘삭제된 참가자’로 남습니다.`); closeInspector(); }} /> : null}
       {ticketTarget ? <TicketReissue key={`${eventId}-${ticketTarget.id}`} eventId={eventId} slug={state.eventSlug} eventName={state.eventName} person={ticketTarget}
         onRefresh={() => load(true)} onClose={() => setTicketTarget(null)}

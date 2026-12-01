@@ -69,8 +69,13 @@ test('roster sheet wires the decision, the hairline list and the 더 보기 menu
   assert.match(menu, /event\.nativeEvent\.stopImmediatePropagation\(\)/u, 'Escape in the menu must not reach the dialog');
   // V3.3 (2026-12-02): the exception actions live under 「추가 관리」 and the drawer hides the writes it cannot use.
   const manage = list.slice(list.indexOf('<div className={styles.detailActions}>'), list.indexOf('{sheetView.showErase ? ('));
-  assert.match(list, /<details className=\{`\$\{styles\.sheetSection\} \$\{styles\.sheetManage\}`\}[^>]*open=\{manageAttention \|\| undefined\}>/u, '추가 관리 is a native disclosure, closed unless something needs attention');
-  assert.match(list, /const manageAttention = Boolean\(sheetView && \(sheetView\.showCancellationConflict \|\| \(ticketNoteShown && sheetView\.showReissue\)\)\)/u);
+  assert.match(list, /<details className=\{`\$\{styles\.sheetSection\} \$\{styles\.sheetManage\}`\}[^>]*open=\{manageAttention \|\| manageOpenIds\[selectedPerson\.id\] \|\| undefined\}/u, '추가 관리 is a native disclosure, closed unless something needs attention or the operator opened it for this person');
+  assert.match(list, /const manageAttention = Boolean\(selectedPerson && sheetView && \(sheetView\.showCancellationConflict \|\| sheetView\.showReconcileRow \|\| \(ticketNoteShown && sheetView\.showReissue\) \|\| cancelConfirm\?\.id === selectedPerson\.id\)\)/u);
+  assert.doesNotMatch(list, /<summary id=\{`sheet-manage-[^>]*data-disclosure-indicator/u, 'the global +/- indicator rule would distort the module chevron');
+  // The dialogs opened from 추가 관리 hand focus back to the control that opened them.
+  for (const key of ['ticket', 'erase', 'reconcile', 'more']) assert.match(list, new RegExp(`sheetReturnRef\\.current = "${key}"`, 'u'), key);
+  assert.match(list, /restoreFocus=\{sheetReturnKey === "more"\}/u);
+  assert.match(list, /\.filter\(\(reward\) => reward\.status !== "CANCELLED"\)/u, 'cancelled rewards are not counted');
   assert.doesNotMatch(manage, /button-secondary|variant="secondary"/u, 'the action list has no white bordered buttons');
   assert.match(list, /sheetAction === "approve"/u);
   assert.match(list, /sheetAction === "reconcile"/u);
