@@ -63,18 +63,18 @@ async function main() {
     await write(changed);
     await automaticChangeRead;
     await task.getByText('4건', { exact: true }).waitFor({ timeout: 4000 });
-    assert.equal(await task.getByRole('link').getAttribute('href'), `/console/events/${f.eventId}/messages?attention=1`, 'changed automatic read retains recipient review');
+    assert.equal(await task.getByRole('link', { name: /^발송 \d+건( 이상)? 확인$/u }).getAttribute('href'), `/console/events/${f.eventId}/messages?attention=1`, 'changed automatic read retains recipient review');
     changed.messages.find(item => item.id === 'failed-attention').status = 'FAILED'; await write(changed);
     await page.getByRole('button', { name: '새로고침', exact: true }).click();
     await task.getByText('5건', { exact: true }).waitFor();
     // 2026-12-02: the row's arrow carries the link emphasis (brand text); the label stays ink.
-    const actionColor = await task.getByRole('link').locator('svg').evaluate(element => {
+    const actionColor = await task.getByRole('link', { name: /^발송 \d+건( 이상)? 확인$/u }).locator('svg').evaluate(element => {
       const probe = document.createElement('span'); probe.style.color = 'var(--brand-text)'; document.body.appendChild(probe);
       const expected = getComputedStyle(probe).color, actual = getComputedStyle(element).color; probe.remove();
       return { actual, expected };
     });
     assert.equal(actionColor.actual, actionColor.expected, 'the task arrow keeps the approved link emphasis');
-    assert.equal(await task.getByRole('link').evaluate(element => element.getBoundingClientRect().height >= 44), true, 'the whole row is a 44px target');
+    assert.equal(await task.getByRole('link', { name: /^발송 \d+건( 이상)? 확인$/u }).evaluate(element => element.getBoundingClientRect().height >= 44), true, 'the whole row is a 44px target');
     await page.getByRole('img', { name: '발송 기록에 확인할 항목이 있습니다', exact: true }).waitFor();
     const messageLink = page.locator('a[href*="/messages"]:visible').filter({ hasText: '메시지' }).first();
     const labelLines = await messageLink.locator('span').filter({ hasText: /^메시지$/ }).evaluate(element => {
@@ -84,7 +84,7 @@ async function main() {
     const directory = await f.helpers.requestJson(f.harness.baseUrl, '/api/console/directory', { cookie: f.manager.cookie });
     const eventSummary = directory.json.directory.events.find(event => event.id === f.eventId);
     assert.equal(eventSummary.manualDue, 1, 'invalid time is not presented as an overdue reservation');
-    await task.getByRole('link').focus();
+    await task.getByRole('link', { name: /^발송 \d+건( 이상)? 확인$/u }).focus();
     await page.keyboard.press('Enter');
     await page.waitForURL(/messages\?attention=1/);
     const rows = page.locator('[data-history-row]');
@@ -109,7 +109,7 @@ async function main() {
     const readerPage = await reader.newPage();
     await readerPage.goto(`${f.baseUrl}/console/events/${f.eventId}`);
     await readerPage.locator('[data-task="message-attention"]').getByText('5건', { exact: true }).waitFor();
-    await readerPage.locator('[data-task="message-attention"]').getByRole('link').click();
+    await readerPage.locator('[data-task="message-attention"]').getByRole('link', { name: /^발송 \d+건( 이상)? 확인$/u }).click();
     await readerPage.getByText('합성 발송 실패', { exact: true }).waitFor();
     assert.equal(await readerPage.getByRole('button', { name: '메시지 작성', exact: true }).isDisabled(), true, 'read-only manager can review but not send');
     await reader.close();
@@ -131,9 +131,9 @@ async function main() {
     const incomplete = page.locator('[data-task="message-attention"]');
     await incomplete.getByText('4건 이상', { exact: true }).waitFor();
     await incomplete.getByText(/일부 예약 상태를 확인하지 못했습니다/).waitFor();
-    assert.equal(await incomplete.getByRole('link').getAttribute('href'), `/console/events/${f.eventId}/messages`);
+    assert.equal(await incomplete.getByRole('link', { name: /^발송 \d+건( 이상)? 확인$/u }).getAttribute('href'), `/console/events/${f.eventId}/messages`);
     await page.screenshot({ path: path.join(out, 'incomplete-review-1280.png'), fullPage: true });
-    await incomplete.getByRole('link').click();
+    await incomplete.getByRole('link', { name: /^발송 \d+건( 이상)? 확인$/u }).click();
     await page.waitForURL(url => url.pathname.endsWith('/messages') && !url.search);
     await page.getByText('합성 발송 완료', { exact: true }).waitFor();
     assert.equal(await page.locator('[data-history-row]').count(), 7, 'incomplete review opens the full history');
@@ -141,7 +141,7 @@ async function main() {
     projectionMode = 'new';
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}`);
     await page.locator('[data-task="message-attention"]').getByText('6건', { exact: true }).waitFor();
-    await page.locator('[data-task="message-attention"]').getByRole('link').click();
+    await page.locator('[data-task="message-attention"]').getByRole('link', { name: /^발송 \d+건( 이상)? 확인$/u }).click();
     await page.waitForURL(/messages\?attention=1/);
     await page.getByRole('button', { name: '합성 정상 예약 상세', exact: true }).click();
     await page.getByText('발송을 실행하기 전 확인이 필요합니다. 발송 상태를 확인하고 운영 담당자에게 문의하세요.').waitFor();

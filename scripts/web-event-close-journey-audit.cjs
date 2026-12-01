@@ -9,7 +9,7 @@ const { openStageFold, messageStep, openSettingsBasics, settleLayout, openRecipi
 //
 // Modes:
 //   --before  the current UI: an operator who already knows the sequence
-//             follows existing menu links (approval link, programs screen,
+//             follows existing menu links (the overview's 「신청 N명 검토」 link, programs screen,
 //             settings intake/stage gates, report create dialog + detail
 //             freeze, messages composer, archive gate).
 //   (default) the linear path: enter the reports map once, then use each
@@ -474,12 +474,12 @@ async function main() {
 
     {
       // ---- Phase 1: approve the waiting application from the overview ----
-      await measure('approve-pending', '승인 대기 처리 (운영 현황 링크 → 명단 → 선택 승인)', async (act, task, { touchOk }) => {
+      await measure('approve-pending', '신청 N명 검토 (운영 현황 링크 → 명단 → 선택 승인)', async (act, task, { touchOk }) => {
         task.screens = [eventPath(''), `${eventPath('/participants')}?status=PENDING`];
-        task.fields = ['승인 대기 처리 link', '필터 결과 전체 선택', '승인 대기 인원 승인'];
+        task.fields = ['신청 N명 검토 link', '필터 결과 전체 선택', '승인 대기 인원 승인'];
         if (before) {
-          const link = page.getByRole('link', { name: '승인 대기 처리' });
-          await touchOk(link, '승인 대기 처리');
+          const link = page.locator('[data-task="approval"]').getByRole('link', { name: /^신청 \d+명 검토$/u });
+          await touchOk(link, '신청 N명 검토');
           await act('click', () => link.click());
         } else {
           // The overview offers 행사 마감 시작 only once the event has ended; this journey closes a running

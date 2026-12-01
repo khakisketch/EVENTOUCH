@@ -30,13 +30,15 @@
    to the next line instead of hiding any; phones stack them as 44px+ rows. */
 .liveQueue {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 0 var(--s4);
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.liveQueue > li { min-width: 0; }
+.liveQueue > li { position: relative; min-width: 0; padding-inline: var(--s3); border-radius: var(--radius-medium); }
+.liveQueue > li:hover { background: var(--surface-muted); }
+.liveQueue > li:has(.liveRow:focus-visible) { outline: 3px solid var(--focus); outline-offset: -3px; }
 .liveRow.liveRow {
   display: flex;
   align-items: center;
@@ -45,23 +47,36 @@
   inline-size: 100%;
   box-sizing: border-box;
   min-block-size: var(--control-min-size);
-  padding: var(--s2) var(--s3);
-  border-radius: var(--radius-medium);
+  padding: var(--s2) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--ink);
   font-size: var(--body-work);
   text-align: start;
   text-decoration: none;
 }
-.liveText { display: grid; gap: 2px; min-width: 0; }
-.liveLabel { font-weight: var(--fw-strong); overflow-wrap: anywhere; word-break: keep-all; }
-.liveLabel strong { font-weight: 700; font-variant-numeric: tabular-nums; }
-.liveNote { color: var(--muted); font-size: var(--small); font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; }
-.liveChevron { flex: none; width: 18px; height: 18px; color: var(--brand-text); }
-.liveRow:hover .liveChevron { transform: translateX(2px); }
-@media (prefers-reduced-motion: reduce) {
-  .liveRow:hover .liveChevron { transform: none; }
+.liveRow:focus-visible { outline: none; }
+/* Without :has the item cannot draw the ring, so the link does. */
+@supports not selector(:has(*)) {
+  .liveRow:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 }
-.liveRow:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+/* product-action presses the whole anchor down 1px, which would make it the ::after layer's containing block and shrink the
+   row's target to the anchor; feedback goes to the label and arrow instead. */
+.liveRow.liveRow:active { transform: none; }
+.liveRow:active .liveLabel, .liveRow:active .liveChevron { transform: translateY(1px); }
+/* The whole row is the link: the anchor stays unpositioned, so this layer covers the list item. */
+.liveRow::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.liveLabel { min-width: 0; font-weight: var(--fw-strong); overflow-wrap: anywhere; word-break: keep-all; }
+.liveLabel strong { font-weight: 700; font-variant-numeric: tabular-nums; }
+.liveNote { display: block; margin-block: -6px var(--s2); padding-inline-end: calc(18px + var(--s3)); color: var(--muted); font-size: var(--small); font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; }
+.liveChevron { flex: none; width: 18px; height: 18px; color: var(--brand-text); }
+.liveChevron { transition: transform var(--exit) var(--ease-out); }
+.liveQueue > li:hover .liveChevron { transform: translateX(2px); }
+@media (prefers-reduced-motion: reduce) {
+  .liveChevron { transition: none; }
+  .liveQueue > li:hover .liveChevron { transform: none; }
+}
 /* Partial data is a warning, never the green all-clear, and it stays beside any tasks that are known. */
 .liveNotice {
   display: flex;
@@ -77,8 +92,9 @@
   font-weight: var(--fw-strong);
   line-height: 1.5;
 }
-.liveNotice::before {
-  content: "!";
+/* An empty slot stays in the accessibility tree (a live region that is removed and re-added is not announced) but takes no room. */
+.liveStatus:empty { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.liveMark {
   display: grid;
   flex: none;
   place-items: center;
@@ -93,5 +109,5 @@
 @media (max-width: 600px) {
   .liveQueue { grid-template-columns: minmax(0, 1fr); }
   .liveQueue > li + li { border-top: 1px solid var(--line); }
-  .liveRow.liveRow { padding-inline: var(--s1); border-radius: 0; }
+  .liveQueue > li { padding-inline: var(--s1); border-radius: 0; }
 }

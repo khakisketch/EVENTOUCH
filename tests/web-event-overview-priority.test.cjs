@@ -98,7 +98,8 @@ test('approved overview design stays locked', () => {
   // The day schedule is a time bar on both board stages.
   assert.match(source, /<OverviewTimeline programs=\{overview\.programs\}/u);
   // 2026-11-29: the current/next line is the section description (title row on wide screens), not a line under the bars.
-  assert.match(source, /description=\{timelineSummary \? <OverviewTimelineNow summary=\{timelineSummary\} \/> : undefined\}/u);
+  assert.match(source, /description=\{timelineSummary\?\.kind === "running" \? <OverviewTimelineNow summary=\{timelineSummary\} \/> : undefined\}/u, 'only the running summary shares the head');
+  assert.match(source, /\{timelineSummary\?\.kind === "next" \? <OverviewTimelineNow summary=\{timelineSummary\} \/> : null\}/u, 'the next line sits under the head');
   assert.match(source, /const timelineSummary = boardStage \? timelineNow\(overview\.programs, runbookDate, now\) : null;/u);
   assert.match(fs.readFileSync(path.join(root, 'event-overview.module.css'), 'utf8'), /\.timelineCard \[data-console-section-head\]:has\(p\) \{[^}]*"title desc action"/u);
 });
@@ -199,11 +200,18 @@ test('live "지금 할 일" counts 경품 지급 대기 with the same definition
   assert.match(css, /\.liveOverview \.queueIdle \{[^}]*background: var\(--success-soft\)/su, 'all-clear stays green');
   const queue = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/ConsoleTaskQueue.tsx'), 'utf8');
   const queueCss = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/console-task-queue.module.css'), 'utf8');
-  assert.match(queue, /<Link variant="ghost" className=\{styles\.liveRow\} href=\{item\.href\}>/u, 'the whole live row is one quiet link');
+  assert.match(queue, /<Link variant="ghost" className=\{styles\.liveRow\} href=\{item\.href\} aria-describedby=\{item\.note \? `task-note-\$\{item\.key\}` : undefined\}>/u, 'the live row is one quiet link whose name is its visible action and count, described by its note');
+  assert.match(queue, /<\/Link>\s*\{item\.note \? <span className=\{styles\.liveNote\} id=\{`task-note-\$\{item\.key\}`\}>/u, 'the note is outside the anchor, so the name matches the visible link text');
+  assert.match(queueCss, /\.liveRow::after \{ content: ""; position: absolute; inset: 0;/u, 'the row layer makes the whole item the target');
+  assert.match(queue, /<span className=\{styles\.liveMark\} aria-hidden="true">!<\/span>/u, 'the warning mark is decoration');
+  assert.match(queue, /<div className=\{styles\.liveStatus\} role="status">/u, 'the status slot is always rendered');
+  assert.doesNotMatch(queueCss, /auto-fit/u, 'columns keep their width with one or two tasks');
+  assert.match(queueCss, /\.liveChevron \{ transition: transform var\(--exit\) var\(--ease-out\); \}/u);
+  assert.match(queueCss, /prefers-reduced-motion: reduce\) \{\s*\.liveChevron \{ transition: none; \}/u);
   assert.match(queue, /<ChevronRightIcon className=\{styles\.liveChevron\} \/>/u, 'the arrow is the shared chevron icon');
-  assert.match(queue, /notice \? <p className=\{styles\.liveNotice\} role="status">/u, 'partial data is announced beside any known rows');
+  assert.match(queue, /notice \? <p className=\{styles\.liveNotice\}>/u, 'partial data is announced beside any known rows');
   assert.match(queueCss, /\.liveNotice \{[^}]*border: 1px solid var\(--warning-line\)[^}]*background: var\(--warning-soft\)/su, 'partial data uses warning tokens, never the green all-clear');
-  assert.match(queueCss, /\.liveQueue \{[^}]*repeat\(auto-fit, minmax\(min\(100%, 280px\), 1fr\)\)/su, 'rows sit side by side and wrap instead of hiding');
+  assert.match(queueCss, /\.liveQueue \{[^}]*repeat\(auto-fill, minmax\(min\(100%, 280px\), 1fr\)\)/su, 'rows sit side by side and wrap instead of hiding');
   assert.match(queueCss, /\.liveRow\.liveRow \{[^}]*min-block-size: var\(--control-min-size\)/su, 'every row keeps the 44px target');
 });
 
@@ -215,4 +223,89 @@ test('preparation ring counts required items and says so in its name and sub lin
   assert.match(source, /const readyPercent = requiredItems\.length \? Math\.round\(\(requiredDone \/ requiredItems\.length\) \* 100\) : 0;/u);
   assert.doesNotMatch(source, /준비 완료<\/span>|readyItems\.length\}<\/strong>/u, 'the old whole-list 0/5 ring is gone');
   assert.equal((source.match(/key: "(intake|desk|program|page|message)"/g) || []).length, 5, 'the five check cards stay');
+});
+
+// 2026-12-02 review follow-ups for the live 지금 할 일 (F2, F3).
+test('every task key has live row copy and unknown keys still read as "title count"', () => {
+  const work = fs.readFileSync(path.join(__dirname, '..', 'apps/web/lib/participation-work.ts'), 'utf8');
+  const participationKeys = [...work.matchAll(/tasks\.push\(\{ key: "([a-z-]+)"/gu)].map((match) => match[1]);
+  assert.deepEqual(participationKeys.sort(), ['photo', 'post', 'qa'], 'the participation task keys this test pins');
+  const overviewKeys = [...source.matchAll(/key: "([a-z-]+)",\s*title:/gu)].map((match) => match[1]);
+  const copyBlock = source.slice(source.indexOf('const liveRowCopy'), source.indexOf('const queueItems'));
+  for (const key of new Set([...participationKeys, ...overviewKeys])) {
+    if (key === 'golive' || key === 'reports') continue; // not live tasks
+    assert.ok(copyBlock.includes(key === 'approval' ? 'approval:' : `"${key}":`) || copyBlock.includes(`${key}:`), `liveRowCopy covers ${key}`);
+  }
+  assert.match(source, /liveRowCopy\[item\.key\] \?\? \{ lead: `\$\{item\.title\} `, tail: "", note: \(row: NowItem\) => row\.hint \}/u, 'unknown keys read "title count" with their own hint');
+  assert.match(source, /const queuePartial = !\(overview\.participantsAvailable && overview\.modulesAvailable\);/u, '경품 읽기 실패는 서버가 []로 정규화해 구별할 수 없어 partial에 넣지 않는다');
+  assert.doesNotMatch(source, /rewardsUnreadable/u, 'no dead defensive flag');
+});
+
+// 2026-12-02 G1–G6 (docs/design-decisions.md): 행사 일정 and 최근 출입 in the overview.
+test('행사 일정: a date that is not today is a dated list; today keeps the time bar; the next line has no chip', () => {
+  const timeline = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/OverviewTimeline.tsx'), 'utf8');
+  const timelineCss = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/overview-timeline.module.css'), 'utf8');
+  // G1: the branch is "today is not among the drawn days"; the day cap and its note are the existing hiding rule and stay.
+  assert.match(timeline, /const asList = !days\.includes\(today\);/u);
+  assert.match(timeline, /if \(asList\) return <ScheduleList programs=\{programs\} days=\{days\} today=\{today\} hidden=\{hidden\} \/>;/u);
+  assert.match(timeline, /<h3 className=\{styles\.listHead\}>\{label\.name\} \{label\.sub\}<\/h3>/u, 'day head reads "12.12 토 · D-10"');
+  assert.match(timeline, /aria-label=\{`\$\{label\.name\} 일정 \$\{rows\.length\}개`\}/u, 'the list keeps its accessible name');
+  assert.match(timeline, /data-next=\{program === next \? "" : undefined\}/u, 'one next row');
+  assert.match(timeline, /minutes\(program\.start\) === null \? "시간 미정"/u, 'untimed programs are rows, not hidden');
+  assert.match(timeline, /다른 행사일 \{hidden\}일 더 있음/u, 'the day cap keeps its note');
+  const listPart = timeline.slice(timeline.indexOf('function ScheduleList'), timeline.indexOf('export default function OverviewTimeline'));
+  assert.doesNotMatch(listPart, /data-track|이후 일정 없음|styles\.now\b/u, 'no bar, now line or picture caption in the list');
+  assert.match(timelineCss, /\.listRow\[data-next\] strong \{ font-weight: var\(--fw-heavy\); \}/u);
+  // G2: today's bar, now line and running summary are untouched.
+  const barPart = timeline.slice(timeline.indexOf('export default function OverviewTimeline'));
+  for (const marker of ['data-track=""', 'styles.now}', '{clock(lastEnd)} 이후 일정 없음']) assert.ok(barPart.includes(marker), marker);
+  // G3: no gray chip; the next line starts with the time; the link is the D3 shape to the same destination.
+  assert.doesNotMatch(timelineCss, /nowLine\[data-kind="next"\]/u);
+  assert.match(source, /action=\{<Link className=\{styles\.goLink\} href=\{`\$\{base\}\/content`\}><span className=\{styles\.rosterGo\}>일정 관리<span aria-hidden="true">›<\/span><\/span><\/Link>\}/u);
+  assert.doesNotMatch(source, /<Link variant="ghost" href=\{`\$\{base\}\/content`\}>일정 관리<\/Link>/u);
+  // G4: phones use the same list; there is no second phone-only list.
+  assert.doesNotMatch(timelineCss.slice(timelineCss.indexOf('.list {'), timelineCss.indexOf('/* 폰: 막대 대신')), /display: none/u);
+  assert.match(source, /등록된 프로그램이 없습니다\. <Link href=\{`\$\{base\}\/content`\}>일정 추가<\/Link>/u, 'the empty hint and link stay');
+});
+
+test('최근 출입: zero records is one thin line, the desk view has no link, unreadable is not empty, records keep the card', () => {
+  const start = source.indexOf('recentThin ? (');
+  const thin = source.slice(start, source.indexOf('<ConsoleSection\n        headingId="event-recent-heading"'));
+  assert.match(source, /const recentThin = overview\.checksAvailable && overview\.recent\.length === 0;/u);
+  assert.match(source, /preparing && overview\.canManageEvent && overview\.checksAvailable && overview\.recent\.length === 0 \? null : recentThin/u, 'preparing managers still get no line at all');
+  assert.match(thin, /overview\.canManageEvent \? "최근 출입" : "배정 데스크 최근 출입"/u);
+  assert.match(thin, /아직 기록이 없습니다/u);
+  assert.match(thin, /\{overview\.canManageEvent \? \(\s*<Link className=\{`\$\{styles\.goLink\} \$\{styles\.recentGo\}`\} href=\{`\$\{base\}\/operations`\}><span className=\{styles\.rosterGo\}>현장 관리<span aria-hidden="true">›<\/span><\/span><\/Link>\s*\) : null\}/u, 'the 현장 관리 link is for managers only');
+  assert.match(thin, /<RecentRefreshButton onClick=\{reloadOverview\} busy=\{refreshing\} \/>/u, 'the refresh button keeps its place and name');
+  assert.doesNotMatch(source, /현장 관리에서 입장을 받으면|담당 데스크에서 입장 기록이 생기면/u, 'no sentence repeats 현장 관리');
+  assert.equal((source.match(/id="event-recent-heading"/g) || []).length, 1, 'one thin-line heading; the card heading comes from ConsoleSection');
+  assert.match(source, /!overview\.checksAvailable \? <ConsoleEmptyState kind="error-soft" title="출입 기록을 확인할 수 없습니다"/u, 'unreadable records keep their own state');
+  assert.match(css, /\.cardDeck \.recentCompact\.regionRecent \{[^}]*border: 0;[^}]*border-top: 1px solid var\(--line\);[^}]*border-radius: 0;[^}]*background: transparent;/su, 'the thin line is not the card');
+});
+
+// 2026-12-02 review fixes for the live queue and the schedule/recent block.
+test('live queue: the row layer survives :active, the status slot stays in the accessibility tree, :has has a fallback', () => {
+  const queueCss = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/console-task-queue.module.css'), 'utf8');
+  assert.match(queueCss, /\.liveRow\.liveRow:active \{ transform: none; \}/u, 'a transformed anchor would become the layer\'s containing block');
+  assert.match(queueCss, /\.liveRow:active \.liveLabel, \.liveRow:active \.liveChevron \{ transform: translateY\(1px\); \}/u);
+  assert.match(queueCss, /\.liveStatus:empty \{ position: absolute;/u);
+  assert.doesNotMatch(queueCss, /\.liveStatus:empty \{[^}]*display: none/u, 'display:none would drop the live region from the tree');
+  assert.match(queueCss, /@supports not selector\(:has\(\*\)\) \{\s*\.liveRow:focus-visible \{ outline: 3px solid var\(--focus\)/u);
+});
+
+test('thin 최근 출입 is placed only on the board stages; ended and archived keep the named recent area', () => {
+  assert.match(css, /\.cardDeck\[data-stage="prep"\] > \.recentCompact,\s*\.cardDeck\[data-stage="live"\] > \.recentCompact \{ grid-column: 1 \/ -1; grid-row: auto; align-self: start; \}/u);
+  assert.doesNotMatch(css, /^\.cardDeck > \.recentCompact/mu, 'an unscoped rule would override `grid-area: recent` for ended and archived events');
+  assert.match(css, /\.regionRecent \{ grid-area: recent; \}/u);
+});
+
+test('the recent refresh button hands focus to the card variant after the thin line is replaced', () => {
+  assert.match(source, /let recentRefreshPressedAt = 0;/u);
+  assert.match(source, /id="event-recent-refresh"/u);
+  assert.match(source, /document\.activeElement === document\.body/u);
+});
+
+test('phone schedule list aligns titles with one fixed time column', () => {
+  const timelineCss = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/overview-timeline.module.css'), 'utf8');
+  assert.match(timelineCss, /@media \(max-width: 640px\) \{\s*\.listRow \{ grid-template-columns: 7\.5em minmax\(0, 1fr\); \}/u);
 });

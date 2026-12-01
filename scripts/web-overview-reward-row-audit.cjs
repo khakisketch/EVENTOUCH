@@ -52,7 +52,7 @@ async function main() {
     await row.waitFor({ timeout: 10000 });
     // Reopened 2026-12-02 (F2): one row link tells the action and the count once ("경품 3건 확인").
     await row.getByText('3건', { exact: true }).waitFor();
-    const link = row.getByRole('link');
+    const link = row.getByRole('link', { name: '경품 3건 확인', exact: true });
     assert.match((await link.innerText()).replace(/\s+/g, ' '), /^경품 3건 확인/u);
     assert.equal(await link.getAttribute('href'), `/console/events/${f.eventId}/rewards`);
     // LIVE overview already spends its one orange action on 현장 운영 열기: the queue adds none.
@@ -61,7 +61,7 @@ async function main() {
     // Reopened 2026-11-24: the one clean READY prize is counted as 경품 지급 대기 with the rewards screen's number, as a ghost link in the same list.
     const waitingRow = page.locator('[data-task="reward-waiting"]');
     await waitingRow.getByText('1건', { exact: true }).waitFor();
-    const waitingLink = waitingRow.getByRole('link');
+    const waitingLink = waitingRow.getByRole('link', { name: '경품 1건 지급', exact: true });
     assert.equal((await waitingLink.innerText()).replace(/\s+/g, ' ').trim(), '경품 1건 지급');
     assert.equal(await waitingLink.getAttribute('href'), `/console/events/${f.eventId}/rewards`);
     assert.equal(await waitingLink.getAttribute('data-action-variant'), 'ghost', 'the waiting row adds no orange action');

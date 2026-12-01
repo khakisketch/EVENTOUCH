@@ -346,13 +346,23 @@ function metricsForStage(overview: Overview, stage: string, base: string): Metri
   }
 }
 
+// 첫 기록이 들어오면 얇은 줄이 목록 카드로 바뀌며 이 버튼이 다시 만들어진다. 방금 누른 버튼이면 새 버튼이 포커스를 이어받는다.
+let recentRefreshPressedAt = 0;
+
 function RecentRefreshButton({ onClick, busy }: { onClick: () => void; busy: boolean }) {
+  useEffect(() => {
+    if (recentRefreshPressedAt && Date.now() - recentRefreshPressedAt < 15_000 && document.activeElement === document.body) {
+      document.getElementById("event-recent-refresh")?.focus();
+    }
+    recentRefreshPressedAt = 0;
+  }, []);
   return (
     <ProductButton
+      id="event-recent-refresh"
       type="button"
       variant="ghost"
       className={styles.refreshButton}
-      onClick={onClick}
+      onClick={() => { recentRefreshPressedAt = Date.now(); onClick(); }}
       busy={busy}
       aria-label="출입 기록 새로고침"
       title="출입 기록 새로고침"
@@ -949,12 +959,13 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     "reward-waiting": { lead: "경품 ", tail: " 지급" },
     "reward-attention": { lead: "경품 ", tail: " 확인", note: (item) => item.hint },
   };
+  // 대응표에 없는 작업 키도 "제목 건수" 한 줄과 기존 안내로 읽힌다(띄어쓰기가 붙어 깨지지 않게).
   const queueItems: NowItem[] = live ? nowItems.map((item) => {
-    const copy = liveRowCopy[item.key];
-    if (!copy) return item;
+    const copy = liveRowCopy[item.key] ?? { lead: `${item.title} `, tail: "", note: (row: NowItem) => row.hint };
     return { ...item, lead: item.count ? copy.lead : copy.lead.trimEnd(), tail: copy.tail, note: copy.note?.(item) ?? "" };
   }) : nowItems;
   // 일부 자료를 확인하지 못했을 때: 빈 상태(초록)와 구별되는 경고이고, 알려진 항목이 있어도 가리지 않는다.
+  // 경품 읽기 실패는 서버가 깨진 rewards를 []로 정규화해 현재 응답으로는 구별할 수 없으므로 여기에 넣지 않는다.
   const queuePartial = !(overview.participantsAvailable && overview.modulesAvailable);
   const nowSection = (
     <ConsoleSection headingId="event-now-heading" title="지금 할 일" className={`${live ? (queueItems.length || queuePartial ? styles.queueLive : styles.queueIdle) : styles.regionQueue} ${preparing ? styles.queueExceptions : ""}`}
@@ -1178,6 +1189,8 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   ) : null;
 
   const boardStage = preparing || live;
+  // 기록이 0건이면 최근 출입은 얇은 한 줄이다(준비 단계 운영자는 줄 자체가 없다). 확인 불가는 빈 상태가 아니다.
+  const recentThin = overview.checksAvailable && overview.recent.length === 0;
   const timelineSummary = boardStage ? timelineNow(overview.programs, runbookDate, now) : null;
 
   return (
@@ -1187,7 +1200,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         {overview.canManageEvent && (!overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable) ? <ConsoleFeedback kind="warning">{[!overview.participantsAvailable ? "참가자" : "", !overview.checksAvailable ? "출입 기록" : "", !overview.modulesAvailable ? "참여 프로그램" : ""].filter(Boolean).join(" · ")} 자료를 확인할 수 없어 일부 현황을 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
         {overview.participantsAvailable && overview.cancellationReview > 0 ? <ConsoleFeedback kind="warning">취소 기록과 신청 상태가 다른 {overview.cancellationReview}명이 등록 집계에 포함돼 있습니다. 참가 여부를 확인해야 하며 승인 상태·입장 집계에도 반영될 수 있습니다. {finished ? "종료 이후에는 참가자 상태를 변경할 수 없습니다. " : ""}<Link href={`${base}/participants?ticket=review`}>티켓 확인 필요 명단 보기</Link></ConsoleFeedback> : null}
       </> : undefined}>
-      <div className={overview.canManageEvent ? [styles.overviewCanvas, styles.cardDeck, boardStage ? board.boardLayout : "", currentStage === "LIVE" ? styles.liveOverview : "", currentStage === "ARCHIVED" ? styles.overviewArchived : ""].filter(Boolean).join(" ") : styles.overviewSingle} data-stage={preparing ? "prep" : live ? "live" : "done"}>
+      <div className={overview.canManageEvent ? [styles.overviewCanvas, styles.cardDeck, boardStage ? board.boardLayout : "", currentStage === "LIVE" ? styles.liveOverview : "", currentStage === "ARCHIVED" ? styles.overviewArchived : ""].filter(Boolean).join(" ") : styles.overviewSingle} data-stage={preparing ? "prep" : live ? "live" : "done"} data-recent={recentThin ? "thin" : undefined}>
       {refreshError ? <p className={`${styles.refreshAlert} state-error`} role="alert">{refreshError} 이전에 불러온 내용은 유지됩니다.</p> : null}
       {overview.canManageEvent ? (
         <>
@@ -1272,10 +1285,11 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             <ConsoleSection
               headingId="event-runbook-heading"
               title={runbookIsToday ? "오늘의 일정" : "행사 일정"}
-              description={timelineSummary ? <OverviewTimelineNow summary={timelineSummary} /> : undefined}
-              action={<Link variant="ghost" href={`${base}/content`}>일정 관리</Link>}
+              description={timelineSummary?.kind === "running" ? <OverviewTimelineNow summary={timelineSummary} /> : undefined}
+              action={<Link className={styles.goLink} href={`${base}/content`}><span className={styles.rosterGo}>일정 관리<span aria-hidden="true">›</span></span></Link>}
               className={[styles.regionRunbook, styles.timelineCard].join(" ")}
             >
+              {timelineSummary?.kind === "next" ? <OverviewTimelineNow summary={timelineSummary} /> : null}
               {timelineDays(overview.programs, runbookDate, now).days.length ? (
                 <OverviewTimeline programs={overview.programs} eventDate={runbookDate} eventStart={overview.start} eventEnd={overview.end} now={now} />
               ) : (
@@ -1356,22 +1370,21 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         <p className={styles.restrictedNote}>행사 지표는 행사 운영자에게 표시됩니다.</p>
       )}
 
-      {preparing && overview.canManageEvent && overview.checksAvailable && overview.recent.length === 0 ? null : preparing && overview.checksAvailable && overview.recent.length === 0 ? (
+      {preparing && overview.canManageEvent && overview.checksAvailable && overview.recent.length === 0 ? null : recentThin ? (
+        // G5 (2026-12-02): no records is one thin line: title, a short note, the way to 현장 관리 (managers only), refresh.
         <div className={`${styles.recentCompact} ${styles.regionRecent}`}>
           <h2 id="event-recent-heading" className={styles.recentCompactTitle}>
             {overview.canManageEvent ? "최근 출입" : "배정 데스크 최근 출입"}
           </h2>
-          <span className={styles.recentCount}>0건</span>
           <span className={styles.recentCompactMeta}>
-            다른 화면에서 돌아오면 갱신 · <time dateTime={overview.updatedAt}>마지막 갱신 {UPDATED_TIME_FORMAT.format(new Date(overview.updatedAt))}</time>
+            <span aria-hidden="true">· </span>아직 기록이 없습니다
+            {overview.canManageEvent ? null : <> · <time dateTime={overview.updatedAt}>마지막 갱신 {UPDATED_TIME_FORMAT.format(new Date(overview.updatedAt))}</time></>}
           </span>
+          {overview.canManageEvent ? (
+            <Link className={`${styles.goLink} ${styles.recentGo}`} href={`${base}/operations`}><span className={styles.rosterGo}>현장 관리<span aria-hidden="true">›</span></span></Link>
+          ) : null}
           <RecentRefreshButton onClick={reloadOverview} busy={refreshing} />
           {refreshing ? <p className={styles.refreshStatus} role="status">최신 운영 현황을 불러오고 있습니다.</p> : null}
-          <p className={styles.recentCompactEmpty}>
-            {overview.canManageEvent
-              ? "아직 출입 기록이 없습니다. 현장 관리에서 입장을 받으면 여기에 표시됩니다."
-              : "배정된 데스크에 아직 출입 기록이 없습니다. 담당 데스크에서 입장 기록이 생기면 여기에 표시됩니다."}
-          </p>
         </div>
       ) : (
       <ConsoleSection
@@ -1415,13 +1428,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
               );
             })}
           </ul>
-        ) : (
-          <p className={styles.recentEmptyLine}>
-            {overview.canManageEvent
-              ? "아직 출입 기록이 없습니다. 현장 관리에서 입장을 받으면 여기에 표시됩니다."
-              : "아직 출입 기록이 없습니다. 담당 데스크에서 입장 기록이 생기면 여기에 표시됩니다."}
-          </p>
-        )}
+        ) : null}
       </ConsoleSection>
       )}
       {overview.canManageEvent && !preparing && !live ? (

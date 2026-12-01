@@ -121,6 +121,8 @@ const EXPECTED_GATES = [
   'npm run web:booth-server-clock:audit',
   'npm run web:overview-message-attention:audit',
   'npm run web:overview-reward-row:audit',
+  'npm run web:overview-live-queue:audit',
+  'npm run web:overview-schedule-recent:audit',
   'npm run web:message-nav-attention:audit',
   'npm run web:message-nav-freshness:audit',
   'npm run web:ticket-review-queue:audit',

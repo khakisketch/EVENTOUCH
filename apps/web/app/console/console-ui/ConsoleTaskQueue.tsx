@@ -11,19 +11,22 @@ export default function ConsoleTaskQueue({ items, label, empty = "확인할 항�
   if (variant === "live-overview") {
     // One thin row per task: the whole row is the link, the count is told once, the chevron says "opens".
     // `notice` is the partial-data warning; it never replaces the all-clear line with a lookalike.
+    // The link holds only the action and count, so its name is exactly what is seen; the note sits beside it in the row and
+    // describes it. A stretched ::after makes the whole row the target. The warning mark is decoration, and the status
+    // slot is always rendered so a notice that appears after a refresh is announced.
     return <>
       {items.length ? <ul className={styles.liveQueue} aria-label={label}>
         {items.map((item) => <li key={item.key} data-task={item.key}>
-          <Link variant="ghost" className={styles.liveRow} href={item.href}>
-            <span className={styles.liveText}>
-              <span className={styles.liveLabel}>{item.lead ?? item.title}{item.count ? <strong>{item.count}</strong> : null}{item.tail ?? ""}</span>
-              {item.note ? <span className={styles.liveNote}>{item.note}</span> : null}
-            </span>
+          <Link variant="ghost" className={styles.liveRow} href={item.href} aria-describedby={item.note ? `task-note-${item.key}` : undefined}>
+            <span className={styles.liveLabel}>{item.lead ?? item.title}{item.count ? <strong>{item.count}</strong> : null}{item.tail ?? ""}</span>
             <ChevronRightIcon className={styles.liveChevron} />
           </Link>
+          {item.note ? <span className={styles.liveNote} id={`task-note-${item.key}`}>{item.note}</span> : null}
         </li>)}
       </ul> : notice ? null : <p className={styles.empty} role="status">{empty}</p>}
-      {notice ? <p className={styles.liveNotice} role="status">{notice}</p> : null}
+      <div className={styles.liveStatus} role="status">
+        {notice ? <p className={styles.liveNotice}><span className={styles.liveMark} aria-hidden="true">!</span>{notice}</p> : null}
+      </div>
     </>;
   }
   if (!items.length) return <p className={styles.empty} role="status">{empty}</p>;

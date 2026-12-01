@@ -72,9 +72,28 @@
 .nowLine strong { color: var(--brand-text); font-weight: var(--fw-heavy); }
 .nowLine span { color: var(--ink); font-weight: var(--fw-strong); }
 .nowLine small { color: var(--muted); font-size: var(--text-xs); }
-.nowLine[data-kind="next"] { background: var(--surface-muted); }
-.nowLine[data-kind="next"] strong { color: var(--ink); }
+/* G3 (2026-12-02): the next program is one plain line under the head, time first; no gray chip. */
+.nextLine { margin: 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.nextLine strong { color: var(--ink); font-weight: var(--fw-strong); }
 .note { max-width: none; margin: var(--s1) 0 0; color: var(--muted); font-size: var(--text-xs); }
+
+/* G1/G4 (2026-12-02): when the date is not today the schedule is a dated list, on every width. */
+.list { display: grid; gap: var(--s4); min-width: 0; }
+.listDay { display: grid; gap: var(--s1); min-width: 0; }
+.listHead { margin: 0; color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-heavy); }
+.listDay > ol { display: grid; margin: 0; padding: 0; list-style: none; }
+.listRow { display: grid; grid-template-columns: 8.5em minmax(0, 1fr) auto; align-items: baseline; gap: var(--s1) var(--s4); padding: var(--s2) 0; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--text-sm); }
+.listRow:first-child { border-top: 0; }
+.listRow time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.listRow strong { min-width: 0; color: var(--ink); font-weight: var(--fw-regular); overflow-wrap: anywhere; }
+.listRow span { min-width: 0; overflow-wrap: anywhere; }
+.listRow[data-next] { color: var(--ink); }
+.listRow[data-next] strong { font-weight: var(--fw-heavy); }
+.listRow[data-past] strong { color: var(--muted); }
+@media (max-width: 640px) {
+  .listRow { grid-template-columns: 7.5em minmax(0, 1fr); }
+  .listRow span { grid-column: 2; }
+}
 
 /* 폰: 막대 대신 같은 목록을 시간순 줄로. */
 @media (max-width: 640px) {

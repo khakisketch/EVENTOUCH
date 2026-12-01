@@ -540,12 +540,11 @@
 
 .recentCompactMeta {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.recentCompactEmpty {
-  flex-basis: 100%;
-  margin: 0;
-}
+/* G5 (2026-12-02): the thin line also carries the way to 현장 관리 (D3 shape, pushed to the right) beside the hidden-on-canvas refresh. */
+.recentGo { margin-inline-start: auto; }
 
 /* The rail keeps the monitor status and the next-up schedule beside the
    full day order: a deliberate secondary region, not a second queue. */
@@ -1021,6 +1020,10 @@
 .liveOverview .queueIdle p[role="status"]::before { width: 18px; height: 18px; background: var(--paper); }
 .liveOverview .queueIdle p[role="status"] { padding-block: 0; color: var(--ink); }
 
+/* D3 action link (brand text, bold, arrow) as its own 44px target: 일정 관리, 현장 관리. */
+.goLink { display: inline-flex; align-items: center; min-height: var(--control-min-size); text-decoration: none; }
+.goLink:hover .rosterGo { text-decoration: underline; text-underline-offset: 3px; }
+
 /* Roster link affordance: say what the tile does instead of a bare arrow. */
 .rosterGo {
   display: inline-flex;
@@ -1050,8 +1053,6 @@
   font-weight: var(--fw-strong);
 }
 .liveOverview .regionRecent .activityList { margin-top: var(--s3); }
-/* 2026-12-01: an empty log is one muted line inside the card, not a dashed box. */
-.recentEmptyLine { margin: var(--s3) 0 0; color: var(--muted); font-size: var(--small); line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere; }
 @media (max-width: 1100px) {
   .liveOverview .regionRecent { padding: var(--s4); }
 }
@@ -1187,4 +1188,21 @@
   .overviewCanvas.cardDeck[data-stage="live"] { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
   .cardDeck[data-stage="live"] > .timelineCard { grid-column: 1; align-self: stretch; margin-top: 0; }
   .cardDeck[data-stage="live"] > .regionRecent { grid-column: 2; grid-row: auto; align-self: stretch; margin-top: 0; }
+}
+
+/* G5: on the board stages a thin recent-entries line spans the deck, and the live schedule then spans it too instead of leaving the
+   right column empty. Ended and archived events keep their named `recent` area (below the status card), so no rule here may place them. */
+.cardDeck[data-stage="prep"] > .recentCompact,
+.cardDeck[data-stage="live"] > .recentCompact { grid-column: 1 / -1; grid-row: auto; align-self: start; }
+@media (min-width: 1101px) {
+  .overviewCanvas.cardDeck[data-stage="live"][data-recent="thin"] > .timelineCard { grid-column: 1 / -1; }
+  .overviewCanvas.cardDeck[data-stage="live"] > .recentCompact { grid-column: 1 / -1; }
+}
+/* The thin line is not the live card: drop the card's border, radius and padding that `.regionRecent` adds, keep a hairline above. */
+.cardDeck .recentCompact.regionRecent {
+  padding: var(--s1) 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
 }

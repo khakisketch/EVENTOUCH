@@ -23,6 +23,11 @@ function minutes(value: string): number | null {
   return hour > 23 || minute > 59 ? null : hour * 60 + minute;
 }
 
+/** One order for "next" and for the list rows: date, then start, then title (untimed last), so both name the same program. */
+export function compareProgramTime(a: TimelineProgram, b: TimelineProgram): number {
+  return a.date.localeCompare(b.date) || (minutes(a.start) ?? 24 * 60) - (minutes(b.start) ?? 24 * 60) || a.title.localeCompare(b.title, "ko");
+}
+
 function dateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
@@ -61,7 +66,7 @@ export function timelineNow(programs: TimelineProgram[], eventDate: string, now:
   const { days } = timelineDays(programs, eventDate, now);
   const ordered = programs
     .filter((program) => days.includes(program.date) && minutes(program.start) !== null)
-    .sort((a, b) => a.date.localeCompare(b.date) || (minutes(a.start) as number) - (minutes(b.start) as number));
+    .sort(compareProgramTime);
   const endOf = (program: TimelineProgram) => {
     const start = minutes(program.start) as number;
     const end = minutes(program.end);
@@ -83,22 +88,66 @@ export function timelineNow(programs: TimelineProgram[], eventDate: string, now:
   return { kind: "next", title: upcoming.title, detail: [when, upcoming.place].filter(Boolean).join(" · ") };
 }
 
-/** One line for the schedule section head: 진행 중 … N분 남음, or 다음 …. */
+/**
+ * The schedule's "what is on / what is next" line. Running (today only) keeps its tinted head line;
+ * next (G3, 2026-12-02) is a plain line under the head that starts with the time: "다음 · 10:00 개회 · 대강당".
+ */
 export function OverviewTimelineNow({ summary }: { summary: TimelineNow }) {
-  return summary.kind === "running" ? (
+  if (summary.kind === "next") {
+    const [when, ...place] = summary.detail.split(" · ");
+    return <p className={styles.nextLine}><span>다음</span> · <strong>{when.replace(/^오늘 /, "")} {summary.title}</strong>{place.length ? ` · ${place.join(" · ")}` : ""}</p>;
+  }
+  return (
     <span className={styles.nowLine}>
       <strong>{summary.titles.length > 1 ? `진행 중 ${summary.titles.length}개` : "진행 중"}</strong>
       <span aria-live="polite">{summary.titles.join(" · ")}</span>
       <small>{summary.detail}</small>
     </span>
-  ) : (
-    <span className={styles.nowLine} data-kind="next"><strong>다음</strong><span>{summary.title}</span><small>{summary.detail}</small></span>
+  );
+}
+
+/**
+ * Not today (G1, 2026-12-02): before or after the event day, or live on a distant event day, the bar has nothing to
+ * say, so each program day is a dated list: "12.12 토 · D-10", then time, title and place per row; only the next
+ * row is heavy. Phones use this same list. Nothing registered is dropped (the day cap and its note stay), and
+ * programs without a time are rows too.
+ */
+function ScheduleList({ programs, days, today, hidden }: { programs: TimelineProgram[]; days: string[]; today: string; hidden: number }) {
+  const rowsOf = (day: string) => programs.filter((program) => program.date === day).sort(compareProgramTime);
+  // Same pick as timelineNow: the first timed program after today (a list never has a program today).
+  const next = days.flatMap(rowsOf).find((program) => minutes(program.start) !== null && program.date > today);
+  return (
+    <div className={styles.list}>
+      {days.map((day) => {
+        const label = dayLabel(day, today);
+        const rows = rowsOf(day);
+        return (
+          <section className={styles.listDay} key={day}>
+            <h3 className={styles.listHead}>{label.name} {label.sub}</h3>
+            <ol aria-label={`${label.name} 일정 ${rows.length}개`}>
+              {rows.map((program) => (
+                <li key={program.id} className={styles.listRow} data-next={program === next ? "" : undefined} data-past={day < today ? "" : undefined}>
+                  <time>{minutes(program.start) === null ? "시간 미정" : program.end ? `${program.start}–${program.end}` : program.start}</time>
+                  <strong>{program.title}</strong>
+                  {program.place ? <span>{program.place}</span> : null}
+                </li>
+              ))}
+            </ol>
+          </section>
+        );
+      })}
+      {hidden ? <p className={styles.note}>다른 행사일 {hidden}일 더 있음</p> : null}
+    </div>
   );
 }
 
 export default function OverviewTimeline({ programs, eventDate, eventStart, eventEnd, now }: {
   programs: TimelineProgram[]; eventDate: string; eventStart: string; eventEnd: string; now: Date;
 }) {
+  const today = dateKey(now);
+  const nowMinute = now.getHours() * 60 + now.getMinutes();
+  const { days, hidden } = timelineDays(programs, eventDate, now);
+  const asList = !days.includes(today);
   // 레인 계산은 막대의 실제 폭으로 한다. 측정 전(첫 그림)에는 가장 좁은 데스크톱 폭으로 어림해 글자가 덮이지 않게 한다.
   const rootRef = useRef<HTMLDivElement>(null);
   const [trackPx, setTrackPx] = useState(TRACK_PX);
@@ -113,10 +162,8 @@ export default function OverviewTimeline({ programs, eventDate, eventStart, even
     const observer = new ResizeObserver(measure);
     observer.observe(track);
     return () => observer.disconnect();
-  }, [programs.length]);
-  const today = dateKey(now);
-  const nowMinute = now.getHours() * 60 + now.getMinutes();
-  const { days, hidden } = timelineDays(programs, eventDate, now);
+  }, [programs.length, asList]);
+  if (asList) return <ScheduleList programs={programs} days={days} today={today} hidden={hidden} />;
   const shown = programs.filter((program) => days.includes(program.date));
   const timed = shown.filter((program) => minutes(program.start) !== null);
   const untimed = shown.filter((program) => minutes(program.start) === null);

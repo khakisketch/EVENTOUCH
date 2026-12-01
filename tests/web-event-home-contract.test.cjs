@@ -102,7 +102,8 @@ test('event-home-refresh-stamps-a-successful-read-and-wakes-the-shell', () => {
   assert.match(overview, /<time dateTime=\{overview\.updatedAt\}>마지막 갱신/);
   // Focus still refreshes the page. The timer is scoped to the live
   // operator overview and manual refresh still wakes the shell.
-  assert.match(overview, /다른 화면에서 돌아오면 갱신/);
+  // 2026-12-02 (G5): the empty recent-entries line no longer explains the refresh policy; the policy itself is the subscription below.
+  assert.doesNotMatch(overview, /다른 화면에서 돌아오면 갱신/);
   assert.match(overview, /subscribeConsoleFreshness/);
   assert.match(overview, /const endpoint = `\/api\/events\/\$\{encodeURIComponent\(eventId\)\}\/bootstrap`/);
   assert.match(overview, /consoleFetch\(version \? `\$\{endpoint\}\?ifVersion=\$\{encodeURIComponent\(version\)\}&messageRecipientReview=1` : `\$\{endpoint\}\?messageRecipientReview=1`, \{\s*cache: "no-store", signal: controller\.signal/);

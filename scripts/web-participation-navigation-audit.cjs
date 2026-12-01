@@ -260,7 +260,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       check('the lead action opens the pending roster without writing', await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^승인 대기/ }).getAttribute('aria-pressed') === 'true' && writes.length === 0);
       await page.goto(base, { waitUntil: 'networkidle' });
       phase = 'home to QA handoff';
-      await qaTask().getByRole('link').click();
+      await qaTask().getByRole('link', { name: /^질문 \d+개 확인$/u }).click();
       await page.getByRole('heading', { name: '참여 프로그램', exact: true }).waitFor();
       // The shortcut opens the review drawer on its first matching question.
       await page.waitForFunction(() => /^review-question-/.test(document.activeElement?.id || ''));
@@ -341,7 +341,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
         if (await page.getByRole('dialog').count()) await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).first().click();
         await page.getByRole('link', { name: '개요로', exact: true }).first().click();
         await qaTask().waitFor(); await assess(`overview ${width}`); await capture(`09-home-${width}`);
-        const rect = await qaTask().getByRole('link').boundingBox();
+        const rect = await qaTask().getByRole('link', { name: /^질문 \d+개 확인$/u }).boundingBox();
         check(`home work action has a 44px target at ${width}`, rect && rect.height >= 44 && rect.width >= 44);
         const entryBox = await entry.boundingBox();
         const queueBox = await page.getByRole('region', { name: '지금 할 일', exact: true }).boundingBox();

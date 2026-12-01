@@ -1226,7 +1226,7 @@ test('web-overview-shows-calendar-period-registration-and-entry-counts', () => {
   assert.match(overview, /href=\{`\$\{base\}\/analysis`\}/u);
   assert.doesNotMatch(overview, /PeriodDetails|analysisDetails/u);
   assert.match(overview, /recentCompact/u);
-  assert.match(overview, /recentCompactEmpty/u);
+  assert.doesNotMatch(overview, /recentCompactEmpty|recentEmptyLine/u, 'no sentence under the thin line; no second empty-state markup');
   const css = read('app/console/events/[id]/event-overview.module.css');
   assert.match(css, /\.periodLine\s*\{/u);
   assert.match(css, /\.recentCompact\s*\{/u);
