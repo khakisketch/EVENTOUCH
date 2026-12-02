@@ -19,6 +19,7 @@
 .bandText { display: grid; gap: var(--s1); flex: 1 1 260px; min-width: 0; }
 .bandText p { margin: 0; }
 .bandActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.formLink { justify-self: start; }
 .changeNote { margin: 0; color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); }
 
 /* 확정 방식 카드 2개: 네이티브 라디오가 선택과 키보드를 맡는다. */

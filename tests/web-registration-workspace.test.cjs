@@ -172,7 +172,7 @@ test('policy clash survives unrelated reloads, the notice waits for a dismissal,
 // W11 (2026-12-02): 참가 접수 = 어떻게 받는지, 행사 페이지 › 신청 양식 = 무엇을 묻는지 + 양식 게시는 거기서만.
 test('W11: 참가 접수 has no publish button, only a summary link to 신청 양식 and 「접수 열기」 for a closed intake', () => {
   assert.doesNotMatch(registration, /publish\.label/, 'no 양식 게시 / 변경 게시 / 양식 다시 게시 label on this screen');
-  assert.match(registration, /<ProductLink variant="ghost" href=\{`\$\{base\}\/form`\}>\{formSummary\}<\/ProductLink>/);
+  assert.match(registration, /<ProductLink variant="ghost" className=\{styles\.formLink\} href=\{`\$\{base\}\/form`\}>\{formSummary\}<\/ProductLink>/);
   assert.match(registration, /신청 양식 \$\{ready\.fields\.length\}개 항목 · \$\{/, 'the count of the draft fields');
   assert.match(registration, /"게시본과 같음"/); assert.match(registration, /변경 \$\{changes\}건 \(게시 전\)/);
   assert.match(registration, /const canOpenIntake = !ready\.registrationOpen && \(ready\.stage === "READY" \|\| ready\.stage === "LIVE"\);/);

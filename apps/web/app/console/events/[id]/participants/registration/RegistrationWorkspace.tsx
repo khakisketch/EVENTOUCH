@@ -329,7 +329,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
           {ready.stage === "DRAFT" && !ready.registrationOpen ? <p className={styles.help} role="note">공개 접수: 닫힘 — 기획 단계에서는 공개 페이지가 열리지 않습니다. 접수를 열려면 양식을 게시하고, <ProductLink variant="ghost" href={closeHref(`${base}/settings#settings-stage`)}>진행 단계에서 운영 준비 단계로 전환</ProductLink>하세요.</p> : null}
           {ready.stage === "DRAFT" && ready.registrationOpen ? <p className={styles.help} role="note">공개 접수: 닫힘 — 기획 단계에서는 공개 페이지가 열리지 않아 참가 신청을 받을 수 없습니다. <ProductLink variant="ghost" href={closeHref(`${base}/settings#settings-stage`)}>진행 단계에서 운영 준비 단계로 전환</ProductLink>하면 게시된 양식대로 접수가 열립니다.</p> : null}
           {ready.stage === "ENDED" && ready.registrationOpen ? <p className={styles.help} role="note">공개 접수: 닫힘 — 종료된 행사에서는 신청을 받을 수 없습니다. 공개 신청 화면은 닫혀 있습니다. 보관하려면 접수를 닫으세요.</p> : null}
-          <ProductLink variant="ghost" href={`${base}/form`}>{formSummary}</ProductLink>
+          <ProductLink variant="ghost" className={styles.formLink} href={`${base}/form`}>{formSummary}</ProductLink>
         </div>
         <div className={styles.bandActions}>
           {ready.registrationOpen ? <ProductButton type="button" variant="secondary" disabled={intakeLocked} title={archived ? ARCHIVED_REASON : !canIntake ? INTAKE_NO_WRITE_REASON : undefined} onClick={() => setCloseAsk(true)}>접수 닫기</ProductButton> : null}
