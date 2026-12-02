@@ -17,13 +17,13 @@ import styles from "./console-skeleton.module.css";
  * What the screens draw while they load is repeated here on purpose, because that is the shape the header keeps until it is
  * ready: the overview's blank description (its title becomes the event name), the room for the publish-state chip beside the
  * 행사 페이지 and 참여 프로그램 titles (phones keep its 44px title row; the chip itself arrives with its own read), the roster's
- * header spacing, and the back link of the "entered" screens. Tabs are inert (ConsoleRouteTabs); the back link only leads to the
+ * screens (`participants/import`, `messages/compose`) and their readable heads. Tabs are inert (ConsoleRouteTabs); the back link only leads to the
  * screen it names. Hook-free.
  */
 // The screens with a publish-state chip are the ones whose header keeps its buttons under the description: one list (ConsolePage).
 const CHIP_PAGE_IDS: readonly ConsolePageId[] = ACTIONS_BELOW_PAGE_IDS;
 const PAGE_CLASS: Partial<Record<ConsolePageId, string>> = { participants: participantStyles.workbenchPage };
-const ENTERED_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = { participantImport: "participants", draws: "programs" };
+const ENTERED_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = { participantImport: "participants", messageCompose: "messages", draws: "programs" };
 
 export default function ConsoleRouteSkeleton({ pageId, eventId }: { pageId?: ConsolePageId; eventId?: string | null }) {
   const id = eventId?.trim() || undefined;

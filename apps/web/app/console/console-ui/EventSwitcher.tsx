@@ -15,7 +15,7 @@ import { createPortal } from "react-dom";
 import Link from "../../ui/ProductLink";
 import { eventStageLabel } from "../../event-stage";
 import { consoleFetch } from "../../../lib/console-api";
-import { consolePageHref, type ConsolePageId } from "../console-navigation";
+import { consolePageHref, eventSwitchPageFor, type ConsolePageId } from "../console-navigation";
 import styles from "./event-switcher.module.css";
 
 type SwitchEvent = { id: string; name: string; date: string; stage: string };
@@ -194,7 +194,8 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
                     <ul className={styles.list}>
                       {group.events.map((event) => {
                         const current = event.id === eventId;
-                        const href = consolePageHref(pageId, event.id) ?? consolePageHref("overview", event.id) ?? "/console";
+                        // Compose never carries its draft across events: switching from it lands on the list.
+                        const href = consolePageHref(eventSwitchPageFor(pageId), event.id) ?? consolePageHref("overview", event.id) ?? "/console";
                         const waiting = group.key === "end" ? 0 : pending?.[event.id] ?? 0;
                         return (
                           <li key={event.id}>

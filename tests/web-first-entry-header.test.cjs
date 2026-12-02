@@ -25,7 +25,7 @@ test('the shell skeleton is the route skeleton, built from the real page header'
   // The overview and the entered screens draw what their own loading state draws.
   assert.match(skeleton, /eventLine=\{pageId === "overview" \? false : undefined\}/u);
   assert.match(skeleton, /description=\{pageId === "overview" \? "\\u00a0" : undefined\}/u);
-  assert.match(skeleton, /ENTERED_PARENT[^=]*= \{ participantImport: "participants", draws: "programs" \}/u);
+  assert.match(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*participantImport: "participants"[^}]*messageCompose: "messages"[^}]*draws: "programs"[^}]*\}/u, 'participantImport, messageCompose and draws keep their parents');
   // The back link is drawn in place but inert, and 추첨·투표 follows the screen's own closeHref rule (DrawsWorkspace).
   assert.match(skeleton, /label: CONSOLE_PAGES\[parent\]\.label, inert: true/u);
   assert.match(skeleton, /pageId === "draws" \? closeHref\(parentPath\) : parentPath/u);

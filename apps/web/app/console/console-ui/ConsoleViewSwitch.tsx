@@ -138,9 +138,11 @@ const PENDING_WORK_TABS: Partial<Record<ConsolePageId, WorkTabsSpec>> = {
 /**
  * The tab row an address is going to show, for the skeleton drawn while the account and the screen are still unknown (W2,
  * V12/V38): same segments, same place as the screen's own loading and ready states. What the account may use is not known yet,
- * so a segment that depends on it is drawn (see ConsoleViewContext) and the whole row is inert.
+ * so a segment that depends on it is drawn (see ConsoleViewContext) and the whole row is inert. The compose screen is not a
+ * tabbed screen: its skeleton keeps its header at its final place but draws no tab row.
  */
 export function ConsoleRouteTabs({ pageId, eventId }: { pageId: ConsolePageId; eventId: string }): ReactNode {
+  if (pageId === "messageCompose") return null;
   switch (pageId) {
     case "participants":
     case "participantRegistration":

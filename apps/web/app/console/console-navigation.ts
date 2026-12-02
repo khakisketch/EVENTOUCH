@@ -19,6 +19,7 @@ export type ConsolePageId =
   | "participantRegistration"
   | "participantImport"
   | "messages"
+  | "messageCompose"
   | "operations"
   | "live"
   | "programs"
@@ -64,6 +65,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   participantRegistration: { label: "참가 접수", title: "참가 접수", scope: "event", layout: "workspace" },
   participantImport: { label: "명단 가져오기", title: "명단 가져오기", scope: "event", layout: "workspace" },
   messages: { label: "메시지", title: "메시지", description: "문자·알림톡을 작성하고 발송 및 예약 내역을 확인합니다.", scope: "event", layout: "workspace" },
+  messageCompose: { label: "메시지", title: "메시지 작성", scope: "event", layout: "workspace" },
   operations: { label: "현장 관리", title: "현장 관리", scope: "event", layout: "workspace" },
   live: { label: "현장 모드", title: "현장 모드", scope: "event", layout: "workspace" },
   programs: { label: "참여 프로그램", title: "참여 프로그램", description: "투표, 퀴즈, 추첨 등 참여 프로그램을 만들고 운영합니다.", scope: "event", layout: "workspace" },
@@ -96,12 +98,13 @@ export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId[] = [
  * ConsolePage (ENTERED_PAGE_IDS), not by this list.
  */
 export const RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = [
-  "participantRegistration", "participantImport", "attendeePage", "form", "draws", "rewards", "photos", "analysis", "live",
+  "participantRegistration", "participantImport", "messageCompose", "attendeePage", "form", "draws", "rewards", "photos", "analysis", "live",
 ];
 
 const RAIL_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
   participantRegistration: "participants",
   participantImport: "participants",
+  messageCompose: "messages",
   attendeePage: "content",
   form: "content",
   draws: "programs",
@@ -118,6 +121,16 @@ export function railLabel(pageId: ConsolePageId): string {
 /** The rail item a page lights: itself, or the item that holds it (추첨·투표 → 참여 프로그램). */
 export function railPageFor(pageId: ConsolePageId): ConsolePageId {
   return RAIL_PARENT[pageId] ?? pageId;
+}
+
+/**
+ * Event-switch (rail card / phone drawer) destination: the compose screen
+ * never carries its draft to another event, so switching away from it lands
+ * on that event's message list instead (W14). Every other screen keeps
+ * itself, so an in-progress read stays where it is.
+ */
+export function eventSwitchPageFor(pageId: ConsolePageId): ConsolePageId {
+  return pageId === "messageCompose" ? "messages" : pageId;
 }
 
 /** Flattened order for callers that only need a page list. */
@@ -229,6 +242,7 @@ export function consolePageHref(pageId: ConsolePageId, eventId?: string): string
     case "participantRegistration":
     case "participantImport":
     case "messages":
+    case "messageCompose":
     case "operations":
     case "live":
     case "programs":
@@ -255,6 +269,8 @@ export function consolePageHref(pageId: ConsolePageId, eventId?: string): string
           return `${base}/participants/import`;
         case "messages":
           return `${base}/messages`;
+        case "messageCompose":
+          return `${base}/messages/compose`;
         case "operations":
           return `${base}/operations`;
         case "live":
@@ -292,8 +308,9 @@ export type ConsolePageResolution = {
 /**
  * Resolves a console pathname to its page. Query strings and hashes are
  * ignored. Only exact known routes classify: unknown descendants resolve to
- * `null` so arbitrary subpaths never masquerade as menu pages. The single
- * known children are `participants/import` and `participants/registration`. Only the event id segment is
+ * `null` so arbitrary subpaths never masquerade as menu pages. The known
+ * two-segment children are `participants/import`, `participants/registration`
+ * and `messages/compose`. Only the event id segment is
  * decoded, inside a guard; undecodable segments resolve to `null`.
  *
  * No parent is returned: callers needing rail state derive the active
@@ -355,6 +372,9 @@ export function resolveConsolePage(pathname: string): ConsolePageResolution | nu
   }
   if (segments.length === 2 && segments[0] === "participants" && segments[1] === "import") {
     return { pageId: "participantImport", eventId };
+  }
+  if (segments.length === 2 && segments[0] === "messages" && segments[1] === "compose") {
+    return { pageId: "messageCompose", eventId };
   }
   if (segments.length === 2 && segments[0] === "participants" && segments[1] === "registration") {
     return { pageId: "participantRegistration", eventId };

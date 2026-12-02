@@ -57,7 +57,7 @@ test('navigation registry covers every menu page as metadata only', () => {
   assert.ok(unionBlock, 'ConsolePageId union is exported');
   assert.deepEqual(quotedList(unionBlock[1]), [
     'events', 'clients', 'team', 'overview', 'participants', 'participantRegistration', 'participantImport',
-    'messages', 'operations', 'live', 'programs', 'draws', 'photos', 'content',
+    'messages', 'messageCompose', 'operations', 'live', 'programs', 'draws', 'photos', 'content',
     'attendeePage', 'form', 'rewards', 'settings', 'reports', 'analysis',
   ]);
 
@@ -66,6 +66,7 @@ test('navigation registry covers every menu page as metadata only', () => {
   const labels = {
     events: '행사', clients: '고객사', team: '팀·권한', overview: '개요',
     participants: '참가자', participantRegistration: '참가 접수', participantImport: '명단 가져오기', messages: '메시지',
+    messageCompose: '메시지',
     operations: '현장 관리', live: '현장 모드', programs: '참여 프로그램', draws: '추첨·투표',
     photos: '현장 사진', content: '행사 페이지', attendeePage: '행사 페이지', form: '신청 양식',
     rewards: '경품 지급', settings: '행사 설정', reports: '결과 보고서', analysis: '기간 분석',
@@ -95,7 +96,7 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   // Screens under a rail item have no item of their own; 현장 모드 keeps its route but is on no menu.
   assert.deepEqual(
     quotedList(nav.match(/RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u)[1]).sort(),
-    ['analysis', 'attendeePage', 'draws', 'form', 'live', 'participantImport', 'participantRegistration', 'photos', 'rewards'],
+    ['analysis', 'attendeePage', 'draws', 'form', 'live', 'messageCompose', 'participantImport', 'participantRegistration', 'photos', 'rewards'],
   );
   assert.doesNotMatch(nav, /pageId === "draws"/u);
 
@@ -108,7 +109,7 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   assert.match(nav, /encodeURIComponent\(id\)/u);
   for (const route of [
     '"/console"', '"/console/clients"', '"/console/team"',
-    '`${base}/participants/registration`', '`${base}/participants/import`', '`${base}/form`', '`${base}/messages`', '`${base}/operations`',
+    '`${base}/participants/registration`', '`${base}/participants/import`', '`${base}/form`', '`${base}/messages`', '`${base}/messages/compose`', '`${base}/operations`',
     '`${base}/programs`', '`${base}/draws`', '`${base}/photos`',
     '`${base}/content`', '`${base}/page`', '`${base}/rewards`',
     '`${base}/settings`', '`${base}/reports`',
