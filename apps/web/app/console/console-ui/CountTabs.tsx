@@ -20,6 +20,9 @@
  * inside its own box, "wrap" lets the tabs wrap onto lines, "fill" shares the
  * width equally between the tabs.
  *
+ * A scrolling row fades the edge that has more tabs beyond it (`data-more` = start | end | both on the
+ * track, W4); the fade is gone once the row is scrolled to that end.
+ *
  * `toggle` is one extra pressed/unpressed pill after the tabs that narrows
  * TOGETHER with the chosen tab (행사 목록의 "승인 대기만": stage tab AND
  * waiting approvals). It is its own `aria-pressed` button, filter mode only.
@@ -101,6 +104,24 @@ export default function CountTabs({
   const first = useRef(true);
   const tablist = mode === "tablist";
   const [locked, setLocked] = useState(false);
+  const [more, setMore] = useState("");
+
+  // Which edges of a scrolling row still have tabs beyond them. Measured after every render (tabs and counts
+  // change the width), on scroll, and on resize.
+  const measureMore = () => {
+    const track = trackRef.current;
+    if (!track) return;
+    const overflowing = track.scrollWidth - track.clientWidth > 1;
+    const start = overflowing && track.scrollLeft > 1;
+    const end = overflowing && track.scrollLeft + track.clientWidth < track.scrollWidth - 1;
+    const next = start && end ? "both" : end ? "end" : start ? "start" : "";
+    setMore((current) => (current === next ? current : next));
+  };
+  useEffect(measureMore);
+  useEffect(() => {
+    window.addEventListener("resize", measureMore);
+    return () => window.removeEventListener("resize", measureMore);
+  }, []);
 
   // A phone-width row scrolls inside its own box, and a scroll box with nothing focusable in it cannot be scrolled by
   // keyboard. While every tab is disabled (a parent fieldset locks the screen during a refresh) the row wraps instead
@@ -141,6 +162,8 @@ export default function CountTabs({
         className={styles.track}
         ref={trackRef}
         data-locked={locked ? "" : undefined}
+        data-more={more || undefined}
+        onScroll={measureMore}
         role={tablist ? "tablist" : "group"}
         aria-label={ariaLabel}
         onKeyDown={tablist ? onKeyDown : undefined}
