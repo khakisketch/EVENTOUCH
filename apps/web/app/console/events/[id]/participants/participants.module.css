@@ -19,12 +19,30 @@
    one tab bar directly above the table joins counts, position and selection. */
 .rosterTabs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2) var(--s4); min-width: 0; border-bottom: 1px solid var(--line); }
 .filterToggleSummary { min-width: 0; color: var(--muted); font-weight: var(--fw-regular); }
-.advancedFilters { display: contents; }
-.advancedFilters[data-open="false"] { display: none; }
-.advancedFilters[data-open="true"] { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: var(--s2); min-width: 0; }
-.advancedFilters label { flex: 1 1 140px; min-width: 0; }
-.advancedFilters select { width: 100%; min-height: 44px; border-radius: var(--radius-medium); }
+/* 필터 카드(2026-12-02 W12): 토글 아래에 겹쳐 뜨는 비모달 팝오버다. 흐름 밖(absolute)이라 열고 닫아도
+   아래 목록의 y가 변하지 않는다. 표 머리(z 1)·목록 메뉴(z 3~5) 위, 드로어·대화상자 아래. */
+/* 카드는 알약 폭과 상관없이 툴바 상자(.workbenchControls)의 왼쪽·아래에 고정한다: 필터를 적용해 알약이 길어져도
+   카드 위치가 튀지 않고, 폭이 모자라도 상자 폭(max 420px) 안이라 레일·화면 밖으로 나가지 않는다. 앵커는 흐름 상자를 만들지 않는다. */
+.workbenchControls { position: relative; }
+.filterAnchor { display: contents; }
+@keyframes filter-pop-in { from { opacity: 0; transform: translateY(calc(var(--s1) * -1)); } to { opacity: 1; transform: none; } }
+.filterPopover { position: absolute; z-index: 4; top: calc(100% + var(--s2)); left: 0; width: min(420px, 100%); max-height: min(560px, var(--filter-room, 70svh)); overflow: auto; overscroll-behavior: contain; display: grid; gap: var(--s3); padding: var(--s2) var(--s4) 0; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); color: var(--ink); box-shadow: 0 14px 34px var(--shadow-color); animation: filter-pop-in var(--enter) var(--ease-out) backwards; }
+.filterPopover[data-open="false"] { display: none; }
+.filterPopoverHead { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 44px; }
+.filterPopoverHead strong { font-size: var(--body-work); font-weight: var(--fw-strong); }
 .filterReset { min-height: 44px; }
+.filterGroup { display: grid; gap: var(--s2); min-width: 0; }
+.filterGroupLabel { color: var(--muted); font-size: var(--label); font-weight: var(--fw-strong); }
+.filterChips { display: flex; flex-wrap: wrap; gap: var(--s2); min-width: 0; }
+.filterChip { position: relative; display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; padding: var(--s2) var(--s4); border: 1px solid var(--line-strong); border-radius: var(--radius-medium); background: var(--paper); color: var(--ink); font-size: var(--small); font-weight: var(--fw-strong); line-height: 1.3; cursor: pointer; overflow-wrap: anywhere; word-break: keep-all; }
+.filterChip:hover { background: var(--surface-muted); }
+/* 네이티브 radio를 칩 전체에 덮어 투명하게 둔다: 키보드·화살표·스크린리더 의미는 그대로, 누름 영역은 칩 전체. */
+.filterChip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; appearance: none; cursor: pointer; }
+.filterChip:has(input:checked)::before { content: "\2713"; margin-right: var(--s2); }
+.filterChip:has(input:checked) { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.filterChip:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.filterDone { position: sticky; bottom: var(--s4); margin-bottom: var(--s4); box-shadow: 0 var(--s4) 0 var(--paper); width: 100%; min-height: 44px; justify-content: center; border: 1px solid var(--line-strong); border-radius: var(--radius-medium); background: var(--paper); color: var(--ink); font-weight: var(--fw-strong); }
+.filterDone:hover { background: var(--surface-muted); }
 .utilityPair { display: flex; min-width: 0; }
 .selectionButton { min-height: 44px; min-width: 44px; }
 .selectionHeadline { display: block; font-weight: var(--fw-strong); }
@@ -111,6 +129,17 @@
 .ticketReissueCopy { word-break: keep-all; overflow-wrap: break-word; }
 .ticketReissueTarget:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: var(--radius-small); }
 
+/* 데스크톱: 알약은 적용 전후 폭이 같다(필터를 적용해도 줄바꿈·툴바 높이·목록 y가 변하지 않는다). 값 요약은 남는 칸에서 말줄임. */
+@media (min-width: 769px) {
+  .workbenchControls .filterToggle { flex: 0 0 auto; width: 15rem; }
+  .filterToggle > span:not(.filterToggleSummary) { flex: none; }
+  .filterToggleSummary { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .filterToggle > svg:last-child { margin-left: auto; flex: none; }
+}
+/* 769~1024px: 검색은 남는 폭을 채워 고정 폭 알약과 한 줄에 놓인다(알약 때문에 툴바가 한 줄 늘지 않는다). */
+@media (min-width: 769px) and (max-width: 1024px) {
+  .workbenchControls .searchField[data-toolbar-span="full"] { flex: 1 1 160px; }
+}
 @media (max-width: 768px) {
   .workbenchControls .searchField[data-toolbar-span="full"] { flex: 1 1 150px; }
   .rosterTabs { align-items: center; gap: var(--s2); border-bottom: 0; }
@@ -118,11 +147,11 @@
   .rosterMeta:empty { display: none; }
   /* The first phone row holds search, 필터 and ⋯ only: 새로고침 moves into the ⋯ menu. */
   .refreshSlot { display: none; }
-  .filterToggle { flex-wrap: wrap; justify-content: space-between; }
-  .filterToggleSummary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .advancedFilters[data-open="true"] { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .advancedFilters[data-open="false"] { display: none; }
-  .filterReset { width: 100%; }
+  /* 휴대폰 알약은 「필터 · N개 적용 중」까지만 말한다: 값 요약을 줄 바꿔 넣으면 필터를 적용할 때 알약이 커져 목록이 밀린다(값은 카드의 눌린 칩이 말한다). */
+  .filterToggle { justify-content: space-between; max-width: 56vw; }
+  .filterToggleSummary { display: none; }
+  /* 휴대폰: 카드는 툴바 상자 아래 콘텐츠 폭 전체로 뜬다. */
+  .filterPopover { left: 0; right: 0; width: auto; }
   span[data-toolbar-inline].utilityPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: 100%; }
   .utilityPair > :global(.astryx-button) { flex: none; padding-inline: var(--s2); font-size: var(--small); }
   /* Pair the four utilities 2×2 so the first row of people stays in view:
@@ -476,7 +505,6 @@
   .workbenchControls .rosterUtilities > summary::after { display: none; }
   .workbenchControls .summaryDesktop { display: none; }
   .workbenchControls .summaryMore { display: inline-flex; }
-  .workbenchControls .advancedFilters[data-open="true"] { grid-column: 1 / -1; grid-row: 2; }
   .workbenchControls .utilityMenu { right: 0; left: auto; width: min(272px, calc(100vw - 32px)); max-width: none; }
   .workbenchControls .utilityMenu .menuImport { display: inline-flex; }
   .workbenchControls .utilityMenu .menuRefresh { display: inline-flex; }

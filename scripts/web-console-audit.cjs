@@ -39,6 +39,7 @@ const { launchBrowser, loadPlaywright, launchOptions } = require('./audit-browse
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { auditLongListBoundaries } = require('./web-console-boundaries.cjs');
 const {  } = require('./audit-staff-direction.cjs');
+const { rosterFilterValue, chooseRosterFilter, rosterFilterRadio } = require('./roster-filter-helpers.cjs');
 
 const BLOCKING = new Set(['serious', 'critical']);
 const CAPTURE_DIR = process.env.EVENTOUCH_CAPTURE_ROOT
@@ -1357,14 +1358,14 @@ async function main() {
           await go('participants');
           const toggle = page.locator('#roster-filter-toggle');
           if (await toggle.getAttribute('aria-expanded') !== 'false') throw new Error('clean roster filters not collapsed');
-          if (await page.getByLabel('출입 상태별 보기', { exact: true }).isVisible()) throw new Error('advanced filters consume clean first screen');
+          if (await page.locator('#roster-advanced-filters').isVisible()) throw new Error('advanced filters consume clean first screen');
           const first = await page.locator('main li').first().boundingBox();
           if (!first || first.y > 600) throw new Error(`roster starts too late: ${first?.y}px`);
           await shot('participants');
           const selected = page.getByRole('checkbox', { name: '통합 확정 미입장 선택' });
           await selected.check();
           await toggle.click();
-          await page.getByLabel('출입 상태별 보기', { exact: true }).selectOption('INSIDE');
+          await rosterFilterRadio(page, 'attendance', 'INSIDE').check();
           await toggle.click();
           if (!(await toggle.innerText()).includes('1개 적용 중')) throw new Error('collapsed active filter hidden');
           await toggle.click();
@@ -1376,7 +1377,11 @@ async function main() {
           if (!(await download).suggestedFilename().endsWith('.csv')) throw new Error('CSV no longer downloads');
           // 2026-11-24: 상태는 탭이 맡는다(필터 안의 상태 선택은 없다). 패널을 여는 딥링크는 출입·그룹·티켓 조건이다.
           await go('participants', '?attendance=NOT_ENTERED');
-          if (await toggle.getAttribute('aria-expanded') !== 'true' || !await page.getByLabel('출입 상태별 보기', { exact: true }).isVisible()) throw new Error('attendance deep link does not disclose its filter');
+          // 2026-12-02 (W12): 필터 카드는 목록 위에 겹쳐 뜨므로 딥링크로는 열지 않는다. 알약이 적용된 필터를 말하고, 열면 그 칩이 눌려 있다.
+          if (await toggle.getAttribute('aria-expanded') !== 'false' || await page.locator('#roster-advanced-filters').isVisible() || !(await toggle.innerText()).includes('1개 적용 중')) throw new Error('attendance deep link does not show its filter on the pill');
+          await toggle.click();
+          if (!await rosterFilterRadio(page, 'attendance', 'NOT_ENTERED').isChecked()) throw new Error('attendance deep link chip is not selected');
+          await toggle.click();
           await go('participants', '?status=PENDING');
           if (await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^승인 대기/ }).getAttribute('aria-pressed') !== 'true') throw new Error('pending deep link does not press its status tab');
           await shot('participants-filtered');
@@ -1479,13 +1484,17 @@ async function main() {
         if (!countText.includes(`${expected.length}명 / 전체 ${people.length}명`)) {
           throw new Error(`filtered count is ${JSON.stringify(countText)}`);
         }
-        // The visible filters carry the deep link, and the entered subset
-        // is genuinely absent while a never-entered name is present.
+        // The status tab and the filter pill carry the deep link (the card stays closed), the attendance chip is pressed
+        // once the card is opened, and the entered subset is genuinely absent while a never-entered name is present.
         const statusPressed = await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^확정자 중 미입장/ }).getAttribute('aria-pressed');
-        const attendanceValue = await page.getByLabel('출입 상태별 보기', { exact: true }).inputValue();
+        const attendanceValue = await rosterFilterValue(page, 'attendance');
         if (statusPressed !== 'true' || attendanceValue !== 'NOT_ENTERED') {
           throw new Error(`filters show not-entered tab pressed=${statusPressed} attendance=${attendanceValue}`);
         }
+        if (!(await page.locator('#roster-filter-toggle').innerText()).includes('1개 적용 중')) throw new Error('the filter pill does not name the deep-link filter');
+        await page.locator('#roster-filter-toggle').click();
+        if (!await rosterFilterRadio(page, 'attendance', 'NOT_ENTERED').isChecked()) throw new Error('the attendance chip is not pressed for the deep-link filter');
+        await page.locator('#roster-filter-toggle').click();
         if (await page.getByText('통합 확정 입장', { exact: false }).count()) {
           throw new Error('entered person leaks into the not-entered subset');
         }
@@ -1495,21 +1504,21 @@ async function main() {
         await page.reload({ waitUntil: 'networkidle', timeout: 30000 });
         await waitForMarker(page, SCREENS.find((screen) => screen.key === 'participants').marker);
         if ((await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^확정자 중 미입장/ }).getAttribute('aria-pressed')) !== 'true' ||
-          (await page.getByLabel('출입 상태별 보기', { exact: true }).inputValue()) !== 'NOT_ENTERED') {
+          (await rosterFilterValue(page, 'attendance')) !== 'NOT_ENTERED') {
           throw new Error('reload did not restore the shared deep-link filters');
         }
         // Selection survives a cross-filter excursion: check a row, filter
         // it away, come back — the choice is still there.
         await page.getByRole('checkbox', { name: '통합 확정 미입장 선택' }).check();
-        await page.getByLabel('출입 상태별 보기', { exact: true }).selectOption('INSIDE');
+        await chooseRosterFilter(page, 'attendance', 'INSIDE');
         await page.locator('#roster-selection-count').getByText(/필터 밖 \d+명/, { exact: false }).first().waitFor({ timeout: 10000 });
-        await page.getByLabel('출입 상태별 보기', { exact: true }).selectOption('NOT_ENTERED');
+        await chooseRosterFilter(page, 'attendance', 'NOT_ENTERED');
         if (!await page.getByRole('checkbox', { name: '통합 확정 미입장 선택' }).isChecked()) {
           throw new Error('selection did not survive the cross-filter excursion');
         }
         // Reset through the visible filters restores the full list and URL.
         await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^전체/ }).click();
-        await page.getByLabel('출입 상태별 보기', { exact: true }).selectOption('');
+        await chooseRosterFilter(page, 'attendance', '');
         // Reopened 2026-12-01: the standing '전체 N명' line is gone; an unfiltered roster has an empty result count and the 전체 tab carries the total.
         const resetCount = (await page.locator('.participant-count').first().innerText()).replace(/\s+/g, ' ').trim();
         if (resetCount !== '') throw new Error(`reset roster still shows a result count ${JSON.stringify(resetCount)}`);

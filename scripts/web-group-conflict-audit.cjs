@@ -9,6 +9,7 @@ const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { chooseRosterFilter } = require('./roster-filter-helpers.cjs');
 const before = process.argv.includes('--before');
 let phase = 'setup';
 async function main() {
@@ -101,7 +102,7 @@ async function main() {
     assert.equal(stored.participants.find((p) => p.id === people[2].id).group, '일반');
     phase = 'ambiguous retry then definite group conflict';
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.getByRole('combobox', { name: '그룹별 보기' }).selectOption('');
+    await chooseRosterFilter(page, 'group', '');
     await checkbox(people[2]).check();
     await page.getByRole('button', { name: '그룹 변경', exact: true }).click();
     dialog = page.getByRole('dialog', { name: '그룹 지정' });

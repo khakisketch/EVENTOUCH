@@ -7,6 +7,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
+const { rosterFilterValue, rosterFilterRadio, openRosterFilters } = require('./roster-filter-helpers.cjs');
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'report-cancellation-review');
@@ -120,8 +121,12 @@ async function main() {
     const link = page.getByRole('link', { name: /티켓 확인 필요 명단/ }).first();
     assert.match(await link.getAttribute('href'), /ticket=review/);
     await link.click(); await page.waitForURL(/\/participants\?ticket=review/);
-    await page.locator('select[aria-labelledby="roster-ticket-label"]').waitFor();
-    assert.equal(await page.locator('select[aria-labelledby="roster-ticket-label"]').inputValue(), 'review');
+    // 겹침 카드는 열지 않는다: 알약이 적용된 필터를 말하고, 카드를 열면 티켓 칩이 눌려 있다.
+    await page.locator('#roster-filter-toggle').filter({ hasText: '1개 적용 중' }).waitFor();
+    assert.equal(await rosterFilterValue(page, 'ticket'), 'review');
+    await openRosterFilters(page);
+    assert.equal(await rosterFilterRadio(page, 'ticket', 'review').isChecked(), true);
+    await page.keyboard.press('Escape');
     assert.match(await page.innerText('body'), new RegExp(person.name));
     await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).first().click();
     const personDialog = page.getByRole('dialog', { name: person.name });

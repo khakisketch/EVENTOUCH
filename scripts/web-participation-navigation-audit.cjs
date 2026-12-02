@@ -10,6 +10,7 @@ const { launchBrowser } = require('./audit-browser.cjs');
 const { confirmInitialStaffDesk, typeTicket } = require('./audit-staff-direction.cjs');
 const { startStalledResponseProxy } = require('./stalled-response-fixture.cjs');
 const axeSource = require('axe-core').source;
+const { rosterFilterValue, openRosterFilters } = require('./roster-filter-helpers.cjs');
 
 let phase = 'setup';
 const fixtureDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -250,10 +251,9 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await capture('04-home-work-1280');
       await page.goto(base + '/participants', { waitUntil: 'networkidle' });
       await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^확정자 중 미입장/ }).click();
-      // The attendance select lives in the folded filter panel; opening it shows the filter the tab applied.
-      if (!await page.getByLabel('출입 상태별 보기').isVisible()) await page.locator('#roster-filter-toggle').click();
-      await page.getByLabel('출입 상태별 보기').waitFor();
-      check('the roster 확정자 중 미입장 tab opens the confirmed non-entry filter', await page.getByLabel('출입 상태별 보기').inputValue() === 'NOT_ENTERED' &&
+      // The attendance chips live in the overlaid filter card; opening it shows the filter the tab applied.
+      await openRosterFilters(page);
+      check('the roster 확정자 중 미입장 tab opens the confirmed non-entry filter', await rosterFilterValue(page, 'attendance') === 'NOT_ENTERED' &&
         await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^확정자 중 미입장/ }).getAttribute('aria-pressed') === 'true');
       await page.goto(base, { waitUntil: 'networkidle' });
       await page.locator('[data-task="approval"]').getByRole('link', { name: /^승인 대기.*\d+명$/ }).click();

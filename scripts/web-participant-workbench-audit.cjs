@@ -13,6 +13,7 @@ const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const axe = require('axe-core').source;
 const { openSheetManage } = require('./ui-journey-helpers.cjs');
+const { rosterFilterValue, rosterFilterRadio, chooseRosterFilter } = require('./roster-filter-helpers.cjs');
 const before = process.argv.includes('--before');
 const OUT = path.join(process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`participant-workbench-20261027-${runStamp()}`), before ? 'before' : 'after');
 
@@ -105,6 +106,45 @@ async function main() {
       await shot('roster', width);
     }
     if (before) { completed = true; return; }
+    // W12 (2026-12-02): 「필터」는 아래 UI를 밀지 않고 겹쳐 뜨는 카드다. 실제 렌더에서 약속을 잰다.
+    for (const [width, height] of [[1280, 900], [820, 900], [390, 844]]) {
+      await page.setViewportSize({ width, height }); await loaded();
+      const toggle = page.locator('#roster-filter-toggle'), card = page.locator('#roster-advanced-filters'), done = page.locator('#roster-filter-done');
+      const measure = () => page.evaluate(() => {
+        const rect = el => { if (!el) return null; const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, r: b.right, b: b.bottom }; };
+        const hidden = el => !el || getComputedStyle(el).display === 'none';
+        const rail = document.querySelector('.console-sidebar');
+        const rows = document.querySelectorAll('tbody tr, li[class*="participantRow"]');
+        return { toggle: rect(document.querySelector('#roster-filter-toggle')), bar: rect(document.querySelector('[data-console-toolbar="main"]')), row: rect(rows[0]), rows: rows.length, tabs: rect(document.querySelector('[data-count-tabs]')),
+          card: hidden(document.querySelector('#roster-advanced-filters')) ? null : rect(document.querySelector('#roster-advanced-filters')), railR: rail ? rail.getBoundingClientRect().right : 0, vw: innerWidth, vh: innerHeight, docW: document.documentElement.scrollWidth };
+      });
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      const closed = await measure();
+      await toggle.click(); await card.waitFor({ state: 'visible' });
+      const open = await measure();
+      check(`filter-card@${width}: opening moves nothing below it`, same(open.row, closed.row) && same(open.tabs, closed.tabs) && same(open.bar, closed.bar) && same(open.toggle, closed.toggle), { closed, open });
+      check(`filter-card@${width}: the card is inside the viewport and clear of the rail, no horizontal overflow`, open.card.x >= (width > 768 ? open.railR : 0) && open.card.r <= open.vw && open.card.b <= open.vh + 1 && open.docW <= open.vw + 1, open);
+      check(`filter-card@${width}: 「N명 보기」 stays on screen`, await done.evaluate(el => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight + 1; }));
+      // 선택은 즉시 적용되고 「N명 보기」 숫자는 목록 수와 같다. 알약은 적용 전후 같은 자리에 있다(휴대폰은 알약 폭이 달라져도 자리 y·높이와 툴바 높이는 같다).
+      await chooseRosterFilter(page, 'attendance', 'INSIDE', { keepOpen: true });
+      const applied = await measure(), count = Number((await done.innerText()).match(/^(\d+)명 보기$/)?.[1]);
+      check(`filter-card@${width}: the list changed at once and 「N명 보기」 equals the list (${count})`, applied.rows === count && count !== open.rows, { count, rows: applied.rows, before: open.rows });
+      check(`filter-card@${width}: applying a filter keeps the pill and toolbar where they were`, width > 768 ? same(applied.toggle, closed.toggle) && same(applied.bar, closed.bar) : applied.toggle.y === closed.toggle.y && applied.toggle.b === closed.toggle.b && same(applied.bar, closed.bar), { closed: closed.toggle, applied: applied.toggle });
+      check(`filter-card@${width}: the pill names the applied filter and the chip is pressed`, (await toggle.innerText()).includes('1개 적용 중') && await rosterFilterRadio(page, 'attendance', 'INSIDE').isChecked());
+      // 닫기: Esc(포커스가 칩에 있을 때와 body에 있을 때), 바깥 누름, Tab 이탈, 토글. 닫히면 포커스는 토글로 돌아오는 경우만 토글에 있다.
+      await rosterFilterRadio(page, 'attendance', 'INSIDE').focus(); await page.keyboard.press('Escape');
+      check(`filter-card@${width}: Escape closes and returns focus to the pill`, await card.isHidden() && await page.evaluate(() => document.activeElement?.id) === 'roster-filter-toggle');
+      await toggle.click(); await card.waitFor({ state: 'visible' }); await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Escape');
+      check(`filter-card@${width}: Escape also closes when focus is on the page body`, await card.isHidden() && await page.evaluate(() => document.activeElement?.id) === 'roster-filter-toggle');
+      await toggle.click(); await card.waitFor({ state: 'visible' }); await page.locator('#roster-search').click();
+      check(`filter-card@${width}: a press outside closes it`, await card.isHidden());
+      await toggle.click(); await card.waitFor({ state: 'visible' }); await done.focus(); await page.keyboard.press('Tab');
+      check(`filter-card@${width}: Tab out of the card closes it`, await card.isHidden());
+      await toggle.click(); await card.waitFor({ state: 'visible' }); await page.locator('#roster-filter-reset').click();
+      check(`filter-card@${width}: after the reset focus is on the pill, not lost`, await page.evaluate(() => document.activeElement?.id) === 'roster-filter-toggle' && (await rosterFilterValue(page, 'attendance')) === '');
+      await toggle.click(); // the card is still open after the reset
+      check(`filter-card@${width}: the pill toggles it closed`, await card.isHidden());
+    }
     await page.setViewportSize({ width: 1280, height: 900 }); await loaded();
     await page.getByRole('checkbox', { name: `${pending[0].name} 선택`, exact: true }).check();
     await page.getByRole('checkbox', { name: `${pending[1].name} 선택`, exact: true }).check();

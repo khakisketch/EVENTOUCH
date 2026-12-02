@@ -144,7 +144,8 @@ test('dialogs use the shared shell with busy gating and dirty dismissal', () => 
   for (const rel of [PAGES.participants, PAGES.clients, PAGES.team]) {
     const source = read(rel);
     assert.doesNotMatch(source, /dialog-backdrop/u, `${rel} uses the shared dialog chrome`);
-    assert.doesNotMatch(source, /document\.addEventListener\("keydown"/u, `${rel} owns no key trap`);
+    // The only document keydown owner allowed is the roster filter card's capture-phase Escape (a popover, not a dialog; W12).
+    assert.doesNotMatch(source, /document\.addEventListener\("keydown", (?!onKeyDown, true\))/u, `${rel} owns no key trap`);
     assert.doesNotMatch(source, /document\.body\.style\.overflow/u, `${rel} owns no scroll lock`);
   }
 });
@@ -271,10 +272,13 @@ test('csv export guards formulas and matches the visible filter', () => {
 
 test('roster controls have concise unique names rather than including every option', () => {
   const list = read(PAGES.participants);
-  for (const name of ['search', 'group', 'attendance']) {
-    assert.match(list, new RegExp(`id="roster-${name}-label"`, 'u'));
-    assert.match(list, new RegExp(`aria-labelledby="roster-${name}-label"`, 'u'));
+  // The search keeps its own label; the group and attendance filters are chip radiogroups named by a short visible label.
+  assert.match(list, /id="roster-search-label"/u);
+  assert.match(list, /aria-labelledby="roster-search-label"/u);
+  for (const name of ['group', 'attendance']) {
+    assert.match(list, new RegExp(`labelId="roster-${name}-label"`, 'u'));
   }
+  assert.match(list, /role="radiogroup" aria-labelledby=\{labelId\}/u);
 });
 
 test('dialog dismissal consults one predicate; closers stay pure', () => {
