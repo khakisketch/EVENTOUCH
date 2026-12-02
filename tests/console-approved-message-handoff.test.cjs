@@ -132,3 +132,22 @@ test('messaging applies the handoff status to the filter only, selection untouch
   const handoffBody = source.slice(handoffAt, source.indexOf('}, [state, eventId]);', handoffAt));
   assert.doesNotMatch(handoffBody, /postCommand|executeCampaignCreate|message\.create/u, 'the handoff never sends');
 });
+
+
+test('legacy recipient links redirect with first values and close return intact', () => {
+  const closeReturn = '/console/events/event%201/reports?closeReport=r#event-close';
+  const href = handoff.legacyMessageComposeHref('event 1', {
+    to: ['p1,p2', 'p3'], status: ['PENDING', 'APPROVED'], closeReturn, unrelated: 'ignored',
+  });
+  const url = new URL(href, 'https://eventouch.invalid');
+  assert.equal(url.pathname, '/console/events/event%201/messages/compose');
+  assert.equal(url.searchParams.get('to'), 'p1,p2');
+  assert.equal(url.searchParams.get('status'), 'PENDING');
+  assert.equal(url.searchParams.get('closeReturn'), closeReturn);
+  assert.equal(url.searchParams.has('unrelated'), false);
+  for (const query of [{}, {to: ''}, {to: [ '', 'p1' ]}, {to: ' , , '}, {to: []}]) {
+    assert.equal(handoff.legacyMessageComposeHref('e', query), null);
+  }
+  const route = read('app/console/events/[id]/messages/page.tsx');
+  assert.match(route, /const composeHref = legacyMessageComposeHref\(id, await searchParams\);\s*if \(composeHref\) redirect\(composeHref\);/u);
+});

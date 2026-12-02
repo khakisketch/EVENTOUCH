@@ -93,3 +93,19 @@ export function buildMessageHandoffHref(eventId: string, ids: string[], status?:
   const base = `/console/events/${encodeURIComponent(eventId)}/messages/compose?to=${encodeURIComponent(unique.join(","))}`;
   return key === "APPROVED" || key === "PENDING" || key === "WAITLIST" ? `${base}&status=${key}` : base;
 }
+
+// Preserve the legacy handoff's first-value semantics and ignore blank selections.
+export function legacyMessageComposeHref(eventId: string, query: Record<string, string | string[] | undefined>): string | null {
+  const first = (key: string) => {
+    const value = query[key];
+    return Array.isArray(value) ? value[0] : value;
+  };
+  const to = first("to");
+  if (!to || !to.split(",").some((part) => part.trim())) return null;
+  const next = new URLSearchParams({ to });
+  for (const key of ["status", "closeReturn"]) {
+    const value = first(key);
+    if (value !== undefined) next.set(key, value);
+  }
+  return `/console/events/${encodeURIComponent(eventId)}/messages/compose?${next.toString()}`;
+}
