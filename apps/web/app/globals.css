@@ -2472,7 +2472,7 @@ a.pill:hover {
 
   .console-global-menu .console-menu-subitem {
     position: relative;
-    min-height: 84px;
+    min-height: 92px;
     flex-direction: column;
     justify-content: center;
     align-items: center;
@@ -2480,13 +2480,13 @@ a.pill:hover {
     padding: var(--s3) var(--s2);
     border-radius: var(--r-card);
     background: var(--surface-muted);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     text-align: center;
   }
 
   .console-global-menu .console-menu-subitem svg {
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
   }
 
   .console-global-menu .console-menu-subitem[aria-current="page"] {
@@ -3149,16 +3149,12 @@ a.pill:hover {
   .console-nav-group .nav-section-label { margin: 0; padding: 3px var(--s3) var(--rail-space-hair); color: var(--side-label); font-size: var(--label); font-weight: 400; letter-spacing: 0; line-height: 16px; }
   .console-hub-list { gap: 0; }
 
-  .console-sidebar .side-nav .console-nav-item { gap: var(--s3); min-height: var(--rail-row); padding: 0 var(--s3); border-radius: var(--r-ctl); color: var(--side-item); font-size: var(--text-sm); font-weight: 500; }
+  .console-sidebar .side-nav .console-nav-item { gap: var(--s3); min-height: var(--rail-row); padding: 0 var(--s3); border-radius: var(--r-ctl); color: var(--side-item); font-size: var(--text-md); font-weight: 500; }
+  .console-sidebar .side-nav .console-nav-item svg { width: 22px; height: 22px; }
   .console-sidebar .side-nav .console-nav-item:hover,
   .console-sidebar .side-nav .console-nav-item.active-path { color: var(--nav-text); }
   .console-sidebar .side-nav .console-nav-item.active { color: var(--side-text); font-weight: 650; }
   .console-sidebar .side-nav .console-nav-item.active svg { color: var(--brand); }
-  /* Desktop A (2026-12-02, owner picked A for the desktop): hairline separators between the rail's page rows, expanded rail
-     only. Row height still follows the window (V13's inner-scroll budget), so the list does not grow. */
-  .console-shell:not([data-rail="collapsed"]) .console-sidebar .side-nav .console-nav-group .console-nav-item + .console-nav-item {
-    border-top: 1px solid var(--side-line);
-  }
   /* Inset: the scrolling menu would clip a ring drawn outside the row. */
   .console-sidebar .side-nav .console-nav-item:focus-visible { outline-offset: -2px; }
   .console-sidebar .console-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3187,15 +3183,19 @@ a.pill:hover {
 }
 
 @media (min-width: 769px) and (pointer: fine) {
-  .console-shell { --rail-row: 37px; }
+  .console-shell { --rail-row: 44px; }
+}
+
+@media (min-width: 769px) and (pointer: fine) and (min-height: 790px) {
+  .console-shell { --rail-row: 48px; }
 }
 
 @media (min-width: 769px) and (pointer: fine) and (min-height: 900px) {
-  .console-shell { --rail-row: 41px; }
+  .console-shell { --rail-row: 52px; }
 }
 
-@media (min-width: 769px) and (pointer: fine) and (max-height: 789px) {
-  .console-shell { --rail-row: 32px; }
+@media (min-width: 769px) and (pointer: fine) and (max-height: 659px) {
+  .console-shell { --rail-row: 36px; }
 }
 
 /* Console rail collapse (ConsoleShell railCollapsed). ProductLink renders its children inside

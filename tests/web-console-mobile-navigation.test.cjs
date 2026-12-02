@@ -307,8 +307,6 @@ test('trigger and popup stay phone-only in the dark sidebar voice', () => {
   assert.match(css, /\.console-global-menu\s*\{[^}]*overflow-y:\s*auto/su);
   assert.match(css, /\.console-global-menu\s*\{[^}]*background:\s*var\(--nav\)/su);
   assert.match(css, /\.console-global-menu\[hidden\]\s*\{\s*display:\s*none/su);
-  // 2026-12-02 owner picked A for the desktop rail: hairline separators between page rows, expanded rail only.
-  assert.match(css, /\.console-shell:not\(\[data-rail="collapsed"\]\) \.console-sidebar \.side-nav \.console-nav-group \.console-nav-item \+ \.console-nav-item\s*\{[^}]*border-top:\s*1px solid var\(--side-line\)/su);
   // 2026-12-02 owner picked C on the phone: menu pages are a 2-column tile grid, the badge sits in the tile's corner.
   assert.match(css, /\.console-global-menu \.console-menu-subnav\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/su);
   assert.match(css, /\.console-global-menu \.console-menu-subitem \.nav-badge\s*\{[^}]*position:\s*absolute/su);

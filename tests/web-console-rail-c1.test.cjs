@@ -77,12 +77,13 @@ test('event screens end with 참가자 페이지 열기 and 대형 화면 열기
   assert.match(css, /\.console-shell\[data-rail="collapsed"\] \.console-rail-open-mark \{\s*display: none;/u);
 });
 
-test('a precise pointer gets 41, 37 or 32px rows by window height; touch keeps 44px', () => {
+test('a precise pointer gets 52, 48, 44 or 36px rows by window height (2026-12-02: roomier, measured); touch keeps 44px', () => {
   assert.match(css, /\.console-shell \{ --rail-brand: 50px; --rail-row: 44px; \}/u);
   assert.match(css, /@media \(min-width: 769px\) and \(min-height: 900px\) \{\s*\.console-shell \{ --rail-brand: 56px; \}/u);
-  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) \{\s*\.console-shell \{ --rail-row: 37px; \}/u);
-  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) and \(min-height: 900px\) \{\s*\.console-shell \{ --rail-row: 41px; \}/u);
-  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) and \(max-height: 789px\) \{\s*\.console-shell \{ --rail-row: 32px; \}/u);
+  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) \{\s*\.console-shell \{ --rail-row: 44px; \}/u);
+  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) and \(min-height: 790px\) \{\s*\.console-shell \{ --rail-row: 48px; \}/u);
+  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) and \(min-height: 900px\) \{\s*\.console-shell \{ --rail-row: 52px; \}/u);
+  assert.match(css, /@media \(min-width: 769px\) and \(pointer: fine\) and \(max-height: 659px\) \{\s*\.console-shell \{ --rail-row: 36px; \}/u);
   assert.match(css, /\.console-sidebar \.side-nav \.console-nav-item \{[^}]*min-height: var\(--rail-row\);/u);
 });
 
