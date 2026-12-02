@@ -10,6 +10,7 @@ const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const axeSource = require('axe-core').source;
 const { settleLayout, openRecipientList } = require('./ui-journey-helpers.cjs');
+const { rosterFilterValue, rosterFilterRadio, openRosterFilters, chooseRosterFilter } = require('./roster-filter-helpers.cjs');
 
 const before = process.argv.includes('--before');
 let phase = 'setup';
@@ -81,7 +82,7 @@ async function main() {
     await quick.focus();
     await page.keyboard.press('Enter');
     assert.equal(await quick.getAttribute('aria-pressed'), 'true');
-    assert.equal(await page.getByLabel('출입 상태별 보기', { exact: true }).inputValue(), 'NOT_ENTERED');
+    assert.equal(before ? await page.getByLabel('출입 상태별 보기', { exact: true }).inputValue() : await rosterFilterValue(page, 'attendance'), 'NOT_ENTERED');
     assert.equal(await desktopRow('검증 대기').count(), 0);
     assert.equal(await desktopRow('검증 취소').count(), 0);
     assert.equal(await desktopRow('검증 퇴장 후 재승인').count(), 0);
@@ -90,9 +91,16 @@ async function main() {
     phase = 'advanced filter';
     await page.getByRole('button', { name: /^전체 ·/ }).click();
     await page.getByRole('button', { name: '필터', exact: true }).click();
-    const attendance = page.getByLabel('출입 상태별 보기', { exact: true });
-    assert.equal((await attendance.locator('option[value="NOT_ENTERED"]').innerText()).trim(), before ? '미입장' : '입장 기록 없음');
-    await attendance.selectOption('NOT_ENTERED');
+    // --before는 이전 빌드(셀렉트)를 찍는다. 현재 빌드는 겹침 카드의 칩이다.
+    if (before) {
+      const attendance = page.getByLabel('출입 상태별 보기', { exact: true });
+      assert.equal((await attendance.locator('option[value="NOT_ENTERED"]').innerText()).trim(), '미입장');
+      await attendance.selectOption('NOT_ENTERED');
+    } else {
+      await openRosterFilters(page);
+      assert.equal((await rosterFilterRadio(page, 'attendance', 'NOT_ENTERED').locator('xpath=following-sibling::span').innerText()).trim(), '입장 기록 없음');
+      await chooseRosterFilter(page, 'attendance', 'NOT_ENTERED');
+    }
     assert.equal(await page.getByRole('button', { name: /^전체 ·/ }).getAttribute('aria-pressed'), 'true');
     assert.equal(await desktopRow('검증 대기').count(), 1);
     assert.equal(await desktopRow('검증 취소').count(), 1);

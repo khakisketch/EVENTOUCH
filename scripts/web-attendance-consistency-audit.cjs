@@ -6,6 +6,7 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { rosterFilterValue } = require('./roster-filter-helpers.cjs');
 const before = process.argv.includes('--before');
 
 async function main() {
@@ -51,7 +52,7 @@ async function main() {
       await reviewLink.focus();
       await page.keyboard.press('Enter');
       await page.getByRole('button', { name: `${workspace.participants[0].name} 참가자 상세`, exact: true }).waitFor();
-      assert.equal(await page.getByRole('combobox', { name: '출입 상태별 보기' }).inputValue(), 'REVIEW');
+      assert.equal(await rosterFilterValue(page, 'attendance'), 'REVIEW');
       await page.screenshot({ path: path.join(out, 'roster-390.png'), fullPage: true });
       await page.evaluate(axeSource);
       assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id)), []);
