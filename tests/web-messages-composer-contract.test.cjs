@@ -86,7 +86,7 @@ test('scheduling names the chosen execution mode and a separate simulated path',
   assert.match(SOURCE, /실행해도 수신자에게 전달되지 않습니다/u);
   assert.match(SOURCE, /createdStatus/u);
   // V3.3 결정 2: no known connection means no immediate real send; mock records and real reservations stay possible.
-  assert.match(SOURCE, /발송 연결이 없거나 확인할 수 없어 즉시 실제 발송은 할 수 없고, 모의 발송 기록과 예약 등록만 할 수 있습니다/u);
+  assert.match(SOURCE, /이 조직은 발송 연결이 없거나 확인되지 않아 즉시 실제 발송은 할 수 없고, 모의 기록과 예약만 할 수 있습니다/u);
   assert.match(SOURCE, /발송 연결이 없어 지금은 직접 실행이 기본이며, 실행 시점에 서버가 연결을 다시 확인합니다/u);
   assert.match(SOURCE, /공급사 승인 ID/u);
 });

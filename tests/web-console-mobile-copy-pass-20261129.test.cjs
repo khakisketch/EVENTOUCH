@@ -15,14 +15,16 @@ test('메시지 미연동 경고는 한 문장이고 조회 시각은 문장 밖
   const source = read('messages/MessagingWorkspace.tsx');
   const css = read('messages/MessagingWorkspace.module.css');
   // V3.3 결정 2 (2026-12-02): the strip says what is possible without a connection, still in one sentence.
-  assert.match(source, /발송 연결이 없거나 확인할 수 없어 즉시 실제 발송은 할 수 없고, 모의 발송 기록과 예약 등록만 할 수 있습니다\./u);
+  assert.match(source, /이 조직은 발송 연결이 없거나 확인되지 않아 즉시 실제 발송은 할 수 없고, 모의 기록과 예약만 할 수 있습니다\./u);
   assert.doesNotMatch(source, /모의 기록이 아닙니다/u);
   assert.doesNotMatch(source, /조회\)/u, '조회 시각을 괄호로 문장에 섞지 않는다');
   assert.match(source, /function scheduleCheckedAt\(/u);
   assert.match(source, /`확인 시각 \$\{formatDate\(value\.observedAt\)\}`/u);
   assert.match(source, /<span className=\{styles\.connectionChecked\}>/u);
-  assert.match(css, /\.connectionBar > p \{[^}]*font-size: var\(--text-sm\)/u, '경고 본문은 본문 크기다');
-  assert.match(source, /<ProductLink className=\{styles\.inkLink\} variant="ghost" href="\/help">도움말 보기<\/ProductLink>/u);
+  const noticeCss = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/console-notice.module.css'), 'utf8');
+  assert.match(noticeCss, /\.notice \{[^}]*font-size: var\(--text-sm\)/u, '경고 본문은 본문 크기다');
+  assert.match(source, /\{ label: "도움말 보기", href: "\/help" \}/u, '도움말은 띠 오른쪽 텍스트 링크다');
+  assert.match(source, /<ProductLink className=\{styles\.connectionHelp\} variant="ghost" href="\/help">도움말 보기<\/ProductLink>/u, '자세히 안에서도 같은 링크다');
 });
 
 test('운영 현황은 안내 발송이 미연결일 때만 전환 버튼 아래에 한 줄 주의를 보이고 전환은 막지 않는다', () => {

@@ -304,7 +304,8 @@ test('evidence photos stay separate, section-scoped and retry-safe', () => {
   // navigation: a visible alert with retry, never a fake empty shell.
   assert.match(shell, /const \[shellError, setShellError\] = useState\(false\)/u);
   assert.match(shell, /setShellError\(true\)/u);
-  assert.match(shell, /className="console-shell-error" role="alert"/u);
+  assert.match(shell, /<ConsoleNotice tone="warning" role="alert"/u, 'the menu failure is one shared notice with role alert');
+  assert.match(shell, /action=\{\{ label: "다시 시도", onClick: \(\) => setShellTick\(\(tick\) => tick \+ 1\) \}\}/u, 'the retry is the notice text action');
   assert.match(shell, /setShellTick\(\(tick\) => tick \+ 1\)/u, 'shell retry reloads its data');
   assert.match(photos, /command:\s*"evidence\.photo\.add"/u);
   assert.match(photos, /uploadCommandId:\s*randomCommandId\(\)/u);

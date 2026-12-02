@@ -168,7 +168,7 @@ test('form screen: the consent baseline is the last confirmed one, the title row
 test('policy clash survives unrelated reloads, the notice waits for a dismissal, and a version-only change still asks before publishing', () => {
   assert.match(registration, /carryPolicyConflicts\(policyConflictRef\.current\?\.fields \?\? \[\], merge\.merged, policyOf\(basics\), merge\.conflicts\)/);
   assert.match(registration, /if \(merge\.changedElsewhere\.length\) setPolicyNotice\(/, 'a quiet reload does not wipe the notice');
-  assert.match(registration, /onClick=\{\(\) => setPolicyNotice\(null\)\}>확인/);
+  assert.match(registration, /action=\{\{ label: "확인", onClick: \(\) => setPolicyNotice\(null\) \}\}/);
   assert.match(registration, /sync\.state === "changed" \? \(sync\.changes \?[^]*?"게시본과 다른 변경이 있을 수 있습니다 · 열면 함께 공개됩니다"\)/, 'a version-only change still says it publishes with the open');
 });
 
