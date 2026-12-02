@@ -33,25 +33,32 @@ async function main() {
       await p.evaluate(axe); const violations = await p.evaluate(async () => (await axe.run()).violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id));
       check(`${name}: no blocking accessibility violations`, violations.length === 0);
       check(`${name}: no horizontal overflow`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      const small = await p.locator('button:not(:disabled), summary').evaluateAll(elements => elements.filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (r.width < 44 || r.height < 44); }).map(el => el.textContent.trim().slice(0, 60)));
+      const small = await p.locator('button:not(:disabled), summary').evaluateAll(elements => elements.filter(el => { const r = el.getBoundingClientRect(); /* V3.3 V9: the screen-tab strip is the 36px slim underline row on a desktop pointer; phones keep 44px. */ if (el.closest('[data-console-view-switch]') && innerWidth > 768) return false; return r.width > 0 && r.height > 0 && (r.width < 44 || r.height < 44); }).map(el => el.textContent.trim().slice(0, 60)));
       check(`${name}: controls meet 44px targets`, small.length === 0);
     };
     await p.goto(`${f.baseUrl}/console/events/${f.eventId}/programs`, { waitUntil: 'networkidle' });
     const card = p.locator('li').filter({ has: p.getByRole('heading', { name: '주관식 채점 검수', exact: true }) }).first();
-    // The row itself is the disclosure now; the manual-grading fold sits inside it.
-    const open = async () => {
-      const row = card.locator(':scope > details').first();
-      if (!await row.evaluate(el => el.open)) await row.locator(':scope > summary').click();
-      const grading = card.locator('summary').filter({ hasText: '응답별 수동 채점' }).first();
+    // Reopened 2026-12-02 (V3.3 V36): manual grading lives in the 응답·검토 tab ([data-review-quiz] section); the program row keeps the
+    // grade summary and the list search stays on 전체 프로그램.
+    const section = p.locator('[data-review-quiz]').filter({ has: p.getByRole('heading', { name: /주관식 채점 검수/ }) }).first();
+    const toReview = async () => {
+      await p.getByRole('tab', { name: '응답·검토', exact: true }).click();
+      const grading = section.locator('summary').filter({ hasText: '응답별 수동 채점' }).first();
       if (!await grading.evaluate(el => el.parentElement.open)) await grading.click();
     };
-    await open();
+    const toAll = async () => {
+      await p.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
+      const row = card.locator(':scope > details').first();
+      if (!await row.evaluate(el => el.open)) await row.locator(':scope > summary').click();
+    };
+    await toReview();
     const attempts = []; p.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/commands')) { const body = r.postDataJSON(); if (body.command === 'response.grade') attempts.push(body); } });
-    await card.getByRole('button', { name: '응답 1 정답 처리', exact: true }).click();
+    await section.getByRole('radio', { name: '응답 1 정답 처리', exact: true }).click();
     await f.gateway.waitForResponseLoss('response.grade');
     const retry = p.getByRole('button', { name: '같은 채점 다시 확인', exact: true }); await retry.waitFor();
-    check('unconfirmed grading freezes all other grade actions', await card.getByRole('button', { name: '응답 1 오답 처리', exact: true }).isDisabled());
+    check('unconfirmed grading freezes all other grade actions', await section.getByRole('radio', { name: '응답 1 오답 처리', exact: true }).isDisabled());
     // The list search only appears past eight rows; with fewer there is nothing to filter the recovery away.
+    await toAll();
     const search = p.getByRole('searchbox', { name: '이벤트 검색', exact: true });
     if (await search.count()) { await search.fill('검색 결과 없음'); check('filtering cannot hide the unconfirmed grade recovery', await retry.isVisible()); await search.fill(''); }
     else check('the unconfirmed grade recovery stays visible without a list filter', await retry.isVisible());
@@ -66,13 +73,15 @@ async function main() {
     check('a rejected retry and incomplete success preserve the original request', attempts.length === 3 && attempts.every(a => JSON.stringify(a) === JSON.stringify(attempts[0])));
     await p.unroute(endpoint); await retry.click(); await retry.waitFor({ state: 'hidden' });
     check('receipt recovery reuses the original command', attempts.length === 4 && attempts.every(a => JSON.stringify(a) === JSON.stringify(attempts[0])));
-    await open();
+    await toAll();
     check('manual grading overrides exact-text comparison', await card.getByText('정답 1 · 오답 0 · 미채점 0', { exact: true }).isVisible());
     for (const width of [1280, 390]) {
       await p.setViewportSize({ width, height: width === 390 ? 844 : 900 }); await scan(`quiz-${width}`);
       await p.screenshot({ path: path.join(out, `quiz-${width}.png`), fullPage: true });
     }
-    await card.getByRole('radio', { name: '응답 1 자동 비교로 복원', exact: true }).click();
+    await toReview();
+    await section.getByRole('radio', { name: '응답 1 자동 비교로 복원', exact: true }).click();
+    await toAll();
     await card.getByText('정답 0 · 오답 1 · 미채점 0', { exact: true }).waitFor(); check('automatic comparison can be restored', true);
     const response = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload.responses.find(r => r.id === 'delivery-quiz-response');
     check('retries save one manual grade, then one explicit restoration', response.gradeVersion === 2 && response.manualGrade === null);

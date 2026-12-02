@@ -203,7 +203,7 @@ test('행사 설정 tabs (V3.3 V35): three panels, the old anchors and closeStep
   const src = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx'), 'utf8');
   // One tab strip, drawn on all four ConsolePage renders (loading, failed, preparing, ready) so the tabs keep one place.
   assert.equal((src.match(/titleSwitch=\{settingsTabs\}/gu) || []).length, 4);
-  assert.match(src, /"기본 정보"[\s\S]*"운영 기능"[\s\S]*label: "진행 단계"/u);
+  assert.match(src, /label: "기본 정보", mark: basicsDirty[\s\S]*label: "운영 기능", mark: featuresDirty[\s\S]*label: "진행 단계"/u);
   // Three mounted panels (a hidden panel keeps its drafts and pending requests), each registered by its sr-only heading.
   for (const key of ['basics', 'features', 'stage']) {
     assert.match(src, new RegExp(`data-settings-panel="${key}" data-workspace-section=\\{SETTINGS_TAB_IDS\\.${key}\\}`, 'u'), `${key} panel`);

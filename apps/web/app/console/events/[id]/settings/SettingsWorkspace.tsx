@@ -1126,8 +1126,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const settingsTabs = (
     <ConsoleWorkTabs ariaLabel="행사 설정 화면">
       <ConsoleSectionNav mode="tabs" variant="switch" label="행사 설정 업무" initialId={SETTINGS_TAB_IDS.basics} items={[
-        { id: SETTINGS_TAB_IDS.basics, label: basicsDirty ? "기본 정보 · 저장 안 됨" : "기본 정보" },
-        { id: SETTINGS_TAB_IDS.features, label: featuresDirty ? "운영 기능 · 저장 안 됨" : "운영 기능" },
+        { id: SETTINGS_TAB_IDS.basics, label: "기본 정보", mark: basicsDirty ? "저장 안 됨" : undefined },
+        { id: SETTINGS_TAB_IDS.features, label: "운영 기능", mark: featuresDirty ? "저장 안 됨" : undefined },
         { id: SETTINGS_TAB_IDS.stage, label: "진행 단계" },
       ]} onNavigate={(id) => {
         if (id === SETTINGS_TAB_IDS.features && workFoldRef.current) workFoldRef.current.open = true;

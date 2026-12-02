@@ -14,7 +14,7 @@ const read = (file) => fs.readFileSync(path.join(DIR, file), 'utf8');
 test('검토할 항목이 없을 때 상태 줄은 숨지만 포커스를 받으면 보인다', () => {
   const src = read('programs/ProgramsWorkspace.tsx');
   const css = read('programs/programs.module.css');
-  assert.match(src, /className=\{reviewTotal \? styles\.reviewLine : styles\.reviewLineQuiet\} id="moderation-status" tabIndex=\{-1\}/u);
+  assert.match(src, /className=\{reviewTotal \|\| ungradedQuiz \? styles\.reviewLine : styles\.reviewLineQuiet\} id="moderation-status" tabIndex=\{-1\}/u);
   assert.match(css, /\.reviewLineQuiet:not\(:focus\) \{[^}]*clip-path: inset\(50%\)/u);
   assert.match(css, /\.reviewLineQuiet:focus \{[^}]*min-block-size: 44px/u);
 });

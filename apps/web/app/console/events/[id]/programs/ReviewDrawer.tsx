@@ -20,7 +20,20 @@ import styles from "./programs.module.css";
 /** The tab strip finds the 응답·검토 panel through this sr-only heading (ProgramsWorkspace registers it). */
 export const REVIEW_TAB_ID = "programs-review-heading";
 
-export type ReviewTab = "all" | "question" | "photo" | "post";
+export type ReviewTab = "all" | "question" | "photo" | "post" | "quiz";
+
+/**
+ * The one rule for a quiz answer that still waits for a person: no manual grade and nothing the automatic comparison can decide
+ * (a blank answer, or no stored correct answer). It is the 미채점 of quizGradeSummary; the review line, the panel title, the
+ * count tab and the section title all count with it.
+ */
+export function quizNeedsGrade(correctAnswer: string, response: Pick<Response, "answer" | "manualGrade">): boolean {
+  return !response.manualGrade && !(correctAnswer.trim() && response.answer.trim());
+}
+
+export function quizUngradedCount(modules: Module[], responses: Response[]): number {
+  return modules.reduce((sum, module) => module.type !== "quiz" ? sum : sum + responses.filter((response) => response.moduleId === module.id && quizNeedsGrade(module.answer, response)).length, 0);
+}
 type Moderation = { id: string; status: "APPROVED" | "HIDDEN" } | null;
 
 const PAGE = 30;
@@ -47,6 +60,8 @@ export default function ReviewDrawer(props: {
   responses: Response[];
   onGrade: (payload: GradePayload, unconfirmed: boolean) => Promise<GradeResult>;
   gradePending: boolean;
+  /** Quiz writes the old list locked too: the quiz type is off (server 409), a module save is unconfirmed, another receipt is waiting. */
+  quizLocked: boolean;
   tab: ReviewTab;
   /** The 응답·검토 tab is the shown one. Leaving it folds the open item (the old drawer unmounted); drafts live in the workspace. */
   shown: boolean;
@@ -88,11 +103,10 @@ export default function ReviewDrawer(props: {
   const photos = props.photos.filter((photo) => photo.status === "PENDING");
   const posts = props.posts.filter((post) => post.status === "PENDING");
   const total = questions.length + photos.length + posts.length;
-  const quizIds = new Set(props.modules.filter((module) => module.type === "quiz").map((module) => module.id));
-  const quizUngraded = props.responses.filter((response) => quizIds.has(response.moduleId) && !response.manualGrade).length;
-  const counts = { all: total, question: questions.length, photo: photos.length, post: posts.length };
-  const tabs = (["all", "question", "photo", "post"] as const).filter((tab) =>
-    tab === "all" ? counts.all > 0 && [counts.question, counts.photo, counts.post].filter(Boolean).length > 1 : counts[tab] > 0);
+  const quizUngraded = quizUngradedCount(props.modules, props.responses);
+  const counts = { all: total + quizUngraded, question: questions.length, photo: photos.length, post: posts.length, quiz: quizUngraded };
+  const tabs = (["all", "question", "photo", "post", "quiz"] as const).filter((tab) =>
+    tab === "all" ? counts.all > 0 && [counts.question, counts.photo, counts.post, counts.quiz].filter(Boolean).length > 1 : counts[tab] > 0);
   const active: ReviewTab = props.tab !== "all" && counts[props.tab] === 0 ? "all" : props.tab;
   const show = (kind: ReviewTab) => active === "all" || active === kind;
   const disabled = props.busy !== null || props.locked || props.conflict;
@@ -114,9 +128,9 @@ export default function ReviewDrawer(props: {
     <section className={styles.reviewPanel} aria-labelledby="review-drawer-title">
       {/* The 「응답·검토」 tab of 참여 프로그램 (V3.3 V36). The sr-only heading is the tab strip's anchor for this panel. */}
       <h2 id={REVIEW_TAB_ID} className="sr-only">응답·검토</h2>
-      <h3 id="review-drawer-title" tabIndex={-1} className={styles.reviewPanelTitle}>검토할 것 {total + quizUngraded}</h3>
+      <h3 id="review-drawer-title" tabIndex={-1} className={styles.reviewPanelTitle}>검토할 것 {counts.all}</h3>
       <p className={styles.drawerStatus} id="review-drawer-status" role="status" tabIndex={-1}>
-        {total + quizUngraded ? "" : "검토할 항목을 모두 처리했습니다."}
+        {counts.all ? "" : "검토할 항목을 모두 처리했습니다."}
       </p>
       {tabs.length > 1 ? (
         <CountTabs
@@ -126,7 +140,7 @@ export default function ReviewDrawer(props: {
           onChange={(key) => { props.onTab(key as ReviewTab); setLimit(PAGE); }}
           items={tabs.map((tab) => ({
             key: tab,
-            label: tab === "all" ? "전체" : tab === "question" ? "질문" : tab === "photo" ? "사진" : "글",
+            label: tab === "all" ? "전체" : tab === "question" ? "질문" : tab === "photo" ? "사진" : tab === "quiz" ? "퀴즈 채점" : "글",
             count: counts[tab],
           }))}
         />
@@ -297,17 +311,17 @@ export default function ReviewDrawer(props: {
           <ProductButton type="button" variant="ghost" onClick={() => setLimit((current) => current + PAGE)}>나머지 {hidden - limit}건</ProductButton>
         </p>
       ) : null}
-      {props.modules.filter((module) => module.type === "quiz").map((module) => {
+      {show("quiz") ? props.modules.filter((module) => module.type === "quiz").map((module) => {
         const moduleResponses = props.responses.filter((response) => response.moduleId === module.id);
         if (!moduleResponses.length) return null;
-        const ungraded = moduleResponses.filter((response) => !response.manualGrade).length;
+        const ungraded = moduleResponses.filter((response) => quizNeedsGrade(module.answer, response)).length;
         return (
           <section key={module.id} className={styles.drawerGroup} aria-label={`${module.title} 채점`} data-review-quiz={module.id}>
             <h3 className={styles.drawerGroupTitle}><ProgramTypeIcon type="quiz" small />{module.title} · 수동 채점 {ungraded}건 남음</h3>
-            <QuizGrading moduleId={module.id} responses={moduleResponses} locked={disabled} pending={props.gradePending} submit={props.onGrade} defaultOpen={ungraded > 0} />
+            <QuizGrading moduleId={module.id} responses={moduleResponses} locked={disabled || props.quizLocked} pending={props.gradePending} submit={props.onGrade} defaultOpen={ungraded > 0} />
           </section>
         );
-      })}
+      }) : null}
     </section>
   );
 }

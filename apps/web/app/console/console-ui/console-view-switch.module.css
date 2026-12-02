@@ -30,3 +30,14 @@
 }
 @media print { .switch { display: none; } }
 @media (prefers-reduced-motion: reduce) { .segment { transition: none; } }
+
+/* A state mark after a tab label (e.g. unsaved changes): one small dot, so two marked tabs still fit three tabs on a phone. */
+.mark {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-start: var(--s1);
+  border-radius: 50%;
+  background: var(--warning);
+  vertical-align: middle;
+}

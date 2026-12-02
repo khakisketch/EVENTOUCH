@@ -19,6 +19,8 @@ export type ConsoleSectionNavItem = {
   fragment?: string;
   /** Optional visible grouping within a single persistent task list. */
   group?: string;
+  /** Switch variant: a compact state mark (a dot named for assistive technology, e.g. 저장 안 됨) after the label, so tabs keep their width on a phone. */
+  mark?: string;
 };
 
 type ConsoleSectionNavProps = {
@@ -207,7 +209,7 @@ export default function ConsoleSectionNav({ items, label, activeId, onNavigate, 
     if (variant === "switch") {
       return <div ref={navRef} className={switchStyles.tabs} role="tablist" aria-label={label ?? "작업 선택"}>
         {items.map((item, index) => (
-          <button key={item.id} {...tabProps(item, index)} className={switchStyles.segment} data-selected={selected === item.id ? "true" : undefined}>{item.label}</button>
+          <button key={item.id} {...tabProps(item, index)} className={switchStyles.segment} data-selected={selected === item.id ? "true" : undefined}>{item.label}{item.mark ? <><span className={switchStyles.mark} aria-hidden="true" /><span className="sr-only"> · {item.mark}</span></> : null}</button>
         ))}
       </div>;
     }

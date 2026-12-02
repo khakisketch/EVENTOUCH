@@ -31,7 +31,7 @@ import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/Conso
 import { ConsoleWorkTabs } from "../../../console-ui/ConsoleViewSwitch";
 import usePhoneViewport from "../../../console-ui/use-phone-viewport";
 import ProgramTypeIcon from "./ProgramIcons";
-import ReviewDrawer, { questionNeedsReview, REVIEW_TAB_ID, type ReviewTab } from "./ReviewDrawer";
+import ReviewDrawer, { questionNeedsReview, quizUngradedCount, REVIEW_TAB_ID, type ReviewTab } from "./ReviewDrawer";
 import CountTabs from "../../../console-ui/CountTabs";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import StatusPill from "../../../console-ui/StatusPill";
@@ -1514,6 +1514,8 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         setAnswerBaselines((current) => ({ ...current, [payload.id]: payload.expectedQuestion }));
         setAnswerFailure(null);
         setQuestionConflict({ id: payload.id, baseline: payload.expectedQuestion, mine: answerDrafts[payload.id] ?? payload.answer, latest: null, loading: false, error: null });
+        // The conflict panel lives in the program list: from the 응답·검토 tab, show that tab first (focus cannot reach a hidden panel).
+        if (drawerOpenRef.current) showReviewTab(false);
         window.requestAnimationFrame(() => document.getElementById(`question-conflict-${payload.id}`)?.focus());
         return;
       }
@@ -1905,7 +1907,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const reviewTotal = reviewQuestions + reviewPhotos + reviewPosts;
   // Quiz answers still without a manual grade wait in 응답·검토 too; they are not part of the 검토할 것 count that the overview and
   // the shortcuts use, but the review line leads to them.
-  const ungradedQuiz = state.kind === "ready" ? state.responses.filter((response) => !response.manualGrade && state.modules.some((module) => module.type === "quiz" && module.id === response.moduleId)).length : 0;
+  const ungradedQuiz = state.kind === "ready" ? quizUngradedCount(state.modules, state.responses) : 0;
   const runningCount = state.modules.filter((module) => module.status === "OPEN").length;
   // The rail already carries 출입 관리; the header only offers a way back when another screen handed this one a task.
   // A group head repeats the selected tab (or the only group on screen), so it is spoken for assistive tech only then.
@@ -2044,7 +2046,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       <div className={styles.tabPanel} data-programs-panel="all" data-workspace-section={ALL_TAB_ID}>
       <h2 id={ALL_TAB_ID} className="sr-only">전체 프로그램</h2>
       {state.canManage ? (
-        <div className={reviewTotal ? styles.reviewLine : styles.reviewLineQuiet} id="moderation-status" tabIndex={-1} role="status">
+        <div className={reviewTotal || ungradedQuiz ? styles.reviewLine : styles.reviewLineQuiet} id="moderation-status" tabIndex={-1} role="status">
           {reviewTotal || ungradedQuiz ? (
             <button type="button" className={styles.reviewToggle} onClick={() => { setDrawerTab("all"); showReviewTab(true, true); }}>
               <span>검토할 것 {reviewTotal + ungradedQuiz}<small>{[reviewQuestions ? `질문 ${reviewQuestions}` : "", reviewPhotos ? `사진 ${reviewPhotos}` : "", reviewPosts ? `글 ${reviewPosts}` : "", ungradedQuiz ? `퀴즈 채점 ${ungradedQuiz}` : ""].filter(Boolean).join(" · ")}</small></span>
@@ -2113,8 +2115,6 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                           locked={writeLocked || questionEditRetry !== null || questionRejectRetry !== null || questionManageRetry !== null || otherQuestionReceipt || otherEditReceipt || moduleSaveRetry !== null || otherModuleReceipt}
                           responses={state.responses.filter((response) => response.moduleId === module.id).length}
                           moduleResponses={state.responses.filter((response) => response.moduleId === module.id)}
-                          submitGrade={submitGrade}
-                          gradePending={gradeRetry !== null}
                           questions={state.questions.filter((question) => question.moduleId === module.id)}
                           photos={state.photos}
                           posts={state.posts}
@@ -2243,6 +2243,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
           responses={state.responses}
           onGrade={submitGrade}
           gradePending={gradeRetry !== null}
+          quizLocked={moduleSaveRetry !== null || otherModuleReceipt || !state.features.includes("quiz")}
           onTab={setDrawerTab}
           busy={busy}
           locked={writeLocked || questionEditRetry !== null || questionRejectRetry !== null || questionManageRetry !== null || otherQuestionReceipt || otherEditReceipt}
@@ -2401,8 +2402,6 @@ function ModuleCard(props: {
   locked: boolean;
   responses: number;
   moduleResponses: Response[];
-  submitGrade: (payload: GradePayload, unconfirmed: boolean) => Promise<GradeResult>;
-  gradePending: boolean;
   questions: Question[];
   photos: Photo[];
   posts: Post[];
@@ -2652,8 +2651,6 @@ function ModuleCard(props: {
       <ResultSummary
         module={module}
         moduleResponses={props.moduleResponses}
-        submitGrade={props.submitGrade}
-        gradePending={props.gradePending}
         locked={props.locked || props.busy !== null || !props.featureOn}
         questions={props.questions}
         photos={props.photos}
@@ -2708,8 +2705,6 @@ function ResultSummary(props: {
   module: Module;
   locked: boolean;
   moduleResponses: Response[];
-  submitGrade: (payload: GradePayload, unconfirmed: boolean) => Promise<GradeResult>;
-  gradePending: boolean;
   questions: Question[];
   photos: Photo[];
   posts: Post[];

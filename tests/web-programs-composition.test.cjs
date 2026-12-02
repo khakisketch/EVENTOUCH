@@ -190,3 +190,14 @@ test('quiz grading lives in 응답·검토 (V36): one grading UI on the same sub
   assert.match(workspace, /퀴즈 채점 \$\{ungradedQuiz\}/u, 'the review line counts ungraded quiz answers and opens the tab');
   assert.match(drawer, /export const REVIEW_TAB_ID/u);
 });
+
+test('quiz grading in 응답·검토 keeps the old list locks, one shared 미채점 rule, and the conflict focus leaves a hidden panel', () => {
+  assert.match(workspace, /quizLocked=\{moduleSaveRetry !== null \|\| otherModuleReceipt \|\| !state\.features\.includes\("quiz"\)\}/u);
+  assert.match(drawer, /locked=\{disabled \|\| props\.quizLocked\}/u);
+  assert.match(drawer, /export function quizNeedsGrade/u);
+  assert.match(workspace, /quizUngradedCount\(state\.modules, state\.responses\)/u, 'the review line uses the drawer rule');
+  assert.match(drawer, /quizUngradedCount\(props\.modules, props\.responses\)/u, 'the panel title, count tab and section title use it too');
+  assert.match(drawer, /show\("quiz"\) \? props\.modules/u, 'the grading section respects the count-tab filter');
+  assert.match(workspace, /if \(drawerOpenRef\.current\) showReviewTab\(false\);\s*\n\s*window\.requestAnimationFrame\(\(\) => document\.getElementById\(`question-conflict-/u, 'a changed-question conflict shows the list tab before focusing it');
+  assert.doesNotMatch(workspace, /submitGrade=\{props\.submitGrade\}/u, 'the program row no longer carries grading props');
+});
