@@ -220,10 +220,9 @@ export default function AutoNotifyPanel({ eventId, rules, canWrite, active, serv
       if (section.hidden) {
         // 탭 이동·hash/popstate로 구역이 숨겨지면 드로어만 닫고 켜기 확인도 닫는다.
         // 초안·저장 중·오류는 패널이 그대로 쥐고 있다.
-        setOpen((current) => {
-          if (current !== null) drafts[current].setConfirming(false);
-          return null;
-        });
+        confirmed.setConfirming(false);
+        reminder.setConfirming(false);
+        setOpen(null);
       }
     });
     observer.observe(section, { attributes: true, attributeFilter: ["hidden"] });
@@ -243,11 +242,13 @@ export default function AutoNotifyPanel({ eventId, rules, canWrite, active, serv
     if (drafts[open].confirming) return window.confirm("켜기 확인을 닫으면 입력한 내용은 그대로 두고 확인만 닫습니다. 닫을까요?");
     return true;
   }
-  function requestCloseDrawer(): void {
+  function dismissDrawer(): void {
     if (open === null) return;
-    if (!canCloseDrawer()) return;
     drafts[open].setConfirming(false);
     setOpen(null);
+  }
+  function requestCloseDrawer(): void {
+    if (canCloseDrawer()) dismissDrawer();
   }
   function row(kind: Kind) {
     const rule = rules[kind];
@@ -286,7 +287,7 @@ export default function AutoNotifyPanel({ eventId, rules, canWrite, active, serv
           title={`${DEFAULTS[open].title} 설정`}
           titleId={`auto-notify-${open}-settings-title`}
           presentation="drawer"
-          onClose={requestCloseDrawer}
+          onClose={dismissDrawer}
           busy={drafts[open].busy}
           canClose={canCloseDrawer}
           footer={
