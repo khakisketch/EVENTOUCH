@@ -1386,7 +1386,7 @@ a.pill:hover {
 }
 
 .nav-skeleton-card {
-  height: 84px;
+  height: 76px;
   border-radius: var(--r-event-card);
 }
 
@@ -1402,11 +1402,13 @@ a.pill:hover {
   }
 }
 
-/* Current event as a card (rail C1, 2026-12-01; roomier 2026-12-02, W13): three lines (name up to two lines,
-   stage, date and venue) with the approvals waiting in the other events at the right. The card box and its
-   chevron belong to the switch button (event-switcher.module.css). */
+/* Current event as a card (rail C1, 2026-12-01; roomier and simpler 2026-12-02, W13 option B): a box with the
+   name (up to two lines), then one line "stage dot, stage, date"; the venue is only the line's tooltip. The
+   approvals waiting in the other events are a small brand dot at the card's top right. The card box, its
+   chevron and the dot's anchor belong to the switch button (event-switcher.module.css). The gap below the
+   card is 12px so the first menu row never touches it. */
 .nav-event-card {
-  margin-bottom: var(--rail-space-hair);
+  margin-bottom: var(--s3);
 }
 
 .console-event-card {
@@ -1424,9 +1426,9 @@ a.pill:hover {
 }
 
 .console-event-facts {
-  display: grid;
+  display: flex;
   min-width: 0;
-  gap: var(--rail-space-hair);
+  align-items: center;
 }
 
 .console-event-stage {
@@ -1474,16 +1476,23 @@ a.pill:hover {
   font-weight: 400;
 }
 
-/* Same plain brand-coloured text as the menu rows' .nav-badge (W3); the collapsed rail turns it back into a dot. */
+.nav-event-meta::before {
+  content: "·";
+  margin-inline: var(--rail-space-snug);
+}
+
+/* Approvals waiting in other events: a small brand dot at the card's top right (the number is in the event list);
+   the accessible name and title carry the count. The collapsed rail draws its own dot below. */
 .console-event-count {
-  flex: none;
-  padding-inline: 0;
-  color: var(--brand);
-  font-size: var(--small);
-  font-weight: 800;
-  line-height: 22px;
-  text-align: right;
-  white-space: nowrap;
+  position: absolute;
+  top: var(--s2);
+  right: var(--s2);
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--brand);
+  font-size: 0;
+  line-height: 0;
 }
 
 .nav-stage-dot {
@@ -2317,7 +2326,7 @@ a.pill:hover {
   .console-menu-event {
     display: grid;
     min-width: 0;
-    gap: var(--s1);
+    gap: var(--s3);
   }
 
   .console-menu-event .console-event-stage[data-tone="live"] { color: var(--success); }
@@ -3181,7 +3190,7 @@ a.pill:hover {
   .console-rail-search svg { width: 18px; height: 18px; }
 
   .console-sidebar .side-nav { display: flex; flex-direction: column; gap: 0; overflow: hidden; padding: 0; }
-  .console-sidebar .side-nav > .console-nav-root-item { flex: none; margin-bottom: var(--s1); }
+  .console-sidebar .side-nav > .console-nav-root-item { flex: none; margin-bottom: var(--s2); }
   .console-sidebar .console-rail-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .console-nav-group { display: grid; gap: 0; margin: 0; }
   .console-nav-group .nav-section-label { margin: 0; padding: 3px var(--s3) var(--rail-space-hair); color: var(--side-label); font-size: var(--label); font-weight: 400; letter-spacing: 0; line-height: 16px; }

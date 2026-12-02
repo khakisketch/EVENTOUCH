@@ -68,7 +68,7 @@
    spacing (the global label rule would add 8px under the field). Rail only, never the
    phone drawer. */
 /* Phone menu: the field lines up with the event card above it. */
-:global(.console-menu-event) .search { margin-block-start: var(--s1); margin-inline: 0; }
+:global(.console-menu-event) .search { margin-block-start: 0; margin-inline: 0; }
 
 @media (min-width: 769px) {
   :global(.nav-event-branch) .search { margin: var(--s1) 0 0; }

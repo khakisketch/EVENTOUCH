@@ -325,12 +325,33 @@ async function main() {
         return { page, context };
       };
 
-      // M2: the rail budget holds with names that wrap to two lines (and one clamped at two).
-      for (const [name, id] of [['two-line name', twoLineId], ['name clamped at two lines', longId]]) {
+      // M2 + option B (2026-12-02): the rail budget holds with one-line, two-line and clamped names, the card is a box of at least 76px
+      // with the stage and date on one line, the venue only in a tooltip, and 12px sit between the card and the first menu row.
+      for (const [name, id, lines] of [['one-line name', fixture.eventId, 1], ['two-line name', twoLineId, 2], ['name clamped at two lines', longId, 2]]) {
         const { page, context } = await fresh({ width: 1440, height: 900 }, `/console/events/${id}/participants`);
         await page.locator('.nav-event-card button').waitFor({ timeout: 15000 });
-        const card = await page.evaluate(() => { const n = document.querySelector('.nav-event-card .console-event-name'); return Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)); });
-        check(`rail ${name}: the event name takes two lines`, card === 2);
+        const card = await page.evaluate(() => {
+          const button = document.querySelector('.nav-event-card button'); const box = button.getBoundingClientRect();
+          const n = button.querySelector('.console-event-name'); const stage = button.querySelector('.console-event-stage').getBoundingClientRect(); const meta = button.querySelector('.nav-event-meta').getBoundingClientRect();
+          const first = document.querySelector('.console-rail-scroll .console-nav-group a').getBoundingClientRect();
+          const root = document.querySelector('.desktop-side-nav > .console-nav-root-item, .desktop-side-nav > a').getBoundingClientRect();
+          return { lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)), height: box.height, text: button.textContent,
+            sameLine: Math.abs(stage.top - meta.top) < 3, below: first.top - box.bottom, above: box.top - root.bottom, facts: button.querySelector('.console-event-facts').getAttribute('title') };
+        });
+        check(`rail ${name}: the event name takes ${lines} line(s) and the card is at least 76px`, card.lines === lines && card.height >= 75.5);
+        check(`rail ${name}: stage and date are one line, the venue is not in the card text`, card.sameLine && !card.text.includes('컨벤션홀'));
+        if (id === twoLineId) check('rail: the venue is the tooltip of the stage line', (card.facts ?? '').includes('모아 컨벤션홀 3층 그랜드홀'));
+        check(`rail ${name}: 12px or more between the card and the first menu row (${card.below}px), 8px above (${card.above}px)`, card.below >= 12 && card.above >= 7.5);
+        if (id === fixture.eventId) {
+          const dot = await page.evaluate(() => {
+            const button = document.querySelector('.nav-event-card button'); const box = button.getBoundingClientRect();
+            const count = button.querySelector('.console-event-count'); if (!count) return null; const d = count.getBoundingClientRect();
+            const clash = (el) => { const r = el.getBoundingClientRect(); return !(d.right <= r.left || d.left >= r.right || d.bottom <= r.top || d.top >= r.bottom); };
+            return { w: Math.round(d.width), h: Math.round(d.height), corner: d.top - box.top <= 12 && box.right - d.right <= 12, clash: clash(button.querySelector('.console-event-name')) || clash(button.querySelector('span[aria-hidden="true"]:last-child')),
+              name: count.getAttribute('aria-label'), title: count.getAttribute('title'), digit: getComputedStyle(count).fontSize };
+          });
+          check('rail: the other-events approvals are a 9px dot at the card corner, clear of the name and chevron, named 다른 행사 승인 대기 N건', dot && dot.w === 9 && dot.h === 9 && dot.corner && !dot.clash && dot.name === '다른 행사 승인 대기 2건' && dot.title === dot.name && dot.digit === '0px');
+        }
         for (const [width, height, limit] of [[1440, 900, 0], [1440, 800, 0], [1366, 700, 35]]) {
           await page.setViewportSize({ width, height });
           const inner = await page.locator('.console-rail-scroll').evaluate((node) => node.scrollHeight - node.clientHeight);
@@ -367,6 +388,13 @@ async function main() {
         await menuButton(page).click();
         await cardOf(page).waitFor({ timeout: 15000 });
         const closedState = await listState(page);
+        const rhythm = await page.evaluate(() => {
+          const card = document.querySelector('.console-menu-event button[aria-controls]').getBoundingClientRect();
+          const search = document.querySelector('.console-menu-event search').getBoundingClientRect();
+          const tile = document.querySelector('.console-menu-hubs a').getBoundingClientRect();
+          return { cardToSearch: search.top - card.bottom, searchToTile: tile.top - search.bottom };
+        });
+        check(`${tag}: 12px from the card to the menu search and from the search to the tiles (${rhythm.cardToSearch}px, ${rhythm.searchToTile}px)`, rhythm.cardToSearch === 12 && rhythm.searchToTile === 12);
         await openList(page);
         const open = await listState(page);
         check(`${tag}: ten or more events scroll inside the list and the drawer ends inside the screen`,

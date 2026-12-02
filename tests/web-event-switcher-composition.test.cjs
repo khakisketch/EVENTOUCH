@@ -88,16 +88,24 @@ test("the phone drawer folds its menu away while the event list is open and the 
   assert.match(switcher, /createPortal\(panel, document\.body\)/);
 });
 
-// W13: the current-event card is roomier in the rail and the drawer (colours, fonts and tokens unchanged).
-test("the current-event card is three lines with a 16px name of up to two lines, s4 padding, 76px minimum and a clearer chevron", () => {
+// W13 (option B, owner 2026-12-02): the current-event card is a box with a name of up to two lines, one line "stage dot,
+// stage, date", the venue only as a tooltip, and a clearer chevron; 12px under it in the rail.
+test("the current-event card is a box: name up to two lines, one stage-and-date line, 76px minimum, a clearer chevron, 12px below", () => {
   const css = fs.readFileSync(path.join(DIR, "..", "globals.css"), "utf8");
-  assert.match(css, /\.console-event-text \{[^}]*display: grid;/);
-  assert.match(css, /\.console-event-facts \{\s*display: grid;/, "stage on its own line, date and venue on the next");
-  assert.match(css, /\.console-event-name \{[^}]*font-size: var\(--body\);[^}]*white-space: normal;[^}]*-webkit-line-clamp: 2;\s*line-clamp: 2;/);
-  assert.match(css, /\.nav-event-meta \{[^}]*font-size: var\(--label\);/);
-  assert.match(css, /\.console-event-name,\s*\.nav-event-meta \{[^}]*text-overflow: ellipsis;\s*white-space: nowrap;/, "date and venue stay on one line");
-  assert.match(switcherCss, /\.root\[data-variant="drawer"\] \.trigger \{\s*min-height: 76px;\s*padding: var\(--s3\) var\(--s4\);/);
-  assert.match(css, /\.nav-skeleton-card \{\s*height: 84px;/, "the loading placeholder is the real one-line card height");
+  const card = shell.slice(shell.indexOf("function renderEventCard"), shell.indexOf("/** Phone menu and desktop rail"));
+  assert.match(card, /<span className="console-event-facts" title=\{eventMeta\?\.venue \? `장소: \$\{eventMeta\.venue\}` : undefined\}>/, "the venue is only the tooltip");
+  assert.match(card, /<span className="nav-event-meta">\s*\{formatShortDate\(eventMeta\?\.date \?\? ""\)\}\s*<\/span>/, "the card shows the date only");
+  assert.doesNotMatch(card, /eventMeta\?\.venue\]/, "no venue in the visible text");
+  assert.match(css, /\.console-event-facts \{\s*display: flex;\s*min-width: 0;\s*align-items: center;/, "stage and date share one line");
+  assert.match(css, /\.nav-event-meta::before \{\s*content: "·";/);
+  assert.match(css, /\.console-event-name \{[^}]*font-size: var\(--body\);[^}]*white-space: normal;[^}]*-webkit-line-clamp: 2;\s*line-clamp: 2;/, "the name shows up to two lines before it is cut");
+  assert.match(css, /\.console-event-name,\s*\.nav-event-meta \{[^}]*text-overflow: ellipsis;\s*white-space: nowrap;/);
+  assert.match(css, /\.nav-event-card \{\s*margin-bottom: var\(--s3\);/, "12px between the card and the first menu row");
+  assert.match(css, /\.console-sidebar \.side-nav > \.console-nav-root-item \{ flex: none; margin-bottom: var\(--s2\); \}/, "8px above the card");
+  assert.match(css, /\.console-menu-event \{\s*display: grid;\s*min-width: 0;\s*gap: var\(--s3\);/, "drawer: 12px from the card to the search");
+  assert.match(css, /\.console-menu-body \{\s*display: grid;\s*min-width: 0;\s*gap: var\(--s1\);/, "drawer: search to tiles is 12px (4 + the search's own 4 below it + the tiles' own 4)");
+  assert.match(css, /\.nav-skeleton-card \{\s*height: 76px;/, "the loading placeholder is the card's minimum height");
+  assert.match(switcherCss, /\.root\[data-variant="drawer"\] \.trigger \{\s*position: relative;\s*min-height: 76px;\s*padding: var\(--s3\) var\(--s4\);/);
   assert.match(switcherCss, /\.root\[data-variant="drawer"\] \.chevron \{\s*width: 10px;\s*height: 10px;/);
   assert.match(switcherCss, /\.root\[data-variant="rail"\] \.trigger:hover \.chevron,/);
   assert.match(switcherCss, /\.console-shell\[data-rail="collapsed"\]\) \.root\[data-variant="rail"\] \.trigger \{[^}]*width: 44px;\s*min-height: 44px;/, "the collapsed rail keeps its 44px dot");
