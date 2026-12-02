@@ -144,7 +144,8 @@ test('dialogs use the shared shell with busy gating and dirty dismissal', () => 
   for (const rel of [PAGES.participants, PAGES.clients, PAGES.team]) {
     const source = read(rel);
     assert.doesNotMatch(source, /dialog-backdrop/u, `${rel} uses the shared dialog chrome`);
-    assert.doesNotMatch(source, /document\.addEventListener\("keydown"/u, `${rel} owns no key trap`);
+    // The only document keydown owner allowed is the roster filter card's capture-phase Escape (a popover, not a dialog; W12).
+    assert.doesNotMatch(source, /document\.addEventListener\("keydown", (?!onKeyDown, true\))/u, `${rel} owns no key trap`);
     assert.doesNotMatch(source, /document\.body\.style\.overflow/u, `${rel} owns no scroll lock`);
   }
 });

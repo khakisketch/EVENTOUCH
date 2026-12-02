@@ -39,7 +39,6 @@ test('mobile-workspaces: roster search owns its row, advanced filters disclose i
   assert.match(list, /개 적용 중/u, 'toggle carries the active count');
   // A pre-filtered deep link never opens the overlaid card (W12, 2026-12-02): it would cover the list the operator
   // came for. The pill names the applied filters instead. Status is not in the panel (2026-11-24): the status tab shows it.
-  assert.doesNotMatch(list, /setFiltersOpen\(true\);\s*\}\s*\} catch/u, 'URL filters do not force the overlaid card open');
   assert.equal((list.match(/setFiltersOpen\(true\)/gu) || []).length, 1, 'the card opens only from the toggle');
   // Filter values survive open/close; only the explicit reset clears them —
   // and the reset never touches the checkbox selection.

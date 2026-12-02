@@ -39,7 +39,7 @@ const { launchBrowser, loadPlaywright, launchOptions } = require('./audit-browse
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { auditLongListBoundaries } = require('./web-console-boundaries.cjs');
 const {  } = require('./audit-staff-direction.cjs');
-const { rosterFilterValue, chooseRosterFilter, rosterFilterRadio, openRosterFilters } = require('./roster-filter-helpers.cjs');
+const { rosterFilterValue, chooseRosterFilter, rosterFilterRadio } = require('./roster-filter-helpers.cjs');
 
 const BLOCKING = new Set(['serious', 'critical']);
 const CAPTURE_DIR = process.env.EVENTOUCH_CAPTURE_ROOT
@@ -1484,13 +1484,17 @@ async function main() {
         if (!countText.includes(`${expected.length}명 / 전체 ${people.length}명`)) {
           throw new Error(`filtered count is ${JSON.stringify(countText)}`);
         }
-        // The visible filters carry the deep link, and the entered subset
-        // is genuinely absent while a never-entered name is present.
+        // The status tab and the filter pill carry the deep link (the card stays closed), the attendance chip is pressed
+        // once the card is opened, and the entered subset is genuinely absent while a never-entered name is present.
         const statusPressed = await page.getByRole('group', { name: '빠른 상태 보기', exact: true }).getByRole('button', { name: /^확정자 중 미입장/ }).getAttribute('aria-pressed');
         const attendanceValue = await rosterFilterValue(page, 'attendance');
         if (statusPressed !== 'true' || attendanceValue !== 'NOT_ENTERED') {
           throw new Error(`filters show not-entered tab pressed=${statusPressed} attendance=${attendanceValue}`);
         }
+        if (!(await page.locator('#roster-filter-toggle').innerText()).includes('1개 적용 중')) throw new Error('the filter pill does not name the deep-link filter');
+        await page.locator('#roster-filter-toggle').click();
+        if (!await rosterFilterRadio(page, 'attendance', 'NOT_ENTERED').isChecked()) throw new Error('the attendance chip is not pressed for the deep-link filter');
+        await page.locator('#roster-filter-toggle').click();
         if (await page.getByText('통합 확정 입장', { exact: false }).count()) {
           throw new Error('entered person leaks into the not-entered subset');
         }

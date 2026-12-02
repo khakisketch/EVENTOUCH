@@ -7,7 +7,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
-const { rosterFilterValue, chooseRosterFilter, rosterFilterRadio, openRosterFilters } = require('./roster-filter-helpers.cjs');
+const { rosterFilterValue, rosterFilterRadio, openRosterFilters } = require('./roster-filter-helpers.cjs');
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'report-cancellation-review');

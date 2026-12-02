@@ -4,7 +4,7 @@ import ProductButton from "../../../../ui/ProductButton";
 import ValidatedForm from "../../../../ui/ValidatedForm";
 
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import ProductLink from "../../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../../auth-redirect";
@@ -542,32 +542,45 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   const filterToggleRef = useRef<HTMLButtonElement>(null);
   const advancedFiltersRef = useRef<HTMLDivElement>(null);
   const filterAnchorRef = useRef<HTMLDivElement>(null);
-  // 열려 있는 동안 패널 밖을 누르면 닫는다(토글은 자기 클릭이 처리). Tab으로 패널 밖에
-  // 나가는 경우는 앵커의 onBlur가 닫는다. 로딩 분기보다 앞에 둔다(훅 순서).
+  // 열려 있는 동안: 패널 밖을 누르면 닫고(토글은 자기 클릭이 처리), Esc는 포커스가 어디 있든(Safari처럼
+  // 클릭이 포커스를 주지 않아 body에 있어도) 닫고 토글로 되돌린다. 둘 다 캡처 단계다(SheetMoreMenu와 같은
+  // 관례). Esc는 바깥 대화상자·시트가 같이 닫히지 않도록 즉시 전파를 멈춘다. Tab으로 패널 밖에 나가는
+  // 경우는 앵커의 onBlur가 닫는다. 로딩 분기보다 앞에 둔다(훅 순서).
   useEffect(() => {
     if (!filtersOpen) return undefined;
     function onPointerDown(event: PointerEvent) {
       const target = event.target;
       if (target instanceof Node && !filterAnchorRef.current?.contains(target)) setFiltersOpen(false);
     }
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      filterToggleRef.current?.focus();
+      setFiltersOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
   }, [filtersOpen]);
-  // 카드는 화면 아래로 잘리지 않게 남은 높이만큼만 자라고 그 안에서 스크롤한다(열릴 때·크기·스크롤 변경 시 다시 잰다).
-  useEffect(() => {
+  // 카드는 화면 아래로 잘리지 않게 남은 높이만큼만 자라고 그 안에서 스크롤한다(열릴 때·크기 변경 시만 잰다).
+  // 남은 높이가 200px보다 낮은 화면(가로 휴대폰)에서는 카드가 200px까지 자라고, 열릴 때 한 번 화면 안으로 스크롤한다.
+  useLayoutEffect(() => {
     const panel = advancedFiltersRef.current;
     if (!filtersOpen || !panel) return undefined;
-    function fit() {
+    function fit(reveal: boolean) {
       if (!panel) return;
-      panel.style.setProperty("--filter-room", `${Math.max(240, Math.floor(window.innerHeight - panel.getBoundingClientRect().top - 16))}px`);
+      const room = Math.floor(window.innerHeight - panel.getBoundingClientRect().top - 16);
+      panel.style.setProperty("--filter-room", `${Math.max(200, room)}px`);
+      if (reveal && room < 200) panel.scrollIntoView({ block: "nearest" });
     }
-    fit();
-    window.addEventListener("resize", fit);
-    document.addEventListener("scroll", fit, true);
-    return () => {
-      window.removeEventListener("resize", fit);
-      document.removeEventListener("scroll", fit, true);
-    };
+    fit(true);
+    const onResize = () => fit(false);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
   }, [filtersOpen, state.kind]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
@@ -2309,13 +2322,6 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
               <div
                 className={styles.filterAnchor}
                 ref={filterAnchorRef}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape" && filtersOpen) {
-                    event.stopPropagation();
-                    filterToggleRef.current?.focus();
-                    setFiltersOpen(false);
-                  }
-                }}
                 onBlur={(event) => {
                   const next = event.relatedTarget;
                   if (filtersOpen && next instanceof Node && !event.currentTarget.contains(next)) setFiltersOpen(false);
@@ -2353,20 +2359,21 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                       type="button"
                       id="roster-filter-reset"
                       className={`button button-quiet ${styles.filterReset}`}
-                      onClick={clearRosterFilters}
+                      onClick={() => { clearRosterFilters(); filterToggleRef.current?.focus(); }}
                     >
                       검색·필터 초기화
                     </ProductButton>
                   ) : null}
                 </div>
-                {state.groups.length ? (
+                {/* 주소로 들어온 그룹이 목록에 없으면(삭제된 그룹) 그 값을 눌린 칩으로 보여 적용 중인 것을 알리고 다른 칩으로 바꿀 수 있게 한다. */}
+                {state.groups.length || groupFilter ? (
                   <FilterChoiceGroup
                     name="roster-group"
                     labelId="roster-group-label"
                     label="그룹별 보기"
                     value={groupFilter}
                     onChange={setGroupFilter}
-                    options={[{ value: "", label: "전체 그룹" }, ...state.groups.map((group) => ({ value: group, label: group }))]}
+                    options={[{ value: "", label: "전체 그룹" }, ...[...state.groups, ...(groupFilter && !state.groups.includes(groupFilter) ? [groupFilter] : [])].map((group) => ({ value: group, label: group }))]}
                   />
                 ) : null}
                 <FilterChoiceGroup

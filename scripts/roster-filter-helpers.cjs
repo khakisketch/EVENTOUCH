@@ -30,9 +30,10 @@ async function closeRosterFilters(page) {
   await page.locator('#roster-advanced-filters').waitFor({ state: 'hidden' });
 }
 
-// 카드가 닫혀 있어도 읽을 수 있다(선택된 radio의 value).
+// 카드가 닫혀 있어도 읽을 수 있다(선택된 radio의 value). 눌린 칩이 없으면 기다리지 않고 null이다.
 async function rosterFilterValue(page, kind) {
-  return rosterFilterGroup(page, kind).locator('input[type="radio"]:checked').getAttribute('value');
+  const checked = rosterFilterGroup(page, kind).locator('input[type="radio"]:checked');
+  return (await checked.count()) ? checked.first().getAttribute('value') : null;
 }
 
 // 카드를 열고 칩을 누른다. 기본은 「N명 보기」로 닫는다(목록이 가려지지 않게).
