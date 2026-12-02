@@ -524,10 +524,7 @@ function cancelMessage(ctx, input) {
   // A blocked reservation needs a safe path back to the composer after it
   // is cancelled. Cancellation overwrites delivery statuses, so establish
   // that it has never been submitted *before* changing them. Unknown or
-  // inconsistent legacy records never acquire this permission. Every
-  // positive evidence field the server actually writes (message- and
-  // delivery-level, both transports) disqualifies: a contradictory stored
-  // record is ineligible even when the core submission flags were lost.
+  // inconsistent legacy records never acquire this permission.
   const snapshots = Array.isArray(message.recipientSnapshot) ? message.recipientSnapshot : [];
   const deliveries = Array.isArray(message.deliveries) ? message.deliveries : [];
   const recipientIds = Array.isArray(message.recipientIds) ? message.recipientIds : [];
@@ -537,9 +534,6 @@ function cancelMessage(ctx, input) {
   const definitelyUnsent = message.status === 'SCHEDULED' && message.attempts === 0 &&
     !message.providerSubmission && !message.providerGroupId && !message.deliveryUnconfirmed &&
     !message.genericSubmissionUnconfirmed && !message.genericAttemptActive && !message.dispatchedAt &&
-    !message.genericTransport && !message.genericStopRequested && !message.dispatchBlockedReason && !message.providerKind &&
-    (message.deliveredCount == null || message.deliveredCount === 0) &&
-    (message.failedCount == null || message.failedCount === 0) && !message.resolvedAt &&
     (message.acceptedCount == null || message.acceptedCount === 0) && snapshots.length > 0 &&
     snapshots.every(person => person && typeof person.id === 'string' && Boolean(person.id)) &&
     snapshotIds.size === snapshots.length && recipientIds.length === snapshots.length &&
@@ -547,15 +541,30 @@ function cancelMessage(ctx, input) {
     deliveries.length === snapshots.length &&
     deliveryIds.size === deliveries.length && deliveries.every(delivery => delivery &&
       snapshotIds.has(delivery.participantId) && delivery.status === 'WAITING' &&
-      !delivery.solapiMessageId && !delivery.providerMessageId && !delivery.providerId && !delivery.sentType &&
-      !delivery.resultMatchUnconfirmed && !delivery.genericProviderResult && !delivery.manualProviderReview &&
+      !delivery.solapiMessageId && !delivery.providerMessageId && !delivery.sentType && !delivery.resultMatchUnconfirmed);
+  // The reservation marker is strictly narrower than the SMS safe-reload
+  // predicate above: every positive evidence field the server actually
+  // writes (message- and delivery-level, both transports) additionally
+  // disqualifies. A contradictory stored record is ineligible for the
+  // composer shortcut even when the core submission flags were lost. The
+  // smsTextReloadSafe contract below is unchanged.
+  const noContradictoryProviderEvidence =
+    !message.genericTransport && !message.genericStopRequested && !message.dispatchBlockedReason && !message.providerKind &&
+    (message.deliveredCount == null || message.deliveredCount === 0) &&
+    (message.failedCount == null || message.failedCount === 0) && !message.resolvedAt &&
+    deliveries.every(delivery => delivery &&
+      !delivery.providerId && !delivery.genericProviderResult && !delivery.manualProviderReview &&
       delivery.error === undefined && !delivery.replacedFallback && delivery.receivedAt == null && delivery.statusCode == null);
   // A reservation cancelled before any provider handoff can be reloaded
   // into the composer as-is. The flag is affirmative only: cancellations
-  // that do not satisfy the predicate carry false, and stored history is
-  // never reinterpreted.
-  if (definitelyUnsent) {
+  // that do not satisfy the reservation predicate carry false, and stored
+  // history is never reinterpreted.
+  if (definitelyUnsent && noContradictoryProviderEvidence) {
     message.reservationReloadSafe = true;
+  } else {
+    message.reservationReloadSafe = false;
+  }
+  if (definitelyUnsent) {
     const textIssue = smsCharacterGuard(message, ctx.workspace, { event: ctx.event, providerKind: ctx.messaging?.provider });
     if (textIssue) {
       message.smsTextProblemCount = textIssue.missing;
@@ -563,8 +572,6 @@ function cancelMessage(ctx, input) {
       message.smsTextProblemUnknown = textIssue.reason === 'SMS_CHARSET_REVIEW_UNAVAILABLE';
       message.smsTextReloadSafe = true;
     }
-  } else {
-    message.reservationReloadSafe = false;
   }
   const changed = messageRecipientChangeCount(message, ctx.workspace);
   if (changed) message.recipientChangeCount = changed;

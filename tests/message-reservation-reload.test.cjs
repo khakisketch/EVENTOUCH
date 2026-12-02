@@ -28,20 +28,20 @@ function reservation(overrides = {}) {
   };
 }
 
-function ctxFor(message) {
+function ctxFor(message, { messaging } = {}) {
   return {
     command: 'message.cancel',
     input: { id: message.id },
     event: { id: 'event-1' },
     workspace: { messages: [message], participants: [] },
-    messaging: {},
+    messaging: messaging || {},
     clean,
     fail: failure,
   };
 }
 
-async function cancel(message) {
-  const ctx = ctxFor(message);
+async function cancel(message, options) {
+  const ctx = ctxFor(message, options);
   const result = await apply(ctx);
   return { result, stored: ctx.workspace.messages[0] };
 }
@@ -53,6 +53,39 @@ test('a-definitely-unsent-reservation-cancels-as-reload-safe', async () => {
   assert.equal(result.body.message.reservationReloadSafe, true, 'response preserves the field');
 });
 
+test('a-newly-created-scheduled-record-qualifies', async () => {
+  // createMessage stores only these fields on a fresh reservation (see
+  // createMessage): no evidence fields, deliveries at WAITING created now.
+  // Initialized counters stay null on a normal record; explicit zeros
+  // (from a partially-initialized writer) must not disqualify either.
+  const fresh = {
+    id: 'msg-fresh',
+    title: 'title',
+    body: 'plain ascii body',
+    channel: 'SMS',
+    recipientIds: ['p1'],
+    recipientRoutingReviewVersion: 1,
+    recipientSnapshot: [{ id: 'p1', name: 'kim', phone: '01000000001', routingVersion: 'v', routingStatus: 'APPROVED', routingGroup: '일반' }],
+    scheduled: new Date(Date.now() + 3600000).toISOString(),
+    status: 'SCHEDULED',
+    simulate: false,
+    templateId: null,
+    solapiTemplateId: null,
+    at: new Date().toISOString(),
+    cost: null,
+    attempts: 0,
+    deliveries: [{ participantId: 'p1', name: 'kim', status: 'WAITING', at: new Date().toISOString() }],
+  };
+  for (const extra of [{}, { deliveredCount: 0 }, { failedCount: 0 }, { acceptedCount: 0 },
+    { providerKind: null }, { dispatchBlockedReason: null }, { resolvedAt: null }]) {
+    const { stored } = await cancel({ ...structuredClone(fresh), id: `msg-fresh-${Math.random()}`, ...extra });
+    assert.equal(stored.reservationReloadSafe, true, JSON.stringify(extra));
+  }
+  // The SMS safe-reload path still only fires on an actual text problem.
+  const { stored } = await cancel(reservation());
+  assert.equal(stored.smsTextReloadSafe, undefined, 'plain ascii body keeps the SMS predicate quiet');
+});
+
 test('a-draft-cancellation-is-not-reload-safe', async () => {
   const { stored } = await cancel(reservation({ status: 'DRAFT', scheduled: '' }));
   assert.equal(stored.status, 'CANCELLED');
@@ -62,7 +95,8 @@ test('a-draft-cancellation-is-not-reload-safe', async () => {
 test('prior-submission-signals-are-never-reload-safe', async () => {
   const delivery = (overrides = {}) => ({ participantId: 'p1', name: 'kim', status: 'WAITING', ...overrides });
   const cases = [
-    // Core submission signals (pre-existing predicate).
+    // Core submission signals (original shared predicate — smsTextReloadSafe
+    // still uses exactly this set, unchanged).
     { attempts: 1 },
     { providerSubmission: { id: 'prior' } },
     { providerGroupId: 'prior' },
@@ -77,9 +111,10 @@ test('prior-submission-signals-are-never-reload-safe', async () => {
     { deliveries: [delivery({ sentType: 'SMS' })] },
     { deliveries: [delivery({ resultMatchUnconfirmed: true })] },
     { recipientIds: ['p1', 'p1'] },
-    // Contradictory stored provider acceptance/delivery evidence: the
-    // server writes these on real sends, so a record carrying any of them
-    // is ineligible even when the core submission flags were lost.
+    // Reservation-only additional evidence: the server writes these on real
+    // sends, so a record carrying any of them is ineligible for the composer
+    // shortcut even when the core submission flags were lost. The SMS
+    // safe-reload path ignores this layer entirely.
     { genericTransport: true },
     { genericStopRequested: true },
     { dispatchBlockedReason: 'EVENT_ARCHIVED' },
@@ -103,6 +138,22 @@ test('prior-submission-signals-are-never-reload-safe', async () => {
     assert.equal(stored.reservationReloadSafe, false, JSON.stringify(change));
     assert.notEqual(stored.smsTextReloadSafe, true, 'smsText contract unchanged on ineligible cancellations');
   }
+});
+
+// A contradictory record passes the original SMS predicate yet is still
+// denied the composer shortcut: separation of the two predicates. The SMS
+// guard only inspects recipient/text consistency (providerKind:'solapi' is
+// unrelated to the stored contradiction), so the reservation layer alone
+// decides the shortcut.
+test('sms-predicate-fires-while-reservation-marker-denied', async () => {
+  const { stored } = await cancel(reservation({
+    body: '{{이름}}님 안내 🎉',
+    genericTransport: true,
+  }), { messaging: { provider: 'solapi' } });
+  assert.equal(stored.reservationReloadSafe, false, 'reservation layer denies contradictory evidence');
+  assert.equal(stored.smsTextReloadSafe, true, 'original SMS predicate unchanged');
+  assert.equal(stored.smsTextProblemCount, 1);
+  assert.equal(stored.smsTextProblemField, 'body');
 });
 
 test('persisted-cancel-receipt-carries-the-field', async () => {
