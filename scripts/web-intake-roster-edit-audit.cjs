@@ -138,6 +138,10 @@ async function main() {
     await page.getByRole('link', { name: '신청 및 접수', exact: true }).first().click();
     await page.getByText('함께 공개됩니다', { exact: false }).first().waitFor();
     await page.getByRole('button', { name: /^(양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click();
+    // The draft changed (or a closed intake opens), so 신청 및 접수 asks first.
+    const askPublish = page.getByRole('group', { name: '실행 확인', exact: true });
+    await askPublish.waitFor({ timeout: 5000 }).catch(() => {});
+    if (await askPublish.count()) await askPublish.getByRole('button', { name: /^(양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click();
     await page.getByText('양식을 게시하고 접수를 열었습니다.', { exact: false }).first().waitFor();
     const guest = await browser.newContext(); const guestPage = await guest.newPage();
     await guestPage.goto(`${fixture.baseUrl}/event/${fixture.slug}/register`, { waitUntil: 'networkidle' });

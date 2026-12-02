@@ -187,6 +187,8 @@ const axeSource = require('axe-core').source;
     const before = await workspace();
     const published = await command('form.publish', { consentText: '합성 운영자 B의 안내', expectedFormVersion: before.formVersion });
     assert.equal(published.status, 200);
+    // The comparison lives in the conflict panel; the phone preview beside it prints the published notice too, so scope to the panel.
+    const formConflict = page.getByRole('region', { name: '신청 항목이 변경됐습니다' });
     const publishFromForm = () => page.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ });
     await publishFromForm().click();
     const [formResponse] = await Promise.all([
@@ -196,7 +198,7 @@ const axeSource = require('axe-core').source;
     assert.equal(formResponse.status(), 409);
     await page.getByRole('heading', { name: '신청 항목이 변경됐습니다' }).waitFor();
     assert.equal(await page.locator('#form-consent').inputValue(), '합성 운영자 A의 안내', 'the typed notice is kept');
-    await page.getByText('합성 운영자 B의 안내', { exact: true }).waitFor();
+    await formConflict.getByText('합성 운영자 B의 안내', { exact: true }).waitFor();
     await inspectLayout('form');
     await page.screenshot({ path: path.join(output, 'form-conflict.png'), fullPage: true });
     const beforeChoice = posts.length;
@@ -229,7 +231,7 @@ const axeSource = require('axe-core').source;
     assert.equal(await page.locator('#form-consent').inputValue(), '합성 늦은 응답 A', 'the draft survives while the latest is still being read');
     assert.equal(await publishFromForm().isDisabled(), true, 'no write while the re-read is pending');
     releaseDelayed();
-    await page.getByText('합성 늦은 응답 B', { exact: true }).waitFor();
+    await formConflict.getByText('합성 늦은 응답 B', { exact: true }).waitFor();
     await page.getByRole('button', { name: '최신 안내 사용' }).click();
 
     for (const mode of ['failure', 'partial-intake']) {
@@ -244,7 +246,7 @@ const axeSource = require('axe-core').source;
       assert.equal(await page.locator('#form-consent').inputValue(), `합성 ${mode} A`);
       assert.equal(await publishFromForm().count() === 0 || await publishFromForm().isDisabled(), true, 'writes stay locked until the latest is read');
       await page.getByRole('button', { name: '새로고침', exact: true }).click();
-      await page.getByText(`합성 ${mode} B`, { exact: true }).waitFor();
+      await formConflict.getByText(`합성 ${mode} B`, { exact: true }).waitFor();
       const beforeKeep = posts.length;
       await page.getByRole('button', { name: '최신 안내 사용' }).click();
       assert.equal(posts.length, beforeKeep, 'a choice never writes');
@@ -274,7 +276,7 @@ const axeSource = require('axe-core').source;
     await recovery.waitFor({ state: 'hidden' });
     await page.getByRole('heading', { name: '신청 항목이 변경됐습니다' }).waitFor();
     assert.equal(await page.locator('#form-consent').inputValue(), '합성 미확정 A', 'the confirmed conflict keeps the typed notice');
-    await page.getByText('합성 미확정 B', { exact: true }).waitFor();
+    await formConflict.getByText('합성 미확정 B', { exact: true }).waitFor();
     await page.getByRole('button', { name: '내 입력으로 계속' }).click();
     commandFault = 'commit-loss';
     await publishConfirmed();
