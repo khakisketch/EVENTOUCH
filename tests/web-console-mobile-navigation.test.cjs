@@ -307,7 +307,8 @@ test('trigger and popup stay phone-only in the dark sidebar voice', () => {
   assert.match(css, /\.console-global-menu\s*\{[^}]*overflow-y:\s*auto/su);
   assert.match(css, /\.console-global-menu\s*\{[^}]*background:\s*var\(--nav\)/su);
   assert.match(css, /\.console-global-menu\[hidden\]\s*\{\s*display:\s*none/su);
-  assert.match(css, /\.console-global-menu \.console-nav-item\s*\{[^}]*min-height:\s*44px/su);
+  // 2026-12-02 owner: the phone drawer rows are 50px (roomier than the shared 44px floor, short enough to fit without the 더 보기 cue).
+  assert.match(css, /\.console-global-menu \.console-nav-item\s*\{[^}]*min-height:\s*50px/su);
   // The shared 44px row floor for all console menu rows is untouched.
   assert.match(css, /\.console-nav-item\s*\{[^}]*min-height:\s*44px/su);
 });

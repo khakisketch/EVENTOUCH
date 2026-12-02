@@ -2253,14 +2253,16 @@ a.pill:hover {
     display: none;
   }
 
+  /* Phone drawer rows (2026-12-02, owner: 촘촘하다는 지적): 50px rows and 15px labels; taller rows make the list scroll and show the 더 보기 cue over a row. The shared 44px floor stays for other menus. */
   .console-global-menu .console-nav-item {
     width: 100%;
-    min-height: 44px;
+    min-height: 50px;
+    font-size: var(--text-md);
   }
 
   .console-global-menu > .console-nav-root-item {
     flex: none;
-    min-height: 46px;
+    min-height: 50px;
     margin-bottom: var(--s1);
     padding-inline: var(--s3);
     gap: var(--s3);
