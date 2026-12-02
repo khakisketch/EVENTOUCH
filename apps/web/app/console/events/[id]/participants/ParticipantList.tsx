@@ -483,7 +483,7 @@ function readRosterFilters(search: string): { status: string; group: string; que
     const rawAttendance = params.get("attendance") ?? "";
     return {
       status: (STATUSES as readonly string[]).includes(rawStatus) ? rawStatus : "",
-      group: params.get("group") ?? "",
+      group: (params.get("group") ?? "").trim(),
       query: params.get("query") ?? params.get("q") ?? "",
       attendance: (ATTENDANCE as readonly string[]).includes(rawAttendance) ? rawAttendance : "",
       ticket: params.get("ticket") === "review" ? "review" : "",
@@ -542,6 +542,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   const filterToggleRef = useRef<HTMLButtonElement>(null);
   const advancedFiltersRef = useRef<HTMLDivElement>(null);
   const filterAnchorRef = useRef<HTMLDivElement>(null);
+  const filterRevealedRef = useRef(false);
   // 열려 있는 동안: 패널 밖을 누르면 닫고(토글은 자기 클릭이 처리), Esc는 포커스가 어디 있든(Safari처럼
   // 클릭이 포커스를 주지 않아 body에 있어도) 닫고 토글로 되돌린다. 둘 다 캡처 단계다(SheetMoreMenu와 같은
   // 관례). Esc는 바깥 대화상자·시트가 같이 닫히지 않도록 즉시 전파를 멈춘다. Tab으로 패널 밖에 나가는
@@ -554,6 +555,8 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
     }
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
+      // 모달·드로어(aria-modal)가 열려 있으면 그쪽 Esc에 양보한다(카드는 비모달이라 그 위에 있을 수 없다).
+      if (document.querySelector("[aria-modal='true']")) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       filterToggleRef.current?.focus();
@@ -566,18 +569,44 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
       document.removeEventListener("keydown", onKeyDown, true);
     };
   }, [filtersOpen]);
-  // 카드는 화면 아래로 잘리지 않게 남은 높이만큼만 자라고 그 안에서 스크롤한다(열릴 때·크기 변경 시만 잰다).
-  // 남은 높이가 200px보다 낮은 화면(가로 휴대폰)에서는 카드가 200px까지 자라고, 열릴 때 한 번 화면 안으로 스크롤한다.
+  // 카드를 토글에 붙이고 화면 안에 넣는다(열릴 때·리사이즈 때만 잰다, 스크롤마다 아님).
+  // 가로: 데스크톱은 토글 왼쪽 끝에서 시작하고, 오른쪽이 툴바 상자(콘텐츠 거터) 밖으로 나가면 토글 오른쪽 끝에 맞춰 뒤집는다
+  //   (양쪽 다 모자라면 넓은 쪽에서 상자 안으로 폭을 줄인다). 휴대폰은 상자 폭 전체이고 꼬리가 토글 가운데를 가리킨다.
+  // 세로: 카드는 화면 아래로 잘리지 않게 남은 높이만큼만 자라고 그 안에서 스크롤한다. 남은 높이가 200px보다 낮은
+  //   화면(가로 휴대폰)에서는 200px까지 자라고, 열릴 때 한 번 화면 안으로 스크롤한다.
   useLayoutEffect(() => {
     const panel = advancedFiltersRef.current;
-    if (!filtersOpen || !panel) return undefined;
+    const toggle = filterToggleRef.current;
+    if (!filtersOpen) {
+      filterRevealedRef.current = false;
+      return undefined;
+    }
+    if (!panel || !toggle) return undefined;
+    // 화면 안으로 스크롤하는 것은 열림 전환 때 한 번만이다(열려 있는 동안 상태가 바뀌어도 다시 스크롤하지 않는다).
+    const reveal = !filterRevealedRef.current;
+    filterRevealedRef.current = true;
     function fit(reveal: boolean) {
-      if (!panel) return;
+      if (!panel || !toggle) return;
+      panel.removeAttribute("data-align");
+      panel.style.removeProperty("--filter-w");
+      const box = panel.closest<HTMLElement>("[data-console-toolbar='main']")?.parentElement?.getBoundingClientRect();
+      const anchor = toggle.getBoundingClientRect();
+      if (window.matchMedia("(max-width: 768px)").matches) {
+        const card = panel.getBoundingClientRect();
+        panel.style.setProperty("--filter-caret", `${Math.round(anchor.left + anchor.width / 2 - card.left)}px`);
+      } else if (box) {
+        const want = Math.min(420, box.width);
+        const roomStart = box.right - anchor.left;
+        const roomEnd = anchor.right - box.left;
+        const end = roomStart < want && roomEnd > roomStart;
+        if (end) panel.setAttribute("data-align", "end");
+        if (Math.max(roomStart, roomEnd) < want) panel.style.setProperty("--filter-w", `${Math.floor(end ? roomEnd : roomStart)}px`);
+      }
       const room = Math.floor(window.innerHeight - panel.getBoundingClientRect().top - 16);
       panel.style.setProperty("--filter-room", `${Math.max(200, room)}px`);
       if (reveal && room < 200) panel.scrollIntoView({ block: "nearest" });
     }
-    fit(true);
+    fit(reveal);
     const onResize = () => fit(false);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -2335,14 +2364,12 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                 data-active={advancedActiveCount > 0 ? "true" : undefined}
                 aria-expanded={filtersOpen}
                 aria-controls="roster-advanced-filters"
+                title={advancedActiveCount > 0 ? `필터 · ${advancedActiveCount}개 적용 중 · ${advancedSummary}` : undefined}
                 onClick={toggleAdvancedFilters}
               >
                 <FilterIcon />
-                <span>필터{advancedActiveCount > 0 ? ` · ${advancedActiveCount}개 적용 중` : ""}</span>
-                {advancedSummary ? (
-                  <span className={styles.filterToggleSummary}>{advancedSummary}</span>
-                ) : null}
-                <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none"><path d={filtersOpen ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} stroke="currentColor" strokeWidth="1.5" /></svg>
+                <span>필터</span>{" "}
+                {advancedActiveCount > 0 ? <span className={styles.filterBadge}>{advancedActiveCount}<span className="sr-only">개 적용 중</span></span> : null}
               </button>
               <div
                 id="roster-advanced-filters"
@@ -2352,6 +2379,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                 aria-labelledby="roster-filter-heading"
                 data-open={filtersOpen ? "true" : "false"}
               >
+                <div className={styles.filterScroll}>
                 <div className={styles.filterPopoverHead}>
                   <strong id="roster-filter-heading">필터</strong>
                   {hasAnyFilter ? (
@@ -2395,6 +2423,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                 <button type="button" id="roster-filter-done" className={`button button-secondary ${styles.filterDone}`} onClick={closeAdvancedFilters}>
                   {visiblePeople.length}명 보기
                 </button>
+                </div>
               </div>
               </div>
             </>

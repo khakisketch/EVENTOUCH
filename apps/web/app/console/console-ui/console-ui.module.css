@@ -406,6 +406,12 @@
   flex-basis: 100%;
 }
 
+/* The global `label` rule adds a bottom margin; in a centred flex row it made a labelled filter (search, select) 8px taller
+   than the buttons beside it and pushed the unlabelled ones 4px down. Filters in a toolbar row carry no extra margin. */
+.toolbarFilters > label {
+  margin-bottom: 0;
+}
+
 /* A short, named filter may share a row with search when the viewport has
    enough room. It still wraps naturally when the labels would be crowded. */
 .toolbarFilters > [data-toolbar-span="compact"] {

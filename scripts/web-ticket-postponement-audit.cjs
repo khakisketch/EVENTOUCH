@@ -8,7 +8,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { openSettingsBasics, settleLayout, openSheetManage } = require('./ui-journey-helpers.cjs');
-const { rosterFilterValue } = require('./roster-filter-helpers.cjs');
+const { rosterFilterValue, rosterFilterPillName, rosterFilterBadge } = require('./roster-filter-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private capture root');
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'ticket-postponement');
@@ -116,7 +116,8 @@ const { rosterFilterValue } = require('./roster-filter-helpers.cjs');
     const toggle = page.locator('#roster-filter-toggle');
     // 2026-12-02 (W12): 필터 카드는 목록 위에 겹쳐 뜨므로 딥링크로는 열지 않는다. 알약이 적용된 필터를 말하고, 열면 티켓 칩이 눌려 있다.
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'deep link leaves the overlaid filter card closed on mobile');
-    assert.match(await toggle.innerText(), /1개 적용 중/, 'the pill names the applied ticket filter');
+    assert.match(await rosterFilterPillName(page), /1개 적용 중/, 'the pill names the applied ticket filter');
+    assert.equal(await rosterFilterBadge(page), '1', 'the pill shows only the count badge');
     await toggle.click(); assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
     assert.equal(await rosterFilterValue(page, 'ticket'), 'review', 'the ticket chip is selected');
     await toggle.click(); assert.equal(await toggle.getAttribute('aria-expanded'), 'false');

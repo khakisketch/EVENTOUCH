@@ -13,7 +13,7 @@ const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const axe = require('axe-core').source;
 const { openSheetManage } = require('./ui-journey-helpers.cjs');
-const { rosterFilterValue, rosterFilterRadio, chooseRosterFilter } = require('./roster-filter-helpers.cjs');
+const { rosterFilterPillName, rosterFilterBadge, rosterFilterValue, rosterFilterRadio, rosterFilterGroup, chooseRosterFilter } = require('./roster-filter-helpers.cjs');
 const before = process.argv.includes('--before');
 const OUT = path.join(process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`participant-workbench-20261027-${runStamp()}`), before ? 'before' : 'after');
 
@@ -106,45 +106,92 @@ async function main() {
       await shot('roster', width);
     }
     if (before) { completed = true; return; }
-    // W12 (2026-12-02): 「필터」는 아래 UI를 밀지 않고 겹쳐 뜨는 카드다. 실제 렌더에서 약속을 잰다.
-    for (const [width, height] of [[1280, 900], [820, 900], [390, 844]]) {
+    // W12 (2026-12-02): 「필터」는 아래 UI를 밀지 않고 눌린 알약에서 겹쳐 뜨는 카드다. 실제 렌더에서 약속을 잰다.
+    const filterCardCase = async (width, height, { readOnly = false } = {}) => {
+      const label = `${readOnly ? 'read-only ' : ''}${width}x${height}`;
       await page.setViewportSize({ width, height }); await loaded();
       const toggle = page.locator('#roster-filter-toggle'), card = page.locator('#roster-advanced-filters'), done = page.locator('#roster-filter-done');
       const measure = () => page.evaluate(() => {
-        const rect = el => { if (!el) return null; const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, r: b.right, b: b.bottom }; };
-        const hidden = el => !el || getComputedStyle(el).display === 'none';
+        const rect = el => { if (!el) return null; const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
+        const shown = el => el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+        const first = sel => [...document.querySelectorAll(sel)].find(shown);
         const rail = document.querySelector('.console-sidebar');
-        const rows = document.querySelectorAll('tbody tr, li[class*="participantRow"]');
-        return { toggle: rect(document.querySelector('#roster-filter-toggle')), bar: rect(document.querySelector('[data-console-toolbar="main"]')), row: rect(rows[0]), rows: rows.length, tabs: rect(document.querySelector('[data-count-tabs]')),
-          card: hidden(document.querySelector('#roster-advanced-filters')) ? null : rect(document.querySelector('#roster-advanced-filters')), railR: rail ? rail.getBoundingClientRect().right : 0, vw: innerWidth, vh: innerHeight, docW: document.documentElement.scrollWidth };
+        const rows = [...document.querySelectorAll('tbody tr, li[class*="participantRow"]')].filter(el => shown(el) && el.getBoundingClientRect().width > 0);
+        return { toggle: rect(document.querySelector('#roster-filter-toggle')), search: rect(document.querySelector('#roster-search')), bar: rect(document.querySelector('[data-console-toolbar="main"]')),
+          refresh: rect(first('button[aria-label="새로고침"]')), export: rect(first('summary[aria-label="새로고침·내보내기·가져오기"]')), imp: rect(first('[class*="toolbarImport"]')),
+          row: rect(rows[0]), rows: rows.length, tabs: rect(document.querySelector('[data-count-tabs]')),
+          card: shown(document.querySelector('#roster-advanced-filters')) ? rect(document.querySelector('#roster-advanced-filters')) : null, railR: rail ? rail.getBoundingClientRect().right : 0, vw: innerWidth, vh: innerHeight, docW: document.documentElement.scrollWidth };
       });
       const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      const near = (a, b, d = 0.6) => Math.abs(a - b) <= d;
       const closed = await measure();
+      // 같은 줄의 검색·알약·액션은 y와 높이(44)가 같다. 769~1024는 액션 묶음이 아래 줄로 내려가므로 묶음끼리만 같다.
+      const actions = [closed.refresh, closed.export, closed.imp].filter(Boolean);
+      check(`toolbar@${label}: search, pill and actions are 44px tall and share one y per row`, [closed.search, closed.toggle, ...actions].every(r => near(r.h, 44))
+        && near(closed.toggle.y, closed.search.y) && actions.every(r => near(r.y, actions[0].y)) && (width > 768 && width < 1025 ? true : near(actions[0].y, closed.search.y)), closed);
+      if (width > 768 && width < 1025) check(`toolbar@${label}: only the action group wraps, the pill stays beside the search`, closed.toggle.y < actions[0].y && near(closed.toggle.y, closed.search.y));
       await toggle.click(); await card.waitFor({ state: 'visible' });
       const open = await measure();
-      check(`filter-card@${width}: opening moves nothing below it`, same(open.row, closed.row) && same(open.tabs, closed.tabs) && same(open.bar, closed.bar) && same(open.toggle, closed.toggle), { closed, open });
-      check(`filter-card@${width}: the card is inside the viewport and clear of the rail, no horizontal overflow`, open.card.x >= (width > 768 ? open.railR : 0) && open.card.r <= open.vw && open.card.b <= open.vh + 1 && open.docW <= open.vw + 1, open);
-      check(`filter-card@${width}: 「N명 보기」 stays on screen`, await done.evaluate(el => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight + 1; }));
-      // 선택은 즉시 적용되고 「N명 보기」 숫자는 목록 수와 같다. 알약은 적용 전후 같은 자리에 있다(휴대폰은 알약 폭이 달라져도 자리 y·높이와 툴바 높이는 같다).
+      // 낮은 화면(가로 휴대폰)은 열릴 때 카드를 화면 안으로 한 번 스크롤한다: 그때는 알약 기준 상대 위치로 비교한다.
+      const scrolled = !near(open.toggle.y, closed.toggle.y, 0.5);
+      const rel = (m, k) => m[k] ? m[k].y - m.toggle.y : null;
+      check(`filter-card@${label}: opening moves nothing below it${scrolled ? ' (relative to the pill; the page scrolled once to show the card)' : ''}`, scrolled
+        ? height < 500 && ['row', 'tabs', 'bar', 'search'].every(k => near(rel(open, k), rel(closed, k), 0.5) || rel(closed, k) === null)
+        : same(open.row, closed.row) && same(open.tabs, closed.tabs) && same(open.bar, closed.bar) && same(open.toggle, closed.toggle) && same(open.search, closed.search), { closed, open });
+      // 카드는 눌린 알약에서 시작한다: 데스크톱은 알약 왼쪽 끝(툴바 상자 밖으로 나가면 오른쪽 끝)에 맞춰 바로 아래 8px, 휴대폰은 알약 줄 바로 아래 콘텐츠 폭 전체.
+      check(`filter-card@${label}: the card starts at the pressed pill`, width > 768
+        ? (near(open.card.x, open.toggle.x, 1) || near(open.card.r, open.toggle.r, 1)) && near(open.card.y - open.toggle.b, 8, 1.5)
+        : open.card.y - open.toggle.b >= 0 && open.card.y - open.toggle.b <= 24 && open.card.x >= 0 && open.card.r <= open.vw, open);
+      check(`filter-card@${label}: the card is inside the viewport and clear of the rail, no horizontal overflow`, open.card.x >= (width > 768 ? open.railR : 0) && open.card.r <= open.vw && open.card.b <= open.vh + 1 && open.docW <= open.vw + 1, open);
+      check(`filter-card@${label}: 「N명 보기」 stays on screen`, await done.evaluate(el => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight + 1; }));
+      check(`filter-card@${label}: a pressed chip's accessible name carries no check mark`, await page.getByRole('radio', { name: '전체 출입', exact: true }).count() === 1);
+      // 선택은 즉시 적용되고 「N명 보기」 숫자는 보이는 목록 수와 같다(결과가 있는 칩과 0명인 칩 둘 다). 알약·검색·툴바·카드는 적용 전후 같은 자리·폭이다.
+      const countOf = async () => Number((await done.innerText()).match(/^(\d+)명 보기$/)?.[1]);
+      await chooseRosterFilter(page, 'attendance', 'NOT_ENTERED', { keepOpen: true });
+      const some = await measure(), nSome = await countOf();
+      check(`filter-card@${label}: 「N명 보기」 equals the visible list for a chip with results (${nSome})`, nSome >= 1 && some.rows === nSome, { nSome, rows: some.rows });
+      check(`filter-card@${label}: applying a filter keeps the pill, the search, the toolbar and the card where they were`, scrolled
+        // 낮은 화면은 목록이 짧아지며 스크롤 위치가 줄 수 있으니 폭·높이와 알약 기준 상대 위치로 비교한다.
+        ? ['toggle', 'search', 'bar', 'card'].every(k => near(some[k].w, open[k].w, 0.5) && near(some[k].h, open[k].h, 0.5)) && ['search', 'bar'].every(k => near(rel(some, k), rel(open, k), 0.5)) && near(some.card.x, open.card.x, 0.5)
+        : same(some.toggle, open.toggle) && same(some.search, open.search) && same(some.bar, open.bar) && same(some.card, open.card), { open, some });
+      check(`filter-card@${label}: the pill shows a count badge, names the filter for assistive tech and the chip is pressed`, (await rosterFilterPillName(page)).includes('1개 적용 중') && (await rosterFilterBadge(page)) === '1' && await rosterFilterRadio(page, 'attendance', 'NOT_ENTERED').isChecked());
       await chooseRosterFilter(page, 'attendance', 'INSIDE', { keepOpen: true });
-      const applied = await measure(), count = Number((await done.innerText()).match(/^(\d+)명 보기$/)?.[1]);
-      check(`filter-card@${width}: the list changed at once and 「N명 보기」 equals the list (${count})`, applied.rows === count && count !== open.rows, { count, rows: applied.rows, before: open.rows });
-      check(`filter-card@${width}: applying a filter keeps the pill and toolbar where they were`, width > 768 ? same(applied.toggle, closed.toggle) && same(applied.bar, closed.bar) : applied.toggle.y === closed.toggle.y && applied.toggle.b === closed.toggle.b && same(applied.bar, closed.bar), { closed: closed.toggle, applied: applied.toggle });
-      check(`filter-card@${width}: the pill names the applied filter and the chip is pressed`, (await toggle.innerText()).includes('1개 적용 중') && await rosterFilterRadio(page, 'attendance', 'INSIDE').isChecked());
-      // 닫기: Esc(포커스가 칩에 있을 때와 body에 있을 때), 바깥 누름, Tab 이탈, 토글. 닫히면 포커스는 토글로 돌아오는 경우만 토글에 있다.
+      const none = await measure(), nNone = await countOf();
+      check(`filter-card@${label}: a chip with no results says 0명 and the list is empty, and the list changed at once`, nNone === 0 && none.rows === 0 && some.rows !== none.rows, { nNone, rows: none.rows });
+      // 닫기: Esc(포커스가 칩에 있을 때와 body에 있을 때), 바깥 누름, Tab 이탈, 토글. 닫히면 포커스는 알약으로 돌아온다.
       await rosterFilterRadio(page, 'attendance', 'INSIDE').focus(); await page.keyboard.press('Escape');
-      check(`filter-card@${width}: Escape closes and returns focus to the pill`, await card.isHidden() && await page.evaluate(() => document.activeElement?.id) === 'roster-filter-toggle');
+      check(`filter-card@${label}: Escape closes and returns focus to the pill`, await card.isHidden() && await page.evaluate(() => document.activeElement?.id) === 'roster-filter-toggle');
       await toggle.click(); await card.waitFor({ state: 'visible' }); await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Escape');
-      check(`filter-card@${width}: Escape also closes when focus is on the page body`, await card.isHidden() && await page.evaluate(() => document.activeElement?.id) === 'roster-filter-toggle');
+      check(`filter-card@${label}: Escape also closes when focus is on the page body`, await card.isHidden() && await page.evaluate(() => document.activeElement?.id) === 'roster-filter-toggle');
       await toggle.click(); await card.waitFor({ state: 'visible' }); await page.locator('#roster-search').click();
-      check(`filter-card@${width}: a press outside closes it`, await card.isHidden());
+      check(`filter-card@${label}: a press outside closes it`, await card.isHidden());
       await toggle.click(); await card.waitFor({ state: 'visible' }); await done.focus(); await page.keyboard.press('Tab');
-      check(`filter-card@${width}: Tab out of the card closes it`, await card.isHidden());
+      check(`filter-card@${label}: Tab out of the card closes it`, await card.isHidden());
       await toggle.click(); await card.waitFor({ state: 'visible' }); await page.locator('#roster-filter-reset').click();
-      check(`filter-card@${width}: after the reset focus is on the pill, not lost`, await page.evaluate(() => document.activeElement?.id) === 'roster-filter-toggle' && (await rosterFilterValue(page, 'attendance')) === '');
+      check(`filter-card@${label}: after the reset focus is on the pill, not lost`, await page.evaluate(() => document.activeElement?.id) === 'roster-filter-toggle' && (await rosterFilterValue(page, 'attendance')) === '');
       await toggle.click(); // the card is still open after the reset
-      check(`filter-card@${width}: the pill toggles it closed`, await card.isHidden());
+      check(`filter-card@${label}: the pill toggles it closed`, await card.isHidden());
+    };
+    for (const [width, height] of [[1280, 900], [1200, 900], [1100, 900], [820, 900], [390, 844], [320, 700], [844, 390]]) await filterCardCase(width, height);
+    // 읽기 전용(행사 종료라 「명단 가져오기」가 없다): 알약이 검색과 같은 줄이라 카드가 툴바 상자를 넘기기 쉬운 1025~1058px.
+    {
+      const stored = (await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [f.eventId])).rows[0].payload;
+      const setStage = (payload) => f.harness.database.query('UPDATE events SET payload=$2::jsonb WHERE id=$1', [f.eventId, JSON.stringify(payload)]);
+      await setStage({ ...stored, stage: 'ENDED' });
+      try { for (const width of [1025, 1040, 1058]) await filterCardCase(width, 900, { readOnly: true }); } finally { await setStage(stored); }
     }
+    // 필터가 담긴 주소: 카드는 열리지 않고, 공백이 붙은 그룹은 같은 칩이며, 목록에 없는(삭제된) 그룹은 눌린 칩으로 보인다.
+    assert.equal((await request(`/api/events/${f.eventId}/commands`, { method: 'POST', body: { commandId: crypto.randomUUID(), command: 'group.save', payload: { name: '감사 그룹' } } })).status, 201); await command('group.assign', { group: '감사 그룹', ids: [people[0].id] });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const groupChips = () => rosterFilterGroup(page, 'group').locator('input[type="radio"]').evaluateAll(els => els.map(el => ({ value: el.value, checked: el.checked })));
+    await loaded(`${base}?group=${encodeURIComponent(' 감사 그룹 ')}`);
+    check('deep link: the card stays closed and the pill names the filter', await page.locator('#roster-advanced-filters').isHidden() && (await rosterFilterPillName(page)).includes('1개 적용 중'));
+    let chips = await groupChips();
+    check('deep link: a group with stray spaces is the ordinary chip, pressed, with no twin', chips.filter(c => c.value === '감사 그룹').length === 1 && chips.find(c => c.checked)?.value === '감사 그룹' && new Set(chips.map(c => c.value)).size === chips.length, chips);
+    await loaded(`${base}?group=${encodeURIComponent('없어진 그룹')}`);
+    chips = await groupChips();
+    check('deep link: a group that is not in the list shows as one pressed chip next to the others', chips.filter(c => c.value === '없어진 그룹' && c.checked).length === 1 && chips.some(c => c.value === '감사 그룹' && !c.checked) && new Set(chips.map(c => c.value)).size === chips.length, chips);
+    check('deep link: the empty result is an empty list', (await page.locator('tbody tr').count()) === 0 || await page.locator('tbody tr').first().isHidden());
     await page.setViewportSize({ width: 1280, height: 900 }); await loaded();
     await page.getByRole('checkbox', { name: `${pending[0].name} 선택`, exact: true }).check();
     await page.getByRole('checkbox', { name: `${pending[1].name} 선택`, exact: true }).check();

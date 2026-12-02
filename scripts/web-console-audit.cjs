@@ -39,7 +39,7 @@ const { launchBrowser, loadPlaywright, launchOptions } = require('./audit-browse
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { auditLongListBoundaries } = require('./web-console-boundaries.cjs');
 const {  } = require('./audit-staff-direction.cjs');
-const { rosterFilterValue, chooseRosterFilter, rosterFilterRadio } = require('./roster-filter-helpers.cjs');
+const { rosterFilterPillName, rosterFilterValue, chooseRosterFilter, rosterFilterRadio } = require('./roster-filter-helpers.cjs');
 
 const BLOCKING = new Set(['serious', 'critical']);
 const CAPTURE_DIR = process.env.EVENTOUCH_CAPTURE_ROOT
@@ -1367,7 +1367,7 @@ async function main() {
           await toggle.click();
           await rosterFilterRadio(page, 'attendance', 'INSIDE').check();
           await toggle.click();
-          if (!(await toggle.innerText()).includes('1개 적용 중')) throw new Error('collapsed active filter hidden');
+          if (!(await rosterFilterPillName(page)).includes('1개 적용 중')) throw new Error('collapsed active filter hidden');
           await toggle.click();
           await page.locator('#roster-filter-reset').click();
           if (!await selected.isChecked()) throw new Error('filter reset discarded selection');
@@ -1378,7 +1378,7 @@ async function main() {
           // 2026-11-24: 상태는 탭이 맡는다(필터 안의 상태 선택은 없다). 패널을 여는 딥링크는 출입·그룹·티켓 조건이다.
           await go('participants', '?attendance=NOT_ENTERED');
           // 2026-12-02 (W12): 필터 카드는 목록 위에 겹쳐 뜨므로 딥링크로는 열지 않는다. 알약이 적용된 필터를 말하고, 열면 그 칩이 눌려 있다.
-          if (await toggle.getAttribute('aria-expanded') !== 'false' || await page.locator('#roster-advanced-filters').isVisible() || !(await toggle.innerText()).includes('1개 적용 중')) throw new Error('attendance deep link does not show its filter on the pill');
+          if (await toggle.getAttribute('aria-expanded') !== 'false' || await page.locator('#roster-advanced-filters').isVisible() || !(await rosterFilterPillName(page)).includes('1개 적용 중')) throw new Error('attendance deep link does not show its filter on the pill');
           await toggle.click();
           if (!await rosterFilterRadio(page, 'attendance', 'NOT_ENTERED').isChecked()) throw new Error('attendance deep link chip is not selected');
           await toggle.click();
@@ -1491,7 +1491,7 @@ async function main() {
         if (statusPressed !== 'true' || attendanceValue !== 'NOT_ENTERED') {
           throw new Error(`filters show not-entered tab pressed=${statusPressed} attendance=${attendanceValue}`);
         }
-        if (!(await page.locator('#roster-filter-toggle').innerText()).includes('1개 적용 중')) throw new Error('the filter pill does not name the deep-link filter');
+        if (!(await rosterFilterPillName(page)).includes('1개 적용 중')) throw new Error('the filter pill does not name the deep-link filter');
         await page.locator('#roster-filter-toggle').click();
         if (!await rosterFilterRadio(page, 'attendance', 'NOT_ENTERED').isChecked()) throw new Error('the attendance chip is not pressed for the deep-link filter');
         await page.locator('#roster-filter-toggle').click();
