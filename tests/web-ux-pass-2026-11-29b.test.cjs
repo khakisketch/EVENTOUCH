@@ -5,6 +5,7 @@
 // shortcuts that a scanner can never trigger, and 양식 게시 on the 신청 항목 screen. Source and pure-function
 // assertions; the rendered screens were exercised in Chromium by the author.
 const assert = require("node:assert/strict");
+const { readMessageWorkspaceSource } = require("./helpers/message-sources.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
@@ -15,7 +16,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const CONSOLE = "apps/web/app/console/events/[id]";
 
 test("7호: the purpose chips and the body belong to step 2 of the composer (V3.3: three steps inside the page)", () => {
-  const source = read(`${CONSOLE}/messages/MessagingWorkspace.tsx`);
+  const source = readMessageWorkspaceSource();
   const at = (needle) => source.indexOf(needle);
   // Reopened 2026-12-02: 누구에게 is step 1; step 2 holds the channel, the purpose chips, the body and the schedule.
   assert.ok(at('id="campaign-recipients"') < at('data-step="content"') && at('data-step="content"') < at('id="campaign-content"'), "the recipient step comes before the content step");

@@ -3,11 +3,12 @@
 // Approved B composition. Behavioral suites still own command permissions,
 // receipts, reload validation and recipient scope; this pins the new seams.
 const { test } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const { WORK_TABS } = require('./helpers/work-tabs.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const source = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx'), 'utf8');
+const source = readMessageWorkspaceSource();
 const css = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/messages/MessagingWorkspace.module.css'), 'utf8');
 
 test('message workbench leads with comparable history and mounts the draft without clearing it', () => {

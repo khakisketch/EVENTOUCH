@@ -3,6 +3,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { readMessageWorkspaceSource } = require("./helpers/message-sources.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
@@ -51,7 +52,7 @@ test("draw and stage actions name their own prerequisites", () => {
 });
 
 test("message templates use delivery families and leave photo type to composition", () => {
-  const messages = read("console/events/[id]/messages/MessagingWorkspace.tsx");
+  const messages = readMessageWorkspaceSource();
   const templateChannel = messages.slice(messages.indexOf('id="template-channel"'));
   assert.match(templateChannel, /options=\{TEMPLATE_CHANNEL_CHOICES\}/u);
   for (const channel of ['SMS', 'ALIMTALK']) assert.match(messages, new RegExp(`value: "${channel}"`));

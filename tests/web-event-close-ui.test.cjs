@@ -2,6 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const { eventCloseHref, readCloseReturn, closeHandoffHref, closePrerequisite, readCloseSnapshot, linearCloseProgress } = require('../apps/web/app/console/console-event-close.ts');
 const read = (p) => fs.readFileSync(`apps/web/app/console/${p}`, 'utf8');
 
@@ -129,7 +130,7 @@ test('linear snapshots come from the page bootstrap, with no polling or success 
   assert.equal(snapshot.openModules.length, 1);
   assert.equal(snapshot.reports[0].status, 'DRAFT');
   for (const [dir, file] of [['participants','ParticipantList'],['programs','ProgramsWorkspace'],['settings','SettingsWorkspace'],['messages','MessagingWorkspace'],['draws','DrawsWorkspace']]) {
-    const source = read(`events/[id]/${dir}/${file}.tsx`);
+    const source = dir === 'messages' ? readMessageWorkspaceSource() : read(`events/[id]/${dir}/${file}.tsx`);
     assert.match(source, /closeSnapshot: readCloseSnapshot\(event, workspace\)/);
     assert.match(source, /closeSnapshot=\{state\.closeSnapshot\}/);
   }
@@ -167,7 +168,7 @@ test('linear close never treats missing or inconsistent source proof as a comple
 });
 
 test('inline close archive reuses the exact stage confirmation, permissions and safe receipt path', () => {
-  const message = read('events/[id]/messages/MessagingWorkspace.tsx');
+  const message = readMessageWorkspaceSource();
   const settings = read('events/[id]/settings/SettingsWorkspace.tsx');
   const confirmation = read('console-ui/StageTransitionConfirmation.tsx');
   assert.match(message, /state\.canManage && state\.canArchive && state\.stage === "ENDED" && state\.closeSnapshot\.archiveAvailable && !state\.closeSnapshot\.registrationOpen && state\.closeSnapshot\.openModules\.length === 0/);
@@ -178,7 +179,8 @@ test('inline close archive reuses the exact stage confirmation, permissions and 
   assert.match(message, /confirmLeaveForArchive\(\)/);
   assert.match(message, /useConsoleDraftGuard\(archiveUnresolved/);
   assert.match(message, /UNCONFIRMED_WRITE_CLOSE_MESSAGE/);
-  assert.match(message, /text\(event\.stage\)\.toUpperCase\(\) === "ARCHIVED" && archiveCommandRef\.current/);
+  assert.match(message, /stage: text\(event\.stage\)\.toUpperCase\(\)/, 'the parsed stage is the upper-cased event stage');
+  assert.match(message, /ready\.stage === "ARCHIVED" && archiveCommandRef\.current/);
   assert.match(message, /서버 재조회에서 보관된 행사임을 확인했습니다/);
   assert.match(message, /<StageTransitionConfirmation label="보관"/);
   assert.match(settings, /<StageTransitionConfirmation/);

@@ -5,15 +5,13 @@
 // straight into the message body. Source-only assertions; rendered keyboard behavior belongs to main's browser audit.
 
 const { test } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
-const SOURCE = fs.readFileSync(
-  path.join(ROOT, 'apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx'),
-  'utf8'
-);
+const SOURCE = readMessageWorkspaceSource();
 
 test('a focus-only skip leads into the draft before the recipient list', () => {
   assert.match(SOURCE, /className="skip-link"/u, 'skip uses the shared focus-only pattern');

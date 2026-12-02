@@ -7,13 +7,14 @@
 // is filled automatically. Nothing here may send: the existing review and
 // confirmation remain the only path to message.create.
 const test = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { stripTypeScriptTypes } = require('node:module');
 
 const ROOT = path.join(__dirname, '..');
-const SOURCE = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx'), 'utf8');
+const SOURCE = readMessageWorkspaceSource();
 
 function extract(name) {
   const start = SOURCE.indexOf(`export function ${name}(`);

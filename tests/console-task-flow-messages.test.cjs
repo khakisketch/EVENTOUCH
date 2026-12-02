@@ -6,15 +6,13 @@
 // Source-only assertions; rendering and browser exercise belong to main.
 
 const { test } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
-const SOURCE = fs.readFileSync(
-  path.join(ROOT, 'apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx'),
-  'utf8'
-);
+const SOURCE = readMessageWorkspaceSource();
 const CSS = fs.readFileSync(
   path.join(ROOT, 'apps/web/app/console/events/[id]/messages/MessagingWorkspace.module.css'),
   'utf8'
@@ -125,7 +123,9 @@ test('unsent staged confirmation allows the reload overwrite confirm', () => {
 });
 test('reload requires no acceptance trace and a proven safe charset cancellation, behind permission and pending-work gates', () => {
   assert.match(SOURCE, /내용·대상 불러오기/u);
-  const guard = SOURCE.slice(SOURCE.indexOf('function canReloadCampaign('), SOURCE.indexOf('function failedReloadBlocked('));
+  const reloadStart = SOURCE.indexOf('function canReloadCampaign(');
+  assert.ok(reloadStart !== -1, 'expected canReloadCampaign');
+  const guard = SOURCE.slice(reloadStart, SOURCE.indexOf('\n}\n', reloadStart));
   assert.match(guard, /!campaign\.submissionUnconfirmed && !campaign\.genericSubmissionUnconfirmed/u);
   assert.match(guard, /!campaign\.deliveryUnconfirmed && !campaign\.providerGroupId/u);
   assert.match(guard, /campaign\.acceptedCount === null \|\| campaign\.acceptedCount === 0/u);

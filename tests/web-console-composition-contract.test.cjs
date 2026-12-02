@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 const webRequire = createRequire(path.join(__dirname, '../apps/web/package.json'));
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const ts = webRequire('typescript');
 
 const ROOT = path.join(__dirname, '..');
@@ -201,7 +202,7 @@ test('event identity is centralized while domain actions retain their meaning an
   assert.doesNotMatch(participants, /changeStatus\(person, "APPROVED"\)[\s\S]{0,100}variant="primary"/u);
   assert.doesNotMatch(read(targets[0]), /variant="primary"/u, 'operations overview keeps zero primary actions');
 
-  const messages = read(targets[4]);
+  const messages = readMessageWorkspaceSource();
   assert.equal((messages.match(/id="campaign-submit"/gu) ?? []).length, 1, 'one final submit remains');
   // Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): the composer is three steps inside the page; the step bar names them and each
   // step ends in one primary footer action. No sentence pills and no checklist remain.

@@ -6,6 +6,7 @@
 // the older message suites and is deliberately not weakened here.
 
 const { test } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const { WORK_TABS } = require('./helpers/work-tabs.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -13,7 +14,7 @@ const path = require('node:path');
 const { stripTypeScriptTypes } = require('node:module');
 
 const DIR = path.join(__dirname, '..', 'apps/web/app/console/events/[id]/messages');
-const SOURCE = fs.readFileSync(path.join(DIR, 'MessagingWorkspace.tsx'), 'utf8');
+const SOURCE = readMessageWorkspaceSource();
 const CSS = fs.readFileSync(path.join(DIR, 'MessagingWorkspace.module.css'), 'utf8');
 
 function load(...names) {
