@@ -542,7 +542,12 @@ function cancelMessage(ctx, input) {
     deliveryIds.size === deliveries.length && deliveries.every(delivery => delivery &&
       snapshotIds.has(delivery.participantId) && delivery.status === 'WAITING' &&
       !delivery.solapiMessageId && !delivery.providerMessageId && !delivery.sentType && !delivery.resultMatchUnconfirmed);
+  // A reservation cancelled before any provider handoff can be reloaded
+  // into the composer as-is. The flag is affirmative only: cancellations
+  // that do not satisfy the predicate carry false, and stored history is
+  // never reinterpreted.
   if (definitelyUnsent) {
+    message.reservationReloadSafe = true;
     const textIssue = smsCharacterGuard(message, ctx.workspace, { event: ctx.event, providerKind: ctx.messaging?.provider });
     if (textIssue) {
       message.smsTextProblemCount = textIssue.missing;
@@ -550,6 +555,8 @@ function cancelMessage(ctx, input) {
       message.smsTextProblemUnknown = textIssue.reason === 'SMS_CHARSET_REVIEW_UNAVAILABLE';
       message.smsTextReloadSafe = true;
     }
+  } else {
+    message.reservationReloadSafe = false;
   }
   const changed = messageRecipientChangeCount(message, ctx.workspace);
   if (changed) message.recipientChangeCount = changed;
