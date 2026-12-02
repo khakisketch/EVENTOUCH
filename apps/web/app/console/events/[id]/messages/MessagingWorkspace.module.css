@@ -817,14 +817,15 @@
   .historyFilters > span { flex-basis: 100%; font-size: var(--label); }
   .historyTable, .historyTable tbody { display: block; }
   .historyTable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .historyTable tr[data-history-row] { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--s1) var(--s3); padding: var(--s3); border-bottom: 1px solid var(--line); }
+  .historyTable tr[data-history-row] { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--s1) var(--s3); padding: var(--s3); border-bottom: 1px solid var(--line); }
   .historyTable td { display: block; min-width: 0; padding: 0; border: 0; }
   .historyIdentity { grid-column: 1 / -1; grid-row: 1; }
-  .historyChannel { grid-column: 1; grid-row: 3; font-size: var(--label); white-space: normal; }
-  .historyCount { grid-column: 2; grid-row: 3; font-size: var(--label); }
-  .historyTime { grid-column: 1 / -1; grid-row: 4; color: var(--muted); }
-  .historyStatus { grid-column: 1 / -1; grid-row: 2; text-align: left !important; max-width: none; display: flex; flex-wrap: wrap; gap: var(--s1); }
-  .historySource { grid-column: 1 / -1; grid-row: 5; font-size: var(--label); }
+  .historyStatus { grid-column: 1; grid-row: 2; text-align: left !important; max-width: none; display: flex; flex-wrap: wrap; gap: var(--s1); }
+  .historyChannel, .historyCount { grid-row: 2; font-size: var(--label); white-space: normal; }
+  .historyChannel { grid-column: 2; }
+  .historyCount { grid-column: 3; }
+  .historyTime { grid-column: 1; grid-row: 3; color: var(--muted); }
+  .historySource { grid-column: 2 / -1; grid-row: 3; font-size: var(--label); text-align: right; }
   .historyTable .historyDetailRow:not([hidden]) { display: block; }
   .historyDetailRow .campaignCard { padding: var(--s3); }
   .mobileCellLabel { display: inline; color: var(--muted); }

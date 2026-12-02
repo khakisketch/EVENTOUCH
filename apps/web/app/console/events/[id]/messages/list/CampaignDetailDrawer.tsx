@@ -54,6 +54,8 @@ type CampaignDetailDrawerProps = {
   providerCheckChoice: "ACCEPTED" | "NOT_ACCEPTED" | "";
   providerCheckConfirm: boolean;
   providerCheckError: string | null;
+  notice: { message: string; kind: "success" | "warning" } | null;
+  actionError: string | null;
   onClose: () => void;
   onConfirmHistory: (id: string, kind: "retry" | "execute" | "cancel") => void;
   onSync: (campaign: Campaign) => void;
@@ -86,6 +88,8 @@ export default function CampaignDetailDrawer({
   providerCheckChoice,
   providerCheckConfirm,
   providerCheckError,
+  notice,
+  actionError,
   onClose,
   onConfirmHistory,
   onSync,
@@ -124,6 +128,8 @@ export default function CampaignDetailDrawer({
       busy={busyAction !== null} onClose={onClose}
       footer={<ProductButton type="button" variant="ghost" disabled={busyAction !== null} onClick={onClose}>닫기</ProductButton>}>
       <div className={styles.detailBody}>
+        {notice ? <ConsoleNotice tone={notice.kind} role="status">{notice.message}</ConsoleNotice> : null}
+        {actionError ? <ConsoleNotice tone="danger" role="alert">{actionError}</ConsoleNotice> : null}
         <p className={styles.detailStatusRow} role="status">
           <StatusPill tone={resultMatchUnconfirmed ? "wait" : statusTone(campaign.status)}>
             {campaign.submissionUnconfirmed ? "공급사 접수 미확인" : resultMatchUnconfirmed ? "수신자 결과 확인 필요" : campaign.status === "SENT" && campaign.providerKind !== "solapi" ? "발송 기록 · 전달 근거 미확인" : messageStatusLabel(campaign.status)}

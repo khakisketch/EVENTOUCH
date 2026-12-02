@@ -11,6 +11,7 @@ const path = require('node:path');
 const WS = fs.readFileSync('apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx', 'utf8');
 const DRAWER = fs.readFileSync('apps/web/app/console/events/[id]/messages/list/CampaignDetailDrawer.tsx', 'utf8');
 const TABS = fs.readFileSync('apps/web/app/console/console-ui/console-work-tabs.ts', 'utf8');
+const CSS = fs.readFileSync('apps/web/app/console/events/[id]/messages/MessagingWorkspace.module.css', 'utf8');
 
 test('work tabs are exactly 발송 관리 · 자동 안내 · 템플릿, no 예약 발송 tab', () => {
   assert.match(TABS, /id: "history-heading", label: "발송 관리"/u);
@@ -55,12 +56,41 @@ test('drawer mounts ConsoleDialog presentation=drawer and owns execute/retry/can
   assert.match(DRAWER, /LockedProviderReference/u);
 });
 
-test('old scheduled hash redirects quietly to the scheduled bucket (Q3)', () => {
-  assert.match(WS, /window\.location\.hash === "#scheduled-heading"/u);
+test('old scheduled hash absorbs into the scheduled bucket (Q3)', () => {
+  assert.match(WS, /hash !== "scheduled-heading"/u);
   assert.match(WS, /setHistoryBucket\("scheduled"\)/u);
 });
 
 test('status pills: one representative pill plus attention plus ambiguous-receipt pill only', () => {
   assert.match(WS, /이전 작업 처리 확인 필요/u);
   assert.doesNotMatch(WS, /모의 예약·전달 없음<\/StatusPill>/u);
+});
+
+test('legacy scheduled hash absorbs on mount and hash navigation without fighting attention', () => {
+  assert.match(WS, /function absorbScheduledHash\(\)/u);
+  assert.match(WS, /window\.addEventListener\("hashchange", absorbScheduledHash\)/u);
+  assert.match(WS, /window\.addEventListener\("popstate", absorbScheduledHash\)/u);
+  assert.match(WS, /if \(typeof window === "undefined" \|\| attentionParam === "1"\) return;/u);
+});
+
+test('overwrite reload confirm renders at page level with re-validation', () => {
+  assert.match(WS, /〈\$\{state\.kind === "ready" \? \(state\.campaigns\.find/u);
+  assert.match(WS, /confirmLabel="불러오기"/u);
+  assert.match(WS, /작성 중인 발송 내용·선택이 교체됩니다/u);
+});
+
+test('leaving attention resets bucket and channel to the plain list', () => {
+  assert.match(WS, /if \(!pressed\) \{ setHistoryBucket\("all"\); setHistoryChannel\("ALL"\); \}/u);
+});
+
+test('drawer mirrors page-level result notice and action error', () => {
+  assert.match(DRAWER, /\{notice \? <ConsoleNotice tone=\{notice\.kind\} role="status">\{notice\.message\}<\/ConsoleNotice> : null\}/u);
+  assert.match(DRAWER, /actionError \? <ConsoleNotice tone="danger"/u);
+  assert.match(WS, /notice=\{campaignNotice\}/u);
+  assert.match(WS, /actionError=\{campaignError\}/u);
+});
+
+test('phone rows collapse to two lines (title/status, time/source)', () => {
+  assert.match(CSS, /\.historyChannel, \.historyCount \{ grid-row: 2;/u);
+  assert.match(CSS, /\.historySource \{ grid-column: 2 \/ -1; grid-row: 3;/u);
 });
