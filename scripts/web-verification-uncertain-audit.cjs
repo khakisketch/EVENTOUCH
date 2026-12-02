@@ -151,17 +151,21 @@ async function main() {
     await page.getByRole('button', { name: '인증번호 받기', exact: true }).click();
     await page.getByText('발송 여부는 미확인입니다.', { exact: false }).waitFor();
     assert.equal(signupRequests, 1);
+    // Six typed digits are confirmed on their own (no button press): that automatic check is the first, lost confirmation.
     await page.locator('#verify-code').fill(codes.get('01044445555'));
-    await page.getByRole('button', { name: '인증 확인', exact: true }).click();
     await page.getByText('인증 결과를 확인하지 못했습니다.', { exact: false }).waitFor();
+    assert.equal(signupConfirm, 1);
+    // The button is the explicit second check; the code was already consumed by the lost one, so the result stays unconfirmed.
+    const secondConfirm = page.waitForResponse((response) => response.url().includes('/verification/confirm'));
     await page.getByRole('button', { name: '인증 확인', exact: true }).click();
+    await secondConfirm;
     await page.getByText('인증 결과를 확인하지 못했습니다.', { exact: false }).waitFor();
     assert.equal(signupConfirm, 2);
     await page.getByRole('button', { name: '인증번호 다시 받기' }).click();
     await page.getByText('인증번호 요청을 접수했습니다.', { exact: false }).waitFor();
     assert.equal(signupRequests, 2);
+    // The fresh code is again confirmed automatically at six digits.
     await page.locator('#verify-code').fill(codes.get('01044445555'));
-    await page.getByRole('button', { name: '인증 확인', exact: true }).click();
     await page.getByText('연락처 인증됨.', { exact: false }).waitFor();
     await page.getByRole('button', { name: '신청하기', exact: true }).click();
     await page.waitForURL(/\/ticket/);

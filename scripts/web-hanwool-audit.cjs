@@ -115,7 +115,12 @@ async function clickCommandConfirm(page, button, confirmName, command) {
   const pending = page.waitForResponse((response) => matchesCommand(response, command), { timeout: 20000 });
   pending.catch(() => {});
   await button.click();
-  await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: confirmName, exact: true }).click();
+  const confirmGroup = page.getByRole('group', { name: '실행 확인', exact: true });
+  await confirmGroup.waitFor();
+  // The message final step also asks for a 「… 확인했습니다」 tick before its button enables.
+  const acknowledge = confirmGroup.getByRole('checkbox');
+  if (await acknowledge.count() && !(await acknowledge.isChecked())) await acknowledge.check();
+  await confirmGroup.getByRole('button', { name: confirmName, exact: true }).click();
   const response = await pending;
   // The body is only for the failure message. A page that navigates before it is read must not turn an
   // exact status check into a protocol error, so read it best-effort and keep the status assertion.
@@ -268,7 +273,7 @@ async function main() {
     await operator.locator('#campaign-body').fill('{{이름}}님, 럭키번호 {{럭키번호}} / {{티켓링크}}');
     await messageStep(operator, 3);
     await operator.getByRole('checkbox', { name: /모의 발송으로 기록/ }).check();
-    await clickCommandConfirm(operator, operator.getByRole('button', { name: '발송 검토', exact: true }), '모의 발송 기록', 'message.create-charset-reviewed');
+    await clickCommandConfirm(operator, operator.locator('#campaign-submit').filter({ hasText: '발송 검토' }), '모의 발송 기록', 'message.create-charset-reviewed');
     workspace = await read();
     const invitation = workspace.messages.find((message) => message.title === '검증 초대');
     assert.equal(invitation.status, 'SIMULATED'); assert.equal(invitation.simulate, true);

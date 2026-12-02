@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openStudioPanel } = require('./ui-journey-helpers.cjs');
+const { openStudioPanel, messageStep } = require('./ui-journey-helpers.cjs');
 const captureRoot = process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`system-improvement-20261024/ux-${runStamp()}`);
 const runId = process.env.EVENTOUCH_AUDIT_RUN_ID || new Date().toISOString().replace(/[:.]/g, '-');
 const OUT = path.join(captureRoot, `organizations-${runId}`);
@@ -214,7 +214,13 @@ async function main() {
     await createPanel.getByRole('button', { name: '이 조직으로 이동', exact: true }).click();
     await first.waitForURL('**/console');
     const cEvent = `ux-c-event-${f.suffix}`;
-    await f.helpers.insertEvent(f.harness.database, { orgId: cOrg.id, id: cEvent, slug: cEvent, payload: { id: cEvent, slug: cEvent, name: '신규 C 행사', stage: 'LIVE', features: [] }, workspace: f.helpers.emptyWorkspace() });
+    // V3.3: the 모의 발송으로 기록 option lives in step 2, which opens only once a recipient is picked, so the event needs one approved person.
+    const cWorkspace = f.helpers.emptyWorkspace();
+    cWorkspace.participants = [{
+      id: `ux-c-person-${f.suffix}`, name: '신규 C 참가자', phone: '01010100777', email: '', company: '', group: '일반', status: 'APPROVED', registrationType: 'PRE', inside: false, everIn: false,
+      revoked: false, ticket: `ET:${cEvent}:T-ux-c-${f.suffix}`, ticketExpiresAt: '', paymentStatus: 'FREE', answers: {}, consent: null, createdAt: new Date().toISOString(),
+    }];
+    await f.helpers.insertEvent(f.harness.database, { orgId: cOrg.id, id: cEvent, slug: cEvent, payload: { id: cEvent, slug: cEvent, name: '신규 C 행사', stage: 'LIVE', features: [] }, workspace: cWorkspace });
     // Deliberately contradictory process-global health fixture: the current
     // org display must still use real scoped integrations, never inherit it.
     await first.route('**/api/health', async (route) => {
@@ -226,6 +232,7 @@ async function main() {
     await first.locator('#message-compose-open').click();
     // Reopened 2026-11-24 (시안 A): the sentence (with its three pills) is the always-visible composer marker.
     await first.locator('#campaign-step-heading').waitFor();
+    await first.getByRole('checkbox', { name: /신규 C 참가자/ }).first().check(); await messageStep(first, 2);
     const simulation = first.getByLabel('모의 발송으로 기록', { exact: false });
     check('fresh org starts in locked simulation mode without inherited real send', await simulation.isChecked() && await simulation.isDisabled());
     await capture(first, 'new-org-simulation-only-390');
