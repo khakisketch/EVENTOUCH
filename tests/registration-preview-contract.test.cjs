@@ -21,12 +21,14 @@ test('operator form preview uses the attendee field order and real disabled cont
     require(id) {
       if (id === 'react') return React;
       if (id === 'react/jsx-runtime') return require(path.join(__dirname, '..', 'apps/web/node_modules/react/jsx-runtime'));
-      if (id.endsWith('fields.module.css') || id.endsWith('register.module.css')) return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
+      if (id.endsWith('fields.module.css') || id.endsWith('register.module.css') || id.endsWith('studio.module.css')) return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
       // V3.3 (2026-12-02): the common preview head (편집 중 | 게시본, 첫 방문 | 등록 후) replaces the two ghost buttons.
       if (id.endsWith('/PreviewHead')) return { default: (props) => React.createElement('div', {
         'data-preview-head': '', 'data-source': props.source, 'data-audience': props.audience,
         'data-published-disabled': props.publishedDisabled || undefined, 'data-audience-disabled': props.audienceDisabled || undefined,
       }, props.title) };
+      // W1 (2026-12-02): 「크게 보기」 opens the large view in a dialog; it is closed while the rail is rendered here.
+      if (id.endsWith('/ConsoleDialog')) return { default: () => null };
       if (id.endsWith('/DeviceFrame')) return { default: (props) => React.createElement('div', { 'data-device': props.variant }, props.children) };
       if (id.endsWith('/AttendeeIcons')) return { default: () => null };
       if (id.endsWith('/EventBanner')) return { default: (props) => React.createElement('div', { className: props.className, 'data-banner': '' }, props.title, props.kicker) };
