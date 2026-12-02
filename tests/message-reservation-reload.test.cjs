@@ -60,20 +60,59 @@ test('a-draft-cancellation-is-not-reload-safe', async () => {
 });
 
 test('prior-submission-signals-are-never-reload-safe', async () => {
+  const delivery = (overrides = {}) => ({ participantId: 'p1', name: 'kim', status: 'WAITING', ...overrides });
   const cases = [
+    // Core submission signals (pre-existing predicate).
     { attempts: 1 },
     { providerSubmission: { id: 'prior' } },
     { providerGroupId: 'prior' },
     { deliveryUnconfirmed: true },
-    { acceptedCount: 1 },
+    { genericSubmissionUnconfirmed: true },
+    { genericAttemptActive: true },
     { dispatchedAt: new Date().toISOString() },
-    { deliveries: [{ participantId: 'p1', name: 'kim', status: 'SENT' }] },
+    { acceptedCount: 1 },
+    { deliveries: [delivery({ status: 'SENT' })] },
+    { deliveries: [delivery({ solapiMessageId: 'supplier-1' })] },
+    { deliveries: [delivery({ providerMessageId: 'supplier-1' })] },
+    { deliveries: [delivery({ sentType: 'SMS' })] },
+    { deliveries: [delivery({ resultMatchUnconfirmed: true })] },
     { recipientIds: ['p1', 'p1'] },
+    // Contradictory stored provider acceptance/delivery evidence: the
+    // server writes these on real sends, so a record carrying any of them
+    // is ineligible even when the core submission flags were lost.
+    { genericTransport: true },
+    { genericStopRequested: true },
+    { dispatchBlockedReason: 'EVENT_ARCHIVED' },
+    { providerKind: 'solapi' },
+    { deliveredCount: 1 },
+    { failedCount: 1 },
+    { resolvedAt: new Date().toISOString() },
+    { deliveries: [delivery({ providerId: 'supplier-1' })] },
+    { deliveries: [delivery({ genericProviderResult: 'ACCEPTED' })] },
+    { deliveries: [delivery({ genericProviderResult: 'UNKNOWN' })] },
+    { deliveries: [delivery({ manualProviderReview: { outcome: 'ACCEPTED' } })] },
+    { deliveries: [delivery({ error: null })] },
+    { deliveries: [delivery({ error: 'earlier failure' })] },
+    { deliveries: [delivery({ replacedFallback: true })] },
+    { deliveries: [delivery({ receivedAt: new Date().toISOString() })] },
+    { deliveries: [delivery({ statusCode: 200 })] },
   ];
   for (const change of cases) {
     const { stored } = await cancel(reservation(change));
+    assert.equal(stored.status, 'CANCELLED', JSON.stringify(change));
     assert.equal(stored.reservationReloadSafe, false, JSON.stringify(change));
+    assert.notEqual(stored.smsTextReloadSafe, true, 'smsText contract unchanged on ineligible cancellations');
   }
+});
+
+test('persisted-cancel-receipt-carries-the-field', async () => {
+  // domain.execute persists result.body as the command receipt and replays
+  // it verbatim; simulate that persistence round-trip with JSON.
+  const { stored } = await cancel(reservation());
+  assert.equal(stored.reservationReloadSafe, true);
+  const persisted = JSON.parse(JSON.stringify({ command: 'message.cancel', response: { message: stored } }));
+  assert.equal(persisted.response.message.reservationReloadSafe, true, 'persisted receipt keeps the field');
+  assert.deepEqual(JSON.parse(JSON.stringify(persisted)).response.message, persisted.response.message, 'receipt replays verbatim');
 });
 
 test('existing-cancelled-history-gains-no-flag', async () => {
@@ -84,6 +123,18 @@ test('existing-cancelled-history-gains-no-flag', async () => {
   const moved = followEventDate(workspace, '2020-01-01', { now: Date.now() });
   assert.equal(moved.cancelled, 1);
   assert.equal('reservationReloadSafe' in workspace.messages[0], false, 'no historical inference');
+});
+
+test('historical-projection-leaves-legacy-records-untouched', () => {
+  // Legacy stored rows carry no flag; the read projection must not invent
+  // one. operatorMessageLookup is the exact mapper server/state.js applies
+  // to stored messages on every operator read.
+  const legacy = reservation({ status: 'SENT' });
+  delete legacy.reservationReloadSafe;
+  const projected = operatorMessageLookup(structuredClone(legacy));
+  assert.equal('reservationReloadSafe' in projected, false, 'projection never adds the field');
+  const cancelledLegacy = reservation({ status: 'CANCELLED' });
+  assert.equal('reservationReloadSafe' in operatorMessageLookup(structuredClone(cancelledLegacy)), false);
 });
 
 test('projection-preserves-the-field', () => {
