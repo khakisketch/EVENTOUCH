@@ -39,6 +39,11 @@ type ConsolePageHeaderProps = {
   titleSwitch?: ReactNode;
   /** "Entered" screens (a back link and a title) keep one hairline under the header. */
   entered?: boolean;
+  /**
+   * Phones only: draw the actions as their own line under the description (several buttons that no menu can take) instead of
+   * on the title row's right (W10, 2026-12-02: the default, the page's one action beside the title).
+   */
+  actionsBelow?: boolean;
   className?: string;
 };
 
@@ -72,12 +77,13 @@ export default function ConsolePageHeader({
   titleAddon,
   titleSwitch,
   entered,
+  actionsBelow,
   className,
 }: ConsolePageHeaderProps) {
   const classNames = [styles.pageHeader, className].filter(Boolean).join(" ");
 
   return (
-    <header className={classNames} data-entered={entered || back ? "true" : undefined} data-event-line={eventLine === false ? "off" : undefined}>
+    <header className={classNames} data-entered={entered || back ? "true" : undefined} data-actions={actionsBelow || entered || back ? "below" : undefined} data-event-line={eventLine === false ? "off" : undefined}>
       <div className={styles.pageIdentity}>
         {back ? (
           <Link className={styles.backLink} href={back.href} inert={back.inert} aria-hidden={back.inert ? "true" : undefined} tabIndex={back.inert ? -1 : undefined}>

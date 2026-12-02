@@ -120,10 +120,13 @@ test('shared page header aligns title and action while retaining metadata and mo
   assert.match(css, /\.pageActions\s*\{[^}]*grid-area:\s*actions/su);
   assert.match(css, /\.pageActions\s*>\s*\*\s*\{[^}]*flex:\s*0\s+1\s+auto/su);
   assert.doesNotMatch(css, /\.pageActions\s*>\s*\*\s*\{[^}]*flex:\s*1\s+1\s+140px/su);
-  // Phones (V3.3 V6): the buttons always keep their own row under the description, left-aligned, instead of cramping the one-line H1.
-  assert.equal(cssDeclarations(css, '.pageHeader', '(max-width: 768px)')['grid-template-areas'], '"back" "meta" "title" "desc" "actions" "switch" "badges"');
-  assert.equal(cssDeclarations(css, '.pageActions', '(max-width: 768px)')['justify-content'], 'flex-start');
-  assert.equal(cssDeclarations(css, '.pageActions', '(max-width: 768px)')['min-height'], 'var(--control-min-size)');
+  // Phones (W10, 2026-12-02, replaces V3.3 V6): the page's one action sits on the title row's right; several buttons (and the entered
+  // screens) keep their own row under the description, left-aligned.
+  assert.equal(cssDeclarations(css, '.pageHeader:not([data-actions="below"])', '(max-width: 768px)')['grid-template-areas'], '"back back" "meta meta" "title actions" "desc desc" "switch switch" "badges badges"');
+  assert.equal(cssDeclarations(css, '.pageHeader:not([data-actions="below"]) .pageActions', '(max-width: 768px)')['justify-content'], 'flex-end');
+  assert.equal(cssDeclarations(css, '.pageHeader[data-actions="below"]', '(max-width: 768px)')['grid-template-areas'], '"back" "meta" "title" "desc" "actions" "switch" "badges"');
+  assert.equal(cssDeclarations(css, '.pageHeader[data-actions="below"] .pageActions', '(max-width: 768px)')['justify-content'], 'flex-start');
+  assert.equal(cssDeclarations(css, '.pageHeader[data-actions="below"] .pageActions', '(max-width: 768px)')['min-height'], 'var(--control-min-size)');
   // The new title-row wrapper preserves the existing shared actions API.
   const header = read('app/console/console-ui/ConsolePageHeader.tsx');
   assert.match(header, /actions\?: ReactNode/u);

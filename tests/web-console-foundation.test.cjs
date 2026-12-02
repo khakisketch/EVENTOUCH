@@ -336,9 +336,15 @@ test('shared body patterns export stable classes without duplicating controls', 
   const mobileHeader = cssDeclarations(css, '.pageHeader', '(max-width: 768px)');
   assert.equal(mobileHeader['column-gap'], 'var(--s3)');
   assert.equal(cssDeclarations(css, '.pageHeader[data-entered]', '(max-width: 768px)')['padding-bottom'], 'var(--s4)');
-  // Phones (V3.3 V6): event name, title, description, buttons, then tabs; the buttons always take their own row under the description.
-  assert.equal(mobileHeader['grid-template-columns'], 'minmax(0, 1fr)');
-  assert.equal(mobileHeader['grid-template-areas'], '"back" "meta" "title" "desc" "actions" "switch" "badges"');
+  // Phones (W10, 2026-12-02; replaces V3.3 V6): event name, the TITLE ROW (title left, the one action right), description, tabs.
+  const phoneDefault = cssDeclarations(css, '.pageHeader:not([data-actions="below"])', '(max-width: 768px)');
+  assert.equal(phoneDefault['grid-template-columns'], 'minmax(0, 1fr) auto');
+  assert.equal(phoneDefault['grid-template-areas'], '"back back" "meta meta" "title actions" "desc desc" "switch switch" "badges badges"');
+  assert.equal(phoneDefault['grid-template-rows'], 'auto auto var(--control-min-size) auto auto auto', 'the title row is one 44px control high with or without an action');
+  // Several header buttons (no menu can take them) and the entered screens keep the buttons as one line under the description.
+  const phoneBelow = cssDeclarations(css, '.pageHeader[data-actions="below"]', '(max-width: 768px)');
+  assert.equal(phoneBelow['grid-template-columns'], 'minmax(0, 1fr)');
+  assert.equal(phoneBelow['grid-template-areas'], '"back" "meta" "title" "desc" "actions" "switch" "badges"');
   assert.equal(cssDeclarations(css, '.pageIdentity h1')['white-space'], 'nowrap', 'the title never wraps');
   assert.doesNotMatch(css, /\.pageContext|\.contextLink|"context"/u, 'the breadcrumb row and its grid area are gone');
   assert.equal(cssDeclarations(css, '.pageSubline', '(min-width: 769px)').display, 'none', 'the event name shows on phones only');
@@ -390,26 +396,31 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   // C9 (kept by V6): tabs keep one y within a bundle. The title row is 44px with or without buttons, and on phones the buttons
   // row is 44px, which a tab screen without buttons leaves empty above its tabs.
   assert.equal(cssDeclarations(css, '.pageIdentity h1')['line-height'], 'var(--control-min-size)', 'one 44px title row on every screen');
-  assert.equal(cssDeclarations(css, '.pageActions', '(max-width: 768px)')['min-height'], 'var(--control-min-size)');
+  assert.equal(cssDeclarations(css, '.pageHeader[data-actions="below"] .pageActions', '(max-width: 768px)')['min-height'], 'var(--control-min-size)');
+  assert.equal(cssDeclarations(css, '.pageHeader:not([data-actions="below"]):not([data-event-line="off"]) .pageIdentity h1', '(max-width: 768px)')['line-height'], 'var(--control-min-size)', 'phones: the title line is the 44px row on every screen of the default order');
+  assert.equal(cssDeclarations(css, '.pageHeader:not([data-actions="below"]) .pageActions', '(max-width: 768px)')['justify-content'], 'flex-end', 'phones: the action sits on the title row\'s right');
   // Neither the title row (desktop) nor the buttons row (phones, with tabs) takes its height from its content: one pixel of
   // difference between two screens of a bundle (a 45px button, a wrapped chip) would move their tabs.
   assert.equal(cssDeclarations(css, '.pageHeader')['grid-template-rows'], 'auto auto var(--control-min-size) auto auto auto');
-  assert.equal(cssDeclarations(css, '.pageHeader:not(:has(.pageActions))', '(max-width: 768px)')['grid-template-areas'], '"back" "meta" "title" "desc" "actions" "switch" "badges"', 'without buttons the seven rows stay, so the fixed tracks line up');
-  const tabsHeader = '.pageHeader:has(.pageSwitch:not(:empty))';
+  assert.equal(cssDeclarations(css, '.pageHeader:not([data-actions="below"]):not(:has(.pageActions))', '(max-width: 768px)')['grid-template-areas'], '"back" "meta" "title" "desc" "switch" "badges"', 'a title row without an action keeps its 44px row (the same rows, one column)');
+  const tabsHeader = '.pageHeader[data-actions="below"]:has(.pageSwitch:not(:empty))';
   assert.equal(cssDeclarations(css, tabsHeader, '(max-width: 768px)')['grid-template-rows'], 'auto auto auto auto calc(var(--control-min-size) + var(--s3)) auto auto', 'the buttons row is a fixed track, with or without buttons');
-  assert.equal(cssDeclarations(css, '.pageHeader:has(.pageTitleGroup):has(.pageSwitch:not(:empty))', '(max-width: 768px)')['grid-template-rows'], 'auto auto var(--control-min-size) auto calc(var(--control-min-size) + var(--s3)) auto auto', 'with a chip beside the title the title row is the chip\'s 44px target, arrived or not');
-  assert.equal(cssDeclarations(css, '.pageHeader:has(.pageTitleGroup) .pageIdentity h1', '(max-width: 768px)')['line-height'], 'var(--control-min-size)');
+  assert.equal(cssDeclarations(css, '.pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty))', '(max-width: 768px)')['grid-template-rows'], 'auto auto var(--control-min-size) auto calc(var(--control-min-size) + var(--s3)) auto auto', 'with a chip beside the title the title row is the chip\'s 44px target, arrived or not');
+  assert.equal(cssDeclarations(css, '.pageHeader[data-actions="below"]:has(.pageTitleGroup) .pageIdentity h1', '(max-width: 768px)')['line-height'], 'var(--control-min-size)');
   // The phone buttons row is exactly one line starting at one y: it never wraps (a screen that cannot fit moves buttons into a menu).
   const phoneActions = cssDeclarations(css, `${tabsHeader} .pageActions`, '(max-width: 768px)');
   assert.equal(phoneActions['align-self'], 'start');
   assert.equal(phoneActions['flex-wrap'], 'nowrap');
   assert.equal(phoneActions.height, 'var(--control-min-size)');
   assert.equal(cssDeclarations(css, `${tabsHeader} .pageTitleGroup`, '(max-width: 768px)')['flex-wrap'], 'nowrap');
+  // W10: which screens keep the buttons under the description is one list in the shared frame (several buttons no menu can take).
+  assert.match(readUi('ConsolePage.tsx'), /ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId\[\] = \["content", "attendeePage", "form", "programs"\]/u);
+  assert.match(readUi('ConsolePageHeader.tsx'), /data-actions=\{actionsBelow \|\| entered \|\| back \? "below" : undefined\}/u);
   assert.match(readWeb('app/console/console-ui/use-phone-viewport.ts'), /\(max-width: 768px\)/u);
   const theme = readWeb('app/console/events/[id]/page/ThemeWorkspace.tsx');
   assert.match(theme, /\{saveButton\}\s*<AttendeeScreenMenu label="더 보기" items=\{\[\.\.\.\(publicAvailable \? \[\{ key: "qr", label: "행사 안내 QR"[\s\S]*?\.\.\.revertItems\]\} \/>\s*\{review\}/u, 'every width: 초안 저장 + 더 보기 (QR, 되돌리기 항목) + the primary on one line');
   assert.doesNotMatch(theme, /if \(phone\) \{/u, 'no separate phone branch for the header actions');
-  // A header without tabs takes the compact title line on phones (the events list keeps its first event on the first screen).
+  // The entered screens' title keeps the compact line on phones; every other screen's title is the 44px row (W10).
   assert.equal(cssDeclarations(css, '.pageIdentity h1', '(max-width: 768px)')['line-height'], 'var(--lh-tight)');
   // The title is one line that ends in an ellipsis instead of running under the buttons.
   const h1 = cssDeclarations(css, '.pageIdentity h1');

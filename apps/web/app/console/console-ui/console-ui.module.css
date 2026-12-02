@@ -1056,41 +1056,45 @@
 
 @media (max-width: 768px) {
  .page { gap: var(--s4); }
- .pageHeader {
-  column-gap: var(--s3);
+ .pageHeader { column-gap: var(--s3); }
+ .pageHeader[data-entered] { padding-bottom: var(--s4); }
+ .pageIdentity h1 { font-size: 26px; line-height: var(--lh-tight); }
+ /* Phone order (W10, 2026-12-02, owner: "참가자 추가가 따로 밑에 있어 어색해 옆으로"): event name, then the TITLE ROW (title left,
+    the page's one action right, always one 44px row), description, tabs. The row is 44px with or without an action, so a
+    bundle's tabs keep one y on every screen and nothing moves while a screen loads (V6, V12, W2). */
+ .pageHeader:not([data-actions="below"]) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "back back" "meta meta" "title actions" "desc desc" "switch switch" "badges badges";
+  grid-template-rows: auto auto var(--control-min-size) auto auto auto;
+ }
+ .pageHeader:not([data-actions="below"]):not(:has(.pageActions)) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "back" "meta" "title" "desc" "switch" "badges";
+ }
+ .pageHeader:not([data-actions="below"]):not([data-event-line="off"]) .pageIdentity h1 { line-height: var(--control-min-size); }
+ /* The overview's title is the event name (up to two lines): its row grows with it, never below one control. */
+ .pageHeader[data-event-line="off"]:not([data-actions="below"]) { grid-template-rows: auto auto minmax(var(--control-min-size), auto) auto auto auto; }
+ .pageHeader[data-event-line="off"]:not([data-actions="below"]):not(:has(.pageActions)) { grid-template-rows: auto auto minmax(var(--control-min-size), auto) auto auto auto; }
+ .pageHeader:not([data-actions="below"]) .pageActions { justify-content: flex-end; flex-wrap: nowrap; min-height: 0; margin-top: 0; }
+ .pageHeader:not([data-actions="below"]) .pageActions > * { flex-shrink: 0; }
+ .pageActions > :global(.console-header-group) { flex-wrap: wrap; }
+ /* A header whose actions are several (게시 검토 + 공지 작성, 초안 저장 + 더 보기 + 게시 검토, 새로고침 + 게시 검토 + 프로그램 만들기) and the
+    entered screens keep the earlier phone order: title, description, the buttons as ONE line of their own, then the tabs.
+    The buttons row is a fixed track (control height + its gap) with or without buttons, so a bundle's tabs sit at one y
+    (V3.3 V6); it is exactly one line and never wraps (see use-phone-viewport.ts for the 더 보기 menu that keeps it so). */
+ .pageHeader[data-actions="below"] {
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "back" "meta" "title" "desc" "actions" "switch" "badges";
   grid-template-rows: none;
  }
- /* The same seven rows without buttons (the row stays, empty), so the tracks below line up with the buttons variant. */
- .pageHeader:not(:has(.pageActions)) { grid-template-areas: "back" "meta" "title" "desc" "actions" "switch" "badges"; }
- .pageHeader[data-entered] { padding-bottom: var(--s4); }
- .pageIdentity h1 { font-size: 26px; line-height: var(--lh-tight); }
- /* Phones: the title takes the compact line on every screen (the events list keeps its first event on the first phone screen, and
-    the organization screens read at one y). A header with a state chip beside the title (行사 페이지 bundle) keeps the 44px row
-    of the chip's touch target, whether the chip has arrived yet or not, so its tabs never move when it does. */
- .pageHeader:has(.pageTitleGroup) .pageIdentity h1 { line-height: var(--control-min-size); }
- /* Order: event name, title, description, buttons, tabs. The buttons always take their own row under the description;
-    a screen with tabs but no buttons leaves the same 44px row empty, so a bundle's tabs sit at one y on every screen. */
- .pageActions { justify-content: flex-start; min-height: var(--control-min-size); margin-top: var(--s3); }
- /* With tabs (V3.3 V6, one y for the tabs of a bundle) the header's rows above them are fixed tracks: the title row, and the
-    buttons row (control height + its gap), with or without buttons. The buttons row is exactly ONE line that starts at the
-    same y on every screen: a screen whose buttons do not fit one phone line moves its secondary ones into a menu (see
-    use-phone-viewport.ts), it never wraps. Taller content overflows its track instead of moving what is under it. */
- .pageHeader:has(.pageSwitch:not(:empty)) { grid-template-rows: auto auto auto auto calc(var(--control-min-size) + var(--s3)) auto auto; }
- .pageHeader:has(.pageTitleGroup):has(.pageSwitch:not(:empty)) { grid-template-rows: auto auto var(--control-min-size) auto calc(var(--control-min-size) + var(--s3)) auto auto; }
- .pageHeader:has(.pageSwitch:not(:empty)) .pageTitleGroup { flex-wrap: nowrap; }
- .pageHeader:has(.pageSwitch:not(:empty)) .pageActions { align-self: start; flex-wrap: nowrap; height: var(--control-min-size); min-height: 0; margin-top: var(--s3); }
- .pageHeader:has(.pageSwitch:not(:empty)) .pageActions > * { flex-shrink: 0; }
- .pageActions > :global(.console-header-group) { flex-wrap: wrap; }
- /* The overview's refresh sits on the title row's right (V3.3 prototype), not on its own row under the description. */
- .pageHeader:has(:global(.console-header-updated)) {
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "meta meta" "title actions" "desc desc" "switch switch" "badges badges";
- }
- .pageHeader:has(:global(.console-header-updated)) .pageActions { margin-top: 0; min-height: 0; justify-content: flex-end; }
- /* Before the refresh button arrives (loading, W2) the overview's title row is still one control high, so the title and what is under it stay put. */
- .pageHeader[data-event-line="off"]:not(:has(.pageActions)) { grid-template-rows: auto auto minmax(var(--control-min-size), auto) auto auto auto auto; }
+ /* A header with a state chip beside the title keeps the 44px row of the chip's touch target, whether the chip has arrived yet or not. */
+ .pageHeader[data-actions="below"]:has(.pageTitleGroup) .pageIdentity h1 { line-height: var(--control-min-size); }
+ .pageHeader[data-actions="below"] .pageActions { justify-content: flex-start; min-height: var(--control-min-size); margin-top: var(--s3); }
+ .pageHeader[data-actions="below"]:has(.pageSwitch:not(:empty)) { grid-template-rows: auto auto auto auto calc(var(--control-min-size) + var(--s3)) auto auto; }
+ .pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty)) { grid-template-rows: auto auto var(--control-min-size) auto calc(var(--control-min-size) + var(--s3)) auto auto; }
+ .pageHeader[data-actions="below"]:has(.pageSwitch:not(:empty)) .pageTitleGroup { flex-wrap: nowrap; }
+ .pageHeader[data-actions="below"]:has(.pageSwitch:not(:empty)) .pageActions { align-self: start; flex-wrap: nowrap; height: var(--control-min-size); min-height: 0; margin-top: var(--s3); }
+ .pageHeader[data-actions="below"]:has(.pageSwitch:not(:empty)) .pageActions > * { flex-shrink: 0; }
  .sectionPanel { padding: var(--s4); }
 }
 

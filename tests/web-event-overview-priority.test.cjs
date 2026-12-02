@@ -149,8 +149,8 @@ test('live overview compaction removes repeats and blank height without changing
   // Header (V3.3 2026-12-02, shared frame): the title row carries the check time + refresh at the right, badges sit under the title; phones stack event name, title, buttons, badges.
   assert.match(shared, /\.pageActions \{\s*grid-area: actions;/u);
   assert.match(shared, /\.pageBadges \{\s*grid-area: badges;/u);
-  assert.match(shared, /grid-template-areas: "back" "meta" "title" "desc" "actions" "switch" "badges";/u, 'phone header stacks event name, title, description, buttons, tabs, badges');
-  assert.match(shared, /\.pageHeader:has\(:global\(\.console-header-updated\)\) \{\s*grid-template-columns: minmax\(0, 1fr\) auto;\s*grid-template-areas: "meta meta" "title actions"/u, 'phones keep the refresh on the title row');
+  assert.match(shared, /grid-template-areas: "back" "meta" "title" "desc" "actions" "switch" "badges";/u, 'a header with several buttons stacks event name, title, description, buttons, tabs, badges');
+  assert.match(shared, /\.pageHeader:not\(\[data-actions="below"\]\) \{\s*grid-template-columns: minmax\(0, 1fr\) auto;\s*grid-template-areas: "back back" "meta meta" "title actions"/u, 'phones keep the refresh (every single action, W10) on the title row');
   assert.match(boardCss, /\.workColumn \[data-console-section-head\] \{ min-height: var\(--control-min-size\); \}/u, '지금 할 일 머리는 일정 머리와 같은 높이라 제목 기준선이 같다');
   assert.doesNotMatch(boardCss, /\.prepHero \{ background/u, '행사 준비 카드는 흰 카드다');
   // Polish 2026-12-02: the in-sentence 「일정 추가」 link of an empty schedule is a 44px target on every width.

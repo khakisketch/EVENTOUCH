@@ -156,9 +156,11 @@ async function main() {
         if (width <= 768) {
           const heading = await page.getByRole('heading', { level: 1, name: '결과 보고서', exact: true }).boundingBox();
           const refresh = await page.getByRole('button', { name: '새로고침', exact: true }).boundingBox();
-          // V6: 휴대폰 머리 순서는 행사명 → 제목 → 설명 → 주 행동(새로고침) → 탭이다. 새로고침은 제목 아래 머리 안, 탭 위에 있다.
+          // W10: 휴대폰 머리 순서는 행사명 → 제목 줄(제목 왼쪽, 주 행동 새로고침 오른쪽 같은 줄) → 설명 → 탭이다.
           const tabs = await page.getByRole('navigation', { name: '결과 보고서 화면' }).boundingBox();
-          assert.ok(refresh.y > heading.y && refresh.y - heading.y < 120 && refresh.y < tabs.y, '모바일 새로고침은 제목 아래 머리 안, 탭 위에 있다');
+          assert.ok(Math.abs((refresh.y + refresh.height / 2) - (heading.y + heading.height / 2)) <= 4, '모바일 새로고침은 제목과 같은 줄에 있다');
+          assert.ok(Math.abs(width - 16 - (refresh.x + refresh.width)) <= 1, '새로고침의 오른쪽 끝이 본문 거터에 맞는다');
+          assert.ok(refresh.x > heading.x && refresh.y + refresh.height < tabs.y, '새로고침은 제목 오른쪽, 탭 위에 있다');
         }
         await page.screenshot({ path: path.join(out, `analysis-${width}.png`), fullPage: true });
       }

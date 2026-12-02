@@ -87,5 +87,5 @@ test('screens that keep a chip or a spacing class in their ready header keep it 
   const roster = read('events/[id]/participants/ParticipantList.tsx');
   assert.equal(roster.match(/eventId=\{eventId\} className=\{styles\.workbenchPage\}>/gu)?.length, 2, 'loading and failed');
   const css = read('console-ui/console-ui.module.css');
-  assert.match(css, /\.pageHeader\[data-event-line="off"\]:not\(:has\(\.pageActions\)\) \{ grid-template-rows: auto auto minmax\(var\(--control-min-size\), auto\) auto auto auto auto; \}/u);
+  assert.match(css, /\.pageHeader\[data-event-line="off"\]:not\(\[data-actions="below"\]\):not\(:has\(\.pageActions\)\) \{ grid-template-rows: auto auto minmax\(var\(--control-min-size\), auto\) auto auto auto; \}/u);
 });
