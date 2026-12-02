@@ -231,6 +231,30 @@ function consentTime(value: string): string {
 // people, a normal working state rather than an urgent error.
 const ATTENDANCE = ["NOT_ENTERED", "INSIDE", "LEFT", "REVIEW"] as const;
 
+// 필터 한 묶음: 네이티브 radio를 칩처럼 그린 단일 선택 그룹. 선택은 즉시 적용된다.
+function FilterChoiceGroup({ name, labelId, label, value, options, onChange }: {
+  name: string;
+  labelId: string;
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className={styles.filterGroup}>
+      <span id={labelId} className={styles.filterGroupLabel}>{label}</span>
+      <div role="radiogroup" aria-labelledby={labelId} className={styles.filterChips}>
+        {options.map((option) => (
+          <label key={option.value} className={styles.filterChip}>
+            <input type="radio" name={name} value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function attendanceLabel(attendance: string): string {
   switch (attendance) {
     case "NOT_ENTERED":
@@ -512,14 +536,39 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   const [groupFilter, setGroupFilter] = useState("");
   const [attendanceFilter, setAttendanceFilter] = useState("");
   const [ticketFilter, setTicketFilter] = useState("");
-  // Mobile disclosure for the three advanced selects: the search stays a
-  // full-width row on every viewport, while status/group/attendance collapse
-  // behind a compact filter toggle at <=768px (desktop keeps them inline via
-  // CSS and hides the toggle). Values survive open/close; only an explicit
-  // reset clears them, never the selection.
+  // 그룹·출입·티켓 필터는 「필터」 토글이 여는 겹침 카드(비모달 팝오버)에 있다. 검색은 한 줄로
+  // 항상 보이고, 패널은 열고 닫아도 값을 지우지 않는다(초기화만 지운다). 아래 목록을 밀지 않는다.
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterToggleRef = useRef<HTMLButtonElement>(null);
   const advancedFiltersRef = useRef<HTMLDivElement>(null);
+  const filterAnchorRef = useRef<HTMLDivElement>(null);
+  // 열려 있는 동안 패널 밖을 누르면 닫는다(토글은 자기 클릭이 처리). Tab으로 패널 밖에
+  // 나가는 경우는 앵커의 onBlur가 닫는다. 로딩 분기보다 앞에 둔다(훅 순서).
+  useEffect(() => {
+    if (!filtersOpen) return undefined;
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (target instanceof Node && !filterAnchorRef.current?.contains(target)) setFiltersOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [filtersOpen]);
+  // 카드는 화면 아래로 잘리지 않게 남은 높이만큼만 자라고 그 안에서 스크롤한다(열릴 때·크기·스크롤 변경 시 다시 잰다).
+  useEffect(() => {
+    const panel = advancedFiltersRef.current;
+    if (!filtersOpen || !panel) return undefined;
+    function fit() {
+      if (!panel) return;
+      panel.style.setProperty("--filter-room", `${Math.max(240, Math.floor(window.innerHeight - panel.getBoundingClientRect().top - 16))}px`);
+    }
+    fit();
+    window.addEventListener("resize", fit);
+    document.addEventListener("scroll", fit, true);
+    return () => {
+      window.removeEventListener("resize", fit);
+      document.removeEventListener("scroll", fit, true);
+    };
+  }, [filtersOpen, state.kind]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [groupDraft, setGroupDraft] = useState("");
@@ -769,12 +818,8 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
       setQuery(initial.query);
       setAttendanceFilter(initial.attendance);
       setTicketFilter(initial.ticket);
-      // A shared link that arrives pre-filtered opens the disclosure so the
-      // operator sees why the list is narrow. 상태는 탭(눌린 상태)으로 보이므로
-      // 패널을 열지 않는다.
-      if (initial.group || initial.attendance || initial.ticket) {
-        setFiltersOpen(true);
-      }
+      // 필터가 담긴 링크로 들어와도 겹침 카드는 열지 않는다(목록을 가리지 않는다). 좁아진
+      // 이유는 「필터 · N개 적용 중」 알약이 적용된 값과 함께 보여 준다.
     } catch {
       // Keep the unfiltered list.
     }
@@ -851,12 +896,6 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
         setQuery(next.query);
         setAttendanceFilter(next.attendance);
         setTicketFilter(next.ticket);
-        // Back/forward into a filtered URL opens the disclosure for the same
-        // reason as the initial load; an unfiltered URL never force-closes an
-        // explicitly opened panel.
-        if (next.group || next.attendance || next.ticket) {
-          setFiltersOpen(true);
-        }
       } catch {
         // Keep the current view.
       }
@@ -1736,21 +1775,24 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   const handoffOverLimit = handoffIds.length > 200;
   const handoffHref = `/console/events/${encodeURIComponent(eventId)}/messages?to=${encodeURIComponent(handoffIds.join(","))}`;
 
-  function toggleAdvancedFilters() {
-    if (filtersOpen) {
-      // Closing collapses the panel (display:none at <=768px), which removes
-      // its tab stops: return focus to the toggle first so keyboard users are
-      // never stranded on a hidden control.
-      try {
-        const active = document.activeElement;
-        if (active && advancedFiltersRef.current?.contains(active)) {
-          filterToggleRef.current?.focus();
-        }
-      } catch {
-        // Focus recovery is best-effort; the toggle still works.
+  // 필터 패널은 툴바 위에 겹쳐 뜨는 비모달 카드다(아래 목록을 밀지 않는다).
+  // 닫으면 display:none으로 탭 정지가 사라지므로, 패널 안에 포커스가 있었다면
+  // 먼저 토글로 되돌려 키보드 사용자가 숨은 칩에 갇히지 않게 한다.
+  function closeAdvancedFilters() {
+    try {
+      const active = document.activeElement;
+      if (active && advancedFiltersRef.current?.contains(active)) {
+        filterToggleRef.current?.focus();
       }
+    } catch {
+      // Focus recovery is best-effort; the toggle still works.
     }
-    setFiltersOpen(!filtersOpen);
+    setFiltersOpen(false);
+  }
+
+  function toggleAdvancedFilters() {
+    if (filtersOpen) closeAdvancedFilters();
+    else setFiltersOpen(true);
   }
 
   // Reset clears ONLY the search and the three filters: the checkbox
@@ -2264,6 +2306,21 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                 />
               </label>
               {/* Optional filters keep the same state at every width. */}
+              <div
+                className={styles.filterAnchor}
+                ref={filterAnchorRef}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && filtersOpen) {
+                    event.stopPropagation();
+                    filterToggleRef.current?.focus();
+                    setFiltersOpen(false);
+                  }
+                }}
+                onBlur={(event) => {
+                  const next = event.relatedTarget;
+                  if (filtersOpen && next instanceof Node && !event.currentTarget.contains(next)) setFiltersOpen(false);
+                }}
+              >
               <button
                 type="button"
                 id="roster-filter-toggle"
@@ -2284,46 +2341,54 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
               <div
                 id="roster-advanced-filters"
                 ref={advancedFiltersRef}
-                className={styles.advancedFilters}
+                className={styles.filterPopover}
+                role="group"
+                aria-labelledby="roster-filter-heading"
                 data-open={filtersOpen ? "true" : "false"}
               >
-              {state.groups.length ? (
-                <label>
-                  <span className="sr-only" id="roster-group-label">그룹별 보기</span>
-                  <select aria-labelledby="roster-group-label" value={groupFilter} onChange={(event) => setGroupFilter(event.target.value)}>
-                    <option value="">전체 그룹</option>
-                    {state.groups.map((group) => (
-                      <option key={group} value={group}>{group}</option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
-              <label>
-                <span className="sr-only" id="roster-attendance-label">출입 상태별 보기</span>
-                <select aria-labelledby="roster-attendance-label" value={attendanceFilter} onChange={(event) => setAttendanceFilter(event.target.value)}>
-                  <option value="">전체 출입</option>
-                  {ATTENDANCE.map((attendance) => (
-                    <option key={attendance} value={attendance}>{attendanceLabel(attendance)}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span className="sr-only" id="roster-ticket-label">티켓 상태별 보기</span>
-                <select aria-labelledby="roster-ticket-label" value={ticketFilter} onChange={(event) => setTicketFilter(event.target.value)}>
-                  <option value="">전체 티켓</option>
-                  <option value="review">티켓 확인 필요</option>
-                </select>
-              </label>
-              {hasAnyFilter ? (
-                <ProductButton
-                  type="button"
-                  id="roster-filter-reset"
-                  className={`button button-quiet ${styles.filterReset}`}
-                  onClick={clearRosterFilters}
-                >
-                  검색·필터 초기화
-                </ProductButton>
-              ) : null}
+                <div className={styles.filterPopoverHead}>
+                  <strong id="roster-filter-heading">필터</strong>
+                  {hasAnyFilter ? (
+                    <ProductButton
+                      type="button"
+                      id="roster-filter-reset"
+                      className={`button button-quiet ${styles.filterReset}`}
+                      onClick={clearRosterFilters}
+                    >
+                      검색·필터 초기화
+                    </ProductButton>
+                  ) : null}
+                </div>
+                {state.groups.length ? (
+                  <FilterChoiceGroup
+                    name="roster-group"
+                    labelId="roster-group-label"
+                    label="그룹별 보기"
+                    value={groupFilter}
+                    onChange={setGroupFilter}
+                    options={[{ value: "", label: "전체 그룹" }, ...state.groups.map((group) => ({ value: group, label: group }))]}
+                  />
+                ) : null}
+                <FilterChoiceGroup
+                  name="roster-attendance"
+                  labelId="roster-attendance-label"
+                  label="출입 상태별 보기"
+                  value={attendanceFilter}
+                  onChange={setAttendanceFilter}
+                  options={[{ value: "", label: "전체 출입" }, ...ATTENDANCE.map((attendance) => ({ value: attendance, label: attendanceLabel(attendance) }))]}
+                />
+                <FilterChoiceGroup
+                  name="roster-ticket"
+                  labelId="roster-ticket-label"
+                  label="티켓 상태별 보기"
+                  value={ticketFilter}
+                  onChange={setTicketFilter}
+                  options={[{ value: "", label: "전체 티켓" }, { value: "review", label: "티켓 확인 필요" }]}
+                />
+                <button type="button" id="roster-filter-done" className={`button button-secondary ${styles.filterDone}`} onClick={closeAdvancedFilters}>
+                  {visiblePeople.length}명 보기
+                </button>
+              </div>
               </div>
             </>
           }

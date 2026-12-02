@@ -24,13 +24,12 @@ const ATTENDEE_PAGE_CSS = 'app/console/events/[id]/page/page.module.css';
 const REPORTS = 'app/console/events/[id]/reports/ReportsWorkspace.tsx';
 const REPORTS_CSS = 'app/console/events/[id]/reports/reports.module.css';
 
-test('mobile-workspaces: roster search owns its row, advanced selects disclose', () => {
+test('mobile-workspaces: roster search owns its row, advanced filters disclose in an overlaid card', () => {
   const list = read(PARTICIPANTS);
   // Search is the primary every-visit control: full width on every viewport.
   assert.match(list, /data-toolbar-span="full"/u, 'search opts into its own toolbar row');
-  // The advanced selects collapse behind one readable disclosure at
-  // <=768px. Always rendered (no media-query JS, no hydration split): CSS
-  // hides the toggle on desktop and the panel when closed on mobile.
+  // The advanced filters (chips) sit behind one readable disclosure at every width.
+  // Always rendered (no media-query JS, no hydration split): CSS hides the panel when closed.
   assert.match(list, /id="roster-filter-toggle"/u, 'disclosure has a stable selector');
   assert.match(list, /aria-expanded=\{filtersOpen\}/u, 'toggle reports its state');
   assert.match(list, /aria-controls="roster-advanced-filters"/u, 'toggle names its panel');
@@ -38,9 +37,10 @@ test('mobile-workspaces: roster search owns its row, advanced selects disclose',
   assert.match(list, /data-open=\{filtersOpen \? "true" : "false"\}/u, 'panel state is CSS-driven');
   assert.match(list, /필터/u, 'toggle reads as 필터');
   assert.match(list, /개 적용 중/u, 'toggle carries the active count');
-  // A pre-filtered deep link opens the disclosure so the operator sees why the list is narrow.
-  // Status is not in the panel any more (2026-11-24): the pressed status tab shows it.
-  assert.match(list, /if \(initial\.group \|\| initial\.attendance \|\| initial\.ticket\) \{\s*setFiltersOpen\(true\);/u, 'URL filters including ticket review default the disclosure open');
+  // A pre-filtered deep link never opens the overlaid card (W12, 2026-12-02): it would cover the list the operator
+  // came for. The pill names the applied filters instead. Status is not in the panel (2026-11-24): the status tab shows it.
+  assert.doesNotMatch(list, /setFiltersOpen\(true\);\s*\}\s*\} catch/u, 'URL filters do not force the overlaid card open');
+  assert.equal((list.match(/setFiltersOpen\(true\)/gu) || []).length, 1, 'the card opens only from the toggle');
   // Filter values survive open/close; only the explicit reset clears them —
   // and the reset never touches the checkbox selection.
   const reset = list.match(/function clearRosterFilters\(\) \{[^}]*\}/u);
@@ -53,14 +53,17 @@ test('mobile-workspaces: roster search owns its row, advanced selects disclose',
   assert.match(list, /검색·필터 초기화/u, 'reset label says the search goes too');
 });
 
-test('mobile-workspaces: roster selects keep their accessible names inside the panel', () => {
+test('mobile-workspaces: roster filters keep their accessible names inside the panel', () => {
   const list = read(PARTICIPANTS);
-  // Audit locators stay valid: the same label ids and aria wiring, now nested
-  // in the disclosure panel (open it first on narrow screens).
-  for (const name of ['search', 'group', 'attendance', 'ticket']) {
-    assert.match(list, new RegExp(`id="roster-${name}-label"`, 'u'), `${name} label id stays`);
-    assert.match(list, new RegExp(`aria-labelledby="roster-${name}-label"`, 'u'), `${name} wiring stays`);
+  // Audit locators stay valid: the same label ids and names, the search as before and the three chip groups as radiogroups.
+  assert.match(list, /id="roster-search-label"/u, 'search label id stays');
+  assert.match(list, /aria-labelledby="roster-search-label"/u, 'search wiring stays');
+  for (const [name, label] of [['group', '그룹별 보기'], ['attendance', '출입 상태별 보기'], ['ticket', '티켓 상태별 보기']]) {
+    assert.match(list, new RegExp(`labelId="roster-${name}-label"`, 'u'), `${name} label id stays`);
+    assert.match(list, new RegExp(`label="${label}"`, 'u'), `${name} group keeps its name`);
   }
+  assert.match(list, /id=\{labelId\}/u, 'the visible label carries the id');
+  assert.match(list, /role="radiogroup" aria-labelledby=\{labelId\}/u, 'each chip group is a named radiogroup');
   assert.match(list, /filters=\{/u, 'toolbar keeps its filters slot');
   assert.match(list, /actions=\{/u, 'toolbar keeps its actions slot');
   assert.match(list, /styles\.selectionWorkbench\}[\s\S]*?anySelected && canAssignGroup/u, 'selection actions stay conditional and adjacent to the list');
@@ -70,9 +73,8 @@ test('mobile-workspaces: roster selects keep their accessible names inside the p
 test('mobile-workspaces: roster disclosure CSS hides without focus traps', () => {
   const css = read(PARTICIPANTS_CSS);
   assert.match(css, /\.filterToggle\s*\{[^}]*display:\s*inline-flex/su, 'B workbench discloses optional filters at every width');
-  assert.match(css, /\.advancedFilters\s*\{[^}]*display:\s*contents/su, 'panel joins the desktop toolbar row');
-  assert.match(css, /\.advancedFilters\[data-open="false"\]\s*\{[^}]*display:\s*none/su, 'closed panel collapses on mobile');
-  assert.match(css, /\.advancedFilters\[data-open="true"\]/su, 'open panel lays out on mobile');
+  assert.match(css, /\.filterPopover\s*\{[^}]*position:\s*absolute/su, 'the open panel overlays instead of pushing the list');
+  assert.match(css, /\.filterPopover\[data-open="false"\]\s*\{[^}]*display:\s*none/su, 'closed panel collapses without tab stops');
   assert.match(css, /@media \(max-width:\s*768px\)/u, 'disclosure follows the shared 768 breakpoint');
   // Closing while a select holds focus returns focus to the toggle instead
   // of stranding keyboard users on a display:none control.
