@@ -197,7 +197,7 @@ test('work tabs: four underline tabs in the header, 예약 발송 is the SCHEDUL
 test('보안 M1: nothing is scheduled to run by itself without a known connection', () => {
   const choose = SOURCE.slice(SOURCE.indexOf('function chooseScheduleMode('), SOURCE.indexOf('// 보내는 방법 cards.'));
   assert.match(choose, /if \(mode === "AUTO" && \(state\.kind !== "ready" \|\| state\.integrations\.connected !== true\)\) return;/u);
-  assert.match(SOURCE, /campaignDraft\.scheduleMode !== "AUTO" && !state\.integrations\.connected \? \(\s*<small className=\{styles\.stepReason\} id="campaign-auto-blocked-reason">발송 연결이 없어 자동 발송은 쓸 수 없습니다\./u);
+  assert.match(SOURCE, /campaignDraft\.scheduleMode !== "AUTO" && !\(state\.kind === "ready" && state\.integrations\.connected\) \? \(\s*<small className=\{styles\.stepReason\} id="campaign-auto-blocked-reason">발송 연결이 없어 자동 발송은 쓸 수 없습니다\./u, "the auto-blocked reason shows only when the connection is known-absent");
   const request = SOURCE.slice(SOURCE.indexOf('function requestCampaignCreate'), SOURCE.indexOf('function requireRecipientReview'));
   assert.match(request, /scheduledCampaign && !campaignDraft\.simulate && campaignDraft\.scheduleMode === "AUTO" && state\.kind === "ready" && state\.integrations\.connected !== true\) \{\s*setCampaignFieldError\(\{ field: "scheduled", message: "발송 연결이 없어 자동 실행 예약을 등록할 수 없습니다\. 직접 실행으로 등록하세요\." \}\);\s*return;/u);
   assert.ok(request.indexOf('자동 실행 예약을 등록할 수 없습니다') < request.indexOf('takeCommandId(campaignCreateRef'));

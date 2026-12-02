@@ -310,6 +310,16 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     return () => window.cancelAnimationFrame(frame);
   }, [pendingTemplate?.id]);
   const [recipientReviewRequired, setRecipientReviewRequired] = useState(false);
+  // Dedicated compose mode (W14): standalone route screen with its own header.
+  // Top-level hooks (above the loading/failed early returns) so hook order
+  // never shifts between renders.
+  const [composeDialogOpen, setComposeDialogOpen] = useState(false);
+  // Preserve the close-return param the foundation route wrapper passes
+  // through the address (the read-only shell reads it the same way). The
+  // footer Cancel keeps it via ProductLink; the review dialog closes back to
+  // the same screen. Plain const above the early returns: the hooks rule
+  // cares about hooks, and the route param never changes during bootstrap.
+  const composeReturnHref = `/console/events/${encodeURIComponent(eventId)}/messages${searchParams.get("closeReturn") ? `?closeReturn=${encodeURIComponent(searchParams.get("closeReturn") ?? "")}` : ""}`;
   // Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): composing is three steps inside the page, not a modal. 1 수신자 선택 → 2 내용 작성 →
   // 3 검토. Every draft value lives in this one component, so moving between steps keeps inputs, selection and the photo.
   const [composeStep, setComposeStep] = useState<1 | 2 | 3>(1);
@@ -332,14 +342,17 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   const scheduleModeTouchedRef = useRef(false);
   const [photoDrag, setPhotoDrag] = useState(false);
   // A field error belongs to one step (수신자 is step 1, everything else step 2): show that step first, then focus the field.
+  // In compose mode every section is already on screen, so only flag the
+  // pending focus — never touch composeStep (the inert step state must not
+  // move under the standalone compose screen).
   const errorFocusPendingRef = useRef(false);
   useEffect(() => {
     if (!campaignFieldError) return;
     if (campaignFieldError.field === "title") setTitleOpen(true);
     if (recipientReviewRequired) return;
     errorFocusPendingRef.current = true;
-    setComposeStep(campaignFieldError.field === "ids" ? 1 : 2);
-  }, [campaignFieldError, recipientReviewRequired]);
+    if (mode !== "compose") setComposeStep(campaignFieldError.field === "ids" ? 1 : 2);
+  }, [campaignFieldError, recipientReviewRequired, mode]);
   useEffect(() => {
     if (!campaignFieldError || !errorFocusPendingRef.current) return;
     const focusOrigin = document.activeElement;
@@ -2216,6 +2229,18 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     />
   );
   if (state.kind === "loading" || (state.kind === "ready" && loadedMessageEventRef.current !== eventId)) {
+    // Compose mode owns its own loading header (messageCompose, no list tabs);
+    // list keeps the existing work-tabs header.
+    if (mode === "compose") {
+      return (
+        <ConsolePage pageId="messageCompose" eventId={eventId} back={{ href: composeReturnHref, label: "메시지" }} description="발송 대상과 내용을 확인한 후 메시지를 보냅니다.">
+          <ConsoleStatePanel
+            kind="loading" shape="form"
+            message="메시지 작성 화면을 불러오고 있습니다."
+          />
+        </ConsolePage>
+      );
+    }
     return (
       <ConsolePage pageId="messages" eventId={eventId} titleSwitch={workTabs}>
         <ConsoleStatePanel
@@ -2226,6 +2251,20 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     );
   }
   if (state.kind === "failed") {
+    if (mode === "compose") {
+      // state is narrowed to failed here (message/reason only, no eventName).
+      return (
+        <ConsolePage pageId="messageCompose" eventId={eventId} back={{ href: composeReturnHref, label: "메시지" }} description="발송 대상과 내용을 확인한 후 메시지를 보냅니다.">
+          {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
+          <ConsoleStatePanel
+            kind="failed"
+            message={state.message}
+            reason={state.reason}
+            onRetry={() => { void refresh(); }}
+          />
+        </ConsolePage>
+      );
+    }
     return (
       <ConsolePage pageId="messages" eventId={eventId} titleSwitch={workTabs}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
@@ -2469,39 +2508,47 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   // content flow on phones (CSS § compose). No step state: every section is
   // always mounted, so validation, the draft guard and error focus land on
   // the real fields. The review surface (V31) stays the ConsoleDialog modal
-  // `reviewDialogNode` below. Compose-only state (dialog open, return href)
-  // lives next to the other useState calls; all handlers are shared.
-  const [composeDialogOpen, setComposeDialogOpen] = useState(false);
-  // Preserve the close-return param the foundation route wrapper passes
-  // through the address (the read-only shell reads it the same way). The
-  // footer Cancel keeps it via ProductLink; the review dialog closes back to
-  // the same screen. The compose handoff itself is applied once below.
-  const composeReturnHref = `/console/events/${encodeURIComponent(eventId)}/messages${searchParams.get("closeReturn") ? `?closeReturn=${encodeURIComponent(searchParams.get("closeReturn") ?? "")}` : ""}`;
-  function composeFooterCancel() {
-    if (busyAction !== null || uploadingImage) return;
-    setComposeDialogOpen(false);
-  }
+  // below. Compose-only dialog state lives with the other useState calls
+  // above; all handlers are shared.
   function composeRequestReview(event?: React.FormEvent<HTMLFormElement>) {
     if (mode !== "compose") return;
-    const hadPending = sendPending !== null;
+    event?.preventDefault();
+    if (inFlightRef.current || uploadingImage || uncertainMmsUpload) return;
+    // Explicit staging result (no stale sendPending read): requestCampaignCreate
+    // is void and stages via setState, so snapshot the staged slot around the
+    // call. takeCommandId reuses the same commandId for the identical payload,
+    // so a changed id means a genuinely new review was staged: validation
+    // failures, recipient-review blocks and duplicate-receipt blocks all bail
+    // before staging and leave the slot untouched; a re-submit of the identical
+    // draft also keeps the slot and never reopens the dialog.
+    // Failure focus: the shared error-focus effect already lands on the real
+    // fields; the fallbacks below mirror it for block states that stage no
+    // field error (ids/review-block and the read-only refresh button).
+    const beforeId = campaignCreateRef.current?.commandId ?? null;
     requestCampaignCreate(event);
-    // requestCampaignCreate calls setComposeStep(3) on success; in compose
-    // mode the step state is inert (no step UI reads it) but the state
-    // update is harmless and keeps the shared staging path identical.
-    if (sendPending === null && !hadPending) {
-      if (recipientReviewRequired) window.setTimeout(() => document.getElementById("recipient-review-refresh")?.focus(), 0);
+    const afterId = campaignCreateRef.current?.commandId ?? null;
+    if (afterId !== null && afterId !== beforeId) {
+      setComposeDialogOpen(true);
       return;
     }
-    setComposeDialogOpen(true);
+    if (recipientReviewRequired) window.setTimeout(() => document.getElementById("recipient-review-refresh")?.focus(), 0);
+    if (!selectedIds.length) window.setTimeout(() => document.getElementById("campaign-recipients-title")?.focus({ preventScroll: true }), 0);
   }
   function composeCancelReview() {
     if (busyAction !== null || compositionPending) return;
+    // Definite failure closure: dismissing the review discards the staged
+    // confirmation and its tick, so a later draft can never resurrect it.
+    setSendPending(null);
+    setAckedPending(null);
     setComposeDialogOpen(false);
+    setCampaignFieldError(null);
   }
-  const composeNode = (
+  function ComposeSections() {
+    if (state.kind !== "ready") return null;
+    return (
     <div className={styles.composePage} data-mode="compose">
-      {uncertainMmsUpload ? <section className={styles.sendRecovery} aria-labelledby="mms-upload-recovery-heading">
-        <h2 id="mms-upload-recovery-heading" tabIndex={-1}>MMS 사진 확인 필요</h2>
+      {uncertainMmsUpload ? <section className={styles.sendRecovery} aria-labelledby="campaign-compose-mms-heading">
+        <h2 id="campaign-compose-mms-heading" tabIndex={-1}>MMS 사진 확인 필요</h2>
         <p>사진이 이미 올라갔을 수 있습니다. 같은 사진 요청을 다시 시도해 확인하세요. 이 동작은 메시지를 발송하지 않습니다. 선택한 사진은 이 화면에만 유지됩니다.</p>
         {mmsUploadError ? <p className={styles.fieldError} role="alert">{mmsUploadError}</p> : null}
         <div className={styles.sendRecoveryActions}>
@@ -2526,6 +2573,8 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
         <ConsoleNotice tone="info" role="status" id="campaign-reload-summary">{reloadSummary}</ConsoleNotice>
       ) : null}
       <ValidatedForm className={uiStyles.formStack} onSubmit={composeRequestReview}>
+        <fieldset className={styles.composeLock} disabled={messagesLocked || compositionPending}>
+          <legend className="sr-only">발송 내용과 수신자</legend>
         <div className={styles.composeSections}>
           <section className={styles.composeSectionBlock} aria-labelledby="campaign-recipients-title">
             <h2 className={styles.composeSectionTitle} id="campaign-recipients-title" tabIndex={-1}>발송 대상</h2>
@@ -2571,8 +2620,10 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
           </section>
           <section className={styles.composeSectionBlock} aria-labelledby="campaign-content-title">
             <h2 className={styles.composeSectionTitle} id="campaign-content-title" tabIndex={-1}>발송 채널과 내용</h2>
-            {composeContentFields()}
-            <div className={styles.composePreviewFlow}>
+            <div className={styles.composeContentLayout}>
+              <div className={styles.composeContentMain}>
+                {composeContentFields()}
+              </div>
               {renderPreview(campaignDraft, selectedTemplateId, selectedPeople)}
             </div>
           </section>
@@ -2583,14 +2634,16 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
         </div>
         <div className={styles.stepFooter} data-compose="true">
           <div className={styles.stepNoteBlock}>
-            {campaignError && !uncertainCreate ? <p className={styles.fieldError} id="campaign-request-error" role="alert">{campaignError}</p> : null}
+            {campaignError && !uncertainCreate ? <p className={styles.fieldError} id="campaign-compose-error" role="alert">{campaignError}</p> : null}
             {ticketLinkInvalidCount > 0 ? <p className={styles.help} role="note">
               티켓을 사용할 수 없거나 상태를 확인할 수 없는 수신자 {ticketLinkInvalidCount}명 · {simulateDraft ? "모의 기록은 가능하지만 실제 발송 전 확인이 필요합니다." : "실제 발송 전에 티켓을 확인해 주세요."}{" "}
               <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants?ticket=review`}>티켓 확인이 필요한 참가자 보기</ProductLink>
             </p> : null}
-            <p className={styles.reviewInvalidated} id="campaign-review-status" role="status" aria-atomic="true">
-              {sendPending && !reviewIsCurrent ? "수신자·발송 내용이나 발송 가능 상태가 바뀌었습니다. 발송 검토를 다시 눌러 주세요." : ""}
+            {sendPending && !reviewIsCurrent ? (
+            <p className={styles.reviewInvalidated} id="campaign-compose-status" role="status" aria-atomic="true">
+              수신자·발송 내용이나 발송 가능 상태가 바뀌었습니다. 발송 검토를 다시 눌러 주세요.
             </p>
+            ) : null}
             {immediateRealBlocked && !messagesLocked ? <p className={styles.stepReason} id="campaign-submit-reason">{IMMEDIATE_SEND_NEEDS_CONNECTION}</p> : null}
             <h3 className="sr-only" id="campaign-review-heading" tabIndex={-1}>발송 전 검토</h3>
             <p className={styles.reviewSummary} id="campaign-submit-warning" tabIndex={-1}>
@@ -2607,13 +2660,14 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
               variant="primary"
               type="submit"
               disabled={selectedCount === 0 || busyAction !== null || uploadingImage || messagesLocked || otherCreateReceipt || uncertainMmsUpload || compositionPending || immediateRealBlocked}
-              aria-describedby={campaignError && !uncertainCreate ? "campaign-submit-warning campaign-request-error" : "campaign-submit-warning"}
+              aria-describedby={campaignError && !uncertainCreate ? "campaign-submit-warning campaign-compose-error" : "campaign-submit-warning"}
               title={messagesLocked ? messagesLockReason : selectedCount === 0 ? "수신자를 먼저 고르세요." : immediateRealBlocked ? IMMEDIATE_SEND_NEEDS_CONNECTION : undefined}
             >
               {busyAction === "campaign" ? "요청 중…" : scheduledDraft ? "예약하기" : "발송 검토"}
             </ProductButton>
           </div>
         </div>
+        </fieldset>
       </ValidatedForm>
       {templateUseDialogNode}
       {pendingPurpose ? (
@@ -2627,10 +2681,10 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
           </div>
         </ConsoleDialog>
       ) : null}
-      {composeDialogOpen || reviewView ? (
+      {composeDialogOpen ? (
         <ConsoleDialog
           title={campaignDraft.scheduled ? "예약 발송 검토" : "발송 검토"}
-          onClose={() => { if (busyAction === null && !compositionPending) setComposeDialogOpen(false); }}
+          onClose={() => { if (busyAction === null && !compositionPending) composeCancelReview(); }}
           busy={busyAction !== null || compositionPending}
           canClose={() => busyAction === null && !compositionPending}
           footer={(
@@ -2648,8 +2702,10 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
                 </label>
               ) : sendPending ? (
                 <p className={styles.reviewInvalidated} id="campaign-review-status" role="status">수신자·발송 내용이나 발송 가능 상태가 바뀌었습니다. 발송 검토를 다시 눌러 주세요.</p>
+              ) : busyAction === "campaign" ? (
+                <p className={styles.stepNote} id="campaign-review-status" role="status">서버에 요청을 보내고 있습니다.</p>
               ) : (
-                <p className={styles.stepNote} id="campaign-review-status" role="status">{busyAction === "campaign" ? "서버에 요청을 보내고 있습니다." : "처리 결과를 확인하는 중입니다. 위 안내의 서버 처리 확인을 사용하세요."}</p>
+                <p className={styles.stepNote} id="campaign-review-status" role="status">발송 검토할 내용이 없습니다. 이 창을 닫고 내용을 다시 검토하세요.</p>
               )}
               {campaignError && !uncertainCreate ? <p className={styles.fieldError} id="campaign-request-error" role="alert">{campaignError}</p> : null}
               <div className={styles.stepActions}>
@@ -2686,12 +2742,10 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
                 })}
               </ul>
             </section>
-          ) : (
-            <p className={styles.stepNote} id="campaign-review-status" role="status">발송 검토를 눌러 내용을 확인하세요.</p>
-          )}
+          ) : null}
           {uncertainCreate ? (
-            <section className={styles.sendRecovery} aria-labelledby="message-recovery-heading">
-              <h2 id="message-recovery-heading" tabIndex={-1}>발송 요청 확인 필요</h2>
+            <section className={styles.sendRecovery} aria-labelledby="campaign-review-recovery-heading">
+              <h2 id="campaign-review-recovery-heading" tabIndex={-1}>발송 요청 확인 필요</h2>
               <p>이미 요청이 기록됐을 수 있습니다. 서버 확인은 메시지를 다시 보내지 않습니다. 같은 요청 재시도는 아직 처리되지 않은 경우 발송을 진행할 수 있습니다.</p>
               {campaignError ? <p className={styles.fieldError} role="alert">{campaignError}</p> : null}
               <div className={styles.sendRecoveryActions}>
@@ -2721,8 +2775,8 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
         </ConsoleDialog>
       ) : null}
     </div>
-  );
-
+    );
+  }
   // Compose-mode field groups are module-scope render helpers: the same
   // controls as the list-mode steps mounted together, no `hidden`, no step
   // gating. Handlers, ids and validation stay shared; only the grouping
@@ -2978,7 +3032,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
               {campaignDraft.channel === "ALIMTALK" ? `원문 ${bodyMeasure.characters.toLocaleString("ko-KR")}자 · 알림톡 최대 1,000자` : `${bodyMeasure.characters.toLocaleString("ko-KR")}자 · 한글 45자(영문 90자)까지는 단문 SMS, 넘으면 장문 LMS(한글 약 1,000자까지)`}
               {bodyMeasure.personalized ? " · 개인화 후 길이와 문자 유형은 수신자별로 확인합니다." : campaignDraft.channel === "SMS" ? ` · 지금은 ${bodyMeasure.bytes <= 90 ? "단문 SMS" : "장문 LMS"}로 보냅니다` : ""}
             </p>
-            {state.integrations.provider === "solapi" && !campaignDraft.simulate && (campaignDraft.channel !== "ALIMTALK" || campaignDraft.smsFallback) ? <p className={styles.help}>문자로 보낼 수 없는 일부 이모지·제어문자를 확인합니다. 개인화 후 내용과 예약 시점의 수신자 정보도 발송 전에 다시 확인합니다. 다른 문자까지 모두 전달된다는 보장은 아닙니다.</p> : null}
+            {state.kind === "ready" && state.integrations.provider === "solapi" && !campaignDraft.simulate && (campaignDraft.channel !== "ALIMTALK" || campaignDraft.smsFallback) ? <p className={styles.help}>문자로 보낼 수 없는 일부 이모지·제어문자를 확인합니다. 개인화 후 내용과 예약 시점의 수신자 정보도 발송 전에 다시 확인합니다. 다른 문자까지 모두 전달된다는 보장은 아닙니다.</p> : null}
             {charsetIssue && !campaignFieldError ? <p className={styles.fieldError} role="status">{charsetIssue.message}</p> : null}
             {eventNameCharsetIssue ? <p className={styles.fieldError} role="note">현재 행사명에 문자로 보낼 수 없는 글자가 있습니다. 행사 설정에서 이름을 확인하거나 행사명 삽입을 지워 주세요. 최종 내용은 발송 전에 다시 확인합니다.</p> : null}
             {charsetCandidateIds.size ? <p className={styles.fieldError} role="note">현재 화면 기준으로 선택한 참가자 {charsetCandidateIds.size}명의 이름에 문자로 보낼 수 없는 글자가 있습니다. 발송 전 서버에서 다시 확인합니다. {" "}<ProductButton type="button" className={styles.textButton} variant="ghost" onClick={() => { setShowSelectedOnly(false); setCharsetCandidatesOnly(true); jumpToRecipientFilter(); window.setTimeout(() => document.getElementById("recipient-charset-reset")?.focus(), 0); }}>이름 확인이 필요한 참가자 보기</ProductButton></p> : null}
@@ -3073,7 +3127,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
                     : `→ ${formatScheduledInput(campaignDraft.scheduled)} 예약. 이 서버는 지금 자동 발송이 꺼져 있어, 켜지기 전에는 나가지 않습니다.`
                   : `→ ${formatScheduledInput(campaignDraft.scheduled)} 이후, 발송 기록에서 ‘발송 실행’을 눌러야 나갑니다.${serverCanAuto ? "" : " 이 서버는 자동 발송이 꺼져 있습니다."}`}
               </p>
-              {campaignDraft.scheduleMode !== "AUTO" && !state.integrations.connected ? (
+              {campaignDraft.scheduleMode !== "AUTO" && !(state.kind === "ready" && state.integrations.connected) ? (
                 <small className={styles.stepReason} id="campaign-auto-blocked-reason">발송 연결이 없어 자동 발송은 쓸 수 없습니다.</small>
               ) : (
                 <ProductButton type="button" variant="ghost" className={styles.textButton} onClick={() => chooseScheduleMode(campaignDraft.scheduleMode === "AUTO" ? "MANUAL" : "AUTO")}>
@@ -3112,7 +3166,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
             title={newOrgSimOnly ? "새 조직에는 발송 수단이 없으므로 모의 기록만 가능합니다. 발송이 연결되면 이 선택은 기본으로 꺼집니다." : undefined}
             onChange={(event) => { simulateTouchedRef.current = true; setCampaignDraft({ ...campaignDraft, simulate: event.target.checked, scheduleMode: event.target.checked ? "MANUAL" : campaignDraft.scheduleMode }); }}
           />
-          <span><strong>모의 발송으로 기록</strong><small>{newOrgSimOnly ? "새 조직은 미연동이라 모의 기록만 가능합니다. 발송이 연결되면 이 선택은 기본으로 꺼지고, 실제 발송은 확인 창에서 한 번 더 확인합니다." : !state.integrations.connected ? "발송이 연결되지 않아 기본으로 켜져 있습니다. 끄면 즉시 실제 발송은 할 수 없고 예약 등록만 할 수 있습니다." : "실제 수신자에게 전달되지 않습니다."}</small></span>
+          <span><strong>모의 발송으로 기록</strong><small>{newOrgSimOnly ? "새 조직은 미연동이라 모의 기록만 가능합니다. 발송이 연결되면 이 선택은 기본으로 꺼지고, 실제 발송은 확인 창에서 한 번 더 확인합니다." : !(state.kind === "ready" && state.integrations.connected) ? "발송이 연결되지 않아 기본으로 켜져 있습니다. 끄면 즉시 실제 발송은 할 수 없고 예약 등록만 할 수 있습니다." : "실제 수신자에게 전달되지 않습니다."}</small></span>
         </label></div>
       </>
     );
@@ -3556,10 +3610,12 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
 
   return (
     <ConsolePage
-      pageId="messages"
+      pageId={mode === "compose" ? "messageCompose" : "messages"}
       className={styles.workbenchPage}
-      titleSwitch={state.canManage ? workTabs : undefined}
-      headerActions={state.canManage ? (
+      {...(mode === "compose"
+        ? { back: { href: composeReturnHref, label: "메시지" }, description: "발송 대상과 내용을 확인한 후 메시지를 보냅니다." }
+        : { titleSwitch: state.canManage ? workTabs : undefined })}
+      headerActions={mode === "compose" ? undefined : state.canManage ? (
         <>
           <ConsoleRefreshButton label="상태 새로고침" disabled={busyAction !== null || refreshingOtherTemplate} onRefresh={() => refresh(true)} />
           <ProductButton id="message-compose-open" type="button" variant={composerOpen || messagesLocked ? "secondary" : "primary"} disabled={messagesLocked && !composeDirty && !uncertainCreate} title={messagesLocked ? messagesLockReason : undefined} aria-expanded={composerOpen} aria-controls="message-composer" onClick={revealComposer}>
@@ -3567,10 +3623,10 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
           </ProductButton>
         </>
       ) : undefined}
-      closeSnapshot={state.closeSnapshot}
+      closeSnapshot={mode === "compose" ? undefined : state.closeSnapshot}
       closeNoticeStatus={closeNoticeStatus}
-      closeArchiveOpen={archiveConfirm}
-      closeArchiveControl={state.canManage && state.canArchive && state.stage === "ENDED" && state.closeSnapshot.archiveAvailable && !state.closeSnapshot.registrationOpen && state.closeSnapshot.openModules.length === 0 ? (
+      closeArchiveOpen={mode === "compose" ? undefined : archiveConfirm}
+      closeArchiveControl={mode === "compose" ? undefined : state.canManage && state.canArchive && state.stage === "ENDED" && state.closeSnapshot.archiveAvailable && !state.closeSnapshot.registrationOpen && state.closeSnapshot.openModules.length === 0 ? (
         <div className={styles.closeArchive}>
           {archiveConfirm ? <StageTransitionConfirmation label="보관" busy={busyAction === "archive"} disabled={busyAction !== null} cancelDisabled={busyAction !== null} retry={archiveUnresolved}
             onConfirm={() => void archiveFromCloseFlow()}
@@ -3591,7 +3647,11 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       ) : undefined}
       eventId={eventId}
       eventName={state.eventName}
-      feedback={(
+      feedback={mode === "compose" ? (
+        <>
+          {campaignError ? <ConsoleNotice tone="danger" role="alert">{campaignError}</ConsoleNotice> : null}
+        </>
+      ) : (
         <>
           {archiveError ? <ConsoleNotice tone="danger" role="alert">{archiveError}</ConsoleNotice> : null}
           {archiveNotice && !archived ? <ConsoleNotice tone="success" role="status">{archiveNotice}</ConsoleNotice> : null}
@@ -3616,7 +3676,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
         </>
       )}
     >
-          {uncertainCreate ? (
+          {mode === "compose" ? null : uncertainCreate ? (
             <section className={styles.sendRecovery} aria-labelledby="message-recovery-heading">
               <h2 id="message-recovery-heading" tabIndex={-1}>발송 요청 확인 필요</h2>
               <p>이미 요청이 기록됐을 수 있습니다. 서버 확인은 메시지를 다시 보내지 않습니다. 같은 요청 재시도는 아직 처리되지 않은 경우 발송을 진행할 수 있습니다.</p>
@@ -3648,7 +3708,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
           ) : null}
           {otherHistoryReceipt ? <ConsoleNotice tone="warning" role="status">이전 발송 기록 작업의 처리 결과를 먼저 확인하세요. 화면 위의 처리 결과 확인에서 서버에 다시 보내지 않고 조회할 수 있습니다.</ConsoleNotice> : null}
 
-      {uncertainMmsUpload ? <section className={styles.sendRecovery} aria-labelledby="mms-upload-recovery-heading">
+      {mode === "compose" ? null : uncertainMmsUpload ? <section className={styles.sendRecovery} aria-labelledby="mms-upload-recovery-heading">
         <h2 id="mms-upload-recovery-heading" tabIndex={-1}>MMS 사진 확인 필요</h2>
         <p>사진이 이미 올라갔을 수 있습니다. 같은 사진 요청을 다시 시도해 확인하세요. 이 동작은 메시지를 발송하지 않습니다. 선택한 사진은 이 화면에만 유지됩니다.</p>
         {mmsUploadError ? <p className={styles.fieldError} role="alert">{mmsUploadError}</p> : null}
@@ -3672,7 +3732,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       </section> : null}
       {!state.canManage ? (
         <ConsoleNotice tone="danger" role="alert">메시지 발송을 관리할 운영 권한이 없습니다.</ConsoleNotice>
-      ) : (
+      ) : mode === "compose" ? (
         <>
           <ConsoleNotice
             className={styles.connectionBar}
@@ -3698,10 +3758,11 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
                 ? "이 조직은 새 조직이라 발송 수단이 없어 모의 기록만 남고 실제로는 전달되지 않습니다."
                 : "이 조직은 발송 연결이 없거나 확인되지 않아 즉시 실제 발송은 할 수 없고, 모의 기록과 예약만 할 수 있습니다."}
           </ConsoleNotice>
+          <ComposeSections />
+        </>
+      ) : (
+        <>
 
-          {/* Dedicated compose mode (W14): the route renders the same composer standalone — all three
-              sections together, the review in a ConsoleDialog modal, no step state. List mode below is untouched. */}
-          {mode === "compose" ? composeNode : (
           <MessageWorkbench composerOpen={composerOpen} composer={(
           <div id="message-composer" hidden={!composerOpen}>
           <ConsoleSection
@@ -4064,7 +4125,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
                     {campaignDraft.channel === "ALIMTALK" ? `원문 ${bodyMeasure.characters.toLocaleString("ko-KR")}자 · 알림톡 최대 1,000자` : `${bodyMeasure.characters.toLocaleString("ko-KR")}자 · 한글 45자(영문 90자)까지는 단문 SMS, 넘으면 장문 LMS(한글 약 1,000자까지)`}
                     {bodyMeasure.personalized ? " · 개인화 후 길이와 문자 유형은 수신자별로 확인합니다." : campaignDraft.channel === "SMS" ? ` · 지금은 ${bodyMeasure.bytes <= 90 ? "단문 SMS" : "장문 LMS"}로 보냅니다` : ""}
                   </p>
-                  {state.integrations.provider === "solapi" && !campaignDraft.simulate && (campaignDraft.channel !== "ALIMTALK" || campaignDraft.smsFallback) ? <p className={styles.help}>문자로 보낼 수 없는 일부 이모지·제어문자를 확인합니다. 개인화 후 내용과 예약 시점의 수신자 정보도 발송 전에 다시 확인합니다. 다른 문자까지 모두 전달된다는 보장은 아닙니다.</p> : null}
+                  {state.kind === "ready" && state.integrations.provider === "solapi" && !campaignDraft.simulate && (campaignDraft.channel !== "ALIMTALK" || campaignDraft.smsFallback) ? <p className={styles.help}>문자로 보낼 수 없는 일부 이모지·제어문자를 확인합니다. 개인화 후 내용과 예약 시점의 수신자 정보도 발송 전에 다시 확인합니다. 다른 문자까지 모두 전달된다는 보장은 아닙니다.</p> : null}
                   {charsetIssue && !campaignFieldError ? <p className={styles.fieldError} role="status">{charsetIssue.message}</p> : null}
                   {eventNameCharsetIssue ? <p className={styles.fieldError} role="note">현재 행사명에 문자로 보낼 수 없는 글자가 있습니다. 행사 설정에서 이름을 확인하거나 행사명 삽입을 지워 주세요. 최종 내용은 발송 전에 다시 확인합니다.</p> : null}
                   {charsetCandidateIds.size ? <p className={styles.fieldError} role="note">현재 화면 기준으로 선택한 참가자 {charsetCandidateIds.size}명의 이름에 문자로 보낼 수 없는 글자가 있습니다. 발송 전 서버에서 다시 확인합니다. {" "}<ProductButton type="button" className={styles.textButton} variant="ghost" onClick={() => { setShowSelectedOnly(false); setCharsetCandidatesOnly(true); jumpToRecipientFilter(); window.setTimeout(() => document.getElementById("recipient-charset-reset")?.focus(), 0); }}>이름 확인이 필요한 참가자 보기</ProductButton></p> : null}
@@ -4154,7 +4215,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
                                 : `→ ${formatScheduledInput(campaignDraft.scheduled)} 예약. 이 서버는 지금 자동 발송이 꺼져 있어, 켜지기 전에는 나가지 않습니다.`
                               : `→ ${formatScheduledInput(campaignDraft.scheduled)} 이후, 발송 기록에서 ‘발송 실행’을 눌러야 나갑니다.${serverCanAuto ? "" : " 이 서버는 자동 발송이 꺼져 있습니다."}`}
                           </p>
-                          {campaignDraft.scheduleMode !== "AUTO" && !state.integrations.connected ? (
+                          {campaignDraft.scheduleMode !== "AUTO" && !(state.kind === "ready" && state.integrations.connected) ? (
                             <small className={styles.stepReason} id="campaign-auto-blocked-reason">발송 연결이 없어 자동 발송은 쓸 수 없습니다.</small>
                           ) : (
                             <ProductButton type="button" variant="ghost" className={styles.textButton} onClick={() => chooseScheduleMode(campaignDraft.scheduleMode === "AUTO" ? "MANUAL" : "AUTO")}>
@@ -4193,7 +4254,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
                       title={newOrgSimOnly ? "새 조직에는 발송 수단이 없으므로 모의 기록만 가능합니다. 발송이 연결되면 이 선택은 기본으로 꺼집니다." : undefined}
                       onChange={(event) => { simulateTouchedRef.current = true; setCampaignDraft({ ...campaignDraft, simulate: event.target.checked, scheduleMode: event.target.checked ? "MANUAL" : campaignDraft.scheduleMode }); }}
                     />
-                    <span><strong>모의 발송으로 기록</strong><small>{newOrgSimOnly ? "새 조직은 미연동이라 모의 기록만 가능합니다. 발송이 연결되면 이 선택은 기본으로 꺼지고, 실제 발송은 확인 창에서 한 번 더 확인합니다." : !state.integrations.connected ? "발송이 연결되지 않아 기본으로 켜져 있습니다. 끄면 즉시 실제 발송은 할 수 없고 예약 등록만 할 수 있습니다." : "실제 수신자에게 전달되지 않습니다."}</small></span>
+                    <span><strong>모의 발송으로 기록</strong><small>{newOrgSimOnly ? "새 조직은 미연동이라 모의 기록만 가능합니다. 발송이 연결되면 이 선택은 기본으로 꺼지고, 실제 발송은 확인 창에서 한 번 더 확인합니다." : !(state.kind === "ready" && state.integrations.connected) ? "발송이 연결되지 않아 기본으로 켜져 있습니다. 끄면 즉시 실제 발송은 할 수 없고 예약 등록만 할 수 있습니다." : "실제 수신자에게 전달되지 않습니다."}</small></span>
                   </label></div>
                   </fieldset>
                   <div className={styles.stepAside}>
@@ -4474,7 +4535,6 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
                 onSaved={() => void refresh(true)}
               />
             )} history={renderHistory("history")} scheduled={renderHistory("scheduled")} />
-          )}
         </>
       )}
     </ConsolePage>

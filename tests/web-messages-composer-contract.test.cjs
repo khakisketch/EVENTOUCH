@@ -144,7 +144,7 @@ test('approved messages design stays locked', () => {
   assert.match(CSS, /\.stepLayout \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(260px, 320px\)/u, 'writing column plus one narrow preview');
   // The work tabs are the shared underline tabs of the header, not a local ink segment.
   assert.doesNotMatch(CSS, /\.inkTabs/u, 'no local segmented tab rule remains');
-  assert.match(SOURCE, /titleSwitch=\{state\.canManage \? workTabs : undefined\}/u);
+  assert.match(SOURCE, /titleSwitch: state\.canManage \? workTabs : undefined/u, 'list mode keeps the shared underline work tabs');
   assert.match(CSS, /\.inkLink\s*\{\s*color:\s*var\(--ink\)/u, 'utility links are ink, not orange');
   const personalization = CSS.match(/\.personalizationTools > button\s*\{[^}]*\}/u);
   assert.ok(personalization, 'variable chips keep one neutral rule');
