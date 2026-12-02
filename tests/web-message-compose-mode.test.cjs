@@ -21,9 +21,28 @@ const CSS = fs.readFileSync(
 test('compose mode is an explicit opt-in prop, list stays the default', () => {
   assert.match(SOURCE, /export type MessagingWorkspaceMode = "list" \| "compose";/u);
   assert.match(SOURCE, /mode = "list"/u, 'list default preserves existing behavior until activation');
-  // The route branch: compose renders the standalone node, list keeps the workbench.
-  assert.match(SOURCE, /\{mode === "compose" \? composeNode : \(/u);
+  // The route branch: compose renders the standalone sections, list keeps the workbench.
+  // ComposeSections is an inner render closure (not a component identity): it
+  // runs inside the single workspace owner so hooks never remount it.
+  assert.match(SOURCE, /<ComposeSections \/>/u);
+  assert.match(SOURCE, /function ComposeSections\(\) \{/u);
   assert.match(SOURCE, /<MessageWorkbench composerOpen=\{composerOpen\} composer=\{\(/u, 'list mode keeps the step workbench');
+});
+
+test('compose owns its standalone header: messageCompose, back, description, no list chrome', () => {
+  assert.match(SOURCE, /pageId=\{mode === "compose" \? "messageCompose" : "messages"\}/u);
+  assert.match(SOURCE, /back: \{ href: composeReturnHref, label: "메시지" \}/u, 'back returns to the message list');
+  assert.match(SOURCE, /description: "발송 대상과 내용을 확인한 후 메시지를 보냅니다\."/u);
+  assert.match(SOURCE, /titleSwitch: state\.canManage \? workTabs : undefined/u, 'list keeps the work tabs');
+  assert.match(SOURCE, /headerActions=\{mode === "compose" \? undefined/u, 'no composer button on compose');
+  assert.match(SOURCE, /closeSnapshot=\{mode === "compose" \? undefined/u, 'no archive controls on compose');
+});
+
+test('compose locks the whole form while sending, keeps the footer landings', () => {
+  assert.match(SOURCE, /<fieldset className=\{styles\.composeLock\} disabled=\{messagesLocked \|\| compositionPending\}>/u, 'full-form lock mirrors the list step fieldsets');
+  assert.match(SOURCE, /id="campaign-compose-status"/u, 'footer status is compose-local');
+  assert.match(SOURCE, /id="campaign-compose-error"/u, 'footer error is compose-local');
+  assert.match(SOURCE, /id="campaign-compose-mms-heading"/u, 'MMS recovery is compose-local');
 });
 
 test('compose renders all three sections together with the practical anchors', () => {
@@ -36,8 +55,9 @@ test('compose renders all three sections together with the practical anchors', (
   for (const id of ['id="campaign-recipients"', 'id="campaign-content"', 'id="campaign-delivery"', 'id="campaign-submit"', 'id="message-draft-preview"']) {
     assert.ok(SOURCE.includes(id), `compose keeps ${id}`);
   }
-  // The preview renders in the content flow (CSS moves it beside the sections on desktop).
-  assert.match(SOURCE, /composePreviewFlow/u);
+  // The preview aside sits beside the content fields on desktop, in flow on phones.
+  assert.match(SOURCE, /composeContentLayout/u);
+  assert.match(SOURCE, /composeContentMain/u);
   assert.match(SOURCE, /\{renderPreview\(campaignDraft, selectedTemplateId, selectedPeople\)\}/u, 'same live preview, shared handler');
   assert.match(CSS, /\.composePreviewFlow/u);
   assert.match(CSS, /\.composeSections \.previewPane \{[^}]*position: sticky/u, 'desktop sticky preview');
@@ -53,9 +73,9 @@ test('compose bottom bar carries review/cancel with the shared footer styles', (
 });
 
 test('compose review is the existing V31 surface inside a ConsoleDialog modal', () => {
-  // The modal opens only from the staged review; closing returns to the same screen.
+  // The modal opens only from a newly staged review; closing returns to the same screen.
   assert.match(SOURCE, /const \[composeDialogOpen, setComposeDialogOpen\] = useState\(false\)/u);
-  assert.match(SOURCE, /\{composeDialogOpen \|\| reviewView \? \(/u);
+  assert.match(SOURCE, /\{composeDialogOpen \? \(/u, 'no reviewView fallback: an unstaged dialog shows no stale review');
   assert.match(SOURCE, /<ConsoleDialog/u);
   assert.match(SOURCE, /title=\{campaignDraft\.scheduled \? "예약 발송 검토" : "발송 검토"\}/u);
   assert.match(SOURCE, /footer=\{\(/u, 'checkbox + final share the modal footer');
@@ -63,8 +83,10 @@ test('compose review is the existing V31 surface inside a ConsoleDialog modal', 
   assert.match(SOURCE, /id="campaign-final"/u);
   assert.match(SOURCE, /onClick=\{confirmSend\}/u, 'final uses the existing executor, same id and receipts');
   assert.match(SOURCE, /id="campaign-review-lines"/u, 'confirmLines whole sentences stay');
-  // Unconfirmed recovery stays in the modal too.
-  assert.match(SOURCE, /id="message-recovery-heading"/u);
+  // The empty-review branch closes the failure definitely: no stale summary.
+  assert.match(SOURCE, /발송 검토할 내용이 없습니다/u);
+  // Unconfirmed recovery stays in the modal too, under a compose-local id.
+  assert.match(SOURCE, /id="campaign-review-recovery-heading"/u);
   // Focus/copy guards of the shared surface are untouched.
   assert.match(SOURCE, /발송 검토를 다시 눌러 주세요/u);
 });
@@ -73,7 +95,7 @@ test('compose shares every live handler: validation, dirty guard, locks, handoff
   // No second workspace: the same request/confirm/execute path.
   assert.match(SOURCE, /function composeRequestReview\(event\?: React\.FormEvent<HTMLFormElement>\)/u);
   assert.match(SOURCE, /requestCampaignCreate\(event\)/u, 'same validation, error focus and staging');
-  assert.match(SOURCE, /function composeFooterCancel/u);
+  assert.match(SOURCE, /afterId !== null && afterId !== beforeId/u, 'dialog opens only on a newly staged review');
   assert.match(SOURCE, /function composeCancelReview/u);
   // Dirty guard, locks and handoff live above the mode branch (shared).
   assert.match(SOURCE, /useConsoleDraftGuard\(/u);
