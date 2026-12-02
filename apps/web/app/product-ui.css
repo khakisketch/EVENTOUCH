@@ -18,6 +18,12 @@
     outline: var(--s1) solid var(--focus);
     outline-offset: var(--s1);
   }
+  /* The phone menu trigger has no box and sits on the page gutter, so its ring is drawn inside its 44px target (never cut at the
+     screen edge) in the light nav ink: the default blue ring has too little contrast on the dark bar. */
+  .console-sidebar .console-global-trigger:focus-visible {
+    outline-color: var(--nav-text);
+    outline-offset: calc(var(--s1) * -1);
+  }
   /* Navigation retains Astryx Link's anchor API, even when styled as an action. */
   .product-link.product-action {
     display: inline-flex;

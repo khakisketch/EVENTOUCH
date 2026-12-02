@@ -283,7 +283,8 @@ test('bottom-bar styles are gone; ordinary bottom spacing stays', () => {
 test('header grid puts menu, brand and account on one row', () => {
   const css = globalStyles();
   assert.match(css, /"menu brand profile"/u);
-  assert.match(css, /grid-template-columns:\s*auto minmax\(0,\s*1fr\) 44px/u);
+  // W9 (2026-12-02): equal 44px side tracks keep the brand centred now that the menu button has no box.
+  assert.match(css, /grid-template-columns:\s*44px minmax\(0,\s*1fr\) 44px/u);
   assert.match(css, /\.console-brand \.console-wordmark\s*\{[^}]*white-space:\s*nowrap/su);
 });
 
@@ -294,6 +295,10 @@ test('trigger and popup stay phone-only in the dark sidebar voice', () => {
   // The hamburger is an authored stroke icon, not a unicode glyph: it stays
   // recognizable at phone widths and inherits the trigger color.
   assert.match(css, /\.console-global-trigger-bars\s*\{[^}]*stroke:\s*currentColor/su);
+  // W9 (2026-12-02, owner): icon only, no border or fill, 44px target, a slightly heavier round-capped stroke.
+  assert.match(css, /\.console-global-trigger\s*\{[^}]*border:\s*0;[^}]*background:\s*transparent/su);
+  assert.doesNotMatch(css, /\.console-global-trigger\s*\{[^}]*border:\s*1px/su);
+  assert.match(css, /svg\.console-global-trigger-bars\s*\{[^}]*stroke-width:\s*2\.4[^}]*stroke-linecap:\s*round/su);
   assert.match(css, /\.console-global-menu\s*\{[^}]*z-index:\s*30/su);
   assert.match(css, /\.console-global-menu\s*\{[^}]*width:\s*min\(320px,\s*calc\(100vw - var\(--s5\)\)\)/su);
   assert.match(css, /\.console-global-menu\s*\{[^}]*max-height:\s*calc\(100svh - var\(--s7\) - var\(--s5\) - var\(--s2\)\)/su); // Reopened 2026-11-21 (owner: 메뉴 서랍 시안 A+B): the drawer fits the screen height.

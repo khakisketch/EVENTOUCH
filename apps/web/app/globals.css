@@ -2092,7 +2092,7 @@ a.pill:hover {
     height: auto;
     min-height: 0;
     grid-template-areas: "menu brand profile";
-    grid-template-columns: auto minmax(0, 1fr) 44px;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
     align-items: center;
     gap: var(--s1) var(--s3);
     overflow: visible;
@@ -2137,14 +2137,19 @@ a.pill:hover {
     min-width: 0;
   }
 
+  /* W9 (2026-12-02, owner): the phone menu trigger is the icon alone: no box, no fill, a 44px touch target. The 22px
+     icon sits centred in it, so the glyph (bar x of 4, scale 22/24, minus half the 2.2px stroke and its round cap) starts
+     13.57px in from the button's left edge; the negative start margin puts that glyph edge on the page gutter, the
+     title's left. */
   .console-global-trigger {
     display: inline-flex;
     min-width: 44px;
     min-height: 44px;
     align-items: center;
     gap: var(--s1);
-    padding: var(--s2) var(--s3);
-    border: 1px solid var(--nav-active);
+    margin-inline-start: -13.57px;
+    padding: 0;
+    border: 0;
     border-radius: var(--radius-small);
     background: transparent;
     color: var(--nav-text);
@@ -2154,18 +2159,13 @@ a.pill:hover {
     white-space: nowrap;
   }
 
-  .console-global-trigger:hover {
-    background: var(--nav-hover);
+  @media (hover: hover) {
+    .console-global-trigger:hover {
+      background: var(--nav-hover);
+    }
   }
 
-  .console-global-trigger:focus-visible {
-    outline-color: var(--nav-text);
-    outline-offset: 2px;
-  }
-
-  .console-global-trigger[aria-expanded="true"] {
-    background: var(--nav-hover);
-  }
+  /* The focus ring is drawn in product-ui.css (the product layer owns every action's ring). */
 
   /* Phone menu trigger: a recognizable icon-only hamburger. The
      accessible name stays the familiar "메뉴", so screen readers and voice
@@ -2179,13 +2179,13 @@ a.pill:hover {
     justify-content: center;
   }
 
-  .console-global-trigger-bars {
-    width: 20px;
-    height: 20px;
+  svg.console-global-trigger-bars {
+    width: 22px;
+    height: 22px;
     flex: none;
     fill: none;
     stroke: currentColor;
-    stroke-width: 2;
+    stroke-width: 2.4;
     stroke-linecap: round;
     transition: transform var(--enter) ease-out;
   }
