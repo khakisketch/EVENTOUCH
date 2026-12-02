@@ -4,12 +4,12 @@
 // server statuses without overlap, attention is an independent overlapping
 // flag, and "전달 확인" is only what the server's record says, never an
 // inference. Manual overdue rules reuse message-attention's
-// messageNeedsAttention/isOverdueManualMessage via Campaign; do not invent an
+// messageNeedsAttention via Campaign; do not invent an
 // automatic notice here if a record carries no autoNotice (plan §1 b13).
 //
 // Reads only, no React, no DOM.
 
-import { hasValidScheduledInstant, isOverdueManualMessage, messageNeedsAttention } from "../../../../../../lib/message-attention";
+import { hasValidScheduledInstant, messageNeedsAttention } from "../../../../../../lib/message-attention";
 import type { Campaign } from "./message-model";
 
 // Nine server statuses, partitioned without overlap (plan §1 b11).
@@ -43,7 +43,9 @@ const ALL_STATUSES: readonly string[] = [
 // The blocked flag is provided separately because blocks live on the schedule
 //projection, not on the campaign row.
 export function listNeedsAttention(campaign: Campaign, now: number, blocked = false): boolean {
-  return messageNeedsAttention(campaign as unknown, now, blocked) || blocked;
+  // messageNeedsAttention already ORs the blocked flag (server-reported
+  // execution blocker); no second OR here.
+  return messageNeedsAttention(campaign as unknown, now, blocked);
 }
 
 // A channel group, not the composed type label: SMS/LMS share one billing
@@ -146,20 +148,27 @@ export function countListBuckets(
   return { scheduled, sent, failed, attention };
 }
 
-// A reservation the detail drawer may offer to preload (plan §5 3-3):
-// a cancelled record of a former reservation with no acceptance trace.
-// Editing never revives a live SCHEDULED record through this path, and an
-// unconfirmed receipt blocks the preload like canReloadCampaign does.
+// A reservation the detail drawer may offer to preload (plan §5 3-3).
+// Mirrors the server's definitelyUnsent contract (cancelMessage in
+// server/commands/content-results.js) as far as the parsed Campaign carries
+// it, and fails closed on everything the parse drops: the server demands
+// attempts === 0, no providerSubmission, no dispatchedAt and full
+// snapshot/delivery consistency — a parsed row cannot prove those, so any
+// hint of a prior submission attempt blocks the preload. An unconfirmed
+// receipt blocks it like canReloadCampaign does.
 export function reloadableReservation(
   campaign: Campaign,
 ): { ok: true; campaign: Campaign } | { ok: false; reason: "not-cancelled" | "not-a-reservation" | "acceptance-trace" } {
   if (campaign.status !== "CANCELLED") return { ok: false, reason: "not-cancelled" };
   if (!campaign.scheduled) return { ok: false, reason: "not-a-reservation" };
   const noAcceptanceTrace =
+    campaign.attempts === 0 &&
+    campaign.submissionId === null &&
     !campaign.submissionUnconfirmed &&
     !campaign.genericSubmissionUnconfirmed &&
     !campaign.deliveryUnconfirmed &&
     !campaign.providerGroupId &&
+    campaign.genericAttemptActive !== true &&
     (campaign.acceptedCount === null || campaign.acceptedCount === 0);
   if (!noAcceptanceTrace) return { ok: false, reason: "acceptance-trace" };
   return { ok: true, campaign };
