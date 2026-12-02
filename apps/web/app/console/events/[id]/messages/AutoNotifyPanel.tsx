@@ -6,7 +6,7 @@
 // 자동 안내 (2026-11-24 결정): 참가 확정 안내와 행사 전 리마인드를 규칙으로 켜 둔다.
 // 기본은 꺼짐이다. 이 화면은 규칙만 저장한다. 실제 발송은 서버의 예약 자동 실행(배포 옵트인)이
 // 같은 가드로 맡고, 켜기 전에 이미 확정된 사람에게는 보내지 않는다.
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
@@ -209,21 +209,45 @@ export default function AutoNotifyPanel({ eventId, rules, canWrite, active, serv
   const confirmed = useRuleDraft("confirmed", rules.confirmed, eventId, onSaved, setNotice);
   const reminder = useRuleDraft("reminder", rules.reminder, eventId, onSaved, setNotice);
   const drafts: Record<Kind, Draft> = { confirmed, reminder };
-  // 드로어가 닫혀도 가드는 살아 있다. 초안은 드로어가 아닌 패널이 쥐고 있다.
+  // 드로어는 열려 있는 동안만 그린다. 탭을 옮기거나 hash/popstate로 이 구역이
+  // 숨겨지면 초안·저장 중·오류·확인은 패널이 그대로 쥐고 드로어만 닫는다.
+  const listRef = useRef<HTMLUListElement | null>(null);
+  useEffect(() => {
+    const list = listRef.current;
+    const section = list?.closest<HTMLElement>("[data-workspace-section]");
+    if (!list || !section) return;
+    const observer = new MutationObserver(() => {
+      if (section.hidden) {
+        // 탭 이동·hash/popstate로 구역이 숨겨지면 드로어만 닫고 켜기 확인도 닫는다.
+        // 초안·저장 중·오류는 패널이 그대로 쥐고 있다.
+        setOpen((current) => {
+          if (current !== null) drafts[current].setConfirming(false);
+          return null;
+        });
+      }
+    });
+    observer.observe(section, { attributes: true, attributeFilter: ["hidden"] });
+    return () => observer.disconnect();
+  }, []);
+  // 드로어를 닫아도 초안은 사라지지 않는다. 가드는 살아 있다.
   const dirtyByKind: Record<Kind, boolean> = { confirmed: confirmed.dirty, reminder: reminder.dirty };
   const dirty = dirtyByKind.confirmed || dirtyByKind.reminder;
-  useConsoleDraftGuard(dirty, "저장하지 않은 자동 안내 변경이 있습니다. 이 페이지를 떠나면 바뀐 내용이 사라집니다.");
+  useConsoleDraftGuard(dirty, "저장하지 않은 자동 안내 변경이 있습니다. 이 페이지를 떠나면 바뀐 내용이 사라집니다. 닫은 드로어는 「설정」으로 다시 열면 입력이 그대로 있습니다.");
   const primaryKind = autoSavePrimary(dirtyByKind, touched);
   const shared = { eventId, canWrite, active, serverNote, preview, scheduledReminders, onTouch: setTouched, onNoticeClear: clearNotice };
-  // 저장 중에는 닫히지 않고, 저장하지 않은 변경이 있으면 닫기 전에 확인한다.
+  // 저장 중에는 닫히지 않는다. 미저장 변경은 드로어를 닫아도 초안이 유지되므로
+  // 닫기 확인은 켜기 확인(되돌릴 수 없는 발송)이 떠 있을 때만 묻는다.
   function canCloseDrawer(): boolean {
     if (open === null) return true;
     if (drafts[open].busy) return false;
-    if (drafts[open].dirty) return window.confirm("저장하지 않은 자동 안내 변경이 있습니다. 이 창을 닫으면 바뀐 내용이 사라집니다. 닫을까요?");
+    if (drafts[open].confirming) return window.confirm("켜기 확인을 닫으면 입력한 내용은 그대로 두고 확인만 닫습니다. 닫을까요?");
     return true;
   }
-  function closeDrawer(): void {
-    if (canCloseDrawer()) setOpen(null);
+  function requestCloseDrawer(): void {
+    if (open === null) return;
+    if (!canCloseDrawer()) return;
+    drafts[open].setConfirming(false);
+    setOpen(null);
   }
   function row(kind: Kind) {
     const rule = rules[kind];
@@ -253,7 +277,7 @@ export default function AutoNotifyPanel({ eventId, rules, canWrite, active, serv
       className={styles.titleHidden}
     >
       {!canWrite ? <ConsoleFeedback kind="info">자동 안내를 바꿀 권한이 없거나 읽기 전용 상태입니다.</ConsoleFeedback> : null}
-      <ul className={styles.summary}>
+      <ul className={styles.summary} ref={listRef}>
         {row("confirmed")}
         {row("reminder")}
       </ul>
@@ -262,11 +286,11 @@ export default function AutoNotifyPanel({ eventId, rules, canWrite, active, serv
           title={`${DEFAULTS[open].title} 설정`}
           titleId={`auto-notify-${open}-settings-title`}
           presentation="drawer"
-          onClose={() => setOpen(null)}
+          onClose={requestCloseDrawer}
           busy={drafts[open].busy}
           canClose={canCloseDrawer}
           footer={
-            <ProductButton type="button" variant="ghost" disabled={drafts[open].busy} onClick={closeDrawer}>
+            <ProductButton type="button" variant="ghost" disabled={drafts[open].busy} onClick={requestCloseDrawer}>
               닫기
             </ProductButton>
           }
