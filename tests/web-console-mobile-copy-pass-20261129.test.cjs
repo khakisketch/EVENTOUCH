@@ -24,6 +24,8 @@ test('메시지 미연동 경고는 한 문장이고 조회 시각은 문장 밖
   const noticeCss = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/console-notice.module.css'), 'utf8');
   assert.match(noticeCss, /\.notice \{[^}]*font-size: var\(--text-sm\)/u, '경고 본문은 본문 크기다');
   assert.match(source, /\{ label: "도움말 보기", href: "\/help" \}/u, '도움말은 띠 오른쪽 텍스트 링크다');
+  // The old assertion pinned className={styles.inkLink}; the shared notice now gives a link action the ink rule itself.
+  assert.match(noticeCss, /\.action > :is\(\[data-product-action\], \[data-action-variant\]\) \{[^}]*color: var\(--ink\)/u, '링크 액션도 잉크색(주황 ghost 링크 색 아님)');
   assert.match(source, /<ProductLink className=\{styles\.connectionHelp\} variant="ghost" href="\/help">도움말 보기<\/ProductLink>/u, '자세히 안에서도 같은 링크다');
 });
 

@@ -82,7 +82,7 @@ const snapshot = async (page, name) => {
     await snapshot(manager, 'operator-before-edit');
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
     // Reopened 2026-11-25 (owner: 작성 화면 사용성): 발송 연결은 접기 없는 상시 한 줄이라 눌러 펼칠 것이 없다.
-    const connectionRow = manager.getByRole('status').filter({ hasText: '이 조직은' });
+    const connectionRow = manager.locator('[data-console-notice]').filter({ has: manager.locator('#connection-schedule-note') });
     await connectionRow.getByText('미연동', { exact: true }).waitFor();
     await snapshot(manager, 'schedule-before');
     // Only the author has an edit control. Approval-pending questions save directly.

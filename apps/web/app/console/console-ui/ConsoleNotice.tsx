@@ -4,7 +4,7 @@
  * text-style action at the right (a phone moves it under the sentence). No tinted
  * blue slab, no grey button. The mark is a shape per tone, so meaning never rests on
  * colour alone. Role and live-region behaviour belong to the caller: pass `role` to keep
- * what the old markup had, leave it out for a plain note. `detail` is an optional second
+ * what the old markup had (`roleOn="body"` puts it on the sentence alone), leave it out for a plain note. `detail` is an optional second
  * line (folded by `detailHidden`) for the quieter explanation behind a "자세히" action.
  */
 import type { ReactNode } from "react";
@@ -14,13 +14,16 @@ import styles from "./console-notice.module.css";
 
 export type ConsoleNoticeTone = "info" | "warning" | "success" | "danger";
 
-type ActionBase = { label: string; disabled?: boolean; "aria-expanded"?: boolean; "aria-controls"?: string };
-export type ConsoleNoticeAction = ActionBase & ({ onClick: () => void; href?: never } | { href: string; onClick?: never });
+type ActionBase = { label: string; "aria-expanded"?: boolean; "aria-controls"?: string };
+/** A link cannot be disabled: leave the action out when it does not apply. */
+export type ConsoleNoticeAction = ActionBase & ({ onClick: () => void; disabled?: boolean; href?: never } | { href: string; onClick?: never; disabled?: never });
 
 type ConsoleNoticeProps = {
   tone?: ConsoleNoticeTone;
   /** What the old markup had: "status", "alert" or "note". Omitted = no role. */
   role?: "status" | "alert" | "note";
+  /** Where `role` sits. "notice" (default) is the whole box; "body" keeps the action and the mark out of the live region. */
+  roleOn?: "notice" | "body";
   id?: string;
   className?: string;
   /** Replaces the tone icon, e.g. a StatusPill. */
@@ -44,12 +47,12 @@ function ToneIcon({ tone }: { tone: ConsoleNoticeTone }) {
 }
 
 export default function ConsoleNotice({
-  tone = "info", role, id, className, lead, children, action, detail, detailId, detailHidden,
+  tone = "info", role, roleOn = "notice", id, className, lead, children, action, detail, detailId, detailHidden,
 }: ConsoleNoticeProps) {
   return (
-    <div id={id} role={role} className={[styles.notice, className].filter(Boolean).join(" ")} data-console-notice={tone}>
+    <div id={id} role={roleOn === "notice" ? role : undefined} className={[styles.notice, className].filter(Boolean).join(" ")} data-console-notice={tone}>
       <span className={styles.lead} data-lead={lead ? "custom" : "icon"}>{lead ?? <ToneIcon tone={tone} />}</span>
-      <div className={styles.body}>{children}</div>
+      <div className={styles.body} role={roleOn === "body" ? role : undefined}>{children}</div>
       {action ? (
         <div className={styles.action}>
           {action.href !== undefined
