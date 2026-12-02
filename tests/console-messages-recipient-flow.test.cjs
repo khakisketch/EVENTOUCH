@@ -26,12 +26,16 @@ test('step 1 shows the recipient picker inline with the selection summary beside
   assert.match(SOURCE, /getElementById\("campaign-recipients"\)\?\.scrollIntoView/u);
   assert.match(SOURCE, /getElementById\("recipient-status-filter"\)\?\.focus/u);
   // The first step precedes the second: title, body and schedule only exist in step 2.
-  const step1 = SOURCE.indexOf('data-step="recipients"');
-  const step2 = SOURCE.indexOf('data-step="content"');
+  // Compose mode (mode="compose") mounts the same fields a second time without
+  // step gating; runtime mounts only one branch. Order below is the list-mode
+  // region (the only place that carries data-step markers).
+  const LIST = SOURCE.slice(SOURCE.indexOf('data-step="recipients"'));
+  const step1 = LIST.indexOf('data-step="recipients"');
+  const step2 = LIST.indexOf('data-step="content"');
   assert.ok(step1 !== -1 && step2 > step1, 'recipients come first');
-  assert.ok(step1 < SOURCE.indexOf('id="campaign-body"'), 'the recipient step precedes the message body');
-  assert.ok(SOURCE.indexOf('id="campaign-recipients"') < SOURCE.indexOf('id="recipient-status-filter"'), 'the filters sit inside the recipient picker');
-  assert.ok(SOURCE.indexOf('id="recipient-status-filter"') < step2, 'the filter list is part of step 1, not a dialog');
+  assert.ok(step1 < LIST.indexOf('id="campaign-body"'), 'the recipient step precedes the message body');
+  assert.ok(LIST.indexOf('id="campaign-recipients"') < LIST.indexOf('id="recipient-status-filter"'), 'the filters sit inside the recipient picker');
+  assert.ok(LIST.indexOf('id="recipient-status-filter"') < step2, 'the filter list is part of step 1, not a dialog');
   assert.match(SOURCE, /<h3 className=\{styles\.stepTitle\} id="campaign-step-heading" tabIndex=\{-1\}>누구에게 보낼까요\?<\/h3>/u);
   assert.match(SOURCE, /className=\{styles\.audiencePresets\} role="group" aria-labelledby="recipient-preset-label"/u, 'quick presets lead the picker');
   assert.match(SOURCE, /id="recipient-summary"/u);
