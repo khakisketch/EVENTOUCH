@@ -35,7 +35,7 @@ const { confirmInitialStaffDesk, typeTicket, readCode, holdResults, codeField } 
 const captureRoot = process.env.EVENTOUCH_CAPTURE_ROOT
   || defaultCaptureDir(`lifecycle-${crypto.randomUUID()}`);
 const OUT = path.join(captureRoot, 'journey');
-// V3.3: the intake status band of 참가자 › 신청 및 접수 (was the 참가 접수 section of 행사 설정).
+// V3.3: the intake status band of 참가자 › 참가 접수 (was the 참가 접수 section of 행사 설정).
 const BAND = 'section[aria-labelledby="registration-band-title"]';
 
 const sha256 = (value) => crypto.createHash('sha256').update(String(value)).digest('hex');
@@ -216,7 +216,7 @@ async function main() {
     await axePage(login, 'event overview 1280');
 
     // ---- 3. Fresh closed DRAFT: state-specific gate note, link, retention ----
-    // V3.3 (2026-12-02): the intake band and the approval policy live on 참가자 › 신청 및 접수; 행사 설정 keeps basics, features and stage.
+    // V3.3 (2026-12-02): the intake band and the approval policy live on 참가자 › 참가 접수; 행사 설정 keeps basics, features and stage.
     const registrationUrl = `${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants/registration`;
     await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/settings`);
     await login.locator('#panel-settings-basics').waitFor({ timeout: 15000 });
@@ -227,9 +227,12 @@ async function main() {
     await login.getByLabel('운영자 승인', { exact: false }).check();
     await login.getByRole('button', { name: '접수 정책 저장', exact: true }).click();
     await login.getByText('접수 정책을 저장했습니다').first().waitFor({ timeout: 15000 });
-    check('approval gate saved through 신청 및 접수 UI', true);
-    // 기획 단계의 게시 버튼은 '접수 열기'를 약속하지 않는다(공개 접수는 운영 준비 단계에서 열린다).
-    await login.getByRole('button', { name: '양식 게시', exact: true }).waitFor({ timeout: 15000 });
+    check('approval gate saved through 참가 접수 UI', true);
+    // W11: 기획 단계에는 열기·게시 버튼이 없다(공개 접수는 운영 준비 단계에서 열리고, 양식 게시는 신청 양식에서 한다). 대신 신청 양식 요약 링크가 있다.
+    const formSummaryLink = login.getByRole('link', { name: /^신청 양식 \d+개 항목 · / });
+    await formSummaryLink.waitFor({ timeout: 15000 });
+    check('closed DRAFT 참가 접수 has no publish or open button',
+      (await login.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시|접수 열기)$/ }).count()) === 0);
     await login.screenshot({ path: path.join(OUT, '05b-settings-intake-closed-draft-1280.png') });
     // Closed DRAFT names BOTH remaining steps (publish + stage), not just one.
     await login.locator(BAND + ' p[role="note"]', { hasText: '접수를 열려면 양식을 게시하고' }).first().waitFor({ timeout: 15000 });
@@ -238,9 +241,9 @@ async function main() {
       (await login.locator(BAND + ' p[role="note"]', { hasText: '공개 접수: 닫힘' }).count()) >= 1);
     check('closed DRAFT stored line says nothing is published yet',
       (await login.getByText(/현재 접수 닫힘 · 아직 게시한 양식이 없습니다/).count()) === 1);
-    // Keyboard-driven stage link: the in-note link sits before the band's buttons in tab order, so Shift+Tab from the publish
-    // button reaches it through real keyboard navigation (not a programmatic focus); Enter must land on the stage section.
-    await login.getByRole('button', { name: '양식 게시', exact: true }).focus();
+    // Keyboard-driven stage link: the in-note link sits before the band's 신청 양식 link in tab order, so Shift+Tab from that
+    // link reaches it through real keyboard navigation (not a programmatic focus); Enter must land on the stage section.
+    await formSummaryLink.focus();
     let linkReached = false;
     for (let i = 0; i < 8; i++) {
       await login.keyboard.press('Shift+Tab');
@@ -286,21 +289,22 @@ async function main() {
     await pubClosed.close();
 
     // ---- 4. Publish while still DRAFT: open-DRAFT variant + mouse link ----
-    // V3.3: the organizer's consent notice is written on 행사 페이지 › 신청 양식; publishing there publishes the form with it. 신청 및 접수 then
-    // publishes the same form again (nothing changed) and shows the open-DRAFT variant.
+    // V3.3/W11: the organizer's consent notice is written on 행사 페이지 › 신청 양식; publishing there publishes the form with it
+    // (form.publish also sets the intake flag, which waits for the stage change in 기획 단계). 참가 접수 then shows the open-DRAFT variant.
     await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/form`);
     await login.locator('#form-consent').waitFor({ timeout: 15000 });
     await login.locator('#form-consent').fill('완주 여정 동의 안내 초안');
+    await login.getByText('게시해도 접수는 행사를 운영 준비 단계로 바꾸면 열립니다.', { exact: true }).waitFor({ timeout: 15000 });
+    check('DRAFT 신청 양식 names the remaining stage step before publishing', true);
     await login.getByRole('button', { name: '양식 게시', exact: true }).click();
     await login.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '양식 게시', exact: true }).click();
     await login.getByText('양식을 게시했습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
     check('consent notice published through the 신청 양식 UI', (await snapshot()).consentText === '완주 여정 동의 안내 초안');
     await login.goto(registrationUrl);
     await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
-    await login.getByRole('button', { name: '양식 게시', exact: true }).click();
-    await login.getByText('양식을 게시했습니다. 진행 단계에서 운영 준비 단계로 전환하면 접수가 열립니다.').first().waitFor({ timeout: 15000 });
-    check('DRAFT publish success names the remaining stage step', true);
-    check('registration published through 신청 및 접수 UI', (await snapshot()).registrationOpen === true);
+    check('registration published through 신청 양식 UI', (await snapshot()).registrationOpen === true);
+    await login.getByRole('link', { name: /^신청 양식 \d+개 항목 · 게시본과 같음 ›$/ }).waitFor({ timeout: 15000 });
+    check('published DRAFT 참가 접수 links to 신청 양식 as the same as published', true);
     check('approval gate persists server-side', (await snapshot()).approvalRequired === true);
     await login.locator(BAND + ' p[role="note"]', { hasText: '공개 페이지가 열리지 않아 참가 신청을 받을 수 없습니다' }).first().waitFor({ timeout: 15000 });
     check('open DRAFT intake names the stage step only', true);
@@ -743,11 +747,16 @@ async function main() {
     check('ENDED-open intake names the closed public route', true);
     check('ENDED-open note labels the public acceptance',
       (await login.locator(BAND + ' p[role="note"]', { hasText: '공개 접수: 닫힘' }).count()) >= 1);
-    check('ENDED-open publish action is honestly disabled',
-      await login.getByRole('button', { name: '양식 게시', exact: true }).isDisabled());
-    check('ENDED-open names the impossible publish inline',
-      (await login.getByText('종료된 행사에서는 양식을 게시할 수 없습니다. 접수를 닫은 뒤 보관하세요.').count()) === 1);
+    check('ENDED-open 참가 접수 offers no publish or open button',
+      (await login.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시|접수 열기)$/ }).count()) === 0);
     await login.screenshot({ path: path.join(OUT, '30b-intake-ended-note-1280.png') });
+    // W11: the impossible publish is named on 신청 양식 (changes or not), where publishing lives.
+    await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/form`);
+    await login.locator('#form-consent').waitFor({ timeout: 15000 });
+    check('ENDED-open names the impossible publish inline on 신청 양식',
+      (await login.getByText('종료된 행사에서는 양식을 게시할 수 없습니다. 접수를 닫은 뒤 보관하세요.').count()) === 1);
+    await login.goto(registrationUrl);
+    await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
     // Public ENDED-open: entry hides the signup link, register hides the form.
     const pubEnded = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const pubEndedEntry = await pubEnded.newPage();
@@ -779,7 +788,7 @@ async function main() {
     // The confirmation is an inline "실행 확인" group, not a dialog.
     await login.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 닫기', exact: true }).click();
     await login.getByText('접수를 닫았습니다').first().waitFor({ timeout: 15000 });
-    check('intake closed through 신청 및 접수 UI in ENDED', (await snapshot()).registrationOpen === false);
+    check('intake closed through 참가 접수 UI in ENDED', (await snapshot()).registrationOpen === false);
     await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/settings`);
     await openStageFold(login);
     await login.locator('#panel-settings-stage').scrollIntoViewIfNeeded();

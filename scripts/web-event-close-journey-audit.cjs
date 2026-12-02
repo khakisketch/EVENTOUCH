@@ -36,7 +36,7 @@ const { openSettingsFeatures, openStageFold, messageStep, openSettingsBasics, se
 // Scenario (owner, UI-driven, each step verified against the bootstrap):
 //   1. approve-pending   overview approval link -> roster -> 선택 승인
 //   2. program-close     programs screen -> OPEN module -> 종료
-//   3. intake-close      참가자 › 신청 및 접수 -> 접수 닫기 (form.close; V3.3 moved it out of 행사 설정)
+//   3. intake-close      참가자 › 참가 접수 -> 접수 닫기 (form.close; V3.3 moved it out of 행사 설정)
 //   4. stage-end         settings stage gate -> LIVE -> ENDED (+ checkpoint)
 //   5. report-create     reports -> 보고서 만들기 dialog (DRAFT snapshot)
 //   6. report-freeze     report detail -> 공유 완료·잠금 (PUBLISHED)
@@ -561,7 +561,7 @@ async function main() {
       });
 
       // ---- Phase 3: close registration (form.close) ----
-      await measure('intake-close', '참가 접수 닫기 (신청 및 접수 → 접수 닫기)', async (act, task, { touchOk }) => {
+      await measure('intake-close', '참가 접수 닫기 (참가 접수 → 접수 닫기)', async (act, task, { touchOk }) => {
         task.screens = [eventPath(before ? '/settings' : '/participants/registration')];
         task.fields = ['참가 접수 구역', '접수 닫기 button'];
         // The --before run measures the previous build, where the intake section was on 행사 설정.
@@ -590,7 +590,7 @@ async function main() {
         if (before) await selectSettingsTab(act, '진행 단계');
         else {
           await followLinear(act, 'button:has-text("종료 단계로 전환")', /ENDED/);
-          assert.ok(new URL(page.url()).pathname.endsWith('/settings'), 'the stage step is on 행사 설정 (step 3 was on 신청 및 접수)');
+          assert.ok(new URL(page.url()).pathname.endsWith('/settings'), 'the stage step is on 행사 설정 (step 3 was on 참가 접수)');
         }
         await stagePanelReady();
         await confirmTransition(act, task, touchOk, '종료');
@@ -789,7 +789,7 @@ async function main() {
     const measuredNavigation = [...nav.trace];
     const revisitedScreens = [...nav.revisitedPaths];
     if (!before) {
-      // V3.3 (2026-12-02): 참가 접수 닫기 is on 참가자 › 신청 및 접수 and the stage step stays on 행사 설정, so the linear path has one more
+      // V3.3 (2026-12-02): 참가 접수 닫기 is on 참가자 › 참가 접수 and the stage step stays on 행사 설정, so the linear path has one more
       // screen than the original six (intake and ENDED were one settings visit). That is the only increase; do not raise it further.
       assert.ok(totals.pathChanges <= 7, `linear path ${totals.pathChanges} exceeds the V3.3 budget of 7 (original 6 + the intake screen); do not raise this goal`);
       assert.equal(measuredNavigation.filter(move => move.to === eventPath('/settings')).length, 1, 'one settings visit handles intake and ENDED');
@@ -1057,7 +1057,7 @@ async function main() {
       assert.equal(await page.locator(HUB.backLink).count(), 0);
       stateChecks.push('external closeReturn ignored in actual render');
       // Keyboard-only linear handoff, after the full stale chain so shared
-      // state stays intact: start on 신청 및 접수 (step 3, closed),
+      // state stays intact: start on 참가 접수 (step 3, closed),
       // focus the real linear next and press Enter. The always-visible stage
       // section must receive focus on its heading.
       // Unmeasured recovery, so the paired click totals do not move; the
@@ -1082,7 +1082,7 @@ async function main() {
       before, build: buildId(),
       mode: before
         ? 'known-sequence direct menu route + report detail freeze'
-        : 'linear event-close path; optional map returns only; intake on 신청 및 접수, then one settings stage visit',
+        : 'linear event-close path; optional map returns only; intake on 참가 접수, then one settings stage visit',
       comparisonNote: 'Same initial overview and LIVE/pending=1/open=1/intake-open/no-report scenario. All pathname moves including overview→map are counted. Entry-only numbers subtract exactly that recorded first move, not an invisible setup navigation.',
       fixture: 'isolated random schema; owner UI login with the test-only password; PENDING via participant.create+participant.status; OPEN poll via module.save+module.status; every counted step is a real UI op verified by bootstrap re-read',
       setupNotMetrics,

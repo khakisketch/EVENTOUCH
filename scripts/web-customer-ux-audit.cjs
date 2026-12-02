@@ -61,7 +61,7 @@ async function main() {
       // Reopened 2026-12-01: the stage block is a folded line; the #settings-stage hash opens it.
       await page.goto(`${base}/settings#settings-stage`);
       await page.locator('#settings-stage').waitFor();
-      // V26: the intake policy moved to 참가자 › 신청 및 접수, so settings keeps basics, features and stage.
+      // V26: the intake policy moved to 참가자 › 참가 접수, so settings keeps basics, features and stage.
       check(`settings@${width}: sections stay mounted`, await page.locator('[data-settings-section]').count() === 3);
       // V35: #settings-stage opens the 진행 단계 tab; the 수정 button belongs to the 기본 정보 tab.
       check(`settings@${width}: stage deep link opens the stage tab`, await page.getByRole('tab', { name: /^진행 단계/ }).getAttribute('aria-selected') === 'true');

@@ -29,7 +29,7 @@ async function main() {
     page = await context.newPage();
     page.setDefaultTimeout(10000);
     const errors = []; page.on('pageerror', (error) => errors.push(error.message)); page.on('dialog', (dialog) => dialog.accept());
-    // V3.3 (2026-12-02): the intake screen is 참가자 › 신청 및 접수; 신청 항목 is the 행사 페이지 › 신청 양식 tab.
+    // V3.3 (2026-12-02): the intake screen is 참가자 › 참가 접수; 신청 항목 is the 행사 페이지 › 신청 양식 tab.
     const settings = `${fixture.baseUrl}/console/events/${fixture.eventId}/participants/registration`;
     const roster = `${fixture.baseUrl}/console/events/${fixture.eventId}/participants`;
     if (before) {
@@ -133,16 +133,21 @@ async function main() {
     await page.getByRole('button', { name: '급식 선택 위로 이동' }).click();
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.getAttribute('aria-label') === '급식 선택 위로 이동' && !button.disabled));
     phase = 'publish and public form';
-    // 신청 양식 tab: the draft changed, so 양식 게시 is offered here (with its confirm); 신청 및 접수 opens intake with the same publish.
+    // W11: 참가 접수 has no publish button; its band links to 신청 양식 with the change count, and the publish (with its confirm) is made there.
     await page.getByRole('link', { name: '참가자', exact: true }).first().click();
-    await page.getByRole('link', { name: '신청 및 접수', exact: true }).first().click();
-    await page.getByText('함께 공개됩니다', { exact: false }).first().waitFor();
-    await page.getByRole('button', { name: /^(양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click();
-    // The draft changed (or a closed intake opens), so 신청 및 접수 asks first.
+    await page.getByRole('link', { name: '참가 접수', exact: true }).first().click();
+    const formLink = page.getByRole('link', { name: /^신청 양식 \d+개 항목 · 변경 \d+건 \(게시 전\) ›$/ });
+    await formLink.waitFor();
+    assert.equal(await page.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).count(), 0, '참가 접수 has no form publish button');
+    await formLink.click();
+    await page.waitForURL(/\/form$/);
+    await page.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click();
     const askPublish = page.getByRole('group', { name: '실행 확인', exact: true });
-    await askPublish.waitFor({ timeout: 5000 }).catch(() => {});
-    if (await askPublish.count()) await askPublish.getByRole('button', { name: /^(양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click();
-    await page.getByText('양식을 게시하고 접수를 열었습니다.', { exact: false }).first().waitFor();
+    await askPublish.waitFor({ timeout: 5000 });
+    await askPublish.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click();
+    await page.getByText('양식을 게시했습니다.', { exact: false }).first().waitFor();
+    await page.getByRole('link', { name: '접수 설정 ›' }).click();
+    await page.getByRole('link', { name: /^신청 양식 \d+개 항목 · 게시본과 같음 ›$/ }).waitFor();
     const guest = await browser.newContext(); const guestPage = await guest.newPage();
     await guestPage.goto(`${fixture.baseUrl}/event/${fixture.slug}/register`, { waitUntil: 'networkidle' });
     await guestPage.getByLabel('이름 (필수)').fill('양식 검증 신청자');

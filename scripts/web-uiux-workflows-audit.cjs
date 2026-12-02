@@ -92,6 +92,8 @@ async function main() {
     let accept = false; fields.on('dialog', dialog => accept ? dialog.accept() : dialog.dismiss());
     // V3.3 (2026-12-02): 신청 항목 is the 행사 페이지 › 신청 양식 tab (/form); the old address redirects. The h1 is the bundle title.
     await fields.goto(`${f.baseUrl}/console/events/${f.eventId}/settings/fields`);
+    // The shell already shows the bundle h1 while the client redirect is still replacing the address, so wait for the address itself.
+    await fields.waitForURL(/\/form$/);
     await fields.getByRole('heading', { name: '행사 페이지', exact: true, level: 1 }).waitFor();
     assert.match(fields.url(), /\/form$/, 'the old fields address redirects to the form tab');
     await fields.getByRole('heading', { name: '항목 관리', exact: true }).waitFor();

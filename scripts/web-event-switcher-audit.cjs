@@ -260,7 +260,7 @@ async function main() {
       dialogs.push(dialog.message());
       if (answer === 'accept') await dialog.accept(); else await dialog.dismiss();
     });
-    // V3.3: 행사 설정's main has no inline editable field any more (basics edit in a drawer); 신청 및 접수 has one (the capacity), whose
+    // V3.3: 행사 설정's main has no inline editable field any more (basics edit in a drawer); 참가 접수 has one (the capacity), whose
     // unsaved value the shell's leave guard must protect the same way.
     const settingsPath = `/console/events/${fixture.eventId}/participants/registration`;
     await page.goto(`${fixture.baseUrl}${settingsPath}`, { waitUntil: 'networkidle' });

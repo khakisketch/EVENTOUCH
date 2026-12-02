@@ -57,7 +57,7 @@ async function main() {
         await openSettingsBasics(page);
         return;
       }
-      // V3.3 (2026-12-02): 참가 접수 moved to 참가자 › 신청 및 접수 (동의 안내는 행사 페이지 › 신청 양식).
+      // V3.3 (2026-12-02): 참가 접수 moved to 참가자 › 참가 접수 (동의 안내는 행사 페이지 › 신청 양식).
       const id = { '진행 단계': 'settings-stage', '사용 기능': 'settings-features' }[name];
       if (!id) throw new Error(`settings: unknown zone ${name}`);
       // Reopened 2026-12-01: 행사 단계 is one folded line; open it before scrolling to the stage block.
@@ -170,9 +170,9 @@ async function main() {
     assert.equal(await page.locator('#form-consent').inputValue(), '합성 동의 초안');
     assert.equal(publishRequests, publishCount, 'restoring the draft does not publish it');
 
-    phase = 'intake close and policy recover on 신청 및 접수';
+    phase = 'intake close and policy recover on 참가 접수';
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants/registration`, { waitUntil: 'networkidle' });
-    const intakePanel = page.getByRole('region', { name: '신청 및 접수 처리 확인 필요' });
+    const intakePanel = page.getByRole('region', { name: '참가 접수 처리 확인 필요' });
     await page.locator('#registration-capacity').fill('77');
     await page.getByRole('button', { name: '접수 정책 저장', exact: true }).click();
     await page.waitForResponse((item) => item.url().includes('/commands') && item.request().postDataJSON()?.command === 'event.basics.save');

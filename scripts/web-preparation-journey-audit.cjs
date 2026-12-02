@@ -90,7 +90,7 @@ async function main() {
       const overview = async () => { await page.locator('#event-metrics-heading').waitFor(); };
       const toOverview = async act => {
         const target = BEFORE ? page.locator(`.console-subnav-item[href="${base}"]:visible`).first() : page.getByRole('link', { name: '현황으로 돌아가기', exact: true }).first();
-        // V3.3: 신청 및 접수 and 신청 양식 are tabs of their menu items and have no 「현황으로 돌아가기」 footer (that is 행사 설정's): the rail is the way
+        // V3.3: 참가 접수 and 신청 양식 are tabs of their menu items and have no 「현황으로 돌아가기」 footer (that is 행사 설정's): the rail is the way
         // back, so from those screens the operator opens the overview address.
         if (!BEFORE && !await target.count()) { await act(() => page.goto(`${f.baseUrl}${base}`)); await overview(); return; }
         await act(() => target.click()); await overview();
@@ -168,11 +168,11 @@ async function main() {
       }
       await publicPage.screenshot({ path: `${OUT}/${width}-public-ready-default-home.png`, fullPage: true });
       await phase('접수 게시 → 현황 재확인', async act => {
-        // V3.3 (2026-12-02): 접수 설정 leads to 참가자 › 신청 및 접수; the form and its consent notice are 행사 페이지 › 신청 양식.
+        // V3.3 (2026-12-02): 접수 설정 leads to 참가자 › 참가 접수; the form and its consent notice are 행사 페이지 › 신청 양식.
         await act(() => page.getByRole('link', { name: /접수 설정$/ }).first().click());
         await page.locator('#registration-band-title').waitFor();
         if (!BEFORE) {
-          check(`${width} intake deeplink lands on 신청 및 접수`, new URL(page.url()).pathname.endsWith('/participants/registration') && await page.getByRole('link', { name: '신청 및 접수', exact: true }).first().isVisible());
+          check(`${width} intake deeplink lands on 참가 접수`, new URL(page.url()).pathname.endsWith('/participants/registration') && await page.getByRole('link', { name: '참가 접수', exact: true }).first().isVisible());
           const fieldLink = page.getByRole('link', { name: '신청 양식 편집', exact: true });
           check(`${width} field editing is a separate action`, await fieldLink.isVisible() && await fieldLink.evaluate(node => !node.closest('p')) && (await fieldLink.getAttribute('href')) === `${base}/form`);
           const contactLink = page.getByRole('link', { name: '장소 안내의 문의 정보', exact: true });
@@ -182,9 +182,11 @@ async function main() {
           }));
         }
         const beforePublish = (await bootstrap()).workspaces[id];
-        await act(() => page.getByRole('button', { name: '양식 게시·접수 열기', exact: true }).click());
-        // Opening a closed intake asks first (the same confirm as on 신청 양식).
-        await act(() => page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '양식 게시·접수 열기', exact: true }).click());
+        // W11: 참가 접수 has no form publish button, only 「접수 열기」 (it publishes the draft with the open) and a link to 신청 양식.
+        check(`${width} no form publish button on 참가 접수`, await page.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).count() === 0);
+        await act(() => page.getByRole('button', { name: '접수 열기', exact: true }).click());
+        // Opening a closed intake asks first.
+        await act(() => page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 열기', exact: true }).click());
         await page.getByText('양식을 게시하고 접수를 열었습니다.', { exact: false }).first().waitFor();
         const afterPublish = (await bootstrap()).workspaces[id];
         check(`${width} opening intake publishes the form and advances the public form version`, afterPublish.publishedVersion > beforePublish.publishedVersion && afterPublish.publishedVersion === afterPublish.formVersion);
@@ -243,15 +245,19 @@ async function main() {
         await openBasics();
         check(`${width} dirty return cancellation keeps section and input`, new URL(page.url()).pathname.endsWith('/settings') && await page.locator('#set-name').inputValue() === '저장 전 행사명 초안');
         await page.locator('#set-name').fill('모집 준비 흐름 검증 행사');
-        check(`${width} three zones stay mounted (신청 및 접수 moved out)`, await page.locator('[data-settings-section]').count() === 3);
+        check(`${width} three zones stay mounted (참가 접수 moved out)`, await page.locator('[data-settings-section]').count() === 3);
         await closeBasics();
         let stops = 0;
         while (stops < KEYBOARD_CAP && !await page.getByRole('link', { name: '현황으로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement)) { await page.keyboard.press('Tab'); stops += 1; }
         check(`${width} return reachable within unchanged keyboard40`, stops <= KEYBOARD_CAP && await page.getByRole('link', { name: '현황으로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement), { stops });
         await capture('08-sections-draft-guard');
-        // Hide one REAL committed response; exact request replays its receipt. The publish is sent from 신청 및 접수.
+        // Hide one REAL committed response; exact request replays its receipt. The publish is sent from 참가 접수.
         await page.goto(`${f.baseUrl}${base}/participants/registration`);
         await page.locator('#registration-band-title').waitFor();
+        // The intake is open here and 참가 접수 only publishes by opening: close it, then reopen with the lost response.
+        await page.getByRole('button', { name: '접수 닫기', exact: true }).click();
+        await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 닫기', exact: true }).click();
+        await page.getByText('접수를 닫았습니다.', { exact: false }).first().waitFor();
         const previousPublished = Number((await bootstrap()).workspaces[id].publishedVersion) || 0;
         const attempts = [];
         let lose = true;
@@ -263,8 +269,9 @@ async function main() {
           if (lose) { lose = false; return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'audit: committed response lost' }) }); }
           return route.fulfill({ response });
         });
-        await page.getByRole('button', { name: '양식 다시 게시', exact: true }).click();
-        const settingsRecovery = page.getByRole('region', { name: '신청 및 접수 처리 확인 필요' });
+        await page.getByRole('button', { name: '접수 열기', exact: true }).click();
+        await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 열기', exact: true }).click();
+        const settingsRecovery = page.getByRole('region', { name: '참가 접수 처리 확인 필요' });
         await settingsRecovery.getByText(/처리 결과를 확인하지 못했습니다/).waitFor();
         check(`${width} unconfirmed intake locks the other writes`, await page.locator('#registration-capacity').isDisabled());
         page.once('dialog', d => d.dismiss());
@@ -278,12 +285,12 @@ async function main() {
         await capture('09-response-loss-recovered');
         await page.addScriptTag({ content: axeSource });
         const violations = await page.evaluate(async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })).violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.map(n => ({ target: n.target, html: n.html, failureSummary: n.failureSummary })) })));
-        check(`${width} 신청 및 접수 axe serious critical zero`, violations.length === 0, violations);
+        check(`${width} 참가 접수 axe serious critical zero`, violations.length === 0, violations);
       }
       const eventRow = await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [id]);
       const workspaceRow = await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [id]);
       check(`${width} raw DB final preparation state`, eventRow.rows[0].payload.stage === 'READY' && workspaceRow.rows[0].payload.registrationOpen === true && !workspaceRow.rows[0].payload.pageExperience?.publishedAt);
-      check(`${width} measured journey only expected writes`, writes.filter(w => w.command === 'event.stage').length === 1 && writes.every(w => ['event.stage', 'form.publish', 'event.features'].includes(w.command)), writes.map(w => w.command));
+      check(`${width} measured journey only expected writes`, writes.filter(w => w.command === 'event.stage').length === 1 && writes.every(w => ['event.stage', 'form.publish', 'form.close', 'event.features'].includes(w.command)), writes.map(w => w.command));
       if (!BEFORE && width === 390) {
         // Additional REAL fixture data: no simulated display counters. Import
         // 1000 people, set waitlist/pending, then test unlimited/long capacity.

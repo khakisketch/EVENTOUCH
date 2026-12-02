@@ -802,7 +802,7 @@ async function main() {
         try {
           await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
           const page = await context.newPage();
-          // V3.3 (2026-12-02): the registration policy lives on 참가자 › 신청 및 접수 (it was in the 행사 설정 basics drawer).
+          // V3.3 (2026-12-02): the registration policy lives on 참가자 › 참가 접수 (it was in the 행사 설정 basics drawer).
           await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants/registration`, { waitUntil: 'networkidle' });
           await page.locator('#registration-band-title').waitFor({ state: 'visible', timeout: 15000 });
           const hint = page.getByText('인증번호는 신청자의 휴대전화로 발송됩니다.', { exact: false });

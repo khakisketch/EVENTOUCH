@@ -35,8 +35,6 @@ const axeSource = require('axe-core').source;
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR' });
     await context.addCookies([{ ...cookieForContext(fixture, 'manager'), url: fixture.baseUrl }]);
     const page = await context.newPage();
-    // Reopened 2026-11-20: 접수가 열려 있고 작성 중인 변경이 있으면 게시 버튼은 '변경 게시', 그 밖에는 '양식 게시·접수 열기'로 불린다. 기획 단계(새 행사)에서는 접수가 열리지 않으므로 '양식 게시'로, 접수가 열린 뒤 변경이 없으면 '양식 다시 게시'로 불린다.
-    const publishButton = () => page.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ });
     const posts = [];
     page.on('request', (req) => {
       if (req.url().endsWith('/commands') && req.method() === 'POST') posts.push(req.postDataJSON());
@@ -86,7 +84,7 @@ const axeSource = require('axe-core').source;
       }
     }
     // V3.3 (2026-12-02): 참가 접수 moved out of 행사 설정. This audit now covers three concurrency surfaces with two operators:
-    // 행사 설정 › 기본 정보 (EVENT_BASICS_CHANGED, comparison table), 참가자 › 신청 및 접수 (the same command, policy only) and
+    // 행사 설정 › 기본 정보 (EVENT_BASICS_CHANGED, comparison table), 참가자 › 참가 접수 (the same command, policy only) and
     // 행사 페이지 › 신청 양식 (form.publish version/consent conflict). Explicit choices never write.
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/settings`);
     // Reopened 2026-11-20: 기본 정보는 뒤쪽 화면을 막는 드로어에서 편집한다. 작성 중인 이름은 드로어를 닫아도 남으므로(저장 안 됨)
@@ -129,7 +127,7 @@ const axeSource = require('axe-core').source;
     await page.getByRole('button', { name: '최신 설정 확인', exact: true }).click();
     await page.getByText('최신 기본 정보').waitFor();
     const basicTable = page.getByRole('table', { name: '최신 정보와 내가 작성 중인 기본 정보 비교' });
-    // V3.3: 정원·확정 방식·재입장·본인 확인은 신청 및 접수의 접수 정책이라 비교 항목은 6개(행사명·주소·고객사·날짜·시작·종료)다.
+    // V3.3: 정원·확정 방식·재입장·본인 확인은 참가 접수의 접수 정책이라 비교 항목은 6개(행사명·주소·고객사·날짜·시작·종료)다.
     assert.equal(await basicTable.locator('tbody tr').count(), 6, 'all basic fields remain reviewable');
     const endRow = basicTable.getByRole('row', { name: /종료 다름/ });
     assert.deepEqual(await endRow.locator('td').allTextContents(), ['18:30', '17:00'], 'each changed value stays beside its corresponding field');
@@ -148,7 +146,7 @@ const axeSource = require('axe-core').source;
     assert.equal((await event()).name, '합성 확인 후 저장');
     assert.equal((await event()).capacity, 350, 'the policy the other operator saved is not overwritten from 행사 설정');
     assert.equal((await workspace()).verificationRequired, true);
-    assert.equal(await page.locator('#set-capacity').count(), 0, 'the capacity has one editor: 신청 및 접수');
+    assert.equal(await page.locator('#set-capacity').count(), 0, 'the capacity has one editor: 참가 접수');
 
     phase = 'registration policy: two screens, one command';
     const registrationUrl = `${fixture.baseUrl}/console/events/${fixture.eventId}/participants/registration`;
@@ -308,6 +306,8 @@ const axeSource = require('axe-core').source;
     assert.equal((await event()).capacity === 55, false, 'and did not save it');
 
     phase = 'clean consent still requires review of changed fields';
+    // W11: 참가 접수 publishes the draft only by opening a closed intake, so close it first (the same form.close the screen sends).
+    assert.equal((await command('form.close', {})).status, 200);
     const fresh = await context.newPage();
     await fresh.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants/registration`);
     await fresh.locator('#registration-capacity').waitFor({ state: 'visible' });
@@ -317,9 +317,9 @@ const axeSource = require('axe-core').source;
     const [fieldConflict] = await Promise.all([
       fresh.waitForResponse((response) => response.url().endsWith('/commands') && response.request().postDataJSON()?.command === 'form.publish'),
       (async () => {
-        // The draft has unpublished changes, so 신청 및 접수 asks first; the reviewed versions are sent on the confirm.
-        await fresh.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click();
-        await fresh.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click();
+        // The intake is closed and the draft has unpublished changes, so 참가 접수 asks first; the reviewed versions are sent on the confirm.
+        await fresh.getByRole('button', { name: '접수 열기', exact: true }).click();
+        await fresh.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '접수 열기', exact: true }).click();
       })(),
     ]);
     assert.equal(fieldConflict.status(), 409, 'opening intake publishes the draft that was reviewed, so a changed draft is refused');

@@ -366,8 +366,8 @@ async function main() {
 
     // ---- Task 5: close registration ----
     await measure('intake-close', '접수 닫기', async (act, task) => {
-      // V3.3: 접수 닫기 is on 참가자 › 신청 및 접수.
-      task.screens = [`/console/events/${createdEventId}/participants/registration (신청 및 접수)`];
+      // V3.3: 접수 닫기 is on 참가자 › 참가 접수.
+      task.screens = [`/console/events/${createdEventId}/participants/registration (참가 접수)`];
       task.fields = ['접수 상태 띠', 'button 접수 닫기'];
       await go(`/console/events/${createdEventId}/participants/registration`, '#registration-band-title');
       await act(() => page.getByRole('button', { name: '접수 닫기', exact: true }).click());

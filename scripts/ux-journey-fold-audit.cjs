@@ -145,7 +145,7 @@ const SCENARIOS = [
     viewport: { width: 1280, height: 900 },
     label: '행사 설정 1280×900 (준비)',
     path: ({ eventId }) => `/console/events/${eventId}/settings`,
-    // Reopened 2026-12-02 (V3.3 V35): 행사 설정 is three tabs; this scenario measures the 운영 기능 tab (신청 접수 moved to 참가자 › 신청 및 접수), the stage line sits behind its own tab.
+    // Reopened 2026-12-02 (V3.3 V35): 행사 설정 is three tabs; this scenario measures the 운영 기능 tab (신청 접수 moved to 참가자 › 참가 접수), the stage line sits behind its own tab.
     ready: async (page) => { await page.getByRole('tab', { name: '운영 기능', exact: true }).click(); await page.locator('#settings-features').waitFor(); },
     targets: [
       { name: '사용 기능 구역', expect: 'first-screen', locator: (page) => page.locator('#settings-features') },
