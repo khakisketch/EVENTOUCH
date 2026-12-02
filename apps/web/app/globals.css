@@ -3154,6 +3154,11 @@ a.pill:hover {
   .console-sidebar .side-nav .console-nav-item.active-path { color: var(--nav-text); }
   .console-sidebar .side-nav .console-nav-item.active { color: var(--side-text); font-weight: 650; }
   .console-sidebar .side-nav .console-nav-item.active svg { color: var(--brand); }
+  /* Desktop A (2026-12-02, owner picked A for the desktop): hairline separators between the rail's page rows, expanded rail
+     only. Row height still follows the window (V13's inner-scroll budget), so the list does not grow. */
+  .console-shell:not([data-rail="collapsed"]) .console-sidebar .side-nav .console-nav-group .console-nav-item + .console-nav-item {
+    border-top: 1px solid var(--side-line);
+  }
   /* Inset: the scrolling menu would clip a ring drawn outside the row. */
   .console-sidebar .side-nav .console-nav-item:focus-visible { outline-offset: -2px; }
   .console-sidebar .console-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
