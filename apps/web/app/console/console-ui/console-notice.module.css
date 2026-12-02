@@ -12,7 +12,7 @@
   gap: var(--s1) var(--s3);
   box-sizing: border-box;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--control-min-size);
   padding: var(--s2) var(--s3);
   border: 1px solid var(--notice-line);
   border-radius: var(--radius);
@@ -40,8 +40,12 @@
 /* The action is a text button or link, never a boxed one. Its 44px touch target is kept without
    making a one-line notice taller than 44px: the extra height sits over the padding. */
 .action { align-self: center; margin-block: calc(var(--s2) * -1); }
-.action > [data-product-action] {
-  min-height: 44px;
+/* A button (data-product-action) and a link (data-action-variant only) get one look: ink, 14px, no wrap, and
+   the same inline padding and no border (a link's transparent 1px border would push its label 1px right), so the label starts at the same x on a phone whichever it is. */
+.action > :is([data-product-action], [data-action-variant]) {
+  min-height: var(--control-min-size);
+  padding-inline: var(--s3);
+  border-width: 0;
   color: var(--ink);
   font-size: var(--text-sm);
   font-weight: var(--fw-strong);

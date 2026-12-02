@@ -16,21 +16,32 @@ const css = read('console/console-ui/console-notice.module.css');
 
 test('ConsoleNotice is mark + body + one text-style action', () => {
   assert.match(notice, /<span className=\{styles\.lead\}[^>]*>\{lead \?\? <ToneIcon tone=\{tone\} \/>\}<\/span>/u, 'a status mark (icon or chip) leads');
-  assert.match(notice, /<div className=\{styles\.body\}>\{children\}<\/div>/u, 'one body');
+  assert.match(notice, /<div className=\{styles\.body\}[^>]*>\{children\}<\/div>/u, 'one body');
   assert.match(notice, /<ProductButton type="button" variant="ghost"/u, 'the action button is ghost (text)');
   assert.match(notice, /<ProductLink variant="ghost"/u, 'the action link is ghost (text)');
   assert.doesNotMatch(notice, /variant="(secondary|primary|destructive)"|button-secondary|className="button/u, 'no boxed or orange action');
   assert.match(notice, /action\?: ConsoleNoticeAction/u, 'one action, not a list');
   for (const tone of ['info', 'warning', 'success', 'danger']) assert.match(notice, new RegExp(`tone === "${tone}"`, 'u'), `${tone} has its own icon shape`);
   assert.match(notice, /aria-hidden="true"/u, 'the icon is decoration; the sentence is the message');
-  assert.match(notice, /role=\{role\}/u, 'role and live region come from the caller, never invented here');
+  assert.match(notice, /role=\{roleOn === "notice" \? role : undefined\}/u, 'role and live region come from the caller, never invented here');
+  assert.match(notice, /<div className=\{styles\.body\} role=\{roleOn === "body" \? role : undefined\}>/u, 'roleOn="body" keeps the action out of the live region');
+  assert.match(notice, /\{ onClick: \(\) => void; disabled\?: boolean; href\?: never \} \| \{ href: string; onClick\?: never; disabled\?: never \}/u, 'a link action cannot be disabled');
 });
 
 test('ConsoleNotice look: 44px, 18px mark, 14px text, tokens only, no blue slab', () => {
-  assert.match(css, /\.notice \{[^}]*min-height: 44px/u);
+  assert.match(css, /\.notice \{[^}]*min-height: var\(--control-min-size\)/u, 'the 44px floor is the control token, not a raw value');
   assert.match(css, /\.notice \{[^}]*font-size: var\(--text-sm\)/u);
   assert.match(css, /\.icon \{[^}]*width: 18px; height: 18px/u);
-  assert.match(css, /\.action > \[data-product-action\] \{[^}]*min-height: 44px/u, 'the action keeps a 44px touch target');
+  // A ProductLink renders data-product-link and data-action-variant only, so the action rule must reach it as well as a button.
+  const action = css.match(/\.action > :is\(\[data-product-action\], \[data-action-variant\]\) \{[^}]*\}/u);
+  assert.ok(action, 'one action rule covers the button (data-product-action) and the link (data-action-variant)');
+  assert.match(action[0], /min-height: var\(--control-min-size\)/u, 'the action keeps a 44px touch target');
+  assert.match(action[0], /padding-inline: var\(--s3\)/u, 'button and link share one inline padding, so the label starts at the same x');
+  assert.match(action[0], /border-width: 0/u, 'no border, so a link label is not pushed 1px right of a button label');
+  assert.match(action[0], /color: var\(--ink\)/u, 'the action is ink, never the orange of a ghost link');
+  assert.match(action[0], /font-size: var\(--text-sm\)/u);
+  assert.match(action[0], /white-space: nowrap/u);
+  assert.doesNotMatch(css, /min-height: 44px|\b44px\b[^*]*;/u, 'no raw 44px value outside comments');
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/u, 'no raw colours');
   const base = css.match(/\.notice \{[^}]*\}/u)[0];
   assert.match(base, /--notice-ground: var\(--surface-muted\)/u, 'information is the quiet neutral surface, not --info-soft');
@@ -61,7 +72,7 @@ test('the connection strip is chip + one sentence + 자세히, with the extra ex
 
 test('moved notices use ConsoleNotice and keep their role, id and action behaviour', () => {
   const registration = read('console/events/[id]/participants/registration/RegistrationWorkspace.tsx');
-  assert.match(registration, /<ConsoleNotice tone="info" role="status" action=\{\{ label: "확인", onClick: \(\) => setPolicyNotice\(null\) \}\}>\{policyNotice\}<\/ConsoleNotice>/u);
+  assert.match(registration, /<ConsoleNotice tone="info" role="status" roleOn="body" action=\{\{ label: "확인", onClick: \(\) => setPolicyNotice\(null\) \}\}>\{policyNotice\}<\/ConsoleNotice>/u);
   assert.match(registration, /<ConsoleNotice tone="warning" action=\{\{ label: "명단에서 검토 ›", href: closeHref\(`\$\{base\}\/participants\?status=PENDING`\) \}\}>기존 승인 대기/u);
   const messages = read('console/events/[id]/messages/MessagingWorkspace.tsx');
   assert.match(messages, /<ConsoleNotice tone="warning" role="status" className=\{styles\.attentionFilter\}\s+action=\{\{ label: "전체 발송 내역 보기"/u);
