@@ -6,7 +6,7 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { rosterFilterValue, rosterFilterRadio, openRosterFilters } = require('./roster-filter-helpers.cjs');
+const { rosterFilterPillName, rosterFilterValue, rosterFilterRadio, openRosterFilters } = require('./roster-filter-helpers.cjs');
 const before = process.argv.includes('--before');
 
 async function main() {
@@ -53,7 +53,7 @@ async function main() {
       await page.keyboard.press('Enter');
       await page.getByRole('button', { name: `${workspace.participants[0].name} 참가자 상세`, exact: true }).waitFor();
       assert.equal(await rosterFilterValue(page, 'attendance'), 'REVIEW');
-      assert.match(await page.locator('#roster-filter-toggle').innerText(), /1개 적용 중/);
+      assert.match(await rosterFilterPillName(page), /1개 적용 중/);
       await openRosterFilters(page);
       assert.equal(await rosterFilterRadio(page, 'attendance', 'REVIEW').isChecked(), true, 'the review chip is pressed');
       await page.keyboard.press('Escape');

@@ -43,4 +43,13 @@ async function chooseRosterFilter(page, kind, value, { keepOpen = false } = {}) 
   if (!keepOpen) await closeRosterFilters(page);
 }
 
-module.exports = { rosterFilterGroup, rosterFilterRadio, openRosterFilters, closeRosterFilters, rosterFilterValue, chooseRosterFilter };
+// 알약의 접근 이름(「필터 N개 적용 중」, 배지 숫자 뒤의 읽기 전용 글자 포함)과 화면에 보이는 배지 숫자.
+async function rosterFilterPillName(page) {
+  return (await page.locator('#roster-filter-toggle').evaluate(el => el.textContent)).replace(/\s+/g, ' ').trim();
+}
+async function rosterFilterBadge(page) {
+  const badge = page.locator('#roster-filter-toggle [class*="filterBadge"]');
+  return (await badge.count()) ? badge.first().evaluate(el => el.firstChild.textContent) : null;
+}
+
+module.exports = { rosterFilterPillName, rosterFilterBadge, rosterFilterGroup, rosterFilterRadio, openRosterFilters, closeRosterFilters, rosterFilterValue, chooseRosterFilter };
