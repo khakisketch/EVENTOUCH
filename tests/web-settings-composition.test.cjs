@@ -224,10 +224,9 @@ test('행사 설정 tabs (V3.3 V35): three panels, the old anchors and closeStep
   assert.match(css, /\.tabPanel\[hidden\] \{ display: none; \}/u);
 });
 
-// W5 (2026-12-02, V3.3 최종 검수): the summary line and the 「신청 및 접수」 link are one inline line, so their text sits on one
-// baseline with ordinary word spaces (a flex row top-aligned the 16px text against the 44px link, about 10px apart).
-test('W5: the policy summary line and its link flow inline, not as a flex row', () => {
-  const rule = css.match(/\.eventFlags \{ display: ([^;]+);/u);
-  assert.equal(rule?.[1], 'block');
-  assert.doesNotMatch(css, /\.eventFlags \{[^}]*(inline-flex|flex-wrap)/u);
+// W5 (2026-12-02, V3.3 최종 검수): the summary and the 「신청 및 접수」 link are two centred items of one wrapping row (a top-aligned
+// 16px text against the 44px link sat about 10px apart), with no 「·」 before the link, so a wrapped line never ends or starts on one.
+test('W5: the policy summary and its link are centred items of one wrapping row', () => {
+  assert.match(css, /\.eventFlags \{ display: flex; flex-wrap: wrap; align-items: center; column-gap: var\(--s1\); \}/u);
+  assert.match(workspace, /<p className=\{styles\.eventFlags\}>\s*<span>\s*정원 [\s\S]*?<\/span>\s*<ProductLink variant="ghost" href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/participants\/registration`\}>신청 및 접수<\/ProductLink>/u);
 });
