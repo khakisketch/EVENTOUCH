@@ -81,3 +81,13 @@ test('Reopened 2026-11-20: ledger rows use ListRow and states use StatusPill', (
   assert.doesNotMatch(css, /\.reqOn|\.statePending|\.statePublished/u);
   assert.doesNotMatch(css, /font-weight:\s*(650|700|750)/u);
 });
+
+// W1 (2026-12-02, V3.3 최종 검수): the 신청 양식 preview head carries 「크게 보기」 like the other two tabs and opens the
+// large view in a dialog that sits outside the sticky rail (a sticky rail is a stacking context that would keep the scrim
+// under the list rows' raised pills).
+test('W1: the preview head offers 크게 보기 and the large view is a stage dialog outside the sticky rail', () => {
+  assert.match(preview, /<PreviewHead title="참가자 신청 화면"[^>]*onExpand=\{\(\) => setStageOpen\(true\)\}/u);
+  assert.match(preview, /<ConsoleDialog titleId="fields-stage-title"[^>]*presentation="stage"/u);
+  assert.ok(preview.indexOf('<ConsoleDialog') > preview.indexOf('</div>\n      {stageOpen'), 'the dialog is a sibling of the rail, not a child');
+  assert.match(preview, /idPrefix = stage \? "stage-" : ""/u, 'the large copy never repeats a field id');
+});

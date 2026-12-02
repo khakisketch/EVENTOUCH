@@ -1465,15 +1465,15 @@ a.pill:hover {
   font-weight: 400;
 }
 
+/* Same plain brand-coloured text as the menu rows' .nav-badge (W3); the collapsed rail turns it back into a dot. */
 .console-event-count {
   flex: none;
-  padding: 0 7px;
-  border-radius: var(--r-pill);
-  background: var(--brand);
-  color: var(--side);
-  font-size: var(--label);
-  font-weight: 700;
-  line-height: 1.45;
+  padding-inline: 0;
+  color: var(--brand);
+  font-size: var(--small);
+  font-weight: 800;
+  line-height: 22px;
+  text-align: right;
   white-space: nowrap;
 }
 

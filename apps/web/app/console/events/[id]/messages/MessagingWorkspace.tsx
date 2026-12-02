@@ -1093,7 +1093,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   }, [pendingTemplate?.id]);
   const [recipientReviewRequired, setRecipientReviewRequired] = useState(false);
   // Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): composing is three steps inside the page, not a modal. 1 수신자 선택 → 2 내용 작성 →
-  // 3 발송 검토. Every draft value lives in this one component, so moving between steps keeps inputs, selection and the photo.
+  // 3 검토. Every draft value lives in this one component, so moving between steps keeps inputs, selection and the photo.
   const [composeStep, setComposeStep] = useState<1 | 2 | 3>(1);
   const composeStepFocusRef = useRef(false);
   // The review the operator checked: the confirm checkbox is only ever true while that same staged review is still current.
@@ -3967,7 +3967,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                 {/* Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): three steps inside the page. Each step is one screen of the same form;
                     the draft, the selection and the photo live in the workspace state, so moving between steps loses nothing. */}
                 <ol className={styles.stepBar} aria-label="메시지 작성 단계">
-                  {([[1, "수신자 선택"], [2, "내용 작성"], [3, "발송 검토"]] as const).map(([step, label]) => {
+                  {([[1, "수신자 선택"], [2, "내용 작성"], [3, "검토"]] as const).map(([step, label]) => {
                     const reachable = step === 1 || (step === 2 && selectedCount > 0) || (step === 3 && sendPending !== null);
                     return (
                       <li key={step}>

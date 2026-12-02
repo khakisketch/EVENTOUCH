@@ -809,6 +809,7 @@ const dayNumber = (date) => { const [y, m, d] = date.split('-').map(Number); ret
 const addDays = (date, days) => new Date((dayNumber(date) + days) * DAY_MS).toISOString().slice(0, 10);
 const diffDays = (to, from) => dayNumber(to) - dayNumber(from);
 const isCalendarDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && addDays(value, 0) === value;
+const minutesOf = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 const hhmm = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
 function seoulToday(now = new Date()) {
@@ -850,7 +851,10 @@ const LIVE_SESSION_GAP = 10;
 // Six sessions laid out around "now" so that one is running: the live one
 // started 15-19 minutes ago. Prefers the 3rd session, and moves to another one
 // only when the day would not fit. Returns null when nothing fits (just after
-// midnight or in the last minutes of the day).
+// midnight or in the last minutes of the day). `window` is the event time the
+// sessions sit in: the usual 09:00-23:30, widened to the half hour around the
+// sessions when "now" is outside it (a refresh at 03:00 must not leave the
+// schedule outside the event time).
 function planLiveSessions(nowMinutes) {
   const offsets = [];
   let cursor = 0;
@@ -860,7 +864,13 @@ function planLiveSessions(nowMinutes) {
   for (const liveIndex of [2, 1, 3, 0, 4, 5]) {
     const first = liveStart - offsets[liveIndex];
     if (first < 0 || first + total > 1439) continue;
-    return { liveIndex, slots: LIVE_SESSION_MINUTES.map((minutes, i) => ({ start: hhmm(first + offsets[i]), end: hhmm(first + offsets[i] + minutes) })) };
+    const windowStart = Math.min(minutesOf(LIVE_EVENT_START), Math.floor(first / 30) * 30);
+    const windowEnd = Math.min(Math.max(minutesOf(LIVE_EVENT_END), Math.ceil((first + total) / 30) * 30), 1439);
+    return {
+      liveIndex,
+      slots: LIVE_SESSION_MINUTES.map((minutes, i) => ({ start: hhmm(first + offsets[i]), end: hhmm(first + offsets[i] + minutes) })),
+      window: { start: hhmm(windowStart), end: hhmm(windowEnd) },
+    };
   }
   return null;
 }
@@ -927,18 +937,21 @@ async function refreshEvent(owner, key, targetDate, nowMinutes) {
   const targetShift = diffDays(targetDate, def.date);
 
   // 1) Real commands: event date/time and the schedule.
-  const wantStart = key === 'a' ? LIVE_EVENT_START : event.start;
-  const wantEnd = key === 'a' ? LIVE_EVENT_END : event.end;
+  const program = [...(workspace.program || [])].sort((x, y) => x.id.localeCompare(y.id));
+  // A's event time holds the whole schedule: at least the usual 09:00-23:30, wider only when the sessions need it.
+  let wantStart = key === 'a' ? (event.start < LIVE_EVENT_START ? event.start : LIVE_EVENT_START) : event.start;
+  let wantEnd = key === 'a' ? (event.end > LIVE_EVENT_END ? event.end : LIVE_EVENT_END) : event.end;
+  let plan = null;
+  if (key === 'a') {
+    const liveNow = program.some((item) => item.date === targetDate && item.start <= hhmm(nowMinutes) && hhmm(nowMinutes) < item.end);
+    const insideEvent = program.every((item) => item.start >= wantStart && item.end <= wantEnd);
+    if (!(liveNow && insideEvent && program.every((item) => item.date === targetDate))) plan = planLiveSessions(nowMinutes);
+    if (plan) { wantStart = plan.window.start; wantEnd = plan.window.end; }
+  }
   if (event.date !== targetDate || event.start !== wantStart || event.end !== wantEnd) {
     const payload = { name: event.name, slug: event.slug, date: targetDate, start: wantStart, end: wantEnd, capacity: event.capacity };
     await command(owner, eventId, 'event.update', payload, { id: refreshCommandId(key, 'event') });
     notes.push(`일정 ${event.date} ${event.start}-${event.end} → ${targetDate} ${wantStart}-${wantEnd}`);
-  }
-  const program = [...(workspace.program || [])].sort((x, y) => x.id.localeCompare(y.id));
-  let plan = null;
-  if (key === 'a') {
-    const liveNow = program.some((item) => item.date === targetDate && item.start <= hhmm(nowMinutes) && hhmm(nowMinutes) < item.end);
-    if (!(liveNow && program.every((item) => item.date === targetDate))) plan = planLiveSessions(nowMinutes);
   }
   const dayShift = diffDays(targetDate, event.date);
   for (const [i, item] of program.entries()) {

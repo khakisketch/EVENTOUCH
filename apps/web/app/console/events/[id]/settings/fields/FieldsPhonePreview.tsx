@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import ProductButton from "../../../../../ui/ProductButton";
 import ProductInput from "../../../../../ui/ProductInput";
 import ProductSelect from "../../../../../ui/ProductSelect";
+import ConsoleDialog from "../../../../console-ui/ConsoleDialog";
 import DeviceFrame from "../../../../console-ui/DeviceFrame";
 import PreviewHead, { type PreviewAudience, type PreviewSource } from "../../../../console-ui/PreviewHead";
 import AttendeeIcon from "../../../../../event/[slug]/AttendeeIcons";
@@ -12,6 +13,7 @@ import { attendeeGroundStyle, DEFAULT_ATTENDEE_THEME, type AttendeeTheme } from 
 import registerStyles from "../../../../../event/[slug]/register/register.module.css";
 import { attendeeLook } from "../../../../../../lib/attendee-look";
 import type { PublicEventContext } from "../../../../../../lib/public-event-context";
+import studio from "../../page/studio.module.css";
 import styles from "./fields.module.css";
 
 export type PreviewField = { id: string; label: string; type: string; required: boolean; options: string[] };
@@ -57,6 +59,7 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
   const [mode, setMode] = useState<PreviewMode>(publishedVersion > 0 && publishedVersion === draftVersion && !publishedReason ? "published" : "draft");
   // 신청 양식 is what a visitor without a ticket sees: the audience choice is shown fixed on 「첫 방문」.
   const [audience, setAudience] = useState<PreviewAudience>("first");
+  const [stageOpen, setStageOpen] = useState(false);
   const isPublished = mode === "published" && !publishedReason;
   const fields = isPublished ? publishedFields ?? [] : draftFields;
   const screenRef = useRef<HTMLDivElement | null>(null);
@@ -78,12 +81,10 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
   const chrome = theme.homeStyle.backgroundColor;
   const showFields = !(isPublished && (publishedVersion === 0 || !publishedFields));
 
-  return (
-    <div className={styles.previewRail}>
-      <PreviewHead title="참가자 신청 화면" source={isPublished ? "published" : "draft"} onSource={setMode}
-        audience={audience} onAudience={setAudience} publishedDisabled={publishedReason}
-        audienceDisabled="신청 화면은 등록 전 방문자에게만 보입니다." />
-      <DeviceFrame variant="phone" viewportHeight={700} maxDisplayWidth={340} chromeColor={chrome} contentRef={screenRef} scrollLabel="참가 신청 화면 미리보기 (스크롤)">
+  const phone = (stage: boolean) => {
+    const idPrefix = stage ? "stage-" : "";
+    return (
+      <DeviceFrame variant="phone" viewportHeight={700} maxDisplayWidth={stage ? 400 : 340} chromeColor={chrome} contentRef={stage ? undefined : screenRef} scrollLabel={stage ? "참가 신청 화면 큰 미리보기 (스크롤)" : "참가 신청 화면 미리보기 (스크롤)"}>
       <AttendeeSurface color={look.color} mode={look.mode} ground={look.ground} className={styles.phoneSurface} style={ground}>
       <fieldset className={styles.phone} aria-hidden="true" inert disabled>
         <legend className="sr-only">참가 신청 양식 미리보기</legend>
@@ -114,7 +115,7 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
                   <section className={registerStyles.stepSection}>
                     <h2 className={registerStyles.stepTitle}>참가자 정보</h2>
                     {fields.map((field) => {
-                      const id = `preview-field-${field.id}`;
+                      const id = `${idPrefix}preview-field-${field.id}`;
                       const active = !isPublished && field.id === activeId;
                       const className = `form-field ${field.type === "checkbox" ? "checkbox-field " : ""}${active ? styles.phoneFieldActive : ""}`;
                       const marker = <span className={registerStyles.req}>{field.required ? " (필수)" : " (선택)"}</span>;
@@ -164,8 +165,8 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
                     <section className={registerStyles.stepSection}>
                       <h2 className={registerStyles.stepTitle}>정보 수집 동의</h2>
                       <div className={`consent-field ${registerStyles.consentPanel}`}>
-                        <label htmlFor="preview-consent">
-                          <ProductInput id="preview-consent" type="checkbox" disabled required />
+                        <label htmlFor={`${idPrefix}preview-consent`}>
+                          <ProductInput id={`${idPrefix}preview-consent`} type="checkbox" disabled required />
                           정보 수집 안내에 동의합니다 (필수)
                         </label>
                         <p className="preserve-lines">{consentText}</p>
@@ -185,6 +186,32 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
       </fieldset>
       </AttendeeSurface>
       </DeviceFrame>
-    </div>
+    );
+  };
+
+  // The large view sits beside the sticky rail, not inside it: a sticky rail is its own stacking context, which would keep
+  // the dialog's scrim under the list rows' raised pills.
+  return (
+    <>
+      <div className={styles.previewRail}>
+        <PreviewHead title="참가자 신청 화면" source={isPublished ? "published" : "draft"} onSource={setMode}
+          audience={audience} onAudience={setAudience} publishedDisabled={publishedReason}
+          audienceDisabled="신청 화면은 등록 전 방문자에게만 보입니다." onExpand={() => setStageOpen(true)} />
+        {phone(false)}
+      </div>
+      {stageOpen ? (
+        <ConsoleDialog titleId="fields-stage-title" title="참가자 신청 화면 미리보기" presentation="stage" onClose={() => setStageOpen(false)}>
+          <div className={studio.stageDialog}>
+            <div className={studio.stageDialogBar}>
+              <PreviewHead tone="dark" source={isPublished ? "published" : "draft"} onSource={setMode}
+                audience={audience} onAudience={setAudience} publishedDisabled={publishedReason}
+                audienceDisabled="신청 화면은 등록 전 방문자에게만 보입니다." />
+              <ProductButton type="button" variant="ghost" className={studio.stageClose} onClick={() => setStageOpen(false)}>닫기</ProductButton>
+            </div>
+            <div className={studio.stageDialogBody}>{phone(true)}</div>
+          </div>
+        </ConsoleDialog>
+      ) : null}
+    </>
   );
 }

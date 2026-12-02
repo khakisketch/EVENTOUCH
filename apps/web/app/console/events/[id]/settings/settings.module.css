@@ -610,7 +610,8 @@ div.scheduleFields { grid-template-columns: minmax(0, 1fr); }
 .eventCard { overflow: hidden; border: 1px solid var(--line); box-shadow: none; }
 .eventTop { background: linear-gradient(135deg, var(--paper) 55%, var(--brand-tint)); }
 .cal { width: 68px; padding: var(--s2) var(--s2) var(--s3); border-radius: var(--r-card); }
-.eventFlags { display: inline-flex; flex-wrap: wrap; gap: var(--s2); }
+.eventFlags { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s1); }
+/* The link is its own item after the summary (no 「·」 before it), so a wrapped line never ends or starts on a stray separator. */
 
 .stageName { font-weight: var(--fw-heavy); }
 .stageTimeline { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; counter-reset: step; }

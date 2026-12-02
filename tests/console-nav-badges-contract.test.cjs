@@ -145,3 +145,16 @@ test('recent activity refresh stays icon-only, accessible and reduced-motion awa
   // Reopened 2026-11-20 (디자인 시스템 적용): the feed rows are the shared ListRow with a ConsoleAvatar and a StatusPill.
   assert.match(overview, /<ListRow[\s\S]*?<ConsoleAvatar[\s\S]*?<StatusPill/u);
 });
+
+// W3 (2026-12-02, V3.3 최종 검수): the other-events count on the rail's event card is plain brand text like the menu badge,
+// not a filled circle; the collapsed rail still turns it into a dot (web-console-rail-collapse.test.cjs).
+test('W3: the other-events approval count is brand-coloured text, not a filled pill', () => {
+  const css = read('apps/web/app/globals.css');
+  const rule = between(css, '.console-event-count {', '}');
+  assert.match(rule, /color: var\(--brand\)/);
+  assert.doesNotMatch(rule, /background|border-radius/, 'no fill and no pill shape');
+  const badge = between(css, '.nav-badge {', '}');
+  for (const property of ['font-size', 'font-weight', 'line-height']) {
+    assert.equal(rule.match(new RegExp(`${property}: ([^;]+);`))?.[1], badge.match(new RegExp(`${property}: ([^;]+);`))?.[1], `${property} matches the menu badge`);
+  }
+});

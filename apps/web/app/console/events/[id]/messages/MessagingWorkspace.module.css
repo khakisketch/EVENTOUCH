@@ -751,7 +751,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s2) var(--s3);
-  margin-bottom: var(--s4);
   padding: var(--s2) var(--s4);
   border: 1px solid var(--line);
   border-radius: var(--radius-medium);
@@ -1248,7 +1247,7 @@
 
 
 /* 2026-11-20: 요약 카드 3칸 → 개수 탭 한 줄(console-ui/CountTabs). 전체 / 예약 / 확인 필요(앰버). */
-.historyTabs { margin-top: var(--s3); padding-bottom: var(--s1); }
+.historyTabs { padding-bottom: var(--s1); }
 
 /* 검색은 둥글게, 목록은 한 장의 둥근 표로. */
 .historyFilters input[type="search"] { border-radius: var(--r-pill); padding-inline: var(--s4); }
@@ -1388,7 +1387,7 @@
 .varChip:disabled { cursor: not-allowed; opacity: .6; }
 
 /* ---- Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): composing is three steps inside the page ----
-   1 수신자 선택 → 2 내용 작성 → 3 발송 검토. Same form, same state; a step is only what is shown. The work tabs live in the
+   1 수신자 선택 → 2 내용 작성 → 3 검토. Same form, same state; a step is only what is shown. The work tabs live in the
    page header (the shared underline tabs); while composing the tab panels are hidden and the tabs stay where they are.
    Each step ends in one sticky bottom area (footer) that holds its single primary action; on step 3 it also holds the
    confirm checkbox. A chosen card or step is ink, never orange. Tokens only. */

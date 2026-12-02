@@ -1367,9 +1367,10 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             <h2 id="settings-basics" className={styles.eventTitle}>{state.basics.name}</h2>
             <p className={styles.eventMetaLine}>{state.eventMeta}</p>
             <p className={styles.eventFlags}>
-              정원 {state.basics.capacity === "0" ? "제한 없음" : `${state.basics.capacity}명`}
-              {savedPolicyFlags().length ? ` · ${savedPolicyFlags().join(" · ")}` : ""}
-              {" · "}
+              <span>
+                정원 {state.basics.capacity === "0" ? "제한 없음" : `${state.basics.capacity}명`}
+                {savedPolicyFlags().length ? ` · ${savedPolicyFlags().join(" · ")}` : ""}
+              </span>
               <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants/registration`}>신청 및 접수</ProductLink>
             </p>
             {!state.venueName ? (
