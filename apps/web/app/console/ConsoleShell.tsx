@@ -18,6 +18,7 @@ import EventSwitcher from "./console-ui/EventSwitcher";
 import ConsoleRouteSkeleton from "./console-ui/ConsoleRouteSkeleton";
 import { useConsoleLeaveConfirmation } from "./console-draft-guard";
 import { consoleFetch, invalidateConsoleReads, SESSION_EXPIRED_EVENT, subscribeConsoleFreshness, warmConsoleRead } from "../../lib/console-api";
+import ConsoleNotice from "./console-ui/ConsoleNotice";
 import freshnessStyles from "./console-ui/freshness.module.css";
 import OrganizationSwitcher, { OrganizationContextNotice } from "../OrganizationSwitcher";
 import { ensureOperatorContext, getOperatorContextSnapshot, isOrganizationContextBlock, isOrganizationSelectionRequired, resetOperatorContext } from "../../lib/operator-context";
@@ -1474,23 +1475,21 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
             <OrganizationSwitcher />
           </section> : <>
           {shellError ? (
-            <div className="console-shell-error" role="alert">
-              <span>메뉴 정보를 불러오지 못했습니다. 화면 일부가 제한되어 보일 수 있습니다.</span>
-              <ProductButton type="button" className="button button-secondary" onClick={() => setShellTick((tick) => tick + 1)}>
-                다시 시도
-              </ProductButton>
-            </div>
+            <ConsoleNotice tone="warning" role="alert" className={freshnessStyles.notice}
+              action={{ label: "다시 시도", onClick: () => setShellTick((tick) => tick + 1) }}>
+              메뉴 정보를 불러오지 못했습니다. 화면 일부가 제한되어 보일 수 있습니다.
+            </ConsoleNotice>
           ) : null}
           {updateAvailable && !organization.changed && !["participants", "overview", "events"].includes(currentPage?.pageId ?? "") ? (
-            <div className={freshnessStyles.notice} role="status">
-              <span>다른 작업의 변경이 있을 수 있습니다. 작성 중인 입력은 그대로 유지했습니다.</span>
-              <ProductButton type="button" className="button button-secondary" onClick={() => {
+            <ConsoleNotice tone="info" role="status" className={freshnessStyles.notice}
+              action={{ label: "최신 내용 불러오기", onClick: () => {
                 if (!confirmLeave()) return;
                 invalidateConsoleReads();
                 setPageRevision((value) => value + 1);
                 setUpdateAvailable(false);
-              }}>최신 내용 불러오기</ProductButton>
-            </div>
+              } }}>
+              다른 작업의 변경이 있을 수 있습니다. 작성 중인 입력은 그대로 유지했습니다.
+            </ConsoleNotice>
           ) : null}
           <fieldset disabled={organization.changed} className={freshnessStyles.contextLock}>
             <legend className="sr-only">{organization.context.organizationName} 작업 화면{organization.changed ? " · 작업 중인 조직이 바뀌어 잠김" : ""}</legend>

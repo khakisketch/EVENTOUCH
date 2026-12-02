@@ -21,6 +21,7 @@ import ConsoleAvatar from "../../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
+import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsoleChoiceGroup from "../../../console-ui/ConsoleChoiceGroup";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsolePage from "../../../console-ui/ConsolePage";
@@ -3483,12 +3484,10 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
               </ConsoleFeedback>
             ) : null}
             {view === "history" && attentionOnly ? (
-              <div className={styles.attentionFilter}>
-                <p role="status">발송 확인이 필요한 발송만 보고 있습니다 · {visibleCampaigns.length}건{overdueCampaigns.length ? ` · 실행 시점 지난 예약 ${overdueCampaigns.length}건 포함` : ""}</p>
-                <ProductButton type="button" variant="ghost" onClick={() => { setAttentionOnly(false); setHistoryStatus("ALL"); setHistoryQuery(""); }}>
-                  전체 발송 내역 보기
-                </ProductButton>
-              </div>
+              <ConsoleNotice tone="warning" role="status" className={styles.attentionFilter}
+                action={{ label: "전체 발송 내역 보기", onClick: () => { setAttentionOnly(false); setHistoryStatus("ALL"); setHistoryQuery(""); } }}>
+                발송 확인이 필요한 발송만 보고 있습니다 · {visibleCampaigns.length}건{overdueCampaigns.length ? ` · 실행 시점 지난 예약 ${overdueCampaigns.length}건 포함` : ""}
+              </ConsoleNotice>
             ) : null}
             {visibleCampaigns.length ? (
               <>
@@ -3926,27 +3925,30 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
         <ConsoleFeedback kind="error">메시지 발송을 관리할 운영 권한이 없습니다.</ConsoleFeedback>
       ) : (
         <>
-          <div className={`${styles.connectionBar} ${state.integrations.connected ? styles.connectionOk : newOrgSimOnly ? styles.connectionSim : styles.connectionOff}`} role="status">
-            <StatusPill tone={state.integrations.connected ? "ok" : "wait"}>{state.integrations.connected ? "발송 연결됨" : "미연동"}</StatusPill>
-            <p>
-              현재 조직 발송 연결:{" "}
-              {state.integrations.connected
-                ? `발신 ${state.integrations.sender || "설정됨"}. 문자는 실제로 발송됩니다.`
-                : newOrgSimOnly
-                  ? "새 조직에는 발송 수단이 없으므로 모의 기록만 남습니다. 실제로 전달되지 않습니다."
-                  : "발송 연결이 없거나 확인할 수 없어 즉시 실제 발송은 할 수 없고, 모의 발송 기록과 예약 등록만 할 수 있습니다."}
-            </p>
-            {scheduleNoteApplies && !scheduleNoteForced
-              ? <ProductButton type="button" variant="ghost" className={styles.connectionMore} aria-expanded={scheduleNoteOpen} aria-controls="connection-schedule-note" onClick={() => setScheduleNoteOpen((open) => !open)}>예약 실행 안내</ProductButton>
-              : null}
-            {state.integrations.connected ? null : <ProductLink className={styles.inkLink} variant="ghost" href="/help">도움말 보기</ProductLink>}
-            {scheduleNoteApplies
-              ? <p id="connection-schedule-note" className={styles.connectionNote} hidden={!scheduleNoteOpen && !scheduleNoteForced}>
+          <ConsoleNotice
+            className={styles.connectionBar}
+            role="status"
+            tone={state.integrations.connected ? "success" : newOrgSimOnly ? "info" : "warning"}
+            lead={<StatusPill tone={state.integrations.connected ? "ok" : "wait"}>{state.integrations.connected ? "발송 연결됨" : "미연동"}</StatusPill>}
+            action={scheduleNoteApplies
+              ? (scheduleNoteForced ? undefined : { label: "자세히", "aria-expanded": scheduleNoteOpen, "aria-controls": "connection-schedule-note", onClick: () => setScheduleNoteOpen((open) => !open) })
+              : (state.integrations.connected ? undefined : { label: "도움말 보기", href: "/help" })}
+            detailId="connection-schedule-note"
+            detailHidden={!scheduleNoteOpen && !scheduleNoteForced}
+            detail={scheduleNoteApplies ? <>
+              <p>
                 {scheduleServerStatus(state.messageSchedule)} 예약 메시지는 직접 ‘발송 실행’을 눌러야 나갑니다.
                 {scheduleCheckedAt(state.messageSchedule) ? <span className={styles.connectionChecked}>{scheduleCheckedAt(state.messageSchedule)}</span> : null}
               </p>
-              : null}
-          </div>
+              {state.integrations.connected ? null : <ProductLink className={styles.connectionHelp} variant="ghost" href="/help">도움말 보기</ProductLink>}
+            </> : null}
+          >
+            {state.integrations.connected
+              ? `이 조직은 문자를 실제로 발송합니다 · 발신 ${state.integrations.sender || "설정됨"}`
+              : newOrgSimOnly
+                ? "이 조직은 새 조직이라 발송 수단이 없어 모의 기록만 남고 실제로는 전달되지 않습니다."
+                : "이 조직은 발송 연결이 없거나 확인되지 않아 즉시 실제 발송은 할 수 없고, 모의 기록과 예약만 할 수 있습니다."}
+          </ConsoleNotice>
 
           <MessageWorkbench composerOpen={composerOpen} composer={(
           <div id="message-composer" hidden={!composerOpen}>
@@ -3984,7 +3986,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                     );
                   })}
                 </ol>
-                {composeNotice ? <p className={styles.composeNotice} role="status">{composeNotice}</p> : null}
+                {composeNotice ? <ConsoleNotice tone="info" role="status">{composeNotice}</ConsoleNotice> : null}
                 {reloadSummary ? (
                   <ConsoleFeedback kind="info" id="campaign-reload-summary">{reloadSummary}</ConsoleFeedback>
                 ) : null}
