@@ -68,6 +68,7 @@ const { openSettingsBasics, closeSettingsBasics, openSettingsFeatures } = requir
     await openSettingsBasics(page);
     await page.locator('#set-name').fill('합성 다른 구역 초안');
     await closeSettingsBasics(page);
+    await openSettingsFeatures(page);
     await page.getByLabel('퀴즈', { exact: true }).check();
     await page.screenshot({ path: path.join(output, 'features-before-conflict.png'), fullPage: true });
 
@@ -81,13 +82,13 @@ const { openSettingsBasics, closeSettingsBasics, openSettingsFeatures } = requir
     assert.equal(await page.getByLabel('경품', { exact: true }).isChecked(), false);
     const [conflict] = await Promise.all([
       page.waitForResponse((response) => response.url().endsWith('/commands') && response.request().postDataJSON()?.command === 'event.features'),
-      page.getByRole('button', { name: '사용 기능 저장' }).click(),
+      page.getByRole('button', { name: '운영 기능 저장' }).click(),
     ]);
     assert.equal(conflict.status(), 409);
     assert.equal((await conflict.json()).code, 'EVENT_FEATURES_CHANGED');
     assert.ok((await current()).includes('reward') && (await current()).includes('payment'));
-    await page.getByRole('heading', { name: '다른 작업에서 사용 기능이 변경됐습니다' }).waitFor();
-    assert.equal(await page.getByRole('button', { name: '사용 기능 저장' }).isDisabled(), true);
+    await page.getByRole('heading', { name: '다른 작업에서 운영 기능이 변경됐습니다' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: '운영 기능 저장' }).isDisabled(), true);
 
     phase = 'read failure and compare';
     readFault = '503';
@@ -96,14 +97,14 @@ const { openSettingsBasics, closeSettingsBasics, openSettingsFeatures } = requir
     readFault = 'partial';
     await page.getByRole('button', { name: '최신 설정 확인', exact: true }).click();
     await page.getByText('최신 설정을 불러오지 못했습니다.', { exact: false }).waitFor();
-    assert.equal(await page.getByRole('table', { name: '최신 설정과 내가 선택한 사용 기능 비교' }).count(), 0);
+    assert.equal(await page.getByRole('table', { name: '최신 설정과 내가 선택한 운영 기능 비교' }).count(), 0);
     readFault = 'delay';
     await page.getByRole('button', { name: '최신 설정 확인', exact: true }).click();
     await page.getByRole('button', { name: '최신 설정 확인 중…' }).waitFor();
     await openSettingsFeatures(page);
     assert.equal(await page.getByLabel('퀴즈', { exact: true }).isChecked(), true);
     releaseRead();
-    const table = page.getByRole('table', { name: '최신 설정과 내가 선택한 사용 기능 비교' });
+    const table = page.getByRole('table', { name: '최신 설정과 내가 선택한 운영 기능 비교' });
     await table.waitFor();
     assert.equal(await table.locator('tbody tr').count(), 11);
     assert.deepEqual(await table.getByRole('row', { name: '경품 다름 켜짐 꺼짐' }).locator('td').allTextContents(), ['켜짐', '꺼짐']);
@@ -125,27 +126,29 @@ const { openSettingsBasics, closeSettingsBasics, openSettingsFeatures } = requir
     await page.getByRole('button', { name: '내 선택으로 계속' }).click();
     assert.equal(writes.length, writesBeforeChoice);
     assert.ok((await current()).includes('reward'));
+    await openSettingsFeatures(page);
     await page.getByLabel('경품', { exact: true }).check();
     await openSettingsFeatures(page);
-    await page.getByRole('button', { name: '사용 기능 저장' }).click();
-    await page.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
+    await page.getByRole('button', { name: '운영 기능 저장' }).click();
+    await page.getByText('운영 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
     assert.ok((await current()).includes('payment') && (await current()).includes('reward') && (await current()).includes('quiz'));
 
     phase = 'hidden latest removal';
     const fresh = await context.newPage();
     await fresh.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/settings`);
+    await openSettingsFeatures(fresh);
     await fresh.getByLabel('퀴즈', { exact: true }).uncheck();
     const existing = await current();
     assert.equal((await command('event.features', { features: existing.filter((value) => value !== 'payment') })).status, 200);
     await openSettingsFeatures(fresh);
-    await fresh.getByRole('button', { name: '사용 기능 저장' }).click();
-    await fresh.getByRole('heading', { name: '다른 작업에서 사용 기능이 변경됐습니다' }).waitFor();
+    await fresh.getByRole('button', { name: '운영 기능 저장' }).click();
+    await fresh.getByRole('heading', { name: '다른 작업에서 운영 기능이 변경됐습니다' }).waitFor();
     await fresh.getByRole('button', { name: '최신 설정 확인', exact: true }).click();
-    await fresh.getByRole('table', { name: '최신 설정과 내가 선택한 사용 기능 비교' }).waitFor();
+    await fresh.getByRole('table', { name: '최신 설정과 내가 선택한 운영 기능 비교' }).waitFor();
     await fresh.getByRole('button', { name: '내 선택으로 계속' }).click();
     await openSettingsFeatures(fresh);
-    await fresh.getByRole('button', { name: '사용 기능 저장' }).click();
-    await fresh.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
+    await fresh.getByRole('button', { name: '운영 기능 저장' }).click();
+    await fresh.getByText('운영 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
     assert.equal((await current()).includes('payment'), false);
     await fresh.close();
 
@@ -154,7 +157,7 @@ const { openSettingsBasics, closeSettingsBasics, openSettingsFeatures } = requir
     await page.getByLabel('Q&A', { exact: true }).check();
     commandFault = 'abort';
     await openSettingsFeatures(page);
-    await page.getByRole('button', { name: '사용 기능 저장' }).click();
+    await page.getByRole('button', { name: '운영 기능 저장' }).click();
     const recovery = page.getByRole('region', { name: '행사 설정 처리 확인 필요' });
     await recovery.waitFor();
     assert.equal((await command('event.features', { features: [...new Set([...(await current()), 'reward'])] })).status, 200);
@@ -168,13 +171,13 @@ const { openSettingsBasics, closeSettingsBasics, openSettingsFeatures } = requir
     assert.equal((await command('event.features', { features: (await current()).filter((value) => value !== 'reward') })).status, 200);
     await recovery.getByRole('button', { name: '같은 요청 다시 시도' }).click();
     await recovery.waitFor({ state: 'hidden' });
-    await page.getByRole('heading', { name: '다른 작업에서 사용 기능이 변경됐습니다' }).waitFor();
+    await page.getByRole('heading', { name: '다른 작업에서 운영 기능이 변경됐습니다' }).waitFor();
     await page.getByRole('button', { name: '최신 설정 확인', exact: true }).click();
-    await page.getByRole('table', { name: '최신 설정과 내가 선택한 사용 기능 비교' }).waitFor();
+    await page.getByRole('table', { name: '최신 설정과 내가 선택한 운영 기능 비교' }).waitFor();
     await page.getByRole('button', { name: '내 선택으로 계속' }).click();
     commandFault = 'commit-loss';
     await openSettingsFeatures(page);
-    await page.getByRole('button', { name: '사용 기능 저장' }).click();
+    await page.getByRole('button', { name: '운영 기능 저장' }).click();
     await recovery.waitFor();
     const committed = await current();
     assert.ok(committed.includes('qa'));
@@ -182,7 +185,7 @@ const { openSettingsBasics, closeSettingsBasics, openSettingsFeatures } = requir
     await recovery.getByRole('button', { name: '같은 요청 다시 시도' }).click();
     await recovery.waitFor({ state: 'hidden' });
     assert.ok((await current()).includes('reward'));
-    assert.equal(await page.getByRole('heading', { name: '다른 작업에서 사용 기능이 변경됐습니다' }).count(), 0);
+    assert.equal(await page.getByRole('heading', { name: '다른 작업에서 운영 기능이 변경됐습니다' }).count(), 0);
 
     fs.writeFileSync(path.join(output, 'verification.json'), JSON.stringify({ crossSectionBaselinePreserved: true, allVisibleCompared: true,
       hiddenLatestOnPreserved: true, hiddenLatestOffPreserved: true, failedPartialAndDelayedReads: true, explicitManualSave: true,

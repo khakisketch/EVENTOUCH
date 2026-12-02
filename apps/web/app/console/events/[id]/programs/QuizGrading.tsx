@@ -14,10 +14,11 @@ export type GradedResponse = { id: string; answer: string; manualGrade?: "CORREC
 // changes settle for a moment first; a pointer press saves immediately.
 const KEY_SETTLE_MS = 400;
 
-export default function QuizGrading({ moduleId, responses, locked, pending, submit }: {
-  moduleId: string; responses: GradedResponse[]; locked: boolean; pending: boolean;
+export default function QuizGrading({ moduleId, responses, locked, pending, submit, defaultOpen }: {
+  moduleId: string; defaultOpen?: boolean; responses: GradedResponse[]; locked: boolean; pending: boolean;
   submit: (payload: GradePayload, unconfirmed: boolean) => Promise<GradeResult>;
 }) {
+  const [startOpen] = useState(Boolean(defaultOpen));
   const [limit, setLimit] = useState(10);
   const [choice, setChoice] = useState<{ id: string; grade: GradeChoice } | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -49,7 +50,7 @@ export default function QuizGrading({ moduleId, responses, locked, pending, subm
     else settle.current = { run, timer: window.setTimeout(run, KEY_SETTLE_MS) };
   }
   return (
-    <details className={styles.resultDisclosure} data-quiz-grading>
+    <details className={styles.resultDisclosure} data-quiz-grading open={startOpen || undefined}>
       <summary data-disclosure-indicator="">응답별 수동 채점 · {responses.length}건</summary>
       <p className={styles.detail}>표기가 달라도 정답으로 인정할 수 있습니다. 수동 채점이 자동 비교보다 우선하며, 자동 비교로 되돌릴 수 있습니다.</p>
       <div role="status" aria-live="polite">{notice}</div>

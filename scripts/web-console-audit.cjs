@@ -68,7 +68,7 @@ const SCREENS = [
   { key: 'content', path: '/console/events/:id/content', title: '행사 페이지', scope: 'event', marker: { css: '#content-panel' } },
   { key: 'attendeePage', path: '/console/events/:id/page', title: '행사 페이지', scope: 'event', marker: { css: '#theme-save-draft' } },
   { key: 'rewards', path: '/console/events/:id/rewards', title: '현장 관리', scope: 'event', marker: { role: 'region', name: '경품 지급 목록' } },
-  { key: 'settings', path: '/console/events/:id/settings', title: '행사 설정', scope: 'event', marker: { css: '#settings-basics' } },
+  { key: 'settings', path: '/console/events/:id/settings', title: '행사 설정', scope: 'event', marker: { role: 'tab', name: '기본 정보' } },
   { key: 'reports', path: '/console/events/:id/reports', title: '결과 보고서', scope: 'event', marker: { role: 'tab', name: '보고서' } },
   { key: 'analysis', path: '/console/events/:id/analysis', title: '결과 보고서', scope: 'event', marker: { css: '#period-preset-2' } },
 ];

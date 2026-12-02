@@ -40,14 +40,14 @@ async function openCreateSettings(page) {
 async function openSettingsBasics(page, timeout = 15000) {
   // Reopened 2026-12-02 (V3.3 V35): the 수정 button sits on the 「기본 정보」 tab of 행사 설정.
   if (!await page.locator('#set-name:visible').count()) {
-    await page.getByRole('tab', { name: '기본 정보', exact: true }).click({ timeout });
+    await page.getByRole('tab', { name: /^기본 정보/ }).click({ timeout });
     await page.getByRole('button', { name: '수정', exact: true }).click();
   }
   await page.locator('#set-name').waitFor({ state: 'visible', timeout });
 }
 // Reopened 2026-12-02 (V3.3 V35): the 사용 기능 section is the 「운영 기능」 tab of 행사 설정; choosing it also opens the fold.
 async function openSettingsFeatures(page, timeout = 15000) {
-  await page.getByRole('tab', { name: '운영 기능', exact: true }).click({ timeout });
+  await page.getByRole('tab', { name: /^운영 기능/ }).click({ timeout });
   await page.locator('#settings-features').waitFor({ state: 'visible', timeout });
 }
 // Reopened 2026-11-20: 기본 정보 드로어는 뒤쪽 화면을 막는 모달이다. 작성 중인 값은 닫아도 남고('저장 안 됨'), 같은 드로어를 다시 열어 저장한다.

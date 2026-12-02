@@ -65,7 +65,7 @@ test('reopened 2026-11-20: count tabs replace the status cards, the review queue
   assert.match(workspace, /styles\.groupCount/u);
   assert.match(css, /\.reviewLine\s*\{[^}]*min-height:\s*48px/su, 'the review doorway is a slim row, not a card');
   assert.match(css, /\.reviewLine\s*\{[^}]*background:\s*var\(--warning-soft\)/su);
-  assert.match(workspace, /<span>검토할 것 \{reviewTotal\}<small>/u);
+  assert.match(workspace, /<span>검토할 것 \{reviewTotal \+ ungradedQuiz\}<small>/u);
 });
 
 test('reopened 2026-11-20: one list for modules and draw events, each row a life cycle and a status pill', () => {
@@ -118,7 +118,7 @@ test('응답·검토 tab: one doorway, an inline panel of the second tab, same h
   assert.match(drawer, /onRequestPhoto\(photo, "APPROVED"\)/u);
   assert.match(drawer, /<ConsoleConfirm/u, 'photo and post decisions keep their confirmation');
   assert.match(drawer, /onOpenEdit\(question\)/u, 'a pending question edit is decided in the content list, where conflict recovery lives');
-  assert.match(workspace, /if \(recoveryActive\) showReviewTab\(false\)/u, 'recovery lives on the list tab, never behind the review tab');
+  assert.doesNotMatch(workspace, /recoveryActive/u, 'recovery banners sit above both tabs: nothing forces a tab switch (it would drop focus)');
   assert.match(drawer, /id=\{`review-(question|photo|post)-\$\{/u, 'drawer ids never duplicate the list ids');
 });
 
@@ -180,4 +180,13 @@ test('참여 프로그램 tabs (V3.3 V36): 전체 프로그램 | 응답·검토,
   assert.match(workspace, /handoffReturn && phone \? <AttendeeScreenMenu label="더 보기"/u);
   assert.match(workspace, /<ScreenLine /u);
   assert.match(css, /\.tabPanel\[hidden\] \{ display: none; \}/u);
+});
+
+test('quiz grading lives in 응답·검토 (V36): one grading UI on the same submitGrade receipt path, the review line leads to it', () => {
+  assert.match(drawer, /<QuizGrading moduleId=\{module\.id\}/u);
+  assert.match(drawer, /props\.onGrade/u);
+  assert.match(workspace, /onGrade=\{submitGrade\}/u);
+  assert.doesNotMatch(workspace, /<QuizGrading/u, 'no second grading UI in the program list');
+  assert.match(workspace, /퀴즈 채점 \$\{ungradedQuiz\}/u, 'the review line counts ungraded quiz answers and opens the tab');
+  assert.match(drawer, /export const REVIEW_TAB_ID/u);
 });

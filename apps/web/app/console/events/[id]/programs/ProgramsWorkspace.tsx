@@ -31,7 +31,7 @@ import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/Conso
 import { ConsoleWorkTabs } from "../../../console-ui/ConsoleViewSwitch";
 import usePhoneViewport from "../../../console-ui/use-phone-viewport";
 import ProgramTypeIcon from "./ProgramIcons";
-import ReviewDrawer, { questionNeedsReview, type ReviewTab } from "./ReviewDrawer";
+import ReviewDrawer, { questionNeedsReview, REVIEW_TAB_ID, type ReviewTab } from "./ReviewDrawer";
 import CountTabs from "../../../console-ui/CountTabs";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import StatusPill from "../../../console-ui/StatusPill";
@@ -40,7 +40,7 @@ import DrawEventRow from "./DrawEventRow";
 import { ScreenAction, ScreenLine, type ScreenActionProps } from "./ScreenControls";
 import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
 import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
-import QuizGrading, { type GradePayload, type GradeResult } from "./QuizGrading";
+import { type GradePayload, type GradeResult } from "./QuizGrading";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
 import { readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
 
@@ -75,7 +75,7 @@ export type Module = {
   drawHistory: DrawResult[];
 };
 
-type Response = { id: string; moduleId: string; answer: string; ratings: Record<string, unknown>; manualGrade?: "CORRECT" | "INCORRECT" | null; gradeVersion?: number };
+export type Response = { id: string; moduleId: string; answer: string; ratings: Record<string, unknown>; manualGrade?: "CORRECT" | "INCORRECT" | null; gradeVersion?: number };
 export type Question = {
   id: string;
   moduleId: string;
@@ -158,7 +158,6 @@ const MODULE_TYPES = PARTICIPATION_TYPES;
 // fold and the existing empty states are untouched.
 // The two tabs of 참여 프로그램 (sr-only headings inside each panel give the tab strip its panel, see ConsoleSectionNav).
 const ALL_TAB_ID = "programs-all-heading";
-const REVIEW_TAB_ID = "programs-review-heading";
 
 const MODULE_PAGE_SIZE = 12;
 // Nested moderation lists stay bounded the same way: first page only,
@@ -530,8 +529,12 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   function showReviewTab(open: boolean, focus = false) {
     setDrawerOpen(open);
     const id = open ? REVIEW_TAB_ID : ALL_TAB_ID;
-    requestConsoleTask(id, focus);
-    window.requestAnimationFrame(() => requestConsoleTask(id, focus));
+    requestConsoleTask(id);
+    window.requestAnimationFrame(() => {
+      requestConsoleTask(id);
+      // The visible review title (not the sr-only tab anchor) takes focus when the review line opens the tab.
+      if (open && focus) document.getElementById("review-drawer-title")?.focus();
+    });
   }
 
   // 보관된 행사는 서버가 모든 쓰기를 거부하므로(409) 쓰기 affordance를
@@ -583,10 +586,8 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     setAnswerDrafts((current) => ({ ...current, [question.id]: value }));
   }
 
-  // Recovery banners (unknown outcomes, conflicts) live on the page, behind
-  // the drawer's scrim: close the drawer so they are visible and actionable.
-  const recoveryActive = Boolean(questionConflict || questionManageRetry || questionEditRetry || questionRejectRetry || pendingOperation || moduleSaveRetry);
-  useEffect(() => { if (recoveryActive) showReviewTab(false); }, [recoveryActive]);
+  // Recovery banners (unknown outcomes, conflicts) sit above both tab panels, so they are visible and actionable on either tab:
+  // nothing switches tabs when one appears (a forced switch would drop the keyboard focus).
 
   // 수정안 확인: the drawer hands a pending question edit to the content's own
   // list, where approve/reject and the conflict recovery already live.
@@ -946,6 +947,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         : state.modules.find((module) => module.id === created) ?? null;
       if (!target) return;
       createdFocusRef.current = null;
+      if (drawerOpenRef.current) showReviewTab(false);
       const heading = document.getElementById(`module-title-${target.id}`);
       heading?.scrollIntoView({ block: "nearest" });
       heading?.focus({ preventScroll: true });
@@ -956,6 +958,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       programRevealRef.current = null;
       const target = visibleModulesRef.current[index] ?? null;
       if (!target) return;
+      if (drawerOpenRef.current) showReviewTab(false);
       const heading = document.getElementById(`module-title-${target.id}`);
       heading?.scrollIntoView({ block: "nearest" });
       heading?.focus({ preventScroll: true });
@@ -1900,6 +1903,9 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const reviewPhotos = state.kind === "ready" ? state.photos.filter((photo) => photo.status === "PENDING").length : 0;
   const reviewPosts = state.kind === "ready" ? state.posts.filter((post) => post.status === "PENDING").length : 0;
   const reviewTotal = reviewQuestions + reviewPhotos + reviewPosts;
+  // Quiz answers still without a manual grade wait in 응답·검토 too; they are not part of the 검토할 것 count that the overview and
+  // the shortcuts use, but the review line leads to them.
+  const ungradedQuiz = state.kind === "ready" ? state.responses.filter((response) => !response.manualGrade && state.modules.some((module) => module.type === "quiz" && module.id === response.moduleId)).length : 0;
   const runningCount = state.modules.filter((module) => module.status === "OPEN").length;
   // The rail already carries 출입 관리; the header only offers a way back when another screen handed this one a task.
   // A group head repeats the selected tab (or the only group on screen), so it is spoken for assistive tech only then.
@@ -2039,9 +2045,9 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       <h2 id={ALL_TAB_ID} className="sr-only">전체 프로그램</h2>
       {state.canManage ? (
         <div className={reviewTotal ? styles.reviewLine : styles.reviewLineQuiet} id="moderation-status" tabIndex={-1} role="status">
-          {reviewTotal ? (
+          {reviewTotal || ungradedQuiz ? (
             <button type="button" className={styles.reviewToggle} onClick={() => { setDrawerTab("all"); showReviewTab(true, true); }}>
-              <span>검토할 것 {reviewTotal}<small>{[reviewQuestions ? `질문 ${reviewQuestions}` : "", reviewPhotos ? `사진 ${reviewPhotos}` : "", reviewPosts ? `글 ${reviewPosts}` : ""].filter(Boolean).join(" · ")}</small></span>
+              <span>검토할 것 {reviewTotal + ungradedQuiz}<small>{[reviewQuestions ? `질문 ${reviewQuestions}` : "", reviewPhotos ? `사진 ${reviewPhotos}` : "", reviewPosts ? `글 ${reviewPosts}` : "", ungradedQuiz ? `퀴즈 채점 ${ungradedQuiz}` : ""].filter(Boolean).join(" · ")}</small></span>
               <span aria-hidden="true">응답·검토 ›</span>
             </button>
           ) : <span>참가자가 올린 질문·사진·글 중 검토할 항목이 없습니다.</span>}
@@ -2233,6 +2239,10 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
           photos={state.photos}
           posts={state.posts}
           tab={drawerTab}
+          shown={drawerOpen}
+          responses={state.responses}
+          onGrade={submitGrade}
+          gradePending={gradeRetry !== null}
           onTab={setDrawerTab}
           busy={busy}
           locked={writeLocked || questionEditRetry !== null || questionRejectRetry !== null || questionManageRetry !== null || otherQuestionReceipt || otherEditReceipt}
@@ -2732,7 +2742,7 @@ function ResultSummary(props: {
         <>
           <p className={styles.detail}>{quizGradeSummary(module.answer, props.moduleResponses.map(response => response.answer), props.moduleResponses.map(response => response.manualGrade))}</p>
           <p className={styles.detail}>자동 비교는 앞뒤 공백을 제외한 완전 일치 기준입니다. 수동 채점이 있으면 해당 결과를 우선합니다.</p>
-          <QuizGrading moduleId={module.id} responses={props.moduleResponses} locked={props.locked} pending={props.gradePending} submit={props.submitGrade} />
+          <p className={styles.detail}>응답별 수동 채점은 「응답·검토」 탭에서 합니다.</p>
           <p className={styles.detail}>원본 답변 분포</p>
           <ul className={styles.resultList}>
             {quizAnswerGroups(props.moduleResponses.map((response) => response.answer)).map((group) => (

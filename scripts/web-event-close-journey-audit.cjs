@@ -1019,9 +1019,12 @@ async function main() {
       await page.locator('[data-close-linear-next]').click();
       assert.equal(discarded, true, 'linear next uses the existing unsaved-change guard');
       assert.equal(new URL(page.url()).pathname, `/console/events/${disabledId}/settings`);
-      await openSettingsFeatures(page);
-      await page.getByRole('button', { name: '사용 기능 저장', exact: true }).click();
-      await page.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
+      // closeStep=programs#settings-features lands on the 운영 기능 tab itself (no tab click, no stage tab flash).
+      assert.equal(await page.getByRole('tab', { name: /^운영 기능/ }).getAttribute('aria-selected'), 'true', 'the programs close step opens the 운영 기능 tab');
+      assert.equal(await page.getByRole('tab', { name: '진행 단계', exact: true }).getAttribute('aria-selected'), 'false');
+      await page.locator('#settings-features').waitFor({ state: 'visible' });
+      await page.getByRole('button', { name: '운영 기능 저장', exact: true }).click();
+      await page.getByText('운영 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
       await page.locator('[data-close-linear-next]').click();
       // The module row is a disclosure: expand it so its 종료 action is reachable.
       { const row = page.locator('li > details').first(); if (!await row.evaluate((el) => el.open)) await row.locator(':scope > summary').click(); }

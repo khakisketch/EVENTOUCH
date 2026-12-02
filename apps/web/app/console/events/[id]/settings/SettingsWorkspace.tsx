@@ -158,7 +158,7 @@ type SettingsSectionId = "basics" | "features";
 // The one set 행사 설정, 신청 및 접수 and 신청 양식 wait on (apps/web/lib/command-outcome.ts).
 const SETTINGS_COMMANDS = SETTINGS_RECEIPT_COMMANDS;
 const SETTINGS_COMMAND_LABEL: Record<string, string> = {
-  "event.update": "기본 정보 저장", "event.basics.save": "기본 정보 저장", "event.features": "사용 기능 저장", "form.publish": "양식 게시",
+  "event.update": "기본 정보 저장", "event.basics.save": "기본 정보 저장", "event.features": "운영 기능 저장", "form.publish": "양식 게시",
   "form.close": "접수 닫기", "event.stage": "행사 단계 전환", "contact.save": "참가자 문의처 저장",
 };
 type SettingsAttempt = {
@@ -210,7 +210,7 @@ function stampNow(): Pick<SectionStatus, "at" | "order"> {
 
 const SETTINGS_SECTION_LABEL: Record<SettingsSectionId, string> = {
   basics: "기본 정보",
-  features: "사용 기능",
+  features: "운영 기능",
 };
 
 // 세 탭의 작업 판(2026-12-02 V3.3 V35 「기본 정보 | 운영 기능 | 진행 단계」, 참가 접수는 참가자 › 신청 및 접수로 옮겼다). 기본 정보만
@@ -289,7 +289,14 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     const pending = focusAfterCommitRef.current;
     if (!pending) return;
     const target = document.getElementById(pending.id);
-    if (target) { focusAfterCommitRef.current = null; target.focus(); return; }
+    if (target) {
+      focusAfterCommitRef.current = null;
+      // A target inside a hidden tab panel cannot take focus: open its tab first (the request is handled synchronously).
+      const panel = target.closest<HTMLElement>("[data-settings-panel]");
+      if (panel?.hidden) openSettingsTab(panel.dataset.settingsPanel as SettingsAnchorId);
+      target.focus();
+      return;
+    }
     pending.tries += 1;
     if (pending.tries > 3) focusAfterCommitRef.current = null;
   });
@@ -335,8 +342,13 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   useLayoutEffect(() => {
     const stageFold = stageFoldRef.current;
     if (!stageFold || state.kind !== "ready") return;
-    stageFold.open = window.location.hash === `#${SECTION_ANCHORS.stage}` || new URLSearchParams(window.location.search).has("closeStep");
+    // The stage tab opens for its own addresses (#settings-stage, #settings-tab-stage) and the two close-flow steps that
+    // end there (end, archive). closeStep=programs lands on 운영 기능 (#settings-features) and must not flash the stage tab.
+    const closeStep = new URLSearchParams(window.location.search).get("closeStep");
+    const hash = window.location.hash;
+    stageFold.open = hash === `#${SECTION_ANCHORS.stage}` || hash === `#${SETTINGS_TAB_IDS.stage}` || closeStep === "end" || closeStep === "archive";
     if (stageFold.open) openSettingsTab("stage");
+    if (hash === `#${SETTINGS_TAB_IDS.features}` && workFoldRef.current) workFoldRef.current.open = true;
   }, [eventId, state.kind]);
 
   const scrollToSection = useCallback((section: SettingsAnchorId) => {
@@ -354,7 +366,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   }, []);
 
   // 드로어는 기본 정보 탭 안에 있다: 어디서 열든 그 탭이 보여야 한다.
-  useEffect(() => { if (basicsOpen) openSettingsTab("basics"); }, [basicsOpen]);
+  useLayoutEffect(() => { if (basicsOpen) openSettingsTab("basics"); }, [basicsOpen]);
 
   // 저장 실패가 가리킨 구역으로 이동한다. 기본 정보 필드는 드로어로.
   useEffect(() => {
@@ -554,7 +566,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           return;
         }
         if (!Array.isArray(event.features) || event.features.some((feature) => typeof feature !== "string")) {
-          loadFailed("사용 기능을 확인하지 못했습니다. 연결을 확인한 뒤 다시 시도하세요.");
+          loadFailed("운영 기능을 확인하지 못했습니다. 연결을 확인한 뒤 다시 시도하세요.");
           return;
         }
         const clients = (dirClients.length ? dirClients : Array.isArray(bootstrap.clients)
@@ -772,6 +784,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       const section = sectionFromHash(hash);
       if (!section) return;
       if (!readCloseReturn(new URLSearchParams(window.location.search).get("closeReturn"), eventId)) return;
+      // The heading to focus can sit in a hidden tab panel: open that tab now, before the hash change.
+      openSettingsTab(section);
       pendingHeadingFocusRef.current = section;
     };
     document.addEventListener("click", onCaptureClick, true);
@@ -1112,8 +1126,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const settingsTabs = (
     <ConsoleWorkTabs ariaLabel="행사 설정 화면">
       <ConsoleSectionNav mode="tabs" variant="switch" label="행사 설정 업무" initialId={SETTINGS_TAB_IDS.basics} items={[
-        { id: SETTINGS_TAB_IDS.basics, label: "기본 정보" },
-        { id: SETTINGS_TAB_IDS.features, label: "운영 기능" },
+        { id: SETTINGS_TAB_IDS.basics, label: basicsDirty ? "기본 정보 · 저장 안 됨" : "기본 정보" },
+        { id: SETTINGS_TAB_IDS.features, label: featuresDirty ? "운영 기능 · 저장 안 됨" : "운영 기능" },
         { id: SETTINGS_TAB_IDS.stage, label: "진행 단계" },
       ]} onNavigate={(id) => {
         if (id === SETTINGS_TAB_IDS.features && workFoldRef.current) workFoldRef.current.open = true;
@@ -1288,7 +1302,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
           {showTicketReview ? <p><ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/participants?ticket=review`}>티켓 확인이 필요한 참가자 보기</ProductLink></p> : null}
                     {basicsConflict ? <ConsoleFeedback kind="warning">기본 정보가 변경되어 최신 내용을 확인해야 합니다. 기본 정보 드로어를 열어 작성 중인 내용을 확인하세요.</ConsoleFeedback> : null}
-          {featuresConflict ? <ConsoleFeedback kind="warning">사용 기능이 변경되어 최신 내용을 확인해야 합니다. 아래 사용 기능 구역에서 선택 중인 기능을 확인하세요.</ConsoleFeedback> : null}
+          {featuresConflict ? <ConsoleFeedback kind="warning">운영 기능이 변경되어 최신 내용을 확인해야 합니다. 아래 운영 기능 구역에서 선택 중인 기능을 확인하세요.</ConsoleFeedback> : null}
           {refreshingAfterWrite ? <ConsoleFeedback kind="info">최신 행사 설정을 불러오고 있습니다.</ConsoleFeedback> : null}
         </>
       )}
@@ -1377,14 +1391,14 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
                       type="button"
                       variant="ghost"
                       disabled={settingsLocked || Boolean(featuresConflict) || archived || featuresDirty}
-                      title={archived ? archivedReason : featuresDirty ? "사용 기능에 저장하지 않은 변경이 있습니다" : undefined}
+                      title={archived ? archivedReason : featuresDirty ? "운영 기능에 저장하지 않은 변경이 있습니다" : undefined}
                       aria-describedby={featuresDirty ? "settings-venue-off-dirty" : undefined}
                       onClick={() => void runCommand("event.features", { features: [...state.features, "venue"], expectedFeatures: state.features }, "장소 안내를 켰습니다. 이제 장소를 입력할 수 있습니다.", "features")}
                     >
                       {busy ? "처리 중…" : "장소 안내 켜기"}
                     </ProductButton>
-                  ) : "사용 기능은 설정 권한이 있는 운영자가 켤 수 있습니다."}
-                  {featuresDirty ? <span id="settings-venue-off-dirty"> 아래 사용 기능에 저장하지 않은 변경이 있습니다. 먼저 저장하거나 되돌려 주세요.</span> : null}
+                  ) : "운영 기능은 설정 권한이 있는 운영자가 켤 수 있습니다."}
+                  {featuresDirty ? <span id="settings-venue-off-dirty"> 아래 운영 기능에 저장하지 않은 변경이 있습니다. 먼저 저장하거나 되돌려 주세요.</span> : null}
                 </p>
               )
             ) : null}
@@ -1615,12 +1629,12 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       <details
         className={styles.workFold}
         data-work-fold=""
-        aria-label={ended ? "사용 기능 설정" : undefined}
+        aria-label={ended ? "운영 기능 설정" : undefined}
         ref={workFoldRef}
       >
       {/* summary가 없으면 브라우저가 기본 삼각형을 그려 다른 단계의 화면이 바뀐다. */}
       {ended
-        ? <summary className={styles.workFoldSummary}>사용 기능 설정</summary>
+        ? <summary className={styles.workFoldSummary}>운영 기능 설정</summary>
         : <summary hidden />}
       <div className={styles.workPanels}>
       <section
@@ -1628,7 +1642,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         data-settings-section="features"
         className={highlight === "features" ? styles.sectionFlash : undefined}
       >
-      <ConsoleSection headingId="settings-features" title="사용 기능" heading="rule" surface="panel">
+      <ConsoleSection headingId="settings-features" title="운영 기능" heading="rule" surface="panel">
         {!canWriteSettings ? (
           <p className={styles.help} role="note">{settingsNoWriteReason}</p>
         ) : null}
@@ -1636,12 +1650,12 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         <p className={styles.help}>행사장 출력을 끄면 열린 전광판도 다음 확인 때 멈춥니다. 다시 켜면 저장된 출력을 표시합니다.</p>
         <p className={styles.featureSummary}>{featureOnCount}개 켜짐 · {featureTotal - featureOnCount}개 꺼짐</p>
         {featuresConflict ? <section className={styles.conflict} aria-labelledby="features-conflict-heading">
-          <h3 id="features-conflict-heading" tabIndex={-1} className={styles.blockTitle}>다른 작업에서 사용 기능이 변경됐습니다</h3>
+          <h3 id="features-conflict-heading" tabIndex={-1} className={styles.blockTitle}>다른 작업에서 운영 기능이 변경됐습니다</h3>
           <p>이번 저장 요청은 반영되지 않았습니다. 선택 중인 기능은 그대로 있습니다. 최신 설정과 비교해 사용할 선택을 정해 주세요.</p>
           {featuresConflict.error ? <p role="alert">{featuresConflict.error}</p> : null}
           {featuresConflict.latest ? <>
             <table className={styles.settingsComparison}>
-              <caption>최신 설정과 내가 선택한 사용 기능 비교</caption>
+              <caption>최신 설정과 내가 선택한 운영 기능 비교</caption>
               <thead><tr><th scope="col">기능</th><th scope="col">최신 설정</th><th scope="col">내 선택</th></tr></thead>
               <tbody>{FEATURES.map((feature) => <tr key={feature.id} className={featuresConflict.latest?.includes(feature.id) !== features.includes(feature.id) ? styles.comparisonChanged : undefined}>
                 <th scope="row">{feature.label}{featuresConflict.latest?.includes(feature.id) !== features.includes(feature.id) ? <span className={styles.comparisonDifference}>다름</span> : null}</th>
@@ -1695,7 +1709,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           ))}
         </fieldset>
         <ConsoleFormActions sticky>
-          <span className="sr-only">사용 기능</span>
+          <span className="sr-only">운영 기능</span>
           {featuresDirty ? (
             <span role="status" className={styles.unsavedTag}>
               <StatusPill tone="wait" size="sm" dot>저장 안 된 변경{featureChangeCount > 0 ? ` ${featureChangeCount}개` : ""}</StatusPill>
@@ -1717,9 +1731,9 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             variant="secondary"
             disabled={settingsLocked || Boolean(featuresConflict) || archived || !canWriteSettings}
             title={archived ? archivedReason : !canWriteSettings ? settingsNoWriteReason : undefined}
-            onClick={() => { if (!featuresConflict) void runCommand("event.features", { features, expectedFeatures: state.features }, "사용 기능 설정을 저장했습니다.", "features"); }}
+            onClick={() => { if (!featuresConflict) void runCommand("event.features", { features, expectedFeatures: state.features }, "운영 기능 설정을 저장했습니다.", "features"); }}
           >
-            {busy ? "저장 중입니다" : "사용 기능 저장"}
+            {busy ? "저장 중입니다" : "운영 기능 저장"}
           </ProductButton>
         </ConsoleFormActions>
         {sectionStatusLine(featuresStatus, "features")}

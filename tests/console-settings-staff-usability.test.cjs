@@ -27,7 +27,7 @@ test("settings names its three zones on one workbench page", () => {
   // Reopened 2026-12-02 (V3.3 V35): 행사 설정 is three underline tabs 「기본 정보 | 운영 기능 | 진행 단계」 in the page header (the shared
   // ConsoleSectionNav tabs frame); the old #settings-* anchors and closeStep still land on their section by opening its tab.
   assert.match(settings, /<ConsoleSectionNav mode="tabs" variant="switch"/u);
-  for (const label of ['label: "기본 정보"', 'label: "운영 기능"', 'label: "진행 단계"']) assert.ok(settings.includes(label), `settings tab ${label}`);
+  for (const label of ['SETTINGS_TAB_IDS.basics, label: basicsDirty ? "기본 정보 · 저장 안 됨" : "기본 정보"', 'label: featuresDirty ? "운영 기능 · 저장 안 됨" : "운영 기능"', 'label: "진행 단계"']) assert.ok(settings.includes(label), `settings tab ${label}`);
   assert.match(settings, /titleSwitch=\{settingsTabs\}/u, 'the tabs are drawn while loading and failed too');
   assert.doesNotMatch(settings, /role="tablist"/u);
   assert.doesNotMatch(settings, /role="tabpanel"/u);
@@ -35,7 +35,7 @@ test("settings names its three zones on one workbench page", () => {
   assert.match(settings, /저장 안 됨|저장 안 된 변경/u);
   for (const [id, label] of [
     ["settings-basics", "기본 정보"],
-    ["settings-features", "사용 기능"],
+    ["settings-features", "운영 기능"],
     ["settings-stage", "진행 단계"],
   ]) {
     assert.ok(

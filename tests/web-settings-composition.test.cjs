@@ -110,7 +110,7 @@ test('features are an always-visible grouped checklist with revert beside save',
   for (const group of ['참여 프로그램', '안내·기록', '경품']) assert.ok(workspace.includes(`label: "${group}"`), `${group} group`);
   // The features save is the quieter secondary.
   assert.match(workspace, /variant="secondary"[^>]*\n[^>]*disabled=\{settingsLocked \|\| Boolean\(featuresConflict\)/u);
-  assert.match(workspace, /\{busy \? "저장 중입니다" : "사용 기능 저장"\}/u);
+  assert.match(workspace, /\{busy \? "저장 중입니다" : "운영 기능 저장"\}/u);
   assert.equal((workspace.match(/className="button button-primary"/gu) || []).length, 1, 'the drawer save is the only orange here (양식 게시 moved with the intake)');
   assert.match(workspace, /legend id="settings-features-legend"/u);
   assert.match(workspace, /onClick=\{\(\) => \{ setFeatures\(state\.features\); setFeaturesStatus\(null\); \}\}/u, 'revert restores the server selection');
@@ -141,7 +141,7 @@ test('Reopened 2026-12-01: one column without a contents list, hairline section 
   assert.ok(!fs.existsSync(path.join(DIR, 'SettingsToc.tsx')), 'the contents list is gone');
   assert.ok(!fs.existsSync(path.join(DIR, 'settings-toc.module.css')));
   assert.doesNotMatch(workspace, /SettingsToc|설정 목차/u);
-  assert.match(workspace, /title="사용 기능" heading="rule" surface="panel"/u);
+  assert.match(workspace, /title="운영 기능" heading="rule" surface="panel"/u);
   // Reopened 2026-11-20 (shared gaps): the sticky save row is ConsoleFormActions' own `sticky` option, not a local .saveBar.
   assert.equal((workspace.match(/<ConsoleFormActions sticky>/g) || []).length, 1, 'the features keep their save row in view');
   assert.doesNotMatch(css, /\.saveBar/u, 'no local save bar');
@@ -159,7 +159,7 @@ test('Reopened 2026-12-01: the stage block is one folded line after the features
   assert.ok(fold > workspace.indexOf('id="panel-settings-features"'), 'the fold follows the features panel');
   assert.ok(workspace.indexOf('id="panel-settings-stage"') > fold && workspace.indexOf('id="panel-settings-stage"') < workspace.indexOf('현황으로 돌아가기'), 'the stage panel is inside the fold');
   assert.match(workspace, /<span className=\{styles\.foldTitle\}>행사 단계<\/span>/u);
-  assert.match(workspace, /stageFold\.open = window\.location\.hash === `#\$\{SECTION_ANCHORS\.stage\}` \|\| new URLSearchParams\(window\.location\.search\)\.has\("closeStep"\);/u);
+  assert.match(workspace, /stageFold\.open = hash === `#\$\{SECTION_ANCHORS\.stage\}` \|\| hash === `#\$\{SETTINGS_TAB_IDS\.stage\}` \|\| closeStep === "end" \|\| closeStep === "archive";/u);
   assert.match(workspace, /\}, \[eventId, state\.kind\]\);/u, 'the fold is decided once, a stage change never folds the result line away');
   assert.match(workspace, /submitStageTransition/u);
   assert.match(workspace, /<StageTransitionConfirmation/u);
@@ -181,7 +181,7 @@ test('a finished event leads with the report and folds the feature settings', ()
   assert.doesNotMatch(workspace, /onToggle=/u, 'no state to keep in sync with the DOM');
   assert.match(workspace, /fold\.open = state\.stage\.toUpperCase\(\) !== "ENDED";/u, 'a finished event starts folded (closing intake is on 신청 및 접수 now)');
   assert.match(workspace, /\}, \[eventId, state\.kind, state\.kind === "ready" \? state\.stage : null\]\);/u, 'the initial value is written on entry, not on every data refresh');
-  assert.match(workspace, /ended\s*\n\s*\? <summary className=\{styles\.workFoldSummary\}>사용 기능 설정<\/summary>/u, 'only a finished event shows the summary');
+  assert.match(workspace, /ended\s*\n\s*\? <summary className=\{styles\.workFoldSummary\}>운영 기능 설정<\/summary>/u, 'only a finished event shows the summary');
   assert.match(workspace, /: <summary hidden \/>\}/u, 'other stages get a hidden summary so no browser default marker appears');
   assert.match(workspace, /className=\{styles\.wrapUp\}[^>]*aria-labelledby="settings-wrapup"/u);
   assert.match(workspace, /href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/reports`\}>결과 보고서 만들기/u, 'the wrap-up links to the report');
@@ -203,7 +203,7 @@ test('행사 설정 tabs (V3.3 V35): three panels, the old anchors and closeStep
   const src = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx'), 'utf8');
   // One tab strip, drawn on all four ConsolePage renders (loading, failed, preparing, ready) so the tabs keep one place.
   assert.equal((src.match(/titleSwitch=\{settingsTabs\}/gu) || []).length, 4);
-  assert.match(src, /label: "기본 정보"[\s\S]*label: "운영 기능"[\s\S]*label: "진행 단계"/u);
+  assert.match(src, /"기본 정보"[\s\S]*"운영 기능"[\s\S]*label: "진행 단계"/u);
   // Three mounted panels (a hidden panel keeps its drafts and pending requests), each registered by its sr-only heading.
   for (const key of ['basics', 'features', 'stage']) {
     assert.match(src, new RegExp(`data-settings-panel="${key}" data-workspace-section=\\{SETTINGS_TAB_IDS\\.${key}\\}`, 'u'), `${key} panel`);
@@ -211,8 +211,11 @@ test('행사 설정 tabs (V3.3 V35): three panels, the old anchors and closeStep
   }
   // Hash rules: every route to a section (hash, failure, closeStep, drawer opener) opens its tab first.
   assert.match(src, /const scrollToSection = useCallback\(\(section: SettingsAnchorId\) => \{\s*openSettingsTab\(section\);/u);
-  assert.match(src, /useEffect\(\(\) => \{ if \(basicsOpen\) openSettingsTab\("basics"\); \}, \[basicsOpen\]\);/u);
-  assert.match(src, /if \(stageFold\.open\) openSettingsTab\("stage"\);/u, 'a closeStep return or #settings-stage lands on the stage tab');
+  assert.match(src, /useLayoutEffect\(\(\) => \{ if \(basicsOpen\) openSettingsTab\("basics"\); \}, \[basicsOpen\]\);/u);
+  assert.match(src, /if \(stageFold\.open\) openSettingsTab\("stage"\);/u, '#settings-stage and the end/archive close steps land on the stage tab');
+  assert.match(src, /closeStep === "end" \|\| closeStep === "archive"/u, 'closeStep=programs lands on 운영 기능 and never requests the stage tab');
+  assert.doesNotMatch(src, /\.has\("closeStep"\)/u);
+  assert.match(src, /openSettingsTab\(section\);\s*pendingHeadingFocusRef\.current = section;/u, 'the close-flow 다음 link opens its tab before the heading takes focus');
   // Stage confirmation, guards and the close-flow step keep their one implementation inside the stage panel.
   const stagePanel = src.indexOf('data-settings-panel="stage"');
   assert.ok(stagePanel > 0 && src.indexOf('<StageTransitionConfirmation', stagePanel) > stagePanel && src.indexOf('현황으로 돌아가기') > src.indexOf('<StageTransitionConfirmation'));

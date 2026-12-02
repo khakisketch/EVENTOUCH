@@ -150,7 +150,7 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   photos: "증빙 보관함 사진 ZIP",
   content: "행사 안내 참가자 화면 참가자 페이지 공지·안내 공지 공지사항 일정 프로그램 시간표 장소 오시는 길 안내 QR 안내판 배너 디자인 인쇄",
   attendeePage: "안내 QR 안내판 배너 디자인 인쇄 참가자 화면 참가자 페이지",
-  settings: "행사 설정 기본 정보 진행 단계 사용 기능 행사 단계 기능",
+  settings: "행사 설정 기본 정보 진행 단계 운영 기능 사용 기능 행사 단계 기능",
   reports: "결과 보고서 PDF 인쇄 마감",
   analysis: "통계 기간별 일별 신청 입장",
 };
@@ -168,7 +168,7 @@ export function matchesEventMenu(pageId: ConsolePageId, query: string): boolean 
 
 const SETTINGS_MENU_SHORTCUTS = [
   { label: "행사 단계", terms: "진행 단계 단계 전환 기획 운영 준비 진행 중 종료 보관", target: "#settings-stage" },
-  { label: "사용 기능", terms: "기능 켜기 끄기 사용 기능 저장 프로그램 기능", target: "#settings-features" },
+  { label: "운영 기능", terms: "기능 켜기 끄기 사용 기능 운영 기능 저장 프로그램 기능", target: "#settings-features" },
 ];
 
 /**

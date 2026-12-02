@@ -45,7 +45,7 @@ test("a one-line scope note states each tab saves only itself", () => {
   assert.ok(noteLine, "scope note line must exist");
   assert.doesNotMatch(noteLine, /기본 정보·참가 접수·사용 기능·진행 단계/u, "the note does not repeat the visible tab labels");
   // V3.3 (2026-12-02): 참가 접수 moved to 참가자 › 신청 및 접수, so settings keeps three zones.
-  for (const label of ["기본 정보", "사용 기능"]) {
+  for (const label of ["기본 정보", "운영 기능"]) {
     assert.ok(source.includes(label), `${label} remains discoverable as a section`);
   }
   assert.ok(source.includes("행사 단계"), "행사 단계 remains discoverable as the folded stage line");
@@ -68,7 +68,7 @@ test("each saving tab keeps its own success/failure line with a clock time", () 
   // Both outcomes land in place, not only in the page-top banner.
   assert.match(source, /sectionStatusSetter\(attempt\.section\)\(\{ kind: "success", message, \.\.\.stampNow\(\) \}\)/u);
   // The footer shows the most recent result. `at` has minute resolution, so recency is decided by a monotonic order
-  // number: a 기본 정보 저장 made seconds after a 사용 기능 저장 must replace it, not lose a same-minute tie.
+  // number: a 기본 정보 저장 made seconds after a 운영 기능 저장 must replace it, not lose a same-minute tie.
   assert.match(source, /function stampNow\(\)[\s\S]*?sectionStatusOrder \+= 1;[\s\S]*?return \{ at: formatClockNow\(\), order: sectionStatusOrder \};/u);
   assert.match(source, /status\.order >= latest\.order/u);
   assert.doesNotMatch(source, /status\.at >= latest\.at/u);
@@ -84,7 +84,7 @@ test("each saving tab keeps its own success/failure line with a clock time", () 
   assert.match(source, /\{notice \? <ConsoleFeedback kind="success"/u);
   // Tab saves thread their section through the shared command runner.
   assert.match(source, /"기본 정보를 저장했습니다\.", "basics"/u);
-  assert.match(source, /"사용 기능 설정을 저장했습니다\.", "features"/u);
+  assert.match(source, /"운영 기능 설정을 저장했습니다\.", "features"/u);
 });
 
 test("settings is one workbench page; only the folded 행사 단계 line discloses", () => {
@@ -96,14 +96,14 @@ test("settings is one workbench page; only the folded 행사 단계 line disclos
   // Reopened 2026-12-02 (V3.3 V35): 행사 설정 is three underline tabs 「기본 정보 | 운영 기능 | 진행 단계」 in the page header (the shared
   // ConsoleSectionNav tabs frame); the old #settings-* anchors and closeStep still land on their section by opening its tab.
   assert.match(source, /<ConsoleSectionNav mode="tabs" variant="switch"/u);
-  for (const label of ['label: "기본 정보"', 'label: "운영 기능"', 'label: "진행 단계"']) assert.ok(source.includes(label), `settings tab ${label}`);
+  for (const label of ['SETTINGS_TAB_IDS.basics, label: basicsDirty ? "기본 정보 · 저장 안 됨" : "기본 정보"', 'label: featuresDirty ? "운영 기능 · 저장 안 됨" : "운영 기능"', 'label: "진행 단계"']) assert.ok(source.includes(label), `settings tab ${label}`);
   assert.match(source, /titleSwitch=\{settingsTabs\}/u, 'the tabs are drawn while loading and failed too');
   assert.doesNotMatch(source, /SettingsToc/u);
   assert.equal((source.match(/data-settings-collapse="stage"/gu) || []).length, 1);
   assert.doesNotMatch(source, /role="tablist"/u);
   assert.doesNotMatch(source, /role="tabpanel"/u);
   assert.doesNotMatch(source, /hidden=\{activeTab !==/u);
-  for (const label of ["기본 정보", "사용 기능"]) {
+  for (const label of ["기본 정보", "운영 기능"]) {
     assert.ok(source.includes(label), `section label missing: ${label}`);
   }
   assert.ok(source.includes("행사 단계"), "stage label missing from the folded stage line");

@@ -7,7 +7,8 @@ import ConsoleAvatar from "../../../console-ui/ConsoleAvatar";
 import CountTabs from "../../../console-ui/CountTabs";
 import { ArrowUpIcon } from "../../../console-ui/ConsoleIcons";
 import ProgramTypeIcon from "./ProgramIcons";
-import type { Module, Photo, Post, Question } from "./ProgramsWorkspace";
+import QuizGrading, { type GradePayload, type GradeResult } from "./QuizGrading";
+import type { Module, Photo, Post, Question, Response } from "./ProgramsWorkspace";
 import styles from "./programs.module.css";
 
 // One place to clear what attendees sent: questions that still need an answer
@@ -15,6 +16,9 @@ import styles from "./programs.module.css";
 // matters beyond which item is open — every write goes through the same
 // handlers (and confirmations) as the per-content lists, so drafts, receipts,
 // conflict and recovery rules stay in one implementation.
+
+/** The tab strip finds the 응답·검토 panel through this sr-only heading (ProgramsWorkspace registers it). */
+export const REVIEW_TAB_ID = "programs-review-heading";
 
 export type ReviewTab = "all" | "question" | "photo" | "post";
 type Moderation = { id: string; status: "APPROVED" | "HIDDEN" } | null;
@@ -39,7 +43,13 @@ export default function ReviewDrawer(props: {
   questions: Question[];
   photos: Photo[];
   posts: Post[];
+  /** Every quiz response: the 응답·검토 tab is the one place of manual grading (same submitGrade receipt path as before). */
+  responses: Response[];
+  onGrade: (payload: GradePayload, unconfirmed: boolean) => Promise<GradeResult>;
+  gradePending: boolean;
   tab: ReviewTab;
+  /** The 응답·검토 tab is the shown one. Leaving it folds the open item (the old drawer unmounted); drafts live in the workspace. */
+  shown: boolean;
   onTab: (tab: ReviewTab) => void;
   busy: string | null;
   locked: boolean;
@@ -60,6 +70,7 @@ export default function ReviewDrawer(props: {
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
+  useEffect(() => { if (!props.shown) setOpenId(null); }, [props.shown]);
   // Opening a question lands the cursor in its reply field; closing it
   // returns to the item so keyboard users keep their place.
   const lastOpenRef = useRef<string | null>(null);
@@ -77,6 +88,8 @@ export default function ReviewDrawer(props: {
   const photos = props.photos.filter((photo) => photo.status === "PENDING");
   const posts = props.posts.filter((post) => post.status === "PENDING");
   const total = questions.length + photos.length + posts.length;
+  const quizIds = new Set(props.modules.filter((module) => module.type === "quiz").map((module) => module.id));
+  const quizUngraded = props.responses.filter((response) => quizIds.has(response.moduleId) && !response.manualGrade).length;
   const counts = { all: total, question: questions.length, photo: photos.length, post: posts.length };
   const tabs = (["all", "question", "photo", "post"] as const).filter((tab) =>
     tab === "all" ? counts.all > 0 && [counts.question, counts.photo, counts.post].filter(Boolean).length > 1 : counts[tab] > 0);
@@ -100,10 +113,10 @@ export default function ReviewDrawer(props: {
   return (
     <section className={styles.reviewPanel} aria-labelledby="review-drawer-title">
       {/* The 「응답·검토」 tab of 참여 프로그램 (V3.3 V36). The sr-only heading is the tab strip's anchor for this panel. */}
-      <h2 id="programs-review-heading" className="sr-only">응답·검토</h2>
-      <h3 id="review-drawer-title" className={styles.reviewPanelTitle}>검토할 것 {total}</h3>
+      <h2 id={REVIEW_TAB_ID} className="sr-only">응답·검토</h2>
+      <h3 id="review-drawer-title" tabIndex={-1} className={styles.reviewPanelTitle}>검토할 것 {total + quizUngraded}</h3>
       <p className={styles.drawerStatus} id="review-drawer-status" role="status" tabIndex={-1}>
-        {total ? "" : "검토할 항목을 모두 처리했습니다."}
+        {total + quizUngraded ? "" : "검토할 항목을 모두 처리했습니다."}
       </p>
       {tabs.length > 1 ? (
         <CountTabs
@@ -284,6 +297,17 @@ export default function ReviewDrawer(props: {
           <ProductButton type="button" variant="ghost" onClick={() => setLimit((current) => current + PAGE)}>나머지 {hidden - limit}건</ProductButton>
         </p>
       ) : null}
+      {props.modules.filter((module) => module.type === "quiz").map((module) => {
+        const moduleResponses = props.responses.filter((response) => response.moduleId === module.id);
+        if (!moduleResponses.length) return null;
+        const ungraded = moduleResponses.filter((response) => !response.manualGrade).length;
+        return (
+          <section key={module.id} className={styles.drawerGroup} aria-label={`${module.title} 채점`} data-review-quiz={module.id}>
+            <h3 className={styles.drawerGroupTitle}><ProgramTypeIcon type="quiz" small />{module.title} · 수동 채점 {ungraded}건 남음</h3>
+            <QuizGrading moduleId={module.id} responses={moduleResponses} locked={disabled} pending={props.gradePending} submit={props.onGrade} defaultOpen={ungraded > 0} />
+          </section>
+        );
+      })}
     </section>
   );
 }

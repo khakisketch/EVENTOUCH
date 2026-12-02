@@ -9,7 +9,7 @@ const path = require('node:path');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
-const { openSettingsBasics, closeSettingsBasics } = require('./ui-journey-helpers.cjs');
+const { openSettingsBasics, closeSettingsBasics, openSettingsFeatures } = require('./ui-journey-helpers.cjs');
 const axeSource = require('axe-core').source;
 
 (async () => {
@@ -106,10 +106,11 @@ const axeSource = require('axe-core').source;
     });
     assert.equal(changed.status, 200);
     // The feature row's label covers the whole row (one big tap target): an operator clicks the label, which toggles the checkbox.
+    await openSettingsFeatures(page);
     await page.locator('label[for="feature-quiz"]').click();
     assert.equal(await page.getByLabel('퀴즈', { exact: true }).isChecked(), true);
-    await page.getByRole('button', { name: '사용 기능 저장' }).click();
-    await page.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
+    await page.getByRole('button', { name: '운영 기능 저장' }).click();
+    await page.getByText('운영 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
     await openSettingsBasics(page);
     assert.equal(await page.locator('#set-name').inputValue(), '합성 운영자 A의 이름');
     const [basicResponse] = await Promise.all([

@@ -216,6 +216,7 @@ async function main() {
         // close it (Escape) before touching the page behind it, and reopen
         // it to inspect the preserved draft.
         const openBasics = async () => {
+          await page.getByRole('tab', { name: /^기본 정보/ }).click();
           await page.getByRole('button', { name: '수정', exact: true }).click();
           await page.locator('#set-name').waitFor({ state: 'visible', timeout: 15000 });
         };
@@ -231,8 +232,8 @@ async function main() {
         check(`${width} Escape closes the drawer onto its trigger`, await page.getByRole('button', { name: '수정', exact: true }).evaluate(e => e === document.activeElement));
         await openSettingsFeatures(page);
         await page.locator('label[for="feature-quiz"]').click();
-        await page.getByRole('button', { name: '사용 기능 저장', exact: true }).click();
-        await page.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
+        await page.getByRole('button', { name: '운영 기능 저장', exact: true }).click();
+        await page.getByText('운영 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
         await openBasics();
         check(`${width} save elsewhere preserves basic draft`, await page.locator('#set-name').inputValue() === '저장 전 행사명 초안');
         await closeBasics();

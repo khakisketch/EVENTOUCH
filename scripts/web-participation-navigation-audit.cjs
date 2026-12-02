@@ -294,7 +294,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       check('public context has no operator cookie', !(await guestContext.cookies()).some(cookie => cookie.name === 'etko_session'));
       await guest.screenshot({ path: path.join(out, '06-participant-answer-390.png') });
       await guestContext.close();
-      if (await page.getByRole('dialog').count()) await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
+      if (await page.getByRole('tab', { name: '응답·검토', exact: true }).getAttribute('aria-selected') === 'true') await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
       await page.getByRole('link', { name: '개요로', exact: true }).first().click();
       await qaTask().waitFor();
       check('return to home refreshes the remaining work count', /질문\s*1\s*개/.test(await qaTask().innerText()) && /미답변 1건 · 승인 대기 1건/.test(await qaTask().innerText()));
@@ -339,7 +339,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
         await page.waitForFunction(() => /^review-question-/.test(document.activeElement?.id || ''));
         check(`QA focus is visible at ${width}`, await page.evaluate(() => { const rect = document.activeElement.getBoundingClientRect(); return rect.top < innerHeight && rect.bottom > 0; }));
         await assess(`QA ${width}`); await capture(`08-qa-review-${width}`);
-        if (await page.getByRole('dialog').count()) await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
+        if (await page.getByRole('tab', { name: '응답·검토', exact: true }).getAttribute('aria-selected') === 'true') await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
         await page.getByRole('link', { name: '개요로', exact: true }).first().click();
         await qaTask().waitFor(); await assess(`overview ${width}`); await capture(`09-home-${width}`);
         const rect = await qaTask().getByRole('link', { name: /^Q&A 확인.*질문 \d+개$/u }).boundingBox();
@@ -374,7 +374,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await postRow.getByRole('button', { name: '승인한다', exact: true }).click();
       await page.waitForFunction(id => !document.getElementById(`review-post-${id}`), pendingPost.id);
       check('explicit post approval reaches the workspace', (await read()).posts.find(post => post.id === pendingPost.id).status === 'APPROVED');
-      if (await page.getByRole('dialog').count()) await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
+      if (await page.getByRole('tab', { name: '응답·검토', exact: true }).getAttribute('aria-selected') === 'true') await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
       await page.getByRole('link', { name: '개요로', exact: true }).first().click();
       await page.locator('#event-metrics-heading').waitFor();
       await page.getByText('지금 확인할 항목 없음', { exact: true }).waitFor();
