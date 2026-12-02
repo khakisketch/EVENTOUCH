@@ -15,7 +15,7 @@
   "console/console-ui/StageTransitionConfirmation.tsx": 2,
   "console/events/[id]/content/ContentWorkspace.tsx": 15,
   "console/events/[id]/draws/DrawsWorkspace.tsx": 23,
-  "console/events/[id]/messages/MessagingWorkspace.tsx": 22,
+  "console/events/[id]/messages/MessagingWorkspace.tsx": 15,
   "console/events/[id]/messages/list/LockedProviderReference.tsx": 1,
   "console/events/[id]/operations/OperationsWorkspace.tsx": 20,
   "console/events/[id]/page/ThemeWorkspace.tsx": 6,
@@ -48,5 +48,6 @@
   "ui/NameTagPrint.tsx": 2,
   "ui/OperatorReceiptRecovery.tsx": 6,
   "console/events/[id]/live/LivePanes.tsx": 5,
-  "console/events/[id]/live/LiveWorkspace.tsx": 2
+  "console/events/[id]/live/LiveWorkspace.tsx": 2,
+  "console/events/[id]/messages/list/CampaignDetailDrawer.tsx": 4
 }

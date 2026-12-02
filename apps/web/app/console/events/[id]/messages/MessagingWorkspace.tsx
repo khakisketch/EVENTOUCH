@@ -37,12 +37,11 @@ import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsCharsetRevi
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import uiStyles from "../../../console-ui/console-ui.module.css";
-import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BangIcon, CheckIcon, ClockIcon, PencilIcon, PlusIcon, UploadIcon, XIcon } from "../../../console-ui/ConsoleIcons";
+import { ArrowRightIcon, BangIcon, CheckIcon, ClockIcon, PencilIcon, PlusIcon, UploadIcon, XIcon } from "../../../console-ui/ConsoleIcons";
 import AutoNotifyPanel from "./AutoNotifyPanel";
+import CampaignDetailDrawer from "./list/CampaignDetailDrawer";
 import OptionCards, { type OptionCard } from "./OptionCards";
 import styles from "./MessagingWorkspace.module.css";
-import RecipientChangeReview from "./list/RecipientChangeReview";
-import LockedProviderReference from "./list/LockedProviderReference";
 import {
   ALIMTALK_CARD_LIMIT,
   ALIMTALK_FALLBACK_NOTICE,
@@ -93,7 +92,6 @@ import {
   koreaToday,
   maskPhone,
   messageStatusLabel,
-  needsAttention,
   parseRecipientChanges,
   parseTemplate,
   participantStatusLabel,
@@ -117,6 +115,14 @@ import {
   confirmLines,
   retrySummary,
 } from "./shared/message-summary";
+import {
+  applyListFilter,
+  countListBuckets,
+  listNeedsAttention,
+  sortListCampaigns,
+  type ListChannelFilter,
+  type ListFilter,
+} from "./shared/message-list-model";
 import { parseMessagesBootstrap } from "./shared/use-messages-data";
 import {
   CommandFailure,
@@ -154,19 +160,19 @@ function KakaoGlyph() {
 // Reopened 2026-12-02 (owner: V3.3 반영): the four work tabs are the shared underline tabs in the page header
 // (발송 내역 | 예약 발송 | 자동 안내 | 템플릿). Composing is a mode of the page, not a tab: while it is open the tab panels are
 // hidden by CSS (the tabs stay in place) and choosing a tab closes the composer without touching the draft.
-function MessageWorkTabs({ templateAttention, onNavigate, onActivate }: { templateAttention: boolean; onNavigate: (id: string) => void; onActivate: (id: string) => void }) {
+function MessageWorkTabs({ templateAttention, onNavigate }: { templateAttention: boolean; onNavigate: (id: string) => void }) {
   return (
     <ConsoleWorkTabs ariaLabel={MESSAGE_WORK_TABS.ariaLabel}>
       <ConsoleSectionNav mode="tabs" variant="switch" label={MESSAGE_WORK_TABS.navLabel} initialId={MESSAGE_WORK_TABS.tabs[0].id} items={MESSAGE_WORK_TABS.tabs.map((tab) => ({
         id: tab.id,
         label: templateAttention && tab.attentionLabel ? tab.attentionLabel : tab.label,
-      }))} onNavigate={onNavigate} onActivate={onActivate} />
+      }))} onNavigate={onNavigate} />
     </ConsoleWorkTabs>
   );
 }
 
-function MessageWorkbench({ history, scheduled, composer, templates, autoNotify, composerOpen }: { history: ReactNode; scheduled: ReactNode; composer: ReactNode; templates: ReactNode; autoNotify: ReactNode; composerOpen: boolean }) {
-  return <div className={styles.workbench} data-composing={composerOpen ? "true" : undefined}>{history}{scheduled}{composer}{templates}{autoNotify}</div>;
+function MessageWorkbench({ history, composer, templates, autoNotify, composerOpen }: { history: ReactNode; composer: ReactNode; templates: ReactNode; autoNotify: ReactNode; composerOpen: boolean }) {
+  return <div className={styles.workbench} data-composing={composerOpen ? "true" : undefined}>{history}{composer}{templates}{autoNotify}</div>;
 }
 
 export default function MessagingWorkspace({ eventId }: { eventId: string }) {
@@ -317,11 +323,14 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   // The request that was handed to the server, kept for display while it is in flight or unconfirmed.
   const [executingPending, setExecutingPending] = useState<SendPending | null>(null);
   const [previewIndex, setPreviewIndex] = useState(0);
-  const [historyView, setHistoryView] = useState<"history" | "scheduled">("history");
   const [historyPending, setHistoryPending] = useState<{
     id: string;
     kind: "retry" | "execute" | "cancel";
   } | null>(null);
+  // Detail drawer selection: the row opens presentation=drawer; execute /
+  // retry / cancel confirmations mount a second ConsoleDialog on top (the
+  // participant drawer 선례) instead of the old inline row confirm.
+  const [detailCampaignId, setDetailCampaignId] = useState<string | null>(null);
   // History folds under the tabs in a native details region. It opens
   // on the attention deep link and after a successful send that needs to
   // show its row; the operator can fold it otherwise.
@@ -362,7 +371,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       document.getElementById("recipient-review-refresh")?.focus();
     }
   }, [busyAction, recipientReviewRequired]);
-  useEffect(() => { setComposeStep(1); setPreviewIndex(0); setAckedPending(null); setExecutingPending(null); scheduleModeTouchedRef.current = false; setTitleOpen(false); setPendingTemplateUse(null); setRecipientGroup(""); setCharsetCandidatesOnly(false); setScheduleChoice("NOW"); setEventOffset({ days: 1, time: "18:00" }); setLoadedPurpose(null); setPendingPurpose(null); setComposeNotice(null); setHistoryView("history"); }, [eventId]);
+  useEffect(() => { setComposeStep(1); setPreviewIndex(0); setAckedPending(null); setExecutingPending(null); scheduleModeTouchedRef.current = false; setTitleOpen(false); setPendingTemplateUse(null); setRecipientGroup(""); setCharsetCandidatesOnly(false); setScheduleChoice("NOW"); setEventOffset({ days: 1, time: "18:00" }); setLoadedPurpose(null); setPendingPurpose(null); setComposeNotice(null); }, [eventId]);
 
   const focusComposerOnOpenRef = useRef(false);
   const focusHistoryOnCloseRef = useRef(false);
@@ -391,9 +400,12 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     focusHistoryOnCloseRef.current = false;
     document.getElementById("message-compose-open")?.focus();
   }, [composerOpen, historyOpen]);
-  const [expandedCampaignId, setExpandedCampaignId] = useState<string | null>(null);
+  // 통합 목록 상태 (W16·W17): 예약 이동 탭을 없애고 발송 관리 하나의
+  // 목록으로 본다. 버킷·수량·정렬은 shared/message-list-model.ts의 순수
+  // 도우미가 정하고, 이 컴포넌트는 상태만 쥔다.
+  const [historyBucket, setHistoryBucket] = useState<ListFilter["bucket"]>("all");
+  const [historyChannel, setHistoryChannel] = useState<ListChannelFilter>("ALL");
   const [historyQuery, setHistoryQuery] = useState("");
-  const [historyStatus, setHistoryStatus] = useState("ALL");
   // FAILED reload overwrite guard: set when the composer already holds a
   // draft/selection and the operator asks to load a failed campaign. The
   // in-place ConsoleConfirm below replaces the draft only on confirm.
@@ -783,8 +795,23 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     // Bootstrap is scoped by this event; the session cookie is same-origin.
   }, [eventId]);
 
+  // `?attention=1` opens 발송 관리 on the 확인 필요 capsule (attention is an
+  // overlapping flag, not a second filter). A stale `#scheduled-heading`
+  // address from the removed 예약 발송 tab lands on the same list with the
+  // 발송 예정 capsule pressed (Q3: quiet redirect, W17).
   useEffect(() => {
     setAttentionOnly(attentionParam === "1");
+    if (typeof window !== "undefined" && window.location.hash === "#scheduled-heading") {
+      setAttentionOnly(false);
+      setHistoryBucket("scheduled");
+      
+      setHistoryQuery("");
+      setHistoryLimit(10);
+      setHistoryOpen(true);
+      setDetailCampaignId(null);
+      window.history.replaceState(window.history.state, "", "#history-heading");
+      requestConsoleTask("history-heading");
+    }
   }, [attentionParam]);
 
   // Event switch resets the handoff/history workspace slice (never a key
@@ -797,8 +824,9 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     setReloadSummary(null);
     setHistoryLimit(10);
     setHistoryQuery("");
-    setHistoryStatus("ALL");
-    setExpandedCampaignId(null);
+    setHistoryBucket("all");
+    setHistoryChannel("ALL");
+    setDetailCampaignId(null);
     pendingHistoryFocusRef.current = null;
   }, [eventId]);
 
@@ -1717,10 +1745,12 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       // reach here — the draft, selection and receipts stay for retry.
       setComposerOpen(false);
       setHistoryQuery("");
-      setHistoryStatus("ALL");
+      
+      setHistoryBucket("all");
+      setHistoryChannel("ALL");
+      setAttentionOnly(false);
       setHistoryLimit(10);
-      // A send made from the 예약 발송 tab lands on 발송 내역, where its new row is.
-      setHistoryView("history");
+      setDetailCampaignId(null);
       requestConsoleTask("history-heading");
       await refresh(true);
       // The composer closed above, so the ledger is visible again: unfold
@@ -1847,8 +1877,8 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       // refresh so keyboard operators land on the next review target.
       if (Number(message.recipientChangeCount) > 0) {
         historyActionFocusRef.current = campaign.id;
-        setHistoryStatus("ALL");
-        setExpandedCampaignId(campaign.id);
+        
+        setDetailCampaignId(campaign.id);
       } else if (state.kind === "ready") {
         const at = state.campaigns.findIndex((item) => item.id === campaign.id);
         const next = (at >= 0 ? state.campaigns.slice(at + 1).concat(state.campaigns.slice(0, at)) : state.campaigns)
@@ -1864,7 +1894,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
         retryRefs.current.delete(campaign.id);
         setAmbiguousRetryIds((current) => current.filter((item) => item !== campaign.id));
         setCampaignError(error.message);
-        setExpandedCampaignId(campaign.id);
+        setDetailCampaignId(campaign.id);
         historyActionFocusRef.current = campaign.id;
         await refresh(true);
       } else if (wasUnconfirmed || typeof status === "number" && isAmbiguousStatus(status)) {
@@ -1983,9 +2013,9 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       );
       if (Number(message.recipientChangeCount) > 0) {
         setAttentionOnly(false);
-        setHistoryStatus("ALL");
+        
         historyActionFocusRef.current = campaign.id;
-        setExpandedCampaignId(campaign.id);
+        setDetailCampaignId(campaign.id);
       } else if (state.kind === "ready") {
         const at = state.campaigns.findIndex((item) => item.id === campaign.id);
         const next = (at >= 0 ? state.campaigns.slice(at + 1).concat(state.campaigns.slice(0, at)) : state.campaigns)
@@ -2210,7 +2240,6 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     <MessageWorkTabs
       templateAttention={Boolean(pendingTemplate)}
       onNavigate={() => { setCampaignFeedback(null); if (!inFlightRef.current && !uploadingImage && !uncertainMmsUpload) setComposerOpen(false); }}
-      onActivate={(id) => { if (id === "history-heading") setHistoryView("history"); else if (id === "scheduled-heading") setHistoryView("scheduled"); }}
     />
   );
   if (state.kind === "loading" || (state.kind === "ready" && loadedMessageEventRef.current !== eventId)) {
@@ -2330,7 +2359,6 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   // 예약 자동 실행이 꺼져 있을 때만 의미가 있는 안내다. 연결 띠 한 줄 뒤에 접어 둔다.
   const scheduleNoteApplies = state.kind === "ready" && Boolean(state.messageSchedule?.eligibleForAuto && (!state.messageSchedule.autoConfigured || !state.messageSchedule.workerStarted));
   const blockedById = new Map(state.messageSchedule?.blocked.map(item => [item.id, item]));
-  const attentionCampaigns = state.campaigns.filter((campaign) => needsAttention(campaign, nowMs) || blockedById.has(campaign.id));
   const scheduledCount = state.campaigns.filter((campaign) => campaign.status === "SCHEDULED").length;
   // 예약 메시지가 실제로 기다리고 있으면 수동 실행 안내를 접지 않고 바로 보인다(2026-12-01 결정, 11-25 "바로 보임" 취지 유지).
   const scheduleNoteForced = scheduleNoteApplies && scheduledCount > 0;
@@ -2340,14 +2368,14 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   const scheduledManualReminders = state.campaigns.filter((campaign) => campaign.status === "SCHEDULED" && campaign.title.includes("리마인드") && !campaign.title.includes("(자동)")).length;
   const autoReminderOn = state.autoNotify.reminder?.enabled === true;
   const manualOverdueCampaigns = overdueCampaigns.filter((campaign) => campaign.simulate || campaign.scheduleMode !== "AUTO");
-  // 「예약 발송」 is the SCHEDULED view of the same records (V3.3 V29); 「발송 내역」 keeps 전체 · 확인 필요.
-  const historyScope = historyView === "scheduled"
-    ? state.campaigns.filter((campaign) => campaign.status === "SCHEDULED")
-    : attentionOnly ? attentionCampaigns : state.campaigns;
-  const historySearch = historyQuery.trim().toLocaleLowerCase("ko-KR");
-  const visibleCampaigns = historyScope.filter((campaign) =>
-    (historyView === "scheduled" || historyStatus === "ALL" || campaign.status === historyStatus) &&
-    (!historySearch || campaign.title.toLocaleLowerCase("ko-KR").includes(historySearch))
+  // 발송 관리: 하나의 목록에 상태 버킷(발송 예정·완료·실패취소) + 확인 필요
+  // 겹침 플래그. W17 고정: 옛 상태 9종 select는 채널 select로 바뀐다.
+  const listFilter: ListFilter = { bucket: historyBucket, attentionOnly, channel: historyChannel, query: historyQuery };
+  const bucketCounts = countListBuckets(state.campaigns, nowMs, blockedById);
+  const historyScope = applyListFilter(state.campaigns, { ...listFilter, channel: "ALL", query: "" }, nowMs, blockedById);
+  const visibleCampaigns = sortListCampaigns(
+    applyListFilter(state.campaigns, listFilter, nowMs, blockedById),
+    historyBucket === "sent" || (historyBucket === "all" && !attentionOnly) ? "recent-first" : "scheduled-first",
   );
   // Long history reveals incrementally: first 10, then 10 per click. Filters,
   // refresh, retry/sync/cancel and the attention deep link keep their semantics.
@@ -2524,328 +2552,120 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     );
   }
 
-  // 「발송 내역」 and 「예약 발송」 are two panels over one list of records. Only the shown panel fills itself, so no row id exists twice.
-  const renderHistory = (view: "history" | "scheduled") => (
+  // 발송 관리: 하나의 통합 목록. Q4에 따라 행에는 바로 실행·취소
+  // 버튼을 두지 않고, 상세 드로어에서만 실행·재시도·취소한다.
+  const renderHistory = () => (
           <ConsoleSection
-            headingId={view === "history" ? "history-heading" : "scheduled-heading"}
-            title={view === "history" ? "발송 내역" : "예약 발송"}
+            headingId="history-heading"
+            title="발송 관리"
             className={`${styles.historySection} ${styles.bareHead}`}
           >
-            {view === historyView ? (<>
             {archived && campaignNotice ? <p className={styles.help} role="status">{campaignNotice.message}</p> : null}
-            {view === "history" && state.campaigns.length === 0 && !attentionOnly ? (
+            {state.campaigns.length === 0 && !attentionOnly ? (
               <div className={styles.firstMessage}>
                 <strong>아직 발송 기록이 없습니다</strong>
                 <p>{messagesLocked ? "등록된 발송 기록은 이곳에서 확인합니다." : "메시지를 작성하고 수신자를 선택하면 발송 전에 내용을 확인할 수 있습니다."}</p>
               </div>
             ) : (<>
-            {view === "history" ? <CountTabs
+            <CountTabs
               className={styles.historyTabs}
-              ariaLabel="발송 빠른 필터"
-              value={attentionOnly ? "attention" : historyStatus === "ALL" ? "all" : null}
+              ariaLabel="발송 상태 필터"
+              value={attentionOnly ? null : historyBucket}
               onChange={(key) => {
-                if (key === "all") {
-                  setAttentionOnly(false);
-                  setHistoryStatus("ALL"); setHistoryQuery(""); setHistoryLimit(10);
-                } else {
-                  setAttentionOnly((current) => !current);
-                  setHistoryStatus("ALL"); setHistoryQuery(""); setHistoryLimit(10); setHistoryOpen(true);
-                }
+                setAttentionOnly(false);
+                setDetailCampaignId(null);
+                if (key === "scheduled" || key === "sent" || key === "failed") setHistoryBucket(key);
+                else if (key === "all") setHistoryBucket("all");
+                setHistoryQuery(""); setHistoryLimit(10); setHistoryOpen(true);
               }}
               items={[
                 { key: "all", label: "전체", count: state.campaigns.length, srLabel: `전체 발송 ${state.campaigns.length}건` },
-                { key: "attention", label: "확인 필요", count: attentionCampaigns.length, tone: "wait", srLabel: `확인 필요한 발송 ${attentionCampaigns.length}건` },
+                { key: "scheduled", label: "발송 예정", count: bucketCounts.scheduled, srLabel: `발송 예정 ${bucketCounts.scheduled}건` },
+                { key: "sent", label: "발송 완료", count: bucketCounts.sent, srLabel: `발송 완료 ${bucketCounts.sent}건` },
+                { key: "failed", label: "실패·취소", count: bucketCounts.failed, srLabel: `실패·취소 ${bucketCounts.failed}건` },
               ]}
-            /> : null}
+              toggle={{ key: "attention", label: "확인 필요", count: bucketCounts.attention, tone: "wait", pressed: attentionOnly,
+                ariaLabel: `확인 필요한 발송만 보기 · ${bucketCounts.attention}건`,
+                onChange: (pressed) => { setAttentionOnly(pressed); setDetailCampaignId(null); setHistoryQuery(""); setHistoryLimit(10); setHistoryOpen(true); } }}
+            />
             <div className={styles.historyFilters}>
               <label><span className="sr-only">발송 제목 검색</span><input id="message-history-search" type="search" placeholder="발송 제목 검색" value={historyQuery} onChange={(event) => { setHistoryQuery(event.target.value); setHistoryLimit(10); }} /></label>
-              {view === "history" ? <label><span className="sr-only">발송 상태</span><select id="message-history-status" value={historyStatus} onChange={(event) => { setHistoryStatus(event.target.value); setHistoryLimit(10); }}>
-                <option value="ALL">모든 상태</option>
-                {["SCHEDULED", "NEEDS_CONNECTION", "SENDING", "ACCEPTED", "PARTIAL", "FAILED", "SENT", "SIMULATED", "CANCELLED"].map((status) => <option key={status} value={status}>{messageStatusLabel(status)}</option>)}
-              </select></label> : null}
-              <span role="status">{historyQuery || (view === "history" && historyStatus !== "ALL") ? `검색 결과 ${visibleCampaigns.length}건 · 전체 ${historyScope.length}건` : view === "scheduled" ? `예약 ${historyScope.length}건` : `총 ${historyScope.length}건`}</span>
+              <label><span className="sr-only">발송 채널</span><select id="message-history-channel" value={historyChannel} onChange={(event) => { setHistoryChannel(event.target.value as ListChannelFilter); setHistoryLimit(10); }}>
+                <option value="ALL">모든 채널</option>
+                <option value="SMS">문자</option>
+                <option value="MMS">MMS · 사진</option>
+                <option value="ALIMTALK">알림톡</option>
+              </select></label>
+              <span role="status">{historyQuery || historyChannel !== "ALL" || historyBucket !== "all" ? `검색 결과 ${visibleCampaigns.length}건 · 전체 ${historyScope.length}건` : `총 ${historyScope.length}건`}</span>
             </div>
             <details className={styles.historyDetails} open={historyOpen} onToggle={(event) => setHistoryOpen((event.target as HTMLDetailsElement).open)}>
               <summary>
                 {historyOpen ? "기록 목록 접기" : `기록 목록 펼치기 (${visibleCampaigns.length}건)`}
               </summary>
-            {(view === "scheduled" || !attentionOnly) && manualOverdueCampaigns.length ? (
+            {manualOverdueCampaigns.length && !attentionOnly ? (
               <ConsoleNotice tone="warning" role="status" roleOn="body" id="message-overdue-alert"
-                action={{ label: "확인 필요한 발송 보기", onClick: () => { setAttentionOnly(true); setHistoryStatus("ALL"); setHistoryQuery(""); setHistoryLimit(10); setHistoryView("history"); requestConsoleTask("history-heading"); } }}>
-                예약 시각이 지났지만 아직 실행하지 않은 발송이 {manualOverdueCampaigns.length}건 있습니다. 기록에서 ‘발송 실행’을 눌러야 보내집니다.
+                action={{ label: "확인 필요한 발송 보기", onClick: () => { setAttentionOnly(true); setHistoryQuery(""); setHistoryLimit(10); setHistoryChannel("ALL"); setDetailCampaignId(null); requestConsoleTask("history-heading"); } }}>
+                예약 시각이 지났지만 아직 실행하지 않은 발송이 {manualOverdueCampaigns.length}건 있습니다. 상세에서 발송 실행을 눌러야 보내집니다.
               </ConsoleNotice>
             ) : null}
-            {view === "history" && attentionOnly ? (
+            {attentionOnly ? (
               <ConsoleNotice tone="warning" role="status" roleOn="body" className={styles.attentionFilter}
-                action={{ label: "전체 발송 내역 보기", onClick: () => { setAttentionOnly(false); setHistoryStatus("ALL"); setHistoryQuery(""); } }}>
+                action={{ label: "전체 발송 보기", onClick: () => { setAttentionOnly(false); setHistoryQuery(""); setHistoryChannel("ALL"); } }}>
                 발송 확인이 필요한 발송만 보고 있습니다 · {visibleCampaigns.length}건{overdueCampaigns.length ? ` · 실행 시점 지난 예약 ${overdueCampaigns.length}건 포함` : ""}
               </ConsoleNotice>
             ) : null}
             {visibleCampaigns.length ? (
               <>
+              <p className={`${styles.help} ${styles.historySortNote}`}>{historyBucket === "scheduled" || attentionOnly ? "발송 예정이 가까운 순, 나머지는 최근 순으로 봅니다." : "최근 순으로 봅니다."}</p>
               <div className={styles.historyScroll}>
               <table role="table" className={styles.historyTable}>
-                <caption className="sr-only">발송 기록 비교. 제목, 채널, 대상, 요청·예약 시각, 상태와 작업.</caption>
-                <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">발송 제목</th><th role="columnheader" scope="col">채널</th><th role="columnheader" scope="col">대상</th><th role="columnheader" scope="col">요청·예약</th><th role="columnheader" scope="col">상태</th><th role="columnheader" scope="col">작업</th></tr></thead>
+                <caption className="sr-only">발송 기록 비교. 메시지, 채널, 대상, 발송 일시, 상태, 발송 방식.</caption>
+                <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">메시지</th><th role="columnheader" scope="col">채널</th><th role="columnheader" scope="col">대상</th><th role="columnheader" scope="col">발송 일시</th><th role="columnheader" scope="col">상태</th><th role="columnheader" scope="col">발송 방식</th></tr></thead>
                 <tbody role="rowgroup" ref={historyListRef}>
                 {shownCampaigns.map((campaign) => {
-                  const due = hasValidScheduledInstant(campaign.scheduled) && Date.parse(campaign.scheduled) <= nowMs;
-                  const overdue = campaign.status === "SCHEDULED" && isOverdue(campaign, nowMs);
                   const blocked = blockedById.get(campaign.id);
-                  const recipientChanged = blocked?.reason === "RECIPIENT_CHANGED";
-                  const charsetBlocked = blocked?.reason === "SMS_CHARSET_UNSUPPORTED" || blocked?.reason === "SMS_CHARSET_REVIEW_UNAVAILABLE" || campaign.smsTextProblemCount > 0 || campaign.smsTextProblemUnknown;
-                  const resultMatchUnconfirmed = campaign.deliveries.some(delivery => delivery.resultMatchUnconfirmed);
-                  const reloadable = canReloadCampaign(campaign);
-                  const invalidSchedule = (campaign.status === "SCHEDULED" || Boolean(campaign.scheduled)) && !hasValidScheduledInstant(campaign.scheduled);
-                  const canSync = !campaign.genericTransport && (campaign.status === "SENDING" || campaign.status === "PARTIAL");
-                  const canCancel = campaign.status === "SCHEDULED" || campaign.status === "NEEDS_CONNECTION";
                   const retryAmbiguous = ambiguousRetryIds.includes(campaign.id);
-                  const canRetry = retryAmbiguous ? campaign.status !== "SCHEDULED" : campaign.status === "NEEDS_CONNECTION" && !invalidSchedule;
-                  const canExecute = campaign.status === "SCHEDULED" && (due || retryAmbiguous);
                   const syncAmbiguous = ambiguousSyncIds.includes(campaign.id);
                   const cancelAmbiguous = ambiguousCancelIds.includes(campaign.id);
-                  const detailOpen = expandedCampaignId === campaign.id || historyPending?.id === campaign.id || reloadPending?.id === campaign.id;
+                  const resultMatchUnconfirmed = campaign.deliveries.some(delivery => delivery.resultMatchUnconfirmed);
+                  const needsCheck = listNeedsAttention(campaign, nowMs, blockedById.has(campaign.id));
+                  // W16: 행에는 대표 상태 알약 하나만 둔다. 나머지 보조
+                  // 알약(모의·직접 실행·예약 시각 확인·수신자 변경·미확인)은
+                  // 상세 드로어의 발송 정보로 옮겼다.
+                  const detailOpen = detailCampaignId === campaign.id;
+                  const sourceLabel = campaign.simulate ? "모의"
+                    : campaign.scheduled ? (campaign.scheduleMode === "AUTO" ? "예약(자동 실행)" : "예약")
+                    : "즉시";
                   return (
                     <Fragment key={campaign.id}>
                     <tr role="row" id={`campaign-${campaign.id}`} tabIndex={-1} data-history-row>
-                          <td role="cell" className={styles.historyIdentity}><h3>{campaign.title}</h3>
-                            {campaign.simulate && !["SIMULATED", "SCHEDULED"].includes(campaign.status) ? <small>모의 · 실제 전달 없음</small> : null}
+                          <td role="cell" className={styles.historyIdentity}>
+                            <button type="button" className={styles.historyTitleButton}
+                              aria-expanded={detailOpen} aria-controls={detailOpen ? `campaign-detail-${campaign.id}` : undefined}
+                              onClick={() => {
+                                setHistoryPending(null); setReloadPending(null);
+                                setDetailCampaignId(detailOpen ? null : campaign.id);
+                              }}>
+                              <h3>{campaign.title}</h3>
+                              {campaign.body ? <span className={styles.historyExcerpt}>{campaign.body.split("\n")[0].slice(0, 60)}</span> : null}
+                            </button>
                           </td>
                           <td role="cell" className={styles.historyChannel} data-history-channel><span className={styles.mobileCellLabel}>채널 </span><span className={styles.channelChip}><MessageIcon />{channelLabel(campaign.channel)}</span></td>
                           <td role="cell" className={styles.historyCount} data-history-count><span className={styles.mobileCellLabel}>대상 </span><span className={styles.countChip}><UsersIcon />{campaign.recipientIds.length}명</span></td>
-                          <td role="cell" className={styles.historyTime} data-history-time><span><span className={styles.mobileCellLabel}>요청 </span><time dateTime={campaign.at || undefined}>{formatDate(campaign.at)}</time></span>
-                            {campaign.scheduled || campaign.status === "SCHEDULED" ? <small>예약 {formatSavedSchedule(campaign.scheduled)}</small> : null}
+                          <td role="cell" className={styles.historyTime} data-history-time>
+                            {campaign.scheduled && campaign.status === "SCHEDULED" ? <span><span className={styles.mobileCellLabel}>발송 </span><time dateTime={campaign.scheduled || undefined}>{formatSavedSchedule(campaign.scheduled)}</time></span> : <span><span className={styles.mobileCellLabel}>발송 </span><time dateTime={campaign.at || undefined}>{formatDate(campaign.at)}</time></span>}
                           </td>
                           <td role="cell" className={styles.historyStatus} data-history-status>
-                            <StatusPill tone={resultMatchUnconfirmed ? "wait" : statusTone(campaign.status)}>
+                            <StatusPill tone={resultMatchUnconfirmed || needsCheck ? "wait" : statusTone(campaign.status)}>
                               {campaign.submissionUnconfirmed ? "공급사 접수 미확인" : resultMatchUnconfirmed ? "수신자 결과 확인 필요" : campaign.status === "SENT" && campaign.providerKind !== "solapi" ? "발송 기록 · 전달 근거 미확인" : messageStatusLabel(campaign.status)}
                             </StatusPill>
-                            {overdue ? (
-                              <StatusPill tone="wait">{campaign.simulate ? "실행 시점 지남·수동 실행 필요" : "실행 시점 지남·상태 확인"}</StatusPill>
-                            ) : null}
-                            {campaign.status === "SCHEDULED" && campaign.simulate ? (
-                              <><StatusPill tone="neutral">모의 예약·전달 없음</StatusPill><StatusPill tone="neutral">직접 실행 필요</StatusPill></>
-                            ) : null}
-                            {campaign.status === "SCHEDULED" && !campaign.simulate && campaign.scheduleMode !== "AUTO" && !overdue ? (
-                              <StatusPill tone="neutral">예약됨 · 직접 실행 필요</StatusPill>
-                            ) : null}
-                            {["SCHEDULED", "NEEDS_CONNECTION"].includes(campaign.status) && invalidSchedule ? (
-                              <StatusPill tone="wait">예약 시각 확인 필요</StatusPill>
-                            ) : null}
-                            {blocked ? <span id={`campaign-blocked-${campaign.id}`}><StatusPill tone="wait">{recipientChanged ? "수신자 변경 · 발송 보류" : "실행 전 확인 필요"}</StatusPill></span> : null}
-                            {!campaign.simulate && ["SCHEDULED", "NEEDS_CONNECTION"].includes(campaign.status) && !campaign.recipientRoutingReviewed && !blocked ? <StatusPill tone="wait">참가 상태·그룹 직접 확인</StatusPill> : null}
-                            {campaign.status === "SENDING" && campaign.recipientChangeCount > 0 ? <StatusPill tone="wait">수신자 변경 · 재제출 중단</StatusPill> : null}
+                            {needsCheck && !["FAILED", "PARTIAL", "NEEDS_CONNECTION"].includes(campaign.status) && !resultMatchUnconfirmed && !campaign.submissionUnconfirmed ? <StatusPill tone="wait">확인 필요</StatusPill> : null}
                             {retryAmbiguous || syncAmbiguous || cancelAmbiguous ? <StatusPill tone="wait">이전 작업 처리 확인 필요</StatusPill> : null}
                           </td>
-                          <td role="cell" className={styles.historyActionCell}><div className={styles.campaignActions}>
-                            {canExecute ? (
-                              <ProductButton type="button" variant="secondary" disabled={busyAction !== null || messagesLocked || otherHistoryReceipt || syncAmbiguous || cancelAmbiguous || (Boolean(blocked) && !retryAmbiguous)} aria-describedby={blocked ? `campaign-blocked-${campaign.id}` : undefined} title={messagesLocked ? messagesLockReason : blocked && !retryAmbiguous ? "상세에서 사유를 확인하고 해결한 뒤 상태를 새로고침하세요." : undefined} onClick={() => { setReloadPending(null); setHistoryPending({ id: campaign.id, kind: "execute" }); }}>
-                                {busyAction === `retry:${campaign.id}` ? "실행 중…" : retryAmbiguous ? "같은 요청 다시 시도" : "발송 실행"}
-                              </ProductButton>
-                            ) : null}
-                            {canRetry ? (
-                              <ProductButton type="button" variant="secondary" disabled={busyAction !== null || messagesLocked || otherHistoryReceipt || syncAmbiguous || cancelAmbiguous || ((Boolean(blocked) || charsetBlocked) && !retryAmbiguous)} aria-describedby={blocked ? `campaign-blocked-${campaign.id}` : undefined} title={messagesLocked ? messagesLockReason : blocked && !retryAmbiguous ? "상세에서 사유를 확인하고 해결한 뒤 상태를 새로고침하세요." : undefined} onClick={() => { setReloadPending(null); setHistoryPending({ id: campaign.id, kind: "retry" }); }}>
-                                {busyAction === `retry:${campaign.id}` ? "재시도 중…" : retryAmbiguous ? "같은 요청 다시 시도" : "재시도"}
-                              </ProductButton>
-                            ) : null}
-                            {canSync ? (
-                              <ProductButton type="button" variant="ghost" disabled={busyAction !== null || messagesLocked || otherHistoryReceipt || retryAmbiguous || cancelAmbiguous} title={messagesLocked ? messagesLockReason : undefined} onClick={() => void syncCampaign(campaign)}>
-                                {busyAction === `sync:${campaign.id}` ? "확인 중…" : syncAmbiguous ? "같은 요청 다시 확인" : "발송 결과 확인"}
-                              </ProductButton>
-                            ) : null}
-                            {canCancel ? (
-                              <ProductButton type="button" variant="destructive" disabled={busyAction !== null || messagesLocked || otherHistoryReceipt || retryAmbiguous || syncAmbiguous || (blocked?.reason === "AUDIT_UNAVAILABLE" && !cancelAmbiguous)} title={messagesLocked ? messagesLockReason : blocked?.reason === "AUDIT_UNAVAILABLE" && !cancelAmbiguous ? "행사 활동 기록을 확인한 뒤 취소할 수 있습니다." : undefined} aria-describedby={blocked?.reason === "AUDIT_UNAVAILABLE" ? `campaign-blocked-${campaign.id}` : undefined} onClick={() => { setReloadPending(null); setHistoryPending({ id: campaign.id, kind: "cancel" }); }}>
-                                {busyAction === `cancel:${campaign.id}` ? "취소 중…" : cancelAmbiguous ? "같은 요청 다시 시도" : campaign.status === "SCHEDULED" ? "예약 취소" : "발송 취소"}
-                              </ProductButton>
-                            ) : null}
-                            {reloadable ? <ProductButton type="button" variant="secondary" disabled={busyAction !== null || uploadingImage || messagesLocked || !state.canManage || otherHistoryReceipt || otherCreateReceipt || uncertainMmsUpload} title={messagesLocked ? messagesLockReason : undefined} onClick={() => requestFailedReload(campaign)}>내용·대상 불러오기</ProductButton> : null}
-                            <ProductButton type="button" variant="secondary" aria-label={`${campaign.title} ${detailOpen ? "상세 닫기" : "상세"}`} aria-expanded={detailOpen} aria-controls={`campaign-detail-${campaign.id}`} onClick={() => {
-                              setHistoryPending(null); setReloadPending(null);
-                              setExpandedCampaignId(expandedCampaignId === campaign.id ? null : campaign.id);
-                            }}>{detailOpen ? "상세 닫기" : "상세"}</ProductButton>
-                          </div>
-                          </td>
-                    </tr>
-                    <tr role="row" id={`campaign-detail-${campaign.id}`} hidden={!detailOpen} className={styles.historyDetailRow}>
-                      <td role="cell" colSpan={6}><div className={styles.campaignCard}>
-                        {historyPending?.id === campaign.id ? (
-                          <ConsoleConfirm
-                            summary={confirmLines(
-                              historyPending.kind === "cancel"
-                                ? cancelSummary(campaign)
-                                : retryAmbiguous ? "이전과 같은 요청을 다시 확인할까요?\n\n원래 요청이 처리되지 않았다면 발송이 시작될 수 있습니다. 이전 요청의 식별자와 대상을 그대로 사용합니다."
-                                  : retrySummary(campaign, historyPending.kind)
-                            )}
-                            confirmLabel={
-                              historyPending.kind === "cancel"
-                                ? campaign.status === "SCHEDULED" ? "예약 취소하기" : "발송 요청 취소하기"
-                                : historyPending.kind === "execute"
-                                  ? "실행하기"
-                                  : "재시도하기"
-                            }
-                            cancelLabel={historyPending.kind === "cancel" ? "유지" : undefined}
-                            busy={busyAction === `retry:${campaign.id}` || busyAction === `cancel:${campaign.id}`}
-                            onConfirm={() => {
-                              const pending = historyPending;
-                              setHistoryPending(null);
-                              if (pending.kind === "cancel") void executeCancel(campaign);
-                              else void executeRetry(campaign, pending.kind);
-                            }}
-                            onCancel={() => setHistoryPending(null)}
-                          />
-                        ) : null}
-                        <dl className={styles.campaignMeta}>
-                          <div><dt>채널</dt><dd>{channelLabel(campaign.channel)}</dd></div>
-                          {campaign.imageName ? <div><dt>첨부 이미지</dt><dd>{campaign.imageName}</dd></div> : null}
-                          <div><dt>대상</dt><dd>{campaign.recipientIds.length}명</dd></div>
-                          <div><dt>요청 시각</dt><dd>{formatDate(campaign.at)}</dd></div>
-                          {campaign.scheduled || campaign.status === "SCHEDULED" ? <div><dt>예약 시각</dt><dd>{formatSavedSchedule(campaign.scheduled)}</dd></div> : null}
-                          {campaign.scheduleAnchor ? <div><dt>예약 기준</dt><dd>{eventOffsetLabel(campaign.scheduleAnchor)} · 행사 날짜가 바뀌면 함께 이동</dd></div> : null}
-                          {campaign.scheduled ? <div><dt>예약 실행</dt><dd>{campaign.scheduleMode === "AUTO" && !campaign.simulate ? "자동 실행" : "수동 실행"}</dd></div> : null}
-                          <div><dt>시도</dt><dd>{campaign.attempts}회</dd></div>
-                        </dl>
-                        {campaign.scheduleFollow === "MOVED" ? <p className={styles.campaignHint} role="note">행사 날짜가 바뀌어 예약 시각을 함께 옮겼습니다. 위 예약 시각을 확인하세요.</p> : null}
-                        {campaign.scheduleFollow === "CANCELLED_PAST" && campaign.status === "CANCELLED" ? <p className={styles.campaignHint} role="note">행사 날짜가 바뀌어 새 예약 시각이 이미 지났기 때문에 발송하지 않고 취소했습니다. 필요하면 새로 예약하세요.</p> : null}
-                        {!campaign.simulate && ["SCHEDULED", "NEEDS_CONNECTION"].includes(campaign.status) && !campaign.recipientRoutingReviewed && !blocked ? <p className={styles.campaignHint} role="note">이전 발송 요청은 예약 당시의 참가 상태와 그룹을 확인할 수 없어 변경 여부를 자동으로 비교하지 않습니다. {campaign.status === "SCHEDULED" && campaign.scheduleMode === "AUTO" ? "자동 실행 시에도 이 비교 없이 발송될 수 있으므로 참가자 명단을 확인하세요." : "발송 실행 전에 참가자 명단을 직접 확인하세요."} <ProductLink variant="secondary" href={`/console/events/${encodeURIComponent(eventId)}/participants`}>참가자 명단 보기</ProductLink></p> : null}
-                        {campaign.genericTransport && campaign.genericSubmissionUnconfirmed && campaign.genericAttemptActive !== false ? <p className={styles.campaignHint} role="note">이전 발송 작업이 끝났는지 확인할 수 없어 수동 기록을 잠갔습니다. 공급사 내역과 서버 운영 상태를 확인하세요.</p> : null}
-                        {!campaign.genericTransport && campaign.providerKind !== "solapi" && campaign.deliveries.some(delivery => delivery.status === "SENT") ? <p className={styles.campaignHint} role="note">이전 기록의 발송 연결과 전달 근거를 확인할 수 없습니다. 공급사 내역을 확인하세요.</p> : null}
-                        {["SENDING", "ACCEPTED", "SENT", "PARTIAL", "FAILED"].includes(campaign.status) && campaign.deliveries.length ? (
-                          <p className={styles.campaignHint}>
-                            {!campaign.genericTransport && campaign.acceptedCount !== null ? `공급사 접수 ${campaign.acceptedCount}명 · ` : ""}
-                            {campaign.genericTransport ? `공급사 접수 ${campaign.deliveries.filter(delivery => delivery.status === "ACCEPTED").length}명 · 미접수 ${campaign.deliveries.filter(delivery => delivery.status === "FAILED").length}명 · 접수 미확인 ${campaign.deliveries.filter(delivery => delivery.status === "SENDING").length}명.` : `${campaign.providerKind === "solapi" ? "전달 확인" : "전달 근거 미확인"} ${campaign.deliveries.filter(delivery => delivery.status === "SENT").length}명 · 실패 ${campaign.deliveries.filter(delivery => delivery.status === "FAILED").length}명 · 확인 중 ${campaign.deliveries.filter(delivery => delivery.status !== "SENT" && delivery.status !== "FAILED").length}명.`}
-                            {campaign.genericTransport ? " 이 연결에서는 실제 단말 전달을 조회하지 않습니다." : ""}
-                            {campaign.submissionUnconfirmed
-                              ? campaign.genericTransport ? " 공급사 접수 여부는 직접 확인해야 합니다. 중복 발송하지 마세요." : " 공급사 응답을 확인하지 못했습니다. 발송 결과 확인은 접수 내역만 다시 조회합니다."
-                              : resultMatchUnconfirmed ? " 공급사 내역과 명단의 연락처를 확인하세요."
-                              : campaign.status === "SENDING" ? " 공급사 접수는 최종 전달과 다릅니다. 발송 결과 확인으로 다시 조회하세요." : null}
-                          </p>
-                        ) : null}
-                        {campaign.status === "NEEDS_CONNECTION" && !invalidSchedule ? (
-                          <p className={styles.campaignHint}>공급사 연결 전입니다. 재시도해도 연결되지 않으면 실제로 전송되지 않습니다.</p>
-                        ) : null}
-                        {campaign.status === "SENDING" && campaign.recipientChangeCount > 0 ? (
-                          <p className={styles.campaignHint}>수신자 변경으로 재제출을 중단했습니다. 이전 요청의 접수 여부는 발송 공급사에서 확인하세요.</p>
-                        ) : null}
-                        {(campaign.ticketLinkProblemCount > 0 || campaign.ticketLinkProblemUnknown) && ["SENDING", "FAILED"].includes(campaign.status) ? <p className={styles.campaignHint} role="note">
-                          {campaign.ticketLinkProblemUnknown ? "수신자와 티켓 상태를 확인할 수 없어" : `사용할 수 없는 티켓이 ${campaign.ticketLinkProblemCount}명 있어`}
-                          {campaign.status === "SENDING" ? " 추가 재제출을 중단했습니다. 이전 요청은 접수됐을 수 있으므로 발송 공급사에서 확인하세요." : " 발송하지 않았습니다. 티켓을 확인한 뒤 새 발송을 검토하세요."}{" "}
-                          <ProductLink variant="secondary" href={`/console/events/${encodeURIComponent(eventId)}/participants?ticket=review`}>티켓 확인이 필요한 참가자 보기</ProductLink>
-                        </p> : null}
-                        {campaign.alimtalkUnsupported ? <p className={styles.campaignHint} role="note">현재 발송 연결은 승인된 알림톡 템플릿을 지원하지 않아 발송하지 않았습니다. 알림톡을 지원하는 발송 연결을 확인하세요.</p> : null}
-                        {campaign.mmsUnsupported ? <p className={styles.campaignHint} role="note">현재 발송 연결은 사진 문자를 지원하지 않아 발송하지 않았습니다. 사진 문자 발송이 가능한 연결을 확인하세요.</p> : null}
-                        {campaign.personalizedTextTooLongCount > 0 ? <p className={styles.campaignHint} role="note">수신자 {campaign.personalizedTextTooLongCount}명의 개인화된 문자 내용이 발송 한도를 넘어 전송하지 않았습니다. 내용을 줄인 뒤 다시 검토하세요.</p> : null}
-                        {campaign.smsTextProblemCount > 0 || campaign.smsTextProblemUnknown ? <p className={styles.campaignHint} role="note">{campaign.smsTextProblemUnknown ? "수신자별 문자 내용을 확인할 수 없어 발송을 보류했습니다." : `수신자 ${campaign.smsTextProblemCount}명의 문자에 지원하지 않는 문자 또는 제어문자가 있어 발송을 보류했습니다.`} {reloadable ? "기존 발송의 내용과 대상을 불러와 수정한 뒤 새 요청으로 검토하세요." : "기존 내용을 확인하고, 접수 여부가 불확실하면 공급사에서 먼저 확인하세요."}</p> : null}
-                        {campaign.status === "SCHEDULED" && campaign.body ? <div className={styles.scheduledBody}>
-                          <h4>예약된 내용</h4>
-                          <p className={styles.finalBody}>{previewMessageParts(campaign.body, state.eventName, state.eventDate)}</p>
-                          <p className={styles.campaignHint}>받는 사람마다 이름 등이 바뀌는 부분은 강조해 예시로 보여 드립니다. 내용을 바꾸려면 예약을 취소한 뒤 새로 작성하세요.</p>
-                        </div> : null}
-                        {(charsetBlocked || campaign.submissionUnconfirmed || campaign.deliveryUnconfirmed || campaign.status === "CANCELLED") && campaign.body ? <details className={styles.deliveries}><summary>기존 내용 보기</summary><p className={styles.finalBody}>{campaign.body}</p>{!reloadable ? <p className={styles.campaignHint}>접수 여부를 확인할 수 없으면 공급사에서 먼저 확인하세요. 이 내용 보기는 발송하지 않습니다.</p> : null}</details> : null}
-                        {reloadable ? (
-                          <>
-                            {!campaign.genericTransport && !campaign.alimtalkUnsupported && !campaign.mmsUnsupported && !campaign.ticketLinkProblemCount && !campaign.ticketLinkProblemUnknown && !campaign.personalizedTextTooLongCount ? <p className={styles.campaignHint}>{campaign.recipientChangeCount > 0
-                              ? "내용·대상 불러오기를 선택하면 기존 본문과 최신 명단을 새 작성 화면에서 검토할 수 있습니다."
-                              : "발송이 실패했습니다. 행의 내용·대상 불러오기로 새 발송을 준비하세요. 바로 발송되지 않습니다."}</p> : null}
-                            {reloadPending?.id === campaign.id ? (
-                              <ConsoleConfirm
-                                summary={confirmLines(`〈${campaign.title}〉 내용을 작성 중인 화면에 불러올까요?\n\n작성 중인 발송 내용·선택이 교체됩니다. 예약 시각은 다시 지정해야 하며, 바로 발송되지 않습니다.`)}
-                                confirmLabel="불러오기"
-                                // Nonmodal confirm: stay disabled while any
-                                // action or upload runs so the overwrite
-                                // cannot race a competing submit. The
-                                // confirm handler re-validates before
-                                // replacing the draft.
-                                busy={busyAction !== null || uploadingImage}
-                                onConfirm={() => applyFailedReload(campaign)}
-                                onCancel={() => setReloadPending(null)}
-                              />
-                            ) : null}
-                          </>
-                        ) : null}
-                        {campaign.status === "SCHEDULED" && overdue && !blocked ? (
-                          <p className={styles.campaignHint}>
-                            {campaign.simulate
-                              ? "예약 시각이 지났습니다. 발송 실행을 눌러 모의 기록을 남기세요. 실행해도 수신자에게 전달되지 않습니다."
-                              : campaign.scheduleMode === "AUTO" ? "예약 시각이 지났습니다. 발송 상태와 자동 실행 설정을 확인하세요." : "예약 시각이 지났습니다. 발송 실행을 눌러 주세요."}
-                          </p>
-                        ) : null}
-                        {blocked ? <p className={styles.campaignHint} role="note">
-                          {recipientChanged
-                            ? "수신자의 이름·참가 상태·그룹·연락처가 달라졌거나 확인할 수 없습니다. 기존 요청을 취소한 뒤 내용·대상을 불러와 다시 검토하세요."
-                            : blocked.reason === "LUCKY_NUMBER_MISSING"
-                            ? `수신자 ${blocked.missing}명의 럭키번호가 배정되지 않았습니다. 번호를 배정한 뒤 다시 확인하세요.`
-                            : blocked.reason === "TICKET_UNAVAILABLE"
-                            ? `티켓을 사용할 수 없는 수신자가 ${blocked.missing}명입니다. 티켓을 확인한 뒤 다시 실행하세요.`
-                            : blocked.reason === "TICKET_RECIPIENTS_UNAVAILABLE" ? "수신자와 티켓 상태를 확인할 수 없습니다. 기존 요청을 취소하고 대상을 다시 선택하세요."
-                            : blocked.reason === "SMS_CHARSET_UNSUPPORTED" ? `수신자 ${blocked.missing}명의 문자에 지원하지 않는 문자 또는 제어문자가 있습니다. ${campaign.status === "SCHEDULED" ? "예약을 취소한 뒤 안전하게 확인된 경우에만 내용·대상을 불러올 수 있습니다." : "기존 발송 요청의 내용을 확인하고, 접수 여부가 불확실하면 공급사에서 먼저 확인하세요."}`
-                            : blocked.reason === "SMS_CHARSET_REVIEW_UNAVAILABLE" ? "수신자별 문자 내용을 확인할 수 없습니다. 기존 내용을 확인하고 운영 담당자와 대상을 다시 확인하세요. 접수 여부가 불확실하면 공급사에서 먼저 확인하세요."
-                            : blocked.reason === "AUDIT_UNAVAILABLE" ? "행사 활동 기록을 확인할 수 없어 예약 발송과 취소를 할 수 없습니다. 조직 관리자에게 문의하세요."
-                            : blocked.reason === "INVALID_SCHEDULE" ? "예약 시각을 확인할 수 없습니다. 예약을 취소하고 다시 등록하세요."
-                            : blocked.reason === "NO_PUBLIC_ORIGIN" ? "티켓 링크의 공개 주소가 설정되지 않았습니다. 운영 담당자에게 공개 주소 설정을 요청하세요."
-                            : "발송을 실행하기 전 확인이 필요합니다. 발송 상태를 확인하고 운영 담당자에게 문의하세요."}
-                          {blocked.reason === "TICKET_UNAVAILABLE" || blocked.reason === "TICKET_RECIPIENTS_UNAVAILABLE" ? <> <ProductLink variant="secondary" href={`/console/events/${encodeURIComponent(eventId)}/participants?ticket=review`}>티켓 확인이 필요한 참가자 보기</ProductLink></> : null}
-                        </p> : null}
-                        {recipientChanged && detailOpen ? <RecipientChangeReview key={`${eventId}:${campaign.id}`} eventId={eventId} campaignId={campaign.id} observedAt={state.messageSchedule?.observedAt ?? ""} onRefresh={() => void refresh(true)} /> : null}
-                        {["SCHEDULED", "NEEDS_CONNECTION"].includes(campaign.status) && invalidSchedule ? (
-                          <p className={styles.campaignHint} role="note">예약 날짜 또는 시간대를 확인할 수 없습니다. {campaign.status === "SCHEDULED" ? "예약" : "발송 요청"}을 취소한 뒤 시각을 확인하여 다시 등록하세요.</p>
-                        ) : null}
-                        {campaign.status === "SCHEDULED" && !due && !blocked && hasValidScheduledInstant(campaign.scheduled) ? (
-                          <p className={styles.campaignHint}>
-                            {campaign.simulate
-                              ? "예약 시각 이후 발송 실행을 눌러야 기록됩니다. 실행해도 수신자에게 전달되지 않습니다."
-                              : scheduleModeNotice(campaign.scheduleMode)}
-                          </p>
-                        ) : null}
-                        <details className={styles.deliveries}>
-                          <summary>수신자별 처리 상태 <span>{campaign.deliveries.length}명</span></summary>
-                          {campaign.deliveries.length ? (
-                            <ul>
-                              {campaign.deliveries.map((delivery, index) => (
-                                <li key={`${delivery.participantId}-${index}`}>
-                                  <span className={styles.deliveryName}>{delivery.name || "이름 미등록"}</span>
-                                  <StatusPill tone={statusTone(delivery.status)}>{delivery.manualProviderReview ? `운영자 기록 · ${delivery.manualProviderReview === "ACCEPTED" ? "공급사 접수" : "공급사 미접수"}` : delivery.status === "SENT" && campaign.providerKind !== "solapi" ? "전달 근거 미확인" : delivery.resultMatchUnconfirmed ? "결과 연결 미확인" : deliveryStatusLabel(delivery.status)}</StatusPill>
-                                  {campaign.status === "SCHEDULED" && hasValidScheduledInstant(campaign.scheduled)
-                                    ? <time dateTime={campaign.scheduled}>예약 {formatDate(campaign.scheduled)}</time>
-                                    : <time dateTime={delivery.at || undefined}>{formatDate(delivery.at)}</time>}
-                                  {campaign.genericTransport && campaign.genericSubmissionUnconfirmed && campaign.genericAttemptActive !== false && delivery.status === "SENDING" ? <LockedProviderReference name={delivery.name} phone={delivery.snapshotPhone} reference={delivery.reference} /> : null}
-                                  {campaign.genericTransport && campaign.genericAttemptActive === false && delivery.status === "SENDING" && !delivery.manualProviderReview && !messagesLocked && !(providerCheck?.payload.id === campaign.id && providerCheck.payload.participantId === delivery.participantId) ? <ProductButton id={`provider-check-trigger-${campaign.id}-${delivery.participantId}`} type="button" variant="secondary" disabled={Boolean(providerCheck) || otherHistoryReceipt || busyAction !== null} onClick={() => {
-                                    setProviderCheck({ eventId, id: commandId(), name: delivery.name, uncertain: false, payload: { id: campaign.id, participantId: delivery.participantId, outcome: "ACCEPTED", expectedSubmissionId: campaign.submissionId } });
-                                    setProviderCheckChoice(""); setProviderCheckError(null); setProviderCheckConfirm(false);
-                                    window.requestAnimationFrame(() => document.getElementById("provider-check-heading")?.focus());
-                                  }}>{`${delivery.name} 공급사 확인 기록`}</ProductButton> : null}
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <ConsoleEmptyState kind="filtered" title="표시할 수신 처리 내역이 없습니다." />
-                          )}
-                        </details>
-                        {providerCheck?.payload.id === campaign.id ? <section aria-label="공급사 확인 결과 기록" className={styles.providerCheck}>
-                          <h4 id="provider-check-heading" tabIndex={-1}>공급사 확인 결과 기록</h4>
-                          <p><strong>{providerCheck.name}</strong> · 공급사 참조 ID <code>{`${providerCheck.payload.id}:${providerCheck.payload.participantId}`}</code></p>
-                          <p>공급사에서 최종 접수 또는 미접수를 직접 확인한 결과만 기록하세요. 목록에 보이지 않는 것만으로 미접수를 확정할 수 없습니다. 실제 단말 전달을 확인하는 기능은 아닙니다.</p>
-                          <ConsoleChoiceGroup id="provider-check-outcome" label="공급사에서 확인한 결과" value={providerCheckChoice} disabled={Boolean(providerCheck.uncertain) || busyAction !== null} options={[
-                            { value: "ACCEPTED", label: "공급사 접수 확인" }, { value: "NOT_ACCEPTED", label: "공급사 미접수 확인" },
-                          ]} onChange={(value) => setProviderCheckChoice(value === "ACCEPTED" || value === "NOT_ACCEPTED" ? value : "")} />
-                          {providerCheckError ? <p role="alert">{providerCheckError}</p> : null}
-                          {providerCheck.uncertain ? <ProductButton type="button" variant="secondary" disabled={busyAction !== null} onClick={() => void submitProviderCheck(providerCheck)}>같은 요청 다시 확인</ProductButton> : <>
-                            <ProductButton type="button" variant="secondary" disabled={!providerCheckChoice || busyAction !== null} onClick={() => setProviderCheckConfirm(true)}>기록 내용 확인</ProductButton>{" "}
-                            <ProductButton type="button" variant="ghost" disabled={busyAction !== null} onClick={() => {
-                              const triggerId = `provider-check-trigger-${providerCheck.payload.id}-${providerCheck.payload.participantId}`;
-                              setProviderCheck(null); setProviderCheckConfirm(false);
-                              window.requestAnimationFrame(() => document.getElementById(triggerId)?.focus());
-                            }}>나중에 확인</ProductButton>
-                            {providerCheckConfirm && providerCheckChoice ? <ConsoleConfirm summary={confirmLines(`${providerCheck.name}님의 공급사 ${providerCheckChoice === "ACCEPTED" ? "접수" : "미접수"}를 직접 확인했나요?\n\n이 결과는 운영자 확인 기록이며 실제 단말 전달을 뜻하지 않습니다. 이 동작은 메시지를 다시 보내지 않습니다.`)} confirmLabel="확인 결과 기록" busy={busyAction !== null} onCancel={() => setProviderCheckConfirm(false)} onConfirm={() => {
-                              const attempt = { ...providerCheck, payload: { ...providerCheck.payload, outcome: providerCheckChoice } };
-                              setProviderCheck(attempt); void submitProviderCheck(attempt);
-                            }} /> : null}
-                          </>}
-                        </section> : null}
-                      </div></td>
+                          <td role="cell" className={styles.historySource} data-history-source><span className={styles.mobileCellLabel}>방식 </span>{sourceLabel}</td>
                     </tr>
                     </Fragment>
-                  );
-                })}
+                  );                })}
                 </tbody>
               </table>
               </div>
@@ -2865,16 +2685,60 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
               </>
             ) : (
               <ConsoleEmptyState
-                kind={historyQuery || historyStatus !== "ALL" || attentionOnly ? "filtered" : "empty"}
-                title={historyQuery || (view === "history" && historyStatus !== "ALL") ? "조건에 맞는 발송이 없습니다." : view === "scheduled" ? "예약된 발송이 없습니다." : attentionOnly ? "확인이 필요한 발송이 없습니다." : "아직 발송 기록이 없습니다."}
-                description={historyQuery || (view === "history" && historyStatus !== "ALL") ? undefined : view === "scheduled" ? "메시지 작성에서 날짜·시각을 정하면 예약 발송으로 등록됩니다." : attentionOnly ? "전체 발송 내역에서 최근 상태를 확인할 수 있습니다." : "메시지 작성에서 첫 안내를 준비하세요."}
+                kind={historyQuery || historyChannel !== "ALL" || historyBucket !== "all" || attentionOnly ? "filtered" : "empty"}
+                title={historyQuery || historyChannel !== "ALL" || historyBucket !== "all" ? "해당하는 메시지가 없습니다." : attentionOnly ? "확인이 필요한 발송이 없습니다." : "아직 발송 기록이 없습니다."}
+                description={historyQuery || historyChannel !== "ALL" || historyBucket !== "all" ? undefined : attentionOnly ? "전체 목록에서 최근 상태를 확인할 수 있습니다." : "메시지 작성에서 첫 안내를 준비하세요."}
               />
             )}
-            {historyQuery || (view === "history" && historyStatus !== "ALL") ? <ProductButton type="button" variant="ghost" onClick={() => { setHistoryQuery(""); setHistoryStatus("ALL"); setHistoryLimit(10); }}>기록 검색·필터 초기화</ProductButton> : null}
+            {historyQuery || historyChannel !== "ALL" || historyBucket !== "all" ? <ProductButton id="message-history-reset" type="button" variant="ghost" onClick={() => { setHistoryQuery(""); setHistoryBucket("all"); setHistoryChannel("ALL"); setHistoryLimit(10); }}>필터 초기화</ProductButton> : null}
             </details>
-            <p className={`${styles.help} ${styles.historyFootnote}`}>발송 기록에는 참가자 티켓 링크가 표시되지 않습니다.</p>
+            <p className={`${styles.help} ${styles.historyFootnote}`}>정렬: 발송 예정은 가까운 시각 순, 나머지는 최근 순. 발송 기록에는 참가자 티켓 링크가 표시되지 않습니다.</p>
             </>)}
-            </>) : null}
+            {detailCampaignId && state.kind === "ready" ? <CampaignDetailDrawer
+              campaign={state.campaigns.find((item) => item.id === detailCampaignId)}
+              eventId={eventId}
+              eventName={state.eventName}
+              nowMs={nowMs}
+              observedAt={state.messageSchedule?.observedAt ?? ""}
+              blockedById={blockedById}
+              messagesLocked={messagesLocked}
+              messagesLockReason={messagesLockReason}
+              busyAction={busyAction}
+              otherHistoryReceipt={otherHistoryReceipt}
+              ambiguousRetryIds={ambiguousRetryIds}
+              ambiguousSyncIds={ambiguousSyncIds}
+              ambiguousCancelIds={ambiguousCancelIds}
+              providerCheck={providerCheck}
+              providerCheckChoice={providerCheckChoice}
+              providerCheckConfirm={providerCheckConfirm}
+              providerCheckError={providerCheckError}
+              onClose={() => { setHistoryPending(null); setDetailCampaignId(null); }}
+              onConfirmHistory={(id, kind) => {
+                const target = state.kind === "ready" ? state.campaigns.find((item) => item.id === id) ?? null : null;
+                setReloadPending(null);
+                setHistoryPending(null);
+                if (!target) { setCampaignError("발송 기록이 바뀌었습니다. 상태를 새로고침한 뒤 다시 시도하세요."); return; }
+                if (kind === "cancel") void executeCancel(target);
+                else void executeRetry(target, kind);
+              }}
+              onSync={(campaign) => void syncCampaign(campaign)}
+              onReload={(campaign) => requestFailedReload(campaign)}
+              onRefresh={() => void refresh(true)}
+              onOpenProviderCheck={(campaign, participantId, name) => {
+                setProviderCheck({ eventId, id: commandId(), name, uncertain: false, payload: { id: campaign.id, participantId, outcome: "ACCEPTED", expectedSubmissionId: campaign.submissionId } });
+                setProviderCheckChoice(""); setProviderCheckError(null); setProviderCheckConfirm(false);
+                window.requestAnimationFrame(() => document.getElementById("provider-check-heading")?.focus());
+              }}
+              onChooseProviderCheck={(choice) => setProviderCheckChoice(choice)}
+              onConfirmProviderCheck={() => setProviderCheckConfirm(true)}
+              onDeferProviderCheck={() => {
+                if (!providerCheck) { setProviderCheckConfirm(false); return; }
+                const triggerId = `provider-check-trigger-${providerCheck.payload.id}-${providerCheck.payload.participantId}`;
+                setProviderCheck(null); setProviderCheckChoice(""); setProviderCheckError(null); setProviderCheckConfirm(false);
+                window.requestAnimationFrame(() => document.getElementById(triggerId)?.focus());
+              }}
+              onRetryProviderCheck={(attempt) => void submitProviderCheck(attempt)}
+            /> : null}
           </ConsoleSection>
   );
 
@@ -3813,7 +3677,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                 scheduledReminders={scheduledManualReminders}
                 onSaved={() => void refresh(true)}
               />
-            )} history={renderHistory("history")} scheduled={renderHistory("scheduled")} />
+            )} history={renderHistory()} />
         </>
       )}
     </ConsolePage>

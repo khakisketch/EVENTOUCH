@@ -50,8 +50,7 @@ export const MESSAGE_WORK_TABS: WorkTabsSpec = {
   ariaLabel: "메시지 화면",
   navLabel: "메시지 업무",
   tabs: [
-    { id: "history-heading", label: "발송 내역" },
-    { id: "scheduled-heading", label: "예약 발송" },
+    { id: "history-heading", label: "발송 관리" },
     { id: "auto-notify-heading", label: "자동 안내" },
     { id: "templates-heading", label: "템플릿", attentionLabel: "템플릿 · 확인 필요" },
   ],

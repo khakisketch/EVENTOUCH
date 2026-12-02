@@ -754,6 +754,15 @@
 .historyDetails > summary { font-size: var(--small); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 /* The destructive action stays well away from 상세 so a tap on one cannot land on the other. */
 .campaignActions [data-product-variant="destructive"] { margin-inline: var(--s3); }
+.detailBody { display: grid; gap: var(--s3); min-width: 0; }
+.detailBody .campaignMeta { margin: 0; }
+.detailStatusRow { display: flex; flex-wrap: wrap; gap: var(--s1); margin: 0; }
+.detailTitle { margin: 0; font-family: var(--body-font); font-size: var(--h3); overflow-wrap: anywhere; word-break: keep-all; }
+.detailMeta { margin: var(--s2) 0 0; color: var(--muted); font-size: var(--label); }
+.detailMetaValue { margin: var(--s1) 0 0; }
+.detailHeading { margin: var(--s3) 0 0; font-size: var(--small); }
+.detailActions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.detailActions [data-product-variant="destructive"] { margin-inline: var(--s3); }
 .scheduledBody { display: grid; gap: var(--s2); }
 .scheduledBody h4 { margin: 0; font-size: var(--small); }
 .scheduledBody .finalBody { margin: 0; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-medium); background: var(--paper); }
@@ -768,10 +777,17 @@
 .historyTable th:nth-child(3) { width: 9%; }
 .historyTable th:nth-child(4) { width: 17%; }
 .historyTable th:nth-child(5) { width: 18%; }
+.historyTable th:nth-child(6) { width: 22%; }
 .historyIdentity { min-width: 0; }
 .historyIdentity h3 { margin: 0; font-family: var(--body-font); font-size: var(--body-work); font-weight: var(--fw-strong); overflow-wrap: anywhere; }
+.historyTitleButton { display: block; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.historyTitleButton h3 { text-decoration: underline; text-underline-offset: 3px; }
+.historyTitleButton:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.historyExcerpt { display: block; margin-top: var(--s1); color: var(--muted); font-size: var(--label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.historySource { font-size: var(--label); font-variant-numeric: tabular-nums; word-break: keep-all; }
+.historySortNote { margin: var(--s2) 0 0; color: var(--muted); font-size: var(--label); }
 .historyIdentity small, .historyTime small { display: block; margin-top: var(--s1); color: var(--muted); font-size: var(--label); }
-.historyCount, .historyChannel { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.historyCount, .historyChannel, .historySource { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .historyTime { font-size: var(--label); font-variant-numeric: tabular-nums; word-break: keep-all; }
 .historyTime small { word-break: keep-all; }
 .historyStatus { max-width: 180px; word-break: keep-all; }
@@ -806,10 +822,9 @@
   .historyIdentity { grid-column: 1 / -1; grid-row: 1; }
   .historyChannel { grid-column: 1; grid-row: 3; font-size: var(--label); white-space: normal; }
   .historyCount { grid-column: 2; grid-row: 3; font-size: var(--label); }
-  .historyTime { grid-column: 1 / -1; grid-row: 4; color: var(--muted); display: grid; gap: var(--s1); }
+  .historyTime { grid-column: 1 / -1; grid-row: 4; color: var(--muted); }
   .historyStatus { grid-column: 1 / -1; grid-row: 2; text-align: left !important; max-width: none; display: flex; flex-wrap: wrap; gap: var(--s1); }
-  .historyActionCell { grid-column: 1 / -1; grid-row: 5; max-width: none; }
-  .historyActionCell .campaignActions { justify-content: flex-end; }
+  .historySource { grid-column: 1 / -1; grid-row: 5; font-size: var(--label); }
   .historyTable .historyDetailRow:not([hidden]) { display: block; }
   .historyDetailRow .campaignCard { padding: var(--s3); }
   .mobileCellLabel { display: inline; color: var(--muted); }
