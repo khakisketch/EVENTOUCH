@@ -298,7 +298,9 @@ async function main() {
     check('DRAFT 신청 양식 names the remaining stage step before publishing', true);
     await login.getByRole('button', { name: '양식 게시', exact: true }).click();
     await login.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '양식 게시', exact: true }).click();
-    await login.getByText('양식을 게시했습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
+    // The success sentence follows the stage: in 기획 it names the remaining step instead of claiming an opening.
+    await login.getByText('양식을 게시했습니다. 진행 단계에서 운영 준비 단계로 전환하면 접수가 열립니다.').first().waitFor({ timeout: 15000 });
+    check('DRAFT publish success names the remaining stage step', true);
     check('consent notice published through the 신청 양식 UI', (await snapshot()).consentText === '완주 여정 동의 안내 초안');
     await login.goto(registrationUrl);
     await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
