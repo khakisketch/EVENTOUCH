@@ -26,7 +26,10 @@ import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-context";
 import styles from "./programs.module.css";
-import { AttendeeScreenReview, AttendeeScreenStatus } from "../AttendeeScreenHub";
+import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus } from "../AttendeeScreenHub";
+import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
+import { ConsoleWorkTabs } from "../../../console-ui/ConsoleViewSwitch";
+import usePhoneViewport from "../../../console-ui/use-phone-viewport";
 import ProgramTypeIcon from "./ProgramIcons";
 import ReviewDrawer, { questionNeedsReview, type ReviewTab } from "./ReviewDrawer";
 import CountTabs from "../../../console-ui/CountTabs";
@@ -153,6 +156,10 @@ const MODULE_TYPES = PARTICIPATION_TYPES;
 // Long-list paging: reveal the first page only, then grow incrementally.
 // Plain slicing only; creation/edit/status affordances stay above the
 // fold and the existing empty states are untouched.
+// The two tabs of 참여 프로그램 (sr-only headings inside each panel give the tab strip its panel, see ConsoleSectionNav).
+const ALL_TAB_ID = "programs-all-heading";
+const REVIEW_TAB_ID = "programs-review-heading";
+
 const MODULE_PAGE_SIZE = 12;
 // Nested moderation lists stay bounded the same way: first page only,
 // then grow on demand. Drafts are keyed by id so paging/filtering never
@@ -516,6 +523,16 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const [drawerTab, setDrawerTab] = useState<ReviewTab>("all");
   const drawerOpenRef = useRef(false);
   drawerOpenRef.current = drawerOpen;
+  const phone = usePhoneViewport();
+  // Reopened 2026-12-02 (V3.3 V36): the review drawer is the 「응답·검토」 tab. `drawerOpen` now means that tab is the shown one.
+  // Both tab panels stay mounted (switching never drops a draft or a pending request); the tab strip owns which one shows.
+  // The second dispatch covers a first call made before the panels have registered with the tab strip.
+  function showReviewTab(open: boolean, focus = false) {
+    setDrawerOpen(open);
+    const id = open ? REVIEW_TAB_ID : ALL_TAB_ID;
+    requestConsoleTask(id, focus);
+    window.requestAnimationFrame(() => requestConsoleTask(id, focus));
+  }
 
   // 보관된 행사는 서버가 모든 쓰기를 거부하므로(409) 쓰기 affordance를
   // 잠그고 읽기·내보내기만 둡니다. programs 스코프가 없는 멤버십([] 등)은
@@ -543,7 +560,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     setProgramQuery("");
     setProgramStatusFilter("");
     setDrawerTab(target === "photo" ? "photo" : target === "post" ? "post" : "question");
-    setDrawerOpen(true);
+    showReviewTab(true);
     const targetModuleIds = new Set(state.questions.filter((question) =>
       target === "qa-unanswered" ? !question.answer.trim() : target === "qa-edits" ? Boolean(question.pendingEdit) : !question.approved
     ).map((question) => question.moduleId));
@@ -569,12 +586,12 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   // Recovery banners (unknown outcomes, conflicts) live on the page, behind
   // the drawer's scrim: close the drawer so they are visible and actionable.
   const recoveryActive = Boolean(questionConflict || questionManageRetry || questionEditRetry || questionRejectRetry || pendingOperation || moduleSaveRetry);
-  useEffect(() => { if (recoveryActive) setDrawerOpen(false); }, [recoveryActive]);
+  useEffect(() => { if (recoveryActive) showReviewTab(false); }, [recoveryActive]);
 
   // 수정안 확인: the drawer hands a pending question edit to the content's own
   // list, where approve/reject and the conflict recovery already live.
   function openQuestionEdit(question: Question) {
-    setDrawerOpen(false);
+    showReviewTab(false);
     setQaFilter("edits");
     setModuleLimit(Number.MAX_SAFE_INTEGER);
     setReviewFocusRequest({ kind: "question", moduleId: question.moduleId || null });
@@ -1758,16 +1775,27 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     }
   }
 
+  // Reopened 2026-12-02 (V3.3 V36): 「전체 프로그램 | 응답·검토」 are the shared underline tabs in the page header. They are drawn
+  // while the screen loads or fails too (final place, V12/V38); only a screen the account cannot manage has none.
+  const workTabs = state.kind === "ready" && !state.canManage ? undefined : (
+    <ConsoleWorkTabs ariaLabel="참여 프로그램 화면">
+      <ConsoleSectionNav mode="tabs" variant="switch" label="참여 프로그램 업무" initialId={ALL_TAB_ID} items={[
+        { id: ALL_TAB_ID, label: "전체 프로그램" },
+        { id: REVIEW_TAB_ID, label: "응답·검토" },
+      ]} onActivate={(id) => setDrawerOpen(id === REVIEW_TAB_ID)} />
+    </ConsoleWorkTabs>
+  );
+
   if (state.kind === "loading" || (state.kind === "ready" && loadedProgramEventRef.current !== eventId)) {
     return (
-      <ConsolePage pageId="programs" eventId={eventId}>
+      <ConsolePage pageId="programs" eventId={eventId} titleSwitch={workTabs}>
         <ConsoleStatePanel kind="loading" shape="list" message="참여 프로그램 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="programs" eventId={eventId}>
+      <ConsolePage pageId="programs" eventId={eventId} titleSwitch={workTabs}>
         {/* ConsoleStatePanel renders "다시 불러오기" and dispatches eventouch:shell-reload before retrying. */}
         <ConsoleStatePanel
           kind="failed"
@@ -1835,7 +1863,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     clearProgramFilters();
     setQaFilter("all");
     setModuleLimit(Number.MAX_SAFE_INTEGER);
-    setDrawerOpen(false);
+    showReviewTab(false);
     window.requestAnimationFrame(() => {
       const heading = document.getElementById(`question-conflict-${id}`);
       revealDetailsFor(heading);
@@ -1884,14 +1912,17 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       eventId={eventId}
       eventName={state.eventName}
       titleAddon={<AttendeeScreenStatus />}
+      titleSwitch={workTabs}
       headerActions={
         <div className={`${styles.headerActions} console-header-group`}>
           {state.canManage ? <ConsoleRefreshButton label="새로고침" disabled={busy !== null} onRefresh={() => load(true)} /> : null}
-          {handoffReturn ? <ProductLink variant="ghost" href={handoffReturn.href}>{handoffReturn.label}</ProductLink> : null}
+          {/* Phones: the header's buttons are one line (V3.3), so the optional way back moves into the one 더 보기 menu. */}
+          {handoffReturn && !phone ? <ProductLink variant="ghost" href={handoffReturn.href}>{handoffReturn.label}</ProductLink> : null}
+          {handoffReturn && phone ? <AttendeeScreenMenu label="더 보기" items={[{ key: "return", label: handoffReturn.label, onSelect: () => router.push(handoffReturn.href) }]} /> : null}
           {state.canManage ? <AttendeeScreenReview /> : null}
           {state.canManage ? (
             <ProductButton type="button" variant="primary" aria-haspopup="dialog" onClick={() => setTemplateOpen(true)} disabled={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt}>
-              이벤트 만들기
+              프로그램 만들기
             </ProductButton>
           ) : null}
         </div>
@@ -1953,14 +1984,6 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                 onClick={() => void rejectQuestionEdit(questionRejectRetry, true)}>원래 반려 재확인</ProductButton>
             </div>
           ) : null}
-          <div className={reviewTotal ? styles.reviewLine : styles.reviewLineQuiet} id="moderation-status" tabIndex={-1} role="status">
-            {reviewTotal ? (
-              <button type="button" className={styles.reviewToggle} aria-haspopup="dialog" aria-expanded={drawerOpen} onClick={() => { setDrawerTab("all"); setDrawerOpen(true); }}>
-                <span>검토할 것 {reviewTotal}<small>{[reviewQuestions ? `질문 ${reviewQuestions}` : "", reviewPhotos ? `사진 ${reviewPhotos}` : "", reviewPosts ? `글 ${reviewPosts}` : ""].filter(Boolean).join(" · ")}</small></span>
-                <span aria-hidden="true">열기 ›</span>
-              </button>
-            ) : <span>참가자가 올린 질문·사진·글 중 검토할 항목이 없습니다.</span>}
-          </div>
         </>
       ) : undefined}
       feedback={
@@ -2012,6 +2035,18 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
           void load(true).finally(() => { if (activeProgramEventRef.current === attempt.eventId) setRefreshingOperation(false); });
         }} onCancel={() => setAbandonOperation(false)} /> : null}
       </section> : null}
+      <div className={styles.tabPanel} data-programs-panel="all" data-workspace-section={ALL_TAB_ID}>
+      <h2 id={ALL_TAB_ID} className="sr-only">전체 프로그램</h2>
+      {state.canManage ? (
+        <div className={reviewTotal ? styles.reviewLine : styles.reviewLineQuiet} id="moderation-status" tabIndex={-1} role="status">
+          {reviewTotal ? (
+            <button type="button" className={styles.reviewToggle} onClick={() => { setDrawerTab("all"); showReviewTab(true, true); }}>
+              <span>검토할 것 {reviewTotal}<small>{[reviewQuestions ? `질문 ${reviewQuestions}` : "", reviewPhotos ? `사진 ${reviewPhotos}` : "", reviewPosts ? `글 ${reviewPosts}` : ""].filter(Boolean).join(" · ")}</small></span>
+              <span aria-hidden="true">응답·검토 ›</span>
+            </button>
+          ) : <span>참가자가 올린 질문·사진·글 중 검토할 항목이 없습니다.</span>}
+        </div>
+      ) : null}
       {state.canManage ? (
         totalEvents ? (
           <section className={styles.listSection} aria-label="참여 프로그램 목록">
@@ -2187,8 +2222,10 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
           </section>
         )
       ) : null}
+      </div>
 
-      {drawerOpen && state.canManage ? (
+      {state.canManage ? (
+        <div className={styles.tabPanel} data-programs-panel="review" data-workspace-section={REVIEW_TAB_ID}>
         <ReviewDrawer
           eventId={eventId}
           modules={state.modules}
@@ -2213,8 +2250,8 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
           onRequestPost={(post, status) => requestPostModeration(post, status)}
           onConfirmPost={(post, status) => void moderatePost(post, status)}
           onCancelPost={() => setPostPending(null)}
-          onClose={() => setDrawerOpen(false)}
         />
+        </div>
       ) : null}
 
       {templateOpen && state.kind === "ready" && state.canManage ? (

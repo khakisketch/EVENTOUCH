@@ -10,6 +10,7 @@ const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = requ
 const path = require('node:path');
 const axeSource = require('axe-core').source;
 const { startAuditFixture } = require('./audit-fixture.cjs');
+const { openSettingsFeatures } = require('./ui-journey-helpers.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const BEFORE = process.argv.includes('--before');
 const ROOT = process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`round-preparation-${runStamp()}`);
@@ -226,6 +227,7 @@ async function main() {
         check(`${width} dirty basics names itself on the card`, await page.locator('#panel-settings-basics [class*="unsavedTag"]').count() === 1);
         await closeBasics();
         check(`${width} Escape closes the drawer onto its trigger`, await page.getByRole('button', { name: '수정', exact: true }).evaluate(e => e === document.activeElement));
+        await openSettingsFeatures(page);
         await page.locator('label[for="feature-quiz"]').click();
         await page.getByRole('button', { name: '사용 기능 저장', exact: true }).click();
         await page.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();

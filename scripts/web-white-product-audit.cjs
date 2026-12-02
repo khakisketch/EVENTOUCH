@@ -43,7 +43,7 @@ const CONSOLE = [
   ['messages', '/console/events/:id/messages', '#history-heading'],
   ['operations', '/console/events/:id/operations?setup=1', '#ops-board, #ops-desks'],
   ['live', '/console/events/:id/live', '[data-console-page="live"]'],
-  ['programs', '/console/events/:id/programs', 'button:has-text("이벤트 만들기")'],
+  ['programs', '/console/events/:id/programs', 'button:has-text("프로그램 만들기")'],
   ['draws', '/console/events/:id/draws', 'section[aria-label="무대"]'],
   ['photos', '/console/events/:id/photos', '#evidence-photo-sections'],
   ['content', '/console/events/:id/content', '#content-panel'],

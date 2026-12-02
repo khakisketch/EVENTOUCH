@@ -93,7 +93,11 @@ test("settings is one workbench page; only the folded 행사 단계 line disclos
   // features panels, basics in a drawer). Reopened 2026-12-01: the stage block is one
   // folded line (`details[data-settings-collapse="stage"]`, the hook EventCloseReturn opens)
   // after the features panel; the attendee-page disclosure is gone.
-  assert.doesNotMatch(source, /<ConsoleSectionNav/u);
+  // Reopened 2026-12-02 (V3.3 V35): 행사 설정 is three underline tabs 「기본 정보 | 운영 기능 | 진행 단계」 in the page header (the shared
+  // ConsoleSectionNav tabs frame); the old #settings-* anchors and closeStep still land on their section by opening its tab.
+  assert.match(source, /<ConsoleSectionNav mode="tabs" variant="switch"/u);
+  for (const label of ['label: "기본 정보"', 'label: "운영 기능"', 'label: "진행 단계"']) assert.ok(source.includes(label), `settings tab ${label}`);
+  assert.match(source, /titleSwitch=\{settingsTabs\}/u, 'the tabs are drawn while loading and failed too');
   assert.doesNotMatch(source, /SettingsToc/u);
   assert.equal((source.match(/data-settings-collapse="stage"/gu) || []).length, 1);
   assert.doesNotMatch(source, /role="tablist"/u);

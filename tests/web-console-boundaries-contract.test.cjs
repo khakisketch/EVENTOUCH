@@ -135,7 +135,7 @@ test('boundaries helper pins stable workspace markers, not styling', () => {
     '#program-title',
     '#program-options',
     'module-title-',
-    '이벤트 만들기',
+    '프로그램 만들기',
     '더 보기',
     '이전 발송 더 보기',
   ]) {

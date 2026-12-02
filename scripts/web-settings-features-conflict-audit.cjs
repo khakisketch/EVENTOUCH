@@ -8,7 +8,7 @@ const axeSource = require('axe-core').source;
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
-const { openSettingsBasics, closeSettingsBasics } = require('./ui-journey-helpers.cjs');
+const { openSettingsBasics, closeSettingsBasics, openSettingsFeatures } = require('./ui-journey-helpers.cjs');
 
 (async () => {
   const output = prepareCaptureDir(process.env.EVENTOUCH_CAPTURE_ROOT);
@@ -76,6 +76,7 @@ const { openSettingsBasics, closeSettingsBasics } = require('./ui-journey-helper
     await openSettingsBasics(page);
     await page.getByRole('button', { name: '기본 정보 저장' }).click();
     await page.getByText('기본 정보를 저장했습니다.', { exact: false }).first().waitFor();
+    await openSettingsFeatures(page);
     assert.equal(await page.getByLabel('퀴즈', { exact: true }).isChecked(), true);
     assert.equal(await page.getByLabel('경품', { exact: true }).isChecked(), false);
     const [conflict] = await Promise.all([
@@ -99,6 +100,7 @@ const { openSettingsBasics, closeSettingsBasics } = require('./ui-journey-helper
     readFault = 'delay';
     await page.getByRole('button', { name: '최신 설정 확인', exact: true }).click();
     await page.getByRole('button', { name: '최신 설정 확인 중…' }).waitFor();
+    await openSettingsFeatures(page);
     assert.equal(await page.getByLabel('퀴즈', { exact: true }).isChecked(), true);
     releaseRead();
     const table = page.getByRole('table', { name: '최신 설정과 내가 선택한 사용 기능 비교' });
@@ -124,6 +126,7 @@ const { openSettingsBasics, closeSettingsBasics } = require('./ui-journey-helper
     assert.equal(writes.length, writesBeforeChoice);
     assert.ok((await current()).includes('reward'));
     await page.getByLabel('경품', { exact: true }).check();
+    await openSettingsFeatures(page);
     await page.getByRole('button', { name: '사용 기능 저장' }).click();
     await page.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
     assert.ok((await current()).includes('payment') && (await current()).includes('reward') && (await current()).includes('quiz'));
@@ -134,11 +137,13 @@ const { openSettingsBasics, closeSettingsBasics } = require('./ui-journey-helper
     await fresh.getByLabel('퀴즈', { exact: true }).uncheck();
     const existing = await current();
     assert.equal((await command('event.features', { features: existing.filter((value) => value !== 'payment') })).status, 200);
+    await openSettingsFeatures(fresh);
     await fresh.getByRole('button', { name: '사용 기능 저장' }).click();
     await fresh.getByRole('heading', { name: '다른 작업에서 사용 기능이 변경됐습니다' }).waitFor();
     await fresh.getByRole('button', { name: '최신 설정 확인', exact: true }).click();
     await fresh.getByRole('table', { name: '최신 설정과 내가 선택한 사용 기능 비교' }).waitFor();
     await fresh.getByRole('button', { name: '내 선택으로 계속' }).click();
+    await openSettingsFeatures(fresh);
     await fresh.getByRole('button', { name: '사용 기능 저장' }).click();
     await fresh.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
     assert.equal((await current()).includes('payment'), false);
@@ -148,6 +153,7 @@ const { openSettingsBasics, closeSettingsBasics } = require('./ui-journey-helper
     await page.reload();
     await page.getByLabel('Q&A', { exact: true }).check();
     commandFault = 'abort';
+    await openSettingsFeatures(page);
     await page.getByRole('button', { name: '사용 기능 저장' }).click();
     const recovery = page.getByRole('region', { name: '행사 설정 처리 확인 필요' });
     await recovery.waitFor();
@@ -167,6 +173,7 @@ const { openSettingsBasics, closeSettingsBasics } = require('./ui-journey-helper
     await page.getByRole('table', { name: '최신 설정과 내가 선택한 사용 기능 비교' }).waitFor();
     await page.getByRole('button', { name: '내 선택으로 계속' }).click();
     commandFault = 'commit-loss';
+    await openSettingsFeatures(page);
     await page.getByRole('button', { name: '사용 기능 저장' }).click();
     await recovery.waitFor();
     const committed = await current();

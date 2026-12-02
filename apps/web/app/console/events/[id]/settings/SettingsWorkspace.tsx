@@ -15,6 +15,8 @@ import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsolePage from "../../../console-ui/ConsolePage";
+import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
+import { ConsoleWorkTabs } from "../../../console-ui/ConsoleViewSwitch";
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
@@ -211,11 +213,23 @@ const SETTINGS_SECTION_LABEL: Record<SettingsSectionId, string> = {
   features: "사용 기능",
 };
 
-// 한 장의 작업 판. 탭은 없애고 세 구역(기본 정보·사용 기능·진행
-// 단계)이 세로로 이어진다(참가 접수는 참가자 › 신청 및 접수로 옮겼다). 기본 정보만 드로어에서 고친다. 앵커
-// id(settings-*)는 기존 딥링크와 closeStep 복귀 흐름이 그대로 쓰므로 바꾸지
-// 않는다: #settings-basics는 드로어를 열고, 나머지는 해당 구역으로 스크롤한다.
+// 세 탭의 작업 판(2026-12-02 V3.3 V35 「기본 정보 | 운영 기능 | 진행 단계」, 참가 접수는 참가자 › 신청 및 접수로 옮겼다). 기본 정보만
+// 드로어에서 고친다. 앵커 id(settings-*)는 기존 딥링크와 closeStep 복귀 흐름이 그대로 쓰므로 바꾸지 않는다:
+// #settings-basics는 기본 정보 탭을 열고 드로어를 열며, 나머지는 해당 탭을 열고 구역으로 스크롤한다.
 type SettingsAnchorId = "basics" | "features" | "stage";
+
+// 탭 줄이 패널을 찾는 id: 각 패널 안의 sr-only 제목(ConsoleSectionNav 참고). 구역 제목 id는 그대로 둔다.
+const SETTINGS_TAB_IDS: Record<SettingsAnchorId, string> = {
+  basics: "settings-tab-basics",
+  features: "settings-tab-features",
+  stage: "settings-tab-stage",
+};
+
+// 탭 줄이 아직 패널을 등록하기 전의 첫 호출도 받도록 한 프레임 뒤에 한 번 더 보낸다(같은 탭을 다시 여는 것은 무해하다).
+function openSettingsTab(section: SettingsAnchorId) {
+  requestConsoleTask(SETTINGS_TAB_IDS[section]);
+  window.requestAnimationFrame(() => requestConsoleTask(SETTINGS_TAB_IDS[section]));
+}
 
 const SECTION_ANCHORS: Record<SettingsAnchorId, string> = {
   basics: "settings-basics",
@@ -322,9 +336,11 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     const stageFold = stageFoldRef.current;
     if (!stageFold || state.kind !== "ready") return;
     stageFold.open = window.location.hash === `#${SECTION_ANCHORS.stage}` || new URLSearchParams(window.location.search).has("closeStep");
+    if (stageFold.open) openSettingsTab("stage");
   }, [eventId, state.kind]);
 
   const scrollToSection = useCallback((section: SettingsAnchorId) => {
+    openSettingsTab(section);
     if (section === "basics") { setBasicsOpen(true); return; }
     const element = document.getElementById(SECTION_ANCHORS[section]);
     // 닫힌 details 안은 display:none이라 재기 전에 펼쳐야 한다. 접힘은 DOM이 소유하므로
@@ -336,6 +352,9 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       flashSection(section);
     }
   }, []);
+
+  // 드로어는 기본 정보 탭 안에 있다: 어디서 열든 그 탭이 보여야 한다.
+  useEffect(() => { if (basicsOpen) openSettingsTab("basics"); }, [basicsOpen]);
 
   // 저장 실패가 가리킨 구역으로 이동한다. 기본 정보 필드는 드로어로.
   useEffect(() => {
@@ -1088,16 +1107,31 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     window.requestAnimationFrame(() => document.getElementById("settings-features-legend")?.focus());
   }
 
+  // 「기본 정보 | 운영 기능 | 진행 단계」: the shared underline tabs of the page header, drawn in their final place while the screen
+  // loads or fails too (V3.3 V12/V38). Clicking a tab opens the fold its section sits in. A reload on a tab address reopens that tab; the old #settings-* addresses still land on their section.
+  const settingsTabs = (
+    <ConsoleWorkTabs ariaLabel="행사 설정 화면">
+      <ConsoleSectionNav mode="tabs" variant="switch" label="행사 설정 업무" initialId={SETTINGS_TAB_IDS.basics} items={[
+        { id: SETTINGS_TAB_IDS.basics, label: "기본 정보" },
+        { id: SETTINGS_TAB_IDS.features, label: "운영 기능" },
+        { id: SETTINGS_TAB_IDS.stage, label: "진행 단계" },
+      ]} onNavigate={(id) => {
+        if (id === SETTINGS_TAB_IDS.features && workFoldRef.current) workFoldRef.current.open = true;
+        if (id === SETTINGS_TAB_IDS.stage && stageFoldRef.current) stageFoldRef.current.open = true;
+      }} />
+    </ConsoleWorkTabs>
+  );
+
   if (state.kind === "loading" || (state.kind === "ready" && loadedSettingsEventRef.current !== eventId)) {
     return (
-      <ConsolePage pageId="settings" eventId={eventId}>
+      <ConsolePage pageId="settings" eventId={eventId} titleSwitch={settingsTabs}>
         <ConsoleStatePanel kind="loading" shape="form" message="행사 설정을 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="settings" eventId={eventId}>
+      <ConsolePage pageId="settings" eventId={eventId} titleSwitch={settingsTabs}>
         {/* ConsoleStatePanel owns the "다시 불러오기" control and eventouch:shell-reload dispatch. */}
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
@@ -1105,7 +1139,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   }
   if (!basics || !features) {
     return (
-      <ConsolePage pageId="settings" eventId={eventId}>
+      <ConsolePage pageId="settings" eventId={eventId} titleSwitch={settingsTabs}>
         <ConsoleStatePanel kind="loading" shape="form" message="행사 설정을 준비하고 있습니다." />
       </ConsolePage>
     );
@@ -1239,6 +1273,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   return (
     <ConsolePage
       pageId="settings"
+      titleSwitch={settingsTabs}
       closeSnapshot={state.closeSnapshot}
       eventId={eventId}
       eventName={basics?.name || state.basics.name}
@@ -1297,6 +1332,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       {otherSettingsReceipt ? <ConsoleFeedback kind="warning">이전 행사 설정의 처리 결과를 화면 위에서 먼저 확인하세요. 서버 확인은 요청을 다시 보내지 않습니다.</ConsoleFeedback> : null}
       <div className={styles.layout}>
       <div className={styles.main}>
+      <div className={styles.tabPanel} data-settings-panel="basics" data-workspace-section={SETTINGS_TAB_IDS.basics}>
+      <h2 id={SETTINGS_TAB_IDS.basics} className="sr-only">기본 정보</h2>
       {ended ? (
         // 끝난 행사에서 이 화면에 올 일은 보고서와 정산이다. 행사 카드·단계보다 먼저 둔다.
         <section className={styles.wrapUp} aria-labelledby="settings-wrapup">
@@ -1572,6 +1609,9 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           {!canWriteEvent(capabilities, "program.save") || !canWriteEvent(capabilities, "notice.save") ? <p>확인할 권한이 없는 안내는 담당 운영자에게 검토를 요청하세요.</p> : null}
         </section>
       ) : null}
+      </div>
+      <div className={styles.tabPanel} data-settings-panel="features" data-workspace-section={SETTINGS_TAB_IDS.features}>
+      <h2 id={SETTINGS_TAB_IDS.features} className="sr-only">운영 기능</h2>
       <details
         className={styles.workFold}
         data-work-fold=""
@@ -1691,6 +1731,9 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       {/* Reopened 2026-12-01 (owner: 행사 설정을 한 번 정하는 것만): 단계 전환은 일하는 화면이 아니라 이 접힌 줄에 둔다.
           운영 현황의 단계 알약 메뉴와 마감 흐름이 #settings-stage로 여기에 온다(전환 명령·2단계 확인·영수증은 그대로).
           열고 닫음은 DOM(details)이 소유하고, 해시·마감 흐름이 열어 준다. */}
+      </div>
+      <div className={styles.tabPanel} data-settings-panel="stage" data-workspace-section={SETTINGS_TAB_IDS.stage}>
+      <h2 id={SETTINGS_TAB_IDS.stage} className="sr-only">진행 단계</h2>
       <details className={styles.stageFold} data-work-fold="" data-settings-collapse="stage" ref={stageFoldRef}>
         <summary data-disclosure-indicator="">
           <span className={styles.foldTitle}>행사 단계</span>
@@ -1784,6 +1827,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             </div>
           </div>
       </details>
+      </div>
 
       <div className={styles.settingsFooter}>
         <ProductLink

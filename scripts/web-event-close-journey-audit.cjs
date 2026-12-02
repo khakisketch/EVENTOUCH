@@ -1,5 +1,5 @@
 'use strict';
-const { openStageFold, messageStep, openSettingsBasics, settleLayout, openRecipientList, closeRecipientList, openMessagePanel, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { openSettingsFeatures, openStageFold, messageStep, openSettingsBasics, settleLayout, openRecipientList, closeRecipientList, openMessagePanel, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 
 
 // Event-close paired journey: one operator closes out a LIVE event end to
@@ -422,6 +422,7 @@ async function main() {
       if (!id) throw new Error(`settings: unknown zone ${name}`);
       // Reopened 2026-12-01: 행사 단계 is one folded line; a hash or closeStep opens it on arrival, this opens it otherwise.
       if (id === 'settings-stage') await act('open', () => openStageFold(page));
+      if (id === 'settings-features') await act('open', () => openSettingsFeatures(page));
       await act('scroll', () => page.locator(`#${id}`).scrollIntoViewIfNeeded());
       await page.locator(`#${id}:visible`).waitFor({ state: 'visible', timeout: 15000 });
     };
@@ -528,12 +529,12 @@ async function main() {
       await measure('program-close', '진행 프로그램 종료 (참여 이벤트 → 종료 → 종료하기)', async (act, task, { touchOk }) => {
         task.screens = [eventPath('/programs')];
         task.fields = ['module 종료 button', 'ConsoleConfirm 종료하기'];
-        if (before) await menuTo('/programs', 'button:has-text("이벤트 만들기")', act);
+        if (before) await menuTo('/programs', 'button:has-text("프로그램 만들기")', act);
         else {
           await page.getByText('승인 대기 없음', { exact: true }).waitFor();
           await page.waitForFunction(() => document.activeElement?.hasAttribute('data-close-linear-next'));
           await shotBoth('linear-approved-next');
-          await followLinear(act, 'button:has-text("이벤트 만들기")', /진행 중 프로그램 닫기/);
+          await followLinear(act, 'button:has-text("프로그램 만들기")', /진행 중 프로그램 닫기/);
         }
         const card = moduleCard();
         await card.getByRole('heading', { name: MODULE_TITLE }).waitFor({ timeout: 10000 });
@@ -1018,6 +1019,7 @@ async function main() {
       await page.locator('[data-close-linear-next]').click();
       assert.equal(discarded, true, 'linear next uses the existing unsaved-change guard');
       assert.equal(new URL(page.url()).pathname, `/console/events/${disabledId}/settings`);
+      await openSettingsFeatures(page);
       await page.getByRole('button', { name: '사용 기능 저장', exact: true }).click();
       await page.getByText('사용 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
       await page.locator('[data-close-linear-next]').click();

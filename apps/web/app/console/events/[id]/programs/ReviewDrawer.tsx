@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
-import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleAvatar from "../../../console-ui/ConsoleAvatar";
 import CountTabs from "../../../console-ui/CountTabs";
@@ -58,9 +57,7 @@ export default function ReviewDrawer(props: {
   onRequestPost: (post: Post, status: "APPROVED" | "HIDDEN") => void;
   onConfirmPost: (post: Post, status: "APPROVED" | "HIDDEN") => void;
   onCancelPost: () => void;
-  onClose: () => void;
 }) {
-  const statusRef = useRef<HTMLParagraphElement>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
   // Opening a question lands the cursor in its reply field; closing it
@@ -101,16 +98,11 @@ export default function ReviewDrawer(props: {
   const hidden = (show("question") ? questions.length : 0) + (show("photo") ? photos.length : 0) + (show("post") ? posts.length : 0);
 
   return (
-    <ConsoleDialog
-      title={`검토할 것 ${total}`}
-      titleId="review-drawer-title"
-      presentation="drawer"
-      onClose={props.onClose}
-      initialFocusRef={statusRef}
-      closeLabel="닫기"
-    >
-      <ProductButton type="button" variant="ghost" className={styles.drawerClose} onClick={props.onClose}>닫기</ProductButton>
-      <p className={styles.drawerStatus} id="review-drawer-status" role="status" tabIndex={-1} ref={statusRef}>
+    <section className={styles.reviewPanel} aria-labelledby="review-drawer-title">
+      {/* The 「응답·검토」 tab of 참여 프로그램 (V3.3 V36). The sr-only heading is the tab strip's anchor for this panel. */}
+      <h2 id="programs-review-heading" className="sr-only">응답·검토</h2>
+      <h3 id="review-drawer-title" className={styles.reviewPanelTitle}>검토할 것 {total}</h3>
+      <p className={styles.drawerStatus} id="review-drawer-status" role="status" tabIndex={-1}>
         {total ? "" : "검토할 항목을 모두 처리했습니다."}
       </p>
       {tabs.length > 1 ? (
@@ -292,6 +284,6 @@ export default function ReviewDrawer(props: {
           <ProductButton type="button" variant="ghost" onClick={() => setLimit((current) => current + PAGE)}>나머지 {hidden - limit}건</ProductButton>
         </p>
       ) : null}
-    </ConsoleDialog>
+    </section>
   );
 }

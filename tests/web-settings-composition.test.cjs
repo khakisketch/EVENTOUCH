@@ -198,3 +198,25 @@ test('a finished event leads with the report and folds the feature settings', ()
   assert.match(css, /\.workFoldSummary \{[^}]*min-height: 44px/su, 'the summary is touch-sized');
   assert.match(css, /\.workFoldSummary:focus-visible \{[^}]*outline: 3px solid var\(--focus\)/su);
 });
+
+test('행사 설정 tabs (V3.3 V35): three panels, the old anchors and closeStep open their tab, loading and failure draw the tabs', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx'), 'utf8');
+  // One tab strip, drawn on all four ConsolePage renders (loading, failed, preparing, ready) so the tabs keep one place.
+  assert.equal((src.match(/titleSwitch=\{settingsTabs\}/gu) || []).length, 4);
+  assert.match(src, /label: "기본 정보"[\s\S]*label: "운영 기능"[\s\S]*label: "진행 단계"/u);
+  // Three mounted panels (a hidden panel keeps its drafts and pending requests), each registered by its sr-only heading.
+  for (const key of ['basics', 'features', 'stage']) {
+    assert.match(src, new RegExp(`data-settings-panel="${key}" data-workspace-section=\\{SETTINGS_TAB_IDS\\.${key}\\}`, 'u'), `${key} panel`);
+    assert.match(src, new RegExp(`<h2 id=\\{SETTINGS_TAB_IDS\\.${key}\\} className="sr-only">`, 'u'), `${key} panel heading`);
+  }
+  // Hash rules: every route to a section (hash, failure, closeStep, drawer opener) opens its tab first.
+  assert.match(src, /const scrollToSection = useCallback\(\(section: SettingsAnchorId\) => \{\s*openSettingsTab\(section\);/u);
+  assert.match(src, /useEffect\(\(\) => \{ if \(basicsOpen\) openSettingsTab\("basics"\); \}, \[basicsOpen\]\);/u);
+  assert.match(src, /if \(stageFold\.open\) openSettingsTab\("stage"\);/u, 'a closeStep return or #settings-stage lands on the stage tab');
+  // Stage confirmation, guards and the close-flow step keep their one implementation inside the stage panel.
+  const stagePanel = src.indexOf('data-settings-panel="stage"');
+  assert.ok(stagePanel > 0 && src.indexOf('<StageTransitionConfirmation', stagePanel) > stagePanel && src.indexOf('현황으로 돌아가기') > src.indexOf('<StageTransitionConfirmation'));
+  // The tab strip never reads the old anchors as tab ids.
+  assert.match(src, /settings-tab-basics/u);
+  assert.match(css, /\.tabPanel\[hidden\] \{ display: none; \}/u);
+});

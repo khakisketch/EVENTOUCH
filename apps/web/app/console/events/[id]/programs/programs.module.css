@@ -15,7 +15,7 @@
   gap: var(--s2);
 }
 
-/* ---- review line: a slim amber doorway to the drawer ---- */
+/* ---- review line: a slim amber doorway to the 응답·검토 tab ---- */
 .reviewLine {
   display: flex;
   align-items: center;
@@ -676,12 +676,29 @@
   min-height: 44px;
 }
 
-/* ---- review drawer content (the panel chrome is ConsoleDialog's drawer) ---- */
-.drawerClose {
-  position: absolute;
-  top: var(--s4);
-  right: var(--s3);
-  min-height: 44px;
+/* ---- 응답·검토 tab (V3.3 V36): the former review drawer, now an inline panel of the second tab ---- */
+/* Both tab panels stay mounted; the tab strip hides the other one with [hidden]. */
+.tabPanel {
+  display: grid;
+  gap: var(--s5);
+  min-width: 0;
+  align-content: start;
+}
+
+.tabPanel[hidden] { display: none; }
+
+.reviewPanel {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+  max-width: 880px;
+}
+
+.reviewPanelTitle {
+  margin: 0;
+  padding: 0 var(--s2);
+  font-size: var(--text-lg);
+  font-weight: var(--fw-strong);
 }
 
 .drawerStatus {

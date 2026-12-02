@@ -101,19 +101,19 @@ test('no duplicate writeLocked guards remain', () => {
   );
 });
 
-test('review line opens the drawer and the shortcut drives one backlog class', () => {
-  const toolbarAt = SOURCE.indexOf('toolbar={state.canManage ? (');
-  assert.notEqual(toolbarAt, -1, 'toolbar slot must exist');
-  const toolbarEnd = SOURCE.indexOf(') : undefined}', toolbarAt);
-  const toolbar = SOURCE.slice(toolbarAt, toolbarEnd);
-  assert.match(toolbar, /id="moderation-status"/, 'the review line stays the moderation status/focus anchor');
-  assert.match(toolbar, /aria-haspopup="dialog"/, 'the review line opens a dialog (the drawer)');
+test('review line opens the 응답·검토 tab and the shortcut drives one backlog class', () => {
+  // Reopened 2026-12-02 (V3.3 V36): the review line sits first in the 전체 프로그램 panel and switches to the 응답·검토 tab.
+  const lineAt = SOURCE.indexOf('id="moderation-status"');
+  assert.notEqual(lineAt, -1, 'the review line stays the moderation status/focus anchor');
+  const line = SOURCE.slice(lineAt, SOURCE.indexOf('</div>', lineAt));
+  assert.match(line, /showReviewTab\(true, true\)/, 'the review line opens the 응답·검토 tab');
+  assert.doesNotMatch(line, /aria-haspopup="dialog"/, 'the review is a tab, not a dialog');
   assert.ok(!/<ReviewStrip|<ConsoleToolbar/.test(SOURCE), 'the old strip of text buttons and the toolbar row stay gone');
   assert.match(SOURCE, /function runReviewShortcut\(target: ReviewTarget\)/, 'shortcut runner must exist');
   const shortcut = bodyBetween('function runReviewShortcut(target: ReviewTarget)', 'const kind = target');
   assert.match(shortcut, /setProgramQuery\(""\)/, 'shortcut must clear the obstructing program search');
   assert.match(shortcut, /setProgramStatusFilter\(""\)/, 'shortcut must clear the obstructing program status');
-  assert.match(shortcut, /setDrawerOpen\(true\)/, 'shortcut opens the review drawer');
+  assert.match(shortcut, /showReviewTab\(true\)/, 'shortcut opens the 응답·검토 tab');
   assert.match(shortcut, /setDrawerTab\(/, 'shortcut picks the matching drawer tab');
   assert.match(shortcut, /setQaFilter\("unanswered"\)/, 'unanswered shortcut must set the nested Q&A filter');
   assert.match(shortcut, /setQaFilter\("pending"\)/, 'pending shortcut must set the nested Q&A filter');

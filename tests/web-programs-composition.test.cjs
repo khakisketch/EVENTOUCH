@@ -105,17 +105,20 @@ test('reopened 2026-11-20: 이벤트 만들기 is a template chooser over the ex
   assert.match(css, /\.templateGroup ul\s*\{[^}]*grid-template-columns/su);
 });
 
-test('review drawer: one doorway, modal presentation, same handlers as the lists', () => {
-  assert.match(workspace, /aria-haspopup="dialog"/u);
+test('응답·검토 tab: one doorway, an inline panel of the second tab, same handlers as the lists', () => {
+  // Reopened 2026-12-02 (V3.3 V36): the review drawer is the 「응답·검토」 tab; the review line is the doorway to that tab.
   assert.match(workspace, /<ReviewDrawer/u);
-  assert.match(drawer, /presentation="drawer"/u);
+  assert.match(workspace, /label: "전체 프로그램"/u);
+  assert.match(workspace, /label: "응답·검토"/u);
+  assert.match(workspace, /data-workspace-section=\{REVIEW_TAB_ID\}/u, 'the review panel is registered with the tab strip');
+  assert.doesNotMatch(drawer, /presentation="drawer"|<ConsoleDialog/u, 'the review is no longer a dialog');
   assert.match(dialog, /presentation\?: "modal" \| "inspector" \| "drawer"/u);
   assert.match(drawer, /onManage\(question, true\)/u, 'answer-and-publish reuses manageQuestion');
   assert.match(drawer, /onManage\(question, false\)/u, '답변만 저장 reuses manageQuestion');
   assert.match(drawer, /onRequestPhoto\(photo, "APPROVED"\)/u);
   assert.match(drawer, /<ConsoleConfirm/u, 'photo and post decisions keep their confirmation');
   assert.match(drawer, /onOpenEdit\(question\)/u, 'a pending question edit is decided in the content list, where conflict recovery lives');
-  assert.match(workspace, /if \(recoveryActive\) setDrawerOpen\(false\)/u, 'recovery banners are never left behind the scrim');
+  assert.match(workspace, /if \(recoveryActive\) showReviewTab\(false\)/u, 'recovery lives on the list tab, never behind the review tab');
   assert.match(drawer, /id=\{`review-(question|photo|post)-\$\{/u, 'drawer ids never duplicate the list ids');
 });
 
@@ -159,4 +162,22 @@ test('reopened 2026-11-20: the 경품 지급 link is plain because closeHref onl
   const drawRow = read('DrawEventRow.tsx');
   assert.doesNotMatch(workspace + drawRow, /closeHref\([^)]*\/rewards/u, 'closeHref throws on /rewards while a close handoff is active (the whole screen would fail)');
   assert.match(drawRow, /const rewardsHref = `\$\{base\}\/rewards`/u);
+});
+
+test('참여 프로그램 tabs (V3.3 V36): 전체 프로그램 | 응답·검토, review panel mounted, handoffs land on the review tab, header primary 프로그램 만들기', () => {
+  assert.equal((workspace.match(/titleSwitch=\{workTabs\}/gu) || []).length, 3, 'tabs drawn while loading, failed and ready');
+  assert.match(workspace, /const workTabs = state\.kind === "ready" && !state\.canManage \? undefined/u);
+  assert.match(workspace, /function showReviewTab\(open: boolean, focus = false\)/u);
+  // The overview's review handoff and its guide text arrive through runReviewShortcut, which opens the review tab.
+  assert.match(workspace, /선택한 참여 응답으로 이동했습니다\./u);
+  assert.match(workspace, /showReviewTab\(true\);\s*\n\s*const targetModuleIds/u);
+  // Both panels stay mounted; the review one only for accounts that can manage.
+  assert.match(workspace, /data-programs-panel="all" data-workspace-section=\{ALL_TAB_ID\}/u);
+  assert.match(workspace, /data-programs-panel="review" data-workspace-section=\{REVIEW_TAB_ID\}/u);
+  assert.doesNotMatch(workspace, /drawerOpen && state\.canManage/u, 'no conditional drawer mount any more');
+  // The header keeps one primary; the optional way back is one 더 보기 menu on phones (V3.3 one-line header row). ScreenControls stay.
+  assert.match(workspace, /프로그램 만들기/u);
+  assert.match(workspace, /handoffReturn && phone \? <AttendeeScreenMenu label="더 보기"/u);
+  assert.match(workspace, /<ScreenLine /u);
+  assert.match(css, /\.tabPanel\[hidden\] \{ display: none; \}/u);
 });

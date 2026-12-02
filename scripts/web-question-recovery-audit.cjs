@@ -51,7 +51,7 @@ async function main() {
     await moduleDetails().locator('summary').click();
     const row = (question) => page.locator(`#moderation-question-${question.id}`);
     const reviewRow = (question) => page.locator(`#review-question-${question.id}`);
-    const reviewDrawer = () => page.getByRole('dialog', { name: /^검토할 것/ });
+    const reviewDrawer = () => page.locator('[data-programs-panel="review"]:visible');
     const openReview = async () => {
       if (!(await reviewDrawer().count())) await page.getByRole('button', { name: /^검토할 것 \d+/ }).click();
     };
@@ -105,7 +105,7 @@ async function main() {
     }
     await openReview();
     assert.equal(await reviewRow(questions[0]).getByRole('button', { name: '답변', exact: true }).isDisabled(), true, 'an unresolved original request locks a changed reply');
-    await reviewDrawer().getByRole('button', { name: '닫기' }).first().click();
+    await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
     await recovery.getByRole('button', { name: '원래 질문 처리 다시 확인' }).click();
     await recovery.getByRole('alert').filter({ hasText: /403.*원래 처리가 반영됐는지는 아직 확인되지 않았습니다/ }).waitFor();
     assert.equal(rejectedIds.length, 1);

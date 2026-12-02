@@ -270,11 +270,11 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       check('handoff reveals the module beyond the first 12', await reviewRow().count() === 1);
       check('handoff exposes the real response-management surface', await reviewRow().isVisible());
       check('navigation has not written any command', writes.length === 0);
-      check('navigation opens only the review drawer, not a content editor', await page.getByRole('dialog').count() === 1 && /^검토할 것/.test(await page.getByRole('dialog').getByRole('heading').first().innerText()));
+      check('navigation opens only the 응답·검토 tab, not a content editor', await page.getByRole('dialog').count() === 0 && await page.getByRole('tab', { name: '응답·검토', exact: true }).getAttribute('aria-selected') === 'true' && /^검토할 것/.test(await page.locator('#review-drawer-title').innerText()));
       const answer = '2027년 1월에 참가자에게 일정과 자료를 안내합니다.';
       await reviewRow().getByRole('button').first().click();
       await page.locator(`[id="review-answer-${question.id}"]`).fill(answer);
-      await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).first().click();
+      await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
       await page.getByRole('button', { name: /^검토할 것/ }).click();
       await reviewRow().getByRole('button').first().click();
       check('closing and reopening the review preserves an unsaved answer', await page.locator(`[id="review-answer-${question.id}"]`).inputValue() === answer);
@@ -294,7 +294,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       check('public context has no operator cookie', !(await guestContext.cookies()).some(cookie => cookie.name === 'etko_session'));
       await guest.screenshot({ path: path.join(out, '06-participant-answer-390.png') });
       await guestContext.close();
-      if (await page.getByRole('dialog').count()) await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).first().click();
+      if (await page.getByRole('dialog').count()) await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
       await page.getByRole('link', { name: '개요로', exact: true }).first().click();
       await qaTask().waitFor();
       check('return to home refreshes the remaining work count', /질문\s*1\s*개/.test(await qaTask().innerText()) && /미답변 1건 · 승인 대기 1건/.test(await qaTask().innerText()));
@@ -339,7 +339,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
         await page.waitForFunction(() => /^review-question-/.test(document.activeElement?.id || ''));
         check(`QA focus is visible at ${width}`, await page.evaluate(() => { const rect = document.activeElement.getBoundingClientRect(); return rect.top < innerHeight && rect.bottom > 0; }));
         await assess(`QA ${width}`); await capture(`08-qa-review-${width}`);
-        if (await page.getByRole('dialog').count()) await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).first().click();
+        if (await page.getByRole('dialog').count()) await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
         await page.getByRole('link', { name: '개요로', exact: true }).first().click();
         await qaTask().waitFor(); await assess(`overview ${width}`); await capture(`09-home-${width}`);
         const rect = await qaTask().getByRole('link', { name: /^Q&A 확인.*질문 \d+개$/u }).boundingBox();
@@ -374,7 +374,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await postRow.getByRole('button', { name: '승인한다', exact: true }).click();
       await page.waitForFunction(id => !document.getElementById(`review-post-${id}`), pendingPost.id);
       check('explicit post approval reaches the workspace', (await read()).posts.find(post => post.id === pendingPost.id).status === 'APPROVED');
-      if (await page.getByRole('dialog').count()) await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).first().click();
+      if (await page.getByRole('dialog').count()) await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
       await page.getByRole('link', { name: '개요로', exact: true }).first().click();
       await page.locator('#event-metrics-heading').waitFor();
       await page.getByText('지금 확인할 항목 없음', { exact: true }).waitFor();

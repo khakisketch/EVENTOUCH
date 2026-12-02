@@ -662,6 +662,13 @@ div.scheduleFields { grid-template-columns: minmax(0, 1fr); }
   min-width: 0;
 }
 
+/* 세 탭의 패널(V3.3 V35). 셋 다 마운트된 채로 두고(작성 중인 내용·요청이 사라지지 않게) 탭 줄이 [hidden]으로 가린다. */
+.tabPanel {
+  min-width: 0;
+}
+
+.tabPanel[hidden] { display: none; }
+
 
 
 

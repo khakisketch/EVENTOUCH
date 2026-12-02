@@ -57,7 +57,7 @@ async function main() {
       assert.equal(await link.getAttribute('target'), 'eventouch-screen');
       // 현장 모드로 가는 링크는 없다.
       assert.equal(await page.locator('a[href$="/live"]').count(), 0);
-      assert.equal(await page.getByRole('button', { name: '이벤트 만들기', exact: true }).count(), 1);
+      assert.equal(await page.getByRole('button', { name: '프로그램 만들기', exact: true }).count(), 1);
       await page.screenshot({ path: path.join(out, 'programs-1440.png'), fullPage: true });
     });
 

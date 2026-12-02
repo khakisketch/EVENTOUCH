@@ -62,7 +62,7 @@ const SCREENS = [
   { key: 'messages', path: '/console/events/:id/messages', title: '메시지', scope: 'event', marker: { css: '#history-heading' } },
   { key: 'operations', path: '/console/events/:id/operations?setup=1', title: '현장 관리', scope: 'event', marker: { css: '#ops-board, #ops-desks' } }, // 진행 중에는 데스크 보드가, 그 밖에는 1단계가 먼저 보인다
   { key: 'live', path: '/console/events/:id/live', title: '현장 모드', scope: 'event', marker: { css: '[data-live-room]' } },
-  { key: 'programs', path: '/console/events/:id/programs', title: '참여 프로그램', scope: 'event', marker: { role: 'button', name: '이벤트 만들기' } },
+  { key: 'programs', path: '/console/events/:id/programs', title: '참여 프로그램', scope: 'event', marker: { role: 'button', name: '프로그램 만들기' } },
   { key: 'draws', path: '/console/events/:id/draws', title: '추첨·투표', scope: 'event', marker: { css: 'section[aria-label="무대"]' } },
   { key: 'photos', path: '/console/events/:id/photos', title: '결과 보고서', scope: 'event', marker: { css: '#evidence-photo-sections' } },
   { key: 'content', path: '/console/events/:id/content', title: '행사 페이지', scope: 'event', marker: { css: '#content-panel' } },
@@ -1320,8 +1320,9 @@ async function main() {
           // a drawer, and the section anchors keep deep links.
           await go('settings');
           // Reopened 2026-12-01: 행사 단계 is one folded line after the features; open it before measuring the zone.
-          await page.locator('details[data-settings-collapse="stage"] > summary').click();
-          for (const [name, id] of [['기본 정보', 'panel-settings-basics'], ['사용 기능', 'panel-settings-features'], ['진행 단계', 'panel-settings-stage']]) {
+          // Reopened 2026-12-02 (V3.3 V35): three tabs show one zone at a time; choosing 진행 단계 also opens the stage fold.
+          for (const [name, id, tab] of [['기본 정보', 'panel-settings-basics', '기본 정보'], ['사용 기능', 'panel-settings-features', '운영 기능'], ['진행 단계', 'panel-settings-stage', '진행 단계']]) {
+            await page.getByRole('tab', { name: tab, exact: true }).click();
             const section = page.locator(`#${id}:visible`).first();
             if (!await section.count()) throw new Error(`settings: missing zone ${name}`);
             await section.scrollIntoViewIfNeeded();
@@ -1329,6 +1330,7 @@ async function main() {
             if (!box || box.x < 0 || box.x + box.width > width + 1) throw new Error(`settings: clipped zone ${name}`);
           }
           // Basics editing opens a drawer with a 44px form.
+          await page.getByRole('tab', { name: '기본 정보', exact: true }).click();
           await page.getByRole('button', { name: '수정', exact: true }).click();
           await page.locator('#set-name').waitFor({ state: 'visible', timeout: 15000 });
           const nameBox = await page.locator('#set-name').boundingBox();
@@ -1568,7 +1570,7 @@ async function main() {
       const page = await context.newPage();
       try {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/programs`, { waitUntil: 'networkidle', timeout: 30000 });
-        const opener = page.getByRole('button', { name: '이벤트 만들기' }).first();
+        const opener = page.getByRole('button', { name: '프로그램 만들기' }).first();
         await opener.click();
         await page.getByRole('button', { name: /^투표/ }).click();
         await page.locator('#program-title').waitFor({ state: 'visible', timeout: 10000 });
@@ -1604,7 +1606,7 @@ async function main() {
         await page.keyboard.press('Escape');
         await page.locator('#program-title').waitFor({ state: 'detached', timeout: 10000 });
         const restored = await page.evaluate(() => document.activeElement && document.activeElement.textContent);
-        if (!String(restored || '').includes('이벤트 만들기')) {
+        if (!String(restored || '').includes('프로그램 만들기')) {
           throw new Error('confirmed cancel did not restore focus to the opener');
         }
       } finally {

@@ -43,7 +43,11 @@ test('preparation pages no longer invent their own header chrome', () => {
 test('settings exposes its zones on one workbench page', () => {
   assert.doesNotMatch(PAGES.settings, /role="tablist"/u);
   assert.doesNotMatch(PAGES.settings, /role="tabpanel"/u);
-  assert.doesNotMatch(PAGES.settings, /<ConsoleSectionNav/u);
+  // Reopened 2026-12-02 (V3.3 V35): 행사 설정 is three underline tabs 「기본 정보 | 운영 기능 | 진행 단계」 in the page header (the shared
+  // ConsoleSectionNav tabs frame); the old #settings-* anchors and closeStep still land on their section by opening its tab.
+  assert.match(PAGES.settings, /<ConsoleSectionNav mode="tabs" variant="switch"/u);
+  for (const label of ['label: "기본 정보"', 'label: "운영 기능"', 'label: "진행 단계"']) assert.ok(PAGES.settings.includes(label), `settings tab ${label}`);
+  assert.match(PAGES.settings, /titleSwitch=\{settingsTabs\}/u, 'the tabs are drawn while loading and failed too');
   for (const label of ['기본 정보', '참가 접수', '사용 기능', '진행 단계']) {
     assert.ok(PAGES.settings.includes(label), `settings zone reaches ${label}`);
   }

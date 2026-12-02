@@ -145,11 +145,11 @@ const SCENARIOS = [
     viewport: { width: 1280, height: 900 },
     label: '행사 설정 1280×900 (준비)',
     path: ({ eventId }) => `/console/events/${eventId}/settings`,
-    // Reopened 2026-12-01: the stage block is one folded line after the features; the first screen is 기본 정보 and 사용 기능 (신청 접수 moved to 참가자 › 신청 및 접수 in V3.3).
-    ready: (page) => page.locator('#settings-features').waitFor(),
+    // Reopened 2026-12-02 (V3.3 V35): 행사 설정 is three tabs; this scenario measures the 운영 기능 tab (신청 접수 moved to 참가자 › 신청 및 접수), the stage line sits behind its own tab.
+    ready: async (page) => { await page.getByRole('tab', { name: '운영 기능', exact: true }).click(); await page.locator('#settings-features').waitFor(); },
     targets: [
       { name: '사용 기능 구역', expect: 'first-screen', locator: (page) => page.locator('#settings-features') },
-      { name: '행사 단계 줄', locator: (page) => page.locator('details[data-settings-collapse="stage"] > summary') },
+      { name: '진행 단계 탭', locator: (page) => page.getByRole('tab', { name: '진행 단계', exact: true }) },
       { name: '첫 설정 구역', locator: (page) => page.locator('[data-console-page="settings"] section').first() },
     ],
   },
@@ -178,7 +178,7 @@ const SCENARIOS = [
     ready: (page) => consoleReady(page, 'settings'),
     targets: [
       { name: '보고서로 가는 행동', expect: 'first-screen', locator: (page) => page.locator('section[aria-labelledby="settings-wrapup"]').getByRole('link', { name: '결과 보고서 만들기', exact: true }) },
-      { name: '접힌 설정 요약', locator: (page) => page.locator('details[data-work-fold]:not([data-settings-collapse]) > summary') },
+      { name: '운영 기능 탭', locator: (page) => page.getByRole('tab', { name: '운영 기능', exact: true }) },
     ],
   },
   {
