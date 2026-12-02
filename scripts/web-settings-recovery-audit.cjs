@@ -186,6 +186,7 @@ async function main() {
     assert.equal(await intakePanel.count(), 0);
 
     phase = 'reload leaves only a scoped pointer';
+    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/settings`, { waitUntil: 'networkidle' });
     await tab('기본 정보');
     const reloaded = '합성 설정 복구 새로고침';
     await page.locator('#set-name').fill(reloaded);
