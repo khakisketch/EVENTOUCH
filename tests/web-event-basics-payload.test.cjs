@@ -5,7 +5,7 @@
 // Pure functions: node loads the .ts modules directly.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readBasics, capacityToSave, basicsPayload, basicsSavePayload, intakePolicySavePayload, CAPACITY_MESSAGE, policyFromSaved, policyOf, mergePolicyDraft } = require('../apps/web/lib/event-basics-payload.ts');
+const { readBasics, capacityToSave, basicsPayload, basicsSavePayload, intakePolicySavePayload, CAPACITY_MESSAGE, policyFromSaved, policyOf, mergePolicyDraft, carryPolicyConflicts } = require('../apps/web/lib/event-basics-payload.ts');
 const { classifyRejection, isAmbiguousFailure, SETTINGS_RECEIPT_COMMANDS } = require('../apps/web/lib/command-outcome.ts');
 const { formPublishLabel, countFormChanges, ENDED_PUBLISH_REASON, ARCHIVED_PUBLISH_REASON, UNKNOWN_STAGE_PUBLISH_REASON } = require('../apps/web/lib/form-publish-label.ts');
 
@@ -149,4 +149,32 @@ test('form publish label: archived and an unknown stage are disabled with a reas
     const unknown = formPublishLabel({ stage, registrationOpen: true, hasChanges: false });
     assert.deepEqual([unknown.disabled, unknown.reason], [true, UNKNOWN_STAGE_PUBLISH_REASON], stage);
   }
+});
+
+test('an unresolved policy conflict is carried across unrelated reloads until the draft matches the latest', () => {
+  const base = { capacity: '200', approvalRequired: false, allowReentry: true, verificationRequired: false };
+  const draft = { ...base, capacity: '120' };
+  // 1st read: another screen set the capacity to 300 -> a clash on the capacity.
+  const first = mergePolicyDraft(base, draft, { ...base, capacity: '300' });
+  assert.deepEqual(first.conflicts, ['capacity']);
+  const open = carryPolicyConflicts([], first.merged, { ...base, capacity: '300' }, first.conflicts);
+  assert.deepEqual(open, ['capacity']);
+  // An unrelated reload (a 문의처 save): the baseline is already the latest, so a plain merge sees "mine, server unchanged".
+  const second = mergePolicyDraft({ ...base, capacity: '300' }, first.merged, { ...base, capacity: '300' });
+  assert.deepEqual(second.conflicts, [], 'the plain merge alone would drop the clash');
+  assert.deepEqual(carryPolicyConflicts(open, second.merged, { ...base, capacity: '300' }, second.conflicts), ['capacity'], 'the carried clash keeps the lock');
+  // Once the operator's value equals the latest (e.g. 최신 사용), it is resolved.
+  assert.deepEqual(carryPolicyConflicts(open, { ...base, capacity: '300' }, { ...base, capacity: '300' }, []), []);
+  // A new clash on another field is added to the carried one.
+  assert.deepEqual(carryPolicyConflicts(['capacity'], { ...base, capacity: '120', allowReentry: false }, { ...base, capacity: '300', allowReentry: true }, ['allowReentry']), ['capacity', 'allowReentry']);
+});
+
+test('capacity is compared numerically: "060" and "60" are not a conflict', () => {
+  const base = { capacity: '200', approvalRequired: false, allowReentry: true, verificationRequired: false };
+  const same = mergePolicyDraft(base, { ...base, capacity: '060' }, { ...base, capacity: '60' });
+  assert.deepEqual(same.conflicts, []);
+  assert.deepEqual(same.changedElsewhere, []);
+  const untouched = mergePolicyDraft(base, { ...base, capacity: '200' }, { ...base, capacity: '0200' });
+  assert.deepEqual([untouched.conflicts, untouched.changedElsewhere], [[], []], 'an equal value spelled differently is not a change');
+  assert.deepEqual(mergePolicyDraft(base, { ...base, capacity: '120' }, { ...base, capacity: '300' }).conflicts, ['capacity'], 'a real difference still conflicts');
 });

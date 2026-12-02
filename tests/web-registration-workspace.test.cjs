@@ -147,7 +147,7 @@ test('policy re-read is a per-field merge with an explicit choice for a real cla
 });
 
 test('opening or publishing asks first when something is published with it or a closed intake opens (as on the form screen)', () => {
-  assert.match(registration, /const needsPublishConfirm = \(changes \?\? 0\) >= 1 \|\| \(!ready\.registrationOpen && \(ready\.stage === "READY" \|\| ready\.stage === "LIVE"\)\);/);
+  assert.match(registration, /const needsPublishConfirm = \(changes \?\? \(hasChanges \? 1 : 0\)\) >= 1 \|\| \(!ready\.registrationOpen && \(ready\.stage === "READY" \|\| ready\.stage === "LIVE"\)\);/);
   assert.match(registration, /if \(needsPublishConfirm\) \{ setPublishAsk\(true\); return; \}/);
   assert.match(registration, /onConfirm=\{confirmPublish\}/);
 });
@@ -160,4 +160,11 @@ test('form screen: the consent baseline is the last confirmed one, the title row
   assert.match(fields, /내 입력으로 계속/); assert.match(fields, /최신 안내 사용/);
   assert.equal((fields.match(/titleAddon=\{<span role="status"><StatusPill tone="neutral" dot>/g) || []).length, 2, 'loading and failed carry the same-height pill');
   assert.match(fields, /최신 동의 안내를 불러오지 못했습니다/, 'no stale text is presented as the latest');
+});
+
+test('policy clash survives unrelated reloads, the notice waits for a dismissal, and a version-only change still asks before publishing', () => {
+  assert.match(registration, /carryPolicyConflicts\(policyConflictRef\.current\?\.fields \?\? \[\], merge\.merged, policyOf\(basics\), merge\.conflicts\)/);
+  assert.match(registration, /if \(merge\.changedElsewhere\.length\) setPolicyNotice\(/, 'a quiet reload does not wipe the notice');
+  assert.match(registration, /onClick=\{\(\) => setPolicyNotice\(null\)\}>확인/);
+  assert.match(registration, /const needsPublishConfirm = \(changes \?\? \(hasChanges \? 1 : 0\)\) >= 1/);
 });

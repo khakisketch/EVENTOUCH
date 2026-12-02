@@ -115,18 +115,33 @@ export function policyOf(basics: Basics): IntakePolicy {
  * (the draft is kept meanwhile). `changedElsewhere` names every field whose server value differs from what the draft now shows
  * after the merge or from the base, for the notice.
  */
+// "060" and "60" are the same capacity: compare numerically so they never make a fake conflict.
+function samePolicyValue(field: PolicyField, a: string | boolean, b: string | boolean): boolean {
+  if (field === "capacity" && typeof a === "string" && typeof b === "string" && /^\s*\d{1,8}\s*$/.test(a) && /^\s*\d{1,8}\s*$/.test(b)) return Number(a) === Number(b);
+  return a === b;
+}
+
 export function mergePolicyDraft(base: IntakePolicy, draft: IntakePolicy, latest: IntakePolicy) {
   const merged = { ...latest } as IntakePolicy;
   const conflicts: PolicyField[] = [];
   const changedElsewhere: PolicyField[] = [];
   for (const field of POLICY_FIELDS) {
-    const touched = draft[field] !== base[field];
-    const serverChanged = latest[field] !== base[field];
+    const touched = !samePolicyValue(field, draft[field], base[field]);
+    const serverChanged = !samePolicyValue(field, latest[field], base[field]);
     if (touched) {
       (merged as Record<PolicyField, string | boolean>)[field] = draft[field];
-      if (serverChanged && draft[field] !== latest[field]) conflicts.push(field);
+      if (serverChanged && !samePolicyValue(field, draft[field], latest[field])) conflicts.push(field);
     }
-    if (serverChanged && draft[field] !== latest[field]) changedElsewhere.push(field);
+    if (serverChanged && !samePolicyValue(field, draft[field], latest[field])) changedElsewhere.push(field);
   }
   return { merged, conflicts, changedElsewhere };
+}
+
+/**
+ * Conflicts still open across a later re-read: a field the operator has not resolved stays a conflict while the draft still
+ * differs from the latest server value (an unrelated reload must not release the lock and let the next save overwrite it).
+ */
+export function carryPolicyConflicts(open: readonly PolicyField[], merged: IntakePolicy, latest: IntakePolicy, fresh: readonly PolicyField[]): PolicyField[] {
+  const carried = open.filter((field) => !samePolicyValue(field, merged[field], latest[field]));
+  return POLICY_FIELDS.filter((field) => fresh.includes(field) || carried.includes(field));
 }

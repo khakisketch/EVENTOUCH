@@ -21,7 +21,7 @@ import { useEventCloseHandoff } from "../../../../use-event-close-handoff";
 import { parsePublishedRegisterFields, type PublishedField } from "../../../../../event/[slug]/register/register-data";
 import { consoleFetch } from "../../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
-import { CAPACITY_MESSAGE, intakePolicySavePayload, mergePolicyDraft, policyOf, POLICY_FIELD_LABEL, readBasics, type Basics, type IntakePolicy, type PolicyField } from "../../../../../../lib/event-basics-payload";
+import { CAPACITY_MESSAGE, intakePolicySavePayload, carryPolicyConflicts, mergePolicyDraft, policyOf, POLICY_FIELD_LABEL, readBasics, type Basics, type IntakePolicy, type PolicyField } from "../../../../../../lib/event-basics-payload";
 import { countFormChanges, formPublishLabel } from "../../../../../../lib/form-publish-label";
 import { participantContactOf, publicRecoveryContact } from "../../../../../../lib/public-recovery-contact";
 import { isRecoveryBlocked, useVerificationMode } from "../../../../../../lib/use-verification-mode";
@@ -92,6 +92,8 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
   // Policy fields the operator edited that another screen changed to something else: the choice is theirs (「내 입력으로 계속 / 최신 사용」).
   const [policyConflict, setPolicyConflict] = useState<{ fields: PolicyField[]; latest: IntakePolicy } | null>(null);
   const [policyNotice, setPolicyNotice] = useState<string | null>(null);
+  const policyConflictRef = useRef<{ fields: PolicyField[]; latest: IntakePolicy } | null>(null);
+  policyConflictRef.current = policyConflict;
   const [loadNote, setFailureNote] = useState<string | null>(null);
   // Mirrors of the independently dirty inputs and their loaded baselines: a refresh after another write keeps what
   // the operator is still typing (a dirty form against its previous baseline).
@@ -169,8 +171,11 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
       } else {
         const merge = mergePolicyDraft(policyOf(previous.basics), live.policy, policyOf(basics));
         setPolicy(merge.merged);
-        setPolicyConflict(merge.conflicts.length ? { fields: merge.conflicts, latest: policyOf(basics) } : null);
-        setPolicyNotice(merge.changedElsewhere.length ? `다른 화면에서 ${merge.changedElsewhere.map((field) => POLICY_FIELD_LABEL[field]).join("·")}이(가) 바뀌어 최신 값을 반영했습니다.` : null);
+        // An unresolved clash outlives unrelated reloads (a 문의처 save, closing intake): it stays until the operator chooses.
+        const fields = carryPolicyConflicts(policyConflictRef.current?.fields ?? [], merge.merged, policyOf(basics), merge.conflicts);
+        setPolicyConflict(fields.length ? { fields, latest: policyOf(basics) } : null);
+        // The notice stays until it is dismissed (a later quiet reload does not wipe it).
+        if (merge.changedElsewhere.length) setPolicyNotice(`다른 화면에서 ${merge.changedElsewhere.map((field) => POLICY_FIELD_LABEL[field]).join("·")}이(가) 바뀌어 최신 값을 반영했습니다.`);
       }
       setContactDraft((current) => !previous || normalizeContact(current) === previous.participantContact || normalizeContact(current) === contact ? contact : current);
       return true;
@@ -232,7 +237,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
   // The seats left are read from the saved capacity: an unsaved box does not change what the server will accept.
   const savedCapacity = Number(ready.basics.capacity) || 0;
   const seatsLeft = savedCapacity > 0 ? Math.max(savedCapacity - ready.counts.active, 0) : null;
-  const needsPublishConfirm = (changes ?? 0) >= 1 || (!ready.registrationOpen && (ready.stage === "READY" || ready.stage === "LIVE"));
+  const needsPublishConfirm = (changes ?? (hasChanges ? 1 : 0)) >= 1 || (!ready.registrationOpen && (ready.stage === "READY" || ready.stage === "LIVE"));
   const publishVariant = !ready.registrationOpen && !policyDirty && !publish.disabled ? "primary" : "secondary";
 
   function savePolicy() {
@@ -340,7 +345,10 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
 
       <div className={styles.layout}>
         <div className={styles.main}>
-          {policyNotice ? <p className={styles.help} role="status">{policyNotice}</p> : null}
+          {policyNotice ? <div className={styles.pendingNote}>
+            <p role="status">{policyNotice}</p>
+            <ProductButton type="button" variant="ghost" onClick={() => setPolicyNotice(null)}>확인</ProductButton>
+          </div> : null}
           {policyConflict ? <section className={styles.recovery} aria-labelledby="policy-conflict-heading">
             <h2 id="policy-conflict-heading" tabIndex={-1} className={styles.title}>다른 화면에서도 바뀐 접수 정책이 있습니다</h2>
             <p>아래 항목은 내가 바꾼 값과 다른 화면에서 저장된 값이 다릅니다. 선택만으로 저장되지는 않습니다.</p>
