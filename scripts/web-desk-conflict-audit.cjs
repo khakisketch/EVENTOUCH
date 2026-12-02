@@ -193,7 +193,9 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
     await dialog.locator('#desk-name').fill('합성 복구 데스크');
     await dialog.getByRole('radio', { name: '입장', exact: true }).check();
     assert.equal(await dialog.getByRole('button', { name: '데스크 저장' }).isDisabled(), true, 'direction change requires explicit acknowledgement');
-    await dialog.locator('#desk-direction-confirm').check();
+    // The label reaches back over the 20px box to give a 44px touch target (ffa460c), so tick it the way a finger does: through the sentence.
+    await dialog.locator('label[for="desk-direction-confirm"]').click();
+    assert.equal(await dialog.locator('#desk-direction-confirm').isChecked(), true);
     await dialog.getByRole('button', { name: '데스크 저장' }).click();
     await dialog.waitFor({ state: 'hidden' });
     const repaired = await current(legacyId);

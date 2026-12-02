@@ -123,8 +123,8 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     const printDisclosure = panel.locator('summary').filter({ hasText: '네임택 인쇄' });
     const closeDetail = panel.getByRole('button', { name: '닫기', exact: true });
     await closeDetail.focus(); await page.keyboard.press('Tab');
-    // The first stop is now the previous/next person control (the first person has no previous), never a collapsed print field.
-    check('phone detail wraps to its first visible control, not a collapsed print field', await panel.getByRole('button', { name: '다음 참가자' }).evaluate(el => el === document.activeElement));
+    // The first stop is the header's visible close (X) control (V24), never a collapsed print field.
+    check('phone detail wraps to its first visible control, not a collapsed print field', await panel.getByRole('button', { name: '참가자 상세 닫기' }).evaluate(el => el === document.activeElement));
     await page.keyboard.press('Shift+Tab');
     check('phone detail wraps backwards to its close action', await closeDetail.evaluate(el => el === document.activeElement));
     // The name-tag preview mounts after the disclosure's toggle event, so wait for it before tabbing.

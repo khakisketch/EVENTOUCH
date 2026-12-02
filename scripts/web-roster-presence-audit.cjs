@@ -54,13 +54,14 @@ async function main() {
     }
     await dialog.getByRole('alert').getByText(/입장 중/).waitFor();
     assert.equal((await read()).participants.find(p => p.id === person.id).status, 'APPROVED');
-    assert.equal(await dialog.getByLabel(`${person.name} 상태 변경`).inputValue(), 'APPROVED');
+    // V25: once the refreshed sheet knows the person is inside, the status select is hidden (the server would refuse it), so the guard shows as the alert and an unchanged status.
+    assert.equal(await dialog.getByLabel(`${person.name} 상태 변경`).count(), 0);
+    await dialog.getByText('참가 확정', { exact: true }).first().waitFor();
     assert.equal(await dialog.getByRole('alert').count(), 1);
-    const statusSelect = dialog.getByLabel(`${person.name} 상태 변경`);
-    assert.equal(await statusSelect.getAttribute('aria-describedby'), 'roster-inspector-status-error');
-    await statusSelect.focus();
+    assert.equal(await dialog.locator('#roster-inspector-status-error').count(), 1);
+    await dialog.getByRole('button', { name: '더 보기', exact: true }).focus();
     await page.keyboard.press('Tab');
-    // Reopened 2026-11-24 (policy decision 4): the 개인정보 삭제 zone is the last control of the sheet, so it sits between the status select and 닫기 in Tab order.
+    // Reopened 2026-11-24 (policy decision 4): the 개인정보 삭제 zone is the last control of the sheet, so it sits between the last manage control and 닫기 in Tab order.
     if (await dialog.getByRole('button', { name: /^개인정보 삭제/ }).evaluate(el => el === document.activeElement).catch(() => false)) await page.keyboard.press('Tab');
     assert.equal(await dialog.getByRole('button', { name: '닫기', exact: true }).evaluate(el => el === document.activeElement), true);
     for (const width of [1280, 390, 320]) {
@@ -72,6 +73,21 @@ async function main() {
       await page.screenshot({ path: path.join(out, `guard-${width}.png`), fullPage: true });
     }
     await page.setViewportSize({ width: 1280, height: 900 });
+    // The refreshed sheet hides the status select while the person is inside, so build a stale sheet again: leave, reopen while outside, then enter behind the sheet's back.
+    const newDesk = await command('desk.save', { name: '합성 퇴장 데스크', action: 'OUT', mode: 'desk', open: true });
+    assert.equal(newDesk.status, 201, JSON.stringify(newDesk.json));
+    const exit1 = await command('check.scan', { deskId: newDesk.json.desk.id, ticket: person.ticket, expectedAction: 'OUT' });
+    assert.equal(exit1.status, 200, JSON.stringify(exit1.json));
+    const reopenPerson = async () => {
+      await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
+      await page.locator('#roster-search').fill(person.name);
+      await page.getByRole('button', { name: `${person.name} 참가자 상세`, exact: true }).click();
+      await openSheetManage(dialog);
+      await dialog.getByLabel(`${person.name} 상태 변경`).waitFor();
+    };
+    await reopenPerson();
+    const reenter = await command('check.scan', { deskId: f.deskId, ticket: person.ticket, expectedAction: 'IN' });
+    assert.equal(reenter.status, 200, JSON.stringify(reenter.json));
     await dialog.getByLabel(`${person.name} 상태 변경`).selectOption('CANCELLED');
     const cancelResponse = page.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) &&
       response.request().method() === 'POST' && response.request().postDataJSON()?.payload?.status === 'CANCELLED');
@@ -79,10 +95,9 @@ async function main() {
     assert.equal((await cancelResponse).status(), 409);
     await dialog.getByRole('alert').getByText(/먼저 퇴장/).waitFor();
     assert.equal((await read()).participants.find(p => p.id === person.id).status, 'APPROVED');
-    const newDesk = await command('desk.save', { name: '합성 퇴장 데스크', action: 'OUT', mode: 'desk', open: true });
-    assert.equal(newDesk.status, 201, JSON.stringify(newDesk.json));
     const exit = await command('check.scan', { deskId: newDesk.json.desk.id, ticket: person.ticket, expectedAction: 'OUT' });
     assert.equal(exit.status, 200, JSON.stringify(exit.json));
+    await reopenPerson();
     const statusResponse = page.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) &&
       response.request().method() === 'POST' && response.request().postDataJSON()?.command === 'participant.status');
     await dialog.getByLabel(`${person.name} 상태 변경`).selectOption('PENDING');

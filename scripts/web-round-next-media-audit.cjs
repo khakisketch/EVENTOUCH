@@ -266,11 +266,11 @@ async function main() {
       await page.locator('#evidence-photo-archive').waitFor({ timeout: UI_TIMEOUT });
       await pickSection();
       // Reopened 2026-11-20: 현장 사진 증빙함은 구글 포토식 정렬 행이다. 각 칸이 사진 자신의 비율(EXIF 회전 반영 뒤 naturalWidth/Height)을
-      // 따라 잘림·여백 없이 맞춰지므로 칸은 li가 아니라 div[class*=galleryCell]이고, 사진은 object-fit: cover로 칸을 꽉 채운다.
+      // 따라 잘림·여백 없이 맞춰지므로 칸은 줄(ul) 안의 li[class*=galleryCell]이고, 사진은 object-fit: cover로 칸을 꽉 채운다.
       // '상자 안에 모든 픽셀이 보인다 / 비율이 유지된다'는 의도는 같은 칸 비율 = 사진 비율(잘림 0)로 검증한다.
-      const gallery = page.locator('div[class*=galleryCell] img');
+      const gallery = page.locator('li[class*=galleryCell] img');
       await gallery.first().waitFor({ timeout: UI_TIMEOUT });
-      await page.waitForFunction(() => [...document.querySelectorAll('div[class*=galleryCell] img')].every((img) => img.complete && img.naturalWidth > 0), null, { timeout: UI_TIMEOUT });
+      await page.waitForFunction(() => [...document.querySelectorAll('li[class*=galleryCell] img')].every((img) => img.complete && img.naturalWidth > 0), null, { timeout: UI_TIMEOUT });
       await settleLayout(page);
       assert.equal(await gallery.count(), 2, `photos/${width}: gallery renders both saved photos`);
       const thumbs = await gallery.evaluateAll((imgs) => imgs.map((img) => {

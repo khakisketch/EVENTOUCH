@@ -61,13 +61,14 @@ async function main() {
       // Reopened 2026-12-01: the stage block is a folded line; the #settings-stage hash opens it.
       await page.goto(`${base}/settings#settings-stage`);
       await page.locator('#settings-stage').waitFor();
-      check(`settings@${width}: sections stay mounted`, await page.locator('[data-settings-section]').count() === 4);
-      await page.getByRole('button', { name: '수정', exact: true }).click();
-      await page.locator('#set-name').waitFor();
+      // V26: the intake policy moved to 참가자 › 신청 및 접수, so settings keeps basics, features and stage.
+      check(`settings@${width}: sections stay mounted`, await page.locator('[data-settings-section]').count() === 3);
+      // V35: #settings-stage opens the 진행 단계 tab; the 수정 button belongs to the 기본 정보 tab.
+      check(`settings@${width}: stage deep link opens the stage tab`, await page.getByRole('tab', { name: /^진행 단계/ }).getAttribute('aria-selected') === 'true');
+      check(`settings@${width}: stage deep link`, new URL(page.url()).hash === '#settings-stage' || await page.locator('#settings-stage').isVisible());
+      await openSettingsBasics(page);
       const original = await page.locator('#set-name').inputValue();
       await page.locator('#set-name').fill(`${original} 미저장`);
-      await page.locator('#settings-stage').scrollIntoViewIfNeeded();
-      check(`settings@${width}: stage deep link`, new URL(page.url()).hash === '#settings-stage' || await page.locator('#settings-stage').isVisible());
       check(`settings@${width}: drawer retains draft`, await page.locator('#set-name').inputValue() === `${original} 미저장`);
       await page.locator('#set-name').fill(original);
       await page.keyboard.press('Escape');
@@ -111,25 +112,24 @@ async function main() {
       const connection = page.getByRole('status').filter({ hasText: '현재 조직 발송 연결:' });
       check(`messages@${width}: delivery limit visible without opening help`, await connection.isVisible()
         && await connection.getByText('미연동', { exact: true }).isVisible()
-        && await connection.getByText(/실제로 전달되지 않/).isVisible()
+        && await connection.getByText(/실제로 전달되지 않|즉시 실제 발송은 할 수 없/).isVisible() // V2: an unconnected org now says immediate real sending is unavailable
         && await connection.evaluate(el => !el.closest('details')));
-      await messageStep(page, 3);
-      // Reopened 2026-11-24 (시안 A): the 발송 검토 button lives in a sticky dock (an opaque strip that keeps it in reach
-      // while writing). At the end of the form the dock must sit below the send summary, never over it.
+      // Reopened 2026-12-02 (V3.3, 결정 3): 발송 검토 sits in step 2's one sticky footer, which also holds the send summary line.
+      // At the end of the form the footer must not cover the content above it, and the summary and the button must not overlap.
+      await messageStep(page, 2);
       const geometry = await page.locator('#campaign-submit').evaluate(el => {
-        const dock = el.closest('[class*="sendDock"]');
+        const dock = el.closest('[class*="stepFooter"]');
         // Scroll every scroller to its end: a sticky element is already "in view", so scrollIntoView would not move it.
         for (let node = dock.parentElement; node; node = node.parentElement) if (node.scrollHeight > node.clientHeight + 1) node.scrollTop = node.scrollHeight;
         window.scrollTo(0, document.documentElement.scrollHeight);
-        // Reopened 2026-11-26: the send summary (sendArea) is a sibling of the dock's wrapper, not inside it.
-        const area = document.querySelector('[class*="sendArea"]');
+        const area = dock.querySelector('#campaign-submit-warning');
+        const above = dock.previousElementSibling;
         const style = getComputedStyle(dock);
-        const dockRect = dock.getBoundingClientRect(); const areaRect = area.getBoundingClientRect(); return { position: style.position, background: style.backgroundColor, dockTop: dockRect.top, dockBottom: dockRect.bottom, areaTop: areaRect.top, areaBottom: areaRect.bottom, areaHeight: area.getBoundingClientRect().height };
+        const dockRect = dock.getBoundingClientRect(); const areaRect = area.getBoundingClientRect(); const buttonRect = el.getBoundingClientRect(); const aboveRect = above.getBoundingClientRect();
+        return { position: style.position, background: style.backgroundColor, dockTop: dockRect.top, dockBottom: dockRect.bottom, areaTop: areaRect.top, areaBottom: areaRect.bottom, areaHeight: areaRect.height, aboveBottom: aboveRect.bottom,
+          summaryOverlapsButton: areaRect.left < buttonRect.right - 1 && buttonRect.left < areaRect.right - 1 && areaRect.top < buttonRect.bottom - 1 && buttonRect.top < areaRect.bottom - 1 };
       });
-      // Reopened 2026-11-26: on a phone the dock is an opaque sticky strip; on a desktop it sits in the flow. Either way it never covers the summary.
-      const overlaps = geometry.dockTop < geometry.areaBottom - 1 && geometry.areaTop < geometry.dockBottom - 1;
-      const sticky = width <= 768;
-      check(`messages@${width}: review dock never covers the send summary above it`, (sticky ? geometry.position === 'sticky' && geometry.background !== 'rgba(0, 0, 0, 0)' : geometry.position === 'static') && geometry.areaHeight > 0 && !overlaps, geometry);
+      check(`messages@${width}: review footer never covers the content or the send summary`, geometry.position === 'sticky' && geometry.background !== 'rgba(0, 0, 0, 0)' && geometry.areaHeight > 0 && !geometry.summaryOverlapsButton && geometry.aboveBottom <= geometry.dockTop + 1, geometry);
       await capture('messages', width);
 
       await page.goto(`${base}/reports`);

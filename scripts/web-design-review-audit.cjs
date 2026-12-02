@@ -71,10 +71,12 @@ async function main() {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}/${width} overflow`);
         const targets = await page.locator('main button:visible').evaluateAll(els => els.map(el => {
           const r = el.getBoundingClientRect();
-          return { name: el.textContent.trim(), width: r.width, height: r.height };
+          // V3.3 V9/H11 (DESIGN.md): the screen-level underline tabs are 36px tall on wide fine-pointer screens only; phones and touch keep 44px.
+          return { name: el.textContent.trim(), width: r.width, height: r.height, headerTab: el.getAttribute('role') === 'tab' && Boolean(el.closest('[class*="switch"]')) };
         }));
+        const minHeight = t => t.headerTab && width >= 769 ? 36 : 44;
         // The baseline records incumbent defects; the delivered build must pass.
-        if (!before) assert.ok(targets.every(t => t.width >= 44 && t.height >= 44), `${name}/${width}: target below 44px ${JSON.stringify(targets.filter(t => t.width < 44 || t.height < 44))}`);
+        if (!before) assert.ok(targets.every(t => t.width >= 44 && t.height >= minHeight(t)), `${name}/${width}: target below 44px ${JSON.stringify(targets.filter(t => t.width < 44 || t.height < minHeight(t)))}`);
         checks.push({ name, width, overflow: false, targets });
         if (!before && name === 'content') {
           // Reopened 2026-11-20: 공지 행은 눌러서 편집기를 여는 한 줄(LedgerRow)로 바뀌었고, 삭제는 편집기 안의 '삭제'(파괴 버튼)로 옮겨졌다.

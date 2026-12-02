@@ -64,7 +64,8 @@ async function main() {
           const lit = side?.querySelector('a[aria-current="page"]');
           const eventLink = [...(side?.querySelectorAll('a') ?? [])].find(link => /\/console\/events\/[^/]+$/.test(link.getAttribute('href') ?? ''));
           return {
-            title: title?.textContent.trim(), titleBox: box(title), eventBox: box(eventName), eventLinkInHeader: Boolean(el.querySelector('a')),
+            title: title?.textContent.trim(), titleBox: box(title), eventBox: box(eventName), eventLinkInHeader: [...el.querySelectorAll('a')].some(link => /\/console\/events\/[^/]+\/?$/.test(link.getAttribute('href') ?? '')),
+            // V3.3: the 명단 | 신청 및 접수 switch is made of links; only a link back to the event overview would be a breadcrumb.
             railVisible: Boolean(side && side.getBoundingClientRect().width > 0 && getComputedStyle(side).visibility !== 'hidden'),
             railLit: lit?.textContent.trim() ?? null, railEventHref: eventLink?.getAttribute('href') ?? null,
           };
