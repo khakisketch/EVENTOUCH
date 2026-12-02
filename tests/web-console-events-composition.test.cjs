@@ -43,7 +43,7 @@ test("approved event list design stays locked", () => {
   assert.equal((home.match(/\{viewSwitch\}/g) || []).length, 1, "drawn once");
   assert.doesNotMatch(home, /콜시트/u, "the list view is named 목록");
   for (const name of ["목록", "달력"]) {
-    assert.match(home, new RegExp(`aria-label="${name}"\\s+title="${name}"`, "u"), `${name}: name and title stay when the text is hidden`);
+    assert.match(home, new RegExp(`aria-label="${name}"\\s+title=\\{phone \\? "${name}" : undefined\\}`, "u"), `${name}: the name stays; the title shows only while the words are hidden (phones)`);
     assert.match(home, new RegExp(`<span className=\\{styles\\.viewLabel\\}>${name}</span>`, "u"));
   }
   assert.match(css, /@media \(max-width: 768px\) \{[\s\S]*?\.viewLabel \{ position: absolute;/u, "phones hide the words visually, not from assistive technology");
@@ -126,7 +126,11 @@ test("a row is date tile, name, one quiet line, stage pill, chevron; the next ac
 test("새 행사 만들기 is the header's primary action; view switch and calendar are kept", () => {
   // Reopened 2026-12-02 (V3.3 V14): creation moved from the toolbar row to the page header, also while loading or failed.
   assert.equal((home.match(/headerActions=\{headerCreate\}/g) || []).length, 3, "loading, failed and ready share one header action");
-  assert.match(home, /const headerCreate = canCreate === false \? \(\s*<p className=\{styles\.createDenied\} role="note">조직 소유자만 새 행사를 만들 수 있습니다\.<\/p>/u, "no permission keeps the existing explanation");
+  // M1 (W8-W10 review): the header's right side holds the action only; the no-permission sentence is the feedback slot's, under the header.
+  assert.match(home, /const createDenied = canCreate === false \? \(\s*<p className=\{styles\.createDenied\} role="note">조직 소유자만 새 행사를 만들 수 있습니다\.<\/p>\s*\) : undefined;/u, "no permission keeps the existing explanation");
+  assert.match(home, /const headerCreate = canCreate === false \? undefined : \(/u, "the header holds no sentence");
+  assert.equal((home.match(/feedback=\{createDenied\}/g) || []).length, 2, "loading and failed draw the sentence too");
+  assert.match(home, /feedback=\{createDenied \|\| refreshError \|\| receiptNotice \? <>\s*\{createDenied\}/u, "ready draws it first in the feedback slot");
   // Review M2: pressable only once the list is ready AND the viewer is known to be allowed; a disabled button says why.
   assert.match(home, /disabled=\{state\.kind !== "ready" \|\| canCreate !== true\}/u);
   assert.match(home, /aria-describedby=\{state\.kind !== "ready" \|\| canCreate !== true \? "events-create-reason" : undefined\}/u);

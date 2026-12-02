@@ -2138,16 +2138,17 @@ a.pill:hover {
   }
 
   /* W9 (2026-12-02, owner): the phone menu trigger is the icon alone: no box, no fill, a 44px touch target. The 22px
-     icon sits centred in it, so the glyph (bar x of 4, scale 22/24, minus half the 2.2px stroke and its round cap) starts
-     13.57px in from the button's left edge; the negative start margin puts that glyph edge on the page gutter, the
-     title's left. */
+     icon sits centred in it, so the glyph starts (target - icon) / 2 + the bar's x (4 of 24, scaled) minus half its stroke
+     (2.4 of 24, scaled; the round cap) in from the button's left edge, about 13.57px. The negative start margin is that
+     sum, which puts the glyph edge on the page gutter, the title's left. */
   .console-global-trigger {
+    --menu-icon: 22px;
     display: inline-flex;
     min-width: 44px;
     min-height: 44px;
     align-items: center;
     gap: var(--s1);
-    margin-inline-start: -13.57px;
+    margin-inline-start: calc(-1 * ((var(--control-min-size) - var(--menu-icon)) / 2 + var(--menu-icon) * (4 - 1.2) / 24));
     padding: 0;
     border: 0;
     border-radius: var(--radius-small);
@@ -2180,8 +2181,8 @@ a.pill:hover {
   }
 
   svg.console-global-trigger-bars {
-    width: 22px;
-    height: 22px;
+    width: var(--menu-icon);
+    height: var(--menu-icon);
     flex: none;
     fill: none;
     stroke: currentColor;

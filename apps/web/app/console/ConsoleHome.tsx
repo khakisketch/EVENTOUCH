@@ -22,6 +22,7 @@ import type { CSSProperties } from "react";
 import { cardHeaderTheme } from "./event-card-theme";
 import styles from "./console-home.module.css";
 import CountTabs from "./console-ui/CountTabs";
+import usePhoneViewport from "./console-ui/use-phone-viewport";
 import { consoleFetch, subscribeConsoleFreshness } from "../../lib/console-api";
 
 type ConsoleEvent = {
@@ -413,6 +414,7 @@ export default function ConsoleHome() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<EventFilter>("all");
   const [view, setView] = useState<HomeView>("cards");
+  const phone = usePhoneViewport();
   const [monthCursor, setMonthCursor] = useState(() => {
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() };
@@ -782,9 +784,12 @@ export default function ConsoleHome() {
     : state.kind === "failed" ? "행사 목록을 불러오지 못했습니다."
     : viewerFailed ? "만들 수 있는 권한을 확인하지 못했습니다. 다시 불러오면 확인합니다."
     : "만들 수 있는 권한을 확인하는 중입니다.";
-  const headerCreate = canCreate === false ? (
+  // The header's right side holds the action only: a viewer who may not create gets the sentence under the header
+  // (the feedback slot), where a long line cannot crowd the title on a phone.
+  const createDenied = canCreate === false ? (
     <p className={styles.createDenied} role="note">조직 소유자만 새 행사를 만들 수 있습니다.</p>
-  ) : (
+  ) : undefined;
+  const headerCreate = canCreate === false ? undefined : (
     <>
       <ProductButton
         type="button"
@@ -802,7 +807,7 @@ export default function ConsoleHome() {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="events" headerActions={headerCreate}>
+      <ConsolePage pageId="events" headerActions={headerCreate} feedback={createDenied}>
         {/* Page title comes from the ConsolePage registry; this file owns no heading. */}
         <ConsoleStatePanel kind="loading" shape="cards" message="행사 목록을 불러오고 있습니다." />
       </ConsolePage>
@@ -810,7 +815,7 @@ export default function ConsoleHome() {
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="events" headerActions={headerCreate}>
+      <ConsolePage pageId="events" headerActions={headerCreate} feedback={createDenied}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload before the directory retry. */}
         <ConsoleStatePanel
           kind="failed"
@@ -851,7 +856,7 @@ export default function ConsoleHome() {
         className={`${styles.viewButton}${view === "cards" ? ` ${styles.viewActive}` : ""}`}
         aria-pressed={view === "cards"}
         aria-label="목록"
-        title="목록"
+        title={phone ? "목록" : undefined}
         onClick={() => setView("cards")}
       >
         <RowsIcon />
@@ -862,7 +867,7 @@ export default function ConsoleHome() {
         className={`${styles.viewButton}${view === "calendar" ? ` ${styles.viewActive}` : ""}`}
         aria-pressed={view === "calendar"}
         aria-label="달력"
-        title="달력"
+        title={phone ? "달력" : undefined}
         onClick={() => setView("calendar")}
       >
         <CalendarIcon />
@@ -947,7 +952,8 @@ export default function ConsoleHome() {
     <ConsolePage
       pageId="events"
       headerActions={headerCreate}
-      feedback={refreshError || receiptNotice ? <>
+      feedback={createDenied || refreshError || receiptNotice ? <>
+        {createDenied}
         {refreshError ? <ConsoleFeedback kind="error">{refreshError} 이전 목록은 유지됩니다. <ProductButton variant="ghost" type="button" onClick={() => setReloadTick((tick) => tick + 1)}>다시 불러오기</ProductButton></ConsoleFeedback> : null}
         {receiptNotice ? <ConsoleFeedback kind="success">{receiptNotice}</ConsoleFeedback> : null}
       </> : undefined}

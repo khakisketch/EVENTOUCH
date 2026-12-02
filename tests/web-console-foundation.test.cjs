@@ -415,6 +415,10 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   assert.equal(cssDeclarations(css, `${tabsHeader} .pageTitleGroup`, '(max-width: 768px)')['flex-wrap'], 'nowrap');
   // W10: which screens keep the buttons under the description is one list in the shared frame (several buttons no menu can take).
   assert.match(readUi('ConsolePage.tsx'), /ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId\[\] = \["content", "attendeePage", "form", "programs"\]/u);
+  // L1 (review): the skeleton's chip room is the same list, not a second copy.
+  assert.match(readUi('ConsolePage.tsx'), /export const ACTIONS_BELOW_PAGE_IDS/u);
+  assert.match(readUi('ConsoleRouteSkeleton.tsx'), /import ConsolePage, \{ ACTIONS_BELOW_PAGE_IDS \} from "\.\/ConsolePage";[\s\S]*const CHIP_PAGE_IDS: readonly ConsolePageId\[\] = ACTIONS_BELOW_PAGE_IDS;/u);
+  assert.doesNotMatch(readUi('ConsoleRouteSkeleton.tsx'), /\["content", "attendeePage", "form", "programs"\]/u);
   assert.match(readUi('ConsolePageHeader.tsx'), /data-actions=\{actionsBelow \|\| entered \|\| back \? "below" : undefined\}/u);
   assert.match(readWeb('app/console/console-ui/use-phone-viewport.ts'), /\(max-width: 768px\)/u);
   const theme = readWeb('app/console/events/[id]/page/ThemeWorkspace.tsx');

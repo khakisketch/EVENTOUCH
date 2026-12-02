@@ -46,9 +46,9 @@ const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["participantImport", "draws"
  * Phones draw a header's one action on the title row's right (W10, 2026-12-02). These screens carry several header buttons
  * (게시 검토 + 공지 작성, 초안 저장 + 더 보기 + 게시 검토, 새로고침 + 게시 검토 + 프로그램 만들기) that no existing 더 보기 menu can take, so
  * they keep the buttons as one line under the description. The 행사 페이지 screens share a bundle (one tab y), so 신청 양식 follows
- * its siblings; the same ids get the room for the publish-state chip while loading (ConsoleRouteSkeleton).
+ * its siblings; the same ids get the room for the publish-state chip while loading (ConsoleRouteSkeleton imports this list).
  */
-const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = ["content", "attendeePage", "form", "programs"];
+export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = ["content", "attendeePage", "form", "programs"];
 
 /**
  * Shared menu-page frame: one title from the registry, one body rhythm.

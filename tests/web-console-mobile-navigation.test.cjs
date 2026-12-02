@@ -296,6 +296,8 @@ test('trigger and popup stay phone-only in the dark sidebar voice', () => {
   // recognizable at phone widths and inherits the trigger color.
   assert.match(css, /\.console-global-trigger-bars\s*\{[^}]*stroke:\s*currentColor/su);
   // W9 (2026-12-02, owner): icon only, no border or fill, 44px target, a slightly heavier round-capped stroke.
+  // L3 (review): the negative start margin is derived, not a magic number: (target - icon) / 2 + bar x minus half the stroke.
+  assert.match(css, /--menu-icon:\s*22px;[\s\S]*margin-inline-start:\s*calc\(-1 \* \(\(var\(--control-min-size\) - var\(--menu-icon\)\) \/ 2 \+ var\(--menu-icon\) \* \(4 - 1\.2\) \/ 24\)\);/u);
   assert.match(css, /\.console-global-trigger\s*\{[^}]*border:\s*0;[^}]*background:\s*transparent/su);
   assert.doesNotMatch(css, /\.console-global-trigger\s*\{[^}]*border:\s*1px/su);
   assert.match(css, /svg\.console-global-trigger-bars\s*\{[^}]*stroke-width:\s*2\.4[^}]*stroke-linecap:\s*round/su);

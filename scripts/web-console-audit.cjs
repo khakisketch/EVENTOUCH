@@ -1051,6 +1051,79 @@ async function main() {
       }
     });
 
+    // M2 (W8-W10 review): on phones (390, 320) the screens of one bundle draw their tab row at ONE y, and a direct visit that
+    // waits 3s for the account and its data keeps the tab row (and the title) where the final screen puts them.
+    for (const width of [390, 320]) {
+      const BUNDLES = {
+        참가자: ['participants', 'participants/registration'],
+        '현장 관리': ['operations', 'rewards'],
+        '행사 페이지': ['content', 'page', 'form'],
+        '결과 보고서': ['reports', 'photos', 'analysis'],
+      };
+      const SINGLE_TAB_SCREENS = ['programs', 'messages', 'settings'];
+      const headerY = (page) => page.evaluate(() => {
+        const header = document.querySelector('main h1')?.closest('header');
+        if (!header) return null;
+        const tabs = header.querySelector('[data-console-view-switch], [role="tablist"]');
+        return { h1: Math.round(header.querySelector('h1').getBoundingClientRect().y * 10) / 10, tabs: tabs ? Math.round(tabs.getBoundingClientRect().y * 10) / 10 : null, busy: Boolean(document.querySelector('[aria-busy="true"]')) };
+      });
+      await check(`phone/bundle-tab-y@${width}`, async () => {
+        const context = await newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
+        await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
+        const page = await context.newPage();
+        try {
+          for (const [bundle, screens] of Object.entries(BUNDLES)) {
+            const ys = [];
+            for (const screen of screens) {
+              await page.goto(`${baseUrl}/console/events/${eventId}/${screen}`, { waitUntil: 'networkidle' });
+              await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
+              const y = await headerY(page);
+              if (!y || y.tabs === null) throw new Error(`${bundle}/${screen}@${width}: no tab row in the header`);
+              ys.push({ screen, ...y });
+            }
+            if (new Set(ys.map((item) => item.tabs)).size !== 1) throw new Error(`${bundle}@${width}: tab rows differ between screens: ${JSON.stringify(ys)}`);
+          }
+        } finally {
+          await page.close();
+          await context.close();
+        }
+      });
+      await check(`phone/first-entry-motion@${width}`, async () => {
+        const context = await newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
+        await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
+        try {
+          for (const screen of [...Object.values(BUNDLES).flat(), ...SINGLE_TAB_SCREENS]) {
+            const page = await context.newPage();
+            // Every API answer takes 3s: the skeleton (account and role unknown) stays on screen, then the real screen arrives.
+            await page.route('**/api/**', async (route) => { await new Promise((resolve) => setTimeout(resolve, 3000)); await route.continue().catch(() => {}); });
+            try {
+              page.goto(`${baseUrl}/console/events/${eventId}/${screen}`, { waitUntil: 'commit' }).catch(() => {});
+              const started = Date.now();
+              const seen = [];
+              let settled = 0;
+              while (Date.now() - started < 20000 && settled < 3) {
+                const y = await headerY(page).catch(() => null);
+                if (y) {
+                  seen.push(y);
+                  if (!y.busy && Date.now() - started > 3000) settled += 1;
+                }
+                await new Promise((resolve) => setTimeout(resolve, 150));
+              }
+              if (settled < 3) throw new Error(`${screen}@${width}: the screen never finished loading`);
+              if (!seen.some((item) => item.busy)) throw new Error(`${screen}@${width}: the skeleton was never seen, so the check proved nothing`);
+              if (new Set(seen.map((item) => item.tabs)).size !== 1 || new Set(seen.map((item) => item.h1)).size !== 1) {
+                throw new Error(`${screen}@${width}: the header moved between the skeleton and the final screen: ${JSON.stringify([...new Set(seen.map((item) => `${item.h1}/${item.tabs}`))])}`);
+              }
+            } finally {
+              await page.close();
+            }
+          }
+        } finally {
+          await context.close();
+        }
+      });
+    }
+
     // Phone composition is an outcome, not just zero document overflow.
     // These are the screenshot-feedback widths; keep both independently.
     for (const width of [360, 412]) {
@@ -1104,7 +1177,8 @@ async function main() {
             const button = viewGroup.getByRole('button', { name, exact: true });
             const box = await button.boundingBox();
             if (!box || box.height < 44 || box.width < 44) throw new Error(`${name} below 44px: ${JSON.stringify(box)}`);
-            if ((await button.getAttribute('title')) !== name) throw new Error(`${name} has no title`);
+            // L5: the title names the icon only while the words are hidden (phones); wide screens show the words.
+            if ((await button.getAttribute('title')) !== (width <= 768 ? name : null)) throw new Error(`${name} title is wrong for ${width}px: ${await button.getAttribute('title')}`);
             if (width <= 768 && Math.round(box.width) > 48) throw new Error(`${name} is not icon-only on a phone: ${box.width}px`);
           }
           if (await page.getByText('콜시트').count()) throw new Error('the retired 콜시트 name is still drawn');
