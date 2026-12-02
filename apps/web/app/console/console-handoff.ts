@@ -90,6 +90,6 @@ export function buildApprovedMessageHandoffHref(eventId: string, ids: string[]):
 export function buildMessageHandoffHref(eventId: string, ids: string[], status?: string): string {
   const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
   const key = status?.trim().toUpperCase() ?? "";
-  const base = `/console/events/${encodeURIComponent(eventId)}/messages?to=${encodeURIComponent(unique.join(","))}`;
+  const base = `/console/events/${encodeURIComponent(eventId)}/messages/compose?to=${encodeURIComponent(unique.join(","))}`;
   return key === "APPROVED" || key === "PENDING" || key === "WAITLIST" ? `${base}&status=${key}` : base;
 }

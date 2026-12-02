@@ -53,26 +53,26 @@ test('recipient status reader: explicit allowlist, absent leaves the filter, bad
 test('approved handoff href carries exactly the approved ids plus the filter', () => {
   assert.equal(
     handoff.buildApprovedMessageHandoffHref('event-1', ['p1', 'p2']),
-    '/console/events/event-1/messages?to=p1%2Cp2&status=APPROVED'
+    '/console/events/event-1/messages/compose?to=p1%2Cp2&status=APPROVED'
   );
   // Dedupes and drops blanks; never invents ids.
   assert.equal(
     handoff.buildApprovedMessageHandoffHref('event-1', ['p1', ' p1 ', '', 'p2']),
-    '/console/events/event-1/messages?to=p1%2Cp2&status=APPROVED'
+    '/console/events/event-1/messages/compose?to=p1%2Cp2&status=APPROVED'
   );
   assert.equal(
     handoff.buildApprovedMessageHandoffHref('event 1', []),
-    '/console/events/event%201/messages?to=&status=APPROVED'
+    '/console/events/event%201/messages/compose?to=&status=APPROVED'
   );
 });
 
 // V3.3 U4: 참가자 상세의 「메시지 작성」 names the person's own status when the composer accepts it.
 test('single-person message handoff names the status the composer accepts, otherwise ?to= only', () => {
-  assert.equal(handoff.buildMessageHandoffHref('e1', ['p1'], 'PENDING'), '/console/events/e1/messages?to=p1&status=PENDING');
-  assert.equal(handoff.buildMessageHandoffHref('e1', ['p1'], 'waitlist'), '/console/events/e1/messages?to=p1&status=WAITLIST');
+  assert.equal(handoff.buildMessageHandoffHref('e1', ['p1'], 'PENDING'), '/console/events/e1/messages/compose?to=p1&status=PENDING');
+  assert.equal(handoff.buildMessageHandoffHref('e1', ['p1'], 'waitlist'), '/console/events/e1/messages/compose?to=p1&status=WAITLIST');
   assert.equal(handoff.buildMessageHandoffHref('e1', ['p1'], 'APPROVED'), handoff.buildApprovedMessageHandoffHref('e1', ['p1']));
-  assert.equal(handoff.buildMessageHandoffHref('e1', ['p1'], 'CANCELLED'), '/console/events/e1/messages?to=p1');
-  assert.equal(handoff.buildMessageHandoffHref('e1', ['p1']), '/console/events/e1/messages?to=p1');
+  assert.equal(handoff.buildMessageHandoffHref('e1', ['p1'], 'CANCELLED'), '/console/events/e1/messages/compose?to=p1');
+  assert.equal(handoff.buildMessageHandoffHref('e1', ['p1']), '/console/events/e1/messages/compose?to=p1');
 });
 
 // --- roster wiring --------------------------------------------------------------

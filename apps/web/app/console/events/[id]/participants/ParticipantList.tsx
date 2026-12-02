@@ -1815,7 +1815,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   // assignment above is untouched.
   const handoffIds = selectedIds.filter((id) => knownIds.has(id));
   const handoffOverLimit = handoffIds.length > 200;
-  const handoffHref = `/console/events/${encodeURIComponent(eventId)}/messages?to=${encodeURIComponent(handoffIds.join(","))}`;
+  const handoffHref = buildMessageHandoffHref(eventId, handoffIds);
 
   // 필터 패널은 툴바 위에 겹쳐 뜨는 비모달 카드다(아래 목록을 밀지 않는다).
   // 닫으면 display:none으로 탭 정지가 사라지므로, 패널 안에 포커스가 있었다면

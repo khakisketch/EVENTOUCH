@@ -364,7 +364,7 @@ test('roster hands its selection to messages through ?to=', () => {
   assert.match(list, /handoffIds/u, 'handoff uses the full known selection including hidden rows');
   assert.match(list, /id="roster-send-message"/u, 'handoff action has a stable selector');
   assert.match(list, /메시지 작성/u);
-  assert.match(list, /\/messages\?to=/u, 'handoff links to the messages workspace with ?to=');
+  assert.match(list, /const handoffHref = buildMessageHandoffHref\(eventId, handoffIds\)/u, 'handoff uses the shared compose address builder with the known selection');
   assert.match(list, /handoffOverLimit/u);
   assert.match(list, /> 200/u, 'handoff caps at 200 ids');
   assert.match(list, /대상이 너무 많습니다\. 필터로 대상을 좁혀 주세요/u, 'over-limit handoff explains how to narrow');
