@@ -35,7 +35,7 @@ test('every menu parent has one description line (V3.3 V10); entered screens and
     content: '참가자가 휴대폰에서 보는 행사 안내와 디자인을 관리합니다.',
     programs: '투표, 퀴즈, 추첨 등 참여 프로그램을 만들고 운영합니다.',
     reports: '행사 통계와 현장 기록을 정리하고 결과 보고서를 작성합니다.',
-    settings: '행사 기본 정보, 사용 기능과 진행 단계를 관리합니다.',
+    settings: '행사 기본 정보, 운영 기능과 진행 단계를 관리합니다.',
   };
   for (const [page, line] of Object.entries(expected)) assert.equal(nav.consolePageDescription(page), line, `${page} description`);
   // A screen under a parent shares its parent's line.

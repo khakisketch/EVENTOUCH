@@ -35,7 +35,7 @@ test('사용 기능 keeps its checkboxes and save; only counts, one plain line p
   assert.match(workspace, /group\.ids\.filter\(\(id\) => features\.includes\(id\)\)\.length\} \/ \{group\.ids\.length\} 켜짐/);
   assert.match(workspace, /저장 안 된 변경\{featureChangeCount > 0 \? ` \$\{featureChangeCount\}개` : ""\}/);
   assert.equal((workspace.match(/<ConsoleFormActions sticky>/g) || []).length, 1, 'the features save row stays sticky and unchanged in role');
-  assert.match(workspace, /<span className="sr-only">사용 기능<\/span>/, 'the board title is not repeated on screen; it is still read in order before the bar');
+  assert.match(workspace, /<span className="sr-only">운영 기능<\/span>/, 'the board title is not repeated on screen; it is still read in order before the bar');
   assert.match(settingsCss, /\.featureRow\[data-on="true"\] \{ background: color-mix\(in srgb, var\(--ink\) 4%, var\(--paper\)\); \}/);
   assert.match(settingsCss, /\.featureRow \{[^}]*grid-template-areas: "box name" "\. hint"/s);
 });

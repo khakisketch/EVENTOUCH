@@ -69,7 +69,7 @@ const { openSettingsBasics, closeSettingsBasics, openSettingsFeatures } = requir
     await page.locator('#set-name').fill('합성 다른 구역 초안');
     await closeSettingsBasics(page);
     await openSettingsFeatures(page);
-    await page.getByLabel('퀴즈', { exact: true }).check();
+    await page.locator('label[for="feature-quiz"]').click();
     await page.screenshot({ path: path.join(output, 'features-before-conflict.png'), fullPage: true });
 
     phase = 'other operator and unrelated reload';
@@ -127,7 +127,7 @@ const { openSettingsBasics, closeSettingsBasics, openSettingsFeatures } = requir
     assert.equal(writes.length, writesBeforeChoice);
     assert.ok((await current()).includes('reward'));
     await openSettingsFeatures(page);
-    await page.getByLabel('경품', { exact: true }).check();
+    await page.locator('label[for="feature-reward"]').click();
     await openSettingsFeatures(page);
     await page.getByRole('button', { name: '운영 기능 저장' }).click();
     await page.getByText('운영 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
@@ -137,7 +137,7 @@ const { openSettingsBasics, closeSettingsBasics, openSettingsFeatures } = requir
     const fresh = await context.newPage();
     await fresh.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/settings`);
     await openSettingsFeatures(fresh);
-    await fresh.getByLabel('퀴즈', { exact: true }).uncheck();
+    await fresh.locator('label[for="feature-quiz"]').click();
     const existing = await current();
     assert.equal((await command('event.features', { features: existing.filter((value) => value !== 'payment') })).status, 200);
     await openSettingsFeatures(fresh);
@@ -154,7 +154,7 @@ const { openSettingsBasics, closeSettingsBasics, openSettingsFeatures } = requir
 
     phase = 'unconfirmed request and receipt';
     await page.reload();
-    await page.getByLabel('Q&A', { exact: true }).check();
+    await page.locator('label[for="feature-qa"]').click();
     commandFault = 'abort';
     await openSettingsFeatures(page);
     await page.getByRole('button', { name: '운영 기능 저장' }).click();

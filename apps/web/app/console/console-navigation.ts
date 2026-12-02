@@ -73,7 +73,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   attendeePage: { label: "행사 페이지", title: "행사 페이지", scope: "event", layout: "workspace" },
   form: { label: "신청 양식", title: "신청 양식", scope: "event", layout: "workspace" },
   rewards: { label: "경품 지급", title: "경품 지급", scope: "event", layout: "workspace" },
-  settings: { label: "행사 설정", title: "행사 설정", description: "행사 기본 정보, 사용 기능과 진행 단계를 관리합니다.", scope: "event", layout: "workspace" },
+  settings: { label: "행사 설정", title: "행사 설정", description: "행사 기본 정보, 운영 기능과 진행 단계를 관리합니다.", scope: "event", layout: "workspace" },
   reports: { label: "결과 보고서", title: "결과 보고서", description: "행사 통계와 현장 기록을 정리하고 결과 보고서를 작성합니다.", scope: "event", layout: "workspace" },
   analysis: { label: "기간 분석", title: "기간 분석", scope: "event", layout: "workspace" },
 };
