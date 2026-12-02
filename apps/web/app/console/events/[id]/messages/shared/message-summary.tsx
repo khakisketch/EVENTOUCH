@@ -67,4 +67,3 @@ function cancelSummary(campaign: Campaign): string {
 }
 
 export { confirmLines, campaignCreateSummary, retrySummary, cancelSummary };
-

@@ -703,6 +703,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       const meData = await meResponse.json().catch(() => null) as unknown;
       const bootstrapData = await bootstrapResponse.json().catch(() => null) as unknown;
       if (activeMessageEventRef.current !== requestEventId) return false;
+      const bootstrapReceivedAt = typeof performance !== "undefined" ? performance.now() : NaN;
       const parsed = parseMessagesBootstrap({ eventId, meOk: meResponse.ok, bootstrapOk: bootstrapResponse.ok, meData, bootstrapData });
       if (parsed.kind === "invalid") {
         if (recheckRecipients) return false;
@@ -724,8 +725,8 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       // stays user-owned; see the compose section).
       const scopedIntegrations = ready.integrations;
       const serverMs = Date.parse(ready.messageSchedule?.observedAt ?? "");
-      messageClockRef.current = Number.isFinite(serverMs) && typeof performance !== "undefined"
-        ? { eventId: requestEventId, serverMs, receivedAt: performance.now() } : null;
+      messageClockRef.current = Number.isFinite(serverMs) && Number.isFinite(bootstrapReceivedAt)
+        ? { eventId: requestEventId, serverMs, receivedAt: bootstrapReceivedAt } : null;
       if (isNewOrgSimOnly(scopedIntegrations)) {
         setCampaignDraft((current) => (current.simulate && current.scheduleMode === "MANUAL" ? current : { ...current, simulate: true, scheduleMode: "MANUAL" }));
       } else if (!simulateTouchedRef.current) {
