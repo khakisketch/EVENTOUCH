@@ -1429,6 +1429,25 @@
   .stepLayout { grid-template-columns: minmax(0, 1fr); }
   .stepLayout:not([data-step="recipients"]) > .stepAside { position: static; }
 }
+/* Dedicated compose mode (W14): the same three sections stand together —
+   recipients, content, schedule — with the phone preview beside them on
+   wide screens (sticky, desktop) and inside the content flow on phones.
+   The bottom review/cancel bar and the review ConsoleDialog reuse the step
+   footer and review styles above. Tokens only. */
+.composePage { display: grid; gap: var(--s4); min-width: 0; }
+.composeSections { display: grid; gap: var(--s6); min-width: 0; }
+.composeSectionBlock { display: grid; gap: var(--s4); min-width: 0; margin: 0; padding: var(--s4) 0 0; border: 0; border-top: 1px solid var(--line); }
+.composeSectionBlock:first-child { padding-top: 0; border-top: 0; }
+.composeSectionTitle { margin: 0; color: var(--ink); font-size: var(--text-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); }
+.composeSectionTitle:focus { outline: none; }
+.composeSections .previewPane { position: sticky; top: var(--s4); }
+.composePreviewFlow { display: grid; min-width: 0; }
+.stepFooter[data-compose="true"] { margin-top: var(--s4); }
+@media (max-width: 768px) {
+  .composeSections { gap: var(--s5); }
+  .composeSections .previewPane { position: static; }
+  .composeSectionTitle { font-size: var(--text-lg); }
+}
 @media (max-width: 768px) {
   .stepBar { gap: var(--s1); }
   .stepTab { flex-direction: column; justify-content: center; gap: var(--s1); font-size: var(--text-sm); text-align: center; }

@@ -100,8 +100,9 @@ test('알림톡 chooses an approved template in the top zone and shows its note,
   assert.match(SOURCE, /field === "templateId" \? document\.getElementById\("campaign-template"\) : null/u, 'an error still lands on the select when it replaces the cards');
   // The use-confirm dialog is shared by both channels, so a typed text is never replaced silently.
   // V3.3: rendered once at the composer level, outside the step branches, so a template picked from the 템플릿 tab asks on any step.
-  assert.equal((SOURCE.match(/\{templateUseDialogNode\}/gu) ?? []).length, 1, 'rendered once, outside the step branches');
-  assert.ok(SOURCE.indexOf('{templateUseDialogNode}') > SOURCE.indexOf('data-step="review"'), 'after every step panel');
+  // Compose mode (mode="compose") mounts the same dialog in its own tree; runtime mounts only one branch (mode gate).
+  assert.equal((SOURCE.match(/\{templateUseDialogNode\}/gu) ?? []).length, 2, 'once per mode (list steps + compose), mode-gated at runtime');
+  assert.ok(SOURCE.lastIndexOf('{templateUseDialogNode}') > SOURCE.indexOf('data-step="review"'), 'list copy after every step panel');
   assert.match(SOURCE, /hidden=\{campaignDraft\.channel === "ALIMTALK"\}/u, 'the approved text is not editable');
   // Server and form: the note is optional, 80 characters, and not sent to recipients.
   assert.match(SOURCE, /id="template-description"[\s\S]{0,200}maxLength=\{80\}/u);

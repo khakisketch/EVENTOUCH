@@ -213,17 +213,24 @@ test('overwrite confirm stays disabled while any action or upload runs', () => {
 test('reloaded-source summary renders as info above the sentence panels, never as global success', () => {
   assert.match(SOURCE, /const \[reloadSummary, setReloadSummary\]/u);
   // In-form placement directly under the step bar, ahead of every step panel and field.
-  const summaryRender = SOURCE.indexOf('id="campaign-reload-summary"');
-  const titleField = SOURCE.indexOf('id="campaign-body"'); // the first field of step 2, below the summary
+  // Compose mode mounts the same summary at the top of its own stacked sections;
+  // order below is the list-mode step region (the only data-step region).
+  const LIST_ORDER = SOURCE.slice(SOURCE.indexOf('aria-label="메시지 작성 단계"'));
+  const summaryRender = LIST_ORDER.indexOf('id="campaign-reload-summary"');
+  const titleField = LIST_ORDER.indexOf('id="campaign-body"'); // the first field of step 2, below the summary
   assert.ok(summaryRender !== -1, 'expected the reload summary element');
   assert.ok(titleField !== -1, 'expected the message body');
   assert.ok(summaryRender < titleField, 'summary must precede the message body');
-  assert.ok(SOURCE.indexOf('aria-label="메시지 작성 단계"') !== -1 && summaryRender > SOURCE.indexOf('aria-label="메시지 작성 단계"'), 'summary sits under the step bar');
-  assert.ok(summaryRender < SOURCE.indexOf('id="campaign-recipients"'), 'summary precedes the zones');
+  assert.ok(LIST_ORDER.indexOf('aria-label="메시지 작성 단계"') !== -1 && summaryRender > LIST_ORDER.indexOf('aria-label="메시지 작성 단계"'), 'summary sits under the step bar');
+  assert.ok(summaryRender < LIST_ORDER.indexOf('id="campaign-recipients"'), 'summary precedes the zones');
   assert.match(SOURCE, /<ConsoleNotice tone="info" role="status" id="campaign-reload-summary">\{reloadSummary\}<\/ConsoleNotice>/u);
   // Reopened 2026-11-24 (시안 A): the summary renders once directly under the sentence
   // (no per-step copy, never inside a foldable panel) and is read before every field.
-  assert.equal(SOURCE.split('id="campaign-reload-summary"').length - 1, 1, 'one summary render');
+  // Compose mode (mode="compose") renders the same summary once at the top of its
+  // own stacked sections; runtime mounts only one branch (mode gate). Count and
+  // order below are the list-mode step region (the only data-step region).
+  const LIST_RELOAD = SOURCE.slice(SOURCE.indexOf('aria-label="메시지 작성 단계"'));
+  assert.equal(LIST_RELOAD.split('id="campaign-reload-summary"').length - 1, 1, 'one list-mode summary render');
   assert.ok(summaryRender < SOURCE.indexOf('id="campaign-body"'), 'summary precedes the body field');
   // No duplicate global notice: reload clears it and sets the summary.
   const applyStart = SOURCE.indexOf('function applyFailedReload(campaign: Campaign)');

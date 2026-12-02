@@ -26,23 +26,29 @@ test('a focus-only skip leads into the draft before the recipient list', () => {
   assert.match(skipWindow, /event\.preventDefault\(\)/u, 'no navigation side effects');
   assert.doesNotMatch(skipWindow, /postCommand|message\.create|requestSubmit/u, 'the skip never sends');
   // Order: the skip is the first thing of its step, ahead of the step heading and every field.
-  const stepAt = SOURCE.lastIndexOf('<div className={styles.stepLayout} data-step="content">', skipAt);
-  assert.ok(stepAt !== -1 && stepAt < skipAt && skipAt < SOURCE.indexOf('id="campaign-how-panel"'), 'skip leads step 2');
-  assert.ok(skipAt < SOURCE.indexOf('id="campaign-schedule"'), 'skip precedes the schedule fields');
+  // Compose mode reuses the same fields without the step skip links; scope to
+  // the list-mode step (the only data-step region).
+  const LIST_SKIP = SOURCE.slice(SOURCE.indexOf('data-step="recipients"'));
+  const skipAt2 = LIST_SKIP.indexOf('data-skip-to="campaign-body"');
+  const stepAt = LIST_SKIP.lastIndexOf('<div className={styles.stepLayout} data-step="content">', skipAt2);
+  assert.ok(stepAt !== -1 && stepAt < skipAt2 && skipAt2 < LIST_SKIP.indexOf('id="campaign-how-panel"'), 'skip leads step 2');
+  assert.ok(skipAt2 < LIST_SKIP.indexOf('id="campaign-schedule"'), 'skip precedes the schedule fields');
   // The body it targets exists in the same step.
-  assert.ok(SOURCE.indexOf('id="campaign-body"') > SOURCE.indexOf('id="campaign-schedule"') || SOURCE.indexOf('id="campaign-body"') > skipAt, 'the body follows the skip');
+  assert.ok(LIST_SKIP.indexOf('id="campaign-body"') > LIST_SKIP.indexOf('id="campaign-schedule"') || LIST_SKIP.indexOf('id="campaign-body"') > skipAt2, 'the body follows the skip');
 });
 
 test('step 1 skips the long recipient list to its next button without choosing anyone', () => {
-  const skipAt = SOURCE.indexOf('data-skip-to="campaign-step-next"');
+  // The step-1 skip lives only in the list-mode step (compose has no step skip links).
+  const LIST_SKIP1 = SOURCE.slice(SOURCE.indexOf('data-step="recipients"'));
+  const skipAt = LIST_SKIP1.indexOf('data-skip-to="campaign-step-next"');
   assert.ok(skipAt !== -1, 'step 1 skip exists');
-  const win = SOURCE.slice(Math.max(0, skipAt - 300), skipAt + 500);
+  const win = LIST_SKIP1.slice(Math.max(0, skipAt - 300), skipAt + 500);
   assert.match(win, /href="#campaign-step-next"/u);
   assert.match(win, /다음 단계로 건너뛰기/u);
   assert.match(win, /document\.getElementById\("campaign-step-next"\)\?\.focus\(\)/u);
   assert.match(win, /event\.preventDefault\(\)/u);
   assert.doesNotMatch(win, /setSelectedIds|postCommand|requestSubmit/u, 'skipping never selects or sends');
-  assert.ok(skipAt < SOURCE.indexOf('id="campaign-recipients"'), 'the skip precedes the recipient picker');
+  assert.ok(skipAt < LIST_SKIP1.indexOf('id="campaign-recipients"'), 'the skip precedes the recipient picker');
 });
 
 // The step bar and 이전/다음 are the return paths between steps; selected-only avoids a duplicate count.

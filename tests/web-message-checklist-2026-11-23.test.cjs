@@ -118,10 +118,14 @@ test('three steps inside the page, each holding the fields of its zones', () => 
   for (const id of ['campaign-review-lines', 'campaign-review-ack', 'campaign-final', 'aria-label="수신자 목록"']) assert.ok(review.includes(id), `step 3 holds ${id}`);
   assert.match(review, /confirmLines\(reviewView\.summary\)/u, 'every confirmLines sentence is shown in the review');
   // Order inside step 2: how → content → text → schedule → record name.
-  const order = ['id="campaign-how-panel"', 'id="campaign-content"', 'id="campaign-text"', 'id="campaign-schedule"', 'className={styles.recordName}', 'id="campaign-submit"'].map(id => SOURCE.indexOf(id));
+  // Compose mode (mode="compose") mounts the same fields with the same ids a
+  // second time; runtime mounts only one branch (mode gate). Order and counts
+  // below are the list-mode step region (step1 marker through the review).
+  const stepRegion = SOURCE.slice(step1, SOURCE.indexOf('})} templates={'));
+  const order = ['id="campaign-how-panel"', 'id="campaign-content"', 'id="campaign-text"', 'id="campaign-schedule"', 'className={styles.recordName}', 'id="campaign-submit"'].map(id => stepRegion.indexOf(id));
   assert.ok(order.every(at => at !== -1), 'every landmark exists');
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'fields follow the step order');
-  assert.equal((SOURCE.match(/id="campaign-submit"/gu) ?? []).length, 1);
+  assert.equal((stepRegion.match(/id="campaign-submit"/gu) ?? []).length, 1, 'one list-mode submit');
   // The heading landings that survive keep their focus-landing contract.
   assert.match(SOURCE, /id="campaign-step-heading" tabIndex=\{-1\}/u);
   assert.match(SOURCE, /id="campaign-review-heading" tabIndex=\{-1\}/u);

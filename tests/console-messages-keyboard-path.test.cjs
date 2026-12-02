@@ -29,12 +29,16 @@ test('each step shows only its own fields and the submit is reachable without a 
   assert.match(guard, /next === 3 && sendPending === null\) return/u, 'the review step needs a staged review');
   assert.doesNotMatch(guard, /postCommand|executeCampaignCreate|requestCampaignCreate/u, 'moving between steps never sends');
   // The submit follows the schedule, the body, the photo field and the title in DOM order.
-  const submitAt = SOURCE.indexOf('id="campaign-submit"');
+  // Compose mode (mode="compose") mounts one more submit/final pair with the
+  // same audit ids; runtime mounts only one branch (mode gate). Order and
+  // counts below are the list-mode region (the only data-step region).
+  const LIST_SUBMIT = SOURCE.slice(SOURCE.indexOf('data-step="recipients"'));
+  const submitAt = LIST_SUBMIT.indexOf('id="campaign-submit"');
   for (const id of ['id="campaign-recipients"', 'id="campaign-schedule"', 'id="campaign-body"', 'id="campaign-image"', 'id="campaign-title"']) {
-    assert.ok(SOURCE.indexOf(id) < submitAt, `${id} precedes the submit`);
+    assert.ok(LIST_SUBMIT.indexOf(id) < submitAt, `${id} precedes the submit`);
   }
-  assert.equal((SOURCE.match(/id="campaign-submit"/gu) ?? []).length, 1, 'one submit remains');
-  assert.equal((SOURCE.match(/id="campaign-final"/gu) ?? []).length, 1, 'one final button remains');
+  assert.equal((LIST_SUBMIT.match(/id="campaign-submit"/gu) ?? []).length, 1, 'one list-mode submit remains');
+  assert.equal((LIST_SUBMIT.match(/id="campaign-final"/gu) ?? []).length, 1, 'one list-mode final button remains');
 });
 
 test('the dock lands on the review summary or the submit without sending', () => {
