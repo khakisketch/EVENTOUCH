@@ -1,4 +1,43 @@
-/* 자동 안내 패널 (2026-11-24). 토큰만 사용한다. */
+/* 자동 안내 요약 행 (W17, 2026-12-02). 토큰만 사용한다. */
+.summary {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summaryRow {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3) var(--s4);
+  border-block-end: 1px solid var(--line);
+}
+
+.summaryRow:first-child {
+  border-block-start: 1px solid var(--line);
+}
+
+.summaryText {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.summaryTitle {
+  font-size: var(--text-md);
+  font-weight: var(--fw-strong);
+}
+
+.summaryActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2);
+  min-height: 44px;
+}
 /* 탭 이름과 같은 제목은 화면에서 빼고 영역 이름으로만 남긴다. */
 .titleHidden [data-console-section-head] h2 {
   position: absolute;

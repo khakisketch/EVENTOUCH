@@ -1,12 +1,16 @@
+// W17 자동 안내 요약 행 (2026-12-02): 규칙 2행 + 상태 알약 + 「설정」.
+// 편집은 드로어 안의 기존 RuleCard(본문·날짜·시각·저장 전 확인)를 그대로 쓴다.
+// 초안·저장 중·안내는 패널의 useRuleDraft가 쥐어 드로어를 닫아도 살아 있다.
 "use client";
 
 // 자동 안내 (2026-11-24 결정): 참가 확정 안내와 행사 전 리마인드를 규칙으로 켜 둔다.
 // 기본은 꺼짐이다. 이 화면은 규칙만 저장한다. 실제 발송은 서버의 예약 자동 실행(배포 옵트인)이
 // 같은 가드로 맡고, 켜기 전에 이미 확정된 사람에게는 보내지 않는다.
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import StatusPill from "../../../console-ui/StatusPill";
 import { consoleFetch } from "../../../../../lib/console-api";
@@ -52,12 +56,16 @@ function commandId(): string {
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
-function RuleCard({ eventId, kind, rule, canWrite, active, serverNote, onSaved, preview, scheduledReminders, primary, notice, onNotice, onTouch, onDirty }: {
-  eventId: string; kind: Kind; rule: AutoNotifyRule | null; canWrite: boolean; active: boolean; serverNote: string; onSaved: () => void;
-  preview?: (body: string) => ReactNode; scheduledReminders: number;
-  // 변경이 있는 카드 중 마지막으로 만진 카드만 primary다. 저장 직후 안내는 저장이 카드를 다시 그려도 남도록 패널이 쥔다.
-  primary: boolean; notice: string; onNotice: (kind: Kind, message: string) => void; onTouch: (kind: Kind) => void; onDirty: (kind: Kind, dirty: boolean) => void;
-}) {
+// 요약 행의 상태 알약과 한 줄 설명. 규칙이 켜졌지만 지금은 보내지 않는 상태도 그대로 보여준다.
+function ruleStatus(rule: AutoNotifyRule | null, active: boolean): { tone: "ok" | "wait" | "neutral"; label: string } {
+  const saved = rule?.enabled === true;
+  if (!saved) return { tone: "neutral", label: "꺼짐" };
+  return active ? { tone: "ok", label: "켜짐" } : { tone: "wait", label: "켜짐 · 지금은 보내지 않음" };
+}
+
+// 카드의 초안·저장 중·오류는 드로어 밖에 산다. 드로어를 닫아도 입력·저장 안내·가드가 사라지지 않고,
+// 저장된 규칙이 바뀌면(저장 후 새로고침) 초안을 저장된 값으로 되돌린다.
+function useRuleDraft(kind: Kind, rule: AutoNotifyRule | null, eventId: string, onSaved: () => void, onNotice: (kind: Kind, message: string) => void) {
   const info = DEFAULTS[kind];
   const [enabled, setEnabled] = useState(rule?.enabled === true);
   const [body, setBody] = useState(rule?.body || info.body);
@@ -66,17 +74,21 @@ function RuleCard({ eventId, kind, rule, canWrite, active, serverNote, onSaved, 
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const snapshot = JSON.stringify(rule);
+  const lastSnapshot = useRef(snapshot);
+  if (lastSnapshot.current !== snapshot) {
+    lastSnapshot.current = snapshot;
+    setEnabled(rule?.enabled === true);
+    setBody(rule?.body || info.body);
+    setDays(rule?.days ?? 1);
+    setTime(rule?.time || "18:00");
+    setConfirming(false);
+    setBusy(false);
+    setError("");
+  }
   const saved = rule?.enabled === true;
   const dirty = enabled !== saved || body !== (rule?.body || info.body) || (kind === "reminder" && (days !== (rule?.days ?? 1) || time !== (rule?.time || "18:00")));
   const turningOn = enabled && !saved;
-  const id = `auto-notify-${kind}`;
-  useConsoleDraftGuard(dirty, "저장하지 않은 자동 안내 변경이 있습니다. 이 페이지를 떠나면 바뀐 내용이 사라집니다.");
-  useEffect(() => {
-    onDirty(kind, dirty);
-    return () => onDirty(kind, false);
-  }, [dirty, kind, onDirty]);
-  // 값을 바꾸면 이 카드가 마지막으로 만진 카드가 되고, 지난 저장 안내는 사라진다.
-  function touch() { onTouch(kind); onNotice(kind, ""); }
 
   async function save() {
     if (busy) return;
@@ -102,6 +114,23 @@ function RuleCard({ eventId, kind, rule, canWrite, active, serverNote, onSaved, 
       setBusy(false);
     }
   }
+
+  return { enabled, setEnabled, body, setBody, days, setDays, time, setTime, confirming, setConfirming, busy, error, dirty, turningOn, save };
+}
+type Draft = ReturnType<typeof useRuleDraft>;
+
+function RuleCard({ kind, rule, canWrite, active, serverNote, preview, scheduledReminders, primary, notice, draft, onTouch, onNoticeClear }: {
+  kind: Kind; rule: AutoNotifyRule | null; canWrite: boolean; active: boolean; serverNote: string;
+  preview?: (body: string) => ReactNode; scheduledReminders: number;
+  // 변경이 있는 카드 중 마지막으로 만진 카드만 primary다. 저장 직후 안내는 저장이 카드를 다시 그려도 남도록 패널이 쥔다.
+  primary: boolean; notice: string; draft: Draft; onTouch: (kind: Kind) => void; onNoticeClear: (kind: Kind) => void;
+}) {
+  const info = DEFAULTS[kind];
+  const { enabled, setEnabled, body, setBody, days, setDays, time, setTime, confirming, setConfirming, busy, error, dirty, turningOn, save } = draft;
+  const saved = rule?.enabled === true;
+  const id = `auto-notify-${kind}`;
+  // 값을 바꾸면 이 카드가 마지막으로 만진 카드가 되고, 지난 저장 안내는 사라진다.
+  function touch() { onTouch(kind); onNoticeClear(kind); }
 
   return (
     <section className={styles.rule} aria-labelledby={`${id}-title`}>
@@ -173,12 +202,74 @@ export default function AutoNotifyPanel({ eventId, rules, canWrite, active, serv
   active: boolean; serverNote: string; onSaved: () => void;
 }) {
   const [touched, setTouched] = useState<Kind | null>(null);
-  const [dirty, setDirty] = useState<Record<Kind, boolean>>({ confirmed: false, reminder: false });
   const [notices, setNotices] = useState<Record<Kind, string>>({ confirmed: "", reminder: "" });
-  const reportDirty = useCallback((kind: Kind, value: boolean) => setDirty((current) => (current[kind] === value ? current : { ...current, [kind]: value })), []);
+  const [open, setOpen] = useState<Kind | null>(null);
   const setNotice = useCallback((kind: Kind, message: string) => setNotices((current) => (current[kind] === message ? current : { ...current, [kind]: message })), []);
-  const primaryKind = autoSavePrimary(dirty, touched);
-  const shared = { eventId, canWrite, active, serverNote, onSaved, preview, scheduledReminders, onNotice: setNotice, onTouch: setTouched, onDirty: reportDirty };
+  const clearNotice = useCallback((kind: Kind) => setNotice(kind, ""), [setNotice]);
+  const confirmed = useRuleDraft("confirmed", rules.confirmed, eventId, onSaved, setNotice);
+  const reminder = useRuleDraft("reminder", rules.reminder, eventId, onSaved, setNotice);
+  const drafts: Record<Kind, Draft> = { confirmed, reminder };
+  // 드로어는 열려 있는 동안만 그린다. 탭을 옮기거나 hash/popstate로 이 구역이
+  // 숨겨지면 초안·저장 중·오류·확인은 패널이 그대로 쥐고 드로어만 닫는다.
+  const listRef = useRef<HTMLUListElement | null>(null);
+  useEffect(() => {
+    const list = listRef.current;
+    const section = list?.closest<HTMLElement>("[data-workspace-section]");
+    if (!list || !section) return;
+    const observer = new MutationObserver(() => {
+      if (section.hidden) {
+        // 탭 이동·hash/popstate로 구역이 숨겨지면 드로어만 닫고 켜기 확인도 닫는다.
+        // 초안·저장 중·오류는 패널이 그대로 쥐고 있다.
+        confirmed.setConfirming(false);
+        reminder.setConfirming(false);
+        setOpen(null);
+      }
+    });
+    observer.observe(section, { attributes: true, attributeFilter: ["hidden"] });
+    return () => observer.disconnect();
+  }, []);
+  // 드로어를 닫아도 초안은 사라지지 않는다. 가드는 살아 있다.
+  const dirtyByKind: Record<Kind, boolean> = { confirmed: confirmed.dirty, reminder: reminder.dirty };
+  const dirty = dirtyByKind.confirmed || dirtyByKind.reminder;
+  useConsoleDraftGuard(dirty, "저장하지 않은 자동 안내 변경이 있습니다. 이 페이지를 떠나면 바뀐 내용이 사라집니다. 닫은 드로어는 「설정」으로 다시 열면 입력이 그대로 있습니다.");
+  const primaryKind = autoSavePrimary(dirtyByKind, touched);
+  const shared = { eventId, canWrite, active, serverNote, preview, scheduledReminders, onTouch: setTouched, onNoticeClear: clearNotice };
+  // 저장 중에는 닫히지 않는다. 미저장 변경은 드로어를 닫아도 초안이 유지되므로
+  // 닫기 확인은 켜기 확인(되돌릴 수 없는 발송)이 떠 있을 때만 묻는다.
+  function canCloseDrawer(): boolean {
+    if (open === null) return true;
+    if (drafts[open].busy) return false;
+    if (drafts[open].confirming) return window.confirm("켜기 확인을 닫으면 입력한 내용은 그대로 두고 확인만 닫습니다. 닫을까요?");
+    return true;
+  }
+  function dismissDrawer(): void {
+    if (open === null) return;
+    drafts[open].setConfirming(false);
+    setOpen(null);
+  }
+  function requestCloseDrawer(): void {
+    if (canCloseDrawer()) dismissDrawer();
+  }
+  function row(kind: Kind) {
+    const rule = rules[kind];
+    const status = ruleStatus(rule, active);
+    return (
+      <li key={kind} className={styles.summaryRow}>
+        <div className={styles.summaryText}>
+          <span className={styles.summaryTitle}>{DEFAULTS[kind].title}</span>
+          <StatusPill tone={status.tone} dot>{status.label}</StatusPill>
+        </div>
+        <p className={styles.help}>{DEFAULTS[kind].summary}</p>
+        {rule?.issue ? <span className={styles.help}>{ISSUE_LABELS[rule.issue] || "확인이 필요해 자동으로 꺼졌습니다."}</span> : null}
+        <div className={styles.summaryActions}>
+          {dirtyByKind[kind] ? <StatusPill tone="wait" dot>변경됨</StatusPill> : null}
+          <ProductButton id={`auto-notify-${kind}-settings`} type="button" variant="ghost" onClick={() => setOpen(kind)}>
+            설정
+          </ProductButton>
+        </div>
+      </li>
+    );
+  }
   return (
     <ConsoleSection
       headingId="auto-notify-heading"
@@ -187,10 +278,27 @@ export default function AutoNotifyPanel({ eventId, rules, canWrite, active, serv
       className={styles.titleHidden}
     >
       {!canWrite ? <ConsoleFeedback kind="info">자동 안내를 바꿀 권한이 없거나 읽기 전용 상태입니다.</ConsoleFeedback> : null}
-      <div className={styles.rules}>
-        <RuleCard key={`confirmed:${JSON.stringify(rules.confirmed)}`} {...shared} kind="confirmed" rule={rules.confirmed} primary={primaryKind === "confirmed"} notice={notices.confirmed} />
-        <RuleCard key={`reminder:${JSON.stringify(rules.reminder)}`} {...shared} kind="reminder" rule={rules.reminder} primary={primaryKind === "reminder"} notice={notices.reminder} />
-      </div>
+      <ul className={styles.summary} ref={listRef}>
+        {row("confirmed")}
+        {row("reminder")}
+      </ul>
+      {open !== null ? (
+        <ConsoleDialog
+          title={`${DEFAULTS[open].title} 설정`}
+          titleId={`auto-notify-${open}-settings-title`}
+          presentation="drawer"
+          onClose={dismissDrawer}
+          busy={drafts[open].busy}
+          canClose={canCloseDrawer}
+          footer={
+            <ProductButton type="button" variant="ghost" disabled={drafts[open].busy} onClick={requestCloseDrawer}>
+              닫기
+            </ProductButton>
+          }
+        >
+          <RuleCard kind={open} rule={rules[open]} primary={primaryKind === open} notice={notices[open]} draft={drafts[open]} {...shared} />
+        </ConsoleDialog>
+      ) : null}
     </ConsoleSection>
   );
 }
