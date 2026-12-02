@@ -78,12 +78,9 @@ async function chooseRadio(root, id, value) {
   }
   throw new Error(`Unavailable single choice: ${id}/${value}`);
 }
-// Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): the composer is three steps inside the page (not a modal): 1 수신자 선택 (#campaign-step-1,
-// the list and filters are inline), 2 내용 작성 (#campaign-step-2: channel, content, schedule, record name, 모의 발송; its footer holds
-// #campaign-submit 「발송 검토」), 3 검토 (#campaign-step-3: every confirmLines sentence, the recipient list, and a sticky group
-// 「실행 확인」 with the checkbox #campaign-review-ack and the final button #campaign-final). A later step is disabled while the earlier is
-// empty, so a journey selects recipients (or arrives through ?to=) before it moves on. Moving between steps validates nothing and sends
-// nothing; validation lives in the 발송 검토 submit, so these helpers never manufacture recipients or bypass it.
+// W14: the compose route shows all authoring sections at once. The review
+// action still validates the actual draft, and the final confirmation still
+// requires the operator's checkbox. Keep legacy step navigation until cutover.
 const MESSAGE_PANEL = {
   who: { step: 1, panel: '#campaign-recipients' },
   how: { step: 2, panel: '#campaign-how-panel' },
@@ -94,6 +91,18 @@ async function closeRecipientList() {}
 // Shows one step (idempotent): clicks its step tab (enabled once the earlier step is filled) and waits for the step's own heading.
 async function messageGoStep(page, step) {
   const tab = page.locator(`#campaign-step-${step}`);
+  const composer = page.locator('[data-mode="compose"]');
+  const section = page.locator(step === 1 ? '#campaign-recipients' : step === 2 ? '#campaign-how-panel' : '#campaign-submit');
+  await page.waitForFunction((step) => {
+    const current = document.querySelector('[data-mode="compose"]');
+    const legacy = document.getElementById(`campaign-step-${step}`);
+    return Boolean(current?.getClientRects().length || legacy?.getClientRects().length);
+  }, step);
+  if (await composer.isVisible()) {
+    await section.waitFor({ state: 'visible' });
+    await section.scrollIntoViewIfNeeded();
+    return;
+  }
   await tab.waitFor({ state: 'visible' });
   if ((await tab.getAttribute('aria-current')) !== 'step') {
     // A step tab is disabled while an earlier step is empty; wait for it to enable instead of failing on a stale render.
