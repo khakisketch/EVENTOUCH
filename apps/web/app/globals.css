@@ -2461,6 +2461,56 @@ a.pill:hover {
     color: var(--brand);
   }
 
+  /* Phone menu pages as a 2-column tile grid (2026-12-02, owner picked C on the phone): the icon sits above the name and the
+     badge in the tile's top-right corner. Search shortcuts keep their row shape across the full width. */
+  .console-global-menu .console-menu-subnav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s2);
+    padding-block: var(--s1);
+  }
+
+  .console-global-menu .console-menu-subitem {
+    position: relative;
+    min-height: 84px;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: var(--s2);
+    padding: var(--s3) var(--s2);
+    border-radius: var(--r-card);
+    background: var(--surface-muted);
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+
+  .console-global-menu .console-menu-subitem svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .console-global-menu .console-menu-subitem[aria-current="page"] {
+    background: var(--brand-tint);
+  }
+
+  .console-global-menu .console-menu-subitem .nav-badge {
+    position: absolute;
+    top: var(--s2);
+    right: var(--s2);
+  }
+
+  .console-global-menu .console-menu-shortcut {
+    grid-column: 1 / -1;
+    min-height: 44px;
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-ctl);
+    background: transparent;
+    text-align: left;
+  }
+
   .console-nav-item {
     gap: var(--s2);
     padding-inline: var(--s2);

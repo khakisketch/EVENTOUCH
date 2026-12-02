@@ -307,6 +307,9 @@ test('trigger and popup stay phone-only in the dark sidebar voice', () => {
   assert.match(css, /\.console-global-menu\s*\{[^}]*overflow-y:\s*auto/su);
   assert.match(css, /\.console-global-menu\s*\{[^}]*background:\s*var\(--nav\)/su);
   assert.match(css, /\.console-global-menu\[hidden\]\s*\{\s*display:\s*none/su);
+  // 2026-12-02 owner picked C on the phone: menu pages are a 2-column tile grid, the badge sits in the tile's corner.
+  assert.match(css, /\.console-global-menu \.console-menu-subnav\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/su);
+  assert.match(css, /\.console-global-menu \.console-menu-subitem \.nav-badge\s*\{[^}]*position:\s*absolute/su);
   // 2026-12-02 owner: the phone drawer rows are 50px (roomier than the shared 44px floor, short enough to fit without the 더 보기 cue).
   assert.match(css, /\.console-global-menu \.console-nav-item\s*\{[^}]*min-height:\s*50px/su);
   // The shared 44px row floor for all console menu rows is untouched.
