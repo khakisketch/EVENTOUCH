@@ -1793,14 +1793,14 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading" || (state.kind === "ready" && loadedProgramEventRef.current !== eventId)) {
     return (
-      <ConsolePage pageId="programs" eventId={eventId} titleSwitch={workTabs}>
+      <ConsolePage pageId="programs" eventId={eventId} titleSwitch={workTabs} titleAddon={<AttendeeScreenStatus />}>
         <ConsoleStatePanel kind="loading" shape="list" message="참여 프로그램 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="programs" eventId={eventId} titleSwitch={workTabs}>
+      <ConsolePage pageId="programs" eventId={eventId} titleSwitch={workTabs} titleAddon={<AttendeeScreenStatus />}>
         {/* ConsoleStatePanel renders "다시 불러오기" and dispatches eventouch:shell-reload before retrying. */}
         <ConsoleStatePanel
           kind="failed"

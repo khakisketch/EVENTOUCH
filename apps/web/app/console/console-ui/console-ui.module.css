@@ -1089,6 +1089,8 @@
   grid-template-areas: "meta meta" "title actions" "desc desc" "switch switch" "badges badges";
  }
  .pageHeader:has(:global(.console-header-updated)) .pageActions { margin-top: 0; min-height: 0; justify-content: flex-end; }
+ /* Before the refresh button arrives (loading, W2) the overview's title row is still one control high, so the title and what is under it stay put. */
+ .pageHeader[data-event-line="off"]:not(:has(.pageActions)) { grid-template-rows: auto auto minmax(var(--control-min-size), auto) auto auto auto auto; }
  .sectionPanel { padding: var(--s4); }
 }
 

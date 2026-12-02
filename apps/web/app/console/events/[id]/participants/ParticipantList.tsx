@@ -1597,7 +1597,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="participants" titleSwitch={<ParticipantsViewSwitch eventId={eventId} current="participants" />} eventId={eventId}>
+      <ConsolePage pageId="participants" titleSwitch={<ParticipantsViewSwitch eventId={eventId} current="participants" />} eventId={eventId} className={styles.workbenchPage}>
         <ConsoleStatePanel
           kind="loading" shape="list"
           message="참가자 목록을 불러오고 있습니다."
@@ -1607,7 +1607,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="participants" titleSwitch={<ParticipantsViewSwitch eventId={eventId} current="participants" />} eventId={eventId}>
+      <ConsolePage pageId="participants" titleSwitch={<ParticipantsViewSwitch eventId={eventId} current="participants" />} eventId={eventId} className={styles.workbenchPage}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
         <ConsoleStatePanel
           kind="failed"

@@ -15,7 +15,7 @@ import { BackIcon, BarsIcon, ExternalLinkIcon, FilterIcon, MessageIcon, SearchIc
 import { ConsoleViewContext } from "./console-ui/ConsoleViewSwitch";
 import EventMenuSearch from "./console-ui/EventMenuSearch";
 import EventSwitcher from "./console-ui/EventSwitcher";
-import { ConsolePageSkeleton } from "./console-ui/ConsoleSkeleton";
+import ConsoleRouteSkeleton from "./console-ui/ConsoleRouteSkeleton";
 import { useConsoleLeaveConfirmation } from "./console-draft-guard";
 import { consoleFetch, invalidateConsoleReads, SESSION_EXPIRED_EVENT, subscribeConsoleFreshness, warmConsoleRead } from "../../lib/console-api";
 import freshnessStyles from "./console-ui/freshness.module.css";
@@ -1462,8 +1462,10 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
             // loading). Say nothing about choosing a company yet: that
             // screen only applies once the answer is "none selected", and
             // showing it first made every reload flash a wrong-looking gate
-            // (2026-11-23).
-            <ConsolePageSkeleton shape="list" />
+            // (2026-11-23). The address already names the screen, so its title,
+            // description and tab row are drawn at their final place meanwhile
+            // (W2, 2026-12-02): nothing moves when the role arrives.
+            <ConsoleRouteSkeleton pageId={currentPage?.pageId} eventId={eventId} />
           ) : !organization.context ? <section className={freshnessStyles.selectionRequired}>
             <h1>작업할 조직을 선택하세요</h1>
             <p>소속 조직과 그곳에서 맡은 역할을 확인한 뒤 이동합니다.</p>

@@ -1,0 +1,49 @@
+import { CONSOLE_PAGES, consolePageHref, type ConsolePageId } from "../console-navigation";
+import ConsolePage from "./ConsolePage";
+import ConsoleSkeleton, { ConsolePageSkeleton } from "./ConsoleSkeleton";
+import { ConsoleRouteTabs } from "./ConsoleViewSwitch";
+import participantStyles from "../events/[id]/participants/participants.module.css";
+import styles from "./console-skeleton.module.css";
+
+/**
+ * Skeleton for the first paint of a console address (W2, 2026-12-02; V12/V38): a direct visit or a reload shows the shell's
+ * skeleton while the account and its role are still unknown. The address already says which screen this is, so the screen's
+ * own header is drawn at its final place (title, description line, tab row) and only the body is placeholder blocks. Nothing
+ * moves when the role arrives and the screen takes over (the same ConsolePage header, the same tab row).
+ *
+ * What the screens draw while they load is repeated here on purpose, because that is the shape the header keeps until it is
+ * ready: the overview's blank description (its title becomes the event name), the room for the publish-state chip beside the
+ * 행사 페이지 and 참여 프로그램 titles (phones keep its 44px title row; the chip itself arrives with its own read), the roster's
+ * header spacing, and the back link of the "entered" screens. Tabs are inert (ConsoleRouteTabs); the back link only leads to the
+ * screen it names. Hook-free.
+ */
+const CHIP_PAGE_IDS: readonly ConsolePageId[] = ["content", "attendeePage", "form", "programs"];
+const PAGE_CLASS: Partial<Record<ConsolePageId, string>> = { participants: participantStyles.workbenchPage };
+const ENTERED_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = { participantImport: "participants", draws: "programs" };
+
+export default function ConsoleRouteSkeleton({ pageId, eventId }: { pageId?: ConsolePageId; eventId?: string | null }) {
+  const id = eventId?.trim() || undefined;
+  // An address the registry does not know, or an event screen without its event id, has no header to hold.
+  if (!pageId || (CONSOLE_PAGES[pageId].scope === "event" && !id)) return <ConsolePageSkeleton shape="list" />;
+  const parent = ENTERED_PARENT[pageId];
+  const parentHref = parent ? consolePageHref(parent, id) : undefined;
+  return (
+    <div aria-busy="true">
+      <p className={styles.visuallyHidden} role="status">
+        화면을 불러오고 있습니다.
+      </p>
+      <ConsolePage
+        pageId={pageId}
+        eventId={id}
+        titleSwitch={id ? <ConsoleRouteTabs pageId={pageId} eventId={id} /> : undefined}
+        titleAddon={CHIP_PAGE_IDS.includes(pageId) ? <span aria-hidden="true" /> : undefined}
+        className={PAGE_CLASS[pageId]}
+        back={parent && parentHref ? { href: parentHref, label: CONSOLE_PAGES[parent].label } : undefined}
+        eventLine={pageId === "overview" ? false : undefined}
+        description={pageId === "overview" ? "\u00a0" : undefined}
+      >
+        <ConsoleSkeleton shape="list" />
+      </ConsolePage>
+    </div>
+  );
+}

@@ -121,6 +121,7 @@ test('the notice editor loads on demand with a placeholder', () => {
 test('shell does not show the choose-an-organization gate while the context is still loading', () => {
   const shell = read('console/ConsoleShell.tsx');
   assert.match(shell, /!organization\.context && organization\.loading && !organization\.error\s*\?\s*\(/u);
-  assert.match(shell, /<ConsolePageSkeleton shape="list" \/>\s*\)\s*:\s*!organization\.context \?/u);
+  // W2 (2026-12-02): the same loading branch draws the address's own header (ConsoleRouteSkeleton falls back to the generic list skeleton).
+  assert.match(shell, /<ConsoleRouteSkeleton pageId=\{currentPage\?\.pageId\} eventId=\{eventId\} \/>\s*\)\s*:\s*!organization\.context \?/u);
   assert.match(read('../lib/use-operator-context.ts'), /loading: true/u, 'the snapshot starts as loading, so the first paint is never the gate');
 });
