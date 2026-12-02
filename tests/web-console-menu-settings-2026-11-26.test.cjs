@@ -9,7 +9,7 @@ const read = (file) => fs.readFileSync(path.join(root, 'apps/web/app/console', f
 const navigation = require('../apps/web/app/console/console-navigation.ts');
 
 const settings = read('events/[id]/settings/SettingsWorkspace.tsx');
-// V3.3 (2026-12-02): 참가자 문의처 and the intake band moved to 참가자 › 신청 및 접수.
+// V3.3 (2026-12-02): 참가자 문의처 and the intake band moved to 참가자 › 참가 접수.
 const registration = read('events/[id]/participants/registration/RegistrationWorkspace.tsx');
 const shell = read('ConsoleShell.tsx');
 const confirmation = read('console-ui/StageTransitionConfirmation.tsx');

@@ -14,7 +14,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-// V3.3 (2026-12-02): the intake band lives on 참가자 › 신청 및 접수 (RegistrationWorkspace); settings keeps no intake section.
+// V3.3 (2026-12-02): the intake band lives on 참가자 › 참가 접수 (RegistrationWorkspace); settings keeps no intake section.
 const SETTINGS = path.join(__dirname, '..', 'apps', 'web', 'app', 'console', 'events', '[id]', 'participants', 'registration', 'RegistrationWorkspace.tsx');
 
 function source() {

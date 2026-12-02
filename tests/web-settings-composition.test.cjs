@@ -40,7 +40,7 @@ test('one workbench page: event card on top, two panels below, no tabs', () => {
   assert.match(workspace, /savedPolicyFlags\(\)/u);
   assert.match(workspace, /onClick=\{\(\) => setBasicsOpen\(true\)\}/u);
   assert.match(workspace, /id="panel-settings-stage"/u);
-  // V3.3 (2026-12-02): the 참가 접수 section moved to 참가자 › 신청 및 접수, so the page is the card plus the features panel and the folded stage line.
+  // V3.3 (2026-12-02): the 참가 접수 section moved to 참가자 › 참가 접수, so the page is the card plus the features panel and the folded stage line.
   assert.doesNotMatch(workspace, /id="panel-settings-intake"/u);
   assert.match(workspace, /id="panel-settings-features"/u);
   // Basics editing lives in a drawer; the card mirrors its dirty state.
@@ -71,7 +71,7 @@ test('published address-code changes confirm with before/after', () => {
   assert.match(workspace, /confirmLabel="주소 바꾸고 저장"/u);
 });
 
-test('the intake status band and the policy live on 참가자 › 신청 및 접수; the settings card keeps a read-only line and one link', () => {
+test('the intake status band and the policy live on 참가자 › 참가 접수; the settings card keeps a read-only line and one link', () => {
   const registration = fs.readFileSync(path.join(DIR, '..', 'participants', 'registration', 'RegistrationWorkspace.tsx'), 'utf8');
   const registrationCss = fs.readFileSync(path.join(DIR, '..', 'participants', 'registration', 'registration.module.css'), 'utf8');
   assert.match(registration, /className=\{`\$\{styles\.band\} \$\{ready\.registrationOpen \? styles\.bandOpen : styles\.bandClosed\}`\}/u);
@@ -89,7 +89,7 @@ test('the intake status band and the policy live on 참가자 › 신청 및 접
   // Settings: no intake input, the saved policy as read-only text and one link.
   assert.doesNotMatch(workspace, /set-capacity|참가 신청 전 연락처 인증 필요|신청 후 운영자 승인 필요|재입장 허용<\/label>/u);
   assert.match(workspace, /savedPolicyFlags\(\)/u);
-  assert.equal((workspace.match(/href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/participants\/registration`\}>신청 및 접수</g) || []).length, 1, 'one link to 신청 및 접수');
+  assert.equal((workspace.match(/href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/participants\/registration`\}>참가 접수</g) || []).length, 1, 'one link to 참가 접수');
 });
 
 test('reopened 2026-11-19: stage is a stepper (and, since 2026-12-01, the features are a checklist)', () => {
@@ -180,7 +180,7 @@ test('a finished event leads with the report and folds the feature settings', ()
   assert.match(workspace, /ref=\{workFoldRef\}/u, 'the disclosure is uncontrolled');
   assert.doesNotMatch(workspace, /open=\{!ended/u, 'no per-render open value');
   assert.doesNotMatch(workspace, /onToggle=/u, 'no state to keep in sync with the DOM');
-  assert.match(workspace, /fold\.open = state\.stage\.toUpperCase\(\) !== "ENDED";/u, 'a finished event starts folded (closing intake is on 신청 및 접수 now)');
+  assert.match(workspace, /fold\.open = state\.stage\.toUpperCase\(\) !== "ENDED";/u, 'a finished event starts folded (closing intake is on 참가 접수 now)');
   assert.match(workspace, /\}, \[eventId, state\.kind, state\.kind === "ready" \? state\.stage : null\]\);/u, 'the initial value is written on entry, not on every data refresh');
   assert.match(workspace, /ended\s*\n\s*\? <summary className=\{styles\.workFoldSummary\}>운영 기능 설정<\/summary>/u, 'only a finished event shows the summary');
   assert.match(workspace, /: <summary hidden \/>\}/u, 'other stages get a hidden summary so no browser default marker appears');
@@ -227,9 +227,9 @@ test('행사 설정 tabs (V3.3 V35): three panels, the old anchors and closeStep
   assert.match(css, /\.tabPanel\[hidden\] \{ display: none; \}/u);
 });
 
-// W5 (2026-12-02, V3.3 최종 검수): the summary and the 「신청 및 접수」 link are two centred items of one wrapping row (a top-aligned
+// W5 (2026-12-02, V3.3 최종 검수): the summary and the 「참가 접수」 link are two centred items of one wrapping row (a top-aligned
 // 16px text against the 44px link sat about 10px apart), with no 「·」 before the link, so a wrapped line never ends or starts on one.
 test('W5: the policy summary and its link are centred items of one wrapping row', () => {
   assert.match(css, /\.eventFlags \{ display: flex; flex-wrap: wrap; align-items: center; column-gap: var\(--s1\); \}/u);
-  assert.match(workspace, /<p className=\{styles\.eventFlags\}>\s*<span>\s*정원 [\s\S]*?<\/span>\s*<ProductLink variant="ghost" href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/participants\/registration`\}>신청 및 접수<\/ProductLink>/u);
+  assert.match(workspace, /<p className=\{styles\.eventFlags\}>\s*<span>\s*정원 [\s\S]*?<\/span>\s*<ProductLink variant="ghost" href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/participants\/registration`\}>참가 접수<\/ProductLink>/u);
 });

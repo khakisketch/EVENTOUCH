@@ -102,7 +102,7 @@ export default function EventCloseFlow({ eventId, inputs, loadedAt, report, hasR
         <ol className={styles.archiveList}>
           <li>승인 대기 {inputs.pending}명 — 참가 확정과 구분되며 취소 제외 등록 집계에는 포함됩니다. 종료 전에 필요한 처리를 마치세요. {!["ENDED", "ARCHIVED"].includes(inputs.stage) ? <ProductLink variant="secondary" href={href(`${base}/participants?status=PENDING`)}>참가자 명단에서 승인 처리하기</ProductLink> : "종료 이후 참가자 변경 불가"}</li>
           <li>{inputs.openModules.length ? `진행 중인 참여 프로그램 ${inputs.openModules.length}개 — 보관 전에 모두 닫기가 필요합니다: ${inputs.openModules.map((module) => module.name).join(" · ")}` : "진행 중인 참여 프로그램 없음"} <ProductLink variant="secondary" href={href(`${base}/programs`)}>참여 프로그램에서 닫기</ProductLink> <ProductLink variant="secondary" href={href(`${base}/draws`)}>추첨·투표에서 닫기</ProductLink></li>
-          <li>{inputs.registrationOpen ? "참가 접수 열림 — 보관 전에 접수 닫기가 필요합니다." : "참가 접수 닫힘"} <ProductLink variant="secondary" href={href(`${base}/participants/registration`)}>신청 및 접수에서 닫기</ProductLink></li>
+          <li>{inputs.registrationOpen ? "참가 접수 열림 — 보관 전에 접수 닫기가 필요합니다." : "참가 접수 닫힘"} <ProductLink variant="secondary" href={href(`${base}/participants/registration`)}>참가 접수에서 닫기</ProductLink></li>
           <li>현재 단계: {eventStageLabel(inputs.stage)} <ProductLink variant="secondary" href={href(`${base}/settings#settings-stage`)}>진행 단계에서 확인·전환</ProductLink></li>
           <li>보고서 생성·검토·공유 완료 기록 — 초안도 집계가 고정됩니다. 편집·공유 완료 기록은 집계를 갱신하지 않습니다. 현재 집계가 필요하면 새 보고서나 ‘현재 집계를 새로 반영’하는 후속 버전을 만드세요.</li>
           <li>결과 안내 — 메시지에서 직접 대상·내용·발송 상태를 확인하세요. 공유 완료 기록은 고객사 자동 전송이나 참가자 결과 안내를 대신하지 않습니다. <ProductLink variant="secondary" href={href(`${base}/messages`)}>메시지에서 결과 안내 확인</ProductLink></li>

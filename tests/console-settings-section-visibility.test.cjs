@@ -23,7 +23,7 @@ test('no tab strip remains; sections carry the deep-link anchors', () => {
   assert.doesNotMatch(SOURCE, /role="tablist"/u, 'no tab strip');
   assert.doesNotMatch(SOURCE, /role="tabpanel"/u, 'no tab panels');
   assert.doesNotMatch(SOURCE, /hidden=\{activeTab !==/u, 'no tab-gated panels');
-  // V3.3 (2026-12-02): the 참가 접수 section moved to 참가자 › 신청 및 접수 (RegistrationWorkspace).
+  // V3.3 (2026-12-02): the 참가 접수 section moved to 참가자 › 참가 접수 (RegistrationWorkspace).
   for (const id of ['panel-settings-features', 'panel-settings-stage']) {
     assert.ok(SOURCE.includes(`id="${id}"`), `${id} anchors its section`);
   }

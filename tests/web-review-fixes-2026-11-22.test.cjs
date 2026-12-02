@@ -51,7 +51,7 @@ test('허브: 더 새로운 읽기만 덮어쓰고, 새 읽기가 실패해도 �
 });
 
 test('정원 빈 칸·오타·과대값은 무제한(0)으로 저장되지 않고, 두 화면이 같은 규칙과 같은 페이로드 빌더를 쓴다', () => {
-  // V3.3 (2026-12-02): the capacity box lives on 참가자 › 신청 및 접수; the rule and the event.basics.save payload live in one lib
+  // V3.3 (2026-12-02): the capacity box lives on 참가자 › 참가 접수; the rule and the event.basics.save payload live in one lib
   // that 행사 설정 and the intake screen both import (tests/web-event-basics-payload.test.cjs holds the payload contract).
   const { capacityToSave } = require('../apps/web/lib/event-basics-payload.ts');
   assert.equal(capacityToSave('', '200'), null, 'empty box is not 0');

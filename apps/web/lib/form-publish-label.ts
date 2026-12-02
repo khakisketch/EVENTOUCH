@@ -1,7 +1,8 @@
-// The one label (and write lock) of 양식 게시 for 참가자 › 신청 및 접수 and 행사 페이지 › 신청 양식 (V3.3 V27).
-// form.publish publishes the draft AND opens intake, so the wording depends on the stage, whether intake is open
-// and whether the draft differs from what is published. Button visibility stays per screen: the form screen shows the
-// button only while there is a change, the intake screen always. Pure module (no imports): tests load it directly.
+// The one label (and write lock) of form.publish (V3.3 V27, W11). form.publish publishes the draft AND opens intake, so the
+// wording depends on the stage, whether intake is open and whether the draft differs from what is published. 행사 페이지 ›
+// 신청 양식 is the only place that publishes a form (W11): it shows the button while there is a change; 참가자 › 참가 접수
+// uses the table only for 「접수 열기」 (the open of a closed intake publishes the draft with it). This module also holds the
+// intake status words both screens show, so they cannot drift. Pure module (no imports): tests load it directly.
 
 export type FormPublishInput = {
   stage: string;
@@ -28,6 +29,20 @@ export function formPublishLabel({ stage, registrationOpen, hasChanges }: FormPu
   }
   if (!registrationOpen) return { label: "양식 게시·접수 열기", disabled: false, reason: null };
   return { label: hasChanges ? "변경 게시" : "양식 다시 게시", disabled: false, reason: null };
+}
+
+/** The one intake status word (참가 접수 band pill, 신청 양식 line): open to the public, published but waiting for the stage, or closed. */
+export function intakeStatusLabel({ stage, registrationOpen }: { stage: string; registrationOpen: boolean }): "접수 중" | "접수 대기" | "접수 닫힘" {
+  const current = stage.toUpperCase();
+  if (registrationOpen && (current === "READY" || current === "LIVE")) return "접수 중";
+  if (registrationOpen && current === "DRAFT") return "접수 대기";
+  return "접수 닫힘";
+}
+
+/** 「자동 확정 · 정원 200」: the saved policy in one phrase (capacity 0 or unreadable = 제한 없음). */
+export function intakePolicyLine({ approvalRequired, capacity }: { approvalRequired: boolean; capacity: string }): string {
+  const seats = Number(capacity) || 0;
+  return `${approvalRequired ? "운영자 승인" : "자동 확정"} · ${seats > 0 ? `정원 ${seats}` : "정원 제한 없음"}`;
 }
 
 export type FormFieldShape = { id: string; label: string; type: string; required: boolean; options?: readonly string[] };

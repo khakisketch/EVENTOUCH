@@ -109,7 +109,7 @@ export function linearCloseProgress(eventId: string, page: CloseLinearPage, snap
     if (step < 7) return link('/settings?closeStep=archive#settings-stage', '보관');
     return null;
   };
-  // 참가 접수 닫기(3) lives on 참가자 › 신청 및 접수 (V3.3); 행사 설정 holds the stage (4) and the archive (7) steps.
+  // 참가 접수 닫기(3) lives on 참가자 › 참가 접수 (V3.3); 행사 설정 holds the stage (4) and the archive (7) steps.
   let position = page === "participants" ? 1 : page === "programs" || page === "draws" ? 2 : page === "registration" ? 3 : page === "messages" ? archiveOpen ? 7 : 6
     : intent === "archive" ? 7 : intent === "programs" ? 2 : 4;
   if (snapshot.stage === "ARCHIVED") position = 7;

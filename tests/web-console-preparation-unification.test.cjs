@@ -148,7 +148,7 @@ test('archived events read as read-only with the reason on every write control',
   }
   assert.match(PAGES.settings, /disabled=\{settingsLocked \|\| Boolean\(featuresConflict\) \|\| archived \|\| !canWriteSettings\}/u);
   assert.match(PAGES.settings, /disabled=\{settingsLocked \|\| Boolean\(basicsConflict\) \|\| archived \|\| !canWriteSettings\}/u);
-  // V3.3: the intake write controls moved to 참가자 › 신청 및 접수 (tests/web-registration-workspace.test.cjs holds their gates).
+  // V3.3: the intake write controls moved to 참가자 › 참가 접수 (tests/web-registration-workspace.test.cjs holds their gates).
   assert.match(PAGES.settings, /const settingsLocked = Boolean\(pendingSettings\) \|\| otherSettingsReceipt \|\| busy \|\| stageBusy \|\| checkingSettings \|\| refreshingAfterWrite/u);
   assert.match(PAGES.settings, /<fieldset disabled=\{!canWriteSettings \|\| archived \|\| settingsLocked\}/u);
   assert.match(PAGES.messages, /const messagesLocked = archived \|\| !state\.canWriteMessages/u);
@@ -175,7 +175,7 @@ test('settings gates on the signed-in actor, not the account directory', () => {
   assert.match(PAGES.settings, /const myId = text\(user\.id\)/u);
   assert.match(PAGES.settings, /const capabilities = \{ role: state\.role, userId: state\.userId, memberships: state\.memberships, eventId \}/u);
   assert.match(PAGES.settings, /canWriteEvent\(capabilities, "event\.basics\.save"\)/u);
-  assert.doesNotMatch(PAGES.settings, /canWriteEvent\(capabilities, "form\.publish"\)/u, 'publishing and closing intake moved to 신청 및 접수');
+  assert.doesNotMatch(PAGES.settings, /canWriteEvent\(capabilities, "form\.publish"\)/u, 'publishing and closing intake moved to 참가 접수');
   const capabilities = read('lib/event-capabilities.ts');
   assert.match(capabilities, /if \(role === "AGENCY"\) return true/u);
   assert.match(capabilities, /if \(role !== "MANAGER"\) return false/u);

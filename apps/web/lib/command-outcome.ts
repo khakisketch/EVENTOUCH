@@ -1,5 +1,5 @@
 // How a rejected write is read, shared by every screen that sends the settings/intake/form commands (行사 설정, 참가자 ›
-// 신청 및 접수, 행사 페이지 › 신청 양식), so they recover identically: a lost response keeps the idempotency id, a
+// 참가 접수, 행사 페이지 › 신청 양식), so they recover identically: a lost response keeps the idempotency id, a
 // definitive 4xx drops it, and a confirmed version conflict is recognised even on a retry (the guard runs inside the
 // locked command, after receipt replay). Pure module (no imports): tests load it directly.
 

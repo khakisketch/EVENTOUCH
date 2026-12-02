@@ -54,7 +54,7 @@
 .labelRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s2); }
 .consentText { min-height: calc(10lh + var(--s4)); max-height: 60vh; overflow-y: auto; field-sizing: content; width: 100%; }
 .fieldError { margin: 0; color: var(--danger); font-size: var(--text-sm); }
-.consentLink { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.intakeLine { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s1); margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .conflictCompare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
 .conflictCompare > div { min-width: 0; }
 .conflictCompare strong { font-size: var(--text-sm); }

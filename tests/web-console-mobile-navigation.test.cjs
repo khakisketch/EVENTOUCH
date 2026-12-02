@@ -139,10 +139,10 @@ test('event menu searches operator terms inside the existing visible page list',
 });
 
 test('event menu finds intake and application-field destinations by the names operators see', () => {
-  // V3.3 (2026-12-02): 참가 접수 → 참가자 › 신청 및 접수, 신청 항목·신청 양식 → 행사 페이지 › 신청 양식. Neither is a 행사 설정 section any more.
+  // V3.3 (2026-12-02): 참가 접수 → 참가자 › 참가 접수, 신청 항목·신청 양식 → 행사 페이지 › 신청 양식. Neither is a 행사 설정 section any more.
   const { eventMenuShortcuts, matchesEventMenu } = require('../apps/web/app/console/console-navigation.ts');
   const search = (parent, query) => eventMenuShortcuts(parent, 'demo event', query).map(({ label, href, pageId }) => [label, href, pageId]);
-  const registration = [['신청 및 접수', '/console/events/demo%20event/participants/registration', 'participantRegistration']];
+  const registration = [['참가 접수', '/console/events/demo%20event/participants/registration', 'participantRegistration']];
   const form = [['신청 양식', '/console/events/demo%20event/form', 'form']];
   for (const query of ['참가 접수', '접수 정책', '접수 마감', '접수 열기', '정원', '승인 방식']) assert.deepEqual(search('participants', query), registration, `participants finds ${query}`);
   for (const query of ['신청 항목 편집', '신청 양식', '동의 문구']) assert.deepEqual(search('content', query), form, `행사 페이지 finds ${query}`);

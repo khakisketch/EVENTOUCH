@@ -64,7 +64,7 @@ test('settings-attendee-single-entry: zones stay in preparation order with deep-
   assert.match(settings, /titleSwitch=\{settingsTabs\}/u, 'the tabs are drawn while loading and failed too');
   assert.doesNotMatch(settings, /role="tablist"/u);
   assert.doesNotMatch(settings, /role="tabpanel"/u);
-  // Page order follows the preparation flow: event card, features (V3.3: the intake section moved to 참가자 › 신청 및 접수).
+  // Page order follows the preparation flow: event card, features (V3.3: the intake section moved to 참가자 › 참가 접수).
   const cardAt = settings.indexOf('id="panel-settings-basics"');
   const featuresAt = settings.indexOf('id="panel-settings-features"');
   assert.ok(cardAt > 0 && featuresAt > cardAt, 'card, features in order');
@@ -87,7 +87,7 @@ test('settings-attendee-single-entry: stage preconditions block instead of faili
   assert.match(settings, /!stageConfirm \|\| stageBlocked/);
   assert.match(settings, /\/operations/);
   assert.match(settings, /\/programs/);
-  assert.match(settings, /participants\/registration/, 'an open intake is closed on 신청 및 접수');
+  assert.match(settings, /participants\/registration/, 'an open intake is closed on 참가 접수');
   assert.match(settings, /retry=\{Boolean\(stageCommandIdRef\.current && stageError\)\}/);
   assert.match(read('app/console/console-ui/StageTransitionConfirmation.tsx'), /같은 요청 다시 시도/);
   assert.match(settings, /pendingSettingsRef\.current = attempt/);
@@ -141,7 +141,7 @@ test('settings-attendee-single-entry: retries reuse one id per command fingerpri
   const settings = read(SETTINGS);
   assert.match(settings, /commandIdCache/);
   assert.match(settings, /stableStringify/);
-  // The rejection rules are one shared module (apps/web/lib/command-outcome.ts) used by 행사 설정, 신청 및 접수 and 신청 양식.
+  // The rejection rules are one shared module (apps/web/lib/command-outcome.ts) used by 행사 설정, 참가 접수 and 신청 양식.
   assert.match(settings, /classifyRejection\(/);
   const outcome = read('lib/command-outcome.ts');
   assert.match(outcome, /isAmbiguousFailure/);

@@ -1,4 +1,4 @@
-/* 참가자 › 신청 및 접수 (V3.3): 접수 띠 → 왼쪽 정책(확정 방식·정원·재입장·인증·문의처) + 오른쪽 신청 양식 요약.
+/* 참가자 › 참가 접수 (V3.3): 접수 띠 → 왼쪽 정책(확정 방식·정원·재입장·인증·문의처) + 오른쪽 신청 양식 요약.
    색·글꼴·간격은 기존 토큰만 쓴다. 주황 주 행동은 한 번에 하나다. */
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--s5); align-items: start; }
 .main, .side { display: grid; gap: var(--s5); min-width: 0; }

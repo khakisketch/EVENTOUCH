@@ -114,11 +114,14 @@ test("12호: 양식 게시 on the 신청 항목 screen is the one orange only wh
   // V3.3 (2026-12-02): the label and the ENDED lock come from the shared table; the consent notice is edited here too, so an edited
   // notice counts as something to publish like an unpublished field change.
   assert.match(work, /const pendingChange = unpublished \|\| consentDirty;/u);
-  assert.match(work, /const showPublish = pendingChange && !draft && !state\.archived && state\.canPublish;/u, "hidden with no unpublished change, while editing, and without the right");
+  // W11: the only place that publishes. A republish without a change does nothing on the server, so it is offered only when
+  // the published copy cannot be read (publishedVersion > 0 and no readable published fields: the republish rebuilds it).
+  assert.match(work, /const republishNeeded = !pendingChange && state\.publishedVersion > 0 && state\.publishedFields === null;/u);
+  assert.match(work, /const showPublish = \(pendingChange \|\| republishNeeded\) && !draft && !state\.archived && state\.canPublish;/u, "hidden with no unpublished change (or unreadable published copy), while editing, and without the right");
   assert.match(work, /variant=\{showPublish \? "ghost" : "primary"\} icon=\{<PlusIcon \/>\}/u, "adding steps back so the screen keeps one orange");
   assert.match(work, /variant="primary" disabled=\{writeLocked \|\| publishInfo\.disabled\} title=\{publishInfo\.reason \?\? undefined\} onClick=\{\(\) => setPublishAsk\(true\)\}/u);
   assert.match(work, /\{showPublish \? \(publishAsk \? <ConsoleConfirm/u, "the confirm replaces the button, so there is never a second orange");
-  // The same command and the same reviewed versions as 신청 및 접수; the consent text is sent only when it was edited here.
+  // The same command and the same reviewed versions as 참가 접수; the consent text is sent only when it was edited here.
   assert.match(work, /command: "form\.publish", commandId: commandId\(\), payload: \{\s*\.\.\.\(consent\.trim\(\) && consentDirty \? \{ consentText: consent \} : \{\}\),\s*expectedFormVersion: state\.formVersion, expectedConsentVersion: base\.version, expectedConsentText: base\.text \}/u);
   assert.match(work, /빈 동의 안내는 저장되지 않습니다/u, "an emptied notice is refused: the server would keep the old text");
   assert.match(work, /classifyRejection\(\{ command: attempt\.command, status: response\.status, ok: false, data: body, retry: uncertainBefore \}\)/u, "a changed form or notice (also on a retry) keeps the input and asks to re-read, by the shared rules");

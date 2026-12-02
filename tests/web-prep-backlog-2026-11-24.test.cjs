@@ -166,7 +166,7 @@ test('P17: the invite dialog says what each role can do and that no email is sen
 test('P5/P6/P7/P9: planning-stage intake wording, safe address codes, venue pointer and the basics drawer', () => {
   const SETTINGS = read('apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx');
   const CSS = read('apps/web/app/console/events/[id]/settings/settings.module.css');
-  // V3.3 (2026-12-02): the intake band and the policy moved to 참가자 › 신청 및 접수.
+  // V3.3 (2026-12-02): the intake band and the policy moved to 참가자 › 참가 접수.
   const REGISTRATION = read('apps/web/app/console/events/[id]/participants/registration/RegistrationWorkspace.tsx');
   assert.match(REGISTRATION, /const waiting = ready\.stage === "DRAFT" && ready\.registrationOpen;/u);
   assert.match(SETTINGS, /장소가 아직 없습니다\. 행사 안내의 장소 안내에서 입력하세요\./u);

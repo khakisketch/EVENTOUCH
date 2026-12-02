@@ -3063,7 +3063,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           title="아직 등록된 참가자가 없습니다."
           description={state.intakeOpen
             ? "명단 가져오기로 여러 명을 한 번에 등록하거나, 참가 신청 링크를 보내 참가자가 직접 신청하게 하세요."
-            : "명단 가져오기로 여러 명을 한 번에 등록하거나, 한 명씩 추가하세요. 참가자가 직접 신청하게 하려면 신청 및 접수에서 접수를 열어야 합니다."}
+            : "명단 가져오기로 여러 명을 한 번에 등록하거나, 한 명씩 추가하세요. 참가자가 직접 신청하게 하려면 참가 접수에서 접수를 열어야 합니다."}
           action={canMutateStatus ? (
             <span className={styles.emptyActions}>
               <ProductButton type="button" variant="secondary" onClick={() => setImportOpen(true)} icon={<UploadIcon />}>

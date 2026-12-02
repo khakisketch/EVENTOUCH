@@ -85,7 +85,7 @@ type Ready = {
   openModules: number;
   basics: Basics;
   features: string[];
-  // 접수가 열려 있는지는 단계 전환 가드(보관 전 접수 닫기)만 읽는다. 접수 열기·닫기와 정책은 참가자 › 신청 및 접수다.
+  // 접수가 열려 있는지는 단계 전환 가드(보관 전 접수 닫기)만 읽는다. 접수 열기·닫기와 정책은 참가자 › 참가 접수다.
   registrationOpen: boolean;
 };
 type State = { kind: "loading" } | { kind: "failed"; message: string; reason?: ConsoleStateReason } | Ready;
@@ -100,7 +100,7 @@ const BASIC_COMPARISON_FIELDS: Array<{ key: keyof Basics; label: string }> = [
 // matters with the payment feature this product never offers, and the format
 // is display-only metadata shown nowhere. Stored values are preserved verbatim
 // in saves and conflict baselines; they just have no inputs. Since V3.3 (2026-12-02) the intake policy (정원, 확정 방식,
-// 재입장, 연락처 인증) lives on 참가자 › 신청 및 접수 too: this screen sends the loaded values for it (policyFromSaved),
+// 재입장, 연락처 인증) lives on 참가자 › 참가 접수 too: this screen sends the loaded values for it (policyFromSaved),
 // never an older draft copy, so a policy saved there is not overwritten from here.
 
 function basicComparisonValue(key: keyof Basics, values: Basics, clients: Ready["clients"]): string {
@@ -156,7 +156,7 @@ function formatClockNow(): string {
 }
 
 type SettingsSectionId = "basics" | "features";
-// The one set 행사 설정, 신청 및 접수 and 신청 양식 wait on (apps/web/lib/command-outcome.ts).
+// The one set 행사 설정, 참가 접수 and 신청 양식 wait on (apps/web/lib/command-outcome.ts).
 const SETTINGS_COMMANDS = SETTINGS_RECEIPT_COMMANDS;
 const SETTINGS_COMMAND_LABEL: Record<string, string> = {
   "event.update": "기본 정보 저장", "event.basics.save": "기본 정보 저장", "event.features": "운영 기능 저장", "form.publish": "양식 게시",
@@ -214,7 +214,7 @@ const SETTINGS_SECTION_LABEL: Record<SettingsSectionId, string> = {
   features: "운영 기능",
 };
 
-// 세 탭의 작업 판(2026-12-02 V3.3 V35 「기본 정보 | 운영 기능 | 진행 단계」, 참가 접수는 참가자 › 신청 및 접수로 옮겼다). 기본 정보만
+// 세 탭의 작업 판(2026-12-02 V3.3 V35 「기본 정보 | 운영 기능 | 진행 단계」, 참가 접수는 참가자 › 참가 접수로 옮겼다). 기본 정보만
 // 드로어에서 고친다. 앵커 id(settings-*)는 기존 딥링크와 closeStep 복귀 흐름이 그대로 쓰므로 바꾸지 않는다:
 // #settings-basics는 기본 정보 탭을 열고 드로어를 열며, 나머지는 해당 탭을 열고 구역으로 스크롤한다.
 type SettingsAnchorId = "basics" | "features" | "stage";
@@ -714,7 +714,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       return;
     }
     const applyHash = () => {
-      // The 참가 접수 section moved to 참가자 › 신청 및 접수 (V3.3): an old #settings-intake link follows it.
+      // The 참가 접수 section moved to 참가자 › 참가 접수 (V3.3): an old #settings-intake link follows it.
       if (window.location.hash === "#settings-intake") {
         router.replace(`/console/events/${encodeURIComponent(eventId)}/participants/registration${window.location.search}`);
         return;
@@ -1371,7 +1371,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
                 정원 {state.basics.capacity === "0" ? "제한 없음" : `${state.basics.capacity}명`}
                 {savedPolicyFlags().length ? ` · ${savedPolicyFlags().join(" · ")}` : ""}
               </span>
-              <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants/registration`}>신청 및 접수</ProductLink>
+              <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants/registration`}>참가 접수</ProductLink>
             </p>
             {!state.venueName ? (
               // 장소는 이 드로어가 아니라 행사 안내의 장소 안내에서 입력한다. 기능이
@@ -1440,11 +1440,11 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           {basicsConflict.error ? <p role="alert">{basicsConflict.error}</p> : null}
           {basicsConflict.latest ? <>
             {(() => {
-              // 정원·확정 방식·재입장·연락처 인증은 신청 및 접수에서 저장한다: 거기서 바뀐 것이 이 충돌의 이유일 수 있다.
+              // 정원·확정 방식·재입장·연락처 인증은 참가 접수에서 저장한다: 거기서 바뀐 것이 이 충돌의 이유일 수 있다.
               const latestPolicy = policyOf(basicsConflict.latest);
               const savedPolicy = policyOf(state.basics);
               const changedPolicy = POLICY_FIELDS.filter((field) => latestPolicy[field] !== savedPolicy[field]);
-              return changedPolicy.length ? <p role="note"><strong>신청 및 접수에서 정책이 바뀌었습니다</strong> ({changedPolicy.map((field) => POLICY_FIELD_LABEL[field]).join("·")}). 이 화면은 정책을 바꾸지 않고 최신 값을 그대로 둡니다.</p> : null;
+              return changedPolicy.length ? <p role="note"><strong>참가 접수에서 정책이 바뀌었습니다</strong> ({changedPolicy.map((field) => POLICY_FIELD_LABEL[field]).join("·")}). 이 화면은 정책을 바꾸지 않고 최신 값을 그대로 둡니다.</p> : null;
             })()}
             <table className={styles.settingsComparison}>
               <caption>최신 정보와 내가 작성 중인 기본 정보 비교</caption>
@@ -1474,7 +1474,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           }}
         >
           <fieldset disabled={!canWriteSettings || archived || settingsLocked} className={styles.bareFieldset}>
-          {/* 기본 정보 안의 과제 묶음: 식별 → 일시(정원·접수 정책은 참가자 › 신청 및 접수).
+          {/* 기본 정보 안의 과제 묶음: 식별 → 일시(정원·접수 정책은 참가자 › 참가 접수).
               그룹 래퍼와 소제목만 추가하며 입력 id·순서·검증은 그대로. */}
           <div className={styles.fieldGroup}>
             <h3 className={styles.groupTitle}>행사 식별</h3>

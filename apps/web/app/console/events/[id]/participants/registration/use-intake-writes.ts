@@ -1,6 +1,6 @@
 "use client";
 
-// The write engine of 참가자 › 신청 및 접수: event.basics.save (접수 정책), form.publish (게시·접수 열기), form.close and
+// The write engine of 참가자 › 참가 접수: event.basics.save (접수 정책), form.publish (게시·접수 열기), form.close and
 // contact.save. It follows the rules of the 행사 설정 engine (SettingsWorkspace executeSettingsAttempt) so a write sent
 // from here recovers exactly like one sent from there: one idempotency id per command+payload while the outcome is
 // unknown, a lost response keeps the id and offers 서버 처리 확인 / 같은 요청 다시 시도 / 확인 전 그만두기, definitive

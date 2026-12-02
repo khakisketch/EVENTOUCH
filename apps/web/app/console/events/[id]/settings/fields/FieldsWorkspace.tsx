@@ -20,7 +20,8 @@ import { useConsoleDraftGuard } from "../../../../console-draft-guard";
 import { consoleFetch } from "../../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
 import { classifyRejection, SETTINGS_RECEIPT_COMMANDS } from "../../../../../../lib/command-outcome";
-import { formPublishLabel } from "../../../../../../lib/form-publish-label";
+import { formPublishLabel, intakePolicyLine, intakeStatusLabel } from "../../../../../../lib/form-publish-label";
+import { readBasics } from "../../../../../../lib/event-basics-payload";
 import { consentTemplate, isLegacyDefaultConsentText } from "../../../../../../lib/consent-template";
 import { participantContactOf } from "../../../../../../lib/public-recovery-contact";
 import ProductLink from "../../../../../ui/ProductLink";
@@ -34,10 +35,10 @@ import styles from "./fields.module.css";
 
 type Field = { id: string; label: string; type: string; required: boolean; options: string[] };
 type Draft = { id: string; label: string; type: string; required: boolean; optionsText: string; existing: boolean };
-type Ready = { kind: "ready"; name: string; fields: Field[]; publishedFields: Field[] | null; formVersion: number; publishedVersion: number; archived: boolean; stage: string; registrationOpen: boolean; canWrite: boolean; canPublish: boolean; participantContact: string; sheet: PreviewSheet };
+type Ready = { kind: "ready"; name: string; fields: Field[]; publishedFields: Field[] | null; formVersion: number; publishedVersion: number; archived: boolean; stage: string; registrationOpen: boolean; approvalRequired: boolean; capacity: string; canWrite: boolean; canPublish: boolean; participantContact: string; sheet: PreviewSheet };
 type State = { kind: "loading" } | { kind: "failed"; message: string } | Ready;
 type Attempt = { eventId: string; command: "field.save" | "field.move" | "field.delete" | "form.publish"; commandId: string; payload: Record<string, unknown> };
-// The one set 행사 설정, 신청 및 접수 and this screen wait on (apps/web/lib/command-outcome.ts): an unsettled receipt from any locks all three.
+// The one set 행사 설정, 참가 접수 and this screen wait on (apps/web/lib/command-outcome.ts): an unsettled receipt from any locks all three.
 const COMMANDS = SETTINGS_RECEIPT_COMMANDS;
 const LABELS: Record<Attempt["command"], string> = { "field.save": "신청 항목 저장", "field.move": "항목 순서 변경", "field.delete": "신청 항목 제외", "form.publish": "양식 게시" };
 const TYPE_LABELS: Record<string, string> = { text: "짧은 답변", email: "이메일", select: "하나 선택", checkbox: "체크" };
@@ -155,8 +156,10 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
         const row = record(value); return row && typeof row.accountId === "string" && typeof row.eventId === "string" ? [{ accountId: row.accountId, eventId: row.eventId, write: row.write }] : [];
       }) : [];
       loadedIdRef.current = selectedEvent;
+      const basics = readBasics(event, workspace);
       setState({ kind: "ready", name: str(event.name) || eventId, fields, publishedFields, formVersion: Number(workspace.formVersion) || 0,
         publishedVersion: Number(workspace.publishedVersion) || 0, archived: str(event.stage).toUpperCase() === "ARCHIVED", stage: str(event.stage).toUpperCase(), registrationOpen: workspace.registrationOpen === true,
+        approvalRequired: basics.approvalRequired, capacity: basics.capacity,
         canWrite: canWriteEvent({ role: me.role, userId: me.id, memberships, eventId }, "field.save"),
         canPublish: canWriteEvent({ role: me.role, userId: me.id, memberships, eventId }, "form.publish"), participantContact: participantContactOf(workspace), sheet: sheetFrom(eventId, event, workspace) });
       return true;
@@ -245,7 +248,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
     focusOriginRef.current = document.activeElement;
     void execute({ eventId, command: "field.save", commandId: commandId(), payload }, false);
   }
-  // 양식 게시 here (UX 개선 12호, owner 2026-11-29): the same form.publish the 신청 및 접수 screen sends, with the same
+  // 양식 게시 here (UX 개선 12호, owner 2026-11-29): the same form.publish the 참가 접수 screen sends, with the same
   // reviewed versions. The consent notice goes live with it (an emptied editor is refused: the server keeps the old text).
   function publish() {
     if (state.kind !== "ready" || writeLocked || !state.canPublish || state.archived || state.stage === "ENDED") return;
@@ -297,12 +300,15 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
   if (state.kind === "failed") return <ConsolePage pageId="form" titleSwitch={<EventPageSwitch eventId={eventId} current="form" />} titleAddon={<span role="status"><StatusPill tone="neutral" dot>확인 필요</StatusPill></span>} eventId={eventId}><ConsoleStatePanel kind="failed" message={state.message} onRetry={() => void load()} /></ConsolePage>;
   const writable = state.canWrite && !state.archived;
   const unpublished = state.formVersion > state.publishedVersion;
-  // 게시 버튼은 바뀐 것이 있을 때만 보이고(신청 및 접수 화면은 항상), 이름과 종료 잠금은 공용 표를 따른다.
+  // 양식 게시는 이 화면에서만 한다(W11). 버튼은 바뀐 것이 있을 때, 또는 게시본을 읽을 수 없어 다시 만들어야 할 때만 보이고
+  // (변경 없는 다시 게시는 서버에서 아무것도 바꾸지 않는다), 이름과 종료 잠금은 공용 표를 따른다.
   const pendingChange = unpublished || consentDirty;
-  const showPublish = pendingChange && !draft && !state.archived && state.canPublish;
+  const republishNeeded = !pendingChange && state.publishedVersion > 0 && state.publishedFields === null;
+  const showPublish = (pendingChange || republishNeeded) && !draft && !state.archived && state.canPublish;
   const publishInfo = formPublishLabel({ stage: state.stage, registrationOpen: state.registrationOpen, hasChanges: pendingChange });
   const publishLabel = publishInfo.label;
   const publishNote = state.stage === "ENDED" ? publishInfo.reason
+    : republishNeeded ? "게시된 양식을 읽지 못했습니다. 다시 게시하면 지금 저장된 항목으로 게시본을 새로 만듭니다."
     : state.stage === "DRAFT" ? "게시해도 접수는 행사를 운영 준비 단계로 바꾸면 열립니다."
       : state.registrationOpen ? "게시하면 참가자 신청서에 바로 적용됩니다. 게시 전에 한 번 더 확인합니다."
         : "접수가 닫혀 있어 게시하면 접수도 함께 열립니다. 게시 전에 한 번 더 확인합니다.";
@@ -325,6 +331,10 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
   </>}>
     <section className={styles.board} aria-labelledby="application-fields-heading">
       <h2 className="sr-only" id="application-fields-heading">항목 관리</h2>
+      <p className={styles.intakeLine}>
+        <span>{intakeStatusLabel(state)} · {intakePolicyLine(state)} —</span>
+        <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants/registration`}>접수 설정 ›</ProductLink>
+      </p>
       {conflict ? <section className={styles.recovery} aria-labelledby="field-conflict-heading">
         <h3 id="field-conflict-heading" className={styles.editorTitle}>신청 항목이 변경됐습니다</h3>
         <p>다른 작업에서 양식이 바뀌었습니다. 입력한 내용은 유지했습니다. 최신 목록을 확인한 뒤 다시 저장하세요.{consentDirty ? " 작성 중인 동의 안내도 그대로 있습니다." : ""}</p>
@@ -363,6 +373,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
         <ProductButton type="button" variant="primary" disabled={writeLocked || publishInfo.disabled} title={publishInfo.reason ?? undefined} onClick={() => setPublishAsk(true)}>{publishLabel}</ProductButton>
         <p className={styles.help}>{publishNote}</p>
       </div>) : null}
+      {!showPublish && state.stage === "ENDED" ? <p className={styles.help} role="note">{publishInfo.reason}</p> : null}
       <section className={styles.split} aria-label="신청 항목 편집">
         <section className={styles.listColumn} aria-label="신청 항목 초안">
           <header className={styles.listHead}>
@@ -420,10 +431,6 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
               <p className={styles.fieldError} id="form-consent-error" role="alert">{consentError}</p>
               {state.sheet.consentText && !(consentDraft ?? "").trim() ? <ProductButton type="button" variant="ghost" disabled={writeLocked} onClick={() => { setConsentDraft(null); setConsentBase(null); setConsentError(null); requestAnimationFrame(() => document.getElementById("form-consent")?.focus()); }}>기존 안내 되돌리기</ProductButton> : null}
             </> : null}
-            <p className={styles.consentLink}>
-              <span className={styles.help}>접수 열기·닫기와 확정 방식, 정원은 참가자 › 신청 및 접수에서 관리합니다.</span>
-              <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants/registration`}>접수 정책 확인 ›</ProductLink>
-            </p>
           </section>
         </section>
         <FieldsPhonePreview eventName={state.name} activeId={draft?.id ?? null}

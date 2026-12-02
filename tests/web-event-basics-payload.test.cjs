@@ -1,6 +1,6 @@
 'use strict';
 
-// V3.3 U5 (2026-12-02): 행사 설정 and 참가자 › 신청 및 접수 both send event.basics.save, so one lib reads the basics and builds the
+// V3.3 U5 (2026-12-02): 행사 설정 and 참가자 › 참가 접수 both send event.basics.save, so one lib reads the basics and builds the
 // payload (apps/web/lib/event-basics-payload.ts), and one lib names 양식 게시 (apps/web/lib/form-publish-label.ts).
 // Pure functions: node loads the .ts modules directly.
 const { test } = require('node:test');

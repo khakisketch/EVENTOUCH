@@ -58,7 +58,7 @@ test('one hub owns the complete checklist; detail is a handoff outside print', (
   assert.ok(reports.indexOf('archiveCheck') > reports.indexOf('</article>'));
 });
 
-test('shared return handles six destinations (참가 접수 닫기 now lives on 신청 및 접수) and keeps draft guards', () => {
+test('shared return handles six destinations (참가 접수 닫기 now lives on 참가 접수) and keeps draft guards', () => {
   const page = read('console-ui/ConsolePage.tsx');
   const back = read('console-ui/EventCloseReturn.tsx');
   assert.match(page, /\["settings", "participants", "participantRegistration", "programs", "draws", "messages"\]/);
@@ -78,7 +78,7 @@ test('linear close skips fulfilled steps and never forces an optional map return
   assert.match(progress('participants', { openModules: [] }).next.href, /closeStep=intake/);
   assert.match(progress('participants', { openModules: [], registrationOpen: false }).next.href, /closeStep=end/);
   assert.match(progress('programs', { registrationOpen: false }).next.href, /closeStep=end/);
-  // V3.3 (2026-12-02): step 3 (참가 접수 닫기) is 참가자 › 신청 및 접수; the stage step stays on 행사 설정.
+  // V3.3 (2026-12-02): step 3 (참가 접수 닫기) is 참가자 › 참가 접수; the stage step stays on 행사 설정.
   const intakeOpen = progress('registration', { openModules: [] }, 'intake');
   assert.equal(intakeOpen.position, 3);
   assert.equal(intakeOpen.complete, false, 'open intake is not a finished step');

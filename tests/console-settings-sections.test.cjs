@@ -45,7 +45,7 @@ test("a one-line scope note states each tab saves only itself", () => {
     .find((line) => line.includes("각 구역의 저장·게시·전환은 그 구역에만 적용됩니다"));
   assert.ok(noteLine, "scope note line must exist");
   assert.doesNotMatch(noteLine, /기본 정보·참가 접수·사용 기능·진행 단계/u, "the note does not repeat the visible tab labels");
-  // V3.3 (2026-12-02): 참가 접수 moved to 참가자 › 신청 및 접수, so settings keeps three zones.
+  // V3.3 (2026-12-02): 참가 접수 moved to 참가자 › 참가 접수, so settings keeps three zones.
   for (const label of ["기본 정보", "운영 기능"]) {
     assert.ok(source.includes(label), `${label} remains discoverable as a section`);
   }
@@ -129,7 +129,7 @@ test("settings is one workbench page; only the folded 행사 단계 line disclos
   // Page order follows the preparation flow: card, then intake, then features, then the folded stage line.
   const featuresAt = source.indexOf('id="panel-settings-features"');
   const stageAt = source.indexOf('id="panel-settings-stage"');
-  assert.ok(featuresAt > 0 && !source.includes('id="panel-settings-intake"'), "the intake panel moved to 참가자 › 신청 및 접수");
+  assert.ok(featuresAt > 0 && !source.includes('id="panel-settings-intake"'), "the intake panel moved to 참가자 › 참가 접수");
   assert.ok(stageAt > featuresAt, "stage lives in the folded line after the features panel");
   assert.ok(source.indexOf("data-settings-collapse=\"stage\"") < stageAt && stageAt < source.indexOf("현황으로 돌아가기"), "the fold wraps the stage panel and precedes the return footer");
 });

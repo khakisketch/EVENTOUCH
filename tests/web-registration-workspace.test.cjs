@@ -1,6 +1,6 @@
 'use strict';
 
-// V3.3 U5 (2026-12-02): 참가자 › 신청 및 접수 (/participants/registration) and 행사 페이지 › 신청 양식 (/form).
+// V3.3 U5 (2026-12-02): 참가자 › 참가 접수 (/participants/registration) and 행사 페이지 › 신청 양식 (/form).
 // Source and pure-module assertions; the rendered screens belong to the browser audits
 // (scripts/web-event-close-journey-audit.cjs, web-settings-recovery-audit.cjs, web-settings-conflict-audit.cjs).
 const { test } = require('node:test');
@@ -28,7 +28,7 @@ test('routes: the registration and form pages exist and the old fields address r
 
 test('navigation: both pages are registered, light their parent and resolve from their paths', () => {
   for (const [pageId, label, parent, route] of [
-    ['participantRegistration', '신청 및 접수', 'participants', 'participants/registration'],
+    ['participantRegistration', '참가 접수', 'participants', 'participants/registration'],
     ['form', '신청 양식', 'content', 'form'],
   ]) {
     assert.equal(navigation.CONSOLE_PAGES[pageId].label, label);
@@ -45,9 +45,9 @@ test('navigation: both pages are registered, light their parent and resolve from
   assert.equal(navigation.resolveConsolePage('/console/events/e/form/extra'), null);
 });
 
-test('tabs: 명단 | 신청 및 접수 and 안내 내용 | 화면 디자인 | 신청 양식 are links of one underline switch on every state', () => {
+test('tabs: 명단 | 참가 접수 and 안내 내용 | 화면 디자인 | 신청 양식 are links of one underline switch on every state', () => {
   const sw = read('console-ui/ConsoleViewSwitch.tsx');
-  assert.match(sw, /items=\{\[\{ pageId: "participants", label: "명단" \}, \{ pageId: "participantRegistration", label: "신청 및 접수" \}\]\}/);
+  assert.match(sw, /items=\{\[\{ pageId: "participants", label: "명단" \}, \{ pageId: "participantRegistration", label: "참가 접수" \}\]\}/);
   assert.match(sw, /\{ pageId: "content", label: "안내 내용" \}, \{ pageId: "attendeePage", label: "화면 디자인" \}, \{ pageId: "form", label: "신청 양식" \}/);
   const list = read('events/[id]/participants/ParticipantList.tsx');
   assert.equal((list.match(/titleSwitch=\{<ParticipantsViewSwitch eventId=\{eventId\} current="participants" \/>\}/g) || []).length, 3, 'loading, failed and ready draw the tabs in one place');
@@ -118,7 +118,7 @@ test('open intake publishes the draft with it: reviewed versions, the labels fro
 test('close flow and links: closing intake happens on the new screen, and nothing points at the removed settings section', () => {
   const flow = read('events/[id]/reports/EventCloseFlow.tsx');
   assert.match(flow, /participants\/registration\?closeStep=intake/);
-  assert.match(flow, /participants\/registration`\)\}>신청 및 접수에서 닫기/);
+  assert.match(flow, /participants\/registration`\)\}>참가 접수에서 닫기/);
   const overview = read('events/[id]/EventOverview.tsx');
   assert.match(overview, /`\$\{base\}\/participants\/registration`/);
   const closeLib = read('console-event-close.ts');
@@ -167,4 +167,45 @@ test('policy clash survives unrelated reloads, the notice waits for a dismissal,
   assert.match(registration, /if \(merge\.changedElsewhere\.length\) setPolicyNotice\(/, 'a quiet reload does not wipe the notice');
   assert.match(registration, /onClick=\{\(\) => setPolicyNotice\(null\)\}>확인/);
   assert.match(registration, /const needsPublishConfirm = \(changes \?\? \(hasChanges \? 1 : 0\)\) >= 1/);
+});
+
+// W11 (2026-12-02): 참가 접수 = 어떻게 받는지, 행사 페이지 › 신청 양식 = 무엇을 묻는지 + 양식 게시는 거기서만.
+test('W11: 참가 접수 has no publish button, only a summary link to 신청 양식 and 「접수 열기」 for a closed intake', () => {
+  assert.doesNotMatch(registration, /publish\.label/, 'no 양식 게시 / 변경 게시 / 양식 다시 게시 label on this screen');
+  assert.match(registration, /<ProductLink variant="ghost" href=\{`\$\{base\}\/form`\}>\{formSummary\}<\/ProductLink>/);
+  assert.match(registration, /신청 양식 \$\{ready\.fields\.length\}개 항목 · \$\{/, 'the count of the draft fields');
+  assert.match(registration, /"게시본과 같음"/); assert.match(registration, /변경 \$\{changes\}건 \(게시 전\)/);
+  assert.match(registration, /const canOpenIntake = !ready\.registrationOpen && \(ready\.stage === "READY" \|\| ready\.stage === "LIVE"\);/);
+  assert.match(registration, /\{canOpenIntake \? <ProductButton[^]*?onClick=\{publishForm\}>\{writes\.busy \? "처리 중입니다" : "접수 열기"\}<\/ProductButton> : null\}/);
+  assert.match(registration, /confirmLabel="접수 열기"/);
+  assert.match(registration, /const changeLine = !canOpenIntake \|\| archived \? null/, 'the 「열면 함께 공개됩니다」 sentence stays only where the open is');
+  assert.match(registration, /열면/); assert.match(registration, /게시본\(버전 \$\{ready\.publishedVersion\}\)과 다른 변경 \$\{changes\}건/);
+  assert.match(registration, /writes\.run\("form\.publish"/, 'opening still sends form.publish, with the reviewed versions');
+  assert.match(registration, /form\.close/, 'closing is unchanged');
+});
+
+test('W11: the form screen shows one read-only intake line from the same labels as 참가 접수, and keeps ENDED and a rebuild of an unreadable published copy', () => {
+  const label = fs.readFileSync(path.join(__dirname, '..', 'apps/web/lib/form-publish-label.ts'), 'utf8');
+  assert.match(fields, /\{intakeStatusLabel\(state\)\} · \{intakePolicyLine\(state\)\} —/);
+  assert.match(fields, /participants\/registration`\}>접수 설정 ›<\/ProductLink>/);
+  assert.match(registration, /intakeStatusLabel\(ready\)/, 'the same status word on both screens');
+  assert.doesNotMatch(fields, /접수 정책 확인/, 'the old bottom hint is replaced by the line');
+  assert.match(fields, /state\.stage === "ENDED" \? <p className=\{styles\.help\} role="note">\{publishInfo\.reason\}<\/p>/, 'ENDED keeps its sentence without a change too');
+  assert.match(label, /ENDED_PUBLISH_REASON = "종료된 행사에서는 양식을 게시할 수 없습니다\./);
+});
+
+test('W11: intake status and policy words are one pure source', () => {
+  const lib = require('../apps/web/lib/form-publish-label.ts');
+  assert.equal(lib.intakeStatusLabel({ stage: 'LIVE', registrationOpen: true }), '접수 중');
+  assert.equal(lib.intakeStatusLabel({ stage: 'READY', registrationOpen: false }), '접수 닫힘');
+  assert.equal(lib.intakeStatusLabel({ stage: 'DRAFT', registrationOpen: true }), '접수 대기');
+  assert.equal(lib.intakeStatusLabel({ stage: 'ENDED', registrationOpen: true }), '접수 닫힘');
+  assert.equal(lib.intakePolicyLine({ approvalRequired: false, capacity: '200' }), '자동 확정 · 정원 200');
+  assert.equal(lib.intakePolicyLine({ approvalRequired: true, capacity: '0' }), '운영자 승인 · 정원 제한 없음');
+});
+
+test('W11: the menu finder still finds 참가 접수 by its old name', () => {
+  const nav = fs.readFileSync(path.join(APP, 'console-navigation.ts'), 'utf8');
+  assert.match(nav, /participantRegistration: "참가 접수 신청 및 접수 /);
+  assert.equal(navigation.CONSOLE_PAGES.participantRegistration.label, '참가 접수');
 });

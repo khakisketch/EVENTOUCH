@@ -49,7 +49,7 @@ test('receipt recovery knows contact.save and participant.erase', () => {
   assert.match(lib, /pointer\.command === "participant\.erase"[\s\S]{0,400}erased\.erased === true/u);
 });
 
-// V3.3 (2026-12-02): 참가자 문의처 moved to 참가자 › 신청 및 접수; the consent notice is edited on 행사 페이지 › 신청 양식.
+// V3.3 (2026-12-02): 참가자 문의처 moved to 참가자 › 참가 접수; the consent notice is edited on 행사 페이지 › 신청 양식.
 test('registration: 참가자 문의처 saves through contact.save', () => {
   const contactAt = REGISTRATION.indexOf('id="registration-contact"');
   assert.ok(contactAt > 0, 'the contact input lives on the intake screen');

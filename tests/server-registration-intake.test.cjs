@@ -1,6 +1,6 @@
 'use strict';
 
-// V3.3 U5 (2026-12-02): the server contract behind 참가자 › 신청 및 접수 and 행사 페이지 › 신청 양식. The screens add no command:
+// V3.3 U5 (2026-12-02): the server contract behind 참가자 › 참가 접수 and 행사 페이지 › 신청 양식. The screens add no command:
 // the policy is event.basics.save (settings permission, reviewed basics), opening intake is form.publish (draft + open,
 // participants permission), closing is form.close. This file runs the payloads the web builders produce against the real API.
 const { test: nodeTest } = require('node:test');
@@ -53,7 +53,7 @@ test('policy save: only the policy changes, no stage key, verification kept; set
     assert.equal(saved.verificationRequired, true);
     const payload = intakePolicySavePayload(saved, { capacity: '40', approvalRequired: true, allowReentry: false, verificationRequired: true });
     assert.equal(Object.hasOwn(payload, 'stage'), false);
-    assert.equal((await f.send('event.basics.save', payload, { as: 'participants' })).status, 403, '신청 및 접수의 정책 저장은 settings 권한이다');
+    assert.equal((await f.send('event.basics.save', payload, { as: 'participants' })).status, 403, '참가 접수의 정책 저장은 settings 권한이다');
     const response = await f.send('event.basics.save', payload);
     assert.equal(response.status, 200, JSON.stringify(response.json));
     const { event, workspace } = await f.read();
@@ -74,7 +74,7 @@ test('two screens: a stale baseline gets 409 EVENT_BASICS_CHANGED, the latest re
   try {
     const f = await fixture(h);
     const loadedByBoth = await baseline(f);
-    // 신청 및 접수 saves the policy first.
+    // 참가 접수 saves the policy first.
     const policy = await f.send('event.basics.save', intakePolicySavePayload(loadedByBoth, { capacity: '60', approvalRequired: true, allowReentry: true, verificationRequired: false }));
     assert.equal(policy.status, 200, JSON.stringify(policy.json));
     // 행사 설정 still holds the old baseline and saves a new name.
@@ -192,7 +192,7 @@ test('stale policy draft: an untouched field another screen changed is not rever
   try {
     const f = await fixture(h, { workspace: { verificationRequired: false } });
     const base = await baseline(f);
-    // The operator opens 신청 및 접수 and edits only the capacity.
+    // The operator opens 참가 접수 and edits only the capacity.
     const draft = { ...policyOf(base), capacity: '80' };
     // Meanwhile another screen turns 연락처 인증 on.
     const other = await f.send('event.basics.save', intakePolicySavePayload(base, { ...policyOf(base), verificationRequired: true }));

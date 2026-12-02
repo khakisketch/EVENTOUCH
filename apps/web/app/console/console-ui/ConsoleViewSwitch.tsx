@@ -8,7 +8,7 @@
  * (ConsolePage titleSwitch), first in the top row and before the state chip, also while the screen loads or fails
  * (reopened 2026-12-01, owner: 공통 부분 일관성):
  *   행사 페이지   안내 내용 | 화면 디자인 | 신청 양식  (/content, /page, /form)
- *   참가자        명단 | 신청 및 접수                (/participants, /participants/registration)
+ *   참가자        명단 | 참가 접수                (/participants, /participants/registration)
  *   결과 보고서   행사 마감 | 보고서 | 현장 사진 | 기간 분석  (/reports 안의 두 칸 + /photos, /analysis)
  *   현장 관리     입퇴장·데스크 | 경품              (/operations, /rewards)
  * 결과 보고서의 앞 두 칸(행사 마감·보고서)은 보고서 화면 안의 탭이라 `tabs`로 받는 한 줄이다
@@ -98,7 +98,7 @@ export function EventPageSwitch({ eventId, current, inert }: { eventId: string; 
 export function ParticipantsViewSwitch({ eventId, current, inert }: { eventId: string; current: "participants" | "participantRegistration"; inert?: boolean }) {
   return (
     <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="참가자 화면" inert={inert}
-      items={[{ pageId: "participants", label: "명단" }, { pageId: "participantRegistration", label: "신청 및 접수" }]} />
+      items={[{ pageId: "participants", label: "명단" }, { pageId: "participantRegistration", label: "참가 접수" }]} />
   );
 }
 

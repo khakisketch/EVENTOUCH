@@ -1,9 +1,10 @@
 "use client";
 
-// 참가자 › 신청 및 접수 (V3.3, 2026-12-02). 공개 접수의 열기·닫기, 참가 확정 방식(자동 확정 / 운영자 승인), 정원,
-// 재입장, 연락처 인증과 참가자 문의처를 한 화면에서 관리한다. 모두 기존 명령이다: 접수 정책은 event.basics.save
+// 참가자 › 참가 접수 (V3.3, 2026-12-02; W11: 「어떻게 받는지」). 공개 접수의 열기·닫기, 참가 확정 방식(자동 확정 / 운영자 승인),
+// 정원, 재입장, 연락처 인증과 참가자 문의처를 한 화면에서 관리한다. 모두 기존 명령이다: 접수 정책은 event.basics.save
 // (settings 권한, 행사 설정과 같은 페이로드 빌더), 접수 열기는 form.publish(초안 게시와 접수 열기를 함께 한다),
-// 닫기는 form.close(participants 권한), 문의처는 contact.save. 새 설정(접수 마감일 등)은 없다.
+// 닫기는 form.close(participants 권한), 문의처는 contact.save. 새 설정(접수 마감일 등)은 없다. 양식 게시는 이 화면이 아니라
+// 행사 페이지 › 신청 양식에서만 한다(W11): 여기는 한 줄 요약 링크와, 닫힌 접수를 초안 게시와 함께 여는 「접수 열기」만 둔다.
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../../auth-redirect";
@@ -22,7 +23,7 @@ import { parsePublishedRegisterFields, type PublishedField } from "../../../../.
 import { consoleFetch } from "../../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
 import { CAPACITY_MESSAGE, intakePolicySavePayload, carryPolicyConflicts, mergePolicyDraft, policyOf, POLICY_FIELD_LABEL, readBasics, type Basics, type IntakePolicy, type PolicyField } from "../../../../../../lib/event-basics-payload";
-import { countFormChanges, formPublishLabel } from "../../../../../../lib/form-publish-label";
+import { countFormChanges, formPublishLabel, intakeStatusLabel } from "../../../../../../lib/form-publish-label";
 import { participantContactOf, publicRecoveryContact } from "../../../../../../lib/public-recovery-contact";
 import { isRecoveryBlocked, useVerificationMode } from "../../../../../../lib/use-verification-mode";
 import { INTAKE_COMMAND_LABEL, useIntakeWrites, type IntakeCommand } from "./use-intake-writes";
@@ -123,7 +124,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
       const me = record(record(await meRes.json().catch(() => null))?.user);
       const bootstrap = record(record(await bootRes.json().catch(() => null))?.state);
       if (activeEventRef.current !== selected) return false;
-      if (!meRes.ok || !bootRes.ok || !me || !bootstrap) return fail("신청 및 접수를 불러오지 못했습니다.");
+      if (!meRes.ok || !bootRes.ok || !me || !bootstrap) return fail("참가 접수를 불러오지 못했습니다.");
       const event = Array.isArray(bootstrap.events) ? bootstrap.events.map(record).find((item) => item?.id === eventId) : null;
       const workspace = record(record(bootstrap.workspaces)?.[eventId]);
       if (!event || !workspace) return fail("행사를 찾을 수 없습니다.", "notFound");
@@ -132,7 +133,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
         return row && typeof row.accountId === "string" && typeof row.eventId === "string" ? [{ accountId: row.accountId, eventId: row.eventId, write: row.write }] : [];
       }) : [];
       if (![workspace.formVersion, workspace.publishedVersion, workspace.consentVersion].every((value) => Number.isSafeInteger(Number(value)) && value !== null && value !== undefined && value !== "") || typeof workspace.consentText !== "string") {
-        return fail("신청 및 접수를 불러오지 못했습니다.");
+        return fail("참가 접수를 불러오지 못했습니다.");
       }
       const features = Array.isArray(event.features) ? event.features.filter((feature): feature is string => typeof feature === "string") : [];
       const people = (Array.isArray(workspace.participants) ? workspace.participants : []).map(record).filter((item): item is Record<string, unknown> => item !== null);
@@ -210,7 +211,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
 
   const tabs = <ParticipantsViewSwitch eventId={eventId} current="participantRegistration" />;
   if (state.kind === "loading" || (state.kind === "ready" && loadedEventRef.current !== eventId)) {
-    return <ConsolePage pageId="participantRegistration" titleSwitch={tabs} eventId={eventId}><ConsoleStatePanel kind="loading" shape="form" message="신청 및 접수를 불러오고 있습니다." /></ConsolePage>;
+    return <ConsolePage pageId="participantRegistration" titleSwitch={tabs} eventId={eventId}><ConsoleStatePanel kind="loading" shape="form" message="참가 접수를 불러오고 있습니다." /></ConsolePage>;
   }
   if (state.kind === "failed") {
     return <ConsolePage pageId="participantRegistration" titleSwitch={tabs} eventId={eventId}><ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => void load(false)} /></ConsolePage>;
@@ -219,7 +220,6 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
   const ready = state;
   const draftPolicy = policy ?? policyOf(ready.basics);
   const archived = ready.stage === "ARCHIVED";
-  const ended = ready.stage === "ENDED";
   const capabilities = { role: ready.role, userId: ready.userId, memberships: ready.memberships, eventId };
   const canPolicy = canWriteEvent(capabilities, "event.basics.save");
   const canIntake = canWriteEvent(capabilities, "form.publish");
@@ -239,6 +239,11 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
   const seatsLeft = savedCapacity > 0 ? Math.max(savedCapacity - ready.counts.active, 0) : null;
   const needsPublishConfirm = (changes ?? (hasChanges ? 1 : 0)) >= 1 || (!ready.registrationOpen && (ready.stage === "READY" || ready.stage === "LIVE"));
   const publishVariant = !ready.registrationOpen && !policyDirty && !publish.disabled ? "primary" : "secondary";
+  // 「접수 열기」 is offered only where the open is possible: a closed intake of a 운영 준비·진행 중 행사 (a 기획 단계 publishes in 신청 양식).
+  const canOpenIntake = !ready.registrationOpen && (ready.stage === "READY" || ready.stage === "LIVE");
+  const unpublishedForm = ready.formVersion > ready.publishedVersion;
+  const formSummary = `신청 양식 ${ready.fields.length}개 항목 · ${ready.publishedVersion === 0 ? "아직 게시 전"
+    : changes !== null && changes > 0 ? `변경 ${changes}건 (게시 전)` : unpublishedForm || hasChanges ? "변경 있음 (게시 전)" : "게시본과 같음"} ›`;
 
   function savePolicy() {
     if (policyLocked || !policyDirty) return;
@@ -276,7 +281,8 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
         : <>현재 접수 닫힘 · {ready.publishedVersion ? `게시된 양식 ${ready.publishedVersion}회차` : "아직 게시한 양식이 없습니다"}</>
       // ENDED cannot publicly accept whatever the flag says, so the stored line names itself as a setting.
       : <>현재 {ready.registrationOpen ? "접수 중" : "접수 닫힘"} (설정) · 게시된 양식 버전 {ready.publishedVersion}</>;
-  const changeLine = ended || archived ? null
+  // Only an opening publishes the draft from here (W11), so the sentence is shown only where 「접수 열기」 is.
+  const changeLine = !canOpenIntake || archived ? null
     : changes === null ? (hasChanges ? "게시본과 다른 변경이 있을 수 있습니다 · 게시하면 함께 공개됩니다" : null)
     : ready.publishedVersion === 0 ? `아직 게시한 양식이 없습니다 · ${ready.registrationOpen ? "게시하면" : "열면"} 신청 항목 ${ready.fields.length}개가 함께 공개됩니다`
     : changes > 0 ? `게시본(버전 ${ready.publishedVersion})과 다른 변경 ${changes}건 · ${ready.registrationOpen ? "게시하면" : "열면"} 함께 공개됩니다`
@@ -301,7 +307,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
       </>}
     >
       {writes.pending ? <section className={styles.recovery} aria-labelledby="intake-recovery-heading">
-        <h2 id="intake-recovery-heading" tabIndex={-1} className={styles.title}>신청 및 접수 처리 확인 필요</h2>
+        <h2 id="intake-recovery-heading" tabIndex={-1} className={styles.title}>참가 접수 처리 확인 필요</h2>
         <p>{INTAKE_COMMAND_LABEL[writes.pending.command]} 요청이 반영됐을 수 있습니다. 서버 확인은 요청을 다시 보내지 않습니다.</p>
         {archived || !canWriteEvent(capabilities, writes.pending.command) ? <p>현재 권한이나 행사 상태에서는 같은 요청을 다시 보낼 수 없습니다. 서버 처리 확인이나 담당자 확인을 이용하세요.</p> : null}
         {writes.recoveryError ? <p role="alert">{writes.recoveryError}</p> : null}
@@ -323,17 +329,17 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
           {ready.stage === "DRAFT" && !ready.registrationOpen ? <p className={styles.help} role="note">공개 접수: 닫힘 — 기획 단계에서는 공개 페이지가 열리지 않습니다. 접수를 열려면 양식을 게시하고, <ProductLink variant="ghost" href={closeHref(`${base}/settings#settings-stage`)}>진행 단계에서 운영 준비 단계로 전환</ProductLink>하세요.</p> : null}
           {ready.stage === "DRAFT" && ready.registrationOpen ? <p className={styles.help} role="note">공개 접수: 닫힘 — 기획 단계에서는 공개 페이지가 열리지 않아 참가 신청을 받을 수 없습니다. <ProductLink variant="ghost" href={closeHref(`${base}/settings#settings-stage`)}>진행 단계에서 운영 준비 단계로 전환</ProductLink>하면 게시된 양식대로 접수가 열립니다.</p> : null}
           {ready.stage === "ENDED" && ready.registrationOpen ? <p className={styles.help} role="note">공개 접수: 닫힘 — 종료된 행사에서는 신청을 받을 수 없습니다. 공개 신청 화면은 닫혀 있습니다. 보관하려면 접수를 닫으세요.</p> : null}
-          {ended ? <p className={styles.help} role="note">{publish.reason}</p> : null}
+          <ProductLink variant="ghost" href={`${base}/form`}>{formSummary}</ProductLink>
         </div>
         <div className={styles.bandActions}>
           {ready.registrationOpen ? <ProductButton type="button" variant="secondary" disabled={intakeLocked} title={archived ? ARCHIVED_REASON : !canIntake ? INTAKE_NO_WRITE_REASON : undefined} onClick={() => setCloseAsk(true)}>접수 닫기</ProductButton> : null}
-          <ProductButton type="button" variant={publishVariant} disabled={intakeLocked || publish.disabled} title={archived ? ARCHIVED_REASON : !canIntake ? INTAKE_NO_WRITE_REASON : publish.reason ?? undefined} onClick={publishForm}>{writes.busy ? "처리 중입니다" : publish.label}</ProductButton>
+          {canOpenIntake ? <ProductButton type="button" variant={publishVariant} disabled={intakeLocked || publish.disabled} title={archived ? ARCHIVED_REASON : !canIntake ? INTAKE_NO_WRITE_REASON : publish.reason ?? undefined} onClick={publishForm}>{writes.busy ? "처리 중입니다" : "접수 열기"}</ProductButton> : null}
         </div>
         {publishAsk ? <ConsoleConfirm
           summary={ready.registrationOpen || ready.stage === "DRAFT"
             ? `저장된 신청 양식을 참가자 신청서에 게시할까요?${changeLine ? ` ${changeLine}.` : ""} 게시하면 새 신청부터 바로 적용됩니다.`
             : `저장된 신청 양식을 게시하고 참가 접수를 열까요?${changeLine ? ` ${changeLine}.` : ""} 접수가 열리면 참가자가 바로 신청할 수 있습니다.`}
-          confirmLabel={publish.label} busy={writes.busy} onConfirm={confirmPublish} onCancel={() => setPublishAsk(false)}
+          confirmLabel="접수 열기" busy={writes.busy} onConfirm={confirmPublish} onCancel={() => setPublishAsk(false)}
         /> : null}
         {closeAsk ? <ConsoleConfirm
           summary="접수를 닫으면 새 신청을 받지 않습니다. 이미 접수된 참가자와 티켓은 유지됩니다. 접수를 닫을까요?"
@@ -461,7 +467,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
         <aside className={styles.side} aria-labelledby="registration-form-title">
           <div className={styles.sideHead}>
             <h2 id="registration-form-title" className={styles.title}>참가 신청 페이지</h2>
-            <StatusPill tone={publiclyOpen ? "ok" : "neutral"} dot>{publiclyOpen ? "접수 중" : waiting ? "접수 대기" : "접수 닫힘"}</StatusPill>
+            <StatusPill tone={publiclyOpen ? "ok" : "neutral"} dot>{intakeStatusLabel(ready)}</StatusPill>
           </div>
           <p className={styles.help}>{ready.publishedVersion > 0 ? `게시된 신청 양식 · 버전 ${ready.publishedVersion}` : "아직 게시된 신청 양식이 없습니다"}</p>
           {ready.publishedVersion === 0 ? <p className={styles.help}>신청 양식에서 항목을 확인하고 게시하면 참가자에게 보입니다.</p> : ready.publishedFields?.length ? <ul className={styles.fieldList}>
@@ -471,7 +477,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
             <ProductLink variant="secondary" href={`${base}/form`}>신청 양식 편집</ProductLink>
             {publiclyOpen && ready.slug ? <ProductLink variant="ghost" href={`/event/${encodeURIComponent(ready.slug)}/register`} target="_blank" rel="noopener noreferrer">참가 신청 화면 보기<span className="sr-only"> (새 탭)</span></ProductLink> : null}
           </div>
-          <p className={`${styles.help} ${styles.sideNote}`}>이곳은 접수 열기·닫기와 승인 정책을 관리합니다. 참가자가 입력하는 항목과 동의 문구는 행사 페이지의 신청 양식에서 편집합니다.</p>
+          <p className={`${styles.help} ${styles.sideNote}`}>이곳은 접수 열기·닫기와 승인 정책을 관리합니다. 참가자가 입력하는 항목·동의 문구와 양식 게시는 행사 페이지의 신청 양식에서 합니다.</p>
         </aside>
       </div>
     </ConsolePage>

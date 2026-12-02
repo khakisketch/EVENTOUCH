@@ -21,7 +21,7 @@ test('the settings contents list (status tiles, chip bar) is gone: the page is t
   assert.ok(!fs.existsSync(path.join(app, ...settingsDir, 'SettingsToc.tsx')));
   assert.ok(!fs.existsSync(path.join(app, ...settingsDir, 'settings-toc.module.css')));
   assert.doesNotMatch(workspace, /SettingsToc|recoveryGap \? "확인할 안내 1건"/);
-  // The recovery-contact gap still shows where it matters: the 참가자 문의처 warning on 참가자 › 신청 및 접수 (V3.3).
+  // The recovery-contact gap still shows where it matters: the 참가자 문의처 warning on 참가자 › 참가 접수 (V3.3).
   assert.match(read('console', 'events', '[id]', 'participants', 'registration', 'RegistrationWorkspace.tsx'), /참가자 문의처가 없습니다/);
   assert.doesNotMatch(workspace, /참가자 문의처가 없습니다/);
 });

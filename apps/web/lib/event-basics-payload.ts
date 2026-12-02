@@ -1,5 +1,5 @@
 // The one place that reads an event's basics from a bootstrap response and builds the event.basics.save payload.
-// 행사 설정 (기본 정보) and 참가자 › 신청 및 접수 (접수 정책) both send event.basics.save: the command carries
+// 행사 설정 (기본 정보) and 참가자 › 참가 접수 (접수 정책) both send event.basics.save: the command carries
 // every basics value plus the concurrency baseline `expectedBasics`, so a screen that changes one part must send the
 // other parts exactly as loaded. Pure module (no React, no imports): tests load it directly.
 
@@ -19,7 +19,7 @@ export type Basics = {
   verificationRequired: boolean;
 };
 
-/** The intake policy: the part of the basics that 신청 및 접수 owns (capacity is kept as the typed text). */
+/** The intake policy: the part of the basics that 참가 접수 owns (capacity is kept as the typed text). */
 export type IntakePolicy = Pick<Basics, "capacity" | "approvalRequired" | "allowReentry" | "verificationRequired">;
 
 export const CAPACITY_MAX = 10_000_000;
