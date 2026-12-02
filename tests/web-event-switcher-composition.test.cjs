@@ -62,7 +62,21 @@ test("each event is a card and one with approvals waiting says how many, except 
   assert.match(switcherCss, /\.panel\[data-variant="rail"\] \{[^}]*width: min\(340px, calc\(100vw - 32px\)\);/);
   assert.match(switcher, />전체 행사 목록<\/Link>/);
   assert.match(switcherCss, /\.panel\[data-variant="rail"\] \.groups \{\s*max-height: 480px;/);
-  assert.match(switcherCss, /\.panel\[data-variant="drawer"\] \.groups \{\s*max-height: none;/, 'no second scroll box inside the phone menu');
+  assert.match(switcherCss, /\.panel\[data-variant="drawer"\] \.groups \{\s*max-height: none;/, 'closed-menu default: the list itself is not capped; the open state below gives it the drawer height');
+});
+
+// W13: the current-event card is roomier in the rail and the drawer (colours, fonts and tokens unchanged).
+test("the current-event card is three lines with a 16px name of up to two lines, s4 padding, 76px minimum and a clearer chevron", () => {
+  const css = fs.readFileSync(path.join(DIR, "..", "globals.css"), "utf8");
+  assert.match(css, /\.console-event-text \{[^}]*display: grid;/);
+  assert.match(css, /\.console-event-facts \{\s*display: grid;/, "stage on its own line, date and venue on the next");
+  assert.match(css, /\.console-event-name \{[^}]*font-size: var\(--body\);[^}]*white-space: normal;[^}]*-webkit-line-clamp: 2;\s*line-clamp: 2;/);
+  assert.match(css, /\.nav-event-meta \{[^}]*font-size: var\(--label\);/);
+  assert.match(css, /\.console-event-name,\s*\.nav-event-meta \{[^}]*text-overflow: ellipsis;\s*white-space: nowrap;/, "date and venue stay on one line");
+  assert.match(switcherCss, /\.root\[data-variant="drawer"\] \.trigger \{\s*min-height: 76px;\s*padding: var\(--s3\) var\(--s4\);/);
+  assert.match(switcherCss, /\.root\[data-variant="drawer"\] \.chevron \{\s*width: 10px;\s*height: 10px;/);
+  assert.match(switcherCss, /\.root\[data-variant="rail"\] \.trigger:hover \.chevron,/);
+  assert.match(switcherCss, /\.console-shell\[data-rail="collapsed"\]\) \.root\[data-variant="rail"\] \.trigger \{[^}]*width: 44px;\s*min-height: 44px;/, "the collapsed rail keeps its 44px dot");
 });
 
 test("new event dialog shows a summary column only on wide screens and keeps the form first", () => {
