@@ -813,13 +813,22 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   // `?attention=1` opens 발송 관리 on the 확인 필요 capsule (attention is an
   // overlapping flag, not a second filter). A stale `#scheduled-heading`
   // address from the removed 예약 발송 tab lands on the same list with the
-  // 발송 예정 capsule pressed (Q3: quiet redirect, W17).
+  // 발송 예정 capsule pressed (Q3: quiet redirect, W17). Runs after the
+  // attention state settles, on mount and on hash navigation, so a late
+  // back/forward or in-page anchor jump cannot leave the old hash applied
+  // twice or override the attention view.
   useEffect(() => {
     setAttentionOnly(attentionParam === "1");
-    if (typeof window !== "undefined" && window.location.hash === "#scheduled-heading") {
+  }, [attentionParam]);
+  useEffect(() => {
+    if (typeof window === "undefined" || attentionParam === "1") return;
+    function absorbScheduledHash() {
+      let hash = "";
+      try { hash = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }
+      if (hash !== "scheduled-heading") return;
       setAttentionOnly(false);
       setHistoryBucket("scheduled");
-      
+      setHistoryChannel("ALL");
       setHistoryQuery("");
       setHistoryLimit(10);
       setHistoryOpen(true);
@@ -827,6 +836,13 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       window.history.replaceState(window.history.state, "", "#history-heading");
       requestConsoleTask("history-heading");
     }
+    absorbScheduledHash();
+    window.addEventListener("hashchange", absorbScheduledHash);
+    window.addEventListener("popstate", absorbScheduledHash);
+    return () => {
+      window.removeEventListener("hashchange", absorbScheduledHash);
+      window.removeEventListener("popstate", absorbScheduledHash);
+    };
   }, [attentionParam]);
 
   // Event switch resets the handoff/history workspace slice (never a key
@@ -3297,7 +3313,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
               ]}
               toggle={{ key: "attention", label: "확인 필요", count: bucketCounts.attention, tone: "wait", pressed: attentionOnly,
                 ariaLabel: `확인 필요한 발송만 보기 · ${bucketCounts.attention}건`,
-                onChange: (pressed) => { setAttentionOnly(pressed); setDetailCampaignId(null); setHistoryQuery(""); setHistoryLimit(10); setHistoryOpen(true); } }}
+                onChange: (pressed) => { setAttentionOnly(pressed); setDetailCampaignId(null); if (!pressed) { setHistoryBucket("all"); setHistoryChannel("ALL"); } setHistoryQuery(""); setHistoryLimit(10); setHistoryOpen(true); } }}
             />
             <div className={styles.historyFilters}>
               <label><span className="sr-only">발송 제목 검색</span><input id="message-history-search" type="search" placeholder="발송 제목 검색" value={historyQuery} onChange={(event) => { setHistoryQuery(event.target.value); setHistoryLimit(10); }} /></label>
@@ -3315,13 +3331,13 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
               </summary>
             {manualOverdueCampaigns.length && !attentionOnly ? (
               <ConsoleNotice tone="warning" role="status" roleOn="body" id="message-overdue-alert"
-                action={{ label: "확인 필요한 발송 보기", onClick: () => { setAttentionOnly(true); setHistoryQuery(""); setHistoryLimit(10); setHistoryChannel("ALL"); setDetailCampaignId(null); requestConsoleTask("history-heading"); } }}>
+                action={{ label: "확인 필요한 발송 보기", onClick: () => { setAttentionOnly(true); setHistoryBucket("all"); setHistoryQuery(""); setHistoryLimit(10); setHistoryChannel("ALL"); setDetailCampaignId(null); requestConsoleTask("history-heading"); } }}>
                 예약 시각이 지났지만 아직 실행하지 않은 발송이 {manualOverdueCampaigns.length}건 있습니다. 상세에서 발송 실행을 눌러야 보내집니다.
               </ConsoleNotice>
             ) : null}
             {attentionOnly ? (
               <ConsoleNotice tone="warning" role="status" roleOn="body" className={styles.attentionFilter}
-                action={{ label: "전체 발송 보기", onClick: () => { setAttentionOnly(false); setHistoryQuery(""); setHistoryChannel("ALL"); } }}>
+                action={{ label: "전체 발송 보기", onClick: () => { setAttentionOnly(false); setHistoryBucket("all"); setHistoryQuery(""); setHistoryChannel("ALL"); setDetailCampaignId(null); } }}>
                 발송 확인이 필요한 발송만 보고 있습니다 · {visibleCampaigns.length}건{overdueCampaigns.length ? ` · 실행 시점 지난 예약 ${overdueCampaigns.length}건 포함` : ""}
               </ConsoleNotice>
             ) : null}
@@ -3405,6 +3421,28 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
             </details>
             <p className={`${styles.help} ${styles.historyFootnote}`}>정렬: 발송 예정은 가까운 시각 순, 나머지는 최근 순. 발송 기록에는 참가자 티켓 링크가 표시되지 않습니다.</p>
             </>)}
+            {reloadPending ? (
+              <ConsoleConfirm
+                summary={confirmLines(`〈${state.kind === "ready" ? (state.campaigns.find((item) => item.id === reloadPending.id)?.title ?? "발송") : "발송"}〉 내용을 작성 중인 화면에 불러올까요?\n\n작성 중인 발송 내용·선택이 교체됩니다. 예약 시각은 다시 지정해야 하며, 바로 발송되지 않습니다.`)}
+                confirmLabel="불러오기"
+                // Nonmodal confirm: stay disabled while any
+                // action or upload runs so the overwrite
+                // cannot race a competing submit. The
+                // confirm handler re-validates before
+                // replacing the draft.
+                busy={busyAction !== null || uploadingImage}
+                onConfirm={() => {
+                  const staged = state.kind === "ready" ? state.campaigns.find((item) => item.id === reloadPending.id) ?? null : null;
+                  if (!staged) {
+                    setReloadPending(null);
+                    setCampaignError("발송 기록이 바뀌었습니다. 상태를 새로고침한 뒤 다시 시도하세요.");
+                    return;
+                  }
+                  applyFailedReload(staged);
+                }}
+                onCancel={() => setReloadPending(null)}
+              />
+            ) : null}
             {detailCampaignId && state.kind === "ready" ? <CampaignDetailDrawer
               campaign={state.campaigns.find((item) => item.id === detailCampaignId)}
               eventId={eventId}
@@ -3423,6 +3461,8 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
               providerCheckChoice={providerCheckChoice}
               providerCheckConfirm={providerCheckConfirm}
               providerCheckError={providerCheckError}
+              notice={campaignNotice}
+              actionError={campaignError}
               onClose={() => { setHistoryPending(null); setDetailCampaignId(null); }}
               onConfirmHistory={(id, kind) => {
                 const target = state.kind === "ready" ? state.campaigns.find((item) => item.id === id) ?? null : null;
