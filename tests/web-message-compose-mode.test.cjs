@@ -95,7 +95,9 @@ test('compose shares every live handler: validation, dirty guard, locks, handoff
   // No second workspace: the same request/confirm/execute path.
   assert.match(SOURCE, /function composeRequestReview\(event\?: React\.FormEvent<HTMLFormElement>\)/u);
   assert.match(SOURCE, /requestCampaignCreate\(event\)/u, 'same validation, error focus and staging');
-  assert.match(SOURCE, /afterId !== null && afterId !== beforeId/u, 'dialog opens only on a newly staged review');
+  assert.match(SOURCE, /const staged = requestCampaignCreate\(event\);/u, 'compose opens on the explicit staging result');
+  assert.match(SOURCE, /if \(staged\) \{/u, 'dialog opens only on a newly staged review');
+  assert.match(SOURCE, /reuses the staged commandId/u, 'identical re-submit reuses the id and never reopens');
   assert.match(SOURCE, /function composeCancelReview/u);
   // Dirty guard, locks and handoff live above the mode branch (shared).
   assert.match(SOURCE, /useConsoleDraftGuard\(/u);
@@ -110,4 +112,19 @@ test('compose keeps template editing usable without changing its save logic', ()
   assert.match(SOURCE, /\{templateUseDialogNode\}/u);
   assert.match(SOURCE, /function useTemplate\(template: Template\)/u, 'existing template apply path reused');
   assert.match(SOURCE, /setPendingTemplateUse\(null\)/u);
+});
+
+test('cancelled review reopens fresh: cancel clears the staged slot', () => {
+  // Cancel discards the staged confirmation and the staged slot: returning
+  // with an unchanged draft stages a fresh commandId and reopens, while the
+  // acknowledgement stays cleared. Nothing was transmitted (attempted stays
+  // false until the executor posts), so no ambiguity is created.
+  const cancel = SOURCE.slice(SOURCE.indexOf('function composeCancelReview'), SOURCE.indexOf('function ComposeSections'));
+  assert.match(cancel, /campaignCreateRef\.current = null/u, 'cancel clears the staged slot for a fresh reopen');
+  assert.match(cancel, /setSendPending\(null\)/u);
+  assert.match(cancel, /setAckedPending\(null\)/u);
+  assert.match(cancel, /setComposeDialogOpen\(false\)/u);
+  const caller = SOURCE.slice(SOURCE.indexOf('function composeRequestReview'), SOURCE.indexOf('function composeCancelReview'));
+  assert.match(caller, /const staged = requestCampaignCreate\(event\);/u);
+  assert.doesNotMatch(caller, /beforeId|afterId/u, 'no id-snapshot open logic remains');
 });

@@ -42,10 +42,13 @@ test('탭과 같은 이름의 소제목은 화면에서 빠지고 영역 이름�
 test('새로고침과 메시지 작성은 머리 오른쪽의 주 행동이고 탭은 머리의 밑줄 탭이다', () => {
   const source = readMessageWorkspaceSource();
   const css = read('MessagingWorkspace.module.css');
-  // The header carries refresh -> 메시지 작성 (V3.3 V29); the tab row is the shared underline tabs, not a local segmented control.
-  assert.match(source, /headerActions=\{state\.canManage \? \(\s*<>\s*<ConsoleRefreshButton label="상태 새로고침"/u);
-  assert.match(source, /<ProductButton id="message-compose-open"/u);
-  assert.match(source, /titleSwitch=\{state\.canManage \? workTabs : undefined\}/u);
+  // The header carries refresh -> 메시지 작성 link to the dedicated compose route (W14 activation, 2-5a).
+  // In compose mode the header has no actions (standalone screen owns its header).
+  assert.match(source, /headerActions=\{mode === "compose" \? undefined : state\.canManage \? \(\s*<>\s*<ConsoleRefreshButton label="상태 새로고침"/u);
+  assert.match(source, /id="message-compose-open"/u, 'the compose entry keeps its stable id');
+  assert.match(source, /\/messages\/compose\$\{searchParams\.get\("closeReturn"\)/u, 'the entry links to the compose route');
+  assert.match(source, /closeReturn.*closeReturn.*encodeURIComponent/u, 'the entry keeps closeReturn');
+  assert.match(source, /: \{ titleSwitch: state\.canManage \? workTabs : undefined \}\)/u, 'list keeps the work tabs; compose uses back + description');
   assert.match(source, /<ConsoleWorkTabs ariaLabel=\{MESSAGE_WORK_TABS\.ariaLabel\}>/u);
   assert.match(WORK_TABS, /ariaLabel: "메시지 화면"/u);
   assert.doesNotMatch(css, /\.workbenchBar|\.tabTools|\.toolsHistory|\.toolsTemplates|\.inkTabs/u, 'the local tab bar and per-tab tools are gone');

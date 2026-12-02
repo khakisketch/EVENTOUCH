@@ -118,6 +118,7 @@ import {
 import {
   applyListFilter,
   countListBuckets,
+  LIST_STATUS_BUCKETS,
   listNeedsAttention,
   sortListCampaigns,
   type ListChannelFilter,
@@ -861,6 +862,46 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     };
   }, [attentionParam, eventId]);
 
+  // Compose success landing (?created=): after a compose-route send, the
+  // ledger finds the new row in its own bucket and focuses it. Runs once per
+  // id: strip the param so refresh/back never replays the landing. Guarded
+  // to list mode only; compose mode never carries ?created. Unknown ids
+  // (filtered out, another event, failed refresh) land on the plain list.
+  useEffect(() => {
+    if (mode !== 'list' || state.kind !== 'ready') return;
+    let id = null;
+    try { id = new URLSearchParams(window.location.search).get('created'); } catch { return; }
+    if (!id) return;
+    const strip = () => {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('created');
+        const next = url.pathname + (url.searchParams.toString() ? '?' + url.searchParams.toString() : '') + url.hash;
+        window.history.replaceState(null, '', next);
+      } catch { /* landing still applies */ }
+    };
+    strip();
+    const campaign = state.campaigns.find((row) => row.id === id);
+    if (!campaign) return;
+    const bucket = (Object.entries(LIST_STATUS_BUCKETS) as [string, readonly string[]][]).find(([, statuses]) => statuses.includes(campaign.status))?.[0];
+    setHistoryBucket(bucket === 'scheduled' || bucket === 'sent' || bucket === 'failed' ? bucket : 'all');
+    setHistoryChannel('ALL');
+    setAttentionOnly(false);
+    setHistoryQuery('');
+    setHistoryLimit(10);
+    setHistoryOpen(true);
+    requestConsoleTask('history-heading');
+    window.setTimeout(() => {
+      const next = document.querySelector<HTMLAnchorElement>('[data-close-linear-next]');
+      if (next) { next.focus({ preventScroll: true }); next.scrollIntoView({ block: 'center' }); return; }
+      requestAnimationFrame(() => {
+        const row = document.getElementById('campaign-' + id);
+        if (row) { row.focus({ preventScroll: true }); row.scrollIntoView({ block: 'center' }); return; }
+        document.getElementById('message-compose-open')?.focus({ preventScroll: true });
+      });
+    }, 0);
+  }, [mode, state, eventId]);
+
   // Keyboard reveal: move focus to the first newly revealed campaign row
   // after 이전 발송 더 보기, including the final reveal where the button
   // disappears. Counts and the attention anchor semantics stay untouched.
@@ -1513,25 +1554,25 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     }, 0);
   }
 
-  function requestCampaignCreate(event?: React.FormEvent<HTMLFormElement>) {
+  function requestCampaignCreate(event?: React.FormEvent<HTMLFormElement>): boolean {
     event?.preventDefault();
-    if (inFlightRef.current || uploadingImage || uncertainMmsUpload) return;
+    if (inFlightRef.current || uploadingImage || uncertainMmsUpload) return false;
     if (recipientReviewRequired) {
       // The latest recipients must be loaded first: show step 1 and land on its reload button instead of doing nothing.
       setComposeStep(1);
       window.setTimeout(() => document.getElementById("recipient-review-refresh")?.focus(), 0);
-      return;
+      return false;
     }
     if (uncertainCreateRef.current || otherCreateReceipt) {
       setCampaignError("이전 발송 요청의 서버 처리 결과를 먼저 확인하세요.");
-      return;
+      return false;
     }
     setCampaignError(null);
     setCampaignFieldError(null);
     setCampaignNotice(null);
     if (sendPending && state.kind === "ready" && !recipientVersionsMatch(sendPending, state.participants)) {
       requireRecipientReview();
-      return;
+      return false;
     }
     // A re-submit invalidates any earlier pending summary: validation below
     // either replaces it or leaves it cleared.
@@ -1539,26 +1580,26 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     setAckedPending(null);
     if (!selectedIds.length) {
       setCampaignFieldError({ field: "ids", message: "발송 대상을 선택하세요." });
-      return;
+      return false;
     }
     const reviewedPeople = new Map(state.kind === "ready" ? state.participants.map(person => [person.id, person]) : []);
     if (selectedIds.some(id => { const person = reviewedPeople.get(id); return !person || !recipientEligible(person); })) {
       requireRecipientReview("발송할 수 없는 수신자가 있습니다. 최신 목록을 불러와 대상을 다시 확인하세요.");
-      return;
+      return false;
     }
     const invalidTickets = campaignDraft.body.includes("{{티켓링크}}")
       ? selectedIds.filter(id => reviewedPeople.get(id)?.ticketReview !== "valid").length : 0;
     if (!campaignDraft.simulate && invalidTickets) {
       setCampaignError(`티켓을 사용할 수 없거나 상태를 확인할 수 없는 수신자가 ${invalidTickets}명입니다. 참가자 명단에서 티켓을 확인한 뒤 다시 검토하세요.`);
-      return;
+      return false;
     }
     const expectedRecipientVersions = selectedIds.map(id => reviewedPeople.get(id)?.reviewVersion ?? "");
     if (expectedRecipientVersions.some(version => !/^[a-f0-9]{64}$/.test(version))) {
       requireRecipientReview("발송 대상의 최신 정보가 필요합니다. 수신자 목록을 다시 불러오세요.");
-      return;
+      return false;
     }
     if (!campaignDraft.body.trim()) {
-      setCampaignFieldError({ field: campaignDraft.channel === "ALIMTALK" ? "templateId" : "body", message: campaignDraft.channel === "ALIMTALK" ? "승인된 알림톡 템플릿을 선택하세요." : "메시지 내용을 입력하세요." }); return;
+      setCampaignFieldError({ field: campaignDraft.channel === "ALIMTALK" ? "templateId" : "body", message: campaignDraft.channel === "ALIMTALK" ? "승인된 알림톡 템플릿을 선택하세요." : "메시지 내용을 입력하세요." }); return false;
     }
     // An empty record title is filled, never asked for (Reopened 2026-11-23).
     const campaignTitle = campaignDraft.title.trim() ? campaignDraft.title : autoCampaignTitle(loadedPurpose?.label ?? "", campaignDraft.scheduled, koreaToday());
@@ -1567,19 +1608,19 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       ? state.templates.find((template) => template.id === selectedTemplateId)
       : undefined;
     const contentIssue = messageContentIssue(campaignDraft, boundTemplate);
-    if (contentIssue) { setCampaignFieldError(contentIssue); return; }
+    if (contentIssue) { setCampaignFieldError(contentIssue); return false; }
     const charsetIssue = campaignCharsetIssue(campaignDraft, state.kind === "ready" ? state.integrations.provider : "");
-    if (charsetIssue) { setCampaignFieldError(charsetIssue); return; }
+    if (charsetIssue) { setCampaignFieldError(charsetIssue); return false; }
     if (boundTemplate?.archived) {
       setCampaignFieldError({ field: "templateId", message: "보관된 템플릿입니다. 복원하거나 다른 템플릿을 선택하세요." });
-      return;
+      return false;
     }
     if (isAlimtalk && !boundTemplate?.solapiTemplateId) {
       setCampaignFieldError({
         field: "templateId",
         message: "알림톡을 쓰려면 승인된 템플릿을 선택해야 합니다.",
       });
-      return;
+      return false;
     }
     const isMms = campaignDraft.channel === "MMS";
     if (isMms && !campaignDraft.imageFileId) {
@@ -1587,31 +1628,31 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
         field: "imageFileId",
         message: "사진 문자는 사진을 첨부해야 합니다.",
       });
-      return;
+      return false;
     }
     if (scheduleBadInput || scheduleInputRef.current?.validity.badInput) {
       setCampaignFieldError({ field: "scheduled", message: "예약 날짜와 시간을 모두 입력하거나 지워 주세요." });
-      return;
+      return false;
     }
     const scheduled = campaignDraft.scheduled ? scheduledInstant(campaignDraft.scheduled) : "";
     if (scheduled === null) {
       setCampaignFieldError({ field: "scheduled", message: "올바른 예약 날짜와 시간을 입력하세요." });
-      return;
+      return false;
     }
     if (scheduled && Date.parse(scheduled) <= messageNow()) {
       setCampaignFieldError({ field: "scheduled", message: "예약 시각은 현재 이후로 설정하세요." });
-      return;
+      return false;
     }
     const scheduledCampaign = Boolean(scheduled);
     // V3.3 결정 2: no known provider connection means an immediate real send is not offered (see immediateRealSendBlocked).
     if (state.kind === "ready" && immediateRealSendBlocked({ connected: state.integrations.connected, simulate: campaignDraft.simulate, scheduled: scheduledCampaign })) {
       setCampaignError(IMMEDIATE_SEND_NEEDS_CONNECTION);
-      return;
+      return false;
     }
     // 결정 2 (보안): a leftover automatic-run choice (made while a connection existed) is not registered without one.
     if (scheduledCampaign && !campaignDraft.simulate && campaignDraft.scheduleMode === "AUTO" && state.kind === "ready" && state.integrations.connected !== true) {
       setCampaignFieldError({ field: "scheduled", message: "발송 연결이 없어 자동 실행 예약을 등록할 수 없습니다. 직접 실행으로 등록하세요." });
-      return;
+      return false;
     }
     const riskCount = selectedIds.filter(id => {
       const status = reviewedPeople.get(id)?.status;
@@ -1678,6 +1719,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     // The review is its own step: nothing is sent until the confirm there.
     composeStepFocusRef.current = true;
     setComposeStep(3);
+    return true;
   }
 
   function requireRecipientReview(message = "검토 후 수신자 정보가 바뀌었습니다. 최신 목록을 불러와 대상을 다시 확인하세요.") {
@@ -1771,12 +1813,20 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       // linger above the next blank composer.
       setReloadSummary(null);
       setScheduleChoice("NOW"); setLoadedPurpose(null); setPendingPurpose(null); setComposeNotice(null);
-      // Proven send consumes the draft and returns to the ledger: closing
-      // the compose surface reveals the new row below. Failures never
-      // reach here — the draft, selection and receipts stay for retry.
+      // Proven send consumes the draft and returns to the ledger. In compose
+      // mode the ledger is a separate route, so replace to it with ?created:
+      // back never returns to a refilled compose screen, and closeReturn
+      // survives the hop. In list mode the composer just closes in place.
+      // Failures never reach here — the draft, selection and receipts stay.
+      if (mode === 'compose') {
+        const closeValue = searchParams.get('closeReturn');
+        router.replace(
+          '/console/events/' + encodeURIComponent(pending.eventId) + '/messages?created=' + encodeURIComponent(pending.id) + (closeValue ? '&closeReturn=' + encodeURIComponent(closeValue) : ''),
+        );
+        return;
+      }
       setComposerOpen(false);
       setHistoryQuery("");
-      
       setHistoryBucket("all");
       setHistoryChannel("ALL");
       setAttentionOnly(false);
@@ -2558,20 +2608,14 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     if (mode !== "compose") return;
     event?.preventDefault();
     if (inFlightRef.current || uploadingImage || uncertainMmsUpload) return;
-    // Explicit staging result (no stale sendPending read): requestCampaignCreate
-    // is void and stages via setState, so snapshot the staged slot around the
-    // call. takeCommandId reuses the same commandId for the identical payload,
-    // so a changed id means a genuinely new review was staged: validation
-    // failures, recipient-review blocks and duplicate-receipt blocks all bail
-    // before staging and leave the slot untouched; a re-submit of the identical
-    // draft also keeps the slot and never reopens the dialog.
     // Failure focus: the shared error-focus effect already lands on the real
     // fields; the fallbacks below mirror it for block states that stage no
     // field error (ids/review-block and the read-only refresh button).
-    const beforeId = campaignCreateRef.current?.commandId ?? null;
-    requestCampaignCreate(event);
-    const afterId = campaignCreateRef.current?.commandId ?? null;
-    if (afterId !== null && afterId !== beforeId) {
+    // Open on the explicit staging result: re-submitting an unchanged draft
+    // reuses the staged commandId (takeCommandId) and returns false, so the
+    // dialog never reopens until the draft or selection actually changes.
+    const staged = requestCampaignCreate(event);
+    if (staged) {
       setComposeDialogOpen(true);
       return;
     }
@@ -2581,7 +2625,11 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   function composeCancelReview() {
     if (busyAction !== null || compositionPending) return;
     // Definite failure closure: dismissing the review discards the staged
-    // confirmation and its tick, so a later draft can never resurrect it.
+    // confirmation, its tick, and the staged slot. Clearing the slot forces
+    // the next review to stage a fresh commandId, so returning with an
+    // unchanged draft still reopens; nothing was transmitted (attempted stays
+    // false until executeCampaignCreate posts), so no ambiguity is created.
+    campaignCreateRef.current = null;
     setSendPending(null);
     setAckedPending(null);
     setComposeDialogOpen(false);
@@ -3522,9 +3570,14 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       headerActions={mode === "compose" ? undefined : state.canManage ? (
         <>
           <ConsoleRefreshButton label="상태 새로고침" disabled={busyAction !== null || refreshingOtherTemplate} onRefresh={() => refresh(true)} />
-          <ProductButton id="message-compose-open" type="button" variant={composerOpen || messagesLocked ? "secondary" : "primary"} disabled={messagesLocked && !composeDirty && !uncertainCreate} title={messagesLocked ? messagesLockReason : undefined} aria-expanded={composerOpen} aria-controls="message-composer" onClick={revealComposer}>
-            {messagesLocked && composeDirty ? "작성 내용 보기" : composerOpen ? "작성 중" : composeDirty ? "작성 이어가기" : "메시지 작성"}
-          </ProductButton>
+          {/* W14 activation (2-5a): the entry is a link to the dedicated compose route, keeping closeReturn. */}
+          <ProductLink
+            id="message-compose-open"
+            variant="primary"
+            href={`/console/events/${encodeURIComponent(eventId)}/messages/compose${searchParams.get("closeReturn") ? `?closeReturn=${encodeURIComponent(searchParams.get("closeReturn") ?? "")}` : ""}`}
+          >
+            메시지 작성
+          </ProductLink>
         </>
       ) : undefined}
       closeSnapshot={mode === "compose" ? undefined : state.closeSnapshot}

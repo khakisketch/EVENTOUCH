@@ -58,7 +58,7 @@ test('결정 2: the button, the review request and the summary all follow the sa
   assert.match(SOURCE, /disabled=\{selectedCount === 0 \|\| busyAction !== null \|\| uploadingImage \|\| messagesLocked \|\| otherCreateReceipt \|\| uncertainMmsUpload \|\| compositionPending \|\| immediateRealBlocked\}/u);
   assert.match(SOURCE, /\{immediateRealBlocked && !messagesLocked \? <p className=\{styles\.stepReason\} id="campaign-submit-reason">\{IMMEDIATE_SEND_NEEDS_CONNECTION\}<\/p> : null\}/u, 'the reason is shown, not only a tooltip');
   const request = SOURCE.slice(SOURCE.indexOf('function requestCampaignCreate'), SOURCE.indexOf('function requireRecipientReview'));
-  assert.match(request, /immediateRealSendBlocked\(\{ connected: state\.integrations\.connected, simulate: campaignDraft\.simulate, scheduled: scheduledCampaign \}\)\) \{\s*setCampaignError\(IMMEDIATE_SEND_NEEDS_CONNECTION\);\s*return;\s*\}/u);
+  assert.match(request, /immediateRealSendBlocked\(\{ connected: state\.integrations\.connected, simulate: campaignDraft\.simulate, scheduled: scheduledCampaign \}\)\) \{\s*setCampaignError\(IMMEDIATE_SEND_NEEDS_CONNECTION\);\s*return false;\s*\}/u);
   // the guard sits before the payload is built, so a blocked request never stages a command id
   assert.ok(request.indexOf('immediateRealSendBlocked(') < request.indexOf('const payload: Record<string, unknown>'), 'the rule runs before a command is staged');
   assert.ok(request.indexOf('immediateRealSendBlocked(') < request.indexOf('takeCommandId(campaignCreateRef'), 'and before an id is taken');
@@ -199,7 +199,7 @@ test('보안 M1: nothing is scheduled to run by itself without a known connectio
   assert.match(choose, /if \(mode === "AUTO" && \(state\.kind !== "ready" \|\| state\.integrations\.connected !== true\)\) return;/u);
   assert.match(SOURCE, /campaignDraft\.scheduleMode !== "AUTO" && !\(state\.kind === "ready" && state\.integrations\.connected\) \? \(\s*<small className=\{styles\.stepReason\} id="campaign-auto-blocked-reason">발송 연결이 없어 자동 발송은 쓸 수 없습니다\./u, "the auto-blocked reason shows only when the connection is known-absent");
   const request = SOURCE.slice(SOURCE.indexOf('function requestCampaignCreate'), SOURCE.indexOf('function requireRecipientReview'));
-  assert.match(request, /scheduledCampaign && !campaignDraft\.simulate && campaignDraft\.scheduleMode === "AUTO" && state\.kind === "ready" && state\.integrations\.connected !== true\) \{\s*setCampaignFieldError\(\{ field: "scheduled", message: "발송 연결이 없어 자동 실행 예약을 등록할 수 없습니다\. 직접 실행으로 등록하세요\." \}\);\s*return;/u);
+  assert.match(request, /scheduledCampaign && !campaignDraft\.simulate && campaignDraft\.scheduleMode === "AUTO" && state\.kind === "ready" && state\.integrations\.connected !== true\) \{\s*setCampaignFieldError\(\{ field: "scheduled", message: "발송 연결이 없어 자동 실행 예약을 등록할 수 없습니다\. 직접 실행으로 등록하세요\." \}\);\s*return false;/u);
   assert.ok(request.indexOf('자동 실행 예약을 등록할 수 없습니다') < request.indexOf('takeCommandId(campaignCreateRef'));
   assert.match(SOURCE, /\$\{args\.connected \|\| args\.scheduleMode === "AUTO" \? "" : " 발송 연결이 없어 지금은 직접 실행이 기본이며/u);
 });
@@ -214,7 +214,7 @@ test('보안 L1 · M4: the provider state and the schedule card are part of what
 
 test('M1: a required recipient reload sends the operator to step 1 instead of doing nothing', () => {
   const request = SOURCE.slice(SOURCE.indexOf('function requestCampaignCreate'), SOURCE.indexOf('function requireRecipientReview'));
-  assert.match(request, /if \(recipientReviewRequired\) \{[^}]*setComposeStep\(1\);[^}]*getElementById\("recipient-review-refresh"\)\?\.focus\(\)[^}]*return;/su);
+  assert.match(request, /if \(recipientReviewRequired\) \{[^}]*setComposeStep\(1\);[^}]*getElementById\("recipient-review-refresh"\)\?\.focus\(\)[^}]*return false;/su);
 });
 
 test('M2 and LOW: the 예약 발송 view ignores the status filter, its late-warning button switches to 발송 내역, and a send lands there', () => {

@@ -1,10 +1,10 @@
 'use strict';
 
-// 2-1 message compose route foundation (plan §5 row 2-1, W14): the writing
-// screen lives at /console/events/[id]/messages/compose. The list keeps its
-// own composer until the 2-5 cutover, so nothing here may change the existing
-// message flow or touch the server/commands. Source-only; a browser render
-// would need the bootstrap fixture (2-2+).
+// 2-1 message compose route foundation (plan §5 row 2-1, W14) as activated
+// in 2-5a: the writing screen lives at /console/events/[id]/messages/compose
+// and the route shell delegates to the shared workspace in compose mode
+// (all three sections together, review in a modal). Source-only; browser
+// exercise belongs to the smoke pass.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -59,17 +59,14 @@ test('the close return carries the compose address and the drafts stay on the ev
   assert.throws(() => closeHandoffHref('/console/events/other/messages/compose', 'e'), 'the event id stays bound');
 });
 
-test('the compose shell mirrors the list header and read states, and writes nothing', () => {
+test('the compose route delegates to the shared workspace in compose mode', () => {
+  // 2-5a activation: the route shell is a thin host; MessagingWorkspace
+  // owns the standalone header (messageCompose, back to the list with
+  // closeReturn, one-line description), the read states and the sections.
   const shell = read('events/[id]/messages/compose/ComposeWorkspace.tsx');
-  assert.match(shell, /<ConsolePage pageId="messageCompose" eventId=\{eventId\} back=\{back\} description=\{description\}>/u, 'entered header with the list as back');
-  assert.match(shell, /노출, 발송 대상과 내용을 확인한 후 메시지를 보냅니다|발송 대상과 내용을 확인한 후 메시지를 보냅니다/u, 'the W14 one-line description');
-  assert.match(shell, /<ConsoleStatePanel\s*\n?\s*kind="loading" shape="form"\s*\n?\s*message="메시지 작성 화면을 불러오고 있습니다\."/u, 'loading reuses the form shape');
-  assert.match(shell, /kind="failed"/u, 'failed keeps retry and the list link');
-  assert.match(shell, /메시지 발송을 관리할 운영 권한이 없습니다\./u, 'no manage permission keeps the list copy');
-  assert.match(shell, /보관된 행사는 읽기 전용입니다\. 발송 기록은 볼 수 있지만 새로 발송·예약·취소할 수 없습니다\./u, 'archived keeps the list copy');
-  assert.match(shell, /id="messageCompose"|<ConsoleNotice[\s\S]*role="status"/u, 'connection state is read-only');
-  assert.doesNotMatch(shell, /postCommand|consoleFetch\(`\/api\/events\/\$\{encodeURIComponent\(eventId\)\}\/commands`|message\.create|template\.save|autoNotify\.save|event\.stage|useConsoleDraftGuard|useState\(.+[Dd]raft|AudienceSection|ContentSection|ScheduleSection|SendReviewDialog|ComposeWorkspace\.module\.css/u, 'foundation: no writes, no sections, no guards, no new styles');
-  assert.doesNotMatch(navSrc, /case "messageCompose":\s*\n\s*return `\$\{base\}\/messages\/compose`[^]*railPageFor\("messageCompose"\)/su, 'navigation stays a metadata registry');
+  assert.match(shell, /<MessagingWorkspace key=\{eventId\} eventId=\{eventId\} mode="compose" \/>/u, 'the route renders the shared workspace in compose mode');
+  assert.match(shell, /import MessagingWorkspace from "\.\.\/MessagingWorkspace";/u);
+  assert.doesNotMatch(shell, /postCommand|message\.create|template\.save|autoNotify\.save|event\.stage/u, 'shell names no command');
 });
 
 test('S1: the foundation changes no server, command or receipt surface', () => {
