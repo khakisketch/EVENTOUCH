@@ -82,7 +82,7 @@ const snapshot = async (page, name) => {
     await snapshot(manager, 'operator-before-edit');
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
     // Reopened 2026-11-25 (owner: 작성 화면 사용성): 발송 연결은 접기 없는 상시 한 줄이라 눌러 펼칠 것이 없다.
-    const connectionRow = manager.getByRole('status').filter({ hasText: '현재 조직 발송 연결:' });
+    const connectionRow = manager.getByRole('status').filter({ hasText: '이 조직은' });
     await connectionRow.getByText('미연동', { exact: true }).waitFor();
     await snapshot(manager, 'schedule-before');
     // Only the author has an edit control. Approval-pending questions save directly.
@@ -297,10 +297,10 @@ const snapshot = async (page, name) => {
     await db.query('UPDATE event_workspaces SET payload=$2 WHERE event_id=$1', [f.eventId, latest]);
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
     // Reopened 2026-12-01: 예약 자동 실행이 꺼진 서버에서 예약 메시지가 기다리고 있으면 수동 실행 안내는
-    // 접기 없이 연결 띠에 바로 보인다(11-25 취지 유지). 예약이 없을 때만 '예약 실행 안내' 버튼 뒤로 접힌다.
+    // 접기 없이 연결 띠에 바로 보인다(11-25 취지 유지). 예약이 없을 때만 '자세히' 버튼 뒤로 접힌다(2026-12-02 W18: 버튼 이름 변경).
     await connectionRow.getByText('이 서버의 예약 자동 실행 설정이 꺼져 있습니다.', { exact: false }).waitFor();
     assert.equal(await connectionRow.locator('#connection-schedule-note').isVisible(), true, 'the manual-run note is visible while a scheduled message waits');
-    assert.equal(await connectionRow.getByRole('button', { name: '예약 실행 안내', exact: true }).count(), 0, 'no fold toggle while a scheduled message waits');
+    assert.equal(await connectionRow.getByRole('button', { name: '자세히', exact: true }).count(), 0, 'no fold toggle while a scheduled message waits');
     await manager.getByRole('button', { name: '예약 점검 상세', exact: true }).click();
     await manager.getByText(/수신자 1명의 럭키번호가 배정되지 않았습니다/).waitFor();
     await snapshot(manager, 'schedule-after');

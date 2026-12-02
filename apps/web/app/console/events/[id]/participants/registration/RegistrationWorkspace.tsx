@@ -12,6 +12,7 @@ import ProductButton from "../../../../../ui/ProductButton";
 import ProductLink from "../../../../../ui/ProductLink";
 import ConsoleConfirm from "../../../../console-ui/ConsoleConfirm";
 import ConsoleFeedback from "../../../../console-ui/ConsoleFeedback";
+import ConsoleNotice from "../../../../console-ui/ConsoleNotice";
 import ConsolePage from "../../../../console-ui/ConsolePage";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../../console-ui/ConsoleStatePanel";
 import { ParticipantsViewSwitch } from "../../../../console-ui/ConsoleViewSwitch";
@@ -346,10 +347,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
 
       <div className={styles.layout}>
         <div className={styles.main}>
-          {policyNotice ? <div className={styles.pendingNote}>
-            <p role="status">{policyNotice}</p>
-            <ProductButton type="button" variant="ghost" onClick={() => setPolicyNotice(null)}>확인</ProductButton>
-          </div> : null}
+          {policyNotice ? <ConsoleNotice tone="info" role="status" action={{ label: "확인", onClick: () => setPolicyNotice(null) }}>{policyNotice}</ConsoleNotice> : null}
           {policyConflict ? <section className={styles.recovery} aria-labelledby="policy-conflict-heading">
             <h2 id="policy-conflict-heading" tabIndex={-1} className={styles.title}>다른 화면에서도 바뀐 접수 정책이 있습니다</h2>
             <p>아래 항목은 내가 바꾼 값과 다른 화면에서 저장된 값이 다릅니다. 선택만으로 저장되지는 않습니다.</p>
@@ -384,10 +382,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
             </div>
           </fieldset>
           {!canPolicy ? <p className={styles.help} role="note">{POLICY_NO_WRITE_REASON}</p> : null}
-          {ready.counts.pending > 0 ? <div className={styles.pendingNote}>
-            <p>기존 승인 대기 {ready.counts.pending}명</p>
-            <ProductLink variant="ghost" href={closeHref(`${base}/participants?status=PENDING`)}>명단에서 검토 ›</ProductLink>
-          </div> : null}
+          {ready.counts.pending > 0 ? <ConsoleNotice tone="warning" action={{ label: "명단에서 검토 ›", href: closeHref(`${base}/participants?status=PENDING`) }}>기존 승인 대기 {ready.counts.pending}명</ConsoleNotice> : null}
 
           <section className={styles.section} aria-labelledby="registration-scale-title">
             <h2 id="registration-scale-title" className={styles.sectionTitle}>모집 규모</h2>

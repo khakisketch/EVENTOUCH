@@ -1,0 +1,70 @@
+/* One notice shape (W18, 2026-12-02): [mark] one sentence [text action]. Tokens only.
+   Warning, success and danger sit on their soft pair; information stays on the quiet
+   neutral surface with a blue mark, so there is no pale-blue slab. The sentence is ink
+   in every tone: the mark and the hairline carry the tone, the text keeps full contrast. */
+.notice {
+  --notice-line: var(--line);
+  --notice-ground: var(--surface-muted);
+  --notice-mark: var(--info);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--notice-line);
+  border-radius: var(--radius);
+  background: var(--notice-ground);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-regular);
+  line-height: 1.5;
+}
+.notice[data-console-notice="warning"] { --notice-line: var(--warning-line); --notice-ground: var(--warning-soft); --notice-mark: var(--warning); }
+.notice[data-console-notice="success"] { --notice-line: var(--success-line); --notice-ground: var(--success-soft); --notice-mark: var(--success); }
+.notice[data-console-notice="danger"] { --notice-line: var(--danger-line); --notice-ground: var(--danger-soft); --notice-mark: var(--danger); }
+
+.lead { display: inline-flex; align-items: center; align-self: start; min-height: calc(var(--text-sm) * 1.5); color: var(--notice-mark); }
+.lead[data-lead="custom"] { align-self: center; }
+.icon { display: block; width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lead[data-lead="icon"] { align-self: start; padding-block: 1px; }
+/* A status chip as the mark keeps its shape on the tinted ground: white fill, tone hairline. */
+.notice .lead > [data-status-pill] { background: var(--paper); box-shadow: inset 0 0 0 1px var(--notice-line); }
+
+.body { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.body > p { margin: 0; }
+.body > p + p { margin-top: var(--s1); }
+
+/* The action is a text button or link, never a boxed one. Its 44px touch target is kept without
+   making a one-line notice taller than 44px: the extra height sits over the padding. */
+.action { align-self: center; margin-block: calc(var(--s2) * -1); }
+.action > [data-product-action] {
+  min-height: 44px;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+}
+
+.detail {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding-top: var(--s2);
+  border-top: 1px solid var(--notice-line);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.detail[hidden] { display: none; }
+.detail > p { margin: 0; }
+
+@media (max-width: 768px) {
+  .notice { grid-template-columns: auto minmax(0, 1fr); }
+  .lead[data-lead="custom"] { align-self: start; margin-top: -3px; }
+  /* The action goes under the sentence, left-aligned with it, not stranded at the lower right. */
+  .action { grid-column: 2; justify-self: start; margin-block: calc(var(--s1) * -1) calc(var(--s2) * -1); margin-inline-start: calc(var(--s3) * -1); }
+}

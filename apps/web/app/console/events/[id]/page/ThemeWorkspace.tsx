@@ -28,6 +28,7 @@ import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import PublicationReview from "../../../console-ui/PublicationReview";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
+import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
 import PreviewHead from "../../../console-ui/PreviewHead";
@@ -1982,15 +1983,15 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
             <p className="sr-only" aria-live="polite">
               {statusNeedsReview ? "최신 상태 확인 필요" : dirty ? "저장되지 않은 변경" : alreadyPublished ? publishedStateLabel : "저장된 초안"}
             </p>
-            {statusNeedsReview ? <p className={styles.inlineHelp}>요청 결과와 최신 페이지 상태를 확인한 뒤 저장하거나 게시하세요.</p> : null}
-            {stageUnknown ? <div id="theme-stage-help" className={styles.inlineHelp}>
-              <p>행사 공개 상태나 주소를 확인하지 못했습니다. 최신 행사 정보를 확인한 뒤 게시하세요.</p>
-              <ProductButton variant="secondary" type="button" disabled={Boolean(commandBusy || conflict)} onClick={() => void reloadLatestDraft(true)}>최신 상태 확인</ProductButton>
-            </div> : null}
+            {statusNeedsReview ? <ConsoleNotice tone="info">요청 결과와 최신 페이지 상태를 확인한 뒤 저장하거나 게시하세요.</ConsoleNotice> : null}
+            {stageUnknown ? <ConsoleNotice id="theme-stage-help" tone="info"
+              action={{ label: "최신 상태 확인", disabled: Boolean(commandBusy || conflict), onClick: () => void reloadLatestDraft(true) }}>
+              행사 공개 상태나 주소를 확인하지 못했습니다. 최신 행사 정보를 확인한 뒤 게시하세요.
+            </ConsoleNotice> : null}
             {uploadBlocked ? (
-              <p id="theme-upload-help" className={styles.inlineHelp}>
+              <ConsoleNotice id="theme-upload-help" tone="info">
                 {upload?.status === "uploading" ? "이미지를 올리는 중입니다. 완료될 때까지 초안 저장이 잠깁니다." : "이미지 업로드 결과를 확인해야 초안을 저장할 수 있습니다. 같은 요청으로 다시 시도하세요."}
-              </p>
+              </ConsoleNotice>
             ) : null}
             {publishPending ? (
               <PublicationReview

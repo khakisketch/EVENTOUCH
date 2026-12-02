@@ -187,9 +187,9 @@ test('settings gates on the signed-in actor, not the account directory', () => {
 test('render corrections: warning spacing and truthful draft guard', () => {
   // Reopened 2026-11-25 (owner: 접고 펴기 불편): one visible connection row; the non-delivery limit
   // stays visible before sending without opening anything.
-  assert.match(PAGES.messages, /현재 조직 발송 연결:\{" "\}/u, 'the connection line names the organization scope');
-  assert.match(PAGES.messages, /발송 연결이 없거나 확인할 수 없어 즉시 실제 발송은 할 수 없고, 모의 발송 기록과 예약 등록만 할 수 있습니다/u, 'the non-delivery limit stays visible');
-  assert.match(PAGES.messages, /className=\{`\$\{styles\.connectionBar\}/u, 'provider state is a visible row, not a disclosure');
+  assert.match(PAGES.messages, /이 조직은 문자를 실제로 발송합니다/u, 'the connection line names the organization scope');
+  assert.match(PAGES.messages, /이 조직은 발송 연결이 없거나 확인되지 않아 즉시 실제 발송은 할 수 없고, 모의 기록과 예약만 할 수 있습니다/u, 'the non-delivery limit stays visible');
+  assert.match(PAGES.messages, /<ConsoleNotice\s+className=\{styles\.connectionBar\}/u, 'provider state is a visible row, not a disclosure');
   assert.match(
     PAGES.operations,
     /commandBusyRef\.current \|\|/u,

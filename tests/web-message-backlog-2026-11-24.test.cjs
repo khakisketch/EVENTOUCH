@@ -98,7 +98,7 @@ test('M6: the two reminder paths warn about each other', () => {
 
 test('M7/M8: one visible connection row, tab change clears the notice, plain confirm labels', () => {
   // Reopened 2026-11-25 (owner: 접고 펴기 불편): the connection state is one visible row, no disclosure.
-  assert.match(WORKSPACE, /className=\{`\$\{styles\.connectionBar\}/u);
+  assert.match(WORKSPACE, /<ConsoleNotice\s+className=\{styles\.connectionBar\}/u);
   assert.doesNotMatch(WORKSPACE, /<summary data-disclosure-indicator="">자세히<\/summary>/u);
   // V3.3: the work tabs sit in the header; choosing one clears the notice and leaves the composer (the draft stays).
   assert.match(WORKSPACE, /onNavigate=\{\(\) => \{ setCampaignFeedback\(null\); if \(!inFlightRef\.current && !uploadingImage && !uncertainMmsUpload\) setComposerOpen\(false\); \}\}/u);

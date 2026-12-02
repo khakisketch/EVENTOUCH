@@ -210,6 +210,10 @@ The owner's recurring complaint is a screen full of identical white bordered but
 
 Every `ProductButton` states its role with `variant`; the `button-*` legacy classes are not a role. When a screen has more than a few secondary buttons, ask which are really utilities and move them to `ghost`. `tests/web-button-roles.test.cjs` holds the per-file secondary ceiling.
 
+## Notices (2026-12-02, W18)
+
+One notice shape for the console: `ConsoleNotice` (`apps/web/app/console/console-ui/ConsoleNotice.tsx`). A status mark (a tone icon of 18px whose shape differs per tone, or a `StatusPill` as `lead`), one sentence at 14px, and at most one text-style action at the right (`ghost`, 44px target; on a phone it sits under the sentence, left-aligned with the text). The minimum height is 44px. Warning, success and danger sit on their approved soft/line/ink pairs; information is the quiet neutral surface with a blue mark, never a pale-blue slab. The sentence stays ink in every tone. The action is never orange and never a grey boxed button, and a notice carries at most one. Role and live-region behaviour belong to the caller (`status` for a result, `alert` for a failure the operator must see); the component adds none. Extra explanation goes into `detail` behind a 「자세히」 action. Moving a notice to this shape changes markup and style only, never its wording, role, id or action behaviour.
+
 ## 운영 현황 확정 구성
 
 The owner approved this composition on 2026-11-13 and reopened it on 2026-11-19, choosing "readiness before the event, an entry board during it" from the mockup `design-review/overview-redesign.html` (C and A; `EventOverview.tsx`, `event-overview-board.module.css`). Change it only on a new owner decision; a redesign pass on another screen is not one. `tests/web-event-overview-priority.test.cjs` ("approved overview design stays locked") guards it.

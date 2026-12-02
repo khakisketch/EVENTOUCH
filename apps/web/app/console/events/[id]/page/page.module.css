@@ -12,17 +12,6 @@
   gap: var(--s2);
 }
 
-.inlineHelp {
-  margin: 0;
-  padding: var(--s3) var(--s4);
-  border: 1px solid var(--info-line);
-  border-radius: var(--r-ctl);
-  background: var(--info-soft);
-  color: var(--info);
-  font-size: var(--text-sm);
-  line-height: var(--lh-body);
-}
-
 .conflictPanel {
   display: flex;
   align-items: flex-start;

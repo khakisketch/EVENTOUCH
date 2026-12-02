@@ -109,7 +109,7 @@ test('message composer reads the scoped org integrations, never health', () => {
   assert.doesNotMatch(MESSAGES, /fetch\("\/api\/health"|consoleFetch\("\/api\/health"/, 'no health read in the composer');
   assert.match(MESSAGES, /const scopedIntegrations = parseOrgIntegrations\(bootstrap\.integrations\)/, 'scoped integrations land in state');
   assert.match(MESSAGES, /state\.integrations\.connected/, 'send-path display keys off scoped state');
-  assert.match(MESSAGES, /현재 조직 발송 연결/, 'composer names the org scope of the connection line');
+  assert.match(MESSAGES, /이 조직은 문자를 실제로 발송합니다/, 'composer names the org scope of the connection line');
   assert.match(MESSAGES, /나중에 설정을 켜면 발송될 수 있습니다/, 'explicit automatic reservation explains later activation');
   assert.match(MESSAGES, /자동 실행 설정을 켜도 이 예약은 자동 발송되지 않습니다/, 'manual reservations stay manual');
   const simLockStart = MESSAGES.indexOf('if (isNewOrgSimOnly(scopedIntegrations))');
@@ -132,8 +132,8 @@ test('new orgs compose simulation-only; a disconnected provider blocks an immedi
   // V3.3 결정 2: no known connection means no immediate real send at all (it used to be recorded as 연결 필요); mock and reservations stay.
   assert.match(MESSAGES, /const immediateRealBlocked = immediateRealSendBlocked\(\{ connected: state\.integrations\.connected, simulate: simulateDraft, scheduled: scheduledDraft \|\| scheduleBadInput \}\);/, 'an unknown or missing connection is treated as not connected');
   assert.match(MESSAGES, /immediateRealSendBlocked\(\{ connected: state\.integrations\.connected, simulate: campaignDraft\.simulate, scheduled: scheduledCampaign \}\)\) \{\s*setCampaignError\(IMMEDIATE_SEND_NEEDS_CONNECTION\);\s*return;/, 'the review request itself refuses it, not only the disabled button');
-  assert.match(MESSAGES, /새 조직에는 발송 수단이 없으므로 모의 기록만 남습니다/, 'new-org mock-only copy is explicit');
-  assert.match(MESSAGES, /발송 연결이 없거나 확인할 수 없어 즉시 실제 발송은 할 수 없고, 모의 발송 기록과 예약 등록만 할 수 있습니다/, 'a disconnected provider is stated honestly: no immediate real send, mock and reservation only');
+  assert.match(MESSAGES, /이 조직은 새 조직이라 발송 수단이 없어 모의 기록만 남고 실제로는 전달되지 않습니다/, 'new-org mock-only copy is explicit');
+  assert.match(MESSAGES, /이 조직은 발송 연결이 없거나 확인되지 않아 즉시 실제 발송은 할 수 없고, 모의 기록과 예약만 할 수 있습니다/, 'a disconnected provider is stated honestly: no immediate real send, mock and reservation only');
   assert.doesNotMatch(MESSAGES, /요청은 ‘연결 필요’ 상태로 기록만 남습니다/, 'the composer no longer promises a 연결 필요 record for an immediate send');
   const retry = MESSAGES.slice(MESSAGES.indexOf('async function executeRetry'), MESSAGES.indexOf('async function syncCampaign'));
   assert.match(retry, /storedSimulate = campaign\.simulate/, 'retries key off the stored campaign mode');

@@ -440,25 +440,7 @@
 .providerCheck code { display: block; color: var(--muted); font-size: var(--small); overflow-wrap: anywhere; }
 .providerCheck fieldset { margin-bottom: var(--s2); }
 
-.attentionFilter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s3);
-  margin-block: var(--s3);
-  padding: var(--s3) var(--s4);
-  border: 1px solid var(--warning-line);
-  border-radius: var(--radius-medium);
-  background: var(--warning-soft);
-}
-
-.attentionFilter p {
-  margin: 0;
-  color: var(--warning);
-  font-size: var(--small);
-  font-weight: var(--fw-strong);
-}
+.attentionFilter { margin-block: var(--s3); }
 
 .deliveries {
   border-top: 1px solid var(--line);
@@ -741,32 +723,14 @@
 .connectionDetails > summary { color: var(--ink); font-size: var(--body-work); font-weight: var(--fw-strong); }
 .connectionDetails > summary::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--s2); border-radius: var(--r-pill); background: currentColor; vertical-align: baseline; }
 .connectionDetails .help { margin-top: var(--s2); }
-/* The strip tells the connection truth before the sentence does: unconnected
-   is a warning, new-org simulation-only is information, a live connection is
-   a success. Approved soft/line/ink feedback pairs only, no new colors. */
-/* 2026-12-01: two lines. Line 1 = status chip, one headline sentence, the help link (own column,
-   never wrapped under the sentence on desktop); line 2 = the scheduler note, a quieter secondary line. */
-.connectionBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s2) var(--s3);
-  padding: var(--s2) var(--s4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-medium);
-  background: var(--paper);
-  font-size: var(--text-sm);
-}
-.connectionBar > p { flex: 1 1 240px; min-width: 0; margin: 0; color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-regular); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
-.connectionBar > .inkLink, .connectionBar > .connectionMore { flex: none; white-space: nowrap; }
-.connectionBar > .connectionNote { flex: 1 0 100%; max-width: none; padding-top: var(--s2); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--text-xs); }
+/* The strip tells the connection truth before the sentence does: unconnected is a warning,
+   new-org simulation-only is information, a live connection is success (ConsoleNotice tones).
+   2026-12-02 (W18): status chip + one sentence + "자세히"; the scheduler note, the check time and the
+   help link are folded behind it. The look is ConsoleNotice's; only the pieces inside are named here. */
+.connectionBar { min-width: 0; }
 /* The check time sits outside the status sentence, on its own line. */
 .connectionChecked { display: block; margin-top: var(--s1); font-variant-numeric: tabular-nums; }
-/* The strip tells the connection truth before the sentence does: unconnected is a warning,
-   new-org simulation-only is information, a live connection is success. */
-.connectionOff { border-color: var(--warning-line); background: var(--warning-soft); }
-.connectionSim { border-color: var(--info-line); background: var(--info-soft); }
-.connectionOk { border-color: var(--success-line); background: var(--success-soft); }
+.connectionHelp { margin-inline-start: calc(var(--s3) * -1); color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); }
 /* 탭 이름과 같은 제목은 화면에서 빼고 영역 이름으로만 남긴다(머리 줄은 자리를 차지하지 않는다). */
 .bareHead [data-console-section-head] {
   position: absolute;
@@ -1408,7 +1372,6 @@
 .stepTab:enabled:hover > span { text-decoration: underline; text-underline-offset: 3px; }
 .stepTab:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
-.composeNotice { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--r-ctl); background: var(--info-soft); color: var(--info); font-size: var(--text-sm); }
 .stepLayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: var(--s6); align-items: start; min-width: 0; }
 .stepMain { display: grid; gap: var(--s4); min-width: 0; }
 .stepAside { display: grid; gap: var(--s3); align-content: start; min-width: 0; }

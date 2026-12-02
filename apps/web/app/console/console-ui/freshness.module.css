@@ -1,15 +1,8 @@
+/* Placement only: the look is ConsoleNotice's. Same column as the page header under it. */
 .notice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s3);
-  padding: var(--s3) var(--s4);
-  margin-bottom: var(--s4);
-  border: 1px solid var(--info-line);
-  border-radius: var(--radius);
-  background: var(--info-soft);
-  color: var(--info);
-  font-size: var(--small);
+  width: 100%;
+  max-width: var(--web-content-max);
+  margin: 0 auto var(--s4);
 }
 
 .contextLine {
@@ -27,7 +20,6 @@
 .selectionRequired h1, .selectionRequired p { margin: 0; }
 
 @media (max-width: 768px) {
-  .notice { align-items: stretch; flex-direction: column; }
   /* The context line sits directly above the page header on phones; keep
      its 44px-free text tight so the first content starts on screen. */
   .contextLine { margin-bottom: var(--s2); }
