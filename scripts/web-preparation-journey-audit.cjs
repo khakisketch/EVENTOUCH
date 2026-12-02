@@ -182,6 +182,8 @@ async function main() {
         }
         const beforePublish = (await bootstrap()).workspaces[id];
         await act(() => page.getByRole('button', { name: '양식 게시·접수 열기', exact: true }).click());
+        // Opening a closed intake asks first (the same confirm as on 신청 양식).
+        await act(() => page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '양식 게시·접수 열기', exact: true }).click());
         await page.getByText('양식을 게시하고 접수를 열었습니다.', { exact: false }).first().waitFor();
         const afterPublish = (await bootstrap()).workspaces[id];
         check(`${width} opening intake publishes the form and advances the public form version`, afterPublish.publishedVersion > beforePublish.publishedVersion && afterPublish.publishedVersion === afterPublish.formVersion);

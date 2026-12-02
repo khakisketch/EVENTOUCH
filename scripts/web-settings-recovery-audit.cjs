@@ -126,7 +126,8 @@ async function main() {
     await tab('사용 기능');
     const checkbox = page.getByRole('checkbox', { name: 'Q&A', exact: true });
     const next = !(await checkbox.isChecked());
-    await checkbox.setChecked(next);
+    // The row's label covers the whole row (one big tap target): an operator clicks the label.
+    if (next !== await checkbox.isChecked()) await page.locator('label[for="feature-qa"]').click();
     await page.getByRole('button', { name: '사용 기능 저장', exact: true }).click();
     await panel.waitFor();
     assert.equal(await checkbox.isDisabled(), true);
