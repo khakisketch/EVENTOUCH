@@ -2,7 +2,7 @@
 
 import { CONSOLE_PAGES, consolePageHref, type ConsolePageId } from "../console-navigation";
 import { useEventCloseHandoff } from "../use-event-close-handoff";
-import ConsolePage from "./ConsolePage";
+import ConsolePage, { ACTIONS_BELOW_PAGE_IDS } from "./ConsolePage";
 import ConsoleSkeleton, { ConsolePageSkeleton } from "./ConsoleSkeleton";
 import { ConsoleRouteTabs } from "./ConsoleViewSwitch";
 import participantStyles from "../events/[id]/participants/participants.module.css";
@@ -20,7 +20,8 @@ import styles from "./console-skeleton.module.css";
  * header spacing, and the back link of the "entered" screens. Tabs are inert (ConsoleRouteTabs); the back link only leads to the
  * screen it names. Hook-free.
  */
-const CHIP_PAGE_IDS: readonly ConsolePageId[] = ["content", "attendeePage", "form", "programs"];
+// The screens with a publish-state chip are the ones whose header keeps its buttons under the description: one list (ConsolePage).
+const CHIP_PAGE_IDS: readonly ConsolePageId[] = ACTIONS_BELOW_PAGE_IDS;
 const PAGE_CLASS: Partial<Record<ConsolePageId, string>> = { participants: participantStyles.workbenchPage };
 const ENTERED_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = { participantImport: "participants", draws: "programs" };
 
