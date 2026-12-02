@@ -64,7 +64,7 @@ test('the connection strip is chip + one sentence + 자세히, with the extra ex
   const messages = readMessageWorkspaceSource();
   assert.match(messages, /<ConsoleNotice\s+className=\{styles\.connectionBar\}\s+role="status"/u);
   assert.match(messages, /lead=\{<StatusPill tone=\{state\.integrations\.connected \? "ok" : "wait"\}>\{state\.integrations\.connected \? "발송 연결됨" : "미연동"\}<\/StatusPill>\}/u, 'the chip stays');
-  assert.match(messages, /label: "자세히", "aria-expanded": scheduleNoteOpen, "aria-controls": "connection-schedule-note"/u);
+  assert.match(messages, /label: scheduleNoteOpen \? "접기" : "자세히", "aria-expanded": scheduleNoteOpen, "aria-controls": "connection-schedule-note"/u);
   assert.doesNotMatch(messages, /예약 실행 안내<\/ProductButton>/u, 'the old second button is gone');
   const bar = messages.slice(messages.indexOf('<ConsoleNotice\n            className={styles.connectionBar}'), messages.indexOf('<MessageWorkbench composerOpen'));
   assert.equal((bar.match(/<ProductButton/gu) ?? []).length, 0, 'one action in the strip, built by ConsoleNotice');
@@ -76,7 +76,7 @@ test('moved notices use ConsoleNotice and keep their role, id and action behavio
   assert.match(registration, /<ConsoleNotice tone="info" role="status" roleOn="body" action=\{\{ label: "확인", onClick: \(\) => setPolicyNotice\(null\) \}\}>\{policyNotice\}<\/ConsoleNotice>/u);
   assert.match(registration, /<ConsoleNotice tone="warning" action=\{\{ label: "명단에서 검토 ›", href: closeHref\(`\$\{base\}\/participants\?status=PENDING`\) \}\}>기존 승인 대기/u);
   const messages = readMessageWorkspaceSource();
-  assert.match(messages, /<ConsoleNotice tone="warning" role="status" className=\{styles\.attentionFilter\}\s+action=\{\{ label: "전체 발송 내역 보기"/u);
+  assert.match(messages, /<ConsoleNotice tone="warning" role="status" roleOn="body" className=\{styles\.attentionFilter\}\s+action=\{\{ label: "전체 발송 내역 보기"/u);
   assert.match(messages, /\{composeNotice \? <ConsoleNotice tone="info" role="status">\{composeNotice\}<\/ConsoleNotice> : null\}/u);
   const theme = read('console/events/[id]/page/ThemeWorkspace.tsx');
   assert.match(theme, /<ConsoleNotice id="theme-stage-help" tone="info"\s+action=\{\{ label: "최신 상태 확인"/u);

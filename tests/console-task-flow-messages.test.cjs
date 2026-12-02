@@ -220,7 +220,7 @@ test('reloaded-source summary renders as info above the sentence panels, never a
   assert.ok(summaryRender < titleField, 'summary must precede the message body');
   assert.ok(SOURCE.indexOf('aria-label="메시지 작성 단계"') !== -1 && summaryRender > SOURCE.indexOf('aria-label="메시지 작성 단계"'), 'summary sits under the step bar');
   assert.ok(summaryRender < SOURCE.indexOf('id="campaign-recipients"'), 'summary precedes the zones');
-  assert.match(SOURCE, /<ConsoleFeedback kind="info" id="campaign-reload-summary">\{reloadSummary\}<\/ConsoleFeedback>/u);
+  assert.match(SOURCE, /<ConsoleNotice tone="info" role="status" id="campaign-reload-summary">\{reloadSummary\}<\/ConsoleNotice>/u);
   // Reopened 2026-11-24 (시안 A): the summary renders once directly under the sentence
   // (no per-step copy, never inside a foldable panel) and is read before every field.
   assert.equal(SOURCE.split('id="campaign-reload-summary"').length - 1, 1, 'one summary render');

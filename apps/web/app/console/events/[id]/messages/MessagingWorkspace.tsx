@@ -18,7 +18,6 @@ import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleAvatar from "../../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import StatusPill from "../../../console-ui/StatusPill";
-import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsoleChoiceGroup from "../../../console-ui/ConsoleChoiceGroup";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
@@ -2407,7 +2406,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
   const alimtalkNeedsTemplate = campaignDraft.channel === "ALIMTALK" && !approvedAlimtalkTemplates.some(template => template.id === selectedTemplateId);
   const recipientReviewNode = recipientReviewRequired ? (
     <div className={uiStyles.formStack}>
-      <ConsoleFeedback kind="warning" id="campaign-recipients-error">{campaignFieldError?.message ?? "최신 목록을 불러와 발송 대상을 다시 확인하세요."}</ConsoleFeedback>
+      <ConsoleNotice tone="warning" role="status" id="campaign-recipients-error">{campaignFieldError?.message ?? "최신 목록을 불러와 발송 대상을 다시 확인하세요."}</ConsoleNotice>
       <div><ProductButton id="recipient-review-refresh" type="button" variant="secondary" onClick={() => void reloadReviewedRecipients()}>
         {busyAction === "recipient-review" ? "수신자 불러오는 중" : "최신 수신자 불러오기"}
       </ProductButton></div>
@@ -2571,13 +2570,13 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                 {historyOpen ? "기록 목록 접기" : `기록 목록 펼치기 (${visibleCampaigns.length}건)`}
               </summary>
             {(view === "scheduled" || !attentionOnly) && manualOverdueCampaigns.length ? (
-              <ConsoleFeedback kind="warning" id="message-overdue-alert">
-                예약 시각이 지났지만 아직 실행하지 않은 발송이 {manualOverdueCampaigns.length}건 있습니다. 기록에서 ‘발송 실행’을 눌러야 보내집니다.{" "}
-                <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={() => { setAttentionOnly(true); setHistoryStatus("ALL"); setHistoryQuery(""); setHistoryLimit(10); setHistoryView("history"); requestConsoleTask("history-heading"); }}>확인 필요한 발송 보기</ProductButton>
-              </ConsoleFeedback>
+              <ConsoleNotice tone="warning" role="status" roleOn="body" id="message-overdue-alert"
+                action={{ label: "확인 필요한 발송 보기", onClick: () => { setAttentionOnly(true); setHistoryStatus("ALL"); setHistoryQuery(""); setHistoryLimit(10); setHistoryView("history"); requestConsoleTask("history-heading"); } }}>
+                예약 시각이 지났지만 아직 실행하지 않은 발송이 {manualOverdueCampaigns.length}건 있습니다. 기록에서 ‘발송 실행’을 눌러야 보내집니다.
+              </ConsoleNotice>
             ) : null}
             {view === "history" && attentionOnly ? (
-              <ConsoleNotice tone="warning" role="status" className={styles.attentionFilter}
+              <ConsoleNotice tone="warning" role="status" roleOn="body" className={styles.attentionFilter}
                 action={{ label: "전체 발송 내역 보기", onClick: () => { setAttentionOnly(false); setHistoryStatus("ALL"); setHistoryQuery(""); } }}>
                 발송 확인이 필요한 발송만 보고 있습니다 · {visibleCampaigns.length}건{overdueCampaigns.length ? ` · 실행 시점 지난 예약 ${overdueCampaigns.length}건 포함` : ""}
               </ConsoleNotice>
@@ -2937,26 +2936,26 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       eventName={state.eventName}
       feedback={(
         <>
-          {archiveError ? <ConsoleFeedback kind="error">{archiveError}</ConsoleFeedback> : null}
-          {archiveNotice && !archived ? <ConsoleFeedback kind="success">{archiveNotice}</ConsoleFeedback> : null}
+          {archiveError ? <ConsoleNotice tone="danger" role="alert">{archiveError}</ConsoleNotice> : null}
+          {archiveNotice && !archived ? <ConsoleNotice tone="success" role="status">{archiveNotice}</ConsoleNotice> : null}
           {archived ? (
-            <ConsoleFeedback kind={archiveNotice ? "success" : "info"}>
+            <ConsoleNotice tone={archiveNotice ? "success" : "info"} role="status">
               {archiveNotice ? `${archiveNotice} ` : ""}보관된 행사는 읽기 전용입니다. 발송 기록은 볼 수 있지만 새로 발송·예약·취소할 수 없습니다.
-            </ConsoleFeedback>
+            </ConsoleNotice>
           ) : null}
           {state.canManage && !state.canWriteMessages && !archived ? (
-            <ConsoleFeedback kind="warning">
+            <ConsoleNotice tone="warning" role="status">
               이 행사에 대한 메시지 쓰기 권한이 없습니다. 새로 작성·발송·취소할 수 없습니다. 발송 기록과 템플릿 내용은 확인할 수 있습니다.
-            </ConsoleFeedback>
+            </ConsoleNotice>
           ) : null}
           {state.canManage && !state.canArchive && !archived && state.stage === "ENDED" ? (
-            <ConsoleFeedback kind="warning">
+            <ConsoleNotice tone="warning" role="status">
               보관(행사 단계 변경) 권한이 없습니다. 마감 보관은 설정 쓰기 권한이 있는 운영자에게 요청하세요.
-            </ConsoleFeedback>
+            </ConsoleNotice>
           ) : null}
-          {handoffNotice ? <ConsoleFeedback kind="info" id="handoff-notice">{handoffNotice}</ConsoleFeedback> : null}
-          {campaignNotice && !archived ? <ConsoleFeedback kind={campaignNotice.kind}>{campaignNotice.message}</ConsoleFeedback> : null}
-          {campaignError && !composerOpen && !uncertainCreate ? <ConsoleFeedback kind="error">{campaignError}</ConsoleFeedback> : null}
+          {handoffNotice ? <ConsoleNotice tone="info" role="status" id="handoff-notice">{handoffNotice}</ConsoleNotice> : null}
+          {campaignNotice && !archived ? <ConsoleNotice tone={campaignNotice.kind} role="status">{campaignNotice.message}</ConsoleNotice> : null}
+          {campaignError && !composerOpen && !uncertainCreate ? <ConsoleNotice tone="danger" role="alert">{campaignError}</ConsoleNotice> : null}
         </>
       )}
     >
@@ -2988,9 +2987,9 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
               /> : null}
             </section>
           ) : otherCreateReceipt ? (
-            <ConsoleFeedback kind="warning">이전에 요청한 발송의 처리 결과를 먼저 확인하세요. 화면 위의 처리 결과 확인에서 서버에 다시 보내지 않고 조회할 수 있습니다.</ConsoleFeedback>
+            <ConsoleNotice tone="warning" role="status">이전에 요청한 발송의 처리 결과를 먼저 확인하세요. 화면 위의 처리 결과 확인에서 서버에 다시 보내지 않고 조회할 수 있습니다.</ConsoleNotice>
           ) : null}
-          {otherHistoryReceipt ? <ConsoleFeedback kind="warning">이전 발송 기록 작업의 처리 결과를 먼저 확인하세요. 화면 위의 처리 결과 확인에서 서버에 다시 보내지 않고 조회할 수 있습니다.</ConsoleFeedback> : null}
+          {otherHistoryReceipt ? <ConsoleNotice tone="warning" role="status">이전 발송 기록 작업의 처리 결과를 먼저 확인하세요. 화면 위의 처리 결과 확인에서 서버에 다시 보내지 않고 조회할 수 있습니다.</ConsoleNotice> : null}
 
       {uncertainMmsUpload ? <section className={styles.sendRecovery} aria-labelledby="mms-upload-recovery-heading">
         <h2 id="mms-upload-recovery-heading" tabIndex={-1}>MMS 사진 확인 필요</h2>
@@ -3015,7 +3014,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
         /> : null}
       </section> : null}
       {!state.canManage ? (
-        <ConsoleFeedback kind="error">메시지 발송을 관리할 운영 권한이 없습니다.</ConsoleFeedback>
+        <ConsoleNotice tone="danger" role="alert">메시지 발송을 관리할 운영 권한이 없습니다.</ConsoleNotice>
       ) : (
         <>
           <ConsoleNotice
@@ -3024,7 +3023,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
             tone={state.integrations.connected ? "success" : newOrgSimOnly ? "info" : "warning"}
             lead={<StatusPill tone={state.integrations.connected ? "ok" : "wait"}>{state.integrations.connected ? "발송 연결됨" : "미연동"}</StatusPill>}
             action={scheduleNoteApplies
-              ? (scheduleNoteForced ? undefined : { label: "자세히", "aria-expanded": scheduleNoteOpen, "aria-controls": "connection-schedule-note", onClick: () => setScheduleNoteOpen((open) => !open) })
+              ? (scheduleNoteForced ? undefined : { label: scheduleNoteOpen ? "접기" : "자세히", "aria-expanded": scheduleNoteOpen, "aria-controls": "connection-schedule-note", onClick: () => setScheduleNoteOpen((open) => !open) })
               : (state.integrations.connected ? undefined : { label: "도움말 보기", href: "/help" })}
             detailId="connection-schedule-note"
             detailHidden={!scheduleNoteOpen && !scheduleNoteForced}
@@ -3081,7 +3080,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                 </ol>
                 {composeNotice ? <ConsoleNotice tone="info" role="status">{composeNotice}</ConsoleNotice> : null}
                 {reloadSummary ? (
-                  <ConsoleFeedback kind="info" id="campaign-reload-summary">{reloadSummary}</ConsoleFeedback>
+                  <ConsoleNotice tone="info" role="status" id="campaign-reload-summary">{reloadSummary}</ConsoleNotice>
                 ) : null}
                 {composeStep === 1 ? (
                 <div className={styles.stepLayout} data-step="recipients">
@@ -3318,7 +3317,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                     <div className={styles.stepSection}>
                       <h3 className={styles.sectionTitle} id="campaign-content" tabIndex={-1}>무엇을 보낼까요</h3>
                       {loadedPurpose?.key === "reminder" && autoReminderOn ? (
-                        <ConsoleFeedback kind="warning" id="campaign-auto-reminder-overlap">자동 리마인드가 이미 켜져 있습니다. 같은 문자가 두 번 갈 수 있어요. 자동 안내에서 확인하세요.</ConsoleFeedback>
+                        <ConsoleNotice tone="warning" role="status" id="campaign-auto-reminder-overlap">자동 리마인드가 이미 켜져 있습니다. 같은 문자가 두 번 갈 수 있어요. 자동 안내에서 확인하세요.</ConsoleNotice>
                       ) : null}
                       {campaignDraft.channel === "ALIMTALK" ? (
                         <div className={styles.templateCards}>
@@ -3660,8 +3659,8 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
               title="템플릿"
               className={`${styles.templateSection} ${styles.bareHead}`}
             >
-              {templateNotice ? <ConsoleFeedback kind="success">{templateNotice}</ConsoleFeedback> : null}
-              {templateError && !pendingTemplate ? <ConsoleFeedback kind="error">{templateError}</ConsoleFeedback> : null}
+              {templateNotice ? <ConsoleNotice tone="success" role="status">{templateNotice}</ConsoleNotice> : null}
+              {templateError && !pendingTemplate ? <ConsoleNotice tone="danger" role="alert">{templateError}</ConsoleNotice> : null}
               {pendingTemplate ? <section className={styles.sendRecovery} aria-labelledby="template-recovery-heading">
                 <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.payload.archived ? "템플릿 보관 확인 필요" : "템플릿 복원 확인 필요"}</h2>
                 <p>변경이 이미 반영됐을 수 있습니다. 서버 처리 확인은 변경 요청을 다시 보내지 않습니다.</p>
@@ -3680,8 +3679,8 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                   setRefreshingOtherTemplate(true);
                   void refresh(true).finally(() => { if (activeMessageEventRef.current === attempt.eventId) setRefreshingOtherTemplate(false); });
                 }} onCancel={() => setAbandonTemplateConfirm(false)} /> : null}
-              </section> : otherTemplateReceipt ? <ConsoleFeedback kind="warning">이전 템플릿 변경 결과를 화면 위의 ‘처리 결과 확인’에서 먼저 확인하세요.</ConsoleFeedback> : null}
-              {refreshingOtherTemplate ? <ConsoleFeedback kind="info">최신 템플릿 목록을 불러오고 있습니다.</ConsoleFeedback> : null}
+              </section> : otherTemplateReceipt ? <ConsoleNotice tone="warning" role="status">이전 템플릿 변경 결과를 화면 위의 ‘처리 결과 확인’에서 먼저 확인하세요.</ConsoleNotice> : null}
+              {refreshingOtherTemplate ? <ConsoleNotice tone="info" role="status">최신 템플릿 목록을 불러오고 있습니다.</ConsoleNotice> : null}
               <div className={styles.templateManager} id="template-details" data-empty={state.templates.length === 0 ? true : undefined}>
                 <div className={styles.templateLibraryTools}>
                   <label><span className="sr-only">템플릿 이름·내용 검색</span><input id="template-search" type="search" maxLength={120} placeholder="이름·내용으로 템플릿 찾기" value={templateQuery} onChange={event => setTemplateQuery(event.target.value)} /></label>
