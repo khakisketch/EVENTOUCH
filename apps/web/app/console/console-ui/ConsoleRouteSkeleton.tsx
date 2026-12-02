@@ -47,7 +47,7 @@ export default function ConsoleRouteSkeleton({ pageId, eventId }: { pageId?: Con
         className={PAGE_CLASS[pageId]}
         back={parent && parentHref ? { href: parentHref, label: CONSOLE_PAGES[parent].label, inert: true } : undefined}
         eventLine={pageId === "overview" ? false : undefined}
-        description={pageId === "overview" ? "\u00a0" : undefined}
+        description={pageId === "overview" ? "\u00a0" : pageId === "messageCompose" ? "발송 대상과 내용을 확인한 후 메시지를 보냅니다." : undefined}
       >
         <ConsoleSkeleton shape="list" />
       </ConsolePage>

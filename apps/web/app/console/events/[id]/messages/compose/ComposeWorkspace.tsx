@@ -95,7 +95,7 @@ export default function ComposeWorkspace({ eventId }: { eventId: string }) {
           actions={(
             <ProductLink
               className="button button-secondary"
-              href={`/console/events/${encodeURIComponent(eventId)}/messages`}
+              href={listHref}
             >
               메시지 목록으로
             </ProductLink>
@@ -107,7 +107,7 @@ export default function ComposeWorkspace({ eventId }: { eventId: string }) {
 
   if (!state.canManage) {
     return (
-      <ConsolePage pageId="messageCompose" eventId={eventId} back={back} description={description}>
+      <ConsolePage pageId="messageCompose" eventId={eventId} back={back} description={description} eventName={state.eventName}>
         <ConsoleFeedback kind="error">메시지 발송을 관리할 운영 권한이 없습니다.</ConsoleFeedback>
       </ConsolePage>
     );
@@ -116,7 +116,7 @@ export default function ComposeWorkspace({ eventId }: { eventId: string }) {
   const archived = state.stage === "ARCHIVED";
   const newOrgSimOnly = isNewOrgSimOnly(state.integrations);
   return (
-    <ConsolePage pageId="messageCompose" eventId={eventId} back={back} description={description}>
+    <ConsolePage pageId="messageCompose" eventId={eventId} back={back} description={description} eventName={state.eventName}>
       {archived ? (
         <ConsoleFeedback kind="info">
           보관된 행사는 읽기 전용입니다. 발송 기록은 볼 수 있지만 새로 발송·예약·취소할 수 없습니다.
@@ -138,9 +138,6 @@ export default function ComposeWorkspace({ eventId }: { eventId: string }) {
             ? "이 조직은 새 조직이라 발송 수단이 없어 모의 기록만 남고 실제로는 전달되지 않습니다."
             : "이 조직은 발송 연결이 없거나 확인되지 않아 즉시 실제 발송은 할 수 없고, 모의 기록과 예약만 할 수 있습니다."}
       </ConsoleNotice>
-      {!archived && state.canWriteMessages ? (
-        <ConsoleFeedback kind="info">작성 입력(발송 대상·내용·시간)은 다음 단계에서 연결됩니다.</ConsoleFeedback>
-      ) : null}
     </ConsolePage>
   );
 }
