@@ -633,14 +633,14 @@ The owner approved this composition on 2026-11-14 (`apps/web/app/console/Console
 
 - No card around the list and no column header. The page title already says "행사"; the section title and count stay for assistive technology only.
 - The running event is the page's one card: name large, date and place, and a text link "운영 현황 열기". With several running events only the first leads; the rest stay in the list.
-- Stage filters are ink-underline tabs with counts, not a dropdown. The approval-only toggle and the 콜시트/달력 switch are quiet text, selected in ink, never orange. The create button is the page's only orange.
+- Stage filters are ink-underline tabs with counts, not a dropdown. The approval-only toggle and the 목록/달력 switch are quiet text, selected in ink, never orange. The create button is the page's only orange.
 - Rows are grouped "다가오는 행사" then "지난 행사". A row is a stage dot (running green, preparing amber, done hollow), the name, one date line with the date in strong type ("11월 26일 (목)", the year only when it is not the current one), the countdown and an arrow. The stage word lives in the accessible name, not in the line.
 - The next action sits at the row's end as amber text only when one exists (today: "승인 대기 n명 처리"). It is a sibling link, never nested in the row link.
 - The directory carries no progress numbers; showing live entry counts here needs a server change first.
 
 Reopened 2026-11-19 (owner: the screens look plain; improve directly, keep behaviour):
 
-- Stage filters are four summary cards that stay the filter: a 32px tabular count and a share-of-all bar, ink outline when chosen, a green dot and bar for 진행 중. The approval toggle is an outlined pill that turns solid ink when on and carries its count in an amber chip when work waits. 콜시트/달력 is a segmented control with icons and sits in the search row. Search is a round field with a magnifier.
+- Stage filters are four summary cards that stay the filter: a 32px tabular count and a share-of-all bar, ink outline when chosen, a green dot and bar for 진행 중. The approval toggle is an outlined pill that turns solid ink when on and carries its count in an amber chip when work waits. 목록/달력 is a segmented control with icons and sits in the search row. Search is a round field with a magnifier.
 - The running event is one dark card (ink with a brand glow): a live chip, the name in white, a white "운영 현황 열기" pill.
 - A row leads with a date tile (month over day, tinted by stage), then the name with a tinted stage pill (dot plus word, aria-hidden because the stage word stays in the accessible name), the date line, the countdown (today and tomorrow are an ink pill) and an arrow. Waiting approvals are an amber pill; groups show their counts.
 - Reopened 2026-11-20 (owner: 카드 띠도 개수 탭으로): 카드 띠 → 개수 탭. The four stage cards are one row of count tabs (전체 · 준비 중 · 진행 중 with a green dot · 종료); the dark running-event card and the date-tile rows are unchanged. Shared component `console-ui/CountTabs` (segmented control, pill count badges, ink fill when chosen, amber badge only for waiting work, scrolls inside its own box on phones). Big-number cards and rings stay only on 운영 현황, 현장 모드, 결과 보고서 and 기간 분석.

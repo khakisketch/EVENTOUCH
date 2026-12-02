@@ -37,8 +37,17 @@ test("approved event list design stays locked", () => {
   assert.doesNotMatch(home, /승인 대기 있는 행사만|승인 대기만|pendingQueueCount|setNeedsWork|styles\.homeWork/u);
   assert.doesNotMatch(css, /\.workFilter|\.homeWork/u);
   assert.match(home, /params\.delete\("needsWork"\)/u);
+  // W8 (2026-12-02, owner, revised): the 목록 | 달력 switch sits at the right end of the search row (the search takes the rest); phones keep icons only.
   const order = ["styles.homeSearch", "{viewSwitch}"].map((token) => home.indexOf(token));
   assert.ok(order.every((p) => p >= 0) && order[0] < order[1], "search first, then the view switch");
+  assert.equal((home.match(/\{viewSwitch\}/g) || []).length, 1, "drawn once");
+  assert.doesNotMatch(home, /콜시트/u, "the list view is named 목록");
+  for (const name of ["목록", "달력"]) {
+    assert.match(home, new RegExp(`aria-label="${name}"\\s+title="${name}"`, "u"), `${name}: name and title stay when the text is hidden`);
+    assert.match(home, new RegExp(`<span className=\\{styles\\.viewLabel\\}>${name}</span>`, "u"));
+  }
+  assert.match(css, /@media \(max-width: 768px\) \{[\s\S]*?\.viewLabel \{ position: absolute;/u, "phones hide the words visually, not from assistive technology");
+  assert.match(css, /\.homeSearch \{ flex: 1 1 280px; max-width: none; \}/u, "the search takes the remaining width");
   assert.match(home, /placeholder="행사 검색"/u);
   assert.match(home, /aria-label="행사명·고객사·장소 검색"/u);
 

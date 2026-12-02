@@ -1077,8 +1077,8 @@ async function main() {
             throw new Error(`search does not fill the phone column inside the 16px gutter: ${JSON.stringify(layout)}`);
           }
           const first = await page.locator('main article').first().boundingBox();
-          // V3.3 V14: the phone header stacks title, description, the 새 행사 만들기 action, stage filter, search and
-          // view switch above the dark running-event card; the first event must still start within the first 700px.
+          // V3.3 V14 (W10): the phone header is the title row (제목 + 새 행사 만들기), description, stage filter, then the search row
+          // (search + icon-only view switch) above the dark running-event card; the first event must still start within the first 700px.
           if (!first || first.y >= 700) throw new Error(`first event starts below the first screen: ${first?.y}px, limit 700px`);
           // The page's one primary action is in the header (above the search), never in the toolbar row.
           const headerAction = await page.locator('[data-console-page="events"] header').getByRole('button', { name: '새 행사 만들기', exact: true }).boundingBox();
@@ -1093,8 +1093,23 @@ async function main() {
             const box = await tab.boundingBox();
             if (!box || box.height < 44) throw new Error(`stage filter button below 44px: ${JSON.stringify(box)}`);
           }
-          const heading = page.locator(':is(section,[role="region"])[aria-labelledby="console-event-directory"]');
-          if (!await heading.getByRole('button', { name: '달력', exact: true }).isVisible()) throw new Error('view switch detached from list');
+          // W8 (2026-12-02, revised): the 목록 | 달력 switch sits at the right end of the SEARCH row (never its own row under it); phones show icons only,
+          // each still a 44px target named 목록 / 달력. W10: the header's one action (새 행사 만들기) shares the title's line on phones.
+          const viewGroup = page.getByRole('group', { name: '목록 보기 방식', exact: true });
+          const viewBox = await viewGroup.boundingBox();
+          const viewSearch = await page.getByRole('searchbox', { name: '행사명·고객사·장소 검색', exact: true }).boundingBox();
+          if (!viewBox || !viewSearch) throw new Error('view switch or search missing');
+          if (Math.abs((viewBox.y + viewBox.height / 2) - (viewSearch.y + viewSearch.height / 2)) > 4 || viewBox.x < viewSearch.x + viewSearch.width - 1) throw new Error(`view switch is not at the right end of the search row: ${JSON.stringify({ viewBox, viewSearch })}`);
+          for (const name of ['목록', '달력']) {
+            const button = viewGroup.getByRole('button', { name, exact: true });
+            const box = await button.boundingBox();
+            if (!box || box.height < 44 || box.width < 44) throw new Error(`${name} below 44px: ${JSON.stringify(box)}`);
+            if ((await button.getAttribute('title')) !== name) throw new Error(`${name} has no title`);
+            if (width <= 768 && Math.round(box.width) > 48) throw new Error(`${name} is not icon-only on a phone: ${box.width}px`);
+          }
+          if (await page.getByText('콜시트').count()) throw new Error('the retired 콜시트 name is still drawn');
+          const viewTitle = await page.locator('[data-console-page="events"] header h1').boundingBox();
+          if (headerAction && viewTitle && Math.abs((headerAction.y + headerAction.height / 2) - (viewTitle.y + viewTitle.height / 2)) > 4) throw new Error(`새 행사 만들기 is not on the title line: ${JSON.stringify({ headerAction, viewTitle })}`);
           await shot('events');
           await page.getByRole('searchbox', { name: '행사명·고객사·장소 검색', exact: true }).fill('존재하지 않는 검색');
           await page.getByRole('button', { name: '필터 초기화', exact: true }).click();

@@ -850,19 +850,23 @@ export default function ConsoleHome() {
         type="button"
         className={`${styles.viewButton}${view === "cards" ? ` ${styles.viewActive}` : ""}`}
         aria-pressed={view === "cards"}
+        aria-label="목록"
+        title="목록"
         onClick={() => setView("cards")}
       >
         <RowsIcon />
-        콜시트
+        <span className={styles.viewLabel}>목록</span>
       </button>
       <button
         type="button"
         className={`${styles.viewButton}${view === "calendar" ? ` ${styles.viewActive}` : ""}`}
         aria-pressed={view === "calendar"}
+        aria-label="달력"
+        title="달력"
         onClick={() => setView("calendar")}
       >
         <CalendarIcon />
-        달력
+        <span className={styles.viewLabel}>달력</span>
       </button>
     </div>
   );

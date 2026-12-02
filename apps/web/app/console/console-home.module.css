@@ -39,7 +39,7 @@
 
 /* 단계 필터는 개수 탭 한 줄(console-ui/CountTabs). 2026-11-20: 카드 띠 → 개수 탭. */
 
-/* 검색·승인 대기·보기 방식은 한 줄: 둥근 검색, 켜지는 알약, 분절 스위치. */
+/* 검색과 보기 방식(목록 | 달력)은 한 줄(2026-12-02 W8): 검색이 남은 폭을 차지하고, 휴대폰에서는 스위치가 아이콘만 남는다. */
 .homeFilters {
   display: flex;
   align-items: center;
@@ -47,7 +47,7 @@
   flex: 1 1 640px;
   min-width: 0;
 }
-.homeSearch { flex: 1 1 280px; max-width: 460px; }
+.homeSearch { flex: 1 1 280px; max-width: none; }
 .searchField { position: relative; display: block; min-width: 0; width: 100%; margin: 0; }
 .searchField input { width: 100%; min-height: var(--control-min-size); margin: 0; padding-left: calc(var(--s3) + var(--text-lg) + var(--s2)); border-radius: var(--r-pill); font-size: var(--text-md); }
 .searchGlyph { position: absolute; inset-block: 0; left: var(--s3); z-index: 1; display: inline-flex; align-items: center; color: var(--muted); pointer-events: none; }
@@ -362,9 +362,11 @@
 }
 
 @media (max-width: 768px) {
-  .homeFilters { flex-wrap: wrap; gap: var(--s2) var(--s3); }
-  .homeSearch { flex: 1 1 100%; max-width: none; }
-  .viewSwitch { margin-left: 0; }
+  /* Phones: one row, the search takes what the icon-only switch leaves. The names 목록·달력 stay (aria-label, title); the text is hidden visually. */
+  .homeFilters { flex-wrap: nowrap; gap: var(--s2); }
+  .homeSearch { flex: 1 1 0; min-width: 0; }
+  .viewLabel { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .viewButton { justify-content: center; min-width: var(--control-min-size); padding: 0; }
   .eventRow { padding-inline: var(--s3); }
   .eventRowBody { grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s3); }
   .rowArrow { display: none; }
