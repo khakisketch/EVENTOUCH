@@ -315,11 +315,17 @@ const axeSource = require('axe-core').source;
       options: ['선택 하나', '선택 둘'], expectedFormVersion: fieldBefore.formVersion })).status, 200);
     const [fieldConflict] = await Promise.all([
       fresh.waitForResponse((response) => response.url().endsWith('/commands') && response.request().postDataJSON()?.command === 'form.publish'),
-      fresh.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click(),
+      (async () => {
+        // The draft has unpublished changes, so 신청 및 접수 asks first; the reviewed versions are sent on the confirm.
+        await fresh.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click();
+        await fresh.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).click();
+      })(),
     ]);
     assert.equal(fieldConflict.status(), 409, 'opening intake publishes the draft that was reviewed, so a changed draft is refused');
     await fresh.getByText('다른 작업에서 신청 양식이 바뀌어 이번 게시는 반영되지 않았습니다', { exact: false }).waitFor();
-    await fresh.getByText('합성 새 항목', { exact: false }).first().waitFor();
+    // The refused publish changed nothing: the new field is in the draft only, and the changed-count line now includes it.
+    const afterRefused = await workspace();
+    assert.ok(afterRefused.fields.some((field) => field.id === 'synthetic-new') && !(afterRefused.publishedFields || []).some((field) => field.id === 'synthetic-new'));
     await fresh.close();
     fs.writeFileSync(path.join(output, 'verification.json'), JSON.stringify({ basicsConflictWithPartialRead: true, basicsBaselineAfterOtherSave: true,
       registrationPolicyConflictKeepsDraft: true, policyNotOverwrittenFromSettings: true, formConsentConflictKeepsDraft: true,

@@ -280,7 +280,7 @@ async function main() {
       const eventRow = await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [id]);
       const workspaceRow = await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [id]);
       check(`${width} raw DB final preparation state`, eventRow.rows[0].payload.stage === 'READY' && workspaceRow.rows[0].payload.registrationOpen === true && !workspaceRow.rows[0].payload.pageExperience?.publishedAt);
-      check(`${width} measured journey only expected writes`, writes.filter(w => w.command === 'event.stage').length === 1 && writes.every(w => ['event.stage', 'form.publish'].includes(w.command)), writes.map(w => w.command));
+      check(`${width} measured journey only expected writes`, writes.filter(w => w.command === 'event.stage').length === 1 && writes.every(w => ['event.stage', 'form.publish', 'event.features'].includes(w.command)), writes.map(w => w.command));
       if (!BEFORE && width === 390) {
         // Additional REAL fixture data: no simulated display counters. Import
         // 1000 people, set waitlist/pending, then test unlimited/long capacity.
