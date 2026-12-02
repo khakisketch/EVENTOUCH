@@ -148,32 +148,6 @@ export function countListBuckets(
   return { scheduled, sent, failed, attention };
 }
 
-// A reservation the detail drawer may offer to preload (plan §5 3-3).
-// Mirrors the server's definitelyUnsent contract (cancelMessage in
-// server/commands/content-results.js) as far as the parsed Campaign carries
-// it, and fails closed on everything the parse drops: the server demands
-// attempts === 0, no providerSubmission, no dispatchedAt and full
-// snapshot/delivery consistency — a parsed row cannot prove those, so any
-// hint of a prior submission attempt blocks the preload. An unconfirmed
-// receipt blocks it like canReloadCampaign does.
-export function reloadableReservation(
-  campaign: Campaign,
-): { ok: true; campaign: Campaign } | { ok: false; reason: "not-cancelled" | "not-a-reservation" | "acceptance-trace" } {
-  if (campaign.status !== "CANCELLED") return { ok: false, reason: "not-cancelled" };
-  if (!campaign.scheduled) return { ok: false, reason: "not-a-reservation" };
-  const noAcceptanceTrace =
-    campaign.attempts === 0 &&
-    campaign.submissionId === null &&
-    !campaign.submissionUnconfirmed &&
-    !campaign.genericSubmissionUnconfirmed &&
-    !campaign.deliveryUnconfirmed &&
-    !campaign.providerGroupId &&
-    campaign.genericAttemptActive !== true &&
-    (campaign.acceptedCount === null || campaign.acceptedCount === 0);
-  if (!noAcceptanceTrace) return { ok: false, reason: "acceptance-trace" };
-  return { ok: true, campaign };
-}
-
 // "자동 안내"는 원본 기록이 직접 들고 있는 표식에서만 읽는다(서버 자동 안내가
 // 만들고 bootstrap이 그대로 전달). 표식이 없으면 호출자는 "예약(자동 실행)"으로
 // 쓰고 제목 등에서 추측하지 않는다. parseCampaign은 이 표식을 전달하지 않으므로

@@ -159,32 +159,6 @@ test('sorting: reservations nearest-valid-first, the rest latest-first', () => {
   assert.equal(recent[recent.length - 1].id, 'old');
 });
 
-test('reloadable reservations admit only cancelled reservations without an acceptance trace', () => {
-  assert.equal(list.reloadableReservation(base({ id: 'live', status: 'SCHEDULED', scheduled: '2999-01-01T00:00:00+09:00' })).ok, false);
-  assert.equal(list.reloadableReservation(base({ id: 'plain', status: 'CANCELLED' })).ok, false);
-  assert.equal(list.reloadableReservation(base({ id: 'good', status: 'CANCELLED', scheduled: '2999-01-01T00:00:00+09:00' })).ok, true);
-  for (const trace of [
-    // Any hint of a prior submission attempt blocks the preload (fail
-    // closed): the parsed row cannot prove the server's definitelyUnsent
-    // evidence (providerSubmission, dispatchedAt, snapshot/delivery
-    // consistency), so attempts, submission ids and active generic
-    // attempts refuse alongside the unconfirmed receipts.
-    { attempts: 1 },
-    { submissionId: 'sub-1' },
-    { submissionUnconfirmed: true },
-    { genericSubmissionUnconfirmed: true },
-    { deliveryUnconfirmed: true },
-    { providerGroupId: 'grp-1' },
-    { genericAttemptActive: true },
-    { acceptedCount: 2 },
-  ]) {
-    const blocked = list.reloadableReservation(base({ id: 'x', status: 'CANCELLED', scheduled: '2999-01-01T00:00:00+09:00', ...trace }));
-    assert.equal(blocked.ok, false, `acceptance trace blocks: ${Object.keys(trace)[0]}`);
-  }
-  assert.equal(list.reloadableReservation(base({ id: 'idle', status: 'CANCELLED', scheduled: '2999-01-01T00:00:00+09:00', genericAttemptActive: null })).ok, true, 'an inactive generic attempt is not a trace');
-  assert.equal(list.reloadableReservation(base({ id: 'settled', status: 'CANCELLED', scheduled: '2999-01-01T00:00:00+09:00', genericAttemptActive: false })).ok, true, 'a settled generic attempt is not a trace');
-});
-
 test('auto notice comes only from an explicit marker, never from a guess', () => {
   assert.equal(list.autoNoticeKind({ autoNotice: { kind: 'confirmed' } }), 'confirmed');
   assert.equal(list.autoNoticeKind({ autoNotice: { kind: 'reminder', slot: 'd-1' } }), 'reminder');
