@@ -25,3 +25,13 @@ test('the fade is a mask on the track at phone width, tokens only, and the row k
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/u, 'no raw hex colours');
   assert.match(css, /\.tab, \.toggle \{[^}]*min-height: var\(--control-min-size\)/u, 'the 44px touch height is kept');
 });
+
+// Review M1/L2 (2026-12-02): a chosen or focused tab stops outside the fade (scroll-padding = the fade width, and focus runs the same
+// reveal because a browser leaves a half-visible focused tab where it is), and nothing is measured above phone width.
+test('a chosen or focused tab stays out of the fade, and desktop never measures', () => {
+  const phone = css.slice(css.indexOf('@media (max-width: 768px)'));
+  assert.match(phone, /\.track \{[^}]*scroll-padding-inline: var\(--s6\)/u);
+  assert.match(tsx, /parseFloat\(getComputedStyle\(track\)\.scrollPaddingLeft\)/u, 'the margin is the scroll-padding, not a second number');
+  assert.match(tsx, /onFocus=\{\(event\) => \{ if \(event\.target instanceof HTMLElement && event\.target\.hasAttribute\("data-tab"\)\) reveal\(event\.target\)/u);
+  assert.match(tsx, /window\.matchMedia\("\(max-width: 768px\)"\)\.matches\) \{ setMore\(""\); return; \}/u);
+});

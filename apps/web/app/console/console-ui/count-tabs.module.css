@@ -39,7 +39,7 @@
 .aside:has(> [role="status"]:empty) { position: absolute; width: 0; height: 0; overflow: hidden; }
 @media (max-width: 768px) {
   .row { flex-wrap: wrap; gap: var(--s2); }
-  .track { width: 100%; }
+  .track { width: 100%; scroll-padding-inline: var(--s6); } /* a focused or chosen tab stops outside the fade below */
   /* A scrolling row fades the edge that has more tabs beyond it (W4); the mask only uses alpha, so the ink token stands in for "opaque". */
   .track[data-more="end"] { -webkit-mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s6)), transparent); mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s6)), transparent); }
   .track[data-more="start"] { -webkit-mask-image: linear-gradient(to left, var(--ink) calc(100% - var(--s6)), transparent); mask-image: linear-gradient(to left, var(--ink) calc(100% - var(--s6)), transparent); }
