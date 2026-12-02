@@ -113,11 +113,13 @@ test("12호: 양식 게시 on the 신청 항목 screen is the one orange only wh
   const work = read(`${CONSOLE}/settings/fields/FieldsWorkspace.tsx`);
   // V3.3 (2026-12-02): the label and the ENDED lock come from the shared table; the consent notice is edited here too, so an edited
   // notice counts as something to publish like an unpublished field change.
-  assert.match(work, /const pendingChange = unpublished \|\| consentDirty;/u);
-  // W11: the only place that publishes. A republish without a change does nothing on the server, so it is offered only when
-  // the published copy cannot be read (publishedVersion > 0 and no readable published fields: the republish rebuilds it).
-  assert.match(work, /const republishNeeded = !pendingChange && state\.publishedVersion > 0 && state\.publishedFields === null;/u);
-  assert.match(work, /const showPublish = \(pendingChange \|\| republishNeeded\) && !draft && !state\.archived && state\.canPublish;/u, "hidden with no unpublished change (or unreadable published copy), while editing, and without the right");
+  assert.match(work, /const sync = formSyncState\(\{ fields: state\.fields, publishedFields: state\.publishedFields, formVersion: state\.formVersion, publishedVersion: state\.publishedVersion \}\);/u, "the verdict is the one function 참가 접수 uses");
+  assert.match(work, /const pendingChange = sync\.state === "changed" \|\| sync\.state === "unpublished" \|\| consentDirty;/u);
+  // W11: the only place that publishes. A republish without a change does nothing on the server, so it is offered only when the
+  // published copy cannot be read (the republish rebuilds it) or a 기획 단계 intake is not waiting yet (the publish sets it
+  // 접수 대기 even with no change: 행사 복제 and 「게시 후 접수 닫기」 leave that state). The rule is formPublishOffered.
+  assert.match(work, /const republishNeeded = sync\.state === "unreadable" && !consentDirty;/u);
+  assert.match(work, /const showPublish = formPublishOffered\(\{ stage: state\.stage, registrationOpen: state\.registrationOpen, sync, consentDirty \}\) && !draft && !state\.archived && state\.canPublish;/u, "hidden with no unpublished change (or unreadable published copy), while editing, and without the right");
   assert.match(work, /variant=\{showPublish \? "ghost" : "primary"\} icon=\{<PlusIcon \/>\}/u, "adding steps back so the screen keeps one orange");
   assert.match(work, /variant="primary" disabled=\{writeLocked \|\| publishInfo\.disabled\} title=\{publishInfo\.reason \?\? undefined\} onClick=\{\(\) => setPublishAsk\(true\)\}/u);
   assert.match(work, /\{showPublish \? \(publishAsk \? <ConsoleConfirm/u, "the confirm replaces the button, so there is never a second orange");

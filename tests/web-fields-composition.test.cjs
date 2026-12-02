@@ -46,7 +46,9 @@ test('published and draft previews stay separate and use the attendee field cont
 });
 
 test('the draft state is one pill and the exclusion confirm sits by its editor', () => {
-  assert.match(work, /게시 안 된 변경 있음/u);
+  // W11: the pill text and tone come from the one shared verdict (form-publish-label.ts), which says 「게시 안 된 변경 있음」.
+  assert.match(work, /const pill = formSyncPill\(sync, consentDirty\);/u);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'apps/web/lib/form-publish-label.ts'), 'utf8'), /게시 안 된 변경 있음/u);
   const editor = work.indexOf('<ValidatedForm className={styles.editor}');
   const confirm = work.indexOf('{deleteId ? <ConsoleConfirm');
   const previewAt = work.indexOf('<FieldsPhonePreview');
@@ -72,7 +74,7 @@ test('Reopened 2026-11-20: the preview is the real registration sheet inside a p
 test('Reopened 2026-11-20: ledger rows use ListRow and states use StatusPill', () => {
   assert.match(work, /<ListRow as="li"/u);
   assert.match(work, /<StatusPill tone=\{field\.required \? "ink" : "neutral"\} size="sm">/u);
-  assert.match(work, /<StatusPill tone=\{pendingChange \? "wait" : "ok"\} dot>/u);
+  assert.match(work, /<StatusPill tone=\{pill\.tone\} dot>\{pill\.text\}<\/StatusPill>/u);
   assert.match(work, /titleAddon=\{<span role="status"><StatusPill/u, 'the draft state chip sits beside the title');
   assert.match(work, /<h2 className="sr-only" id="application-fields-heading">항목 관리<\/h2>/u, 'the region name is for screen readers only (2026-12-01)');
   assert.doesNotMatch(work, /저장된 수정|이름과 연락처는 필수입니다|항목 변경은 초안에 저장됩니다/u);

@@ -106,12 +106,12 @@ test('write engine: one id per fingerprint, ambiguous answers recover, definitiv
 });
 
 test('open intake publishes the draft with it: reviewed versions, the labels from the shared table, the 함께 공개 sentence', () => {
-  assert.match(registration, /formPublishLabel\(\{ stage: ready\.stage, registrationOpen: ready\.registrationOpen, hasChanges \}\)/);
+  assert.match(registration, /const sync = formSyncState\(\{ fields: ready\.fields, publishedFields: ready\.publishedFields, formVersion: ready\.formVersion, publishedVersion: ready\.publishedVersion \}\);/, 'the verdict is the function the form screen uses');
   assert.match(registration, /\{ expectedFormVersion: ready\.formVersion, expectedConsentVersion: ready\.consentVersion, expectedConsentText: ready\.consentText \}/);
-  assert.match(registration, /게시본\(버전 \$\{ready\.publishedVersion\}\)과 다른 변경 \$\{changes\}건 · \$\{ready\.registrationOpen \? "게시하면" : "열면"\} 함께 공개됩니다/);
-  assert.match(registration, /양식을 게시하고 접수를 열었습니다\./);
+  assert.match(registration, /게시본\(버전 \$\{ready\.publishedVersion\}\)과 다른 변경 \$\{sync\.changes\}건 · 열면 함께 공개됩니다/);
+  assert.match(registration, /formPublishSuccessMessage\(ready\)/);
   assert.match(registration, /양식 게시됨 · 접수 대기 \(행사 단계를 운영 준비로 바꾸면 열립니다\)/);
-  assert.match(fields, /formPublishLabel\(\{ stage: state\.stage, registrationOpen: state\.registrationOpen, hasChanges: pendingChange \}\)/, 'the form screen uses the same table');
+  assert.match(fields, /formPublishLabel\(\{ stage: state\.stage, registrationOpen: state\.registrationOpen, hasChanges: pendingChange \}\)/, 'the form screen uses the label table');
   assert.doesNotMatch(fields, /state\.stage === "DRAFT" \|\| state\.registrationOpen \? \(state\.publishedVersion/, 'the old two-way label is gone');
 });
 
@@ -146,9 +146,11 @@ test('policy re-read is a per-field merge with an explicit choice for a real cla
   assert.match(registration, /아직 게시된 신청 양식이 없습니다/, 'version 0 is not shown as a published form');
 });
 
-test('opening or publishing asks first when something is published with it or a closed intake opens (as on the form screen)', () => {
-  assert.match(registration, /const needsPublishConfirm = \(changes \?\? \(hasChanges \? 1 : 0\)\) >= 1 \|\| \(!ready\.registrationOpen && \(ready\.stage === "READY" \|\| ready\.stage === "LIVE"\)\);/);
-  assert.match(registration, /if \(needsPublishConfirm\) \{ setPublishAsk\(true\); return; \}/);
+test('opening asks first (it publishes the draft with the open), and a leftover confirmation never sends against a newer state', () => {
+  assert.match(registration, /function publishForm\(\) \{\s*if \(intakeLocked \|\| !intakeOpenable\) return;\s*setPublishAsk\(true\);\s*\}/);
+  assert.match(registration, /function confirmPublish\(\) \{\s*setPublishAsk\(false\);\s*if \(intakeLocked \|\| !intakeOpenable\) return;/, 'the confirm re-checks that the intake is still closed');
+  assert.match(registration, /\{publishAsk && intakeOpenable \? <ConsoleConfirm/, 'the confirmation is drawn only while the open is possible');
+  assert.match(registration, /setPublishAsk\(false\);\s*setState\(\{\s*kind: "ready"/, 'every successful read closes a leftover confirmation');
   assert.match(registration, /onConfirm=\{confirmPublish\}/);
 });
 
@@ -166,27 +168,26 @@ test('policy clash survives unrelated reloads, the notice waits for a dismissal,
   assert.match(registration, /carryPolicyConflicts\(policyConflictRef\.current\?\.fields \?\? \[\], merge\.merged, policyOf\(basics\), merge\.conflicts\)/);
   assert.match(registration, /if \(merge\.changedElsewhere\.length\) setPolicyNotice\(/, 'a quiet reload does not wipe the notice');
   assert.match(registration, /onClick=\{\(\) => setPolicyNotice\(null\)\}>확인/);
-  assert.match(registration, /const needsPublishConfirm = \(changes \?\? \(hasChanges \? 1 : 0\)\) >= 1/);
+  assert.match(registration, /sync\.state === "changed" \? \(sync\.changes \?[^]*?"게시본과 다른 변경이 있을 수 있습니다 · 열면 함께 공개됩니다"\)/, 'a version-only change still says it publishes with the open');
 });
 
 // W11 (2026-12-02): 참가 접수 = 어떻게 받는지, 행사 페이지 › 신청 양식 = 무엇을 묻는지 + 양식 게시는 거기서만.
 test('W11: 참가 접수 has no publish button, only a summary link to 신청 양식 and 「접수 열기」 for a closed intake', () => {
-  assert.doesNotMatch(registration, /publish\.label/, 'no 양식 게시 / 변경 게시 / 양식 다시 게시 label on this screen');
+  assert.doesNotMatch(registration, /publish\.label|formPublishLabel/, 'no 양식 게시 / 변경 게시 / 양식 다시 게시 label on this screen');
   assert.match(registration, /<ProductLink variant="ghost" className=\{styles\.formLink\} href=\{`\$\{base\}\/form`\}>\{formSummary\}<\/ProductLink>/);
-  assert.match(registration, /신청 양식 \$\{ready\.fields\.length\}개 항목 · \$\{/, 'the count of the draft fields');
-  assert.match(registration, /"게시본과 같음"/); assert.match(registration, /변경 \$\{changes\}건 \(게시 전\)/);
-  assert.match(registration, /const canOpenIntake = !ready\.registrationOpen && \(ready\.stage === "READY" \|\| ready\.stage === "LIVE"\);/);
-  assert.match(registration, /\{canOpenIntake \? <ProductButton[^]*?onClick=\{publishForm\}>\{writes\.busy \? "처리 중입니다" : "접수 열기"\}<\/ProductButton> : null\}/);
+  assert.match(registration, /const formSummary = formSummaryLink\(sync, ready\.fields\.length\);/, 'the count of the draft fields and the verdict come from the shared function');
+  assert.match(registration, /const intakeOpenable = canOpenIntake\(ready\);/);
+  assert.match(registration, /\{intakeOpenable \? <ProductButton[^]*?onClick=\{publishForm\}>\{writes\.busy \? "처리 중입니다" : "접수 열기"\}<\/ProductButton> : null\}/);
   assert.match(registration, /confirmLabel="접수 열기"/);
-  assert.match(registration, /const changeLine = !canOpenIntake \|\| archived \? null/, 'the 「열면 함께 공개됩니다」 sentence stays only where the open is');
-  assert.match(registration, /열면/); assert.match(registration, /게시본\(버전 \$\{ready\.publishedVersion\}\)과 다른 변경 \$\{changes\}건/);
+  assert.match(registration, /const changeLine = !intakeOpenable \|\| archived \? null/, 'the 「열면 함께 공개됩니다」 sentence stays only where the open is');
+  assert.doesNotMatch(registration, /게시하면 함께 공개됩니다|"게시하면"/, 'nothing here publishes except the open');
   assert.match(registration, /writes\.run\("form\.publish"/, 'opening still sends form.publish, with the reviewed versions');
   assert.match(registration, /form\.close/, 'closing is unchanged');
 });
 
 test('W11: the form screen shows one read-only intake line from the same labels as 참가 접수, and keeps ENDED and a rebuild of an unreadable published copy', () => {
   const label = fs.readFileSync(path.join(__dirname, '..', 'apps/web/lib/form-publish-label.ts'), 'utf8');
-  assert.match(fields, /\{intakeStatusLabel\(state\)\} · \{intakePolicyLine\(state\)\} —/);
+  assert.match(fields, /\{intakeStatusLabel\(state\)\} · \{intakePolicyLine\(state\)\} —\{" "\}/);
   assert.match(fields, /participants\/registration`\}>접수 설정 ›<\/ProductLink>/);
   assert.match(registration, /intakeStatusLabel\(ready\)/, 'the same status word on both screens');
   assert.doesNotMatch(fields, /접수 정책 확인/, 'the old bottom hint is replaced by the line');
@@ -200,7 +201,7 @@ test('W11: intake status and policy words are one pure source', () => {
   assert.equal(lib.intakeStatusLabel({ stage: 'READY', registrationOpen: false }), '접수 닫힘');
   assert.equal(lib.intakeStatusLabel({ stage: 'DRAFT', registrationOpen: true }), '접수 대기');
   assert.equal(lib.intakeStatusLabel({ stage: 'ENDED', registrationOpen: true }), '접수 닫힘');
-  assert.equal(lib.intakePolicyLine({ approvalRequired: false, capacity: '200' }), '자동 확정 · 정원 200');
+  assert.equal(lib.intakePolicyLine({ approvalRequired: false, capacity: '200' }), '자동 확정 · 정원 200명');
   assert.equal(lib.intakePolicyLine({ approvalRequired: true, capacity: '0' }), '운영자 승인 · 정원 제한 없음');
 });
 

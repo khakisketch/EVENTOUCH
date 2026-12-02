@@ -23,7 +23,7 @@ import { parsePublishedRegisterFields, type PublishedField } from "../../../../.
 import { consoleFetch } from "../../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../../lib/event-capabilities";
 import { CAPACITY_MESSAGE, intakePolicySavePayload, carryPolicyConflicts, mergePolicyDraft, policyOf, POLICY_FIELD_LABEL, readBasics, type Basics, type IntakePolicy, type PolicyField } from "../../../../../../lib/event-basics-payload";
-import { countFormChanges, formPublishLabel, intakeStatusLabel } from "../../../../../../lib/form-publish-label";
+import { canOpenIntake, formPublishSuccessMessage, formSummaryLink, formSyncState, intakeStatusLabel } from "../../../../../../lib/form-publish-label";
 import { participantContactOf, publicRecoveryContact } from "../../../../../../lib/public-recovery-contact";
 import { isRecoveryBlocked, useVerificationMode } from "../../../../../../lib/use-verification-mode";
 import { INTAKE_COMMAND_LABEL, useIntakeWrites, type IntakeCommand } from "./use-intake-writes";
@@ -142,6 +142,8 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
       const live = liveRef.current;
       const previous = live.state.kind === "ready" ? live.state : null;
       loadedEventRef.current = selected;
+      // A confirmation left over from before this read must not send against the new state (another tab may have opened the intake).
+      setPublishAsk(false);
       setState({
         kind: "ready",
         name: str(event.name) || eventId,
@@ -225,9 +227,8 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
   const canIntake = canWriteEvent(capabilities, "form.publish");
   const canContact = canWriteEvent(capabilities, "contact.save");
   const base = `/console/events/${encodeURIComponent(eventId)}`;
-  const changes = countFormChanges(ready.fields, ready.publishedFields);
-  const hasChanges = changes === null ? ready.formVersion > ready.publishedVersion : changes > 0;
-  const publish = formPublishLabel({ stage: ready.stage, registrationOpen: ready.registrationOpen, hasChanges });
+  // The one verdict 신청 양식 uses too (form-publish-label.ts): the summary link and the open sentence read it.
+  const sync = formSyncState({ fields: ready.fields, publishedFields: ready.publishedFields, formVersion: ready.formVersion, publishedVersion: ready.publishedVersion });
   const waiting = ready.stage === "DRAFT" && ready.registrationOpen;
   const publiclyOpen = ready.registrationOpen && (ready.stage === "READY" || ready.stage === "LIVE");
   const policyLocked = writes.locked || archived || !canPolicy || Boolean(policyConflict);
@@ -237,13 +238,10 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
   // The seats left are read from the saved capacity: an unsaved box does not change what the server will accept.
   const savedCapacity = Number(ready.basics.capacity) || 0;
   const seatsLeft = savedCapacity > 0 ? Math.max(savedCapacity - ready.counts.active, 0) : null;
-  const needsPublishConfirm = (changes ?? (hasChanges ? 1 : 0)) >= 1 || (!ready.registrationOpen && (ready.stage === "READY" || ready.stage === "LIVE"));
-  const publishVariant = !ready.registrationOpen && !policyDirty && !publish.disabled ? "primary" : "secondary";
-  // 「접수 열기」 is offered only where the open is possible: a closed intake of a 운영 준비·진행 중 행사 (a 기획 단계 publishes in 신청 양식).
-  const canOpenIntake = !ready.registrationOpen && (ready.stage === "READY" || ready.stage === "LIVE");
-  const unpublishedForm = ready.formVersion > ready.publishedVersion;
-  const formSummary = `신청 양식 ${ready.fields.length}개 항목 · ${ready.publishedVersion === 0 ? "아직 게시 전"
-    : changes !== null && changes > 0 ? `변경 ${changes}건 (게시 전)` : unpublishedForm || hasChanges ? "변경 있음 (게시 전)" : "게시본과 같음"} ›`;
+  // 「접수 열기」 is offered only where the open is possible (form-publish-label.ts): a closed intake of a 운영 준비·진행 중 행사.
+  const intakeOpenable = canOpenIntake(ready);
+  const publishVariant = !policyDirty ? "primary" : "secondary";
+  const formSummary = formSummaryLink(sync, ready.fields.length);
 
   function savePolicy() {
     if (policyLocked || !policyDirty) return;
@@ -257,19 +255,18 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
     const next = normalizeContact(contactDraft);
     void writes.run("contact.save", { participantContact: next }, next ? "참가자 문의처를 저장했습니다." : "참가자 문의처를 비웠습니다.");
   }
-  // 게시·접수 열기 asks first when something is published with it or when it opens a closed intake (the same as the form screen).
+  // 접수 열기 always asks first: it publishes the saved draft together with the open.
   function publishForm() {
-    if (intakeLocked || publish.disabled) return;
-    if (needsPublishConfirm) { setPublishAsk(true); return; }
-    confirmPublish();
+    if (intakeLocked || !intakeOpenable) return;
+    setPublishAsk(true);
   }
   function confirmPublish() {
     setPublishAsk(false);
-    if (intakeLocked || publish.disabled) return;
+    if (intakeLocked || !intakeOpenable) return;
     // Omitted consent text leaves the stored notice as it is; the form screen owns its editing.
     void writes.run("form.publish",
       { expectedFormVersion: ready.formVersion, expectedConsentVersion: ready.consentVersion, expectedConsentText: ready.consentText },
-      ready.stage === "DRAFT" ? "양식을 게시했습니다. 진행 단계에서 운영 준비 단계로 전환하면 접수가 열립니다." : "양식을 게시하고 접수를 열었습니다.");
+      formPublishSuccessMessage(ready));
   }
 
   const bandLine = ready.stage === "READY" || ready.stage === "LIVE"
@@ -282,10 +279,10 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
       // ENDED cannot publicly accept whatever the flag says, so the stored line names itself as a setting.
       : <>현재 {ready.registrationOpen ? "접수 중" : "접수 닫힘"} (설정) · 게시된 양식 버전 {ready.publishedVersion}</>;
   // Only an opening publishes the draft from here (W11), so the sentence is shown only where 「접수 열기」 is.
-  const changeLine = !canOpenIntake || archived ? null
-    : changes === null ? (hasChanges ? "게시본과 다른 변경이 있을 수 있습니다 · 게시하면 함께 공개됩니다" : null)
-    : ready.publishedVersion === 0 ? `아직 게시한 양식이 없습니다 · ${ready.registrationOpen ? "게시하면" : "열면"} 신청 항목 ${ready.fields.length}개가 함께 공개됩니다`
-    : changes > 0 ? `게시본(버전 ${ready.publishedVersion})과 다른 변경 ${changes}건 · ${ready.registrationOpen ? "게시하면" : "열면"} 함께 공개됩니다`
+  const changeLine = !intakeOpenable || archived ? null
+    : sync.state === "unpublished" ? `아직 게시한 양식이 없습니다 · 열면 신청 항목 ${ready.fields.length}개가 함께 공개됩니다`
+    : sync.state === "unreadable" ? "게시본을 확인하지 못했습니다 · 열면 저장된 신청 항목이 함께 공개됩니다"
+    : sync.state === "changed" ? (sync.changes ? `게시본(버전 ${ready.publishedVersion})과 다른 변경 ${sync.changes}건 · 열면 함께 공개됩니다` : "게시본과 다른 변경이 있을 수 있습니다 · 열면 함께 공개됩니다")
     : null;
 
   return (
@@ -333,12 +330,10 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
         </div>
         <div className={styles.bandActions}>
           {ready.registrationOpen ? <ProductButton type="button" variant="secondary" disabled={intakeLocked} title={archived ? ARCHIVED_REASON : !canIntake ? INTAKE_NO_WRITE_REASON : undefined} onClick={() => setCloseAsk(true)}>접수 닫기</ProductButton> : null}
-          {canOpenIntake ? <ProductButton type="button" variant={publishVariant} disabled={intakeLocked || publish.disabled} title={archived ? ARCHIVED_REASON : !canIntake ? INTAKE_NO_WRITE_REASON : publish.reason ?? undefined} onClick={publishForm}>{writes.busy ? "처리 중입니다" : "접수 열기"}</ProductButton> : null}
+          {intakeOpenable ? <ProductButton type="button" variant={publishVariant} disabled={intakeLocked} title={archived ? ARCHIVED_REASON : !canIntake ? INTAKE_NO_WRITE_REASON : undefined} onClick={publishForm}>{writes.busy ? "처리 중입니다" : "접수 열기"}</ProductButton> : null}
         </div>
-        {publishAsk ? <ConsoleConfirm
-          summary={ready.registrationOpen || ready.stage === "DRAFT"
-            ? `저장된 신청 양식을 참가자 신청서에 게시할까요?${changeLine ? ` ${changeLine}.` : ""} 게시하면 새 신청부터 바로 적용됩니다.`
-            : `저장된 신청 양식을 게시하고 참가 접수를 열까요?${changeLine ? ` ${changeLine}.` : ""} 접수가 열리면 참가자가 바로 신청할 수 있습니다.`}
+        {publishAsk && intakeOpenable ? <ConsoleConfirm
+          summary={`저장된 신청 양식을 게시하고 참가 접수를 열까요?${changeLine ? ` ${changeLine}.` : ""} 접수가 열리면 참가자가 바로 신청할 수 있습니다.`}
           confirmLabel="접수 열기" busy={writes.busy} onConfirm={confirmPublish} onCancel={() => setPublishAsk(false)}
         /> : null}
         {closeAsk ? <ConsoleConfirm

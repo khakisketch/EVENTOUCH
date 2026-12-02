@@ -59,12 +59,12 @@ test('intake gate: stored line names itself a setting outside READY/LIVE', () =>
 
 test('intake gate: ENDED publish is honestly disabled, close stays open', () => {
   const text = source();
-  // The shared label table (apps/web/lib/form-publish-label.ts) owns the ENDED lock and its reason.
-  assert.match(text, /formPublishLabel\(\{ stage: ready\.stage, registrationOpen: ready\.registrationOpen, hasChanges \}\)/);
-  assert.match(text, /disabled=\{intakeLocked \|\| publish\.disabled\}/);
-  assert.match(text, /publish\.reason/);
-  // form.close keeps its existing gate so the archive precondition (registration shut) stays reachable from ENDED: the
-  // publish button is the only intake control carrying the label table's disabled flag.
+  // The shared label table (apps/web/lib/form-publish-label.ts) owns the ENDED lock and its reason; publishing lives on 신청 양식
+  // (W11), and 참가 접수 offers 「접수 열기」 only where canOpenIntake says so, which never holds in ENDED.
+  assert.match(text, /const intakeOpenable = canOpenIntake\(ready\);/);
+  assert.match(text, /\{intakeOpenable \? <ProductButton[^]*?disabled=\{intakeLocked\}/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'apps/web/lib/form-publish-label.ts'), 'utf8'), /if \(current === "ENDED"\) return \{ label: "양식 게시", disabled: true, reason: ENDED_PUBLISH_REASON \}/);
+  // form.close keeps its existing gate so the archive precondition (registration shut) stays reachable from ENDED.
   // 2026-11-10: 접수 닫기는 확인 다이얼로그를 거쳐 같은 명령으로 실행한다.
   assert.match(text, /onClick=\{\(\) => setCloseAsk\(true\)\}/);
   assert.match(text, /writes\.run\("form\.close"/);
@@ -74,12 +74,14 @@ test('intake gate: ENDED publish is honestly disabled, close stays open', () => 
 test('intake draft gate: publish/close copy and stage authority are untouched', () => {
   const text = source();
   // Established READY/LIVE wording stays verbatim.
-  assert.match(text, /양식을 게시하고 접수를 열었습니다/);
+  const label = fs.readFileSync(path.join(__dirname, '..', 'apps/web/lib/form-publish-label.ts'), 'utf8');
+  assert.match(label, /양식을 게시하고 접수를 열었습니다/);
+  assert.match(text, /formPublishSuccessMessage\(ready\)/);
   assert.match(text, /접수를 닫았습니다/);
   assert.match(text, /현재 \{ready\.registrationOpen \? "접수 중" : "접수 닫힘"\}/);
   // DRAFT names the remaining step instead of claiming a real opening.
   // 2026-11-10: (으)로 조사를 단계로 표현으로 고쳤다.
-  assert.match(text, /양식을 게시했습니다\. 진행 단계에서 운영 준비 단계로 전환하면 접수가 열립니다\./);
+  assert.match(label, /양식을 게시했습니다\. 진행 단계에서 운영 준비 단계로 전환하면 접수가 열립니다\./);
   // The notes are additive and conditional: they never edit the stage flow.
   assert.match(text, /진행 단계에서 운영 준비 단계로 전환/);
 });
