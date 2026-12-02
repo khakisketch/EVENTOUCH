@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { messageSplitSourceFiles, readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -19,7 +20,7 @@ const INTAKE_WRITES = read('apps/web/app/console/events/[id]/participants/regist
 const FIELDS = read('apps/web/app/console/events/[id]/settings/fields/FieldsWorkspace.tsx');
 const LIST = read('apps/web/app/console/events/[id]/participants/ParticipantList.tsx');
 const ERASE = read('apps/web/app/console/events/[id]/participants/PersonErase.tsx');
-const MESSAGES = read('apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx');
+const MESSAGES = readMessageWorkspaceSource();
 
 function operatorContext() {
   const ts = require(path.join(ROOT, 'apps/web/node_modules/typescript'));
@@ -137,6 +138,7 @@ test('terminology: 운영사 no longer appears in console screen copy', () => {
     'apps/web/app/console/team/TeamWorkspace.tsx',
     'apps/web/app/console/team/OperationsPanels.tsx',
     'apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx',
+    ...messageSplitSourceFiles().map((file) => `apps/web/app/${file}`),
     'apps/web/app/console/events/[id]/rewards/RewardsWorkspace.tsx',
     'apps/web/app/console/events/[id]/photos/EvidencePhotosWorkspace.tsx',
     'apps/web/app/invite/[token]/InviteAccept.tsx',

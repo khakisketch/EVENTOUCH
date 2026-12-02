@@ -6,6 +6,7 @@
 // as a new org's connection; health.verification is likewise server-global.
 
 const { test } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -18,7 +19,7 @@ function read(relativePath) {
 
 const STATE = read('server/state.js');
 const PANELS = read('apps/web/app/console/team/OperationsPanels.tsx');
-const MESSAGES = read('apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx');
+const MESSAGES = readMessageWorkspaceSource();
 
 function loadParseOrgIntegrations() {
   const begin = '// __PARSE_ORG_INTEGRATIONS_BEGIN__';

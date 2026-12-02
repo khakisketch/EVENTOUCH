@@ -4,6 +4,7 @@
 // 비활성 저장·게시 버튼의 이유, 행사 설정의 장소 안내 켜기. 원본 소스 단언이며 화면 확인은 별도다.
 
 const { test } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,7 +13,7 @@ const EVENT = path.join(__dirname, '..', 'apps/web/app/console/events/[id]');
 const read = (file) => fs.readFileSync(path.join(EVENT, file), 'utf8');
 
 test('메시지 미연동 경고는 한 문장이고 조회 시각은 문장 밖에 둔다', () => {
-  const source = read('messages/MessagingWorkspace.tsx');
+  const source = readMessageWorkspaceSource();
   const css = read('messages/MessagingWorkspace.module.css');
   // V3.3 결정 2 (2026-12-02): the strip says what is possible without a connection, still in one sentence.
   assert.match(source, /이 조직은 발송 연결이 없거나 확인되지 않아 즉시 실제 발송은 할 수 없고, 모의 기록과 예약만 할 수 있습니다\./u);

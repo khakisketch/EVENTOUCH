@@ -4,6 +4,7 @@
 // approved template says so, the auto-notify card separates unsaved changes from saved state, and a
 // hand-made 전날 리마인드 warns when the automatic reminder is already on. No confirmed screen layout changes.
 const test = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,7 +12,7 @@ const { stripTypeScriptTypes } = require('node:module');
 
 const ROOT = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
-const WORKSPACE = read('apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx');
+const WORKSPACE = readMessageWorkspaceSource();
 const PANEL = read('apps/web/app/console/events/[id]/messages/AutoNotifyPanel.tsx');
 const IMAGE_FIT = read('apps/web/lib/image-fit.ts');
 

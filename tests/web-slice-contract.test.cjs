@@ -8,6 +8,7 @@
 // (evidence under /tmp/opencode/eventouch-captures/web-slice1-*.png).
 
 const { test } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -256,7 +257,7 @@ test('web-attendee-home-command-contracts', () => {
   assert.match(board, /drawHistory/);
   assert.match(board, /luckyNumber/);
   assert.match(board, /COMPANY/);
-  const messaging = read('app/console/events/[id]/messages/MessagingWorkspace.tsx');
+  const messaging = readMessageWorkspaceSource();
   assert.match(messaging, /럭키번호/);
   // The rail renders registry destinations, not literal duplicate routes.
   const shellNav = read('app/console/ConsoleShell.tsx');
@@ -710,7 +711,7 @@ test('web-participant-import-maps-and-reviews-before-the-command-path', () => {
 });
 
 test('web-messaging-uses-operator-commands-and-keeps-ticket-bearers-out-of-history', () => {
-  const messaging = read('app/console/events/[id]/messages/MessagingWorkspace.tsx');
+  const messaging = readMessageWorkspaceSource();
   assert.match(messaging, /template\.save/);
   assert.match(messaging, /message\.create/);
   assert.match(messaging, /message\.retry/);

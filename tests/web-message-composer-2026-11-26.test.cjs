@@ -8,6 +8,7 @@
 // Source and pure-function assertions; the rendered behavior was exercised in Chromium by main.
 
 const test = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -15,7 +16,7 @@ const { stripTypeScriptTypes } = require('node:module');
 
 const ROOT = path.join(__dirname, '..');
 const DIR = path.join(ROOT, 'apps/web/app/console/events/[id]/messages');
-const SOURCE = fs.readFileSync(path.join(DIR, 'MessagingWorkspace.tsx'), 'utf8');
+const SOURCE = readMessageWorkspaceSource();
 const CSS = fs.readFileSync(path.join(DIR, 'MessagingWorkspace.module.css'), 'utf8');
 const CARDS = fs.readFileSync(path.join(DIR, 'OptionCards.tsx'), 'utf8');
 const CARDS_CSS = fs.readFileSync(path.join(DIR, 'OptionCards.module.css'), 'utf8');

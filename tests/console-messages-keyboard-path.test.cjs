@@ -6,15 +6,13 @@
 // of it. Source-only assertions; rendering and browser exercise belong to main.
 
 const { test } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
-const SOURCE = fs.readFileSync(
-  path.join(ROOT, 'apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx'),
-  'utf8'
-);
+const SOURCE = readMessageWorkspaceSource();
 const CSS = fs.readFileSync(
   path.join(ROOT, 'apps/web/app/console/events/[id]/messages/MessagingWorkspace.module.css'),
   'utf8'

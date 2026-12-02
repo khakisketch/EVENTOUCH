@@ -5,6 +5,7 @@
 // source assertions; the drawn result is measured in the browser audits.
 
 const { test } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -49,7 +50,7 @@ test('the shell freshness notice is the shared shape with its old wording, role 
 });
 
 test('the connection strip is chip + one sentence + 자세히, with the extra explanation folded', () => {
-  const messages = read('console/events/[id]/messages/MessagingWorkspace.tsx');
+  const messages = readMessageWorkspaceSource();
   assert.match(messages, /<ConsoleNotice\s+className=\{styles\.connectionBar\}\s+role="status"/u);
   assert.match(messages, /lead=\{<StatusPill tone=\{state\.integrations\.connected \? "ok" : "wait"\}>\{state\.integrations\.connected \? "발송 연결됨" : "미연동"\}<\/StatusPill>\}/u, 'the chip stays');
   assert.match(messages, /label: "자세히", "aria-expanded": scheduleNoteOpen, "aria-controls": "connection-schedule-note"/u);
@@ -63,7 +64,7 @@ test('moved notices use ConsoleNotice and keep their role, id and action behavio
   const registration = read('console/events/[id]/participants/registration/RegistrationWorkspace.tsx');
   assert.match(registration, /<ConsoleNotice tone="info" role="status" action=\{\{ label: "확인", onClick: \(\) => setPolicyNotice\(null\) \}\}>\{policyNotice\}<\/ConsoleNotice>/u);
   assert.match(registration, /<ConsoleNotice tone="warning" action=\{\{ label: "명단에서 검토 ›", href: closeHref\(`\$\{base\}\/participants\?status=PENDING`\) \}\}>기존 승인 대기/u);
-  const messages = read('console/events/[id]/messages/MessagingWorkspace.tsx');
+  const messages = readMessageWorkspaceSource();
   assert.match(messages, /<ConsoleNotice tone="warning" role="status" className=\{styles\.attentionFilter\}\s+action=\{\{ label: "전체 발송 내역 보기"/u);
   assert.match(messages, /\{composeNotice \? <ConsoleNotice tone="info" role="status">\{composeNotice\}<\/ConsoleNotice> : null\}/u);
   const theme = read('console/events/[id]/page/ThemeWorkspace.tsx');

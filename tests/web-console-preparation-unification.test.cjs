@@ -8,6 +8,7 @@
 // rendering is verified against live builds outside the suite.
 
 const { test } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const { WORK_TABS } = require('./helpers/work-tabs.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -20,7 +21,7 @@ function read(rel) {
 }
 
 const PAGES = {
-  messages: read('app/console/events/[id]/messages/MessagingWorkspace.tsx'),
+  messages: readMessageWorkspaceSource(),
   settings: read('app/console/events/[id]/settings/SettingsWorkspace.tsx'),
   content: read('app/console/events/[id]/content/ContentWorkspace.tsx'),
   operations: read('app/console/events/[id]/operations/OperationsWorkspace.tsx'),
@@ -213,7 +214,7 @@ test('render corrections: warning spacing and truthful draft guard', () => {
 });
 
 test('ux-case fixes: booth edit, booth-only assignment, masked phones, true selected review', () => {
-  const messages = read('app/console/events/[id]/messages/MessagingWorkspace.tsx');
+  const messages = readMessageWorkspaceSource();
   const ops = read('app/console/events/[id]/operations/OperationsWorkspace.tsx');
   // Booth rows edit through the same booth.save with the row id.
   assert.match(ops, /setEditingBooth\(booth\)/u);
@@ -261,7 +262,7 @@ test('content keeps venue-draft protection and idempotent writes', () => {
 });
 
 test('messages applies the roster ?to= handoff once and pages long history', () => {
-  const messages = read('app/console/events/[id]/messages/MessagingWorkspace.tsx');
+  const messages = readMessageWorkspaceSource();
   // Param contract: /console/events/:id/messages?to=<comma-separated ids>,
   // read once on load, stripped with history.replaceState (no navigation).
   assert.match(messages, /params\.get\("to"\)/u, 'handoff reads ?to= on load');
@@ -282,7 +283,7 @@ test('messages applies the roster ?to= handoff once and pages long history', () 
 });
 
 test('message history reveal moves focus to the first new row', () => {
-  const messages = read('app/console/events/[id]/messages/MessagingWorkspace.tsx');
+  const messages = readMessageWorkspaceSource();
   // Rows insert before the focused 더 보기, so focus must follow the new
   // rows — including the final reveal where the button unmounts. Counts and
   // the attention anchor semantics stay untouched.

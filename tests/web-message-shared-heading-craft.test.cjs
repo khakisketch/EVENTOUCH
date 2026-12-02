@@ -2,13 +2,14 @@
 
 // Source-level ownership guard; built browser checks own computed font sizes.
 const { test } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const WEB = path.join(__dirname, '..', 'apps/web');
 const postcss = require(require.resolve('postcss', { paths: [WEB] }));
 const read = (file) => fs.readFileSync(path.join(WEB, file), 'utf8');
-const workspace = read('app/console/events/[id]/messages/MessagingWorkspace.tsx');
+const workspace = readMessageWorkspaceSource();
 const page = read('app/console/console-ui/ConsolePage.tsx');
 const header = read('app/console/console-ui/ConsolePageHeader.tsx');
 const sharedCss = postcss.parse(read('app/console/console-ui/console-ui.module.css'));

@@ -3,6 +3,7 @@
 // Current visual-token smoke checks, not a mandate for every future screen.
 // Permission/receipt tests remain independent from presentation choices.
 const { test } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -27,7 +28,7 @@ test('workbench and overview backgrounds cannot accidentally inherit stage black
 // frame (aside.previewPane) and substituted example values are marked by previewMessageParts,
 // which splits the body into React text nodes plus <mark> elements (escaped by React).
 test('message preview is escaped and clearly identifies synthetic substitutions', () => {
-  const source = read('console/events/[id]/messages/MessagingWorkspace.tsx');
+  const source = readMessageWorkspaceSource();
   // V3.3: the preview is one function rendering the same aside for steps 2 and 3, one recipient at a time.
   const start = source.indexOf('<aside className={styles.previewPane}');
   const end = source.indexOf('</aside>', start);
@@ -41,7 +42,8 @@ test('message preview is escaped and clearly identifies synthetic substitutions'
   assert.doesNotMatch(preview, /아직 저장·발송하지 않았습니다/u, 'a committed response may be lost; the preview cannot assert non-delivery');
   assert.doesNotMatch(preview, /dangerouslySetInnerHTML|replaceAll|ticket\}|ticket\.|fetch\(|postCommand|executeCampaignCreate/u);
   // Substituted values are visibly marked and the helper builds React nodes only.
-  const helper = source.slice(source.indexOf('function previewMessageParts('), source.indexOf('// Reopened 2026-11-23 (owner decision): one-screen checklist composer.'));
+  const helperStart = source.indexOf('function previewMessageParts(');
+  const helper = source.slice(helperStart, source.indexOf('\n}\n', helperStart) + 3);
   assert.match(helper, /<mark key=\{index\} className=\{styles\.bubbleVar\}>/u, 'substituted values are marked');
   assert.doesNotMatch(helper, /dangerouslySetInnerHTML|innerHTML|fetch\(|postCommand/u);
   assert.match(read('console/events/[id]/messages/MessagingWorkspace.module.css'), /\.bubbleVar \{[^}]*background: var\(--brand-tint\)/u, 'the mark is a token-coloured highlight');
@@ -85,7 +87,7 @@ test('console fixtures cross browser filesystems as bytes and keep real QR decod
 });
 
 test('message preview does not replace recipient review or explicit command confirmation', () => {
-  const source = read('console/events/[id]/messages/MessagingWorkspace.tsx');
+  const source = readMessageWorkspaceSource();
   assert.match(source, /id="campaign-recipients"/u);
   assert.match(source, /id="campaign-submit"/u);
   // V3.3: the review is step 3; its confirm checkbox and final button replace the in-place ConsoleConfirm and still end in the one executor.

@@ -1,6 +1,7 @@
 'use strict';
 
 const { test } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -64,7 +65,7 @@ test('event navigation badges count only operator follow-up and link pending app
 });
 
 test('message badge opens the attention campaign history with a clear path back to all campaigns', () => {
-  const messages = read('apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx');
+  const messages = readMessageWorkspaceSource();
 
   assert.match(messages, /useSearchParams/);
   assert.match(messages, /const ATTENTION_STATUSES = \["FAILED", "PARTIAL", "NEEDS_CONNECTION"\]/);

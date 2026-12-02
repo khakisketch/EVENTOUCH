@@ -4,6 +4,7 @@
 // 탭과 같은 이름의 소제목은 화면에서 빠지고 도구는 탭 줄에 있다. 원본 소스 단언이며 화면 확인은 별도다.
 
 const { test } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const { WORK_TABS } = require('./helpers/work-tabs.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -13,7 +14,7 @@ const DIR = path.join(__dirname, '..', 'apps/web/app/console/events/[id]/message
 const read = (file) => fs.readFileSync(path.join(DIR, file), 'utf8');
 
 test('예약 실행 안내와 확인 시각은 접힘 뒤에 있고 조건은 그대로다', () => {
-  const source = read('MessagingWorkspace.tsx');
+  const source = readMessageWorkspaceSource();
   assert.match(source, /const scheduleNoteApplies = state\.kind === "ready" && Boolean\(state\.messageSchedule\?\.eligibleForAuto && \(!state\.messageSchedule\.autoConfigured \|\| !state\.messageSchedule\.workerStarted\)\);/u);
   assert.match(source, /label: "자세히", "aria-expanded": scheduleNoteOpen, "aria-controls": "connection-schedule-note"/u);
   assert.match(source, /detailId="connection-schedule-note"\s+detailHidden=\{!scheduleNoteOpen && !scheduleNoteForced\}/u);
@@ -22,13 +23,13 @@ test('예약 실행 안내와 확인 시각은 접힘 뒤에 있고 조건은 �
 });
 
 test('예약 메시지가 기다리고 있으면 수동 실행 안내는 접기 없이 바로 보인다', () => {
-  const source = read('MessagingWorkspace.tsx');
+  const source = readMessageWorkspaceSource();
   assert.match(source, /const scheduleNoteForced = scheduleNoteApplies && scheduledCount > 0;/u);
   assert.match(source, /scheduleNoteForced \? undefined : \{ label: "자세히"/u, '예약이 기다리면 접는 버튼이 없다');
 });
 
 test('탭과 같은 이름의 소제목은 화면에서 빠지고 영역 이름과 이동 대상으로만 남는다', () => {
-  const source = read('MessagingWorkspace.tsx');
+  const source = readMessageWorkspaceSource();
   const css = read('MessagingWorkspace.module.css');
   const auto = read('AutoNotifyPanel.tsx');
   // 2026-12-02 (V3.3): 발송 내역 and 예약 발송 are two panels over one list; the tab names them, the heading only names the region.
@@ -39,7 +40,7 @@ test('탭과 같은 이름의 소제목은 화면에서 빠지고 영역 이름�
 });
 
 test('새로고침과 메시지 작성은 머리 오른쪽의 주 행동이고 탭은 머리의 밑줄 탭이다', () => {
-  const source = read('MessagingWorkspace.tsx');
+  const source = readMessageWorkspaceSource();
   const css = read('MessagingWorkspace.module.css');
   // The header carries refresh -> 메시지 작성 (V3.3 V29); the tab row is the shared underline tabs, not a local segmented control.
   assert.match(source, /headerActions=\{state\.canManage \? \(\s*<>\s*<ConsoleRefreshButton label="상태 새로고침"/u);

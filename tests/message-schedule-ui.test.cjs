@@ -1,6 +1,7 @@
 'use strict';
 
 const test = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -9,7 +10,7 @@ const { explicitScheduleInstant } = require('../server/commands/content-results'
 
 // Exercise the actual UI helpers and compare them with the authoritative
 // server guard, including dates JS Date.parse otherwise normalizes.
-const source = fs.readFileSync('apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx', 'utf8');
+const source = readMessageWorkspaceSource();
 function loadHelper(name, content = source) {
   const start = content.indexOf(`function ${name}(`);
   assert.notEqual(start, -1, `${name} exists`);

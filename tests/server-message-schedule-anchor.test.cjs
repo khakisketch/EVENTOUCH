@@ -2,6 +2,7 @@
 // 행사 기준 예약(2026-11-24 결정): 예약은 절대 시각으로 저장하되 규칙(행사일 N일 전 HH:MM, 한국 시간)을 함께
 // 보관하고, 행사 날짜가 바뀌면 제공자에게 넘어간 적 없는 예약만 규칙대로 다시 계산한다.
 const { test: nodeTest } = require('node:test');
+const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { anchorInstant, followEventDate, normalizeScheduleAnchor } = require('../server/message-schedule-anchor');
@@ -103,7 +104,7 @@ dbTest('campaign stores its rule, rejects a stale one, and event date changes ca
 
 nodeTest('composer sends the rule only for event-relative choices and settings reports what moved', () => {
   const fs = require('node:fs');
-  const messages = fs.readFileSync('apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx', 'utf8');
+  const messages = readMessageWorkspaceSource();
   const settings = fs.readFileSync('apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx', 'utf8');
   assert.match(messages, /scheduled && effectiveScheduleChoice === "EVENT"\) payload\.scheduleAnchor/u);
   assert.match(messages, /campaign\.scheduleFollow === "CANCELLED_PAST" && campaign\.status === "CANCELLED"/u);
