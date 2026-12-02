@@ -12,6 +12,7 @@ const navigation = require('../apps/web/app/console/console-navigation.ts');
 const APP = path.join(__dirname, '..', 'apps/web/app/console');
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
 const registration = read('events/[id]/participants/registration/RegistrationWorkspace.tsx');
+const css = read('events/[id]/participants/registration/registration.module.css');
 const writes = read('events/[id]/participants/registration/use-intake-writes.ts');
 const fields = read('events/[id]/settings/fields/FieldsWorkspace.tsx');
 const settings = read('events/[id]/settings/SettingsWorkspace.tsx');
@@ -175,6 +176,8 @@ test('policy clash survives unrelated reloads, the notice waits for a dismissal,
 test('W11: 참가 접수 has no publish button, only a summary link to 신청 양식 and 「접수 열기」 for a closed intake', () => {
   assert.doesNotMatch(registration, /publish\.label|formPublishLabel/, 'no 양식 게시 / 변경 게시 / 양식 다시 게시 label on this screen');
   assert.match(registration, /<ProductLink variant="ghost" className=\{styles\.formLink\} href=\{`\$\{base\}\/form`\}>\{formSummary\}<\/ProductLink>/);
+  // 요약 링크의 글자는 윗줄 문장과 왼쪽 선이 같다(고스트 링크 좌우 안쪽 여백 제거).
+  assert.match(css, /\.formLink \{[^}]*padding-inline: 0/);
   assert.match(registration, /const formSummary = formSummaryLink\(sync, ready\.fields\.length\);/, 'the count of the draft fields and the verdict come from the shared function');
   assert.match(registration, /const intakeOpenable = canOpenIntake\(ready\);/);
   assert.match(registration, /\{intakeOpenable \? <ProductButton[^]*?onClick=\{publishForm\}>\{writes\.busy \? "처리 중입니다" : "접수 열기"\}<\/ProductButton> : null\}/);

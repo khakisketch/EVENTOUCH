@@ -19,7 +19,8 @@
 .bandText { display: grid; gap: var(--s1); flex: 1 1 260px; min-width: 0; }
 .bandText p { margin: 0; }
 .bandActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
-.formLink { justify-self: start; }
+/* 문장 링크는 윗줄 글자와 왼쪽 선을 맞춘다(고스트 링크의 좌우 안쪽 여백을 뺀다). 누름 영역 높이 44px는 그대로. */
+.formLink { justify-self: start; padding-inline: 0; }
 .changeNote { margin: 0; color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); }
 
 /* 확정 방식 카드 2개: 네이티브 라디오가 선택과 키보드를 맡는다. */
