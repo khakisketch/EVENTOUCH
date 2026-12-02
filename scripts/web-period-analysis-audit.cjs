@@ -99,7 +99,8 @@ async function main() {
       await link.waitFor();
       await link.click();
       await page.waitForURL(analysis);
-      await page.getByRole('heading', { level: 1, name: '기간 분석', exact: true }).waitFor();
+      await page.getByRole('heading', { level: 1, name: '결과 보고서', exact: true }).waitFor(); // V13a: 묶음 화면의 h1은 레일 부모 이름. 기간 분석은 위 탭이 알려 준다.
+      await page.getByRole('navigation', { name: '결과 보고서 화면' }).getByRole('link', { name: '기간 분석', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
       assert.equal(await page.getByRole('radio', { name: '행사 전체', exact: true }).isChecked(), true);
       await assertNumbers(page, [6, 6, 5], FULL);
       // 행사 중(행사 날짜가 오늘)에는 최근 7일이 기본이다.
@@ -153,9 +154,11 @@ async function main() {
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `${width}px 가로 넘침`);
         for (const radio of await page.getByRole('radio').all()) assert.ok((await radio.boundingBox()).height >= 44);
         if (width <= 768) {
-          const heading = await page.getByRole('heading', { level: 1, name: '기간 분석', exact: true }).boundingBox();
+          const heading = await page.getByRole('heading', { level: 1, name: '결과 보고서', exact: true }).boundingBox();
           const refresh = await page.getByRole('button', { name: '새로고침', exact: true }).boundingBox();
-          assert.ok(Math.abs(heading.y - refresh.y) < 24, '모바일 새로고침은 제목 줄에 있다');
+          // V6: 휴대폰 머리 순서는 행사명 → 제목 → 설명 → 주 행동(새로고침) → 탭이다. 새로고침은 제목 아래 머리 안, 탭 위에 있다.
+          const tabs = await page.getByRole('navigation', { name: '결과 보고서 화면' }).boundingBox();
+          assert.ok(refresh.y > heading.y && refresh.y - heading.y < 120 && refresh.y < tabs.y, '모바일 새로고침은 제목 아래 머리 안, 탭 위에 있다');
         }
         await page.screenshot({ path: path.join(out, `analysis-${width}.png`), fullPage: true });
       }

@@ -103,8 +103,14 @@ function chunkWith(marker, { many = false } = {}) {
     await chunkPage.goto(staffUrl);
     await chunkPage.locator('#staff-desk').waitFor();
     await confirmInitialStaffDesk(chunkPage);
-    await chunkPage.getByRole('button', { name: '카메라 켜기', exact: true }).click();
-    await chunkPage.getByRole('heading', { name: /화면.*불러오/ }).waitFor();
+    // 390px offers the camera through the desk's start button, so confirming the desk already opens it and the blocked
+    // chunk surfaces without a second click (the audit's camera-off step cannot beat the pending import). Click the plain
+    // 카메라 켜기 button only when the camera is not already opening.
+    const cameraOpen = chunkPage.getByRole('button', { name: '카메라 켜기', exact: true });
+    const chunkFallback = chunkPage.getByRole('heading', { name: /화면.*불러오/ });
+    await cameraOpen.or(chunkFallback).first().waitFor();
+    if (await cameraOpen.isVisible()) await cameraOpen.click();
+    await chunkFallback.waitFor();
     const navigationCount = documents;
     // Deliberate observation window, not a readiness sleep: prove the
     // delivered fallback initiates no idle document reloads or retry loop.

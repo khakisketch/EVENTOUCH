@@ -101,6 +101,12 @@ async function main() {
         check(`${name} no horizontal overflow ${width}`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await checkAccessibility(page, `${name}-${width}`);
         if (name === 'roster' && width === 390) {
+          // The pager only exists once the roster spans more than one page (25 rows, 2026-12-01),
+          // so the 8-person fixture has none: add enough synthetic people for a second page first.
+          check('a one-page roster draws no pager', await page.getByRole('navigation', { name: '참가자 목록 페이지' }).count() === 0);
+          await command('participant.import', { rows: Array.from({ length: 20 }, (_, index) => ({ name: `감사 추가 ${index + 1}`, phone: `0109${String(index + 1).padStart(6, '0')}`, company: '감사 업체 5' })) });
+          await page.reload();
+          await page.locator('#roster-search').waitFor();
           check('mobile pager stays in flow rather than covering roster cards', await page.getByRole('navigation', { name: '참가자 목록 페이지' }).evaluate((element) => getComputedStyle(element).position === 'static'));
         }
       }
@@ -120,21 +126,21 @@ async function main() {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(base + '/programs');
     await page.locator('#moderation-status').waitFor();
-    // The one doorway opens the review drawer; its page holds thirty items, so all 13 fit.
+    // The one doorway opens the 응답·검토 tab (V3.3 V36, no longer a drawer); its page holds thirty items, so all 13 fit.
     await page.getByRole('button', { name: /^검토할 것/ }).click();
     await page.locator('#review-question-ux-question-1').waitFor();
     check('review doorway lists the unanswered queue and its first item is reachable', await page.locator('#review-question-ux-question-1').isVisible());
-    check('all thirteen unanswered questions render in the drawer', await page.locator('[id^="review-question-"]').count() === 13);
+    check('all thirteen unanswered questions render in the review panel', await page.locator('[id^="review-question-"]').count() === 13);
     await page.locator('#review-question-ux-question-1').getByRole('button').first().click();
     await page.locator('#review-answer-ux-question-1').fill('안내 데스크에서 확인해 주세요.');
-    await page.getByRole('dialog').getByRole('button', { name: '접기', exact: true }).click();
+    await page.getByRole('region', { name: /^검토할 것/ }).getByRole('button', { name: '접기', exact: true }).click();
     await page.locator('#review-question-ux-question-1').getByRole('button').first().click();
     check('folding an item retains the typed answer', await page.locator('#review-answer-ux-question-1').inputValue() === '안내 데스크에서 확인해 주세요.');
     await page.locator('#review-question-ux-question-1').getByRole('button', { name: '답변하고 공개', exact: true }).click();
     await page.waitForFunction(() => !document.getElementById('review-question-ux-question-1'));
     state = await bootstrap();
     check('question approval saved through actual command', state.workspaces[f.eventId].questions[0].approved === true);
-    check('the remaining twelve stay in the drawer', await page.locator('[id^="review-question-"]').count() === 12);
+    check('the remaining twelve stay in the review panel', await page.locator('[id^="review-question-"]').count() === 12);
     await capture('moderation-processed-keyboard-1280');
 
     await page.goto(base + '/participants');
@@ -164,7 +170,9 @@ async function main() {
     await page.goto(base + '/messages');
     await page.locator('#message-compose-open').waitFor();
     check('participant-only scope cannot open a new message draft', await page.locator('#message-compose-open').isDisabled());
-    check('participant scope cannot send messages', await page.locator('#campaign-submit').isDisabled());
+    // V3.3 U6: the send button lives only in the 3rd (review) step, which a scope that cannot open a draft never reaches.
+    const sendButton = page.locator('#campaign-submit');
+    check('participant scope cannot send messages', await sendButton.count() === 0 || await sendButton.isDisabled());
     check('read-only messaging retains history access', await page.getByRole('heading', { name: '발송 내역', exact: true }).isVisible());
     await page.setViewportSize({ width: 390, height: 844 });
     await capture('messages-no-write-390');
