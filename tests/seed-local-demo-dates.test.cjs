@@ -27,7 +27,9 @@ test('a live session is always running at the given minute, and the sessions nev
     const live = plan.slots.filter((slot) => slot.start <= mark && mark < slot.end);
     assert.equal(live.length, 1, `exactly one live session at ${mark}`);
     assert.equal(plan.slots.indexOf(live[0]), plan.liveIndex);
+    assert.ok(plan.window.start <= '09:00' && plan.window.end >= '23:30', `${mark} the event time is at least 09:00-23:30`);
     plan.slots.forEach((slot, i) => {
+      assert.ok(plan.window.start <= slot.start && slot.end <= plan.window.end, `${mark} slot ${i} inside the event time ${plan.window.start}-${plan.window.end}`);
       assert.ok(slot.start < slot.end && slot.end <= '23:59', `${mark} slot ${i} inside the day`);
       if (i > 0) assert.ok(plan.slots[i - 1].end < slot.start, `${mark} slot ${i} starts after the previous one ends`);
     });
