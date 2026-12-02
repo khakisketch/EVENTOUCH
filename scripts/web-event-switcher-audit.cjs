@@ -301,6 +301,142 @@ async function main() {
     await page.waitForURL(new RegExp(`/console/events/${otherId}/participants/registration`), { timeout: 15000 }).catch(() => {});
     check('unsaved draft: confirming opens the chosen event', page.url().includes(`/console/events/${otherId}/participants/registration`));
     await context.close();
+
+    // W13 review fixes (2026-12-02): rail budget with a two-line name, and the phone drawer's list state.
+    {
+      const mkEvent = async (id, name) => {
+        await fixture.helpers.insertEvent(fixture.harness.database, {
+          orgId: fixture.helpers.LEGACY_ORG, id, slug: id,
+          payload: { id, slug: id, name, stage: 'LIVE', date: '2027-02-10', start: '09:30', end: '17:00', capacity: 100, features: ['venue', 'screen', 'reward', 'poll', 'draw'] },
+          workspace: { ...fixture.helpers.emptyWorkspace(), venue: { name: '모아 컨벤션홀 3층 그랜드홀', address: '', directions: '', contact: '', description: '' } },
+        });
+        await fixture.helpers.insertMembership(fixture.harness.database, fixture.manager.id, id, ['all']);
+      };
+      const twoLineId = `audit-twoline-${fixture.suffix}`;
+      await mkEvent(twoLineId, '삼성전자 2027 신제품 발표회');
+      const longId = `audit-longname-${fixture.suffix}`;
+      await mkEvent(longId, '2027 대한민국 개발자 컨퍼런스 겸 신제품 발표회 및 파트너 초청 네트워킹 행사');
+      for (let index = 1; index <= 8; index += 1) await mkEvent(`audit-many-${index}-${fixture.suffix}`, `시연 행사 ${index} 긴 이름으로 두 줄이 되는 행사 제목`);
+      const fresh = async (viewport, pathName) => {
+        const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
+        await context.addCookies([{ ...cookieForContext(fixture, 'manager'), url: fixture.baseUrl }]);
+        const page = await context.newPage();
+        await page.goto(`${fixture.baseUrl}${pathName}`, { waitUntil: 'networkidle' });
+        return { page, context };
+      };
+
+      // M2: the rail budget holds with names that wrap to two lines (and one clamped at two).
+      for (const [name, id] of [['two-line name', twoLineId], ['name clamped at two lines', longId]]) {
+        const { page, context } = await fresh({ width: 1440, height: 900 }, `/console/events/${id}/participants`);
+        await page.locator('.nav-event-card button').waitFor({ timeout: 15000 });
+        const card = await page.evaluate(() => { const n = document.querySelector('.nav-event-card .console-event-name'); return Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)); });
+        check(`rail ${name}: the event name takes two lines`, card === 2);
+        for (const [width, height, limit] of [[1440, 900, 0], [1440, 800, 0], [1366, 700, 35]]) {
+          await page.setViewportSize({ width, height });
+          const inner = await page.locator('.console-rail-scroll').evaluate((node) => node.scrollHeight - node.clientHeight);
+          check(`rail ${name}: inner scroll is at most ${limit}px at ${width}x${height} (${inner}px)`, inner <= limit);
+        }
+        await context.close();
+      }
+
+      // M1 + L5: the open list and the closing paths, 390x844 and 320x640, with ten or more events.
+      const listState = (page) => page.evaluate(() => {
+        const gone = (selector) => { const el = document.querySelector(selector); return !el || el.getClientRects().length === 0; };
+        const nav = document.querySelector('#console-global-menu');
+        const groups = [...nav.querySelectorAll('nav[aria-label="행사 바꾸기"] div')].find((node) => node.className.includes('groups'));
+        return {
+          menuHidden: nav.hidden, tilesGone: gone('.console-menu-hubs'), searchGone: gone('.console-menu-event search'), footGone: gone('.console-rail-foot'),
+          panel: nav.querySelector('nav[aria-label="행사 바꾸기"]') !== null, bottom: nav.getBoundingClientRect().bottom, vh: innerHeight,
+          groups: groups ? [groups.scrollHeight, groups.clientHeight] : null, events: nav.querySelectorAll('nav[aria-label="행사 바꾸기"] li').length,
+          cardTop: Math.round(document.querySelector('.console-menu-event button[aria-controls]')?.getBoundingClientRect().top ?? -1),
+        };
+      });
+      const menuButton = (page) => page.getByRole('button', { name: '메뉴', exact: true });
+      const cardOf = (page) => page.locator('.console-menu-event button[aria-controls]');
+      const openList = async (page) => { await cardOf(page).click(); await page.locator('nav[aria-label="행사 바꾸기"] li').first().waitFor(); await page.waitForTimeout(250); };
+      const assertFreshOpen = async (page, label) => {
+        await menuButton(page).click();
+        await cardOf(page).waitFor();
+        const state = await listState(page);
+        check(`${label}: reopening the drawer shows the page tiles with the list closed`, !state.menuHidden && !state.tilesGone && !state.searchGone && !state.footGone && !state.panel);
+      };
+      for (const [width, height] of [[390, 844], [320, 640]]) {
+        const tag = `${width}x${height}`;
+        const path0 = `/console/events/${fixture.eventId}/participants`;
+        const { page, context } = await fresh({ width, height }, path0);
+        await menuButton(page).click();
+        await cardOf(page).waitFor({ timeout: 15000 });
+        const closedState = await listState(page);
+        await openList(page);
+        const open = await listState(page);
+        check(`${tag}: ten or more events scroll inside the list and the drawer ends inside the screen`,
+          open.events >= 10 && open.groups && open.groups[0] > open.groups[1] && open.bottom <= open.vh);
+        check(`${tag}: the card stays where it was when the list opens (no jump)`, open.cardTop === closedState.cardTop);
+
+        // Closing paths: each ends with the drawer closed, and the next opening starts from the tiles.
+        // (a) Escape from the 전체 행사 row, outside the list.
+        await page.locator('#workspace-events-link-global').focus();
+        await page.keyboard.press('Escape');
+        check(`${tag}: Escape outside the list closes the drawer`, (await listState(page)).menuHidden);
+        await assertFreshOpen(page, `${tag} Escape outside the list`);
+        // (b) Tab out of the last link of the list.
+        await openList(page);
+        await page.locator('nav[aria-label="행사 바꾸기"] a').last().focus();
+        await page.keyboard.press('Tab');
+        await page.waitForTimeout(150);
+        check(`${tag}: Tab out of the last link closes the drawer`, (await listState(page)).menuHidden);
+        await assertFreshOpen(page, `${tag} Tab out of the list`);
+        // (c) The menu button with Enter and Space.
+        for (const key of ['Enter', 'Space']) {
+          await openList(page);
+          await menuButton(page).focus();
+          await page.keyboard.press(key);
+          check(`${tag}: ${key} on the menu button closes the drawer`, (await listState(page)).menuHidden);
+          await assertFreshOpen(page, `${tag} ${key} on the menu button`);
+        }
+        // (d) Browser Back after choosing another event.
+        await openList(page);
+        await page.locator('nav[aria-label="행사 바꾸기"] a', { hasText: '시연 행사 3' }).first().click();
+        await page.waitForURL(/audit-many-3-/, { timeout: 15000 });
+        await page.goBack();
+        await page.waitForURL(new RegExp(fixture.eventId), { timeout: 15000 });
+        await menuButton(page).waitFor();
+        if (await page.locator('#console-global-menu').isVisible()) await menuButton(page).click();
+        await assertFreshOpen(page, `${tag} browser Back`);
+        // The card also takes focus when it opens the list, so Escape closes the list and not the drawer.
+        await page.locator('.console-menu-event search input').focus();
+        await cardOf(page).evaluate((node) => node.click());
+        await page.locator('nav[aria-label="행사 바꾸기"] li').first().waitFor();
+        await page.keyboard.press('Escape');
+        const afterEsc = await listState(page);
+        check(`${tag}: focus was in the folded search; the card takes it, so Escape closes the list only`, !afterEsc.menuHidden && !afterEsc.panel && !afterEsc.tilesGone);
+        await context.close();
+      }
+
+      // L5: loading and failed lists fold the drawer without breaking it.
+      for (const mode of ['loading', 'failed']) {
+        const { page, context } = await fresh({ width: 320, height: 640 }, `/console/events/${longId}/participants`);
+        await menuButton(page).click();
+        await cardOf(page).waitFor({ timeout: 15000 });
+        let release;
+        const gate = new Promise((resolve) => { release = resolve; });
+        await page.route('**/api/console/directory', async (route) => {
+          if (mode === 'loading') { await gate; await route.continue(); } else await route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"x"}' });
+        });
+        await cardOf(page).click();
+        await page.locator(mode === 'loading' ? 'nav[aria-label="행사 바꾸기"] [role="status"]' : 'nav[aria-label="행사 바꾸기"] [role="alert"]').waitFor();
+        const note = await page.evaluate(() => {
+          const nav = document.querySelector('#console-global-menu'); const card = document.querySelector('.console-menu-event button[aria-controls]').getBoundingClientRect();
+          return { bottom: nav.getBoundingClientRect().bottom, vh: innerHeight, cardHeight: card.height, cardInside: card.top >= 0 && card.bottom <= innerHeight, retry: !!nav.querySelector('nav[aria-label="행사 바꾸기"] button') };
+        });
+        check(`320x640 ${mode} list: the drawer stays inside the screen with the card (two-line name) whole`, note.bottom <= note.vh && note.cardInside && note.cardHeight >= 76);
+        if (mode === 'failed') check('320x640 failed list: 다시 시도 is reachable', note.retry);
+        await cardOf(page).click();
+        check(`320x640 ${mode} list: pressing the card brings the tiles back`, (await listState(page)).panel === false && !(await listState(page)).tilesGone);
+        release();
+        await context.close();
+      }
+    }
   } finally {
     if (browser) await browser.close();
     await fixture.close();

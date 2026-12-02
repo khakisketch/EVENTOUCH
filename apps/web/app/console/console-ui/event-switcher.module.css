@@ -152,8 +152,9 @@
   overscroll-behavior: contain;
 }
 
-/* The popover has the height for more cards than the old row list; the phone drawer
-   already scrolls, so its list does not scroll a second time inside it. */
+/* The popover has the height for more cards than the old row list. The phone drawer's
+   list is uncapped here; while it is open (below) it takes the drawer's remaining height
+   and scrolls inside itself. */
 .panel[data-variant="rail"] .groups {
   max-height: 480px;
 }

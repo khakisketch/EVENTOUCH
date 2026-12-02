@@ -73,9 +73,11 @@ type Props = {
   pending?: Readonly<Record<string, number>>;
   /** The current-event card; it is the control itself. */
   children: ReactNode;
+  /** The shell changes this when the phone drawer closes or the route changes; the list closes with it. */
+  resetKey?: string;
 };
 
-export default function EventSwitcher({ eventId, pageId, variant, pending, children }: Props) {
+export default function EventSwitcher({ eventId, pageId, variant, pending, children, resetKey }: Props) {
   const [open, setOpen] = useState(false);
   const [load, setLoad] = useState<LoadState>({ kind: "idle" });
   const [query, setQuery] = useState("");
@@ -110,8 +112,15 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
     const next = !open;
     if (next && variant === "rail") setAnchor(anchorFromCard());
     setOpen(next);
+    // A click does not focus a button in Safari and Firefox; without this, focus stays in the hidden menu search (or
+    // falls to <body>) and Escape would close the whole drawer instead of this list.
+    if (next) trigger.current?.focus();
     if (next && load.kind !== "ready" && load.kind !== "loading") void loadEvents();
   };
+
+  // The phone drawer stays mounted while closed, so its list must close with it (and on navigation),
+  // or the next opening would start with the page tiles folded away.
+  useEffect(() => { setOpen(false); }, [resetKey]);
 
   useEffect(() => {
     if (!open) return;

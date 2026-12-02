@@ -26,7 +26,7 @@ test("the event name row has no switcher; the rail card and the drawer card are 
   assert.match(page, /page\.scope === "event" && eventId\?\.trim\(\)/);
   assert.match(shell, /import EventSwitcher from "\.\/console-ui\/EventSwitcher";/);
   assert.match(shell, /<EventSwitcher eventId=\{eventId\} pageId=\{currentPageId \?\? "overview"\} variant="rail" pending=\{switcherPending\}>\s*\{renderEventCard\(\)\}/);
-  assert.match(shell, /<EventSwitcher eventId=\{eventId\} pageId=\{currentPageId \?\? "overview"\} variant="drawer" pending=\{switcherPending\}>\s*\{renderEventCard\(\)\}/);
+  assert.match(shell, /<EventSwitcher eventId=\{eventId\} pageId=\{currentPageId \?\? "overview"\} variant="drawer" pending=\{switcherPending\} resetKey=\{globalMenuOpen \? pathname : "closed"\}>\s*\{renderEventCard\(\)\}/);
 });
 
 test("the switcher loads the directory only when opened, never from an effect keyed to load state", () => {
@@ -70,8 +70,14 @@ test("each event is a card and one with approvals waiting says how many, except 
 test("the phone drawer folds its menu away while the event list is open and the list scrolls inside the drawer", () => {
   const css = fs.readFileSync(path.join(DIR, "..", "globals.css"), "utf8");
   assert.match(switcher, /data-variant=\{variant\} data-open=\{open \? "true" : "false"\}/, "the open state is on the root, so CSS :has() needs no lifted state");
-  assert.match(css, /\.console-global-menu:has\(\[data-open="true"\]\) \.console-rail-foot,\s*\.console-global-menu:has\(\[data-open="true"\]\) \.console-menu-more,\s*\.console-menu-event:has\(> \[data-open="true"\]\) > \.console-menu-body \{\s*display: none;/);
-  assert.match(css, /\.console-menu-scroll:has\(\[data-open="true"\]\) \{\s*display: flex;\s*flex-direction: column;\s*overflow: hidden;/);
+  const drawerOpen = '\\.console-menu-event > \\[data-variant="drawer"\\]\\[data-open="true"\\]';
+  assert.match(css, new RegExp(`\\.console-global-menu:not\\(\\[hidden\\]\\):has\\(${drawerOpen}\\) \\.console-rail-foot,\\s*\\.console-global-menu:not\\(\\[hidden\\]\\):has\\(${drawerOpen}\\) \\.console-menu-more,\\s*\\.console-menu-event:has\\(> \\[data-variant="drawer"\\]\\[data-open="true"\\]\\) > \\.console-menu-body \\{\\s*display: none;`), "narrow selectors, and a closed (hidden) drawer is never folded");
+  assert.match(css, new RegExp(`\\.console-menu-scroll:has\\(${drawerOpen}\\) \\{\\s*display: flex;\\s*flex-direction: column;\\s*overflow: hidden;`));
+  // M1/M3: the list closes with the drawer and on navigation, and opening puts focus on the card.
+  assert.match(switcher, /resetKey\?: string;/);
+  assert.match(switcher, /useEffect\(\(\) => \{ setOpen\(false\); \}, \[resetKey\]\);/);
+  assert.match(shell, /variant="drawer" pending=\{switcherPending\} resetKey=\{globalMenuOpen \? pathname : "closed"\}>/);
+  assert.match(switcher, /if \(next\) trigger\.current\?\.focus\(\);/, "Safari and Firefox do not focus a button on click");
   assert.match(shell, /<div className="console-menu-body">\s*<EventMenuSearch[^>]*resultsId="mobile-event-menu-results" \/>\s*<div id="mobile-event-menu-results" className="console-menu-hubs">/, "search and tiles are one block");
   assert.match(switcherCss, /\.root\[data-variant="drawer"\]\[data-open="true"\] \.panel > \.groups \{\s*flex: 1 1 auto;\s*min-height: 0;\s*overflow-y: auto;/);
   // The card (it closes the list), Escape and choosing an event keep their focus-returning close.
@@ -91,6 +97,7 @@ test("the current-event card is three lines with a 16px name of up to two lines,
   assert.match(css, /\.nav-event-meta \{[^}]*font-size: var\(--label\);/);
   assert.match(css, /\.console-event-name,\s*\.nav-event-meta \{[^}]*text-overflow: ellipsis;\s*white-space: nowrap;/, "date and venue stay on one line");
   assert.match(switcherCss, /\.root\[data-variant="drawer"\] \.trigger \{\s*min-height: 76px;\s*padding: var\(--s3\) var\(--s4\);/);
+  assert.match(css, /\.nav-skeleton-card \{\s*height: 84px;/, "the loading placeholder is the real one-line card height");
   assert.match(switcherCss, /\.root\[data-variant="drawer"\] \.chevron \{\s*width: 10px;\s*height: 10px;/);
   assert.match(switcherCss, /\.root\[data-variant="rail"\] \.trigger:hover \.chevron,/);
   assert.match(switcherCss, /\.console-shell\[data-rail="collapsed"\]\) \.root\[data-variant="rail"\] \.trigger \{[^}]*width: 44px;\s*min-height: 44px;/, "the collapsed rail keeps its 44px dot");

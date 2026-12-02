@@ -1386,7 +1386,7 @@ a.pill:hover {
 }
 
 .nav-skeleton-card {
-  height: 77px;
+  height: 84px;
   border-radius: var(--r-event-card);
 }
 
@@ -2332,19 +2332,19 @@ a.pill:hover {
   /* Phone drawer with the event list open (W13, 2026-12-02): the operator is moving to another event, so the
      list gets the drawer. Hidden meanwhile: the menu search, the page tiles, the 더 보기 cue and the
      new-tab links; kept: the 행사 row on top, the card (it closes the list) and the list's own 전체 행사 목록. */
-  .console-global-menu:has([data-open="true"]) .console-rail-foot,
-  .console-global-menu:has([data-open="true"]) .console-menu-more,
-  .console-menu-event:has(> [data-open="true"]) > .console-menu-body {
+  .console-global-menu:not([hidden]):has(.console-menu-event > [data-variant="drawer"][data-open="true"]) .console-rail-foot,
+  .console-global-menu:not([hidden]):has(.console-menu-event > [data-variant="drawer"][data-open="true"]) .console-menu-more,
+  .console-menu-event:has(> [data-variant="drawer"][data-open="true"]) > .console-menu-body {
     display: none;
   }
 
-  .console-menu-scroll:has([data-open="true"]) {
+  .console-menu-scroll:has(.console-menu-event > [data-variant="drawer"][data-open="true"]) {
     display: flex;
     flex-direction: column;
     overflow: hidden;
   }
 
-  .console-menu-event:has(> [data-open="true"]) {
+  .console-menu-event:has(> [data-variant="drawer"][data-open="true"]) {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;

@@ -1132,7 +1132,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     return (
       <div className="console-menu-event">
         <p className="console-menu-section-label">현재 행사</p>
-        <EventSwitcher eventId={eventId} pageId={currentPageId ?? "overview"} variant="drawer" pending={switcherPending}>
+        <EventSwitcher eventId={eventId} pageId={currentPageId ?? "overview"} variant="drawer" pending={switcherPending} resetKey={globalMenuOpen ? pathname : "closed"}>
           {renderEventCard()}
         </EventSwitcher>
         <div className="console-menu-body">
