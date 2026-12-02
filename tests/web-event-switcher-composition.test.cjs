@@ -37,7 +37,7 @@ test("the switcher loads the directory only when opened, never from an effect ke
 });
 
 test("the switcher keeps the current menu page, marks the current event, and closes with Escape", () => {
-  assert.match(switcher, /consolePageHref\(pageId, event\.id\)/);
+  assert.match(switcher, /eventSwitchPageFor\(pageId\), event\.id\)/u, 'the switcher maps compose to the list before linking');
   assert.match(switcher, /aria-current=\{current \? "true" : undefined\}/);
   assert.match(switcher, /event\.key === "Escape"/);
   assert.match(switcher, /trigger\.current\?\.focus\(\)/);
