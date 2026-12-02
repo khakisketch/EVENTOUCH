@@ -87,13 +87,13 @@ test('보낼 때 sends the event-relative rule and states that it follows later 
 });
 
 // Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): composing is three steps inside the page (not a modal): 1 수신자 선택 → 2 내용 작성 →
-// 3 발송 검토. The 2026-11-26 sentence with three pills over four always-mounted zones is replaced. Every field of a zone is still
+// 3 검토. The 2026-11-26 sentence with three pills over four always-mounted zones is replaced. Every field of a zone is still
 // there, in the step that owns it; the draft, selection and photo live in the workspace state, so no step loses anything.
 test('three steps inside the page, each holding the fields of its zones', () => {
   assert.doesNotMatch(SOURCE, /campaign-sentence|campaign-who-pill|campaign-how-pill|campaign-when-pill|jumpToSection|sentenceRef|aria-haspopup="dialog"/u, 'no sentence, pills or dialog remain');
   assert.doesNotMatch(SOURCE, /aria-label="메시지 작성 항목"|openPanel|setOpenPanel|togglePanel|closePanel/u, 'no folded panels remain');
   assert.match(SOURCE, /<ol className=\{styles\.stepBar\} aria-label="메시지 작성 단계">/u, 'the step bar names the three steps');
-  for (const label of ['수신자 선택', '내용 작성', '발송 검토']) assert.ok(SOURCE.includes(`"${label}"`), `${label} is a step`);
+  for (const label of ['수신자 선택', '내용 작성', '검토']) assert.ok(SOURCE.includes(`"${label}"`), `${label} is a step`);
   const step1 = SOURCE.indexOf('data-step="recipients"');
   const step2 = SOURCE.indexOf('data-step="content"');
   const step3 = SOURCE.indexOf('data-step="review"');

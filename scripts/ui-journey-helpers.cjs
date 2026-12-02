@@ -80,7 +80,7 @@ async function chooseRadio(root, id, value) {
 }
 // Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): the composer is three steps inside the page (not a modal): 1 수신자 선택 (#campaign-step-1,
 // the list and filters are inline), 2 내용 작성 (#campaign-step-2: channel, content, schedule, record name, 모의 발송; its footer holds
-// #campaign-submit 「발송 검토」), 3 발송 검토 (#campaign-step-3: every confirmLines sentence, the recipient list, and a sticky group
+// #campaign-submit 「발송 검토」), 3 검토 (#campaign-step-3: every confirmLines sentence, the recipient list, and a sticky group
 // 「실행 확인」 with the checkbox #campaign-review-ack and the final button #campaign-final). A later step is disabled while the earlier is
 // empty, so a journey selects recipients (or arrives through ?to=) before it moves on. Moving between steps validates nothing and sends
 // nothing; validation lives in the 발송 검토 submit, so these helpers never manufacture recipients or bypass it.
@@ -167,7 +167,7 @@ async function openTemplatePicker(page) {
   await select.waitFor({ state: 'visible' });
   return select;
 }
-// Step 1 = 수신자 선택, 2 = 내용 작성 (the message body), 3 = 「발송 검토」 (#campaign-submit in step 2's footer, the way to the review step).
+// Step 1 = 수신자 선택, 2 = 내용 작성 (the message body), 3 = 검토 (reached by 「발송 검토」, #campaign-submit in step 2's footer, the way to the review step).
 async function messageStep(page, step) {
   if (step === 1) await messageGoStep(page, 1);
   else if (step === 2) {

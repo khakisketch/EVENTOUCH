@@ -1387,7 +1387,7 @@
 .varChip:disabled { cursor: not-allowed; opacity: .6; }
 
 /* ---- Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): composing is three steps inside the page ----
-   1 수신자 선택 → 2 내용 작성 → 3 발송 검토. Same form, same state; a step is only what is shown. The work tabs live in the
+   1 수신자 선택 → 2 내용 작성 → 3 검토. Same form, same state; a step is only what is shown. The work tabs live in the
    page header (the shared underline tabs); while composing the tab panels are hidden and the tabs stay where they are.
    Each step ends in one sticky bottom area (footer) that holds its single primary action; on step 3 it also holds the
    confirm checkbox. A chosen card or step is ink, never orange. Tokens only. */
