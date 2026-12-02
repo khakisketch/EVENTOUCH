@@ -19,6 +19,7 @@
 // settings contract tests; this file locks the composition.
 
 const { test } = require('node:test');
+const { WORK_TABS } = require('./helpers/work-tabs.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -203,7 +204,8 @@ test('행사 설정 tabs (V3.3 V35): three panels, the old anchors and closeStep
   const src = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx'), 'utf8');
   // One tab strip, drawn on all four ConsolePage renders (loading, failed, preparing, ready) so the tabs keep one place.
   assert.equal((src.match(/titleSwitch=\{settingsTabs\}/gu) || []).length, 4);
-  assert.match(src, /label: "기본 정보", mark: basicsDirty[\s\S]*label: "운영 기능", mark: featuresDirty[\s\S]*label: "진행 단계"/u);
+  assert.match(WORK_TABS, /basics: \{ id: "settings-tab-basics", label: "기본 정보" \}[\s\S]*features: \{ id: "settings-tab-features", label: "운영 기능" \}[\s\S]*stage: \{ id: "settings-tab-stage", label: "진행 단계" \}/u, 'the three tabs, in order, in the shared definition');
+  assert.match(src, /SETTINGS_WORK_TABS\.tabs\.map\(\(tab\) => \(\{\s*\.\.\.tab,\s*mark: \(tab\.id === SETTINGS_TAB_IDS\.basics \? basicsDirty : tab\.id === SETTINGS_TAB_IDS\.features \? featuresDirty : false\) \? "저장 안 됨" : undefined,/u, 'the workspace draws them from it, with the unsaved marks');
   // Three mounted panels (a hidden panel keeps its drafts and pending requests), each registered by its sr-only heading.
   for (const key of ['basics', 'features', 'stage']) {
     assert.match(src, new RegExp(`data-settings-panel="${key}" data-workspace-section=\\{SETTINGS_TAB_IDS\\.${key}\\}`, 'u'), `${key} panel`);
@@ -220,6 +222,7 @@ test('행사 설정 tabs (V3.3 V35): three panels, the old anchors and closeStep
   const stagePanel = src.indexOf('data-settings-panel="stage"');
   assert.ok(stagePanel > 0 && src.indexOf('<StageTransitionConfirmation', stagePanel) > stagePanel && src.indexOf('현황으로 돌아가기') > src.indexOf('<StageTransitionConfirmation'));
   // The tab strip never reads the old anchors as tab ids.
-  assert.match(src, /settings-tab-basics/u);
+  assert.match(WORK_TABS, /settings-tab-basics/u);
+  assert.match(src, /basics: SETTINGS_TABS\.basics\.id,/u, 'the workspace takes its tab ids from the shared definition');
   assert.match(css, /\.tabPanel\[hidden\] \{ display: none; \}/u);
 });

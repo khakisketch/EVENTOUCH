@@ -15,6 +15,8 @@ export type ConsolePageBack = {
   href: string;
   /** The link name only; the "‹" mark is drawn here and hidden from assistive tech. */
   label: string;
+  /** Drawn in place but not reachable by pointer, keyboard or assistive tech (the first-entry skeleton). */
+  inert?: boolean;
 };
 
 type ConsolePageHeaderProps = {
@@ -78,7 +80,7 @@ export default function ConsolePageHeader({
     <header className={classNames} data-entered={entered || back ? "true" : undefined} data-event-line={eventLine === false ? "off" : undefined}>
       <div className={styles.pageIdentity}>
         {back ? (
-          <Link className={styles.backLink} href={back.href}>
+          <Link className={styles.backLink} href={back.href} inert={back.inert} aria-hidden={back.inert ? "true" : undefined} tabIndex={back.inert ? -1 : undefined}>
             <span aria-hidden="true">‹</span>
             {back.label}
           </Link>

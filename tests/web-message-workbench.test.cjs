@@ -3,6 +3,7 @@
 // Approved B composition. Behavioral suites still own command permissions,
 // receipts, reload validation and recipient scope; this pins the new seams.
 const { test } = require('node:test');
+const { WORK_TABS } = require('./helpers/work-tabs.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,7 +12,8 @@ const css = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events
 
 test('message workbench leads with comparable history and mounts the draft without clearing it', () => {
   assert.match(source, /\{history\}\{scheduled\}\{composer\}\{templates\}\{autoNotify\}/u);
-  assert.match(source, /<ConsoleSectionNav mode="tabs" variant="switch" label="메시지 업무"/u);
+  assert.match(source, /<ConsoleSectionNav mode="tabs" variant="switch" label=\{MESSAGE_WORK_TABS\.navLabel\}/u);
+  assert.match(WORK_TABS, /navLabel: "메시지 업무"/u);
   assert.match(source, /\[historyOpen, setHistoryOpen\] = useState\(true\)/u);
   assert.match(source, /\[composerOpen, setComposerOpen\] = useState\(false\)/u);
   assert.match(source, /id="message-composer" hidden=\{!composerOpen\}/u);

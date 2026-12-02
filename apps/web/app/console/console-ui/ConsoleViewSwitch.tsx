@@ -26,6 +26,7 @@ import Link from "next/link";
 import { createContext, useContext, type ReactNode } from "react";
 import { consolePageHref, type ConsolePageId } from "../console-navigation";
 import { eventCloseHref } from "../console-event-close";
+import { MESSAGE_WORK_TABS, PROGRAMS_WORK_TABS, SETTINGS_WORK_TABS, type WorkTabsSpec } from "./console-work-tabs";
 import styles from "./console-view-switch.module.css";
 
 export type ConsoleViewContextValue = {
@@ -64,7 +65,7 @@ function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs, roomy, in
           const selected = item.pageId === current && !item.href;
           return (
             <Link key={item.label} href={href} className={styles.segment} data-selected={selected ? "true" : undefined}
-              aria-current={selected ? "page" : undefined}>{item.label}</Link>
+              aria-current={selected ? "page" : undefined} tabIndex={inert ? -1 : undefined}>{item.label}</Link>
           );
         })}
       </div>
@@ -127,15 +128,11 @@ export function OnsiteViewSwitch({ eventId, current, inert }: { eventId: string;
   );
 }
 
-/**
- * In-screen work tabs (행사 설정, 참여 프로그램, 메시지) that only exist once their workspace has mounted: the labels the workspace
- * draws for them, so the row can be held in its final place first. Keep them equal to the workspaces' own tab items
- * (tests/web-first-entry-header.test.cjs reads both).
- */
-const PENDING_WORK_TABS: Partial<Record<ConsolePageId, { ariaLabel: string; labels: readonly string[] }>> = {
-  settings: { ariaLabel: "행사 설정 화면", labels: ["기본 정보", "운영 기능", "진행 단계"] },
-  programs: { ariaLabel: "참여 프로그램 화면", labels: ["전체 프로그램", "응답·검토"] },
-  messages: { ariaLabel: "메시지 화면", labels: ["발송 내역", "예약 발송", "자동 안내", "템플릿"] },
+/** In-screen work tabs (행사 설정, 참여 프로그램, 메시지) held in place ahead of their workspace; the definitions are shared with it. */
+const PENDING_WORK_TABS: Partial<Record<ConsolePageId, WorkTabsSpec>> = {
+  settings: SETTINGS_WORK_TABS,
+  programs: PROGRAMS_WORK_TABS,
+  messages: MESSAGE_WORK_TABS,
 };
 
 /**
@@ -166,8 +163,8 @@ export function ConsoleRouteTabs({ pageId, eventId }: { pageId: ConsolePageId; e
         <nav className={styles.switch} aria-label={work.ariaLabel} data-console-view-switch="" inert aria-hidden="true">
           <div className={styles.track}>
             <div className={styles.tabs}>
-              {work.labels.map((label, index) => (
-                <span key={label} className={styles.segment} data-selected={index === 0 ? "true" : undefined}>{label}</span>
+              {work.tabs.map((tab, index) => (
+                <span key={tab.id} className={styles.segment} data-selected={index === 0 ? "true" : undefined}>{tab.label}</span>
               ))}
             </div>
           </div>

@@ -8,6 +8,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const { WORK_TABS } = require('./helpers/work-tabs.cjs');
 
 const workspacePath = path.resolve(
   __dirname,
@@ -96,7 +97,8 @@ test("settings is one workbench page; only the folded 행사 단계 line disclos
   // Reopened 2026-12-02 (V3.3 V35): 행사 설정 is three underline tabs 「기본 정보 | 운영 기능 | 진행 단계」 in the page header (the shared
   // ConsoleSectionNav tabs frame); the old #settings-* anchors and closeStep still land on their section by opening its tab.
   assert.match(source, /<ConsoleSectionNav mode="tabs" variant="switch"/u);
-  for (const label of ['label: "기본 정보", mark: basicsDirty', 'label: "운영 기능", mark: featuresDirty', 'label: "진행 단계"']) assert.ok(source.includes(label), `settings tab ${label}`);
+  for (const label of ['label: "기본 정보"', 'label: "운영 기능"', 'label: "진행 단계"']) assert.ok(WORK_TABS.includes(label), `settings tab ${label} (shared definition)`);
+  assert.match(source, /SETTINGS_WORK_TABS\.tabs\.map\(\(tab\) => \(\{\s*\.\.\.tab,\s*mark:/u, 'the tabs come from the shared definition, with the unsaved marks');
   assert.match(source, /titleSwitch=\{settingsTabs\}/u, 'the tabs are drawn while loading and failed too');
   assert.doesNotMatch(source, /SettingsToc/u);
   assert.equal((source.match(/data-settings-collapse="stage"/gu) || []).length, 1);

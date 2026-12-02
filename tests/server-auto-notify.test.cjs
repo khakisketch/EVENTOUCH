@@ -156,7 +156,8 @@ nodeTest('automatic notices are wired as an opt-in maintenance step and a messag
   assert.match(fs.readFileSync('server/event-permissions.js', 'utf8'), /'autoNotify\.save': 'messages'/u);
   assert.match(fs.readFileSync('apps/web/lib/event-capabilities.ts', 'utf8'), /"autoNotify\.save": "messages"/u);
   const messages = fs.readFileSync('apps/web/app/console/events/[id]/messages/MessagingWorkspace.tsx', 'utf8');
-  assert.match(messages, /id: "auto-notify-heading", label: "자동 안내"/u);
+  assert.match(fs.readFileSync('apps/web/app/console/console-ui/console-work-tabs.ts', 'utf8'), /id: "auto-notify-heading", label: "자동 안내"/u);
+  assert.match(messages, /MESSAGE_WORK_TABS\.tabs\.map/u, 'the workspace draws the shared messages tabs');
   assert.match(messages, /active=\{state\.integrations\.connected && state\.messageSchedule\?\.autoConfigured === true\}/u);
   const panel = fs.readFileSync('apps/web/app/console/events/[id]/messages/AutoNotifyPanel.tsx', 'utf8');
   assert.match(panel, /command: "autoNotify\.save"/u);

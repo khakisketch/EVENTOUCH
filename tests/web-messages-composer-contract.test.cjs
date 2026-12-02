@@ -5,6 +5,7 @@
 // Source-only assertions; rendering and browser exercise belong to main.
 
 const { test } = require('node:test');
+const { WORK_TABS } = require('./helpers/work-tabs.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -60,9 +61,9 @@ test('recipient picker filters by status, searches contact fields, and reports s
 
 test('template management uses its own persistent task while compose keeps template choice', () => {
   // Reopened 2026-12-02 (V3.3): four underline work tabs in the page header; templates keep their own persistent panel.
-  assert.match(SOURCE, /<ConsoleSectionNav mode="tabs" variant="switch" label="메시지 업무" initialId="history-heading"/u);
-  for (const id of ['history-heading', 'scheduled-heading', 'auto-notify-heading', 'templates-heading']) assert.match(SOURCE, new RegExp(`id: "${id}", label:`, 'u'), `${id} is a work tab`);
-  for (const label of ['발송 내역', '예약 발송', '자동 안내']) assert.match(SOURCE, new RegExp(`label: "${label}"`, 'u'), label);
+  assert.match(SOURCE, /<ConsoleSectionNav mode="tabs" variant="switch" label=\{MESSAGE_WORK_TABS\.navLabel\} initialId=\{MESSAGE_WORK_TABS\.tabs\[0\]\.id\}/u);
+  for (const id of ['history-heading', 'scheduled-heading', 'auto-notify-heading', 'templates-heading']) assert.match(WORK_TABS, new RegExp(`id: "${id}", label:`, 'u'), `${id} is a work tab`);
+  for (const label of ['발송 내역', '예약 발송', '자동 안내']) assert.match(WORK_TABS, new RegExp(`label: "${label}"`, 'u'), label);
   assert.match(SOURCE, /id="campaign-template"/u);
   assert.match(SOURCE, /headingId="templates-heading"/u);
   assert.match(SOURCE, /className=\{styles\.templateManager\} id="template-details"/u);

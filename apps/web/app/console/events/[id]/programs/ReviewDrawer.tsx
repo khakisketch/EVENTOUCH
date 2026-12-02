@@ -5,6 +5,7 @@ import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleAvatar from "../../../console-ui/ConsoleAvatar";
 import CountTabs from "../../../console-ui/CountTabs";
+import { PROGRAMS_TABS } from "../../../console-ui/console-work-tabs";
 import { ArrowUpIcon } from "../../../console-ui/ConsoleIcons";
 import ProgramTypeIcon from "./ProgramIcons";
 import QuizGrading, { type GradePayload, type GradeResult } from "./QuizGrading";
@@ -18,7 +19,7 @@ import styles from "./programs.module.css";
 // conflict and recovery rules stay in one implementation.
 
 /** The tab strip finds the 응답·검토 panel through this sr-only heading (ProgramsWorkspace registers it). */
-export const REVIEW_TAB_ID = "programs-review-heading";
+export const REVIEW_TAB_ID = PROGRAMS_TABS.review.id;
 
 export type ReviewTab = "all" | "question" | "photo" | "post" | "quiz";
 

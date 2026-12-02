@@ -17,6 +17,7 @@ import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
 import { ConsoleWorkTabs } from "../../../console-ui/ConsoleViewSwitch";
+import { SETTINGS_TABS, SETTINGS_WORK_TABS } from "../../../console-ui/console-work-tabs";
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
@@ -220,9 +221,9 @@ type SettingsAnchorId = "basics" | "features" | "stage";
 
 // 탭 줄이 패널을 찾는 id: 각 패널 안의 sr-only 제목(ConsoleSectionNav 참고). 구역 제목 id는 그대로 둔다.
 const SETTINGS_TAB_IDS: Record<SettingsAnchorId, string> = {
-  basics: "settings-tab-basics",
-  features: "settings-tab-features",
-  stage: "settings-tab-stage",
+  basics: SETTINGS_TABS.basics.id,
+  features: SETTINGS_TABS.features.id,
+  stage: SETTINGS_TABS.stage.id,
 };
 
 // 탭 줄이 아직 패널을 등록하기 전의 첫 호출도 받도록 한 프레임 뒤에 한 번 더 보낸다(같은 탭을 다시 여는 것은 무해하다).
@@ -1124,12 +1125,11 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // 「기본 정보 | 운영 기능 | 진행 단계」: the shared underline tabs of the page header, drawn in their final place while the screen
   // loads or fails too (V3.3 V12/V38). Clicking a tab opens the fold its section sits in. A reload on a tab address reopens that tab; the old #settings-* addresses still land on their section.
   const settingsTabs = (
-    <ConsoleWorkTabs ariaLabel="행사 설정 화면">
-      <ConsoleSectionNav mode="tabs" variant="switch" label="행사 설정 업무" initialId={SETTINGS_TAB_IDS.basics} items={[
-        { id: SETTINGS_TAB_IDS.basics, label: "기본 정보", mark: basicsDirty ? "저장 안 됨" : undefined },
-        { id: SETTINGS_TAB_IDS.features, label: "운영 기능", mark: featuresDirty ? "저장 안 됨" : undefined },
-        { id: SETTINGS_TAB_IDS.stage, label: "진행 단계" },
-      ]} onNavigate={(id) => {
+    <ConsoleWorkTabs ariaLabel={SETTINGS_WORK_TABS.ariaLabel}>
+      <ConsoleSectionNav mode="tabs" variant="switch" label={SETTINGS_WORK_TABS.navLabel} initialId={SETTINGS_TAB_IDS.basics} items={SETTINGS_WORK_TABS.tabs.map((tab) => ({
+        ...tab,
+        mark: (tab.id === SETTINGS_TAB_IDS.basics ? basicsDirty : tab.id === SETTINGS_TAB_IDS.features ? featuresDirty : false) ? "저장 안 됨" : undefined,
+      }))} onNavigate={(id) => {
         if (id === SETTINGS_TAB_IDS.features && workFoldRef.current) workFoldRef.current.open = true;
         if (id === SETTINGS_TAB_IDS.stage && stageFoldRef.current) stageFoldRef.current.open = true;
       }} />

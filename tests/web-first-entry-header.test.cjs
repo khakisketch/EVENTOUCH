@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { WORK_TABS } = require('./helpers/work-tabs.cjs');
 
 const APP = path.join(__dirname, '..', 'apps', 'web', 'app', 'console');
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
@@ -20,11 +21,17 @@ test('the shell skeleton is the route skeleton, built from the real page header'
   assert.match(skeleton, /<ConsolePage\b[\s\S]*<ConsoleSkeleton shape="list" \/>/u, 'the header is ConsolePage itself, only the body is placeholder blocks');
   assert.match(skeleton, /<ConsoleRouteTabs pageId=\{pageId\} eventId=\{id\} \/>/u);
   assert.match(skeleton, /role="status"/u, 'the load is still announced');
-  assert.doesNotMatch(skeleton, /use client|useState|useEffect/u, 'the route skeleton stays hook-free');
+  assert.match(skeleton, /^"use client";/u, 'it uses the event-close hook, so it is a client component');
   // The overview and the entered screens draw what their own loading state draws.
   assert.match(skeleton, /eventLine=\{pageId === "overview" \? false : undefined\}/u);
   assert.match(skeleton, /description=\{pageId === "overview" \? "\\u00a0" : undefined\}/u);
   assert.match(skeleton, /ENTERED_PARENT[^=]*= \{ participantImport: "participants", draws: "programs" \}/u);
+  // The back link is drawn in place but inert, and 추첨·투표 follows the screen's own closeHref rule (DrawsWorkspace).
+  assert.match(skeleton, /label: CONSOLE_PAGES\[parent\]\.label, inert: true/u);
+  assert.match(skeleton, /pageId === "draws" \? closeHref\(parentPath\) : parentPath/u);
+  assert.match(read('events/[id]/draws/DrawsWorkspace.tsx'), /back=\{\{ href: closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/programs`\), label: "참여 프로그램" \}\}/u);
+  const header = read('console-ui/ConsolePageHeader.tsx');
+  assert.match(header, /inert=\{back\.inert\} aria-hidden=\{back\.inert \? "true" : undefined\} tabIndex=\{back\.inert \? -1 : undefined\}/u);
   // An address or an event id it cannot place keeps the generic skeleton.
   assert.match(skeleton, /<ConsolePageSkeleton shape="list" \/>/u);
 });
@@ -36,30 +43,42 @@ test('the tab row of a loading address is inert and cannot be pressed before the
     assert.match(sw, new RegExp(`<${name} eventId=\\{eventId\\} current=\\{pageId\\} inert />`, 'u'), `${name} is drawn inert for its address`);
   }
   assert.match(sw, /<nav className=\{styles\.switch\} aria-label=\{work\.ariaLabel\} data-console-view-switch="" inert aria-hidden="true">/u);
+  assert.match(sw, /tabIndex=\{inert \? -1 : undefined\}/u, 'where inert is not supported the links still stay out of the tab order');
 });
 
-test('the work tabs drawn ahead of their workspace carry the workspace\'s own labels', () => {
+test('the work tabs drawn ahead of their workspace come from the same constants as the workspace', () => {
   const sw = read('console-ui/ConsoleViewSwitch.tsx');
-  const pending = /(\w+): \{ ariaLabel: "([^"]+)", labels: \[([^\]]+)\] \}/gu;
-  const workspaces = {
-    settings: 'events/[id]/settings/SettingsWorkspace.tsx',
-    programs: 'events/[id]/programs/ProgramsWorkspace.tsx',
-    messages: 'events/[id]/messages/MessagingWorkspace.tsx',
-  };
-  let seen = 0;
-  for (const [, page, ariaLabel, labels] of sw.matchAll(pending)) {
-    seen += 1;
-    const source = read(workspaces[page]);
-    assert.ok(source.includes(`ariaLabel="${ariaLabel}"`), `${page}: the tab row is named "${ariaLabel}"`);
-    let from = source.indexOf(`ariaLabel="${ariaLabel}"`);
-    for (const label of [...labels.matchAll(/"([^"]+)"/gu)].map((match) => match[1])) {
-      // The messages 템플릿 tab adds " · 확인 필요" in its own state, so only the quoted label is looked for, in order.
-      const at = source.indexOf(`"${label}"`, from);
-      assert.ok(at >= 0, `${page}: the workspace draws the tab "${label}" in this order`);
-      from = at;
-    }
+  // The skeleton owns no tab text: it reads the shared definitions.
+  assert.match(sw, /import \{ MESSAGE_WORK_TABS, PROGRAMS_WORK_TABS, SETTINGS_WORK_TABS, type WorkTabsSpec \} from "\.\/console-work-tabs";/u);
+  assert.match(sw, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*programs: PROGRAMS_WORK_TABS,\s*messages: MESSAGE_WORK_TABS,\s*\};/u);
+  for (const label of ['기본 정보', '운영 기능', '진행 단계', '전체 프로그램', '응답·검토', '발송 내역', '예약 발송', '자동 안내', '템플릿']) {
+    assert.ok(!sw.includes(`"${label}"`), `ConsoleViewSwitch does not repeat the tab "${label}"`);
   }
-  assert.equal(seen, 3);
+  assert.match(sw, /work\.tabs\.map\(\(tab, index\) => \(\s*<span key=\{tab\.id\}[^>]*>\{tab\.label\}<\/span>/u, 'the skeleton draws the base label of every tab');
+  // Each workspace draws its tab row from the same constants.
+  const workspaces = {
+    SETTINGS_WORK_TABS: 'events/[id]/settings/SettingsWorkspace.tsx',
+    PROGRAMS_WORK_TABS: 'events/[id]/programs/ProgramsWorkspace.tsx',
+    MESSAGE_WORK_TABS: 'events/[id]/messages/MessagingWorkspace.tsx',
+  };
+  for (const [name, file] of Object.entries(workspaces)) {
+    const source = read(file);
+    assert.ok(source.includes(`ariaLabel={${name}.ariaLabel}`), `${file}: the row is named from ${name}`);
+    assert.ok(source.includes(`label={${name}.navLabel}`), `${file}: the tablist is named from ${name}`);
+    assert.match(source, new RegExp(`items=\\{${name}\\.tabs[.}]`, 'u'), `${file}: the items are ${name}.tabs`);
+    assert.match(source, /console-ui\/console-work-tabs";/u, `${file} imports the shared definition`);
+    for (const stale of [/ariaLabel="(행사 설정|참여 프로그램|메시지) 화면"/u, /label="(행사 설정|참여 프로그램|메시지) 업무"/u]) assert.doesNotMatch(source, stale, `${file} keeps no private copy of the names`);
+  }
+  // The definitions: names, order, and what the skeleton cannot know yet (marked where it applies).
+  assert.match(WORK_TABS, /SETTINGS_WORK_TABS: WorkTabsSpec = \{\s*ariaLabel: "행사 설정 화면",\s*navLabel: "행사 설정 업무",\s*tabs: \[SETTINGS_TABS\.basics, SETTINGS_TABS\.features, SETTINGS_TABS\.stage\],\s*\};/u);
+  assert.match(WORK_TABS, /PROGRAMS_WORK_TABS: WorkTabsSpec = \{\s*ariaLabel: "참여 프로그램 화면",\s*navLabel: "참여 프로그램 업무",\s*tabs: \[PROGRAMS_TABS\.all, PROGRAMS_TABS\.review\],\s*rowWhen: /u, 'the programs row is conditional and says so');
+  assert.match(WORK_TABS, /label: "템플릿", attentionLabel: "템플릿 · 확인 필요"/u, 'the templates tab marks its alternative label');
+  assert.match(WORK_TABS, /id: "history-heading", label: "발송 내역" \},\s*\{ id: "scheduled-heading", label: "예약 발송" \},\s*\{ id: "auto-notify-heading", label: "자동 안내" \}/u);
+  assert.match(read('events/[id]/programs/ReviewDrawer.tsx'), /REVIEW_TAB_ID = PROGRAMS_TABS\.review\.id;/u);
+  assert.match(read('events/[id]/programs/ProgramsWorkspace.tsx'), /ALL_TAB_ID = PROGRAMS_TABS\.all\.id;/u);
+  // The two known limits are written down where the decision lives.
+  const decisions = fs.readFileSync(path.join(__dirname, '..', 'docs', 'design-decisions.md'), 'utf8');
+  assert.match(decisions, /- W2\..*알려진 한계: 경품이 꺼진 행사의 현장 관리.*관리 권한 없는 참여 프로그램/u);
 });
 
 test('screens that keep a chip or a spacing class in their ready header keep it while loading too', () => {

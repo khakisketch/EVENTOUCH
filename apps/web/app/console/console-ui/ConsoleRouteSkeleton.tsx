@@ -1,4 +1,7 @@
+"use client";
+
 import { CONSOLE_PAGES, consolePageHref, type ConsolePageId } from "../console-navigation";
+import { useEventCloseHandoff } from "../use-event-close-handoff";
 import ConsolePage from "./ConsolePage";
 import ConsoleSkeleton, { ConsolePageSkeleton } from "./ConsoleSkeleton";
 import { ConsoleRouteTabs } from "./ConsoleViewSwitch";
@@ -23,10 +26,13 @@ const ENTERED_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = { particip
 
 export default function ConsoleRouteSkeleton({ pageId, eventId }: { pageId?: ConsolePageId; eventId?: string | null }) {
   const id = eventId?.trim() || undefined;
+  const closeHref = useEventCloseHandoff(id ?? "");
   // An address the registry does not know, or an event screen without its event id, has no header to hold.
   if (!pageId || (CONSOLE_PAGES[pageId].scope === "event" && !id)) return <ConsolePageSkeleton shape="list" />;
   const parent = ENTERED_PARENT[pageId];
-  const parentHref = parent ? consolePageHref(parent, id) : undefined;
+  const parentPath = parent ? consolePageHref(parent, id) : undefined;
+  // The screens' own rule: only 추첨·투표 carries the event-close return (ImportWizard's link is the plain roster address).
+  const parentHref = parentPath && pageId === "draws" ? closeHref(parentPath) : parentPath;
   return (
     <div aria-busy="true">
       <p className={styles.visuallyHidden} role="status">
@@ -38,7 +44,7 @@ export default function ConsoleRouteSkeleton({ pageId, eventId }: { pageId?: Con
         titleSwitch={id ? <ConsoleRouteTabs pageId={pageId} eventId={id} /> : undefined}
         titleAddon={CHIP_PAGE_IDS.includes(pageId) ? <span aria-hidden="true" /> : undefined}
         className={PAGE_CLASS[pageId]}
-        back={parent && parentHref ? { href: parentHref, label: CONSOLE_PAGES[parent].label } : undefined}
+        back={parent && parentHref ? { href: parentHref, label: CONSOLE_PAGES[parent].label, inert: true } : undefined}
         eventLine={pageId === "overview" ? false : undefined}
         description={pageId === "overview" ? "\u00a0" : undefined}
       >

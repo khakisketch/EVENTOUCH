@@ -29,6 +29,7 @@ import styles from "./programs.module.css";
 import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus } from "../AttendeeScreenHub";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
 import { ConsoleWorkTabs } from "../../../console-ui/ConsoleViewSwitch";
+import { PROGRAMS_TABS, PROGRAMS_WORK_TABS } from "../../../console-ui/console-work-tabs";
 import usePhoneViewport from "../../../console-ui/use-phone-viewport";
 import ProgramTypeIcon from "./ProgramIcons";
 import ReviewDrawer, { questionNeedsReview, quizUngradedCount, REVIEW_TAB_ID, type ReviewTab } from "./ReviewDrawer";
@@ -157,7 +158,7 @@ const MODULE_TYPES = PARTICIPATION_TYPES;
 // Plain slicing only; creation/edit/status affordances stay above the
 // fold and the existing empty states are untouched.
 // The two tabs of 참여 프로그램 (sr-only headings inside each panel give the tab strip its panel, see ConsoleSectionNav).
-const ALL_TAB_ID = "programs-all-heading";
+const ALL_TAB_ID = PROGRAMS_TABS.all.id;
 
 const MODULE_PAGE_SIZE = 12;
 // Nested moderation lists stay bounded the same way: first page only,
@@ -1783,11 +1784,8 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   // Reopened 2026-12-02 (V3.3 V36): 「전체 프로그램 | 응답·검토」 are the shared underline tabs in the page header. They are drawn
   // while the screen loads or fails too (final place, V12/V38); only a screen the account cannot manage has none.
   const workTabs = state.kind === "ready" && !state.canManage ? undefined : (
-    <ConsoleWorkTabs ariaLabel="참여 프로그램 화면">
-      <ConsoleSectionNav mode="tabs" variant="switch" label="참여 프로그램 업무" initialId={ALL_TAB_ID} items={[
-        { id: ALL_TAB_ID, label: "전체 프로그램" },
-        { id: REVIEW_TAB_ID, label: "응답·검토" },
-      ]} onActivate={(id) => setDrawerOpen(id === REVIEW_TAB_ID)} />
+    <ConsoleWorkTabs ariaLabel={PROGRAMS_WORK_TABS.ariaLabel}>
+      <ConsoleSectionNav mode="tabs" variant="switch" label={PROGRAMS_WORK_TABS.navLabel} initialId={ALL_TAB_ID} items={PROGRAMS_WORK_TABS.tabs} onActivate={(id) => setDrawerOpen(id === REVIEW_TAB_ID)} />
     </ConsoleWorkTabs>
   );
 

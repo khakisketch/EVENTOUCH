@@ -15,6 +15,7 @@
 // merged answer card. Change it only on a new owner decision.
 
 const { test } = require('node:test');
+const { WORK_TABS } = require('./helpers/work-tabs.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -108,8 +109,9 @@ test('reopened 2026-11-20: 이벤트 만들기 is a template chooser over the ex
 test('응답·검토 tab: one doorway, an inline panel of the second tab, same handlers as the lists', () => {
   // Reopened 2026-12-02 (V3.3 V36): the review drawer is the 「응답·검토」 tab; the review line is the doorway to that tab.
   assert.match(workspace, /<ReviewDrawer/u);
-  assert.match(workspace, /label: "전체 프로그램"/u);
-  assert.match(workspace, /label: "응답·검토"/u);
+  assert.match(WORK_TABS, /all: \{ id: "programs-all-heading", label: "전체 프로그램" \}/u);
+  assert.match(WORK_TABS, /review: \{ id: "programs-review-heading", label: "응답·검토" \}/u);
+  assert.match(workspace, /items=\{PROGRAMS_WORK_TABS\.tabs\}/u, 'the workspace draws the shared tabs');
   assert.match(workspace, /data-workspace-section=\{REVIEW_TAB_ID\}/u, 'the review panel is registered with the tab strip');
   assert.doesNotMatch(drawer, /presentation="drawer"|<ConsoleDialog/u, 'the review is no longer a dialog');
   assert.match(dialog, /presentation\?: "modal" \| "inspector" \| "drawer"/u);

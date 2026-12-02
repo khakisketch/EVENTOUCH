@@ -6,6 +6,7 @@
 // the older message suites and is deliberately not weakened here.
 
 const { test } = require('node:test');
+const { WORK_TABS } = require('./helpers/work-tabs.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -172,8 +173,9 @@ test('the per-recipient preview substitutes only what is on screen and never car
 });
 
 test('work tabs: four underline tabs in the header, 예약 발송 is the SCHEDULED view of the same records', () => {
-  assert.match(SOURCE, /\{ id: "history-heading", label: "발송 내역" \},\s*\{ id: "scheduled-heading", label: "예약 발송" \},\s*\{ id: "auto-notify-heading", label: "자동 안내" \},\s*\{ id: "templates-heading", label: templateAttention \? "템플릿 · 확인 필요" : "템플릿" \}/u);
-  assert.match(SOURCE, /<ConsoleWorkTabs ariaLabel="메시지 화면">/u);
+  assert.match(WORK_TABS, /\{ id: "history-heading", label: "발송 내역" \},\s*\{ id: "scheduled-heading", label: "예약 발송" \},\s*\{ id: "auto-notify-heading", label: "자동 안내" \},\s*\{ id: "templates-heading", label: "템플릿", attentionLabel: "템플릿 · 확인 필요" \}/u, 'four tabs in order, in the shared definition');
+  assert.match(SOURCE, /label: templateAttention && tab\.attentionLabel \? tab\.attentionLabel : tab\.label/u, 'the templates tab asks for attention in place');
+  assert.match(SOURCE, /<ConsoleWorkTabs ariaLabel=\{MESSAGE_WORK_TABS\.ariaLabel\}>/u);
   assert.match(SOURCE, /historyView === "scheduled"\s*\? state\.campaigns\.filter\(\(campaign\) => campaign\.status === "SCHEDULED"\)/u);
   // only the shown panel fills itself, so no row id exists twice
   assert.match(SOURCE, /\{view === historyView \? \(<>/u);

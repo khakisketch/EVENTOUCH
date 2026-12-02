@@ -32,6 +32,7 @@ import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
 import { CalendarIcon, MessageIcon, UsersIcon } from "../../../admin-icons";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
 import { ConsoleWorkTabs } from "../../../console-ui/ConsoleViewSwitch";
+import { MESSAGE_WORK_TABS } from "../../../console-ui/console-work-tabs";
 import CountTabs from "../../../console-ui/CountTabs";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
@@ -939,13 +940,11 @@ const TEMPLATE_VARIABLE_NAMES = ["이름", "행사명", "행사일", "티켓링�
 // hidden by CSS (the tabs stay in place) and choosing a tab closes the composer without touching the draft.
 function MessageWorkTabs({ templateAttention, onNavigate, onActivate }: { templateAttention: boolean; onNavigate: (id: string) => void; onActivate: (id: string) => void }) {
   return (
-    <ConsoleWorkTabs ariaLabel="메시지 화면">
-      <ConsoleSectionNav mode="tabs" variant="switch" label="메시지 업무" initialId="history-heading" items={[
-        { id: "history-heading", label: "발송 내역" },
-        { id: "scheduled-heading", label: "예약 발송" },
-        { id: "auto-notify-heading", label: "자동 안내" },
-        { id: "templates-heading", label: templateAttention ? "템플릿 · 확인 필요" : "템플릿" },
-      ]} onNavigate={onNavigate} onActivate={onActivate} />
+    <ConsoleWorkTabs ariaLabel={MESSAGE_WORK_TABS.ariaLabel}>
+      <ConsoleSectionNav mode="tabs" variant="switch" label={MESSAGE_WORK_TABS.navLabel} initialId={MESSAGE_WORK_TABS.tabs[0].id} items={MESSAGE_WORK_TABS.tabs.map((tab) => ({
+        id: tab.id,
+        label: templateAttention && tab.attentionLabel ? tab.attentionLabel : tab.label,
+      }))} onNavigate={onNavigate} onActivate={onActivate} />
     </ConsoleWorkTabs>
   );
 }

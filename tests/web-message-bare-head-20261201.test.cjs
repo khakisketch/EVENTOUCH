@@ -4,6 +4,7 @@
 // 탭과 같은 이름의 소제목은 화면에서 빠지고 도구는 탭 줄에 있다. 원본 소스 단언이며 화면 확인은 별도다.
 
 const { test } = require('node:test');
+const { WORK_TABS } = require('./helpers/work-tabs.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -43,7 +44,8 @@ test('새로고침과 메시지 작성은 머리 오른쪽의 주 행동이고 �
   assert.match(source, /headerActions=\{state\.canManage \? \(\s*<>\s*<ConsoleRefreshButton label="상태 새로고침"/u);
   assert.match(source, /<ProductButton id="message-compose-open"/u);
   assert.match(source, /titleSwitch=\{state\.canManage \? workTabs : undefined\}/u);
-  assert.match(source, /<ConsoleWorkTabs ariaLabel="메시지 화면">/u);
+  assert.match(source, /<ConsoleWorkTabs ariaLabel=\{MESSAGE_WORK_TABS\.ariaLabel\}>/u);
+  assert.match(WORK_TABS, /ariaLabel: "메시지 화면"/u);
   assert.doesNotMatch(css, /\.workbenchBar|\.tabTools|\.toolsHistory|\.toolsTemplates|\.inkTabs/u, 'the local tab bar and per-tab tools are gone');
   // Loading and failure draw the same tabs so they keep one place while the screen loads.
   assert.equal((source.match(/titleSwitch=\{workTabs\}/gu) ?? []).length, 2, 'loading and failed states draw the tabs too');
