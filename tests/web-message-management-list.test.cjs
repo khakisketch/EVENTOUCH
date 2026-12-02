@@ -68,6 +68,7 @@ test('status pills: one representative pill plus attention plus ambiguous-receip
 
 test('legacy scheduled hash absorbs on mount and hash navigation without fighting attention', () => {
   assert.match(WS, /function absorbScheduledHash\(\)/u);
+  assert.ok(WS.indexOf("// Event switch resets") < WS.indexOf("function absorbScheduledHash()"), "legacy hash must apply after event reset");
   assert.match(WS, /window\.addEventListener\("hashchange", absorbScheduledHash\)/u);
   assert.match(WS, /window\.addEventListener\("popstate", absorbScheduledHash\)/u);
   assert.match(WS, /if \(typeof window === "undefined" \|\| attentionParam === "1"\) return;/u);
@@ -79,8 +80,8 @@ test('overwrite reload confirm renders at page level with re-validation', () => 
   assert.match(WS, /작성 중인 발송 내용·선택이 교체됩니다/u);
 });
 
-test('leaving attention resets bucket and channel to the plain list', () => {
-  assert.match(WS, /if \(!pressed\) \{ setHistoryBucket\("all"\); setHistoryChannel\("ALL"\); \}/u);
+test('attention selection resets bucket and channel to the plain list', () => {
+  assert.match(WS, /setAttentionOnly\(pressed\); setDetailCampaignId\(null\); setHistoryBucket\("all"\); setHistoryChannel\("ALL"\);/u);
 });
 
 test('drawer mirrors page-level result notice and action error', () => {

@@ -795,6 +795,22 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
     // Bootstrap is scoped by this event; the session cookie is same-origin.
   }, [eventId]);
 
+  // Event switch resets the handoff/history workspace slice (never a key
+  // remount): a stale handoff banner or expanded history from the previous
+  // event must not leak into this one. Drafts, filters and selection keep
+  // their existing behavior.
+  useEffect(() => {
+    handoffAppliedRef.current = null;
+    setHandoffNotice(null);
+    setReloadSummary(null);
+    setHistoryLimit(10);
+    setHistoryQuery("");
+    setHistoryBucket("all");
+    setHistoryChannel("ALL");
+    setDetailCampaignId(null);
+    pendingHistoryFocusRef.current = null;
+  }, [eventId]);
+
   // `?attention=1` opens 발송 관리 on the 확인 필요 capsule (attention is an
   // overlapping flag, not a second filter). A stale `#scheduled-heading`
   // address from the removed 예약 발송 tab lands on the same list with the
@@ -828,23 +844,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
       window.removeEventListener("hashchange", absorbScheduledHash);
       window.removeEventListener("popstate", absorbScheduledHash);
     };
-  }, [attentionParam]);
-
-  // Event switch resets the handoff/history workspace slice (never a key
-  // remount): a stale handoff banner or expanded history from the previous
-  // event must not leak into this one. Drafts, filters and selection keep
-  // their existing behavior.
-  useEffect(() => {
-    handoffAppliedRef.current = null;
-    setHandoffNotice(null);
-    setReloadSummary(null);
-    setHistoryLimit(10);
-    setHistoryQuery("");
-    setHistoryBucket("all");
-    setHistoryChannel("ALL");
-    setDetailCampaignId(null);
-    pendingHistoryFocusRef.current = null;
-  }, [eventId]);
+  }, [attentionParam, eventId]);
 
   // Keyboard reveal: move focus to the first newly revealed campaign row
   // after 이전 발송 더 보기, including the final reveal where the button
@@ -2602,7 +2602,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
               ]}
               toggle={{ key: "attention", label: "확인 필요", count: bucketCounts.attention, tone: "wait", pressed: attentionOnly,
                 ariaLabel: `확인 필요한 발송만 보기 · ${bucketCounts.attention}건`,
-                onChange: (pressed) => { setAttentionOnly(pressed); setDetailCampaignId(null); if (!pressed) { setHistoryBucket("all"); setHistoryChannel("ALL"); } setHistoryQuery(""); setHistoryLimit(10); setHistoryOpen(true); } }}
+                onChange: (pressed) => { setAttentionOnly(pressed); setDetailCampaignId(null); setHistoryBucket("all"); setHistoryChannel("ALL"); setHistoryQuery(""); setHistoryLimit(10); setHistoryOpen(true); } }}
             />
             <div className={styles.historyFilters}>
               <label><span className="sr-only">발송 제목 검색</span><input id="message-history-search" type="search" placeholder="발송 제목 검색" value={historyQuery} onChange={(event) => { setHistoryQuery(event.target.value); setHistoryLimit(10); }} /></label>
@@ -2762,7 +2762,7 @@ export default function MessagingWorkspace({ eventId }: { eventId: string }) {
                 else void executeRetry(target, kind);
               }}
               onSync={(campaign) => void syncCampaign(campaign)}
-              onReload={(campaign) => requestFailedReload(campaign)}
+              onReload={(campaign) => { setDetailCampaignId(null); requestFailedReload(campaign); }}
               onRefresh={() => void refresh(true)}
               onOpenProviderCheck={(campaign, participantId, name) => {
                 setProviderCheck({ eventId, id: commandId(), name, uncertain: false, payload: { id: campaign.id, participantId, outcome: "ACCEPTED", expectedSubmissionId: campaign.submissionId } });
