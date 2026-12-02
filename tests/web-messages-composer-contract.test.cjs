@@ -161,3 +161,10 @@ test('approved messages design stays locked', () => {
   assert.doesNotMatch(form, /<ProductButton[^>]*variant="primary"[^>]*>\s*(내용 작성으로|발송 검토로)/u, 'no step-advance orange action besides the footer buttons');
   assert.match(SOURCE, /<ProductLink className=\{styles\.inkLink\} variant="ghost"[^>]*>참가자 명단에서 확인/u, '참가자 명단에서 확인 stays an ink ghost link');
 });
+
+// W5 (2026-12-02, V3.3 최종 검수): the 미연동 strip and the first content below it are spaced by the page flow alone (the 24px gap
+// every screen uses); the strip and the history tabs add no margin of their own (it was 16 + 24 + 12 = 52px).
+test('W5: the connection strip and the history tabs add no spacing on top of the page flow', () => {
+  assert.doesNotMatch(CSS.match(/\.connectionBar \{[^}]*\}/u)[0], /margin/u);
+  assert.doesNotMatch(CSS.match(/\.historyTabs \{[^}]*\}/u)[0], /margin/u);
+});
