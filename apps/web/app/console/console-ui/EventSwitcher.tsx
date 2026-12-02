@@ -212,7 +212,7 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
   );
 
   return (
-    <div ref={root} className={styles.root} data-variant={variant}
+    <div ref={root} className={styles.root} data-variant={variant} data-open={open ? "true" : "false"}
       onKeyDown={(event) => { if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); close(); } }}>
       <button ref={trigger} type="button" className={styles.trigger} aria-expanded={open} aria-controls={`${id}-panel`} onClick={toggle}>
         <span className={styles.triggerBody}>{children}</span>

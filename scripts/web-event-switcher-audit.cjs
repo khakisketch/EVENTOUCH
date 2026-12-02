@@ -65,6 +65,26 @@ async function main() {
         await panel.getByRole('link', { name: /지난 시연 워크숍/ }).count() === 1 && await panel.getByText(/^승인 대기 \d+$/).count() === 1);
       check(`${label}: open panel does not overflow`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       await page.screenshot({ path: path.join(out, `switch-open-${label}.png`) });
+      if (label === 'mobile') {
+        // W13 (2026-12-02): with the list open the drawer folds the search, the page tiles and the new-tab links away.
+        const folded = () => page.evaluate(() => {
+          const gone = (selector) => { const el = document.querySelector(selector); return !el || el.getClientRects().length === 0; };
+          const nav = document.querySelector('#console-global-menu').getBoundingClientRect();
+          return { search: gone('.console-menu-event search'), tiles: gone('.console-menu-hubs'), foot: gone('.console-rail-foot'), bottom: nav.bottom <= innerHeight, card: document.querySelector('.console-menu-event button[aria-controls]').getBoundingClientRect().height >= 76 };
+        });
+        const open = await folded();
+        check('mobile: the open list folds away the menu search, the page tiles and the new-tab links', open.search && open.tiles && open.foot);
+        check('mobile: the open drawer ends inside the screen and the current-event card is at least 76px tall', open.bottom && open.card);
+        await page.keyboard.press('Escape');
+        const closed = await folded();
+        check('mobile: Escape brings the tiles back and focus returns to the card', !closed.search && !closed.tiles && !closed.foot &&
+          await trigger(page).evaluate((e) => e === document.activeElement) && await panel.count() === 0);
+        await trigger(page).click();
+        await trigger(page).click();
+        check('mobile: pressing the card again also closes the list and shows the tiles', await panel.count() === 0 && !(await folded()).tiles);
+        await trigger(page).click();
+        await otherLink.waitFor();
+      }
       if (label === 'desktop') {
         await page.keyboard.press('Escape');
         check('desktop: Escape closes the panel and returns focus to the trigger', await panel.count() === 0 &&

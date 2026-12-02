@@ -2329,6 +2329,28 @@ a.pill:hover {
     display: none;
   }
 
+  /* Phone drawer with the event list open (W13, 2026-12-02): the operator is moving to another event, so the
+     list gets the drawer. Hidden meanwhile: the menu search, the page tiles, the 더 보기 cue and the
+     new-tab links; kept: the 행사 row on top, the card (it closes the list) and the list's own 전체 행사 목록. */
+  .console-global-menu:has([data-open="true"]) .console-rail-foot,
+  .console-global-menu:has([data-open="true"]) .console-menu-more,
+  .console-menu-event:has(> [data-open="true"]) > .console-menu-body {
+    display: none;
+  }
+
+  .console-menu-scroll:has([data-open="true"]) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .console-menu-event:has(> [data-open="true"]) {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
   .console-menu-more {
     position: sticky;
     bottom: 0;
@@ -2388,6 +2410,13 @@ a.pill:hover {
     font-size: var(--small);
     font-weight: 800;
     letter-spacing: 0.04em;
+  }
+
+  /* The menu search and the page tiles: one block, so the open event list can fold it away. */
+  .console-menu-body {
+    display: grid;
+    min-width: 0;
+    gap: var(--s1);
   }
 
   .console-menu-hubs {

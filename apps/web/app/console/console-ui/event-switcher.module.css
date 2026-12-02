@@ -162,6 +162,38 @@
   max-height: none;
 }
 
+/* Phone drawer, list open (W13, 2026-12-02): the shell hides the menu search, the page tiles and the
+   new-tab links (globals.css, :has on data-open), so the card stays on top and the list takes the rest
+   of the drawer and scrolls inside itself. */
+.root[data-variant="drawer"][data-open="true"] {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.root[data-variant="drawer"][data-open="true"] .trigger {
+  flex: none;
+}
+
+.root[data-variant="drawer"][data-open="true"] .panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.root[data-variant="drawer"][data-open="true"] .panel > * {
+  flex: none;
+}
+
+.root[data-variant="drawer"][data-open="true"] .panel > .groups {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .group {
   display: grid;
   gap: 2px;

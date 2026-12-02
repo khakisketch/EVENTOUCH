@@ -1135,29 +1135,31 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         <EventSwitcher eventId={eventId} pageId={currentPageId ?? "overview"} variant="drawer" pending={switcherPending}>
           {renderEventCard()}
         </EventSwitcher>
-        <EventMenuSearch query={eventMenuQuery} onChange={setEventMenuQuery} resultCount={menuResultCount} resultsId="mobile-event-menu-results" />
-        <div id="mobile-event-menu-results" className="console-menu-hubs">
-          <div className="console-menu-hub-group">
-            <div className="console-menu-subnav">
-              {renderShortcuts(matchingItems.shortcuts, "console-menu-subitem console-menu-shortcut")}
-              {matchingItems.pages.map((pageId) => {
-                const pageLink = pageHref(pageId);
-                if (!pageLink) return null;
-                const active = railPageId === pageId;
-                const RailIcon = RAIL_ICONS[pageId];
-                return (
-                  <Link
-                    key={pageId}
-                    className="console-menu-subitem"
-                    href={pageLink}
-                    aria-current={active ? "page" : undefined}
-                  >
-                    {RailIcon ? <RailIcon /> : null}
-                    <span>{railLabel(pageId)}</span>
-                    {renderPageBadges(pageId)}
-                  </Link>
-                );
-              })}
+        <div className="console-menu-body">
+          <EventMenuSearch query={eventMenuQuery} onChange={setEventMenuQuery} resultCount={menuResultCount} resultsId="mobile-event-menu-results" />
+          <div id="mobile-event-menu-results" className="console-menu-hubs">
+            <div className="console-menu-hub-group">
+              <div className="console-menu-subnav">
+                {renderShortcuts(matchingItems.shortcuts, "console-menu-subitem console-menu-shortcut")}
+                {matchingItems.pages.map((pageId) => {
+                  const pageLink = pageHref(pageId);
+                  if (!pageLink) return null;
+                  const active = railPageId === pageId;
+                  const RailIcon = RAIL_ICONS[pageId];
+                  return (
+                    <Link
+                      key={pageId}
+                      className="console-menu-subitem"
+                      href={pageLink}
+                      aria-current={active ? "page" : undefined}
+                    >
+                      {RailIcon ? <RailIcon /> : null}
+                      <span>{railLabel(pageId)}</span>
+                      {renderPageBadges(pageId)}
+                    </Link>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>

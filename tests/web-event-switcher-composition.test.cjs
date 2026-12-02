@@ -65,6 +65,23 @@ test("each event is a card and one with approvals waiting says how many, except 
   assert.match(switcherCss, /\.panel\[data-variant="drawer"\] \.groups \{\s*max-height: none;/, 'closed-menu default: the list itself is not capped; the open state below gives it the drawer height');
 });
 
+// W13 (2026-12-02, owner): moving to another event is the whole task once the list is open on a phone, so the
+// drawer folds everything under the card away and the list scrolls inside the remaining height.
+test("the phone drawer folds its menu away while the event list is open and the list scrolls inside the drawer", () => {
+  const css = fs.readFileSync(path.join(DIR, "..", "globals.css"), "utf8");
+  assert.match(switcher, /data-variant=\{variant\} data-open=\{open \? "true" : "false"\}/, "the open state is on the root, so CSS :has() needs no lifted state");
+  assert.match(css, /\.console-global-menu:has\(\[data-open="true"\]\) \.console-rail-foot,\s*\.console-global-menu:has\(\[data-open="true"\]\) \.console-menu-more,\s*\.console-menu-event:has\(> \[data-open="true"\]\) > \.console-menu-body \{\s*display: none;/);
+  assert.match(css, /\.console-menu-scroll:has\(\[data-open="true"\]\) \{\s*display: flex;\s*flex-direction: column;\s*overflow: hidden;/);
+  assert.match(shell, /<div className="console-menu-body">\s*<EventMenuSearch[^>]*resultsId="mobile-event-menu-results" \/>\s*<div id="mobile-event-menu-results" className="console-menu-hubs">/, "search and tiles are one block");
+  assert.match(switcherCss, /\.root\[data-variant="drawer"\]\[data-open="true"\] \.panel > \.groups \{\s*flex: 1 1 auto;\s*min-height: 0;\s*overflow-y: auto;/);
+  // The card (it closes the list), Escape and choosing an event keep their focus-returning close.
+  assert.match(switcher, /onClick=\{toggle\}/);
+  assert.match(switcher, /event\.key === "Escape" && open/);
+  assert.match(switcher, /onClick=\{close\}/);
+  // The rail popover is untouched: portal, fixed position, 480px cap.
+  assert.match(switcher, /createPortal\(panel, document\.body\)/);
+});
+
 // W13: the current-event card is roomier in the rail and the drawer (colours, fonts and tokens unchanged).
 test("the current-event card is three lines with a 16px name of up to two lines, s4 padding, 76px minimum and a clearer chevron", () => {
   const css = fs.readFileSync(path.join(DIR, "..", "globals.css"), "utf8");
