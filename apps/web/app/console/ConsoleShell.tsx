@@ -1107,18 +1107,18 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
       <span className="console-event-card">
         <span className="console-event-text">
           <strong className="console-event-name" title={shellData?.currentEventName ?? undefined}>{shellData?.currentEventName}</strong>
-          <span className="console-event-facts">
+          <span className="console-event-facts" title={eventMeta?.venue ? `장소: ${eventMeta.venue}` : undefined}>
             <span className="console-event-stage" data-tone={stageTone(stage)}>
               <span className={`nav-stage-dot nav-stage-${stageTone(stage)}`} aria-hidden="true" />
               <span className="console-event-stage-label">{stageLabel(stage)}</span>
             </span>
             <span className="nav-event-meta">
-              {[formatShortDate(eventMeta?.date ?? ""), eventMeta?.venue].filter(Boolean).join(" · ")}
+              {formatShortDate(eventMeta?.date ?? "")}
             </span>
           </span>
         </span>
         {otherEventsPending > 0 ? (
-          <span className="console-event-count" role="img" aria-label={`다른 행사 승인 대기 ${otherEventsPending}건`}>
+          <span className="console-event-count" role="img" aria-label={`다른 행사 승인 대기 ${otherEventsPending}건`} title={`다른 행사 승인 대기 ${otherEventsPending}건`}>
             {otherEventsPending}
           </span>
         ) : null}

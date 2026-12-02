@@ -59,7 +59,7 @@ test('event navigation badges count only operator follow-up and link pending app
   assert.match(subnav, /nav-badge" role="img" aria-label="발송 기록에 확인할 항목이 있습니다"/);
   assert.match(shell, /const switcherPending = showOperatorNavBadges \? shellData\?\.pendingByEvent : undefined;/, 'the same display gate as the menu badges');
   assert.match(shell, /const otherEventsPending = Object\.entries\(switcherPending \?\? \{\}\)\s*\.reduce\(\(sum, \[id, count\]\) => \(id === eventId \? sum : sum \+ count\), 0\);/, 'the current event is not counted on its own card');
-  assert.match(shell, /\{otherEventsPending > 0 \? \(\s*<span className="console-event-count" role="img" aria-label=\{`다른 행사 승인 대기 \$\{otherEventsPending\}건`\}>/);
+  assert.match(shell, /\{otherEventsPending > 0 \? \(\s*<span className="console-event-count" role="img" aria-label=\{`다른 행사 승인 대기 \$\{otherEventsPending\}건`\} title=\{`다른 행사 승인 대기 \$\{otherEventsPending\}건`\}>/);
   assert.doesNotMatch(shell, /triage/);
 });
 
@@ -146,15 +146,15 @@ test('recent activity refresh stays icon-only, accessible and reduced-motion awa
   assert.match(overview, /<ListRow[\s\S]*?<ConsoleAvatar[\s\S]*?<StatusPill/u);
 });
 
-// W3 (2026-12-02, V3.3 최종 검수): the other-events count on the rail's event card is plain brand text like the menu badge,
-// not a filled circle; the collapsed rail still turns it into a dot (web-console-rail-collapse.test.cjs).
-test('W3: the other-events approval count is brand-coloured text, not a filled pill', () => {
+// W13 (2026-12-02, owner chose card option B; replaces W3's brand-coloured number): the other-events count on the rail's event
+// card is a small brand dot at the card's top right. The number is not drawn (it is in the event list); the accessible
+// name and title keep "다른 행사 승인 대기 N건".
+test('W13: the other-events approval count is a small brand dot at the card corner, never a number on the card face', () => {
   const css = read('apps/web/app/globals.css');
   const rule = between(css, '.console-event-count {', '}');
-  assert.match(rule, /color: var\(--brand\)/);
-  assert.doesNotMatch(rule, /background|border-radius/, 'no fill and no pill shape');
-  const badge = between(css, '.nav-badge {', '}');
-  for (const property of ['font-size', 'font-weight', 'line-height']) {
-    assert.equal(rule.match(new RegExp(`${property}: ([^;]+);`))?.[1], badge.match(new RegExp(`${property}: ([^;]+);`))?.[1], `${property} matches the menu badge`);
-  }
+  assert.match(rule, /position: absolute;/);
+  assert.match(rule, /width: 9px;\s*height: 9px;\s*border-radius: 50%;\s*background: var\(--brand\);/);
+  assert.match(rule, /font-size: 0;/, 'the digit is not drawn');
+  const trigger = read('apps/web/app/console/console-ui/event-switcher.module.css');
+  assert.match(trigger, /\.root\[data-variant="rail"\] \.trigger,\s*\.root\[data-variant="drawer"\] \.trigger \{\s*position: relative;/, 'the dot is anchored to the card button');
 });

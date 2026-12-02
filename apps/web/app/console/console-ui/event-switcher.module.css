@@ -44,6 +44,7 @@
    rail and in the phone drawer. Roomier 2026-12-02 (W13): s4 padding, at least 76px tall. */
 .root[data-variant="rail"] .trigger,
 .root[data-variant="drawer"] .trigger {
+  position: relative;
   min-height: 76px;
   padding: var(--s3) var(--s4);
   border: 1px solid var(--side-line);
@@ -133,7 +134,7 @@
 
 .panel[data-variant="drawer"] {
   position: static;
-  margin-top: var(--s1);
+  margin-top: var(--s2);
   padding: var(--s1) 0 0;
   border-radius: 0;
 }
