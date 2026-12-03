@@ -116,7 +116,10 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   async function prepareDesk() {
     if (!desk) return sendDeskCommand(eventId, "desk.save", "", { name: "입장", action: "IN", mode: "desk", open: true, nametag: true });
     if (desk.open) return { ok: true as const };
-    return sendDeskCommand(eventId, "desk.set-open", "", { id: desk.id, open: true, expectedOpen: false });
+    return sendDeskCommand(eventId, "desk.set-open", "", {
+      id: desk.id, open: true, expectedOpen: false,
+      expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open },
+    });
   }
   const start = () => run(async () => {
     const ready = await prepareDesk();

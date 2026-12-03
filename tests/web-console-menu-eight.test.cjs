@@ -111,7 +111,7 @@ test('the switches above the multi-screen items are plain links with aria-curren
   assert.doesNotMatch(swCss, /border-radius: var\(--r-pill\)/u, 'no capsule track or segment');
   assert.match(sw, /\{ pageId: "content", label: "안내 내용" \}, \{ pageId: "attendeePage", label: "화면 디자인" \}/u);
   assert.match(sw, /\.\.\.\(tabs \? \[\] : \[\{ pageId: "reports" as const, label: "행사 마감", href: eventCloseHref\(eventId\) \}, \{ pageId: "reports" as const, label: "보고서" \}\]\),\s*\{ pageId: "photos", label: "현장 사진", show: canManageEvidencePhotos !== false \},\s*\{ pageId: "analysis", label: "기간 분석" \}/u);
-  assert.match(sw, /\{ pageId: "operations", label: "입퇴장·데스크" \},\s*\{ pageId: "rewards", label: "경품", show: eventFeatures === null \|\| eventFeatures\.includes\("reward"\) \}/u, "a segment that depends on a feature or permission is drawn while that is unknown, so tabs keep their final place while loading");
+  assert.match(sw, /\{ pageId: "operations", label: "입퇴장·데스크" \},\s*\{ pageId: "rewards", label: "경품 지급", show: eventFeatures === null \|\| eventFeatures\.includes\("reward"\) \}/u, "a segment that depends on a feature or permission is drawn while that is unknown, so tabs keep their final place while loading");
   assert.match(sw, /if \(shown\.length \+ \(tabs \? 2 : 0\) < 2\) return null;/u, 'one segment draws no switch');
   // 결과 보고서 is one row: 행사 마감 | 보고서 are the report screen's own tabs drawn as the first two segments, so the
   // underlined tab row is gone and 보고서 appears once. Loading and failed states keep the plain 보고서 link.

@@ -183,7 +183,7 @@ test('H10: the live (보류) screen hides its /staff link, and the row chevron k
 test('H11: the 현장 관리 switch keeps 44px segments and DESIGN.md says its header row is taller', () => {
   assert.match(read(`${APP}/console/console-ui/ConsoleViewSwitch.tsx`), /ariaLabel="현장 관리 화면" roomy/u);
   assert.match(read(`${APP}/console/console-ui/console-view-switch.module.css`), /\.switch:not\(\[data-roomy="true"\]\) \.segment \{ min-height: 36px;/u);
-  assert.match(read('DESIGN.md'), /현장 관리 switch \(입퇴장·데스크 \| 경품\) is the one exception to the 36px segment/u);
+  assert.match(read('DESIGN.md'), /현장 관리 switch \(입퇴장·데스크 \| 경품 지급\) is the one exception to the 36px segment/u);
 });
 
 test('H0/H8: a STAFF-mode booth opens the receiving screen without a running desk, starting on 부스 인증', () => {
@@ -209,4 +209,9 @@ test('H9: 「해제」 follows the 현장 운영 permission (staff.unassign), no
 test('H8: the console booth idle line is readable on the light console stage', () => {
   const css = read(`${APP}/staff/staff-event-work.module.css`);
   assert.match(css, /\.consoleDesk \.idleText \{ color: var\(--ink\); \}/u);
+});
+
+test('console entry reopens only the reviewed desk snapshot', () => {
+  const entry = read(`${APP}/console/events/[id]/operations/EntryHome.tsx`);
+  assert.match(entry, /sendDeskCommand\(eventId, "desk\.set-open", "", \{[\s\S]*?expectedOpen: false,\s*expectedDesk: \{ name: desk\.name, action: desk\.action, mode: desk\.mode, open: desk\.open \}/u);
 });

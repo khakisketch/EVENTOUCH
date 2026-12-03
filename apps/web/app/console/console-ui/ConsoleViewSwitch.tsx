@@ -10,7 +10,7 @@
  *   행사 페이지   안내 내용 | 화면 디자인 | 신청 양식  (/content, /page, /form)
  *   참가자        명단 | 참가 접수                (/participants, /participants/registration)
  *   결과 보고서   행사 마감 | 보고서 | 현장 사진 | 기간 분석  (/reports 안의 두 칸 + /photos, /analysis)
- *   현장 관리     입퇴장·데스크 | 경품              (/operations, /rewards)
+ *   현장 관리     입퇴장·데스크 | 경품 지급         (/operations, /rewards)
  * 결과 보고서의 앞 두 칸(행사 마감·보고서)은 보고서 화면 안의 탭이라 `tabs`로 받는 한 줄이다
  * (ConsoleSectionNav variant="switch", 방향키·aria-selected·주소 조각은 그쪽이 맡는다). 보고서 화면이 아직
  * 불러오는 중이거나 실패했을 때는 `tabs` 없이 보고서 칸이 링크로 남는다.
@@ -123,7 +123,7 @@ export function OnsiteViewSwitch({ eventId, current, inert }: { eventId: string;
     <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="현장 관리 화면" roomy inert={inert}
       items={[
         { pageId: "operations", label: "입퇴장·데스크" },
-        { pageId: "rewards", label: "경품", show: eventFeatures === null || eventFeatures.includes("reward") },
+        { pageId: "rewards", label: "경품 지급", show: eventFeatures === null || eventFeatures.includes("reward") },
       ]} />
   );
 }
