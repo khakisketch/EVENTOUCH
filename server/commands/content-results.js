@@ -542,6 +542,28 @@ function cancelMessage(ctx, input) {
     deliveryIds.size === deliveries.length && deliveries.every(delivery => delivery &&
       snapshotIds.has(delivery.participantId) && delivery.status === 'WAITING' &&
       !delivery.solapiMessageId && !delivery.providerMessageId && !delivery.sentType && !delivery.resultMatchUnconfirmed);
+  // The reservation marker is strictly narrower than the SMS safe-reload
+  // predicate above: every positive evidence field the server actually
+  // writes (message- and delivery-level, both transports) additionally
+  // disqualifies. A contradictory stored record is ineligible for the
+  // composer shortcut even when the core submission flags were lost. The
+  // smsTextReloadSafe contract below is unchanged.
+  const noContradictoryProviderEvidence =
+    !message.genericTransport && !message.genericStopRequested && !message.dispatchBlockedReason && !message.providerKind &&
+    (message.deliveredCount == null || message.deliveredCount === 0) &&
+    (message.failedCount == null || message.failedCount === 0) && !message.resolvedAt &&
+    deliveries.every(delivery => delivery &&
+      !delivery.providerId && !delivery.genericProviderResult && !delivery.manualProviderReview &&
+      delivery.error === undefined && !delivery.replacedFallback && delivery.receivedAt == null && delivery.statusCode == null);
+  // A reservation cancelled before any provider handoff can be reloaded
+  // into the composer as-is. The flag is affirmative only: cancellations
+  // that do not satisfy the reservation predicate carry false, and stored
+  // history is never reinterpreted.
+  if (definitelyUnsent && noContradictoryProviderEvidence) {
+    message.reservationReloadSafe = true;
+  } else {
+    message.reservationReloadSafe = false;
+  }
   if (definitelyUnsent) {
     const textIssue = smsCharacterGuard(message, ctx.workspace, { event: ctx.event, providerKind: ctx.messaging?.provider });
     if (textIssue) {
