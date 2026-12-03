@@ -389,7 +389,7 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   for (const file of ['settings/fields/FieldsWorkspace.tsx', 'participants/import/ImportWizard.tsx', 'draws/DrawsWorkspace.tsx']) {
     assert.doesNotMatch(readWeb(wsDir + file), /참가 접수로|참여 프로그램 관리 →/u, `${file} has no header-right back button`);
   }
-  assert.match(readUi('ConsolePageHeader.tsx'), /<span aria-hidden="true">‹<\/span>/u, 'the "‹" mark is decoration, not part of the link name');
+  assert.match(readUi('ConsolePageHeader.tsx'), /className=\{styles.mobileBack\}[^>]*aria-label=/u, 'the mobile back control has an accessible name');
   // C7: 기간 분석 draws no check-time text; the refresh button's tooltip says it.
   const analysis = readWeb(wsDir + 'analysis/PeriodAnalysisWorkspace.tsx');
   assert.doesNotMatch(analysis, /조회 <\/span>|updatedLabel|console-header-inline/u);

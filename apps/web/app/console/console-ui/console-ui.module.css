@@ -86,16 +86,13 @@
   background: var(--surface-muted);
 }
 
-/* Reopened 2026-12-01 (공통 부분 일관성): the back link is a plain ghost text link (no box). Phones keep it above the title
-   (44px target); wide screens put it left of the title on the same line (see the min-width: 769px block). */
+/* W21: the parent link is a plain text link within the desktop breadcrumb. */
 .backLink {
-  grid-area: back;
   display: inline-flex;
   min-height: 44px;
   align-items: center;
   gap: var(--s1);
   justify-self: start;
-  margin-bottom: var(--s1);
   color: var(--brand-text);
   font-size: var(--small);
   font-weight: 600;
@@ -1225,13 +1222,35 @@
   }
 }
 
-/* Entered screens: the back link shares the title's line ("‹ 참가자  명단 가져오기"). */
-@media (min-width: 769px) {
-  .pageHeader:has(.backLink) {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "back title actions" "desc desc desc" "switch switch switch" "badges badges badges";
-    grid-template-rows: var(--control-min-size) auto auto auto;
-    column-gap: var(--s3);
+/* W21: one breadcrumb row on wide screens; one title-adjacent back control on phones. */
+.pageBreadcrumb {
+  grid-area: back;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  min-height: var(--control-min-size);
+  color: var(--muted);
+  font-size: var(--small);
+}
+.breadcrumbEvent { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pageBreadcrumb > :not(.breadcrumbEvent) { flex-shrink: 0; }
+.pageBreadcrumb .backLink { margin: 0; }
+.mobileBack { display: none; }
+@media (max-width: 768px) {
+  .pageBreadcrumb { display: none; }
+  .pageHeader:has(.mobileBack) .pageTitleGroup { flex-wrap: nowrap; gap: var(--s1); }
+  .mobileBack {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-min-size);
+    height: var(--control-min-size);
+    color: var(--ink);
+    border-radius: var(--r-ctl);
+    text-decoration: none;
   }
-  .pageHeader:has(.backLink) .backLink { margin-bottom: 0; }
+  .mobileBack:hover { background: var(--surface-muted); }
+  .mobileBack:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }

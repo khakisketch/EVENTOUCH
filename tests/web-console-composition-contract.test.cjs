@@ -103,7 +103,7 @@ test('console layout primitives expose stable, hook-free composition', () => {
   };
   // Actions belong beside the title; the phone event name leads, then title row, description and the tabs (V3.3 2026-12-02).
   assert.deepEqual(renderedChildren(region('pageIdentity')).map((node) => classExpression(node, tree)), [
-    'styles.backLink', 'styles.pageSubline', 'styles.pageTitleRow', 'styles.pageDescription', 'styles.pageSwitch', 'styles.pageBadges',
+    'styles.pageBreadcrumb', 'styles.pageSubline', 'styles.pageTitleRow', 'styles.pageDescription', 'styles.pageSwitch', 'styles.pageBadges',
   ]);
   const titleRow = renderedChildren(region('pageTitleRow'));
   // 2026-12-01: an optional titleAddon (the 참가자 화면 publish chip) rides in a group with the heading,

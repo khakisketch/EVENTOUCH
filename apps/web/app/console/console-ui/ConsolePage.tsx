@@ -55,9 +55,9 @@ export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = ["content", "att
  * Domain bodies differ inside; the chrome around them does not.
  *
  * Reopened 2026-12-02 (owner: V3.3 반영): every screen draws its title (h1), one muted description line per
- * menu parent, the right-side actions and the underline tabs. Event pages render no breadcrumb row: on wide
- * screens the rail already names the event. Phones collapse the rail, so the header keeps the plain event
- * name above the title there (no date line anywhere).
+ * menu parent, the right-side actions and the underline tabs. Ordinary menu pages omit breadcrumbs.
+ * W21: entered subtasks show a desktop breadcrumb or a phone back control beside the title.
+ * Phones keep the plain event name above the title (no date line anywhere).
  *
  * Hook-free: title and href resolution are pure registry lookups.
  */

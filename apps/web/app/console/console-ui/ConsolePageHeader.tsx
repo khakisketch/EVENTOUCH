@@ -2,6 +2,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import type { ReactNode } from "react";
 import Link from "../../ui/ProductLink";
 import styles from "./console-ui.module.css";
+import { BackIcon } from "./ConsoleIcons";
 
 export type ConsoleEventMeta = {
   clientName?: string;
@@ -13,7 +14,7 @@ export type ConsoleEventMeta = {
 
 export type ConsolePageBack = {
   href: string;
-  /** The link name only; the "‹" mark is drawn here and hidden from assistive tech. */
+  /** The parent menu name; mobile uses it as the back link accessible name. */
   label: string;
   /** Drawn in place but not reachable by pointer, keyboard or assistive tech (the first-entry skeleton). */
   inert?: boolean;
@@ -86,10 +87,11 @@ export default function ConsolePageHeader({
     <header className={classNames} data-entered={entered || back ? "true" : undefined} data-actions={actionsBelow || entered || back ? "below" : undefined} data-event-line={eventLine === false ? "off" : undefined}>
       <div className={styles.pageIdentity}>
         {back ? (
-          <Link className={styles.backLink} href={back.href} inert={back.inert} aria-hidden={back.inert ? "true" : undefined} tabIndex={back.inert ? -1 : undefined}>
-            <span aria-hidden="true">‹</span>
-            {back.label}
-          </Link>
+          <nav className={styles.pageBreadcrumb} aria-label="현재 위치">
+            {eventName ? <><span className={styles.breadcrumbEvent}>{eventName}</span><span aria-hidden="true">/</span></> : null}
+            <Link className={styles.backLink} href={back.href} inert={back.inert} aria-hidden={back.inert ? "true" : undefined} tabIndex={back.inert ? -1 : undefined}>{back.label}</Link>
+            <span aria-hidden="true">/</span><span aria-current="page">{title}</span>
+          </nav>
         ) : null}
         {eventName || reserveEventLine ? (
           <div className={styles.pageSubline}>
@@ -97,8 +99,9 @@ export default function ConsolePageHeader({
           </div>
         ) : null}
         <div className={styles.pageTitleRow}>
-          {titleAddon ? (
+          {back || titleAddon ? (
             <div className={styles.pageTitleGroup}>
+              {back ? <Link className={styles.mobileBack} href={back.href} aria-label={`${back.label} 화면으로 돌아가기`} inert={back.inert} aria-hidden={back.inert ? "true" : undefined} tabIndex={back.inert ? -1 : undefined}><BackIcon /></Link> : null}
               <Heading level={1}>{title}</Heading>
               {titleAddon}
             </div>

@@ -147,7 +147,9 @@ test('schedule: no current band, no 진행 중 mark and no current row on a day 
   const programs = [prog('a', '개회', '2026-12-05', '10:00', '11:00', '대강당'), prog('b', '폐회', '2026-12-05', '16:00', '17:00')];
   const html = renderSchedule(programs, at('2026-12-02', '10:30'), '2026-12-05');
   assert.doesNotMatch(html, /class="band"|진행 중|data-status="current"/);
-  assert.match(html, /<p class="caption">12\.5 [^<]*D-3<\/p>/, 'the day head keeps the D-day that left the page header');
+  assert.doesNotMatch(html, /class="caption"|D-3/, 'the selected date chip replaces the duplicate day caption');
+  assert.match(html, /<strong>12\.05<\/strong>/);
+  assert.match(html, /aria-label="12\.5 일정 2개"/);
   assert.match(html, /data-next=""/);
 });
 

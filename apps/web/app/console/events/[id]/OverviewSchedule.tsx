@@ -70,7 +70,7 @@ export default function OverviewSchedule({ programs, eventDate, eventStart, even
   const collapsed = (ahead.length ? ahead : rows.slice(-COLLAPSED_ROWS)).slice(0, COLLAPSED_ROWS);
   const shown = showAll ? rows : collapsed;
   const running = isToday && summary?.kind === "running" ? summary : null;
-  const caption = day && !isToday ? dayLabel(day, today) : null;
+  const selectedDayLabel = day && !isToday ? dayLabel(day, today).name : "오늘";
   const folded = rows.length > collapsed.length;
 
   useEffect(() => {
@@ -140,8 +140,7 @@ export default function OverviewSchedule({ programs, eventDate, eventStart, even
             <div className={styles.liveSlot} aria-live="polite">
               {running ? <p className={styles.band}><i aria-hidden="true" />현재 {CLOCK.format(now)} · {running.titles.length > 1 ? `${running.titles.length}개 일정 진행 중` : "일정 진행 중"}</p> : null}
             </div>
-            {caption ? <p className={styles.caption}>{caption.name} {caption.sub}</p> : null}
-            <ol id={rowsId} tabIndex={-1} className={styles.rows} aria-label={`${caption ? caption.name : "오늘"} 일정 ${rows.length}개`}>
+            <ol id={rowsId} tabIndex={-1} className={styles.rows} aria-label={`${selectedDayLabel} 일정 ${rows.length}개`}>
               {shown.map((program) => {
                 const status = statusOf(program);
                 const timed = minutes(program.start) !== null;
