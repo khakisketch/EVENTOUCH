@@ -1085,6 +1085,33 @@ test('new reservations default to manual and only an explicit real reservation c
   assert.deepEqual(messages.map(m => m.scheduleMode).sort(), ['AUTO', 'MANUAL']);
 });
 
+test('confirmed simulated reservation cancellation preserves reload evidence in the stored record and receipt', async () => {
+  const person = participant('pending', '예약 검증 수신자');
+  const event = await createFixture({ stage: 'LIVE', participants: [person] });
+  const created = await operator(event, 'message.create', {
+    ids: [person.id], title: '모의 예약 검증', channel: 'SMS', body: '검증용 안내',
+    simulate: true, scheduled: new Date(Date.now() + 3600000).toISOString(),
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.json.message.status, 'SCHEDULED');
+  assert.equal(created.json.message.reservationReloadSafe, undefined);
+  const payload = { id: created.json.message.id };
+  const id = commandId();
+  const cancelled = await operator(event, 'message.cancel', payload, { id });
+  assert.equal(cancelled.status, 200);
+  assert.equal(cancelled.json.message.id, payload.id);
+  assert.equal(cancelled.json.message.status, 'CANCELLED');
+  assert.equal(cancelled.json.message.reservationReloadSafe, true);
+  const stored = (await readWorkspace(event.id)).messages;
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].reservationReloadSafe, true);
+  assert.deepEqual((await operator(event, 'message.cancel', payload, { id })).json, cancelled.json);
+  const bootstrap = await requestJson(harness.baseUrl, `/api/events/${event.id}/bootstrap?messageRecipientReview=1`, { cookie: cookies.manager });
+  assert.equal(bootstrap.status, 200);
+  const projected = bootstrap.json.state.workspaces[event.id].messages.find(message => message.id === payload.id);
+  assert.equal(projected.reservationReloadSafe, true);
+});
+
 test('draw-results-include-only-eligible-attendees-and-never-repeat-a-winner', async () => {
   const eligible = participant('pending', '입장한 참가자', { everIn: true });
   const notEntered = participant('pending', '미입장 참가자');
