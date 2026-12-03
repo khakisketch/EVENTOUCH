@@ -4,8 +4,10 @@
 // 실행·재시도·결과 확인·취소·다시 작성을 한 곳에 둔다. 표 행에는
 // 바로 실행 버튼을 두지 않는다(Q4). 쓰기·영수증 상태는 페이지 수준에
 // 두고, 드로어는 표시와 콜백만 받는다(닫아도 영수증이 유지된다, K19).
+// W20: 되돌릴 수 없는 동작의 확인은 실제 모달 하나다. 드로어를 내리고
+// 모달을 올린 뒤 닫으면 드로어로 복귀한다(중첩 포커스 트랩 없음).
 
-import { Fragment, useState } from "react";
+import type { ReactNode } from "react";
 import ProductButton from "../../../../../ui/ProductButton";
 import ProductLink from "../../../../../ui/ProductLink";
 import ConsoleConfirm from "../../../../console-ui/ConsoleConfirm";
@@ -33,7 +35,7 @@ import {
   scheduleModeNotice,
   statusTone,
 } from "../shared/message-model";
-import { cancelSummary, confirmLines, retrySummary } from "../shared/message-summary";
+import { confirmLines } from "../shared/message-summary";
 import styles from "../MessagingWorkspace.module.css";
 
 type CampaignDetailDrawerProps = {
@@ -56,10 +58,17 @@ type CampaignDetailDrawerProps = {
   providerCheckError: string | null;
   notice: { message: string; kind: "success" | "warning" } | null;
   actionError: string | null;
+  // Irreversible-action confirm is an actual modal (W20): it replaces the
+  // confirm inside the drawer instead of stacking a second dialog on top,
+  // so Esc closes one surface and Tab never double-traps.
+  confirm: { kind: "retry" | "execute" | "cancel"; title: string; summary: ReactNode; confirmLabel: string; cancelLabel?: string; busy: boolean } | null;
   onClose: () => void;
-  onConfirmHistory: (id: string, kind: "retry" | "execute" | "cancel") => void;
+  onStageHistory: (kind: "retry" | "execute" | "cancel") => void;
+  onConfirmHistory: () => void;
+  onCancelConfirm: () => void;
   onSync: (campaign: Campaign) => void;
-  onReload: (campaign: Campaign) => void;
+  onCopy: (campaign: Campaign) => void;
+  onEditReservation: (campaign: Campaign) => void;
   onRefresh: () => void;
   onOpenProviderCheck: (campaign: Campaign, participantId: string, name: string) => void;
   onChooseProviderCheck: (choice: "ACCEPTED" | "NOT_ACCEPTED" | "") => void;
@@ -90,10 +99,14 @@ export default function CampaignDetailDrawer({
   providerCheckError,
   notice,
   actionError,
+  confirm,
   onClose,
+  onStageHistory,
   onConfirmHistory,
+  onCancelConfirm,
   onSync,
-  onReload,
+  onCopy,
+  onEditReservation,
   onRefresh,
   onOpenProviderCheck,
   onChooseProviderCheck,
@@ -101,10 +114,24 @@ export default function CampaignDetailDrawer({
   onDeferProviderCheck,
   onRetryProviderCheck,
 }: CampaignDetailDrawerProps) {
-  // Separate confirmation: the drawer's action buttons only stage a
-  // historyPending-like intent here; the command semantics (executeRetry /
-  // executeCancel bodies) stay in the workspace untouched.
-  const [pending, setPending] = useState<{ kind: "retry" | "execute" | "cancel" } | null>(null);
+  const staged = campaign && confirm ? { campaign, confirm } : null;
+  if (staged) {
+    // W20 irreversible-action modal: the drawer steps down while the confirm
+    // is up, so only one dialog traps focus. Closing the modal returns the
+    // operator to the drawer row.
+    return (
+      <ConsoleDialog title={staged.confirm.title} onClose={onCancelConfirm} busy={staged.confirm.busy}>
+        <ConsoleConfirm
+          summary={staged.confirm.summary}
+          confirmLabel={staged.confirm.confirmLabel}
+          cancelLabel={staged.confirm.cancelLabel}
+          busy={staged.confirm.busy}
+          onConfirm={onConfirmHistory}
+          onCancel={onCancelConfirm}
+        />
+      </ConsoleDialog>
+    );
+  }
   if (!campaign) return null;
   const blocked = blockedById.get(campaign.id);
   const recipientChanged = blocked?.reason === "RECIPIENT_CHANGED";
@@ -257,39 +284,24 @@ export default function CampaignDetailDrawer({
         {campaign.status === "SCHEDULED" && campaign.body ? <p className={styles.finalBody}>{previewMessageExample(campaign.body, eventName, "")}</p> : null}
         {(charsetBlocked || campaign.submissionUnconfirmed || campaign.deliveryUnconfirmed || campaign.status === "CANCELLED") && campaign.body && campaign.status !== "SCHEDULED" ? <details className={styles.deliveries}><summary>기존 내용 보기</summary><p className={styles.finalBody}>{campaign.body}</p>{!reloadable ? <p className={styles.campaignHint}>접수 여부를 확인할 수 없으면 공급사에서 먼저 확인하세요. 이 내용 보기는 발송하지 않습니다.</p> : null}</details> : null}
         {campaign.status !== "SCHEDULED" && !(charsetBlocked || campaign.submissionUnconfirmed || campaign.deliveryUnconfirmed || campaign.status === "CANCELLED") && campaign.body ? <p className={styles.finalBody}>{campaign.body}</p> : null}
-        {pending ? (
+        {confirm ? (
           <ConsoleConfirm
-            summary={confirmLines(
-              pending.kind === "cancel"
-                ? cancelSummary(campaign)
-                : retryAmbiguous ? "이전과 같은 요청을 다시 확인할까요?\n\n원래 요청이 처리되지 않았다면 발송이 시작될 수 있습니다. 이전 요청의 식별자와 대상을 그대로 사용합니다."
-                  : retrySummary(campaign, pending.kind)
-            )}
-            confirmLabel={
-              pending.kind === "cancel"
-                ? campaign.status === "SCHEDULED" ? "예약 취소하기" : "발송 요청 취소하기"
-                : pending.kind === "execute"
-                  ? "실행하기"
-                  : "재시도하기"
-            }
-            cancelLabel={pending.kind === "cancel" ? "유지" : undefined}
-            busy={busyAction === `retry:${campaign.id}` || busyAction === `cancel:${campaign.id}`}
-            onConfirm={() => {
-              const kind = pending.kind;
-              setPending(null);
-              onConfirmHistory(campaign.id, kind);
-            }}
-            onCancel={() => setPending(null)}
+            summary={confirm.summary}
+            confirmLabel={confirm.confirmLabel}
+            cancelLabel={confirm.cancelLabel}
+            busy={confirm.busy}
+            onConfirm={onConfirmHistory}
+            onCancel={onCancelConfirm}
           />
         ) : null}
         <div className={styles.detailActions}>
           {canExecute ? (
-            <ProductButton type="button" variant="secondary" disabled={writeDisabled || syncAmbiguous || cancelAmbiguous || (Boolean(blocked) && !retryAmbiguous)} aria-describedby={blocked ? `campaign-blocked-${campaign.id}` : undefined} title={messagesLocked ? messagesLockReason : blocked && !retryAmbiguous ? "사유를 확인하고 해결한 뒤 상태를 새로고침하세요." : undefined} onClick={() => setPending({ kind: "execute" })}>
+            <ProductButton type="button" variant="secondary" disabled={writeDisabled || syncAmbiguous || cancelAmbiguous || (Boolean(blocked) && !retryAmbiguous)} aria-describedby={blocked ? `campaign-blocked-${campaign.id}` : undefined} title={messagesLocked ? messagesLockReason : blocked && !retryAmbiguous ? "사유를 확인하고 해결한 뒤 상태를 새로고침하세요." : undefined} onClick={() => onStageHistory("execute")}>
               {busyAction === `retry:${campaign.id}` ? "실행 중…" : retryAmbiguous ? "같은 요청 다시 시도" : "발송 실행"}
             </ProductButton>
           ) : null}
           {canRetry ? (
-            <ProductButton type="button" variant="secondary" disabled={writeDisabled || syncAmbiguous || cancelAmbiguous || ((Boolean(blocked) || charsetBlocked) && !retryAmbiguous)} aria-describedby={blocked ? `campaign-blocked-${campaign.id}` : undefined} title={messagesLocked ? messagesLockReason : blocked && !retryAmbiguous ? "사유를 확인하고 해결한 뒤 상태를 새로고침하세요." : undefined} onClick={() => setPending({ kind: "retry" })}>
+            <ProductButton type="button" variant="secondary" disabled={writeDisabled || syncAmbiguous || cancelAmbiguous || ((Boolean(blocked) || charsetBlocked) && !retryAmbiguous)} aria-describedby={blocked ? `campaign-blocked-${campaign.id}` : undefined} title={messagesLocked ? messagesLockReason : blocked && !retryAmbiguous ? "사유를 확인하고 해결한 뒤 상태를 새로고침하세요." : undefined} onClick={() => onStageHistory("retry")}>
               {busyAction === `retry:${campaign.id}` ? "재시도 중…" : retryAmbiguous ? "같은 요청 다시 시도" : "재시도"}
             </ProductButton>
           ) : null}
@@ -299,16 +311,16 @@ export default function CampaignDetailDrawer({
             </ProductButton>
           ) : null}
           {canCancel ? (
-            <ProductButton type="button" variant="destructive" disabled={writeDisabled || retryAmbiguous || syncAmbiguous || (blocked?.reason === "AUDIT_UNAVAILABLE" && !cancelAmbiguous)} title={messagesLocked ? messagesLockReason : blocked?.reason === "AUDIT_UNAVAILABLE" && !cancelAmbiguous ? "행사 활동 기록을 확인한 뒤 취소할 수 있습니다." : undefined} aria-describedby={blocked?.reason === "AUDIT_UNAVAILABLE" ? `campaign-blocked-${campaign.id}` : undefined} onClick={() => setPending({ kind: "cancel" })}>
+            <ProductButton type="button" variant="destructive" disabled={writeDisabled || retryAmbiguous || syncAmbiguous || (blocked?.reason === "AUDIT_UNAVAILABLE" && !cancelAmbiguous)} title={messagesLocked ? messagesLockReason : blocked?.reason === "AUDIT_UNAVAILABLE" && !cancelAmbiguous ? "행사 활동 기록을 확인한 뒤 취소할 수 있습니다." : undefined} aria-describedby={blocked?.reason === "AUDIT_UNAVAILABLE" ? `campaign-blocked-${campaign.id}` : undefined} onClick={() => onStageHistory("cancel")}>
               {busyAction === `cancel:${campaign.id}` ? "취소 중…" : cancelAmbiguous ? "같은 요청 다시 시도" : campaign.status === "SCHEDULED" ? "예약 취소" : "발송 취소"}
             </ProductButton>
           ) : null}
           {campaign.status === "SCHEDULED" ? (
-            <ProductButton type="button" variant="ghost" disabled={writeDisabled || otherHistoryReceipt} title={messagesLocked ? messagesLockReason : "기존 예약을 취소한 뒤 다시 작성합니다(서버에 수정 명령이 없음)"} onClick={() => onReload(campaign)}>예약 수정</ProductButton>
+            <ProductButton type="button" variant="ghost" disabled={writeDisabled || otherHistoryReceipt} title={messagesLocked ? messagesLockReason : "기존 예약을 취소한 뒤 다시 작성합니다(서버에 수정 명령이 없음)"} onClick={() => onEditReservation(campaign)}>예약 수정</ProductButton>
           ) : reloadable ? (
-            <ProductButton type="button" variant="secondary" disabled={writeDisabled || otherHistoryReceipt} title={messagesLocked ? messagesLockReason : undefined} onClick={() => onReload(campaign)}>내용·대상 불러오기</ProductButton>
+            <ProductButton type="button" variant="secondary" disabled={writeDisabled || otherHistoryReceipt} title={messagesLocked ? messagesLockReason : undefined} onClick={() => onCopy(campaign)}>내용·대상 불러오기</ProductButton>
           ) : (
-            <ProductButton type="button" variant="ghost" disabled={writeDisabled || otherHistoryReceipt} title={messagesLocked ? messagesLockReason : "내용만 가져오고 받는 사람은 비운다"} onClick={() => onReload(campaign)}>이 내용으로 새로 작성</ProductButton>
+            <ProductButton type="button" variant="ghost" disabled={writeDisabled || otherHistoryReceipt} title={messagesLocked ? messagesLockReason : "내용만 가져오고 받는 사람은 비운다"} onClick={() => onCopy(campaign)}>이 내용으로 새로 작성</ProductButton>
           )}
         </div>
         {(retryAmbiguous || syncAmbiguous || cancelAmbiguous) ? <ConsoleNotice tone="warning" role="status">이전 작업 처리 확인 필요: 응답을 확인하지 못했습니다. 같은 요청으로 다시 시도하세요.</ConsoleNotice> : null}

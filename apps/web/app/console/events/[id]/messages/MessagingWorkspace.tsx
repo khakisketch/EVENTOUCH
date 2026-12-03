@@ -37,10 +37,12 @@ import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsCharsetRevi
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import uiStyles from "../../../console-ui/console-ui.module.css";
-import { ArrowRightIcon, BangIcon, CheckIcon, ClockIcon, PencilIcon, PlusIcon, UploadIcon, XIcon } from "../../../console-ui/ConsoleIcons";
+import { ArrowRightIcon, BangIcon, CheckIcon, ClockIcon, UploadIcon, XIcon } from "../../../console-ui/ConsoleIcons";
 import AutoNotifyPanel from "./AutoNotifyPanel";
 import CampaignDetailDrawer from "./list/CampaignDetailDrawer";
 import OptionCards, { type OptionCard } from "./OptionCards";
+import TemplateLibraryList from "./templates/TemplateLibraryList";
+import TemplateEditorDrawer from "./templates/TemplateEditorDrawer";
 import styles from "./MessagingWorkspace.module.css";
 import {
   ALIMTALK_CARD_LIMIT,
@@ -50,23 +52,22 @@ import {
   type Campaign,
   type CampaignDraft,
   type CampaignFieldError,
+  canReloadReservationEdit,
   type ChangeDetails,
   type CommandResult,
   EMPTY_CAMPAIGN,
   EMPTY_TEMPLATE,
   EVENT_OFFSET_CHOICES,
   type EventOffset,
-  FIELD_LABELS,
   IMMEDIATE_SEND_NEEDS_CONNECTION,
   MMS_IMAGE_MAX_BYTES,
   PURPOSE_TEMPLATES,
   type Participant,
   type ProviderCheckAttempt,
   type PurposeTemplate,
+  readComposeEntryParams,
   RECIPIENT_STATUS_OPTIONS,
   type SendPending,
-  TEMPLATE_CHANNEL_CHOICES,
-  TEMPLATE_VARIABLE_NAMES,
   type Template,
   type TemplateAttempt,
   type TemplateDraft,
@@ -225,6 +226,10 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   const [templateArchiveConfirm, setTemplateArchiveConfirm] = useState<Template | null>(null);
   const [templateResetConfirm, setTemplateResetConfirm] = useState(false);
   const [templateEditConfirm, setTemplateEditConfirm] = useState<Template | null>(null);
+  // W17 list-flat/editor-drawer: the drawer mounts only while explicitly
+  // opened (편집/내용 보기/새로 작성); the editor state itself stays at page
+  // level so an unresolved receipt survives dismiss/reopen (K19/K21).
+  const [templateEditorOpen, setTemplateEditorOpen] = useState(false);
   const [imagePreviewFailed, setImagePreviewFailed] = useState(false);
   const [imagePreviewRevision, setImagePreviewRevision] = useState(0);
   useEffect(() => { setImagePreviewFailed(false); setImagePreviewRevision(0); }, [campaignDraft.imageFileId]);
@@ -234,6 +239,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   const [templateFieldError, setTemplateFieldError] = useState<{ field: string; message: string } | null>(null);
   const [campaignFieldError, setCampaignFieldError] = useState<CampaignFieldError | null>(null);
   const campaignBodyRef = useRef<HTMLTextAreaElement>(null);
+  const templateBodyRef = useRef<HTMLTextAreaElement | null>(null);
   const scheduleInputRef = useRef<HTMLInputElement>(null);
   const [scheduleBadInput, setScheduleBadInput] = useState(false);
   // 보낼 때: 지금 / 행사 기준 / 날짜·시각. Only the choice lives here; the
@@ -336,13 +342,11 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   // The request that was handed to the server, kept for display while it is in flight or unconfirmed.
   const [executingPending, setExecutingPending] = useState<SendPending | null>(null);
   const [previewIndex, setPreviewIndex] = useState(0);
-  const [historyPending, setHistoryPending] = useState<{
-    id: string;
-    kind: "retry" | "execute" | "cancel";
-  } | null>(null);
-  // Detail drawer selection: the row opens presentation=drawer; execute /
-  // retry / cancel confirmations mount a second ConsoleDialog on top (the
-  // participant drawer 선례) instead of the old inline row confirm.
+  // Detail drawer selection: the row opens presentation=drawer. W20: the
+  // irreversible confirm is one actual modal — the drawer steps down and the
+  // modal rises, so Esc closes one surface and two traps never stack.
+  // stagedConfirm holds the staged kind until the modal resolves it.
+  const [stagedConfirm, setStagedConfirm] = useState<{ id: string; kind: "retry" | "execute" | "cancel"; edit?: true } | null>(null);
   const [detailCampaignId, setDetailCampaignId] = useState<string | null>(null);
   // History folds under the tabs in a native details region. It opens
   // on the attention deep link and after a successful send that needs to
@@ -934,9 +938,42 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   // untouched. The param is removed with history.replaceState (no router
   // navigation). No auto-send, no new API; without canManage the existing
   // permission feedback stands and the handoff is ignored.
+  //
+  // W14 compose entry (?copy/?edit/?template): compose mode only. The entry
+  // is read against the freshly loaded bootstrap — never from browser
+  // storage — and stripped via history.replaceState (applied once, guard
+  // below). ?to=?status= handoff stays list-mode only; compose mode never
+  // opens the inline composer.
   useEffect(() => {
     if (state.kind !== "ready") return;
     if (handoffAppliedRef.current === eventId) return;
+    if (mode === "compose") {
+      const entry = readComposeEntryParams(window.location.search);
+      const stripEntryParams = () => {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete("copy");
+          url.searchParams.delete("edit");
+          url.searchParams.delete("template");
+          const next = `${url.pathname}${url.search ? `?${url.searchParams.toString()}` : ""}${url.hash}`;
+          window.history.replaceState(null, "", next);
+        } catch {
+          // Entry still applies; only the shareable URL keeps the params.
+        }
+      };
+      handoffAppliedRef.current = eventId;
+      if (!entry) return;
+      if (!state.canManage || !state.canWriteMessages || state.stage === "ARCHIVED") {
+        stripEntryParams();
+        return;
+      }
+      if (entry.kind === "template") {
+        loadComposeEntry(entry, state.templates.find((item) => item.id === entry.id) ?? null, stripEntryParams);
+      } else {
+        loadComposeEntry(entry, state.campaigns.find((item) => item.id === entry.id) ?? null, stripEntryParams);
+      }
+      return;
+    }
     let raw: string[] = [];
     try {
       const params = new URLSearchParams(window.location.search);
@@ -1001,7 +1038,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
         : `명단에서 ${valid.length}명을 인계받았습니다`
     );
     stripHandoffParams();
-  }, [state, eventId]);
+  }, [state, eventId, mode]);
 
   useEffect(() => {
     if (!attentionOnly || state.kind !== "ready") return;
@@ -1063,7 +1100,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   // Shared freshness: history-only silent refresh. Drafts, selections and
   // unconfirmed receipts must never be blindly reloaded.
   const historyGuardDirty =
-    composeDirty || templateDirty || pendingIntent || sendPending !== null || historyPending !== null || reloadPending !== null;
+    composeDirty || templateDirty || pendingIntent || sendPending !== null || stagedConfirm !== null || reloadPending !== null;
   useEffect(() => {
     return subscribeConsoleFreshness(() => {
       if (historyGuardDirty || busyAction !== null || inFlightRef.current || uploadingImage) return;
@@ -1451,7 +1488,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
 
   // Inserts {{name}} at the caret of the template body (end of text when nothing is focused).
   function insertTemplateVariable(name: string) {
-    const area = document.getElementById("template-body") as HTMLTextAreaElement | null;
+    const area = (document.getElementById("template-body") ?? templateBodyRef.current) as HTMLTextAreaElement | null;
     const token = `{{${name}}}`;
     const start = area ? area.selectionStart : templateDraft.body.length;
     const end = area ? area.selectionEnd : templateDraft.body.length;
@@ -1461,8 +1498,17 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     window.requestAnimationFrame(() => { area?.focus(); area?.setSelectionRange(start + token.length, start + token.length); });
   }
 
+  // W20 compose template management: the picker keeps "템플릿 관리" as an
+  // in-page drawer open over compose state (never a tab jump), so the
+  // draft, selection and recovery survive (UX-CONTRACT :164). Compose mode
+  // needs the picker too (?template= lands here with a fresh draft).
   function openTemplateManager() {
     if (inFlightRef.current || uploadingImage) return;
+    if (mode === "compose") {
+      setTemplateEditorOpen(true);
+      window.requestAnimationFrame(() => requestConsoleTask("template-editor-heading", true));
+      return;
+    }
     focusHistoryOnCloseRef.current = false;
     setComposerOpen(false);
     setHistoryOpen(true);
@@ -1489,10 +1535,11 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   function requestNewTemplate() {
     if (inFlightRef.current || templateRecoveryLocked) return;
     setTemplateArchiveConfirm(null); setTemplateEditConfirm(null);
-    if (templateDirty) setTemplateResetConfirm(true); else clearTemplateDraft();
+    if (templateDirty) { setTemplateResetConfirm(true); setTemplateEditorOpen(true); } else { clearTemplateDraft(); setTemplateEditorOpen(true); }
   }
   function openTemplateEditor(template: Template) {
     setTemplateDraft({ ...template }); setTemplateError(null); setTemplateFieldError(null); setTemplateNotice(null); setTemplateEditConfirm(null);
+    setTemplateEditorOpen(true);
   }
   function requestTemplateEdit(template: Template) {
     if (inFlightRef.current || templateRecoveryLocked || template.archived) return;
@@ -2085,6 +2132,29 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       }
       cancelRefs.current.delete(campaign.id);
       setAmbiguousCancelIds((current) => current.filter((item) => item !== campaign.id));
+      // W20 Q1 reservation edit chain: the response carries the stored
+      // CANCELLED row plus the affirmative marker the server just computed.
+      // Only an explicit edit intent consumes it: when the operator staged
+      // 예약 수정 for this same row, the marker opens compose?edit= with
+      // recipients; otherwise the ordinary cancellation notice stands and
+      // the receipt + refreshed row drive the next step.
+      const cancelled = state.kind === "ready" ? state.campaigns.find((item) => item.id === campaign.id) ?? null : null;
+      const markerOk = text(message?.status) === "CANCELLED" && (message as Record<string, unknown>)?.reservationReloadSafe === true;
+      const editIntent = stagedConfirm?.kind === "cancel" && stagedConfirm.id === campaign.id && stagedConfirm.edit === true;
+      if (editIntent && cancelled && canReloadReservationEdit({ ...cancelled, status: "CANCELLED", reservationReloadSafe: markerOk })) {
+        setStagedConfirm(null);
+        setCampaignNotice("예약을 취소했습니다. 같은 내용으로 다시 작성합니다.");
+        historyActionFocusRef.current = campaign.id;
+        await refresh(true);
+        router.push(`/console/events/${encodeURIComponent(eventId)}/messages/compose?edit=${encodeURIComponent(campaign.id)}${searchParams.get("closeReturn") ? `&closeReturn=${encodeURIComponent(searchParams.get("closeReturn") ?? "")}` : ""}`);
+        return;
+      }
+      if (editIntent) {
+        // Cancellation confirmed but the marker refuses the recipient
+        // shortcut: say so in the drawer and keep content-only copy as the
+        // next step — never a recipient-carrying edit.
+        setStagedConfirm(null);
+      }
       setCampaignNotice(
         Number(message.recipientChangeCount) > 0
           ? "기존 요청을 취소했습니다. 내용·대상 불러오기로 새 검토를 시작하세요."
@@ -2261,7 +2331,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     setSendPending(null);
     setAckedPending(null);
     setComposeStep(nextStep);
-    setHistoryPending(null);
+    setStagedConfirm(null);
     setReloadPending(null);
     setCampaignFieldError(null);
     setCampaignError(null);
@@ -2294,6 +2364,160 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     }, 0);
   }
 
+  // W20 compose entry (compose mode only): ?copy/?edit/?template read against
+  // the freshly loaded bootstrap — never from browser storage — then stripped
+  // via history.replaceState. ?copy loads content only (recipients cleared),
+  // ?edit reloads recipients only behind canReloadReservationEdit (an
+  // affirmative server marker + no acceptance trace); a lost receipt falls
+  // back to content-only copy with an explicit explanation. ?template
+  // reloads against the fresh list (archived/refused). Schedule is always
+  // cleared and no confirm state carries over.
+  function loadComposeEntry(
+    entry: { kind: "copy" | "edit" | "template"; id: string },
+    source: Campaign | Template | null,
+    strip: () => void,
+  ): void {
+    if (entry.kind === "template") {
+      const template = source as Template | null;
+      strip();
+      if (!template || template.archived) {
+        setTemplateError("보관된 템플릿은 복원한 뒤 사용하세요.");
+        return;
+      }
+      if (template.channel === "ALIMTALK" && !template.solapiTemplateId) {
+        setTemplateError("승인된 알림톡 템플릿을 선택하세요.");
+        return;
+      }
+      // Empty compose draft by construction (W14 ?template lands on a fresh
+      // compose), so no overwrite confirm: load directly.
+      setCampaignDraft((current) => ({ ...current, channel: keepTextFamily(current, template.channel), body: template.body }));
+      setSelectedTemplateId(template.id);
+      setPendingTemplateUse(null);
+      setCampaignFieldError(null);
+      setCampaignError(null);
+      return;
+    }
+    const campaign = source as Campaign | null;
+    strip();
+    if (!campaign) {
+      setCampaignError("발송 기록이 바뀌었습니다. 상태를 새로고침한 뒤 다시 시도하세요.");
+      return;
+    }
+    if (entry.kind === "copy") {
+      // Q5 ordinary copy: content only, recipients cleared, schedule cleared.
+      const allowedChannels = ["SMS", "LMS", "MMS", "ALIMTALK"];
+      const storedChannel = allowedChannels.includes(campaign.channel) ? campaign.channel : "SMS";
+      const channel = textFamilyChannel(storedChannel, campaign.imageFileId);
+      const boundTemplate = campaign.templateId
+        ? (state.kind === "ready" ? state.templates.find((template) => template.id === campaign.templateId) : undefined)
+        : undefined;
+      const templateUsable = Boolean(
+        boundTemplate && !boundTemplate.archived && (channel !== "ALIMTALK" || (boundTemplate.channel === "ALIMTALK" && boundTemplate.solapiTemplateId && campaign.body.trim() === boundTemplate.body.trim()))
+      );
+      const isMms = channel === "MMS";
+      simulateTouchedRef.current = true;
+      // Simulate safety: copy preserves the stored mode (plan b9: Q5 copies
+      // the content, not the connection default). The new-org/refresh default
+      // logic owns fresh drafts; a copy never flips the stored mode.
+      setCampaignDraft({
+        title: campaign.title === "제목 없는 발송" ? "" : campaign.title,
+        channel,
+        body: campaign.body,
+        scheduled: "",
+        scheduleMode: "MANUAL",
+        simulate: campaign.simulate === true,
+        smsFallback: campaign.smsFallback,
+        imageFileId: isMms ? campaign.imageFileId : "",
+        imageName: isMms ? campaign.imageName : "",
+      });
+      setSelectedTemplateId(templateUsable && boundTemplate ? boundTemplate.id : "");
+      setPendingTemplateUse(null);
+      setSelectedIds([]);
+      setShowSelectedOnly(false);
+      setSendPending(null);
+      setAckedPending(null);
+      setCampaignFieldError(null);
+      setCampaignError(null);
+      setReloadSummary(`〈${campaign.title}〉 내용을 불러왔습니다 · 받는 사람은 비워 두었습니다. 새로 고르세요. 바로 발송되지 않습니다.`);
+      return;
+    }
+    // ?edit (Q1): the caller cancelled first and reopened with the fresh
+    // receipt; refuse live or unsafe rows conservatively. A lost receipt
+    // recovers to content-only copy with an explicit explanation — never to
+    // a recipient-carrying draft.
+    if (!canReloadReservationEdit(campaign)) {
+      if (campaign.status === "CANCELLED") {
+        setCampaignError("예약 취소는 확인됐지만 안전하게 불러올 수 없습니다. 내용만 복사합니다. 받는 사람은 새로 고르세요.");
+      } else {
+        setCampaignError("취소가 확인되지 않았습니다. 발송 기록에서 취소를 먼저 확인하세요.");
+        return;
+      }
+      const allowedChannels = ["SMS", "LMS", "MMS", "ALIMTALK"];
+      const storedChannel = allowedChannels.includes(campaign.channel) ? campaign.channel : "SMS";
+      const channel = textFamilyChannel(storedChannel, campaign.imageFileId);
+      const isMms = channel === "MMS";
+      simulateTouchedRef.current = true;
+      setCampaignDraft({
+        title: campaign.title === "제목 없는 발송" ? "" : campaign.title,
+        channel,
+        body: campaign.body,
+        scheduled: "",
+        scheduleMode: "MANUAL",
+        simulate: campaign.simulate === true,
+        smsFallback: campaign.smsFallback,
+        imageFileId: isMms ? campaign.imageFileId : "",
+        imageName: isMms ? campaign.imageName : "",
+      });
+      setSelectedTemplateId("");
+      setPendingTemplateUse(null);
+      setSelectedIds([]);
+      setShowSelectedOnly(false);
+      setSendPending(null);
+      setAckedPending(null);
+      setCampaignFieldError(null);
+      setReloadSummary(`〈${campaign.title}〉 내용을 불러왔습니다 · 받는 사람은 비워 두었습니다. 새로 고르세요. 예약 시각은 다시 지정하세요.`);
+      return;
+    }
+    if (state.kind !== "ready") return;
+    const byId = new Map(state.participants.map((person) => [person.id, person]));
+    const eligible: string[] = [];
+    let excluded = 0;
+    for (const id of campaign.recipientIds) {
+      const person = byId.get(id);
+      if (!person || !recipientEligible(person)) excluded += 1;
+      else eligible.push(id);
+    }
+    const allowedChannels = ["SMS", "LMS", "MMS", "ALIMTALK"];
+    const storedChannel = allowedChannels.includes(campaign.channel) ? campaign.channel : "SMS";
+    const channel = textFamilyChannel(storedChannel, campaign.imageFileId);
+    const isMms = channel === "MMS";
+    simulateTouchedRef.current = true;
+    setCampaignDraft({
+      title: campaign.title === "제목 없는 발송" ? "" : campaign.title,
+      channel,
+      body: campaign.body,
+      scheduled: "",
+      scheduleMode: "MANUAL",
+      simulate: campaign.simulate === true,
+      smsFallback: campaign.smsFallback,
+      imageFileId: isMms ? campaign.imageFileId : "",
+      imageName: isMms ? campaign.imageName : "",
+    });
+    setSelectedTemplateId("");
+    setPendingTemplateUse(null);
+    setSelectedIds(eligible);
+    setShowSelectedOnly(eligible.length > 0);
+    setSendPending(null);
+    setAckedPending(null);
+    setCampaignFieldError(null);
+    setCampaignError(null);
+    setReloadSummary(
+      eligible.length === 0
+        ? `〈${campaign.title}〉 예약을 불러왔습니다 · 선택 가능한 대상이 없습니다 · 제외 ${excluded}명(취소·삭제). 수신자를 새로 선택하세요. 예약 시각은 다시 지정하세요.`
+        : `〈${campaign.title}〉 예약을 불러왔습니다 · 선택 ${eligible.length}명${excluded ? ` · 제외 ${excluded}명(취소·삭제)` : ""}. 새 발송 전 내용·대상을 확인하세요. 예약 시각은 다시 지정하세요.`
+    );
+  }
+
   function requestFailedReload(campaign: Campaign) {
     if (inFlightRef.current || uploadingImage) return;
     if (state.kind !== "ready" || !state.canManage || !state.canWriteMessages || state.stage === "ARCHIVED") return;
@@ -2306,7 +2530,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     }
     setCampaignError(null);
     setCampaignFieldError(null);
-    setHistoryPending(null);
+    setStagedConfirm(null);
     // Never silently overwrite operator input: reuse the existing
     // ConsoleConfirm grammar when the composer holds anything (draft,
     // selection, template choice) or an unconfirmed send summary.
@@ -2402,11 +2626,6 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   // 확인 체크는 저장된 값이 아니라 "지금 검토가 최신인가"에서 나온다: 같은 검토를 체크한 경우에만 참이다.
   const reviewAcknowledged = reviewIsCurrent && sendPending !== null && ackedPending === sendPending;
   const messagesLockReason = archived ? archivedReason : "메시지 쓰기 권한이 없습니다. 기록은 볼 수 있습니다";
-  const activeTemplates = state.templates.filter(template => !template.archived);
-  const templateSearch = templateQuery.trim().normalize("NFKC").toLocaleLowerCase("ko-KR");
-  const visibleTemplates = state.templates.filter(template =>
-    (templateScope === "ALL" || (templateScope === "ARCHIVED" ? template.archived : !template.archived)) &&
-    (!templateSearch || `${template.name} ${template.body}`.normalize("NFKC").toLocaleLowerCase("ko-KR").includes(templateSearch)));
   const activeParticipants = state.participants.filter(recipientEligible);
   const conflictingRecipients = state.participants.filter(person => person.status.toUpperCase() !== "CANCELLED" && person.ticketReview === "cancelled").length;
   const statusFiltered = recipientStatus === "ALL"
@@ -3418,7 +3637,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
                             <button type="button" className={styles.historyTitleButton}
                               aria-expanded={detailOpen} aria-controls={detailOpen ? `campaign-detail-${campaign.id}` : undefined}
                               onClick={() => {
-                                setHistoryPending(null); setReloadPending(null);
+                                setStagedConfirm(null); setReloadPending(null);
                                 setDetailCampaignId(detailOpen ? null : campaign.id);
                               }}>
                               <h3>{campaign.title}</h3>
@@ -3511,17 +3730,71 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
               providerCheckError={providerCheckError}
               notice={campaignNotice}
               actionError={campaignError}
-              onClose={() => { setHistoryPending(null); setDetailCampaignId(null); }}
-              onConfirmHistory={(id, kind) => {
-                const target = state.kind === "ready" ? state.campaigns.find((item) => item.id === id) ?? null : null;
-                setReloadPending(null);
-                setHistoryPending(null);
-                if (!target) { setCampaignError("발송 기록이 바뀌었습니다. 상태를 새로고침한 뒤 다시 시도하세요."); return; }
-                if (kind === "cancel") void executeCancel(target);
-                else void executeRetry(target, kind);
+              confirm={stagedConfirm && state.kind === "ready" ? (() => {
+                const target = state.campaigns.find((item) => item.id === stagedConfirm.id) ?? null;
+                const kind = stagedConfirm.kind;
+                if (!target) return null;
+                const retryAmbiguous = ambiguousRetryIds.includes(target.id);
+                return {
+                  kind,
+                  title: kind === "cancel" ? "예약 취소 확인" : "발송 확인",
+                  summary: confirmLines(
+                    kind === "cancel"
+                      ? stagedConfirm.edit === true
+                        ? `〈${target.title}〉 예약을 취소하고 같은 내용으로 다시 작성합니다.\n\n서버에 예약 수정 기능이 없어 취소 후 다시 작성합니다. 취소를 확인한 뒤에만 작성 화면으로 이동합니다. 작성을 그만두면 예약은 취소된 채로 남습니다.`
+                        : cancelSummary(target)
+                      : retryAmbiguous ? "이전과 같은 요청을 다시 확인할까요?\n\n원래 요청이 처리되지 않았다면 발송이 시작될 수 있습니다. 이전 요청의 식별자와 대상을 그대로 사용합니다."
+                        : retrySummary(target, kind)
+                  ),
+                  confirmLabel: kind === "cancel"
+                    ? target.status === "SCHEDULED" ? "예약 취소하기" : "발송 요청 취소하기"
+                    : kind === "execute" ? "실행하기" : "재시도하기",
+                  cancelLabel: kind === "cancel" ? "유지" : undefined,
+                  busy: busyAction === `retry:${target.id}` || busyAction === `cancel:${target.id}`,
+                };
+              })() : null}
+              onClose={() => { setStagedConfirm(null); setDetailCampaignId(null); }}
+              onStageHistory={(kind) => {
+                const target = state.kind === "ready" ? state.campaigns.find((item) => item.id === detailCampaignId) ?? null : null;
+                if (!target) return;
+                // Q1 reservation edit: explicit confirm that this cancel feeds
+                // compose?edit — never an immediate navigation.
+                if (kind === "cancel" && target.status === "SCHEDULED") {
+                  setStagedConfirm({ id: target.id, kind: "cancel", edit: true });
+                  return;
+                }
+                setStagedConfirm({ id: target.id, kind });
               }}
+              onConfirmHistory={() => {
+                const staged = stagedConfirm;
+                setStagedConfirm(null);
+                if (!staged) return;
+                const target = state.kind === "ready" ? state.campaigns.find((item) => item.id === staged.id) ?? null : null;
+                setReloadPending(null);
+                if (!target) { setCampaignError("발송 기록이 바뀌었습니다. 상태를 새로고침한 뒤 다시 시도하세요."); return; }
+                if (staged.kind === "cancel") void executeCancel(target);
+                else void executeRetry(target, staged.kind);
+              }}
+              onCancelConfirm={() => setStagedConfirm(null)}
               onSync={(campaign) => void syncCampaign(campaign)}
-              onReload={(campaign) => { setDetailCampaignId(null); requestFailedReload(campaign); }}
+              onCopy={(campaign) => {
+                if (state.kind !== "ready") return;
+                const target = state.campaigns.find((item) => item.id === campaign.id) ?? null;
+                setDetailCampaignId(null);
+                if (!target) { setCampaignError("발송 기록이 바뀌었습니다. 상태를 새로고침한 뒤 다시 시도하세요."); return; }
+                if (state.canManage && state.canWriteMessages && state.stage !== "ARCHIVED" && (composeDirty || sendPending !== null)) {
+                  setReloadPending({ id: target.id });
+                  return;
+                }
+                requestFailedReload(target);
+              }}
+              onEditReservation={(campaign) => {
+                // Q1: the list never edits in place. Confirm the cancel first
+                // (existing same-id command), verify the response, and let
+                // executeCancel open compose?edit= only then.
+                setDetailCampaignId(campaign.id);
+                setStagedConfirm({ id: campaign.id, kind: "cancel", edit: true });
+              }}
               onRefresh={() => void refresh(true)}
               onOpenProviderCheck={(campaign, participantId, name) => {
                 setProviderCheck({ eventId, id: commandId(), name, uncertain: false, payload: { id: campaign.id, participantId, outcome: "ACCEPTED", expectedSubmissionId: campaign.submissionId } });
@@ -4359,126 +4632,70 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
                 }} onCancel={() => setAbandonTemplateConfirm(false)} /> : null}
               </section> : otherTemplateReceipt ? <ConsoleNotice tone="warning" role="status">이전 템플릿 변경 결과를 화면 위의 ‘처리 결과 확인’에서 먼저 확인하세요.</ConsoleNotice> : null}
               {refreshingOtherTemplate ? <ConsoleNotice tone="info" role="status">최신 템플릿 목록을 불러오고 있습니다.</ConsoleNotice> : null}
-              <div className={styles.templateManager} id="template-details" data-empty={state.templates.length === 0 ? true : undefined}>
-                <div className={styles.templateLibraryTools}>
-                  <label><span className="sr-only">템플릿 이름·내용 검색</span><input id="template-search" type="search" maxLength={120} placeholder="이름·내용으로 템플릿 찾기" value={templateQuery} onChange={event => setTemplateQuery(event.target.value)} /></label>
-                  <label><span className="sr-only">템플릿 상태</span><select id="template-scope" value={templateScope} onChange={event => setTemplateScope(event.target.value)}>
-                    <option value="ACTIVE">사용 중 ({activeTemplates.length})</option><option value="ARCHIVED">보관됨 ({state.templates.length - activeTemplates.length})</option><option value="ALL">전체 ({state.templates.length})</option>
-                  </select></label>
-                  <span role="status" aria-live="polite">{visibleTemplates.length}개</span>
-                </div>
-                {templateArchiveConfirm ? <div className={styles.templateArchiveReview}>
-                  <ConsoleConfirm summary={confirmLines(`〈${templateArchiveConfirm.name}〉 템플릿을 보관할까요?\n\n새 메시지의 선택 목록에서 숨깁니다. 기존 발송 기록과 등록된 예약은 바뀌지 않으며 보관 목록에서 복원할 수 있습니다. 작성 중인 내용은 이 화면에 유지합니다.`)} confirmLabel="템플릿 보관" busy={busyAction !== null || templateRecoveryLocked || messagesLocked} onConfirm={() => { void changeTemplateArchive(templateArchiveConfirm, true); }} onCancel={() => setTemplateArchiveConfirm(null)} />
-                </div> : null}
-                <div className={styles.templateListPanel}>
-                  {visibleTemplates.length ? <ul className={styles.templateList} tabIndex={0} aria-label="메시지 템플릿 목록">
-                    {visibleTemplates.map(template => <li key={template.id} className={styles.templateRow} data-template-id={template.id}>
-                      <div className={styles.templateSummary}>
-                        <strong>{template.name}</strong><span>{familyLabel(template.channel)}</span>
-                        {template.description ? <small>{template.description}</small> : null}
-                        {template.archived ? <small>보관됨</small> : null}
-                        {template.channel === "ALIMTALK" ? <small>승인 ID {template.solapiTemplateId ? "등록됨" : "미등록"}</small> : null}
-                      </div>
-                      <div className={styles.templateActions}>
-                        {!template.archived ? <ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={() => useTemplate(template)}>사용</ProductButton> : null}
-                        <ProductButton type="button" variant="secondary" disabled={template.archived || templateRecoveryLocked || busyAction !== null} onClick={() => requestTemplateEdit(template)} icon={<PencilIcon />}>{messagesLocked ? "내용 보기" : "편집"}</ProductButton>
-                        <ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={() => { if (template.archived) void changeTemplateArchive(template, false); else { setTemplateEditConfirm(null); setTemplateResetConfirm(false); setTemplateArchiveConfirm({ ...template }); } }}>{template.archived ? "복원" : "보관"}</ProductButton>
-                      </div>
-                    </li>)}
-                  </ul> : <div className={styles.templateLibraryEmpty}>
-                    <p className={styles.help}>{state.templates.length === 0 ? "자주 쓰는 안내를 저장해 두면 다음 발송에 다시 사용할 수 있습니다." : templateScope === "ARCHIVED" && !templateSearch ? "보관된 템플릿이 없습니다. 사용하지 않는 문구를 보관하면 여기에 표시됩니다." : "조건에 맞는 템플릿이 없습니다."}</p>
-                    {state.templates.length > 0 ? <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={() => { setTemplateQuery(""); setTemplateScope("ACTIVE"); }}>검색·필터 초기화</ProductButton> : null}
-                  </div>}
-                </div>
-
-                <ValidatedForm className={uiStyles.formStack} onSubmit={saveTemplate}>
-                  {templateEditConfirm ? <ConsoleConfirm summary={`작성 중인 내용을 비우고 〈${templateEditConfirm.name}〉 템플릿을 편집할까요?`} confirmLabel="선택한 템플릿 편집" onConfirm={() => {
-                    const latest = state.templates.find(item => item.id === templateEditConfirm.id);
-                    if (!latest || latest.archived || latest.version !== templateEditConfirm.version) { setTemplateEditConfirm(null); setTemplateError("템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 선택하세요."); return; }
-                    openTemplateEditor(latest);
-                  }} onCancel={() => setTemplateEditConfirm(null)} /> : null}
-                  {templateResetConfirm ? <ConsoleConfirm summary="작성 중인 템플릿 내용을 비우고 새로 작성할까요? 저장된 템플릿은 바뀌지 않습니다." confirmLabel="내용 비우고 새로 작성" onConfirm={clearTemplateDraft} onCancel={() => setTemplateResetConfirm(false)} /> : null}
-                  {editingTemplate?.archived ? <div className={styles.templateLibraryEmpty}><p className={styles.help}>보관된 템플릿입니다. 입력은 유지하며 복원한 뒤 수정할 수 있습니다.</p><ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={requestNewTemplate}>새 템플릿 작성</ProductButton></div> : null}
-                  <fieldset className={styles.composeLock} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || editingTemplate?.archived}>
-                  <h3>{messagesLocked ? "템플릿 내용" : templateDraft.id ? "템플릿 수정" : "새 템플릿"}</h3>
-                  <div>
-                    <label htmlFor="template-name">템플릿 이름</label>
-                    <input
-                      id="template-name"
-                      maxLength={80}
-                      required
-                      value={templateDraft.name}
-                      aria-invalid={templateFieldError?.field === "name"}
-                      aria-describedby={templateFieldError?.field === "name" ? "template-name-error" : undefined}
-                      onChange={(event) => setTemplateDraft({ ...templateDraft, name: event.target.value })}
-                    />
-                    {templateFieldError?.field === "name" ? <p className={styles.fieldError} id="template-name-error" role="alert">{templateFieldError.message}</p> : null}
-                  </div>
-                  <div>
-                    <label htmlFor="template-description">설명 (선택)</label>
-                    <input
-                      id="template-description"
-                      maxLength={80}
-                      value={templateDraft.description}
-                      placeholder="예: 입장 전날 저녁에 보내는 기본 안내"
-                      aria-describedby="template-description-help"
-                      onChange={(event) => setTemplateDraft({ ...templateDraft, description: event.target.value })}
-                    />
-                    <p className={styles.help} id="template-description-help">보낼 때 템플릿 카드에 한 줄로 보입니다. 받는 사람에게는 나가지 않습니다.</p>
-                  </div>
-                  <div>
-                    <ConsoleChoiceGroup layout="compare" id="template-channel" label="보내는 방법" value={templateDraft.channel === "ALIMTALK" ? "ALIMTALK" : "SMS"}
-                      options={TEMPLATE_CHANNEL_CHOICES} invalid={templateFieldError?.field === "channel"}
-                      describedBy={templateFieldError?.field === "channel" ? "template-channel-error" : undefined}
-                      onChange={(channel) => setTemplateDraft({ ...templateDraft, channel })} />
-                    {templateFieldError?.field === "channel" ? <p className={styles.fieldError} id="template-channel-error" role="alert">{templateFieldError.message}</p> : null}
-                  </div>
-                  {templateDraft.channel === "ALIMTALK" ? (
-                    <div>
-                      <label htmlFor="template-solapi-id">공급사 승인 ID (Solapi)</label>
-                      <input
-                        id="template-solapi-id"
-                        maxLength={120}
-                        required
-                        value={templateDraft.solapiTemplateId}
-                        aria-invalid={templateFieldError?.field === "solapiTemplateId"}
-                        aria-describedby={templateFieldError?.field === "solapiTemplateId" ? "template-solapi-id-error" : undefined}
-                        onChange={(event) => setTemplateDraft({ ...templateDraft, solapiTemplateId: event.target.value })}
-                      />
-                      {templateFieldError?.field === "solapiTemplateId" ? <p className={styles.fieldError} id="template-solapi-id-error" role="alert">{templateFieldError.message}</p> : null}
-                    </div>
-                  ) : null}
-                  <div>
-                    <label htmlFor="template-body">메시지 내용</label>
-                    <textarea data-resize-none="true"
-                      id="template-body"
-                      maxLength={2000}
-                      required
-                      rows={3}
-                      value={templateDraft.body}
-                      aria-invalid={templateFieldError?.field === "body"}
-                      aria-describedby={templateFieldError?.field === "body" ? "template-body-error template-variables" : "template-variables"}
-                      onChange={(event) => setTemplateDraft({ ...templateDraft, body: event.target.value })}
-                    />
-                    <div className={styles.varChips} role="group" aria-label="변수 넣기">
-                      {TEMPLATE_VARIABLE_NAMES.map(name => <button key={name} type="button" className={styles.varChip} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || Boolean(editingTemplate?.archived)} onClick={() => insertTemplateVariable(name)}>{`{{${name}}}`}</button>)}
-                    </div>
-                    <p className={styles.help} id="template-variables">위 변수를 누르면 커서 위치에 들어갑니다. 받는 사람마다 이름·행사 정보로 바뀝니다. 럭키번호는 추첨·투표에서 먼저 발급하세요.</p>
-                    {templateDraft.channel === "ALIMTALK" ? <p className={styles.help}>공급사(Solapi)에서 승인받은 ID와 문구를 확인해 등록하세요. 승인 문구의 {"#{이름}"} 같은 변수는 위의 {"{{이름}}"} 형식으로 입력하며, 변수명은 제공된 개인화 정보와 같아야 합니다.</p> : null}
-                    {templateFieldError?.field === "body" ? <p className={styles.fieldError} id="template-body-error" role="alert">{templateFieldError.message}</p> : null}
-                  </div>
-                  {templateFieldError && !FIELD_LABELS[templateFieldError.field] ? <p className={styles.fieldError} role="alert">{templateFieldError.message}</p> : null}
-                  <ConsoleFormActions>
-                    <ProductButton variant="primary" type="submit" disabled={busyAction !== null || messagesLocked} title={messagesLocked ? messagesLockReason : undefined}>
-                      {busyAction === "template" ? "저장 중…" : templateDraft.id ? "템플릿 저장" : "템플릿 추가"}
-                    </ProductButton>
-                    {templateDraft.id ? (
-                      <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={requestNewTemplate} icon={<PlusIcon />}>새로 작성</ProductButton>
-                    ) : null}
-                  </ConsoleFormActions>
-                  </fieldset>
-                </ValidatedForm>
-              </div>
+              <TemplateLibraryList
+                templates={state.templates}
+                templateQuery={templateQuery}
+                templateScope={templateScope}
+                templateArchiveConfirm={templateArchiveConfirm}
+                messagesLocked={messagesLocked}
+                busyAction={busyAction}
+                templateRecoveryLocked={templateRecoveryLocked}
+                onQueryChange={setTemplateQuery}
+                onScopeChange={setTemplateScope}
+                onResetFilters={() => { setTemplateQuery(""); setTemplateScope("ACTIVE"); }}
+                onUseTemplate={useTemplate}
+                onRequestEdit={requestTemplateEdit}
+                onArchiveToggle={(template) => { if (template.archived) void changeTemplateArchive(template, false); else { setTemplateEditConfirm(null); setTemplateResetConfirm(false); setTemplateArchiveConfirm({ ...template }); } }}
+                onArchiveConfirm={(template) => { void changeTemplateArchive(template, true); }}
+                onArchiveConfirmCancel={() => setTemplateArchiveConfirm(null)}
+              />
+              {templateEditorOpen ? (
+              <TemplateEditorDrawer
+                pendingTemplate={pendingTemplate}
+                templateDraft={templateDraft}
+                editingArchived={Boolean(editingTemplate?.archived)}
+                templateError={templateError}
+                templateFieldError={templateFieldError}
+                templateNotice={templateNotice}
+                otherTemplateReceipt={otherTemplateReceipt}
+                refreshingOtherTemplate={refreshingOtherTemplate}
+                checkingTemplate={checkingTemplate}
+                abandonTemplateConfirm={abandonTemplateConfirm}
+                templateEditConfirm={templateEditConfirm}
+                templateResetConfirm={templateResetConfirm}
+                messagesLocked={messagesLocked}
+                messagesLockReason={messagesLockReason}
+                busyAction={busyAction}
+                templateRecoveryLocked={templateRecoveryLocked}
+                bodyRef={templateBodyRef}
+                onClose={() => { if (pendingTemplate === null) setTemplateEditorOpen(false); }}
+                onDraftChange={(next) => setTemplateDraft(next)}
+                onInsertVariable={insertTemplateVariable}
+                onSave={saveTemplate}
+                onCheckSave={() => void checkTemplateSave()}
+                onRetryPending={() => void executeTemplateSave(pendingTemplate as TemplateAttempt, true)}
+                onAbandonRequest={() => setAbandonTemplateConfirm(true)}
+                onConfirmAbandon={() => {
+                  const attempt = pendingTemplateRef.current;
+                  if (!attempt) return;
+                  abandonOperatorAttempt(attempt.id); forgetOperatorReceipt(attempt.id);
+                  templateSaveRef.current = null; pendingTemplateRef.current = null; setPendingTemplate(null);
+                  setAbandonTemplateConfirm(false); setTemplateError("이전 변경이 반영됐을 수 있습니다. 목록을 확인한 뒤 다시 진행하세요.");
+                  setRefreshingOtherTemplate(true);
+                  void refresh(true).finally(() => { if (activeMessageEventRef.current === attempt.eventId) setRefreshingOtherTemplate(false); });
+                }}
+                onCancelAbandon={() => setAbandonTemplateConfirm(false)}
+                onConfirmEdit={() => {
+                  const latest = state.templates.find(item => item.id === templateEditConfirm?.id);
+                  if (!latest || latest.archived || !templateEditConfirm || latest.version !== templateEditConfirm.version) { setTemplateEditConfirm(null); setTemplateError("템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 선택하세요."); return; }
+                  openTemplateEditor(latest);
+                }}
+                onCancelEditConfirm={() => setTemplateEditConfirm(null)}
+                onRequestNew={requestNewTemplate}
+                onClearDraft={clearTemplateDraft}
+                onCancelResetConfirm={() => setTemplateResetConfirm(false)}
+              />
+              ) : null}
             </ConsoleSection>
             )} autoNotify={(
               <AutoNotifyPanel

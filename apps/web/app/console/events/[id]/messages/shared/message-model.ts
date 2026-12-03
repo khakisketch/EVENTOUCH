@@ -39,6 +39,10 @@ type Campaign = {
   templateId: string;
   recipientIds: string[];
   status: string;
+  // Server-affirmed marker (W20): a cancelled reservation that provably never
+  // reached the provider. Only === true counts; every other value (including
+  // a missing field on legacy rows) reads as not safe.
+  reservationReloadSafe: boolean;
   scheduled: string;
   scheduleMode: "MANUAL" | "AUTO";
   // Event-relative reservation rule (days before the event date, Korea time)
@@ -670,6 +674,8 @@ function parseCampaign(value: unknown): Campaign | null {
     smsTextProblemField: text(item.smsTextProblemField),
     smsTextProblemUnknown: item.smsTextProblemUnknown === true,
     smsTextReloadSafe: item.smsTextReloadSafe === true,
+    // Affirmative-only (W20): legacy rows miss the field and read as false.
+    reservationReloadSafe: item.reservationReloadSafe === true,
     deliveryUnconfirmed: item.deliveryUnconfirmed === true,
     providerGroupId: text(item.providerGroupId),
     genericTransport: item.genericTransport === true || asRecord(item.providerSubmission)?.kind === "HTTP",
@@ -703,5 +709,38 @@ function canReloadCampaign(campaign: Campaign) {
   return (campaign.status === "FAILED" && noAcceptanceTrace) || (campaign.status === "CANCELLED" && campaign.recipientChangeCount > 0 && noAcceptanceTrace) || safeCharsetCancellation;
 }
 
-export { MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_TEMPLATE, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign };
+// W20 reservation edit gate (Q1): a cancelled reservation the server marked
+// provably unsent reloads recipients as-is, unlike ordinary content copy
+// (recipients cleared) or failed-reload recovery (existing canReloadCampaign).
+// The marker is affirmative-only: parse keeps === true, every other stored
+// value (including missing on legacy rows) refuses.
+function canReloadReservationEdit(campaign: Campaign): boolean {
+  if (campaign.status !== "CANCELLED" || campaign.reservationReloadSafe !== true) return false;
+  return campaign.recipientIds.length > 0 && !campaign.submissionUnconfirmed && !campaign.genericSubmissionUnconfirmed &&
+    !campaign.deliveryUnconfirmed && !campaign.providerGroupId && (campaign.acceptedCount === null || campaign.acceptedCount === 0);
+}
+
+// W20 compose-entry: read ?copy/?edit/?template from the address, then strip.
+// Returns the first matching action. ?edit wins over ?copy (an edit link
+// never silently becomes content copy); ?template is independent but only one
+// entry action applies per load.
+function readComposeEntryParams(search: string): { kind: "copy" | "edit" | "template"; id: string } | null {
+  let edit = "";
+  let copy = "";
+  let template = "";
+  try {
+    const params = new URLSearchParams(search);
+    edit = (params.get("edit") ?? "").trim();
+    copy = (params.get("copy") ?? "").trim();
+    template = (params.get("template") ?? "").trim();
+  } catch {
+    return null;
+  }
+  if (edit) return { kind: "edit", id: edit };
+  if (copy) return { kind: "copy", id: copy };
+  if (template) return { kind: "template", id: template };
+  return null;
+}
+
+export { MMS_IMAGE_MAX_BYTES, ALIMTALK_CARD_LIMIT, recipientEligible, recipientVersionsMatch, EMPTY_TEMPLATE, EMPTY_CAMPAIGN, previewMessageExample, PURPOSE_TEMPLATES, EVENT_OFFSET_CHOICES, koreaToday, FIELD_LABELS, ATTENTION_STATUSES, isOverdue, needsAttention, RECIPIENT_STATUS_OPTIONS, asRecord, text, IMMEDIATE_SEND_NEEDS_CONNECTION, ALIMTALK_FALLBACK_NOTICE, ALIMTALK_NO_FALLBACK_NOTICE, campaignCharsetIssue, MESSAGE_CHANNEL_CHOICES, TEMPLATE_CHANNEL_CHOICES, textFamilyChannel, familyLabel, authoringTypeLabel, channelLabel, scheduleModeNotice, scheduleServerStatus, scheduleCheckedAt, scheduleStatusWithTime, participantStatusLabel, maskPhone, parseRecipientChanges, messageStatusLabel, deliveryStatusLabel, statusTone, hasExplicitTimeZone, scheduledInstant, formatHumanInstant, formatDate, formatScheduledInput, formatWhenShort, formatSavedSchedule, serverError, parseAutoNotify, parseTemplate, parseParticipant, parseDelivery, parseCampaign, TEMPLATE_VARIABLE_NAMES, canReloadCampaign, canReloadReservationEdit, readComposeEntryParams };
 export type { Template, Participant, Delivery, Campaign, ReadyState, RecipientChange, ChangeDetails, MessageSchedule, WorkspaceState, TemplateDraft, TemplateAttempt, CampaignDraft, CommandResult, ServerError, CampaignFieldError, SendPending, ProviderCheckAttempt, AudiencePreset, EventOffset, PurposeTemplate };

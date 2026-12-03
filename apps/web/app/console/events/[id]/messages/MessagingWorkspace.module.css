@@ -1161,10 +1161,8 @@
 .modalConfirm [role="group"] { padding: 0; border: 0; background: transparent; }
 .templatePickerLabel .textButton { min-height: 44px; }
 .templateManager {
-  display: grid;
-  grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.15fr);
-  gap: var(--s4);
-  align-items: start;
+  display: block;
+  min-width: 0;
 }
 .templateManager > p { grid-column: 1 / -1; }
 .templateManager .templateList {
