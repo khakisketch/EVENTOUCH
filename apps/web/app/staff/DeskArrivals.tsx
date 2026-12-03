@@ -131,13 +131,14 @@ function stateOf(arrival: DeskArrival, now: number, nametag: boolean): { tone: s
   if (arrival.printFailedAt) return { tone: "bad", label: "출력 실패" };
   if (stale(arrival, now)) return { tone: "old", label: "30분 지남" };
   if (!nametag) return { tone: "good", label: "도착" };
-  if (arrival.printedAt) return { tone: "good", label: "출력함" };
+  if (arrival.printedAt) return { tone: "good", label: "출력 보고됨" };
   return { tone: "info", label: arrival.printClaim ? "출력 중" : "출력 대기" };
 }
 
 // The person to serve next: the chosen row, else the one already on screen, else the longest
 // waiting one that is still fresh. `replaced` means the card changed by itself (handled on
-// another device), so its buttons stay off for a moment.
+// another device), so its buttons stay off until the operator explicitly confirms this person.
+// A locally finished card calls release(), so the next person after local work stays fast.
 export function useCurrentArrival(view: DeskArrivalView | null, selected: string) {
   const [pin, setPin] = useState({ id: "", replaced: false });
   const now = Date.now() + (view?.skew ?? 0);
@@ -149,28 +150,25 @@ export function useCurrentArrival(view: DeskArrivalView | null, selected: string
   }
   // Called when this screen finished with the card, so the next one is not a surprise.
   const release = useCallback(() => setPin({ id: "", replaced: false }), []);
-  return { arrival, replaced: pin.replaced && arrival?.id === pin.id, release };
+  // Called when the operator confirms an automatically switched card.
+  const confirm = useCallback(() => setPin((current) => ({ ...current, replaced: false })), []);
+  return { arrival, replaced: pin.replaced && arrival?.id === pin.id, release, confirm };
 }
 
-const SETTLE_MS = 1500;
 const REENTRY_REASONS = ["식사·외출", "기타"] as const;
 
-export function ArrivalNow({ view, arrival, replaced, busy: working, message, keys = false, onHand, onApprove, onReadmit, onPrint, onCancel }: {
+export function ArrivalNow({ view, arrival, replaced, busy: working, message, keys = false, onHand, onApprove, onReadmit, onPrint, onCancel, onConfirm }: {
   view: DeskArrivalView; arrival: DeskArrival; replaced: boolean; busy: boolean; message: string;
   /** A laptop desk with a keyboard: Enter hands the person over (the plain 건넸어요 case only). */
   keys?: boolean;
   onHand: () => void; onApprove: () => void; onReadmit: (reason: string) => void; onPrint: () => void; onCancel: () => void;
+  /** Explicit operator confirmation for an automatically switched card. */
+  onConfirm: () => void;
 }) {
   // The one-time re-entry question belongs to the person it was opened for.
   const [readmit, setReadmit] = useState<{ id: string; preset: "" | (typeof REENTRY_REASONS)[number]; other: string } | null>(null);
-  const [settled, setSettled] = useState("");
-  const settling = replaced && settled !== arrival.id;
-  useEffect(() => {
-    if (!replaced) return;
-    const timer = window.setTimeout(() => setSettled(arrival.id), SETTLE_MS);
-    return () => window.clearTimeout(timer);
-  }, [arrival.id, replaced]);
-  const busy = working || settling;
+  // A switched-in card never becomes actionable by itself: only an explicit confirm enables it.
+  const busy = working || replaced;
   // Enter is the same press as the primary button, never for a person who still needs a decision.
   const enterHands = keys && !arrival.review && !busy;
   useDeskShortcuts(enterHands, { Enter: onHand });
@@ -184,16 +182,18 @@ export function ArrivalNow({ view, arrival, replaced, busy: working, message, ke
   const kicker = review ? `${REVIEW_TEXT[review]} · 명찰 출력 안 함`
     : arrival.printFailedAt ? "도착 · 명찰 출력 실패"
       : stale(arrival, now) ? "도착한 지 30분이 지났습니다"
-        : !nametag ? "도착" : arrival.printedAt ? "도착 · 명찰 출력함" : "도착 · 명찰 출력 전";
+        : !nametag ? "도착" : arrival.printedAt ? "도착 · 명찰 출력 보고됨" : "도착 · 명찰 출력 전";
   return (
     <section className={styles.now} data-tone={review || arrival.printFailedAt ? "wait" : "good"} aria-label="지금 처리할 참가자">
       <p className={styles.kicker}>{kicker}</p>
       <h2 className={styles.name}>{arrival.name}</h2>
       <p className={styles.affiliation}>{affiliation(arrival) || "소속 없음"}</p>
       {arrival.namesake ? <p className={styles.problem}>이름과 소속이 같은 사람이 있습니다. 휴대폰의 접수 화면을 확인하세요.</p> : null}
-      {replaced ? <p className={styles.changed} role="status">앞 사람은 처리되어 다음 사람으로 바뀌었습니다.</p> : null}
+      {replaced ? <p className={styles.changed} role="status">앞 사람은 처리되어 다음 사람으로 바뀌었습니다. 이 분이 맞으면 확인해 주세요.</p> : null}
       {message ? <p className={styles.problem} role="alert">{message}</p> : null}
-      {!review ? (
+      {replaced ? (
+        <ProductButton type="button" variant="primary" className={styles.hand} disabled={working} onClick={onConfirm}>이 분이 맞습니다</ProductButton>
+      ) : !review ? (
         <ProductButton type="button" variant="primary" className={styles.hand} disabled={busy} aria-keyshortcuts={keys ? "Enter" : undefined} onClick={onHand}>{nametag ? "건넸어요 · 입장" : "입장 처리"}{keys ? <kbd className={styles.key}>Enter</kbd> : null}</ProductButton>
       ) : approvable ? (
         <ProductButton type="button" variant="primary" className={styles.hand} disabled={busy} onClick={onApprove}>승인하고 입장</ProductButton>
@@ -260,19 +260,29 @@ export function ArrivalList({ view, error, selected, titled = true, keys = false
 }
 
 // Prints waiting tags in order, one at a time. A claim on the server keeps a second laptop at
-// the same desk from printing the same one.
-export function ArrivalPrinter({ eventId, assignmentId, view, enabled, station, forced, onForcedHandled, onDone }: {
-  eventId: string; assignmentId: string; view: DeskArrivalView | null; enabled: boolean; station: string;
+// the same desk from printing the same one. Printing starts only on a fresh read: a pending
+// effect (a scan, correction or list read that has not answered yet) never auto-prints after a
+// desk or event switch, and a forced print passes the same readiness gate. Only the browser
+// print dialog going out is reported; that is not proof the paper came out.
+export function ArrivalPrinter({ eventId, assignmentId, deskId, fresh, view, enabled, station, forced, onForcedHandled, onDone }: {
+  eventId: string; assignmentId: string; deskId: string; fresh: boolean; view: DeskArrivalView | null; enabled: boolean; station: string;
   forced: string; onForcedHandled: () => void; onDone: (participantId: string) => void;
 }) {
   const [job, setJob] = useState<DeskArrival | null>(null);
   const busy = useRef(false);
   // Tags this screen already sent to the printer, so a lost report never prints them again.
   const printed = useRef(new Map<string, boolean>());
-  const report = useCallback((deskId: string, arrivalId: string, ok: boolean) =>
-    sendDeskCommand(eventId, "arrival.print-result", assignmentId, { deskId, arrivalId, station, ok }), [eventId, assignmentId, station]);
+  const report = useCallback((readDeskId: string, arrivalId: string, ok: boolean) =>
+    sendDeskCommand(eventId, "arrival.print-result", assignmentId, { deskId: readDeskId, arrivalId, station, ok }), [eventId, assignmentId, station]);
+  // A desk or event switch drops a mounted print job: its report would name the old desk.
   useEffect(() => {
-    if (!view || !view.desk.nametag || job || busy.current) return;
+    if (job && (!view || view.desk.id !== deskId)) { setJob(null); printed.current.clear(); }
+    busy.current = false;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventId, deskId]);
+  useEffect(() => {
+    if (!view || !view.desk.nametag || view.desk.id !== deskId || job || busy.current) return;
+    if (!fresh) { if (forced) onForcedHandled(); return; }
     const now = Date.now() + view.skew;
     const unreported = view.arrivals.find((item) => printed.current.has(item.id) &&
       !item.printedAt && !item.printFailedAt && item.printClaim?.station === station);
@@ -281,7 +291,7 @@ export function ArrivalPrinter({ eventId, assignmentId, view, enabled, station, 
       void report(view.desk.id, unreported.id, printed.current.get(unreported.id)!).finally(() => { busy.current = false; });
       return;
     }
-    const wanted = forced ? view.arrivals.find((item) => item.id === forced) : enabled
+    const wanted = forced ? view.arrivals.find((item) => item.id === forced && !item.review) : enabled
       ? view.arrivals.find((item) => !item.review && !item.printedAt && !item.printFailedAt && !stale(item, now) &&
         !printed.current.has(item.id) &&
         (!item.printClaim || item.printClaim.station === station || now - Date.parse(item.printClaim.at) > CLAIM_MS))
@@ -294,7 +304,7 @@ export function ArrivalPrinter({ eventId, assignmentId, view, enabled, station, 
         if (result.ok && result.data.claimed === true) setJob(wanted);
         else busy.current = false;
       });
-  }, [view, enabled, forced, job, eventId, assignmentId, station, onForcedHandled, report]);
+  }, [view, deskId, fresh, enabled, forced, job, eventId, assignmentId, station, onForcedHandled, report]);
 
   if (!job || !view) return null;
   const settle = (ok: boolean) => {

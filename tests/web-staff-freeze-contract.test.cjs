@@ -143,9 +143,10 @@ test('H8: the console receiving screen offers 부스 only for STAFF-mode booths;
     /\{activeTask === "desk" && activeScope\.desks\.length > 1 \? \(/u,
   ]) assert.match(work, desk, `desk-only control is gated: ${desk}`);
   // The desk-only machinery keys off the desk task: exits/arrivals use `task`, the F2/F3 shortcuts use deskKeys, the draft guard is generic.
+  // Arrival P0 (2026-12-03): the mounted DeskKeys also wait for the arrival gate and an operator-confirmed card.
   assert.match(work, /const exitsOn = Boolean\(embedded\) && task === "desk" &&/u);
   assert.match(work, /const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen;/u);
-  assert.match(work, /<DeskKeys enabled=\{deskKeys\} handlers=\{\{/u);
+  assert.match(work, /<DeskKeys enabled=\{deskKeys && arrivalActionable\(\) && !arrivalCard\.replaced\} handlers=\{\{/u);
   assert.match(work, /useConsoleDraftGuard\(Boolean\(embedded\) && \(\(result\.kind === "failed" && Boolean\(result\.uncertain\)\) \|\| correctUnknown\)/u, 'an unconfirmed booth write also blocks leaving');
 });
 
