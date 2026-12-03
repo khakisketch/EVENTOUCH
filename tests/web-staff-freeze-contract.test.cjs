@@ -146,7 +146,9 @@ test('H8: the console receiving screen offers 부스 only for STAFF-mode booths;
   // Arrival P0 (2026-12-03): the mounted DeskKeys also wait for the arrival gate and an operator-confirmed card.
   assert.match(work, /const exitsOn = Boolean\(embedded\) && task === "desk" &&/u);
   assert.match(work, /const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen;/u);
-  assert.match(work, /<DeskKeys enabled=\{deskKeys && arrivalActionable\(\) && !arrivalCard\.replaced\} handlers=\{\{/u);
+  assert.match(work, /<DeskKeys enabled=\{deskKeys && arrivalActionable\(\) && !switchedUnconfirmed\} handlers=\{\{/u);
+  assert.match(work, /F3: canSwitchDirection && !arrivalBusy \? \(\) => void switchDirection\(selectedDesk\?\.action === "OUT" \? "IN" : "OUT"\) : undefined/u,
+    "F3 keeps the desk direction switch while only the arrival move is gated");
   assert.match(work, /useConsoleDraftGuard\(Boolean\(embedded\) && \(\(result\.kind === "failed" && Boolean\(result\.uncertain\)\) \|\| correctUnknown\)/u, 'an unconfirmed booth write also blocks leaving');
 });
 

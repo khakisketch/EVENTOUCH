@@ -1314,23 +1314,34 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     ? activeScope.boothVisits.filter((visit) => !selectedBooth || visit.boothId === selectedBooth.id).slice(0, 10)
     : [];
   // Arrival actions (handover, approve, cancel, print) run on the desk the last fresh read named.
-  // They stay off while the direction is unconfirmed, the desk is not ready, a scan or
-  // correction is still uncertain, or the list read failed.
+  // They stay off while the direction is unconfirmed, the read disagrees with the selector,
+  // the desk is not ready, a scan or correction is still uncertain, the list is still
+  // reading, or the list read failed.
   function arrivalActionable(): boolean {
     const scanUncertain = result.kind === "failed" && result.uncertain;
     return Boolean(arrivalsOn && ready && selectedDesk && arrivalDesk?.id === deskId && assignment &&
-      (!arrivals.error || Boolean(arrivals.view)) && !directionReview && !confirmingDirection &&
+      arrivals.view && arrivals.view.desk.id === deskId && !arrivals.error &&
+      arrivals.view.eventId === targetEventId && (arrivals.view.assignmentId ?? "") === arrivalAssignment &&
+      selectedDesk.action === arrivalDesk.action && selectedDesk.open !== false && arrivalDesk.open !== false &&
+      directionMatchesView() && !directionReview && !confirmingDirection &&
       !pendingScanRef.current && !pendingCorrectRef.current && !correctUnknown && !scanUncertain &&
-      result.kind === "idle" && !sessionExpired && !arrivals.expired);
+      !refreshing && result.kind === "idle" && !sessionExpired && !arrivals.expired);
+  }
+  function directionMatchesView(): boolean {
+    const readAction = arrivals.view?.desk.action;
+    return readAction === "IN" || readAction === "OUT"
+      ? readAction === selectedDesk?.action && arrivalDesk?.action === selectedDesk?.action
+      : true;
   }
   function arrivalHoldReason(): string {
     if (!arrivalsOn) return "";
     if (!arrivalActionable()) {
-      if (directionReview || confirmingDirection) return directionChanged ? "바뀐 데스크 방향을 먼저 확인해 주세요." : "데스크 업무 방향을 먼저 확인해 주세요.";
+      if (directionReview || confirmingDirection || !directionMatchesView()) return directionChanged ? "바뀐 데스크 방향을 먼저 확인해 주세요." : "데스크 업무 방향을 먼저 확인해 주세요.";
+      if (refreshing) return "도착 목록을 다시 확인하는 중입니다. 잠시 뒤 다시 시도해 주세요.";
       if (pendingScanRef.current || pendingCorrectRef.current || correctUnknown || (result.kind === "failed" && result.uncertain)) return "진행 중인 처리가 먼저 끝나야 합니다.";
       if (!ready || !selectedDesk || arrivalDesk?.id !== deskId || !assignment) return "데스크 상태를 먼저 확인해 주세요.";
       if (result.kind !== "idle") return "스캔 결과를 먼저 정리해 주세요.";
-      if (arrivals.error && !arrivals.view) return "도착 목록을 다시 확인한 뒤 진행해 주세요.";
+      if (arrivals.error || !arrivals.view || arrivals.view.desk.id !== deskId) return "도착 목록을 다시 확인한 뒤 진행해 주세요.";
       if (sessionExpired || arrivals.expired) return "로그인이 만료됐습니다. 다시 로그인한 뒤 진행해 주세요.";
     }
     return "";
@@ -2034,9 +2045,14 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // 노트북 데스크 단축키 (UX 개선 11호): a laptop at a desk, nothing open on top of it. Enter lives on the arrival card.
   const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen;
   const canSwitchDirection = Boolean(selectedDesk && !directionReview && (embedded || operatorViewer) && !switching && !scanControlsLocked && !submitting && !writeLocked);
-  const arrowArrival = arrivalsOn && result.kind === "idle" && !arrivalBusy && !writeLocked && arrivalActionable() && !arrivalCard.replaced && (arrivals.view?.arrivals.length ?? 0) > 1;
+  // Whether the explicit switched-card confirm applies at all: the embedded console receiving
+  // screen only. On /staff the same operator already owns the scan task, so a fast next person
+  // after their own handling must not be asked again.
+  const requireSwitchConfirm = Boolean(embedded);
+  const switchedUnconfirmed = requireSwitchConfirm && arrivalCard.replaced;
+  const arrowArrival = arrivalsOn && result.kind === "idle" && !arrivalBusy && !writeLocked && arrivalActionable() && !switchedUnconfirmed && (arrivals.view?.arrivals.length ?? 0) > 1;
   function stepArrival(step: 1 | -1) {
-    if (!arrivalActionable() || arrivalCard.replaced) return;
+    if (!arrivalActionable() || switchedUnconfirmed) return;
     const list = arrivals.view?.arrivals ?? [];
     const at = list.findIndex((item) => item.id === waiting?.id);
     const next = list[Math.min(list.length - 1, Math.max(0, (at < 0 ? (step > 0 ? -1 : list.length) : at) + step))];
@@ -2071,15 +2087,23 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     if (!sent.ok && sent.status === 401) setSessionExpired(true);
     return sent;
   }
-  async function runArrival(work: () => Promise<{ ok: boolean; message?: string }>) {
-    if (arrivalBusy || writeLocked || !arrivalActionable()) return;
+  async function runArrival(kind: "handover" | "approve" | "readmit" | "cancel" | "print",
+    arrival: DeskArrival, work: () => Promise<{ ok: boolean; message?: string }>) {
+    if (arrivalBusy || writeLocked || switching || !arrivalActionable() || switchedUnconfirmed) return;
     setArrivalBusy(true);
     setArrivalMessage("");
     const outcome = await work();
     if (!outcome.ok) setArrivalMessage(outcome.message ?? "처리하지 못했습니다.");
     await arrivals.refresh();
-    if (outcome.ok) arrivalCard.release();
+    // Only the completed target is released: a card that switched itself meanwhile still needs confirming.
+    if (outcome.ok) arrivalCard.release(arrival.id);
     setArrivalBusy(false);
+  }
+  async function reviewPrint(arrivalId: string, ok: boolean) {
+    void runArrival("print", { id: arrivalId } as DeskArrival, async () => {
+      const sent = await sendDesk("arrival.print-result", arrivalAssignment, { deskId, arrivalId, station: stationRef.current, ok });
+      return sent.ok ? sent : sent;
+    });
   }
   async function handOver(arrival: DeskArrival, reentryReason?: string) {
     // Bind to the desk the last fresh read named: a switch or refresh meanwhile must not
@@ -2102,9 +2126,15 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   }
   async function approveAndHandOver(arrival: DeskArrival) {
     // Only the status shown on the card is approved: a cancellation made meanwhile stays cancelled.
+    // Re-check the latest scope before handing over: an approval without a following entry is a
+    // partial success, so report it and stop instead of pretending the person entered.
     const approved = await sendDesk("participant.status", arrivalAssignment,
       { id: arrival.participantId, status: "APPROVED", expectedStatus: arrival.review });
-    return approved.ok ? handOver(arrival) : approved;
+    if (!approved.ok) return approved;
+    if (!(await load(true)) || currentEventRef.current !== targetEventId || selectedDeskIdRef.current !== deskId) {
+      return { ok: false as const, message: "승인은 됐지만 입장을 확인하지 못했습니다. 도착 목록을 다시 확인한 뒤 입장 처리를 눌러 주세요." };
+    }
+    return handOver(arrival);
   }
   // A staff phone in line mode sends the ticket to its desk instead of admitting there and then.
   async function lineScan(code: string) {
@@ -2839,13 +2869,13 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         {result.kind === "idle" && arrivalsOn && arrivals.view && handed ? (
           <div className={prizeStyles.handed} role="status"><span>입장 완료</span><strong>{handed}</strong></div>
         ) : result.kind === "idle" && arrivals.view && waiting && (selectedArrival || !cameraMounted) ? (
-          <ArrivalNow view={arrivals.view} arrival={waiting} replaced={arrivalCard.replaced} busy={arrivalBusy || writeLocked || !arrivalActionable()} message={arrivalHoldReason() || arrivalMessage} keys={deskKeys}
-            onHand={() => void runArrival(() => handOver(waiting))}
-            onApprove={() => void runArrival(() => approveAndHandOver(waiting))}
-            onReadmit={(reason) => void runArrival(() => handOver(waiting, reason))}
-            onPrint={() => { if (arrivalActionable()) setForcedPrint(waiting.id); else setArrivalMessage(arrivalHoldReason()); }}
+          <ArrivalNow view={arrivals.view} arrival={waiting} replaced={switchedUnconfirmed} busy={arrivalBusy || writeLocked || switching || !arrivalActionable()} message={arrivalHoldReason() || arrivalMessage} keys={deskKeys}
+            onHand={() => void runArrival("handover", waiting, () => handOver(waiting))}
+            onApprove={() => void runArrival("approve", waiting, () => approveAndHandOver(waiting))}
+            onReadmit={(reason) => void runArrival("readmit", waiting, () => handOver(waiting, reason))}
+            onPrint={() => { if (arrivalActionable() && !switchedUnconfirmed) setForcedPrint(waiting.id); else setArrivalMessage(arrivalHoldReason()); }}
             onConfirm={() => arrivalCard.confirm()}
-            onCancel={() => void runArrival(async () => {
+            onCancel={() => void runArrival("cancel", waiting, async () => {
               const atDesk = arrivalDesk?.id === deskId ? arrivalDesk : null;
               if (!arrivalsOn || !atDesk || arrivals.view?.desk.id !== deskId) return { ok: false as const, message: "데스크 상태를 다시 확인한 뒤 진행해 주세요." };
               const sent = await sendDesk("arrival.cancel", arrivalAssignment, { deskId: atDesk.id, arrivalId: waiting.id });
@@ -3180,8 +3210,13 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </div>
       ) : null}
       {arrivalsOn ? (
-        <ArrivalPrinter eventId={targetEventId} assignmentId={arrivalAssignment} deskId={deskId} fresh={arrivalActionable()} view={arrivals.view} station={stationRef.current}
-          enabled={autoPrint && !printPending && !nametagOpen && arrivalActionable()} forced={forcedPrint} onForcedHandled={clearForcedPrint}
+        <ArrivalPrinter eventId={targetEventId} assignmentId={arrivalAssignment} deskId={deskId}
+          action={arrivalDesk?.action ?? ""} open={arrivalDesk?.open !== false}
+          enabled={autoPrint && !printPending && !nametagOpen && arrivalActionable() && !switchedUnconfirmed}
+          station={stationRef.current} arrival={autoPrint ? (waiting?.id ?? "") : ""} fresh={arrivalActionable() && !refreshing}
+          view={arrivalsOn ? arrivals.view : null} reviewServer={(kind, arrivalId, ok) => {
+            if (kind === "print") void reviewPrint(arrivalId, ok);
+          }} forced={forcedPrint} onForcedHandled={clearForcedPrint}
           onDone={(participantId) => { printedParticipantsRef.current.add(participantId); }} />
       ) : null}
       {phoneLinkOpen && selectedDesk ? (
@@ -3194,9 +3229,11 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       ) : null}
       {autoMs && !holdForNextScan && !printPending ? <AutoAdvance key={`advance-${resultSeq}`} ms={autoMs} onAdvance={prepareNextParticipant} /> : null}
       <ScannerKeys onScan={onScannerCode} />
-      <DeskKeys enabled={deskKeys && arrivalActionable() && !arrivalCard.replaced} handlers={{
+      <DeskKeys enabled={deskKeys && arrivalActionable() && !switchedUnconfirmed} handlers={{
         F2: embedded && entryMode === "scan" && !scanControlsLocked && !submitting && selectedDesk ? () => chooseEntryMode("roster") : undefined,
-        F3: canSwitchDirection ? () => void switchDirection(selectedDesk?.action === "OUT" ? "IN" : "OUT") : undefined,
+        // F3 switches the desk direction, not the arrival: it must stay available on a 퇴장 desk
+        // and while a switched-in arrival waits for confirm (only the arrival move is gated).
+        F3: canSwitchDirection && !arrivalBusy ? () => void switchDirection(selectedDesk?.action === "OUT" ? "IN" : "OUT") : undefined,
         ArrowUp: arrowArrival ? () => stepArrival(-1) : undefined,
         ArrowDown: arrowArrival ? () => stepArrival(1) : undefined,
       }} />

@@ -1,9 +1,10 @@
 'use strict';
 
 // Console-only P0 arrival safeguards (W23): a switched-in arrival card needs an explicit
-// operator confirm, arrival actions stay on the current reliable desk direction/readiness,
-// pending scans/corrections and fresh-read gates block prints, and print copy never promises
-// hardware evidence. Synthetic source-level tests only: no real print, send or production.
+// operator confirm on the embedded console only, arrival actions stay on the current reliable
+// desk direction/readiness, late claim responses revalidate scope before printing, and print
+// copy never promises hardware evidence. Synthetic source-level tests first, then real
+// state-transition tests in web-console-arrival-transitions (no real print, send or production).
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -14,12 +15,16 @@ const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const arrivals = () => read("apps/web/app/staff/DeskArrivals.tsx");
 const work = () => read("apps/web/app/staff/StaffEventWork.tsx");
 
-test("a switched-in arrival card needs explicit operator confirmation, not a timer", () => {
+test("a switched-in arrival card needs explicit operator confirmation on the embedded console", () => {
   // useCurrentArrival latches `replaced` and offers confirm(); no auto-settle timer may re-enable it.
   assert.match(arrivals(), /const confirm = useCallback\(\(\) => setPin\(\(current\) => \(\{[^{}]*replaced: false[^{}]*\}\)\), \[\]\);/u);
   assert.match(arrivals(), /return \{ arrival, replaced: pin\.replaced && arrival\?\.id === pin\.id, release, confirm \};/u);
   assert.doesNotMatch(arrivals(), /SETTLE_MS|setSettled|settling/u, "no timer may make a switched card actionable by itself");
-  // The card shows a confirm action while replaced, and all other actions stay hidden behind it.
+  // Only the embedded console asks: /staff operators own the scan task and keep the fast next person.
+  assert.match(work(), /const requireSwitchConfirm = Boolean\(embedded\);/u);
+  assert.match(work(), /const switchedUnconfirmed = requireSwitchConfirm && arrivalCard\.replaced;/u);
+  assert.match(work(), /replaced=\{switchedUnconfirmed\}/u, "the card's replaced prop follows the embedded-only gate");
+  // The card shows a confirm action while unconfirmed, and all other actions stay hidden behind it.
   assert.match(arrivals(), /이 분이 맞으면 확인해 주세요/u);
   assert.match(arrivals(), /<ProductButton[^>]*onClick=\{onConfirm\}>이 분이 맞습니다<\/ProductButton>/u);
   assert.match(arrivals(), /\{replaced \? \(\s*<ProductButton[^>]*onClick=\{onConfirm\}>/u);
@@ -27,31 +32,47 @@ test("a switched-in arrival card needs explicit operator confirmation, not a tim
   assert.match(arrivals(), /disabled=\{working\} onClick=\{onConfirm\}/u);
 });
 
-test("keyboard Enter follows the same confirm gate as the buttons", () => {
+test("keyboard Enter follows the same confirm gate as the buttons; F2/F3 keep working", () => {
   const source = arrivals();
   // Enter stays bound to the primary button only, and busy (which includes replaced) gates it.
   assert.match(source, /const busy = working \|\| replaced;/u);
   assert.match(source, /const enterHands = keys && !arrival\.review && !busy;/u);
   assert.match(source, /useDeskShortcuts\(enterHands, \{ Enter: onHand \}\)/u);
-  assert.match(work(), /<DeskKeys enabled=\{deskKeys && arrivalActionable\(\) && !arrivalCard\.replaced\} handlers=\{\{/u,
-    "arrow/repeat keys stay off on a switched card until it is confirmed");
+  assert.match(work(), /<DeskKeys enabled=\{deskKeys && arrivalActionable\(\) && !switchedUnconfirmed\} handlers=\{\{/u,
+    "arrow/repeat keys stay off on an unconfirmed switched card");
+  assert.match(work(), /enabled=\{deskKeys && arrivalActionable\(\) && !switchedUnconfirmed\} handlers=\{\{\s*\n?\s*F2:[^]*?F3: canSwitchDirection && !arrivalBusy \?/u,
+    "F2/F3 direction and entry-mode switches stay mounted while the arrival move alone is gated");
 });
 
 test("arrival handover, approve, cancel and print share one desk-direction and freshness gate", () => {
   const source = work();
   assert.match(source, /function arrivalActionable\(\): boolean \{[\s\S]*?return Boolean\(arrivalsOn && ready && selectedDesk && arrivalDesk\?\.id === deskId && assignment &&/u,
     "the gate names the reliable desk direction, readiness and the bound assignment");
-  assert.match(source, /\(!arrivals\.error \|\| Boolean\(arrivals\.view\)\) && !directionReview && !confirmingDirection &&/u,
-    "an unconfirmed direction or a failed list read blocks the actions");
+  assert.match(source, /arrivals\.view && arrivals\.view\.desk\.id === deskId && !arrivals\.error &&/u,
+    "the gate needs the current bound read, not an error with a stale view");
+  assert.match(source, /arrivals\.view\.eventId === targetEventId && \(arrivals\.view\.assignmentId \?\? ""\) === arrivalAssignment &&/u,
+    "the gate needs the read to belong to this event and assignment");
+  assert.match(source, /selectedDesk\.action === arrivalDesk\.action && selectedDesk\.open !== false && arrivalDesk\.open !== false &&/u,
+    "the gate needs the direction and open state to agree, from the selector and the read");
+  assert.match(source, /directionMatchesView\(\) && !directionReview && !confirmingDirection &&/u,
+    "an unconfirmed direction or a direction the read disagrees with blocks the actions");
   assert.match(source, /!pendingScanRef\.current && !pendingCorrectRef\.current && !correctUnknown && !scanUncertain &&/u,
     "a pending scan, correction or uncertain result blocks the actions");
-  assert.match(source, /result\.kind === "idle" && !sessionExpired && !arrivals\.expired\);/u,
-    "an expired login blocks the actions");
-  assert.match(source, /if \(arrivalBusy \|\| writeLocked \|\| !arrivalActionable\(\)\) return;/u, "runArrival enforces the gate");
-  assert.match(source, /busy=\{arrivalBusy \|\| writeLocked \|\| !arrivalActionable\(\)\}/u, "the card shows the gate as disabled");
+  assert.match(source, /!refreshing && result\.kind === "idle" && !sessionExpired && !arrivals\.expired\);/u,
+    "a list read in flight or an expired login blocks the actions");
+  assert.match(source, /async function runArrival\(kind: "(handover|approve|readmit|cancel|print)"[\s\S]{0,200}?if \(arrivalBusy \|\| writeLocked \|\| switching \|\| !arrivalActionable\(\) \|\| switchedUnconfirmed\) return;/u,
+    "runArrival names the kind and enforces the gate, the switch lock and the confirm");
+  assert.match(source, /busy=\{arrivalBusy \|\| writeLocked \|\| switching \|\| !arrivalActionable\(\)\}/u, "the card shows the gate as disabled");
   assert.match(source, /message=\{arrivalHoldReason\(\) \|\| arrivalMessage\}/u, "the card names the hold reason");
-  assert.match(source, /onPrint=\{\(\) => \{ if \(arrivalActionable\(\)\) setForcedPrint\(waiting\.id\); else setArrivalMessage\(arrivalHoldReason\(\)\); \}\}/u,
+  assert.match(source, /도착 목록을 다시 확인하는 중입니다\. 잠시 뒤 다시 시도해 주세요\./u, "a read in flight gets its own hold reason");
+  assert.match(source, /onPrint=\{\(\) => \{ if \(arrivalActionable\(\) && !switchedUnconfirmed\) setForcedPrint\(waiting\.id\); else setArrivalMessage\(arrivalHoldReason\(\)\); \}\}/u,
     "a forced print passes the same gate and explains the hold otherwise");
+});
+
+test("an approve without a following entry is a reported partial success, not a silent entry", () => {
+  const source = work();
+  assert.match(source, /if \(!\(await load\(true\)\) \|\| currentEventRef\.current !== targetEventId \|\| selectedDeskIdRef\.current !== deskId\) \{\s*\n?\s*return \{ ok: false as const, message: "승인은 됐지만 입장을 확인하지 못했습니다\. 도착 목록을 다시 확인한 뒤 입장 처리를 눌러 주세요\." \};/u);
+  assert.match(source, /return handOver\(arrival\);\s*\n?\s*\}/u, "handover still follows a re-checked scope");
 });
 
 test("handover and cancel bind to the desk the last fresh read named", () => {
@@ -63,17 +84,27 @@ test("handover and cancel bind to the desk the last fresh read named", () => {
     "cancel refuses the same stale-desk case");
 });
 
-test("print jobs never auto-start after a desk or event change, and copy promises no hardware evidence", () => {
+test("print jobs revalidate scope on the late claim response and bind reports to the job", () => {
   const source = arrivals();
-  assert.match(source, /deskId: string; fresh: boolean;/u, "the printer receives the bound desk id and a freshness bit");
+  assert.match(source, /eventId\?: string; assignmentId\?: string;/u, "the view carries the read identity for the claim check");
+  assert.match(source, /export function ArrivalPrinter\(\{ eventId, assignmentId, deskId, action, open, enabled, station, arrival, fresh, view, reviewServer,[\s\S]{0,120}?forced, onForcedHandled, onDone \}/u,
+    "the printer receives the bound desk, direction, open state, exact target and a fresh bit");
   assert.match(source, /if \(!view \|\| !view\.desk\.nametag \|\| view\.desk\.id !== deskId \|\| job \|\| busy\.current\) return;/u,
     "a read for another desk never starts a job");
+  assert.match(source, /const wanted = view\.arrivals\.find\(\(item\) => item\.id === \(forced \|\| arrival\)\);/u,
+    "only the exact asked-for arrival prints, never a fallback next person");
+  assert.match(source, /if \(wanted\.review \|\| wanted\.printedAt \|\| wanted\.printFailedAt \|\| stale\(wanted, now\)/u,
+    "a decided, already-printed or stale card never prints");
+  assert.match(source, /if \(eventId !== claim\.eventId \|\| assignmentId !== claim\.assignmentId \|\|/u,
+    "a late claim response re-checks the current event, assignment and desk before printing");
+  assert.match(source, /deskId !== claim\.deskId \|\| !enabled \|\| !fresh\) \{ busy\.current = false; return; \}/u,
+    "a late claim also re-checks the latest enabled read and the fresh bit");
+  assert.match(source, /const scope = jobScope\.current;\s*\n?\s*reviewServer\("print", job\.id, ok\);/u,
+    "the result goes through the gated review path, scoped to the job's own read");
+  assert.match(source, /void sendDeskCommand\(scope\.eventId, "arrival\.print-result", scope\.assignmentId, \{ deskId: scope\.deskId, arrivalId: job\.id, station, ok \}\)/u,
+    "the report names the job's desk, never the latest render");
   assert.match(source, /if \(!fresh\) \{ if \(forced\) onForcedHandled\(\); return; \}/u,
     "a pending effect drops both automatic and forced prints, consuming the forced request");
-  assert.match(source, /useEffect\(\(\) => \{\s*if \(job && \(!view \|\| view\.desk\.id !== deskId\)\) \{ setJob\(null\); printed\.current\.clear\(\); \}/u,
-    "a desk or event switch drops a mounted print job instead of reporting it against the old desk");
-  assert.match(source, /const wanted = forced \? view\.arrivals\.find\(\(item\) => item\.id === forced && !item\.review\)/u,
-    "a forced print never prints a card that needs a decision");
   for (const banned of ["출력함", "인쇄로 보냈습니다"]) {
     assert.doesNotMatch(arrivals(), new RegExp(banned, "u"), `no hardware promise in DeskArrivals: ${banned}`);
   }
@@ -84,8 +115,12 @@ test("print jobs never auto-start after a desk or event change, and copy promise
     "the scan print state names the dialog handoff and asks for a paper check");
 });
 
-test("staff-only path behavior is untouched", () => {
+test("only a completed target is released, and staff-only path behavior is untouched", () => {
   const source = work();
+  assert.match(arrivals(), /const release = useCallback\(\(\s*finishedId\?: string\) => setPin\(\(current\) =>/u,
+    "release takes the finished arrival id");
+  assert.match(source, /if \(outcome\.ok\) arrivalCard\.release\(arrival\.id\);/u,
+    "only the completed target releases; a meanwhile auto-switched card still needs confirming");
   assert.match(source, /export default function StaffEventWork\(\{ eventId, embedded \}: \{ eventId: string; embedded\?: EmbeddedDesk \}/u,
     "the embedded/staff split stays on one component");
   assert.match(source, /const arrivals = useDeskArrivals\(targetEventId, deskId, arrivalAssignment, arrivalsOn \|\| exitsOn\);/u,
