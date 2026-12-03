@@ -1,0 +1,207 @@
+"use client";
+
+// W17/W20 템플릿 편집기 드로어: 편집기·저장/보관·복구만 든다. 목록은
+// templates/TemplateLibraryList가 탭에 평면으로 둔다(보관 확인만 양쪽에).
+// 표시와 콜백만 받는다. 초안·쓰기·영수증 ref와 모든 명령은 페이지 수준에
+// 두고, 드로어를 닫아도 상태가 유지된다(선례: list/CampaignDetailDrawer).
+// 작성 페이지에서도 같은 드로어를 연다: 초안·선택 유지(UX-CONTRACT :164).
+// 미확인 영수증(pendingTemplate)은 오버레이와 함께 유지된다: 드로어를 닫았다
+// 다시 열어도 복구 패널이 그대로 있다(3-4 K19·K21: 영수증은 드로어 수명에
+// 묶이지 않는다). 본문 커서는 ref prop으로 잇는다: 변수 칩이 워크스페이스의
+// insertTemplateVariable(커서 위치 삽입)을 그대로 쓴다.
+
+import ProductButton from "../../../../../ui/ProductButton";
+import ValidatedForm from "../../../../../ui/ValidatedForm";
+import ConsoleChoiceGroup from "../../../../console-ui/ConsoleChoiceGroup";
+import ConsoleConfirm from "../../../../console-ui/ConsoleConfirm";
+import ConsoleDialog from "../../../../console-ui/ConsoleDialog";
+import ConsoleFormActions from "../../../../console-ui/ConsoleFormActions";
+import ConsoleNotice from "../../../../console-ui/ConsoleNotice";
+import { PlusIcon } from "../../../../console-ui/ConsoleIcons";
+import {
+  FIELD_LABELS,
+  TEMPLATE_CHANNEL_CHOICES,
+  TEMPLATE_VARIABLE_NAMES,
+  type Template,
+  type TemplateAttempt,
+  type TemplateDraft,
+} from "../shared/message-model";
+import styles from "../MessagingWorkspace.module.css";
+import uiStyles from "../../../../console-ui/console-ui.module.css";
+import type { FormEvent, RefObject } from "react";
+
+export type TemplateEditorDrawerProps = {
+  /** 미확인 저장/보관 시도. 닫기 게이트와 푸터를 같은 값으로 잠근다. */
+  pendingTemplate: TemplateAttempt | null;
+  templateDraft: TemplateDraft;
+  editingArchived: boolean;
+  templateError: string | null;
+  templateFieldError: { field: string; message: string } | null;
+  templateNotice: string | null;
+  otherTemplateReceipt: boolean;
+  refreshingOtherTemplate: boolean;
+  checkingTemplate: boolean;
+  abandonTemplateConfirm: boolean;
+  templateEditConfirm: Template | null;
+  templateResetConfirm: boolean;
+  messagesLocked: boolean;
+  messagesLockReason: string | undefined;
+  busyAction: string | null;
+  templateRecoveryLocked: boolean;
+  /** 본문 textarea의 실제 DOM ref. 변수 삽입이 커서 위치에 들어가도록 잇는다. */
+  bodyRef: RefObject<HTMLTextAreaElement | null>;
+  onClose: () => void;
+  onDraftChange: (next: TemplateDraft) => void;
+  onInsertVariable: (name: string) => void;
+  onSave: (event: FormEvent<HTMLFormElement>) => void;
+  onCheckSave: () => void;
+  onRetryPending: () => void;
+  onAbandonRequest: () => void;
+  onConfirmAbandon: () => void;
+  onCancelAbandon: () => void;
+  onConfirmEdit: () => void;
+  onCancelEditConfirm: () => void;
+  onRequestNew: () => void;
+  onClearDraft: () => void;
+  onCancelResetConfirm: () => void;
+};
+
+export default function TemplateEditorDrawer({
+  pendingTemplate,
+  templateDraft,
+  editingArchived,
+  templateError,
+  templateFieldError,
+  templateNotice,
+  otherTemplateReceipt,
+  refreshingOtherTemplate,
+  checkingTemplate,
+  abandonTemplateConfirm,
+  templateEditConfirm,
+  templateResetConfirm,
+  messagesLocked,
+  messagesLockReason,
+  busyAction,
+  templateRecoveryLocked,
+  bodyRef,
+  onClose,
+  onDraftChange,
+  onInsertVariable,
+  onSave,
+  onCheckSave,
+  onRetryPending,
+  onAbandonRequest,
+  onConfirmAbandon,
+  onCancelAbandon,
+  onConfirmEdit,
+  onCancelEditConfirm,
+  onRequestNew,
+  onClearDraft,
+  onCancelResetConfirm,
+}: TemplateEditorDrawerProps) {
+  const closeLocked = pendingTemplate !== null;
+  return (
+    <ConsoleDialog presentation="drawer" title={templateDraft.id ? "템플릿 수정" : "새 템플릿"} titleId="template-editor-heading"
+      busy={busyAction !== null} canClose={() => !closeLocked} onClose={onClose}
+      footer={<ProductButton type="button" variant="ghost" disabled={closeLocked || busyAction !== null} onClick={onClose}>닫기</ProductButton>}>
+      {templateNotice ? <ConsoleNotice tone="success" role="status">{templateNotice}</ConsoleNotice> : null}
+      {templateError && !pendingTemplate ? <ConsoleNotice tone="danger" role="alert">{templateError}</ConsoleNotice> : null}
+      {pendingTemplate ? <section className={styles.sendRecovery} aria-labelledby="template-recovery-heading">
+        <h2 id="template-recovery-heading" tabIndex={-1}>{pendingTemplate.command === "template.save" ? "템플릿 저장 확인 필요" : pendingTemplate.payload.archived ? "템플릿 보관 확인 필요" : "템플릿 복원 확인 필요"}</h2>
+        <p>변경이 이미 반영됐을 수 있습니다. 서버 처리 확인은 변경 요청을 다시 보내지 않습니다.</p>
+        {templateError ? <p role="alert">{templateError}</p> : null}
+        <div className={styles.sendRecoveryActions}>
+          <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingTemplate || abandonTemplateConfirm} onClick={onCheckSave}>{checkingTemplate ? "확인 중…" : "서버 처리 확인"}</ProductButton>
+          <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingTemplate || abandonTemplateConfirm || messagesLocked} onClick={onRetryPending}>같은 요청 다시 시도</ProductButton>
+          <ProductButton type="button" variant="secondary" disabled={busyAction !== null || checkingTemplate || abandonTemplateConfirm} onClick={onAbandonRequest}>확인 전 그만두기</ProductButton>
+        </div>
+        {abandonTemplateConfirm ? <ConsoleConfirm summary="이미 반영된 변경은 취소되지 않습니다. 확인을 그만두고 목록을 확인할까요?" confirmLabel="확인 그만두기" onConfirm={onConfirmAbandon} onCancel={onCancelAbandon} /> : null}
+      </section> : otherTemplateReceipt ? <ConsoleNotice tone="warning" role="status">이전 템플릿 변경 결과를 화면 위의 ‘처리 결과 확인’에서 먼저 확인하세요.</ConsoleNotice> : null}
+      {refreshingOtherTemplate ? <ConsoleNotice tone="info" role="status">최신 템플릿 목록을 불러오고 있습니다.</ConsoleNotice> : null}
+      <ValidatedForm className={uiStyles.formStack} onSubmit={onSave}>
+        {templateEditConfirm ? <ConsoleConfirm summary={`작성 중인 내용을 비우고 〈${templateEditConfirm.name}〉 템플릿을 편집할까요?`} confirmLabel="선택한 템플릿 편집" onConfirm={onConfirmEdit} onCancel={onCancelEditConfirm} /> : null}
+        {templateResetConfirm ? <ConsoleConfirm summary="작성 중인 템플릿 내용을 비우고 새로 작성할까요? 저장된 템플릿은 바뀌지 않습니다." confirmLabel="내용 비우고 새로 작성" onConfirm={onClearDraft} onCancel={onCancelResetConfirm} /> : null}
+        {editingArchived ? <div className={styles.templateLibraryEmpty}><p className={styles.help}>보관된 템플릿입니다. 입력은 유지하며 복원한 뒤 수정할 수 있습니다.</p><ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={onRequestNew}>새 템플릿 작성</ProductButton></div> : null}
+        <fieldset className={styles.composeLock} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || editingArchived}>
+        <h3>{messagesLocked ? "템플릿 내용" : templateDraft.id ? "템플릿 수정" : "새 템플릿"}</h3>
+        <div>
+          <label htmlFor="template-name">템플릿 이름</label>
+          <input
+            id="template-name"
+            maxLength={80}
+            required
+            value={templateDraft.name}
+            aria-invalid={templateFieldError?.field === "name"}
+            aria-describedby={templateFieldError?.field === "name" ? "template-name-error" : undefined}
+            onChange={(event) => onDraftChange({ ...templateDraft, name: event.target.value })}
+          />
+          {templateFieldError?.field === "name" ? <p className={styles.fieldError} id="template-name-error" role="alert">{templateFieldError.message}</p> : null}
+        </div>
+        <div>
+          <label htmlFor="template-description">설명 (선택)</label>
+          <input
+            id="template-description"
+            maxLength={80}
+            value={templateDraft.description}
+            placeholder="예: 입장 전날 저녁에 보내는 기본 안내"
+            aria-describedby="template-description-help"
+            onChange={(event) => onDraftChange({ ...templateDraft, description: event.target.value })}
+          />
+          <p className={styles.help} id="template-description-help">보낼 때 템플릿 카드에 한 줄로 보입니다. 받는 사람에게는 나가지 않습니다.</p>
+        </div>
+        <div>
+          <ConsoleChoiceGroup layout="compare" id="template-channel" label="보내는 방법" value={templateDraft.channel === "ALIMTALK" ? "ALIMTALK" : "SMS"}
+            options={TEMPLATE_CHANNEL_CHOICES} invalid={templateFieldError?.field === "channel"}
+            describedBy={templateFieldError?.field === "channel" ? "template-channel-error" : undefined}
+            onChange={(channel) => onDraftChange({ ...templateDraft, channel })} />
+          {templateFieldError?.field === "channel" ? <p className={styles.fieldError} id="template-channel-error" role="alert">{templateFieldError.message}</p> : null}
+        </div>
+        {templateDraft.channel === "ALIMTALK" ? (
+          <div>
+            <label htmlFor="template-solapi-id">공급사 승인 ID (Solapi)</label>
+            <input
+              id="template-solapi-id"
+              maxLength={120}
+              required
+              value={templateDraft.solapiTemplateId}
+              aria-invalid={templateFieldError?.field === "solapiTemplateId"}
+              aria-describedby={templateFieldError?.field === "solapiTemplateId" ? "template-solapi-id-error" : undefined}
+              onChange={(event) => onDraftChange({ ...templateDraft, solapiTemplateId: event.target.value })}
+            />
+            {templateFieldError?.field === "solapiTemplateId" ? <p className={styles.fieldError} id="template-solapi-id-error" role="alert">{templateFieldError.message}</p> : null}
+          </div>
+        ) : null}
+        <div>
+          <label htmlFor="template-body">메시지 내용</label>
+          <textarea data-resize-none="true"
+            id="template-body"
+            ref={bodyRef}
+            maxLength={2000}
+            required
+            rows={3}
+            value={templateDraft.body}
+            aria-invalid={templateFieldError?.field === "body"}
+            aria-describedby={templateFieldError?.field === "body" ? "template-body-error template-variables" : "template-variables"}
+            onChange={(event) => onDraftChange({ ...templateDraft, body: event.target.value })}
+          />
+          <div className={styles.varChips} role="group" aria-label="변수 넣기">
+            {TEMPLATE_VARIABLE_NAMES.map(name => <button key={name} type="button" className={styles.varChip} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || editingArchived} onClick={() => onInsertVariable(name)}>{`{{${name}}}`}</button>)}
+          </div>
+          <p className={styles.help} id="template-variables">위 변수를 누르면 커서 위치에 들어갑니다. 받는 사람마다 이름·행사 정보로 바뀝니다. 럭키번호는 추첨·투표에서 먼저 발급하세요.</p>
+          {templateDraft.channel === "ALIMTALK" ? <p className={styles.help}>공급사(Solapi)에서 승인받은 ID와 문구를 확인해 등록하세요. 승인 문구의 {"#{이름}"} 같은 변수는 위의 {"{{이름}}"} 형식으로 입력하며, 변수명은 제공된 개인화 정보와 같아야 합니다.</p> : null}
+          {templateFieldError?.field === "body" ? <p className={styles.fieldError} id="template-body-error" role="alert">{templateFieldError.message}</p> : null}
+        </div>
+        {templateFieldError && !FIELD_LABELS[templateFieldError.field] ? <p className={styles.fieldError} role="alert">{templateFieldError.message}</p> : null}
+        <ConsoleFormActions>
+          <ProductButton variant="primary" type="submit" disabled={busyAction !== null || messagesLocked} title={messagesLocked ? messagesLockReason : undefined}>
+            {busyAction === "template" ? "저장 중…" : templateDraft.id ? "템플릿 저장" : "템플릿 추가"}
+          </ProductButton>
+          {templateDraft.id ? (
+            <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={onRequestNew} icon={<PlusIcon />}>새로 작성</ProductButton>
+          ) : null}
+        </ConsoleFormActions>
+        </fieldset>
+      </ValidatedForm>
+    </ConsoleDialog>
+  );
+}
