@@ -48,7 +48,7 @@ function loadFile(full) {
 }
 const ConsoleDialog = loadFile(shellPath).default;
 
-const { parseHTML } = createRequire(path.join(__dirname, '../package.json'))('linkedom');
+const { parseHTML } = createRequire(path.join(__dirname, '../apps/web/package.json'))('linkedom');
 
 const FOCUSED = Symbol('focused');
 function freshDom() {

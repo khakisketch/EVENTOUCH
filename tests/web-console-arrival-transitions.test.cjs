@@ -88,7 +88,7 @@ const viewOf = (ids, extra = {}) => ({
 });
 
 // ---- linkedom client render (same shape as web-overview-v33-behavior) ----
-const { parseHTML } = createRequire(path.join(__dirname, '../package.json'))('linkedom');
+const { parseHTML } = createRequire(path.join(__dirname, '../apps/web/package.json'))('linkedom');
 function freshDom() {
   const { window, document } = parseHTML('<!doctype html><html><body></body></html>');
   const keep = {};
