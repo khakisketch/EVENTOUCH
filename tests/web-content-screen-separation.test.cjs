@@ -55,12 +55,9 @@ test("a stale 기본 안내로 돌아가기 never matches once a vote went on ai
 
 test("the content screen: one strip, no per-notice 화면에 띄우기, pin and return in the row's own sibling menu", () => {
   const source = read("content", "ContentWorkspace.tsx");
-  assert.equal((source.match(/data-screen-strip="notices"/gu) ?? []).length, 1, "one strip above the notice list");
-  assert.match(source, /게시한 안내는 대형 화면 기본 안내에 자동으로 포함됩니다\./u);
-  assert.match(source, /대형 화면 기능이 꺼져 있습니다\. 켜면 게시한 안내가 기본 안내에 자동으로 포함됩니다\./u, "a screen-off event gets the sentence only");
-  assert.match(source, /pinnedNotice \? <span className=\{styles\.screenStripNote\}>/u, "a pinned notice says the rotation is paused");
+  assert.doesNotMatch(source, /data-screen-strip="notices"/u, "W30: global screen control replaces the repeated strip");
   assert.match(source, /label: selected && state\.screenEnabled \? "대형 화면 · 고정" : "대형 화면 · 기본 안내"/u);
-  assert.match(source, /\{state\.screenEnabled && state\.slug \? \(\s*<ProductLink variant="ghost" href=\{`\/screen\/\$\{encodeURIComponent\(state\.slug\)\}`\} target="eventouch-screen" aria-label="대형 화면 열기 \(새 탭\)">/u);
+  assert.match(source, /참가자 페이지 상단 고정/u);
   assert.doesNotMatch(source, /전광판 출력/u, "no editor button, no 'pick it separately' wording");
   assert.match(source, /게시하면 대형 화면 기본 안내에 자동으로 포함됩니다\./u, "the publish review says the same");
   // The menu: ListRow's `action` slot is rendered outside the row button (never nested).
@@ -101,7 +98,7 @@ test("the re-read decision runs for real: a stubbed bootstrap with a running vot
   assert.equal(stale.forgotten, 1, "an accepted read drops cached command ids even when nothing is sent");
   // Still pinned: the idle is sent, and it is the picker's own idle.
   const sent = await run("return", { type: "notice", noticeId: "n1" }, { type: "notice", noticeId: "n1" });
-  assert.deepEqual([sent.result.kind, sent.posts], ["sent", [{ type: "idle" }]]);
+  assert.deepEqual([sent.result.kind, sent.posts], ["sent", [{ type: "idle", expectedDisplay: { type: "notice", moduleId: "", noticeId: "n1", drawId: "", at: "", hidden: false } }]]);
   // Already idle / already pinned: no POST, reported as done.
   const idle = await run("return", { type: "notice", noticeId: "n1" }, { type: "idle" });
   assert.deepEqual([idle.result.kind, idle.result.message, idle.posts.length], ["already", "이미 기본 안내입니다.", 0]);
@@ -111,7 +108,7 @@ test("the re-read decision runs for real: a stubbed bootstrap with a running vot
   const replaced = await run("pin", { type: "idle" }, { type: "poll", moduleId: "p1" });
   assert.deepEqual([replaced.result.kind, replaced.posts.length], ["declined", 0]);
   const pinSent = await run("pin", { type: "idle" }, { type: "idle" });
-  assert.deepEqual([pinSent.result.kind, pinSent.posts], ["sent", [{ type: "notice", noticeId: "n1" }]]);
+  assert.deepEqual([pinSent.result.kind, pinSent.posts], ["sent", [{ type: "notice", noticeId: "n1", expectedDisplay: { type: "idle", moduleId: "", noticeId: "", drawId: "", at: "", hidden: false } }]]);
   // The screen feature went off: its own message, nothing sent.
   const off = await run("pin", { type: "idle" }, { type: "idle" }, ["poll"]);
   assert.equal(off.result.kind, "declined");
@@ -169,6 +166,18 @@ test("one main action per tab: an empty list points at the header's 공지 작�
     const buttons = source.match(new RegExp(`<ProductButton[^\\n]*>${label}</ProductButton>`, "gu")) ?? [];
     assert.equal(buttons.length, 1, `${label} is one button (the header's primary), so a page query by name is unambiguous`);
   }
-  assert.match(source, /<ConsoleEmptyState title="등록된 공지가 없습니다\."\s*description=\{canWritePage \? "위의 「공지 작성」으로 첫 공지를 작성하세요\." : undefined\} \/>/u);
-  assert.match(source, /<ConsoleEmptyState title="등록된 일정이 없습니다\."\s*description=\{canWritePrograms \? "위의 「일정 추가」로 첫 일정을 추가하세요\." : undefined\} \/>/u);
+  assert.match(source, /<ConsoleEmptyState title="등록된 공지가 없습니다\."\s*description=\{canWritePage \? "아래의 「공지 작성」으로 첫 공지를 작성하세요\." : undefined\} \/>/u);
+  assert.match(source, /<ConsoleEmptyState title="등록된 일정이 없습니다\."\s*description=\{canWritePrograms \? "아래의 「일정 추가」로 첫 일정을 추가하세요\." : undefined\} \/>/u);
+});
+
+test('a hidden or retaken output cannot be replaced using the earlier notice confirmation', async () => {
+  const { display, mod } = loadNoticeScreen();
+  const at = '2026-12-04T04:00:00.000Z';
+  const original = { type: 'poll', moduleId: 'p1', at };
+  const parse = (value) => display.parseProgramScreen(event, workspace(value));
+  for (const change of [{ hidden: true }, { at: '2026-12-04T04:01:00.000Z' }]) {
+    const result = await mod.changeNoticeScreen({ noticeId: 'n1', mode: 'pin', seen: parse(original),
+      read: async () => parse({ ...original, ...change }), forget() {}, send() { assert.fail('stale confirmation wrote'); } });
+    assert.equal(result.kind, 'declined');
+  }
 });

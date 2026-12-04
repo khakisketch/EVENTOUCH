@@ -1283,6 +1283,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const featureTotal = switchableFeatureIds.length;
   const featureOnCount = switchableFeatureIds.filter((id) => (features ?? state.features).includes(id)).length;
   const featureChangeCount = switchableFeatureIds.filter((id) => (features ?? state.features).includes(id) !== state.features.includes(id)).length;
+  const enablingLabels = FEATURES.filter((feature) => (features ?? state.features).includes(feature.id) && !state.features.includes(feature.id)).map(feature => feature.label);
+  const disablingLabels = FEATURES.filter((feature) => !(features ?? state.features).includes(feature.id) && state.features.includes(feature.id)).map(feature => feature.label);
 
   return (
     <ConsolePage
@@ -1307,7 +1309,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         </>
       )}
     >
-      <p className={styles.scopeNote} data-settings-scope-note>
+      <p className="sr-only" data-settings-scope-note>
         각 구역의 저장·게시·전환은 그 구역에만 적용됩니다.
       </p>
       {pendingSettings ? <section className={styles.recovery} aria-labelledby="settings-recovery-heading">
@@ -1709,6 +1711,13 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             </div>
           ))}
         </fieldset>
+        {featuresDirty ? (
+          <div role="status" aria-label="저장할 운영 기능 변경">
+            {enablingLabels.length ? <p className={styles.help}>켜기: {enablingLabels.join(" · ")}</p> : null}
+            {disablingLabels.length ? <p className={styles.help}>끄기: {disablingLabels.join(" · ")}</p> : null}
+            <p className={styles.help}>운영 기능 저장을 눌러야 적용됩니다.</p>
+          </div>
+        ) : null}
         <ConsoleFormActions sticky>
           <span className="sr-only">운영 기능</span>
           {featuresDirty ? (
@@ -1846,7 +1855,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
 
       <div className={styles.settingsFooter}>
         <ProductLink
-          className="button button-secondary"
+          variant="ghost"
           href={`/console/events/${encodeURIComponent(eventId)}`}
         >
           현황으로 돌아가기
@@ -1860,7 +1869,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             {"at" in lastResult && lastResult.at ? ` · ${lastResult.at}` : ""}
           </p>
         ) : (
-          <p className={styles.footerResult}>저장·게시·전환 결과는 각 구역과 여기에 표시됩니다.</p>
+          <p className="sr-only">저장·게시·전환 결과는 각 구역과 여기에 표시됩니다.</p>
         )}
       </div>
 

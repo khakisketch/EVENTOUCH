@@ -66,7 +66,7 @@ test('the connection strip is chip + one sentence + 자세히, with the extra ex
   assert.match(messages, /lead=\{<StatusPill tone=\{state\.integrations\.connected \? "ok" : "wait"\}>\{state\.integrations\.connected \? "발송 연결됨" : "미연동"\}<\/StatusPill>\}/u, 'the chip stays');
   assert.match(messages, /label: scheduleNoteOpen \? "접기" : "자세히", "aria-expanded": scheduleNoteOpen, "aria-controls": "connection-schedule-note"/u);
   assert.doesNotMatch(messages, /예약 실행 안내<\/ProductButton>/u, 'the old second button is gone');
-  const bar = messages.slice(messages.indexOf('<ConsoleNotice\n            className={styles.connectionBar}'), messages.indexOf('<MessageWorkbench composerOpen'));
+  const bar = messages.slice(messages.indexOf('<ConsoleNotice\n            className={styles.connectionBar}'), messages.indexOf('{renderComposeSections()}'));
   assert.equal((bar.match(/<ProductButton/gu) ?? []).length, 0, 'one action in the strip, built by ConsoleNotice');
   assert.match(bar, /scheduleServerStatus\(state\.messageSchedule\)[^]*직접 ‘발송 실행’을 눌러야 나갑니다/u, 'the scheduler note is inside the folded detail');
 });
@@ -74,7 +74,8 @@ test('the connection strip is chip + one sentence + 자세히, with the extra ex
 test('moved notices use ConsoleNotice and keep their role, id and action behaviour', () => {
   const registration = read('console/events/[id]/participants/registration/RegistrationWorkspace.tsx');
   assert.match(registration, /<ConsoleNotice tone="info" role="status" roleOn="body" action=\{\{ label: "확인", onClick: \(\) => setPolicyNotice\(null\) \}\}>\{policyNotice\}<\/ConsoleNotice>/u);
-  assert.match(registration, /<ConsoleNotice tone="warning" action=\{\{ label: "명단에서 검토 ›", href: closeHref\(`\$\{base\}\/participants\?status=PENDING`\) \}\}>기존 승인 대기/u);
+  // W36: 승인 대기는 상태 띠의 숫자 한 곳에만 있고, 대기가 있을 때 그 옆에 검토 링크가 붙는다(별도 알림 없음).
+  assert.match(registration, /\{ready\.counts\.pending > 0 \? <ProductLink variant="ghost" className=\{styles\.statLink\} href=\{closeHref\(`\$\{base\}\/participants\?status=PENDING`\)\}>명단에서 검토 ›/u);
   const messages = readMessageWorkspaceSource();
   assert.match(messages, /<ConsoleNotice tone="warning" role="status" roleOn="body" className=\{styles\.attentionFilter\}\s+action=\{\{ label: "전체 발송 내역 보기"/u);
   assert.match(messages, /\{composeNotice \? <ConsoleNotice tone="info" role="status">\{composeNotice\}<\/ConsoleNotice> : null\}/u);

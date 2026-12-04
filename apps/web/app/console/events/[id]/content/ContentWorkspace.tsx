@@ -21,7 +21,6 @@ import {
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import ListRow from "../../../console-ui/ListRow";
-import { ExternalLinkIcon } from "../../../console-ui/ConsoleIcons";
 import CountTabs from "../../../console-ui/CountTabs";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
 import uiStyles from "../../../console-ui/console-ui.module.css";
@@ -33,7 +32,6 @@ import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { normalizeHomeMenus } from "../../../../../lib/attendee-home-menus";
 import { normalizeVenue } from "../../../../../lib/attendee-screen-status";
 import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, HUB_REVIEW_EVENT, type HeaderMenuItem, type HubReviewDetail } from "../AttendeeScreenHub";
-import { quizRotates } from "../live/live-schedule";
 import { SCREEN_IDLE_PAYLOAD, noticePinned, parseProgramScreen, screenNowLabel, type ProgramScreen } from "../programs/program-display";
 import { changeNoticeScreen, noticeScreenPayload, readScreen, type NoticeScreenMode } from "./notice-screen";
 import type { PreviewAudience, PreviewSource } from "../../../console-ui/PreviewHead";
@@ -162,6 +160,7 @@ function noticeDisplayLabel(state: ReadyWorkspace, item: Notice): string {
   if (!(state.display.type === "notice" && state.display.noticeId === item.id)) return "";
   if (!state.screenEnabled) return "대형 화면에 고정됨 · 기능 꺼짐";
   if (!item.published) return "대형 화면에 고정됨 · 비공개로 출력되지 않음";
+  if (state.screen.hidden) return "대형 화면에 고정됨 · 화면 가림 중";
   return "대형 화면에 고정됨";
 }
 
@@ -1556,7 +1555,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
           { label: "행사 안내 · 공지", detail: showNotice ? hidden || "게시 후 공개됩니다." : "참가자 화면 설정에서 공지 표시가 꺼져 있어 현재 보이지 않습니다.", href: `${eventUrl}#public-notices`, warning: !showNotice },
           { label: "참가자 홈 · 공지", detail: homeHidden ? "참가자 페이지의 공지 메뉴가 숨겨져 있습니다. 게시 후에도 메뉴를 켜야 보입니다." : hidden || "게시 후 같은 내용이 보입니다.", href: `${eventUrl}/home`, warning: homeHidden },
           { label: selected && state.screenEnabled ? "대형 화면 · 고정" : "대형 화면 · 기본 안내", detail: selected && state.screenEnabled
-            ? publication.published ? "이 공지가 대형 화면에 고정되어 있어 게시하면 대형 화면 내용도 즉시 바뀝니다." : "이 공지가 대형 화면에 고정되어 있습니다. 게시를 내리면 대형 화면에서도 공지가 사라집니다."
+            ? publication.published ? "이 공지가 대형 화면에 고정되어 있어 게시본도 함께 변경됩니다. 화면을 가린 상태라면 복원 후 보입니다." : "이 공지가 대형 화면에 고정되어 있습니다. 게시를 내리면 대형 화면에서도 공지가 사라집니다."
             : state.screenEnabled ? publication.published ? "게시하면 대형 화면 기본 안내에 자동으로 포함됩니다. 지정해 둔 투표·퀴즈·추첨 화면은 바뀌지 않습니다." : "게시를 내리면 대형 화면 기본 안내에서 빠집니다." : "대형 화면 기능이 꺼져 있습니다.",
             ...(state.screenEnabled ? { href: `/screen/${encodeURIComponent(state.slug)}` } : {}), warning: selected && state.screenEnabled },
         ],
@@ -1696,7 +1695,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
       eventName={state.eventName}
       eventDate={state.eventMeta.date ?? ""}
       screen={previewScreen}
-      onScreen={setPreviewScreen}
+      onScreen={(next) => { if (next === "home" || next === activeTab) setPreviewScreen(next); else selectTab(next); }}
       source={previewSource}
       onSource={setPreviewSource}
       audience={previewAudience}
@@ -1752,27 +1751,6 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   const programDirty = programDialogDirty;
   const displayNote = editingNotice ? noticeDisplayLabel(state, editingNotice) : "";
 
-  // One line above the notice list: published notices are part of the venue screen's default
-  // rotation on their own (nothing to pick). A vote, quiz or draw the operator designated, or a notice
-  // pinned from a row menu, wins over that rotation, so the line says so while one is on air.
-  const pinnedNotice = state.screenEnabled && state.screen.display.type === "notice" ? state.notices.find((item) => item.published && noticePinned(state.screen, item.id)) : undefined;
-  const designated = state.screenEnabled && state.screen.display.type !== "idle" && state.screen.display.type !== "notice" && !quizRotates(state.screen.display, state.screen.options);
-  const screenStrip = (
-    <div className={styles.screenStrip} data-screen-strip="notices">
-      <p className={styles.screenStripText}>
-        {state.screenEnabled
-          ? "게시한 안내는 대형 화면 기본 안내에 자동으로 포함됩니다."
-          : "대형 화면 기능이 꺼져 있습니다. 켜면 게시한 안내가 기본 안내에 자동으로 포함됩니다."}
-        {designated ? <span className={styles.screenStripNote}>지금은 “{screenNowLabel(state.screen)}”이(가) 지정되어 있어 기본 안내 순환은 쉬고 있습니다.</span> : null}
-        {pinnedNotice ? <span className={styles.screenStripNote}>“{pinnedNotice.title}” 공지가 고정되어 있어 기본 안내 순환은 쉬고 있습니다. 목록의 ⋯ 메뉴에서 풀 수 있습니다.</span> : null}
-      </p>
-      {state.screenEnabled && state.slug ? (
-        <ProductLink variant="ghost" href={`/screen/${encodeURIComponent(state.slug)}`} target="eventouch-screen" aria-label="대형 화면 열기 (새 탭)">
-          대형 화면<ExternalLinkIcon />
-        </ProductLink>
-      ) : null}
-    </div>
-  );
   const pendingNotice = noticeDisplayPending ? state.notices.find((item) => item.id === noticeDisplayPending.id) : undefined;
   const noticeDisplayConfirm = pendingNotice && noticeDisplayPending && canOutputNotice && pendingNotice.published ? (
     <ConsoleConfirm
@@ -1892,7 +1870,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                             checked={noticeDraft.pinned}
                             onChange={(event) => setNoticeDraft({ ...noticeDraft, pinned: event.target.checked })}
                           />
-                          상단 고정
+                          참가자 페이지 상단 고정
                         </label>
                         </fieldset>
                         {displayNote ? <p className={styles.help}>{displayNote}</p> : null}
@@ -1932,7 +1910,6 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                     </div>
                   ) : (
                     <>
-                    {screenStrip}
                     {noticeDisplayConfirm}
                     {state.notices.length ? (
                     <ul className={styles.ledger}>
@@ -1963,7 +1940,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                     </ul>
                     ) : (
                     <ConsoleEmptyState title="등록된 공지가 없습니다."
-                      description={canWritePage ? "위의 「공지 작성」으로 첫 공지를 작성하세요." : undefined} />
+                      description={canWritePage ? "아래의 「공지 작성」으로 첫 공지를 작성하세요." : undefined} />
                     )}
                     </>
                   )
@@ -2164,7 +2141,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                     </>
                   ) : (
                     <ConsoleEmptyState title="등록된 일정이 없습니다."
-                      description={canWritePrograms ? "위의 「일정 추가」로 첫 일정을 추가하세요." : undefined} />
+                      description={canWritePrograms ? "아래의 「일정 추가」로 첫 일정을 추가하세요." : undefined} />
                   )
                 ) : null}
                 {activeTab === "venue" ? (

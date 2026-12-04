@@ -194,7 +194,7 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
   return (
     <>
       <div className={styles.previewRail}>
-        <PreviewHead title="참가자 신청 화면" source={isPublished ? "published" : "draft"} onSource={setMode}
+        <PreviewHead title="참가자 신청 화면" compact source={isPublished ? "published" : "draft"} onSource={setMode}
           audience={audience} onAudience={setAudience} publishedDisabled={publishedReason}
           audienceDisabled="신청 화면은 등록 전 방문자에게만 보입니다." onExpand={() => setStageOpen(true)} />
         {phone(false)}

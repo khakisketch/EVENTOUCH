@@ -215,19 +215,5 @@
   .tabBar { flex-wrap: wrap; }
 }
 
-/* One line above the notice list: published notices join the venue screen's default rotation on their own. */
-.screenStrip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s3);
-  padding: var(--s3) var(--s4);
-  border-radius: var(--r-ctl);
-  background: var(--surface-muted);
-}
-.screenStripText { margin: 0; color: var(--ink); font-size: var(--text-sm); min-width: 0; }
-.screenStripNote { display: block; margin-top: var(--s1); color: var(--muted); }
-
-@media (max-width: 768px) {
-  .screenStrip { flex-direction: column; align-items: flex-start; }
-}
+/* W49: the editing column keeps room for the docked buttons; the preview column does not move. */
+.work { padding-block-end: 80px; }

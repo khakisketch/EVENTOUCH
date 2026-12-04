@@ -49,7 +49,9 @@ test('intake gate: stored line names itself a setting outside READY/LIVE', () =>
   const text = source();
   assert.match(text, /ready\.stage === "READY" \|\| ready\.stage === "LIVE"/);
   // Established READY/LIVE wording stays verbatim for the flows asserting on it.
-  assert.match(text, /현재 \{ready\.registrationOpen \? "접수 중" : "접수 닫힘"\} · 게시된 양식 버전 \{ready\.publishedVersion\}/);
+  // W36: READY·LIVE의 「접수 중/닫힘」은 제목(intakeStatusLabel)이 말하고, 아랫줄은 게시 버전만 남긴다.
+  assert.match(text, /\? <>게시된 양식 버전 \{ready\.publishedVersion\}<\/>/);
+  assert.match(text, /id="registration-band-title"[^>]*>\{intakeStatusLabel\(ready\)\}/);
   // Reopened 2026-11-24: DRAFT says "접수 대기" instead of a stored setting;
   // ENDED keeps qualifying the numbers as a setting, so a flagged intake never
   // reads as public acceptance.

@@ -1719,6 +1719,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                       ) : (
                         <>
                           {publishIntent?.id === detail.id ? <span className={styles.help} role="status">보고서가 변경됐습니다. 최신 내용을 검토한 뒤 공유 완료를 다시 확인하세요.</span> : null}
+                          {!summaryEmpty ? <p className={styles.help}>파일을 고객사에 전달한 뒤 공유 완료를 기록하세요. 고객사에 자동 전송되지는 않습니다.</p> : null}
                           {summaryEmpty ? <span className={styles.help} id="report-share-reason">운영 요약을 작성하면 공유 완료로 표시할 수 있습니다.</span> : null}
                           <ProductButton type="button" variant={shareIsPrimary ? "primary" : "secondary"} aria-describedby={summaryEmpty ? "report-share-reason" : undefined} disabled={writeLocked || summaryEmpty || refreshing || (failure?.field === "expectedVersion" && Boolean(refreshFailure))} onClick={() => { setFailure(null); setPublishIntent({ id: detail.id, version: detail.version }); }}>
                             공유 완료로 표시
@@ -1813,13 +1814,12 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     보고서 사진을 불러오지 못했습니다. 다시 시도하거나 사진을 제외하고 인쇄하세요.
                   </ConsoleFeedback>
                 ) : null}
-                <p className={styles.exportScope} id="report-export-scope-help">
-                  <strong>JSON 원본</strong>에는 화면에서 제외한 항목을 포함해 저장된 자료가 들어갑니다. 공유하기 전에 내용을 확인하세요.
-                  선택한 항목만 전달하려면 인쇄에서 PDF로 저장할 수 있습니다.
-                  PPTX는 선택한 항목만 담습니다.
-                </p>
                 <div className={styles.exportGroup}>
                   <p className={styles.toolbarLabel}>내보내기</p>
+                  <p className={styles.help}>PPTX는 선택한 항목만 담습니다. PDF는 인쇄에서 저장할 수 있습니다.</p>
+                  <p className={styles.exportScope} id="report-export-scope-help">
+                    <strong>JSON 원본</strong>에는 화면에서 제외한 항목도 포함됩니다. 전달하기 전에 내용을 확인하세요.
+                  </p>
                   <ConsoleFormActions>
                     <ProductButton type="button" variant={pptxPrimary ? "primary" : "ghost"} icon={<DownloadIcon />} disabled={pptxBusy} onClick={() => void exportPptx(detail)}>
                       {pptxBusy ? "PPTX 만드는 중" : "PPTX로 내보내기"}

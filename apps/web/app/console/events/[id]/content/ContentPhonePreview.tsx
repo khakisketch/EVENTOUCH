@@ -232,6 +232,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
       variant="phone"
       viewportHeight={PHONE_VIEWPORT}
       maxDisplayWidth={stage ? fit?.maxWidth : RAIL_WIDTH}
+      className={stage ? "" : styles.railPhone}
       chromeColor={background}
       scrollLabel={screenLabel}
       contentRef={screenRef}
@@ -248,6 +249,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
       audience={audience} onAudience={onAudience}
       audienceDisabled={screen === "home" ? undefined : "첫 방문과 등록 후는 홈 화면에서만 달라집니다."}
       onExpand={onExpand}
+      compact={!stage}
       tone={stage ? "dark" : "light"}
     />
   );
@@ -279,10 +281,10 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
   return (
     <aside className={styles.rail} aria-label="참가자 폰 미리보기">
       <h2 className="sr-only">참가자 폰 미리보기</h2>
-      {head}
       {screenTabs}
+      {head}
       {phoneEl}
-      <p className={styles.themeLine}>
+      <p className="sr-only">
         <span className={styles.swatch} style={{ background }} aria-hidden="true" />
         <span>참가자 화면 디자인 반영 중</span>
         <ProductLink className={styles.themeLink} href={designHref}>바꾸기</ProductLink>

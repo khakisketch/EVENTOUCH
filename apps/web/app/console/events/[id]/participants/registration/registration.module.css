@@ -1,13 +1,7 @@
-/* 참가자 › 참가 접수 (V3.3): 접수 띠 → 왼쪽 정책(확정 방식·정원·재입장·인증·문의처) + 오른쪽 신청 양식 요약.
+/* 참가자 › 참가 접수 (W36): 접수 띠 → 현황 숫자 → 신청 링크 → 접수 설정 값 목록. 편집은 드로어.
    색·글꼴·간격은 기존 토큰만 쓴다. 주황 주 행동은 한 번에 하나다. */
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--s5); align-items: start; }
-.main, .side { display: grid; gap: var(--s5); min-width: 0; }
-.side { align-content: start; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); }
-
 .help { margin: 0; color: var(--muted); font-size: var(--text-sm); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: break-word; }
 .title { margin: 0; font-size: var(--text-md); font-weight: var(--fw-strong); line-height: var(--lh-tight); }
-.section { display: grid; gap: var(--s3); min-width: 0; padding-top: var(--s4); border-top: 1px solid var(--line); }
-.section:first-child { padding-top: 0; border-top: 0; }
 .sectionTitle { margin: 0; font-size: var(--text-lg); font-weight: var(--fw-strong); line-height: var(--lh-tight); }
 
 /* 접수 띠: 상태 점 + 문장, 오른쪽에 접수 닫기와 게시·열기. */
@@ -26,7 +20,7 @@
 /* 확정 방식 카드 2개: 네이티브 라디오가 선택과 키보드를 맡는다. */
 .choiceGroup { display: grid; gap: var(--s2); min-width: 0; margin: 0; padding: 0; border: 0; }
 .choiceGroup > legend { padding: 0; margin-bottom: var(--s1); font-size: var(--text-lg); font-weight: var(--fw-strong); }
-.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
 .card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s1) var(--s2); align-items: start; min-height: 88px; padding: var(--s3) var(--s4); border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--paper); cursor: pointer; }
 .card input { grid-row: 1 / span 2; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--brand-text); }
 .card b { font-weight: var(--fw-strong); }
@@ -46,26 +40,37 @@
 .contactRow input { flex: 1 1 280px; min-width: 0; }
 .fieldError { margin: 0; color: var(--danger); font-size: var(--text-sm); }
 
-.saveRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s2) var(--s4); padding-top: var(--s4); border-top: 1px solid var(--line); }
-.saveRow p { flex: 1 1 240px; }
-.saveActions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); }
 
 .recovery { display: grid; gap: var(--s2); margin: 0 0 var(--s3); padding: var(--s4); border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--paper); }
 .recovery p { margin: 0; }
 .recoveryActions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 
-.sideHead { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
-.fieldList { display: grid; gap: var(--s1); margin: 0; padding: 0; list-style: none; }
-.fieldList > li { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--r-ctl); background: var(--surface-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
-.fieldList > li > span { color: var(--muted); flex: none; }
-.sideLinks { display: grid; gap: var(--s1); }
-.sideNote { padding-top: var(--s3); border-top: 1px solid var(--line); }
 
-@media (max-width: 1000px) {
-  .layout { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 640px) {
-  .cards { grid-template-columns: minmax(0, 1fr); }
-}
 .compare { width: 100%; border-collapse: collapse; font-size: var(--text-sm); text-align: left; }
 .compare th, .compare td { padding: var(--s1) var(--s2); border-bottom: 1px solid var(--line); }
+
+.bandTitle { margin: 0; font-size: var(--text-lg); font-weight: var(--fw-strong); line-height: var(--lh-tight); }
+.stats { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: 0; }
+.stats > div { display: grid; gap: var(--s1); }
+.stats dt { color: var(--muted); font-size: var(--text-sm); }
+.stats dd { margin: 0; font-size: var(--text-lg); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; }
+.block { display: grid; gap: var(--s2); min-width: 0; padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.blockHead { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); }
+.blockHead > h2 { margin-right: auto; }
+.linkText { margin: 0; overflow-wrap: anywhere; user-select: all; font-size: var(--text-sm); }
+.linkActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.copyButton { min-width: 7rem; }
+.rows { display: grid; margin: 0; }
+.rows > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--s3); align-items: center; min-height: 44px; border-top: 1px solid var(--line); }
+.rows > div:first-child { border-top: 0; }
+.rows dt { color: var(--muted); font-size: var(--text-sm); }
+.rows dd { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s3); min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.rowWarning { color: var(--danger); }
+.drawerBody { display: grid; gap: var(--s4); align-content: start; }
+.qr { display: grid; justify-items: center; gap: var(--s3); }
+@media (max-width: 640px) {
+  .rows > div { grid-template-columns: 88px minmax(0, 1fr); }
+}
+.band + .block, .band ~ .block:first-of-type { border-top: 0; }
+/* 승인 대기 숫자 옆 검토 링크: 누름 영역 44px는 두고 숫자 줄 높이는 늘리지 않는다. */
+.statLink { margin-block: -10px; margin-left: var(--s1); padding-inline: var(--s2); font-size: var(--text-sm); }

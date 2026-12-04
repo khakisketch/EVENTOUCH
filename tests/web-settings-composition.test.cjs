@@ -76,7 +76,9 @@ test('the intake status band and the policy live on 참가자 › 참가 접수;
   const registrationCss = fs.readFileSync(path.join(DIR, '..', 'participants', 'registration', 'registration.module.css'), 'utf8');
   assert.match(registration, /className=\{`\$\{styles\.band\} \$\{ready\.registrationOpen \? styles\.bandOpen : styles\.bandClosed\}`\}/u);
   // The honest publicity lines stay verbatim.
-  assert.match(registration, /현재 \{ready\.registrationOpen \? "접수 중" : "접수 닫힘"\} · 게시된 양식 버전 \{ready\.publishedVersion\}/u);
+  // W36: READY·LIVE의 「접수 중/닫힘」은 제목(intakeStatusLabel)이 말하고, 아랫줄은 게시 버전만 남긴다.
+  assert.match(registration, /\? <>게시된 양식 버전 \{ready\.publishedVersion\}<\/>/);
+  assert.match(registration, /id="registration-band-title"[^>]*>\{intakeStatusLabel\(ready\)\}/);
   assert.match(registration, /\(설정\) · 게시된 양식 버전 \{ready\.publishedVersion\}/u);
   assert.match(registration, /양식 게시됨 · 접수 대기 \(행사 단계를 운영 준비로 바꾸면 열립니다\)/u);
   assert.match(registration, /writes\.run\("form\.close"/u);

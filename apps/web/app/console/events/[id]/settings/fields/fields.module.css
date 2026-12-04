@@ -29,6 +29,10 @@
    registration sheet (banner, facts, numbered sections) on the event's ground,
    drawn at 390px inside DeviceFrame and scaled down. */
 .previewRail { position: sticky; top: var(--s4); display: grid; gap: var(--s2); margin: 0; }
+/* W52: like the other event page tabs, the rail phone shrinks with the window height so it is seen whole. */
+@media (min-width: 1001px) { .previewRail > [data-device="phone"] { inline-size: min(100%, max(220px, calc((100svh - 350px) * 0.523))); margin-inline: auto; } }
+/* Below 1101px the bottom button bar spans the preview column too. */
+@media (min-width: 1001px) and (max-width: 1100px) { .previewRail > [data-device="phone"] { inline-size: min(100%, max(200px, calc((100svh - 376px) * 0.523))); } }
 /* AttendeeSurface paints the ground and ink (a1 white, a2 the event ground) like the real page. */
 .phoneSurface { min-height: 100%; }
 .phone { min-width: 0; min-height: 100%; margin: 0; padding: var(--s4); border: 0; }
@@ -60,3 +64,10 @@
 .conflictCompare strong { font-size: var(--text-sm); }
 .conflictCompare p { margin: var(--s1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .conflictCompare { grid-template-columns: minmax(0, 1fr); } }
+
+/* W49: 양식 게시 sits where the other event page tabs keep their publish button. */
+.publishRow { position: fixed; bottom: 0; left: var(--rail-width, 0px); right: 360px; z-index: 40; display: flex; flex-direction: row-reverse; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: var(--s3); margin: 0; padding: var(--s3) var(--s5); border-top: 1px solid var(--line); background: var(--paper); }
+.publishRow > * { margin: 0; }
+@media (max-width: 1100px) { .publishRow { right: 0; } }
+@media (max-width: 900px) { .publishRow { left: 0; padding-inline: var(--s4); } }
+@media (min-width: 1101px) { .publishRow { right: 392px; } }

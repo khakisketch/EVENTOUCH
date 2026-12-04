@@ -30,7 +30,7 @@ import PublicationReview from "../../../console-ui/PublicationReview";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
-import DeviceFrame from "../../../console-ui/DeviceFrame";
+import DeviceFrame, { deviceSize } from "../../../console-ui/DeviceFrame";
 import PreviewHead from "../../../console-ui/PreviewHead";
 import { Switch } from "@astryxdesign/core/Switch";
 import ColorField from "./ColorField";
@@ -1640,12 +1640,13 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
         <div className={studio.stage}>
           <div className={studio.stageBar}>
             <PreviewHead
+              compact
               source={previewSource} onSource={setPreviewSource}
               audience={previewHasTicket ? "registered" : "first"} onAudience={(next) => setPreviewHasTicket(next === "registered")}
               onExpand={() => setStageOpen(true)}
             />
           </div>
-          <div className={studio.phoneSlot}>
+          <div className={studio.phoneSlot} style={{ "--phone-ratio": deviceSize("phone", previewSize.width, previewSize.height).width / deviceSize("phone", previewSize.width, previewSize.height).height } as CSSProperties}>
             <h2 id="home-preview-heading" tabIndex={-1} className="sr-only">홈 디자인 미리보기</h2>
           <div className={styles.phoneStage} title="미리보기 메뉴는 작동하지 않습니다. 행사 안내의 소개·강조색·일정·장소·프로그램은 안내 화면에서 확인하세요.">
             <DeviceFrame

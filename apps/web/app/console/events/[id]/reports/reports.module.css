@@ -1157,10 +1157,11 @@
 .primaryActions > div > div { gap: var(--s2); }
 .primaryActions [data-product-variant="primary"] { min-height: 52px; font-weight: var(--fw-heavy); }
 .exportScope {
+  margin: 0;
   padding: var(--s3);
   border-radius: var(--r-ctl);
-  background: var(--info-soft);
-  color: var(--info);
+  background: var(--surface-muted);
+  color: var(--muted);
   line-height: 1.55;
 }
 .exportScope strong { color: inherit; }

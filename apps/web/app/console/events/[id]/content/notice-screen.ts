@@ -3,7 +3,7 @@
 // before sending, and a stale page never sends over what went on air since (a vote, quiz or draw).
 // The send itself is the caller's (the workspace's postCommand: one idempotent id, response check).
 
-import { SCREEN_IDLE_PAYLOAD, noticePinned, parseProgramScreen, sameScreenOutput, screenNowLabel, type ProgramScreen } from "../programs/program-display";
+import { SCREEN_IDLE_PAYLOAD, noticePinned, parseProgramScreen, sameScreenOutput, reviewedDisplaySnapshot, screenNowLabel, type ProgramScreen } from "../programs/program-display";
 
 export type NoticeScreenMode = "pin" | "return";
 
@@ -68,6 +68,7 @@ export async function changeNoticeScreen({ noticeId, mode, seen, read, forget, s
     if (fresh.display.type === "idle") return { kind: "already", message: "이미 기본 안내입니다." };
     return changed("기본 안내로 돌리지");
   }
-  await send(noticeScreenPayload(noticeId, mode));
+  if (!sameScreenOutput(seen, fresh)) return changed("출력을 바꾸지");
+  await send({ ...noticeScreenPayload(noticeId, mode), expectedDisplay: reviewedDisplaySnapshot(fresh) });
   return { kind: "sent" };
 }

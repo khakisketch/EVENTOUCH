@@ -133,7 +133,7 @@ test('close flow and links: closing intake happens on the new screen, and nothin
 test('contact is gated by its own settings permission, not by the intake permission (a settings-only operator can save it)', () => {
   assert.match(registration, /const contactLocked = writes\.locked \|\| archived \|\| !canContact;/);
   assert.match(registration, /if \(contactLocked \|\| !contactDirty\) return;/);
-  assert.match(registration, /<ProductButton type="button" variant="ghost" disabled=\{contactLocked \|\| !contactDirty\}/);
+  assert.match(registration, /<ProductButton type="button" variant="primary" disabled=\{contactLocked \|\| !contactDirty\}/);
   assert.doesNotMatch(registration.slice(registration.indexOf('function saveContact()'), registration.indexOf('function publishForm()')), /intakeLocked/);
   assert.match(registration, /참가자 문의처 저장은 행사 정보 변경 권한이 필요합니다\. 접수 열기·닫기 권한과는 별개이며/, 'its own reason');
 });

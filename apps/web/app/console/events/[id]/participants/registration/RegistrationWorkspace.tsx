@@ -10,11 +10,15 @@ import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../../auth-redirect";
 import ProductButton from "../../../../../ui/ProductButton";
 import ProductLink from "../../../../../ui/ProductLink";
+import QRCode from "react-qr-code";
 import ConsoleConfirm from "../../../../console-ui/ConsoleConfirm";
+import ConsoleDialog from "../../../../console-ui/ConsoleDialog";
+import ConsoleFormActions from "../../../../console-ui/ConsoleFormActions";
 import ConsoleFeedback from "../../../../console-ui/ConsoleFeedback";
 import ConsoleNotice from "../../../../console-ui/ConsoleNotice";
 import ConsolePage from "../../../../console-ui/ConsolePage";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../../console-ui/ConsoleStatePanel";
+import ConsoleToast from "../../../../console-ui/ConsoleToast";
 import { ParticipantsViewSwitch } from "../../../../console-ui/ConsoleViewSwitch";
 import StatusPill from "../../../../console-ui/StatusPill";
 import { useConsoleDraftGuard } from "../../../../console-draft-guard";
@@ -91,6 +95,14 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
   const [capacityError, setCapacityError] = useState<string | null>(null);
   const [closeAsk, setCloseAsk] = useState(false);
   const [publishAsk, setPublishAsk] = useState(false);
+  // W36: settings are read on the page and edited in a drawer. Closing a drawer keeps the draft (the row says 「저장 안 됨」).
+  const [drawer, setDrawer] = useState<"policy" | "contact" | "qr" | null>(null);
+  const [copyState, setCopyState] = useState<"idle" | "done" | "failed">("idle");
+  useEffect(() => {
+    if (copyState !== "done") return;
+    const timer = window.setTimeout(() => setCopyState("idle"), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
   // Policy fields the operator edited that another screen changed to something else: the choice is theirs (「내 입력으로 계속 / 최신 사용」).
   const [policyConflict, setPolicyConflict] = useState<{ fields: PolicyField[]; latest: IntakePolicy } | null>(null);
   const [policyNotice, setPolicyNotice] = useState<string | null>(null);
@@ -199,7 +211,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
   useEffect(() => {
     loadedEventRef.current = null;
     liveRef.current = { state: { kind: "loading" }, policy: null, contact: "" };
-    setPolicy(null); setContactDraft(""); setCapacityError(null); setCloseAsk(false); setPublishAsk(false); setPolicyConflict(null); setPolicyNotice(null); setFailureNote(null);
+    setPolicy(null); setContactDraft(""); setCapacityError(null); setCloseAsk(false); setPublishAsk(false); setDrawer(null); setCopyState("idle"); setPolicyConflict(null); setPolicyNotice(null); setFailureNote(null);
     void load(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId]);
@@ -211,6 +223,10 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
     writes.pending || writes.otherReceipt ? "응답을 확인하지 못한 요청이 있습니다. 페이지를 떠나기 전에 처리 결과를 확인하세요."
       : "저장하지 않은 접수 정책 변경이 있습니다. 페이지를 떠나면 사라집니다.",
   );
+
+  // An unconfirmed request or a policy clash is answered on the page, so no drawer may cover it.
+  const needsPageAttention = Boolean(writes.pending) || Boolean(policyConflict) || Boolean(writes.conflict);
+  useEffect(() => { if (needsPageAttention) setDrawer(null); }, [needsPageAttention]);
 
   const tabs = <ParticipantsViewSwitch eventId={eventId} current="participantRegistration" />;
   if (state.kind === "loading" || (state.kind === "ready" && loadedEventRef.current !== eventId)) {
@@ -249,12 +265,12 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
     const payload = intakePolicySavePayload(ready.basics, draftPolicy);
     if (!payload) { setCapacityError(CAPACITY_MESSAGE); document.getElementById("registration-capacity")?.focus(); return; }
     setCapacityError(null);
-    void writes.run("event.basics.save", payload, "접수 정책을 저장했습니다. 기존 신청 상태는 바뀌지 않았습니다.");
+    void writes.run("event.basics.save", payload, "접수 정책을 저장했습니다. 기존 신청 상태는 바뀌지 않았습니다.").then((saved) => { if (saved) setDrawer(null); });
   }
   function saveContact() {
     if (contactLocked || !contactDirty) return;
     const next = normalizeContact(contactDraft);
-    void writes.run("contact.save", { participantContact: next }, next ? "참가자 문의처를 저장했습니다." : "참가자 문의처를 비웠습니다.");
+    void writes.run("contact.save", { participantContact: next }, next ? "참가자 문의처를 저장했습니다." : "참가자 문의처를 비웠습니다.").then((saved) => { if (saved) setDrawer(null); });
   }
   // 접수 열기 always asks first: it publishes the saved draft together with the open.
   function publishForm() {
@@ -271,7 +287,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
   }
 
   const bandLine = ready.stage === "READY" || ready.stage === "LIVE"
-    ? <>현재 {ready.registrationOpen ? "접수 중" : "접수 닫힘"} · 게시된 양식 버전 {ready.publishedVersion}</>
+    ? <>게시된 양식 버전 {ready.publishedVersion}</>
     : ready.stage === "DRAFT"
       // 기획 단계는 공개 접수가 열리지 않는다. 게시한 양식은 "접수 대기"로 말하고, 운영 준비로 바꾸면 열린다.
       ? waiting
@@ -286,6 +302,26 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
     : sync.state === "changed" ? (sync.changes ? `게시본(버전 ${ready.publishedVersion})과 다른 변경 ${sync.changes}건 · 열면 함께 공개됩니다` : "게시본과 다른 변경이 있을 수 있습니다 · 열면 함께 공개됩니다")
     : null;
 
+  // The saved values: what the page lists. An unsaved draft is only marked, never shown as the current rule.
+  const saved = policyOf(ready.basics);
+  const registerPath = ready.slug ? `/event/${encodeURIComponent(ready.slug)}/register` : "";
+  const registerUrl = publiclyOpen && registerPath ? `${window.location.origin}${registerPath}` : "";
+  async function copyLink() {
+    let copied = false;
+    try {
+      if (navigator.clipboard) { await navigator.clipboard.writeText(registerUrl); copied = true; }
+    } catch { /* fall through to the selection copy */ }
+    if (!copied) {
+      // Plain-http addresses have no clipboard API.
+      const area = document.createElement("textarea");
+      area.value = registerUrl; area.setAttribute("readonly", ""); area.style.position = "fixed"; area.style.opacity = "0";
+      document.body.appendChild(area); area.select();
+      copied = document.execCommand("copy"); area.remove();
+    }
+    setCopyState(copied ? "done" : "failed");
+  }
+  const drawerFailure = writes.failure ? <p className={styles.fieldError} role="alert">{writes.failure.message}</p> : null;
+
   return (
     <ConsolePage
       pageId="participantRegistration"
@@ -296,7 +332,6 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
       feedback={<>
         {archived ? <ConsoleFeedback kind="warning">보관된 행사는 읽기 전용입니다. 접수 정책을 볼 수 있지만 저장·게시·닫기는 할 수 없습니다.</ConsoleFeedback> : null}
         {writes.failure ? <ConsoleFeedback kind="error" id="registration-error">{writes.failure.message}</ConsoleFeedback> : null}
-        {writes.notice ? <ConsoleFeedback kind="success">{writes.notice}</ConsoleFeedback> : null}
         {writes.conflict === "basics" ? <ConsoleFeedback kind="warning">다른 화면에서 행사 정보가 바뀌어 최신 내용을 다시 불러왔습니다. 입력한 접수 정책은 그대로 두었습니다. 확인한 뒤 다시 저장하세요.</ConsoleFeedback> : null}
         {writes.conflict === "form" ? <ConsoleFeedback kind="warning">다른 작업에서 신청 양식이 바뀌어 이번 게시는 반영되지 않았습니다. 최신 내용을 다시 불러왔으니 확인한 뒤 다시 게시하세요.</ConsoleFeedback> : null}
         {loadNote ? <ConsoleFeedback kind="warning">{loadNote}</ConsoleFeedback> : null}
@@ -320,15 +355,23 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
       <section className={`${styles.band} ${ready.registrationOpen ? styles.bandOpen : styles.bandClosed}`} aria-labelledby="registration-band-title">
         <span className={styles.bandDot} data-open={ready.registrationOpen && !waiting} aria-hidden="true" />
         <div className={styles.bandText}>
-          <h2 id="registration-band-title" className={styles.title}>온라인 참가 접수</h2>
+          <h2 id="registration-band-title" className={styles.bandTitle}>{intakeStatusLabel(ready)}<span className="sr-only"> · 온라인 참가 접수</span></h2>
           <p className={styles.help} role="status">{bandLine}</p>
           {changeLine ? <p className={styles.changeNote}>{changeLine}</p> : null}
           {!canIntake ? <p className={styles.help} role="note">{INTAKE_NO_WRITE_REASON}</p> : null}
           {ready.stage === "DRAFT" && !ready.registrationOpen ? <p className={styles.help} role="note">공개 접수: 닫힘 — 기획 단계에서는 공개 페이지가 열리지 않습니다. 접수를 열려면 양식을 게시하고, <ProductLink variant="ghost" href={closeHref(`${base}/settings#settings-stage`)}>진행 단계에서 운영 준비 단계로 전환</ProductLink>하세요.</p> : null}
           {ready.stage === "DRAFT" && ready.registrationOpen ? <p className={styles.help} role="note">공개 접수: 닫힘 — 기획 단계에서는 공개 페이지가 열리지 않아 참가 신청을 받을 수 없습니다. <ProductLink variant="ghost" href={closeHref(`${base}/settings#settings-stage`)}>진행 단계에서 운영 준비 단계로 전환</ProductLink>하면 게시된 양식대로 접수가 열립니다.</p> : null}
           {ready.stage === "ENDED" && ready.registrationOpen ? <p className={styles.help} role="note">공개 접수: 닫힘 — 종료된 행사에서는 신청을 받을 수 없습니다. 공개 신청 화면은 닫혀 있습니다. 보관하려면 접수를 닫으세요.</p> : null}
-          <ProductLink variant="ghost" className={styles.formLink} href={`${base}/form`}>{formSummary}</ProductLink>
         </div>
+        <dl className={styles.stats}>
+          <div><dt>{savedCapacity > 0 ? "신청 / 정원" : "신청"}</dt><dd>{savedCapacity > 0 ? `${ready.counts.active} / ${savedCapacity}명` : `${ready.counts.active}명`}</dd></div>
+          {seatsLeft !== null ? <div><dt>남은 자리</dt><dd>{seatsLeft}자리</dd></div> : null}
+          <div>
+            <dt>승인 대기</dt>
+            <dd>{ready.counts.pending}명{ready.counts.pending > 0 ? <ProductLink variant="ghost" className={styles.statLink} href={closeHref(`${base}/participants?status=PENDING`)}>명단에서 검토 ›</ProductLink> : null}</dd>
+          </div>
+          {ready.counts.waitlist > 0 ? <div><dt>대기 명단</dt><dd>{ready.counts.waitlist}명</dd></div> : null}
+        </dl>
         <div className={styles.bandActions}>
           {ready.registrationOpen ? <ProductButton type="button" variant="secondary" disabled={intakeLocked} title={archived ? ARCHIVED_REASON : !canIntake ? INTAKE_NO_WRITE_REASON : undefined} onClick={() => setCloseAsk(true)}>접수 닫기</ProductButton> : null}
           {intakeOpenable ? <ProductButton type="button" variant={publishVariant} disabled={intakeLocked} title={archived ? ARCHIVED_REASON : !canIntake ? INTAKE_NO_WRITE_REASON : undefined} onClick={publishForm}>{writes.busy ? "처리 중입니다" : "접수 열기"}</ProductButton> : null}
@@ -345,26 +388,83 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
         /> : null}
       </section>
 
-      <div className={styles.layout}>
-        <div className={styles.main}>
-          {policyNotice ? <ConsoleNotice tone="info" role="status" roleOn="body" action={{ label: "확인", onClick: () => setPolicyNotice(null) }}>{policyNotice}</ConsoleNotice> : null}
-          {policyConflict ? <section className={styles.recovery} aria-labelledby="policy-conflict-heading">
-            <h2 id="policy-conflict-heading" tabIndex={-1} className={styles.title}>다른 화면에서도 바뀐 접수 정책이 있습니다</h2>
-            <p>아래 항목은 내가 바꾼 값과 다른 화면에서 저장된 값이 다릅니다. 선택만으로 저장되지는 않습니다.</p>
-            <table className={styles.compare}>
-              <caption className="sr-only">최신 접수 정책과 내 입력 비교</caption>
-              <thead><tr><th scope="col">항목</th><th scope="col">최신</th><th scope="col">내 입력</th></tr></thead>
-              <tbody>{policyConflict.fields.map((field) => <tr key={field}>
-                <th scope="row">{POLICY_FIELD_LABEL[field]}</th>
-                <td>{policyValueText(field, policyConflict.latest[field])}</td>
-                <td>{policyValueText(field, draftPolicy[field])}</td>
-              </tr>)}</tbody>
-            </table>
-            <div className={styles.recoveryActions}>
-              <ProductButton type="button" variant="ghost" disabled={writes.locked} onClick={() => setPolicyConflict(null)}>내 입력으로 계속</ProductButton>
-              <ProductButton type="button" variant="ghost" disabled={writes.locked} onClick={() => { setPolicy({ ...draftPolicy, ...Object.fromEntries(policyConflict.fields.map((field) => [field, policyConflict.latest[field]])) } as IntakePolicy); setPolicyConflict(null); }}>최신 사용</ProductButton>
-            </div>
-          </section> : null}
+
+      {policyNotice ? <ConsoleNotice tone="info" role="status" roleOn="body" action={{ label: "확인", onClick: () => setPolicyNotice(null) }}>{policyNotice}</ConsoleNotice> : null}
+      {policyConflict ? <section className={styles.recovery} aria-labelledby="policy-conflict-heading">
+        <h2 id="policy-conflict-heading" tabIndex={-1} className={styles.title}>다른 화면에서도 바뀐 접수 정책이 있습니다</h2>
+        <p>아래 항목은 내가 바꾼 값과 다른 화면에서 저장된 값이 다릅니다. 선택만으로 저장되지는 않습니다.</p>
+        <table className={styles.compare}>
+          <caption className="sr-only">최신 접수 정책과 내 입력 비교</caption>
+          <thead><tr><th scope="col">항목</th><th scope="col">최신</th><th scope="col">내 입력</th></tr></thead>
+          <tbody>{policyConflict.fields.map((field) => <tr key={field}>
+            <th scope="row">{POLICY_FIELD_LABEL[field]}</th>
+            <td>{policyValueText(field, policyConflict.latest[field])}</td>
+            <td>{policyValueText(field, draftPolicy[field])}</td>
+          </tr>)}</tbody>
+        </table>
+        <div className={styles.recoveryActions}>
+          <ProductButton type="button" variant="ghost" disabled={writes.locked} onClick={() => setPolicyConflict(null)}>내 입력으로 계속</ProductButton>
+          <ProductButton type="button" variant="ghost" disabled={writes.locked} onClick={() => { setPolicy({ ...draftPolicy, ...Object.fromEntries(policyConflict.fields.map((field) => [field, policyConflict.latest[field]])) } as IntakePolicy); setPolicyConflict(null); }}>최신 사용</ProductButton>
+        </div>
+      </section> : null}
+      <section className={styles.block} aria-labelledby="registration-link-title">
+        <h2 id="registration-link-title" className={styles.sectionTitle}>신청 링크</h2>
+        {registerUrl ? <>
+          <p className={styles.linkText}>{registerUrl}</p>
+          <div className={styles.linkActions}>
+            <ProductButton type="button" variant="primary" className={styles.copyButton} onClick={() => void copyLink()}>{copyState === "done" ? "복사됨" : "링크 복사"}</ProductButton>
+            <ProductButton type="button" variant="ghost" onClick={() => setDrawer("qr")}>QR 보기</ProductButton>
+            <ProductLink variant="ghost" href={registerPath} target="_blank" rel="noopener noreferrer">참가 신청 화면 보기<span className="sr-only"> (새 탭)</span></ProductLink>
+          </div>
+          <p className={copyState === "failed" ? styles.help : "sr-only"} role="status">{copyState === "failed" ? "복사하지 못했습니다. 주소를 선택해 복사하세요." : copyState === "done" ? "링크를 복사했습니다." : ""}</p>
+        </> : <p className={styles.help}>접수가 열리면 여기에서 신청 링크를 복사하거나 QR로 보여 줄 수 있습니다.</p>}
+      </section>
+
+      <section className={styles.block} aria-labelledby="registration-settings-title">
+        <div className={styles.blockHead}>
+          <h2 id="registration-settings-title" className={styles.sectionTitle}>접수 설정</h2>
+          {policyDirty ? <StatusPill tone="wait" size="sm" dot>저장 안 됨</StatusPill> : null}
+          <ProductButton type="button" variant="ghost" onClick={() => setDrawer("policy")}>설정 변경</ProductButton>
+        </div>
+        {!canPolicy ? <p className={styles.help} role="note">{POLICY_NO_WRITE_REASON}</p> : null}
+        <dl className={styles.rows}>
+          <div><dt>참가 확정</dt><dd>{saved.approvalRequired ? "운영자 승인" : "자동 확정"}</dd></div>
+          <div><dt>정원</dt><dd>{savedCapacity > 0 ? `${savedCapacity}명` : "제한 없음"}</dd></div>
+          <div><dt>연락처 인증</dt><dd>{saved.verificationRequired ? "신청 전 인증" : "사용 안 함"}</dd></div>
+          <div><dt>재입장</dt><dd>{saved.allowReentry ? "허용" : "허용 안 함"}</dd></div>
+          <div>
+            <dt>신청 항목</dt>
+            <dd>
+              <span>{ready.publishedVersion === 0 ? "아직 게시된 신청 양식이 없습니다" : ready.publishedFields?.length ? ready.publishedFields.map((field) => field.label).join(" · ") : ready.publishedFields ? "게시된 신청 항목이 없습니다" : "게시된 항목을 확인하지 못했습니다"}</span>
+              <ProductLink variant="ghost" className={styles.formLink} href={`${base}/form`}>{formSummary}</ProductLink>
+            </dd>
+          </div>
+          <div>
+            <dt>문의처</dt>
+            <dd>
+              <span className={!ready.participantContact && !ready.recoveryContact ? styles.rowWarning : undefined}>
+                {ready.participantContact || (ready.recoveryContact ? `장소 안내의 연락처 사용 (${ready.recoveryContact})` : "없음 · 티켓을 잃은 참가자가 연락할 곳이 없습니다")}
+              </span>
+              {contactDirty ? <StatusPill tone="wait" size="sm" dot>저장 안 됨</StatusPill> : null}
+              <ProductButton type="button" variant="ghost" onClick={() => setDrawer("contact")}>{ready.participantContact ? "문의처 변경" : "문의처 입력"}</ProductButton>
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      {drawer === "policy" ? <ConsoleDialog
+        title="접수 설정 변경"
+        presentation="drawer"
+        onClose={() => setDrawer(null)}
+        busy={writes.busy}
+        footer={<ConsoleFormActions>
+          <ProductButton type="button" variant="ghost" disabled={writes.busy} onClick={() => setDrawer(null)}>닫기</ProductButton>
+          <ProductButton type="button" variant="primary" disabled={policyLocked || !policyDirty}
+            title={archived ? ARCHIVED_REASON : !canPolicy ? POLICY_NO_WRITE_REASON : undefined} onClick={savePolicy}>접수 정책 저장</ProductButton>
+        </ConsoleFormActions>}
+      >
+        <div className={styles.drawerBody}>
+          {drawerFailure}
           <fieldset className={styles.choiceGroup} disabled={policyLocked}>
             <legend>참가 확정 방식</legend>
             <p className={styles.help}>행사에 맞는 신청 처리 방식을 선택하세요.</p>
@@ -382,10 +482,6 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
             </div>
           </fieldset>
           {!canPolicy ? <p className={styles.help} role="note">{POLICY_NO_WRITE_REASON}</p> : null}
-          {ready.counts.pending > 0 ? <ConsoleNotice tone="warning" action={{ label: "명단에서 검토 ›", href: closeHref(`${base}/participants?status=PENDING`) }}>기존 승인 대기 {ready.counts.pending}명</ConsoleNotice> : null}
-
-          <section className={styles.section} aria-labelledby="registration-scale-title">
-            <h2 id="registration-scale-title" className={styles.sectionTitle}>모집 규모</h2>
             <fieldset className={styles.fields} disabled={policyLocked}>
               <div className={styles.field}>
                 <label htmlFor="registration-capacity">정원 (0 = 제한 없음)</label>
@@ -416,30 +512,32 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
               </label>
               <p className={styles.help}>인증번호는 신청자의 휴대전화로 발송됩니다. 발송 준비가 안 된 상태에서는 신청이 막히므로, 먼저 인증번호 1건을 테스트하세요.</p>
             </fieldset>
-            <div className={styles.saveRow}>
-              <p className={styles.help}>정책 변경은 기존 신청 상태를 바꾸지 않습니다.</p>
-              <div className={styles.saveActions}>
-                {policyDirty ? <StatusPill tone="wait" size="sm" dot>저장 안 됨</StatusPill> : null}
-                <ProductButton type="button" variant={policyDirty ? "primary" : "secondary"} disabled={policyLocked || !policyDirty}
-                  title={archived ? ARCHIVED_REASON : !canPolicy ? POLICY_NO_WRITE_REASON : undefined} onClick={savePolicy}>접수 정책 저장</ProductButton>
-              </div>
-            </div>
-          </section>
+          <p className={styles.help}>정책 변경은 기존 신청 상태를 바꾸지 않습니다.</p>
+        </div>
+      </ConsoleDialog> : null}
 
-          <section className={styles.section} aria-labelledby="registration-contact-title">
-            <h2 id="registration-contact-title" className={styles.sectionTitle}>참가자 문의처</h2>
-            <div className={styles.contactRow}>
-              <label className="sr-only" htmlFor="registration-contact">참가자 문의처</label>
-              <input id="registration-contact" type="text" maxLength={CONTACT_MAX} value={contactDraft}
-                placeholder="예: 운영 사무국 02-123-4567 · help@example.com"
-                aria-describedby="registration-contact-help" disabled={contactLocked}
-                aria-invalid={writes.failure?.field === "participantContact" || undefined}
-                onChange={(event) => setContactDraft(event.target.value)}
-                onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); saveContact(); } }} />
-              <ProductButton type="button" variant="ghost" disabled={contactLocked || !contactDirty}
-                title={archived ? ARCHIVED_REASON : !canContact ? CONTACT_NO_WRITE_REASON : undefined} onClick={saveContact}>문의처 저장</ProductButton>
-              {contactDirty ? <StatusPill tone="wait" size="sm" dot>저장 안 됨</StatusPill> : null}
-            </div>
+      {drawer === "contact" ? <ConsoleDialog
+        title="참가자 문의처"
+        presentation="drawer"
+        onClose={() => setDrawer(null)}
+        busy={writes.busy}
+        footer={<ConsoleFormActions>
+          <ProductButton type="button" variant="ghost" disabled={writes.busy} onClick={() => setDrawer(null)}>닫기</ProductButton>
+          <ProductButton type="button" variant="primary" disabled={contactLocked || !contactDirty}
+            title={archived ? ARCHIVED_REASON : !canContact ? CONTACT_NO_WRITE_REASON : undefined} onClick={saveContact}>문의처 저장</ProductButton>
+        </ConsoleFormActions>}
+      >
+        <div className={styles.drawerBody}>
+          {drawerFailure}
+          <div className={styles.contactRow}>
+            <label className="sr-only" htmlFor="registration-contact">참가자 문의처</label>
+            <input id="registration-contact" type="text" maxLength={CONTACT_MAX} value={contactDraft}
+              placeholder="예: 운영 사무국 02-123-4567 · help@example.com"
+              aria-describedby="registration-contact-help" disabled={contactLocked}
+              aria-invalid={writes.failure?.field === "participantContact" || undefined}
+              onChange={(event) => setContactDraft(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); saveContact(); } }} />
+          </div>
             <p className={styles.help} id="registration-contact-help">티켓을 잃은 참가자와 신청 중 문제가 생긴 참가자에게 보여 줍니다. 전화번호나 이메일을 한 줄로 적으세요. (최대 {CONTACT_MAX}자)</p>
             {!canContact ? <p className={styles.help} role="note">{CONTACT_NO_WRITE_REASON}</p> : null}
             {!ready.participantContact && ready.recoveryContact ? <p className={styles.help} role="note">문의처가 비어 있어 장소 안내의 연락처({ready.recoveryContact})를 대신 보여 줍니다.</p> : null}
@@ -451,25 +549,20 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
                 </>
                 : "참가자 문의처가 없습니다. 티켓을 잃은 참가자가 연락할 곳이 없습니다."}
             </ConsoleFeedback> : null}
-          </section>
         </div>
+      </ConsoleDialog> : null}
 
-        <aside className={styles.side} aria-labelledby="registration-form-title">
-          <div className={styles.sideHead}>
-            <h2 id="registration-form-title" className={styles.title}>참가 신청 페이지</h2>
-            <StatusPill tone={publiclyOpen ? "ok" : "neutral"} dot>{intakeStatusLabel(ready)}</StatusPill>
-          </div>
-          <p className={styles.help}>{ready.publishedVersion > 0 ? `게시된 신청 양식 · 버전 ${ready.publishedVersion}` : "아직 게시된 신청 양식이 없습니다"}</p>
-          {ready.publishedVersion === 0 ? <p className={styles.help}>신청 양식에서 항목을 확인하고 게시하면 참가자에게 보입니다.</p> : ready.publishedFields?.length ? <ul className={styles.fieldList}>
-            {ready.publishedFields.map((field) => <li key={field.id}>{field.label}<span>{field.required ? "필수" : "선택"}</span></li>)}
-          </ul> : <p className={styles.help}>{ready.publishedFields ? "게시된 신청 항목이 없습니다. 신청 양식에서 추가하고 게시하세요." : "게시된 항목을 확인하지 못했습니다. 신청 양식에서 최신 게시본을 확인하세요."}</p>}
-          <div className={styles.sideLinks}>
-            <ProductLink variant="secondary" href={`${base}/form`}>신청 양식 편집</ProductLink>
-            {publiclyOpen && ready.slug ? <ProductLink variant="ghost" href={`/event/${encodeURIComponent(ready.slug)}/register`} target="_blank" rel="noopener noreferrer">참가 신청 화면 보기<span className="sr-only"> (새 탭)</span></ProductLink> : null}
-          </div>
-          <p className={`${styles.help} ${styles.sideNote}`}>이곳은 접수 열기·닫기와 승인 정책을 관리합니다. 참가자가 입력하는 항목·동의 문구와 양식 게시는 행사 페이지의 신청 양식에서 합니다.</p>
-        </aside>
-      </div>
+      {drawer === "qr" && registerUrl ? <ConsoleDialog
+        title="참가 신청 QR"
+        onClose={() => setDrawer(null)}
+        footer={<ConsoleFormActions><ProductButton type="button" variant="ghost" onClick={() => setDrawer(null)}>닫기</ProductButton></ConsoleFormActions>}
+      >
+        <div className={styles.qr}>
+          <QRCode value={registerUrl} size={240} level="M" title="참가 신청 QR" />
+          <p className={styles.linkText}>{registerUrl}</p>
+        </div>
+      </ConsoleDialog> : null}
+      <ConsoleToast message={writes.notice ?? ""} />
     </ConsolePage>
   );
 }

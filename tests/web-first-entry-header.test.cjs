@@ -51,7 +51,7 @@ test('the work tabs drawn ahead of their workspace come from the same constants 
   // The skeleton owns no tab text: it reads the shared definitions.
   assert.match(sw, /import \{ MESSAGE_WORK_TABS, PROGRAMS_WORK_TABS, SETTINGS_WORK_TABS, type WorkTabsSpec \} from "\.\/console-work-tabs";/u);
   assert.match(sw, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*programs: PROGRAMS_WORK_TABS,\s*messages: MESSAGE_WORK_TABS,\s*\};/u);
-  for (const label of ['기본 정보', '운영 기능', '진행 단계', '전체 프로그램', '응답·검토', '발송 내역', '예약 발송', '자동 안내', '템플릿']) {
+  for (const label of ['기본 정보', '운영 기능', '진행 단계', '전체 프로그램', '응답·검토', '대형 화면 관리', '발송 내역', '예약 발송', '자동 안내', '템플릿']) {
     assert.ok(!sw.includes(`"${label}"`), `ConsoleViewSwitch does not repeat the tab "${label}"`);
   }
   assert.match(sw, /work\.tabs\.map\(\(tab, index\) => \(\s*<span key=\{tab\.id\}[^>]*>\{tab\.label\}<\/span>/u, 'the skeleton draws the base label of every tab');
@@ -73,7 +73,7 @@ test('the work tabs drawn ahead of their workspace come from the same constants 
   assert.match(WORK_TABS, /SETTINGS_WORK_TABS: WorkTabsSpec = \{\s*ariaLabel: "행사 설정 화면",\s*navLabel: "행사 설정 업무",\s*tabs: \[SETTINGS_TABS\.basics, SETTINGS_TABS\.features, SETTINGS_TABS\.stage\],\s*\};/u);
   assert.match(WORK_TABS, /PROGRAMS_WORK_TABS: WorkTabsSpec = \{\s*ariaLabel: "참여 프로그램 화면",\s*navLabel: "참여 프로그램 업무",\s*tabs: \[PROGRAMS_TABS\.all, PROGRAMS_TABS\.review\],\s*rowWhen: /u, 'the programs row is conditional and says so');
   assert.match(WORK_TABS, /label: "템플릿", attentionLabel: "템플릿 · 확인 필요"/u, 'the templates tab marks its alternative label');
-  assert.match(WORK_TABS, /id: "history-heading", label: "발송 내역" \},\s*\{ id: "scheduled-heading", label: "예약 발송" \},\s*\{ id: "auto-notify-heading", label: "자동 안내" \}/u);
+  assert.match(WORK_TABS, /id: "history-heading", label: "발송 관리" \}/u, 'message tabs keep their own names');
   assert.match(read('events/[id]/programs/ReviewDrawer.tsx'), /REVIEW_TAB_ID = PROGRAMS_TABS\.review\.id;/u);
   assert.match(read('events/[id]/programs/ProgramsWorkspace.tsx'), /ALL_TAB_ID = PROGRAMS_TABS\.all\.id;/u);
   // The two known limits are written down where the decision lives.

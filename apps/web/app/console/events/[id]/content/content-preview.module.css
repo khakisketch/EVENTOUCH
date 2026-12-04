@@ -194,3 +194,6 @@
 
 .stageClose:hover { background: color-mix(in srgb, var(--paper) 14%, transparent); }
 .stageClose:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+
+/* W48: the rail phone shrinks with the window height so the page does not scroll to see it. */
+.railPhone { inline-size: min(100%, max(220px, calc((100svh - 346px) * 0.523))); margin-inline: auto; }
