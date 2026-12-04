@@ -3,8 +3,9 @@
 // Message review: the field-level prerequisites, the review reason surface and the recipient-list keyboard escape must stay
 // operable by keyboard with many recipients, including the empty/disabled case. Source-only assertions; rendered keyboard
 // behavior belongs to main's browser audit.
-// Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): composing is three steps. 발송 검토 (the submit of step 2) names the missing
-// prerequisite, shows the step that owns the field and focuses it.
+// W20: the compose screen renders recipients, content and delivery together.
+// 발송 검토 (the submit ending the screen) names the missing prerequisite, then
+// focuses its field.
 
 const { test } = require('node:test');
 const { readMessageWorkspaceSource } = require('./helpers/message-sources.cjs');
@@ -29,11 +30,11 @@ test('review navigation shows the relevant input panel when prerequisites are mi
   assert.match(fn, /field: campaignDraft\.channel === "ALIMTALK" \? "templateId" : "body"/u);
   assert.match(fn, /messageContentIssue\(campaignDraft, boundTemplate\)/u);
   assert.doesNotMatch(fn, /postCommand|executeCampaignCreate|requestSubmit|\.submit\(/u);
-  // A field error shows the step that owns the field (step 1 for the recipient, step 2 for the rest) and then focuses it.
-  assert.doesNotMatch(SOURCE, /setOpenPanel/u);
+  // A field error only flags the pending focus; the compose screen already
+  // shows every section, so no panel or step needs switching.
+  assert.doesNotMatch(SOURCE, /setOpenPanel|setComposeStep|goComposeStep/u);
   assert.match(SOURCE, /campaignFieldError\.field === "title"\) setTitleOpen\(true\)/u);
-  assert.match(SOURCE, /setComposeStep\(campaignFieldError\.field === "ids" \? 1 : 2\)/u);
-  assert.match(SOURCE, /ids: "recipient-status-filter", title: "campaign-title", body: "campaign-body", channel: "campaign-channel", smsFallback: "campaign-sms-fallback", templateId: campaignDraft\.channel === "ALIMTALK" \? "campaign-template-cards" : "campaign-template", imageFileId: "campaign-image", scheduled: "campaign-scheduled"/u);
+  assert.match(SOURCE, /errorFocusPendingRef\.current = true/u, 'focus moves after the error renders');
   assert.match(SOURCE, /document\.getElementById\(ids\[campaignFieldError\.field\]/u);
 });
 
@@ -58,19 +59,17 @@ test('review summary is a focusable reason surface, never a tab stop', () => {
   assert.match(CSS, /#campaign-submit-warning\)?:focus/u, 'programmatic landing draws visible focus');
 });
 
-test('the step bar and the 이름 확인 link reach the picker, never send', () => {
-  // The step bar moves between steps; the name-review link shows step 1, then focuses the status filter.
-  assert.match(SOURCE, /function goComposeStep\(next: 1 \| 2 \| 3\) \{/u);
+test('the 이름 확인 link reaches the picker, never sends', () => {
+  // The name-review link focuses the status filter directly; every section is
+  // already on screen, so no step needs showing first.
   const fnAt = SOURCE.indexOf('function jumpToRecipientFilter()');
   assert.ok(fnAt !== -1, 'expected the picker jump handler');
   const fnWindow = SOURCE.slice(fnAt, fnAt + 600);
-  assert.match(fnWindow, /setComposeStep\(1\)/u, 'the jump shows step 1');
+  assert.match(fnWindow, /getElementById\("campaign-recipients"\)\?\.scrollIntoView/u, 'sighted operators follow the return');
   assert.match(fnWindow, /getElementById\("recipient-status-filter"\)/u, 'landing returns to the picker');
   assert.match(fnWindow, /\.focus\(/u, 'the jump moves focus');
-  assert.match(fnWindow, /scrollIntoView/u, 'sighted operators follow the return');
   assert.doesNotMatch(fnWindow, /postCommand|executeCampaignCreate|requestSubmit|\.submit\(|message\.create/u, 'the return never sends');
-  // The step bar buttons are plain buttons (not links or invented widgets).
-  assert.match(SOURCE, /<button type="button" id=\{`campaign-step-\$\{step\}`\} className=\{styles\.stepTab\}/u);
+  assert.doesNotMatch(SOURCE, /goComposeStep|revealComposer/u, 'no step-era navigation remains');
 });
 
 test('new jump controls keep native semantics and the 44px floor', () => {
@@ -79,12 +78,15 @@ test('new jump controls keep native semantics and the 44px floor', () => {
   assert.doesNotMatch(CSS, /#[0-9a-fA-F]{3,8}\b/u, 'tokens only, no hex colors');
 });
 
-// The recipient list is inline in step 1 now: closing nothing, so there is no dialog to dismiss and Enter in the search never sends.
+// The recipient list is inline on the compose screen: closing nothing, so there is no dialog to dismiss and Enter in the search never sends.
 test('the inline recipient list changes the selection only through its own controls', () => {
-  assert.doesNotMatch(SOURCE, /title="직접 고르기"|presentation="drawer"/u, 'the list is not a dialog any more');
+  // The recipient picker is inline; drawers exist only for detail/template
+  // editing, never for choosing recipients.
+  assert.match(SOURCE, /id="campaign-recipients"/u, 'the picker renders inline');
+  assert.doesNotMatch(SOURCE, /title="직접 고르기"/u, 'no picker dialog remains');
   assert.match(SOURCE, /if \(event\.key === "Enter"\) event\.preventDefault\(\)/u, 'Enter in the search never submits the send review');
   assert.match(SOURCE, /onChange=\{\(\) => toggleRecipient\(person\.id\)\}/u);
-  assert.doesNotMatch(SOURCE.slice(SOURCE.indexOf('function goComposeStep('), SOURCE.indexOf('function goComposeStep(') + 500), /setSelectedIds|clearAllRecipients/u, 'moving between steps cannot alter recipients');
+  assert.doesNotMatch(SOURCE, /goComposeStep/u, 'no step-era navigation alters recipients');
 });
 
 test('a staged message cannot be confirmed after its recipients or draft change', () => {
@@ -99,5 +101,5 @@ test('a staged message cannot be confirmed after its recipients or draft change'
   assert.match(SOURCE, /sendPending && reviewIsCurrent \? \(\s*<label className=\{styles\.ackOption\}>/u, 'only the current review offers the confirm checkbox');
   assert.match(SOURCE, /const reviewAcknowledged = reviewIsCurrent && sendPending !== null && ackedPending === sendPending;/u, 'the checkbox derives from reviewIsCurrent, not from a separate flag');
   assert.match(SOURCE, /if \(!sendPending \|\| !reviewIsCurrent \|\| !reviewAcknowledged \|\| compositionPending\) return;/u, 'the final action re-checks every guard');
-  assert.match(SOURCE, /발송 검토를 다시 눌러 주세요/u, 'a changed review names the recovery action');
+  assert.match(SOURCE, /발송 전 확인을 다시 눌러 주세요/u, 'a changed review names the recovery action');
 });

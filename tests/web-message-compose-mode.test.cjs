@@ -22,11 +22,11 @@ test('compose mode is an explicit opt-in prop, list stays the default', () => {
   assert.match(SOURCE, /export type MessagingWorkspaceMode = "list" \| "compose";/u);
   assert.match(SOURCE, /mode = "list"/u, 'list default preserves existing behavior until activation');
   // The route branch: compose renders the standalone sections, list keeps the workbench.
-  // ComposeSections is an inner render closure (not a component identity): it
-  // runs inside the single workspace owner so hooks never remount it.
-  assert.match(SOURCE, /<ComposeSections \/>/u);
-  assert.match(SOURCE, /function ComposeSections\(\) \{/u);
-  assert.match(SOURCE, /<MessageWorkbench composerOpen=\{composerOpen\} composer=\{\(/u, 'list mode keeps the step workbench');
+  // Compose sections are a plain render function (not a component identity):
+  // calling it keeps hooks in the single workspace owner, so no remount.
+  assert.match(SOURCE, /\{renderComposeSections\(\)\}/u);
+  assert.match(SOURCE, /function renderComposeSections\(\) \{/u);
+  assert.match(SOURCE, /<MessageWorkbench history=\{renderHistory\(\)\} templates=\{/u, 'list mode keeps the tab workbench (no inline composer)');
 });
 
 test('compose owns its standalone header: messageCompose, back, description, no list chrome', () => {
@@ -77,7 +77,7 @@ test('compose review is the existing V31 surface inside a ConsoleDialog modal', 
   assert.match(SOURCE, /const \[composeDialogOpen, setComposeDialogOpen\] = useState\(false\)/u);
   assert.match(SOURCE, /\{composeDialogOpen \? \(/u, 'no reviewView fallback: an unstaged dialog shows no stale review');
   assert.match(SOURCE, /<ConsoleDialog/u);
-  assert.match(SOURCE, /title=\{campaignDraft\.scheduled \? "예약 발송 검토" : "발송 검토"\}/u);
+  assert.match(SOURCE, /title=\{campaignDraft\.scheduled \? "예약 전 확인" : "발송 전 확인"\}/u);
   assert.match(SOURCE, /footer=\{\(/u, 'checkbox + final share the modal footer');
   assert.match(SOURCE, /id="campaign-review-ack"/u);
   assert.match(SOURCE, /id="campaign-final"/u);
@@ -88,7 +88,7 @@ test('compose review is the existing V31 surface inside a ConsoleDialog modal', 
   // Unconfirmed recovery stays in the modal too, under a compose-local id.
   assert.match(SOURCE, /id="campaign-review-recovery-heading"/u);
   // Focus/copy guards of the shared surface are untouched.
-  assert.match(SOURCE, /발송 검토를 다시 눌러 주세요/u);
+  assert.match(SOURCE, /발송 전 확인을 다시 눌러 주세요/u);
 });
 
 test('compose shares every live handler: validation, dirty guard, locks, handoff', () => {
@@ -119,7 +119,7 @@ test('cancelled review reopens fresh: cancel clears the staged slot', () => {
   // with an unchanged draft stages a fresh commandId and reopens, while the
   // acknowledgement stays cleared. Nothing was transmitted (attempted stays
   // false until the executor posts), so no ambiguity is created.
-  const cancel = SOURCE.slice(SOURCE.indexOf('function composeCancelReview'), SOURCE.indexOf('function ComposeSections'));
+  const cancel = SOURCE.slice(SOURCE.indexOf('function composeCancelReview'), SOURCE.indexOf('function renderComposeSections'));
   assert.match(cancel, /campaignCreateRef\.current = null/u, 'cancel clears the staged slot for a fresh reopen');
   assert.match(cancel, /setSendPending\(null\)/u);
   assert.match(cancel, /setAckedPending\(null\)/u);

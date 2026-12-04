@@ -354,7 +354,7 @@ function channelLabel(channel: string): string {
     case "LMS": return "LMS · 장문";
     case "MMS": return "MMS · 사진";
     case "ALIMTALK": return "알림톡";
-    case "SMS": return "문자(SMS/LMS 자동 결정)";
+    case "SMS": return "문자";
     default: return "채널 확인 필요";
   }
 }

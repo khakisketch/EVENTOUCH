@@ -1,0 +1,6 @@
+/* 방금 한 일의 결과: 화면 아래에 떠서 배치를 밀지 않는다. 누름을 가리지 않고 드로어(z 60) 위에 보인다. */
+.region { position: fixed; z-index: 70; left: var(--s4); right: var(--s4); bottom: calc(var(--s5) + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: center; pointer-events: none; }
+.toast { display: flex; align-items: center; gap: var(--s2); max-width: 480px; min-height: 44px; margin: 0; padding: var(--s2) var(--s4); border-radius: var(--r-ctl); background: var(--stage); color: var(--paper); box-shadow: var(--shadow-raised); font-size: var(--text-sm); word-break: keep-all; animation: rise 160ms ease-out; }
+.toast > svg { flex: none; width: 18px; height: 18px; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

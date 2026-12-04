@@ -74,10 +74,11 @@ test('legacy scheduled hash absorbs on mount and hash navigation without fightin
   assert.match(WS, /if \(typeof window === "undefined" \|\| attentionParam === "1"\) return;/u);
 });
 
-test('overwrite reload confirm renders at page level with re-validation', () => {
-  assert.match(WS, /〈\$\{state\.kind === "ready" \? \(state\.campaigns\.find/u);
-  assert.match(WS, /confirmLabel="불러오기"/u);
-  assert.match(WS, /작성 중인 발송 내용·선택이 교체됩니다/u);
+test('reload opens a fresh compose page, so there is no overwrite confirm on the list', () => {
+  // W14/W20: composing is its own route; a record reloads into an empty draft there.
+  assert.doesNotMatch(WS, /confirmLabel="불러오기"|작성 중인 발송 내용·선택이 교체됩니다/u);
+  assert.match(WS, /so no overwrite confirm: load directly\./u);
+  assert.match(WS, /내용을 불러왔습니다 · 받는 사람은 비워 두었습니다\. 새로 고르세요\./u);
 });
 
 test('attention selection resets bucket and channel to the plain list', () => {

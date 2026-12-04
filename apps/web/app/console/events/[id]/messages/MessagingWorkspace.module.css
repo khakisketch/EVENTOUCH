@@ -125,18 +125,7 @@
 }
 
 /* History is the first work surface, open by default. Folding is optional. */
-.historyDetails {
-  border-top: 1px solid var(--line);
-}
 
-.historyDetails > summary {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  color: var(--brand-text);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-}
 
 .recipientSearch {
   margin-bottom: 0;
@@ -749,9 +738,7 @@
 .historyFilters input, .historyFilters select { width: 100%; min-height: 44px; background: var(--paper); color: var(--ink); border-color: var(--line-strong); }
 .historyFilters input::placeholder { color: var(--muted); opacity: 1; }
 .historyFilters > span { color: var(--ink); font-size: var(--small); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; }
-.historyDetails { border: 0; }
 /* Reopened 2026-11-24 (M11): the fold control reads as a plain link button, not an accent-colored label. */
-.historyDetails > summary { font-size: var(--small); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 /* The destructive action stays well away from 상세 so a tap on one cannot land on the other. */
 .campaignActions [data-product-variant="destructive"] { margin-inline: var(--s3); }
 .detailBody { display: grid; gap: var(--s3); min-width: 0; }
@@ -1478,3 +1465,33 @@
   .reviewFacts > div { grid-template-columns: minmax(64px, 96px) minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { .stepTab { transition: none; } }
+
+.recipientDisclosure > summary { min-height: var(--control-min-size); display: flex; align-items: center; cursor: pointer; color: var(--brand-text); font-weight: var(--fw-strong); }
+.recipientDisclosure > summary::before { content: "›"; margin-right: var(--s2); }
+.recipientDisclosure[open] > summary::before { transform: rotate(90deg); }
+.recipientDisclosure[open] > summary { margin-bottom: var(--s3); }
+
+/* Mobile ledger: keep complete dates and outcome text on readable lines. */
+@media (max-width: 768px) {
+  .historyTable tr[data-history-row] { grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s3); }
+  .historyTable .historyIdentity { grid-column: 1 / -1; grid-row: 1; }
+  .historyTable .historyChannel { grid-column: 1; grid-row: 2; }
+  .historyTable .historyCount { grid-column: 2; grid-row: 2; justify-self: end; }
+  .historyTable .historyTime { grid-column: 1 / -1; grid-row: 3; }
+  .historyTable .historyStatus { grid-column: 1 / -1; grid-row: 4; }
+  .historyTable .historySource { grid-column: 1 / -1; grid-row: 5; text-align: left; white-space: normal; color: var(--muted); }
+  .historyTable td { padding-block: 0; }
+}
+
+/* W43: summary, recipients and content as three plain groups. */
+.detailFacts { display: grid; gap: var(--s2); margin: 0; padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); font-size: var(--small); }
+.detailFacts > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--s2); }
+.detailFacts dt { color: var(--muted); }
+.detailFacts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.detailSection { display: grid; gap: var(--s2); min-width: 0; padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); }
+.detailSection .detailHeading { margin: 0; }
+.detailSection .deliveries summary { font-size: var(--small); }
+.detailSection .finalBody { margin: 0; line-height: 1.6; }
+.detailClose { margin-inline-end: auto; }
+.templateBodyPreview { display: -webkit-box; margin: 0; overflow: hidden; color: var(--muted); font-size: var(--small); line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.templateNew { display: flex; justify-content: flex-end; padding-bottom: var(--s2); }

@@ -23,6 +23,7 @@ export type TemplateLibraryListProps = {
   templateRecoveryLocked: boolean;
   onQueryChange: (value: string) => void;
   onScopeChange: (value: string) => void;
+  onRequestNew: () => void;
   onResetFilters: () => void;
   onUseTemplate: (template: Template) => void;
   onRequestEdit: (template: Template) => void;
@@ -41,6 +42,7 @@ export default function TemplateLibraryList({
   templateRecoveryLocked,
   onQueryChange,
   onScopeChange,
+  onRequestNew,
   onResetFilters,
   onUseTemplate,
   onRequestEdit,
@@ -66,6 +68,7 @@ export default function TemplateLibraryList({
         <ConsoleConfirm summary={confirmLines(`〈${templateArchiveConfirm.name}〉 템플릿을 보관할까요?\n\n새 메시지의 선택 목록에서 숨깁니다. 기존 발송 기록과 등록된 예약은 바뀌지 않으며 보관 목록에서 복원할 수 있습니다. 작성 중인 내용은 이 화면에 유지합니다.`)} confirmLabel="템플릿 보관" busy={busyAction !== null || templateRecoveryLocked || messagesLocked} onConfirm={() => onArchiveConfirm(templateArchiveConfirm)} onCancel={onArchiveConfirmCancel} />
       </div> : null}
       <div className={styles.templateListPanel}>
+        {templates.length > 0 ? <div className={styles.templateNew}><ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={onRequestNew}>새 템플릿 만들기</ProductButton></div> : null}
         {visibleTemplates.length ? <ul className={styles.templateList} tabIndex={0} aria-label="메시지 템플릿 목록">
           {visibleTemplates.map(template => <li key={template.id} className={styles.templateRow} data-template-id={template.id}>
             <div className={styles.templateSummary}>
@@ -73,15 +76,17 @@ export default function TemplateLibraryList({
               {template.description ? <small>{template.description}</small> : null}
               {template.archived ? <small>보관됨</small> : null}
               {template.channel === "ALIMTALK" ? <small>승인 ID {template.solapiTemplateId ? "등록됨" : "미등록"}</small> : null}
+              {template.body ? <p className={styles.templateBodyPreview}>{template.body}</p> : null}
             </div>
             <div className={styles.templateActions}>
               {!template.archived ? <ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={() => onUseTemplate(template)}>사용</ProductButton> : null}
-              <ProductButton type="button" variant="secondary" disabled={template.archived || templateRecoveryLocked || busyAction !== null} onClick={() => onRequestEdit(template)} icon={<PencilIcon />}>{messagesLocked ? "내용 보기" : "편집"}</ProductButton>
-              <ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={() => onArchiveToggle(template)}>{template.archived ? "복원" : "보관"}</ProductButton>
+              <ProductButton type="button" variant="ghost" disabled={template.archived || templateRecoveryLocked || busyAction !== null} onClick={() => onRequestEdit(template)} icon={<PencilIcon />}>{messagesLocked ? "내용 보기" : "편집"}</ProductButton>
+              <ProductButton type="button" variant="ghost" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={() => onArchiveToggle(template)}>{template.archived ? "복원" : "보관"}</ProductButton>
             </div>
           </li>)}
         </ul> : <div className={styles.templateLibraryEmpty}>
           <p className={styles.help}>{templates.length === 0 ? "자주 쓰는 안내를 저장해 두면 다음 발송에 다시 사용할 수 있습니다." : templateScope === "ARCHIVED" && !templateSearch ? "보관된 템플릿이 없습니다. 사용하지 않는 문구를 보관하면 여기에 표시됩니다." : "조건에 맞는 템플릿이 없습니다."}</p>
+          {templates.length === 0 ? <ProductButton type="button" variant="secondary" disabled={messagesLocked || templateRecoveryLocked || busyAction !== null} onClick={onRequestNew}>새 템플릿 만들기</ProductButton> : null}
           {templates.length > 0 ? <ProductButton type="button" className={styles.textButton} variant="ghost" onClick={onResetFilters}>검색·필터 초기화</ProductButton> : null}
         </div>}
       </div>

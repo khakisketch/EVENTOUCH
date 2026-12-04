@@ -83,7 +83,7 @@ test('the confirm checkbox has no state of its own: it derives from the staged r
   assert.match(SOURCE, /onChange=\{\(event\) => setAckedPending\(event\.target\.checked \? sendPending : null\)\}/u);
   // a stale review offers neither the checkbox nor the final button, only a fresh review
   assert.match(SOURCE, /sendPending && !reviewIsCurrent \? \(\s*<ProductButton id="campaign-rereview"/u);
-  assert.match(SOURCE, /수신자·발송 내용이나 발송 가능 상태가 바뀌었습니다\. 발송 검토를 다시 눌러 주세요\./u);
+  assert.match(SOURCE, /수신자·발송 내용이나 발송 가능 상태가 바뀌었습니다\. 발송 전 확인을 다시 눌러 주세요\./u);
   // a new review request, a failed one and a recipient re-check all drop the earlier tick
   const request = SOURCE.slice(SOURCE.indexOf('function requestCampaignCreate'), SOURCE.indexOf('function requireRecipientReview'));
   assert.match(request, /setSendPending\(null\);\s*setAckedPending\(null\);/u);
@@ -126,31 +126,32 @@ test('the review step shows every confirmation sentence, the whole recipient lis
   assert.match(SOURCE, /reviewView\.reviewedIds\.map\(\(id\) => \{\s*const person = participantsById\.get\(id\);/u);
   assert.doesNotMatch(SOURCE.slice(SOURCE.indexOf('className={styles.reviewRecipients}'), SOURCE.indexOf('className={styles.reviewRecipients}') + 500), /slice\(|\.length > \d+/u);
   assert.match(CSS, /\.reviewRecipients \{[^}]*max-height: min\(40dvh, 320px\); overflow: auto;/u);
-  // the checkbox and the final button share one group in the one sticky footer
-  assert.match(SOURCE, /<div className=\{styles\.stepFooter\} data-step="review">\s*<div className=\{styles\.finalGroup\} role="group" aria-label="실행 확인" aria-describedby="campaign-review-lines">/u);
+  // the modal review footer carries the shared sentence id; the compose
+  // bottom bar keeps the checkbox and the final button together
+  assert.match(SOURCE, /aria-describedby="campaign-review-lines"/u);
+  assert.match(SOURCE, /<div className=\{styles\.stepFooter\} data-compose="true">/u);
   assert.match(CSS, /\.stepFooter \{ position: sticky; bottom: 0;/u);
   // the review reads the snapshot that was staged, not the live draft
   assert.match(SOURCE, /text\(reviewView\.payload\.title\)/u);
-  assert.match(SOURCE, /renderPreview\(reviewView\?\.reviewedDraft \?\? campaignDraft, reviewView\?\.reviewedTemplateId \?\? selectedTemplateId/u);
+  assert.match(SOURCE, /reviewedDraft: campaignDraft,/u, 'the staged review snapshots the draft it reviewed');
+  assert.match(SOURCE, /reviewedTemplateId: selectedTemplateId,/u);
+  assert.match(SOURCE, /renderPreview\(campaignDraft, selectedTemplateId, selectedPeople\)/u, 'compose keeps the shared live preview');
 });
 
-test('steps: a later step needs the earlier one, going back is free, and reading works while writes are locked', () => {
-  assert.match(SOURCE, /const reachable = step === 1 \|\| \(step === 2 && selectedCount > 0\) \|\| \(step === 3 && sendPending !== null\);/u);
-  assert.match(SOURCE, /disabled=\{!reachable \|\| busyAction !== null \|\| compositionPending\}/u);
-  // the step buttons and 이전/다음 sit outside the write-locked fieldset
-  const fieldsetAt = SOURCE.indexOf('<fieldset className={`${styles.stepMain} ${styles.composeLock}`} disabled={messagesLocked || compositionPending}>');
-  const fieldsetEnd = SOURCE.indexOf('</fieldset>', fieldsetAt);
-  assert.ok(SOURCE.indexOf('id={`campaign-step-${step}`}') < fieldsetAt, 'the step bar is not inside the lock');
-  for (const id of ['id="campaign-step-next"', 'id="campaign-step-back"', 'id="campaign-final"']) assert.ok(SOURCE.indexOf(id, fieldsetEnd) > fieldsetEnd, `${id} is outside the lock`);
-  // a locked composer opens step 1 with the selected people, the write controls stay disabled with their reason
-  assert.match(SOURCE, /if \(messagesLocked\) \{\s*setShowSelectedOnly\(true\); setComposeStep\(1\);/u);
+test('compose shows every section together: reads work while writes are locked', () => {
+  // W14: three sections render together on the compose screen — no step
+  // gating, no back/next. The whole form (recipients + content + schedule)
+  // sits in one write-locked fieldset; the bottom review bar carries the
+  // reason while locked.
+  assert.match(SOURCE, /<fieldset className=\{styles\.composeLock\} disabled=\{messagesLocked \|\| compositionPending\}>/u);
+  assert.match(SOURCE, /id="campaign-submit"/u);
   assert.match(SOURCE, /title=\{messagesLocked \? messagesLockReason : selectedCount === 0 \? "수신자를 먼저 고르세요\." : immediateRealBlocked \? IMMEDIATE_SEND_NEEDS_CONNECTION : undefined\}/u);
-  // a review that has nothing to review (failed, corrected) returns to step 2 with its reason instead of staying on an empty step
-  // ...to the step that owns a server field error (the recipient list is step 1), never blindly to step 2
-  assert.match(SOURCE, /if \(composeStep === 3 && sendPending === null && executingPending === null && uncertainCreate === null\) setComposeStep\(campaignFieldError\?\.field === "ids" \? 1 : 2\);/u);
-  assert.match(SOURCE, /\[composeStep, sendPending, executingPending, uncertainCreate, campaignFieldError\]\);/u);
-  // a success clears the draft and starts the next one on step 1
-  assert.match(SOURCE, /setAckedPending\(null\);\s*setComposeStep\(1\); setPreviewIndex\(0\);/u);
+  // A required recipient reload lands on the refresh button instead of doing nothing.
+  assert.match(SOURCE, /document\.getElementById\("recipient-review-refresh"\)\?\.focus/u);
+  // A success clears the draft and the confirm slot for the next compose.
+  assert.match(SOURCE, /setCampaignDraft\(EMPTY_CAMPAIGN\)/u);
+  assert.match(SOURCE, /setAckedPending\(null\)/u);
+  assert.doesNotMatch(SOURCE, /composeStep|goComposeStep|revealComposer/u, 'no inert step state remains');
 });
 
 test('the per-recipient preview substitutes only what is on screen and never carries a ticket token', () => {
@@ -173,25 +174,26 @@ test('the per-recipient preview substitutes only what is on screen and never car
   assert.match(SOURCE, /티켓링크: "\[개별 티켓 링크\]"/u);
 });
 
-test('work tabs: four underline tabs in the header, 예약 발송 is the SCHEDULED view of the same records', () => {
-  assert.match(WORK_TABS, /\{ id: "history-heading", label: "발송 내역" \},\s*\{ id: "scheduled-heading", label: "예약 발송" \},\s*\{ id: "auto-notify-heading", label: "자동 안내" \},\s*\{ id: "templates-heading", label: "템플릿", attentionLabel: "템플릿 · 확인 필요" \}/u, 'four tabs in order, in the shared definition');
+test('work tabs: three underline tabs in the header, 발송 관리 holds the one list with buckets', () => {
+  // W16/W17: 발송 관리 · 자동 안내 · 템플릿, in the shared definition. The
+  // removed 예약 발송 tab leaves a quiet redirect: a stale #scheduled-heading
+  // hash lands on the list with the 발송 예정 capsule pressed.
+  assert.match(WORK_TABS, /\{ id: "history-heading", label: "발송 관리" \},\s*\{ id: "auto-notify-heading", label: "자동 안내" \},\s*\{ id: "templates-heading", label: "템플릿", attentionLabel: "템플릿 · 확인 필요" \}/u, 'three tabs in order, in the shared definition');
   assert.match(SOURCE, /label: templateAttention && tab\.attentionLabel \? tab\.attentionLabel : tab\.label/u, 'the templates tab asks for attention in place');
   assert.match(SOURCE, /<ConsoleWorkTabs ariaLabel=\{MESSAGE_WORK_TABS\.ariaLabel\}>/u);
-  assert.match(SOURCE, /historyView === "scheduled"\s*\? state\.campaigns\.filter\(\(campaign\) => campaign\.status === "SCHEDULED"\)/u);
-  // only the shown panel fills itself, so no row id exists twice
-  assert.match(SOURCE, /\{view === historyView \? \(<>/u);
-  // the count tabs are 전체 · 확인 필요 only (예약 개수 탭 제거), the amber one stays
-  assert.doesNotMatch(SOURCE, /\{ key: "scheduled", label: "예약"/u);
-  assert.match(SOURCE, /key: "attention", label: "확인 필요", count: attentionCampaigns\.length, tone: "wait"/u);
-  // cancel / rewrite / execute and the 보류 reasons are the same code as before: the shared row renderer
-  for (const part of ['"발송 실행"', '"예약 취소"', '내용·대상 불러오기', 'recipientChanged ? "수신자 변경 · 발송 보류" : "실행 전 확인 필요"']) assert.ok(SOURCE.includes(part), `${part} stays`);
+  assert.match(SOURCE, /stale `#scheduled-heading`/u, 'the old reservation address is documented');
+  assert.match(SOURCE, /setAttentionOnly\(false\);/u, 'the old hash lands on the plain list');
+  // the count capsules are 전체 · 확인 필요 · 발송 예정: buckets partition, attention overlaps
+  assert.match(SOURCE, /key: "attention", label: "확인 필요", count: bucketCounts\.attention, tone: "wait"/u);
+  // cancel / copy and the 보류 reasons are the same code as before: the shared drawer confirms
+  for (const part of ['"발송 실행"', '"예약 취소"', '내용·대상 불러오기']) assert.ok(SOURCE.includes(part), `${part} stays`);
   // the shared tab component reports every activation (not only clicks) so a hash or a task move picks the right panel
   const nav = fs.readFileSync(path.join(DIR, '../../../console-ui/ConsoleSectionNav.tsx'), 'utf8');
   assert.match(nav, /onActivate\?: \(id: string\) => void;/u);
   assert.match(nav, /setSelected\(id\);\s*activeRef\.current\?\.\(id\);/u);
-  // header: refresh -> primary 「메시지 작성」; the same tabs are drawn while loading and on failure so they keep one place
-  assert.match(SOURCE, /<ProductButton id="message-compose-open"/u);
-  assert.equal((SOURCE.match(/titleSwitch=\{workTabs\}/gu) ?? []).length, 2);
+  // header: refresh -> primary 「메시지 작성」 link to the compose route, keeping closeReturn
+  assert.match(SOURCE, /id="message-compose-open"/u);
+  assert.match(SOURCE, /messages\/compose/u, 'the entry is a route link, not an inline open');
 });
 
 test('보안 M1: nothing is scheduled to run by itself without a known connection', () => {
@@ -212,21 +214,26 @@ test('보안 L1 · M4: the provider state and the schedule card are part of what
   assert.match(SOURCE, /예약 기준: 지정한 날짜·시각\(행사 날짜가 바뀌어도 그대로\)/u);
 });
 
-test('M1: a required recipient reload sends the operator to step 1 instead of doing nothing', () => {
+test('M1: a required recipient reload lands on the refresh button instead of doing nothing', () => {
   const request = SOURCE.slice(SOURCE.indexOf('function requestCampaignCreate'), SOURCE.indexOf('function requireRecipientReview'));
-  assert.match(request, /if \(recipientReviewRequired\) \{[^}]*setComposeStep\(1\);[^}]*getElementById\("recipient-review-refresh"\)\?\.focus\(\)[^}]*return false;/su);
+  assert.match(request, /if \(recipientReviewRequired\) \{/u);
+  assert.match(SOURCE, /document\.getElementById\("recipient-review-refresh"\)\?\.focus/u, 'the reload control gets focus');
+  assert.match(SOURCE, /검토 후 수신자 정보가 바뀌었습니다/u, 'the operator learns why review is required');
 });
 
-test('M2 and LOW: the 예약 발송 view ignores the status filter, its late-warning button switches to 발송 내역, and a send lands there', () => {
-  assert.match(SOURCE, /\(historyView === "scheduled" \|\| historyStatus === "ALL" \|\| campaign\.status === historyStatus\)/u);
-  assert.match(SOURCE, /setAttentionOnly\(true\); setHistoryStatus\("ALL"\); setHistoryQuery\(""\); setHistoryLimit\(10\); setHistoryView\("history"\); requestConsoleTask\("history-heading"\);/u);
-  assert.match(SOURCE, /setHistoryView\("history"\);\s*requestConsoleTask\("history-heading"\);\s*await refresh\(true\);/u);
+test('M2 and LOW: overdue reservations surface on the one list, and a send returns there', () => {
+  // The one 발송 관리 list carries the overdue/manual rules in the schedule
+  // zone; a proven send lands back on the list via ?created= (history
+  // highlight), never on a removed 예약 발송 view.
+  assert.match(SOURCE, /직접 실행 필요/u, 'manual reservations stay explicit');
+  assert.match(SOURCE, /\?created=/u, 'a proven send returns to the list with its row marked');
+  assert.match(SOURCE, /requestConsoleTask\("history-heading"\)/u);
 });
 
-test('LOWs: refresh stays locked during a template recovery, 3rd step explains itself, select-all is hidden in review modes, tabs do not close a sending composer', () => {
+test('LOWs: refresh stays locked during a template recovery, compose submit explains itself, the review lists ticket-invalid recipients', () => {
   assert.match(SOURCE, /label="상태 새로고침" disabled=\{busyAction !== null \|\| refreshingOtherTemplate\}/u);
-  assert.match(SOURCE, /title=\{!reachable \? \(step === 3 && selectedCount > 0 \? "발송 검토를 먼저 눌러 주세요\." : "수신자를 먼저 고르세요\."\) : undefined\}/u);
+  assert.match(SOURCE, /수신자를 먼저 고르세요\./u, 'empty selection stays explained on the submit');
+  assert.match(SOURCE, /발송 전 확인을 다시 눌러 주세요/u, 'a stale review stays explained');
   assert.match(SOURCE, /\{showSelectedOnly \|\| charsetCandidatesOnly \? <span className=\{styles\.help\}>/u);
-  assert.match(SOURCE, /if \(!inFlightRef\.current && !uploadingImage && !uncertainMmsUpload\) setComposerOpen\(false\);/u);
   assert.match(SOURCE, /\{reviewTicketInvalid > 0 \? <p className=\{styles\.help\} role="note">/u);
 });

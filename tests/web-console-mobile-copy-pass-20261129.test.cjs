@@ -15,8 +15,8 @@ const read = (file) => fs.readFileSync(path.join(EVENT, file), 'utf8');
 test('메시지 미연동 경고는 한 문장이고 조회 시각은 문장 밖에 둔다', () => {
   const source = readMessageWorkspaceSource();
   const css = read('messages/MessagingWorkspace.module.css');
-  // V3.3 결정 2 (2026-12-02): the strip says what is possible without a connection, still in one sentence.
-  assert.match(source, /이 조직은 발송 연결이 없거나 확인되지 않아 즉시 실제 발송은 할 수 없고, 모의 기록과 예약만 할 수 있습니다\./u);
+  // W29: the strip first says nothing can be sent now, then what is still possible.
+  assert.match(source, /발송 연결을 확인할 수 없습니다\. 지금 참가자에게 전송할 수 없으며 모의 기록이나 예약만 가능합니다\./u);
   assert.doesNotMatch(source, /모의 기록이 아닙니다/u);
   assert.doesNotMatch(source, /조회\)/u, '조회 시각을 괄호로 문장에 섞지 않는다');
   assert.match(source, /function scheduleCheckedAt\(/u);

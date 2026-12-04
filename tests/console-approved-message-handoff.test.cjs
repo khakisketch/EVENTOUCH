@@ -129,7 +129,13 @@ test('messaging applies the handoff status to the filter only, selection untouch
   assert.match(source, /인계받았습니다/u);
   assert.match(source, /setShowSelectedOnly\(true\)/u);
   const handoffAt = source.indexOf('Roster→message handoff');
-  const handoffBody = source.slice(handoffAt, source.indexOf('}, [state, eventId]);', handoffAt));
+  const handoffBody = source.slice(handoffAt, source.indexOf('}, [state, eventId, mode]);', handoffAt));
+  // The handoff prepares selection/notice only; routing it to the dedicated
+  // compose screen is the entry link's job (page.tsx redirect), never a
+  // command from this effect. Bound the check to the list branch so the
+  // compose-entry loader below (which shares the effect) is not blamed.
+  const listBranch = handoffBody.slice(0, handoffBody.indexOf('if (mode === "compose")'));
+  assert.doesNotMatch(listBranch, /router\.(push|replace)/u, 'the handoff never navigates by itself');
   assert.doesNotMatch(handoffBody, /postCommand|executeCampaignCreate|message\.create/u, 'the handoff never sends');
 });
 

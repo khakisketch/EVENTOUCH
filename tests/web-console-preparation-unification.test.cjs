@@ -73,16 +73,15 @@ test('settings exposes its zones on one workbench page', () => {
 });
 
 test('preparation tabs keep stable anchors and form reading width', () => {
-  for (const id of ['campaign-heading', 'templates-heading', 'history-heading']) {
+  for (const id of ['templates-heading', 'history-heading']) {
     // V3.3: 발송 내역 and 예약 발송 share one renderer, so the history heading id is a branch of it.
     assert.match(PAGES.messages, new RegExp(`headingId="${id}"|"${id}"`), `messages keeps ${id}`);
   }
-  const composeStart = PAGES.messages.indexOf('headingId="campaign-heading"');
-  const composeHeader = PAGES.messages.slice(composeStart, PAGES.messages.indexOf('<ValidatedForm', composeStart));
-  assert.ok(composeStart > 0);
-  assert.match(composeHeader, /surface="plain"/u, 'compose is one flat sheet, not a card panel');
-  assert.doesNotMatch(composeHeader, /width="form"/u, 'two-column workbench uses the shared full workspace width');
-  assert.match(PAGES.messages, /className=\{styles\.stepLayout\} data-step="content"/u, 'composition and its preview share one workbench (V3.3 step 2)');
+  // W14: composing is its own page; its three sections keep stable anchors.
+  for (const id of ['campaign-recipients-title', 'campaign-content-title', 'campaign-delivery-title']) {
+    assert.ok(PAGES.messages.includes(`id="${id}"`), `compose keeps ${id}`);
+  }
+  assert.match(PAGES.messages, /className=\{styles\.composeContentLayout\}/u, 'composition and its preview share one workbench');
   for (const id of ['settings-basics', 'settings-intake', 'settings-features', 'settings-stage']) {
     assert.ok(PAGES.settings.includes(id), `settings keeps deep-link anchor ${id}`);
   }
@@ -189,7 +188,7 @@ test('render corrections: warning spacing and truthful draft guard', () => {
   // Reopened 2026-11-25 (owner: 접고 펴기 불편): one visible connection row; the non-delivery limit
   // stays visible before sending without opening anything.
   assert.match(PAGES.messages, /이 조직은 문자를 실제로 발송합니다/u, 'the connection line names the organization scope');
-  assert.match(PAGES.messages, /이 조직은 발송 연결이 없거나 확인되지 않아 즉시 실제 발송은 할 수 없고, 모의 기록과 예약만 할 수 있습니다/u, 'the non-delivery limit stays visible');
+  assert.match(PAGES.messages, /발송 연결을 확인할 수 없습니다\. 지금 참가자에게 전송할 수 없으며 모의 기록이나 예약만 가능합니다/u, 'the non-delivery limit stays visible');
   assert.match(PAGES.messages, /<ConsoleNotice\s+className=\{styles\.connectionBar\}/u, 'provider state is a visible row, not a disclosure');
   assert.match(
     PAGES.operations,

@@ -45,6 +45,14 @@ const ISSUE_LABELS: Record<string, string> = {
   SMS_CHARSET_UNSUPPORTED: "문자로 보낼 수 없는 글자가 있어 자동으로 꺼졌습니다.",
 };
 
+// W41: the reminder's send day, only when the stored event date is readable; never guessed.
+function reminderDay(eventDate: string, days: number): string {
+  const found = /^(\d{4})[-.](\d{2})[-.](\d{2})/.exec(eventDate);
+  if (!found) return "";
+  const at = new Date(Date.UTC(Number(found[1]), Number(found[2]) - 1, Number(found[3]) - days));
+  return `${at.getUTCMonth() + 1}.${at.getUTCDate()}`;
+}
+
 // 을/를 by the last syllable's final consonant (batchim); non-Hangul endings read as open syllables.
 function objectParticle(word: string): string {
   const code = word.trim().charCodeAt(word.trim().length - 1);
@@ -194,10 +202,10 @@ function RuleCard({ kind, rule, canWrite, active, serverNote, preview, scheduled
   );
 }
 
-export default function AutoNotifyPanel({ eventId, rules, canWrite, active, serverNote, onSaved, preview, scheduledReminders = 0 }: {
+export default function AutoNotifyPanel({ confirmedCount, eventDate, eventId, rules, canWrite, active, serverNote, onSaved, preview, scheduledReminders = 0 }: {
   eventId: string; rules: AutoNotifyRules; canWrite: boolean;
   // 작성 화면의 받는 화면 예시를 그대로 쓴다. 없으면 예시를 보이지 않는다.
-  preview?: (body: string) => ReactNode; scheduledReminders?: number;
+  preview?: (body: string) => ReactNode; confirmedCount: number; eventDate: string; scheduledReminders?: number;
   // 서버가 자동 실행으로 설정돼 있고 발송이 연결된 경우에만 true. 아니면 규칙이 켜져 있어도 보내지 않는다.
   active: boolean; serverNote: string; onSaved: () => void;
 }) {
@@ -250,21 +258,34 @@ export default function AutoNotifyPanel({ eventId, rules, canWrite, active, serv
   function requestCloseDrawer(): void {
     if (canCloseDrawer()) dismissDrawer();
   }
+  // W41: each rule says when, to whom and what it sends, without opening anything.
   function row(kind: Kind) {
     const rule = rules[kind];
     const status = ruleStatus(rule, active);
+    const on = rule?.enabled === true;
+    const days = rule?.days ?? 1;
+    const day = reminderDay(eventDate, days);
+    const dayLabel = DAY_CHOICES.find((choice) => choice.days === days)?.label ?? `행사 ${days}일 전`;
+    const body = rule?.body || DEFAULTS[kind].body;
     return (
       <li key={kind} className={styles.summaryRow}>
         <div className={styles.summaryText}>
           <span className={styles.summaryTitle}>{DEFAULTS[kind].title}</span>
           <StatusPill tone={status.tone} dot>{status.label}</StatusPill>
+          {dirtyByKind[kind] ? <StatusPill tone="wait" dot>변경됨</StatusPill> : null}
         </div>
-        <p className={styles.help}>{DEFAULTS[kind].summary}</p>
+        <dl className={styles.facts}>
+          <div><dt>언제</dt><dd>{kind === "confirmed" ? "참가가 확정되는 즉시, 한 번" : `${dayLabel} ${rule?.time || "18:00"}${day ? ` (${day})` : ""}`}</dd></div>
+          <div><dt>누구에게</dt><dd>{kind === "confirmed" ? "켠 뒤에 확정되는 사람 (이미 확정된 사람 제외)" : `참가 확정자 전원 · 현재 ${confirmedCount}명`}</dd></div>
+        </dl>
+        <div className={styles.preview}>
+          <span>{rule?.body ? "보내는 문구 예시" : "기본 문구 예시"}</span>
+          <p>{preview ? preview(body) : body}</p>
+        </div>
         {rule?.issue ? <span className={styles.help}>{ISSUE_LABELS[rule.issue] || "확인이 필요해 자동으로 꺼졌습니다."}</span> : null}
         <div className={styles.summaryActions}>
-          {dirtyByKind[kind] ? <StatusPill tone="wait" dot>변경됨</StatusPill> : null}
-          <ProductButton id={`auto-notify-${kind}-settings`} type="button" variant="ghost" onClick={() => setOpen(kind)}>
-            설정
+          <ProductButton id={`auto-notify-${kind}-settings`} type="button" variant={on ? "ghost" : "secondary"} onClick={() => setOpen(kind)}>
+            {!canWrite ? "내용 보기" : on ? "수정하거나 끄기" : "설정하고 켜기"}
           </ProductButton>
         </div>
       </li>
@@ -274,7 +295,7 @@ export default function AutoNotifyPanel({ eventId, rules, canWrite, active, serv
     <ConsoleSection
       headingId="auto-notify-heading"
       title="자동 안내"
-      description="조건이 맞으면 문자를 자동으로 보냅니다. 기본은 꺼져 있고, 안내마다 따로 켭니다."
+      description="조건이 맞으면 문자를 자동으로 보냅니다. 안내마다 따로 켭니다."
       className={styles.titleHidden}
     >
       {!canWrite ? <ConsoleFeedback kind="info">자동 안내를 바꿀 권한이 없거나 읽기 전용 상태입니다.</ConsoleFeedback> : null}

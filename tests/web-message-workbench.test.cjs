@@ -11,36 +11,37 @@ const path = require('node:path');
 const source = readMessageWorkspaceSource();
 const css = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/messages/MessagingWorkspace.module.css'), 'utf8');
 
-test('message workbench leads with comparable history and mounts the draft without clearing it', () => {
-  assert.match(source, /\{history\}\{scheduled\}\{composer\}\{templates\}\{autoNotify\}/u);
+test('message workbench leads with comparable history; the draft lives on the compose route', () => {
+  assert.match(source, /<MessageWorkbench history=\{renderHistory\(\)\} templates=\{/u, 'history, templates and auto-notify render in the workbench; the composer is a route');
   assert.match(source, /<ConsoleSectionNav mode="tabs" variant="switch" label=\{MESSAGE_WORK_TABS\.navLabel\}/u);
   assert.match(WORK_TABS, /navLabel: "메시지 업무"/u);
-  assert.match(source, /\[historyOpen, setHistoryOpen\] = useState\(true\)/u);
-  assert.match(source, /\[composerOpen, setComposerOpen\] = useState\(false\)/u);
-  assert.match(source, /id="message-composer" hidden=\{!composerOpen\}/u);
+  assert.match(WORK_TABS, /\{ id: "history-heading", label: "발송 관리" \}/u, 'history tab, no removed reservation tab');
+  assert.match(WORK_TABS, /\{ id: "auto-notify-heading", label: "자동 안내" \}/u);
+  assert.doesNotMatch(source, /historyOpen|기록 목록 접기|기록 목록 펼치기/u, "W39: the history list is never folded");
+  assert.doesNotMatch(source, /composerOpen|id="message-composer"/u, 'no inline composer remains');
   assert.match(source, /<table role="table" className=\{styles\.historyTable\}>/u);
-  for (const label of ['발송 제목', '채널', '대상', '요청·예약', '상태', '작업']) assert.ok(source.includes(`<th role="columnheader" scope="col">${label}</th>`));
+  for (const label of ['메시지', '채널', '대상', '발송 일시', '상태', '발송 방식']) assert.ok(source.includes(`<th role="columnheader" scope="col">${label}</th>`), `history column: ${label}`);
   assert.match(source, /<tbody role="rowgroup" ref=\{historyListRef\}>/u);
   assert.match(source, /data-history-row/u);
-  const close = source.slice(source.indexOf('id="message-compose-close"'), source.indexOf('id="message-compose-close"') + 450);
-  assert.match(close, /setComposerOpen\(false\)/u);
-  assert.doesNotMatch(close, /setSelectedIds|setCampaignDraft|campaignCreateRef|postCommand/u);
+  // Leaving compose is a route back to the list (href keeps closeReturn),
+  // never an inline close that could clear the draft.
+  assert.match(source, /id="campaign-compose-cancel"/u, 'compose cancel returns to the list');
+  assert.match(source, /composeReturnHref/u, 'the return keeps closeReturn');
+  assert.doesNotMatch(source, /id="message-compose-close"/u, 'no inline close button remains');
 });
 
-// Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): composing is three steps (composeStep) inside the mounted composer; each entry
-// path reveals it, and a reloaded set that needs a decision opens step 1.
-test('handoff, template use and failed-reload recovery reveal the mounted composer', () => {
-  assert.match(source, /const \[composeStep, setComposeStep\] = useState<1 \| 2 \| 3>\(1\)/u, 'the step is one state of the workspace');
-  assert.match(source, /setSelectedIds\(valid\);\s*setComposerOpen\(true\)/u);
-  const apply = source.slice(source.indexOf('function applyTemplate('), source.indexOf('function useTemplate('));
-  assert.match(apply, /if \(template\.archived\)/u);
-  assert.match(apply, /if \(!composerOpen\) \{ focusComposerOnOpenRef\.current = true; revealComposer\(\); \}/u, 'an inline pick never jumps the page');
-  assert.match(source, /setSelectedIds\(eligible\);\s*const nextStep = eligible\.length && !excluded && !source\.recipientChangeCount \? 2 : 1;\s*setComposerOpen\(true\)/u);
-  assert.match(source, /function reportBlockedReload\(\) \{\s*setComposerOpen\(true\)/u);
-  // The opened composer lands on the heading of its step.
-  assert.match(source, /document\.getElementById\("campaign-step-heading"\)\?\.focus\(\{ preventScroll: true \}\)/u);
+// W20: every entry routes to the dedicated compose screen (?copy=/?edit=/
+// ?template=) or applies the recipient handoff on the list; nothing opens
+// an inline composer anymore. Blocked reloads land on the real submit.
+test('handoff, template use and failed-reload recovery route to the compose screen', () => {
+  assert.match(source, /messages\/compose\?copy=/u, 'reload routes through the compose route');
+  assert.match(source, /messages\/compose\?template=/u, 'template use routes through the compose route');
+  assert.match(source, /messages\/compose\?edit=/u, 'reservation edit routes through the compose route');
+  assert.match(source, /readRecipientStatusHandoff\(window\.location\.search\)/u, 'the roster handoff applies on the list');
+  assert.match(source, /function reportBlockedReload\(\)/u);
+  assert.match(source, /document\.getElementById\("campaign-submit"\)/u, 'the blocked recovery lands on the submit');
   assert.match(source, /id="message-history-search"/u);
-  assert.match(source, /historyScope\.filter/u);
+  assert.match(source, /historyScope\.length/u, 'the search count reads the filtered scope');
   // Writing column plus the preview as the narrow side column.
   assert.match(css, /\.stepLayout \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(260px, 320px\)/u, 'writing column plus one narrow preview');
   assert.match(css, /\.historyTable tr\[data-history-row\]/u, 'mobile retains every field and action in compact records');

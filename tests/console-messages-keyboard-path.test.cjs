@@ -18,44 +18,38 @@ const CSS = fs.readFileSync(
   'utf8'
 );
 
-test('each step shows only its own fields and the submit is reachable without a jump control', () => {
+// Keyboard path from recipients to the review button on the compose screen.
+// W20: all three sections render together in DOM order (recipients, content,
+// delivery); the review button 「발송 검토」 ends the one screen in its bottom
+// bar. Source-only assertions; rendering and browser exercise belong to main.
+
+test('compose orders the fields so the submit is reachable in one pass', () => {
   assert.doesNotMatch(SOURCE, /campaign-send-skip|jumpToCampaignSubmit|jumpToCampaignTitle|발송 검토로 이동/u, 'the old step-era jump buttons are gone');
-  // Steps are one screen each of the same form: the step state only decides what is shown, never the draft.
-  assert.match(SOURCE, /const \[composeStep, setComposeStep\] = useState<1 \| 2 \| 3>\(1\)/u);
-  assert.match(SOURCE, /function goComposeStep\(next: 1 \| 2 \| 3\)/u);
-  assert.match(SOURCE, /\{composeStep === 1 \? \([\s\S]*?\) : composeStep === 2 \? \([\s\S]*?\) : \(/u, 'one panel per step');
-  const guard = SOURCE.slice(SOURCE.indexOf('function goComposeStep('), SOURCE.indexOf('function goComposeStep(') + 700);
-  assert.match(guard, /next >= 2 && selectedIds\.length === 0\) return/u, 'a later step needs an earlier one filled');
-  assert.match(guard, /next === 3 && sendPending === null\) return/u, 'the review step needs a staged review');
-  assert.doesNotMatch(guard, /postCommand|executeCampaignCreate|requestCampaignCreate/u, 'moving between steps never sends');
-  // The submit follows the schedule, the body, the photo field and the title in DOM order.
-  // Compose mode (mode="compose") mounts one more submit/final pair with the
-  // same audit ids; runtime mounts only one branch (mode gate). Order and
-  // counts below are the list-mode region (the only data-step region).
-  const LIST_SUBMIT = SOURCE.slice(SOURCE.indexOf('data-step="recipients"'));
-  const submitAt = LIST_SUBMIT.indexOf('id="campaign-submit"');
-  for (const id of ['id="campaign-recipients"', 'id="campaign-schedule"', 'id="campaign-body"', 'id="campaign-image"', 'id="campaign-title"']) {
-    assert.ok(LIST_SUBMIT.indexOf(id) < submitAt, `${id} precedes the submit`);
+  assert.doesNotMatch(SOURCE, /data-skip-to|skip-link/u, 'no orphaned step-era skip links remain');
+  assert.doesNotMatch(SOURCE, /composeStep|goComposeStep|revealComposer/u, 'no inert step state remains');
+  // The one screen renders recipients, content, delivery in order; the submit
+  // ends it in the sticky bottom bar.
+  const PAGE = SOURCE.slice(SOURCE.indexOf('function renderComposeSections'));
+  const people = PAGE.indexOf('id="campaign-recipients-title"');
+  const content = PAGE.indexOf('id="campaign-content-title"');
+  const delivery = PAGE.indexOf('id="campaign-delivery"');
+  const submit = PAGE.indexOf('id="campaign-submit"');
+  for (const [name, at] of [['recipients', people], ['content', content], ['delivery', delivery], ['submit', submit]]) {
+    assert.ok(at !== -1, `${name} exists on the compose screen`);
   }
-  assert.equal((LIST_SUBMIT.match(/id="campaign-submit"/gu) ?? []).length, 1, 'one list-mode submit remains');
-  assert.equal((LIST_SUBMIT.match(/id="campaign-final"/gu) ?? []).length, 1, 'one list-mode final button remains');
+  assert.ok(people < content && content < delivery && delivery < submit, 'recipients, content, schedule, then submit');
 });
 
-test('the dock lands on the review summary or the submit without sending', () => {
-  // The review summary stays a programmatic focus landing (tabIndex -1) for flows that must
-  // surface the blocking reason; the submit validates only when pressed.
-  assert.match(SOURCE, /<h3 className="sr-only" id="campaign-review-heading" tabIndex=\{-1\}>/u);
-  assert.match(SOURCE, /id="campaign-submit-warning" tabIndex=\{-1\}/u);
-  const submit = SOURCE.slice(SOURCE.indexOf('function requestCampaignCreate'), SOURCE.indexOf('const fingerprint = fingerprintFor("message.create-charset-reviewed"'));
-  assert.match(submit, /!selectedIds\.length/u);
-  assert.match(submit, /!campaignDraft\.body\.trim\(\)/u);
-  assert.match(submit, /event\?\.preventDefault\(\)/u);
-  // A field error belongs to one step: show that step, then focus the field. Nothing is sent by the move.
-  const reveal = SOURCE.slice(SOURCE.indexOf('const errorFocusPendingRef'), SOURCE.indexOf('if (recipientReviewRequired && busyAction === null)'));
-  assert.match(reveal, /field === "title"\) setTitleOpen\(true\)/u);
-  assert.match(reveal, /setComposeStep\(campaignFieldError\.field === "ids" \? 1 : 2\)/u, 'the recipient error shows step 1, every other field step 2');
-  assert.doesNotMatch(reveal, /setOpenPanel/u);
-  assert.doesNotMatch(reveal, /postCommand|executeCampaignCreate|requestSubmit|\.click\(/u);
+test('the compose dialog opens on the staged review and closes without sending', () => {
+  // The modal opens only on an explicit staging result; closing discards the
+  // staged confirmation without transmitting anything.
+  assert.match(SOURCE, /const staged = requestCampaignCreate\(event\);/u);
+  assert.match(SOURCE, /if \(staged\) \{/u);
+  assert.match(SOURCE, /setComposeDialogOpen\(true\)/u);
+  assert.match(SOURCE, /campaignCreateRef\.current = null/u, 'cancel clears the staged slot for a fresh reopen');
+  assert.doesNotMatch(SOURCE, /\.click\(/u, 'no programmatic clicks');
+  // Field-error focus keeps its landings: section titles and filter are focusable.
+  assert.match(SOURCE, /getElementById\("recipient-status-filter"\)\?\.focus/u);
 });
 
 test('submit button id and labelling are preserved', () => {
@@ -65,9 +59,9 @@ test('submit button id and labelling are preserved', () => {
   assert.ok(submitEnd > submitAt, 'submit button must close');
   const submitWindow = SOURCE.slice(submitAt, submitEnd);
   assert.match(submitWindow, /type="submit"/u);
-  assert.match(submitWindow, /발송 검토/u);
-  // The submit ends step 2 in the sticky footer, next to 이전.
-  assert.match(SOURCE, /<div className=\{styles\.stepFooter\}>[\s\S]*?id="campaign-step-back"[\s\S]*?id="campaign-submit"/u);
+  assert.match(submitWindow, /발송 전 확인/u);
+  // The submit ends the one compose screen in the sticky bottom bar.
+  assert.match(SOURCE, /<div className=\{styles\.stepFooter\} data-compose="true">/u);
   assert.match(CSS, /\.stepFooter \{[^}]*position: sticky; bottom: 0/u, 'the footer sticks to the bottom on every width');
   // Scroll target stays reachable for sighted operators.
   assert.match(CSS, /#campaign-submit/u);
@@ -98,13 +92,4 @@ test('touch target and token-only styling hold', () => {
   // top rule instead of covering fields blindly.
   assert.match(CSS, /\.stepFooter \{[^}]*env\(safe-area-inset-bottom/u, 'the footer clears the device inset');
   assert.match(CSS, /\.stepFooter \{[^}]*border-top: 1px solid var\(--line\)/u, 'the footer is separated from the fields it floats over');
-});
-
-test("the skip control carries the product-wide hook the audit measures", () => {
-  // The usability audit recognises an in-form skip by this hook, so the
-  // shortest keyboard path stays measurable instead of being counted as a
-  // long tab walk. Reopened 2026-11-24: the skip lands on the message body
-  // (the review button is a few Tab stops later, no jump to it is needed).
-  assert.match(SOURCE, /data-skip-to="campaign-body"/u);
-  assert.match(SOURCE, /id="campaign-submit"/u);
 });

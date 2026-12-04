@@ -93,19 +93,21 @@ test('알림톡 chooses an approved template in the top zone and shows its note,
   const pick = SOURCE.slice(SOURCE.indexOf('function pickAlimtalkTemplate('), SOURCE.indexOf('function changeEventOffset('));
   assert.match(pick, /campaignDraft\.body\.trim\(\) && !bodyIsApprovedText && campaignDraft\.body !== template\.body\) \{ useTemplate\(template\); return; \}/u, 'typed text is replaced only after the existing confirm');
   assert.match(pick, /channel: "ALIMTALK", body: template\.body/u, 'the approved text is the message');
-  assert.doesNotMatch(pick, /revealComposer|focusComposerOnOpenRef/u, 'an inline pick never jumps the page');
+  assert.doesNotMatch(pick, /revealComposer|focusComposerOnOpenRef|router\.push|router\.replace/u, 'a pick stays on the same screen');
   assert.match(SOURCE, /승인된 알림톡 템플릿이 없습니다\./u);
   assert.match(SOURCE, /const ALIMTALK_CARD_LIMIT = 6;/u);
   assert.match(what, /approvedAlimtalkTemplates\.length > ALIMTALK_CARD_LIMIT \? templatePickerNode/u, 'a long, data-driven list stays the native select');
   assert.match(SOURCE, /field === "templateId" \? document\.getElementById\("campaign-template"\) : null/u, 'an error still lands on the select when it replaces the cards');
   // The use-confirm dialog is shared by both channels, so a typed text is never replaced silently.
-  // V3.3: rendered once at the composer level, outside the step branches, so a template picked from the 템플릿 tab asks on any step.
-  // Compose mode (mode="compose") mounts the same dialog in its own tree; runtime mounts only one branch (mode gate).
-  assert.equal((SOURCE.match(/\{templateUseDialogNode\}/gu) ?? []).length, 2, 'once per mode (list steps + compose), mode-gated at runtime');
-  assert.ok(SOURCE.lastIndexOf('{templateUseDialogNode}') > SOURCE.indexOf('data-step="review"'), 'list copy after every step panel');
+  // Rendered once at the composer level (compose screen + 템플릿 tab share it).
+  assert.equal((SOURCE.match(/\{templateUseDialogNode\}/gu) ?? []).length, 1, 'one shared template-use dialog');
   assert.match(SOURCE, /hidden=\{campaignDraft\.channel === "ALIMTALK"\}/u, 'the approved text is not editable');
   // Server and form: the note is optional, 80 characters, and not sent to recipients.
-  assert.match(SOURCE, /id="template-description"[\s\S]{0,200}maxLength=\{80\}/u);
+  // The editor lives in the 템플릿 tab drawer (shared split), not in the
+  // workspace source: assert on the drawer file directly.
+  const DRAWER = fs.readFileSync(path.join(DIR, 'templates/TemplateEditorDrawer.tsx'), 'utf8');
+  assert.match(DRAWER, /id="template-description"[\s\S]{0,200}maxLength=\{80\}/u);
+  assert.match(DRAWER, /받는 사람에게는 나가지 않습니다/u, 'the note never reaches recipients');
   assert.match(SOURCE, /description: templateDraft\.description,/u);
 });
 
@@ -133,47 +135,40 @@ test('the event-relative card names the day in words and keeps every offset', ()
 });
 
 test('the audience presets are quick choices and the summary is one number with pills', () => {
-  const who = SOURCE.slice(SOURCE.indexOf('data-step="recipients"'), SOURCE.indexOf('data-step="content"'));
-  assert.doesNotMatch(who, /recipient-direct-open|aria-haspopup="dialog"/u, 'the list is inline in step 1, there is no 직접 고르기 card or dialog');
-  assert.match(who, /<p className=\{styles\.purposeLabel\} id="recipient-preset-label">빠른 선택<\/p>/u);
-  assert.match(who, /<strong className=\{styles\.selectionCount\}>선택 \{selectedCount\}명<\/strong>/u);
-  assert.doesNotMatch(who, /발송 가능 \$\{activeParticipants\.length\}명 ·.*발송 가능/u, 'the same number is not written twice');
+  // Recipient section on the compose screen: inline list (no dialog), quick
+  // presets, one count with status pills.
+  assert.doesNotMatch(SOURCE, /recipient-direct-open|aria-haspopup="dialog"/u, 'no 직접 고르기 card or dialog');
+  assert.match(SOURCE, /<p className=\{styles\.purposeLabel\} id="recipient-preset-label">빠른 선택<\/p>/u);
+  assert.match(SOURCE, /<strong className=\{styles\.selectionCount\}>선택 \{selectedCount\}명<\/strong>/u);
   assert.match(SOURCE, /const everyoneAlreadyIn = /u);
   assert.match(SOURCE, /아직 입장 안 한 분 · 지금은 전원과 같음/u, 'identical audiences are explained on the card, not in a banner');
   assert.match(SOURCE, /입장 기록이 확인된 사람만 셉니다/u, 'the exact counting rule stays reachable as the card title');
 });
 
-test('the step footer is the one bottom area: sticky, with the step\'s single primary action', () => {
+test('the compose bottom bar is the one bottom area: sticky, ending in the review', () => {
   assert.match(CSS, /\.stepFooter \{ position: sticky; bottom: 0;/u);
-  assert.match(CSS, /\.workbench\[data-composing="true"\] > :not\(\[id="message-composer"\]\) \{ display: none; \}/u, 'while composing the tab panels are hidden and the tabs stay');
-  assert.match(CSS, /\.stepMain :is\(input, select, textarea, button, label, summary, \[tabindex\]\) \{ scroll-margin-bottom: 140px; \}/u, 'keyboard focus never lands under the sticky footer');
-  assert.match(SOURCE, /<div className=\{styles\.stepFooter\}>\s*<p className=\{styles\.stepNote\} id="campaign-step-note">/u);
-  assert.match(SOURCE, /id="campaign-step-next" type="button" variant="primary"/u, 'step 1 ends in 내용 작성');
-  assert.match(SOURCE, /id="campaign-submit"\s+variant="primary"\s+type="submit"/u, 'step 2 ends in 발송 검토');
-  assert.match(SOURCE, /id="campaign-final" type="button" variant="primary"/u, 'step 3 ends in the final button');
-  assert.match(SOURCE, /<div className=\{styles\.stepFooter\} data-step="review">\s*<div className=\{styles\.finalGroup\} role="group" aria-label="실행 확인"/u, 'the confirm checkbox and the final button share one group');
+  assert.match(SOURCE, /<div className=\{styles\.stepFooter\} data-compose="true">/u, 'compose carries the one bottom bar');
+  assert.match(SOURCE, /id="campaign-submit"/u, 'the screen ends in 발송 검토');
+  assert.match(SOURCE, /id="campaign-final" type="button" variant="primary"/u, 'the modal review ends in the final button');
+  assert.match(SOURCE, /aria-describedby="campaign-review-lines"/u, 'the confirm group keeps its sentence reference');
 });
 
-test('the recipient list is inline: Enter never sends and a clean reload does not interrupt', () => {
-  assert.match(SOURCE, /setComposeStep\(nextStep\)/u, 'a reloaded set that needs a decision opens step 1; a clean one opens step 2');
+test('the recipient list is inline: Enter never sends and reloads route out', () => {
+  assert.match(SOURCE, /messages\/compose\?copy=/u, 'reload applies on the compose route, never inside the list');
   assert.match(SOURCE, /if \(event\.key === "Enter"\) event\.preventDefault\(\)/u);
-  assert.match(SOURCE, /\{recipientReviewNode\}/u, 'the review banner shows once, at the top of step 1');
+  assert.match(SOURCE, /\{recipientReviewNode\}/u, 'the review banner shows once, at the top of the recipient section');
 });
 
-test('a locked composer can still be read: step 1 shows the selected people and every control in it is locked', () => {
-  const reveal = SOURCE.slice(SOURCE.indexOf('function revealComposer()'), SOURCE.indexOf('return (\n    <ConsolePage'));
-  assert.match(reveal, /if \(messagesLocked\) \{\s*setShowSelectedOnly\(true\); setComposeStep\(1\);/u, 'archived or read-only drafts show their selected people by themselves');
-  const pick = SOURCE.slice(SOURCE.indexOf('<fieldset id="campaign-recipients"'), SOURCE.indexOf('data-step="content"'));
+test('a locked compose screen can still be read: the whole form locks with its reason', () => {
+  // Archived or read-only locks the one compose fieldset; the bottom review
+  // bar keeps the lock reason next to the disabled submit.
+  assert.match(SOURCE, /<fieldset className=\{styles\.composeLock\} disabled=\{messagesLocked \|\| compositionPending\}>/u);
+  assert.match(SOURCE, /title=\{messagesLocked \? messagesLockReason : selectedCount === 0 \? "수신자를 먼저 고르세요\." : immediateRealBlocked \? IMMEDIATE_SEND_NEEDS_CONNECTION : undefined\}/u);
+  const pick = SOURCE.slice(SOURCE.indexOf('<fieldset id="campaign-recipients"'), SOURCE.indexOf('id="campaign-content"'));
   for (const id of ['recipient-status-filter', 'recipient-group-filter', 'recipient-search', 'recipient-selected-only', 'recipient-clear-all']) {
     const at = pick.indexOf(`id="${id}"`);
     assert.ok(at !== -1, `${id} exists`);
     assert.match(pick.slice(at, at + 420), /disabled=\{[^}]*messagesLocked/u, `${id} is locked with the composer`);
   }
   assert.match(pick, /type="checkbox"\s+disabled=\{messagesLocked \|\| compositionPending\}\s+checked=\{selectedSet\.has\(person\.id\)\}/u, 'the rows cannot change recipients');
-  // Reading stays possible: the step buttons and 이전/다음 live outside the locked fieldset.
-  const lockAt = SOURCE.indexOf('<fieldset className={`${styles.stepMain} ${styles.composeLock}`} disabled={messagesLocked || compositionPending}>');
-  assert.ok(lockAt !== -1 && SOURCE.indexOf('id={`campaign-step-${step}`}') < lockAt && SOURCE.indexOf('id="campaign-step-next"') > SOURCE.indexOf('</fieldset>', lockAt), 'navigation is outside the lock');
-  // the preview pager is outside the lock too, so recipients can be paged while reading a locked draft
-  assert.equal((SOURCE.match(/<\/fieldset>\s*<div className=\{styles\.stepAside\}>\s*\{renderPreview\(/gu) ?? []).length, 2, 'steps 2 and 3 render the preview after their locked fieldset closes');
-  assert.match(SOURCE, /disabled=\{selectedCount === 0 \|\| busyAction !== null \|\| compositionPending\} title=\{selectedCount === 0 \? "수신자를 먼저 고르세요\." : undefined\} onClick=\{\(\) => goComposeStep\(2\)\}/u, 'step 1 → 2 is only blocked by an empty selection or a request in flight, never by the write lock');
 });

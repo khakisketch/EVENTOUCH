@@ -87,49 +87,31 @@ test('보낼 때 sends the event-relative rule and states that it follows later 
   assert.match(SOURCE, /예약 시각은 현재 이후로 설정하세요\./u);
 });
 
-// Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): composing is three steps inside the page (not a modal): 1 수신자 선택 → 2 내용 작성 →
-// 3 검토. The 2026-11-26 sentence with three pills over four always-mounted zones is replaced. Every field of a zone is still
-// there, in the step that owns it; the draft, selection and photo live in the workspace state, so no step loses anything.
-test('three steps inside the page, each holding the fields of its zones', () => {
+// W14 (2026-12-02, supersedes V3): composing is its own page with three sections (대상 · 내용 · 시간) and a review modal.
+// Every field of a section is still there, in the function that renders that section.
+test('compose page: three sections in order, each holding its fields, then the review', () => {
   assert.doesNotMatch(SOURCE, /campaign-sentence|campaign-who-pill|campaign-how-pill|campaign-when-pill|jumpToSection|sentenceRef|aria-haspopup="dialog"/u, 'no sentence, pills or dialog remain');
-  assert.doesNotMatch(SOURCE, /aria-label="메시지 작성 항목"|openPanel|setOpenPanel|togglePanel|closePanel/u, 'no folded panels remain');
-  assert.match(SOURCE, /<ol className=\{styles\.stepBar\} aria-label="메시지 작성 단계">/u, 'the step bar names the three steps');
-  for (const label of ['수신자 선택', '내용 작성', '검토']) assert.ok(SOURCE.includes(`"${label}"`), `${label} is a step`);
-  const step1 = SOURCE.indexOf('data-step="recipients"');
-  const step2 = SOURCE.indexOf('data-step="content"');
-  const step3 = SOURCE.indexOf('data-step="review"');
-  assert.ok(step1 !== -1 && step1 < step2 && step2 < step3, 'steps follow recipients, content, review');
-  // 1: presets, filters, select-all, selected-only, list and the summary.
-  const who = SOURCE.slice(step1, step2);
-  for (const id of ['recipient-preset-', 'recipient-summary', 'recipient-status-filter', 'recipient-group-filter', 'recipient-search', 'recipient-selected-only', 'recipient-clear-all', 'campaign-step-next']) assert.ok(who.includes(id), `step 1 holds ${id}`);
-  // 2: channel cards, fallback and photo; the content (purpose chips or approved 알림톡 cards, body); schedule; record name; mock option.
-  const content = SOURCE.slice(step2, step3);
-  for (const id of ['campaign-channel', 'campaign-sms-fallback', 'campaign-image', 'campaign-content', 'campaign-body', 'campaign-schedule-choice', 'campaign-event-offset', 'campaign-event-time', 'campaign-scheduled', 'campaign-schedule-mode', 'campaign-title']) assert.ok(content.includes(id), `step 2 holds ${id}`);
-  const how = SOURCE.slice(SOURCE.indexOf('id="campaign-how-panel"'), SOURCE.indexOf('id="campaign-content"'));
-  assert.doesNotMatch(how, /templatePickerNode/u, 'the alimtalk template is chosen with the content, not with the channel');
-  const when = SOURCE.slice(SOURCE.indexOf('id="campaign-schedule"'), SOURCE.indexOf('className={styles.recordName}'));
-  assert.match(when, /effectiveScheduleChoice === "DATE" \? <div className=\{styles\.dateField\}>[\s\S]*?id="campaign-scheduled"/u, 'the exact date input appears only when 날짜·시각 지정 is chosen');
-  const what = SOURCE.slice(SOURCE.indexOf('id="campaign-content"'), SOURCE.indexOf('id="campaign-schedule"'));
-  assert.match(what, /id="campaign-template-cards"/u, 'alimtalk shows the approved templates as cards');
-  assert.match(what, /campaignDraft\.channel !== "ALIMTALK" \? templatePickerNode : null/u, 'the saved-template picker belongs to the text channels');
-  assert.match(what, /hidden=\{campaignDraft\.channel === "ALIMTALK"\}/u, 'approved text is never edited');
-  // 3: the review reads the staged request, the full recipient list, and ends in the confirm checkbox + the final button.
-  const review = SOURCE.slice(step3);
-  for (const id of ['campaign-review-lines', 'campaign-review-ack', 'campaign-final', 'aria-label="수신자 목록"']) assert.ok(review.includes(id), `step 3 holds ${id}`);
-  assert.match(review, /confirmLines\(reviewView\.summary\)/u, 'every confirmLines sentence is shown in the review');
-  // Order inside step 2: how → content → text → schedule → record name.
-  // Compose mode (mode="compose") mounts the same fields with the same ids a
-  // second time; runtime mounts only one branch (mode gate). Order and counts
-  // below are the list-mode step region (step1 marker through the review).
-  const stepRegion = SOURCE.slice(step1, SOURCE.indexOf('})} templates={'));
-  const order = ['id="campaign-how-panel"', 'id="campaign-content"', 'id="campaign-text"', 'id="campaign-schedule"', 'className={styles.recordName}', 'id="campaign-submit"'].map(id => stepRegion.indexOf(id));
-  assert.ok(order.every(at => at !== -1), 'every landmark exists');
-  assert.deepEqual([...order].sort((a, b) => a - b), order, 'fields follow the step order');
-  assert.equal((stepRegion.match(/id="campaign-submit"/gu) ?? []).length, 1, 'one list-mode submit');
-  // The heading landings that survive keep their focus-landing contract.
-  assert.match(SOURCE, /id="campaign-step-heading" tabIndex=\{-1\}/u);
-  assert.match(SOURCE, /id="campaign-review-heading" tabIndex=\{-1\}/u);
-  assert.match(SOURCE, /id="campaign-submit-warning" tabIndex=\{-1\}/u);
+  assert.doesNotMatch(SOURCE, /styles\.stepBar|campaignDraftStep|data-step="/u, 'the in-page steps are gone');
+  const cut = (from, to) => {
+    const start = SOURCE.indexOf(from);
+    const stop = to ? SOURCE.indexOf(to, start + from.length) : SOURCE.length;
+    assert.ok(start !== -1 && stop > start, `${from} comes before ${to}`);
+    return SOURCE.slice(start, stop);
+  };
+  const page = cut('function renderComposeSections()', 'function renderComposeRecipientFields()');
+  const order = ['id="campaign-recipients-title"', 'id="campaign-content-title"', 'id="campaign-delivery-title"', 'id="campaign-submit"'].map((id) => page.indexOf(id));
+  assert.ok(order.every((at, i) => at !== -1 && (i === 0 || order[i - 1] < at)), 'sections follow recipients, content, delivery, then submit');
+  const who = page + cut('function renderComposeRecipientFields()', 'function renderComposeContentFields()');
+  for (const id of ['recipient-preset-', 'recipient-summary', 'recipient-status-filter', 'recipient-group-filter', 'recipient-search', 'recipient-selected-only', 'recipient-clear-all']) assert.ok(who.includes(id), `recipient section holds ${id}`);
+  const content = cut('function renderComposeContentFields()', 'function renderComposeScheduleFields()');
+  for (const id of ['campaign-channel', 'campaign-sms-fallback', 'campaign-image', 'campaign-content', 'campaign-body', 'campaign-template-cards']) assert.ok(content.includes(id), `content section holds ${id}`);
+  const when = cut('function renderComposeScheduleFields()', 'function renderPreview(');
+  for (const id of ['campaign-schedule-choice', 'campaign-event-offset', 'campaign-event-time', 'campaign-scheduled', 'campaign-schedule-mode', 'campaign-title']) assert.ok(when.includes(id) || content.includes(id), `delivery section holds ${id}`);
+  assert.match(SOURCE, /effectiveScheduleChoice === "DATE" \? <div className=\{styles\.dateField\}>[\s\S]*?id="campaign-scheduled"/u, 'the exact date input appears only when 날짜·시각 지정 is chosen');
+  assert.match(content, /id="campaign-template-cards"/u, 'alimtalk shows the approved templates as cards');
+  // The review reads the staged request, the full recipient list, and ends in the confirm checkbox + the final button.
+  for (const id of ['campaign-review-lines', 'campaign-review-ack', 'campaign-final', 'aria-label="수신자 목록"']) assert.ok(page.includes(id), `review holds ${id}`);
+  assert.match(page, /confirmLines\(reviewView\.summary\)/u, 'every confirmLines sentence is shown in the review');
 });
 
 test('the preview stays beside the writing, steps through the recipients and never shows a real ticket token', () => {

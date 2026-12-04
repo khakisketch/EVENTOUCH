@@ -18,32 +18,28 @@ const CSS = fs.readFileSync(
   'utf8'
 );
 
-// Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): the recipient state is step 1 of three. Step 1 shows the quick presets, the
-// filters, 「필터 결과 N명 모두 선택」 and the list inline (no dialog); the selection summary sits beside it.
-test('step 1 shows the recipient picker inline with the selection summary beside it', () => {
+// Recipient section leads the compose screen: quick presets, filters,
+// 「필터 결과 N명 모두 선택」 and the list inline (no dialog); the selection
+// summary sits beside the fields on desktop, in flow on phones.
+test('compose shows the recipient picker first with the selection summary beside it', () => {
   assert.doesNotMatch(SOURCE, /recipientTopBar|수신자 다시 확인|recipient-heading|campaign-who-pill|recipientListOpen|recipient-direct-open/u);
-  // The 이름 확인 return shows step 1 and then lands on the filter.
-  assert.match(SOURCE, /getElementById\("campaign-recipients"\)\?\.scrollIntoView/u);
+  // The 이름 확인 return lands on the filter.
   assert.match(SOURCE, /getElementById\("recipient-status-filter"\)\?\.focus/u);
-  // The first step precedes the second: title, body and schedule only exist in step 2.
-  // Compose mode (mode="compose") mounts the same fields a second time without
-  // step gating; runtime mounts only one branch. Order below is the list-mode
-  // region (the only place that carries data-step markers).
-  const LIST = SOURCE.slice(SOURCE.indexOf('data-step="recipients"'));
-  const step1 = LIST.indexOf('data-step="recipients"');
-  const step2 = LIST.indexOf('data-step="content"');
-  assert.ok(step1 !== -1 && step2 > step1, 'recipients come first');
-  assert.ok(step1 < LIST.indexOf('id="campaign-body"'), 'the recipient step precedes the message body');
-  assert.ok(LIST.indexOf('id="campaign-recipients"') < LIST.indexOf('id="recipient-status-filter"'), 'the filters sit inside the recipient picker');
-  assert.ok(LIST.indexOf('id="recipient-status-filter"') < step2, 'the filter list is part of step 1, not a dialog');
-  assert.match(SOURCE, /<h3 className=\{styles\.stepTitle\} id="campaign-step-heading" tabIndex=\{-1\}>누구에게 보낼까요\?<\/h3>/u);
+  // Recipients precede content and delivery on the one compose screen.
+  const PAGE = SOURCE.slice(SOURCE.indexOf('function renderComposeSections'));
+  const people = PAGE.indexOf('id="campaign-recipients-title"');
+  const content = PAGE.indexOf('id="campaign-content-title"');
+  const delivery = PAGE.indexOf('id="campaign-delivery-title"');
+  assert.ok(people !== -1 && people < content && content < delivery, '발송 대상, then 발송 내용, then 발송 시간');
+  assert.ok(PAGE.indexOf('id="campaign-recipients"') < PAGE.indexOf('id="recipient-status-filter"'), 'the filters sit inside the recipient picker');
+  assert.match(SOURCE, /<h2 className=\{styles\.composeSectionTitle\} id="campaign-recipients-title" tabIndex=\{-1\}>누구에게 보낼까요\?<\/h2>/u);
   assert.match(SOURCE, /className=\{styles\.audiencePresets\} role="group" aria-labelledby="recipient-preset-label"/u, 'quick presets lead the picker');
   assert.match(SOURCE, /id="recipient-summary"/u);
   assert.match(SOURCE, /<StatusPill tone="ok">확정 \{selectedApproved\}<\/StatusPill>/u);
   assert.match(SOURCE, /화면 밖 선택 \{outsideVisibleCount\}명 유지 중/u, 'selection kept across filters is stated');
   assert.match(SOURCE, /필터 결과 \{visibleRecipients\.length\}명 모두 선택/u, 'one select-all for the filter result (the list is not paginated)');
-  assert.match(CSS, /\.stepLayout \{/u);
-  assert.match(CSS, /\.stepAside \.selectionBar/u);
+  assert.match(CSS, /\.composeContentLayout/u, 'content + preview side by side on desktop');
+  assert.match(CSS, /\.composePreviewFlow/u, 'preview flows inline on phones');
 });
 
 test('zero-recipient block is stated next to the submit button, UI-only', () => {
@@ -60,7 +56,7 @@ test('zero-recipient block is stated next to the submit button, UI-only', () => 
   assert.match(SOURCE, /발송 대상을 선택하세요\./u);
   assert.match(SOURCE, /id="campaign-submit"/u);
   assert.match(SOURCE, /disabled=\{selectedCount === 0 \|\|/u);
-  assert.match(SOURCE, /aria-describedby=\{campaignError && !uncertainCreate \? "campaign-submit-warning campaign-request-error" : "campaign-submit-warning"\}/u);
+  assert.match(SOURCE, /aria-describedby=\{campaignError && !uncertainCreate \? "campaign-submit-warning campaign-compose-error" : "campaign-submit-warning"\}/u, 'compose error id; the review copy stays campaign-request-error');
 });
 
 test('send request command and mock-send wording are preserved', () => {

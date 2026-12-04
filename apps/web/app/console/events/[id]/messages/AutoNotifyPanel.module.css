@@ -1,7 +1,9 @@
 /* 자동 안내 요약 행 (W17, 2026-12-02). 토큰만 사용한다. */
 .summary {
   display: grid;
-  gap: var(--s3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: stretch;
+  gap: var(--s4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -9,15 +11,19 @@
 
 .summaryRow {
   display: grid;
-  gap: var(--s2);
+  grid-template-rows: auto auto 1fr;
+  align-content: start;
+  gap: var(--s3);
   min-width: 0;
-  padding: var(--s3) var(--s4);
-  border-block-end: 1px solid var(--line);
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
 }
 
-.summaryRow:first-child {
-  border-block-start: 1px solid var(--line);
-}
+.facts { display: grid; gap: var(--s1); margin: 0; font-size: var(--text-sm); }
+.facts > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--s2); }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; word-break: keep-all; }
 
 .summaryText {
   display: flex;
