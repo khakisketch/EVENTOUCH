@@ -138,7 +138,6 @@ test('H8: the console receiving screen offers 부스 only for STAFF-mode booths;
     /\{activeTask === "desk" && multiPlace && selectedDesk \?/u,
     /\{activeTask === "desk" \? \(\s*<ProductButton[\s\S]{0,320}이름으로 찾기/u,
     /\{activeTask === "desk" && selectedDesk \? \(\s*<DeskPoster/u,
-    /\{activeTask === "desk" \? \(\s*<ProductButton[\s\S]{0,200}휴대폰 연결/u,
     /\{activeTask === "desk" && !isExitDesk && selectedDesk && selectedDesk\.nametag !== false \? \(\s*<label className=\{prizeStyles\.barToggle\}>/u,
     /\{activeTask === "desk" && activeScope\.desks\.length > 1 \? \(/u,
   ]) assert.match(work, desk, `desk-only control is gated: ${desk}`);
@@ -216,5 +215,23 @@ test('H8: the console booth idle line is readable on the light console stage', (
 
 test('console entry reopens only the reviewed desk snapshot', () => {
   const entry = read(`${APP}/console/events/[id]/operations/EntryHome.tsx`);
-  assert.match(entry, /sendDeskCommand\(eventId, "desk\.set-open", "", \{[\s\S]*?expectedOpen: false,\s*expectedDesk: \{ name: desk\.name, action: desk\.action, mode: desk\.mode, open: desk\.open \}/u);
+  assert.match(entry, /sendDeskCommand\(eventId, "desk\.set-open", "", \{\s*id: current\.id, open: true, expectedOpen: false,\s*expectedDesk: \{ name: current\.name, action: current\.action, mode: current\.mode, open: current\.open \}/u);
+});
+
+test('console entry keeps an unconfirmed step visible until a fresh read settles it', () => {
+  const entry = read(`${APP}/console/events/[id]/operations/EntryHome.tsx`);
+  // Ambiguous outcomes (lost response, 408/425/429, 5xx) never auto-advance: the
+  // stage is sent only when its own fresh read still requires it, and a missing
+  // entry desk is recreated only when the fresh snapshot still has none.
+  assert.match(entry, /entryDesk\(desks\)/u);
+  assert.match(entry, /if \(!current\) \{/u);
+  assert.match(entry, /const staged = await sendDeskCommand\(eventId, "event\.stage", "", \{ stage: "LIVE" \}\);/u);
+  assert.match(entry, /처리 결과를 확인하지 못했습니다\. 같은 요청을 다시 보내지 않았습니다\./u);
+  assert.match(entry, /최신 내용 확인/u);
+  assert.match(entry, /확인 그만두기/u);
+  assert.match(entry, /void attempt\("prepare", prepareDesk\)/u);
+  // No second desk arrives from a lost create response: creation requires an
+  // IN desk to still be absent, and a reopen names the reviewed snapshot.
+  assert.match(entry, /desks\.some\(\(item\) => item\.action === "IN"\)/u);
+  assert.match(entry, /expectedOpen: false/u);
 });

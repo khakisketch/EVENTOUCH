@@ -155,7 +155,7 @@ test("rows carry a quiet 띄우기 / 내리기, the head line names what is on a
   assert.match(row, /<ScreenAction action=\{screenAction\} \/>/u);
   // The line: what is on, the way to the screen in a new window, and the settings way when the feature is off.
   assert.match(controls, /대형 화면: <b>\{screenNowLabel\(screen\)\}<\/b>/u);
-  assert.match(controls, /href=\{`\/screen\/\$\{encodeURIComponent\(screen\.slug\)\}`\} target="eventouch-screen"/u);
+  assert.match(controls, /href=\{`\/screen\/\$\{encodeURIComponent\(screen\.slug\)\}`\} target=\{`eventouch-screen-\$\{encodeURIComponent\(screen\.slug\)\}`\}/u);
   assert.match(controls, /대형 화면 열기/u);
   assert.match(controls, /대형 화면 기능이 꺼져 있어[\s\S]{0,120}행사 설정에서 켜기/u);
   assert.match(workspace, /<ScreenLine screen=\{state\.screen\} canDisplay=\{state\.canDisplay\}/u);
@@ -220,4 +220,28 @@ test("focus goes to the screen status line when the button that was pressed disa
 test("with several photo programs only the first photo row carries 띄우기 / 내리기 (L4)", () => {
   const workspace = read("programs", "ProgramsWorkspace.tsx");
   assert.match(workspace, /const moduleScreenAction = \(module: Module\) => module\.type === "photo" && module\.id !== photoModule\?\.id \? null : screenActionFor\(moduleScreenTarget\(state\.screen, module\)\);/u);
+});
+
+test("a draft quiz or poll opens one inline choice without requiring a published output", () => {
+  const source = read("programs", "ProgramsWorkspace.tsx");
+  const review = source.slice(source.indexOf("function requestStatusChange("), source.indexOf("async function changeStatus("));
+  assert.match(review, /\(module.type === "quiz" \|\| module.type === "poll"\) && module.status === "DRAFT" && status === "OPEN" && state.canDisplay && state.screen.screenOn/u);
+  assert.doesNotMatch(review, /postCommand|moduleScreenTarget/u);
+  assert.match(review, /expectedDisplay: reviewedDisplaySnapshot\(state.screen\)/u);
+  const submit = source.slice(source.indexOf("async function changeStatus("), source.indexOf("function requestQuizReveal("));
+  assert.equal(submit.split('postCommand("module.status"').length - 1, 1, "no automatic plain-start retry");
+  assert.match(submit, /showOnScreen: true, expectedDisplay: pending.expectedDisplay/u);
+  assert.match(source, /현재 송출: \$\{props.statusPending.previousLabel\}/u);
+});
+
+test("W27: no venue-screen tab lives on this page; the doorway dispatches the global screen-control event", () => {
+  const workspace = read("programs", "ProgramsWorkspace.tsx");
+  const css = read("programs", "programs.module.css");
+  assert.doesNotMatch(workspace, /showScreenTab|screenShown|SCREEN_TAB_ID|<ScreenManagementPanel/u);
+  assert.doesNotMatch(workspace, /대형 화면 관리 열기|대형 화면 관리 탭으로 이동/u, "the old third-tab wording is gone");
+  assert.match(workspace, /eventouch:open-screen-control/u);
+  assert.match(workspace, /대형 화면 송출 설정 열기/u, "the doorway names the venue-screen settings, not the old tab");
+  assert.match(workspace, /행사 공통 제어/u, "the doorway says where the board lives");
+  assert.match(workspace, /state\.canDisplay && state\.screen\.screenOn/u, "the doorway only shows where a send is possible");
+  assert.match(css, /\.screenManageDoorway/u, "the doorway keeps its spacing rule");
 });

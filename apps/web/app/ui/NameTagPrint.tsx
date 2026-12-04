@@ -121,8 +121,8 @@ export default function NameTagPrint({ identity, onClose, resolveIdentity, onAut
     };
   }, []);
 
-  function openPrint() {
-    if (printing || !fits) return;
+  function openPrint(): boolean {
+    if (printing || !fits) return false;
     setError("");
     // Mount the isolated output before opening the native print dialog. Each
     // attempt re-arms it, including after cancelling or printing once.
@@ -130,10 +130,12 @@ export default function NameTagPrint({ identity, onClose, resolveIdentity, onAut
     document.body.classList.add("nametag-printing");
     try {
       window.print();
+      return true;
     } catch {
       document.body.classList.remove("nametag-printing");
       setPrinting(false);
       setError("인쇄 창을 열지 못했습니다. 이 브라우저의 인쇄 기능을 확인한 뒤 다시 시도하세요.");
+      return false;
     }
   }
 
@@ -186,8 +188,12 @@ export default function NameTagPrint({ identity, onClose, resolveIdentity, onAut
         const room = paper === "a4" || Boolean(artwork && artwork.scrollHeight <= artwork.clientHeight + 1 && artwork.scrollWidth <= artwork.clientWidth + 1);
         if (room && !fits) return; // the fit flag is about to catch up; this effect runs again then
         autoSettledRef.current = true;
-        if (room) openPrint();
-        onAutoSettled(room);
+        if (room) {
+          const invoked = openPrint();
+          onAutoSettled(invoked);
+        } else {
+          onAutoSettled(false);
+        }
       });
     });
     return () => { window.cancelAnimationFrame(first); window.cancelAnimationFrame(second); };

@@ -152,10 +152,9 @@ export function displayChoices(options: LiveDisplayOptions): Array<{ value: stri
 /** What the venue screen shows now, in words. */
 export function currentDisplayLabel(display: LiveDisplay, options: LiveDisplayOptions): string {
   if (display.type === "idle") return "유휴 화면";
-  // The stored output can name a quiz that no longer renders as a scene: a closed,
-  // unrevealed quiz leaves the venue screen on its rotation (DisplayBoard).
+  // A quiz already on air keeps its public response count after closing.
   const quiz = display.type === "quiz" ? options.modules.find((module) => module.id === display.moduleId && module.type === "quiz") : undefined;
-  if (quiz && quiz.enabled !== false && !quiz.revealed && quiz.status !== "OPEN") return `퀴즈 · ${quiz.title} · 마감됨, 화면은 자동 순환`;
+  if (quiz?.published && quiz.enabled !== false && !quiz.revealed && quiz.status === "CLOSED") return `퀴즈 · ${quiz.title} · 응답 마감`;
   const choices = collectChoices(options, true);
   const drawModule = display.type === "draw"
     ? options.modules.find((module) => module.id === display.moduleId && module.type === "draw" && module.published)
@@ -183,15 +182,14 @@ export function drawCountIssue(raw: string, received: number): string | null {
 
 /**
  * A stored output that names a quiz is only a pointer. The venue screen draws the
- * quiz while it takes responses (problem) or once it is revealed (answer). A closed,
- * unrevealed, or unpublished quiz draws nothing, so the screen keeps its rotation.
+ * published quiz through voting, close and reveal. Only a public result can be shown.
  */
 export function quizRotates(display: LiveDisplay, options: LiveDisplayOptions): boolean {
   if (display.type !== "quiz") return false;
   const quiz = options.modules.find((module) => module.id === display.moduleId && module.type === "quiz");
   if (!quiz) return false;
   if (!quiz.published) return true;
-  return quiz.enabled !== false && !quiz.revealed && quiz.status !== "OPEN";
+  return quiz.enabled === false || (!quiz.revealed && quiz.status !== "OPEN" && quiz.status !== "CLOSED");
 }
 
 type QuizLike = { id: string; status: string; revealed: boolean };
@@ -208,7 +206,7 @@ export type QuizScreenMode =
   /** Another output or the rotation, and this operator may not change the output. */
   | "locked";
 
-export type QuizScene = "problem" | "answer" | "rotation";
+export type QuizScene = "problem" | "answer" | "closed" | "rotation";
 
 export function quizScreenMode(module: QuizLike, display: LiveDisplay, screenOn: boolean, canDisplay: boolean): QuizScreenMode {
   if (!screenOn) return "off";
@@ -219,7 +217,7 @@ export function quizScreenMode(module: QuizLike, display: LiveDisplay, screenOn:
 
 /** The scene the venue screen really draws for a quiz that is the stored output. */
 export function quizScene(module: QuizLike): QuizScene {
-  return module.revealed ? "answer" : module.status === "OPEN" ? "problem" : "rotation";
+  return module.revealed ? "answer" : module.status === "OPEN" ? "problem" : module.status === "CLOSED" ? "closed" : "rotation";
 }
 
 /**

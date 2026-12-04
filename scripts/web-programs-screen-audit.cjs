@@ -54,7 +54,7 @@ async function main() {
       assert.match(await line.innerText(), /대형 화면:\s*투표 · 가장 기대되는 세션은\?/);
       const link = line.getByRole('link', { name: /대형 화면 열기/ });
       assert.equal(await link.getAttribute('href'), `/screen/${encodeURIComponent(f.slug)}`);
-      assert.equal(await link.getAttribute('target'), 'eventouch-screen');
+      assert.equal(await link.getAttribute('target'), `eventouch-screen-${encodeURIComponent(f.slug)}`);
       // 현장 모드로 가는 링크는 없다.
       assert.equal(await page.locator('a[href$="/live"]').count(), 0);
       assert.equal(await page.getByRole('button', { name: '프로그램 만들기', exact: true }).count(), 1);

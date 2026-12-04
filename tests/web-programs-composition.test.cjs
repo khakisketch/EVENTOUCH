@@ -108,8 +108,10 @@ test('reopened 2026-11-20: 이벤트 만들기 is a template chooser over the ex
 
 test('응답·검토 tab: one doorway, an inline panel of the second tab, same handlers as the lists', () => {
   // Reopened 2026-12-02 (V3.3 V36): the review drawer is the 「응답·검토」 tab; the review line is the doorway to that tab.
+  // W27 (2026-12-04): the venue-screen work board lives in the global drawer, so 참여 프로그램 keeps the two tabs.
   assert.match(workspace, /<ReviewDrawer/u);
   assert.match(WORK_TABS, /all: \{ id: "programs-all-heading", label: "전체 프로그램" \}/u);
+  assert.doesNotMatch(workspace, /SCREEN_TAB_ID|ScreenManagementPanel|screen-manage-title/u, 'no venue-screen tab lives on this page any more');
   assert.match(WORK_TABS, /review: \{ id: "programs-review-heading", label: "응답·검토" \}/u);
   assert.match(workspace, /items=\{PROGRAMS_WORK_TABS\.tabs\}/u, 'the workspace draws the shared tabs');
   assert.match(workspace, /data-workspace-section=\{REVIEW_TAB_ID\}/u, 'the review panel is registered with the tab strip');
@@ -166,16 +168,23 @@ test('reopened 2026-11-20: the 경품 지급 link is plain because closeHref onl
   assert.match(drawRow, /const rewardsHref = `\$\{base\}\/rewards`/u);
 });
 
-test('참여 프로그램 tabs (V3.3 V36): 전체 프로그램 | 응답·검토, review panel mounted, handoffs land on the review tab, header primary 프로그램 만들기', () => {
+test('참여 프로그램 tabs (V3.3 V36, W27): 전체 프로그램 | 응답·검토, panels mounted, handoffs land on the review tab, header primary 프로그램 만들기', () => {
   assert.equal((workspace.match(/titleSwitch=\{workTabs\}/gu) || []).length, 3, 'tabs drawn while loading, failed and ready');
   assert.match(workspace, /const workTabs = state\.kind === "ready" && !state\.canManage \? undefined/u);
   assert.match(workspace, /function showReviewTab\(open: boolean, focus = false\)/u);
+  assert.doesNotMatch(workspace, /function showScreenTab|screenShown|SCREEN_TAB_ID/u, 'no third tab: the venue-screen board lives in the global drawer');
+  assert.doesNotMatch(WORK_TABS, /대형 화면 관리/u, 'the tab definition keeps two tabs');
   // The overview's review handoff and its guide text arrive through runReviewShortcut, which opens the review tab.
   assert.match(workspace, /선택한 참여 응답으로 이동했습니다\./u);
   assert.match(workspace, /showReviewTab\(true\);\s*\n\s*const targetModuleIds/u);
   // Both panels stay mounted; the review one only for accounts that can manage.
   assert.match(workspace, /data-programs-panel="all" data-workspace-section=\{ALL_TAB_ID\}/u);
   assert.match(workspace, /data-programs-panel="review" data-workspace-section=\{REVIEW_TAB_ID\}/u);
+  assert.doesNotMatch(workspace, /data-programs-panel="screen"/u, 'no screen panel on this page');
+  // W27: the optional doorway to the venue-screen settings uses the global drawer event, never a tab move.
+  assert.match(workspace, /eventouch:open-screen-control/u, 'the doorway dispatches the global screen-control event');
+  assert.doesNotMatch(workspace, /<ScreenManagementPanel/u, 'the staged panel no longer lives here');
+  assert.doesNotMatch(workspace, /showScreenTab|screenShown/u, 'no third-tab state on this page');
   assert.doesNotMatch(workspace, /drawerOpen && state\.canManage/u, 'no conditional drawer mount any more');
   // The header keeps one primary; the optional way back is one 더 보기 menu on phones (V3.3 one-line header row). ScreenControls stay.
   assert.match(workspace, /프로그램 만들기/u);

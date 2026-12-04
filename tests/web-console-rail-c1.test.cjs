@@ -59,12 +59,14 @@ test('organization screens list 행사 · 고객사 · 팀·권한 vertically by
   assert.doesNotMatch(css, /grid-auto-flow: column/u, 'the organization row of two cells is gone');
 });
 
-test('event screens end with 참가자 페이지 열기 and 대형 화면 열기 as new-tab links, the second only while 대형 화면 is on', () => {
+test('event screens end with 참가자 페이지 열기 (new tab) and 대형 화면 (control drawer), the second only while 대형 화면 is on', () => {
   const links = shell.slice(shell.indexOf('function renderRailOpenLinks'), shell.indexOf('function pageHref'));
   assert.match(links, /if \(!showCurrentEvent \|\| !eventId \|\| !slug\) return null;/u);
   assert.match(links, /const screenOn = eventFeatures\.includes\("screen"\);/u);
   assert.match(links, /row\("참가자 페이지 열기", <AttendeePageIcon \/>, `\/event\/\$\{encodeURIComponent\(slug\)\}`, "_blank", "noopener noreferrer"\)/u);
-  assert.match(links, /\{screenOn \? row\("대형 화면 열기", <ScreenIcon \/>, `\/screen\/\$\{encodeURIComponent\(slug\)\}`, "eventouch-screen"\) : null\}/u, 'the named window is reused like the programs screen link');
+  // W38: 대형 화면은 새 탭 링크가 아니라 조작 드로어를 여는 한 줄이다(관객 창 링크는 드로어 안).
+  assert.match(links, /\{screenOn \? <button type="button" className="console-nav-item console-rail-open" aria-haspopup="dialog" data-rail-tip="대형 화면"/u);
+  assert.match(links, /eventouch:open-screen-control/u);
   assert.match(links, /\{label\}<span className="sr-only"> \(새 탭\)<\/span>/u);
   assert.match(links, /data-rail-tip=\{`\$\{label\} \(새 탭\)`\}/u, 'the collapsed rail tooltip says it opens a new tab');
   // Only READY, LIVE and ENDED events have public pages: before that each row is disabled with its reason, never a dead link.

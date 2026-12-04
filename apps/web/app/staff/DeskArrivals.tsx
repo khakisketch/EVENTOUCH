@@ -54,10 +54,9 @@ const unsettled = new Map<string, string>();
 const refused = (status: number, code: string) => [400, 404, 409, 422].includes(status) && code !== "ORGANIZATION_CONTEXT_CHANGED";
 
 // The shared receipt pointer is dropped either way: the next poll shows what actually happened.
+// Synthetic tests stub the operator-context import in the test loader; production always
+// takes the operatorFetch path below. No production global test hook.
 export async function sendDeskCommand(eventId: string, command: string, assignmentId: string, payload: Record<string, unknown>): Promise<CommandResult> {
-  const injected = (globalThis as unknown as { __deskTransport?: typeof sendDeskCommand }).__deskTransport;
-  // Synthetic tests inject the transport; production always takes the operatorFetch path below.
-  if (injected) return injected(eventId, command, assignmentId, payload);
   const request = REPLAYABLE.has(command) ? JSON.stringify([eventId, command, assignmentId, payload]) : "";
   const commandId = unsettled.get(request) ?? randomCommandId();
   if (request) unsettled.set(request, commandId);
@@ -146,14 +145,19 @@ function stateOf(arrival: DeskArrival, now: number, nametag: boolean): { tone: s
 // another device), so its buttons stay off until the operator explicitly confirms this person.
 // A locally finished card calls release() with the finished arrival id, so the next person
 // after local work stays fast while a meanwhile auto-switched card still needs confirming.
+// An empty read keeps the pin: confirmation is only re-asked when a *different* person is on
+// screen, never because the list momentarily read empty.
 export function useCurrentArrival(view: DeskArrivalView | null, selected: string) {
   const [pin, setPin] = useState({ id: "", replaced: false });
   const now = Date.now() + (view?.skew ?? 0);
   const chosen = view?.arrivals.find((item) => item.id === selected);
   const arrival = chosen ?? view?.arrivals.find((item) => item.id === pin.id) ??
     view?.arrivals.find((item) => !stale(item, now)) ?? null;
-  if (view && (arrival?.id ?? "") !== pin.id) {
-    setPin({ id: arrival?.id ?? "", replaced: Boolean(pin.id && arrival && !chosen) });
+  // A late sync re-pin only (the pin id is gone but a person is on screen): confirmation is
+  // re-asked only when a *different* person is shown, never for an empty read. An explicit
+  // row selection counts as confirmation, so it never re-arms the question by itself.
+  if (view && arrival && arrival.id !== pin.id) {
+    setPin({ id: arrival.id, replaced: Boolean(pin.id && !chosen && view.arrivals.every((item) => item.id !== pin.id)) });
   }
   // Called when this screen finished with the card (local work): only that finished target is
   // released, so the next person after a completed handover/cancel stays fast without confirming.
@@ -273,17 +277,16 @@ export function ArrivalList({ view, error, selected, titled = true, keys = false
 // effect (a scan, correction or list read that has not answered yet) never auto-prints after a
 // desk or event switch, and a forced print passes the same readiness gate. Only the browser
 // print dialog going out is reported; that is not proof the paper came out.
-export function ArrivalPrinter({ eventId, assignmentId, deskId, action, open, enabled, station, arrival, fresh, view, reviewServer, forced, onForcedHandled, onDone }: {
+export function ArrivalPrinter({ eventId, assignmentId, deskId, action, open, enabled, station, arrival, fresh, view, forced, onForcedHandled, onDone }: {
   // The bound desk, its live direction/open state and the print auto mode, read fresh at render.
   eventId: string; assignmentId: string; deskId: string; action: string; open: boolean; enabled: boolean; station: string;
   // The exact arrival to print (bound target), or "" for none.
   arrival: string;
   // True only when the DeskArrivalView read that produced `view` is current: no list read, scan
-  // or correction is pending, no direction question is open, and the desk/event match the scope.
+  // or correction is pending, no direction question is open, the desk/event match the scope,
+  // and no write lock, desk switch or arrival request is in flight.
   fresh: boolean;
   view: DeskArrivalView | null;
-  // Report a print result; runArrival already gates it, the printer never decides by itself.
-  reviewServer: (kind: "print", arrivalId: string, ok: boolean) => void;
   forced: string; onForcedHandled: () => void; onDone: (participantId: string) => void;
 }) {
   const [job, setJob] = useState<DeskArrival | null>(null);
@@ -292,7 +295,11 @@ export function ArrivalPrinter({ eventId, assignmentId, deskId, action, open, en
   const printed = useRef(new Map<string, boolean>());
   // A desk or event switch drops a mounted print job: its report would name the old desk.
   // The report below is always scoped to the job's own read, never to the latest render.
+  // latestRef carries the freshest render values, so the late claim response checks the
+  // current scope (not the claim-time closure it was created with).
   const jobScope = useRef({ eventId, assignmentId, deskId });
+  const latestRef = useRef({ eventId, assignmentId, deskId, enabled, fresh, view });
+  latestRef.current = { eventId, assignmentId, deskId, enabled, fresh, view };
   useEffect(() => {
     if (job) {
       if (jobScope.current.eventId !== eventId || jobScope.current.assignmentId !== assignmentId ||
@@ -309,6 +316,12 @@ export function ArrivalPrinter({ eventId, assignmentId, deskId, action, open, en
     if (!view || !view.desk.nametag || view.desk.id !== deskId || job || busy.current) return;
     if (!fresh) { if (forced) onForcedHandled(); return; }
     const now = Date.now() + view.skew;
+    // The exact asked-for arrival, captured at claim time: its id, its read identity and the
+    // forced bit all come from this render. The late claim response below re-checks them
+    // against latestRef (the freshest render), so a meanwhile switch never prints.
+    const wantedId = forced || arrival;
+    const claimedRead = { readEventId: view.eventId, readAssignmentId: view.assignmentId, readDeskId: view.desk.id };
+    const forcedAtClaim = Boolean(forced);
     const unreported = view.arrivals.find((item) => printed.current.has(item.id) &&
       !item.printedAt && !item.printFailedAt && item.printClaim?.station === station);
     if (unreported && !forced) {
@@ -319,39 +332,58 @@ export function ArrivalPrinter({ eventId, assignmentId, deskId, action, open, en
     }
     // Only the exact bound target prints: no fallback to "the next one" while a specific
     // person was asked for, and no review card ever prints.
-    const wanted = view.arrivals.find((item) => item.id === (forced || arrival));
+    const wanted = view.arrivals.find((item) => item.id === wantedId);
     if (forced) onForcedHandled();
     if (!wanted) return;
-    if (wanted.review || wanted.printedAt || wanted.printFailedAt || stale(wanted, now) ||
-      printed.current.has(wanted.id)) return;
-    if (!forced &&
+    const forcedTarget = forcedAtClaim && forced === wanted.id;
+    if (wanted.review || stale(wanted, now) || (!forcedTarget && printed.current.has(wanted.id))) return;
+    // A reprint is explicit: the operator pressed 다시 출력/지금 출력 (forced) after seeing
+    // the state. Only that forced path may re-enter a reported or claimed card.
+    if (!forcedTarget && (wanted.printedAt || wanted.printFailedAt)) return;
+    if (!forcedTarget &&
       (wanted.printClaim && wanted.printClaim.station !== station && now - Date.parse(wanted.printClaim.at) <= CLAIM_MS)) return;
     busy.current = true;
-    const claim = { eventId, assignmentId, deskId: view.desk.id };
-    void sendDeskCommand(claim.eventId, "arrival.claim-print", claim.assignmentId, { deskId: claim.deskId, arrivalId: wanted.id, station, force: Boolean(forced) })
+    const claim = { eventId, assignmentId, deskId: view.desk.id, station };
+    void sendDeskCommand(claim.eventId, "arrival.claim-print", claim.assignmentId, { deskId: claim.deskId, arrivalId: wanted.id, station: claim.station, force: forcedTarget })
       .then((result) => {
         if (!(result.ok && result.data.claimed === true)) { busy.current = false; return; }
-        // A late claim response prints only when the current scope still matches the read
-        // that asked for it, and the same arrival is still printable in the latest enabled read.
-        if (eventId !== claim.eventId || assignmentId !== claim.assignmentId ||
-          deskId !== claim.deskId || !enabled || !fresh) { busy.current = false; return; }
-        setJob(wanted);
-        jobScope.current = { ...claim };
+        // A late claim response mounts the job only against the freshest render (latestRef):
+        // the current scope must still equal the claim, the latest enabled read must name the
+        // same event/assignment/desk, and the exact claimed arrival must still be printable
+        // there. Nothing falls back to a next person.
+        const latestScope = latestRef.current;
+        const latestView = latestScope.view;
+        if (!latestView || latestScope.eventId !== claim.eventId || latestScope.assignmentId !== claim.assignmentId ||
+          latestScope.deskId !== claim.deskId || !latestScope.enabled || !latestScope.fresh) { busy.current = false; return; }
+        if (latestView.eventId !== claimedRead.readEventId || (latestView.assignmentId ?? "") !== (claimedRead.readAssignmentId ?? "") ||
+          latestView.desk.id !== claimedRead.readDeskId || wantedId !== wanted.id) { busy.current = false; return; }
+        const latestArrival = latestView.arrivals.find((item) => item.id === wanted.id);
+        if (!latestArrival) { busy.current = false; return; }
+        const latestNow = Date.now() + latestView.skew;
+        if (latestArrival.review || stale(latestArrival, latestNow) || (!forcedTarget && printed.current.has(latestArrival.id))) { busy.current = false; return; }
+        if (!forcedTarget && (latestArrival.printedAt || latestArrival.printFailedAt)) { busy.current = false; return; }
+        if (!forcedTarget &&
+          (latestArrival.printClaim && latestArrival.printClaim.station !== claim.station && latestNow - Date.parse(latestArrival.printClaim.at) <= CLAIM_MS)) { busy.current = false; return; }
+        setJob(latestArrival);
+        jobScope.current = { eventId: claim.eventId, assignmentId: claim.assignmentId, deskId: claim.deskId };
       });
   }, [view, deskId, fresh, enabled, forced, arrival, job, eventId, assignmentId, station, onForcedHandled]);
 
-  if (!job || !view) return null;
-  const settle = (ok: boolean) => {
+  const settleRef = useRef<(ok: boolean) => void>(() => {});
+  settleRef.current = (ok: boolean) => {
     const scope = jobScope.current;
-    reviewServer("print", job.id, ok);
-    onDone(job.participantId);
-    printed.current.set(job.id, ok);
-    // The report is scoped to the job's own read: a desk or event switch meanwhile must not
-    // move it onto the new desk's record.
-    void sendDeskCommand(scope.eventId, "arrival.print-result", scope.assignmentId, { deskId: scope.deskId, arrivalId: job.id, station, ok })
+    onDone(job!.participantId);
+    printed.current.set(job!.id, ok);
+    // Exactly one report per job, scoped to the job's own read: a desk or event switch
+    // meanwhile must not move it onto the new desk's record. The printer sends the single
+    // copy itself; the arrival write gate lives in arrivalActionable()/runArrival.
+    void sendDeskCommand(scope.eventId, "arrival.print-result", scope.assignmentId, { deskId: scope.deskId, arrivalId: job!.id, station, ok })
       // Keep the print output mounted until the report returns, then take the next person.
       .finally(() => { busy.current = false; setJob(null); });
   };
+
+  if (!job || !view) return null;
+  const settle = (ok: boolean) => settleRef.current(ok);
   return (
     <div className={styles.offstage} inert>
       <NameTagPrint key={job.id} identity={{ name: job.name, company: job.company, eventName: view.eventName, context: view.desk.name }} onAutoSettled={settle} />

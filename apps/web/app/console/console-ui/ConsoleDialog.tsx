@@ -72,12 +72,36 @@ function subscribeWideViewport(onChange: () => void) {
 function wideViewportSnapshot() { return window.matchMedia("(min-width: 1200px)").matches; }
 
 /**
+ * Module-level modal stack: every mounted modal dialog registers here and
+ * only the topmost entry owns the shared Escape/Tab listener and the body
+ * scroll lock. Docked inspector panels are nonmodal and never join.
+ */
+type ModalStackEntry = {
+  dialog: HTMLDivElement | null;
+  /**
+   * Body overflow saved by the outermost dialog only; inner entries carry
+   * null and never touch the lock on their way out, in any close order.
+   */
+  restoreOverflow: string | null;
+};
+const modalDialogStack: ModalStackEntry[] = [];
+
+function isModalStackTop(entry: ModalStackEntry): boolean {
+  return modalDialogStack.length > 0 && modalDialogStack[modalDialogStack.length - 1] === entry;
+}
+
+/**
  * Shared modal shell for console management dialogs. The caller mounts it
  * conditionally and owns all form state, writes, idempotency keys and
  * destructive confirmations; this component owns only the chrome: trapped
  * Tab across actually visible controls, initial focus, Escape/backdrop
  * close (disabled while `busy`, gated by `canClose`), body scroll lock
  * and restoring the previously focused element when it is still connected.
+ *
+ * Overlapping modals coordinate through a module-level stack: only the
+ * topmost entry owns the shared Escape/Tab listener and the body scroll
+ * lock, and entries unwind in reverse mount order, so a lower dialog never
+ * closes, traps or unlocks beneath the dialog above it.
  *
  * Visuals reuse the shared dialog tokens; no new modal dependency.
  */
@@ -114,44 +138,90 @@ export default function ConsoleDialog({
   const initialFocusRefHolder = useRef(initialFocusRef);
   initialFocusRefHolder.current = initialFocusRef;
 
+  // Stack registration for the modal presentations: only the topmost modal
+  // dialog answers Escape, Tab and backdrop. Docked inspectors are nonmodal
+  // and never join, so their ref stays null and the gate below passes.
+  const stackEntryRef = useRef<ModalStackEntry | null>(null);
+
   function requestClose() {
     if (busyRef.current) return;
     if (canCloseRef.current && !canCloseRef.current()) return;
+    // A dialog covered by another modal dialog never closes beneath it:
+    // Escape, backdrop and header-close all route through this one path.
+    const covered = stackEntryRef.current;
+    if (covered !== null && !isModalStackTop(covered)) return;
     onCloseRef.current();
   }
   const requestCloseRef = useRef(requestClose);
   requestCloseRef.current = requestClose;
 
   useEffect(() => {
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
-    if (!docked) document.body.style.overflow = "hidden";
-
     const dialog = dialogRef.current;
-    const requested = initialFocusRefHolder.current?.current;
-    const usableRequested =
-      requested &&
-      dialog?.contains(requested) &&
-      isVisible(requested) &&
-      !requested.matches(":disabled")
-        ? requested
-        : null;
-    const initialTarget = usableRequested ?? (dialog ? tabStops(dialog)[0] ?? dialog : null);
-    if (initialTarget && isVisible(initialTarget)) {
-      initialTarget.focus();
-    } else {
-      dialog?.focus();
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+
+    const focusInitial = () => {
+      const requested = initialFocusRefHolder.current?.current;
+      const usableRequested =
+        requested &&
+        dialog?.contains(requested) &&
+        isVisible(requested) &&
+        !requested.matches(":disabled")
+          ? requested
+          : null;
+      const initialTarget = usableRequested ?? (dialog ? tabStops(dialog)[0] ?? dialog : null);
+      if (initialTarget && isVisible(initialTarget)) {
+        initialTarget.focus();
+      } else {
+        dialog?.focus();
+      }
+    };
+
+    if (docked) {
+      // A docked inspector is nonmodal: no scroll lock, no stack entry, no Tab trap.
+      // It takes focus when it opens and answers Escape only while focus is inside it.
+      stackEntryRef.current = null;
+      focusInitial();
+      const onDockedKeyDown = (event: KeyboardEvent) => {
+        if (event.key !== "Escape" || modalDialogStack.length > 0 || !dialog?.contains(document.activeElement)) return;
+        event.preventDefault();
+        requestCloseRef.current();
+      };
+      document.addEventListener("keydown", onDockedKeyDown);
+      return () => {
+        document.removeEventListener("keydown", onDockedKeyDown);
+        if (previouslyFocused && previouslyFocused.isConnected && (dialog?.contains(document.activeElement) || document.activeElement === document.body)) {
+          previouslyFocused.focus();
+        }
+      };
     }
 
+    // Register on the modal stack before locking: only the topmost dialog
+    // owns the shared Escape/Tab listener, and the body stays locked while
+    // any modal dialog is open. The entry is removed on unmount wherever it
+    // sits, so dialogs closing out of order never disturb the routing of
+    // the dialogs still open; the saved page value restores only once the
+    // last modal dialog leaves.
+    const entry: ModalStackEntry = {
+      dialog,
+      restoreOverflow: modalDialogStack.length === 0 ? document.body.style.overflow : null,
+    };
+    stackEntryRef.current = entry;
+    modalDialogStack.push(entry);
+    document.body.style.overflow = "hidden";
+
+    focusInitial();
+
     const onKeyDown = (event: KeyboardEvent) => {
-      if (docked && !dialogRef.current?.contains(document.activeElement)) return;
+      // A covered dialog never answers Escape or Tab while another modal
+      // dialog is above it.
+      if (!isModalStackTop(entry)) return;
       if (event.key === "Escape") {
         event.preventDefault();
         requestCloseRef.current();
         return;
       }
-      if (docked || event.key !== "Tab") return;
-      const dialog = dialogRef.current;
+      if (event.key !== "Tab") return;
+      const dialog = entry.dialog;
       if (!dialog) return;
       const items = tabStops(dialog);
       if (!items.length) {
@@ -178,14 +248,28 @@ export default function ConsoleDialog({
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      // Each mount saves and restores its own previous value, so nested
-      // dialogs unwind in order without unlocking the outer lock early.
-      if (!docked) document.body.style.overflow = previousOverflow;
-      if (previouslyFocused && previouslyFocused.isConnected && (!docked || dialog?.contains(document.activeElement) || document.activeElement === document.body)) {
+      const index = modalDialogStack.indexOf(entry);
+      if (index !== -1) modalDialogStack.splice(index, 1);
+      if (stackEntryRef.current === entry) stackEntryRef.current = null;
+      // The outer dialog may leave first: hand its saved page value to a survivor.
+      if (entry.restoreOverflow !== null && modalDialogStack.length > 0) modalDialogStack[0].restoreOverflow = entry.restoreOverflow;
+      const previousOverflow = entry.restoreOverflow ?? "";
+      // Each mount saves its own previous value and only the last remaining
+      // entry restores it, so nested dialogs unwind without unlocking the
+      // outer lock early; the survivors reassert the lock after the splice.
+      if (modalDialogStack.length === 0) {
+        document.body.style.overflow = previousOverflow;
+      } else {
+        document.body.style.overflow = "hidden";
+      }
+      // Only the dialog that still owns the top restores focus on its own
+      // unmount; a dialog removed from underneath leaves focus with the
+      // dialog above it instead of yanking it back to the page behind.
+      if (index === modalDialogStack.length && previouslyFocused && previouslyFocused.isConnected) {
         previouslyFocused.focus();
       }
     };
-  }, [docked, headingId]);
+  }, [docked]);
 
   return (
     <div
@@ -197,6 +281,7 @@ export default function ConsoleDialog({
       <div
         ref={dialogRef}
         className={docked ? styles.inspectorPanel : drawer ? `dialog ${styles.drawerPanel}` : stage ? `dialog ${styles.stagePanel}` : wide ? `dialog ${styles.dialogWide}` : "dialog"}
+        data-framed={drawer && !stickyChrome ? true : undefined}
         role="dialog"
         aria-modal={docked ? undefined : true}
         aria-labelledby={headingId}

@@ -498,6 +498,37 @@ export function confirmsTemplateArchive(payload: unknown, value: unknown, expect
     (template.solapiTemplateId || "") === (source.solapiTemplateId || ""));
 }
 
+function displaySnapshot(value: unknown): { type: string; moduleId: string; noticeId: string; drawId: string; at: string; hidden: boolean } {
+  const source = asRecord(value) ?? {};
+  return {
+    type: text(source.type),
+    moduleId: text(source.moduleId),
+    noticeId: text(source.noticeId),
+    drawId: text(source.drawId),
+    at: text(source.at),
+    hidden: source.hidden === true,
+  };
+}
+
+function sameDisplaySnapshot(left: ReturnType<typeof displaySnapshot>, right: ReturnType<typeof displaySnapshot>): boolean {
+  return left.type === right.type && left.moduleId === right.moduleId && left.noticeId === right.noticeId &&
+    left.drawId === right.drawId && left.at === right.at && left.hidden === right.hidden;
+}
+
+/** The coupled start really landed on the screen (server-stamped output). */
+function confirmsDisplayTarget(input: Record<string, unknown>, display: Record<string, unknown> | null): boolean {
+  if (!display || typeof display.type !== "string" || !display.type) return false;
+  if (typeof input.drawId === "string" && display.drawId !== input.drawId) return false;
+  if (typeof input.moduleId === "string" && display.moduleId !== input.moduleId) return false;
+  if (typeof input.noticeId === "string" && display.noticeId !== input.noticeId) return false;
+  if (typeof input.type === "string" && display.type !== input.type) return false;
+  if (input.type === "idle") return true;
+  if (input.type === "notice") return typeof display.noticeId === "string" && Boolean(display.noticeId);
+  if (input.type === "poll" || input.type === "quiz" || input.type === "qa") return typeof display.moduleId === "string" && Boolean(display.moduleId);
+  if (input.type === "draw") return typeof display.moduleId === "string" && Boolean(display.moduleId) && typeof display.drawId === "string" && Boolean(display.drawId);
+  return true;
+}
+
 // A successful HTTP status alone cannot identify a completed draw. Verify
 // against the original request before forgetting the status-only pointer.
 // No participant data or request body is added to browser storage.
@@ -606,6 +637,26 @@ export function confirmsDrawOperation(command: string, payload: unknown, value: 
           Number(row.rank) >= 1 && typeof row.tied === "boolean");
       });
   }
+  if (command === "display.set") {
+    const display = asRecord(result.display);
+    if (!display) return false;
+    if (typeof input.hidden === "boolean") {
+      // A mask-only change must echo the same hidden flag on the same target.
+      const expected = asRecord(input.expectedDisplay);
+      if (!expected) return false;
+      const before = displaySnapshot(expected);
+      const locked = input.hidden === true ? { ...before, hidden: true } : { ...before, hidden: false };
+      delete (locked as { at?: unknown }).at;
+      const actual = displaySnapshot(display);
+      delete (actual as { at?: unknown }).at;
+      // Server stamps `at` on writes, so it is excluded from the comparison.
+      return sameDisplaySnapshot({ ...locked, at: "" }, { ...actual, at: "" }) && display.type === before.type;
+    }
+    return Boolean(display && display.type === input.type &&
+      (typeof input.noticeId !== "string" || display.noticeId === input.noticeId) &&
+      (typeof input.moduleId !== "string" || display.moduleId === input.moduleId) &&
+      (typeof input.drawId !== "string" || display.drawId === input.drawId));
+  }
   return false;
 }
 
@@ -615,9 +666,20 @@ export function confirmsProgramOperation(command: string, commandId: string, pay
   if (!input || !result || typeof input.id !== "string" || !input.id) return false;
   if (command === "module.status") {
     const module = asRecord(result.module);
-    return Boolean(module && module.id === input.id && module.status === input.status && module.published === (input.status !== "DRAFT"));
+    if (!(module && module.id === input.id && module.status === input.status && module.published === (input.status !== "DRAFT"))) return false;
+    if (input.showOnScreen !== true) return true;
+    // A stage start answers with the server-stamped output it set (poll/quiz only;
+    // anything else is not a start the server couples, so it cannot confirm).
+    if (input.status !== "OPEN") return false;
+    const type = asRecord(module)?.type;
+    if (type !== "poll" && type !== "quiz") return false;
+    return confirmsDisplayTarget({ type, moduleId: module.id }, asRecord(result.display));
   }
-  if (command === "module.reveal") return result.moduleId === input.id && result.revealed === true;
+  if (command === "module.reveal") {
+    if (!(result.moduleId === input.id && result.revealed === true)) return false;
+    if (input.showOnScreen !== true) return true;
+    return confirmsDisplayTarget({ type: "quiz", moduleId: input.id }, asRecord(result.display));
+  }
   if (command === "photo.moderate" || command === "post.moderate") {
     const item = asRecord(result[command === "photo.moderate" ? "photo" : "post"]);
     return Boolean(item && item.id === input.id && item.status === input.status);
@@ -766,13 +828,8 @@ export function confirmsContentCommand(command: string, payload: unknown, value:
       typeof asRecord(before.image)?.fileId === "string" && asRecord(before.image)?.fileId === asRecord(after.image)?.fileId;
   }
   if (command === "notice.delete" || command === "program.delete") return result.ok === true;
-  if (command === "display.set") {
-    const display = asRecord(result.display);
-    return Boolean(display && display.type === input.type &&
-      (typeof input.noticeId !== "string" || display.noticeId === input.noticeId) &&
-      (typeof input.moduleId !== "string" || display.moduleId === input.moduleId) &&
-      (typeof input.drawId !== "string" || display.drawId === input.drawId));
-  }
+  // One display.set confirmation for every caller, including the receipt router below (mask-only changes carry no type).
+  if (command === "display.set") return confirmsDrawOperation(command, input, result);
   if (command === "venue.save") {
     const root = asRecord(result.venue);
     const venue = input.mode === "draft" ? asRecord(root?.draft) : root;
@@ -964,7 +1021,7 @@ export function confirmsOperationsCommand(command: string, payload: unknown, val
   const input = asRecord(payload);
   const result = asRecord(value);
   if (!input || !result) return false;
-  if (command === "display.set") return confirmsContentCommand(command, input, result);
+  if (command === "display.set") return confirmsDrawOperation(command, input, result);
   if (command === "desk.save" || command === "desk.set-open") {
     const desk = asRecord(result.desk);
     if (!desk || typeof desk.id !== "string" || !desk.id ||

@@ -495,7 +495,10 @@ function deleteNotice(ctx, input) {
   const index = ctx.workspace.notices.findIndex((item) => item.id === ctx.clean(input.id, 120));
   if (index < 0) throw ctx.fail(404, '공지를 찾을 수 없습니다');
   const [notice] = ctx.workspace.notices.splice(index, 1);
-  if (ctx.workspace.display.noticeId === notice.id) ctx.workspace.display = { type: 'idle', moduleId: null };
+  if (ctx.workspace.display.noticeId === notice.id) {
+    // 가림은 「화면 복원」으로만 풀린다: 고정한 공지를 지워도 유지한다.
+    ctx.workspace.display = { type: 'idle', moduleId: null, at: ctx.now, ...(ctx.workspace.display.hidden === true ? { hidden: true } : {}) };
+  }
   // 삭제 요청에는 id 만 있어 활동 기록이 어떤 공지인지 남기지 못했다. 지운 항목의 제목을 기록 상세로 넘긴다.
   return { body: { ok: true }, auditDetail: notice.title };
 }

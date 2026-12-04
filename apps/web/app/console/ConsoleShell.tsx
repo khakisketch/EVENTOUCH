@@ -24,6 +24,8 @@ import OrganizationSwitcher, { OrganizationContextNotice } from "../Organization
 import { ensureOperatorContext, getOperatorContextSnapshot, isOrganizationContextBlock, isOrganizationSelectionRequired, resetOperatorContext } from "../../lib/operator-context";
 import { useOperatorContextSnapshot } from "../../lib/use-operator-context";
 import { clearOperatorReceipts } from "../../lib/operator-receipts";
+import EventScreenControl from "./EventScreenControl";
+import { canWriteEvent } from "../../lib/event-capabilities";
 import OperatorReceiptRecovery from "../ui/OperatorReceiptRecovery";
 
 type JsonRecord = Record<string, unknown>;
@@ -35,6 +37,7 @@ type ShellData = {
   canSeeClients: boolean;
   canManageTeam: boolean;
   canManageEvidencePhotos: boolean;
+  canDisplay: boolean;
   scopedEventId: string | null;
   currentEventFeatures: string[];
   currentEventName: string | null;
@@ -394,6 +397,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
               orgPermissions.includes("events.view") || orgPermissions.includes("events.all"),
             canSeeClients: hasOrgPermission("clients.manage"),
             canManageTeam: hasOrgPermission("team.manage"),
+            canDisplay: canWriteEvent({role, userId, memberships, eventId}, "display.set"),
             canManageEvidencePhotos: role === "AGENCY" || (role === "MANAGER" && hasCurrentMembership),
             scopedEventId: eventId,
             currentEventFeatures: Array.isArray(currentEvent?.features)
@@ -1012,9 +1016,13 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
       </button>
     );
     return (
-      <div className="console-rail-foot" role="group" aria-label="새 탭으로 열기">
+      <div className="console-rail-foot" role="group" aria-label="참가자 페이지와 대형 화면">
         {row("참가자 페이지 열기", <AttendeePageIcon />, `/event/${encodeURIComponent(slug)}`, "_blank", "noopener noreferrer")}
-        {screenOn ? row("대형 화면 열기", <ScreenIcon />, `/screen/${encodeURIComponent(slug)}`, "eventouch-screen") : null}
+        {/* W38: one 대형 화면 entry. It opens the control drawer (현재 송출, 가리기, 관객 창 열기); nothing is sent by opening it. */}
+        {screenOn ? <button type="button" className="console-nav-item console-rail-open" aria-haspopup="dialog" data-rail-tip="대형 화면"
+          onClick={() => window.dispatchEvent(new CustomEvent("eventouch:open-screen-control", { detail: { eventId } }))}>
+          <ScreenIcon /><span className="console-nav-label">대형 화면</span>
+        </button> : null}
       </div>
     );
   }
@@ -1494,6 +1502,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           <fieldset disabled={organization.changed} className={freshnessStyles.contextLock}>
             <legend className="sr-only">{organization.context.organizationName} 작업 화면{organization.changed ? " · 작업 중인 조직이 바뀌어 잠김" : ""}</legend>
             <ConsoleViewContext.Provider value={{ eventFeatures: shellData?.scopedEventId === eventId ? eventFeatures : null, canManageEvidencePhotos: shellData?.canManageEvidencePhotos ?? null }}>
+              {showCurrentEvent && eventId && eventFeatures.includes("screen") && !organization.changed ? <EventScreenControl key={`${organization.context.organizationId}:${eventId}`} eventId={eventId} canDisplay={Boolean(shellData?.canDisplay && eventMeta?.stage !== "ARCHIVED")} /> : null}
               <div key={`${eventId ?? "organization"}:${pageRevision}`} className="console-route-content">{children}</div>
             </ConsoleViewContext.Provider>
           </fieldset>

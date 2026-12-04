@@ -1,8 +1,9 @@
 'use strict';
 
 // Real state-transition tests for the P0 arrival safeguards (W23), rendered in the
-// linkedom document used by web-overview-v33-behavior. No real print, send or production:
-// the arrival command transport, the print dialog and the clock are stubbed in-memory.
+// linkedom document used by web-overview-v33-behavior. No real print or send: the print
+// dialog and the clock are stubbed in-memory, and the arrival command transport is stubbed
+// by swapping the operator-context import in the test loader (no production test hook).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -36,7 +37,7 @@ function loadFile(full) {
       return { __esModule: true, default: loadFile(path.join(uiDir, 'NameTagPrint.mock.tsx')).default };
     }
     if (name.endsWith('/operator-context')) {
-      return { __esModule: true, abandonOperatorAttempt: () => {}, operatorFetch: async () => { throw new Error('no network in synthetic tests'); } };
+      return { __esModule: true, abandonOperatorAttempt: () => {}, operatorFetch: makeTransportFetch() };
     }
     if (name.endsWith('/operator-receipts')) return { __esModule: true, forgetOperatorReceipt: () => {} };
     if (name.endsWith('/command-id')) return { __esModule: true, randomCommandId: () => `cmd-${Math.random().toString(36).slice(2, 10)}` };
@@ -53,12 +54,24 @@ function loadFile(full) {
 }
 const arrivalsMod = () => loadFile(path.join(staffDir, 'DeskArrivals.tsx'));
 
-// The arrival command transport under test: DeskArrivals.sendDeskCommand reads an injected
-// transport from globalThis.__deskTransport when present (synthetic tests only).
+// The arrival command transport under test: the operatorFetch seen by DeskArrivals is
+// swapped in the loader above per test (see makeTransport). No production global is read.
+const transportState = { impl: null, calls: [] };
+function makeTransportFetch() {
+  return async (url, init) => {
+    const body = JSON.parse(init.body);
+    transportState.calls.push([body.eventId ?? body.event_id ?? 'e1', body.command, body.assignmentId ?? body.assignment_id ?? 'a1', {
+      deskId: body.payload?.deskId, arrivalId: body.payload?.arrivalId, station: body.payload?.station,
+      ok: body.payload?.ok, force: body.payload?.force,
+    }]);
+    const result = await transportState.impl(body.command, body.payload ?? {});
+    return { ok: result.ok, status: result.ok ? 200 : 500, json: async () => ({ ...result.data }) };
+  };
+}
 function makeTransport(impl) {
-  const calls = [];
-  globalThis.__deskTransport = async (...args) => { calls.push(args); return impl(...args); };
-  return { calls, restore: () => { delete globalThis.__deskTransport; } };
+  transportState.impl = impl;
+  transportState.calls = [];
+  return { calls: transportState.calls, restore: () => { transportState.impl = null; transportState.calls = []; } };
 }
 
 const arrival = (id, extra = {}) => ({
@@ -171,7 +184,7 @@ test('replaced hides every action behind the confirm; after confirm the hand but
 
 test('late claim mounts only on matching scope; a desk switch drops the job; empty list keeps the explicit target', async () => {
   const dom = freshDom();
-  const transport = makeTransport(async (eventId, command, assignmentId, payload) => {
+  const transport = makeTransport(async (command, payload) => {
     if (command === 'arrival.claim-print') {
       await new Promise((resolve) => setTimeout(resolve, 5));
       return { ok: true, data: { claimed: true } };
@@ -184,7 +197,7 @@ test('late claim mounts only on matching scope; a desk switch drops the job; emp
     const printedIds = [];
     const base = {
       eventId: 'e1', assignmentId: 'a1', deskId: 'd1', action: 'IN', open: true,
-      station: 'station-aaaaaaaa', fresh: true, reviewServer: () => {},
+      station: 'station-aaaaaaaa', fresh: true,
       forced: '', onForcedHandled: () => {}, onDone: (participantId) => printedIds.push(participantId),
     };
     // Matching scope: the claim resolves while the same desk/event/assignment read is current.
@@ -196,6 +209,10 @@ test('late claim mounts only on matching scope; a desk switch drops the job; emp
     assert.ok(good.container.querySelector('[data-nametag]'), 'the job mounts on matching scope');
     await flush(50);
     assert.equal(printedIds[0], 'p-x');
+    // Exactly one print-result report leaves for the mounted job (its own scope), with ok=true.
+    const goodReports = transport.calls.filter(([, command]) => command === 'arrival.print-result');
+    assert.equal(goodReports.length, 1, 'the job reports exactly once through its own scope');
+    assert.deepEqual([goodReports[0][2], goodReports[0][3].arrivalId, goodReports[0][3].ok], ['a1', 'x', true]);
     await good.unmount();
     // Desk switch before the late claim answers: no job may mount at the new desk.
     // The claim resolves after ~5ms, so the re-render (which changes the scope guard)
@@ -233,9 +250,8 @@ test('print dialog throw settles as failure, never success', async () => {
   try {
     globalThis.__nametagOutcome = 'throw';
     const { ArrivalPrinter } = arrivalsMod();
-    const settled = [];
     const reports = [];
-    const transport = makeTransport(async (eventId, command, assignmentId, payload) => {
+    const transport = makeTransport(async (command, payload) => {
       if (command === 'arrival.claim-print') return { ok: true, data: { claimed: true } };
       if (command === 'arrival.print-result') { reports.push(payload.ok); return { ok: true, data: {} }; }
       throw new Error(`unexpected command ${command}`);
@@ -244,18 +260,85 @@ test('print dialog throw settles as failure, never success', async () => {
       const mounted = await mount(React.createElement(ArrivalPrinter, {
         eventId: 'e1', assignmentId: 'a1', deskId: 'd1', action: 'IN', open: true,
         enabled: true, station: 'station-aaaaaaaa', arrival: 'q', fresh: true,
-        view: viewOf(['q']), reviewServer: (kind, arrivalId, ok) => settled.push([kind, arrivalId, ok]),
+        view: viewOf(['q']),
         forced: '', onForcedHandled: () => {}, onDone: () => {},
       }));
       await flush(0);
       await flush(0);
       await flush(50);
-      assert.deepEqual(reports, [false], 'the dialog crash is reported as a print failure');
-      assert.deepEqual(settled, [['print', 'q', false]], 'the gated review path receives the failure');
+      assert.deepEqual(reports, [false], 'the dialog crash reports exactly one failure through the job scope');
       await mounted.unmount();
     } finally { transport.restore(); }
   } finally {
     delete globalThis.__nametagOutcome;
     dom.restore();
   }
+});
+
+test('empty read keeps the shown person unconfirmed; forced reprint is explicit', async () => {
+  const dom = freshDom();
+  try {
+    const { useCurrentArrival, ArrivalPrinter } = arrivalsMod();
+    // Confirmation survives an empty list: the pin still names "a" with replaced=false,
+    // and only a *different* person ("b") re-arms the question.
+    const probe = { current: null };
+    const Probe = ({ view, selected }) => { probe.current = useCurrentArrival(view, selected); return null; };
+    const el = (view, selected) => React.createElement(Probe, { view, selected });
+    const mounted = await mount(el(viewOf(['a']), ''));
+    await flush();
+    assert.equal(probe.current.arrival.id, 'a');
+    await mounted.render(el(viewOf([]), ''));
+    await flush();
+    assert.equal(probe.current.arrival, null);
+    assert.equal(probe.current.replaced, false, 'an empty list never re-arms the confirm');
+    await mounted.render(el(viewOf(['b']), ''));
+    await flush();
+    assert.equal(probe.current.arrival.id, 'b');
+    assert.equal(probe.current.replaced, true, 'a different person still needs the explicit confirm');
+    await mounted.unmount();
+    // Forced reprint is explicit: a reported (printedAt) or failed (printFailedAt) card
+    // prints when forced with the exact shown id, and never via the automatic path.
+    const transport = makeTransport(async (command) => {
+      if (command === 'arrival.claim-print') return { ok: true, data: { claimed: true } };
+      if (command === 'arrival.print-result') return { ok: true, data: {} };
+      throw new Error(`unexpected command ${command}`);
+    });
+    try {
+      const handled = [];
+      const printedIds = [];
+      const reported = arrival('r', { printedAt: new Date().toISOString() });
+      const failed = arrival('f', { printFailedAt: new Date().toISOString() });
+      const view = viewOf([reported, failed]);
+      const auto = await mount(React.createElement(ArrivalPrinter, {
+        eventId: 'e1', assignmentId: 'a1', deskId: 'd1', action: 'IN', open: true,
+        station: 'station-aaaaaaaa', fresh: true, view,
+        enabled: true, arrival: 'r', forced: '',
+        onForcedHandled: () => handled.push('auto'), onDone: (participantId) => printedIds.push(participantId),
+      }));
+      await flush(50);
+      assert.equal(auto.container.querySelector('[data-nametag]'), null, 'a reported tag never auto-prints');
+      await auto.unmount();
+      const handledForce = [];
+      const printedForce = [];
+      let force = null;
+      await act(async () => {
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const root = createRoot(container);
+        root.render(React.createElement(ArrivalPrinter, {
+          eventId: 'e1', assignmentId: 'a1', deskId: 'd1', action: 'IN', open: true,
+          station: 'station-aaaaaaaa', fresh: true, view,
+          enabled: true, arrival: '', forced: 'f',
+          onForcedHandled: () => handledForce.push(true), onDone: (participantId) => printedForce.push(participantId),
+        }));
+        force = { container, unmount: async () => { await act(async () => { root.unmount(); }); } };
+        await new Promise((resolve) => setTimeout(resolve, 8));
+      });
+      assert.ok(force.container.querySelector('[data-nametag]'), 'the exact forced target remounts');
+      await flush(50);
+      assert.deepEqual(handledForce.slice(0, 1), [true], 'the forced request is consumed (the settle unmount clears it)');
+      assert.deepEqual(printedForce, ['p-f'], 'the forced job settles for the same explicit target');
+      await force.unmount();
+    } finally { transport.restore(); }
+  } finally { dom.restore(); }
 });

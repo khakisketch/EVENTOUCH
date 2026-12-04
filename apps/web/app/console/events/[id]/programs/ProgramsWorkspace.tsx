@@ -39,7 +39,7 @@ import StatusPill from "../../../console-ui/StatusPill";
 import TemplateChooser, { TemplateGroups } from "./TemplateChooser";
 import DrawEventRow from "./DrawEventRow";
 import { ScreenAction, ScreenLine, type ScreenActionProps } from "./ScreenControls";
-import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
+import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, reviewedDisplaySnapshot, screenNowLabel, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
 import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
 import { type GradePayload, type GradeResult } from "./QuizGrading";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
@@ -97,6 +97,14 @@ function questionBaseline(question: Question): QuestionBaseline {
 }
 type ModuleSaveAttempt = { eventId: string; payload: Record<string, unknown>; commandId: string; wasCreate: boolean };
 type ProgramOperationAttempt = { eventId: string; command: string; payload: Record<string, unknown>; commandId: string };
+// A direct quiz/poll start puts the program on the venue screen in the same
+// module.status command: no checkbox, no separate send, no second command.
+// The reviewed screen output is the one the operator already saw. Module
+// scope: the row card reads the same shape through its props.
+type DirectStartPending = { id: string; status: "DRAFT" | "OPEN" | "CLOSED" } & (
+  | { screen: false }
+  | { screen: true; previousLabel: string; expectedDisplay: ReturnType<typeof reviewedDisplaySnapshot> }
+);
 const PROGRAM_OPERATION_LABELS: Record<string, string> = {
   "module.status": "콘텐츠 상태 변경", "module.reveal": "퀴즈 정답 공개", "draw.run": "간단 추첨",
   "draw.publish": "추첨 결과 공개", "photo.moderate": "참여 사진 검토", "post.moderate": "게시글 검토",
@@ -474,9 +482,12 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const [rejectFailure, setRejectFailure] = useState<{ id: string; editId: string; message: string; field: string | null } | null>(null);
   // In-place confirmations for irreversible/outward-facing commands. One open
   // at a time: each holds only its target (draw also snapshots the count at
-  // trigger time). Dialog dismissal gates stay on window.confirm via
+  // trigger time; a direct start also snapshots the reviewed screen output).
+  // Dialog dismissal gates stay on window.confirm via
   // confirmDialogClose and are unrelated to these.
-  const [statusPending, setStatusPending] = useState<{ id: string; status: "DRAFT" | "OPEN" | "CLOSED" } | null>(null);
+  // Module scope (not inside the component): ModuleCard reads the same shape
+  // through its props, and the dashboard-style shadowing rules would hide it.
+  const [statusPending, setStatusPending] = useState<DirectStartPending | null>(null);
   const [revealPendingId, setRevealPendingId] = useState<string | null>(null);
   const [drawPending, setDrawPending] = useState<{ id: string; count: number } | null>(null);
   const [publishPending, setPublishPending] = useState<{ moduleId: string; draw: DrawResult } | null>(null);
@@ -1301,25 +1312,38 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     </section>;
   }
 
-  function requestStatusChange(module: Module, status: "DRAFT" | "OPEN" | "CLOSED") {
-    if (writeLocked || !isTypeEnabled(module.type) || busy !== null) return;
-    setStatusPending({ id: module.id, status });
+  function requestStatusChange(module: Module, status: DirectStartPending["status"]) {
+    if (writeLocked || !isTypeEnabled(module.type) || busy !== null || state.kind !== "ready") return;
+    // Starting a draft publishes it. The picker for already published scenes is not a start gate.
+    if ((module.type === "quiz" || module.type === "poll") && module.status === "DRAFT" && status === "OPEN" && state.canDisplay && state.screen.screenOn) {
+      setStatusPending({ id: module.id, status, screen: true, previousLabel: screenNowLabel(state.screen), expectedDisplay: reviewedDisplaySnapshot(state.screen) });
+    } else setStatusPending({ id: module.id, status, screen: false });
   }
 
-  async function changeStatus(module: Module, status: "DRAFT" | "OPEN" | "CLOSED") {
-    if (writeLocked || !isTypeEnabled(module.type)) return;
+  async function changeStatus(module: Module, pending: DirectStartPending, withScreen: boolean) {
+    if (writeLocked || busy !== null || sendingRef.current || !isTypeEnabled(module.type) || pending.id !== module.id) return;
+    if (withScreen && (!pending.screen || state.kind !== "ready" || !state.canDisplay || !state.screen.screenOn)) return;
+    const status = pending.status;
     const action = status === "OPEN" ? "시작했습니다" : status === "CLOSED" ? "종료했습니다" : "준비 중으로 되돌렸습니다";
     setBusy(`status:${module.id}`);
     setNotice(null);
     setFailure(null);
     try {
-      await postCommand("module.status", { id: module.id, status });
+      // The server compares the frozen output and applies BOTH changes under the same lock.
+      const payload = withScreen && pending.screen
+        ? { id: module.id, status, showOnScreen: true, expectedDisplay: pending.expectedDisplay }
+        : { id: module.id, status };
+      await postCommand("module.status", payload);
       if (activeProgramEventRef.current !== eventId) return;
       setNotice(`‘${module.title}’ 이벤트를 ${action}.`);
       await load(true);
     } catch (error) {
       if (activeProgramEventRef.current !== eventId) return;
-      setFailure(error instanceof Error ? error.message : "상태를 바꾸지 못했습니다.");
+      if (error instanceof CommandFailure && error.field === "expectedDisplay") {
+        await load(true);
+        if (activeProgramEventRef.current !== eventId) return;
+        setFailure(`대형 화면이 변경되어 ${module.type === "poll" ? "투표를" : "퀴즈를"} 시작하지 않았습니다. 현재 송출을 확인하고 다시 시작하세요.`);
+      } else setFailure(error instanceof Error ? error.message : "상태를 바꾸지 못했습니다.");
     } finally {
       if (activeProgramEventRef.current === eventId) { setBusy(null); setStatusPending(null); }
     }
@@ -1781,8 +1805,10 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     }
   }
 
-  // Reopened 2026-12-02 (V3.3 V36): 「전체 프로그램 | 응답·검토」 are the shared underline tabs in the page header. They are drawn
-  // while the screen loads or fails too (final place, V12/V38); only a screen the account cannot manage has none.
+  // Reopened 2026-12-02 (V3.3 V36), W27 (2026-12-04): 「전체 프로그램 | 응답·검토」 are the shared underline
+  // tabs in the page header (the venue-screen work board lives in the global drawer, opened from the
+  // 행사 공통 제어, not on this page). They are drawn while the screen loads or fails too (final place, V12/V38);
+  // only a screen the account cannot manage has none. Switching tabs never sends a screen output.
   const workTabs = state.kind === "ready" && !state.canManage ? undefined : (
     <ConsoleWorkTabs ariaLabel={PROGRAMS_WORK_TABS.ariaLabel}>
       <ConsoleSectionNav mode="tabs" variant="switch" label={PROGRAMS_WORK_TABS.navLabel} initialId={ALL_TAB_ID} items={PROGRAMS_WORK_TABS.tabs} onActivate={(id) => setDrawerOpen(id === REVIEW_TAB_ID)} />
@@ -2056,7 +2082,14 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       {state.canManage ? (
         totalEvents ? (
           <section className={styles.listSection} aria-label="참여 프로그램 목록">
+            <div className={styles.screenBar}>
             <ScreenLine screen={state.screen} canDisplay={state.canDisplay} disabled={writeLocked || busy !== null} settingsHref={settingsHref} busy={busy === "screen:idle"} onTakeDown={() => void changeScreen(null, { focusStatus: true })} />
+            {state.canDisplay && state.screen.screenOn ? (
+              <p className={styles.screenManageDoorway}>
+                <ProductButton type="button" variant="ghost" onClick={() => window.dispatchEvent(new CustomEvent("eventouch:open-screen-control", { detail: { eventId } }))}>대형 화면 송출 설정 열기 ›<span className="sr-only"> (행사 공통 제어의 대형 화면 설정)</span></ProductButton>
+              </p>
+            ) : null}
+            </div>
             <div className={styles.listTools}>
               <CountTabs
                 ariaLabel="진행 상태별 보기"
@@ -2108,6 +2141,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                           rewardsHref={`/console/events/${encodeURIComponent(eventId)}/rewards`}
                           featureOn={state.features.includes(module.type)}
                           screenAction={moduleScreenAction(module)}
+                          screen={state.screen}
                           eventId={eventId}
                           busy={busy}
                           locked={writeLocked || questionEditRetry !== null || questionRejectRetry !== null || questionManageRetry !== null || otherQuestionReceipt || otherEditReceipt || moduleSaveRetry !== null || otherModuleReceipt}
@@ -2138,10 +2172,10 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                           closeHref={closeHref}
                           returnLink={handoffReturn?.moduleId === module.id ? handoffReturn : undefined}
                           statusPending={statusPending?.id === module.id ? statusPending : null}
-                          onRequestStatus={(status) => requestStatusChange(module, status)}
-                          onConfirmStatus={() => {
+                          onRequestStatus={status => requestStatusChange(module, status)}
+                          onConfirmStatus={(withScreen = false) => {
                             const pending = statusPending;
-                            if (pending && pending.id === module.id) void changeStatus(module, pending.status);
+                            if (pending && pending.id === module.id) void changeStatus(module, pending, withScreen);
                           }}
                           onCancelStatus={() => setStatusPending(null)}
                           revealPending={revealPendingId === module.id}
@@ -2395,6 +2429,8 @@ function ModuleCard(props: {
   featureOn: boolean;
   /** 대형 화면에 띄우기 / 내리기 for this row; null when the account or the row cannot. */
   screenAction: ScreenActionProps | null;
+  /** The reviewed venue-screen read this list was drawn from (only for the direct-start guard). */
+  screen: ProgramScreen;
   eventId: string;
   busy: string | null;
   locked: boolean;
@@ -2422,9 +2458,9 @@ function ModuleCard(props: {
   postFilter: "all" | "PENDING" | "APPROVED" | "HIDDEN";
   onPostFilter: (filter: "all" | "PENDING" | "APPROVED" | "HIDDEN") => void;
   onEdit: () => void;
-  statusPending: { id: string; status: "DRAFT" | "OPEN" | "CLOSED" } | null;
-  onRequestStatus: (status: "DRAFT" | "OPEN" | "CLOSED") => void;
-  onConfirmStatus: () => void;
+  statusPending: DirectStartPending | null;
+  onRequestStatus: (status: DirectStartPending["status"]) => void;
+  onConfirmStatus: (withScreen?: boolean) => void;
   onCancelStatus: () => void;
   revealPending: boolean;
   onRequestReveal: () => void;
@@ -2458,9 +2494,15 @@ function ModuleCard(props: {
   const reviewedOthers = Math.max(0, (reviewedDraw?.winners.length ?? 0) - 3);
   // Reopened 2026-11-24 (H4): the confirmation names the event and says what the change does
   // for attendees, and its button is a plain "시작하기" instead of "시작한다".
+  // W27 direct start: a supported start names the old output it replaces (or
+  // the plain start when there is nothing to replace on the screen). Prior
+  // programs keep running: a direct start never names an earlier program as
+  // something it stops.
   const statusConfirm = props.statusPending
     ? props.statusPending.status === "OPEN"
-      ? { summary: `‘${module.title}’ 이벤트를 시작할까요? 시작하면 참가자 화면에 공개됩니다.`, label: "시작하기" }
+      ? props.statusPending.screen
+        ? { summary: `‘${module.title}’ ${module.type === "poll" ? "투표를" : "퀴즈를"} 시작할까요? 현재 송출: ${props.statusPending.previousLabel}. ${props.statusPending.expectedDisplay.hidden ? "화면 가림은 유지됩니다." : "화면 없이 시작하면 현재 송출은 그대로입니다."}`, label: "대형 화면에 띄우고 시작" }
+        : { summary: `‘${module.title}’ 이벤트를 시작할까요? 시작하면 참가자 화면에 공개됩니다. 대형 화면은 지금 나가는 화면 그대로 둡니다.`, label: "시작하기" }
       : props.statusPending.status === "CLOSED"
         ? { summary: `‘${module.title}’ 이벤트를 종료할까요? 종료하면 참가자는 더 이상 참여할 수 없습니다.`, label: "종료하기" }
         : { summary: `‘${module.title}’ 이벤트를 준비 중으로 되돌릴까요?`, label: "준비 중으로 되돌리기" }
@@ -2671,7 +2713,7 @@ function ModuleCard(props: {
         <div className={styles.rowActions}>
           {props.screenAction ? <ScreenAction action={props.screenAction} /> : null}
           {rowAction ? (
-            <ProductButton type="button" variant="ghost" className={closing ? `${styles.rowAction} ${styles.rowActionQuiet}` : styles.rowAction} disabled={actionsDisabled} onClick={() => props.onRequestStatus(rowAction.to)}>{rowAction.label}</ProductButton>
+            <ProductButton type="button" variant="ghost" className={closing ? `${styles.rowAction} ${styles.rowActionQuiet}` : styles.rowAction} disabled={actionsDisabled || !!props.statusPending} onClick={() => props.onRequestStatus(rowAction.to)}>{rowAction.label}</ProductButton>
           ) : null}
         </div>
       ) : null}
@@ -2681,7 +2723,8 @@ function ModuleCard(props: {
           confirmLabel={statusConfirm.label}
           tone={props.statusPending.status === "CLOSED" ? "danger" : "default"}
           busy={props.busy !== null}
-          onConfirm={props.onConfirmStatus}
+          detail={props.statusPending.screen ? <ProductButton type="button" variant="ghost" disabled={actionsDisabled} onClick={() => props.onConfirmStatus(false)}>대형 화면 없이 시작</ProductButton> : undefined}
+          onConfirm={() => props.onConfirmStatus(props.statusPending?.screen === true)}
           onCancel={props.onCancelStatus}
         />
       ) : null}

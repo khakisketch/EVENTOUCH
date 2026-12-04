@@ -2638,7 +2638,7 @@ async function main() {
               const href = await link.getAttribute('href');
               const target = await link.getAttribute('target');
               const ownPage = href === `/event/${encodeURIComponent(fixture.slug)}` && target === '_blank';
-              const ownScreen = href === `/screen/${encodeURIComponent(fixture.slug)}` && target === 'eventouch-screen';
+              const ownScreen = href === `/screen/${encodeURIComponent(fixture.slug)}` && target === `eventouch-screen-${encodeURIComponent(fixture.slug)}`;
               if (!ownPage && !ownScreen) throw new Error(`manager menu public link is not this event's new-tab page: ${href} (${target})`);
             }
             for (const link of await links.all()) {

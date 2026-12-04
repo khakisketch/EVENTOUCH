@@ -425,6 +425,8 @@ Reopened 2026-12-01 (owner: 별도 현장 모드 보류, 대형 화면 송출은
 
 Reopened 2026-12-02 (owner: V3.3 반영; checklist `docs/design-decisions.md` V1~V39, plan `.omc/plans/v33-gap-20261202.md`; tokens, colours and fonts unchanged; H0~H11 staff freeze always wins): 참여 프로그램 has two underline tabs, 「전체 프로그램 | 응답·검토」, and the primary 「프로그램 만들기」. The 「검토할 것」 band and the `ReviewDrawer` contents (questions, photos, posts, quiz grading) move into the 「응답·검토」 tab; the overview task handoff and the screen's notice arrive on that tab. The venue-screen controls (`ScreenControls`) are unchanged. The tab shape follows the one tab rule in 콘솔 사이드 레일 확정 구성.
 
+W27 (2026-12-04): 대형 화면은 별도 프로그램이 아니라 행사가 공유하는 관객 출력이다. 기존 콘솔 공통 제어에서 관객 창·미리보기·수동 전환·가림과 복원을 제공하고, 퀴즈와 투표는 행의 시작 동작으로 송출 여부까지 결정한다. 다른 프로그램으로 전환해도 앞 프로그램을 종료하지 않는다. 확인과 복구는 실제 명령 결과를 기준으로 한다.
+
 ## 공지·안내 확정 구성
 
 The owner approved this composition on 2026-11-14 (`apps/web/app/console/events/[id]/content/`, option C: an always-on attendee phone). Change it only on a new owner decision; a redesign pass on another screen is not one. `tests/web-content-composition.test.cjs` guards it. This is where notices, the schedule and the venue guide that attendees read are written; draft, publish review and unpublish rules are unchanged.
@@ -870,6 +872,8 @@ Reopened 2026-11-24 (owner: 참여형 장면에 QR 카드; `tests/web-venue-scre
 Reopened 2026-11-29 (owner: 운영 흐름 2-2; `tests/web-venue-screen-composition.test.cjs` asserts it): an open quiz goes on air as its problem scene — the title, the join QR card, 「퀴즈 진행 중」 and 「폰으로 참여하세요 · N명 응답」. The count is the public aggregate (who-free, like the poll totals); the answer never renders here because the public projection withholds it until revealed. The output picker offers it as 「퀴즈 문제 · 제목 (참여 중)」 beside the revealed 「퀴즈 정답 · 제목」; a closed, unrevealed quiz is neither scene and the server refuses it. The 유휴 first choice stays 「자동 순환 (공지 · 프로그램)」.
 
 Reopened 2026-12-01 (owner: 같은 질문 무대와 더 큰 QR): 진행 중인 퀴즈를 바로 공개할 때 관객 화면은 같은 질문·QR을 유지하고 상태 및 응답 안내 자리만 정답으로 바꾼다. 퀴즈의 QR은 화면 높이의 약 32%를 쓰며, 공개 뒤에도 같은 주소의 행사 페이지를 열 수 있다. 응답만 마감해 아직 정답이 없으면 저장 출력은 바꾸지 않고 기존 자동 순환을 보여 준다. 다른 참여 장면의 QR 크기·배치는 바꾸지 않는다.
+
+W27: 이미 송출 중인 퀴즈는 응답 마감 후에도 제목과 공개 응답 수를 유지하고 정답은 명시적으로 공개한 뒤에만 보여 준다. 가림 중에는 무대 콘텐츠를 렌더링하지 않고 최신 행사 상태 조회를 계속한다. 복원은 이전 화면 캡처를 재생하지 않고 현재 공개 상태를 그린다.
 
 ## 스태프 목록과 로그인 확정 구성
 

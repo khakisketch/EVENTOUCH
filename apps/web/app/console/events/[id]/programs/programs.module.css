@@ -347,6 +347,31 @@
 .screenDot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
 .screenDot[data-state="live"] { background: var(--success); }
 
+/* ---- 대형 화면 송출 설정 doorway (W27): one ghost line to the global screen-control drawer ---- */
+.screenManage { display: grid; gap: var(--s4); min-width: 0; max-width: 1120px; }
+.screenManageTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-heading);
+}
+.screenManageTitle:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.screenManageLead { margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
+.screenManageLead b { color: var(--ink); font-weight: var(--fw-strong); }
+.screenManageNote { margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
+.screenManageNote b { color: var(--ink); font-weight: var(--fw-strong); }
+.screenManageGrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-items: start; }
+.screenNow, .screenNext { display: grid; gap: var(--s3); min-width: 0; align-content: start; }
+.screenSectionTitle { margin: 0; font-size: var(--text-md); font-weight: var(--fw-strong); }
+.screenPreview { display: block; width: 1280px; height: 720px; border: 0; background: var(--stage); pointer-events: none; }
+.screenPickLabel { font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.screenPick { width: 100%; min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--text-sm); }
+.screenActions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.screenManageDoorway { margin: var(--s1) 0 0; }
+@media (max-width: 1100px) {
+  .screenManageGrid { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* 4-segment life cycle: 준비 · 진행 · 결과 · 경품 */
 .lifeMeter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s1); margin: 0; padding: 0; list-style: none; }
 .lifeMeter li { display: grid; gap: var(--s1); min-width: 0; }
@@ -1009,3 +1034,8 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
   color: var(--muted);
   font-size: var(--text-sm);
 }
+
+/* W46: what the venue screen shows, and its two actions, read as one strip. */
+.screenBar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-card); }
+.screenBar > * { margin: 0; }
+.screenBar > :first-child { flex: 1 1 320px; }

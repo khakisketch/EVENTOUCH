@@ -88,6 +88,7 @@ function boardQuestions(data: { display: { moduleId: string | null }; questions:
 }
 type BoardPhoto = { id: string; caption: string; fileId: string; data: string };
 type DisplaySelection = {
+  hidden: boolean;
   type: string;
   moduleId: string | null;
   noticeId: string | null;
@@ -260,6 +261,7 @@ function toBoard(
     ? (workspace.display as Record<string, unknown>)
     : {};
   const display: DisplaySelection = {
+    hidden: selection.hidden === true,
     type: text(selection.type) || "idle",
     moduleId: typeof selection.moduleId === "string" ? selection.moduleId : null,
     noticeId: typeof selection.noticeId === "string" ? selection.noticeId : null,
@@ -575,7 +577,7 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
         }
         const nextDrawId = displayedDraw(board)?.id ?? null;
         if (displayedDrawIdRef.current !== undefined && displayedDrawIdRef.current !== nextDrawId) {
-          setRevealId(nextDrawId);
+          setRevealId(board.display.hidden ? null : nextDrawId);
         }
         displayedDrawIdRef.current = nextDrawId;
         const receivedAt = performance.now();
@@ -662,6 +664,7 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
   }
 
   const { data, frame, stale } = state;
+  if (data.display.hidden) return <div className={stageStyles.maskedStage} role="img" aria-label="관객 화면 가림" />;
   const staleLine = stale ? staleSince(lastGoodRef.current, nowMs) : "";
   const dateLabel = publicEventDate(data.date)?.label ?? data.date;
   const module = data.display.moduleId
@@ -680,7 +683,7 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
     join?: boolean;
     joinPurpose?: "page";
     lead?: React.ReactNode;
-    quiz?: { scale: string; state: "open" | "revealed" };
+    quiz?: { scale: string; state: "open" | "closed" | "revealed" };
   } | null = null;
   if (data.display.type === "notice") {
     const notice = data.notices.find((item) => item.id === data.display.noticeId)
@@ -728,25 +731,26 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
         </div>
       ),
     };
-  } else if (data.display.type === "quiz" && module && module.type === "quiz" && (module.revealed || module.status === "OPEN")) {
+  } else if (data.display.type === "quiz" && module && module.type === "quiz" && (module.revealed || module.status === "OPEN" || module.status === "CLOSED")) {
     // The answer renders only behind module.revealed (the public projection withholds it
     // until then). Once revealed the quiz no longer takes responses, so the card says it
     // opens the event page instead of inviting an answer.
     const revealed = module.revealed;
+    const closed = !revealed && module.status === "CLOSED";
     const length = Array.from(module.title).length;
     const answerLength = revealed ? Array.from(module.answer).length : 0;
     selected = {
       key: `quiz-${module.id}`,
       title: module.title,
-      join: true,
+      join: !closed,
       joinPurpose: revealed ? "page" : undefined,
-      quiz: { scale: length <= 22 ? "m" : length <= 56 ? "l" : length <= 110 ? "xl" : "xxl", state: revealed ? "revealed" : "open" },
-      lead: <span className="display-live">{revealed ? "정답 공개" : "답변 받는 중"}</span>,
+      quiz: { scale: length <= 22 ? "m" : length <= 56 ? "l" : length <= 110 ? "xl" : "xxl", state: revealed ? "revealed" : closed ? "closed" : "open" },
+      lead: <span className="display-live">{revealed ? "정답 공개" : closed ? "응답 마감" : "답변 받는 중"}</span>,
       body: (
         <div className={stageStyles.quizSlot}>
           <p className={stageStyles.quizSlotLabel} data-quiz-slot="label">{revealed ? "정답" : `${module.responseCount}명 응답`}</p>
           <p className={stageStyles.quizSlotValue} data-quiz-slot="value" data-answer={answerLength > 48 ? "l" : answerLength > 16 ? "m" : "s"}>
-            {revealed ? module.answer : "휴대폰으로 답변하세요"}
+            {revealed ? module.answer : closed ? "정답 공개 전입니다" : "휴대폰으로 답변하세요"}
           </p>
         </div>
       ),

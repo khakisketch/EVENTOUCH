@@ -1254,3 +1254,17 @@
   .mobileBack:hover { background: var(--surface-muted); }
   .mobileBack:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 }
+
+/* W42: the drawer keeps its title and its action row in place; only the body scrolls. */
+:global(.dialog).drawerPanel[data-framed] { display: flex; flex-direction: column; gap: var(--s3); padding-block: 0; }
+.drawerPanel[data-framed] > * { flex: none; }
+:global(.dialog).drawerPanel[data-framed] > h2 {
+  position: sticky; top: 0; z-index: 2;
+  margin: 0 calc(-1 * var(--s4)); padding: var(--s4);
+  border-bottom: 1px solid var(--line); background: var(--paper);
+}
+.drawerPanel[data-framed] > :global(.dialog-actions) {
+  position: sticky; bottom: 0; z-index: 2; align-items: center;
+  margin: auto calc(-1 * var(--s4)) 0; padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--line); background: var(--paper);
+}

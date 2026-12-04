@@ -160,13 +160,13 @@ test("quiz screen words keep the stored output apart from the scene the screen r
   const on = (id, type = "quiz") => ({ type, moduleId: id, noticeId: "", drawId: "" });
   const idle = { type: "idle", moduleId: "", noticeId: "", drawId: "" };
   assert.equal(quizScene({ id: "x", status: "OPEN", revealed: false }), "problem");
-  assert.equal(quizScene({ id: "x", status: "CLOSED", revealed: false }), "rotation", "a closed, unrevealed quiz draws no scene");
+  assert.equal(quizScene({ id: "x", status: "CLOSED", revealed: false }), "closed", "a closed quiz holds its public count");
   assert.equal(quizScene({ id: "x", status: "CLOSED", revealed: true }), "answer");
-  assert.equal(quizRotates(on("closed"), options), true, "the pointer names the closed quiz but the screen rotates");
+  assert.equal(quizRotates(on("closed"), options), false, "the closed quiz remains on screen");
   assert.equal(quizRotates(on("open"), options), false);
   assert.equal(quizRotates(on("done"), options), false);
   assert.equal(quizRotates(on("p", "poll"), options), false);
-  assert.equal(currentDisplayLabel(on("closed"), options), "퀴즈 · 퀴즈 closed · 마감됨, 화면은 자동 순환");
+  assert.equal(currentDisplayLabel(on("closed"), options), "퀴즈 · 퀴즈 closed · 응답 마감");
   assert.equal(currentDisplayLabel(on("open"), options), "퀴즈 문제 · 퀴즈 open (참여 중)");
   assert.equal(currentDisplayLabel(on("done"), options), "퀴즈 정답 · 퀴즈 done");
   const open = { id: "open", status: "OPEN", revealed: false };
@@ -426,7 +426,7 @@ test('the live stage names what the screen really shows and keeps focus when a g
   const quiz = (id, published) => ({ id, title: id, type: "quiz", published, revealed: false, status: "CLOSED", draws: [] });
   const options = (published, status = "CLOSED", revealed = false) => ({ notices: [], modules: [{ ...quiz("q", published), status, revealed }], approvedPhotos: 0, approvedQuestions: 0 });
   const pointer = { type: "quiz", moduleId: "q", noticeId: "", drawId: "" };
-  assert.equal(quizRotates(pointer, options(true)), true, "a published closed quiz leaves the screen on its rotation");
+  assert.equal(quizRotates(pointer, options(true)), false, "a published closed quiz retains its last public scene");
   // 변경 전 코드가 이미 true를 주던 경우(닫힘)만 재면 새 분기를 검증하지 못한다.
   assert.equal(quizRotates(pointer, options(false, "OPEN")), true, "an unpublished quiz never reaches the screen, even while it takes responses");
   assert.equal(quizRotates(pointer, options(false, "CLOSED", true)), true, "an unpublished quiz draws no answer either");

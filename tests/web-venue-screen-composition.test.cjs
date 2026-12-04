@@ -71,11 +71,11 @@ test('selection rules, the draw scene and the stale notice are unchanged', () =>
 // 2026-12-01 (live focus V2): an on-air quiz is one stage. While it takes answers and once
 // it is revealed it keeps the key `quiz-${id}`, so the question and the QR card stay in
 // place; only the status words and the slot below the rule change. The answer never
-// renders before the reveal, and a closed unrevealed quiz falls back to the rotation.
+// renders before the reveal, and a closed unrevealed quiz holds the public response count.
 test('an on-air quiz keeps one stage; the answer stays reveal-gated', () => {
   const start = board.indexOf('data.display.type === "quiz"');
   const scene = board.slice(start, board.indexOf('data.display.type === "draw" && module', start));
-  assert.match(scene, /\(module\.revealed \|\| module\.status === "OPEN"\)/u, 'only revealed or open quizzes take the stage');
+  assert.match(scene, /\(module\.revealed \|\| module\.status === "OPEN" \|\| module\.status === "CLOSED"\)/u, 'an on-air quiz remains after closing');
   assert.match(scene, /key: `quiz-\$\{module\.id\}`/u);
   assert.doesNotMatch(board, /quiz-problem/u, 'no separate problem scene key');
   assert.equal((scene.match(/key:/gu) ?? []).length, 1, 'one key for the whole quiz');
@@ -88,12 +88,12 @@ test('an on-air quiz keeps one stage; the answer stays reveal-gated', () => {
   // `revealed ? module.answer : ...` ternary, and every other read (the length for the size
   // tier) is guarded on the same line. Outside toBoard's mapping nothing else reads it.
   assert.match(scene, /const revealed = module\.revealed;/u);
-  assert.match(scene, /\{revealed \? module\.answer : "휴대폰으로 답변하세요"\}/u);
+  assert.match(scene, /\{revealed \? module\.answer : closed \? "정답 공개 전입니다" : "휴대폰으로 답변하세요"\}/u);
   assert.match(scene, /const answerLength = revealed \? Array\.from\(module\.answer\)\.length : 0;/u);
   const reads = board.split('\n').filter((line) => /module\.answer/u.test(line) && !/text\(module\.answer\)/u.test(line));
   assert.equal(reads.length, 2, 'only the length tier and the render read the answer');
   for (const line of reads) assert.match(line, /revealed \?/u, 'every answer read is behind revealed');
-  assert.doesNotMatch(scene, /module\.status === "CLOSED"/u, 'a closed, unrevealed quiz is not a scene: the rotation takes over');
+  assert.match(scene, /join: !closed/u, 'a closed quiz does not invite responses');
 });
 
 test('the quiz stage is a stable grid whose question and answer are capped to fit above the footer', () => {

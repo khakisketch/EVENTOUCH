@@ -22,14 +22,15 @@ function branch(type) {
 }
 
 test('only the poll, quiz and Q&A scenes ask for the card', () => {
-  for (const type of ['quiz', 'qa']) assert.match(branch(type), /join: true/u, `${type} joins`);
+  assert.match(branch('qa'), /join: true/u);
+  assert.match(board, /join: !closed,\s*joinPurpose: revealed/u, 'a closed, unrevealed quiz no longer invites responses');
   // 2026-11-30: a poll joins while it takes votes; once closed its board is the final tally.
   assert.match(branch('poll'), /join: !pollClosed/u, 'poll joins while open');
   for (const type of ['notice', 'photo']) assert.doesNotMatch(branch(type), /join: true/u, `${type} does not`);
   assert.doesNotMatch(branch('draw'), /join: true/u, 'the draw keeps its violet and gold stage without a card');
-  // The quiz is one stage (answering, then revealed) and always carries the card;
+  // The quiz is one stage (answering, then revealed) and carries the card while taking answers;
   // once revealed the card only opens the event page.
-  assert.equal((board.match(/join: true/gu) ?? []).length, 2);
+  assert.equal((board.match(/join: true/gu) ?? []).length, 1);
   assert.match(board, /key: `quiz-\$\{module\.id\}`/u);
   assert.match(board, /selected\.join && !drawSelected \? <JoinCard slug=\{slug\} publicBase=\{publicBase\} purpose=\{selected\.joinPurpose\} \/> : null/u);
   assert.match(board, /data-join=\{selected\.join && !drawSelected \? "true" : undefined\}/u);

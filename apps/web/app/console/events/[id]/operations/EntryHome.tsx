@@ -56,6 +56,45 @@ async function readSnapshot(eventId: string, signal: AbortSignal): Promise<Snaps
 const wantsSetup = (query: URLSearchParams, hash: string) =>
   query.has("setup") || query.has("assignAccount") || hash.startsWith("#ops-");
 
+type StepOutcome = { ok: true } | { ok: false; message?: string; unconfirmed?: "prepare" | "stage" };
+
+// sendDeskCommand mints its own request id and forgets it on failure, so this
+// screen cannot replay the same id. An uncertain answer (lost response,
+// 408/425/429, 5xx) therefore keeps no receipt here: the recovery re-reads the
+// scoped snapshot and only resends when the intended effect is still absent,
+// and a committed write retried after a permission change still replays
+// server-side (receipt lookup precedes grant verdicts).
+const isUncertainCommand = (result: { status: number }) =>
+  result.status === 0 || result.status === 408 || result.status === 425 || result.status === 429 || result.status >= 500;
+
+const entryDesk = (desks: Snapshot["desks"]) =>
+  desks.find((item) => item.action === "IN" && item.open) ?? desks.find((item) => item.action === "IN") ?? null;
+
+// A 2xx alone does not prove the request: the body must carry the desk or
+// stage this call asked for, or the outcome stays unconfirmed.
+function createdEntryDesk(data: unknown): boolean {
+  if (!data || typeof data !== "object") return false;
+  const desk = (data as { desk?: unknown }).desk;
+  if (!desk || typeof desk !== "object") return false;
+  const row = desk as Record<string, unknown>;
+  return typeof row.id === "string" && row.id.length > 0 && row.action === "IN";
+}
+
+function reopenedEntryDesk(data: unknown, id: string): boolean {
+  if (!data || typeof data !== "object") return false;
+  const desk = (data as { desk?: unknown }).desk;
+  if (!desk || typeof desk !== "object") return false;
+  const row = desk as Record<string, unknown>;
+  return row.id === id && row.open === true;
+}
+
+function stagedLive(data: unknown): boolean {
+  if (!data || typeof data !== "object") return false;
+  const event = (data as { event?: unknown }).event;
+  if (!event || typeof event !== "object") return false;
+  return (event as Record<string, unknown>).stage === "LIVE";
+}
+
 export default function EntryHome({ eventId, publicBase = null }: { eventId: string; publicBase?: string | null }) {
   const query = useSearchParams();
   const [setup, setSetup] = useState<boolean | null>(null);
@@ -63,6 +102,11 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // An ambiguous command outcome (lost response, 408/425/429, 5xx): the
+  // effect may already exist, so this screen locks work until it re-reads
+  // the scoped snapshot and either confirms the effect or resumes from it.
+  const [unconfirmed, setUnconfirmed] = useState<{ step: "prepare" | "stage"; detail: string } | null>(null);
+  const [checkingUnconfirmed, setCheckingUnconfirmed] = useState(false);
   const base = `/console/events/${encodeURIComponent(eventId)}`;
   const setupHref = `${base}/operations?setup=1`;
 
@@ -101,30 +145,115 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
     return () => controller.abort();
   }, [setup, load]);
 
-  const desk = snapshot ? snapshot.desks.find((item) => item.action === "IN" && item.open) ?? snapshot.desks.find((item) => item.action === "IN") ?? null : null;
+  const desk = snapshot ? entryDesk(snapshot.desks) : null;
 
-  async function run(work: () => Promise<{ ok: boolean; message?: string }>) {
-    if (busy) return;
+  const checkUnconfirmed = useCallback(async () => {
+    if (checkingUnconfirmed || unconfirmed === null) return;
+    setCheckingUnconfirmed(true);
+    try {
+      await load();
+    } finally {
+      setCheckingUnconfirmed(false);
+    }
+  }, [checkingUnconfirmed, unconfirmed, load]);
+
+  const dropUnconfirmed = useCallback(async () => {
+    setUnconfirmed(null);
+    setError("이전 처리가 반영됐을 수 있습니다. 최신 내용을 확인한 뒤 다시 진행하세요.");
+    await load();
+  }, [load]);
+
+  // One guarded attempt at a time: a fresh read settles an uncertain step
+  // before anything new is sent. No receipt is kept here: sendDeskCommand
+  // mints its own request id and drops it on failure, so this screen cannot
+  // replay the same id. An uncertain outcome therefore re-reads the scoped
+  // snapshot first and only resends when the intended effect is still absent
+  // (a missing entry desk is created only when the fresh read still has none,
+  // and a stopped desk is reopened only against its reviewed snapshot).
+  async function attempt(kind: "prepare" | "stage", work: (desks: Snapshot["desks"]) => Promise<StepOutcome>): Promise<void> {
+    if (busy || checkingUnconfirmed) return;
+    if (unconfirmed !== null && unconfirmed.step !== kind) {
+      setError("이전 처리의 결과를 먼저 확인하세요.");
+      return;
+    }
     setBusy(true);
     setError("");
-    const outcome = await work();
-    await load();
-    if (!outcome.ok) setError(outcome.message ?? "처리하지 못했습니다.");
-    setBusy(false);
+    try {
+      const fresh = await readSnapshot(eventId, new AbortController().signal);
+      if (typeof fresh === "string") {
+        setError(fresh);
+        return;
+      }
+      setSnapshot(fresh);
+      const outcome = await work(fresh.desks);
+      await load();
+      if (unconfirmed?.step === kind && outcome.ok) setUnconfirmed(null);
+      if (!outcome.ok && !outcome.unconfirmed) setError(outcome.message ?? "처리하지 못했습니다.");
+    } finally {
+      setBusy(false);
+    }
   }
+
   // The desk behind the screen: made once, reopened if it was stopped.
-  async function prepareDesk() {
-    if (!desk) return sendDeskCommand(eventId, "desk.save", "", { name: "입장", action: "IN", mode: "desk", open: true, nametag: true });
-    if (desk.open) return { ok: true as const };
-    return sendDeskCommand(eventId, "desk.set-open", "", {
-      id: desk.id, open: true, expectedOpen: false,
-      expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open },
+  // A missing entry desk is created only when the fresh read still has
+  // none, so a lost create response never makes a second desk.
+  async function prepareDesk(desks: Snapshot["desks"]): Promise<StepOutcome> {
+    const current = entryDesk(desks);
+    if (!current) {
+      if (desks.some((item) => item.action === "IN")) {
+        return { ok: false, message: "입장 데스크 상태를 다시 확인하세요." };
+      }
+      const created = await sendDeskCommand(eventId, "desk.save", "", { name: "입장", action: "IN", mode: "desk", open: true, nametag: true });
+      if (created.ok) {
+        if (!createdEntryDesk(created.data)) {
+          setUnconfirmed({ step: "prepare", detail: "입장 데스크 만들기" });
+          return { ok: false, unconfirmed: "prepare" };
+        }
+        return { ok: true };
+      }
+      if (isUncertainCommand(created)) {
+        setUnconfirmed({ step: "prepare", detail: "입장 데스크 만들기" });
+        return { ok: false, unconfirmed: "prepare" };
+      }
+      return { ok: false, message: created.message };
+    }
+    if (current.open) return { ok: true };
+    const reopened = await sendDeskCommand(eventId, "desk.set-open", "", {
+      id: current.id, open: true, expectedOpen: false,
+      expectedDesk: { name: current.name, action: current.action, mode: current.mode, open: current.open },
     });
+    if (reopened.ok) {
+      if (!reopenedEntryDesk(reopened.data, current.id)) {
+        setUnconfirmed({ step: "prepare", detail: "입장 데스크 다시 받기" });
+        return { ok: false, unconfirmed: "prepare" };
+      }
+      return { ok: true };
+    }
+    if (isUncertainCommand(reopened)) {
+      setUnconfirmed({ step: "prepare", detail: "입장 데스크 다시 받기" });
+      return { ok: false, unconfirmed: "prepare" };
+    }
+    return { ok: false, message: reopened.message };
   }
-  const start = () => run(async () => {
-    const ready = await prepareDesk();
-    if (!ready.ok) return ready;
-    return sendDeskCommand(eventId, "event.stage", "", { stage: "LIVE" });
+
+  // The stage never changes on an uncertain command: an unconfirmed prepare
+  // stays unconfirmed, and the fresh read alone decides when to send stage.
+  const start = () => attempt("stage", async (desks) => {
+    const ready = await prepareDesk(desks);
+    if (!ready.ok) return ready.unconfirmed ? { ok: false, unconfirmed: "stage" as const } : ready;
+    const staged = await sendDeskCommand(eventId, "event.stage", "", { stage: "LIVE" });
+    if (staged.ok) {
+      if (!stagedLive(staged.data)) {
+        setUnconfirmed({ step: "stage", detail: "행사 시작" });
+        return { ok: false, unconfirmed: "stage" as const };
+      }
+      return { ok: true };
+    }
+    if (isUncertainCommand(staged)) {
+      setUnconfirmed({ step: "stage", detail: "행사 시작" });
+      return { ok: false, unconfirmed: "stage" as const };
+    }
+    return { ok: false, message: staged.message };
   });
 
   // The same header as the setup view and 경품 (V3.3 V8): visible title 「현장 관리」, no description, the 44px tabs; one h1.
@@ -166,6 +295,22 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   const ready = snapshot.stage === "READY";
   const title = over ? "끝난 행사입니다" : paused ? "입장을 받지 않고 있습니다" : ready ? "아직 행사 시작 전입니다" : "행사 준비를 먼저 마쳐 주세요";
   const lead = over ? "출입 기록은 결과 보고서에서 확인합니다." : paused ? "다시 받으면 이 화면에서 바로 처리합니다." : ready ? "시작하면 이 화면에서 바로 입장을 받습니다." : "남은 준비를 마치면 이 화면에서 행사를 시작할 수 있습니다.";
+  // An unconfirmed step keeps its own panel; nothing else sends until the
+  // fresh read settles it (no second desk, no stage move while uncertain).
+  const entryRecovery = unconfirmed === null || over ? null : (
+    <div role="status" id="ops-entry-recovery">
+      <p className={styles.error}>
+        {unconfirmed.detail} 처리 결과를 확인하지 못했습니다. 같은 요청을 다시 보내지 않았습니다.
+      </p>
+      <ProductButton type="button" variant="ghost" disabled={busy || checkingUnconfirmed} onClick={() => void checkUnconfirmed()}>
+        {checkingUnconfirmed ? "확인 중…" : "최신 내용 확인"}
+      </ProductButton>
+      <ProductButton type="button" variant="ghost" disabled={busy || checkingUnconfirmed} onClick={() => void dropUnconfirmed()}>
+        확인 그만두기
+      </ProductButton>
+    </div>
+  );
+  const entryLocked = unconfirmed !== null || busy || checkingUnconfirmed;
   return (
     <>
       {head}
@@ -173,16 +318,17 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
         <h2 id="ops-entry-title" className={styles.title}>{title}</h2>
         <p className={styles.lead}>{lead}</p>
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
+        {entryRecovery}
         {confirming ? (
           <ConsoleConfirm summary="행사를 시작할까요? 시작하면 준비 단계로 되돌릴 수 없습니다." confirmLabel="행사 시작" busy={busy}
             onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void start(); }} />
         ) : over ? (
           <ProductLink variant="primary" href={`${base}/reports`}>결과 보고서 보기</ProductLink>
         ) : paused ? (
-          <ProductButton type="button" variant="primary" className={styles.cta} disabled={busy || !snapshot.canPrepare} onClick={() => void run(prepareDesk)}>다시 받기</ProductButton>
+          <ProductButton type="button" variant="primary" className={styles.cta} disabled={entryLocked || !snapshot.canPrepare} onClick={() => void attempt("prepare", prepareDesk)}>다시 받기</ProductButton>
         ) : ready ? (
           snapshot.canStart && (desk?.open || snapshot.canPrepare) ? (
-            <ProductButton type="button" variant="primary" className={styles.cta} disabled={busy} onClick={() => setConfirming(true)}>{busy ? "시작하는 중" : "행사 시작"}</ProductButton>
+            <ProductButton type="button" variant="primary" className={styles.cta} disabled={entryLocked} onClick={() => setConfirming(true)}>{busy ? "시작하는 중" : "행사 시작"}</ProductButton>
           ) : <p className={styles.lead}>행사 설정 권한이 있는 사람이 시작할 수 있습니다.</p>
         ) : (
           <ProductLink variant="primary" href={base}>남은 준비 보기</ProductLink>
@@ -193,7 +339,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
               <DeskPoster eventName={snapshot.name} slug={snapshot.slug} deskId={desk.id} deskName={desk.name || "입장"} nametag={desk.nametag} publicBase={publicBase}
                 trigger={(open) => <ProductButton type="button" variant="ghost" onClick={open}>안내판 인쇄</ProductButton>} />
             ) : snapshot.canPrepare ? (
-              <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => void run(prepareDesk)}>안내판 준비</ProductButton>
+              <ProductButton type="button" variant="ghost" disabled={entryLocked} onClick={() => void attempt("prepare", prepareDesk)}>안내판 준비</ProductButton>
             ) : null}
             <ProductLink variant="ghost" href={setupHref}>여러 곳 · 부스 설정</ProductLink>
           </div>

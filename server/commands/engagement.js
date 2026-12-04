@@ -80,6 +80,52 @@ function guardContentVersion(ctx, module, input) {
   }
 }
 
+function normalizeDisplaySnapshot(value) {
+  // The console freezes the output it reviewed (type/moduleId/noticeId/drawId
+  // as strings, '' when absent, hidden as a boolean) and sends it back as
+  // expectedDisplay. Null and '' compare equal so legacy rows without the
+  // newer keys still match a snapshot taken from them.
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const text = (field) => (typeof source[field] === 'string' ? source[field] : '');
+  return {
+    type: typeof source.type === 'string' ? source.type : '',
+    moduleId: text('moduleId'),
+    noticeId: text('noticeId'),
+    drawId: text('drawId'),
+    at: text('at'),
+    hidden: source.hidden === true,
+  };
+}
+
+function sameDisplaySnapshot(a, b) {
+  return a.type === b.type && a.moduleId === b.moduleId && a.noticeId === b.noticeId &&
+    a.drawId === b.drawId && a.at === b.at && a.hidden === b.hidden;
+}
+
+// Compare-and-set for the venue screen, under the caller's locked
+// transaction: a concurrent change (or a forged body) answers 409 before
+// anything is mutated, so a stale start never applies half a change.
+// Absent guard (legacy clients) keeps legacy behavior.
+function guardExpectedDisplay(ctx, input) {
+  if (input.expectedDisplay === undefined || input.expectedDisplay === null) return;
+  if (!input.expectedDisplay || typeof input.expectedDisplay !== 'object' || Array.isArray(input.expectedDisplay)) {
+    throw ctx.fail(400, '확인한 대형 화면 정보를 다시 불러오세요', 'expectedDisplay');
+  }
+  const expected = normalizeDisplaySnapshot(input.expectedDisplay);
+  const current = normalizeDisplaySnapshot(ctx.workspace.display);
+  if (!sameDisplaySnapshot(expected, current)) {
+    throw ctx.fail(409, '대형 화면이 그사이 바뀌었습니다. 최신 상태를 확인한 뒤 다시 시도하세요', 'expectedDisplay', 'DISPLAY_CHANGED');
+  }
+}
+
+function rejectForgedDisplayCombo(ctx, input) {
+  // expectedDisplay only rides along with an explicit showOnScreen start;
+  // alone it is a forged combo, not a guard.
+  if (input.showOnScreen !== true && input.expectedDisplay !== undefined && input.expectedDisplay !== null) {
+    throw ctx.fail(400, '확인한 대형 화면 정보는 화면에 띄울 때만 함께 보낼 수 있습니다', 'expectedDisplay');
+  }
+}
+
 function sameDefinition(old, next) {
   const values = (source) => {
     const type = String(source.type || '');
@@ -148,6 +194,15 @@ function updateModuleStatus(ctx, input) {
   const module = findModule(ctx, input.id);
   const status = ctx.clean(input.status, 16).toUpperCase();
   if (!['DRAFT', 'OPEN', 'CLOSED'].includes(status)) throw ctx.fail(400, '프로그램 상태를 선택하세요', 'status');
+  // An output guard only rides with an opt-in stage start; alone it is forged.
+  // A flag outside a valid poll/quiz OPEN start is rejected too: it must
+  // never degrade silently into a plain status change.
+  rejectForgedDisplayCombo(ctx, input);
+  const stageStart = input.showOnScreen === true && status === 'OPEN' && (module.type === 'poll' || module.type === 'quiz');
+  if (input.showOnScreen === true && !stageStart) {
+    throw ctx.fail(400, '화면에 띄우기는 여는 투표·퀴즈에서만 함께 보낼 수 있습니다', 'showOnScreen');
+  }
+  if (stageStart) guardExpectedDisplay(ctx, input);
   featureEnabled(ctx, module.type);
   // A revealed quiz's answer is already public (phones and the venue screen
   // read `revealed`). Reopening or unpublishing it would accept answers while
@@ -157,7 +212,17 @@ function updateModuleStatus(ctx, input) {
   }
   module.status = status;
   module.published = status !== 'DRAFT';
-  return { body: { module } };
+  // Atomic start+display: the same confirmation opens the program and puts
+  // it on the venue screen in one transaction and receipt, validated by the
+  // display.set path verbatim. Without the flag the output is untouched.
+  let display = null;
+  if (stageStart) {
+    const expectedDisplay = input.expectedDisplay !== undefined && input.expectedDisplay !== null
+      ? input.expectedDisplay : undefined;
+    display = setDisplay({ ...ctx, command: 'display.set' },
+      { type: module.type, moduleId: module.id, ...(expectedDisplay ? { expectedDisplay } : {}) }).body.display;
+  }
+  return { body: { module, ...(display ? { display } : {}) } };
 }
 
 function revealQuiz(ctx, input) {
@@ -166,6 +231,7 @@ function revealQuiz(ctx, input) {
     throw ctx.fail(404, '공개된 퀴즈를 선택하세요');
   }
   featureEnabled(ctx, 'quiz');
+  rejectForgedDisplayCombo(ctx, input);
   module.status = 'CLOSED';
   module.revealed = true;
   // Opt-in stage touch (showOnScreen === true only): the confirmation that
@@ -173,9 +239,15 @@ function revealQuiz(ctx, input) {
   // transaction and receipt. display.set validation runs verbatim, so a
   // missing screen setup rolls the reveal back instead of leaving the quiz
   // half-published. The caller only offers this while display.set is allowed.
+  if (input.showOnScreen === true) guardExpectedDisplay(ctx, input);
   let display = null;
   if (input.showOnScreen === true) {
-    display = setDisplay({ ...ctx, command: 'display.set' }, { type: 'quiz', moduleId: module.id }).body.display;
+    // The normal-change path compares the full snapshot, so a masked reveal
+    // flips the scene but leaves the mask on (복원 stays explicit).
+    const expectedDisplay = input.expectedDisplay !== undefined && input.expectedDisplay !== null
+      ? input.expectedDisplay : undefined;
+    display = setDisplay({ ...ctx, command: 'display.set' },
+      { type: 'quiz', moduleId: module.id, ...(expectedDisplay ? { expectedDisplay } : {}) }).body.display;
   }
   return { body: { moduleId: module.id, revealed: true, ...(display ? { display } : {}) } };
 }
@@ -492,11 +564,46 @@ function publishDraw(ctx, input) {
 
 function setDisplay(ctx, input) {
   featureEnabled(ctx, 'screen');
+  // A mask-only change hides or restores the same target untouched. It
+  // carries no target keys by shape, so it branches before the type check:
+  // the target is preserved from the stored output, never from the request.
+  // The frozen snapshot is mandatory here and compared whole (target plus
+  // hidden and at), so a stale hide/restore answers 409 instead of racing
+  // a concurrent output change.
+  if (input.hidden !== undefined && Object.keys(input).every((key) => ['hidden', 'expectedDisplay', 'at'].includes(key))) {
+    if (input.expectedDisplay === undefined || input.expectedDisplay === null) {
+      throw ctx.fail(400, '확인한 대형 화면 정보를 다시 불러오세요', 'expectedDisplay');
+    }
+    if (typeof input.hidden !== 'boolean') throw ctx.fail(400, '가리기 설정을 확인하세요', 'hidden');
+    guardExpectedDisplay(ctx, input);
+    const previous = ctx.workspace.display !== null && typeof ctx.workspace.display === 'object' &&
+      !Array.isArray(ctx.workspace.display) ? ctx.workspace.display : {};
+    const text = (value) => (typeof value === 'string' ? value : '');
+    const display = { type: typeof previous.type === 'string' ? previous.type : 'idle', moduleId: null, noticeId: null, at: ctx.now };
+    if (display.type === 'notice') display.noticeId = text(previous.noticeId) || null;
+    if (['poll', 'draw', 'quiz', 'qa'].includes(display.type)) display.moduleId = text(previous.moduleId) || null;
+    if (display.type === 'draw') display.drawId = text(previous.drawId) || null;
+    if (input.hidden === true) display.hidden = true;
+    if (display.type !== 'draw') delete display.drawId;
+    ctx.workspace.display = display;
+    return { body: { display } };
+  }
   const type = ctx.clean(input.type, 20).toLowerCase();
   if (!['idle', 'notice', 'poll', 'draw', 'quiz', 'qa', 'photo'].includes(type)) {
     throw ctx.fail(400, '출력 종류를 선택하세요', 'type');
   }
+  // A mask flag outside the mask-only shape is a forged combo, not a target change.
+  if (input.hidden !== undefined) throw ctx.fail(400, '가리기는 화면 가리기/복원으로만 보낼 수 있습니다', 'hidden');
+  // Linked writes (coupled reveal/draw) forward the frozen output the
+  // operator reviewed; a concurrent change or forged body answers 409.
+  if (input.expectedDisplay !== undefined && input.expectedDisplay !== null) guardExpectedDisplay(ctx, input);
+  const previousHidden = ctx.workspace.display !== null && typeof ctx.workspace.display === 'object' &&
+    !Array.isArray(ctx.workspace.display) ? ctx.workspace.display.hidden === true : false;
   const display = { type, moduleId: null, noticeId: null, at: ctx.now };
+  // Normal changes keep the current mask: switching the target never
+  // unhides the board by itself (복원 is the explicit unmask above).
+  // The key stays absent unless masking, like legacy rows.
+  if (previousHidden) display.hidden = true;
   if (type === 'notice') {
     const notice = list(ctx.workspace.notices).find((item) => item.id === ctx.clean(input.noticeId, 120) && item.published === true);
     if (!notice) throw ctx.fail(404, '게시한 공지를 선택하세요');
@@ -564,4 +671,4 @@ async function apply(ctx) {
   }
 }
 
-module.exports = { COMMANDS, apply };
+module.exports = { COMMANDS, apply, normalizeDisplaySnapshot, sameDisplaySnapshot, guardExpectedDisplay, rejectForgedDisplayCombo };

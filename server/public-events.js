@@ -309,18 +309,21 @@ function publicDisplay(value, modules) {
   const type = ['notice', 'poll', 'draw', 'quiz', 'qa', 'photo'].includes(source.type)
     ? source.type
     : 'idle';
-  if (type === 'idle') return { type: 'idle', moduleId: null };
+  const mask = source.hidden === true ? { hidden: true } : {};
+  if (type === 'idle') return { type: 'idle', moduleId: null, ...mask };
   const moduleId = typeof source.moduleId === 'string' ? source.moduleId.slice(0, 120) : null;
   const drawId = type === 'draw' ? text(source.drawId, 120) : '';
   if (drawId && !modules.some((module) => module.id === moduleId && module.type === 'draw' &&
       module.drawHistory.some((result) => result.id === drawId))) {
-    return { type: 'idle', moduleId: null };
+    return { type: 'idle', moduleId: null, ...mask };
   }
   return {
     type,
     moduleId,
     noticeId: typeof source.noticeId === 'string' ? source.noticeId.slice(0, 120) : null,
     ...(drawId ? { drawId } : {}),
+    // The board renders the mask; the mask carries no private fields.
+    ...mask,
   };
 }
 

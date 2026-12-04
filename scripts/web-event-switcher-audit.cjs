@@ -201,7 +201,7 @@ async function main() {
         const attendee = rail(page).getByRole('link', { name: '참가자 페이지 열기 (새 탭)', exact: true });
         const screen = rail(page).getByRole('link', { name: '대형 화면 열기 (새 탭)', exact: true });
         check('rail foot: 참가자 페이지 열기 opens a new tab at the public page', await attendee.count() === 1 && await attendee.getAttribute('target') === '_blank' && (await attendee.getAttribute('href')) === `/event/${full.slug}`);
-        check('rail foot: 대형 화면 열기 reuses the named screen window', await screen.count() === 1 && await screen.getAttribute('target') === 'eventouch-screen' && (await screen.getAttribute('href')) === `/screen/${full.slug}`);
+        check('rail foot: 대형 화면 열기 reuses the named screen window', await screen.count() === 1 && await screen.getAttribute('target') === `eventouch-screen-${encodeURIComponent(full.slug)}` && (await screen.getAttribute('href')) === `/screen/${full.slug}`);
         check('rail: no 고객사 / 팀·권한 link on an event screen', await page.locator('.desktop-side-nav').getByRole('link', { name: /^(고객사|팀·권한)$/ }).count() === 0);
         check('rail: 행사 설정 is the last menu row', (await page.locator('.desktop-side-nav .console-nav-group[aria-label="행사 메뉴"] a').last().textContent()).trim() === '행사 설정');
         const inner = await page.locator('.console-rail-scroll').evaluate((node) => node.scrollHeight - node.clientHeight);

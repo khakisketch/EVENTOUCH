@@ -62,7 +62,7 @@ export function ScreenLine({ screen, canDisplay, disabled, busy, settingsHref, o
       </p>
       {!idle && canDisplay ? <ProductButton type="button" variant="ghost" disabled={disabled} aria-busy={busy || undefined} onClick={onTakeDown}>{busy ? "처리 중…" : "화면에서 내리기"}</ProductButton> : null}
       {screen.slug ? (
-        <ProductLink variant="ghost" href={`/screen/${encodeURIComponent(screen.slug)}`} target="eventouch-screen">
+        <ProductLink variant="ghost" href={`/screen/${encodeURIComponent(screen.slug)}`} target={`eventouch-screen-${encodeURIComponent(screen.slug)}`}>
           대형 화면 열기<ExternalLinkIcon /><span className="sr-only"> (새 탭)</span>
         </ProductLink>
       ) : null}

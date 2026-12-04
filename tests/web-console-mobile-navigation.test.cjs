@@ -115,10 +115,11 @@ test('menu closes on arrival, never on click, so a guard cancel keeps state', ()
     source.indexOf('function renderEventsLink'),
     source.indexOf('function renderClientsLink')
   );
+  // W38: renderRailOpenLinks sits in this range and holds one button (대형 화면 drawer), not a navigation link.
   const clientsRenderer = source.slice(
     source.indexOf('function renderClientsLink'),
     source.indexOf('function renderEventBranch')
-  );
+  ).replace(source.slice(source.indexOf('function renderRailOpenLinks'), source.indexOf('function pageHref')), '');
   assert.doesNotMatch(eventsRenderer, /onClick/u);
   assert.doesNotMatch(clientsRenderer, /onClick/u);
 });

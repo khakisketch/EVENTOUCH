@@ -2087,7 +2087,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     if (!sent.ok && sent.status === 401) setSessionExpired(true);
     return sent;
   }
-  async function runArrival(kind: "handover" | "approve" | "readmit" | "cancel" | "print",
+  async function runArrival(kind: "handover" | "approve" | "readmit" | "cancel",
     arrival: DeskArrival, work: () => Promise<{ ok: boolean; message?: string }>) {
     if (arrivalBusy || writeLocked || switching || !arrivalActionable() || switchedUnconfirmed) return;
     setArrivalBusy(true);
@@ -2098,12 +2098,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     // Only the completed target is released: a card that switched itself meanwhile still needs confirming.
     if (outcome.ok) arrivalCard.release(arrival.id);
     setArrivalBusy(false);
-  }
-  async function reviewPrint(arrivalId: string, ok: boolean) {
-    void runArrival("print", { id: arrivalId } as DeskArrival, async () => {
-      const sent = await sendDesk("arrival.print-result", arrivalAssignment, { deskId, arrivalId, station: stationRef.current, ok });
-      return sent.ok ? sent : sent;
-    });
   }
   async function handOver(arrival: DeskArrival, reentryReason?: string) {
     // Bind to the desk the last fresh read named: a switch or refresh meanwhile must not
@@ -3189,14 +3183,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           {activeTask === "desk" ? (
             <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} disabled={scanControlsLocked || submitting || !selectedDesk} aria-keyshortcuts={deskKeys ? "F2" : undefined} onClick={() => chooseEntryMode("roster")}>이름으로 찾기{deskKeys ? <kbd className={prizeStyles.key}>F2</kbd> : null}</ProductButton>
           ) : null}
-          {activeTask === "desk" && selectedDesk ? (
-            <DeskPoster eventName={activeScope.eventName} slug={embedded.slug} deskId={selectedDesk.id} deskName={selectedDesk.name || "입장"}
-              nametag={selectedDesk.nametag !== false} publicBase={embedded.publicBase}
-              trigger={(open) => <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={open}>안내판 인쇄</ProductButton>} />
-          ) : null}
-          {activeTask === "desk" ? (
-            <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} disabled={!selectedDesk} onClick={() => setPhoneLinkOpen(true)}>휴대폰 연결</ProductButton>
-          ) : null}
+          <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={() => setSheet("recent")}>최근 처리 · 정정</ProductButton>
           <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={() => setSheet("more")}>더 보기</ProductButton>
           {activeTask === "desk" && !isExitDesk && selectedDesk && selectedDesk.nametag !== false ? (
             <label className={prizeStyles.barToggle}>
@@ -3212,14 +3199,12 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       {arrivalsOn ? (
         <ArrivalPrinter eventId={targetEventId} assignmentId={arrivalAssignment} deskId={deskId}
           action={arrivalDesk?.action ?? ""} open={arrivalDesk?.open !== false}
-          enabled={autoPrint && !printPending && !nametagOpen && arrivalActionable() && !switchedUnconfirmed}
-          station={stationRef.current} arrival={autoPrint ? (waiting?.id ?? "") : ""} fresh={arrivalActionable() && !refreshing}
-          view={arrivalsOn ? arrivals.view : null} reviewServer={(kind, arrivalId, ok) => {
-            if (kind === "print") void reviewPrint(arrivalId, ok);
-          }} forced={forcedPrint} onForcedHandled={clearForcedPrint}
+          enabled={!printPending && !nametagOpen && arrivalActionable() && !switchedUnconfirmed}
+          station={stationRef.current} arrival={autoPrint ? (waiting?.id ?? "") : ""} fresh={arrivalActionable() && !refreshing && !writeLocked && !switching && !arrivalBusy}
+          view={arrivalsOn ? arrivals.view : null} forced={forcedPrint} onForcedHandled={clearForcedPrint}
           onDone={(participantId) => { printedParticipantsRef.current.add(participantId); }} />
       ) : null}
-      {phoneLinkOpen && selectedDesk ? (
+      {!embedded && phoneLinkOpen && selectedDesk ? (
         <ConsoleDialog title="휴대폰 연결" onClose={() => setPhoneLinkOpen(false)}>
           <div className={prizeStyles.phoneLink}>
             <QRCode value={`${window.location.origin}/staff/events/${encodeURIComponent(targetEventId)}?desk=${encodeURIComponent(selectedDesk.id)}&as=${selectedDesk.action === "OUT" ? "OUT" : "IN"}${selectedDesk.action === "IN" && selectedDesk.nametag !== false ? "&line=1" : ""}`} size={220} title="휴대폰 연결 QR" />
@@ -3335,7 +3320,11 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         <ConsoleDialog title="더 보기" presentation="drawer" stickyChrome onClose={() => setSheet(null)}>
           <div className={prizeStyles.moreList}>
             <ProductButton type="button" variant="ghost" disabled={writeLocked || submitting} onClick={() => setSheet("code")}>코드 직접 입력</ProductButton>
-            <ProductButton type="button" variant="ghost" onClick={() => setSheet("recent")}>최근 처리 · 정정</ProductButton>
+          {activeTask === "desk" && selectedDesk ? (
+            <DeskPoster eventName={activeScope.eventName} slug={embedded.slug} deskId={selectedDesk.id} deskName={selectedDesk.name || "입장"}
+              nametag={selectedDesk.nametag !== false} publicBase={embedded.publicBase}
+              trigger={(open) => <ProductButton type="button" variant="ghost" className={prizeStyles.barButton} onClick={open}>안내판 인쇄</ProductButton>} />
+          ) : null}
             {rewardEnabled && isExitDesk && assignment ? (
               <ProductButton type="button" variant="ghost" disabled={scanUnknown || receiptLock} onClick={() => setSheet("rewards")}>경품 조회</ProductButton>
             ) : null}

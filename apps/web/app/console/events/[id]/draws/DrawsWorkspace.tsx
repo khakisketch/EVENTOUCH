@@ -6,6 +6,7 @@ import ValidatedForm from "../../../../ui/ValidatedForm";
 
 import { useEffect, useRef, useState } from "react";
 import ProductLink from "../../../../ui/ProductLink";
+import { parseProgramScreen, reviewedDisplaySnapshot, screenNowLabel, type ProgramScreen } from "../programs/program-display";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
 import ConsolePage from "../../../console-ui/ConsolePage";
@@ -84,6 +85,8 @@ type RewardRecord = {
   winnerIndex: number | null;
 };
 
+type ReviewedDisplay = ReturnType<typeof reviewedDisplaySnapshot>;
+
 type WorkspaceState =
   | { kind: "loading" }
   | { kind: "failed"; message: string; reason?: ConsoleStateReason }
@@ -91,6 +94,7 @@ type WorkspaceState =
       kind: "ready";
       closeSnapshot: CloseSnapshot;
       eventName: string;
+      screen: ProgramScreen;
       eventMeta?: string;
       archived: boolean;
       features: string[];
@@ -276,7 +280,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   const [pendingConfirm, setPendingConfirm] = useState<
     | { kind: "programStatus"; program: DrawProgram; status: "DRAFT" | "OPEN" | "CLOSED"; summary: string }
     | { kind: "publishEmptyProgram"; program: DrawProgram; summary: string }
-    | { kind: "run"; program: DrawProgram; count: number; toStage: boolean; summary: string }
+    | { kind: "run"; program: DrawProgram; count: number; toStage: boolean; expectedDisplay?: ReviewedDisplay; summary: string }
     | { kind: "cancelWinner"; program: DrawProgram; winnerIndex: number; summary: string }
     | { kind: "lucky"; summary: string }
     | { kind: "roulette"; summary: string }
@@ -324,7 +328,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   const [tallyLoading, setTallyLoading] = useState(false);
   // A lost response must replay the same receipt, not start another draw.
   const pendingCommands = useRef(new Map<string, { id: string; uncertain: boolean }>());
-  const [pendingDraw, setPendingDraw] = useState<{ program: DrawProgram; count: number; toStage: boolean; commandId: string; attempt: string } | null>(null);
+  const [pendingDraw, setPendingDraw] = useState<{ program: DrawProgram; count: number; toStage: boolean; expectedDisplay?: ReviewedDisplay; commandId: string; attempt: string } | null>(null);
   const [conflictedProgram, setConflictedProgram] = useState<Pick<DrawProgram, "id" | "name"> | null>(null);
   const conflictPanelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -686,6 +690,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
         kind: "ready",
         closeSnapshot: readCloseSnapshot(event, workspace),
         eventName: text(event.name, eventId),
+        screen: parseProgramScreen(event, workspace),
         eventMeta: formatConsoleEventMeta({
           clientName: text(clientName),
           date: text(event.date),
@@ -1014,7 +1019,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   }
 
   async function runProgram(program: DrawProgram, toStage = false) {
-    if (writeLocked) return;
+    if (writeLocked || state.kind !== "ready") return;
     const remaining = program.quota - activeWinners(program).length;
     if (remaining <= 0) {
       setFailure("이미 추첨이 완료된 프로그램입니다.");
@@ -1036,7 +1041,8 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
       program,
       count,
       toStage,
-      summary: `“${program.name}”에서 ${count}명을 ${actionCopy}할까요? 현재 ${activeWinners(program).length}명 당첨 · ${remaining}명 남음. ${overlapCopy}`,
+      expectedDisplay: toStage ? reviewedDisplaySnapshot(state.screen) : undefined,
+      summary: `${toStage ? `현재 출력: ${screenNowLabel(state.screen)}. ` : ""}“${program.name}”에서 ${count}명을 ${actionCopy}할까요? 현재 ${activeWinners(program).length}명 당첨 · ${remaining}명 남음. ${overlapCopy}`,
     });
   }
 
@@ -1084,9 +1090,9 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
     }
   }
 
-  async function runProgramConfirmed(program: DrawProgram, count: number, toStage: boolean) {
+  async function runProgramConfirmed(program: DrawProgram, count: number, toStage: boolean, expectedDisplay?: ReviewedDisplay) {
     const remaining = program.quota - activeWinners(program).length;
-    const payload = { id: program.id, count, expectedRevision: program.revision, ...(toStage ? { showOnScreen: true } : {}) };
+    const payload = { id: program.id, count, expectedRevision: program.revision, ...(toStage ? { showOnScreen: true, expectedDisplay } : {}) };
     setBusy(`${toStage ? "stage" : "run"}:${program.id}`);
     setNotice(null);
     setFailure(null);
@@ -1104,10 +1110,16 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
         if (activeDrawEventRef.current === eventId) setConflictedProgram({ id: program.id, name: program.name });
         return;
       }
+      if (error instanceof DrawRequestError && error.code === "DISPLAY_CHANGED") {
+        // The reviewed output is stale (가림·다른 운영자): read it again so the next press compares with what is on air now.
+        await load(true);
+        setFailure("대형 화면이 그사이 바뀌어 추첨하지 않았습니다. 지금 출력을 확인한 뒤 다시 누르세요.");
+        return;
+      }
       if (error instanceof DrawRequestError && error.uncertain) {
         const attempt = JSON.stringify([eventId, "draw.program.run", payload, drawIntent(program, count, toStage)]);
         const commandId = pendingCommands.current.get(attempt)?.id;
-        if (commandId) setPendingDraw({ program, count, toStage, commandId, attempt });
+        if (commandId) setPendingDraw({ program, count, toStage, expectedDisplay, commandId, attempt });
       }
       setFailure(error instanceof DrawRequestError && error.uncertain
         ? "추첨 응답을 확인하지 못했습니다. 아래에서 서버 처리 여부를 확인하세요."
@@ -1748,7 +1760,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
           {operationRecoveryError ? <p role="alert">{operationRecoveryError}</p> : null}
           <div className={styles.drawRecoveryActions}>
             <ProductButton type="button" variant="primary" disabled={checkingDraw || busy !== null || operatorContext.changed} onClick={() => void checkUncertainDraw()}>{checkingDraw ? "확인 중…" : "추첨 처리 확인"}</ProductButton>
-            {pendingDraw ? <ProductButton type="button" variant="secondary" disabled={checkingDraw || busy !== null || operatorContext.changed} onClick={() => void runProgramConfirmed(pendingDraw.program, pendingDraw.count, pendingDraw.toStage)}>원래 추첨 요청 다시 확인</ProductButton> : null}
+            {pendingDraw ? <ProductButton type="button" variant="secondary" disabled={checkingDraw || busy !== null || operatorContext.changed} onClick={() => void runProgramConfirmed(pendingDraw.program, pendingDraw.count, pendingDraw.toStage, pendingDraw.expectedDisplay)}>원래 추첨 요청 다시 확인</ProductButton> : null}
           </div>
           {!pendingDraw ? <p>새로고침 후에는 원래 입력을 보관하지 않습니다. 서버 처리 여부를 확인해 주세요.</p> : null}
         </section>
@@ -1777,7 +1789,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
             setPendingConfirm(null);
             if (pending.kind === "programStatus") void setProgramStatus(pending.program, pending.status);
             else if (pending.kind === "publishEmptyProgram") void setProgramPublished(pending.program, true);
-            else if (pending.kind === "run") void runProgramConfirmed(pending.program, pending.count, pending.toStage);
+            else if (pending.kind === "run") void runProgramConfirmed(pending.program, pending.count, pending.toStage, pending.expectedDisplay);
             else if (pending.kind === "cancelWinner") void cancelWinnerConfirmed(pending.program, pending.winnerIndex);
             else if (pending.kind === "lucky") void preassignLuckyNumbersConfirmed();
             else {

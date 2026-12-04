@@ -211,7 +211,7 @@ export function LiveStagePane(props: {
     if (mode === "off") return "행사장 화면 꺼짐";
     if (mode === "same") {
       const scene = quizScene(module);
-      return scene === "problem" ? "행사장 화면에 문제 표시 중" : scene === "answer" ? "행사장 화면에 정답 표시 중" : "출력은 이 퀴즈로 저장돼 있지만 마감되어 화면은 자동 순환 중";
+      return scene === "problem" ? "행사장 화면에 문제 표시 중" : scene === "answer" ? "행사장 화면에 정답 표시 중" : scene === "closed" ? "행사장 화면에 응답 마감 표시 중" : "행사장 화면 자동 순환 중";
     }
     return model.display.type === "idle" ? "행사장 화면은 자동 순환 중" : "행사장 화면은 다른 출력 중";
   }
@@ -480,7 +480,7 @@ export function LiveScreenBlock(props: {
       <div className={styles.rowHead}>
         <h2 className={styles.paneTitle} id="live-screen-heading">행사장 화면</h2>
         {screenOn && model.eventSlug ? (
-          <ProductLink variant="ghost" size="sm" href={`/screen/${encodeURIComponent(model.eventSlug)}`} target="eventouch-screen">
+          <ProductLink variant="ghost" size="sm" href={`/screen/${encodeURIComponent(model.eventSlug)}`} target={`eventouch-screen-${encodeURIComponent(model.eventSlug)}`}>
             송출 창 열기<ExternalLinkIcon /><span className="sr-only"> (새 탭)</span>
           </ProductLink>
         ) : null}

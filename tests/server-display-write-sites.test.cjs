@@ -26,8 +26,10 @@ test("only two places ask for a screen change besides display.set itself: the sh
   assert.deepEqual(scan(/showOnScreen === true/u).sort(), ["commands/attendee-experience.js", "commands/engagement.js"]);
   const engagement = fs.readFileSync(path.join(SERVER, "commands", "engagement.js"), "utf8");
   const preparation = fs.readFileSync(path.join(SERVER, "commands", "preparation.js"), "utf8");
-  assert.match(preparation, /if \(ctx\.workspace\.display\.noticeId === notice\.id\) ctx\.workspace\.display = \{ type: 'idle', moduleId: null \};/u, "only deleting the pinned notice itself clears the screen");
+  const clear = /  if \(ctx\.workspace\.display\.noticeId === notice\.id\) \{\n[\s\S]*?\n  \}\n/u;
+  assert.match(preparation, clear, "only deleting the pinned notice itself clears the screen");
+  assert.match(preparation.match(clear)[0], /type: 'idle'[^\n]*hidden === true \? \{ hidden: true \}/u, "and it keeps the mask");
   assert.match(engagement, /ctx\.workspace\.display = display;/u);
   // The publish, save and branding commands never touch it.
-  assert.doesNotMatch(preparation.replace(/if \(ctx\.workspace\.display\.noticeId[^\n]*\n/u, ""), /workspace\.display/u);
+  assert.doesNotMatch(preparation.replace(clear, ""), /workspace\.display/u);
 });

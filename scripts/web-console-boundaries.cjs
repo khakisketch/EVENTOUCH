@@ -365,7 +365,7 @@ async function messagesPhase({ fixture, ownerCookie, baseUrl, eventId, ownerSess
       url: `${baseUrl}${eventPath(eventId, '/messages')}`,
     }));
     await page.locator('#history-heading').waitFor({ state: 'visible', timeout: UI_TIMEOUT });
-    await page.locator('summary', { hasText: '기록 목록 접기' }).waitFor();
+    await page.locator('#message-history-search').waitFor();
 
     const rowSelector = '[data-history-row]';
     let ids = await page.evaluate((selector) => [...document.querySelectorAll(selector)].map((node) => node.id), rowSelector);

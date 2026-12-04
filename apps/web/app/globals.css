@@ -2301,6 +2301,7 @@ a.pill:hover {
 
   .console-global-menu .console-rail-foot .console-nav-label { flex: 1; }
   .console-global-menu .console-rail-open-mark { width: 16px; height: 16px; flex: none; }
+  .console-global-menu .console-rail-foot button.console-rail-open { width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer; }
   .console-global-menu .console-rail-foot button.console-rail-open[aria-disabled="true"] { border: 0; background: transparent; text-align: left; cursor: not-allowed; opacity: 0.55; }
 
   .console-global-menu .console-nav-item.active svg {
@@ -3198,6 +3199,7 @@ a.pill:hover {
   .console-sidebar .side-nav .console-rail-foot .console-nav-item { min-height: var(--rail-row); font-size: var(--rail-org-text); }
   .console-sidebar .console-rail-foot .console-rail-open-mark { width: 16px; height: 16px; flex: none; }
   /* A row that cannot open yet (the event has no public page): same row, quiet, the reason is its name and tooltip. */
+  .console-sidebar .console-rail-foot button.console-rail-open { width: 100%; border: 0; background: transparent; font: inherit; font-size: var(--rail-org-text); text-align: left; cursor: pointer; }
   .console-sidebar .console-rail-foot button.console-rail-open[aria-disabled="true"] { width: 100%; border: 0; background: transparent; font: inherit; font-size: var(--rail-org-text); text-align: left; cursor: not-allowed; opacity: 0.55; }
 
   .sidebar-bottom { padding-top: var(--rail-space-snug); }

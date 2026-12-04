@@ -24,6 +24,7 @@
 
 const crypto = require('node:crypto');
 const engagement = require('./engagement');
+const { guardExpectedDisplay, rejectForgedDisplayCombo } = engagement;
 const { scheduleInstant, rouletteSchedule } = require('../roulette-schedule');
 const { drawUniqueNumbers } = require('../lucky-number-draw');
 
@@ -952,6 +953,10 @@ function mintDrawReward(ctx, program, person, tierName, winnerIndex) {
 
 async function runDrawProgram(ctx, input) {
   requireFeature(ctx, 'draw');
+  // The output guard only rides with an explicit stage draw; without the
+  // flag it is forged, and a stale draw+output must not apply winners.
+  rejectForgedDisplayCombo(ctx, input);
+  if (input.showOnScreen === true) guardExpectedDisplay(ctx, input);
   const id = clean(input.id, 120);
   if (!id) throw ctx.fail(400, '추첨 프로그램을 선택하세요', 'id');
   const programs = getDrawPrograms(ctx.workspace);
@@ -1101,10 +1106,15 @@ async function runDrawProgram(ctx, input) {
   // module/program flags are auto-published by this path.
   let display = null;
   if (input.showOnScreen === true) {
+    // The console froze the output it actually reviewed (DrawsWorkspace's
+    // same-id retry keeps the same snapshot for the same command id); the
+    // linked transaction re-checks the same frozen output verbatim.
+    const expectedDisplay = input.expectedDisplay !== undefined && input.expectedDisplay !== null
+      ? input.expectedDisplay : undefined;
     const displayResult = await engagement.apply({
       ...ctx,
       command: 'display.set',
-      input: { type: 'draw', moduleId: module.id, drawId: ctx.commandId },
+      input: { type: 'draw', moduleId: module.id, drawId: ctx.commandId, ...(expectedDisplay ? { expectedDisplay } : {}) },
     });
     display = displayResult.body.display;
   }

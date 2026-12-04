@@ -10,6 +10,8 @@ export type ProgramScreen = {
   slug: string;
   /** The 행사장 화면 feature is on; the server refuses display.set without it. */
   screenOn: boolean;
+  hidden: boolean;
+  displayAt: string;
   display: LiveDisplay;
   options: LiveDisplayOptions;
   /** A stage draw's own newest published result, by draw program id. */
@@ -73,6 +75,8 @@ export function parseProgramScreen(event: Record<string, unknown>, workspace: Re
   return {
     slug: text(event.slug),
     screenOn: enabled.has("screen"),
+    hidden: display?.hidden === true,
+    displayAt: text(display?.at),
     display: {
       type: text(display?.type) || "idle",
       moduleId: text(display?.moduleId),
@@ -130,9 +134,14 @@ export function noticePinned(screen: ProgramScreen, noticeId: string): boolean {
   return screen.screenOn && screen.display.type === "notice" && screen.display.noticeId === noticeId;
 }
 
+/** Bind the next command to the event output the operator actually reviewed. */
+export function reviewedDisplaySnapshot(screen: ProgramScreen) {
+  return { ...screen.display, at: screen.displayAt, hidden: screen.hidden };
+}
+
 /** The stored output is the same one in both reads (used to notice that someone else changed the screen). */
 export function sameScreenOutput(a: ProgramScreen, b: ProgramScreen): boolean {
-  return a.screenOn === b.screenOn && displayKey(a.display) === displayKey(b.display);
+  return a.screenOn === b.screenOn && a.hidden === b.hidden && a.displayAt === b.displayAt && displayKey(a.display) === displayKey(b.display);
 }
 
 /** "Taking it off" is the picker's own idle output. */

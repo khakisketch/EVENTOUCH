@@ -2398,6 +2398,8 @@ test('content receipts require the saved values and reject unrelated success bod
     { command: 'venue.save', payload: { name: '장소', address: '', directions: '', contact: '', description: '', map: null }, valid: { venue: { name: '장소', address: '', directions: '', contact: '', description: '' } }, invalid: { venue: { name: '장소' } } },
     { command: 'notice.delete', payload: { id: 'n1' }, valid: { ok: true }, invalid: { ok: false } },
     { command: 'display.set', payload: { type: 'notice', noticeId: 'n1' }, valid: { display: { type: 'notice', noticeId: 'n1' } }, invalid: { display: { type: 'notice', noticeId: 'n2' } } },
+    // Mask-only change (대형 화면 가리기/복원): no type in the payload; the reviewed target must be echoed with the flag.
+    { command: 'display.set', payload: { hidden: true, expectedDisplay: { type: 'notice', noticeId: 'n1' } }, valid: { display: { type: 'notice', noticeId: 'n1', hidden: true } }, invalid: { display: { type: 'notice', noticeId: 'n1' } } },
   ];
   for (const [index, scenario] of scenarios.entries()) {
     const body = JSON.stringify({ commandId: `content-receipt-${index}`, command: scenario.command, payload: scenario.payload });
