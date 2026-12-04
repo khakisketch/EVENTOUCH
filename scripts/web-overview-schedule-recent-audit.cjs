@@ -68,7 +68,6 @@ async function main() {
     const seeded = await workspace();
     Object.assign(seeded.program.find((program) => program.title === '시간 미정 행사'), { start: '', end: '' });
     await writeWorkspace(seeded);
-    const md = (date) => `${Number(date.slice(5, 7))}.${Number(date.slice(8, 10))}`;
     const chips = () => schedule.locator('[role="radiogroup"] [role="radio"]');
     const tableButton = () => schedule.locator('button[aria-pressed]');
     const rowsOf = () => schedule.locator('ol[aria-label] > li');
@@ -95,7 +94,7 @@ async function main() {
       assert.deepEqual(probe.chips.map((chip) => chip.tab), ['0', '-1'], 'roving tabindex: only the picked chip is a tab stop');
       assert.equal(probe.hasTrack, false, 'a distant date draws no time bar in the list view');
       assert.equal(probe.band || probe.running || probe.rows.some((row) => row.status === 'current'), false, 'no current band or 진행 중 mark on a day that is not today');
-      assert.match(probe.caption, new RegExp(`^${md(eventDay)} [일월화수목금토] · D-\\d+$`, 'u'), 'the day head keeps the D-day');
+      assert.equal(probe.caption, null, 'W22: date chips replace the duplicate date and D-day caption');
       assert.equal(probe.rows.length, 2);
       assert.match(probe.rows[0].text, /^10:00 – 11:00 개회 및 기조 발표 대강당 다음$/u);
       assert.equal(probe.rows.filter((row) => row.next).length, 1, 'exactly one next row');
@@ -108,6 +107,7 @@ async function main() {
       await chips().nth(1).click();
       const second = await probeSchedule();
       assert.deepEqual(second.chips.map((chip) => chip.pressed), ['false', 'true']);
+      assert.equal(second.caption, null, 'W22: changing the date does not reintroduce the caption');
       assert.equal(second.rows.length, 2);
       assert.match(second.rows[1].text, /^시간 미정 시간 미정 행사 로비$/u);
       assert.equal(second.rows.some((row) => row.next), false, 'the next mark belongs to the first upcoming program only');

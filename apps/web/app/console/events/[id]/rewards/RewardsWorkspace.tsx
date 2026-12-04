@@ -48,6 +48,16 @@ type Reward = {
   company: string;
   programTitle: string;
   drawProgramId: string;
+  drawProgramKnown: boolean;
+  stampOn: boolean;
+  drawOn: boolean;
+  // Where the prize came from (draw / roulette / stamp / direct console
+  // registration). Handoff times: claimAt is the last handout, history keeps
+  // each unreceive with its reason and the earlier handout time. Operator
+  // identifiers never enter client state, so no name is inferred.
+  sourceKind: "" | "draw" | "roulette" | "stamp";
+  claimAt: string;
+  history: Array<{ at: string; reason: string; priorClaimAt: string }>;
   pendingAssignee: boolean;
   participantIssue: "" | "missing" | "cancelled" | "conflict" | "unapproved";
 };
@@ -333,6 +343,24 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
               const recipientId = participantIdentifier(reward.participantId);
               const matches = people.get(recipientId) ?? [];
               const participantIssue: Reward["participantIssue"] = rewardParticipantIssue(matches);
+              // 서버는 원천을 source.kind(draw·roulette·stamp)으로 기록하고,
+              // 직접 등록분에는 source가 없다. kind가 셋 중 하나일 때만
+              // 보여주고, 낯선 값은 없는 것과 같이 취급한다.
+              const sourceKind: Reward["sourceKind"] = source?.kind === "draw" || source?.kind === "roulette" || source?.kind === "stamp" ? source.kind : "";
+              // Handout record: claim carries the last handout time, history
+              // keeps each unreceive (reason + the earlier handout time it
+              // undid). Actor ids are raw identifiers, never operator names,
+              // so they stay out of client state entirely.
+              const claim = record(reward.claim);
+              const claimAt = text(claim?.at);
+              const history: Reward["history"] = Array.isArray(reward.history)
+                ? reward.history.flatMap((entry) => {
+                    const row = record(entry);
+                    if (!row || row.kind !== "unreceive") return [];
+                    const prior = record(row.claim);
+                    return [{ at: text(row.at), reason: text(row.reason), priorClaimAt: text(prior?.at) }];
+                  })
+                : [];
               return [{
                 id: reward.id,
                 participantId: recipientId,
@@ -345,6 +373,16 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
                 company,
                 programTitle: programId ? drawTitles.get(programId) ?? "연결 추첨 확인 필요" : source?.kind === "stamp" ? "스탬프 완주" : "",
                 drawProgramId: programId,
+                // A draw link is only offered when the program still exists in
+                // this bootstrap; a missing program reads as unconfirmed, not
+                // as a destination. Stamp is gated on the active feature so a
+                // turned-off goal never advertises its setup.
+                drawProgramKnown: programId ? drawTitles.has(programId) : false,
+                stampOn: Array.isArray(event.features) && event.features.includes("stamp"),
+                drawOn: Array.isArray(event.features) && event.features.includes("draw"),
+                sourceKind,
+                claimAt,
+                history,
                 pendingAssignee: reward.status === "PENDING"
                   && recipientId === ""
                   && source?.kind === "draw",
@@ -690,8 +728,38 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
           <div className={styles.rowBody} id={bodyId}>
             {needsLink ? <p id={`reward-participant-${reward.id}`} role="note">{issueSentence(reward.participantIssue)}</p> : null}
             {unassigned ? <p>{reward.company ? `${reward.company} 업체 당첨` : "업체 당첨"}{reward.programTitle ? ` · ${reward.programTitle}` : ""} · 수령자를 지정한 뒤 지급할 수 있습니다.</p> : null}
-            {!unassigned && reward.programTitle ? <p>{reward.programTitle === "스탬프 완주" ? "스탬프 완주 경품" : `추첨 · ${reward.programTitle}`}</p> : null}
-            <p>등록 {formatTime(reward.at)}{reward.code ? ` · 코드 ${reward.code}` : ""} · {statusLabel(reward.status)}</p>
+            {/* Source stands alone: it is the same sentence with or without a
+                recipient, and links never depend on write permission. */}
+            <p>
+              출처 · {reward.sourceKind === "draw" && reward.drawProgramKnown
+                ? `추첨 ${reward.programTitle}`
+                : reward.sourceKind === "draw"
+                  ? "추첨(연결 확인 필요)"
+                  : reward.sourceKind === "roulette" ? "룰렛"
+                    : reward.sourceKind === "stamp" ? "스탬프 완주"
+                      : "원천 기록 없음"}
+              {reward.sourceKind === "draw" && reward.drawProgramKnown ? <> · <ProductLink variant="ghost" href={drawHref}>추첨·투표에서 보기 ›</ProductLink></> : null}
+              {reward.sourceKind === "roulette" && reward.drawOn ? <> · <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws#draws-roulette`}>룰렛 설정 보기 ›</ProductLink></> : null}
+              {reward.sourceKind === "stamp" && reward.stampOn ? <> · <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/operations#ops-stamp-goal`}>스탬프 완주 설정 보기 ›</ProductLink></> : null}
+            </p>
+            <p>
+              등록 {formatTime(reward.at)}
+              {reward.status === "RECEIVED"
+                ? ` · 수령 ${reward.claimAt ? formatTime(reward.claimAt) : "시각 기록 없음"}`
+                : reward.status === "READY" || reward.status === "PENDING" || reward.status === "FAILED"
+                  ? " · 미수령"
+                  : reward.status === "NEEDS_CONNECTION"
+                    ? " · 미수령(기프티콘 미연동, 실제 발송 아님)"
+                    : " · 상태 확인 필요"}
+              {reward.code ? ` · 코드 ${reward.code}` : ""} · {statusLabel(reward.status)}
+            </p>
+            {reward.history.map((entry, index) => (
+              <p key={`${entry.at}-${index}`}>
+                수령 취소 {formatTime(entry.at)}
+                {entry.priorClaimAt ? ` · 직전 수령 ${formatTime(entry.priorClaimAt)}` : ""}
+                {entry.reason ? ` · 사유: ${entry.reason}` : ""}
+              </p>
+            ))}
             {canCancel ? (
               <div className={styles.rowFoot}>
                 <ProductButton type="button" variant="destructive" disabled={writeLocked} onClick={() => { if (!writeLocked) setRewardPending({ id: reward.id, command: "reward.cancel" }); }}>경품 취소</ProductButton>

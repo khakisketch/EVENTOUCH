@@ -63,3 +63,64 @@ test('Reopened 2026-11-19: search has a glyph, groups have a mark and count', ()
   assert.match(css, /\.row \+ \.row \{ border-top: 1px solid var\(--line\); \}/u);
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/u);
 });
+
+// Narrow read-only reward detail (2026-12-03, W23): the expanded row reads the
+// existing source (draw / roulette / stamp / absent legacy), the handout times
+// (registration vs actual handout, unreceive history with reason and the
+// earlier handout it undid), and nothing else. No inference, no new surface.
+test('expanded detail shows the existing source, handout times and unreceive history (read-only)', () => {
+  // Source is a closed read of source.kind; unknown or absent kinds read as no origin record.
+  assert.match(rewards, /sourceKind: "" \| "draw" \| "roulette" \| "stamp"/u);
+  assert.match(rewards, /source\?\.kind === "draw" \|\| source\?\.kind === "roulette" \|\| source\?\.kind === "stamp" \? source\.kind : ""/u);
+  // The source sentence stands alone: no unassigned recipient guard, no
+  // permission checks. Links are display-only disclosure, not write-gated.
+  assert.doesNotMatch(rewards, /\{!unassigned \? \(\s*<p>\s*출처/u);
+  // Registration vs actual handout stay apart; gift handout still says mock and never claims real fulfilment.
+  assert.match(rewards, /등록 \{formatTime\(reward\.at\)\}/u);
+  assert.match(rewards, /수령 \$\{reward\.claimAt \? formatTime\(reward\.claimAt\) : "시각 기록 없음"\}/u);
+  assert.match(rewards, /미수령\(기프티콘 미연동, 실제 발송 아님\)/u);
+  // Known-unreceived states say 미수령; an unknown status says 상태 확인 필요,
+  // never a false claim of either handout or non-handout.
+  assert.match(rewards, /reward\.status === "READY" \|\| reward\.status === "PENDING" \|\| reward\.status === "FAILED"[\s\S]{0,120}\? " · 미수령"/u);
+  assert.match(rewards, /: " · 상태 확인 필요"/u);
+  // Every unreceive keeps its reason and the earlier handout time it undid.
+  assert.match(rewards, /row\.kind !== "unreceive"[\s\S]{0,200}priorClaimAt/u);
+  assert.match(rewards, /수령 취소 \{formatTime\(entry\.at\)\}/u);
+  assert.match(rewards, /직전 수령 \$\{formatTime\(entry\.priorClaimAt\)\}/u);
+  assert.match(rewards, /사유: \$\{entry\.reason\}/u);
+  // No actor ids enter client state and no name is inferred.
+  assert.doesNotMatch(rewards, /claimActor|assignedBy|actorName|actor\.name/u);
+  assert.doesNotMatch(rewards, /claim\?\.actor|row\.actor|entry\.actor/u);
+});
+
+test('detail navigation reuses existing pages only: confirmed draw program, roulette setup, stamp goal (ghost links)', () => {
+  // A draw link appears only when the program still exists in this bootstrap.
+  assert.match(rewards, /drawProgramKnown: programId \? drawTitles\.has\(programId\) : false/u);
+  assert.match(rewards, /reward\.sourceKind === "draw" && reward\.drawProgramKnown \? <>/u);
+  assert.match(rewards, /<ProductLink variant="ghost" href=\{drawHref\}>추첨·투표에서 보기/u);
+  // Roulette links need the draw feature that owns the setup page.
+  assert.match(rewards, /drawOn: Array\.isArray\(event\.features\) && event\.features\.includes\("draw"\)/u);
+  assert.match(rewards, /reward\.sourceKind === "roulette" && reward\.drawOn \? <>/u);
+  assert.match(rewards, /\/draws#draws-roulette.*룰렛 설정 보기 ›/su);
+  // Stamp links are gated on the active stamp feature; a turned-off goal never advertises its setup.
+  assert.match(rewards, /stampOn: Array\.isArray\(event\.features\) && event\.features\.includes\("stamp"\)/u);
+  assert.match(rewards, /reward\.sourceKind === "stamp" && reward\.stampOn \? <>/u);
+  assert.match(rewards, /\/operations#ops-stamp-goal.*스탬프 완주 설정 보기 ›/su);
+  // No new secondary (white bordered) buttons: the ceiling test pins ProductButton at 4.
+  const tags = [];
+  const re = /<ProductButton\b/g;
+  let found;
+  while ((found = re.exec(rewards))) {
+    let i = found.index + 14, depth = 0, quote = null;
+    for (; i < rewards.length; i++) {
+      const c = rewards[i];
+      if (quote) { if (c === quote && rewards[i - 1] !== '\\') quote = null; continue; }
+      if (depth > 0 && (c === '"' || c === "'" || c === '`')) { quote = c; continue; }
+      if (c === '{') depth++;
+      else if (c === '}') depth--;
+      else if (c === '>' && depth === 0) break;
+    }
+    tags.push(rewards.slice(found.index, i));
+  }
+  assert.equal(tags.filter((tag) => /variant="secondary"/.test(tag)).length, 4);
+});
