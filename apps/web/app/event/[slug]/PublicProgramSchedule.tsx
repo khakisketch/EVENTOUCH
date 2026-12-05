@@ -173,7 +173,7 @@ export default function PublicProgramSchedule({
                     .filter(Boolean);
 
                   return (
-                    <li key={`${item.id}-${order}`} className={styles.session} data-editing={item.editing || undefined}>
+                    <li key={item.id || `order-${order}`} className={styles.session} data-editing={item.editing || undefined}>
                       <p className={styles.time}>
                         {hasTimeRange ? (
                           <time

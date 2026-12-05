@@ -14,6 +14,7 @@ import AttendeeSurface from "./ui/AttendeeSurface";
 import AttendeeSectionHeader from "./ui/AttendeeSectionHeader";
 import GuideSection from "./GuideSection";
 import GuideNoticeList from "./GuideNoticeList";
+import GuideAutoRefresh from "./GuideAutoRefresh";
 import GuideVenueCard from "./GuideVenueCard";
 import AttendeeStateMessage from "./ui/AttendeeStateMessage";
 import { attendeeLook } from "../../../lib/attendee-look";
@@ -308,6 +309,7 @@ export default async function EventPage({
 
   return (
     <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color} mode={look.mode} ground={look.ground} className={`${homeStyles.homePage} public-event-page`} style={homeSurfaceStyle(homeStyle)}>
+      <GuideAutoRefresh slug={slug} renderedAt={Date.now()} />
       <div className={`${L.root} ${L[layout]}`} style={rootStyle} data-layout={layout} data-menu-shape={layout === "poster" ? "circle" : layout === "tile" ? "tile" : "row"}>
         <HomeHero
           eventName={event.name}

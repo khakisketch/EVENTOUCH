@@ -88,6 +88,8 @@ async function renderVenue(venue, published, features = ['venue'], program = [],
       if (id === './event-theme') return { readAttendeeTheme: (_slug, workspace) => ({ homeStyle: attendeeHome.normalizeHomeStyle(workspace?.pageExperience?.published?.homeStyle), keyvisual: null, defaultHomeBanner: 'legacy', accent: null }) };
       if (id === './GuideSection') return { __esModule: true, default: guideSection };
       if (id === './GuideNoticeList') return { __esModule: true, default: guideNoticeList };
+      // Behaviour is covered by web-guide-auto-refresh; it draws nothing.
+      if (id === './GuideAutoRefresh') return { __esModule: true, default: () => null };
       if (id === './GuideVenueCard') return { __esModule: true, default: guideVenueCard };
       throw new Error(`Unexpected dependency: ${id}`);
     },
