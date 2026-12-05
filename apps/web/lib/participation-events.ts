@@ -279,9 +279,9 @@ export type EventTemplate =
   | { id: string; group: TemplateGroupKey; label: string; description: string; icon: string; action: "draws"; hash: string; query?: string };
 
 export const TEMPLATE_GROUPS: Array<{ key: TemplateGroupKey; label: string; hint: string }> = [
-  { key: "participate", label: "참여형", hint: "답을 모으는 이벤트" },
-  { key: "draw", label: "추첨형", hint: "당첨자를 뽑는 이벤트" },
-  { key: "mission", label: "미션형", hint: "행사 내내 열어 두는 이벤트" },
+  { key: "participate", label: "참여형", hint: "답을 모으는 프로그램" },
+  { key: "draw", label: "추첨형", hint: "당첨자를 뽑는 프로그램" },
+  { key: "mission", label: "미션형", hint: "행사 내내 열어 두는 프로그램" },
 ];
 
 export const EVENT_TEMPLATES: EventTemplate[] = [

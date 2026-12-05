@@ -26,7 +26,7 @@ import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-context";
 import styles from "./programs.module.css";
-import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus } from "../AttendeeScreenHub";
+import { AttendeeScreenMenu, AttendeeScreenStatus } from "../AttendeeScreenHub";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
 import { ConsoleWorkTabs } from "../../../console-ui/ConsoleViewSwitch";
 import { PROGRAMS_TABS, PROGRAMS_WORK_TABS } from "../../../console-ui/console-work-tabs";
@@ -1139,16 +1139,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     } finally { setBusy(null); }
   }
 
-  function openCreate() {
-    if (writeLocked || moduleSaveRetryRef.current || otherModuleReceipt) return;
-    dialogUnresolvedRef.current = false;
-    setDraft(EMPTY_DRAFT);
-    setDialogFailure(null);
-    setDialogFieldError(null);
-    setDialogOpen(true);
-  }
-
-  // 이벤트 만들기 → template: the existing create dialog with the type preselected.
+  // 프로그램 만들기 → template: the existing create dialog with the type preselected.
   function openCreateOfType(type: string) {
     if (writeLocked || moduleSaveRetryRef.current || otherModuleReceipt) return;
     dialogUnresolvedRef.current = false;
@@ -1220,7 +1211,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       setModuleSaveRetry(null);
       dialogUnresolvedRef.current = false;
       setDialogOpen(false);
-      setNotice(`‘${String(payload.title ?? "")}’ 이벤트를 ${wasCreate ? "만들었습니다" : "저장했습니다"}.`);
+      setNotice(`‘${String(payload.title ?? "")}’ 프로그램을 ${wasCreate ? "만들었습니다" : "저장했습니다"}.`);
       setFailure(null);
       await load(true);
       if (wasCreate) {
@@ -1335,14 +1326,14 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         : { id: module.id, status };
       await postCommand("module.status", payload);
       if (activeProgramEventRef.current !== eventId) return;
-      setNotice(`‘${module.title}’ 이벤트를 ${action}.`);
+      setNotice(`‘${module.title}’ 프로그램을 ${action}.`);
       await load(true);
     } catch (error) {
       if (activeProgramEventRef.current !== eventId) return;
       if (error instanceof CommandFailure && error.field === "expectedDisplay") {
         await load(true);
         if (activeProgramEventRef.current !== eventId) return;
-        setFailure(`대형 화면이 변경되어 ${module.type === "poll" ? "투표를" : "퀴즈를"} 시작하지 않았습니다. 현재 송출을 확인하고 다시 시작하세요.`);
+        setFailure(`대형 화면이 변경되어 ${module.type === "poll" ? "투표를" : "퀴즈를"} 시작하지 않았습니다. 대형 화면을 확인하고 다시 시작하세요.`);
       } else setFailure(error instanceof Error ? error.message : "상태를 바꾸지 못했습니다.");
     } finally {
       if (activeProgramEventRef.current === eventId) { setBusy(null); setStatusPending(null); }
@@ -1878,7 +1869,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   // The attendee side opens at 운영 준비 (server ATTENDEE_CONTENT_STAGES = READY·LIVE·ENDED), so an OPEN
   // event in 운영 준비 is joinable by confirmed attendees; only 기획 keeps attendees out entirely.
   const stageNote = statusCount("OPEN") === 0 ? null
-    : state.stage === "READY" ? "행사 시작 전이지만, 진행 중인 이벤트에는 참가 확정자가 지금도 참여할 수 있습니다."
+    : state.stage === "READY" ? "행사 시작 전이지만, 진행 중인 프로그램에는 참가 확정자가 지금도 참여할 수 있습니다."
     : state.stage === "DRAFT" ? "행사가 기획 단계라 참가자는 아직 참여할 수 없습니다. 운영 준비 단계부터 참여할 수 있습니다."
     : null;
   const hasProgramFilter = programQuery.trim() !== "" || programStatusFilter !== "";
@@ -1951,7 +1942,6 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
           {/* Phones: the header's buttons are one line (V3.3), so the optional way back moves into the one 더 보기 menu. */}
           {handoffReturn && !phone ? <ProductLink variant="ghost" href={handoffReturn.href}>{handoffReturn.label}</ProductLink> : null}
           {handoffReturn && phone ? <AttendeeScreenMenu label="더 보기" items={[{ key: "return", label: handoffReturn.label, onSelect: () => router.push(handoffReturn.href) }]} /> : null}
-          {state.canManage ? <AttendeeScreenReview /> : null}
           {state.canManage ? (
             <ProductButton type="button" variant="primary" aria-haspopup="dialog" onClick={() => setTemplateOpen(true)} disabled={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt}>
               프로그램 만들기
@@ -2083,12 +2073,11 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         totalEvents ? (
           <section className={styles.listSection} aria-label="참여 프로그램 목록">
             <div className={styles.screenBar}>
-            <ScreenLine screen={state.screen} canDisplay={state.canDisplay} disabled={writeLocked || busy !== null} settingsHref={settingsHref} busy={busy === "screen:idle"} onTakeDown={() => void changeScreen(null, { focusStatus: true })} />
-            {state.canDisplay && state.screen.screenOn ? (
-              <p className={styles.screenManageDoorway}>
-                <ProductButton type="button" variant="ghost" onClick={() => window.dispatchEvent(new CustomEvent("eventouch:open-screen-control", { detail: { eventId } }))}>대형 화면 송출 설정 열기 ›<span className="sr-only"> (행사 공통 제어의 대형 화면 설정)</span></ProductButton>
-              </p>
-            ) : null}
+              <ScreenLine screen={state.screen} canDisplay={state.canDisplay} disabled={writeLocked || busy !== null} settingsHref={settingsHref} busy={busy === "screen:idle"} onTakeDown={() => void changeScreen(null, { focusStatus: true })}
+                onPickOther={() => window.dispatchEvent(new CustomEvent("eventouch:open-screen-control", { detail: { eventId } }))} />
+              {state.canDisplay && state.screen.screenOn && statusCount("OPEN") === 0 ? (
+                <p className={styles.screenSteps}>순서: 처음 한 번 「대형 화면 열기」 → 목록에서 「시작」 → 끝나면 「종료」</p>
+              ) : null}
             </div>
             <div className={styles.listTools}>
               <CountTabs
@@ -2106,11 +2095,11 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
               />
               {totalEvents > 8 || hasProgramFilter ? (
                 <label>
-                  <span className="sr-only" id="program-search-label">이벤트 검색</span>
+                  <span className="sr-only" id="program-search-label">프로그램 검색</span>
                   <input
                     aria-labelledby="program-search-label"
                     type="search"
-                    placeholder="이벤트 이름·유형 검색"
+                    placeholder="프로그램 이름·유형 검색"
                     value={programQuery}
                     onChange={(event) => setProgramQuery(event.target.value)}
                   />
@@ -2245,15 +2234,15 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
             ) : (
               <ConsoleEmptyState
                 kind="filtered"
-                title="조건에 맞는 이벤트가 없습니다."
+                title="조건에 맞는 프로그램이 없습니다."
                 description="검색어·상태 조건을 바꾸거나 지우고 다시 찾아보세요."
                 action={<ProductButton type="button" variant="secondary" onClick={clearProgramFilters}>검색·필터 지우기</ProductButton>}
               />
             )}
           </section>
         ) : (
-          <section className={styles.emptyChooser} aria-label="이벤트 만들기">
-            <h2 className={styles.emptyChooserTitle}>첫 이벤트를 만들어 보세요</h2>
+          <section className={styles.emptyChooser} aria-label="프로그램 만들기">
+            <h2 className={styles.emptyChooserTitle}>첫 프로그램을 만들어 보세요</h2>
             <p>종류를 고르면 해당 설정이 열립니다.</p>
             <TemplateGroups eventId={eventId} closeHref={closeHref} settingsHref={settingsHref} isTypeEnabled={isTypeEnabled} isDrawEnabled={(key) => state.features.includes(key)}
               disabled={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt} onPickModule={openCreateOfType} />
@@ -2501,11 +2490,11 @@ function ModuleCard(props: {
   const statusConfirm = props.statusPending
     ? props.statusPending.status === "OPEN"
       ? props.statusPending.screen
-        ? { summary: `‘${module.title}’ ${module.type === "poll" ? "투표를" : "퀴즈를"} 시작할까요? 현재 송출: ${props.statusPending.previousLabel}. ${props.statusPending.expectedDisplay.hidden ? "화면 가림은 유지됩니다." : "화면 없이 시작하면 현재 송출은 그대로입니다."}`, label: "대형 화면에 띄우고 시작" }
-        : { summary: `‘${module.title}’ 이벤트를 시작할까요? 시작하면 참가자 화면에 공개됩니다. 대형 화면은 지금 나가는 화면 그대로 둡니다.`, label: "시작하기" }
+        ? { summary: `‘${module.title}’ ${module.type === "poll" ? "투표를" : "퀴즈를"} 시작할까요? 지금 대형 화면: ${props.statusPending.previousLabel}. ${props.statusPending.expectedDisplay.hidden ? "화면 가림은 유지됩니다." : "화면 없이 시작하면 대형 화면은 그대로입니다."}`, label: "대형 화면에 띄우고 시작" }
+        : { summary: `‘${module.title}’ 프로그램을 시작할까요? 시작하면 참가자 화면에 공개됩니다. 대형 화면은 지금 나가는 화면 그대로 둡니다.`, label: "시작하기" }
       : props.statusPending.status === "CLOSED"
-        ? { summary: `‘${module.title}’ 이벤트를 종료할까요? 종료하면 참가자는 더 이상 참여할 수 없습니다.`, label: "종료하기" }
-        : { summary: `‘${module.title}’ 이벤트를 준비 중으로 되돌릴까요?`, label: "준비 중으로 되돌리기" }
+        ? { summary: `‘${module.title}’ 프로그램을 종료할까요? 종료하면 참가자는 더 이상 참여할 수 없습니다.`, label: "종료하기" }
+        : { summary: `‘${module.title}’ 프로그램을 준비 중으로 되돌릴까요?`, label: "준비 중으로 되돌리기" }
     : null;
   // The confirmation sits under the row head, next to the button that asked for it: an
   // open row would otherwise push it a screen below.
@@ -2723,7 +2712,7 @@ function ModuleCard(props: {
           confirmLabel={statusConfirm.label}
           tone={props.statusPending.status === "CLOSED" ? "danger" : "default"}
           busy={props.busy !== null}
-          detail={props.statusPending.screen ? <ProductButton type="button" variant="ghost" disabled={actionsDisabled} onClick={() => props.onConfirmStatus(false)}>대형 화면 없이 시작</ProductButton> : undefined}
+          secondary={props.statusPending.screen ? <ProductButton type="button" variant="ghost" disabled={actionsDisabled} onClick={() => props.onConfirmStatus(false)}>대형 화면 없이 시작</ProductButton> : undefined}
           onConfirm={() => props.onConfirmStatus(props.statusPending?.screen === true)}
           onCancel={props.onCancelStatus}
         />
@@ -3279,7 +3268,7 @@ function ModuleDialog(props: {
   }
   return (
     <ConsoleDialog
-      title={draft.id ? "이벤트 편집" : "이벤트 만들기"}
+      title={draft.id ? "프로그램 편집" : "프로그램 만들기"}
       titleId="program-dialog-title"
       onClose={onClose}
       busy={busy}
@@ -3304,21 +3293,27 @@ function ModuleDialog(props: {
           {fieldMessage("title") ? <p className={styles.fieldError} id="program-title-error" role="alert">{fieldMessage("title")}</p> : null}
         </div>
         <div>
-          <label htmlFor="program-type">유형</label>
-          <select
-            id="program-type"
-            value={draft.type}
-            aria-invalid={fieldError?.field === "type"}
-            aria-describedby={fieldMessage("type") ? "program-type-error" : undefined}
-            onChange={(event) => onChange({ ...draft, type: event.target.value })}
-          >
-            {MODULE_TYPES.map((type) => {
-              // A type that is off in 행사 설정 cannot be created; the one being edited stays choosable.
-              const off = !isTypeEnabled(type.id) && type.id !== draft.type;
-              return <option key={type.id} value={type.id} disabled={off}>{off ? `${type.label} (행사 설정에서 꺼져 있음)` : type.label}</option>;
-            })}
-          </select>
-          {fieldMessage("type") ? <p className={styles.fieldError} id="program-type-error" role="alert">{fieldMessage("type")}</p> : null}
+          {draft.id ? (<>
+            <label htmlFor="program-type">유형</label>
+            <select
+              id="program-type"
+              value={draft.type}
+              aria-invalid={fieldError?.field === "type"}
+              aria-describedby={fieldMessage("type") ? "program-type-error" : undefined}
+              onChange={(event) => onChange({ ...draft, type: event.target.value })}
+            >
+              {MODULE_TYPES.map((type) => {
+                // A type that is off in 행사 설정 cannot be created; the one being edited stays choosable.
+                const off = !isTypeEnabled(type.id) && type.id !== draft.type;
+                return <option key={type.id} value={type.id} disabled={off}>{off ? `${type.label} (행사 설정에서 꺼져 있음)` : type.label}</option>;
+              })}
+            </select>
+            {fieldMessage("type") ? <p className={styles.fieldError} id="program-type-error" role="alert">{fieldMessage("type")}</p> : null}
+          </>) : (<>
+            {/* The chooser already asked for the type, so it is only named here. */}
+            <p className={styles.chosenType}>종류 <b>{MODULE_TYPES.find((type) => type.id === draft.type)?.label ?? draft.type}</b></p>
+            {fieldMessage("type") ? <p className={styles.fieldError} id="program-type-error" role="alert">{fieldMessage("type")}</p> : null}
+          </>)}
           {!typeEnabled ? (
             <p className={styles.fieldError} role="note">
               이 유형은 행사 설정에서 꺼져 있어 만들 수 없습니다. <ProductLink href={settingsHref}>기능 켜기</ProductLink>

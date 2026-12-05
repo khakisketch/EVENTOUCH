@@ -422,7 +422,7 @@ test('engagement-growth: long program and photo lists page incrementally', () =>
   // The remainder must count what the list actually shows (the list can be
   // filtered), so the button never promises rows that are not there.
   assert.match(programs, /더 보기 \(\{visibleModules\.length - moduleLimit\}\)/, 'programs grow with a remainder count');
-  assert.match(programs, /첫 이벤트를 만들어 보세요/, "programs empty state stays (template tiles inline)");
+  assert.match(programs, /첫 프로그램을 만들어 보세요/, "programs empty state stays (template tiles inline)");
   const photos = read(PHOTOS);
   assert.match(photos, /PHOTO_PAGE_SIZE = 12/, 'photos reveal the first 12 of the section');
   assert.match(photos, /slice\(0, photoLimit\)/, 'photos window the current-section grid');

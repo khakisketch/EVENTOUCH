@@ -145,7 +145,7 @@ test("rows carry a quiet 띄우기 / 내리기, the head line names what is on a
   const controls = read("programs", "ScreenControls.tsx");
   const row = read("programs", "DrawEventRow.tsx");
   const css = read("programs", "programs.module.css");
-  // Ghost, never another white bordered button and never a second orange: 이벤트 만들기 stays the one primary.
+  // Ghost, never another white bordered button and never a second orange: 프로그램 만들기 stays the one primary.
   assert.match(controls, /variant="ghost"[\s\S]{0,200}rowActionQuiet/u);
   assert.doesNotMatch(controls, /variant="(primary|secondary)"/u);
   assert.match(controls, /action\.onAir \? "화면에서 내리기" : "대형 화면에 띄우기"/u);
@@ -231,7 +231,7 @@ test("a draft quiz or poll opens one inline choice without requiring a published
   const submit = source.slice(source.indexOf("async function changeStatus("), source.indexOf("function requestQuizReveal("));
   assert.equal(submit.split('postCommand("module.status"').length - 1, 1, "no automatic plain-start retry");
   assert.match(submit, /showOnScreen: true, expectedDisplay: pending.expectedDisplay/u);
-  assert.match(source, /현재 송출: \$\{props.statusPending.previousLabel\}/u);
+  assert.match(source, /지금 대형 화면: \$\{props.statusPending.previousLabel\}/u);
 });
 
 test("W27: no venue-screen tab lives on this page; the doorway dispatches the global screen-control event", () => {
@@ -240,8 +240,13 @@ test("W27: no venue-screen tab lives on this page; the doorway dispatches the gl
   assert.doesNotMatch(workspace, /showScreenTab|screenShown|SCREEN_TAB_ID|<ScreenManagementPanel/u);
   assert.doesNotMatch(workspace, /대형 화면 관리 열기|대형 화면 관리 탭으로 이동/u, "the old third-tab wording is gone");
   assert.match(workspace, /eventouch:open-screen-control/u);
-  assert.match(workspace, /대형 화면 송출 설정 열기/u, "the doorway names the venue-screen settings, not the old tab");
-  assert.match(workspace, /행사 공통 제어/u, "the doorway says where the board lives");
-  assert.match(workspace, /state\.canDisplay && state\.screen\.screenOn/u, "the doorway only shows where a send is possible");
-  assert.match(css, /\.screenManageDoorway/u, "the doorway keeps its spacing rule");
+  assert.match(read("programs", "ScreenControls.tsx"), /aria-haspopup="dialog" onClick=\{onPickOther\}>다른 화면 보여주기/u, "the doorway sits with the screen status and says it changes what is shown (W58)");
+  assert.doesNotMatch(workspace, /송출 설정/u);
+  assert.match(read("programs", "ScreenControls.tsx"), /\{canDisplay \? <ProductButton[^>]*aria-haspopup="dialog" onClick=\{onPickOther\}/u, "the doorway only shows where a send is possible");
+  assert.match(css, /\.screenSteps \{ flex-basis: 100%;/u, "the order of use sits on its own line");
+  assert.match(workspace, /statusCount\("OPEN"\) === 0 \? \(\s*<p className=\{styles\.screenSteps\}>/u, "and only while nothing runs");
+  const panel = read("programs", "ScreenManagementPanel.tsx");
+  assert.equal(panel.split("onSend(").length - 1, 1, "one send, from the confirmation");
+  assert.match(panel, /onClick=\{\(\) => \{ setWithdrawn\(false\); setAsked\(\{[^}]*\}\); \}\}>보여주기/u, "보여주기 only asks");
+  assert.match(panel, /<ConsoleConfirm[\s\S]*?onConfirm=\{[\s\S]*?onSend\(target, asked\.expected\);[\s\S]*?onCancel=/u);
 });

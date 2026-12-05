@@ -6,7 +6,7 @@
 // Reopened 2026-11-20 (참여 이벤트): the programs screen is the home of every participation event. One list holds the
 // modules (투표·퀴즈·Q&A·설문·참여 사진·게시판 and 간단 추첨) and the stage draws, 순위 투표, 룰렛 and 럭키번호 that used to
 // live only on 추첨·투표. Each row carries a 4-segment life cycle (준비·진행·결과·경품) and a status pill; the four
-// status cards became count tabs; the amber review queue is a slim row; 이벤트 만들기 opens a template chooser; an
+// status cards became count tabs; the amber review queue is a slim row; 프로그램 만들기 opens a template chooser; an
 // opened event shows a 5-step header. Reopened 2026-11-19: a four-card status strip (진행 중·준비 중·종료·받은 응답, big counts) tops the
 // list, the review doorway is an amber card, group titles carry counts and the status tabs are a segmented
 // control. The ledger itself and the single orange action are unchanged.
@@ -32,8 +32,8 @@ test('approved programs design stays locked: ledger rows grouped by run state, o
   assert.match(workspace, /\{ key: "OPEN", label: "진행 중" \},\s*\{ key: "DRAFT", label: "준비 중" \},\s*\{ key: "CLOSED", label: "종료" \}/u, 'rows group as 진행 중 / 준비 중 / 종료');
   assert.match(workspace, /<ProgramTypeIcon type=\{module\.type\} state=\{state\} \/>/u, 'each row opens with its type tile and state dot');
   assert.match(workspace, /className=\{styles\.moduleSummary\}/u);
-  assert.ok((workspace.slice(0, workspace.indexOf('function ModuleDialog')).match(/variant="primary"/gu) || []).length === 1, 'the page has exactly one orange action: 이벤트 만들기 (the create dialog keeps its own submit)');
-  assert.match(workspace, /이벤트 만들기/u);
+  assert.ok((workspace.slice(0, workspace.indexOf('function ModuleDialog')).match(/variant="primary"/gu) || []).length === 1, 'the page has exactly one orange action: 프로그램 만들기 (the create dialog keeps its own submit)');
+  assert.match(workspace, /프로그램 만들기/u);
   assert.doesNotMatch(workspace, /styles\.typeBadge|styles\.status\b|statusOpen|statusDraft|workspacePurpose/u, 'type and state pills and the purpose paragraph stay gone');
   assert.match(workspace, /: styles\.rowAction\}/u, '시작 / 다시 열기 sit at the row end');
   // Reopened 2026-11-24 (H5): 종료 is the row-end action of a running event, so it is found without expanding the row.
@@ -50,7 +50,7 @@ test('reopened 2026-11-29: 종료 is a quiet confirmed action and 운영 준비 
   // Attendees may submit from 운영 준비 (server ATTENDEE_CONTENT_STAGES), so the 진행 중 pill stays and a note explains it.
   const engagement = fs.readFileSync(path.join(__dirname, '..', 'server/commands/engagement.js'), 'utf8');
   assert.match(engagement, /ATTENDEE_CONTENT_STAGES = new Set\(\['READY', 'LIVE', 'ENDED'\]\)/u);
-  assert.match(workspace, /state\.stage === "READY" \? "행사 시작 전이지만, 진행 중인 이벤트에는 참가 확정자가 지금도 참여할 수 있습니다\."/u);
+  assert.match(workspace, /state\.stage === "READY" \? "행사 시작 전이지만, 진행 중인 프로그램에는 참가 확정자가 지금도 참여할 수 있습니다\."/u);
   assert.match(workspace, /state\.stage === "DRAFT" \? "행사가 기획 단계라 참가자는 아직 참여할 수 없습니다\./u);
 });
 
@@ -81,8 +81,8 @@ test('reopened 2026-11-20: one list for modules and draw events, each row a life
   assert.match(drawRow, /<EventStepper/u, 'an opened draw item shows the same 5-step header');
   assert.match(drawRow, /무대에서 진행·당첨 보기/u, 'running and winners stay on the draws stage, one click from the event');
   assert.match(drawRow, /\/draws\$\{event\.hash\}/u, 'the stage keeps its #draw-program-<id> / #draws-vote hash handoff');
-  assert.match(lifecycle, /aria-label="이벤트 진행 단계"/u);
-  assert.match(lifecycle, /aria-label="이벤트 5단계"/u);
+  assert.match(lifecycle, /aria-label="프로그램 진행 단계"/u);
+  assert.match(lifecycle, /aria-label="프로그램 5단계"/u);
   assert.match(lifecycle, /aria-current=\{step\.state === "current" \? "step" : undefined\}/u, 'the current step is announced');
   assert.match(lifecycle, /rewardsHref/u, 'the reward step links to 경품 지급');
   assert.match(workspace, /<EventStepper steps=\{lifecycleSteps\(facts\)\}/u, 'an opened module shows the 5-step header above its existing editors and results');
@@ -91,7 +91,7 @@ test('reopened 2026-11-20: one list for modules and draw events, each row a life
   assert.match(lifecycle, /live: "ok"/u, '진행 중 is the green pill');
 });
 
-test('reopened 2026-11-20: 이벤트 만들기 is a template chooser over the existing create flows', () => {
+test('reopened 2026-11-20: 프로그램 만들기 is a template chooser over the existing create flows', () => {
   const chooser = read('TemplateChooser.tsx');
   assert.match(workspace, /<TemplateChooser/u);
   assert.match(workspace, /function openCreateOfType\(type: string\)[\s\S]*?setDraft\(\{ \.\.\.EMPTY_DRAFT, type \}\)/u, 'a module tile opens the existing create dialog with the type preselected');

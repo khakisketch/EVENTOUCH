@@ -20,6 +20,8 @@ type ConsoleConfirmProps = {
   // buttons so the operator decides it before confirming, not after.
   detail?: ReactNode;
   confirmLabel: string;
+  // Another way to carry out the same decision, kept in the button row after the confirm.
+  secondary?: ReactNode;
   cancelLabel?: string;
   busy?: boolean;
   // Visual tone of the confirming button only. The default keeps the filled
@@ -38,6 +40,7 @@ export default function ConsoleConfirm({
   summary,
   detail = null,
   confirmLabel,
+  secondary = null,
   cancelLabel = "취소",
   busy = false,
   confirmClassName = "button button-primary",
@@ -99,6 +102,7 @@ export default function ConsoleConfirm({
         >
           {busy ? "처리 중…" : confirmLabel}
         </ProductButton>
+        {secondary}
         <ProductButton ref={cancelRef} type="button" className="button button-secondary" onClick={cancel} onKeyDown={swallowRepeat} disabled={busy}>
           {cancelLabel}
         </ProductButton>

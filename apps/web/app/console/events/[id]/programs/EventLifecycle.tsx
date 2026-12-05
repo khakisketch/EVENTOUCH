@@ -15,7 +15,7 @@ const SEGMENT_STATE_TEXT: Record<LifecycleSegment["state"], string> = {
 
 export function LifecycleMeter({ segments }: { segments: LifecycleSegment[] }) {
   return (
-    <ol className={styles.lifeMeter} aria-label="이벤트 진행 단계">
+    <ol className={styles.lifeMeter} aria-label="프로그램 진행 단계">
       {segments.map((segment) => (
         <li key={segment.key} data-key={segment.key} data-state={segment.state}>
           <i aria-hidden="true" />
@@ -39,7 +39,7 @@ export function eventPillTone(tone: PillTone): StatusPillTone {
 export function EventStepper({ steps, rewardsHref, rewardCount }: { steps: LifecycleStep[]; rewardsHref: string; rewardCount: number | null }) {
   const current = steps.find((step) => step.state === "current") ?? null;
   return (
-    <section className={styles.stepper} aria-label="이벤트 5단계">
+    <section className={styles.stepper} aria-label="프로그램 5단계">
       <ol>
         {steps.map((step, index) => (
           <li key={step.key} data-state={step.state} aria-current={step.state === "current" ? "step" : undefined}>

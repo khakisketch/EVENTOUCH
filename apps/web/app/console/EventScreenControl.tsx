@@ -39,10 +39,10 @@ export default function EventScreenControl({eventId, canDisplay}: {eventId: stri
     return () => { active.current = false; ++reading.current; unsubscribe(); window.removeEventListener("eventouch:open-screen-control", openFor); };
   }, [eventId, refresh]);
   useEffect(() => { if (open) void refresh(); }, [open, refresh]);
-  async function send(payload: Record<string, unknown>) {
+  async function send(payload: Record<string, unknown>, expected?: ReturnType<typeof reviewedDisplaySnapshot>) {
     if (!screen?.screenOn || !canDisplay || readError || held || sending.current) return;
     sending.current = true; setBusy(true); setNote("");
-    const body = { ...payload, expectedDisplay: reviewedDisplaySnapshot(screen) };
+    const body = { ...payload, expectedDisplay: expected ?? reviewedDisplaySnapshot(screen) };
     const commandId = randomCommandId();
     try {
       const r = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({command:"display.set", commandId, payload:body})});
@@ -53,11 +53,11 @@ export default function EventScreenControl({eventId, canDisplay}: {eventId: stri
         await waitForOperatorReceiptIdle(commandId);
         acknowledgeOperatorReceipt(commandId);
         forgetOperatorReceipt(commandId);
-        setNote(payload.hidden === true ? "화면 가림을 적용했습니다." : payload.hidden === false ? "화면 가림을 해제했습니다." : "송출 설정을 변경했습니다.");
+        setNote(payload.hidden === true ? "화면 가림을 적용했습니다." : payload.hidden === false ? "화면 가림을 해제했습니다." : "대형 화면을 바꿨습니다.");
       } else if (r.status >= 400 && r.status < 500 && ![408,425,429].includes(r.status)) {
         abandonOperatorAttempt(commandId);
         forgetOperatorReceipt(commandId);
-        setNote(r.status === 409 ? "송출 상태가 바뀌었습니다. 현재 상태를 확인한 뒤 다시 선택하세요." : typeof data?.error === "string" ? data.error : "송출 설정을 변경할 수 없습니다.");
+        setNote(r.status === 409 ? "대형 화면이 그사이 바뀌었습니다. 지금 화면을 확인한 뒤 다시 선택하세요." : typeof data?.error === "string" ? data.error : "대형 화면을 바꿀 수 없습니다.");
       }
       else setNote("처리 결과가 불확실합니다. 창을 닫고 공통 처리 결과에서 확인하세요.");
     } catch { if (active.current) setNote("연결을 확인하지 못했습니다. 창을 닫고 공통 처리 결과에서 확인하세요."); }
@@ -72,10 +72,10 @@ export default function EventScreenControl({eventId, canDisplay}: {eventId: stri
         <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>닫기</ProductButton>
         {screen?.screenOn && canDisplay ? <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => void send({hidden:!screen.hidden})}>{screen.hidden ? "화면 복원" : "화면 가리기"}</ProductButton> : null}
       </>}>
-      {readError || !screen ? <p role="status">송출 상태를 확인하는 중입니다. <ProductButton type="button" variant="ghost" onClick={() => void refresh()}>다시 확인</ProductButton></p> : null}
-      {held ? <p role="status">이전 송출 요청의 처리 결과를 먼저 확인하세요.</p> : null}
+      {readError || !screen ? <p role="status">대형 화면 상태를 확인하는 중입니다. <ProductButton type="button" variant="ghost" onClick={() => void refresh()}>다시 확인</ProductButton></p> : null}
+      {held ? <p role="status">이전 화면 변경 요청의 처리 결과를 먼저 확인하세요.</p> : null}
       {note ? <p role="status">{note}</p> : null}
-      {screen ? <ScreenManagementPanel screen={screen} display={screen.display} options={screen.options} currentKey={displayKey(screen.display)} canDisplay={canDisplay} locked={locked} busyKey={busy ? "display.set" : null} settingsHref={`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`} onSend={target => void send(target?.payload ?? {type:"idle"})} /> : null}
+      {screen ? <ScreenManagementPanel screen={screen} display={screen.display} options={screen.options} currentKey={displayKey(screen.display)} canDisplay={canDisplay} locked={locked} busyKey={busy ? "display.set" : null} settingsHref={`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`} onSend={(target, expected) => void send(target?.payload ?? {type:"idle"}, expected)} /> : null}
     </ConsoleDialog> : null}
   </>;
 }

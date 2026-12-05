@@ -60,7 +60,7 @@ test("disabled run buttons stay readable while clearly disabled, tokens only", (
 test("program list filters client-side with a count and a zero-result reset", () => {
   // Search + status filter, same grammar as the rewards/clients lists.
   // Reopened 2026-11-20 (참여 이벤트): modules and draw items share one list, so search, tabs and counts cover both.
-  assert.match(programs, /이벤트 이름·유형 검색/u);
+  assert.match(programs, /프로그램 이름·유형 검색/u);
   assert.match(programs, /type="search"/u);
   // Status views are ink-underline tabs with counts (no dropdown); the search and
   // tabs appear once the list is long or a filter is active.
@@ -86,10 +86,10 @@ test("program list filters client-side with a count and a zero-result reset", ()
   const operationCheck = programs.slice(programs.indexOf("async function recoverProgramOperation"), programs.indexOf("async function submitGrade"));
   assert.match(operationCheck, /command-receipts\/\$\{encodeURIComponent\(attempt\.commandId\)\}[\s\S]*?cache: "no-store"/u);
   // Zero results guide back with a reset, without touching the real empty state.
-  assert.match(programs, /조건에 맞는 이벤트가 없습니다/u);
+  assert.match(programs, /조건에 맞는 프로그램이 없습니다/u);
   assert.match(programs, /검색어·상태 조건을 바꾸거나 지우고 다시 찾아보세요/u);
   assert.ok((programs.match(/검색·필터 지우기/gu) || []).length >= 2, "count line and zero-result both reset");
-  assert.match(programs, /첫 이벤트를 만들어 보세요/u);
+  assert.match(programs, /첫 프로그램을 만들어 보세요/u);
 });
 
 test("draw surface stays stable and programs add response grading and question-edit decisions", () => {

@@ -37,13 +37,15 @@ export function ScreenAction({ action }: { action: ScreenActionProps }) {
   );
 }
 
-export function ScreenLine({ screen, canDisplay, disabled, busy, settingsHref, onTakeDown }: {
+export function ScreenLine({ screen, canDisplay, disabled, busy, settingsHref, onTakeDown, onPickOther }: {
   screen: ProgramScreen;
   canDisplay: boolean;
   disabled: boolean;
   busy: boolean;
   settingsHref: string;
   onTakeDown: () => void;
+  /** Opens the event-wide screen control, where something else can be shown. Never sends by itself. */
+  onPickOther: () => void;
 }) {
   if (!screen.screenOn) {
     return (
@@ -61,6 +63,7 @@ export function ScreenLine({ screen, canDisplay, disabled, busy, settingsHref, o
         대형 화면: <b>{screenNowLabel(screen)}</b>
       </p>
       {!idle && canDisplay ? <ProductButton type="button" variant="ghost" disabled={disabled} aria-busy={busy || undefined} onClick={onTakeDown}>{busy ? "처리 중…" : "화면에서 내리기"}</ProductButton> : null}
+      {canDisplay ? <ProductButton type="button" variant="ghost" aria-haspopup="dialog" onClick={onPickOther}>다른 화면 보여주기</ProductButton> : null}
       {screen.slug ? (
         <ProductLink variant="ghost" href={`/screen/${encodeURIComponent(screen.slug)}`} target={`eventouch-screen-${encodeURIComponent(screen.slug)}`}>
           대형 화면 열기<ExternalLinkIcon /><span className="sr-only"> (새 탭)</span>

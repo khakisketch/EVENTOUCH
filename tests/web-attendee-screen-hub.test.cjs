@@ -191,11 +191,13 @@ test('reopened 2026-12-01: publish state is one chip beside the title and one �
   assert.doesNotMatch(css, /\.tabs?\b|\.count\b/u);
   assert.doesNotMatch(hub, /styles\.count|styles\.tabs?\b/u);
   // Every workspace shows the chip beside the title and the review in its header; the provider wraps each screen.
-  for (const [dir, tab, workspace, primary] of [['page', 'design', 'ThemeWorkspace', true], ['content', 'content', 'ContentWorkspace', false], ['programs', 'programs', 'ProgramsWorkspace', false]]) {
+  for (const [dir, tab, workspace, primary] of [['page', 'design', 'ThemeWorkspace', true], ['content', 'content', 'ContentWorkspace', false], ['programs', 'programs', 'ProgramsWorkspace', null]]) {
     const page = web(`app/console/events/[id]/${dir}/page.tsx`);
     assert.match(page, new RegExp(`<AttendeeScreenProvider eventId=\\{id\\} active="${tab}">\\s*<${workspace} `), `${dir} is wrapped by the provider`);
     const source = web(`app/console/events/[id]/${dir}/${workspace}.tsx`);
     assert.match(source, /titleAddon=\{<AttendeeScreenStatus\b/, `${workspace} puts the chip at the start of the top row`);
+    // W58: 참여 프로그램 has nothing to publish, so it carries the chip only.
+    if (primary === null) { assert.doesNotMatch(source, /<AttendeeScreenReview/, `${workspace} offers no 게시 검토`); continue; }
     assert.match(source, /<AttendeeScreenReview/, `${workspace} has the one 게시 검토`);
     assert.equal(/<AttendeeScreenReview\s+primary/.test(source), primary, `${workspace}: only the design screen makes 게시 검토 the orange action`);
   }
@@ -244,7 +246,7 @@ test('reopened 2026-12-01: the header review follows permissions and leaves no e
   assert.match(content, /const headerReview = !editorOnScreen && \(activeTab === "program" \? canWritePrograms : canWritePage\) \? <AttendeeScreenReview \/> : null;/, 'no review button for someone who cannot write that tab');
   assert.match(content, /headerActions=\{headerReview \|\| headerAdd \? <>\{headerReview\}\{headerAdd\}<\/> : undefined\}/, 'no empty fragment, so no empty actions div');
   const programs = web('app/console/events/[id]/programs/ProgramsWorkspace.tsx');
-  assert.match(programs, /\{state\.canManage \? <AttendeeScreenReview \/> : null\}/);
+  assert.doesNotMatch(programs, /<AttendeeScreenReview/, 'no publish review on a screen with nothing to publish (W58)');
   const row = web('app/console/events/[id]/programs/DrawEventRow.tsx');
   assert.match(row, /href=\{stageHref\} aria-describedby=\{id\}>\{RUN_LABEL\[event\.kind\]\} →/, 'each repeated stage link names its row');
 });

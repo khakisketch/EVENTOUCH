@@ -347,7 +347,10 @@
 .screenDot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
 .screenDot[data-state="live"] { background: var(--success); }
 
-/* ---- 대형 화면 송출 설정 doorway (W27): one ghost line to the global screen-control drawer ---- */
+/* The order of use, shown only while nothing runs (W58). */
+.screenSteps { flex-basis: 100%; max-width: none; margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
+
+/* ---- 대형 화면 window (W58): what can be shown, one row each ---- */
 .screenManage { display: grid; gap: var(--s4); min-width: 0; max-width: 1120px; }
 .screenManageTitle {
   margin: 0;
@@ -364,10 +367,12 @@
 .screenNow, .screenNext { display: grid; gap: var(--s3); min-width: 0; align-content: start; }
 .screenSectionTitle { margin: 0; font-size: var(--text-md); font-weight: var(--fw-strong); }
 .screenPreview { display: block; width: 1280px; height: 720px; border: 0; background: var(--stage); pointer-events: none; }
-.screenPickLabel { font-size: var(--text-sm); font-weight: var(--fw-strong); }
-.screenPick { width: 100%; min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--text-sm); }
-.screenActions { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.screenManageDoorway { margin: var(--s1) 0 0; }
+.screenList { display: grid; margin: 0; padding: 0; list-style: none; }
+.screenList > li { display: grid; gap: var(--s2); padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.screenRow { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; }
+.screenRow > span:first-child { min-width: 0; font-size: var(--text-sm); overflow-wrap: anywhere; word-break: keep-all; }
+.screenRow > button { flex: none; }
+.screenOnAir { display: inline-flex; flex: none; align-items: center; gap: var(--s2); color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); }
 @media (max-width: 1100px) {
   .screenManageGrid { grid-template-columns: minmax(0, 1fr); }
 }
@@ -700,6 +705,13 @@
   width: 100%;
   min-height: 44px;
 }
+
+/* A checkbox keeps its own size beside its sentence. */
+.form input[type="checkbox"] { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; }
+.form :global(.checkbox-field) label { display: flex; margin: 0; font-weight: var(--fw-regular); }
+
+.chosenType { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.chosenType b { margin-left: var(--s2); color: var(--ink); font-weight: var(--fw-strong); }
 
 /* ---- 응답·검토 tab (V3.3 V36): the former review drawer, now an inline panel of the second tab ---- */
 /* Both tab panels stay mounted; the tab strip hides the other one with [hidden]. */
