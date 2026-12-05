@@ -240,7 +240,9 @@ test('games gather in one 참여하기 hub, the detail header is a quiet bar, an
   assert.match(landing, /export const PLAY_KEYS = \["lucky", "roulette", "vote", "stamp"\] as const;/u);
   assert.match(landing, /settings\.order\.filter\(/u, 'the hub keeps the operator order');
   assert.match(landing, /!settings\.hidden\.includes\(key\) && !unavailable\.includes\(key\)/u, 'hidden and disabled games never appear');
-  assert.match(landing, /const entries: Menu\[\] = \[\.\.\.noticeEntries, \.\.\.\(playKeys\.length \|\| hasPrograms \? \[playMenu\] : \[\]\)\];/u, 'the home lists the notice and the hub only');
+  // W56: the rule lives in homeEntries so the console compares what the home really draws.
+  assert.match(landing, /play: playMenuKeys\(homeMenus, unavailable\)\.length > 0 \|\| hasPrograms,/u);
+  assert.match(landing, /const entries: Menu\[\] = \[\.\.\.noticeEntries, \.\.\.\(drawn\.play \? \[playMenu\] : \[\]\)\];/u);
   assert.doesNotMatch(landing, /참여 콘텐츠 보기/u, 'the separate engage link is folded into the hub');
   assert.match(shell, /activeTab === "play" && \(\s*<PlayHub/su, 'the hub is a home tab, so back, focus and the unsaved-work guard behave like the others');
   assert.match(shell, /href=\{`\$\{base\}\/engage`\}/u, 'quizzes, surveys and Q&A open the existing engage screen');

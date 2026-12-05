@@ -70,6 +70,17 @@ type AttendeeHomeLandingProps = {
   photos?: HomePhoto[];
 };
 
+// What the menu settings actually put on the home. The console compares two settings by this, so a
+// change nobody can see (the order inside 참여하기) does not count as a different screen.
+export function homeEntries(homeMenus: HomeMenus | undefined, unavailable: HomeMenuKey[] = [], programs: HomeProgram[] = [], hasPrograms = false) {
+  const settings = normalizeHomeMenus(homeMenus);
+  return {
+    notice: !unavailable.includes("notice") && !settings.hidden.includes("notice" as (typeof settings.hidden)[number]),
+    play: playMenuKeys(homeMenus, unavailable).length > 0 || hasPrograms,
+    programIds: settings.programs.filter((id) => programs.some((program) => program.id === id)),
+  };
+}
+
 // One landing, three compositions (homeStyle.layout): tile (compact banner,
 // square tiles), poster (tall banner, round icon menus) and instagram (slim
 // banner, a feed of approved participant photos, list menus). Entries, ticket
@@ -107,13 +118,13 @@ export default function AttendeeHomeLanding({
     ...ordered.filter((menu) => menu.category === "Engagement"),
   ].filter((menu) => !unavailable.includes(menu.key) && (menu.key === "qr" || !menuSettings.hidden.includes(menu.key as typeof menuSettings.hidden[number])));
   const ticket = visibleMenus.find((menu) => menu.key === "qr");
-  const playKeys = playMenuKeys(homeMenus, unavailable);
+  const drawn = homeEntries(homeMenus, unavailable, programs, hasPrograms);
   const playMenu = HOME_MENUS.find((menu) => menu.key === "play")!;
   const noticeEntries = visibleMenus.filter((menu) => menu.key === "notice");
   // 홈에는 공지·참여하기만 둔다. 퀴즈·설문 같은 참여 콘텐츠가 있어도 참여하기가 열린다.
-  const entries: Menu[] = [...noticeEntries, ...(playKeys.length || hasPrograms ? [playMenu] : [])];
+  const entries: Menu[] = [...noticeEntries, ...(drawn.play ? [playMenu] : [])];
   const programById = new Map(programs.map((program) => [program.id, program]));
-  const selectedPrograms = menuSettings.programs.flatMap((id) => programById.has(id) ? [programById.get(id)!] : []);
+  const selectedPrograms = drawn.programIds.map((id) => programById.get(id)!);
   const showLinks = Boolean(slug || preview);
   const shape = layout === "tile" ? "tile" : layout === "poster" ? "circle" : "row";
   const feedPhotos = photos.slice(0, HOME_FEED_LIMIT);

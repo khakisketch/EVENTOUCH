@@ -139,12 +139,12 @@ test("the workspace hands the read and the send to that decision, once, and retu
 
 test("the common preview head serves the content and design tabs and leaves a seam for the 신청 양식 tab", () => {
   const head = readWeb("app", "console", "console-ui", "PreviewHead.tsx");
-  for (const text of ["편집 중", "게시본", "첫 방문", "등록 후", "크게 보기", "미리보기 기준", "미리보기 대상"]) assert.ok(head.includes(text), `the head says ${text}`);
+  for (const text of ["수정한 화면", "지금 참가자 화면", "첫 방문", "등록 후", "크게 보기", "미리보기 기준", "미리보기 대상"]) assert.ok(head.includes(text), `the head says ${text}`);
   assert.match(head, /import \{ Seg \} from "\.\/Seg"/u, "the head does not reach into a page folder");
   assert.match(head, /describedBy=\{audienceDisabled \? audienceReasonId : undefined\}/u, "a disabled choice says why to assistive tech");
   assert.doesNotMatch(head, /<span title=/u);
   assert.match(head, /tone === "light" \? <p className=\{styles\.title\}>/u, "the full-view stage does not repeat the dialog title");
-  assert.match(head, /publishedDisabled\?: string/u, "a tab with no published data to draw disables 게시본 and says why");
+  assert.match(head, /canCompare: boolean/u, "each tab says whether the two screens differ (W56)");
   assert.match(head, /audienceDisabled\?: string/u);
   const preview = read("content", "ContentPhonePreview.tsx");
   assert.match(preview, /<PreviewHead/u);

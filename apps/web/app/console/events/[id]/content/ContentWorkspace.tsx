@@ -1658,52 +1658,67 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   const programMeta = (value: { date: string; start: string; end: string; place: string }) =>
     [formatDay(value.date), value.start && value.end ? `${value.start} ~ ${value.end}` : value.start, value.place].filter(Boolean).join(" · ");
 
-  // Phone content: what attendees see now (published items) plus the one
-  // item being edited, drawn from its live draft and outlined.
-  // 게시본 draws only what attendees see (the published values, no draft outline); 편집 중 adds the
-  // item being edited from its live draft.
-  const showDraft = previewSource === "draft";
+  // Phone content. 지금 참가자 화면 is the published items only; 수정한 화면 adds the one item being
+  // edited, drawn from its live draft and outlined. The switch is offered only while they differ.
   const editingNotice = noticeDialogOpen && noticeDraft.id ? state.notices.find((item) => item.id === noticeDraft.id) : undefined;
   const editingProgram = programDialogOpen && programDraft.id ? state.program.find((item) => item.id === programDraft.id) : undefined;
-  const previewNotices: PreviewNotice[] = [
-    ...state.notices.flatMap((item): PreviewNotice[] => {
-      if (showDraft && noticeDialogOpen && noticeDraft.id === item.id) {
-        return [{ id: item.id, title: noticeDraft.title, body: noticeDraft.body, pinned: noticeDraft.pinned, editing: true, unpublished: !item.published }];
-      }
-      return item.published ? [{ id: item.id, title: item.title, body: item.body, pinned: item.pinned, editing: false, unpublished: false }] : [];
-    }),
-    ...(showDraft && noticeDialogOpen && !noticeDraft.id ? [{ id: "", title: noticeDraft.title, body: noticeDraft.body, pinned: noticeDraft.pinned, editing: true, unpublished: true }] : []),
-  ].sort((left, right) => Number(right.pinned) - Number(left.pinned));
-  const previewPrograms: PreviewProgram[] = [
-    ...state.program.flatMap((item): PreviewProgram[] => {
-      if (showDraft && programDialogOpen && programDraft.id === item.id) {
-        return [{ id: item.id, title: programDraft.title, date: programDraft.date, start: programDraft.start, end: programDraft.end, place: programDraft.place, description: programDraft.description, editing: true, unpublished: !item.published }];
-      }
-      return item.published ? [{ id: item.id, title: item.title, date: item.date, start: item.start, end: item.end, place: item.place, description: item.description, editing: false, unpublished: false }] : [];
-    }),
-    ...(showDraft && programDialogOpen && !programDraft.id ? [{ id: "", title: programDraft.title, date: programDraft.date, start: programDraft.start, end: programDraft.end, place: programDraft.place, description: programDraft.description, editing: true, unpublished: true }] : []),
-  ];
-  const venueEditing = showDraft && venueDraft !== null && (venueDirty || Boolean(venueFile));
-  const venueShown = venueEditing && venueDraft ? venueDraft : state.venue;
-  const previewVenue: PreviewVenue = {
-    name: venueShown.name, address: venueShown.address, directions: venueShown.directions, contact: venueShown.contact, description: venueShown.description,
-    mapUrl: venueEditing ? (venuePreview || fileUrl(venueShown.map?.image)) : fileUrl(state.venue.map?.image),
-    mapAlt: venueShown.map?.alt ?? "", editing: venueEditing,
+  const phoneContent = (showDraft: boolean) => {
+    const previewNotices: PreviewNotice[] = [
+      ...state.notices.flatMap((item): PreviewNotice[] => {
+        if (showDraft && noticeDialogOpen && noticeDraft.id === item.id) {
+          return [{ id: item.id, title: noticeDraft.title, body: noticeDraft.body, pinned: noticeDraft.pinned, editing: true, unpublished: !item.published }];
+        }
+        return item.published ? [{ id: item.id, title: item.title, body: item.body, pinned: item.pinned, editing: false, unpublished: false }] : [];
+      }),
+      ...(showDraft && noticeDialogOpen && !noticeDraft.id ? [{ id: "", title: noticeDraft.title, body: noticeDraft.body, pinned: noticeDraft.pinned, editing: true, unpublished: true }] : []),
+    ].sort((left, right) => Number(right.pinned) - Number(left.pinned));
+    const previewPrograms: PreviewProgram[] = [
+      ...state.program.flatMap((item): PreviewProgram[] => {
+        if (showDraft && programDialogOpen && programDraft.id === item.id) {
+          return [{ id: item.id, title: programDraft.title, date: programDraft.date, start: programDraft.start, end: programDraft.end, place: programDraft.place, description: programDraft.description, editing: true, unpublished: !item.published }];
+        }
+        return item.published ? [{ id: item.id, title: item.title, date: item.date, start: item.start, end: item.end, place: item.place, description: item.description, editing: false, unpublished: false }] : [];
+      }),
+      ...(showDraft && programDialogOpen && !programDraft.id ? [{ id: "", title: programDraft.title, date: programDraft.date, start: programDraft.start, end: programDraft.end, place: programDraft.place, description: programDraft.description, editing: true, unpublished: true }] : []),
+    ];
+    // A saved draft that is not published yet belongs to the edited screen too.
+    const venueEditing = showDraft && venueDraft !== null && (venueDirty || Boolean(venueFile) || hasChanges(venueChanges(state.venue)));
+    const venueShown = venueEditing && venueDraft ? venueDraft : state.venue;
+    const previewVenue: PreviewVenue = {
+      name: venueShown.name, address: venueShown.address, directions: venueShown.directions, contact: venueShown.contact, description: venueShown.description,
+      mapUrl: venueEditing ? (venuePreview || fileUrl(venueShown.map?.image)) : fileUrl(state.venue.map?.image),
+      mapAlt: venueShown.map?.alt ?? "", editing: venueEditing,
+    };
+    return { notices: previewNotices, programs: previewPrograms, venue: previewVenue };
   };
+  const draftContent = phoneContent(true);
+  const publishedContent = phoneContent(false);
+  // Compare what attendees would read on the screen the phone is showing, not the editing marks. The
+  // home draws no notice, schedule or venue text, so it never differs here.
+  const readable = (content: typeof draftContent) => JSON.stringify(
+    previewScreen === "notice" ? content.notices.map((item) => [item.id, item.title, item.body ?? "", Boolean(item.pinned)])
+      : previewScreen === "program" ? content.programs.map((item) => [item.id, item.title, item.date, item.start, item.end, item.place, item.description ?? ""])
+      : previewScreen === "venue" ? { ...content.venue, editing: false }
+      : null,
+  );
+  const canCompare = readable(draftContent) !== readable(publishedContent);
+  if (!canCompare && previewSource !== "draft") setPreviewSource("draft");
+  const shown = canCompare && previewSource === "published" ? publishedContent : draftContent;
   const renderPhone = (mode: "rail" | "stage") => (
     <ContentPhonePreview
       eventName={state.eventName}
       eventDate={state.eventMeta.date ?? ""}
       screen={previewScreen}
       onScreen={(next) => { if (next === "home" || next === activeTab) setPreviewScreen(next); else selectTab(next); }}
-      source={previewSource}
+      source={canCompare ? previewSource : "draft"}
+      canCompare={canCompare}
       onSource={setPreviewSource}
       audience={previewAudience}
       onAudience={setPreviewAudience}
       design={state.design}
-      notices={previewNotices}
-      programs={previewPrograms}
-      venue={previewVenue}
+      notices={shown.notices}
+      programs={shown.programs}
+      venue={shown.venue}
       designHref={designHref}
       imageSrc={(fileId) => `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(fileId)}`}
       mode={mode}

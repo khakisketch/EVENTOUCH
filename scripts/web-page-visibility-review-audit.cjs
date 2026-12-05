@@ -234,8 +234,8 @@ async function main() {
     await command('event.features', { features: eventRecord.features.filter(value => value !== 'venue'), expectedFeatures: eventRecord.features });
     await page.reload({ waitUntil: 'networkidle' });
     await openStudioPanel(page, 'exposure');
-    await page.getByRole('radiogroup', { name: '미리보기 기준' }).getByRole('radio', { name: '게시본', exact: true }).click();
-    await page.getByText(/표시 설정.*모두 켜짐/).waitFor();
+    assert.equal(await page.getByRole('radiogroup', { name: '미리보기 기준' }).count(), 0, 'a published page has nothing to switch');
+    assert.ok(await page.getByRole('radiogroup', { name: '미리보기 대상' }).count() > 0, 'the preview head itself is still there');
     assert.equal(await page.getByText('전체 항목 노출', { exact: false }).count(), 0);
     await attendee.goto(eventUrl, { waitUntil: 'networkidle' });
     assert.equal(await attendee.getByRole('heading', { name: '오시는 길', exact: true }).count(), 0, 'disabled venue feature stays hidden despite enabled setting');
@@ -313,8 +313,8 @@ async function main() {
     await dialog.getByRole('button', { name: '게시하기', exact: true }).click();
     await page.getByText(/기획 단계.*참가자.*공개되지/).first().waitFor();
     await page.getByText('페이지 게시됨 · 행사 비공개', { exact: true }).first().waitFor();
-    await page.getByRole('radiogroup', { name: '미리보기 기준' }).getByRole('radio', { name: '게시본', exact: true }).click();
-    assert.equal(await page.getByRole('radiogroup', { name: '미리보기 기준' }).getByRole('radio', { name: '게시본', exact: true }).getAttribute('aria-checked'), 'true', 'the published preview is selected');
+    assert.equal(await page.getByRole('radiogroup', { name: '미리보기 기준' }).count(), 0, 'a published page has nothing to switch');
+    assert.ok(await page.getByRole('radiogroup', { name: '미리보기 대상' }).count() > 0, 'the preview head itself is still there');
     await page.getByText(/기획 단계.*참가자.*공개되지/).first().waitFor();
     await page.screenshot({ path: path.join(out, 'draft-published-1280.png'), fullPage: true });
     assert.equal((await attendee.goto(draftEventUrl, { waitUntil: 'networkidle' })).status(), 404, 'saving page settings does not expose the event');

@@ -41,7 +41,6 @@
 .phoneWordmark { font-size: var(--text-md); font-weight: var(--fw-heavy); letter-spacing: 0.04em; }
 .phoneContext { font-weight: var(--fw-strong); }
 .phoneSheet { margin-bottom: var(--s5); }
-.phoneEmpty { margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .phone input:disabled, .phone select:disabled { background-color: var(--paper); color: var(--muted); opacity: 1; }
 .phone .phoneFieldActive input:not([type="checkbox"]), .phone .phoneFieldActive select { border: 2px solid var(--ink); }
 .phone .phoneFieldActive input[type="checkbox"] { outline: 2px solid var(--ink); outline-offset: 2px; }

@@ -19,7 +19,7 @@ import {
   type HomeStyle,
 } from "../../../../../lib/attendee-home";
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "../../../../../lib/attendee-home-menus";
-import AttendeeHomeLanding from "../../../../event/[slug]/home/AttendeeHomeLanding";
+import AttendeeHomeLanding, { homeEntries } from "../../../../event/[slug]/home/AttendeeHomeLanding";
 import attendeeHomeStyles from "../../../../event/[slug]/home/home.module.css";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import { EventPageSwitch } from "../../../console-ui/ConsoleViewSwitch";
@@ -1373,9 +1373,17 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
           "--home-background-copy": homeBackgroundInk(state.publishedDesign.homeStyle.backgroundColor),
         }),
   } as CSSProperties;
-  const showingPublished = previewSource === "published";
+  // The switch is offered only while something the phone draws differs from the published page (W56).
+  const drawnMenus = (menus: HomeMenus, showAnnouncements: boolean) => JSON.stringify(homeEntries(menus,
+    [...state.unavailableMenus, ...(showAnnouncements ? [] : ["notice" as const])], state.availablePrograms, state.availablePrograms.length > 0));
+  const canCompare = Boolean(state.publishedAt) && (upload !== null ||
+    (Object.keys(state.form.homeStyle) as (keyof HomeStyle)[]).some((key) => state.form.homeStyle[key] !== state.publishedDesign.homeStyle[key]) ||
+    !sameHomeImage(state.form.keyvisual, state.publishedDesign.keyvisual) ||
+    drawnMenus(state.form.homeMenus, state.pageFields.showAnnouncements) !== drawnMenus(state.publishedDesign.homeMenus, state.publishedPageFields.showAnnouncements) ||
+    state.pageFields.accent !== state.publishedPageFields.accent);
+  if (!canCompare && previewSource !== "draft") setPreviewSource("draft");
+  const showingPublished = canCompare && previewSource === "published";
   const previewBackground = (showingPublished ? state.publishedDesign.homeStyle : state.form.homeStyle).backgroundColor;
-  const hasPublished = Boolean(state.publishedAt);
   // Per-group unsaved markers derive from the same saved baselines the
   // save guard compares: no new data, only a group-level reading of the
   // existing dirty state so a long form shows where the changes sit.
@@ -1641,7 +1649,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
           <div className={studio.stageBar}>
             <PreviewHead
               compact
-              source={previewSource} onSource={setPreviewSource}
+              source={showingPublished ? "published" : "draft"} onSource={setPreviewSource} canCompare={canCompare}
               audience={previewHasTicket ? "registered" : "first"} onAudience={(next) => setPreviewHasTicket(next === "registered")}
               onExpand={() => setStageOpen(true)}
             />
@@ -1657,9 +1665,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
               chromeColor={previewBackground}
               scrollLabel={`${previewSize.width}×${previewSize.height} 홈 디자인 미리보기`}
             >
-              {showingPublished && !hasPublished ? (
-                <p className={styles.previewNote}>아직 게시된 화면이 없습니다</p>
-              ) : (
               <div className={`${styles.previewHome} ${attendeeHomeStyles.homePage}`} style={showingPublished ? publishedPreviewStyle : previewStyle}>
                 <AttendeeHomeLanding
                   eventName={state.eventName}
@@ -1680,7 +1685,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                   shortViewport={previewSize.height <= 820}
                 />
               </div>
-              )}
             </DeviceFrame>
           </div>
           </div>
@@ -1701,7 +1705,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
           {!showingPublished && designDirty && !uploadBlocked ? <p className={styles.previewNote}>미저장 변경이 미리보기에 바로 반영됩니다.</p> : null}
           {!showingPublished && upload?.status === "failed" ? <p className={styles.previewNote}>업로드가 확인되지 않았습니다. 미리보기에는 선택한 파일을 표시하고 있어요.</p> : null}
           {!showingPublished && state.form.homeStyle.heroLayout === "image-only" ? <p className={styles.previewNote}>이미지만 배치해도 제목은 스크린리더용으로 유지됩니다.</p> : null}
-          {showingPublished && hasPublished ? (
+          {showingPublished ? (
             <p className={styles.previewNote}>
               게시된 소개: {state.publishedPageFields.intro || "소개 없음"} · 강조색 {state.publishedPageFields.accent}
               {publishedVisibility.length ? ` · 표시 설정: ${publishedVisibility.join(" · ")}` : " · 표시 설정 모두 켜짐"}
@@ -2028,7 +2032,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
             <div className={studio.stageDialogBar}>
               <PreviewHead
                 tone="dark"
-                source={previewSource} onSource={setPreviewSource}
+                source={showingPublished ? "published" : "draft"} onSource={setPreviewSource} canCompare={canCompare}
                 audience={previewHasTicket ? "registered" : "first"} onAudience={(next) => setPreviewHasTicket(next === "registered")}
               />
               <ProductButton type="button" variant="ghost" className={studio.stageClose} onClick={() => setStageOpen(false)}>닫기</ProductButton>
@@ -2042,9 +2046,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
               chromeColor={previewBackground}
               scrollLabel={`${previewSize.width}×${previewSize.height} 홈 디자인 큰 미리보기`}
             >
-              {showingPublished && !hasPublished ? (
-                <p className={styles.previewNote}>아직 게시된 화면이 없습니다</p>
-              ) : (
               <div className={`${styles.previewHome} ${attendeeHomeStyles.homePage}`} style={showingPublished ? publishedPreviewStyle : previewStyle}>
                 <AttendeeHomeLanding
                   eventName={state.eventName}
@@ -2065,7 +2066,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                   shortViewport={previewSize.height <= 820}
                 />
               </div>
-              )}
             </DeviceFrame>
           </div></div>
           </div>

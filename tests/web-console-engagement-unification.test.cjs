@@ -394,18 +394,19 @@ test('engagement-growth: program cards aggregate results without new APIs or ide
 test('engagement-growth: attendee preview switches between draft and published read-only', () => {
   const theme = read(THEME);
   assert.match(theme, /previewSource/, 'preview source state exists');
-  // The common head (V3.3 U7) carries the labelled segmented groups 「편집 중 | 게시본」 and 「첫 방문 | 등록 후」.
+  // The common head (V3.3 U7) carries the labelled segmented groups 「수정한 화면 | 지금 참가자 화면」 and 「첫 방문 | 등록 후」.
   assert.match(theme, /<PreviewHead/, 'the design tab uses the common preview head');
   const head = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/console-ui/PreviewHead.tsx'), 'utf8');
   assert.match(head, /미리보기 기준/, 'switch is a labelled segmented group');
-  assert.match(head, /편집 중/, 'draft view stays available');
-  assert.match(head, /게시본/, 'published view is offered');
+  assert.match(head, /수정한 화면/, 'draft view stays available');
+  assert.match(head, /지금 참가자 화면/, 'published view is offered');
+  assert.match(head, /\{canCompare \? \(/, 'the switch is offered only while the two screens differ (W56)');
   assert.match(head, /첫 방문/);
   assert.match(head, /등록 후/);
   assert.doesNotMatch(theme, /티켓 있음|티켓 없음/, 'the ticket select is replaced by 첫 방문 | 등록 후');
   assert.match(theme, /state\.publishedDesign\.homeStyle/, 'published view feeds the real landing from publishedDesign');
   assert.match(theme, /state\.publishedPageFields/, 'published view reads publishedPageFields without touching editor fields');
-  assert.match(theme, /아직 게시된 화면이 없습니다/, 'empty published state is explained');
+  assert.match(theme, /const canCompare = Boolean\(state\.publishedAt\) &&/, 'nothing published yet means nothing to compare');
   assert.match(theme, /id="home-preview-heading"/, 'preview heading anchor stays');
   assert.match(theme, /390×700/, 'existing viewport sizes stay');
   assert.match(theme, /\n\s+preview\n/, 'landing stays in preview mode with menus disabled');

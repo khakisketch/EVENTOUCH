@@ -1434,9 +1434,10 @@ async function main() {
         await check(`phone/preview-status@${width}`, async () => {
           await go('attendeePage');
           // On a phone the studio hides its inline preview; 크게 보기 opens the full-screen stage. Its source
-          // switch (편집 중 / 게시본) must stay one readable line.
+          // audience switch (첫 방문 / 등록 후) must stay one readable line;
+          // the source switch only appears while the two screens differ (W56).
           await page.getByRole('button', { name: '크게 보기', exact: true }).click();
-          const status = page.getByRole('dialog', { name: '참가자 홈 미리보기' }).getByRole('radiogroup', { name: '미리보기 기준' }).getByRole('radio', { name: '편집 중', exact: true }).first();
+          const status = page.getByRole('dialog', { name: '참가자 홈 미리보기' }).getByRole('radiogroup', { name: '미리보기 대상' }).getByRole('radio', { name: '첫 방문', exact: true }).first();
           await status.scrollIntoViewIfNeeded();
           const lines = await status.evaluate((element) => {
             // Count painted lines of the label's own text nodes (wrapper boxes would add their own tops).

@@ -54,18 +54,19 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
   draftVersion: number;
   sheet?: PreviewSheet;
 }) {
-  // 「게시본」 is offered only while the published form data is on the client (V3.3 7절).
-  const publishedReason = publishedVersion === 0 ? "아직 게시된 신청 양식이 없습니다." : !publishedFields ? "게시된 항목을 확인하지 못했습니다." : undefined;
-  const [mode, setMode] = useState<PreviewMode>(publishedVersion > 0 && publishedVersion === draftVersion && !publishedReason ? "published" : "draft");
+  // The switch is offered only while a published form is on the client and its fields differ (W56).
+  const asDrawn = (list: PreviewField[]) => JSON.stringify(list.map((field) => [field.id, field.label, field.type, field.required, field.options]));
+  const canCompare = publishedVersion > 0 && publishedFields !== null && asDrawn(publishedFields) !== asDrawn(draftFields);
+  const [mode, setMode] = useState<PreviewMode>("draft");
   // 신청 양식 is what a visitor without a ticket sees: the audience choice is shown fixed on 「첫 방문」.
   const [audience, setAudience] = useState<PreviewAudience>("first");
   const [stageOpen, setStageOpen] = useState(false);
-  const isPublished = mode === "published" && !publishedReason;
+  if (!canCompare && mode !== "draft") setMode("draft");
+  const isPublished = canCompare && mode === "published";
   const fields = isPublished ? publishedFields ?? [] : draftFields;
   const screenRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (activeId || draftVersion > publishedVersion || publishedReason) setMode("draft");
-    else if (publishedVersion > 0 && draftVersion === publishedVersion) setMode("published");
+    if (activeId || draftVersion > publishedVersion) setMode("draft");
   }, [activeId, draftVersion, publishedVersion]);
   // The field being edited scrolls into view inside the phone.
   useEffect(() => {
@@ -79,7 +80,6 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
   // The look the real application page wears: a1 white, or a2 the event ground, with the 강조색 as the accent.
   const look = attendeeLook(theme.homeStyle, theme.accent);
   const chrome = theme.homeStyle.backgroundColor;
-  const showFields = !(isPublished && (publishedVersion === 0 || !publishedFields));
 
   const phone = (stage: boolean) => {
     const idPrefix = stage ? "stage-" : "";
@@ -97,11 +97,6 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
           <div className={registerStyles.sheetBody}>
             <EventFacts slug="preview" context={context} />
             <div className={`registration-form ${registerStyles.form}`}>
-              {!showFields ? (
-                <p className={styles.phoneEmpty}>
-                  {isPublished && publishedVersion === 0 ? "아직 게시된 신청서가 없습니다." : "게시된 항목을 확인하지 못했습니다."}
-                </p>
-              ) : (
                 <>
                   <section className={registerStyles.stepSection}>
                     <p className={registerStyles.outcomeNote}>
@@ -176,7 +171,6 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
                     </section>
                   ) : null}
                 </>
-              )}
               <div className={styles.phoneFooter}>
                 <ProductButton type="button" variant="primary" className={styles.phoneCta} disabled>신청하기</ProductButton>
               </div>
@@ -195,7 +189,7 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
     <>
       <div className={styles.previewRail}>
         <PreviewHead title="참가자 신청 화면" compact source={isPublished ? "published" : "draft"} onSource={setMode}
-          audience={audience} onAudience={setAudience} publishedDisabled={publishedReason}
+          audience={audience} onAudience={setAudience} canCompare={canCompare}
           audienceDisabled="신청 화면은 등록 전 방문자에게만 보입니다." onExpand={() => setStageOpen(true)} />
         {phone(false)}
       </div>
@@ -204,7 +198,7 @@ export default function FieldsPhonePreview({ eventName, publishedFields, draftFi
           <div className={studio.stageDialog}>
             <div className={studio.stageDialogBar}>
               <PreviewHead tone="dark" source={isPublished ? "published" : "draft"} onSource={setMode}
-                audience={audience} onAudience={setAudience} publishedDisabled={publishedReason}
+                audience={audience} onAudience={setAudience} canCompare={canCompare}
                 audienceDisabled="신청 화면은 등록 전 방문자에게만 보입니다." />
               <ProductButton type="button" variant="ghost" className={studio.stageClose} onClick={() => setStageOpen(false)}>닫기</ProductButton>
             </div>

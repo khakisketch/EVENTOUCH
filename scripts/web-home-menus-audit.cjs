@@ -76,9 +76,9 @@ async function main() {
     assert.ok(previewLinks.findIndex(item => item.includes('관객 질문')) < previewLinks.findIndex(item => item.includes('무대 질문')));
     // 2026-12-01: the inline 저장 전 변경 내용 확인 fold is gone; the visible-name order is checked in the 게시 검토 dialog below.
     await editor.screenshot({ path: path.join(out, 'after-editor-1280.png'), fullPage: true });
-    await editor.getByRole('radio', { name: '게시본', exact: true }).click();
+    await editor.getByRole('radio', { name: '지금 참가자 화면', exact: true }).click();
     assert.equal(await preview.getByRole('button', { name: '공지사항', exact: true }).count(), 1, 'published preview remains unchanged');
-    await editor.getByRole('radio', { name: '편집 중', exact: true }).click();
+    await editor.getByRole('radio', { name: '수정한 화면', exact: true }).click();
     assert.equal(await attendeeMenu.getByRole('button', { name: '공지사항', exact: true }).count(), 1, 'unsaved edits are private');
 
     phase = 'commit response loss and retry';

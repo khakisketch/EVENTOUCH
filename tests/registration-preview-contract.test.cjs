@@ -22,10 +22,10 @@ test('operator form preview uses the attendee field order and real disabled cont
       if (id === 'react') return React;
       if (id === 'react/jsx-runtime') return require(path.join(__dirname, '..', 'apps/web/node_modules/react/jsx-runtime'));
       if (id.endsWith('fields.module.css') || id.endsWith('register.module.css') || id.endsWith('studio.module.css')) return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
-      // V3.3 (2026-12-02): the common preview head (편집 중 | 게시본, 첫 방문 | 등록 후) replaces the two ghost buttons.
+      // V3.3 (2026-12-02): the common preview head (수정한 화면 | 지금 참가자 화면, 첫 방문 | 등록 후) replaces the two ghost buttons.
       if (id.endsWith('/PreviewHead')) return { default: (props) => React.createElement('div', {
         'data-preview-head': '', 'data-source': props.source, 'data-audience': props.audience,
-        'data-published-disabled': props.publishedDisabled || undefined, 'data-audience-disabled': props.audienceDisabled || undefined,
+        'data-can-compare': String(props.canCompare), 'data-audience-disabled': props.audienceDisabled || undefined,
       }, props.title) };
       // W1 (2026-12-02): 「크게 보기」 opens the large view in a dialog; it is closed while the rail is rendered here.
       if (id.endsWith('/ConsoleDialog')) return { default: () => null };
@@ -74,14 +74,14 @@ test('operator form preview uses the attendee field order and real disabled cont
   assert.match(html, /<button[^>]*disabled=""[^>]*>신청하기<\/button>/);
   assert.match(html, /aria-hidden="true"/);
 
-  const published = renderToStaticMarkup(React.createElement(Preview, { ...props, draftVersion: 2 }));
+  // W56: the switch is offered only while the drawn fields differ from the published ones.
+  assert.match(html, /data-source="draft"[^>]*data-can-compare="true"/, 'an unpublished change opens on the draft and can be compared');
+  const published = renderToStaticMarkup(React.createElement(Preview, { ...props, draftVersion: 2, draftFields: props.publishedFields }));
   assert.doesNotMatch(published, /phoneStatus/);
-  assert.match(published, /data-source="published"/, 'a form that equals the published one opens on 게시본');
-  assert.match(html, /data-source="draft"/, 'an unpublished change opens on the draft');
-  assert.doesNotMatch(published, /data-published-disabled/, 'published data on the client turns 게시본 on');
+  assert.match(published, /data-source="draft"[^>]*data-can-compare="false"/, 'a form that equals the published one has nothing to switch');
   assert.match(published, /data-audience="first"[^>]*data-audience-disabled=/, 'the application form is only what a first visit sees');
   const neverPublished = renderToStaticMarkup(React.createElement(Preview, { ...props, publishedVersion: 0, publishedFields: null, draftVersion: 1 }));
-  assert.match(neverPublished, /data-source="draft"[^>]*data-published-disabled="아직 게시된 신청 양식이 없습니다\."/, '게시본 is off while nothing is published');
+  assert.match(neverPublished, /data-source="draft"[^>]*data-can-compare="false"/, 'nothing published yet means nothing to compare');
   assert.match(published, /<label[^>]*>소속<span[^>]*> \(선택\)<\/span><\/label>/);
   assert.doesNotMatch(published, /소속 기관/);
 

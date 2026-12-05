@@ -78,9 +78,12 @@ test('the phone shows published items plus the edited draft, outlined, with no c
   assert.match(workspace, /eventDate=\{state\.eventMeta\.date \?\? ""\}/u, 'the event date supplies dates missing from program entries');
   assert.match(workspace, /showSchedule: publishedDesign\.showSchedule !== false/u, 'the preview follows published event date visibility');
   assert.match(workspace, /date: programDraft\.date, start: programDraft\.start, end: programDraft\.end, place: programDraft\.place/u, 'the preview receives timeline fields rather than a flattened meta string');
-  assert.match(workspace, /const venueEditing = showDraft && venueDraft !== null && \(venueDirty \|\| Boolean\(venueFile\)\)/u);
-  // The common head (V3.3 U7): 게시본 draws only what attendees see, with no draft outline; 첫 방문 | 등록 후 is the home's ticket.
-  assert.match(workspace, /const showDraft = previewSource === "draft"/u);
+  assert.match(workspace, /const venueEditing = showDraft && venueDraft !== null && \(venueDirty \|\| Boolean\(venueFile\) \|\| hasChanges\(venueChanges\(state\.venue\)\)\)/u);
+  // The common head (V3.3 U7): 지금 참가자 화면 draws only what attendees see, with no draft outline; 첫 방문 | 등록 후 is the home's ticket.
+  // W56: the switch is offered only while the two differ, and the edited screen is what shows otherwise.
+  assert.match(workspace, /const phoneContent = \(showDraft: boolean\) =>/u);
+  assert.match(workspace, /const canCompare = readable\(draftContent\) !== readable\(publishedContent\)/u);
+  assert.match(workspace, /canCompare && previewSource === "published" \? publishedContent : draftContent/u);
   assert.match(preview, /<PreviewHead/u);
   assert.match(preview, /hasTicket=\{audience === "registered"\}/u);
   // Reopened 2026-11-20: the notice list and the venue card are the guide's own components; the preview feeds them the item being edited.

@@ -68,9 +68,10 @@ type Props = {
   eventDate: string;
   screen: PreviewScreen;
   onScreen: (screen: PreviewScreen) => void;
-  // 편집 중 draws the published items plus the one being edited (outlined); 게시본 draws only what
-  // attendees see, with no draft outline. 등록 후 is the home with a ticket, 첫 방문 without one.
+  // 수정한 화면 draws the published items plus the one being edited (outlined); 지금 참가자 화면 draws
+  // only what attendees see, with no draft outline. 등록 후 is the home with a ticket, 첫 방문 without one.
   source: PreviewSource;
+  canCompare: boolean;
   onSource: (source: PreviewSource) => void;
   audience: PreviewAudience;
   onAudience: (audience: PreviewAudience) => void;
@@ -87,7 +88,7 @@ type Props = {
   onClose?: () => void;
 };
 
-export default function ContentPhonePreview({ eventName, eventDate, screen, onScreen, source, onSource, audience, onAudience, design, notices, programs, venue, designHref, imageSrc, mode = "rail", onExpand, onClose }: Props) {
+export default function ContentPhonePreview({ eventName, eventDate, screen, onScreen, source, canCompare, onSource, audience, onAudience, design, notices, programs, venue, designHref, imageSrc, mode = "rail", onExpand, onClose }: Props) {
   const stage = mode === "stage";
   const hostRef = useRef<HTMLDivElement | null>(null);
   // Stage fit: on a real phone the screen fills the viewport edge to edge
@@ -245,7 +246,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
   // Only the home screen differs between a first visit and a registered attendee; the guide pages are the same.
   const head = (
     <PreviewHead
-      source={source} onSource={onSource}
+      source={source} onSource={onSource} canCompare={canCompare}
       audience={audience} onAudience={onAudience}
       audienceDisabled={screen === "home" ? undefined : "첫 방문과 등록 후는 홈 화면에서만 달라집니다."}
       onExpand={onExpand}

@@ -380,19 +380,19 @@ async function main() {
     await page.getByText('게시했습니다. 이 행사를 보는 참가자에게', { exact: false }).first().waitFor();
     pageExperience = (await bootstrap()).workspaces[f.eventId].pageExperience;
     check('published background matches saved draft', pageExperience.published.homeStyle.backgroundColor === '#FFF1E8');
-    await act(theme, () => page.getByRole('radio', { name: '게시본', exact: true }).click());
     if (PHASE === 'after') {
+      check('right after publishing there is nothing to switch', await page.getByRole('radiogroup', { name: '미리보기 기준' }).count() === 0);
       await openStudioPanel(page, 'text');
       const title = page.locator('#home-hero-title');
       const originalTitle = await title.inputValue();
       await title.fill('검증용 미게시 배너 제목');
+      await act(theme, () => page.getByRole('radio', { name: '지금 참가자 화면', exact: true }).click());
       check('published preview does not show an unsaved banner title', !(await previewRegion().innerText()).includes('검증용 미게시 배너 제목'));
       await title.fill(originalTitle);
     }
     await finish(theme, 'theme-published');
 
     if (PHASE === 'before') return;
-    await page.getByRole('radio', { name: '편집 중', exact: true }).click();
     await openStudioPanel(page, 'banner');
     const pick = (group, name) => page.getByRole('radiogroup', { name: group, exact: true }).getByRole('radio', { name, exact: true });
     await pick('사진 초점', '위').click();
