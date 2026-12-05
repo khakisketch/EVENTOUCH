@@ -356,11 +356,10 @@ function contentStatusOf(item: { published: boolean; publishedAt: string }, edit
 
 // What the editor says about reaching attendees, by the item's real state.
 function previewTieText(item: { published: boolean; publishedAt: string } | null): string {
-  const lead = "편집 중인 내용은 폰 미리보기에 윤곽선으로 먼저 보입니다. ";
-  if (!item) return `${lead}게시하기 전까지 참가자에게는 보이지 않습니다.`;
-  if (item.published) return `${lead}현재 게시된 내용입니다. 수정한 뒤 다시 게시하면 반영됩니다.`;
-  if (item.publishedAt) return `${lead}게시를 내린 상태라 참가자에게는 보이지 않습니다. 다시 보이려면 게시 검토를 거쳐 게시하세요.`;
-  return `${lead}아직 게시하지 않아 참가자에게는 보이지 않습니다. 게시 검토를 거쳐 게시하세요.`;
+  if (!item) return "게시하기 전까지 참가자에게는 보이지 않습니다.";
+  if (item.published) return "게시 중입니다. 수정하면 다시 게시해야 반영됩니다.";
+  if (item.publishedAt) return "게시를 내려 참가자에게 보이지 않습니다. 게시 검토를 거쳐 다시 게시하세요.";
+  return "아직 참가자에게 보이지 않습니다. 게시 검토를 거쳐 게시하세요.";
 }
 
 // Reopened 2026-11-20 (디자인 시스템 적용): state is one StatusPill everywhere

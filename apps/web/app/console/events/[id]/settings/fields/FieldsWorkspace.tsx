@@ -334,7 +334,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
     <section className={styles.board} aria-labelledby="application-fields-heading">
       <h2 className="sr-only" id="application-fields-heading">항목 관리</h2>
       <p className={styles.intakeLine}>
-        <span>{intakeStatusLabel(state)} · {intakePolicyLine(state)} —{" "}</span>
+        <span>{intakeStatusLabel(state)} · {intakePolicyLine(state)}{" "}</span>
         <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants/registration`}>접수 설정 ›</ProductLink>
       </p>
       {conflict ? <section className={styles.recovery} aria-labelledby="field-conflict-heading">

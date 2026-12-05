@@ -61,8 +61,9 @@ test('참가자 화면 편집기와 공지·장소는 비활성 저장·게시 �
   // 2026-12-01 review fix: the reason that needs the user to act (보관·최신 상태 확인·먼저 초안 저장) is a visible muted
   // line under the header (feedback slot, `styles.help`), not only sr-only text or a title. Everyday reasons ("게시된 내용과
   // 같아…") stay screen-reader text because the chip already says 게시됨.
-  assert.match(theme, /\{publishNeeds \? <p id=\{publishNeeds\.id\} className=\{styles\.help\}>\{publishNeeds\.text\}<\/p> : null\}/u, 'the needed step is a visible, non-sr-only line');
-  assert.match(theme, /"게시 검토: 저장한 초안에만 쓸 수 있습니다\. 먼저 초안을 저장하세요\."/u);
+  // W57: the reason moved onto the docked button bar, beside the buttons it explains.
+  assert.match(theme, /\{publishNeeds \? <p id=\{publishNeeds\.id\} className=\{styles\.help\} data-bar-help>\{publishNeeds\.text\}<\/p> : null\}/u);
+  assert.match(theme, /"초안을 저장하면 게시 검토를 할 수 있습니다\."/u);
   assert.match(theme, /`게시 검토: \$\{publishReason\}`/u, 'archived and conflict reasons are shown with the same prefix');
   const srOnly = theme.slice(theme.indexOf('<div className="sr-only">'));
   const srOnlyBlock = srOnly.slice(0, srOnly.indexOf('</div>'));

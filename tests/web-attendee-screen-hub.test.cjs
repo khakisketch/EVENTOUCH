@@ -254,11 +254,13 @@ test('reopened 2026-12-01: the design header never says "nothing to publish" whi
   assert.match(theme, /own=\{alreadyPublished && !dirty && !upload \? undefined : \{/, 'unsaved changes or an upload keep the design screen\'s own button');
   assert.match(theme, /alreadyPublished && !dirty && !upload \? "게시된 내용과 같아 게시할 변경이 없습니다\."/, 'the "same as published" reason is only given with no local work');
   assert.match(theme, /const publishDescribedBy = canPublish \? undefined : publishReason \? "theme-publish-reason" : dirty \|\| uploadBlocked \? \(uploadBlocked \? "theme-upload-help" : "theme-publish-help"\)/);
-  // The one action-needed reason is a visible muted line in the feedback slot (not only sr-only or a title).
-  assert.match(theme, /\{publishNeeds \? <p id=\{publishNeeds\.id\} className=\{styles\.help\}>\{publishNeeds\.text\}<\/p> : null\}/);
-  assert.match(theme, /const publishNeeds = publishReason && \(state\.archived \|\| conflict\) \? \{ id: "theme-publish-reason", text: `게시 검토: \$\{publishReason\}` \}\s*: publishNeedsSave \? \{ id: "theme-publish-help", text: "게시 검토: 저장한 초안에만 쓸 수 있습니다\. 먼저 초안을 저장하세요\." \}/);
-  const feedbackAt = theme.indexOf('feedback={');
-  assert.ok(theme.indexOf('publishNeeds ?', feedbackAt) > feedbackAt && theme.indexOf('publishNeeds ?', feedbackAt) < theme.indexOf('>\n      {loadPublishedPending', feedbackAt), 'the line sits in the page feedback slot under the header');
+  // The one action-needed reason is a visible muted line (not only sr-only or a title).
+  // W57: the reason moved onto the docked button bar, beside the buttons it explains.
+  assert.match(theme, /\{publishNeeds \? <p id=\{publishNeeds\.id\} className=\{styles\.help\} data-bar-help>\{publishNeeds\.text\}<\/p> : null\}/u);
+  assert.match(theme, /const publishNeeds = publishReason && \(state\.archived \|\| conflict\) \? \{ id: "theme-publish-reason", text: `게시 검토: \$\{publishReason\}` \}\s*: publishNeedsSave \? \{ id: "theme-publish-help", text: "초안을 저장하면 게시 검토를 할 수 있습니다\." \}/);
+  const barAt = theme.indexOf('headerActions={');
+  const lineAt = theme.indexOf('{publishNeeds ? <p');
+  assert.ok(barAt > 0 && lineAt > barAt && lineAt < theme.indexOf('{saveButton}', barAt) && lineAt < theme.indexOf('feedback={', barAt), 'the line sits with the header buttons, before 초안 저장');
   assert.doesNotMatch(theme, /id="theme-publish-help"/, 'the help id exists only once, on the visible line');
 });
 
@@ -297,7 +299,7 @@ test('reopened 2026-12-01: the header ⋯ menu is a keyboard-complete menu butto
 test('reopened 2026-11-24: the editor says what is true about reaching attendees; a status says why an item is not live', () => {
   const content = web('app/console/events/[id]/content/ContentWorkspace.tsx');
   assert.doesNotMatch(content, /게시 전까지 참가자에게는 보이지 않습니다\./, 'the old line was also shown for an item that is already published');
-  assert.match(content, /현재 게시된 내용입니다\. 수정한 뒤 다시 게시하면 반영됩니다\./);
+  assert.match(content, /게시 중입니다\. 수정하면 다시 게시해야 반영됩니다\./u);
   assert.match(content, /live: "게시 중", edit: "게시 대기", draft: "임시 저장", off: "게시 내림"/);
   assert.match(content, /function contentStatusOf/);
   // A success banner belongs to the tab it was raised in.

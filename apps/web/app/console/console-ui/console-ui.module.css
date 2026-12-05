@@ -1286,9 +1286,15 @@
 }
 @media (min-width: 1101px) { :global([data-console-page="attendeePage"]) .pageActions { right: 392px; } }
 @media (max-width: 900px) {
-  :global([data-console-page="content"]) .formActions .formActionsButtons { display: flex; flex-direction: row; flex-wrap: nowrap; gap: var(--s2); }
-  :global([data-console-page="content"]) .formActions .formActionsButtons > * { flex: 1 1 0; width: auto; min-width: 0; margin: 0; }
+  :global([data-console-page="content"]) .formActions .formActionsButtons { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--s2); }
+  /* W57: each button keeps its whole label; the row wraps rather than cut one. */
+  :global([data-console-page="content"]) .formActions .formActionsButtons > * { flex: 1 1 auto; width: auto; margin: 0; padding-inline: var(--s2); }
 }
+/* W57: a reason for a button takes its own line on the docked bar, above the buttons. */
+:global([data-console-page="attendeePage"]) .pageHeader .pageActions.pageActions:has(> [data-bar-help]) { flex-wrap: wrap; height: auto; }
+:global([data-console-page="attendeePage"]) .pageActions > [data-bar-help] { flex: 1 0 100%; max-inline-size: none; margin: 0; text-align: end; }
+/* The taller bar must not cover the end of the page. */
+:global([data-console-page="attendeePage"]):has([data-bar-help]) { padding-block-end: calc(var(--s6) * 2); }
 /* W53: on the phone the header no longer reserves a row for the buttons that moved to the bottom bar. */
 @media (max-width: 768px) {
   :global(:is([data-console-page="content"], [data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"]:has(.pageSwitch:not(:empty)),

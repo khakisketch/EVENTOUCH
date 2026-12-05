@@ -1342,7 +1342,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
           : null;
   const publishNeedsSave = dirty && !uploadBlocked;
   const publishNeeds = publishReason && (state.archived || conflict) ? { id: "theme-publish-reason", text: `게시 검토: ${publishReason}` }
-    : publishNeedsSave ? { id: "theme-publish-help", text: "게시 검토: 저장한 초안에만 쓸 수 있습니다. 먼저 초안을 저장하세요." }
+    : publishNeedsSave ? { id: "theme-publish-help", text: "초안을 저장하면 게시 검토를 할 수 있습니다." }
       : null;
   const saveDescribedBy = canSave ? undefined : saveReason ? "theme-save-reason" : uploadBlocked ? "theme-upload-help" : undefined;
   const publishDescribedBy = canPublish ? undefined : publishReason ? "theme-publish-reason" : dirty || uploadBlocked ? (uploadBlocked ? "theme-upload-help" : "theme-publish-help") : stageUnknown ? "theme-stage-help" : undefined;
@@ -1521,13 +1521,15 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
         const review = (
           <AttendeeScreenReview
             primary
-            own={alreadyPublished && !dirty && !upload ? undefined : { onReview: requestPublishDraft, disabled: !canPublish, busy: commandBusy === "publish", describedBy: publishDescribedBy, reason: publishReason ?? (publishNeedsSave ? "저장한 초안에만 게시 검토를 쓸 수 있습니다. 먼저 초안을 저장하세요." : null) }}
+            own={alreadyPublished && !dirty && !upload ? undefined : { onReview: requestPublishDraft, disabled: !canPublish, busy: commandBusy === "publish", describedBy: publishDescribedBy, reason: publishReason ?? (publishNeedsSave ? "초안을 저장하면 게시 검토를 할 수 있습니다." : null) }}
           />
         );
         // V3.3 lighter header (all widths): 초안 저장 and the one primary stay; the rest (행사 안내 QR, 되돌리기 항목) is one 더 보기 menu,
         // so a phone's single buttons row and the wide header read the same.
         return (
           <>
+            {/* W57: the reason sits with the buttons it explains, on the docked bar. */}
+            {publishNeeds ? <p id={publishNeeds.id} className={styles.help} data-bar-help>{publishNeeds.text}</p> : null}
             {saveButton}
             <AttendeeScreenMenu label="더 보기" items={[...(publicAvailable ? [{ key: "qr", label: "행사 안내 QR", onSelect: () => setQrOpen(true) }] : []), ...revertItems]} />
             {review}
@@ -1542,7 +1544,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
           {state.archived ? (
             <ConsoleFeedback kind="warning">보관된 행사는 읽기 전용입니다. 디자인과 소개를 볼 수 있지만 저장·게시는 할 수 없습니다.</ConsoleFeedback>
           ) : null}
-          {publishNeeds ? <p id={publishNeeds.id} className={styles.help}>{publishNeeds.text}</p> : null}
         </>
       }
     >

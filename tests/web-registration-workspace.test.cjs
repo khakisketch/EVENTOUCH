@@ -190,7 +190,7 @@ test('W11: 참가 접수 has no publish button, only a summary link to 신청 �
 
 test('W11: the form screen shows one read-only intake line from the same labels as 참가 접수, and keeps ENDED and a rebuild of an unreadable published copy', () => {
   const label = fs.readFileSync(path.join(__dirname, '..', 'apps/web/lib/form-publish-label.ts'), 'utf8');
-  assert.match(fields, /\{intakeStatusLabel\(state\)\} · \{intakePolicyLine\(state\)\} —\{" "\}/);
+  assert.match(fields, /\{intakeStatusLabel\(state\)\} · \{intakePolicyLine\(state\)\}\{" "\}/);
   assert.match(fields, /participants\/registration`\}>접수 설정 ›<\/ProductLink>/);
   assert.match(registration, /intakeStatusLabel\(ready\)/, 'the same status word on both screens');
   assert.doesNotMatch(fields, /접수 정책 확인/, 'the old bottom hint is replaced by the line');
