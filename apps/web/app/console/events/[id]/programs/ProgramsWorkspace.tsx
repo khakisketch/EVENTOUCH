@@ -102,7 +102,8 @@ type ProgramOperationAttempt = { eventId: string; command: string; payload: Reco
 // The reviewed screen output is the one the operator already saw. Module
 // scope: the row card reads the same shape through its props.
 type DirectStartPending = { id: string; status: "DRAFT" | "OPEN" | "CLOSED" } & (
-  | { screen: false }
+  // `onAir`: ending a program the venue screen is showing, so the confirmation also offers to take it off.
+  | { screen: false; onAir?: ScreenTarget; masked?: boolean }
   | { screen: true; previousLabel: string; expectedDisplay: ReturnType<typeof reviewedDisplaySnapshot> }
 );
 const PROGRAM_OPERATION_LABELS: Record<string, string> = {
@@ -169,6 +170,8 @@ const MODULE_TYPES = PARTICIPATION_TYPES;
 const ALL_TAB_ID = PROGRAMS_TABS.all.id;
 
 const MODULE_PAGE_SIZE = 12;
+/** While a program runs, responses arrive from phones; the list is read again this often. */
+const LIVE_REFRESH_MS = 5000;
 // Nested moderation lists stay bounded the same way: first page only,
 // then grow on demand. Drafts are keyed by id so paging/filtering never
 // drops them.
@@ -353,6 +356,10 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   // The screen read of the newest load, so a click can compare it with what the operator saw.
   const screenReadRef = useRef<ProgramScreen | null>(null);
   const screenFocusRef = useRef(false);
+  const loadSeqRef = useRef(0);
+  const liveHoldRef = useRef(false);
+  const [liveStale, setLiveStale] = useState(false);
+  const [heldNew, setHeldNew] = useState(0);
   const [gradeRetry, setGradeRetry] = useState<GradePayload | null>(null);
   const gradeRetryRef = useRef<GradePayload | null>(null);
   // Tracks a dialog save whose outcome is still unknown (ambiguous failure
@@ -360,6 +367,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   // applied instead of claiming a cancel.
   const dialogUnresolvedRef = useRef(false);
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
+  const stateRef = useRef(state);
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -714,8 +722,12 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     value.trim() !== "" && state.questions.some((question) => question.pendingEdit?.id === editId));
   useConsoleDraftGuard(dialogDirty || answerDirty || rejectDirty || pendingRetry || questionConflict !== null, "작성 중인 콘텐츠 내용이 있습니다.");
 
-  async function load(silent = false) {
+  // `background` is the running-program reread: it never replaces the screen with a failure (an ended
+  // session is still the shell's to handle), is dropped when a newer read or any write started
+  // meanwhile, and leaves the 질문·사진·글 rows where they are.
+  async function load(silent = false, background = false) {
     const requestEventId = eventId;
+    const stamp = background ? loadSeqRef.current : ++loadSeqRef.current;
     if (!silent) setState({ kind: "loading" });
     try {
       const [meRes, bootRes] = await Promise.all([
@@ -723,6 +735,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         consoleFetch(`/api/events/${encodeURIComponent(eventId)}/bootstrap`, { cache: "no-store" }),
       ]);
       if (activeProgramEventRef.current !== requestEventId) return false;
+      if (background && (!meRes.ok || !bootRes.ok)) return false;
       if (meRes.status === 401 || bootRes.status === 401) {
         if (silent && pendingOperationRef.current) { setOperationError("최신 콘텐츠를 불러오지 못했습니다. 현재 계정과 행사 권한을 확인하세요."); return false; }
         router.push(loginHrefForLocation(window.location.pathname, window.location.search));
@@ -741,6 +754,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       } | null;
       const bootstrap = boot?.state;
       if (activeProgramEventRef.current !== requestEventId) return false;
+      if (background && (!me?.user || !bootstrap)) return false;
       if (!meRes.ok || !bootRes.ok || !me?.user || !bootstrap) {
         if (silent && pendingOperationRef.current) { setOperationError("최신 콘텐츠를 불러오지 못했습니다. 잠시 후 다시 확인하세요."); return false; }
         setState({ kind: "failed", message: "참여 프로그램 정보를 불러오지 못했습니다." });
@@ -786,6 +800,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       }
       const workspace = asRecord(bootstrap.workspaces?.[eventId]);
       if (!event || !workspace) {
+        if (background) return false;
         if (silent && pendingOperationRef.current) { setOperationError("최신 콘텐츠를 불러오지 못했습니다. 행사 접근 권한을 확인하세요."); return false; }
         setState({ kind: "failed", message: "행사를 찾을 수 없습니다.", reason: "notFound" });
         return false;
@@ -862,8 +877,10 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
             }];
           })
         : [];
+      // Dropped, not failed: the operator started something while this read was on its way.
+      if (background && (loadSeqRef.current !== stamp || liveHoldRef.current)) return true;
       loadedProgramEventRef.current = requestEventId;
-      setState({
+      const next: WorkspaceState = {
         kind: "ready",
         eventId: requestEventId,
         closeSnapshot: readCloseSnapshot(event, workspace),
@@ -890,10 +907,22 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         photos,
         posts,
         drawEvents: drawEventsSnapshot(workspace),
-      });
+      };
+      // New 질문·사진·글 arrive at the top of their lists: showing them unasked would slide another
+      // row under a one-press 승인. They are only counted until the operator rereads.
+      const shown = stateRef.current;
+      if (background && shown.kind === "ready") {
+        const unseen = (fresh: Array<{ id: string }>, seen: Array<{ id: string }>) => fresh.filter((item) => !seen.some((other) => other.id === item.id)).length;
+        setHeldNew(unseen(questions, shown.questions) + unseen(photos, shown.photos) + unseen(posts, shown.posts));
+        setState({ ...next, questions: shown.questions, photos: shown.photos, posts: shown.posts });
+      } else {
+        setHeldNew(0);
+        setLiveStale(false);
+        setState(next);
+      }
       return true;
     } catch {
-      if (activeProgramEventRef.current !== requestEventId) return false;
+      if (activeProgramEventRef.current !== requestEventId || background) return false;
       if (silent && pendingOperationRef.current) { setOperationError("최신 콘텐츠를 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도하세요."); return false; }
       setState({ kind: "failed", message: "연결하지 못했습니다. 다시 시도하세요." });
       return false;
@@ -946,6 +975,34 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, dialogDirty, answerDirty, pendingRetry, busy]);
+
+  // Rows must not move under an open question, a draft or an unfinished write.
+  liveHoldRef.current = busy !== null || dialogOpen || templateOpen || statusPending !== null || revealPendingId !== null
+    || drawPending !== null || publishPending !== null || photoPending !== null || postPending !== null
+    || dialogDirty || answerDirty || rejectDirty || pendingRetry || questionConflict !== null
+    || pendingOperation !== null || otherOperationReceipt || refreshingOperation;
+  const liveRunning = state.kind === "ready" && state.modules.some((module) => module.status === "OPEN");
+  stateRef.current = state;
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
+    if (!liveRunning) { setLiveStale(false); return; }
+    let stopped = false;
+    let failures = 0;
+    let timer = 0;
+    const tick = async () => {
+      if (document.visibilityState === "visible" && !liveHoldRef.current && !sendingRef.current) {
+        const read = await loadRef.current(true, true);
+        if (stopped) return;
+        failures = read ? 0 : failures + 1;
+        setLiveStale(failures >= 3);
+      }
+      // One read at a time: the next wait starts after this one answered.
+      if (!stopped) timer = window.setTimeout(tick, LIVE_REFRESH_MS);
+    };
+    timer = window.setTimeout(tick, LIVE_REFRESH_MS);
+    return () => { stopped = true; window.clearTimeout(timer); };
+  }, [liveRunning, eventId]);
 
   // After a create reveal or a 더 보기 expansion, focus the destination card
   // heading. The row heading itself is focusable (tabIndex -1), so no extra
@@ -1002,6 +1059,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     const held = pendingOperationRef.current;
     if (held && (held.command !== command || JSON.stringify(held.payload) !== JSON.stringify(payload))) throw new Error("이전 작업의 처리 결과를 먼저 확인하세요.");
     sendingRef.current = true;
+    loadSeqRef.current += 1;
     const attempt = JSON.stringify([eventId, command, payload]);
     const previous = pendingCommandsRef.current.get(attempt) ?? (held?.command === command && JSON.stringify(held.payload) === JSON.stringify(payload) ? held.commandId : undefined);
     const commandId = previous ?? randomCommandId();
@@ -1303,15 +1361,32 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     </section>;
   }
 
+  /** The output this module has on the venue screen now, when this account may take it off. */
+  function onAirTarget(module: Module): ScreenTarget | null {
+    if (state.kind !== "ready" || !state.canDisplay || !state.screen.screenOn) return null;
+    // Photo programs share one wall: ending one must not offer to take it from another that still runs.
+    if (module.type === "photo" && state.modules.some((other) => other.id !== module.id && other.type === "photo" && other.status === "OPEN")) return null;
+    const target = moduleScreenTarget(state.screen, module);
+    return target && targetOnAir(state.screen, target) ? target : null;
+  }
+
+  /** Every screen write of this page, through the same receipt and recovery path. */
+  function sendScreen(payload: Record<string, unknown>) {
+    return postCommand("display.set", payload);
+  }
+
   function requestStatusChange(module: Module, status: DirectStartPending["status"]) {
     if (writeLocked || !isTypeEnabled(module.type) || busy !== null || state.kind !== "ready") return;
     // Starting a draft publishes it. The picker for already published scenes is not a start gate.
     if ((module.type === "quiz" || module.type === "poll") && module.status === "DRAFT" && status === "OPEN" && state.canDisplay && state.screen.screenOn) {
       setStatusPending({ id: module.id, status, screen: true, previousLabel: screenNowLabel(state.screen), expectedDisplay: reviewedDisplaySnapshot(state.screen) });
-    } else setStatusPending({ id: module.id, status, screen: false });
+    } else {
+      const onAir = status === "CLOSED" ? onAirTarget(module) : null;
+      setStatusPending({ id: module.id, status, screen: false, ...(onAir ? { onAir, masked: state.screen.hidden } : {}) });
+    }
   }
 
-  async function changeStatus(module: Module, pending: DirectStartPending, withScreen: boolean) {
+  async function changeStatus(module: Module, pending: DirectStartPending, withScreen: boolean, takeDown = false) {
     if (writeLocked || busy !== null || sendingRef.current || !isTypeEnabled(module.type) || pending.id !== module.id) return;
     if (withScreen && (!pending.screen || state.kind !== "ready" || !state.canDisplay || !state.screen.screenOn)) return;
     const status = pending.status;
@@ -1327,6 +1402,28 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       await postCommand("module.status", payload);
       if (activeProgramEventRef.current !== eventId) return;
       setNotice(`‘${module.title}’ 프로그램을 ${action}.`);
+      const read = await load(true);
+      const onAir = !pending.screen && takeDown ? pending.onAir : undefined;
+      if (!onAir || activeProgramEventRef.current !== eventId) return;
+      // A second write, only after the end is in: the screen is read again and left alone if it moved.
+      const fresh = read ? screenReadRef.current : null;
+      if (!fresh) { setFailure("종료했지만 대형 화면을 확인하지 못해 내리지 않았습니다. 「화면에서 내리기」를 눌러 주세요."); return; }
+      if (!targetOnAir(fresh, onAir)) { setNotice(`‘${module.title}’ 프로그램을 종료했습니다. 대형 화면은 그사이 바뀌어 그대로 두었습니다.`); return; }
+      try {
+        await sendScreen({ ...SCREEN_IDLE_PAYLOAD, expectedDisplay: reviewedDisplaySnapshot(fresh) });
+      } catch (error) {
+        if (activeProgramEventRef.current !== eventId) return;
+        if (error instanceof CommandFailure && error.field === "expectedDisplay") {
+          setNotice(`‘${module.title}’ 프로그램을 종료했습니다. 대형 화면은 그사이 바뀌어 그대로 두었습니다.`);
+          await load(true);
+          return;
+        }
+        setFailure("종료는 됐지만 대형 화면은 내리지 못했습니다. 화면을 확인하고 「화면에서 내리기」를 눌러 주세요.");
+        if (!pendingOperationRef.current) await load(true);
+        return;
+      }
+      if (activeProgramEventRef.current !== eventId) return;
+      setNotice(`‘${module.title}’ 프로그램을 종료하고 대형 화면을 자동 순환으로 돌렸습니다.`);
       await load(true);
     } catch (error) {
       if (activeProgramEventRef.current !== eventId) return;
@@ -1385,7 +1482,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       if (!fresh) { setFailure("대형 화면의 최신 상태를 확인하지 못해 보내지 않았습니다. 다시 시도하세요."); return; }
       const unchanged = options.takeDown ? targetOnAir(fresh, options.takeDown) : sameScreenOutput(seen, fresh);
       if (!unchanged) { setFailure("대형 화면이 그사이 바뀌었습니다. 최신 상태를 불러왔으니 확인한 뒤 다시 누르세요."); return; }
-      await postCommand("display.set", payload);
+      await sendScreen(payload);
       if (activeProgramEventRef.current !== eventId) return;
       setNotice(target ? `‘${target.title}’을(를) 대형 화면에 띄웠습니다.` : "대형 화면을 자동 순환으로 돌렸습니다.");
       await load(true);
@@ -2078,6 +2175,8 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
               {state.canDisplay && state.screen.screenOn && statusCount("OPEN") === 0 ? (
                 <p className={styles.screenSteps}>순서: 처음 한 번 「대형 화면 열기」 → 목록에서 「시작」 → 끝나면 「종료」</p>
               ) : null}
+              {heldNew > 0 ? <p className={styles.screenSteps} role="status">새 질문·사진·글 {heldNew}건이 들어왔습니다. 위의 새로고침을 누르면 목록에 나타납니다.</p> : null}
+              {liveStale ? <p className={styles.screenSteps} role="status">응답 수를 갱신하지 못하고 있습니다. 위의 새로고침을 눌러 주세요.</p> : null}
             </div>
             <div className={styles.listTools}>
               <CountTabs
@@ -2162,9 +2261,9 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                           returnLink={handoffReturn?.moduleId === module.id ? handoffReturn : undefined}
                           statusPending={statusPending?.id === module.id ? statusPending : null}
                           onRequestStatus={status => requestStatusChange(module, status)}
-                          onConfirmStatus={(withScreen = false) => {
+                          onConfirmStatus={(withScreen = false, takeDown = false) => {
                             const pending = statusPending;
-                            if (pending && pending.id === module.id) void changeStatus(module, pending, withScreen);
+                            if (pending && pending.id === module.id) void changeStatus(module, pending, withScreen, takeDown);
                           }}
                           onCancelStatus={() => setStatusPending(null)}
                           revealPending={revealPendingId === module.id}
@@ -2449,7 +2548,7 @@ function ModuleCard(props: {
   onEdit: () => void;
   statusPending: DirectStartPending | null;
   onRequestStatus: (status: DirectStartPending["status"]) => void;
-  onConfirmStatus: (withScreen?: boolean) => void;
+  onConfirmStatus: (withScreen?: boolean, takeDown?: boolean) => void;
   onCancelStatus: () => void;
   revealPending: boolean;
   onRequestReveal: () => void;
@@ -2493,7 +2592,9 @@ function ModuleCard(props: {
         ? { summary: `‘${module.title}’ ${module.type === "poll" ? "투표를" : "퀴즈를"} 시작할까요? 지금 대형 화면: ${props.statusPending.previousLabel}. ${props.statusPending.expectedDisplay.hidden ? "화면 가림은 유지됩니다." : "화면 없이 시작하면 대형 화면은 그대로입니다."}`, label: "대형 화면에 띄우고 시작" }
         : { summary: `‘${module.title}’ 프로그램을 시작할까요? 시작하면 참가자 화면에 공개됩니다. 대형 화면은 지금 나가는 화면 그대로 둡니다.`, label: "시작하기" }
       : props.statusPending.status === "CLOSED"
-        ? { summary: `‘${module.title}’ 프로그램을 종료할까요? 종료하면 참가자는 더 이상 참여할 수 없습니다.`, label: "종료하기" }
+        ? !props.statusPending.screen && props.statusPending.onAir
+          ? { summary: `‘${module.title}’ 프로그램을 종료할까요? 종료하면 참가자는 더 이상 참여할 수 없습니다. ${props.statusPending.masked ? "대형 화면은 가린 상태이지만 이 프로그램이 걸려 있어" : "지금 대형 화면에 나가고 있어"}, 두면 그대로 남고 내리면 자동 순환으로 돌아갑니다.`, label: "화면은 두고 종료" }
+          : { summary: `‘${module.title}’ 프로그램을 종료할까요? 종료하면 참가자는 더 이상 참여할 수 없습니다.`, label: "종료하기" }
         : { summary: `‘${module.title}’ 프로그램을 준비 중으로 되돌릴까요?`, label: "준비 중으로 되돌리기" }
     : null;
   // The confirmation sits under the row head, next to the button that asked for it: an
@@ -2712,7 +2813,8 @@ function ModuleCard(props: {
           confirmLabel={statusConfirm.label}
           tone={props.statusPending.status === "CLOSED" ? "danger" : "default"}
           busy={props.busy !== null}
-          secondary={props.statusPending.screen ? <ProductButton type="button" variant="ghost" disabled={actionsDisabled} onClick={() => props.onConfirmStatus(false)}>대형 화면 없이 시작</ProductButton> : undefined}
+          secondary={props.statusPending.screen ? <ProductButton type="button" variant="ghost" disabled={actionsDisabled} onClick={() => props.onConfirmStatus(false)}>대형 화면 없이 시작</ProductButton>
+            : props.statusPending.onAir ? <ProductButton type="button" variant="ghost" disabled={actionsDisabled} onClick={() => props.onConfirmStatus(false, true)}>종료하고 화면 내리기</ProductButton> : undefined}
           onConfirm={() => props.onConfirmStatus(props.statusPending?.screen === true)}
           onCancel={props.onCancelStatus}
         />

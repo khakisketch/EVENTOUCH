@@ -122,6 +122,10 @@ test("the programs screen sends display.set only through its own postCommand, be
   const workspace = read("programs", "ProgramsWorkspace.tsx");
   // One call site, the id/receipt/recovery path every other write of this screen uses.
   assert.equal((workspace.match(/postCommand\("display\.set"/gu) || []).length, 1);
+  // W59: ending an on-air program takes it off only after the end succeeded and the screen was read again.
+  const ending = workspace.slice(workspace.indexOf("async function changeStatus("), workspace.indexOf("function requestQuizReveal("));
+  assert.match(ending, /postCommand\("module\.status", payload\);[\s\S]*?await load\(true\)[\s\S]*?if \(!targetOnAir\(fresh, onAir\)\)[\s\S]*?sendScreen\(\{ \.\.\.SCREEN_IDLE_PAYLOAD, expectedDisplay: reviewedDisplaySnapshot\(fresh\) \}\)/u);
+  assert.match(ending, /const onAir = !pending\.screen && takeDown \? pending\.onAir : undefined;/u, "keeping the screen is the default");
   assert.doesNotMatch(workspace, /commands`[^;]*display\.set/u, "display.set is never sent with a hand-rolled fetch");
   assert.match(workspace, /"display\.set": "대형 화면 출력 변경"/u, "an unconfirmed answer freezes the request in the shared recovery notice");
   assert.match(workspace, /command === "display\.set"\s*\?\s*confirmsOperationsCommand\(command, payload, data\) : confirmsProgramOperation/u, "the answer is checked by the output it set, as 현장 모드 does");
@@ -190,7 +194,7 @@ test("a screen change reads the screen again first and sends nothing when it mov
   const fn = workspace.slice(workspace.indexOf("async function changeScreen("), workspace.indexOf("function requestDraw("));
   assert.match(fn, /if \(busy !== null \|\| sendingRef\.current\) return;/u, "no second change while one is running");
   const reread = fn.indexOf("await load(true)");
-  const send = fn.indexOf('await postCommand("display.set"');
+  const send = fn.indexOf("await sendScreen(payload)");
   assert.ok(reread > 0 && send > reread, "the fresh read comes before the send");
   assert.match(fn, /options\.takeDown \? targetOnAir\(fresh, options\.takeDown\) : sameScreenOutput\(seen, fresh\)/u, "a row is taken off only while it is still on; a put-up or head-line take-down only while the output is the one the operator saw");
   assert.match(fn, /대형 화면이 그사이 바뀌었습니다/u);
