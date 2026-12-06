@@ -487,10 +487,11 @@
     font-size: var(--body);
   }
 
-  /* Hero 가안 on a phone: title, one line, then the scene. The inquiry button is the fixed bar
-     below, so the hero carries no button of its own and the product starts high on the screen. */
+  /* Hero 가안 on a phone: title, one line, a text-link scroll hint, then the scene. The inquiry
+     button is the fixed bar below, so the hero carries no filled button and the product starts high. */
   .hero { padding-block: var(--s3) var(--s5); }
-  .heroActions { display: none; }
+  .heroActions { margin-top: var(--s2); }
+  .primaryAction { display: none; }
   .heroDescription { margin-bottom: 0; font-size: var(--body); }
   .heroScene { --k: 0.6; height: 540px; }
   .heroScene .consoleEvidence { width: 100%; }
@@ -633,6 +634,11 @@
 .heroDescription { color: color-mix(in srgb, var(--paper) 72%, transparent); }
 .secondaryAction { border-color: color-mix(in srgb, var(--paper) 28%, transparent); background: transparent; color: var(--paper); }
 .secondaryAction:hover { border-color: var(--paper); background: color-mix(in srgb, var(--paper) 12%, transparent); }
+/* Phone (W77): the hero's only link is a ghost text hint to the hands-on section, 44px target. */
+@media (max-width: 768px) {
+  .secondaryAction { padding-inline: 0; border-color: transparent; text-decoration: underline; text-underline-offset: 4px; }
+  .secondaryAction:hover { border-color: transparent; background: transparent; }
+}
 .factStrip { border-top-color: color-mix(in srgb, var(--paper) 14%, transparent); }
 .factStrip li + li { border-color: color-mix(in srgb, var(--paper) 14%, transparent); }
 .factStrip a { color: var(--paper); }

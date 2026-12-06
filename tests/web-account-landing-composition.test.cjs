@@ -125,7 +125,11 @@ test('phone landing previews stay readable: hero scene fits a phone, the hands-o
   // Reopened 2026-11-25 (owner: 랜딩 가독성·모바일 제품 프리뷰). The dark hero identity is unchanged.
   const sections = fs.readFileSync(path.join(app, 'landing-sections.module.css'), 'utf8');
   // Reopened 2026-11-25 (hero 가안): on a phone the hero is title, one line and the scene; the fixed bar is the only inquiry button.
-  assert.match(landing, /@media \(max-width: 768px\)[\s\S]*?\.heroActions \{ display: none; \}[\s\S]*?\.heroScene \{ --k: 0\.6; height: 540px; \}/u);
+  // W77 (2026-12-07): the hero keeps one ghost text link (직접 눌러 보기) as the scroll hint; the filled hero button stays hidden.
+  assert.match(landing, /@media \(max-width: 768px\)[\s\S]*?\.heroActions \{ margin-top: var\(--s2\); \}\s*\.primaryAction \{ display: none; \}[\s\S]*?\.heroScene \{ --k: 0\.6; height: 540px; \}/u);
+  assert.doesNotMatch(landing, /\.heroActions \{ display: none; \}/u);
+  assert.match(landing, /@media \(max-width: 768px\) \{\s*\.secondaryAction \{ padding-inline: 0; border-color: transparent; text-decoration: underline;/u);
+  assert.match(fs.readFileSync(path.join(app, 'page.tsx'), 'utf8'), /className=\{styles\.secondaryAction\} href="#journey"/u);
   const play = fs.readFileSync(path.join(app, 'landing-play.module.css'), 'utf8');
   // Reopened 2026-11-25 (직접 눌러 보는 섹션): on phones one readable check-in phone, games stacked in one column.
   assert.match(play, /@media \(max-width: 1024px\) \{\s*\.games \{ grid-template-columns: minmax\(0, 1fr\); \}/u);
