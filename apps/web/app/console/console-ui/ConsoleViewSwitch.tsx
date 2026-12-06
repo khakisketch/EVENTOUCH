@@ -23,11 +23,12 @@
  * so nothing in it can be pressed until the real screen takes over in the same place.
  */
 import Link from "next/link";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, Fragment, useContext, type ReactNode } from "react";
 import { consolePageHref, type ConsolePageId } from "../console-navigation";
-import { eventCloseHref } from "../console-event-close";
 import { MESSAGE_WORK_TABS, PROGRAMS_WORK_TABS, SETTINGS_WORK_TABS, type WorkTabsSpec } from "./console-work-tabs";
 import styles from "./console-view-switch.module.css";
+import { CalendarIcon, MapPinIcon, MegaphoneIcon } from "../admin-icons";
+import { DocumentIcon, PencilIcon } from "./ConsoleIcons";
 
 export type ConsoleViewContextValue = {
   /** null until the shell has read this event: a segment that depends on a feature is drawn while it is unknown (tabs keep their final place while loading). */
@@ -86,12 +87,37 @@ export function ConsoleWorkTabs({ ariaLabel, children }: { ariaLabel: string; ch
   );
 }
 
-/** 행사 페이지: what the attendee page says | how it looks | the application form the attendee fills. */
-export function EventPageSwitch({ eventId, current, inert }: { eventId: string; current: "content" | "attendeePage" | "form"; inert?: boolean }) {
-  return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="행사 페이지 화면" inert={inert}
-      items={[{ pageId: "content", label: "안내 내용" }, { pageId: "attendeePage", label: "화면 디자인" }, { pageId: "form", label: "신청 양식" }]} />
-  );
+export type EventContentTab = "notice" | "program" | "venue";
+const CONTENT_PAGE_ANCHORS: Record<EventContentTab, string> = { notice: "#content-notices", program: "#content-program", venue: "#content-venue" };
+
+/** One editing index across the three existing routes; content tabs stay mounted. */
+export function EventPageSwitch({ eventId, current, contentTab = "notice", onContentTab, counts, dirtyTabs, inert }: {
+  eventId: string;
+  current: "content" | "attendeePage" | "form";
+  contentTab?: EventContentTab;
+  onContentTab?: (tab: EventContentTab) => void;
+  counts?: Partial<Record<EventContentTab, number>>;
+  dirtyTabs?: Partial<Record<EventContentTab, boolean>>;
+  inert?: boolean;
+}) {
+  const contentHref = consolePageHref("content", eventId)!;
+  const entries = [
+    { id: "home", label: "홈", href: consolePageHref("attendeePage", eventId)!, icon: <PencilIcon />, selected: current === "attendeePage" },
+    ...(["notice", "program", "venue"] as const).map((id) => ({ id, label: { notice: "공지", program: "일정", venue: "장소" }[id], href: contentHref + CONTENT_PAGE_ANCHORS[id], icon: id === "notice" ? <MegaphoneIcon /> : id === "program" ? <CalendarIcon /> : <MapPinIcon />, selected: current === "content" && contentTab === id })),
+    { id: "form", label: "신청 양식", href: consolePageHref("form", eventId)!, icon: <DocumentIcon />, selected: current === "form" },
+  ];
+  return <nav className={styles.eventIndex} aria-label="편집할 페이지" inert={inert} aria-hidden={inert ? true : undefined}>
+    <span className={styles.indexGroup}>행사 안내</span>
+    {entries.map((item) => {
+      const content = item.id === "notice" || item.id === "program" || item.id === "venue" ? item.id : null;
+      const children = <>{item.icon}<span>{item.label}</span>{content && dirtyTabs?.[content] ? <span className={styles.indexDirty} aria-label="저장하지 않은 변경" /> : content && counts?.[content] !== undefined ? <span className={styles.indexCount}>{counts[content]}</span> : null}</>;
+      const props = { className: styles.indexEntry, "aria-current": item.selected ? "page" as const : undefined, id: content ? `content-tab-${content}` : undefined };
+      const entry = current === "content" && onContentTab && content
+        ? <button {...props} type="button" onClick={() => onContentTab(content)}>{children}</button>
+        : <Link {...props} href={item.href} tabIndex={inert ? -1 : undefined}>{children}</Link>;
+      return <Fragment key={item.id}>{item.id === "form" ? <span className={styles.indexGroup}>참가 신청</span> : null}{entry}</Fragment>;
+    })}
+  </nav>;
 }
 
 /** 참가자: the roster | how applications are received (접수 열기·닫기, 확정 방식, 정원). */
@@ -109,7 +135,7 @@ export function ReportViewSwitch({ eventId, current, tabs, inert }: { eventId: s
     <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="결과 보고서 화면" tabs={tabs} inert={inert}
       items={[
         // The two report-screen tabs stand in for these two links; on 현장 사진·기간 분석 (and while the report loads) they are links.
-        ...(tabs ? [] : [{ pageId: "reports" as const, label: "행사 마감", href: eventCloseHref(eventId) }, { pageId: "reports" as const, label: "보고서" }]),
+        ...(tabs ? [] : [{ pageId: "reports" as const, label: "보고서" }]),
         { pageId: "photos", label: "현장 사진", show: canManageEvidencePhotos !== false },
         { pageId: "analysis", label: "기간 분석" },
       ]} />
@@ -117,13 +143,14 @@ export function ReportViewSwitch({ eventId, current, tabs, inert }: { eventId: s
 }
 
 /** 현장 관리: entry, desks and booths | prize handout. Drawn only when 경품 is on for the event. */
-export function OnsiteViewSwitch({ eventId, current, inert }: { eventId: string; current: "operations" | "rewards"; inert?: boolean }) {
+export function OnsiteViewSwitch({ eventId, current, inert }: { eventId: string; current: "operations" | "programs" | "rewards"; inert?: boolean }) {
   const { eventFeatures } = useContext(ConsoleViewContext);
   return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="현장 관리 화면" roomy inert={inert}
+    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="행사 운영 화면" roomy inert={inert}
       items={[
-        { pageId: "operations", label: "입퇴장·데스크" },
-        { pageId: "rewards", label: "경품 지급", show: eventFeatures === null || eventFeatures.includes("reward") },
+        { pageId: "operations", label: "접수·입장" },
+        { pageId: "programs", label: "프로그램", show: eventFeatures === null || eventFeatures.some(feature => ["poll", "quiz", "qa", "draw", "survey", "stamp", "photo", "board"].includes(feature)) },
+        { pageId: "rewards", label: "부스·경품", show: eventFeatures === null || eventFeatures.includes("reward") || eventFeatures.includes("stamp"), ...(eventFeatures && !eventFeatures.includes("reward") && current !== "rewards" ? { href: `/console/events/${encodeURIComponent(eventId)}/operations?setup=1#ops-booths` } : {}) },
       ]} />
   );
 }
@@ -150,8 +177,9 @@ export function ConsoleRouteTabs({ pageId, eventId }: { pageId: ConsolePageId; e
     case "content":
     case "attendeePage":
     case "form":
-      return <EventPageSwitch eventId={eventId} current={pageId} inert />;
+      return null; // 행사 페이지 uses the body index instead.
     case "operations":
+    case "programs":
     case "rewards":
       return <OnsiteViewSwitch eventId={eventId} current={pageId} inert />;
     case "reports":

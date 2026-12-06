@@ -849,6 +849,26 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     strip();
     const campaign = state.campaigns.find((row) => row.id === id);
     if (!campaign) return;
+    // A compose-route send remounts the ledger, dropping the in-memory result
+    // notice. Restore both the banner and, on a close handoff (?closeReturn=),
+    // the hub basis from the created record.
+    const createdStatus = text(campaign.status);
+    const createdSimulate = campaign.simulate === true;
+    const createdManual = campaign.scheduleMode !== 'AUTO';
+    if (createdStatus === 'SCHEDULED' || createdStatus === 'SIMULATED') {
+      setCampaignNotice(
+        createdStatus === 'SIMULATED'
+          ? '모의 발송을 기록했습니다. 수신자에게 전달되지 않았습니다.'
+          : createdSimulate || createdManual
+            ? '예약 등록했습니다 · 직접 실행 필요. 예약 시각이 지나면 발송 기록에서 ‘발송 실행’을 눌러 주세요.'
+            : '예약 등록했습니다. 예약 시각이 되면 자동으로 발송을 시도합니다.',
+      );
+    }
+    try {
+      if (new URLSearchParams(window.location.search).get('closeReturn')) {
+        setCloseNoticeStatus(createdStatus || undefined);
+      }
+    } catch { /* the ledger still lands on the new row */ }
     const bucket = (Object.entries(LIST_STATUS_BUCKETS) as [string, readonly string[]][]).find(([, statuses]) => statuses.includes(campaign.status))?.[0];
     setHistoryBucket(bucket === 'scheduled' || bucket === 'sent' || bucket === 'failed' ? bucket : 'all');
     setHistoryChannel('ALL');
@@ -2911,7 +2931,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
                 <div><dt>발송 시점</dt><dd>{typeof reviewView.payload.scheduled === "string" ? formatDate(reviewView.payload.scheduled) : "지금 바로"}</dd></div>
                 <div><dt>발송 연결</dt><dd>{state.integrations.connected ? `연결됨${state.integrations.sender ? ` · 발신 ${state.integrations.sender}` : ""}` : "미연동"}</dd></div>
               </dl>
-              <h4 className={styles.reviewListTitle}>수신자 {reviewView.reviewedIds.length}명</h4>
+              <h3 className={styles.reviewListTitle}>수신자 {reviewView.reviewedIds.length}명</h3>
               <ul className={styles.reviewRecipients} aria-label="수신자 목록" tabIndex={0}>
                 {reviewView.reviewedIds.map((id) => {
                   const person = participantsById.get(id);
@@ -3446,7 +3466,8 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
                 { key: "failed", label: "실패·취소", count: bucketCounts.failed, srLabel: `실패·취소 ${bucketCounts.failed}건` },
               ]}
               toggle={{ key: "attention", label: "확인 필요", count: bucketCounts.attention, tone: "wait", pressed: attentionOnly,
-                ariaLabel: `확인 필요한 발송만 보기 · ${bucketCounts.attention}건`,
+                // No custom name: the accessible name comes from the visible label plus badge, so it always
+                // contains the visible text (axe label-content-name-mismatch). The filter group names the purpose.
                 onChange: (pressed) => { setAttentionOnly(pressed); setDetailCampaignId(null); setHistoryBucket("all"); setHistoryChannel("ALL"); setHistoryQuery(""); setHistoryLimit(10); } }}
             />
             <div className={styles.historyFilters}>
@@ -3675,10 +3696,10 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
           </ProductLink>}
         </>
       ) : undefined}
-      closeSnapshot={mode === "compose" ? undefined : state.closeSnapshot}
+      closeSnapshot={state.closeSnapshot}
       closeNoticeStatus={closeNoticeStatus}
-      closeArchiveOpen={mode === "compose" ? undefined : archiveConfirm}
-      closeArchiveControl={mode === "compose" ? undefined : state.canManage && state.canArchive && state.stage === "ENDED" && state.closeSnapshot.archiveAvailable && !state.closeSnapshot.registrationOpen && state.closeSnapshot.openModules.length === 0 ? (
+      closeArchiveOpen={archiveConfirm}
+      closeArchiveControl={state.canManage && state.canArchive && state.stage === "ENDED" && state.closeSnapshot.archiveAvailable && !state.closeSnapshot.registrationOpen && state.closeSnapshot.openModules.length === 0 ? (
         <div className={styles.closeArchive}>
           {archiveConfirm ? <StageTransitionConfirmation label="보관" busy={busyAction === "archive"} disabled={busyAction !== null} cancelDisabled={busyAction !== null} retry={archiveUnresolved}
             onConfirm={() => void archiveFromCloseFlow()}
@@ -3702,6 +3723,10 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       feedback={mode === "compose" ? (
         <>
           {campaignError ? <ConsoleNotice tone="danger" role="alert">{campaignError}</ConsoleNotice> : null}
+          {campaignNotice ? <ConsoleNotice tone={campaignNotice.kind} role="status">{campaignNotice.message}</ConsoleNotice> : null}
+          {/* The close hub lives on the writing screen during a handoff, so its archive result surfaces here too. */}
+          {archiveError ? <ConsoleNotice tone="danger" role="alert">{archiveError}</ConsoleNotice> : null}
+          {archiveNotice && !archived ? <ConsoleNotice tone="success" role="status">{archiveNotice}</ConsoleNotice> : null}
         </>
       ) : (
         <>

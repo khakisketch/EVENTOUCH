@@ -296,8 +296,8 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
     setDeleteId(null);
     void execute({ eventId, command: "field.delete", commandId: commandId(), payload: { id, expectedOrder, expectedFormVersion: state.formVersion } }, false);
   }
-  if (state.kind === "loading" || (state.kind === "ready" && loadedIdRef.current !== eventId)) return <ConsolePage pageId="form" titleSwitch={<EventPageSwitch eventId={eventId} current="form" />} titleAddon={<span role="status"><StatusPill tone="neutral" dot>불러오는 중</StatusPill></span>} eventId={eventId}><ConsoleStatePanel kind="loading" shape="form" message="신청 양식을 불러오고 있습니다." /></ConsolePage>;
-  if (state.kind === "failed") return <ConsolePage pageId="form" titleSwitch={<EventPageSwitch eventId={eventId} current="form" />} titleAddon={<span role="status"><StatusPill tone="neutral" dot>확인 필요</StatusPill></span>} eventId={eventId}><ConsoleStatePanel kind="failed" message={state.message} onRetry={() => void load()} /></ConsolePage>;
+  if (state.kind === "loading" || (state.kind === "ready" && loadedIdRef.current !== eventId)) return <ConsolePage pageId="form" sectionLayout="sidebar" sectionNav={<EventPageSwitch eventId={eventId} current="form" />} titleAddon={<span role="status"><StatusPill tone="neutral" dot>불러오는 중</StatusPill></span>} eventId={eventId}><ConsoleStatePanel kind="loading" shape="form" message="신청 양식을 불러오고 있습니다." /></ConsolePage>;
+  if (state.kind === "failed") return <ConsolePage pageId="form" sectionLayout="sidebar" sectionNav={<EventPageSwitch eventId={eventId} current="form" />} titleAddon={<span role="status"><StatusPill tone="neutral" dot>확인 필요</StatusPill></span>} eventId={eventId}><ConsoleStatePanel kind="failed" message={state.message} onRetry={() => void load()} /></ConsolePage>;
   const writable = state.canWrite && !state.archived;
   // 양식 게시는 이 화면에서만 한다(W11). 판정은 참가 접수와 같은 한 함수(form-publish-label.ts): 바뀐 것이 있을 때, 게시본을 읽을 수 없어
   // 다시 만들어야 할 때, 기획 단계 접수가 아직 대기가 아닐 때(변경이 없어도 게시가 접수 대기로 바꾼다)만 버튼이 보인다.
@@ -323,7 +323,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
       ? state.fields.map((field) => field.id === draft.id ? edited : field)
       : [...state.fields, edited];
   })();
-  return <ConsolePage pageId="form" titleSwitch={<EventPageSwitch eventId={eventId} current="form" />} eventId={eventId} eventName={state.name} titleAddon={<span role="status"><StatusPill tone={pill.tone} dot>{pill.text}</StatusPill></span>} feedback={<>
+  return <ConsolePage pageId="form" sectionLayout="sidebar" sectionNav={<EventPageSwitch eventId={eventId} current="form" />} eventId={eventId} eventName={state.name} titleAddon={<span role="status"><StatusPill tone={pill.tone} dot>{pill.text}</StatusPill></span>} feedback={<>
     {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
     {error && !pending ? <ConsoleFeedback kind="error">{error}</ConsoleFeedback> : null}
     {!writable ? <ConsoleFeedback kind="warning">{state.archived ? "보관된 행사는 읽기 전용입니다." : "신청 항목을 바꾸려면 참가자 쓰기 권한이 필요합니다."}</ConsoleFeedback> : null}
@@ -332,7 +332,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
     {needsRefresh && !refreshingOther ? <ConsoleFeedback kind="warning">최신 신청 항목을 불러온 뒤 변경할 수 있습니다. <ProductButton type="button" className="button button-secondary" onClick={() => { setRefreshingOther(true); void load(true).then((ok) => { if (ok) setNeedsRefresh(false); }).finally(() => setRefreshingOther(false)); }}>새로고침</ProductButton></ConsoleFeedback> : null}
   </>}>
     <section className={styles.board} aria-labelledby="application-fields-heading">
-      <h2 className="sr-only" id="application-fields-heading">항목 관리</h2>
+      <h2 className={styles.editorTitle} id="application-fields-heading">신청 양식</h2>
       <p className={styles.intakeLine}>
         <span>{intakeStatusLabel(state)} · {intakePolicyLine(state)}{" "}</span>
         <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants/registration`}>접수 설정 ›</ProductLink>

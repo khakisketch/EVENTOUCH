@@ -539,3 +539,22 @@
   background: var(--ev-accent, var(--brand));
   color: var(--ev-on-accent, var(--on-brand));
 }
+
+/* W74: a compact content-first guide, independent of the home composition. */
+.guidePage { min-height: 100svh; width: 100%; margin: 0 auto; }
+.guideBody { display: grid; gap: var(--s4); width: min(100%, 640px); margin: 0 auto; padding: var(--s4) var(--s4) var(--s7); }
+.guideHeader { display: flex; align-items: center; gap: var(--s3); padding-bottom: var(--s3); border-bottom: 1px solid var(--line); min-width: 0; }
+.guideHeader > a { flex: none; padding-inline: var(--s2); }
+.guideHeader > div { min-width: 0; }
+.guideHeader h1, .guideHeader h2 { margin: var(--s1) 0 0; font-size: var(--text-xl); line-height: var(--lh-tight); }
+.eventName { font-size: var(--text-sm); color: var(--muted); margin: 0; overflow-wrap: anywhere; }
+.guideNav { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.guideNav a { display: inline-flex; gap: var(--s2); align-items: center; min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-ctl); background: var(--surface-muted); color: var(--ink); font-weight: var(--fw-strong); text-decoration: none; font-size: var(--text-sm); }
+.guideNav svg { width: 18px; height: 18px; color: var(--ev-accent-ink, var(--brand-text)); }
+.guideBody .sections { padding: 0; margin: 0; }
+.guideBody .sections > section { scroll-margin-top: var(--s4); }
+.guideBody .summary { margin: 0; }
+.guideLinks { display: grid; gap: var(--s2); }
+.guideBody .summaryIntro { margin-top: var(--s2); }
+
+.guideHeader .guideEntry { margin-left: auto; flex: none; white-space: nowrap; color: var(--ev-accent-ink, var(--brand-text)); }

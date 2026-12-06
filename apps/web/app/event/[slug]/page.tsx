@@ -1,26 +1,18 @@
 import Link from "next/link";
-import type { CSSProperties, ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { eventStageLabel } from "../../event-stage";
-import { parseHomePhotos, readableInk } from "../../../lib/attendee-home";
-import { homeSurfaceStyle } from "../../../lib/home-surface";
 import { text } from "../../../lib/json-guards";
 import { publicEventDate } from "../../../lib/public-event-date";
 import { loadVerificationMode } from "../../../lib/verification-mode";
 import { publicRecoveryContact } from "../../../lib/public-recovery-contact";
 import ProductLink from "../../ui/ProductLink";
-import HomeHero from "./home/HomeHero";
 import AttendeeSurface from "./ui/AttendeeSurface";
-import AttendeeSectionHeader from "./ui/AttendeeSectionHeader";
 import GuideSection from "./GuideSection";
 import GuideNoticeList from "./GuideNoticeList";
 import GuideAutoRefresh from "./GuideAutoRefresh";
 import GuideVenueCard from "./GuideVenueCard";
 import AttendeeStateMessage from "./ui/AttendeeStateMessage";
-import { attendeeLook } from "../../../lib/attendee-look";
 import { readAttendeeTheme } from "./event-theme";
-import homeStyles from "./home/home.module.css";
-import L from "./home/home-layouts.module.css";
 import GuideIcon, { type GuideIconType } from "./GuideIcon";
 import PublicProgramSchedule, { type PublicProgramScheduleItem } from "./PublicProgramSchedule";
 import AddressCopyButton from "./AddressCopyButton";
@@ -116,24 +108,14 @@ export default async function EventPage({
 
   const published = workspace.pageExperience?.published ?? {};
   const intro =
-    text(published.intro) || "참가에 필요한 안내를 확인하세요.";
+    text(published.intro);
   // The page builder's visibility toggles are a promise to attendees: a
   // hidden section never renders here, it only stays editable in console.
   const showAnnouncements = published.showAnnouncements !== false;
   const showSchedule = published.showSchedule !== false;
   const showVenue = published.showVenue !== false && Array.isArray(event.features) && event.features.includes("venue");
   const showPrograms = published.showPrograms !== false;
-  // The guide wears the design the agency chose for the attendee home: the same
-  // banner, ground color, tone and composition. A photo-first home with no
-  // approved photos reads as the tile home, so the guide does too.
-  const { homeStyle, keyvisual, defaultHomeBanner, accent = null } = readAttendeeTheme(slug, workspace);
-  const photos = Array.isArray(event.features) && event.features.includes("photo")
-    ? parseHomePhotos(workspace.photos, (fileId) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`)
-    : [];
-  const layout = homeStyle.layout === "instagram" && !photos.length ? "tile" : homeStyle.layout;
-  const rootStyle = { "--lay-ink": readableInk(homeStyle.backgroundColor) } as CSSProperties;
-  // a1 (white ground, the 강조색 as the accent) unless the agency picked a ground color.
-  const look = attendeeLook(homeStyle, accent);
+  const { accent = null } = readAttendeeTheme(slug, workspace);
   const registrationOpen = workspace.registrationOpen === true;
   // The public signup writer only runs on READY/LIVE (participants writer
   // rule publicSignupEvent): an ENDED event with the intake flag still on
@@ -230,11 +212,11 @@ export default async function EventPage({
   })();
   const publicSections = [
     showAnnouncements && notices.length ? { id: "public-notices", label: "공지", icon: "notice" as GuideIconType } : null,
-    showPrograms && program.length ? { id: "public-program", label: "프로그램", icon: "program" as GuideIconType } : null,
+    showPrograms && program.length ? { id: "public-program", label: "일정", icon: "program" as GuideIconType } : null,
     boothMap ? { id: "public-booth-map", label: "부스 지도", icon: "map" as GuideIconType } : null,
-    showVenue && hasVenue ? { id: "public-venue", label: "오시는 길", icon: "venue" as GuideIconType } : null,
+    showVenue && hasVenue ? { id: "public-venue", label: "장소", icon: "venue" as GuideIconType } : null,
   ].filter((section): section is { id: string; label: string; icon: GuideIconType } => Boolean(section));
-  // The hero's second line, in the home's own subtitle slot: when and where.
+  // Event facts remain available below the guide sections.
   const clock = event.start ? `${event.start}${event.end ? `–${event.end}` : ""}` : "";
   const whenText = showSchedule ? date?.shortLabel ?? date?.label ?? event.date : "";
   const dday = showSchedule ? ddayLabel(event.date) : "";
@@ -244,47 +226,36 @@ export default async function EventPage({
   const guideHref = `/event/${encodeURIComponent(slug)}`;
 
 
-  // Poster keeps the home's own composition (ticket-card slot, icon tiles); tile and
-  // photo layouts read as one plain summary card, then plain cards (owner decision 2026-11-19).
-  const simple = layout !== "poster";
   const recoverable = mayHaveTicket(availability.kind) && !recoveryBlocked;
   const registration = (
     <TabTicketChoice slug={slug} whenPresent={
       <GuideCard
-        slot={!simple}
         href={`${guideHref}/ticket`}
         prefetch={false}
-        icon="ticket"
         label="내 티켓 열기"
         sub={acceptingSignup ? stageLabel : availability.title}
-        go="열기"
       />
     }>
       {acceptingSignup ? (
         <GuideCard
-          slot={!simple}
           href={`${guideHref}/register`}
-          icon="register"
           label={availability.waitlist ? "대기 신청하기" : "참가 신청하기"}
           sub={availability.waitlist ? "정원이 마감되어 대기 신청으로 받고 있습니다" : `${stageLabel} · 접수 중`}
-          go="신청"
         />
       ) : (
         <div className={styles.closedStack}>
           <AttendeeStateMessage kind="info" title={availability.title} className={styles.closedCard}>{availability.next}</AttendeeStateMessage>
           {recoverable ? (
-            <GuideCard slot={!simple} href={`${guideHref}/ticket/recover`} icon="ticket" label="이미 신청했다면 내 티켓 찾기" sub="신청한 연락처로 다시 열 수 있습니다" go="찾기" />
+            <GuideCard href={`${guideHref}/ticket/recover`} label="이미 신청했다면 내 티켓 찾기" sub="신청한 연락처로 다시 열 수 있습니다" />
           ) : null}
         </div>
       )}
     </TabTicketChoice>
   );
-  // A long venue name or address would squeeze two side-by-side tiles; stack them instead.
-  const longFacts = whereText.length > 14 || whereSub.length > 20;
   const facts = whenText || whereText ? (
-    <div className={simple ? styles.factRows : `${styles.facts}${longFacts ? ` ${styles.factsStack}` : ""}`}>
+    <div className={styles.factRows}>
       {whenText ? (
-        <div className={simple ? styles.factRow : styles.fact} data-guide-when>
+        <div className={styles.factRow} data-guide-when>
           <span className={styles.factIcon} aria-hidden="true"><GuideIcon type="calendar" /></span>
           <span className={styles.factText}>
             <span className={styles.factMain}>{date ? <time dateTime={date.dateTime}>{whenText}</time> : whenText}</span>
@@ -294,7 +265,7 @@ export default async function EventPage({
         </div>
       ) : null}
       {whereText ? (
-        <div className={simple ? styles.factRow : styles.fact} data-guide-where>
+        <div className={styles.factRow} data-guide-where>
           <span className={styles.factIcon} aria-hidden="true"><GuideIcon type="venue" /></span>
           <span className={styles.factText}>
             <span className={styles.factMain}>{whereText}</span>
@@ -308,47 +279,19 @@ export default async function EventPage({
   const photoUrl = (fileId: string) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`;
 
   return (
-    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color} mode={look.mode} ground={look.ground} className={`${homeStyles.homePage} public-event-page`} style={homeSurfaceStyle(homeStyle)}>
+    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={accent ?? undefined} className={`${styles.guidePage} public-event-page`}>
       <GuideAutoRefresh slug={slug} renderedAt={Date.now()} />
-      <div className={`${L.root} ${L[layout]}`} style={rootStyle} data-layout={layout} data-menu-shape={layout === "poster" ? "circle" : layout === "tile" ? "tile" : "row"}>
-        <HomeHero
-          eventName={event.name}
-          homeStyle={homeStyle}
-          layout={layout}
-          keyvisual={keyvisual}
-          defaultHomeBanner={defaultHomeBanner}
-          label={`${event.name} 행사 안내`}
-        />
-
-        {simple ? (
-          // Tile and photo layouts: one plain summary card (when, where and the one action),
-          // then plain cards. Not the home's floating ticket card and tiles.
-          <section className={styles.summary} aria-label="행사 요약">
-            {facts}
-            <div className={styles.summaryAction}>{registration}</div>
-            <p className={styles.summaryIntro}>{intro}</p>
-          </section>
-        ) : (
-          <>
-            <div className={L.ticketWrap}>{registration}</div>
-            {facts}
-            <p className={styles.intro}>{intro}</p>
-          </>
-        )}
-
-        {layout === "poster" && publicSections.length ? (
-          <nav className={L.menus} aria-label="행사 안내 바로가기">
-            <AttendeeSectionHeader className={L.sectionHead} size="sm" title="바로가기" />
-            <div className={`${L.group} ${L.group_circle}`}>
-              {publicSections.map((section) => (
-                <a key={section.id} className={L.circle} href={`#${section.id}`}>
-                  <Anatomy icon={<GuideIcon type={section.icon} />}><span className={L.entryLabel}>{section.label}</span></Anatomy>
-                </a>
-              ))}
-            </div>
-          </nav>
-        ) : null}
-
+      <div className={styles.guideBody}>
+        <header className={styles.guideHeader}>
+          <ProductLink variant="ghost" href={`${guideHref}/home`}>← 홈</ProductLink>
+          <div><p className={styles.eventName}>{event.name}</p><h1>행사 안내</h1></div>
+          <TabTicketChoice slug={slug} whenPresent={<ProductLink variant="ghost" className={styles.guideEntry} href={`${guideHref}/ticket`} prefetch={false}>내 티켓</ProductLink>}>
+            {acceptingSignup ? <ProductLink variant="ghost" className={styles.guideEntry} href={`${guideHref}/register`}>{availability.waitlist ? "대기 신청" : "참가 신청"}</ProductLink> : null}
+          </TabTicketChoice>
+        </header>
+        {publicSections.length ? <nav className={styles.guideNav} aria-label="행사 안내 바로가기">
+          {publicSections.map(section => <a key={section.id} href={`#${section.id}`}><GuideIcon type={section.icon} />{section.label}</a>)}
+        </nav> : null}
         <div className={styles.sections}>
           {showAnnouncements && notices.length ? (
             <GuideSection id="public-notices" title="공지">
@@ -357,7 +300,7 @@ export default async function EventPage({
           ) : null}
 
           {showPrograms && program.length ? (
-            <GuideSection id="public-program" title="프로그램">
+            <GuideSection id="public-program" title="일정">
               <div className={styles.card}>
                 <PublicProgramSchedule program={program} eventDate={showSchedule ? event.date : ""} />
               </div>
@@ -385,7 +328,7 @@ export default async function EventPage({
           ) : null}
 
           {showVenue && hasVenue ? (
-            <GuideSection id="public-venue" title="오시는 길">
+            <GuideSection id="public-venue" title="장소">
               <GuideVenueCard
                 name={venueName}
                 address={venueAddress ? (
@@ -406,8 +349,13 @@ export default async function EventPage({
           ) : null}
         </div>
 
+        <section className={styles.summary} aria-label="행사 정보">
+          {facts}
+          {registration}
+          {intro ? <details><summary>행사 소개</summary><p className={styles.summaryIntro}>{intro}</p></details> : null}
+        </section>
         <TabTicketChoice slug={slug} whenPresent={
-          <nav className={L.links} aria-label="행사 안내와 참여">
+          <nav className={styles.guideLinks} aria-label="행사 안내와 참여">
             <ProductLink className="button button-secondary" href={`${guideHref}/home`}>참가자 홈 <span aria-hidden="true">→</span></ProductLink>
             {acceptingSignup ? (
               <a className="button button-secondary" href={`${guideHref}/register`} target="_blank" rel="noopener noreferrer">
@@ -420,7 +368,7 @@ export default async function EventPage({
             ) : null}
           </nav>
         }>
-          <nav className={L.links} aria-label="행사 안내와 참여">
+          <nav className={styles.guideLinks} aria-label="행사 안내와 참여">
             {acceptingSignup && !recoveryBlocked ? (
               <ProductLink className="button button-secondary" href={`${guideHref}/ticket/recover`}>이미 신청했다면 내 티켓 찾기 <span aria-hidden="true">→</span></ProductLink>
             ) : null}
@@ -438,37 +386,9 @@ export default async function EventPage({
   );
 }
 
-// The home's button anatomy (content span > icon span + label span) on a link,
-// so the home's own rules lay out the guide's ticket card and shortcuts.
-function Anatomy({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return (
-    <span>
-      <span aria-hidden="true">{icon}</span>
-      <span>{children}</span>
-    </span>
-  );
-}
-
-// The registration action. In the poster composition it is the home's ticket-card slot,
-// as a link; in the plain composition it is one full-width primary button with its status.
-function GuideCard({ slot, href, prefetch, icon, label, sub, go }: { slot: boolean; href: string; prefetch?: boolean; icon: GuideIconType; label: string; sub: string; go: string }) {
-  if (!slot) {
-    return (
-      <div className={styles.primaryBlock}>
-        <Link className={`button button-primary ${styles.primaryAction}`} href={href} prefetch={prefetch}>{label}</Link>
-        <p className={styles.primarySub}>{sub}</p>
-      </div>
-    );
-  }
-  return (
-    <Link className={`${L.ticket} ${styles.cardLink}`} href={href} prefetch={prefetch}>
-      <Anatomy icon={<GuideIcon type={icon} />}>
-        <span className={L.ticketText}>
-          <span className={L.ticketLabel}>{label}</span>
-          <span className={styles.ticketSub}>{sub}</span>
-        </span>
-        <span className={L.ticketGo} aria-hidden="true">{go}</span>
-      </Anatomy>
-    </Link>
-  );
+function GuideCard({ href, prefetch, label, sub }: { href: string; prefetch?: boolean; label: string; sub: string }) {
+  return <div className={styles.primaryBlock}>
+    <Link className={`button button-primary ${styles.primaryAction}`} href={href} prefetch={prefetch}>{label}</Link>
+    <p className={styles.primarySub}>{sub}</p>
+  </div>;
 }

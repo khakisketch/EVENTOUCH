@@ -1301,3 +1301,35 @@
   :global(:is([data-console-page="content"], [data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"]:has(.pageTitleGroup):has(.pageSwitch:not(:empty)) { grid-template-rows: none; }
   :global(:is([data-console-page="content"], [data-console-page="attendeePage"], [data-console-page="form"])) .pageHeader[data-actions="below"] .pageActions.pageActions { height: auto; min-height: 0; margin: 0; }
 }
+
+/* W66: the event operations task controls share the navigation row. */
+@media (min-width: 769px) {
+  :global(:is([data-console-page="programs"], [data-console-page="operations"], [data-console-page="rewards"], [data-entry-head])) .pageHeader:has(.pageActions):has(.pageSwitch:not(:empty)) { grid-template-areas: "back back" "meta meta" "title title" "desc desc" "switch actions" "badges badges"; grid-template-rows: auto auto var(--control-min-size) auto auto auto; border-bottom: 1px solid var(--line); }
+  :global(:is([data-console-page="programs"], [data-console-page="operations"], [data-console-page="rewards"], [data-entry-head])) .pageHeader .pageActions { align-self: end; margin-bottom: var(--s1); }
+}
+
+/* W69: preserve the report title and keep its exports beside or below the work tabs. */
+@media (min-width: 769px) {
+  :global([data-console-page="reports"]) .pageHeader:has(.pageActions):has(.pageSwitch:not(:empty)) { grid-template-areas: "back back" "meta meta" "title title" "desc desc" "switch actions" "badges badges"; grid-template-rows: auto auto var(--control-min-size) auto auto auto; border-bottom: 1px solid var(--line); }
+  :global([data-console-page="reports"]) .pageHeader .pageActions { align-self: end; margin-bottom: var(--s1); }
+}
+@media (max-width: 768px) {
+  :global([data-console-page="reports"]) .pageHeader[data-actions="below"] { grid-template-areas: "back" "meta" "title" "desc" "switch" "actions" "badges"; grid-template-rows: none; }
+  :global([data-console-page="reports"]) .pageHeader[data-actions="below"] .pageActions.pageActions { height: auto; margin: 0; gap: var(--s2); }
+  :global([data-console-page="reports"]) .pageActions > * { flex: 1; }
+  :global([data-console-page="reports"]) .pageTitleGroup { justify-content: space-between; }
+}
+
+/* W73: same index width and body position on every attendee editor route. */
+:global([data-console-page="content"]) .pageWithIndex,
+:global([data-console-page="attendeePage"]) .pageWithIndex,
+:global([data-console-page="form"]) .pageWithIndex { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+@media (min-width: 1200px) {
+  :global([data-console-page="content"]) .pageWithIndex,
+  :global([data-console-page="attendeePage"]) .pageWithIndex,
+  :global([data-console-page="form"]) .pageWithIndex { grid-template-columns: 158px minmax(0, 1fr); gap: var(--s5); }
+}
+
+@media (min-width: 1200px) {
+  :global([data-console-page="attendeePage"]) .pageActions { left: calc(var(--rail-width, 0px) + 158px + var(--s5)); right: 352px; }
+}

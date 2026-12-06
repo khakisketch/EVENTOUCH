@@ -48,7 +48,7 @@ const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["participantImport", "draws"
  * they keep the buttons as one line under the description. The 행사 페이지 screens share a bundle (one tab y), so 신청 양식 follows
  * its siblings; the same ids get the room for the publish-state chip while loading (ConsoleRouteSkeleton imports this list).
  */
-export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = ["content", "attendeePage", "form", "programs"];
+export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = ["content", "attendeePage", "form", "programs", "reports"];
 
 /**
  * Shared menu-page frame: one title from the registry, one body rhythm.
@@ -112,7 +112,7 @@ export default function ConsolePage({
         entered={entered}
         actionsBelow={ACTIONS_BELOW_PAGE_IDS.includes(pageId)}
       />
-      {eventId && ["settings", "participants", "participantRegistration", "programs", "draws", "messages"].includes(pageId) ? (
+      {eventId && ["settings", "participants", "participantRegistration", "programs", "draws", "messages", "messageCompose"].includes(pageId) ? (
         <Suspense fallback={null}><EventCloseReturn eventId={eventId} pageId={pageId === "participantRegistration" ? "registration" : pageId} snapshot={closeSnapshot} noticeStatus={closeNoticeStatus} archiveControl={closeArchiveControl} archiveOpen={closeArchiveOpen} /></Suspense>
       ) : null}
       {toolbar ?? null}

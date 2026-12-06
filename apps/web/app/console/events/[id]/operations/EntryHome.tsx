@@ -23,7 +23,7 @@ import styles from "./entry-home.module.css";
 type Desk = { id: string; name: string; action: string; open: boolean; nametag: boolean; mode: string };
 type Snapshot = {
   stage: string; name: string; slug: string; desks: Desk[];
-  canRun: boolean; canStart: boolean; canPrepare: boolean;
+  canRun: boolean; canStart: boolean; canPrepare: boolean; canRegister: boolean;
   /** Booths certified by ticket check (STAFF mode) are run from this screen too: 2026-12-02 freeze H0·H8. */
   staffBooths: boolean; canBooth: boolean;
 };
@@ -47,7 +47,7 @@ async function readSnapshot(eventId: string, signal: AbortSignal): Promise<Snaps
   const boothCount = Array.isArray(workspace.booths) ? (workspace.booths as unknown[]).length : 0;
   return {
     stage: text(event.stage), name: text(event.name), slug: text(event.slug), desks,
-    canRun: may("check.scan"), canStart: may("event.stage"), canPrepare: may("desk.save"),
+    canRun: may("check.scan"), canStart: may("event.stage"), canPrepare: may("desk.save"), canRegister: may("participant.create"),
     // Same reading as staff-scope: a workspace without a stored mode is STAFF.
     staffBooths: stampOn && boothCount > 0 && workspace.stampMode !== "SELF", canBooth: may("booth.visit"),
   };
@@ -256,11 +256,12 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
     return { ok: false, message: staged.message };
   });
 
-  // The same header as the setup view and 경품 (V3.3 V8): visible title 「현장 관리」, no description, the 44px tabs; one h1.
+  // The same header as the setup view and 경품 (V3.3 V8): visible title 「행사 운영」, no description, the 44px tabs; one h1.
   const head = (
     <div className={styles.head} data-entry-head="">
       <ConsolePageHeader title={CONSOLE_PAGES.operations.title} eventName={snapshot?.name || undefined} reserveEventLine
-        titleSwitch={<OnsiteViewSwitch eventId={eventId} current="operations" />} />
+        titleSwitch={<OnsiteViewSwitch eventId={eventId} current="operations" />}
+        actions={snapshot ? <>{snapshot.canPrepare ? <ProductLink variant="ghost" href={setupHref}>접수 설정</ProductLink> : null}{snapshot.canRegister && snapshot.stage === "LIVE" ? <ProductLink variant="secondary" href={`${base}/participants?onsite=1`}>현장 등록</ProductLink> : null}</> : undefined} />
     </div>
   );
   if (setup === null) return <>{head}<p className={styles.loading} role="status">현장 관리를 불러오고 있습니다.</p></>;
@@ -341,7 +342,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
             ) : snapshot.canPrepare ? (
               <ProductButton type="button" variant="ghost" disabled={entryLocked} onClick={() => void attempt("prepare", prepareDesk)}>안내판 준비</ProductButton>
             ) : null}
-            <ProductLink variant="ghost" href={setupHref}>여러 곳 · 부스 설정</ProductLink>
+            <ProductLink variant="ghost" href={setupHref}>접수 설정</ProductLink>
           </div>
         ) : null}
       </section>

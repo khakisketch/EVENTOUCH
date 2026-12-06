@@ -217,3 +217,11 @@
 
 /* W49: the editing column keeps room for the docked buttons; the preview column does not move. */
 .work { padding-block-end: 80px; }
+
+/* The page index owns navigation; this row owns only the current editor actions. */
+.tabBar { justify-content: space-between; align-items: center; }
+.tabBar:empty { display: none; }
+.tabActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); margin-left: auto; }
+@media (min-width: 1081px) { .tabBar:not(:has(h2)):has(.tabActions > .phoneToggle:only-child) { display: none; } }
+@media (max-width: 1080px) { .tabActions { margin-left: auto; } }
+.layout { gap: var(--s5); }

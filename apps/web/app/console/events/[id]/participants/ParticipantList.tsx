@@ -799,6 +799,18 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   const eventReceipts = useEventReceipts(eventId);
   const externalReceipt = (command: string, ownIds: Array<string | undefined>) => eventReceipts.some((item) => item.command === command && !ownIds.includes(item.commandId));
   const unconfirmedAdd = externalReceipt("participant.create", [pendingAddRef.current?.commandId]);
+  // A registration handoff opens the existing form; it never submits or bypasses its read/receipt checks.
+  useEffect(() => {
+    if (state.kind !== "ready" || state.eventStage !== "LIVE" || unconfirmedAdd || addOpen) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("onsite") !== "1") return;
+    const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="참가자 추가"]');
+    if (!trigger || trigger.disabled) return;
+    url.searchParams.delete("onsite");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    trigger.click();
+  }, [state, unconfirmedAdd, addOpen]);
+
   const unconfirmedStatus = externalReceipt("participant.status", [pendingStatusRef.current?.commandId, pendingBulkRef.current?.commandId]) ||
     externalReceipt("participant.bulk-cancel", []);
   const unconfirmedGroup = externalReceipt("group.assign", [pendingGroupRef.current?.commandId]);

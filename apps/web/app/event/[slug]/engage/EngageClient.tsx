@@ -9,7 +9,6 @@ import ProductButton from "../../../ui/ProductButton";
 import { fetchWithDeadline, withRequestDeadline } from "../../../../lib/request-deadline";
 import styles from "./engage.module.css";
 import { normalizeHomeStyle } from "../../../../lib/attendee-home";
-import EventBanner from "../EventBanner";
 import AttendeeIcon, { type AttendeeIconName } from "../AttendeeIcons";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeStateMessage from "../ui/AttendeeStateMessage";
@@ -17,7 +16,6 @@ import AttendeeFieldError from "../ui/AttendeeFieldError";
 import { AttendeeList } from "../ui/AttendeeListRow";
 import AttendeeListRow from "../ui/AttendeeListRow";
 import BottomAction from "../ui/BottomAction";
-import { attendeeLook } from "../../../../lib/attendee-look";
 import { readAttendeeTheme, type AttendeeTheme } from "../event-theme";
 import { isRecoveryBlocked, useVerificationMode } from "../../../../lib/use-verification-mode";
 import { usePublicOrganizerContact } from "../../../../lib/use-public-organizer-contact";
@@ -269,6 +267,7 @@ export default function EngageClient({ slug }: { slug: string }) {
   const silentReloadRef = useRef(false);
   const refreshBlockedRef = useRef(false);
   const [requestedProgram, setRequestedProgram] = useState("");
+  const [fromPlay, setFromPlay] = useState(false);
   const [activeType, setActiveType] = useState("");
   // Which programs were already finished when the page first rendered them (folded below the ones to do).
   const foldedAtOpenRef = useRef<Set<string> | null>(null);
@@ -276,8 +275,10 @@ export default function EngageClient({ slug }: { slug: string }) {
   const organizerContact = usePublicOrganizerContact(slug, recoveryBlocked);
 
   useEffect(() => {
-    const value = new URLSearchParams(window.location.search).get("program") ?? "";
+    const params = new URLSearchParams(window.location.search);
+    const value = params.get("program") ?? "";
     setRequestedProgram(/^[A-Za-z0-9_-]{1,120}$/.test(value) ? value : "");
+    setFromPlay(params.get("from") === "play");
   }, [slug]);
 
   useEffect(() => {
@@ -1133,11 +1134,8 @@ export default function EngageClient({ slug }: { slug: string }) {
     }
   }
 
-  // a1 white ground unless the agency picked a ground color (a2). Before the first read the look is the default.
-  const look = state.kind === "ready" || state.kind === "missing" || state.kind === "failed" ? attendeeLook(
-    state.kind === "ready" ? state.theme.homeStyle : undefined, state.kind === "ready" ? state.theme.accent : null) : attendeeLook(undefined, null);
   const surface = (children: React.ReactNode, style?: React.CSSProperties) => (
-    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color} mode={look.mode} ground={look.ground} className={styles.page} style={style}>
+    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={state.kind === "ready" ? state.theme.accent ?? undefined : undefined} className={styles.page} style={style}>
       {children}
     </AttendeeSurface>
   );
@@ -1159,7 +1157,7 @@ export default function EngageClient({ slug }: { slug: string }) {
         {receiptRecovery}{pendingRecovery}
         <header className={styles.pageHeader}>
           <span className={styles.wordmark}>EVENTOUCH</span>
-          <span className="eyebrow">참여 콘텐츠</span>
+          <span className="eyebrow">참여하기</span>
           {state.eventName ? <h1>{state.eventName}</h1> : null}
         </header>
         <section className={styles.noticeCard}>
@@ -1194,7 +1192,7 @@ export default function EngageClient({ slug }: { slug: string }) {
         {receiptRecovery}{pendingRecovery}
         <header className={styles.pageHeader}>
           <span className={styles.wordmark}>EVENTOUCH</span>
-          <span className="eyebrow">참여 콘텐츠</span>
+          <span className="eyebrow">참여하기</span>
           {state.eventName ? <h1>{state.eventName}</h1> : null}
         </header>
         <section className={styles.noticeCard}>
@@ -1360,9 +1358,9 @@ export default function EngageClient({ slug }: { slug: string }) {
     <>
       <header className={styles.pageHeader}>
         <span className={styles.wordmark}>EVENTOUCH</span>
-        <span className="eyebrow">참여 콘텐츠</span>
-        <ProductLink className={styles.returnLink} href={`/event/${encodeURIComponent(slug)}/home`}>← 참가자 홈으로</ProductLink>
-        <EventBanner theme={state.theme} title={state.eventName} titleAs="h1" className={styles.banner} />
+        <span className="eyebrow">참여하기</span>
+        <ProductLink variant="ghost" className={styles.returnLink} href={`/event/${encodeURIComponent(slug)}/home${fromPlay ? "?view=play" : ""}`}>{fromPlay ? "← 참여하기로 돌아가기" : "← 참가자 홈으로"}</ProductLink>
+        <div className={styles.compactHeading}><p>{state.eventName}</p><h1>참여하기</h1></div>
       </header>
       {receiptRecovery}{pendingRecovery}
 

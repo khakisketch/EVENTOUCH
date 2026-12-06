@@ -17,7 +17,8 @@ const STATE_LABEL: Record<string, string> = { DRAFT: "준비 중", OPEN: "진행
 // The link goes to the draws screen, where the item is run: name the job, not the room.
 const RUN_LABEL: Record<DrawEvent["kind"], string> = { stage: "추첨 실행", lucky: "추첨 실행", vote: "투표 진행", roulette: "룰렛 진행" };
 
-export default function DrawEventRow({ event, eventId, featureOn, screenAction, closeHref }: {
+export default function DrawEventRow({ event, eventId, featureOn, screenAction, closeHref, selected = true }: {
+  selected?: boolean;
   event: DrawEvent;
   eventId: string;
   featureOn: boolean;
@@ -36,8 +37,8 @@ export default function DrawEventRow({ event, eventId, featureOn, screenAction, 
   const rewardsHref = `${base}/rewards`;
   const id = `event-row-${event.key.replace(/[^A-Za-z0-9_-]/gu, "-")}`;
   return (
-    <li className={styles.moduleCard} data-status={event.status} data-kind={event.kind} data-feature-off={featureOn ? undefined : "true"} data-stage-link="true" data-screen-action={screenAction ? "true" : undefined}>
-      <details className={styles.moduleDetails}>
+    <li hidden={!selected} className={styles.moduleCard} data-status={event.status} data-kind={event.kind} data-feature-off={featureOn ? undefined : "true"} data-stage-link="true" data-screen-action={screenAction ? "true" : undefined}>
+      <details open={selected} className={styles.moduleDetails}>
         <summary className={styles.moduleSummary}>
           <ProgramTypeIcon type={event.icon} state={state} />
           <span className={styles.moduleName}>

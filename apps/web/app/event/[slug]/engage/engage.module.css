@@ -564,3 +564,7 @@
 .noticeCard h2 { color: inherit; font-size: var(--text-xl); letter-spacing: var(--ls-heading); }
 .noticeCard .actions { margin-top: var(--s2); }
 .noticeCard .actions a { color: var(--engage-ink); }
+
+.compactHeading { min-width: 0; border-bottom: 1px solid var(--line); padding-bottom: var(--s3); }
+.compactHeading p { margin: 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.compactHeading h1 { margin: var(--s1) 0 0; font-size: var(--text-xl); line-height: var(--lh-tight); }

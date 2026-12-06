@@ -4,7 +4,7 @@ import { CONSOLE_PAGES, consolePageHref, type ConsolePageId } from "../console-n
 import { useEventCloseHandoff } from "../use-event-close-handoff";
 import ConsolePage, { ACTIONS_BELOW_PAGE_IDS } from "./ConsolePage";
 import ConsoleSkeleton, { ConsolePageSkeleton } from "./ConsoleSkeleton";
-import { ConsoleRouteTabs } from "./ConsoleViewSwitch";
+import { ConsoleRouteTabs, EventPageSwitch } from "./ConsoleViewSwitch";
 import participantStyles from "../events/[id]/participants/participants.module.css";
 import styles from "./console-skeleton.module.css";
 
@@ -43,6 +43,8 @@ export default function ConsoleRouteSkeleton({ pageId, eventId }: { pageId?: Con
         pageId={pageId}
         eventId={id}
         titleSwitch={id ? <ConsoleRouteTabs pageId={pageId} eventId={id} /> : undefined}
+        sectionLayout={pageId === "content" || pageId === "attendeePage" || pageId === "form" ? "sidebar" : undefined}
+        sectionNav={id && (pageId === "content" || pageId === "attendeePage" || pageId === "form") ? <EventPageSwitch eventId={id} current={pageId} inert /> : undefined}
         titleAddon={CHIP_PAGE_IDS.includes(pageId) ? <span aria-hidden="true" /> : undefined}
         className={PAGE_CLASS[pageId]}
         back={parent && parentHref ? { href: parentHref, label: CONSOLE_PAGES[parent].label, inert: true } : undefined}

@@ -21,7 +21,6 @@ import {
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import ListRow from "../../../console-ui/ListRow";
-import CountTabs from "../../../console-ui/CountTabs";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import styles from "./content.module.css";
@@ -1603,7 +1602,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="content" titleSwitch={<EventPageSwitch eventId={eventId} current="content" />} titleAddon={<AttendeeScreenStatus />} eventId={eventId}>
+      <ConsolePage pageId="content" sectionLayout="sidebar" sectionNav={<EventPageSwitch eventId={eventId} current="content" contentTab={tab} />} titleAddon={<AttendeeScreenStatus />} eventId={eventId}>
         <ConsoleStatePanel
           kind="loading" shape="split"
           message="콘텐츠 정보를 불러오고 있습니다."
@@ -1613,7 +1612,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="content" titleSwitch={<EventPageSwitch eventId={eventId} current="content" />} titleAddon={<AttendeeScreenStatus />} eventId={eventId}>
+      <ConsolePage pageId="content" sectionLayout="sidebar" sectionNav={<EventPageSwitch eventId={eventId} current="content" contentTab={tab} />} titleAddon={<AttendeeScreenStatus />} eventId={eventId}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
         <ConsoleStatePanel
           kind="failed"
@@ -1708,7 +1707,9 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
       eventName={state.eventName}
       eventDate={state.eventMeta.date ?? ""}
       screen={previewScreen}
-      onScreen={(next) => { if (next === "home" || next === activeTab) setPreviewScreen(next); else selectTab(next); }}
+      onScreen={setPreviewScreen}
+      editingScreen={activeTab}
+      onEditScreen={(next) => { selectTab(next); if (mode === "stage") setPreviewStageOpen(false); }}
       source={canCompare ? previewSource : "draft"}
       canCompare={canCompare}
       onSource={setPreviewSource}
@@ -1726,19 +1727,12 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
     />
   );
 
-  const tabs: Array<{ id: ContentTab; label: string; count?: number }> = [
-    { id: "notice", label: "공지", count: state.notices.length },
-    { id: "program", label: "일정", count: state.program.length },
-    { id: "venue", label: "장소 안내" },
-  ];
   const activeTab = tab;
   function selectTab(next: ContentTab) {
-    // Pressing the open tab again is the way back from its editor.
-    if (next === activeTab) {
-      if (next === "notice" && noticeDialogOpen) closeNoticeEditor();
-      if (next === "program" && programDialogOpen) closeProgramEditor();
-      return;
-    }
+    // Selecting the same work tab restores its preview, never discards the editor.
+    if (next === activeTab) { setPreviewScreen(next); return; }
+    const hash = { notice: "#content-notices", program: "#content-program", venue: "#content-venue" }[next];
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
     setNoticeDisplayPending(null);
     setTab(next);
     setPreviewScreen(next);
@@ -1757,7 +1751,9 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   ) : undefined;
   // The header 게시 검토 stands down while an editor (or the always-open 장소 form) is on screen:
   // the editor carries its own 게시 검토, so two buttons of one name never compete.
-  const editorOnScreen = noticeDialogOpen || programDialogOpen || activeTab === "venue";
+  const activeNoticeEditor = activeTab === "notice" && noticeDialogOpen;
+  const activeProgramEditor = activeTab === "program" && programDialogOpen;
+  const editorOnScreen = activeNoticeEditor || activeProgramEditor || activeTab === "venue";
   // It only routes to what waits, so it is shown to whoever can write the open tab; the chip's links stay for everyone.
   const headerReview = !editorOnScreen && (activeTab === "program" ? canWritePrograms : canWritePage) ? <AttendeeScreenReview /> : null;
 
@@ -1783,11 +1779,13 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   return (
     <ConsolePage
       pageId="content"
-      titleSwitch={<EventPageSwitch eventId={eventId} current="content" />}
+      sectionLayout="sidebar"
+      sectionNav={<EventPageSwitch eventId={eventId} current="content" contentTab={activeTab} onContentTab={selectTab}
+        counts={{ notice: state.notices.length, program: state.program.length }}
+        dirtyTabs={{ notice: noticeDirty, program: programDirty, venue: venueDirty || Boolean(venueFile) }} />}
       eventId={eventId}
       eventName={state.eventName}
       titleAddon={<AttendeeScreenStatus />}
-      headerActions={headerReview || headerAdd ? <>{headerReview}{headerAdd}</> : undefined}
       feedback={(
         <>
           {archived ? (
@@ -1797,13 +1795,13 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
           ) : null}
           {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
           {otherContentReceipt && !pendingContent ? <ConsoleFeedback kind="warning">이전 콘텐츠 저장 결과를 위의 처리 결과 확인에서 확인해 주세요.</ConsoleFeedback> : null}
-          {failure && !noticeDialogOpen && !programDialogOpen ? (
+          {failure && !activeNoticeEditor && !activeProgramEditor ? (
             <ConsoleFeedback kind="error" id="content-error">{failure.message}</ConsoleFeedback>
           ) : null}
         </>
       )}
     >
-      {pendingContent && !((pendingContent.origin === "notice" && noticeDialogOpen) || (pendingContent.origin === "program" && programDialogOpen) || Boolean(publication)) ? contentRecovery() : null}
+      {pendingContent && !((pendingContent.origin === "notice" && activeNoticeEditor) || (pendingContent.origin === "program" && activeProgramEditor) || Boolean(publication)) ? contentRecovery() : null}
       {!canWritePage && !canWritePrograms ? (
         <ConsoleFeedback kind="error">콘텐츠를 관리할 운영 권한이 없습니다.</ConsoleFeedback>
       ) : (
@@ -1817,18 +1815,10 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
           <div className={styles.layout}>
             <div className={styles.work}>
               <div className={styles.tabBar}>
-                <CountTabs
-                  mode="tablist"
-                  ariaLabel="콘텐츠 종류"
-                  idPrefix="content-tab-"
-                  controls="content-panel"
-                  value={activeTab}
-                  onChange={(key) => selectTab(key as ContentTab)}
-                  items={tabs.map((item) => ({ key: item.id, label: item.label, count: item.count }))}
-                />
-                <ProductButton className={styles.phoneToggle} type="button" variant="secondary" onClick={() => setPreviewStageOpen(true)}>폰으로 보기</ProductButton>
+                {!editorOnScreen ? <h2 className={styles.editorTitle}>{activeTab === "notice" ? "공지사항" : "행사 일정"}</h2> : null}
+                <div className={styles.tabActions}>{headerReview}{headerAdd}<ProductButton className={styles.phoneToggle} type="button" variant="ghost" onClick={() => setPreviewStageOpen(true)}>폰으로 보기</ProductButton></div>
               </div>
-              <div id="content-panel" role="tabpanel" aria-labelledby={`content-tab-${activeTab}`} className={styles.panel}>
+              <div id="content-panel" role="region" aria-labelledby={`content-tab-${activeTab}`} className={styles.panel}>
                 {activeTab === "notice" ? (
                   noticeDialogOpen ? (
                     <div className={styles.editor}>
@@ -2160,8 +2150,8 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                 ) : null}
                 {activeTab === "venue" ? (
                   <div className={styles.venuePanel}>
-                    {venueDirty || venueFile ? <StatusPill tone="info" align="start">저장 전 변경</StatusPill> : hasChanges(venueChanges(state.venue)) ? <StatusPill tone="wait" dot align="start">수정본 있음</StatusPill> : null}
-                    <p className={styles.help}>{venueDirty || venueFile ? "작성 중입니다. 초안을 저장하면 게시 검토를 진행할 수 있습니다." : hasChanges(venueChanges(state.venue)) ? "저장한 초안이 있습니다. 게시 전까지 기존 장소 안내가 유지됩니다." : "게시된 장소 안내와 저장한 초안이 같습니다."}</p>
+                    <div className={styles.editorHead}><h2 className={styles.editorTitle}>장소 안내</h2><span className={styles.editorState}>{venueDirty || venueFile ? <StatusPill tone="info">저장 전 변경</StatusPill> : hasChanges(venueChanges(state.venue)) ? <StatusPill tone="wait" dot>게시 대기</StatusPill> : null}</span></div>
+                    {venueDirty || venueFile || hasChanges(venueChanges(state.venue)) ? <p className={styles.help}>게시하기 전까지 기존 장소 안내가 유지됩니다.</p> : null}
                     {!venueFeatureOn ? (
                       <p className={styles.featureOff} role="note">
                         장소 안내 기능이 꺼져 있습니다.{" "}
@@ -2286,14 +2276,14 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                         <ConsoleFormActions>
                           <ProductButton
                             type="submit"
-                            variant="primary"
+                            variant={venueDirty || venueFile ? "primary" : "secondary"}
                             disabled={busy !== null || !venueFeatureOn || archived || Boolean(pendingContent) || otherContentReceipt}
                             aria-describedby={archived || !venueFeatureOn || blockedReason ? "content-venue-save-reason" : undefined}
                             title={archived ? archivedReason : venueFeatureOn ? undefined : "행사 설정에서 장소 안내 기능을 먼저 켜세요"}
                           >
                             {busy === "venue:save" ? "저장 중…" : "초안 저장"}
                           </ProductButton>
-                          <ProductButton type="button" variant="secondary" disabled={busy !== null || !venueFeatureOn || archived || venueDirty || Boolean(venueFile) || venueUploadUncertain || Boolean(pendingContent) || otherContentReceipt || !hasChanges(venueChanges(state.venue))} aria-describedby={venueMapPublishReason ? "content-venue-publish-reason" : undefined} onClick={() => openPublication("venue", "", state.venue.version, true)}>게시 검토</ProductButton>
+                          <ProductButton type="button" variant={!venueDirty && !venueFile && hasChanges(venueChanges(state.venue)) ? "primary" : "secondary"} disabled={busy !== null || !venueFeatureOn || archived || venueDirty || Boolean(venueFile) || venueUploadUncertain || Boolean(pendingContent) || otherContentReceipt || !hasChanges(venueChanges(state.venue))} aria-describedby={venueMapPublishReason ? "content-venue-publish-reason" : undefined} onClick={() => openPublication("venue", "", state.venue.version, true)}>게시 검토</ProductButton>
                         </ConsoleFormActions>
                         <DisabledReasons idPrefix="content-venue" save={archived ? blockedReason : !venueFeatureOn ? "장소 안내 기능이 꺼져 있어 저장할 수 없습니다." : blockedReason} publish={venueMapPublishReason} />
                         </fieldset>

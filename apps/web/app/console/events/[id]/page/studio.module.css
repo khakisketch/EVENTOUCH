@@ -4,8 +4,8 @@
 /* The phone sits on the right, like the 안내 내용 tab (V3.3): the settings take the first column and the phone the second, whatever the DOM order. */
 .studio {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: var(--s6);
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--s5);
   align-items: start;
 }
 .studio > .panel { grid-column: 1; grid-row: 1; }

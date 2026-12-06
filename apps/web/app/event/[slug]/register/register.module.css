@@ -411,3 +411,10 @@
   border: 1px solid var(--line);
   box-shadow: none;
 }
+
+/* W74: application is for data entry, not the home poster. */
+.compactHeading { padding: var(--s4) var(--s4) 0; min-width: 0; }
+.compactHeading p { color: var(--muted); font-size: var(--text-sm); margin: 0; overflow-wrap: anywhere; }
+.compactHeading h1, .compactHeading h2 { font-size: var(--text-xl); margin: var(--s1) 0 0; color: var(--ink); line-height: var(--lh-tight); }
+[data-attendee-mode="a1"] .sheet { box-shadow: none; }
+.compactHeading + .sheetBody { padding-top: var(--s3); gap: var(--s4); }

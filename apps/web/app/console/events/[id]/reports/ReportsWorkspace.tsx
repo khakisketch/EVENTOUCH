@@ -3,7 +3,7 @@
 import ProductButton from "../../../../ui/ProductButton";
 import ValidatedForm from "../../../../ui/ValidatedForm";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import ProductLink from "../../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../../auth-redirect";
@@ -12,7 +12,6 @@ import ConsolePage from "../../../console-ui/ConsolePage";
 import { ReportViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
-import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
 import { nextCountTabKey } from "../../../console-ui/CountTabs";
@@ -49,6 +48,8 @@ type ReportSnapshot = {
   capturedAt?: unknown;
   revision?: unknown;
 };
+
+type ReportDraft = { id: string | null; title: string; subtitle: string; coverNote: string; summary: string; color: string; sections: string[]; dirty: boolean };
 
 type Report = {
   id: string;
@@ -242,14 +243,14 @@ function ReportAttendanceReview({ reviewed, latest, failure, loadedAt, refreshin
           {refreshFailure ? <> {refreshFailure} 작성한 입력은 유지됩니다.</> : null}
         </p>
       ) : null}
-      <dl className={styles.closeFacts}>
+      <details className={styles.attendanceReviewDetails} open={needsReview || reviewed.cancellationReview > 0 || latest.cancellationReview > 0 || undefined}><summary>참가 집계 상세</summary><dl className={styles.closeFacts}>
         {ATTENDANCE_LABELS.filter(([key]) => key !== "cancellationReview" || reviewed.cancellationReview > 0 || latest.cancellationReview > 0).map(([key, label]) => (
           <div key={key}>
             <dt>{key === "approved" && (reviewed.cancellationReview > 0 || latest.cancellationReview > 0) ? "승인 상태" : key === "total" && (reviewed.cancellationReview > 0 || latest.cancellationReview > 0) ? "등록 (신청 상태 기준)" : label}</dt>
             <dd>{reviewed[key]}명{reviewed[key] !== latest[key] ? <> → 최신 {latest[key]}명</> : null}</dd>
           </div>
         ))}
-      </dl>
+      </dl></details>
       {reviewed.cancellationReview > 0 ? <ConsoleFeedback kind="warning">취소 기록과 신청 상태가 다른 {reviewed.cancellationReview}명이 등록 집계에 포함돼 있습니다. 참가 여부를 확인해야 하며 승인 상태·입장 집계에도 반영될 수 있습니다. {participantChangesLocked ? "종료 이후에는 참가자 상태를 변경할 수 없으며 이 상태가 보고서에 남습니다. " : ""}<ProductLink href={`/console/events/${encodeURIComponent(eventId)}/participants?ticket=review`}>티켓 확인 필요 명단 보기</ProductLink></ConsoleFeedback> : null}
       {needsReview ? (
         <div>
@@ -368,6 +369,14 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [editReport, setEditReport] = useState<Report | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [draftPreview, setDraftPreview] = useState<ReportDraft | null>(null);
+  const [activeSection, setActiveSection] = useState("reports-list");
+  const [mobileReportView, setMobileReportView] = useState<"preview" | "settings">("preview");
+  const inlineEdit = createOpen && editReport !== null;
+  const creatingReport = createOpen && editReport === null;
+  const draftDirty = Boolean(createOpen && draftPreview?.id === (creatingReport ? null : detailId) && draftPreview.dirty);
+  const inlineSelectionRef = useRef({ id: detailId, locked: false });
+  inlineSelectionRef.current = { id: detailId, locked: creatingReport || draftDirty };
   const [publishIntent, setPublishIntent] = useState<{ id: string; version: number } | null>(null);
   const [successorId, setSuccessorId] = useState<string | null>(null);
   const [successorSource, setSuccessorSource] = useState("current");
@@ -661,6 +670,9 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   }, [state, detailId]);
 
   function openReport(id: string) {
+    if (inlineEdit && (draftDirty || busy || pendingReport)) return;
+    if (inlineEdit && editReport?.id !== id) { setCreateOpen(false); setEditReport(null); setDraftPreview(null); }
+    inlineSelectionRef.current = { id, locked: false };
     detailFocusRef.current = true;
     setDetailId(id);
     setPublishIntent(null);
@@ -675,7 +687,34 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   // choose a report without moving focus into the document, as a click does.
   const tabReports = state.kind === "ready" ? state.reports : [];
   const reportTabStop = tabReports.some((report) => report.id === detail?.id) ? detail?.id : tabReports[0]?.id;
+  useEffect(() => {
+    if (state.kind !== "ready" || createOpen || detailId || activeSection !== "reports-list" || window.location.hash === "#event-close" || window.location.hash.startsWith("#report-")) return;
+    if (state.reports.length) setDetailId(state.reports[0].id);
+  }, [state, createOpen, detailId, activeSection]);
+  useEffect(() => {
+    if (inlineEdit && editReport?.id !== detailId && !draftDirty && !busy && !pendingReport) {
+      setCreateOpen(false); setEditReport(null); setDraftPreview(null);
+    }
+  }, [inlineEdit, editReport?.id, detailId, draftDirty, busy, pendingReport]);
+  const autoCreateEvent = useRef<string | null>(null);
+  useEffect(() => {
+    if (state.kind !== "ready" || state.reports.length || createOpen || writeLocked || activeSection !== "reports-list" || window.location.hash === "#event-close") return;
+    if (!Object.values(state.sources).every(Boolean) || !state.cancellationReviewSupported || autoCreateEvent.current === eventId) return;
+    autoCreateEvent.current = eventId;
+    setEditReport(null); setDraftPreview(null); setCreateOpen(true);
+  }, [state, createOpen, writeLocked, activeSection, eventId]);
+  const autoEditVersion = useRef<string | null>(null);
+  useEffect(() => {
+    if (!detail || detail.status !== "DRAFT" || writeLocked || createOpen || refreshing || activeSection !== "reports-list") return;
+    const key = `${eventId}:${detail.id}:${detail.version}`;
+    if (autoEditVersion.current === key) return;
+    autoEditVersion.current = key;
+    setEditReport(detail);
+    setDraftPreview(null);
+    setCreateOpen(true);
+  }, [detail, eventId, writeLocked, createOpen, refreshing, activeSection]);
   function onReportTabKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (draftDirty || busy || pendingReport) return;
     const next = nextCountTabKey(tabReports.map((report) => ({ key: report.id, label: report.title })), detail?.id ?? null, event.key);
     if (next === null) return;
     event.preventDefault();
@@ -685,6 +724,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   }
 
   function openReportEdit(report: Report) {
+    if (createOpen || writeLocked) return;
+    setDraftPreview(null);
     setEditReport(report);
     setFailure(null);
     dialogUnresolvedRef.current = false;
@@ -703,9 +744,15 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     const focusTarget = () => {
       if (closePublishedFocusRef.current && detail?.status === "PUBLISHED") {
         const next = document.querySelector<HTMLAnchorElement>("[data-close-report-next]");
-        next?.focus({ preventScroll: true });
-        next?.scrollIntoView({ block: "center" });
-        closePublishedFocusRef.current = false;
+        // The frozen detail can hide behind the mobile settings switch: stay
+        // armed until the next step is actually visible, so keyboard focus is
+        // never dropped silently on phones.
+        if (next && next.getBoundingClientRect().width > 0) {
+          next.focus({ preventScroll: true });
+          next.scrollIntoView({ block: "center" });
+          closePublishedFocusRef.current = false;
+          return;
+        }
         return;
       }
       // A returned fragment may be repeated by client navigation. Keep the
@@ -725,8 +772,9 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
     };
     const frame = requestAnimationFrame(focusTarget);
     window.addEventListener("hashchange", focusTarget);
+    // mobileReportView re-arms the published-report focus when the frozen detail becomes visible.
     return () => { cancelAnimationFrame(frame); window.removeEventListener("hashchange", focusTarget); };
-  }, [state, detail]);
+  }, [state, detail, mobileReportView]);
 
   // The open report stays addressable: the hash carries the detail id, so a
   // checklist deep-link round-trip (or a copied URL) restores the same open
@@ -740,7 +788,15 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       setSuccessorId(null);
       try {
         const match = /^#report-([^#]+)$/.exec(hash);
-        if (match?.[1]) setDetailId(decodeURIComponent(match[1]));
+        if (match?.[1]) {
+          const id = decodeURIComponent(match[1]);
+          const selection = inlineSelectionRef.current;
+          if (selection.locked && selection.id !== id) {
+            window.history.replaceState(window.history.state, "", selection.id ? `#${reportFragment(selection.id)}` : "#reports-list");
+            return;
+          }
+          setDetailId(id);
+        }
         else setDetailId(null);
       } catch {
         setDetailId(null);
@@ -995,7 +1051,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   // entering print mode, where the live analysis and console stay hidden.
   async function printReport(report: Report, omitPhotos = false) {
     const source = articleRef.current;
-    if (!source || printCleanupRef.current) return;
+    if (draftDirty || !source || printCleanupRef.current) return;
     cleanupReportPrint();
     const clone = source.cloneNode(true) as HTMLElement;
     clone.id = "eventouch-report-print";
@@ -1273,10 +1329,9 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   // Which button carries the page. A draft without a summary is waiting for the summary;
   // once it is written the file to hand over (PPTX) leads and "공유 완료" is the follow-up.
   // Inside the close flow the freeze itself is the step, so it keeps the lead there.
+  const preview = detail && inlineEdit && draftPreview?.id === detail.id ? { ...detail, ...draftPreview } : detail;
   const summaryEmpty = Boolean(detail && !detail.summary.trim());
-  const inCloseFlow = Boolean(detail && closeReportId === detail.id);
-  const shareIsPrimary = inCloseFlow && !summaryEmpty;
-  const pptxPrimary = Boolean(detail && detail.status === "DRAFT" && !summaryEmpty && !inCloseFlow && publishIntent?.id !== detail.id);
+  const previewSummaryEmpty = Boolean(preview && !preview.summary.trim());
   const detailAttendanceChanges = attendanceAvailable ? attendanceChanges(detail, state.metrics) : [];
   const savedPrograms = snapshotRecords(detail?.snapshot?.programs);
   const savedBooths = snapshotRecords(detail?.snapshot?.booths);
@@ -1310,14 +1365,56 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
   // list header instead of a separate toolbar strip, so 결과 문서 reads
   // as one unit (heading + action + rows) rather than label row + list.
   function openReportCreate() {
-    if (writeLocked || !reportSourcesAvailable) return;
+    if (writeLocked || !reportSourcesAvailable || draftDirty || busy) return;
     closeCreateRef.current = false;
     setEditReport(null);
     setDetailId(null);
+    setDraftPreview(null);
     setFailure(null);
     dialogUnresolvedRef.current = false;
     setCreateOpen(true);
   }
+
+  const initialSections = ["overview", "attendance", ...(state.programs.length || state.booths.length ? ["programs"] : []), ...(state.surveys.length ? ["survey"] : []), ...(state.photoCount ? ["photos"] : [])];
+  const currentDraft = creatingReport && draftPreview?.id === null ? draftPreview : null;
+  const editor = createOpen ? (
+        <ReportEditor
+          key={editReport?.id ?? "new"}
+          defaultSectionIds={initialSections}
+          onPreview={setDraftPreview}
+          initial={editReport}
+          latest={editReport ? state.reports.find((item) => item.id === editReport.id) ?? null : null}
+          refreshing={refreshing}
+          refreshFailure={refreshFailure}
+          busy={busy || checkingReport}
+          failure={failure}
+          attendance={state.metrics}
+          sourcesAvailable={reportSourcesAvailable}
+          missingSourceText={missingSourceText}
+          loadedAt={loadedAt ?? ""}
+          pendingApproval={state.metrics.pending}
+          participantChangesLocked={["ENDED", "ARCHIVED"].includes(state.stage)}
+          eventId={eventId}
+          eventName={state.eventName}
+          submitGateRef={sendingRef}
+          unresolvedRef={dialogUnresolvedRef}
+          locked={writeLocked || Boolean(publishIntent)}
+          recovery={pendingReport?.fromDialog ? reportRecovery() : null}
+          onClose={() => { if (!sendingRef.current) { setCreateOpen(false); setDraftPreview(null); } }}
+          onRefresh={() => setReloadTick((tick) => tick + 1)}
+          onRebase={(report) => { setEditReport(report); setFailure(null); }}
+          onAcceptAttendance={() => setFailure(null)}
+          onSubmit={async (payload) => {
+            if (editReport) {
+              const ok = await runCommand("report.update", { ...payload, id: editReport.id, expectedVersion: editReport.version }, "보고서를 수정했습니다.", true);
+              if (ok) { setCreateOpen(false); setDraftPreview(null); }
+            } else {
+              const ok = await runCommand("report.create", payload, "보고서 초안을 만들었습니다.", true);
+              if (ok) { setCreateOpen(false); setDraftPreview(null); }
+            }
+          }}
+        />
+  ) : null;
 
   return (
     <ConsolePage
@@ -1332,13 +1429,14 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
         <ReportViewSwitch eventId={eventId} current="reports" tabs={
           <ConsoleSectionNav mode="tabs" variant="switch" initialId="reports-list"
             label="결과 보고서 구역"
+            onActivate={setActiveSection}
             onNavigate={(id) => {
               if (id === "reports-list" || printStatus !== "preparing") return;
               printCleanupRef.current?.();
               setPrintPreparation(null);
             }}
             items={[
-              { id: "event-close", label: "행사 마감" },
+              { id: "event-close", label: "행사 마감", contextual: true },
               { id: "reports-list", label: "보고서", fragment: detail ? reportFragment(detail.id) : "reports-list" },
             ]}
           />
@@ -1346,6 +1444,13 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       }
       eventId={eventId}
       eventName={state.eventName}
+      titleAddon={activeSection === "reports-list" && !state.archived && !draftDirty && !busy ? <ProductLink variant="ghost" href={eventCloseHref(eventId, closeReportId)} onNavigate={() => requestConsoleTask("event-close", true)}>행사 {state.stage === "ENDED" ? "보관 확인" : "마감 확인"}</ProductLink> : null}
+      headerActions={activeSection === "reports-list" ? <>
+        {detail && !draftDirty && !publishIntent && !successorId ? <>
+          <ProductButton type="button" variant="primary" icon={<PrinterIcon />} disabled={busy || refreshing || printStatus === "preparing"} onClick={() => void printReport(detail)}>PDF 출력</ProductButton>
+          <ProductButton type="button" variant="secondary" icon={<DownloadIcon />} disabled={pptxBusy || busy || refreshing} onClick={() => void exportPptx(detail)}>{pptxBusy ? "PPTX 만드는 중" : "PPTX 다운로드"}</ProductButton>
+        </> : null}
+      </> : null}
       feedback={
         <>
           {failure && !createOpen && (failure.field !== "expectedVersion" || !detail) &&
@@ -1373,9 +1478,9 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
         } : null}
         hasReports={state.reports.length > 0}
         cancellationReview={state.metrics.cancellationReview}
-        canCreate={!writeLocked && reportSourcesAvailable}
+        canCreate={!writeLocked && reportSourcesAvailable && !draftDirty && !busy}
         creationIssue={!reportSourcesAvailable ? missingSourceText : undefined}
-        onCreate={() => { if (writeLocked || !reportSourcesAvailable) return; closeCreateRef.current = true; setEditReport(null); setDetailId(null); setFailure(null); dialogUnresolvedRef.current = false; setCreateOpen(true); }}
+        onCreate={() => { if (writeLocked || !reportSourcesAvailable || draftDirty || busy) return; closeCreateRef.current = true; setEditReport(null); setDetailId(null); setDraftPreview(null); setFailure(null); dialogUnresolvedRef.current = false; setCreateOpen(true); window.history.replaceState(window.history.state, "", "#reports-list"); requestConsoleTask("reports-list", true); }}
         onReview={() => { if (closeReportId) { openReport(closeReportId); setReloadTick((tick) => tick + 1); } }}
         refreshing={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} /> : (
         <ConsoleSection headingId="event-close" title="행사 마감" action={<ConsoleRefreshButton label="마감 상태 새로고침" busy={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} />}>
@@ -1389,8 +1494,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       >
         {/* The tab already says 보고서: the section title is for assistive tech only. One slim row holds the close
             status (only while the close is unfinished) and the create action; the creation rule is its tooltip. */}
-        <div className={styles.listBar}>
-          {closeStatus && !closeStatus.done ? (
+        <div className={styles.listBar} hidden={creatingReport || Boolean(state.reports.length && !closeReportId && reportSourcesAvailable)}>
+          {closeStatus && !closeStatus.done && closeReportId ? (
             <div className={styles.statusLine}>
               <span className={styles.statusDot} aria-hidden="true" />
               <strong>마감 {closeStatus.position}/7 · {closeStatus.label}</strong>
@@ -1401,7 +1506,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
           ) : null}
           <div className={`${ui.recordActions} ${styles.listBarAction}`}>
             {!reportSourcesAvailable ? <ConsoleRefreshButton label="보고서 자료 다시 확인" busy={refreshing} onRefresh={() => setReloadTick((tick) => tick + 1)} /> : null}
-            <ProductButton type="button" icon={<PlusIcon />} variant={state.reports.length ? "secondary" : "primary"} disabled={writeLocked || !reportSourcesAvailable}
+            <ProductButton type="button" icon={<PlusIcon />} variant={state.reports.length ? "ghost" : "primary"} disabled={writeLocked || !reportSourcesAvailable || draftDirty || busy}
               title="생성 시점의 집계로 고정됩니다. 파일을 전달한 뒤 공유 완료로 기록하세요."
               onClick={openReportCreate}>
               보고서 만들기
@@ -1413,12 +1518,12 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             switcher (title + status dot/text), not a row list — picking a
             report and reading its content/analysis is now one always-visible
             view instead of three separately-reached sections. */}
-        {state.reports.length ? (
-          <div className={styles.switchbar} role="tablist" aria-label="보고서 선택" onKeyDown={onReportTabKeyDown}>
+        {state.reports.length > 0 ? (
+          <details className={styles.reportHistory}><summary>보고서 이력 · {state.reports.length}개</summary><div className={styles.switchbar} role="tablist" aria-label="보고서 선택" onKeyDown={onReportTabKeyDown}>
             {state.reports.map((report) => (
               <button key={report.id} type="button" id={`report-tab-${report.id}`} role="tab" aria-selected={detail?.id === report.id}
                 aria-controls="report-panel" tabIndex={report.id === reportTabStop ? 0 : -1}
-                className={styles.reportTab} onClick={() => openReport(report.id)}>
+                className={styles.reportTab} disabled={Boolean(creatingReport || draftDirty || busy || pendingReport)} onClick={() => openReport(report.id)}>
                 <span className={styles.reportSwatch} style={{ background: report.color }} aria-hidden="true" />
                 <span className={styles.reportTabTitle}>{report.title}</span>
                 <StatusPill tone={report.status === "PUBLISHED" ? "ok" : "wait"} size="sm" dot>
@@ -1426,22 +1531,26 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                 </StatusPill>
               </button>
             ))}
-          </div>
+          </div><ProductButton type="button" variant="ghost" disabled={writeLocked || !reportSourcesAvailable || draftDirty || busy} onClick={openReportCreate}>보고서 추가</ProductButton></details>
         ) : null}
-        <div className={styles.content} id="report-panel" role={detail ? "tabpanel" : undefined} aria-labelledby={detail ? `report-tab-${detail.id}` : undefined}>
+        {detail || creatingReport ? <div className={styles.mobileReportSwitch} role="group" aria-label="보고서 작업 화면">
+          <ProductButton type="button" variant="ghost" aria-pressed={mobileReportView === "preview"} onClick={() => setMobileReportView("preview")}>미리보기</ProductButton>
+          <ProductButton type="button" variant="ghost" aria-pressed={mobileReportView === "settings"} onClick={() => setMobileReportView("settings")}>보고서 설정</ProductButton>
+        </div> : null}
+        <div className={styles.content} data-mobile-view={detail || creatingReport ? mobileReportView : undefined} id="report-panel" role={detail && state.reports.length > 0 ? "tabpanel" : undefined} aria-labelledby={detail && state.reports.length > 0 ? `report-tab-${detail.id}` : undefined}>
           <div className={styles.deskColumn}>
             {detail ? (
               <>
                 <div className={styles.pageDesk}>
                   <article ref={articleRef} id="report-detail"
                     className={`${styles.reportDoc} ${printLayout === "wide" ? styles.reportDocWide : styles.reportDocA4}`} data-layout={printLayout}
-                    style={{ "--report-accent": detail.color } as React.CSSProperties}>
-                    <div className={styles.cardBand} style={{ background: detail.color }} aria-hidden="true" />
+                    style={{ "--report-accent": preview!.color } as React.CSSProperties}>
+                    <div className={styles.cardBand} style={{ background: preview!.color }} aria-hidden="true" />
                     <div className={styles.cardPad}>
                     <header className={styles.reportCover}>
-                      <p className="eyebrow">EVENTOUCH · 결과 보고서</p>
-                      <h3>{detail.title}</h3>
-                      {detail.subtitle ? <p className={styles.reportSubtitle}>{detail.subtitle}</p> : null}
+                      <div className={styles.paperMasthead}><strong>EVENTOUCH</strong><span>행사 결과 보고서</span></div><p className={styles.paperKicker}>EVENT REPORT</p>
+                      <h3>{preview!.title}</h3>
+                      {preview!.subtitle ? <p className={styles.reportSubtitle}>{preview!.subtitle}</p> : null}
                       {detail.snapshot?.event ? (
                         <p className={styles.help}>
                           {[text(detail.snapshot.event.name), text(detail.snapshot.event.date), text(detail.snapshot.event.client), text(detail.snapshot.event.venue)].filter(Boolean).join(" · ")}
@@ -1453,10 +1562,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                           <p className={`${styles.help} ${styles.coverStamp}`}>집계 기준 {capturedLabel(detail.snapshot?.capturedAt)}</p>
                         ) : null}
                       </div>
-                      {detail.coverNote ? <p>{detail.coverNote}</p> : null}
+                      {preview!.coverNote ? <p>{preview!.coverNote}</p> : null}
                     </header>
-                    {detail.sections.includes("overview") ? (
-                      summaryEmpty ? (
+                    {preview!.sections.includes("overview") ? (
+                      previewSummaryEmpty ? (
                         <section data-print-omit>
                           <h3>운영 요약</h3>
                           <div className={styles.summaryEmpty} role="note">
@@ -1464,13 +1573,13 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                               ? "아직 운영 요약이 없습니다. 고객사에 전달하기 전에 행사 진행을 한두 문단으로 정리해 두세요."
                               : "이 버전에는 운영 요약이 없습니다. 내용을 바꾸려면 새 버전을 만드세요."}</p>
                             {detail.status === "DRAFT" ? (
-                              <ProductButton type="button" variant="ghost" icon={<PencilIcon />} disabled={writeLocked} onClick={() => openReportEdit(detail)}>운영 요약 작성</ProductButton>
+                              <ProductButton type="button" variant="ghost" icon={<PencilIcon />} disabled={writeLocked || inlineEdit} onClick={() => openReportEdit(detail)}>운영 요약 작성</ProductButton>
                             ) : null}
                           </div>
                         </section>
-                      ) : <section><h3>운영 요약</h3><p>{detail.summary}</p></section>
+                      ) : <section><h3>운영 요약</h3><p>{preview!.summary}</p></section>
                     ) : null}
-                    {detail.sections.includes("attendance") ? (
+                    {preview!.sections.includes("attendance") ? (
                       <section>
                         <h3>참가·입장</h3>
                         {detail.snapshot?.metrics && typeof detail.snapshot.metrics === "object" && !Array.isArray(detail.snapshot.metrics) ? <>
@@ -1525,7 +1634,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                         </> : <p className={styles.reportUnavailable}>저장된 참가·입장 집계를 확인할 수 없습니다.</p>}
                       </section>
                     ) : null}
-                    {detail.sections.includes("programs") ? (
+                    {preview!.sections.includes("programs") ? (
                       <section>
                         <h3>참여 프로그램</h3>
                         {savedPrograms.items === null && savedBooths.items === null ? <p className={styles.reportUnavailable}>저장된 참여 프로그램과 부스 정보를 확인할 수 없습니다.</p> : null}
@@ -1557,7 +1666,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                         {savedBooths.invalid ? <p className={styles.reportUnavailable}>일부 부스 정보를 확인할 수 없습니다.</p> : null}
                       </section>
                     ) : null}
-                    {detail.sections.includes("survey") ? (
+                    {preview!.sections.includes("survey") ? (
                       <section>
                         <h3>만족도</h3>
                         {savedSurveys.items === null ? <p className={styles.reportUnavailable}>저장된 만족도 정보를 확인할 수 없습니다.</p> : null}
@@ -1591,7 +1700,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                         {savedSurveys.invalid ? <p className={styles.reportUnavailable}>일부 만족도 정보를 확인할 수 없습니다.</p> : null}
                       </section>
                     ) : null}
-                    {detail.sections.includes("photos") ? (
+                    {preview!.sections.includes("photos") ? (
                       <section>
                         <h3>행사 사진</h3>
                         {savedPhotos.items === null || (savedPhotos.invalid && !savedPhotos.items.length) ? <p className={styles.reportUnavailable}>저장된 승인 사진 정보를 확인할 수 없습니다.</p> : <p>{savedPhotos.invalid ? "확인 가능한 사진 기록" : "승인 사진"} {savedPhotos.items.length}건</p>}
@@ -1671,6 +1780,8 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                   {closeReportId === detail.id && detail.status !== "PUBLISHED" ? <p className={styles.help}>이 버전의 공유 완료·잠금은 아직 기록하지 않았습니다. 내용 검토·확정 전에도 이동은 가능하며 자동으로 완료 처리하지 않습니다.</p> : null}
                 </div>
               </>
+            ) : creatingReport ? (
+              <CurrentReportPreview state={state} draft={currentDraft} sections={initialSections} loadedAt={loadedAt} />
             ) : (
               <ConsoleEmptyState
                 title={state.reports.length ? "보고서를 선택해 내용을 확인하세요." : "아직 보고서가 없습니다."}
@@ -1679,6 +1790,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             )}
           </div>
           <aside className={styles.railSide}>
+            {creatingReport || (inlineEdit && editReport?.id === detail?.id) ? editor : null}
             {detail ? (
               <div className={styles.actionBox}>
                 <div className={styles.nextAction}>
@@ -1704,15 +1816,15 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                           <ProductButton
                             type="button"
                             variant="primary"
-                            disabled={busy || writeLocked}
+                            disabled={busy || writeLocked || Boolean(draftDirty)}
                             onClick={async () => {
                               const ok = await runCommand("report.publish", { id: publishIntent.id, expectedVersion: publishIntent.version }, "공유 완료를 기록하고 이 버전을 잠갔습니다. 고객사에 자동 전송되지는 않습니다.");
-                              if (ok) { setPublishIntent(null); setDetailId(detail.id); }
+                              if (ok) { setPublishIntent(null); setDetailId(detail.id); setCreateOpen(false); setDraftPreview(null); }
                             }}
                           >
                             {busy ? "기록 중입니다" : "공유 완료·잠금"}
                           </ProductButton>
-                          <ProductButton type="button" variant="secondary" onClick={() => setPublishIntent(null)}>
+                          <ProductButton type="button" variant="ghost" onClick={() => setPublishIntent(null)}>
                             취소
                           </ProductButton>
                         </>
@@ -1721,14 +1833,12 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                           {publishIntent?.id === detail.id ? <span className={styles.help} role="status">보고서가 변경됐습니다. 최신 내용을 검토한 뒤 공유 완료를 다시 확인하세요.</span> : null}
                           {!summaryEmpty ? <p className={styles.help}>파일을 고객사에 전달한 뒤 공유 완료를 기록하세요. 고객사에 자동 전송되지는 않습니다.</p> : null}
                           {summaryEmpty ? <span className={styles.help} id="report-share-reason">운영 요약을 작성하면 공유 완료로 표시할 수 있습니다.</span> : null}
-                          <ProductButton type="button" variant={shareIsPrimary ? "primary" : "secondary"} aria-describedby={summaryEmpty ? "report-share-reason" : undefined} disabled={writeLocked || summaryEmpty || refreshing || (failure?.field === "expectedVersion" && Boolean(refreshFailure))} onClick={() => { setFailure(null); setPublishIntent({ id: detail.id, version: detail.version }); }}>
+                          <ProductButton type="button" variant="ghost" aria-describedby={summaryEmpty ? "report-share-reason" : undefined} disabled={writeLocked || draftDirty || busy || summaryEmpty || refreshing || (failure?.field === "expectedVersion" && Boolean(refreshFailure))} onClick={() => { setFailure(null); setPublishIntent({ id: detail.id, version: detail.version }); }}>
                             공유 완료로 표시
                           </ProductButton>
                         </>
                       )}
-                      <ProductButton type="button" variant={summaryEmpty ? "primary" : "secondary"} icon={<PencilIcon />} disabled={writeLocked} onClick={() => openReportEdit(detail)}>
-                        {summaryEmpty ? "운영 요약 작성" : "내용 편집"}
-                      </ProductButton>
+                      {!inlineEdit ? <ProductButton type="button" variant="secondary" icon={<PencilIcon />} disabled={writeLocked} onClick={() => openReportEdit(detail)}>내용 편집</ProductButton> : null}
                     </>
                   ) : (
                     <>
@@ -1786,7 +1896,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                           >
                             {busy ? "만드는 중입니다" : "새 버전 만들기"}
                           </ProductButton>
-                          <ProductButton type="button" variant="secondary" onClick={() => setSuccessorId(null)}>
+                          <ProductButton type="button" variant="ghost" onClick={() => setSuccessorId(null)}>
                             취소
                           </ProductButton>
                         </>
@@ -1802,9 +1912,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                       )}
                     </>
                   )}
-                  <ProductButton type="button" variant="ghost" onClick={() => { setDetailId(null); setPublishIntent(null); setSuccessorId(null); }}>
-                    닫기
-                  </ProductButton>
+
                 </ConsoleFormActions>
                 </div>
                 {printStatus === "preparing" ? (
@@ -1821,18 +1929,9 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                     <strong>JSON 원본</strong>에는 화면에서 제외한 항목도 포함됩니다. 전달하기 전에 내용을 확인하세요.
                   </p>
                   <ConsoleFormActions>
-                    <ProductButton type="button" variant={pptxPrimary ? "primary" : "ghost"} icon={<DownloadIcon />} disabled={pptxBusy} onClick={() => void exportPptx(detail)}>
-                      {pptxBusy ? "PPTX 만드는 중" : "PPTX로 내보내기"}
-                    </ProductButton>
-                    <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} aria-describedby="report-export-scope-help" onClick={() => exportJson(detail)}>
-                      원본 파일 저장 (JSON)
-                    </ProductButton>
-                    <ProductButton type="button" variant="ghost" icon={<PrinterIcon />} aria-disabled={printStatus === "preparing" || undefined}
-                      aria-describedby={printStatus ? "report-print-status" : undefined} onClick={() => void printReport(detail)}>
-                      {printStatus === "preparing" ? "인쇄 준비 중" : "인쇄하기"}
-                    </ProductButton>
+                    <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={Boolean(draftDirty)} aria-describedby="report-export-scope-help" onClick={() => exportJson(detail)}>원본 파일 저장 (JSON)</ProductButton>
                     {printStatus === "failed" ? (
-                      <ProductButton type="button" variant="ghost" onClick={() => void printReport(detail, true)}>
+                      <ProductButton type="button" variant="ghost" disabled={Boolean(draftDirty)} onClick={() => void printReport(detail, true)}>
                         사진 제외하고 인쇄
                       </ProductButton>
                     ) : null}
@@ -1876,7 +1975,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                 </div>
               </div>
             ) : null}
-            <div className={styles.analysisBox} id="reports-analysis" data-workspace-section="reports-analysis" aria-label="결과 분석 (조회 기준)">
+            <details className={styles.analysisDisclosure} open={!detail && !creatingReport || undefined}><summary>최근 결과 집계 확인</summary><div className={styles.analysisBox} id="reports-analysis" data-workspace-section="reports-analysis" aria-label="결과 분석 (조회 기준)">
               <div className={styles.analysisBoxHead}>
                 <h3 className={styles.analysisBoxTitle}>결과 분석</h3>
                 <span className={styles.analysisBoxTools}>
@@ -2019,52 +2118,38 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
               </div>
               </details>
               </div>
-            </div>
+            </div></details>
           </aside>
         </div>
       </ConsoleSection>
 
-      {createOpen ? (
-        <CreateDialog
-          key={editReport?.id ?? "new"}
-          initial={editReport}
-          latest={editReport ? state.reports.find((item) => item.id === editReport.id) ?? null : null}
-          refreshing={refreshing}
-          refreshFailure={refreshFailure}
-          busy={busy || checkingReport}
-          failure={failure}
-          attendance={state.metrics}
-          sourcesAvailable={reportSourcesAvailable}
-          missingSourceText={missingSourceText}
-          loadedAt={loadedAt ?? ""}
-          pendingApproval={state.metrics.pending}
-          participantChangesLocked={["ENDED", "ARCHIVED"].includes(state.stage)}
-          eventId={eventId}
-          eventName={state.eventName}
-          submitGateRef={sendingRef}
-          unresolvedRef={dialogUnresolvedRef}
-          locked={writeLocked}
-          recovery={pendingReport?.fromDialog ? reportRecovery() : null}
-          onClose={() => { if (!sendingRef.current) setCreateOpen(false); }}
-          onRefresh={() => setReloadTick((tick) => tick + 1)}
-          onRebase={(report) => { setEditReport(report); setFailure(null); }}
-          onAcceptAttendance={() => setFailure(null)}
-          onSubmit={async (payload) => {
-            if (editReport) {
-              const ok = await runCommand("report.update", { ...payload, id: editReport.id, expectedVersion: editReport.version }, "보고서를 수정했습니다.", true);
-              if (ok) setCreateOpen(false);
-            } else {
-              const ok = await runCommand("report.create", payload, "보고서 초안을 만들었습니다.", true);
-              if (ok) setCreateOpen(false);
-            }
-          }}
-        />
-      ) : null}
     </ConsolePage>
   );
 }
 
-function CreateDialog({
+function CurrentReportPreview({ state, draft, sections, loadedAt }: { state: Ready; draft: ReportDraft | null; sections: string[]; loadedAt: string | null }) {
+  const selected = draft?.sections ?? sections;
+  return <div className={styles.deskColumn}>
+    <p className={styles.help}>저장 전 미리보기 · 조회한 집계입니다. 실제 보고서와 세부 결과는 저장할 때 확정됩니다.</p>
+    <div className={styles.pageDesk}>
+      <article className={`${styles.reportDoc} ${styles.reportDocA4}`} data-layout="a4" style={{ "--report-accent": draft?.color ?? "var(--brand)" } as React.CSSProperties}>
+        <div className={styles.cardBand} style={{ background: draft?.color ?? "var(--brand)" }} aria-hidden="true" />
+        <div className={styles.cardPad}>
+          <header className={styles.reportCover}><div className={styles.paperMasthead}><strong>EVENTOUCH</strong><span>행사 결과 보고서</span></div><p className={styles.paperKicker}>EVENT REPORT</p><h3>{draft?.title || `${state.eventName} 결과 보고서`}</h3>{draft?.subtitle ? <p>{draft.subtitle}</p> : null}<p className={styles.help}>{state.eventMeta}</p><p className={styles.help}>조회 기준 {capturedLabel(loadedAt)}</p>{draft?.coverNote ? <p>{draft.coverNote}</p> : null}</header>
+          {selected.includes("overview") && draft?.summary ? <section><h3>운영 요약</h3><p>{draft.summary}</p></section> : null}
+          {selected.includes("attendance") ? <section><h3>참가·입장</h3>{state.sources.participants && state.sources.checks ? <div className={styles.kpiTiles}><div><strong>{state.metrics.total}</strong><span>등록 (명)</span></div><div><strong>{state.metrics.checked}</strong><span>누적 입장 (명)</span></div><div><strong>{state.metrics.rate}%</strong><span>입장률</span></div></div> : <p>집계를 확인할 수 없습니다.</p>}</section> : null}
+          {selected.includes("programs") ? <section><h3>프로그램·부스</h3>{state.programs.map((item, index) => <p key={`program-${index}`}>{item.name} · {item.responses}건</p>)}{state.booths.map((item, index) => <p key={`booth-${index}`}>{item.name} · {item.used}건</p>)}</section> : null}
+          {selected.includes("survey") ? <section><h3>만족도</h3>{state.surveys.map((item, index) => <p key={index}>{item.name} · {item.average === null ? "평균 없음" : `${item.average}점`} · {item.count}건</p>)}</section> : null}
+          {selected.includes("photos") ? <section><h3>승인 사진</h3><p>승인 사진 {state.photoCount}건 · 저장하면 사진이 포함됩니다.</p></section> : null}
+        </div>
+      </article>
+    </div>
+  </div>;
+}
+
+function ReportEditor({
+  defaultSectionIds,
+  onPreview,
   initial,
   latest,
   refreshing,
@@ -2089,6 +2174,8 @@ function CreateDialog({
   onAcceptAttendance,
   onSubmit,
 }: {
+  defaultSectionIds: string[];
+  onPreview: (draft: ReportDraft) => void;
   initial: Report | null;
   latest: Report | null;
   refreshing: boolean;
@@ -2123,7 +2210,7 @@ function CreateDialog({
     initial && /^#[0-9a-f]{6}$/i.test(initial.color) ? initial.color : "#E76D26"
   );
   const [sections, setSections] = useState<string[]>(
-    initial?.sections.length ? [...initial.sections] : SECTION_LABELS.map((section) => section.id)
+    initial?.sections.length ? [...initial.sections] : defaultSectionIds
   );
   const [formError, setFormError] = useState<string | null>(null);
   const [reviewedAttendance, setReviewedAttendance] = useState(() => reportAttendance(attendance));
@@ -2134,7 +2221,7 @@ function CreateDialog({
   // Cross-route guard: the dialog holds unsaved report input until it is
   // submitted or explicitly closed. Compared against the opened baseline so
   // a pristine dialog never blocks navigation.
-  const defaultSections = SECTION_LABELS.map((section) => section.id);
+  const [defaultSections] = useState(() => [...defaultSectionIds]);
   const sectionNames = (items: string[]) => (items.length ? items : defaultSections)
     .map((id) => SECTION_LABELS.find((section) => section.id === id)?.label ?? id).join(" · ");
   const versionChanged = Boolean(initial && latest && (latest.version !== initial.version || latest.status !== initial.status));
@@ -2175,6 +2262,9 @@ function CreateDialog({
       sections.length === defaultSections.length &&
       sections.every((section) => defaultSections.includes(section));
   useConsoleDraftGuard(!pristine, "작성 중인 보고서 내용이 있습니다.");
+  useLayoutEffect(() => {
+    onPreview({ id: initial?.id ?? null, title, subtitle, coverNote, summary, color, sections, dirty: !pristine });
+  }, [initial, title, subtitle, coverNote, summary, color, sections, pristine, onPreview]);
 
   // Shared dismissal gate for Escape, backdrop and Cancel, mirroring
   // CreateEventDialog: in-flight writes block on the sync ref, an
@@ -2193,34 +2283,34 @@ function CreateDialog({
     setSections((prev) => checked ? [...new Set([...prev, id])] : prev.filter((section) => section !== id));
   }
 
-  return (
-    <ConsoleDialog
-      title={initial ? "보고서 내용 편집" : "결과 보고서 만들기"}
-      onClose={onClose}
-      busy={busy}
-      canClose={confirmDialogClose}
-      initialFocusRef={titleRef}
-      description={initial ? "내용을 수정해도 이 보고서의 집계는 생성 시점 그대로 유지합니다." : "현재 집계와 승인 사진을 보관합니다. 이후 변경은 자동 반영되지 않습니다."}
-    >
+  const formActions = (
+          <ConsoleFormActions>
+            <ProductButton
+              type="button"
+              variant="secondary"
+              onClick={() => { if (!busy && confirmDialogClose()) onClose(); }}
+              disabled={busy}
+            >
+              취소
+            </ProductButton>
+            <ProductButton type="submit" ref={saveRef} variant="primary" disabled={busy || locked || needsReview || attendanceNeedsReview || (Boolean(initial) && pristine) || (!initial && !sourcesAvailable)}>
+              {busy ? "저장 중입니다" : initial ? "수정 저장" : "보고서 만들기"}
+            </ProductButton>
+          </ConsoleFormActions>
+  );
+  const form = (
       <ValidatedForm
         className={styles.form}
         onSubmit={(event) => {
           event.preventDefault();
           if (busy || locked || needsReview || attendanceNeedsReview || (!initial && !sourcesAvailable)) return;
-          if (summary.length > 2000) {
-            setFormError("기존 운영 요약이 2,000자를 넘습니다. 저장 전에 2,000자 이하로 줄여주세요.");
-            summaryRef.current?.focus();
-            return;
-          }
-          if (!sections.length) {
-            setFormError("보고서 항목을 하나 이상 선택하세요.");
-            return;
-          }
+          if (summary.length > 2000) { setFormError("기존 운영 요약이 2,000자를 넘습니다. 저장 전에 2,000자 이하로 줄여주세요."); summaryRef.current?.focus(); return; }
+          if (!sections.length) { setFormError("보고서 항목을 하나 이상 선택하세요."); return; }
           setFormError(null);
-          void onSubmit({ title, subtitle, coverNote, summary, color, sections,
-            ...(!initial ? { expectedAttendance: reviewedAttendance } : {}) });
+          void onSubmit({ title, subtitle, coverNote, summary, color, sections, ...(!initial ? { expectedAttendance: reviewedAttendance } : {}) });
         }}
       >
+          {!initial || !pristine ? formActions : null}
           {!initial && !sourcesAvailable ? <div>
             <ConsoleFeedback kind="warning">{missingSourceText} 자료를 확인할 수 없어 현재 집계로 보고서를 만들 수 없습니다. 다시 확인해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback>
             <ProductButton type="button" variant="secondary" disabled={refreshing || busy} onClick={onRefresh}>{refreshing ? "자료 확인 중" : "자료 다시 확인"}</ProductButton>
@@ -2236,7 +2326,7 @@ function CreateDialog({
           ) : null}
           {!initial && sourcesAvailable && pendingApproval > 0 ? (
             <div className={styles.help} role="status">
-              승인 대기 {pendingApproval}명이 남아 있습니다. 보고서는 지금 집계로 고정되므로 이후 승인은 반영되지 않습니다.{" "}
+              승인 대기 {pendingApproval}명 · 현재 집계로 저장하며 이후 승인은 반영되지 않습니다.{" "}
               {participantChangesLocked ? (
                 <span>종료 이후에는 참가자 승인 상태를 변경할 수 없습니다. 현재 상태 그대로 취소 제외 등록 집계에 포함됩니다.</span>
               ) : (
@@ -2246,7 +2336,7 @@ function CreateDialog({
               )}
             </div>
           ) : null}
-          <fieldset className={styles.draftFields} disabled={locked || busy}>
+          <fieldset className={styles.draftFields} disabled={locked || busy || latest?.status === "PUBLISHED"}>
           <legend className="sr-only">보고서 내용</legend>
           <div>
             <label htmlFor="report-title">보고서 제목 (필수)</label>
@@ -2273,15 +2363,6 @@ function CreateDialog({
             />
           </div>
           <div>
-            <label htmlFor="report-cover-note">표지 문구</label>
-            <textarea data-resize-none="true"
-              id="report-cover-note"
-              maxLength={500}
-              value={coverNote}
-              onChange={(event) => setCoverNote(event.target.value)}
-            />
-          </div>
-          <div>
             <label htmlFor="report-summary">운영 요약</label>
             <textarea data-resize-none="true"
               id="report-summary"
@@ -2289,6 +2370,17 @@ function CreateDialog({
               maxLength={2000}
               value={summary}
               onChange={(event) => setSummary(event.target.value)}
+            />
+          </div>
+          <details className={styles.optionalCover} >
+            <summary>표지 추가 설정</summary>
+          <div>
+            <label htmlFor="report-cover-note">표지 문구</label>
+            <textarea data-resize-none="true"
+              id="report-cover-note"
+              maxLength={500}
+              value={coverNote}
+              onChange={(event) => setCoverNote(event.target.value)}
             />
           </div>
           <div>
@@ -2307,6 +2399,7 @@ function CreateDialog({
               </span>
             </div>
           </div>
+          </details>
           <fieldset>
             <legend>화면·인쇄에 포함할 항목</legend>
             <p className={styles.help}>선택하지 않은 항목도 JSON 원본에 포함됩니다.</p>
@@ -2353,20 +2446,12 @@ function CreateDialog({
           {failure && failure.field !== "expectedAttendance" && !(needsReview && failure.field === "expectedVersion") ? <p id="report-dialog-error" role="alert" className={styles.alert}>{failure.message}</p> : null}
           {!initial && sourcesAvailable && failure?.code === "REPORT_SOURCE_UNAVAILABLE" ? <ProductButton type="button" variant="secondary" disabled={refreshing || busy} onClick={() => { onAcceptAttendance(); onRefresh(); }}>{refreshing ? "자료 확인 중" : "자료 다시 확인"}</ProductButton> : null}
           {recovery}
-          <ConsoleFormActions>
-            <ProductButton
-              type="button"
-              variant="secondary"
-              onClick={() => { if (!busy && confirmDialogClose()) onClose(); }}
-              disabled={busy}
-            >
-              취소
-            </ProductButton>
-            <ProductButton type="submit" ref={saveRef} variant="primary" disabled={busy || locked || needsReview || attendanceNeedsReview || (!initial && !sourcesAvailable)}>
-              {busy ? "저장 중입니다" : initial ? "수정 저장" : "보고서 만들기"}
-            </ProductButton>
-          </ConsoleFormActions>
         </ValidatedForm>
-    </ConsoleDialog>
   );
+  return <section className={styles.inlineEditor} aria-label="보고서 설정">
+    <header><h2>보고서 설정</h2><StatusPill tone="wait" dot>{!initial || !pristine ? "저장 전" : "작성 중"}</StatusPill></header>
+    <p className={styles.help}>{initial ? "미리보기에 반영됩니다. 저장해도 집계는 바뀌지 않습니다." : "저장할 때 집계가 확정됩니다."}</p>
+    {form}
+  </section>;
+
 }

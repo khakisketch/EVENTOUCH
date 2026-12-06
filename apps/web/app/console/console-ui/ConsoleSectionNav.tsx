@@ -21,6 +21,8 @@ export type ConsoleSectionNavItem = {
   group?: string;
   /** Switch variant: a compact state mark (a dot named for assistive technology, e.g. 저장 안 됨) after the label, so tabs keep their width on a phone. */
   mark?: string;
+  /** Registered destination reached from a contextual action, not an inactive work tab. */
+  contextual?: boolean;
 };
 
 type ConsoleSectionNavProps = {
@@ -184,6 +186,7 @@ export default function ConsoleSectionNav({ items, label, activeId, onNavigate, 
       else result.push({ label: item.group!, items: [item] });
       return result;
     }, []) : [];
+    const visibleItems = items.filter((item) => !item.contextual || item.id === selected);
     const tabProps = (item: ConsoleSectionNavItem, index: number) => ({
       type: "button" as const, role: "tab", id: `${item.id}-tab`,
       "aria-controls": registeredPanels.split("|").includes(item.id) ? `${item.id}-panel` : undefined, "aria-selected": selected === item.id,
@@ -191,11 +194,11 @@ export default function ConsoleSectionNav({ items, label, activeId, onNavigate, 
       onKeyDown: (event: React.KeyboardEvent) => {
         const forward = event.key === "ArrowRight" || (grouped && verticalTabs && event.key === "ArrowDown");
         const backward = event.key === "ArrowLeft" || (grouped && verticalTabs && event.key === "ArrowUp");
-        const next = forward ? (index + 1) % items.length : backward ? (index + items.length - 1) % items.length : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : -1;
+        const next = forward ? (index + 1) % visibleItems.length : backward ? (index + visibleItems.length - 1) % visibleItems.length : event.key === "Home" ? 0 : event.key === "End" ? visibleItems.length - 1 : -1;
         if (next < 0) return;
         event.preventDefault();
-        document.getElementById(`${items[next].id}-tab`)?.focus();
-        document.getElementById(`${items[next].id}-tab`)?.click();
+        document.getElementById(`${visibleItems[next].id}-tab`)?.focus();
+        document.getElementById(`${visibleItems[next].id}-tab`)?.click();
       },
       onClick: () => {
         activateRef.current(item.id);
@@ -208,7 +211,7 @@ export default function ConsoleSectionNav({ items, label, activeId, onNavigate, 
     );
     if (variant === "switch") {
       return <div ref={navRef} className={switchStyles.tabs} role="tablist" aria-label={label ?? "작업 선택"}>
-        {items.map((item, index) => (
+        {visibleItems.map((item, index) => (
           <button key={item.id} {...tabProps(item, index)} className={switchStyles.segment} data-selected={selected === item.id ? "true" : undefined}>{item.label}{item.mark ? <><span className={switchStyles.mark} aria-hidden="true" /><span className="sr-only"> · {item.mark}</span></> : null}</button>
         ))}
       </div>;

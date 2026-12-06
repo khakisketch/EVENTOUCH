@@ -16,21 +16,19 @@ import type { CSSProperties } from "react";
 import AttendeeHomeLanding from "../../../../event/[slug]/home/AttendeeHomeLanding";
 import attendeeHomeStyles from "../../../../event/[slug]/home/home.module.css";
 import publicStyles from "../../../../event/[slug]/public-event.module.css";
-import HomeHero from "../../../../event/[slug]/home/HomeHero";
-import L from "../../../../event/[slug]/home/home-layouts.module.css";
 import GuideSection from "../../../../event/[slug]/GuideSection";
 import GuideNoticeList from "../../../../event/[slug]/GuideNoticeList";
 import GuideVenueCard from "../../../../event/[slug]/GuideVenueCard";
 import PublicProgramSchedule, { type PublicProgramScheduleItem } from "../../../../event/[slug]/PublicProgramSchedule";
 import AttendeeSurface from "../../../../event/[slug]/ui/AttendeeSurface";
 import AttendeeStateMessage from "../../../../event/[slug]/ui/AttendeeStateMessage";
-import { readableInk, type HomeStyle } from "../../../../../lib/attendee-home";
+import { type HomeStyle } from "../../../../../lib/attendee-home";
 import type { HomeMenus } from "../../../../../lib/attendee-home-menus";
-import { attendeeLook } from "../../../../../lib/attendee-look";
 import { homeSurfaceStyle } from "../../../../../lib/home-surface";
 import DeviceFrame, { deviceSize } from "../../../console-ui/DeviceFrame";
 import PreviewHead, { type PreviewAudience, type PreviewSource } from "../../../console-ui/PreviewHead";
 import ProductLink from "../../../../ui/ProductLink";
+import ProductButton from "../../../../ui/ProductButton";
 import styles from "./content-preview.module.css";
 
 export type PreviewScreen = "home" | "notice" | "program" | "venue";
@@ -68,6 +66,8 @@ type Props = {
   eventDate: string;
   screen: PreviewScreen;
   onScreen: (screen: PreviewScreen) => void;
+  editingScreen: Exclude<PreviewScreen, "home">;
+  onEditScreen: (screen: Exclude<PreviewScreen, "home">) => void;
   // 수정한 화면 draws the published items plus the one being edited (outlined); 지금 참가자 화면 draws
   // only what attendees see, with no draft outline. 등록 후 is the home with a ticket, 첫 방문 without one.
   source: PreviewSource;
@@ -88,7 +88,7 @@ type Props = {
   onClose?: () => void;
 };
 
-export default function ContentPhonePreview({ eventName, eventDate, screen, onScreen, source, canCompare, onSource, audience, onAudience, design, notices, programs, venue, designHref, imageSrc, mode = "rail", onExpand, onClose }: Props) {
+export default function ContentPhonePreview({ eventName, eventDate, screen, onScreen, editingScreen, onEditScreen, source, canCompare, onSource, audience, onAudience, design, notices, programs, venue, designHref, imageSrc, mode = "rail", onExpand, onClose }: Props) {
   const stage = mode === "stage";
   const hostRef = useRef<HTMLDivElement | null>(null);
   // Stage fit: on a real phone the screen fills the viewport edge to edge
@@ -125,12 +125,10 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
     if (node && typeof node.scrollIntoView === "function") node.scrollIntoView({ block: "nearest" });
   }, [screen, editingKey]);
 
-  const background = design.homeStyle.backgroundColor;
+  const background = screen === "home" ? design.homeStyle.backgroundColor : "#FFFFFF";
   // The same ground variables the attendee screens set (lib/home-surface), at the phone's viewport height.
-  const frameStyle = { ...homeSurfaceStyle(design.homeStyle), "--home-viewport-height": "700px" } as CSSProperties;
+  const frameStyle = { ...(screen === "home" ? homeSurfaceStyle(design.homeStyle) : {}), "--home-viewport-height": "700px" } as CSSProperties;
   // a1 (white ground, the 강조색 as the accent) unless the agency picked a ground color: what an attendee gets.
-  const look = attendeeLook(design.homeStyle, design.accent);
-  const layout = design.homeStyle.layout === "instagram" ? "tile" : design.homeStyle.layout;
   const hidden = (flag: boolean) => (flag ? null : <AttendeeStateMessage kind="info" title="이 구역은 참가자 페이지에서 숨겨져 있어요." className={styles.stateNote}>참가자에게는 보이지 않습니다.</AttendeeStateMessage>);
   const empty = (title: string) => <AttendeeStateMessage kind="empty" title={title} className={styles.stateNote} />;
 
@@ -154,18 +152,9 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
             />
           </div>
         ) : (
-          <AttendeeSurface color={look.color} mode={look.mode} ground={look.ground} className={`${styles.page} ${attendeeHomeStyles.homePage}`} style={homeSurfaceStyle(design.homeStyle)}>
-            <div className={`${L.root} ${L[layout]}`} style={{ "--lay-ink": readableInk(background) } as CSSProperties} data-layout={layout}>
-              <HomeHero
-                eventName={eventName}
-                homeStyle={design.homeStyle}
-                layout={layout}
-                keyvisual={design.keyvisualUrl}
-                defaultHomeBanner={design.defaultHomeBanner}
-                label={`${eventName} 행사 안내`}
-                preview
-              />
-              <p className={publicStyles.intro}>{design.intro}</p>
+          <AttendeeSurface color={design.accent} className={styles.page}>
+            <div className={publicStyles.guideBody}>
+              <header className={publicStyles.guideHeader}><div><p className={publicStyles.eventName}>{eventName}</p><h2>행사 안내</h2></div></header>
               <div className={publicStyles.sections}>
                 {screen === "notice" ? (
                   <GuideSection title="공지">
@@ -187,7 +176,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
                   </GuideSection>
                 ) : null}
                 {screen === "program" ? (
-                  <GuideSection title="프로그램">
+                  <GuideSection title="일정">
                     {hidden(design.showPrograms)}
                     {programs.length ? (
                       <div className={publicStyles.card}>
@@ -197,7 +186,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
                   </GuideSection>
                 ) : null}
                 {screen === "venue" ? (
-                  <GuideSection title="오시는 길">
+                  <GuideSection title="장소">
                     {hidden(design.showVenue)}
                     {venue && (venue.name || venue.address || venue.directions || venue.contact || venue.description || venue.mapUrl) ? (
                       <GuideVenueCard
@@ -264,12 +253,19 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
     </div>
   );
 
+  const editEntry = screen === "home" ? (
+    <ProductLink variant="ghost" className={styles.editEntry} href={designHref}>홈 디자인 편집 ↗</ProductLink>
+  ) : screen !== editingScreen ? (
+    <ProductButton type="button" variant="ghost" className={styles.editEntry} onClick={() => onEditScreen(screen)}>{SCREENS.find((item) => item.id === screen)?.label} 편집 ↗</ProductButton>
+  ) : null;
+
   if (stage) {
     return (
       <div className={`${styles.stage} ${fit?.bare ? styles.stageBare : ""}`}>
         <div className={styles.stageBar}>
           {head}
           {screenTabs}
+          {editEntry}
           <button type="button" className={styles.stageClose} onClick={onClose}>닫기</button>
         </div>
         <div className={styles.stageHost} ref={hostRef} style={scaled}>
@@ -282,7 +278,12 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
   return (
     <aside className={styles.rail} aria-label="참가자 폰 미리보기">
       <h2 className="sr-only">참가자 폰 미리보기</h2>
-      {screenTabs}
+      <label className={styles.previewSelect}>미리보기
+        <select aria-label="미리볼 화면" value={screen} onChange={(event) => onScreen(event.target.value as PreviewScreen)}>
+          {SCREENS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+      </label>
+      {editEntry}
       {head}
       {phoneEl}
       <p className="sr-only">

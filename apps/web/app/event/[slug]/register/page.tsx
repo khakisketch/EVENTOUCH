@@ -7,14 +7,11 @@ import { loadVerificationMode } from "../../../../lib/verification-mode";
 import type { VerificationMode } from "../../../../lib/verification-mode";
 import { parseRegisterData } from "./register-data";
 import type { RegisterData } from "./register-data";
-import EventBanner from "../EventBanner";
 import EventFacts from "../EventFacts";
-import { attendeeGroundStyle } from "../event-theme";
 import type { AttendeeTheme } from "../event-theme";
 import TabTicketChoice from "../TabTicketChoice";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeStateMessage from "../ui/AttendeeStateMessage";
-import { attendeeLook } from "../../../../lib/attendee-look";
 import { organizerContactLine } from "../attendee-guidance";
 import { mayHaveTicket, signupAvailability } from "../signup-availability";
 export type { PublishedField } from "./register-data";
@@ -49,16 +46,11 @@ function Shell({
   state?: boolean;
   children: ReactNode;
 }) {
-  const look = attendeeLook(theme.homeStyle, theme.accent);
   return (
-    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color} mode={look.mode} ground={look.ground} className={`site-page registration-page${state ? " registration-state" : ""} ${styles.page}`} style={attendeeGroundStyle(theme)}>
-      <header className="public-page-header">
-        <span className="compact-wordmark">EVENTOUCH</span>
-        <p className={styles.pageContext}>참가 신청</p>
-      </header>
-      {!state ? <p className={styles.backLink}><ProductLink className="button button-secondary" href={`/event/${encodeURIComponent(slug)}`}>← 행사 안내로</ProductLink></p> : null}
+    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={theme.accent ?? undefined} className={`site-page registration-page${state ? " registration-state" : ""} ${styles.page}`}>
+      {!state ? <p className={styles.backLink}><ProductLink variant="ghost" href={`/event/${encodeURIComponent(slug)}`}>← 행사 안내</ProductLink></p> : null}
       <section className={styles.sheet}>
-        <EventBanner theme={theme} title={data.name} titleAs="h1" kicker={<span>참가 신청</span>} className={styles.sheetBanner} />
+        <header className={styles.compactHeading}><p>{data.name}</p><h1>참가 신청</h1></header>
         <div className={`${styles.sheetBody}${state ? ` ${styles.sheetBodyEnd}` : ""}`}>
           <EventFacts slug={slug} context={data.eventContext} />
           {children}

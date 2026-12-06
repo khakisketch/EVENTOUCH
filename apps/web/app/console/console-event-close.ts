@@ -84,7 +84,7 @@ export function readCloseSnapshot(eventValue: unknown, workspaceValue: unknown):
   };
 }
 
-export type CloseLinearPage = "participants" | "registration" | "programs" | "draws" | "settings" | "messages";
+export type CloseLinearPage = "participants" | "registration" | "programs" | "draws" | "settings" | "messages" | "messageCompose";
 export type CloseLinearNext = { label: string; href: string; localStage?: boolean };
 
 export function linearCloseProgress(eventId: string, page: CloseLinearPage, snapshot: CloseSnapshot, reportId: string | null, intent: string | null, hash: string, noticeStatus?: string, archiveOpen = false) {
@@ -110,7 +110,10 @@ export function linearCloseProgress(eventId: string, page: CloseLinearPage, snap
     return null;
   };
   // 참가 접수 닫기(3) lives on 참가자 › 참가 접수 (V3.3); 행사 설정 holds the stage (4) and the archive (7) steps.
-  let position = page === "participants" ? 1 : page === "programs" || page === "draws" ? 2 : page === "registration" ? 3 : page === "messages" ? archiveOpen ? 7 : 6
+  // The compose route is step 6 with the list: a close handoff (?closeReturn=)
+  // keeps the hub on the writing screen so the notice and the archive stay
+  // on one path. Without a handoff the hub stays hidden (no href).
+  let position = page === "participants" ? 1 : page === "programs" || page === "draws" ? 2 : page === "registration" ? 3 : page === "messages" || page === "messageCompose" ? archiveOpen ? 7 : 6
     : intent === "archive" ? 7 : intent === "programs" ? 2 : 4;
   if (snapshot.stage === "ARCHIVED") position = 7;
   const labels = ['', '승인 대기 처리', '진행 프로그램 닫기', '참가 접수 닫기', '행사 종료', '보고서 검토·확정', '결과 안내', '보관'];

@@ -197,3 +197,10 @@
 
 /* W48: the rail phone shrinks with the window height so the page does not scroll to see it. */
 .railPhone { inline-size: min(100%, max(220px, calc((100svh - 346px) * 0.523))); margin-inline: auto; }
+
+/* W71: preview navigation and content editing are distinct actions. */
+.editEntry { justify-self: end; font-size: var(--text-sm); min-height: var(--control-min-size); }
+.stageBar .editEntry { color: var(--paper); flex: none; }
+
+.previewSelect { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.previewSelect select { width: auto; min-width: 112px; min-height: 44px; padding-inline: var(--s3); font-size: var(--text-sm); }

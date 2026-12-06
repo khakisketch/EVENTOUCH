@@ -1150,9 +1150,10 @@ export default function HomeShell({ slug }: { slug: string }) {
   const activeMenu = activeTab === "application" ? { label: "내 신청 정보" } : activeTab ? HOME_MENUS.find((menu) => menu.key === activeTab) ?? null : null;
 
   // a1 white ground unless the agency picked a ground color (a2); the same look as the landing.
-  const look = attendeeLook(state.homeStyle, state.accent);
+  const homeDesign = activeTab === null || activeTab === "qr" || activeTab === "application";
+  const look = homeDesign ? attendeeLook(state.homeStyle, state.accent) : { color: state.accent, mode: "a1" as const, ground: null };
   return (
-    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color} mode={look.mode} ground={look.ground} className={styles.homePage} style={homeSurfaceStyle(state.homeStyle)}>
+    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color ?? undefined} mode={look.mode} ground={look.ground} className={styles.homePage} style={homeDesign ? homeSurfaceStyle(state.homeStyle) : undefined}>
       {recovery}
       {activeTab === null ? (
         <AttendeeHomeLanding
@@ -1347,7 +1348,7 @@ function PlayHub({
                 ) : null;
               })}
               {programs.length ? (
-                <AttendeeListRow icon="poll" title="퀴즈·설문·Q&A" meta={`게시된 프로그램 ${programs.length}개`} href={`${base}/engage`} />
+                <AttendeeListRow icon="poll" title="퀴즈·설문·Q&A" meta={`게시된 프로그램 ${programs.length}개`} href={`${base}/engage?from=play`} />
               ) : null}
             </AttendeeList>
           </div>

@@ -41,3 +41,24 @@
   background: var(--warning);
   vertical-align: middle;
 }
+
+/* The event page has one page index, not a route tab row plus content tabs. */
+.eventIndex { display: grid; align-content: start; gap: var(--s1); min-width: 0; border-right: 1px solid var(--line); padding-right: var(--s3); position: sticky; top: var(--s4); }
+.indexGroup { color: var(--muted); font-size: var(--label); font-weight: var(--fw-strong); padding: var(--s2); }
+.indexGroup:not(:first-child) { border-top: 1px solid var(--line); margin-top: var(--s3); padding-top: var(--s4); }
+.indexEntry { display: flex; align-items: center; gap: var(--s2); min-height: 48px; min-width: 0; padding: 0 var(--s2); border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--ink); text-align: left; text-decoration: none; font: inherit; font-size: var(--text-sm); font-weight: var(--fw-strong); white-space: nowrap; cursor: pointer; }
+.indexEntry svg { flex: none; width: 19px; height: 19px; color: var(--muted); }
+.indexEntry:hover, .indexEntry[aria-current="page"] { background: var(--surface-muted); }
+.indexEntry[aria-current="page"], .indexEntry[aria-current="page"] svg { color: var(--brand-text); }
+.indexEntry:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.indexCount, .indexDirty { margin-left: auto; color: var(--muted); font-size: var(--label); }
+.indexDirty { width: var(--s2); height: var(--s2); border-radius: var(--r-pill); background: var(--warning); flex: none; }
+@media (max-width: 1199px) {
+  .eventIndex { display: flex; position: static; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 var(--s2); gap: var(--s1); overflow-x: auto; scrollbar-width: none; }
+  .indexGroup { display: none; }
+  .indexEntry:last-child { border-left: 1px solid var(--line); }
+}
+@media (max-width: 768px) {
+  .indexEntry { flex: 1 0 auto; justify-content: center; padding: 0 var(--s2); min-height: 44px; gap: var(--s1); }
+  .indexEntry svg, .indexCount { display: none; }
+}

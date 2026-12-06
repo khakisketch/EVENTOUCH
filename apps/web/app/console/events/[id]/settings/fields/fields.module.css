@@ -1,6 +1,6 @@
 /* The application form editor: a flat ledger of fields beside a redraw of what
    the attendee will see. One orange action at a time (add, then save). */
-.split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--s5); align-items: start; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s5); align-items: start; }
 .listColumn { display: grid; gap: var(--s4); min-width: 0; }
 .listHead { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .count { margin: 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); }
@@ -70,3 +70,5 @@
 @media (max-width: 1100px) { .publishRow { right: 0; } }
 @media (max-width: 900px) { .publishRow { left: 0; padding-inline: var(--s4); } }
 @media (min-width: 1101px) { .publishRow { right: 392px; } }
+
+@media (min-width: 1200px) { .publishRow { left: calc(var(--rail-width, 0px) + 158px + var(--s5)); right: 352px; } }

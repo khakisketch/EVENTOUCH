@@ -808,9 +808,10 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
       titleSwitch={<OnsiteViewSwitch eventId={eventId} current="rewards" />}
       eventId={eventId}
       eventName={state.eventName}
-      headerActions={state.rewards.length ? (
-        <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants`}>참가자 명단</ProductLink>
-      ) : undefined}
+      headerActions={<>
+        <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/operations?setup=1#ops-booths`}>부스 관리</ProductLink>
+        {state.rewards.length ? <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants`}>참가자 명단</ProductLink> : null}
+      </>}
       feedback={
         <>
           {failure && !pendingAction ? <ConsoleFeedback kind="error">{failure}</ConsoleFeedback> : null}

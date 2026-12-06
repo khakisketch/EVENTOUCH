@@ -6,7 +6,7 @@ type Variant = "console" | "live" | "home" | "ticket" | "staff" | "report";
 
 // The console menu as the operator sees it today (console-navigation.ts):
 // one flat list without group labels, 개요 first. Names here must stay product names.
-const RAIL: readonly string[] = ["개요", "참가자", "메시지", "행사 페이지", "현장 관리", "결과 보고서", "행사 설정"];
+const RAIL: readonly string[] = ["개요", "참가자", "메시지", "행사 페이지", "행사 운영", "결과 보고서", "행사 설정"];
 
 // 개요: one big entry number, the counts that explain it, then who came in.
 const COUNTS: ReadonlyArray<{ label: string; hint: string; value: string; tone?: "warn" }> = [
@@ -57,7 +57,7 @@ export default function ProductPreview({ variant }: { variant: Variant }) {
               <div className={styles.entry}>
                 <div className={styles.entryTop}>
                   <span>누적 입장</span>
-                  <span className={styles.openButton}>현장 관리 열기<LandingIcon name="arrow" size={14} /></span>
+                  <span className={styles.openButton}>행사 운영 열기<LandingIcon name="arrow" size={14} /></span>
                 </div>
                 <p className={styles.big}><b>221</b><span>명</span><em>/ 269명</em><i className={styles.rate}>82%</i></p>
                 <div className={styles.meter}><i /></div>
