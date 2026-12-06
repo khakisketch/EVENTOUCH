@@ -65,7 +65,8 @@ test('write, recovery and conflict contracts are unchanged', () => {
 // Reopened 2026-11-20 (owner: previews should be device simulators that follow the real form)
 test('Reopened 2026-11-20: the preview is the real registration sheet inside a phone simulator', () => {
   assert.match(preview, /<DeviceFrame variant="phone"/u);
-  assert.match(preview, /<EventBanner theme=\{theme\}/u, 'the published event banner leads the sheet');
+  assert.match(preview, /<header className=\{registerStyles\.compactHeading\}><p>\{eventName\}<\/p><h2>참가 신청<\/h2>/u);
+  assert.doesNotMatch(preview, /<EventBanner|attendeeGroundStyle\(/u);
   for (const title of ['참가자 정보', '연락처 인증', '정보 수집 동의']) assert.match(preview, new RegExp(title, 'u'));
   assert.match(work, /sheet=\{state\.sheet\}/u);
 });
@@ -76,7 +77,7 @@ test('Reopened 2026-11-20: ledger rows use ListRow and states use StatusPill', (
   assert.match(work, /<StatusPill tone=\{field\.required \? "ink" : "neutral"\} size="sm">/u);
   assert.match(work, /<StatusPill tone=\{pill\.tone\} dot>\{pill\.text\}<\/StatusPill>/u);
   assert.match(work, /titleAddon=\{<span role="status"><StatusPill/u, 'the draft state chip sits beside the title');
-  assert.match(work, /<h2 className="sr-only" id="application-fields-heading">항목 관리<\/h2>/u, 'the region name is for screen readers only (2026-12-01)');
+  assert.match(work, /<h2 className=\{styles\.editorTitle\} id="application-fields-heading">신청 양식<\/h2>/u);
   assert.doesNotMatch(work, /저장된 수정|이름과 연락처는 필수입니다|항목 변경은 초안에 저장됩니다/u);
   assert.match(work, /기존 답변은 바로 삭제되지 않으며 게시 후 신청 화면과 내보내기에서 빠질 수 있습니다/u, 'the answer-retention note moved into the exclude confirmation and must stay there');
   assert.doesNotMatch(preview, /phoneStatus|previewNote|현재 공개된 항목과 순서/u);

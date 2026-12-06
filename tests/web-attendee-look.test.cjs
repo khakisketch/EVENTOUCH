@@ -5,8 +5,8 @@
 // a2 (the page's own ground color, white cards on it) switches on by itself for
 // any ground that is not white. An untouched page stores the product default
 // sky blue, so existing events keep their customer sky ground as a2; white or
-// near-white is a white ground to the eye, so it is a1. Every attendee page
-// wraps itself in AttendeeSurface with this look.
+// near-white is a white ground to the eye, so it is a1. W74 limits home
+// styling to the landing and existing ticket views; informational screens use a1.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -69,11 +69,20 @@ test('without a published accent the chosen ground is the event color', () => {
   assert.deepEqual(plain(attendeeLook(style('#2B62EE'), null)), { mode: 'a2', color: '#2B62EE', ground: '#2B62EE' });
 });
 
-test('every attendee page wraps itself in AttendeeSurface with the look', () => {
+test('home and ticket views retain their event ground; informational views use the white attendee surface', () => {
   const app = path.join(WEB, 'app/event/[slug]');
-  for (const file of ['page.tsx', 'home/HomeShell.tsx', 'home/AttendeeHomeLanding.tsx', 'register/page.tsx', 'ticket/page.tsx', 'ticket/recover/page.tsx', 'engage/EngageClient.tsx']) {
-    const source = fs.readFileSync(path.join(app, file), 'utf8');
+  const sourceOf = (file) => fs.readFileSync(path.join(app, file), 'utf8');
+  for (const file of ['home/HomeShell.tsx', 'home/AttendeeHomeLanding.tsx', 'ticket/page.tsx', 'ticket/recover/page.tsx']) {
+    const source = sourceOf(file);
     assert.match(source, /<AttendeeSurface\b|surface\(/u, `${file} renders an AttendeeSurface`);
-    assert.match(source, /attendeeLook\(/u, `${file} derives the look`);
+    assert.match(source, /attendeeLook\(/u, `${file} derives the home or ticket look`);
   }
+  for (const file of ['page.tsx', 'register/page.tsx', 'engage/EngageClient.tsx']) {
+    const source = sourceOf(file);
+    assert.match(source, /<AttendeeSurface\b[^>]*\bcolor=\{[^}]*accent/u, `${file} retains event accent`);
+    assert.doesNotMatch(source, /attendeeLook\(|<EventBanner\b|<HomeHero\b/u, `${file} does not inherit the home ground or banner`);
+  }
+  assert.match(sourceOf('home/HomeShell.tsx'), /const homeDesign = activeTab === null \|\| activeTab === "qr" \|\| activeTab === "application"/u);
+  assert.match(sourceOf('home/HomeShell.tsx'), /homeDesign \? attendeeLook\(state\.homeStyle, state\.accent\) : \{ color: state\.accent, mode: "a1" as const, ground: null \}/u);
+  assert.match(sourceOf('ui/AttendeeSurface.tsx'), /mode = "a1"/u);
 });

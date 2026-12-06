@@ -45,7 +45,7 @@ async function main() {
     const [download]=await Promise.all([page.waitForEvent('download'),original.click()]);
     const raw=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
     assert.equal(raw.snapshot.photos[0].caption,caption,'original JSON retains the unselected photo metadata');
-    await page.getByRole('button',{name:'인쇄하기',exact:true}).click();
+    await page.getByRole('button',{name:'PDF 출력',exact:true}).click();
     await page.waitForFunction(()=>window.__printText.length>0);
     assert.equal((await page.evaluate(()=>window.__printText)).includes(caption),false,'print omits the unselected section');
     const pdf = await page.pdf({ path:path.join(out,'selected-sections.pdf'), format:'A4', printBackground:true });
@@ -66,10 +66,10 @@ async function main() {
       assert.deepEqual(await page.evaluate(async()=>(await window.axe.run()).violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>v.id)),[]);
       if(width!==320) await page.screenshot({path:path.join(out,`scope-${width}.png`),fullPage:true});
     }
-    await page.getByRole('tab',{name:'보고서',exact:true}).click();
-    await page.getByRole('button',{name:'보고서 만들기',exact:true}).click();
-    const dialog=page.getByRole('dialog',{name:'결과 보고서 만들기'});
-    await dialog.getByText(/선택하지 않은 항목도 JSON 원본에 포함/).waitFor();
+    await page.getByText(/보고서 이력 ·/).click();
+    await page.getByRole('button',{name:'보고서 추가',exact:true}).click();
+    const editor=page.getByRole('region',{name:'보고서 설정',exact:true});
+    await editor.getByText(/선택하지 않은 항목도 JSON 원본에 포함/).waitFor();
     assert.deepEqual(errors,[]);
     console.log('Report export scope audit passed');
   } finally {if(browser)await browser.close();await f.close();}

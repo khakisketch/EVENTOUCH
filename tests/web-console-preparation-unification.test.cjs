@@ -60,9 +60,10 @@ test('settings exposes its zones on one workbench page', () => {
   // The attendee-page supporting block is content, never a zone of its own.
   assert.doesNotMatch(PAGES.settings, /label: "참가자 페이지"/u);
   assert.doesNotMatch(PAGES.content, /<ConsoleSectionNav/u);
-  assert.match(PAGES.content, /<CountTabs\s+mode="tablist"\s+ariaLabel="콘텐츠 종류"/u);
+  // Reopened 2026-12-06 (owner: W73 공통 편집 목록): one body index across 홈·공지·일정·장소·신청 양식.
+  assert.match(PAGES.content, /sectionNav=\{<EventPageSwitch eventId=\{eventId\} current="content"/u);
   for (const id of ['notice', 'program', 'venue']) {
-    assert.match(PAGES.content, new RegExp(`\\{ id: "${id}", label:`), `content tabs reach ${id}`);
+    assert.match(PAGES.content, new RegExp(`contentTab=\\{[^}]*\\}|"${id}": "${id}"|activeTab === "${id}"|case "${id}"`), `content index reaches ${id}`);
   }
   // Field operations reads as one page; its anchors stay for deep links.
   assert.doesNotMatch(PAGES.operations, /<ConsoleSectionNav/u);
@@ -104,17 +105,36 @@ test('preparation tabs keep stable anchors and form reading width', () => {
 
 test('preparation feedback and editing-unit actions use the shared components', () => {
   for (const [pageId, source] of Object.entries(PAGES)) {
+    if (pageId === 'messages') {
+      // Reopened 2026-12-06 (owner: W14-W20 메시지 재설계, W18 알림 통합): messages reports through the unified notice, not the feedback box.
+      assert.match(source, /<ConsoleNotice /u, 'messages reports through the shared notice');
+      // The separate compose page shows the same send result (the draft resets, so the notice is the only trace).
+      assert.match(source, /feedback=\{mode === "compose" \? \(\s*<>\s*\{campaignError \? <ConsoleNotice tone="danger" role="alert">\{campaignError\}<\/ConsoleNotice> : null\}\s*\{campaignNotice \? <ConsoleNotice tone=\{campaignNotice\.kind\} role="status">\{campaignNotice\.message\}<\/ConsoleNotice> : null\}/u, 'compose keeps the send-result notice');
+      // The close hub lives on the writing screen during a handoff, so its archive result surfaces there too.
+      assert.match(source, /\{archiveError \? <ConsoleNotice tone="danger" role="alert">\{archiveError\}<\/ConsoleNotice> : null\}\s*\{archiveNotice && !archived \? <ConsoleNotice tone="success" role="status">\{archiveNotice\}<\/ConsoleNotice> : null\}\s*<\/>\s*\) : \(/u, 'compose surfaces the archive result');
+      continue;
+    }
     assert.match(source, /<ConsoleFeedback kind="/u, `${pageId} reports through shared feedback`);
     assert.match(source, /<ConsoleFormActions/u, `${pageId} closes editing units with shared actions`);
   }
-  assert.match(PAGES.messages, /<ConsoleFormActions/u);
+  assert.match(read('app/console/events/[id]/messages/templates/TemplateEditorDrawer.tsx'), /<ConsoleFormActions/u, 'messages closes editing units with shared actions');
   // Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): the target/mode summary sits in step 2's footer, beside the submit it describes and
   // bound to it by aria-describedby; the review step that follows repeats every sentence in full.
   assert.match(PAGES.messages, /className=\{styles\.stepFooter\}/u, 'compose keeps its target/mode safeguard in the footer');
   assert.match(PAGES.messages, /className=\{styles\.reviewSummary\} id="campaign-submit-warning"/u);
   assert.ok(PAGES.messages.indexOf('id="campaign-submit-warning"') < PAGES.messages.indexOf('id="campaign-submit"'), 'the summary precedes the submit it describes in the same footer');
-  assert.match(PAGES.messages, /aria-describedby=\{campaignError && !uncertainCreate \? "campaign-submit-warning campaign-request-error" : "campaign-submit-warning"\}/u, 'the submit still names its summary');
+  assert.match(PAGES.messages, /aria-describedby=\{campaignError && !uncertainCreate \? "campaign-submit-warning campaign-compose-error" : "campaign-submit-warning"\}/u, 'the submit still names its summary');
   assert.match(PAGES.messages, /id="campaign-submit-warning"/u);
+  // The review dialog title is h2, so the recipient list title is h3 (axe heading-order).
+  assert.match(PAGES.messages, /<h3 className=\{styles\.reviewListTitle\}>수신자 \{reviewView\.reviewedIds\.length\}명<\/h3>/u, 'the review recipient title keeps heading order');
+  // A compose-route send remounts the ledger: the ?created= landing restores the result banner and, on a close handoff, the hub basis.
+  assert.match(PAGES.messages, /createdStatus === 'SIMULATED'\s*\? '모의 발송을 기록했습니다\. 수신자에게 전달되지 않았습니다\.'/u, 'the landing banner names a simulated send');
+  assert.match(PAGES.messages, /get\('closeReturn'\)\) \{\s*setCloseNoticeStatus\(createdStatus \|\| undefined\);\s*\}/u, 'the close handoff survives the compose-to-list hop');
+  // Reopened 2026-12-06 (owner: W14 별도 작성 화면, 마감 여정): the writing screen keeps the close hub during a handoff,
+  // so a dirty draft and the archive guard meet on one screen.
+  assert.match(PAGES.messages, /closeSnapshot=\{state\.closeSnapshot\}/u, 'compose keeps the close snapshot');
+  assert.match(PAGES.messages, /closeArchiveOpen=\{archiveConfirm\}/u, 'compose keeps the archive confirm state');
+  assert.doesNotMatch(PAGES.messages, /closeArchiveControl=\{mode === "compose" \? undefined/u, 'compose no longer drops the archive control');
 });
 
 test('preparation dialogs use the shared shell with dismissal gates', () => {

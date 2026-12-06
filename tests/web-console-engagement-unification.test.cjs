@@ -58,14 +58,14 @@ test('unified-frame: primary actions live in toolbars or editing areas, feedback
   assert.match(programs, /headerActions=\{/, 'programs create/refresh ride the page header actions');
   // Reopened 2026-11-20: the create action opens the template chooser; the type tile then opens the existing create dialog.
   // Reopened 2026-12-02 (V3.3 V36): the header's one primary action is named 프로그램 만들기.
-  assert.match(programs, /variant="primary" aria-haspopup="dialog" onClick=\{\(\) => setTemplateOpen\(true\)\}/, "programs create is the single orange action");
-  assert.match(programs, />\s*프로그램 만들기\s*</, "programs keeps the standard create action");
+  assert.match(programs, /variant="secondary" aria-haspopup="dialog" onClick=\{\(\) => setTemplateOpen\(true\)\}/, "programs create does not compete with the current execution action");
+  assert.match(programs, />\s*프로그램 추가\s*</, "programs keeps the standard create action");
   const reports = read(REPORTS);
   // The task-first redesign puts create alongside its report list instead of
   // in a separate toolbar, while retaining its real permission gate.
   const reportList = reports.slice(reports.indexOf('headingId="reports-list"'), reports.indexOf('</ConsoleSection>', reports.indexOf('headingId="reports-list"')));
   assert.match(reportList, /className=\{styles\.listBar\}/, 'reports create rides the one slim row of the report tab');
-  assert.match(reportList, /disabled=\{writeLocked \|\| !reportSourcesAvailable\}/, 'reports create keeps the write gate and requires available sources');
+  assert.match(reportList, /disabled=\{writeLocked \|\| !reportSourcesAvailable \|\| draftDirty \|\| busy\}/, 'reports create keeps the write gate and requires available sources');
   assert.match(reportList, /onClick=\{openReportCreate\}/, 'reports create opens the existing form');
   assert.match(reportList, />\s*보고서 만들기\s*</, 'reports keeps the standard create action');
   for (const file of ALL) {
@@ -114,7 +114,7 @@ test('unified-frame: reports navigate through the shared nav, selected report st
   // always-visible 보고서 panel, so the shared nav keeps only the two real
   // destinations. The selected report keeps its own address via
   // reportFragment/#report-<id> (pinned by web-reports-archive-checklist).
-  assert.match(reports, /items=\{\[\s*\{ id: "event-close", label: "행사 마감" \},\s*\{ id: "reports-list", label: "보고서", fragment: detail \? reportFragment\(detail\.id\) : "reports-list" \},\s*\]\}/, 'section nav keeps exactly the two destinations, the open report still addressable through the 보고서 tab fragment');
+  assert.match(reports, /items=\{\[\s*\{ id: "event-close", label: "행사 마감", contextual: true \},\s*\{ id: "reports-list", label: "보고서", fragment: detail \? reportFragment\(detail\.id\) : "reports-list" \},\s*\]\}/, 'section nav keeps exactly the two destinations, the open report still addressable through the 보고서 tab fragment');
   assert.match(reports, /reportFragment\(id\)/, 'a selected report still gets its own fragment');
   // The saved-report switcher (ink-underline tabs) carries the same shared
   // published/draft state the old record row did.
@@ -124,13 +124,23 @@ test('unified-frame: reports navigate through the shared nav, selected report st
 });
 
 test('unified-frame: dialogs use the shared shell with dismissal gates, not bespoke chrome', () => {
-  for (const file of [PROGRAMS, REPORTS]) {
+  for (const file of [PROGRAMS]) {
     const source = read(file);
     assert.match(source, /<ConsoleDialog/, `${file} mounts the shared dialog`);
     assert.match(source, /canClose=\{/, `${file} gates dismissal with a sync predicate`);
     assert.match(source, /initialFocusRef=\{/, `${file} keeps input focus without bespoke listeners`);
     assert.doesNotMatch(source, /document\.body\.style\.overflow/, `${file} owns no scroll lock`);
     assert.doesNotMatch(source, /addEventListener\("keydown"/, `${file} owns no key listener`);
+  }
+  // Reopened 2026-12-06 (owner: W69 보고서 작업 공간): the report editor is docked inline, so it keeps the
+  // dismissal gates without mounting the dialog shell; bespoke chrome stays out either way.
+  {
+    const source = read(REPORTS);
+    assert.doesNotMatch(source, /<ConsoleDialog/, 'the report editor is inline, not a dialog');
+    assert.match(source, /confirmDialogClose\(\)/, 'escape/backdrop/close still confirm through one gate');
+    assert.match(source, /useConsoleDraftGuard\(!pristine/, 'the inline editor still guards unsaved work');
+    assert.doesNotMatch(source, /document\.body\.style\.overflow/, 'the inline editor owns no scroll lock');
+    assert.doesNotMatch(source, /addEventListener\("keydown"/, 'the inline editor owns no key listener');
   }
   const programs = read(PROGRAMS);
   assert.match(programs, /titleId="program-dialog-title"/, 'program dialog keeps its accessible title');
@@ -378,7 +388,7 @@ test('unified-frame: engagement writes keep their command contracts', () => {
 
 test('engagement-growth: program cards aggregate results without new APIs or identities', () => {
   const programs = read(PROGRAMS);
-  assert.match(programs, /<details ref=\{detailsRef\} className=\{styles\.moduleDetails\}>/, 'each row mounts collapsed by default');
+  assert.match(programs, /<details ref=\{detailsRef\} open=\{props\.selected\} className=\{styles\.moduleDetails\}>/, 'only the selected program opens its detail');
   assert.match(programs, /<section className=\{styles\.resultSection\} aria-label="결과">/, 'results show inline in the expanded row, with no second fold');
   assert.doesNotMatch(programs, /resultDisclosure/, 'the nested 결과 보기 fold stays gone');
   assert.match(programs, /response\.answer === option/, 'poll/quiz tallies derive from loaded answers');

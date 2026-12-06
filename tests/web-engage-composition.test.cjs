@@ -13,10 +13,11 @@ const dir = path.join(__dirname, '../apps/web/app/event/[slug]/engage');
 const client = fs.readFileSync(path.join(dir, 'EngageClient.tsx'), 'utf8');
 const css = fs.readFileSync(path.join(dir, 'engage.module.css'), 'utf8');
 
-test('the page sits on the event color and picks a readable ink', () => {
+test('the page keeps the event accent but uses the white interior ground', () => {
   assert.match(client, /normalizeHomeStyle\(.*homeStyle\)\.backgroundColor/su);
   // Reopened 2026-11-20: the ground and its ink come from AttendeeSurface (a1 white, a2 the event's own color).
-  assert.match(client, /attendeeLook\(/u);
+  assert.match(client, /color=\{state.kind === "ready" \? state.theme.accent \?\? undefined : undefined\}/u);
+  assert.doesNotMatch(client, /attendeeLook\(|<EventBanner/u);
   assert.match(css, /--engage-ground:\s*var\(--ev-ground, var\(--paper\)\)/u);
   assert.match(css, /--engage-ink:\s*var\(--ev-ground-ink, var\(--ink\)\)/u);
   assert.match(css, /\.page\s*\{[^}]*background:\s*var\(--engage-ground\)/su);
@@ -38,6 +39,16 @@ test('kinds are tabs, shown only for kinds the event has and only with more than
 test('an unfinished poll, quiz or survey is a dot on its tab, not a count', () => {
   assert.match(client, /\["poll", "quiz", "survey"\]\.includes\(module\.type\) && module\.status !== "CLOSED" && !state\.submittedModuleIds\.includes\(module\.id\)/u);
   assert.match(css, /\.todoDot\s*\{[^}]*var\(--brand\)/su);
+});
+
+test('the participation hub returns to itself without changing direct program links or home access', () => {
+  const home = fs.readFileSync(path.join(dir, '../home/HomeShell.tsx'), 'utf8');
+  assert.match(home, /href=\{`\$\{base\}\/engage\?from=play`\}/u);
+  assert.match(client, /setFromPlay\(params\.get\("from"\) === "play"\)/u);
+  assert.match(client, /\/home\$\{fromPlay \? "\?view=play" : ""\}/u);
+  assert.match(client, /fromPlay \? "← 참여하기로 돌아가기" : "← 참가자 홈으로"/u);
+  assert.match(client, /title="참가자 홈으로" href=\{`\/event\/\$\{encodeURIComponent\(slug\)\}\/home`\}/u);
+  assert.match(client, /const value = params\.get\("program"\) \?\? ""/u);
 });
 
 test('program state is a chip and choices are hairline rows with the radio on the text line', () => {
@@ -63,8 +74,8 @@ test('submit, recovery and conflict contracts are unchanged', () => {
 // the event, a progress card counts the attendee's own answered programs, kinds
 // are icon tabs, each card opens with its kind icon, and the way out is one
 // quiet list. The write contracts above do not change.
-test('the hub opens with the published banner and the attendee\'s own progress', () => {
-  assert.match(client, /<EventBanner theme=\{state\.theme\} title=\{state\.eventName\} titleAs="h1"/u);
+test('the hub opens with the compact heading and the attendee\'s own progress', () => {
+  assert.match(client, /<div className=\{styles\.compactHeading\}><p>\{state.eventName\}<\/p><h1>참여하기<\/h1>/u);
   assert.match(client, /theme: readAttendeeTheme\(slug, publicData\.workspace\)/u);
   assert.match(client, /\["poll", "quiz", "survey"\]\.includes\(module\.type\) && \(module\.status !== "CLOSED" \|\| state\.submittedModuleIds\.includes\(module\.id\)\)/u, 'only answerable programs count, from the attendee\'s own submissions');
   assert.match(client, /role="progressbar"[^>]*aria-valuenow=\{progressDone\}/u);

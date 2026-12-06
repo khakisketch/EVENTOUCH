@@ -13,7 +13,7 @@
   "console/console-ui/ConsoleSectionNav.tsx": 1,
   "console/console-ui/PublicationReview.tsx": 1,
   "console/console-ui/StageTransitionConfirmation.tsx": 2,
-  "console/events/[id]/content/ContentWorkspace.tsx": 15,
+  "console/events/[id]/content/ContentWorkspace.tsx": 13,
   "console/events/[id]/draws/DrawsWorkspace.tsx": 23,
   "console/events/[id]/messages/MessagingWorkspace.tsx": 14,
   "console/events/[id]/messages/list/LockedProviderReference.tsx": 1,

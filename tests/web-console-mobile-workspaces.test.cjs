@@ -133,7 +133,7 @@ test('mobile-workspaces: analysis card keeps refresh in its header and the basis
   // toolbar's former DOM placement was a presentation-only contract.
   const reportList = reports.slice(reports.indexOf('headingId="reports-list"'), reports.indexOf('</ConsoleSection>', reports.indexOf('headingId="reports-list"')));
   assert.match(reportList, /className=\{styles\.listBar\}/u, 'create lives in the one slim row at the top of the report tab');
-  assert.match(reportList, /disabled=\{writeLocked \|\| !reportSourcesAvailable\}/u, 'create respects permission, archive lock, and source availability');
+  assert.match(reportList, /disabled=\{writeLocked \|\| !reportSourcesAvailable \|\| draftDirty \|\| busy\}/u, 'create respects permission, archive lock, and source availability');
   assert.match(reportList, /onClick=\{openReportCreate\}/u, 'create opens the existing protected form');
   assert.match(reportList, />\s*보고서 만들기\s*</u, 'create action stays obvious');
   // Print/snapshot output is untouched: no DOM-cloning changes.

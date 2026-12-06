@@ -41,7 +41,7 @@ const EXPECTED_TITLES = {
   participants: '참가자',
   import: '명단 가져오기',
   messages: '메시지',
-  operations: '현장 관리',
+  operations: '행사 운영',
   live: '현장 모드',
   programs: '참여 프로그램',
   draws: '추첨·투표',
@@ -66,7 +66,7 @@ test('console-audit-covers-all-17-menus-with-registry-titles', () => {
     const screen = audit.SCREENS.find((item) => item.key === key);
     assert.ok(screen, `audit covers ${key}`);
     // One title per bundle (V3.3 V8): 경품 지급 shows 현장 관리 and 현장 사진·기간 분석 show 결과 보고서; the registry keeps each screen's own name.
-    const heading = { rewards: '현장 관리', photos: '결과 보고서', analysis: '결과 보고서' }[key] ?? title;
+    const heading = { rewards: '행사 운영', photos: '결과 보고서', analysis: '결과 보고서' }[key] ?? title;
     assert.equal(screen.title, heading, `${key} pins its H1 literally`);
     assert.match(navigation, new RegExp(`title: "${title}"`), `registry still ships ${JSON.stringify(title)}`);
   }

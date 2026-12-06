@@ -247,7 +247,9 @@ async function main() {
       try {
         await page.goto(baseUrl + target, { waitUntil: 'networkidle', timeout: 30000 });
         if (marker === '#campaign-title') await page.locator('#message-compose-open').click();
-        await page.locator(marker === '#campaign-title' ? '#campaign-step-heading' : marker).first().waitFor({ state: 'visible', timeout: 15000 });
+        // W14: the composer lives on its own route and the title stays hidden until its editor opens,
+        // so arrival is proven by the step-1 recipients heading, not the title field.
+        await page.locator(marker === '#campaign-title' ? '#campaign-recipients-title' : marker).first().waitFor({ state: 'visible', timeout: 15000 });
       } finally {
         if (scrollCounter) {
           scrollCounter.paused = false;
@@ -451,7 +453,7 @@ async function main() {
       if (marker === '#campaign-title' && await page.locator('#message-compose-open').isVisible()) await act('click', () => page.locator('#message-compose-open').click());
       // Basics editing lives in a drawer: open it before waiting for the field.
       if (marker === '#set-name') await act('open', () => openSettingsBasics(page));
-      await page.locator(marker === '#campaign-title' ? '#campaign-step-heading' : marker).first().waitFor({ state: 'visible', timeout: 15000 });
+      await page.locator(marker === '#campaign-title' ? '#campaign-recipients-title' : marker).first().waitFor({ state: 'visible', timeout: 15000 });
     };
 
     const followNext = async (act, marker, label) => {
@@ -461,7 +463,7 @@ async function main() {
       const href = await next.getAttribute('href');
       if (href) assert.ok(new URL(href, baseUrl).searchParams.get('closeReturn'), 'every departure carries an explicit return path');
       await act('click', () => next.click());
-      await page.locator(marker === '#campaign-title' ? '#campaign-step-heading' : marker).first().waitFor({ state: 'visible', timeout: 15000 });
+      await page.locator(marker === '#campaign-title' ? '#campaign-recipients-title' : marker).first().waitFor({ state: 'visible', timeout: 15000 });
     };
     const followLinear = async (act, marker, label) => {
       const next = page.locator('[data-close-linear-next]');
@@ -470,7 +472,7 @@ async function main() {
       const href = await next.getAttribute('href');
       if (!href.startsWith('#')) assert.ok(new URL(href, baseUrl).searchParams.get('closeReturn'), 'linear handoff retains the optional map return');
       await act('click', () => next.click());
-      await page.locator(marker === '#campaign-title' ? '#campaign-step-heading' : marker).first().waitFor({ state: 'visible', timeout: 15000 });
+      await page.locator(marker === '#campaign-title' ? '#campaign-recipients-title' : marker).first().waitFor({ state: 'visible', timeout: 15000 });
     };
 
     {
@@ -489,7 +491,9 @@ async function main() {
           if (await startLink.count()) await act('click', () => startLink.click());
           else {
             await menuTo('/reports', '[role="tablist"]', act);
-            await act('click', () => page.getByRole('tab', { name: '행사 마감', exact: true }).click());
+            // 행사 마감 is a contextual destination (W69): it has no inactive switch tab, so enter through its header action.
+            await page.waitForURL(/\/reports/, { timeout: 15000 });
+            await act('click', () => page.getByRole('link', { name: '행사 마감 확인', exact: true }).first().click());
           }
           await page.locator(HUB.nextAction).waitFor({ state: 'visible', timeout: 15000 });
           await shotBoth('paired-hub-start');
@@ -534,7 +538,7 @@ async function main() {
           await page.getByText('승인 대기 없음', { exact: true }).waitFor();
           await page.waitForFunction(() => document.activeElement?.hasAttribute('data-close-linear-next'));
           await shotBoth('linear-approved-next');
-          await followLinear(act, 'button:has-text("프로그램 만들기")', /진행 중 프로그램 닫기/);
+          await followLinear(act, 'button:has-text("프로그램 추가")', /진행 중 프로그램 닫기/);
         }
         const card = moduleCard();
         await card.getByRole('heading', { name: MODULE_TITLE }).waitFor({ timeout: 10000 });
@@ -547,7 +551,7 @@ async function main() {
         const confirm = page.getByRole('button', { name: '종료하기', exact: true });
         await touchOk(confirm, '종료 확정');
         await act('click', () => confirm.click());
-        await page.getByText(/이벤트를 종료했습니다/, { exact: false }).first().waitFor({ timeout: 15000 });
+        await page.getByText(/프로그램을 종료했습니다/, { exact: false }).first().waitFor({ timeout: 15000 });
         const state = await readBootstrap(helpers, harness.baseUrl, ownerCookie);
         const module = (state.workspaces[eventId].modules || []).find((item) => item.id === openModuleId);
         assert.ok(module, 'setup module missing from workspace.modules');
@@ -620,16 +624,30 @@ async function main() {
           await act('click', () => open.click());
         } else {
           await followLinear(act, HUB.nextAction, /보고서 만들기·확정/);
-          await followNext(act, '#report-title', /마감 보고서 만들기/);
+          // The hub action opens the docked editor in place (no navigation).
+          const next = page.locator(HUB.nextAction);
+          await next.waitFor({ state: 'visible', timeout: 15000 });
+          await act('click', () => next.click());
+          // W69: the editor is inline (docked); on phones it hides behind the 미리보기/보고서 설정 switch until 보고서 설정 is chosen.
+          const settingsToggle = page.getByRole('button', { name: '보고서 설정', exact: true });
+          if (await settingsToggle.isVisible().catch(() => false) && await settingsToggle.getAttribute('aria-pressed') !== 'true') {
+            await act('click', () => settingsToggle.click());
+          }
         }
-        await page.locator('#report-title').waitFor({ state: 'visible', timeout: 10000 });
-        await act('fill', () => page.locator('#report-title').fill(REPORT_TITLE));
+        const editor = page.getByRole('region', { name: '보고서 설정', exact: true });
+        await editor.locator('#report-title').waitFor({ state: 'visible', timeout: 10000 });
+        await act('fill', () => editor.locator('#report-title').fill(REPORT_TITLE));
         // 운영 요약이 비어 있으면 '공유 완료로 표시'가 잠기므로 요약을 함께 적는다.
-        await act('fill', () => page.locator('#report-summary').fill('마감 시점 결과 요약'));
-        const submit = page.getByRole('dialog').getByRole('button', { name: '보고서 만들기', exact: true });
+        await act('fill', () => editor.locator('#report-summary').fill('마감 시점 결과 요약'));
+        const submit = editor.getByRole('button', { name: '보고서 만들기', exact: true });
         await touchOk(submit, '보고서 만들기 제출');
         await act('click', () => submit.click());
         await page.getByText(/보고서 초안을 만들었습니다/, { exact: false }).first().waitFor({ timeout: 15000 });
+        // The new report opens at once; on phones it renders in the preview pane, so return to 미리보기 after the settings edit.
+        const previewToggle = page.getByRole('button', { name: '미리보기', exact: true });
+        if (await previewToggle.isVisible().catch(() => false) && await previewToggle.getAttribute('aria-pressed') !== 'true') {
+          await act('click', () => previewToggle.click());
+        }
         const workspace = (await readBootstrap(helpers, harness.baseUrl, ownerCookie)).workspaces[eventId];
         assert.equal((workspace.reports || []).length, 1, 'exactly 1 report expected');
         assert.equal(workspace.reports[0].status, 'DRAFT');
@@ -649,6 +667,11 @@ async function main() {
           await act('click', () => tab.click());
         }
         await page.locator('#report-detail').waitFor({ timeout: 15000 });
+        // The share/lock actions live in the settings rail; on phones pick 보고서 설정 first (the detail stays selected).
+        const markSettings = page.getByRole('button', { name: '보고서 설정', exact: true });
+        if (await markSettings.isVisible().catch(() => false) && await markSettings.getAttribute('aria-pressed') !== 'true') {
+          await act('click', () => markSettings.click());
+        }
         const mark = page.getByRole('button', { name: '공유 완료로 표시', exact: true });
         await touchOk(mark, '공유 완료로 표시');
         await act('click', () => mark.click());
@@ -658,13 +681,22 @@ async function main() {
         await act('click', () => lock.click());
         assert.ok((await published).ok(), 'report.publish must commit successfully');
         await page.getByText('공유 완료를 기록하고 이 버전을 잠갔습니다. 고객사에 자동 전송되지는 않습니다.', { exact: true }).waitFor({ timeout: 15000 });
+        if (!before) {
+          // The published-report focus lands on the rail-side next step while its view is showing; assert it
+          // before leaving for the preview pane (hiding its view drops focus back to the body).
+          await page.waitForFunction(() => document.activeElement?.hasAttribute('data-close-report-next'));
+          // The freeze progress lives with the frozen detail; on phones return to 미리보기 to read it.
+          const backToPreview = page.getByRole('button', { name: '미리보기', exact: true });
+          if (await backToPreview.isVisible().catch(() => false) && await backToPreview.getAttribute('aria-pressed') !== 'true') {
+            await act('click', () => backToPreview.click());
+          }
+        }
         const workspace = (await readBootstrap(helpers, harness.baseUrl, ownerCookie)).workspaces[eventId];
         const report = (workspace.reports || []).find((item) => item.id === reportId);
         assert.ok(report, 'created report missing after freeze');
         assert.equal(report.status, 'PUBLISHED');
         if (!before) {
           await page.locator('[data-close-report-progress]').filter({ hasText: '완료' }).waitFor();
-          await page.waitForFunction(() => document.activeElement?.hasAttribute('data-close-report-next'));
         }
         task.state = `reports: id=${report.id} status=${report.status} version=${report.version}`;
         task.serverNote = 'report.publish locks the version; no auto-send to the client happens';
@@ -681,10 +713,15 @@ async function main() {
         task.fields = ['#campaign-title', '#campaign-body', '모의 발송으로 기록 checkbox', '직접 고르기 목록 열기/닫기', '표시 N명 모두 선택 checkbox', '발송 검토', '모의 발송 기록'];
         if (before) await menuTo('/messages', '#campaign-title', act);
         else {
+          // The detail next step lives in the settings rail; on phones pick 보고서 설정 first.
+          const nextSettings = page.getByRole('button', { name: '보고서 설정', exact: true });
+          if (await nextSettings.isVisible().catch(() => false) && await nextSettings.getAttribute('aria-pressed') !== 'true') {
+            await act('click', () => nextSettings.click());
+          }
           await act('click', () => page.locator('[data-close-report-next]').click());
           await act('click', () => page.locator('#message-compose-open').click());
-          // Reopened 2026-11-24 (시안 A): the sentence (with its three pills) is the composer-open marker.
-          await page.locator('#campaign-step-heading').waitFor({ state: 'visible', timeout: 15000 });
+          // W14: the separate compose page opens on its first section, which takes focus.
+          await page.locator('#campaign-recipients-title').waitFor({ state: 'visible', timeout: 15000 });
           assert.ok(new URL(page.url()).searchParams.get('closeReturn').includes('closeReport='), 'chosen report survives the messages handoff');
         }
         // Reopened 2026-11-24 (시안 A): the list lives in the 받는 사람 panel (one pill click) and is folded
@@ -694,13 +731,13 @@ async function main() {
         await act('click', () => openMessageMore(page));
         await act('fill', () => page.locator('#campaign-title').fill(MSG_TITLE));
         await act('fill', () => page.locator('#campaign-body').fill(MSG_BODY));
-        const simulate = page.getByRole('checkbox', { name: /모의 발송으로 기록/ });
+        const simulate = page.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ });
         await act('check', () => simulate.check());
         assert.ok(await simulate.isChecked(), 'simulate must stay checked: real send is forbidden');
         const submit = page.locator('#campaign-submit');
         await touchOk(submit, '발송 검토');
         await act('click', () => submit.click());
-        await act('click', () => confirmMessageSend(page, '모의 발송 기록')); // V3.3: tick the step 3 confirmation, then the final button
+        await act('click', () => confirmMessageSend(page, '모의 기록 남기기')); // W15: tick the review confirmation, then the final button
         await page.getByText(/모의 발송을 기록했습니다/, { exact: false }).first().waitFor({ timeout: 15000 });
         const workspace = (await readBootstrap(helpers, harness.baseUrl, ownerCookie)).workspaces[eventId];
         const campaign = (workspace.messages || [])[0];
@@ -721,6 +758,8 @@ async function main() {
           await selectSettingsTab(act, '진행 단계');
           await confirmTransition(act, task, touchOk, '보관');
         } else {
+          // The compose page carries no close hub: return to the list, where the mock result feeds the hub detail.
+          await menuTo('/messages', '#history-heading', act);
           await page.getByText('모의 안내 기록 확인 · 실제로 전달되지 않았습니다.', { exact: true }).waitFor();
           const from = new URL(page.url()).pathname;
           const archive = page.locator('[data-close-inline-archive]');
@@ -790,8 +829,9 @@ async function main() {
     const revisitedScreens = [...nav.revisitedPaths];
     if (!before) {
       // V3.3 (2026-12-02): 참가 접수 닫기 is on 참가자 › 참가 접수 and the stage step stays on 행사 설정, so the linear path has one more
-      // screen than the original six (intake and ENDED were one settings visit). That is the only increase; do not raise it further.
-      assert.ok(totals.pathChanges <= 7, `linear path ${totals.pathChanges} exceeds the V3.3 budget of 7 (original 6 + the intake screen); do not raise this goal`);
+      // screen than the original six (intake and ENDED were one settings visit). W14 adds the list→compose→list hops for the
+      // separate compose page. Those two are the only increases; do not raise it further.
+      assert.ok(totals.pathChanges <= 9, `linear path ${totals.pathChanges} exceeds the budget of 9 (original 6 + the intake screen + the two compose hops); do not raise this goal`);
       assert.equal(measuredNavigation.filter(move => move.to === eventPath('/settings')).length, 1, 'one settings visit handles intake and ENDED');
       assert.equal(new URL(page.url()).pathname, eventPath('/messages'), 'archive finishes on messages with no forced settings/map return');
     }
@@ -828,15 +868,29 @@ async function main() {
       await page.keyboard.press('Space');
       assert.equal(await summary.locator('..').evaluate(el => el.open), false);
       await shotBoth('states-ended-pending-old-published');
+      await summary.locator('..').evaluate((el) => { el.open = true; });
+      assert.equal(await summary.locator('..').evaluate(el => el.open), true, 'the hub detail reopens for the editor flow');
       await page.locator(HUB.nextAction).click();
-      const endedDialog = page.getByRole('dialog');
-      await endedDialog.getByText(/종료 이후에는 참가자 승인 상태를 변경할 수 없습니다/).waitFor();
+      // W69: the create form is inline, not a dialog; the hub keeps the ENDED warning beside it.
+      // On phones the editor hides behind the preview pane until 보고서 설정 is chosen.
+      const endedSettings = page.getByRole('button', { name: '보고서 설정', exact: true });
+      if (await endedSettings.isVisible().catch(() => false) && await endedSettings.getAttribute('aria-pressed') !== 'true') {
+        await endedSettings.click();
+      }
+      const endedEditor = page.getByRole('region', { name: '보고서 설정', exact: true });
+      await endedEditor.locator('#report-title').waitFor({ state: 'visible' });
+      // The same sentence also lives in the folded hub detail; assert the visible warning beside the editor.
+      await page.locator('div:visible', { hasText: '승인 대기 1명이 남아 있지만' }).first().waitFor();
       // Reopened 2026-11-26: the link uses the menu name 참가자 명단.
-      assert.equal(await endedDialog.getByRole('link', { name: '참가자 명단에서 승인 처리하기', exact: true }).count(), 0, 'ENDED create dialog must not offer an impossible approval action');
+      assert.equal(await endedEditor.getByRole('link', { name: '참가자 명단에서 승인 처리하기', exact: true }).count(), 0, 'ENDED inline editor must not offer an impossible approval action');
       await shotBoth('states-ended-pending-create-dialog');
-      await page.keyboard.press('Escape');
+      await endedEditor.getByRole('button', { name: '취소', exact: true }).click();
       stateChecks.push('ENDED pending: immutable warning, no impossible approval next; old PUBLISHED not auto-selected; Enter/Space disclosure');
       await page.getByRole('tab', { name: '보고서', exact: true }).click();
+      // The version switcher lives inside the folded 보고서 이력; open it first.
+      if (!await page.getByRole('tablist', { name: '보고서 선택' }).count()) {
+        await page.locator('summary').filter({ hasText: '보고서 이력' }).click();
+      }
       await page.getByRole('tablist', { name: '보고서 선택' }).getByRole('tab').first().click();
       await page.waitForFunction(() => { const rect = document.getElementById('report-detail')?.getBoundingClientRect(); return rect && rect.top >= 0 && rect.top < innerHeight; });
       await page.locator('[data-report-close-return]').click();
@@ -854,6 +908,9 @@ async function main() {
       // The comparison is a fold under the report now; the report itself opens from its tab.
       if (!await page.locator('#report-detail').isVisible().catch(() => false)) {
         if (!await page.getByRole('tablist', { name: '보고서 선택' }).count()) await page.getByRole('tab', { name: '보고서', exact: true }).click();
+        if (!await page.getByRole('tablist', { name: '보고서 선택' }).count()) {
+          await page.locator('summary').filter({ hasText: '보고서 이력' }).click();
+        }
         await page.getByRole('tablist', { name: '보고서 선택' }).getByRole('tab').first().click();
       }
       await page.locator('summary').filter({ hasText: '보고서-최근 집계 비교표 보기' }).click();
@@ -876,7 +933,7 @@ async function main() {
       // The composer now starts collapsed behind #message-compose-open (same
       // as the measured result-notify handoff): open it before drafting.
       if (await page.locator('#message-compose-open').isVisible()) await page.locator('#message-compose-open').click();
-      await page.locator('#campaign-step-heading').waitFor();
+      await page.locator('#campaign-recipients-title').waitFor();
       await openRecipientList(page);
       // This ended-event exception intentionally contains only a pending
       // participant. Broaden the default approved-only view explicitly.
@@ -1032,7 +1089,7 @@ async function main() {
       stateChecks.push('OPEN+feature OFF routes to settings; keyboard entry; unsaved linear-next cancellation; real event.features then direct programs handoff');
       await page.getByRole('button', { name: '종료', exact: true }).click();
       await page.getByRole('button', { name: '종료하기', exact: true }).click();
-      await page.getByText(/이벤트를 종료했습니다/).first().waitFor();
+      await page.getByText(/프로그램을 종료했습니다/).first().waitFor();
       await page.getByText('진행 중 프로그램 없음', { exact: true }).waitFor();
       assert.match(await page.locator('[data-close-linear-next]').getAttribute('href'), /closeStep=end/, 'already-closed intake is skipped');
       stateChecks.push('already-closed intake skips straight from program completion to the existing ENDED control');

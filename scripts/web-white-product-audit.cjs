@@ -41,9 +41,10 @@ const CONSOLE = [
   ['participants', '/console/events/:id/participants', '#roster-search'],
   ['import', '/console/events/:id/participants/import', '#participant-import-file-heading'],
   ['messages', '/console/events/:id/messages', '#history-heading'],
+  ['compose', '/console/events/:id/messages/compose', '#campaign-recipients-title'],
   ['operations', '/console/events/:id/operations?setup=1', '#ops-board, #ops-desks'],
   ['live', '/console/events/:id/live', '[data-console-page="live"]'],
-  ['programs', '/console/events/:id/programs', 'button:has-text("프로그램 만들기")'],
+  ['programs', '/console/events/:id/programs', 'button:has-text("프로그램 추가")'],
   ['draws', '/console/events/:id/draws', 'section[aria-label="무대"]'],
   ['photos', '/console/events/:id/photos', '#evidence-photo-sections'],
   ['content', '/console/events/:id/content', '#content-panel'],
@@ -89,6 +90,8 @@ async function main() {
     }
     await command('template.save', { name: '서밋 입장 안내', channel: 'SMS', body: '{{이름}}님, {{행사명}}에서 뵙겠습니다.' });
     await command('message.create', { ids: [people[0].id], title: '행사장 입장 안내', channel: 'SMS', body: '행사장 입구에서 모바일 티켓을 준비해 주세요.', simulate: true });
+    // The rewards route is reviewed populated: the empty state hides the roster link the marker waits for.
+    await command('reward.create', { participantId: people[0].id, name: '파트너 기념품', method: 'ONSITE' });
     await command('booth.save', { name: '파트너 라운지', zone: '1층 로비', status: 'OPEN', capacity: 0, limit: 1 });
     await command('module.save', { type: 'survey', title: '서밋 만족도 설문', questions: '전반적인 행사 만족도\n다음 행사에서 만나고 싶은 주제' });
     await command('program.save', { title: '등록 및 네트워킹', date: '2027-01-16', start: '09:00', end: '10:00', place: '그랜드홀', published: true });
@@ -357,11 +360,14 @@ async function main() {
           await page.locator('#campaign-title').fill('서밋 입장 안내');
           const body = '{{이름}}님, 반갑습니다.\n행사장 입구에서 모바일 티켓을 준비해 주세요.';
           await page.locator('#campaign-body').fill(body);
-          check(`compose@${width}: preview substitutes an anonymous example without changing the draft`, (await page.locator('#message-draft-preview').innerText()).includes('홍길동님') && await page.locator('#campaign-body').inputValue() === body);
+          // The first recipient is checked above, so the preview personalizes with their name; the promise is
+          // substitution without touching the draft, not an anonymous example.
+          const previewText = await page.locator('#message-draft-preview').innerText();
+          check(`compose@${width}: preview substitutes the selected name without changing the draft`, !previewText.includes('{{이름}}') && previewText.includes('님,') && await page.locator('#campaign-body').inputValue() === body, previewText.slice(0, 160));
           if (width <= 390) {
-            // Reopened 2026-11-24 (owner: 시안 A): the checklist became one sentence with three pills. The same
-            // readability promise holds for the pills and the one primary 발송 검토 action (one line, touch width).
-            const actionLines = await page.locator('#campaign-submit').evaluateAll(buttons => buttons.map(button => {
+            // Purpose chips (5 templates + 직접 쓰기), the template manager entry in the same group, and the one
+          // primary review action stay one line with touch width.
+            const actionLines = await page.locator('div[role="group"][aria-labelledby="campaign-purpose-label"] button, #campaign-submit').evaluateAll(buttons => buttons.map(button => {
               const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
               const lines = new Set();
               while (walker.nextNode()) {
@@ -372,7 +378,7 @@ async function main() {
               }
               return { text: button.textContent.trim(), lines: lines.size, width: button.getBoundingClientRect().width };
             }));
-            check(`compose@${width}: sentence pills and review action remain readable`, actionLines.length === 4 && actionLines.every(action => action.lines === 1 && action.width >= 44), actionLines);
+            check(`compose@${width}: purpose chips and review action remain readable`, actionLines.length === 8 && actionLines.every(action => action.lines === 1 && action.width >= 44), actionLines);
             // Guidance never holds a button; the 추첨·투표 link appears (as a link) only once a lucky number is used.
             check(`compose@${width}: guidance does not contain an inline button`, await page.locator('#campaign-variables button').count() === 0 && await page.locator('#campaign-variables a').count() === 0);
             await page.locator('#campaign-body').fill(`${body}\n{{럭키번호}}`);
@@ -381,12 +387,13 @@ async function main() {
           }
           await render(page, 'compose', width);
           await messageStep(page, 3);
-          await page.getByLabel('모의 발송으로 기록', { exact: false }).check();
+          await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check();
           await page.locator('#campaign-submit').click();
           await page.locator('#campaign-final').waitFor(); // V3.3: the review step ends in the confirm checkbox and the final button
           await render(page, 'message-review', width);
           check(`review@${width}: preview and review do not dispatch`, f.gateway.commands.length === 0);
-          await page.locator('#campaign-step-back').click();
+          // W14: review is a confirm modal; its 돌아가기 returns to the draft.
+          await page.getByRole('dialog').getByRole('button', { name: '돌아가기', exact: true }).click();
           await messageStep(page, 2);
           await openMessageMore(page);
           await page.locator('#campaign-title').fill(''); await page.locator('#campaign-body').fill('');
@@ -471,17 +478,18 @@ async function main() {
     await uncertainPage.locator('#campaign-title').fill(uncertainTitle);
     await uncertainPage.locator('#campaign-body').fill('{{이름}}님, 행사장 입구에서 티켓을 준비해 주세요.');
     await messageStep(uncertainPage, 3);
-    await uncertainPage.getByLabel('모의 발송으로 기록', { exact: false }).check();
+    await uncertainPage.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check();
     const confirmMessage = async () => {
       await uncertainPage.locator('#campaign-submit').click();
-      await confirmMessageSend(uncertainPage, '모의 발송 기록');
+      await confirmMessageSend(uncertainPage, '모의 기록 남기기');
     };
     const lostResponse = uncertainPage.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/commands`) &&
       response.request().method() === 'POST' && response.request().postDataJSON().command === 'message.create-charset-reviewed');
     await confirmMessage();
     assert.equal((await lostResponse).status(), 502, 'the browser must actually lose the committed create result');
     assert.equal(attempts.length, 1, 'loss injection must intercept the current reviewed create command');
-    const recovery = uncertainPage.locator(':is(section,[role="region"])[aria-labelledby="message-recovery-heading"]');
+    // W14: the uncertain send happens on the compose route, so its recovery lives in the review dialog, not the list panel.
+    const recovery = uncertainPage.locator('section[aria-labelledby="campaign-review-recovery-heading"]');
     await recovery.getByRole('heading', { name: '발송 요청 확인 필요', exact: true }).waitFor();
     check('unknown message response follows a real commit', committedStatus >= 200 && committedStatus < 300, committedStatus);
     const recoveryCopy = await recovery.innerText();
@@ -491,7 +499,7 @@ async function main() {
       await uncertainPage.locator('#campaign-body').inputValue() === attempts[0].payload.body);
     // Reopened 2026-11-24 (시안 A): the preview is the aside beside the writing (a bottom sheet on a phone), read as text.
     const previewCopy = await uncertainPage.locator('aside[aria-labelledby="message-preview-heading"]').textContent();
-    check('unknown message preview never claims non-delivery', !previewCopy.includes('아직 저장·발송하지 않았습니다') && previewCopy.includes('이름·티켓 링크·번호는 예시이고 받는 사람마다 달라집니다'), previewCopy);
+    check('unknown message preview never claims non-delivery', !previewCopy.includes('아직 저장·발송하지 않았습니다') && previewCopy.includes('자리 표시'), previewCopy);
     await render(uncertainPage, 'compose-response-unknown', 390);
     const receiptResponse = uncertainPage.waitForResponse(response => response.url().endsWith(`/api/events/${f.eventId}/command-receipts/${attempts[0].commandId}`));
     await recovery.getByRole('button', { name: '서버 처리 확인', exact: true }).click();

@@ -245,7 +245,7 @@ test('games gather in one 참여하기 hub, the detail header is a quiet bar, an
   assert.match(landing, /const entries: Menu\[\] = \[\.\.\.noticeEntries, \.\.\.\(drawn\.play \? \[playMenu\] : \[\]\)\];/u);
   assert.doesNotMatch(landing, /참여 콘텐츠 보기/u, 'the separate engage link is folded into the hub');
   assert.match(shell, /activeTab === "play" && \(\s*<PlayHub/su, 'the hub is a home tab, so back, focus and the unsaved-work guard behave like the others');
-  assert.match(shell, /href=\{`\$\{base\}\/engage`\}/u, 'quizzes, surveys and Q&A open the existing engage screen');
+  assert.match(shell, /href=\{`\$\{base\}\/engage\?from=play`\}/u, 'quizzes, surveys and Q&A open the existing engage screen with a route back to the hub');
   assert.match(shell, /href=\{`\$\{base\}\/ticket\/recover`\}/u, 'a ticketless attendee gets a way to find the ticket first');
   assert.doesNotMatch(shell, /🔒/u, 'no emoji lock');
   assert.match(shell, /"참가자 홈으로 돌아가기"/u, 'the icon-only back button keeps a name (the destination is asserted in the navigation test)');

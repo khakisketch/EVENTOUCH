@@ -229,5 +229,5 @@ test('a re-entry card offers one admission with a reason, or names who can', () 
   assert.match(arrivals, /disabled=\{busy \|\| !reason\} onClick=\{\(\) => onReadmit\(reason\)\}>재입장 확정/);
   assert.match(arrivals, /재입장은 행사 책임자에게 요청하세요\./);
   assert.match(arrivals, /maxLength=\{200\}/);
-  assert.match(work, /onReadmit=\{\(reason\) => void runArrival\(\(\) => handOver\(waiting, reason\)\)\}/);
+  assert.match(work, /onReadmit=\{\(reason\) => void runArrival\("readmit", waiting, \(\) => handOver\(waiting, reason\)\)\}/);
 });

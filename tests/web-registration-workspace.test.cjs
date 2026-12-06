@@ -46,15 +46,17 @@ test('navigation: both pages are registered, light their parent and resolve from
   assert.equal(navigation.resolveConsolePage('/console/events/e/form/extra'), null);
 });
 
-test('tabs: 명단 | 참가 접수 and 안내 내용 | 화면 디자인 | 신청 양식 are links of one underline switch on every state', () => {
+test('tabs: 명단 | 참가 접수 and the 행사 페이지 editing index are links of one switch on every state', () => {
   const sw = read('console-ui/ConsoleViewSwitch.tsx');
   assert.match(sw, /items=\{\[\{ pageId: "participants", label: "명단" \}, \{ pageId: "participantRegistration", label: "참가 접수" \}\]\}/);
-  assert.match(sw, /\{ pageId: "content", label: "안내 내용" \}, \{ pageId: "attendeePage", label: "화면 디자인" \}, \{ pageId: "form", label: "신청 양식" \}/);
+  // Reopened 2026-12-06 (owner: W73 공통 편집 목록): 행사 페이지 is one body index (홈·공지·일정·장소 + 신청 양식), not a title switch.
+  assert.match(sw, /id: "home", label: "홈"/u);
+  assert.match(sw, /aria-label="편집할 페이지"/u);
   const list = read('events/[id]/participants/ParticipantList.tsx');
   assert.equal((list.match(/titleSwitch=\{<ParticipantsViewSwitch eventId=\{eventId\} current="participants" \/>\}/g) || []).length, 3, 'loading, failed and ready draw the tabs in one place');
   assert.equal((registration.match(/titleSwitch=\{tabs\}/g) || []).length, 3, 'the intake screen too');
   assert.match(registration, /const tabs = <ParticipantsViewSwitch eventId=\{eventId\} current="participantRegistration" \/>;/);
-  assert.equal((fields.match(/titleSwitch=\{<EventPageSwitch eventId=\{eventId\} current="form" \/>\}/g) || []).length, 3, 'the form screen draws them while loading and failed as well');
+  assert.equal((fields.match(/sectionNav=\{<EventPageSwitch eventId=\{eventId\} current="form" \/>\}/g) || []).length, 3, 'the form screen draws the index while loading and failed as well');
   assert.match(registration, /<ConsolePage pageId="participantRegistration"/);
   assert.match(fields, /<ConsolePage pageId="form"/);
 });

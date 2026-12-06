@@ -30,16 +30,16 @@ const closeFlow = read('EventCloseFlow.tsx');
 const css = read('reports.module.css');
 const tokens = fs.readFileSync(path.join(ROOT, 'apps/web/app/tokens.css'), 'utf8');
 
-test('the shared section nav keeps exactly two destinations, no 결과 분석/보고서 내용 tabs', () => {
+test('the report tab keeps its address and the close flow is contextual', () => {
   assert.match(workspace, /initialId="reports-list"/u);
-  assert.match(workspace, /items=\{\[\s*\{ id: "event-close", label: "행사 마감" \},\s*\{ id: "reports-list", label: "보고서", fragment: detail \? reportFragment\(detail\.id\) : "reports-list" \},\s*\]\}/u, 'the open report stays addressable through the 보고서 tab fragment');
+  assert.match(workspace, /items=\{\[\s*\{ id: "event-close", label: "행사 마감", contextual: true \},\s*\{ id: "reports-list", label: "보고서", fragment: detail \? reportFragment\(detail\.id\) : "reports-list" \},\s*\]\}/u, 'the open report stays addressable through the 보고서 tab fragment');
   assert.doesNotMatch(workspace, /label: "결과 분석"|label: "보고서 내용"/u, '결과 분석·보고서 내용 no longer gate visibility behind a click');
 });
 
 test('saved reports are picked through an ink-underline tab switcher, not a row list', () => {
   assert.match(workspace, /className=\{styles\.switchbar\} role="tablist" aria-label="보고서 선택"/u);
   assert.match(workspace, /role="tab" aria-selected=\{detail\?\.id === report\.id\}/u, 'the open report is the selected tab');
-  assert.match(workspace, /className=\{styles\.reportTab\} onClick=\{\(\) => openReport\(report\.id\)\}/u);
+  assert.match(workspace, /className=\{styles\.reportTab\} disabled=\{Boolean\(creatingReport \|\| draftDirty \|\| busy \|\| pendingReport\)\} onClick=\{\(\) => openReport\(report\.id\)\}/u);
   assert.match(workspace, /\{report\.status === "PUBLISHED" \? "공유 완료" : "초안"\}/u, 'each tab carries the same published/draft state as a short label');
   assert.match(css, /^\.switchbar \{/mu);
   assert.match(css, /^\.reportTab \{/mu);
@@ -53,7 +53,7 @@ test('saved reports are picked through an ink-underline tab switcher, not a row 
 test('the desk centers the selected report as a bordered document card', () => {
   assert.match(workspace, /className=\{styles\.pageDesk\}/u);
   assert.match(workspace, /<article ref=\{articleRef\} id="report-detail"/u);
-  assert.match(workspace, /className=\{styles\.cardBand\} style=\{\{ background: detail\.color \}\}/u, 'the band carries the report\'s own theme color');
+  assert.match(workspace, /className=\{styles\.cardBand\} style=\{\{ background: preview!\.color \}\}/u, 'the band carries the report\'s own theme color');
   assert.match(workspace, /className=\{styles\.cardPad\}/u);
   assert.match(css, /^\.pageDesk \{/mu);
   assert.match(css, /^\.cardBand \{/mu);
@@ -123,12 +123,16 @@ test('실행 keeps the A4/16:9 toggle, exports as PPTX/JSON/인쇄, and the clos
   assert.match(workspace, /aria-pressed=\{printLayout === "a4"\}/u);
   assert.match(workspace, /aria-pressed=\{printLayout === "wide"\}/u);
   assert.match(workspace, /className=\{styles\.exportGroup\}/u);
-  assert.match(workspace, /PPTX로 내보내기/u);
+  assert.match(workspace, /PPTX 다운로드/u);
   assert.match(workspace, /원본 파일 저장 \(JSON\)/u, 'JSON export keeps its full existing label');
-  assert.match(workspace, /인쇄하기/u);
+  assert.match(workspace, /PDF 출력/u);
   assert.match(workspace, /className=\{styles\.closeBack\}/u);
   assert.match(workspace, /data-close-report-next/u);
   assert.match(workspace, /data-report-close-return/u);
+  // Reopened 2026-12-06 (owner: W76 최종 안정화): the published-report focus stays armed until the next step is
+  // actually visible, so keyboard focus is never dropped silently behind the mobile settings switch.
+  assert.match(workspace, /if \(next && next\.getBoundingClientRect\(\)\.width > 0\) \{/u);
+  assert.match(workspace, /\}, \[state, detail, mobileReportView\]\);/u);
   // No new server command: PPTX stays a client-only function, like xlsx.
   assert.doesNotMatch(workspace, /report\.pptx|report\.export|report\.print/u);
   for (const command of ['report.create', 'report.update', 'report.publish', 'report.successor']) {
@@ -183,4 +187,22 @@ test('no raw hex or rgb() in the stylesheet outside the one validated series-col
   const withoutSeriesVars = css.replace(/--series-(blue|orange|aqua):?[^;]*;?/g, '');
   assert.doesNotMatch(withoutSeriesVars, /#[0-9a-fA-F]{3,8}\b/u);
   assert.doesNotMatch(css, /rgb\(/u);
+});
+
+ test('W69 edits use the existing form and preview without exporting unsaved content', () => {
+  assert.match(workspace, /const preview = detail && inlineEdit && draftPreview\?\.id === detail\.id/);
+  assert.match(workspace, /creatingReport \|\| \(inlineEdit && editReport\?\.id === detail\?\.id\) \? editor : null/);
+  assert.match(workspace, /if \(draftDirty \|\| !source \|\| printCleanupRef\.current\) return/);
+  assert.match(workspace, /detail && !draftDirty && !publishIntent && !successorId/);
+  assert.match(workspace, /runCommand\("report.update", \{ \.\.\.payload, id: editReport\.id, expectedVersion: editReport\.version \}/);
+  assert.match(workspace, /useConsoleDraftGuard\(!pristine/);
+  assert.match(workspace, /state\.reports\.length > 0 \? \(\s*<details className=\{styles\.reportHistory\}/);
+});
+
+test('W70 first report is an unsaved workspace; creation remains explicit', () => {
+  assert.match(workspace, /const creatingReport = createOpen && editReport === null/);
+  assert.match(workspace, /<CurrentReportPreview state=\{state\} draft=\{currentDraft\}/);
+  assert.match(workspace, /runCommand\("report.create", payload/);
+  assert.match(workspace, /expectedAttendance: reviewedAttendance/);
+  assert.doesNotMatch(workspace, /<ConsoleDialog/);
 });

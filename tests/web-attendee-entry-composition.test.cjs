@@ -102,13 +102,14 @@ test('the way back is quiet; the next step is the one primary and the recheck is
   assert.match(ticket, /<EventBanner theme=\{theme\} title=\{state\.eventName\} kicker=\{<h1>내 티켓<\/h1>\} compact \/>/u, 'the short strip keeps the whole QR above the bar');
 });
 
-test('the application is a numbered sheet: banner, facts, sections, a sticky submit', () => {
+test('the application is a numbered sheet: compact heading, facts, sections, a sticky submit', () => {
   // Reopened 2026-11-19: step titles are visible and numbered; the outcome
   // heading is still read, not shown.
   assert.match(register, /<h2 className="sr-only">신청하면 어떻게 되나요<\/h2>/u, 'the outcome heading is read, not shown');
   assert.match(register, /<h2 className=\{styles\.stepTitle\}>참가자 정보<\/h2>/u);
   assert.match(registerCss, /\.stepTitle::before[\s\S]*?content:\s*counter\(step\)/u, 'each section title carries its step number');
-  assert.match(registerPage, /<EventBanner theme=\{theme\} title=\{data\.name\} titleAs="h1"/u);
+  assert.match(registerPage, /<header className=\{styles\.compactHeading\}><p>\{data.name\}<\/p><h1>참가 신청<\/h1>/u);
+  assert.doesNotMatch(registerPage, /<EventBanner|style=\{attendeeGroundStyle/u);
   assert.match(registerPage, /<EventFacts slug=\{slug\} context=\{data\.eventContext\} \/>/u);
   // Reopened 2026-11-20: a1 (white ground) or a2 (the event's color) from AttendeeSurface; a step bar and a BottomAction submit.
   assert.match(registerCss, /\.page:global\(\.registration-page\)\s*\{[^}]*background:\s*var\(--ev-ground, var\(--home-background-color\)/su);
@@ -132,9 +133,9 @@ test('closed intake has one way forward: find my ticket becomes the primary', ()
   // closed note where recovery is unavailable), so there is still one way forward.
   // Reopened 2026-11-24: the closed state first says WHY (its own line from signup-availability), then offers the way
   // back to a ticket only where one can exist; no recovery is offered where text messages cannot reconnect it.
-  assert.match(eventPage, /\{acceptingSignup \? \(\s*<GuideCard\s+slot=\{!simple\}\s+href=\{`\$\{guideHref\}\/register`\}/u);
+  assert.match(eventPage, /\{acceptingSignup \? \(\s*<GuideCard\s+href=\{`\$\{guideHref\}\/register`\}/u);
   assert.match(eventPage, /<AttendeeStateMessage kind="info" title=\{availability\.title\} className=\{styles\.closedCard\}>\{availability\.next\}<\/AttendeeStateMessage>/u);
-  assert.match(eventPage, /\{recoverable \? \(\s*<GuideCard slot=\{!simple\} href=\{`\$\{guideHref\}\/ticket\/recover`\}/u);
+  assert.match(eventPage, /\{recoverable \? \(\s*<GuideCard href=\{`\$\{guideHref\}\/ticket\/recover`\}/u);
   assert.match(eventPage, /const recoverable = mayHaveTicket\(availability\.kind\) && !recoveryBlocked;/u);
   assert.match(eventCss, /\.closedCard\s*\{[^}]*margin:/su);
   assert.match(eventCss, /\.closedStack\s*\{[^}]*display:\s*grid/su);

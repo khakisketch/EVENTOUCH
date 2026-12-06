@@ -31,7 +31,7 @@ test('each archive prerequisite links to its own fix', () => {
 test('the open report survives a checklist round-trip in the hash', () => {
   const workspace = read(REPORTS);
   assert.match(workspace, /#report-\(\[\^#\]\+\)/u, 'detail id has a hash grammar');
-  assert.match(workspace, /setDetailId\(decodeURIComponent\(match\[1\]\)\)/u, 'a copied URL restores the open report');
+  assert.match(workspace, /const id = decodeURIComponent\(match\[1\]\);[\s\S]*?setDetailId\(id\)/u, 'a copied URL restores the open report');
   assert.match(workspace, /window\.history\.replaceState/u, 'hash sync never pushes history entries');
   assert.doesNotMatch(workspace, /행사 설정 · 진행 단계에서 확인·전환/u, 'the context-losing single link is gone; each item owns its link');
 });

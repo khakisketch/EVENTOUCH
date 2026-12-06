@@ -150,5 +150,6 @@ test('web-console-shell-groups-content-before-field-programs-and-settings', () =
   // Reopened 2026-11-26: 출입 관리 moved to the 당일 group.
   // Reopened 2026-12-01: 행사 안내 leads 행사 준비 and has its own rail item; 행사 설정 is pinned below the groups.
   // Reopened 2026-12-01 (메뉴 8개): 행사 페이지 (content, with the design screen under it) leads the preparation items.
-  assert.match(navigation, /"overview", "participants", "messages", "content", "programs", "operations", "reports",/);
+  // Reopened 2026-12-06 (owner: W66 행사 운영 연동): programs is under operations; the rail is content then operations.
+  assert.match(navigation, /"overview", "participants", "messages", "content", "operations", "reports",/);
 });

@@ -36,7 +36,7 @@ test("the report analysis names the approval backlog and the create dialog warns
   const reports = read("console/events/[id]/reports/ReportsWorkspace.tsx");
   // Reopened 2026-11-20: the analysis counts are the shared StatCard.
   assert.match(reports, /<StatCard tone="wait" label="승인 대기" value=\{state\.metrics\.pending\} unit="명" \/>/u);
-  assert.match(reports, /승인 대기 \{pendingApproval\}명이 남아 있습니다/u);
+  assert.match(reports, /승인 대기 \{pendingApproval\}명 · 현재 집계로 저장하며 이후 승인은 반영되지 않습니다/u);
   assert.match(reports, /participants\?status=PENDING/u);
 });
 
@@ -53,14 +53,16 @@ test("draw and stage actions name their own prerequisites", () => {
 
 test("message templates use delivery families and leave photo type to composition", () => {
   const messages = readMessageWorkspaceSource();
-  const templateChannel = messages.slice(messages.indexOf('id="template-channel"'));
-  assert.match(templateChannel, /options=\{TEMPLATE_CHANNEL_CHOICES\}/u);
+  // Reopened 2026-12-06 (owner: W14 별도 작성 페이지): the channel picker lives in the template drawer.
+  const drawer = read("console/events/[id]/messages/templates/TemplateEditorDrawer.tsx");
+  assert.match(drawer, /id="template-channel"/u);
+  assert.match(drawer, /options=\{TEMPLATE_CHANNEL_CHOICES\}/u);
   for (const channel of ['SMS', 'ALIMTALK']) assert.match(messages, new RegExp(`value: "${channel}"`));
   assert.match(messages, /TEMPLATE_CHANNEL_CHOICES = MESSAGE_CHANNEL_CHOICES\.map/u);
   assert.match(messages, /사진은 발송할 때 첨부합니다\. 내용과 사진에 따라 문자 유형이 자동 결정됩니다/u);
-  // A failed send has no retry path on the server, so the row must say what
-  // to do instead of leaving the operator without a next step.
-  assert.match(messages, /발송이 실패했습니다\. 행의 내용·대상 불러오기로 새 발송을 준비하세요/u);
+  // W16: a failed send retries, executes or cancels in its drawer, and the row offers content/target reload plus rewrite.
+  assert.match(messages, /내용·대상 불러오기/u);
+  assert.match(messages, /이 내용으로 새로 작성/u);
 });
 
 test("the stage-board output says when a selection is not applied yet", () => {

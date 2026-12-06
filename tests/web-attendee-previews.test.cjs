@@ -16,9 +16,10 @@ const read = (file) => fs.readFileSync(path.join(WEB, file), 'utf8');
 test('console phone previews wear the attendee look and keep no private ink algorithm', () => {
   const content = read('app/console/events/[id]/content/ContentPhonePreview.tsx');
   assert.doesNotMatch(content, /function readableInk|function luminance/u, 'the ink comes from lib/attendee-home');
-  assert.match(content, /import \{ readableInk[^}]*\} from "\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/lib\/attendee-home"/u);
-  assert.match(content, /<AttendeeSurface\b/u);
-  assert.match(content, /attendeeLook\(design\.homeStyle, design\.accent\)/u);
+  assert.match(content, /<AttendeeSurface color=\{design\.accent\}/u);
+  assert.match(content, /screen === "home" \? design\.homeStyle\.backgroundColor : "#FFFFFF"/u);
+  assert.match(content, /screen === "home" \? homeSurfaceStyle\(design\.homeStyle\) : \{\}/u);
+  assert.doesNotMatch(content, /attendeeLook\(|<HomeHero\b/u);
   assert.match(content, /<GuideSection\b/u);
   assert.match(content, /<GuideNoticeList\b/u);
   assert.match(content, /<GuideVenueCard\b/u);
@@ -29,7 +30,9 @@ test('console phone previews wear the attendee look and keep no private ink algo
   for (const part of ['GuideSection', 'GuideNoticeList', 'GuideVenueCard']) assert.match(guide, new RegExp(`<${part}\\b`, 'u'), `the public guide draws its sections with ${part}`);
   const fields = read('app/console/events/[id]/settings/fields/FieldsPhonePreview.tsx');
   assert.match(fields, /<AttendeeSurface\b/u);
-  assert.match(fields, /attendeeLook\(theme\.homeStyle, theme\.accent\)/u);
+  assert.match(fields, /<AttendeeSurface color=\{theme\.accent \?\? undefined\}/u);
+  assert.match(fields, /const chrome = "#FFFFFF"/u);
+  assert.doesNotMatch(fields, /attendeeLook\(|<EventBanner\b/u);
   const theme = read('app/console/events/[id]/page/ThemeWorkspace.tsx');
   assert.equal((theme.match(/accent=\{showingPublished \? state\.publishedPageFields\.accent : state\.pageFields\.accent\}/gu) ?? []).length, 2, 'both studio phones pass the 강조색');
   assert.ok(fs.existsSync(path.join(WEB, 'lib/attendee-look.ts')), 'attendeeLook lives in lib');

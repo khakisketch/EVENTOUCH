@@ -70,13 +70,15 @@ test('message badge opens the attention campaign history with a clear path back 
   assert.match(messages, /useSearchParams/);
   assert.match(messages, /const ATTENTION_STATUSES = \["FAILED", "PARTIAL", "NEEDS_CONNECTION"\]/);
   assert.match(messages, /setAttentionOnly\(attentionParam === "1"\)/);
-  assert.match(messages, /const attentionCampaigns = state\.campaigns\.filter/);
-  // V3.3: 「예약 발송」 is the SCHEDULED view of the same records; 발송 내역 keeps 전체 · 확인 필요.
-  assert.match(messages, /historyScope = historyView === "scheduled"\s*\? state\.campaigns\.filter\(\(campaign\) => campaign\.status === "SCHEDULED"\)\s*: attentionOnly \? attentionCampaigns : state\.campaigns/);
-  assert.match(messages, /visibleCampaigns = historyScope\.filter/);
+  // Reopened 2026-12-06 (owner: W17 작업 탭 정리): 발송 관리는 상태 버킷(발송 예정·완료·실패취소) + 확인 필요 겹침 플래그의 단일 목록이다.
+  assert.match(messages, /const listFilter: ListFilter = \{ bucket: historyBucket, attentionOnly, channel: historyChannel, query: historyQuery \}/u);
+  assert.match(messages, /visibleCampaigns = sortListCampaigns\(\s*applyListFilter\(state\.campaigns, listFilter,/u);
   assert.match(messages, /history-heading[\s\S]*scrollIntoView/);
   assert.match(messages, /발송 확인이 필요한 발송만 보고 있습니다/);
-  assert.match(messages, /전체 발송 내역 보기/);
+  assert.match(messages, /전체 발송 보기/);
+  // The attention toggle carries no custom accessible name: it reads from the visible label plus badge
+  // (axe label-content-name-mismatch); the filter group names the purpose.
+  assert.doesNotMatch(messages, /toggle=\{[^}]*ariaLabel/u);
 });
 
 test('settings owns forward-only stage confirmation and reuses the command id after an uncertain response', () => {

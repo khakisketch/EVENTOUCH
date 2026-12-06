@@ -53,14 +53,14 @@ test('M2: manual reservations say 직접 실행 필요 in the schedule zone, the
   assert.match(WORKSPACE, /에 자동으로 나갑니다/u);
   assert.match(WORKSPACE, /scheduleModeDefault\(state\.messageSchedule, state\.integrations\.connected\)/u, 'automatic only where this server can run it');
   assert.match(WORKSPACE, /예약됨 · 직접 실행 필요\\n/u, 'the review confirm leads with it');
-  assert.match(WORKSPACE, /<StatusPill tone="neutral">예약됨 · 직접 실행 필요<\/StatusPill>/u);
+  assert.match(WORKSPACE, /campaign\.status === "SCHEDULED" && !campaign\.simulate && campaign\.scheduleMode !== "AUTO" && !overdue \? <p className=\{styles\.campaignHint\}>예약됨 · 직접 실행 필요\.<\/p>/u, 'the history names it on the scheduled record');
   assert.match(WORKSPACE, /id="message-overdue-alert"/u);
   assert.match(WORKSPACE, /scheduleMode: "MANUAL",\n/u, 'the default stays MANUAL');
 });
 
 test('M3: a scheduled record shows its body and the reservation time on the recipient line', () => {
-  assert.match(WORKSPACE, /campaign\.status === "SCHEDULED" && campaign\.body \? <div className=\{styles\.scheduledBody\}>/u);
-  assert.match(WORKSPACE, /예약 \{formatDate\(campaign\.scheduled\)\}/u);
+  assert.match(WORKSPACE, /campaign\.status === "SCHEDULED" && campaign\.body \? <p className=\{styles\.finalBody\}>/u);
+  assert.match(WORKSPACE, /<time dateTime=\{campaign\.scheduled\}>예약 \{formatDate\(campaign\.scheduled\)\}<\/time>/u);
 });
 
 test('M4: 알림톡 without an approved template explains it and keeps the SMS body out of the preview', () => {
@@ -101,13 +101,13 @@ test('M7/M8: one visible connection row, tab change clears the notice, plain con
   // Reopened 2026-11-25 (owner: 접고 펴기 불편): the connection state is one visible row, no disclosure.
   assert.match(WORKSPACE, /<ConsoleNotice\s+className=\{styles\.connectionBar\}/u);
   assert.doesNotMatch(WORKSPACE, /<summary data-disclosure-indicator="">자세히<\/summary>/u);
-  // V3.3: the work tabs sit in the header; choosing one clears the notice and leaves the composer (the draft stays).
-  assert.match(WORKSPACE, /onNavigate=\{\(\) => \{ setCampaignFeedback\(null\); if \(!inFlightRef\.current && !uploadingImage && !uncertainMmsUpload\) setComposerOpen\(false\); \}\}/u);
+  // W14: the work tabs sit in the header; choosing one clears the notice (composing is a separate page now).
+  assert.match(WORKSPACE, /onNavigate=\{\(\) => \{ setCampaignFeedback\(null\); \}\}/u);
   for (const label of ['예약 등록한다', '예약을 취소한다', '실행한다', '재시도한다', '발송 요청한다', '모의 발송을 기록한다']) {
     assert.ok(!WORKSPACE.includes(`"${label}"`), `${label} is gone`);
   }
   assert.match(WORKSPACE, /"예약 취소하기"/u);
-  assert.match(WORKSPACE, /cancelLabel=\{historyPending\.kind === "cancel" \? "유지" : undefined\}/u);
+  assert.match(WORKSPACE, /cancelLabel: kind === "cancel" \? "유지" : undefined/u);
   assert.match(WORKSPACE, /받는 사람 \$\{args\.count\}명 · /u);
 });
 
@@ -117,11 +117,11 @@ test('M9/M10/M11/M12: wording, template dirty check, variable chips, calmer hist
   assert.doesNotMatch(WORKSPACE, /원문 \$\{bodyMeasure\.bytes/u);
   assert.match(WORKSPACE, /id="campaign-submit-reason"/u);
   assert.match(WORKSPACE, /templateDraft\.name !== EMPTY_TEMPLATE\.name \|\| templateDraft\.body !== EMPTY_TEMPLATE\.body/u);
-  assert.match(WORKSPACE, /insertTemplateVariable\(name\)/u);
-  assert.match(WORKSPACE, /공급사 승인 ID \(Solapi\)/u);
+  assert.match(WORKSPACE, /function insertTemplateVariable\(name: string\)/u);
+  assert.match(read('apps/web/app/console/events/[id]/messages/templates/TemplateEditorDrawer.tsx'), /공급사 승인 ID \(Solapi\)/u);
   const css = read('apps/web/app/console/events/[id]/messages/MessagingWorkspace.module.css');
   assert.match(css, /\.campaignActions \[data-product-variant="destructive"\] \{ margin-inline: var\(--s3\); \}/u);
-  assert.match(css, /\.historyDetails > summary \{[^}]*color: var\(--ink\)/u);
+  assert.match(css, /\.deliveries summary \{[^}]*color: var\(--ink\)/u);
   assert.match(WORKSPACE, /function formatHumanInstant\(at: Date\)/u);
   assert.doesNotMatch(WORKSPACE, /dateStyle: "medium"/u);
 });

@@ -67,7 +67,7 @@ test('navigation registry covers every menu page as metadata only', () => {
     events: '행사', clients: '고객사', team: '팀·권한', overview: '개요',
     participants: '참가자', participantRegistration: '참가 접수', participantImport: '명단 가져오기', messages: '메시지',
     messageCompose: '메시지',
-    operations: '현장 관리', live: '현장 모드', programs: '참여 프로그램', draws: '추첨·투표',
+    operations: '행사 운영', live: '현장 모드', programs: '참여 프로그램', draws: '추첨·투표',
     photos: '현장 사진', content: '행사 페이지', attendeePage: '행사 페이지', form: '신청 양식',
     rewards: '경품 지급', settings: '행사 설정', reports: '결과 보고서', analysis: '기간 분석',
   };
@@ -87,18 +87,18 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   // 행사 설정 is the last row of that list. The flat page list is the rail list.
   assert.match(nav, /export const EVENT_PAGE_IDS: readonly ConsolePageId\[\] = EVENT_RAIL_PAGE_IDS;/u, 'the rail list owns the order');
   assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned page any more');
+  // Reopened 2026-12-06 (owner: W66 행사 운영 연동): 참여 프로그램 is a screen under 행사 운영.
   assert.deepEqual(
     quotedList(nav.match(/EVENT_RAIL_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u)[1]),
-    ['overview', 'participants', 'messages', 'content', 'programs', 'operations', 'reports', 'settings'],
-    'seven work items plus 행사 설정 as the last row make the eight menu items',
+    ['overview', 'participants', 'messages', 'content', 'operations', 'reports', 'settings'],
+    'six work items plus 행사 설정 as the last row make the seven menu items',
   );
   assert.doesNotMatch(nav, /EVENT_HUBS|ConsoleHub|consoleHubForPage/u, 'the group labels are gone');
   // Screens under a rail item have no item of their own; 현장 모드 keeps its route but is on no menu.
   assert.deepEqual(
     quotedList(nav.match(/RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u)[1]).sort(),
-    ['analysis', 'attendeePage', 'draws', 'form', 'live', 'messageCompose', 'participantImport', 'participantRegistration', 'photos', 'rewards'],
+    ['analysis', 'attendeePage', 'draws', 'form', 'live', 'messageCompose', 'participantImport', 'participantRegistration', 'photos', 'programs', 'rewards'],
   );
-  assert.doesNotMatch(nav, /pageId === "draws"/u);
 
   const mainIds = nav.match(/export const MAIN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u);
   assert.ok(mainIds, 'MAIN_PAGE_IDS is exported');
@@ -238,9 +238,9 @@ test('feedback and section surfaces reuse tokens with stable semantics', () => {
   assert.match(header, /eventName\?: string;/u);
   assert.doesNotMatch(header, /context\?: ReactNode|styles\.pageContext/u, 'no breadcrumb row above the title');
   // Reopened 2026-12-02 (V3.3 V1·V5): every screen draws its title (h1), one muted description line, the actions and the
-  // underline tabs (현장 관리 too, without a description line); entered screens keep one hairline.
+  // underline tabs (행사 운영 too, without a description line); entered screens keep one hairline.
   assert.match(header, /description\?: ReactNode;/u);
-  assert.doesNotMatch(header, /workFirst|data-work-first|railNamed|data-rail-named/u, 'no screen hides its title: the 현장 관리 bundle draws the ordinary header (V8)');
+  assert.doesNotMatch(header, /workFirst|data-work-first|railNamed|data-rail-named/u, 'no screen hides its title: the 행사 운영 bundle draws the ordinary header (V8)');
   assert.doesNotMatch(css, /data-rail-named/u);
   assert.doesNotMatch(css, /data-work-first|clip-path: inset\(50%\)/u, 'no header hides its h1');
   assert.equal(cssDeclarations(css, '.pageHeader[data-entered]')['border-bottom'], '1px solid var(--line)', 'entered screens keep one hairline under the header');
@@ -259,7 +259,7 @@ test('feedback and section surfaces reuse tokens with stable semantics', () => {
   assert.deepEqual(order, [...order].sort((a, b) => a - b), 'optional back stays first; the phone event name leads, then title, description and tabs');
   const frame = readUi('ConsolePage.tsx');
   // Reopened 2026-12-02 (V3.3): the entered screens keep a back link and a hairline; everything else shows a description
-  // from its menu parent (현장 관리 has none: its registry entry carries no description).
+  // from its menu parent (행사 운영 has none: its registry entry carries no description).
   assert.match(frame, /const ENTERED_PAGE_IDS: readonly ConsolePageId\[\] = \["participantImport", "draws", "live"\];/u);
   assert.doesNotMatch(frame, /WORK_FIRST|workFirst/u);
   assert.match(frame, /const description = entered \|\| title \? undefined : consolePageDescription\(pageId\);/u);
@@ -385,7 +385,7 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   assert.match(readWeb(wsDir + 'participants/import/ImportWizard.tsx'), /label: "참가자"/u);
   const fields = readWeb(wsDir + 'settings/fields/FieldsWorkspace.tsx');
   assert.doesNotMatch(fields, /back=\{\{/u, 'the form tab has no back link');
-  assert.match(fields, /pageId="form" titleSwitch=\{<EventPageSwitch eventId=\{eventId\} current="form" \/>\}/u);
+  assert.match(fields, /pageId="form" sectionLayout="sidebar" sectionNav=\{<EventPageSwitch eventId=\{eventId\} current="form" \/>\}/u);
   for (const file of ['settings/fields/FieldsWorkspace.tsx', 'participants/import/ImportWizard.tsx', 'draws/DrawsWorkspace.tsx']) {
     assert.doesNotMatch(readWeb(wsDir + file), /참가 접수로|참여 프로그램 관리 →/u, `${file} has no header-right back button`);
   }
@@ -415,7 +415,7 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   assert.equal(phoneActions.height, 'var(--control-min-size)');
   assert.equal(cssDeclarations(css, `${tabsHeader} .pageTitleGroup`, '(max-width: 768px)')['flex-wrap'], 'nowrap');
   // W10: which screens keep the buttons under the description is one list in the shared frame (several buttons no menu can take).
-  assert.match(readUi('ConsolePage.tsx'), /ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId\[\] = \["content", "attendeePage", "form", "programs"\]/u);
+  assert.match(readUi('ConsolePage.tsx'), /ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId\[\] = \["content", "attendeePage", "form", "programs", "reports"\]/u);
   // L1 (review): the skeleton's chip room is the same list, not a second copy.
   assert.match(readUi('ConsolePage.tsx'), /export const ACTIONS_BELOW_PAGE_IDS/u);
   assert.match(readUi('ConsoleRouteSkeleton.tsx'), /import ConsolePage, \{ ACTIONS_BELOW_PAGE_IDS \} from "\.\/ConsolePage";[\s\S]*const CHIP_PAGE_IDS: readonly ConsolePageId\[\] = ACTIONS_BELOW_PAGE_IDS;/u);
@@ -436,8 +436,8 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   assert.doesNotMatch(css, /pageChipAfter|pageChipTitle|\.pageSwitch\s*\{[^}]*order:\s*-1/u);
   // The 36px switch segments are for precise pointers only (the rail's rule); touch keeps 44px.
   assert.match(readUi('console-view-switch.module.css'), /@media \(min-width: 769px\) and \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.switch:not\(\[data-roomy="true"\]\) \.segment\s*\{[^}]*min-height: 36px/u);
-  // 현장 관리 (the desk screens) opts out of the slim segment: 44px on every pointer.
-  assert.match(readUi('ConsoleViewSwitch.tsx'), /ariaLabel="현장 관리 화면" roomy/u);
+  // 행사 운영 (the desk screens) opts out of the slim segment: 44px on every pointer.
+  assert.match(readUi('ConsoleViewSwitch.tsx'), /ariaLabel="행사 운영 화면" roomy/u);
   assert.match(readUi('ConsoleViewSwitch.tsx'), /data-roomy=\{roomy \? "true" : undefined\}/u);
 });
 
@@ -484,7 +484,7 @@ test('phones keep the event-name line while the event name loads, so bundle tabs
   assert.match(page, /reserveEventLine=\{page\.scope === "event" && Boolean\(eventId\?\.trim\(\)\)\}/u);
   assert.match(header, /\{eventName \|\| reserveEventLine \? \(/u);
   assert.match(header, /<p className=\{styles\.pageMeta\} aria-hidden=\{eventName \? undefined : "true"\}>\{eventName \|\| "\\u00a0"\}<\/p>/u);
-  // The 현장 관리 receiving screen draws its own header and reserves the same line.
+  // The 행사 운영 receiving screen draws its own header and reserves the same line.
   const entry = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/operations/EntryHome.tsx'), 'utf8');
   assert.match(entry, /eventName=\{snapshot\?\.name \|\| undefined\} reserveEventLine/u);
 });

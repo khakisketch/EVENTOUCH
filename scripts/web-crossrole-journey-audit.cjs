@@ -159,6 +159,9 @@ async function main() {
       check(`${label}: no document overflow`, documentWidth <= viewport.width + 1);
       if (cta) {
         const target = page.locator(cta).first();
+        // Wait for the control itself: the editor streams in and a title-first
+        // paint must not be measured as a missing/shifted primary action.
+        await target.waitFor({ state: 'visible', timeout: 15000 });
         if (scrollFirst) await target.scrollIntoViewIfNeeded().catch(() => {});
         const box = await target.boundingBox().catch(() => null);
         check(`${label}: primary action visible${scrollFirst ? ' (after scroll for long forms)' : ' in the first viewport'}`,
@@ -712,18 +715,17 @@ async function main() {
     await rep.locator('#reports-list').waitFor({ timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, 'op-reports-1280-first.png') });
     await geometry(rep, 'reports 1280', null);
-    await geometry(rep, 'report create action 1280', 'button:has-text("보고서 만들기")');
+    const reportEditor = rep.getByRole('region', { name: '보고서 설정', exact: true });
+    await reportEditor.locator('#report-title').waitFor({ timeout: 15000 });
+    await geometry(rep, 'report create action 1280', 'section[aria-label="보고서 설정"] button[type="submit"]');
     await axePage(rep, 'reports 1280');
-    await rep.getByRole('button', { name: '보고서 만들기', exact: true }).first().click();
-    await rep.locator('#report-title').waitFor({ timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, 'op-report-create-1280.png') });
     await rep.locator('#report-title').fill('신청부터 입장까지 여정 검수');
     await rep.locator('#report-summary').fill('참가 신청 2건이 승인·입장까지 이어졌는지 확인한 보고서입니다.');
-    await rep.getByRole('button', { name: '보고서 만들기', exact: true }).last().click();
+    await reportEditor.getByRole('button', { name: '보고서 만들기', exact: true }).click();
     await rep.getByText(/보고서 초안을 만들었습니다/).first().waitFor({ timeout: 15000 });
-    // Reports are tabs now; the new one opens on creation, so only switch when it is not.
-    if (!await rep.locator('#report-detail').isVisible().catch(() => false)) await rep.getByRole('tab', { name: /신청부터 입장까지 여정 검수/ }).click();
-    await rep.locator('#report-detail').waitFor({ timeout: 15000 });
+    // The new report opens in place after its persisted snapshot is refreshed.
+    await rep.locator('#report-detail').getByRole('heading', { name: '신청부터 입장까지 여정 검수', exact: true }).waitFor({ timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, 'op-report-detail-1280.png'), fullPage: true });
     {
       const top = await rep.evaluate(() => {

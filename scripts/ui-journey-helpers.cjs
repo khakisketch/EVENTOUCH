@@ -193,7 +193,16 @@ async function messageStep(page, step) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 30))));
 }
 // The recipient list is inline in step 1 (no dialog): show step 1 and wait for its filter.
+// W14: the checkbox list folds behind the "명단에서 직접 선택" disclosure; open it first when collapsed.
+// The disclosure streams in after the shell, so wait for it before deciding: a too-early check
+// silently skips the open and the fieldset below stays hidden.
 async function openRecipientList(page) {
+  await page.waitForFunction(() => Boolean(document.querySelector('[data-mode="compose"]')?.getClientRects().length), null, { timeout: 15000 });
+  const disclosure = page.locator('details', { has: page.locator('summary', { hasText: '명단에서 직접 선택' }) }).first();
+  await disclosure.waitFor({ state: 'attached', timeout: 15000 });
+  if (!await disclosure.evaluate((el) => el.open)) {
+    await disclosure.locator(':scope > summary').click();
+  }
   await messageGoStep(page, 1);
   await page.locator('#recipient-status-filter').waitFor({ state: 'visible' });
 }

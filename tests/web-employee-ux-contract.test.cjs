@@ -24,11 +24,12 @@ test('report-sharing-record-does-not-imply-customer-delivery-and-errors-stay-in-
   assert.doesNotMatch(source, />\s*고객사 공유\s*</);
   assert.match(source, /failure=\{failure\}/);
   assert.match(source, /id="report-dialog-error" role="alert"/);
-  // The dialog mounts the shared shell with caller-owned focus and
-  // dismissal gates; Tab trapping and focus return live centrally.
-  assert.match(source, /<ConsoleDialog/);
-  assert.match(source, /initialFocusRef=\{titleRef\}/);
-  assert.match(source, /canClose=\{confirmDialogClose\}/);
+  // Reopened 2026-12-06 (owner: W69 보고서 작업 공간): the editor is docked inline, so focus ownership and
+  // dismissal gates live on the editor itself; Tab trapping and focus return stay out of the report screen.
+  assert.doesNotMatch(source, /<ConsoleDialog/);
+  assert.match(source, /ref=\{saveRef\}/);
+  assert.match(source, /saveRef\.current\?\.focus\(\)/);
+  assert.match(source, /confirmDialogClose\(\)/);
   const dialog = read('console/console-ui/ConsoleDialog.tsx');
   assert.match(dialog, /event\.key !== "Tab"/);
   assert.match(dialog, /previouslyFocused/);

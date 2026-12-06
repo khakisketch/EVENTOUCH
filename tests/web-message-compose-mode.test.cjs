@@ -35,7 +35,8 @@ test('compose owns its standalone header: messageCompose, back, description, no 
   assert.match(SOURCE, /description: "발송 대상과 내용을 확인한 후 메시지를 보냅니다\."/u);
   assert.match(SOURCE, /titleSwitch: state\.canManage \? workTabs : undefined/u, 'list keeps the work tabs');
   assert.match(SOURCE, /headerActions=\{mode === "compose" \? undefined/u, 'no composer button on compose');
-  assert.match(SOURCE, /closeSnapshot=\{mode === "compose" \? undefined/u, 'no archive controls on compose');
+  assert.match(SOURCE, /closeSnapshot=\{state\.closeSnapshot\}/u, 'compose keeps the close hub wiring during a handoff (the hub itself stays hidden without ?closeReturn=)');
+  assert.doesNotMatch(SOURCE, /closeSnapshot=\{mode === "compose" \? undefined/u, 'compose no longer drops the close snapshot');
 });
 
 test('compose locks the whole form while sending, keeps the footer landings', () => {

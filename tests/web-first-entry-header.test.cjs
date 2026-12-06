@@ -39,9 +39,13 @@ test('the shell skeleton is the route skeleton, built from the real page header'
 test('the tab row of a loading address is inert and cannot be pressed before the account is known', () => {
   const sw = read('console-ui/ConsoleViewSwitch.tsx');
   assert.match(sw, /inert=\{inert\} aria-hidden=\{inert \? "true" : undefined\}/u, 'bundle switches take the inert flag');
-  for (const name of ['ParticipantsViewSwitch', 'EventPageSwitch', 'ReportViewSwitch', 'OnsiteViewSwitch']) {
+  for (const name of ['ParticipantsViewSwitch', 'ReportViewSwitch', 'OnsiteViewSwitch']) {
     assert.match(sw, new RegExp(`<${name} eventId=\\{eventId\\} current=\\{pageId\\} inert />`, 'u'), `${name} is drawn inert for its address`);
   }
+  // Reopened 2026-12-06 (owner: W73 공통 편집 목록): 행사 페이지 uses the body index instead of the title switch,
+  // so the skeleton draws the inert index directly in the sidebar slot.
+  const skeleton = read('console-ui/ConsoleRouteSkeleton.tsx');
+  assert.match(skeleton, /sectionNav=\{id && \(pageId === "content" \|\| pageId === "attendeePage" \|\| pageId === "form"\) \? <EventPageSwitch eventId=\{id\} current=\{pageId\} inert \/> : undefined\}/u);
   assert.match(sw, /<nav className=\{styles\.switch\} aria-label=\{work\.ariaLabel\} data-console-view-switch="" inert aria-hidden="true">/u);
   assert.match(sw, /tabIndex=\{inert \? -1 : undefined\}/u, 'where inert is not supported the links still stay out of the tab order');
 });
@@ -83,7 +87,7 @@ test('the work tabs drawn ahead of their workspace come from the same constants 
 
 test('screens that keep a chip or a spacing class in their ready header keep it while loading too', () => {
   const programs = read('events/[id]/programs/ProgramsWorkspace.tsx');
-  assert.equal(programs.match(/<ConsolePage pageId="programs" eventId=\{eventId\} titleSwitch=\{workTabs\} titleAddon=\{<AttendeeScreenStatus \/>\}>/gu)?.length, 2, 'loading and failed');
+  assert.equal(programs.match(/<ConsolePage pageId="programs" eventId=\{eventId\} titleSwitch=\{<OnsiteViewSwitch eventId=\{eventId\} current="programs" \/>\} titleAddon=\{<AttendeeScreenStatus \/>\}>/gu)?.length, 2, 'loading and failed');
   const roster = read('events/[id]/participants/ParticipantList.tsx');
   assert.equal(roster.match(/eventId=\{eventId\} className=\{styles\.workbenchPage\}>/gu)?.length, 2, 'loading and failed');
   const css = read('console-ui/console-ui.module.css');

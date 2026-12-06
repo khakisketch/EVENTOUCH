@@ -32,8 +32,9 @@ test('탭과 같은 이름의 소제목은 화면에서 빠지고 영역 이름�
   const source = readMessageWorkspaceSource();
   const css = read('MessagingWorkspace.module.css');
   const auto = read('AutoNotifyPanel.tsx');
-  // 2026-12-02 (V3.3): 발송 내역 and 예약 발송 are two panels over one list; the tab names them, the heading only names the region.
-  assert.match(source, /headingId=\{view === "history" \? "history-heading" : "scheduled-heading"\}\s*title=\{view === "history" \? "발송 내역" : "예약 발송"\}\s*className=\{`\$\{styles\.historySection\} \$\{styles\.bareHead\}`\}/u);
+  // Reopened 2026-12-06 (owner: W17 작업 탭 정리): 발송 관리는 하나의 목록(상태 필터 발송 예정·완료·실패취소)이다; the heading only names the region.
+  assert.match(source, /headingId="history-heading"\s*title="발송 관리"\s*className=\{`\$\{styles\.historySection\} \$\{styles\.bareHead\}`\}/u);
+  assert.doesNotMatch(source, /headingId="scheduled-heading"/u, 'the 예약 발송 tab is gone (a stale hash still lands on the list)');
   assert.match(source, /headingId="templates-heading"\s*title="템플릿"\s*className=\{`\$\{styles\.templateSection\} \$\{styles\.bareHead\}`\}/u);
   assert.match(auto, /className=\{styles\.titleHidden\}/u);
   assert.match(css, /\.bareHead \[data-console-section-head\] \{[^}]*clip-path: inset\(50%\)/u);

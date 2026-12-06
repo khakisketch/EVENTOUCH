@@ -59,7 +59,7 @@ test('every visible rail page has an icon and the collapsed rail renders the sam
   assert.equal(hubs[hubs.length - 1], 'settings');
   assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned row any more');
   const visible = hubs.filter((id) => !hidden.includes(id));
-  assert.equal(visible.length, 8, 'seven work items and 행사 설정 make the eight menu items');
+  assert.equal(visible.length, 7, 'six work items and 행사 설정 make the seven menu items');
   for (const id of visible) assert.match(icons, new RegExp(`\\b${id}:`, 'u'), `rail page ${id} needs an icon`);
   assert.match(shell, /\{RailIcon \? <RailIcon \/> : null\}<span className="console-nav-label">\{railLabel\(pageId\)\}<\/span>\{renderPageBadges\(pageId\)\}/u, 'icon, name and badge live in the one existing link');
   assert.equal((shell.match(/desktop-side-nav/gu) ?? []).length, 1, 'no second desktop link set for the collapsed rail');

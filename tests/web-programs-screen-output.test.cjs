@@ -136,7 +136,7 @@ test("the programs screen sends display.set only through its own postCommand, be
   assert.match(workspace, /if \(!target \|\| !state\.canDisplay \|\| !state\.screen\.screenOn\) return null;/u, "no button for a read-only account or a screen that is off");
   assert.match(workspace, /disabled: writeLocked \|\| busy !== null/u);
   // Taking a row off is the picker's idle output.
-  assert.match(workspace, /const payload = target \? target\.payload : SCREEN_IDLE_PAYLOAD;/u);
+  assert.match(workspace, /const payload = options\.hidden !== undefined \? \{ hidden: options\.hidden \} : target \? target\.payload : SCREEN_IDLE_PAYLOAD;/u);
   // 현장 모드 and the programs rows share one payload builder.
   const live = read("live", "LiveWorkspace.tsx");
   assert.match(live, /import \{[^}]*\bdisplayPayload\b[^}]*\} from "\.\/live-schedule"/u);
@@ -150,9 +150,9 @@ test("rows carry a quiet 띄우기 / 내리기, the head line names what is on a
   const row = read("programs", "DrawEventRow.tsx");
   const css = read("programs", "programs.module.css");
   // Ghost, never another white bordered button and never a second orange: 프로그램 만들기 stays the one primary.
-  assert.match(controls, /variant="ghost"[\s\S]{0,200}rowActionQuiet/u);
+  assert.match(controls, /variant=\{primary \? "primary" : "ghost"\}[\s\S]{0,200}rowActionQuiet/u);
   assert.doesNotMatch(controls, /variant="(primary|secondary)"/u);
-  assert.match(controls, /action\.onAir \? "화면에서 내리기" : "대형 화면에 띄우기"/u);
+  assert.match(controls, /action\.onAir \? "화면에서 내리기" : action\.replacing \? "이 화면으로 교체" : "대형 화면에 띄우기"/u);
   assert.match(controls, /aria-label=\{`\$\{action\.busy \? "처리 중" : label\}: \$\{action\.title\}`\}/u, "each repeated button names its row, and says so while it works");
   assert.match(workspace, /screenAction=\{moduleScreenAction\(module\)\}/u);
   assert.match(workspace, /event\.kind === "stage" \? screenActionFor\(stageScreenTarget\(/u, "only stage draws have a result to put on the screen");
@@ -162,7 +162,7 @@ test("rows carry a quiet 띄우기 / 내리기, the head line names what is on a
   assert.match(controls, /href=\{`\/screen\/\$\{encodeURIComponent\(screen\.slug\)\}`\} target=\{`eventouch-screen-\$\{encodeURIComponent\(screen\.slug\)\}`\}/u);
   assert.match(controls, /대형 화면 열기/u);
   assert.match(controls, /대형 화면 기능이 꺼져 있어[\s\S]{0,120}행사 설정에서 켜기/u);
-  assert.match(workspace, /<ScreenLine screen=\{state\.screen\} canDisplay=\{state\.canDisplay\}/u);
+  assert.match(workspace, /aria-label="지금 대형 화면"/u);
   assert.match(css, /\.rowActions\s*\{[^}]*position:\s*absolute/su);
   assert.match(css, /@media \(min-width: 1360px\)\s*\{\s*\.moduleCard\[data-screen-action\] \.moduleSummary \{ padding-right: 300px; \}/u, "a wide row leaves room for the cluster");
   assert.match(css, /@media \(min-width: 769px\) and \(max-width: 1359px\)\s*\{[^@]*\.rowActions \{ position: static;/u, "a laptop row drops the cluster under the name instead of squeezing it");
@@ -194,12 +194,12 @@ test("a screen change reads the screen again first and sends nothing when it mov
   const fn = workspace.slice(workspace.indexOf("async function changeScreen("), workspace.indexOf("function requestDraw("));
   assert.match(fn, /if \(busy !== null \|\| sendingRef\.current\) return;/u, "no second change while one is running");
   const reread = fn.indexOf("await load(true)");
-  const send = fn.indexOf("await sendScreen(payload)");
+  const send = fn.indexOf("await sendScreen({ ...payload, expectedDisplay: reviewedDisplaySnapshot(seen) })");
   assert.ok(reread > 0 && send > reread, "the fresh read comes before the send");
-  assert.match(fn, /options\.takeDown \? targetOnAir\(fresh, options\.takeDown\) : sameScreenOutput\(seen, fresh\)/u, "a row is taken off only while it is still on; a put-up or head-line take-down only while the output is the one the operator saw");
+  assert.match(fn, /sameScreenOutput\(seen, fresh\) && \(!options\.takeDown \|\| targetOnAir\(fresh, options\.takeDown\)\)/u, "a row is taken off only while it is still on; a put-up or head-line take-down only while the output is the one the operator saw");
   assert.match(fn, /대형 화면이 그사이 바뀌었습니다/u);
   assert.match(fn, /다시 시도하세요\./u, "an unreadable screen sends nothing either");
-  assert.match(workspace, /onTakeDown=\{\(\) => void changeScreen\(null, \{ focusStatus: true \}\)\}/u);
+  assert.match(workspace, /setScreenPending\(\{ target: null, seen: state\.screen \}\)/u);
 });
 
 test("the output comparison notices a screen someone else changed", () => {
@@ -243,12 +243,12 @@ test("W27: no venue-screen tab lives on this page; the doorway dispatches the gl
   const css = read("programs", "programs.module.css");
   assert.doesNotMatch(workspace, /showScreenTab|screenShown|SCREEN_TAB_ID|<ScreenManagementPanel/u);
   assert.doesNotMatch(workspace, /대형 화면 관리 열기|대형 화면 관리 탭으로 이동/u, "the old third-tab wording is gone");
-  assert.match(workspace, /eventouch:open-screen-control/u);
+  assert.doesNotMatch(workspace, /eventouch:open-screen-control/u);
   assert.match(read("programs", "ScreenControls.tsx"), /aria-haspopup="dialog" onClick=\{onPickOther\}>다른 화면 보여주기/u, "the doorway sits with the screen status and says it changes what is shown (W58)");
   assert.doesNotMatch(workspace, /송출 설정/u);
   assert.match(read("programs", "ScreenControls.tsx"), /\{canDisplay \? <ProductButton[^>]*aria-haspopup="dialog" onClick=\{onPickOther\}/u, "the doorway only shows where a send is possible");
   assert.match(css, /\.screenSteps \{ flex-basis: 100%;/u, "the order of use sits on its own line");
-  assert.match(workspace, /statusCount\("OPEN"\) === 0 \? \(\s*<p className=\{styles\.screenSteps\}>/u, "and only while nothing runs");
+  assert.match(workspace, /기본 안내로 전환/u);
   const panel = read("programs", "ScreenManagementPanel.tsx");
   assert.equal(panel.split("onSend(").length - 1, 1, "one send, from the confirmation");
   assert.match(panel, /onClick=\{\(\) => \{ setWithdrawn\(false\); setAsked\(\{[^}]*\}\); \}\}>보여주기/u, "보여주기 only asks");

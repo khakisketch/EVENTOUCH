@@ -77,7 +77,7 @@ test('H4: the /staff screens, shared receiving components and login routing are 
   const entry = read(`${APP}/console/events/[id]/operations/EntryHome.tsx`);
   assert.match(entry, /import StaffEventWork from "..\/..\/..\/..\/staff\/StaffEventWork";/u, 'the console receiving screen still shares the staff work screen');
   assert.match(entry, /import \{ sendDeskCommand \} from "..\/..\/..\/..\/staff\/DeskArrivals";/u);
-  assert.match(entry, /여러 곳 · 부스 설정/u, 'the setup link no longer names staff');
+  assert.match(entry, /접수 설정/u, 'the setup link no longer names staff');
   assert.doesNotMatch(entry, /스태프 설정/u);
   assert.doesNotMatch(read(`${APP}/staff/StaffEventWork.tsx`), /스태프 설정/u, 'H10: the embedded setup links name no staff');
   // Login keeps routing STAFF accounts to /staff.
@@ -182,8 +182,8 @@ test('H10: the live (보류) screen hides its /staff link, and the row chevron k
   assert.match(read(`${APP}/console/events/[id]/operations/operations.module.css`), /\.locationChevron \{ grid-column: 4;/u);
 });
 
-test('H11: the 현장 관리 switch keeps 44px segments and DESIGN.md says its header row is taller', () => {
-  assert.match(read(`${APP}/console/console-ui/ConsoleViewSwitch.tsx`), /ariaLabel="현장 관리 화면" roomy/u);
+test('H11: the 행사 운영 switch keeps 44px segments and DESIGN.md says its header row is taller', () => {
+  assert.match(read(`${APP}/console/console-ui/ConsoleViewSwitch.tsx`), /ariaLabel="행사 운영 화면" roomy/u);
   assert.match(read(`${APP}/console/console-ui/console-view-switch.module.css`), /\.switch:not\(\[data-roomy="true"\]\) \.segment \{ min-height: 36px;/u);
   assert.match(read('DESIGN.md'), /현장 관리 switch \(입퇴장·데스크 \| 경품 지급\) is the one exception to the 36px segment/u);
 });

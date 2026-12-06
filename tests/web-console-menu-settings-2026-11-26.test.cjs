@@ -28,15 +28,16 @@ test('the missing-contact warning shows in every verification mode and says who 
   assert.doesNotMatch(settings, /participantContact|recoveryContact|set-contact/u, 'settings no longer holds the contact');
 });
 
-test('현장 관리 is a flat rail item; 추첨·투표 and 경품 지급 are screens under their parents', () => {
+test('행사 운영 is a flat rail item; 참여 프로그램, 추첨·투표 and 경품 지급 are screens under it', () => {
   // Reopened 2026-12-01 (MVP 운영 단순화): no groups; 추첨·투표 lights 참여 프로그램, 경품 지급 lights 현장 관리.
   // Reopened 2026-12-02 (V3.3 V13): 행사 설정 is the last row of the list, not a pinned foot.
-  assert.deepEqual([...navigation.EVENT_RAIL_PAGE_IDS], ['overview', 'participants', 'messages', 'content', 'programs', 'operations', 'reports', 'settings']);
+  // Reopened 2026-12-06 (owner: W66 행사 운영 연동): 참여 프로그램 is a screen under 행사 운영 (was 현장 관리).
+  assert.deepEqual([...navigation.EVENT_RAIL_PAGE_IDS], ['overview', 'participants', 'messages', 'content', 'operations', 'reports', 'settings']);
   assert.equal(navigation.EVENT_PINNED_PAGE_IDS, undefined);
-  assert.equal(navigation.railPageFor('draws'), 'programs');
+  assert.equal(navigation.railPageFor('programs'), 'operations');
+  assert.equal(navigation.railPageFor('draws'), 'operations');
   assert.equal(navigation.railPageFor('rewards'), 'operations');
-  assert.ok(navigation.RAIL_HIDDEN_PAGE_IDS.includes('draws') && navigation.RAIL_HIDDEN_PAGE_IDS.includes('rewards'));
-  assert.equal(navigation.railPageFor('programs'), 'programs');
+  assert.ok(navigation.RAIL_HIDDEN_PAGE_IDS.includes('programs') && navigation.RAIL_HIDDEN_PAGE_IDS.includes('draws') && navigation.RAIL_HIDDEN_PAGE_IDS.includes('rewards'));
   assert.equal(navigation.railPageFor('operations'), 'operations');
 });
 

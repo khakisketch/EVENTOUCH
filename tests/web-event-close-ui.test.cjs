@@ -62,7 +62,7 @@ test('one hub owns the complete checklist; detail is a handoff outside print', (
 test('shared return handles six destinations (참가 접수 닫기 now lives on 참가 접수) and keeps draft guards', () => {
   const page = read('console-ui/ConsolePage.tsx');
   const back = read('console-ui/EventCloseReturn.tsx');
-  assert.match(page, /\["settings", "participants", "participantRegistration", "programs", "draws", "messages"\]/);
+  assert.match(page, /\["settings", "participants", "participantRegistration", "programs", "draws", "messages", "messageCompose"\]/, 'the compose route keeps the close hub during a handoff');
   assert.match(page, /pageId=\{pageId === "participantRegistration" \? "registration" : pageId\}/, 'the intake screen is the registration step of the linear close');
   assert.match(page, /<Suspense fallback=\{null\}/);
   assert.match(back, /readCloseReturn/);
@@ -117,6 +117,11 @@ test('linear next warns about unfinished prerequisites without adding a new busi
   assert.match(program.next.href, /closeStep=intake/);
   const message = linearCloseProgress('e', 'messages', snapshot, null, null, '');
   assert.match(message.next.href, /closeStep=archive/);
+  // W14 compose route: the writing screen is step 6 with the list, so the
+  // notice and the archive stay on one path during a close handoff.
+  const compose = linearCloseProgress('e', 'messageCompose', { ...snapshot, stage: 'ENDED', registrationOpen: false, openModules: [] }, null, null, '');
+  assert.equal(compose.position, 6);
+  assert.equal(compose.label, '결과 안내');
   assert.ok(message.warnings.some(w => w.includes('확정 미확인')));
   assert.ok(message.warnings.some(w => w.includes('행사 종료 미확인')));
   const scheduled = linearCloseProgress('e', 'messages', snapshot, null, null, '', 'SCHEDULED');
@@ -132,7 +137,14 @@ test('linear snapshots come from the page bootstrap, with no polling or success 
   for (const [dir, file] of [['participants','ParticipantList'],['programs','ProgramsWorkspace'],['settings','SettingsWorkspace'],['messages','MessagingWorkspace'],['draws','DrawsWorkspace']]) {
     const source = dir === 'messages' ? readMessageWorkspaceSource() : read(`events/[id]/${dir}/${file}.tsx`);
     assert.match(source, /closeSnapshot: readCloseSnapshot\(event, workspace\)/);
-    assert.match(source, /closeSnapshot=\{state\.closeSnapshot\}/);
+    if (dir === 'messages') {
+      // Reopened 2026-12-06 (owner: W14 별도 작성 화면, 마감 여정): list and compose both wire the bootstrap snapshot;
+      // the hub itself stays hidden without a handoff (?closeReturn=), so the standalone compose screen is unchanged.
+      assert.match(source, /closeSnapshot=\{state\.closeSnapshot\}/);
+      assert.doesNotMatch(source, /closeSnapshot=\{mode === "compose" \? undefined/);
+    } else {
+      assert.match(source, /closeSnapshot=\{state\.closeSnapshot\}/);
+    }
   }
   const registration = read('events/[id]/participants/registration/RegistrationWorkspace.tsx');
   assert.match(registration, /closeSnapshot: readCloseSnapshot\(event, workspace\)/);

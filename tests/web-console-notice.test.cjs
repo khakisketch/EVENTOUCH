@@ -77,7 +77,7 @@ test('moved notices use ConsoleNotice and keep their role, id and action behavio
   // W36: 승인 대기는 상태 띠의 숫자 한 곳에만 있고, 대기가 있을 때 그 옆에 검토 링크가 붙는다(별도 알림 없음).
   assert.match(registration, /\{ready\.counts\.pending > 0 \? <ProductLink variant="ghost" className=\{styles\.statLink\} href=\{closeHref\(`\$\{base\}\/participants\?status=PENDING`\)\}>명단에서 검토 ›/u);
   const messages = readMessageWorkspaceSource();
-  assert.match(messages, /<ConsoleNotice tone="warning" role="status" roleOn="body" className=\{styles\.attentionFilter\}\s+action=\{\{ label: "전체 발송 내역 보기"/u);
+  assert.match(messages, /<ConsoleNotice tone="warning" role="status" roleOn="body" className=\{styles\.attentionFilter\}\s+action=\{\{ label: "전체 발송 보기"/u);
   assert.match(messages, /\{composeNotice \? <ConsoleNotice tone="info" role="status">\{composeNotice\}<\/ConsoleNotice> : null\}/u);
   const theme = read('console/events/[id]/page/ThemeWorkspace.tsx');
   assert.match(theme, /<ConsoleNotice id="theme-stage-help" tone="info"\s+action=\{\{ label: "최신 상태 확인"/u);

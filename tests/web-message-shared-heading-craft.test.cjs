@@ -16,9 +16,10 @@ const sharedCss = postcss.parse(read('app/console/console-ui/console-ui.module.c
 const messageCss = postcss.parse(read('app/console/events/[id]/messages/MessagingWorkspace.module.css'));
 
 test('messages use the shared page heading with its desktop and mobile scale', () => {
-  assert.match(workspace, /<ConsolePage\s+pageId="messages"\s+className=\{styles\.workbenchPage\}/u);
+  // Reopened 2026-12-06 (owner: W14 별도 작성 페이지): list and compose share one frame; the id follows the mode.
+  assert.match(workspace, /pageId=\{mode === "compose" \? "messageCompose" : "messages"\}\s*className=\{styles\.workbenchPage\}/u);
   assert.match(page, /<ConsolePageHeader\s+title=\{title \?\? headingTitle\}/u);
-  assert.match(header, /className=\{styles\.pageTitleRow\}>\s*\{titleAddon \? \(\s*<div className=\{styles\.pageTitleGroup\}>\s*<Heading level=\{1\}>\{title\}<\/Heading>/u);
+  assert.match(header, /className=\{styles\.pageTitleRow\}>\s*\{(back \|\| )?titleAddon \? \(\s*<div className=\{styles\.pageTitleGroup\}>\s*(\{back \? <Link[\s\S]*?<\/Link>[\s\S]*?\}\s*)?<Heading level=\{1\}>\{title\}<\/Heading>/u);
   assert.match(header, /<Heading level=\{1\}>\{title\}<\/Heading>\}/u, 'without a title addon the heading stands alone');
 
   const scales = [];

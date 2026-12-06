@@ -27,12 +27,17 @@ test('finished overview has one close entry beside its preconditions', () => {
 });
 
 test('public pages keep the top identity without a duplicate identity-only footer', () => {
-  // The event guide opens with the attendee home's own banner (the event name is
-  // the page's h1), like the home, so it carries no separate brand header.
+  // Reopened 2026-12-06 (owner: W74 홈 제외 상속 제거): the event guide opens with the event name and its own
+  // compact title, not the home banner; like the home, it carries no separate brand header.
   const guide = read('event/[slug]/page.tsx');
-  assert.match(guide, /<HomeHero\b/u, 'the event guide opens with the attendee banner');
+  assert.doesNotMatch(guide, /<HomeHero\b/u, 'the event guide does not inherit the home banner');
+  assert.match(guide, /<h1>행사 안내<\/h1>/u, 'the event guide names itself');
   assert.doesNotMatch(guide, /public-page-footer/u, 'the event guide has no repeated brand/page-label row');
-  for (const file of ['event/[slug]/register/page.tsx', 'event/[slug]/ticket/page.tsx', 'event/[slug]/ticket/recover/page.tsx']) {
+  // Reopened 2026-12-06 (owner: W74 홈 제외 상속 제거): the register page opens with the event name and a compact title.
+  const register = read('event/[slug]/register/page.tsx');
+  assert.match(register, /<header className=\{styles\.compactHeading\}><p>\{data\.name\}<\/p><h1>참가 신청<\/h1><\/header>/u, 'the register page names the event and itself');
+  assert.doesNotMatch(register, /public-page-footer/u, 'the register page has no repeated brand/page-label row');
+  for (const file of ['event/[slug]/ticket/page.tsx', 'event/[slug]/ticket/recover/page.tsx']) {
     const source = read(file);
     assert.match(source, /<header\s+className=(?:"|\{`)public-page-header(?=["\s`])/u, `${file} keeps its orientation header`);
     assert.match(source, /EVENTOUCH/u);

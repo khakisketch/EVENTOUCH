@@ -126,12 +126,13 @@ test('web-console-shell-links-programs-between-operations-and-settings', () => {
   // through programs) before the onsite hub that holds operations.
   // Reopened 2026-11-26: 출입 관리 moved from 행사 준비 to the 당일 group, before 현장 모드.
   // Reopened 2026-12-01 (메뉴 8개): one flat list, 행사 페이지 -> 참여 프로그램 -> 현장 관리 -> 결과 보고서; since 2026-12-02 (V3.3 V13) 행사 설정 is its last row.
-  assert.match(navigation, /"overview", "participants", "messages", "content", "programs", "operations", "reports", "settings",/);
+  // Reopened 2026-12-06 (owner: W66 행사 운영 연동): one flat list, 행사 페이지 -> 행사 운영 -> 결과 보고서; programs is a screen under 행사 운영.
+  assert.match(navigation, /"overview", "participants", "messages", "content", "operations", "reports", "settings",/);
   assert.doesNotMatch(navigation, /EVENT_PINNED_PAGE_IDS/);
   assert.match(shell, /EVENT_RAIL_PAGE_IDS\.filter/, 'the shell renders the one list, 행사 설정 included');
-  // Preparation (행사 페이지, 참여 프로그램) comes before the day-of item (현장 관리).
+  // The programs screen keeps its own route but lives under the day-of item (행사 운영).
   const railList = navigation.slice(navigation.indexOf('EVENT_RAIL_PAGE_IDS'));
-  assert.ok(railList.indexOf('"programs"') >= 0 && railList.indexOf('"programs"') < railList.indexOf('"operations"'));
+  assert.ok(railList.indexOf('"operations"') >= 0 && railList.indexOf('"operations"') < railList.indexOf('"programs"'));
 });
 
 test('web-engage-reads-the-public-projection-and-reuses-the-ticket-key', () => {

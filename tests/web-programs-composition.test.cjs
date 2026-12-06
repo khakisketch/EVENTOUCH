@@ -28,14 +28,15 @@ const icons = read('ProgramIcons.tsx');
 const css = read('programs.module.css');
 const dialog = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/console-ui/ConsoleDialog.tsx'), 'utf8');
 
-test('approved programs design stays locked: ledger rows grouped by run state, one orange action', () => {
+test('W66: ordered program selection and one current execution action', () => {
   assert.match(workspace, /\{ key: "OPEN", label: "진행 중" \},\s*\{ key: "DRAFT", label: "준비 중" \},\s*\{ key: "CLOSED", label: "종료" \}/u, 'rows group as 진행 중 / 준비 중 / 종료');
   assert.match(workspace, /<ProgramTypeIcon type=\{module\.type\} state=\{state\} \/>/u, 'each row opens with its type tile and state dot');
   assert.match(workspace, /className=\{styles\.moduleSummary\}/u);
-  assert.ok((workspace.slice(0, workspace.indexOf('function ModuleDialog')).match(/variant="primary"/gu) || []).length === 1, 'the page has exactly one orange action: 프로그램 만들기 (the create dialog keeps its own submit)');
+  assert.match(workspace, /hidden=\{!props\.selected\}/u);
+  assert.match(workspace, /aria-pressed=\{selectedId === item\.key\}/u);
   assert.match(workspace, /프로그램 만들기/u);
   assert.doesNotMatch(workspace, /styles\.typeBadge|styles\.status\b|statusOpen|statusDraft|workspacePurpose/u, 'type and state pills and the purpose paragraph stay gone');
-  assert.match(workspace, /: styles\.rowAction\}/u, '시작 / 다시 열기 sit at the row end');
+  assert.match(workspace, /variant=\{props\.screenAction && !props\.screenAction\.onAir \? "ghost" : "primary"\}/u);
   // Reopened 2026-11-24 (H5): 종료 is the row-end action of a running event, so it is found without expanding the row.
   assert.match(workspace, /module\.status === "OPEN" \? \{ label: "종료", to: "CLOSED" as const \}/u);
   assert.doesNotMatch(workspace, /onClick=\{\(\) => props\.onRequestStatus\("CLOSED"\)\}>종료</u, 'one 종료 button per row');
@@ -43,8 +44,7 @@ test('approved programs design stays locked: ledger rows grouped by run state, o
 });
 
 test('reopened 2026-11-29: 종료 is a quiet confirmed action and 운영 준비 says attendees can already join', () => {
-  assert.match(workspace, /const closing = rowAction\?\.to === "CLOSED"/u);
-  assert.match(workspace, /closing \? `\$\{styles\.rowAction\} \$\{styles\.rowActionQuiet\}` : styles\.rowAction/u, 'only 종료 loses the outline');
+  assert.match(workspace, /onClick=\{\(\) => props\.onRequestStatus\(rowAction\.to\)\}/u);
   assert.match(css, /\.rowActionQuiet\s*\{[^}]*border-color:\s*transparent/su);
   assert.match(workspace, /tone=\{props\.statusPending\.status === "CLOSED" \? "danger" : "default"\}/u, 'closing confirms on the safe choice');
   // Attendees may submit from 운영 준비 (server ATTENDEE_CONTENT_STAGES), so the 진행 중 pill stays and a note explains it.
@@ -63,7 +63,7 @@ test('reopened 2026-11-20: count tabs replace the status cards, the review queue
   // Reopened 2026-11-20 (shared gaps): the pressed state is `aria-pressed` in the (default) filter mode.
   assert.match(countTabs, /: \{ "aria-pressed": selected \}/u);
   assert.match(countTabs, /item\.count/u, 'every tab carries its count badge');
-  assert.match(workspace, /styles\.groupCount/u);
+  assert.match(workspace, /styles\.studioChoices/u);
   assert.match(css, /\.reviewLine\s*\{[^}]*min-height:\s*48px/su, 'the review doorway is a slim row, not a card');
   assert.match(css, /\.reviewLine\s*\{[^}]*background:\s*var\(--warning-soft\)/su);
   assert.match(workspace, /<span>검토할 것 \{reviewTotal \+ ungradedQuiz\}<small>/u);
@@ -169,7 +169,7 @@ test('reopened 2026-11-20: the 경품 지급 link is plain because closeHref onl
 });
 
 test('참여 프로그램 tabs (V3.3 V36, W27): 전체 프로그램 | 응답·검토, panels mounted, handoffs land on the review tab, header primary 프로그램 만들기', () => {
-  assert.equal((workspace.match(/titleSwitch=\{workTabs\}/gu) || []).length, 3, 'tabs drawn while loading, failed and ready');
+  assert.equal((workspace.match(/titleSwitch=\{<OnsiteViewSwitch eventId=\{eventId\} current="programs"/gu) || []).length, 3, 'unified outer tabs drawn while loading, failed and ready');
   assert.match(workspace, /const workTabs = state\.kind === "ready" && !state\.canManage \? undefined/u);
   assert.match(workspace, /function showReviewTab\(open: boolean, focus = false\)/u);
   assert.doesNotMatch(workspace, /function showScreenTab|screenShown|SCREEN_TAB_ID/u, 'no third tab: the venue-screen board lives in the global drawer');
@@ -182,14 +182,14 @@ test('참여 프로그램 tabs (V3.3 V36, W27): 전체 프로그램 | 응답·�
   assert.match(workspace, /data-programs-panel="review" data-workspace-section=\{REVIEW_TAB_ID\}/u);
   assert.doesNotMatch(workspace, /data-programs-panel="screen"/u, 'no screen panel on this page');
   // W27: the optional doorway to the venue-screen settings uses the global drawer event, never a tab move.
-  assert.match(workspace, /eventouch:open-screen-control/u, 'the doorway dispatches the global screen-control event');
+  assert.doesNotMatch(workspace, /eventouch:open-screen-control/u, 'the studio has its own actual preview');
   assert.doesNotMatch(workspace, /<ScreenManagementPanel/u, 'the staged panel no longer lives here');
   assert.doesNotMatch(workspace, /showScreenTab|screenShown/u, 'no third-tab state on this page');
   assert.doesNotMatch(workspace, /drawerOpen && state\.canManage/u, 'no conditional drawer mount any more');
   // The header keeps one primary; the optional way back is one 더 보기 menu on phones (V3.3 one-line header row). ScreenControls stay.
   assert.match(workspace, /프로그램 만들기/u);
   assert.match(workspace, /handoffReturn && phone \? <AttendeeScreenMenu label="더 보기"/u);
-  assert.match(workspace, /<ScreenLine /u);
+  assert.match(workspace, /<DeviceFrame variant="screen"/u);
   assert.match(css, /\.tabPanel\[hidden\] \{ display: none; \}/u);
 });
 

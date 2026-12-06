@@ -38,12 +38,13 @@ test("R6 입장 수는 (%)를 등록 옆에, 정원은 뒤에 두고 명단 링�
   assert.doesNotMatch(liveWorkspace, /href="\/staff"/u, "the /staff link is hidden while the staff entry is frozen (H10)");
 });
 
-test("R3 보고서: 요약이 비면 작성이, 채워지면 PPTX가 주 행동이고 공유 완료는 보조다", () => {
+test("R3 보고서: PDF가 주 행동이고 PPTX·공유 완료는 보조다 (W69 헤더 계약)", () => {
   assert.match(reports, /const summaryEmpty = Boolean\(detail && !detail\.summary\.trim\(\)\)/u);
-  assert.match(reports, /const pptxPrimary = Boolean\(detail && detail\.status === "DRAFT" && !summaryEmpty && !inCloseFlow && publishIntent\?\.id !== detail\.id\)/u);
-  assert.match(reports, /variant=\{summaryEmpty \? "primary" : "secondary"\}[\s\S]{0,200}\{summaryEmpty \? "운영 요약 작성" : "내용 편집"\}/u);
-  assert.match(reports, /variant=\{pptxPrimary \? "primary" : "ghost"\}[\s\S]{0,200}PPTX로 내보내기/u);
-  assert.match(reports, /disabled=\{writeLocked \|\| summaryEmpty \|\| refreshing/u, "공유 완료 is off while the summary is empty");
+  // Reopened 2026-12-06 (owner: W69 보고서 작업 공간): the header owns PDF 출력 as the one primary; PPTX stays a
+  // supporting action and 공유 완료 stays a quiet ghost gated on the summary.
+  assert.match(reports, /variant="primary" icon=\{<PrinterIcon \/>\}[^>]*onClick=\{\(\) => void printReport\(detail\)\}>PDF 출력/u);
+  assert.match(reports, /variant="secondary" icon=\{<DownloadIcon \/>\}[^>]*onClick=\{\(\) => void exportPptx\(detail\)\}>/u);
+  assert.match(reports, /disabled=\{writeLocked \|\| draftDirty \|\| busy \|\| summaryEmpty \|\| refreshing/u, "공유 완료 is off while the summary is empty");
   assert.match(reports, /운영 요약을 작성하면 공유 완료로 표시할 수 있습니다\./u, "and says why");
   assert.match(reports, /<section data-print-omit>/u, "the empty-summary guidance never reaches paper");
   assert.match(reports, /clone\.querySelectorAll\("\[data-print-omit\]"\)/u);

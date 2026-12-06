@@ -171,11 +171,13 @@ test('shared section nav wraps to fully reachable rows on mobile', () => {
   // (operations keeps its own move guide); SR naming stays on the nav's
   // aria-label alone via aria-hidden, so nothing is announced twice.
   const content = read('app/console/events/[id]/content/ContentWorkspace.tsx');
-  assert.doesNotMatch(content, /ConsoleSectionNav|navIndexLabel/u, 'content authoring left the jump nav for ink tabs beside an always-on phone');
-  assert.match(content, /<CountTabs\s+mode="tablist"\s+ariaLabel="콘텐츠 종류"/u);
+  assert.doesNotMatch(content, /ConsoleSectionNav|navIndexLabel/u, 'content authoring left the jump nav for the body index beside an always-on phone');
+  // Reopened 2026-12-06 (owner: W73 공통 편집 목록): the content screens share one editing index, not ink tabs.
+  assert.match(content, /sectionNav=\{<EventPageSwitch eventId=\{eventId\} current="content"/u);
   const reports = read('app/console/events/[id]/reports/ReportsWorkspace.tsx');
-  // Reopened 2026-12-01: the visible "보고서 작업" caption is gone; the tabs keep their accessible name.
-  assert.doesNotMatch(reports, /보고서 작업/u);
+  // Reopened 2026-12-01: the visible "보고서 작업" caption is gone; the mobile switch keeps its accessible name only.
+  assert.doesNotMatch(reports, /<h[1-6][^>]*>[^<]*보고서 작업/u);
+  assert.match(reports, /aria-label="보고서 작업 화면"/u);
   assert.match(reports, /label="결과 보고서 구역"/u);
   // Draws and the attendee page editor get the same quiet index signal in
   // their own scope words (no new buttons, no behavior change): the shared

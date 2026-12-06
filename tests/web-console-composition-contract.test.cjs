@@ -171,8 +171,9 @@ test('all seventeen menus use the registry-owned page frame, not individual titl
     assert.match(source, /kind="loading"/u, `${target} uses the shared loading state`);
     assert.match(source, /kind="failed"/u, `${target} uses the shared failed state`);
     if (target.endsWith('/reports/ReportsWorkspace.tsx')) {
-      assert.equal((source.match(/className="eyebrow"/gu) ?? []).length, 1);
-      assert.match(source, /<p className="eyebrow">EVENTOUCH · 결과 보고서<\/p>/u, 'printed report cover eyebrow remains product content');
+      // Reopened 2026-12-06 (owner: W69 보고서 작업 공간): the printed/preview cover is a masthead + kicker, not the old eyebrow.
+      assert.match(source, /<div className=\{styles\.paperMasthead\}><strong>EVENTOUCH<\/strong><span>행사 결과 보고서<\/span><\/div><p className=\{styles\.paperKicker\}>EVENT REPORT<\/p>/u, 'printed report cover masthead remains product content');
+      assert.doesNotMatch(source, /className="eyebrow"/u, 'the old eyebrow literal is gone');
     } else {
       assert.doesNotMatch(source, /className="eyebrow"|className=\{[^}]*eyebrow/);
     }
@@ -204,10 +205,14 @@ test('event identity is centralized while domain actions retain their meaning an
 
   const messages = readMessageWorkspaceSource();
   assert.equal((messages.match(/id="campaign-submit"/gu) ?? []).length, 1, 'one final submit remains');
-  // Reopened 2026-12-02 (owner: V3.3 반영, 결정 3): the composer is three steps inside the page; the step bar names them and each
-  // step ends in one primary footer action. No sentence pills and no checklist remain.
-  assert.match(messages, /<ol className=\{styles\.stepBar\} aria-label="메시지 작성 단계">/u, 'the step bar names the three steps');
-  for (const step of ['data-step="recipients"', 'data-step="content"', 'data-step="review"']) assert.ok(messages.includes(step), `${step} is a step`);
+  // Reopened 2026-12-06 (owner: W14 별도 작성 페이지, W15 확인 모달): composing is a separate page, not three
+  // in-page steps; the review confirm lives in a modal with an explicit check, and the compose footer keeps
+  // the target/mode safeguard beside the submit it describes. No sentence pills and no checklist remain.
+  assert.match(messages, /pageId="messageCompose"/u, 'composing is its own page');
+  assert.match(messages, /title=\{campaignDraft\.scheduled \? "예약 전 확인" : "발송 전 확인"\}/u, 'the review modal names the send mode');
+  assert.match(messages, /id="campaign-review-ack"/u, 'the modal requires an explicit check before the final action');
+  assert.match(messages, /<div className=\{styles\.stepFooter\} data-compose="true">/u, 'the compose footer keeps the target/mode safeguard');
+  assert.doesNotMatch(messages, /data-step="recipients"|data-step="content"|data-step="review"/u, 'no in-page steps remain');
   assert.doesNotMatch(messages, /campaign-sentence|campaign-who-pill|aria-label="메시지 작성 항목"|composeChecklist/u, 'no sentence, pills or checklist remain');
   assert.equal((messages.match(/variant="primary"/gu) ?? []).length >= 1, true);
   assert.doesNotMatch(content, />\s*운영 현황\s*<\/Link>/u);

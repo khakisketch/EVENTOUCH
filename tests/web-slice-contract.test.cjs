@@ -1128,12 +1128,11 @@ test('web-reports-combine-live-analysis-with-snapshot-reports', () => {
   // No customer portal: publish records shared state, never a share link.
   assert.doesNotMatch(reports, /shareToken/);
   assert.doesNotMatch(reports, /공유 링크/);
-  // The create/edit dialog mounts the shared shell with caller-owned focus
-  // and dismissal gates; snapshot/share/command/lock semantics below stay
-  // pinned regardless of the chrome move.
-  assert.match(reports, /<ConsoleDialog/);
-  assert.match(reports, /initialFocusRef=\{titleRef\}/);
-  assert.match(reports, /canClose=\{confirmDialogClose\}/);
+  // Reopened 2026-12-06 (owner: W69 보고서 작업 공간): the create/edit dialog is a docked inline editor with
+  // caller-owned focus and dismissal gates; snapshot/share/command/lock semantics below stay pinned.
+  assert.doesNotMatch(reports, /<ConsoleDialog/);
+  assert.match(reports, /ref=\{saveRef\}/);
+  assert.match(reports, /confirmDialogClose\(\)/);
   const shellDialog = read('app/console/console-ui/ConsoleDialog.tsx');
   assert.match(shellDialog, /event\.key === "Escape"/);
   assert.match(shellDialog, /previouslyFocused/);

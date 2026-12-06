@@ -21,16 +21,16 @@ test('the console preview draws the real menu and an overview built around one e
   const real = new Set([...navigation.matchAll(/label: "([^"]+)"/gu)].map((match) => match[1]));
   // Reopened 2026-12-01 (메뉴 8개): the preview shows the flat rail without group labels. It is a shorter rail than the console's:
   // 참여 프로그램 is not drawn, and the landing visuals are locked.
-  const rail = ['개요', '참가자', '메시지', '행사 페이지', '현장 관리', '결과 보고서', '행사 설정'];
+  const rail = ['개요', '참가자', '메시지', '행사 페이지', '행사 운영', '결과 보고서', '행사 설정'];
   for (const label of rail) {
     assert.ok(real.has(label), `${label} is a menu name of the product`);
     assert.ok(preview.includes(label), `${label} is in the drawn menu`);
   }
   // The menu names that were retired with the first redesign stay out of the drawing.
-  assert.doesNotMatch(preview, /현장 운영|참여 콘텐츠(?! 보기)|지금 할 일|행사 일정/u, '참여 콘텐츠 보기 is the attendee ticket button, the menu name is 참여 이벤트');
+  assert.doesNotMatch(preview, /참여 콘텐츠(?! 보기)|지금 할 일|행사 일정/u, '참여 콘텐츠 보기 is the attendee ticket button, the menu name is 참여 이벤트');
   // 운영 현황 is one big entry number with a list beside it (DESIGN.md, 운영 현황).
   assert.match(preview, /누적 입장/u);
-  assert.match(preview, /현장 관리 열기/u);
+  assert.match(preview, /행사 운영 열기/u);
   assert.doesNotMatch(preview, /현장 모드/u, '현장 모드 is on no menu');
   assert.match(preview, /styles\.entry\b/u);
   // The staff phone is the dark scan screen, not a form.

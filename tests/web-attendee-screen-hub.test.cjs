@@ -89,7 +89,7 @@ test('the three screens are plain rail pages that share one provider; the tab ro
     const source = web(`app/console/events/[id]/${dir}/${workspace}.tsx`);
     // Reopened 2026-12-01 (메뉴 8개, 공통 부분 일관성): the two 행사 페이지 screens carry the ConsoleViewSwitch in the header's `titleSwitch` slot; no screen has the old tab row.
     assert.doesNotMatch(source, /hubStyles/, `${workspace} has no tab row`);
-    if (dir !== 'programs') assert.match(source, /titleSwitch=\{<EventPageSwitch /, `${workspace} draws the 행사 페이지 switch`);
+    if (dir !== 'programs') assert.match(source, /sectionNav=\{<EventPageSwitch /, `${workspace} draws the 행사 페이지 switch`);
   }
   const hub = web('app/console/events/[id]/AttendeeScreenHub.tsx');
   assert.doesNotMatch(hub, /export default function AttendeeScreenHub|data-attendee-screen-hub|aria-current=\{tab === active/, 'the tab row component is gone');
@@ -106,21 +106,24 @@ test('the three screens are plain rail pages that share one provider; the tab ro
   assert.match(hub, /aria-label="화면별 게시 상태"/);
 });
 
-test('행사 페이지 is one rail item over two screens; 참여 프로그램 has its own item; 행사 설정 is the last row', () => {
+test('행사 페이지 is one rail item over two screens; 참여 프로그램 is a screen under 행사 운영; 행사 설정 is the last row', () => {
   const nav = require('../apps/web/app/console/console-navigation.ts');
   const source = web('app/console/console-navigation.ts');
   assert.match(source, /attendeePage: \{ label: "행사 페이지", title: "행사 페이지"/u);
   assert.match(source, /content: \{ label: "행사 페이지", title: "행사 페이지"/u);
   assert.match(source, /programs: \{ label: "참여 프로그램", title: "참여 프로그램"/u);
-  assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS].slice(3, 5), ['content', 'programs']);
+  // Reopened 2026-12-06 (owner: W66 행사 운영 연동): the rail is content then 행사 운영; programs keeps its route but lights its parent.
+  assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS].slice(3, 5), ['content', 'operations']);
   assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('attendeePage'), false, 'the design screen is a switch segment, not a rail item');
-  assert.deepEqual(['content', 'programs'].map(nav.railLabel), ['행사 페이지', '참여 프로그램']);
+  assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('programs'), false, 'the programs screen is a switch segment under 행사 운영, not a rail item');
+  assert.deepEqual(['content', 'operations'].map(nav.railLabel), ['행사 페이지', '행사 운영']);
   assert.equal(nav.EVENT_PINNED_PAGE_IDS, undefined, 'no pinned row any more (V3.3 V13)');
   assert.equal(nav.EVENT_RAIL_PAGE_IDS[nav.EVENT_RAIL_PAGE_IDS.length - 1], 'settings', '행사 설정 is the last row of the list');
-  assert.ok(nav.RAIL_HIDDEN_PAGE_IDS.includes('attendeePage') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('content') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('programs'));
-  // The design screen lights 행사 페이지; the others light themselves.
+  assert.ok(nav.RAIL_HIDDEN_PAGE_IDS.includes('attendeePage') && nav.RAIL_HIDDEN_PAGE_IDS.includes('programs') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('content') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('operations'));
+  // The design screen lights 행사 페이지; the programs screen lights 행사 운영; rail items light themselves.
   assert.equal(nav.railPageFor('attendeePage'), 'content');
-  for (const pageId of ['content', 'programs', 'settings']) assert.equal(nav.railPageFor(pageId), pageId);
+  assert.equal(nav.railPageFor('programs'), 'operations');
+  for (const pageId of ['content', 'operations', 'settings']) assert.equal(nav.railPageFor(pageId), pageId);
   assert.equal(nav.railPageFor('analysis'), 'reports');
   assert.equal(nav.consolePageHref('content', 'e1'), '/console/events/e1/content');
   assert.equal(nav.consolePageHref('programs', 'e1'), '/console/events/e1/programs');
@@ -134,14 +137,14 @@ test('행사 페이지 is one rail item over two screens; 참여 프로그램 ha
   assert.match(source, /return `\$\{base\}\/content`/u);
 });
 
-test('the two 행사 페이지 screens share one two-way switch and one publish chip', () => {
+test('the 행사 페이지 screens share one editing index and one publish chip', () => {
   const sw = web('app/console/console-ui/ConsoleViewSwitch.tsx');
-  assert.match(sw, /\{ pageId: "content", label: "안내 내용" \}, \{ pageId: "attendeePage", label: "화면 디자인" \}/u);
+  assert.match(sw, /id: "home", label: "홈"[\s\S]*?notice: "공지", program: "일정", venue: "장소"[\s\S]*?id: "form", label: "신청 양식"/u);
   assert.match(sw, /aria-current=\{selected \? "page" : undefined\}/u, 'the current screen is aria-current');
   assert.match(sw, /import Link from "next\/link"/u, 'segments are plain same-tab links, so the draft guard and keyboard work');
   for (const [file, current] of [['content/ContentWorkspace.tsx', 'content'], ['page/ThemeWorkspace.tsx', 'attendeePage']]) {
     const source = web(`app/console/events/[id]/${file}`);
-    assert.ok(source.includes(`<EventPageSwitch eventId={eventId} current="${current}" />`), `${file} draws the switch`);
+    assert.ok(source.includes(`<EventPageSwitch eventId={eventId} current="${current}"`), `${file} draws the index`);
     assert.match(source, /titleAddon=\{<AttendeeScreenStatus \/>\}/u, `${file} shows the one shared chip beside its title`);
     assert.match(web(`app/console/events/[id]/${file.split('/')[0] === 'page' ? 'page' : 'content'}/page.tsx`), /<AttendeeScreenProvider /u);
   }
@@ -210,7 +213,7 @@ test('reopened 2026-12-01: publish state is one chip beside the title and one �
   assert.match(theme, /<div className="sr-only">\s*\{saveReason \? <p id="theme-save-reason">[\s\S]*?\{publishReason && !publishNeeds \? <p id="theme-publish-reason">/, 'the everyday reasons (nothing to save or publish) are screen-reader text; the one needed step is visible');
   // 공지·안내: the editor carries its own 게시 검토, so the header one stands down while an editor is on screen.
   const content = web('app/console/events/[id]/content/ContentWorkspace.tsx');
-  assert.match(content, /const editorOnScreen = noticeDialogOpen \|\| programDialogOpen \|\| activeTab === "venue";/);
+  assert.match(content, /const editorOnScreen = activeNoticeEditor \|\| activeProgramEditor \|\| activeTab === "venue";/);
   assert.match(content, /const headerReview = !editorOnScreen && /);
   // The existing server calls and receipts are untouched.
   assert.match(theme, /command: "attendee\.page\.publish-reviewed"/);
@@ -221,7 +224,7 @@ test('reopened 2026-12-01: publish state is one chip beside the title and one �
 // 게시 검토 stays truthful while the user has unsaved work.
 test('polish 2026-12-02: the design tab puts the phone on the right, like the 안내 내용 tab', () => {
   const css = web('app/console/events/[id]/page/studio.module.css');
-  assert.match(css, /\.studio \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\) 340px;/u);
+  assert.match(css, /\.studio \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\) 300px;/u);
   assert.match(css, /\.studio > \.panel \{ grid-column: 1; grid-row: 1; \}\s*\.studio > \.stage \{ grid-column: 2; grid-row: 1; \}/u);
   assert.match(css.slice(css.indexOf('@media (max-width: 900px)')), /\.studio > \.panel, \.studio > \.stage \{ grid-column: auto; grid-row: auto; \}/u, 'below 900px the phone leaves the page and the stack keeps its DOM order');
 });
@@ -244,7 +247,7 @@ test('reopened 2026-12-01: a review request on the open screen always leaves foc
 test('reopened 2026-12-01: the header review follows permissions and leaves no empty actions slot', () => {
   const content = web('app/console/events/[id]/content/ContentWorkspace.tsx');
   assert.match(content, /const headerReview = !editorOnScreen && \(activeTab === "program" \? canWritePrograms : canWritePage\) \? <AttendeeScreenReview \/> : null;/, 'no review button for someone who cannot write that tab');
-  assert.match(content, /headerActions=\{headerReview \|\| headerAdd \? <>\{headerReview\}\{headerAdd\}<\/> : undefined\}/, 'no empty fragment, so no empty actions div');
+  assert.match(content, /className=\{styles\.tabActions\}>\{headerReview\}\{headerAdd\}/, 'actions sit next to the current editor');
   const programs = web('app/console/events/[id]/programs/ProgramsWorkspace.tsx');
   assert.doesNotMatch(programs, /<AttendeeScreenReview/, 'no publish review on a screen with nothing to publish (W58)');
   const row = web('app/console/events/[id]/programs/DrawEventRow.tsx');

@@ -61,14 +61,14 @@ const SCREENS = [
   { key: 'participants', path: '/console/events/:id/participants', title: '참가자', scope: 'event', marker: { css: 'input[placeholder*="이름·소속·연락처 검색"]' } },
   { key: 'import', path: '/console/events/:id/participants/import', title: '명단 가져오기', scope: 'event', marker: { css: '#participant-import-file-heading' } },
   { key: 'messages', path: '/console/events/:id/messages', title: '메시지', scope: 'event', marker: { css: '#history-heading' } },
-  { key: 'operations', path: '/console/events/:id/operations?setup=1', title: '현장 관리', scope: 'event', marker: { css: '#ops-board, #ops-desks' } }, // 진행 중에는 데스크 보드가, 그 밖에는 1단계가 먼저 보인다
+  { key: 'operations', path: '/console/events/:id/operations?setup=1', title: '행사 운영', scope: 'event', marker: { css: '#ops-board, #ops-desks' } }, // 진행 중에는 데스크 보드가, 그 밖에는 1단계가 먼저 보인다
   { key: 'live', path: '/console/events/:id/live', title: '현장 모드', scope: 'event', marker: { css: '[data-live-room]' } },
   { key: 'programs', path: '/console/events/:id/programs', title: '참여 프로그램', scope: 'event', marker: { role: 'button', name: '프로그램 만들기' } },
   { key: 'draws', path: '/console/events/:id/draws', title: '추첨·투표', scope: 'event', marker: { css: 'section[aria-label="무대"]' } },
   { key: 'photos', path: '/console/events/:id/photos', title: '결과 보고서', scope: 'event', marker: { css: '#evidence-photo-sections' } },
   { key: 'content', path: '/console/events/:id/content', title: '행사 페이지', scope: 'event', marker: { css: '#content-panel' } },
   { key: 'attendeePage', path: '/console/events/:id/page', title: '행사 페이지', scope: 'event', marker: { css: '#theme-save-draft' } },
-  { key: 'rewards', path: '/console/events/:id/rewards', title: '현장 관리', scope: 'event', marker: { role: 'region', name: '경품 지급 목록' } },
+  { key: 'rewards', path: '/console/events/:id/rewards', title: '행사 운영', scope: 'event', marker: { role: 'region', name: '경품 지급 목록' } },
   { key: 'settings', path: '/console/events/:id/settings', title: '행사 설정', scope: 'event', marker: { role: 'tab', name: '기본 정보' } },
   { key: 'reports', path: '/console/events/:id/reports', title: '결과 보고서', scope: 'event', marker: { role: 'tab', name: '보고서' } },
   { key: 'analysis', path: '/console/events/:id/analysis', title: '결과 보고서', scope: 'event', marker: { css: '#period-preset-2' } },
@@ -408,7 +408,7 @@ async function headerGeometry(page) {
     const header = h1 ? h1.closest('header') : null;
     if (!h1 || !header) return null;
     const box = header.getBoundingClientRect();
-    // 2026-12-02 (V3.3): every header draws its visible title (현장 관리 too), so every header takes part in the geometry rule.
+    // 2026-12-02 (V3.3): every header draws its visible title (행사 운영 too), so every header takes part in the geometry rule.
     return { x: box.x, width: box.width, fontSize: window.getComputedStyle(h1).fontSize, collapsed: false };
   });
 }
@@ -1057,7 +1057,7 @@ async function main() {
     for (const width of [390, 320]) {
       const BUNDLES = {
         참가자: ['participants', 'participants/registration'],
-        '현장 관리': ['operations', 'rewards'],
+        '행사 운영': ['operations', 'rewards'],
         '행사 페이지': ['content', 'page', 'form'],
         '결과 보고서': ['reports', 'photos', 'analysis'],
       };

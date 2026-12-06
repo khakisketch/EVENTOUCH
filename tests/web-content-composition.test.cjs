@@ -21,11 +21,10 @@ const preview = read('ContentPhonePreview.tsx');
 const css = read('content.module.css');
 const previewCss = read('content-preview.module.css');
 
-test('content screen is ink tabs over flat ledgers with one orange add action', () => {
-  // Reopened 2026-11-20 (shared gaps): the tabs are the shared CountTabs in tablist mode (roles and keys live in the component).
-  assert.match(workspace, /<CountTabs\s+mode="tablist"\s+ariaLabel="콘텐츠 종류"\s+idPrefix="content-tab-"\s+controls="content-panel"/u);
-  assert.match(workspace, /role="tabpanel"/u);
-  assert.match(workspace, /\{ id: "program", label: "일정"/u, 'the schedule tab no longer collides with 참여 콘텐츠 프로그램');
+test('content screen uses the unified page index over flat ledgers with one orange add action', () => {
+  assert.match(workspace, /sectionNav=\{<EventPageSwitch[\s\S]*?contentTab=\{activeTab\} onContentTab=\{selectTab\}/u);
+  assert.match(workspace, /role="region" aria-labelledby=\{`content-tab-\$\{activeTab\}`\}/u);
+  assert.doesNotMatch(workspace, /<CountTabs/u);
   assert.doesNotMatch(workspace, /프로그램 일정<\/|label: "프로그램 일정"/u);
   assert.doesNotMatch(workspace, /ConsoleSection\b|ConsoleSectionNav/u, 'no section panels or jump nav');
   assert.match(workspace, /function LedgerRow\(/u);
@@ -48,7 +47,7 @@ test('content screen is ink tabs over flat ledgers with one orange add action', 
   assert.doesNotMatch(css, /font-weight:\s*(?:6[0-9]{2}|7[0-9]{2})\b/u, 'weights are the three tokens only');
   // One orange action at a time: the header add action hides while an editor
   // is open, and the editor's primary moves between 저장 and 게시 검토.
-  assert.equal((workspace.match(/variant="primary"/gu) ?? []).length, 3, 'two header add buttons and the venue form save; nothing else is fixed orange');
+  assert.equal((workspace.match(/variant="primary"/gu) ?? [] ).length, 2, 'only the two header add buttons are fixed orange');
   assert.match(workspace, /variant=\{noticeDirty \|\| !noticeDraft\.id \? "primary" : "secondary"\}/u);
   assert.match(workspace, /variant=\{!noticeDirty && hasChanges\(noticeChanges\(editingNotice\)\) \? "primary" : "secondary"\}/u);
 });
@@ -129,10 +128,10 @@ test('the phone is sticky on wide screens and a full view elsewhere, at real pho
   assert.match(preview, /aria-pressed=\{screen === item\.id\}/u);
 });
 
-test('the way back from an editor is a quiet crumb or the open tab, never a stray button', () => {
+test('the way back from an editor is an explicit quiet crumb', () => {
   assert.match(workspace, /<button type="button" className=\{styles\.crumb\}[^>]*onClick=\{closeNoticeEditor\}><CrumbChevron \/>공지 목록으로<\/button>/u); // Reopened 2026-11-24 (H2): the way back says where it goes.
   assert.match(workspace, /<button type="button" className=\{styles\.crumb\}[^>]*onClick=\{closeProgramEditor\}><CrumbChevron \/>일정 목록으로<\/button>/u);
-  assert.match(workspace, /Pressing the open tab again is the way back from its editor/u);
+  assert.match(workspace, /if \(next === activeTab\) \{ setPreviewScreen\(next\); return; \}/u);
   assert.match(css, /\.crumb\s*\{[^}]*min-height:\s*44px/su);
   // The editor names the item it edits as a heading; the state is a dot plus text.
   assert.match(workspace, /className=\{styles\.editorTitle\}><span className="sr-only">/u);
@@ -165,20 +164,30 @@ test('the notice body is a rich editor on a small schema, stored as Markdown wit
   assert.match(preview, /imageSrc=\{imageSrc\}/u);
 });
 
-// Reopened 2026-11-20 (shared gaps): the keyboard model moved into CountTabs (tablist mode); tests/web-console-ds-components.test.cjs runs it.
-test("content tabs follow the tab keyboard pattern: arrows wrap, Home and End jump", () => {
-  const tabs = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/console-ui/CountTabs.tsx'), 'utf8');
-  assert.match(tabs, /key === "Home" \? enabled\[0\]/u);
-  assert.match(tabs, /key === "End" \? enabled\[enabled\.length - 1\]/u);
-  assert.match(tabs, /key === "ArrowRight" \? enabled\[\(at \+ 1\) % enabled\.length\]/u);
-  assert.match(tabs, /key === "ArrowLeft" \? enabled\[\(at \+ enabled\.length - 1\) % enabled\.length\]/u);
-  assert.match(workspace, /onChange=\{\(key\) => selectTab\(key as ContentTab\)\}/u, 'a click or an arrow selects through the same function');
+test("unified editing index keeps same-workspace buttons and guarded cross-route links", () => {
+  const nav = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/console-ui/ConsoleViewSwitch.tsx'), 'utf8');
+  assert.match(nav, /aria-label="편집할 페이지"/u);
+  assert.match(nav, /current === "content" && onContentTab && content/u);
+  assert.match(nav, /<button \{\.\.\.props\} type="button" onClick=\{\(\) => onContentTab\(content\)\}/u);
+  assert.match(nav, /<Link \{\.\.\.props\} href=\{item.href\}/u);
+  assert.match(nav, /"aria-current": item.selected/);
+  assert.match(workspace, /window.history.replaceState\(window.history.state/u);
+  assert.match(preview, /<select aria-label="미리볼 화면" value=\{screen\}/u);
 });
 
 // Reopened 2026-11-20 (owner: previews should be device simulators)
 test('Reopened 2026-11-20: the phone is the shared DeviceFrame and the guide screens wear the real page structure', () => {
   assert.match(preview, /<DeviceFrame\s+variant="phone"/u);
   assert.match(preview, /scrollLabel=\{screenLabel\}/u, 'the scrolling screen keeps its labelled region');
-  assert.match(preview, /<HomeHero/u, 'notice, schedule and venue screens start with the real banner');
+  assert.match(preview, /className=\{publicStyles\.guideBody\}/u);
+  assert.doesNotMatch(preview, /<HomeHero/u);
   assert.match(preview, /publicStyles\.card/u, 'sections are the guide page cards');
+});
+
+test('W71 phone navigation does not silently change the editing target', () => {
+ assert.match(workspace, /onScreen=\{setPreviewScreen\}/);
+ assert.match(workspace, /editingScreen=\{activeTab\}/);
+ assert.match(preview, /홈 디자인 편집/);
+ assert.match(preview, /screen !== editingScreen/);
+ assert.match(workspace, /const activeNoticeEditor = activeTab === "notice" && noticeDialogOpen/);
 });

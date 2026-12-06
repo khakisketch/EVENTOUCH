@@ -134,7 +134,7 @@ test('event menu searches operator terms inside the existing visible page list',
   assert.deepEqual(matches('참가자 화면'), ['content']);
   assert.deepEqual(matches('운영 현황'), ['overview']);
   assert.deepEqual(matches('출입 관리'), ['operations']);
-  assert.deepEqual(matches('참여 이벤트'), ['programs']);
+  assert.deepEqual(matches('참여 프로그램'), ['operations']);
   assert.deepEqual(matches('없는 메뉴 예시'), []);
   assert.match(shell(), /isPageVisible\(id\) && matchesEventMenu\(id, query\)/u);
 });

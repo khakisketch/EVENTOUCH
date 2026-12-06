@@ -15,17 +15,17 @@ const root = path.join(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const CONSOLE = "apps/web/app/console/events/[id]";
 
-test("7호: the purpose chips and the body belong to step 2 of the composer (V3.3: three steps inside the page)", () => {
+test("7호: the purpose chips and the body belong to the content section of the compose page (W14: separate page)", () => {
   const source = readMessageWorkspaceSource();
   const at = (needle) => source.indexOf(needle);
-  // Reopened 2026-12-02: 누구에게 is step 1; step 2 holds the channel, the purpose chips, the body and the schedule.
-  assert.ok(at('id="campaign-recipients"') < at('data-step="content"') && at('data-step="content"') < at('id="campaign-content"'), "the recipient step comes before the content step");
-  assert.ok(at('id="campaign-content"') < at('id="campaign-text"') && at('id="campaign-text"') < at('id="campaign-body"') && at('id="campaign-body"') < at('id="campaign-schedule"'), "purpose chips, then the body, then the schedule");
-  const top = source.slice(at('id="campaign-content"'), at('id="campaign-text"'));
+  // Reopened 2026-12-06 (owner: W14 별도 작성 페이지): the page is sections, not steps; recipients first, then content with channel, chips, body and schedule.
+  assert.ok(at('id="campaign-recipients-title"') < at('id="campaign-content-title"'), "the recipient section comes before the content section");
+  assert.ok(at('id="campaign-content"') < at('id="campaign-body"') && at('id="campaign-body"') < at('id="campaign-schedule"'), "purpose chips, then the body, then the schedule");
+  const top = source.slice(at('id="campaign-content"'), at('id="campaign-body"'));
   assert.match(top, /PURPOSE_TEMPLATES\.map/u, "the chips moved with the heading");
   assert.match(top, /<strong>직접 쓰기<\/strong>/u, "a way to skip the templates and write");
   assert.match(top, /id="campaign-template-cards"/u, "알림톡 templates are chosen in the same zone");
-  for (const title of ["누구에게 보낼까요?", "어떤 내용을 보낼까요?", "발송 전 최종 확인", "무엇을 보낼까요", "보내는 방법", "발송 시점"]) {
+  for (const title of ["누구에게 보낼까요?", "어떤 내용을 보낼까요?", "무엇을 보낼까요", "보내는 방법", "발송 시점"]) {
     assert.ok(source.includes(title), `${title} names its section`);
   }
   // What a chip fills is unchanged: only an empty audience and an empty time, the text only after the confirm.
@@ -96,7 +96,7 @@ test("11호: the desk wires the keys to the same actions as its buttons and name
   const arrivals = read("apps/web/app/staff/DeskArrivals.tsx");
   assert.match(work, /const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen;/u, "a laptop desk with nothing open on top");
   assert.match(work, /F2: embedded && entryMode === "scan" && !scanControlsLocked && !submitting && selectedDesk \? \(\) => chooseEntryMode\("roster"\)/u);
-  assert.match(work, /F3: canSwitchDirection \? \(\) => void switchDirection\(/u);
+  assert.match(work, /F3: canSwitchDirection && !arrivalBusy \? \(\) => void switchDirection\(selectedDesk\?\.action === "OUT" \? "IN" : "OUT"\)/u, "F3 switches the desk direction, never a waiting arrival");
   assert.match(work, /const canSwitchDirection = Boolean\(selectedDesk && !directionReview && \(embedded \|\| operatorViewer\) && !switching && !scanControlsLocked && !submitting && !writeLocked\);/u, "the same gates as the 입장·퇴장 buttons");
   assert.match(work, /<ArrivalNow [^>]*keys=\{deskKeys\}/u);
   assert.match(work, /aria-keyshortcuts=\{deskKeys \? "F2" : undefined\}/u);
