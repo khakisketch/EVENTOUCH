@@ -53,3 +53,7 @@ test("U7: a saved auto-print preference does not keep printing from the console 
   assert.match(staff, /window\.matchMedia\("\(max-width: 768px\)"\)/u);
   assert.match(staff, /arrival=\{autoPrint && !\(embedded && phoneWidth\) \? \(waiting\?\.id \?\? ""\) : ""\}/u);
 });
+
+test("U1: the program detail's only footer action, 편집, reads as a button (secondary), not plain text", () => {
+  assert.match(programs, /variant="secondary"\s+disabled=\{lockReason !== null \|\| props\.locked \|\| !props\.featureOn\}\s+title=\{lockReason \?\? undefined\}\s+onClick=\{props\.onEdit\}\s*>\s*편집/u);
+});

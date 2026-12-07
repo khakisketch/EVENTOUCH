@@ -2851,7 +2851,7 @@ function ModuleCard(props: {
           <div className={styles.moduleFoot}>
             <ProductButton
               type="button"
-              variant="ghost"
+              variant="secondary"
               disabled={lockReason !== null || props.locked || !props.featureOn}
               title={lockReason ?? undefined}
               onClick={props.onEdit}

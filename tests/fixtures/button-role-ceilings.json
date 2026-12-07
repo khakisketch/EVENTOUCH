@@ -30,7 +30,7 @@
   "console/events/[id]/participants/import/ImportWizard.tsx": 1,
   "console/events/[id]/participants/registration/RegistrationWorkspace.tsx": 6,
   "console/events/[id]/photos/EvidencePhotosWorkspace.tsx": 2,
-  "console/events/[id]/programs/ProgramsWorkspace.tsx": 35,
+  "console/events/[id]/programs/ProgramsWorkspace.tsx": 36,
   "console/events/[id]/reports/EventCloseFlow.tsx": 2,
   "console/events/[id]/reports/ReportsWorkspace.tsx": 15,
   "console/events/[id]/rewards/RewardsWorkspace.tsx": 4,
