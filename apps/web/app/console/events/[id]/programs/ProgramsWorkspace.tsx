@@ -2198,6 +2198,10 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
             <div className={styles.studioGrid}>
             <section className={styles.studioList} aria-label="프로그램 선택">
             <h2>프로그램 목록</h2>
+            <p className={styles.drawsLink}>
+              <ProductLink variant="ghost" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/draws`)}>추첨·투표 화면 열기 →</ProductLink>
+              <span>무대 추첨·순위 투표·룰렛·럭키번호는 그곳에서 운영합니다.</span>
+            </p>
             <div className={styles.listTools}>
               <CountTabs
                 ariaLabel="진행 상태별 보기"
@@ -2210,7 +2214,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                   { key: "CLOSED", label: "종료", count: statusCount("CLOSED") },
                 ]}
                 dots={{ OPEN: "live" }}
-                aside={state.responses.length ? <>받은 응답 <b>{state.responses.length}</b>건</> : undefined}
+                aside={state.responses.length ? <span className={styles.responseCount}>받은 응답 <b>{state.responses.length}</b>건</span> : undefined}
               />
               {(totalEvents > 0 || hasProgramFilter) ? (
                 <label>
@@ -2647,8 +2651,8 @@ function ModuleCard(props: {
   // A revealed quiz stays closed: its answer is public, so the server refuses to reopen it.
   const revealedQuiz = module.type === "quiz" && module.revealed;
   const rowAction = module.status === "DRAFT" ? { label: "시작", to: "OPEN" as const } : module.status === "CLOSED" && !revealedQuiz ? { label: "다시 열기", to: "OPEN" as const } : module.status === "OPEN" ? { label: "종료", to: "CLOSED" as const } : null;
-  // 종료 cuts attendee participation and repeats on every running row, so it is a quiet text action
-  // (no outline) and its confirmation starts on the safe choice; 시작 / 다시 열기 keep the outlined pill.
+  // 종료 cuts attendee participation and is hard to undo, so it is the destructive role (U1) and its
+  // confirmation starts on the safe choice; 시작 / 다시 열기 keep primary / ghost.
   const actionsDisabled = props.busy !== null || props.locked || !props.featureOn;
   const facts: EventFacts = {
     status: module.status,
@@ -2680,7 +2684,7 @@ function ModuleCard(props: {
         <div className={styles.rowActions}>
           {props.screenAction && !props.screenAction.onAir ? <ScreenAction action={props.screenAction} primary /> : null}
           {rowAction ? (
-            <ProductButton type="button" variant={props.screenAction && !props.screenAction.onAir ? "ghost" : "primary"} disabled={actionsDisabled || !!props.statusPending} onClick={() => props.onRequestStatus(rowAction.to)}>{rowAction.label}</ProductButton>
+            <ProductButton type="button" variant={rowAction.to === "CLOSED" ? "destructive" : props.screenAction && !props.screenAction.onAir ? "ghost" : "primary"} disabled={actionsDisabled || !!props.statusPending} onClick={() => props.onRequestStatus(rowAction.to)}>{rowAction.label}</ProductButton>
           ) : null}
         </div>
       ) : null}
@@ -2803,7 +2807,7 @@ function ModuleCard(props: {
             <p className={styles.help}>아직 추첨 기록이 없습니다.</p>
           )}
           <p className={styles.help}>
-            쿼터·등급·업체 대상 추첨과 경품 연동은{" "}
+            간단 추첨은 응답자 중에서 바로 뽑습니다. 쿼터·등급·업체 대상 무대 추첨과 경품 연동은{" "}
             <ProductLink href={props.closeHref(`/console/events/${encodeURIComponent(props.eventId)}/draws`)}>추첨·투표</ProductLink> 화면에서 관리합니다.
           </p>
         </div>

@@ -502,3 +502,6 @@
 @media (prefers-reduced-motion: reduce) {
   .pickCard { transition: none; }
 }
+
+.programsLink { display: grid; justify-items: start; gap: 0; margin: 0 0 var(--s2); }
+.programsLink > span { color: var(--muted); font-size: var(--text-sm); }

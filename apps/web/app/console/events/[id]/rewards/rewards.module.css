@@ -84,6 +84,17 @@
 /* The code stays on one line: it shortens with an ellipsis (full text in the title and the row's details) instead of breaking in two. */
 .codeLine { max-width: 100%; min-width: 0; }
 .codeText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Desktop: every row keeps the same one-line meta (name, method, status, code, 복사), so a gift row is no taller than a pickup row and the names line up. Only the name and the code give way (ellipsis). */
+@media (min-width: 769px) {
+  .rowLine { flex-wrap: nowrap; }
+  .rowLine > * { flex: 0 0 auto; }
+  .rowLine > strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rowLine > .codeLine { flex: 0 1 auto; min-width: 8ch; }
+}
+/* Phones: the code gets its own full-width line instead of squeezing the name. */
+@media (max-width: 768px) {
+  .rowLine > .codeLine { flex-basis: 100%; }
+}
 .method svg { width: var(--s4); height: var(--s4); fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
 .rowBody {

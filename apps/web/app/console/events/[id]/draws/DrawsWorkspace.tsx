@@ -1875,7 +1875,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
             const step = programStep(item);
             return {
               key: `program:${item.id}`, type: "draw", dot: item.status === "OPEN" ? "live" as const : item.status === "DRAFT" ? "prep" as const : "done" as const,
-              name: item.name, line: `${item.eligibility === "COMPANY" ? "업체" : "개인"} 추첨 · ${item.quota}명`,
+              name: item.name, line: `무대 추첨 · ${item.eligibility === "COMPANY" ? "업체" : "개인"} · ${item.quota}명`,
               warn: item.winners.length && !item.published ? "결과 비공개" : undefined,
               count: activeWinners(item).length, unit: `/ ${item.quota}명`, meter: item.quota ? Math.round((activeWinners(item).length / item.quota) * 100) : 0,
               pill: step.pill, next: step.next, empty: false,
@@ -1883,7 +1883,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
           }),
           { key: "vote", type: "vote", dot: state.voteConfig.status === "OPEN" ? "live" : "done", name: "순위 투표", line: `팀 ${state.teams.length} · 참가자당 ${state.voteConfig.pickCount}명 선택`, count: state.voteTotal, unit: "표", meter: null, pill: votePill, next: voteNext, empty: state.pollEnabled && state.teams.length === 0 },
           { key: "roulette", type: "roulette", dot: state.rouletteConfig.status === "OPEN" ? "live" : state.rouletteConfig.status === "DRAFT" ? "prep" : "done", name: "모바일 룰렛", line: `경품 ${savedPrizeCount}종 · ${state.rouletteConfig.status === "OPEN" ? "공개 중" : state.rouletteConfig.status === "DRAFT" ? "비공개" : "마감"}`, count: state.rouletteSpun, unit: "회 참여", meter: null, pill: roulettePill, next: rouletteNext, empty: state.drawEnabled && savedPrizeCount === 0 },
-          { key: "lucky", type: "lucky", dot: selectedLucky.eligible.length > 0 && missingLuckyCount === 0 ? "done" : "prep", name: "럭키번호 사전 배정", line: `승인 참가자 ${selectedLucky.eligible.length}명 · 번호 ${state.luckyIssued}명`, count: state.luckyIssued, unit: "명", meter: selectedLucky.eligible.length ? Math.round((state.luckyIssued / selectedLucky.eligible.length) * 100) : 0, pill: luckyPill, next: luckyNext, empty: state.drawEnabled && state.luckyIssued === 0 },
+          { key: "lucky", type: "lucky", dot: selectedLucky.eligible.length > 0 && missingLuckyCount === 0 ? "done" : "prep", name: "럭키번호", line: `사전 배정 · 승인 참가자 ${selectedLucky.eligible.length}명 · 번호 ${state.luckyIssued}명`, count: state.luckyIssued, unit: "명", meter: selectedLucky.eligible.length ? Math.round((state.luckyIssued / selectedLucky.eligible.length) * 100) : 0, pill: luckyPill, next: luckyNext, empty: state.drawEnabled && state.luckyIssued === 0 },
         ];
         // The default card is the one that needs the operator most: a running draw first, then the first
         // card with a next step, then the first card. A closed, unset vote is never picked just by position.
@@ -2324,7 +2324,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
               <div className={styles.stageInfo}>
                 <div className={styles.stageMain}>
                   <StatusPill tone={selectedLucky.eligible.length > 0 && missingLuckyCount === 0 ? "ok" : "wait"} dot className={styles.stageStatus}>사전 배정</StatusPill>
-                  <h2 className={styles.stageTitle}>럭키번호 사전 배정</h2>
+                  <h2 className={styles.stageTitle}>럭키번호</h2>
                   <p className={styles.stageMeta}>범위 {state.luckyMin}–{state.luckyMax} · 승인 참가자 {selectedLucky.eligible.length}명</p>
                   <div className={styles.stageBig}><b>{state.luckyIssued}</b><span>명 발급 · 미발급 {missingLuckyCount}명</span></div>
                   <div className={styles.stageGauge} aria-hidden="true"><i style={{ width: `${selectedLucky.eligible.length ? Math.round((state.luckyIssued / selectedLucky.eligible.length) * 100) : 0}%` }} /></div>
@@ -2410,6 +2410,10 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
         ) : null}
 
             <h2 className={styles.pickerTitle}>무대 선택</h2>
+            <p className={styles.programsLink}>
+              <ProductLink variant="ghost" href={programsHref}>← 참여 프로그램 목록</ProductLink>
+              <span>투표·퀴즈·간단 추첨 같은 응답형 프로그램과 대형 화면 조작은 참여 프로그램에서 합니다.</span>
+            </p>
             <ul className={styles.picker}>
               {rows.map((row) => {
                 const nameId = `draw-pick-${row.key.replace(/[^A-Za-z0-9_-]/gu, "-")}`;

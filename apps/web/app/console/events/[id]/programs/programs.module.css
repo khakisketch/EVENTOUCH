@@ -130,6 +130,11 @@
 .listTools input[type="search"] { padding-inline: var(--s4); border-radius: var(--r-pill); }
 .listTools [data-count-tabs] { flex: 1 1 auto; justify-content: space-between; min-width: 0; }
 .listTools [data-count-tabs] b { color: var(--ink); font-weight: var(--fw-strong); }
+/* U2: "받은 응답 N건" stays on one line. The list column is narrow (about 300px at 1440), so the row wraps and the count drops under the tabs instead of squeezing to a 40px slot. */
+.listTools [data-count-tabs] { flex-wrap: wrap; }
+.drawsLink { display: grid; justify-items: start; gap: 0; margin: 0 0 var(--s2); }
+.drawsLink > span { color: var(--muted); font-size: var(--text-sm); }
+.responseCount { display: inline-block; white-space: nowrap; word-break: keep-all; }
 
 .resultCount {
   display: flex;

@@ -1512,6 +1512,8 @@
 .barToggle { display: flex; min-height: var(--control-min-size); align-items: center; gap: var(--s2); margin-left: auto; font-size: var(--text-sm); font-weight: var(--fw-heavy); cursor: pointer; }
 .barToggle input { width: 20px; height: 20px; accent-color: var(--brand-hover); }
 .barHint { flex-basis: 100%; margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
+/* U7: the badge printer is a desk computer option; phone widths (the console 접수 bar) do not show it. */
+@media (max-width: 768px) { .barToggle, .barHint { display: none; } }
 
 .moreList { display: grid; gap: var(--s2); }
 .moreList > * { justify-content: flex-start; }
