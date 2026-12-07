@@ -57,7 +57,9 @@
 .block { display: grid; gap: var(--s2); min-width: 0; padding: var(--s3) 0; border-top: 1px solid var(--line); }
 .blockHead { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); }
 .blockHead > h2 { margin-right: auto; }
-.linkText { margin: 0; overflow-wrap: anywhere; user-select: all; font-size: var(--text-sm); }
+/* 긴 주소는 한 줄에서 말줄임(전체 주소는 title·접근 이름, 복사 버튼이 전체를 복사). 드로어의 QR 아래 주소는 줄바꿈으로 전부 보인다. */
+.linkText { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all; font-size: var(--text-sm); }
+.qr .linkText { white-space: normal; overflow-wrap: anywhere; }
 .linkActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .copyButton { min-width: 7rem; }
 .rows { display: grid; margin: 0; }

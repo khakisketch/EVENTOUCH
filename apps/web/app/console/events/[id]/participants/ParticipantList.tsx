@@ -2354,7 +2354,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                   id="roster-search"
                   aria-labelledby="roster-search-label"
                   type="search"
-                  placeholder="이름·소속·연락처 검색"
+                  placeholder="이름·소속·연락처"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
@@ -2565,6 +2565,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
         className={styles.rosterSection}
       >
       <div className={styles.rosterTabs}>
+      <div className={`scroll-edge-frame ${styles.quickPresetsFrame}`}>
       <CountTabs
         className={styles.quickPresets}
         ariaLabel="빠른 상태 보기"
@@ -2590,6 +2591,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
           </span>
         }
       />
+      </div>
       {ticketFilter && visiblePeople.some((person) => person.ticketReview === "unknown") ? <ConsoleFeedback kind="warning">일부 티켓의 상태를 불러오지 못해 확인 목록에 함께 표시했습니다. 최신 서버 연결을 확인한 뒤 명단을 새로고침하세요.</ConsoleFeedback> : null}
       <div className={styles.rosterMeta}>
       {canAssignGroup && visiblePeople.length > pagePeople.length ? (

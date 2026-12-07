@@ -70,7 +70,7 @@ test('approved roster design stays locked', () => {
   assert.match(list, /aria-label="다음 참가자"/u);
   assert.match(list, /event\.key !== "ArrowUp" && event\.key !== "ArrowDown"/u, 'arrow keys step through people');
   assert.match(list, /variant="primary" className=\{styles\.sheetPrimary\}/u, 'the sheet carries the one approve action');
-  assert.match(css, /prefers-reduced-motion: reduce\) \{ :global\(\.dialog\)\[role="dialog"\]:has\(> \.rosterSheet\) \{ animation: none/u, 'the slide respects reduced motion');
+  assert.match(css, /prefers-reduced-motion: reduce\) \{ :global\(\.dialog\)\[role="dialog"\]\[data-framed\]:has\(> \.rosterSheet\) \{ animation: none/u, 'the slide respects reduced motion');
   // Mobile rows are two lines: no phone line.
   assert.doesNotMatch(list, /styles\.mobileContact/u, 'phone stays in the detail dialog');
   // Utilities and pagination are ghost; the scope action sits in the selection bar.

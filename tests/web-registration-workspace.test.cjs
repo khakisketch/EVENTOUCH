@@ -215,3 +215,14 @@ test('W11: the menu finder still finds 참가 접수 by its old name', () => {
   assert.match(nav, /participantRegistration: "참가 접수 신청 및 접수 /);
   assert.equal(navigation.CONSOLE_PAGES.participantRegistration.label, '참가 접수');
 });
+
+test('U1 (2026-12-07): 신청 링크 줄은 링크 복사만 primary, 같은 비중 대안은 secondary, 긴 주소는 한 줄 말줄임', () => {
+  assert.match(registration, /variant="primary" className=\{styles\.copyButton\} onClick=\{\(\) => void copyLink\(\)\}>\{copyState === "done" \? "복사됨" : "링크 복사"\}/u);
+  assert.match(registration, /variant="secondary" onClick=\{\(\) => setDrawer\("qr"\)\}>QR 보기/u);
+  assert.match(registration, /<ProductLink variant="secondary" href=\{registerPath\}/u);
+  assert.match(registration, /variant="secondary" onClick=\{\(\) => setDrawer\("policy"\)\}>설정 변경/u);
+  assert.match(registration, /variant="secondary" onClick=\{\(\) => setDrawer\("contact"\)\}>/u);
+  assert.match(registration, /<p className=\{styles\.linkText\} title=\{registerUrl\}>\{registerUrl\}<\/p>/u);
+  assert.match(css, /\.linkText \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap/u);
+  assert.match(css, /\.qr \.linkText \{[^}]*white-space: normal/u);
+});

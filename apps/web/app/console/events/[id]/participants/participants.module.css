@@ -105,7 +105,7 @@
 .participantActions .rowToolsToggle { display: inline-flex; min-height: 44px; min-width: 44px; width: auto; padding-inline: var(--s2); color: var(--muted); }
 .participantActions .rowToolsToggle svg { width: 20px; height: 20px; }
 .rosterRow:hover .rowToolsToggle, .participantRow:hover .rowToolsToggle { color: var(--ink); }
-.participantSelectTarget { display: grid; place-items: center; width: 44px; min-height: 44px; margin: 0; padding: 0; cursor: pointer; }
+.participantSelectTarget { display: grid; place-items: center; width: 44px; min-width: 44px; min-height: 44px; margin: 0; padding: 0; cursor: pointer; }
 .participantSelect { width: 20px; height: 20px; accent-color: var(--brand-text); }
 .participantList { display: none; }
 .participantRow { min-height: 44px; }
@@ -162,7 +162,7 @@
   .participantRow[data-selected="true"] { background: var(--soft); }
   .participantRow[data-inspected="true"] { box-shadow: inset 3px 0 var(--line-strong); }
   .participantSummary { display: grid; grid-column: 2; grid-row: 1; gap: 2px; min-width: 0; }
-  .participantRow > .participantSelectTarget { grid-row: 1; }
+  .participantRow > .participantSelectTarget { grid-row: 1; align-self: stretch; } /* 눌리는 영역: 44 x 44 이상, 행 높이만큼 */
   .participantName { font-size: var(--body); font-weight: var(--fw-strong); overflow-wrap: anywhere; line-height: 1.4; }
   .participantIdentity, .mobilePresence { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; word-break: keep-all; line-height: 1.5; }
   .participantRow > .rosterContact { display: none; }
@@ -285,6 +285,9 @@
    work waiting on a person (승인 대기). */
 .rosterTabs { border-bottom: 0; }
 .quickPresets { padding: var(--s1) 0 var(--s2); }
+/* 칩 행 감싸개: 밀리는 가장자리 화살표(scroll-edge-frame)는 칩 줄 높이의 가운데에 둔다(아래로 줄바꿈된 건수 문구가 있어도 위치 불변). */
+.quickPresetsFrame { min-width: 0; max-width: 100%; }
+.quickPresetsFrame::before, .quickPresetsFrame::after { top: calc(var(--s1) + (var(--control-min-size) + var(--s2)) / 2); }
 /* The status tabs scroll sideways on a phone: a soft edge fades in on the side that has more tabs (it
    disappears at the scroll end), so the cut-off row reads as "more this way". Tokens only. */
 @media (max-width: 768px) {
@@ -375,7 +378,8 @@
    trap, right edge on desktop, bottom sheet on phones). The table behind it
    never changes width. V3.3 (2026-12-02): the dialog's own title is the header 「참가자 상세」 with the close
    icon beside it, then the prev/next row, then one scrolling body, then the 닫기 footer on the bottom edge. */
-:global(.dialog)[role="dialog"]:has(> .rosterSheet) {
+:global(.dialog)[role="dialog"][data-framed]:has(> .rosterSheet) {
+  display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   column-gap: var(--s2);
@@ -387,16 +391,20 @@
   background: var(--paper);
   animation: sheetIn .22s ease-out;
 }
-:global(.dialog)[role="dialog"]:has(> .rosterSheet) > h2 {
+:global(.dialog)[role="dialog"][data-framed]:has(> .rosterSheet) > h2 {
   grid-area: 1 / 1;
   align-self: center;
+  position: static;
+  margin: 0;
   padding: var(--s3) 0;
+  border-bottom: 0;
+  background: transparent;
   font-size: var(--h3);
   font-weight: var(--fw-heavy);
   line-height: 1.25;
   word-break: keep-all;
 }
-:global(.dialog)[role="dialog"]:has(> .rosterSheet) > :global(.dialog-actions) {
+:global(.dialog)[role="dialog"][data-framed]:has(> .rosterSheet) > :global(.dialog-actions) {
   grid-area: 4 / 1 / 5 / -1;
   margin: 0 calc(var(--s4) * -1);
   padding: var(--s3) var(--s4);
@@ -473,14 +481,14 @@
 @keyframes sheetIn { from { transform: translateX(32px); } to { transform: none; } }
 @keyframes sheetUp { from { transform: translateY(24px); } to { transform: none; } }
 @media (max-width: 768px) {
-  :global(.dialog)[role="dialog"]:has(> .rosterSheet) {
+  :global(.dialog)[role="dialog"][data-framed]:has(> .rosterSheet) {
     width: 100%;
     max-height: 90svh;
     padding-top: 0;
     animation-name: sheetUp;
   }
 }
-@media (prefers-reduced-motion: reduce) { :global(.dialog)[role="dialog"]:has(> .rosterSheet) { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :global(.dialog)[role="dialog"][data-framed]:has(> .rosterSheet) { animation: none; } }
 
 /* Reopened 2026-11-21 (owner: 명단 모바일 컨트롤 시안 A). Phones: search, 필터 and a
    ⋯ menu (내보내기 + 명단 가져오기) share one row (참가자 추가 sits in the page header since 2026-12-02), so the first person starts higher.

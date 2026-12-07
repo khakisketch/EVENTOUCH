@@ -410,11 +410,11 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
       <section className={styles.block} aria-labelledby="registration-link-title">
         <h2 id="registration-link-title" className={styles.sectionTitle}>신청 링크</h2>
         {registerUrl ? <>
-          <p className={styles.linkText}>{registerUrl}</p>
+          <p className={styles.linkText} title={registerUrl}>{registerUrl}</p>
           <div className={styles.linkActions}>
             <ProductButton type="button" variant="primary" className={styles.copyButton} onClick={() => void copyLink()}>{copyState === "done" ? "복사됨" : "링크 복사"}</ProductButton>
-            <ProductButton type="button" variant="ghost" onClick={() => setDrawer("qr")}>QR 보기</ProductButton>
-            <ProductLink variant="ghost" href={registerPath} target="_blank" rel="noopener noreferrer">참가 신청 화면 보기<span className="sr-only"> (새 탭)</span></ProductLink>
+            <ProductButton type="button" variant="secondary" onClick={() => setDrawer("qr")}>QR 보기</ProductButton>
+            <ProductLink variant="secondary" href={registerPath} target="_blank" rel="noopener noreferrer">참가 신청 화면 보기<span className="sr-only"> (새 탭)</span></ProductLink>
           </div>
           <p className={copyState === "failed" ? styles.help : "sr-only"} role="status">{copyState === "failed" ? "복사하지 못했습니다. 주소를 선택해 복사하세요." : copyState === "done" ? "링크를 복사했습니다." : ""}</p>
         </> : <p className={styles.help}>접수가 열리면 여기에서 신청 링크를 복사하거나 QR로 보여 줄 수 있습니다.</p>}
@@ -424,7 +424,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
         <div className={styles.blockHead}>
           <h2 id="registration-settings-title" className={styles.sectionTitle}>접수 설정</h2>
           {policyDirty ? <StatusPill tone="wait" size="sm" dot>저장 안 됨</StatusPill> : null}
-          <ProductButton type="button" variant="ghost" onClick={() => setDrawer("policy")}>설정 변경</ProductButton>
+          <ProductButton type="button" variant="secondary" onClick={() => setDrawer("policy")}>설정 변경</ProductButton>
         </div>
         {!canPolicy ? <p className={styles.help} role="note">{POLICY_NO_WRITE_REASON}</p> : null}
         <dl className={styles.rows}>
@@ -446,7 +446,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
                 {ready.participantContact || (ready.recoveryContact ? `장소 안내의 연락처 사용 (${ready.recoveryContact})` : "없음 · 티켓을 잃은 참가자가 연락할 곳이 없습니다")}
               </span>
               {contactDirty ? <StatusPill tone="wait" size="sm" dot>저장 안 됨</StatusPill> : null}
-              <ProductButton type="button" variant="ghost" onClick={() => setDrawer("contact")}>{ready.participantContact ? "문의처 변경" : "문의처 입력"}</ProductButton>
+              <ProductButton type="button" variant="secondary" onClick={() => setDrawer("contact")}>{ready.participantContact ? "문의처 변경" : "문의처 입력"}</ProductButton>
             </dd>
           </div>
         </dl>

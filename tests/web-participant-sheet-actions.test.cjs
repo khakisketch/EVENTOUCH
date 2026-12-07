@@ -282,3 +282,18 @@ test('auto notify panel: named saves, 변경됨 chip, status line, draft guard, 
   assert.match(panel, /turningOn \? setConfirming\(true\)/u);
   assert.match(panel, /confirmLabel="켜기"/u);
 });
+
+test('U6·U8·U10 (2026-12-07): 칩 행 가장자리 단서, 짧은 검색 안내, 44px 체크박스 영역, 한 줄 드로어 머리', () => {
+  const list = read('app/console/events/[id]/participants/ParticipantList.tsx');
+  const css = read('app/console/events/[id]/participants/participants.module.css');
+  assert.match(list, /<div className=\{`scroll-edge-frame \$\{styles\.quickPresetsFrame\}`\}>\s*<CountTabs/u);
+  assert.match(list, /placeholder="이름·소속·연락처"/u);
+  assert.match(list, /id="roster-search-label">이름·소속·연락처 검색</u);
+  assert.match(css, /\.participantSelectTarget \{[^}]*width: 44px; min-width: 44px; min-height: 44px/u);
+  // 공용 W42 드로어(display:flex)보다 높은 명시도로 격자를 되찾아 X가 제목 줄 오른쪽 끝(1행 2열)에 놓인다.
+  assert.match(css, /\[data-framed\]:has\(> \.rosterSheet\) \{\s*display: grid;/u);
+  assert.match(css, /\[data-framed\]:has\(> \.rosterSheet\) > h2 \{\s*grid-area: 1 \/ 1;[^}]*position: static;/u);
+  assert.match(css, /\.sheetClose \{ grid-area: 1 \/ 2;/u);
+  assert.match(list, /aria-label="참가자 상세 닫기"/u);
+  assert.match(list, /footer=\{<ProductButton type="button" className="button button-secondary"[^>]*>닫기<\/ProductButton>\}/u);
+});
