@@ -251,8 +251,9 @@
 }
 
 .composeLock {
-  display: grid;
-  gap: var(--s4);
+  /* Block, not grid: a sticky bottom bar inside a grid is bound to its own grid row and never sticks. The gap between the
+     sections and the bar is the bar's own margin-top (.stepFooter[data-compose]). */
+  display: block;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -1446,7 +1447,15 @@
 .composeContentLayout > .previewPane { position: sticky; top: var(--s4); }
 .composeSections .previewPane { position: sticky; top: var(--s4); }
 .composePreviewFlow { display: grid; min-width: 0; }
-.stepFooter[data-compose="true"] { margin-top: var(--s4); }
+.stepFooter[data-compose="true"] { margin-top: var(--s6); }
+/* 2026-12-07 (U5a): the bar floats over the fields, so a field focused by keyboard scrolls clear of it (bar is about 76px on a desktop
+   row and up to about 150px when it wraps on a phone). */
+.composeSections :is(input, select, textarea, button, label, summary, [tabindex]) { scroll-margin-bottom: 180px; }
+/* 2026-12-07 (U1): quiet actions that open something (template manager, record name) read as actions: brand text, strong weight. */
+button.quietAction { color: var(--brand-text); font-weight: var(--fw-strong); }
+button.quietAction:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+button.quietAction:disabled { color: var(--muted); }
+.quietNav::after { content: "›"; margin-left: var(--s1); }
 @media (max-width: 768px) {
   .composeSections { gap: var(--s5); }
   .composeContentLayout { grid-template-columns: minmax(0, 1fr); }

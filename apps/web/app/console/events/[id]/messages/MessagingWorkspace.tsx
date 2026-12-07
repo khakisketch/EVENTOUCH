@@ -2664,7 +2664,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   );
   const templatePickerNode = (
     <div className={styles.templatePicker}>
-                    <div className={styles.templatePickerLabel}><label htmlFor="campaign-template">저장한 템플릿</label><ProductButton type="button" className={styles.textButton} variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>템플릿 관리</ProductButton></div>
+                    <div className={styles.templatePickerLabel}><label htmlFor="campaign-template">저장한 템플릿</label><ProductButton type="button" className={`${styles.textButton} ${styles.quietAction} ${styles.quietNav}`} variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>템플릿 관리</ProductButton></div>
                     <select
                       id="campaign-template"
                       value={selectedTemplateId}
@@ -3174,7 +3174,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
               {campaignFieldError?.field === "templateId" ? <p className={styles.fieldError} id="campaign-template-error" role="alert">{campaignFieldError.message}</p> : null}
               <div className={styles.templateHelp}>
                 <p className={styles.help}>승인된 문구는 바꿀 수 없고, 받는 사람마다 이름 등만 바뀝니다.</p>
-                <ProductButton type="button" className={styles.textButton} variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>템플릿 관리</ProductButton>
+                <ProductButton type="button" className={`${styles.textButton} ${styles.quietAction} ${styles.quietNav}`} variant="ghost" disabled={busyAction !== null || uploadingImage} onClick={openTemplateManager}>템플릿 관리</ProductButton>
               </div>
             </div>
           ) : null}
@@ -3198,8 +3198,8 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
             <label className="sr-only" htmlFor="campaign-body">메시지 내용</label>
             {campaignDraft.channel !== "ALIMTALK" ? (
               <div className={styles.editHistory} role="group" aria-label="내용 되돌리기">
-                <ProductButton type="button" variant="ghost" disabled={messagesLocked || bodyHistory.current.past.length === 0} aria-keyshortcuts="Control+Z Meta+Z" onClick={() => stepBody("undo")}>실행 취소</ProductButton>
-                <ProductButton type="button" variant="ghost" disabled={messagesLocked || bodyHistory.current.future.length === 0} aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" onClick={() => stepBody("redo")}>다시 실행</ProductButton>
+                <ProductButton type="button" variant="ghost" className={styles.quietAction} disabled={messagesLocked || bodyHistory.current.past.length === 0} aria-keyshortcuts="Control+Z Meta+Z" onClick={() => stepBody("undo")}>실행 취소</ProductButton>
+                <ProductButton type="button" variant="ghost" className={styles.quietAction} disabled={messagesLocked || bodyHistory.current.future.length === 0} aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" onClick={() => stepBody("redo")}>다시 실행</ProductButton>
                 <small>Ctrl/⌘ + Z</small>
               </div>
             ) : null}
@@ -3339,7 +3339,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
 
         <div className={styles.recordName}>
           <p>기록 이름 <strong>{campaignDraft.title.trim() || autoTitlePreview}</strong></p>
-          <ProductButton type="button" variant="ghost" id="campaign-title-edit" aria-expanded={titleOpen} aria-controls="campaign-title-field" onClick={() => setTitleOpen((open) => !open)}>{titleOpen ? "닫기" : "바꾸기"}</ProductButton>
+          <ProductButton type="button" variant="ghost" className={styles.quietAction} id="campaign-title-edit" aria-expanded={titleOpen} aria-controls="campaign-title-field" onClick={() => setTitleOpen((open) => !open)}>{titleOpen ? "닫기" : "바꾸기"}</ProductButton>
           <div id="campaign-title-field" hidden={!titleOpen}>
             <label className="sr-only" htmlFor="campaign-title">기록 이름</label>
             <input
