@@ -3,7 +3,7 @@
 import { CONSOLE_PAGES, consolePageHref, type ConsolePageId } from "../console-navigation";
 import { useEventCloseHandoff } from "../use-event-close-handoff";
 import ConsolePage, { ACTIONS_BELOW_PAGE_IDS } from "./ConsolePage";
-import ConsoleSkeleton, { ConsolePageSkeleton } from "./ConsoleSkeleton";
+import ConsoleSkeleton, { ConsolePageSkeleton, type ConsoleSkeletonShape } from "./ConsoleSkeleton";
 import { ConsoleRouteTabs, EventPageSwitch } from "./ConsoleViewSwitch";
 import participantStyles from "../events/[id]/participants/participants.module.css";
 import styles from "./console-skeleton.module.css";
@@ -24,6 +24,35 @@ import styles from "./console-skeleton.module.css";
 const CHIP_PAGE_IDS: readonly ConsolePageId[] = ACTIONS_BELOW_PAGE_IDS;
 const PAGE_CLASS: Partial<Record<ConsolePageId, string>> = { participants: participantStyles.workbenchPage };
 const ENTERED_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = { participantImport: "participants", messageCompose: "messages", draws: "programs" };
+
+/**
+ * The body shape each screen draws for itself while its data loads (its own `ConsoleStatePanel kind="loading" shape=...`), by registry
+ * id, so the first paint of an address and the screen that takes over share one body. A page added to the registry must be listed here
+ * (the type requires it) and the contract test ties every entry to the screen's own loading shape.
+ */
+export const ROUTE_SKELETON_SHAPES: Record<ConsolePageId, ConsoleSkeletonShape> = {
+  events: "cards",
+  clients: "list",
+  team: "list",
+  overview: "overview",
+  participants: "list",
+  participantRegistration: "form",
+  participantImport: "form",
+  messages: "list",
+  messageCompose: "form",
+  operations: "list",
+  live: "cards",
+  programs: "list",
+  draws: "list",
+  photos: "cards",
+  content: "split",
+  attendeePage: "split",
+  form: "form",
+  rewards: "list",
+  settings: "form",
+  reports: "overview",
+  analysis: "overview",
+};
 
 export default function ConsoleRouteSkeleton({ pageId, eventId }: { pageId?: ConsolePageId; eventId?: string | null }) {
   const id = eventId?.trim() || undefined;
@@ -51,7 +80,7 @@ export default function ConsoleRouteSkeleton({ pageId, eventId }: { pageId?: Con
         eventLine={pageId === "overview" ? false : undefined}
         description={pageId === "overview" ? "\u00a0" : pageId === "messageCompose" ? "발송 대상과 내용을 확인한 후 메시지를 보냅니다." : undefined}
       >
-        <ConsoleSkeleton shape="list" />
+        <ConsoleSkeleton shape={ROUTE_SKELETON_SHAPES[pageId]} />
       </ConsolePage>
     </div>
   );

@@ -55,7 +55,7 @@ test('the rail popover follows its card on outside scroll, closes once the card 
   assert.match(switcher, /!\(target instanceof Node && panelRef\.current\?\.contains\(target\)\)|\(target instanceof Node && panelRef\.current\?\.contains\(target\)\)\) return/, 'scrolling inside the panel is ignored; a non-node target (window) counts as outside');
   assert.match(switcher, /rect\.bottom <= 0 \|\| rect\.top >= window\.innerHeight\) \{ setOpen\(false\)/, 'no anchor left on screen -> close');
   assert.match(switcher, /setAnchor\(anchorFromCard\(\)\)/, 'otherwise the popover is re-anchored to the card');
-  assert.match(switcher, /aria-current=\{current \? "true" : undefined\} onClick=\{close\}/, 'choosing an event restores focus like Escape');
+  assert.match(switcher, /aria-current=\{current \? "true" : undefined\} onClick=\{current \? close : undefined\}/, 'the current event closes and restores focus like Escape; another event keeps the list until the address changes (resetKey)');
 });
 
 test('the roster ⋯ menu trigger is named for everything in it', () => {

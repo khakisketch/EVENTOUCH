@@ -25,6 +25,7 @@
 import Link from "next/link";
 import { createContext, Fragment, useContext, type ReactNode } from "react";
 import { consolePageHref, type ConsolePageId } from "../console-navigation";
+import NavLinkPending from "../NavLinkPending";
 import { MESSAGE_WORK_TABS, PROGRAMS_WORK_TABS, SETTINGS_WORK_TABS, type WorkTabsSpec } from "./console-work-tabs";
 import styles from "./console-view-switch.module.css";
 import { CalendarIcon, MapPinIcon, MegaphoneIcon } from "../admin-icons";
@@ -35,9 +36,11 @@ export type ConsoleViewContextValue = {
   eventFeatures: readonly string[] | null;
   /** null until the shell has read the account. */
   canManageEvidencePhotos: boolean | null;
+  /** The event's name once the shell has read this very event and the viewer may open it; null otherwise (a loading header then keeps the menu title). */
+  eventName: string | null;
 };
 
-export const ConsoleViewContext = createContext<ConsoleViewContextValue>({ eventFeatures: null, canManageEvidencePhotos: null });
+export const ConsoleViewContext = createContext<ConsoleViewContextValue>({ eventFeatures: null, canManageEvidencePhotos: null, eventName: null });
 
 /** `href` overrides the page address for a segment that opens a part of a page (never the current screen). */
 type SwitchItem = { pageId: ConsolePageId; label: string; show?: boolean; href?: string };
@@ -66,7 +69,7 @@ function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs, roomy, in
           const selected = item.pageId === current && !item.href;
           return (
             <Link key={item.label} href={href} className={styles.segment} data-selected={selected ? "true" : undefined}
-              aria-current={selected ? "page" : undefined} tabIndex={inert ? -1 : undefined}>{item.label}</Link>
+              aria-current={selected ? "page" : undefined} tabIndex={inert ? -1 : undefined}>{item.label}{inert ? null : <NavLinkPending edge />}</Link>
           );
         })}
       </div>
@@ -114,7 +117,7 @@ export function EventPageSwitch({ eventId, current, contentTab = "notice", onCon
       const props = { className: styles.indexEntry, "aria-current": item.selected ? "page" as const : undefined, id: content ? `content-tab-${content}` : undefined };
       const entry = current === "content" && onContentTab && content
         ? <button {...props} type="button" onClick={() => onContentTab(content)}>{children}</button>
-        : <Link {...props} href={item.href} tabIndex={inert ? -1 : undefined}>{children}</Link>;
+        : <Link {...props} href={item.href} tabIndex={inert ? -1 : undefined}>{children}{inert ? null : <NavLinkPending edge />}</Link>;
       return <Fragment key={item.id}>{item.id === "form" ? <span className={styles.indexGroup}>참가 신청</span> : null}{entry}</Fragment>;
     })}
   </nav>;

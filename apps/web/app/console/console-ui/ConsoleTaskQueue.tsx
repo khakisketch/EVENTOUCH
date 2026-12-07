@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "../../ui/ProductLink";
+import NavLinkPending from "../NavLinkPending";
 import { BangIcon, ChevronRightIcon, DocumentIcon, GiftIcon, ListIcon, MessageIcon, PencilIcon, QuestionIcon, UploadIcon, UsersIcon } from "./ConsoleIcons";
 import styles from "./console-task-queue.module.css";
 
@@ -64,6 +65,7 @@ export default function ConsoleTaskQueue({ items, label, empty = "확인할 항�
               </span>
               {parts ? <span className={styles.rowCount}>{parts.lead ? <span className="sr-only">{parts.lead} </span> : null}<strong>{parts.value}</strong>{parts.unit ? <span>{parts.unit}</span> : null}</span> : null}
               <ChevronRightIcon className={styles.rowChevron} />
+              <NavLinkPending edge />
             </Link>
           </li>;
         })}
@@ -88,7 +90,7 @@ export default function ConsoleTaskQueue({ items, label, empty = "확인할 항�
         <div className={styles.head}><p>{item.title}</p>{item.count ? <span>{item.count}</span> : null}</div>
         {item.hint ? <p className={styles.hint}>{item.hint}</p> : null}
       </div>
-      <Link variant={index === 0 ? "primary" : "ghost"} className={styles.action} href={item.href}>{item.action}</Link>
+      <Link variant={index === 0 ? "primary" : "ghost"} className={styles.action} href={item.href}>{item.action}<NavLinkPending edge /></Link>
     </li>)}
   </ul>;
 }

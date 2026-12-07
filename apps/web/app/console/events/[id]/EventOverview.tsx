@@ -2,7 +2,7 @@
 
 import ProductButton from "../../../ui/ProductButton";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import Link from "../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../auth-redirect";
@@ -14,6 +14,7 @@ import ConsoleRefreshButton from "../../console-ui/ConsoleRefreshButton";
 import ConsoleTaskQueue, { type ConsoleTask } from "../../console-ui/ConsoleTaskQueue";
 import { participationSnapshot, type ParticipationSnapshot } from "../../../../lib/participation-work";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../console-ui/ConsoleStatePanel";
+import { ConsoleViewContext } from "../../console-ui/ConsoleViewSwitch";
 import ConsoleAvatar from "../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../console-ui/ConsoleEmptyState";
 import ListRow from "../../console-ui/ListRow";
@@ -355,6 +356,8 @@ function RecentRefreshButton({ onClick, busy }: { onClick: () => void; busy: boo
 
 export default function EventOverview({ eventId }: { eventId: string }) {
   const router = useRouter();
+  // The shell's name for this very event (null until it has read it): the loading header already carries the final title.
+  const { eventName: shellEventName } = useContext(ConsoleViewContext);
   const [state, setState] = useState<OverviewState>({ kind: "loading" });
   const [reloadRequest, setReloadRequest] = useState({ sequence: 0, automatic: false });
   const lastFullRead = useRef<{ eventId: string; version: string | null; at: number } | null>(null);
@@ -726,7 +729,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="overview" eventId={eventId} eventLine={false} description={"\u00a0"}>
+      <ConsolePage pageId="overview" eventId={eventId} title={shellEventName ?? undefined} eventLine={false} description={"\u00a0"}>
         <ConsoleStatePanel
           kind="loading" shape="overview"
           message="운영 현황을 불러오고 있습니다."

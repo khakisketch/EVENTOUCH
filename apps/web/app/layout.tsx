@@ -10,6 +10,7 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
 import "./product-ui.css";
 import { configuredPublicBase } from "../lib/public-origin";
+import CommonFontPreloads from "./font-preload";
 
 const TITLE = "EVENTOUCH";
 const DESCRIPTION = "행사 운영 워크스페이스";
@@ -41,6 +42,7 @@ export default async function RootLayout({
   return (
     <html lang="ko">
       <body className="app-body">
+        <CommonFontPreloads />
         <Theme theme={themes[defaultThemeSlug]} mode="light">
           <SkipLink />
           {children}

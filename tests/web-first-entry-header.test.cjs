@@ -18,7 +18,7 @@ test('the shell skeleton is the route skeleton, built from the real page header'
   const shell = read('ConsoleShell.tsx');
   assert.match(shell, /<ConsoleRouteSkeleton pageId=\{currentPage\?\.pageId\} eventId=\{eventId\} \/>/u);
   const skeleton = read('console-ui/ConsoleRouteSkeleton.tsx');
-  assert.match(skeleton, /<ConsolePage\b[\s\S]*<ConsoleSkeleton shape="list" \/>/u, 'the header is ConsolePage itself, only the body is placeholder blocks');
+  assert.match(skeleton, /<ConsolePage\b[\s\S]*<ConsoleSkeleton shape=\{ROUTE_SKELETON_SHAPES\[pageId\]\} \/>/u, 'the header is ConsolePage itself, only the body is placeholder blocks');
   assert.match(skeleton, /<ConsoleRouteTabs pageId=\{pageId\} eventId=\{id\} \/>/u);
   assert.match(skeleton, /role="status"/u, 'the load is still announced');
   assert.match(skeleton, /^"use client";/u, 'it uses the event-close hook, so it is a client component');

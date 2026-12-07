@@ -13,6 +13,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "../../ui/ProductLink";
+import NavLinkPending from "../NavLinkPending";
 import { eventStageLabel } from "../../event-stage";
 import { consoleFetch } from "../../../lib/console-api";
 import { consolePageHref, eventSwitchPageFor, type ConsolePageId } from "../console-navigation";
@@ -73,7 +74,8 @@ type Props = {
   pending?: Readonly<Record<string, number>>;
   /** The current-event card; it is the control itself. */
   children: ReactNode;
-  /** The shell changes this when the phone drawer closes or the route changes; the list closes with it. */
+  /** The shell changes this when the phone drawer closes or the route changes; the list closes with it. A chosen event's link keeps
+   *  the list open (with its pending cue) until the address changes, so a slow move or a draft warning the user declines leaves it in place. */
   resetKey?: string;
 };
 
@@ -86,17 +88,26 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
   const root = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const groupsRef = useRef<HTMLDivElement>(null);
+  const latestRequest = useRef(0);
+  const focusListOnReady = useRef(false);
 
   // Load on open, not in an effect keyed to load state: a state change must
-  // never abort the request it was waiting for. A failed load retries on reopen.
+  // never abort the request it was waiting for. Every opening reads the directory again (P2-5): a list already on
+  // screen stays while it is read (a failed or late re-read never clears it) and only the latest request counts, so
+  // answers arriving out of order cannot bring an older list back. A first read that fails retries on reopen.
   const loadEvents = async () => {
-    setLoad({ kind: "loading" });
+    const request = ++latestRequest.current;
+    const refresh = load.kind === "ready";
+    if (!refresh) setLoad({ kind: "loading" });
     try {
       const response = await consoleFetch("/api/console/directory", { cache: "no-store" });
       const events = response.ok ? parseEvents(await response.json().catch(() => null)) : null;
-      setLoad(events ? { kind: "ready", events } : { kind: "failed" });
+      if (request !== latestRequest.current) return;
+      if (events) setLoad({ kind: "ready", events });
+      else if (!refresh) setLoad({ kind: "failed" });
     } catch {
-      setLoad({ kind: "failed" });
+      if (request === latestRequest.current && !refresh) setLoad({ kind: "failed" });
     }
   };
 
@@ -108,19 +119,46 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
     return { top: Math.max(8, rect.top), left: Math.max(rect.right, rail?.right ?? 0) + 8, maxHeight: `calc(100vh - ${Math.max(8, rect.top) + 16}px)` };
   };
 
-  const toggle = () => {
+  const toggle = (byKeyboard: boolean) => {
     const next = !open;
     if (next && variant === "rail") setAnchor(anchorFromCard());
+    // A keyboard opening moves focus into the list once it is ready (P2-1); a pointer opening leaves it on the card.
+    focusListOnReady.current = next && byKeyboard && variant === "rail";
     setOpen(next);
     // A click does not focus a button in Safari and Firefox; without this, focus stays in the hidden menu search (or
     // falls to <body>) and Escape would close the whole drawer instead of this list.
     if (next) trigger.current?.focus();
-    if (next && load.kind !== "ready" && load.kind !== "loading") void loadEvents();
+    if (next && load.kind !== "loading") void loadEvents();
   };
 
   // The phone drawer stays mounted while closed, so its list must close with it (and on navigation),
   // or the next opening would start with the page tiles folded away.
-  useEffect(() => { setOpen(false); }, [resetKey]);
+  // Focus on a link of the list is handed to the card first: the list unmounts under it.
+  useEffect(() => {
+    if (panelRef.current?.contains(document.activeElement)) trigger.current?.focus();
+    setOpen(false);
+  }, [resetKey]);
+
+  // Opening shows the current event inside the list, scrolling only the list (never the page), and hands keyboard focus
+  // to the search field, else the current event, else the first link, while it is still on the card. A first read that
+  // failed hands it to 다시 시도 instead, so a keyboard user is not left on the card with an unread error.
+  const settled = open && (load.kind === "ready" || load.kind === "failed") ? load.kind : null;
+  useEffect(() => {
+    if (!settled) return;
+    const list = groupsRef.current;
+    const current = list?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (list && current) {
+      const box = list.getBoundingClientRect();
+      const row = current.getBoundingClientRect();
+      if (row.top < box.top) list.scrollTop -= box.top - row.top;
+      else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
+    }
+    if (!focusListOnReady.current) return;
+    focusListOnReady.current = false;
+    if (document.activeElement !== trigger.current) return;
+    const panel = panelRef.current;
+    (settled === "failed" ? panel?.querySelector<HTMLElement>("button") : panel?.querySelector<HTMLElement>("input[type=search]") ?? current ?? panel?.querySelector<HTMLElement>("a[href]"))?.focus();
+  }, [settled]);
 
   useEffect(() => {
     if (!open) return;
@@ -186,7 +224,7 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
                   <input type="search" placeholder="행사 이름으로 찾기" value={query} onChange={(event) => setQuery(event.target.value)} />
                 </label>
               ) : null}
-              <div className={styles.groups}>
+              <div ref={groupsRef} className={styles.groups}>
                 {groups.length === 0 ? <p className={styles.note} role="status">찾는 행사가 없습니다.</p> : null}
                 {groups.map((group) => (
                   <section key={group.key} aria-label={group.label} className={styles.group}>
@@ -199,7 +237,7 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
                         const waiting = group.key === "end" ? 0 : pending?.[event.id] ?? 0;
                         return (
                           <li key={event.id}>
-                            <Link className={styles.item} href={href} aria-current={current ? "true" : undefined} onClick={close}>
+                            <Link className={styles.item} href={href} aria-current={current ? "true" : undefined} onClick={current ? close : undefined}>
                               <span className={styles.itemText}>
                                 <span className={styles.itemName}>{event.name}</span>
                                 <span className={styles.itemMeta}>{event.date ? event.date.replace(/-/g, ".") : "일정 미정"}</span>
@@ -207,6 +245,7 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
                               {waiting > 0 ? <span className={styles.waiting}>승인 대기 {waiting}</span> : null}
                               <span className={styles.pill}>{eventStageLabel(event.stage)}</span>
                               {current ? <span className="sr-only">현재 행사</span> : null}
+                              {current ? null : <NavLinkPending edge />}
                             </Link>
                           </li>
                         );
@@ -217,14 +256,23 @@ export default function EventSwitcher({ eventId, pageId, variant, pending, child
               </div>
             </>
           )}
-          <Link className={styles.all} href="/console">전체 행사 목록</Link>
+          <Link className={styles.all} href="/console">전체 행사 목록<NavLinkPending edge /></Link>
         </nav>
   );
 
   return (
     <div ref={root} className={styles.root} data-variant={variant} data-open={open ? "true" : "false"}
-      onKeyDown={(event) => { if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); close(); } }}>
-      <button ref={trigger} type="button" className={styles.trigger} aria-expanded={open} aria-controls={`${id}-panel`} onClick={toggle}>
+      onKeyDown={(event) => {
+        // Escape while a Korean (or other) IME is composing in the search field ends the composition, not the popover.
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); close(); return; }
+        // Not a trap (P2-1): the popover is portalled out of the rail's tab order, so leaving it past either end hands
+        // focus back to the card, where Tab goes on through the rail.
+        if (event.key !== "Tab" || !open || variant !== "rail" || !panelRef.current?.contains(document.activeElement)) return;
+        const stops = [...panelRef.current.querySelectorAll<HTMLElement>("input, button, a[href]")];
+        if (event.shiftKey ? document.activeElement === stops[0] : document.activeElement === stops[stops.length - 1]) { event.preventDefault(); close(); }
+      }}>
+      <button ref={trigger} type="button" className={styles.trigger} aria-expanded={open} aria-controls={`${id}-panel`} onClick={(event) => toggle(event.detail === 0)}>
         <span className={styles.triggerBody}>{children}</span>
         <span className="sr-only">행사 바꾸기</span>
         <span aria-hidden="true" className={styles.chevron} />

@@ -124,12 +124,18 @@
 }
 
 .panel[data-variant="rail"] {
+  /* Only the list scrolls (P2-3): on a short screen the search field and 전체 행사 목록 stay in view. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   position: fixed;
   width: min(340px, calc(100vw - 32px));
   padding: 10px;
-  border: 1px solid var(--line);
+  /* Over the white page a --line edge and a 7% shadow left the popover white on white (2026-12-08, P1): the edge steps toward
+     --line-strong (the full strong line is too heavy for a menu) and the lift is the shared raised shadow. */
+  border: 1px solid color-mix(in srgb, var(--line), var(--line-strong) 45%);
   border-radius: var(--radius-card);
-  box-shadow: 0 14px 34px var(--shadow-color);
+  box-shadow: var(--shadow-raised);
 }
 
 .panel[data-variant="drawer"] {
@@ -156,7 +162,13 @@
 /* The popover has the height for more cards than the old row list. The phone drawer's
    list is uncapped here; while it is open (below) it takes the drawer's remaining height
    and scrolls inside itself. */
-.panel[data-variant="rail"] .groups {
+.panel[data-variant="rail"] > * {
+  flex: none;
+}
+
+.panel[data-variant="rail"] > .groups {
+  flex: 0 1 auto;
+  min-height: 0;
   max-height: 480px;
 }
 
@@ -233,6 +245,11 @@
 .item:hover {
   background: var(--surface-muted);
   text-decoration: none;
+}
+
+/* P2-4: a card that can be pressed says so on hover; the current event keeps its brand outline. */
+.item:not([aria-current="true"]):hover {
+  border-color: var(--line-strong);
 }
 
 .item[aria-current="true"] {
@@ -316,6 +333,12 @@
 
 .all:hover {
   text-decoration: underline;
+}
+
+/* The popover's last row is a different kind of thing (the whole directory): one hairline sets it off from the event cards. */
+.panel[data-variant="rail"] .all {
+  margin-top: var(--s1);
+  border-top: 1px solid var(--line);
 }
 
 /* Collapsed rail: the card is just the stage dot; its text stays the button's name. */

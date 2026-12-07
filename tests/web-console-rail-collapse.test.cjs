@@ -63,7 +63,8 @@ test('every visible rail page has an icon and the collapsed rail renders the sam
   for (const id of visible) assert.match(icons, new RegExp(`\\b${id}:`, 'u'), `rail page ${id} needs an icon`);
   assert.match(shell, /\{RailIcon \? <RailIcon \/> : null\}<span className="console-nav-label">\{railLabel\(pageId\)\}<\/span>\{renderPageBadges\(pageId\)\}/u, 'icon, name and badge live in the one existing link');
   assert.equal((shell.match(/desktop-side-nav/gu) ?? []).length, 1, 'no second desktop link set for the collapsed rail');
-  assert.doesNotMatch(shell, /\binert\b/u);
+  // The rail itself is never inert; only the route content being left after a confirmed draft leave is (2026-12-08).
+  assert.doesNotMatch(shell.replace('className="console-route-content" inert={leaving}', ''), /\binert\b/u);
 });
 
 test('collapsed styles are desktop-only, keep labels for assistive technology and show the badge as a dot', () => {

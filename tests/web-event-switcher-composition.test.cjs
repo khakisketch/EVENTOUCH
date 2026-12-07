@@ -25,13 +25,13 @@ test("the event name row has no switcher; the rail card and the drawer card are 
   assert.doesNotMatch(page, /EventSwitcher/);
   assert.match(page, /page\.scope === "event" && eventId\?\.trim\(\)/);
   assert.match(shell, /import EventSwitcher from "\.\/console-ui\/EventSwitcher";/);
-  assert.match(shell, /<EventSwitcher eventId=\{eventId\} pageId=\{currentPageId \?\? "overview"\} variant="rail" pending=\{switcherPending\}>\s*\{renderEventCard\(\)\}/);
+  assert.match(shell, /<EventSwitcher eventId=\{eventId\} pageId=\{currentPageId \?\? "overview"\} variant="rail" pending=\{switcherPending\} resetKey=\{pathname\}>\s*\{renderEventCard\(\)\}/);
   assert.match(shell, /<EventSwitcher eventId=\{eventId\} pageId=\{currentPageId \?\? "overview"\} variant="drawer" pending=\{switcherPending\} resetKey=\{globalMenuOpen \? pathname : "closed"\}>\s*\{renderEventCard\(\)\}/);
 });
 
 test("the switcher loads the directory only when opened, never from an effect keyed to load state", () => {
   assert.match(switcher, /consoleFetch\("\/api\/console\/directory"/);
-  assert.match(switcher, /const toggle = \(\) => \{[\s\S]*void loadEvents\(\);/);
+  assert.match(switcher, /const toggle = \(byKeyboard: boolean\) => \{[\s\S]*void loadEvents\(\);/);
   const effects = switcher.match(/useEffect\(\(\) => \{[\s\S]*?\}, \[[^\]]*\]\);/g) || [];
   assert.equal(effects.some((effect) => effect.includes("consoleFetch")), false, "no fetch inside an effect");
 });
@@ -60,8 +60,8 @@ test("each event is a card and one with approvals waiting says how many, except 
   assert.match(switcherCss, /\.item \{[^}]*border: 1px solid var\(--line\);\s*border-radius: var\(--r-event-card\);/);
   assert.match(switcherCss, /\.item\[aria-current="true"\] \{\s*border-color: var\(--brand\);\s*background: var\(--brand-tint\);/);
   assert.match(switcherCss, /\.panel\[data-variant="rail"\] \{[^}]*width: min\(340px, calc\(100vw - 32px\)\);/);
-  assert.match(switcher, />전체 행사 목록<\/Link>/);
-  assert.match(switcherCss, /\.panel\[data-variant="rail"\] \.groups \{\s*max-height: 480px;/);
+  assert.match(switcher, />전체 행사 목록<NavLinkPending edge \/><\/Link>/);
+  assert.match(switcherCss, /\.panel\[data-variant="rail"\] > \.groups \{[^}]*max-height: 480px;/u);
   assert.match(switcherCss, /\.panel\[data-variant="drawer"\] \.groups \{\s*max-height: none;/, 'closed-menu default: the list itself is not capped; the open state below gives it the drawer height');
 });
 
@@ -75,15 +75,15 @@ test("the phone drawer folds its menu away while the event list is open and the 
   assert.match(css, new RegExp(`\\.console-menu-scroll:has\\(${drawerOpen}\\) \\{\\s*display: flex;\\s*flex-direction: column;\\s*overflow: hidden;`));
   // M1/M3: the list closes with the drawer and on navigation, and opening puts focus on the card.
   assert.match(switcher, /resetKey\?: string;/);
-  assert.match(switcher, /useEffect\(\(\) => \{ setOpen\(false\); \}, \[resetKey\]\);/);
+  assert.match(switcher, /useEffect\(\(\) => \{\s*if \(panelRef\.current\?\.contains\(document\.activeElement\)\) trigger\.current\?\.focus\(\);\s*setOpen\(false\);\s*\}, \[resetKey\]\);/);
   assert.match(shell, /variant="drawer" pending=\{switcherPending\} resetKey=\{globalMenuOpen \? pathname : "closed"\}>/);
   assert.match(switcher, /if \(next\) trigger\.current\?\.focus\(\);/, "Safari and Firefox do not focus a button on click");
   assert.match(shell, /<div className="console-menu-body">\s*<EventMenuSearch[^>]*resultsId="mobile-event-menu-results" \/>\s*<div id="mobile-event-menu-results" className="console-menu-hubs">/, "search and tiles are one block");
   assert.match(switcherCss, /\.root\[data-variant="drawer"\]\[data-open="true"\] \.panel > \.groups \{\s*flex: 1 1 auto;\s*min-height: 0;\s*overflow-y: auto;/);
   // The card (it closes the list), Escape and choosing an event keep their focus-returning close.
-  assert.match(switcher, /onClick=\{toggle\}/);
+  assert.match(switcher, /onClick=\{\(event\) => toggle\(event\.detail === 0\)\}/);
   assert.match(switcher, /event\.key === "Escape" && open/);
-  assert.match(switcher, /onClick=\{close\}/);
+  assert.match(switcher, /onClick=\{current \? close : undefined\}/);
   // The rail popover is untouched: portal, fixed position, 480px cap.
   assert.match(switcher, /createPortal\(panel, document\.body\)/);
 });
@@ -125,4 +125,50 @@ test("summary CSS is hidden by default and only shown from 900px", () => {
   const wide = homeCss.slice(homeCss.indexOf("@media (min-width: 900px)"));
   assert.match(wide, /\.createForm:has\(> \.createSummary\)/);
   assert.match(wide, /grid-template-columns: minmax\(0, 1fr\) 260px;/);
+});
+
+test("the rail popover reads against a white page: stepped edge, raised shadow, a hairline above the directory link (P1, 2026-12-08)", () => {
+  const rail = switcherCss.match(/\.panel\[data-variant="rail"\] \{[^}]*\}/u)[0];
+  assert.match(rail, /border: 1px solid color-mix\(in srgb, var\(--line\), var\(--line-strong\) 45%\);/u);
+  assert.match(rail, /box-shadow: var\(--shadow-raised\);/u);
+  assert.match(switcherCss, /\.panel\[data-variant="rail"\] \.all \{[^}]*border-top: 1px solid var\(--line\);/su);
+  // The phone drawer's list and the event cards keep their own look.
+  assert.match(switcherCss, /\.panel\[data-variant="drawer"\] \{\s*position: static;[^}]*border-radius: 0;\s*\}/u);
+  assert.match(switcherCss, /\.item \{[^}]*border: 1px solid var\(--line\);/su);
+  assert.match(switcherCss, /\.item\[aria-current="true"\] \{\s*border-color: var\(--brand\);\s*background: var\(--brand-tint\);/u);
+});
+
+test("keyboard opening moves focus into the rail list; leaving past either end returns to the card, never a trap (P2-1)", () => {
+  assert.match(switcher, /onClick=\{\(event\) => toggle\(event\.detail === 0\)\}/);
+  assert.match(switcher, /focusListOnReady\.current = next && byKeyboard && variant === "rail";/);
+  assert.match(switcher, /const settled = open && \(load\.kind === "ready" \|\| load\.kind === "failed"\) \? load\.kind : null;/);
+  assert.match(switcher, /if \(document\.activeElement !== trigger\.current\) return;\s*const panel = panelRef\.current;\s*\(settled === "failed" \? panel\?\.querySelector<HTMLElement>\("button"\) : panel\?\.querySelector<HTMLElement>\("input\[type=search\]"\) \?\? current \?\? panel\?\.querySelector<HTMLElement>\("a\[href\]"\)\)\?\.focus\(\);/, 'a first read that failed hands focus to 다시 시도');
+  assert.match(switcher, /if \(event\.nativeEvent\.isComposing\) return;\s*if \(event\.key === "Escape" && open\)/, 'Escape during IME composition ends the composition, not the popover');
+  assert.match(switcher, /event\.key !== "Tab" \|\| !open \|\| variant !== "rail" \|\| !panelRef\.current\?\.contains\(document\.activeElement\)/);
+  assert.match(switcher, /event\.shiftKey \? document\.activeElement === stops\[0\] : document\.activeElement === stops\[stops\.length - 1\]\) \{ event\.preventDefault\(\); close\(\); \}/);
+  assert.match(switcher, /event\.key === "Escape" && open\) \{ event\.preventDefault\(\); event\.stopPropagation\(\); close\(\); return; \}/);
+});
+
+test("every opening re-reads the directory; the list on screen stays, and only the latest answer counts (P2-5)", () => {
+  assert.match(switcher, /const request = \+\+latestRequest\.current;\s*const refresh = load\.kind === "ready";\s*if \(!refresh\) setLoad\(\{ kind: "loading" \}\);/);
+  assert.match(switcher, /if \(request !== latestRequest\.current\) return;\s*if \(events\) setLoad\(\{ kind: "ready", events \}\);\s*else if \(!refresh\) setLoad\(\{ kind: "failed" \}\);/);
+  assert.match(switcher, /catch \{\s*if \(request === latestRequest\.current && !refresh\) setLoad\(\{ kind: "failed" \}\);/);
+  assert.match(switcher, /if \(next && load\.kind !== "loading"\) void loadEvents\(\);/, 'a first read that failed still retries on reopen');
+  // The current event is brought into view by scrolling the list only: no scrollIntoView, which would scroll the page.
+  assert.doesNotMatch(switcher, /scrollIntoView/);
+  assert.match(switcher, /list\.scrollTop -= box\.top - row\.top;[\s\S]*list\.scrollTop \+= row\.bottom - box\.bottom;/);
+  assert.match(switcher, /<div ref=\{groupsRef\} className=\{styles\.groups\}>/);
+});
+
+test("the rail popover scrolls only its list; a pressable row answers hover (P2-3, P2-4)", () => {
+  assert.match(switcherCss, /\.panel\[data-variant="rail"\] \{[^}]*display: flex;\s*flex-direction: column;\s*overflow: hidden;/su);
+  assert.match(switcherCss, /\.panel\[data-variant="rail"\] > \.groups \{\s*flex: 0 1 auto;\s*min-height: 0;\s*max-height: 480px;/u);
+  assert.match(switcherCss, /\.item:not\(\[aria-current="true"\]\):hover \{\s*border-color: var\(--line-strong\);/u);
+  // The drawer's own list rules are untouched.
+  assert.match(switcherCss, /\.panel\[data-variant="drawer"\] \.groups \{\s*max-height: none;/u);
+});
+
+test("the account popover has the same edge and lift as the event switcher popover (P2-2)", () => {
+  const globals = fs.readFileSync(path.join(DIR, "..", "globals.css"), "utf8");
+  assert.match(globals, /\.operator-menu \{\s*\/\*[^*]*\*\/\s*border: 1px solid color-mix\(in srgb, var\(--line\), var\(--line-strong\) 45%\);[^}]*box-shadow: var\(--shadow-raised\);/u);
 });

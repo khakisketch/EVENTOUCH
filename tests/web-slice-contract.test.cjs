@@ -807,7 +807,7 @@ test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {
   assert.doesNotMatch(shell, /mobile-primary-nav/, 'global destinations no longer occupy a persistent bottom bar');
   assert.match(shell, /aria-expanded=\{[^}]*\}/, 'top menu exposes its disclosure state');
   assert.match(shell, /renderEventsLink\("workspace-events-link-global", true\)/, 'there is an explicit list escape beyond the logo (「전체 행사」 on event screens)');
-  assert.match(read('app/console/console-ui/EventSwitcher.tsx'), />전체 행사 목록<\/Link>/);
+  assert.match(read('app/console/console-ui/EventSwitcher.tsx'), />전체 행사 목록<NavLinkPending edge \/><\/Link>/);
   assert.match(shell, /aria-current=\{isHome \? "page" : isEventPath \? "location"/);
   assert.match(shell, /mobileOperatorTriggerRef\.current\?\.contains\(target\)/);
   assert.doesNotMatch(globalStyles, /\.mobile-primary-nav\s*\{[^}]*position:\s*fixed;/s, 'no replacement bottom dock');

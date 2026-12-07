@@ -1,7 +1,7 @@
 "use client";
 import ProductButton from "../ui/ProductButton";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import ProductLink from "../ui/ProductLink";
@@ -410,6 +410,8 @@ function AgendaItem({ entry, clientName }: { entry: CalendarEntry; clientName: s
 
 export default function ConsoleHome() {
   const router = useRouter();
+  // The created event's screen is on its way (the list stays up meanwhile); said once, under the header, until the address changes.
+  const [opening, startOpening] = useTransition();
   const [state, setState] = useState<HomeState>({ kind: "loading" });
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<EventFilter>("all");
@@ -955,7 +957,7 @@ export default function ConsoleHome() {
       feedback={createDenied || refreshError || receiptNotice ? <>
         {createDenied}
         {refreshError ? <ConsoleFeedback kind="error">{refreshError} 이전 목록은 유지됩니다. <ProductButton variant="ghost" type="button" onClick={() => setReloadTick((tick) => tick + 1)}>다시 불러오기</ProductButton></ConsoleFeedback> : null}
-        {receiptNotice ? <ConsoleFeedback kind="success">{receiptNotice}</ConsoleFeedback> : null}
+        {receiptNotice ? <ConsoleFeedback kind="success">{receiptNotice}{opening ? " 행사 화면을 여는 중입니다." : ""}</ConsoleFeedback> : null}
       </> : undefined}
     >
 
@@ -984,7 +986,8 @@ export default function ConsoleHome() {
             : current)}
           onCreated={(eventId) => {
             setCreateOpen(false);
-            router.push(`/console/events/${encodeURIComponent(eventId)}`);
+            setReceiptNotice("행사를 만들었습니다.");
+            startOpening(() => router.push(`/console/events/${encodeURIComponent(eventId)}`));
           }}
         />
       ) : null}

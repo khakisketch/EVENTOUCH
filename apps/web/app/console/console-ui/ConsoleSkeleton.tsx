@@ -112,7 +112,7 @@ export default function ConsoleSkeleton({ shape = "list" }: { shape?: ConsoleSke
   );
 }
 
-/** Whole-page skeleton for route-level loading.tsx: header placeholder + body. */
+/** Whole-page skeleton for an address the registry cannot name (ConsoleRouteSkeleton): header placeholder + body. There is no route-level loading.tsx. */
 export function ConsolePageSkeleton({ shape = "list" }: { shape?: ConsoleSkeletonShape }) {
   return (
     <div className={`${styles.page} ${styles.group}`} aria-busy="true">

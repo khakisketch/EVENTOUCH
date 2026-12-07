@@ -145,7 +145,10 @@ test('the switches above the multi-screen items are plain links with aria-curren
     assert.ok(read(file).includes(`<${component} eventId={eventId} current="${current}"`), `${file} draws ${component}`);
   }
   // The shell hands the switch the event's features and the photo permission it already knows.
-  assert.match(shell, /<ConsoleViewContext\.Provider value=\{\{ eventFeatures: shellData\?\.scopedEventId === eventId \? eventFeatures : null, canManageEvidencePhotos: shellData\?\.canManageEvidencePhotos \?\? null \}\}>/u);
+  assert.match(shell, /<ConsoleViewContext\.Provider value=\{viewContext\}>/u);
+  assert.match(shell, /canManageEvidencePhotos = shellData\?\.canManageEvidencePhotos \?\? null;/u);
+  assert.match(shell, /eventFeatures: scopedHere \? eventFeatures : null/u);
+  assert.match(shell, /const scopedHere = shellData\?\.scopedEventId === eventId;/u);
 });
 
 test('the 행사 페이지 chip is one model on both screens, and the report card has no second 기간 분석 link', () => {

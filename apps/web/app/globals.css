@@ -1303,7 +1303,9 @@ a.pill:hover {
   font-weight: 500;
   line-height: 1.35;
   text-decoration: none;
-  transition: background var(--enter) ease-out, color var(--enter) ease-out;
+  /* Explicitly none (Astryx's link also sets a colour transition): when the active item changes, the old one fading out while
+     the new one fades in showed two active rows for a moment (2026-12-08). Only hover eases in, below. */
+  transition: none;
 }
 
 .console-nav-item svg {
@@ -1321,6 +1323,40 @@ a.pill:hover {
   background: var(--nav-hover);
   color: var(--nav-text);
   text-decoration: none;
+  transition: background var(--enter) ease-out, color var(--enter) ease-out;
+}
+
+/* Pending cue of a pressed console link (NavLinkPending): a thin bar in the link's own text colour. The component shows it only
+   after 150ms (in script, so reduced motion keeps the delay too); reduced motion then draws it still. */
+/* A descendant, not a child: ProductLink wraps its label in Astryx Text, so the bar is not a direct child of the anchor.
+   :where keeps this at zero specificity, so a link that positions itself some other way keeps its own rule. */
+:where(a:has(.nav-link-pending)) {
+  position: relative;
+}
+
+.nav-link-pending {
+  position: absolute;
+  inset-inline: var(--s3);
+  bottom: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.nav-link-pending[data-edge="true"] {
+  inset-inline: 0;
+  bottom: 0;
+}
+
+.nav-link-pending[data-pending="true"] {
+  opacity: 0.7;
+  animation: nav-pending-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes nav-pending-pulse {
+  50% { opacity: 0.3; }
 }
 
 .console-nav-item.active{
@@ -2912,10 +2948,11 @@ a.pill:hover {
 }
 
 .operator-menu {
-  border: 1px solid var(--line);
+  /* Same edge and lift as the event switcher popover (P1/P2-2, 2026-12-08): a --line edge and a 7% shadow read white on white. */
+  border: 1px solid color-mix(in srgb, var(--line), var(--line-strong) 45%);
   border-radius: var(--radius);
   background: var(--paper);
-  box-shadow: 0 14px 34px var(--shadow-color);
+  box-shadow: var(--shadow-raised);
 }
 
 .operator-menu-trigger:hover {

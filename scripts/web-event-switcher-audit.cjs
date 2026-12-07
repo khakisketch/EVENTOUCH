@@ -199,9 +199,20 @@ async function main() {
         const { page, context } = await open({ width: 1440, height: 800 }, `/console/events/${full.id}/participants`);
         await page.locator('.desktop-side-nav .console-rail-foot').waitFor({ timeout: 15000 });
         const attendee = rail(page).getByRole('link', { name: '참가자 페이지 열기 (새 탭)', exact: true });
-        const screen = rail(page).getByRole('link', { name: '대형 화면 열기 (새 탭)', exact: true });
+        // W38 (2026-12-04): one 대형 화면 entry in the foot is a button that opens the control drawer; the named audience window
+        // is opened from the drawer, never from a link in the rail.
+        const screen = rail(page).getByRole('button', { name: '대형 화면', exact: true });
         check('rail foot: 참가자 페이지 열기 opens a new tab at the public page', await attendee.count() === 1 && await attendee.getAttribute('target') === '_blank' && (await attendee.getAttribute('href')) === `/event/${full.slug}`);
-        check('rail foot: 대형 화면 열기 reuses the named screen window', await screen.count() === 1 && await screen.getAttribute('target') === `eventouch-screen-${encodeURIComponent(full.slug)}` && (await screen.getAttribute('href')) === `/screen/${full.slug}`);
+        check('rail foot: 대형 화면 is one button that opens a dialog, not a link, and the rail has no 대형 화면 열기 link', await screen.count() === 1 && await screen.getAttribute('aria-haspopup') === 'dialog' &&
+          await screen.getAttribute('href') === null && await rail(page).getByRole('link', { name: /대형 화면/ }).count() === 0);
+        await screen.click();
+        const drawer = page.getByRole('dialog', { name: '대형 화면' });
+        await drawer.waitFor({ timeout: 15000 });
+        const viewer = drawer.getByRole('link', { name: /대형 화면 창 열기/ });
+        await viewer.waitFor({ timeout: 15000 });
+        check('rail foot: the 대형 화면 drawer reuses the named audience window for the screen address', await viewer.getAttribute('target') === `eventouch-screen-${encodeURIComponent(full.slug)}` && (await viewer.getAttribute('href')) === `/screen/${full.slug}`);
+        await drawer.getByRole('button', { name: '닫기', exact: true }).click();
+        check('rail foot: closing the 대형 화면 drawer sends nothing and leaves the page where it was', await drawer.count() === 0 && page.url().endsWith(`/console/events/${full.id}/participants`));
         check('rail: no 고객사 / 팀·권한 link on an event screen', await page.locator('.desktop-side-nav').getByRole('link', { name: /^(고객사|팀·권한)$/ }).count() === 0);
         check('rail: 행사 설정 is the last menu row', (await page.locator('.desktop-side-nav .console-nav-group[aria-label="행사 메뉴"] a').last().textContent()).trim() === '행사 설정');
         const inner = await page.locator('.console-rail-scroll').evaluate((node) => node.scrollHeight - node.clientHeight);
@@ -214,15 +225,19 @@ async function main() {
       {
         const { page, context } = await open({ width: 1440, height: 800 }, `/console/events/${noScreen.id}/participants`);
         await page.locator('.desktop-side-nav .console-rail-foot').waitFor({ timeout: 15000 });
-        check('rail foot: 대형 화면 기능이 꺼진 행사에는 대형 화면 링크가 없다', await rail(page).getByRole('link', { name: /대형 화면 열기/ }).count() === 0 && await rail(page).getByRole('link', { name: /참가자 페이지 열기/ }).count() === 1);
+        check('rail foot: 대형 화면 기능이 꺼진 행사에는 대형 화면 항목이 없다', await rail(page).getByRole('button', { name: '대형 화면', exact: true }).count() === 0 && await rail(page).getByRole('link', { name: /대형 화면/ }).count() === 0 && await rail(page).getByRole('link', { name: /참가자 페이지 열기/ }).count() === 1);
         await context.close();
       }
       {
         const { page, context } = await open({ width: 1440, height: 800 }, `/console/events/${draft.id}/participants`);
         await page.locator('.desktop-side-nav .console-rail-foot').waitFor({ timeout: 15000 });
         const rows = rail(page).locator('[aria-disabled="true"]');
-        check('rail foot: a DRAFT event shows both rows disabled with the reason and no link', await rows.count() === 2 && await rail(page).getByRole('link').count() === 0 &&
-          (await rows.first().textContent()).includes('행사 준비를 마친 뒤 열 수 있습니다.') && await rows.first().getAttribute('href') === null);
+        // The attendee page does not exist before READY: that row is disabled with its reason (no link). The 대형 화면 entry (W38) only
+        // opens the control drawer, so it stays available while the event is a draft.
+        check('rail foot: a DRAFT event disables 참가자 페이지 열기 with the reason and no link, and the foot holds no link', await rows.count() === 1 && await rail(page).getByRole('link').count() === 0 &&
+          (await rows.first().textContent()).includes('행사 준비를 마친 뒤 열 수 있습니다.') && await rows.first().getAttribute('href') === null && (await rows.first().textContent()).includes('참가자 페이지 열기'));
+        const draftScreen = rail(page).getByRole('button', { name: '대형 화면', exact: true });
+        check('rail foot: a DRAFT event keeps the 대형 화면 entry enabled (it only opens the drawer)', await draftScreen.count() === 1 && await draftScreen.getAttribute('aria-disabled') === null);
         await context.close();
       }
       // The visible header and the one tab rule, desktop and phone.
@@ -230,14 +245,15 @@ async function main() {
         const geometry = async (pathName) => {
           const { page, context } = await open(viewport, `/console/events/${full.id}${pathName}`);
           await page.locator('main h1').first().waitFor({ timeout: 15000 });
-          await page.locator('[data-console-view-switch]').first().waitFor({ timeout: 15000 });
+          // 행사 페이지 (content, page) has the body index instead of a tab row (ConsoleRouteTabs); the other screens keep the tab row.
+          await page.locator('[data-console-view-switch], nav[aria-label="편집할 페이지"]').first().waitFor({ timeout: 15000 });
           const result = await page.evaluate(() => {
             const rect = (node) => { if (!node) return null; const box = node.getBoundingClientRect(); return { x: Math.round(box.x), y: Math.round(box.y), w: box.width, h: box.height }; };
             const h1 = document.querySelector('main h1');
             const header = h1.closest('header');
-            const tabs = header.querySelector('[data-console-view-switch]');
+            const tabs = header.querySelector('[data-console-view-switch]') ?? document.querySelector('nav[aria-label="편집할 페이지"]');
             const first = tabs.querySelector('a, button');
-            const selected = tabs.querySelector('[data-selected="true"], [aria-selected="true"]');
+            const selected = tabs.querySelector('[data-selected="true"], [aria-selected="true"], [aria-current="page"]');
             const style = selected ? getComputedStyle(selected) : null;
             return {
               h1: rect(h1), h1Visible: getComputedStyle(h1).clipPath === 'none' && h1.getBoundingClientRect().height > 8,
@@ -253,19 +269,22 @@ async function main() {
         };
         const content = await geometry('/content');
         const design = await geometry('/page');
-        check(`${label}: 행사 페이지 tabs keep one x and y across 안내 내용 / 화면 디자인`, content.firstTab.x === design.firstTab.x && content.firstTab.y === design.firstTab.y);
+        // 행사 페이지 has no tab row: its body index (편집할 페이지) is the one switch, so the index keeps one x and y across both screens.
+        check(`${label}: 행사 페이지 index keeps one x and y across 안내 내용 / 화면 디자인`, content.firstTab.x === design.firstTab.x && content.firstTab.y === design.firstTab.y);
         check(`${label}: the h1 is visible and the page does not overflow`, content.h1Visible && design.h1Visible && content.doc <= 0 && design.doc <= 0);
-        check(`${label}: the selected tab is a 2px underline cell with no radius`, content.selected.width === '2px' && content.selected.radius === '0px');
+        check(`${label}: 행사 페이지 index marks its own screen (aria-current) on each screen`, Boolean(content.selected) && Boolean(design.selected));
         check(`${label}: the description line sits under the title`, content.description && content.description.y > content.h1.y);
         if (label === 'mobile') {
-          const tops = [content.name, content.h1, content.description, content.primary, content.tabs].filter(Boolean).map((box) => box.y);
-          check('mobile: event name, title, description, primary, tabs run top to bottom', content.name && content.description && tops.every((y, index) => index === 0 || y > tops[index - 1]));
+          const tops = [content.name, content.h1, content.description, content.primary].filter(Boolean).map((box) => box.y);
+          check('mobile: event name, title, description, primary run top to bottom', content.name && content.description && tops.every((y, index) => index === 0 || y > tops[index - 1]));
           check('mobile: the title stays on one line', content.titleHeight <= content.line * 1.2);
         }
         const ops = await geometry('/operations');
         const rewards = await geometry('/rewards');
         check(`${label}: 현장 관리 tabs keep one x and y across 입퇴장·데스크 / 경품`, ops.firstTab.x === rewards.firstTab.x && ops.firstTab.y === rewards.firstTab.y);
         check(`${label}: 현장 관리 shows the title, tabs of 44px and no description`, ops.h1Visible && rewards.h1Visible && !ops.description && !rewards.description && ops.selected.height >= 44);
+        // The one tab rule (kept from the pre-W38 audit, now asserted where the tab row exists): the selected tab is a 2px underline cell, no radius.
+        check(`${label}: the selected tab is a 2px underline cell with no radius, below the title`, ops.selected.width === '2px' && ops.selected.radius === '0px' && ops.tabs.y > ops.h1.y);
         console.log(`INFO ${label}: 현장 관리 tab row y=${ops.firstTab.y}, title y=${ops.h1.y}`);
       }
     }
@@ -280,26 +299,25 @@ async function main() {
       dialogs.push(dialog.message());
       if (answer === 'accept') await dialog.accept(); else await dialog.dismiss();
     });
-    // V3.3: 행사 설정's main has no inline editable field any more (basics edit in a drawer); 참가 접수 has one (the capacity), whose
-    // unsaved value the shell's leave guard must protect the same way.
-    const settingsPath = `/console/events/${fixture.eventId}/participants/registration`;
-    await page.goto(`${fixture.baseUrl}${settingsPath}`, { waitUntil: 'networkidle' });
-    const field = page.locator('#registration-capacity');
-    await field.waitFor({ state: 'visible', timeout: 15000 });
+    // The shell's leave guard needs a screen with an inline draft: the message compose screen's text field (참가 접수's capacity now
+    // edits inside a drawer, which is modal and keeps the rail out of reach). Switching from compose lands on the other event's list.
+    const composePath = `/console/events/${fixture.eventId}/messages/compose`;
+    await page.goto(`${fixture.baseUrl}${composePath}`, { waitUntil: 'networkidle' });
+    const field = page.locator('main textarea').first();
+    await field.waitFor({ state: 'visible', timeout: 20000 });
     await field.click();
-    await field.press('End');
-    await field.type('7');
+    await field.type('초안 확인');
     await trigger(page).click();
     await page.getByRole('navigation', panelName).getByRole('link', { name: /두 번째 시연 포럼/ }).click();
     await page.waitForTimeout(1500);
     check('unsaved draft: leaving by the switcher asks first', dialogs.length === 1);
-    check('unsaved draft: cancel keeps the current event', page.url().includes(settingsPath) && page.url().includes(fixture.eventId));
+    check('unsaved draft: cancel keeps the current event and the draft', page.url().includes(composePath) && page.url().includes(fixture.eventId) && (await field.inputValue()) === '초안 확인');
     answer = 'accept';
     const panelNow = page.getByRole('navigation', panelName);
     if (!(await panelNow.isVisible())) await trigger(page).click();
     await panelNow.getByRole('link', { name: /두 번째 시연 포럼/ }).click();
-    await page.waitForURL(new RegExp(`/console/events/${otherId}/participants/registration`), { timeout: 15000 }).catch(() => {});
-    check('unsaved draft: confirming opens the chosen event', page.url().includes(`/console/events/${otherId}/participants/registration`));
+    await page.waitForURL(new RegExp(`/console/events/${otherId}/messages$`), { timeout: 15000 }).catch(() => {});
+    check('unsaved draft: confirming opens the chosen event (compose lands on its message list)', page.url().includes(`/console/events/${otherId}/messages`) && !page.url().includes('/compose'));
     await context.close();
 
     // W13 review fixes (2026-12-02): rail budget with a two-line name, and the phone drawer's list state.

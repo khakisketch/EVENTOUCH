@@ -4,7 +4,7 @@ import { Avatar } from "@astryxdesign/core/Avatar";
 
 import ProductButton from "../ui/ProductButton";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import Link from "../ui/ProductLink";
@@ -16,7 +16,8 @@ import { ConsoleViewContext } from "./console-ui/ConsoleViewSwitch";
 import EventMenuSearch from "./console-ui/EventMenuSearch";
 import EventSwitcher from "./console-ui/EventSwitcher";
 import ConsoleRouteSkeleton from "./console-ui/ConsoleRouteSkeleton";
-import { useConsoleLeaveConfirmation } from "./console-draft-guard";
+import NavLinkPending, { NAV_STATUS_ID } from "./NavLinkPending";
+import { useConsoleLeaveConfirmation, useConsoleLeaving } from "./console-draft-guard";
 import { consoleFetch, invalidateConsoleReads, SESSION_EXPIRED_EVENT, subscribeConsoleFreshness, warmConsoleRead } from "../../lib/console-api";
 import ConsoleNotice from "./console-ui/ConsoleNotice";
 import freshnessStyles from "./console-ui/freshness.module.css";
@@ -57,6 +58,9 @@ type ShellData = {
   /** Approvals waiting per event; ended and archived queues are left out. */
   pendingByEvent: Record<string, number>;
 };
+
+/** The features of an event not read yet: one array, so the context built from it stays the same object. */
+const NO_EVENT_FEATURES: string[] = [];
 
 function stageLabel(stage: string): string {
   switch (stage) {
@@ -217,6 +221,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   const pathname = usePathname() ?? "/console";
   const router = useRouter();
   const confirmLeave = useConsoleLeaveConfirmation();
+  const leaving = useConsoleLeaving();
   const currentPage = resolveConsolePage(pathname);
   const eventId = currentPage?.eventId ?? null;
   const currentPageId = currentPage?.pageId;
@@ -555,7 +560,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     shellData && ["AGENCY", "MANAGER"].includes(shellData.role)
   );
   const eventMeta = shellData?.currentEventMeta ?? null;
-  const eventFeatures = shellData?.currentEventFeatures ?? [];
+  const eventFeatures = shellData?.currentEventFeatures ?? NO_EVENT_FEATURES;
   const showPendingApprovalBadge = Boolean(
     showOperatorNavBadges && eventMeta && eventMeta.pending > 0 && isApprovalQueueRelevant(eventMeta.stage)
   );
@@ -564,6 +569,14 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   );
   const showManualDueBadge = Boolean(showOperatorNavBadges && eventMeta && (eventMeta.manualDue > 0 || (messageSummary?.eventId === eventId && messageSummary.due)));
   const showMessageSummaryUnknown = Boolean(showOperatorNavBadges && messageSummary?.eventId === eventId && messageSummary.status === "unknown");
+  // One object per change, not per render: every screen under the shell reads it, and most renders of the shell change none of these.
+  const scopedHere = shellData?.scopedEventId === eventId;
+  const canManageEvidencePhotos = shellData?.canManageEvidencePhotos ?? null;
+  const shellEventName = showCurrentEvent ? shellData?.currentEventName ?? null : null;
+  const viewContext = useMemo(
+    () => ({ eventFeatures: scopedHere ? eventFeatures : null, canManageEvidencePhotos, eventName: shellEventName }),
+    [scopedHere, eventFeatures, canManageEvidencePhotos, shellEventName],
+  );
   const switcherPending = showOperatorNavBadges ? shellData?.pendingByEvent : undefined;
   const otherEventsPending = Object.entries(switcherPending ?? {})
     .reduce((sum, [id, count]) => (id === eventId ? sum : sum + count), 0);
@@ -943,6 +956,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
       >
         {back ? <BackIcon /> : <EventsIcon />}
         <span className="console-nav-label">{label}</span>
+        <NavLinkPending />
       </Link>
     ) : null;
   }
@@ -958,6 +972,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
       >
         <ClientsIcon />
         <span className="console-nav-label">{CONSOLE_PAGES.clients.label}</span>
+        <NavLinkPending />
       </Link>
     ) : null;
   }
@@ -973,6 +988,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
       >
         <TeamIcon />
         <span className="console-nav-label">{CONSOLE_PAGES.team.label}</span>
+        <NavLinkPending />
       </Link>
     ) : null;
   }
@@ -1085,7 +1101,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
 
   function renderShortcuts(shortcuts: ReturnType<typeof eventMenuShortcuts>, className: string) {
     return shortcuts.map(({ label, href }) => <Link key={href} className={className}
-      href={href} data-event-menu-shortcut="" aria-current={pathname === href ? "page" : undefined}>{label}</Link>);
+      href={href} data-event-menu-shortcut="" aria-current={pathname === href ? "page" : undefined}>{label}<NavLinkPending /></Link>);
   }
 
   function renderRailPages(pages: ConsolePageId[]) {
@@ -1095,7 +1111,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
       const RailIcon = RAIL_ICONS[pageId];
       return <Link key={pageId} className={`console-nav-item console-workspace-link${railPageId === pageId ? " active" : ""}`}
         href={href} aria-current={railPageId === pageId ? "page" : undefined} data-rail-tip={railLabel(pageId)}>
-        {RailIcon ? <RailIcon /> : null}<span className="console-nav-label">{railLabel(pageId)}</span>{renderPageBadges(pageId)}
+        {RailIcon ? <RailIcon /> : null}<span className="console-nav-label">{railLabel(pageId)}</span>{renderPageBadges(pageId)}<NavLinkPending />
       </Link>;
     });
   }
@@ -1165,6 +1181,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
                       {RailIcon ? <RailIcon /> : null}
                       <span>{railLabel(pageId)}</span>
                       {renderPageBadges(pageId)}
+                      <NavLinkPending />
                     </Link>
                   );
                 })}
@@ -1184,7 +1201,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         aria-labelledby={eventsLinkId}
       >
         <div key={railCollapsed ? "collapsed" : "expanded"} className="nav-event-card" data-rail-tip={shellData?.currentEventName ?? "현재 행사"}>
-          <EventSwitcher eventId={eventId} pageId={currentPageId ?? "overview"} variant="rail" pending={switcherPending}>
+          <EventSwitcher eventId={eventId} pageId={currentPageId ?? "overview"} variant="rail" pending={switcherPending} resetKey={pathname}>
             {renderEventCard()}
           </EventSwitcher>
         </div>
@@ -1292,9 +1309,11 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           <div className="operator-organization-panel"><OrganizationSwitcher confirmLeave={confirmLeave} /></div>
           <Link className="operator-menu-item" href="/account/email">
             <span>내 계정 이메일 인증</span>
+            <NavLinkPending edge />
           </Link>
           <Link className="operator-menu-item" href="/account/password">
             <span>비밀번호 변경</span>
+            <NavLinkPending edge />
           </Link>
           <Link className="operator-menu-item" href="/help" target="_blank" rel="noopener noreferrer" aria-label="도움말·문의 (새 탭)">
             <span>도움말·문의</span>
@@ -1305,6 +1324,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
               href={consolePageHref("team")!}
             >
               <span>{CONSOLE_PAGES.team.label}</span>
+              <NavLinkPending edge />
             </Link>
           ) : null}
           {canManageTeam ? (
@@ -1332,6 +1352,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
 
   return (
     <div className="console-shell" data-rail={railCollapsed ? "collapsed" : "expanded"}>
+      <div id={NAV_STATUS_ID} className="sr-only" role="status" />
       {/* The collapse handle straddles the rail edge. It sits outside the rail so the rail neither
           clips it nor has to be raised over the page (and over dialogs rendered inside it). */}
       <ProductButton
@@ -1404,6 +1425,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         <div className="console-brand-row">
           <Link className="console-brand" href="/console">
             <span className="console-wordmark">EVENTOUCH</span>
+            <NavLinkPending edge />
           </Link>
           {showCurrentEvent && !railCollapsed ? (
             <ProductButton
@@ -1501,9 +1523,9 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           ) : null}
           <fieldset disabled={organization.changed} className={freshnessStyles.contextLock}>
             <legend className="sr-only">{organization.context.organizationName} 작업 화면{organization.changed ? " · 작업 중인 조직이 바뀌어 잠김" : ""}</legend>
-            <ConsoleViewContext.Provider value={{ eventFeatures: shellData?.scopedEventId === eventId ? eventFeatures : null, canManageEvidencePhotos: shellData?.canManageEvidencePhotos ?? null }}>
+            <ConsoleViewContext.Provider value={viewContext}>
               {showCurrentEvent && eventId && eventFeatures.includes("screen") && !organization.changed ? <EventScreenControl key={`${organization.context.organizationId}:${eventId}`} eventId={eventId} canDisplay={Boolean(shellData?.canDisplay && eventMeta?.stage !== "ARCHIVED")} /> : null}
-              <div key={`${eventId ?? "organization"}:${pageRevision}`} className="console-route-content">{children}</div>
+              <div key={`${eventId ?? "organization"}:${pageRevision}`} className="console-route-content" inert={leaving} aria-busy={leaving || undefined}>{children}</div>
             </ConsoleViewContext.Provider>
           </fieldset>
           </>}
