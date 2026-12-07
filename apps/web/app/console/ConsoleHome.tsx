@@ -990,7 +990,7 @@ export default function ConsoleHome() {
       ) : null}
 
       <ConsoleSection headingId="console-event-directory" title="행사 목록" description={directoryDescription} surface="plain" width="full" className={styles.directorySection}>
-        <div className={styles.tabsRow}>{stageTabs}</div>
+        <div className={`${styles.tabsRow} scroll-edge-frame`}>{stageTabs}</div>
         <ConsoleToolbar
           filters={
             <div className={styles.homeFilters} data-toolbar-span="full">

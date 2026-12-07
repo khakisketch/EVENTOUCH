@@ -75,4 +75,29 @@
   @media (prefers-reduced-motion: reduce) {
     .product-action { transition: none; }
   }
+
+  /* Scroll edge cue (2026-12-07 U6): a row that scrolls sideways shows where more is hidden. The scroller carries
+     data-edge (use-scroll-edge-cue; CountTabs keeps its own data-more) and fades that edge; the frame around it adds a
+     chevron. Both exist only while the row can scroll that way, so a row that fits shows nothing. Alpha-only mask. */
+  .scroll-edge-cue[data-edge="end"] { -webkit-mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s6)), transparent); mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--s6)), transparent); }
+  .scroll-edge-cue[data-edge="start"] { -webkit-mask-image: linear-gradient(to left, var(--ink) calc(100% - var(--s6)), transparent); mask-image: linear-gradient(to left, var(--ink) calc(100% - var(--s6)), transparent); }
+  .scroll-edge-cue[data-edge="both"] { -webkit-mask-image: linear-gradient(to right, transparent, var(--ink) var(--s6), var(--ink) calc(100% - var(--s6)), transparent); mask-image: linear-gradient(to right, transparent, var(--ink) var(--s6), var(--ink) calc(100% - var(--s6)), transparent); }
+  .scroll-edge-frame { position: relative; min-width: 0; }
+  .scroll-edge-frame::before,
+  .scroll-edge-frame::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    z-index: 1;
+    display: none;
+    width: 8px;
+    height: 8px;
+    border-top: 2px solid var(--muted);
+    border-right: 2px solid var(--muted);
+    pointer-events: none;
+  }
+  .scroll-edge-frame::after { right: var(--s2); transform: translateY(-50%) rotate(45deg); }
+  .scroll-edge-frame::before { left: var(--s2); transform: translateY(-50%) rotate(-135deg); }
+  .scroll-edge-frame:has([data-edge="end"], [data-edge="both"], [data-more="end"], [data-more="both"])::after { display: block; }
+  .scroll-edge-frame:has([data-edge="start"], [data-edge="both"], [data-more="start"], [data-more="both"])::before { display: block; }
 }
