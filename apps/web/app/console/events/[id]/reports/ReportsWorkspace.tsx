@@ -1277,7 +1277,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       URL.revokeObjectURL(url);
       setNotice(`PPTX를 내려받았습니다 · ${slideCount}장${omitted.length ? ` · 내용이 없어 빠진 항목: ${omitted.join(", ")}` : ""}`);
     } catch {
-      setFailure({ message: "PPTX 파일을 만들지 못했습니다. 다시 시도하거나 JSON 원본으로 내려받으세요." });
+      setFailure({ message: "PPTX 파일을 만들지 못했습니다. 다시 시도하거나 원본 데이터 파일로 내려받으세요." });
     } finally {
       setPptxBusy(false);
     }
@@ -1926,10 +1926,10 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                   <p className={styles.toolbarLabel}>내보내기</p>
                   <p className={styles.help}>PPTX는 선택한 항목만 담습니다. PDF는 인쇄에서 저장할 수 있습니다.</p>
                   <p className={styles.exportScope} id="report-export-scope-help">
-                    <strong>JSON 원본</strong>에는 화면에서 제외한 항목도 포함됩니다. 전달하기 전에 내용을 확인하세요.
+                    내려받는 <strong>원본 데이터 파일</strong>에는 선택하지 않은 항목도 들어갑니다. 전달하기 전에 내용을 확인하세요.
                   </p>
                   <ConsoleFormActions>
-                    <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={Boolean(draftDirty)} aria-describedby="report-export-scope-help" onClick={() => exportJson(detail)}>원본 파일 저장 (JSON)</ProductButton>
+                    <ProductButton type="button" variant="ghost" icon={<DocumentIcon />} disabled={Boolean(draftDirty)} aria-describedby="report-export-scope-help" onClick={() => exportJson(detail)}>원본 데이터 파일 저장</ProductButton>
                     {printStatus === "failed" ? (
                       <ProductButton type="button" variant="ghost" disabled={Boolean(draftDirty)} onClick={() => void printReport(detail, true)}>
                         사진 제외하고 인쇄
@@ -2402,7 +2402,7 @@ function ReportEditor({
           </details>
           <fieldset>
             <legend>화면·인쇄에 포함할 항목</legend>
-            <p className={styles.help}>선택하지 않은 항목도 JSON 원본에 포함됩니다.</p>
+            <p className={styles.help}>내려받는 원본 데이터 파일에는 선택하지 않은 항목도 들어갑니다.</p>
             {SECTION_LABELS.map((section) => (
               <label key={section.id} className={styles.check}>
                 <input

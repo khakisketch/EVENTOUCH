@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "../../ui/ProductLink";
-import { BangIcon, ChevronRightIcon, DocumentIcon, GiftIcon, InfoIcon, ListIcon, MessageIcon, PencilIcon, UploadIcon, UsersIcon } from "./ConsoleIcons";
+import { BangIcon, ChevronRightIcon, DocumentIcon, GiftIcon, ListIcon, MessageIcon, PencilIcon, QuestionIcon, UploadIcon, UsersIcon } from "./ConsoleIcons";
 import styles from "./console-task-queue.module.css";
 
 /** `note` is the one-line judgment under the name in the overview rows; other variants read `hint`. */
@@ -17,7 +17,7 @@ const ROW_ICONS: Record<string, ReactNode> = {
   approval: <UsersIcon />,
   "waitlist-review": <ListIcon />,
   "message-attention": <MessageIcon />,
-  qa: <InfoIcon />,
+  qa: <QuestionIcon />,
   photo: <UploadIcon />,
   post: <PencilIcon />,
   "reward-waiting": <GiftIcon />,

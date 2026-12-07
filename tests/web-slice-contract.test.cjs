@@ -1118,7 +1118,7 @@ test('web-reports-combine-live-analysis-with-snapshot-reports', () => {
   assert.match(reports, /고객사에 자동 전송되지는 않습니다/);
   assert.match(reports, /현재 집계를 새로 반영/);
   assert.match(reports, /이 보고서의 집계 유지/);
-  assert.match(reports, /원본 파일 저장 \(JSON\)/);
+  assert.match(reports, /원본 데이터 파일 저장/);
   // Cover: subtitle and note survive create/edit/versioning.
   assert.match(reports, /subtitle/);
   assert.match(reports, /coverNote/);

@@ -1381,10 +1381,10 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
               // 저장과 같은 event.features 명령(예상 기능 목록·멱등 영수증 포함)을 그대로 쓴다.
               (features ?? state.features).includes("venue") ? (
                 <p className={styles.help}>
-                  장소가 아직 없습니다. 행사 안내의 장소 안내에서 입력하세요.{" "}
                   {canWriteEvent(capabilities, "venue.save")
-                    ? <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/content#content-venue`}>장소 입력하기</ProductLink>
-                    : null}
+                    // U10: 입력할 수 있으면 안내는 한 번만 말한다(링크가 곧 입력 위치).
+                    ? <>장소가 아직 없습니다. <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/content#content-venue`}>행사 안내에서 장소 입력하기</ProductLink></>
+                    : "장소가 아직 없습니다. 행사 안내의 장소 안내에서 입력하세요."}
                 </p>
               ) : (
                 <p className={styles.help} id="settings-venue-off-help">
@@ -1856,6 +1856,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       <div className={styles.settingsFooter}>
         <ProductLink
           variant="ghost"
+          className={styles.footerBack}
           href={`/console/events/${encodeURIComponent(eventId)}`}
         >
           현황으로 돌아가기

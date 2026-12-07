@@ -1,13 +1,14 @@
 /* 운영 현황 일정 (V3.3 V19, 2026-12-02): 날짜 칩, 현재 띠, 짧은 시간순 목록, 시간표 버튼. 막대 자체는 overview-timeline.module.css. */
 .schedule { min-width: 0; padding-top: var(--s4); border-top: 1px solid var(--line); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s1) var(--s3); }
+/* U10 (2026-12-07): 시간표 switches the view in place, 일정 관리 leaves for the schedule editor. The switch is a bordered toggle, the link stays a text link, so the two no longer read as one pair of identical links. */
 .tableButton {
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
   min-height: var(--control-min-size);
-  padding: 0 var(--s2);
-  border: 0;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-medium);
   background: transparent;
   color: var(--ink);
@@ -61,7 +62,8 @@
 .copy strong { font-weight: var(--fw-strong); overflow-wrap: anywhere; word-break: keep-all; }
 .state { color: var(--success); font-size: var(--text-xs); font-weight: var(--fw-strong); white-space: nowrap; }
 .state[data-quiet] { color: var(--muted); }
-.row[data-status="current"] .copy strong { color: var(--brand-text); }
+/* U10 (2026-12-07): a running program is one green 진행 중 mark; its title stays ink (a brown title read as an error colour). */
+.row[data-status="current"] .copy strong { color: var(--ink); font-weight: var(--fw-heavy); }
 .row[data-status="done"] time strong, .row[data-status="done"] .copy strong { color: var(--muted); font-weight: var(--fw-regular); }
 .row[data-next] .copy strong { font-weight: var(--fw-heavy); }
 .more { display: flex; align-items: center; justify-content: center; min-height: var(--control-min-size); border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--brand-text); font: inherit; font-size: var(--small); font-weight: var(--fw-strong); cursor: pointer; }

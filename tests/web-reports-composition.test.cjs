@@ -124,7 +124,7 @@ test('실행 keeps the A4/16:9 toggle, exports as PPTX/JSON/인쇄, and the clos
   assert.match(workspace, /aria-pressed=\{printLayout === "wide"\}/u);
   assert.match(workspace, /className=\{styles\.exportGroup\}/u);
   assert.match(workspace, /PPTX 다운로드/u);
-  assert.match(workspace, /원본 파일 저장 \(JSON\)/u, 'JSON export keeps its full existing label');
+  assert.match(workspace, /원본 데이터 파일 저장/u, 'the data-file export keeps a plain-language label (no JSON jargon)');
   assert.match(workspace, /PDF 출력/u);
   assert.match(workspace, /className=\{styles\.closeBack\}/u);
   assert.match(workspace, /data-close-report-next/u);

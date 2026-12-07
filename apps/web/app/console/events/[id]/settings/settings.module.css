@@ -354,6 +354,9 @@
   border-top: 1px solid var(--line);
 }
 
+/* U10 (2026-12-07): the ghost link's own 16px side padding pushed its text in from the card edge; the text now starts on the card's left edge (the 44px target is kept). */
+.footerBack { margin-inline-start: calc(-1 * (var(--s4) + 1px)); }
+
 .footerResult {
   margin: 0;
   color: var(--muted);

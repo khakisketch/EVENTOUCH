@@ -1280,3 +1280,37 @@
 
 .attendanceReviewDetails > summary { cursor: pointer; color: var(--muted); font-size: var(--text-sm); font-weight: 600; }
 .attendanceReviewDetails .closeFacts { margin-top: var(--s2); }
+
+/* U3 (2026-12-07): every fold on this screen uses the same + / − mark. The browser's default triangle
+   (reportHistory, analysisDisclosure, optionalCover, attendanceReviewDetails, analysisDetails, diff)
+   sat beside the + / − folds (fold, analysisNote, closeDetails). */
+.reportHistory > summary,
+.analysisDisclosure > summary,
+.optionalCover > summary,
+.attendanceReviewDetails > summary,
+.analysisDetails > summary,
+.diff > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  list-style: none;
+}
+.reportHistory > summary::-webkit-details-marker,
+.analysisDisclosure > summary::-webkit-details-marker,
+.optionalCover > summary::-webkit-details-marker,
+.attendanceReviewDetails > summary::-webkit-details-marker,
+.analysisDetails > summary::-webkit-details-marker,
+.diff > summary::-webkit-details-marker { display: none; }
+.reportHistory > summary::before,
+.analysisDisclosure > summary::before,
+.optionalCover > summary::before,
+.attendanceReviewDetails > summary::before,
+.analysisDetails > summary::before,
+.diff > summary::before { content: "+"; font-weight: var(--fw-heavy); }
+.reportHistory[open] > summary::before,
+.analysisDisclosure[open] > summary::before,
+.optionalCover[open] > summary::before,
+.attendanceReviewDetails[open] > summary::before,
+.analysisDetails[open] > summary::before,
+.diff[open] > summary::before { content: "−"; }

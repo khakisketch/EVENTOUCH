@@ -213,6 +213,17 @@ export function InfoIcon({ className }: IconProps) {
   );
 }
 
+/** A speech bubble holding a question mark: guest questions (Q&A), not the "i" of general information. */
+export function QuestionIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-8l-4.500 3.500V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z" />
+      <path d="M10.200 9.200a1.800 1.800 0 1 1 2.800 1.500c-.7.4-1 .8-1 1.400" />
+      <path d="M12 14v.1" />
+    </svg>
+  );
+}
+
 export function KeyIcon({ className }: IconProps) {
   return (
     <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
