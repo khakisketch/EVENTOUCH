@@ -511,8 +511,8 @@ export default function TeamWorkspace() {
   // Roles with nobody in them are not filters: only 전체 is always there, and the chosen one never disappears under the pointer.
   const peopleTabItems = [
     { key: "all", label: "전체", count: state.accounts.length, srLabel: `전체 구성원 · ${state.accounts.length}명` },
-    // 2026-12-02 freeze: nothing here creates STAFF, but existing STAFF rows get a filter (only while one exists, via the count filter below) so the chips add up to 전체.
-    ...(["AGENCY", "MANAGER", "STAFF"] as const).map((role) => {
+    // 2026-12-02 freeze: 현장 스태프 is not a filter. Existing STAFF rows stay in 전체.
+    ...(["AGENCY", "MANAGER"] as const).map((role) => {
       const count = state.accounts.filter((account) => account.role === role).length;
       return { key: role, label: roleLabel(role), count, srLabel: `${roleLabel(role)} · ${count}명` };
     }),

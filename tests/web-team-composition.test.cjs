@@ -64,8 +64,6 @@ test("reopened 2026-11-20 (디자인 시스템 적용): count tabs that also nar
   assert.match(css, /\.personContact\s*\{[^}]*text-overflow:\s*ellipsis/su, "a long address ends in an ellipsis on one line");
   assert.match(css, /\.personContact \.contactDomain\s*\{[^}]*display:\s*inline;/su, "inside a one-line row the domain is inline, so the ellipsis can cut it anywhere (member and permission rows share .personContact)");
   assert.match(team, /\.filter\(\(item\) => item\.key === "all" \|\| item\.key === peopleFilter \|\| item\.count > 0\)/u, "empty roles are hidden, 전체 and the chosen one stay");
-  assert.match(team, /\(\["AGENCY", "MANAGER", "STAFF"\] as const\)\.map\(\(role\) => \{/u, "existing 현장 스태프 get a chip so the role chips add up to 전체; the count filter hides it when nobody holds it");
-  assert.doesNotMatch(team, /\{ key: "STAFF"/u, "no standalone STAFF chip entry bypasses the count filter");
   assert.match(team, /const ROLE_PILL_TONE: Record<string, StatusPillTone> = \{ AGENCY: "ink", MANAGER: "info", STAFF: "ok" \}/u);
   assert.match(team, /<StatusPill tone="wait" size="sm" dot>대기 중<\/StatusPill>/u);
   assert.match(team, /<StatusPill tone="neutral" size="sm" dot>사용 중지<\/StatusPill>/u);
