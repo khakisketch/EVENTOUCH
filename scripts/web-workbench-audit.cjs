@@ -716,15 +716,17 @@ async function main() {
     await page.locator('#roster-search').fill('없는 사람 찾기');
     check('empty filter has truthful count', (await page.locator('.participant-count').textContent()).includes('0명 / 전체 100명'));
     await page.screenshot({ path: `${OUT}/state-empty-roster-390.png`, fullPage: true });
-    await page.goto(base + '/operations#ops-booth-mode');
+    await page.goto(base + '/booths#ops-booth-mode'); // the booth sections live on the 부스 tab since 2026-12-08 (X3)
     await page.locator('#ops-booth-mode').waitFor();
     await page.waitForFunction(() => document.querySelector(':is(section,[role=region])[aria-labelledby="ops-booth-mode"] details')?.open === true);
     check('preset anchor opens its controls', await page.locator(':is(section,[role=region])[aria-labelledby="ops-booth-mode"] details').evaluate(e => e.open));
     await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(base + '/booths');
+    // 2026-12-08 (X3): the two before-the-day presets (인증 방식, 부스 지도) are the 부스 tab's only disclosures and start folded; the live setup fold stays on the reception setup.
+    await page.locator('#ops-booths').waitFor();
+    check('desktop presets start folded', await page.locator('main details').evaluateAll(nodes => nodes.length === 2 && nodes.every(e => !e.open)));
     await page.goto(base + '/operations?setup=1');
-    // Reopened 2026-11-24: 진행 중에는 데스크 보드가 먼저 보이고 설정 2단계도 접힌 details 하나다(프리셋 2개 + 접힌 설정 1개).
     await page.locator('#ops-board, #ops-desks').first().waitFor();
-    check('desktop presets start folded', await page.locator('main details').evaluateAll(nodes => nodes.length >= 2 && nodes.length <= 3 && nodes.every(e => !e.open)));
     // Every permitted destination is available without opening another group.
     // Reopened 2026-12-01 (메뉴 8개): the rail is one flat list with no group labels.
     const hubLabels = await page.locator('.desktop-side-nav .console-nav-group > .nav-section-label').allTextContents();

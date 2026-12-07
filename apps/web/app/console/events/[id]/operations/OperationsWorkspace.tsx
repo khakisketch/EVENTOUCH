@@ -252,9 +252,15 @@ function boothStockWarning(capacity: number, used: number): string | null {
   return left <= Math.max(1, Math.floor(capacity / 10)) ? `수량 ${left}개 남음 · 곧 인증이 멈춥니다.` : null;
 }
 
-/** `receiveHref`: the setup view (`?setup=1`) offers its way back to the receiving screen as the first header button, so its switch stays in the top row like the other 현장 관리 screens. */
-export default function OperationsWorkspace({ eventId, publicBase = null, receiveHref }: { eventId: string; publicBase?: string | null; receiveHref?: string }) {
+/**
+ * `receiveHref`: the setup view (`?setup=1`) offers its way back to the receiving screen as the first header button, so its switch stays in the top row like the other 현장 관리 screens.
+ * `view` (X3, 2026-12-08): "desks" is the reception setup view (desks, entry); "booths" is the 부스 tab (booth list, 인증 방식,
+ * 스탬프 완주 경품, 부스 지도). Both views are this one workspace, so commands, receipts, conflicts and recovery are never copied.
+ */
+export default function OperationsWorkspace({ eventId, publicBase = null, receiveHref, view = "desks" }: { eventId: string; publicBase?: string | null; receiveHref?: string; view?: "desks" | "booths" }) {
   const router = useRouter();
+  const boothsView = view === "booths";
+  const pageId = boothsView ? "booths" : "operations";
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reloadTick, setReloadTick] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -321,7 +327,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const [presetOpen, setPresetOpen] = useState({ mode: false, map: false });
   // 진행 중에는 설정 2단계가 접힌 한 줄로 내려간다. 앵커로 들어오면 펼친다.
   const [setupOpen, setSetupOpen] = useState(false);
-  const liveBoard = state.kind === "ready" && state.stage === "LIVE";
+  const liveBoard = state.kind === "ready" && state.stage === "LIVE" && !boothsView;
+  const boothsReady = boothsView && state.kind === "ready";
   // "N분 전" 표시용 시계. 서버 시각이 아니라 화면 표시용이라 30초마다만 갱신한다.
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -665,12 +672,17 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
         window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
           document.getElementById(anchor)?.scrollIntoView({ block: "start" });
         }));
+      } else if (boothsReady && SETUP_ANCHORS.has(anchor)) {
+        // The 부스 tab shows every booth section unfolded; an old #ops-booth* address lands on its section once it has loaded.
+        window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+          document.getElementById(anchor)?.scrollIntoView({ block: "start" });
+        }));
       }
     };
     applyHash();
     window.addEventListener("hashchange", applyHash);
     return () => window.removeEventListener("hashchange", applyHash);
-  }, [liveBoard]);
+  }, [liveBoard, boothsReady]);
 
   // Event switch resets the handoff slice (never a key remount): a stale
   // handoff notice or an already-consumed marker from the previous event
@@ -1086,14 +1098,14 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const receiveLink = receiveHref ? <ProductLink variant="ghost" href={receiveHref}>← 접수 화면으로</ProductLink> : undefined;
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="operations" titleSwitch={<OnsiteViewSwitch eventId={eventId} current="operations" />} headerActions={receiveLink} eventId={eventId}>
+      <ConsolePage pageId={pageId} titleSwitch={<OnsiteViewSwitch eventId={eventId} current={pageId} />} headerActions={receiveLink} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="list" message="현장 운영 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="operations" titleSwitch={<OnsiteViewSwitch eventId={eventId} current="operations" />} headerActions={receiveLink} eventId={eventId}>
+      <ConsolePage pageId={pageId} titleSwitch={<OnsiteViewSwitch eventId={eventId} current={pageId} />} headerActions={receiveLink} eventId={eventId}>
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
     );
@@ -1359,8 +1371,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
 
   return (
     <ConsolePage
-      pageId="operations"
-      titleSwitch={<OnsiteViewSwitch eventId={eventId} current="operations" />}
+      pageId={pageId}
+      titleSwitch={<OnsiteViewSwitch eventId={eventId} current={pageId} />}
       eventId={eventId}
       eventName={state.eventName || undefined}
       headerActions={receiveLink}
@@ -1375,14 +1387,15 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               현장 운영을 변경할 운영 권한이 없습니다. 현황 조회는 그대로 볼 수 있습니다.
             </ConsoleFeedback>
           ) : null}
-          {(canWriteOnsite || canWriteBooth) && !canWriteOnsite ? (
+          {!boothsView && canWriteBooth && !canWriteOnsite ? (
             <ConsoleFeedback kind="warning">
-              데스크 변경은 현장 운영 권한이 없습니다. 다른 구역은 그대로 변경할 수 있습니다.
+              데스크 변경은 현장 운영 권한이 없습니다.
+              {stampEnabled ? <> 부스는 <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/booths`}>부스 탭</ProductLink>에서 변경할 수 있습니다.</> : null}
             </ConsoleFeedback>
           ) : null}
-          {(canWriteOnsite || canWriteBooth) && !canWriteBooth ? (
+          {boothsView && canWriteOnsite && !canWriteBooth ? (
             <ConsoleFeedback kind="warning">
-              부스·스탬프 지도 변경은 부스 권한이 없습니다. 다른 구역은 그대로 변경할 수 있습니다.
+              부스·스탬프 지도 변경은 부스 권한이 없습니다. 현황 조회는 그대로 볼 수 있습니다.
             </ConsoleFeedback>
           ) : null}
           {failure && !(deskOpen || boothOpen || assignOpen) ? (
@@ -1466,6 +1479,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
         remaining={desks.some((desk) => desk.open && desk.action === "IN") ? 0 : 1}
       >
       <div className={styles.steps}>
+          {!boothsView ? (<>
           <ConsoleSection
             headingId="ops-desks"
             title="입장 데스크 만들기"
@@ -1566,11 +1580,12 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               </div>
             </div>
           </ConsoleSection>
+          </>) : null}
 
-          {stampEnabled ? (
+          {boothsView && stampEnabled ? (
           <ConsoleSection
             headingId="ops-booths"
-            title="부스 (선택)"
+            title="부스"
             heading="rule"
             description={boothSummary}
             className={`${styles.anchorSection} ${styles.stepSection}`}
@@ -1621,15 +1636,22 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             ) : (
               <ConsoleEmptyState title="등록된 부스가 없습니다" />
             )}
+            {stampMode !== "SELF" && booths.length ? (
+              <p className={styles.hint}>
+                스태프 확인 방식입니다. 운영자는 접수·입장 화면에서 참가자 티켓을 확인해 부스 인증을 처리합니다.
+                <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>접수·입장에서 처리</ProductLink>
+              </p>
+            ) : null}
           </ConsoleSection>
-          ) : (
+          ) : boothsView ? (
             <p className={styles.optionalNote}>
               부스 인증이 필요한 행사는 행사 설정의 기능에서 켜세요.
               <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`}>부스 인증 기능 켜기</ProductLink>
             </p>
-          )}
+          ) : null}
       </div>
 
+      {boothsView ? (
       <div className={styles.presetGrid}>
       {stampEnabled ? (
         <ConsoleSection headingId="ops-booth-mode" title="부스 인증 방식" className={styles.anchorSection}>
@@ -1917,6 +1939,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
         </ConsoleSection>
       ) : null}
       </div>
+      ) : null}
       </SetupFold>
 
       {deskOpen ? (

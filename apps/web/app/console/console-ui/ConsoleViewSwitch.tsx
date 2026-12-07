@@ -10,7 +10,7 @@
  *   행사 페이지   안내 내용 | 화면 디자인 | 신청 양식  (/content, /page, /form)
  *   참가자        명단 | 참가 접수                (/participants, /participants/registration)
  *   결과 보고서   행사 마감 | 보고서 | 현장 사진 | 기간 분석  (/reports 안의 두 칸 + /photos, /analysis)
- *   현장 관리     입퇴장·데스크 | 경품 지급         (/operations, /rewards)
+ *   행사 운영     접수·입장 | 프로그램 | 부스 | 경품 지급  (/operations, /programs, /booths, /rewards)
  * 결과 보고서의 앞 두 칸(행사 마감·보고서)은 보고서 화면 안의 탭이라 `tabs`로 받는 한 줄이다
  * (ConsoleSectionNav variant="switch", 방향키·aria-selected·주소 조각은 그쪽이 맡는다). 보고서 화면이 아직
  * 불러오는 중이거나 실패했을 때는 `tabs` 없이 보고서 칸이 링크로 남는다.
@@ -24,7 +24,7 @@
  */
 import Link from "next/link";
 import { createContext, Fragment, useContext, type ReactNode } from "react";
-import { consolePageHref, type ConsolePageId } from "../console-navigation";
+import { consolePageHref, PROGRAM_TAB_FEATURES, type ConsolePageId } from "../console-navigation";
 import NavLinkPending from "../NavLinkPending";
 import { MESSAGE_WORK_TABS, PROGRAMS_WORK_TABS, SETTINGS_WORK_TABS, type WorkTabsSpec } from "./console-work-tabs";
 import styles from "./console-view-switch.module.css";
@@ -145,15 +145,21 @@ export function ReportViewSwitch({ eventId, current, tabs, inert }: { eventId: s
   );
 }
 
-/** 현장 관리: entry, desks and booths | prize handout. Drawn only when 경품 is on for the event. */
-export function OnsiteViewSwitch({ eventId, current, inert }: { eventId: string; current: "operations" | "programs" | "rewards"; inert?: boolean }) {
+/**
+ * 행사 운영 (X1·X2, 2026-12-08): 접수·입장 | 프로그램 | 부스 | 경품 지급. Each tab is judged by its own feature, so a booth-only or
+ * reward-only event never gets a tab that leads to another screen: 프로그램 by the participation features, 부스 by `stamp`,
+ * 경품 지급 by `reward`. The screen being shown always keeps its own tab (a direct address to a feature that is off still reads
+ * its safe notice under a matching tab).
+ */
+export function OnsiteViewSwitch({ eventId, current, inert }: { eventId: string; current: "operations" | "programs" | "booths" | "rewards"; inert?: boolean }) {
   const { eventFeatures } = useContext(ConsoleViewContext);
   return (
     <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="행사 운영 화면" roomy inert={inert}
       items={[
         { pageId: "operations", label: "접수·입장" },
-        { pageId: "programs", label: "프로그램", show: eventFeatures === null || eventFeatures.some(feature => ["poll", "quiz", "qa", "draw", "survey", "stamp", "photo", "board"].includes(feature)) },
-        { pageId: "rewards", label: "부스·경품", show: eventFeatures === null || eventFeatures.includes("reward") || eventFeatures.includes("stamp"), ...(eventFeatures && !eventFeatures.includes("reward") && current !== "rewards" ? { href: `/console/events/${encodeURIComponent(eventId)}/operations?setup=1#ops-booths` } : {}) },
+        { pageId: "programs", label: "프로그램", show: eventFeatures === null || eventFeatures.some(feature => PROGRAM_TAB_FEATURES.includes(feature)) },
+        { pageId: "booths", label: "부스", show: eventFeatures === null || eventFeatures.includes("stamp") },
+        { pageId: "rewards", label: "경품 지급", show: eventFeatures === null || eventFeatures.includes("reward") },
       ]} />
   );
 }
@@ -183,6 +189,7 @@ export function ConsoleRouteTabs({ pageId, eventId }: { pageId: ConsolePageId; e
       return null; // 행사 페이지 uses the body index instead.
     case "operations":
     case "programs":
+    case "booths":
     case "rewards":
       return <OnsiteViewSwitch eventId={eventId} current={pageId} inert />;
     case "reports":

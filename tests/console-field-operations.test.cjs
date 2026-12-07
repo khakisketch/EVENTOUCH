@@ -47,7 +47,7 @@ test("same-day and before-the-day sections split through one summary slot", () =
     assert.match(source, new RegExp(`headingId="${id}"`), `the ${id} section keeps its anchor`);
   }
   assert.doesNotMatch(source, /headingId="ops-staff"/u, "the 휴대폰 스태프 section is hidden (H2)");
-  assert.doesNotMatch(source, /console\/events\/\$\{[^}]*\}\/(?!(?:page|programs)\b)[a-z-]+`(?!\/)/u, "handoffs use only the existing page and participation routes");
+  assert.doesNotMatch(source, /console\/events\/\$\{[^}]*\}\/(?!(?:page|programs|operations|booths)\b)[a-z-]+`(?!\/)/u, "handoffs use only the existing page, participation, reception and booth-tab routes");
 });
 
 test("presets start folded with current values and anchor recovery", () => {

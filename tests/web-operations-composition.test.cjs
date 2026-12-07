@@ -40,7 +40,16 @@ test("approved operations design stays locked", () => {
   assert.doesNotMatch(ops, /\/staff[`"/]/u, "the setup screen links, copies and names no /staff address (H4)");
   assert.match(ops, /<DeviceFrame variant="phone"/u, "step 2 previews the scan screen on a phone");
   assert.doesNotMatch(ops, /ops-display|ops-participation|전광판 출력|ScreenIcon/u, "display and participation work left for 현장 모드");
-  assert.match(ops, /\{stampEnabled \? \(\s*<ConsoleSection\s+headingId="ops-booths"/u, "booths are an optional section, only with the feature on");
+  assert.match(ops, /\{boothsView && stampEnabled \? \(\s*<ConsoleSection\s+headingId="ops-booths"/u, "booths are an optional section, only with the feature on and only on the 부스 tab");
+  // X3 (2026-12-08): one workspace, two views. The reception setup view draws desks only; the 부스 tab draws the booth sections.
+  assert.match(ops, /view = "desks" \}: \{[^}]*view\?: "desks" \| "booths"/u, "the same workspace takes a view, defaulting to the reception setup");
+  assert.match(ops, /const pageId = boothsView \? "booths" : "operations";/u);
+  assert.match(ops, /\{!boothsView \? \(<>\s*<ConsoleSection\s+headingId="ops-desks"[\s\S]*?headingId="ops-scan"[\s\S]*?<\/>\) : null\}/u, "desks and the entry step belong to the reception view only");
+  assert.match(ops, /\{boothsView \? \(\s*<div className=\{styles\.presetGrid\}>[\s\S]*?headingId="ops-booth-mode"[\s\S]*?headingId="ops-stamp-goal"[\s\S]*?headingId="ops-booth-map"/u, "인증 방식, 완주 경품 and the map belong to the 부스 tab only");
+  assert.match(ops, /const liveBoard = state\.kind === "ready" && state\.stage === "LIVE" && !boothsView;/u, "the live board and its setup fold never draw on the 부스 tab");
+  assert.equal([...ops.matchAll(/<ConsolePage\s+pageId=\{pageId\}|<ConsolePage pageId=\{pageId\}/gu)].length, 3, "loading, failed and ready states share one page id and one tab row");
+  assert.equal([...ops.matchAll(/<OnsiteViewSwitch eventId=\{eventId\} current=\{pageId\} \/>/gu)].length, 3, "the tab row stays in place in every state");
+  assert.match(ops, /operationRecovery\(\) : null\}\s*\{otherOperationReceipt/u, "the pending-operation panel renders above both views");
   assert.doesNotMatch(ops, /styles\.kpiStrip|styles\.kpiCard/u, "no big-number strip on a work screen");
   assert.equal(ops.match(/surface="panel"/g)?.length ?? 0, 0, "no panel around a list");
   // Reopened 2026-11-20 (디자인 시스템 적용): steps are white hairline cards; the step state is a StatusPill (amber = waiting on a person).
@@ -137,8 +146,9 @@ test("live stage opens on a desk board and folds the setup steps", () => {
   assert.match(css, /\.foldSummary,\s*\.addressRow\s*\{[^}]*min-height:\s*52px/su, "the folded row keeps the touch target");
   assert.match(ops, /const SETUP_ANCHORS = new Set\(\["ops-desks", "ops-staff", "ops-scan", "ops-booths", "ops-booth-mode", "ops-stamp-goal", "ops-booth-map"\]\)/u);
   assert.match(ops, /liveBoard && SETUP_ANCHORS\.has\(anchor\)[\s\S]*?setSetupOpen\(true\)[\s\S]*?scrollIntoView/u, "a hash on a setup anchor opens the fold and scrolls to it");
-  assert.match(ops, /\}, \[liveBoard\]\);/u, "the hash is applied again once the live workspace has loaded");
-  assert.match(ops, /\{stampEnabled \? \(\s*<ConsoleSection\s+headingId="ops-booths"/u, "booths stay on the setup side and only with 부스 인증 on");
+  assert.match(ops, /\}, \[liveBoard, boothsReady\]\);/u, "the hash is applied again once the live workspace (or the 부스 tab) has loaded");
+  assert.match(ops, /else if \(boothsReady && SETUP_ANCHORS\.has\(anchor\)\)[\s\S]*?scrollIntoView/u, "an old #ops-booth* address lands on its section on the 부스 tab");
+  assert.match(ops, /\{boothsView && stampEnabled \? \(\s*<ConsoleSection\s+headingId="ops-booths"/u, "booths live on the 부스 tab, only with 부스 인증 on");
 
   // Entry records that cannot be read are never turned into numbers.
   assert.match(ops, /deskBoardStats\(\s*workspace\.checks,\s*canManageChecks \? sourceAvailability\?\.checks === true : workspace\.checksAvailable === true,/u, "the same readability rule as 운영 현황");

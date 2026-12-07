@@ -44,7 +44,7 @@ test('every menu parent has one description line (V3.3 V10); entered screens and
     assert.equal(nav.consolePageDescription(page), expected[parent], `${page} shares ${parent}`);
   }
   // 행사 운영 (and the screens under it) has no description line (V8): the title and the 44px tabs only.
-  for (const page of ['operations', 'programs', 'draws', 'rewards', 'overview', 'participantImport', 'live']) assert.equal(nav.consolePageDescription(page), undefined, `${page} draws no description`);
+  for (const page of ['operations', 'programs', 'booths', 'draws', 'rewards', 'overview', 'participantImport', 'live']) assert.equal(nav.consolePageDescription(page), undefined, `${page} draws no description`);
 });
 
 test('현장 모드 is on no menu and in no search result, but its route and code stay', () => {
@@ -67,6 +67,8 @@ test('the hidden screens stay searchable from the item that holds them', () => {
   assert.deepEqual(lead('participants', '명단 가져오기'), [['명단 가져오기', '/console/events/demo%20event/participants/import', 'participantImport']]);
   assert.deepEqual(lead('operations', '추첨'), [['참여 프로그램', '/console/events/demo%20event/programs', 'programs'], ['추첨·투표', '/console/events/demo%20event/draws', 'draws']]);
   assert.deepEqual(lead('operations', '경품'), [['경품 지급', '/console/events/demo%20event/rewards', 'rewards']]);
+  assert.deepEqual(lead('operations', '스탬프'), [['부스', '/console/events/demo%20event/booths', 'booths']]);
+  assert.deepEqual(lead('operations', '지도'), [['부스', '/console/events/demo%20event/booths', 'booths']]);
   assert.deepEqual(lead('reports', '현장 사진'), [['현장 사진', '/console/events/demo%20event/photos', 'photos']]);
   assert.deepEqual(lead('reports', '기간 분석'), [['기간 분석', '/console/events/demo%20event/analysis', 'analysis']]);
   assert.deepEqual(lead('reports', ''), []);
@@ -84,7 +86,7 @@ test('the hidden screens stay searchable from the item that holds them', () => {
 
 test('a screen under an item lights its parent item', () => {
   const expected = {
-    attendeePage: 'content', programs: 'operations', draws: 'operations', rewards: 'operations', photos: 'reports', analysis: 'reports',
+    attendeePage: 'content', programs: 'operations', booths: 'operations', draws: 'operations', rewards: 'operations', photos: 'reports', analysis: 'reports',
     participantImport: 'participants',
     overview: 'overview', participants: 'participants', messages: 'messages', content: 'content',
     operations: 'operations', reports: 'reports', settings: 'settings',
@@ -113,8 +115,10 @@ test('the switches above the multi-screen items are plain links with aria-curren
   assert.match(sw, /id: "home", label: "홈"[\s\S]*?notice: "공지", program: "일정", venue: "장소"[\s\S]*?id: "form", label: "신청 양식"/u);
   assert.match(sw, /\.\.\.\(tabs \? \[\] : \[\{ pageId: "reports" as const, label: "보고서" \}\]\),\s*\{ pageId: "photos", label: "현장 사진", show: canManageEvidencePhotos !== false \},\s*\{ pageId: "analysis", label: "기간 분석" \}/u);
   assert.match(sw, /ariaLabel="행사 운영 화면" roomy/u, 'the 행사 운영 switch keeps 44px segments on every pointer');
-  assert.match(sw, /\{ pageId: "operations", label: "접수·입장" \},\s*\{ pageId: "programs", label: "프로그램", show: eventFeatures === null/u);
-  assert.match(sw, /\{ pageId: "rewards", label: "부스·경품", show: eventFeatures === null \|\| eventFeatures\.includes\("reward"\)/u, "a segment that depends on a feature or permission is drawn while that is unknown, so tabs keep their final place while loading");
+  // X1·X2 (2026-12-08): four tabs, each judged by its own feature; the old 「부스·경품」 override that sent a stamp-only event to the reception setup is gone.
+  assert.match(sw, /\{ pageId: "operations", label: "접수·입장" \},\s*\{ pageId: "programs", label: "프로그램", show: eventFeatures === null \|\| eventFeatures\.some\(feature => PROGRAM_TAB_FEATURES\.includes\(feature\)\) \},\s*\{ pageId: "booths", label: "부스", show: eventFeatures === null \|\| eventFeatures\.includes\("stamp"\) \},\s*\{ pageId: "rewards", label: "경품 지급", show: eventFeatures === null \|\| eventFeatures\.includes\("reward"\) \},/u, "a segment that depends on a feature or permission is drawn while that is unknown, so tabs keep their final place while loading");
+  assert.doesNotMatch(sw, /부스·경품|setup=1|#ops-/u, "no tab leads to the reception setup view or one of its anchors");
+  assert.match(sw, /current: "operations" \| "programs" \| "booths" \| "rewards"/u);
   assert.match(sw, /if \(shown\.length \+ \(tabs \? 2 : 0\) < 2\) return null;/u, 'one segment draws no switch');
   // 결과 보고서 is one row: 행사 마감 | 보고서 are the report screen's own tabs drawn as the first two segments, so the
   // underlined tab row is gone and 보고서 appears once. Loading and failed states keep the plain 보고서 link.
@@ -137,12 +141,13 @@ test('the switches above the multi-screen items are plain links with aria-curren
     ['events/[id]/reports/ReportsWorkspace.tsx', 'ReportViewSwitch', 'reports'],
     ['events/[id]/photos/EvidencePhotosWorkspace.tsx', 'ReportViewSwitch', 'photos'],
     ['events/[id]/analysis/PeriodAnalysisWorkspace.tsx', 'ReportViewSwitch', 'analysis'],
-    ['events/[id]/operations/OperationsWorkspace.tsx', 'OnsiteViewSwitch', 'operations'],
+    ['events/[id]/operations/OperationsWorkspace.tsx', 'OnsiteViewSwitch', '{pageId}'], // reception setup view or 부스 tab (X3)
     ['events/[id]/operations/EntryHome.tsx', 'OnsiteViewSwitch', 'operations'],
     ['events/[id]/rewards/RewardsWorkspace.tsx', 'OnsiteViewSwitch', 'rewards'],
   ];
   for (const [file, component, current] of wiring) {
-    assert.ok(read(file).includes(`<${component} eventId={eventId} current="${current}"`), `${file} draws ${component}`);
+    const currentProp = current === '{pageId}' ? 'current={pageId}' : `current="${current}"`;
+    assert.ok(read(file).includes(`<${component} eventId={eventId} ${currentProp}`), `${file} draws ${component}`);
   }
   // The shell hands the switch the event's features and the photo permission it already knows.
   assert.match(shell, /<ConsoleViewContext\.Provider value=\{viewContext\}>/u);

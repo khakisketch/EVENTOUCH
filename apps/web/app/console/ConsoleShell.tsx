@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import Link from "../ui/ProductLink";
 import { usePathname, useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../auth-redirect";
-import { CONSOLE_PAGES, EVENT_RAIL_PAGE_IDS, consolePageHref, eventMenuShortcuts, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, type ConsolePageId } from "./console-navigation";
+import { CONSOLE_PAGES, EVENT_RAIL_PAGE_IDS, PROGRAM_TAB_FEATURES, consolePageHref, eventMenuShortcuts, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, type ConsolePageId } from "./console-navigation";
 import { BackIcon, BarsIcon, ExternalLinkIcon, FilterIcon, MessageIcon, SearchIcon, UsersIcon } from "./console-ui/ConsoleIcons";
 import { ConsoleViewContext } from "./console-ui/ConsoleViewSwitch";
 import EventMenuSearch from "./console-ui/EventMenuSearch";
@@ -1062,8 +1062,8 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     if (pageId === "photos" && !shellData?.canManageEvidencePhotos) return false;
     if (pageId === "rewards" && !eventFeatures.includes("reward")) return false;
     if (pageId === "draws" && !eventFeatures.some((feature) => feature === "draw" || feature === "poll")) return false;
-    if (pageId === "programs" && !eventFeatures.some((feature) =>
-      ["poll", "quiz", "qa", "draw", "survey", "stamp", "photo", "board"].includes(feature))) return false;
+    if (pageId === "booths" && !eventFeatures.includes("stamp")) return false;
+    if (pageId === "programs" && !eventFeatures.some((feature) => PROGRAM_TAB_FEATURES.includes(feature))) return false;
     return true;
   }
 

@@ -71,7 +71,8 @@ async function main() {
       return route.continue();
     });
     // Reopened 2026-11-24: 진행 중에는 설정 2단계가 접혀 있어 #ops-desks 앵커로 펼친 채 시작한다.
-    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/operations#ops-desks`, { waitUntil: 'networkidle' });
+    // The map work lives on the 부스 tab since 2026-12-08 (X3); the other captures start on the reception setup.
+    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/${beforeMap ? 'booths#ops-booth-map' : 'operations#ops-desks'}`, { waitUntil: 'networkidle' });
     if (!before && !beforeMap) {
       phase = 'operation sections and keyboard navigation';
       const sections = page.locator('[data-workspace-section^="ops-"]:visible');
@@ -84,13 +85,24 @@ async function main() {
       // 진행 중 데스크 보드(ops-board)는 설정 구역이 아니라 목록에서 뺀다.
       const sectionIds = () => sections.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-labelledby')).filter(id => id !== 'ops-board'));
       await page.getByRole('heading', { name: '입장 데스크 만들기', exact: true }).waitFor();
-      assert.deepEqual(await sectionIds(), all);
+      // 2026-12-08 (X3): the booth sections moved to the 부스 tab (/booths); the reception setup keeps the desk sections only.
+      assert.deepEqual(await sectionIds(), basic);
+      const boothsUrl = `${fixture.baseUrl}/console/events/${fixture.eventId}/booths`;
+      const boothSectionsOf = async () => {
+        await page.locator('[data-workspace-section="ops-booths"], p:has-text("부스 인증이 필요한 행사는")').first().waitFor();
+        return sectionIds();
+      };
+      await page.goto(boothsUrl, { waitUntil: 'networkidle' });
+      assert.deepEqual(await boothSectionsOf(), boothSettings);
+      await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/operations#ops-desks`, { waitUntil: 'networkidle' });
       let navigationWrites = 0;
       const countWrite = request => {
         if (request.method() !== 'GET' && request.url().includes('/api/')) navigationWrites++;
       };
       page.on('request', countWrite);
+      // The old booth-map address still works: it is carried to the 부스 tab with its hash (X5).
       await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/operations#ops-booth-map`);
+      await page.waitForURL(/\/booths#ops-booth-map$/);
       const map = page.getByRole('region', { name: '부스 지도', exact: true });
       const details = map.locator('details');
       await map.locator('input[type="file"]').waitFor({ state: 'attached' });
@@ -126,7 +138,10 @@ async function main() {
         assert.ok(changed.status >= 200 && changed.status < 300, `feature case ${index} is accepted`);
         await page.reload({ waitUntil: 'networkidle' });
         await page.getByRole('heading', { name: '입장 데스크 만들기', exact: true }).waitFor();
-        assert.deepEqual(await sectionIds(), scenario.sections);
+        assert.deepEqual(await sectionIds(), basic);
+        await page.goto(boothsUrl, { waitUntil: 'networkidle' });
+        assert.deepEqual(await boothSectionsOf(), scenario.sections.filter((id) => boothSettings.includes(id)));
+        await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/operations#ops-desks`, { waitUntil: 'networkidle' });
       }
     }
     if (beforeMap) {
@@ -183,9 +198,8 @@ async function main() {
     await dialog.getByRole('button', { name: '취소', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
     await panel.waitFor();
-    const addBooth = page.getByRole('button', { name: '부스 추가', exact: true });
-    await addBooth.scrollIntoViewIfNeeded();
-    assert.equal(await addBooth.isDisabled(), true, 'the unsettled desk write also locks the booth section');
+    // 2026-12-08 (X3): the booth section lives on the 부스 tab; its lock by an unsettled write is checked there after the reload below.
+    assert.equal(await page.getByRole('button', { name: '부스 추가', exact: true }).count(), 0, 'the reception setup draws no booth section');
     await panel.waitFor();
     const beforeStatus = requests.get(first).length;
     await panel.getByRole('button', { name: '서버 처리 확인' }).click();
@@ -214,6 +228,9 @@ async function main() {
     assert.equal(requests.get('assignment')?.length ?? 0, 0, '배정 요청이 나가지 않았다');
 
     phase = 'map file retains original upload after response loss';
+    // The map is on the 부스 tab: move there by its tab (the settled workspace has nothing to confirm).
+    await page.locator('nav[aria-label="행사 운영 화면"] a', { hasText: '부스' }).click();
+    await page.waitForURL(/\/booths$/);
     const mapSection = page.getByRole('region', { name: '부스 지도', exact: true });
     await mapSection.locator('summary').click();
     const mapFile = mapSection.locator('input[type="file"]');
@@ -251,6 +268,8 @@ async function main() {
     await page.setViewportSize({ width: 1280, height: 900 });
 
     phase = 'reload retains only scoped pointer';
+    // Back to the reception setup (a full load: the unsaved map draft of the phase above is dropped on purpose).
+    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/operations#ops-desks`, { waitUntil: 'networkidle' });
     const third = '합성 운영 복구 새로고침';
     await startDesk(third);
     await panel.waitFor();
@@ -260,6 +279,12 @@ async function main() {
     const shared = page.getByRole('region', { name: '처리 결과 확인' });
     await shared.waitFor();
     assert.equal(await page.getByRole('button', { name: '데스크 추가', exact: true }).isDisabled(), true);
+    // The same unsettled write also locks the booth section on the 부스 tab, and its panel is reachable there too (X3).
+    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/booths`, { waitUntil: 'networkidle' });
+    await page.getByRole('region', { name: '처리 결과 확인' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: '부스 추가', exact: true }).isDisabled(), true, 'the unsettled desk write also locks the booth section');
+    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/operations#ops-desks`, { waitUntil: 'networkidle' });
+    await shared.waitFor();
     const beforeReloadCheck = requests.get(third).length;
     await shared.getByRole('button', { name: '서버 처리 확인' }).click();
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === '데스크 추가' && !button.disabled));

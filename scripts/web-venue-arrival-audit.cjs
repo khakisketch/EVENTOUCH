@@ -232,7 +232,7 @@ async function main() {
     await more.getByRole('button', { name: '코드 직접 입력' }).waitFor();
     await ops.screenshot({ path: path.join(out, 'console-4-more.png') });
     await accessible(ops);
-    await more.getByRole('link', { name: '여러 곳 · 부스 설정' }).click();
+    await more.getByRole('link', { name: '접수 설정' }).click();
     await ops.getByRole('heading', { name: '데스크 보드' }).waitFor();
     await ops.getByRole('link', { name: '← 접수 화면으로' }).click();
     await modes.waitFor();

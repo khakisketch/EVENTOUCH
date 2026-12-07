@@ -23,6 +23,7 @@ export type ConsolePageId =
   | "operations"
   | "live"
   | "programs"
+  | "booths"
   | "draws"
   | "photos"
   | "content"
@@ -69,6 +70,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   operations: { label: "행사 운영", title: "행사 운영", scope: "event", layout: "workspace" },
   live: { label: "현장 모드", title: "현장 모드", scope: "event", layout: "workspace" },
   programs: { label: "참여 프로그램", title: "참여 프로그램", description: "투표, 퀴즈, 추첨 등 참여 프로그램을 만들고 운영합니다.", scope: "event", layout: "workspace" },
+  booths: { label: "부스", title: "부스", scope: "event", layout: "workspace" },
   draws: { label: "추첨·투표", title: "추첨·투표", scope: "event", layout: "workspace" },
   photos: { label: "현장 사진", title: "현장 사진", scope: "event", layout: "workspace" },
   content: { label: "행사 페이지", title: "행사 페이지", description: "참가자가 휴대폰에서 보는 행사 안내와 디자인을 관리합니다.", scope: "event", layout: "workspace" },
@@ -98,8 +100,14 @@ export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId[] = [
  * ConsolePage (ENTERED_PAGE_IDS), not by this list.
  */
 export const RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = [
-  "participantRegistration", "participantImport", "messageCompose", "attendeePage", "form", "programs", "draws", "rewards", "photos", "analysis", "live",
+  "participantRegistration", "participantImport", "messageCompose", "attendeePage", "form", "programs", "booths", "draws", "rewards", "photos", "analysis", "live",
 ];
+
+/**
+ * Event features that make 프로그램 a work tab (and the programs search shortcut). `stamp` is not one of them: the server
+ * accepts no stamp program, so a stamp-only event has nothing to manage there; its booth work is the 부스 tab (`stamp`).
+ */
+export const PROGRAM_TAB_FEATURES: readonly string[] = ["poll", "quiz", "qa", "draw", "survey", "photo", "board"];
 
 const RAIL_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
   participantRegistration: "participants",
@@ -108,6 +116,7 @@ const RAIL_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
   attendeePage: "content",
   form: "content",
   programs: "operations",
+  booths: "operations",
   draws: "operations",
   rewards: "operations",
   photos: "reports",
@@ -160,6 +169,7 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   operations: "출입 관리 체크인 입장 퇴장 데스크 부스 현장 운영 참여 프로그램",
   draws: "추첨 투표 당첨 룰렛 럭키번호 무대 순위",
   programs: "참여 이벤트 이벤트 퀴즈 투표 추첨 당첨 룰렛 럭키번호 설문 질문 게시판 사진 게임 전광판 대형 화면 행사장 화면 송출 띄우기",
+  booths: "부스 스탬프 인증 방식 완주 부스 지도 부스 QR 운영 시간 수량",
   rewards: "경품 수령 지급",
   photos: "증빙 보관함 사진 ZIP",
   content: "행사 안내 참가자 화면 참가자 페이지 공지·안내 공지 공지사항 일정 프로그램 시간표 장소 오시는 길 안내 QR 안내판 배너 디자인 인쇄",
@@ -195,6 +205,7 @@ const MENU_SUBPAGE_SHORTCUTS: ReadonlyArray<{ parent: ConsolePageId; pageId: Con
   { parent: "participants", pageId: "participantImport" },
   { parent: "content", pageId: "form" },
   { parent: "operations", pageId: "programs" },
+  { parent: "operations", pageId: "booths" },
   { parent: "operations", pageId: "draws" },
   { parent: "operations", pageId: "rewards" },
   { parent: "reports", pageId: "photos" },
@@ -248,6 +259,7 @@ export function consolePageHref(pageId: ConsolePageId, eventId?: string): string
     case "operations":
     case "live":
     case "programs":
+    case "booths":
     case "draws":
     case "photos":
     case "content":
@@ -279,6 +291,8 @@ export function consolePageHref(pageId: ConsolePageId, eventId?: string): string
           return `${base}/live`;
         case "programs":
           return `${base}/programs`;
+        case "booths":
+          return `${base}/booths`;
         case "draws":
           return `${base}/draws`;
         case "photos":
@@ -350,6 +364,8 @@ export function resolveConsolePage(pathname: string): ConsolePageResolution | nu
         return { pageId: "live", eventId };
       case "programs":
         return { pageId: "programs", eventId };
+      case "booths":
+        return { pageId: "booths", eventId };
       case "draws":
         return { pageId: "draws", eventId };
       case "photos":

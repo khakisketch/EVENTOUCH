@@ -65,7 +65,7 @@ type Reward = {
 type State =
   | { kind: "loading" }
   | { kind: "failed"; message: string }
-  | { kind: "ready"; eventName: string; eventMeta?: string; eventStage: string; featureOn: boolean; role: string; userId: string; memberships: Array<{ accountId: string; eventId: string; write?: unknown }>; rewards: Reward[] };
+  | { kind: "ready"; eventName: string; eventMeta?: string; eventStage: string; featureOn: boolean; stampOn: boolean; role: string; userId: string; memberships: Array<{ accountId: string; eventId: string; write?: unknown }>; rewards: Reward[] };
 
 type RewardCommand = "reward.fulfill" | "reward.cancel" | "reward.unreceive";
 type RewardAttempt = { eventId: string; id: string; command: RewardCommand; commandId: string; label: string; method: string; uncertain: boolean; applied: boolean; reason?: string };
@@ -405,6 +405,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
           // that below while the list itself stays readable on every stage.
           eventStage: text(event.stage),
           featureOn: Array.isArray(event.features) && event.features.includes("reward"),
+          stampOn: Array.isArray(event.features) && event.features.includes("stamp"),
           role,
           userId: myId,
           memberships,
@@ -740,7 +741,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
                       : "원천 기록 없음"}
               {reward.sourceKind === "draw" && reward.drawProgramKnown ? <> · <ProductLink variant="ghost" href={drawHref}>추첨·투표에서 보기 ›</ProductLink></> : null}
               {reward.sourceKind === "roulette" && reward.drawOn ? <> · <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws#draws-roulette`}>룰렛 설정 보기 ›</ProductLink></> : null}
-              {reward.sourceKind === "stamp" && reward.stampOn ? <> · <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/operations#ops-stamp-goal`}>스탬프 완주 설정 보기 ›</ProductLink></> : null}
+              {reward.sourceKind === "stamp" && reward.stampOn ? <> · <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/booths#ops-stamp-goal`}>스탬프 완주 설정 보기 ›</ProductLink></> : null}
             </p>
             <p>
               등록 {formatTime(reward.at)}
@@ -809,7 +810,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
       eventId={eventId}
       eventName={state.eventName}
       headerActions={<>
-        <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/operations?setup=1#ops-booths`}>부스 관리</ProductLink>
+        {state.stampOn ? <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/booths`}>부스 관리</ProductLink> : null}
         {state.rewards.length ? <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/participants`}>참가자 명단</ProductLink> : null}
       </>}
       feedback={

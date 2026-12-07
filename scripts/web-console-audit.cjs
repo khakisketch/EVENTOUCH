@@ -2138,8 +2138,9 @@ async function main() {
       const context = await ownerCtxFor({ width: 1280, height: 900 });
       const page = await context.newPage();
       try {
-        await page.goto(`${baseUrl}/console/events/${eventId}/operations#ops-booth-map`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'operations'), eventId, eventName);
+        // 2026-12-08 (X3): the booth map is on the 부스 tab (/booths), opened directly.
+        await page.goto(`${baseUrl}/console/events/${eventId}/booths#ops-booth-map`, { waitUntil: 'networkidle', timeout: 30000 });
+        await assertConsoleScreen(page, { key: 'booths', path: '/console/events/:id/booths', title: '행사 운영', scope: 'event', marker: { css: '#ops-booths' } }, eventId, eventName);
         if (!await page.locator('#ops-booth-map').count()) throw new Error('booth map section missing');
         // 현장 운영 is one board: the map section is on the page, folded.
         // Reopened 2026-11-24: the #ops-booth-map hash already unfolds the map (and the live setup fold), so click the summary only when it is still folded.

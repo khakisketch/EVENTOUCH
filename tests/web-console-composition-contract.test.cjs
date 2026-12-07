@@ -166,7 +166,13 @@ test('all seventeen menus use the registry-owned page frame, not individual titl
       assert.match(source, new RegExp(`import ${component}\\b`), `${target} imports ${component}`);
       assert.match(source, new RegExp(`<${component}\\b`), `${target} renders ${component}`);
     }
-    assert.match(source, new RegExp(`<${pageId === "participantImport" ? "ImportFrame" : "ConsolePage"}\\b[^>]*pageId="${pageId}"`, 'su'), `${target} identifies its real menu`);
+    if (pageId === 'operations') {
+      // The same workspace draws the reception setup view and the 부스 tab (X3, 2026-12-08): the frame takes its view's page id.
+      assert.match(source, /const pageId = boothsView \? "booths" : "operations";/u, `${target} names its view page once`);
+      assert.match(source, /<ConsolePage\b[^>]*pageId=\{pageId\}/su, `${target} identifies its real menu`);
+    } else {
+      assert.match(source, new RegExp(`<${pageId === "participantImport" ? "ImportFrame" : "ConsolePage"}\\b[^>]*pageId="${pageId}"`, 'su'), `${target} identifies its real menu`);
+    }
     assert.doesNotMatch(source, /<ConsolePageHeader\b|<h1\b/u, `${target} does not redraw the shared title`);
     assert.match(source, /kind="loading"/u, `${target} uses the shared loading state`);
     assert.match(source, /kind="failed"/u, `${target} uses the shared failed state`);

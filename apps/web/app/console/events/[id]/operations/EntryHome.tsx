@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import OperationsWorkspace from "./OperationsWorkspace";
 import DeskPoster from "./DeskPoster";
 import StaffEventWork from "../../../../staff/StaffEventWork";
@@ -9,6 +9,7 @@ import { readStaffBootstrap, staffReadErrorMessage } from "../../../../staff/sta
 import { sendDeskCommand } from "../../../../staff/DeskArrivals";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductLink from "../../../../ui/ProductLink";
+import { useConsoleLeaveConfirmation } from "../../../console-draft-guard";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsolePageHeader from "../../../console-ui/ConsolePageHeader";
 import { OnsiteViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
@@ -56,6 +57,10 @@ async function readSnapshot(eventId: string, signal: AbortSignal): Promise<Snaps
 const wantsSetup = (query: URLSearchParams, hash: string) =>
   query.has("setup") || query.has("assignAccount") || hash.startsWith("#ops-");
 
+// The booth sections moved to the 부스 tab (X3, 2026-12-08). Old setup addresses that name one of them (X5) are carried there
+// with their hash and every other query (closeReturn, handoffs); only `setup` is dropped.
+const BOOTH_ANCHORS = new Set(["#ops-booths", "#ops-booth-mode", "#ops-stamp-goal", "#ops-booth-map"]);
+
 type StepOutcome = { ok: true } | { ok: false; message?: string; unconfirmed?: "prepare" | "stage" };
 
 // sendDeskCommand mints its own request id and forgets it on failure, so this
@@ -97,6 +102,8 @@ function stagedLive(data: unknown): boolean {
 
 export default function EntryHome({ eventId, publicBase = null }: { eventId: string; publicBase?: string | null }) {
   const query = useSearchParams();
+  const router = useRouter();
+  const confirmLeave = useConsoleLeaveConfirmation();
   const [setup, setSetup] = useState<boolean | null>(null);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
@@ -116,6 +123,15 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   useEffect(() => {
     const apply = () => {
       const now = new URLSearchParams(window.location.search);
+      if (BOOTH_ANCHORS.has(window.location.hash)) {
+        // Leaving the setup view this way asks the draft guard like any other leave: a pending desk or booth edit is never dropped silently.
+        // A declined leave on the first read keeps the setup view (never the endless loading line).
+        if (!confirmLeave()) { setSetup((current) => current ?? true); return; }
+        now.delete("setup");
+        const rest = now.toString();
+        router.replace(`${base}/booths${rest ? `?${rest}` : ""}${window.location.hash}`);
+        return;
+      }
       const consumed = handoff.current && !now.has("assignAccount");
       handoff.current = now.has("assignAccount");
       setSetup((current) => wantsSetup(now, window.location.hash) || (current === true && consumed));
@@ -123,7 +139,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
     apply();
     window.addEventListener("hashchange", apply);
     return () => window.removeEventListener("hashchange", apply);
-  }, [query]);
+  }, [query, base, router, confirmLeave]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setError("");

@@ -43,6 +43,7 @@ export const ROUTE_SKELETON_SHAPES: Record<ConsolePageId, ConsoleSkeletonShape> 
   operations: "list",
   live: "cards",
   programs: "list",
+  booths: "list",
   draws: "list",
   photos: "cards",
   content: "split",

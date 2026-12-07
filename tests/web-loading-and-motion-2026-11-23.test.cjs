@@ -70,6 +70,7 @@ test('the first-paint skeleton body is the shape each screen draws for itself, b
     operations: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
     live: ['console/events/[id]/live/LiveWorkspace.tsx', 'cards'],
     programs: ['console/events/[id]/programs/ProgramsWorkspace.tsx', 'list'],
+    booths: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
     draws: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
     photos: ['console/events/[id]/photos/EvidencePhotosWorkspace.tsx', 'cards'],
     content: ['console/events/[id]/content/ContentWorkspace.tsx', 'split'],

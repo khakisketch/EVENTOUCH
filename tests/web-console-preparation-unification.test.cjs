@@ -29,7 +29,13 @@ const PAGES = {
 
 test('preparation pages render inside the shared ConsolePage frame', () => {
   for (const [pageId, source] of Object.entries(PAGES)) {
-    assert.match(source, new RegExp(`<ConsolePage pageId="${pageId}"`), `${pageId} uses the shared frame`);
+    // 행사 운영 (X3, 2026-12-08): the one operations workspace draws both the reception setup view and the 부스 tab, so its frame takes the page id of its view.
+    if (pageId === 'operations') {
+      assert.match(source, /const pageId = boothsView \? "booths" : "operations";/u, 'operations names its view page once');
+      assert.match(source, /<ConsolePage\s+pageId=\{pageId\}/u, 'operations uses the shared frame');
+    } else {
+      assert.match(source, new RegExp(`<ConsolePage pageId="${pageId}"`), `${pageId} uses the shared frame`);
+    }
     assert.match(source, /eventId=\{eventId\}/, `${pageId} scopes the frame to the event`);
     assert.match(source, /from "\.\.\/\.\.\/\.\.\/console-ui\/console-ui\.module\.css"/, `${pageId} uses shared layout classes`);
   }

@@ -1222,7 +1222,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       <section className={prizeStyles.consoleState}>
         <p role="alert">{loadError ?? "이 행사의 접수 화면을 열 수 없습니다. 현장 운영 권한을 확인하세요."}</p>
         <ProductButton type="button" variant="primary" onClick={() => load()}>다시 불러오기</ProductButton>
-        <ProductLink variant="ghost" href={embedded.setupHref}>여러 곳 · 부스 설정</ProductLink>
+        <ProductLink variant="ghost" href={embedded.setupHref}>접수 설정</ProductLink>
       </section>
     );
   }
@@ -3374,7 +3374,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 <span>줄 스캔 (명찰은 데스크)</span>
               </label>
             ) : null}
-            <ProductLink variant="ghost" href={embedded.setupHref}>여러 곳 · 부스 설정</ProductLink>
+            <ProductLink variant="ghost" href={embedded.setupHref}>접수 설정</ProductLink>
           </div>
         </ConsoleDialog>
       ) : null}
