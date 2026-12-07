@@ -403,7 +403,9 @@
 
 /* The pass's footer: how this tab keeps the ticket, kept quiet. */
 .pass > .ticketRecovery {
-  padding: var(--s4) var(--s5) var(--s5);
+  /* The fixed bottom bar sits over the end of the page; this note is the last thing on it, so its own bottom room
+     is the bar's height, and the whole note stays readable above the bar at the end of the scroll. */
+  padding: var(--s4) var(--s5) calc(var(--s5) + var(--s8) + var(--s6) + env(safe-area-inset-bottom, 0px));
   background: var(--surface-muted);
   font-size: var(--text-sm);
 }

@@ -126,7 +126,7 @@ test('phone landing previews stay readable: hero scene fits a phone, the hands-o
   const sections = fs.readFileSync(path.join(app, 'landing-sections.module.css'), 'utf8');
   // Reopened 2026-11-25 (hero 가안): on a phone the hero is title, one line and the scene; the fixed bar is the only inquiry button.
   // W77 (2026-12-07): the hero keeps one ghost text link (직접 눌러 보기) as the scroll hint; the filled hero button stays hidden.
-  assert.match(landing, /@media \(max-width: 768px\)[\s\S]*?\.heroActions \{ margin-top: var\(--s2\); \}\s*\.primaryAction \{ display: none; \}[\s\S]*?\.heroScene \{ --k: 0\.6; height: 540px; \}/u);
+  assert.match(landing, /@media \(max-width: 768px\)[\s\S]*?\.heroActions \{ margin-top: var\(--s2\); \}\s*\.primaryAction \{ display: none; \}[\s\S]*?\.heroScene \{ --k: 0\.6; height: 448px; \}/u);
   assert.doesNotMatch(landing, /\.heroActions \{ display: none; \}/u);
   assert.match(landing, /@media \(max-width: 768px\) \{\s*\.secondaryAction \{ padding-inline: 0; border-color: transparent; text-decoration: underline;/u);
   assert.match(fs.readFileSync(path.join(app, 'page.tsx'), 'utf8'), /className=\{styles\.secondaryAction\} href="#journey"/u);

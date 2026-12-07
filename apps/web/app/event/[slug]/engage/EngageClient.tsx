@@ -3,7 +3,7 @@
 import ValidatedForm from "../../../ui/ValidatedForm";
 
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import ProductLink from "../../../ui/ProductLink";
 import ProductButton from "../../../ui/ProductButton";
 import { fetchWithDeadline, withRequestDeadline } from "../../../../lib/request-deadline";
@@ -29,6 +29,7 @@ import { noTicketHereNote, organizerContactLine } from "../attendee-guidance";
 import { mayHaveTicket, signupAvailability, type SignupAvailability } from "../signup-availability";
 import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
 import { asRecord, text } from "../../../../lib/json-guards";
+import { useScrollEdgeCue } from "../../../../lib/use-scroll-edge-cue";
 
 // The upload limit of a shared photo; a larger phone photo is shrunk to fit (lib/image-fit).
 const PHOTO_UPLOAD_MAX_BYTES = 600000;
@@ -1221,6 +1222,8 @@ export default function EngageClient({ slug }: { slug: string }) {
   // own submissions. A closed program they never answered no longer counts.
   const answerable = state.approved ? state.modules.filter((module) => ["poll", "quiz", "survey"].includes(module.type) && (module.status !== "CLOSED" || state.submittedModuleIds.includes(module.id))) : [];
   const progressTotal = answerable.length;
+  // Name only the kinds that are actually counted, in the order of the kind tabs.
+  const progressKinds = typeOrder.filter((type) => answerable.some((module) => module.type === type)).map(typeLabel).join("·");
   const progressDone = answerable.filter((module) => state.submittedModuleIds.includes(module.id)).length;
   // Programs to do come first; the ones the attendee had finished (a submitted poll, quiz or
   // survey) or that were closed when the page opened fold into one list below. The set is taken
@@ -1374,14 +1377,14 @@ export default function EngageClient({ slug }: { slug: string }) {
           <span className={styles.progressIcon} data-done={progressDone === progressTotal || undefined}><AttendeeIcon name={progressDone === progressTotal ? "check" : "user"} size={22} /></span>
           <div className={styles.progressText}>
             <p className={styles.progressTitle}>{progressDone === progressTotal ? "모두 참여했어요" : `참여 ${progressDone}/${progressTotal}`}</p>
-            <p className={styles.progressSub}>{progressDone === progressTotal ? `투표·퀴즈·만족도 ${progressTotal}개를 마쳤습니다.` : `투표·퀴즈·만족도 ${progressTotal}개 중 ${progressDone}개를 마쳤습니다.`}</p>
+            <p className={styles.progressSub}>{progressDone === progressTotal ? `${progressKinds} ${progressTotal}개를 마쳤습니다.` : `${progressKinds} ${progressTotal}개 중 ${progressDone}개를 마쳤습니다.`}</p>
           </div>
           <div className={styles.progressBar} role="progressbar" aria-label="참여 완료" aria-valuemin={0} aria-valuemax={progressTotal} aria-valuenow={progressDone}><i style={{ width: `${Math.round((progressDone / progressTotal) * 100)}%` }} /></div>
         </section>
       ) : null}
 
       {typeOrder.length > 1 ? (
-        <nav className={styles.typeTabs} aria-label="참여 종류">
+        <TypeTabs>
           {typeOrder.map((type) => {
             const todo = state.approved && state.modules.some((module) => module.type === type && ["poll", "quiz", "survey"].includes(module.type) && module.status !== "CLOSED" && !state.submittedModuleIds.includes(module.id));
             // Every answerable program of this kind has been submitted: say so on the tab itself.
@@ -1393,7 +1396,7 @@ export default function EngageClient({ slug }: { slug: string }) {
               {allDone ? <span className={styles.tabDone} role="img" aria-label="제출 완료"><AttendeeIcon name="check" size={16} /></span> : null}
             </button>;
           })}
-        </nav>
+        </TypeTabs>
       ) : null}
 
       {state.modules.length ? (
@@ -1472,6 +1475,19 @@ function typeIcon(type: string): AttendeeIconName {
     case "draw": return "draw";
     default: return "info";
   }
+}
+
+// The kind tabs scroll sideways on a phone; the edge cue shows when more kinds are cut off.
+function TypeTabs({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  const edge = useScrollEdgeCue(ref);
+  return (
+    <div className="scroll-edge-frame">
+      <nav ref={ref} className={`scroll-edge-cue ${styles.typeTabs}`} data-edge={edge || undefined} aria-label="참여 종류">
+        {children}
+      </nav>
+    </div>
+  );
 }
 
 function typeLabel(type: string): string {

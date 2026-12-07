@@ -330,6 +330,22 @@
   font-weight: 800;
 }
 
+/* The full notice is kept; it scrolls inside a capped box instead of stretching the form. */
+.consentText {
+  max-height: 11rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-medium);
+  background: var(--paper);
+}
+
+.consentText:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .consentPanel :global(.preserve-lines) {
   margin: 0;
   color: var(--ink);
@@ -418,3 +434,10 @@
 .compactHeading h1, .compactHeading h2 { font-size: var(--text-xl); margin: var(--s1) 0 0; color: var(--ink); line-height: var(--lh-tight); }
 [data-attendee-mode="a1"] .sheet { box-shadow: none; }
 .compactHeading + .sheetBody { padding-top: var(--s3); gap: var(--s4); }
+
+/* The fixed submit bar: a solid strip in the page's ground with a hairline, not a fade, so it does not smear over the sheet's rounded edges. */
+.page :global([data-bottom-action]) {
+  background: var(--ev-ground, var(--home-background-color));
+  border-top: 1px solid color-mix(in srgb, var(--ev-ground-ink, var(--ink)) 16%, transparent);
+  pointer-events: auto;
+}

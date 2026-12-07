@@ -493,7 +493,8 @@
   .heroActions { margin-top: var(--s2); }
   .primaryAction { display: none; }
   .heroDescription { margin-bottom: 0; font-size: var(--body); }
-  .heroScene { --k: 0.6; height: 540px; }
+  /* The scene ends above the fixed inquiry bar (52px + 12px gap + safe area) on a 390x844 first screen, so the bar never covers the phone. */
+  .heroScene { --k: 0.6; height: 448px; }
   .heroScene .consoleEvidence { width: 100%; }
   .heroPhone { height: calc(440px * var(--k)); }
 

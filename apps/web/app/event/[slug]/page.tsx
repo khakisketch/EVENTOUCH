@@ -285,10 +285,15 @@ export default async function EventPage({
         <header className={styles.guideHeader}>
           <ProductLink variant="ghost" href={`${guideHref}/home`}>← 홈</ProductLink>
           <div><p className={styles.eventName}>{event.name}</p><h1>행사 안내</h1></div>
-          <TabTicketChoice slug={slug} whenPresent={<ProductLink variant="ghost" className={styles.guideEntry} href={`${guideHref}/ticket`} prefetch={false}>내 티켓</ProductLink>}>
-            {acceptingSignup ? <ProductLink variant="ghost" className={styles.guideEntry} href={`${guideHref}/register`}>{availability.waitlist ? "대기 신청" : "참가 신청"}</ProductLink> : null}
-          </TabTicketChoice>
+          <TabTicketChoice slug={slug} whenPresent={<ProductLink variant="ghost" className={styles.guideEntry} href={`${guideHref}/ticket`} prefetch={false}>내 티켓</ProductLink>} />
         </header>
+        {/* The date, place and the one way in (apply / open my ticket / why it is closed) come first, so the
+            primary entry is inside the first phone screen instead of below the whole schedule. */}
+        <section className={styles.summary} aria-label="행사 정보">
+          {facts}
+          {registration}
+          {intro ? <details><summary>행사 소개</summary><p className={styles.summaryIntro}>{intro}</p></details> : null}
+        </section>
         {publicSections.length ? <nav className={styles.guideNav} aria-label="행사 안내 바로가기">
           {publicSections.map(section => <a key={section.id} href={`#${section.id}`}><GuideIcon type={section.icon} />{section.label}</a>)}
         </nav> : null}
@@ -349,11 +354,6 @@ export default async function EventPage({
           ) : null}
         </div>
 
-        <section className={styles.summary} aria-label="행사 정보">
-          {facts}
-          {registration}
-          {intro ? <details><summary>행사 소개</summary><p className={styles.summaryIntro}>{intro}</p></details> : null}
-        </section>
         <TabTicketChoice slug={slug} whenPresent={
           <nav className={styles.guideLinks} aria-label="행사 안내와 참여">
             <ProductLink className="button button-secondary" href={`${guideHref}/home`}>참가자 홈 <span aria-hidden="true">→</span></ProductLink>

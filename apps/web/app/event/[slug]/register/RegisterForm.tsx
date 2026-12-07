@@ -720,7 +720,10 @@ export default function RegisterForm(initial: Props) {
               />
               정보 수집 안내에 동의합니다 (필수)
             </label>
-            <p className="preserve-lines">{consentText}</p>
+            {/* The notice stays whole and readable; the box only caps its height on a phone so the form is not pushed apart. It scrolls by touch and keyboard. */}
+            <div className={styles.consentText} role="region" aria-label="정보 수집 안내 전문" tabIndex={0}>
+              <p className="preserve-lines">{consentText}</p>
+            </div>
             <p className="consent-meta">동의 버전 {consentVersion} · 동의 시각과 함께 기록됩니다.</p>
             {/* No period is invented here: the notice above is the organizer's own text, and the service deletes only when the organizer asks (docs/ARCHITECTURE.md, 개인정보처리방침 "보관과 삭제"). */}
             <p className="consent-meta">
