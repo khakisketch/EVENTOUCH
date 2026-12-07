@@ -39,6 +39,7 @@
 }
 
 .peopleTabs { margin: 0 0 var(--s3); }
+.peopleTabsNote { margin: calc(var(--s2) * -1) 0 var(--s3); color: var(--muted); font-size: var(--text-sm); }
 
 /* People are a flat list: name and contact, role, state, arrow.
    A row holds no buttons; the name button's ::after covers it, so the whole

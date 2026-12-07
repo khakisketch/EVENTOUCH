@@ -1462,6 +1462,8 @@ button.quietAction:disabled { color: var(--muted); }
   .composeContentLayout > .previewPane { position: static; }
   .composeSections .previewPane { position: static; }
   .composeSectionTitle { font-size: var(--text-lg); }
+  /* V2-5: the message mock is about 540px tall at 9:18 and was the longest single block of the phone compose page. A shorter frame still shows the bubble; the thread scrolls inside it. */
+  .phone { aspect-ratio: 9 / 13; max-width: 252px; }
 }
 @media (max-width: 768px) {
   .stepBar { gap: var(--s1); }

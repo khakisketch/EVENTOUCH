@@ -133,7 +133,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
   // a1 (white ground, the 강조색 as the accent) unless the agency picked a ground color: what an attendee gets.
   const hidden = (flag: boolean) => (flag ? null : <AttendeeStateMessage kind="info" title="이 구역은 참가자 페이지에서 숨겨져 있어요." className={styles.stateNote}>참가자에게는 보이지 않습니다.</AttendeeStateMessage>);
   const empty = (title: string, waiting?: string) => waiting
-    ? <AttendeeStateMessage kind="empty" title={waiting} className={styles.stateNote}>게시 검토에서 게시하면 참가자에게 보입니다.</AttendeeStateMessage>
+    ? <AttendeeStateMessage kind="empty" title={waiting} className={styles.stateNote}>항목을 열어 「게시 검토」로 게시하면 참가자에게 보입니다.</AttendeeStateMessage>
     : <AttendeeStateMessage kind="empty" title={title} className={styles.stateNote} />;
   // Whose data the phone draws: the published items only, or those plus the draft being edited (U9).
   const basisLabel = source === "draft" && canCompare ? "작성 중인 내용 기준 미리보기" : "게시본 기준 미리보기";

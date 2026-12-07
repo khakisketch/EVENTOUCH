@@ -521,6 +521,8 @@ export default function TeamWorkspace() {
   ].filter((item) => item.key === "all" || item.key === peopleFilter || item.count > 0);
   // One role holding everyone, with nothing to narrow by, leaves a pill that only repeats 전체.
   const showPeopleTabs = state.accounts.length > 0 && (peopleTabItems.length > 2 || (peopleTabItems.length === 2 && peopleTabItems[1].count !== state.accounts.length));
+  // 전체 counts every account; the role chips list only AGENCY and MANAGER (the 2026-12-02 freeze keeps STAFF out of the filters), so say what the gap is.
+  const otherRoleCount = state.accounts.filter((account) => account.role !== "AGENCY" && account.role !== "MANAGER").length;
   const tabItems = [
     { id: "team-members", label: "구성원" },
     ...(state.isOwner ? [{ id: "team-event-permissions", label: "행사별 권한" }] : []),
@@ -617,6 +619,9 @@ export default function TeamWorkspace() {
             onChange={(key) => setPeopleFilter(key as PeopleFilter)}
             items={peopleTabItems}
           />
+        ) : null}
+        {showPeopleTabs && peopleFilter === "all" && otherRoleCount > 0 ? (
+          <p className={teamStyles.peopleTabsNote} data-people-total-note>전체 {state.accounts.length}명에는 위 역할 칩에 없는 계정 {otherRoleCount}명이 포함돼 있습니다.</p>
         ) : null}
         {showInvites && state.invitations.length ? (
           <ConsoleSection headingId="pending-invites" title="대기 중인 초대" surface="plain" width="full">

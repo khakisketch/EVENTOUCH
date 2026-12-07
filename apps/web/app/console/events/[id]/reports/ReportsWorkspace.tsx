@@ -1992,6 +1992,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
                   <RateRing value={state.metrics.rate} size={noEntryYet ? 48 : 76} />
                   <div className={styles.leadText}>
                     <strong>{state.metrics.rate}<span aria-hidden="true">%</span></strong><span>누적 입장률</span>
+                    <span data-rate-basis>{state.metrics.cancellationReview > 0 ? "신청 상태 기준 등록" : "취소 제외 등록"} {state.metrics.total}명 대비</span>
                   </div>
                 </div>
                 <StatRow columns={2} className={state.metrics.pending > 0 ? styles.metricRow : `${styles.metricRow} ${styles.metricRowTriple}`}>
@@ -2137,7 +2138,7 @@ function CurrentReportPreview({ state, draft, sections, loadedAt }: { state: Rea
         <div className={styles.cardPad}>
           <header className={styles.reportCover}><div className={styles.paperMasthead}><strong>EVENTOUCH</strong><span>행사 결과 보고서</span></div><p className={styles.paperKicker}>EVENT REPORT</p><h3>{draft?.title || `${state.eventName} 결과 보고서`}</h3>{draft?.subtitle ? <p>{draft.subtitle}</p> : null}<p className={styles.help}>{state.eventMeta}</p><p className={styles.help}>조회 기준 {capturedLabel(loadedAt)}</p>{draft?.coverNote ? <p>{draft.coverNote}</p> : null}</header>
           {selected.includes("overview") && draft?.summary ? <section><h3>운영 요약</h3><p>{draft.summary}</p></section> : null}
-          {selected.includes("attendance") ? <section><h3>참가·입장</h3>{state.sources.participants && state.sources.checks ? <div className={styles.kpiTiles}><div><strong>{state.metrics.total}</strong><span>등록 (명)</span></div><div><strong>{state.metrics.checked}</strong><span>누적 입장 (명)</span></div><div><strong>{state.metrics.rate}%</strong><span>입장률</span></div></div> : <p>집계를 확인할 수 없습니다.</p>}</section> : null}
+          {selected.includes("attendance") ? <section><h3>참가·입장</h3>{state.sources.participants && state.sources.checks ? <div className={styles.kpiTiles}><div><strong>{state.metrics.total}</strong><span>등록 (명)</span></div><div><strong>{state.metrics.checked}</strong><span>누적 입장 (명)</span></div><div><strong>{state.metrics.rate}%</strong><span>입장률 (등록 대비)</span></div></div> : <p>집계를 확인할 수 없습니다.</p>}</section> : null}
           {selected.includes("programs") ? <section><h3>프로그램·부스</h3>{state.programs.map((item, index) => <p key={`program-${index}`}>{item.name} · {item.responses}건</p>)}{state.booths.map((item, index) => <p key={`booth-${index}`}>{item.name} · {item.used}건</p>)}</section> : null}
           {selected.includes("survey") ? <section><h3>만족도</h3>{state.surveys.map((item, index) => <p key={index}>{item.name} · {item.average === null ? "평균 없음" : `${item.average}점`} · {item.count}건</p>)}</section> : null}
           {selected.includes("photos") ? <section><h3>승인 사진</h3><p>승인 사진 {state.photoCount}건 · 저장하면 사진이 포함됩니다.</p></section> : null}

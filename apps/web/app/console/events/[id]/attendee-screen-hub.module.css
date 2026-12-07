@@ -168,3 +168,5 @@
     min-width: min(220px, calc(100vw - var(--s6)));
   }
 }
+/* V2-4: the header review leaves this screen when what waits is elsewhere; the destination is part of the visible label. */
+.reviewTarget { font-weight: var(--fw-regular); opacity: .85; }

@@ -294,7 +294,9 @@ export function AttendeeScreenReview({ own, primary = false }: { own?: OwnReview
   if (pending.tab !== hub.active && href) {
     return (
       <>
-        <ProductLink href={href} variant={variant} aria-describedby={noteId} title={note}>게시 검토</ProductLink>
+        <ProductLink href={href} variant={variant} aria-describedby={noteId} title={note}>
+          게시 검토<span className={styles.reviewTarget} aria-hidden="true"> · {target?.label}</span>
+        </ProductLink>
         {noteNode}
       </>
     );

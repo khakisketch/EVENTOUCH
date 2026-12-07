@@ -132,6 +132,8 @@
 .listTools [data-count-tabs] b { color: var(--ink); font-weight: var(--fw-strong); }
 /* U2: "받은 응답 N건" stays on one line. The list column is narrow (about 300px at 1440), so the row wraps and the count drops under the tabs instead of squeezing to a 40px slot. */
 .listTools [data-count-tabs] { flex-wrap: wrap; }
+/* V2-1: the status tabs live in a column of about 270px, narrower than the four tabs (404px). A row that scrolls there hides 준비 중 and 종료 with no cue, so the tabs wrap onto a second line and every state is visible at every width. */
+.studioList .listTools [data-count-tabs] > [role="group"] { flex-wrap: wrap; overflow-x: visible; border-radius: var(--r-card); }
 .drawsLink { display: grid; justify-items: start; gap: 0; margin: 0 0 var(--s2); }
 .drawsLink > span { color: var(--muted); font-size: var(--text-sm); }
 .responseCount { display: inline-block; white-space: nowrap; word-break: keep-all; }
@@ -1061,6 +1063,7 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
 .studioGrid { display: grid; grid-template-columns: minmax(190px, .8fr) minmax(0, 1.3fr) minmax(0, 1.1fr); gap: var(--s4); align-items: start; }
 .studioGrid h2 { font-size: var(--text-lg); margin: 0 0 var(--s3); }
 .studioList, .studioSelected, .studioScreen { min-width: 0; }
+.studioSelected { scroll-margin-top: var(--s4); }
 .studioSelected, .studioScreen { border: 1px solid var(--line); border-radius: var(--r-card); padding: var(--s4); }
 .studioScreen { position: sticky; top: var(--s4); }
 .studioChoices { list-style: none; padding: 0; margin: 0; }

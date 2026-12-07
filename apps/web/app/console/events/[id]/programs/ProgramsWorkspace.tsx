@@ -497,6 +497,16 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   // Module scope (not inside the component): ModuleCard reads the same shape
   // through its props, and the dashboard-style shadowing rules would hide it.
   const [selectedProgram, setSelectedProgram] = useState<string | null>(null);
+  const selectedSectionRef = useRef<HTMLElement>(null);
+  // V2-2: on a phone the list is stacked above the chosen program's controls, so choosing a row leaves them below the fold.
+  // Bring the chosen program's section to the top once it has re-rendered; desktop shows both side by side and never scrolls.
+  const revealSelectedOnPhone = () => {
+    if (typeof window === "undefined" || !window.matchMedia("(max-width: 768px)").matches) return;
+    window.requestAnimationFrame(() => {
+      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+      selectedSectionRef.current?.scrollIntoView({ block: "start", behavior });
+    });
+  };
   const [screenPending, setScreenPending] = useState<{ target: ScreenTarget | null; hidden?: boolean; seen: ProgramScreen } | null>(null);
   const [statusPending, setStatusPending] = useState<DirectStartPending | null>(null);
   const [revealPendingId, setRevealPendingId] = useState<string | null>(null);
@@ -2205,6 +2215,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
             <div className={styles.listTools}>
               <CountTabs
                 ariaLabel="진행 상태별 보기"
+                fit="wrap"
                 value={programStatusFilter || "all"}
                 onChange={(key) => { if (!selectingLocked) setProgramStatusFilter(key === "all" ? "" : key); }}
                 items={[
@@ -2230,11 +2241,11 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
               ) : null}
             </div>
             <ul className={styles.studioChoices}>
-              {moduleGroups.flatMap(group => [...group.modules.map(module => ({ key: module.id, title: module.title, label: typeLabel(module.type), status: statusLabel(module), onAir: Boolean(moduleScreenAction(module)?.onAir) })), ...group.draws.map(event => ({ key: event.key, title: event.title, label: event.typeLabel, status: event.status === "OPEN" ? "진행 중" : event.status === "CLOSED" ? "종료" : "준비 중", onAir: false }))]).map(item => <li key={item.key}><button type="button" aria-pressed={selectedId === item.key} disabled={selectingLocked} onClick={() => { setSelectedProgram(item.key); }}><strong>{item.title}</strong><span>{item.label} · {item.status}{item.onAir ? " · 화면 표시 중" : ""}</span></button></li>)}
+              {moduleGroups.flatMap(group => [...group.modules.map(module => ({ key: module.id, title: module.title, label: typeLabel(module.type), status: statusLabel(module), onAir: Boolean(moduleScreenAction(module)?.onAir) })), ...group.draws.map(event => ({ key: event.key, title: event.title, label: event.typeLabel, status: event.status === "OPEN" ? "진행 중" : event.status === "CLOSED" ? "종료" : "준비 중", onAir: false }))]).map(item => <li key={item.key}><button type="button" aria-pressed={selectedId === item.key} disabled={selectingLocked} onClick={() => { setSelectedProgram(item.key); revealSelectedOnPhone(); }}><strong>{item.title}</strong><span>{item.label} · {item.status}{item.onAir ? " · 화면 표시 중" : ""}</span></button></li>)}
             </ul>
             {visibleModules.length > moduleLimit ? <ProductButton type="button" variant="ghost" onClick={revealMoreModules}>더 보기 ({visibleModules.length - moduleLimit})</ProductButton> : null}
             </section>
-            <section className={styles.studioSelected} aria-label="선택한 프로그램">
+            <section className={styles.studioSelected} ref={selectedSectionRef} aria-label="선택한 프로그램">
             <h2>선택한 프로그램</h2>
             {stageNote ? <p className={styles.help} role="note">{stageNote}</p> : null}
             {hasProgramFilter ? (

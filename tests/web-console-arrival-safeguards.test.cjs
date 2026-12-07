@@ -144,5 +144,5 @@ test("only a completed target is released, and staff-only path behavior is untou
 test("an explicit print press works with auto print off: the claim never clears a record it cannot reprint", () => {
   const work = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "apps/web/app/staff/StaffEventWork.tsx"), "utf8");
   assert.match(work, /enabled=\{!printPending && !nametagOpen && arrivalActionable\(\) && !switchedUnconfirmed\}/u);
-  assert.match(work, /arrival=\{autoPrint \? \(waiting\?\.id \?\? ""\) : ""\}/u, "only auto print picks a person by itself");
+  assert.match(work, /arrival=\{autoPrint && !\(embedded && phoneWidth\) \? \(waiting\?\.id \?\? ""\) : ""\}/u, "only auto print picks a person by itself, and never on a phone-width console embed (U7)");
 });
