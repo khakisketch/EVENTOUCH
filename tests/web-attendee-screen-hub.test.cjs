@@ -188,7 +188,7 @@ test('reopened 2026-12-01: publish state is one chip beside the title and one ê²
   assert.match(css, /\.popoverLink\s*\{[^}]*min-height:\s*44px/s);
   // The review button: same on every screen, never publishes by itself, only the design tab owns the orange.
   assert.match(hub, /export function AttendeeScreenReview\(\{ own, primary = false \}/);
-  assert.match(hub, /const variant = primary \? "primary" : "ghost";/);
+  assert.match(hub, /const variant = primary \? "primary" : "secondary";/);
   assert.doesNotMatch(hub, /\/commands|method: "(POST|PUT|PATCH|DELETE)"/u, 'read-only: no command from the hub');
   // The tab row and its count badge are gone; the chip alone says how many wait.
   assert.doesNotMatch(css, /\.tabs?\b|\.count\b/u);

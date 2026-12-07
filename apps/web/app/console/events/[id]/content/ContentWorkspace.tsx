@@ -1719,6 +1719,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
       notices={shown.notices}
       programs={shown.programs}
       venue={shown.venue}
+      notPublished={{ notice: state.notices.filter((item) => !item.published).length, program: state.program.filter((item) => !item.published).length, venue: hasChanges(venueChanges(state.venue)) }}
       designHref={designHref}
       imageSrc={(fileId) => `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(fileId)}`}
       mode={mode}

@@ -79,6 +79,8 @@ type Props = {
   notices: PreviewNotice[];
   programs: PreviewProgram[];
   venue: PreviewVenue | null;
+  // Items saved as drafts that attendees cannot see yet, so an empty screen can say why it is empty.
+  notPublished: { notice: number; program: number; venue: boolean };
   designHref: string;
   imageSrc: (fileId: string) => string;
   // "rail" sits beside the work; "stage" is the full view (the whole screen
@@ -88,7 +90,7 @@ type Props = {
   onClose?: () => void;
 };
 
-export default function ContentPhonePreview({ eventName, eventDate, screen, onScreen, editingScreen, onEditScreen, source, canCompare, onSource, audience, onAudience, design, notices, programs, venue, designHref, imageSrc, mode = "rail", onExpand, onClose }: Props) {
+export default function ContentPhonePreview({ eventName, eventDate, screen, onScreen, editingScreen, onEditScreen, source, canCompare, onSource, audience, onAudience, design, notices, programs, venue, notPublished, designHref, imageSrc, mode = "rail", onExpand, onClose }: Props) {
   const stage = mode === "stage";
   const hostRef = useRef<HTMLDivElement | null>(null);
   // Stage fit: on a real phone the screen fills the viewport edge to edge
@@ -130,7 +132,11 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
   const frameStyle = { ...(screen === "home" ? homeSurfaceStyle(design.homeStyle) : {}), "--home-viewport-height": "700px" } as CSSProperties;
   // a1 (white ground, the 강조색 as the accent) unless the agency picked a ground color: what an attendee gets.
   const hidden = (flag: boolean) => (flag ? null : <AttendeeStateMessage kind="info" title="이 구역은 참가자 페이지에서 숨겨져 있어요." className={styles.stateNote}>참가자에게는 보이지 않습니다.</AttendeeStateMessage>);
-  const empty = (title: string) => <AttendeeStateMessage kind="empty" title={title} className={styles.stateNote} />;
+  const empty = (title: string, waiting?: string) => waiting
+    ? <AttendeeStateMessage kind="empty" title={waiting} className={styles.stateNote}>게시 검토에서 게시하면 참가자에게 보입니다.</AttendeeStateMessage>
+    : <AttendeeStateMessage kind="empty" title={title} className={styles.stateNote} />;
+  // Whose data the phone draws: the published items only, or those plus the draft being edited (U9).
+  const basisLabel = source === "draft" && canCompare ? "작성 중인 내용 기준 미리보기" : "게시본 기준 미리보기";
 
   const scaled = stage && fit?.bare ? ({ "--phone-scale": fit.scale, "--phone-height": `${fit.height}px` } as CSSProperties) : undefined;
   const screenLabel = `참가자 ${SCREENS.find((item) => item.id === screen)?.label} 화면 미리보기`;
@@ -172,7 +178,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
                         imageSrc={imageSrc}
                         editingClassName={styles.editing}
                       />
-                    ) : empty("게시된 공지가 없습니다.")}
+                    ) : empty("게시된 공지가 없습니다.", notPublished.notice ? `공지 ${notPublished.notice}건은 아직 게시 전입니다.` : undefined)}
                   </GuideSection>
                 ) : null}
                 {screen === "program" ? (
@@ -182,7 +188,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
                       <div className={publicStyles.card}>
                         <PublicProgramSchedule key={editingKey} program={programs} eventDate={design.showSchedule ? eventDate : ""} preview />
                       </div>
-                    ) : empty("게시된 일정이 없습니다.")}
+                    ) : empty("게시된 일정이 없습니다.", notPublished.program ? `일정 ${notPublished.program}건은 아직 게시 전입니다.` : undefined)}
                   </GuideSection>
                 ) : null}
                 {screen === "venue" ? (
@@ -199,7 +205,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
                         editing={venue.editing}
                         editingClassName={styles.editing}
                       />
-                    ) : empty("게시된 장소 안내가 없습니다.")}
+                    ) : empty("게시된 장소 안내가 없습니다.", notPublished.venue ? "장소 안내는 아직 게시 전입니다." : undefined)}
                   </GuideSection>
                 ) : null}
               </div>
@@ -264,6 +270,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
       <div className={`${styles.stage} ${fit?.bare ? styles.stageBare : ""}`}>
         <div className={styles.stageBar}>
           {head}
+          <p className={styles.basis} data-preview-basis>{basisLabel}</p>
           {screenTabs}
           {editEntry}
           <button type="button" className={styles.stageClose} onClick={onClose}>닫기</button>
@@ -278,13 +285,14 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
   return (
     <aside className={styles.rail} aria-label="참가자 폰 미리보기">
       <h2 className="sr-only">참가자 폰 미리보기</h2>
-      <label className={styles.previewSelect}>미리보기
+      <label className={styles.previewSelect}>폰에 보일 화면
         <select aria-label="미리볼 화면" value={screen} onChange={(event) => onScreen(event.target.value as PreviewScreen)}>
           {SCREENS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
       </label>
       {editEntry}
       {head}
+      <p className={styles.basis} data-preview-basis>{basisLabel}</p>
       {phoneEl}
       <p className="sr-only">
         <span className={styles.swatch} style={{ background }} aria-hidden="true" />

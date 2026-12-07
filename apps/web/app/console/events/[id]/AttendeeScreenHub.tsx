@@ -257,7 +257,7 @@ export type OwnReview = {
 export function AttendeeScreenReview({ own, primary = false }: { own?: OwnReview; primary?: boolean }) {
   const hub = useContext(HubContext);
   const noteId = useId();
-  const variant = primary ? "primary" : "ghost";
+  const variant = primary ? "primary" : "secondary";
   if (own) {
     return (
       <ProductButton

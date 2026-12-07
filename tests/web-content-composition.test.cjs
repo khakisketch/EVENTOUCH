@@ -191,3 +191,11 @@ test('W71 phone navigation does not silently change the editing target', () => {
  assert.match(preview, /screen !== editingScreen/);
  assert.match(workspace, /const activeNoticeEditor = activeTab === "notice" && noticeDialogOpen/);
 });
+
+test('the phone says which content it draws and why an empty screen is empty (U9)', () => {
+  assert.match(preview, /basisLabel = source === "draft" && canCompare \? "작성 중인 내용 기준 미리보기" : "게시본 기준 미리보기"/u);
+  assert.match(preview, /data-preview-basis/u);
+  assert.match(preview, /`공지 \$\{notPublished\.notice\}건은 아직 게시 전입니다\.`/u);
+  assert.match(preview, /폰에 보일 화면/u, 'the screen switch names the phone it controls');
+  assert.match(workspace, /notPublished=\{\{ notice: state\.notices\.filter\(\(item\) => !item\.published\)\.length/u);
+});

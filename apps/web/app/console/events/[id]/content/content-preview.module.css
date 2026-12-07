@@ -202,5 +202,7 @@
 .editEntry { justify-self: end; font-size: var(--text-sm); min-height: var(--control-min-size); }
 .stageBar .editEntry { color: var(--paper); flex: none; }
 
+.basis { margin: 0; font-size: var(--text-sm); color: var(--muted); }
+.stageBar .basis { color: color-mix(in srgb, var(--paper) 78%, transparent); }
 .previewSelect { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); }
 .previewSelect select { width: auto; min-width: 112px; min-height: 44px; padding-inline: var(--s3); font-size: var(--text-sm); }
