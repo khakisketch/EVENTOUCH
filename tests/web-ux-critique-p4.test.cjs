@@ -47,3 +47,9 @@ test("U1: a reward row keeps one meta line on desktop, the code gets its own lin
 test("U7: the badge auto-print toggle and its hint are hidden at phone width", () => {
   assert.match(staffCss, /@media \(max-width: 768px\)\s*\{\s*\.barToggle,\s*\.barHint\s*\{\s*display:\s*none/u);
 });
+
+test("U7: a saved auto-print preference does not keep printing from the console bar at phone width", () => {
+  const staff = read(__dirname, "../apps/web/app/staff/StaffEventWork.tsx");
+  assert.match(staff, /window\.matchMedia\("\(max-width: 768px\)"\)/u);
+  assert.match(staff, /arrival=\{autoPrint && !\(embedded && phoneWidth\) \? \(waiting\?\.id \?\? ""\) : ""\}/u);
+});

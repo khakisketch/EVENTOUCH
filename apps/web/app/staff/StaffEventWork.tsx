@@ -501,6 +501,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // A laptop (wide, mouse or trackpad) works with a scanner, the poster and name search; its
   // camera points at the operator, so it is not offered there (owner decision 2026-11-25).
   const [finePointer, setFinePointer] = useState(false);
+  // U7: the console 접수 bar hides the badge-printer option at phone widths, so a saved "auto print"
+  // preference must not keep printing there with no switch to turn it off.
+  const [phoneWidth, setPhoneWidth] = useState(false);
   const laptop = wide && finePointer;
   const [autoPrint, setAutoPrint] = useState(false);
   const [paper, setPaper] = useState<NameTagPaper>("a4");
@@ -515,11 +518,13 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     setPaper(saved.paper);
     const media = window.matchMedia("(min-width: 1024px)");
     const pointer = window.matchMedia("(pointer: fine)");
-    const update = () => { setWide(media.matches); setFinePointer(pointer.matches); };
+    const phone = window.matchMedia("(max-width: 768px)");
+    const update = () => { setWide(media.matches); setFinePointer(pointer.matches); setPhoneWidth(phone.matches); };
     update();
     media.addEventListener("change", update);
     pointer.addEventListener("change", update);
-    return () => { media.removeEventListener("change", update); pointer.removeEventListener("change", update); };
+    phone.addEventListener("change", update);
+    return () => { media.removeEventListener("change", update); pointer.removeEventListener("change", update); phone.removeEventListener("change", update); };
   }, []);
   // The desk's waiting list (laptop) and the staff line scan (phone, opened from the desk's QR).
   const [selectedArrival, setSelectedArrival] = useState("");
@@ -3200,7 +3205,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         <ArrivalPrinter eventId={targetEventId} assignmentId={arrivalAssignment} deskId={deskId}
           action={arrivalDesk?.action ?? ""} open={arrivalDesk?.open !== false}
           enabled={!printPending && !nametagOpen && arrivalActionable() && !switchedUnconfirmed}
-          station={stationRef.current} arrival={autoPrint ? (waiting?.id ?? "") : ""} fresh={arrivalActionable() && !refreshing && !writeLocked && !switching && !arrivalBusy}
+          station={stationRef.current} arrival={autoPrint && !(embedded && phoneWidth) ? (waiting?.id ?? "") : ""} fresh={arrivalActionable() && !refreshing && !writeLocked && !switching && !arrivalBusy}
           view={arrivalsOn ? arrivals.view : null} forced={forcedPrint} onForcedHandled={clearForcedPrint}
           onDone={(participantId) => { printedParticipantsRef.current.add(participantId); }} />
       ) : null}
