@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import drawStyles from "./draw-stage.module.css";
 import stageStyles from "./board-stage.module.css";
 import { richPlainText } from "../../../lib/rich-text";
@@ -23,6 +23,44 @@ function StaleNotice({ children, since = "" }: { children: string; since?: strin
       {since ? <span> · {since}</span> : null}
     </p>
   );
+}
+
+// A notice is words only and is never allowed to run past the stage silently. Its type steps down
+// in tiers: tier N is a body of N lines at the size that makes N lines fill the space the stage
+// leaves (board-stage.module.css .noticeBody). The tier is not guessed from the text length: after
+// layout the smallest tier whose text is not clamped is kept, measured on the real box, and again
+// when the box changes size. Text that still exceeds the last tier ends in a visible ellipsis.
+const NOTICE_TIERS = [6, 8, 10, 12, 15];
+
+function NoticeBody({ text }: { text: string }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const paragraph = textRef.current;
+    if (!box || !paragraph) return;
+    const fit = () => {
+      for (const tier of NOTICE_TIERS) {
+        paragraph.style.setProperty("--notice-lines", String(tier));
+        if (paragraph.scrollHeight <= paragraph.clientHeight + 1) return;
+      }
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    // A web font that arrives after the first measure changes the line breaks, not the box size.
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    let live = true;
+    const refit = () => { if (live) fit(); };
+    void fonts?.ready.then(refit);
+    fonts?.addEventListener?.("loadingdone", refit);
+    return () => {
+      live = false;
+      observer.disconnect();
+      fonts?.removeEventListener?.("loadingdone", refit);
+    };
+  }, [text]);
+  return <div ref={boxRef} className={`notice-body ${stageStyles.noticeBody}`}><p ref={textRef} className="preserve-lines">{text}</p></div>;
 }
 
 // How long the screen has shown its last good frame, in the words a guest reads.
@@ -684,16 +722,20 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
     joinPurpose?: "page";
     lead?: React.ReactNode;
     quiz?: { scale: string; state: "open" | "closed" | "revealed" };
+    poll?: { scale: "s" | "m" | "l"; rows: number; short: boolean };
+    notice?: boolean;
   } | null = null;
   if (data.display.type === "notice") {
     const notice = data.notices.find((item) => item.id === data.display.noticeId)
       ?? (data.notices.length === 1 ? data.notices[0] : undefined);
     if (notice) {
+      // The board shows words only: formatting and pictures stay on phones.
+      const words = richPlainText(notice.body);
       selected = {
         key: `notice-${notice.id}`,
         title: notice.title,
-        // The board shows words only: formatting and pictures stay on phones.
-        body: <p className="preserve-lines">{richPlainText(notice.body)}</p>,
+        notice: true,
+        body: <NoticeBody text={words} />,
       };
     }
   } else if (data.display.type === "poll" && module && module.type === "poll") {
@@ -701,33 +743,40 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
     const shownOptions = module.options.slice(0, 8);
     // A closed poll's board is its final tally: no join QR, no "진행 중".
     const pollClosed = module.status === "CLOSED";
+    const titleLength = Array.from(module.title).length;
     selected = {
       key: `poll-${module.id}`,
       title: module.title,
       join: !pollClosed,
+      // The title steps down with its length and the rows share what is left (board-stage.module.css),
+      // so the title, every option, the response count and the venue footer fit one screen.
+      poll: {
+        scale: titleLength <= 18 ? "s" : titleLength <= 44 ? "m" : "l",
+        rows: Math.max(1, shownOptions.length),
+        // Every name fits one line at the larger type size; otherwise a row keeps room for two lines.
+        short: shownOptions.every((option) => Array.from(option).length <= 8),
+      },
       body: (
         <div className="display-poll">
-          <span className="display-live">{pollClosed ? "최종 결과" : "투표 진행 중"}</span>
-          {module.resultsHidden ? (
-            <>
-              {shownOptions.map((option) => <div className="poll-row" key={option}><span className="poll-name">{option}</span></div>)}
-              <p className="display-count">{module.responseCount}명 참여 · 결과는 마감 후 공개합니다</p>
-            </>
-          ) : shownOptions.map((option, index) => {
-            const count = module.counts[index] ?? 0;
-            const ratio = total ? Math.round((count / total) * 100) : 0;
-            return (
-              <div className="poll-row" key={option} data-leader={count > 0 && count === Math.max(...module.counts.slice(0, shownOptions.length)) ? "true" : undefined}>
-                <span className="poll-name">{option}</span>
-                <div className="poll-bar"><span style={{ width: `${ratio}%` }} /></div>
-                <strong>{count}표</strong>
-              </div>
-            );
-          })}
-          {module.options.length > shownOptions.length ? (
-            <p>외 {module.options.length - shownOptions.length}개 항목</p>
-          ) : null}
-          {module.resultsHidden ? null : <p className="display-count">응답 {total}표</p>}
+          <div className="poll-head">
+            <span className="display-live">{pollClosed ? "최종 결과" : "투표 진행 중"}</span>
+            {module.resultsHidden ? <p className="display-count">{module.responseCount}명 참여 · 결과는 마감 후 공개합니다</p> : <p className="display-count">응답 {total}표</p>}
+            {module.options.length > shownOptions.length ? <p className="display-count">외 {module.options.length - shownOptions.length}개 항목</p> : null}
+          </div>
+          <div className="poll-rows">
+            {module.resultsHidden ? shownOptions.map((option) => <div className="poll-row" key={option}><span className="poll-name">{option}</span></div>)
+              : shownOptions.map((option, index) => {
+                const count = module.counts[index] ?? 0;
+                const ratio = total ? Math.round((count / total) * 100) : 0;
+                return (
+                  <div className="poll-row" key={option} data-leader={count > 0 && count === Math.max(...module.counts.slice(0, shownOptions.length)) ? "true" : undefined}>
+                    <span className="poll-name">{option}</span>
+                    <div className="poll-bar"><span style={{ width: `${ratio}%` }} /></div>
+                    <strong>{count}표</strong>
+                  </div>
+                );
+              })}
+          </div>
         </div>
       ),
     };
@@ -816,6 +865,10 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
           className={`display-content ${drawSelected ? drawStyles.cinematicContent : ""}`}
           data-join={selected.join && !drawSelected ? "true" : undefined}
           data-quiz={selected.quiz?.scale}
+          data-poll={selected.poll?.scale}
+          data-poll-short={selected.poll?.short ? "true" : undefined}
+          data-notice={selected.notice ? "true" : undefined}
+          style={selected.poll ? ({ "--poll-rows": selected.poll.rows } as React.CSSProperties) : undefined}
         >
           <h1>{data.name}</h1>
           <article
@@ -836,13 +889,15 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
     );
   }
 
-  const frames: Array<{ key: string; title: string; body: React.ReactNode }> = [];
+  const frames: Array<{ key: string; title: string; body: React.ReactNode; notice?: boolean }> = [];
   for (const notice of data.notices) {
+    // The board shows words only: formatting and pictures stay on phones.
+    const words = richPlainText(notice.body);
     frames.push({
       key: `notice-${notice.id}`,
       title: notice.title,
-      // The board shows words only: formatting and pictures stay on phones.
-        body: <p className="preserve-lines">{richPlainText(notice.body)}</p>,
+      notice: true,
+      body: <NoticeBody text={words} />,
     });
   }
   if (data.program.length) {
@@ -903,7 +958,7 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
         {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
         <p className="display-date">{dateLabel}</p>
       </header>
-      <div className="display-content">
+      <div className="display-content" data-notice={current.notice ? "true" : undefined}>
         <h1>{data.name}</h1>
         <article className="display-frame" key={current.key}>
           <h2>{current.title}</h2>

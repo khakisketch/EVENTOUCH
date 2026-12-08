@@ -18,7 +18,7 @@ export function attendeePageUrl(origin: string, slug: string): string {
 }
 
 // Without EVENTOUCH_PUBLIC_URL the QR carries this screen's own address. On a venue network
-// that is often a private one (localhost, 192.168.x.x) that guests' phones cannot open.
+// that is often a private address guests' phones cannot open, so the card retains a warning.
 export function isInternalOrigin(origin: string): boolean {
   try {
     const host = new URL(origin).hostname;
@@ -70,9 +70,7 @@ export default function JoinCard({
           : <strong>휴대폰 카메라로<br />스캔해 참여하세요</strong>}
         <small>{shown}</small>
         {unconfigured ? (
-          <small role="status" className={stageStyles.joinWarn}>
-            공개 주소(EVENTOUCH_PUBLIC_URL)가 설정되지 않아 내부 주소로 만든 QR입니다. 참가자 휴대폰에서 열리지 않을 수 있습니다.
-          </small>
+          <small role="status" className={stageStyles.joinWarn}>공개 주소가 설정되지 않아 이 QR이 휴대폰에서 열리지 않을 수 있습니다.</small>
         ) : null}
       </div>
     </JoinCardBoundary>

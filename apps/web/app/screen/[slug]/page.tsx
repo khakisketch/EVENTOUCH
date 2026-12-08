@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import DisplayBoard from "./DisplayBoard";
 import FullscreenToggle from "./FullscreenToggle";
 import { configuredPublicBase } from "../../../lib/public-origin";
+
+export const metadata: Metadata = { title: "대형 화면 · EVENTOUCH" };
 
 // Public venue board. The client polls the safe public projection, honors the
 // operator's published display selection, and keeps its last good frame during

@@ -90,19 +90,52 @@
   font-weight: var(--fw-heavy);
 }
 .dark :global(.display-live)::before { width: 10px; height: 10px; border-radius: 50%; background: var(--brand); content: ""; }
+/* Reopened 2026-12-08 (E-01, E-05): the rows share the height the title leaves instead of keeping a
+   fixed size, so a poll with up to eight options and a two-line title still shows the title, every
+   option, the response count and the venue footer on one screen (the board shows eight options at
+   most). .poll-rows is a size container: --poll-row-h is the height one row may take, the type and
+   the bar step down with it, and a name longer than two lines ends in an ellipsis. The name column
+   is 42% so a Korean name reads on one or two lines; the bar takes the rest. */
+.dark :global(.poll-rows) {
+  --poll-font: clamp(18px, 2.7vw, 52px);
+  --poll-gap: clamp(6px, min(1.4vw, 2vh), 26px);
+  --poll-row-h: calc((100cqh - (var(--poll-rows, 4) - 1) * var(--poll-gap)) / var(--poll-rows, 4));
+  /* Share of one row the type may take: two lines of a long name, or one line when every name is short. */
+  --poll-fit: 0.42;
+  display: grid;
+  grid-auto-rows: min-content;
+  gap: var(--poll-gap);
+  /* Few options keep a natural row height; many spread over the space they have. */
+  align-content: space-evenly;
+  max-height: calc(var(--poll-rows, 4) * var(--poll-font) * 2.4);
+  min-height: 0;
+  container-type: size;
+}
+.dark :global(.display-content)[data-poll-short="true"] :global(.poll-rows) { --poll-fit: 0.7; }
 .dark :global(.poll-row) {
   display: grid;
-  grid-template-columns: minmax(0, 24%) minmax(0, 1fr) minmax(4ch, 9%);
+  grid-template-columns: minmax(0, 42%) minmax(0, 1fr) minmax(4.5ch, 10%);
   align-items: center;
   gap: clamp(12px, 1.8vw, 36px);
-  font-size: clamp(18px, 2.7vw, 52px);
+  font-size: min(var(--poll-font), calc(var(--poll-row-h) * var(--poll-fit)));
   font-weight: var(--fw-strong);
+  line-height: 1.15;
 }
-.dark :global(.poll-bar) { height: clamp(18px, 1.8vw, 36px); border-radius: var(--r-ctl); background: var(--stage-2); }
+.dark :global(.poll-row):has(> :global(.poll-name):only-child) { grid-template-columns: minmax(0, 1fr); }
+.dark :global(.poll-name) {
+  display: -webkit-box;
+  overflow: hidden;
+  line-height: 1.15;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.dark :global(.poll-bar) { height: min(clamp(18px, 1.8vw, 36px), calc(var(--poll-row-h) * 0.4)); border-radius: var(--r-ctl); background: var(--stage-2); }
 .dark :global(.poll-bar) span { border-radius: var(--r-ctl); background: var(--board-ink); }
 .dark :global(.poll-row[data-leader="true"]) :global(.poll-bar) span { background: var(--brand); }
 .dark :global(.poll-row) strong { text-align: right; font-variant-numeric: tabular-nums; }
-.dark :global(.display-count) { margin: 0; color: var(--side-muted); font-size: clamp(14px, 1.4vw, 28px); }
+.dark :global(.display-count) { margin: 0; color: var(--side-muted); font-size: clamp(14px, 1.4vw, 28px); line-height: 1.3; }
 
 /* Program: time, title, place; the row in progress is orange. Row size follows
    how many sessions are shown so ten still fit. */
@@ -349,6 +382,111 @@
   .quizSlotValue { display: block; overflow: visible; -webkit-line-clamp: unset; }
   .dark :global(.display-content)[data-quiz] .joinCard { width: min(100%, 360px); }
   .dark :global(.display-content)[data-quiz] .joinQr { width: min(56vw, 100%); }
+}
+
+/* The poll scene fills the stage between the event name and the footer: the frame is a column whose
+   poll takes what the title leaves, the title steps down with its length (data-poll s/m/l, capped at
+   2/3/4 lines with an ellipsis), and the content grid does not grow past the screen. */
+.dark :global(.display-content)[data-poll] {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+  min-height: 0;
+}
+.dark :global(.display-content)[data-poll]:not([data-join]) { display: grid; grid-template-columns: minmax(0, 1fr); }
+.dark :global(.display-content)[data-poll] > :global(.display-frame) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.dark :global(.display-content)[data-poll] > :global(.display-frame) h2 {
+  display: -webkit-box;
+  flex: none;
+  margin: 0 0 clamp(6px, 0.8vw, 16px);
+  overflow: hidden;
+  font-size: clamp(26px, min(5vw, 8vh), 100px);
+  line-height: 1.15;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.dark :global(.display-content)[data-poll="m"] > :global(.display-frame) h2 { font-size: clamp(22px, min(3.4vw, 5.6vh), 76px); -webkit-line-clamp: 3; }
+.dark :global(.display-content)[data-poll="l"] > :global(.display-frame) h2 { font-size: clamp(18px, min(2.6vw, 4.4vh), 60px); -webkit-line-clamp: 4; }
+.dark :global(.display-content)[data-poll] :global(.display-poll) {
+  flex: 1;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: clamp(6px, min(1.2vw, 1.8vh), 22px);
+  min-height: 0;
+}
+/* The pill, the response count and "외 N개 항목" share one line above the rows. */
+.dark :global(.poll-head) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) clamp(12px, 1.6vw, 32px); }
+@media (max-width: 760px) {
+  /* A phone-sized window scrolls instead of cutting, like the quiz stage. */
+  .dark :global(.display-content)[data-poll] { grid-template-rows: auto auto; overflow-y: auto; }
+  .dark :global(.display-content)[data-poll] > :global(.display-frame) { display: block; }
+  .dark :global(.display-content)[data-poll] > :global(.display-frame) h2 { display: block; overflow: visible; -webkit-line-clamp: unset; }
+  .dark :global(.display-content)[data-poll] :global(.display-poll) { grid-template-rows: none; }
+  .dark :global(.poll-rows) { container-type: normal; max-height: none; }
+  .dark :global(.poll-row) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name count" "bar bar";
+    font-size: clamp(18px, 4.6vw, 26px);
+  }
+  .dark :global(.poll-row):has(> :global(.poll-name):only-child) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name"; }
+  .dark :global(.poll-name) { grid-area: name; display: block; overflow: visible; -webkit-line-clamp: unset; }
+  .dark :global(.poll-bar) { grid-area: bar; height: 14px; }
+  .dark :global(.poll-row) strong { grid-area: count; }
+}
+
+/* Notice: words only, sized so that the lines it needs fit the space the stage leaves (E-04).
+   DisplayBoard's NoticeBody measures the real box and sets --notice-lines on the text (the
+   smallest tier that is not clamped): the body is a size container, the type is the smaller of
+   the room size and one tier's share of the container height, and the text is clamped to the
+   tier's lines, so a body that still does not fit ends in a visible ellipsis instead of being
+   cut off. The title stays larger than the body (the approved hierarchy: title 6vw, body 3.5vw). */
+.dark :global(.display-content)[data-notice] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+  min-height: 0;
+}
+.dark :global(.display-content)[data-notice] > :global(.display-frame) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.dark :global(.display-content)[data-notice] > :global(.display-frame) h2 {
+  display: -webkit-box;
+  flex: none;
+  margin: 0 0 0.35em;
+  overflow: hidden;
+  font-size: clamp(30px, min(5vw, 8vh), 96px);
+  line-height: 1.15;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.noticeBody { flex: 1; min-height: 0; container-type: size; }
+.dark :global(.display-frame) .noticeBody p {
+  display: -webkit-box;
+  max-width: min(100%, 44em);
+  margin: 0;
+  overflow: hidden;
+  color: var(--board-body);
+  font-size: min(clamp(22px, 3.5vw, 67px), 5.6vh, calc(100cqh / (var(--notice-lines, 6) * 1.6)));
+  line-height: 1.55;
+  white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--notice-lines, 6);
+}
+@media (max-width: 760px) {
+  .dark :global(.display-content)[data-notice] { grid-template-rows: auto auto; overflow-y: auto; }
+  .dark :global(.display-content)[data-notice] > :global(.display-frame) { display: block; }
+  .dark :global(.display-content)[data-notice] > :global(.display-frame) h2 { display: block; overflow: visible; -webkit-line-clamp: unset; }
+  .noticeBody { container-type: normal; }
+  .dark :global(.display-frame) .noticeBody p { display: block; overflow: visible; font-size: clamp(20px, 5.4vw, 30px); -webkit-line-clamp: unset; }
 }
 
 /* Reopened 2026-11-20: states on the stage.

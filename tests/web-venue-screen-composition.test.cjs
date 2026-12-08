@@ -36,7 +36,10 @@ test('every scene but the draw is on the dark stage', () => {
 
 test('type is sized for a room, not for a window', () => {
   assert.match(css, /\.display-frame\) h2\s*\{[^}]*font-size:\s*clamp\(34px,\s*6vw,\s*116px\)/su);
-  assert.match(css, /\.poll-row\)\s*\{[^}]*font-size:\s*clamp\(18px,\s*2\.7vw,\s*52px\)/su);
+  // 2026-12-08 (E-01): the poll row keeps the room-scale size as its ceiling (--poll-font) and steps
+  // down to what one row may take, so eight options still fit one screen.
+  assert.match(css, /\.poll-rows\)\s*\{[^}]*--poll-font:\s*clamp\(18px,\s*2\.7vw,\s*52px\)/su);
+  assert.match(css, /\.poll-row\)\s*\{[^}]*font-size:\s*min\(var\(--poll-font\),/su);
 });
 
 test('a poll is one row per option with the leader in orange, and counts stay public', () => {
@@ -135,4 +138,54 @@ test('the stage has no side-tab: questions and the live row use a full border an
   assert.match(css, /\.program-item\[data-live="true"\]\)\s*\{[^}]*box-shadow:\s*inset 0 0 0 clamp\([^}]*var\(--brand\)/su, 'the live row has a full ring');
   assert.doesNotMatch(css, /box-shadow:\s*inset clamp\(/u, 'and no inset bar on one side');
   assert.match(board, /\[session\.place, live \? "진행 중" : ""\]/u, 'the live row also says so in words');
+});
+
+// 2026-12-08 (E-01, E-05, E-03, E-04): a scene must fit the screen or say that it was cut.
+test('a poll shares the height the title leaves, so every option, the count and the footer fit', () => {
+  const stageRule = (selector) => css.match(new RegExp(`${selector}\\s*\\{[^}]*\\}`, 'su'))?.[0] ?? '';
+  const rows = stageRule('\\.dark :global\\(\\.poll-rows\\)');
+  assert.match(rows, /container-type:\s*size/u, 'rows are a size container so their type follows the height they get');
+  assert.match(rows, /--poll-row-h:\s*calc\(\(100cqh/u);
+  const content = stageRule('\\.dark :global\\(\\.display-content\\)\\[data-poll\\]');
+  assert.match(content, /grid-template-rows:\s*auto minmax\(0,\s*1fr\)/u);
+  assert.match(content, /min-height:\s*0/u, 'the content cannot grow past the footer');
+  // E-05: a wide name column, Korean kept whole by word, and a visible ellipsis past two lines.
+  assert.match(css, /\.poll-row\)\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*42%\)/su);
+  const name = stageRule('\\.dark :global\\(\\.poll-name\\)');
+  assert.match(name, /word-break:\s*keep-all/u);
+  assert.match(name, /-webkit-line-clamp:\s*2/u);
+  for (const scale of ['m', 'l']) assert.match(css, new RegExp(`\\[data-poll="${scale}"\\][^}]*-webkit-line-clamp:\\s*\\d`, 'u'), `title tier ${scale} steps down`);
+  // The board shows at most eight options; the rows are told how many there are.
+  assert.match(board, /module\.options\.slice\(0,\s*8\)/u);
+  assert.match(board, /"--poll-rows":\s*selected\.poll\.rows/u);
+  assert.match(board, /<div className="poll-rows">/u);
+});
+
+test('an unconfirmed QR is never shown as a working one, and says so without setup words', () => {
+  const card = fs.readFileSync(path.join(dir, 'JoinCard.tsx'), 'utf8');
+  assert.match(card, /const unconfigured = !publicBase && isInternalOrigin\(origin\)/u, 'the safe-address judgement is unchanged');
+  assert.match(card, /공개 주소가 설정되지 않아 이 QR이 휴대폰에서 열리지 않을 수 있습니다/u);
+  assert.doesNotMatch(card, /EVENTOUCH_PUBLIC_URL\)가/u, 'no environment variable name on the guest card');
+  assert.match(css, /joinWarn/u);
+  assert.doesNotMatch(board, /postMessage|eventouch-screen-public-address-missing/u, 'no new warning channel');
+});
+
+test('a notice steps its type down by a measured tier and never loses text silently (E-04)', () => {
+  // The tier is measured on the real box, not estimated from the text length.
+  assert.match(board, /const NOTICE_TIERS = \[6, 8, 10, 12, 15\]/u);
+  assert.match(board, /paragraph\.scrollHeight <= paragraph\.clientHeight/u, 'the smallest tier whose text is not clamped is kept');
+  assert.match(board, /new ResizeObserver\(fit\)/u, 'and measured again when the box changes size');
+  assert.match(board, /fonts\?\.ready\.then\(refit\)/u, 'measured again once web fonts are ready');
+  assert.match(board, /fonts\?\.addEventListener\?\.\("loadingdone", refit\)[\s\S]*fonts\?\.removeEventListener\?\.\("loadingdone", refit\)/u, 'and after later font loads, with cleanup');
+  assert.doesNotMatch(board, /noticeTier/u, 'no length-based estimate');
+  const block = css.match(/\.dark :global\(\.display-frame\) \.noticeBody p\s*\{[^}]*\}/su)?.[0] ?? '';
+  assert.match(block, /-webkit-line-clamp:\s*var\(--notice-lines/u, 'text past the last tier ends in an ellipsis');
+  assert.match(block, /overflow:\s*hidden/u);
+  assert.match(block, /100cqh \/ \(var\(--notice-lines,\s*6\) \* 1\.6\)/u, 'the type is one tier share of the height the stage leaves');
+  assert.match(css, /\.noticeBody\s*\{[^}]*container-type:\s*size/su);
+  // The title stays above the body: 5vw/8vh title against a 3.5vw/5.6vh body.
+  assert.match(css, /\[data-notice\] > :global\(\.display-frame\) h2\s*\{[^}]*font-size:\s*clamp\(30px,\s*min\(5vw,\s*8vh\),\s*96px\)/su);
+  assert.ok((board.match(/<NoticeBody text=\{words\} \/>/gu) ?? []).length === 2, 'both the selected and the rotating notice use it');
+  assert.match(board, /data-notice=\{selected\.notice \? "true" : undefined\}/u);
+  assert.match(board, /data-notice=\{current\.notice \? "true" : undefined\}/u);
 });
