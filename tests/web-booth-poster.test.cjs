@@ -26,3 +26,17 @@ test('the booth poster uses the existing self code and shares the isolated desk 
   const css = read('desk-poster.module.css');
   assert.match(css, /@media print \{[\s\S]*:has\(> \.printSheet\) > :not\(\.printSheet\) \{ display: none !important; \}/);
 });
+
+test('a long booth name steps the printed title down instead of overflowing the sheet', () => {
+  const source = read('DeskPoster.tsx');
+  assert.match(source, /count > 28 \? "xlong" : count > 16 \? "long" : count > 8 \? "medium" : "short"/);
+  assert.match(source, /<h1 className=\{styles\.title\} data-length=\{titleLength\(boothName\)\}>\{boothName\}<\/h1>/);
+  const css = read('desk-poster.module.css');
+  assert.match(css, /\.title \{[^}]*overflow-wrap: anywhere;/);
+  for (const [size, vmin] of [['medium', 8], ['long', 6], ['xlong', 4.8]]) {
+    assert.match(css, new RegExp(`\\.printSheet \\.title\\[data-length="${size}"\\] \\{ font-size: ${vmin}vmin; \\}`));
+  }
+  // The paper size, QR content and page rule stay as they were.
+  assert.match(css, /@page deskPoster \{ margin: 0; \}/);
+  assert.match(css, /\.printSheet \.title \{ max-width: 100%; font-size: 10vmin; \}/);
+});

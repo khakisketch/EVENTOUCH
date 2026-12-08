@@ -1,7 +1,7 @@
 "use client";
 
 import QRCode from "react-qr-code";
-import { useCallback, useEffect, useRef, useState, type Ref, type SubmitEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type Ref, type SubmitEvent } from "react";
 import ProductButton from "../../../ui/ProductButton";
 import ProductLink from "../../../ui/ProductLink";
 import { postAttendeeRequest } from "../attendee-request";
@@ -15,6 +15,13 @@ type Known = { name: string; company: string; state: "inside" | "waiting" | "rev
 type Desk = { eventName: string; deskName: string; open: boolean; action?: "IN" | "OUT"; nametag: boolean; known: Known | null };
 type Outcome = { result: "waiting" | "review" | "inside" | "left" | "notInside"; name: string; company: string; deskName: string };
 type ArrivalResponse = Partial<Desk> & Partial<Outcome> & { error?: unknown; code?: unknown; field?: unknown };
+
+// The name is the biggest text on the page, so a long unbreakable word (a hyphenated English name) shrinks the
+// type instead of being cut mid-word. Hangul counts wider than Latin; eight Latin letters fit at full size on a 390px phone.
+function nameFit(name: string): CSSProperties {
+  const widest = Math.max(1, ...name.split(/\s+|(?<=-)/).map(word => [...word].reduce((width, char) => width + (char.charCodeAt(0) > 0x2e80 ? 1.8 : 1), 0)));
+  return { "--name-units": widest } as CSSProperties;
+}
 
 const UNKNOWN = "접수 결과를 확인하지 못했습니다. 같은 버튼을 다시 눌러 주세요.";
 
@@ -31,7 +38,7 @@ function Pass({ outcome, ticket, nametag, headingRef }: { outcome: Outcome; tick
       <div className={styles.band} data-tone={tone}>
         <p id="arrive-result-head" className={styles.bandHead}>{head}</p>
         {/* Takes focus after a tap; the description reads the verdict and the next step with the name. */}
-        <h1 ref={headingRef} tabIndex={-1} aria-describedby="arrive-result-head arrive-result-next" className={styles.bandName}>{outcome.name}</h1>
+        <h1 ref={headingRef} tabIndex={-1} aria-describedby="arrive-result-head arrive-result-next" className={styles.bandName} style={nameFit(outcome.name)}>{outcome.name}</h1>
         {outcome.company ? <p className={styles.bandSub}>{outcome.company}</p> : null}
       </div>
       <div className={styles.passBody}>
@@ -196,7 +203,7 @@ export default function ArriveView({ slug, deskId }: { slug: string; deskId: str
       ) : (
         <div className={styles.knownBlock}>
           <p className={styles.knownLead}>신청하신 휴대폰이에요</p>
-          <h1 id="arrive-title" className={styles.knownName}>{`${desk.known!.name} 님`}</h1>
+          <h1 id="arrive-title" className={styles.knownName} style={nameFit(desk.known!.name)}>{`${desk.known!.name} 님`}</h1>
           {desk.known!.company ? <p className={styles.knownSub}>{desk.known!.company}</p> : null}
           {failure ? <p role="alert" className={styles.alert}>{failure}</p> : null}
           <ProductButton type="button" variant="primary" className={styles.cta} disabled={sending} onClick={() => void arrive(null)}>{press}</ProductButton>

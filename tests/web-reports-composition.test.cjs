@@ -206,3 +206,7 @@ test('W70 first report is an unsaved workspace; creation remains explicit', () =
   assert.match(workspace, /expectedAttendance: reviewedAttendance/);
   assert.doesNotMatch(workspace, /<ConsoleDialog/);
 });
+
+test('the printed report gives program and booth names a wide key column', () => {
+  assert.match(css, /@media print \{\n  \.reportDoc \.barlistRow, \.reportDoc \.boothBarRow \{ grid-template-columns: minmax\(200px, 36%\) minmax\(0, 1fr\) 52px; \}/u);
+});

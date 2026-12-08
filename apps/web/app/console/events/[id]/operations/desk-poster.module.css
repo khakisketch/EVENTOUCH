@@ -18,7 +18,7 @@
 }
 
 .desk { margin: 0; padding: var(--s1) var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font-size: var(--text-md); font-weight: var(--fw-heavy); }
-.title { margin: 0; font-size: var(--h2); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); line-height: 1.2; }
+.title { margin: 0; font-size: var(--h2); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); line-height: 1.2; overflow-wrap: anywhere; }
 .qr { width: 62%; }
 .qr svg { display: block; width: 100%; height: auto; }
 .boothQr { padding: var(--s4); background: var(--paper); }
@@ -57,7 +57,11 @@
     page: deskPoster;
   }
   .printSheet .desk { padding: 1.4vmin 6vmin; font-size: 4.6vmin; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .printSheet .title { font-size: 10vmin; }
+  .printSheet .title { max-width: 100%; font-size: 10vmin; }
+  /* Longer booth names step down so the title keeps to two or three lines inside the sheet. */
+  .printSheet .title[data-length="medium"] { font-size: 8vmin; }
+  .printSheet .title[data-length="long"] { font-size: 6vmin; }
+  .printSheet .title[data-length="xlong"] { font-size: 4.8vmin; }
   .printSheet .qr { width: min(66vw, 46vh); }
   .printSheet .boothQr { padding: 4vmin; }
   .printSheet .event { font-size: 4.4vmin; }

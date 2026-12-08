@@ -75,6 +75,13 @@ export default function DeskPoster({ eventName, slug, deskId, deskName, nametag,
   );
 }
 
+// A booth name is typed by the operator, so the print title steps down with its length instead of
+// spilling past the sheet (A4/A5 print scale by vmin, see desk-poster.module.css).
+function titleLength(name: string) {
+  const count = [...name].length;
+  return count > 28 ? "xlong" : count > 16 ? "long" : count > 8 ? "medium" : "short";
+}
+
 export function BoothPoster({ eventId, eventName, boothId, boothName, zone }: {
   eventId: string; eventName: string; boothId: string; boothName: string; zone?: string | null;
 }) {
@@ -87,7 +94,7 @@ export function BoothPoster({ eventId, eventName, boothId, boothName, zone }: {
           onClose={() => setOpen(false)}
           notes={<p className={styles.printNote}>다시 인쇄해도 이전 안내판의 QR은 유효합니다. 필요 없는 안내판은 회수해 주세요. 미리보기와 인쇄는 부스 인증 기록을 남기지 않습니다.</p>}>
           <p className={styles.desk}>부스 인증</p>
-          <h1 className={styles.title}>{boothName}</h1>
+          <h1 className={styles.title} data-length={titleLength(boothName)}>{boothName}</h1>
           <p className={styles.event}>{[eventName, zone].filter(Boolean).join(" · ")}</p>
           <div className={`${styles.qr} ${styles.boothQr}`}>
             <QRCode value={`ET:BOOTH:${eventId}:${boothId}`} size={320} level="Q" bgColor="#ffffff" fgColor="#16181c" title={`${boothName} 인증 QR`} />

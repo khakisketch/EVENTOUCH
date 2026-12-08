@@ -1080,6 +1080,11 @@
   .pageDesk .barlistRow { grid-template-columns: minmax(0, 1fr) 52px; row-gap: var(--s1); }
   .pageDesk .barlistRow .barlistTrack { grid-column: 1 / -1; grid-row: 2; }
 }
+/* The printed clone sits on the body, outside .pageDesk, so it never got the desk's wider key column and
+   program names wrapped to two or three lines in the 84px default. Give the key a share of the page. */
+@media print {
+  .reportDoc .barlistRow, .reportDoc .boothBarRow { grid-template-columns: minmax(200px, 36%) minmax(0, 1fr) 52px; }
+}
 
 /* Satisfaction: one score, five segments, a bar under each question */
 .meter { margin: 0; display: grid; gap: var(--s2); }

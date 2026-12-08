@@ -26,10 +26,10 @@
   background: var(--paper);
   color: var(--ink);
   word-break: keep-all;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
-.sheet { display: grid; gap: var(--s4); padding: var(--s5) var(--s4); }
+.sheet { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); padding: var(--s5) var(--s4); }
 .where { display: grid; gap: var(--s1); margin: 0; }
 .where strong { font-size: var(--text-lg); font-weight: var(--fw-heavy); }
 .where span { color: var(--muted); font-size: var(--text-sm); }
@@ -72,11 +72,17 @@
 
 .sheet .alert { padding: var(--s3); border-radius: var(--r-ctl); background: var(--danger-soft); color: var(--danger); font-size: var(--text-sm); }
 
-.knownBlock { display: grid; gap: var(--s2); text-align: center; }
+/* The name is the largest type here: short names keep 64px, longer ones shrink by their widest breakable word
+   (--name-units, set per name) and never past what the card's own width holds, so a 320px phone fits too. */
+.knownBlock, .band { container-type: inline-size; }
+.knownName, .bandName {
+  --name-fit: clamp(var(--h1), min(calc(var(--display-xl) * 8 / max(var(--name-units, 1), 8)), calc(100cqi / (var(--name-units, 1) * 0.56))), var(--display-xl));
+}
+.knownBlock { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); text-align: center; }
 .knownBlock .cta { margin-top: var(--s5); }
 .knownLead,
 .knownSub { color: var(--muted); font-size: var(--text-sm); }
-.knownName { margin: 0; font-size: var(--display-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); line-height: 1.2; }
+.knownName { margin: 0; font-size: var(--name-fit); overflow-wrap: break-word; font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); line-height: 1.2; }
 
 .pass { overflow: hidden; }
 .band { padding: var(--s6) var(--s4) var(--s5); background: var(--success-soft); text-align: center; }
@@ -85,7 +91,7 @@
 .bandHead { margin: 0; color: var(--success); font-size: var(--text-sm); font-weight: var(--fw-heavy); }
 .band[data-tone="wait"] .bandHead { color: var(--warning); }
 .band[data-tone="in"] .bandHead { color: var(--info); }
-.bandName { margin: var(--s1) 0 0; font-size: var(--display-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); line-height: 1.2; }
+.bandName { margin: var(--s1) 0 0; font-size: var(--name-fit); overflow-wrap: break-word; font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); line-height: 1.2; }
 .bandSub { margin: var(--s1) 0 0; font-size: var(--text-md); }
 .passBody { display: grid; justify-items: center; gap: var(--s4); padding: var(--s5) var(--s4); text-align: center; }
 .qr { display: grid; justify-items: center; gap: var(--s2); margin: 0; }

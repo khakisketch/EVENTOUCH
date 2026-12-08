@@ -294,7 +294,7 @@ export default async function EventPage({
         <section className={styles.summary} aria-label="행사 정보">
           {facts}
           {registration}
-          {intro ? <details><summary>행사 소개</summary><p className={styles.summaryIntro}>{intro}</p></details> : null}
+          {intro ? <details className={styles.introDetails}><summary data-disclosure-indicator="">행사 소개</summary><p className={styles.summaryIntro}>{intro}</p></details> : null}
         </section>
         {publicSections.length ? <nav className={styles.guideNav} aria-label="행사 안내 바로가기">
           {publicSections.map(section => <a key={section.id} href={`#${section.id}`}><GuideIcon type={section.icon} />{section.label}</a>)}

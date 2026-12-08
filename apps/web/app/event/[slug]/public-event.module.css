@@ -143,6 +143,19 @@
   margin-top: 4px;
 }
 
+/* The fold's tap row is a full 44px target; the intro text keeps its own margin below it. */
+.introDetails > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.introDetails .summaryIntro {
+  margin-top: 4px;
+}
+
 .summaryIntro {
   margin: 14px 2px 0;
   color: var(--muted);
