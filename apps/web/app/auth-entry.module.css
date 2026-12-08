@@ -361,3 +361,9 @@
 @media (min-width: 720px) and (max-width: 900px) {
   .entry:global(.site-page):global(.auth-page) { padding: var(--s7) var(--s5); }
 }
+
+/* Way out of a signed-in account screen before the task is done: a quiet ghost link under the sheet's content. */
+.entry:global(.site-page):global(.auth-page) :global(.auth-card) > .back {
+  align-self: flex-start;
+  margin-top: var(--s3);
+}

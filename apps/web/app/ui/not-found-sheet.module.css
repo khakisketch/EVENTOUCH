@@ -1,0 +1,19 @@
+/* Body copy and the one action of the not-found sheet. Frame, colours and type come from auth-entry.module.css. */
+.sheet > :global(p) {
+  margin: 0 0 var(--s4);
+  color: var(--muted);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.sheet > :global(p:last-child) {
+  margin-bottom: 0;
+}
+
+.sheet > :global(p) > :global(a) {
+  width: 100%;
+  min-height: 56px;
+  border-radius: var(--r-ctl);
+  font-size: var(--body);
+  font-weight: var(--fw-strong);
+}

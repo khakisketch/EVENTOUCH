@@ -23,7 +23,9 @@ export default function LoginForm() {
   const searchParams = useSearchParams();
   const requestedNext = searchParams.get("next");
   const safeRequested = safeNextPath(requestedNext);
-  // A screen that met a 401 sends the operator here with expired=1.
+  // A screen that met a 401 sends the visitor here with expired=1. The 401 does not say
+  // why (a lapsed session, a sign-out elsewhere, or no session at all on a first visit
+  // through a mailed link), so the notice claims only what is known: login is needed.
   const sessionExpired = searchParams.get("expired") === "1";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -282,28 +284,10 @@ export default function LoginForm() {
     <>
       {sessionExpired ? (
         <p className="auth-help" role="status">
-          로그인이 만료되었습니다. {safeRequested ? "다시 로그인하면 이 화면으로 돌아옵니다." : "다시 로그인하세요."}
+          로그인이 필요합니다. {safeRequested ? "로그인하면 이 화면으로 돌아옵니다." : "로그인하세요."}
         </p>
       ) : safeRequested ? (
         <p className="auth-help" role="status">{returnNotice(safeRequested)}</p>
-      ) : null}
-      {checkingSession ? (
-        <p className="auth-help" role="status">로그인 상태를 확인하고 있습니다. 입력은 바로 시작할 수 있습니다.</p>
-      ) : setupState === "checking" ? (
-        <p className="auth-help" role="status">운영자 계정 설정을 확인하고 있습니다. 입력은 바로 시작할 수 있습니다.</p>
-      ) : null}
-      {sessionStale && !checkingSession ? (
-        <p className="auth-session-stale" role="status">
-          세션 확인이 끝나지 않았습니다. 로그인은 계속할 수 있습니다.{" "}
-          <ProductButton
-            variant="ghost"
-            type="button"
-            className="auth-help-link"
-            onClick={() => setSessionCheck((value) => value + 1)}
-          >
-            세션 다시 확인
-          </ProductButton>
-        </p>
       ) : null}
       <ValidatedForm className="auth-form" onSubmit={onSubmit}>
       <div className="form-field">
@@ -332,6 +316,25 @@ export default function LoginForm() {
         /><ProductButton variant="ghost" type="button" aria-controls="login-password" aria-label="비밀번호 보기" aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>보기</ProductButton></div>
         {fieldError?.field === "password" ? <p id="login-password-error" role="alert" className="auth-field-error">{fieldError.message}</p> : null}
       </div>
+      {/* Transient status sits after the fields and before the docked submit: it spends the sheet's free space instead of moving the fields or the button. */}
+      {checkingSession ? (
+        <p className="auth-help" role="status">로그인 상태를 확인하고 있습니다. 입력은 바로 시작할 수 있습니다.</p>
+      ) : setupState === "checking" ? (
+        <p className="auth-help" role="status">운영자 계정 설정을 확인하고 있습니다. 입력은 바로 시작할 수 있습니다.</p>
+      ) : null}
+      {sessionStale && !checkingSession ? (
+        <p className="auth-session-stale" role="status">
+          세션 확인이 끝나지 않았습니다. 로그인은 계속할 수 있습니다.{" "}
+          <ProductButton
+            variant="ghost"
+            type="button"
+            className="auth-help-link"
+            onClick={() => setSessionCheck((value) => value + 1)}
+          >
+            세션 다시 확인
+          </ProductButton>
+        </p>
+      ) : null}
       {failure ? <p role="alert" ref={failureRef} tabIndex={-1}>{failure}</p> : null}
       <ProductButton variant="primary" type="submit" disabled={submitting}>
         {submitting ? "로그인 중입니다" : "로그인"}

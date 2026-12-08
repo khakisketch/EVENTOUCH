@@ -1,8 +1,6 @@
-import Link from "next/link";
-import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
-import styles from "../../auth-entry.module.css";
 import InviteAccept from "./InviteAccept";
+import { InviteFrame } from "./InviteFrame";
 import ProductLink from "../../ui/ProductLink";
 import { loginHref } from "../../auth-redirect";
 
@@ -10,18 +8,6 @@ const INVITE_FETCH_TIMEOUT_MS = 12000;
 
 function apiBase(): string {
   return process.env.EVENTOUCH_API_URL ?? "http://127.0.0.1:8776";
-}
-
-function InviteFrame({ children }: { children: ReactNode }) {
-  return (
-    <main id="main-content" tabIndex={-1} className={`site-page auth-page invite-page ${styles.entry}`}>
-      <header className="auth-brand">
-        <p className="auth-promise">모집부터 결과까지, 행사 운영을 한곳에서.</p>
-        <Link className="wordmark" href="/">EVENTOUCH<span aria-hidden="true">팀 초대 수락</span></Link>
-      </header>
-      {children}
-    </main>
-  );
 }
 
 // Invitation links carry a single-use bearer by design; the page reads only

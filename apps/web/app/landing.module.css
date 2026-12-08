@@ -497,6 +497,11 @@
   .heroScene { --k: 0.6; height: 448px; }
   .heroScene .consoleEvidence { width: 100%; }
   .heroPhone { height: calc(440px * var(--k)); }
+  /* A short screen (320x568, 375x667) cannot fit the phone above the fixed bar on the first screen, so the bar covers part of it
+     until the visitor scrolls. Room below the scene (bar 52px + gap + safe area) lets the phone scroll fully clear of the bar. */
+  @media (max-height: 700px) {
+    .heroScene { margin-bottom: calc(52px + var(--s3) + env(safe-area-inset-bottom)); }
+  }
 
   .factStrip {
     grid-template-columns: minmax(0, 1fr);

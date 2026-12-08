@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import styles from "../auth-entry.module.css";
 import RecoverForm from "./RecoverForm";
+
+export const metadata: Metadata = { title: "비밀번호 재설정 · EVENTOUCH" };
 
 // Logged-out password reset by verified email. The auth shell (skip link,
 // main region, card) matches /login so keyboard, focus, and contrast behavior

@@ -67,6 +67,8 @@
 .stage:global(.login-page) :global(.auth-form) > p[role="alert"] + :global(button),
 .stage:global(.login-page) :global(.auth-form) > p[role="alert"] + [data-product-action] { margin-top: 0; }
 .stage:global(.login-page) :global(.auth-form) :global(.auth-help) { margin: 0; text-align: center; }
+/* Transient session status is a form row between the fields and the docked submit (E-13). */
+.stage:global(.login-page) :global(.auth-form) :global(.auth-session-stale) { margin: 0; }
 
 /* Wider screens: the band and sheet are one framed card. */
 @media (min-width: 720px) {

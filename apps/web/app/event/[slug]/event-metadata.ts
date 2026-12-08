@@ -65,10 +65,11 @@ export function buildEventMetadata(slug: string, payload: unknown, base: string 
   };
 }
 
-/** A failed or missing event keeps the product's general title. */
+/** A failed read keeps the product's general title; an address with no event says so in the tab. */
 export async function loadEventMetadata(slug: string): Promise<Metadata> {
   try {
     const response = await fetch(`${apiBase()}/api/public/events/${encodeURIComponent(slug)}`, { cache: "no-store" });
+    if (response.status === 404) return { title: `행사를 찾을 수 없습니다 · ${SITE_NAME}` };
     if (!response.ok) return {};
     return buildEventMetadata(slug, await response.json());
   } catch {

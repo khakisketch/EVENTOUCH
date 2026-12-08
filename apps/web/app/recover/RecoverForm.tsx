@@ -335,7 +335,7 @@ export default function RecoverForm() {
             조직 관리자에게 문의하세요.
           </p>
           <p className="auth-help">
-            <ProductLink href="/login">로그인으로 돌아가기</ProductLink>
+            <ProductLink variant="ghost" href="/login">로그인으로 돌아가기</ProductLink>
           </p>
         </div>
       );
@@ -368,7 +368,7 @@ export default function RecoverForm() {
           </ProductButton>
         </p>
         <p className="auth-help">
-          <ProductLink href="/login">로그인으로 돌아가기</ProductLink>
+          <ProductLink variant="ghost" href="/login">로그인으로 돌아가기</ProductLink>
         </p>
       </div>
     );
@@ -381,7 +381,8 @@ export default function RecoverForm() {
         계정은 복구 메일이 가지 않습니다.
       </p>
       <div className="form-field">
-        <ProductInput labelMode="astryx" label="계정 이메일"
+        <label htmlFor="recover-email">계정 이메일</label>
+        <ProductInput
           id="recover-email"
           type="email"
           autoComplete="username"
@@ -397,7 +398,7 @@ export default function RecoverForm() {
         {working ? "요청 중입니다" : "복구 메일 요청"}
       </ProductButton>
       <p className="auth-help">
-        <ProductLink href="/login">로그인으로 돌아가기</ProductLink>
+        <ProductLink variant="ghost" href="/login">로그인으로 돌아가기</ProductLink>
       </p>
     </ValidatedForm>
   );

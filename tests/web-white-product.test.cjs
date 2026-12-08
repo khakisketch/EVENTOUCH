@@ -53,7 +53,8 @@ test('message preview is escaped and clearly identifies synthetic substitutions'
 });
 
 test('invitation states use the same open auth frame without heading eyebrows', () => {
-  const page = read('invite/[token]/page.tsx');
+  // 2026-12-08: the frame lives in InviteFrame.tsx so the not-found boundary shares it with the page.
+  const page = read('invite/[token]/page.tsx') + read('invite/[token]/InviteFrame.tsx');
   const accept = read('invite/[token]/InviteAccept.tsx');
   assert.match(page, /auth-page invite-page/u);
   assert.match(page, /className="auth-brand"/u);

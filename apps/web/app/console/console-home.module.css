@@ -807,6 +807,12 @@
     align-items: start;
   }
 
+  /* Anything else the form renders first (the validation summary, receipt notices) is a full-width row above
+     the two columns, never the first grid cell that pushes the fields into the narrow summary column. */
+  .createForm:has(> .createSummary) > :not(.createMain, .createSummary) {
+    grid-column: 1 / -1;
+  }
+
   .createSummary {
     display: grid;
     gap: var(--s3);

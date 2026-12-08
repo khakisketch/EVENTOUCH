@@ -173,9 +173,6 @@ export default function PasswordChange() {
             ? `지금 쓰는 기기를 뺀 다른 로그인 ${revoked}곳은 로그아웃되었습니다. 다음 로그인부터 새 비밀번호를 입력하세요.`
             : "다른 기기에 열려 있던 로그인은 없었습니다. 다음 로그인부터 새 비밀번호를 입력하세요."}
         </p>
-        <p className="auth-help">
-          <ProductLink href="/console">콘솔로 돌아가기</ProductLink>
-        </p>
       </div>
     );
   }

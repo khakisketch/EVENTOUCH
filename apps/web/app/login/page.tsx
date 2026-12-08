@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import LoginForm from "./LoginForm";
 import styles from "./login-entry.module.css";
 import { loginCopy } from "./login-copy";
+
+export const metadata: Metadata = { title: "로그인 · EVENTOUCH" };
 
 // Shared operator entry: staff and operators sign in here. The optional
 // ?next= destination is validated client-side and rechecked by each target

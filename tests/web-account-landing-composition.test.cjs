@@ -15,7 +15,8 @@ const landing = fs.readFileSync(path.join(app, 'landing.module.css'), 'utf8');
 const pages = {
   recover: fs.readFileSync(path.join(app, 'recover/page.tsx'), 'utf8'),
   email: fs.readFileSync(path.join(app, 'account/email/page.tsx'), 'utf8'),
-  invite: fs.readFileSync(path.join(app, 'invite/[token]/page.tsx'), 'utf8'),
+  // 2026-12-08: the invite frame moved out of the page so the segment's not-found boundary shares it.
+  invite: fs.readFileSync(path.join(app, 'invite/[token]/InviteFrame.tsx'), 'utf8'),
 };
 
 test('the account screens share the login\'s band and sheet through the one entry frame', () => {

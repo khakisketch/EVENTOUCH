@@ -140,5 +140,6 @@ test('the login page and form read the same decision, and the reset line stays',
   // The recovery flow is account-wide (server/account-recovery.js has no role check), so staff keep the same line and flow.
   assert.match(loginForm, /비밀번호를 잊으셨나요\?/u);
   assert.match(loginForm, /재설정 요청/u);
-  assert.match(loginForm, /로그인이 만료되었습니다\./u, 'the session notice is untouched');
+  // 2026-12-08 (entry audit E-09): a 401 cannot tell a lapsed session from a first visit, so the notice says only that login is needed.
+  assert.match(loginForm, /로그인이 필요합니다\./u, 'the session notice claims only what the 401 proves');
 });

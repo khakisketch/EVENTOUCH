@@ -111,7 +111,8 @@ test('P15: the login stops empty fields before sending and says when the session
   assert.match(LOGIN, /비밀번호를 입력하세요\./u);
   assert.ok(LOGIN.indexOf('이메일을 입력하세요.') < LOGIN.indexOf('fetch("/api/auth/login"'), 'the check runs before the request');
   assert.match(LOGIN, /searchParams\.get\("expired"\) === "1"/u);
-  assert.match(LOGIN, /로그인이 만료되었습니다\. \{safeRequested \? "다시 로그인하면 이 화면으로 돌아옵니다\."/u);
+  // 2026-12-08 (entry audit E-09): wording no longer asserts an expiry the 401 cannot prove.
+  assert.match(LOGIN, /로그인이 필요합니다\. \{safeRequested \? "로그인하면 이 화면으로 돌아옵니다\."/u);
   assert.match(REDIRECT, /\? "&" : "\?"\}expired=1/u);
   const tree = ts.createSourceFile('a.ts', REDIRECT, ts.ScriptTarget.Latest, true);
   const code = ts.transpileModule(REDIRECT.replace(/export /g, ''), { compilerOptions: { target: 'ES2020' } }).outputText;
