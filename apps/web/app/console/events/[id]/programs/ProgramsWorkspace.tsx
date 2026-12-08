@@ -2761,7 +2761,7 @@ function ModuleCard(props: {
         : { summary: `‘${module.title}’ 프로그램을 시작할까요? 시작하면 참가자 화면에 공개됩니다. 대형 화면은 지금 나가는 화면 그대로 둡니다.`, label: "시작하기" }
       : props.statusPending.status === "CLOSED"
         ? !props.statusPending.screen && props.statusPending.onAir
-          ? { summary: `‘${module.title}’ 프로그램을 종료할까요? 종료하면 참가자는 더 이상 참여할 수 없습니다. ${props.statusPending.masked ? "대형 화면은 가린 상태이지만 이 프로그램이 걸려 있어" : "지금 대형 화면에 나가고 있어"}, 두면 그대로 남고 내리면 자동 순환으로 돌아갑니다.`, label: "화면은 두고 종료" }
+          ? { summary: `‘${module.title}’ 프로그램을 종료할까요? 종료하면 참가자는 더 이상 참여할 수 없습니다. ${props.statusPending.masked ? "대형 화면은 가린 상태이지만 이 프로그램이 걸려 있어" : "지금 대형 화면에 나가고 있어"}, 두면 그대로 남고 내리면 기본 안내로 돌아갑니다.`, label: "화면은 두고 종료" }
           : { summary: `‘${module.title}’ 프로그램을 종료할까요? 종료하면 참가자는 더 이상 참여할 수 없습니다.`, label: "종료하기" }
         : { summary: `‘${module.title}’ 프로그램을 준비 중으로 되돌릴까요?`, label: "준비 중으로 되돌리기" }
     : null;
