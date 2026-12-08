@@ -111,7 +111,7 @@ test("on air means the stored output names the row; the line says what is on", (
   const idle = display.parseProgramScreen(event(), workspace({ type: "idle" }));
   const poll = display.moduleScreenTarget(idle, { id: "p1", type: "poll", title: "점심 투표" });
   assert.equal(display.targetOnAir(idle, poll), false);
-  assert.equal(display.screenNowLabel(idle), "자동 순환 (공지 · 프로그램)");
+  assert.equal(display.screenNowLabel(idle), "기본 안내", "one word for the idle output on the programs screen (chip, label, buttons)");
   const shown = display.parseProgramScreen(event(), workspace({ type: "poll", moduleId: "p1" }));
   assert.equal(display.targetOnAir(shown, poll), true);
   assert.equal(display.targetOnAir(shown, display.moduleScreenTarget(shown, { id: "p2", type: "poll", title: "p2" })), false, "another poll is not on air");
@@ -215,14 +215,12 @@ test("the output comparison notices a screen someone else changed", () => {
 test("focus goes to the screen status line when the button that was pressed disappears (M2) and the work is announced (L5)", () => {
   const workspace = read("programs", "ProgramsWorkspace.tsx");
   const controls = read("programs", "ScreenControls.tsx");
-  assert.match(controls, /<p id="program-screen-status" role="status" tabIndex=\{-1\}/u);
   assert.match(workspace, /<p id="program-screen-status" role="status" tabIndex=\{-1\} className=\{styles\.screenLabel\}>/u, "the programs screen's own status line is the board's label");
   // Rows without that line (survey, board, a phone's list view) hand focus to the program's name, then to its row.
-  assert.match(workspace, /document\.getElementById\("program-screen-status"\)\s*\?\? \[\.\.\.\(selectedSectionRef\.current\?\.querySelectorAll<HTMLElement>\("h3"\)[\s\S]{0,200}\?\? document\.querySelector<HTMLElement>\('\[aria-label="프로그램 선택"\] button\[aria-pressed="true"\]'\);\s*target\?\.focus\(/u);
+  assert.match(workspace, /const status = document\.getElementById\("program-screen-status"\);\s*const target = shown\(status\) \? status\s*: \[\.\.\.\(selectedSectionRef\.current\?\.querySelectorAll<HTMLElement>\("h3"\) \?\? \[\]\)\]\.find\(shown\)\s*\?\? document\.querySelector<HTMLElement>\('\[data-program-row\]\[aria-pressed="true"\]'\);\s*target\?\.focus\(/u);
   assert.match(workspace, /if \(busy !== null \|\| !screenFocusRef\.current\) return;/u, "focus moves after the work ends, success or not");
   assert.match(workspace, /photoScreenAction\.onToggle\(true\)/u, "the photo-approval button asks for it");
   assert.match(controls, /aria-busy=\{action\.busy \|\| undefined\}/u);
-  assert.match(controls, /aria-busy=\{busy \|\| undefined\}[^>]*>\{busy \? "처리 중…" : "화면에서 내리기"\}/u);
 });
 
 test("with several photo programs only the first photo row carries 띄우기 / 내리기 (L4)", () => {

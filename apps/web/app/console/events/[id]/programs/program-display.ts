@@ -158,7 +158,9 @@ export type ScreenAirKind = "this" | "other" | "idle" | "notice";
 /**
  * What the venue screen shows right now, set against the selected row. It reads only the stored output, never the
  * account's permission or whether the picker would offer the row, so a read-only account, an archived event, a closed
- * quiz or a switched-off type still names what is on air correctly.
+ * quiz or a type switched off while on air still names what is on air for a program row.
+ * One limit: a stage draw row is matched through its published result, and the draw feature being off hides every result
+ * (parseProgramScreen), so such a row reads "other" while its draw is on air.
  */
 export function screenAirKind(screen: ProgramScreen, subject: ScreenSubject): ScreenAirKind {
   const { display } = screen;
@@ -166,8 +168,12 @@ export function screenAirKind(screen: ProgramScreen, subject: ScreenSubject): Sc
   if (display.type === "notice") return "notice";
   if (subject.kind === "none") return "other";
   if (subject.kind === "stage") {
+    // Several stage programs may share one draw module: a stored output without a result id is the module's newest result,
+    // so only the program that owns that result is on air (the same rule as targetOnAir).
     const result = screen.stageResults[subject.programId];
-    return result && display.type === "draw" && display.moduleId === result.moduleId && (!display.drawId || display.drawId === result.drawId) ? "this" : "other";
+    if (!result || display.type !== "draw" || display.moduleId !== result.moduleId) return "other";
+    const shown = display.drawId || screen.options.modules.find((item) => item.id === result.moduleId)?.draws[0]?.id;
+    return shown === result.drawId ? "this" : "other";
   }
   if (subject.type === "photo") return display.type === "photo" && subject.id === subject.firstPhotoId ? "this" : "other";
   return display.type === subject.type && display.moduleId === subject.id ? "this" : "other";
@@ -175,6 +181,6 @@ export function screenAirKind(screen: ProgramScreen, subject: ScreenSubject): Sc
 
 /** The words for "대형 화면: …". */
 export function screenNowLabel(screen: ProgramScreen): string {
-  if (screen.display.type === "idle") return "자동 순환 (공지 · 프로그램)";
+  if (screen.display.type === "idle") return "기본 안내";
   return currentDisplayLabel(screen.display, screen.options);
 }

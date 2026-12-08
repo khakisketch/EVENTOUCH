@@ -617,7 +617,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     wasDetailRef.current = detailActive;
     if (was && !detailActive && backFromDetailRef.current) {
       window.scrollTo({ top: listScrollRef.current, behavior: "auto" });
-      window.requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-label="프로그램 선택"] button[aria-pressed="true"]')?.focus({ preventScroll: true }));
+      window.requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-program-row][aria-pressed="true"]')?.focus({ preventScroll: true }));
     }
     if (!was && detailActive && openedFromRowRef.current) window.requestAnimationFrame(() => window.requestAnimationFrame(() => selectedSectionRef.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true })));
     backFromDetailRef.current = false;
@@ -1079,7 +1079,11 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     if (state.kind !== "ready" || selectedProgram !== null || programQuery || programStatusFilter) return;
     const fromAddress = readProgramParam();
     if (fromAddress && (state.modules.some(module => module.id === fromAddress) || state.drawEvents.events.some(event => event.key === fromAddress))) {
-      setModuleLimit(Number.MAX_SAFE_INTEGER); setSelectedProgram(fromAddress); setProgramParam(fromAddress); return;
+      // Only a program beyond the first page needs the list opened up; the page order is running, preparing, ended.
+      const rank = (module: Module) => { const at = ["OPEN", "DRAFT", "CLOSED"].indexOf(module.status); return at < 0 ? 3 : at; };
+      const place = [...state.modules].sort((a, b) => rank(a) - rank(b)).findIndex(module => module.id === fromAddress);
+      if (place >= moduleLimit) setModuleLimit(Number.MAX_SAFE_INTEGER);
+      setSelectedProgram(fromAddress); setProgramParam(fromAddress); return;
     }
     const first = state.modules.find(module => module.status === "OPEN") ?? state.modules.find(module => module.status === "DRAFT") ?? state.modules[0];
     if (first) setSelectedProgram(first.id);
@@ -1529,7 +1533,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         return;
       }
       if (activeProgramEventRef.current !== eventId) return;
-      setNotice(`‘${module.title}’ 프로그램을 종료하고 대형 화면을 자동 순환으로 돌렸습니다.`);
+      setNotice(`‘${module.title}’ 프로그램을 종료하고 대형 화면을 기본 안내로 돌렸습니다.`);
       await load(true);
     } catch (error) {
       if (activeProgramEventRef.current !== eventId) return;
@@ -1607,9 +1611,12 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     if (busy !== null || !screenFocusRef.current) return;
     screenFocusRef.current = false;
     // Rows the screen never shows (survey, board) and a phone's list view have no status line: fall back to the program's own name, then its row.
-    const target = document.getElementById("program-screen-status")
-      ?? [...(selectedSectionRef.current?.querySelectorAll<HTMLElement>("h3") ?? [])].find((heading) => heading.offsetParent !== null)
-      ?? document.querySelector<HTMLElement>('[aria-label="프로그램 선택"] button[aria-pressed="true"]');
+    // A phone's list view keeps the hidden board in the DOM, so "present" is not enough: the target must be on screen.
+    const shown = (element: HTMLElement | null) => element !== null && element.getClientRects().length > 0;
+    const status = document.getElementById("program-screen-status");
+    const target = shown(status) ? status
+      : [...(selectedSectionRef.current?.querySelectorAll<HTMLElement>("h3") ?? [])].find(shown)
+      ?? document.querySelector<HTMLElement>('[data-program-row][aria-pressed="true"]');
     target?.focus({ preventScroll: true });
   }, [busy]);
 
@@ -2363,7 +2370,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
               ) : null}
             </div>
             <ul className={styles.studioChoices}>
-              {moduleGroups.flatMap(group => [...group.modules.map(module => ({ key: module.id, title: module.title, label: typeLabel(module.type), status: statusLabel(module), onAir: Boolean(moduleScreenAction(module)?.onAir) })), ...group.draws.map(event => ({ key: event.key, title: event.title, label: event.typeLabel, status: event.status === "OPEN" ? "진행 중" : event.status === "CLOSED" ? "종료" : "준비 중", onAir: false }))]).map(item => <li key={item.key}><button type="button" aria-pressed={selectedId === item.key} disabled={selectingLocked} onClick={() => chooseProgram(item.key, true)}><strong>{item.title}</strong><span>{item.label} · {item.status}{item.onAir ? " · 화면 표시 중" : ""}</span></button></li>)}
+              {moduleGroups.flatMap(group => [...group.modules.map(module => ({ key: module.id, title: module.title, label: typeLabel(module.type), status: statusLabel(module), onAir: screenAirKind(state.screen, { kind: "module", id: module.id, type: module.type, firstPhotoId: photoModule?.id ?? null }) === "this" })), ...group.draws.map(event => ({ key: event.key, title: event.title, label: event.typeLabel, status: event.status === "OPEN" ? "진행 중" : event.status === "CLOSED" ? "종료" : "준비 중", onAir: screenAirKind(state.screen, event.kind === "stage" ? { kind: "stage", programId: event.key.replace(/^stage:/u, "") } : { kind: "none" }) === "this" }))]).map(item => <li key={item.key}><button type="button" data-program-row="" aria-pressed={selectedId === item.key} disabled={selectingLocked} onClick={() => chooseProgram(item.key, true)}><strong>{item.title}</strong><span>{item.label} · {item.status}{item.onAir ? " · 화면 표시 중" : ""}</span></button></li>)}
             </ul>
             {visibleModules.length > moduleLimit ? <ProductButton type="button" variant="ghost" onClick={revealMoreModules}>더 보기 ({visibleModules.length - moduleLimit})</ProductButton> : null}
             </section>

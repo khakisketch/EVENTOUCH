@@ -56,6 +56,22 @@ test("AA7: the on-air chip is read from the stored output, not from permission o
   assert.equal(air({ type: "idle" }, { kind: "none" }), "idle");
 });
 
+test("AA7: stage programs sharing one draw module: only the owner of the newest result is on air when the output has no result id", () => {
+  const d = loadDisplay();
+  const modules = [row("d", "draw", { status: "CLOSED", drawHistory: [
+    { id: "r2", published: true, programName: "B", programId: "progB", at: "2026-12-01T02:00:00Z" },
+    { id: "r1", published: true, programName: "A", programId: "progA", at: "2026-12-01T01:00:00Z" }] })];
+  const programs = [{ id: "progA", moduleId: "d" }, { id: "progB", moduleId: "d" }];
+  const air = (display, programId, features) => d.screenAirKind(screenOf(d, { display, modules, drawPrograms: programs }, features), { kind: "stage", programId });
+  assert.equal(air({ type: "draw", moduleId: "d" }, "progB"), "this", "newest result's program");
+  assert.equal(air({ type: "draw", moduleId: "d" }, "progA"), "other", "the other program of the same module is not on air");
+  assert.equal(air({ type: "draw", moduleId: "d", drawId: "r1" }, "progA"), "this");
+  assert.equal(air({ type: "draw", moduleId: "d", drawId: "r1" }, "progB"), "other");
+  // Known limit: with the draw feature off no result is visible, so a stage row cannot be matched (the module row still can).
+  assert.equal(air({ type: "draw", moduleId: "d" }, "progB", ["poll", "screen"]), "other");
+  assert.equal(d.screenAirKind(screenOf(d, { display: { type: "draw", moduleId: "d" }, modules, drawPrograms: programs }, ["poll", "screen"]), { kind: "module", id: "d", type: "draw" }), "this");
+});
+
 test("AA8: the ?program= helpers mark only a pushed entry and ignore anything that is not a program id", () => {
   const source = read("ProgramsWorkspace.tsx");
   const start = source.indexOf("const PROGRAM_PARAM");
@@ -88,7 +104,10 @@ test("AA7: the preview and the 지금 화면 label belong to the selected row, w
     "survey and board never get a preview; every draw-type row does");
   assert.match(workspace, /id="program-screen-status" role="status" tabIndex=\{-1\} className=\{styles\.screenLabel\}/u, "the status element the screen commands focus is the label line");
   assert.match(workspace, /const airKind = screenAirKind\(state\.screen, selectedModule/u, "the chip never goes through moduleScreenAction (permission and picker choices)");
-  assert.doesNotMatch(workspace, /selectedOnAir/u);
+  assert.doesNotMatch(workspace, /selectedOnAir|moduleScreenAction\(module\)\?\.onAir/u, "neither the chip nor the list's 화면 표시 중 goes through the permission-gated action");
+  assert.match(workspace, /onAir: screenAirKind\(state\.screen, \{ kind: "module"/u, "the list row reads the same function");
+  assert.match(workspace, /const shown = \(element: HTMLElement \| null\) => element !== null && element\.getClientRects\(\)\.length > 0;/u, "focus never lands on a hidden status line");
+  assert.match(workspace, /if \(place >= moduleLimit\) setModuleLimit\(Number\.MAX_SAFE_INTEGER\);/u, "the list opens up only for a program beyond the first page");
   assert.match(workspace, /이 프로그램" : airKind === "idle" \? "기본 안내" : airKind === "notice" \? "공지" : "다른 프로그램"/u);
   assert.match(workspace, /dot=\{!state\.screen\.hidden && \(airKind === "this" \|\| airKind === "other"\)\}/u, "a hidden screen has no live dot");
   assert.match(workspace, /state\.screen\.hidden \? <StatusPill tone="wait" size="sm">화면 가림<\/StatusPill> : null/u);
@@ -140,8 +159,10 @@ test("AA8: a phone opens one program on its own view; confirmations, filters and
   assert.match(workspace, /const onPop = \(\) => \{[\s\S]{0,200}if \(id !== programParamRef\.current\) \{\s*setStatusPending\(null\);/u, "the system back button drops them too");
   // Focus and scroll move only for the operator's own tap or back.
   assert.match(workspace, /if \(was && !detailActive && backFromDetailRef\.current\)/u);
+  assert.doesNotMatch(workspace, /\[aria-label="프로그램 선택"\] button\[aria-pressed="true"\]/u, "the filter tabs are pressed buttons too: a row is found by its own marker");
+  assert.match(workspace, /<button type="button" data-program-row="" aria-pressed=\{selectedId === item\.key\}/u);
   assert.match(workspace, /if \(!was && detailActive && openedFromRowRef\.current\)/u);
-  assert.match(workspace, /setModuleLimit\(Number\.MAX_SAFE_INTEGER\); setSelectedProgram\(fromAddress\);/u, "an address beyond the first page still selects that program");
+  assert.match(workspace, /setSelectedProgram\(fromAddress\); setProgramParam\(fromAddress\); return;/u, "an address selects that program");
   assert.match(workspace, /handoff\.kind === "module"[\s\S]{0,700}chooseProgram\(handoff\.id\);/u, "?module= still opens that program");
   assert.match(workspace, /\["review", "module", "status", "from"\]\.forEach\(key => url\.searchParams\.delete\(key\)\)/u, "?review= ?module= ?status= ?from= are still consumed and cleared");
   assert.doesNotMatch(workspace, /revealSelectedOnPhone|pushedRef/u);
