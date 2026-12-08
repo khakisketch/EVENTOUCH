@@ -57,7 +57,7 @@ async function main() {
     await newTab.getByRole('link', { name: '참가 신청하기' }).click();
     await newTab.locator('#field-name').fill('합성 신청자');
     newTab.on('dialog', dialog => dialog.dismiss());
-    await newTab.getByRole('link', { name: '← 행사 안내로' }).click();
+    await newTab.getByRole('link', { name: '← 행사 안내', exact: true }).click();
     assert.equal(await newTab.locator('#field-name').inputValue(), '합성 신청자');
     assert.match(newTab.url(), /\/register$/);
     await newTab.close();

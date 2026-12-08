@@ -80,7 +80,8 @@ const snapshot = async (page, name) => {
     await manager.getByRole('button', { name: /^검토할 것/ }).click();
     await manager.locator(`#review-question-${mine.id}`).waitFor();
     await snapshot(manager, 'operator-before-edit');
-    await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
+    // The 발송 연결 띠 lives on the dedicated compose route; the 발송 관리 list at /messages has none (W14).
+    await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages/compose`, { waitUntil: 'networkidle' });
     // Reopened 2026-11-25 (owner: 작성 화면 사용성): 발송 연결은 접기 없는 상시 한 줄이라 눌러 펼칠 것이 없다.
     const connectionRow = manager.locator('[data-console-notice]').filter({ has: manager.locator('#connection-schedule-note') });
     await connectionRow.getByText('미연동', { exact: true }).waitFor();
@@ -222,7 +223,9 @@ const snapshot = async (page, name) => {
     await snapshot(manager, 'operator-reject-reason');
     for (const width of [320, 390, 1280]) {
       await manager.setViewportSize({ width, height: 844 });
-      assert.equal(await manager.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      // The 대형 화면 미리보기 rescales from a ResizeObserver; measure after the layout has settled on the new width.
+      await manager.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await manager.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `horizontal overflow at ${width}px`);
       for (const control of [rejectRow.getByText('수정안 반려', { exact: true }), reasonInput, rejectRow.getByRole('button', { name: '사유를 전달하고 반려' })]) {
         const box = await control.boundingBox();
         assert.ok(box && box.width >= 44 && box.height >= 44, `rejection control target at ${width}px`);
@@ -295,16 +298,18 @@ const snapshot = async (page, name) => {
     latest.messages.unshift({ id: 'qa-audit-schedule', title: '예약 점검', status: 'SCHEDULED', channel: 'SMS', body: '{{럭키번호}}',
       scheduled: '2020-01-01T00:00:00Z', at: '2020-01-01T00:00:00Z', recipientIds: [owner.id], deliveries: [], simulate: false, attempts: 0 });
     await db.query('UPDATE event_workspaces SET payload=$2 WHERE event_id=$1', [f.eventId, latest]);
-    await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
+    await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages/compose`, { waitUntil: 'networkidle' });
     // Reopened 2026-12-01: 예약 자동 실행이 꺼진 서버에서 예약 메시지가 기다리고 있으면 수동 실행 안내는
     // 접기 없이 연결 띠에 바로 보인다(11-25 취지 유지). 예약이 없을 때만 '자세히' 버튼 뒤로 접힌다(2026-12-02 W18: 버튼 이름 변경).
     await connectionRow.getByText('이 서버의 예약 자동 실행 설정이 꺼져 있습니다.', { exact: false }).waitFor();
     assert.equal(await connectionRow.locator('#connection-schedule-note').isVisible(), true, 'the manual-run note is visible while a scheduled message waits');
     assert.equal(await connectionRow.getByRole('button', { name: '자세히', exact: true }).count(), 0, 'no fold toggle while a scheduled message waits');
-    await manager.getByRole('button', { name: '예약 점검 상세', exact: true }).click();
+    // The waiting scheduled message itself is listed on the 발송 관리 screen.
+    await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
+    await manager.locator('#campaign-qa-audit-schedule').getByRole('button', { name: /^예약 점검/ }).click(); // the title button opens the 메시지 상세 drawer
     await manager.getByText(/수신자 1명의 럭키번호가 배정되지 않았습니다/).waitFor();
     await snapshot(manager, 'schedule-after');
-    assert.ok((await manager.locator('#campaign-detail-qa-audit-schedule').innerText()).includes('수동 실행'));
+    assert.ok((await manager.getByRole('dialog', { name: '메시지 상세' }).innerText()).includes('수동 실행'));
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages?to=${encodeURIComponent(owner.id)}`, { waitUntil: 'networkidle' });
     await openMessageMore(manager); // Reopened 2026-11-24 (시안 A): the optional record title sits under 더 보기
     await manager.locator('#campaign-title').fill('새 자동 예약 검증');
@@ -313,7 +318,7 @@ const snapshot = async (page, name) => {
     // Reopened 2026-11-23: the 예약 details is the 보낼 때 radio zone; pick 날짜·시각 지정 first.
     await (await chooseScheduleDate(manager)).fill('2099-01-16T10:00');
     // Reopened 2026-11-24 (owner decision 11): 미연동이면 모의 발송이 기본 켜짐이고, 모의 발송에는 실행 방식 선택이 없다.
-    await manager.getByLabel('모의 발송으로 기록', { exact: false }).uncheck();
+    await manager.getByLabel('실제 전송 없이 모의 기록', { exact: false }).uncheck();
     // Reopened 2026-11-26: the run mode is one toggle under the schedule ("자동 발송으로 바꾸기" / "직접 실행으로 바꾸기").
     // A simulation hides it, because a simulated run is always run by hand.
     const modeGroup = manager.locator('#campaign-schedule-mode');
@@ -321,9 +326,9 @@ const snapshot = async (page, name) => {
     // V3.3 결정 2 (보안): this organisation has no connection, so the automatic run is not offered; only the reason is shown.
     assert.equal(await modeGroup.getByRole('button', { name: /자동 발송으로 바꾸기/ }).count(), 0);
     await manager.locator('#campaign-auto-blocked-reason').waitFor();
-    await manager.getByLabel('모의 발송으로 기록', { exact: false }).check();
+    await manager.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check();
     assert.equal(await manager.locator('#campaign-schedule-mode').count(), 0, 'simulation hides the run-mode toggle');
-    await manager.getByLabel('모의 발송으로 기록', { exact: false }).uncheck();
+    await manager.getByLabel('실제 전송 없이 모의 기록', { exact: false }).uncheck();
     assert.equal(await modeGroup.getAttribute('data-mode'), 'MANUAL', 'a real reservation stays manual');
     await manager.locator('#campaign-submit').click();
     await manager.getByText(/발송 연결이 없어 지금은 직접 실행이 기본이며/).last().waitFor();
@@ -331,7 +336,7 @@ const snapshot = async (page, name) => {
     await manager.addScriptTag({ content: axeSource });
     const scheduleAxe = await manager.evaluate(async () => window.axe.run());
     assert.deepEqual(scheduleAxe.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id), []);
-    await confirmMessageSend(manager, '예약 등록');
+    await confirmMessageSend(manager, '예약 확정'); // the review dialog's final button (confirmLabel)
     // 기록 이름 글자는 서버 저장이 끝나기 전에도 화면에 있어 이름만 기다리면 DB를 너무 일찍 읽는다. 저장 확인 안내를 먼저 기다린다.
     await manager.getByText('예약 등록했습니다 · 직접 실행 필요', { exact: false }).first().waitFor();
     await manager.getByText('새 자동 예약 검증', { exact: true }).first().waitFor();

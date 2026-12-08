@@ -66,7 +66,13 @@ async function main() {
     });
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/programs`, { waitUntil: 'networkidle' });
     const card = page.locator('li').filter({ has: page.getByRole('heading', { name: '합성 참여 추첨', exact: true }) }).first();
-    await card.locator('summary').first().click();
+    // The program list selects, and only the selected program's card is open (W62); picking it again is harmless.
+    const selectCard = async () => {
+      await page.getByRole('button', { name: /^합성 참여 추첨/ }).click();
+      await page.getByRole('button', { name: /^합성 참여 추첨/, pressed: true }).waitFor();
+      await card.getByRole('heading', { name: '합성 참여 추첨', exact: true }).waitFor();
+    };
+    await selectCard();
     const count = card.locator(`#draw-count-${module.id}`);
     const runButton = card.getByRole('button', { name: '추첨 실행', exact: true });
     const panel = page.getByRole('region', { name: '콘텐츠 처리 확인 필요' });
@@ -124,7 +130,7 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle' });
     const shared = page.getByRole('region', { name: '처리 결과 확인' });
     await shared.getByText('간단 추첨', { exact: true }).waitFor();
-    await card.locator('summary').first().click();
+    await selectCard();
     assert.equal(await runButton.isDisabled(), true);
     holdRefresh = true;
     await shared.getByRole('button', { name: '서버 처리 확인' }).click();

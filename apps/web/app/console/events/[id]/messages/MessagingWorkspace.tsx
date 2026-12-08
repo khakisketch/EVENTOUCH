@@ -404,6 +404,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
   const [historyLimit, setHistoryLimit] = useState(10);
   const handoffAppliedRef = useRef<string | null>(null);
+  const handoffIdsRef = useRef<string[] | null>(null);
   const historyListRef = useRef<HTMLTableSectionElement | null>(null);
   // First newly revealed campaign to focus after 이전 발송 더 보기: rows
   // insert before the focused button, so without this the final reveal drops
@@ -924,8 +925,9 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   // W14 compose entry (?copy/?edit/?template): compose mode only. The entry
   // is read against the freshly loaded bootstrap — never from browser
   // storage — and stripped via history.replaceState (applied once, guard
-  // below). ?to=?status= handoff stays list-mode only; compose mode never
-  // opens the inline composer.
+  // below). The roster's 메시지 작성 link lands on the compose route with
+  // ?to=?status=, so that handoff also applies there when no ?copy/?edit/
+  // ?template entry is present; compose mode never opens the inline composer.
   useEffect(() => {
     if (state.kind !== "ready") return;
     if (handoffAppliedRef.current === eventId) return;
@@ -937,24 +939,35 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
           url.searchParams.delete("copy");
           url.searchParams.delete("edit");
           url.searchParams.delete("template");
+          // The entry wins over a roster handoff: leftover ?to=/?status= must not linger in the shareable URL.
+          url.searchParams.delete("to");
+          url.searchParams.delete("status");
           const next = `${url.pathname}${url.search ? `?${url.searchParams.toString()}` : ""}${url.hash}`;
           window.history.replaceState(null, "", next);
         } catch {
           // Entry still applies; only the shareable URL keeps the params.
         }
       };
-      handoffAppliedRef.current = eventId;
-      if (!entry) return;
-      if (!state.canManage || !state.canWriteMessages || state.stage === "ARCHIVED") {
+      if (entry) {
+        handoffAppliedRef.current = eventId;
+        if (!state.canManage || !state.canWriteMessages || state.stage === "ARCHIVED") {
+          stripEntryParams();
+          return;
+        }
+        if (entry.kind === "template") {
+          loadComposeEntry(entry, state.templates.find((item) => item.id === entry.id) ?? null, stripEntryParams);
+        } else {
+          loadComposeEntry(entry, state.campaigns.find((item) => item.id === entry.id) ?? null, stripEntryParams);
+        }
+        return;
+      }
+      // No entry: fall through to the roster ?to= handoff below (it returns without touching anything when ?to= is absent).
+      // A locked writing screen (archived or no write permission) takes no recipients and shows no handoff notice.
+      if (!state.canWriteMessages || state.stage === "ARCHIVED") {
+        handoffAppliedRef.current = eventId;
         stripEntryParams();
         return;
       }
-      if (entry.kind === "template") {
-        loadComposeEntry(entry, state.templates.find((item) => item.id === entry.id) ?? null, stripEntryParams);
-      } else {
-        loadComposeEntry(entry, state.campaigns.find((item) => item.id === entry.id) ?? null, stripEntryParams);
-      }
-      return;
     }
     let raw: string[] = [];
     try {
@@ -1003,6 +1016,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       else valid.push(id);
     }
     setSelectedIds(valid);
+    handoffIdsRef.current = valid;
     if (valid.length > 0) { setShowSelectedOnly(true); setCharsetCandidatesOnly(false); }
     // The approval follow-up names its filter explicitly (?status=); any
     // other ?to= link leaves the filter alone. Unknown values fall back to
@@ -1017,6 +1031,15 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     );
     stripHandoffParams();
   }, [state, eventId, mode]);
+
+  // The handoff notice describes the handed-over selection only: once the operator changes who is selected it no longer applies.
+  useEffect(() => {
+    const handed = handoffIdsRef.current;
+    if (!handoffNotice || !handed) return;
+    if (handed.length === selectedIds.length && handed.every((id) => selectedIds.includes(id))) return;
+    handoffIdsRef.current = null;
+    setHandoffNotice(null);
+  }, [selectedIds, handoffNotice]);
 
   useEffect(() => {
     if (!attentionOnly || state.kind !== "ready") return;
@@ -3724,6 +3747,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
         <>
           {campaignError ? <ConsoleNotice tone="danger" role="alert">{campaignError}</ConsoleNotice> : null}
           {campaignNotice ? <ConsoleNotice tone={campaignNotice.kind} role="status">{campaignNotice.message}</ConsoleNotice> : null}
+          {handoffNotice && !messagesLocked ? <ConsoleNotice tone="info" role="status" id="handoff-notice">{handoffNotice}</ConsoleNotice> : null}
           {/* The close hub lives on the writing screen during a handoff, so its archive result surfaces here too. */}
           {archiveError ? <ConsoleNotice tone="danger" role="alert">{archiveError}</ConsoleNotice> : null}
           {archiveNotice && !archived ? <ConsoleNotice tone="success" role="status">{archiveNotice}</ConsoleNotice> : null}

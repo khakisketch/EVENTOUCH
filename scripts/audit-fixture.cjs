@@ -427,7 +427,7 @@ function routeReadiness(name) {
       return { expect: ['#staff-desk'], forbidText: ['이 행사에 대한 업무 배정이 없습니다'] };
     case 'console-participants':
       return {
-        expect: ['input[placeholder*="이름·소속·연락처 검색"]'],
+        expect: ['input[aria-labelledby="roster-search-label"]'],
         forbidText: ['참가자 목록을 불러오지 못했습니다.'],
       };
     default:

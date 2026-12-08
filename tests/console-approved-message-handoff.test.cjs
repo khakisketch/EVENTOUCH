@@ -134,8 +134,9 @@ test('messaging applies the handoff status to the filter only, selection untouch
   // compose screen is the entry link's job (page.tsx redirect), never a
   // command from this effect. Bound the check to the list branch so the
   // compose-entry loader below (which shares the effect) is not blamed.
-  const listBranch = handoffBody.slice(0, handoffBody.indexOf('if (mode === "compose")'));
-  assert.doesNotMatch(listBranch, /router\.(push|replace)/u, 'the handoff never navigates by itself');
+  const toBranch = handoffBody.slice(handoffBody.indexOf('let raw: string[]'));
+  assert.ok(toBranch.includes('params.get("to")'), 'the checked slice is the real ?to= branch');
+  assert.doesNotMatch(toBranch, /router\.(push|replace)/u, 'the handoff never navigates by itself');
   assert.doesNotMatch(handoffBody, /postCommand|executeCampaignCreate|message\.create/u, 'the handoff never sends');
 });
 
@@ -156,4 +157,15 @@ test('legacy recipient links redirect with first values and close return intact'
   }
   const route = read('app/console/events/[id]/messages/page.tsx');
   assert.match(route, /const composeHref = legacyMessageComposeHref\(id, await searchParams\);\s*if \(composeHref\) redirect\(composeHref\);/u);
+});
+
+test('the roster ?to= handoff also applies on the compose route (browser path: scripts/web-message-handoff-audit.cjs)', () => {
+  const source = read(MESSAGES);
+  const start = source.indexOf('Roster→message handoff');
+  const effect = source.slice(start, source.indexOf('}, [state, eventId, mode]);', start));
+  assert.doesNotMatch(effect, /if \(!entry\) return;/u, 'compose without an entry falls through to the ?to= handoff');
+  assert.match(effect, /if \(entry\) \{\s*handoffAppliedRef\.current = eventId;/u, 'a compose entry still wins and is applied once');
+  const strip = effect.slice(effect.indexOf('const stripEntryParams'), effect.indexOf('if (entry) {'));
+  for (const param of ['copy', 'edit', 'template', 'to', 'status']) assert.ok(strip.includes(`searchParams.delete("${param}")`), `entry clean-up removes ?${param}=`);
+  assert.match(source, /\{handoffNotice && !messagesLocked \? <ConsoleNotice tone="info" role="status" id="handoff-notice">/u, 'the notice never shows on a locked screen');
 });

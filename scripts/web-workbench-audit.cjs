@@ -302,10 +302,14 @@ async function main() {
 
     const messaging = { name: '선택 명단 → 안내 작성 → 명시적 검토 → 모의 발송', operations: 0, scrollEvents: null };
     journeys.push(messaging);
+    const commandsBeforeHandoff = f.gateway.commands.length;
     await act(messaging, () => page.locator('#roster-send-message').click());
-    await page.locator('#campaign-step-heading').waitFor(); // V3.3: the handoff opens step 1 with the chosen recipients
+    await page.locator('[data-mode="compose"]').waitFor(); // the single compose screen opens with the chosen recipients (59a83895)
+    await page.locator('#recipient-summary').filter({ hasText: '선택 2명' }).waitFor({ timeout: 15000 }); // the handoff applies once the workspace has loaded
     await page.evaluate(() => { window.__workbenchScrolls = 0; window.addEventListener('scroll', () => window.__workbenchScrolls += 1); });
     check('handoff retains two known recipients', (await page.locator('#recipient-summary').textContent()).includes('선택 2명'));
+    check('handoff names the two handed-over recipients and sends nothing', (await page.locator('#handoff-notice').textContent()).includes('2명을 인계받았습니다') && f.gateway.commands.length === commandsBeforeHandoff && (await bootstrap()).workspaces[f.eventId].messages.length === 0);
+    // Changing the selection ends the notice: that check, with its scrolling, lives in web-message-handoff-audit so this journey's scroll metric stays clean.
     // Reopened 2026-11-23: no schedule means 지금 is chosen and the datetime field does not exist.
     await messageStep(page, 2); // the schedule starts at 지금 in step 2
     check('handoff never schedules', await page.locator('#campaign-scheduled').count() === 0 && await page.locator('#campaign-schedule-choice input[value="NOW"]').isChecked());
@@ -313,10 +317,10 @@ async function main() {
     await act(messaging, () => page.locator('#campaign-title').fill('선택 명단 안내'));
     await act(messaging, () => page.locator('#campaign-body').fill('행사 안내를 확인해 주세요.'));
     await messageStep(page, 3); // no step buttons: the review dock is already on screen
-    await act(messaging, () => page.getByLabel('모의 발송으로 기록', { exact: false }).check());
+    await act(messaging, () => page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check());
     await act(messaging, () => page.locator('#campaign-submit').click());
     check('review does not send automatically', (await bootstrap()).workspaces[f.eventId].messages.length === 0);
-    await act(messaging, () => confirmMessageSend(page, '모의 발송 기록'));
+    await act(messaging, () => confirmMessageSend(page, '모의 기록 남기기'));
     await page.getByText('모의 발송을 기록했습니다', { exact: false }).first().waitFor();
     const messages = (await bootstrap()).workspaces[f.eventId].messages;
     check('simulated send persisted once with exact selection', messages.length === 1 && messages[0].simulate === true && JSON.stringify([...messages[0].recipientIds].sort()) === JSON.stringify([first.id, later.id].sort()));
@@ -522,7 +526,7 @@ async function main() {
     await page.locator('#campaign-title').fill('검토할 안내');
     await page.locator('#campaign-body').fill('실제 발송하지 않는 검토 검사입니다.');
     await messageStep(page, 3);
-    check('simulation is visible at review', await page.getByLabel('모의 발송으로 기록', { exact: false }).isVisible());
+    check('simulation is visible at review', await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).isVisible());
     await openMessagePanel(page, 'when');
     await page.locator('#campaign-schedule-choice-2').focus(); await page.keyboard.press('Space');
     check('keyboard opens schedule and help', await page.locator('#campaign-scheduled').isVisible() && await page.locator('#campaign-scheduled-help').isVisible());
@@ -530,7 +534,7 @@ async function main() {
       await page.setViewportSize({width,height:844});
       check(`schedule help preserves words at ${width}`, (await splitKoreanWords(page.locator('#campaign-scheduled-help'))).length === 0);
     }
-    await page.getByLabel('모의 발송으로 기록', { exact: false }).check();
+    await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check();
     const sendConfirmation = page.getByRole('group', { name: '실행 확인' });
     // V3.3: the review is step 3. A current review offers the confirm checkbox; a stale one (anything changed since) offers only
     // 「발송 검토 다시 하기」, never the checkbox or the final button.
@@ -575,10 +579,10 @@ async function main() {
     await page.locator('#campaign-rereview').click();
     check('the edited draft can be reviewed afresh', await reviewOffered());
     await messageStep(page, 2);
-    await page.getByLabel('모의 발송으로 기록', { exact: false }).uncheck();
+    await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).uncheck();
     check('changing simulation mode invalidates its earlier confirmation', await reviewStale());
     await messageStep(page, 2);
-    await page.getByLabel('모의 발송으로 기록', { exact: false }).check();
+    await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check();
     check('restoring simulation mode does not revive the earlier confirmation', await reviewStale());
     await messageStep(page, 2);
     await page.locator('#campaign-submit').click();
@@ -591,7 +595,7 @@ async function main() {
       await page.locator('#campaign-scheduled').isVisible()
       && (await page.locator('#campaign-scheduled').inputValue()) === '2028-01-16T10:00'
       && (await page.locator('#campaign-submit-warning').innerText()).includes('수동 실행'));
-    await page.getByLabel('모의 발송으로 기록', { exact: false }).uncheck();
+    await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).uncheck();
     check('real scheduled draft defaults to manual execution',
       (await page.locator('#campaign-schedule-mode').getAttribute('data-mode')) === 'MANUAL'
       && (await page.locator('#campaign-schedule').innerText()).includes('발송 기록에서 ‘발송 실행’을 눌러야 나갑니다'));  // Reopened 2026-11-26: wording of the manual note
@@ -611,7 +615,7 @@ async function main() {
     await sendConfirmation.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/state-real-scheduled-review-320.png` });
     await page.locator('#campaign-step-back').click();
-    await page.getByLabel('모의 발송으로 기록', { exact: false }).check();
+    await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check();
     await openMessagePanel(page, 'when');
     await page.locator('#campaign-scheduled').fill('');
     check('removing the new schedule does not revive the earlier confirmation', await reviewStale());
@@ -670,7 +674,7 @@ async function main() {
     check('editing the invalid schedule clears its field error', await page.locator('#campaign-scheduled-error').count() === 0);
     await page.locator('#campaign-submit').click();
     const countBeforeFreshReview = (await bootstrap()).workspaces[f.eventId].messages.length;
-    await confirmMessageSend(page, '모의 발송 기록');
+    await confirmMessageSend(page, '모의 기록 남기기');
     await page.getByText('모의 발송을 기록했습니다', { exact: false }).first().waitFor();
     const afterFreshReview = (await bootstrap()).workspaces[f.eventId].messages;
     const freshReviewMessage = afterFreshReview.find(message => message.title === '검토할 안내');

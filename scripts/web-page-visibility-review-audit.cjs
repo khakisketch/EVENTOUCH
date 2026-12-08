@@ -52,8 +52,8 @@ async function main() {
     await attendee.goto(eventUrl, { waitUntil: 'networkidle' });
     await attendee.locator('[data-guide-when]').waitFor();
     await attendee.getByRole('heading', { name: '합성 프로그램 일정', exact: true }).waitFor();
-    await attendee.getByRole('heading', { name: '오시는 길', exact: true }).waitFor();
-    const publicProgramDates = async () => attendee.getByRole('region', { name: '프로그램', exact: true }).locator('h3 time[datetime]').evaluateAll(elements => elements.map(element => element.getAttribute('datetime')));
+    await attendee.locator('#public-venue').getByRole('heading', { name: '장소', exact: true }).waitFor(); // the venue section's own heading, not any other 장소 text
+    const publicProgramDates = async () => attendee.getByRole('region', { name: '일정', exact: true }).locator('h3 time[datetime]').evaluateAll(elements => elements.map(element => element.getAttribute('datetime')));
     assert.deepEqual(await publicProgramDates(), ['2027-01-16', '2027-01-17'], 'each program day exposes its actual date in datetime');
     await screen.goto(`${fixture.baseUrl}/screen/${fixture.slug}`, { waitUntil: 'networkidle' });
     await screen.getByText('합성 공지', { exact: true }).waitFor();
@@ -189,7 +189,7 @@ async function main() {
     assert.match(await dialog.innerText(), /프로그램.*장소.*부스 지도.*전광판.*별도/s);
     await publish(dialog);
     await attendee.reload({ waitUntil: 'networkidle' });
-    assert.equal(await attendee.getByRole('heading', { name: '오시는 길', exact: true }).count(), 0);
+    assert.equal(await attendee.locator('#public-venue').count(), 0);
     assert.match(await attendee.locator('#public-program').locator('..').innerText(), /합성 세션룸/, 'program place is independent of venue visibility');
     await screen.reload({ waitUntil: 'networkidle' });
     await screen.getByText('합성 행사장', { exact: true }).first().waitFor();
@@ -211,7 +211,7 @@ async function main() {
     assert.equal(await attendee.locator('[data-guide-when]').count(), 0);
     assert.equal(await attendee.getByRole('heading', { name: '합성 공지', exact: true }).count(), 0);
     assert.equal(await attendee.getByRole('heading', { name: '합성 프로그램 일정', exact: true }).count(), 0);
-    assert.equal(await attendee.getByRole('heading', { name: '오시는 길', exact: true }).count(), 0);
+    assert.equal(await attendee.locator('#public-venue').count(), 0);
     await attendee.goto(`${eventUrl}/home`, { waitUntil: 'networkidle' });
     await attendee.getByRole('button', { name: /^모바일 티켓/u }).waitFor();
     assert.equal(await attendee.getByRole('button', { name: /^공지사항/u }).count(), 0);
@@ -238,7 +238,7 @@ async function main() {
     assert.ok(await page.getByRole('radiogroup', { name: '미리보기 대상' }).count() > 0, 'the preview head itself is still there');
     assert.equal(await page.getByText('전체 항목 노출', { exact: false }).count(), 0);
     await attendee.goto(eventUrl, { waitUntil: 'networkidle' });
-    assert.equal(await attendee.getByRole('heading', { name: '오시는 길', exact: true }).count(), 0, 'disabled venue feature stays hidden despite enabled setting');
+    assert.equal(await attendee.locator('#public-venue').count(), 0, 'disabled venue feature stays hidden despite enabled setting');
 
     // A published page setting does not make a DRAFT event public.
     const draftId = `draft-page-${crypto.randomUUID()}`;
@@ -323,6 +323,8 @@ async function main() {
     });
     assert.equal(transition.status, 200);
     assert.equal((await attendee.goto(draftEventUrl, { waitUntil: 'networkidle' })).status(), 200, 'operational readiness exposes the event');
+    // The intro folds behind 「행사 소개」 on the public guide; opening it shows the published text.
+    await attendee.locator('summary').filter({ hasText: '행사 소개' }).click();
     await attendee.getByText('합성 기획 행사 안내', { exact: true }).waitFor();
     assert.deepEqual(errors, []);
     console.log('page visibility: review matches event fact, program, notice, venue, home and ticket scopes');

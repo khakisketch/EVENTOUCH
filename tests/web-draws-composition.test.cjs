@@ -186,3 +186,17 @@ test('Reopened 2026-11-24: an empty tool shows a dashed phone and the page\'s on
   assert.match(sheet, /\.emptyAction \{[^}]*min-height: 56px/su);
   assert.doesNotMatch(sheet, /#[0-9a-fA-F]{3,8}\b/u);
 });
+
+test('two operators on one stage: a changed program and a changed venue screen each get their own notice from the UI', () => {
+  // The server side of both 409s is pinned by tests/server-display-expected-guard.test.cjs (DISPLAY_CHANGED) and the draw recovery audit
+  // (DRAW_PROGRAM_CHANGED); here the screen code is checked to react to each in its own way.
+  const run = workspace.slice(workspace.indexOf('postCommand("draw.program.run", payload'));
+  const programChanged = run.indexOf('error.code === "DRAW_PROGRAM_CHANGED"');
+  const displayChanged = run.indexOf('error.code === "DISPLAY_CHANGED"');
+  assert.ok(programChanged > 0 && displayChanged > programChanged, 'both conflicts are handled before the generic failure');
+  const programBranch = run.slice(programChanged, displayChanged);
+  assert.match(programBranch, /await load\(true\);[\s\S]*setConflictedProgram\(\{ id: program\.id, name: program\.name \}\);[\s\S]*return;/u, 'a changed program reloads and shows its conflict notice');
+  const displayBranch = run.slice(displayChanged, run.indexOf('error.uncertain', displayChanged));
+  assert.match(displayBranch, /await load\(true\);[\s\S]*setFailure\("대형 화면이 그사이 바뀌어 추첨하지 않았습니다\./u, 'a changed venue screen reloads and says nothing was drawn');
+  assert.match(displayBranch, /return;/u, 'neither falls through to the lost-response recovery');
+});

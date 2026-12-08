@@ -148,7 +148,9 @@ async function main() {
     const confirmStage = review.getByRole('button', { name: '추첨하고 전광판에 표시', exact: true });
     await stageAction.click();
     assert.match(await review.innerText(), /현재 0명 당첨 · 3명 남음/);
-    const fromAnotherOperator = await run('draw.program.run', { id: concurrent.id, count: 1, showOnScreen: true, expectedRevision: concurrent.revision });
+    // The other operator draws without moving the venue screen: a moved screen is the separate DISPLAY_CHANGED guard (expectedDisplay,
+    // tests/server-display-expected-guard.test.cjs), which wins over the revision check. Here only the program's own revision differs.
+    const fromAnotherOperator = await run('draw.program.run', { id: concurrent.id, count: 1, expectedRevision: concurrent.revision });
     let failNextRead = true;
     await page.route('**/api/events/*/bootstrap', async (route) => {
       if (!failNextRead) return route.continue();
