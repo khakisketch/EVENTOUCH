@@ -176,9 +176,9 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       };
       await page.setViewportSize({ width: 1280, height: 960 });
       // Reopened 2026-12-01 (structure pass, option A): the list-end 추첨·투표 link is gone; each draw-type row
-      // (추첨·투표·룰렛·럭키번호) carries its own quiet link to the draws stage, named by its job ("추첨 실행 →", 2026-12-01).
+      // (추첨·투표·룰렛·럭키번호) carries its own quiet link to the draws stage, named by its job and led by 「무대에서 …」 (2026-12-08).
       const stageRow = page.locator('li[data-stage-link="true"]').first();
-      const drawLink = stageRow.getByRole('link', { name: /^(추첨 실행|투표 진행|룰렛 진행) →$/ });
+      const drawLink = stageRow.getByRole('link', { name: /^무대에서 (추첨 실행|투표 진행|룰렛 진행|준비·시작|번호 배정|결과 보기|보기)$/ });
       check('the list-end draw link no longer exists', await page.getByRole('link', { name: '추첨·투표 (무대 운영·룰렛)' }).count() === 0);
       check('participation has a per-row draw-stage link named by its job', await drawLink.isVisible());
       check('the row link keeps the draws destination and sits inside its own row',

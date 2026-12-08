@@ -251,7 +251,7 @@ test('reopened 2026-12-01: the header review follows permissions and leaves no e
   const programs = web('app/console/events/[id]/programs/ProgramsWorkspace.tsx');
   assert.doesNotMatch(programs, /<AttendeeScreenReview/, 'no publish review on a screen with nothing to publish (W58)');
   const row = web('app/console/events/[id]/programs/DrawEventRow.tsx');
-  assert.match(row, /href=\{stageHref\} aria-describedby=\{id\}>\{RUN_LABEL\[event\.kind\]\} →/, 'each repeated stage link names its row');
+  assert.match(row, /href=\{stageHref\} aria-describedby=\{id\}>[\s\S]{0,160}button\.label\}<\/ProductLink>/, 'each repeated stage link names its row (2026-12-08: one button at the top of the opened row)');
 });
 
 test('reopened 2026-12-01: the design header never says "nothing to publish" while there is local work, and says the one needed step', () => {

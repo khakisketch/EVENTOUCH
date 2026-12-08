@@ -2409,11 +2409,10 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
           </p>
         ) : null}
 
-            <h2 className={styles.pickerTitle}>무대 선택</h2>
             <p className={styles.programsLink}>
               <ProductLink variant="ghost" href={programsHref}>← 참여 프로그램 목록</ProductLink>
-              <span>투표·퀴즈·간단 추첨 같은 응답형 프로그램과 대형 화면 조작은 참여 프로그램에서 합니다.</span>
             </p>
+            <h2 className={styles.pickerTitle}>무대 선택</h2>
             <ul className={styles.picker}>
               {rows.map((row) => {
                 const nameId = `draw-pick-${row.key.replace(/[^A-Za-z0-9_-]/gu, "-")}`;

@@ -134,8 +134,6 @@
 .listTools [data-count-tabs] { flex-wrap: wrap; }
 /* V2-1: the status tabs live in a column of about 270px, narrower than the four tabs (404px). A row that scrolls there hides 준비 중 and 종료 with no cue, so the tabs wrap onto a second line and every state is visible at every width. */
 .studioList .listTools [data-count-tabs] > [role="group"] { flex-wrap: wrap; overflow-x: visible; border-radius: var(--r-card); }
-.drawsLink { display: grid; justify-items: start; gap: 0; margin: 0 0 var(--s2); }
-.drawsLink > span { color: var(--muted); font-size: var(--text-sm); }
 .responseCount { display: inline-block; white-space: nowrap; word-break: keep-all; }
 
 .resultCount {
@@ -1085,7 +1083,7 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
 .studioScreenActions { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; }
 .studioScreen [role="status"] { margin: var(--s3) 0; overflow-wrap: anywhere; }
 @media(max-width: 1250px) { .studioGrid { grid-template-columns: minmax(180px,.7fr) minmax(0,1.3fr); } .studioList { grid-row: 1 / span 2; } .studioScreen { grid-column: 2; grid-row: 1; position: static; } .studioSelected { grid-column: 2; grid-row: 2; } }
-@media(max-width: 768px) { .studioGrid { display: flex; flex-direction: column; } .studioGrid > * { width: 100%; } .studioScreen { order: -1; } }
+@media(max-width: 768px) { .studioGrid { display: flex; flex-direction: column; } .studioGrid > * { width: 100%; } }
 
 .studioSelected .rowActions > :global([data-action-variant="primary"]) { flex: 1; }
 .studioSelected .moduleDetails > summary { cursor: default; }
@@ -1101,3 +1099,21 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
 .studioSelected .moduleCard .moduleSummary > :nth-child(5) { grid-area: pill; }
 .studioSelected .moduleCard .rowActions { margin: var(--s2) 0 var(--s3); }
 .studioSelected .rowActions > button:only-child { flex: 1; }
+
+/* 프로그램 화면 정리 (2026-12-08, Phase B): 목록 머리의 추첨·투표 링크·안내 문장은 없애고, 추첨형 행은 열린 행 맨 위의 한 버튼으로 무대에 들어간다.
+   폰(<=768px)은 목록을 가로 띠로 줄이고 구역 순서를 목록 -> 선택한 프로그램 -> 대형 화면으로 바꿔 선택한 프로그램이 첫 화면에 보이게 한다.
+   order는 구역 단위로만 쓰고 DOM 순서(목록, 선택, 대형 화면)와 같게 두어 포커스·낭독 순서가 보이는 순서와 어긋나지 않는다. */
+@media (max-width: 768px) {
+  .studioGrid { gap: var(--s3); }
+  .studioList { order: 1; }
+  .studioSelected { order: 2; }
+  .studioScreen { order: 3; }
+  .studioList > h2 { margin-bottom: var(--s2); }
+  .studioChoices { display: flex; gap: var(--s2); overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: var(--s2); -webkit-overflow-scrolling: touch; }
+  .studioChoices > li { flex: 0 0 auto; width: min(188px, 56vw); scroll-snap-align: start; }
+  .studioChoices > li + li { border-top: 0; }
+  .studioChoices button { height: 100%; min-height: 64px; padding: var(--s2) var(--s3); border-color: var(--line); background: var(--paper); }
+  .studioChoices button[aria-pressed="true"] { border-color: var(--ink); background: var(--surface-muted); }
+  .studioChoices strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .studioList .listTools { margin-bottom: var(--s2); }
+}

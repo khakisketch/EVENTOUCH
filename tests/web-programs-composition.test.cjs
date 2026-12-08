@@ -79,7 +79,17 @@ test('reopened 2026-11-20: one list for modules and draw events, each row a life
   assert.match(workspace, /<DrawEventRow/u, 'stage draws, 순위 투표, 룰렛 and 럭키번호 are rows of the same list');
   assert.match(drawRow, /<LifecycleMeter/u);
   assert.match(drawRow, /<EventStepper/u, 'an opened draw item shows the same 5-step header');
-  assert.match(drawRow, /무대에서 진행·당첨 보기/u, 'running and winners stay on the draws stage, one click from the event');
+  assert.match(drawRow, /무대에서 \$\{RUN_LABEL\[event\.kind\]\}/u, 'running stays on the draws stage, one primary click from the opened row');
+  assert.match(drawRow, /event\.status === "CLOSED"\) return \{ label: "무대에서 결과 보기", primary: false \}/u, 'a finished item reads as a result view (secondary), winners stay one click away');
+  assert.match(drawRow, /!runnable\) return \{ label: "무대에서 보기", primary: false \}/u, 'no draw.run or feature off: never an orange promise the stage cannot keep');
+  assert.match(drawRow, /label: "무대에서 준비·시작", primary: true/u, 'a draw in preparation: set up and start on the stage');
+  assert.match(drawRow, /configured \? \{ label: "무대에서 번호 확인", primary: false \} : \{ label: "무대에서 번호 배정", primary: true \}/u, 'lucky numbers never promise a run the stage card does not have');
+  assert.match(workspace, /canRunDraws: canRunDraws && text\(event\.stage\)\.toUpperCase\(\) !== "ARCHIVED"/u, 'an archived event never gets the orange run button');
+  assert.match(drawRow, /stageButton\(event, canRun && featureOn\)/u);
+  assert.match(drawRow, /variant=\{button\.primary \? "primary" : "secondary"\} href=\{stageHref\}/u);
+  assert.equal(drawRow.split('href={stageHref}').length - 1, 1, 'one stage link per row');
+  assert.match(workspace, /canRun=\{state\.canRunDraws\}/u);
+  assert.match(workspace, /canWriteEvent\(\{ role, userId: myId, memberships, eventId \}, "draw\.run"\)/u, 'the row button follows the server draw.run gate');
   assert.match(drawRow, /\/draws\$\{event\.hash\}/u, 'the stage keeps its #draw-program-<id> / #draws-vote hash handoff');
   assert.match(lifecycle, /aria-label="프로그램 진행 단계"/u);
   assert.match(lifecycle, /aria-label="프로그램 5단계"/u);

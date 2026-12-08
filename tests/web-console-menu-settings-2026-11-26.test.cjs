@@ -64,7 +64,7 @@ test('links and titles that name a console destination use its menu name', () =>
   const programs = read('events/[id]/programs/ProgramsWorkspace.tsx');
   // Reopened 2026-12-01: the list's bottom link is gone; each draw-type row links to its day-of stage instead.
   assert.doesNotMatch(programs, />추첨·투표 \(무대 운영·룰렛\)<\/ProductLink>/u);
-  assert.match(read('events/[id]/programs/DrawEventRow.tsx'), />\{RUN_LABEL\[event\.kind\]\} →<\/ProductLink>/u);
+  assert.match(read('events/[id]/programs/DrawEventRow.tsx'), /\{button\.label\}<\/ProductLink>/u);
   assert.match(programs, />추첨·투표<\/ProductLink> 화면에서 관리합니다\./u);
   // 2026-12-01: 현장 모드 is parked, so a handoff without a named origin returns to the overview.
   assert.match(programs, /label: "개요로", href: `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}` \};/u);

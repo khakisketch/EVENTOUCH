@@ -132,7 +132,7 @@ async function main() {
       await page.reload();
       await page.getByRole('heading', { name: '현장 경품 추첨', exact: true }).waitFor();
       const stage = row(page, '현장 경품 추첨');
-      assert.equal(await stage.getByRole('link', { name: '추첨 실행 →' }).count(), 1, '당일 무대 열기 대신 진행자의 말');
+      assert.equal(await stage.getByRole('link', { name: '무대에서 추첨 실행', exact: true }).count(), 1, '당일 무대 열기 대신 진행자의 말(열린 행 맨 위 버튼 하나)');
       assert.equal(await page.getByText('당일 무대 열기').count(), 0);
       await stage.getByRole('button', { name: '대형 화면에 띄우기: 현장 경품 추첨' }).click();
       await notice(page, '‘현장 경품 추첨’을(를) 대형 화면에 띄웠습니다.');

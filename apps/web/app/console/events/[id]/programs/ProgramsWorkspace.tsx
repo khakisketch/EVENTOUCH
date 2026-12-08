@@ -131,6 +131,8 @@ type WorkspaceState =
       canWritePrograms: boolean;
       /** display.set is writable for this account (the gate 현장 모드 uses) and the event is not archived. */
       canDisplay: boolean;
+      /** draw.run is writable for this account and the event is not archived: the stage can actually be run from the row's primary button. */
+      canRunDraws: boolean;
       screen: ProgramScreen;
       modules: Module[];
       responses: Response[];
@@ -499,12 +501,12 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const [selectedProgram, setSelectedProgram] = useState<string | null>(null);
   const selectedSectionRef = useRef<HTMLElement>(null);
   // V2-2: on a phone the list is stacked above the chosen program's controls, so choosing a row leaves them below the fold.
-  // Bring the chosen program's section to the top once it has re-rendered; desktop shows both side by side and never scrolls.
+  // Bring the chosen program's section into view (nearest edge, no move when already visible) once it has re-rendered; desktop shows both side by side and never scrolls.
   const revealSelectedOnPhone = () => {
     if (typeof window === "undefined" || !window.matchMedia("(max-width: 768px)").matches) return;
     window.requestAnimationFrame(() => {
       const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-      selectedSectionRef.current?.scrollIntoView({ block: "start", behavior });
+      selectedSectionRef.current?.scrollIntoView({ block: "nearest", behavior });
     });
   };
   const [screenPending, setScreenPending] = useState<{ target: ScreenTarget | null; hidden?: boolean; seen: ProgramScreen } | null>(null);
@@ -814,6 +816,13 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       } catch {
         canDisplay = false;
       }
+      // The row's primary button promises a run on the draws stage: only offer it to someone whose draw.run the server will accept (a helper that throws never opens a write).
+      let canRunDraws = false;
+      try {
+        canRunDraws = canWriteEvent({ role, userId: myId, memberships, eventId }, "draw.run");
+      } catch {
+        canRunDraws = false;
+      }
       const workspace = asRecord(bootstrap.workspaces?.[eventId]);
       if (!event || !workspace) {
         if (background) return false;
@@ -916,6 +925,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         canManage,
         canWritePrograms,
         canDisplay: canDisplay && text(event.stage).toUpperCase() !== "ARCHIVED",
+        canRunDraws: canRunDraws && text(event.stage).toUpperCase() !== "ARCHIVED",
         screen: screenReadRef.current = parseProgramScreen(event, workspace),
         modules,
         responses,
@@ -2208,10 +2218,6 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
             <div className={styles.studioGrid}>
             <section className={styles.studioList} aria-label="프로그램 선택">
             <h2>프로그램 목록</h2>
-            <p className={styles.drawsLink}>
-              <ProductLink variant="ghost" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/draws`)}>추첨·투표 화면 열기 →</ProductLink>
-              <span>무대 추첨·순위 투표·룰렛·럭키번호는 그곳에서 운영합니다.</span>
-            </p>
             <div className={styles.listTools}>
               <CountTabs
                 ariaLabel="진행 상태별 보기"
@@ -2356,6 +2362,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                           event={event}
                           eventId={eventId}
                           featureOn={state.features.includes(event.featureKey)}
+                          canRun={state.canRunDraws}
                           screenAction={event.kind === "stage" ? screenActionFor(stageScreenTarget(state.screen, event.key.replace(/^stage:/u, ""), event.title)) : null}
                           closeHref={closeHref}
                         />

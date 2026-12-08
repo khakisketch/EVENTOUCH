@@ -17,11 +17,23 @@ const STATE_LABEL: Record<string, string> = { DRAFT: "준비 중", OPEN: "진행
 // The link goes to the draws screen, where the item is run: name the job, not the room.
 const RUN_LABEL: Record<DrawEvent["kind"], string> = { stage: "추첨 실행", lucky: "추첨 실행", vote: "투표 진행", roulette: "룰렛 진행" };
 
-export default function DrawEventRow({ event, eventId, featureOn, screenAction, closeHref, selected = true }: {
+// The one button at the top of an opened row. It is the orange primary only while the stage has something to run and this account can run it
+// (draw.run, event not archived, type switched on); otherwise it is a plain secondary way in, never a promise the stage cannot keep.
+function stageButton(event: DrawEvent, runnable: boolean): { label: string; primary: boolean } {
+  if (event.status === "CLOSED") return { label: "무대에서 결과 보기", primary: false };
+  if (!runnable) return { label: "무대에서 보기", primary: false };
+  // Lucky numbers have no run of their own (the draw is a stage program): the stage's one job here is assigning numbers.
+  if (event.kind === "lucky") return event.configured ? { label: "무대에서 번호 확인", primary: false } : { label: "무대에서 번호 배정", primary: true };
+  if (event.status === "DRAFT") return { label: "무대에서 준비·시작", primary: true };
+  return { label: `무대에서 ${RUN_LABEL[event.kind]}`, primary: true };
+}
+
+export default function DrawEventRow({ event, eventId, featureOn, canRun, screenAction, closeHref, selected = true }: {
   selected?: boolean;
   event: DrawEvent;
   eventId: string;
   featureOn: boolean;
+  canRun: boolean;
   /** 대형 화면에 띄우기 / 내리기; null when this item or account cannot. */
   screenAction: ScreenActionProps | null;
   closeHref: (target: string) => string;
@@ -35,6 +47,7 @@ export default function DrawEventRow({ event, eventId, featureOn, screenAction, 
   const stageHref = closeHref(`${base}/draws${event.hash}`);
   // 경품 지급 is not an event-close destination, so the link is plain (closeHref would throw while a close handoff is active).
   const rewardsHref = `${base}/rewards`;
+  const button = stageButton(event, canRun && featureOn);
   const id = `event-row-${event.key.replace(/[^A-Za-z0-9_-]/gu, "-")}`;
   return (
     <li hidden={!selected} className={styles.moduleCard} data-status={event.status} data-kind={event.kind} data-feature-off={featureOn ? undefined : "true"} data-stage-link="true" data-screen-action={screenAction ? "true" : undefined}>
@@ -55,6 +68,10 @@ export default function DrawEventRow({ event, eventId, featureOn, screenAction, 
           <span className={styles.moduleCount}>{event.status !== "DRAFT" || event.count > 0 ? <><b>{event.count}</b>{event.unit}</> : null}</span>
           <StatusPill tone={eventPillTone(pill.tone)} dot={pill.tone === "live"} align="end">{pill.label}</StatusPill>
         </summary>
+        <div className={styles.rowActions}>
+          <ProductLink variant={button.primary ? "primary" : "secondary"} href={stageHref} aria-describedby={id}>{button.label}</ProductLink>
+          {screenAction ? <ScreenAction action={screenAction} /> : null}
+        </div>
         <div className={styles.moduleBody}>
           <EventStepper steps={lifecycleSteps(facts)} rewardsHref={rewardsHref} rewardCount={event.rewardCount} />
           {!featureOn ? (
@@ -66,15 +83,8 @@ export default function DrawEventRow({ event, eventId, featureOn, screenAction, 
           <ul className={styles.factList} aria-label={`${event.title} 현황`}>
             {event.facts.map((fact) => <li key={fact}>{fact}</li>)}
           </ul>
-          <div className={styles.moduleFoot}>
-            <ProductLink variant="secondary" href={stageHref}>무대에서 진행·당첨 보기</ProductLink>
-          </div>
         </div>
       </details>
-      <div className={styles.rowActions}>
-        {screenAction ? <ScreenAction action={screenAction} /> : null}
-        <ProductLink variant="ghost" className={`${styles.rowAction} ${styles.rowActionQuiet}`} href={stageHref} aria-describedby={id}>{RUN_LABEL[event.kind]} →</ProductLink>
-      </div>
     </li>
   );
 }

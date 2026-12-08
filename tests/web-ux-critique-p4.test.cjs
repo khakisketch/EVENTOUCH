@@ -27,8 +27,9 @@ test("U2: 받은 응답 N건 stays on one line and the row wraps instead of sque
 });
 
 test("U4: programs and draws link to each other and use the same names", () => {
-  assert.match(programs, /<p className=\{styles\.drawsLink\}>[\s\S]{0,260}variant="ghost"[\s\S]{0,200}\/draws`\)\}>추첨·투표 화면 열기/u);
-  assert.match(draws, /<p className=\{styles\.programsLink\}>[\s\S]{0,200}variant="ghost" href=\{programsHref\}>← 참여 프로그램 목록/u);
+  // 2026-12-08 (Phase B): the list head no longer carries a 추첨·투표 link; a draw-type row opens the stage from its own primary button.
+  assert.doesNotMatch(programs, /styles\.drawsLink|추첨·투표 화면 열기/u);
+  assert.match(draws, /<p className=\{styles\.programsLink\}>[\s\S]{0,200}variant="ghost" href=\{programsHref\}>← 참여 프로그램 목록[\s\S]{0,120}<h2 className=\{styles\.pickerTitle\}>무대 선택/u);
   assert.match(drawsCss, /\.programsLink\s*\{/u);
   assert.match(draws, /name: "럭키번호", line: `사전 배정/u);
   assert.match(draws, /line: `무대 추첨 · /u);
