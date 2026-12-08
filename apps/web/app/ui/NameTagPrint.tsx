@@ -5,6 +5,7 @@ import ProductButton from "./ProductButton";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import styles from "./name-tag-print.module.css";
+import { nameTagBadge } from "../../lib/nametag-badge";
 
 export type NameTagIdentity = {
   name: string;
@@ -201,11 +202,14 @@ export default function NameTagPrint({ identity, onClose, resolveIdentity, onAut
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checking, verified, error, paper, fits]);
 
+  // The badge layout applies to the 90 × 60 mm label only; the 100 × 70 mm label and A4 keep their markup as it was.
+  // It must sit on both the preview artwork and the printed artwork, so one flag feeds both.
+  const { tier, badge, wideCompany } = nameTagBadge(paper === "label90" ? verified : null);
   const labelText = (
     <>
       <p className={styles.event}>{verified?.eventName}</p>
-      <p className={styles.name} data-long={(verified?.name.length || 0) > 14 || undefined}>{verified?.name}</p>
-      {verified?.company ? <p className={styles.company} data-long={verified.company.length > 38 || undefined}>{verified.company}</p> : null}
+      <p className={styles.name} data-long={(verified?.name.length || 0) > 14 || undefined} data-tier={tier || undefined}>{verified?.name}</p>
+      {verified?.company ? <p className={styles.company} data-long={verified.company.length > 38 || undefined} data-wide={wideCompany || undefined}>{verified.company}</p> : null}
       {verified?.context ? <p className={styles.context}>{verified.context}</p> : null}
     </>
   );
@@ -226,7 +230,7 @@ export default function NameTagPrint({ identity, onClose, resolveIdentity, onAut
         </select>
       </div>
       {verified ? <div className={styles.artworkFrame}>
-        <div className={styles.artwork} ref={artworkRef}>
+        <div className={styles.artwork} ref={artworkRef} data-badge={badge || undefined}>
           <div className={styles.artworkText} ref={textRef}>{labelText}</div>
         </div>
       </div> : null}
@@ -242,7 +246,7 @@ export default function NameTagPrint({ identity, onClose, resolveIdentity, onAut
       {printing ? createPortal(
         <div className={styles.printRoot} data-paper={paper} data-nametag-output="">
           <div className={styles.artworkFrame}>
-            <div className={styles.artwork}><div className={styles.artworkText}>{labelText}</div></div>
+            <div className={styles.artwork} data-badge={badge || undefined}><div className={styles.artworkText}>{labelText}</div></div>
           </div>
         </div>,
         document.body

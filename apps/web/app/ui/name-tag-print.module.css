@@ -49,6 +49,39 @@
 .name[data-long] { font-size: 6cqi; }
 .company { font-size: 5cqi; font-weight: 650; }
 .company[data-long] { font-size: 3.6cqi; }
+/* 90 x 60 mm badge layout (v6, 2026-12-08): event name and a rule on top, the name optically centred between that rule
+   and a second rule above the company. Only labels that fit a name tier get data-badge (see lib/nametag-badge.ts);
+   every other label keeps the rules above. Millimetres are written as cqi (1mm = 100/90 cqi of the 90mm frame) so the
+   preview in a narrower column scales like the printed label; at 90mm they are exactly 5mm / 2.6mm / 2mm / .5mm. */
+[data-paper="label90"] .artwork[data-badge] {
+  padding: 5.5556cqi;
+  align-content: stretch;
+  grid-template-rows: minmax(0, 1fr);
+}
+[data-paper="label90"] .artwork[data-badge] .artworkText { display: flex; flex-direction: column; gap: 0; min-height: 0; }
+[data-paper="label90"] .artwork[data-badge] .event {
+  padding-block: .5556cqi 2.8889cqi;
+  padding-inline-start: .06em;
+  border-bottom: 2px solid currentColor;
+  font-size: 4.4cqi;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: .06em;
+}
+[data-paper="label90"] .artwork[data-badge] .name { margin-block: auto; padding-block: 2.2222cqi; font-size: 14.1cqi; line-height: 1.15; }
+[data-paper="label90"] .artwork[data-badge] .name[data-tier="1"] { font-size: 18cqi; line-height: 1.05; letter-spacing: .12em; padding-inline-start: .12em; }
+[data-paper="label90"] .artwork[data-badge] .name[data-tier="2"] { font-size: 15.3cqi; line-height: 1.1; letter-spacing: .1em; padding-inline-start: .1em; }
+[data-paper="label90"] .artwork[data-badge] .name[data-tier="4"] { font-size: 10.2cqi; }
+[data-paper="label90"] .artwork[data-badge] .name[data-tier="5"] { font-size: 9.4cqi; }
+[data-paper="label90"] .artwork[data-badge] .company {
+  padding-top: 2.8889cqi;
+  border-top: 2px solid currentColor;
+  font-size: 7cqi;
+  font-weight: 650;
+  line-height: 1.2;
+}
+[data-paper="label90"] .artwork[data-badge] .company[data-wide] { font-size: 6.6cqi; }
+[data-paper="label90"] .artwork[data-badge] .context { margin-top: 1.6cqi; font-size: 4.4cqi; font-weight: 500; letter-spacing: .02em; }
 .printRoot { display: none; }
 
 @page eventouch-a4 { size: A4 portrait; margin: 12mm; }
