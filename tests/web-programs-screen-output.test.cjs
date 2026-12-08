@@ -158,7 +158,7 @@ test("rows carry a quiet 띄우기 / 내리기, the head line names what is on a
   assert.match(workspace, /event\.kind === "stage" \? screenActionFor\(stageScreenTarget\(/u, "only stage draws have a result to put on the screen");
   assert.match(row, /\{screenAction && !screenAction\.onAir \? <ScreenAction action=\{screenAction\} \/> : null\}/u, "on air the row offers 기본 안내로 전환 instead of a second way to take it off");
   // The line: what is on, the way to the screen in a new window, and the settings way when the feature is off.
-  // The code in use (the selected row's board in ProgramsWorkspace); ScreenControls' ScreenLine is not rendered by the programs screen.
+  // The code in use is the selected row's board in ProgramsWorkspace.
   assert.match(workspace, /<span>지금 화면 · \{screenNowLabel\(state\.screen\)\}<\/span>/u);
   assert.match(workspace, /<ProductLink variant="ghost" href=\{screenHref\} target=\{`eventouch-screen-\$\{encodeURIComponent\(state\.screen\.slug\)\}`\}>대형 화면 열기<\/ProductLink>/u);
   assert.match(workspace, /대형 화면 꺼짐<\/StatusPill>\s*<ProductLink variant="ghost" href=\{settingsHref\}>행사 설정에서 켜기/u);
@@ -246,9 +246,8 @@ test("W27: no venue-screen tab lives on this page; the doorway dispatches the gl
   assert.doesNotMatch(workspace, /showScreenTab|screenShown|SCREEN_TAB_ID|<ScreenManagementPanel/u);
   assert.doesNotMatch(workspace, /대형 화면 관리 열기|대형 화면 관리 탭으로 이동/u, "the old third-tab wording is gone");
   assert.doesNotMatch(workspace, /eventouch:open-screen-control/u);
-  assert.match(read("programs", "ScreenControls.tsx"), /aria-haspopup="dialog" onClick=\{onPickOther\}>다른 화면 보여주기/u, "the doorway sits with the screen status and says it changes what is shown (W58)");
+  assert.doesNotMatch(read("programs", "ScreenControls.tsx"), /ScreenLine|onPickOther|다른 화면 보여주기/u, "the unused status line with its doorway is gone; the programs screen does not offer a second way to change what is shown");
   assert.doesNotMatch(workspace, /송출 설정/u);
-  assert.match(read("programs", "ScreenControls.tsx"), /\{canDisplay \? <ProductButton[^>]*aria-haspopup="dialog" onClick=\{onPickOther\}/u, "the doorway only shows where a send is possible");
   assert.match(css, /\.screenSteps \{ flex-basis: 100%;/u, "the order of use sits on its own line");
   assert.match(workspace, /기본 안내로 전환/u);
   const panel = read("programs", "ScreenManagementPanel.tsx");

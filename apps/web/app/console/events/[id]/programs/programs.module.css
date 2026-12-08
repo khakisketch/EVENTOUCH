@@ -336,19 +336,7 @@
   .moduleCard[data-screen-action] .rowActions { position: static; justify-content: flex-start; margin: calc(var(--s1) * -1) 0 var(--s2) calc(48px + var(--s4) + var(--s3)); }
 }
 
-/* "대형 화면: 지금 떠 있는 것" and the way to the screen itself. */
-.screenLine {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s1) var(--s3);
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  word-break: keep-all;
-}
-.screenLine > p { display: flex; align-items: center; gap: var(--s2); margin: 0; min-width: 0; }
-.screenLine b { color: var(--ink); font-weight: var(--fw-strong); overflow-wrap: anywhere; }
+/* The dot on the screen-management rows. */
 .screenDot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
 .screenDot[data-state="live"] { background: var(--success); }
 

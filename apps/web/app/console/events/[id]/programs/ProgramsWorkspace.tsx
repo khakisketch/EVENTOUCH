@@ -188,6 +188,21 @@ const MODULE_TYPES = PARTICIPATION_TYPES;
 // The two tabs of 참여 프로그램 (sr-only headings inside each panel give the tab strip its panel, see ConsoleSectionNav).
 const ALL_TAB_ID = PROGRAMS_TABS.all.id;
 
+// Rows read in running order: what is live first, then what is being
+// prepared, then what ended, then anything unknown. The list, its paging and
+// the address restore all use this one order.
+const STATUS_GROUPS: Array<{ key: string; label: string }> = [
+  { key: "OPEN", label: "진행 중" },
+  { key: "DRAFT", label: "준비 중" },
+  { key: "CLOSED", label: "종료" },
+];
+function inRunningOrder(modules: Module[]): Module[] {
+  return [
+    ...STATUS_GROUPS.flatMap((group) => modules.filter((module) => module.status === group.key)),
+    ...modules.filter((module) => !STATUS_GROUPS.some((group) => group.key === module.status)),
+  ];
+}
+
 const MODULE_PAGE_SIZE = 12;
 /** While a program runs, responses arrive from phones; the list is read again this often. */
 const LIVE_REFRESH_MS = 5000;
@@ -1080,8 +1095,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     const fromAddress = readProgramParam();
     if (fromAddress && (state.modules.some(module => module.id === fromAddress) || state.drawEvents.events.some(event => event.key === fromAddress))) {
       // Only a program beyond the first page needs the list opened up; the page order is running, preparing, ended.
-      const rank = (module: Module) => { const at = ["OPEN", "DRAFT", "CLOSED"].indexOf(module.status); return at < 0 ? 3 : at; };
-      const place = [...state.modules].sort((a, b) => rank(a) - rank(b)).findIndex(module => module.id === fromAddress);
+      const place = inRunningOrder(state.modules).findIndex(module => module.id === fromAddress);
       if (place >= moduleLimit) setModuleLimit(Number.MAX_SAFE_INTEGER);
       setSelectedProgram(fromAddress); setProgramParam(fromAddress); return;
     }
@@ -2112,17 +2126,8 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     });
   }
 
-  // Rows read in running order: what is live first, then what is being
-  // prepared, then what ended. Paging slices that same order.
-  const STATUS_GROUPS: Array<{ key: string; label: string }> = [
-    { key: "OPEN", label: "진행 중" },
-    { key: "DRAFT", label: "준비 중" },
-    { key: "CLOSED", label: "종료" },
-  ];
-  const ordered = [
-    ...STATUS_GROUPS.flatMap((group) => visibleModules.filter((module) => module.status === group.key)),
-    ...visibleModules.filter((module) => !STATUS_GROUPS.some((group) => group.key === module.status)),
-  ];
+  // Paging slices the running order.
+  const ordered = inRunningOrder(visibleModules);
   const shownModules = ordered.slice(0, moduleLimit);
   visibleModulesRef.current = ordered;
   const moduleGroups = [
