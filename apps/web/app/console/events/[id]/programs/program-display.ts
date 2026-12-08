@@ -147,6 +147,32 @@ export function sameScreenOutput(a: ProgramScreen, b: ProgramScreen): boolean {
 /** "Taking it off" is the picker's own idle output. */
 export const SCREEN_IDLE_PAYLOAD = displayPayload("idle|") as Record<string, unknown>;
 
+export type ScreenSubject =
+  | { kind: "module"; id: string; type: string; /** Every photo program shares one "photo" output; only the first photo row stands for it. */ firstPhotoId?: string | null }
+  | { kind: "stage"; programId: string }
+  /** A row the screen never shows through display.set (rank vote, roulette, lucky number). */
+  | { kind: "none" };
+
+export type ScreenAirKind = "this" | "other" | "idle" | "notice";
+
+/**
+ * What the venue screen shows right now, set against the selected row. It reads only the stored output, never the
+ * account's permission or whether the picker would offer the row, so a read-only account, an archived event, a closed
+ * quiz or a switched-off type still names what is on air correctly.
+ */
+export function screenAirKind(screen: ProgramScreen, subject: ScreenSubject): ScreenAirKind {
+  const { display } = screen;
+  if (display.type === "idle") return "idle";
+  if (display.type === "notice") return "notice";
+  if (subject.kind === "none") return "other";
+  if (subject.kind === "stage") {
+    const result = screen.stageResults[subject.programId];
+    return result && display.type === "draw" && display.moduleId === result.moduleId && (!display.drawId || display.drawId === result.drawId) ? "this" : "other";
+  }
+  if (subject.type === "photo") return display.type === "photo" && subject.id === subject.firstPhotoId ? "this" : "other";
+  return display.type === subject.type && display.moduleId === subject.id ? "this" : "other";
+}
+
 /** The words for "대형 화면: …". */
 export function screenNowLabel(screen: ProgramScreen): string {
   if (screen.display.type === "idle") return "자동 순환 (공지 · 프로그램)";

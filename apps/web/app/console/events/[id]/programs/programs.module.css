@@ -1059,12 +1059,11 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
 .screenBar > :first-child { flex: 1 1 320px; }
 
 /* W66: selection, existing progress controls and the actual audience projection. */
-.studioGrid { display: grid; grid-template-columns: minmax(190px, .8fr) minmax(0, 1.3fr) minmax(0, 1.1fr); gap: var(--s4); align-items: start; }
+.studioGrid { display: grid; grid-template-columns: minmax(240px, .9fr) minmax(0, 2.3fr); gap: var(--s4); align-items: start; }
 .studioGrid h2 { font-size: var(--text-lg); margin: 0 0 var(--s3); }
-.studioList, .studioSelected, .studioScreen { min-width: 0; }
+.studioList, .studioSelected { min-width: 0; }
 .studioSelected { scroll-margin-top: var(--s4); }
-.studioSelected, .studioScreen { border: 1px solid var(--line); border-radius: var(--r-card); padding: var(--s4); }
-.studioScreen { position: sticky; top: var(--s4); }
+.studioSelected { border: 1px solid var(--line); border-radius: var(--r-card); padding: var(--s4); }
 .studioChoices { list-style: none; padding: 0; margin: 0; }
 .studioChoices > li + li { border-top: 1px solid var(--line); }
 .studioChoices button { display: grid; text-align: left; gap: var(--s1); width: 100%; min-height: 60px; padding: var(--s3); border: 1px solid transparent; border-radius: var(--r-ctl); background: transparent; color: var(--ink); font: inherit; overflow-wrap: anywhere; }
@@ -1081,12 +1080,22 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
 .studioSelected .moduleName { flex: 1; min-width: 120px; }
 .studioSelected .rowActions { position: static; margin: var(--s2) 0 var(--s3); flex-wrap: wrap; justify-content: flex-start; }
 .studioSelected .moduleBody { padding: var(--s2) 0; min-width: 0; }
-.studioScreenActions { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; }
-.studioScreen [role="status"] { margin: var(--s3) 0; overflow-wrap: anywhere; }
-@media(max-width: 1250px) { .studioGrid { grid-template-columns: minmax(180px,.7fr) minmax(0,1.3fr); } .studioList { grid-row: 1 / span 2; } .studioScreen { grid-column: 2; grid-row: 1; position: static; } .studioSelected { grid-column: 2; grid-row: 2; } }
+/* 통합 작업판 (2026-12-09, AA7): name line -> "지금 화면" label -> centered board-width preview -> one action line. */
+.studioSelected .moduleCard { gap: var(--s3); }
+.screenStage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); width: 100%; }
+/* The preview shrinks with the window's height so 시작·교체·종료 stay on the first screen: 480px is what sits above and below the picture
+   (page head, name line, label, action line); the floor keeps it readable on a short window, the 960px cap keeps it big on a tall one.
+   1.611 is the frame's own width/height (screen + bezel + stand). */
+.screenFit { width: min(100%, 960px, max(480px, calc((100dvh - 480px) * 1.611))); margin-inline: auto; }
+.studioSelected > h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.screenLabel { display: flex; flex-wrap: wrap; min-width: 0; align-items: flex-start; gap: var(--s1) var(--s2); margin: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.screenLabel > span:last-child { flex: 1 1 0; min-width: 8ch; overflow-wrap: anywhere; }
+.screenOff { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0; font-size: var(--text-sm); }
+.lockHint { color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
+.backToList { margin: 0 0 var(--s2) calc(var(--s2) * -1); }
+.moduleFoot { align-items: center; gap: var(--s2) var(--s4); }
 @media(max-width: 768px) { .studioGrid { display: flex; flex-direction: column; } .studioGrid > * { width: 100%; } }
 
-.studioSelected .rowActions > :global([data-action-variant="primary"]) { flex: 1; }
 .studioSelected .moduleDetails > summary { cursor: default; }
 .studioSelected .moduleSummary:hover { background: transparent; }
 .studioGrid .studioList .listTools > * { min-width: 0; max-width: 100%; }
@@ -1099,22 +1108,25 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
 .studioSelected .moduleCard .moduleSummary > :nth-child(2) { grid-area: name; min-width: 0; }
 .studioSelected .moduleCard .moduleSummary > :nth-child(5) { grid-area: pill; }
 .studioSelected .moduleCard .rowActions { margin: var(--s2) 0 var(--s3); }
-.studioSelected .rowActions > button:only-child { flex: 1; }
+.studioSelected .rowActions > button:only-child:not([data-product-variant="destructive"]) { flex: 1; }
 
 /* 프로그램 화면 정리 (2026-12-08, Phase B): 목록 머리의 추첨·투표 링크·안내 문장은 없애고, 추첨형 행은 열린 행 맨 위의 한 버튼으로 무대에 들어간다.
-   폰(<=768px)은 목록을 가로 띠로 줄이고 구역 순서를 목록 -> 선택한 프로그램 -> 대형 화면으로 바꿔 선택한 프로그램이 첫 화면에 보이게 한다.
-   order는 구역 단위로만 쓰고 DOM 순서(목록, 선택, 대형 화면)와 같게 두어 포커스·낭독 순서가 보이는 순서와 어긋나지 않는다. */
+   폰(<=768px)은 2026-12-09(AA7)부터 목록 화면과 선택한 프로그램 화면을 따로 보여 주어 선택한 프로그램이 첫 화면에 보이게 한다(data-view).
+   order는 구역 단위로만 쓰고 DOM 순서(목록, 선택)와 같게 두어 포커스·낭독 순서가 보이는 순서와 어긋나지 않는다. */
 @media (max-width: 768px) {
   .studioGrid { gap: var(--s3); }
   .studioList { order: 1; }
   .studioSelected { order: 2; }
-  .studioScreen { order: 3; }
   .studioList > h2 { margin-bottom: var(--s2); }
-  .studioChoices { display: flex; gap: var(--s2); overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: var(--s2); -webkit-overflow-scrolling: touch; }
-  .studioChoices > li { flex: 0 0 auto; width: min(188px, 56vw); scroll-snap-align: start; }
-  .studioChoices > li + li { border-top: 0; }
-  .studioChoices button { height: 100%; min-height: 64px; padding: var(--s2) var(--s3); border-color: var(--line); background: var(--paper); }
-  .studioChoices button[aria-pressed="true"] { border-color: var(--ink); background: var(--surface-muted); }
-  .studioChoices strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* 통합 작업판 (AA7): a phone shows the list or one program on its own view, so the list is a plain column of rows (>= 44px). */
+  .studioChoices button { min-height: 60px; padding: var(--s2) var(--s3); }
+  .studioChoices button[aria-pressed="true"] { border-color: transparent; background: transparent; }
+  .studioGrid[data-view="list"] > .studioSelected { display: none; }
+  .studioGrid[data-view="detail"] > .studioList { display: none; }
+  /* The program's own name already heads the view: no frame and a spoken-only heading keep 시작 inside the first screen even under a result banner. */
+  .studioGrid[data-view="detail"] .studioSelected { padding: 0; border: 0; }
+  .screenFit { width: min(100%, 280px); }
+  .studioGrid[data-view="detail"] .studioSelected .backToList { margin-bottom: 0; }
+  .studioGrid[data-view="detail"] .studioSelected .moduleCard { gap: var(--s2); }
   .studioList .listTools { margin-bottom: var(--s2); }
 }

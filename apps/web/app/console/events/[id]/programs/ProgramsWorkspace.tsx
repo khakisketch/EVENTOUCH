@@ -40,13 +40,29 @@ import StatusPill from "../../../console-ui/StatusPill";
 import TemplateChooser, { TemplateGroups } from "./TemplateChooser";
 import DrawEventRow from "./DrawEventRow";
 import { ScreenAction, type ScreenActionProps } from "./ScreenControls";
-import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, reviewedDisplaySnapshot, screenNowLabel, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
+import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, reviewedDisplaySnapshot, screenAirKind, screenNowLabel, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
 import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
 import { type GradePayload, type GradeResult } from "./QuizGrading";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
 import { readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
 
 const PHOTO_APPROVED_NOTICE = "사진을 승인했습니다.";
+// 통합 작업판: the chosen program lives in the address (?program=), so reload, back and a shared link land on it. Desktop keeps the
+// list and the board side by side (replace); a phone opens the program on its own view (push) and back returns to the list.
+const PROGRAM_PARAM = "program";
+function readProgramParam(): string | null {
+  const value = new URLSearchParams(window.location.search).get(PROGRAM_PARAM);
+  return value && /^[\w:.-]{1,200}$/u.test(value) ? value : null;
+}
+function writeProgramParam(id: string | null, mode: "push" | "replace"): void {
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set(PROGRAM_PARAM, id); else url.searchParams.delete(PROGRAM_PARAM);
+  const next = url.pathname + url.search + url.hash;
+  if (next === window.location.pathname + window.location.search + window.location.hash) return;
+  // A pushed entry is marked, so 「← 프로그램 목록」 knows whether going back leaves this program's address or only clears it.
+  if (mode === "push") window.history.pushState({ ...(window.history.state ?? {}), programPush: true }, "", next);
+  else window.history.replaceState(window.history.state, "", next);
+}
 
 // Operator screen for the engagement bundle. Reads the operator bootstrap
 // (modules, responses, questions, photos, posts); every write goes through
@@ -500,15 +516,13 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   // through its props, and the dashboard-style shadowing rules would hide it.
   const [selectedProgram, setSelectedProgram] = useState<string | null>(null);
   const selectedSectionRef = useRef<HTMLElement>(null);
-  // V2-2: on a phone the list is stacked above the chosen program's controls, so choosing a row leaves them below the fold.
-  // Bring the chosen program's section into view (nearest edge, no move when already visible) once it has re-rendered; desktop shows both side by side and never scrolls.
-  const revealSelectedOnPhone = () => {
-    if (typeof window === "undefined" || !window.matchMedia("(max-width: 768px)").matches) return;
-    window.requestAnimationFrame(() => {
-      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-      selectedSectionRef.current?.scrollIntoView({ block: "nearest", behavior });
-    });
-  };
+  const [programParam, setProgramParam] = useState<string | null>(null);
+  const listScrollRef = useRef(0);
+  const wasDetailRef = useRef(false);
+  const openedFromRowRef = useRef(false);
+  const backFromDetailRef = useRef(false);
+  const programParamRef = useRef<string | null>(null);
+  programParamRef.current = programParam;
   const [screenPending, setScreenPending] = useState<{ target: ScreenTarget | null; hidden?: boolean; seen: ProgramScreen } | null>(null);
   const [statusPending, setStatusPending] = useState<DirectStartPending | null>(null);
   const [revealPendingId, setRevealPendingId] = useState<string | null>(null);
@@ -558,6 +572,57 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const drawerOpenRef = useRef(false);
   drawerOpenRef.current = drawerOpen;
   const phone = usePhoneViewport();
+  // Leaving a program's view drops every confirmation that has not been sent yet; nothing is written, nothing is undone.
+  function cancelUnconfirmedChoices() {
+    setStatusPending(null); setScreenPending(null); setRevealPendingId(null); setDrawPending(null); setPublishPending(null);
+    setPhotoPending(null); setPostPending(null);
+  }
+  // Choosing a program selects it; on a phone it also opens it on its own view. Only a tap on a row adds a history entry:
+  // a handoff, a review shortcut or a created program picks by itself and replaces the address, so back leaves for where the operator came from.
+  function chooseProgram(id: string, fromRow = false) {
+    setSelectedProgram(id);
+    setProgramParam(id);
+    if (typeof window === "undefined") return;
+    if (phone && fromRow && programParam === null) listScrollRef.current = window.scrollY;
+    openedFromRowRef.current = phone && fromRow;
+    writeProgramParam(id, phone && fromRow && programParam !== id ? "push" : "replace");
+    if (phone && fromRow) window.scrollTo({ top: 0, behavior: "auto" });
+  }
+  function backToProgramList() {
+    if (busy !== null) return;
+    cancelUnconfirmedChoices();
+    backFromDetailRef.current = true;
+    if (window.history.state?.programPush === true) { window.history.back(); return; }
+    writeProgramParam(null, "replace");
+    setProgramParam(null);
+  }
+  useEffect(() => {
+    const onPop = () => {
+      const id = readProgramParam();
+      if (id !== programParamRef.current) {
+        setStatusPending(null); setScreenPending(null); setRevealPendingId(null); setDrawPending(null); setPublishPending(null);
+        setPhotoPending(null); setPostPending(null);
+        if (!id) backFromDetailRef.current = true;
+      }
+      setProgramParam(id);
+      if (id) setSelectedProgram(id);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const detailActive = phone && programParam !== null;
+  // Focus and scroll move only for the operator's own tap or back; a handoff keeps its own focus and a resize across 768px steals nothing.
+  useEffect(() => {
+    const was = wasDetailRef.current;
+    wasDetailRef.current = detailActive;
+    if (was && !detailActive && backFromDetailRef.current) {
+      window.scrollTo({ top: listScrollRef.current, behavior: "auto" });
+      window.requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-label="프로그램 선택"] button[aria-pressed="true"]')?.focus({ preventScroll: true }));
+    }
+    if (!was && detailActive && openedFromRowRef.current) window.requestAnimationFrame(() => window.requestAnimationFrame(() => selectedSectionRef.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true })));
+    backFromDetailRef.current = false;
+    openedFromRowRef.current = false;
+  }, [detailActive]);
   // Reopened 2026-12-02 (V3.3 V36): the review drawer is the 「응답·검토」 tab. `drawerOpen` now means that tab is the shown one.
   // Both tab panels stay mounted (switching never drops a draft or a pending request); the tab strip owns which one shows.
   // The second dispatch covers a first call made before the panels have registered with the tab strip.
@@ -612,7 +677,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     else if (target === "photo") setPhotoFilter("PENDING");
     else setPostFilter("PENDING");
     const kind = target === "photo" ? "photo" : target === "post" ? "post" : "question";
-    if (targetIndex >= 0) setSelectedProgram(state.modules[targetIndex].id);
+    if (targetIndex >= 0) chooseProgram(state.modules[targetIndex].id);
     setReviewFocusRequest({ kind, moduleId: targetIndex >= 0 ? state.modules[targetIndex].id : null });
     return targetIndex >= 0 ? state.modules[targetIndex].id : null;
   }
@@ -631,7 +696,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     showReviewTab(false);
     setQaFilter("edits");
     setModuleLimit(Number.MAX_SAFE_INTEGER);
-    setSelectedProgram(question.moduleId || null);
+    if (question.moduleId) chooseProgram(question.moduleId); else setSelectedProgram(null);
     setReviewFocusRequest({ kind: "question", moduleId: question.moduleId || null });
   }
 
@@ -682,7 +747,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       if (at < 0) { setHandoffReturn({ ...returnTo, moduleId: null }); setHandoffNotice("요청한 참여 프로그램을 찾을 수 없습니다. 최신 목록에서 다시 선택하세요."); return; }
       setProgramQuery(""); setProgramStatusFilter("");
       setModuleLimit(Number.MAX_SAFE_INTEGER);
-      setSelectedProgram(handoff.id);
+      chooseProgram(handoff.id);
       handoffFocusRef.current = handoff.id;
       setHandoffReturn({ ...returnTo, moduleId: handoff.id });
       setHandoffNotice("선택한 콘텐츠의 진행·응답 관리를 열었습니다.");
@@ -960,6 +1025,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     handoffFocusRef.current = null;
     setReviewFocusRequest(null);
     setSelectedProgram(null);
+    setProgramParam(null);
     setScreenPending(null);
     setHandoffNotice(null);
     setHandoffReturn(null);
@@ -1011,6 +1077,10 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     || pendingOperation !== null || otherOperationReceipt || refreshingOperation;
   useEffect(() => {
     if (state.kind !== "ready" || selectedProgram !== null || programQuery || programStatusFilter) return;
+    const fromAddress = readProgramParam();
+    if (fromAddress && (state.modules.some(module => module.id === fromAddress) || state.drawEvents.events.some(event => event.key === fromAddress))) {
+      setModuleLimit(Number.MAX_SAFE_INTEGER); setSelectedProgram(fromAddress); setProgramParam(fromAddress); return;
+    }
     const first = state.modules.find(module => module.status === "OPEN") ?? state.modules.find(module => module.status === "DRAFT") ?? state.modules[0];
     if (first) setSelectedProgram(first.id);
     else if (state.drawEvents.events[0]) setSelectedProgram(state.drawEvents.events[0].key);
@@ -1049,7 +1119,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         ? state.modules[state.modules.length - 1] ?? null
         : state.modules.find((module) => module.id === created) ?? null;
       if (!target) return;
-      if (selectedProgram !== target.id) { setSelectedProgram(target.id); return; }
+      if (selectedProgram !== target.id) { chooseProgram(target.id); return; }
       createdFocusRef.current = null;
       if (drawerOpenRef.current) showReviewTab(false);
       const heading = document.getElementById(`module-title-${target.id}`);
@@ -1536,7 +1606,11 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   useEffect(() => {
     if (busy !== null || !screenFocusRef.current) return;
     screenFocusRef.current = false;
-    document.getElementById("program-screen-status")?.focus({ preventScroll: true });
+    // Rows the screen never shows (survey, board) and a phone's list view have no status line: fall back to the program's own name, then its row.
+    const target = document.getElementById("program-screen-status")
+      ?? [...(selectedSectionRef.current?.querySelectorAll<HTMLElement>("h3") ?? [])].find((heading) => heading.offsetParent !== null)
+      ?? document.querySelector<HTMLElement>('[aria-label="프로그램 선택"] button[aria-pressed="true"]');
+    target?.focus({ preventScroll: true });
   }, [busy]);
 
   function requestDraw(module: Module) {
@@ -1985,7 +2059,10 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   // Read-only client filter over the already-loaded modules: no new fetch,
   // no command, no permission change. Read-only filters stay unguarded.
   const programQueryText = programQuery.trim().toLocaleLowerCase("ko-KR");
+  // On a phone the open program stays on screen whatever the filter does to it (ending a program under 「진행 중」 must not throw the view back to the list).
+  const pinnedId = phone && programParam !== null ? programParam : null;
   const visibleModules = state.modules.filter((module) => {
+    if (module.id === pinnedId) return true;
     if (programStatusFilter === "DRAFT" || programStatusFilter === "OPEN" || programStatusFilter === "CLOSED") {
       if (module.status !== programStatusFilter) return false;
     }
@@ -1994,6 +2071,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   });
   const drawEvents = state.drawEvents.events;
   const visibleDrawEvents = drawEvents.filter((event) => {
+    if (event.key === pinnedId) return true;
     if (programStatusFilter && event.status !== programStatusFilter) return false;
     if (!programQueryText) return true;
     return `${event.title} ${event.typeLabel}`.toLocaleLowerCase("ko-KR").includes(programQueryText);
@@ -2014,7 +2092,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   function returnToQuestionConflict(): void {
     if (!questionConflict) return;
     const id = questionConflict.id;
-    if (state.kind === "ready") setSelectedProgram(state.questions.find(question => question.id === id)?.moduleId ?? null);
+    if (state.kind === "ready") { const moduleId = state.questions.find(question => question.id === id)?.moduleId; if (moduleId) chooseProgram(moduleId); else setSelectedProgram(null); }
     clearProgramFilters();
     setQaFilter("all");
     setModuleLimit(Number.MAX_SAFE_INTEGER);
@@ -2063,8 +2141,46 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   // A group head repeats the selected tab (or the only group on screen), so it is spoken for assistive tech only then.
   const selectedId = shownModules.some(module => module.id === selectedProgram) || visibleDrawEvents.some(event => event.key === selectedProgram)
     ? selectedProgram : shownModules[0]?.id ?? visibleDrawEvents[0]?.key ?? null;
+  // A phone shows either the list or one program (opened from a row or an address), never both stacked.
+  const detailOpen = phone && programParam !== null && selectedId === programParam;
   const selectingLocked = busy !== null || statusPending !== null || screenPending !== null || revealPendingId !== null || drawPending !== null || publishPending !== null || photoPending !== null || postPending !== null;
   const screenHref = state.screen.slug ? `/screen/${encodeURIComponent(state.screen.slug)}` : null;
+  // 통합 작업판: the large-screen preview, its "지금 화면" label and its extra controls belong to the selected program's board
+  // (between its name line and its action row). Types the large screen never shows (survey, board) get none of them.
+  const selectedModule = state.modules.find((module) => module.id === selectedId) ?? null;
+  const selectedDraw = visibleDrawEvents.find((event) => event.key === selectedId) ?? null;
+  const selectedShownOnScreen = selectedModule ? ["poll", "quiz", "qa", "draw", "photo"].includes(selectedModule.type) : selectedDraw !== null;
+  // What is on air is read from the stored output alone (not from the permission or the picker's choices), see screenAirKind.
+  const airKind = screenAirKind(state.screen, selectedModule
+    ? { kind: "module", id: selectedModule.id, type: selectedModule.type, firstPhotoId: photoModule?.id ?? null }
+    : selectedDraw?.kind === "stage" ? { kind: "stage", programId: selectedDraw.key.replace(/^stage:/u, "") } : { kind: "none" });
+  const screenIdle = state.screen.display.type === "idle";
+  const screenPreviewSlot = selectedShownOnScreen ? (
+    !state.screen.screenOn ? (
+      <p className={styles.screenOff} data-screen-line="off">
+        <StatusPill tone="wait" size="sm">대형 화면 꺼짐</StatusPill>
+        <ProductLink variant="ghost" href={settingsHref}>행사 설정에서 켜기</ProductLink>
+      </p>
+    ) : (
+      <div className={styles.screenStage}>
+        <p id="program-screen-status" role="status" tabIndex={-1} className={styles.screenLabel}>
+          <StatusPill tone={airKind === "idle" ? "neutral" : "live"} size="sm" dot={!state.screen.hidden && (airKind === "this" || airKind === "other")}>
+            {airKind === "this" ? "이 프로그램" : airKind === "idle" ? "기본 안내" : airKind === "notice" ? "공지" : "다른 프로그램"}
+          </StatusPill>
+          {state.screen.hidden ? <StatusPill tone="wait" size="sm">화면 가림</StatusPill> : null}
+          <span>지금 화면 · {screenNowLabel(state.screen)}</span>
+        </p>
+        {screenHref ? <div className={styles.screenFit}><DeviceFrame variant="screen" fixed maxDisplayWidth={960} scrollLabel="대형 화면 미리보기"><iframe className={styles.screenPreview} src={screenHref} title="대형 화면 미리보기" tabIndex={-1} loading="lazy" /></DeviceFrame></div> : null}
+      </div>
+    )
+  ) : null;
+  const screenExtraControls = selectedShownOnScreen && state.screen.screenOn ? (
+    <>
+      {state.canDisplay ? <ProductButton type="button" variant="ghost" disabled={writeLocked || selectingLocked} onClick={() => setScreenPending({ target: null, hidden: !state.screen.hidden, seen: state.screen })}>{state.screen.hidden ? "다시 보이기" : "화면 가리기"}</ProductButton> : null}
+      {state.canDisplay && !screenIdle ? <ProductButton type="button" variant="ghost" disabled={writeLocked || selectingLocked} onClick={() => setScreenPending({ target: null, seen: state.screen })}>기본 안내로 전환</ProductButton> : null}
+      {screenHref ? <ProductLink variant="ghost" href={screenHref} target={`eventouch-screen-${encodeURIComponent(state.screen.slug)}`}>대형 화면 열기</ProductLink> : null}
+    </>
+  ) : null;
 
   return (
     <ConsolePage
@@ -2199,7 +2315,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       <div className={styles.tabPanel} data-programs-panel="all" data-workspace-section={ALL_TAB_ID}>
       <h2 id={ALL_TAB_ID} className="sr-only">전체 프로그램</h2>
       {state.canManage ? (
-        <div className={reviewTotal || ungradedQuiz ? styles.reviewLine : styles.reviewLineQuiet} id="moderation-status" tabIndex={-1} role="status">
+        <div className={reviewTotal || ungradedQuiz ? styles.reviewLine : styles.reviewLineQuiet} id="moderation-status" tabIndex={-1} role="status" hidden={detailOpen}>
           {reviewTotal || ungradedQuiz ? (
             <button type="button" className={styles.reviewToggle} onClick={() => { setDrawerTab("all"); showReviewTab(true, true); }}>
               <span>검토할 것 {reviewTotal + ungradedQuiz}<small>{[reviewQuestions ? `질문 ${reviewQuestions}` : "", reviewPhotos ? `사진 ${reviewPhotos}` : "", reviewPosts ? `글 ${reviewPosts}` : "", ungradedQuiz ? `퀴즈 채점 ${ungradedQuiz}` : ""].filter(Boolean).join(" · ")}</small></span>
@@ -2215,7 +2331,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
               {heldNew > 0 ? <p className={styles.screenSteps} role="status">새 질문·사진·글 {heldNew}건이 들어왔습니다. 위의 새로고침을 누르면 목록에 나타납니다.</p> : null}
               {liveStale ? <p className={styles.screenSteps} role="status">응답 수를 갱신하지 못하고 있습니다. 위의 새로고침을 눌러 주세요.</p> : null}
             </div>
-            <div className={styles.studioGrid}>
+            <div className={styles.studioGrid} data-view={phone ? (detailOpen ? "detail" : "list") : "split"}>
             <section className={styles.studioList} aria-label="프로그램 선택">
             <h2>프로그램 목록</h2>
             <div className={styles.listTools}>
@@ -2247,12 +2363,13 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
               ) : null}
             </div>
             <ul className={styles.studioChoices}>
-              {moduleGroups.flatMap(group => [...group.modules.map(module => ({ key: module.id, title: module.title, label: typeLabel(module.type), status: statusLabel(module), onAir: Boolean(moduleScreenAction(module)?.onAir) })), ...group.draws.map(event => ({ key: event.key, title: event.title, label: event.typeLabel, status: event.status === "OPEN" ? "진행 중" : event.status === "CLOSED" ? "종료" : "준비 중", onAir: false }))]).map(item => <li key={item.key}><button type="button" aria-pressed={selectedId === item.key} disabled={selectingLocked} onClick={() => { setSelectedProgram(item.key); revealSelectedOnPhone(); }}><strong>{item.title}</strong><span>{item.label} · {item.status}{item.onAir ? " · 화면 표시 중" : ""}</span></button></li>)}
+              {moduleGroups.flatMap(group => [...group.modules.map(module => ({ key: module.id, title: module.title, label: typeLabel(module.type), status: statusLabel(module), onAir: Boolean(moduleScreenAction(module)?.onAir) })), ...group.draws.map(event => ({ key: event.key, title: event.title, label: event.typeLabel, status: event.status === "OPEN" ? "진행 중" : event.status === "CLOSED" ? "종료" : "준비 중", onAir: false }))]).map(item => <li key={item.key}><button type="button" aria-pressed={selectedId === item.key} disabled={selectingLocked} onClick={() => chooseProgram(item.key, true)}><strong>{item.title}</strong><span>{item.label} · {item.status}{item.onAir ? " · 화면 표시 중" : ""}</span></button></li>)}
             </ul>
             {visibleModules.length > moduleLimit ? <ProductButton type="button" variant="ghost" onClick={revealMoreModules}>더 보기 ({visibleModules.length - moduleLimit})</ProductButton> : null}
             </section>
             <section className={styles.studioSelected} ref={selectedSectionRef} aria-label="선택한 프로그램">
-            <h2>선택한 프로그램</h2>
+            {detailOpen ? <ProductButton type="button" variant="ghost" className={styles.backToList} disabled={busy !== null} onClick={backToProgramList}>← 프로그램 목록</ProductButton> : null}
+            <h2 tabIndex={-1}>선택한 프로그램</h2>
             {stageNote ? <p className={styles.help} role="note">{stageNote}</p> : null}
             {hasProgramFilter ? (
               <p className={styles.resultCount} role="status">
@@ -2275,6 +2392,8 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                           rewardsHref={`/console/events/${encodeURIComponent(eventId)}/rewards`}
                           featureOn={state.features.includes(module.type)}
                           screenAction={moduleScreenAction(module)}
+                          previewSlot={selectedId === module.id ? screenPreviewSlot : null}
+                          screenControls={selectedId === module.id ? screenExtraControls : null}
                           screen={state.screen}
                           eventId={eventId}
                           busy={busy}
@@ -2365,6 +2484,8 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                           canRun={state.canRunDraws}
                           screenAction={event.kind === "stage" ? screenActionFor(stageScreenTarget(state.screen, event.key.replace(/^stage:/u, ""), event.title)) : null}
                           closeHref={closeHref}
+                          previewSlot={selectedId === event.key ? screenPreviewSlot : null}
+                          screenControls={selectedId === event.key ? screenExtraControls : null}
                         />
                       ))}
                     </ul>
@@ -2379,21 +2500,6 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                 action={<ProductButton type="button" variant="ghost" onClick={clearProgramFilters}>검색·필터 지우기</ProductButton>}
               />
             )}
-            </section>
-            <section className={styles.studioScreen} aria-label="지금 대형 화면">
-              <h2>지금 대형 화면</h2>
-              {!state.screen.screenOn ? <p>대형 화면 기능이 꺼져 있습니다. <ProductLink variant="ghost" href={settingsHref}>행사 설정</ProductLink></p> : <>
-                {screenHref ? <DeviceFrame variant="screen" fixed maxDisplayWidth={640} scrollLabel="대형 화면 미리보기"><iframe className={styles.screenPreview} src={screenHref} title="대형 화면 미리보기" tabIndex={-1} loading="lazy" /></DeviceFrame> : null}
-                <p id="program-screen-status" role="status" tabIndex={-1}>{state.screen.hidden ? "화면 가림 · " : ""}{screenNowLabel(state.screen)}</p>
-                <div className={styles.studioScreenActions}>
-                  {screenHref ? <ProductLink variant="secondary" href={screenHref} target={`eventouch-screen-${encodeURIComponent(state.screen.slug)}`}>대형 화면 열기</ProductLink> : null}
-                  {state.canDisplay ? <>
-                    <ProductButton type="button" variant="ghost" disabled={writeLocked || selectingLocked} onClick={() => setScreenPending({ target: null, hidden: !state.screen.hidden, seen: state.screen })}>{state.screen.hidden ? "다시 보이기" : "화면 가리기"}</ProductButton>
-                    {state.screen.display.type !== "idle" ? <ProductButton type="button" variant="ghost" disabled={writeLocked || selectingLocked} onClick={() => setScreenPending({ target: null, seen: state.screen })}>기본 안내로 전환</ProductButton> : null}
-                  </> : null}
-                </div>
-
-              </>}
             </section>
             </div>
           </section>
@@ -2549,21 +2655,12 @@ function moduleConfigured(module: Module): boolean {
 // A module whose content attendees already touched keeps its questions
 // locked: the server rejects module.save with 409, so the UI disables
 // editing with the same guidance instead of letting the save fail.
+// One short line beside the disabled 편집 button: why it is off and what to do instead.
 function editLockReason(module: Module, responseCount: number, questions: Question[]): string | null {
-  if (module.type === "qa") {
-    return questions.length
-      ? "접수된 질문이 있어 콘텐츠 설정을 바꿀 수 없습니다. 질문과 답변은 아래에서 관리하세요."
-      : null;
-  }
-  if (module.type === "draw") {
-    return module.drawHistory.length
-      ? "추첨 기록이 있어 콘텐츠 설정을 바꿀 수 없습니다. 다른 설정이 필요하면 새 콘텐츠를 만드세요."
-      : null;
-  }
+  if (module.type === "qa") return questions.length ? "접수된 질문이 있어 설정을 바꿀 수 없습니다. 질문과 답변은 아래에서 관리하세요." : null;
+  if (module.type === "draw") return module.drawHistory.length ? "추첨 기록이 있어 설정을 바꿀 수 없습니다. 새 콘텐츠로 만드세요." : null;
   if (module.type === "photo" || module.type === "board") return null;
-  return responseCount > 0
-    ? "접수된 응답이 있어 콘텐츠 설정을 바꿀 수 없습니다. 다른 설정이 필요하면 새 콘텐츠를 만드세요."
-    : null;
+  return responseCount > 0 ? "받은 응답이 있어 설정을 바꿀 수 없습니다. 새 콘텐츠로 만드세요." : null;
 }
 
 function ModuleCard(props: {
@@ -2578,6 +2675,9 @@ function ModuleCard(props: {
   featureOn: boolean;
   /** 대형 화면에 띄우기 / 내리기 for this row; null when the account or the row cannot. */
   screenAction: ScreenActionProps | null;
+  /** 통합 작업판: the selected row's large-screen preview (under the name line) and the extra screen controls (in the action line). */
+  previewSlot?: ReactNode;
+  screenControls?: ReactNode;
   /** The reviewed venue-screen read this list was drawn from (only for the direct-start guard). */
   screen: ProgramScreen;
   eventId: string;
@@ -2698,12 +2798,14 @@ function ModuleCard(props: {
           <span className={styles.moduleCount}>{summary.count !== null && module.status !== "DRAFT" ? <><b>{summary.count}</b>{summary.unit}</> : null}</span>
           <StatusPill tone={eventPillTone(pill.tone)} dot={pill.tone === "live"} align="end">{pill.label}</StatusPill>
         </summary>
-      {rowAction || props.screenAction ? (
+      {props.previewSlot}
+      {rowAction || props.screenAction || props.screenControls ? (
         <div className={styles.rowActions}>
           {props.screenAction && !props.screenAction.onAir ? <ScreenAction action={props.screenAction} primary /> : null}
           {rowAction ? (
             <ProductButton type="button" variant={rowAction.to === "CLOSED" ? "destructive" : props.screenAction && !props.screenAction.onAir ? "ghost" : "primary"} disabled={actionsDisabled || !!props.statusPending} onClick={() => props.onRequestStatus(rowAction.to)}>{rowAction.label}</ProductButton>
           ) : null}
+          {props.screenControls}
         </div>
       ) : null}
       {props.statusPending && statusConfirm ? (
@@ -2727,7 +2829,6 @@ function ModuleCard(props: {
               기능을 먼저 켜세요.
             </p>
           ) : null}
-          {lockReason ? <p className={styles.lockNote}>{lockReason}</p> : null}
           {module.type === "quiz" && module.revealed ? (
             <p className={styles.detail}>공개된 정답: {module.answer || "정답 확인 필요"}</p>
           ) : null}
@@ -2871,11 +2972,12 @@ function ModuleCard(props: {
               type="button"
               variant="secondary"
               disabled={lockReason !== null || props.locked || !props.featureOn}
-              title={lockReason ?? undefined}
+              aria-describedby={lockReason ? `module-lock-${module.id}` : undefined}
               onClick={props.onEdit}
             >
               편집
             </ProductButton>
+            {lockReason ? <span className={styles.lockHint} id={`module-lock-${module.id}`}>{lockReason}</span> : null}
           </div>
         </div>
       </details>

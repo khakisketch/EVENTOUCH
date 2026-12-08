@@ -5,6 +5,7 @@
 // A stage draw with a published result also carries 대형 화면에 띄우기 / 내리기
 // (the display.set 현장 모드 sends), decided by the parent.
 
+import type { ReactNode } from "react";
 import ProductLink from "../../../../ui/ProductLink";
 import { eventPill, lifecycleSegments, lifecycleSteps, type DrawEvent, type EventFacts } from "../../../../../lib/participation-events";
 import ProgramTypeIcon from "./ProgramIcons";
@@ -28,8 +29,11 @@ function stageButton(event: DrawEvent, runnable: boolean): { label: string; prim
   return { label: `무대에서 ${RUN_LABEL[event.kind]}`, primary: true };
 }
 
-export default function DrawEventRow({ event, eventId, featureOn, canRun, screenAction, closeHref, selected = true }: {
+export default function DrawEventRow({ event, eventId, featureOn, canRun, screenAction, closeHref, selected = true, previewSlot = null, screenControls = null }: {
   selected?: boolean;
+  /** 통합 작업판: the selected row's large-screen preview (under the name line) and extra screen controls (in the action line). */
+  previewSlot?: ReactNode;
+  screenControls?: ReactNode;
   event: DrawEvent;
   eventId: string;
   featureOn: boolean;
@@ -68,9 +72,11 @@ export default function DrawEventRow({ event, eventId, featureOn, canRun, screen
           <span className={styles.moduleCount}>{event.status !== "DRAFT" || event.count > 0 ? <><b>{event.count}</b>{event.unit}</> : null}</span>
           <StatusPill tone={eventPillTone(pill.tone)} dot={pill.tone === "live"} align="end">{pill.label}</StatusPill>
         </summary>
+        {previewSlot}
         <div className={styles.rowActions}>
           <ProductLink variant={button.primary ? "primary" : "secondary"} href={stageHref} aria-describedby={id}>{button.label}</ProductLink>
-          {screenAction ? <ScreenAction action={screenAction} /> : null}
+          {screenAction && !screenAction.onAir ? <ScreenAction action={screenAction} /> : null}
+          {screenControls}
         </div>
         <div className={styles.moduleBody}>
           <EventStepper steps={lifecycleSteps(facts)} rewardsHref={rewardsHref} rewardCount={event.rewardCount} />

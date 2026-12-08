@@ -156,13 +156,15 @@ test("rows carry a quiet 띄우기 / 내리기, the head line names what is on a
   assert.match(controls, /aria-label=\{`\$\{action\.busy \? "처리 중" : label\}: \$\{action\.title\}`\}/u, "each repeated button names its row, and says so while it works");
   assert.match(workspace, /screenAction=\{moduleScreenAction\(module\)\}/u);
   assert.match(workspace, /event\.kind === "stage" \? screenActionFor\(stageScreenTarget\(/u, "only stage draws have a result to put on the screen");
-  assert.match(row, /<ScreenAction action=\{screenAction\} \/>/u);
+  assert.match(row, /\{screenAction && !screenAction\.onAir \? <ScreenAction action=\{screenAction\} \/> : null\}/u, "on air the row offers 기본 안내로 전환 instead of a second way to take it off");
   // The line: what is on, the way to the screen in a new window, and the settings way when the feature is off.
-  assert.match(controls, /대형 화면: <b>\{screenNowLabel\(screen\)\}<\/b>/u);
-  assert.match(controls, /href=\{`\/screen\/\$\{encodeURIComponent\(screen\.slug\)\}`\} target=\{`eventouch-screen-\$\{encodeURIComponent\(screen\.slug\)\}`\}/u);
-  assert.match(controls, /대형 화면 열기/u);
-  assert.match(controls, /대형 화면 기능이 꺼져 있어[\s\S]{0,120}행사 설정에서 켜기/u);
-  assert.match(workspace, /aria-label="지금 대형 화면"/u);
+  // The code in use (the selected row's board in ProgramsWorkspace); ScreenControls' ScreenLine is not rendered by the programs screen.
+  assert.match(workspace, /<span>지금 화면 · \{screenNowLabel\(state\.screen\)\}<\/span>/u);
+  assert.match(workspace, /<ProductLink variant="ghost" href=\{screenHref\} target=\{`eventouch-screen-\$\{encodeURIComponent\(state\.screen\.slug\)\}`\}>대형 화면 열기<\/ProductLink>/u);
+  assert.match(workspace, /대형 화면 꺼짐<\/StatusPill>\s*<ProductLink variant="ghost" href=\{settingsHref\}>행사 설정에서 켜기/u);
+  // 통합 작업판 (AA7): the old separate 대형 화면 column is gone; its preview and label sit in the selected row.
+  assert.doesNotMatch(workspace, /aria-label="지금 대형 화면"|styles\.studioScreen/u);
+  assert.doesNotMatch(css, /\.studioScreen/u);
   assert.match(css, /\.rowActions\s*\{[^}]*position:\s*absolute/su);
   assert.match(css, /@media \(min-width: 1360px\)\s*\{\s*\.moduleCard\[data-screen-action\] \.moduleSummary \{ padding-right: 300px; \}/u, "a wide row leaves room for the cluster");
   assert.match(css, /@media \(min-width: 769px\) and \(max-width: 1359px\)\s*\{[^@]*\.rowActions \{ position: static;/u, "a laptop row drops the cluster under the name instead of squeezing it");
@@ -214,7 +216,9 @@ test("focus goes to the screen status line when the button that was pressed disa
   const workspace = read("programs", "ProgramsWorkspace.tsx");
   const controls = read("programs", "ScreenControls.tsx");
   assert.match(controls, /<p id="program-screen-status" role="status" tabIndex=\{-1\}/u);
-  assert.match(workspace, /document\.getElementById\("program-screen-status"\)\?\.focus\(/u);
+  assert.match(workspace, /<p id="program-screen-status" role="status" tabIndex=\{-1\} className=\{styles\.screenLabel\}>/u, "the programs screen's own status line is the board's label");
+  // Rows without that line (survey, board, a phone's list view) hand focus to the program's name, then to its row.
+  assert.match(workspace, /document\.getElementById\("program-screen-status"\)\s*\?\? \[\.\.\.\(selectedSectionRef\.current\?\.querySelectorAll<HTMLElement>\("h3"\)[\s\S]{0,200}\?\? document\.querySelector<HTMLElement>\('\[aria-label="프로그램 선택"\] button\[aria-pressed="true"\]'\);\s*target\?\.focus\(/u);
   assert.match(workspace, /if \(busy !== null \|\| !screenFocusRef\.current\) return;/u, "focus moves after the work ends, success or not");
   assert.match(workspace, /photoScreenAction\.onToggle\(true\)/u, "the photo-approval button asks for it");
   assert.match(controls, /aria-busy=\{action\.busy \|\| undefined\}/u);

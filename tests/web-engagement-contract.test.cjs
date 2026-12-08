@@ -55,7 +55,10 @@ test('web-console-programs-gates-on-the-same-management-membership', () => {
 
 test('web-console-programs-locks-edits-once-attendees-respond', () => {
   const workspace = read('app/console/events/[id]/programs/ProgramsWorkspace.tsx');
-  assert.match(workspace, /접수된 응답이 있어 콘텐츠 설정을 바꿀 수 없습니다/);
+  // The reason and the next step are on screen beside the disabled button and described to it, not only in a tooltip.
+  assert.match(workspace, /받은 응답이 있어 설정을 바꿀 수 없습니다\. 새 콘텐츠로 만드세요\./);
+  assert.match(workspace, /\{lockReason \? <span className=\{styles\.lockHint\} id=\{`module-lock-\$\{module\.id\}`\}>\{lockReason\}<\/span> : null\}/);
+  assert.doesNotMatch(workspace, /title=\{lockReason/);
   assert.match(workspace, /질문과 답변은 아래에서 관리하세요/);
   assert.match(workspace, /editLockReason/);
   assert.match(workspace, /lockReason !== null/);

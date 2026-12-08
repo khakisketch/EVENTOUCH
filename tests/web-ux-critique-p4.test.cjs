@@ -57,7 +57,7 @@ test("U7: a saved auto-print preference does not keep printing from the console 
 });
 
 test("U1: the program detail's only footer action, 편집, reads as a button (secondary), not plain text", () => {
-  assert.match(programs, /variant="secondary"\s+disabled=\{lockReason !== null \|\| props\.locked \|\| !props\.featureOn\}\s+title=\{lockReason \?\? undefined\}\s+onClick=\{props\.onEdit\}\s*>\s*편집/u);
+  assert.match(programs, /variant="secondary"\s+disabled=\{lockReason !== null \|\| props\.locked \|\| !props\.featureOn\}\s+aria-describedby=\{lockReason \? `module-lock-\$\{module\.id\}` : undefined\}\s+onClick=\{props\.onEdit\}\s*>\s*편집/u);
 });
 
 // 2026-12-08 console behavior pass (L3b): defects found by the full-screen audit.

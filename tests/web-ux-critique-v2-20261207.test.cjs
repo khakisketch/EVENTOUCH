@@ -15,12 +15,16 @@ test('V2-1: program status tabs wrap in the list column instead of scrolling out
   assert.match(tsx, /ariaLabel="진행 상태별 보기"\s+fit="wrap"/u);
 });
 
-test('V2-2: choosing a program on a phone brings its section into view and desktop never scrolls', () => {
+test('V2-2 (AA7): choosing a program on a phone opens it on its own view at the top; desktop keeps list and board side by side and never scrolls', () => {
   const tsx = read('events', '[id]', 'programs', 'ProgramsWorkspace.tsx');
-  assert.match(tsx, /const revealSelectedOnPhone = \(\) => \{\s+if \(typeof window === "undefined" \|\| !window\.matchMedia\("\(max-width: 768px\)"\)\.matches\) return;/u);
-  assert.match(tsx, /prefers-reduced-motion: reduce/u);
-  assert.match(tsx, /setSelectedProgram\(item\.key\); revealSelectedOnPhone\(\);/u);
+  const css = fs.readFileSync(path.join(__dirname, '..', 'apps', 'web', 'app', 'console', 'events', '[id]', 'programs', 'programs.module.css'), 'utf8');
+  assert.match(tsx, /if \(phone && fromRow\) window\.scrollTo\(\{ top: 0, behavior: "auto" \}\);/u, "a phone row opens the program at the top; desktop has no scroll call");
+  assert.match(tsx, /onClick=\{\(\) => chooseProgram\(item\.key, true\)\}/u);
+  assert.match(tsx, /data-view=\{phone \? \(detailOpen \? "detail" : "list"\) : "split"\}/u);
+  assert.match(tsx, /\{detailOpen \? <ProductButton type="button" variant="ghost" className=\{styles\.backToList\} disabled=\{busy !== null\} onClick=\{backToProgramList\}>← 프로그램 목록<\/ProductButton> : null\}/u, "a way back to the list on the program's own view");
   assert.match(tsx, /<section className=\{styles\.studioSelected\} ref=\{selectedSectionRef\}/u);
+  assert.match(css, /\.studioGrid\[data-view="list"\] > \.studioSelected \{ display: none; \}/u);
+  assert.match(css, /\.studioGrid\[data-view="detail"\] > \.studioList \{ display: none; \}/u);
 });
 
 test('V2-3: the report names the denominator of its entry rate', () => {
