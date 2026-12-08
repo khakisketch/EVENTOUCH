@@ -15,7 +15,7 @@ export type NameTagIdentity = {
 };
 
 const PAPER = {
-  a4: "A4 · 잘라 쓰는 네임택",
+  a4: "A4 · 잘라 쓰는 명찰",
   label90: "라벨 90 × 60 mm",
   label100: "라벨 100 × 70 mm",
 } as const;
@@ -215,8 +215,8 @@ export default function NameTagPrint({ identity, onClose, resolveIdentity, onAut
   );
 
   return (
-    <section className={styles.preview} aria-label="네임택 미리보기" ref={previewRef} tabIndex={-1} data-paper={paper}>
-      {onClose ? <h3 className={styles.title}>네임택 미리보기</h3> : null}
+    <section className={styles.preview} aria-label="명찰 미리보기" ref={previewRef} tabIndex={-1} data-paper={paper}>
+      {onClose ? <h3 className={styles.title}>명찰 미리보기</h3> : null}
       <div className={styles.paperChoice}>
         <label htmlFor={paperId}>용지 규격</label>
         <select id={paperId} value={paper} onChange={(event) => {

@@ -40,14 +40,14 @@ import { classifyRejection, SETTINGS_RECEIPT_COMMANDS, UNSUPPORTED_BASICS_SERVER
 // Mirrors server/commands/preparation.js FEATURES. A toggle that the server
 // does not accept would fail on save, so the list is deliberate.
 // Each hint is one plain line on what the feature adds to the console menu or the attendee app while it is on; the
-// wording follows the real menu names (참여 프로그램, 경품 지급, 행사 안내) and the 참여하기 / 오시는 길 parts of the attendee app.
+// wording follows the real menu names (행사 운영의 프로그램·부스·경품 지급, 행사 페이지) and the 참여하기 / 오시는 길 parts of the attendee app.
 const FEATURES: Array<{ id: string; label: string; hint: string }> = [
-  { id: "poll", label: "투표", hint: "투표를 만들 수 있고, 참가자는 참여하기에서 투표해요. 진행은 참여 프로그램에서 해요." },
+  { id: "poll", label: "투표", hint: "투표를 만들 수 있고, 참가자는 참여하기에서 투표해요. 진행은 행사 운영의 프로그램에서 해요." },
   { id: "quiz", label: "퀴즈", hint: "퀴즈를 만들 수 있고, 참가자는 참여하기에서 풀어요." },
   { id: "qa", label: "Q&A", hint: "참가자 질문을 받아 승인한 뒤 답변하는 Q&A를 만들 수 있어요." },
-  { id: "draw", label: "추첨", hint: "룰렛·럭키번호·무대 추첨을 만들 수 있고, 진행은 참여 프로그램에서 해요." },
+  { id: "draw", label: "추첨", hint: "룰렛·럭키번호·무대 추첨을 만들 수 있고, 진행은 행사 운영의 프로그램에서 해요." },
   { id: "survey", label: "만족도", hint: "만족도 설문을 만들 수 있고, 응답은 결과 보고서에 반영돼요." },
-  { id: "stamp", label: "스탬프(부스)", hint: "부스 방문 스탬프를 쓸 수 있고, 부스 인증은 현장 관리에서 설정해요." },
+  { id: "stamp", label: "스탬프(부스)", hint: "부스 방문 스탬프를 쓸 수 있고, 부스 인증은 행사 운영의 부스에서 설정해요." },
   { id: "photo", label: "사진", hint: "참가자가 올린 사진을 받아 승인하고 참가자 화면에 보여 줘요." },
   { id: "board", label: "게시판", hint: "응원·후기 글을 받고 공개할 글을 골라요." },
   { id: "venue", label: "장소 안내", hint: "행사 안내에서 장소를 입력할 수 있고, 참가자 화면에 오시는 길이 나와요." },
@@ -1299,6 +1299,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             <ConsoleFeedback kind="warning">
               보관된 행사는 읽기 전용입니다. 설정은 볼 수 있지만 저장·게시·전환할 수 없습니다.
             </ConsoleFeedback>
+          ) : !canWriteSettings ? (
+            <ConsoleFeedback kind="warning">{settingsNoWriteReason}</ConsoleFeedback>
           ) : null}
           {failure && failure.field !== "serverUnsupported" ? <ConsoleFeedback kind="error" id="settings-error">{failure.message}</ConsoleFeedback> : null}
           {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
@@ -1646,9 +1648,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         className={highlight === "features" ? styles.sectionFlash : undefined}
       >
       <ConsoleSection headingId="settings-features" title="운영 기능" heading="rule" surface="panel">
-        {!canWriteSettings ? (
-          <p className={styles.help} role="note">{settingsNoWriteReason}</p>
-        ) : null}
         <p className={styles.help}>끈 기능은 콘솔 메뉴와 참가자 화면에서 함께 사라집니다. 기존 응답과 기록은 삭제되지 않습니다.</p>
         <p className={styles.help}>행사장 출력을 끄면 열린 전광판도 다음 확인 때 멈춥니다. 다시 켜면 저장된 출력을 표시합니다.</p>
         <p className={styles.featureSummary}>{featureOnCount}개 켜짐 · {featureTotal - featureOnCount}개 꺼짐</p>
@@ -1735,10 +1734,10 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
               되돌리기
             </ProductButton>
           ) : null}
-          {/* Action role rules: 양식 게시 above is the screen's one orange action; this save is the quieter, rarer one. */}
+          {/* Action role rules (B6): the save is orange only while there is an unsaved 운영 기능 change; otherwise it is the quieter secondary. */}
           <ProductButton
             type="button"
-            variant="secondary"
+            variant={featuresDirty ? "primary" : "secondary"}
             disabled={settingsLocked || Boolean(featuresConflict) || archived || !canWriteSettings}
             title={archived ? archivedReason : !canWriteSettings ? settingsNoWriteReason : undefined}
             onClick={() => { if (!featuresConflict) void runCommand("event.features", { features, expectedFeatures: state.features }, "운영 기능 설정을 저장했습니다.", "features"); }}
@@ -1859,7 +1858,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           className={styles.footerBack}
           href={`/console/events/${encodeURIComponent(eventId)}`}
         >
-          현황으로 돌아가기
+          개요로 돌아가기
         </ProductLink>
         {lastResult ? (
           <p

@@ -120,7 +120,7 @@ test('web-console-shell-links-programs-between-operations-and-settings', () => {
   assert.match(shell, /nav-badge/);
   assert.match(shell, /eventFeatures\.includes\("reward"\)/);
   const navigation = read('app/console/console-navigation.ts');
-  assert.match(navigation, /programs: \{ label: "참여 프로그램"/);
+  assert.match(navigation, /programs: \{ label: "프로그램"/);
   assert.match(navigation, /return `\$\{base\}\/programs`/);
   // Hub order is the operator's setup-to-live sequence: preparation (settings
   // through programs) before the onsite hub that holds operations.

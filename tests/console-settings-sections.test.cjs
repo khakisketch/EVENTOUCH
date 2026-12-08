@@ -131,14 +131,14 @@ test("settings is one workbench page; only the folded 행사 단계 line disclos
   const stageAt = source.indexOf('id="panel-settings-stage"');
   assert.ok(featuresAt > 0 && !source.includes('id="panel-settings-intake"'), "the intake panel moved to 참가자 › 참가 접수");
   assert.ok(stageAt > featuresAt, "stage lives in the folded line after the features panel");
-  assert.ok(source.indexOf("data-settings-collapse=\"stage\"") < stageAt && stageAt < source.indexOf("현황으로 돌아가기"), "the fold wraps the stage panel and precedes the return footer");
+  assert.ok(source.indexOf("data-settings-collapse=\"stage\"") < stageAt && stageAt < source.indexOf("개요로 돌아가기"), "the fold wraps the stage panel and precedes the return footer");
 });
 
 test("the 참가자 화면 disclosure is gone: the page has its own rail item", () => {
   // Reopened 2026-12-01: 참가자 화면 is a rail page (꾸미기·게시), so settings no longer repeats it.
   assert.doesNotMatch(source, /settings-page/u);
   assert.doesNotMatch(source, /pageDisclosure|pagePublishedAt|pageDraftVersion|참가자 화면으로 이동/u);
-  assert.match(source, /현황으로 돌아가기/u);
+  assert.match(source, /개요로 돌아가기/u);
 });
 
 test("the existing draft-guard passage names the dirty sections", () => {

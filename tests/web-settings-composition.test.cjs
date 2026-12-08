@@ -111,8 +111,8 @@ test('features are an always-visible grouped checklist with revert beside save',
   assert.equal((workspace.match(/\{ id: "[a-z]+", label: "[^"]+", hint: "[^"]+" \}/gu) || []).length, 11, 'all eleven features keep their switch and gain a line');
   assert.match(workspace, /aria-describedby=\{`feature-\$\{feature\.id\}-hint`\}/u);
   for (const group of ['참여 프로그램', '안내·기록', '경품']) assert.ok(workspace.includes(`label: "${group}"`), `${group} group`);
-  // The features save is the quieter secondary.
-  assert.match(workspace, /variant="secondary"[^>]*\n[^>]*disabled=\{settingsLocked \|\| Boolean\(featuresConflict\)/u);
+  // The features save is the quieter secondary, and orange only while an unsaved 운영 기능 change exists (L3a, B6).
+  assert.match(workspace, /variant=\{featuresDirty \? "primary" : "secondary"\}[^>]*\n[^>]*disabled=\{settingsLocked \|\| Boolean\(featuresConflict\)/u);
   assert.match(workspace, /\{busy \? "저장 중입니다" : "운영 기능 저장"\}/u);
   assert.equal((workspace.match(/className="button button-primary"/gu) || []).length, 1, 'the drawer save is the only orange here (양식 게시 moved with the intake)');
   assert.match(workspace, /legend id="settings-features-legend"/u);
@@ -160,7 +160,7 @@ test('Reopened 2026-12-01: the stage block is one folded line after the features
   // links here, and the close flow already looks for details[data-settings-collapse="stage"].
   const fold = workspace.indexOf('<details className={styles.stageFold} data-work-fold="" data-settings-collapse="stage" ref={stageFoldRef}>');
   assert.ok(fold > workspace.indexOf('id="panel-settings-features"'), 'the fold follows the features panel');
-  assert.ok(workspace.indexOf('id="panel-settings-stage"') > fold && workspace.indexOf('id="panel-settings-stage"') < workspace.indexOf('현황으로 돌아가기'), 'the stage panel is inside the fold');
+  assert.ok(workspace.indexOf('id="panel-settings-stage"') > fold && workspace.indexOf('id="panel-settings-stage"') < workspace.indexOf('개요로 돌아가기'), 'the stage panel is inside the fold');
   assert.match(workspace, /<span className=\{styles\.foldTitle\}>행사 단계<\/span>/u);
   assert.match(workspace, /stageFold\.open = hash === `#\$\{SECTION_ANCHORS\.stage\}` \|\| hash === `#\$\{SETTINGS_TAB_IDS\.stage\}` \|\| closeStep === "end" \|\| closeStep === "archive";/u);
   assert.match(workspace, /\}, \[eventId, state\.kind\]\);/u, 'the fold is decided once, a stage change never folds the result line away');
@@ -222,7 +222,7 @@ test('행사 설정 tabs (V3.3 V35): three panels, the old anchors and closeStep
   assert.match(src, /openSettingsTab\(section\);\s*pendingHeadingFocusRef\.current = section;/u, 'the close-flow 다음 link opens its tab before the heading takes focus');
   // Stage confirmation, guards and the close-flow step keep their one implementation inside the stage panel.
   const stagePanel = src.indexOf('data-settings-panel="stage"');
-  assert.ok(stagePanel > 0 && src.indexOf('<StageTransitionConfirmation', stagePanel) > stagePanel && src.indexOf('현황으로 돌아가기') > src.indexOf('<StageTransitionConfirmation'));
+  assert.ok(stagePanel > 0 && src.indexOf('<StageTransitionConfirmation', stagePanel) > stagePanel && src.indexOf('개요로 돌아가기') > src.indexOf('<StageTransitionConfirmation'));
   // The tab strip never reads the old anchors as tab ids.
   assert.match(WORK_TABS, /settings-tab-basics/u);
   assert.match(src, /basics: SETTINGS_TABS\.basics\.id,/u, 'the workspace takes its tab ids from the shared definition');

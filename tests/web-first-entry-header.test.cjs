@@ -29,7 +29,7 @@ test('the shell skeleton is the route skeleton, built from the real page header'
   // The back link is drawn in place but inert, and 추첨·투표 follows the screen's own closeHref rule (DrawsWorkspace).
   assert.match(skeleton, /label: CONSOLE_PAGES\[parent\]\.label, inert: true/u);
   assert.match(skeleton, /pageId === "draws" \? closeHref\(parentPath\) : parentPath/u);
-  assert.match(read('events/[id]/draws/DrawsWorkspace.tsx'), /back=\{\{ href: closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/programs`\), label: "참여 프로그램" \}\}/u);
+  assert.match(read('events/[id]/draws/DrawsWorkspace.tsx'), /back=\{\{ href: closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/programs`\), label: "프로그램" \}\}/u);
   const header = read('console-ui/ConsolePageHeader.tsx');
   assert.match(header, /inert=\{back\.inert\} aria-hidden=\{back\.inert \? "true" : undefined\} tabIndex=\{back\.inert \? -1 : undefined\}/u);
   // An address or an event id it cannot place keeps the generic skeleton.

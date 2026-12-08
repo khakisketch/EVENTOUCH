@@ -59,9 +59,12 @@ function isVisible(element: HTMLElement): boolean {
   return element.getClientRects().length > 0;
 }
 
+// `[tabindex]` also matches a disabled control that carries tabindex="0" (the segmented radios), and
+// an inert subtree (the read-only phone preview) is never reachable; neither can take focus, so a
+// trap that counted them as the first or last stop would swallow Tab and the initial focus.
 function tabStops(dialog: HTMLElement): HTMLElement[] {
   return Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-    .filter((item) => item.tabIndex >= 0 && isVisible(item));
+    .filter((item) => item.tabIndex >= 0 && !item.matches(":disabled") && !item.closest("[inert]") && isVisible(item));
 }
 
 function subscribeWideViewport(onChange: () => void) {

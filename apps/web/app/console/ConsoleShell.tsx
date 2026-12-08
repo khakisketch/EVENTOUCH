@@ -1018,7 +1018,8 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     if (!showCurrentEvent || !eventId || !slug) return null;
     const screenOn = eventFeatures.includes("screen");
     const isPublic = ["READY", "LIVE", "ENDED"].includes(eventMeta?.stage ?? "");
-    const reason = "행사 준비를 마친 뒤 열 수 있습니다.";
+    // Only an archived event is closed for good; every other non-public stage is still being prepared.
+    const reason = eventMeta?.stage === "ARCHIVED" ? "보관된 행사의 참가자 페이지는 열 수 없습니다." : "행사 준비를 마친 뒤 열 수 있습니다.";
     const row = (label: string, icon: React.JSX.Element, href: string, target: string, rel?: string) => isPublic ? (
       <Link className="console-nav-item console-rail-open" href={href} target={target} rel={rel} data-rail-tip={`${label} (새 탭)`}>
         {icon}

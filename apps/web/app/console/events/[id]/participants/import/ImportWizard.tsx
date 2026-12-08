@@ -1094,6 +1094,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                     <span data-kind="skip">제외<b>{preview.errors.length}</b></span>
                   </p>
                 </div>
+                {preview.valid.length ? <p className={styles.moreNote}>기존 명단과 연락처가 겹치면 등록할 때 서버의 최종 검사에서 전체 등록이 거절될 수 있습니다.</p> : null}
 
                 {preview.valid.length ? (
                   <div className={styles.sample}>
@@ -1178,7 +1179,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
                 {preview.errors.length ? (
                   <div className={styles.notice} data-tone="skip">
                     <h4>{preview.errors.length}행은 등록하지 않습니다</h4>
-                    <p>오류 행은 제외되며 원본 파일에서 수정 후 다시 가져올 수 있습니다.</p>
+                    <p>오류 행은 제외되며 원본 파일에서 수정 후 다시 가져올 수 있습니다. 행 번호는 파일의 줄 번호입니다{fileKind === "txt" ? "." : "(제목 줄 포함)."}</p>
                     <ProductButton type="button" variant="ghost" aria-expanded={errorsOpen} aria-controls="participant-import-errors" onClick={() => setErrorsOpen((open) => !open)}>
                       {errorsOpen ? "오류 행 접기" : `오류 ${preview.errors.length}행 보기`}
                     </ProductButton>

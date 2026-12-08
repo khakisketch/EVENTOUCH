@@ -313,3 +313,28 @@ test('busy and canClose still gate the top dialog: Escape waits while busy, canC
     dom.restore();
   }
 });
+
+// C-02 (2026-12-08): a disabled control with tabindex="0" (the segmented radios of the stage preview
+// head) used to count as the first stop, so focus stayed on the opener and Tab never entered the dialog.
+test('a disabled control with a tabindex is never the first or last stop: focus opens on the first enabled control', async () => {
+  const dom = freshDom();
+  try {
+    const mounted = await mount(React.createElement(
+      ConsoleDialog,
+      { title: '미리보기', titleId: 'stage-title', presentation: 'stage', onClose: () => {} },
+      React.createElement('button', { id: 'disabled-radio', type: 'button', role: 'radio', tabIndex: 0, disabled: true }, '첫 방문'),
+      React.createElement('button', { id: 'close', type: 'button' }, '닫기'),
+      React.createElement('button', { id: 'disabled-tail', type: 'button', tabIndex: 0, disabled: true }, '끝'),
+    ));
+    await flush();
+    assert.equal(focusedId(dom.document), 'close', 'initial focus skips the disabled first control');
+    dom.document.getElementById('opener').focus();
+    keydown('Tab');
+    assert.equal(focusedId(dom.document), 'close', 'Tab from outside lands on the first enabled control');
+    keydown('Tab');
+    assert.equal(focusedId(dom.document), 'close', 'a disabled last control does not break the wrap');
+    await mounted.unmount();
+  } finally {
+    dom.restore();
+  }
+});

@@ -69,7 +69,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   messageCompose: { label: "메시지", title: "메시지 작성", scope: "event", layout: "workspace" },
   operations: { label: "행사 운영", title: "행사 운영", scope: "event", layout: "workspace" },
   live: { label: "현장 모드", title: "현장 모드", scope: "event", layout: "workspace" },
-  programs: { label: "참여 프로그램", title: "참여 프로그램", description: "투표, 퀴즈, 추첨 등 참여 프로그램을 만들고 운영합니다.", scope: "event", layout: "workspace" },
+  programs: { label: "프로그램", title: "프로그램", description: "투표, 퀴즈, 추첨 등 참여 프로그램을 만들고 운영합니다.", scope: "event", layout: "workspace" },
   booths: { label: "부스", title: "부스", scope: "event", layout: "workspace" },
   draws: { label: "추첨·투표", title: "추첨·투표", scope: "event", layout: "workspace" },
   photos: { label: "현장 사진", title: "현장 사진", scope: "event", layout: "workspace" },
@@ -128,7 +128,7 @@ export function railLabel(pageId: ConsolePageId): string {
   return CONSOLE_PAGES[pageId].label;
 }
 
-/** The rail item a page lights: itself, or the item that holds it (추첨·투표 → 참여 프로그램). */
+/** The rail item a page lights: itself, or the item that holds it (추첨·투표 → 행사 운영). */
 export function railPageFor(pageId: ConsolePageId): ConsolePageId {
   return RAIL_PARENT[pageId] ?? pageId;
 }
@@ -161,14 +161,14 @@ export function consolePageDescription(pageId: ConsolePageId): string | undefine
 const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   live: "당일 진행 무대 전광판 행사장 화면 컨트롤 룸 큐시트",
   overview: "운영 현황 대시보드 오늘 할 일 입장률",
-  participants: "참가자 명단 승인 대기 참석자 검색 명찰 티켓 등록자 엑셀 CSV",
+  participants: "참가자 명단 승인 대기 참석자 검색 명찰 네임택 티켓 등록자 엑셀 CSV",
   participantRegistration: "참가 접수 신청 및 접수 접수 정책 접수 열기 접수 닫기 접수 마감 양식 게시 참가 확정 방식 자동 확정 운영자 승인 정원 재입장 연락처 인증 문의처",
   form: "신청 항목 신청 양식 항목 편집 필수 항목 등록 질문 필드 동의 문구 정보 수집 동의 양식 게시",
   participantImport: "명단 가져오기 업로드 엑셀 CSV 등록",
   messages: "문자 발송 SMS LMS MMS 알림톡 예약",
   operations: "출입 관리 체크인 입장 퇴장 데스크 부스 현장 운영 참여 프로그램",
   draws: "추첨 투표 당첨 룰렛 럭키번호 무대 순위",
-  programs: "참여 이벤트 이벤트 퀴즈 투표 추첨 당첨 룰렛 럭키번호 설문 질문 게시판 사진 게임 전광판 대형 화면 행사장 화면 송출 띄우기",
+  programs: "참여 프로그램 참여 이벤트 이벤트 퀴즈 투표 추첨 당첨 룰렛 럭키번호 설문 질문 게시판 사진 게임 전광판 대형 화면 행사장 화면 송출 띄우기",
   booths: "부스 스탬프 인증 방식 완주 부스 지도 부스 QR 운영 시간 수량",
   rewards: "경품 수령 지급",
   photos: "증빙 보관함 사진 ZIP",

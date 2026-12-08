@@ -111,7 +111,7 @@ test('행사 페이지 is one rail item over two screens; 참여 프로그램 is
   const source = web('app/console/console-navigation.ts');
   assert.match(source, /attendeePage: \{ label: "행사 페이지", title: "행사 페이지"/u);
   assert.match(source, /content: \{ label: "행사 페이지", title: "행사 페이지"/u);
-  assert.match(source, /programs: \{ label: "참여 프로그램", title: "참여 프로그램"/u);
+  assert.match(source, /programs: \{ label: "프로그램", title: "프로그램"/u);
   // Reopened 2026-12-06 (owner: W66 행사 운영 연동): the rail is content then 행사 운영; programs keeps its route but lights its parent.
   assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS].slice(3, 5), ['content', 'operations']);
   assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('attendeePage'), false, 'the design screen is a switch segment, not a rail item');

@@ -1306,6 +1306,8 @@
 @media (min-width: 769px) {
   :global(:is([data-console-page="programs"], [data-console-page="operations"], [data-console-page="rewards"], [data-entry-head])) .pageHeader:has(.pageActions):has(.pageSwitch:not(:empty)) { grid-template-areas: "back back" "meta meta" "title title" "desc desc" "switch actions" "badges badges"; grid-template-rows: auto auto var(--control-min-size) auto auto auto; border-bottom: 1px solid var(--line); }
   :global(:is([data-console-page="programs"], [data-console-page="operations"], [data-console-page="rewards"], [data-entry-head])) .pageHeader .pageActions { align-self: end; margin-bottom: var(--s1); }
+  /* The header already draws the full-width 1px line; the tab strip's own line stacked on it, so only the span under the tabs read as 2px. */
+  :global(:is([data-console-page="programs"], [data-console-page="operations"], [data-console-page="rewards"], [data-entry-head])) .pageHeader:has(.pageActions):has(.pageSwitch:not(:empty)) .pageSwitch > * { border-bottom-color: transparent; }
 }
 
 /* W69: preserve the report title and keep its exports beside or below the work tabs. */

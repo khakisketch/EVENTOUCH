@@ -16,11 +16,11 @@ const SECTIONS: readonly DocumentSection[] = [
     title: "행사 준비 순서",
     body: (
       <>
-        <p>행사를 만든 뒤 왼쪽 메뉴의 &ldquo;행사 페이지&rdquo;, &ldquo;참여 프로그램&rdquo;, &ldquo;참가자&rdquo;, &ldquo;메시지&rdquo;와 맨 아래 &ldquo;행사 설정&rdquo;에서 차례로 준비합니다. &ldquo;개요&rdquo;의 준비 점검 카드가 아직 남은 항목을 알려 줍니다.</p>
+        <p>행사를 만든 뒤 왼쪽 메뉴의 &ldquo;행사 페이지&rdquo;, &ldquo;행사 운영&rdquo;, &ldquo;참가자&rdquo;, &ldquo;메시지&rdquo;와 맨 아래 &ldquo;행사 설정&rdquo;에서 차례로 준비합니다. &ldquo;개요&rdquo;의 준비 점검 카드가 아직 남은 항목을 알려 줍니다.</p>
         <ol>
           <li><strong>행사 만들기.</strong> 행사 목록에서 새 행사를 만듭니다. 이름과 날짜를 정하면 시작할 수 있습니다.</li>
-          <li><strong>행사 페이지.</strong> 위쪽 &ldquo;안내 내용&rdquo;에서 프로그램 일정, 장소 안내, 공지를 쓰고, &ldquo;화면 디자인&rdquo;에서 참가자가 보는 홈의 모양(배경, 배너, 홈 메뉴)을 꾸미고 게시합니다.</li>
-          <li><strong>참여 프로그램.</strong> 퀴즈, 투표, 추첨 같은 참가자 참여 프로그램을 만들고 행사장 화면에 띄웁니다.</li>
+          <li><strong>행사 페이지.</strong> &ldquo;홈&rdquo;에서 참가자가 보는 홈의 모양(배경, 배너, 홈 메뉴)을 꾸미고 게시합니다. &ldquo;공지&rdquo;, &ldquo;일정&rdquo;, &ldquo;장소&rdquo;에서 참가자에게 알릴 내용을 씁니다.</li>
+          <li><strong>행사 운영 &rsaquo; 프로그램.</strong> 퀴즈, 투표, 추첨 같은 참가자 참여 프로그램을 만들고 행사장 화면에 띄웁니다. 부스 방문 스탬프를 쓰는 행사는 &ldquo;부스&rdquo;에서 부스를 준비합니다.</li>
           <li><strong>참가자 &rsaquo; 참가 접수.</strong> 접수를 열고 닫고, 자동 확정과 운영자 승인 중 확정 방식, 정원, 재입장을 정합니다. 참가자가 티켓을 잃었을 때 연락할 곳도 여기서 적어 둡니다.</li>
           <li><strong>행사 페이지 &rsaquo; 신청 양식.</strong> 신청서에 받을 항목과 정보 수집 동의 안내를 정하고, 양식을 게시합니다.</li>
           <li><strong>행사 설정.</strong> 행사 기본 정보와 사용 기능, 진행 단계를 정합니다.</li>
@@ -35,7 +35,7 @@ const SECTIONS: readonly DocumentSection[] = [
     title: "당일 입장",
     body: (
       <>
-        <p>당일에는 왼쪽 메뉴의 &ldquo;현장 관리&rdquo;를 씁니다. 누르면 바로 접수 화면이고, 위쪽에서 입장과 퇴장을 바꿉니다. 입장 상황은 &ldquo;개요&rdquo;에서 봅니다.</p>
+        <p>당일에는 왼쪽 메뉴의 &ldquo;행사 운영&rdquo;에서 &ldquo;접수·입장&rdquo;을 씁니다. 누르면 바로 접수 화면이고, 위쪽에서 입장과 퇴장을 바꿉니다. 입장 상황은 &ldquo;개요&rdquo;에서 봅니다.</p>
         <ul>
           <li>참가자는 안내판 QR로 접수하거나 티켓 QR을 보여 줍니다. 노트북에서는 연결한 USB 스캐너로, 휴대폰에서는 카메라로 찍습니다. 연속으로 처리할 수 있고, 결과가 화면에 바로 표시됩니다.</li>
           <li>스캔이 안 되면 &ldquo;코드 입력&rdquo;으로 티켓 코드를 입력하거나 &ldquo;명단에서 찾기&rdquo;로 이름을 검색해 처리합니다.</li>
@@ -68,7 +68,7 @@ const SECTIONS: readonly DocumentSection[] = [
         <p>행사가 끝나면 &ldquo;결과 보고서&rdquo;에서 마무리합니다. 위쪽 전환으로 현장 사진과 기간 분석도 열 수 있습니다.</p>
         <ul>
           <li><strong>결과 보고서.</strong> 입장률과 참여 결과를 모은 보고서를 만들고, 내용을 고친 뒤 공유 완료로 표시합니다. 인쇄하거나 PDF로 저장하고, 발표용 PPTX로 내보낼 수 있습니다.</li>
-          <li><strong>경품 지급.</strong> &ldquo;현장 관리&rdquo; 위쪽의 &ldquo;경품&rdquo;에서 당첨된 경품의 지급 상태를 확인하고 처리합니다.</li>
+          <li><strong>경품 지급.</strong> &ldquo;행사 운영&rdquo; 위쪽의 &ldquo;경품 지급&rdquo;에서 당첨된 경품의 지급 상태를 확인하고 처리합니다.</li>
           <li><strong>현장 사진.</strong> 행사 증빙 사진을 구간별로 모아 두고 ZIP으로 받을 수 있습니다.</li>
           <li><strong>기간 분석.</strong> 기간을 골라 신청과 입장 흐름을 봅니다.</li>
         </ul>

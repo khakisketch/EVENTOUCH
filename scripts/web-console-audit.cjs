@@ -63,7 +63,7 @@ const SCREENS = [
   { key: 'messages', path: '/console/events/:id/messages', title: '메시지', scope: 'event', marker: { css: '#history-heading' } },
   { key: 'operations', path: '/console/events/:id/operations?setup=1', title: '행사 운영', scope: 'event', marker: { css: '#ops-board, #ops-desks' } }, // 진행 중에는 데스크 보드가, 그 밖에는 1단계가 먼저 보인다
   { key: 'live', path: '/console/events/:id/live', title: '현장 모드', scope: 'event', marker: { css: '[data-live-room]' } },
-  { key: 'programs', path: '/console/events/:id/programs', title: '참여 프로그램', scope: 'event', marker: { role: 'button', name: '프로그램 만들기' } },
+  { key: 'programs', path: '/console/events/:id/programs', title: '프로그램', scope: 'event', marker: { role: 'button', name: '프로그램 만들기' } },
   { key: 'draws', path: '/console/events/:id/draws', title: '추첨·투표', scope: 'event', marker: { css: 'section[aria-label="무대"]' } },
   { key: 'photos', path: '/console/events/:id/photos', title: '결과 보고서', scope: 'event', marker: { css: '#evidence-photo-sections' } },
   { key: 'content', path: '/console/events/:id/content', title: '행사 페이지', scope: 'event', marker: { css: '#content-panel' } },

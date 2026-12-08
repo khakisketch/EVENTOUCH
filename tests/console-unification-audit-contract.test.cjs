@@ -43,7 +43,7 @@ const EXPECTED_TITLES = {
   messages: '메시지',
   operations: '행사 운영',
   live: '현장 모드',
-  programs: '참여 프로그램',
+  programs: '프로그램',
   draws: '추첨·투표',
   photos: '현장 사진',
   // Reopened 2026-12-01 (메뉴 구조 1단계): 공지·안내 is 행사 안내 (일정 · 장소 · 공지).

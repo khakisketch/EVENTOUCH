@@ -302,6 +302,7 @@
 .foot {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: var(--s2) var(--s4);
   width: min(100%, var(--web-content-max));
@@ -313,6 +314,9 @@
 }
 
 .foot a {
+  display: inline-flex;
+  min-height: var(--control-min-size);
+  align-items: center;
   color: var(--ink);
 }
 

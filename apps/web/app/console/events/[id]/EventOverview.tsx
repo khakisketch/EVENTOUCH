@@ -452,7 +452,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         if (controller.signal.aborted) throw controller.signal.reason;
         const bootstrap = data?.state;
         if (!res.ok || !bootstrap) {
-          const message = "운영 현황을 불러오지 못했습니다. 다시 시도하세요.";
+          const message = "개요를 불러오지 못했습니다. 다시 시도하세요.";
           setRefreshError(message);
           setState((current) => current.kind === "ready" ? current : { kind: "failed", message });
           return;
@@ -699,7 +699,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         setRefreshError(null);
       } catch {
         if (!cancelled) {
-          const message = controller.signal.aborted ? "운영 현황 확인이 지연되고 있습니다. 다시 시도하세요." : "연결하지 못했습니다. 다시 시도하세요.";
+          const message = controller.signal.aborted ? "개요 확인이 지연되고 있습니다. 다시 시도하세요." : "연결하지 못했습니다. 다시 시도하세요.";
           setRefreshError(message);
           setState((current) => current.kind === "ready" ? current : { kind: "failed", message });
         }
@@ -732,7 +732,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       <ConsolePage pageId="overview" eventId={eventId} title={shellEventName ?? undefined} eventLine={false} description={"\u00a0"}>
         <ConsoleStatePanel
           kind="loading" shape="overview"
-          message="운영 현황을 불러오고 있습니다."
+          message="개요를 불러오고 있습니다."
         />
       </ConsolePage>
     );
@@ -938,7 +938,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   }
 
   const fieldOperationsLink = (
-    <Link variant={live ? "primary" : "ghost"} href={`${base}/operations`}>현장 관리 열기</Link>
+    <Link variant={live ? "primary" : "ghost"} href={`${base}/operations`}>접수·입장 열기</Link>
   );
 
   // 준비·진행 중 개요의 「지금 할 일」(V3.3 V17): 한 줄에 업무명, 판단 한 줄, 건수, 이동. 조건·순서·목적지는 위 목록 그대로다.
@@ -992,7 +992,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       label: "현장 준비",
       state: !liveBlocked ? "done" : currentStage === "READY" ? "todo" : "optional",
       text: liveBlocked ? "가동 중인 입장 데스크가 없습니다" : `입장 데스크 ${overview.openEntryDeskCount}개 가동`,
-      action: "현장 관리 확인",
+      action: "접수·입장 확인",
       href: `${base}/operations`,
     },
     {
@@ -1396,7 +1396,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             <span aria-hidden="true">· </span>아직 기록이 없습니다 · <time dateTime={overview.updatedAt}>마지막 갱신 {UPDATED_TIME_FORMAT.format(new Date(overview.updatedAt))}</time>
           </span>
           <RecentRefreshButton onClick={reloadOverview} busy={refreshing} />
-          {refreshing ? <p className={styles.refreshStatus} role="status">최신 운영 현황을 불러오고 있습니다.</p> : null}
+          {refreshing ? <p className={styles.refreshStatus} role="status">최신 개요를 불러오고 있습니다.</p> : null}
         </div>
       ) : (
       <ConsoleSection
@@ -1411,7 +1411,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           </div>
         )}
       >
-        {refreshing ? <p className={styles.refreshStatus} role="status">최신 운영 현황을 불러오고 있습니다.</p> : null}
+        {refreshing ? <p className={styles.refreshStatus} role="status">최신 개요를 불러오고 있습니다.</p> : null}
         {!overview.checksAvailable ? <ConsoleEmptyState kind="error-soft" title="출입 기록을 확인할 수 없습니다" description="새로고침해도 계속되면 조직 관리자에게 문의하세요." /> : overview.recent.length ? (
           <ul className={styles.activityList}>
             {overview.recent.map((check) => {

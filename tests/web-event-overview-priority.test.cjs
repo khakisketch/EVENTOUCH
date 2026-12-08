@@ -98,8 +98,8 @@ test('approved overview design stays locked', () => {
   for (const marker of ['styles.checkTime', 'styles.checkLine', '<ConsoleAvatar', '<StatusPill', '<ListRow']) assert.ok(source.includes(marker), marker);
   // Exactly one primary on live: the hero owns it, so the queue never adds another.
   // Reopened 2026-11-20: while live, the one orange action opens 현장 모드; before that it opens 출입 관리.
-  // Reopened 2026-12-01 (MVP 운영 단순화): the overview no longer links to 현장 모드; the one field link is 현장 관리.
-  assert.match(source, /<Link variant=\{live \? "primary" : "ghost"\} href=\{`\$\{base\}\/operations`\}>현장 관리 열기<\/Link>/u);
+  // Reopened 2026-12-01 (MVP 운영 단순화): the overview no longer links to 현장 모드; the one field link is 접수·입장 (L3a: was 현장 관리).
+  assert.match(source, /<Link variant=\{live \? "primary" : "ghost"\} href=\{`\$\{base\}\/operations`\}>접수·입장 열기<\/Link>/u);
   assert.doesNotMatch(source, /\/live`|현장 모드 열기/u, 'the overview has no link to 현장 모드');
   assert.match(queue, /variant=\{index === 0 \? "primary" : "ghost"\}/u);
   // V3.3 V22 (2026-12-02): each readiness cell is one link (the whole cell) with a status icon, the name and its status text.

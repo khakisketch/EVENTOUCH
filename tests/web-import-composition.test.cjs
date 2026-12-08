@@ -291,3 +291,13 @@ test('the 그룹 column is found by header, carried on the row, and capped at th
   assert.equal(odd.valid.length, 1, 'the server 9~15 digit rule still accepts it');
   assert.deepEqual(odd.phoneCheck.map((item) => item.row), [2]);
 });
+
+// C-07 (2026-12-08): the review never reads the roster and never drops or reshapes the batch; it only tells the operator
+// that the server's final check can refuse the whole batch when a number is already registered.
+test('the review warns that an already-registered number makes the server refuse the whole batch', () => {
+  assert.match(wizard, /기존 명단과 연락처가 겹치면 등록할 때 서버의 최종 검사에서 전체 등록이 거절될 수 있습니다\./u);
+  assert.doesNotMatch(wizard, /existingPhone|onRoster/u, 'no roster-based exclusion in the preview');
+  const dup = plain(extras.validateRows(rows(['김하늘', '01012345678'], ['이서준', '01099998888']), BASE));
+  assert.equal(dup.valid.length, 2, 'rows are validated from the file alone');
+  assert.match(wizard, /행 번호는 파일의 줄 번호입니다\{fileKind === "txt" \? "\." : "\(제목 줄 포함\)\."\}/u, 'the error note says the row number is the file line, title line included');
+});

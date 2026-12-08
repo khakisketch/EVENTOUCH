@@ -173,7 +173,9 @@ test('help covers the four stages and the four questions an operator asks first'
   for (const question of ['참가자가 티켓을 잃어버렸어요', '문자가 안 가요', '사진이 안 올라가요', '스캔이 안 돼요']) assert.match(body, new RegExp(question));
   assert.equal((pages.help.match(/<details/g) ?? []).length, 5, 'questions open in place, no script');
   // Menu names the screens really have.
-  for (const label of ['행사 설정', '참가자', '명단 가져오기', '현장 관리', '개요', '행사 페이지', '참여 프로그램', '결과 보고서', '경품 지급', '현장 사진', '명단에서 찾기', '티켓 재발급']) assert.match(body, new RegExp(label));
+  for (const label of ['행사 설정', '참가자', '명단 가져오기', '행사 운영', '접수·입장', '개요', '행사 페이지', '프로그램', '결과 보고서', '경품 지급', '현장 사진', '명단에서 찾기', '티켓 재발급']) assert.match(body, new RegExp(label));
+  // L3a (C-03/E-12): the page promises that screen names equal the real menu names, so the retired menu names are gone.
+  for (const retired of ['현장 관리', '안내 내용', '화면 디자인']) assert.doesNotMatch(body, new RegExp(retired), `help no longer names the retired ${retired}`);
 });
 
 test('the privacy text says what the code does: roles, no auto purge, cookie lifetimes', () => {

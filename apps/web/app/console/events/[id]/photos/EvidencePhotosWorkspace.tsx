@@ -825,7 +825,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
                 ) : <ImageGlyph />}
               </span>
               <span className={styles.tileName}>{section.label}</span>
-              <span className={styles.tileCount} data-empty={section.count === 0 || undefined}>{section.count === 0 ? <StatusPill tone="wait" size="sm">비어 있음</StatusPill> : `${section.count}장`}</span>
+              <span className={styles.tileCount} data-empty={section.count === 0 || undefined}>{section.count > 0 ? `${section.count}장` : state.photos.length ? <StatusPill tone="wait" size="sm">비어 있음</StatusPill> : null}</span>
             </button>
           );
         })}
@@ -1022,7 +1022,7 @@ export default function EvidencePhotosWorkspace({ eventId }: { eventId: string }
           </>
         ) : (
           <ConsoleEmptyState
-            title="이 구간에는 아직 등록된 사진이 없습니다."
+            title={state.photos.length ? "이 구간에는 아직 등록된 사진이 없습니다." : "아직 등록된 사진이 없습니다."}
             description={writeLocked ? undefined : "‘사진 선택’으로 고르거나 여기에 끌어 놓으세요 · PNG, JPG, WebP · 장당 8MB 이하"}
           />
         )}

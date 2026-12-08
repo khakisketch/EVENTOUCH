@@ -280,7 +280,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
         actions={snapshot ? <>{snapshot.canPrepare ? <ProductLink variant="ghost" href={setupHref}>접수 설정</ProductLink> : null}{snapshot.canRegister && snapshot.stage === "LIVE" ? <ProductLink variant="secondary" href={`${base}/participants?onsite=1`}>현장 등록</ProductLink> : null}</> : undefined} />
     </div>
   );
-  if (setup === null) return <>{head}<p className={styles.loading} role="status">현장 관리를 불러오고 있습니다.</p></>;
+  if (setup === null) return <>{head}<p className={styles.loading} role="status">접수·입장을 불러오고 있습니다.</p></>;
   if (setup) {
     return <OperationsWorkspace eventId={eventId} publicBase={publicBase} receiveHref={`${base}/operations`} />;
   }
@@ -290,7 +290,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
         <p role="alert">{error}</p>
         <ProductButton type="button" variant="primary" onClick={() => void load()}>다시 불러오기</ProductButton>
       </section>
-    ) : <p className={styles.loading} role="status">현장 관리를 불러오고 있습니다.</p>}</>;
+    ) : <p className={styles.loading} role="status">접수·입장을 불러오고 있습니다.</p>}</>;
   }
 
   const over = snapshot.stage === "ENDED" || snapshot.stage === "ARCHIVED";

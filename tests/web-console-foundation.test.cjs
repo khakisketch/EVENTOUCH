@@ -67,7 +67,7 @@ test('navigation registry covers every menu page as metadata only', () => {
     events: '행사', clients: '고객사', team: '팀·권한', overview: '개요',
     participants: '참가자', participantRegistration: '참가 접수', participantImport: '명단 가져오기', messages: '메시지',
     messageCompose: '메시지',
-    operations: '행사 운영', live: '현장 모드', programs: '참여 프로그램', booths: '부스', draws: '추첨·투표',
+    operations: '행사 운영', live: '현장 모드', programs: '프로그램', booths: '부스', draws: '추첨·투표',
     photos: '현장 사진', content: '행사 페이지', attendeePage: '행사 페이지', form: '신청 양식',
     rewards: '경품 지급', settings: '행사 설정', reports: '결과 보고서', analysis: '기간 분석',
   };

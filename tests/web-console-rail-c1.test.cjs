@@ -73,6 +73,8 @@ test('event screens end with 참가자 페이지 열기 (new tab) and 대형 화
   assert.match(links, /\["READY", "LIVE", "ENDED"\]\.includes\(eventMeta\?\.stage \?\? ""\)/u);
   assert.match(links, /<button type="button" className="console-nav-item console-rail-open" aria-disabled="true"[^>]*title=\{reason\}>/u);
   assert.match(links, /행사 준비를 마친 뒤 열 수 있습니다\./u);
+  // L3a (C-11): an archived event gets its own reason instead of the 'prepare first' one.
+  assert.match(links, /eventMeta\?\.stage === "ARCHIVED" \? "보관된 행사의 참가자 페이지는 열 수 없습니다\."/u);
   assert.doesNotMatch(links, /postCommand|display\.set|fetch\(/u, 'opening is navigation, not a broadcast command');
   assert.match(css, /\.console-rail-foot \{ display: grid; flex: none; gap: 0;[^}]*border-top: 1px solid var\(--side-line\); \}/u);
   assert.match(css, /\.console-sidebar \.side-nav \.console-rail-foot \.console-nav-item \{ min-height: var\(--rail-row\);/u);

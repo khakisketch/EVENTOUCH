@@ -65,7 +65,7 @@ test('현장 모드 is on no menu and in no search result, but its route and cod
 test('the hidden screens stay searchable from the item that holds them', () => {
   const lead = (parent, query) => nav.eventMenuShortcuts(parent, 'demo event', query).map(({ label, href, pageId }) => [label, href, pageId]);
   assert.deepEqual(lead('participants', '명단 가져오기'), [['명단 가져오기', '/console/events/demo%20event/participants/import', 'participantImport']]);
-  assert.deepEqual(lead('operations', '추첨'), [['참여 프로그램', '/console/events/demo%20event/programs', 'programs'], ['추첨·투표', '/console/events/demo%20event/draws', 'draws']]);
+  assert.deepEqual(lead('operations', '추첨'), [['프로그램', '/console/events/demo%20event/programs', 'programs'], ['추첨·투표', '/console/events/demo%20event/draws', 'draws']]);
   assert.deepEqual(lead('operations', '경품'), [['경품 지급', '/console/events/demo%20event/rewards', 'rewards']]);
   assert.deepEqual(lead('operations', '스탬프'), [['부스', '/console/events/demo%20event/booths', 'booths']]);
   assert.deepEqual(lead('operations', '지도'), [['부스', '/console/events/demo%20event/booths', 'booths']]);

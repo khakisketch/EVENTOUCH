@@ -230,11 +230,11 @@ test('drawer order and content: header, identity, 출입 | 티켓, one primary, 
   assert.match(list, /text: "확정 후 발급"/u, 'a waiting or waitlisted person with a valid, not-yet-reissued ticket reads 확정 후 발급 in the ticket cell');
   assert.match(list, /\(status === "PENDING" \|\| status === "WAITLIST"\) && !person\.ticketNeedsExplicitReissue/u, 'a ticket that was voided and needs a new one keeps its own wording');
   assert.match(list, /추가 응답을 불러오지 못했습니다/u, 'a failed field read is said, not shown as no answers');
-  assert.match(list, /href=\{closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/operations`\)\}>현장 관리/u);
+  assert.match(list, /href=\{closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/operations`\)\}>접수·입장/u);
   assert.match(list, /canWriteEvent\(capabilities, "message\.create-reviewed"\)/u);
-  // 현장 기록: sentence, recent record, name tag, 현장 관리 link. 경품: only the register action (no per-person list data here).
+  // 현장 기록: sentence, recent record, name tag, 접수·입장 link. 경품: only the register action (no per-person list data here).
   assert.match(list, /<p className=\{styles\.sheetPresence\}>\{presenceSentence\(selectedPerson\)\}<\/p>/u);
-  assert.match(list, /현장 관리<ChevronRightIcon \/>/u);
+  assert.match(list, /접수·입장<ChevronRightIcon \/>/u);
   assert.match(list, /sheetView\.showReward \|\| personRewardList\.length \? \(/u, 'register when allowed, the list when the data is there');
   // The header 참가자 추가 moved into the page header slot and the phone dock is gone.
   assert.match(list, /headerActions=\{canMutateStatus \? \(\s*<ProductButton type="button" className="button button-primary" aria-label="참가자 추가"/u);

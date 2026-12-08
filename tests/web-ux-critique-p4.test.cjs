@@ -29,7 +29,8 @@ test("U2: 받은 응답 N건 stays on one line and the row wraps instead of sque
 test("U4: programs and draws link to each other and use the same names", () => {
   // 2026-12-08 (Phase B): the list head no longer carries a 추첨·투표 link; a draw-type row opens the stage from its own primary button.
   assert.doesNotMatch(programs, /styles\.drawsLink|추첨·투표 화면 열기/u);
-  assert.match(draws, /<p className=\{styles\.programsLink\}>[\s\S]{0,200}variant="ghost" href=\{programsHref\}>← 참여 프로그램 목록[\s\S]{0,120}<h2 className=\{styles\.pickerTitle\}>무대 선택/u);
+  // X14 keeps the way back above 「무대 선택」; 2026-12-08 only the name changed to the menu's own (← 프로그램 목록). Header vs body is a structure call left open.
+  assert.match(draws, /<p className=\{styles\.programsLink\}>[\s\S]{0,200}variant="ghost" href=\{programsHref\}>← 프로그램 목록[\s\S]{0,120}<h2 className=\{styles\.pickerTitle\}>무대 선택/u);
   assert.match(drawsCss, /\.programsLink\s*\{/u);
   assert.match(draws, /name: "럭키번호", line: `사전 배정/u);
   assert.match(draws, /line: `무대 추첨 · /u);
@@ -57,4 +58,21 @@ test("U7: a saved auto-print preference does not keep printing from the console 
 
 test("U1: the program detail's only footer action, 편집, reads as a button (secondary), not plain text", () => {
   assert.match(programs, /variant="secondary"\s+disabled=\{lockReason !== null \|\| props\.locked \|\| !props\.featureOn\}\s+title=\{lockReason \?\? undefined\}\s+onClick=\{props\.onEdit\}\s*>\s*편집/u);
+});
+
+// 2026-12-08 console behavior pass (L3b): defects found by the full-screen audit.
+test("C-17: with no photo anywhere the section tiles carry no 비어 있음 chip and one sentence says so", () => {
+  const photos = read(eventDir, "photos/EvidencePhotosWorkspace.tsx");
+  assert.match(photos, /section\.count > 0 \? `\$\{section\.count\}장` : state\.photos\.length \? <StatusPill tone="wait" size="sm">비어 있음<\/StatusPill> : null/u, "the chip only tells the empty sections apart once some section has photos");
+  assert.match(photos, /title=\{state\.photos\.length \? "이 구간에는 아직 등록된 사진이 없습니다\." : "아직 등록된 사진이 없습니다\."\}/u);
+});
+
+test("B4: a switched-off program type keeps its 「기능 켜기」 link at full opacity (the disabled rule must not win)", () => {
+  assert.match(programsCss, /\.templateTile\.templateTileOff\[aria-disabled="true"\]\s*\{\s*opacity:\s*1;/u, "same specificity as the disabled rule and later in the sheet");
+  assert.match(programsCss, /\.templateEnable\s*\{[^}]*min-height:\s*44px/u);
+});
+
+test("B8: the header draws the one line under the work tabs; the tab strip's own line is transparent", () => {
+  const consoleCss = read(__dirname, "../apps/web/app/console/console-ui/console-ui.module.css");
+  assert.match(consoleCss, /\.pageHeader:has\(\.pageActions\):has\(\.pageSwitch:not\(:empty\)\) \.pageSwitch > \* \{ border-bottom-color: transparent; \}/u);
 });

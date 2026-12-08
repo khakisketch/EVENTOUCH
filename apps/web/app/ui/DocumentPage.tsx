@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { SUPPORT_EMAIL, supportMailto } from "../../lib/support-contact";
+import DocumentHomeLink from "./DocumentHomeLink";
 import styles from "./document-page.module.css";
 
 // The plain reading frame shared by /help, /terms and /privacy: a brand row,
@@ -68,7 +69,7 @@ export default function DocumentPage({
       </main>
       <footer className={styles.foot}>
         <span>문의 <a href={supportMailto()}>{SUPPORT_EMAIL}</a></span>
-        <Link href="/">EVENTOUCH 소개로</Link>
+        <DocumentHomeLink />
       </footer>
     </div>
   );

@@ -86,7 +86,7 @@ export default function ConsolePage({
 }: ConsolePageProps) {
   const page = CONSOLE_PAGES[pageId];
   const entered = ENTERED_PAGE_IDS.includes(pageId) || Boolean(back);
-  // A bundle shows one title on every screen of it: the name of the menu row that holds the screen (경품 → 현장 관리,
+  // A bundle shows one title on every screen of it: the name of the menu row that holds the screen (경품 → 행사 운영,
   // 현장 사진·기간 분석 → 결과 보고서). Entered screens name themselves.
   const headingTitle = entered ? page.title : CONSOLE_PAGES[railPageFor(pageId)].title;
   // A nested task naming its own page (title) or an entered screen (back link) has no menu-parent description.

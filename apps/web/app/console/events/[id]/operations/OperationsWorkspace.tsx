@@ -1380,7 +1380,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
         <>
           {state.stage === "ARCHIVED" ? (
             <ConsoleFeedback kind="warning">
-              보관된 행사는 읽기 전용입니다. 운영 현황은 볼 수 있지만 추가·변경·게시할 수 없습니다.
+              보관된 행사는 읽기 전용입니다. 이 화면은 볼 수 있지만 추가·변경·게시할 수 없습니다.
             </ConsoleFeedback>
           ) : !canWriteOnsite && !canWriteBooth ? (
             <ConsoleFeedback kind="warning">
