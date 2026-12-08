@@ -164,7 +164,7 @@ test('the home has one name, "참가자 홈", and the guide one, "행사 안내"
     assert.doesNotMatch(read(rel), /참가 메뉴(?!")/, `${rel} does not call the home "참가 메뉴"`);
   }
   assert.match(read(`${EVENT}/engage/EngageClient.tsx`), /참가자 홈으로/);
-  assert.match(read(`${EVENT}/ticket/page.tsx`), /← 참가자 홈으로/);
+  assert.match(read(`${EVENT}/ticket/page.tsx`), /aria-label="참가자 홈으로 돌아가기"/);
 });
 
 // ---- D9 application ---------------------------------------------------------------------
@@ -225,5 +225,7 @@ test('a closed roulette no longer also says its prizes are not ready, and there 
   assert.match(shell, /open \|\| result \? <p className=\{styles\.rouletteWaiting\} role="status">룰렛 경품이 아직 준비되지 않았습니다\.<\/p> : null/);
   assert.match(shell, /룰렛 운영이 종료되었습니다\./);
   assert.doesNotMatch(shell, /E-Ticket|E-TICKET/);
-  assert.equal((shell.match(/럭키 티켓/g) ?? []).length, 2);
+  // 2026-12-08: the roulette card is headed "룰렛" (it used to say "럭키 티켓", which is the lucky number's card).
+  assert.equal((shell.match(/럭키 티켓/g) ?? []).length, 1);
+  assert.match(shell, /<p className=\{styles\.eticketHead\}>룰렛<\/p>\s*<h2 className=\{styles\.eticketTitle\}>룰렛 이벤트<\/h2>/);
 });

@@ -136,7 +136,7 @@ test('the landing renders one of three compositions with the same entries; the f
   // instagram: a feed of approved participant photos under a slim banner.
   assert.match(landing, /const layout = homeStyle\.layout === "instagram" && !photos\.length && !preview \? "tile" : homeStyle\.layout;/u, 'a public page with no approved photo reads as the tile home; the console preview keeps the layout');
   assert.match(landing, /const feed = layout === "instagram" \? \(/u);
-  assert.match(landing, /\{feed\}\n\s+<nav className=\{L\.menus\}/u, 'the feed sits between the ticket and the menus');
+  assert.match(landing, /\{feed\}\n\s+\{groups\.length \|\| lockedMenus\.length \? <nav className=\{L\.menus\}/u, 'the feed sits between the ticket and the menus, and an empty menu list draws no landmark');
   assert.match(landing, /photos\.slice\(0, HOME_FEED_LIMIT\)/u);
   assert.match(landing, /data-feed-photo=\{photo\.id\}/u);
   assert.match(landing, /승인된 참가자 사진이 여기에 표시됩니다/u, 'the preview says where the photos will go');
@@ -205,15 +205,17 @@ test('a menu that needs a ticket never sits above one the attendee can use', () 
   assert.match(landing, /const openMenus = entries\.filter\(\(menu\) => !needsTicket\(menu\)\);/u);
   assert.match(landing, /const lockedMenus = entries\.filter\(needsTicket\);/u);
   const nav = landing.indexOf('aria-label="참가 메뉴"');
-  const open = landing.indexOf('{groups.map((group, index) => (');
+  const open = landing.indexOf('{groups.map((group) => (');
   const locked = landing.indexOf('data-locked-menus=""');
   assert.ok(nav >= 0 && open > nav, 'the open menus render inside the menu nav');
   assert.ok(locked > open, 'the ticket-only list renders after every open menu group');
   assert.match(landing, /lockedMenus\.map\(\(menu\) => renderEntry\(menu, "row", true\)\)/u, 'ticket-only entries take the quiet row shape');
   assert.match(landing, /title="티켓이 있으면 열려요"/u, 'one heading explains the lock for the whole list');
   assert.doesNotMatch(landing, /ticketNote/u, 'the old per-page lock sentence is replaced by that heading');
-  // 타일 구성에서 열린 메뉴가 하나도 없어도 "내 신청 정보" 타일은 남는다.
-  assert.match(landing, /shape === "tile" && showLinks && !groups\.length/u, 'the application tile survives an empty open-menu list');
+  // 2026-12-08 (Y7): "내 신청 정보" is no longer a second entry on the home (in any of the three layouts): the application
+  // details live under the mobile ticket, and ?view=application opens them there.
+  assert.doesNotMatch(landing, /ApplicationEntry|내 신청 정보<\/span>/u, 'no separate application entry on the home');
+  assert.match(landing, /hasTicket \? "입장 QR · 내 신청 정보" : "신청한 티켓 확인"/u, 'the ticket entry says it holds both');
   assert.match(read('app/event/[slug]/home/home-layouts.module.css'), /\[data-locked-menus\] \.row::after \{ opacity: 0\.5; \}/u, 'the quiet list keeps only its chevron muted');
 });
 
@@ -226,7 +228,7 @@ test('tiles keep the square, center a larger icon, and the group titles stay for
   assert.match(css, /\.root \.tile > span:first-child > span:first-child \{[^}]*width: 44px;[^}]*height: 44px;/u, 'the icon holder grows with the icon so it never overlaps the label');
   assert.match(css, /\.ticket :global\(svg\) \{[^}]*width: 30px;/u, 'the ticket card icon keeps its size');
   assert.match(css, /\.root \.menus > \.quietHead \{[^}]*clip-path: inset\(50%\)/su, 'group titles are visually hidden');
-  assert.equal((landing.match(/L\.quietHead/g) || []).length, 2, 'both group headings use the quiet head');
+  assert.equal((landing.match(/L\.quietHead/g) || []).length, 1, 'every group heading goes through the one quiet head (the extra application-tile block is gone, Y7)');
   assert.match(css, /\.root \.menus \.group \+ \.quietHead \+ \.group \{ margin-top: var\(--s4\); \}/u, 'hidden headings leave no gap, so the next group carries the spacing');
   assert.doesNotMatch(css, /\.root \.tile \{[^}]*min-height: 0;/su, 'the square tile grows with large text instead of clipping its label');
   assert.match(landing, /title=\{group\.category === "info" \? "행사 안내" : "행사 참여"\}/u, 'the headings still exist for assistive technology');
@@ -245,11 +247,14 @@ test('games gather in one 참여하기 hub, the detail header is a quiet bar, an
   assert.match(landing, /const entries: Menu\[\] = \[\.\.\.noticeEntries, \.\.\.\(drawn\.play \? \[playMenu\] : \[\]\)\];/u);
   assert.doesNotMatch(landing, /참여 콘텐츠 보기/u, 'the separate engage link is folded into the hub');
   assert.match(shell, /activeTab === "play" && \(\s*<PlayHub/su, 'the hub is a home tab, so back, focus and the unsaved-work guard behave like the others');
-  assert.match(shell, /href=\{`\$\{base\}\/engage\?from=play`\}/u, 'quizzes, surveys and Q&A open the existing engage screen with a route back to the hub');
+  // 2026-12-08 (Y7): each program is listed by its own title and opens its own work screen, still with the route back to the hub.
+  assert.match(shell, /href=\{`\$\{base\}\/engage\?program=\$\{encodeURIComponent\(program\.id\)\}&from=play`\}/u, 'a program opens the existing engage screen with a route back to the hub, and without a ticket it is a locked row (the real screen needs one)');
+  assert.match(shell, /<AttendeeList label="참여할 수 있는 것">\s*\{games\.map\(gameRow\)\}\s*\{programRows\}/u, 'what is open now comes first');
+  assert.match(shell, /<AttendeeList label="티켓이 있으면 열리는 것">\s*\{games\.map\(gameRow\)\}\s*\{programRows\}\s*<\/AttendeeList>/u, 'ticket-only games gather below, after the one explanation');
   assert.match(shell, /href=\{`\$\{base\}\/ticket\/recover`\}/u, 'a ticketless attendee gets a way to find the ticket first');
   assert.doesNotMatch(shell, /🔒/u, 'no emoji lock');
-  assert.match(shell, /"참가자 홈으로 돌아가기"/u, 'the icon-only back button keeps a name (the destination is asserted in the navigation test)');
-  assert.match(shell, /<span className=\{styles\.detailTitle\}>\{activeMenu\?\.label \?\? state\.eventName\}<\/span>/u, 'the bar names the current screen');
+  assert.match(shell, /aria-label=\{`\$\{backTarget\.moved\} 돌아가기`\}/u, 'the icon-only back button keeps a name (the destination is asserted in the navigation test)');
+  assert.match(shell, /<h1 className=\{styles\.detailTitle\}>\{activeMenu\?\.label \?\? state\.eventName\}<\/h1>/u, 'the bar names the current screen and is the screen\'s one h1 (Y7)');
   assert.match(css, /\.menuBack \{[^}]*width: 44px;[^}]*height: 44px;[^}]*border: 0;/su, 'a 44px quiet arrow');
   assert.match(css, /\.menuBack:focus-visible \{ outline: 2px solid var\(--focus\); outline-offset: -2px; \}/u);
 });
@@ -257,10 +262,13 @@ test('games gather in one 참여하기 hub, the detail header is a quiet bar, an
 test('the hub keeps navigation honest: back names its real destination, focus returns to the game row, an empty hub says so (2026-12-01)', () => {
   const shell = read('app/event/[slug]/home/HomeShell.tsx');
   const row = read('app/event/[slug]/ui/AttendeeListRow.tsx');
-  assert.match(shell, /eventouchFrom: activeTab === "play" \? "play" : null/u, 'opening a game from the hub records where it came from');
-  assert.match(shell, /asRecord\(window\.history\.state\)\?\.eventouchFrom === "play"/u, 'back only returns to the hub when it really came from there');
-  assert.match(shell, /aria-label=\{backToHub \? "참여하기로 돌아가기" : "참가자 홈으로 돌아가기"\}/u, 'the arrow is named after where it goes');
-  assert.match(shell, /\$\{destination\}로 이동할까요\?/u, 'the unsaved-work prompt names the same destination');
+  assert.match(shell, /eventouchFrom: from/u, 'opening a screen records where it came from');
+  assert.match(shell, /activeTab === "play" \? "play" : activeTab === "qr" \|\| activeTab === "application" \? "ticket" : null/u, 'a game opened from the hub comes from "play", the hub opened from the ticket comes from "ticket"');
+  assert.match(shell, /openedFrom === "play"/u, 'back only returns to the hub when it really came from there');
+  assert.match(shell, /activeTab === "play" && openedFrom === "ticket"/u, 'the hub opened from the mobile ticket goes back to the ticket');
+  assert.match(shell, /\{ name: "모바일 티켓", moved: "모바일 티켓으로" \}/u, 'the ticket destination is named with its own particle');
+  assert.match(shell, /aria-label=\{`\$\{backTarget\.moved\} 돌아가기`\}/u, 'the arrow is named after where it goes');
+  assert.match(shell, /\$\{backTarget\.moved\} 이동할까요\?/u, 'the unsaved-work prompt names the same destination');
   assert.match(shell, /menuButtonRefs\.current\[row as Tab\]/u, 'focus returns to the game row that was opened');
   assert.match(shell, /menuButtonRefs\.current\[wasGame \? "play" : previous\]/u, 'a deep-linked game returns to the hub tile on the home');
   assert.match(shell, /지금 참여할 수 있는 항목이 없습니다\./u, 'an empty hub explains itself instead of drawing an empty card');

@@ -33,7 +33,7 @@ test('kinds are tabs, shown only for kinds the event has and only with more than
   assert.match(client, /activeModules\.map\(\(module, index\) => renderModule\(module, index, false\)\)/u);
   assert.match(client, /doneModules\.map\(\(module, index\) => renderModule\(module, index, true\)\)/u);
   assert.match(client, /완료한 참여 \{doneModules\.length\}개/u);
-  assert.match(client, /open=\{requestedProgram \? module\.id === requestedProgram : !folded && index === 0\}/u, 'a ?program= link still opens its own program');
+  assert.match(client, /open=\{!folded && index === 0\}/u, 'the list opens its first card; a ?program= link shows that program alone (focused), never folded');
 });
 
 test('an unfinished poll, quiz or survey is a dot on its tab, not a count', () => {
@@ -43,11 +43,14 @@ test('an unfinished poll, quiz or survey is a dot on its tab, not a count', () =
 
 test('the participation hub returns to itself without changing direct program links or home access', () => {
   const home = fs.readFileSync(path.join(dir, '../home/HomeShell.tsx'), 'utf8');
-  assert.match(home, /href=\{`\$\{base\}\/engage\?from=play`\}/u);
+  // Reopened 2026-12-08 (Y7): the hub lists each program by its own title and opens it as its own work screen (?program=&from=play);
+  // the old "퀴즈·설문·Q&A" row that opened a second list at /engage?from=play is gone.
+  assert.match(home, /href=\{`\$\{base\}\/engage\?program=\$\{encodeURIComponent\(program\.id\)\}&from=play`\}/u);
+  assert.doesNotMatch(home, /퀴즈·설문·Q&A/u);
   assert.match(client, /setFromPlay\(params\.get\("from"\) === "play"\)/u);
-  assert.match(client, /\/home\$\{fromPlay \? "\?view=play" : ""\}/u);
-  assert.match(client, /fromPlay \? "← 참여하기로 돌아가기" : "← 참가자 홈으로"/u);
-  assert.match(client, /title="참가자 홈으로" href=\{`\/event\/\$\{encodeURIComponent\(slug\)\}\/home`\}/u);
+  assert.match(client, /const hubHref = `\/event\/\$\{encodeURIComponent\(slug\)\}\/home\?view=play`;/u);
+  assert.match(client, /const backHref = fromPlay \? hubHref : `\/event\/\$\{encodeURIComponent\(slug\)\}\/home`;/u, 'a direct link keeps the home as its way back; a hub link returns to the hub (W75)');
+  assert.match(client, /backLabel\)\}/u);
   assert.match(client, /const value = params\.get\("program"\) \?\? ""/u);
 });
 
@@ -75,7 +78,14 @@ test('submit, recovery and conflict contracts are unchanged', () => {
 // are icon tabs, each card opens with its kind icon, and the way out is one
 // quiet list. The write contracts above do not change.
 test('the hub opens with the compact heading and the attendee\'s own progress', () => {
-  assert.match(client, /<div className=\{styles\.compactHeading\}><p>\{state.eventName\}<\/p><h1>참여하기<\/h1>/u);
+  // Reopened 2026-12-08 (Y7): the shared quiet detail header; the picked program names the screen, the plain list is "참여하기".
+  assert.match(client, /<header className=\{styles\.detailHeader\}>/u);
+  assert.match(client, /<h1 id="engage-screen-title" tabIndex=\{-1\} className=\{styles\.detailTitle\}>\{title\}<\/h1>/u);
+  assert.match(client, /\{detailHeader\(focused \? focused\.title : "참여하기", state\.eventName, backHref,/u);
+  assert.match(client, /const focused = requestedProgram \? state\.modules\.find\(\(module\) => module\.id === requestedProgram\) \?\? null : null;/u);
+  assert.match(client, /\{focused \? \(\s*<>\s*<ul className=\{`\$\{styles\.moduleList\} \$\{styles\.focusedList\}`\}>\{renderModule\(focused, 0, false\)\}<\/ul>/u, 'the picked program is rendered once, alone');
+  assert.match(client, /\{!focused && progressTotal > 0 \?/u);
+  assert.match(client, /\{!focused && typeOrder\.length > 1 \?/u);
   assert.match(client, /theme: readAttendeeTheme\(slug, publicData\.workspace\)/u);
   assert.match(client, /\["poll", "quiz", "survey"\]\.includes\(module\.type\) && \(module\.status !== "CLOSED" \|\| state\.submittedModuleIds\.includes\(module\.id\)\)/u, 'only answerable programs count, from the attendee\'s own submissions');
   assert.match(client, /role="progressbar"[^>]*aria-valuenow=\{progressDone\}/u);
@@ -87,7 +97,8 @@ test('kind tabs and cards carry a kind icon; the way out is a quiet list on the 
   assert.match(client, /className=\{styles\.kindIcon\} aria-hidden="true"/u);
   assert.match(css, /summary span\[data-state\]\s*\{/u, 'the state chip rule no longer catches the icon');
   // Reopened 2026-11-20: the way out is AttendeeListRow rows in one soft card (white on an a2 ground).
-  assert.match(client, /<AttendeeListRow icon="ticket" title="내 티켓으로 이동"/u);
+  assert.match(client, /<AttendeeListRow icon="ticket" title="모바일 티켓" href=\{`\/event\/\$\{encodeURIComponent\(slug\)\}\/home\?view=qr`\} \/>/u);
+  assert.match(client, /<AttendeeListRow icon="gift" title="게임·경품 포함 전체 참여 보기" href=\{hubHref\} \/>/u, 'the plain list points at the one hub');
   assert.match(css, /\.pageFooter\s*\{[^}]*color-mix\(in srgb, var\(--ink\) 5%/su);
 });
 

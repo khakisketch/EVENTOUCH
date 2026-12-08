@@ -122,7 +122,8 @@ test('every attendee surface renders the body the same safe way; the board shows
   const page = fs.readFileSync(path.join(WEB, 'app/event/[slug]/page.tsx'), 'utf8');
   const home = fs.readFileSync(path.join(WEB, 'app/event/[slug]/home/HomeShell.tsx'), 'utf8');
   const board = fs.readFileSync(path.join(WEB, 'app/screen/[slug]/DisplayBoard.tsx'), 'utf8');
-  assert.match(home, /<RichText [^>]*source=\{notice\.body\}[^>]*imageSrc=\{\(fileId\) => `\/api\/public\/events\/\$\{encodeURIComponent\(slug\)\}\/files\/\$\{encodeURIComponent\(fileId\)\}`\}/, 'home');
+  // 2026-12-08 (Y7): the home's notice tab renders the same GuideNoticeList as the guide, with the event's own file route.
+  assert.match(home, /<GuideNoticeList\s+notices=\{notices\}\s+headingLevel=\{2\}\s+imageSrc=\{\(fileId\) => `\/api\/public\/events\/\$\{encodeURIComponent\(slug\)\}\/files\/\$\{encodeURIComponent\(fileId\)\}`\}/, 'home');
   // Reopened 2026-11-20: the guide's notices are GuideNoticeList (shared with the console phone), which renders the body through RichText with the event's file route.
   assert.match(page, /<GuideNoticeList notices=\{notices\} imageSrc=\{photoUrl\} \/>/, 'event page');
   assert.match(page, /const photoUrl = \(fileId: string\) => `\/api\/public\/events\/\$\{encodeURIComponent\(slug\)\}\/files\/\$\{encodeURIComponent\(fileId\)\}`/, 'event page file route');

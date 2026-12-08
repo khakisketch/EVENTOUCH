@@ -202,6 +202,10 @@ test('AttendeeListRow: the whole row is one link, one button or a static row', (
   assert.match(link, /data-icon="chevron"/);
   const button = html(h(Row, { icon: 'gift', title: '경품', onClick() {} }));
   assert.match(button, /<li[^>]*><button type="button"/);
+  // A disabled row with an address is a disabled button, never a link (locked rows keep the row's look).
+  const locked = html(h(Row, { icon: 'gift', title: '잠김', href: '/p', disabled: true, trailing: '티켓 필요' }));
+  assert.match(locked, /<button type="button"[^>]*disabled/);
+  assert.doesNotMatch(locked, /<a |href=/);
   const staticRow = html(h(Row, { icon: 'pin', title: '장소', meta: '서울' }));
   assert.doesNotMatch(staticRow, /<a |<button|chevron/);
 });

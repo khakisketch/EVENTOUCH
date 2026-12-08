@@ -3,11 +3,11 @@
 import ValidatedForm from "../../../ui/ValidatedForm";
 
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import ProductLink from "../../../ui/ProductLink";
-import RichText from "../../../ui/RichText";
 import dynamic from "next/dynamic";
 import TicketView from "../ticket/TicketView";
+import GuideNoticeList from "../GuideNoticeList";
 import { fetchWithDeadline } from "../../../../lib/request-deadline";
 import styles from "./home.module.css";
 import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey } from "./AttendeeHomeLanding";
@@ -29,6 +29,7 @@ import { boothCanAttempt, boothOperatingStatus, formatBoothScheduleTime, isBooth
 import { captureServerClock, readServerClock, type ServerClock } from "../../../../lib/server-clock";
 import { consumeTicketIntake, fetchAttendeeTicket, forgetRefusedTicket, settleVerifiedTicket } from "../../../../lib/attendee-ticket-intake";
 import { noTicketHereNote } from "../attendee-guidance";
+import { signupAvailability, type SignupAvailability } from "../signup-availability";
 import { asRecord, text } from "../../../../lib/json-guards";
 
 // The scanner (and its decoder) loads only when the attendee opens it: the
@@ -55,6 +56,10 @@ type PublicEvent = {
   stage: string;
   features: string[];
 };
+
+// What a visitor without a ticket can still do about applying (read once with the event); the "no ticket" panels
+// only offer "처음 신청하기" while the intake really takes applications.
+const SignupContext = createContext<SignupAvailability | null>(null);
 
 const HOME_READ_TIMEOUT_MS = 8000;
 const HOME_REFRESH_INTERVAL_MS = 4500;
@@ -193,6 +198,8 @@ type LoadState =
       ownVisits: Record<string, number>;
       hasPrograms: boolean;
       unavailable: HomeMenuKey[];
+      /** What a visitor without a ticket can do about applying right now; null when the attendee has a ticket. */
+      signup: SignupAvailability | null;
     };
 
 type Tab = HomeMenuKey;
@@ -531,9 +538,16 @@ export default function HomeShell({ slug }: { slug: string }) {
         // The public projection already excludes drafts and disabled types.
         const programs: HomeProgram[] = Array.isArray(publicData.workspace?.modules) ? publicData.workspace.modules.flatMap((value) => {
           const item = asRecord(value);
-          return typeof item?.id === "string" && typeof item.title === "string" ? [{ id: item.id, title: item.title }] : [];
+          return typeof item?.id === "string" && typeof item.title === "string" ? [{ id: item.id, title: item.title, ...(typeof item.type === "string" ? { type: item.type } : {}), ...(typeof item.status === "string" ? { status: item.status } : {}) }] : [];
         }) : [];
         const hasPrograms = programs.length > 0;
+        // Whether the intake takes applications now: the no-ticket home offers "처음 신청하기" by it, and a cancelled ticket's "다시 신청하기" follows the same rule.
+        const signup = signupAvailability({
+          stage: text(event.stage),
+          registrationOpen: asRecord(publicData.workspace)?.registrationOpen === true,
+          full: asRecord(publicData.workspace)?.full === true,
+          approvalRequired: asRecord(publicData.workspace)?.approvalRequired === true,
+        });
         const publishedPage = publicData.workspace?.pageExperience?.published;
         const enabled = new Set(Array.isArray(event.features) ? event.features : []);
         const unavailable: HomeMenuKey[] = [
@@ -608,6 +622,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               ownVisits: {},
               hasPrograms,
               unavailable,
+              signup,
             });
           }
           return;
@@ -821,6 +836,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             ownVisits,
             hasPrograms,
             unavailable,
+            signup,
           });
         }
       } catch {
@@ -1049,19 +1065,24 @@ export default function HomeShell({ slug }: { slug: string }) {
   function openTab(tab: Tab) {
     const url = new URL(window.location.href);
     url.searchParams.set("view", tab);
-    window.history.pushState({ eventouchAttendeeDetail: true, eventouchFrom: activeTab === "play" ? "play" : null }, "", `${url.pathname}${url.search}${url.hash}`);
+    // Remember which screen opened this one, so the arrow is named after the screen it really goes back to.
+    const from = activeTab === "play" ? "play" : activeTab === "qr" || activeTab === "application" ? "ticket" : null;
+    window.history.pushState({ eventouchAttendeeDetail: true, eventouchFrom: from }, "", `${url.pathname}${url.search}${url.hash}`);
     setActiveTab(tab);
   }
 
-  // 허브에서 연 게임이면 뒤로가기는 참여하기로 돌아간다. 딥링크로 바로 연 게임이나 다른 화면은 홈으로 간다.
-  const backToHub = activeTab !== null && (PLAY_KEYS as readonly string[]).includes(activeTab) &&
-    typeof window !== "undefined" && asRecord(window.history.state)?.eventouchFrom === "play";
+  // 허브에서 연 게임은 참여하기로, 모바일 티켓에서 연 참여하기는 모바일 티켓으로 돌아간다. 딥링크로 바로 연 화면이나 다른 화면은 홈으로 간다.
+  const openedFrom = typeof window !== "undefined" ? asRecord(window.history.state)?.eventouchFrom : null;
+  const backTarget = activeTab !== null && (PLAY_KEYS as readonly string[]).includes(activeTab) && openedFrom === "play"
+    ? { name: "참여하기", moved: "참여하기로" }
+    : activeTab === "play" && openedFrom === "ticket"
+      ? { name: "모바일 티켓", moved: "모바일 티켓으로" }
+      : { name: "참가자 홈", moved: "참가자 홈으로" };
 
   function returnToMenu() {
-    const destination = backToHub ? "참여하기" : "참가자 홈";
     if ((detailDirty || activeWrites > 0) && !window.confirm(activeWrites > 0
-      ? `아직 보내는 중입니다. 이동해도 보낸 내용은 취소되지 않습니다. ${destination}로 이동할까요?`
-      : `선택하거나 입력한 내용이 사라집니다. ${destination}로 이동할까요?`)) return;
+      ? `아직 보내는 중입니다. 이동해도 보낸 내용은 취소되지 않습니다. ${backTarget.moved} 이동할까요?`
+      : `선택하거나 입력한 내용이 사라집니다. ${backTarget.moved} 이동할까요?`)) return;
     const historyState = asRecord(window.history.state);
     if (historyState?.eventouchAttendeeDetail === true) {
       window.history.back();
@@ -1147,12 +1168,13 @@ export default function HomeShell({ slug }: { slug: string }) {
     );
   }
 
-  const activeMenu = activeTab === "application" ? { label: "내 신청 정보" } : activeTab ? HOME_MENUS.find((menu) => menu.key === activeTab) ?? null : null;
+  const activeMenu = activeTab === "application" ? { label: "모바일 티켓" } : activeTab ? HOME_MENUS.find((menu) => menu.key === activeTab) ?? null : null;
 
   // a1 white ground unless the agency picked a ground color (a2); the same look as the landing.
   const homeDesign = activeTab === null || activeTab === "qr" || activeTab === "application";
   const look = homeDesign ? attendeeLook(state.homeStyle, state.accent) : { color: state.accent, mode: "a1" as const, ground: null };
   return (
+    <SignupContext.Provider value={state.signup}>
     <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color ?? undefined} mode={look.mode} ground={look.ground} className={styles.homePage} style={homeDesign ? homeSurfaceStyle(state.homeStyle) : undefined}>
       {recovery}
       {activeTab === null ? (
@@ -1180,23 +1202,33 @@ export default function HomeShell({ slug }: { slug: string }) {
               type="button"
               className={styles.menuBack}
               onClick={returnToMenu}
-              aria-label={backToHub ? "참여하기로 돌아가기" : "참가자 홈으로 돌아가기"}
+              aria-label={`${backTarget.moved} 돌아가기`}
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none">
                 <path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </button>
-            <span className={styles.detailTitle}>{activeMenu?.label ?? state.eventName}</span>
-            <span className={styles.detailEventName}>{state.eventName}</span>
+            <h1 className={styles.detailTitle}>{activeMenu?.label ?? state.eventName}</h1>
+            {activeTab === "qr" || activeTab === "application" ? null : <span className={styles.detailEventName}>{state.eventName}</span>}
           </header>
 
           <section className={styles.tabPanel} id={`menu-${activeTab}`} aria-label={activeMenu?.label}>
         {state.refreshFailed && (activeTab === "vote" || activeTab === "roulette") && (
           <AttendeeStateMessage kind="info" icon="refresh" title="최신 상태를 확인하지 못했습니다. 연결을 확인하고 다시 시도하세요." action={{ label: "다시 시도", onClick: refresh }} className={styles.refreshNotice} />
         )}
-        {activeTab === "qr" && <TicketView slug={slug} initialTicket={state.ticketToken} />}
-        {activeTab === "application" && <TicketView slug={slug} initialTicket={state.ticketToken} mode="application" />}
-        {state.unavailable.includes(activeTab) && <div className={styles.statePanel}><h1 className={styles.stateTitle}>{activeMenu?.label}</h1><AttendeeStateMessage kind="empty" title="현재 이 행사에서 제공하지 않습니다.">참가자 홈에서 다른 안내를 확인하세요.</AttendeeStateMessage></div>}
+        {/* One mobile-ticket entry: ?view=application is the same ticket with the application details opened. */}
+        {(activeTab === "qr" || activeTab === "application") && (
+          <TicketView
+            slug={slug}
+            initialTicket={state.ticketToken}
+            embedded
+            onOpenPlay={() => openTab("play")}
+            signup={state.signup}
+            openApplication={activeTab === "application"}
+            theme={{ homeStyle: state.homeStyle, keyvisual: state.keyvisual, defaultHomeBanner: state.defaultHomeBanner, accent: state.accent }}
+          />
+        )}
+        {state.unavailable.includes(activeTab) && <div className={styles.statePanel}><AttendeeStateMessage kind="empty" title="현재 이 행사에서 제공하지 않습니다.">참가자 홈에서 다른 안내를 확인하세요.</AttendeeStateMessage></div>}
         {activeTab === "notice" && !state.unavailable.includes(activeTab) && <NoticeTab slug={slug} notices={state.notices} />}
         {activeTab === "play" && (
           <PlayHub
@@ -1289,6 +1321,7 @@ export default function HomeShell({ slug }: { slug: string }) {
         </>
       )}
     </AttendeeSurface>
+    </SignupContext.Provider>
   );
 }
 
@@ -1299,6 +1332,18 @@ const PLAY_ROWS: Record<string, { icon: "gift" | "draw" | "vote" | "check"; titl
   roulette: { icon: "draw", title: "룰렛 이벤트", meta: "돌려서 경품 받기" },
   vote: { icon: "vote", title: "순위 투표", meta: "좋아하는 팀 고르기" },
   stamp: { icon: "check", title: "부스 인증", meta: "부스를 돌며 도장 받기" },
+};
+
+// General programs are listed by their own titles next to the games, so the attendee sees one catalog
+// instead of a grouped row that opens a second hub.
+const PROGRAM_KINDS: Record<string, { icon: "poll" | "quiz" | "survey" | "qa" | "photo" | "board" | "draw" | "info"; label: string }> = {
+  poll: { icon: "poll", label: "투표" },
+  quiz: { icon: "quiz", label: "퀴즈" },
+  survey: { icon: "survey", label: "만족도 조사" },
+  qa: { icon: "qa", label: "Q&A" },
+  photo: { icon: "photo", label: "사진 공유" },
+  board: { icon: "board", label: "게시판" },
+  draw: { icon: "draw", label: "추첨 결과" },
 };
 
 function PlayHub({
@@ -1314,42 +1359,66 @@ function PlayHub({
   buttonRef: (key: HomeMenuKey, node: HTMLButtonElement | null) => void;
 }) {
   const base = `/event/${encodeURIComponent(slug)}`;
-  // Same rule as NeedTicket: where no recovery code can arrive the link is a dead end, so the note says to open the ticket on the device that applied.
+  const signup = useContext(SignupContext);
+  const canApply = !signup || signup.kind === "open";
+  const games = keys.flatMap((key) => (PLAY_ROWS[key] ? [{ key, row: PLAY_ROWS[key] }] : []));
+  // One list of what the attendee can really do: what is open now comes first, what waits for a ticket gathers below.
+  // The programs are listed by their own titles. Games and programs alike need the ticket: without one the rows are disabled.
+  const gameRow = ({ key, row }: (typeof games)[number]) => (
+    <AttendeeListRow key={key} ref={(node) => buttonRef(key, node)} icon={row.icon} title={row.title}
+      meta={row.meta} onClick={() => onOpen(key)} disabled={!hasTicket} trailing={hasTicket ? undefined : "티켓 필요"} />
+  );
+  // What the program is doing now, from the public projection: open ones can be taken part in, the others still open
+  // (to look at or to read the result) but sit below them.
+  const programState = (program: HomeProgram) => program.status === "CLOSED" ? "ended" : !program.status || program.status === "OPEN" ? "open" : "waiting";
+  const stateOrder = { open: 0, waiting: 1, ended: 2 } as const;
+  const orderedPrograms = [...programs].sort((a, b) => stateOrder[programState(a)] - stateOrder[programState(b)]);
+  const programRow = (program: HomeProgram) => {
+    const kind = PROGRAM_KINDS[program.type ?? ""] ?? { icon: "info" as const, label: "프로그램" };
+    const state = programState(program);
+    const stateWord = state === "ended" ? "종료" : state === "waiting" ? "준비 중" : "";
+    return (
+      <AttendeeListRow key={program.id} icon={kind.icon} title={program.title} meta={stateWord ? `${kind.label} · ${stateWord}` : kind.label}
+        href={`${base}/engage?program=${encodeURIComponent(program.id)}&from=play`}
+        disabled={!hasTicket} trailing={hasTicket ? undefined : "티켓 필요"} />
+    );
+  };
+  const programRows = orderedPrograms.map(programRow);
+  const nothingToShow = !games.length && !programs.length;
   return (
     <section aria-label="참여할 수 있는 것" className={styles.playHub}>
-      {!keys.length && !programs.length ? (
+      {nothingToShow ? (
         <AttendeeStateMessage kind="empty" icon="info" title="지금 참여할 수 있는 항목이 없습니다.">
           운영자가 참여 프로그램을 열면 이곳에 나타나요.
         </AttendeeStateMessage>
+      ) : hasTicket ? (
+        <div className={styles.playCard}>
+          <AttendeeList label="참여할 수 있는 것">
+            {games.map(gameRow)}
+            {programRows}
+          </AttendeeList>
+        </div>
       ) : (
         <>
-          {!hasTicket && keys.length ? (
-            <div className={styles.playNeedTicket}>
-              <AttendeeStateMessage kind="info" icon="ticket" title="게임과 투표는 티켓이 있으면 열려요.">
-                {recoveryBlocked ? noTicketHereNote(organizerContact) : "신청한 티켓을 확인하면 참여할 수 있어요."}
-              </AttendeeStateMessage>
-              <p className={styles.playTicketLinks}>
-                {recoveryBlocked ? null : (
-                  <>
-                    <ProductLink className={styles.needTicketButton} href={`${base}/ticket/recover`}>내 티켓 찾기</ProductLink>{" "}
-                  </>
-                )}
-                <ProductLink className="button button-secondary" href={`${base}/register`}>처음 신청하기</ProductLink>
-              </p>
-            </div>
-          ) : null}
+          <div className={styles.playNeedTicket}>
+            <AttendeeStateMessage kind="info" icon="ticket" title="참여하려면 티켓을 확인해 주세요.">
+              {recoveryBlocked ? noTicketHereNote(organizerContact) : "게임, 투표와 참여 프로그램은 신청한 티켓을 확인하면 열려요."}
+              {!canApply ? ` ${signup.title}` : ""}
+            </AttendeeStateMessage>
+            <p className={styles.playTicketLinks}>
+              {recoveryBlocked ? null : (
+                <>
+                  <ProductLink className={styles.needTicketButton} href={`${base}/ticket/recover`}>내 티켓 찾기</ProductLink>{" "}
+                </>
+              )}
+              {canApply ? <ProductLink className="button button-secondary" href={`${base}/register`}>처음 신청하기</ProductLink> : null}
+              {recoveryBlocked && !canApply ? <ProductLink className={styles.needTicketButton} href={base}>행사 안내 보기</ProductLink> : null}
+            </p>
+          </div>
           <div className={styles.playCard}>
-            <AttendeeList label="참여할 수 있는 것">
-              {keys.map((key) => {
-                const row = PLAY_ROWS[key];
-                return row ? (
-                  <AttendeeListRow key={key} ref={(node) => buttonRef(key, node)} icon={row.icon} title={row.title}
-                    meta={hasTicket ? row.meta : "티켓이 있으면 열려요"} onClick={() => onOpen(key)} disabled={!hasTicket} />
-                ) : null;
-              })}
-              {programs.length ? (
-                <AttendeeListRow icon="poll" title="퀴즈·설문·Q&A" meta={`게시된 프로그램 ${programs.length}개`} href={`${base}/engage?from=play`} />
-              ) : null}
+            <AttendeeList label="티켓이 있으면 열리는 것">
+              {games.map(gameRow)}
+              {programRows}
             </AttendeeList>
           </div>
         </>
@@ -1364,23 +1433,16 @@ function NoticeTab({ slug, notices }: { slug: string; notices: Notice[] }) {
       <AttendeeStateMessage kind="empty" icon="board" title="등록된 공지사항이 없습니다." action={{ label: "행사 안내 보기", href: `/event/${encodeURIComponent(slug)}` }} />
     );
   }
+  // The same notice list the public guide renders (GuideNoticeList), so a notice looks the same in both places.
   return (
-    <section>
-      <div className={styles.noticeList}>
-        {notices.map((notice) => (
-          <article key={notice.id} className={styles.noticeItem}>
-            <h3 className={styles.noticeTitle}>
-              {notice.pinned ? <span className={styles.noticePinned}>고정</span> : null}
-              {notice.title}
-            </h3>
-            {notice.body ? <RichText className={styles.noticeBody} source={notice.body} imageSrc={(fileId) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`} /> : null}
-          </article>
-        ))}
-      </div>
-      <p className={styles.noticeVenueLink}>
-        <ProductLink className={styles.needTicketButton} href={`/event/${encodeURIComponent(slug)}`}>행사 안내 보기</ProductLink>
-      </p>
-    </section>
+    <>
+      <GuideNoticeList
+        notices={notices}
+        headingLevel={2}
+        imageSrc={(fileId) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`}
+      />
+      <p className={styles.noticeMore}><ProductLink variant="ghost" href={`/event/${encodeURIComponent(slug)}`}>행사 안내 보기 <span aria-hidden="true">→</span></ProductLink></p>
+    </>
   );
 }
 
@@ -1390,12 +1452,16 @@ function NeedTicket({ slug }: { slug: string }) {
   // failed health read.
   const recoveryBlocked = isRecoveryBlocked(useVerificationMode());
   const organizerContact = usePublicOrganizerContact(slug, recoveryBlocked);
+  // "처음 신청하기" only while the intake really takes applications; otherwise the screen says why.
+  const signup = useContext(SignupContext);
+  const canApply = !signup || signup.kind === "open";
   return (
     <section className={styles.needTicket}>
       <AttendeeStateMessage kind="info" icon="ticket" title="이 브라우저에서 티켓을 찾지 못했습니다.">
         {recoveryBlocked
           ? noTicketHereNote(organizerContact)
           : "신청한 티켓을 확인하면 이 참여를 이어서 할 수 있어요."}
+        {!canApply ? ` ${signup.title}` : ""}
       </AttendeeStateMessage>
       <p className={styles.needTicketAction}>
         {recoveryBlocked ? null : (
@@ -1406,11 +1472,13 @@ function NeedTicket({ slug }: { slug: string }) {
           </>
         )}
         {recoveryBlocked ? <><ProductLink className={styles.needTicketButton} href={`/event/${encodeURIComponent(slug)}`}>
-          행사 안내 확인
+          행사 안내 보기
         </ProductLink>{" "}</> : null}
-        <ProductLink className="button button-secondary" href={`/event/${encodeURIComponent(slug)}/register`}>
-          처음 신청하기
-        </ProductLink>
+        {canApply ? (
+          <ProductLink className="button button-secondary" href={`/event/${encodeURIComponent(slug)}/register`}>
+            처음 신청하기
+          </ProductLink>
+        ) : null}
       </p>
     </section>
   );
@@ -1599,7 +1667,7 @@ function RouletteTab({
   return (
     <section className={styles.roulettePanel}>
       <div className={styles.eticket}>
-        <p className={styles.eticketHead}>럭키 티켓</p>
+        <p className={styles.eticketHead}>룰렛</p>
         <h2 className={styles.eticketTitle}>룰렛 이벤트</h2>
         {config?.prizes.length ? (
           <>
@@ -1966,7 +2034,7 @@ function StampTab({
     <div className={`${styles.stampPanel} ${styles.stampWorkspace}`}>
       <section className={styles.stampProgress} aria-labelledby="stamp-progress-title">
         <div className={styles.stampProgressHeading}>
-          <h1 id="stamp-progress-title" className={styles.stampProgressTitle}>내 부스 인증</h1>
+          <h2 id="stamp-progress-title" className={styles.stampProgressTitle}>내 부스 인증</h2>
           <span className={styles.stampModeBadge}>{mode === "SELF" ? "직접 인증" : "직원 인증"}</span>
         </div>
         {goal ? (() => {

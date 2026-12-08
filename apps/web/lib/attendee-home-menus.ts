@@ -1,7 +1,7 @@
 export const HOME_CONFIGURABLE_KEYS = ["notice", "lucky", "roulette", "vote", "stamp"] as const;
 export type ConfigurableHomeMenu = typeof HOME_CONFIGURABLE_KEYS[number];
 export type HomeMenus = { order: ConfigurableHomeMenu[]; hidden: ConfigurableHomeMenu[]; programs: string[] };
-export type HomeProgram = { id: string; title: string };
+export type HomeProgram = { id: string; title: string; type?: string; status?: string };
 const keys = new Set<string>(HOME_CONFIGURABLE_KEYS);
 const idPattern = /^[A-Za-z0-9_-]{1,120}$/;
 

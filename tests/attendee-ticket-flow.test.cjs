@@ -22,7 +22,8 @@ test("the ticket screen points at what the attendee has to do", () => {
   // Reopened 2026-11-20: the next step is the BottomAction fixed to the bottom of the phone column
   // (alone, so it never covers the QR; see web-attendee-entry-composition); the recheck is a quiet ghost
   // button in the page; without a QR the recheck is the primary.
-  assert.match(ticket, /<BottomAction label="다음 행동" primary=\{\{ label: "참여 콘텐츠 보기", href: `\/event\/\$\{encodeURIComponent\(slug\)\}\/engage` \}\} \/>/u);
+  // Reopened 2026-12-08 (Y7): the content step is the one 참여하기 hub (opened in place inside the home).
+  assert.match(ticket, /<BottomAction label="다음 행동" primary=\{onOpenPlay \? \{ label: "참여하기", onClick: onOpenPlay \} : \{ label: "참여하기", href: `\/event\/\$\{encodeURIComponent\(slug\)\}\/home\?view=play` \}\} \/>/u);
   // Reopened 2026-11-24: the recheck is a real (secondary) button; the quiet text link read as a caption.
   assert.match(ticket, /<ProductButton type="button" variant="secondary" disabled=\{rechecking\} onClick=\{\(\) => void recheckTicket\(\)\}>/u);
   assert.match(ticket, /<BottomAction label="다음 행동" primary=\{recheckAction\} \/>/u);
@@ -53,8 +54,13 @@ test("a fresh registration reads as a one-time completion receipt", () => {
 // 준다. 차단 행사 분기는 그대로(복구 링크 없음·기기+운영자 안내).
 test("a missing ticket offers recovery where recovery exists", () => {
   // Reopened 2026-11-20: the actions are one list; recovery leads where it exists.
-  assert.match(ticket, /if \(recoveryBlocked\) actions\.push\(\{ label: "처음 신청하기"/u);
-  assert.match(ticket, /연락처 인증으로 티켓 다시 찾기/u);
+  // Reopened 2026-12-08 (Y7): "처음 신청하기" is offered only while the intake takes applications (signup is null when unknown, so the link stays).
+  assert.match(ticket, /const canApply = !signup \|\| signup\.kind === "open";/u);
+  assert.match(ticket, /if \(recoveryBlocked\) \{\s*if \(canApply\) actions\.push\(\{ label: "처음 신청하기"/u);
+  assert.match(ticket, /actions\.push\(\{ label: "행사 안내 보기", href: ticketBase \}\)/u);
+  assert.match(ticket, /actions\.push\(\{ label: "연락처 인증으로 티켓 다시 찾기"/u);
+  assert.match(ticket, /if \(canApply\) actions\.push\(\{ label: "처음 신청하기", href: `\$\{ticketBase\}\/register` \}\)/u);
+  assert.doesNotMatch(ticket, /행사 안내 확인/u, 'the label says what it does: it opens the guide');
 });
 
 // 표현 고정 갱신(2026-10-27 여정 검수): 승인 대기·대기 명단은 운영자 승인·자리

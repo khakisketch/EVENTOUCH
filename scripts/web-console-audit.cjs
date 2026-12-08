@@ -2365,10 +2365,10 @@ async function main() {
         await page.goto(`${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home`, { waitUntil: 'networkidle', timeout: 30000 });
         // 2026-12-01: 티켓이 없으면 허브의 부스 인증 행은 닫혀 있고(비활성), 안내는 허브 머리에서 말한다.
         await page.getByRole('button', { name: /^참여하기/ }).first().click();
-        await page.getByText('게임과 투표는 티켓이 있으면 열려요.').first().waitFor({ timeout: 10000 });
+        await page.getByText('게임과 투표는 티켓을 확인하면 열려요.').first().waitFor({ timeout: 10000 });
         const boothRow = page.getByRole('button', { name: /^부스 인증/ }).first();
         if (!await boothRow.isDisabled()) throw new Error('booth row is pressable without a ticket');
-        if (!/티켓이 있으면 열려요/.test(await boothRow.innerText())) throw new Error('booth row does not say it needs a ticket');
+        if (!/티켓 필요/.test(await boothRow.innerText())) throw new Error('booth row does not say it needs a ticket');
         // The fixture forces SMS mock, so no recovery code can arrive and the
         // recover screen itself refuses: the dead-end link must stay hidden
         // while device + operator guidance reads on screen.

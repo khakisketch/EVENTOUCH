@@ -171,7 +171,7 @@ async function main() {
     await dateFilter.getByRole('button').first().click();
     assert.deepEqual(await publicProgramDates(), ['2027-01-16', '2027-01-17'], 'all dates restores the complete published schedule');
     await ticketPage.goto(`${eventUrl}/ticket?ticket=${encodeURIComponent(ticket)}`, { waitUntil: 'networkidle' });
-    await ticketPage.getByRole('heading', { name: '내 티켓' }).waitFor();
+    await ticketPage.getByRole('heading', { name: '모바일 티켓' }).waitFor();
     await ticketPage.getByText('2027-01-16', { exact: true }).first().waitFor();
     await venueLink(ticketPage).waitFor();
     await registration.reload({ waitUntil: 'networkidle' });

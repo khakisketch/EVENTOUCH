@@ -6,26 +6,6 @@
   padding: var(--s4);
 }
 
-.pageHeader {
-  display: grid;
-  gap: var(--s1);
-}
-
-.pageHeader > h1 {
-  margin: 0;
-  font-size: var(--h2);
-  letter-spacing: -0.01em;
-  word-break: keep-all;
-  overflow-wrap: break-word;
-  font-variant-numeric: tabular-nums;
-}
-
-.wordmark {
-  font-family: var(--display-font);
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
 .moduleList {
   display: grid;
   gap: var(--s4);
@@ -384,7 +364,6 @@
 .programDisclosure > summary span[data-state] { color: var(--ev-accent-ink, var(--brand-text)); font-size: var(--small); }
 .programDisclosure[open] > summary { padding-bottom: var(--s3); margin-bottom: var(--s4); border-bottom: 1px solid var(--line); }
 .programDisclosure > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-.returnLink { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s3); border: 1px solid var(--line-strong); border-radius: var(--radius-medium); background: var(--paper); color: var(--ink); font-size: var(--small); text-decoration: none; }
 .scoreRow { display: grid; grid-template-columns: repeat(5, minmax(44px, 1fr)); gap: var(--s1); }
 .moduleCard .scoreChoice { display: flex; justify-content: center; gap: var(--s1); padding: var(--s1); margin: 0; min-width: 44px; }
 .scoreChoice input { width: 16px; height: 16px; }
@@ -404,10 +383,6 @@
   background: var(--engage-ground);
   color: var(--engage-ink);
 }
-.pageHeader { color: var(--engage-ink); }
-.pageHeader :global(.eyebrow) { color: inherit; }
-.returnLink { justify-self: start; min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; font-weight: 600; }
-.returnLink:hover { text-decoration: underline; }
 
 .typeTabs { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; margin-inline: calc(var(--s4) * -1); padding: 0 var(--s4); }
 .typeTabs::-webkit-scrollbar { display: none; }
@@ -459,10 +434,6 @@
    published banner names the event, a progress card says how much of the
    answerable programs the attendee has done, kinds are icon tabs, each card
    opens with a kind icon, and the way out is one quiet list. ---- */
-.pageHeader { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s3); row-gap: var(--s1); }
-.pageHeader > * { grid-column: 1 / -1; }
-.pageHeader > .wordmark { grid-column: 1; }
-.pageHeader > :global(.eyebrow) { grid-column: 2; margin: 0; font-weight: 600; }
 .banner { min-height: 148px; margin-top: var(--s2); border-radius: calc(var(--radius-card) + var(--s1)); box-shadow: 0 18px 36px -24px rgb(16 17 20 / 55%); }
 
 .progress {
@@ -565,6 +536,62 @@
 .noticeCard .actions { margin-top: var(--s2); }
 .noticeCard .actions a { color: var(--engage-ink); }
 
-.compactHeading { min-width: 0; border-bottom: 1px solid var(--line); padding-bottom: var(--s3); }
-.compactHeading p { margin: 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
-.compactHeading h1 { margin: var(--s1) 0 0; font-size: var(--text-xl); line-height: var(--lh-tight); }
+
+
+/* ---- Attendee detail screen (2026-12-08, Y7) ---- */
+/* The quiet detail header shared with the attendee home's screens: back arrow, screen title, event name. */
+.detailHeader {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) minmax(0, auto);
+  align-items: start;
+  column-gap: var(--s2);
+  min-height: 56px;
+  margin-inline: calc(var(--s2) * -1);
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--engage-ink);
+}
+.backArrow { display: inline-grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0 !important; border-radius: 50%; color: inherit; }
+/* A long title wraps and is read whole; the back arrow keeps its own 44px column and never moves. */
+.detailTitle { min-width: 0; margin: 0; padding-block: 10px; font-size: var(--text-md); font-weight: 800; letter-spacing: -0.02em; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+/* The title is a focus target for a screen reader and the keyboard (not a control), so it carries no ring of its own. */
+.detailTitle:focus { outline: none; }
+.detailEventName { min-width: 0; max-width: 40vw; padding-block: 12px; color: var(--muted); font-size: var(--text-xs); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; text-align: right; word-break: keep-all; }
+@media (max-width: 480px) {
+  /* On a narrow screen the event name drops under the title instead of squeezing it. */
+  .detailEventName { grid-column: 2 / -1; grid-row: 2; max-width: none; padding-block: 0 8px; text-align: left; }
+}
+
+/* One program: the header (the screen's only heading) names it, so the card keeps only its state line and cannot be folded away. */
+.focusedState { margin: 0 0 var(--s3); }
+.focusedState span[data-state] { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: var(--r-pill); font-size: var(--text-xs); font-weight: 700; }
+.focusedState span[data-state]::before { width: 7px; height: 7px; border-radius: 50%; background: currentColor; content: ""; }
+.focusedState span[data-state="todo"] { background: var(--info-soft); color: var(--info); }
+.focusedState span[data-state="done"] { background: var(--success-soft); color: var(--success); }
+.focusedState span[data-state="check"] { background: var(--warning-soft); color: var(--warning); }
+.focusedState span[data-state="end"] { background: var(--surface-muted); color: var(--muted); }
+.otherPrograms { margin: 0; text-align: center; }
+
+/* Photo: one Korean button and a file-name line replace the browser's own (English) file control. */
+.fieldLabel { display: block; margin-bottom: var(--s1); font-size: var(--small); font-weight: 600; }
+.photoPicker { position: relative; display: flex; align-items: center; gap: var(--s3); min-height: 44px; }
+.photoInput { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.moduleCard .photoPicker .photoButton { display: inline-flex; flex: none; align-items: center; justify-content: center; min-height: 44px; margin: 0; padding: 0 var(--s4); border: 1px solid var(--line-strong); border-radius: var(--radius-medium); background: var(--paper); color: var(--ink); font-size: var(--small); font-weight: 700; cursor: pointer; }
+.photoInput:focus-visible + .photoButton { outline: 3px solid var(--focus); outline-offset: 2px; }
+.photoInput:disabled + .photoButton { opacity: 0.55; cursor: not-allowed; }
+.photoName { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--small); text-overflow: ellipsis; white-space: nowrap; }
+
+/* Survey scores: the whole cell is the radio (44px or more), the dot is drawn, and at 320px the dot stacks over
+   the number instead of wrapping "1 / 점". */
+.moduleCard .scoreChoice { position: relative; }
+.moduleCard .scoreChoice input:disabled { cursor: not-allowed; }
+/* The drawn dot replaces the native radio only where :has() can show the checked state; otherwise the native radio stays. */
+@supports selector(:has(*)) {
+  .moduleCard .scoreChoice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .moduleCard .scoreChoice::before { content: ""; flex: none; width: 16px; height: 16px; border: 2px solid currentColor; border-radius: 50%; }
+  .moduleCard .scoreChoice:has(input:checked)::before { background: radial-gradient(circle, currentColor 0 4px, transparent 5px); }
+}
+.moduleCard .scoreChoice span { white-space: nowrap; }
+@media (max-width: 380px) {
+  .moduleCard .scoreChoice { flex-direction: column; align-items: center; gap: 2px; padding-block: var(--s2); }
+}

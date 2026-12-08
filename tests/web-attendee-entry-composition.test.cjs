@@ -32,10 +32,11 @@ test('the ticket is a pass: banner, a band with state and name, then the QR, the
   const band = ticket.indexOf('className={styles.ticketBand}');
   const qr = ticket.indexOf('className={styles.ticketQr}');
   // Reopened 2026-11-20: the next step is the BottomAction fixed to the bottom of the phone column.
-  const actions = ticket.indexOf('primary={{ label: "참여 콘텐츠 보기"');
+  // Reopened 2026-12-08 (Y7): the next step is the 참여하기 hub, in the home (onOpenPlay) or by address.
+  const actions = ticket.indexOf('primary={onOpenPlay ?');
   assert.ok(banner > 0 && band > banner && qr > band && actions > qr, 'banner, band, QR, actions in that order');
   assert.ok(ticket.indexOf('{facts}', qr) > qr && ticket.indexOf('{facts}', qr) < actions, 'the facts sit between the QR and the actions');
-  assert.match(ticket, /kicker=\{<h1>내 티켓<\/h1>\}/u, 'the heading stays for screen readers and audits');
+  assert.match(ticket, /kicker=\{embedded \? undefined : <h1>모바일 티켓<\/h1>\}/u, 'the heading stays for screen readers and audits; inside the home the header is the h1');
   assert.match(ticket, /<EventFacts slug=\{slug\} context=\{state\.eventContext\} fallbackDate=\{state\.eventDate\} \/>/u);
   assert.match(ticket, /state\.inside \? "in" : "good"/u, 'an entered attendee reads blue');
   for (const tone of ['wait', 'bad', 'in']) {
@@ -47,7 +48,8 @@ test('the ticket is a pass: banner, a band with state and name, then the QR, the
 });
 
 test('the ticket page sits on the event ground and wears its published banner', () => {
-  assert.match(ticketPage, /loadAttendeeTheme\(slug\)/u);
+  assert.match(ticketPage, /loadAttendeeEntry\(slug\)/u, 'one public read gives the look and whether applying is open');
+  assert.match(ticketPage, /<TicketView key=\{slug\} slug=\{slug\} theme=\{theme\} signup=\{signup\} \/>/u);
   assert.match(ticketPage, /style=\{attendeeGroundStyle\(theme\)\}/u);
   // Reopened 2026-11-20: the ground is the attendee surface's --ev-ground (the chosen color still rides --home-background-color).
   assert.match(ticketCss, /\.ticketPage:global\(\.site-page\)\s*\{[^}]*background:\s*var\(--ev-ground, var\(--home-background-color\)/su);
@@ -97,9 +99,10 @@ test('the way back is quiet; the next step is the one primary and the recheck is
   // the recheck is ghost. Without a QR the recheck is the primary.
   // Reopened 2026-11-20: the content link is alone in the BottomAction bar (a second button would make the bar taller
   // than the room under the QR on a 390x844 phone and cover its lower edge); the recheck is a ghost button in the page.
-  assert.match(ticket, /<BottomAction label="다음 행동" primary=\{\{ label: "참여 콘텐츠 보기", href: `\/event\/\$\{encodeURIComponent\(slug\)\}\/engage` \}\} \/>/u);
+  // Reopened 2026-12-08 (Y7): the next step is 참여하기 (the one hub): in the home it opens the hub in place, on its own address it links to /home?view=play.
+  assert.match(ticket, /<BottomAction label="다음 행동" primary=\{onOpenPlay \? \{ label: "참여하기", onClick: onOpenPlay \} : \{ label: "참여하기", href: `\/event\/\$\{encodeURIComponent\(slug\)\}\/home\?view=play` \}\} \/>/u);
   assert.doesNotMatch(ticket, /secondary=\{recheckAction\}/u, 'no second button in the bar over the QR');
-  assert.match(ticket, /<EventBanner theme=\{theme\} title=\{state\.eventName\} kicker=\{<h1>내 티켓<\/h1>\} compact \/>/u, 'the short strip keeps the whole QR above the bar');
+  assert.match(ticket, /<EventBanner theme=\{theme\} title=\{state\.eventName\} kicker=\{embedded \? undefined : <h1>모바일 티켓<\/h1>\} compact \/>/u, 'the short strip keeps the whole QR above the bar');
 });
 
 test('the application is a numbered sheet: compact heading, facts, sections, a sticky submit', () => {

@@ -221,7 +221,7 @@ async function main() {
           check(`${name}@${width}: actual destination`, new URL(page.url()).pathname === target.split('?')[0]);
           if (role === 'public' && name === 'engage' && await page.getByText('게시된 프로그램이 없습니다.', { exact: true }).isVisible()) {
             check(`engage@${width}: empty state has one return to the menu`, await page.getByRole('link', { name: /참가자 홈으로/ }).count() === 1);
-            check(`engage@${width}: empty state retains ticket and event guidance`, await page.getByRole('link', { name: '내 티켓으로 이동', exact: true }).isVisible() && await page.getByRole('link', { name: '행사 안내로', exact: true }).isVisible());
+            check(`engage@${width}: empty state retains ticket and event guidance`, await page.getByRole('link', { name: '모바일 티켓', exact: true }).isVisible() && await page.getByRole('link', { name: '행사 안내로', exact: true }).isVisible());
           }
           if (name === 'account-email') {
             const account = page.locator('.account-email-page');

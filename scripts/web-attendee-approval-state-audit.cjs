@@ -60,7 +60,7 @@ async function main() {
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${f.baseUrl}/event/${f.slug}/home?view=application`);
-    await page.getByRole('heading', { name: '내 신청 정보' }).waitFor();
+    await page.locator('details[open] > summary', { hasText: '내 신청 정보' }).waitFor();
     await page.getByText('상태 확인 필요', { exact: true }).waitFor();
     assert.doesNotMatch(await page.innerText('body'), /참가 확정/);
     const repaired = await read(); repaired.participants.find(person => person.id === unknown.id).status = 'PENDING'; await save(repaired);

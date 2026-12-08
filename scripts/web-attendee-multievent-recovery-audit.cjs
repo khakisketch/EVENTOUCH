@@ -109,7 +109,7 @@ async function main() {
     await transition.goto(`${fixture.baseUrl}/event/${second}/ticket?ticket=${encodeURIComponent(oldPerson.ticket)}`);
     await transition.getByRole('img', { name: /기존 두 번째 행사 참가자님의/ }).waitFor();
     await transition.evaluate(blocked => { window.__fixtureStorageMode = blocked ? 'ticket-blocked' : 'available'; }, writesBlocked);
-    await transition.getByRole('link', { name: '← 참가자 홈으로' }).click();
+    await transition.getByRole('link', { name: '참가자 홈으로 돌아가기' }).click();
     await transition.getByRole('link', { name: '행사 안내 보기' }).click();
     // The guide renders the no-ticket state on the server and swaps to the ticket
     // state once the browser has checked this tab's storage; a click that lands
@@ -123,12 +123,12 @@ async function main() {
     await transition.getByLabel('인증번호 6자리').fill(codes.get(phone));
     await transition.getByRole('button', { name: '내 티켓 열기' }).click();
     await transition.getByRole('img', { name: `${name}님의 행사 입장 및 퇴장용 QR` }).waitFor();
-    await transition.getByRole('link', { name: '← 참가자 홈으로' }).click();
-    await transition.getByRole('button', { name: '내 신청 정보' }).click();
-    await transition.getByRole('heading', { name: '내 신청 정보' }).waitFor();
+    await transition.getByRole('link', { name: '참가자 홈으로 돌아가기' }).click();
+    await transition.getByRole('button', { name: '모바일 티켓' }).click();
+    await transition.locator('summary', { hasText: '내 신청 정보' }).waitFor();
     await transition.screenshot({ path: path.join(out, screenshot), fullPage: true });
     assert.equal(await transition.getByText('기존 두 번째 행사 참가자', { exact: true }).count(), 0, 'a stale in-memory identity must not replace recovered identity');
-    await transition.getByText(name, { exact: true }).waitFor({ timeout: 5000 });
+    await transition.getByText(name, { exact: true }).first().waitFor({ timeout: 5000 });
     await transition.evaluate(axe);
     for (const width of [320, 390, 1280]) {
       await transition.setViewportSize({ width, height: 844 });
@@ -154,7 +154,7 @@ async function main() {
     await page.getByLabel('인증번호 6자리').waitFor();
     await page.getByLabel('인증번호 6자리').fill(codes.get('01098001003'));
     await page.getByRole('button', { name: '내 티켓 열기' }).click();
-    await page.getByRole('heading', { name: '내 티켓' }).waitFor();
+    await page.getByRole('heading', { name: '모바일 티켓' }).waitFor();
     const shown = await page.locator('h2').first().innerText();
     await page.screenshot({ path: path.join(out, `${before ? 'before' : 'after'}-390.png`), fullPage: true,
       mask: [page.getByRole('img', { name: /QR/ })] });

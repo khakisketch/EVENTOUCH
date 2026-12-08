@@ -33,7 +33,7 @@ async function main() {
           await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
         }
         assert.equal(await page.locator('[aria-label*="입장 및 퇴장용 QR"]').count(), 0);
-        for (const label of ['모바일 티켓', '공지사항', '내 신청 정보']) await page.getByRole('button', { name: new RegExp(`^${label}`) }).first().waitFor();
+        for (const label of ['모바일 티켓', '공지사항']) await page.getByRole('button', { name: new RegExp(`^${label}`) }).first().waitFor();
         const ticketBox = await page.getByRole('button', { name: /^모바일 티켓/ }).boundingBox();
         assert.ok(ticketBox && ticketBox.y >= 0 && ticketBox.y + ticketBox.height <= 568 && ticketBox.height >= 44);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);

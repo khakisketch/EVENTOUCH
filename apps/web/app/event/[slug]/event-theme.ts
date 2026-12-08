@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { DEFAULT_HOME_STYLE, normalizeHomeStyle, type HomeStyle } from "../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../lib/home-surface";
 import { asRecord, text } from "../../../lib/json-guards";
+import { signupAvailability, type SignupAvailability } from "./signup-availability";
 
 // The look an agency published for an event (ground color, banner fill or
 // picture). The phone screens that follow registration (the application sheet,
@@ -51,14 +52,28 @@ export function readAttendeeTheme(slug: string, workspace: unknown): AttendeeThe
 /** Server-side load for pages whose own data does not carry the look. A failed
  *  read falls back to the default look; the page never fails because of it. */
 export async function loadAttendeeTheme(slug: string): Promise<AttendeeTheme> {
+  return (await loadAttendeeEntry(slug)).theme;
+}
+
+/** One public read for the pages that wear the look and also need to know whether
+ *  applying is possible (the ticket screen without a ticket). `signup` is null when
+ *  the read failed: the screen then keeps its apply link instead of guessing. */
+export async function loadAttendeeEntry(slug: string): Promise<{ theme: AttendeeTheme; signup: SignupAvailability | null }> {
   try {
     const base = process.env.EVENTOUCH_API_URL ?? "http://127.0.0.1:8776";
     const response = await fetch(`${base}/api/public/events/${encodeURIComponent(slug)}`, { cache: "no-store" });
-    if (!response.ok) return DEFAULT_ATTENDEE_THEME;
+    if (!response.ok) return { theme: DEFAULT_ATTENDEE_THEME, signup: null };
     const data = record(await response.json());
-    return readAttendeeTheme(slug, data.workspace);
+    const workspace = record(data.workspace);
+    const stage = text(record(data.event).stage);
+    return {
+      theme: readAttendeeTheme(slug, data.workspace),
+      signup: stage
+        ? signupAvailability({ stage, registrationOpen: workspace.registrationOpen === true, full: workspace.full === true, approvalRequired: workspace.approvalRequired === true })
+        : null,
+    };
   } catch {
-    return DEFAULT_ATTENDEE_THEME;
+    return { theme: DEFAULT_ATTENDEE_THEME, signup: null };
   }
 }
 

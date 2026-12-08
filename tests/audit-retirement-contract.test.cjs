@@ -101,7 +101,7 @@ test('web-audit-keeps-the-attendee-home-geometry-outcomes', () => {
   const source = read('scripts/web-audit.cjs');
   for (const marker of [
     'attendeeHomeNavigation', 'clipped or overlaps',
-    'full-width ticket, two-column tiles and a last tile that fills the odd row', 'separate, visible regions', "keyboard.press('Enter')",
+    'full-width ticket and two same-width tiles in one row', 'separate, visible regions', "keyboard.press('Enter')",
     'browser back did not restore', 'missing browser navigation state',
     'ticket must be visible initially and entries must not overflow horizontally',
     'the ticket entry must be reachable in the first viewport',
@@ -111,8 +111,8 @@ test('web-audit-keeps-the-attendee-home-geometry-outcomes', () => {
   assert.match(source, /boxes\.some\(\(box\) => box\.width < 44 \|\| box\.height < 44\)/);
   const names = source.match(/const names = \[([\s\S]*?)\];/)?.[1];
   assert.ok(names, 'the audit lists the participant destinations');
-  // 2026-12-01: the home has the ticket card and three tiles; the games, vote and booth stamp are rows of the 참여하기 hub, which the audit opens and checks.
-  for (const label of ['모바일 티켓', '공지사항', '참여하기', '내 신청 정보']) {
+  // 2026-12-01: the home has the ticket card and two tiles (the application details are folded inside the ticket, Y7); the games, vote and booth stamp are rows of the 참여하기 hub, which the audit opens and checks.
+  for (const label of ['모바일 티켓', '공지사항', '참여하기']) {
     assert.ok(names.includes(label), `the audit reaches ${label}`);
   }
   assert.match(

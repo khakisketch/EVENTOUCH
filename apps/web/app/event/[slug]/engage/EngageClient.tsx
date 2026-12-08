@@ -257,7 +257,8 @@ export default function EngageClient({ slug }: { slug: string }) {
   const [postBodies, setPostBodies] = useState<Record<string, string>>({});
   const [captions, setCaptions] = useState<Record<string, string>>({});
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const [photoSelected, setPhotoSelected] = useState<Record<string, boolean>>({});
+  // The chosen file name per photo program ("" = none yet): it drives the picker line, the submit button and the leave-guard.
+  const [photoSelected, setPhotoSelected] = useState<Record<string, string>>({});
   const [editDirty, setEditDirty] = useState<Record<string, boolean>>({});
   const { receipts, storageAvailable: receiptStorageAvailable, rememberReceipt, forgetReceipt } = useGuestReceipts(slug);
   const [receiptMessage, setReceiptMessage] = useState<string | null>(null);
@@ -282,16 +283,15 @@ export default function EngageClient({ slug }: { slug: string }) {
     setFromPlay(params.get("from") === "play");
   }, [slug]);
 
+  // Whether the picked program is among the published ones right now. It is read again with every refresh: a program
+  // that is unpublished while the screen is open is said so (below) instead of the page silently showing the whole list,
+  // and the pick is kept, so the program returns by itself if it is published again.
+  const selectedFound = state.kind === "ready" && state.modules.some((module) => module.id === requestedProgram);
   useEffect(() => {
-    if (!requestedProgram || state.kind !== "ready") return;
-    if (!state.modules.some((module) => module.id === requestedProgram)) {
-      setNotice("선택한 프로그램은 현재 표시할 수 없습니다. 이용 가능한 프로그램을 확인하세요.");
-      return;
-    }
-    const target = document.getElementById(`engage-${requestedProgram}`);
-    if (target instanceof HTMLElement) target.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: "start" });
-  }, [requestedProgram, state.kind]);
+    if (!requestedProgram || !selectedFound) return;
+    // The picked program is the whole screen: focus its visible title in the header, where the page already is.
+    document.getElementById("engage-screen-title")?.focus({ preventScroll: true });
+  }, [requestedProgram, selectedFound]);
 
   const setQuestionEditDirty = useCallback((id: string, dirty: boolean) => {
     setEditDirty((current) => {
@@ -405,7 +405,7 @@ export default function EngageClient({ slug }: { slug: string }) {
     }
     if (pending.command === "photo.submit" && photo) {
       setCaptions((current) => current[photo.moduleKey]?.trim() === photo.caption ? { ...current, [photo.moduleKey]: "" } : current);
-      setPhotoSelected((current) => ({ ...current, [photo.moduleKey]: false }));
+      setPhotoSelected((current) => ({ ...current, [photo.moduleKey]: "" }));
       const input = document.getElementById(`photo-file-${photo.moduleKey}`);
       if (input instanceof HTMLInputElement) input.value = "";
     }
@@ -1141,6 +1141,22 @@ export default function EngageClient({ slug }: { slug: string }) {
     </AttendeeSurface>
   );
 
+  // A screen reached from the 참여하기 hub goes back to it (W75); a direct address goes back to the home. Every state of
+  // this page (list, picked program, no ticket, failed) uses the same way back.
+  const hubHref = `/event/${encodeURIComponent(slug)}/home?view=play`;
+  const backHref = fromPlay ? hubHref : `/event/${encodeURIComponent(slug)}/home`;
+  const backLabel = fromPlay ? "참여하기로 돌아가기" : "참가자 홈으로 돌아가기";
+  // The quiet header every attendee detail screen shares: back arrow, the screen's one h1, the event name.
+  const detailHeader = (title: string, eventName: string, backHref: string, backLabel: string) => (
+    <header className={styles.detailHeader}>
+      <ProductLink variant="ghost" className={styles.backArrow} href={backHref} aria-label={backLabel}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </ProductLink>
+      <h1 id="engage-screen-title" tabIndex={-1} className={styles.detailTitle}>{title}</h1>
+      {eventName ? <span className={styles.detailEventName}>{eventName}</span> : null}
+    </header>
+  );
+
   if (state.kind === "loading") {
     return surface(<>{receiptRecovery}{pendingRecovery}<AttendeeStateMessage kind="info" icon="clock" title="참여 콘텐츠를 불러오고 있습니다." className={styles.state} /></>);
   }
@@ -1151,16 +1167,12 @@ export default function EngageClient({ slug }: { slug: string }) {
     const mayHold = state.signup ? mayHaveTicket(state.signup.kind) : true;
     const contact = state.contact || organizerContact;
     const registerHref = `/event/${encodeURIComponent(slug)}/register`;
-    const homeHref = `/event/${encodeURIComponent(slug)}/home`;
+    const guideHref = `/event/${encodeURIComponent(slug)}`;
     const recoverHref = `/event/${encodeURIComponent(slug)}/ticket/recover`;
     return surface(
       <>
         {receiptRecovery}{pendingRecovery}
-        <header className={styles.pageHeader}>
-          <span className={styles.wordmark}>EVENTOUCH</span>
-          <span className="eyebrow">참여하기</span>
-          {state.eventName ? <h1>{state.eventName}</h1> : null}
-        </header>
+        {detailHeader("참여하기", state.eventName, backHref, backLabel)}
         <section className={styles.noticeCard}>
           <h2>티켓이 확인되지 않습니다</h2>
           <AttendeeStateMessage kind="info" icon="ticket" title="참여 콘텐츠에는 본인 티켓이 필요합니다.">
@@ -1175,14 +1187,14 @@ export default function EngageClient({ slug }: { slug: string }) {
           ) : null}
           <p className={styles.actions}>
             {signupOpen && !recoveryBlocked ? <ProductLink variant="ghost" href={recoverHref}>이미 신청했다면 내 티켓 다시 찾기</ProductLink> : null}
-            <ProductLink variant="ghost" href={`/event/${encodeURIComponent(slug)}`}>행사 안내로</ProductLink>
+            {recoveryBlocked || !mayHold ? null : <ProductLink variant="ghost" href={guideHref}>행사 안내로</ProductLink>}
           </p>
         </section>
         {signupOpen
-          ? <BottomAction label="다음 행동" primary={{ label: "참가 신청하기", href: registerHref }} secondary={{ label: "참가자 홈으로", href: homeHref }} />
+          ? <BottomAction label="다음 행동" primary={{ label: "참가 신청하기", href: registerHref }} />
           : recoveryBlocked || !mayHold
-            ? <BottomAction label="다음 행동" primary={{ label: "참가자 홈으로", href: homeHref }} />
-            : <BottomAction label="다음 행동" primary={{ label: "내 티켓 찾기", href: recoverHref }} secondary={{ label: "참가자 홈으로", href: homeHref }} />}
+            ? <BottomAction label="다음 행동" primary={{ label: "행사 안내로", href: guideHref }} />
+            : <BottomAction label="다음 행동" primary={{ label: "내 티켓 찾기", href: recoverHref }} />}
       </>,
     );
   }
@@ -1191,16 +1203,11 @@ export default function EngageClient({ slug }: { slug: string }) {
     return surface(
       <>
         {receiptRecovery}{pendingRecovery}
-        <header className={styles.pageHeader}>
-          <span className={styles.wordmark}>EVENTOUCH</span>
-          <span className="eyebrow">참여하기</span>
-          {state.eventName ? <h1>{state.eventName}</h1> : null}
-        </header>
+        {detailHeader("참여하기", state.eventName, backHref, backLabel)}
         <section className={styles.noticeCard}>
           <h2>참여 콘텐츠를 열 수 없습니다</h2>
           <AttendeeStateMessage kind="error" title={state.message} />
           <p className={styles.actions}>
-            <ProductLink variant="ghost" href={`/event/${encodeURIComponent(slug)}/home`}>참가자 홈으로</ProductLink>
             {state.hasTicket ? null : recoveryBlocked ? null : (
               <ProductLink variant="ghost" href={`/event/${encodeURIComponent(slug)}/ticket/recover`}>내 티켓 찾기</ProductLink>
             )}
@@ -1215,6 +1222,9 @@ export default function EngageClient({ slug }: { slug: string }) {
   // Programs are grouped by kind; the tabs show only the kinds this event has.
   const typeOrder = [...new Set(state.modules.map((module) => module.type))];
   const requestedType = state.modules.find((module) => module.id === requestedProgram)?.type;
+  // A program picked in the catalog (?program=) opens as its own work screen: its title is the screen title and
+  // nothing else of the list is rendered or commandable. The plain /engage address keeps the whole list.
+  const focused = requestedProgram ? state.modules.find((module) => module.id === requestedProgram) ?? null : null;
   const currentType = typeOrder.includes(activeType) ? activeType : requestedType ?? typeOrder[0] ?? "";
   const visibleModules = state.modules.filter((module) => module.type === currentType);
   // Poll, quiz and survey are the programs an attendee answers once; the
@@ -1234,12 +1244,11 @@ export default function EngageClient({ slug }: { slug: string }) {
   const foldedAtOpen = foldedAtOpenRef.current;
   const activeModules = visibleModules.filter((module) => !foldedAtOpen.has(module.id));
   const doneModules = visibleModules.filter((module) => foldedAtOpen.has(module.id));
-  const renderModule = (module: PublicModule, index: number, folded: boolean) => (
-      <li key={module.id} className={styles.moduleCard}>
-        <section aria-labelledby={`engage-${module.id}`}>
-        <details className={styles.programDisclosure} open={requestedProgram ? module.id === requestedProgram : !folded && index === 0}>
-          <summary data-disclosure-indicator=""><span className={styles.kindIcon} aria-hidden="true"><AttendeeIcon name={typeIcon(module.type)} size={22} /></span><h2 id={`engage-${module.id}`} tabIndex={-1}>{module.title}</h2><span data-state={hasPending(`${state.eventId}:${module.id}`) ? "check" : state.submittedModuleIds.includes(module.id) ? "done" : module.status === "CLOSED" ? "end" : "todo"}>{typeLabel(module.type)} · {hasPending(`${state.eventId}:${module.id}`) ? "제출 확인 필요" : state.submittedModuleIds.includes(module.id) ? "제출 완료" : module.status === "CLOSED" ? "종료" : "참여하기"}</span></summary>
-        {(() => {
+  const renderModule = (module: PublicModule, index: number, folded: boolean) => {
+    // Published but not open yet (neither OPEN nor ended): say so instead of inviting to take part.
+    const waiting = module.status !== "OPEN" && module.status !== "CLOSED";
+    const stateChip = <span data-state={hasPending(`${state.eventId}:${module.id}`) ? "check" : state.submittedModuleIds.includes(module.id) ? "done" : module.status === "CLOSED" || waiting ? "end" : "todo"}>{typeLabel(module.type)} · {hasPending(`${state.eventId}:${module.id}`) ? "제출 확인 필요" : state.submittedModuleIds.includes(module.id) ? "제출 완료" : module.status === "CLOSED" ? "종료" : waiting ? "준비 중" : "참여하기"}</span>;
+    const content = (() => {
           const formKey = `${state.eventId}:${module.id}`;
           const responseType = ["poll", "quiz", "survey"].includes(module.type);
           const requiresContentVersion = responseType || module.type === "qa";
@@ -1316,7 +1325,8 @@ export default function EngageClient({ slug }: { slug: string }) {
             setPostBody={(value) => setPostBodies((current) => ({ ...current, [module.id]: value }))}
             caption={captions[module.id] ?? ""}
             setCaption={(value) => setCaptions((current) => ({ ...current, [module.id]: value }))}
-            setPhotoSelected={(value) => setPhotoSelected((current) => ({ ...current, [module.id]: value }))}
+            photoName={photoSelected[module.id] ?? ""}
+            setPhotoName={(value) => setPhotoSelected((current) => ({ ...current, [module.id]: value }))}
             setQuestionEditDirty={setQuestionEditDirty}
             formMessage={(field) => formMessage(formKey, field)}
             generalMessage={generalMessage(formKey)}
@@ -1352,27 +1362,39 @@ export default function EngageClient({ slug }: { slug: string }) {
             }}
             onPhoto={(file) => void submitPhoto(state.eventId, module.id, formKey, file)}
           /></>;
-        })()}
-        </details>
+        })();
+    return (
+      <li key={module.id} className={styles.moduleCard}>
+        <section aria-labelledby={focused ? "engage-screen-title" : `engage-${module.id}`}>
+          {focused ? (
+            <>
+              {/* The header already names this program: its card carries only the state line, nothing folds. */}
+              <p className={styles.focusedState}>{stateChip}</p>
+              {waiting ? <p className={styles.help}>아직 시작 전입니다. 운영자가 열면 이 화면에서 참여할 수 있어요.</p> : null}
+              {content}
+            </>
+          ) : (
+            <details className={styles.programDisclosure} open={!folded && index === 0}>
+              <summary data-disclosure-indicator=""><span className={styles.kindIcon} aria-hidden="true"><AttendeeIcon name={typeIcon(module.type)} size={22} /></span><h2 id={`engage-${module.id}`} tabIndex={-1}>{module.title}</h2>{stateChip}</summary>
+              {content}
+            </details>
+          )}
         </section>
       </li>
-  );
+    );
+  };
   return surface(
     <>
-      <header className={styles.pageHeader}>
-        <span className={styles.wordmark}>EVENTOUCH</span>
-        <span className="eyebrow">참여하기</span>
-        <ProductLink variant="ghost" className={styles.returnLink} href={`/event/${encodeURIComponent(slug)}/home${fromPlay ? "?view=play" : ""}`}>{fromPlay ? "← 참여하기로 돌아가기" : "← 참가자 홈으로"}</ProductLink>
-        <div className={styles.compactHeading}><p>{state.eventName}</p><h1>참여하기</h1></div>
-      </header>
+      {detailHeader(focused ? focused.title : "참여하기", state.eventName, backHref, backLabel)}
       {receiptRecovery}{pendingRecovery}
 
       {notice ? <AttendeeStateMessage kind="info" icon="check" title={notice} /> : null}
+      {requestedProgram && !focused ? <AttendeeStateMessage kind="info" icon="check" title="선택한 프로그램은 현재 표시할 수 없습니다. 이용 가능한 프로그램을 확인하세요." /> : null}
       {!state.approved ? (
-        <AttendeeStateMessage kind="info" title="참가 확정 후 참여할 수 있습니다.">프로그램 목록은 미리 확인할 수 있습니다.</AttendeeStateMessage>
+        <AttendeeStateMessage kind="info" title="참가 확정 후 참여할 수 있습니다.">{focused ? "이 프로그램의 내용은 미리 확인할 수 있습니다." : "프로그램 목록은 미리 확인할 수 있습니다."}</AttendeeStateMessage>
       ) : null}
 
-      {progressTotal > 0 ? (
+      {!focused && progressTotal > 0 ? (
         <section className={styles.progress} aria-label="내 참여 현황">
           <span className={styles.progressIcon} data-done={progressDone === progressTotal || undefined}><AttendeeIcon name={progressDone === progressTotal ? "check" : "user"} size={22} /></span>
           <div className={styles.progressText}>
@@ -1383,7 +1405,7 @@ export default function EngageClient({ slug }: { slug: string }) {
         </section>
       ) : null}
 
-      {typeOrder.length > 1 ? (
+      {!focused && typeOrder.length > 1 ? (
         <TypeTabs>
           {typeOrder.map((type) => {
             const todo = state.approved && state.modules.some((module) => module.type === type && ["poll", "quiz", "survey"].includes(module.type) && module.status !== "CLOSED" && !state.submittedModuleIds.includes(module.id));
@@ -1399,7 +1421,12 @@ export default function EngageClient({ slug }: { slug: string }) {
         </TypeTabs>
       ) : null}
 
-      {state.modules.length ? (
+      {focused ? (
+        <>
+          <ul className={`${styles.moduleList} ${styles.focusedList}`}>{renderModule(focused, 0, false)}</ul>
+          <p className={styles.otherPrograms}><ProductLink variant="ghost" href={hubHref}>다른 참여 보기 <span aria-hidden="true">→</span></ProductLink></p>
+        </>
+      ) : state.modules.length ? (
         <ul className={styles.moduleList}>
           {activeModules.map((module, index) => renderModule(module, index, false))}
           {doneModules.length ? (
@@ -1420,14 +1447,38 @@ export default function EngageClient({ slug }: { slug: string }) {
       )}
 
       {/* The way out: one quiet list of rows. */}
-      <footer className={styles.pageFooter}>
-        <AttendeeList label="다른 화면">
-          {state.modules.length || pendingKeys.length || savedReceipts.length ? <AttendeeListRow icon="user" title="참가자 홈으로" href={`/event/${encodeURIComponent(slug)}/home`} /> : null}
-          <AttendeeListRow icon="ticket" title="내 티켓으로 이동" href={`/event/${encodeURIComponent(slug)}/ticket`} />
-          <AttendeeListRow icon="info" title="행사 안내로" href={`/event/${encodeURIComponent(slug)}`} />
-        </AttendeeList>
-      </footer>
+      {focused ? null : (
+        <footer className={styles.pageFooter}>
+          <AttendeeList label="다른 화면">
+            <AttendeeListRow icon="gift" title="게임·경품 포함 전체 참여 보기" href={hubHref} />
+            <AttendeeListRow icon="ticket" title="모바일 티켓" href={`/event/${encodeURIComponent(slug)}/home?view=qr`} />
+            <AttendeeListRow icon="info" title="행사 안내로" href={`/event/${encodeURIComponent(slug)}`} />
+          </AttendeeList>
+        </footer>
+      )}
     </>,
+  );
+}
+
+// The browser's own file control (English "Choose File / No file chosen" on many phones) is replaced by one
+// Korean button and a file-name line; the real input stays in the form for the picker, the keyboard and the screen reader.
+function PhotoPicker({ id, labelId, disabled, fileName, onChange }: { id: string; labelId: string; disabled: boolean; fileName: string; onChange: (fileName: string) => void }) {
+  // The chosen file lives in the input itself, which is gone when the kind tab changes or the card remounts. The parent's
+  // file-name copy follows it: it starts empty with every new input and is cleared when the input goes, so a name (and an
+  // enabled submit) never outlive the file they stood for.
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  useEffect(() => {
+    onChangeRef.current("");
+    return () => onChangeRef.current("");
+  }, []);
+  return (
+    <div className={styles.photoPicker}>
+      <input id={id} name={id} type="file" accept="image/png,image/jpeg,image/webp" className={styles.photoInput} aria-labelledby={labelId} disabled={disabled}
+        onChange={(event) => onChange(event.currentTarget.files?.[0]?.name ?? "")} />
+      <label htmlFor={id} className={styles.photoButton} aria-disabled={disabled || undefined}>{fileName ? "다른 사진 고르기" : "사진 고르기"}</label>
+      <span className={styles.photoName}>{fileName || "선택한 사진이 없습니다"}</span>
+    </div>
   );
 }
 
@@ -1607,7 +1658,8 @@ function ModuleSection(props: {
   setPostBody: (value: string) => void;
   caption: string;
   setCaption: (value: string) => void;
-  setPhotoSelected: (value: boolean) => void;
+  photoName: string;
+  setPhotoName: (value: string) => void;
   setQuestionEditDirty: (id: string, dirty: boolean) => void;
   formMessage: (field: string | null) => string | null;
   generalMessage: string | null;
@@ -1891,10 +1943,9 @@ function ModuleSection(props: {
             }}
           >
             <div>
-              <label htmlFor={`photo-file-${module.id}`}>사진 선택</label>
+              <span id={`photo-file-label-${module.id}`} className={styles.fieldLabel}>사진 선택</span>
               <p className={styles.help}>큰 사진은 자동으로 줄여서 올립니다.</p>
-              <input id={`photo-file-${module.id}`} name={`photo-file-${module.id}`} type="file" accept="image/png,image/jpeg,image/webp" disabled={!props.canSubmit || busy || props.hasPending}
-                onChange={(event) => props.setPhotoSelected(Boolean(event.currentTarget.files?.length))} />
+              <PhotoPicker id={`photo-file-${module.id}`} labelId={`photo-file-label-${module.id}`} disabled={!props.canSubmit || busy || props.hasPending} fileName={props.photoName} onChange={props.setPhotoName} />
               {props.formMessage("image") ? <AttendeeFieldError>{props.formMessage("image")}</AttendeeFieldError> : null}
             </div>
             <div>
@@ -1911,7 +1962,7 @@ function ModuleSection(props: {
               {props.formMessage("caption") ? <AttendeeFieldError id={`photo-caption-${module.id}-error`}>{props.formMessage("caption")}</AttendeeFieldError> : null}
             </div>
             {props.generalMessage ? <AttendeeFieldError>{props.generalMessage}</AttendeeFieldError> : null}
-            <ProductButton type="submit" className="button button-primary" disabled={!props.canSubmit || busy || props.hasPending}>
+            <ProductButton type="submit" className="button button-primary" disabled={!props.canSubmit || busy || props.hasPending || !props.photoName}>
               {props.submitting === props.formKey ? "제출 중…" : "사진 공유"}
             </ProductButton>
           </ValidatedForm>

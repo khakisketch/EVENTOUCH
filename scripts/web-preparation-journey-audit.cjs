@@ -152,16 +152,15 @@ async function main() {
         const menu = publicPage.getByRole('navigation', { name: '참가 메뉴' });
         // The ticket card floats above the menu grid, outside the menu nav.
         check(`${width} anonymous default home shows ticket and notice`,
-          await menu.getByRole('button').count() === 2
+          await menu.getByRole('button').count() === 1
           && await publicPage.getByRole('button', { name: '모바일 티켓' }).isVisible()
-          && await menu.getByRole('button', { name: '공지사항', exact: true }).isVisible()
-          && await menu.getByRole('button', { name: '내 신청 정보', exact: true }).isVisible());
+          && await menu.getByRole('button', { name: '공지사항', exact: true }).isVisible());
         for (const label of ['럭키드로우 번호', '룰렛 이벤트', '순위 투표', '부스 인증']) {
           check(`${width} anonymous default home hides disabled ${label}`,
             await menu.getByRole('button', { name: label, exact: true }).count() === 0);
         }
-        check(`${width} anonymous default home offers application and event guide`,
-          await publicPage.getByRole('button', { name: '내 신청 정보', exact: true }).isVisible()
+        check(`${width} anonymous default home offers the ticket entry and the event guide`,
+          await publicPage.getByRole('button', { name: /모바일 티켓/ }).isVisible()
           && await publicPage.getByRole('link', { name: '행사 안내 보기', exact: true }).isVisible());
         check(`${width} anonymous default home does not expose a ticket QR`,
           await publicPage.locator('[aria-label*="입장 및 퇴장용 QR"]').count() === 0);

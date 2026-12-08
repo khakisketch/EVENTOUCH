@@ -200,7 +200,7 @@ async function main() {
     assert.equal(await section.getByLabel('이전에 작성한 답변').inputValue(), '선택: 예');
     await page.screenshot({ path: path.join(out, 'type-change-preserved-390.png'), fullPage: true });
     const beforeNavigation = page.url();
-    await page.getByRole('link', { name: '참가자 홈으로', exact: true }).click();
+    await page.getByRole('link', { name: '참가자 홈으로 돌아가기', exact: true }).click();
     assert.equal(page.url(), beforeNavigation, 'cancelling navigation keeps the current page');
     assert.equal(await section.getByLabel('이전에 작성한 답변').inputValue(), '선택: 예', 'the preserved answer survives cancelling navigation');
     await section.getByRole('button', { name: '이전 답변 지우기' }).click();

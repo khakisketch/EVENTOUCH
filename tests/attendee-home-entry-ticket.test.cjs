@@ -37,7 +37,9 @@ test("the ticket stays one tap away in the first entry", () => {
   assert.match(landing, /onOpen=\{onOpen \? \(\) => onOpen\(menu\.key\)/u);
   assert.match(landing, /onClick=\{\(\) => onOpen\?\.\("qr"\)\}/u, "the ticket card opens the ticket");
   assert.match(shell, /onOpen=\{openTab\}/u);
-  assert.match(shell, /activeTab === "qr" && <TicketView slug=\{slug\} initialTicket=\{state\.ticketToken\} \/>/u);
+  // Reopened 2026-12-08 (Y7): "qr" and the compatibility "application" are the same ticket; the latter opens the folded application details.
+  assert.match(shell, /\(activeTab === "qr" \|\| activeTab === "application"\) && \(\s*<TicketView[\s\S]*?initialTicket=\{state\.ticketToken\}[\s\S]*?embedded[\s\S]*?signup=\{state\.signup\}[\s\S]*?openApplication=\{activeTab === "application"\}[\s\S]*?theme=\{\{ homeStyle: state\.homeStyle, keyvisual: state\.keyvisual, defaultHomeBanner: state\.defaultHomeBanner, accent: state\.accent \}\}/u,
+    "the home's ticket wears the published theme, like the standalone /ticket");
   // The ticket itself is unchanged: the desk scans the QR on that screen.
   assert.match(ticketView, /<QRCode value=\{state\.ticket\} size=\{220\} \/>/u);
 });
@@ -63,8 +65,10 @@ test("an attendee without a ticket is told how to get one", () => {
   assert.match(shell, /이 브라우저에서 티켓을 찾지 못했습니다\./u);
   assert.match(shell, /noTicketHereNote\(organizerContact\)/u);
   assert.doesNotMatch(shell, /브라우저 탭/u);
-  assert.match(shell, /행사 안내 확인/u);
+  assert.match(shell, /행사 안내 보기/u);
+  assert.doesNotMatch(shell, /행사 안내 확인/u);
   assert.match(shell, /처음 신청하기/u);
+  assert.match(shell, /\{canApply \? \(\s*<ProductLink className="button button-secondary" href=\{`\/event\/\$\{encodeURIComponent\(slug\)\}\/register`\}>/u, 'closed intake offers no apply link');
   assert.match(shell, /\/register/u);
 });
 

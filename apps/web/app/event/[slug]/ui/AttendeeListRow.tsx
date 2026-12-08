@@ -6,7 +6,7 @@ import styles from "./AttendeeListRow.module.css";
 // A row of a menu or list: an icon tile in the event's soft color (a solid
 // accent disc on an a2 ground), the title with its meta line and a chevron.
 // The whole row is one target of at least 56px: a link with href, a button with
-// onClick, or a static row without either. Rows belong in an AttendeeList
+// onClick, or a static row without either. A disabled row is never a link. Rows belong in an AttendeeList
 // inside a card.
 export function AttendeeList({ children, label, className }: { children: ReactNode; label?: string; className?: string }) {
   // role="list" keeps the list semantics when list-style is removed.
@@ -41,7 +41,8 @@ const AttendeeListRow = forwardRef<HTMLButtonElement, RowProps>(function Attende
   if (href && !disabled) {
     return <li className={styles.item}><Link className={classes} href={href}>{body}</Link></li>;
   }
-  if (onClick) {
+  // A disabled row with an address is a disabled button: it keeps the row's look and carries no link to follow.
+  if (onClick || (href && disabled)) {
     return <li className={styles.item}><button ref={ref} type="button" className={classes} onClick={onClick} disabled={disabled}>{body}</button></li>;
   }
   return <li className={styles.item}><div className={classes}>{body}</div></li>;

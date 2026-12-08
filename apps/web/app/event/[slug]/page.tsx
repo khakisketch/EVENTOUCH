@@ -283,9 +283,11 @@ export default async function EventPage({
       <GuideAutoRefresh slug={slug} renderedAt={Date.now()} />
       <div className={styles.guideBody}>
         <header className={styles.guideHeader}>
-          <ProductLink variant="ghost" href={`${guideHref}/home`}>← 홈</ProductLink>
-          <div><p className={styles.eventName}>{event.name}</p><h1>행사 안내</h1></div>
-          <TabTicketChoice slug={slug} whenPresent={<ProductLink variant="ghost" className={styles.guideEntry} href={`${guideHref}/ticket`} prefetch={false}>내 티켓</ProductLink>} />
+          {/* The same quiet back arrow as every attendee detail screen; the ticket entry lives in the summary card only. */}
+          <ProductLink variant="ghost" className={styles.guideBack} href={`${guideHref}/home`} aria-label="참가자 홈으로 돌아가기">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </ProductLink>
+          <div><p className={styles.eventName}>행사 안내</p><h1>{event.name}</h1></div>
         </header>
         {/* The date, place and the one way in (apply / open my ticket / why it is closed) come first, so the
             primary entry is inside the first phone screen instead of below the whole schedule. */}
@@ -355,8 +357,8 @@ export default async function EventPage({
         </div>
 
         <TabTicketChoice slug={slug} whenPresent={
-          <nav className={styles.guideLinks} aria-label="행사 안내와 참여">
-            <ProductLink className="button button-secondary" href={`${guideHref}/home`}>참가자 홈 <span aria-hidden="true">→</span></ProductLink>
+          // No empty landmark: with intake closed and recovery withheld there is nothing to link here.
+          acceptingSignup || !recoveryBlocked ? <nav className={styles.guideLinks} aria-label="행사 안내와 참여">
             {acceptingSignup ? (
               <a className="button button-secondary" href={`${guideHref}/register`} target="_blank" rel="noopener noreferrer">
                 다른 참가자 신청 (새 탭) <span aria-hidden="true">→</span>
@@ -366,14 +368,13 @@ export default async function EventPage({
             {!recoveryBlocked ? (
               <ProductLink className="button button-secondary" href={`${guideHref}/ticket/recover`}>이미 신청했다면 내 티켓 찾기 <span aria-hidden="true">→</span></ProductLink>
             ) : null}
-          </nav>
+          </nav> : null
         }>
-          <nav className={styles.guideLinks} aria-label="행사 안내와 참여">
-            {acceptingSignup && !recoveryBlocked ? (
+          {acceptingSignup && !recoveryBlocked ? (
+            <nav className={styles.guideLinks} aria-label="행사 안내와 참여">
               <ProductLink className="button button-secondary" href={`${guideHref}/ticket/recover`}>이미 신청했다면 내 티켓 찾기 <span aria-hidden="true">→</span></ProductLink>
-            ) : null}
-            <ProductLink className="button button-secondary" href={`${guideHref}/home`}>참가자 홈 <span aria-hidden="true">→</span></ProductLink>
-          </nav>
+            </nav>
+          ) : null}
           {recoveryBlocked ? (
             <details className={styles.recoveryDetails}>
               <summary data-disclosure-indicator>이미 신청하셨나요?</summary>

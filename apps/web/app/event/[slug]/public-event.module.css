@@ -311,7 +311,8 @@
   border-top: 0;
 }
 
-.noticeList h3 {
+.noticeList h3,
+.noticeList h2 {
   margin: 0 0 6px;
   font-size: var(--body);
   font-weight: 800;
@@ -557,4 +558,6 @@
 .guideLinks { display: grid; gap: var(--s2); }
 .guideBody .summaryIntro { margin-top: var(--s2); }
 
-.guideHeader .guideEntry { margin-left: auto; flex: none; white-space: nowrap; color: var(--ev-accent-ink, var(--brand-text)); }
+/* Quiet 44px back arrow, the same one the attendee home's detail screens use. */
+.guideBack { display: inline-grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0 !important; margin-left: calc(var(--s2) * -1); border-radius: 50%; color: var(--ink); }
+.guideHeader .guideBack { padding-inline: 0; }

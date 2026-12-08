@@ -17,7 +17,7 @@ test("engage without a ticket offers signup when intake is open and only the fac
   assert.match(engage, /\| \{ kind: "missing"; eventName: string; signup: SignupAvailability \| null; contact: string \}/u);
   assert.match(engage, /signupAvailability\(\{ stage, registrationOpen: publicWorkspace\.registrationOpen === true/u, "the same availability the event page uses");
   assert.match(engage, /const signupOpen = state\.signup\?\.kind === "open";/u);
-  assert.match(engage, /primary=\{\{ label: "참가 신청하기", href: registerHref \}\} secondary=\{\{ label: "참가자 홈으로", href: homeHref \}\}/u);
+  assert.match(engage, /primary=\{\{ label: "참가 신청하기", href: registerHref \}\} \/>/u);
   assert.match(engage, /\{signupOpen && !recoveryBlocked \? <ProductLink variant="ghost" href=\{recoverHref\}>이미 신청했다면 내 티켓 다시 찾기<\/ProductLink> : null\}/u);
   // Closed: the reason and the organizer's contact, no signup button.
   assert.match(engage, /state\.signup && !signupOpen \? \(\s*<AttendeeStateMessage kind="info" title=\{state\.signup\.title\}>/u);

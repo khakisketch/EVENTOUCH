@@ -160,7 +160,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
         ) : (
           <AttendeeSurface color={design.accent} className={styles.page}>
             <div className={publicStyles.guideBody}>
-              <header className={publicStyles.guideHeader}><div><p className={publicStyles.eventName}>{eventName}</p><h2>행사 안내</h2></div></header>
+              <header className={publicStyles.guideHeader}><div><p className={publicStyles.eventName}>행사 안내</p><h2>{eventName}</h2></div></header>
               <div className={publicStyles.sections}>
                 {screen === "notice" ? (
                   <GuideSection title="공지">

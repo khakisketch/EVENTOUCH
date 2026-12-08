@@ -160,9 +160,9 @@ async function main() {
     });
     await blocked.addCookies([{ name: attendeeCookieName('tab-identity-a'), value: aSession.token,
       url: gateway.baseUrl, httpOnly: true, sameSite: 'Lax' }]);
-    await restricted.getByRole('link', { name: '← 참가자 홈으로' }).click();
-    await restricted.getByRole('button', { name: '내 신청 정보' }).click();
-    await restricted.getByText(people[1].name, { exact: true }).waitFor();
+    await restricted.getByRole('link', { name: '참가자 홈으로 돌아가기' }).click();
+    await restricted.getByRole('button', { name: '모바일 티켓' }).click();
+    await restricted.getByText(people[1].name, { exact: true }).first().waitFor();
     await restricted.reload({ waitUntil: 'networkidle' });
     await restricted.getByRole('heading', { name: '티켓이 확인되지 않습니다', exact: true }).waitFor();
     for (const person of people.slice(0, 2)) assert.equal(await restricted.getByText(person.name, { exact: true }).count(), 0);
@@ -213,9 +213,9 @@ async function main() {
     const staleStored = await partial.newPage();
     await staleStored.goto(`${gateway.baseUrl}/event/tab-identity-a/ticket?session=1`);
     await staleStored.getByRole('heading', { name: people[1].name, exact: true }).waitFor();
-    await staleStored.getByRole('link', { name: '← 참가자 홈으로' }).click();
-    await staleStored.getByRole('button', { name: '내 신청 정보' }).click();
-    await staleStored.getByText(people[1].name, { exact: true }).waitFor();
+    await staleStored.getByRole('link', { name: '참가자 홈으로 돌아가기' }).click();
+    await staleStored.getByRole('button', { name: '모바일 티켓' }).click();
+    await staleStored.getByText(people[1].name, { exact: true }).first().waitFor();
     assert.equal(await staleStored.getByText(people[0].name, { exact: true }).count(), 0);
     await staleStored.reload({ waitUntil: 'networkidle' });
     await staleStored.getByRole('heading', { name: '티켓이 확인되지 않습니다', exact: true }).waitFor();

@@ -68,7 +68,7 @@ async function main() {
     const preview = editor.getByRole('region', { name: /홈 디자인 미리보기/ });
     assert.equal(await preview.getByRole('button', { name: '공지사항', exact: true }).count(), 0);
     assert.equal(await preview.getByRole('button', { name: /모바일 티켓/ }).count(), 1);
-    assert.equal(await preview.getByRole('button', { name: /내 신청 정보/ }).count(), 1);
+    assert.equal(await preview.getByRole('button', { name: /^내 신청 정보/ }).count(), 0, 'the application details live inside the mobile ticket (Y7)');
     // 2026-12-01: 게임·투표·부스 인증은 참여하기 허브 안으로 들어가 홈 타일마다 '티켓 필요' 표식을 달지 않는다. 티켓이 없는 상태는 티켓 카드가
     // 'QR로 바로 입장' 대신 '신청한 티켓 확인'으로 말하고, 허브 안 행의 '티켓이 있으면 열려요'는 실제 참가자 화면(web-console-audit 부스 감사)이 확인한다.
     assert.ok((await preview.getByText('신청한 티켓 확인').count()) > 0);
@@ -129,9 +129,9 @@ async function main() {
     const hubText = await attendee.getByRole('region', { name: '참여할 수 있는 것' }).locator('button, a').allTextContents();
     assert.ok(hubText.findIndex(item => item.includes('순위 투표')) >= 0 && hubText.findIndex(item => item.includes('순위 투표')) < hubText.findIndex(item => item.includes('룰렛 이벤트')));
     await attendee.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
-    await attendeeMenu.getByRole('button', { name: /내 신청 정보/ }).waitFor();
+    await attendeeMenu.getByRole('button', { name: /참여하기/ }).waitFor();
     const more = attendee.getByRole('navigation', { name: '행사 안내와 참여' });
-    assert.equal(await attendee.getByRole('button', { name: /내 신청 정보/ }).count(), 1);
+    assert.equal(await attendee.getByRole('button', { name: /^내 신청 정보/ }).count(), 0);
     const links = await more.locator('a').allTextContents();
     assert.ok(links.findIndex(item => item.includes('관객 질문')) < links.findIndex(item => item.includes('무대 질문')));
     assert.equal(await more.getByText('미게시 질문').count(), 0);
@@ -159,8 +159,9 @@ async function main() {
     await attendee.getByRole('link', { name: /관객 질문/ }).click();
     await attendee.getByRole('heading', { name: '관객 질문', exact: true }).waitFor();
     assert.equal(new URL(attendee.url()).searchParams.get('program'), 'public-audience');
-    assert.equal(await attendee.locator('#engage-public-audience').evaluate(el => el.closest('details').open), true);
-    assert.equal(await attendee.evaluate(() => document.activeElement.id), 'engage-public-audience');
+    // 2026-12-08 (Y7): a picked program is the whole screen (no foldout); focus is on the visible title.
+    await attendee.waitForFunction(() => document.activeElement?.id === 'engage-screen-title');
+    assert.equal(await attendee.locator('[class*="focusedList"] details').count(), 0);
     assert.deepEqual(errors, []);
     const published = await readWorkspace();
     assert.equal(published.pageExperience.published.homeStyle.heroTitle, '보존할 행사 디자인');

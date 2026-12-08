@@ -122,7 +122,7 @@ const snapshot = async (page, name) => {
       await dialog.dismiss();
       return message;
     });
-    await guest.getByRole('link', { name: '← 참가자 홈으로' }).click({ noWaitAfter: true });
+    await guest.getByRole('link', { name: '참가자 홈으로 돌아가기', exact: true }).click({ noWaitAfter: true });
     assert.match(await leaveWarning, /작성 중인 입력/);
     assert.equal(await approvedRow.getByLabel('수정할 질문').inputValue(), '공개 후 수정안');
     const guestAttempts = [];

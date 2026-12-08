@@ -156,7 +156,7 @@ export default function AttendeeHomeLanding({
     >
       <span className={L.ticketText}>
         <span className={L.ticketLabel}>{ticket.label}</span>
-        <span className={L.ticketMeta}>{hasTicket ? "QR로 바로 입장" : "신청한 티켓 확인"}</span>
+        <span className={L.ticketMeta}>{hasTicket ? "입장 QR · 내 신청 정보" : "신청한 티켓 확인"}</span>
       </span>
       <span className={L.ticketGo}>열기</span>
     </ProductButton>
@@ -209,30 +209,17 @@ export default function AttendeeHomeLanding({
       {hero}
       {ticketEntry ? <div className={L.ticketWrap}>{ticketEntry}</div> : null}
       {feed}
-      <nav className={L.menus} aria-label="참가 메뉴">
-        {groups.map((group, index) => (
+      {groups.length || lockedMenus.length ? <nav className={L.menus} aria-label="참가 메뉴">
+        {groups.map((group) => (
           <Fragment key={group.category}>
             {/* 안내/참여 구역 제목은 눈에는 보이지 않고 화면 읽기 프로그램에만 남는다(2026-12-01):
                 메뉴 이름과 아이콘만으로 충분해서 제목이 세로 공간만 차지했다. */}
             <AttendeeSectionHeader className={`${L.sectionHead} ${L.quietHead}`} size="sm" title={group.category === "info" ? "행사 안내" : "행사 참여"} />
             <div className={`${L.group} ${L[`group_${shape}`]}`}>
               {group.items.map((menu) => renderEntry(menu))}
-              {shape === "tile" && showLinks && index === groups.length - 1 ? (
-                <ApplicationEntry shape="tile" menuButtonRef={menuButtonRef} onOpen={onOpen} preview={preview} />
-              ) : null}
             </div>
           </Fragment>
         ))}
-        {/* 타일 구성에서 "내 신청 정보"는 마지막 열린 그룹에 붙는다. 열린 메뉴가 하나도
-            없으면(공지 숨김 + 티켓 없음) 그 타일이 통째로 사라지므로 제 구역을 준다. */}
-        {shape === "tile" && showLinks && !groups.length ? (
-          <>
-            <AttendeeSectionHeader className={`${L.sectionHead} ${L.quietHead}`} size="sm" title="행사 참여" />
-            <div className={`${L.group} ${L.group_tile}`}>
-              <ApplicationEntry shape="tile" menuButtonRef={menuButtonRef} onOpen={onOpen} preview={preview} />
-            </div>
-          </>
-        ) : null}
         {lockedMenus.length ? (
           <>
             <AttendeeSectionHeader className={L.sectionHead} size="sm" title="티켓이 있으면 열려요" />
@@ -241,10 +228,9 @@ export default function AttendeeHomeLanding({
             </div>
           </>
         ) : null}
-      </nav>
+      </nav> : null}
       {showLinks ? (
         <nav className={L.links} aria-label="행사 안내와 참여">
-          {shape !== "tile" ? <ApplicationEntry shape="link" menuButtonRef={menuButtonRef} onOpen={onOpen} preview={preview} /> : null}
           {preview ? <ProductButton type="button" disabled>행사 안내 보기 <span aria-hidden="true">→</span></ProductButton>
             : <ProductLink className="button button-secondary" href={`/event/${encodeURIComponent(slug!)}`}>행사 안내 보기 <span aria-hidden="true">→</span></ProductLink>}
           {selectedPrograms.map((program) => preview
@@ -279,33 +265,6 @@ function FeedCard({ photo }: { photo: HomePhoto }) {
         <p className={L.feedCaption}>{photo.caption}{meta ? <small>{meta}</small> : null}</p>
       ) : null}
     </li>
-  );
-}
-
-function ApplicationEntry({ shape, menuButtonRef, onOpen, preview }: {
-  shape: "tile" | "link";
-  menuButtonRef?: (key: HomeMenuKey, node: HTMLButtonElement | null) => void;
-  onOpen?: (key: HomeMenuKey) => void;
-  preview: boolean;
-}) {
-  if (shape === "tile") {
-    return (
-      <ProductButton
-        ref={menuButtonRef ? (node) => menuButtonRef("application", node) : undefined}
-        type="button"
-        className={L.tile}
-        icon={<MenuIcon type="application" />}
-        disabled={preview}
-        onClick={() => onOpen?.("application")}
-      >
-        <span className={L.tileLabel}>내 신청 정보</span>
-      </ProductButton>
-    );
-  }
-  return (
-    <ProductButton ref={menuButtonRef ? (node) => menuButtonRef("application", node) : undefined} type="button" disabled={preview} onClick={() => onOpen?.("application")}>
-      내 신청 정보 <span aria-hidden="true">→</span>
-    </ProductButton>
   );
 }
 

@@ -75,10 +75,10 @@ async function main() {
     const clickA = a.getByRole('button', { name: '내 티켓 열기' }).click();
     await readyA;
     await b.getByRole('button', { name: '내 티켓 열기' }).click();
-    await b.getByRole('heading', { name: '내 티켓' }).waitFor();
+    await b.getByRole('heading', { name: '모바일 티켓' }).waitFor();
     releaseA();
     await clickA;
-    await a.getByRole('heading', { name: '내 티켓' }).waitFor();
+    await a.getByRole('heading', { name: '모바일 티켓' }).waitFor();
     const shownA = await a.locator('h2').first().innerText();
     const shownB = await b.locator('h2').first().innerText();
     await a.screenshot({ path: path.join(out, 'tab-a.png'), fullPage: true, mask: [a.getByRole('img', { name: /QR/ })] });
@@ -117,7 +117,7 @@ async function main() {
     await d.getByRole('img', { name: /합성 참가자 라님의/ }).waitFor();
     await c.getByRole('button', { name: '연결된 티켓 확인', exact: true }).click();
     await c.getByText('이 연락처로 연결된 티켓을 확인하지 못했습니다.', { exact: false }).waitFor();
-    assert.equal(await c.getByRole('heading', { name: '내 티켓' }).count(), 0);
+    assert.equal(await c.getByRole('heading', { name: '모바일 티켓' }).count(), 0);
 
     const e = await context.newPage();
     await e.addInitScript(() => {
@@ -155,7 +155,7 @@ async function main() {
     await pending.locator('#field-phone').fill('01098002006');
     if (await pending.locator('#consent').count()) await pending.locator('#consent').check();
     await pending.getByRole('button', { name: '신청하기', exact: true }).click();
-    await pending.getByRole('heading', { name: '내 티켓' }).waitFor();
+    await pending.getByRole('heading', { name: '모바일 티켓' }).waitFor();
     await pending.getByText('승인 대기', { exact: true }).first().waitFor();
     // Reopened 2026-11-24: one guidance line (attendee-guidance.ts) — the boundary is the browser, and the organizer contact replaces the generic ask when published.
     await pending.getByText('이 브라우저에서는 티켓을 다시 열 수 있습니다.', { exact: false }).first().waitFor();

@@ -21,11 +21,15 @@ export default function GuideNoticeList({
   notices,
   imageSrc,
   editingClassName,
+  headingLevel = 3,
 }: {
   notices: GuideNotice[];
   imageSrc: (fileId: string) => string;
   editingClassName?: string;
+  /** The guide lists notices under a section heading (h3); a screen whose title is the h1 lists them as h2. */
+  headingLevel?: 2 | 3;
 }) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   const ordered = [...notices].sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true));
   return (
     <div className={styles.card}>
@@ -39,10 +43,10 @@ export default function GuideNoticeList({
           >
             <span className={styles.noticeIcon} aria-hidden="true"><GuideIcon type="notice" /></span>
             <div className={styles.noticeBody}>
-              <h3>
+              <Heading>
                 {notice.pinned ? <span className={styles.pin}>고정</span> : null}
                 {notice.title}
-              </h3>
+              </Heading>
               {notice.body ? <RichText source={notice.body} imageSrc={imageSrc} /> : null}
               {notice.footer}
             </div>

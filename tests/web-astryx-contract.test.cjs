@@ -143,6 +143,10 @@ test('attendee menu names include the visible ticket prerequisite', () => {
   assert.ok(labels.some(label => label.includes('참여하기')), 'the home offers the single hub entry');
   assert.ok(!labels.some(label => /럭키드로우|룰렛|순위 투표|부스 인증/.test(label)), 'no per-game tile on the home');
   const shell = require('node:fs').readFileSync(require('node:path').join(__dirname, '../apps/web/app/event/[slug]/home/HomeShell.tsx'), 'utf8');
-  assert.match(shell, /meta=\{hasTicket \? row\.meta : "티켓이 있으면 열려요"\} onClick=\{\(\) => onOpen\(key\)\} disabled=\{!hasTicket\}/u,
+  // 2026-12-08 (Y7): the row keeps its own description and carries one short "티켓 필요" chip; the sentence that
+  // explains it is said once above the locked rows, so no row repeats it.
+  assert.match(shell, /onClick=\{\(\) => onOpen\(key\)\} disabled=\{!hasTicket\} trailing=\{hasTicket \? undefined : "티켓 필요"\}/u,
     'a ticketless hub row says why it is closed in its own text');
+  assert.doesNotMatch(shell, /meta=\{hasTicket \? row\.meta : "티켓이 있으면 열려요"\}/u, 'the locked sentence is not repeated on every row');
+  assert.match(shell, /title="참여하려면 티켓을 확인해 주세요\."/u, 'the hub explains the locked rows once');
 });

@@ -69,12 +69,11 @@ async function overflow(page) {
 // authorizing any participant or submitting any commands.
 async function attendeeHomeNavigation(page, label, failures, navigate = true) {
   // 2026-12-01 참여하기 허브: 럭키드로우·룰렛·순위 투표·부스 인증 타일은 홈의 '참여하기' 한 타일 안(허브)으로 모였다.
-  // 홈은 전폭 티켓 카드 + 두 칸 타일(공지사항 · 참여하기) + 홀수 마지막 타일이 두 칸을 차지하는 '내 신청 정보'다.
+  // 홈은 전폭 티켓 카드 + 두 칸 타일(공지사항 · 참여하기)이다. 신청 정보는 모바일 티켓 안의 접힘이다(2026-12-08, Y7).
   const names = [
     /참가자 개인 QR|모바일 티켓/,
     /행사 안내.*공지|공지사항/,
     /^참여하기/,
-    /^내 신청 정보/,
   ];
   const menu = names.map((name) => page.getByRole('button', { name })
     .or(page.getByRole('link', { name })));
@@ -111,12 +110,9 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
     || !near(right(boxes[0]), right(boxes[2]))
     || !near(boxes[1].y, boxes[2].y)
     || boxes[2].x <= boxes[1].x
-    || boxes[1].y <= boxes[0].y
-    || boxes[3].y <= boxes[1].y
-    // 타일이 홀수이면 마지막 타일은 두 칸을 채운다.
-    || !near(boxes[3].x, boxes[1].x)
-    || !near(right(boxes[3]), right(boxes[2]))) {
-    failures.push(`${label}: expected a full-width ticket, two-column tiles and a last tile that fills the odd row`);
+    || boxes[1].y <= boxes[0].y) {
+    // 2026-12-08 (Y7): 신청 정보 타일이 빠져 타일은 공지사항 · 참여하기 두 칸이다(짝수라 홀수 줄을 채우는 타일은 없다).
+    failures.push(`${label}: expected a full-width ticket and two same-width tiles in one row`);
   }
   const viewport = await page.evaluate(() => ({
     width: window.innerWidth,
@@ -278,7 +274,7 @@ async function main() {
           const query = ticket ? `?ticket=${encodeURIComponent(ticket)}` : "";
           await page.goto(`${baseUrl}/event/${slug}/home${query}`, { waitUntil: 'networkidle', timeout: 30000 });
           const entries = await page.locator('nav[aria-label="참가 메뉴"] button').count();
-          if (entries !== 3) failures.push(`${label}: expected the three home tiles (공지사항 · 참여하기 · 내 신청 정보), got ${entries}`);
+          if (entries !== 2) failures.push(`${label}: expected the two home tiles (공지사항 · 참여하기), got ${entries}`);
           // The ticket stays one tap away: the first entry, on screen.
           const ticketEntry = await page.getByRole('button', { name: /모바일 티켓/ }).first().boundingBox();
           if (!ticketEntry || ticketEntry.y < 0 || ticketEntry.y + ticketEntry.height > viewport.height) {
