@@ -141,3 +141,48 @@ test("the recovery flow shows one step at a time", () => {
   assert.match(recover, /연락처 바꾸기/u);
   assert.match(recover, /내 티켓 열기/u);
 });
+
+// 행사 종료 후 티켓 안내(2026-12-09): 종료는 공개 단계(stage) 하나로만 읽고,
+// 입장 안내·상태 칩이 종료 후에도 입장을 권하거나 '입장 중'이라고 말하지 않는다.
+test("an ended event's ticket says so and stops inviting entry", () => {
+  assert.match(ticket, /function ticketEnded\(event: TicketResponse\["event"\]\): boolean \{\s*return typeof event\?\.stage === "string" && event\.stage\.toUpperCase\(\) === "ENDED";/u);
+  // The same read feeds the first load and the manual re-check; no date or intake inference.
+  assert.equal(ticket.match(/ended: ticketEnded\(data\.event\),/gu)?.length, 2);
+  assert.doesNotMatch(ticket, /registrationOpen/u);
+  assert.match(ticket, /\{state\.ended \? <p className=\{styles\.ticketEnded\} role="status">행사가 종료되었습니다\.<\/p> : null\}/u);
+  // The server accepts IN/OUT only while LIVE (operations.js), so an ended pass never asks for the QR at the door.
+  assert.match(ticket, /state\.inside \? "퇴장 기록이 남아 있지 않습니다\. 확인이 필요하면 행사 운영자에게 문의하세요\." : "신청 정보는 아래에서 확인할 수 있습니다\."/u);
+  assert.doesNotMatch(ticket, /퇴장 확인이 필요하면 이 QR을 보여 주세요/u);
+  assert.match(ticket, /state\.ended \? `\$\{state\.name\}님의 행사 티켓 QR` : `\$\{state\.name\}님의 행사 입장 및 퇴장용 QR`/u);
+  // Re-check, error and recovery copy: running wording and the unconfirmed-QR guard stay; ended drops the admission talk.
+  assert.match(ticket, /const retryMessage = showingQr && !state\.ended/u);
+  assert.match(ticket, /\{showingQr && !state\.ended \? "확인이 끝날 때까지/u);
+  assert.match(ticket, /\{state\.ended \? "" : "입장 QR 화면을 캡처해 두세요\. "\}/u);
+  assert.match(ticket, /\{state\.ended \? "할 수 있습니다\." : "하거나 입장 QR 화면을 캡처해 두세요\."\}/u);
+  assert.match(ticket, /rechecking \? null : "최신 상태를 다시 확인해 주세요\."/u);
+  assert.match(ticket, /\{!state\.ended \? <p className=\{styles\.ticketBrightness\}>/u);
+  // The live copy stays for a running event.
+  assert.match(ticket, /입장할 때 이 QR을 보여 주세요\. 퇴장할 때도 같은 QR을 사용합니다\./u);
+  const label = ticket.match(/function entryLabel[\s\S]*?\n\}\n/u)[0];
+  assert.match(label, /if \(state\.ended\) return state\.inside \? "입장 기록 있음" : state\.everIn \? "퇴장 완료" : "참가 확정";/u);
+  assert.ok(label.indexOf("state.ended") < label.indexOf('"입장 중"'), "ended is decided before the live presence label");
+  // Verification and non-usable statuses keep their own labels.
+  for (const text of ["승인 대기", "대기 명단", "신청 취소", "티켓 확인 필요", "결제 확인 필요"]) assert.ok(label.includes(text), text);
+  // An ended event never sends a left guest back to the desk for re-entry.
+  assert.match(ticket, /usable && !state\.ended && !state\.inside && state\.everIn && !state\.allowReentry/u);
+});
+
+test("an ended event's unusable ticket promises no approval, QR or signup", () => {
+  const ended = ticket.match(/function endedUnusableCopy[\s\S]*?\n\}\n/u)[0];
+  // No future promise or admission wording in the ended branches.
+  assert.doesNotMatch(ended, /입장 QR|볼 수 있습니다|자리가 나면|다시 신청|새로 신청/u);
+  assert.match(ended, /case "CANCELLED": return \{ text: "신청이 취소된 상태입니다\.", showRegister: false \}/u);
+  // Payment truth stays: the fee note appears only on an explicit PENDING payment.
+  assert.match(ended, /state\.paymentStatus === "PENDING" \? " 참가비는 주최 측에서 확인합니다\."/u);
+  assert.match(ended, /티켓 QR을 확인할 수 없습니다\./u);
+  // Running events keep the original copy; only the ended flag routes to the new one.
+  assert.match(ticket, /if \(state\.ended\) \{\s*const ended = endedUnusableCopy\(state\);\s*if \(ended\) return ended;/u);
+  assert.match(ticket, /신청이 접수되었습니다\. 운영자 승인 후 상태를 다시 확인하면 입장 QR을 볼 수 있습니다\./u);
+  // The future-notification note is for a running event only.
+  assert.match(ticket, /\{awaitingDecision && !state\.ended \? <p className=\{styles\.ticketDecisionNote\}>\{DECISION_NOTE\}<\/p> : null\}/u);
+});

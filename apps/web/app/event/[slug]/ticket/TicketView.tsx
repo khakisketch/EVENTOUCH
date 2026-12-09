@@ -37,6 +37,8 @@ type TicketState =
       paymentStatus: string;
       inside: boolean;
       everIn: boolean;
+      // The public event stage is ENDED (same read as the rest of this state, so a re-check updates it).
+      ended: boolean;
       // The event's re-entry rule; anything but an explicit yes sends the guest to the desk.
       allowReentry: boolean;
       eventName: string;
@@ -55,6 +57,7 @@ type TicketState =
 function entryLabel(state: {
   inside: boolean;
   everIn: boolean;
+  ended: boolean;
   allowReentry: boolean;
   status: string;
   paymentStatus: string;
@@ -65,6 +68,8 @@ function entryLabel(state: {
     state.status === "APPROVED" &&
     (state.paymentStatus === "FREE" || state.paymentStatus === "PAID");
   if (usable) {
+    // After the event the state is a record, not a live presence.
+    if (state.ended) return state.inside ? "입장 기록 있음" : state.everIn ? "퇴장 완료" : "참가 확정";
     if (state.inside) return "입장 중";
     if (state.everIn) return state.allowReentry ? "퇴장 · 재입장할 수 있어요" : "퇴장 · 재입장은 데스크에 문의하세요";
     return "참가 확정";
@@ -82,7 +87,7 @@ const RECEIPT_VISIBLE_MS = 6000;
 
 type TicketResponse = {
   error?: unknown;
-  event?: { name?: unknown; date?: unknown; start?: unknown; end?: unknown; features?: unknown } | null;
+  event?: { name?: unknown; stage?: unknown; date?: unknown; start?: unknown; end?: unknown; features?: unknown } | null;
   participant?: Record<string, unknown> | null;
   workspace?: unknown;
 };
@@ -103,6 +108,11 @@ async function readTicket(slug: string, bearer: string, controller: AbortControl
   } finally {
     window.clearTimeout(timeout);
   }
+}
+
+// Only the public stage says the event is over: never the date or a closed intake.
+function ticketEnded(event: TicketResponse["event"]): boolean {
+  return typeof event?.stage === "string" && event.stage.toUpperCase() === "ENDED";
 }
 
 // Only the authenticated participant and the currently published field
@@ -142,7 +152,28 @@ function feeNote(contact: string): string {
 // No text message is promised for a decision: it depends on the event.
 const DECISION_NOTE = "결과는 이 화면에서 확인할 수 있습니다. 행사에 따라 안내 문자가 오지 않을 수 있으니 상태를 다시 확인해 주세요.";
 
-function unusableCopy(state: { status: string; paymentStatus?: string; ticket: string; contact: string }): { text: string; showRegister: boolean } {
+// Once the event is over nothing is still to come: no approval, admission QR or new signup is promised.
+// What is true stays (the recorded state, a payment the organizer still has to confirm) and the way out is the organizer.
+function endedUnusableCopy(state: { status: string; paymentStatus?: string; ticket: string; contact: string }): { text: string; showRegister: boolean } | null {
+  const fee = state.paymentStatus === "PENDING" ? " 참가비는 주최 측에서 확인합니다." : "";
+  const ask = ` ${organizerContactLine(state.contact)}`;
+  switch (state.status) {
+    case "PENDING": return { text: `신청이 접수된 상태로 남아 있습니다.${fee}${ask}`, showRegister: false };
+    case "WAITLIST": return { text: `대기 명단에 등록된 상태로 남아 있습니다.${fee}${ask}`, showRegister: false };
+    case "CANCELLED": return { text: "신청이 취소된 상태입니다.", showRegister: false };
+    case "APPROVED":
+      return (state.paymentStatus === "FREE" || state.paymentStatus === "PAID") && !state.ticket
+        ? { text: `티켓 QR을 확인할 수 없습니다.${ask}`, showRegister: false }
+        : null;
+    default: return null;
+  }
+}
+
+function unusableCopy(state: { status: string; paymentStatus?: string; ticket: string; contact: string; ended?: boolean }): { text: string; showRegister: boolean } {
+  if (state.ended) {
+    const ended = endedUnusableCopy(state);
+    if (ended) return ended;
+  }
   // A submitted application must read as a receipt, never as a broken
   // ticket. Each state names what happens next.
   // The server marks payment PENDING even while approval is still pending,
@@ -347,6 +378,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
             paymentStatus: text(participant.paymentStatus),
             inside: participant.inside === true,
             everIn: participant.everIn === true,
+            ended: ticketEnded(data.event),
             allowReentry: asRecord(data.workspace)?.allowReentry === true,
             eventName: text(data.event?.name),
             eventDate: text(data.event?.date),
@@ -383,7 +415,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
     (state.paymentStatus === "FREE" || state.paymentStatus === "PAID");
   const showingQr = usable;
   // Left, and the event does not let them back in on their own: not a "good" state.
-  const reentryAtDesk = state.kind === "ready" && usable && !state.inside && state.everIn && !state.allowReentry;
+  const reentryAtDesk = state.kind === "ready" && usable && !state.ended && !state.inside && state.everIn && !state.allowReentry;
   const awaitingDecision = state.kind === "ready" && ["PENDING", "WAITLIST"].includes(state.status);
   // The attendee holds this screen up at the desk: do not let it dim there.
   useScreenWakeLock(showingQr);
@@ -398,7 +430,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
     const live = () => recheckSeqRef.current === seq && liveSlugRef.current === requestSlug;
     const controller = new AbortController();
     recheckRequestRef.current = controller;
-    const retryMessage = showingQr
+    const retryMessage = showingQr && !state.ended
       ? "최신 상태를 확인하지 못했습니다. 이 QR의 입장 가능 여부는 확정되지 않았습니다. 다시 시도하세요."
       : "최신 상태를 확인하지 못했습니다. 마지막으로 확인한 신청 정보입니다. 다시 시도하세요.";
     setRechecking(true);
@@ -446,6 +478,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
         paymentStatus: text(participant.paymentStatus),
         inside: participant.inside === true,
         everIn: participant.everIn === true,
+        ended: ticketEnded(data.event),
         allowReentry: asRecord(data.workspace)?.allowReentry === true,
         eventName: text(data.event?.name),
         eventDate: text(data.event?.date),
@@ -593,7 +626,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
       {rechecking ? (
         <AttendeeStateMessage kind="info" icon="refresh" className={styles.ticketRecovery}
           title={showingQr ? "최신 상태를 확인하고 있습니다." : "최신 신청 상태를 확인하고 있습니다."}>
-          {showingQr ? "확인이 끝날 때까지 이 QR의 입장 가능 여부는 확정되지 않습니다." : null}
+          {showingQr && !state.ended ? "확인이 끝날 때까지 이 QR의 입장 가능 여부는 확정되지 않습니다." : null}
         </AttendeeStateMessage>
       ) : null}
       {recheckError ? <AttendeeStateMessage kind="error" className={styles.ticketRecheckError} title={recheckError} /> : null}
@@ -621,14 +654,14 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
   // The one place that explains where the ticket opens again (every other screen points here).
   // True boundary: the browser that registered, not the tab (see attendee-guidance.ts).
   const recoveryNote = state.ticket ? !storageAvailable ? (
-    <p className={styles.ticketRecovery}>이 브라우저에서 티켓 보관이 차단되어 있습니다. 이 화면을 벗어나거나 새로고침하면 티켓을 다시 확인해야 할 수 있습니다. 입장 QR 화면을 캡처해 두세요. {organizerContactLine(state.contact)}</p>
+    <p className={styles.ticketRecovery}>이 브라우저에서 티켓 보관이 차단되어 있습니다. 이 화면을 벗어나거나 새로고침하면 티켓을 다시 확인해야 할 수 있습니다. {state.ended ? "" : "입장 QR 화면을 캡처해 두세요. "}{organizerContactLine(state.contact)}</p>
   ) : recoveryBlocked ? (
-    <p className={styles.ticketRecovery}>{TICKET_BROWSER_NOTE} {organizerContactLine(state.contact)}</p>
+    <p className={styles.ticketRecovery}>{state.ended ? "이 브라우저에서는 티켓을 다시 열 수 있습니다. 다른 기기나 시크릿 창에서는 열리지 않습니다." : TICKET_BROWSER_NOTE} {organizerContactLine(state.contact)}</p>
   ) : (
     <p className={styles.ticketRecovery}>
       이 브라우저에서는 티켓을 다시 열 수 있습니다. 다른 기기나 시크릿 창에서는{" "}
       <ProductLink className={styles.inlineLink} href={`/event/${encodeURIComponent(slug)}/ticket/recover`}>연락처 인증으로 다시 연결</ProductLink>
-      하거나 입장 QR 화면을 캡처해 두세요.
+      {state.ended ? "할 수 있습니다." : "하거나 입장 QR 화면을 캡처해 두세요."}
     </p>
   ) : null;
   return (
@@ -650,6 +683,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
             the state and the name read at a glance. */}
         {/* Reopened 2026-11-20: the strip is always the short one, so the whole QR stays above the fixed bottom bar on a 390x844 phone. */}
         <EventBanner theme={theme} title={state.eventName} kicker={embedded ? undefined : <h1>모바일 티켓</h1>} compact />
+        {state.ended ? <p className={styles.ticketEnded} role="status">행사가 종료되었습니다.</p> : null}
         <header className={styles.ticketBand} data-tone={tone} data-compact={!usable || undefined}>
           <p className={styles.ticketEntryState} aria-live="polite" data-tone={tone}>
             {statusUnconfirmed ? rechecking ? "상태 확인 중" : "상태 확인 필요" : entryLabel(state)}
@@ -663,13 +697,17 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
             <div className={styles.ticketQrWrapper}>
               <span className={styles.tear} aria-hidden="true"><i /><i /></span>
               {recheckFeedback}
-              <div className={styles.ticketQr} role="img" aria-label={`${state.name}님의 행사 입장 및 퇴장용 QR`}>
+              <div className={styles.ticketQr} role="img" aria-label={state.ended ? `${state.name}님의 행사 티켓 QR` : `${state.name}님의 행사 입장 및 퇴장용 QR`}>
                 <QRCode value={state.ticket} size={220} />
               </div>
-              <p className={styles.ticketInstruction}>{statusUnconfirmed
-                ? "입장 가능 여부는 현장 데스크에서 확인할 수 있습니다."
-                : "입장할 때 이 QR을 보여 주세요. 퇴장할 때도 같은 QR을 사용합니다."}</p>
-              <p className={styles.ticketBrightness}><AttendeeIcon name="sun" size={16} />화면을 밝게 하면 더 잘 읽혀요</p>
+              <p className={styles.ticketInstruction}>{state.ended
+                ? statusUnconfirmed
+                  ? rechecking ? null : "최신 상태를 다시 확인해 주세요."
+                  : state.inside ? "퇴장 기록이 남아 있지 않습니다. 확인이 필요하면 행사 운영자에게 문의하세요." : "신청 정보는 아래에서 확인할 수 있습니다."
+                : statusUnconfirmed
+                  ? "입장 가능 여부는 현장 데스크에서 확인할 수 있습니다."
+                  : "입장할 때 이 QR을 보여 주세요. 퇴장할 때도 같은 QR을 사용합니다."}</p>
+              {!state.ended ? <p className={styles.ticketBrightness}><AttendeeIcon name="sun" size={16} />화면을 밝게 하면 더 잘 읽혀요</p> : null}
             </div>
             {facts}
             {applicationDetails}
@@ -690,7 +728,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
               <AttendeeStateMessage kind={state.status === "CANCELLED" ? "error" : "info"} icon="info" title={firstSentence(unusableCopy(state).text).head}>
                 {firstSentence(unusableCopy(state).text).rest || null}
               </AttendeeStateMessage>
-              {awaitingDecision ? <p className={styles.ticketDecisionNote}>{DECISION_NOTE}</p> : null}
+              {awaitingDecision && !state.ended ? <p className={styles.ticketDecisionNote}>{DECISION_NOTE}</p> : null}
               {recheckFeedback}
               <BottomAction label="다음 행동" primary={recheckAction} />
               {unusableCopy(state).showRegister ? (
