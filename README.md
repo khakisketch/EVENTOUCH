@@ -25,5 +25,5 @@ npm start
 - [제품 경계](PRODUCT.md) · [고객 요구·미확정 범위](docs/CONTRACT-SCOPE.md)
 - [인증·권한·데이터 계약](docs/ARCHITECTURE.md)
 - [배포·백업·복구](docs/DEPLOY.md) · [외부 연동·실발송](docs/INTEGRATIONS.md)
-- [UX 계약](UX-CONTRACT.md) · [디자인 입력](DESIGN.md)
+- [UX 계약](UX-CONTRACT.md) · [디자인 입력](DESIGN.md) · [디자인 결정 기록](docs/design-decisions.md)
 - 프로젝트 작업 원칙: [AGENTS.md](AGENTS.md)
