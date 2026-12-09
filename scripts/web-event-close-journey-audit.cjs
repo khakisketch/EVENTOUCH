@@ -499,9 +499,9 @@ async function main() {
           await shotBoth('paired-hub-start');
           const disclosure = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: '전체 마감 단계와 조건 확인' }) });
           assert.equal(await disclosure.evaluate(el => el.open), false, 'full journey starts folded');
-          await followNext(act, 'input[placeholder*="이름·소속·연락처 검색"]', /승인 대기/);
+          await followNext(act, '#roster-search', /승인 대기/);
         }
-        await page.locator('input[placeholder*="이름·소속·연락처 검색"]').first().waitFor({ state: 'visible', timeout: 15000 });
+        await page.locator('#roster-search').first().waitFor({ state: 'visible', timeout: 15000 });
         // Mobile opens the scope menu first; the filter-wide option remains
         // distinct from page-only selection and includes every matching page.
         const mobileScopes = page.getByText('여러 명 선택', { exact: true });
@@ -540,7 +540,11 @@ async function main() {
           await shotBoth('linear-approved-next');
           await followLinear(act, 'button:has-text("프로그램 추가")', /진행 중 프로그램 닫기/);
         }
+        // The program list only selects: on a phone the selected program's row (heading, 종료) opens once its list button is pressed.
+        const listButton = page.getByRole('button', { name: new RegExp(`^${MODULE_TITLE}`) });
+        await listButton.waitFor({ timeout: 10000 });
         const card = moduleCard();
+        if (!await card.getByRole('heading', { name: MODULE_TITLE }).isVisible()) await act('click', () => listButton.click());
         await card.getByRole('heading', { name: MODULE_TITLE }).waitFor({ timeout: 10000 });
         // The row is a disclosure now: 종료 sits inside the expanded row.
         const rowDetails = card.locator(':scope > details').first();
@@ -1083,7 +1087,8 @@ async function main() {
       await page.getByRole('button', { name: '운영 기능 저장', exact: true }).click();
       await page.getByText('운영 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
       await page.locator('[data-close-linear-next]').click();
-      // The module row is a disclosure: expand it so its 종료 action is reachable.
+      // The program list only selects: on a phone the selected program's row opens from its list button, then it is a disclosure.
+      { const listed = page.getByRole('button', { name: /^닫아야 할 투표/ }); await listed.waitFor(); if (!await page.getByRole('heading', { name: '닫아야 할 투표' }).isVisible()) await listed.click(); }
       { const row = page.locator('li > details').first(); if (!await row.evaluate((el) => el.open)) await row.locator(':scope > summary').click(); }
       await page.getByRole('button', { name: '프로그램 종료', exact: true }).waitFor();
       stateChecks.push('OPEN+feature OFF routes to settings; keyboard entry; unsaved linear-next cancellation; real event.features then direct programs handoff');
