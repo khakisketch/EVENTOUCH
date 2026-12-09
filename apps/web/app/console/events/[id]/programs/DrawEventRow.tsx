@@ -31,7 +31,7 @@ function stageButton(event: DrawEvent, runnable: boolean): { label: string; prim
 
 export default function DrawEventRow({ event, eventId, featureOn, canRun, screenAction, closeHref, selected = true, previewSlot = null, screenControls = null }: {
   selected?: boolean;
-  /** 통합 작업판: the selected row's large-screen preview (under the name line) and extra screen controls (in the action line). */
+  /** 통합 작업판: the selected row's large-screen preview (under the name line) and the screen utility group (under the action line). */
   previewSlot?: ReactNode;
   screenControls?: ReactNode;
   event: DrawEvent;
@@ -52,6 +52,8 @@ export default function DrawEventRow({ event, eventId, featureOn, canRun, screen
   // 경품 지급 is not an event-close destination, so the link is plain (closeHref would throw while a close handoff is active).
   const rewardsHref = `${base}/rewards`;
   const button = stageButton(event, canRun && featureOn);
+  // One orange per row: the stage link owns it while it has something to run; otherwise the named screen button does, and comes first.
+  const screenButton = screenAction && !screenAction.onAir ? <ScreenAction action={screenAction} primary={!button.primary} /> : null;
   const id = `event-row-${event.key.replace(/[^A-Za-z0-9_-]/gu, "-")}`;
   return (
     <li hidden={!selected} className={styles.moduleCard} data-status={event.status} data-kind={event.kind} data-feature-off={featureOn ? undefined : "true"} data-stage-link="true" data-screen-action={screenAction ? "true" : undefined}>
@@ -74,10 +76,11 @@ export default function DrawEventRow({ event, eventId, featureOn, canRun, screen
         </summary>
         {previewSlot}
         <div className={styles.rowActions}>
+          {screenButton && !button.primary ? screenButton : null}
           <ProductLink variant={button.primary ? "primary" : "secondary"} href={stageHref} aria-describedby={id}>{button.label}</ProductLink>
-          {screenAction && !screenAction.onAir ? <ScreenAction action={screenAction} /> : null}
-          {screenControls}
+          {screenButton && button.primary ? screenButton : null}
         </div>
+        {screenControls}
         <div className={styles.moduleBody}>
           <EventStepper steps={lifecycleSteps(facts)} rewardsHref={rewardsHref} rewardCount={event.rewardCount} />
           {!featureOn ? (

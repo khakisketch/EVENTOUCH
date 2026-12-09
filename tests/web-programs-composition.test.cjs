@@ -38,7 +38,7 @@ test('W66: ordered program selection and one current execution action', () => {
   assert.doesNotMatch(workspace, /styles\.typeBadge|styles\.status\b|statusOpen|statusDraft|workspacePurpose/u, 'type and state pills and the purpose paragraph stay gone');
   assert.match(workspace, /variant=\{rowAction\.to === "CLOSED" \? "destructive" : props\.screenAction && !props\.screenAction\.onAir \? "ghost" : "primary"\}/u);
   // Reopened 2026-11-24 (H5): 종료 is the row-end action of a running event, so it is found without expanding the row.
-  assert.match(workspace, /module\.status === "OPEN" \? \{ label: "종료", to: "CLOSED" as const \}/u);
+  assert.match(workspace, /module\.status === "OPEN" \? \{ label: "프로그램 종료", to: "CLOSED" as const \}/u);
   assert.doesNotMatch(workspace, /onClick=\{\(\) => props\.onRequestStatus\("CLOSED"\)\}>종료</u, 'one 종료 button per row');
   assert.match(css, /\.moduleCard \+ \.moduleCard\s*\{[^}]*border-top:\s*1px solid var\(--line\)/su, 'Reopened 2026-11-20: C1 rows are divided by a hairline');
 });

@@ -545,7 +545,7 @@ async function main() {
         // The row is a disclosure now: 종료 sits inside the expanded row.
         const rowDetails = card.locator(':scope > details').first();
         if (!await rowDetails.evaluate((el) => el.open)) await act('open', () => rowDetails.locator(':scope > summary').click());
-        const closeButton = card.getByRole('button', { name: '종료', exact: true });
+        const closeButton = card.getByRole('button', { name: '프로그램 종료', exact: true });
         await touchOk(closeButton, '프로그램 종료');
         await act('click', () => closeButton.click());
         const confirm = page.getByRole('button', { name: '종료하기', exact: true });
@@ -1085,9 +1085,9 @@ async function main() {
       await page.locator('[data-close-linear-next]').click();
       // The module row is a disclosure: expand it so its 종료 action is reachable.
       { const row = page.locator('li > details').first(); if (!await row.evaluate((el) => el.open)) await row.locator(':scope > summary').click(); }
-      await page.getByRole('button', { name: '종료', exact: true }).waitFor();
+      await page.getByRole('button', { name: '프로그램 종료', exact: true }).waitFor();
       stateChecks.push('OPEN+feature OFF routes to settings; keyboard entry; unsaved linear-next cancellation; real event.features then direct programs handoff');
-      await page.getByRole('button', { name: '종료', exact: true }).click();
+      await page.getByRole('button', { name: '프로그램 종료', exact: true }).click();
       await page.getByRole('button', { name: '종료하기', exact: true }).click();
       await page.getByText(/프로그램을 종료했습니다/).first().waitFor();
       await page.getByText('진행 중 프로그램 없음', { exact: true }).waitFor();

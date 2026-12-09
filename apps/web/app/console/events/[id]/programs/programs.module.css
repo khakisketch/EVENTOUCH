@@ -1068,17 +1068,29 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
 .studioSelected .moduleName { flex: 1; min-width: 120px; }
 .studioSelected .rowActions { position: static; margin: var(--s2) 0 var(--s3); flex-wrap: wrap; justify-content: flex-start; }
 .studioSelected .moduleBody { padding: var(--s2) 0; min-width: 0; }
-/* 통합 작업판 (2026-12-09, AA7): name line -> "지금 화면" label -> centered board-width preview -> one action line. */
+/* 통합 작업판 (2026-12-09, AA7/AA9): name line -> "현재 송출" line (what the audience screen shows, with 대형 화면 열기 at its end) -> centered
+   board-width preview -> the selected program's action line -> the screen utility group on its own hairline. */
 .studioSelected .moduleCard { gap: var(--s3); }
 .screenStage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); width: 100%; }
-/* The preview shrinks with the window's height so 시작·교체·종료 stay on the first screen: 480px is what sits above and below the picture
-   (page head, name line, label, action line); the floor keeps it readable on a short window, the 960px cap keeps it big on a tall one.
+/* The preview shrinks with the window's height so 시작·교체·종료 stay on the first screen: 500px is what sits above and below the picture
+   (page head, name line, the 44px label line, action line); the floor keeps it readable on a short window, the 960px cap keeps it big on a tall one.
    1.611 is the frame's own width/height (screen + bezel + stand). */
-.screenFit { width: min(100%, 960px, max(480px, calc((100dvh - 480px) * 1.611))); margin-inline: auto; }
+.screenFit { width: min(100%, 960px, max(480px, calc((100dvh - 500px) * 1.611))); margin-inline: auto; }
+/* DeviceFrame lays out at its full size before scaling. Keep that overflow inside the preview without making it a scroll area. */
+.screenFit { overflow: clip; overflow-clip-margin: var(--s3); }
 .studioSelected > h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.screenLabel { display: flex; flex-wrap: wrap; min-width: 0; align-items: flex-start; gap: var(--s1) var(--s2); margin: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); }
-.screenLabel > span:last-child { flex: 1 1 0; min-width: 8ch; overflow-wrap: anywhere; }
+.screenHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s3); min-width: 0; }
+.screenHead > a { flex: none; white-space: nowrap; }
+.screenLabel { display: flex; flex: 1 1 16ch; flex-wrap: wrap; min-width: 0; align-items: baseline; gap: 0 var(--s2); margin: 0; font-size: var(--text-sm); }
+.screenLabel strong { min-width: 0; font-weight: var(--fw-strong); overflow-wrap: anywhere; }
+.screenTag { display: inline-flex; align-items: center; gap: var(--s1); color: var(--brand-text); font-size: var(--text-xs); font-weight: var(--fw-strong); white-space: nowrap; }
+.screenTag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.screenTag[data-tone="quiet"] { color: var(--muted); }
 .screenOff { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0; font-size: var(--text-sm); }
+.screenUtilities { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); padding-top: var(--s1); border-top: 1px solid var(--line); }
+.screenUtilityLabel { margin-right: var(--s1); color: var(--muted); font-size: var(--text-xs); font-weight: var(--fw-strong); }
+/* A button that carries a program's name wraps instead of widening the row or clipping the name. */
+.rowActions .screenNamed { height: auto; min-width: 0; padding-block: var(--s2); white-space: normal; overflow-wrap: anywhere; text-align: center; line-height: var(--lh-tight); }
 .lockHint { color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
 .backToList { margin: 0 0 var(--s2) calc(var(--s2) * -1); }
 .moduleFoot { align-items: center; gap: var(--s2) var(--s4); }
@@ -1114,7 +1126,9 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
   /* The program's own name already heads the view: no frame and a spoken-only heading keep 시작 inside the first screen even under a result banner. */
   .studioGrid[data-view="detail"] .studioSelected { padding: 0; border: 0; }
   .screenFit { width: min(100%, 280px); }
+  .studioSelected .rowActions .screenNamed[data-product-variant="primary"] { flex: 1 1 auto; }
   .studioGrid[data-view="detail"] .studioSelected .backToList { margin-bottom: 0; }
   .studioGrid[data-view="detail"] .studioSelected .moduleCard { gap: var(--s2); }
   .studioList .listTools { margin-bottom: var(--s2); }
 }
+@media (max-width: 480px) { .screenUtilityLabel { flex-basis: 100%; margin: 0; } }

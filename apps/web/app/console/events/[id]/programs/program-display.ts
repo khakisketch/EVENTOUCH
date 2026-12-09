@@ -184,3 +184,45 @@ export function screenNowLabel(screen: ProgramScreen): string {
   if (screen.display.type === "idle") return "기본 안내";
   return currentDisplayLabel(screen.display, screen.options);
 }
+
+/**
+ * The stored output is something the audience screen can draw: the picker's own offer rule (published, switched on, a Q&A with an
+ * approved question, a photo output with an approved photo), a stored draw result that still exists, a quiz that is not rotating away.
+ * It reuses those rules instead of projecting the screen again; anything else makes the line say 송출 설정, not 현재 송출.
+ */
+function outputDrawable(screen: ProgramScreen): boolean {
+  const { display, options } = screen;
+  if (display.type === "idle") return true;
+  if (display.type === "quiz") return options.modules.some((module) => module.id === display.moduleId && module.type === "quiz") && !quizRotates(display, options);
+  if (display.type === "draw") {
+    const module = options.modules.find((item) => item.id === display.moduleId && item.type === "draw" && item.published && item.enabled !== false);
+    return module !== undefined && (display.drawId ? module.draws.some((draw) => draw.id === display.drawId) : module.draws.length > 0);
+  }
+  return displayChoices(options).some((choice) => choice.value === displayKey(display));
+}
+
+/**
+ * The line above the preview: what the audience screen is set to show, read from the stored output alone (never from the selected
+ * program). `was` is the same fact as a confirmation's "before" phrase. A hidden screen says so instead of 현재 송출 and names the set
+ * output behind the mask; an output the screen cannot draw (unpublished, switched off, nothing approved yet, unknown) is 송출 설정
+ * with its name, so nothing claims what the audience sees; with the screen feature off nothing is on air at all.
+ */
+export type ScreenLine = { kind: "off" | "hidden" | "idle" | "on" | "unverified"; tag: string; name: string; was: string };
+export function screenLine(screen: ProgramScreen): ScreenLine {
+  const name = screenNowLabel(screen);
+  const line = (kind: ScreenLine["kind"], tag: string, shown: string): ScreenLine => ({
+    kind, tag, name: shown, was: kind === "on" || kind === "idle" ? `지금 대형 화면: ${shown}` : kind === "hidden" ? `지금 대형 화면: ${tag} · ${shown}` : `${tag}: ${shown}`,
+  });
+  if (!screen.screenOn) return line("off", "대형 화면 꺼짐", name);
+  if (screen.hidden) return line("hidden", "화면 가림", `설정된 화면 · ${name}`);
+  if (screen.display.type === "idle") return line("idle", "현재 송출", name);
+  return outputDrawable(screen) ? line("on", "현재 송출", name) : line("unverified", "송출 설정", name);
+}
+
+/**
+ * The button that puts a program on the screen names it. The quoted title plus the fixed noun 화면 keeps the particle right for
+ * any last letter of the title (으로 always follows 화면); a title ending in a consonant never gets a vowel-ending particle.
+ */
+export function screenActionLabel(title: string, replacing: boolean): string {
+  return replacing ? `‘${title}’ 화면으로 교체` : `‘${title}’ 화면 띄우기`;
+}

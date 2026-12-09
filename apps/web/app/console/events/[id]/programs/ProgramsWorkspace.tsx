@@ -40,7 +40,7 @@ import StatusPill from "../../../console-ui/StatusPill";
 import TemplateChooser, { TemplateGroups } from "./TemplateChooser";
 import DrawEventRow from "./DrawEventRow";
 import { ScreenAction, type ScreenActionProps } from "./ScreenControls";
-import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, reviewedDisplaySnapshot, screenAirKind, screenNowLabel, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
+import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, reviewedDisplaySnapshot, screenAirKind, screenLine, screenNowLabel, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
 import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
 import { type GradePayload, type GradeResult } from "./QuizGrading";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
@@ -2162,11 +2162,11 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const selectedModule = state.modules.find((module) => module.id === selectedId) ?? null;
   const selectedDraw = visibleDrawEvents.find((event) => event.key === selectedId) ?? null;
   const selectedShownOnScreen = selectedModule ? ["poll", "quiz", "qa", "draw", "photo"].includes(selectedModule.type) : selectedDraw !== null;
-  // What is on air is read from the stored output alone (not from the permission or the picker's choices), see screenAirKind.
-  const airKind = screenAirKind(state.screen, selectedModule
-    ? { kind: "module", id: selectedModule.id, type: selectedModule.type, firstPhotoId: photoModule?.id ?? null }
-    : selectedDraw?.kind === "stage" ? { kind: "stage", programId: selectedDraw.key.replace(/^stage:/u, "") } : { kind: "none" });
   const screenIdle = state.screen.display.type === "idle";
+  // E-style board: above the preview one line says what the audience screen shows now (the stored output, never the selected program) with
+  // the way to open that screen at its end; below the preview sit the selected program's actions, then the screen utilities as their own group.
+  const screenHiddenNow = state.screen.hidden;
+  const line = screenLine(state.screen);
   const screenPreviewSlot = selectedShownOnScreen ? (
     !state.screen.screenOn ? (
       <p className={styles.screenOff} data-screen-line="off">
@@ -2175,24 +2175,31 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       </p>
     ) : (
       <div className={styles.screenStage}>
-        <p id="program-screen-status" role="status" tabIndex={-1} className={styles.screenLabel}>
-          <StatusPill tone={airKind === "idle" ? "neutral" : "live"} size="sm" dot={!state.screen.hidden && (airKind === "this" || airKind === "other")}>
-            {airKind === "this" ? "이 프로그램" : airKind === "idle" ? "기본 안내" : airKind === "notice" ? "공지" : "다른 프로그램"}
-          </StatusPill>
-          {state.screen.hidden ? <StatusPill tone="wait" size="sm">화면 가림</StatusPill> : null}
-          <span>지금 화면 · {screenNowLabel(state.screen)}</span>
-        </p>
+        <div className={styles.screenHead}>
+          <p id="program-screen-status" role="status" tabIndex={-1} className={styles.screenLabel} data-screen-line={line.kind}>
+            <span className={styles.screenTag} data-tone={line.kind === "on" ? "live" : "quiet"}>{line.tag}</span>
+            <span aria-hidden="true">·</span>
+            <strong>{line.name}</strong>
+          </p>
+          {screenHref ? <ProductLink variant="ghost" href={screenHref} target={`eventouch-screen-${encodeURIComponent(state.screen.slug)}`}>대형 화면 열기</ProductLink> : null}
+        </div>
         {screenHref ? <div className={styles.screenFit}><DeviceFrame variant="screen" fixed maxDisplayWidth={960} scrollLabel="대형 화면 미리보기"><iframe className={styles.screenPreview} src={screenHref} title="대형 화면 미리보기" tabIndex={-1} loading="lazy" /></DeviceFrame></div> : null}
       </div>
     )
   ) : null;
-  const screenExtraControls = selectedShownOnScreen && state.screen.screenOn ? (
-    <>
-      {state.canDisplay ? <ProductButton type="button" variant="ghost" disabled={writeLocked || selectingLocked} onClick={() => setScreenPending({ target: null, hidden: !state.screen.hidden, seen: state.screen })}>{state.screen.hidden ? "다시 보이기" : "화면 가리기"}</ProductButton> : null}
-      {state.canDisplay && !screenIdle ? <ProductButton type="button" variant="ghost" disabled={writeLocked || selectingLocked} onClick={() => setScreenPending({ target: null, seen: state.screen })}>기본 안내로 전환</ProductButton> : null}
-      {screenHref ? <ProductLink variant="ghost" href={screenHref} target={`eventouch-screen-${encodeURIComponent(state.screen.slug)}`}>대형 화면 열기</ProductLink> : null}
-    </>
+  const screenExtraControls = selectedShownOnScreen && state.screen.screenOn && state.canDisplay ? (
+    <div role="group" aria-labelledby="program-screen-controls" className={styles.screenUtilities}>
+      <span id="program-screen-controls" className={styles.screenUtilityLabel}>대형 화면 조작</span>
+      <ProductButton type="button" variant="ghost" disabled={writeLocked || selectingLocked} onClick={() => setScreenPending({ target: null, hidden: !screenHiddenNow, seen: state.screen })}>{screenHiddenNow ? "다시 보이기" : "화면 가리기"}</ProductButton>
+      {!screenIdle ? <ProductButton type="button" variant="ghost" disabled={writeLocked || selectingLocked} onClick={() => setScreenPending({ target: null, seen: state.screen })}>기본 안내로 전환</ProductButton> : null}
+    </div>
   ) : null;
+
+  // A screen-change confirmation names what goes up and what the screen was set to when the operator looked (the same facts as the line).
+  const seenLine = screenPending ? screenLine(screenPending.seen) : null;
+  const screenConfirmSummary = screenPending === null || seenLine === null ? ""
+    : screenPending.hidden !== undefined ? (screenPending.hidden ? "관객 화면을 가릴까요? 프로그램은 계속 진행됩니다." : "관객 화면을 다시 표시할까요?")
+    : `${screenPending.target ? `‘${screenPending.target.title}’ 화면으로 바꿀까요?` : "기본 안내로 전환할까요?"} ${seenLine.was}. 진행 중인 프로그램은 종료되지 않습니다.${screenPending.seen.hidden ? " 화면 가림은 유지됩니다." : ""}`;
 
   return (
     <ConsolePage
@@ -2375,7 +2382,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
               ) : null}
             </div>
             <ul className={styles.studioChoices}>
-              {moduleGroups.flatMap(group => [...group.modules.map(module => ({ key: module.id, title: module.title, label: typeLabel(module.type), status: statusLabel(module), onAir: screenAirKind(state.screen, { kind: "module", id: module.id, type: module.type, firstPhotoId: photoModule?.id ?? null }) === "this" })), ...group.draws.map(event => ({ key: event.key, title: event.title, label: event.typeLabel, status: event.status === "OPEN" ? "진행 중" : event.status === "CLOSED" ? "종료" : "준비 중", onAir: screenAirKind(state.screen, event.kind === "stage" ? { kind: "stage", programId: event.key.replace(/^stage:/u, "") } : { kind: "none" }) === "this" }))]).map(item => <li key={item.key}><button type="button" data-program-row="" aria-pressed={selectedId === item.key} disabled={selectingLocked} onClick={() => chooseProgram(item.key, true)}><strong>{item.title}</strong><span>{item.label} · {item.status}{item.onAir ? " · 화면 표시 중" : ""}</span></button></li>)}
+              {moduleGroups.flatMap(group => [...group.modules.map(module => ({ key: module.id, title: module.title, label: typeLabel(module.type), status: statusLabel(module), onAir: screenAirKind(state.screen, { kind: "module", id: module.id, type: module.type, firstPhotoId: photoModule?.id ?? null }) === "this" && line.kind === "on" })), ...group.draws.map(event => ({ key: event.key, title: event.title, label: event.typeLabel, status: event.status === "OPEN" ? "진행 중" : event.status === "CLOSED" ? "종료" : "준비 중", onAir: screenAirKind(state.screen, event.kind === "stage" ? { kind: "stage", programId: event.key.replace(/^stage:/u, "") } : { kind: "none" }) === "this" && line.kind === "on" }))]).map(item => <li key={item.key}><button type="button" data-program-row="" aria-pressed={selectedId === item.key} disabled={selectingLocked} onClick={() => chooseProgram(item.key, true)}><strong>{item.title}</strong><span>{item.label} · {item.status}{item.onAir ? " · 화면 표시 중" : ""}</span></button></li>)}
             </ul>
             {visibleModules.length > moduleLimit ? <ProductButton type="button" variant="ghost" onClick={revealMoreModules}>더 보기 ({visibleModules.length - moduleLimit})</ProductButton> : null}
             </section>
@@ -2561,7 +2568,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         </div>
       ) : null}
 
-      {screenPending ? <ConsoleDialog title="대형 화면 확인" onClose={() => setScreenPending(null)}><ConsoleConfirm summary={screenPending.hidden !== undefined ? (screenPending.hidden ? "관객 화면을 가릴까요? 프로그램은 계속 진행됩니다." : "관객 화면을 다시 표시할까요?") : screenPending.target ? `‘${screenPending.target.title}’(으)로 화면을 바꿀까요? 진행 중인 프로그램은 종료되지 않습니다.` : "기본 안내로 전환할까요? 진행 중인 프로그램은 종료되지 않습니다."} confirmLabel="확인" busy={busy !== null} onCancel={() => setScreenPending(null)} onConfirm={() => { const pending = screenPending; setScreenPending(null); if (sameScreenOutput(pending.seen, state.screen)) void changeScreen(pending.target, { seen: pending.seen, hidden: pending.hidden, focusStatus: true }); else setFailure("대형 화면이 그사이 바뀌었습니다. 확인한 뒤 다시 선택하세요."); }} /></ConsoleDialog> : null}
+      {screenPending ? <ConsoleDialog title="대형 화면 확인" onClose={() => setScreenPending(null)}><ConsoleConfirm summary={screenConfirmSummary} confirmLabel="확인" busy={busy !== null} onCancel={() => setScreenPending(null)} onConfirm={() => { const pending = screenPending; setScreenPending(null); if (sameScreenOutput(pending.seen, state.screen)) void changeScreen(pending.target, { seen: pending.seen, hidden: pending.hidden, focusStatus: true }); else setFailure("대형 화면이 그사이 바뀌었습니다. 확인한 뒤 다시 선택하세요."); }} /></ConsoleDialog> : null}
 
       {templateOpen && state.kind === "ready" && state.canManage ? (
         <TemplateChooser
@@ -2687,7 +2694,7 @@ function ModuleCard(props: {
   featureOn: boolean;
   /** 대형 화면에 띄우기 / 내리기 for this row; null when the account or the row cannot. */
   screenAction: ScreenActionProps | null;
-  /** 통합 작업판: the selected row's large-screen preview (under the name line) and the extra screen controls (in the action line). */
+  /** 통합 작업판: the selected row's large-screen preview (under the name line) and the screen utility group (under the action line). */
   previewSlot?: ReactNode;
   screenControls?: ReactNode;
   /** The reviewed venue-screen read this list was drawn from (only for the direct-start guard). */
@@ -2780,7 +2787,7 @@ function ModuleCard(props: {
   const state = module.status === "OPEN" ? "live" : module.status === "CLOSED" ? "done" : "prep";
   // A revealed quiz stays closed: its answer is public, so the server refuses to reopen it.
   const revealedQuiz = module.type === "quiz" && module.revealed;
-  const rowAction = module.status === "DRAFT" ? { label: "시작", to: "OPEN" as const } : module.status === "CLOSED" && !revealedQuiz ? { label: "다시 열기", to: "OPEN" as const } : module.status === "OPEN" ? { label: "종료", to: "CLOSED" as const } : null;
+  const rowAction = module.status === "DRAFT" ? { label: "시작", to: "OPEN" as const } : module.status === "CLOSED" && !revealedQuiz ? { label: "다시 열기", to: "OPEN" as const } : module.status === "OPEN" ? { label: "프로그램 종료", to: "CLOSED" as const } : null;
   // 종료 cuts attendee participation and is hard to undo, so it is the destructive role (U1) and its
   // confirmation starts on the safe choice; 시작 / 다시 열기 keep primary / ghost.
   const actionsDisabled = props.busy !== null || props.locked || !props.featureOn;
@@ -2811,13 +2818,12 @@ function ModuleCard(props: {
           <StatusPill tone={eventPillTone(pill.tone)} dot={pill.tone === "live"} align="end">{pill.label}</StatusPill>
         </summary>
       {props.previewSlot}
-      {rowAction || props.screenAction || props.screenControls ? (
+      {rowAction || props.screenAction ? (
         <div className={styles.rowActions}>
           {props.screenAction && !props.screenAction.onAir ? <ScreenAction action={props.screenAction} primary /> : null}
           {rowAction ? (
             <ProductButton type="button" variant={rowAction.to === "CLOSED" ? "destructive" : props.screenAction && !props.screenAction.onAir ? "ghost" : "primary"} disabled={actionsDisabled || !!props.statusPending} onClick={() => props.onRequestStatus(rowAction.to)}>{rowAction.label}</ProductButton>
           ) : null}
-          {props.screenControls}
         </div>
       ) : null}
       {props.statusPending && statusConfirm ? (
@@ -2832,6 +2838,7 @@ function ModuleCard(props: {
           onCancel={props.onCancelStatus}
         />
       ) : null}
+      {props.screenControls}
         <div className={styles.moduleBody}>
           {module.type === "draw" ? <EventStepper steps={lifecycleSteps(facts)} rewardsHref={props.rewardsHref} rewardCount={props.rewardCount} /> : null}
           {!props.featureOn ? (

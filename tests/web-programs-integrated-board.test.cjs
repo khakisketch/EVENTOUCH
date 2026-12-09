@@ -98,20 +98,67 @@ test("AA8: the ?program= helpers mark only a pushed entry and ignore anything th
   go("/console/events/e/programs?program=p-1"); calls.length = 0; sandbox.writeProgramParam("p-1", "push"); assert.equal(calls.length, 0);
 });
 
-test("AA7: the preview and the 지금 화면 label belong to the selected row, with a chip that tells selected from on air", () => {
+test("AA9: the 현재 송출 line reads the stored output; hidden, idle and an output the screen cannot draw each say so", () => {
+  const d = loadDisplay();
+  const modules = [
+    row("p", "poll", { title: "가장 기대되는 세션은?" }),
+    row("q", "quiz", { title: "오프닝 OX 퀴즈" }),
+    row("qc", "quiz", { title: "마감 퀴즈", status: "CLOSED" }),
+    row("qd", "quiz", { title: "초안 퀴즈", published: false, status: "DRAFT" }),
+    row("qa", "qa", { title: "세션 질문" }),
+    row("d", "draw", { title: "럭키", status: "CLOSED", drawHistory: [{ id: "r2", published: true, programName: "B", at: "2026-12-01T02:00:00Z" }, { id: "r1", published: true, programName: "A", at: "2026-12-01T01:00:00Z" }] }),
+  ];
+  const line = (display, workspace = {}, features) => plain(d.screenLine(screenOf(d, { display, modules, ...workspace }, features)));
+  assert.deepEqual(line({ type: "poll", moduleId: "p" }), { kind: "on", tag: "현재 송출", name: "투표 · 가장 기대되는 세션은?", was: "지금 대형 화면: 투표 · 가장 기대되는 세션은?" });
+  assert.deepEqual(line({ type: "idle" }), { kind: "idle", tag: "현재 송출", name: "기본 안내", was: "지금 대형 화면: 기본 안내" });
+  assert.equal(line({ type: "quiz", moduleId: "q" }).kind, "on", "a running quiz");
+  assert.deepEqual(line({ type: "quiz", moduleId: "qc" }), { kind: "on", tag: "현재 송출", name: "퀴즈 · 마감 퀴즈 · 응답 마감", was: "지금 대형 화면: 퀴즈 · 마감 퀴즈 · 응답 마감" }, "a closed quiz keeps showing its public count");
+  assert.equal(line({ type: "draw", moduleId: "d", drawId: "r1" }).kind, "on", "an older published result is still what the screen draws");
+  assert.equal(line({ type: "draw", moduleId: "d" }).kind, "on", "a stored draw without a result id follows the newest");
+  // A masked screen does not claim to be on air; it names the set output behind the mask (idle included).
+  assert.deepEqual(line({ type: "quiz", moduleId: "q", hidden: true }), { kind: "hidden", tag: "화면 가림", name: "설정된 화면 · 퀴즈 문제 · 오프닝 OX 퀴즈 (참여 중)", was: "지금 대형 화면: 화면 가림 · 설정된 화면 · 퀴즈 문제 · 오프닝 OX 퀴즈 (참여 중)" });
+  assert.deepEqual(line({ type: "idle", hidden: true }), { kind: "hidden", tag: "화면 가림", name: "설정된 화면 · 기본 안내", was: "지금 대형 화면: 화면 가림 · 설정된 화면 · 기본 안내" });
+  // With the screen feature off nothing is on air, whatever is stored.
+  assert.deepEqual(line({ type: "poll", moduleId: "p" }, {}, ["poll"]), { kind: "off", tag: "대형 화면 꺼짐", name: "투표 · 가장 기대되는 세션은?", was: "대형 화면 꺼짐: 투표 · 가장 기대되는 세션은?" });
+  // Outputs the audience screen cannot draw read 송출 설정, never 현재 송출 (nothing is guessed as the selected program).
+  const unverified = (display, workspace, features) => { const result = line(display, workspace, features); assert.equal(result.kind, "unverified"); assert.equal(result.tag, "송출 설정"); assert.equal(result.was, `송출 설정: ${result.name}`, "a confirmation does not call it the current screen"); return result.name; };
+  assert.equal(unverified({ type: "poll", moduleId: "gone" }), "출력 확인 필요", "an unknown output");
+  assert.match(unverified({ type: "poll", moduleId: "p" }, {}, ["screen"]), /기능 꺼짐$/u, "its feature is switched off");
+  assert.equal(unverified({ type: "qa", moduleId: "qa" }), "Q&A · 세션 질문", "a Q&A without an approved question");
+  assert.equal(line({ type: "qa", moduleId: "qa" }, { questions: [{ id: "x", moduleId: "qa", approved: true }] }).kind, "on", "with one approved question it is drawn");
+  assert.equal(unverified({ type: "photo" }), "사진", "no approved photo yet");
+  assert.equal(line({ type: "photo" }, { photos: [{ id: "f", status: "APPROVED" }] }).kind, "on");
+  unverified({ type: "quiz", moduleId: "qd" });
+  unverified({ type: "draw", moduleId: "d", drawId: "r9" });
+  assert.equal(unverified({ type: "draw", moduleId: "d" }, {}, ["poll", "quiz", "qa", "photo", "screen"]).includes("출력"), true, "the draw feature is off");
+  assert.equal(unverified({ type: "notice", noticeId: "n9" }), "출력 확인 필요", "a notice that is not published");
+  assert.equal(line({ type: "notice", noticeId: "n1" }, { notices: [{ id: "n1", title: "입장 안내", published: true }] }).kind, "on");
+});
+
+test("AA9: the named primary button says which program it puts up, with the right particle for any last letter", () => {
+  const d = loadDisplay();
+  assert.equal(d.screenActionLabel("오프닝 OX 퀴즈", true), "‘오프닝 OX 퀴즈’ 화면으로 교체");
+  assert.equal(d.screenActionLabel("가장 기대되는 세션은?", true), "‘가장 기대되는 세션은?’ 화면으로 교체");
+  assert.equal(d.screenActionLabel("현장 경품 추첨", false), "‘현장 경품 추첨’ 화면 띄우기");
+  // Titles ending in a consonant (ㄹ, ㄱ, ㅁ) and a vowel read the same way: the noun after the quote carries the particle.
+  for (const title of ["럭키 드로우", "행사 퀴즈", "경품 추첨 결과", "Q&A", "세션 1 · 질문 답변"]) {
+    const label = d.screenActionLabel(title, true);
+    assert.ok(label.startsWith(`‘${title}’ 화면으로`) && !/[로으]교체$/u.test(label), label);
+  }
+});
+
+test("AA9: the board keeps the preview under a status line with 대형 화면 열기 at its end, the actions under the preview and the utilities as their own group", () => {
   const workspace = read("ProgramsWorkspace.tsx");
   assert.match(workspace, /const selectedShownOnScreen = selectedModule \? \["poll", "quiz", "qa", "draw", "photo"\]\.includes\(selectedModule\.type\) : selectedDraw !== null;/u,
     "survey and board never get a preview; every draw-type row does");
-  assert.match(workspace, /id="program-screen-status" role="status" tabIndex=\{-1\} className=\{styles\.screenLabel\}/u, "the status element the screen commands focus is the label line");
-  assert.match(workspace, /const airKind = screenAirKind\(state\.screen, selectedModule/u, "the chip never goes through moduleScreenAction (permission and picker choices)");
-  assert.doesNotMatch(workspace, /selectedOnAir|moduleScreenAction\(module\)\?\.onAir/u, "neither the chip nor the list's 화면 표시 중 goes through the permission-gated action");
-  assert.match(workspace, /onAir: screenAirKind\(state\.screen, \{ kind: "module"/u, "the list row reads the same function");
+  assert.match(workspace, /<p id="program-screen-status" role="status" tabIndex=\{-1\} className=\{styles\.screenLabel\} data-screen-line=\{line\.kind\}>\s*<span className=\{styles\.screenTag\} data-tone=\{line\.kind === "on" \? "live" : "quiet"\}>\{line\.tag\}<\/span>\s*<span aria-hidden="true">·<\/span>\s*<strong>\{line\.name\}<\/strong>\s*<\/p>\s*\{screenHref \? <ProductLink variant="ghost" href=\{screenHref\}[^>]*>대형 화면 열기<\/ProductLink> : null\}/u,
+    "the status element the screen commands focus is the label line; the open link sits at its end, once");
+  assert.equal((workspace.match(/대형 화면 열기<\/ProductLink>/gu) || []).length, 1, "one open link, not one per control group");
+  assert.doesNotMatch(workspace, /지금 화면 ·|"이 프로그램" : airKind|"다른 프로그램"|airKind/u, "no second chip beside the line, and no selected-program guess");
+  assert.match(workspace, /onAir: screenAirKind\(state\.screen, \{ kind: "module"[^\n]*=== "this" && line\.kind === "on" \}\)\), \.\.\.group\.draws\.map[^\n]*=== "this" && line\.kind === "on" \}\)\)\]\)/u, "the list row reads the permission-free air check, and only while the line says 현재 송출 (not masked, off or unverifiable)");
+  assert.doesNotMatch(workspace, /selectedOnAir|moduleScreenAction\(module\)\?\.onAir/u, "the list's 화면 표시 중 does not go through the permission-gated action");
   assert.match(workspace, /const shown = \(element: HTMLElement \| null\) => element !== null && element\.getClientRects\(\)\.length > 0;/u, "focus never lands on a hidden status line");
   assert.match(workspace, /if \(place >= moduleLimit\) setModuleLimit\(Number\.MAX_SAFE_INTEGER\);/u, "the list opens up only for a program beyond the first page");
-  assert.match(workspace, /이 프로그램" : airKind === "idle" \? "기본 안내" : airKind === "notice" \? "공지" : "다른 프로그램"/u);
-  assert.match(workspace, /dot=\{!state\.screen\.hidden && \(airKind === "this" \|\| airKind === "other"\)\}/u, "a hidden screen has no live dot");
-  assert.match(workspace, /state\.screen\.hidden \? <StatusPill tone="wait" size="sm">화면 가림<\/StatusPill> : null/u);
-  assert.match(workspace, /<span>지금 화면 · \{screenNowLabel\(state\.screen\)\}<\/span>/u);
   assert.match(workspace, /<DeviceFrame variant="screen" fixed maxDisplayWidth=\{960\}/u);
   assert.doesNotMatch(workspace, /선택한 것과 송출 중인 것은 다릅니다|띄우지 않습니다/u, "no explanatory sentences about selected vs on air");
   assert.match(workspace, /previewSlot=\{selectedId === module\.id \? screenPreviewSlot : null\}/u);
@@ -120,14 +167,29 @@ test("AA7: the preview and the 지금 화면 label belong to the selected row, w
   assert.match(workspace, /screenControls=\{selectedId === event\.key \? screenExtraControls : null\}/u);
 });
 
-test("AA7: the extra screen controls keep their commands and join the one action line after the primary button", () => {
+test("AA9: the utility group keeps its commands, appears only for an account that can write display.set, and sits after the action line and its confirmation", () => {
   const workspace = read("ProgramsWorkspace.tsx");
   const row = read("DrawEventRow.tsx");
-  assert.match(workspace, /setScreenPending\(\{ target: null, hidden: !state\.screen\.hidden, seen: state\.screen \}\)\}>\{state\.screen\.hidden \? "다시 보이기" : "화면 가리기"\}/u);
-  assert.match(workspace, /state\.canDisplay && !screenIdle \? <ProductButton[\s\S]{0,160}setScreenPending\(\{ target: null, seen: state\.screen \}\)\}>기본 안내로 전환/u);
-  assert.match(workspace, /\{props\.previewSlot\}\s*\{rowAction \|\| props\.screenAction \|\| props\.screenControls \? \(\s*<div className=\{styles\.rowActions\}>/u, "the preview sits right above the action line");
-  assert.match(workspace, /\{props\.screenControls\}\s*<\/div>/u);
-  assert.match(row, /\{previewSlot\}\s*<div className=\{styles\.rowActions\}>[\s\S]{0,400}\{screenControls\}\s*<\/div>/u, "draw rows use the same order");
+  assert.match(workspace, /const screenExtraControls = selectedShownOnScreen && state\.screen\.screenOn && state\.canDisplay \? \(\s*<div role="group" aria-labelledby="program-screen-controls" className=\{styles\.screenUtilities\}>\s*<span id="program-screen-controls" className=\{styles\.screenUtilityLabel\}>대형 화면 조작<\/span>/u,
+    "no empty labelled group for a read-only account or a screen that is off");
+  assert.match(workspace, /setScreenPending\(\{ target: null, hidden: !screenHiddenNow, seen: state\.screen \}\)\}>\{screenHiddenNow \? "다시 보이기" : "화면 가리기"\}/u);
+  assert.match(workspace, /\{!screenIdle \? <ProductButton[\s\S]{0,160}setScreenPending\(\{ target: null, seen: state\.screen \}\)\}>기본 안내로 전환/u);
+  assert.doesNotMatch(workspace.slice(workspace.indexOf("const screenExtraControls"), workspace.indexOf("return (\n    <ConsolePage")), /variant="(primary|secondary|destructive)"/u, "utilities are ghost");
+  assert.match(workspace, /\{props\.previewSlot\}\s*\{rowAction \|\| props\.screenAction \? \(\s*<div className=\{styles\.rowActions\}>/u, "the preview sits right above the action line");
+  assert.match(workspace, /<ScreenAction action=\{props\.screenAction\} primary \/>[\s\S]{0,700}<\/div>\s*\) : null\}\s*\{props\.statusPending && statusConfirm \? \([\s\S]{0,1600}\) : null\}\s*\{props\.screenControls\}/u, "primary, then the program's own start/end, then its confirmation, then the screen utilities");
+  assert.match(workspace, /\{ label: "프로그램 종료", to: "CLOSED" as const \}/u);
+  assert.match(workspace, /variant=\{rowAction\.to === "CLOSED" \? "destructive"/u, "ending stays the destructive role");
+  assert.match(row, /\{screenButton && !button\.primary \? screenButton : null\}\s*<ProductLink variant=\{button\.primary \? "primary" : "secondary"\}[^>]*>\{button\.label\}<\/ProductLink>\s*\{screenButton && button\.primary \? screenButton : null\}\s*<\/div>\s*\{screenControls\}/u, "draw rows use the same order, and only one orange per row");
+  assert.match(row, /<ScreenAction action=\{screenAction\} primary=\{!button\.primary\} \/>/u);
+});
+
+test("AA9: a screen change confirmation names what goes up and what the screen was set to, from the same line the board shows", () => {
+  const workspace = read("ProgramsWorkspace.tsx");
+  assert.match(workspace, /const seenLine = screenPending \? screenLine\(screenPending\.seen\) : null;/u, "the before phrase is the reviewed read's line, not the live one");
+  assert.match(workspace, /`\$\{screenPending\.target \? `‘\$\{screenPending\.target\.title\}’ 화면으로 바꿀까요\?` : "기본 안내로 전환할까요\?"\} \$\{seenLine\.was\}\. 진행 중인 프로그램은 종료되지 않습니다\.\$\{screenPending\.seen\.hidden \? " 화면 가림은 유지됩니다\." : ""\}`/u);
+  assert.match(workspace, /<ConsoleConfirm summary=\{screenConfirmSummary\} confirmLabel="확인"/u);
+  assert.doesNotMatch(workspace, /screenNowLabel\(screenPending/u, "no second label next to the line");
+  assert.match(workspace, /if \(sameScreenOutput\(pending\.seen, state\.screen\)\) void changeScreen\(pending\.target, \{ seen: pending\.seen, hidden: pending\.hidden, focusStatus: true \}\);/u, "the confirmed request still carries the reviewed output and the focus return");
 });
 
 test("AA7: screen-off and the edit lock are a chip and short helper text, not boxed sentences", () => {
@@ -137,7 +199,7 @@ test("AA7: screen-off and the edit lock are a chip and short helper text, not bo
   assert.doesNotMatch(workspace, /styles\.lockNote/u);
   assert.match(workspace, /접수된 질문이 있어 설정을 바꿀 수 없습니다\. 질문과 답변은 아래에서 관리하세요\./u);
   assert.match(workspace, /추첨 기록이 있어 설정을 바꿀 수 없습니다\. 새 콘텐츠로 만드세요\./u);
-  assert.match(css, /\.screenFit \{ width: min\(100%, 960px, max\(480px, calc\(\(100dvh - 480px\) \* 1\.611\)\)\); margin-inline: auto; \}/u, "the preview is centered and shrinks with the window height, 960px at most");
+  assert.match(css, /\.screenFit \{ width: min\(100%, 960px, max\(480px, calc\(\(100dvh - 500px\) \* 1\.611\)\)\); margin-inline: auto; \}/u, "the preview is centered and shrinks with the window height, 960px at most");
   assert.match(css, /\.studioGrid \{ display: grid; grid-template-columns: minmax\(240px, \.9fr\) minmax\(0, 2\.3fr\)/u, "two columns: list and board");
   assert.match(css, /\.studioSelected \.rowActions > button:only-child:not\(\[data-product-variant="destructive"\]\) \{ flex: 1; \}/u, "a lone 종료 is not stretched into a full-width bar");
   assert.doesNotMatch(css, /#[0-9A-Fa-f]{3,8}\b/u);

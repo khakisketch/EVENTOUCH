@@ -3,6 +3,7 @@
 // recovery are the parent's postCommand, the same display.set 현장 모드 sends.
 
 import ProductButton from "../../../../ui/ProductButton";
+import { screenActionLabel } from "./program-display";
 import styles from "./programs.module.css";
 
 export type ScreenActionProps = {
@@ -17,14 +18,15 @@ export type ScreenActionProps = {
 };
 
 export function ScreenAction({ action, primary = false }: { action: ScreenActionProps; primary?: boolean }) {
-  const label = action.onAir ? "화면에서 내리기" : action.replacing ? "이 화면으로 교체" : "대형 화면에 띄우기";
+  // The button names the program it puts on air, so the target is never confused with what is on air now.
+  const label = action.onAir ? "화면에서 내리기" : screenActionLabel(action.title, action.replacing === true);
   return (
     <ProductButton
       type="button"
       variant={primary ? "primary" : "ghost"}
-      className={primary ? undefined : `${styles.rowAction} ${styles.rowActionQuiet}`}
+      className={primary ? styles.screenNamed : `${styles.rowAction} ${styles.rowActionQuiet} ${styles.screenNamed}`}
       data-screen-action={action.onAir ? "off" : "on"}
-      aria-label={`${action.busy ? "처리 중" : label}: ${action.title}`}
+      aria-label={action.busy ? `처리 중: ${label}` : undefined}
       aria-busy={action.busy || undefined}
       disabled={action.disabled}
       onClick={() => action.onToggle()}

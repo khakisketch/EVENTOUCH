@@ -152,14 +152,14 @@ test("rows carry a quiet 띄우기 / 내리기, the head line names what is on a
   // Ghost, never another white bordered button and never a second orange: 프로그램 만들기 stays the one primary.
   assert.match(controls, /variant=\{primary \? "primary" : "ghost"\}[\s\S]{0,200}rowActionQuiet/u);
   assert.doesNotMatch(controls, /variant="(primary|secondary)"/u);
-  assert.match(controls, /action\.onAir \? "화면에서 내리기" : action\.replacing \? "이 화면으로 교체" : "대형 화면에 띄우기"/u);
-  assert.match(controls, /aria-label=\{`\$\{action\.busy \? "처리 중" : label\}: \$\{action\.title\}`\}/u, "each repeated button names its row, and says so while it works");
+  assert.match(controls, /action\.onAir \? "화면에서 내리기" : screenActionLabel\(action\.title, action\.replacing === true\)/u, "the visible label names the program it puts up");
+  assert.match(controls, /aria-label=\{action\.busy \? `처리 중: \$\{label\}` : undefined\}/u, "the visible name is the accessible name; only the working state is spoken differently");
   assert.match(workspace, /screenAction=\{moduleScreenAction\(module\)\}/u);
   assert.match(workspace, /event\.kind === "stage" \? screenActionFor\(stageScreenTarget\(/u, "only stage draws have a result to put on the screen");
-  assert.match(row, /\{screenAction && !screenAction\.onAir \? <ScreenAction action=\{screenAction\} \/> : null\}/u, "on air the row offers 기본 안내로 전환 instead of a second way to take it off");
+  assert.match(row, /const screenButton = screenAction && !screenAction\.onAir \? <ScreenAction action=\{screenAction\} primary=\{!button\.primary\} \/> : null;/u, "on air the row offers 기본 안내로 전환 instead of a second way to take it off");
   // The line: what is on, the way to the screen in a new window, and the settings way when the feature is off.
   // The code in use is the selected row's board in ProgramsWorkspace.
-  assert.match(workspace, /<span>지금 화면 · \{screenNowLabel\(state\.screen\)\}<\/span>/u);
+  assert.match(workspace, /<strong>\{line\.name\}<\/strong>/u);
   assert.match(workspace, /<ProductLink variant="ghost" href=\{screenHref\} target=\{`eventouch-screen-\$\{encodeURIComponent\(state\.screen\.slug\)\}`\}>대형 화면 열기<\/ProductLink>/u);
   assert.match(workspace, /대형 화면 꺼짐<\/StatusPill>\s*<ProductLink variant="ghost" href=\{settingsHref\}>행사 설정에서 켜기/u);
   // 통합 작업판 (AA7): the old separate 대형 화면 column is gone; its preview and label sit in the selected row.
@@ -215,7 +215,7 @@ test("the output comparison notices a screen someone else changed", () => {
 test("focus goes to the screen status line when the button that was pressed disappears (M2) and the work is announced (L5)", () => {
   const workspace = read("programs", "ProgramsWorkspace.tsx");
   const controls = read("programs", "ScreenControls.tsx");
-  assert.match(workspace, /<p id="program-screen-status" role="status" tabIndex=\{-1\} className=\{styles\.screenLabel\}>/u, "the programs screen's own status line is the board's label");
+  assert.match(workspace, /<p id="program-screen-status" role="status" tabIndex=\{-1\} className=\{styles\.screenLabel\} data-screen-line=\{line\.kind\}>/u, "the programs screen's own status line is the board's label");
   // Rows without that line (survey, board, a phone's list view) hand focus to the program's name, then to its row.
   assert.match(workspace, /const status = document\.getElementById\("program-screen-status"\);\s*const target = shown\(status\) \? status\s*: \[\.\.\.\(selectedSectionRef\.current\?\.querySelectorAll<HTMLElement>\("h3"\) \?\? \[\]\)\]\.find\(shown\)\s*\?\? document\.querySelector<HTMLElement>\('\[data-program-row\]\[aria-pressed="true"\]'\);\s*target\?\.focus\(/u);
   assert.match(workspace, /if \(busy !== null \|\| !screenFocusRef\.current\) return;/u, "focus moves after the work ends, success or not");
