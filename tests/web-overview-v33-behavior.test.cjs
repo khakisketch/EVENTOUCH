@@ -173,7 +173,7 @@ test('schedule: a program without a time is a row (시간 미정), never dropped
 });
 
 // ---- Interaction (client render in a linkedom document) ----
-const { parseHTML } = require('node:module').createRequire(path.join(__dirname, '../package.json'))('linkedom');
+const { parseHTML } = webRequire('linkedom');
 const { window, document } = parseHTML('<!doctype html><html><body><div id="root"></div></body></html>');
 Object.assign(globalThis, { window, document, HTMLElement: window.HTMLElement, Node: window.Node, Event: window.Event });
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

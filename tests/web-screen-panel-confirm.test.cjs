@@ -11,7 +11,7 @@ const { createRequire } = require('node:module');
 const webRequire = createRequire(path.join(__dirname, '../apps/web/package.json'));
 const ts = webRequire('typescript');
 const React = webRequire('react');
-const { parseHTML } = require('linkedom');
+const { parseHTML } = webRequire('linkedom');
 
 const cache = new Map();
 const stub = (render) => ({ __esModule: true, default: render });
