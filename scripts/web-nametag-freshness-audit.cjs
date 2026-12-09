@@ -73,7 +73,7 @@ async function main() {
     assert.equal((await check()).checks.length, 1);
     assert.ok((await result.innerText()).includes(person.name));
     await result.getByRole('button', { name: '네임택 인쇄', exact: true }).click();
-    const preview = page.getByRole('region', { name: '네임택 미리보기', exact: true });
+    const preview = page.getByRole('region', { name: '명찰 미리보기', exact: true });
     const retry = preview.getByRole('button', { name: '최신 정보 다시 확인', exact: true });
     const print = preview.getByRole('button', { name: '인쇄하기', exact: true });
     await retry.waitFor();

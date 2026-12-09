@@ -55,7 +55,7 @@ async function main() {
       await target.addInitScript(() => { window.print = () => { window.__printCalls = (window.__printCalls || 0) + 1; }; });
       return target;
     }
-    const preview = () => page.getByRole('region', { name: '네임택 미리보기', exact: true });
+    const preview = () => page.getByRole('region', { name: '명찰 미리보기', exact: true });
     const paper = () => preview().getByLabel('용지 규격', { exact: true });
     const print = () => preview().getByRole('button', { name: '인쇄하기', exact: true });
     const visibleText = () => page.locator('[data-nametag-output]').innerText();
@@ -103,7 +103,7 @@ async function main() {
     async function openRosterTag(identity) {
       await page.locator('#roster-search').fill(identity.name);
       await page.getByRole('button', { name: `${identity.name} 참가자 상세`, exact: true }).click();
-      await page.getByRole('dialog').getByText('네임택 인쇄', { exact: true }).click();
+      await page.getByRole('dialog').getByText('명찰 인쇄', { exact: true }).click();
       await preview().waitFor();
     }
     const MM = 96 / 25.4;

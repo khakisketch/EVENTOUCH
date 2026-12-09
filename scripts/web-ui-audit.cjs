@@ -120,7 +120,7 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForFunction(() => document.querySelector('[role="dialog"]')?.getAttribute('aria-modal') === 'true');
     check('phone detail is modal', await page.evaluate(() => document.body.style.overflow === 'hidden'));
-    const printDisclosure = panel.locator('summary').filter({ hasText: '네임택 인쇄' });
+    const printDisclosure = panel.locator('summary').filter({ hasText: '명찰 인쇄' });
     const closeDetail = panel.getByRole('button', { name: '닫기', exact: true });
     await closeDetail.focus(); await page.keyboard.press('Tab');
     // The first stop is the header's visible close (X) control (V24), never a collapsed print field.
