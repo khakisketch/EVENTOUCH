@@ -76,6 +76,7 @@ test("presence chips: 연결됨 / 끊김 · 마지막 통신 HH:MM:SS / 미접�
   assert.equal(revoked.label, "접근 해제됨", "a revoked screen is never shown as connected");
   assert.equal(model.connectedCount([screen("a", { presence: { state: "connected", connected: true, lastSeenAt: "x", lastTransport: "sse" } }), screen("b"), screen("c", { revokedAt: "x", presence: { state: "connected", connected: true, lastSeenAt: "x", lastTransport: "sse" } })]), 1);
   assert.equal(model.followingCount([screen("a", { content: { kind: "follow" } }), screen("b"), screen("c", { content: { kind: "follow" } })]), 2);
+  assert.equal(model.followingCount([screen("a", { content: { kind: "follow" } }), screen("b", { content: { kind: "follow" }, revokedAt: "2026-12-16T02:00:00Z" })]), 1, "an access-revoked screen follows nothing");
 });
 
 test("the picker offers the fixed scenes, one desk result per live desk, then the existing program choices", () => {
@@ -130,7 +131,7 @@ test("a bulk write carries the revisions the operator saw; 'all' names every scr
 test("per-screen results read applied / changed / gone and keep the names the operator confirmed", () => {
   const model = loadModel();
   const rows = plain(model.resultRows({ results: [{ id: "a", applied: true, revision: 5 }, { id: "b", applied: false, code: "CHANGED" }, { id: "c", applied: false, code: "GONE" }] }, { a: "입구 A", b: "입구 B", c: "로비" }));
-  assert.deepEqual(rows.map((row) => [row.name, row.label]), [["입구 A", "적용됨"], ["입구 B", "바뀌어 건너뜀"], ["로비", "없음"]]);
+  assert.deepEqual(rows.map((row) => [row.name, row.label]), [["입구 A", "적용됨"], ["입구 B", "바뀌어 건너뜀"], ["로비", "삭제되어 건너뜀"]]);
   assert.equal(model.resultSummary(rows), "3대 중 1대에 적용했습니다.");
   assert.deepEqual(plain(model.resultRows({ nope: true }, {})), []);
 });
@@ -216,9 +217,11 @@ test("every write goes through one receipt path: a fresh command id, the answer 
   assert.match(hook, /SCREENS_POLL_MS = 10000/u);
   assert.match(hook, /subscribeConsoleFreshness/u);
   const panel = programs("ScreensPanel.tsx");
-  assert.match(panel, /\{UNCERTAIN_NOTE\}/u, "an uncertain write shows 처리 결과가 불확실합니다 and the lock stays");
+  assert.equal(panel.split("{UNCERTAIN_NOTE}").length - 1, 1, "the uncertain note is rendered once, at the top, and run() does not add a second copy");
   assert.match(hook, /처리 결과가 불확실합니다/u);
-  assert.match(panel, /const locked = writer\.locked \|\| stale \|\| !canManage/u, "an uncertain, unread or unauthorised panel is locked");
+  assert.match(panel, /const writeBlocked = writer\.locked \|\| stale;/u, "an uncertain or unread panel blocks every write");
+  assert.match(panel, /const locked = writeBlocked \|\| !canManage;/u, "screen management also needs the programs capability");
+  assert.match(panel, /const policyLocked = writeBlocked \|\| !canPolicy;/u, "공개 정보 needs the settings capability and not the programs one");
   assert.equal(panel.split("writer.write(").length - 1, 1, "the panel sends only through run()");
 });
 
@@ -275,13 +278,14 @@ test("the panel: one primary, ghosts otherwise, every destructive step inside a 
 
 test("공개 정보 block: radios, 소속, the required notice check, the draw-policy sentence, and the settings gate", () => {
   const panel = programs("ScreensPanel.tsx");
-  assert.match(panel, /<ConsoleChoiceGroup id=\{`\$\{uid\}-policy-name`\} label="이름" value=\{form\.name\} options=\{NAME_POLICY_CHOICES\} disabled=\{!canPolicy \|\| locked\}/u);
+  assert.match(panel, /<ConsoleChoiceGroup id=\{`\$\{uid\}-policy-name`\} label="이름" value=\{form\.name\} options=\{NAME_POLICY_CHOICES\} disabled=\{policyLocked\}/u);
   assert.match(panel, /참가자에게 공개 사실을 알렸습니다/u);
   assert.match(panel, /required=\{policyDiscloses\(form\)\}/u);
   assert.match(panel, /추첨 당첨자 이름은 기존 추첨 공개 설정을 따릅니다/u);
-  assert.match(panel, /disabled=\{!canPolicy \|\| locked \|\| !policyDirty\(policy, form\) \|\| !policyWrite\(policy, form\)\}/u);
+  assert.match(panel, /disabled=\{policyLocked \|\| !policyDirty\(policy, form\) \|\| !policyWrite\(policy, form\)\}/u);
   assert.match(panel, /행사 설정 권한이 있는 운영자만 바꿀 수 있습니다/u);
-  assert.match(readFile(APP, "EventScreenControl.tsx"), /canPolicy=\{canScreenPolicy && canDisplay\}/u);
+  assert.match(readFile(APP, "EventScreenControl.tsx"), /canPolicy=\{canScreenPolicy\}/u, "a settings-only manager can change 공개 정보 even without programs");
+  assert.doesNotMatch(readFile(APP, "EventScreenControl.tsx"), /canPolicy=\{canScreenPolicy && canDisplay\}/u);
 });
 
 test("the issue dialog: the address once, copy and open as ghosts, a QR that says it is not for attendees, and no storage of the address", () => {
@@ -290,11 +294,97 @@ test("the issue dialog: the address once, copy and open as ghosts, a QR that say
   assert.match(dialog, /SHOW_ONCE_NOTE = "이 주소는 지금만 보입니다\. 다시 받으려면 재발급하세요\(기존 주소는 해제\)"/u);
   assert.match(dialog, /NO_ADDRESS_NOTE = "주소를 다시 표시할 수 없습니다\. 재발급하세요"/u);
   assert.match(dialog, /variant="ghost" onClick=\{\(\) => void copyAddress\(\)\}>주소 복사</u);
-  assert.match(dialog, /<ProductLink variant="ghost" href=\{url\} target="_blank" rel="noopener noreferrer">\s*새 창에서 열기/u);
+  assert.match(dialog, /<ProductLink variant="ghost" href=\{url\} target="_blank" rel="noopener noreferrer" prefetch=\{false\}>\s*새 창에서 열기/u);
   assert.match(dialog, /<QRCode value=\{url\}/u);
   assert.match(dialog, /<figcaption className=\{styles\.screenQrBand\}>\{QR_LABEL\}/u);
   const css = programs("screens-panel.module.css");
   assert.match(css, /\.screenQr \{[^}]*border: 2px dashed/u, "framed unlike the attendee ticket QR");
+});
+
+test("공개 정보 입력은 시작할 때 본 revision으로 저장하고, 그사이 바뀌면 버린다", () => {
+  const model = loadModel();
+  const seen = { name: "full", company: true, confirmedAt: "x", revision: 5 };
+  const draft = model.startPolicyDraft(seen, { name: "none", company: false, notified: false });
+  assert.equal(draft.baseRevision, 5);
+  assert.equal(model.policyDraftStale(seen, draft), false);
+  const after = { ...seen, name: "none", company: false, revision: 6 };
+  assert.equal(model.policyDraftStale(after, draft), true, "another operator saved in between");
+  assert.equal(model.policyDraftStale(after, null), false);
+  // 최신 revision이 아니라 입력을 시작할 때 본 revision이 간다.
+  assert.equal(plain(model.policyWrite(after, draft.form, draft.baseRevision)).payload.expectedRevision, 5);
+  assert.equal(plain(model.policyWrite(after, draft.form)).payload.expectedRevision, 6, "without a base the latest one is used");
+  assert.equal(model.POLICY_CHANGED_NOTE, "다른 운영자가 공개 정보를 바꿨습니다. 다시 확인해 주세요.");
+  const panel = programs("ScreensPanel.tsx");
+  assert.match(panel, /policyDraftStale\(policy, formDraft\)/u);
+  assert.match(panel, /policyWrite\(policy, form, draftLive\.baseRevision\)/u, "the save sends the draft's own base revision");
+  assert.match(panel, /\{draftStale \? <ConsoleNotice tone="warning" role="status">\{POLICY_CHANGED_NOTE\}/u);
+  assert.match(panel, /code !== "SCREEN_CHANGED"[\s\S]*?POLICY_CHANGED_NOTE/u, "a server conflict says the same thing");
+  // 이름 입력도 같다.
+  assert.match(panel, /draft\.base === screen\.revision/u);
+  assert.match(panel, /setDraft\(\{ text: event\.target\.value, base: screen\.revision \}\)/u);
+  assert.match(panel, /\{NAME_CHANGED_NOTE\}/u);
+  assert.match(panel, /onRename\(nameValue\.trim\(\), \(\) => setDraft\(null\)\)/u, "the typed name is cleared only when the write is confirmed");
+});
+
+test("an open confirm obeys the locks; the notes sit beside their action", () => {
+  const panel = programs("ScreensPanel.tsx");
+  assert.match(panel, /busy=\{writer\.busy \|\| \(ask\.kind === "policy" \? policyLocked : locked\)\}/u);
+  assert.match(panel, /if \(current\.kind === "policy" \? policyLocked : locked\) return;/u);
+  assert.doesNotMatch(panel, /\{message \? <ConsoleNotice/u, "no free-floating message at the top of the panel");
+  for (const scope of ["SCOPE_ADD", "SCOPE_LIST", "SCOPE_SELECTION", "SCOPE_ALL", "SCOPE_POLICY"]) assert.match(panel, new RegExp(`renderNotes\\(${scope}\\)`, "u"), `${scope} has a place for its note`);
+  assert.match(panel, /renderNotes\(screen\.id\)/u);
+  assert.match(panel, /renderNotes\(`\$\{screen\.id\}:name`\)/u);
+  assert.match(panel, /renderNotes\(`\$\{screen\.id\}:danger`\)/u);
+  // 한 줄에 적용하면 다른 줄의 선택은 그대로다.
+  assert.match(panel, /if \(bulkScope\) \{ setBulk\(null\); setSelected\(\[\]\); \}/u);
+  // 데스크·프로그램 목록을 못 읽으면 그렇다고 말한다.
+  assert.match(panel, /데스크와 프로그램 목록을 불러오지 못했습니다/u);
+  assert.match(panel, /data-screen-manage=\{screen\.id\}/u, "focus returns to the row's 관리 button");
+});
+
+test("the recovery wording for a lost address says it cannot be shown again and how to get a new one", () => {
+  const want = "주소는 다시 볼 수 없습니다. 대형 화면 → 독립 스크린에서 해당 스크린 주소를 재발급하세요(재발급이었다면 기존 주소는 이미 해제됨)";
+  for (const source of [readFile(WEB, "app", "ui", "OperatorReceiptRecovery.tsx"), readFile(WEB, "app", "OrganizationSwitcher.tsx")]) {
+    assert.ok(source.includes(want));
+    assert.match(source, /screen\.create[\s\S]{0,80}screen\.reissue/u);
+  }
+});
+
+test("추첨 준비 choices: only open draw programs that still have places, shipped in the display.set ready shape", () => {
+  const model = loadModel();
+  const mods = { ...options, modules: [...options.modules, { id: "d2", type: "draw", title: "경품", published: true, enabled: true, revealed: false, status: "OPEN", draws: [] }, { id: "d3", type: "draw", title: "꺼짐", published: true, enabled: false, revealed: false, status: "OPEN", draws: [] }] };
+  const workspace = { drawPrograms: [
+    { id: "g1", moduleId: "d2", name: "1부 추첨", status: "OPEN", quota: 3, winners: [{ cancelled: false }, { cancelled: true }] },
+    { id: "g2", moduleId: "d2", name: "가득 참", status: "OPEN", quota: 1, winners: [{ cancelled: false }] },
+    { id: "g3", moduleId: "d2", name: "닫힘", status: "CLOSED", quota: 5, winners: [] },
+    { id: "g4", moduleId: "d1", name: "모듈이 닫힘", status: "OPEN", quota: 5, winners: [] },
+    { id: "g5", moduleId: "d3", name: "기능 꺼짐", status: "OPEN", quota: 5, winners: [] },
+  ] };
+  const ready = plain(model.liveDrawPrograms(workspace, mods));
+  assert.deepEqual(ready, [{ id: "g1", moduleId: "d2", name: "1부 추첨" }], "a cancelled winner frees a place; full, closed and switched-off programs are not offered");
+  const choices = plain(model.contentChoices(mods, desks, ready));
+  assert.equal(choices.find((choice) => choice.value === "drawready|d2|g1").label, "추첨 준비 · 1부 추첨");
+  assert.deepEqual(plain(model.contentPayload("drawready|d2|g1")), { kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "g1" } });
+  assert.equal(model.contentPayload("drawready|d2|"), null);
+  assert.equal(model.contentLabel({ kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "g1" } }, mods, desks, ready), "추첨 준비 · 1부 추첨");
+  assert.equal(model.contentLabel({ kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "zz" } }, mods, desks, ready), "추첨 준비 화면");
+  assert.equal(model.contentLabel({ kind: "checkins", deskId: "zz", showSeconds: 5 }, options, desks, [], false), "데스크 체크인 결과 · 데스크 확인 중 · 5초", "an unread desk list is not called a missing desk");
+  const control = readFile(APP, "EventScreenControl.tsx");
+  assert.match(control, /liveDrawPrograms\(result\.workspace, result\.screen\.options\)/u);
+  assert.match(control, /programs=\{drawPrograms\}/u);
+  assert.match(control, /followingCount\(screens\.view\.screens\) > 0/u, "the following line is hidden at zero");
+});
+
+test("confirm sentences stay short with many targets, and the policy sentence reads as Korean", () => {
+  const model = loadModel();
+  const names = Array.from({ length: 12 }, (_, index) => `스크린 ${index + 1}`);
+  const text = model.quoteNames(names);
+  assert.ok(text.startsWith("‘스크린 1’, ‘스크린 2’") && text.includes("‘스크린 8’") && !text.includes("‘스크린 9’"));
+  assert.ok(text.endsWith(" 외 4대"));
+  assert.equal(model.quoteNames(["가", "나"]), "‘가’, ‘나’");
+  assert.equal(model.policySentence({ name: "none", company: false }), "이름은 보이지 않게, 소속은 보이지 않게");
+  assert.equal(model.policySentence({ name: "full", company: true }), "이름은 전체 이름으로, 소속은 보이게");
+  assert.doesNotMatch(programs("ScreensPanel.tsx"), /\$\{policySummary\(form\)\}\(으\)로/u);
 });
 
 test("the raw token lives only in the dialog: no storage API, cookie, history or URL write anywhere in the screen console", () => {
@@ -306,7 +396,7 @@ test("the raw token lives only in the dialog: no storage API, cookie, history or
   // 주소는 응답에서 한 번 만들어 대화상자 상태(issued)로만 들고, 닫으면 지운다.
   const panel = programs("ScreensPanel.tsx");
   assert.match(panel, /const \[issued, setIssued\] = useState<IssuedScreen \| null>\(null\)/u);
-  assert.match(panel, /onClose=\{\(\) => setIssued\(null\)\}/u);
+  assert.match(panel, /onClose=\{\(\) => \{\s*const target = issued;\s*setIssued\(null\);/u, "closing the dialog clears the address");
   assert.equal((panel.match(/issuedAddress\(/gu) ?? []).length, 2, "create and reissue are the only places that read an address");
   const model = programs("screens-model.ts");
   assert.doesNotMatch(model, /token\s*:/u, "the parsed list type carries no token field");

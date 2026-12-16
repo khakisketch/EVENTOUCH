@@ -13,7 +13,7 @@ import { readScreenContext } from "./events/[id]/content/notice-screen";
 import { Seg } from "./console-ui/Seg";
 import ScreenManagementPanel from "./events/[id]/programs/ScreenManagementPanel";
 import ScreensPanel from "./events/[id]/programs/ScreensPanel";
-import { followingCount, liveDesks, type ScreenDesk } from "./events/[id]/programs/screens-model";
+import { followingCount, liveDesks, liveDrawPrograms, type ScreenDesk, type ScreenDrawProgram } from "./events/[id]/programs/screens-model";
 import { useScreensView } from "./events/[id]/programs/use-screens";
 import programStyles from "./events/[id]/programs/programs.module.css";
 import screensStyles from "./events/[id]/programs/screens-panel.module.css";
@@ -28,6 +28,7 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
   const [tab, setTab] = useState<"event" | "screens">("event");
   const [panelBusy, setPanelBusy] = useState(false);
   const [desks, setDesks] = useState<ScreenDesk[]>([]);
+  const [drawPrograms, setDrawPrograms] = useState<ScreenDrawProgram[]>([]);
   const [screen, setScreen] = useState<ProgramScreen | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -41,7 +42,7 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
     const result = await readScreenContext(eventId, consoleFetch);
     if (!active.current || reading.current !== seq) return;
     setReadError(!result);
-    if (result) { setScreen(result.screen); setDesks(liveDesks(result.workspace)); }
+    if (result) { setScreen(result.screen); setDesks(liveDesks(result.workspace)); setDrawPrograms(liveDrawPrograms(result.workspace, result.screen.options)); }
   }, [eventId]);
   useEffect(() => {
     active.current = true;
@@ -89,9 +90,9 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
         <Seg label="대형 화면 종류" value={tab} onChange={setTab} disabled={busy || panelBusy}
           options={[{ value: "event", name: "행사 화면" }, { value: "screens", name: screens.view ? `독립 스크린 (${screens.view.screens.length})` : "독립 스크린" }]} />
       </div>
-      {tab === "screens" ? <ScreensPanel eventId={eventId} canManage={canDisplay} canPolicy={canScreenPolicy && canDisplay} options={screen?.options ?? NO_OPTIONS} desks={desks}
+      {tab === "screens" ? <ScreensPanel eventId={eventId} canManage={canDisplay} canPolicy={canScreenPolicy} options={screen?.options ?? NO_OPTIONS} desks={desks} programs={drawPrograms} contextReady={!readError && Boolean(screen)} onRetryContext={() => void refresh()}
         view={screens.view} read={screens.read} reload={screens.reload} onBusyChange={setPanelBusy} /> : null}
-      {tab === "event" && screens.view ? <p className={programStyles.screenManageNote} role="note">이 화면을 따라가는 독립 스크린 {followingCount(screens.view.screens)}대</p> : null}
+      {tab === "event" && screens.view && followingCount(screens.view.screens) > 0 ? <p className={programStyles.screenManageNote} role="note">이 화면을 따라가는 독립 스크린 {followingCount(screens.view.screens)}대</p> : null}
       {tab === "event" && (readError || !screen) ? <p role="status">대형 화면 상태를 확인하는 중입니다. <ProductButton type="button" variant="ghost" onClick={() => void refresh()}>다시 확인</ProductButton></p> : null}
       {tab === "event" && held ? <p role="status">이전 화면 변경 요청의 처리 결과를 먼저 확인하세요.</p> : null}
       {tab === "event" && note ? <p role="status">{note}</p> : null}

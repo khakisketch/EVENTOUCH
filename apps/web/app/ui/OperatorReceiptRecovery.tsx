@@ -211,6 +211,8 @@ export default function OperatorReceiptRecovery({ currentEventId, currentEventNa
         }
         say(pointer.command === "invitation.create"
           ? "초대 발급이 반영됐습니다. 링크는 다시 볼 수 없으므로 팀의 대기 초대를 확인하고 필요하면 철회 후 다시 발급하세요."
+          : pointer.command === "screen.create" || pointer.command === "screen.reissue"
+          ? "서버에 반영된 것을 확인했습니다. 주소는 다시 볼 수 없습니다. 대형 화면 → 독립 스크린에서 해당 스크린 주소를 재발급하세요(재발급이었다면 기존 주소는 이미 해제됨)."
           : pointer.command.startsWith("message.")
           ? "서버에 반영된 것을 확인했습니다. 실제 발송 결과는 발송 기록에서 확인하세요."
           : "서버에 반영된 것을 확인했습니다. 화면의 최신 내용을 확인하세요.");

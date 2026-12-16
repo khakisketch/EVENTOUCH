@@ -121,10 +121,13 @@ export function connectedCount(screens: ConsoleScreen[]): number {
   return screens.filter((screen) => !screen.revokedAt && screen.presence.state === "connected").length;
 }
 
-/** 대형 화면을 따라가는 독립 스크린 수(행사 화면 탭의 한 줄). */
+/** 대형 화면을 따라가는 독립 스크린 수(행사 화면 탭의 한 줄). 접근 해제된 스크린은 따라가지 못하므로 세지 않는다. */
 export function followingCount(screens: ConsoleScreen[]): number {
-  return screens.filter((screen) => screen.content.kind === "follow").length;
+  return screens.filter((screen) => screen.content.kind === "follow" && !screen.revokedAt && screen.presence.state !== "revoked").length;
 }
+
+/** 추첨 준비 화면을 올릴 수 있는 추첨 프로그램(서버 resolveDisplayTarget의 조건과 같다: 프로그램·추첨 모듈이 열려 있고 자리가 남음). */
+export type ScreenDrawProgram = { id: string; moduleId: string; name: string };
 
 const FIXED_LABELS: Record<string, string> = {
   follow: "행사 대형 화면과 같게",
@@ -134,20 +137,26 @@ const FIXED_LABELS: Record<string, string> = {
   attendance: "입장 현황",
 };
 
+export const DRAW_READY_PREFIX = "추첨 준비";
+
 export function deskContentLabel(deskName: string): string {
   return `데스크 체크인 결과 · ${deskName}`;
 }
 
 /** 목록·확인 문장에 쓰는 화면 내용 이름. */
-export function contentLabel(content: ScreenContent, options: LiveDisplayOptions, desks: ScreenDesk[]): string {
+export function contentLabel(content: ScreenContent, options: LiveDisplayOptions, desks: ScreenDesk[], programs: ScreenDrawProgram[] = [], contextReady = true): string {
   if (content.kind === "checkins") {
     const desk = desks.find((item) => item.id === content.deskId);
-    return `${desk ? deskContentLabel(desk.name) : "데스크 체크인 결과 · 없는 데스크"} · ${content.showSeconds}초`;
+    // 데스크 목록을 못 읽은 동안에는 「없는 데스크」라고 단정하지 않는다.
+    return `${desk ? deskContentLabel(desk.name) : contextReady ? "데스크 체크인 결과 · 없는 데스크" : "데스크 체크인 결과 · 데스크 확인 중"} · ${content.showSeconds}초`;
   }
   if (content.kind === "program") {
     const display = content.display;
     const live: LiveDisplay = { type: text(display.type) || "idle", moduleId: text(display.moduleId), noticeId: text(display.noticeId), drawId: text(display.drawId) };
-    if (display.ready === true) return "추첨 준비 화면";
+    if (display.ready === true) {
+      const program = programs.find((item) => item.id === text(display.programId));
+      return program ? `${DRAW_READY_PREFIX} · ${program.name}` : `${DRAW_READY_PREFIX} 화면`;
+    }
     return currentDisplayLabel(live, options);
   }
   return FIXED_LABELS[content.kind] ?? "알 수 없는 내용";
@@ -155,18 +164,34 @@ export function contentLabel(content: ScreenContent, options: LiveDisplayOptions
 
 export type ContentChoice = { value: string; label: string; group: "fixed" | "desk" | "program" };
 
+/** 작업 목록(workspace)에서 추첨 준비 화면을 올릴 수 있는 프로그램만 고른다. */
+export function liveDrawPrograms(workspace: Record<string, unknown> | null, options: LiveDisplayOptions): ScreenDrawProgram[] {
+  const programs = Array.isArray(workspace?.drawPrograms) ? workspace.drawPrograms : [];
+  return programs.flatMap((entry) => {
+    const item = record(entry);
+    if (!item || typeof item.id !== "string" || !item.id || typeof item.moduleId !== "string") return [];
+    const module = options.modules.find((candidate) => candidate.id === item.moduleId && candidate.type === "draw");
+    if (!module || !module.published || module.enabled === false || module.status !== "OPEN" || text(item.status) !== "OPEN") return [];
+    const winners = Array.isArray(item.winners) ? item.winners.filter((winner) => { const row = record(winner); return row && row.cancelled !== true; }).length : 0;
+    const quota = typeof item.quota === "number" ? item.quota : 0;
+    if (winners >= quota) return [];
+    return [{ id: item.id, moduleId: item.moduleId, name: text(item.name) || "이름 없는 추첨" }];
+  });
+}
+
 /**
  * 고를 수 있는 화면 내용. 프로그램 장면은 대형 화면 선택지(displayChoices)를 그대로 쓰되, 자동 순환은
  * 독립 스크린의 「자동 순환」과 같으므로 「idle|」는 뺀다.
  */
-export function contentChoices(options: LiveDisplayOptions, desks: ScreenDesk[]): ContentChoice[] {
+export function contentChoices(options: LiveDisplayOptions, desks: ScreenDesk[], programs: ScreenDrawProgram[] = []): ContentChoice[] {
   const fixed: ContentChoice[] = (["follow", "welcome", "rotation", "timetable", "attendance"] as const)
     .map((kind) => ({ value: `${kind}|`, label: FIXED_LABELS[kind], group: "fixed" as const }));
   const deskChoices: ContentChoice[] = desks.map((desk) => ({ value: `checkins|${desk.id}`, label: deskContentLabel(desk.name), group: "desk" as const }));
   const program: ContentChoice[] = displayChoices(options)
     .filter((choice) => choice.value !== "idle|")
     .map((choice) => ({ value: choice.value, label: choice.label, group: "program" as const }));
-  return [...fixed, ...deskChoices, ...program];
+  const ready: ContentChoice[] = programs.map((item) => ({ value: `drawready|${item.moduleId}|${item.id}`, label: `${DRAW_READY_PREFIX} · ${item.name}`, group: "program" as const }));
+  return [...fixed, ...deskChoices, ...ready, ...program];
 }
 
 export function checkinSeconds(value: unknown): number {
@@ -179,6 +204,10 @@ export function contentPayload(choice: string, showSeconds: number = CHECKIN_SEC
   const [type, target] = choice.split("|");
   if (type === "follow" || type === "welcome" || type === "rotation" || type === "timetable" || type === "attendance") return { kind: type };
   if (type === "checkins") return target ? { kind: "checkins", deskId: target, showSeconds: checkinSeconds(showSeconds) } : null;
+  if (type === "drawready") {
+    const [, moduleId, programId] = choice.split("|");
+    return moduleId && programId ? { kind: "program", display: { type: "draw", moduleId, ready: true, programId } } : null;
+  }
   const display = displayPayload(choice);
   return display && display.type !== "idle" ? { kind: "program", display } : null;
 }
@@ -223,7 +252,14 @@ export function contentSetWrite(targets: string[] | "all", screens: ConsoleScree
 export type ResultOutcome = "applied" | "changed" | "gone";
 export type ResultRow = { id: string; name: string; outcome: ResultOutcome; label: string };
 
-const OUTCOME_LABEL: Record<ResultOutcome, string> = { applied: "적용됨", changed: "바뀌어 건너뜀", gone: "없음" };
+const OUTCOME_LABEL: Record<ResultOutcome, string> = { applied: "적용됨", changed: "바뀌어 건너뜀", gone: "삭제되어 건너뜀" };
+
+/** 확인 문장에 이름을 늘어놓는 한도: 넘으면 앞 8개와 「외 n대」. */
+export const CONFIRM_NAMES_MAX = 8;
+export function quoteNames(names: string[]): string {
+  const shown = names.slice(0, CONFIRM_NAMES_MAX).map((name) => `‘${name}’`).join(", ");
+  return names.length > CONFIRM_NAMES_MAX ? `${shown} 외 ${names.length - CONFIRM_NAMES_MAX}대` : shown;
+}
 
 /** screen.content.set·screen.delete의 대상별 결과를, 확인 때 본 이름과 함께 한 줄씩. */
 export function resultRows(value: unknown, names: Record<string, string>): ResultRow[] {
@@ -266,6 +302,21 @@ export function policyForm(policy: ScreenPublicPolicy): PolicyForm {
   return { name: policy.name, company: policy.company, notified: false };
 }
 
+/** 고치던 공개 정보와, 그 입력을 시작할 때 본 revision. 다른 운영자가 그사이 바꿨는지 가린다. */
+export type PolicyDraft = { form: PolicyForm; baseRevision: number };
+
+export function startPolicyDraft(policy: ScreenPublicPolicy, form: PolicyForm): PolicyDraft {
+  return { form, baseRevision: policy.revision };
+}
+
+/** 입력을 시작한 뒤 서버의 revision이 달라졌으면 그 입력은 낡았다(저장하면 다른 운영자의 변경을 덮는다). */
+export function policyDraftStale(policy: ScreenPublicPolicy, draft: PolicyDraft | null): boolean {
+  return draft !== null && draft.baseRevision !== policy.revision;
+}
+
+export const POLICY_CHANGED_NOTE = "다른 운영자가 공개 정보를 바꿨습니다. 다시 확인해 주세요.";
+export const NAME_CHANGED_NOTE = "이 스크린이 그사이 바뀌어 입력하던 이름을 지웠습니다. 다시 확인해 주세요.";
+
 export function policyDiscloses(form: Pick<PolicyForm, "name" | "company">): boolean {
   return form.name !== "none" || form.company;
 }
@@ -275,14 +326,20 @@ export function policyDirty(policy: ScreenPublicPolicy, form: PolicyForm): boole
 }
 
 /** 개인정보가 화면에 나가는 설정은 참가자에게 알렸다는 확인이 있어야 저장한다(서버도 같은 규칙). */
-export function policyWrite(policy: ScreenPublicPolicy, form: PolicyForm): ScreenWrite | null {
+export function policyWrite(policy: ScreenPublicPolicy, form: PolicyForm, baseRevision: number = policy.revision): ScreenWrite | null {
   if (policyDiscloses(form) && !form.notified) return null;
-  return { command: "screen.publicFields", payload: { name: form.name, company: form.company, noticeConfirmed: policyDiscloses(form) ? true : false, expectedRevision: policy.revision } };
+  return { command: "screen.publicFields", payload: { name: form.name, company: form.company, noticeConfirmed: policyDiscloses(form) ? true : false, expectedRevision: baseRevision } };
 }
 
 export function policySummary(form: Pick<PolicyForm, "name" | "company">): string {
   const name = NAME_POLICY_CHOICES.find((choice) => choice.value === form.name)?.label ?? "이름 표시 안 함";
   return `${name} · 소속 ${form.company ? "표시" : "표시 안 함"}`;
+}
+
+/** 확인 문장: 「공개 스크린에 이름은 전체 이름으로, 소속은 보이지 않게 표시합니다」. */
+export function policySentence(form: Pick<PolicyForm, "name" | "company">): string {
+  const name = form.name === "full" ? "전체 이름으로" : form.name === "masked" ? "가린 이름으로" : "보이지 않게";
+  return `이름은 ${name}, 소속은 ${form.company ? "보이게" : "보이지 않게"}`;
 }
 
 /** 서버 목록에서 데스크(체크인 결과를 낼 수 있는 입장·퇴장 데스크)만 고른다. */

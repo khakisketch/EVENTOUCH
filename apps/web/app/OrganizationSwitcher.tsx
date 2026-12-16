@@ -369,7 +369,9 @@ export function OrganizationContextNotice({ confirmLeave }: { confirmLeave?: () 
       const result = await replayUncertainAttempt(key);
       if (result.settled) {
         const text = result.status === 200
-          ? "요청이 처리된 것을 확인했습니다."
+          ? target?.command === "screen.create" || target?.command === "screen.reissue"
+            ? "요청이 처리된 것을 확인했습니다. 주소는 다시 볼 수 없습니다. 대형 화면 → 독립 스크린에서 해당 스크린 주소를 재발급하세요(재발급이었다면 기존 주소는 이미 해제됨)."
+            : "요청이 처리된 것을 확인했습니다."
           : "서버가 요청을 처리하지 않았음을 확인했습니다. 미확인 목록에서 제외합니다.";
         setCheckResults((prev) => {
           if (!(key in prev)) return prev;

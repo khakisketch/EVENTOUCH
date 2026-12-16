@@ -21,6 +21,8 @@ export type IssuedScreen = {
   /** null = 응답에 주소가 없었다(같은 요청의 재전송). */
   url: string | null;
   reissued: boolean;
+  /** 닫은 뒤 초점이 돌아갈 스크린. */
+  screenId?: string;
 };
 
 export default function ScreenIssueDialog({ issued, onClose }: { issued: IssuedScreen; onClose: () => void }) {
@@ -58,7 +60,7 @@ export default function ScreenIssueDialog({ issued, onClose }: { issued: IssuedS
             onFocus={(event) => event.currentTarget.select()} aria-describedby="screen-issue-once" />
           <div className={styles.issueActions}>
             <ProductButton type="button" variant="ghost" onClick={() => void copyAddress()}>주소 복사</ProductButton>
-            <ProductLink variant="ghost" href={url} target="_blank" rel="noopener noreferrer">
+            <ProductLink variant="ghost" href={url} target="_blank" rel="noopener noreferrer" prefetch={false}>
               새 창에서 열기<ExternalLinkIcon /><span className="sr-only"> (새 창)</span>
             </ProductLink>
           </div>
