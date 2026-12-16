@@ -682,6 +682,9 @@ async function main() {
       await publishedPage.getByRole('link', { name: '행사 안내', exact: true }).click();
       await publishedPage.getByText('게시된 일정 표식', { exact: true }).waitFor();
       await publishedPage.getByText('게시된 장소 표식', { exact: true }).first().waitFor();
+      // 행사장 안내는 접힌 「오시는 곳」(#public-venue) 안에 있다. 접혀 있으면 펼쳐서 본다.
+      const venueFold = publishedPage.locator('#public-venue');
+      if (await venueFold.count() && !await venueFold.evaluate((element) => element.open)) await venueFold.locator(':scope > summary').click();
       const venueDescription = publishedPage.getByText('게시된 행사장 안내 표식', { exact: false });
       await venueDescription.waitFor();
       assert.equal(await venueDescription.evaluate((el) => getComputedStyle(el).whiteSpace), 'pre-wrap');
