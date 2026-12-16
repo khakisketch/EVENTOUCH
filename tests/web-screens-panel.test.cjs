@@ -278,7 +278,7 @@ test("the panel: one primary, ghosts otherwise, every destructive step inside a 
 
 test("공개 정보 block: radios, 소속, the required notice check, the draw-policy sentence, and the settings gate", () => {
   const panel = programs("ScreensPanel.tsx");
-  assert.match(panel, /<ConsoleChoiceGroup id=\{`\$\{uid\}-policy-name`\} label="이름" value=\{form\.name\} options=\{NAME_POLICY_CHOICES\} disabled=\{policyLocked\}/u);
+  assert.match(panel, /<ConsoleChoiceGroup id=\{`\$\{uid\}-policy-name`\} label="이름" value=\{form\.name\} options=\{NAME_POLICY_CHOICES\} disabled=\{policyLocked \|\| policyAsking\}/u);
   assert.match(panel, /참가자에게 공개 사실을 알렸습니다/u);
   assert.match(panel, /required=\{policyDiscloses\(form\)\}/u);
   assert.match(panel, /추첨 당첨자 이름은 기존 추첨 공개 설정을 따릅니다/u);
@@ -321,14 +321,24 @@ test("공개 정보 입력은 시작할 때 본 revision으로 저장하고, 그
   assert.match(panel, /code !== "SCREEN_CHANGED"[\s\S]*?POLICY_CHANGED_NOTE/u, "a server conflict says the same thing");
   // 이름 입력도 같다.
   assert.match(panel, /draft\.base === screen\.revision/u);
-  assert.match(panel, /setDraft\(\{ text: event\.target\.value, base: screen\.revision \}\)/u);
+  assert.match(panel, /draft\.base === screen\.revision \|\| draft\.baseName === screen\.name/u, "a revision bump that left the name alone keeps the typed draft");
+  assert.match(panel, /setDraft\(\{ text: event\.target\.value, base: screen\.revision, baseName: screen\.name \}\)/u);
   assert.match(panel, /\{NAME_CHANGED_NOTE\}/u);
   assert.match(panel, /onRename\(nameValue\.trim\(\), \(\) => setDraft\(null\)\)/u, "the typed name is cleared only when the write is confirmed");
 });
 
 test("an open confirm obeys the locks; the notes sit beside their action", () => {
   const panel = programs("ScreensPanel.tsx");
-  assert.match(panel, /busy=\{writer\.busy \|\| \(ask\.kind === "policy" \? policyLocked : locked\)\}/u);
+  assert.match(panel, /busy=\{writer\.busy\}/u, "the confirm's own buttons are not locked by a panel lock (that would leave no way out)");
+  assert.doesNotMatch(panel, /busy=\{writer\.busy \|\|/u);
+  assert.match(panel, /if \(!ask \|\| !\(ask\.kind === "policy" \? policyLocked : locked\)\) return;\s*setAsk\(null\);/u, "a lock that engages while a confirm is open closes it with a note");
+  assert.match(panel, /disabled=\{policyLocked \|\| policyAsking\}/u, "the policy inputs are frozen while its confirm is open");
+  assert.equal((panel.match(/policyAsking/gu) ?? []).length >= 4, true);
+  assert.match(panel, /:not\(:disabled\)/u, "focus goes only to an enabled control");
+  assert.match(panel, /data-screens-heading/u, "with the section heading as the last resort");
+  assert.match(panel, /function cancelAsk\(\) \{\s*setAsk\(null\);\s*\}/u, "cancel leaves focus to the confirm's own restore");
+  assert.match(panel, /if \(message && baseScope\(message\.scope\) === screen\.id\) setMessage\(null\);/u, "a collapsed row drops its stale note");
+  assert.match(panel, /context === "error" && read !== "forbidden"/u, "only a failed read says it failed; loading does not");
   assert.match(panel, /if \(current\.kind === "policy" \? policyLocked : locked\) return;/u);
   assert.doesNotMatch(panel, /\{message \? <ConsoleNotice/u, "no free-floating message at the top of the panel");
   for (const scope of ["SCOPE_ADD", "SCOPE_LIST", "SCOPE_SELECTION", "SCOPE_ALL", "SCOPE_POLICY"]) assert.match(panel, new RegExp(`renderNotes\\(${scope}\\)`, "u"), `${scope} has a place for its note`);
@@ -361,17 +371,25 @@ test("추첨 준비 choices: only open draw programs that still have places, shi
     { id: "g5", moduleId: "d3", name: "기능 꺼짐", status: "OPEN", quota: 5, winners: [] },
   ] };
   const ready = plain(model.liveDrawPrograms(workspace, mods));
-  assert.deepEqual(ready, [{ id: "g1", moduleId: "d2", name: "1부 추첨" }], "a cancelled winner frees a place; full, closed and switched-off programs are not offered");
+  assert.deepEqual(ready.filter((item) => item.offerable).map((item) => item.id), ["g1"], "a cancelled winner frees a place; full, closed and switched-off programs are not offered");
+  assert.deepEqual(ready.map((item) => item.name), ["1부 추첨", "가득 참", "닫힘", "모듈이 닫힘", "기능 꺼짐"], "every program keeps its name, so a stored ready scene is named even when it is no longer offered");
   const choices = plain(model.contentChoices(mods, desks, ready));
   assert.equal(choices.find((choice) => choice.value === "drawready|d2|g1").label, "추첨 준비 · 1부 추첨");
   assert.deepEqual(plain(model.contentPayload("drawready|d2|g1")), { kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "g1" } });
   assert.equal(model.contentPayload("drawready|d2|"), null);
   assert.equal(model.contentLabel({ kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "g1" } }, mods, desks, ready), "추첨 준비 · 1부 추첨");
   assert.equal(model.contentLabel({ kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "zz" } }, mods, desks, ready), "추첨 준비 화면");
+  assert.equal(model.contentLabel({ kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "g2" } }, mods, desks, ready), "추첨 준비 · 가득 참", "a program that is no longer offerable is still named");
+  const finished = [{ id: "g1", moduleId: "d2", name: "1부 추첨", offerable: true, resultAt: "2026-12-16T03:00:00Z" }];
+  const readyContent = { kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "g1" } };
+  assert.equal(model.contentLabel(readyContent, mods, desks, finished, true, "2026-12-16T02:00:00Z"), "추첨 준비 · 1부 추첨 · 결과 표시 중", "a result published after the content was set is what the screen shows");
+  assert.equal(model.contentLabel(readyContent, mods, desks, finished, true, "2026-12-16T04:00:00Z"), "추첨 준비 · 1부 추첨", "an older result is not followed");
+  assert.equal(model.parseScreensView({ screens: [{ id: "a", revision: 1, generation: 1, contentAt: "2026-12-16T02:00:00Z" }] }).screens[0].contentAt, "2026-12-16T02:00:00Z");
   assert.equal(model.contentLabel({ kind: "checkins", deskId: "zz", showSeconds: 5 }, options, desks, [], false), "데스크 체크인 결과 · 데스크 확인 중 · 5초", "an unread desk list is not called a missing desk");
   const control = readFile(APP, "EventScreenControl.tsx");
   assert.match(control, /liveDrawPrograms\(result\.workspace, result\.screen\.options\)/u);
   assert.match(control, /programs=\{drawPrograms\}/u);
+  assert.match(control, /context=\{readError \? "error" : screen \? "ready" : "loading"\}/u);
   assert.match(control, /followingCount\(screens\.view\.screens\) > 0/u, "the following line is hidden at zero");
 });
 

@@ -22,6 +22,8 @@ export type ConsoleScreen = {
   revision: number;
   generation: number;
   revokedAt: string | null;
+  /** 화면 내용을 마지막으로 정한 시각(없으면 마지막 수정). 추첨 준비 장면이 결과를 따라가는 기준이다. */
+  contentAt: string | null;
   presence: { state: ScreenPresenceState; connected: boolean; lastSeenAt: string | null; lastTransport: "sse" | "poll" | null };
 };
 
@@ -75,6 +77,7 @@ export function parseScreensView(value: unknown): ScreensView | null {
       revision: Number(item.revision),
       generation: Number(item.generation),
       revokedAt: typeof item.revokedAt === "string" ? item.revokedAt : null,
+      contentAt: typeof item.contentAt === "string" ? item.contentAt : typeof item.updatedAt === "string" ? item.updatedAt : null,
       presence: {
         state: STATES.has(state) ? state : "never",
         connected: presence?.connected === true,
@@ -126,8 +129,11 @@ export function followingCount(screens: ConsoleScreen[]): number {
   return screens.filter((screen) => screen.content.kind === "follow" && !screen.revokedAt && screen.presence.state !== "revoked").length;
 }
 
-/** 추첨 준비 화면을 올릴 수 있는 추첨 프로그램(서버 resolveDisplayTarget의 조건과 같다: 프로그램·추첨 모듈이 열려 있고 자리가 남음). */
-export type ScreenDrawProgram = { id: string; moduleId: string; name: string };
+/**
+ * 이 행사의 추첨 프로그램. 이름은 모두 알아 두고(이미 정해 둔 준비 화면의 이름표), 새로 올릴 수 있는 것(offerable)만 고르는 목록에 둔다:
+ * 서버 resolveDisplayTarget의 조건과 같다(프로그램·추첨 모듈이 열려 있고 자리가 남음). resultAt은 그 프로그램의 가장 새 공개 결과 시각.
+ */
+export type ScreenDrawProgram = { id: string; moduleId: string; name: string; offerable: boolean; resultAt: string | null };
 
 const FIXED_LABELS: Record<string, string> = {
   follow: "행사 대형 화면과 같게",
@@ -144,7 +150,7 @@ export function deskContentLabel(deskName: string): string {
 }
 
 /** 목록·확인 문장에 쓰는 화면 내용 이름. */
-export function contentLabel(content: ScreenContent, options: LiveDisplayOptions, desks: ScreenDesk[], programs: ScreenDrawProgram[] = [], contextReady = true): string {
+export function contentLabel(content: ScreenContent, options: LiveDisplayOptions, desks: ScreenDesk[], programs: ScreenDrawProgram[] = [], contextReady = true, contentAt: string | null = null): string {
   if (content.kind === "checkins") {
     const desk = desks.find((item) => item.id === content.deskId);
     // 데스크 목록을 못 읽은 동안에는 「없는 데스크」라고 단정하지 않는다.
@@ -155,7 +161,11 @@ export function contentLabel(content: ScreenContent, options: LiveDisplayOptions
     const live: LiveDisplay = { type: text(display.type) || "idle", moduleId: text(display.moduleId), noticeId: text(display.noticeId), drawId: text(display.drawId) };
     if (display.ready === true) {
       const program = programs.find((item) => item.id === text(display.programId));
-      return program ? `${DRAW_READY_PREFIX} · ${program.name}` : `${DRAW_READY_PREFIX} 화면`;
+      if (!program) return `${DRAW_READY_PREFIX} 화면`;
+      // 서버는 내용을 정한 뒤 공개된 이 프로그램의 결과가 생기면 그 결과를 보여 준다: 이름표도 그렇다고 말한다.
+      const since = contentAt ? Date.parse(contentAt) : NaN;
+      const result = program.resultAt ? Date.parse(program.resultAt) : NaN;
+      return Number.isFinite(since) && Number.isFinite(result) && result >= since ? `${DRAW_READY_PREFIX} · ${program.name} · 결과 표시 중` : `${DRAW_READY_PREFIX} · ${program.name}`;
     }
     return currentDisplayLabel(live, options);
   }
@@ -164,25 +174,30 @@ export function contentLabel(content: ScreenContent, options: LiveDisplayOptions
 
 export type ContentChoice = { value: string; label: string; group: "fixed" | "desk" | "program" };
 
-/** 작업 목록(workspace)에서 추첨 준비 화면을 올릴 수 있는 프로그램만 고른다. */
+/** 작업 목록(workspace)의 추첨 프로그램 전부. 준비 화면을 새로 올릴 수 있는 것은 offerable로 표시한다. */
 export function liveDrawPrograms(workspace: Record<string, unknown> | null, options: LiveDisplayOptions): ScreenDrawProgram[] {
   const programs = Array.isArray(workspace?.drawPrograms) ? workspace.drawPrograms : [];
+  const modules = Array.isArray(workspace?.modules) ? workspace.modules : [];
   return programs.flatMap((entry) => {
     const item = record(entry);
     if (!item || typeof item.id !== "string" || !item.id || typeof item.moduleId !== "string") return [];
     const module = options.modules.find((candidate) => candidate.id === item.moduleId && candidate.type === "draw");
-    if (!module || !module.published || module.enabled === false || module.status !== "OPEN" || text(item.status) !== "OPEN") return [];
     const winners = Array.isArray(item.winners) ? item.winners.filter((winner) => { const row = record(winner); return row && row.cancelled !== true; }).length : 0;
     const quota = typeof item.quota === "number" ? item.quota : 0;
-    if (winners >= quota) return [];
-    return [{ id: item.id, moduleId: item.moduleId, name: text(item.name) || "이름 없는 추첨" }];
+    const offerable = Boolean(module && module.published && module.enabled !== false && module.status === "OPEN" && text(item.status) === "OPEN" && winners < quota);
+    const history = Array.isArray(record(modules.find((candidate) => record(candidate)?.id === item.moduleId))?.drawHistory) ? (record(modules.find((candidate) => record(candidate)?.id === item.moduleId))?.drawHistory as unknown[]) : [];
+    let resultAt: string | null = null;
+    for (const row of history) {
+      const result = record(row);
+      if (!result || result.published !== true || result.programId !== item.id || typeof result.at !== "string") continue;
+      // 서버처럼 당첨자가 모두 취소된 결과는 따라가지 않는다.
+      if (!Array.isArray(result.winners) || !result.winners.some((winner) => { const row = record(winner); return row && row.cancelled !== true; })) continue;
+      if (resultAt === null || Date.parse(result.at) > Date.parse(resultAt)) resultAt = result.at;
+    }
+    return [{ id: item.id, moduleId: item.moduleId, name: text(item.name) || "이름 없는 추첨", offerable, resultAt }];
   });
 }
 
-/**
- * 고를 수 있는 화면 내용. 프로그램 장면은 대형 화면 선택지(displayChoices)를 그대로 쓰되, 자동 순환은
- * 독립 스크린의 「자동 순환」과 같으므로 「idle|」는 뺀다.
- */
 export function contentChoices(options: LiveDisplayOptions, desks: ScreenDesk[], programs: ScreenDrawProgram[] = []): ContentChoice[] {
   const fixed: ContentChoice[] = (["follow", "welcome", "rotation", "timetable", "attendance"] as const)
     .map((kind) => ({ value: `${kind}|`, label: FIXED_LABELS[kind], group: "fixed" as const }));
@@ -190,7 +205,7 @@ export function contentChoices(options: LiveDisplayOptions, desks: ScreenDesk[],
   const program: ContentChoice[] = displayChoices(options)
     .filter((choice) => choice.value !== "idle|")
     .map((choice) => ({ value: choice.value, label: choice.label, group: "program" as const }));
-  const ready: ContentChoice[] = programs.map((item) => ({ value: `drawready|${item.moduleId}|${item.id}`, label: `${DRAW_READY_PREFIX} · ${item.name}`, group: "program" as const }));
+  const ready: ContentChoice[] = programs.filter((item) => item.offerable).map((item) => ({ value: `drawready|${item.moduleId}|${item.id}`, label: `${DRAW_READY_PREFIX} · ${item.name}`, group: "program" as const }));
   return [...fixed, ...deskChoices, ...ready, ...program];
 }
 

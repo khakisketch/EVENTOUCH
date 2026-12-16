@@ -36,7 +36,7 @@ export type ScreensPanelProps = {
   /** 추첨 준비 화면을 올릴 수 있는 프로그램(열려 있고 자리가 남은 것). */
   programs?: ScreenDrawProgram[];
   /** 데스크·프로그램을 읽어 온 작업 목록이 정상인가. 아니면 목록 위에서 알리고 다시 읽게 한다. */
-  contextReady?: boolean;
+  context?: "loading" | "ready" | "error";
   onRetryContext?: () => void;
   view: ScreensView | null;
   read: ScreensRead;
@@ -67,6 +67,10 @@ const SCOPE_ADD = "@add";
 const SCOPE_LIST = "@list";
 const RESERVED = new Set([SCOPE_SELECTION, SCOPE_ALL, SCOPE_POLICY, SCOPE_ADD, SCOPE_LIST]);
 
+function rowSelector(scope: string): string {
+  return RESERVED.has(scope) ? "[data-screen-manage]" : `[data-screen-manage="${scope}"]`;
+}
+
 function triggerSelector(scope: string): string {
   if (scope === SCOPE_SELECTION) return '[data-bulk-trigger="selection"]';
   if (scope === SCOPE_ALL) return '[data-bulk-trigger="all"]';
@@ -74,6 +78,7 @@ function triggerSelector(scope: string): string {
   return `[data-screen-manage="${scope}"]`;
 }
 const ADD_FIELD = "[data-screen-add]";
+const HEADING = "[data-screens-heading]";
 
 /** 화면 내용 고르기: 고정 화면, 데스크별 체크인 결과(표시 시간 5~30초), 프로그램 장면. */
 function ContentPicker({ idBase, options, desks, programs, disabled, actionLabel, onSubmit }: {
@@ -124,8 +129,9 @@ function ScreenRow({ screen, label, canManage, locked, expanded, selected, optio
 }) {
   const chip = presenceChip(screen);
   // 입력을 시작할 때 본 revision을 같이 둔다: 그사이 스크린이 바뀌었으면 그 입력은 낡았으니 버리고 알린다.
-  const [draft, setDraft] = useState<{ text: string; base: number } | null>(null);
-  const draftLive = draft && draft.base === screen.revision ? draft : null;
+  // 이름이 그대로면(다른 값만 바뀐 revision 변화) 입력은 그대로 이어 간다: 저장은 지금 revision으로 한다.
+  const [draft, setDraft] = useState<{ text: string; base: number; baseName: string } | null>(null);
+  const draftLive = draft && (draft.base === screen.revision || draft.baseName === screen.name) ? draft : null;
   const draftStale = draft !== null && draftLive === null;
   const nameValue = draftLive?.text ?? screen.name;
   const renameIssue = screenNameIssue(nameValue);
@@ -162,7 +168,7 @@ function ScreenRow({ screen, label, canManage, locked, expanded, selected, optio
               <div className={styles.field}>
                 <label htmlFor={`${manageId}-name`}>스크린 이름</label>
                 <ProductInput id={`${manageId}-name`} value={nameValue} maxLength={SCREEN_NAME_MAX + 5} disabled={locked}
-                  onChange={(event) => setDraft({ text: event.target.value, base: screen.revision })} aria-invalid={renameIssue ? true : undefined} />
+                  onChange={(event) => setDraft({ text: event.target.value, base: screen.revision, baseName: screen.name })} aria-invalid={renameIssue ? true : undefined} />
               </div>
               <ProductButton type="submit" variant="ghost" disabled={locked || Boolean(renameIssue) || nameValue.trim() === screen.name}>이름 저장</ProductButton>
             </form>
@@ -193,7 +199,7 @@ function ScreenRow({ screen, label, canManage, locked, expanded, selected, optio
   );
 }
 
-export default function ScreensPanel({ eventId, canManage, canPolicy, options, desks, programs = [], contextReady = true, onRetryContext, view, read, reload, onBusyChange }: ScreensPanelProps) {
+export default function ScreensPanel({ eventId, canManage, canPolicy, options, desks, programs = [], context = "ready", onRetryContext, view, read, reload, onBusyChange }: ScreensPanelProps) {
   const writer = useScreenWriter(eventId);
   const screens = view?.screens ?? [];
   const policy = view?.screenPublic ?? null;
@@ -215,6 +221,8 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, options, d
   const stale = read === "error";
   // 쓰기 잠금은 공통(처리 중·미확인·최신 상태 불명). 스크린 관리는 programs 권한, 공개 정보는 settings 권한이 따로 필요하다.
   const writeBlocked = writer.locked || stale;
+  // 공개 정보 확인이 열려 있는 동안은 입력을 고정한다: 확인한 내용과 저장되는 내용이 달라지지 않게.
+  const policyAsking = ask?.kind === "policy";
   const locked = writeBlocked || !canManage;
   const policyLocked = writeBlocked || !canPolicy;
   const uncertain = writer.uncertain || writer.held;
@@ -226,18 +234,33 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, options, d
   const draftLive = formDraft && !draftStale ? formDraft : null;
   const form: PolicyForm | null = draftLive?.form ?? (policy ? policyForm(policy) : null);
   const nameOf = (id: string) => screens.find((screen) => screen.id === id)?.name ?? "";
-  const labelOf = (screen: ConsoleScreen) => contentLabel(screen.content, options, desks, programs, contextReady);
+  const contextKnown = context === "ready";
+  const labelOf = (screen: ConsoleScreen) => contentLabel(screen.content, options, desks, programs, contextKnown, screen.contentAt);
 
   useEffect(() => { if (draftStale && ask?.kind === "policy") setAsk(null); }, [draftStale, ask]);
+  // 확인이 열려 있는 동안 잠금이 걸리면(미확인 응답·최신 상태 불명·권한 상실) 확인을 닫고 알린다: 버튼을 잠가 둔 채 남기지 않는다.
+  useEffect(() => {
+    if (!ask || !(ask.kind === "policy" ? policyLocked : locked)) return;
+    setAsk(null);
+    say(noteScopeOf(ask), "warning", "처리 중이거나 최신 상태를 확인하지 못해 확인을 닫았습니다. 잠금이 풀리면 다시 시도하세요.");
+  }, [ask, locked, policyLocked]);
   // 불확실 알림은 한 곳에만 있다: 생기면 시선이 그리로 가게 한다.
   useEffect(() => { if (uncertain) uncertainRef.current?.scrollIntoView?.({ block: "center" }); }, [uncertain]);
 
-  function focusAfter(selector: string, fallback: string = ADD_FIELD) {
+  // 초점은 쓸 수 있는 곳으로만 보낸다(잠긴 단추·사라진 행이면 다음 후보로): 마지막은 구역 제목이라 body로 떨어지지 않는다.
+  function focusAfter(...selectors: string[]) {
     window.setTimeout(() => {
       const root = rootRef.current;
       if (!root) return;
-      (root.querySelector<HTMLElement>(selector) ?? root.querySelector<HTMLElement>(fallback))?.focus();
+      for (const selector of [...selectors, ADD_FIELD, HEADING]) {
+        const target = root.querySelector<HTMLElement>(`${selector}:not(:disabled)`);
+        if (target) { target.focus(); return; }
+      }
     }, 0);
+  }
+
+  function noteScopeOf(item: Ask): string {
+    return item.kind === "content" ? item.scope : item.kind === "policy" ? SCOPE_POLICY : `${item.scope}:danger`;
   }
 
   function say(scope: string, tone: Message["tone"], text: string) {
@@ -318,7 +341,7 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, options, d
     if (current.kind === "policy" ? policyLocked : locked) return;
     setAsk(null);
     const bulkScope = current.scope === SCOPE_SELECTION || current.scope === SCOPE_ALL;
-    const noteScope = current.kind === "content" ? current.scope : current.kind === "policy" ? SCOPE_POLICY : `${current.scope}:danger`;
+    const noteScope = noteScopeOf(current);
     void run(current.write, noteScope, (data) => {
       if (current.kind === "content") {
         const rows = resultRows(data, current.names);
@@ -345,21 +368,21 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, options, d
       setFormDraft(null);
       return POLICY_CHANGED_NOTE;
     } : undefined).then((ok) => {
-      if (!ok || current.kind !== "reissue") focusAfter(triggerSelector(current.scope));
+      if (!ok || current.kind !== "reissue") focusAfter(triggerSelector(current.scope), rowSelector(current.scope));
     });
   }
 
-  function cancelAsk(current: Ask) {
+  // 취소하면 확인 창이 자기를 연 단추로 초점을 돌려 준다(ConsoleConfirm). 여기서 다른 곳으로 옮기지 않는다.
+  function cancelAsk() {
     setAsk(null);
-    focusAfter(triggerSelector(current.scope));
   }
 
   function renderAsk(scope: string, kinds: AskKind[]) {
     if (!ask || ask.scope !== scope || !kinds.includes(ask.kind)) return null;
     return (
       <ConsoleConfirm summary={ask.summary} confirmLabel={ask.confirmLabel} tone={ask.danger ? "danger" : "default"}
-        busy={writer.busy || (ask.kind === "policy" ? policyLocked : locked)}
-        onConfirm={() => confirmAsk(ask)} onCancel={() => cancelAsk(ask)} />
+        busy={writer.busy}
+        onConfirm={() => confirmAsk(ask)} onCancel={cancelAsk} />
     );
   }
 
@@ -413,7 +436,7 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, options, d
   return (
     <div className={styles.panel} ref={rootRef}>
       <section className={styles.section} aria-labelledby={`${uid}-screens`}>
-        <h3 id={`${uid}-screens`} className={styles.sectionTitle}>독립 스크린 {screens.length}대 · 연결 {connected}대</h3>
+        <h3 id={`${uid}-screens`} className={styles.sectionTitle} tabIndex={-1} data-screens-heading="">독립 스크린 {screens.length}대 · 연결 {connected}대</h3>
         <p className={styles.note}>
           스크린마다 고유 주소로 여는 읽기 전용 화면입니다. <b>연결됨</b>은 최근에 서버와 통신했다는 뜻이며, 전원이나 화면이 실제로 나오는지는 보장하지 않습니다.
         </p>
@@ -425,7 +448,7 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, options, d
             {view ? "스크린 최신 상태를 확인하지 못했습니다. 확인될 때까지 변경할 수 없습니다." : "스크린 목록을 불러오지 못했습니다."}
           </ConsoleNotice>
         ) : null}
-        {!contextReady && read !== "forbidden" ? (
+        {context === "error" && read !== "forbidden" ? (
           <ConsoleNotice tone="warning" role="status" roleOn="body" action={onRetryContext ? { label: "다시 확인", onClick: onRetryContext } : undefined}>
             데스크와 프로그램 목록을 불러오지 못했습니다. 데스크 체크인·프로그램 장면을 고르거나 이름을 확인하려면 다시 확인하세요.
           </ConsoleNotice>
@@ -466,7 +489,13 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, options, d
                   expanded={openId === screen.id} selected={liveSelected.includes(screen.id)} options={options} desks={desks} programs={programs}
                   renderAsk={renderAsk} renderNotes={renderNotes}
                   onToggleSelect={() => setSelected((current) => current.includes(screen.id) ? current.filter((id) => id !== screen.id) : [...current, screen.id])}
-                  onToggleOpen={() => { setOpenId((current) => current === screen.id ? null : screen.id); if (ask?.scope === screen.id) setAsk(null); }}
+                  onToggleOpen={() => {
+                    setOpenId((current) => current === screen.id ? null : screen.id);
+                    if (ask?.scope === screen.id) setAsk(null);
+                    // 접었다 펴면 지난 동작의 알림·결과는 낡은 것이다.
+                    if (message && baseScope(message.scope) === screen.id) setMessage(null);
+                    if (results && baseScope(results.scope) === screen.id) setResults(null);
+                  }}
                   onRename={(name, done) => void run({ command: "screen.update", payload: { id: screen.id, name, expectedRevision: screen.revision } }, `${screen.id}:name`, () => { done(); say(`${screen.id}:name`, "success", "이름을 바꿨습니다."); })}
                   onAskContent={(content, contentName) => askContent(screen.id, [screen.id], content, contentName)}
                   onAskDanger={(kind) => askDanger(screen, kind)} />
@@ -507,14 +536,14 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, options, d
           <p className={styles.note}>추첨 당첨자 이름은 기존 추첨 공개 설정을 따릅니다.</p>
           {!canPolicy ? <ConsoleNotice tone="info" role="note">공개 정보는 행사 설정 권한이 있는 운영자만 바꿀 수 있습니다.</ConsoleNotice> : null}
           {draftStale ? <ConsoleNotice tone="warning" role="status">{POLICY_CHANGED_NOTE}</ConsoleNotice> : null}
-          <ConsoleChoiceGroup id={`${uid}-policy-name`} label="이름" value={form.name} options={NAME_POLICY_CHOICES} disabled={policyLocked}
+          <ConsoleChoiceGroup id={`${uid}-policy-name`} label="이름" value={form.name} options={NAME_POLICY_CHOICES} disabled={policyLocked || policyAsking}
             onChange={(value) => editPolicy({ name: value as PolicyForm["name"] })} />
           <label className={styles.policyCheck}>
-            <input type="checkbox" checked={form.company} disabled={policyLocked} onChange={(event) => editPolicy({ company: event.target.checked })} />
+            <input type="checkbox" checked={form.company} disabled={policyLocked || policyAsking} onChange={(event) => editPolicy({ company: event.target.checked })} />
             <span>소속도 함께 보이기</span>
           </label>
           <label className={styles.policyCheck}>
-            <input type="checkbox" checked={form.notified} disabled={policyLocked} onChange={(event) => editPolicy({ notified: event.target.checked })}
+            <input type="checkbox" checked={form.notified} disabled={policyLocked || policyAsking} onChange={(event) => editPolicy({ notified: event.target.checked })}
               required={policyDiscloses(form)} aria-describedby={`${uid}-notified-hint`} />
             <span>참가자에게 공개 사실을 알렸습니다{policyDiscloses(form) ? " (필수)" : ""}</span>
           </label>
@@ -532,7 +561,7 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, options, d
         <ScreenIssueDialog issued={issued} onClose={() => {
           const target = issued;
           setIssued(null);
-          focusAfter(target.screenId && target.reissued ? triggerSelector(target.screenId) : ADD_FIELD);
+          focusAfter(...(target.screenId && target.reissued ? [triggerSelector(target.screenId)] : [ADD_FIELD]));
         }} />
       ) : null}
     </div>

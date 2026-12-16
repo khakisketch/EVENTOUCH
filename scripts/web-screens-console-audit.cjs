@@ -10,9 +10,9 @@
 // 불확실한 응답(503)은 한 번만 알리고 잠그며 처리 결과 확인으로 풀리고, 다른 운영자가 먼저 저장하면 입력하던 공개 정보·이름은 버려진다.
 // settings만 있는 매니저는 공개 정보를 바꾸고, 40자 이름 스크린 20대는 390에서 넘치지 않으며, 창을 닫으면 10초 읽기가 멈춘다.
 //
-// 주의: 이 브랜치에는 슬라이스 B의 /display/<token> 페이지가 없다. 그래서 「별도 컨텍스트로 주소 열기」는 주소의 토큰으로
-// 공개 읽기 API(GET /api/public/screens/:token)를 직접 불러 연결 기록(presence)을 남긴다. 페이지가 합쳐지면 같은 단계에서
-// 주소를 그대로 열면 된다.
+// 통합 트리(슬라이스 A+B+C): 스크린은 운영자 세션이 없는 별도 브라우저 컨텍스트에서 발급된 실제 주소(/display/<token>)로 연다.
+// 연결됨은 그 페이지의 SSE·alive가 남기는 기록으로, 닫으면 끊김으로 간다(1440에서는 실제 만료를 기다리고, 390에서는 DB 시각만 앞당긴다).
+// 콘솔에서 내용을 바꾸면 열려 있는 스크린 페이지가 바뀌고, 재발급·삭제하면 해제 안내로 바뀐다. 콘솔과 스크린을 나란히 담은 캡처를 남긴다.
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
@@ -148,6 +148,39 @@ async function main() {
       await select.selectOption({ label });
     };
 
+    // 스크린 쪽: 쿠키·세션이 전혀 없는 별도 컨텍스트가 발급된 주소를 그대로 연다. Referer가 하나도 나가지 않는지도 모은다.
+    const viewers = new Set();
+    const openViewer = async (url, viewport = { width: 1280, height: 720 }) => {
+      const context = await browser.newContext({ viewport, locale: 'ko-KR', timezoneId: 'Asia/Seoul', reducedMotion: 'reduce' });
+      const viewPage = await context.newPage();
+      viewPage.setDefaultTimeout(20000);
+      const referers = [];
+      viewPage.on('pageerror', (error) => errors.push(`screen page: ${error.message}`));
+      viewPage.on('request', (request) => { const referer = request.headers().referer; if (referer && !/\/_next\/static\//.test(new URL(referer).pathname)) referers.push(`${request.url()} <- ${referer}`); });
+      const viewer = { context, page: viewPage, referers, closed: false };
+      viewers.add(viewer);
+      await viewPage.goto(url);
+      return viewer;
+    };
+    const closeViewer = async (viewer) => {
+      if (!viewer || viewer.closed) return;
+      viewer.closed = true;
+      viewers.delete(viewer);
+      await viewer.context.close().catch(() => {});
+    };
+    // 콘솔과 스크린 페이지를 한 장에 나란히 담는다.
+    const sideBySide = async (consolePage, screenPage, name) => {
+      const [left, right] = await Promise.all([consolePage.screenshot(), screenPage.screenshot()]);
+      const composer = await browser.newPage({ viewport: { width: 3200, height: 1100 } });
+      try {
+        await composer.setContent(`<body style="margin:0;background:#101216"><div id="row" style="display:inline-flex;gap:12px;align-items:flex-start;padding:12px"><img src="data:image/png;base64,${left.toString('base64')}"><img src="data:image/png;base64,${right.toString('base64')}"></div></body>`);
+        await composer.evaluate(() => Promise.all([...document.images].map((image) => image.decode())));
+        await composer.locator('#row').screenshot({ path: path.join(out, `${name}-pair.png`) });
+      } finally { await composer.close(); }
+    };
+    const screenText = (viewer) => viewer.page.evaluate(() => document.body.innerText);
+    const tokenHash = (url) => crypto.createHash('sha256').update(url.match(TOKEN_URL)[1]).digest('hex');
+
     // ── 운영자(전체 권한) 흐름: 1440, 390 순서로 같은 흐름을 한 번씩 ──
     const runFlow = async (tag, width, height) => {
       const { context, page } = await open({ ...cookieForContext(f, 'manager'), url: f.baseUrl }, { width, height });
@@ -155,6 +188,7 @@ async function main() {
         const tagName = (name) => `${name}${tag === '1440' ? '' : ' 모바일'}`;
         const names = { a: tagName('입구 A'), b: tagName('입구 B'), c: tagName('로비') };
         const displayBefore = JSON.stringify((await readWorkspace(f)).display);
+        let viewerA = null, viewerB = null;
 
         await step(`[${tag}] 대형 화면 창에 두 칸이 있고 첫 칸은 따라가는 스크린 수 한 줄을 더한다`, async () => {
           await openDrawer(page, { viaRail: tag === '1440' });
@@ -206,6 +240,28 @@ async function main() {
               await assertLayout(page, dialog, `[${tag}] issue dialog`);
               await shot(page, `03-issue-dialog-${tag}`);
             }
+            if (key === 'c') {
+              // 「새 창에서 열기」: 새 탭이 실제 /display 페이지를 열고, Referer를 보내지 않으며 opener도 없다.
+              const sent = [];
+              const onRequest = (request) => { if (/\/(display|api\/public\/screens)\//.test(new URL(request.url()).pathname) && request.headers().referer) sent.push(request.url()); };
+              page.context().on('request', onRequest);
+              try {
+                const popupPromise = page.context().waitForEvent('page');
+                await open.click();
+                const popup = await popupPromise;
+                await popup.waitForLoadState('domcontentloaded');
+                await popup.locator('[data-scene="welcome"]').waitFor({ timeout: 30000 });
+                assert.equal(new URL(popup.url()).pathname, new URL(url).pathname, 'the new tab is the issued /display address');
+                assert.equal(await popup.evaluate(() => document.referrer), '', 'document.referrer is empty');
+                assert.equal(await popup.evaluate(() => window.opener === null), true, 'no opener');
+                assert.match(await popup.evaluate(() => document.body.innerText), /환영합니다/);
+                await popup.waitForTimeout(1500);
+                assert.deepEqual(sent, [], 'no request of the new tab carries a Referer');
+                await popup.close();
+              } finally { page.context().off('request', onRequest); }
+              // 이 탭이 남긴 연결 기록은 시계만 앞당겨 지우고(끊김), 아래 단계의 연결 수 기준을 흐리지 않는다.
+              await f.harness.database.query("UPDATE display_screen_tokens SET last_seen_at = now() - interval '5 minutes' WHERE event_id = $1 AND token_hash = $2", [f.eventId, tokenHash(url)]);
+            }
             await dialog.getByRole('button', { name: '닫기', exact: true }).last().click();
             await dialog.waitFor({ state: 'hidden' });
             await page.waitForFunction(() => document.activeElement?.hasAttribute('data-screen-add'), null, { timeout: 5000 });
@@ -214,7 +270,8 @@ async function main() {
           }
           assert.equal(new Set(Object.values(urls)).size, 3);
           await heading(drawer, 3, 0).waitFor();
-          for (const key of ['a', 'b', 'c']) assert.match(await rowOf(drawer, names[key]).innerText(), /미접속/);
+          for (const key of ['a', 'b']) assert.match(await rowOf(drawer, names[key]).innerText(), /미접속/);
+          assert.match(await rowOf(drawer, names.c).innerText(), /끊김|미접속/, 'c was opened once in a new tab');
           await drawerOf(page).getByRole('radio', { name: '독립 스크린 (3)' }).waitFor();
           await assertLayout(page, drawer, `[${tag}] three screens`);
           await shot(page, `04-three-screens-${tag}`);
@@ -246,24 +303,30 @@ async function main() {
           await heading(drawer, 3).waitFor();
         });
 
-        await step(`[${tag}] 주소로 접속한 기기는 10초 안팎의 읽기에서 연결됨이 되고 끊기면 마지막 통신 시각이 붙는다`, async () => {
+        await step(`[${tag}] 발급된 주소를 세션 없는 별도 컨텍스트로 열면 환영·대기가 보이고 콘솔은 연결됨, 닫으면 끊김이 된다`, async () => {
           const drawer = drawerOf(page);
-          const token = urls.a.match(TOKEN_URL)[1];
-          const read = await publicRead(token);
-          assert.equal(read.status, 200, 'the screen address answers the public read');
-          assert.equal(read.json.screen.name, names.a);
-          await rowOf(drawer, names.a).getByText('연결됨', { exact: true }).waitFor({ timeout: 25000 });
-          await heading(drawer, 3, 1).waitFor();
+          viewerA = await openViewer(urls.a);
+          await viewerA.page.locator('[data-scene="welcome"]').waitFor({ timeout: 30000 });
+          assert.match(await screenText(viewerA), /환영합니다/);
+          assert.deepEqual(await viewerA.context.cookies(), [], 'the screen has no session');
+          await rowOf(drawer, names.a).getByText('연결됨', { exact: true }).waitFor({ timeout: 30000 });
+          await heading(drawer, 3, 1).waitFor({ timeout: 30000 });
           assert.match(await rowOf(drawer, names.b).innerText(), /미접속/);
           await assertLayout(page, drawer, `[${tag}] connected`);
           await shot(page, `06-connected-${tag}`);
-          // 오래전 통신으로 되돌려 끊김을 본다(DB 시계만 옮긴다).
-          await f.harness.database.query("UPDATE display_screen_tokens SET last_seen_at = now() - interval '5 minutes' WHERE event_id = $1 AND screen_id = (SELECT screen_id FROM display_screen_tokens WHERE token_hash = $2)", [f.eventId, crypto.createHash('sha256').update(token).digest('hex')]);
-          await rowOf(drawer, names.a).getByText(/^끊김 · 마지막 통신 \d\d:\d\d:\d\d$/).waitFor({ timeout: 25000 });
+          await sideBySide(page, viewerA.page, `06-connected-with-screen-${tag}`);
+          assert.deepEqual(viewerA.referers, [], 'the screen page sends no Referer');
+          // 컨텍스트를 닫으면(기기가 꺼지면) 끊김이 된다. 1440에서는 실제 만료(약 75초)를 기다리고, 390에서는 DB 시각만 앞당긴다.
+          await closeViewer(viewerA);
+          viewerA = null;
+          if (tag !== '1440') await f.harness.database.query("UPDATE display_screen_tokens SET last_seen_at = now() - interval '5 minutes' WHERE event_id = $1 AND token_hash = $2", [f.eventId, tokenHash(urls.a)]);
+          await rowOf(drawer, names.a).getByText(/^끊김 · 마지막 통신 \d\d:\d\d:\d\d$/).waitFor({ timeout: tag === '1440' ? 130000 : 25000 });
           await heading(drawer, 3, 0).waitFor();
           await shot(page, `07-lost-${tag}`);
-          // 다시 접속하면 연결됨으로 돌아온다(다음 단계의 기준).
-          await f.harness.database.query("UPDATE display_screen_tokens SET last_seen_at = now() WHERE event_id = $1 AND token_hash = $2", [f.eventId, crypto.createHash('sha256').update(token).digest('hex')]);
+          // 다시 열면 연결됨으로 돌아오고, 이 스크린은 아래 단계 내내 열어 둔다.
+          viewerA = await openViewer(urls.a);
+          await viewerA.page.locator('[data-scene="welcome"]').waitFor({ timeout: 30000 });
+          await rowOf(drawer, names.a).getByText('연결됨', { exact: true }).waitFor({ timeout: 30000 });
         });
 
         await step(`[${tag}] 이름 바꾸기`, async () => {
@@ -278,6 +341,10 @@ async function main() {
           names.c = newName;
           await assertLayout(page, drawer, `[${tag}] manage open`);
           await shot(page, `08-renamed-manage-${tag}`);
+          await rowOf(drawer, names.c).getByRole('button', { name: `${names.c} 관리` }).click();
+          // 접었다 다시 펴면 지난 동작의 알림은 남지 않는다.
+          await rowOf(drawer, names.c).getByRole('button', { name: `${names.c} 관리` }).click();
+          assert.equal(await rowOf(drawer, names.c).getByText('이름을 바꿨습니다').count(), 0, 'the old note is gone after collapse and expand');
           await rowOf(drawer, names.c).getByRole('button', { name: `${names.c} 관리` }).click();
         });
 
@@ -303,6 +370,9 @@ async function main() {
           assert.equal(JSON.stringify((await readWorkspace(f)).display), displayBefore, 'the event 대형 화면 did not move');
           await contentOf(rowOf(drawer, names.a)).filter({ hasText: /^타임테이블$/ }).waitFor();
           await shot(page, `10-applied-one-${tag}`);
+          await viewerA.page.locator('[data-scene="timetable"]').waitFor({ timeout: 10000 });
+          assert.match(await screenText(viewerA), /개회 · 대표 인사/);
+          await sideBySide(page, viewerA.page, `10-applied-one-with-screen-${tag}`);
           await row.getByRole('button', { name: `${names.a} 관리` }).click();
         });
 
@@ -328,6 +398,11 @@ async function main() {
           const stored = (await listScreens()).json.screens.find((s) => s.name === names.b).content;
           assert.equal(stored.kind, 'checkins');
           assert.equal(stored.showSeconds, 15);
+          // 그 스크린을 실제 주소로 열면 이 데스크의 체크인 결과 장면(대기)이 보인다.
+          viewerB = await openViewer(urls.b);
+          await viewerB.page.locator('[data-scene="checkins"]').waitFor({ timeout: 30000 });
+          assert.match(await screenText(viewerB), /입장 QR을 스캐너에 보여 주세요/);
+          await sideBySide(page, viewerB.page, `11-checkins-with-screen-${tag}`);
           // 투표 장면을 로비에.
           const lobby = rowOf(drawer, names.c);
           await lobby.getByRole('button', { name: `${names.c} 관리` }).click();
@@ -343,7 +418,7 @@ async function main() {
           await rowOf(drawer, names.c).getByRole('button', { name: `${names.c} 관리` }).click();
         });
 
-        if (tag === '1440') {
+        {
           await step(`[${tag}] 추첨 준비 장면: 열린 추첨 프로그램을 고르고, 실제 추첨 뒤 그 스크린은 결과를 보인다`, async () => {
             const drawer = drawerOf(page);
             const program = (await readWorkspace(f)).drawPrograms[0];
@@ -363,11 +438,23 @@ async function main() {
             assert.equal(stored.display.ready, true);
             assert.equal(stored.display.programId, program.id);
             const token = urls.a.match(TOKEN_URL)[1];
+            // 열려 있는 스크린 페이지는 추첨 준비 장면(아직 당첨자 없음)을 보인다.
+            await viewerA.page.locator('[data-scene]').first().waitFor({ state: 'detached', timeout: 10000 });
+            await viewerA.page.locator('.display-board').first().waitFor();
+            assert.doesNotMatch(await screenText(viewerA), /당첨 참가자|당첨 업체/, 'before the draw there are no winners on the screen');
+            await sideBySide(page, viewerA.page, `12-draw-ready-with-screen-${tag}`);
             const before = await publicRead(token);
             assert.equal(before.status, 200);
             assert.equal(before.json.board.workspace.display.ready, true, 'before the draw the screen waits on the ready scene');
             const ran = await call('draw.program.run', { id: program.id, count: 1 });
             assert.equal(ran.status, 200, JSON.stringify(ran.json));
+            // 실제 추첨 뒤 같은 페이지가 결과(당첨자)로 바뀐다.
+            await viewerA.page.getByText(/당첨 참가자|당첨 업체/).first().waitFor({ timeout: 10000 });
+            const winnerName = ran.json.winners && ran.json.winners[0] && ran.json.winners[0].name;
+            if (typeof winnerName === 'string' && winnerName) await viewerA.page.getByText(winnerName, { exact: false }).first().waitFor({ timeout: 12000 });
+            await sideBySide(page, viewerA.page, `13-draw-result-with-screen-${tag}`);
+            // 콘솔의 이름표도 결과를 보여 주고 있다고 말한다(작업 목록을 다시 읽은 뒤).
+            await contentOf(rowOf(drawer, names.a)).filter({ hasText: /^추첨 준비 · 현장 경품 추첨 · 결과 표시 중$/ }).waitFor({ timeout: 60000 });
             const after = await publicRead(token);
             const display = after.json.board.workspace.display;
             assert.equal(display.type, 'draw');
@@ -422,6 +509,9 @@ async function main() {
           assert.equal(after.find((s) => s.name === names.a).content.kind, 'attendance');
           assert.equal(after.find((s) => s.name === `${names.b}*`).content.kind, 'checkins', 'the changed target was left alone');
           names.b = `${names.b}*`;
+          await viewerA.page.locator('[data-scene="attendance"]').waitFor({ timeout: 10000 });
+          assert.match(await screenText(viewerA), /현재 입장 인원/);
+          await sideBySide(page, viewerA.page, `13-selection-with-screen-${tag}`);
           await assertLayout(page, drawer, `[${tag}] results`);
           await shot(page, `13-selection-results-${tag}`);
         });
@@ -479,6 +569,25 @@ async function main() {
         });
 
         if (tag === '1440') {
+          await step(`[${tag}] 확인이 열린 채 최신 상태를 읽지 못해 잠기면 확인을 닫고 알린다(빠져나갈 길 없이 잠가 두지 않는다)`, async () => {
+            const drawer = drawerOf(page);
+            if (!(await drawer.locator('[data-screens-bulk]').count())) await drawer.getByRole('button', { name: '전체 3대에 적용' }).click();
+            await pick(drawer.locator('[data-screens-bulk]'), '환영·대기');
+            await drawer.getByRole('button', { name: '전체에 적용 확인' }).click();
+            await confirmOf(drawer).waitFor();
+            await page.route('**/api/events/*/screens', (route) => route.abort());
+            try {
+              await drawer.getByText('처리 중이거나 최신 상태를 확인하지 못해 확인을 닫았습니다').waitFor({ timeout: 40000 });
+              assert.equal(await confirmOf(drawer).count(), 0, 'the confirm is closed, not left with disabled buttons');
+              assert.equal(await drawer.getByRole('button', { name: '스크린 추가' }).isDisabled(), true, 'the panel stays locked while it cannot read');
+              await shot(page, `24b-lock-closed-confirm-${tag}`);
+            } finally { await page.unroute('**/api/events/*/screens'); }
+            await drawer.getByRole('button', { name: '스크린 추가' }).waitFor();
+            await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === '스크린 추가' && !b.disabled), null, { timeout: 40000 });
+          });
+        }
+
+        if (tag === '1440') {
           await step(`[${tag}] 불확실한 응답(503): 한 번만 알리고 잠그며, 처리 결과 확인으로 풀린다`, async () => {
             const drawer = drawerOf(page);
             const lost = `${tag} 불확실`;
@@ -529,8 +638,17 @@ async function main() {
           await shot(page, `18-reissued-${tag}`);
           await dialog.getByRole('button', { name: '닫기', exact: true }).last().click();
           await dialog.waitFor({ state: 'hidden' });
+          // 옛 주소를 열어 둔 스크린은 마지막 화면 없이 해제 안내로 바뀐다.
+          await viewerA.page.locator('[data-state="revoked"]').waitFor({ timeout: 10000 });
+          assert.equal(await viewerA.page.locator('[data-scene]').count(), 0, 'no scene stays on the old address');
+          await sideBySide(page, viewerA.page, `18-reissued-old-screen-revoked-with-screen-${tag}`);
           assert.equal((await publicRead(urls.a.match(TOKEN_URL)[1])).status, 404, 'the old address is dead');
           assert.equal((await publicRead(fresh.match(TOKEN_URL)[1])).status, 200, 'the new address works');
+          // 새 주소를 열면 화면이 나온다.
+          await closeViewer(viewerA);
+          viewerA = await openViewer(fresh);
+          await viewerA.page.locator('.display-board').first().waitFor({ timeout: 30000 });
+          await sideBySide(page, viewerA.page, `18-reissued-new-screen-with-screen-${tag}`);
           urls.a = fresh;
         });
 
@@ -548,16 +666,25 @@ async function main() {
           assert.ok(stored.revokedAt, 'the settings stay, only the address is cut');
           assert.equal(await rowOf(drawer, names.b).getByRole('button', { name: '접근 해제' }).isDisabled(), true, 'already revoked');
           await shot(page, `19-revoked-${tag}`);
+          await viewerB.page.locator('[data-state="revoked"]').waitFor({ timeout: 10000 });
+          await sideBySide(page, viewerB.page, `19-revoked-with-screen-${tag}`);
+          await closeViewer(viewerB);
+          viewerB = null;
         });
 
         await step(`[${tag}] 삭제: 확인 뒤 목록에서 사라지고 주소도 막힌다`, async () => {
           const drawer = drawerOf(page);
           const row = rowOf(drawer, names.c);
+          const viewerC = await openViewer(urls.c);
+          await viewerC.page.locator('.display-board').first().waitFor({ timeout: 30000 });
           await row.getByRole('button', { name: `${names.c} 관리` }).click();
           await row.getByRole('button', { name: '삭제', exact: true }).click();
           assert.match(await confirmOf(drawer).innerText(), new RegExp(`‘${names.c}’을\\(를\\) 삭제할까요\\? 주소도 함께 끊기고`));
           await confirmOf(drawer).getByRole('button', { name: '삭제', exact: true }).click();
           await status(drawer, '스크린을 삭제했습니다').waitFor();
+          await viewerC.page.locator('[data-state="revoked"]').waitFor({ timeout: 10000 });
+          await sideBySide(page, viewerC.page, `20-deleted-with-screen-${tag}`);
+          await closeViewer(viewerC);
           await rowOf(drawer, names.c).waitFor({ state: 'detached' });
           assert.equal((await publicRead(urls.c.match(TOKEN_URL)[1])).status, 404);
           await drawer.getByRole('heading', { name: /^독립 스크린 2대/ }).waitFor();
@@ -588,6 +715,10 @@ async function main() {
           assert.equal(await save.isDisabled(), false);
           await save.click();
           assert.match(await confirmOf(drawer).innerText(), /공개 스크린에 이름은 전체 이름으로, 소속은 보이지 않게 표시합니다/);
+          // 확인이 열려 있는 동안 입력은 고정된다(확인한 내용과 저장될 내용이 달라지지 않는다).
+          for (const radio of await policy.getByRole('radio').all()) assert.equal(await radio.isDisabled(), true, 'policy radios are frozen while the confirm is open');
+          assert.equal(await policy.getByRole('checkbox', { name: /소속도 함께 보이기/ }).isDisabled(), true);
+          assert.equal(await policy.getByRole('checkbox', { name: /참가자에게 공개 사실을 알렸습니다/ }).isDisabled(), true);
           await shot(page, `22-policy-confirm-${tag}`);
           await confirmOf(drawer).getByRole('button', { name: '공개 정보 저장' }).click();
           await policy.getByText('공개 정보를 저장했습니다').waitFor();
@@ -624,12 +755,21 @@ async function main() {
           await row.getByRole('button', { name: `${names.a} 관리` }).click();
           await row.getByLabel('스크린 이름').fill(`${names.a} 입력 중`);
           const mine = (await listScreens()).json.screens.find((s) => s.name === names.a);
-          const first = await call('screen.update', { id: mine.id, name: `${names.a}~`, expectedRevision: mine.revision });
+          // 이름은 그대로인 채 revision만 바뀌면 입력은 이어진다(내용 변경 등): 입력을 지우지 않는다.
+          const bump = await call('screen.content.set', { targets: [mine.id], expected: { [mine.id]: mine.revision }, content: { kind: 'welcome' } });
+          assert.equal(bump.status, 200);
+          await page.waitForTimeout(11500);
+          assert.equal(await rowOf(drawer, names.a).getByLabel('스크린 이름').inputValue(), `${names.a} 입력 중`, 'a revision bump that left the name alone keeps the typed name');
+          assert.equal(await rowOf(drawer, names.a).getByText('이 스크린이 그사이 바뀌어 입력하던 이름을 지웠습니다').count(), 0);
+          // 이름이 바뀌었으면 입력을 버리고 알린다.
+          const now1 = (await listScreens()).json.screens.find((s) => s.id === mine.id);
+          const first = await call('screen.update', { id: mine.id, name: `${names.a}~`, expectedRevision: now1.revision });
           assert.equal(first.status, 200);
+          await rowOf(drawer, `${names.a}~`).getByText('이 스크린이 그사이 바뀌어 입력하던 이름을 지웠습니다. 다시 확인해 주세요.').waitFor({ timeout: 25000 });
+          assert.equal(await rowOf(drawer, `${names.a}~`).getByLabel('스크린 이름').inputValue(), `${names.a}~`, 'the field shows the server name again');
           const second = await call('screen.update', { id: mine.id, name: names.a, expectedRevision: first.json.screen.revision });
           assert.equal(second.status, 200);
-          await rowOf(drawer, names.a).getByText('이 스크린이 그사이 바뀌어 입력하던 이름을 지웠습니다. 다시 확인해 주세요.').waitFor({ timeout: 25000 });
-          assert.equal(await rowOf(drawer, names.a).getByLabel('스크린 이름').inputValue(), names.a, 'the field shows the server name again');
+          await rowOf(drawer, names.a).waitFor({ timeout: 25000 });
           await rowOf(drawer, names.a).getByRole('button', { name: `${names.a} 관리` }).click();
           // 정리: 공개 정보를 처음으로.
           const now = (await listScreens()).json.screenPublic;
@@ -663,6 +803,7 @@ async function main() {
           assert.equal((await listScreens()).json.screens.length, 0);
         });
       } finally {
+        for (const viewer of [...viewers]) await closeViewer(viewer);
         await context.close();
       }
     };
@@ -739,7 +880,8 @@ async function main() {
         await assertLayout(page, drawer, '[390] 20 long names confirm');
         await shot(page, '28-many-long-names-confirm-390');
         await confirmOf(drawer).getByRole('button', { name: '취소' }).click();
-        await page.waitForFunction(() => document.activeElement?.getAttribute('data-bulk-trigger') === 'all', null, { timeout: 5000 });
+        // 취소하면 확인 창이 자기를 연 단추(전체에 적용 확인)로 초점을 돌려 준다.
+        await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '전체에 적용 확인', null, { timeout: 5000 });
       } finally { await context.close(); }
       for (const screen of (await listScreens()).json.screens) await call('screen.delete', { ids: [screen.id], expected: { [screen.id]: screen.revision } });
       assert.equal((await listScreens()).json.screens.length, 0);

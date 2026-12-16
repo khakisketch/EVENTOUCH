@@ -23,6 +23,8 @@ import { displayKey, type LiveDisplayOptions } from "./events/[id]/live/live-sch
 const NO_OPTIONS: LiveDisplayOptions = { notices: [], modules: [], approvedPhotos: 0, approvedQuestions: 0 };
 
 // canScreenPolicy: 독립 스크린의 공개 정보(screen.publicFields)는 행사 설정(settings) 권한이 따로 필요하다.
+const CONTEXT_REFRESH_MS = 20_000;
+
 export default function EventScreenControl({eventId, canDisplay, canScreenPolicy = false}: {eventId: string; canDisplay: boolean; canScreenPolicy?: boolean}) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"event" | "screens">("event");
@@ -53,6 +55,12 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
     return () => { active.current = false; ++reading.current; unsubscribe(); window.removeEventListener("eventouch:open-screen-control", openFor); };
   }, [eventId, refresh]);
   useEffect(() => { if (open) void refresh(); }, [open, refresh]);
+  // 독립 스크린 탭이 열려 있는 동안은 가끔 다시 읽는다: 추첨 준비 장면이 결과를 따라간 것(「결과 표시 중」)처럼 데스크·프로그램 쪽에서 바뀐 이름표를 따라가려는 것이다.
+  useEffect(() => {
+    if (!open || tab !== "screens") return;
+    const timer = window.setInterval(() => { void refresh(); }, CONTEXT_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [open, tab, refresh]);
   async function send(payload: Record<string, unknown>, expected?: ReturnType<typeof reviewedDisplaySnapshot>) {
     if (!screen?.screenOn || !canDisplay || readError || held || sending.current) return;
     sending.current = true; setBusy(true); setNote("");
@@ -90,7 +98,7 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
         <Seg label="대형 화면 종류" value={tab} onChange={setTab} disabled={busy || panelBusy}
           options={[{ value: "event", name: "행사 화면" }, { value: "screens", name: screens.view ? `독립 스크린 (${screens.view.screens.length})` : "독립 스크린" }]} />
       </div>
-      {tab === "screens" ? <ScreensPanel eventId={eventId} canManage={canDisplay} canPolicy={canScreenPolicy} options={screen?.options ?? NO_OPTIONS} desks={desks} programs={drawPrograms} contextReady={!readError && Boolean(screen)} onRetryContext={() => void refresh()}
+      {tab === "screens" ? <ScreensPanel eventId={eventId} canManage={canDisplay} canPolicy={canScreenPolicy} options={screen?.options ?? NO_OPTIONS} desks={desks} programs={drawPrograms} context={readError ? "error" : screen ? "ready" : "loading"} onRetryContext={() => void refresh()}
         view={screens.view} read={screens.read} reload={screens.reload} onBusyChange={setPanelBusy} /> : null}
       {tab === "event" && screens.view && followingCount(screens.view.screens) > 0 ? <p className={programStyles.screenManageNote} role="note">이 화면을 따라가는 독립 스크린 {followingCount(screens.view.screens)}대</p> : null}
       {tab === "event" && (readError || !screen) ? <p role="status">대형 화면 상태를 확인하는 중입니다. <ProductButton type="button" variant="ghost" onClick={() => void refresh()}>다시 확인</ProductButton></p> : null}
