@@ -387,13 +387,14 @@ export default function EmailVerification() {
           {failure ? <p role="alert" id="verify-request-error" ref={failureRef} tabIndex={-1}>{failure}</p> : null}
           {requestUncertain ? (
             <>
-              <ProductButton type="button" variant="secondary" disabled={working} onClick={() => { setMailed(true); setFailure(null); }}>
+              <ProductButton type="button" variant="primary" disabled={working} onClick={() => { setMailed(true); setFailure(null); }}>
                 받은 인증 링크 사용
               </ProductButton>
               <p className="auth-help">다시 요청하면 인증 메일이 추가로 발송될 수 있습니다.</p>
             </>
           ) : null}
-          <ProductButton type="submit" variant="primary" disabled={working}>
+          {/* 요청 결과를 모를 때는 이미 도착했을 수 있는 메일의 링크를 쓰는 쪽이 주 행동이고, 다시 보내기는 보조다(메일이 추가로 나간다). */}
+          <ProductButton type="submit" variant={requestUncertain ? "secondary" : "primary"} disabled={working}>
             {working ? "보내는 중입니다" : "인증 메일 보내기"}
           </ProductButton>
           {status.deliveryMock ? (

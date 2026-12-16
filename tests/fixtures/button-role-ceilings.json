@@ -2,7 +2,7 @@
   "CameraScan.tsx": 2,
   "OrganizationSwitcher.tsx": 4,
   "RuntimeRecovery.tsx": 2,
-  "account/email/EmailVerification.tsx": 2,
+  "account/email/EmailVerification.tsx": 1,
   "account/email/LoginHistory.tsx": 1,
   "console/ConsoleHome.tsx": 3,
   "console/ConsoleShell.tsx": 4,
