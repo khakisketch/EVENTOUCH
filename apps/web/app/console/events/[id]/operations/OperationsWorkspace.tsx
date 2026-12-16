@@ -1424,7 +1424,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           {desks.length ? (
             <ul className={styles.deskBoard}>
               {desks.map((desk) => {
-                const deskIncomplete = !desk.name?.trim() || !["IN", "OUT"].includes(desk.action || "") || !["desk", "tablet"].includes(desk.mode);
+                const deskIncomplete = !desk.name?.trim() || !["IN", "OUT"].includes(desk.action || "") || !["desk", "kiosk", "tablet"].includes(desk.mode);
                 const deskStaff = staffAt("DESK", desk.id);
                 const deskLabel = desk.name || "이름 확인이 필요한 데스크";
                 const toggleBlocked = busy || onsiteBlocked || Boolean(deskConflict) || (!desk.open && deskIncomplete);
@@ -1503,14 +1503,14 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           <p>{deskConflict.incomplete ? "가동 요청은 반영되지 않았습니다. 최신 데스크를 확인하고 편집에서 이름·작업 방향·화면 방식을 확인해 주세요." : "이번 요청은 반영되지 않았습니다. 최신 상태를 확인한 뒤 직접 가동하거나 중지해 주세요."}</p>
           {deskConflict.error ? <p role="alert">{deskConflict.error}</p> : null}
           {deskConflict.latest ? <>
-            <p>최신 상태: <strong>{deskConflict.latest.name || "이름 확인 필요"} · {DESK_ACTION_LABEL[deskConflict.latest.action || ""] || "방향 확인 필요"} · {deskConflict.latest.mode === "tablet" ? "태블릿" : deskConflict.latest.mode === "desk" ? "데스크" : "화면 방식 확인 필요"} · {deskConflict.latest.open ? "가동 설정" : "중지됨"}</strong></p>
+            <p>최신 상태: <strong>{deskConflict.latest.name || "이름 확인 필요"} · {DESK_ACTION_LABEL[deskConflict.latest.action || ""] || "방향 확인 필요"} · {deskConflict.latest.mode === "tablet" ? "태블릿" : deskConflict.latest.mode === "kiosk" ? "키오스크" : deskConflict.latest.mode === "desk" ? "데스크" : "화면 방식 확인 필요"} · {deskConflict.latest.open ? "가동 설정" : "중지됨"}</strong></p>
             <ProductButton type="button" className="button button-secondary" onClick={resolveDeskConflict} disabled={operationLocked}>최신 상태 적용</ProductButton>
           </> : <ProductButton type="button" className="button button-secondary" onClick={() => void readLatestDesk()} disabled={deskConflict.loading || operationLocked}>{deskConflict.loading ? "최신 상태 확인 중…" : "최신 데스크 확인"}</ProductButton>}
         </section> : null}
             {desks.length ? (
               <ul className={styles.locations}>
                 {desks.map((desk) => {
-                  const deskIncomplete = !desk.name?.trim() || !["IN", "OUT"].includes(desk.action || "") || !["desk", "tablet"].includes(desk.mode);
+                  const deskIncomplete = !desk.name?.trim() || !["IN", "OUT"].includes(desk.action || "") || !["desk", "kiosk", "tablet"].includes(desk.mode);
                   const deskStaff = staffAt("DESK", desk.id);
                   const deskLabel = desk.name || "이름 확인이 필요한 데스크";
                   const toggleBlocked = busy || onsiteBlocked || Boolean(deskConflict) || (!desk.open && deskIncomplete);
@@ -1518,7 +1518,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                     <LocationRow
                       key={desk.id}
                       name={desk.name || "이름 확인 필요"}
-                      sub={`${DESK_ACTION_LABEL[desk.action || ""] ?? "방향 확인 필요"}${desk.mode === "tablet" ? " · 태블릿" : desk.mode === "desk" ? "" : " · 화면 방식 확인 필요"} · ${desk.open ? "가동 중" : "중지됨"}`}
+                      sub={`${DESK_ACTION_LABEL[desk.action || ""] ?? "방향 확인 필요"}${desk.mode === "tablet" ? " · 태블릿" : desk.mode === "kiosk" ? " · 키오스크" : desk.mode === "desk" ? "" : " · 화면 방식 확인 필요"} · ${desk.open ? "가동 중" : "중지됨"}`}
                       staff={deskStaff}
                       staffSummary={staffLabel(deskStaff)}
                       warning={deskIncomplete ? "정보 확인 필요" : null}
@@ -2268,7 +2268,7 @@ function DeskDialog({
               <tbody>
                 <tr><th scope="row">이름</th><td>{conflict.latest.name || "이름 확인 필요"}</td><td>{name || "입력 필요"}</td></tr>
                 <tr><th scope="row">작업</th><td>{DESK_ACTION_LABEL[conflict.latest.action || ""] || "방향 확인 필요"}</td><td>{DESK_ACTION_LABEL[action] || "방향 선택 필요"}</td></tr>
-                <tr><th scope="row">화면</th><td>{conflict.latest.mode === "tablet" ? "태블릿" : conflict.latest.mode === "desk" ? "데스크" : "화면 방식 확인 필요"}</td><td>{mode === "tablet" ? "태블릿" : mode === "desk" ? "데스크" : "화면 방식 선택 필요"}</td></tr>
+                <tr><th scope="row">화면</th><td>{conflict.latest.mode === "tablet" ? "태블릿" : conflict.latest.mode === "kiosk" ? "키오스크" : conflict.latest.mode === "desk" ? "데스크" : "화면 방식 확인 필요"}</td><td>{mode === "tablet" ? "태블릿" : mode === "kiosk" ? "키오스크" : mode === "desk" ? "데스크" : "화면 방식 선택 필요"}</td></tr>
               </tbody>
             </table>
             <p>가동 상태는 최신 상태({conflict.latest.open ? "가동 중" : "중지됨"})를 따릅니다. 작업 방향을 바꾸면 데스크가 중지됩니다.</p>
@@ -2303,13 +2303,13 @@ function DeskDialog({
         </div>
         <div>
           <ConsoleChoiceGroup id="desk-mode" label="화면" value={mode} onChange={setMode}
-            hint={!['desk', 'tablet'].includes(mode) ? "사용할 화면 방식을 직접 선택해 주세요." : undefined}
-            options={[{ value: "desk", label: "데스크" }, { value: "tablet", label: "태블릿" }]} />
+            hint={!['desk', 'kiosk', 'tablet'].includes(mode) ? "사용할 화면 방식을 직접 선택해 주세요." : undefined}
+            options={[{ value: "desk", label: "데스크" }, { value: "kiosk", label: "키오스크" }, { value: "tablet", label: "태블릿" }]} />
         </div>
         {action === "IN" ? (
           <div>
             <ConsoleChoiceGroup id="desk-nametag" label="명찰" value={nametag ? "PRINT" : "NONE"} onChange={(value) => setNametag(value === "PRINT")}
-              hint={nametag ? "도착하면 명찰을 출력하고, 건네면 입장입니다." : "도착한 사람은 데스크에서 눌러 입장시키고, 티켓을 찍으면 바로 입장입니다."}
+              hint={nametag ? "티켓을 찍으면 바로 입장하고, 네임택은 필요할 때 직접 출력합니다." : "도착한 사람은 데스크에서 눌러 입장시키고, 티켓을 찍으면 바로 입장입니다."}
               options={[{ value: "PRINT", label: "출력함" }, { value: "NONE", label: "없음" }]} />
           </div>
         ) : null}
@@ -2333,7 +2333,7 @@ function DeskDialog({
           <ProductButton type="button" className="button button-secondary" onClick={() => { if (canClose()) onClose(); }} disabled={busy}>
             취소
           </ProductButton>
-          <ProductButton type="submit" className="button button-primary" disabled={busy || blocked || Boolean(conflict) || !name.trim() || !["IN", "OUT"].includes(action) || !["desk", "tablet"].includes(mode) || (directionChanged && !confirmDirection)}>
+          <ProductButton type="submit" className="button button-primary" disabled={busy || blocked || Boolean(conflict) || !name.trim() || !["IN", "OUT"].includes(action) || !["desk", "kiosk", "tablet"].includes(mode) || (directionChanged && !confirmDirection)}>
             {busy ? "저장 중입니다" : "데스크 저장"}
           </ProductButton>
         </ConsoleFormActions>
@@ -2684,7 +2684,7 @@ function AssignDialog({
             {targets.map((target) => (
               <option key={target.id} value={target.id}>
                 {target.name}
-                {"mode" in target && target.mode === "tablet" ? " (태블릿)" : ""}
+                {"mode" in target && target.mode === "tablet" ? " (태블릿)" : "mode" in target && target.mode === "kiosk" ? " (키오스크)" : ""}
                 {"action" in target ? ` · ${DESK_ACTION_LABEL[target.action || ""] ?? "방향 확인 필요"}` : ""}
               </option>
             ))}

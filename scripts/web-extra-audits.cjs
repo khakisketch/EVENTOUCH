@@ -42,6 +42,7 @@ const AUDITS = [
   "web-settings-conflict-audit",
   "web-settings-features-conflict-audit",
   "web-staff-manual-roster-audit",
+  "web-staff-desk-info-audit",
   "web-system-improvement-freshness",
   "web-system-improvement-safe4",
   "web-task-first-final-audit",

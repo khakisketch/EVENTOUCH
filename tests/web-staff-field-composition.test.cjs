@@ -36,7 +36,7 @@ test('the camera stays open between people and never reads one code twice', () =
 });
 
 test('a plain success hands itself back; anything that needs a decision holds', () => {
-  assert.match(work, /const autoMs = autoNext \? \(plainSuccess \? \(successBand \? 3000 : 1500\) : infoAuto \? 3000 : 0\) : 0/);
+  assert.match(work, /const autoMs = autoNext \? \(plainSuccess \? \(showDeskInfo \? 5000 : successBand \? 3000 : 1500\) : infoAuto \? 3000 : 0\) : 0/);
   for (const hold of ['!correctionLocked', '!rewardCollectUncertain', '!directionReview', '!nametagOpen', '!writeLocked', '!correctUnknown', '!rewardHold']) {
     assert.ok(work.includes(`&& ${hold}`) || work.includes(`${hold} &&`), `a success holds while ${hold}`);
   }

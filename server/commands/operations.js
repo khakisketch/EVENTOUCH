@@ -395,7 +395,7 @@ function updateDesk(workspace, input) {
   const action = clean(input.action, 8).toUpperCase();
   const mode = clean(input.mode, 16).toLowerCase() || 'desk';
   if (!name) throw failure(400, '데스크 이름을 입력하세요', 'name');
-  if (!['IN', 'OUT'].includes(action) || !['desk', 'tablet'].includes(mode)) {
+  if (!['IN', 'OUT'].includes(action) || !['desk', 'kiosk', 'tablet'].includes(mode)) {
     throw failure(400, '데스크 작업과 화면을 선택하세요');
   }
 
@@ -461,7 +461,7 @@ function setDeskOpen(workspace, input) {
       throw failure(409, '데스크의 입장·퇴장 방향을 선택한 뒤 가동하세요.', 'action', 'DESK_INCOMPLETE');
     }
     const mode = typeof desk.mode === 'string' && desk.mode ? desk.mode : 'desk';
-    if (!['desk', 'tablet'].includes(mode)) {
+    if (!['desk', 'kiosk', 'tablet'].includes(mode)) {
       throw failure(409, '데스크 화면을 선택한 뒤 가동하세요.', 'mode', 'DESK_INCOMPLETE');
     }
   }
@@ -1664,9 +1664,88 @@ function createOperationsCommands(database) {
     });
   }
 
+  // One participant's desk-screen details, read on demand from the desk screen. Same authority
+  // as the desk's own reads (arrival.read: operator of this event or staff assigned to THIS
+  // desk). The bulk STAFF projection carries no phone or answers on purpose; this returns one
+  // person, and only the extra fields the event marked "show at desk".
+  async function readDeskParticipant({ eventId, deskId, participantId, account, assignmentId }) {
+    if (!account || !account.id) throw failure(401, '로그인이 필요합니다');
+    return database.transaction(async (client) => {
+      const found = await client.query(
+        `SELECT e.id, e.slug, e.client_id, e.org_id, e.payload, e.revision,
+                w.payload AS workspace_payload, w.revision AS workspace_revision
+         FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
+        [String(eventId)]
+      );
+      const row = found.rows[0];
+      if (!row) throw failure(404, '요청한 행사를 찾을 수 없습니다.');
+      const event = normalizeEvent(row);
+      const workspace = normalizeWorkspace(row.workspace_payload);
+      const { resolveEventAuthority } = require('../tenancy');
+      let scope;
+      try {
+        scope = await resolveEventAuthority(client, account, event.id, { requireHeaders: false });
+      } catch (error) {
+        throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
+      }
+      const granted = await authorizeGrants(client, event, workspace, account, 'arrival.read', assignmentId, scope);
+      const desk = list(workspace.desks).find((item) => item && String(item.id) === clean(deskId, 120));
+      if (!desk || (granted.assignment && granted.assignment.targetId !== String(desk.id))) {
+        throw failure(404, '데스크를 찾을 수 없습니다.');
+      }
+      const person = list(workspace.participants).find((item) => item && String(item.id) === clean(participantId, 120));
+      if (!person) throw failure(404, '이 행사에서 참가자를 찾을 수 없습니다.');
+      if (granted.role === 'STAFF') {
+        // The staff bootstrap lists every participant id of the event, so being assigned to a desk must
+        // not be enough to read anyone's phone: only a live event, and only people this desk handled
+        // (an uncorrected check here) or has waiting in its open arrival queue. Everything else answers
+        // exactly like an unknown participant.
+        const handled = String(event.stage || '').toUpperCase() === 'LIVE'
+          && person.erased !== true && person.revoked !== true && person.cancelled !== true
+          && String(person.status || '').toUpperCase() !== 'CANCELLED'
+          && (list(workspace.checks).some((check) => check && String(check.participantId) === String(person.id)
+                && String(check.deskId) === String(desk.id) && check.corrected !== true)
+              || list(workspace.arrivals).some((arrival) => isOpenArrival(arrival)
+                && String(arrival.participantId) === String(person.id) && String(arrival.deskId) === String(desk.id)));
+        if (!handled) throw failure(404, '이 행사에서 참가자를 찾을 수 없습니다.');
+      }
+      const answers = person.answers && typeof person.answers === 'object' && !Array.isArray(person.answers) ? person.answers : {};
+      // Published form only: a draft question is not something participants were asked yet. A missing
+      // showAtDesk reads as false.
+      const CORE_KEYS = new Set(['name', 'phone', 'company', 'group', 'registrationType']);
+      const extras = [];
+      for (const field of list(workspace.publishedFields)) {
+        if (!field || typeof field !== 'object' || field.showAtDesk !== true) continue;
+        const id = clean(field.id, 100);
+        const label = clean(field.label, 160);
+        if (!id || !label || CORE_KEYS.has(id)) continue;
+        const raw = Object.hasOwn(answers, id) ? answers[id] : undefined;
+        const type = clean(field.type, 24).toLowerCase();
+        let value = '';
+        if (type === 'checkbox') value = raw === true ? '예' : raw === false ? '아니오' : '입력 없음';
+        else if (Array.isArray(raw)) value = raw.filter((item) => typeof item === 'string' || typeof item === 'number').join(', ');
+        else if (typeof raw === 'number') value = String(raw);
+        else if (typeof raw === 'string') value = raw.trim();
+        extras.push({ label, value });
+      }
+      return {
+        participant: {
+          id: String(person.id),
+          name: String(person.name || ''),
+          phone: String(person.phone || ''),
+          company: String(person.company || ''),
+          group: String(person.group || ''),
+          registrationType: String(person.registrationType || '') === 'ONSITE' ? 'ONSITE' : String(person.registrationType || '') === 'PRE' ? 'PRE' : '',
+          extras,
+        },
+      };
+    });
+  }
+
   return {
     execute,
     readArrivals,
+    readDeskParticipant,
     supports(command) {
       return COMMANDS.has(command);
     },

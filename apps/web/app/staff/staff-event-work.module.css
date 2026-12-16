@@ -1416,13 +1416,6 @@
 .handed { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: var(--s2); background: var(--info-soft); color: var(--ink); text-align: center; }
 .handed span { color: var(--info); font-size: var(--text-lg); font-weight: var(--fw-heavy); }
 .handed strong { font-size: var(--display-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); overflow-wrap: anywhere; }
-.lineBadge { position: absolute; z-index: 2; top: var(--s3); left: 50%; margin: 0; padding: var(--s1) var(--s3); border-radius: var(--r-pill); background: var(--success); color: var(--paper); font-size: var(--text-sm); font-weight: var(--fw-heavy); white-space: nowrap; transform: translateX(-50%); }
-.lineNote { position: absolute; z-index: 2; right: var(--s3); bottom: calc(var(--fld-sheet-r) + var(--s3)); left: var(--s3); display: grid; gap: var(--s1); padding: var(--s3) var(--s4); border-radius: var(--r-card); background: var(--success-soft); color: var(--ink); }
-.lineNote[data-tone="wait"] { background: var(--warning-soft); }
-.lineNote[data-tone="bad"] { background: var(--danger-soft); }
-.lineNote span { font-size: var(--text-sm); font-weight: var(--fw-heavy); }
-.lineNote strong { font-size: var(--text-xl); font-weight: var(--fw-heavy); }
-.lineNote small { color: var(--muted); font-size: var(--text-sm); }
 .phoneLink { display: grid; justify-items: center; gap: var(--s4); text-align: center; word-break: keep-all; }
 .phoneLink p { margin: 0; }
 
@@ -1534,3 +1527,55 @@
   .consoleCount { display: flex; align-items: baseline; gap: var(--s2); }
   .consoleCount strong { font-size: var(--h2); }
 }
+
+/* Standing desk status below the bar on a phone, tablet or kiosk (a wide screen keeps it in the side column). */
+.deskBelow { width: 100%; padding: var(--s3) var(--s3) var(--s5); }
+
+/* Kiosk screens (16:9, 4:3, 9:16, 3:4): the column grows with the screen, nothing scrolls sideways. */
+@media (min-width: 768px) and (orientation: portrait) {
+  .eventWorkPage .fieldApp:global(.kiosk-mode) { max-width: 880px; }
+}
+.fieldApp:global(.kiosk-mode) { overflow-x: clip; }
+/* The result reads from a standing distance: the laptop desk's name and verdict sizes (existing tokens), at any width. */
+@media (min-width: 600px) { .eventWorkPage .fieldApp:global(.kiosk-mode) { --fld-name: 4.5rem; --fld-verdict: 2rem; } }
+
+/* Scanned person's desk information on the result: a quiet definition list under the name.
+   Phone is masked (screens face the public); long values wrap, never overflow. */
+.deskInfo {
+  display: grid;
+  gap: 0;
+  width: min(100%, 28rem);
+  margin: var(--s2) 0 0;
+  padding: var(--s1) var(--s3);
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--paper) 70%, transparent);
+  text-align: left;
+}
+.deskInfo div {
+  display: grid;
+  grid-template-columns: minmax(4.5rem, 1fr) minmax(0, 2fr);
+  gap: var(--s2);
+  padding: var(--s2) 0;
+}
+.deskInfo div + div { border-top: 1px solid var(--line); }
+.deskInfo dt { color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
+.deskInfo dd { margin: 0; color: var(--ink); font-size: var(--text-md); font-weight: var(--fw-strong); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: anywhere; }
+.deskInfoNote { margin: var(--s2) 0 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
+@media (max-width: 400px) { .deskInfo div { grid-template-columns: 1fr; gap: var(--s1); } }
+
+/* The camera band stays one compact strip: the rows run inline under the kicker and wrap. */
+.overlay[data-band] .deskInfo {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  width: 100%;
+  margin: var(--s1) 0 0;
+  padding: 0;
+  background: transparent;
+}
+.overlay[data-band] .deskInfo div { display: inline-flex; gap: var(--s1); padding: 0; border: 0; }
+.overlay[data-band] .deskInfo div + div { border: 0; }
+.overlay[data-band] .deskInfo dt::after { content: ":"; }
+.overlay[data-band] .deskInfo dd { font-size: var(--text-sm); }
+.overlay[data-band] .deskInfoNote { grid-column: 1 / -1; margin: var(--s1) 0 0; }
