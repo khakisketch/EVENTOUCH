@@ -29,6 +29,8 @@ import uiStyles from "../../../console-ui/console-ui.module.css";
 import styles from "./operations.module.css";
 import { DeskCard, LocationRow, RunSwitch, StaffFaces, StatusDot, type Staffer } from "./LocationParts";
 import DeskPoster, { BoothPoster } from "./DeskPoster";
+import DeskAccessLink from "./DeskAccessLink";
+import { deskAccessEligible } from "./desk-access";
 import CheckinImportDialog from "./CheckinImportDialog";
 import { ChevronRightIcon } from "../../../console-ui/ConsoleIcons";
 import { consoleFetch } from "../../../../../lib/console-api";
@@ -2117,6 +2119,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               <DeskPoster eventName={state.eventName} slug={state.eventSlug} deskId={desk.id} deskName={desk.name || "입장 데스크"} nametag={desk.nametag !== false} publicBase={publicBase}
                 trigger={(open) => <ProductButton type="button" variant="ghost" className={styles.posterButton} onClick={open}>안내판 인쇄</ProductButton>} />
             ) : null}
+            access={desk && deskAccessEligible(desk) && (desk.action === "IN" || desk.action === "OUT") ? (
+              <DeskAccessLink eventId={eventId} deskId={desk.id} deskName={desk.name || "데스크"} action={desk.action} publicBase={publicBase} />
+            ) : null}
             onEdit={() => {
               setDetail(null);
               if (desk) { setEditingDesk(desk); setDeskOpen(true); } else if (booth) { setEditingBooth(booth); setBoothOpen(true); }
@@ -2166,10 +2171,12 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   );
 }
 
-function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, releaseBlocked, releaseReason, poster, extra, onClose, onEdit, onRelease, onDuplicate, onDelete }: {
+function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, releaseBlocked, releaseReason, poster, access, extra, onClose, onEdit, onRelease, onDuplicate, onDelete }: {
   onDuplicate?: () => void;
   onDelete?: () => void;
   poster?: ReactNode;
+  /** 가동 중인 데스크의 운영자용 접속 주소(참가자 안내판과 구분되는 모양). */
+  access?: ReactNode;
   extra?: ReactNode;
   title: string;
   sub: string;
@@ -2188,6 +2195,7 @@ function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, releas
   return (
     <ConsoleDialog title={title} description={sub} onClose={onClose} busy={busy}>
       {poster}
+      {access}
       {/* 2026-12-02 freeze (H9): an existing assignment can only be released; adding one is not offered. */}
       {staff.length ? (
         <section aria-label={`${kind} 담당 스태프`}>
