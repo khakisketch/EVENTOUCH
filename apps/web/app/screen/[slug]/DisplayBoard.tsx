@@ -18,7 +18,7 @@ import { useQuizBoardKeys, type QuizLiveView } from "./quiz-board-keys";
 // Reopened 2026-11-26: guests read this screen, so it gives no operator
 // instructions and no refresh control (it polls by itself), and a stale
 // connection is only a small quiet line.
-function StaleNotice({ children, since = "" }: { children: string; since?: string }) {
+export function StaleNotice({ children, since = "" }: { children: string; since?: string }) {
   return (
     <p className={`display-stale ${stageStyles.stale}`} role="status">
       <BangIcon />
@@ -67,7 +67,7 @@ function NoticeBody({ text }: { text: string }) {
 }
 
 // How long the screen has shown its last good frame, in the words a guest reads.
-function staleSince(lastGoodMs: number, nowMs: number): string {
+export function staleSince(lastGoodMs: number, nowMs: number): string {
   if (!lastGoodMs || !nowMs) return "";
   const minutes = Math.max(0, Math.floor((nowMs - lastGoodMs) / 60000));
   if (minutes < 1) return "마지막 확인 1분 이내";
@@ -78,7 +78,7 @@ function staleSince(lastGoodMs: number, nowMs: number): string {
 // First load, missing event, failed load and "output off" share one stage:
 // a lit icon tile, a headline and one line of guidance, on the same ink the
 // board uses. A white page would flash the projector.
-function StateTile({ tone, loading = false }: { tone: "danger" | "info" | "neutral"; loading?: boolean }) {
+export function StateTile({ tone, loading = false }: { tone: "danger" | "info" | "neutral"; loading?: boolean }) {
   return (
     <span className={stageStyles.stateTile} data-tone={tone} data-loading={loading || undefined} aria-hidden="true">
       {loading ? null : tone === "info" ? <InfoIcon /> : <BangIcon />}
@@ -650,8 +650,32 @@ function NeutralRouletteWheel({ className, spinning = false }: { className?: str
   );
 }
 
-export default function DisplayBoard({ slug, publicBase = null }: { slug: string; publicBase?: string | null }) {
+// An independent screen (/display/[token]) hands the board its payload instead of letting the board poll the
+// public event route: the screen feed owns the transport (stream, fallback polling, ordering) and the board
+// only draws. `key` changes when the scene content does, `offsetMs` is the server clock minus this clock and
+// `lastGoodMs` is the server time of the last good message. A read-only board never acts on key presses.
+export type ExternalBoardFeed = {
+  payload: object | null;
+  key: string;
+  stale: boolean;
+  offsetMs: number;
+  lastGoodMs: number;
+};
+
+export default function DisplayBoard({
+  slug,
+  publicBase = null,
+  external,
+  readOnly = false,
+}: {
+  slug: string;
+  publicBase?: string | null;
+  external?: ExternalBoardFeed;
+  readOnly?: boolean;
+}) {
   const [state, setState] = useState<BoardState>({ kind: "loading" });
+  const externalRef = useRef(external);
+  externalRef.current = external;
   const [revealId, setRevealId] = useState<string | null>(null);
   // Server clock for the "in progress" line: the response's Date header gives
   // the offset from this screen's clock; a minute-scale highlight needs no more.
@@ -674,7 +698,7 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
   const quizKeys = useQuizBoardKeys(
     state.kind === "ready" ? state.data.quizLive : null,
     state.kind === "ready" ? state.data.eventId : "",
-    state.kind === "ready" && state.data.display.type === "quiz" && state.data.quizLive !== null,
+    state.kind === "ready" && !readOnly && state.data.display.type === "quiz" && state.data.quizLive !== null,
   );
   const pollDelay = visibleDrawReady || quizKeys.live
     ? ACTIVE_DRAW_POLL_MS
@@ -699,7 +723,7 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
     : null;
   const drawKeys = useDrawBoardKeys({
     eventId: boardReady?.eventId ?? "",
-    active: drawScene && Boolean(boardReady?.eventId),
+    active: !readOnly && drawScene && Boolean(boardReady?.eventId),
     program: keyProgram,
     onDrawn: () => refreshNowRef.current(),
   });
@@ -709,7 +733,70 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
     if (drawKeys.drawnId && shownDrawId === drawKeys.drawnId) settleDraw();
   }, [shownDrawId, drawKeys.drawnId, settleDraw]);
 
+  // One place that turns a public payload into the board state: the poll below and an external feed both end here.
+  // Returns false when the payload names no event (the poll counts that as a failed read).
+  const applyPayloadRef = useRef<(payload: object) => boolean>(() => false);
+  applyPayloadRef.current = (payload: object) => {
+    lastGoodRef.current = Date.now() + serverOffsetRef.current;
+    const board = toBoard(slug, payload);
+    if (!board) {
+      setState({ kind: "missing" });
+      return false;
+    }
+    if (!board.enabled) {
+      displayedDrawIdRef.current = undefined;
+      setRevealId(null);
+      setState({ kind: "disabled", stale: false });
+      return true;
+    }
+    const nextDrawId = displayedDraw(board)?.id ?? null;
+    if (displayedDrawIdRef.current !== undefined && displayedDrawIdRef.current !== nextDrawId) {
+      setRevealId(board.display.hidden ? null : nextDrawId);
+    }
+    displayedDrawIdRef.current = nextDrawId;
+    const receivedAt = performance.now();
+    setState((prev) => {
+      // Fast draw reads update the projection without cutting short the
+      // ordinary rotation. After a failure, give the current frame a full turn.
+      const previous = prev.kind === "ready" && prev.data.display.type === board.display.type ? prev : null;
+      const advance = previous !== null && !previous.stale && receivedAt - previous.frameSince >= ROTATION_MS;
+      return {
+        kind: "ready", data: board, stale: false,
+        frame: (previous?.frame ?? 0) + (advance ? 1 : 0),
+        frameSince: !previous || previous.stale || advance ? receivedAt : previous.frameSince,
+      };
+    });
+    return true;
+  };
+
+  // External feed: apply the payload when the scene changes, follow its stale flag, and keep the idle
+  // rotation turning (a stream sends nothing while the content is unchanged, so no poll advances the frame).
+  const externalKey = external?.key;
+  const externalOn = external !== undefined;
   useEffect(() => {
+    const feed = externalRef.current;
+    if (!feed || !feed.payload) return;
+    serverOffsetRef.current = feed.offsetMs;
+    applyPayloadRef.current(feed.payload);
+  }, [externalKey]);
+  const externalStale = external?.stale ?? false;
+  useEffect(() => {
+    const feed = externalRef.current;
+    if (!feed) return;
+    if (feed.stale) lastGoodRef.current = feed.lastGoodMs;
+    setState((prev) => (prev.kind === "ready" || prev.kind === "disabled") && prev.stale !== feed.stale ? { ...prev, stale: feed.stale } : prev);
+  }, [externalStale]);
+  useEffect(() => {
+    if (!externalOn) return;
+    const id = window.setInterval(() => {
+      setState((prev) => prev.kind === "ready" && !prev.stale ? { ...prev, frame: prev.frame + 1, frameSince: performance.now() } : prev);
+    }, ROTATION_MS);
+    return () => window.clearInterval(id);
+  }, [externalOn]);
+
+  useEffect(() => {
+    // The screen feed owns the transport for an external board.
+    if (externalRef.current) return;
     let stopped = false;
     let timer: number | null = null;
     let inFlight: AbortController | null = null;
@@ -759,36 +846,7 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
         if (Number.isFinite(serverDate)) serverOffsetRef.current = serverDate - Date.now();
         const payload = (await res.json()) as object;
         if (stopped) return;
-        lastGoodRef.current = Date.now() + serverOffsetRef.current;
-        const board = toBoard(slug, payload);
-        if (!board) {
-          failed = true;
-          setState({ kind: "missing" });
-          return;
-        }
-        if (!board.enabled) {
-          displayedDrawIdRef.current = undefined;
-          setRevealId(null);
-          setState({ kind: "disabled", stale: false });
-          return;
-        }
-        const nextDrawId = displayedDraw(board)?.id ?? null;
-        if (displayedDrawIdRef.current !== undefined && displayedDrawIdRef.current !== nextDrawId) {
-          setRevealId(board.display.hidden ? null : nextDrawId);
-        }
-        displayedDrawIdRef.current = nextDrawId;
-        const receivedAt = performance.now();
-        setState((prev) => {
-          // Fast draw reads update the projection without cutting short the
-          // ordinary rotation. After a failure, give the current frame a full turn.
-          const previous = prev.kind === "ready" && prev.data.display.type === board.display.type ? prev : null;
-          const advance = previous !== null && !previous.stale && receivedAt - previous.frameSince >= ROTATION_MS;
-          return {
-            kind: "ready", data: board, stale: false,
-            frame: (previous?.frame ?? 0) + (advance ? 1 : 0),
-            frameSince: !previous || previous.stale || advance ? receivedAt : previous.frameSince,
-          };
-        });
+        if (!applyPayloadRef.current(payload)) failed = true;
       } catch {
         failed = true;
         if (!stopped) {
