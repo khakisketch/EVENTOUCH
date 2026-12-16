@@ -1,14 +1,19 @@
 'use strict';
 
-const { Pool } = require('pg');
+const { Pool, Client } = require('pg');
 
 const { databaseConnectionOptions } = require('./database-config');
 
 const STATEMENT_CANCELED = '57014';
 
-function createDatabase({ connectionString, PoolClass = Pool, env = process.env, apiLimits = false } = {}) {
+const LISTEN_BACKOFF_MIN_MS = 1000;
+const LISTEN_BACKOFF_MAX_MS = 30000;
+
+function createDatabase({ connectionString, PoolClass = Pool, ClientClass = Client, env = process.env, apiLimits = false } = {}) {
   const pool = new PoolClass(databaseConnectionOptions({ connectionString, env, apiLimits }));
   let closed = false;
+  // LISTEN은 풀에서 빌린 연결이 아니라 전용 연결 하나로 한다(풀 연결은 반납되고 재사용되므로).
+  const listeners = new Set();
 
   if (typeof pool.on === 'function') {
     pool.on('error', (error) => {
@@ -72,6 +77,95 @@ function createDatabase({ connectionString, PoolClass = Pool, env = process.env,
         client.release();
       }
     },
+    // 전용 연결로 LISTEN한다. 끊기면 1~30초 백오프로 다시 붙고, 붙을 때마다 onUp을 부른다.
+    // NOTIFY는 끊긴 동안 전달되지 않으므로 onUp을 받은 쪽이 상태를 다시 읽어야 한다.
+    // 반환: { close(), connected }. database.close()도 이 연결을 닫는다.
+    listen(channel, onMessage, { onUp, onDown, backoffMinMs = LISTEN_BACKOFF_MIN_MS, backoffMaxMs = LISTEN_BACKOFF_MAX_MS } = {}) {
+      if (closed) throw new Error('데이터베이스 연결이 종료되었습니다');
+      if (!/^[a-z_][a-z0-9_]{0,62}$/.test(String(channel))) throw new TypeError('LISTEN 채널 이름을 확인하세요');
+      if (typeof onMessage !== 'function') throw new TypeError('LISTEN 콜백이 필요합니다');
+      let stopped = false;
+      let client = null;
+      let connected = false;
+      let timer = null;
+      let attempt = 0;
+      const handle = {
+        get connected() { return connected; },
+        // 시험·진단용: 지금 연결을 끊어 재연결 경로를 태운다(스스로 다시 붙는다).
+        drop() {
+          const current = client;
+          if (current && current.connection && current.connection.stream) current.connection.stream.destroy();
+        },
+        async close() {
+          if (stopped) return;
+          stopped = true;
+          listeners.delete(handle);
+          if (timer) clearTimeout(timer);
+          timer = null;
+          const current = client;
+          client = null;
+          connected = false;
+          if (current) {
+            current.removeAllListeners('notification');
+            current.removeAllListeners('end');
+            // 닫는 도중의 오류는 이미 의미가 없다.
+            current.on('error', () => {});
+            try { await current.end(); } catch (error) { /* 이미 끊긴 연결 */ }
+          }
+        },
+      };
+      const down = () => {
+        const wasUp = connected;
+        connected = false;
+        if (wasUp && typeof onDown === 'function') {
+          try { onDown(); } catch (error) { /* 상태 알림 실패는 재연결을 막지 않는다 */ }
+        }
+      };
+      const schedule = () => {
+        if (stopped || timer) return;
+        const delay = Math.min(backoffMaxMs, backoffMinMs * 2 ** Math.min(attempt, 10));
+        attempt += 1;
+        timer = setTimeout(() => { timer = null; connect(); }, delay);
+        timer.unref?.();
+      };
+      const connect = async () => {
+        if (stopped) return;
+        const next = new ClientClass({ ...databaseConnectionOptions({ connectionString, env, apiLimits: false }), keepAlive: true });
+        let lost = false;
+        const lose = () => {
+          if (lost) return;
+          lost = true;
+          if (client === next) client = null;
+          next.removeAllListeners('notification');
+          down();
+          next.end?.().catch?.(() => {});
+          schedule();
+        };
+        next.on('error', lose);
+        next.on('end', lose);
+        next.on('notification', (message) => {
+          if (stopped || message.channel !== channel) return;
+          try { onMessage(String(message.payload || '')); } catch (error) { /* 수신 처리 오류가 연결을 끊지 않는다 */ }
+        });
+        try {
+          await next.connect();
+          if (stopped) { lost = true; next.removeAllListeners('end'); await next.end().catch(() => {}); return; }
+          await next.query(`LISTEN ${channel}`);
+          if (stopped) { lost = true; next.removeAllListeners('end'); await next.end().catch(() => {}); return; }
+          client = next;
+          connected = true;
+          attempt = 0;
+          if (typeof onUp === 'function') {
+            try { onUp(); } catch (error) { /* 상태 알림 실패는 연결을 끊지 않는다 */ }
+          }
+        } catch (error) {
+          lose();
+        }
+      };
+      listeners.add(handle);
+      connect();
+      return handle;
+    },
     async migrate() {
       if (closed) throw new Error('데이터베이스 연결이 종료되었습니다');
       // migrate.js requires this file back for its CLI entry point. Requiring
@@ -87,6 +181,7 @@ function createDatabase({ connectionString, PoolClass = Pool, env = process.env,
     async close() {
       if (closed) return;
       closed = true;
+      await Promise.all([...listeners].map((listener) => listener.close()));
       await pool.end();
     },
   };

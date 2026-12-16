@@ -35,6 +35,8 @@ const { createSignupProtection } = require('./signup-protection.ts');
 const { createRequestObservability, reportUnexpectedError } = require('./request-observability.ts');
 const { developmentLoginEmail, createClientAddressResolver } = require('./runtime-security.ts');
 const { maintenanceConfig, runMessageMaintenance } = require('./message-maintenance');
+const { createScreenHub } = require('./screen-hub');
+const screenProjection = require('./screen-projection');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = Number(process.env.PORT || 8776);
@@ -103,7 +105,7 @@ function stampSessionOrg(target, account) {
   return stampOrgHeaders(set, account);
 }
 
-function createHttpServer(store, auth, access, database, { storageDir, fileStorage, env = process.env, logWriter, messageMaintenance } = {}) {
+function createHttpServer(store, auth, access, database, { storageDir, fileStorage, env = process.env, logWriter, messageMaintenance, screenHub: screenHubOptions } = {}) {
   const observations = createRequestObservability({ env, write: logWriter });
   const state = database ? createState(database, { env }) : null;
   const publicEvents = database ? createPublicEvents(database) : null;
@@ -156,6 +158,12 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
     failureMessage,
   });
   const publicReadsReady = publicReadsApp.ready();
+  // 독립 스크린: 읽기 전용 주소(/api/public/screens/:token)와 SSE. 허브는 LISTEN 연결 하나로 행사 변경을 받아
+  // 열린 스트림에 밀어 준다. 데이터베이스 모드에서만 만든다.
+  const { buildScreenReadsApp, screenReadsPath } = require('./fastify/screen-reads.ts');
+  const screenHub = database ? createScreenHub({ database, env, options: screenHubOptions }) : null;
+  const screenReadsApp = buildScreenReadsApp({ database, hub: screenHub, projection: screenProjection });
+  const screenReadsReady = screenReadsApp.ready();
   // Third Fastify increment: organization-scope REST (events, clients,
   // permissions, members). Database mode only — without a database those
   // paths belong to the JSON fallback router, which keeps them.
@@ -389,6 +397,13 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
       );
       return;
     }
+    if (screenReadsPath(urlPath, req.method)) {
+      screenReadsReady.then(
+        () => screenReadsApp.routing(req, res),
+        unexpected(req, res)
+      );
+      return;
+    }
     if ((urlPath === '/api/public' || urlPath.startsWith('/api/public/')) && req.method === 'GET') {
       publicReadsReady.then(
         () => publicReadsApp.routing(req, res),
@@ -471,6 +486,9 @@ function createHttpServer(store, auth, access, database, { storageDir, fileStora
     res.end('파일을 찾을 수 없습니다');
   });
   server.eventouchDraining = false;
+  server.eventouchScreenHub = screenHub;
+  // 서버가 닫히면(재시작 포함) 열린 스트림과 LISTEN 연결도 함께 닫는다.
+  server.on('close', () => { if (screenHub) screenHub.close().catch(() => {}); });
   return server;
 }
 
@@ -548,6 +566,8 @@ async function startServer() {
     const close = () => {
       if (closing) return closing;
       server.eventouchDraining = true;
+      // 열린 SSE 스트림을 먼저 끝내야 server.close()가 30초 데드라인까지 기다리지 않는다.
+      server.eventouchScreenHub?.drain();
       if (maintenanceTimer) clearInterval(maintenanceTimer);
       messageMaintenance.workerStarted = false;
       const pruningStopped = credentialPruning.stop();

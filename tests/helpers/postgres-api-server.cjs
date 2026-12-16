@@ -17,7 +17,7 @@ const { isolatedTestEnvironment } = require('./test-provider-env.cjs');
 const databaseUrl = testDatabaseUrl();
 const testPasswordHash = hashPassword('not-a-real-test-password');
 
-async function startApiHarness({ storageDir, env, mailTransport, authOptions } = {}) {
+async function startApiHarness({ storageDir, env, mailTransport, authOptions, screenHub } = {}) {
   if (!databaseUrl) throw new Error('EVENTOUCH_TEST_DATABASE_URL is required');
   const schema = `eventouch_api_test_${crypto.randomUUID().replace(/-/g, '')}`;
   const adminDatabase = createDatabase({ connectionString: databaseUrl });
@@ -49,7 +49,7 @@ async function startApiHarness({ storageDir, env, mailTransport, authOptions } =
     const emailTransport = mailTransport || createEmailTransport({ env: harnessEnv });
     const recovery = createAccountRecovery(database, { transport: emailTransport, env: harnessEnv });
     const auth = createDatabaseAuth(database, { recovery, ...(authOptions || {}) });
-    server = createHttpServer(openStore(dataDir), auth, createAccess(database), database, { storageDir: storageDir || path.join(dataDir, 'storage'), env: apiEnv });
+    server = createHttpServer(openStore(dataDir), auth, createAccess(database), database, { storageDir: storageDir || path.join(dataDir, 'storage'), env: apiEnv, screenHub });
 
     await new Promise((resolve, reject) => {
       server.once('error', reject);
@@ -62,11 +62,13 @@ async function startApiHarness({ storageDir, env, mailTransport, authOptions } =
       auth,
       dataDir,
       baseUrl: `http://127.0.0.1:${address.port}`,
+      // 다시 시작(restartHttp) 뒤에는 새 서버를 가리킨다. 독립 스크린 허브 설정을 시험이 바꿀 때 쓴다.
+      get server() { return server; },
       async restartHttp() {
         server.closeAllConnections();
         await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
         server = createHttpServer(openStore(dataDir), auth, createAccess(database), database,
-          { storageDir: storageDir || path.join(dataDir, 'storage'), env: apiEnv });
+          { storageDir: storageDir || path.join(dataDir, 'storage'), env: apiEnv, screenHub });
         await new Promise((resolve, reject) => {
           server.once('error', reject);
           server.listen(address.port, '127.0.0.1', resolve);
