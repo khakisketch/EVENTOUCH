@@ -348,12 +348,12 @@ export default function CameraScan({ onDetected, onClose, focusOrigin, onUseManu
   if (field) {
     const problem = failure ?? (paused ? PAUSED_MESSAGE : null);
     return (
-      <section ref={panelRef} className={fieldStyles.field} aria-label="카메라 스캔" tabIndex={-1}>
+      <section ref={panelRef} className={fieldStyles.field} data-guide={guide ? "true" : undefined} aria-label="카메라 스캔" tabIndex={-1}>
         <h2 className="sr-only">QR 스캔</h2>
         {problem ? null : <video className={fieldStyles.video} ref={videoRef} playsInline muted aria-label="카메라 미리보기" />}
         <canvas ref={canvasRef} hidden aria-hidden="true" />
         {guide && !problem ? (
-          <div className={fieldStyles.faceGuide} aria-hidden="true"><i /><span>얼굴을 타원 안에 맞춰 주세요</span></div>
+          <div className={fieldStyles.faceGuide} aria-hidden="true"><i /></div>
         ) : null}
         <div className={fieldStyles.frame} data-off={problem ? "true" : undefined} aria-hidden="true">
           <i data-corner="tl" /><i data-corner="tr" /><i data-corner="bl" /><i data-corner="br" />
