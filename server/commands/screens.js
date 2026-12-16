@@ -128,6 +128,8 @@ async function create(ctx) {
     createdAt: ctx.now,
     createdBy: String(ctx.actor.id),
     updatedAt: ctx.now,
+    // 내용을 마지막으로 정한 시각. 이름 변경은 올리지 않는다(추첨 준비 화면이 이후의 결과를 따라가는 기준).
+    contentAt: ctx.now,
     deletedAt: null,
   };
   ctx.workspace.screens.push(screen);
@@ -230,6 +232,7 @@ function setContent(ctx) {
     if (!screen) { results.push({ id, applied: false, code: 'GONE' }); continue; }
     if (requireRevision(ctx, expected[id], 'expected') !== screen.revision) { results.push({ id, applied: false, code: 'CHANGED' }); continue; }
     screen.content = structuredClone(content);
+    screen.contentAt = ctx.now;
     screen.revision += 1;
     screen.updatedAt = ctx.now;
     results.push({ id, applied: true, revision: screen.revision });

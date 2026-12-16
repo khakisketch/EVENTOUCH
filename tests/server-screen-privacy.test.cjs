@@ -6,7 +6,7 @@
 const { test: nodeTest, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  startScreenHarness, createWorld, getScreen, openStream, person, sleep, everyString, insertAssignment, requestJson,
+  startScreenHarness, createWorld, getScreen, openStream, person, sleep, everyString, insertAssignment, requestJson, checkKey,
 } = require('./helpers/screen-harness.cjs');
 const { databaseUrl } = require('./helpers/postgres-api-server.cjs');
 const { maskName } = require('../server/screen-projection');
@@ -83,6 +83,7 @@ test('HT17: default policy shows no name or company anywhere; masked and full ar
   const cancelled = await world.run('manager', event, 'participant.status', { id: choi.id, status: 'CANCELLED' });
   assert.equal(cancelled.status, 200, JSON.stringify(cancelled.json));
 
+  forbidden.push(...Object.values(scanned)); // 체크인 명령 id(영수증 키)도 어디에도 나가지 않는다
   const captured = {};
   const streams = {};
   const collect = async (label) => {
@@ -110,10 +111,10 @@ test('HT17: default policy shows no name or company anywhere; masked and full ar
     // 정정한 기록·삭제한 사람·취소한 사람은 데스크 화면에 없고, 들어와 있는 사람은 이름 없이 줄만 있다.
     const keys = captured.in1.checkins.items.map((item) => item.key);
     assert.equal(keys.length, 3, 'three rows at most');
-    assert.equal(keys.includes(scanned.park), false, 'a corrected row is absent');
-    assert.equal(keys.includes(scanned.lee), false, 'an erased person is absent');
-    assert.equal(keys.includes(scanned.choi), false, 'a cancelled person is absent');
-    assert.deepEqual(keys, [scanned.alice, scanned.kim, scanned.hong]);
+    assert.equal(keys.includes(checkKey(scanned.park)), false, 'a corrected row is absent');
+    assert.equal(keys.includes(checkKey(scanned.lee)), false, 'an erased person is absent');
+    assert.equal(keys.includes(checkKey(scanned.choi)), false, 'a cancelled person is absent');
+    assert.deepEqual(keys, [scanned.alice, scanned.kim, scanned.hong].map(checkKey));
     assert.ok(captured.in1.checkins.items.every((item) => item.name === undefined && item.company === undefined));
     assert.deepEqual(captured.out.checkins.items, [], 'the only OUT rows were erased/cancelled people');
 

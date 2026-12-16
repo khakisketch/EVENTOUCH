@@ -18,6 +18,21 @@
 //     timetable?:  { eventSlug, program:[...], image:{fileId, alt}|null }
 //   }
 //   상태 코드: 토큰 모양 불일치·없음·해제·삭제는 모두 404 SCREEN_NOT_FOUND 하나, 행사 종료·보관은 410 SCREEN_EVENT_CLOSED.
+//   checkins.items[].key는 체크인 id의 sha256 앞 16자리(목록 키 전용)다. 명령 id(영수증 키)를 그대로 내보내지 않는다.
+//
+// ── 전송 계약 (클라이언트가 지킬 것) ──
+//   GET  /api/public/screens/:token          스냅샷(폴링 폴백 겸용). 토큰 버킷: 토큰당 burst 4, 초당 4 보충(기기 3대가 1초 폴링해도 안 걸림). 넘으면 429 + retry-after:1
+//   GET  /api/public/screens/:token/stream   SSE. 토큰당 연결 버킷(burst 4, 초당 1). 넘으면 429, 프로세스 상한이면 503(둘 다 폴링으로 버티고 다시 시도)
+//   GET  /api/public/screens/:token/alive    204, 본문·판 머리글 없음. 접속 기록(presence)만 갱신한다. 404/410이면 스크린이 사라진 것. 자기 제한기(800ms 간격)
+//   SSE 프레임: `state`(봉투) · `ping {v,t}` · `gone {code}`(404/410 의미, 다시 연결하지 말 것) · `bye {reason}`.
+//   - `ping.v`는 참고용이다. 클라이언트는 ping의 판이 앞섰다고 다시 읽지 않는다(판은 관련 없는 쓰기로도 계속 앞선다).
+//     서버가 밀어 주고 하트비트마다 판을 확인해 따라잡으므로 라이브 중에는 클라이언트 쪽 따라잡기가 필요 없다.
+//   - 순서 비교는 (er, wr, t). 같은 h의 `state`는 내용이 같다(이름만 바뀐 경우는 판·이름이 달라 한 번 더 온다).
+//   - `bye {reason:'replaced'}`: 같은 토큰의 네 번째 기기가 가장 오래된 연결을 밀어냈다. 쫓겨난 클라이언트는 SSE를 닫고
+//     스냅샷 폴링으로 돌아가며, 60초 이상 기다린 뒤에만 SSE를 다시 시도한다(기기 두 대가 서로를 밀어내며 도는 일을 막는다).
+//   - `bye {reason:'shutdown'}`: 서버가 내려간다. EventSource의 retry(3초)로 다시 붙는다.
+//   - 보드 종류(follow·rotation·program)는 연결마다 1초 앞·뒤 스로틀이 걸려 변경이 모여 나갈 수 있다. 체크인·현황은 바로 나간다.
+//   - 스트림은 연결 직후 최신 `state`를 한 번 보낸다. 첫 읽기가 실패하면 서버가 곧 다시 시도하므로 클라이언트가 따로 재요청하지 않는다.
 //
 // ── 개인정보 (H14) ──
 //   - 이 파일에서 참가자 레코드는 `name`과 `company` 두 필드만 읽는다(판정용 상태 플래그 제외). 전화·이메일·티켓·참가자 id·
@@ -27,8 +42,11 @@
 //   - 추첨 당첨자 이름은 기존 추첨 정책(publicWinner)을 그대로 따른다. screenPublic은 체크인 장면에만 적용된다.
 //
 // ── 장면 ──
-//   board 종류의 workspace는 공개 행사 투영(publicWorkspace)에서 BOARD_KEYS만 고른 것이다. 이 키들은 DisplayBoard의
-//   toBoard가 읽는 키와 정확히 같다(시험이 pruned/full 동치를 확인한다).
+//   board 종류의 workspace는 공개 행사 투영(publicWorkspace)에서 BOARD_KEYS만 고른 것이다. BOARD_KEYS는 DisplayBoard의
+//   toBoard가 직접 읽는 키를 모두 포함하고(시험이 소스에서 읽는 키를 뽑아 확인한다), toBoard가 받는 workspace 타입에 선언된 키만
+//   담는다. 그래서 가려낸 workspace로도 대형 화면과 같은 장면이 그려진다.
+//   program 종류 중 추첨 준비(ready) 화면은 투영 시점에 따라간다: 내용을 정한 뒤 그 프로그램의 공개된 결과가 생기면
+//   가장 새 결과(drawId)로 바꿔 보낸다. 저장된 내용·workspace.display는 바꾸지 않는다.
 
 const crypto = require('node:crypto');
 const { publicEvent, publicWorkspace, publicDisplay } = require('./public-events');
@@ -225,7 +243,8 @@ function createEventView(row, now) {
       if (check.action !== 'IN' && check.action !== 'OUT') continue;
       const person = people.get(String(check.participantId));
       if (!person || isCancelledPerson(person)) continue;
-      const item = { key: String(check.id), action: check.action, at, expiresAt: at + seconds * 1000 };
+      // key는 목록 키일 뿐이다. 명령 id(영수증 키)를 그대로 내보내지 않도록 해시한다.
+      const item = { key: sha256(String(check.id)).slice(0, 16), action: check.action, at, expiresAt: at + seconds * 1000 };
       if (check.action === 'IN' && object(check.before).everIn === true) item.reentry = true;
       // 참가자 레코드에서 읽는 것은 이름과 소속뿐이다.
       if (policy.name === 'masked') item.name = maskName(person.name);
@@ -269,6 +288,29 @@ function createEventView(row, now) {
     };
   }
 
+  // 추첨 준비 화면(ready)을 지정한 프로그램 스크린은 대형 화면과 달리 `draw.program.run`의 showOnScreen 결합이 없다.
+  // 대신 투영 시점에, 내용을 정한 뒤 그 프로그램의 공개된 결과가 생겼으면 가장 새 결과로 바꿔 보여 준다.
+  // 저장된 내용·workspace.display는 건드리지 않고 아무것도 시작하지 않는다(모든 스크린이 같은 결과를 같은 h로 본다).
+  function effectiveContent(screen) {
+    const content = object(screen.content);
+    if (content.kind !== 'program') return content;
+    const display = object(content.display);
+    if (display.type !== 'draw' || display.ready !== true || !display.programId) return content;
+    const since = Date.parse(screen.contentAt || screen.updatedAt);
+    if (!Number.isFinite(since)) return content;
+    const module = array(raw.modules).find((item) => item && typeof item === 'object' && item.id === display.moduleId);
+    let newest = null;
+    let newestAt = -Infinity;
+    for (const result of array(object(module).drawHistory)) {
+      const item = object(result);
+      const at = Date.parse(item.at);
+      if (item.published !== true || item.programId !== display.programId || !Number.isFinite(at) || at < since) continue;
+      if (at > newestAt) { newest = item; newestAt = at; }
+    }
+    if (!newest) return content;
+    return { ...content, display: { type: 'draw', moduleId: display.moduleId, noticeId: null, drawId: String(newest.id) } };
+  }
+
   function sceneFor(content) {
     const source = object(content);
     const key = stableStringify(source);
@@ -278,7 +320,8 @@ function createEventView(row, now) {
       const stable = { ...body };
       // updatedAt은 어떤 쓰기에도 바뀌어 h를 흔들므로 장면 동일성에서 뺀다.
       if (stable.attendance) stable.attendance = { ...stable.attendance, updatedAt: undefined };
-      scenes.set(key, { kind: built.kind, body, canonical: stableStringify(stable), nextEdgeAt: built.nextEdgeAt ?? null });
+      const canonical = stableStringify(stable);
+      scenes.set(key, { kind: built.kind, body, canonical, h: sha256(canonical).slice(0, 16), nextEdgeAt: built.nextEdgeAt ?? null });
     }
     return scenes.get(key);
   }
@@ -298,9 +341,9 @@ function createEventView(row, now) {
       return liveScreen(raw.screens, screenId);
     },
     envelope(screen) {
-      const scene = sceneFor(screen.content);
-      // h는 장면 내용만의 해시다(스크린 이름은 뺀다). 같은 내용을 보는 스크린은 같은 h를 갖는다.
-      const h = sha256(scene.canonical).slice(0, 16);
+      const scene = sceneFor(effectiveContent(screen));
+      // h는 장면 내용만의 해시다(스크린 이름은 뺀다). 같은 내용을 보는 스크린은 같은 h를 갖는다. 장면마다 한 번만 계산한다.
+      const h = scene.h;
       return {
         v: version,
         t: now,
@@ -338,5 +381,6 @@ module.exports = {
   loadScreenVersion,
   liveScreen,
   createEventView,
+  BOARD_KINDS,
   evaluateScreen,
 };
