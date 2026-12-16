@@ -141,7 +141,7 @@ test('a name column is never guessed from values and no column serves two fields
 function loadExtras() {
   const source = fs.readFileSync(wizardPath, 'utf8');
   const tree = ts.createSourceFile('ImportWizard.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const names = ['parseExtraFields', 'detectExtraColumns', 'parseChecked', 'readAnswer', 'validateRows', 'headerParts', 'normalizePhone', 'isKoreanMobile', 'detectGroupColumn'];
+  const names = ['parseExtraFields', 'parseChecked', 'readAnswer', 'validateRows', 'headerParts', 'normalizePhone', 'isKoreanMobile', 'detectGroupColumn'];
   const constants = ['OWN_FIELD_IDS', 'CHECKED_WORDS', 'UNCHECKED_WORDS', 'MAX_GROUP', 'GROUP_WORDS'];
   const found = new Map();
   (function visit(node) {
@@ -156,7 +156,12 @@ function loadExtras() {
   for (const name of [...constants, ...names]) assert.ok(found.has(name), `declaration ${name}`);
   const code = ts.transpileModule([...constants, ...names].map((n) => found.get(n)).join('\n'), { compilerOptions: { target: 'ES2020' } }).outputText;
   const sandbox = {};
-  vm.runInNewContext(`${code}\nglobalThis.api = { parseExtraFields, detectExtraColumns, parseChecked, readAnswer, validateRows, detectGroupColumn };`, sandbox);
+  vm.runInNewContext(`${code}\nglobalThis.api = { parseExtraFields, parseChecked, readAnswer, validateRows, detectGroupColumn };`, sandbox);
+  // detectExtraColumns moved to apps/web/lib/import-columns.ts so the export round trip is testable on its own.
+  const columns = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../apps/web/lib/import-columns.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: 'ES2020' } }).outputText;
+  const columnsModule = { exports: {} };
+  vm.runInThisContext(`(function(exports, module) { ${columns} })`)(columnsModule.exports, columnsModule);
+  sandbox.api.detectExtraColumns = columnsModule.exports.detectExtraColumns;
   return sandbox.api;
 }
 const extras = loadExtras();
