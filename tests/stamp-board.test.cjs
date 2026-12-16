@@ -10,7 +10,7 @@ const source = fs.readFileSync(path.join(__dirname, '../apps/web/lib/stamp-board
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
 const exportsObject = {};
 vm.runInNewContext(js, { exports: exportsObject, Math, Number });
-const { stampChipFor, stampSlotLabel, stampAlertFor } = exportsObject;
+const { stampChipFor, stampSlotLabel, stampAlertFor, stampUnavailableMessage, MAX_SLOTS_PER_BOOTH } = exportsObject;
 // vm arrays belong to another realm; compare plain copies.
 const buildStampBoard = (...args) => JSON.parse(JSON.stringify(exportsObject.buildStampBoard(...args)));
 
@@ -58,13 +58,32 @@ test('image id and spoken label travel with the slot', () => {
   assert.equal(stampSlotLabel(second), '긴 이름 부스 스탬프 2/2, 미획득, 진행중');
 });
 
-test('server refusals map to the alert modals', () => {
-  const closed = stampChipFor('운영 종료'), waiting = stampChipFor('운영 대기'), open = stampChipFor('운영 중');
-  assert.equal(stampAlertFor('BOOTH_LIMIT_REACHED', open), 'limit');
-  assert.equal(stampAlertFor('BOOTH_UNAVAILABLE', closed), 'ended');
-  assert.equal(stampAlertFor('BOOTH_UNAVAILABLE', open), 'ended');
-  assert.equal(stampAlertFor('BOOTH_UNAVAILABLE', waiting), null);
-  assert.equal(stampAlertFor('BOOTH_UNAVAILABLE', null), null);
-  assert.equal(stampAlertFor('TICKET_INSUFFICIENT', open), null);
-  assert.equal(stampAlertFor(undefined, open), null);
+test('server refusals map to the alert modals by the server reason, not by a guess', () => {
+  assert.equal(stampAlertFor('BOOTH_LIMIT_REACHED'), 'limit');
+  for (const reason of ['CLOSED', 'ENDED', 'SOLD_OUT']) assert.equal(stampAlertFor('BOOTH_UNAVAILABLE', reason), 'ended', reason);
+  for (const reason of ['WAITING', 'NOT_STARTED', 'INVALID_HOURS', undefined, 'OTHER']) assert.equal(stampAlertFor('BOOTH_UNAVAILABLE', reason), null, String(reason));
+  assert.equal(stampAlertFor('TICKET_INSUFFICIENT'), null);
+  assert.equal(stampAlertFor(undefined, 'CLOSED'), null);
+});
+
+test('inline copy for a booth that has not started or has unreadable hours', () => {
+  assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'WAITING'), '아직 운영 전인 부스입니다.');
+  assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'NOT_STARTED'), '아직 운영 전인 부스입니다.');
+  assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'INVALID_HOURS'), '운영 시간을 확인할 수 없습니다. 현장 스태프에게 문의하세요.');
+  assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'CLOSED'), null);
+  assert.equal(stampUnavailableMessage('BOOTH_LIMIT_REACHED', 'WAITING'), null);
+});
+
+test('a huge per-person count renders one compact slot, never thousands', () => {
+  for (const limit of [MAX_SLOTS_PER_BOOTH + 1, 999, 100000]) {
+    const slots = buildStampBoard([booth('a', limit), booth('b', 2)], { a: 7 }, () => '운영 중');
+    assert.equal(slots.length, 3, `limit ${limit}`);
+    assert.deepEqual(slots[0].compact, { count: 7, limit });
+    assert.equal(slots[0].earned, true);
+    assert.equal(slots[0].first, true);
+    assert.equal(stampSlotLabel(slots[0]), `부스 a 스탬프 7/${limit}, 획득 7개, 진행중`);
+  }
+  assert.equal(buildStampBoard([booth('a', 100000)], { a: 0 }, () => '운영 중')[0].earned, false);
+  assert.equal(buildStampBoard([booth('a', 100000)], { a: 5e9 }, () => '운영 중')[0].compact.count, 100000);
+  assert.equal(buildStampBoard([booth('a', MAX_SLOTS_PER_BOOTH)], {}, () => '운영 중').length, MAX_SLOTS_PER_BOOTH);
 });

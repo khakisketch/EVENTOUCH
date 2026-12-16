@@ -164,7 +164,6 @@ async function main() {
       body: JSON.stringify({ commandId: randomUUID(), command: 'booth.visit', payload: { code: codeFor(limited.id) } }),
     });
     assert.equal(otherTab.status, 201);
-    await guest.locator('details').evaluate(node => { node.open = true; });
     await boothCode.fill(codeFor(limited.id));
     const limitRejection = await visit(guest, stamp);
     assert.equal(limitRejection.status(), 409);
@@ -176,7 +175,6 @@ async function main() {
     await slotOf(alternative.name, '미획득, 진행중').waitFor();
     assert.equal((await read()).visits.length, 2, 'closing the alert and looking at the alternative never submits a visit');
     await guest.screenshot({ path: path.join(out, 'guest-next-booth.png'), fullPage: true });
-    await guest.locator('details').evaluate(node => { node.open = true; });
     await boothCode.fill(codeFor(alternative.id));
     assert.equal((await visit(guest, stamp)).status(), 201);
     await alertOk(`${alternative.name} 스탬프를 획득하셨습니다.`);

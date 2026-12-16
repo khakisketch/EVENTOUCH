@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { stampSlotLabel, type StampAlertKind, type StampSlot } from "../../../../lib/stamp-board";
 import styles from "./stamp-board.module.css";
 
@@ -25,10 +25,13 @@ export function DefaultStampArt() {
 }
 
 export function StampArt({ src, faded = false }: { src: string | null; faded?: boolean }) {
+  // A missing or broken uploaded image falls back to the default badge instead of an empty circle.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const useImage = src !== null && failedSrc !== src;
   return (
     <span className={styles.artWrap} data-faded={faded || undefined} aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {src ? <img src={src} alt="" className={styles.artImage} draggable={false} /> : <DefaultStampArt />}
+      {useImage ? <img src={src} alt="" className={styles.artImage} draggable={false} onError={() => setFailedSrc(src)} /> : <DefaultStampArt />}
     </span>
   );
 }
@@ -45,6 +48,7 @@ export function StampBoard({ slots, imageSrc }: { slots: StampSlot[]; imageSrc: 
             {slot.chip ? <span className={styles.chip} data-tone={slot.chip.tone} aria-hidden="true">{slot.chip.label}</span> : null}
           </div>
           {slot.first ? <span className={styles.pill} aria-hidden="true" title={slot.boothName}><span className={styles.pillText}>{slot.boothName}</span></span> : null}
+          {slot.compact ? <span className={styles.count} aria-hidden="true">획득 {slot.compact.count} / {slot.compact.limit}</span> : null}
         </li>
       ))}
     </ul>
@@ -61,14 +65,19 @@ const COPY = {
 
 // One button, so Tab stays on 확인; Escape and 확인 close. Focus moves in on
 // open and returns to whatever opened it.
-export function StampDialog({ state, imageSrc, onClose }: {
+export function StampDialog({ state, imageSrc, onClose, fallbackFocus }: {
   state: StampDialogState;
   imageSrc: (fileId: string) => string;
   onClose: () => void;
+  // Stable places to return focus to when the opener is gone, disabled or was never focused (a full-screen
+  // scanner closes before the modal opens): tried in order.
+  fallbackFocus?: Array<{ current: HTMLElement | null }>;
 }) {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const fallbackRef = useRef(fallbackFocus);
+  fallbackRef.current = fallbackFocus;
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     buttonRef.current?.focus();
@@ -79,7 +88,10 @@ export function StampDialog({ state, imageSrc, onClose }: {
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      if (opener && opener.isConnected) opener.focus();
+      const usable = (element: HTMLElement | null) => element !== null && element !== document.body && element.isConnected &&
+        !(element as HTMLButtonElement).disabled;
+      const target = usable(opener) ? opener : (fallbackRef.current ?? []).map((ref) => ref.current).find(usable) ?? null;
+      target?.focus();
     };
   }, []);
   const copy = state.kind === "success" ? COPY.success(state.boothName) : COPY[state.kind]();

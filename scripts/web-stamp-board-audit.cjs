@@ -72,6 +72,8 @@ async function main() {
     const E = await mk({ name: '이미지 부스', status: 'OPEN', capacity: 0, limit: 3, ticketKind: 'NONE', stampImage: { fileId: image.fileId } });
     const F = await mk({ name: '한 번만 부스', status: 'OPEN', capacity: 0, limit: 1, ticketKind: 'NONE' });
     const H = await mk({ name: '아주 긴 이름의 체험 부스 이름이 정말 매우 길어서 줄바꿈이 필요합니다', status: 'OPEN', capacity: 0, limit: 1, ticketKind: 'NONE' });
+    const J = await mk({ name: '횟수 많은 부스', status: 'OPEN', capacity: 0, limit: 99, ticketKind: 'NONE' });
+    const T = await mk({ name: '이용권 받는 부스', status: 'OPEN', capacity: 0, limit: 1, ticketKind: 'INCREASE', ticketQty: 2 });
     const G = await mk({ name: '가챠 부스', status: 'OPEN', capacity: 0, limit: 1, ticketKind: 'DECREASE', ticketQty: 1 });
     const visitsOf = async () => (await read()).visits.length;
 
@@ -99,12 +101,28 @@ async function main() {
     const box = await qr.boundingBox();
     assert.ok(box.width >= 44 && box.height >= 44, 'QR button touch target');
     const slots = page.getByRole('list', { name: '부스 스탬프 보드' }).getByRole('listitem');
-    assert.equal(await slots.count(), 2 + 1 + 1 + 3 + 1 + 1, 'slots = sum of limits; gacha excluded');
-    await page.getByText('아직 획득하지 못했습니다', { exact: false }).count();
+    assert.equal(await slots.count(), 2 + 1 + 1 + 3 + 1 + 1 + 1 + 1, 'slots = sum of limits (a 99-stamp booth is one compact slot); gacha excluded');
+    assert.ok(await page.getByText('획득 0 / 99').isVisible(), 'compact slot shows the count');
+    assert.ok(await page.getByText('이용권 +2장 받기').isVisible(), 'ticket-giving booths are listed');
     const texts = await slots.allInnerTexts();
     assert.ok(texts.some(t => t.includes('부스1 스탬프 1/2, 미획득, 진행중')));
     assert.ok(texts.some(t => t.includes('부스2 스탬프, 미획득, 대기중')));
     assert.ok(texts.some(t => t.includes('부스3 스탬프, 미획득, 종료')));
+    // The manual entry opens and closes by its summary and never collapses under typed text.
+    const manualDetails = page.locator('details').first();
+    assert.equal(await manualDetails.evaluate(node => node.open), false);
+    await page.getByText('코드로 입력하기').click();
+    assert.equal(await manualDetails.evaluate(node => node.open), true);
+    await page.getByText('코드로 입력하기').click();
+    assert.equal(await manualDetails.evaluate(node => node.open), false);
+    await page.getByText('코드로 입력하기').click();
+    await page.getByLabel('부스 코드', { exact: true }).fill('ET:BOOTH:typing');
+    await page.getByText('코드로 입력하기').click();
+    await page.waitForTimeout(200);
+    assert.equal(await manualDetails.evaluate(node => node.open), true, 'stays open while the field has text');
+    await page.getByLabel('부스 코드', { exact: true }).fill('');
+    await page.getByText('코드로 입력하기').click();
+    assert.equal(await manualDetails.evaluate(node => node.open), false);
     await noOverflow('board none earned');
     await shot('board-none');
 
@@ -123,7 +141,8 @@ async function main() {
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), '확인', 'focus moves into the dialog');
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
-    assert.ok(await page.evaluate(() => document.activeElement?.textContent?.includes('인증하기') || document.activeElement === document.body || true));
+    // Focus returns to the opener (인증하기), or to the QR button / heading when the opener is unusable; never to <body>.
+    assert.ok(await page.evaluate(() => document.activeElement && document.activeElement !== document.body), 'focus is restored after the modal closes');
     const earnedTexts = await slots.allInnerTexts();
     assert.ok(earnedTexts.some(t => t.includes('부스1 스탬프 1/2, 획득함')), 'the slot fills after the server success');
     await noOverflow('board one earned');
@@ -157,7 +176,7 @@ async function main() {
 
     // 6. Waiting booth stays an inline error, not the ended modal.
     await manual(B);
-    await page.getByRole('alert').first().waitFor();
+    await page.getByRole('alert').first().filter({ hasText: '아직 운영 전인 부스입니다.' }).waitFor();
     assert.equal(await dialog.count(), 0);
 
     // 6b. The custom-image booth: the success modal and the earned slot show the uploaded image in colour.

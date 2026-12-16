@@ -97,3 +97,43 @@ test('public read serves only a stamp image referenced by a booth', async () => 
   await save({ ...base, id: created.json.booth.id, name: '공개', stampImage: null });
   assert.equal((await publicFile(unreferenced.fileId)).status, 404);
 });
+
+test('the per-person count is capped at 99 on new or changed values; older stored values stay saveable', async () => {
+  assert.equal((await save({ ...base, name: '많음', limit: 100 })).status, 400);
+  assert.equal((await save({ ...base, name: '많음', limit: 1000000 })).status, 400);
+  const ok = await save({ ...base, name: '최대', limit: 99 });
+  assert.equal(ok.status, 201);
+  // Simulate data stored before the cap, then edit without touching the count.
+  const row = await h.database.query("SELECT payload FROM event_workspaces WHERE event_id='stamp-event'");
+  const ws = row.rows[0].payload;
+  ws.booths.find((b) => b.id === ok.json.booth.id).limit = 150;
+  await h.database.query("UPDATE event_workspaces SET payload=$1::jsonb WHERE event_id='stamp-event'", [JSON.stringify(ws)]);
+  assert.equal((await save({ ...base, id: ok.json.booth.id, name: '최대', limit: 150 })).status, 200);
+  const raised = await save({ ...base, id: ok.json.booth.id, name: '최대', limit: 151 });
+  assert.equal(raised.status, 400);
+  assert.equal((await save({ ...base, id: ok.json.booth.id, name: '최대', limit: 5 })).status, 200);
+});
+
+test('a guest-uploaded file and a deleted file cannot become a stamp image', async () => {
+  const guestFile = `file-${crypto.randomUUID()}`;
+  await h.database.query(
+    `INSERT INTO stored_files (id, event_id, storage_key, original_name, content_type, size_bytes, created_by)
+     VALUES ($1, 'stamp-event', $2, 'g.png', 'image/png', 4, NULL)`, [guestFile, `eventouch/stamp-event/${guestFile}`]);
+  const deletedFile = `file-${crypto.randomUUID()}`;
+  await h.database.query(
+    `INSERT INTO stored_files (id, event_id, storage_key, original_name, content_type, size_bytes, created_by, deleted_at)
+     VALUES ($1, 'stamp-event', $2, 'd.png', 'image/png', 4, 'agency', now())`, [deletedFile, `eventouch/stamp-event/${deletedFile}`]);
+  assert.equal((await save({ ...base, name: '게스트', stampImage: { fileId: guestFile } })).status, 400);
+  assert.equal((await save({ ...base, name: '삭제', stampImage: { fileId: deletedFile } })).status, 404);
+});
+
+test('the stamp image is part of the edit guard: a concurrent change conflicts, an unchanged image does not', async () => {
+  const created = await save({ ...base, name: '가드 이미지', stampImage: { fileId: imageA.fileId } });
+  const b = created.json.booth;
+  const guard = (stampImage) => ({ name: b.name, zone: b.zone, status: b.status, capacity: b.capacity, limit: b.limit, startsAt: '', endsAt: '', stampImage });
+  assert.equal((await save({ ...base, name: '가드 이미지', id: b.id, expectedBooth: guard(imageA.fileId) })).status, 200);
+  const stale = await save({ ...base, name: '가드 이미지', id: b.id, expectedBooth: guard(null) });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.json.code, 'BOOTH_CHANGED');
+  assert.equal((await save({ ...base, name: '가드 이미지', id: b.id, expectedBooth: guard(5) })).status, 400);
+});

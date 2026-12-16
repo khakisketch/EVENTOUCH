@@ -961,6 +961,8 @@ function correctCheck(workspace, event, actor, input, assignment, now, commandId
 }
 
 // `stampImage`: undefined keeps the stored image, null removes it, an object is a resolved file reference.
+const BOOTH_LIMIT_MAX = 99;
+
 function updateBooth(workspace, event, input, stampImage) {
   if (!list(event.features).includes('stamp')) throw failure(409, '이 행사에서 부스 인증 기능을 먼저 켜세요.');
   const id = clean(input.id, 120);
@@ -977,11 +979,14 @@ function updateBooth(workspace, event, input, stampImage) {
     // Older guarded editors omit the ticket fields; those are only compared when sent.
     const guardsTickets = Boolean(expected) && typeof expected === 'object' &&
       (Object.hasOwn(expected, 'ticketKind') || Object.hasOwn(expected, 'ticketQty'));
+    // Editors that send the stamp image id (string, or null for the default badge) get it guarded too.
+    const guardsImage = Boolean(expected) && typeof expected === 'object' && Object.hasOwn(expected, 'stampImage');
     if (!old || !expected || typeof expected !== 'object' || Array.isArray(expected) ||
         strings.some((key) => typeof expected[key] !== 'string') ||
         numbers.some((key) => typeof expected[key] !== 'number' || !Number.isFinite(expected[key])) ||
         (guardsTickets && (!['NONE', 'INCREASE', 'DECREASE'].includes(expected.ticketKind) ||
-          typeof expected.ticketQty !== 'number' || !Number.isFinite(expected.ticketQty)))) {
+          typeof expected.ticketQty !== 'number' || !Number.isFinite(expected.ticketQty))) ||
+        (guardsImage && expected.stampImage !== null && typeof expected.stampImage !== 'string')) {
       throw failure(400, '확인한 부스 정보를 다시 불러오세요.', 'expectedBooth');
     }
     const text = (value) => typeof value === 'string' ? value : '';
@@ -990,6 +995,7 @@ function updateBooth(workspace, event, input, stampImage) {
       capacity: Number(old.capacity) || 0, limit: Number(old.limit) || 1,
       startsAt: operatorBoothTime(old.startsAt), endsAt: operatorBoothTime(old.endsAt),
       ...(guardsTickets ? { ticketKind: boothTicketKind(old), ticketQty: boothTicketQty(old) } : {}),
+      ...(guardsImage ? { stampImage: old.stampImage && typeof old.stampImage.fileId === 'string' ? old.stampImage.fileId : null } : {}),
     };
     // Equivalent ISO offsets describe the same schedule. Preserve malformed
     // historical strings as-is so they are never silently considered equal.
@@ -1011,6 +1017,11 @@ function updateBooth(workspace, event, input, stampImage) {
   if (!name) throw failure(400, '부스명을 입력하세요.', 'name');
   if (!Number.isInteger(capacity) || capacity < 0 || !Number.isInteger(limit) || limit < 1) {
     throw failure(400, '수량은 0 이상, 횟수는 1 이상의 정수로 입력하세요.');
+  }
+  // One stamp slot per allowed visit is drawn on the attendee board, so the count is bounded. A value
+  // already stored above the cap stays readable and may be saved unchanged.
+  if (limit > BOOTH_LIMIT_MAX && !(old && Number(old.limit) === limit)) {
+    throw failure(400, `참가자 1인 횟수는 ${BOOTH_LIMIT_MAX}회 이하로 입력하세요.`, 'limit');
   }
   if (!['WAITING', 'OPEN', 'CLOSED'].includes(status)) throw failure(400, '부스 상태를 선택하세요.', 'status');
   // Existing editors do not expose scheduling. Omitting a field preserves
@@ -1119,20 +1130,30 @@ function boothScheduleTime(value) {
   return Date.parse(value);
 }
 
-function boothUnavailableMessage(booth, current) {
+// Why a booth cannot take a visit right now. `reason` is the stable machine word the attendee screen maps
+// to a message (ended/sold out/closed vs. not started vs. bad hours); `message` is the operator-facing text.
+function boothUnavailability(booth, current) {
   if (booth.status !== 'OPEN') {
-    return booth.status === 'CLOSED' ? '종료된 부스입니다.' : '아직 운영을 시작하지 않은 부스입니다.';
+    return booth.status === 'CLOSED'
+      ? { reason: 'CLOSED', message: '종료된 부스입니다.' }
+      : { reason: 'WAITING', message: '아직 운영을 시작하지 않은 부스입니다.' };
   }
   const startsAt = boothScheduleTime(booth.startsAt);
   const endsAt = boothScheduleTime(booth.endsAt);
   if ((startsAt !== null && !Number.isFinite(startsAt)) || (endsAt !== null && !Number.isFinite(endsAt)) ||
       (startsAt !== null && endsAt !== null && startsAt >= endsAt)) {
-    return '부스 운영 시간을 확인해 주세요.';
+    return { reason: 'INVALID_HOURS', message: '부스 운영 시간을 확인해 주세요.' };
   }
-  if ((startsAt !== null && current < startsAt) || (endsAt !== null && current > endsAt)) return '부스 운영 시간이 아닙니다.';
+  if (startsAt !== null && current < startsAt) return { reason: 'NOT_STARTED', message: '부스 운영 시간이 아닙니다.' };
+  if (endsAt !== null && current > endsAt) return { reason: 'ENDED', message: '부스 운영 시간이 아닙니다.' };
   const capacity = Number(booth.capacity) || 0;
-  if (capacity > 0 && Number(booth.used || 0) >= capacity) return '부스 수량이 모두 소진되었습니다.';
+  if (capacity > 0 && Number(booth.used || 0) >= capacity) return { reason: 'SOLD_OUT', message: '부스 수량이 모두 소진되었습니다.' };
   return null;
+}
+
+function boothUnavailableMessage(booth, current) {
+  const unavailable = boothUnavailability(booth, current);
+  return unavailable ? unavailable.message : null;
 }
 
 // Gacha tickets: a booth either leaves the balance alone (NONE, every booth
@@ -1202,8 +1223,8 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
   }
   if (person.inside !== true) throw failure(409, '행사 입장 후 부스를 이용할 수 있습니다.');
   const current = Date.now();
-  const unavailable = boothUnavailableMessage(booth, current);
-  if (unavailable) throw failure(409, unavailable, undefined, 'BOOTH_UNAVAILABLE');
+  const unavailable = boothUnavailability(booth, current);
+  if (unavailable) throw failure(409, unavailable.message, undefined, 'BOOTH_UNAVAILABLE', { reason: unavailable.reason });
   const ticketKind = boothTicketKind(booth);
   const ticketQty = boothTicketQty(booth);
   const balanceBefore = ticketBalanceOf(workspace, person.id);
@@ -1626,7 +1647,7 @@ function createOperationsCommands(database) {
           let stampImage;
           if (Object.hasOwn(input, 'stampImage')) {
             stampImage = input.stampImage === null ? null : await resolveStoredFile(client, input.stampImage, {
-              eventId: event.id, contentTypes: ['image/png', 'image/jpeg'], maxBytes: 499999,
+              eventId: event.id, contentTypes: ['image/png', 'image/jpeg'], maxBytes: 499999, operatorOnly: true,
             });
           }
           result = updateBooth(workspace, event, input, stampImage);

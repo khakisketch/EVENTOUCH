@@ -82,9 +82,10 @@ export function ticketCode(value: unknown): string {
 }
 
 type FileClient = { query: (sql: string, params: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }> };
-type FileRules = { eventId: unknown; contentTypes: string[]; maxBytes: number };
+// `operatorOnly`: reject guest ticket uploads (created_by NULL); for files only an operator may file.
+type FileRules = { eventId: unknown; contentTypes: string[]; maxBytes: number; operatorOnly?: boolean };
 
-export async function resolveStoredFile(client: FileClient, input: unknown, { eventId, contentTypes, maxBytes }: FileRules) {
+export async function resolveStoredFile(client: FileClient, input: unknown, { eventId, contentTypes, maxBytes, operatorOnly = false }: FileRules) {
   if (typeof input === 'string') input = { fileId: input };
   const source = object(input);
   if (Object.hasOwn(source, 'data') || Object.hasOwn(source, 'url') || Object.hasOwn(source, 'path')) {
@@ -93,12 +94,13 @@ export async function resolveStoredFile(client: FileClient, input: unknown, { ev
   const id = clean(source.fileId || source.id, 160);
   if (!id) throw failure(400, '업로드된 파일을 선택하세요', 'fileId');
   const result = await client.query(
-    `SELECT id, original_name, content_type, size_bytes, width_px, height_px
-     FROM stored_files WHERE id = $1 AND event_id = $2 LIMIT 1`,
+    `SELECT id, original_name, content_type, size_bytes, width_px, height_px, created_by
+     FROM stored_files WHERE id = $1 AND event_id = $2 AND deleted_at IS NULL LIMIT 1`,
     [id, String(eventId)]
   );
   const row = result.rows[0];
   if (!row) throw failure(404, '행사에 등록된 파일을 찾을 수 없습니다');
+  if (operatorOnly && row.created_by == null) throw failure(400, '운영자 업로드 이미지만 등록할 수 있습니다', 'fileId');
   const size = Number(row.size_bytes);
   if (!contentTypes.includes(String(row.content_type)) || !Number.isSafeInteger(size) || size < 0 || size > maxBytes) {
     throw failure(400, '파일 형식 또는 크기를 확인하세요', 'fileId');

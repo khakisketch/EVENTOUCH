@@ -11,7 +11,7 @@ import GuideNoticeList from "../GuideNoticeList";
 import { fetchWithDeadline } from "../../../../lib/request-deadline";
 import styles from "./home.module.css";
 import { StampBoard, StampDialog, type StampDialogState } from "./StampBoard";
-import { buildStampBoard, isStampBooth, stampAlertFor, stampChipFor } from "../../../../lib/stamp-board";
+import { buildStampBoard, isStampBooth, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
 import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey } from "./AttendeeHomeLanding";
 import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
@@ -27,7 +27,7 @@ import { usePublicOrganizerContact } from "../../../../lib/use-public-organizer-
 import { useUnsavedNavigationGuard } from "../../../../lib/use-unsaved-navigation-guard";
 import type { GuestReceiptPointer } from "../../../../lib/receipt-recovery";
 import { useCommandIds, useGuestReceipts } from "../../../../lib/use-guest-receipts";
-import { boothCanAttempt, boothOperatingStatus, formatBoothScheduleTime, isBoothContextChanged } from "../../../../lib/booth-availability";
+import { boothCanAttempt, boothOperatingStatus, isBoothContextChanged } from "../../../../lib/booth-availability";
 import { captureServerClock, readServerClock, type ServerClock } from "../../../../lib/server-clock";
 import { consumeTicketIntake, fetchAttendeeTicket, forgetRefusedTicket, settleVerifiedTicket } from "../../../../lib/attendee-ticket-intake";
 import { noTicketHereNote } from "../attendee-guidance";
@@ -462,6 +462,8 @@ export default function HomeShell({ slug }: { slug: string }) {
         message: typeof data?.error === "string" ? data.error : "반영하지 못했습니다. 다시 시도해 주세요.",
         status: response.status,
         code: data?.code,
+        // Why the server refused (e.g. a booth that is closed vs. not started yet).
+        reason: asRecord(data?.details)?.reason,
       };
     }
     const result = asRecord(data);
@@ -925,7 +927,7 @@ export default function HomeShell({ slug }: { slug: string }) {
     } catch (failure) {
       if ((failure as { kind?: unknown }).kind === "context-changed") throw failure;
       if (currentCommandIdsRef.current[key] !== snapshot.commandId) throw { kind: "context-changed" };
-      const details = failure as { message?: unknown; status?: unknown; code?: unknown };
+      const details = failure as { message?: unknown; status?: unknown; code?: unknown; reason?: unknown };
       const message = typeof details.message === "string" ? details.message : "반영하지 못했습니다. 다시 시도해 주세요.";
       const status = typeof details.status === "number" ? details.status : 0;
       if (status >= 400 && status < 500 && ![408, 425, 429].includes(status)) {
@@ -935,7 +937,7 @@ export default function HomeShell({ slug }: { slug: string }) {
           setState((current) => current.kind === "ready" ? { ...current, stampStatus: "checking" } : current);
           refresh();
         }
-        throw { kind: "definite", message, code: details.code };
+        throw { kind: "definite", message, code: details.code, reason: details.reason };
       }
       updatePendingCommand(key, { ...snapshot, message: "결과를 받지 못했습니다. 아래 버튼으로 확인해 주세요." });
       throw { kind: "uncertain", message: "결과를 받지 못했습니다. 아래에서 확인해 주세요." };
@@ -2016,6 +2018,8 @@ function StampTab({
   const [dialog, setDialog] = useState<StampDialogState | null>(null);
   const busyRef = useRef(false);
   const qrButtonRef = useRef<HTMLButtonElement | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const [manualOpen, setManualOpen] = useState(false);
   const clock = readServerClock(serverClock);
   const operatingStatusOf = (booth: HomeBooth) => stampStatus ? "상태 확인 필요" : boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs);
   const imageSrc = (fileId: string) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`;
@@ -2083,7 +2087,7 @@ function StampTab({
         setDialog({ kind: "success", boothName: visit.booth || scannedBooth?.name || "부스", imageId: scannedBooth?.stampImageId ?? null });
       }
     } catch (error) {
-      const details = error as { kind?: unknown; message?: unknown; code?: unknown };
+      const details = error as { kind?: unknown; message?: unknown; code?: unknown; reason?: unknown };
       if (details.kind === "uncertain") return;
       const limitReached = details.code === "BOOTH_LIMIT_REACHED";
       if (details.code === "TICKET_INSUFFICIENT") {
@@ -2091,8 +2095,8 @@ function StampTab({
         return;
       }
       if (limitReached) setCode((current) => normalize(current) === normalize(value) ? "" : current);
-      const alert = scannedBooth && isStampBooth(scannedBooth)
-        ? stampAlertFor(details.code, stampChipFor(operatingStatusOf(scannedBooth))) : null;
+      // The modal follows the server's reason (closed, ended, sold out), never a guess from the screen's last status.
+      const alert = scannedBooth && isStampBooth(scannedBooth) ? stampAlertFor(details.code, details.reason) : null;
       if (alert && scannedBooth) {
         setDialog({ kind: alert, boothName: scannedBooth.name, imageId: scannedBooth.stampImageId });
         return;
@@ -2100,7 +2104,8 @@ function StampTab({
       setFailure({
         limitReached,
         message: limitReached ? "이 부스의 인증 횟수를 모두 사용했습니다." :
-          typeof details.message === "string" ? details.message : "인증하지 못했습니다. 다시 시도하세요.",
+          stampUnavailableMessage(details.code, details.reason) ??
+          (typeof details.message === "string" ? details.message : "인증하지 못했습니다. 다시 시도하세요."),
       });
     } finally {
       busyRef.current = false;
@@ -2109,13 +2114,14 @@ function StampTab({
   }
 
   const boardSlots = buildStampBoard(booths, ownVisits, operatingStatusOf);
-  const gachaBooths = booths.filter((booth) => !isStampBooth(booth));
+  const ticketBooths = booths.filter((booth) => booth.ticketKind !== "NONE");
+  const manualForced = code.trim() !== "" || pending || busy;
   return (
     <div className={styles.stampPanel}>
       <section className={styles.stampProgress} aria-labelledby="stamp-progress-title">
         <div className={styles.stampHeader}>
           <div className={styles.stampHeaderText}>
-            <h2 id="stamp-progress-title" className={styles.stampProgressTitle}>부스 이용 인증</h2>
+            <h2 id="stamp-progress-title" ref={headingRef} tabIndex={-1} className={styles.stampProgressTitle}>부스 이용 인증</h2>
             <p className={styles.stampSub}>부스 QR을 스캔하여 인증하세요.</p>
           </div>
           {mode === "SELF" ? (
@@ -2187,9 +2193,9 @@ function StampTab({
         {booths.some((booth) => booth.ticketKind !== "NONE") ? (
           <div className={styles.stampTicketSection}>
             <p className={styles.stampTicketBalance} role="status">이용권 {ticketBalance}장</p>
-            {gachaBooths.length ? (
+            {ticketBooths.length ? (
               <ul className={styles.stampBoothList}>
-                {gachaBooths.map((booth) => {
+                {ticketBooths.map((booth) => {
                   const operatingStatus = operatingStatusOf(booth);
                   return (
                     <li className={styles.stampBooth} key={booth.id}>
@@ -2198,8 +2204,10 @@ function StampTab({
                           <span className={styles.stampBoothName}>{booth.name}</span>
                           <span className={styles.stampBoothStatus} data-tone={stampChipFor(operatingStatus).tone}>{operatingStatus}</span>
                         </div>
-                        <p className={styles.stampBoothInventory}>이용권 -{booth.ticketQty}장 (가챠) · 내 이용 {ownVisits[booth.id] ?? 0}회</p>
-                        {booth.capacity > 0 ? <p className={styles.stampBoothInventory}>{`남은 수량 ${Math.max(0, booth.capacity - booth.used)}개 (전체 ${booth.capacity}개)`}</p> : null}
+                        <p className={styles.stampBoothInventory}>
+                          {booth.ticketKind === "INCREASE" ? `이용권 +${booth.ticketQty}장 받기` : `이용권 -${booth.ticketQty}장 (가챠) · 내 이용 ${ownVisits[booth.id] ?? 0}회`}
+                        </p>
+                        {booth.ticketKind === "DECREASE" && booth.capacity > 0 ? <p className={styles.stampBoothInventory}>{`남은 수량 ${Math.max(0, booth.capacity - booth.used)}개 (전체 ${booth.capacity}개)`}</p> : null}
                       </div>
                     </li>
                   );
@@ -2218,7 +2226,13 @@ function StampTab({
         <p className={styles.stampHint} role="status">지금 인증할 수 있는 부스가 없습니다. 위 스탬프 상태를 확인하세요.</p>
       ) : null}
       {mode === "SELF" && (canVisit || pending || busy) ? (
-        <details className={styles.stampManual} open={code.trim() !== "" || undefined}>
+        <details className={styles.stampManual} open={manualOpen || manualForced}
+          onToggle={(event) => {
+            const element = event.currentTarget;
+            // Never collapse under a half-typed code or a request in flight.
+            if (!element.open && manualForced) element.open = true;
+            else setManualOpen(element.open);
+          }}>
           <summary>QR을 읽을 수 없나요? 코드로 입력하기</summary>
           <ValidatedForm
             className={styles.stampPanel}
@@ -2250,7 +2264,7 @@ function StampTab({
       <p className={styles.stampHint}>
         행사장 입장(체크인) 후 인증할 수 있고, 부스마다 정해진 횟수까지 인증됩니다.
       </p>
-      {dialog ? <StampDialog state={dialog} imageSrc={imageSrc} onClose={() => setDialog(null)} /> : null}
+      {dialog ? <StampDialog state={dialog} imageSrc={imageSrc} onClose={() => setDialog(null)} fallbackFocus={[qrButtonRef, headingRef]} /> : null}
     </div>
   );
 }
