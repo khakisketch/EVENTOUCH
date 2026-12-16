@@ -493,6 +493,14 @@ function publicWorkspace(value, event, participant = null) {
   const venueVisible = venueEnabled && object(object(source.pageExperience).published).showVenue !== false;
   const publishedVenueMap = venueVisible && /^[A-Za-z0-9_-]{1,160}$/.test(venueFileId) && venueMapAlt.trim()
     ? { image: { fileId: venueFileId }, alt: venueMapAlt } : null;
+  // The timetable picture goes public on save, but follows the page-level
+  // 프로그램 visibility switch like the schedule itself.
+  const timetable = object(source.timetable);
+  const timetableFileId = text(object(timetable.image).fileId, 160);
+  const timetableAlt = text(timetable.alt, 240);
+  const publishedTimetable = object(object(source.pageExperience).published).showPrograms !== false &&
+    /^[A-Za-z0-9_-]{1,160}$/.test(timetableFileId) && timetableAlt.trim()
+    ? { image: { fileId: timetableFileId }, alt: timetableAlt } : null;
   // Attendee pages never need desk records; a desk is only named by its own poster.
   const desks = [];
   const booths = array(source.booths).map((booth) => pick(booth, [
@@ -514,6 +522,7 @@ function publicWorkspace(value, event, participant = null) {
     participantContact: text(source.participantContact, 200),
     notices,
     program,
+    ...(publishedTimetable ? { timetable: publishedTimetable } : {}),
     venue: {
       name: venueEnabled ? text(venue.name, 200) : '',
       address: venueEnabled ? text(venue.address, 1000) : '',

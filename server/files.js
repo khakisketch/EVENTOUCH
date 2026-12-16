@@ -230,6 +230,7 @@ function createFileService(database, { storageDir, fileStorage, env = process.en
       // Pictures placed in published notice bodies (only published notices are projected).
       ...ws.notices.flatMap(n => bodyImageIds(n.body).map(fileId => ({ fileId }))),
       ...(ws.venue && ws.venue.map ? [ws.venue.map.image] : []),
+      ...(ws.timetable ? [ws.timetable.image] : []),
       ...(ws.boothMap && ws.boothMap.published ? [ws.boothMap.published.image] : [])];
     if (!refs.some(ref => ref && ref.fileId === fileId)) throw failure(404,'파일을 찾을 수 없습니다');
     return stored(projection.event.id,fileId);

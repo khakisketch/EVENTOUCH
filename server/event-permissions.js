@@ -102,6 +102,7 @@ const COMMAND_WRITE_SCOPE = {
   'program.publish': 'programs',
   'program.publish-reviewed': 'programs',
   'program.delete': 'programs',
+  'timetable.save': 'programs',
   'module.save': 'programs',
   'module.status': 'programs',
   'module.reveal': 'programs',
