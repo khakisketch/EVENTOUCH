@@ -88,8 +88,8 @@ test("an error or the watchdog drops a live screen to fallback polling at 5 s, 1
   const idleQuiz = reduce(liveState(boardEnvelope({}, { quizLive: { active: false } })), lost());
   assert.equal(feed.pollPlan(idleQuiz).intervalMs, 5000);
 
-  // 장면이 board가 아니면 늘 5초.
-  assert.equal(feed.pollPlan(reduce(liveState(checkinEnvelope([])), lost())).intervalMs, 5000);
+  // board가 아닌 장면 중 체크인만 2초(위), 나머지는 5초.
+  assert.equal(feed.pollPlan(reduce(liveState(envelope({ kind: "welcome" })), lost())).intervalMs, 5000);
 });
 
 test("a first read that fails keeps polling with no frame; a later read fills it", () => {
