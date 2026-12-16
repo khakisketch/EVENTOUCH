@@ -1516,18 +1516,6 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             className={`${styles.anchorSection} ${styles.stepSection}${desks.length ? "" : ` ${styles.stepAmber}`}`}
             action={(
               <>
-                {selectedDesks.length ? (
-                  <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked || Boolean(deskConflict)} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
-                    onClick={() => setDeskDeletePending(selectedDesks)}>
-                    선택 삭제 ({selectedDesks.length})
-                  </ProductButton>
-                ) : null}
-                {desks.length ? (
-                  <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
-                    onClick={() => { setFailure(null); setImportOpen(true); }}>
-                    출입 기록 파일로 등록
-                  </ProductButton>
-                ) : null}
                 <ProductButton
                   type="button"
                   variant={desks.length ? "ghost" : "primary"}
@@ -1600,6 +1588,22 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             ) : (
               <ConsoleEmptyState title="등록된 데스크가 없습니다" description="진행 중으로 바꾸려면 가동 중인 입장 데스크가 하나 필요합니다." />
             )}
+            {desks.length ? (
+              <div className={styles.deskTools}>
+                {selectedDesks.length ? (
+                  <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked || Boolean(deskConflict)} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
+                    onClick={() => setDeskDeletePending(selectedDesks)}>
+                    선택 삭제 ({selectedDesks.length})
+                  </ProductButton>
+                ) : null}
+                {desks.length ? (
+                  <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
+                    onClick={() => { setFailure(null); setImportOpen(true); }}>
+                    출입 기록 파일로 등록
+                  </ProductButton>
+                ) : null}
+              </div>
+            ) : null}
             {liveBoard && deskStopOrigin === "board" ? null : deskStopConfirm}
             {deskDeleteConfirm}
           </ConsoleSection>
