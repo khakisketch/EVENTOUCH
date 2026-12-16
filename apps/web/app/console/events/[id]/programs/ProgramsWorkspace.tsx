@@ -1168,7 +1168,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       if (drawerOpenRef.current) showReviewTab(false);
       // 새로 펼친 프로그램의 카드 제목은 선택되지 않았으면 hidden 항목 안이라 포커스가 닿지 않는다.
       // 보이는 선택 목록의 같은 행을 우선하고, 카드가 보이는 경우(선택됨)에만 제목을 쓴다.
-      const choice = Array.from(document.querySelectorAll<HTMLElement>("[data-program-row]")).find((row) => row.dataset.programKey === target.id) ?? null;
+      const choice = document.getElementById(`program-choice-${target.id}`);
       const heading = document.getElementById(`module-title-${target.id}`);
       const destination = choice && choice.getClientRects().length ? choice : heading && heading.getClientRects().length ? heading : null;
       destination?.scrollIntoView({ block: "nearest" });
@@ -2402,7 +2402,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
               ) : null}
             </div>
             <ul className={styles.studioChoices}>
-              {moduleGroups.flatMap(group => [...group.modules.map(module => ({ key: module.id, title: module.title, label: typeLabel(module.type), status: statusLabel(module), onAir: screenAirKind(state.screen, { kind: "module", id: module.id, type: module.type, firstPhotoId: photoModule?.id ?? null }) === "this" && line.kind === "on" })), ...group.draws.map(event => ({ key: event.key, title: event.title, label: event.typeLabel, status: event.status === "OPEN" ? "진행 중" : event.status === "CLOSED" ? "종료" : "준비 중", onAir: screenAirKind(state.screen, event.kind === "stage" ? { kind: "stage", programId: event.key.replace(/^stage:/u, "") } : { kind: "none" }) === "this" && line.kind === "on" }))]).map(item => <li key={item.key}><button type="button" data-program-row="" aria-pressed={selectedId === item.key} data-program-key={item.key} disabled={selectingLocked} onClick={() => chooseProgram(item.key, true)}><strong>{item.title}</strong><span>{item.label} · {item.status}{item.onAir ? " · 화면 표시 중" : ""}</span></button></li>)}
+              {moduleGroups.flatMap(group => [...group.modules.map(module => ({ key: module.id, title: module.title, label: typeLabel(module.type), status: statusLabel(module), onAir: screenAirKind(state.screen, { kind: "module", id: module.id, type: module.type, firstPhotoId: photoModule?.id ?? null }) === "this" && line.kind === "on" })), ...group.draws.map(event => ({ key: event.key, title: event.title, label: event.typeLabel, status: event.status === "OPEN" ? "진행 중" : event.status === "CLOSED" ? "종료" : "준비 중", onAir: screenAirKind(state.screen, event.kind === "stage" ? { kind: "stage", programId: event.key.replace(/^stage:/u, "") } : { kind: "none" }) === "this" && line.kind === "on" }))]).map(item => <li key={item.key}><button type="button" data-program-row="" aria-pressed={selectedId === item.key} id={`program-choice-${item.key}`} disabled={selectingLocked} onClick={() => chooseProgram(item.key, true)}><strong>{item.title}</strong><span>{item.label} · {item.status}{item.onAir ? " · 화면 표시 중" : ""}</span></button></li>)}
             </ul>
             {visibleModules.length > moduleLimit ? <ProductButton type="button" variant="ghost" onClick={revealMoreModules}>더 보기 ({visibleModules.length - moduleLimit})</ProductButton> : null}
             </section>
