@@ -132,3 +132,10 @@ test('every attendee surface renders the body the same safe way; the board shows
   assert.doesNotMatch(board, /\{notice\.body\}/);
   assert.doesNotMatch(page + home, /dangerouslySetInnerHTML/);
 });
+
+test('after a picture is inserted the cursor moves past it, so the next keystroke does not replace the picture', () => {
+  const source = fs.readFileSync(path.join(WEB, 'app/console/events/[id]/content/RichEditor.tsx'), 'utf8');
+  const insert = source.indexOf('insertContent({ type: "image"');
+  assert.ok(insert > 0, 'the editor inserts pictures through insertContent');
+  assert.match(source.slice(insert), /^[^]*?\.run\(\);\r?\n[^]*?editor\.commands\.command\([^]*?Selection\.near\(/, 'a second step moves the selection after the picture');
+});

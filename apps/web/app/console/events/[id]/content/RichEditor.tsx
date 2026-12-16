@@ -13,6 +13,7 @@ import type { Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import { Markdown } from "@tiptap/markdown";
+import { Selection } from "@tiptap/pm/state";
 import { safeHref } from "../../../../../lib/rich-text";
 import { fitImage } from "../../../../../lib/image-fit";
 import styles from "./rich-editor.module.css";
@@ -77,7 +78,11 @@ export default function RichEditor({ id, labelledBy, describedBy, invalid, value
         const uploaded = await uploadRef.current(fitted.file);
         if (!FILE_ID.test(uploaded.fileId)) { setProblem("이미지 업로드 결과를 확인하지 못했습니다."); continue; }
         const alt = uploaded.name.replace(/\.[^.]+$/, "").replace(/[[\]\n]/g, " ").slice(0, 80);
+        // The inserted picture is left selected, so the next keystroke would replace it:
+        // move the cursor after it so the operator can keep writing below the picture.
         editor.chain().focus().insertContent({ type: "image", attrs: { fileId: uploaded.fileId, alt } }).run();
+        // A second step: the trailing paragraph after a last picture only exists once the first one is applied.
+        editor.commands.command(({ tr, dispatch }) => { dispatch?.(tr.setSelection(Selection.near(tr.doc.resolve(tr.selection.to), 1))); return true; });
       }
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "이미지를 올리지 못했습니다.");
