@@ -50,10 +50,11 @@ export default function DeskAccessLink({ eventId, deskId, deskName, action, publ
       </div>
       {status ? <p className={styles.status} role="status">{status}</p> : null}
       {qrOpen && url ? (
-        <ConsoleDialog title="데스크 접속 QR" description={`${deskName} · ${direction} 데스크를 운영자 노트북에서 여는 QR입니다.`} presentation="drawer" stickyChrome
+        <ConsoleDialog title="데스크 접속 QR" presentation="drawer" stickyChrome
           onClose={() => setQrOpen(false)}
           footer={<ProductButton type="button" variant="ghost" onClick={() => void copy()}>주소 복사</ProductButton>}>
           <p className={styles.banner} role="note">{DESK_ACCESS_BANNER}</p>
+          <p className={styles.note}>{deskName} · {direction} 데스크를 운영자 노트북에서 여는 QR입니다.</p>
           <div className={styles.frame} data-desk-access-qr="">
             <div className={styles.qr}><QRCode value={url} size={220} level="Q" bgColor="#ffffff" fgColor="#16181c" title={`${deskName} 운영자 접속 QR`} /></div>
             <p className={styles.frameName}>{deskName} · {direction}</p>

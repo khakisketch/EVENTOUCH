@@ -1241,7 +1241,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     // The removed scan input leaves body focused, which is safe to recover.
     if (active && active !== document.body && active !== scanFocusAtSubmitRef.current && !scanInputRef.current?.contains(active)) return;
     const node = deskDirectionReviewsRef.current[deskId] ? directionReviewControlRef.current : nextParticipantRef.current;
-    if (node) node.focus();
+    // 한 명씩 처리 중에는 이름이 위에서 밀려나지 않게 스크롤 없이 포커스한다(주 동작 패널은 아래에 붙어 있다).
+    if (node) node.focus({ preventScroll: deskHoldRef.current });
   }, [result]);
 
   // A completed scan request must not leave its result below a short screen.
@@ -3000,7 +3001,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 <p className={prizeStyles.printState} role="status">{printCurrent.status === "pending" ? "명찰 인쇄를 준비하고 있습니다." : printCurrent.status === "sent" ? "인쇄 창에 출력을 보냈습니다. 종이 명찰이 나왔는지 확인하세요." : "명찰을 인쇄하지 못했습니다. 아래 ‘네임택 인쇄’에서 확인하세요."}</p>
               ) : null}
               {!plainSuccess ? (
-                <p className={prizeStyles.reason}>{correctionLocked ? "정정 결과를 먼저 확인하세요. 위 기록은 정정 전 마지막으로 확인한 스캔입니다." : rewardCollectUncertain ? "경품 수령 결과를 확인한 뒤 다음 참가자를 처리하세요." : directionReview ? (directionChanged ? "바뀐 데스크 업무를 확인한 뒤 다음 참가자를 처리하세요." : "데스크 업무 방향을 확인한 뒤 다음 참가자를 처리하세요.") : result.recordStatus === "UNAVAILABLE" || (activeTask === "desk" && !deskSourcesAvailable) ? "현장 책임자에게 참가자와 최근 출입 기록 확인을 요청한 뒤 다음 참가자를 처리하세요." : rewardHold ? "경품을 전달한 뒤 다음 참가자를 스캔하세요." : deskHold ? deskHoldNote(holdInput) : "다음 참가자를 스캔하세요."}</p>
+                <p className={prizeStyles.reason} data-hold={deskHold || undefined}>{correctionLocked ? "정정 결과를 먼저 확인하세요. 위 기록은 정정 전 마지막으로 확인한 스캔입니다." : rewardCollectUncertain ? "경품 수령 결과를 확인한 뒤 다음 참가자를 처리하세요." : directionReview ? (directionChanged ? "바뀐 데스크 업무를 확인한 뒤 다음 참가자를 처리하세요." : "데스크 업무 방향을 확인한 뒤 다음 참가자를 처리하세요.") : result.recordStatus === "UNAVAILABLE" || (activeTask === "desk" && !deskSourcesAvailable) ? "현장 책임자에게 참가자와 최근 출입 기록 확인을 요청한 뒤 다음 참가자를 처리하세요." : rewardHold ? "경품을 전달한 뒤 다음 참가자를 스캔하세요." : deskHold ? deskHoldNote(holdInput) : "다음 참가자를 스캔하세요."}</p>
               ) : null}
             </div>
             <div className={prizeStyles.overlayFoot}>
@@ -3016,7 +3017,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               </div>
             </div>
             {result.kind === "ok" && !plainSuccess ? (
-              <div className={prizeStyles.overlayPanel}>
+              <div className={prizeStyles.overlayPanel} data-hold={deskHold || undefined}>
                 <div className={prizeStyles.nextActions}>
                   {holdPrint ? (
                     <>
@@ -3057,7 +3058,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               window.requestAnimationFrame(() => {
                 // 한 명씩 처리 중에는 이 참가자의 다음 동작(인쇄 또는 다음 참가자)으로, 아니면 티켓 칸으로 돌아간다.
                 const hold = deskHoldRef.current ? nextParticipantRef.current : null;
-                if (hold) { hold.focus(); return; }
+                if (hold) { hold.focus({ preventScroll: true }); return; }
                 const field = document.getElementById("staff-ticket");
                 if (field instanceof HTMLInputElement) field.focus();
               });

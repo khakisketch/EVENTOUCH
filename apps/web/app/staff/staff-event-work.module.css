@@ -685,6 +685,9 @@
 }
 
 .overlayPanel .nextActions { display: grid; gap: var(--s2); }
+/* 한 명씩 처리(HD1): 결과가 스테이지보다 길어도 주 동작이 항상 보이고, 안내 문구는 두 줄 안에 든다. */
+.overlayPanel[data-hold] { position: sticky; bottom: 0; }
+.reason[data-hold] { max-width: 48ch; }
 .overlayPanel .prizeWorkspace { max-height: 45svh; overflow: auto; }
 
 .timer {

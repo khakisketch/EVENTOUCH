@@ -86,7 +86,8 @@ async function main() {
           if (name === 'empty') assert.match(text, /식사 여부\s*\n?\s*입력 없음/);
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `no horizontal overflow at ${width}`);
           await page.screenshot({ path: path.join(out, `${mode}-${name}-${width}.png`) });
-          await page.getByRole('button', { name: '다음 참가자', exact: true }).first().click().catch(() => {});
+          // 2026-12-16 HD1: a desk-mode result is held. An entry with a name tag asks for 네임택 인쇄 first, so the audit moves on with 인쇄 없이 다음.
+          await page.getByRole('button', { name: /^(인쇄 없이 다음|다음 참가자)$/ }).first().click().catch(() => {});
         }
         assert.deepEqual(errors, []);
         await context.close();

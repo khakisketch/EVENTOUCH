@@ -107,7 +107,11 @@ test("HD2/HT05: the print dialog only records an attempt; it sends no command an
   // 인쇄를 시도했어도 확인 문구가 남고, 직원이 「다음 참가자」를 누를 때까지 넘어가지 않는다.
   assert.match(work, /printAttemptResult === result/u);
   // 대화상자를 닫으면 한 명씩 처리 중에는 그 참가자의 주 동작으로, 아니면 티켓 칸으로 포커스가 돌아간다.
-  assert.match(work, /const hold = deskHoldRef\.current \? nextParticipantRef\.current : null;\s*if \(hold\) \{ hold\.focus\(\); return; \}/u);
+  assert.match(work, /const hold = deskHoldRef\.current \? nextParticipantRef\.current : null;\s*if \(hold\) \{ hold\.focus\(\{ preventScroll: true \}\); return; \}/u);
+  // 결과가 스테이지보다 길어도 이름이 위에서 밀려나지 않고 주 동작 패널이 아래에 붙어 있다.
+  const css = read("apps/web/app/staff/staff-event-work.module.css");
+  assert.match(css, /\.overlayPanel\[data-hold\]\s*\{\s*position:\s*sticky;\s*bottom:\s*0;/u);
+  assert.match(work, /node\.focus\(\{ preventScroll: deskHoldRef\.current \}\)/u);
 });
 
 test("HD4: a non-ticket burst of four or more characters is reported so its Enter cannot click the focused button", () => {
