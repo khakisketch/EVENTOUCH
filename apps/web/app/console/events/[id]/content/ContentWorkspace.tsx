@@ -48,6 +48,7 @@ const RichEditor = dynamic(() => import("./RichEditor"), {
 import { richSummary } from "../../../../../lib/rich-text";
 import ContentPhonePreview, { type PreviewDesign, type PreviewNotice, type PreviewProgram, type PreviewScreen, type PreviewVenue } from "./ContentPhonePreview";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
+import TimetableBlock, { type Timetable } from "./TimetableBlock";
 
 // Console authoring for notices, schedule programs, and venue guidance.
 // Reads the operator bootstrap; every write goes through the idempotent
@@ -127,6 +128,7 @@ type WorkspaceState =
       memberships: Array<{ accountId: string; eventId: string; write?: unknown }>;
       notices: Notice[];
       program: ProgramItem[];
+      timetable: Timetable | null;
       venue: Venue & { draft: Venue; version: number };
       screenEnabled: boolean;
       display: { type: string; noticeId: string };
@@ -595,6 +597,10 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
             return parsed ? [parsed] : [];
           })
         : []).sort((left, right) => (left.date + left.start).localeCompare(right.date + right.start));
+      const timetableRecord = asRecord(workspace.timetable);
+      const timetableImage = asRecord(timetableRecord?.image);
+      const timetable: Timetable | null = timetableRecord && typeof timetableImage?.fileId === "string" && timetableImage.fileId
+        ? { fileId: timetableImage.fileId, name: text(timetableImage.name), alt: text(timetableRecord.alt) } : null;
       const venueRecord = asRecord(workspace.venue);
       const venue = { ...parseVenue(venueRecord), draft: parseVenue(asRecord(venueRecord?.draft) ?? venueRecord), version: contentVersion(venueRecord) };
       const features = Array.isArray(event.features)
@@ -645,6 +651,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
         memberships,
         notices,
         program,
+        timetable,
         venue,
         screenEnabled: features.includes("screen"),
         display,
@@ -2148,6 +2155,10 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                     <ConsoleEmptyState title="등록된 일정이 없습니다."
                       description={canWritePrograms ? "아래의 「일정 추가」로 첫 일정을 추가하세요." : undefined} />
                   )
+                ) : null}
+                {activeTab === "program" && !programDialogOpen ? (
+                  <TimetableBlock eventId={eventId} timetable={state.timetable} canWrite={canWritePrograms} archived={archived}
+                    onSaved={() => load(true)} />
                 ) : null}
                 {activeTab === "venue" ? (
                   <div className={styles.venuePanel}>
