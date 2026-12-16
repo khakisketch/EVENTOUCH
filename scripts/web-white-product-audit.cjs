@@ -114,6 +114,8 @@ async function main() {
     });
     await f.helpers.insertAssignment(f.harness.database, { id: `white-second-assignment-${f.suffix}`, accountId: f.staff.id, eventId: secondId, type: 'DESK', targetId: 'white-second-desk' });
     const ticket = (await workspace()).participants.find(person => person.id === people[0].id).ticket;
+    // 독립 스크린 주소는 screen.create 응답에서만 나온다. 이 주소로 로그인 없이 여는 /display/[token]을 따로 본다.
+    const displayScreen = await command('screen.create', { name: '로비 스크린', content: { kind: 'welcome' } });
     const publics = [
       ['landing', '/', '#home-title'], ['login', '/login', '#login-email'],
       ['recover', '/recover', '#recover-email'],
@@ -127,6 +129,7 @@ async function main() {
       ['ticket', `/event/${f.slug}/ticket?ticket=${encodeURIComponent(ticket)}`, '[class*="ticketQr"] svg'],
       ['engage', `/event/${f.slug}/engage?ticket=${encodeURIComponent(ticket)}`, 'main h1'],
       ['screen', `/screen/${f.slug}`, '.display-board'],
+      ['display', `/display/${displayScreen.access.token}`, '[data-scene="welcome"]'],
       ['invite', `/invite/${invitation.json.token}`, 'input[type="password"]'],
     ];
     const initialMailCount = mockOutbox.length;
@@ -212,7 +215,7 @@ async function main() {
         ];
         for (const [name, route, marker] of routes) {
           const target = route.replace(':id', f.eventId);
-          await page.goto(f.baseUrl + target, { waitUntil: 'networkidle' });
+          await page.goto(f.baseUrl + target, { waitUntil: name === 'display' ? 'load' : 'networkidle' }); // 독립 스크린은 SSE를 계속 열어 두므로 networkidle이 오지 않는다.
           const ready = typeof marker === 'string' ? page.locator(marker).first() : page.locator('main').getByRole(marker.role, { name: marker.name, exact: true });
           try {
             await ready.waitFor({ state: 'visible' });
