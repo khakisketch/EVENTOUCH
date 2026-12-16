@@ -267,6 +267,8 @@ test('a desk-screen participant detail shows the contact and only the show-at-de
   const person = makeParticipant('x', '상세 참가자', { company: '이벤터치', group: '운영', registrationType: 'ONSITE', answers: { meal: '채식', secret: '비공개', vip: true, draftOnly: '초안값' } });
   const event = await createFixture({ participants: [person] });
   const assignment = await seedAssignment(event);
+  // handled at this desk through the real scan
+  assert.equal((await scan(event, person, { actor: 'staff', assignmentId: assignment.id })).status, 200);
   const staff = await requestJson(harness.baseUrl, deskParticipantUrl(event, event.deskIn, person.id, assignment.id), { cookie: cookies.staff });
   assert.equal(staff.status, 200, JSON.stringify(staff.json));
   const detail = staff.json.participant;
@@ -277,8 +279,78 @@ test('a desk-screen participant detail shows the contact and only the show-at-de
   assert.deepEqual(detail.extras, [{ label: '식사', value: '채식' }, { label: 'VIP', value: '예' }]);
   const text = JSON.stringify(staff.json);
   assert.equal(text.includes('비공개') || text.includes('초안값') || text.includes('ET:'), false);
-  const manager = await requestJson(harness.baseUrl, deskParticipantUrl(event, event.deskIn, person.id), { cookie: cookies.manager });
+  // an operator needs no handling history
+  const other = makeParticipant('x', '미처리 참가자');
+  const ws = await readWorkspace(event.id); ws.participants.push(other); await writeWorkspace(event.id, ws);
+  const manager = await requestJson(harness.baseUrl, deskParticipantUrl(event, event.deskIn, other.id), { cookie: cookies.manager });
   assert.equal(manager.status, 200, JSON.stringify(manager.json));
+});
+
+test('extras are formatted by field type, skip empty labels and never repeat a core key', async () => {
+  const person = makeParticipant('x', '형식 참가자', { answers: { vip: false, tags: ['a', 'b'], n: 3, name: '가짜' } });
+  const event = await createFixture({ participants: [person] });
+  const ws = await readWorkspace(event.id);
+  ws.publishedFields = [
+    { id: 'vip', label: 'VIP', type: 'checkbox', showAtDesk: true },
+    { id: 'unanswered', label: '미응답 체크', type: 'checkbox', showAtDesk: true },
+    { id: 'tags', label: '태그', type: 'text', showAtDesk: true },
+    { id: 'n', label: '숫자', type: 'text', showAtDesk: true },
+    { id: 'blank', label: '  ', type: 'text', showAtDesk: true },
+    { id: 'name', label: '이름 중복', type: 'text', showAtDesk: true },
+    { id: 'noflag', label: '플래그 없음', type: 'text' },
+  ];
+  await writeWorkspace(event.id, ws);
+  const res = await requestJson(harness.baseUrl, deskParticipantUrl(event, event.deskIn, person.id), { cookie: cookies.manager });
+  assert.equal(res.status, 200, JSON.stringify(res.json));
+  assert.deepEqual(res.json.participant.extras, [
+    { label: 'VIP', value: '아니오' }, { label: '미응답 체크', value: '입력 없음' },
+    { label: '태그', value: 'a, b' }, { label: '숫자', value: '3' },
+  ]);
+});
+
+test('staff can read a participant only when this desk handled them, in a live event', async () => {
+  const handled = makeParticipant('x', '처리한 참가자');
+  const never = makeParticipant('x', '처리 안 한 참가자');
+  const elsewhere = makeParticipant('x', '다른 데스크 참가자');
+  const cancelled = makeParticipant('x', '취소된 참가자');
+  const erased = makeParticipant('x', '삭제된 참가자');
+  const event = await createFixture({ participants: [handled, never, elsewhere, cancelled, erased] });
+  const mine = await seedAssignment(event);
+  const outAssignment = await seedAssignment(event, { accountId: accountIds.otherStaff, targetId: event.deskOut });
+  assert.equal((await scan(event, handled, { actor: 'staff', assignmentId: mine.id })).status, 200);
+  assert.equal((await scan(event, cancelled, { actor: 'staff', assignmentId: mine.id })).status, 200);
+  assert.equal((await scan(event, erased, { actor: 'staff', assignmentId: mine.id })).status, 200);
+  // processed at the OTHER desk: enter, then the OUT desk handles them
+  assert.equal((await scan(event, elsewhere, { deskId: event.deskIn })).status, 200);
+  assert.equal((await scan(event, elsewhere, { actor: 'otherStaff', assignmentId: outAssignment.id, deskId: event.deskOut })).status, 200);
+  const ws = await readWorkspace(event.id);
+  ws.participants.find((p) => p.id === cancelled.id).status = 'CANCELLED';
+  ws.participants.find((p) => p.id === erased.id).erased = true;
+  await writeWorkspace(event.id, ws);
+  const read = (person, assignment, deskId = event.deskIn, actor = 'staff') =>
+    requestJson(harness.baseUrl, deskParticipantUrl(event, deskId, person.id, assignment.id), { cookie: cookies[actor] });
+  assert.equal((await read(handled, mine)).status, 200);
+  assert.equal((await read(never, mine)).status, 404, 'never processed at this desk');
+  // elsewhere was admitted at deskIn by the manager (a check at deskIn), so only the OUT desk's own staff may read as handled there
+  assert.equal((await read(elsewhere, outAssignment, event.deskOut, 'otherStaff')).status, 200);
+  assert.equal((await read(never, outAssignment, event.deskOut, 'otherStaff')).status, 404);
+  assert.equal((await read(cancelled, mine)).status, 404, 'cancelled');
+  assert.equal((await read(erased, mine)).status, 404, 'erased');
+  // a corrected check does not count as handling
+  const ws2 = await readWorkspace(event.id);
+  for (const check of ws2.checks) if (check.participantId === handled.id) check.corrected = true;
+  await writeWorkspace(event.id, ws2);
+  assert.equal((await read(handled, mine)).status, 404, 'corrected check');
+  for (const check of ws2.checks) if (check.participantId === handled.id) check.corrected = false;
+  await writeWorkspace(event.id, ws2);
+  // a stopped desk still answers for its own processed people
+  const stopped = await operatorCommand(event.id, 'desk.set-open', { id: event.deskIn, open: false });
+  assert.equal(stopped.status, 200, JSON.stringify(stopped.json));
+  assert.equal((await read(handled, mine)).status, 200, 'closed but assigned desk, own processed person');
+  assert.equal((await read(never, mine)).status, 404);
+  // an ended event closes the door
+  await harness.database.query("UPDATE events SET payload = jsonb_set(payload, '{stage}', '\"ENDED\"') WHERE id = $1", [event.id]);
+  assert.equal((await read(handled, mine)).status, 404, 'ended event');
 });
 
 test('a desk-screen participant detail is refused to unassigned staff, other desks, other events and attendees', async () => {
@@ -287,21 +359,18 @@ test('a desk-screen participant detail is refused to unassigned staff, other des
   const other = await createFixture({ participants: [makeParticipant('y', '다른 행사 참가자')] });
   const assignment = await seedAssignment(event);
   const otherAssignment = await seedAssignment(event, { accountId: accountIds.otherStaff, targetId: event.deskOut });
-  const denied = (res) => assert.ok([401, 403, 404].includes(res.status), `${res.status} ${JSON.stringify(res.json)}`);
-  // a staff account with no assignment of its own
-  denied(await requestJson(harness.baseUrl, deskParticipantUrl(event, event.deskIn, person.id, 'assignment-none'), { cookie: cookies.otherStaff }));
-  // assigned to another desk of the same event, asking about this desk
-  denied(await requestJson(harness.baseUrl, deskParticipantUrl(event, event.deskIn, person.id, otherAssignment.id), { cookie: cookies.otherStaff }));
-  // the assignment id of another staff account
-  denied(await requestJson(harness.baseUrl, deskParticipantUrl(event, event.deskIn, person.id, assignment.id), { cookie: cookies.otherStaff }));
-  // assigned staff of event 1 reading event 2
-  denied(await requestJson(harness.baseUrl, deskParticipantUrl(other, other.deskIn, other.workspace.participants[0].id, assignment.id), { cookie: cookies.staff }));
-  // a participant of another event through this desk
-  const crossed = await requestJson(harness.baseUrl, deskParticipantUrl(event, event.deskIn, other.workspace.participants[0].id, assignment.id), { cookie: cookies.staff });
-  assert.equal(crossed.status, 404);
-  // an attendee ticket is not a staff login
-  denied(await requestJson(harness.baseUrl, deskParticipantUrl(event, event.deskIn, person.id), { bearer: person.ticket }));
-  denied(await requestJson(harness.baseUrl, deskParticipantUrl(event, event.deskIn, person.id), {}));
+  assert.equal((await scan(event, person, { actor: 'staff', assignmentId: assignment.id })).status, 200);
+  const status = async (url, options) => (await requestJson(harness.baseUrl, url, options)).status;
+  const results = {
+    noAssignment: await status(deskParticipantUrl(event, event.deskIn, person.id, 'assignment-none'), { cookie: cookies.otherStaff }),
+    otherDesk: await status(deskParticipantUrl(event, event.deskIn, person.id, otherAssignment.id), { cookie: cookies.otherStaff }),
+    foreignAssignment: await status(deskParticipantUrl(event, event.deskIn, person.id, assignment.id), { cookie: cookies.otherStaff }),
+    otherEvent: await status(deskParticipantUrl(other, other.deskIn, other.workspace.participants[0].id, assignment.id), { cookie: cookies.staff }),
+    crossedParticipant: await status(deskParticipantUrl(event, event.deskIn, other.workspace.participants[0].id, assignment.id), { cookie: cookies.staff }),
+    attendeeToken: await status(deskParticipantUrl(event, event.deskIn, person.id), { bearer: person.ticket }),
+    anonymous: await status(deskParticipantUrl(event, event.deskIn, person.id), {}),
+  };
+  assert.deepEqual(results, { noAssignment: 403, otherDesk: 403, foreignAssignment: 403, otherEvent: 403, crossedParticipant: 404, attendeeToken: 401, anonymous: 401 });
 });
 
 test('a name-tag IN desk admits on the scan itself and printing is not a condition', async () => {

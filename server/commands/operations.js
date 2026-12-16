@@ -1695,16 +1695,39 @@ function createOperationsCommands(database) {
       }
       const person = list(workspace.participants).find((item) => item && String(item.id) === clean(participantId, 120));
       if (!person) throw failure(404, '이 행사에서 참가자를 찾을 수 없습니다.');
+      if (granted.role === 'STAFF') {
+        // The staff bootstrap lists every participant id of the event, so being assigned to a desk must
+        // not be enough to read anyone's phone: only a live event, and only people this desk handled
+        // (an uncorrected check here) or has waiting in its open arrival queue. Everything else answers
+        // exactly like an unknown participant.
+        const handled = String(event.stage || '').toUpperCase() === 'LIVE'
+          && person.erased !== true && person.revoked !== true && person.cancelled !== true
+          && String(person.status || '').toUpperCase() !== 'CANCELLED'
+          && (list(workspace.checks).some((check) => check && String(check.participantId) === String(person.id)
+                && String(check.deskId) === String(desk.id) && check.corrected !== true)
+              || list(workspace.arrivals).some((arrival) => isOpenArrival(arrival)
+                && String(arrival.participantId) === String(person.id) && String(arrival.deskId) === String(desk.id)));
+        if (!handled) throw failure(404, '이 행사에서 참가자를 찾을 수 없습니다.');
+      }
       const answers = person.answers && typeof person.answers === 'object' && !Array.isArray(person.answers) ? person.answers : {};
-      // Published form only: a draft question is not something participants were asked yet.
-      const extras = list(workspace.publishedFields)
-        .filter((field) => field && typeof field === 'object' && field.showAtDesk === true)
-        .map((field) => {
-          const id = clean(field.id, 100);
-          const raw = id && Object.hasOwn(answers, id) ? answers[id] : '';
-          const value = typeof raw === 'boolean' ? (raw ? '예' : '아니오') : (typeof raw === 'string' ? raw : '');
-          return { label: clean(field.label, 160) || id, value };
-        });
+      // Published form only: a draft question is not something participants were asked yet. A missing
+      // showAtDesk reads as false.
+      const CORE_KEYS = new Set(['name', 'phone', 'company', 'group', 'registrationType']);
+      const extras = [];
+      for (const field of list(workspace.publishedFields)) {
+        if (!field || typeof field !== 'object' || field.showAtDesk !== true) continue;
+        const id = clean(field.id, 100);
+        const label = clean(field.label, 160);
+        if (!id || !label || CORE_KEYS.has(id)) continue;
+        const raw = Object.hasOwn(answers, id) ? answers[id] : undefined;
+        const type = clean(field.type, 24).toLowerCase();
+        let value = '';
+        if (type === 'checkbox') value = raw === true ? '예' : raw === false ? '아니오' : '입력 없음';
+        else if (Array.isArray(raw)) value = raw.filter((item) => typeof item === 'string' || typeof item === 'number').join(', ');
+        else if (typeof raw === 'number') value = String(raw);
+        else if (typeof raw === 'string') value = raw.trim();
+        extras.push({ label, value });
+      }
       return {
         participant: {
           id: String(person.id),
