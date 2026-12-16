@@ -569,8 +569,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const deskMode: "desk" | "kiosk" | "tablet" = arrivalDesk?.mode === "kiosk" || arrivalDesk?.mode === "tablet" ? arrivalDesk.mode : "desk";
   useEffect(() => { setKiosk(deskMode === "kiosk"); }, [deskMode, deskId]);
   const arrivalAssignment = scope?.assignments.find((item) => item.targetId === deskId)?.id ?? "";
-  // Called here, above the loading and error returns, so the hook order never changes between renders.
-  const deskInfo = useDeskParticipant(result.kind === "ok" && result.action !== "STAMP" && !historicalScan && !result.correctionChanged && deskId && arrivalAssignment
+  // Desk mode only: no request at all on kiosk and tablet. Called here, above the loading and error returns, so the hook order never changes between renders.
+  const deskInfo = useDeskParticipant(deskMode === "desk" && result.kind === "ok" && result.action !== "STAMP" && !historicalScan && !result.correctionChanged && deskId && arrivalAssignment
     ? { eventId: targetEventId, deskId, assignmentId: arrivalAssignment, participantId: result.participantId } : null);
   // A desk without name tags may be a phone: someone there still has to confirm each arrival.
   const arrivalsOn = (wide || arrivalDesk?.nametag === false) && task === "desk" && scope?.stage === "LIVE" &&
@@ -2008,7 +2008,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // The scanned person's desk information (phone masked, registration type, the fields marked 「데스크에 표시」)
   // shows on the result itself, so the operator never opens 최근 처리 to see who was just let in. A read only:
   // a failed read never touches the committed scan.
-  const showDeskInfo = result.kind === "ok" && result.action !== "STAMP" && !historicalScan && !result.correctionChanged
+  // Staff-desk laptop only (owner decision): kiosk and tablet screens face the participant, so the read is never made there.
+  const showDeskInfo = deskMode === "desk" && result.kind === "ok" && result.action !== "STAMP" && !historicalScan && !result.correctionChanged
     && activeTask === "desk" && Boolean(assignment) && Boolean(selectedDesk);
   const deskInfoRows: { label: string; value: string }[] = deskInfo.status === "ready" ? [
     { label: "연락처", value: maskPhone(deskInfo.detail.phone) },

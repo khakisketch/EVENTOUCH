@@ -68,10 +68,10 @@ test('the scan result shows the scanned person\'s desk information without openi
   assert.match(hook, /new AbortController\(\)/);
   assert.match(hook, /controller\.abort\(\)/);
   assert.match(panel, /useDeskParticipant\(/);
-  assert.match(work, /useDeskParticipant\(/);
+  assert.match(work, /useDeskParticipant\(deskMode === "desk" && /, 'kiosk and tablet never read the participant');
   assert.doesNotMatch(panel, /operatorFetch/);
   // Desk IN/OUT scans only: never a stamp, a historical record or a correction conflict.
-  assert.match(work, /const showDeskInfo = result\.kind === "ok" && result\.action !== "STAMP" && !historicalScan && !result\.correctionChanged/);
+  assert.match(work, /const showDeskInfo = deskMode === "desk" && result\.kind === "ok" && result\.action !== "STAMP" && !historicalScan && !result\.correctionChanged/);
   // Phone is masked on the result (public-facing screens), the drawer keeps the full number.
   assert.match(work, /maskPhone\(deskInfo\.detail\.phone\)/);
   assert.match(panel, /\{ label: "연락처", value: detail\.phone \}/);

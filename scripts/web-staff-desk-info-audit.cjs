@@ -33,10 +33,11 @@ async function main() {
     await write(state);
 
     browser = await launchBrowser();
-    for (const mode of ['desk', 'tablet']) {
+    for (const mode of ['desk', 'kiosk', 'tablet']) {
       for (const [width, height] of [[1440, 900], [390, 844]]) {
         const current = await read();
-        for (const desk of current.desks) desk.mode = mode === 'tablet' ? 'tablet' : (desk.mode === 'tablet' ? 'desk' : desk.mode);
+        const entryDesk = current.desks.find((desk) => desk.action === 'IN') || current.desks[0];
+        for (const desk of current.desks) desk.mode = desk === entryDesk ? mode : desk.mode;
         current.checks = [];
         for (const person of current.participants) if (person.id === first.id || person.id === second.id) Object.assign(person, { inside: false, everIn: false });
         await write(current);
@@ -45,12 +46,36 @@ async function main() {
         const page = await context.newPage();
         const errors = [];
         page.on('pageerror', (error) => errors.push(error.message));
-        await page.goto(`${f.baseUrl}/staff/events/${f.eventId}`);
+        // Phone numbers must reach a kiosk or tablet screen neither as a request nor in a scan response.
+        const participantReads = [];
+        const leaks = [];
+        page.on('request', (request) => { if (/\/desks\/[^/]+\/participants\//.test(request.url())) participantReads.push(request.url()); });
+        page.on('response', async (response) => {
+          if (!/\/commands$|\/participants\//.test(response.url())) return;
+          const body = await response.text().catch(() => '');
+          if (/5678|5432|1234-|9876-/.test(body) && /\/participants\//.test(response.url())) leaks.push(response.url());
+        });
+        await page.goto(`${f.baseUrl}/staff/events/${f.eventId}?desk=${encodeURIComponent(entryDesk.id)}&as=IN`);
         await confirmInitialStaffDesk(page);
         for (const [person, name] of [[first, 'long'], [second, 'empty']]) {
           await typeTicket(page, person.ticket);
           await page.getByRole('button', { name: '입장 처리', exact: true }).click();
           const dl = page.locator('dl[aria-label="참가자 정보"]');
+          assert.equal(await page.locator('[data-desk-mode]').first().getAttribute('data-desk-mode'), mode, 'the audit really opened a ' + mode + ' desk');
+          if (mode !== 'desk') {
+            // Kiosk and tablet face the participant: name and place only, nothing read, nothing shown.
+            await page.getByText('입장 처리됨', { exact: true }).waitFor();
+            await page.getByText(person.name, { exact: true }).first().waitFor();
+            await page.waitForTimeout(800);
+            const body = await page.locator('body').innerText();
+            assert.doesNotMatch(body, /010-|5678|5432|소속 부서|식사 여부|채식|연락처/);
+            assert.equal(await dl.count(), 0);
+            assert.deepEqual(participantReads, [], 'no participant read on a ' + mode + ' desk');
+            assert.deepEqual(leaks, []);
+            await page.screenshot({ path: path.join(out, `${mode}-${name}-${width}.png`) });
+            await page.getByRole('button', { name: '다음 참가자', exact: true }).first().click().catch(() => {});
+            continue;
+          }
           await dl.waitFor();
           const text = await dl.innerText();
           assert.match(text, /010-\*\*\*\*-(5678|5432)/);
@@ -66,7 +91,7 @@ async function main() {
         await context.close();
       }
     }
-    console.log('Staff desk info: shown on the scan result in desk and tablet modes, phone masked, empty answer readable');
+    console.log('Staff desk info: shown on the result of a desk-mode laptop (phone masked, empty answer readable); kiosk and tablet desks read and show nothing');
   } finally { if (browser) await browser.close(); await f.close(); }
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });
