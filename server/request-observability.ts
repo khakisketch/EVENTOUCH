@@ -20,6 +20,7 @@ const routes: [RegExp, string][] = [
   [/^\/api\/events\/[^/]+\/(commands|signup|members|bootstrap|evidence-photos\.zip|attendee-photos\.zip)$/, "/api/events/:eventId/$1"],
   [/^\/api\/events\/[^/]+\/duplicate$/, "/api/events/:eventId/duplicate"],
   [/^\/api\/events\/[^/]+\/desks\/[^/]+\/arrivals$/, "/api/events/:eventId/desks/:deskId/arrivals"],
+  [/^\/api\/events\/[^/]+\/desks\/[^/]+\/participants\/[^/]+$/, "/api/events/:eventId/desks/:deskId/participants/:participantId"],
   [/^\/api\/events\/[^/]+\/command-receipts\/[^/]+$/, "/api/events/:eventId/command-receipts/:commandId"],
   [/^\/api\/command-receipts\/[^/]+$/, "/api/command-receipts/:commandId"],
   [/^\/api\/clients\/[^/]+\/files(?:\/[^/]+)?$/, "/api/clients/:clientId/files/:fileId"],

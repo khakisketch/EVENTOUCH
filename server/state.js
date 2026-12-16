@@ -1163,7 +1163,7 @@ function createState(database, { env = process.env } = {}) {
             paymentStatus: String(person.paymentStatus || ''),
           })) : [];
           projected.desks = array(workspace.desks).filter((desk) => deskIds.has(String(desk.id))).map((desk) => ({
-            id: String(desk.id), name: String(desk.name || ''), action: String(desk.action || ''), open: desk.open !== false, nametag: desk.nametag !== false,
+            id: String(desk.id), name: String(desk.name || ''), action: String(desk.action || ''), mode: typeof desk.mode === 'string' && desk.mode ? desk.mode : 'desk', open: desk.open !== false, nametag: desk.nametag !== false,
           }));
           projected.booths = projected.booths.filter((booth) => boothIds.has(String(booth.id))).map((booth) => ({
             ...booth,
@@ -1695,7 +1695,7 @@ function createState(database, { env = process.env } = {}) {
           paymentStatus: String(person.paymentStatus || ''),
         })) : [];
         projected.desks = array(workspace.desks).filter((desk) => deskIds.has(String(desk.id))).map((desk) => ({
-          id: String(desk.id), name: String(desk.name || ''), action: String(desk.action || ''), open: desk.open !== false, nametag: desk.nametag !== false,
+          id: String(desk.id), name: String(desk.name || ''), action: String(desk.action || ''), mode: typeof desk.mode === 'string' && desk.mode ? desk.mode : 'desk', open: desk.open !== false, nametag: desk.nametag !== false,
         }));
         projected.booths = projected.booths.filter((booth) => boothIds.has(String(booth.id))).map((booth) => ({
           ...booth,

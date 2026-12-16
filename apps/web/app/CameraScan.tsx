@@ -35,6 +35,10 @@ type Props = {
   busy?: boolean;
   // Field only: extra round tool buttons beside the torch.
   tools?: ReactNode;
+  // Tablet desks point the front camera at the person in line (default: the back camera, as before).
+  facing?: "environment" | "user";
+  // Field only: draw an oval face-position guide. A drawing only: nothing is recognized or stored.
+  guide?: boolean;
 };
 
 // Camera QR scanning for staff check-in and participant booth stamping. The
@@ -48,7 +52,7 @@ type Props = {
 // starts (never in the route bundle), the camera is capped at 640x480, and
 // decoding runs at most ~5 times a second on a downscaled frame
 // (see scan-frame.ts, executed by the contract test).
-export default function CameraScan({ onDetected, onClose, focusOrigin, onUseManual, manualHint = "티켓 코드를 직접 입력하세요.", variant = "panel", suspended = false, busy = false, tools }: Props) {
+export default function CameraScan({ onDetected, onClose, focusOrigin, onUseManual, manualHint = "티켓 코드를 직접 입력하세요.", variant = "panel", suspended = false, busy = false, tools, facing = "environment", guide = false }: Props) {
   const field = variant === "field";
   const panelRef = useRef<HTMLElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -165,7 +169,7 @@ export default function CameraScan({ onDetected, onClose, focusOrigin, onUseManu
       try {
         stream = await media.getUserMedia({
           video: {
-            facingMode: "environment",
+            facingMode: facing,
             width: { ideal: MAX_DECODE_WIDTH },
             height: { ideal: MAX_DECODE_HEIGHT },
           },
@@ -348,6 +352,9 @@ export default function CameraScan({ onDetected, onClose, focusOrigin, onUseManu
         <h2 className="sr-only">QR 스캔</h2>
         {problem ? null : <video className={fieldStyles.video} ref={videoRef} playsInline muted aria-label="카메라 미리보기" />}
         <canvas ref={canvasRef} hidden aria-hidden="true" />
+        {guide && !problem ? (
+          <div className={fieldStyles.faceGuide} aria-hidden="true"><i /><span>얼굴을 타원 안에 맞춰 주세요</span></div>
+        ) : null}
         <div className={fieldStyles.frame} data-off={problem ? "true" : undefined} aria-hidden="true">
           <i data-corner="tl" /><i data-corner="tr" /><i data-corner="bl" /><i data-corner="br" />
           {problem || starting ? null : <span className={fieldStyles.scanLine} />}

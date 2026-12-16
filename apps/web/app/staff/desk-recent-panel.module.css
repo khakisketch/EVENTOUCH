@@ -1,0 +1,34 @@
+/* Standing desk status: same paper card as the desk side panel, so it sits in the side column on a
+   wide screen and under the bar on a phone, tablet or kiosk. */
+.panel { display: grid; gap: var(--s3); padding: var(--s4); border-radius: var(--r-card); background: var(--paper); color: var(--ink); word-break: keep-all; }
+.bare { padding: 0; background: none; }
+.counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
+.counts p { display: grid; gap: var(--s1); margin: 0; }
+.counts strong { font-size: var(--h2); font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums; line-height: 1; }
+.counts span { color: var(--muted); font-size: var(--text-sm); }
+.head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.head h2 { margin: 0; font-size: var(--text-lg); font-weight: var(--fw-heavy); }
+.list { display: grid; margin: 0; padding: 0; list-style: none; }
+.list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.who { display: grid; flex: 1 1 8rem; gap: 2px; min-width: 0; }
+.who strong { font-weight: var(--fw-strong); overflow-wrap: anywhere; }
+.who span { color: var(--muted); font-size: var(--text-sm); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.note { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.detail { display: grid; gap: 0; margin: 0; }
+.detail div { display: grid; grid-template-columns: minmax(5rem, 1fr) minmax(0, 2fr); gap: var(--s2); padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.detail dt { color: var(--muted); font-size: var(--text-sm); }
+.detail dd { margin: 0; font-weight: var(--fw-strong); overflow-wrap: anywhere; }
+@media (max-width: 400px) { .detail div { grid-template-columns: 1fr; gap: var(--s1); } }
+
+/* Kiosk: the same list and buttons, larger to read and touch from a standing position. */
+:global(.kiosk-mode) .panel { gap: var(--s4); }
+:global(.kiosk-mode) .counts strong { font-size: var(--h1); }
+:global(.kiosk-mode) .counts span,
+:global(.kiosk-mode) .who span { font-size: var(--text-md); }
+:global(.kiosk-mode) .who strong { font-size: var(--text-lg); }
+:global(.kiosk-mode) .list li { padding-block: var(--s3); }
+:global(.kiosk-mode) .actions > * { min-height: 56px; }
+/* Tall (9:16, 3:4) and short-wide (16:9) screens: the counts and rows wrap instead of overflowing. */
+@media (orientation: portrait) { :global(.kiosk-mode) .panel { padding: var(--s5); } }
+@media (max-width: 360px) { .counts { grid-template-columns: 1fr; } }

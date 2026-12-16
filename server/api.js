@@ -241,6 +241,25 @@ async function handleApi(req, res, store, urlPath, security = {}) {
     }
   }
 
+  // One participant's details for a desk screen (server/commands/operations.js readDeskParticipant).
+  if (parts[1] === 'events' && parts[3] === 'desks' && parts[5] === 'participants' && parts.length === 7 &&
+      req.method === 'GET' && operationsCommands) {
+    res.setHeader('cache-control', 'no-store');
+    try {
+      const account = await requireUser(auth, req);
+      const eventId = decodedSegment(parts[2]);
+      const deskId = decodedSegment(parts[4]);
+      const participantId = decodedSegment(parts[6]);
+      const assignmentId = new URL(req.url, 'http://localhost').searchParams.get('assignmentId') || undefined;
+      await access.authorize({ account, eventId, command: 'arrival.read', assignmentId, targetId: deskId, forWrite: false, deferWriteGrant: true });
+      const view = await operationsCommands.readDeskParticipant({ eventId, deskId, participantId, account, assignmentId });
+      stampOrg(res, account);
+      return sendJson(res, 200, view);
+    } catch (error) {
+      return failed(req, res, error, failureMessage(error, '참가자 정보를 불러오지 못했습니다'), error.field, error.code);
+    }
+  }
+
   // Attendee phone verification (slice 7a). Same-origin public endpoints;
   // the session cookie set here authorizes reads only, and codes never
   // leave the server except through the SMS transport.

@@ -1534,3 +1534,12 @@
   .consoleCount { display: flex; align-items: baseline; gap: var(--s2); }
   .consoleCount strong { font-size: var(--h2); }
 }
+
+/* Standing desk status below the bar on a phone, tablet or kiosk (a wide screen keeps it in the side column). */
+.deskBelow { width: 100%; padding: var(--s3) var(--s3) var(--s5); }
+
+/* Kiosk screens (16:9, 4:3, 9:16, 3:4): the column grows with the screen, nothing scrolls sideways. */
+@media (min-width: 768px) and (orientation: portrait) {
+  .eventWorkPage .fieldApp:global(.kiosk-mode) { max-width: 880px; }
+}
+.fieldApp:global(.kiosk-mode) { overflow-x: clip; }

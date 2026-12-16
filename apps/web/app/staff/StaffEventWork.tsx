@@ -6,6 +6,7 @@ import ValidatedForm from "../ui/ValidatedForm";
 import NameTagPrint, { NAMETAG_PAPERS, readNameTagPreferences, saveNameTagPreference, type NameTagIdentity, type NameTagPaper } from "../ui/NameTagPrint";
 import { createScanBuffer } from "./scanner-input";
 import { useDeskShortcuts, type DeskKeyName } from "./desk-shortcuts";
+import DeskRecentPanel from "./DeskRecentPanel";
 import { ArrivalList, ArrivalNow, ArrivalPrinter, sendDeskCommand, useCurrentArrival, useDeskArrivals, type DeskArrival } from "./DeskArrivals";
 import DeskPoster from "../console/events/[id]/operations/DeskPoster";
 import { useConsoleDraftGuard } from "../console/console-draft-guard";
@@ -187,7 +188,7 @@ function canHandOutReward(reward: DeskReward): boolean {
 }
 
 type RewardParticipant = { id: string; name: string; company: string; verificationId: string; ticket: string };
-type DeskParticipant = { id: string; name: string; company: string; group: string; status: string; inside: boolean | null; attendanceReview: boolean | null };
+type DeskParticipant = { id: string; name: string; company: string; group: string; status: string; inside: boolean | null; everIn: boolean | null; attendanceReview: boolean | null };
 type AppliedReceiptDetail = { eventId?: string; commandId?: string; command?: string; userId?: string; organizationId?: string };
 type DeskDirection = "IN" | "OUT";
 type DeskDirectionReview = { from: DeskDirection | null; to: DeskDirection | null };
@@ -349,7 +350,9 @@ async function readNameTagIdentity(eventId: string, participantId: string, confi
     const person = matches[0];
     if (matches.length !== 1 || typeof person.name !== "string" || typeof person.company !== "string" ||
         typeof person.status !== "string" || typeof person.inside !== "boolean") throw new Error(unavailable);
-    if (person.name !== confirmedName || person.status !== "APPROVED" || !person.inside) {
+    // A name tag can be printed again later (also after the person left): it needs an approved person
+    // and, below, an uncorrected IN record. Printing never changes anyone's inside/outside state.
+    if (person.name !== confirmedName || person.status !== "APPROVED") {
       throw new Error("참가자 정보나 입장 상태가 바뀌었습니다. 현장 책임자에게 확인해 주세요.");
     }
     if (checkId && (!Array.isArray(workspace.checks) || !workspace.checks.some((item) =>
@@ -450,6 +453,23 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const [cameraOpen, setCameraOpen] = useState(false);
   const cameraButtonRef = useRef<HTMLButtonElement | null>(null);
   const [kiosk, setKiosk] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenAvailable, setFullscreenAvailable] = useState(false);
+  useEffect(() => {
+    setFullscreenAvailable(Boolean(document.fullscreenEnabled));
+    const onChange = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+  // Only from a tap: a browser refuses full screen without a user action. Esc leaves it the browser's own way.
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    } catch {
+      // Refused by the browser or policy: the desk keeps working in the window.
+    }
+  }
   const [nametagResult, setNametagResult] = useState<ScanResult | null>(null);
   const [result, setResult] = useState<ScanResult>({ kind: "idle" });
   const historicalScan = result.kind === "ok" && result.recordStatus;
@@ -547,6 +567,10 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState("");
   const arrivalDesk = scope?.desks.find((item) => item.id === deskId);
+  // The screen the desk was set up for (콘솔 > 현장 운영): 데스크 / 키오스크 / 태블릿. The kiosk switch in the
+  // 더 보기 menu stays a session toggle; its starting value comes from the desk.
+  const deskMode: "desk" | "kiosk" | "tablet" = arrivalDesk?.mode === "kiosk" || arrivalDesk?.mode === "tablet" ? arrivalDesk.mode : "desk";
+  useEffect(() => { setKiosk(deskMode === "kiosk"); }, [deskMode, deskId]);
   const arrivalAssignment = scope?.assignments.find((item) => item.targetId === deskId)?.id ?? "";
   // A desk without name tags may be a phone: someone there still has to confirm each arrival.
   const arrivalsOn = (wide || arrivalDesk?.nametag === false) && task === "desk" && scope?.stage === "LIVE" &&
@@ -952,6 +976,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 group: typeof person.group === "string" ? person.group : "",
                 status: typeof person.status === "string" ? person.status : "",
                 inside: typeof person.inside === "boolean" ? person.inside : null,
+                everIn: typeof person.everIn === "boolean" ? person.everIn : null,
                 attendanceReview: typeof person.attendanceReview === "boolean" ? person.attendanceReview : null,
               });
             }
@@ -2064,7 +2089,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     if (!next || next.id === waiting?.id) return;
     setSelectedArrival(next.id); setArrivalMessage(""); setHanded("");
   }
-  const lineAvailable = !wide && activeTask === "desk" && selectedDesk?.action === "IN" && selectedDesk.nametag !== false;
+  // IO-D02: a desk scan admits at once, name tag or not, so a phone no longer sends the ticket to a laptop
+  // to wait for a handover. The arrival list (poster arrivals) stays its own path.
+  const lineAvailable = false;
   const lineActive = lineAvailable && lineMode;
   async function switchDirection(next: "IN" | "OUT") {
     const desk = selectedDesk;
@@ -2165,6 +2192,22 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const approved = deskParticipants.filter((person) => person.status === "APPROVED");
   const insideCount = approved.filter((person) => person.inside === true).length;
   const placeTitle = activeTask === "desk" ? (selectedDesk?.name ?? "데스크") : (selectedBooth?.name ?? "부스");
+  // The standing status (counts + newest-first list + detail + manual name tag): one element, shown in
+  // the side column on a wide screen and under the bar everywhere else, kiosk and tablet included.
+  const deskPlaceName = (check: { deskId: string }) => activeScope.desks.find((desk) => desk.id === check.deskId)?.name ?? "";
+  const renderDeskPanel = (bare: boolean) => activeTask === "desk" && selectedDesk && assignment && activeScope.checksAvailable ? (
+    <DeskRecentPanel bare={bare} eventId={targetEventId} deskId={selectedDesk.id} assignmentId={assignment.id} eventName={activeScope.eventName}
+      checks={taskChecks} placeName={deskPlaceName}
+      counts={{
+        inside: activeScope.participantsAvailable ? deskParticipants.filter((person) => person.status === "APPROVED" && person.inside === true).length : null,
+        everIn: activeScope.participantsAvailable ? deskParticipants.filter((person) => person.status === "APPROVED" && person.everIn === true).length : null,
+        handled: taskChecks.filter((check) => check.deskId === selectedDesk.id && !check.corrected).length,
+      }}
+      canPrint={selectedDesk.nametag !== false} busy={writeLocked || scanControlsLocked} refreshing={refreshing}
+      onRefresh={() => { void refreshDeskStatus(); void arrivals.refresh(); }}
+      resolvePrint={(check, signal) => readNameTagIdentity(targetEventId, check.participantId, check.name, check.id, `${deskPlaceName(check)} · 입장`, signal)} />
+  ) : null;
+  const deskPanel = renderDeskPanel(false);
   // Signing in again opens a new tab, so this screen keeps its typed input and unconfirmed requests.
   const signedOut = sessionExpired || arrivals.expired;
   const relogin = signedOut ? (
@@ -2425,7 +2468,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   );
 
   return (
-    <section className={`staff-workspace ${prizeStyles.fieldApp}${kiosk ? " kiosk-mode" : ""}${embedded ? ` ${prizeStyles.consoleDesk}` : ""}`} aria-label={`${activeScope.eventName} 현장 업무`} data-tone={stageTone} data-wide={wide && activeTask === "desk" ? "true" : undefined} data-direction={embedded ? (isExitDesk ? "OUT" : "IN") : undefined}>
+    <section data-desk-mode={deskMode} className={`staff-workspace ${prizeStyles.fieldApp}${kiosk ? " kiosk-mode" : ""}${embedded ? ` ${prizeStyles.consoleDesk}` : ""}`} aria-label={`${activeScope.eventName} 현장 업무`} data-tone={stageTone} data-wide={wide && activeTask === "desk" ? "true" : undefined} data-direction={embedded ? (isExitDesk ? "OUT" : "IN") : undefined}>
       {!connection.online ? <StaffNote id="staff-connection-offline" tone="danger" role="alert">{STAFF_OFFLINE_MESSAGE}</StaffNote>
         : connection.slow ? <StaffNote id="staff-connection-slow" tone="warn" role="status">{STAFF_SLOW_MESSAGE}</StaffNote> : null}
       {embedded ? null : (
@@ -2495,6 +2538,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               </span>
               <span>키오스크</span>
             </ProductButton>
+            {fullscreenAvailable ? (
+              <ProductButton type="button" variant="ghost" aria-pressed={fullscreen} onClick={() => void toggleFullscreen()}>{fullscreen ? "전체 화면 끝내기" : "전체 화면"}</ProductButton>
+            ) : null}
             <ProductButton
               type="button"
               variant="ghost"
@@ -2825,6 +2871,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         {cameraMounted ? (
           <CameraScan
             variant="field"
+            facing={deskMode === "tablet" && activeTask === "desk" ? "user" : "environment"}
+            guide={deskMode === "tablet" && activeTask === "desk"}
             focusOrigin={cameraButtonRef.current}
             suspended={scanSuspended}
             busy={submitting || lineBusy}
@@ -3068,6 +3116,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               ) : <p className={prizeStyles.sideHint}>아직 나간 사람이 없습니다.</p>}
             </>
           ) : <p className={prizeStyles.sideHint}>데스크 상태를 확인하면 기다리는 사람이 보입니다.</p>}
+          {deskPanel}
         </aside>
       ) : null}
       {wide && activeTask === "desk" && !embedded ? (
@@ -3080,16 +3129,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           {arrivalsOn ? (
             <ArrivalList view={arrivals.view} error={arrivals.error} selected={waiting?.id ?? ""} keys={deskKeys}
               onSelect={(id) => { setSelectedArrival(id); setArrivalMessage(""); setHanded(""); if (result.kind !== "idle") prepareNextParticipant(); }} />
-          ) : activeScope.checksAvailable && taskChecks.length ? (
-            <ul className={prizeStyles.sideRecent} aria-label="방금 처리">
-              {taskChecks.slice(0, 6).map((check) => (
-                <li key={check.id}>
-                  <span>{check.name}{check.corrected ? " (정정됨)" : check.action === "OUT" ? " · 퇴장" : ""}</span>
-                  {check.at ? <time dateTime={check.at}>{formatCheckTime(check.at)}</time> : null}
-                </li>
-              ))}
-            </ul>
           ) : null}
+          {renderDeskPanel(true)}
           <p className={prizeStyles.sideHint}>USB 스캐너로 티켓을 찍으면 바로 {isExitDesk ? "퇴장" : "입장"}합니다.</p>
           {arrivalsOn && selectedDesk?.nametag !== false ? (
             <ProductButton type="button" variant="ghost" onClick={() => setPhoneLinkOpen(true)}>휴대폰 연결</ProductButton>
@@ -3201,6 +3242,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           ) : null}
         </div>
       ) : null}
+      {!wide && activeTask === "desk" && deskPanel ? <div className={prizeStyles.deskBelow}>{deskPanel}</div> : null}
       {arrivalsOn ? (
         <ArrivalPrinter eventId={targetEventId} assignmentId={arrivalAssignment} deskId={deskId}
           action={arrivalDesk?.action ?? ""} open={arrivalDesk?.open !== false}
@@ -3212,8 +3254,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       {!embedded && phoneLinkOpen && selectedDesk ? (
         <ConsoleDialog title="휴대폰 연결" onClose={() => setPhoneLinkOpen(false)}>
           <div className={prizeStyles.phoneLink}>
-            <QRCode value={`${window.location.origin}/staff/events/${encodeURIComponent(targetEventId)}?desk=${encodeURIComponent(selectedDesk.id)}&as=${selectedDesk.action === "OUT" ? "OUT" : "IN"}${selectedDesk.action === "IN" && selectedDesk.nametag !== false ? "&line=1" : ""}`} size={220} title="휴대폰 연결 QR" />
-            <p>직원 휴대폰 카메라로 찍고 로그인하면 {selectedDesk.name}에 연결됩니다. {selectedDesk.action === "IN" && selectedDesk.nametag !== false ? "휴대폰으로 찍은 티켓의 명찰은 이 노트북에서 출력합니다." : `휴대폰으로 찍으면 바로 ${selectedDesk.action === "OUT" ? "퇴장" : "입장"}합니다.`}</p>
+            <QRCode value={`${window.location.origin}/staff/events/${encodeURIComponent(targetEventId)}?desk=${encodeURIComponent(selectedDesk.id)}&as=${selectedDesk.action === "OUT" ? "OUT" : "IN"}`} size={220} title="휴대폰 연결 QR" />
+            <p>직원 휴대폰 카메라로 찍고 로그인하면 {selectedDesk.name}에 연결됩니다. {`휴대폰으로 찍으면 바로 ${selectedDesk.action === "OUT" ? "퇴장" : "입장"}합니다.${selectedDesk.action === "IN" && selectedDesk.nametag !== false ? " 명찰은 필요할 때 직접 출력합니다." : ""}`}</p>
           </div>
         </ConsoleDialog>
       ) : null}
@@ -3373,6 +3415,16 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 <input type="checkbox" checked={lineMode} onChange={(event) => { setLineMode(event.target.checked); setLineNote(null); }} />
                 <span>줄 스캔 (명찰은 데스크)</span>
               </label>
+            ) : null}
+            {selectedDesk ? (
+              <ProductButton type="button" variant="ghost" onClick={() => {
+                // The staff screen of this desk in its own window (second monitor, kiosk, tablet). The same login and
+                // assignment apply; the direction in the address is only what the window asks to confirm.
+                window.open(`/staff/events/${encodeURIComponent(targetEventId)}?desk=${encodeURIComponent(selectedDesk.id)}&as=${selectedDesk.action === "OUT" ? "OUT" : "IN"}`, "_blank", "noopener");
+              }}>새 창으로 열기</ProductButton>
+            ) : null}
+            {fullscreenAvailable ? (
+              <ProductButton type="button" variant="ghost" aria-pressed={fullscreen} onClick={() => void toggleFullscreen()}>{fullscreen ? "전체 화면 끝내기" : "전체 화면"}</ProductButton>
             ) : null}
             <ProductLink variant="ghost" href={embedded.setupHref}>접수 설정</ProductLink>
           </div>
