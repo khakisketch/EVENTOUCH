@@ -79,6 +79,13 @@
 .rosterTable .selectColumn { width: 52px; padding-inline: var(--s1); }
 .rosterGroup { min-width: 76px; word-break: keep-all; overflow-wrap: anywhere; }
 .rosterTable .extraColumn { min-width: 96px; max-width: 220px; word-break: keep-all; overflow-wrap: anywhere; }
+.rosterHead th.extraColumn { overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+.extraValue { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
+.participantExtra { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+/* 작업 열은 추가 항목이 많아 표가 넓어져도 오른쪽에 남는다. */
+.rosterTable tbody tr { background: var(--paper); }
+.rosterTable .actionColumn { position: sticky; right: 0; background: inherit; z-index: 1; }
+.rosterHead th.actionColumn { z-index: 2; background: var(--paper); }
 .rosterTable .actionColumn { width: 132px; text-align: right; }
 .tableIdentity { display: grid; gap: 0; min-width: 140px; }
 .tableIdentity strong { font-weight: var(--fw-strong); font-size: var(--body-work); line-height: 1.4; overflow-wrap: anywhere; }

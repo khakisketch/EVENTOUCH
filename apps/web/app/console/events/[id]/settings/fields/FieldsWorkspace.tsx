@@ -151,7 +151,9 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
         return false;
       }
       const fields = fieldsFrom(workspace.fields);
-      const publishedFields = parsePublishedRegisterFields(workspace.publishedFields, "workspace");
+      // The shared parser drops fields it does not know; the desk flag is read from the stored copy so the publish status compares it too.
+      const deskFlags = new Map(fieldsFrom(workspace.publishedFields).map((field) => [field.id, field.showAtDesk === true]));
+      const publishedFields = parsePublishedRegisterFields(workspace.publishedFields, "workspace")?.map((field) => ({ ...field, showAtDesk: deskFlags.get(field.id) === true })) ?? null;
       const memberships = Array.isArray(bootstrap.memberships) ? bootstrap.memberships.flatMap((value) => {
         const row = record(value); return row && typeof row.accountId === "string" && typeof row.eventId === "string" ? [{ accountId: row.accountId, eventId: row.eventId, write: row.write }] : [];
       }) : [];
@@ -409,7 +411,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
             </div> : null}
             <label className={styles.check}><input type="checkbox" checked={["name", "phone"].includes(draft.id) || draft.required} disabled={locked || !writable || ["name", "phone"].includes(draft.id)} onChange={(event) => setDraft({ ...draft, required: event.target.checked })} />필수 입력</label>
             <p className={styles.help}>필수로 바꾸면 이전 참가자의 정보 수정에도 영향을 줄 수 있습니다.</p>
-            <label className={styles.check}><input type="checkbox" checked={draft.showAtDesk} disabled={locked || !writable} onChange={(event) => setDraft({ ...draft, showAtDesk: event.target.checked })} />현장 데스크 참가자 정보에 표시</label>
+            {["name", "phone"].includes(draft.id) ? null : <label className={styles.check}><input type="checkbox" checked={draft.showAtDesk} disabled={locked || !writable} onChange={(event) => setDraft({ ...draft, showAtDesk: event.target.checked })} />현장 데스크 참가자 정보에 표시</label>}
             <footer className={styles.editorActions}>
               {draft.existing && !["name", "phone"].includes(draft.id) ? <ProductButton type="button" variant="destructive" disabled={writeLocked || !writable} onClick={() => setDeleteId(draft.id)}>이 항목 제외</ProductButton> : <p className={styles.actionSpacer} aria-hidden="true" />}
               <nav className={styles.actions} aria-label="항목 편집 작업"><ProductButton type="button" variant="ghost" disabled={locked} onClick={() => { if (dirty) setCancelDraft(true); else { setDraft(null); setConflict(false); } }}>취소</ProductButton><ProductButton type="submit" variant="primary" disabled={writeLocked || !writable}>항목 저장</ProductButton></nav>

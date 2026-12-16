@@ -109,7 +109,7 @@ export function formPublishOffered({ stage, registrationOpen, sync, consentDirty
   return stage.toUpperCase() === "DRAFT" && !registrationOpen;
 }
 
-export type FormFieldShape = { id: string; label: string; type: string; required: boolean; options?: readonly string[] };
+export type FormFieldShape = { id: string; label: string; type: string; required: boolean; options?: readonly string[]; showAtDesk?: boolean };
 
 /**
  * How many entries of the saved draft differ from the published form: each added, removed or edited field counts one, and
@@ -123,7 +123,7 @@ export function countFormChanges(draft: readonly FormFieldShape[], published: re
   for (const field of draft) {
     const live = byId.get(field.id);
     if (!live) { changes += 1; continue; }
-    if (live.label !== field.label || live.type !== field.type || live.required !== field.required ||
+    if (live.label !== field.label || live.type !== field.type || live.required !== field.required || (live.showAtDesk === true) !== (field.showAtDesk === true) ||
         JSON.stringify(live.options ?? []) !== JSON.stringify(field.options ?? [])) changes += 1;
   }
   const draftIds = new Set(draft.map((field) => field.id));
