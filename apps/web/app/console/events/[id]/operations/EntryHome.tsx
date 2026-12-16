@@ -282,10 +282,11 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   });
 
   // The same header as the setup view and 경품 (V3.3 V8): visible title 「행사 운영」, no description, the 44px tabs; one h1.
+  // 역할을 알기 전(불러오는 중·실패)에는 탭을 감춘다: 스태프에게 프로그램·부스·경품 지급이 잠깐 보였다 사라지지 않게(HD5).
   const head = (
     <div className={styles.head} data-entry-head="">
       <ConsolePageHeader title={CONSOLE_PAGES.operations.title} eventName={snapshot?.name || undefined} reserveEventLine
-        titleSwitch={snapshot?.staff ? undefined : <OnsiteViewSwitch eventId={eventId} current="operations" />}
+        titleSwitch={snapshot && !snapshot.staff ? <OnsiteViewSwitch eventId={eventId} current="operations" /> : undefined}
         actions={snapshot ? <>{snapshot.canPrepare ? <ProductLink variant="ghost" href={setupHref}>접수 설정</ProductLink> : null}{snapshot.canRegister && snapshot.stage === "LIVE" ? <ProductLink variant="secondary" href={`${base}/participants?onsite=1`}>현장 등록</ProductLink> : null}</> : undefined} />
     </div>
   );

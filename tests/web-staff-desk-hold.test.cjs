@@ -243,3 +243,10 @@ test("HD3: every refusal during a hold uses the panel notice, and a stale one is
   assert.match(work, /useEffect\(\(\) => \{ if \(!stepKey\) onRelease\(\); \}, \[stepKey\]\);/u);
   assert.match(work, /variant=\{deskHold \? "ghost" : "primary"\}\s*className=\{prizeStyles\.scanPrimary\}/u, "the phone camera button is not a second primary while held");
 });
+
+test("HD4: auto-repeated Enter/Tab is swallowed while a participant is held, so holding the key cannot click through the steps", () => {
+  assert.match(work, /const DESK_HOLD_PANEL = '\[aria-label="스캔 결과 상세"\]\[data-hold\]';/u);
+  assert.match(work, /if \(event\.repeat && \(event\.key === "Enter" \|\| event\.key === "Tab"\) && document\.querySelector\(DESK_HOLD_PANEL\)\) \{ event\.preventDefault\(\); return; \}/u);
+  assert.match(work, /data-hold=\{deskHold \|\| undefined\}>/u, "the hold panel carries the attribute the key guard looks for");
+  assert.match(work, /role="region" aria-label="스캔 결과 상세"/u);
+});

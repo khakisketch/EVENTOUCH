@@ -194,6 +194,6 @@ test('the 현장 관리 receiving screen draws the console header once (visible 
   assert.match(entry, /\.head:not\(:has\(\[data-console-view-switch\]\)\) \+ \.panel \{ min-height: max\(420px, calc\(100svh - 208px\)\); \}/u);
   const source = fs.readFileSync(path.join(root, 'apps/web/app/console/events/[id]/operations/EntryHome.tsx'), 'utf8');
   assert.doesNotMatch(source, /sr-only|switchRow|data-switch-row/u, 'no hidden h1 and no bare switch row: the header is visible');
-  assert.match(source, /<ConsolePageHeader title=\{CONSOLE_PAGES\.operations\.title\} eventName=\{snapshot\?\.name \|\| undefined\} reserveEventLine\s*titleSwitch=\{snapshot\?\.staff \? undefined : <OnsiteViewSwitch eventId=\{eventId\} current="operations" \/>\}[\s\S]*?\/>/u);
+  assert.match(source, /<ConsolePageHeader title=\{CONSOLE_PAGES\.operations\.title\} eventName=\{snapshot\?\.name \|\| undefined\} reserveEventLine\s*titleSwitch=\{snapshot && !snapshot\.staff \? <OnsiteViewSwitch eventId=\{eventId\} current="operations" \/> : undefined\}[\s\S]*?\/>/u);
   assert.equal((source.match(/\{head\}/gu) || []).length, 4, 'loading, failed, running and idle states all start with the header (one h1 each)');
 });

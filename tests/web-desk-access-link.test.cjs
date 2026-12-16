@@ -91,7 +91,7 @@ test("DESK-03: a STAFF viewer runs the embedded desk only for desks assigned to 
   const work = read("apps/web/app/staff/StaffEventWork.tsx");
   assert.match(work, /if \(!desk \|\| desk\.action === next \|\| switching \|\| writeLocked \|\| !operatorViewer\) return;/u);
   assert.match(work, /!operatorViewer \? \(\s*\/\/[^\n]*\n\s*<span \/>\s*\) : \(/u, "one direction line only: the staff hint sentence");
-  assert.match(entry, /titleSwitch=\{snapshot\?\.staff \? undefined : <OnsiteViewSwitch/u, "a staff account sees no 프로그램·경품 tabs");
+  assert.match(entry, /titleSwitch=\{snapshot && !snapshot\.staff \? <OnsiteViewSwitch/u, "the tabs show only once the viewer is known to be a non-staff role");
   assert.doesNotMatch(entry, /enterHref|href=[{"`]\/staff/u, "the console path never links the frozen /staff screen");
 });
 

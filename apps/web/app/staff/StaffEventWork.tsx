@@ -393,6 +393,7 @@ function AutoAdvance({ ms, onAdvance }: { ms: number; onAdvance: () => void }) {
 
 // A USB or Bluetooth scanner types the ticket and presses Enter. It works without any
 // field focused, so the desk never opens a drawer between two people.
+const DESK_HOLD_PANEL = '[aria-label="스캔 결과 상세"][data-hold]';
 function ScannerKeys({ onScan }: { onScan: (code: string) => void }) {
   const handler = useRef(onScan);
   handler.current = onScan;
@@ -406,6 +407,8 @@ function ScannerKeys({ onScan }: { onScan: (code: string) => void }) {
       if (target instanceof HTMLTextAreaElement ||
           (target instanceof HTMLInputElement && (target.id === "staff-ticket" || target.id === "reward-lookup-ticket" ||
             target.id === "staff-manual-search" || target.id === "staff-reentry-reason" || target.id === "correct-reason"))) return;
+      // H03: Enter·Tab을 누르고 있어 생기는 되풀이가 「네임택 인쇄」·「다음 참가자」를 연달아 누르지 않게 한다(한 명씩 처리 중에만).
+      if (event.repeat && (event.key === "Enter" || event.key === "Tab") && document.querySelector(DESK_HOLD_PANEL)) { event.preventDefault(); return; }
       misread = false;
       const code = read(event);
       if (misread && !(target instanceof HTMLInputElement || target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable))) event.preventDefault();
