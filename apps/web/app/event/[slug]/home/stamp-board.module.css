@@ -62,6 +62,12 @@
   line-clamp: 2;
   overflow: hidden;
 }
+/* 운영시간: the name pill's second line. Hours are muted and wrap only between parts; the note (시작 전 / 일시 중단 …)
+   is ink and bold so the two 「대기중」 states read apart by words, not by colour. */
+.hours { display: flex; flex-direction: column; align-items: center; gap: 1px; max-width: 100%; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+.hoursText { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 3px; color: var(--muted); font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.35; }
+.hoursPart { white-space: nowrap; }
+.hoursNote { color: var(--ink); font-size: var(--text-xs); font-weight: 800; line-height: 1.35; }
 .count { color: var(--ink); font-size: var(--text-xs); font-weight: 800; font-variant-numeric: tabular-nums; text-align: center; }
 .empty { margin: 0; padding: var(--s4); border-radius: var(--radius-card, 16px); background: var(--paper); color: var(--muted); text-align: center; word-break: keep-all; }
 

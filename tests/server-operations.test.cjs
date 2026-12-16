@@ -1129,7 +1129,7 @@ test('booth schedule rejects ambiguous or invalid times for staff and attendees 
     assert.equal(after.booths[0].startsAt, startsAt, 'the stored legacy value is not rewritten');
   }
   // Explicit closure and waiting take precedence over legacy schedule data.
-  for (const [status, message] of [['CLOSED', /종료된 부스/], ['WAITING', /아직 운영/]]) {
+  for (const [status, message] of [['CLOSED', /종료된 부스/], ['WAITING', /운영 대기 중/]]) {
     workspace = await readWorkspace(event.id);
     Object.assign(workspace.booths[0], { status, startsAt: 'invalid' });
     workspace.stampMode = 'STAFF';

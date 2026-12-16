@@ -67,7 +67,8 @@ test('server refusals map to the alert modals by the server reason, not by a gue
 });
 
 test('inline copy for a booth that has not started or has unreadable hours', () => {
-  assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'WAITING'), '아직 운영 전인 부스입니다.');
+  assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'WAITING'), '지금은 운영 대기 중인 부스입니다.');
+  assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'WAITING', '운영 준비 중'), '아직 운영 전인 부스입니다.');
   assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'NOT_STARTED'), '아직 운영 전인 부스입니다.');
   assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'INVALID_HOURS'), '운영 시간을 확인할 수 없습니다. 현장 스태프에게 문의하세요.');
   assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'CLOSED'), null);

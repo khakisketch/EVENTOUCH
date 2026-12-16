@@ -48,6 +48,12 @@ export function StampBoard({ slots, imageSrc }: { slots: StampSlot[]; imageSrc: 
             {slot.chip ? <span className={styles.chip} data-tone={slot.chip.tone} aria-hidden="true">{slot.chip.label}</span> : null}
           </div>
           {slot.first ? <span className={styles.pill} aria-hidden="true" title={slot.boothName}><span className={styles.pillText}>{slot.boothName}</span></span> : null}
+          {slot.hours ? (
+            <span className={styles.hours} aria-hidden="true" data-booth-hours={slot.boothId}>
+              <span className={styles.hoursText}>{slot.hours.segments.map((segment) => <span key={segment} className={styles.hoursPart}>{segment}</span>)}</span>
+              {slot.hours.note ? <span className={styles.hoursNote}>{slot.hours.note}</span> : null}
+            </span>
+          ) : null}
           {slot.compact ? <span className={styles.count} aria-hidden="true">획득 {slot.compact.count} / {slot.compact.limit}</span> : null}
         </li>
       ))}
