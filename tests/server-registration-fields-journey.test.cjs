@@ -19,6 +19,10 @@ const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.Modu
 const exportModule = { exports: {} };
 vm.runInThisContext(`(function(exports, module) { ${compiled} })`)(exportModule.exports, exportModule);
 const { exportFields, exportAnswers, participantExportRows } = exportModule.exports;
+const columnsSource = fs.readFileSync(path.join(__dirname, '../apps/web/lib/import-columns.ts'), 'utf8');
+const columnsModule = { exports: {} };
+vm.runInThisContext(`(function(exports, module) { ${ts.transpileModule(columnsSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText} })`)(columnsModule.exports, columnsModule);
+const { detectExtraColumns } = columnsModule.exports;
 
 const suffix = crypto.randomUUID().replace(/-/g, '');
 const eventA = `reg-a-${suffix}`;
@@ -51,7 +55,9 @@ after(async () => {
 });
 
 test('REG-02 reserved or malformed item ids are rejected, normal ones accepted', async () => {
-  for (const id of ['__proto__', 'constructor', 'prototype', 'email', 'group', 'answers', 'has space', 'a/b', '가나다']) {
+  const long = `field-${'a'.repeat(95)}`;
+  for (const id of ['__proto__', 'constructor', 'prototype', 'email', 'Email', 'GROUP', 'ID', 'Status', 'answers', 'has space', 'a/b', '가나다', 'meal',
+    'commandId', 'formVersion', 'consent', 'verificationGrant', 'deskId', 'COMMANDID', 'field-', 'field-가', long]) {
     const response = await cmd(eventB, 'field.save', { id, label: '나쁜 항목', type: 'text' });
     assert.equal(response.status, 400, `${id}: ${JSON.stringify(response.json)}`);
   }
@@ -83,7 +89,10 @@ test('REG-07 showAtDesk is stored, kept on resave, published and duplicated', as
   const copyId = dup.json.event ? dup.json.event.id : dup.json.id;
   assert.ok(copyId, JSON.stringify(dup.json));
   try {
-    assert.equal((await stored(copyId)).fields.find((f) => f.id === 'field-desk').showAtDesk, true);
+    const copy = await stored(copyId);
+    assert.equal(copy.fields.find((f) => f.id === 'field-desk').showAtDesk, true);
+    assert.equal(copy.publishedFields.find((f) => f.id === 'field-desk').showAtDesk, true);
+    assert.equal(copy.publishedFields.find((f) => f.id === 'field-ok').showAtDesk, false);
   } finally { await deleteFixtureRows(harness.database, { eventIds: [copyId] }); }
 });
 
@@ -141,10 +150,79 @@ test('REG-02 forbidden id never reaches stored fields', async () => {
   assert.equal((await stored(eventA)).fields.some((f) => f.id === '__proto__'), false);
 });
 
-test('REG-06 import maps an export header "라벨 (항목 ID)" to its own field and the list shows extra items', () => {
-  const wizard = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/participants/import/ImportWizard.tsx'), 'utf8');
-  assert.match(wizard, /`\$\{field\.label\} \(\$\{field\.id\}\)`/, 'exact export header form is recognised');
-  const list = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/participants/ParticipantList.tsx'), 'utf8');
+test('REG-02 an envelope-key item id can never be created, so a signup cannot replay another attendee', async () => {
+  for (const id of ['commandId', 'formVersion', 'consent', 'verificationGrant', 'deskId']) {
+    assert.equal((await cmd(eventA, 'field.save', { id, label: '충돌', type: 'text' })).status, 400, id);
+  }
+  const ws = await stored(eventA);
+  assert.equal(ws.fields.some((f) => /^(commandid|formversion|consent|verificationgrant|deskid)$/i.test(f.id)), false);
+  // Truncation is not a way in: a 101-char id is refused, not cut to 100.
+  assert.equal((await cmd(eventA, 'field.save', { id: `field-${'b'.repeat(96)}`, label: '길다', type: 'text' })).status, 400);
+  // The default company item can be re-added, nothing else outside the field-<uuid> shape.
+  assert.equal((await cmd(eventB, 'field.delete', { id: 'company' })).status, 200);
+  assert.equal((await cmd(eventB, 'field.save', { id: 'company', label: '소속', type: 'checkbox' })).status, 400);
+  assert.equal((await cmd(eventB, 'field.save', { id: 'company', label: '소속', type: 'text', protectExistingAnswers: true })).status, 200);
+});
+
+test('REG-07 hiding a field at the desk updates the published copy without reopening registration', async () => {
+  const live = `reg-live-${suffix}`;
+  await insertEvent(harness.database, { orgId: LEGACY_ORG, id: live, slug: live, payload: { ...eventPayload(live), stage: 'LIVE' }, workspace: emptyWorkspace() });
+  await insertMembership(harness.database, manager, live, ['all']);
+  try {
+    assert.equal((await cmd(live, 'field.save', { id: 'field-secret', label: '민감 정보', type: 'text', showAtDesk: true })).status, 200);
+    assert.equal((await cmd(live, 'form.publish', { consentText: '동의' })).status, 200);
+    assert.equal((await cmd(live, 'form.close', {})).status, 200);
+    const before = await stored(live);
+    assert.equal(before.registrationOpen, false);
+    assert.equal(before.publishedFields.find((f) => f.id === 'field-secret').showAtDesk, true);
+    assert.equal((await cmd(live, 'field.save', { id: 'field-secret', label: '민감 정보', type: 'text', showAtDesk: false })).status, 200);
+    const after = await stored(live);
+    assert.equal(after.publishedFields.find((f) => f.id === 'field-secret').showAtDesk, false);
+    assert.equal(after.registrationOpen, false, 'toggling the desk flag does not reopen registration');
+    assert.equal(after.publishedVersion, before.publishedVersion);
+    assert.equal(after.publishedFields.find((f) => f.id === 'field-secret').label, '민감 정보');
+  } finally { await deleteFixtureRows(harness.database, { eventIds: [live] }); }
+});
+
+test('REG-02 answers outlive a deleted item: re-adding the id under another kind is refused', async () => {
+  assert.equal((await cmd(eventA, 'field.save', { id: 'field-keep', label: '보존', type: 'text' })).status, 200);
+  assert.equal((await cmd(eventA, 'form.publish', { consentText: '동의' })).status, 200);
+  const made = await cmd(eventA, 'participant.create', { name: '보존 참가자', phone: '01022220001', answers: { 'field-keep': '값' } });
+  assert.equal(made.status, 201, JSON.stringify(made.json));
+  assert.equal((await cmd(eventA, 'field.delete', { id: 'field-keep' })).status, 200);
+  const again = await cmd(eventA, 'field.save', { id: 'field-keep', label: '보존', type: 'checkbox', protectExistingAnswers: true });
+  assert.equal(again.status, 409, JSON.stringify(again.json));
+  assert.equal((await cmd(eventA, 'field.save', { id: 'field-keep', label: '보존', type: 'text', protectExistingAnswers: true })).status, 200);
+});
+
+test('REG-06 export headers map back to their own fields (repeated, renamed-unpublished and case-differing labels)', () => {
+  const none = new Set();
+  // "직급 (field-b)" is the second item with the same label.
+  assert.deepEqual(detectExtraColumns(['직급', '직급 (field-b)'], [{ id: 'field-a', label: '직급' }, { id: 'field-b', label: '직급' }], none), { 'field-a': '0', 'field-b': '1' });
+  // The id suffix wins even when the columns are reordered or the draft label changed.
+  assert.deepEqual(detectExtraColumns(['직급 (field-b)', '직급'], [{ id: 'field-a', label: '직급' }, { id: 'field-b', label: '직책' }], none), { 'field-b': '0', 'field-a': '1' });
+  // Renamed in the draft but not published yet: the file still carries the published label.
+  assert.deepEqual(detectExtraColumns(['사번', '직급'], [{ id: 'field-job', label: '직위' }, { id: 'field-emp', label: '사번' }], none, { 'field-job': '직급' }), { 'field-emp': '0', 'field-job': '1' });
+  // Dept / dept stay two fields, and the id suffix is case-sensitive.
+  assert.deepEqual(detectExtraColumns(['Dept', 'dept'], [{ id: 'field-d2', label: 'dept' }, { id: 'field-d1', label: 'Dept' }], none), { 'field-d1': '0', 'field-d2': '1' });
+  assert.deepEqual(detectExtraColumns(['이름 (FIELD-X)'], [{ id: 'field-x', label: '다른' }], none), {});
+  // Columns the standard fields took are not reused.
+  assert.deepEqual(detectExtraColumns(['직급'], [{ id: 'field-a', label: '직급' }], new Set(['0'])), {});
+});
+
+test('REG-03 the roster source carries extra items, clamps long values and keeps the action column', () => {
+  const read = (rel) => fs.readFileSync(path.join(__dirname, '../apps/web', rel), 'utf8');
+  const list = read('app/console/events/[id]/participants/ParticipantList.tsx');
   assert.match(list, /listFields\.map\(\(field\) => <th/);
-  assert.match(list, /"아니요"/);
+  const css = read('app/console/events/[id]/participants/participants.module.css');
+  assert.match(css, /\.extraValue \{[^}]*-webkit-line-clamp: 2/);
+  assert.match(css, /\.participantExtra \{[^}]*-webkit-line-clamp: 3/);
+  assert.match(css, /\.rosterTable \.actionColumn \{ position: sticky; right: 0/);
+});
+
+test('REG-02 the public signup request sets its envelope keys after the answers', () => {
+  const form = fs.readFileSync(path.join(__dirname, '../apps/web/app/event/[slug]/register/RegisterForm.tsx'), 'utf8');
+  const loop = form.indexOf('body[field.id] = value === true');
+  const envelope = form.indexOf('body.commandId = randomCommandId()');
+  assert.ok(loop > 0 && envelope > loop, 'an answer can never overwrite commandId/formVersion/consent');
 });
