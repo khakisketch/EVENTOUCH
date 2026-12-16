@@ -92,7 +92,7 @@ export function BoothPoster({ eventName, slug, boothId, boothName, zone, publicB
   const qrBox = useRef<HTMLDivElement | null>(null);
   function open() {
     const base = publicBase ?? window.location.origin;
-    setUrl(new URL(`${base}/event/${encodeURIComponent(slug)}?view=stamp&booth=${encodeURIComponent(boothId)}`).href);
+    setUrl(new URL(`${base}/event/${encodeURIComponent(slug)}/home?view=stamp&booth=${encodeURIComponent(boothId)}`).href);
   }
   // Serialises the rendered SVG onto a canvas (no new dependency) so the QR can go into a design file.
   function savePng() {

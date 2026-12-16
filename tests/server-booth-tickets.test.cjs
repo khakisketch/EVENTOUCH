@@ -429,3 +429,18 @@ test('public-projection-exposes-only-own-balance-and-opening-url-state-is-read-o
   await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`);
   assert.equal(JSON.stringify(await readWorkspace(event.id)), snap);
 });
+
+test('booth-link-survives-ticket-recovery-and-poster-uses-home-route', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const web = path.join(__dirname, '../apps/web/app/event/[slug]');
+  const home = fs.readFileSync(path.join(web, 'home/HomeShell.tsx'), 'utf8');
+  const recover = fs.readFileSync(path.join(web, 'ticket/recover/RecoverForm.tsx'), 'utf8');
+  assert.match(home, /ticket\/recover\?next=\$\{encodeURIComponent\(next\)\}/);
+  assert.match(home, /home\?view=stamp&booth=\$\{encodeURIComponent\(booth\)\}/);
+  assert.match(recover, /get\("next"\)/);
+  assert.match(recover, /next\.startsWith\(`\/event\/\$\{encodeURIComponent\(slug\)\}\/home\?view=stamp&booth=`\)/);
+  assert.match(recover, /router\.push\(next\)/);
+  const poster = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/operations/DeskPoster.tsx'), 'utf8');
+  assert.match(poster, /\/home\?view=stamp&booth=/);
+});

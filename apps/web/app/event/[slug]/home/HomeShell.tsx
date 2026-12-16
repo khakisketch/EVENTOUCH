@@ -1471,6 +1471,16 @@ function NeedTicket({ slug }: { slug: string }) {
   // "처음 신청하기" only while the intake really takes applications; otherwise the screen says why.
   const signup = useContext(SignupContext);
   const canApply = !signup || signup.kind === "open";
+  // A booth link (?view=stamp&booth=ID) comes back to the same booth card after the ticket is recovered.
+  const [recoverHref, setRecoverHref] = useState(`/event/${encodeURIComponent(slug)}/ticket/recover`);
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const booth = query.get("booth")?.trim().slice(0, 120);
+    if (query.get("view") === "stamp" && booth) {
+      const next = `/event/${encodeURIComponent(slug)}/home?view=stamp&booth=${encodeURIComponent(booth)}`;
+      setRecoverHref(`/event/${encodeURIComponent(slug)}/ticket/recover?next=${encodeURIComponent(next)}`);
+    }
+  }, [slug]);
   return (
     <section className={styles.needTicket}>
       <AttendeeStateMessage kind="info" icon="ticket" title="이 브라우저에서 티켓을 찾지 못했습니다.">
@@ -1482,7 +1492,7 @@ function NeedTicket({ slug }: { slug: string }) {
       <p className={styles.needTicketAction}>
         {recoveryBlocked ? null : (
           <>
-            <ProductLink className={styles.needTicketButton} href={`/event/${encodeURIComponent(slug)}/ticket/recover`}>
+            <ProductLink className={styles.needTicketButton} href={recoverHref}>
               내 티켓 찾기
             </ProductLink>{" "}
           </>

@@ -17,7 +17,7 @@ test('only available self-scan booth rows offer their own print preview', () => 
 test('the booth poster uses the fixed booth link, offers a PNG, and shares the isolated desk print sheet', () => {
   const source = read('DeskPoster.tsx');
   const booth = source.slice(source.indexOf('export function BoothPoster'));
-  assert.match(booth, /\?view=stamp&booth=\$\{encodeURIComponent\(boothId\)\}/);
+  assert.match(booth, /\/home\?view=stamp&booth=\$\{encodeURIComponent\(boothId\)\}/);
   assert.match(booth, /<QRCode value=\{url\}/);
   assert.match(booth, /PNG 저장/);
   assert.match(booth, /toBlob/);
