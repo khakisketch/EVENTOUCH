@@ -135,7 +135,7 @@ test('the landing renders one of three compositions with the same entries; the f
   for (const layout of ['tile', 'poster', 'instagram']) {
     const document = renderHome({ homeStyle: { layout }, photos: [photo] });
     assert.equal(document.querySelector('[data-layout]').getAttribute('data-layout'), layout);
-    assert.deepEqual(tileIds(document), ['qr', 'guide', 'notice', 'play'], `${layout}: the same four entries`);
+    assert.deepEqual(tileIds(document), ['qr', 'application', 'notice', 'program'], `${layout}: the same four entries`);
   }
   // The banner is shared with the event guide so both read the same published design.
   const heroSource = read('app/event/[slug]/home/HomeHero.tsx');
@@ -153,8 +153,8 @@ test('the landing renders one of three compositions with the same entries; the f
   const previewed = renderHome({ homeStyle: { layout: 'instagram' }, photos: [], preview: true });
   assert.match(previewed.querySelector('section[aria-label="현장 사진"]').textContent, /승인된 참가자 사진이 여기에 표시됩니다/u, 'the preview says where the photos will go');
   assert.match(landing, /const feed = layout === "instagram" \? \(/u);
-  // The feed sits under the four tiles; the tiles' landmark always holds the ticket and guide entries, so it is never empty.
-  assert.match(landing, /<HomeTiles\b[\s\S]*?\/>\r?\n\s+\{feed\}\r?\n\s+<footer className=\{L\.planFoot\}>/u, 'the feed sits between the tiles and the contact line');
+  // The feed sits under the four tiles and the extra menus (2026-12-16); the tiles' landmark always holds the ticket and application entries, so it is never empty.
+  assert.match(landing, /<HomeTiles\b[\s\S]*?\/>\r?\n[\s\S]*?<HomeExtraMenus\b[\s\S]*?\/>\r?\n\s+\{feed\}\r?\n\s+<footer className=\{L\.planFoot\}>/u, 'the feed sits between the extra menus and the contact line');
   const fed = renderHome({ homeStyle: { layout: 'instagram' }, photos: Array.from({ length: 14 }, (_, n) => ({ ...photo, id: `photo-${n}` })) });
   assert.equal(fed.querySelectorAll('[data-feed-photo]').length, 12, 'at most the latest HOME_FEED_LIMIT photos');
   assert.match(landing, /photos\.slice\(0, HOME_FEED_LIMIT\)/u);
@@ -210,24 +210,30 @@ test('the color field is a real picker: swatches, field, hue, hex, eyedropper, r
 });
 
 test('a menu that needs a ticket never sits above one the attendee can use', () => {
-  // Reopened 2026-12-16 (AD8–AD10): the home is four fixed tiles and none of them needs a ticket to open — 모바일 티켓
-  // opens the ticket screen (which offers signup or the ticket search), 행사 안내 is public, 공지사항 is public and
-  // 프로그램 opens the 참여하기 hub, where the ticket-only games and programs gather as locked rows after the open ones,
-  // below one explanation (pinned in web-attendee-unified-20261208 'Y7 hub' and below).
+  // Reopened 2026-12-16 (AD8–AD10, then 기획안 p107): the home is four fixed tiles and none of them needs a ticket to open — 모바일 티켓
+  // and 신청 정보 open the ticket screen (which offers signup or the ticket search), 공지사항 is public and 프로그램 is the public
+  // program page. The extra menus under them that take part need the ticket: without one they are locked rows that say so, and the
+  // ticket-only games and programs of the 참여하기 hub still gather as locked rows after the open ones, below one explanation
+  // (pinned in web-attendee-unified-20261208 'Y7 hub' and below).
   const document = renderHome({});
-  assert.deepEqual(tileIds(document), ['qr', 'guide', 'notice', 'play']);
+  assert.deepEqual(tileIds(document), ['qr', 'application', 'notice', 'program']);
   assert.equal(document.querySelectorAll('[data-home-tile][disabled], [data-home-tile][aria-disabled]').length, 0, 'no tile is locked for a browser without a ticket');
   assert.match(document.querySelector('[data-home-tile="qr"]').textContent, /신청 확인/u, 'without a ticket the ticket tile says it checks the application');
   const shell = read('app/event/[slug]/home/HomeShell.tsx');
   const hub = shell.slice(shell.indexOf('function PlayHub('), shell.indexOf('function NoticeTab('));
   assert.ok(hub.indexOf('<AttendeeList label="참여할 수 있는 것">') >= 0 && hub.indexOf('<AttendeeList label="티켓이 있으면 열리는 것">') > hub.indexOf('title="참여하려면 티켓을 확인해 주세요."'), 'in the hub the locked rows come after the one explanation');
-  // 2026-12-08 (Y7): "내 신청 정보" is no longer a second entry on the home (in any of the three layouts): the application
-  // details live under the mobile ticket, and ?view=application opens them there.
+  // 2026-12-16 (기획안 p107 ②): 신청 정보 is a home tile again, but not a second implementation: it opens the existing application
+  // view (?view=application, the 「내 신청 정보」 under the mobile ticket), so there is still no separate application screen or entry.
   const landing = read('app/event/[slug]/home/AttendeeHomeLanding.tsx');
   const tiles = read('app/event/[slug]/home/HomeTiles.tsx');
-  assert.doesNotMatch(landing + tiles, /ApplicationEntry|내 신청 정보<\/span>|label="신청 정보"/u, 'no separate application entry on the home');
-  // AD9⑥: the ticket tile's line is the ticket's own state (입장 전 · 입장 중 · 퇴장, or the application's status).
-  assert.match(tiles, /note=\{entry \? <span className=\{T\.state\} data-state=\{entry\.state\}>\{entry\.label\}<\/span> : application \?\? \(hasTicket \? "입장 QR" : "신청 확인"\)\}/u);
+  assert.doesNotMatch(landing + tiles, /ApplicationEntry|내 신청 정보<\/span>/u, 'no separate application entry on the home');
+  assert.match(tiles, /id="application"\s+label="신청 정보"[\s\S]*?onClick=\{\(\) => onOpen\?\.\("application"\)\}/u, 'the 신청 정보 tile opens the application view');
+  // The ticket tile's line is the ticket's own state (입장 전 · 입장 중 · 퇴장); the 신청 정보 tile carries the application's status.
+  assert.match(tiles, /note=\{entry \? <span className=\{T\.state\} data-state=\{entry\.state\}>\{entry\.label\}<\/span> : hasTicket \? "입장 QR" : "신청 확인"\}/u);
+  assert.match(tiles, /note=\{application \?\? \(hasTicket \? "내 신청 내용" : "신청 확인"\)\}/u);
+  const confirmed = renderHome({ hasTicket: true, attendee: { name: '검증', status: '승인 대기' } });
+  assert.match(confirmed.querySelector('[data-home-tile="application"]').textContent, /승인 대기/u, 'the application tile says the status');
+  assert.doesNotMatch(confirmed.querySelector('[data-home-tile="qr"]').textContent, /승인 대기/u, 'and the ticket tile does not repeat it');
 });
 
 test('tiles keep the square, center a larger icon, and the group titles stay for screen readers only (2026-12-01)', () => {
@@ -260,15 +266,18 @@ test('games gather in one 참여하기 hub, the detail header is a quiet bar, an
   assert.match(landing, /!settings\.hidden\.includes\(key\) && !unavailable\.includes\(key\)/u, 'hidden and disabled games never appear');
   // W56: the rule lives in homeEntries so the console compares what the home really draws.
   assert.match(landing, /play: playMenuKeys\(homeMenus, unavailable\)\.length > 0 \|\| hasPrograms,/u);
-  // Reopened 2026-12-16 (AD8): the 프로그램 tile is the hub's one entry on the home; its line counts what the enabled
-  // games and programs have open, and no game has a tile of its own.
-  assert.match(landing, /const play = playCircle\(drawn\.play, programs, roulette,/u, 'the tile line follows the same enabled set');
-  assert.match(tiles, /onClick=\{\(\) => \{ if \(play\) remember\(playKey\); onOpen\?\.\("play"\); \}\}/u);
-  assert.doesNotMatch(tiles, /onOpen\?\.\("(lucky|roulette|vote|stamp)"\)/u, 'no per-game tile');
+  // Reopened 2026-12-16 (기획안 p107·p112): the 프로그램 tile is the program page (timetable and detail), no longer the hub. The hub stays
+  // the secondary path, as the last row under the tiles (「참여 프로그램 모두 보기」), with the same enabled set and live line.
+  assert.match(landing, /const play = playCircle\(drawn\.play, programs, roulette,/u, 'the hub row line follows the same enabled set');
+  assert.match(landing, /playListed=\{drawn\.play\}/u);
+  assert.match(landing, /playNote=\{play\?\.note\}/u);
+  assert.doesNotMatch(tiles, /onOpen\?\.\("(lucky|roulette|vote|stamp|play)"\)/u, 'no per-game tile and no hub tile');
   const hidden = renderHome({ unavailable: ['lucky', 'roulette', 'vote', 'stamp'], programs: [{ id: 'p1', title: '열린 투표', status: 'OPEN' }] });
-  assert.match(hidden.querySelector('[data-home-tile="play"]').textContent, /열린 프로그램 없음/u, 'with every game off and no published program the tile lights nothing');
-  const open = renderHome({ hasPrograms: true, programs: [{ id: 'p1', title: '열린 투표', status: 'OPEN' }] });
-  assert.match(open.querySelector('[data-home-tile="play"]').textContent, /1개 진행 중/u);
+  assert.equal(hidden.querySelector('[data-home-extras]'), null, 'with every game off and no published program the home draws no hub row');
+  const open = renderHome({ hasPrograms: true, hasTicket: true, programs: [{ id: 'p1', title: '열린 투표', type: 'poll', status: 'OPEN' }] });
+  const hubRow = [...open.querySelectorAll('[data-home-extras] button')].find((button) => /참여 프로그램 모두 보기/u.test(button.textContent));
+  assert.match(hubRow.textContent, /1개 진행 중/u, 'the hub row says how many are open');
+  assert.equal(hubRow.hasAttribute('disabled'), false, 'the hub is reachable without a ticket too: it explains what the ticket opens');
   assert.doesNotMatch(landing, /참여 콘텐츠 보기/u, 'the separate engage link is folded into the hub');
   assert.match(shell, /activeTab === "play" && \(\s*<PlayHub/su, 'the hub is a home tab, so back, focus and the unsaved-work guard behave like the others');
   // 2026-12-08 (Y7): each program is listed by its own title and opens its own work screen, still with the route back to the hub.

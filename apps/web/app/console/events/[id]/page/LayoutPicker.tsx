@@ -9,7 +9,7 @@ import type { CSSProperties } from "react";
 import AttendeeHomeLanding from "../../../../event/[slug]/home/AttendeeHomeLanding";
 import attendeeHomeStyles from "../../../../event/[slug]/home/home.module.css";
 import { readableInk, type HomeLayout, type HomePhoto, type HomeStyle } from "../../../../../lib/attendee-home";
-import type { HomeMenus, HomeProgram } from "../../../../../lib/attendee-home-menus";
+import type { ConfigurableHomeMenu, HomeMenus, HomeProgram } from "../../../../../lib/attendee-home-menus";
 import styles from "./layout-picker.module.css";
 
 const LAYOUTS: Array<{ id: HomeLayout; name: string; hint: string }> = [
@@ -27,12 +27,14 @@ type Props = {
   homeMenus: HomeMenus;
   programs: HomeProgram[];
   photos: HomePhoto[];
-  unavailable: Array<"notice" | "lucky" | "roulette" | "vote" | "stamp">;
+  unavailable: ConfigurableHomeMenu[];
+  venueInfo?: boolean;
+  programsOpen?: boolean;
   disabled?: boolean;
   onLayout: (layout: HomeLayout) => void;
 };
 
-export default function LayoutPicker({ value, homeStyle, eventName, keyvisual, defaultHomeBanner, homeMenus, programs, photos, unavailable, disabled = false, onLayout }: Props) {
+export default function LayoutPicker({ value, homeStyle, eventName, keyvisual, defaultHomeBanner, homeMenus, programs, photos, unavailable, venueInfo = false, programsOpen = true, disabled = false, onLayout }: Props) {
   return (
     <div className={styles.picker}>
       <div className={styles.cards} role="radiogroup" aria-label="홈 레이아웃">
@@ -72,6 +74,8 @@ export default function LayoutPicker({ value, homeStyle, eventName, keyvisual, d
                     programs={programs}
                     photos={photos}
                     unavailable={unavailable}
+                    venueInfo={venueInfo}
+                    programsOpen={programsOpen}
                     preview
                   />
                 </span>

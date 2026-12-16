@@ -1,36 +1,36 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useNoticeViewer, useStorySeen, type HomePlayCircle, type HomeStory } from "./HomeStories";
+import { useNoticeViewer, useStorySeen, type HomeStory } from "./HomeStories";
 import T from "./home-tiles.module.css";
 
 // 참가자 홈 네 칸 (2026-12-10, 소유자 시안 「행사 키비주얼 + 모바일 티켓 · 신청 정보 · 공지사항 · 프로그램」).
 // The four tiles of the plan, each carrying the one live fact that belongs to it, so nothing else needs
-// to sit on the home: the ticket says in or out (or the application's status), 행사 안내 links out, the notices how many are
-// new (and open the plain notice list — owner 2026-12-10: "인스타처럼 말고 그냥 보여주자"), the programs how many are open or the roulette's time left.
+// to sit on the home: the ticket says in or out, 신청 정보 the application's status, the notices how many are
+// new (and open them as stories), and 프로그램 goes straight to the timetable and the detailed program list.
+// Reopened 2026-12-16 (기획안 p107·p112, 소유자 요청): the second tile is 신청 정보 again (it opens the application view that
+// sits under the ticket; AD9⑥'s 행사 안내 tile is superseded — the guide page stays reachable from 행사장 정보 and the program
+// page), and the fourth opens the program page itself, no longer the 참여하기 list (which moved under the tiles as the last
+// of the extra menus).
 
 export type HomeEntryState = { state: "in" | "out" | "before" | "other"; label: string };
 
-export default function HomeTiles({ slug, eventName = "", avatar = null, stories, play, entry, application, hasTicket, preview = false, guideQuery, onOpen }: {
+export default function HomeTiles({ slug, eventName = "", avatar = null, stories, entry, application, hasTicket, programsOpen = true, preview = false, onOpen }: {
   slug: string;
   /** The event as the stories' account: its name and keyvisual. */
   eventName?: string;
   avatar?: string | null;
   stories: HomeStory[];
-  /** Open programs or roulette (null when nothing is open; the tile then says so). */
-  play: HomePlayCircle | null;
   entry: HomeEntryState | null;
   application: string | null;
   hasTicket: boolean;
+  /** The page builder's 프로그램 일정 switch: off, the program page does not exist, so the tile is a quiet, unpressable one. */
+  programsOpen?: boolean;
   preview?: boolean;
-  /** Carried onto the 행사 안내 link so the console preview stays a registered attendee's view there too. */
-  guideQuery?: string;
-  onOpen?: (key: "qr" | "notice" | "play") => void;
+  onOpen?: (key: "qr" | "application" | "notice") => void;
 }) {
   const { seen, remember } = useStorySeen(slug);
   const fresh = stories.filter((story) => !seen.has(story.id)).length;
-  const playKey = play ? `play:${play.key}` : "";
-  const playNew = Boolean(play) && !seen.has(playKey);
   const live = !preview && Boolean(onOpen);
   // The 공지사항 tile opens the notices as stories (owner 2026-12-10 「원형 피드를 누르면 나오는 그것처럼」),
   // starting at the first unread one; each one shown counts as read.
@@ -55,41 +55,41 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
       onClick={(button) => { if (stories.length) show(button); else onOpen?.("notice"); }}
     />
   );
-  const playTile = (
+  // 프로그램 opens the program page (timetable picture and the programs by place) — public, so it needs no ticket.
+  const programTile = (
     <Tile
-      id="play"
+      id="program"
       label="프로그램"
       icon={<ProgramIcon />}
-      note={play ? play.note : "열린 프로그램 없음"}
-      fresh={playNew}
-      disabled={!live}
-      onClick={() => { if (play) remember(playKey); onOpen?.("play"); }}
+      note={programsOpen ? "타임테이블 · 상세" : "공개 전"}
+      disabled={!live || !programsOpen}
+      href={live && programsOpen && slug ? `/event/${encodeURIComponent(slug)}/program?from=home` : undefined}
     />
   );
 
   return (
     <>
       <nav className={T.grid} aria-label="참가 메뉴">
-        {/* The ticket screen also holds the folded 내 신청 정보, so the plan's 신청 정보 tile became 행사 안내
-            (owner 2026-12-11 "신청 정보와 모바일 티켓이 중복"); the ticket tile carries the application's status. */}
+        {/* The ticket tile says in or out; 신청 정보 opens the application view (the 「내 신청 정보」 under the ticket) and
+            carries the application's status (기획안 p107 ①②, owner 2026-12-16). */}
         <Tile
           id="qr"
           label="모바일 티켓"
           icon={<TicketIcon />}
-          note={entry ? <span className={T.state} data-state={entry.state}>{entry.label}</span> : application ?? (hasTicket ? "입장 QR" : "신청 확인")}
+          note={entry ? <span className={T.state} data-state={entry.state}>{entry.label}</span> : hasTicket ? "입장 QR" : "신청 확인"}
           disabled={!live}
           onClick={() => onOpen?.("qr")}
         />
         <Tile
-          id="guide"
-          label="행사 안내"
+          id="application"
+          label="신청 정보"
           icon={<GuideIcon />}
-          note="일정 · 장소"
+          note={application ?? (hasTicket ? "내 신청 내용" : "신청 확인")}
           disabled={!live}
-          href={live && slug ? `/event/${encodeURIComponent(slug)}${guideQuery ?? ""}` : undefined}
+          onClick={() => onOpen?.("application")}
         />
         {noticeTile}
-        {playTile}
+        {programTile}
       </nav>
       {viewer}
     </>
@@ -106,7 +106,7 @@ function Tile({ id, label, icon, note, fresh = false, count = 0, disabled, onCli
   count?: number;
   disabled: boolean;
   onClick?: (button: HTMLButtonElement) => void;
-  /** A tile that leaves the home (행사 안내) is a link. */
+  /** A tile that leaves the home (프로그램) is a link. */
   href?: string;
 }) {
   const inner = <>
@@ -129,7 +129,8 @@ function TicketIcon() {
   return <svg viewBox="0 0 24 24"><path d="M4 6.5h16v3.2a2.3 2.3 0 0 0 0 4.6v3.2H4v-3.2a2.3 2.3 0 0 0 0-4.6z" /><path d="M12 8.5v1M12 11.5v1M12 14.5v1" /></svg>;
 }
 function GuideIcon() {
-  return <svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14" rx="2.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></svg>;
+  // 신청 정보: a form sheet with its lines.
+  return <svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2.5" /><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4" /></svg>;
 }
 function InfoIcon() {
   return <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.5M12 7.8v.2" /></svg>;

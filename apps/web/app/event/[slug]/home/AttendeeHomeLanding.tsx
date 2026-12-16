@@ -3,13 +3,15 @@
 import { useState } from "react";
 import type { CSSProperties } from "react";
 import { HOME_FEED_LIMIT, normalizeHomeStyle, readableInk, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
-import { normalizeHomeMenus, type HomeMenus, type HomeProgram } from "../../../../lib/attendee-home-menus";
+import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "../../../../lib/attendee-home-menus";
+import { homeExtraSignature } from "../../../../lib/attendee-home-extras";
 import HomeHero from "./HomeHero";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeSectionHeader from "../ui/AttendeeSectionHeader";
 import { homeLook } from "../../../../lib/attendee-look";
 import { eventPhase, homeGuideLine, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import type { HomePlayCircle, HomeStory } from "./HomeStories";
+import HomeExtraMenus from "./HomeExtraMenus";
 import HomeTiles, { type HomeEntryState } from "./HomeTiles";
 import L from "./home-layouts.module.css";
 
@@ -33,7 +35,9 @@ export const HOME_MENUS: Menu[] = [
 
 /** 참여하기 안에 모이는 메뉴. 홈 메뉴 설정(숨김·순서)과 행사 기능 설정을 그대로 따른다. */
 export const PLAY_KEYS = ["lucky", "roulette", "vote", "stamp"] as const;
-export function playMenuKeys(homeMenus: HomeMenus | undefined, unavailable: HomeMenuKey[] = []): HomeMenuKey[] {
+// A menu that is off: a home tab key, or one of the extra menus (퀴즈·Q&A·…) whose feature is off.
+export type HomeOff = HomeMenuKey | ConfigurableHomeMenu;
+export function playMenuKeys(homeMenus: HomeMenus | undefined, unavailable: HomeOff[] = []): HomeMenuKey[] {
   const settings = normalizeHomeMenus(homeMenus);
   return settings.order.filter((key): key is typeof PLAY_KEYS[number] =>
     (PLAY_KEYS as readonly string[]).includes(key) && !settings.hidden.includes(key) && !unavailable.includes(key));
@@ -60,9 +64,13 @@ type AttendeeHomeLandingProps = {
   shortViewport?: boolean;
   slug?: string;
   hasPrograms?: boolean;
-  unavailable?: HomeMenuKey[];
+  unavailable?: HomeOff[];
   homeMenus?: HomeMenus;
   programs?: HomeProgram[];
+  // 장소 안내 is on, the 장소 switch is on and something is entered: the 행사장 정보 menu opens the guide page's place.
+  venueInfo?: boolean;
+  // The page builder's 프로그램 일정 switch (false = the program page is hidden, so the 프로그램 tile rests).
+  programsOpen?: boolean;
   // Approved participant photos, newest first, for the photo-first layout.
   // Other layouts ignore them.
   photos?: HomePhoto[];
@@ -86,19 +94,22 @@ const STORY_NOTICES = 10;
 
 // What the menu settings actually put on the home. The console compares two settings by this, so a
 // change nobody can see (the order inside 참여하기) does not count as a different screen.
-export function homeEntries(homeMenus: HomeMenus | undefined, unavailable: HomeMenuKey[] = [], programs: HomeProgram[] = [], hasPrograms = false) {
+export function homeEntries(homeMenus: HomeMenus | undefined, unavailable: HomeOff[] = [], programs: HomeProgram[] = [], hasPrograms = false, venueInfo = false) {
   const settings = normalizeHomeMenus(homeMenus);
   return {
     notice: !unavailable.includes("notice") && !settings.hidden.includes("notice" as (typeof settings.hidden)[number]),
     play: playMenuKeys(homeMenus, unavailable).length > 0 || hasPrograms,
     programIds: settings.programs.filter((id) => programs.some((program) => program.id === id)),
+    // 추가 메뉴 (2026-12-16): the rows under the four tiles, in the operator's order.
+    extras: homeExtraSignature({ homeMenus, unavailable, programs, venueInfo }).extras,
   };
 }
 
 // One landing, three banner compositions (homeStyle.layout): tile (the plan's keyvisual, about the top
 // third), poster (tall banner) and instagram (slim banner and a feed of approved participant photos).
 // Since 2026-12-10 (owner's plan image) the body is the four tiles 모바일 티켓 · 신청 정보 · 공지사항 ·
-// 프로그램, each with its one live line (HomeTiles), then the organizer's contact and the wordmark.
+// 프로그램, each with its one live line (HomeTiles), then (2026-12-16, 기획안 p107) the extra menus the operator
+// switched on (HomeExtraMenus), then the organizer's contact and the wordmark.
 // The photo-first layout needs approved photos to say anything: a public page with none reads as the
 // tile home, while the console preview keeps the layout and shows where the photos will go.
 export default function AttendeeHomeLanding({
@@ -116,6 +127,8 @@ export default function AttendeeHomeLanding({
   unavailable = [],
   homeMenus,
   programs = [],
+  venueInfo = false,
+  programsOpen = true,
   photos = [],
   sessions = [],
   clock = null,
@@ -130,7 +143,7 @@ export default function AttendeeHomeLanding({
   // Stored or partial styles always read through the same defaults.
   const homeStyle = normalizeHomeStyle(homeStyleInput);
   const layout = homeStyle.layout === "instagram" && !photos.length && !preview ? "tile" : homeStyle.layout;
-  const drawn = homeEntries(homeMenus, unavailable, programs, hasPrograms);
+  const drawn = homeEntries(homeMenus, unavailable, programs, hasPrograms, venueInfo);
   const feedPhotos = photos.slice(0, HOME_FEED_LIMIT);
   const rootStyle = { "--lay-ink": readableInk(homeStyle.backgroundColor) } as CSSProperties;
   // a1 (white ground, the event color as the accent) unless the agency picked a ground color.
@@ -193,12 +206,25 @@ export default function AttendeeHomeLanding({
         eventName={eventName}
         avatar={keyvisual}
         stories={drawn.notice ? stories : []}
-        play={play}
         entry={entry}
         application={application}
         hasTicket={hasTicket || preview}
+        programsOpen={programsOpen}
         preview={preview}
+        onOpen={onOpen}
+      />
+      {/* 추가 메뉴 (2026-12-16, 기획안 p107): what the operator switched on, each opening its existing screen. */}
+      <HomeExtraMenus
+        slug={slug ?? ""}
+        hasTicket={hasTicket || preview}
+        live={!preview && Boolean(onOpen)}
         guideQuery={guideQuery}
+        homeMenus={homeMenus}
+        unavailable={unavailable}
+        programs={programs}
+        venueInfo={venueInfo}
+        playListed={drawn.play}
+        playNote={play?.note}
         onOpen={onOpen}
       />
       {feed}

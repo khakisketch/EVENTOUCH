@@ -300,6 +300,9 @@ export default function EngageClient({ slug }: { slug: string }) {
     const value = params.get("program") ?? "";
     setRequestedProgram(/^[A-Za-z0-9_-]{1,120}$/.test(value) ? value : "");
     setFromPlay(params.get("from") === "play");
+    // 홈의 추가 메뉴(2026-12-16)가 종류별 섹션으로 바로 들어온다: ?type=quiz 는 퀴즈 탭을 먼저 연다. 그 종류가 없으면 첫 탭이다.
+    const type = params.get("type") ?? "";
+    if (["poll", "quiz", "survey", "qa", "photo", "board"].includes(type)) setActiveType(type);
   }, [slug]);
 
   // Whether the picked program is among the published ones right now. It is read again with every refresh: a program

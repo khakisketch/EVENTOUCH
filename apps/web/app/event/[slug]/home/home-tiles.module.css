@@ -46,3 +46,16 @@ a.tile { text-decoration: none; }
 .state[data-state="in"] { color: var(--ev-accent-ink, var(--ink)); font-weight: 600; }
 .state[data-state="in"]::before { border-color: var(--ev-accent, var(--ink)); background: var(--ev-accent, var(--ink)); }
 @media (prefers-reduced-motion: reduce) { .tile { transition: none; } .tile:active:not(:disabled) { transform: none; } }
+
+/* 추가 메뉴 (2026-12-16, 기획안 p107): the features the operator switched on, one row each, in the same white card as the
+   four tiles. The rows are the shared AttendeeListRow (56px, whole row is the target); a hairline divides them. */
+.extras {
+  margin: var(--s4) var(--s5) 0;
+  padding: var(--s1) var(--s4);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 2px 4px color-mix(in srgb, var(--ink) 6%, transparent), 0 10px 24px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.extraList > li + li { border-top: 1px solid var(--line); }
+.extraRow:focus-visible { outline-offset: -2px; }

@@ -20,12 +20,14 @@ test("the landing is the plan's four tiles, each with its live line, and prints 
   const stories = read("apps/web/app/event/[slug]/home/HomeStories.tsx");
   const tiles = read("apps/web/app/event/[slug]/home/HomeTiles.tsx");
   assert.match(landing, /<HomeTiles\b/u);
-  // Owner 2026-12-11: 신청 정보 duplicated the ticket (whose screen folds the application), so that tile is 행사 안내,
-  // a link out, and the ticket tile carries the application's status when no entry state applies.
-  for (const label of ["모바일 티켓", "행사 안내", "공지사항", "프로그램"]) assert.match(tiles, new RegExp(`label="${label}"`, "u"));
-  assert.doesNotMatch(tiles, /label="신청 정보"/u);
-  assert.match(tiles, /href=\{live && slug \? `\/event\/\$\{encodeURIComponent\(slug\)\}\$\{guideQuery \?\? ""\}` : undefined\}/u);
-  assert.match(tiles, /: application \?\? \(hasTicket \? "입장 QR" : "신청 확인"\)/u);
+  // Owner 2026-12-11 made the second tile 행사 안내; the owner's 2026-12-16 request (기획안 p107) makes it 신청 정보 again. It opens the
+  // application view under the ticket (nothing new is built), carries the application's status, and the ticket tile keeps
+  // the entry state. The fourth tile is the program page, a link out.
+  for (const label of ["모바일 티켓", "신청 정보", "공지사항", "프로그램"]) assert.match(tiles, new RegExp(`label="${label}"`, "u"));
+  assert.doesNotMatch(tiles, /label="행사 안내"/u);
+  assert.match(tiles, /href=\{live && programsOpen && slug \? `\/event\/\$\{encodeURIComponent\(slug\)\}\/program\?from=home` : undefined\}/u);
+  assert.match(tiles, /note=\{entry \? <span className=\{T\.state\} data-state=\{entry\.state\}>\{entry\.label\}<\/span> : hasTicket \? "입장 QR" : "신청 확인"\}/u);
+  assert.match(tiles, /note=\{application \?\? \(hasTicket \? "내 신청 내용" : "신청 확인"\)\}/u);
   // The ticket tile says in or out; the notices tile counts what is new (a new or edited notice) and opens the viewer.
   assert.match(landing, /if \(status === "입장 중"\) return \{ state: "in", label: "입장 중" \}/u);
   assert.match(landing, /if \(status === "입장 완료"\) return \{ state: "out", label: "퇴장" \}/u);

@@ -30,8 +30,8 @@ test('Y7 home: every layout drops the second application entry; the ticket entry
     const labels = [...document.querySelectorAll('button, a')].map((node) => node.textContent.replace(/\s+/g, ' ').trim());
     assert.ok(!labels.some((label) => /^내 신청 정보/.test(label)), `${layout}: no 내 신청 정보 entry of its own`);
     assert.ok(labels.some((label) => label.includes('모바일 티켓')), `${layout}: the one ticket entry stays`);
-    // Reopened 2026-12-16 (AD9⑥): the details stay folded under the ticket (next test); the ticket tile's small line is
-    // the ticket's own state instead of a list of what it holds.
+    // Reopened 2026-12-16 (AD9⑥, then 기획안 p107): the details stay folded under the ticket (next test); the ticket tile's small line is
+    // the ticket's own state, and the 신청 정보 tile is not a second implementation but the way into those same folded details.
     assert.equal(document.querySelector('[data-home-tile="qr"]').textContent.replace(/\s+/g, ' ').trim(), '모바일 티켓입장 QR', `${layout}: a ticket with no known status says 입장 QR`);
   }
   const pending = renderComponent('../event/[slug]/home/AttendeeHomeLanding', {
@@ -39,8 +39,9 @@ test('Y7 home: every layout drops the second application entry; the ticket entry
     attendee: { name: '검증', status: '승인 대기' },
     homeStyle: { heroTitle: '', heroSubtitle: '', heroLayout: 'centered', textAlign: 'center', textTone: 'light', overlay: 'none', titleScale: 'normal', imageFocus: 'center' },
   });
-  assert.match(pending.querySelector('[data-home-tile="qr"]').textContent, /승인 대기/u, 'the application status shows on the one ticket entry');
-  assert.equal(pending.querySelectorAll('[data-home-tile]').length, 4, 'no second application tile');
+  assert.match(pending.querySelector('[data-home-tile="application"]').textContent, /승인 대기/u, 'the application status shows on the 신청 정보 tile');
+  assert.doesNotMatch(pending.querySelector('[data-home-tile="qr"]').textContent, /승인 대기/u, 'and the ticket tile does not repeat it');
+  assert.equal(pending.querySelectorAll('[data-home-tile]').length, 4, 'still four tiles, none of them a screen of its own');
 });
 
 test('Y7 ticket: one pass, the application details folded under it, and ?view=application opens them', () => {

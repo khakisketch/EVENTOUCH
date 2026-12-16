@@ -1,8 +1,11 @@
 'use strict';
 
-// The ticket and application entries are deliberately not configurable.
+// The ticket, application and program entries are deliberately not configurable.
 // Stored values contain identifiers only, never labels, links or markup.
-const ORDER = ['notice', 'lucky', 'roulette', 'vote', 'stamp'];
+// 2026-12-16 (기획안 p107): the extra menus under the four tiles share this one list. lucky, vote and stamp, and the
+// new 퀴즈·Q&A·만족도 평가·포토 이벤트·행사장 정보·행사 게시판, are each shown or hidden here. A stored five-key order keeps
+// its place and the new keys follow it (normalizeHomeMenus), so nothing already saved changes meaning.
+const ORDER = ['notice', 'lucky', 'roulette', 'vote', 'quiz', 'qa', 'survey', 'stamp', 'photo', 'venue', 'board'];
 const KEYS = new Set(ORDER);
 const ID = /^[A-Za-z0-9_-]{1,120}$/;
 const MAX_PROGRAMS = 100;

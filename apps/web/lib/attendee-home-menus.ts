@@ -1,4 +1,6 @@
-export const HOME_CONFIGURABLE_KEYS = ["notice", "lucky", "roulette", "vote", "stamp"] as const;
+// Mirrors server/attendee-home-menus.js ORDER. 2026-12-16 (기획안 p107): the entries after stamp are the extra menus
+// under the four tiles (퀴즈·Q&A·만족도 평가·포토 이벤트·행사장 정보·행사 게시판), shown or hidden here like lucky, vote and stamp.
+export const HOME_CONFIGURABLE_KEYS = ["notice", "lucky", "roulette", "vote", "quiz", "qa", "survey", "stamp", "photo", "venue", "board"] as const;
 export type ConfigurableHomeMenu = typeof HOME_CONFIGURABLE_KEYS[number];
 export type HomeMenus = { order: ConfigurableHomeMenu[]; hidden: ConfigurableHomeMenu[]; programs: string[] };
 export type HomeProgram = { id: string; title: string; type?: string; status?: string };

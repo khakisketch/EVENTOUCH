@@ -12,7 +12,8 @@ import { fetchWithDeadline } from "../../../../lib/request-deadline";
 import styles from "./home.module.css";
 import { StampBoard, StampDialog, type StampDialogState } from "./StampBoard";
 import { buildStampBoard, isStampBooth, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
-import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey } from "./AttendeeHomeLanding";
+import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey, type HomeOff } from "./AttendeeHomeLanding";
+import { featureUnavailableMenus, venueHasInfo } from "../../../../lib/attendee-home-extras";
 import { koreaClock, parseHomeSessions, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
@@ -200,6 +201,9 @@ type LoadState =
       eventTime: HomeEventTime;
       intro: string;
       venue: string;
+      /** 행사장 정보 has something to open on the guide page, and the program page is not switched off (추가 메뉴·프로그램 칸). */
+      venueInfo: boolean;
+      programsOpen: boolean;
       /** The organizer's 참가자 문의처 from the public read ("" when none): one line at the bottom of the home. */
       contact?: string;
       /** Whom the home greets and the one status chip; null without a ticket. */
@@ -233,7 +237,7 @@ type LoadState =
       /** The attendee's own gacha ticket balance, derived on the server. */
       ticketBalance: number;
       hasPrograms: boolean;
-      unavailable: HomeMenuKey[];
+      unavailable: HomeOff[];
       /** What a visitor without a ticket can do about applying right now; null when the attendee has a ticket. */
       signup: SignupAvailability | null;
     };
@@ -565,7 +569,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               modules?: unknown;
               program?: unknown;
               photos?: unknown;
-              pageExperience?: { published?: { homeMenus?: unknown; showAnnouncements?: unknown; intro?: unknown; showVenue?: unknown } } | null;
+              pageExperience?: { published?: { homeMenus?: unknown; showAnnouncements?: unknown; intro?: unknown; showVenue?: unknown; showPrograms?: unknown } } | null;
           } | null;
         } | null;
         const eventName = text(publicData?.event?.name);
@@ -599,11 +603,9 @@ export default function HomeShell({ slug }: { slug: string }) {
         });
         const publishedPage = publicData.workspace?.pageExperience?.published;
         const enabled = new Set(Array.isArray(event.features) ? event.features : []);
-        const unavailable: HomeMenuKey[] = [
+        const unavailable: HomeOff[] = [
           ...(publishedPage?.showAnnouncements === false ? ["notice" as const] : []),
-          ...(!enabled.has("draw") ? ["lucky" as const, "roulette" as const] : []),
-          ...(!enabled.has("poll") ? ["vote" as const] : []),
-          ...(!enabled.has("stamp") ? ["stamp" as const] : []),
+          ...featureUnavailableMenus(enabled),
         ];
         // The published look is parsed in one place (event-theme), the same one the
         // ticket, application and engage screens read.
@@ -611,6 +613,10 @@ export default function HomeShell({ slug }: { slug: string }) {
         const homeMenus = normalizeHomeMenus(publishedPage?.homeMenus);
         const intro = text(publishedPage?.intro);
         const venue = publishedPage && (publishedPage as { showVenue?: unknown }).showVenue === false ? "" : text(asRecord(asRecord(publicData.workspace)?.venue)?.name);
+        // 추가 메뉴의 「행사장 정보」 and the 프로그램 tile follow the page builder's own switches, read the way the guide
+        // and program pages read them: the venue needs the 장소 안내 feature, the 장소 switch and something entered.
+        const venueInfo = publishedPage?.showVenue !== false && venueHasInfo(enabled, asRecord(publicData.workspace)?.venue);
+        const programsOpen = publishedPage?.showPrograms !== false;
         const contact = publicRecoveryContact(publicData.workspace, event.features);
         // The photo-first home lists approved participant photos only, and only
         // while the 사진 feature is on. The public projection also carries an
@@ -663,6 +669,8 @@ export default function HomeShell({ slug }: { slug: string }) {
               eventTime,
               intro,
               venue,
+              venueInfo,
+              programsOpen,
               contact,
               attendee: previewAttendee ? { name: "미리보기 참가자", status: "참가 확정", reentry: true } : null,
               photos,
@@ -894,6 +902,8 @@ export default function HomeShell({ slug }: { slug: string }) {
             eventTime,
             intro,
             venue,
+            venueInfo,
+            programsOpen,
             contact,
             attendee: { name: text(ticketData.participant.name), status: homeStatusLabel(ticketData.participant), reentry: asRecord(workspace)?.allowReentry !== false },
             photos,
@@ -1260,7 +1270,7 @@ export default function HomeShell({ slug }: { slug: string }) {
   // 홈의 네 칸이 메뉴다.
 
 
-  const activeMenu = activeTab === "application" ? { label: "모바일 티켓" } : activeTab ? HOME_MENUS.find((menu) => menu.key === activeTab) ?? null : null;
+  const activeMenu = activeTab === "application" ? { label: "신청 정보" } : activeTab ? HOME_MENUS.find((menu) => menu.key === activeTab) ?? null : null;
 
   // a1 white ground unless the agency picked a ground color (a2); the same look as the landing.
   const homeDesign = activeTab === null || activeTab === "qr" || activeTab === "application";
@@ -1286,6 +1296,8 @@ export default function HomeShell({ slug }: { slug: string }) {
           event={state.eventTime}
           intro={state.intro}
           venue={state.venue}
+          venueInfo={state.venueInfo}
+          programsOpen={state.programsOpen}
           attendee={state.attendee}
           notices={state.notices}
           roulette={state.rouletteConfig ? { open: state.rouletteConfig.open, endsAt: state.rouletteConfig.endsAt } : null}

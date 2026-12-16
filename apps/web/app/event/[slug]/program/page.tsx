@@ -39,8 +39,11 @@ async function loadProgramPage(slug: string): Promise<PublicProgramPayload | nul
   return data.event ? data : null;
 }
 
-export default async function ProgramPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function ProgramPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ from?: string | string[] }> }) {
   const { slug } = await params;
+  // The home's 프로그램 칸 opens this page with ?from=home (2026-12-16): its arrow goes back to the home, and the 행사 안내
+  // stays one quiet link away. Any other way in (the guide's 「타임테이블·전체 프로그램 보기」) goes back to the guide as before.
+  const fromHome = (await searchParams).from === "home";
   const data = await loadProgramPage(slug);
   if (!data) notFound();
   const workspace = data.workspace ?? {};
@@ -73,13 +76,14 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
     return { alt, src: `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}` };
   })();
   const guideHref = `/event/${encodeURIComponent(slug)}`;
+  const backHref = fromHome ? `${guideHref}/home` : guideHref;
 
   return (
     <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={theme.accent ?? undefined} className={`${styles.page} public-event-page`}>
       <EventBanner theme={theme} title={eventName || "행사"} />
       <div className={styles.body}>
         <header className={styles.head}>
-          <ProductLink variant="ghost" className={styles.back} href={guideHref} aria-label="행사 안내로 돌아가기">
+          <ProductLink variant="ghost" className={styles.back} href={backHref} aria-label={fromHome ? "참가자 홈으로 돌아가기" : "행사 안내로 돌아가기"}>
             <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </ProductLink>
           <h1>프로그램</h1>
@@ -115,6 +119,8 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
             </dl>
           ) : <p className={styles.empty}>공개된 프로그램이 아직 없습니다.</p>}
         </section>
+
+        {fromHome ? <p className={styles.guideLink}><ProductLink variant="ghost" href={guideHref}>행사 안내 보기</ProductLink></p> : null}
 
         <footer className={styles.brand}>
           <span className={styles.wordmark}>EVENTOUCH</span>
