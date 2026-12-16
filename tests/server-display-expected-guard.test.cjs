@@ -11,6 +11,7 @@ const { test: nodeTest, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const h = require('./helpers/postgres-api-server.cjs');
+const { admitPeople } = require('./helpers/admit-people.cjs');
 const test = h.databaseUrl ? nodeTest : (name, fn) => nodeTest(name, { skip: 'isolated PostgreSQL required' }, fn);
 
 const suffix = crypto.randomUUID().replace(/-/g, '');
@@ -19,7 +20,7 @@ let api, manager, number = 0;
 function person(eventId, name) {
   return {
     id: `person-${crypto.randomUUID()}`, name, phone: `010${crypto.randomInt(10000000, 99999999)}`, email: '', company: '합성', group: '일반',
-    status: 'APPROVED', inside: false, everIn: true, revoked: false,
+    status: 'APPROVED', inside: false, everIn: false, revoked: false,
     ticket: `ET:${eventId}:T-${crypto.randomBytes(32).toString('base64url')}`,
     ticketExpiresAt: new Date(Date.now() + 30 * 86400000).toISOString(),
     registrationType: 'PRE', paymentStatus: 'FREE', answers: {}, consent: null, createdAt: new Date().toISOString(),
@@ -37,12 +38,15 @@ after(async () => { if (api) await api.close(); });
 async function fixture(features = ['screen', 'poll', 'quiz', 'draw'], write = ['programs']) {
   number += 1;
   const eventId = `display-guard-${number}-${suffix}`;
-  const workspace = { ...require('../server/state').emptyWorkspace(), participants: [person(eventId, '합성 1'), person(eventId, '합성 2'), person(eventId, '합성 3')] };
+  const people = [person(eventId, '합성 1'), person(eventId, '합성 2'), person(eventId, '합성 3')];
+  const workspace = { ...require('../server/state').emptyWorkspace(), participants: people };
   await h.insertEvent(api.database, {
     orgId: h.LEGACY_ORG, id: eventId, slug: eventId,
     payload: { id: eventId, slug: eventId, name: '합성 행사', date: '2027-01-16', stage: 'LIVE', features },
     workspace,
   });
+  // Draw pools need people who are really inside: check them in through a desk scan.
+  await admitPeople(api, eventId, people);
   await h.insertMembership(api.database, `manager-${suffix}`, eventId, write);
   const run = (command, payload, id = crypto.randomUUID()) => h.requestJson(api.baseUrl, `/api/events/${eventId}/commands`, {
     method: 'POST', cookie: manager, body: { commandId: id, command, payload },
@@ -167,7 +171,7 @@ test('reveal and stage draw with showOnScreen are atomic; stale draw+output appl
   const module = await f.ok('module.save', { type: 'draw', title: '무대 추첨' });
   await f.ok('module.status', { id: module.module.id, status: 'OPEN' });
   const saved = await f.ok('draw.program.save', {
-    name: '무대 프로그램', quota: 2, moduleId: module.module.id, status: 'OPEN', eligibility: 'PERSON', overlap: 'PROGRAM',
+    name: '무대 프로그램', quota: 2, moduleId: module.module.id, status: 'OPEN', eligibility: 'PERSON', overlap: 'PROGRAM', requireLuckyNumber: false,
     prizeTiers: [{ name: '1등', count: 1 }, { name: '2등', count: 1 }],
   });
   const programId = saved.program.id;

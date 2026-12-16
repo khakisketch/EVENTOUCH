@@ -187,6 +187,8 @@ type LoadState =
       voteSubmitted: boolean;
       ownPicks: Array<{ teamId: string; rank: number | null }>;
       lucky: { number: number; at: string } | null;
+      luckyDigits: number;
+      drawLook: { textColor: string; bgColor: string; bgImage: string } | null;
       roulette: RouletteResult | null;
       rouletteConfig: RouletteConfig | null;
       rewards: RewardEntitlement[];
@@ -616,6 +618,8 @@ export default function HomeShell({ slug }: { slug: string }) {
               voteSubmitted: false,
               ownPicks: [],
               lucky: null,
+              luckyDigits: 2,
+              drawLook: null,
               roulette: null,
               rouletteConfig: null,
               rewards: [],
@@ -699,6 +703,13 @@ export default function HomeShell({ slug }: { slug: string }) {
         const luckyRaw = asRecord(workspace.lucky);
         const lucky = luckyRaw && typeof luckyRaw.number === "number"
           ? { number: luckyRaw.number, at: text(luckyRaw.at) }
+          : null;
+        const luckyDigits = Number.isInteger(asRecord(workspace)?.luckyDigits) && Number(asRecord(workspace)?.luckyDigits) >= 1 && Number(asRecord(workspace)?.luckyDigits) <= 9 ? Number(asRecord(workspace)?.luckyDigits) : 2;
+        const lookRaw = asRecord(asRecord(workspace)?.drawStyle);
+        const lookColor = (value: unknown) => (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : "");
+        const lookFile = text(asRecord(lookRaw?.bgImage)?.fileId);
+        const drawLook = lookRaw
+          ? { textColor: lookColor(lookRaw.textColor), bgColor: lookColor(lookRaw.bgColor), bgImage: /^[A-Za-z0-9_-]{1,160}$/.test(lookFile) ? `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(lookFile)}` : "" }
           : null;
         const rouletteRaw = asRecord(workspace.roulette);
         const roulette = rouletteRaw && typeof rouletteRaw.tier === "number"
@@ -830,6 +841,8 @@ export default function HomeShell({ slug }: { slug: string }) {
             voteSubmitted: workspace.voteSubmitted === true || ownPicks.length > 0,
             ownPicks,
             lucky,
+            luckyDigits,
+            drawLook: drawLook && (drawLook.textColor || drawLook.bgColor || drawLook.bgImage) ? drawLook : null,
             roulette,
             rouletteConfig,
             rewards,
@@ -1257,6 +1270,8 @@ export default function HomeShell({ slug }: { slug: string }) {
             slug={slug}
             hasTicket={state.hasTicket}
             lucky={state.lucky}
+            luckyDigits={state.luckyDigits}
+            drawLook={state.drawLook}
             rewards={state.rewards}
             drawPrograms={state.drawPrograms}
             pending={Boolean(pendingCommands[`${slug}:lucky`])}
@@ -1514,6 +1529,8 @@ function LuckyTab({
   slug,
   hasTicket,
   lucky,
+  luckyDigits,
+  drawLook,
   rewards,
   drawPrograms,
   pending,
@@ -1522,6 +1539,8 @@ function LuckyTab({
   slug: string;
   hasTicket: boolean;
   lucky: { number: number; at: string } | null;
+  luckyDigits: number;
+  drawLook: { textColor: string; bgColor: string; bgImage: string } | null;
   rewards: RewardEntitlement[];
   drawPrograms: DrawProgram[];
   pending: boolean;
@@ -1549,12 +1568,19 @@ function LuckyTab({
 
   return (
     <section className={styles.luckyPanel}>
-      <div className={styles.eticket}>
+      <div
+        className={styles.eticket}
+        style={drawLook ? ({
+          ...(drawLook.textColor ? { color: drawLook.textColor } : {}),
+          ...(drawLook.bgColor ? { background: drawLook.bgColor } : {}),
+          ...(drawLook.bgImage ? { backgroundImage: `linear-gradient(rgb(0 0 0 / 30%), rgb(0 0 0 / 30%)), url("${drawLook.bgImage}")`, backgroundSize: "cover", backgroundPosition: "center" } : {}),
+        } as React.CSSProperties) : undefined}
+      >
         <p className={styles.eticketHead}>럭키 티켓</p>
         <p className={styles.eticketSub}>럭키드로우 번호</p>
         {lucky ? (
           <>
-            <p className={styles.eticketNumber}>{lucky.number}<span>번</span></p>
+            <p className={styles.eticketNumber} aria-label={`럭키번호 ${lucky.number}번`}>{String(lucky.number).padStart(luckyDigits, "0")}<span>번</span></p>
             <p className={styles.eticketNote}>알림톡으로 안내된 번호와 같습니다. 추첨 발표 시 이 번호를 확인하세요.</p>
           </>
         ) : (
@@ -1581,7 +1607,7 @@ function LuckyTab({
               <article key={program.id} className={styles.luckyWinnerItem}>
                 <h4 className={styles.luckyWinnerName}>{program.name}</h4>
                 <p className={styles.luckyWinnerList}>
-                  {program.winners.map((winner) => winner.name).join(", ")}
+                  {program.winners.map((winner) => winner.name || "이름 공개 준비 중").join(", ")}
                 </p>
               </article>
             ))}
