@@ -589,3 +589,34 @@ test('opening a booth link never sends a certification: only the button, scanner
   assert.match(tab, /linkedBlock/);
   assert.match(tab, /<span role="note">\{linkedBlock\}<\/span>/);
 });
+
+test('a refused booth visit says why: closed, waiting, not started, ended, sold out and invalid hours', async () => {
+  const { event, person } = await setup(0);
+  const hour = 3600000;
+  const cases = [
+    ['CLOSED', { status: 'CLOSED' }],
+    ['WAITING', { status: 'WAITING' }],
+    ['NOT_STARTED', { startsAt: new Date(Date.now() + hour).toISOString(), endsAt: new Date(Date.now() + 2 * hour).toISOString() }],
+    ['ENDED', { startsAt: new Date(Date.now() - 2 * hour).toISOString(), endsAt: new Date(Date.now() - hour).toISOString() }],
+    ['SOLD_OUT', { capacity: 1 }],
+    ['INVALID_HOURS', null],
+  ];
+  for (const [reason, fields] of cases) {
+    const b = await addBooth(event, { name: reason, ...(fields || {}) });
+    if (reason === 'SOLD_OUT') {
+      const ws = await readWorkspace(event.id);
+      ws.booths.find((item) => item.id === b.id).used = 1;
+      await writeWorkspace(event.id, ws);
+    }
+    if (reason === 'INVALID_HOURS') {
+      const ws = await readWorkspace(event.id);
+      ws.booths.find((item) => item.id === b.id).startsAt = '2026-11-06T09:00';
+      await writeWorkspace(event.id, ws);
+    }
+    const res = await visit(event, person, b.id);
+    assert.equal(res.status, 409, reason);
+    assert.equal(res.json.code, 'BOOTH_UNAVAILABLE', reason);
+    assert.equal(res.json.details.reason, reason);
+  }
+  assert.equal((await readWorkspace(event.id)).visits.length, 0, 'refusals write nothing');
+});

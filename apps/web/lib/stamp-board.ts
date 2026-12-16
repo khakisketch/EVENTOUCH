@@ -14,6 +14,10 @@ export type StampBoardBooth = {
   stampImageId?: string | null;
 };
 
+// A booth with more per-person stamps than this is drawn as ONE compact slot showing 「획득 n / limit」, so old
+// or hand-edited data (the server now caps new values at 99) can never freeze the attendee tab.
+export const MAX_SLOTS_PER_BOOTH = 20;
+
 export type StampSlot = {
   key: string;
   boothId: string;
@@ -27,6 +31,8 @@ export type StampSlot = {
   // Only unearned slots carry a status chip; an earned stamp is done.
   chip: StampChip | null;
   imageId: string | null;
+  // Set on the single slot that stands for a booth above MAX_SLOTS_PER_BOOTH.
+  compact?: { count: number; limit: number };
 };
 
 // Maps boothOperatingStatus() text to the three words of the design. Anything
@@ -63,6 +69,14 @@ export function buildStampBoard<B extends StampBoardBooth>(
     const limit = Math.max(1, Math.trunc(booth.limit) || 1);
     const earnedCount = Math.min(limit, Math.max(0, Math.trunc(ownVisits[booth.id] ?? 0)));
     const chip = stampChipFor(operatingStatusOf(booth));
+    if (limit > MAX_SLOTS_PER_BOOTH) {
+      const count = Math.min(limit, Math.max(0, Math.trunc(ownVisits[booth.id] ?? 0)));
+      slots.push({
+        key: `${booth.id}:all`, boothId: booth.id, boothName: booth.name, position: 1, limit, earned: count > 0, first: true,
+        chip: count >= limit ? null : chip, imageId: booth.stampImageId ?? null, compact: { count, limit },
+      });
+      continue;
+    }
     for (let index = 0; index < limit; index += 1) {
       const earned = index < earnedCount;
       slots.push({
@@ -84,17 +98,29 @@ export function buildStampBoard<B extends StampBoardBooth>(
 // Spoken description of one slot; the chip text is part of it so the status
 // never depends on colour or on the visual chip alone.
 export function stampSlotLabel(slot: StampSlot): string {
+  if (slot.compact) return `${slot.boothName} 스탬프 ${slot.compact.count}/${slot.compact.limit}, 획득 ${slot.compact.count}개${slot.chip ? `, ${slot.chip.label}` : ""}`;
   const count = slot.limit > 1 ? ` ${slot.position}/${slot.limit}` : "";
   return `${slot.boothName} 스탬프${count}, ${slot.earned ? "획득함" : `미획득, ${slot.chip?.label ?? ""}`}`;
 }
 
 export type StampAlertKind = "limit" | "ended";
 
-// Server refusals that have their own modal. TICKET_INSUFFICIENT and any other
-// code stay inline errors. A booth that has not started yet (대기중) is not an
-// ended mission, so it also stays inline.
-export function stampAlertFor(code: unknown, boothChip: StampChip | null): StampAlertKind | null {
+// Why the server refused a visit with BOOTH_UNAVAILABLE (details.reason).
+export type StampUnavailableReason = "CLOSED" | "WAITING" | "NOT_STARTED" | "ENDED" | "SOLD_OUT" | "INVALID_HOURS";
+
+// Server refusals that have their own modal. Only a booth that is really over (closed, past its end, or out of
+// stock) is 「스탬프 종료」; a booth that has not started or has unreadable hours, TICKET_INSUFFICIENT and any other
+// code stay inline errors.
+export function stampAlertFor(code: unknown, reason?: unknown): StampAlertKind | null {
   if (code === "BOOTH_LIMIT_REACHED") return "limit";
-  if (code === "BOOTH_UNAVAILABLE" && boothChip && boothChip.tone !== "waiting") return "ended";
+  if (code === "BOOTH_UNAVAILABLE" && (reason === "CLOSED" || reason === "ENDED" || reason === "SOLD_OUT")) return "ended";
+  return null;
+}
+
+// Inline copy for refusals without a modal; null keeps the server's own message.
+export function stampUnavailableMessage(code: unknown, reason?: unknown): string | null {
+  if (code !== "BOOTH_UNAVAILABLE") return null;
+  if (reason === "WAITING" || reason === "NOT_STARTED") return "아직 운영 전인 부스입니다.";
+  if (reason === "INVALID_HOURS") return "운영 시간을 확인할 수 없습니다. 현장 스태프에게 문의하세요.";
   return null;
 }

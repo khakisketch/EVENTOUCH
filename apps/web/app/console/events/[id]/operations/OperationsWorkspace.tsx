@@ -2540,7 +2540,7 @@ function BoothDialog({
     capacity !== String(initial?.capacity ?? 0) ||
     limit !== String(initial?.limit ?? 1) ||
     ticketKind !== (initial?.ticketKind ?? "INCREASE") || ticketQty !== String(initial?.ticketQty ?? 1) ||
-    startTime.action !== "keep" || endTime.action !== "keep" || stampImage.action !== "keep";
+    startTime.action !== "keep" || endTime.action !== "keep" || stampImage.action !== "keep" || imageUploading;
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -2624,7 +2624,7 @@ function BoothDialog({
             ...(endTime.action !== "keep" ? { endsAt: endValue } : null),
             ...(initial ? { expectedBooth: { name: initial.name, zone: initial.zone, status: initial.status,
               capacity: initial.capacity, limit: initial.limit, startsAt: initial.startsAt, endsAt: initial.endsAt,
-              ticketKind: initial.ticketKind, ticketQty: initial.ticketQty } } : null),
+              ticketKind: initial.ticketKind, ticketQty: initial.ticketQty, stampImage: initial.stampImageId } } : null),
           });
         }}
       >
@@ -2643,6 +2643,9 @@ function BoothDialog({
                   { label: "상태", latest: BOOTH_STATUS_LABEL[conflict.latest.status] || conflict.latest.status, draft: BOOTH_STATUS_LABEL[status] || status, changed: conflict.latest.status !== status },
                   { label: "수량", latest: conflict.latest.capacity || "제한 없음", draft: Number(capacity) || "제한 없음", changed: conflict.latest.capacity !== Number(capacity) },
                   { label: "1인 횟수", latest: conflict.latest.limit, draft: limit, changed: conflict.latest.limit !== Number(limit) },
+                  { label: "스탬프 이미지", latest: conflict.latest.stampImageId ? "올린 이미지" : "기본 이미지",
+                    draft: stampImage.action === "keep" ? `${conflict.latest.stampImageId ? "올린 이미지" : "기본 이미지"} (최신값 유지)` : stampImage.action === "clear" ? "기본 이미지로 되돌림" : "새로 올린 이미지",
+                    changed: stampImage.action !== "keep" },
                   { label: "시작 시간", latest: boothTimeLabel(conflict.latest.startsAt),
                     draft: startTime.action === "keep" ? `${boothTimeLabel(conflict.latest.startsAt)} (최신값 유지)` : startTime.action === "clear" ? "지움" : (boothTimeFromInput(startTime.value) ? boothTimeLabel(boothTimeFromInput(startTime.value)!) : "입력 확인 필요"),
                     changed: startTime.action !== "keep" },
@@ -2664,6 +2667,7 @@ function BoothDialog({
               <ProductButton type="button" className="button button-secondary" disabled={blocked || busy} onClick={() => {
                 setName(conflict.latest!.name); setZone(conflict.latest!.zone); setStatus(conflict.latest!.status);
                 setCapacity(String(conflict.latest!.capacity)); setLimit(String(conflict.latest!.limit));
+                setStampImage({ action: "keep" }); setImageError("");
                 setStartTime({ action: "keep", value: boothTimeInput(conflict.latest!.startsAt) });
                 setEndTime({ action: "keep", value: boothTimeInput(conflict.latest!.endsAt) });
                 setTimeError(""); onResolveConflict();
@@ -2741,6 +2745,7 @@ function BoothDialog({
               id="booth-limit"
               type="number"
               min={1}
+              max={99}
               inputMode="numeric"
               value={limit}
               onChange={(event) => setLimit(event.target.value)}
@@ -2795,8 +2800,8 @@ function BoothDialog({
           <ProductButton type="button" className="button button-secondary" onClick={() => { if (canClose()) onClose(); }} disabled={busy}>
             취소
           </ProductButton>
-          <ProductButton type="submit" className="button button-primary" disabled={busy || blocked || Boolean(conflict) || !name.trim()}>
-            {busy ? "저장 중입니다" : "부스 저장"}
+          <ProductButton type="submit" className="button button-primary" disabled={busy || blocked || Boolean(conflict) || !name.trim() || imageUploading}>
+            {busy ? "저장 중입니다" : imageUploading ? "이미지 올리는 중" : "부스 저장"}
           </ProductButton>
         </ConsoleFormActions>
       </ValidatedForm>
