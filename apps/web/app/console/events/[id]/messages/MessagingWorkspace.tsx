@@ -2337,6 +2337,8 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     }
     // 사진 문자였는데 보관된 사진이 없으면 일반 문자로 불러온다. 조용히 바꾸지 않고 알린다(59a83895에서 빠졌던 문장).
     const legacyPhotoLine = campaign.channel === "MMS" && !campaign.imageFileId ? " 기존 사진이 없어 일반 문자로 불러왔습니다. 사진 문자가 필요하면 사진을 다시 첨부하세요." : "";
+    // 알림톡은 지금 승인 상태와 맞는 템플릿이 아니면 템플릿을 비운 채 불러오므로, 다시 고르라고 알린다(역시 59a83895에서 빠졌던 문장).
+    const reselectLine = (channel: string, templateUsable: boolean) => (channel === "ALIMTALK" && !templateUsable ? " 승인된 알림톡 템플릿을 다시 선택하세요." : "");
     if (entry.kind === "copy") {
       // Q5 ordinary copy: content only, recipients cleared, schedule cleared.
       const allowedChannels = ["SMS", "LMS", "MMS", "ALIMTALK"];
@@ -2372,7 +2374,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       setAckedPending(null);
       setCampaignFieldError(null);
       setCampaignError(null);
-      setReloadSummary(`〈${campaign.title}〉 내용을 불러왔습니다 · 받는 사람은 비워 두었습니다. 새로 고르세요. 바로 발송되지 않습니다.${legacyPhotoLine}`);
+      setReloadSummary(`〈${campaign.title}〉 내용을 불러왔습니다 · 받는 사람은 비워 두었습니다. 새로 고르세요. 바로 발송되지 않습니다.${legacyPhotoLine}${reselectLine(channel, templateUsable)}`);
       return;
     }
     // ?edit (Q1): the caller cancelled first and reopened with the fresh
@@ -2409,7 +2411,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       setSendPending(null);
       setAckedPending(null);
       setCampaignFieldError(null);
-      setReloadSummary(`〈${campaign.title}〉 내용을 불러왔습니다 · 받는 사람은 비워 두었습니다. 새로 고르세요. 예약 시각은 다시 지정하세요.${legacyPhotoLine}`);
+      setReloadSummary(`〈${campaign.title}〉 내용을 불러왔습니다 · 받는 사람은 비워 두었습니다. 새로 고르세요. 예약 시각은 다시 지정하세요.${legacyPhotoLine}${reselectLine(channel, false)}`);
       return;
     }
     if (state.kind !== "ready") return;
@@ -2447,8 +2449,8 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     setCampaignError(null);
     setReloadSummary(
       eligible.length === 0
-        ? `〈${campaign.title}〉 예약을 불러왔습니다 · 선택 가능한 대상이 없습니다 · 제외 ${excluded}명(취소·삭제). 수신자를 새로 선택하세요. 예약 시각은 다시 지정하세요.${legacyPhotoLine}`
-        : `〈${campaign.title}〉 예약을 불러왔습니다 · 선택 ${eligible.length}명${excluded ? ` · 제외 ${excluded}명(취소·삭제)` : ""}. 새 발송 전 내용·대상을 확인하세요. 예약 시각은 다시 지정하세요.${legacyPhotoLine}`
+        ? `〈${campaign.title}〉 예약을 불러왔습니다 · 선택 가능한 대상이 없습니다 · 제외 ${excluded}명(취소·삭제). 수신자를 새로 선택하세요. 예약 시각은 다시 지정하세요.${legacyPhotoLine}${reselectLine(channel, false)}`
+        : `〈${campaign.title}〉 예약을 불러왔습니다 · 선택 ${eligible.length}명${excluded ? ` · 제외 ${excluded}명(취소·삭제)` : ""}. 새 발송 전 내용·대상을 확인하세요. 예약 시각은 다시 지정하세요.${legacyPhotoLine}${reselectLine(channel, false)}`
     );
   }
 
