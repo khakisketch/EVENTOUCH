@@ -2,6 +2,59 @@
 
 `docker-compose.yml`, `docker-compose.managed.yml`, the environment examples, and the scripts define current runtime settings. This document owns operational data safety and acceptance gates.
 
+## 테스트 서버와 운영 서버
+
+코드는 두 단계로 올라간다. 운영에는 테스트 서버에서 확인하고 릴리스 PR이 승인되어 `main`에 합쳐진 커밋만 배포한다.
+
+| 브랜치 | 서버 | 접속 | 배포 |
+|---|---|---|---|
+| 기능 브랜치 → PR → `develop` | 테스트 서버 (Tailscale tailnet 안의 기기) | tailnet에 연결된 기기에서만 | `develop` push → CI 통과 → 자동 배포(설정된 경우), 또는 서버에서 수동 |
+| `develop` → 릴리스 PR → `main` | 운영 서버 (VPS, 준비 중) | 인터넷 HTTPS | `main` push → CI 통과 → GitHub `production` 환경 승인 → 배포 |
+
+배포 조건인 "CI 통과"는 `test`(단위·DB 통합)·`security`·`mobile`·`accessibility` job이다. 브라우저 감사 `web` job은 2026-12-09 `main`(ea00e69e)부터 이미 실패 중이어서 배포 조건에서 빠져 있다. 결과는 계속 보고되므로 릴리스 PR에서 실패 목록이 기준선보다 늘지 않았는지 확인하고, 감사가 다시 통과하면 `ci.yml`의 배포 `needs`에 `web`을 넣는다.
+
+두 서버는 서로 다른 기기, 다른 compose 프로젝트(`eventouch-test`, `eventouch-prod`), 다른 비밀 파일·DB·관리자 계정을 쓴다. 테스트 서버는 메일·문자를 mock으로 두고 Solapi 값을 비워 실발송하지 않는다([`ops/test.env.example`](../ops/test.env.example)). 테스트 서버에서 만든 데이터는 운영으로 옮기지 않는다.
+
+### 배포 스크립트
+
+서버 호스트의 저장소 checkout에서 [`scripts/deploy/deploy.sh`](../scripts/deploy/deploy.sh)를 실행한다. 자동 배포도 같은 스크립트를 SSH로 실행한다.
+
+```bash
+scripts/deploy/deploy.sh test                                   # origin/develop 최신
+scripts/deploy/deploy.sh test --ref <커밋>                       # 특정 커밋(되돌리기 포함)
+scripts/deploy/deploy.sh production --confirm-production         # origin/main 최신, 릴리스 승인 후에만
+scripts/deploy/deploy.sh test --dry-run                          # 실행할 명령만 출력
+```
+
+스크립트는 대상 커밋이 해당 브랜치에 포함됐는지(운영은 `origin/main` 필수), 비밀 파일이 저장소 밖에 있고 필수 값이 있는지, Docker 디스크 여유가 5GB 이상인지 확인한다. 실행 중인 DB가 있으면 먼저 백업한다(Node 24가 있으면 `scripts/backup.cjs`로 DB+파일, 없으면 DB만). 운영은 백업이 실패하면 중단한다. 그다음 API·웹 이미지만 다시 빌드해 교체하고 DB 컨테이너와 볼륨은 건드리지 않으며, `/api/readyz`로 준비 상태를 확인한다. 마이그레이션은 API 시작 시 additive로 적용된다. 실패하면 로그와 함께 되돌리는 명령(`--ref <이전 커밋>`)을 출력한다. 배포 이력은 `~/.local/state/eventouch/<프로젝트>.history`에 남는다.
+
+### 테스트 서버 처음 설정 (한 번)
+
+1. 테스트 서버 기기에 Docker Engine, Docker Compose v2.17 이상, git, Tailscale을 설치한다. 가능하면 Node 24도 설치한다(백업에 업로드 파일까지 포함하기 위해).
+2. 배포 전용 사용자로 저장소를 clone한다(예: `~/eventouch`). 이 checkout에서는 직접 편집하지 않는다.
+3. `ops/test.env.example`을 `~/.config/eventouch/test.env`로 복사해 `chmod 600` 하고 값을 채운다. `HOST_PORT=127.0.0.1:8777`로 웹을 루프백에만 연다.
+4. `scripts/deploy/deploy.sh test`로 첫 배포를 한다.
+5. tailnet에 HTTPS로 공개한다: `tailscale serve --bg --https=443 http://127.0.0.1:8777`. 나오는 `https://<기기>.<tailnet>.ts.net` 주소를 `EVENTOUCH_PUBLIC_URL`에 넣고 다시 배포한다. 휴대폰으로 참가자 화면·QR을 시험하려면 그 휴대폰도 Tailscale 앱으로 같은 tailnet에 연결해야 한다. `tailscale funnel`(인터넷 공개)은 쓰지 않는다.
+
+### 자동 배포 설정 (선택)
+
+설정하지 않아도 된다. 설정 전에는 CI가 배포 단계를 "설정 안 됨"으로 건너뛰고, 위 수동 배포를 쓴다.
+
+1. Tailscale 관리 화면 Access controls에서 태그와 SSH 규칙을 추가한다. 예: `tagOwners`에 `"tag:ci"`와 `"tag:eventouch-test"`, 테스트 서버 기기에 `tag:eventouch-test` 지정, `ssh` 규칙 `{"action": "accept", "src": ["tag:ci"], "dst": ["tag:eventouch-test"], "users": ["<배포 사용자>"]}`. 테스트 서버에서 `tailscale up --ssh`(Tailscale SSH)를 켠다.
+2. Tailscale 관리 화면 Settings → OAuth clients에서 `auth_keys` 쓰기 권한과 `tag:ci`만 가진 OAuth 클라이언트를 만든다. GitHub 러너는 매번 임시(ephemeral) 노드로 들어왔다가 사라진다.
+3. GitHub 저장소 Settings → Environments에서 `test` 환경을 만들고 **Deployment branches를 `develop`으로 제한**한다. secrets `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`와 vars `DEPLOY_HOST`(tailnet 기기 이름), `DEPLOY_USER`, `DEPLOY_APP_DIR`(서버의 저장소 경로), 선택 `DEPLOY_URL`을 넣는다. 호스트 키를 고정하려면 `DEPLOY_KNOWN_HOSTS`를 추가한다.
+4. 이후 `develop`에 합쳐지면 CI(테스트·보안·모바일·접근성)가 통과한 뒤 자동으로 테스트 서버에 배포된다. Actions 화면의 Deploy → Run workflow로 `develop`에서 다시 배포할 수도 있다.
+
+공개 저장소이므로 호스트 이름·tailnet 이름·비밀값은 저장소가 아니라 GitHub 환경 값에만 둔다. PR과 포크에서는 배포 job이 실행되지 않는다.
+
+### 운영 서버 (VPS) — 준비되면
+
+1. VPS에 Docker·Compose·git·Node 24와 리버스 프록시(예: [`ops/Caddyfile.example`](../ops/Caddyfile.example)의 Caddy)를 설치하고, 도메인을 연결한다. SSH는 Tailscale로만 받도록 VPS도 tailnet에 넣는 것을 권장한다(공개 SSH 포트를 닫을 수 있다).
+2. `ops/production.env.example`을 `~/.config/eventouch/production.env`로 복사해 값을 채운다(운영 전용 비밀번호·관리자). 실발송 값은 [연동 계약](INTEGRATIONS.md) 수용 뒤에만 채운다. `EVENTOUCH_WEB_TRUSTED_PROXIES`는 프록시의 실제 접속 주소를 확인해 지정한다(아래 "현장 접수 규모와 접속 주소").
+3. GitHub `production` 환경: **Deployment branches를 `main`으로 제한하고 Required reviewers(오너)를 지정**한다. 테스트와 같은 이름의 secrets·vars를 운영 값으로 넣는다.
+4. 릴리스 PR이 `main`에 합쳐지면 CI 통과 후 배포 job이 오너 승인을 기다린다. 승인하면 배포된다. 수동으로는 VPS에서 `scripts/deploy/deploy.sh production --confirm-production`.
+5. 운영 첫 배포 전후에는 아래 "Backup and restore"의 백업 일정·복원 리허설과 "Release and human acceptance"의 수용 기록을 따른다. 자동 배포가 성공해도 운영 수용을 대신하지 않는다.
+
 ## Data and secrets
 
 - PostgreSQL and uploaded files are one user-data set. Keep both persistent across restart and upgrade. Do not run `docker compose down -v`, reset a volume, overwrite an existing storage directory, or use a database reset to resolve a migration or permission error.
