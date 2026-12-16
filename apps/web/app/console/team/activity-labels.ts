@@ -109,6 +109,9 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   // Operations (desks, booths, checks, staff).
   "desk.save": "데스크 저장",
   "desk.set-open": "데스크 가동 변경",
+  "desk.delete": "데스크 삭제",
+  "desk.duplicate": "데스크 복제",
+  "check.import-apply": "출입 기록 파일 등록",
   "staff.assign": "스태프 배정",
   "staff.unassign": "스태프 배정 해제",
   "check.scan": "출입 스캔",

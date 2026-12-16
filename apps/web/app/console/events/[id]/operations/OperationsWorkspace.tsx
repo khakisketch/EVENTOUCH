@@ -29,6 +29,7 @@ import uiStyles from "../../../console-ui/console-ui.module.css";
 import styles from "./operations.module.css";
 import { DeskCard, LocationRow, RunSwitch, StaffFaces, StatusDot, type Staffer } from "./LocationParts";
 import DeskPoster, { BoothPoster } from "./DeskPoster";
+import CheckinImportDialog from "./CheckinImportDialog";
 import { ChevronRightIcon } from "../../../console-ui/ConsoleIcons";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { fitImage } from "../../../../../lib/image-fit";
@@ -115,7 +116,7 @@ type State =
 type Failure = { message: string; field?: string };
 type BoothVisitRow = { id: string; boothId: string; name: string; at: string; corrected: boolean; reason: string };
 type OperationAttempt = { eventId: string; command: string; payload: Record<string, unknown>; successMessage: string; fingerprint: string; commandId: string };
-const OPERATION_COMMANDS = new Set(["desk.save", "desk.set-open", "booth.save", "booth.mode", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"]);
+const OPERATION_COMMANDS = new Set(["desk.save", "desk.set-open", "desk.delete", "desk.duplicate", "booth.save", "booth.mode", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"]);
 
 function randomCommandId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -290,6 +291,11 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const [assignPreset, setAssignPreset] = useState<{ type?: string; targetId?: string; accountId?: string } | null>(null);
   const [detail, setDetail] = useState<{ type: "DESK" | "BOOTH"; id: string } | null>(null);
   const [deskStopPending, setDeskStopPending] = useState<Desk | null>(null);
+  // Desk delete/duplicate and the check-in file import (IO-D05, IO-D07).
+  const [selectedDeskIds, setSelectedDeskIds] = useState<string[]>([]);
+  const [selectMode, setSelectMode] = useState(false);
+  const [deskDeletePending, setDeskDeletePending] = useState<Desk[] | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   // 중지 확인은 누른 자리(진행 중 보드 또는 설정의 목록)에 뜬다.
   const [deskStopOrigin, setDeskStopOrigin] = useState<"board" | "list">("list");
   // Team handoff notice (UI only): says why a requested ?assignAccount=
@@ -470,6 +476,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               if (typeof item !== "object" || item === null) return [];
               const desk = item as Record<string, unknown>;
               if (typeof desk.id !== "string" || !desk.id) return [];
+              // A deleted desk stays in the record for old check rows but is not a desk to work with.
+              if (desk.deletedAt) return [];
               return [{
                 id: desk.id,
                 name: typeof desk.name === "string" ? desk.name : null,
@@ -1207,6 +1215,27 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
     .filter((assignment) => assignment.type === type && assignment.targetId === targetId)
     .map((assignment) => ({ assignmentId: assignment.id, accountId: assignment.accountId, name: accountName.get(assignment.accountId) ?? "알 수 없는 계정" }));
   const staffLabel = (list: Staffer[]) => (list.length ? `담당 ${list.map((person) => person.name).join(", ")}` : "");
+  const selectedDesks = desks.filter((desk) => selectedDeskIds.includes(desk.id));
+  const deskDeleteConfirm = deskDeletePending ? (
+    <ConsoleConfirm
+      summary={`${deskDeletePending.length === 1 ? `${deskDeletePending[0].name || "데스크"}를` : `데스크 ${deskDeletePending.length}곳을`} 삭제할까요? 출입 기록과 참가자 상태는 그대로 남습니다. 삭제한 데스크로는 더 이상 입장·퇴장을 처리할 수 없고, 담당 스태프 배정과 기다리는 도착은 정리됩니다.`}
+      confirmLabel="삭제"
+      busy={busy}
+      tone="danger"
+      onConfirm={() => {
+        const targets = deskDeletePending;
+        setDeskDeletePending(null);
+        setDetail(null);
+        void runCommand(
+          "desk.delete",
+          { ids: targets.map((desk) => desk.id),
+            expectedDesks: targets.map((desk) => ({ id: desk.id, name: desk.name, action: desk.action, mode: desk.mode, open: desk.open })) },
+          targets.length === 1 ? `${targets[0].name || "데스크"}를 삭제했습니다.` : `데스크 ${targets.length}곳을 삭제했습니다.`
+        ).then((ok) => { if (ok) { setSelectedDeskIds([]); setSelectMode(false); } });
+      }}
+      onCancel={() => setDeskDeletePending(null)}
+    />
+  ) : null;
   const deskStopConfirm = deskStopPending ? (
     <ConsoleConfirm
       summary={`${deskStopPending.name || "데스크"}를 중지할까요? 중지하면 이 데스크로 입장·퇴장을 처리할 수 없습니다.`}
@@ -1487,15 +1516,17 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             description={<StepPill n={1} tone={desks.length ? "ok" : "todo"}>{desks.length ? `완료 · 데스크 ${desks.length}곳${deskOpenCount === desks.length ? "" : ` (가동 ${deskOpenCount}곳)`}` : "데스크를 만드세요"}</StepPill>}
             className={`${styles.anchorSection} ${styles.stepSection}${desks.length ? "" : ` ${styles.stepAmber}`}`}
             action={(
-              <ProductButton
-                type="button"
-                variant={desks.length ? "ghost" : "primary"}
-                disabled={onsiteBlocked || Boolean(deskConflict)}
-                title={onsiteBlocked ? onsiteNoWriteReason : undefined}
-                onClick={() => { setEditingDesk(null); setDeskOpen(true); setFailure(null); }}
-              >
-                데스크 추가
-              </ProductButton>
+              <>
+                <ProductButton
+                  type="button"
+                  variant={desks.length ? "ghost" : "primary"}
+                  disabled={onsiteBlocked || Boolean(deskConflict)}
+                  title={onsiteBlocked ? onsiteNoWriteReason : undefined}
+                  onClick={() => { setEditingDesk(null); setDeskOpen(true); setFailure(null); }}
+                >
+                  데스크 추가
+                </ProductButton>
+              </>
             )}
           >
             {deskConflict?.kind === "toggle" ? <section className={styles.deskConflict} aria-labelledby="desk-conflict-heading">
@@ -1528,21 +1559,31 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                       openLabel="상세"
                       onOpen={() => setDetail({ type: "DESK", id: desk.id })}
                       control={(
-                        <RunSwitch
-                          name={deskLabel}
-                          on={desk.open}
-                          disabled={toggleBlocked}
-                          reason={onsiteBlocked ? onsiteNoWriteReason : !desk.open && deskIncomplete ? "이름과 방향·화면 방식을 먼저 확인하세요" : undefined}
-                          onToggle={() => {
-                            if (desk.open) { setDeskStopOrigin("list"); setDeskStopPending(desk); return; }
-                            void runCommand(
-                              "desk.set-open",
-                              { id: desk.id, open: true, expectedOpen: desk.open,
-                                expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
-                              `${desk.name || "데스크"}를 가동했습니다.`
-                            );
-                          }}
-                        />
+                        <span className={selectMode ? styles.deskRowSelect : undefined}>
+                          {selectMode ? (
+                            <label className={styles.deskSelect}>
+                              <input type="checkbox" checked={selectedDeskIds.includes(desk.id)} disabled={busy || onsiteBlocked}
+                                onChange={(event) => setSelectedDeskIds((current) => event.target.checked ? [...current, desk.id] : current.filter((id) => id !== desk.id))} />
+                              <span>선택</span>
+                              <span className="sr-only"> {deskLabel}</span>
+                            </label>
+                          ) : null}
+                          <RunSwitch
+                            name={deskLabel}
+                            on={desk.open}
+                            disabled={toggleBlocked}
+                            reason={onsiteBlocked ? onsiteNoWriteReason : !desk.open && deskIncomplete ? "이름과 방향·화면 방식을 먼저 확인하세요" : undefined}
+                            onToggle={() => {
+                              if (desk.open) { setDeskStopOrigin("list"); setDeskStopPending(desk); return; }
+                              void runCommand(
+                                "desk.set-open",
+                                { id: desk.id, open: true, expectedOpen: desk.open,
+                                  expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
+                                `${desk.name || "데스크"}를 가동했습니다.`
+                              );
+                            }}
+                          />
+                        </span>
                       )}
                     />
                   );
@@ -1551,7 +1592,33 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             ) : (
               <ConsoleEmptyState title="등록된 데스크가 없습니다" description="진행 중으로 바꾸려면 가동 중인 입장 데스크가 하나 필요합니다." />
             )}
+            {desks.length ? (
+              <div className={styles.deskTools}>
+                {selectMode ? (
+                  <>
+                    <span className={styles.deskToolsCount} role="status">{selectedDesks.length}개 선택됨</span>
+                    <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked || Boolean(deskConflict) || !selectedDesks.length} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
+                      onClick={() => setDeskDeletePending(selectedDesks)}>
+                      선택 삭제
+                    </ProductButton>
+                    <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => { setSelectMode(false); setSelectedDeskIds([]); }}>취소</ProductButton>
+                  </>
+                ) : (
+                  <>
+                    <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
+                      onClick={() => setSelectMode(true)}>
+                      여러 개 선택
+                    </ProductButton>
+                    <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
+                      onClick={() => { setFailure(null); setImportOpen(true); }}>
+                      출입 기록 파일로 등록
+                    </ProductButton>
+                  </>
+                )}
+              </div>
+            ) : null}
             {liveBoard && deskStopOrigin === "board" ? null : deskStopConfirm}
+            {deskDeleteConfirm}
           </ConsoleSection>
 
           <ConsoleSection
@@ -1942,6 +2009,14 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       ) : null}
       </SetupFold>
 
+      {importOpen ? (
+        <CheckinImportDialog
+          eventId={eventId}
+          desks={desks.map((desk) => ({ id: desk.id, name: desk.name || "", action: desk.action || "" }))}
+          onClose={() => setImportOpen(false)}
+          onApplied={(message) => { setNotice(message); reload(); }}
+        />
+      ) : null}
       {deskOpen ? (
         <DeskDialog
           busy={busy}
@@ -2014,6 +2089,12 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               setFailure(null);
             }}
             onRelease={(assignmentId) => void runCommand("staff.unassign", { id: assignmentId }, "배정을 해제했습니다.")}
+            onDuplicate={desk ? () => {
+              setDetail(null);
+              void runCommand("desk.duplicate", { id: desk.id, expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
+                "데스크를 복제했습니다. 복제한 데스크는 중지 상태입니다.");
+            } : undefined}
+            onDelete={desk ? () => { setDetail(null); setDeskDeletePending([desk]); } : undefined}
             extra={booth ? (
               <BoothVisitList
                 visits={state.visits.filter((visit) => visit.boothId === booth.id).slice(0, 30)}
@@ -2051,7 +2132,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   );
 }
 
-function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, releaseBlocked, releaseReason, poster, extra, onClose, onEdit, onRelease }: {
+function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, releaseBlocked, releaseReason, poster, extra, onClose, onEdit, onRelease, onDuplicate, onDelete }: {
+  onDuplicate?: () => void;
+  onDelete?: () => void;
   poster?: ReactNode;
   extra?: ReactNode;
   title: string;
@@ -2097,6 +2180,8 @@ function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, releas
       {extra}
       <ConsoleFormActions>
         <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={blocked ? reason : undefined} onClick={onEdit}>{kind} 편집</ProductButton>
+        {onDuplicate ? <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={blocked ? reason : undefined} onClick={onDuplicate}>복제</ProductButton> : null}
+        {onDelete ? <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={blocked ? reason : undefined} onClick={onDelete}>삭제</ProductButton> : null}
       </ConsoleFormActions>
     </ConsoleDialog>
   );

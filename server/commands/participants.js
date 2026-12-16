@@ -342,7 +342,7 @@ async function authorizeGrants(client, event, workspace, account, command, assig
     [String(assignmentId), String(account.id), event.id]
   );
   const row = assignment.rows[0];
-  if (!row || row.type !== 'DESK' || !list(workspace.desks).some((desk) => desk && String(desk.id) === String(row.target_id))) {
+  if (!row || row.type !== 'DESK' || !list(workspace.desks).some((desk) => desk && String(desk.id) === String(row.target_id) && !desk.deletedAt)) {
     throw failure(403, '권한을 확인하세요');
   }
   return current.role;
