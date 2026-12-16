@@ -6,10 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
 
-# A new push to the same ref supersedes an in-flight run.
+# A new push to the same ref supersedes an in-flight run — except on develop
+# and main, whose runs end in a server deployment that must not be cut off.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
 
 # The vanilla app is retired: apps/web (Next) is the sole UI and the Node
 # server is API-only. Every browser audit drives the running Next build
@@ -541,3 +542,26 @@ jobs:
             ${{ env.EVENTOUCH_CI_CAPTURES }}
           retention-days: 7
           if-no-files-found: ignore
+
+  # 테스트·운영 서버 배포 (.github/workflows/deploy.yml, docs/DEPLOY.md).
+  # 검사가 통과한 push 에서만 실행한다. PR·포크에서는 실행되지 않는다.
+  # `web`(브라우저 감사)은 2026-12-09 main(ea00e69e)부터 이미 실패 중이라 배포 조건에서
+  # 빼 두었다. 결과는 그대로 보고되며, 릴리스 PR 에서 실패 목록을 기준선과 비교해 확인한다.
+  # 감사가 다시 초록이 되면 needs 에 web 을 넣는다.
+  deploy-test:
+    needs: [test, security, mobile, accessibility]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      target: test
+      ref: ${{ github.sha }}
+    secrets: inherit
+
+  deploy-production:
+    needs: [test, security, mobile, accessibility]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      target: production
+      ref: ${{ github.sha }}
+    secrets: inherit
