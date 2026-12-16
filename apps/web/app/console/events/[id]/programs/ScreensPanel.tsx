@@ -242,7 +242,8 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, options, d
   useEffect(() => {
     if (!ask || !(ask.kind === "policy" ? policyLocked : locked)) return;
     setAsk(null);
-    say(noteScopeOf(ask), "warning", "처리 중이거나 최신 상태를 확인하지 못해 확인을 닫았습니다. 잠금이 풀리면 다시 시도하세요.");
+    // 잠기면 일괄·행 조작부가 사라질 수 있어 알림은 목록 위(항상 보이는 곳)에 둔다.
+    say(SCOPE_LIST, "warning", "처리 중이거나 최신 상태를 확인하지 못해 확인을 닫았습니다. 잠금이 풀리면 다시 시도하세요.");
   }, [ask, locked, policyLocked]);
   // 불확실 알림은 한 곳에만 있다: 생기면 시선이 그리로 가게 한다.
   useEffect(() => { if (uncertain) uncertainRef.current?.scrollIntoView?.({ block: "center" }); }, [uncertain]);
