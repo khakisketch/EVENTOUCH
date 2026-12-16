@@ -973,7 +973,8 @@ function updateBooth(workspace, event, input) {
     const strings = ['name', 'zone', 'status', 'startsAt', 'endsAt'];
     const numbers = ['capacity', 'limit'];
     // Older guarded editors omit the ticket fields; those are only compared when sent.
-    const guardsTickets = Object.hasOwn(expected, 'ticketKind') || Object.hasOwn(expected, 'ticketQty');
+    const guardsTickets = Boolean(expected) && typeof expected === 'object' &&
+      (Object.hasOwn(expected, 'ticketKind') || Object.hasOwn(expected, 'ticketQty'));
     if (!old || !expected || typeof expected !== 'object' || Array.isArray(expected) ||
         strings.some((key) => typeof expected[key] !== 'string') ||
         numbers.some((key) => typeof expected[key] !== 'number' || !Number.isFinite(expected[key])) ||
