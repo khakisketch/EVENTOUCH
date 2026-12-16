@@ -143,6 +143,7 @@
     "web:attendee-retry:audit": "node scripts/web-attendee-response-loss-audit.cjs",
     "web:attendee-receipt:audit": "node scripts/web-attendee-receipt-audit.cjs",
     "web:attendee-result:audit": "node scripts/web-attendee-result-audit.cjs",
+    "web:quiz-live:audit": "node scripts/web-quiz-live-audit.cjs",
     "web:operator-receipt:audit": "node scripts/web-operator-receipt-audit.cjs",
     "web:operator-cross-tab-receipt:audit": "node scripts/web-operator-cross-tab-receipt-audit.cjs",
     "web:ticket-copy-recovery:audit": "node scripts/web-ticket-copy-recovery-audit.cjs direct && node scripts/web-ticket-copy-recovery-audit.cjs lost && node scripts/web-ticket-copy-recovery-audit.cjs storage && node scripts/web-ticket-copy-recovery-audit.cjs removed",

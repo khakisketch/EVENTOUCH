@@ -99,6 +99,10 @@ async function transitionStage(ctx, nextStage) {
   const nextIndex = STAGES.indexOf(stage);
   if (nextIndex < 0) throw ctx.fail(400, '진행 단계를 확인하세요', 'stage');
   if (nextIndex < currentIndex) throw ctx.fail(409, '행사 진행 단계는 이전 상태로 되돌릴 수 없습니다');
+  // A running quiz owns the board and the phones; ending or archiving the event under it would strand it.
+  if (['ENDED', 'ARCHIVED'].includes(stage) && stage !== current && ctx.workspace.quizLive && ctx.workspace.quizLive.active === true) {
+    throw ctx.fail(409, '퀴즈 진행을 먼저 종료하세요', undefined, 'QUIZ_LIVE_ACTIVE');
+  }
   if (stage === 'LIVE' && current !== 'LIVE') {
     if (!hasOpenEntryDesk(ctx.workspace)) {
       throw ctx.fail(409, '입장 데스크를 하나 이상 가동하세요');
