@@ -114,6 +114,7 @@ type TicketWorkspace = {
   voteConfig?: unknown;
   drawPrograms?: unknown;
   booths?: unknown;
+  ticketBalance?: unknown;
   visits?: unknown;
   stampMode?: unknown;
   stampGoal?: unknown;
@@ -128,6 +129,8 @@ type HomeBooth = {
   endsAt: string | null;
   capacity: number;
   used: number;
+  ticketKind: "NONE" | "INCREASE" | "DECREASE";
+  ticketQty: number;
 };
 type StampMode = "SELF" | "STAFF";
 type PendingGuestCommand = {
@@ -196,6 +199,8 @@ type LoadState =
       refreshFailed?: boolean;
       booths: HomeBooth[];
       ownVisits: Record<string, number>;
+      /** The attendee's own gacha ticket balance, derived on the server. */
+      ticketBalance: number;
       hasPrograms: boolean;
       unavailable: HomeMenuKey[];
       /** What a visitor without a ticket can do about applying right now; null when the attendee has a ticket. */
@@ -620,6 +625,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               serverClock: null,
               booths: [],
               ownVisits: {},
+              ticketBalance: 0,
               hasPrograms,
               unavailable,
               signup,
@@ -790,9 +796,12 @@ export default function HomeShell({ slug }: { slug: string }) {
                 endsAt: typeof booth.endsAt === "string" ? booth.endsAt || null : booth.endsAt == null ? null : "invalid",
                 capacity: Math.max(0, Number(booth.capacity) || 0),
                 used: Math.max(0, Number(booth.used) || 0),
+                ticketKind: booth.ticketKind === "INCREASE" || booth.ticketKind === "DECREASE" ? booth.ticketKind : "NONE",
+                ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(booth.ticketQty)) || 1)),
               }];
             })
           : [];
+        const ticketBalance = Math.max(0, Math.trunc(Number(workspace.ticketBalance)) || 0);
         const ownVisits: Record<string, number> = {};
         if (Array.isArray(workspace.visits)) {
           for (const item of workspace.visits) {
@@ -834,6 +843,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             serverClock,
             booths,
             ownVisits,
+            ticketBalance,
             hasPrograms,
             unavailable,
             signup,
@@ -1289,13 +1299,19 @@ export default function HomeShell({ slug }: { slug: string }) {
             serverClock={state.serverClock}
             booths={state.booths}
             ownVisits={state.ownVisits}
+            eventId={state.eventId}
+            ticketBalance={state.ticketBalance}
             stampStatus={state.stampStatus}
             pending={Boolean(pendingCommands[`${slug}:stamp`])}
             onDirtyChange={onDetailDirtyChange}
             onVisit={async (code) => {
               const data = await postGuestCommand(state.eventId, "stamp", "booth.visit", { code });
               refresh();
-              return { name: text(data.name), booth: text(data.booth) };
+              return {
+                name: text(data.name), booth: text(data.booth),
+                delta: typeof data.delta === "number" ? data.delta : null,
+                balance: typeof data.balanceAfter === "number" ? data.balanceAfter : null,
+              };
             }}
           />
         )}
@@ -1956,6 +1972,8 @@ function StampTab({
   serverClock,
   booths,
   ownVisits,
+  eventId,
+  ticketBalance,
   stampStatus,
   pending,
   onDirtyChange,
@@ -1969,10 +1987,12 @@ function StampTab({
   serverClock: ServerClock | null;
   booths: HomeBooth[];
   ownVisits: Record<string, number>;
+  eventId: string;
+  ticketBalance: number;
   stampStatus?: "checking" | "stale";
   pending: boolean;
   onDirtyChange: (dirty: boolean) => void;
-  onVisit: (code: string) => Promise<{ name: string; booth: string }>;
+  onVisit: (code: string) => Promise<{ name: string; booth: string; delta: number | null; balance: number | null }>;
 }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1981,7 +2001,15 @@ function StampTab({
   const [done, setDone] = useState<string | null>(null);
   const busyRef = useRef(false);
   const clock = readServerClock(serverClock);
-  const availableBooths = stampStatus ? [] : booths.filter((booth) => boothCanAttempt(boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs)) && (ownVisits[booth.id] ?? 0) < booth.limit);
+  // A gacha booth has no per-person count; the ticket balance is its limit.
+  const availableBooths = stampStatus ? [] : booths.filter((booth) => boothCanAttempt(boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs)) &&
+    (booth.ticketKind === "DECREASE" || (ownVisits[booth.id] ?? 0) < booth.limit));
+  // Fixed booth URL (?view=stamp&booth=ID): opening it only shows the booth. Nothing is sent until 「인증하기」 is tapped.
+  const [linkedBoothId, setLinkedBoothId] = useState<string | null>(null);
+  useEffect(() => {
+    setLinkedBoothId(new URLSearchParams(window.location.search).get("booth")?.trim().slice(0, 120) || null);
+  }, []);
+  const linkedBooth = linkedBoothId ? booths.find((booth) => booth.id === linkedBoothId) ?? null : null;
   const nextBooth = availableBooths[0];
   const canVisit = Boolean(nextBooth);
 
@@ -1999,6 +2027,13 @@ function StampTab({
   // A camera app hands over the code with the surrounding text; keep the
   // token from ET:BOOTH: on so copy/paste works without manual trimming.
   function normalize(value: string): string {
+    // A booth URL (the new fixed QR) and the legacy ET:BOOTH: text both work, so already printed QR codes stay valid.
+    const link = value.match(/\/event\/([^/?#\s]+)[^\s]*[?&]booth=([^&#\s]+)/);
+    if (link) {
+      let linkSlug = "", boothId = "";
+      try { linkSlug = decodeURIComponent(link[1]); boothId = decodeURIComponent(link[2]); } catch { /* malformed link: the server rejects the code */ }
+      return `ET:BOOTH:${linkSlug === slug ? eventId : `other-${linkSlug}`}:${boothId}`;
+    }
     const marker = "ET:BOOTH:";
     const at = value.indexOf(marker);
     return (at === -1 ? value : value.slice(at)).trim();
@@ -2012,12 +2047,17 @@ function StampTab({
     setDone(null);
     try {
       const visit = await onVisit(normalize(value));
-      setDone(`${visit.name || "참가자"}님 · ${visit.booth || "부스"} 인증을 기록했습니다.`);
+      setDone(`${visit.name || "참가자"}님 · ${visit.booth || "부스"} 인증을 기록했습니다.` +
+        (visit.delta !== null && visit.balance !== null ? ` ${visit.delta > 0 ? "+" : "-"}${Math.abs(visit.delta)} · 잔액 ${visit.balance}장` : ""));
       setCode("");
     } catch (error) {
       const details = error as { kind?: unknown; message?: unknown; code?: unknown };
       if (details.kind === "uncertain") return;
       const limitReached = details.code === "BOOTH_LIMIT_REACHED";
+      if (details.code === "TICKET_INSUFFICIENT") {
+        setFailure({ limitReached: false, message: "이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요." });
+        return;
+      }
       if (limitReached) setCode((current) => normalize(current) === normalize(value) ? "" : current);
       setFailure({
         limitReached,
@@ -2037,6 +2077,27 @@ function StampTab({
           <h2 id="stamp-progress-title" className={styles.stampProgressTitle}>내 부스 인증</h2>
           <span className={styles.stampModeBadge}>{mode === "SELF" ? "직접 인증" : "직원 인증"}</span>
         </div>
+        {booths.some((booth) => booth.ticketKind !== "NONE") ? (
+          <p className={styles.stampTicketBalance} role="status">이용권 {ticketBalance}장</p>
+        ) : null}
+        {linkedBoothId ? (
+          <div className={styles.stampLinkedBooth} role="group" aria-label="QR로 연 부스">
+            {linkedBooth ? (
+              <>
+                <strong>{linkedBooth.name}</strong>
+                {linkedBooth.ticketKind !== "NONE" ? (
+                  <span>{linkedBooth.ticketKind === "INCREASE" ? `이용권 +${linkedBooth.ticketQty}장 받기` : `이용권 -${linkedBooth.ticketQty}장 사용 · 현장에서 가챠를 이용하세요`}</span>
+                ) : null}
+                {mode === "SELF" ? (
+                  <button type="button" className={styles.submitButton} disabled={busy || pending || stampStatus !== undefined}
+                    onClick={() => void submit(`ET:BOOTH:${eventId}:${linkedBooth.id}`)}>
+                    {busy ? "확인 중…" : "인증하기"}
+                  </button>
+                ) : <span>직원이 티켓을 확인하는 방식입니다. 부스 직원에게 티켓을 제시하세요.</span>}
+              </>
+            ) : <span>이 행사의 부스가 아닙니다. 부스 QR을 다시 확인해 주세요.</span>}
+          </div>
+        ) : null}
         {goal ? (() => {
           // Different booths stamped, the same count the server uses for the goal.
           const stamped = Object.values(ownVisits).filter((count) => count > 0).length;
@@ -2060,7 +2121,7 @@ function StampTab({
             {booths.map((booth) => {
               const count = ownVisits[booth.id] ?? 0;
               const operatingStatus = stampStatus ? "상태 확인 필요" : boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs);
-              const limitReached = boothCanAttempt(operatingStatus) && count >= booth.limit;
+              const limitReached = booth.ticketKind !== "DECREASE" && boothCanAttempt(operatingStatus) && count >= booth.limit;
               const next = failure?.limitReached && booth === nextBooth;
               return (
                 <li className={styles.stampBooth} key={booth.id} id={next ? "stamp-next-booth" : undefined} tabIndex={next ? -1 : undefined}>
@@ -2084,6 +2145,11 @@ function StampTab({
                     </p>
                     {operatingStatus === "운영 시간 확인 필요" ? <p className={styles.stampBoothSchedule}>운영 시간은 현장 스태프에게 문의하세요.</p> : null}
                     {operatingStatus === "인증 시 시간 확인" ? <p className={styles.stampBoothSchedule}>운영 시각을 확인할 수 없어 인증할 때 서버에서 확인합니다.</p> : null}
+                    {booth.ticketKind !== "NONE" ? (
+                      <p className={styles.stampBoothInventory}>
+                        {booth.ticketKind === "INCREASE" ? `이용권 +${booth.ticketQty}장` : `이용권 -${booth.ticketQty}장 (가챠)`}
+                      </p>
+                    ) : null}
                     <p className={styles.stampBoothInventory}>
                       {booth.capacity > 0
                         ? `남은 수량 ${Math.max(0, booth.capacity - booth.used)}개 (전체 ${booth.capacity}개)`
@@ -2092,14 +2158,14 @@ function StampTab({
                   </div>
                   <div className={styles.stampBoothProgress}>
                     <span className={styles.stampBoothCount}>
-                      내 인증 {count} / {booth.limit}
+                      {booth.ticketKind === "DECREASE" ? `내 이용 ${count}회` : `내 인증 ${count} / ${booth.limit}`}
                     </span>
-                    <progress
+                    {booth.ticketKind === "DECREASE" ? null : <progress
                       className={styles.stampBoothMeter}
                       value={Math.min(count, booth.limit)}
                       max={booth.limit}
                       aria-label={`${booth.name}: 내 인증 ${count}회, 부스당 한도 ${booth.limit}회`}
-                    />
+                    />}
                   </div>
                 </li>
               );
@@ -2148,7 +2214,7 @@ function StampTab({
                 type="text"
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
-                placeholder="ET:BOOTH:..."
+                placeholder="부스 링크 또는 ET:BOOTH:..."
                 autoComplete="off"
                 spellCheck={false}
                 required

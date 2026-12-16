@@ -10,17 +10,20 @@ test('only available self-scan booth rows offer their own print preview', () => 
   const workspace = read('OperationsWorkspace.tsx');
   const row = workspace.slice(workspace.indexOf('headingId="ops-booths"'), workspace.indexOf('headingId="ops-booth-mode"'));
   assert.match(row, /stampMode === "SELF" && !boothBlocked && state\.stage !== "ENDED" && \(booth\.status === "OPEN" \|\| booth\.status === "WAITING"\)/);
-  assert.match(row, /<BoothPoster eventId=\{eventId\} eventName=\{state\.eventName\} boothId=\{booth\.id\} boothName=\{booth\.name\} zone=\{booth\.zone\}/);
+  assert.match(row, /<BoothPoster eventName=\{state\.eventName\} slug=\{state\.eventSlug\} boothId=\{booth\.id\} boothName=\{booth\.name\} zone=\{booth\.zone\} publicBase=\{publicBase\}/);
   assert.match(workspace, /const boothBlocked = archived \|\| !canWriteBooth \|\| operationLocked/);
 });
 
-test('the booth poster uses the existing self code and shares the isolated desk print sheet', () => {
+test('the booth poster uses the fixed booth link, offers a PNG, and shares the isolated desk print sheet', () => {
   const source = read('DeskPoster.tsx');
   const booth = source.slice(source.indexOf('export function BoothPoster'));
-  assert.match(booth, /<QRCode value=\{`ET:BOOTH:\$\{eventId\}:\$\{boothId\}`\}/);
-  assert.match(booth, /부스 인증에서 카메라 켜기/);
+  assert.match(booth, /\?view=stamp&booth=\$\{encodeURIComponent\(boothId\)\}/);
+  assert.match(booth, /<QRCode value=\{url\}/);
+  assert.match(booth, /PNG 저장/);
+  assert.match(booth, /toBlob/);
+  assert.match(booth, /인증하기/);
   assert.match(booth, /이전 안내판의 QR은 유효합니다/);
-  assert.doesNotMatch(booth, /fetch\(|runCommand|window\.location|ticket/i);
+  assert.doesNotMatch(booth, /fetch\(|runCommand|ticket/i);
   assert.match(source, /window\.print\(\)/);
   assert.match(source, /createPortal\(<article className=\{styles\.printSheet\}>\{children\}<\/article>, document\.body\)/);
   const css = read('desk-poster.module.css');

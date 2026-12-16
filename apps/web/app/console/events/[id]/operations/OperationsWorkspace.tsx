@@ -52,6 +52,8 @@ type Booth = {
   used: number;
   startsAt: string;
   endsAt: string;
+  ticketKind: "NONE" | "INCREASE" | "DECREASE";
+  ticketQty: number;
 };
 type BoothConflict = { id: string; latest: Booth | null; loading: boolean; error: string | null };
 type Assignment = { id: string; accountId: string; type: string; targetId: string };
@@ -103,6 +105,8 @@ type State =
       stampGoal: { count: number; prize: string } | null;
       rewardEnabled: boolean;
       visits: BoothVisitRow[];
+      /** Gacha tickets every attendee starts with (event setting, default 0). */
+      ticketInitial: number;
       boothMap: BoothMapState;
       desks: Desk[];
       booths: Booth[];
@@ -113,7 +117,7 @@ type State =
     };
 
 type Failure = { message: string; field?: string };
-type BoothVisitRow = { id: string; boothId: string; name: string; at: string; corrected: boolean; reason: string };
+type BoothVisitRow = { id: string; boothId: string; name: string; at: string; corrected: boolean; reason: string; delta: number | null; balanceAfter: number | null };
 type OperationAttempt = { eventId: string; command: string; payload: Record<string, unknown>; successMessage: string; fingerprint: string; commandId: string };
 const OPERATION_COMMANDS = new Set(["desk.save", "desk.set-open", "booth.save", "booth.mode", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"]);
 
@@ -435,6 +439,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               checksAvailable?: unknown;
               reportSourceAvailability?: unknown;
               visits?: unknown;
+              ticketInitial?: unknown;
               boothVisitsAvailable?: unknown;
               stampGoal?: unknown;
               stampMode?: unknown;
@@ -495,6 +500,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                 used: Number(booth.used) || 0,
                 startsAt: text(booth.startsAt),
                 endsAt: text(booth.endsAt),
+                ticketKind: booth.ticketKind === "INCREASE" || booth.ticketKind === "DECREASE" ? booth.ticketKind : "NONE",
+                ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(booth.ticketQty)) || 1)),
               }];
             })
           : [];
@@ -630,8 +637,10 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             const visit = typeof item === "object" && item !== null ? item as Record<string, unknown> : null;
             if (!visit || typeof visit.id !== "string" || !visit.id) return [];
             const correction = typeof visit.correction === "object" && visit.correction !== null ? visit.correction as Record<string, unknown> : null;
-            return [{ id: visit.id, boothId: text(visit.boothId), name: text(visit.name), at: text(visit.at), corrected: visit.corrected === true, reason: text(correction?.reason) }];
+            return [{ id: visit.id, boothId: text(visit.boothId), name: text(visit.name), at: text(visit.at), corrected: visit.corrected === true, reason: text(correction?.reason),
+              delta: typeof visit.delta === "number" ? visit.delta : null, balanceAfter: typeof visit.balanceAfter === "number" ? visit.balanceAfter : null }];
           }) : [],
+          ticketInitial: Math.min(999, Math.max(0, Math.trunc(Number(workspace.ticketInitial)) || 0)),
           boothMap: parseBoothMap(workspace.boothMap),
           desks,
           booths,
@@ -1010,7 +1019,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           ![raw.capacity, raw.limit, raw.used].every((value) => typeof value === "number" && Number.isFinite(value))) throw new Error("invalid booth");
       if (controller.signal.aborted || activeOperationsEventRef.current !== eventId || boothReadRef.current !== controller) return;
       const latest: Booth = { id: conflict.id, name: text(raw.name), zone: text(raw.zone), status: text(raw.status),
-        capacity: Number(raw.capacity), limit: Number(raw.limit), used: Number(raw.used), startsAt: text(raw.startsAt), endsAt: text(raw.endsAt) };
+        capacity: Number(raw.capacity), limit: Number(raw.limit), used: Number(raw.used), startsAt: text(raw.startsAt), endsAt: text(raw.endsAt),
+        ticketKind: raw.ticketKind === "INCREASE" || raw.ticketKind === "DECREASE" ? raw.ticketKind : "NONE",
+        ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(raw.ticketQty)) || 1)) };
       const resolved = { ...conflict, latest, loading: false, error: null };
       boothConflictRef.current = resolved;
       setBoothConflict(resolved);
@@ -1609,7 +1620,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                     <LocationRow
                       key={booth.id}
                       name={booth.name}
-                      sub={`${booth.zone || "구역 미지정"} · ${booth.capacity
+                      sub={`${booth.zone || "구역 미지정"}${booth.ticketKind === "INCREASE" ? ` · 이용권 +${booth.ticketQty}` : booth.ticketKind === "DECREASE" ? ` · 이용권 -${booth.ticketQty}` : ""} · ${booth.capacity
                         ? `인증 ${booth.used}회 · 잔여 ${Math.max(0, booth.capacity - booth.used)} / ${booth.capacity}`
                         : `인증 ${booth.used}회 · 잔여 제한 없음`}`}
                       staff={boothStaff}
@@ -1625,7 +1636,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                             {BOOTH_STATUS_LABEL[booth.status] ?? "상태 미정"}
                           </StatusDot>
                           {stampMode === "SELF" && !boothBlocked && state.stage !== "ENDED" && (booth.status === "OPEN" || booth.status === "WAITING") ? (
-                            <BoothPoster eventId={eventId} eventName={state.eventName} boothId={booth.id} boothName={booth.name} zone={booth.zone} />
+                            <BoothPoster eventName={state.eventName} slug={state.eventSlug} boothId={booth.id} boothName={booth.name} zone={booth.zone} publicBase={publicBase} />
                           ) : null}
                         </span>
                       )}
@@ -1720,6 +1731,13 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             reason={boothBlocked ? boothNoWriteReason : undefined}
             onSave={(count, prize) => runCommand("stamp.goal.save", { count, prize }, (result) => !prize ? "완주 경품을 껐습니다."
               : `완주 경품을 저장했습니다. 부스 ${count}곳을 인증하면 「${prize}」가 지급 대기로 등록됩니다.${Number(result.minted) > 0 ? ` 이미 기준을 채운 ${Number(result.minted)}명에게 지금 등록했습니다.` : ""}`)}
+          />
+          <TicketInitialForm
+            value={state.ticketInitial}
+            busy={busy}
+            blocked={boothBlocked}
+            reason={boothBlocked ? boothNoWriteReason : undefined}
+            onSave={(ticketInitial) => runCommand("stamp.goal.save", { ticketInitial }, `시작 이용권을 ${ticketInitial}장으로 저장했습니다.`)}
           />
         </ConsoleSection>
       ) : null}
@@ -2146,6 +2164,30 @@ function StampGoalForm({ goal, boothCount, rewardEnabled, busy, blocked, reason,
   );
 }
 
+// Gacha tickets every attendee starts with. Booths then add (+) or spend (-) from this amount.
+function TicketInitialForm({ value, busy, blocked, reason, onSave }: {
+  value: number; busy: boolean; blocked: boolean; reason?: string; onSave: (value: number) => Promise<boolean>;
+}) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => { setText(String(value)); }, [value]);
+  const parsed = Number(text);
+  const valid = text.trim() !== "" && Number.isInteger(parsed) && parsed >= 0 && parsed <= 999;
+  return (
+    <div className={styles.stampGoal}>
+      <p className={styles.hint}>참가자가 처음 가지고 시작하는 가챠 이용권입니다. 기본은 0장이고, 이용권 부스에서 받거나 사용한 만큼 늘고 줄어듭니다.</p>
+      <ValidatedForm className={styles.stampGoalForm} onSubmit={(event) => { event.preventDefault(); if (!busy && !blocked && valid && parsed !== value) void onSave(parsed); }}>
+        <div className="form-field">
+          <label htmlFor="ticket-initial">시작 이용권 (장)</label>
+          <input id="ticket-initial" type="number" inputMode="numeric" min={0} max={999} value={text} disabled={busy || blocked} aria-invalid={!valid || undefined} onChange={(event) => setText(event.target.value)} />
+        </div>
+        <ConsoleFormActions>
+          <ProductButton type="submit" variant="primary" disabled={busy || blocked || !valid || parsed === value} title={reason}>저장</ProductButton>
+        </ConsoleFormActions>
+      </ValidatedForm>
+    </div>
+  );
+}
+
 // Recent stamps at one booth. A wrong scan is corrected with a reason, never
 // deleted: the row stays, marked 정정됨, and the booth stock comes back.
 function BoothVisitList({ visits, busy, blocked, reason, onCorrect }: {
@@ -2165,7 +2207,7 @@ function BoothVisitList({ visits, busy, blocked, reason, onCorrect }: {
         <ul className={styles.visitList}>
           {visits.map((visit) => (
             <li key={visit.id} className={styles.visitRow} data-corrected={visit.corrected || undefined}>
-              <span className={styles.visitName}>{visit.name || "이름 확인 필요"} · {time(visit.at)}</span>
+              <span className={styles.visitName}>{visit.name || "이름 확인 필요"} · {time(visit.at)}{visit.delta !== null && visit.balanceAfter !== null ? ` · ${visit.delta > 0 ? "+" : "-"}${Math.abs(visit.delta)} (잔액 ${visit.balanceAfter}장)` : ""}</span>
               {visit.corrected ? (
                 <span className={styles.visitNote}>정정됨{visit.reason ? ` · ${visit.reason}` : ""}</span>
               ) : target === visit.id ? (
@@ -2372,6 +2414,9 @@ function BoothDialog({
   const [status, setStatus] = useState(initial?.status ?? "WAITING");
   const [capacity, setCapacity] = useState(String(initial?.capacity ?? 0));
   const [limit, setLimit] = useState(String(initial?.limit ?? 1));
+  const [ticketKind, setTicketKind] = useState<Booth["ticketKind"]>(initial?.ticketKind ?? "INCREASE");
+  const [ticketQty, setTicketQty] = useState(String(initial?.ticketQty ?? 1));
+  const ticketLocked = Boolean(initial && initial.used > 0);
   const [startTime, setStartTime] = useState<BoothTimeEdit>(() => ({ action: "keep", value: boothTimeInput(initial?.startsAt ?? "") }));
   const [endTime, setEndTime] = useState<BoothTimeEdit>(() => ({ action: "keep", value: boothTimeInput(initial?.endsAt ?? "") }));
   const [timeError, setTimeError] = useState("");
@@ -2387,6 +2432,7 @@ function BoothDialog({
     status !== (initial?.status ?? "WAITING") ||
     capacity !== String(initial?.capacity ?? 0) ||
     limit !== String(initial?.limit ?? 1) ||
+    ticketKind !== (initial?.ticketKind ?? "INCREASE") || ticketQty !== String(initial?.ticketQty ?? 1) ||
     startTime.action !== "keep" || endTime.action !== "keep";
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -2429,6 +2475,7 @@ function BoothDialog({
             status,
             capacity: Number(capacity) || 0,
             limit: Number(limit) || 1,
+            ...(ticketLocked ? null : { ticketKind, ticketQty: Number(ticketQty) || 1 }),
             ...(startTime.action !== "keep" ? { startsAt: startValue } : null),
             ...(endTime.action !== "keep" ? { endsAt: endValue } : null),
             ...(initial ? { expectedBooth: { name: initial.name, zone: initial.zone, status: initial.status,
@@ -2529,6 +2576,22 @@ function BoothDialog({
               onChange={(event) => setLimit(event.target.value)}
             />
           </div>
+        </div>
+        <div className={uiStyles.formGrid}>
+          <div>
+            <label htmlFor="booth-ticket-kind">이용권</label>
+            <select id="booth-ticket-kind" value={ticketKind} disabled={ticketLocked} onChange={(event) => setTicketKind(event.target.value as Booth["ticketKind"])}>
+              <option value="NONE">없음</option>
+              <option value="INCREASE">증가 (이용권 받기)</option>
+              <option value="DECREASE">차감 (가챠 사용)</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="booth-ticket-qty">1회 수량 (장)</label>
+            <input id="booth-ticket-qty" type="number" min={1} max={99} inputMode="numeric" value={ticketQty}
+              disabled={ticketLocked || ticketKind === "NONE"} onChange={(event) => setTicketQty(event.target.value)} />
+          </div>
+          {ticketLocked ? <p role="note">인증 기록이 있는 부스는 이용권 유형과 수량을 바꿀 수 없습니다.</p> : null}
         </div>
         <div>
           <p id="booth-time-help">운영 시간은 한국 시간입니다. 설정하지 않은 시작·종료에는 해당 시간 제한이 없습니다. 직접 변경한 시간만 저장됩니다.</p>
