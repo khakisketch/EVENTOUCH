@@ -353,7 +353,7 @@ async function readNameTagIdentity(eventId: string, participantId: string, confi
         typeof person.status !== "string" || typeof person.inside !== "boolean") throw new Error(unavailable);
     // A name tag can be printed again later (also after the person left): it needs an approved person
     // and, below, an uncorrected IN record. Printing never changes anyone's inside/outside state.
-    if (person.name !== confirmedName || person.status !== "APPROVED") {
+    if (person.name !== confirmedName || person.status !== "APPROVED" || person.revoked === true) {
       throw new Error("참가자 정보나 입장 상태가 바뀌었습니다. 현장 책임자에게 확인해 주세요.");
     }
     if (checkId && (!Array.isArray(workspace.checks) || !workspace.checks.some((item) =>
@@ -558,11 +558,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   if (!stationRef.current) stationRef.current = randomCommandId().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
   // Tags this tab already printed from the list: scanning that person's pass must not print again.
   const printedParticipantsRef = useRef(new Set<string>());
-  const [lineMode, setLineMode] = useState(false);
-  const [lineNote, setLineNote] = useState<{ tone: "good" | "wait" | "bad"; head: string; name: string; detail: string } | null>(null);
-  const lineBusyRef = useRef(false);
-  const [lineBusy, setLineBusy] = useState(false);
-  useEffect(() => { setLineMode(new URLSearchParams(window.location.search).get("line") === "1"); }, []);
   const [phoneLinkOpen, setPhoneLinkOpen] = useState(false);
   // 입장/퇴장 switch (owner decision 2026-11-25): one desk, and the switch decides what every scan means.
   const [switching, setSwitching] = useState(false);
@@ -597,7 +592,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     const timer = window.setTimeout(() => setLeftNow(""), 1600);
     return () => window.clearTimeout(timer);
   }, [leftNow]);
-  useEffect(() => { setSelectedArrival(""); setArrivalMessage(""); setHanded(""); setLineNote(null); }, [deskId]);
+  useEffect(() => { setSelectedArrival(""); setArrivalMessage(""); setHanded(""); }, [deskId]);
   useEffect(() => {
     if (!handed) return;
     const timer = window.setTimeout(() => setHanded(""), 1600);
@@ -1642,7 +1637,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
 
   async function onScan(event: React.FormEvent) {
     event.preventDefault();
-    if (lineActive && ticket.trim()) { await lineScan(ticket.trim()); return; }
     await submitTicket(ticket);
   }
 
@@ -2038,7 +2032,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     setResult({ kind: "idle" });
     clearRewardPanel();
   }
-  const scanSuspended = submitting || (result.kind !== "idle" && !successBand) || writeLocked || sheet !== null || entryMode === "roster" || lineBusy;
+  const scanSuspended = submitting || (result.kind !== "idle" && !successBand) || writeLocked || sheet !== null || entryMode === "roster";
   // On a laptop desk, or while a waiting person is on the card, the camera is one fallback among
   // the others, not the main action.
   const deskCameraTile = (wide && activeTask === "desk") || Boolean(arrivalCard.arrival);
@@ -2061,11 +2055,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       return;
     }
     setScannerNotice("");
-    if (lineActive) {
-      if (lineBusyRef.current) setScannerNotice("방금 찍은 티켓은 보내지 않았습니다. 앞 티켓을 보낸 뒤 다시 찍어 주세요.");
-      else void lineScan(code);
-      return;
-    }
     setSheet(null);
     setEntryMode("scan");
     setManualQuery("");
@@ -2091,10 +2080,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     if (!next || next.id === waiting?.id) return;
     setSelectedArrival(next.id); setArrivalMessage(""); setHanded("");
   }
-  // IO-D02: a desk scan admits at once, name tag or not, so a phone no longer sends the ticket to a laptop
-  // to wait for a handover. The arrival list (poster arrivals) stays its own path.
-  const lineAvailable = false;
-  const lineActive = lineAvailable && lineMode;
+  // IO-D02: a desk scan admits at once, name tag or not. The phone line scan (sending the ticket to a laptop to wait
+  // for a handover) is gone; the arrival list (poster arrivals) stays its own path.
   async function switchDirection(next: "IN" | "OUT") {
     const desk = selectedDesk;
     if (!desk || desk.action === next || switching || writeLocked) return;
@@ -2163,27 +2150,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       return { ok: false as const, message: "승인은 됐지만 입장을 확인하지 못했습니다. 도착 목록을 다시 확인한 뒤 입장 처리를 눌러 주세요." };
     }
     return handOver(arrival);
-  }
-  // A staff phone in line mode sends the ticket to its desk instead of admitting there and then.
-  async function lineScan(code: string) {
-    if (lineBusyRef.current || writeLocked || !ready || !assignment) return;
-    lineBusyRef.current = true;
-    setLineBusy(true);
-    const sent = await sendDesk("arrival.record", assignment.id, { deskId, ticket: code });
-    lineBusyRef.current = false;
-    setLineBusy(false);
-    // An ended login keeps the typed code for the next try.
-    if (sent.ok || sent.status !== 401) setTicket("");
-    setSheet(null);
-    if (!sent.ok) {
-      setLineNote({ tone: "bad", head: "보내지 못했습니다", name: "", detail: sent.message });
-      playScanFeedback("bad", soundOnRef.current);
-      return;
-    }
-    const review = Boolean(sent.data.review);
-    setLineNote({ tone: review ? "wait" : "good", head: review ? "데스크 확인 필요" : "데스크로 보냄",
-      name: String(sent.data.name ?? ""), detail: String(sent.data.company ?? "") });
-    playScanFeedback(review ? "info" : "ok", soundOnRef.current);
   }
   const resultPerson = result.kind === "ok" && result.action !== "STAMP"
     ? deskParticipants.find((person) => person.id === result.participantId) : undefined;
@@ -2557,14 +2523,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               </span>
               <span>결과 자동 넘김</span>
             </ProductButton>
-            {lineAvailable ? (
-              <ProductButton type="button" variant="ghost" role="switch" aria-checked={lineMode}
-                className={`${prizeStyles.kioskSwitch} ${lineMode ? prizeStyles.kioskSwitchOn : ""}`}
-                onClick={() => { setLineMode((current) => !current); setLineNote(null); }}>
-                <span className={prizeStyles.kioskSwitchTrack} aria-hidden="true"><span className={prizeStyles.kioskSwitchThumb} /></span>
-                <span>줄 스캔 (명찰은 데스크)</span>
-              </ProductButton>
-            ) : null}
             {cameraOpen ? (
               <ProductButton type="button" variant="ghost" disabled={submitting || scanControlsLocked} onClick={() => setCameraOpen(false)}>카메라 끄기</ProductButton>
             ) : null}
@@ -2878,12 +2836,11 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
             guide={deskMode === "tablet" && activeTask === "desk"}
             focusOrigin={cameraButtonRef.current}
             suspended={scanSuspended}
-            busy={submitting || lineBusy}
+            busy={submitting}
             manualHint={activeTask === "desk" ? "참가자 명단에서 확인하거나 현장 책임자에게 도움을 요청하세요." : "티켓 코드가 없다면 현장 책임자에게 도움을 요청하세요."}
             onUseManual={activeTask === "desk" ? () => chooseEntryMode("roster") : undefined}
             onDetected={(code) => {
               if (scanBusyRef.current || submitting || writeLocked) return;
-              if (lineActive) { void lineScan(code); return; }
               setTicket(code);
               submitTicket(code);
             }}
@@ -2932,19 +2889,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               if (sent.ok) setSelectedArrival("");
               return sent;
             })} />
-        ) : null}
-
-        {lineActive && result.kind === "idle" ? (
-          <>
-            <p className={prizeStyles.lineBadge} role="status">줄 스캔 · {selectedDesk?.name ?? "데스크"}로 보냅니다</p>
-            {lineNote ? (
-              <div className={prizeStyles.lineNote} data-tone={lineNote.tone} role="status">
-                <span>{lineNote.head}</span>
-                {lineNote.name ? <strong>{lineNote.name}</strong> : null}
-                {lineNote.detail ? <small>{lineNote.detail}</small> : null}
-              </div>
-            ) : null}
-          </>
         ) : null}
 
         {result.kind === "ok" ? (
@@ -3410,12 +3354,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               <input type="checkbox" checked={autoNext} onChange={(event) => setAutoNext(event.target.checked)} />
               <span>결과 자동 넘김</span>
             </label>
-            {lineAvailable ? (
-              <label className={prizeStyles.sideToggle}>
-                <input type="checkbox" checked={lineMode} onChange={(event) => { setLineMode(event.target.checked); setLineNote(null); }} />
-                <span>줄 스캔 (명찰은 데스크)</span>
-              </label>
-            ) : null}
             {selectedDesk ? (
               <ProductButton type="button" variant="ghost" onClick={() => {
                 // The staff screen of this desk in its own window (second monitor, kiosk, tablet). The same login and

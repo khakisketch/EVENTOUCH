@@ -319,7 +319,7 @@ export default function CameraScan({ onDetected, onClose, focusOrigin, onUseManu
       window.clearTimeout(hintTimer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [manualHint, attempt]);
+  }, [manualHint, attempt, facing]);
 
   async function toggleTorch() {
     const track = trackRef.current;

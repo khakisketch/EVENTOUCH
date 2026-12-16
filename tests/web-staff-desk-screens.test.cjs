@@ -13,13 +13,14 @@ const camera = read('CameraScan.tsx');
 const globals = read('globals.css');
 
 test('a phone scan no longer waits in line for a name tag handover (IO-D02)', () => {
-  assert.match(work, /const lineAvailable = false;/);
-  assert.doesNotMatch(work, /&line=1/);
+  assert.doesNotMatch(work, /\blineMode\b|\blineScan\b|\blineAvailable\b|&line=1|줄 스캔/);
+  assert.doesNotMatch(work, /"arrival\.record"/);
 });
 
 test('a name tag can be printed again for a person who already left; printing writes nothing', () => {
   const identity = work.slice(work.indexOf('async function readNameTagIdentity'), work.indexOf('// Timers and one-shot feedback'));
   assert.doesNotMatch(identity, /!person\.inside/);
+  assert.match(identity, /person\.revoked === true/);
   assert.match(identity, /item\.action === "IN" && item\.corrected === false/);
   assert.doesNotMatch(panel, /sendDesk|operatorFetch\([^)]*method/);
 });
@@ -49,6 +50,7 @@ test('the tablet desk points the front camera and draws a face guide; nothing is
   assert.match(work, /guide=\{deskMode === "tablet"/);
   assert.match(camera, /facingMode: facing/);
   assert.match(camera, /facing = "environment"/);
+  assert.match(camera, /\[manualHint, attempt, facing\]/);
   assert.doesNotMatch(camera, /MediaRecorder|toDataURL|toBlob|face-api|FaceDetector/);
 });
 
