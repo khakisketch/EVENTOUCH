@@ -10,7 +10,7 @@
 // 느린 DB가 ping 간격을 프록시(Next rewrite)의 30초 유휴 제한 너머로 밀지 못한다. 판 확인은 따로 도는 두 번째 타이머가 한다:
 // 행사 판(events/event_workspaces revision)을 한 번의 질의로 확인해 움직인 행사를 다시 읽고, 스트림을 보낸 뒤 아직
 // 첫 `state`를 못 받은 연결(초기 읽기 실패)이 있는 행사도 다시 읽는다. LISTEN이 끊긴 동안은 판 확인이 2초로 줄고,
-// 다시 붙으면 전체를 다시 읽는다. 반쯤 죽은 LISTEN 연결은 자기 탐침이 찾아낸다: 판 확인마다 nonce를 NOTIFY하고
+// 다시 붙으면 전체를 다시 읽는다. 반쯤 죽은 LISTEN 연결은 자기 탐침이 찾아낸다: 판 확인마다 LISTEN 연결 자신으로 nonce를 NOTIFY하고(풀 상태와 무관)
 // probeTimeoutMs(기본 5초) 안에 돌아오지 않으면 LISTEN이 끊긴 것으로 보고 연결을 새로 맺는다.
 //
 // 시각 경계: 행사마다 가장 가까운 nextEdgeAt(추첨 신원 공개, 체크인 표시 만료)에 타이머를 걸어 DB 없이 캐시한 행으로 다시 계산한다.
@@ -36,7 +36,8 @@ const DEFAULTS = Object.freeze({
   rateLimit: true,
   snapshotBurst: 4, // 스냅샷 GET: 한 토큰에 기기 3대가 1초 간격으로 폴링해도 걸리지 않는 토큰 버킷
   snapshotRefillPerSec: 4,
-  aliveGapMs: 800, // alive는 자기 제한기를 쓴다(스냅샷과 섞이지 않는다)
+  aliveBurst: 3, // alive도 자기 제한기를 쓴다(스냅샷과 섞이지 않는다). 타이머가 겹친 기기 3대가 429를 받지 않는 버킷
+  aliveRefillPerSec: 1.25,
   connectBurst: 4, // SSE 연결: 기기 3대가 한꺼번에 붙고 재시도해도 되지만 연결 폭주는 막는다
   connectRefillPerSec: 1,
   boardThrottleMs: 1000,
@@ -47,6 +48,7 @@ const DEFAULTS = Object.freeze({
 const HEARTBEAT_MIN_MS = 5000;
 const HEARTBEAT_MAX_MS = 25000;
 const MAX_TIMER_MS = 2 ** 31 - 1;
+const BUCKET_KEEP_MS = 5000;
 
 function heartbeatFromEnv(env) {
   const value = Number(env && env.EVENTOUCH_SCREEN_HEARTBEAT_MS);
@@ -68,6 +70,7 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
   const presenceWritten = new Map(); // tokenHash -> { at, transport }
   const buckets = new Map(); // `${kind}:${tokenHash}` -> { tokens, at }
   const hooks = {}; // 시험용 훅(afterCheck): 확인과 등록 사이의 틈에 커밋을 끼워 넣는다
+  let lastBucketSweep = 0;
   let probe = null; // { nonce, timer }
   let probeDown = false;
   let probeFailures = 0;
@@ -124,6 +127,8 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
   // 상한을 넘으면 null(호출자가 503). 먼저 등록하므로 첫 조회와 스트림 사이의 변경은 놓치지 않는다(RT-03).
   function open({ tokenHash, eventId, screenId, req, res }) {
     if (draining || closed) return null;
+    // 가벼운 확인을 기다리는 동안 클라이언트가 떠났으면 자리를 잡지 않는다.
+    if (req.destroyed || res.destroyed || (res.socket && res.socket.destroyed)) return null;
     // 같은 토큰의 가장 오래된 연결을 먼저 내보낸다(그래야 프로세스 상한이 꽉 찬 때도 같은 화면의 새 연결이 자리를 얻는다).
     // 쫓겨난 클라이언트는 `bye {reason:'replaced'}`를 받으면 폴링으로 돌아가고 60초 이상 기다린 뒤에 SSE를 다시 시도한다.
     const siblings = byToken.get(tokenHash);
@@ -253,7 +258,7 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
   }
 
   // row가 null이면 행사가 없어진 것이다. 캐시한 행으로 다시 부를 수도 있다(시각 경계·보드 스로틀).
-  function publish(eventId, row) {
+  function publish(eventId, row, { force = false } = {}) {
     const conns = byEvent.get(eventId);
     if (!conns || !conns.size) return;
     const state = stateFor(eventId);
@@ -279,7 +284,8 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
       const key = `${envelope.h}\u0000${envelope.screen.name}`;
       if (conn.lastH === key) continue;
       // 보드 종류는 앞·뒤 스로틀: 첫 변경은 바로, 직전 전송 뒤 boardThrottleMs 안의 변경은 모아 마지막 것만 보낸다.
-      if (conn.lastH !== null && settings.boardThrottleMs > 0 && BOARD_KINDS.has(envelope.screen.kind)) {
+      // 시각 경계(force)는 스로틀을 건너뛴다: 같은 결정이 모든 스크린에 같은 시각에 나가야 한다(RT-06).
+      if (!force && conn.lastH !== null && settings.boardThrottleMs > 0 && BOARD_KINDS.has(envelope.screen.kind)) {
         const due = conn.lastSentAt + settings.boardThrottleMs;
         if (stamp < due) { if (throttleDue === null || due < throttleDue) throttleDue = due; continue; }
       }
@@ -314,7 +320,7 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
     state.edgeTimer = setTimeout(() => {
       state.edgeTimer = null;
       // DB를 읽지 않고 캐시한 행으로 다시 계산한다. 같은 서버 결정이 모든 스크린에 같은 시각에 나간다(RT-06).
-      if (state.row && byEvent.has(eventId)) publish(eventId, state.row);
+      if (state.row && byEvent.has(eventId)) publish(eventId, state.row, { force: true });
     }, delay);
     state.edgeTimer.unref?.();
   }
@@ -327,7 +333,7 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
     const text = String(payload || '');
     // 자기 탐침: 돌아왔으면 LISTEN 연결이 살아 있다. 다른 프로세스의 탐침은 nonce가 달라 무시된다.
     if (text.startsWith(PROBE_PREFIX)) {
-      if (probe && text === `${PROBE_PREFIX}${probe.nonce}`) { clearTimeout(probe.timer); probe = null; }
+      if (probe && text === `${PROBE_PREFIX}${probe.nonce}`) { clearTimeout(probe.timer); probe = null; probeDown = false; }
       return;
     }
     const split = text.indexOf(':');
@@ -346,7 +352,8 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
   // 반쯤 죽은 LISTEN 연결 찾기: nonce를 NOTIFY해 probeTimeoutMs 안에 돌아오는지 본다. 안 돌아오면 끊긴 것으로 보고
   // (판 확인 간격이 2초로 줄고) 연결을 새로 맺는다. 다시 붙으면 onUp이 모든 행사를 다시 읽는다.
   function sendProbe() {
-    if (settings.listen === false || !listener || !listener.connected || probeDown || probe || !byEvent.size) return;
+    // probeDown이어도 탐침은 계속 보낸다: 하나라도 돌아오면 스스로 풀린다.
+    if (settings.listen === false || !listener || !listener.connected || probe || !byEvent.size) return;
     const nonce = `${now()}-${(sequence += 1)}`;
     const entry = { nonce, timer: null };
     entry.timer = setTimeout(() => {
@@ -354,13 +361,13 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
       probe = null;
       probeDown = true;
       probeFailures += 1;
-      if (listener) listener.drop();
+      if (listener && !hooks.noDrop) listener.drop(); // noDrop은 시험용: 재연결 없이 probeDown이 스스로 풀리는지 본다
     }, settings.probeTimeoutMs);
     entry.timer.unref?.();
     probe = entry;
-    database.query('SELECT pg_notify($1, $2)', [SCHEMA_CHANNEL, `${PROBE_PREFIX}${nonce}`]).catch(() => {
-      // DB가 응답하지 않으면 탐침도 못 돌아오고 위 타이머가 LISTEN을 끊긴 것으로 처리한다.
-    });
+    // 풀이 아니라 LISTEN 연결 자신으로 보낸다(같은 세션이 자기 알림을 받는다). 풀이 가득 차도 끊김으로 오해하지 않고,
+    // 연결이 죽었으면 이 질의가 끝나지 않아 위 타이머가 판정한다. 오류는 연결 쪽에서 이미 재연결 경로를 탄다.
+    listener.notify(`${PROBE_PREFIX}${nonce}`).catch(() => {});
   }
 
   async function versionCheck() {
@@ -443,10 +450,11 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
   // 토큰당 호출 제한기. 거절이면 true. kind마다 따로 센다(alive가 스냅샷을 막지 않는다).
   //   snapshot: 토큰 버킷(burst·초당 보충). 한 토큰에 기기 3대가 1초 간격으로 폴링해도 걸리지 않는다.
   //   connect:  토큰 버킷. SSE 연결 폭주를 막는다.
-  //   alive:    고정 간격(aliveGapMs).
+  //   alive:    토큰 버킷(burst 3). 클라이언트는 alive의 429를 무시한다(다음 주기에 다시 보낸다).
   const LIMITS = {
     snapshot: () => ({ burst: settings.snapshotBurst, perSec: settings.snapshotRefillPerSec }),
     connect: () => ({ burst: settings.connectBurst, perSec: settings.connectRefillPerSec }),
+    alive: () => ({ burst: settings.aliveBurst, perSec: settings.aliveRefillPerSec }),
   };
 
   function rateLimited(tokenHash, kind = 'snapshot') {
@@ -454,19 +462,14 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
     const stamp = now();
     const key = `${kind}:${tokenHash}`;
     const entry = buckets.get(key);
-    let limited;
-    if (kind === 'alive') {
-      limited = entry !== undefined && stamp - entry.at < settings.aliveGapMs;
-      if (!limited) buckets.set(key, { tokens: 0, at: stamp });
-    } else {
-      const { burst, perSec } = LIMITS[kind]();
-      const tokens = entry ? Math.min(burst, entry.tokens + ((stamp - entry.at) / 1000) * perSec) : burst;
-      limited = tokens < 1;
-      buckets.set(key, { tokens: limited ? tokens : tokens - 1, at: stamp });
-    }
-    // 가득 찼거나 간격이 지난 기록은 쓸모가 없으므로 지운다(없는 토큰을 무더기로 보내도 메모리가 짧은 시간의 요청 수를 넘지 않는다).
-    if (buckets.size > 2000) {
-      for (const [id, value] of buckets) if (stamp - value.at > 60000) buckets.delete(id);
+    const { burst, perSec } = LIMITS[kind]();
+    const tokens = entry ? Math.min(burst, entry.tokens + ((stamp - entry.at) / 1000) * perSec) : burst;
+    const limited = tokens < 1;
+    buckets.set(key, { tokens: limited ? tokens : tokens - 1, at: stamp });
+    // 5초가 지난 기록은 가득 찬 버킷과 같으므로 지운다. 훑는 일은 초당 한 번만 한다(요청마다 전체를 훑지 않는다).
+    if (stamp - lastBucketSweep >= 1000) {
+      lastBucketSweep = stamp;
+      for (const [id, value] of buckets) if (stamp - value.at > BUCKET_KEEP_MS) buckets.delete(id);
     }
     return limited;
   }

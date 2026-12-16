@@ -188,18 +188,19 @@ test('request route templates never echo a token, whatever the shape', () => {
 
 // ---- NOTIFY 트리거 ----------------------------------------------------------------
 
-async function listenOnChannel() {
+async function listenOnChannel(schema) {
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();
   const payloads = [];
-  client.on('notification', (message) => { if (!message.payload.startsWith('probe\u0001')) payloads.push(message.payload); });
+  // 다른 시험 파일(다른 스키마)이 같은 채널로 보내는 알림은 모은다고 해도 이 시험과 무관하다.
+  client.on('notification', (message) => { if (message.payload.startsWith(`${schema}:`)) payloads.push(message.payload); });
   await client.query('LISTEN eventouch_screen');
   return { client, payloads };
 }
 
 test('NOTIFY goes out only for events that have screens, only when the revision moved, and for a revoke made in the same transaction', async () => {
   const schema = (await fast.database.query('SELECT current_schema() AS schema')).rows[0].schema;
-  const { client, payloads } = await listenOnChannel();
+  const { client, payloads } = await listenOnChannel(schema);
   try {
     const plain = await fastWorld.event({ desks: false });
     const withScreen = await fastWorld.event({ desks: false });
@@ -283,12 +284,12 @@ test('HT18/RT-09 on the NOTIFY path alone (heartbeat 60 s): revoke, reissue, del
   }
   try {
     const within = async (stream, code, action) => {
-      const startedAt = Date.now();
       const answer = await action();
+      const answeredAt = Date.now(); // 시간은 명령이 커밋돼 응답한 때부터 잰다(요청 처리 시간은 목표가 아니다)
       assert.equal(answer.status, 200, JSON.stringify(answer.json));
       const gone = await stream.waitFor((frame) => frame.event === 'gone', 3000);
       assert.equal(gone.data.code, code);
-      assert.ok(Date.now() - startedAt < 1000, `closed within 1 s (${Date.now() - startedAt} ms)`);
+      assert.ok(gone.receivedAt - answeredAt < 1000, `closed within 1 s of the commit (${gone.receivedAt - answeredAt} ms)`);
       await stream.waitEnd(1000);
     };
     await within(streams.a, 'SCREEN_NOT_FOUND', () => slowWorld.run('manager', event, 'screen.revoke', { id: a.screen.id, expectedGeneration: 1 }));
@@ -419,10 +420,13 @@ test('a LISTEN connection that stays open but delivers nothing is found by the s
   const { token, screen } = await fastWorld.screen(event, '탐침');
   const hub = fast.server.eventouchScreenHub;
   const stream = await openStream(fast, token);
+  const originalQuery = fast.database.query.bind(fast.database);
   try {
     await stream.waitFor((frame) => frame.event === 'state');
     assert.equal(hub.stats().listening, true);
     const failuresBefore = hub.stats().probeFailures;
+    const poolProbes = [];
+    fast.database.query = (text, values) => { if (String(values && values[1] || '').startsWith('probe')) poolProbes.push(values); return originalQuery(text, values); };
     hub.hooks.swallowNotify = true; // 연결은 살아 있지만 알림이 오지 않는다
     await until(() => hub.stats().probeFailures, (count) => count > failuresBefore, { timeoutMs: 4000, label: 'probe failure' });
     // LISTEN이 끊긴 것으로 보는 동안에도 변경은 판 확인으로 도착한다.
@@ -444,7 +448,9 @@ test('a LISTEN connection that stays open but delivers nothing is found by the s
     await sleep(900); // 탐침이 몇 번 더 통과해도 실패가 늘지 않음을 보이는 구간
     assert.equal(hub.stats().probeFailures, settled);
     assert.equal(hub.stats().listening, true);
+    assert.deepEqual(poolProbes, [], 'the probe never goes through the shared pool');
   } finally {
+    fast.database.query = originalQuery;
     hub.hooks.swallowNotify = false;
     stream.close();
   }
@@ -463,17 +469,21 @@ test('board scenes are throttled per connection (leading + trailing) while check
     await attendanceStream.waitFor((frame) => frame.event === 'state');
     await sleep(950); // 연결 직후의 첫 전송이 스로틀 창을 벗어나게 한다
     const mark = boardStream.frames.length;
-    const startedAt = Date.now();
+    const commits = [];
     for (let i = 1; i <= 4; i += 1) {
       assert.equal((await fastWorld.run('manager', event, 'notice.save', { title: `공지 ${i}`, body: '내용', published: true })).status, 201);
+      commits.push(Date.now());
     }
     const leading = await boardStream.waitFor((frame) => frame.event === 'state', 2000, mark);
     assert.ok(leading.data.board.workspace.notices.length >= 1);
     const last = await boardStream.waitFor((frame) => frame.event === 'state' && frame.data.board.workspace.notices.length === 4, 4000, mark);
     const frames = stateFrames(boardStream, mark);
-    assert.ok(frames.length <= 2, `changes coalesce: ${frames.length} frames`);
     assert.equal(last.data.board.workspace.notices.length, 4, 'the trailing frame carries the final state');
-    if (frames.length === 2) assert.ok(Date.now() - startedAt >= 800, 'the trailing frame waited for the throttle window');
+    // 명령이 느려도 성립하는 확인: 연속한 두 프레임은 스로틀 창(900ms, 타이머 오차 포함 800ms) 이상 떨어져 있고,
+    // 프레임 수는 커밋이 걸쳐 있던 창의 수를 넘지 않는다.
+    for (let i = 1; i < frames.length; i += 1) assert.ok(frames[i].receivedAt - frames[i - 1].receivedAt >= 800, `frames ${i - 1}/${i} are ${frames[i].receivedAt - frames[i - 1].receivedAt} ms apart`);
+    const span = commits[commits.length - 1] - commits[0];
+    assert.ok(frames.length <= Math.floor(span / 800) + 2, `${frames.length} frames for commits spanning ${span} ms`);
     // 현황 스크린은 스로틀이 없다: 직전 전송 직후의 변경도 바로 나간다.
     const aMark = attendanceStream.frames.length;
     await fastWorld.scan(event, 'in1', event.participants[0]);
@@ -487,5 +497,119 @@ test('board scenes are throttled per connection (leading + trailing) while check
     hub.settings.boardThrottleMs = 0;
     boardStream.close();
     attendanceStream.close();
+  }
+});
+
+test('RT-06: the timed reveal is not held back by the board throttle: a screen that just got a frame reveals together with the others', async () => {
+  const { event, programId } = await drawEvent(fastWorld, { quota: 2 });
+  const [screenB, screenA] = [await fastWorld.screen(event, '대형 B', { kind: 'follow' }), await fastWorld.screen(event, '대형 A', { kind: 'follow' })];
+  const hub = fast.server.eventouchScreenHub;
+  hub.settings.boardThrottleMs = 1000;
+  const streamB = await openStream(fast, screenB.token);
+  let streamA = null;
+  try {
+    await streamB.waitFor((frame) => frame.event === 'state');
+    await sleep(1050); // B의 첫 전송이 스로틀 창을 벗어난다
+    const mark = streamB.frames.length;
+    const displayed = await fastWorld.run('manager', event, 'draw.program.run', { id: programId, count: 1, showOnScreen: true });
+    assert.equal(displayed.status, 200, JSON.stringify(displayed.json));
+    const hidden = await streamB.waitFor((frame) => frame.event === 'state' && frame.data.board.workspace.display.drawId, 3000, mark);
+    // A는 공개 시각 450ms 전에 붙는다: A만 직전에 프레임을 받은 연결이 된다(스로틀이 시각 경계를 늦추면 A만 늦게 공개된다).
+    const wait = hidden.data.nextEdgeAt - 450 - Date.now();
+    assert.ok(wait > 0, `the reveal is still ahead (${wait} ms)`);
+    await sleep(wait);
+    streamA = await openStream(fast, screenA.token);
+    const revealedOf = (stream) => stream.waitFor((frame) => frame.event === 'state' && frame.data.board.workspace.display.drawId && !JSON.stringify(frame.data.board.workspace.modules).includes('"identityHidden":true'), 6000);
+    const [revealedA, revealedB] = await Promise.all([revealedOf(streamA), revealedOf(streamB)]);
+    const spread = Math.abs(revealedA.receivedAt - revealedB.receivedAt);
+    assert.ok(spread < 200, `both screens reveal together (${spread} ms apart)`);
+  } finally {
+    hub.settings.boardThrottleMs = 0;
+    streamB.close();
+    if (streamA) streamA.close();
+  }
+});
+
+test('draw-ready follow goes back to the ready scene when every winner of the newest result is cancelled', async () => {
+  const { event, moduleId, programId } = await drawEvent(fastWorld, { quota: 3 });
+  const screen = await fastWorld.screen(event, '취소', { kind: 'program', display: { type: 'draw', moduleId, ready: true, programId } });
+  const stream = await openStream(fast, screen.token);
+  try {
+    await stream.waitFor((frame) => frame.event === 'state');
+    const run = await fastWorld.run('manager', event, 'draw.program.run', { id: programId, count: 1 });
+    assert.equal(run.status, 200, JSON.stringify(run.json));
+    await stream.waitFor((frame) => frame.event === 'state' && frame.data.board.workspace.display.drawId, 3000);
+    const cancelled = await fastWorld.run('manager', event, 'draw.program.cancel-winner', { id: programId, winnerIndex: 0 });
+    assert.equal(cancelled.status, 200, JSON.stringify(cancelled.json));
+    const back = await stream.waitFor((frame) => frame.event === 'state' && frame.data.board.workspace.display.ready === true && !frame.data.board.workspace.display.drawId, 3000);
+    assert.equal(back.data.board.workspace.display.type, 'draw');
+    assert.equal((await getScreen(fast, screen.token)).json.board.workspace.display.ready, true);
+  } finally {
+    stream.close();
+  }
+});
+
+test('the trigger finds display_screen_tokens in its own schema, whatever search_path the writing session has', async () => {
+  const schema = (await fast.database.query('SELECT current_schema() AS schema')).rows[0].schema;
+  const event = await fastWorld.event({ desks: false });
+  await fastWorld.screen(event, '경로');
+  const { client: listener, payloads } = await listenOnChannel(schema);
+  const writer = new Client({ connectionString: databaseUrl });
+  await writer.connect();
+  try {
+    // 원시 SQL: 다른 search_path를 가진 세션의 쓰기(이 세션은 display_screen_tokens를 이름만으로 찾을 수 없다).
+    await writer.query('SET search_path TO pg_catalog');
+    await writer.query(`UPDATE "${schema}".events SET payload = payload, revision = revision + 1 WHERE id = $1`, [event.id]);
+    await until(() => payloads.some((payload) => payload === `${schema}:${event.id}`), Boolean, { label: 'notify from a session with another search_path' });
+  } finally {
+    await writer.end();
+    await listener.end();
+  }
+});
+
+test('RT-03: a commit made while the first read is in flight is followed by a newer state', async () => {
+  const event = await fastWorld.event({});
+  const { token, screen } = await fastWorld.screen(event, '읽는 중');
+  const original = fast.database.query.bind(fast.database);
+  let injected = null;
+  fast.database.query = async (text, values) => {
+    const result = await original(text, values);
+    if (!injected && String(text).includes('array_agg(t.token_hash)')) {
+      // 읽기는 끝났지만 아직 허브에 닿기 전: 이 읽기가 본 것보다 새로운 커밋이 생긴다.
+      injected = fastWorld.run('manager', event, 'screen.content.set', { targets: [screen.id], expected: { [screen.id]: 1 }, content: { kind: 'attendance' } });
+      assert.equal((await injected).status, 200);
+    }
+    return result;
+  };
+  let stream;
+  try {
+    stream = await openStream(fast, token);
+    const last = await stream.waitFor((frame) => frame.event === 'state' && frame.data.screen.kind === 'attendance', 4000);
+    const versions = stateFrames(stream).map((frame) => frame.data.v);
+    assert.ok(injected, 'the commit was injected during the first read');
+    assert.deepEqual(versions, [...versions].sort((x, y) => x - y), 'versions never go backwards');
+    assert.equal(last.data.v, (await getScreen(fast, token)).json.v, 'the stream ends on the latest version');
+  } finally {
+    fast.database.query = original;
+    if (stream) stream.close();
+  }
+});
+
+test('a probe that comes back clears probeDown on its own (no reconnect needed)', async () => {
+  const event = await fastWorld.event({});
+  const { token } = await fastWorld.screen(event, '탐침 복구');
+  const hub = fast.server.eventouchScreenHub;
+  const stream = await openStream(fast, token);
+  try {
+    await stream.waitFor((frame) => frame.event === 'state');
+    hub.hooks.noDrop = true;
+    hub.hooks.swallowNotify = true;
+    await until(() => hub.stats().listening, (listening) => listening === false, { label: 'probe timeout marks LISTEN down', timeoutMs: 4000 });
+    hub.hooks.swallowNotify = false;
+    await until(() => hub.stats().listening, Boolean, { label: 'a returning probe clears probeDown', timeoutMs: 4000 });
+  } finally {
+    hub.hooks.noDrop = false;
+    hub.hooks.swallowNotify = false;
+    stream.close();
   }
 });
