@@ -148,6 +148,10 @@ function detectExtraColumns(headers: string[], fields: ExtraField[], taken: Set<
   const used = new Set(taken);
   for (const field of fields) {
     const key = field.label.toLowerCase().replace(/[\s_]/g, "");
+    // The export labels a repeated or built-in-colliding label "라벨 (항목 ID)"; that header belongs to this exact field.
+    const exactKey = `${field.label} (${field.id})`.toLowerCase().replace(/[\s_]/g, "");
+    const exact = headers.findIndex((head, index) => !used.has(String(index)) && head.toLowerCase().replace(/[\s_]/g, "") === exactKey);
+    if (exact >= 0) { next[field.id] = String(exact); used.add(String(exact)); continue; }
     const at = headers.findIndex((head, index) => !used.has(String(index))
       && (head.toLowerCase().replace(/[\s_]/g, "") === key || headerParts(head).includes(key)));
     if (at >= 0) { next[field.id] = String(at); used.add(String(at)); }

@@ -33,8 +33,8 @@ import { useEventReceipts } from "../../../../../../lib/use-event-receipts";
 import { useOperatorContextSnapshot } from "../../../../../../lib/use-operator-context";
 import styles from "./fields.module.css";
 
-type Field = { id: string; label: string; type: string; required: boolean; options: string[] };
-type Draft = { id: string; label: string; type: string; required: boolean; optionsText: string; existing: boolean };
+type Field = { id: string; label: string; type: string; required: boolean; options: string[]; showAtDesk?: boolean };
+type Draft = { id: string; label: string; type: string; required: boolean; showAtDesk: boolean; optionsText: string; existing: boolean };
 type Ready = { kind: "ready"; name: string; fields: Field[]; publishedFields: Field[] | null; formVersion: number; publishedVersion: number; archived: boolean; stage: string; registrationOpen: boolean; approvalRequired: boolean; capacity: string; canWrite: boolean; canPublish: boolean; participantContact: string; sheet: PreviewSheet };
 type State = { kind: "loading" } | { kind: "failed"; message: string } | Ready;
 type Attempt = { eventId: string; command: "field.save" | "field.move" | "field.delete" | "form.publish"; commandId: string; payload: Record<string, unknown>; successMessage?: string };
@@ -48,7 +48,7 @@ function fieldsFrom(value: unknown): Field[] {
   return Array.isArray(value) ? value.flatMap((item) => {
     const field = record(item);
     if (!field || typeof field.id !== "string" || !field.id) return [];
-    return [{ id: field.id, label: str(field.label), type: str(field.type), required: field.required === true,
+    return [{ id: field.id, label: str(field.label), type: str(field.type), required: field.required === true, showAtDesk: field.showAtDesk === true,
       options: Array.isArray(field.options) ? field.options.filter((option): option is string => typeof option === "string") : [] }];
   }) : [];
 }
@@ -72,7 +72,7 @@ function sheetFrom(eventId: string, event: Record<string, unknown>, workspace: R
 }
 function newId(): string { return `field-${typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.floor(Math.random() * 1e9)}`}`; }
 function commandId(): string { return typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `web-${Date.now()}-${Math.floor(Math.random() * 1e9)}`; }
-function toDraft(field: Field): Draft { return { ...field, optionsText: field.options.join("\n"), existing: true }; }
+function toDraft(field: Field): Draft { return { ...field, showAtDesk: field.showAtDesk === true, optionsText: field.options.join("\n"), existing: true }; }
 
 export default function FieldsWorkspace({ eventId }: { eventId: string }) {
   const router = useRouter();
@@ -244,7 +244,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
     if (!label) { setError("항목 이름을 입력하세요."); document.getElementById("field-label")?.focus(); return; }
     if (draft.type === "select" && (options.length < 2 || options.length > 30 || new Set(options).size !== options.length || options.some((item) => item.length > 200))) { setError("선택지는 중복 없이 2~30개, 한 줄에 하나씩 입력하세요."); document.getElementById("field-options")?.focus(); return; }
     const payload = { id: draft.id, label, type: draft.type, required: ["name", "phone"].includes(draft.id) || draft.required,
-      options: draft.type === "select" ? options : [], expectedFormVersion: state.formVersion, protectExistingAnswers: true };
+      options: draft.type === "select" ? options : [], showAtDesk: draft.showAtDesk, expectedFormVersion: state.formVersion, protectExistingAnswers: true };
     focusOriginRef.current = document.activeElement;
     void execute({ eventId, command: "field.save", commandId: commandId(), payload }, false);
   }
@@ -316,7 +316,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
         : "접수가 닫혀 있어 게시하면 접수도 함께 열립니다. 게시 전에 한 번 더 확인합니다.";
   const latestField = draft?.existing ? state.fields.find((field) => field.id === draft.id) : null;
   const draftPreviewFields = !draft ? state.fields : (() => {
-    const edited = { id: draft.id, label: draft.label, type: draft.type,
+    const edited = { id: draft.id, label: draft.label, type: draft.type, showAtDesk: draft.showAtDesk,
       required: ["name", "phone"].includes(draft.id) || draft.required,
       options: draft.optionsText.split(/\r?\n/).map((item) => item.trim()).filter(Boolean) };
     return draft.existing
@@ -381,8 +381,8 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
           <header className={styles.listHead}>
             <p className={styles.count}>항목 {state.fields.length}개</p>
             <nav className={styles.actions} aria-label="신청 항목 추가">
-              {!state.fields.some((field) => field.id === "company") ? <ProductButton type="button" variant="ghost" disabled={!writable || writeLocked || Boolean(draft)} onClick={() => start({ id: "company", label: "소속", type: "text", required: false, optionsText: "", existing: false })}>소속 항목 다시 추가</ProductButton> : null}
-              <ProductButton type="button" variant={showPublish ? "ghost" : "primary"} icon={<PlusIcon />} disabled={!writable || writeLocked || Boolean(draft)} onClick={() => start({ id: newId(), label: "", type: "text", required: false, optionsText: "", existing: false })}>항목 추가</ProductButton>
+              {!state.fields.some((field) => field.id === "company") ? <ProductButton type="button" variant="ghost" disabled={!writable || writeLocked || Boolean(draft)} onClick={() => start({ id: "company", label: "소속", type: "text", required: false, showAtDesk: true, optionsText: "", existing: false })}>소속 항목 다시 추가</ProductButton> : null}
+              <ProductButton type="button" variant={showPublish ? "ghost" : "primary"} icon={<PlusIcon />} disabled={!writable || writeLocked || Boolean(draft)} onClick={() => start({ id: newId(), label: "", type: "text", required: false, showAtDesk: true, optionsText: "", existing: false })}>항목 추가</ProductButton>
             </nav>
           </header>
           <ul className={styles.list}>
@@ -408,6 +408,7 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
               <p id="field-options-help" className={styles.help}>기존 답변에 사용된 선택지는 삭제할 수 없습니다.</p>
             </div> : null}
             <label className={styles.check}><input type="checkbox" checked={["name", "phone"].includes(draft.id) || draft.required} disabled={locked || !writable || ["name", "phone"].includes(draft.id)} onChange={(event) => setDraft({ ...draft, required: event.target.checked })} />필수 입력</label>
+            <label className={styles.check}><input type="checkbox" checked={draft.showAtDesk} disabled={locked || !writable} onChange={(event) => setDraft({ ...draft, showAtDesk: event.target.checked })} />현장 데스크 참가자 정보에 표시</label>
             <p className={styles.help}>필수로 바꾸면 이전 참가자의 정보 수정에도 영향을 줄 수 있습니다.</p>
             <footer className={styles.editorActions}>
               {draft.existing && !["name", "phone"].includes(draft.id) ? <ProductButton type="button" variant="destructive" disabled={writeLocked || !writable} onClick={() => setDeleteId(draft.id)}>이 항목 제외</ProductButton> : <p className={styles.actionSpacer} aria-hidden="true" />}

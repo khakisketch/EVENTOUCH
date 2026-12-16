@@ -295,9 +295,22 @@ async function updateFeatures(ctx, input) {
   return { eventChanged: true, body: { features } };
 }
 
+// Ids a custom registration item may never take: participant record keys and
+// prototype keys. name/phone/company are the default items and already exist.
+const RESERVED_FIELD_IDS = new Set([
+  '__proto__', 'constructor', 'prototype', 'email', 'group', 'answers', 'id', 'status',
+  'paymentStatus', 'ticketExpiresAt', 'qr', 'code', 'checks', 'createdAt', 'registrationType',
+]);
+const FIELD_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
+
 function saveField(ctx, input) {
   guardFormVersion(ctx, input);
   const id = ctx.clean(input.id || ctx.makeId('field'), 100);
+  const knownField = ctx.workspace.fields.some((item) => item.id === id);
+  if (['__proto__', 'constructor', 'prototype'].includes(id) ||
+      (!knownField && (RESERVED_FIELD_IDS.has(id) || !FIELD_ID_PATTERN.test(id)))) {
+    throw ctx.fail(400, '사용할 수 없는 항목 식별자입니다', 'id');
+  }
   const label = requireText(ctx, input.label, '항목명', 60, 'label');
   const type = ctx.clean(input.type, 24).toLowerCase();
   if (!FIELD_TYPES.has(type)) throw ctx.fail(400, '지원하지 않는 항목 형식입니다', 'type');
@@ -316,6 +329,13 @@ function saveField(ctx, input) {
     required: ['name', 'phone'].includes(id) || input.required === true,
     options: type === 'select' ? choices : [],
   };
+  if (input.showAtDesk !== undefined && typeof input.showAtDesk !== 'boolean') {
+    throw ctx.fail(400, '현장 데스크 표시 여부를 확인하세요', 'showAtDesk');
+  }
+  // Items saved before this flag existed stay hidden at the desk; a client that
+  // omits it on an existing item keeps the stored value.
+  field.showAtDesk = input.showAtDesk !== undefined ? input.showAtDesk
+    : knownField ? ctx.workspace.fields.find((item) => item.id === id).showAtDesk === true : false;
   const existing = ctx.workspace.fields.find((item) => item.id === id);
   if (input.protectExistingAnswers === true && existing) {
     if (['name', 'phone', 'company'].includes(id) && type !== 'text') throw ctx.fail(400, '기본 항목은 짧은 답변 형식을 유지하세요', 'type');
