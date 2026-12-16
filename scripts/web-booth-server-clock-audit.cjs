@@ -100,15 +100,21 @@ async function main() {
         await page.getByRole('button', { name: '다음 참가자', exact: true }).waitFor();
       } else {
         await page.goto(`${f.baseUrl}/event/${f.slug}/home?view=stamp`);
-        const row = page.getByRole('listitem').filter({ hasText: '합성 시각 부스' });
-        await row.getByText(expected, { exact: true }).waitFor();
-        await page.getByRole('listitem').filter({ hasText: '합성 시간 오류 부스' }).getByText('운영 시간 확인 필요', { exact: true }).waitFor();
-        if (scenario.serverTime !== 'valid') await row.getByText('운영 시각을 확인할 수 없어 인증할 때 서버에서 확인합니다.', { exact: true }).waitFor();
+        // The board shows 진행중 only when the booth can be attempted: a skewed device clock must not flip it to
+        // 종료/대기중, and an unreadable server time keeps it attemptable with the server-check note.
+        const slot = text => page.getByRole('listitem').filter({ hasText: text });
+        await slot('합성 시각 부스 스탬프, 미획득, 진행중').waitFor();
+        await slot('합성 시간 오류 부스 스탬프, 미획득, 확인중').waitFor();
+        await slot('합성 종료 부스 스탬프, 미획득, 종료').waitFor();
+        const note = page.getByText('운영 시각을 확인할 수 없어 인증할 때 서버에서 확인합니다.', { exact: true });
+        if (scenario.serverTime !== 'valid') await note.waitFor(); else assert.equal(await note.count(), 0);
         await page.screenshot({ path: path.join(out, `guest-${scenario.serverTime}-ready-390.png`), fullPage: true });
+        await page.getByText('코드로 입력하기').click();
         mask = page.getByLabel('부스 코드', { exact: true });
         await mask.fill(`ET:BOOTH:${f.eventId}:skew-booth`);
         await page.getByRole('button', { name: '인증하기', exact: true }).click();
         await page.getByText(/인증을 기록했습니다\./).waitFor();
+        await page.getByRole('dialog').getByRole('button', { name: '확인' }).click();
       }
       assert.equal((await read()).visits.length, 1, `${scenario.role} ${scenario.serverTime} makes exactly one real visit`);
       await page.evaluate(axe);
@@ -117,21 +123,8 @@ async function main() {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
         assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id)), []);
         if (scenario.role === 'guest') {
-          const schedule = page.getByRole('listitem').filter({ hasText: '합성 시각 부스' }).locator('p').filter({ hasText: '한국 시간' });
-          assert.equal(await schedule.evaluate(node => {
-            const text = node.firstChild;
-            if (!text || text.nodeType !== Node.TEXT_NODE) return false;
-            const value = text.textContent || '';
-            let from = 0, seen = 0;
-            while ((from = value.indexOf('시간', from)) !== -1) {
-              const a = document.createRange(), b = document.createRange();
-              a.setStart(text, from); a.setEnd(text, from + 1);
-              b.setStart(text, from + 1); b.setEnd(text, from + 2);
-              if (Math.abs(a.getBoundingClientRect().top - b.getBoundingClientRect().top) > 1) return false;
-              from += 2; seen++;
-            }
-            return seen >= 2;
-          }), true, `Korean words do not split at ${width}px`);
+          // The board has no per-booth schedule line any more; its pills and the notes must still fit at every width.
+          assert.equal(await page.evaluate(() => [...document.querySelectorAll('ul[aria-label="부스 스탬프 보드"] [title]')].every(pill => pill.scrollWidth <= pill.clientWidth + 1)), true, `booth name pills fit at ${width}px`);
         }
         if (width === 390) await page.screenshot({ path: path.join(out, `${scenario.role}-${scenario.serverTime}-390.png`), fullPage: true, mask: [mask] });
       }

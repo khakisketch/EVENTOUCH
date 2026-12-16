@@ -15,6 +15,7 @@ const {
   ticketHash,
   findTicket,
   ticketCode,
+  resolveStoredFile,
 } = require('./shared.ts');
 const {
   arrivalPersonByTicket, arrivalReview, claimPrint, closeArrivals, deskArrivalView, openArrivalFor, recordArrival,
@@ -959,7 +960,10 @@ function correctCheck(workspace, event, actor, input, assignment, now, commandId
   return { body: { check: structuredClone(row) } };
 }
 
-function updateBooth(workspace, event, input) {
+// `stampImage`: undefined keeps the stored image, null removes it, an object is a resolved file reference.
+const BOOTH_LIMIT_MAX = 99;
+
+function updateBooth(workspace, event, input, stampImage) {
   if (!list(event.features).includes('stamp')) throw failure(409, '이 행사에서 부스 인증 기능을 먼저 켜세요.');
   const id = clean(input.id, 120);
   const old = id ? list(workspace.booths).find((booth) => booth && String(booth.id) === id) : null;
@@ -972,9 +976,17 @@ function updateBooth(workspace, event, input) {
     const expected = input.expectedBooth;
     const strings = ['name', 'zone', 'status', 'startsAt', 'endsAt'];
     const numbers = ['capacity', 'limit'];
+    // Older guarded editors omit the ticket fields; those are only compared when sent.
+    const guardsTickets = Boolean(expected) && typeof expected === 'object' &&
+      (Object.hasOwn(expected, 'ticketKind') || Object.hasOwn(expected, 'ticketQty'));
+    // Editors that send the stamp image id (string, or null for the default badge) get it guarded too.
+    const guardsImage = Boolean(expected) && typeof expected === 'object' && Object.hasOwn(expected, 'stampImage');
     if (!old || !expected || typeof expected !== 'object' || Array.isArray(expected) ||
         strings.some((key) => typeof expected[key] !== 'string') ||
-        numbers.some((key) => typeof expected[key] !== 'number' || !Number.isFinite(expected[key]))) {
+        numbers.some((key) => typeof expected[key] !== 'number' || !Number.isFinite(expected[key])) ||
+        (guardsTickets && (!['NONE', 'INCREASE', 'DECREASE'].includes(expected.ticketKind) ||
+          typeof expected.ticketQty !== 'number' || !Number.isFinite(expected.ticketQty))) ||
+        (guardsImage && expected.stampImage !== null && typeof expected.stampImage !== 'string')) {
       throw failure(400, '확인한 부스 정보를 다시 불러오세요.', 'expectedBooth');
     }
     const text = (value) => typeof value === 'string' ? value : '';
@@ -982,6 +994,8 @@ function updateBooth(workspace, event, input) {
       name: text(old.name), zone: text(old.zone), status: text(old.status) || 'WAITING',
       capacity: Number(old.capacity) || 0, limit: Number(old.limit) || 1,
       startsAt: operatorBoothTime(old.startsAt), endsAt: operatorBoothTime(old.endsAt),
+      ...(guardsTickets ? { ticketKind: boothTicketKind(old), ticketQty: boothTicketQty(old) } : {}),
+      ...(guardsImage ? { stampImage: old.stampImage && typeof old.stampImage.fileId === 'string' ? old.stampImage.fileId : null } : {}),
     };
     // Equivalent ISO offsets describe the same schedule. Preserve malformed
     // historical strings as-is so they are never silently considered equal.
@@ -1004,6 +1018,11 @@ function updateBooth(workspace, event, input) {
   if (!Number.isInteger(capacity) || capacity < 0 || !Number.isInteger(limit) || limit < 1) {
     throw failure(400, '수량은 0 이상, 횟수는 1 이상의 정수로 입력하세요.');
   }
+  // One stamp slot per allowed visit is drawn on the attendee board, so the count is bounded. A value
+  // already stored above the cap stays readable and may be saved unchanged.
+  if (limit > BOOTH_LIMIT_MAX && !(old && Number(old.limit) === limit)) {
+    throw failure(400, `참가자 1인 횟수는 ${BOOTH_LIMIT_MAX}회 이하로 입력하세요.`, 'limit');
+  }
   if (!['WAITING', 'OPEN', 'CLOSED'].includes(status)) throw failure(400, '부스 상태를 선택하세요.', 'status');
   // Existing editors do not expose scheduling. Omitting a field preserves
   // its stored value verbatim; an explicitly empty string clears it. Older
@@ -1022,6 +1041,22 @@ function updateBooth(workspace, event, input) {
   if ((!old || changesStart || changesEnd) && startMs !== null && endMs !== null && startMs >= endMs) {
     throw failure(400, '종료 시간은 시작 이후여야 합니다.');
   }
+  let ticketKind = old ? boothTicketKind(old) : 'INCREASE';
+  let ticketQty = old ? boothTicketQty(old) : 1;
+  if (Object.hasOwn(input, 'ticketKind')) {
+    const kind = clean(input.ticketKind, 16).toUpperCase();
+    if (!['NONE', 'INCREASE', 'DECREASE'].includes(kind)) throw failure(400, '이용권 유형을 선택하세요.', 'ticketKind');
+    ticketKind = kind;
+  }
+  if (Object.hasOwn(input, 'ticketQty')) {
+    const qty = Number(input.ticketQty);
+    if (!Number.isInteger(qty) || qty < 1 || qty > 99) throw failure(400, '이용권 수량은 1~99장의 정수로 입력하세요.', 'ticketQty');
+    ticketQty = qty;
+  }
+  if (old && (ticketKind !== boothTicketKind(old) || (ticketKind !== 'NONE' && ticketQty !== boothTicketQty(old))) &&
+      activeVisits(workspace).some((visit) => String(visit.boothId) === String(old.id))) {
+    throw failure(409, '인증 기록이 있는 부스는 이용권 유형과 수량을 바꿀 수 없습니다.', 'ticketKind', 'BOOTH_TICKET_LOCKED');
+  }
   const used = Math.max(0, Number(old && old.used) || 0);
   if (capacity > 0 && capacity < used) throw failure(409, '이미 사용한 수량보다 적게 설정할 수 없습니다.');
   const booth = old || { id: nextId('booth') };
@@ -1035,7 +1070,11 @@ function updateBooth(workspace, event, input) {
     used,
     startsAt,
     endsAt,
+    ...(old && !Object.hasOwn(old, 'ticketKind') && ticketKind === 'NONE' && !Object.hasOwn(input, 'ticketKind')
+      ? {} : { ticketKind, ticketQty }),
   });
+  if (stampImage === null) delete booth.stampImage;
+  else if (stampImage) booth.stampImage = stampImage;
   if (!old) workspace.booths.push(booth);
   const result = structuredClone(booth);
   // New guarded editors must be able to confirm what was saved without
@@ -1091,20 +1130,59 @@ function boothScheduleTime(value) {
   return Date.parse(value);
 }
 
-function boothUnavailableMessage(booth, current) {
+// Why a booth cannot take a visit right now. `reason` is the stable machine word the attendee screen maps
+// to a message (ended/sold out/closed vs. not started vs. bad hours); `message` is the operator-facing text.
+function boothUnavailability(booth, current) {
   if (booth.status !== 'OPEN') {
-    return booth.status === 'CLOSED' ? '종료된 부스입니다.' : '아직 운영을 시작하지 않은 부스입니다.';
+    return booth.status === 'CLOSED'
+      ? { reason: 'CLOSED', message: '종료된 부스입니다.' }
+      : { reason: 'WAITING', message: '아직 운영을 시작하지 않은 부스입니다.' };
   }
   const startsAt = boothScheduleTime(booth.startsAt);
   const endsAt = boothScheduleTime(booth.endsAt);
   if ((startsAt !== null && !Number.isFinite(startsAt)) || (endsAt !== null && !Number.isFinite(endsAt)) ||
       (startsAt !== null && endsAt !== null && startsAt >= endsAt)) {
-    return '부스 운영 시간을 확인해 주세요.';
+    return { reason: 'INVALID_HOURS', message: '부스 운영 시간을 확인해 주세요.' };
   }
-  if ((startsAt !== null && current < startsAt) || (endsAt !== null && current > endsAt)) return '부스 운영 시간이 아닙니다.';
+  if (startsAt !== null && current < startsAt) return { reason: 'NOT_STARTED', message: '부스 운영 시간이 아닙니다.' };
+  if (endsAt !== null && current > endsAt) return { reason: 'ENDED', message: '부스 운영 시간이 아닙니다.' };
   const capacity = Number(booth.capacity) || 0;
-  if (capacity > 0 && Number(booth.used || 0) >= capacity) return '부스 수량이 모두 소진되었습니다.';
+  if (capacity > 0 && Number(booth.used || 0) >= capacity) return { reason: 'SOLD_OUT', message: '부스 수량이 모두 소진되었습니다.' };
   return null;
+}
+
+function boothUnavailableMessage(booth, current) {
+  const unavailable = boothUnavailability(booth, current);
+  return unavailable ? unavailable.message : null;
+}
+
+// Gacha tickets: a booth either leaves the balance alone (NONE, every booth
+// saved before this feature), grants `ticketQty` (INCREASE) or spends it
+// (DECREASE). The balance is derived, never stored: the event's starting
+// amount plus the signed `delta` snapshotted on each active visit, so it
+// cannot drift from the history and a correction restores it by itself.
+function boothTicketKind(booth) {
+  return booth && (booth.ticketKind === 'INCREASE' || booth.ticketKind === 'DECREASE') ? booth.ticketKind : 'NONE';
+}
+
+function boothTicketQty(booth) {
+  const qty = Number(booth && booth.ticketQty);
+  return Number.isInteger(qty) && qty >= 1 && qty <= 99 ? qty : 1;
+}
+
+function ticketInitialOf(workspace) {
+  const initial = Number(workspace.ticketInitial);
+  return Number.isInteger(initial) && initial >= 0 && initial <= 999 ? initial : 0;
+}
+
+function ticketBalanceOf(workspace, participantId, { initial = ticketInitialOf(workspace), skipVisit = null } = {}) {
+  let balance = initial;
+  for (const visit of activeVisits(workspace)) {
+    if (!visit || visit === skipVisit || String(visit.participantId) !== String(participantId)) continue;
+    const delta = Number(visit.delta);
+    if (Number.isInteger(delta)) balance += delta;
+  }
+  return balance;
 }
 
 function boothVisitLimit(booth) {
@@ -1145,21 +1223,32 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
   }
   if (person.inside !== true) throw failure(409, '행사 입장 후 부스를 이용할 수 있습니다.');
   const current = Date.now();
-  const unavailable = boothUnavailableMessage(booth, current);
-  if (unavailable) throw failure(409, unavailable, undefined, 'BOOTH_UNAVAILABLE');
+  const unavailable = boothUnavailability(booth, current);
+  if (unavailable) throw failure(409, unavailable.message, undefined, 'BOOTH_UNAVAILABLE', { reason: unavailable.reason });
+  const ticketKind = boothTicketKind(booth);
+  const ticketQty = boothTicketQty(booth);
+  const balanceBefore = ticketBalanceOf(workspace, person.id);
+  // The balance is read after the event row lock, so two requests for the
+  // last ticket serialize and exactly one succeeds. A refusal writes nothing.
+  if (ticketKind === 'DECREASE' && balanceBefore < ticketQty) {
+    throw failure(409, '이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요.', undefined, 'TICKET_INSUFFICIENT');
+  }
   const visitsByBooth = new Map();
   for (const visit of activeVisits(workspace)) {
     if (!visit || String(visit.participantId) !== String(person.id)) continue;
     const id = String(visit.boothId);
     visitsByBooth.set(id, (visitsByBooth.get(id) || 0) + 1);
   }
-  if ((visitsByBooth.get(boothId) || 0) >= boothVisitLimit(booth)) {
+  // A gacha booth has no per-person count: the ticket balance is its limit.
+  if (ticketKind !== 'DECREASE' && (visitsByBooth.get(boothId) || 0) >= boothVisitLimit(booth)) {
     if (!guestTicketToken) {
       throw failure(409, '이 참가자는 이 부스의 인증 횟수를 모두 사용했습니다.', undefined, 'BOOTH_LIMIT_REACHED');
     }
     const alternatives = list(workspace.booths).filter((item) =>
       item && item.id != null && String(item.id) !== '' && String(item.id) !== boothId &&
-      !boothUnavailableMessage(item, current) && (visitsByBooth.get(String(item.id)) || 0) < boothVisitLimit(item)
+      !boothUnavailableMessage(item, current) &&
+      (boothTicketKind(item) === 'DECREASE' ? balanceBefore >= boothTicketQty(item)
+        : (visitsByBooth.get(String(item.id)) || 0) < boothVisitLimit(item))
     ).length;
     const nextStep = alternatives
       ? `지금 인증할 수 있는 다른 부스는 ${alternatives}곳입니다.`
@@ -1168,6 +1257,8 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
   }
 
   booth.used = Math.max(0, Number(booth.used) || 0) + 1;
+  const delta = ticketKind === 'INCREASE' ? ticketQty : ticketKind === 'DECREASE' ? -ticketQty : 0;
+  const ticketFields = ticketKind === 'NONE' ? {} : { delta, balanceAfter: balanceBefore + delta };
   const row = {
     id: commandId,
     boothId,
@@ -1176,11 +1267,13 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
     actor: String(actor.id),
     at: now,
     mode: workspace.stampMode,
+    ...ticketFields,
   };
   workspace.visits.unshift(row);
   const goal = stampGoalReward(workspace, event, person, now);
   return { status: 201, body: { name: String(person.name || ''), booth: String(booth.name || ''),
-    visitId: commandId, boothId, participantId: String(person.id), ...(goal ? { stampGoal: goal } : {}) } };
+    visitId: commandId, boothId, participantId: String(person.id), ...ticketFields,
+    ...(goal ? { stampGoal: goal } : {}) } };
 }
 
 // A corrected (wrongly scanned) visit stays in the record but no longer counts:
@@ -1236,10 +1329,26 @@ function stampGoalReward(workspace, event, person, now) {
 
 function saveStampGoal(workspace, event, input) {
   if (!list(event.features).includes('stamp')) throw failure(409, '이 행사에서 부스 인증 기능을 먼저 켜세요.');
+  if (Object.hasOwn(input, 'ticketInitial')) {
+    const initial = Number(input.ticketInitial);
+    if (!Number.isInteger(initial) || initial < 0 || initial > 999) throw failure(400, '시작 이용권은 0~999장의 정수로 입력하세요.', 'ticketInitial');
+    // Lowering the starting amount must not push anyone below zero.
+    if (list(workspace.participants).some((person) => person && person.id !== undefined &&
+        ticketBalanceOf(workspace, person.id, { initial }) < 0)) {
+      throw failure(409, '이미 사용한 이용권보다 적게 설정할 수 없습니다.', 'ticketInitial', 'TICKET_INITIAL_TOO_LOW');
+    }
+    workspace.ticketInitial = initial;
+    // A call that only carries the starting amount leaves the goal alone.
+    if (!Object.hasOwn(input, 'prize') && !Object.hasOwn(input, 'count')) {
+      return { body: { ticketInitial: initial } };
+    }
+  }
+  // The starting amount is independent of the goal: it is echoed whenever it was part of the request.
+  const echoInitial = Object.hasOwn(input, 'ticketInitial') ? { ticketInitial: workspace.ticketInitial } : {};
   const prize = clean(input.prize, 80);
   if (!prize) {
     delete workspace.stampGoal;
-    return { body: { stampGoal: null } };
+    return { body: { stampGoal: null, ...echoInitial } };
   }
   const count = Number(input.count);
   if (!Number.isSafeInteger(count) || count < 1 || count > 100) throw failure(400, '완주 기준은 1~100곳으로 입력하세요.', 'count');
@@ -1252,7 +1361,7 @@ function saveStampGoal(workspace, event, input) {
     if (!person || person.id === undefined || person.status !== 'APPROVED' || person.cancelled === true) continue;
     if (stampGoalReward(workspace, event, person, now)?.minted) minted += 1;
   }
-  return { body: { stampGoal: { ...workspace.stampGoal }, rewardEnabled: list(event.features).includes('reward'), minted } };
+  return { body: { stampGoal: { ...workspace.stampGoal }, rewardEnabled: list(event.features).includes('reward'), minted, ...echoInitial } };
 }
 
 // A wrongly scanned stamp is corrected, not deleted: the row keeps who and
@@ -1265,6 +1374,11 @@ function correctVisit(workspace, event, actor, input, now) {
   const visit = list(workspace.visits).find((item) => item && String(item.id) === clean(input.visitId, 160));
   if (!visit) throw failure(404, '부스 인증 기록을 찾을 수 없습니다.', 'visitId');
   if (visit.corrected === true) throw failure(409, '이미 정정한 인증입니다.', undefined, 'VISIT_ALREADY_CORRECTED');
+  // Taking back tickets that were already spent would leave a negative
+  // balance. A spend correction is a refund and always allowed.
+  if (Number(visit.delta) > 0 && ticketBalanceOf(workspace, visit.participantId, { skipVisit: visit }) < 0) {
+    throw failure(409, '이 이용권으로 이미 사용한 기록을 먼저 정정하세요.', undefined, 'TICKET_BALANCE_WOULD_GO_NEGATIVE');
+  }
   visit.corrected = true;
   visit.correction = { at: now, actor: String(actor.id), reason };
   const booth = list(workspace.booths).find((item) => item && String(item.id) === String(visit.boothId));
@@ -1528,9 +1642,17 @@ function createOperationsCommands(database) {
           result = { body: reconciled.body, reconciliationAudit: reconciled.audit };
           break;
         }
-        case 'booth.save':
-          result = updateBooth(workspace, event, input);
+        case 'booth.save': {
+          // Same file contract as the venue map: an uploaded file of this event, or null to remove.
+          let stampImage;
+          if (Object.hasOwn(input, 'stampImage')) {
+            stampImage = input.stampImage === null ? null : await resolveStoredFile(client, input.stampImage, {
+              eventId: event.id, contentTypes: ['image/png', 'image/jpeg'], maxBytes: 499999, operatorOnly: true,
+            });
+          }
+          result = updateBooth(workspace, event, input, stampImage);
           break;
+        }
         case 'booth.mode':
         case 'booth.mode-reviewed': {
           if (!list(event.features).includes('stamp')) throw failure(409, '이 행사에서 부스 인증 기능을 먼저 켜세요.');

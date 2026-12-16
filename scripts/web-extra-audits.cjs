@@ -41,6 +41,7 @@ const AUDITS = [
   "web-round-next-media-audit",
   "web-settings-conflict-audit",
   "web-settings-features-conflict-audit",
+  "web-stamp-board-audit",
   "web-staff-manual-roster-audit",
   "web-system-improvement-freshness",
   "web-system-improvement-safe4",

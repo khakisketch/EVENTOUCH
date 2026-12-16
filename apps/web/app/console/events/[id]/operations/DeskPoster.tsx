@@ -1,7 +1,7 @@
 "use client";
 
 import QRCode from "react-qr-code";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import { ExternalLinkIcon } from "../../../console-ui/ConsoleIcons";
@@ -82,27 +82,73 @@ function titleLength(name: string) {
   return count > 28 ? "xlong" : count > 16 ? "long" : count > 8 ? "medium" : "short";
 }
 
-export function BoothPoster({ eventId, eventName, boothId, boothName, zone }: {
-  eventId: string; eventName: string; boothId: string; boothName: string; zone?: string | null;
+export function BoothPoster({ eventName, slug, boothId, boothName, zone, publicBase = null }: {
+  eventName: string; slug: string; boothId: string; boothName: string; zone?: string | null; publicBase?: string | null;
 }) {
-  const [open, setOpen] = useState(false);
+  // The QR is a fixed link to this booth's page. Opening the link only shows the booth; the
+  // certification is sent when the attendee taps 인증하기.
+  const [url, setUrl] = useState("");
+  const [error, setError] = useState("");
+  const qrBox = useRef<HTMLDivElement | null>(null);
+  function open() {
+    const base = publicBase ?? window.location.origin;
+    setUrl(new URL(`${base}/event/${encodeURIComponent(slug)}/home?view=stamp&booth=${encodeURIComponent(boothId)}`).href);
+  }
+  // Serialises the rendered SVG onto a canvas (no new dependency) so the QR can go into a design file.
+  function savePng() {
+    setError("");
+    const svg = qrBox.current?.querySelector("svg");
+    if (!svg) { setError("QR을 찾지 못했습니다. 다시 열어 주세요."); return; }
+    const size = 1024;
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = size; canvas.height = size;
+      const context = canvas.getContext("2d");
+      if (!context) { setError("PNG를 만들지 못했습니다."); return; }
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, size, size);
+      // Keep a white quiet zone around the code so a printed or placed PNG still scans.
+      const margin = Math.round(size / 12);
+      context.drawImage(image, margin, margin, size - margin * 2, size - margin * 2);
+      canvas.toBlob((blob) => {
+        if (!blob) { setError("PNG를 만들지 못했습니다."); return; }
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `${boothName.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").trim().slice(0, 60) || "부스"}-QR.png`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      }, "image/png");
+    };
+    image.onerror = () => setError("PNG를 만들지 못했습니다.");
+    const clone = svg.cloneNode(true) as SVGElement;
+    clone.setAttribute("width", String(size));
+    clone.setAttribute("height", String(size));
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(clone))}`;
+  }
   return (
     <>
-      <ProductButton type="button" variant="ghost" aria-label={`${boothName} QR 안내판 인쇄`} onClick={() => setOpen(true)}>QR 안내판</ProductButton>
-      {open ? (
+      <ProductButton type="button" variant="ghost" aria-label={`${boothName} QR 안내판 인쇄`} onClick={open}>QR 안내판</ProductButton>
+      {url ? (
         <PosterDialog title={`${boothName} QR 안내판`} description="부스에 붙일 안내판입니다. 인쇄 창에서 A4 세로를 선택하세요."
-          onClose={() => setOpen(false)}
-          notes={<p className={styles.printNote}>다시 인쇄해도 이전 안내판의 QR은 유효합니다. 필요 없는 안내판은 회수해 주세요. 미리보기와 인쇄는 부스 인증 기록을 남기지 않습니다.</p>}>
+          onClose={() => setUrl("")}
+          notes={<>
+            <p className={styles.printNote}>QR은 이 부스의 고정 링크입니다. 다시 인쇄해도 이전 안내판의 QR은 유효합니다. 필요 없는 안내판은 회수해 주세요. 링크를 열거나 미리보기·인쇄를 해도 부스 인증 기록은 남지 않습니다.</p>
+            <ProductButton type="button" variant="ghost" onClick={savePng}>PNG 저장</ProductButton>
+            {error ? <p role="alert">{error}</p> : null}
+          </>}>
           <p className={styles.desk}>부스 인증</p>
           <h1 className={styles.title} data-length={titleLength(boothName)}>{boothName}</h1>
           <p className={styles.event}>{[eventName, zone].filter(Boolean).join(" · ")}</p>
-          <div className={`${styles.qr} ${styles.boothQr}`}>
-            <QRCode value={`ET:BOOTH:${eventId}:${boothId}`} size={320} level="Q" bgColor="#ffffff" fgColor="#16181c" title={`${boothName} 인증 QR`} />
+          <div className={`${styles.qr} ${styles.boothQr}`} ref={qrBox}>
+            <QRCode value={url} size={320} level="Q" bgColor="#ffffff" fgColor="#16181c" title={`${boothName} 인증 QR`} />
           </div>
           <ol className={styles.steps}>
-            <li>참가자 페이지 열기</li>
-            <li>부스 인증에서 카메라 켜기</li>
-            <li>이 QR 찍고 인증 결과 확인하기</li>
+            <li>휴대폰 카메라로 QR 찍기</li>
+            <li>열린 화면에서 「인증하기」 누르기</li>
+            <li>인증 결과 확인하기</li>
           </ol>
           <p className={styles.fine}>카메라가 열리지 않거나 인증이 안 되면 스태프에게 알려 주세요.</p>
         </PosterDialog>

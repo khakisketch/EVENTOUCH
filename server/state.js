@@ -366,7 +366,7 @@ function createState(database, { env = process.env } = {}) {
   // booths closed, modules DRAFT/unpublished.
   const DUPLICATE_WORKSPACE_KEYS = [
     'fields', 'publishedFields', 'consentText', 'consentVersion', 'groups',
-    'venue', 'stampMode', 'allowReentry', 'price',
+    'venue', 'stampMode', 'allowReentry', 'price', 'ticketInitial',
   ];
 
   function duplicatedNotice(item) {
@@ -406,6 +406,7 @@ function createState(database, { env = process.env } = {}) {
     const booth = copy(object(item));
     booth.used = 0;
     booth.status = 'CLOSED';
+    delete booth.stampImage;
     return booth;
   }
 
