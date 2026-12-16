@@ -428,7 +428,9 @@ function DeskKeys({ enabled, handlers }: { enabled: boolean; handlers: Partial<R
 
 // 한 명씩 처리 중 주 동작 버튼이 바뀌거나(인쇄 → 다음 참가자) 다시 켜지면(자동 출력 대기 → 전송) 포커스가 몸통에 떨어져 있을 때 새 주 동작으로 옮긴다.
 // 조기 return 뒤에서 훅을 늘리지 않으려고 작은 컴포넌트로 둔다.
-function HoldFocus({ stepKey, result, target }: { stepKey: string; result: unknown; target: React.MutableRefObject<HTMLButtonElement | null> }) {
+function HoldFocus({ stepKey, result, target, onRelease }: { stepKey: string; result: unknown; target: React.MutableRefObject<HTMLButtonElement | null>; onRelease: () => void }) {
+  // 보류가 어떤 길로든 끝나면(다음 참가자, 정정, 키오스크 전환, 데스크 변경) 남은 거절 안내를 지운다.
+  useEffect(() => { if (!stepKey) onRelease(); }, [stepKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!stepKey) return;
     const node = target.current;
@@ -2136,7 +2138,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     if (selfBooth) return;
     const held = result.kind === "failed" && Boolean(result.uncertain || result.manualRefreshRequired || result.deskRefreshRequired || result.sourceRefreshRequired);
     if (held || writeLocked || submitting || scanBusyRef.current || pendingScanRef.current || printPending || sheet === "correct" || sheet === "rewards" || rewardHold) {
-      setScannerNotice("방금 찍은 티켓은 처리하지 않았습니다. 화면의 안내를 먼저 끝낸 뒤 다시 찍어 주세요.");
+      // 한 명씩 처리 중이면 같은 거절 자리(주 동작 위 패널)·소리·재안내를 쓴다(자동 출력 대기, 정정·경품 창, 경품 보류).
+      if (deskHold) refuseHeld();
+      else setScannerNotice("방금 찍은 티켓은 처리하지 않았습니다. 화면의 안내를 먼저 끝낸 뒤 다시 찍어 주세요.");
       return;
     }
     // H03: 지금 참가자를 「다음 참가자」로 넘기기 전의 스캔은 줄 세우지 않고 돌려보낸다(자격 문자열을 메모리에 쌓지 않고, 다른 사람에게 늦게 입장이 찍히지 않게).
@@ -2683,8 +2687,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         <div className={prizeStyles.consoleTop}>
           {activeTask === "desk" && selectedDesk && !directionReview ? (
             !operatorViewer ? (
-              // 스태프 계정은 배정된 데스크의 방향을 바꿀 수 없다(desk.save는 현장 운영 권한). 방향은 글자로만 보인다.
-              <p className={prizeStyles.consolePlace} data-desk-direction={selectedDesk.action === "OUT" ? "OUT" : "IN"}>{selectedDesk.action === "OUT" ? "퇴장" : "입장"} 데스크</p>
+              // 스태프 계정은 배정된 데스크의 방향을 바꿀 수 없다(desk.save는 현장 운영 권한). 방향은 아래 안내 문장(이 데스크는 … 처리합니다)이 알린다.
+              <span />
             ) : (
             <div className={prizeStyles.modeSwitch} role="group" aria-label="찍으면 처리할 일">
               {(["IN", "OUT"] as const).map((value) => (
@@ -3251,7 +3255,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               <ProductButton
                 ref={cameraButtonRef}
                 type="button"
-                variant="primary"
+                variant={deskHold ? "ghost" : "primary"}
                 className={prizeStyles.scanPrimary}
                 icon={<CameraIcon />}
                 disabled={!ready || writeLocked || submitting}
@@ -3342,7 +3346,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         ArrowUp: arrowArrival ? () => stepArrival(-1) : undefined,
         ArrowDown: arrowArrival ? () => stepArrival(1) : undefined,
       }} />
-      <HoldFocus stepKey={holdStepKey} result={result} target={nextParticipantRef} />
+      <HoldFocus stepKey={holdStepKey} result={result} target={nextParticipantRef} onRelease={() => setScannerNotice((current) => (current === DESK_HOLD_REFUSED_NOTICE ? "" : current))} />
       {refusalSeq > 0 && scannerNotice === DESK_HOLD_REFUSED_NOTICE ? <ScanFeedback key={`refused-${refusalSeq}`} tone="bad" enabled={soundOn} /> : null}
       {result.kind !== "idle" ? <ScanFeedback key={`tone-${resultSeq}`} tone={result.kind === "ok" ? "ok" : infoFailure ? "info" : "bad"} enabled={soundOn} /> : null}
 

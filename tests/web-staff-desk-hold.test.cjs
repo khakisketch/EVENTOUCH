@@ -209,11 +209,37 @@ test("HD2: the primary action takes focus when an automatic print moves the hold
   // 안내(거절·단계 문구)는 주 동작 위, 붙어 있는 패널 안에 있다: 스크롤 영역에 두면 패널 밑으로 가려진다.
   assert.match(work, /\{holdRefusalInPanel \? <p key=\{`refusal-\$\{refusalSeq\}`\} className=\{prizeStyles\.holdRefusal\} role="alert">\{scannerNotice\}<\/p> : null\}\s*\{holdNoteInPanel \? <p className=\{prizeStyles\.holdNote\}>\{deskHoldNote\(holdInput\)\}<\/p> : null\}/u);
   assert.match(work, /\{scannerNotice && !holdRefusalInPanel \? <StaffNote key=/u, "the page-top notice steps aside so it never pushes the stage down");
-  assert.match(work, /<HoldFocus stepKey=\{holdStepKey\} result=\{result\} target=\{nextParticipantRef\} \/>/u, "a child component: hooks after the early returns would change the hook count");
+  assert.match(work, /<HoldFocus stepKey=\{holdStepKey\} result=\{result\} target=\{nextParticipantRef\} onRelease=\{\(\) => setScannerNotice\(\(current\) => \(current === DESK_HOLD_REFUSED_NOTICE \? "" : current\)\)\} \/>/u, "a child component: hooks after the early returns would change the hook count");
   // 보류 중 보이는 인쇄 상태 줄과 보류 안내 줄이 같은 말을 되풀이하지 않는다.
   assert.match(work, /\{printCurrent && !\(deskHold && printCurrent\.status === "sent"\) \? \(/u);
 });
 
 test("DESK-04: a stale ?desk= leaves the desk select visible so the notice has something to act on", () => {
   assert.match(work, /hidden=\{embedded \? Boolean\(selectedDesk\) : activeScope\.desks\.length === 1 && operatorViewer && Boolean\(selectedDesk\)\}/u);
+});
+
+test("HD4: a human's quick Tab,Tab or Tab,Enter is never swallowed; only a suffix right after a scan burst is", () => {
+  const key = (code, timeStamp, extra = {}) => ({ key: code, code, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, timeStamp, ...extra });
+  const run = (events) => {
+    const seen = [];
+    const read = scanner.createScanBuffer(500, (value) => seen.push(value));
+    for (const event of events) read(event);
+    return seen;
+  };
+  assert.deepEqual(run([key("Tab", 1000), key("Tab", 1100)]), [], "Tab,Tab at 100 ms with no burst before it");
+  assert.deepEqual(run([key("Tab", 1000), key("Enter", 1120)]), [], "Tab,Enter at 120 ms with no burst before it");
+  assert.deepEqual(run([key("Enter", 1000), key("Enter", 1100), key("Enter", 1200)]), [], "a bare Enter never opens the window");
+  // 4자 이상 버스트(또는 티켓) 뒤의 접미사는 막고, 접미사 Enter가 창을 늘리지는 않는다.
+  const burst = [...("abcd")].map((char, index) => key(`Key${char.toUpperCase()}`, 2000 + index * 5, { key: char }));
+  assert.deepEqual(run([...burst, key("Enter", 2030), key("Enter", 2040)]), ["abcd", ""], "CR+LF right after the burst");
+  assert.deepEqual(run([...burst, key("Enter", 2030), key("Enter", 2200), key("Enter", 2400)]), ["abcd", ""], "the suffix Enter at 2200 is inside 250 ms of 2030; 2400 is not (a bare Enter does not extend the window)");
+  assert.deepEqual(run([...burst, key("Enter", 2030), key("Enter", 2500)]), ["abcd"], "after 250 ms it is an ordinary key");
+  // 키를 누르고 있어 생기는 되풀이는 무시한다.
+  assert.deepEqual(run([...burst, key("Enter", 2030), key("Enter", 2040, { repeat: true })]), ["abcd"], "auto-repeat is not a suffix");
+});
+
+test("HD3: every refusal during a hold uses the panel notice, and a stale one is cleared when the hold ends another way", () => {
+  assert.match(work, /if \(deskHold\) refuseHeld\(\);\s*else setScannerNotice\("방금 찍은 티켓은 처리하지 않았습니다\. 화면의 안내를 먼저 끝낸 뒤 다시 찍어 주세요\."\);/u);
+  assert.match(work, /useEffect\(\(\) => \{ if \(!stepKey\) onRelease\(\); \}, \[stepKey\]\);/u);
+  assert.match(work, /variant=\{deskHold \? "ghost" : "primary"\}\s*className=\{prizeStyles\.scanPrimary\}/u, "the phone camera button is not a second primary while held");
 });

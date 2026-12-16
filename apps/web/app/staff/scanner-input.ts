@@ -32,6 +32,8 @@ export function looksLikeTicket(value: string): boolean {
 
 export type ScanKey = {
   key: string; code: string; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean; timeStamp: number;
+  /** 키를 누르고 있어 생기는 되풀이 입력. 스캐너 버스트나 접미사가 아니라서 무시한다. */
+  repeat?: boolean;
   getModifierState?: (name: string) => boolean;
 };
 
@@ -51,6 +53,7 @@ export function createScanBuffer(gapMs = 500, onNonTicket?: (text: string) => vo
   let firstGapMax = 0;
   let lastTerminator = -Infinity;
   return (key: ScanKey): string | null => {
+    if (key.repeat) return null;
     if (key.ctrlKey || key.metaKey || key.altKey) { text = ""; return null; }
     if (key.code === "ShiftLeft" || key.code === "ShiftRight" || key.code === "CapsLock") return null;
     if (text && key.timeStamp - last > gapMs) text = "";
@@ -62,9 +65,11 @@ export function createScanBuffer(gapMs = 500, onNonTicket?: (text: string) => vo
       const suffix = done === "" && key.timeStamp - lastTerminator <= SUFFIX_GAP_MS;
       text = "";
       firstGapMax = 0;
-      lastTerminator = key.timeStamp;
-      if (looksLikeTicket(done)) return done;
-      if (done.length >= NON_TICKET_BURST_MIN || fast || suffix) onNonTicket?.(done);
+      // 접미사 창은 내용이 있는 버스트(티켓·빠른 입력·4자 이상)가 끝날 때만 연다. 빈 Enter·Tab은 창을 늘리지 않아서
+      // 사람이 빠르게 누른 Tab,Tab이나 Tab,Enter가 막히지 않는다.
+      if (looksLikeTicket(done)) { lastTerminator = key.timeStamp; return done; }
+      if (done.length >= NON_TICKET_BURST_MIN || fast) { lastTerminator = key.timeStamp; onNonTicket?.(done); return null; }
+      if (suffix) onNonTicket?.(done);
       return null;
     }
     const character = scanCharacter(key.key, key.code, key.shiftKey, key.getModifierState?.("CapsLock") === true);
