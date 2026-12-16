@@ -53,10 +53,10 @@ async function main() {
     await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
     if(process.argv.includes('--before')){
       await page.screenshot({path:path.join(out,'before-1280.png'),fullPage:true});
-      assert.equal(await page.getByText(/원본 데이터 파일에는 선택하지 않은 항목도 들어갑니다/).isVisible(),true,'scope must be explained before sharing');
+      assert.equal(await page.locator("#report-export-scope-help").filter({ hasText: /원본 데이터 파일에는 선택하지 않은 항목도 들어갑니다/ }).isVisible(),true,'scope must be explained before sharing');
       return;
     }
-    const hint=page.getByText(/원본 데이터 파일에는 선택하지 않은 항목도 들어갑니다/);
+    const hint=page.locator("#report-export-scope-help").filter({ hasText: /원본 데이터 파일에는 선택하지 않은 항목도 들어갑니다/ });
     await hint.waitFor();
     assert.equal(await original.getAttribute('aria-describedby'),'report-export-scope-help');
     for(const width of [320,390,1280]){
@@ -69,7 +69,7 @@ async function main() {
     await page.getByText(/보고서 이력 ·/).click();
     await page.getByRole('button',{name:'보고서 추가',exact:true}).click();
     const editor=page.getByRole('region',{name:'보고서 설정',exact:true});
-    await editor.getByText(/내려받는 원본 데이터 파일에는 선택하지 않은 항목도 들어갑니다/).waitFor();
+    await editor.locator("p").filter({ hasText: /^내려받는 원본 데이터 파일에는 선택하지 않은 항목도 들어갑니다\.$/ }).waitFor();
     assert.deepEqual(errors,[]);
     console.log('Report export scope audit passed');
   } finally {if(browser)await browser.close();await f.close();}

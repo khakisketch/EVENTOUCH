@@ -109,7 +109,10 @@ async function main() {
     const programs = await newPage();
     await programs.goto(`${f.baseUrl}/console/events/${f.eventId}/programs`);
     const qa = programs.locator('li').filter({ has: programs.getByRole('heading', { name: '통합 감사 질문', exact: true }) }).first();
-    await qa.locator('summary').first().click();
+    // 2026-12-16: 프로그램 화면은 고른 한 칸만 펼쳐 보인다. 목록의 「통합 감사 질문」 단추로 고르고, 이미 펼쳐 있으면 접지 않는다.
+    if (!await qa.isVisible()) await programs.locator('button[id^="program-choice-"]').filter({ hasText: '통합 감사 질문' }).first().click();
+    await qa.waitFor({ state: 'visible' });
+    if (await qa.locator('details').first().getAttribute('open') === null) await qa.locator('summary').first().click();
     await qa.getByText('질문과 답변은 아래에서 관리하세요.', { exact: false }).waitFor();
     assert.equal(await qa.getByRole('button', { name: '편집', exact: true }).isDisabled(), true);
     assert.equal(await qa.locator('textarea').first().isEnabled(), true);

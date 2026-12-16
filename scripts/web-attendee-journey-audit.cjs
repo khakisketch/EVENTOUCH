@@ -663,7 +663,7 @@ async function main() {
       await page.getByText('공개 투표', { exact: true }).first().waitFor();
       assert.equal(await page.getByRole('link', { name: /공개 투표/ }).count(), 0);
       await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
-      await page.getByRole('link', { name: '행사 안내 보기' }).click();
+      await page.getByRole('link', { name: '행사 안내', exact: true }).click();
       assert.equal(await page.getByText('감사 안내', { exact: true }).count(), 0);
       assert.equal(await page.getByText('게시된 일정 표식', { exact: true }).count(), 0);
       assert.equal(await page.getByText('게시된 장소 표식', { exact: true }).count(), 0);
@@ -679,7 +679,7 @@ async function main() {
       await publishedPage.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: 'networkidle' });
       await publishedPage.getByText('감사 안내', { exact: true }).waitFor();
       await publishedPage.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
-      await publishedPage.getByRole('link', { name: '행사 안내 보기' }).click();
+      await publishedPage.getByRole('link', { name: '행사 안내', exact: true }).click();
       await publishedPage.getByText('게시된 일정 표식', { exact: true }).waitFor();
       await publishedPage.getByText('게시된 장소 표식', { exact: true }).first().waitFor();
       const venueDescription = publishedPage.getByText('게시된 행사장 안내 표식', { exact: false });

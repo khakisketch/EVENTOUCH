@@ -205,6 +205,10 @@ let phase = 'setup';
       check('historical Alimtalk keeps its old body without claiming a current approval', await page.locator('#campaign-body').inputValue() === template.body && await page.locator('#campaign-template-cards input:checked').count() === 0);
       check('historical approval mismatch requests reselection', await page.getByText(/승인된 알림톡 템플릿을 다시 선택하세요/).isVisible());
       const unboundCommands = commands.length;
+      // 2026-12-16: 불러온 내용은 받는 사람을 비운 채 열려 「발송 전 확인」이 닫혀 있다(수신자를 먼저 고르세요). 한 명을 고른 뒤 눌러야 템플릿 오류가 난다.
+      check('a loaded history copy starts with the send review closed until someone is chosen', await page.locator('#campaign-submit').isDisabled());
+      await ensureListOpen();
+      await page.getByRole('list', { name: '참가자 선택', exact: true }).locator('input[type="checkbox"]').first().check();
       await page.locator('#campaign-submit').click();
       await page.locator('#campaign-template-error').waitFor();
       await page.waitForFunction(() => document.activeElement?.id?.startsWith('campaign-template-cards')); // Reopened 2026-11-26: the error lands on the first template card

@@ -203,7 +203,7 @@ async function main() {
     await openReview('주소 변경 공지');
     assert.ok((await dialog.getByRole('link').first().getAttribute('href')).includes(`/event/${newSlug}`));
     assert.equal((await submit('notice')).status(), 200); await settlePublished(page);
-    const movedPage = await publicCtx.newPage(); await movedPage.goto(`${f.baseUrl}/event/${newSlug}`, { waitUntil: 'networkidle' });
+    const movedPage = await publicCtx.newPage(); await movedPage.goto(`${f.baseUrl}/event/${newSlug}/home?view=notice`, { waitUntil: 'networkidle' }); // 2026-12-16: 공지는 홈의 「공지사항」 화면에 있다
     await movedPage.getByRole('heading', { name: '주소 변경 공지', exact: true }).waitFor();
     await movedPage.close();
 

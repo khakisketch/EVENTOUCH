@@ -448,7 +448,9 @@ async function main() {
       await operator.getByRole('button', { name: '프로그램 추가', exact: true }).click();
       await operator.getByRole('button', { name: /^간단 추첨/ }).click();
       const dialog = operator.getByRole('dialog');
-      await dialog.locator('#program-title').fill(title); await dialog.locator('#program-type').selectOption('draw');
+      await dialog.locator('#program-title').fill(title);
+      // 2026-12-16: 유형은 위에서 「간단 추첨」 카드로 이미 골랐다. 새 프로그램 창에는 유형 선택 칸이 없고(수정할 때만 있다), 고른 유형이 그대로 저장된다.
+      assert.equal(await dialog.locator('#program-type').count(), 0, 'a new program takes its type from the chosen card');
       await clickCommand(operator, dialog.getByRole('button', { name: /저장|만들기/, exact: false }).last(), 'module.save');
       const module = (await read()).modules.find((item) => item.title === title);
       const card = operator.locator('li').filter({ has: operator.getByText(title, { exact: true }) }).first();

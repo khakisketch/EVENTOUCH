@@ -187,7 +187,7 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
     const phone = await mobile.newPage();
     phone.setDefaultTimeout(15000);
     phone.on('pageerror', error => errors.push(error.message));
-    await phone.goto(`${f.baseUrl}/event/${f.slug}`, { waitUntil: 'networkidle' });
+    await phone.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: "networkidle" }); // 2026-12-16: 공지는 홈의 「공지사항」 화면에 있다
     const item = phone.locator('li').filter({ has: phone.getByRole('heading', { name: '입장 안내와 현장 사진', exact: true }) });
     await item.waitFor();
     await item.scrollIntoViewIfNeeded();

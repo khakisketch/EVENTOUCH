@@ -168,7 +168,7 @@ async function main() {
         }
         check(`${width} anonymous default home offers the ticket entry and the event guide`,
           await publicPage.getByRole('button', { name: /모바일 티켓/ }).isVisible()
-          && await publicPage.getByRole('link', { name: '행사 안내 보기', exact: true }).isVisible());
+          && await publicPage.getByRole('link', { name: '행사 안내', exact: true }).isVisible());
         check(`${width} anonymous default home does not expose a ticket QR`,
           await publicPage.locator('[aria-label*="입장 및 퇴장용 QR"]').count() === 0);
       }

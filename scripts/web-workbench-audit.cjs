@@ -554,7 +554,7 @@ async function main() {
     for (const [reviewWidth, reviewHeight] of [[1440, 900], [390, 844]]) {
       await page.setViewportSize({ width: reviewWidth, height: reviewHeight });
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      const footer = await page.locator('#campaign-final').evaluate(button => ({ bottom: button.closest('[data-step="review"]').getBoundingClientRect().bottom, height: innerHeight }));
+      const footer = await page.locator('#campaign-final').evaluate(button => ({ bottom: button.closest('[role="dialog"]').getBoundingClientRect().bottom, height: innerHeight }));
       check(`review footer with the checkbox and the final button stays inside the viewport at ${reviewWidth}`, footer.bottom <= footer.height + 1, footer);
       const lastPerson = page.locator('ul[aria-label="수신자 목록"] > li').last();
       await lastPerson.scrollIntoViewIfNeeded();

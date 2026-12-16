@@ -850,7 +850,7 @@ async function main() {
         // V3.3 결정 2: 공급사 미연동 격리에서는 즉시 실제 발송이 막히므로(비활성+사유) 이 과제는 기본값인 모의 발송 기록 경로를 잰다.
         assert.equal(await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).isChecked(), true, '미연동 기본값은 모의 발송');
         await messageStep(page, 3);
-        await probeKeyboard(page, task, page.locator('#campaign-submit'), '발송 검토 버튼');
+        await probeKeyboard(page, task, page.locator('#campaign-submit'), '발송 전 확인 버튼');
         await act(task, () => page.locator('#campaign-submit').click());
         await page.locator('#campaign-final').waitFor({ state: 'visible', timeout: 10000 });
         await act(task, () => confirmMessageSend(page, '모의 기록 남기기'));
@@ -1251,7 +1251,7 @@ async function main() {
         await act(task, () => chooseScheduleDate(page));
         await act(task, () => page.locator('#campaign-scheduled').fill(scheduled));
         await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).uncheck(); // Reopened 2026-11-24: 미연동 기본값은 모의 발송
-        await probeKeyboard(page, task, page.locator('#campaign-submit'), '예약 등록 버튼');
+        await probeKeyboard(page, task, page.locator('#campaign-submit'), '예약 전 확인 버튼');
         await act(task, () => page.locator('#campaign-submit').click());
         await page.locator('#campaign-final').waitFor({ state: 'visible', timeout: 10000 });
         await act(task, () => confirmMessageSend(page, '예약 확정'));
@@ -1584,8 +1584,8 @@ async function main() {
         await act(task, () => page.getByRole('button', { name: '보고서 만들기', exact: true }).click());
         await page.locator('#report-title').waitFor({ state: 'visible', timeout: 10000 });
         await act(task, () => page.locator('#report-title').fill(reportTitle));
-        // 2026-12-16: 보고서 만들기는 창이 아니라 화면 안의 편집 칸(보고서 설정)이다. 같은 이름의 목록 위 단추와 구분해 제출 단추를 고른다.
-        const submit = page.locator('button[type="submit"]').filter({ hasText: /^보고서 만들기$/ });
+        // 2026-12-16: 「보고서 만들기」는 「결과 보고서 만들기」 창을 연다. 목록 위 같은 이름의 단추와 구분해 창 안의 제출 단추를 고른다.
+        const submit = page.getByRole('dialog', { name: '결과 보고서 만들기' }).getByRole('button', { name: '보고서 만들기', exact: true });
         await probeKeyboard(page, task, submit, '보고서 만들기 버튼');
         await act(task, () => submit.click());
         await page.getByText('보고서 초안을 만들었습니다').first().waitFor({ timeout: 15000 });

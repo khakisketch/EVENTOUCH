@@ -166,7 +166,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       check('cancel review performs no write and restores focus', writes.length === countBeforeCancel && await page.getByRole('button', { name: '게시 검토', exact: true }).evaluate(el => el === document.activeElement));
       await openReview('입장 장소 변경 안내'); await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await settlePublished(page);
       check('publishing changes the actual public projection', (await publicRead()).notices.find(n => n.id === notice.id).title === '입장 장소 변경 안내');
-      const publicPage = await publicContext.newPage(); await publicPage.goto(`${f.baseUrl}/event/${f.slug}`, { waitUntil: 'networkidle' });
+      const publicPage = await publicContext.newPage(); await publicPage.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: 'networkidle' }); // 2026-12-16: 공지는 안내 쪽이 아니라 홈의 「공지사항」 화면에 있다
       await publicPage.getByRole('heading', { name: '입장 장소 변경 안내', exact: true }).waitFor();
       check('the real participant page renders published content', await publicPage.getByText('서문 데스크에서 QR 티켓을 보여 주세요.', { exact: true }).isVisible());
       await publicPage.close();

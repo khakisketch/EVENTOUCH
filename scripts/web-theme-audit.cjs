@@ -220,7 +220,11 @@ async function main() {
     await attendee.getByRole('heading', { name: '우리의 새로운 행사', exact: true }).waitFor();
     await second.goto(`${gateway.baseUrl}/event/${eventB}/home`, { waitUntil: 'networkidle' });
     await second.getByRole('heading', { name: '변경하지 않은 행사 B', exact: true }).waitFor();
-    assert.equal(await second.getByRole('main').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(185, 222, 240)');
+    // 2026-12-16: 손대지 않은 하늘색 기본 바탕은 홈에서는 중립 회색 바탕이 되고(attendee-look homeLook), A의 바탕색은 번지지 않는다.
+    // 홈이 A의 초록(232,239,233)이나 하늘색이 아니라 거의 흰 중립 바탕임을 확인한다.
+    const homeGround = await second.getByRole('main').evaluate((element) => getComputedStyle(element).backgroundColor);
+    const groundChannels = (homeGround.match(/[\d.]+/g) ?? []).map(Number).slice(0, 3).map((value) => (homeGround.startsWith('color(') ? Math.round(value * 255) : value));
+    assert.ok(groundChannels.length === 3 && groundChannels.every((value) => value >= 240) && String(groundChannels) !== '232,239,233', `event B home keeps the neutral default ground, not A's color: ${homeGround}`);
 
     phase = 'image-only layout and image removal';
     await openStudioPanel(editor, 'banner');
