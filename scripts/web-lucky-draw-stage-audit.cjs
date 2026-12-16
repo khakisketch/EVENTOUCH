@@ -20,7 +20,7 @@ function backgroundPng(width = 96, height = 54) {
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const at = y * rowBytes + 1 + x * 3;
-      pixels[at] = 40 + Math.round((x / width) * 90); pixels[at + 1] = 30; pixels[at + 2] = 90 + Math.round((y / height) * 120);
+      pixels[at] = 20; pixels[at + 1] = 90 + Math.round((x / width) * 110); pixels[at + 2] = 110 + Math.round((y / height) * 60);
     }
   }
   const table = (() => { const t = []; for (let n = 0; n < 256; n += 1) { let c = n; for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
