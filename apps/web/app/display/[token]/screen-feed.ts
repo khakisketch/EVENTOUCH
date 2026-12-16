@@ -142,6 +142,14 @@ export function compareKeys(a: FeedKey, b: FeedKey): number {
   return 0;
 }
 
+// alive 응답이 피드에 무엇을 뜻하는가. 204는 접속 확인, 404·410만 화면이 사라졌다는 뜻이다.
+// 429(제한)·5xx·그 밖의 응답은 아무것도 바꾸지 않는다: 상태도 실패 횟수도 건드리지 않고 다음 주기를 기다린다.
+export function aliveAction(status: number, now: number): FeedAction | null {
+  if (status === 404 || status === 410) return { type: "http-status", status, now };
+  if (status === 204) return { type: "alive-ok", now };
+  return null;
+}
+
 // 3 / 6 / 12 / 24 / 30초, ±20% 흔들림. random은 0~1.
 export function reconnectDelayMs(attempt: number, random: number): number {
   const base = RECONNECT_DELAYS_MS[Math.min(Math.max(0, Math.floor(attempt)), RECONNECT_DELAYS_MS.length - 1)];
@@ -407,11 +415,8 @@ export function useScreenFeed(token: string): FeedState {
         response = await fetch(`${base}/alive`, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
       } catch { response = null; }
       if (stopped || ended || !response) return;
-      if (response.status === 404 || response.status === 410) {
-        dispatch({ type: "http-status", status: response.status, now: Date.now() });
-        return;
-      }
-      if (response.status === 204) dispatch({ type: "alive-ok", now: Date.now() });
+      const action = aliveAction(response.status, Date.now());
+      if (action) dispatch(action);
     }, ALIVE_MS);
     const tickTimer = window.setInterval(() => dispatch({ type: "tick", now: Date.now() }), 1000);
 

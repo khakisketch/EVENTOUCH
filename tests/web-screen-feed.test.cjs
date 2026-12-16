@@ -182,6 +182,19 @@ test("alive is presence only: it keeps the connection fresh and never asks for a
   assert.equal(feed.pollPlan(after).active, false);
 });
 
+test("an alive 429 (or any non-204/404/410 answer) changes nothing: not the state, not the failure count, not the frame", () => {
+  const live = liveState(envelope({ wr: 7, t: T0 + 1000 }), T0 + 1000);
+  for (const status of [429, 500, 503, 200, 304]) {
+    assert.equal(feed.aliveAction(status, T0 + 31_000), null, `alive ${status} is ignored`);
+  }
+  assert.equal(JSON.stringify(feed.aliveAction(204, T0 + 31_000)), JSON.stringify({ type: "alive-ok", now: T0 + 31_000 }));
+  // 404·410만 의미가 있다: 해제와 종료.
+  assert.equal(reduce(live, feed.aliveAction(404, T0 + 31_000)).phase, "revoked");
+  assert.equal(reduce(live, feed.aliveAction(410, T0 + 31_000)).phase, "ended");
+  // 429를 무시했으니 상태는 그대로다.
+  assert.equal(live.phase, "live");
+});
+
 test("a busy answer (429) or a failed read keeps the last frame and never leaves live or fallback", () => {
   const fallback = reduce(liveState(), lost());
   const busy = reduce(fallback, { type: "read-failed", now: T0 + 5000 });
