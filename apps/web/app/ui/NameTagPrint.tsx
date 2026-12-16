@@ -51,9 +51,11 @@ export function saveNameTagPreference(next: { auto?: boolean; paper?: Paper }) {
   }
 }
 
-export default function NameTagPrint({ identity, onClose, resolveIdentity, onAutoSettled }: {
+export default function NameTagPrint({ identity, onClose, resolveIdentity, onAutoSettled, onPrintAttempt }: {
   identity: NameTagIdentity;
   onClose?: () => void;
+  // 인쇄 창을 열려고 `window.print()`를 부른 뒤 알린다. 종이가 나왔다는 뜻이 아니고(취소·프린터 없음일 수 있다), 어떤 명령도 보내지 않는다.
+  onPrintAttempt?: () => void;
   resolveIdentity?: (signal: AbortSignal) => Promise<NameTagIdentity>;
   // Print once, as soon as the latest identity is confirmed, and report whether it went out.
   onAutoSettled?: (sent: boolean) => void;
@@ -131,6 +133,7 @@ export default function NameTagPrint({ identity, onClose, resolveIdentity, onAut
     document.body.classList.add("nametag-printing");
     try {
       window.print();
+      onPrintAttempt?.();
       return true;
     } catch {
       document.body.classList.remove("nametag-printing");

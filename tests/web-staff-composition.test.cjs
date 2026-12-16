@@ -48,6 +48,8 @@ test("field result: a colored face over the camera, a plain success hands itself
   assert.match(css, /--fld-name:\s*2\.5rem/u, "the name reads large: the one stage size above --text-num, named once");
   assert.match(css, /\.bigName\s*\{[^}]*font-size:\s*var\(--fld-name\)/su, "the name reads large");
   assert.match(work, /const autoMs = autoNext \? \(plainSuccess \? \(showDeskInfo \? 5000 : successBand \? 3000 : 1500\) : infoAuto \? 3000 : 0\) : 0/u);
+  // 2026-12-16 HD1 (docs/design-decisions.md): the same formula, but a desk-mode desk without a camera is never a plain success while its result is held, so it gets no timer there.
+  assert.match(work, /&& entryMode !== "roster" && !deskHold;/u, 'HD1: the held desk result is not a plain success');
   assert.match(work, /variant="ghost" disabled=\{writeLocked\} aria-expanded=\{nametagOpen\}/u, "the nametag is a quiet action, not a second button");
 });
 

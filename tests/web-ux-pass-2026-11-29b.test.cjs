@@ -94,7 +94,8 @@ test("11호: only F2, F3, Enter and the up/down arrows are shortcuts, and never 
 test("11호: the desk wires the keys to the same actions as its buttons and names them on the buttons", () => {
   const work = read("apps/web/app/staff/StaffEventWork.tsx");
   const arrivals = read("apps/web/app/staff/DeskArrivals.tsx");
-  assert.match(work, /const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen;/u, "a laptop desk with nothing open on top");
+  // 2026-12-16 HD1 (docs/design-decisions.md): "nothing open on top" now also means no held desk-mode result.
+  assert.match(work, /const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen && !deskHold;/u, "a laptop desk with nothing open on top");
   assert.match(work, /F2: embedded && entryMode === "scan" && !scanControlsLocked && !submitting && selectedDesk \? \(\) => chooseEntryMode\("roster"\)/u);
   assert.match(work, /F3: canSwitchDirection && !arrivalBusy \? \(\) => void switchDirection\(selectedDesk\?\.action === "OUT" \? "IN" : "OUT"\)/u, "F3 switches the desk direction, never a waiting arrival");
   assert.match(work, /const canSwitchDirection = Boolean\(selectedDesk && !directionReview && \(embedded \|\| operatorViewer\) && !switching && !scanControlsLocked && !submitting && !writeLocked\);/u, "the same gates as the 입장·퇴장 buttons");

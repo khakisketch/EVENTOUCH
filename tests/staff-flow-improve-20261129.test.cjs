@@ -22,9 +22,12 @@ test('a plain success over a running camera is a band and the camera keeps readi
   assert.match(work, /plainSuccess \? \(showDeskInfo \? 5000 : successBand \? 3000 : 1500\)/);
   // Only a plain success can be a band: every decision the result holds on is part of plainSuccess.
   const plain = work.slice(work.indexOf('const plainSuccess ='), work.indexOf('const infoFailure'));
-  for (const hold of ['!correctionLocked', '!rewardCollectUncertain', '!directionReview', '!nametagOpen', '!writeLocked', '!correctUnknown', '!rewardHold', 'sheet === null']) {
+  // 2026-12-16 HD1 (docs/design-decisions.md): a desk-mode desk without a camera holds its result until 「다음 참가자」, so it is never a plain success either.
+  // The band itself needs the camera (cameraMounted) and deskHold needs no camera: the two never apply together.
+  for (const hold of ['!correctionLocked', '!rewardCollectUncertain', '!directionReview', '!nametagOpen', '!writeLocked', '!correctUnknown', '!rewardHold', 'sheet === null', '!deskHold']) {
     assert.ok(plain.includes(hold), `a band never shows while ${hold}`);
   }
+  assert.match(work, /const deskHold = deskHoldActive\(\{\r?\n\s*deskMode, kiosk, activeTask, cameraMounted,/, 'HD1: the hold ends where the camera band begins');
   assert.match(work, /\{plainSuccess && !successBand \? <p className=\{prizeStyles\.tapHint\}/);
   assert.match(work, /\(correctableCheck \|\| correctUnknown\) && !successBand/, 'the correction link lives in the recent sheet while the band shows');
   assert.match(css, /\.overlay\[data-band\]\s*\{[^}]*inset:\s*0 0 auto/s, 'the band covers only the top of the camera');

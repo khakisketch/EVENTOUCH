@@ -37,7 +37,8 @@ test('the camera stays open between people and never reads one code twice', () =
 
 test('a plain success hands itself back; anything that needs a decision holds', () => {
   assert.match(work, /const autoMs = autoNext \? \(plainSuccess \? \(showDeskInfo \? 5000 : successBand \? 3000 : 1500\) : infoAuto \? 3000 : 0\) : 0/);
-  for (const hold of ['!correctionLocked', '!rewardCollectUncertain', '!directionReview', '!nametagOpen', '!writeLocked', '!correctUnknown', '!rewardHold']) {
+  // 2026-12-16 HD1 (docs/design-decisions.md): a desk-mode desk without a camera holds the result until 「다음 참가자」, so '!deskHold' joins the decisions a plain success waits on.
+  for (const hold of ['!correctionLocked', '!rewardCollectUncertain', '!directionReview', '!nametagOpen', '!writeLocked', '!correctUnknown', '!rewardHold', '!deskHold']) {
     assert.ok(work.includes(`&& ${hold}`) || work.includes(`${hold} &&`), `a success holds while ${hold}`);
   }
   assert.match(work, /<AutoAdvance key=\{`advance-\$\{resultSeq\}`\}/);

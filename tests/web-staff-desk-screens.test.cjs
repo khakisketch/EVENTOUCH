@@ -82,6 +82,8 @@ test('the scan result shows the scanned person\'s desk information without openi
   // The info needs time to read: at least 5 s on the auto modes; the scanner desk still holds.
   assert.match(work, /plainSuccess \? \(showDeskInfo \? 5000 : successBand \? 3000 : 1500\)/);
   assert.match(work, /const holdForNextScan = wide && !cameraMounted && !embedded;/);
+  // 2026-12-16 HD1 (docs/design-decisions.md): the console desk (embedded) no longer hands back by itself in desk mode either; deskHold keeps the result until 「다음 참가자」.
+  assert.match(work, /const deskHold = deskHoldActive\(\{/);
   assert.match(css, /\.deskInfo dd \{[^}]*word-break: keep-all/);
   assert.match(css, /\.overlay\[data-band\] \.deskInfo/);
   assert.doesNotMatch(css.slice(css.indexOf('.deskInfo {')), /#[0-9a-fA-F]{3,6}\b/);
