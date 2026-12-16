@@ -43,6 +43,7 @@ const AUDITS = [
   "web-round-next-handoff-audit",
   "web-round-next-media-audit",
   "web-screen-display-audit",
+  "web-screens-console-audit",
   "web-settings-conflict-audit",
   "web-settings-features-conflict-audit",
   "web-stamp-board-audit",
