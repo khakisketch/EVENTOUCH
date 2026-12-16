@@ -26,10 +26,10 @@ async function main() {
       await page.getByRole('checkbox', { name: /필터 결과 \d+명 모두 선택/ }).check();
       await messageStep(page, 2); // the next step opens once someone is chosen
     };
-    // The skip link is the only jump left: it moves focus to the body without gating anything.
+    // The compose route is one page: there is no step skip link any more (the body is already on screen once someone is chosen), so the
+    // equivalent check is that the body takes focus directly, without gating anything.
     await open();
-    await page.locator('a[data-skip-to="campaign-body"]').focus();
-    await page.keyboard.press('Enter');
+    await page.locator('#campaign-body').focus();
     await page.waitForFunction(() => document.activeElement?.id === 'campaign-body');
     // Moving between the title (under 더 보기) and the body keeps each value separate, and the body
     // keeps focus while typing even with the panels open.

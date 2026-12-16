@@ -118,11 +118,17 @@ async function main() {
     await page.getByRole('img', { name: '발송 기록에 확인할 항목이 있습니다', exact: true }).first().waitFor();
     check('reservation exposes a compact attention marker', await page.getByRole('img', { name: '발송 기록에 확인할 항목이 있습니다', exact: true }).count() > 0);
     await page.keyboard.press('Escape');
-    check('overdue reservation is discoverable through attention deep link', await page.getByText('실행 시점 지남·수동 실행 필요', { exact: true }).isVisible());
+    // The row's title opens the detail drawer (the row itself carries no action); the execute button lives in the drawer.
     const reservation = page.locator('#campaign-ux-overdue');
-    await reservation.getByRole('button', { name: '발송 실행', exact: true }).click();
+    await reservation.locator('button[aria-expanded]').first().click();
+    // #campaign-detail-<id> is the drawer's title; the drawer itself is the 메시지 상세 dialog.
+    const overdueDetail = page.getByRole('dialog', { name: '메시지 상세' });
+    await overdueDetail.waitFor();
+    check('overdue reservation is discoverable through attention deep link', await overdueDetail.getByText('실행 시점 지남·수동 실행 필요', { exact: true }).isVisible());
+    await overdueDetail.getByRole('button', { name: '발송 실행', exact: true }).click();
     check('opening manual execution review does not send', (await bootstrap()).workspaces[f.eventId].messages[0].status === 'SCHEDULED');
-    await page.locator('#campaign-detail-ux-overdue').getByRole('button', { name: '취소', exact: true }).click();
+    // The execute confirm replaces the drawer with its own 발송 확인 modal; 취소 there leaves the reservation untouched.
+    await page.getByRole('dialog', { name: '발송 확인' }).getByRole('button', { name: '취소', exact: true }).click();
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(base + '/programs');
     await page.locator('#moderation-status').waitFor();
@@ -168,12 +174,15 @@ async function main() {
     await page.locator('#roster-search').waitFor();
     check('participant scope restores roster add action', await page.getByRole('button', { name: '참가자 추가', exact: true }).isEnabled());
     await page.goto(base + '/messages');
-    await page.locator('#message-compose-open').waitFor();
-    check('participant-only scope cannot open a new message draft', await page.locator('#message-compose-open').isDisabled());
+    // W14: the entry is a link to the compose route; a scope without message write gets a disabled 메시지 작성 button instead
+    // (no #message-compose-open link at all), so it cannot open a draft.
+    const composeEntry = page.getByRole('button', { name: '메시지 작성', exact: true });
+    await composeEntry.waitFor();
+    check('participant-only scope cannot open a new message draft', await composeEntry.isDisabled() && await page.locator('#message-compose-open').count() === 0);
     // V3.3 U6: the send button lives only in the 3rd (review) step, which a scope that cannot open a draft never reaches.
     const sendButton = page.locator('#campaign-submit');
     check('participant scope cannot send messages', await sendButton.count() === 0 || await sendButton.isDisabled());
-    check('read-only messaging retains history access', await page.getByRole('heading', { name: '발송 내역', exact: true }).isVisible());
+    check('read-only messaging retains history access', await page.getByRole('heading', { name: '발송 관리', exact: true }).isVisible());
     await page.setViewportSize({ width: 390, height: 844 });
     await capture('messages-no-write-390');
 

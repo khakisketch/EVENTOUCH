@@ -7,6 +7,7 @@ const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { openCampaignDetail, closeCampaignDetail } = require('./ui-journey-helpers.cjs');
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -143,8 +144,9 @@ async function main() {
     await page.locator('[data-task="message-attention"]').getByText('6건', { exact: true }).waitFor();
     await page.locator('[data-task="message-attention"]').getByRole('link', { name: /^발송 확인 필요/u }).click();
     await page.waitForURL(/messages\?attention=1/);
-    await page.getByRole('button', { name: '합성 정상 예약 상세', exact: true }).click();
-    await page.getByText('발송을 실행하기 전 확인이 필요합니다. 발송 상태를 확인하고 운영 담당자에게 문의하세요.').waitFor();
+    const futureBlock = await openCampaignDetail(page, '합성 정상 예약'); // W16: the reason is in the 메시지 상세 drawer
+    await futureBlock.getByText('발송을 실행하기 전 확인이 필요합니다. 발송 상태를 확인하고 운영 담당자에게 문의하세요.').waitFor();
+    await closeCampaignDetail(page);
     assert.equal(await page.locator('[data-history-row]').count(), 6, 'unknown future blocker is visible instead of omitted');
     await page.unroute('**/api/events/*/bootstrap**');
 

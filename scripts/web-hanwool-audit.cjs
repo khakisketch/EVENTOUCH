@@ -254,8 +254,12 @@ async function main() {
     if (!await luckyRange.evaluate((el) => el.open)) await luckyRange.locator('summary').click();
     await operator.locator('#lucky-min').fill('1'); await operator.locator('#lucky-max').fill('900');
     await clickCommand(operator, operator.getByRole('button', { name: '번호 범위 저장', exact: true }), 'lucky.config.save-reviewed');
-    await operator.getByRole('checkbox', { name: /승인 참가자 전체 8명 선택/ }).check();
-    await clickCommandConfirm(operator, operator.getByRole('button', { name: '8명 번호 일괄 배정', exact: true }), '번호 배정', 'lucky.preassign-range-reviewed');
+    // Registration now issues each approved participant a lucky number automatically (d7f76645), so after the range is saved
+    // nothing is left for the bulk pre-assignment: the screen says so and offers no assignment (checkbox and button stay disabled).
+    // The 8 numbers are checked below exactly as before.
+    await operator.getByText('승인 참가자에게 번호가 모두 배정되었습니다.', { exact: true }).waitFor();
+    assert.equal(await operator.locator('#lucky-preassign-all').isDisabled(), true, 'no one is left to pre-assign');
+    assert.equal(await operator.getByRole('button', { name: '번호 배정 완료', exact: true }).isDisabled(), true);
     workspace = await read();
     assert.equal(workspace.luckyNumbers.length, 8);
     assert.equal(new Set(workspace.luckyNumbers.map((item) => item.number)).size, 8);

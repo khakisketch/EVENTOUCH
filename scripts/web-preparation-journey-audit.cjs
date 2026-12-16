@@ -72,7 +72,7 @@ async function main() {
           overflow: document.documentElement.scrollWidth - innerWidth,
           visibleHeadings: [...document.querySelectorAll('main h2')].filter(e => e.getClientRects().length).map(e => e.textContent),
           visibleInputs: [...document.querySelectorAll('main input,main textarea,main select')].filter(e => e.getClientRects().length).length,
-          stageSettingsDocumentTop: (() => { const e = document.querySelector('main a[href$="/settings#settings-stage"]'); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; })(),
+          stageSettingsDocumentTop: (() => { const e = document.querySelector('main a[href$="#event-stage"]'); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; })(),
           intakeSettingsDocumentTop: (() => { const e = [...document.querySelectorAll('main a')].find(e => e.textContent.trim().endsWith('접수 설정')); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; })(),
         }));
         renders.push({ width, label, ...measure });
@@ -89,19 +89,23 @@ async function main() {
       };
       const overview = async () => { await page.locator('#event-metrics-heading').waitFor(); };
       const toOverview = async act => {
-        const target = BEFORE ? page.locator(`.console-subnav-item[href="${base}"]:visible`).first() : page.getByRole('link', { name: '현황으로 돌아가기', exact: true }).first();
-        // V3.3: 참가 접수 and 신청 양식 are tabs of their menu items and have no 「현황으로 돌아가기」 footer (that is 행사 설정's): the rail is the way
+        const target = BEFORE ? page.locator(`.console-subnav-item[href="${base}"]:visible`).first() : page.getByRole('link', { name: '개요로 돌아가기', exact: true }).first();
+        // V3.3: 참가 접수 and 신청 양식 are tabs of their menu items and have no 「개요로 돌아가기」 footer (that is 행사 설정's): the rail is the way
         // back, so from those screens the operator opens the overview address.
         if (!BEFORE && !await target.count()) { await act(() => page.goto(`${f.baseUrl}${base}`)); await overview(); return; }
         await act(() => target.click()); await overview();
       };
+      // 2026-12-14 (AF6): the 진행 단계 card is on the overview itself (행사 설정 has no 진행 단계 tab; #settings-stage redirects here).
+      // The overview's 「단계 설정」 / 「… 로 전환」 link goes to #event-stage; the card then offers the next stage's panel.
+      const stageCard = page.locator('section#event-stage');
+      const stagePanel = stageCard.locator('[role="region"][aria-label$=" 단계"]');
       const toStage = async act => {
-        await act(() => page.locator(`main a[href="${base}/settings#settings-stage"]`).first().click());
-        await page.locator('#settings-stage').waitFor({ state: 'visible', timeout: 15000 });
-        if (BEFORE) {
-          const d = page.locator('details[data-settings-collapse="stage"]');
-          if (!await d.evaluate(e => e.open)) await act(() => d.locator('summary').click());
-        } else check(`${width} stage deeplink lands on its section`, await page.locator('#panel-settings-stage:visible').count() === 1);
+        await act(() => page.locator(`main a[href="${base}#event-stage"]`).first().click());
+        await stageCard.waitFor({ state: 'visible', timeout: 15000 });
+        // The link only scrolls to the card; opening the next stage's items is one more press on the bar.
+        if (!await stagePanel.count()) await act(() => stageCard.locator('li[data-state="next"] button').first().click());
+        await stagePanel.first().waitFor({ state: 'visible', timeout: 15000 });
+        check(`${width} stage deeplink lands on its section`, await stageCard.isVisible() && await stagePanel.count() === 1);
       };
       await page.goto(f.baseUrl + base); await overview();
       let s = await snapshot('draft-overview');
@@ -117,15 +121,15 @@ async function main() {
       await phase('DRAFT → READY → 현황 재확인', async act => {
         await toStage(act);
         await capture('02-stage-settings');
-        await act(() => page.getByRole('button', { name: '운영 준비 단계로 전환', exact: true }).click());
+        await act(() => stageCard.getByRole('button', { name: '「운영 준비」로 바꾸기', exact: true }).click());
         check(`${width} transition review does not write`, (await snapshot('ready-confirm')).stage === 'DRAFT');
-        await act(() => page.getByRole('button', { name: '정말 전환합니다 · 운영 준비 단계로', exact: true }).click());
-        await page.getByText('행사를 운영 준비 단계로 전환했습니다.', { exact: true }).waitFor();
-        await page.getByRole('button', { name: '진행 중 단계로 전환', exact: true }).waitFor();
+        await act(() => stageCard.getByRole('button', { name: '정말 전환합니다 · 운영 준비 단계로', exact: true }).click());
+        // The card is rebuilt for the new stage: its head reads 「지금 · 운영 준비」 and the next panel (진행 중) is open again.
+        await stageCard.getByText('지금 · 운영 준비', { exact: true }).waitFor();
         s = await snapshot('ready-settings');
         check(`${width} READY default home public without design`, s.stage === 'READY' && s.publicStatus === 200 && !s.registrationOpen && !s.homeDesignPublished, s);
         await capture('03-ready-result');
-        await toOverview(act);
+        // The transition runs on the overview now, so there is no settings page to return from (one fewer operation).
         s = await snapshot('ready-overview');
         check(`${width} overview return reads updated stage`, s.stage === 'READY' && (await page.locator('main').textContent()).includes('운영 준비'));
         if (!BEFORE) {
@@ -206,11 +210,12 @@ async function main() {
       await anon.close();
       await phase('다음 LIVE 전제 확인', async act => {
         await toStage(act);
-        check(`${width} LIVE blocked without a running entry desk`, await page.getByRole('button', { name: '진행 중 단계로 전환', exact: true }).isDisabled());
-        const reason = await page.locator('#settings-stage-precondition').textContent();
+        // A blocked move is not offered at all on the card: the reason (role=note) replaces the button.
+        check(`${width} LIVE blocked without a running entry desk`, await stageCard.getByRole('button', { name: '「진행 중」로 바꾸기', exact: true }).count() === 0);
+        const reason = await stagePanel.getByRole('note').textContent();
         // Reopened 2026-11-25: 사유는 가동 중인 입장 데스크 하나만 요구한다(배정·꾸미기는 전제가 아니다). 해결하러 갈 링크가 함께 있다.
         check(`${width} blocker is a running entry desk, not assignment or custom design`, reason.includes('입장 데스크를 하나 이상 가동하세요') && !reason.includes('배정') && !reason.includes('미게시'), reason);
-        check(`${width} blocker links to the desk setup`, await page.getByRole('link', { name: '입장 데스크 열기', exact: true }).getAttribute('href') === `${base}/operations`);
+        check(`${width} blocker links to the desk setup`, await stagePanel.getByRole('link', { name: '입장 데스크 열기', exact: true }).getAttribute('href') === `${base}/operations`);
         s = await snapshot('next-live-blocked');
         check(`${width} blocked action writes no LIVE`, s.stage === 'READY' && s.desks === 0 && s.assignments === 0, s);
         await capture('07-live-blocked');
@@ -243,15 +248,15 @@ async function main() {
         await closeBasics();
         check(`${width} independent save did not commit basic draft`, (await bootstrap()).events.find(e => e.id === id).name === '모집 준비 흐름 검증 행사');
         page.once('dialog', d => d.dismiss());
-        await page.getByRole('link', { name: '현황으로 돌아가기', exact: true }).first().click();
+        await page.getByRole('link', { name: '개요로 돌아가기', exact: true }).first().click();
         await openBasics();
         check(`${width} dirty return cancellation keeps section and input`, new URL(page.url()).pathname.endsWith('/settings') && await page.locator('#set-name').inputValue() === '저장 전 행사명 초안');
         await page.locator('#set-name').fill('모집 준비 흐름 검증 행사');
-        check(`${width} three zones stay mounted (참가 접수 moved out)`, await page.locator('[data-settings-section]').count() === 3);
+        check(`${width} two zones stay mounted (참가 접수 and 진행 단계 moved out)`, await page.locator('[data-settings-section]').count() === 2);
         await closeBasics();
         let stops = 0;
-        while (stops < KEYBOARD_CAP && !await page.getByRole('link', { name: '현황으로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement)) { await page.keyboard.press('Tab'); stops += 1; }
-        check(`${width} return reachable within unchanged keyboard40`, stops <= KEYBOARD_CAP && await page.getByRole('link', { name: '현황으로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement), { stops });
+        while (stops < KEYBOARD_CAP && !await page.getByRole('link', { name: '개요로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement)) { await page.keyboard.press('Tab'); stops += 1; }
+        check(`${width} return reachable within unchanged keyboard40`, stops <= KEYBOARD_CAP && await page.getByRole('link', { name: '개요로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement), { stops });
         await capture('08-sections-draft-guard');
         // Hide one REAL committed response; exact request replays its receipt. The publish is sent from 참가 접수.
         await page.goto(`${f.baseUrl}${base}/participants/registration`);

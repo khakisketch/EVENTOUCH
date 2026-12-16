@@ -6,7 +6,7 @@ const path = require('node:path');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openMessageMore, chooseScheduleDate } = require('./ui-journey-helpers.cjs');
+const { messageStep, openMessageMore, chooseScheduleDate, openCampaignDetail } = require('./ui-journey-helpers.cjs');
 const axeSource = require('axe-core').source;
 let stage = 'setup';
 (async () => {
@@ -31,7 +31,7 @@ let stage = 'setup';
     await openMessageMore(page); // Reopened 2026-11-24 (시안 A): the optional record title sits under 더 보기
     await page.locator('#campaign-title').fill('합성 티켓 안내');
     await page.locator('#campaign-body').fill('입장 안내 {{티켓링크}}');
-    await page.getByLabel('모의 발송으로 기록', { exact: false }).uncheck(); // Reopened 2026-11-24 (owner decision 11): 미연동 기본값은 모의 발송, 이 감사는 실제 요청 경로
+    await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).uncheck(); // Reopened 2026-11-24 (owner decision 11): 미연동 기본값은 모의 발송, 이 감사는 실제 요청 경로
     // V3.3 결정 2: without a connection a real send is a reservation (an immediate real send is not offered), so the real path is a future reservation.
     await (await chooseScheduleDate(page)).fill('2099-01-16T10:00');
     // Reopened 2026-11-23: the review zone is always on screen; the checklist link only moves there.
@@ -56,11 +56,14 @@ let stage = 'setup';
       await page.screenshot({ path: path.join(out, `ticket-review-${width}.png`) });
     }
     await page.locator('#campaign-submit').click();
-    await page.getByRole('alert').filter({ hasText: '티켓을 사용할 수 없거나' }).waitFor();
+    // The compose route stages the confirmation in a dialog; the blocked real send names the reason there (body and footer both carry the alert).
+    await page.getByRole('alert').filter({ hasText: '티켓을 사용할 수 없거나' }).first().waitFor();
     assert.equal(creates, 0);
     assert.equal(await page.locator('#campaign-body').inputValue(), '입장 안내 {{티켓링크}}');
     assert.equal(await warning.locator('a').getAttribute('href'), `/console/events/${encodeURIComponent(f.eventId)}/participants?ticket=review`);
-    // Exact navigation occurs in a separate tab so the compose draft remains intact.
+    // Exact navigation occurs in a separate tab so the compose draft remains intact. Leave the confirmation dialog the way an operator does.
+    const confirmDialog = page.getByRole('dialog');
+    if (await confirmDialog.count()) { await confirmDialog.getByRole('button', { name: '돌아가기', exact: true }).click(); await confirmDialog.waitFor({ state: 'hidden' }); }
     await page.locator('#campaign-submit').focus();
     assert.equal(await page.locator('#campaign-submit').evaluate(node => node === document.activeElement), true);
     stage = 'manual provider review';
@@ -92,8 +95,8 @@ let stage = 'setup';
       await route.continue();
     });
     await historyPage.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
-    await historyPage.getByRole('button', { name: '합성 접수 미확인 상세', exact: true }).click();
-    const manualDetail = historyPage.locator(`[id="campaign-detail-${id}"]`);
+    // W16: the history detail is the 메시지 상세 drawer (one campaign at a time), not an inline block.
+    const manualDetail = await openCampaignDetail(historyPage, '합성 접수 미확인');
     await manualDetail.getByText('공급사 접수 0명 · 미접수 0명 · 접수 미확인 1명.', { exact: false }).waitFor();
     await manualDetail.getByText('수신자별 처리 상태', { exact: false }).click();
     const openCheck = manualDetail.getByRole('button', { name: `${ws.participants[0].name} 공급사 확인 기록`, exact: true });
@@ -126,7 +129,7 @@ let stage = 'setup';
     await form.getByText('기록 결과를 확인하지 못했습니다. 같은 요청을 다시 확인하세요.').waitFor();
     assert.equal(checks, 1);
     await form.getByRole('button', { name: '같은 요청 다시 확인', exact: true }).click();
-    await historyPage.getByText('공급사 확인 결과를 운영자 기록으로 저장했습니다.', { exact: false }).waitFor();
+    await historyPage.getByText('공급사 확인 결과를 운영자 기록으로 저장했습니다.', { exact: false }).first().waitFor(); // the drawer notice and the page live region both announce it
     assert.equal(checks, 2);
     const stored = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload.messages.find(message => message.id === id);
     assert.equal(stored.deliveries[0].manualProviderReview.outcome, 'NOT_ACCEPTED');
@@ -134,15 +137,13 @@ let stage = 'setup';
     assert.equal(creates, 0);
     await historyPage.setViewportSize({ width: 390, height: 844 });
     await historyPage.screenshot({ path: path.join(out, 'provider-review-390.png') });
-    await historyPage.getByRole('button', { name: '합성 부분 접수 상세', exact: true }).click();
-    const partial = historyPage.locator(`[id="campaign-detail-${partialId}"]`);
+    const partial = await openCampaignDetail(historyPage, '합성 부분 접수');
     const summary = partial.getByText('공급사 접수 1명 · 미접수 1명 · 접수 미확인 0명.', { exact: false });
     await summary.waitFor();
     assert.equal((await summary.innerText()).match(/공급사 접수 1명/g)?.length, 1, 'provider acceptance is not repeated');
     await summary.scrollIntoViewIfNeeded();
     await historyPage.screenshot({ path: path.join(out, 'partial-acceptance-390.png') });
-    await historyPage.getByRole('button', { name: '합성 이전 부분 발송 상세', exact: true }).click();
-    const legacy = historyPage.locator(`[id="campaign-detail-${legacyId}"]`);
+    const legacy = await openCampaignDetail(historyPage, '합성 이전 부분 발송');
     await legacy.getByText('전달 근거 미확인 1명', { exact: false }).waitFor();
     await legacy.getByText('수신자별 처리 상태', { exact: false }).click();
     await legacy.getByText('전달 근거 미확인', { exact: true }).waitFor();

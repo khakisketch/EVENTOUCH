@@ -8,7 +8,7 @@ const { source: axe } = require('axe-core');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep } = require('./ui-journey-helpers.cjs');
+const { messageStep, openCampaignDetail, closeCampaignDetail, campaignDrawer } = require('./ui-journey-helpers.cjs');
 (async () => {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private capture root');
   const out = prepareCaptureDir(path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'message-name-review'));
@@ -53,11 +53,15 @@ const { messageStep } = require('./ui-journey-helpers.cjs');
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`);
     const row = page.locator('[data-history-row]').filter({ hasText: '합성 이름 예약' });
     const generic = page.locator('[data-history-row]').filter({ hasText: '합성 일반 예약' });
-    await row.getByText('수신자 변경 · 발송 보류').waitFor();
-    assert.equal(await row.getByRole('button', { name: '발송 실행' }).isDisabled(), true);
-    assert.equal(await generic.getByRole('button', { name: '발송 실행' }).isEnabled(), true);
-    await row.getByRole('button', { name: '합성 이름 예약 상세' }).click();
-    const detail = page.locator(`#campaign-detail-${namedId}`);
+    // W16: a history row carries one status pill (「확인 필요」 for a held reservation); actions and reasons live in the 메시지 상세 drawer.
+    await row.getByText('확인 필요', { exact: true }).waitFor();
+    assert.equal(await generic.getByText('확인 필요', { exact: true }).count(), 1, 'the due generic reservation is flagged only as due, never as a recipient hold');
+    const genericDrawer = await openCampaignDetail(page, '합성 일반 예약');
+    assert.equal(await genericDrawer.getByRole('button', { name: '발송 실행' }).isEnabled(), true);
+    assert.equal(await genericDrawer.getByText(/수신자의 이름·참가 상태·그룹·연락처가 달라졌거나/).count(), 0);
+    await closeCampaignDetail(page);
+    const detail = await openCampaignDetail(page, '합성 이름 예약');
+    assert.equal(await detail.getByRole('button', { name: '발송 실행' }).isDisabled(), true);
     await detail.getByText(`요청 당시: ${person.name}`, { exact: true }).waitFor();
     await detail.getByText('현재 이름: 합성 현재 이름', { exact: true }).waitFor();
     await detail.getByText('메시지에 삽입할 이름이 변경됐습니다.', { exact: true }).waitFor();
@@ -69,17 +73,17 @@ const { messageStep } = require('./ui-journey-helpers.cjs');
       if (width === 390) await detail.screenshot({ path: path.join(out, 'name-detail-390.png') });
       await page.screenshot({ path: path.join(out, `name-review-${width}.png`), fullPage: true });
     }
-    const unknownRow = page.locator('[data-history-row]').filter({ hasText: '합성 이름 확인 불가' });
-    await unknownRow.getByRole('button', { name: '합성 이름 확인 불가 상세' }).click();
-    await page.locator('#campaign-detail-synthetic-name-missing').getByText('메시지에 삽입할 이름을 확인할 수 없습니다.', { exact: true }).waitFor();
-    await page.locator('#campaign-detail-synthetic-name-missing').getByText('요청 당시: 이름 확인 필요', { exact: true }).waitFor();
-    const legacyRow = page.locator('[data-history-row]').filter({ hasText: '합성 이전 수신자 기록 없음' });
-    await legacyRow.getByRole('button', { name: '합성 이전 수신자 기록 없음 상세' }).click();
-    await page.locator('#campaign-detail-synthetic-legacy-no-snapshot').getByText('변경된 수신자 상세를 확인할 수 없습니다. 참가자 명단을 다시 확인하세요.', { exact: true }).waitFor();
-    await row.getByRole('button', { name: '예약 취소' }).click();
+    const unknownDetail = await openCampaignDetail(page, '합성 이름 확인 불가');
+    await unknownDetail.getByText('메시지에 삽입할 이름을 확인할 수 없습니다.', { exact: true }).waitFor();
+    await unknownDetail.getByText('요청 당시: 이름 확인 필요', { exact: true }).waitFor();
+    const legacyDetail = await openCampaignDetail(page, '합성 이전 수신자 기록 없음');
+    await legacyDetail.getByText('변경된 수신자 상세를 확인할 수 없습니다. 참가자 명단을 다시 확인하세요.', { exact: true }).waitFor();
+    await openCampaignDetail(page, '합성 이름 예약');
+    await campaignDrawer(page).getByRole('button', { name: '예약 취소' }).click();
     await page.getByRole('group', { name: '실행 확인' }).getByRole('button', { name: '예약 취소하기' }).click();
-    await row.getByRole('button', { name: '내용·대상 불러오기' }).click();
-    await page.locator('#campaign-reload-summary').getByText(/선택 1명/).waitFor();
+    await campaignDrawer(page).getByRole('button', { name: '내용·대상 불러오기' }).click();
+    // Reloading a reservation whose recipients changed now leaves the recipients empty (summary says so) instead of carrying the old selection over.
+    await page.locator('#campaign-reload-summary').getByText(/내용을 불러왔습니다 · 받는 사람은 비워 두었습니다/).waitFor();
     await messageStep(page, 2); // a reload whose recipients changed opens step 1 for review; the body is in step 2
     assert.equal(await page.locator('#campaign-body').inputValue(), '{{이름}}님, 안내드립니다.');
     const final = await read(); assert.equal(final.messages.find(item => item.id === namedId).status, 'CANCELLED');
