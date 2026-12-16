@@ -965,3 +965,4 @@
 
 .stampTicketBalance { margin: 0; font-size: var(--body); font-weight: 700; word-break: keep-all; overflow-wrap: break-word; color: var(--ev-accent-ink, var(--brand-text)); }
 .stampLinkedBooth { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-medium); word-break: keep-all; overflow-wrap: break-word; }
+.stampDone { word-break: keep-all; overflow-wrap: break-word; }

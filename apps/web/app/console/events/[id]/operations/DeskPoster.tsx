@@ -108,7 +108,9 @@ export function BoothPoster({ eventName, slug, boothId, boothName, zone, publicB
       if (!context) { setError("PNG를 만들지 못했습니다."); return; }
       context.fillStyle = "#ffffff";
       context.fillRect(0, 0, size, size);
-      context.drawImage(image, 0, 0, size, size);
+      // Keep a white quiet zone around the code so a printed or placed PNG still scans.
+      const margin = Math.round(size / 12);
+      context.drawImage(image, margin, margin, size - margin * 2, size - margin * 2);
       canvas.toBlob((blob) => {
         if (!blob) { setError("PNG를 만들지 못했습니다."); return; }
         const link = document.createElement("a");

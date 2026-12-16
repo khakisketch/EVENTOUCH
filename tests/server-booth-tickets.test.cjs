@@ -564,3 +564,25 @@ test('alternatives count skips gacha booths the attendee cannot afford', async (
   assert.equal(again.status, 409); assert.equal(again.json.code, 'BOOTH_LIMIT_REACHED');
   assert.match(again.json.error, /다른 부스는 1곳/); // the fixture booth only; the 3-ticket gacha is unaffordable
 });
+
+test('opening a booth link never sends a certification: only the button, scanner and form can', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const source = fs.readFileSync(path.join(__dirname, '../apps/web/app/event/[slug]/home/HomeShell.tsx'), 'utf8');
+  const tab = source.slice(source.indexOf('function StampTab('), source.indexOf('function VoteTab('));
+  // the effect that reads ?booth= only stores state
+  const effect = tab.match(/useEffect\(\(\) => \{\s*setLinkedBoothId\([^;]*\);\s*\}, \[\]\);/);
+  assert.ok(effect, 'the booth-link effect is a lone setLinkedBoothId call');
+  assert.doesNotMatch(effect[0], /submit|onVisit|fetch/);
+  // the certification is reached from exactly three entry points
+  const calls = [...tab.matchAll(/void submit\(/g)].length;
+  assert.equal(calls, 3, 'button, in-app scanner, manual form');
+  assert.match(tab, /onClick=\{\(\) => void submit\(`ET:BOOTH:\$\{eventId\}:\$\{linkedBooth\.id\}`\)\}/);
+  assert.match(tab, /onDetected=\{\(scanned\) => \{[^}]*void submit\(scanned\)/);
+  assert.match(tab, /onSubmit=\{\(event\) => \{\s*event\.preventDefault\(\);\s*void submit\(code\);/);
+  assert.equal([...tab.matchAll(/onVisit\(/g)].length, 1, 'only submit() calls onVisit');
+  assert.equal([...source.matchAll(/"booth\.visit", \{ code \}/g)].length, 1, 'one command call site');
+  // the booth button explains itself instead of silently doing nothing
+  assert.match(tab, /linkedBlock/);
+  assert.match(tab, /<span role="note">\{linkedBlock\}<\/span>/);
+});

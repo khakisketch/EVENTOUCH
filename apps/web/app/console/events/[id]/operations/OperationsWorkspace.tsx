@@ -2181,7 +2181,7 @@ function TicketInitialForm({ value, busy, blocked, reason, onSave }: {
           <input id="ticket-initial" type="number" inputMode="numeric" min={0} max={999} value={text} disabled={busy || blocked} aria-invalid={!valid || undefined} onChange={(event) => setText(event.target.value)} />
         </div>
         <ConsoleFormActions>
-          <ProductButton type="submit" variant="primary" disabled={busy || blocked || !valid || parsed === value} title={reason}>저장</ProductButton>
+          <ProductButton type="submit" variant="ghost" disabled={busy || blocked || !valid || parsed === value} title={reason}>저장</ProductButton>
         </ConsoleFormActions>
       </ValidatedForm>
     </div>
@@ -2207,7 +2207,7 @@ function BoothVisitList({ visits, busy, blocked, reason, onCorrect }: {
         <ul className={styles.visitList}>
           {visits.map((visit) => (
             <li key={visit.id} className={styles.visitRow} data-corrected={visit.corrected || undefined}>
-              <span className={styles.visitName}>{visit.name || "이름 확인 필요"} · {time(visit.at)}{visit.delta !== null && visit.balanceAfter !== null ? ` · ${visit.delta > 0 ? "+" : "-"}${Math.abs(visit.delta)} (잔액 ${visit.balanceAfter}장)` : ""}</span>
+              <span className={styles.visitName}>{visit.name || "이름 확인 필요"} · {time(visit.at)}{visit.delta !== null && visit.balanceAfter !== null ? ` · ${visit.delta > 0 ? "+" : "-"}${Math.abs(visit.delta)} (인증 당시 잔액 ${visit.balanceAfter}장)` : ""}</span>
               {visit.corrected ? (
                 <span className={styles.visitNote}>정정됨{visit.reason ? ` · ${visit.reason}` : ""}</span>
               ) : target === visit.id ? (
@@ -2416,6 +2416,7 @@ function BoothDialog({
   const [limit, setLimit] = useState(String(initial?.limit ?? 1));
   const [ticketKind, setTicketKind] = useState<Booth["ticketKind"]>(initial?.ticketKind ?? "INCREASE");
   const [ticketQty, setTicketQty] = useState(String(initial?.ticketQty ?? 1));
+  // `used` is the booth's count of active (uncorrected) visits, the same set the server locks on.
   const ticketLocked = Boolean(initial && initial.used > 0);
   const [startTime, setStartTime] = useState<BoothTimeEdit>(() => ({ action: "keep", value: boothTimeInput(initial?.startsAt ?? "") }));
   const [endTime, setEndTime] = useState<BoothTimeEdit>(() => ({ action: "keep", value: boothTimeInput(initial?.endsAt ?? "") }));
@@ -2479,7 +2480,8 @@ function BoothDialog({
             ...(startTime.action !== "keep" ? { startsAt: startValue } : null),
             ...(endTime.action !== "keep" ? { endsAt: endValue } : null),
             ...(initial ? { expectedBooth: { name: initial.name, zone: initial.zone, status: initial.status,
-              capacity: initial.capacity, limit: initial.limit, startsAt: initial.startsAt, endsAt: initial.endsAt } } : null),
+              capacity: initial.capacity, limit: initial.limit, startsAt: initial.startsAt, endsAt: initial.endsAt,
+              ticketKind: initial.ticketKind, ticketQty: initial.ticketQty } } : null),
           });
         }}
       >

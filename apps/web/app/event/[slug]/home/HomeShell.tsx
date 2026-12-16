@@ -2013,13 +2013,20 @@ function StampTab({
   const clock = readServerClock(serverClock);
   // A gacha booth has no per-person count; the ticket balance is its limit.
   const availableBooths = stampStatus ? [] : booths.filter((booth) => boothCanAttempt(boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs)) &&
-    (booth.ticketKind === "DECREASE" || (ownVisits[booth.id] ?? 0) < booth.limit));
+    (booth.ticketKind === "DECREASE" ? ticketBalance >= booth.ticketQty : (ownVisits[booth.id] ?? 0) < booth.limit));
   // Fixed booth URL (?view=stamp&booth=ID): opening it only shows the booth. Nothing is sent until 「인증하기」 is tapped.
   const [linkedBoothId, setLinkedBoothId] = useState<string | null>(null);
   useEffect(() => {
     setLinkedBoothId(new URLSearchParams(window.location.search).get("booth")?.trim().slice(0, 120) || null);
   }, []);
   const linkedBooth = linkedBoothId ? booths.find((booth) => booth.id === linkedBoothId) ?? null : null;
+  // Why 「인증하기」 is off for the booth opened from its link; null means it can be sent. Never a silent no-op.
+  const linkedStatus = linkedBooth ? (stampStatus ? "상태 확인 필요" : boothOperatingStatus(linkedBooth, clock?.now ?? null, clock?.uncertaintyMs)) : "";
+  const linkedBlock: string | null = !linkedBooth ? null
+    : pending ? "이전 요청을 확인하는 중입니다."
+    : !boothCanAttempt(linkedStatus) && !stampStatus ? `지금은 인증할 수 없는 부스입니다. (${linkedStatus})`
+    : linkedBooth.ticketKind === "DECREASE" ? (ticketBalance < linkedBooth.ticketQty ? "이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요." : null)
+    : (ownVisits[linkedBooth.id] ?? 0) >= linkedBooth.limit ? "이 부스의 인증 횟수를 모두 사용했습니다." : null;
   const nextBooth = availableBooths[0];
   const canVisit = Boolean(nextBooth);
 
@@ -2058,7 +2065,7 @@ function StampTab({
     try {
       const visit = await onVisit(normalize(value));
       setDone(`${visit.name || "참가자"}님 · ${visit.booth || "부스"} 인증을 기록했습니다.` +
-        (visit.delta !== null && visit.balance !== null ? ` ${visit.delta > 0 ? "+" : "-"}${Math.abs(visit.delta)} · 잔액 ${visit.balance}장` : ""));
+        (visit.delta !== null && visit.balance !== null ? ` ${visit.delta > 0 ? "+" : "-"}${Math.abs(visit.delta)} · 잔액\u00a0${visit.balance}장` : ""));
       setCode("");
     } catch (error) {
       const details = error as { kind?: unknown; message?: unknown; code?: unknown };
@@ -2099,13 +2106,17 @@ function StampTab({
                   <span>{linkedBooth.ticketKind === "INCREASE" ? `이용권 +${linkedBooth.ticketQty}장 받기` : `이용권 -${linkedBooth.ticketQty}장 사용 · 현장에서 가챠를 이용하세요`}</span>
                 ) : null}
                 {mode === "SELF" ? (
-                  <button type="button" className={styles.submitButton} disabled={busy || pending || stampStatus !== undefined}
+                  <button type="button" className={styles.submitButton} disabled={busy || pending || stampStatus !== undefined || linkedBlock !== null}
                     onClick={() => void submit(`ET:BOOTH:${eventId}:${linkedBooth.id}`)}>
                     {busy ? "확인 중…" : "인증하기"}
                   </button>
                 ) : <span>직원이 티켓을 확인하는 방식입니다. 부스 직원에게 티켓을 제시하세요.</span>}
               </>
             ) : <span>이 행사의 부스가 아닙니다. 부스 QR을 다시 확인해 주세요.</span>}
+            {linkedBooth && mode === "SELF" && linkedBlock ? <span role="note">{linkedBlock}</span> : null}
+            {/* The outcome of 인증하기 shows right under the button, not below the booth list. */}
+            {failure ? <AttendeeStateMessage kind="error" title={failure.message} className={styles.stateInline} /> : null}
+            {done ? <p className={styles.stampDone} role="status">{done}</p> : null}
           </div>
         ) : null}
         {goal ? (() => {
@@ -2183,11 +2194,11 @@ function StampTab({
           </ul>
         ) : <p className={styles.stampHint}>아직 등록된 부스가 없습니다.</p>}
       </section>
-      {failure ? <AttendeeStateMessage kind="error" title={failure.message} className={styles.stateInline} /> : null}
+      {failure && !linkedBoothId ? <AttendeeStateMessage kind="error" title={failure.message} className={styles.stateInline} /> : null}
       {failure?.limitReached && nextBooth ? (
         <a href="#stamp-next-booth" className={styles.stampNextLink}>인증 가능한 부스 {availableBooths.length}곳 보기</a>
       ) : null}
-      {done ? <p className={styles.stampDone} role="status">{done}</p> : null}
+      {done && !linkedBoothId ? <p className={styles.stampDone} role="status">{done}</p> : null}
       {stampStatus ? <p className={styles.stampHint} role="status">{stampStatus === "checking"
         ? "최신 부스 상태를 확인하고 있습니다."
         : "최신 부스 상태를 확인하지 못했습니다. 위 목록은 마지막으로 확인한 정보입니다. 연결되면 다시 확인합니다."}</p> : null}
