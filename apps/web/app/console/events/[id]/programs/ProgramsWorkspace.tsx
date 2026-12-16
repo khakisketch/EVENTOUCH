@@ -3074,7 +3074,7 @@ function ResultSummary(props: {
       {module.type === "quiz" ? (
         <>
           <p className={styles.detail}>{quizGradeSummary(module, props.moduleResponses)}</p>
-          <p className={styles.detail}>자동 비교는 앞뒤 공백을 제외한 완전 일치 기준입니다. 수동 채점이 있으면 해당 결과를 우선합니다.</p>
+          <p className={styles.detail}>자동 비교는 영문 대소문자와 모든 띄어쓰기를 무시한 일치 기준입니다. 수동 채점이 있으면 해당 결과를 우선합니다.</p>
           <p className={styles.detail}>응답별 수동 채점은 「응답·검토」 탭에서 합니다.</p>
           <p className={styles.detail}>원본 답변 분포</p>
           <ul className={styles.resultList}>
