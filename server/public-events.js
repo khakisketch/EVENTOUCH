@@ -569,9 +569,14 @@ function publicWorkspace(value, event, participant = null) {
     ? { image: { fileId: venueFileId }, alt: venueMapAlt } : null;
   // Attendee pages never need desk records; a desk is only named by its own poster.
   const desks = [];
-  const booths = array(source.booths).map((booth) => pick(booth, [
-    'id', 'name', 'zone', 'status', 'capacity', 'limit', 'used', 'startsAt', 'endsAt', 'ticketKind', 'ticketQty',
-  ]));
+  const booths = array(source.booths).map((booth) => {
+    const projected = pick(booth, [
+      'id', 'name', 'zone', 'status', 'capacity', 'limit', 'used', 'startsAt', 'endsAt', 'ticketKind', 'ticketQty',
+    ]);
+    // Only the file id of a booth's stamp image is public, and only while stamps are on.
+    const fileId = text(object(object(booth).stampImage).fileId, 160);
+    return allowedFeatures.has('stamp') && /^[A-Za-z0-9_-]{1,160}$/.test(fileId) ? { ...projected, stampImage: { fileId } } : projected;
+  });
   const workspace = {
     participants: projectedParticipant ? [projectedParticipant] : [],
     fields: [],

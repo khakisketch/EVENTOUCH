@@ -551,6 +551,37 @@
   font-weight: 800;
   white-space: nowrap;
 }
+/* 부스 이용 인증 header: title and sub line at the left, the round QR scan button at the right. */
+.stampHeader { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.stampHeaderText { display: grid; gap: var(--s1); min-width: 0; }
+.stampSub { margin: 0; color: var(--muted); font-size: var(--small); word-break: keep-all; overflow-wrap: break-word; }
+.stampQrButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ev-accent, var(--brand));
+  color: var(--ev-on-accent, var(--on-brand));
+  cursor: pointer;
+  box-shadow: var(--shadow-raised);
+}
+.stampQrButton:hover:not(:disabled) { background: var(--ev-accent-strong, var(--brand-hover)); color: var(--ev-on-accent, var(--on-brand-hover)); }
+.stampQrButton:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.stampQrButton:disabled { opacity: 0.45; cursor: not-allowed; }
+.stampTicketSection { display: grid; gap: var(--s2); }
+.stampBoothStatus[data-tone="open"] { background: var(--success-soft); color: var(--success); }
+.stampBoothStatus[data-tone="waiting"] { background: var(--warning-soft); color: var(--warning); }
+.stampBoothStatus[data-tone="closed"] { background: var(--surface-muted); color: var(--muted); }
+.stampBoothStatus[data-tone="unknown"] { background: var(--info-soft); color: var(--info); }
+.stampManual { color: var(--ink); font-size: var(--small); }
+.stampManual summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 700; word-break: keep-all; }
+.stampManual summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.stampManual[open] summary { margin-bottom: var(--s2); }
 .stampBoothList { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
 .stampBooth {
   display: flex;

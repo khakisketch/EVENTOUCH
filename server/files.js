@@ -231,7 +231,9 @@ function createFileService(database, { storageDir, fileStorage, env = process.en
       ...ws.notices.flatMap(n => bodyImageIds(n.body).map(fileId => ({ fileId }))),
       ...(ws.venue && ws.venue.map ? [ws.venue.map.image] : []),
       ...(ws.boothMap && ws.boothMap.published ? [ws.boothMap.published.image] : []),
-      ...(ws.drawStyle && ws.drawStyle.bgImage ? [ws.drawStyle.bgImage] : [])];
+      ...(ws.drawStyle && ws.drawStyle.bgImage ? [ws.drawStyle.bgImage] : []),
+      // Booth stamp images (the projection only carries them while stamps are on).
+      ...ws.booths.map(b => b && b.stampImage)];
     if (!refs.some(ref => ref && ref.fileId === fileId)) throw failure(404,'파일을 찾을 수 없습니다');
     return stored(projection.event.id,fileId);
   }

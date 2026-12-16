@@ -2273,7 +2273,7 @@ async function main() {
         await page.goto(`${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home?ticket=${encodeURIComponent(person.ticket)}`, { waitUntil: 'networkidle', timeout: 30000 });
         await page.getByRole('button', { name: /^참여하기/ }).first().click(); // 2026-12-01: 부스 인증은 홈의 참여하기 허브 안에 있다
         await page.getByRole('button', { name: /^부스 인증/ }).first().click();
-        await page.getByRole('button', { name: '카메라로 스캔', exact: true }).click();
+        await page.getByRole('button', { name: '부스 QR 스캔하기', exact: true }).click();
         await page.getByText(/인증을 기록했습니다/).first().waitFor({ timeout: 30000 });
         const after = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
         const visits = after.workspaces[eventId].visits.filter(
@@ -2282,6 +2282,7 @@ async function main() {
         if (visits.length !== 1) throw new Error(`expected 1 scanned booth visit, got ${visits.length}`);
         const boothRow = after.workspaces[eventId].booths.find((item) => item.id === extended.boothId);
         if (Number(boothRow.used) !== 1) throw new Error(`booth.used expected 1, got ${boothRow.used}`);
+        await page.getByRole('dialog').getByText('스탬프를 획득하셨습니다.').waitFor({ timeout: 10000 });
         await saveShot(page, 'attendee/booth-scan-done.png');
         await context.close();
       } finally {
@@ -2313,7 +2314,7 @@ async function main() {
         };
         const field = page.getByLabel('부스 코드', { exact: true });
         await openStamp();
-        await page.getByText('한도 도달', { exact: true }).waitFor();
+        await page.getByRole('listitem').filter({ hasText: '통합 감사 부스 스탬프, 획득함' }).waitFor();
         await page.getByText(/지금 인증할 수 있는 부스가 없습니다/).waitFor();
         if (await field.count()) throw new Error('manual entry was offered when every booth was exhausted');
 
@@ -2322,6 +2323,7 @@ async function main() {
         });
         await openStamp();
         const submitCode = async (boothId) => {
+          if (!await field.isVisible()) await page.getByText('코드로 입력하기').click();
           await field.fill(`ET:BOOTH:${eventId}:${boothId}`);
           const [response] = await Promise.all([
             page.waitForResponse(item => new URL(item.url()).pathname === `/api/events/${eventId}/commands` &&
@@ -2334,7 +2336,9 @@ async function main() {
         if (duplicate.status() !== 409 || (await duplicate.json()).code !== 'BOOTH_LIMIT_REACHED') {
           throw new Error('the server must refuse a typed code for the booth already stamped by camera');
         }
-        await page.getByRole('alert').filter({ hasText: /인증 횟수를 모두 사용했습니다/ }).waitFor({ timeout: 15000 });
+        const limitDialog = page.getByRole('dialog');
+        await limitDialog.getByText('스탬프 횟수 초과').waitFor({ timeout: 15000 });
+        await limitDialog.getByRole('button', { name: '확인' }).click();
         const after = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
         const visits = after.workspaces[eventId].visits.filter(
           (visit) => visit.boothId === extended.boothId && visit.participantId === person.id
@@ -2346,6 +2350,7 @@ async function main() {
         const manual = await submitCode(alternative.id);
         if (manual.status() !== 201) throw new Error(`an available booth rejected manual entry: ${manual.status()}`);
         await page.getByRole('status').filter({ hasText: /인증을 기록했습니다/ }).waitFor();
+        await page.getByRole('dialog').getByRole('button', { name: '확인' }).click();
         await page.getByText(/지금 인증할 수 있는 부스가 없습니다/).waitFor();
         const final = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
         const ownVisits = final.workspaces[eventId].visits.filter(visit => visit.participantId === person.id);

@@ -102,7 +102,7 @@ test("participant home offers self-service booth stamping in the ticket tab", ()
   assert.match(home, /const marker = "ET:BOOTH:";/u);
   assert.match(home, /return \(at === -1 \? value : value\.slice\(at\)\)\.trim\(\)/u);
   assert.match(home, /if \(!hasTicket\) return <NeedTicket slug=\{slug\} \/>;/u);
-  assert.match(home, /부스 QR을 이 화면에서 찍거나 코드를 복사해 입력하세요\./u);
+  assert.match(home, /부스 QR을 스캔하여 인증하세요\./u);
   // The participant scans in-app with the shared camera component; the decoded
   // string goes through the same submit as a typed code, and the listener
   // stays outside the render-scoped helpers. The scanner (and its decoder)
@@ -111,9 +111,11 @@ test("participant home offers self-service booth stamping in the ticket tab", ()
   assert.match(home, /import dynamic from "next\/dynamic";/u);
   assert.match(home, /const CameraScan = dynamic\(\(\) => import\("\.\.\/\.\.\/\.\.\/CameraScan"\), \{\s*ssr: false,\s*\}\);/su);
   assert.doesNotMatch(home, /import CameraScan from/u, "the scanner is never in the home bundle");
-  assert.match(home, /\{cameraOpen \? \(\s*<CameraScan/u);
-  assert.match(home, /onDetected=\{\(scanned\) => \{\s*setCameraOpen\(false\);\s*void submit\(scanned\);\s*\}\}/su);
-  assert.match(home, /manualHint="부스 코드를 직접 입력하세요\."/u);
+  // Mockup ⑩ (2026-12-16): the board's QR button opens the full-screen scanner; a stamp result closes it for the modal.
+  assert.match(home, /if \(mode === "SELF" && cameraOpen && canVisit && !stampStatus\) \{/u);
+  assert.match(home, /onDetected=\{\(scanned\) => \{ void submit\(scanned\); \}\}/u);
+  assert.match(home, /manualHint="오른쪽 위 「코드 입력」으로 부스 코드를 넣으세요\."/u);
+  assert.match(home, /function openStampDialog\(state: StampDialogState\) \{\s*closeScanner\(\);/su);
   const scanner = read("CameraScan.tsx");
   assert.doesNotMatch(scanner, /fetch\(/u, 'the camera never decides anything');
   // The decoder is lazy too: jsQR loads only when a scan actually starts,

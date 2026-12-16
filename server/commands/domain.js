@@ -11,6 +11,7 @@ const {
   nextId,
   hashTicket,
   findTicket,
+  resolveStoredFile,
 } = require('./shared.ts');
 const preparation = require('./preparation');
 const engagement = require('./engagement');
@@ -108,34 +109,6 @@ async function authorizeGrants(client, event, account, command, org) {
     }
   }
   return { id: String(account.id), role: org.role, orgId: org.orgId };
-}
-
-async function resolveStoredFile(client, input, { eventId, contentTypes, maxBytes }) {
-  if (typeof input === 'string') input = { fileId: input };
-  const source = object(input);
-  if (Object.hasOwn(source, 'data') || Object.hasOwn(source, 'url') || Object.hasOwn(source, 'path')) {
-    throw failure(400, '파일은 업로드된 파일 ID로 지정하세요');
-  }
-  const id = clean(source.fileId || source.id, 160);
-  if (!id) throw failure(400, '업로드된 파일을 선택하세요', 'fileId');
-  const result = await client.query(
-    `SELECT id, original_name, content_type, size_bytes, width_px, height_px
-     FROM stored_files WHERE id = $1 AND event_id = $2 LIMIT 1`,
-    [id, String(eventId)]
-  );
-  const row = result.rows[0];
-  if (!row) throw failure(404, '행사에 등록된 파일을 찾을 수 없습니다');
-  const size = Number(row.size_bytes);
-  if (!contentTypes.includes(String(row.content_type)) || !Number.isSafeInteger(size) || size < 0 || size > maxBytes) {
-    throw failure(400, '파일 형식 또는 크기를 확인하세요', 'fileId');
-  }
-  return {
-    fileId: String(row.id),
-    name: String(row.original_name),
-    type: String(row.content_type),
-    size,
-    ...(row.width_px && row.height_px ? {width:row.width_px,height:row.height_px} : {}),
-  };
 }
 
 function appendAudit(workspace, event, actorId, command, input, id, now, guest, auditDetail) {

@@ -99,42 +99,54 @@ async function main() {
     const guest = await guestContext.newPage();
     await guest.clock.install();
     await guest.goto(`${fixture.baseUrl}/event/${fixture.slug}/home?view=stamp`);
-    const boothRow = guest.getByRole('listitem').filter({ hasText: booth.name });
-    const status = label => boothRow.getByText(label, { exact: true });
+    // The board names each slot for assistive tech: "<booth> 스탬프, 미획득|획득함[, 진행중|대기중|종료|확인중]".
+    const slotOf = (name, state) => guest.getByRole('listitem').filter({ hasText: `${name} 스탬프, ${state}` });
+    const status = label => slotOf(booth.name, `미획득, ${label}`);
     const boothCode = guest.getByLabel('부스 코드', { exact: true });
+    const alertOk = async text => {
+      const dialog = guest.getByRole('dialog');
+      await dialog.waitFor();
+      assert.ok((await dialog.innerText()).includes(text));
+      await dialog.getByRole('button', { name: '확인' }).click();
+      await dialog.waitFor({ state: 'detached' });
+    };
     const stamp = guest.getByRole('button', { name: '인증하기', exact: true });
-    await status('운영 중').waitFor();
+    await status('진행중').waitFor();
+    await guest.getByText('코드로 입력하기').click();
     await guest.clock.pauseAt(await guest.evaluate(() => Date.now() + 250));
     await boothCode.fill(`ET:BOOTH:${fixture.eventId}:${booth.id}`);
     await setStatus('CLOSED');
     const rejectedGuest = await visit(guest, stamp);
     assert.equal(rejectedGuest.status(), 409);
     assert.equal((await rejectedGuest.json()).code, 'BOOTH_UNAVAILABLE');
-    await guest.getByRole('alert').filter({ hasText: '종료된 부스입니다.' }).waitFor();
-    await status('운영 종료').waitFor({ timeout: 1500 });
+    await alertOk('스탬프 획득 미션이 종료되었습니다.');
+    await status('종료').waitFor({ timeout: 1500 });
     assert.equal(await stamp.count(), 0);
     assert.equal((await read()).visits.length, 0);
     await guest.screenshot({ path: path.join(out, 'guest-closed.png'), mask: [boothCode], fullPage: true });
 
     await setStatus('OPEN');
     await guest.clock.runFor(5000);
-    await status('운영 중').waitFor();
+    await status('진행중').waitFor();
     assert.ok(await boothCode.inputValue(), 'reopening preserves the entered code');
     await setStatus('CLOSED');
     await guest.route('**/api/public/events/*/ticket', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }), { times: 1 });
     assert.equal((await visit(guest, stamp)).status(), 409);
+    await alertOk('스탬프 획득 미션이 종료되었습니다.');
     await guest.getByRole('status').filter({ hasText: '최신 부스 상태를 확인하지 못했습니다.' }).waitFor();
-    assert.ok(await status('상태 확인 필요').isVisible());
+    assert.ok(await status('확인중').isVisible());
     assert.equal(await stamp.count(), 0, 'a failed availability read must not unlock the previous scanner');
     assert.equal((await read()).visits.length, 0);
     await guest.screenshot({ path: path.join(out, 'guest-refresh-failed.png'), fullPage: true });
 
     await setStatus('OPEN');
     await guest.clock.runFor(5000);
-    await status('운영 중').waitFor();
+    await status('진행중').waitFor();
     assert.ok(await boothCode.inputValue(), 'a failed read preserves the entered code');
     assert.equal((await visit(guest, stamp)).status(), 201);
-    await status('수량 소진').waitFor();
+    await alertOk(`${booth.name} 스탬프를 획득하셨습니다.`);
+    // Capacity 1 is used up: the board has no separate 수량 소진 word, the earned slot replaces the open one.
+    await slotOf(booth.name, '획득함').waitFor();
     assert.equal(await stamp.count(), 0);
     assert.equal((await read()).visits.length, 1);
     await refresh.click();
@@ -146,31 +158,29 @@ async function main() {
     const { booth: alternative } = await change('booth.save', { name: '파트너 체험 부스', status: 'OPEN', capacity: 0, limit: 1 });
     const codeFor = boothId => `ET:BOOTH:${fixture.eventId}:${boothId}`;
     await guest.clock.runFor(5000);
-    const limitedRow = guest.getByRole('listitem').filter({ hasText: limited.name });
-    await limitedRow.getByText('운영 중', { exact: true }).waitFor();
+    await slotOf(limited.name, '미획득, 진행중').waitFor();
     const otherTab = await fetch(commandUrl, {
       method: 'POST', headers: { authorization: `Bearer ${attendee.ticket}`, 'content-type': 'application/json' },
       body: JSON.stringify({ commandId: randomUUID(), command: 'booth.visit', payload: { code: codeFor(limited.id) } }),
     });
     assert.equal(otherTab.status, 201);
+    await guest.locator('details').evaluate(node => { node.open = true; });
     await boothCode.fill(codeFor(limited.id));
     const limitRejection = await visit(guest, stamp);
     assert.equal(limitRejection.status(), 409);
     assert.equal((await limitRejection.json()).code, 'BOOTH_LIMIT_REACHED');
-    await limitedRow.getByText('한도 도달', { exact: true }).waitFor({ timeout: 1500 });
+    await alertOk('스탬프 획득 횟수를 초과하셨습니다.');
+    await slotOf(limited.name, '획득함').waitFor({ timeout: 1500 });
     assert.equal(await boothCode.inputValue(), '');
-    const nextBooth = guest.getByRole('link', { name: '인증 가능한 부스 1곳 보기', exact: true });
-    await nextBooth.focus();
-    await guest.keyboard.press('Enter');
-    await guest.waitForURL(url => url.hash === '#stamp-next-booth');
-    assert.ok(await guest.locator('#stamp-next-booth').getByText(alternative.name, { exact: true }).isVisible());
-    assert.equal(await guest.evaluate(() => document.activeElement?.id), 'stamp-next-booth');
-    assert.equal((await read()).visits.length, 2, 'opening the alternative never submits a visit');
+    // The board itself shows where a stamp can still be earned; closing the alert submits nothing.
+    await slotOf(alternative.name, '미획득, 진행중').waitFor();
+    assert.equal((await read()).visits.length, 2, 'closing the alert and looking at the alternative never submits a visit');
     await guest.screenshot({ path: path.join(out, 'guest-next-booth.png'), fullPage: true });
+    await guest.locator('details').evaluate(node => { node.open = true; });
     await boothCode.fill(codeFor(alternative.id));
     assert.equal((await visit(guest, stamp)).status(), 201);
+    await alertOk(`${alternative.name} 스탬프를 획득하셨습니다.`);
     await guest.getByText('지금 인증할 수 있는 부스가 없습니다.', { exact: false }).waitFor();
-    assert.equal(await nextBooth.count(), 0);
     assert.equal((await read()).visits.length, 3);
 
     await guest.clock.resume();

@@ -61,9 +61,11 @@ async function main() {
     });
 
     await page.goto(`${fixture.baseUrl}/event/${fixture.slug}/home?view=stamp`, { waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: '내 부스 인증' }).waitFor();
+    await page.getByRole('heading', { name: '부스 이용 인증' }).waitFor();
     assert.equal(new URL(page.url()).searchParams.has('ticket'), false, 'ticket bearer is kept out of the address bar');
     const boothCode = `ET:BOOTH:${fixture.eventId}:audit-booth-a`;
+    // The typed code lives under the QR scan control; open it.
+    await page.getByText('코드로 입력하기').click();
     const codeInput = page.getByLabel('부스 코드');
     await codeInput.fill(boothCode);
     const stayWarning = page.waitForEvent('dialog').then(async dialog => {
@@ -93,7 +95,7 @@ async function main() {
     }
 
     await page.getByRole('button', { name: '원래 요청 다시 보내기', exact: true }).click();
-    await page.getByRole('progressbar', { name: '합성 부스 A: 내 인증 1회, 부스당 한도 2회' }).waitFor();
+    await page.getByRole('listitem').filter({ hasText: '합성 부스 A 스탬프 1/2, 획득함' }).waitFor();
     assert.equal(attempts.length, 2, 'confirmation retries the attendee command');
     assert.deepEqual(attempts[1].body, attempts[0].body, 'confirmation reuses the exact command ID and original booth code');
     assert.equal(attempts[0].path, `/api/events/${fixture.eventId}/commands`, 'the original request targets the fixture event');
@@ -115,7 +117,7 @@ async function main() {
     finalWorkspace.booths.find(booth => booth.id === 'audit-booth-a').status = 'CLOSED';
     finalWorkspace.booths.find(booth => booth.id === 'audit-booth-b').capacity = 1;
     await database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [fixture.eventId, JSON.stringify(finalWorkspace)]);
-    await page.getByRole('listitem').filter({ hasText: '합성 부스 A' }).getByText('운영 종료', { exact: true }).waitFor();
+    await page.getByRole('listitem').filter({ hasText: '합성 부스 A 스탬프 2/2, 미획득, 종료' }).waitFor();
     let secondLost = false;
     await page.route('**/api/events/*/commands', async route => {
       let body;
@@ -131,7 +133,8 @@ async function main() {
     await codeInput.fill(secondCode);
     await page.getByRole('button', { name: '인증하기', exact: true }).click();
     await page.getByRole('heading', { name: '처리 여부를 확인하지 못한 요청', exact: true }).waitFor();
-    await page.getByRole('listitem').filter({ hasText: '합성 부스 B' }).getByText('수량 소진', { exact: true }).waitFor();
+    // Capacity 1 is used up by the lost-but-committed visit: B's open slot now reads 종료.
+    await page.getByRole('listitem').filter({ hasText: '합성 부스 B 스탬프 2/2, 미획득, 종료' }).waitFor();
     assert.equal(await codeInput.inputValue(), secondCode);
     assert.ok(await codeInput.isDisabled());
     assert.equal(attempts.length, 3);
