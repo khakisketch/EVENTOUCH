@@ -44,11 +44,11 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
   const data = await loadProgramPage(slug);
   if (!data) notFound();
   const workspace = data.workspace ?? {};
+  // The page builder's 프로그램 switch is a promise: a hidden section has no page either.
+  if (workspace.pageExperience?.published?.showPrograms === false) notFound();
   const eventName = text(data.event?.name);
   const theme = readAttendeeTheme(slug, workspace);
-  // The page builder's switch is a promise: hidden programs never render here.
-  const showPrograms = workspace.pageExperience?.published?.showPrograms !== false;
-  const programs = showPrograms && Array.isArray(workspace.program)
+  const programs = Array.isArray(workspace.program)
     ? workspace.program.flatMap((item) => {
         if (typeof item !== "object" || item === null) return [];
         const session = item as Record<string, unknown>;
@@ -59,13 +59,12 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
           date: text(session.date),
           start: text(session.start),
           end: text(session.end),
-          place: text(session.place) || text(session.location),
+          place: text(session.place),
         }];
       })
     : [];
   const groups = groupProgramsByPlace(programs);
   const timetable = (() => {
-    if (!showPrograms) return null;
     const value = typeof workspace.timetable === "object" && workspace.timetable !== null ? workspace.timetable as Record<string, unknown> : null;
     const image = typeof value?.image === "object" && value.image !== null ? value.image as Record<string, unknown> : null;
     const fileId = text(image?.fileId);

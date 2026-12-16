@@ -32,7 +32,7 @@
 //     The settings screen's form.publish toggle therefore needs this key.
 //   - 'page' covers what an attendee sees: attendee.page.*, branding, and the
 //     content screen's notices/venue (they render on the attendee page).
-//   - 'programs' covers staged engagement: program.*, module.*, moderation
+//   - 'programs' covers staged engagement: program.*, timetable.save, module.*, moderation
 //     (question/photo/post), draw.*, display.set, and the draws screen's
 //     config commands (team, vote, lucky, roulette, draw.program).
 //   - 'onsite' covers desk work: desk.*, staff assign/unassign, check.*,

@@ -64,7 +64,7 @@ function label(command: string): string {
     "participant.create": "참가자 등록", "participant.update": "참가자 수정", "participant.import": "참가자 가져오기",
     "participant.status": "참가자 상태 변경", "participant.bulk-cancel": "신청 일괄 취소", "participant.resolve-cancellation-conflict": "신청 취소 기록 확인", "ticket.reissue": "티켓 재발급", "ticket.reissue-reviewed": "티켓 재발급", "group.assign": "그룹 지정", "reward.create": "경품 등록", "reward.lookup": "경품 조회", "reward.collect": "경품 수령", "reward.fulfill": "경품 지급", "reward.cancel": "경품 취소",
     "notice.publish": "공지 게시", "notice.publish-reviewed": "공지 게시", "program.publish": "일정 게시", "program.publish-reviewed": "일정 게시", "venue.publish": "장소 안내 게시", "venue.publish-reviewed": "장소 안내 게시", "venue.save": "장소 안내 저장", "contact.save": "참가자 문의처 저장", "participant.erase": "참가자 개인정보 삭제",
-    "notice.save": "공지 저장", "program.save": "일정 저장",
+    "notice.save": "공지 저장", "program.save": "일정 저장", "timetable.save": "타임테이블 저장",
     "report.create": "보고서 만들기", "report.update": "보고서 수정", "report.publish": "보고서 공유 기록", "report.successor": "보고서 새 버전",
     "evidence.photo.add": "현장 사진 등록", "evidence.photo.move": "현장 사진 이동", "evidence.photo.remove": "현장 사진 제외",
     "draw.program.run": "추첨 실행", "draw.program.save": "추첨 프로그램 저장", "team.save": "투표 팀 저장",

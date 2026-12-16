@@ -456,6 +456,8 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   const [programUploadAbandonConfirm, setProgramUploadAbandonConfirm] = useState(false);
   const programUploadRef = useRef<{ eventId: string; file: File; commandId: string; uncertain: boolean } | null>(null);
   const programUploadGateRef = useRef(false);
+  const [timetableDirty, setTimetableDirty] = useState(false);
+  const [, setAttemptRevision] = useState(0);
   const [pendingContent, setPendingContent] = useState<ContentAttempt | null>(null);
   const pendingContentRef = useRef<ContentAttempt | null>(null);
   const activeEventRef = useRef(eventId);
@@ -464,7 +466,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   const [abandonContentConfirm, setAbandonContentConfirm] = useState(false);
   const [contentRecoveryError, setContentRecoveryError] = useState<string | null>(null);
   const otherContentReceipt = useEventReceipts(eventId).some((item) =>
-    ["notice.save", "program.save", "venue.save", "notice.publish", "program.publish", "venue.publish", "notice.publish-reviewed", "program.publish-reviewed", "venue.publish-reviewed"].includes(item.command) && item.commandId !== pendingContentRef.current?.commandId);
+    ["notice.save", "program.save", "venue.save", "timetable.save", "notice.publish", "program.publish", "venue.publish", "notice.publish-reviewed", "program.publish-reviewed", "venue.publish-reviewed"].includes(item.command) && item.commandId !== pendingContentRef.current?.commandId);
   useEffect(() => {
     if (!pendingContent || pendingContent.eventId !== eventId) return;
     return manageOperatorReceipt(pendingContent.commandId);
@@ -748,10 +750,10 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
     venueBaselineRef.current !== null &&
     JSON.stringify(venueDraft) !== JSON.stringify(venueBaselineRef.current);
   useConsoleDraftGuard(
-    noticeDialogDirty || programDialogDirty || venueDirty || uploadingAttachment || programUploadUncertain || Boolean(venueFile) || venueUploadUncertain || Boolean(pendingContent),
+    noticeDialogDirty || programDialogDirty || venueDirty || uploadingAttachment || programUploadUncertain || Boolean(venueFile) || venueUploadUncertain || timetableDirty || Boolean(pendingContent),
     pendingContent || programUploadUncertain
       ? "저장 또는 업로드가 이미 처리됐을 수 있습니다. 화면을 떠나면 원래 입력과 파일은 복원되지 않습니다."
-      : "작성 중인 콘텐츠나 저장하지 않은 장소 안내가 있습니다. 페이지를 떠나면 사라집니다."
+      : "작성 중인 콘텐츠나 저장하지 않은 장소 안내·타임테이블이 있습니다. 페이지를 떠나면 사라집니다."
   );
 
   // A clean open editor follows the saved record: a publish or a refresh
@@ -841,7 +843,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
     }
     commandBusyRef.current = true;
     const fingerprint = `${command}:${JSON.stringify(payload)}`;
-    const protectsCreate = ["notice.save", "program.save", "venue.save", "notice.publish", "program.publish", "venue.publish", "notice.publish-reviewed", "program.publish-reviewed", "venue.publish-reviewed"].includes(command);
+    const protectsCreate = ["notice.save", "program.save", "venue.save", "timetable.save", "notice.publish", "program.publish", "venue.publish", "notice.publish-reviewed", "program.publish-reviewed", "venue.publish-reviewed"].includes(command);
     const prior = pendingContentRef.current;
     if ((prior && prior.fingerprint !== fingerprint) || (!prior && otherContentReceipt)) {
       commandBusyRef.current = false;
@@ -858,6 +860,8 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
       if (activeEventRef.current === attempt.eventId) {
         pendingContentRef.current = attempt;
         setPendingContent(attempt);
+        // The attempt object is mutated in place: without a render the recovery panel would keep reading uncertain=false.
+        setAttemptRevision((value) => value + 1);
       }
     };
     if (protectsCreate) { pendingContentRef.current = attempt; setPendingContent(attempt); }
@@ -2156,10 +2160,16 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                       description={canWritePrograms ? "아래의 「일정 추가」로 첫 일정을 추가하세요." : undefined} />
                   )
                 ) : null}
-                {activeTab === "program" && !programDialogOpen ? (
+                {/* Kept mounted (hidden) so a chosen file and its upload identity survive a tab switch or an open editor. */}
+                <div hidden={activeTab !== "program" || programDialogOpen}>
                   <TimetableBlock eventId={eventId} timetable={state.timetable} canWrite={canWritePrograms} archived={archived}
-                    onSaved={() => load(true)} />
-                ) : null}
+                    receiptBlocked={otherContentReceipt || Boolean(pendingContent?.uncertain && pendingContent.command !== "timetable.save")}
+                    transientBusy={busy !== null || checkingContent || Boolean(pendingContent && !pendingContent.uncertain && pendingContent.command !== "timetable.save")}
+                    awaitingReceipt={Boolean(pendingContent?.uncertain && pendingContent.command === "timetable.save")}
+                    onSave={(payload) => postCommand("timetable.save", payload)}
+                    onReload={() => load(true)}
+                    onDirtyChange={setTimetableDirty} />
+                </div>
                 {activeTab === "venue" ? (
                   <div className={styles.venuePanel}>
                     <div className={styles.editorHead}><h2 className={styles.editorTitle}>장소 안내</h2><span className={styles.editorState}>{venueDirty || venueFile ? <StatusPill tone="info">저장 전 변경</StatusPill> : hasChanges(venueChanges(state.venue)) ? <StatusPill tone="wait" dot>게시 대기</StatusPill> : null}</span></div>
