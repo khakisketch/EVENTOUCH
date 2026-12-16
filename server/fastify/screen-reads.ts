@@ -2,7 +2,7 @@
 //
 //   GET /api/public/screens/:token          current snapshot (envelope contract in server/screen-projection.js)
 //   GET /api/public/screens/:token/stream   SSE: `state` on connect and on change, `ping`, `gone`, `bye`
-//   GET /api/public/screens/:token/alive    204 + x-screen-version, for presence and catch-up
+//   GET /api/public/screens/:token/alive    204, presence only (no body, no version header). 404/410 still tell a long-lived SSE client its screen is gone
 //
 // The token is a bearer secret: it is never logged (request-observability.ts maps these paths to a template),
 // never echoed, and an invalid, unknown, revoked or deleted token always answers the same 404. A screen whose
@@ -25,8 +25,10 @@ export type ScreenReadsDeps = {
   hub: {
     open: (input: { tokenHash: string; eventId: string; screenId: string; req: IncomingMessage; res: ServerResponse }) => unknown | null;
     sendInitial: (conn: unknown) => Promise<unknown>;
-    rateLimited: (tokenHash: string) => boolean;
+    rateLimited: (tokenHash: string, kind?: "snapshot" | "alive" | "connect") => boolean;
     touchPresence: (tokenHash: string, transport: "sse" | "poll") => void;
+    /** Test-only hooks. `afterCheck` runs between the cheap token check and hub.open (RT-03 proof). */
+    hooks?: { afterCheck?: () => Promise<void> | void };
   } | null;
   projection: {
     isTokenShape: (token: unknown) => boolean;
@@ -48,6 +50,10 @@ function notFound(reply: FastifyReply) {
   return reply.code(404).send({ error: NOT_FOUND, code: "SCREEN_NOT_FOUND" });
 }
 
+function tooFast(reply: FastifyReply) {
+  return reply.code(429).header("retry-after", "1").send({ error: TOO_FAST, code: "SCREEN_RATE_LIMITED" });
+}
+
 function closed(reply: FastifyReply) {
   return reply.code(410).send({ error: CLOSED, code: "SCREEN_EVENT_CLOSED" });
 }
@@ -66,42 +72,39 @@ async function screenRead(deps: ScreenReadsDeps, request: FastifyRequest, reply:
 
   try {
     if (operation === "alive") {
-      if (hub.rateLimited(tokenHash)) return reply.code(429).header("retry-after", "1").send({ error: TOO_FAST, code: "SCREEN_RATE_LIMITED" });
+      if (hub.rateLimited(tokenHash, "alive")) return tooFast(reply);
       const found = await projection.loadScreenVersion(database, tokenHash);
       if (!found || !found.screen) return notFound(reply);
       if (found.stage === "ENDED" || found.stage === "ARCHIVED") return closed(reply);
       hub.touchPresence(tokenHash, "sse");
-      return reply.code(204).header("x-screen-version", found.v).send();
+      return reply.code(204).send();
     }
 
-    if (operation === "snapshot" && hub.rateLimited(tokenHash)) {
-      return reply.code(429).header("retry-after", "1").send({ error: TOO_FAST, code: "SCREEN_RATE_LIMITED" });
+    if (operation === "stream") {
+      // 연결은 가벼운 확인(토큰·행사 단계·스크린 존재)만 한다. 작업공간 전체는 등록 뒤 허브가 한 번만 읽는다.
+      if (hub.rateLimited(tokenHash, "connect")) return tooFast(reply);
+      const found = await projection.loadScreenVersion(database, tokenHash);
+      if (!found || !found.screen) return notFound(reply);
+      if (found.stage === "ENDED" || found.stage === "ARCHIVED") return closed(reply);
+      if (hub.hooks && hub.hooks.afterCheck) await hub.hooks.afterCheck();
+      // 등록(open)을 첫 읽기보다 먼저 하므로 확인과 첫 읽기 사이에 커밋된 변경도 놓치지 않는다(RT-03).
+      const connection = hub.open({ tokenHash, eventId: found.eventId, screenId: found.screenId, req: request.raw, res: reply.raw });
+      if (!connection) return reply.code(503).header("retry-after", "3").send({ error: STREAM_LIMIT, code: "SCREEN_STREAM_LIMIT" });
+      reply.hijack();
+      hub.touchPresence(tokenHash, "sse");
+      await hub.sendInitial(connection);
+      return reply;
     }
+
+    if (hub.rateLimited(tokenHash, "snapshot")) return tooFast(reply);
     const row = await projection.loadScreen(database, tokenHash);
     if (!row) return notFound(reply);
     const verdict = projection.evaluateScreen(row);
     if (verdict.kind === "gone") return notFound(reply);
     if (verdict.kind === "closed") return closed(reply);
 
-    if (operation === "snapshot") {
-      hub.touchPresence(tokenHash, "poll");
-      return reply.send(verdict.envelope);
-    }
-
-    // SSE: 상한을 넘으면 JSON 503. 연결되면 소켓을 넘겨받아(hijack) 허브가 쓴다. 등록을 스냅샷 계산보다 먼저 하므로
-    // 첫 조회와 스트림 사이의 변경은 놓치지 않는다.
-    const connection = hub.open({
-      tokenHash,
-      eventId: String(row.event_id),
-      screenId: String(row.screen_id),
-      req: request.raw,
-      res: reply.raw,
-    });
-    if (!connection) return reply.code(503).header("retry-after", "3").send({ error: STREAM_LIMIT, code: "SCREEN_STREAM_LIMIT" });
-    reply.hijack();
-    hub.touchPresence(tokenHash, "sse");
-    await hub.sendInitial(connection);
-    return reply;
+    hub.touchPresence(tokenHash, "poll");
+    return reply.send(verdict.envelope);
   } catch (error) {
     reportUnexpectedError(request.raw, error);
     if (reply.sent || reply.raw.headersSent) {
