@@ -591,6 +591,7 @@ async function eraseParticipant({ client, event, workspace, input, account, comm
     [event.id, person.id]
   );
   cleaned.checkinRecords = checkins.rowCount;
+  await client.query('UPDATE checkin_attempts SET participant_id = NULL WHERE event_id = $1 AND participant_id = $2', [event.id, person.id]);
   if (phones.length) {
     const challenges = await client.query('DELETE FROM attendee_challenges WHERE event_id = $1 AND phone = ANY($2::text[])', [event.id, phones]);
     const grants = await client.query('DELETE FROM attendee_grants WHERE event_id = $1 AND phone = ANY($2::text[])', [event.id, phones]);

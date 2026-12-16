@@ -241,6 +241,28 @@ async function handleApi(req, res, store, urlPath, security = {}) {
     }
   }
 
+  // W02-C: check-in aggregates and the per-action history (server/checkin-reads.js).
+  // Operators only: STAFF assignments are not in STAFF_COMMANDS, so they are denied.
+  if (parts[1] === 'events' && parts.length === 4 && (parts[3] === 'checkin-stats' || parts[3] === 'checkin-history') &&
+      req.method === 'GET' && operationsCommands) {
+    res.setHeader('cache-control', 'no-store');
+    try {
+      const account = await requireUser(auth, req);
+      const eventId = decodedSegment(parts[2]);
+      if (!eventId) return err(res, 404, '요청한 행사를 찾을 수 없습니다');
+      const stats = parts[3] === 'checkin-stats';
+      await access.authorize({ account, eventId, command: stats ? 'checkin.stats.read' : 'checkin.history.read', forWrite: false });
+      const query = Object.fromEntries(new URL(req.url, 'http://localhost').searchParams);
+      const view = stats
+        ? await operationsCommands.readCheckinStats({ eventId, account, query })
+        : await operationsCommands.readCheckinHistory({ eventId, account, query });
+      stampOrg(res, account);
+      return sendJson(res, 200, view);
+    } catch (error) {
+      return failed(req, res, error, failureMessage(error, '출입 기록을 불러오지 못했습니다'), error.field, error.code);
+    }
+  }
+
   // Attendee phone verification (slice 7a). Same-origin public endpoints;
   // the session cookie set here authorizes reads only, and codes never
   // leave the server except through the SMS transport.
