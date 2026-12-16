@@ -16,6 +16,7 @@ import ScreensPanel from "./events/[id]/programs/ScreensPanel";
 import { followingCount, liveDesks, type ScreenDesk } from "./events/[id]/programs/screens-model";
 import { useScreensView } from "./events/[id]/programs/use-screens";
 import programStyles from "./events/[id]/programs/programs.module.css";
+import screensStyles from "./events/[id]/programs/screens-panel.module.css";
 import { reviewedDisplaySnapshot, screenNowLabel, type ProgramScreen } from "./events/[id]/programs/program-display";
 import { displayKey, type LiveDisplayOptions } from "./events/[id]/live/live-schedule";
 
@@ -34,7 +35,7 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
   const active = useRef(true), reading = useRef(0), sending = useRef(false);
   const receipts = useEventReceipts(eventId);
   const held = receipts.some(item => item.command === "display.set");
-  const screens = useScreensView(eventId, open, open && tab === "screens");
+  const screens = useScreensView(eventId, open, open);
   const refresh = useCallback(async () => {
     const seq = ++reading.current;
     const result = await readScreenContext(eventId, consoleFetch);
@@ -84,8 +85,10 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
         <ProductButton type="button" variant="ghost" disabled={busy || panelBusy} onClick={() => { setOpen(false); setTab("event"); }}>닫기</ProductButton>
         {tab === "event" && screen?.screenOn && canDisplay ? <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => void send({hidden:!screen.hidden})}>{screen.hidden ? "화면 복원" : "화면 가리기"}</ProductButton> : null}
       </>}>
-      <Seg label="대형 화면 종류" value={tab} onChange={setTab} disabled={busy || panelBusy}
-        options={[{ value: "event", name: "행사 화면" }, { value: "screens", name: screens.view ? `독립 스크린 (${screens.view.screens.length})` : "독립 스크린" }]} />
+      <div className={screensStyles.tabs}>
+        <Seg label="대형 화면 종류" value={tab} onChange={setTab} disabled={busy || panelBusy}
+          options={[{ value: "event", name: "행사 화면" }, { value: "screens", name: screens.view ? `독립 스크린 (${screens.view.screens.length})` : "독립 스크린" }]} />
+      </div>
       {tab === "screens" ? <ScreensPanel eventId={eventId} canManage={canDisplay} canPolicy={canScreenPolicy && canDisplay} options={screen?.options ?? NO_OPTIONS} desks={desks}
         view={screens.view} read={screens.read} reload={screens.reload} onBusyChange={setPanelBusy} /> : null}
       {tab === "event" && screens.view ? <p className={programStyles.screenManageNote} role="note">이 화면을 따라가는 독립 스크린 {followingCount(screens.view.screens)}대</p> : null}

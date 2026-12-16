@@ -121,15 +121,15 @@ function ScreenRow({ screen, label, canManage, locked, expanded, selected, optio
           </label>
         ) : null}
         <div className={styles.main}>
-          <span className={styles.name}>{screen.name}</span>
-          <span className={styles.content}>{label}</span>
+          <span className={styles.name} data-screen-name>{screen.name}</span>
+          <span className={styles.content} data-screen-content>{label}</span>
         </div>
-        <StatusPill className={styles.chip} tone={chipTone} dot size="sm" title={chip.hint}>{chip.label}</StatusPill>
-        {canManage ? (
-          <div className={styles.manage}>
+        <div className={styles.rowEnd}>
+          <StatusPill tone={chipTone} dot size="sm" title={chip.hint}>{chip.label}</StatusPill>
+          {canManage ? (
             <ProductButton type="button" variant="ghost" aria-expanded={expanded} aria-controls={manageId} aria-label={`${screen.name} 관리`} onClick={onToggleOpen}>관리</ProductButton>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
       {canManage && expanded ? (
         <div className={styles.manageBox} id={manageId}>

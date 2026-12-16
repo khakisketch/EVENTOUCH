@@ -14,14 +14,13 @@
 .ledger { display: grid; margin: 0; padding: 0; list-style: none; }
 .ledger > li { display: grid; gap: var(--s2); padding: var(--s2) 0; border-top: 1px solid var(--line); min-width: 0; }
 .row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s2) var(--s3); min-height: 44px; }
+.rowEnd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s1) var(--s2); min-width: 0; }
 .rowReadOnly { grid-template-columns: minmax(0, 1fr) auto; }
 .check { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 0; cursor: pointer; }
 .check > input { width: 20px; height: 20px; margin: 0; }
 .main { display: grid; min-width: 0; gap: 2px; }
 .name { font-weight: var(--fw-strong); font-size: var(--text-sm); overflow-wrap: anywhere; word-break: keep-all; }
 .content { color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; word-break: keep-all; }
-.chip { justify-self: end; }
-.manage { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
 .listHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-height: 44px; }
 .listHead .check { width: 44px; }
 .listHead > span { font-size: var(--text-sm); color: var(--muted); }
@@ -65,7 +64,9 @@
 @media (max-width: 480px) {
   .row { grid-template-columns: auto minmax(0, 1fr); }
   .rowReadOnly { grid-template-columns: minmax(0, 1fr); }
-  .chip { grid-column: 2; justify-self: start; }
-  .rowReadOnly .chip { grid-column: 1; }
-  .manage { grid-column: 1 / -1; justify-content: flex-start; }
+  .rowEnd { grid-column: 2; justify-content: flex-start; }
+  .rowReadOnly .rowEnd { grid-column: 1; }
 }
+
+/* 두 칸 탭(공용 Seg의 40px를 이 창 안에서만 터치 대상 44px로 키운다) */
+.tabs [role="radio"] { min-height: 44px; }
