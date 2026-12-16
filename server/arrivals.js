@@ -22,12 +22,13 @@ function openArrivalFor(workspace, participantId) {
 }
 
 function deskTakesArrivals(desk) {
-  return Boolean(desk) && desk.open !== false && String(desk.action || '').toUpperCase() === 'IN';
+  return Boolean(desk) && !desk.deletedAt && desk.open !== false && String(desk.action || '').toUpperCase() === 'IN';
 }
 
 function requireEntryDesk(workspace, deskId) {
   const desk = list(workspace.desks).find((item) => item && String(item.id) === clean(deskId, 120));
   if (!desk) throw failure(404, '데스크를 찾을 수 없습니다.');
+  if (desk.deletedAt) throw failure(409, '삭제된 데스크입니다.', undefined, 'DESK_DELETED');
   if (!deskTakesArrivals(desk)) {
     throw failure(409, '이 데스크는 지금 입장을 받지 않습니다. 운영자에게 확인하세요.', undefined, 'DESK_CLOSED');
   }

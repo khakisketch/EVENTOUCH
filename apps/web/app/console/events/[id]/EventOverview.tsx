@@ -534,7 +534,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         const draftReportCount = reportRows.filter((report) => report.status === "DRAFT").length;
         const deskMap = new Map<string, string>();
         records(workspace.desks).forEach((desk) => {
-          if (typeof desk.id === "string") deskMap.set(desk.id, text(desk.name));
+          if (typeof desk.id === "string") deskMap.set(desk.id, desk.deletedAt ? `${text(desk.name)} (삭제됨)` : text(desk.name));
         });
         // Same condition as the server's 진행 중 전환: one running entry desk (assignment is optional).
         const openEntryDeskCount = records(workspace.desks).filter(
@@ -560,7 +560,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             name: text(check.name),
             action: text(check.action),
             at: text(check.at),
-            deskName: check.source === "REVIEWED_EXIT" ? "운영자 확인" : deskMap.get(text(check.deskId)) ?? "",
+            deskName: check.source === "REVIEWED_EXIT" ? "운영자 확인" : deskMap.get(text(check.deskId)) ?? text(check.deskName),
             participantId: text(check.participantId),
           }))
           .sort((left, right) => {

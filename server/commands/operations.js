@@ -16,6 +16,7 @@ const {
   findTicket,
   ticketCode,
 } = require('./shared.ts');
+const checkinImport = require('./checkin-import');
 const {
   arrivalPersonByTicket, arrivalReview, claimPrint, closeArrivals, deskArrivalView, openArrivalFor, recordArrival,
   reportPrint, requireEntryDesk, requireOpenArrival,
@@ -24,12 +25,16 @@ const {
 const COMMANDS = new Set([
   'desk.save',
   'desk.set-open',
+  'desk.delete',
+  'desk.duplicate',
   'staff.assign',
   'staff.unassign',
   'check.scan',
   'check.correct',
   'check.reviewed-exit',
   'check.reconcile',
+  'check.import-preview',
+  'check.import-apply',
   'booth.save',
   'booth.mode',
   'booth.mode-reviewed',
@@ -343,7 +348,7 @@ async function authorizeGrants(client, event, workspace, account, command, assig
   const row = assignmentResult.rows[0];
   const target = String(row && row.target_id || '');
   const targetExists = expectedType === 'DESK'
-    ? list(workspace.desks).some((desk) => desk && String(desk.id) === target)
+    ? list(workspace.desks).some((desk) => desk && String(desk.id) === target && !desk.deletedAt)
     : list(workspace.booths).some((booth) => booth && String(booth.id) === target);
   if (!row || row.type !== expectedType || !targetExists) throw failure(403, '권한을 확인하세요');
   return {
@@ -402,6 +407,7 @@ function updateDesk(workspace, input) {
   const id = clean(input.id, 120);
   const old = id ? list(workspace.desks).find((desk) => desk && String(desk.id) === id) : null;
   if (id && !old) throw failure(404, '데스크를 찾을 수 없습니다');
+  if (old && old.deletedAt) throw failure(409, '삭제된 데스크는 수정할 수 없습니다.', undefined, 'DESK_DELETED');
   // New editors submit the whole snapshot they opened, not just the open
   // flag: a different name, direction or mode can also make an old edit
   // destructive. The event/workspace row is already locked here and an
@@ -435,6 +441,7 @@ function updateDesk(workspace, input) {
 function setDeskOpen(workspace, input) {
   const desk = list(workspace.desks).find((item) => item && String(item.id) === clean(input.id, 120));
   if (!desk) throw failure(404, '데스크를 찾을 수 없습니다.');
+  if (desk.deletedAt) throw failure(409, '삭제된 데스크는 가동할 수 없습니다.', undefined, 'DESK_DELETED');
   if (typeof input.open !== 'boolean') throw failure(400, '데스크 가동 상태를 지정하세요.');
   // A stopped IN desk can become a stopped OUT desk while the operator is
   // deciding to start it; matching the open flag alone would miss that.
@@ -473,6 +480,80 @@ function setDeskOpen(workspace, input) {
   return { body: { desk: structuredClone(responseDesk) } };
 }
 
+// Soft delete: the desk object stays in the workspace (so every old check row
+// still resolves its name) but is closed, hidden from desk lists and refused
+// by scans, assignments and arrivals. Checks, participant state and draw
+// eligibility are never touched.
+const DESK_DELETE_MAX = 100;
+
+async function deleteDesks(client, event, workspace, input, now) {
+  const rawIds = Array.isArray(input.ids) ? input.ids : [];
+  const ids = [...new Set(rawIds.map((value) => clean(value, 120)).filter(Boolean))];
+  if (!ids.length || rawIds.length !== ids.length || ids.length > DESK_DELETE_MAX) {
+    throw failure(400, `삭제할 데스크를 1~${DESK_DELETE_MAX}개 선택하세요.`, 'ids');
+  }
+  let expected = null;
+  if (input.expectedDesks !== undefined) {
+    if (!Array.isArray(input.expectedDesks)) throw failure(400, '확인한 데스크 정보를 다시 불러오세요.', 'expectedDesks');
+    expected = new Map(input.expectedDesks.map((item) => [clean(object(item).id, 120), item]));
+  }
+  const desks = ids.map((id) => {
+    const desk = list(workspace.desks).find((item) => item && String(item.id) === id && !item.deletedAt);
+    if (!desk) throw failure(404, '데스크를 찾을 수 없습니다.', 'ids');
+    return desk;
+  });
+  if (expected) {
+    for (const desk of desks) {
+      if (!expected.has(String(desk.id))) throw failure(400, '확인한 데스크 정보를 다시 불러오세요.', 'expectedDesks');
+      const snapshot = object(expected.get(String(desk.id)));
+      guardDeskSnapshot(desk, { name: snapshot.name, action: snapshot.action, mode: snapshot.mode, open: snapshot.open });
+    }
+  }
+  const idSet = new Set(ids);
+  for (const desk of desks) {
+    desk.deletedAt = now;
+    desk.open = false;
+  }
+  await client.query(
+    `UPDATE staff_assignments SET active = false
+     WHERE event_id = $1 AND type = 'DESK' AND target_id = ANY($2::text[]) AND active = true`,
+    [event.id, ids]
+  );
+  workspace.assignments = list(workspace.assignments).filter((item) => !(item && item.type === 'DESK' && idSet.has(String(item.targetId))));
+  // Waiting arrivals at a removed desk end the way an operator's cancel ends them.
+  let cancelledArrivals = 0;
+  for (const arrival of list(workspace.arrivals)) {
+    if (arrival && idSet.has(String(arrival.deskId)) && !arrival.handedAt && !arrival.cancelledAt) {
+      Object.assign(arrival, { cancelledAt: now, printClaim: null });
+      cancelledArrivals += 1;
+    }
+  }
+  const names = desks.map((desk) => String(desk.name || '')).join(', ');
+  return {
+    body: { deleted: ids, cancelledArrivals },
+    auditDetail: clean(`데스크 삭제: ${names}${cancelledArrivals ? ` (대기 도착 ${cancelledArrivals}건 취소)` : ''}`, 300),
+  };
+}
+
+function duplicateDesk(workspace, input) {
+  const id = clean(input.id, 120);
+  const old = list(workspace.desks).find((item) => item && String(item.id) === id);
+  if (!old) throw failure(404, '데스크를 찾을 수 없습니다.');
+  if (old.deletedAt) throw failure(409, '삭제된 데스크는 복제할 수 없습니다.', undefined, 'DESK_DELETED');
+  guardDeskSnapshot(old, input.expectedDesk);
+  const baseName = typeof old.name === 'string' ? old.name : '';
+  const desk = {
+    id: nextId('desk'),
+    name: clean(`「${baseName}」 복사`, 60),
+    action: ['IN', 'OUT'].includes(old.action) ? old.action : 'IN',
+    mode: typeof old.mode === 'string' && old.mode ? old.mode : 'desk',
+    open: false,
+    nametag: old.nametag !== false,
+  };
+  workspace.desks.push(desk);
+  return { status: 201, body: { desk: structuredClone(desk) } };
+}
+
 async function assignStaff(client, event, workspace, input) {
   const accountId = clean(input.accountId, 120);
   const type = clean(input.type, 12).toUpperCase();
@@ -492,7 +573,7 @@ async function assignStaff(client, event, workspace, input) {
     [accountId, event.id]
   );
   const targetExists = type === 'DESK'
-    ? list(workspace.desks).some((desk) => desk && String(desk.id) === targetId)
+    ? list(workspace.desks).some((desk) => desk && String(desk.id) === targetId && !desk.deletedAt)
     : list(workspace.booths).some((booth) => booth && String(booth.id) === targetId);
   if (!accountResult.rows[0] || accountResult.rows[0].active !== true ||
       accountResult.rows[0].role !== 'STAFF' || accountResult.rows[0].member_active !== true) {
@@ -635,6 +716,7 @@ function scan(workspace, event, actor, input, assignment, { trusted = false, ree
   if (assignment && (assignment.type !== 'DESK' || assignment.targetId !== deskId)) {
     throw failure(403, '배정된 데스크에서만 처리할 수 있습니다.');
   }
+  if (desk.deletedAt) throw failure(409, '삭제된 데스크입니다. 다른 데스크에서 처리하세요.', undefined, 'DESK_DELETED');
   if (desk.open === false) {
     throw failure(409, '이 데스크는 닫혀 있습니다. 운영자가 다시 가동한 뒤 상태를 확인하세요.', undefined, 'DESK_CLOSED');
   }
@@ -706,7 +788,7 @@ function scan(workspace, event, actor, input, assignment, { trusted = false, ree
     if (person.everIn === true) {
       throw failure(409, '이미 퇴장한 참가자입니다. 중복 처리하지 않았습니다.', undefined, 'ALREADY_CHECKED_OUT', alreadyCheckedOutDetails(workspace, person));
     }
-    throw failure(409, '현재 입장 상태가 아닙니다. 퇴장 처리하지 않았습니다.');
+    throw failure(409, '현재 입장 상태가 아닙니다. 퇴장 처리하지 않았습니다.', undefined, 'NOT_CHECKED_IN');
   }
   // One reading everywhere (settings, ticket page, arrivals): only an explicit
   // false blocks; an unset value on a legacy workspace allows re-entry.
@@ -724,6 +806,7 @@ function scan(workspace, event, actor, input, assignment, { trusted = false, ree
     name: String(person.name || ''),
     action,
     deskId,
+    deskName: String(desk.name || ''),
     actor: String(actor.id),
     at: '',
     before,
@@ -1288,14 +1371,14 @@ function correctVisit(workspace, event, actor, input, now) {
   return { body };
 }
 
-function appendAudit(workspace, event, account, command, input, commandId, now, reconciliation, reentry) {
+function appendAudit(workspace, event, account, command, input, commandId, now, reconciliation, reentry, detail) {
   if (!Array.isArray(workspace.audit)) workspace.audit = [];
   workspace.audit.unshift({
     id: commandId,
     type: command,
     actor: String(account.id),
     at: now,
-    detail: reentry ? reentry.reason : clean(input.reason || input.name || input.title, 300),
+    detail: detail !== undefined ? detail : reentry ? reentry.reason : clean(input.reason || input.name || input.title, 300),
     eventId: event.id,
     ...(reconciliation ? { reconciliation } : {}),
     ...(reentry ? { reentryOverride: { participantId: reentry.participantId, participantName: reentry.participantName } } : {}),
@@ -1310,9 +1393,9 @@ async function projectCheckinRecord(client, eventId, row) {
   await client.query(
     `INSERT INTO checkin_records
        (id, event_id, participant_id, name, action, desk_id, actor_id, at,
-        before_inside, before_ever_in, corrected)
+        before_inside, before_ever_in, corrected, desk_name, source, import_batch_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7,
-             COALESCE(NULLIF($8, '')::timestamptz, now()), $9, $10, $11)
+             COALESCE(NULLIF($8, '')::timestamptz, now()), $9, $10, $11, $12, $13, $14)
      ON CONFLICT (id) DO NOTHING`,
     [
       String(row.id),
@@ -1326,6 +1409,32 @@ async function projectCheckinRecord(client, eventId, row) {
       Boolean(row.before && row.before.inside),
       Boolean(row.before && row.before.everIn),
       row.corrected === true,
+      String(row.deskName || ''),
+      row.source ? String(row.source) : null,
+      row.importBatchId ? String(row.importBatchId) : null,
+    ]
+  );
+}
+
+// One statement for a whole import: row-by-row inserts of 5,000 rows would hold
+// the event lock for seconds.
+async function projectCheckinRecords(client, eventId, rows) {
+  if (!rows.length) return;
+  const col = (pick) => rows.map(pick);
+  await client.query(
+    `INSERT INTO checkin_records
+       (id, event_id, participant_id, name, action, desk_id, actor_id, at,
+        before_inside, before_ever_in, corrected, desk_name, source, import_batch_id)
+     SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[],
+                          $9::boolean[], $10::boolean[], $11::boolean[], $12::text[], $13::text[], $14::text[])
+     ON CONFLICT (id) DO NOTHING`,
+    [
+      col((row) => String(row.id)), col(() => String(eventId)), col((row) => String(row.participantId)),
+      col((row) => String(row.name || '')), col((row) => String(row.action)), col((row) => String(row.deskId || '')),
+      col((row) => (row.actor ? String(row.actor) : null)), col((row) => String(row.at)),
+      col((row) => Boolean(row.before && row.before.inside)), col((row) => Boolean(row.before && row.before.everIn)),
+      col((row) => row.corrected === true), col((row) => String(row.deskName || '')),
+      col((row) => (row.source ? String(row.source) : null)), col((row) => (row.importBatchId ? String(row.importBatchId) : null)),
     ]
   );
 }
@@ -1373,6 +1482,19 @@ function createOperationsCommands(database) {
         ? { role: 'GUEST', assignment: null, orgId: null }
         : { role: null, assignment: null, orgId: opScope.orgId, deferred: opScope };
 
+      // Read-only: authorized like a write, but nothing is stored, no receipt
+      // is left and the same command id may be reused.
+      if (command === 'check.import-preview') {
+        await authorizeGrants(client, event, workspace, account, command, assignmentId, authorized.deferred);
+        ensureNotArchived(event);
+        const sources = attendanceSourceAvailability(row.workspace_payload);
+        if (!sources.participants || !sources.checks) {
+          throw failure(409, '참가자 명단 또는 출입 기록을 확인할 수 없어 처리하지 않았습니다. 현장 책임자에게 문의하세요.', undefined, 'CHECK_SOURCE_UNAVAILABLE');
+        }
+        const previewed = checkinImport.preview(workspace, event, object(payload), Date.now());
+        return { status: 200, body: previewed.body, replayed: false };
+      }
+
       const receiptResult = await client.query(
         'SELECT event_id, actor_id, org_id, result FROM command_receipts WHERE command_id = $1 LIMIT 1',
         [id]
@@ -1416,6 +1538,9 @@ function createOperationsCommands(database) {
         }
         if (command === 'check.reconcile' && stored.reconciliationProof !== reconciliationRequest(pendingInput).proof) {
           throw failure(409, '이전 출입 확인 요청의 대상이나 내용이 다릅니다. 현장 기록을 확인하세요.', undefined, 'ATTENDANCE_RECONCILIATION_RECEIPT_MISMATCH');
+        }
+        if (command === 'check.import-apply' && stored.importProof !== checkinImport.applyProof(event.id, pendingInput)) {
+          throw failure(409, '같은 등록 요청이 이미 다른 파일로 처리되었습니다. 화면을 새로 고쳐 결과를 확인하세요.', undefined, 'IMPORT_RECEIPT_MISMATCH');
         }
         if (command === 'booth.mode-reviewed' && stored.boothModeProof !== reviewedBoothModeRequest(pendingInput).proof) {
           throw failure(409, '이전 인증 방식 변경 요청의 내용이 다릅니다. 기존 요청을 확인하세요.', undefined, 'BOOTH_MODE_RECEIPT_MISMATCH');
@@ -1464,7 +1589,7 @@ function createOperationsCommands(database) {
       const now = new Date().toISOString();
       const workspaceBefore = structuredClone(workspace);
       ensureNotArchived(event);
-      if (['check.scan', 'check.correct', 'check.reviewed-exit', 'check.reconcile', 'arrival.record', 'arrival.handover'].includes(command)) {
+      if (['check.scan', 'check.correct', 'check.reviewed-exit', 'check.reconcile', 'check.import-preview', 'check.import-apply', 'arrival.record', 'arrival.handover'].includes(command)) {
         const sources = attendanceSourceAvailability(row.workspace_payload);
         if (!sources.participants || !sources.checks) {
           throw failure(409, '참가자 명단 또는 출입 기록을 확인할 수 없어 처리하지 않았습니다. 현장 책임자에게 문의하세요.', undefined, 'CHECK_SOURCE_UNAVAILABLE');
@@ -1476,6 +1601,7 @@ function createOperationsCommands(database) {
       let exitRequestProof = null;
       let reconciliationProof = null;
       let boothModeProof = null;
+      let importProof = null;
       switch (command) {
         case 'desk.save':
           result = updateDesk(workspace, input);
@@ -1483,6 +1609,19 @@ function createOperationsCommands(database) {
         case 'desk.set-open':
           result = setDeskOpen(workspace, input);
           break;
+        case 'desk.delete':
+          result = await deleteDesks(client, event, workspace, input, now);
+          break;
+        case 'desk.duplicate':
+          result = duplicateDesk(workspace, input);
+          break;
+        case 'check.import-apply': {
+          const imported = checkinImport.apply(workspace, event, account, input, Date.parse(now), id);
+          await projectCheckinRecords(client, event.id, imported.rows);
+          importProof = imported.proof;
+          result = { body: imported.body, auditDetail: imported.auditDetail };
+          break;
+        }
         case 'staff.assign':
           result = await assignStaff(client, event, workspace, input);
           break;
@@ -1588,7 +1727,7 @@ function createOperationsCommands(database) {
       if (rewardVerification) result.body.rewardVerificationId = id;
       if (command === 'reward.lookup' || command === 'reward.collect') result.body.rewardRequestVersion = 1;
 
-      appendAudit(workspace, event, operationActor, command, input, id, now, result.reconciliationAudit, result.reentryOverride);
+      appendAudit(workspace, event, operationActor, command, input, id, now, result.reconciliationAudit, result.reentryOverride, result.auditDetail);
       const persistedWorkspace = workspaceChangesForSave(row.workspace_payload, workspaceBefore, workspace);
       await client.query(
         `UPDATE event_workspaces
@@ -1609,6 +1748,7 @@ function createOperationsCommands(database) {
           ...(exitRequestProof ? { exitRequestProof } : {}),
           ...(reconciliationProof ? { reconciliationProof } : {}),
           ...(boothModeProof ? { boothModeProof } : {}),
+          ...(importProof ? { importProof } : {}),
           ...(boothRequest ? { boothRequest } : {}),
           ...((command === 'reward.lookup' || command === 'reward.collect') ? { rewardRequest: rewardRequest(command, input, rewardAssignmentId) } : {}),
           ...(rewardVerification ? { rewardVerification } : {}),
@@ -1642,7 +1782,7 @@ function createOperationsCommands(database) {
       }
       const granted = await authorizeGrants(client, event, workspace, account, 'arrival.read', assignmentId, scope);
       const desk = list(workspace.desks).find((item) => item && String(item.id) === clean(deskId, 120));
-      if (!desk || (granted.assignment && granted.assignment.targetId !== String(desk.id))) {
+      if (!desk || desk.deletedAt || (granted.assignment && granted.assignment.targetId !== String(desk.id))) {
         throw failure(404, '데스크를 찾을 수 없습니다.');
       }
       const sources = attendanceSourceAvailability(row.workspace_payload);

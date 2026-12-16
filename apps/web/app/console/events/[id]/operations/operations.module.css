@@ -423,3 +423,7 @@
 .visitNote { color: var(--muted); font-size: var(--text-sm); }
 .visitCorrect { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
 .visitCorrect input { min-height: 44px; min-width: 0; flex: 1 1 12rem; }
+.deskSelect { display: inline-flex; align-items: center; gap: var(--s2); min-width: 44px; min-height: 44px; padding: 0 var(--s2); font-size: var(--text-sm); cursor: pointer; }
+.deskRowSelect { display: inline-flex; align-items: center; gap: var(--s2); }
+.deskToolsCount { margin-right: auto; align-self: center; color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.deskTools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); padding-top: var(--s3); }

@@ -39,7 +39,7 @@ async function readSnapshot(eventId: string, signal: AbortSignal): Promise<Snaps
   const viewer = (state.viewer ?? {}) as { id?: unknown; role?: unknown };
   const may = (command: string) => canWriteEvent({ role: viewer.role, userId: viewer.id, memberships: state.memberships, eventId }, command);
   const raw = state.workspaces?.[eventId]?.desks;
-  const desks = (Array.isArray(raw) ? raw as Array<Record<string, unknown>> : []).filter((desk) => desk && text(desk.id)).map((desk) => ({
+  const desks = (Array.isArray(raw) ? raw as Array<Record<string, unknown>> : []).filter((desk) => desk && text(desk.id) && !desk.deletedAt).map((desk) => ({
     id: text(desk.id), name: text(desk.name), action: text(desk.action), open: desk.open !== false,
     nametag: desk.nametag !== false, mode: text(desk.mode) || "desk",
   }));

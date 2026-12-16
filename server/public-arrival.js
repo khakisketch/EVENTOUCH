@@ -114,7 +114,7 @@ function createPublicArrival({ database, env = process.env, appendExit }) {
   }
 
   // The poster's desk, whichever way its switch is set.
-  const entryDesk = (workspace, deskId) => list(workspace.desks).find((desk) => desk && String(desk.id) === deskId &&
+  const entryDesk = (workspace, deskId) => list(workspace.desks).find((desk) => desk && !desk.deletedAt && String(desk.id) === deskId &&
     ['IN', 'OUT'].includes(String(desk.action || '').toUpperCase())) || null;
   const exiting = (desk) => String(desk.action || '').toUpperCase() === 'OUT';
 
