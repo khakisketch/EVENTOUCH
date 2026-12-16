@@ -24,6 +24,8 @@ import styles from "./entry-home.module.css";
 type Desk = { id: string; name: string; action: string; open: boolean; nametag: boolean; mode: string };
 type Snapshot = {
   stage: string; name: string; slug: string; desks: Desk[];
+  /** 스태프 계정(배정된 데스크만 다룬다). 프로그램·경품 등 다른 화면 탭은 이 계정이 쓰는 곳이 아니라서 보이지 않는다. */
+  staff: boolean;
   canRun: boolean; canStart: boolean; canPrepare: boolean; canRegister: boolean;
   /** Booths certified by ticket check (STAFF mode) are run from this screen too: 2026-12-02 freeze H0·H8. */
   staffBooths: boolean; canBooth: boolean;
@@ -44,7 +46,7 @@ async function readSnapshot(eventId: string, signal: AbortSignal): Promise<Snaps
   const staffViewer = viewer.role === "STAFF";
   const rawAssignments = state.workspaces?.[eventId]?.assignments;
   const assignedDeskIds = new Set((Array.isArray(rawAssignments) ? rawAssignments as Array<Record<string, unknown>> : [])
-    .filter((item) => item && item.type === "DESK" && (!text(item.accountId) || item.accountId === viewer.id))
+    .filter((item) => item && item.type === "DESK" && item.accountId === viewer.id)
     .map((item) => text(item.targetId)));
   const desks = (Array.isArray(raw) ? raw as Array<Record<string, unknown>> : []).filter((desk) => desk && text(desk.id) && !desk.deletedAt && (!staffViewer || assignedDeskIds.has(text(desk.id)))).map((desk) => ({
     id: text(desk.id), name: text(desk.name), action: text(desk.action), open: desk.open !== false,
@@ -54,7 +56,7 @@ async function readSnapshot(eventId: string, signal: AbortSignal): Promise<Snaps
   const stampOn = !Array.isArray(event.features) || (event.features as unknown[]).includes("stamp");
   const boothCount = Array.isArray(workspace.booths) ? (workspace.booths as unknown[]).length : 0;
   return {
-    stage: text(event.stage), name: text(event.name), slug: text(event.slug), desks,
+    stage: text(event.stage), name: text(event.name), slug: text(event.slug), desks, staff: staffViewer,
     canRun: staffViewer ? desks.some((desk) => desk.open && (desk.action === "IN" || desk.action === "OUT")) : may("check.scan"), canStart: may("event.stage"), canPrepare: may("desk.save"), canRegister: may("participant.create"),
     // Same reading as staff-scope: a workspace without a stored mode is STAFF.
     staffBooths: stampOn && boothCount > 0 && workspace.stampMode !== "SELF", canBooth: may("booth.visit"),
@@ -283,7 +285,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   const head = (
     <div className={styles.head} data-entry-head="">
       <ConsolePageHeader title={CONSOLE_PAGES.operations.title} eventName={snapshot?.name || undefined} reserveEventLine
-        titleSwitch={<OnsiteViewSwitch eventId={eventId} current="operations" />}
+        titleSwitch={snapshot?.staff ? undefined : <OnsiteViewSwitch eventId={eventId} current="operations" />}
         actions={snapshot ? <>{snapshot.canPrepare ? <ProductLink variant="ghost" href={setupHref}>접수 설정</ProductLink> : null}{snapshot.canRegister && snapshot.stage === "LIVE" ? <ProductLink variant="secondary" href={`${base}/participants?onsite=1`}>현장 등록</ProductLink> : null}</> : undefined} />
     </div>
   );

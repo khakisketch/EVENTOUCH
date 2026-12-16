@@ -20,8 +20,15 @@ export default function DeskAccessLink({ eventId, deskId, deskName, action, publ
   const [manual, setManual] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const fieldRef = useRef<HTMLInputElement>(null);
+  const qrButtonRef = useRef<HTMLButtonElement>(null);
+  const qrWasOpen = useRef(false);
   // 자동 복사가 막히면 선택된 주소 칸을 보인다. QR 서랍이 열려 있으면 모달 뒤가 아니라 서랍 안에 보인다.
-  useEffect(() => { if (manual) { fieldRef.current?.focus(); fieldRef.current?.select(); } }, [manual, qrOpen]);
+  // 닫힌 서랍은 열었던 「접속 QR」 버튼으로 포커스를 돌려준다(안쪽 주소 칸이 아니라).
+  useEffect(() => {
+    if (qrOpen) { qrWasOpen.current = true; if (manual) { fieldRef.current?.focus(); fieldRef.current?.select(); } return; }
+    if (qrWasOpen.current) { qrWasOpen.current = false; qrButtonRef.current?.focus(); return; }
+    if (manual) { fieldRef.current?.focus(); fieldRef.current?.select(); }
+  }, [manual, qrOpen]);
 
   async function copy() {
     if (!url) return;
@@ -44,11 +51,11 @@ export default function DeskAccessLink({ eventId, deskId, deskName, action, publ
   return (
     <section className={styles.section} aria-label={`${deskName} 접속 주소`}>
       <p className={styles.heading}>운영자용 접속 주소</p>
-      <p className={styles.note}>{DESK_ACCESS_BANNER}. 이 주소를 연 노트북은 로그인한 뒤 {deskName}({direction})으로 바로 들어옵니다. 현장 운영 권한이 있는 운영자 계정이나 이 데스크에 배정된 스태프 계정으로 로그인하며, 노트북을 바꿔도 같은 주소를 쓰면 됩니다.</p>
+      <p className={styles.note}>{DESK_ACCESS_BANNER}. 이 주소를 연 노트북은 로그인한 뒤 {deskName}({direction})으로 바로 들어옵니다. 현장 운영 권한이 있는 운영자 계정이나 이 데스크에 배정된 스태프 계정으로 로그인하며, 노트북을 바꿔도 같은 주소를 쓰면 됩니다. 로그인 뒤 조직을 고르라고 하면 조직을 먼저 고른 다음 이 주소를 다시 여세요.</p>
       {manual && !qrOpen ? manualField : <p className={styles.url} data-desk-access-url="">{url}</p>}
       <div className={styles.actions}>
         <ProductButton type="button" variant="ghost" disabled={!url} onClick={() => void copy()}>주소 복사</ProductButton>
-        <ProductButton type="button" variant="ghost" disabled={!url} aria-haspopup="dialog" aria-expanded={qrOpen} onClick={() => { setStatus(""); setQrOpen(true); }}>접속 QR</ProductButton>
+        <ProductButton ref={qrButtonRef} type="button" variant="ghost" disabled={!url} aria-haspopup="dialog" aria-expanded={qrOpen} onClick={() => { setStatus(""); setQrOpen(true); }}>접속 QR</ProductButton>
       </div>
       {status ? <p className={styles.status} role="status">{status}</p> : null}
       {qrOpen && url ? (

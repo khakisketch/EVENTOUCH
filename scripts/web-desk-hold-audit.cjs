@@ -198,7 +198,13 @@ async function main() {
     assert.equal((await checksOf(b)).length, 1);
     assert.equal(await laptop.getByText(REFUSED, { exact: true }).count(), 0, 'the refusal notice is gone once the next person is scanned');
     // 인쇄 없이 넘어가기: 명찰이 필요 없는 사람도 있다. 처리 기록은 그대로 남는다.
-    await result(laptop).getByRole('button', { name: '인쇄 없이 다음', exact: true }).click();
+    // 키보드로: Tab 다음 120ms 뒤 Enter. 스캔 직후가 아니면 사람의 빠른 Tab·Enter는 막히지 않는다(리뷰 P1-2).
+    await laptop.waitForTimeout(600);
+    await laptop.evaluate(() => [...document.querySelectorAll('[aria-label="스캔 결과"] button')].find((node) => node.textContent.trim() === '네임택 인쇄')?.focus());
+    await laptop.keyboard.press('Tab');
+    await laptop.waitForTimeout(120);
+    assert.equal(await laptop.evaluate(() => document.activeElement?.textContent?.trim()), '인쇄 없이 다음', 'Tab moved to the secondary button');
+    await laptop.keyboard.press('Enter');
     await result(laptop).waitFor({ state: 'detached' });
     assert.equal((await checksOf(b)).length, 1);
     pass('다음 참가자 accepts the next ticket; 인쇄 없이 다음 moves on without touching the record');
@@ -303,9 +309,19 @@ async function main() {
     pass('with automatic printing the primary takes focus once the print went out, and the paper-check line is not doubled');
 
     // 11c) 스태프 계정(DESK-03·06): 배정된 데스크는 같은 주소로 열고(방향 전환 없음), 배정 밖 데스크는 찾을 수 없다. 배정을 회수하면 다음 스캔은 서버가 거절한다.
-    const staffPage = await open({ cookie: f.staff.cookie });
+    // 쿠키를 넣지 않고 실제 로그인 화면으로 들어온다(DESK-04): 스태프도 /staff로 돌려지지 않고 이 주소의 데스크로 온다(리뷰 P1-1).
+    const staffPage = await open();
     await staffPage.goto(addressOf(deskA, 'IN'), { waitUntil: 'networkidle' });
+    await staffPage.waitForURL(/\/login/);
+    await staffPage.locator('#login-email').fill(f.staff.email);
+    await staffPage.locator('#login-password').fill(FIXTURE_PASSWORD);
+    await staffPage.getByRole('button', { name: '로그인', exact: true }).click();
+    await staffPage.waitForURL(/\/console\/events\/[^/]+\/operations\?.*desk=/);
+    assert.equal(new URL(staffPage.url()).searchParams.get('desk'), deskA);
+    assert.equal(new URL(staffPage.url()).searchParams.get('as'), 'IN');
     await ready(staffPage);
+    assert.equal(await staffPage.getByText('프로그램', { exact: true }).count(), 0, 'no 프로그램 tab for a staff account');
+    assert.equal(await staffPage.getByText('경품 지급', { exact: true }).count(), 0, 'no 경품 지급 tab for a staff account');
     assert.equal(await staffPage.getByRole('group', { name: '찍으면 처리할 일' }).count(), 0, 'a staff account cannot switch the desk direction');
     await scan(staffPage, i.ticket);
     await waitForResult(staffPage, i);

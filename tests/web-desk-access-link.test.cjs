@@ -83,14 +83,15 @@ test("DESK-03: the address carries no secret and no device identity", () => {
 test("DESK-03: a STAFF viewer runs the embedded desk only for desks assigned to it, and cannot switch direction", () => {
   const entry = read(`${dir}/EntryHome.tsx`);
   assert.match(entry, /const staffViewer = viewer\.role === "STAFF";/u);
-  assert.match(entry, /item\.type === "DESK" && \(!text\(item\.accountId\) \|\| item\.accountId === viewer\.id\)/u);
+  assert.match(entry, /item\.type === "DESK" && item\.accountId === viewer\.id/u);
   assert.match(entry, /\(!staffViewer \|\| assignedDeskIds\.has\(text\(desk\.id\)\)\)/u, "a staff account sees only its assigned desks");
   assert.match(entry, /canRun: staffViewer \? desks\.some\(\(desk\) => desk\.open && \(desk\.action === "IN" \|\| desk\.action === "OUT"\)\) : may\("check\.scan"\)/u);
   // 이 변경은 설정 권한을 주지 않는다: 데스크·행사 설정과 현장 등록은 여전히 운영자 권한(canWriteEvent)으로만 열린다.
   assert.match(entry, /canStart: may\("event\.stage"\), canPrepare: may\("desk\.save"\), canRegister: may\("participant\.create"\)/u);
   const work = read("apps/web/app/staff/StaffEventWork.tsx");
   assert.match(work, /if \(!desk \|\| desk\.action === next \|\| switching \|\| writeLocked \|\| !operatorViewer\) return;/u);
-  assert.match(work, /!operatorViewer \? \(\s*\/\/[^\n]*\n\s*<p className=\{prizeStyles\.consolePlace\} data-desk-direction/u);
+  assert.match(work, /!operatorViewer \? \(\s*\/\/[^\n]*\n\s*<span \/>\s*\) : \(/u, "one direction line only: the staff hint sentence");
+  assert.match(entry, /titleSwitch=\{snapshot\?\.staff \? undefined : <OnsiteViewSwitch/u, "a staff account sees no 프로그램·경품 tabs");
   assert.doesNotMatch(entry, /enterHref|href=[{"`]\/staff/u, "the console path never links the frozen /staff screen");
 });
 
