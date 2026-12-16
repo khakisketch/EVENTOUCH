@@ -39,6 +39,11 @@ function featureEnabled(ctx) {
   if (!list(ctx.event.features).includes('screen')) throw ctx.fail(409, '행사 설정에서 이 기능을 먼저 켜세요');
 }
 
+// 종료된 행사의 주소는 곧바로 410이라 새로 만들거나 다시 발급해도 쓸 수 없다. 해제·삭제는 막지 않는다.
+function openEvent(ctx) {
+  if (String(ctx.event.stage || '').toUpperCase() === 'ENDED') throw ctx.fail(409, '종료된 행사에서는 스크린 주소를 새로 만들거나 다시 발급할 수 없습니다');
+}
+
 function liveScreens(ctx) {
   return list(ctx.workspace.screens).filter((item) => item && typeof item === 'object' && !item.deletedAt);
 }
@@ -124,6 +129,7 @@ function screenBody(screen) {
 
 async function create(ctx) {
   featureEnabled(ctx);
+  openEvent(ctx);
   const name = requireName(ctx, ctx.input.name);
   if (liveScreens(ctx).length >= MAX_LIVE_SCREENS) throw ctx.fail(409, `스크린은 행사당 ${MAX_LIVE_SCREENS}대까지 만들 수 있습니다`);
   const content = ctx.input.content === undefined ? { kind: 'welcome' } : normalizeContent(ctx, ctx.input.content);
@@ -191,6 +197,7 @@ async function remove(ctx) {
 
 async function reissue(ctx) {
   featureEnabled(ctx);
+  openEvent(ctx);
   const screen = findScreen(ctx, ctx.input.id);
   if (requireRevision(ctx, ctx.input.expectedGeneration, 'expectedGeneration') !== screen.generation) throw changed(ctx, 'expectedGeneration');
   await revokeTokens(ctx, [screen.id]);

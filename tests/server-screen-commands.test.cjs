@@ -253,6 +253,24 @@ test('feature off blocks create, reissue and content.set, but delete and revoke 
   assert.equal(deleted.json.results[0].applied, true);
 });
 
+test('an ended event refuses a new address and a reissue, leaves no token row, and still lets revoke and delete through', async () => {
+  const event = await world.event({});
+  const { screen } = await world.screen(event, '종료 전');
+  const before = (await harness.database.query('SELECT count(*)::int AS n FROM display_screen_tokens WHERE event_id = $1', [event.id])).rows[0].n;
+  assert.equal((await world.run('manager', event, 'event.stage', { stage: 'ENDED' })).status, 200);
+  const created = await world.run('manager', event, 'screen.create', { name: '종료 후' });
+  assert.equal(created.status, 409);
+  assert.match(created.json.error, /종료된 행사/u);
+  const reissued = await world.run('manager', event, 'screen.reissue', { id: screen.id, expectedGeneration: screen.generation });
+  assert.equal(reissued.status, 409);
+  assert.match(reissued.json.error, /종료된 행사/u);
+  const rows = (await harness.database.query('SELECT count(*)::int AS n, count(*) FILTER (WHERE revoked_at IS NULL)::int AS live FROM display_screen_tokens WHERE event_id = $1', [event.id])).rows[0];
+  assert.equal(rows.n, before, 'a refused command leaves no token row');
+  assert.equal(rows.live, 1, 'the earlier address was not cut by the refused reissue');
+  assert.equal((await world.readScreens(event)).json.screens.length, 1, 'no screen row was added');
+  assert.equal((await world.run('manager', event, 'screen.revoke', { id: screen.id, expectedGeneration: screen.generation })).status, 200);
+});
+
 test('program content uses the display.set rules: only a published notice can be picked', async () => {
   const event = await world.event({});
   const { screen } = await world.screen(event, '무대');
