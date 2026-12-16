@@ -20,6 +20,8 @@ type Preview = { batchHash: string; deskName: string; summary: Summary; rows: Pr
 type Applied = { applied: number; summary: Summary; rows: PreviewRow[] };
 
 const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BODY_CHARS = 1000000;
+const TOO_LARGE = "파일이 너무 큽니다. 5,000줄 이하로 나눠 올리세요.";
 const SHOWN_ROWS = 200;
 const STATUS_LABEL: Record<string, string> = {
   OK: "정상", DUPLICATE_IN_FILE: "파일 안 중복", ALREADY_RECORDED: "이미 등록됨", BAD_QR: "잘못된 QR",
@@ -72,10 +74,14 @@ export default function CheckinImportDialog({ eventId, desks, onClose, onApplied
 
   const reset = () => { setPreview(null); setApplied(null); setError(""); };
   const send = async (command: string, payload: Record<string, unknown>, commandId: string) => {
+    // The server refuses a request body over 1 MiB; say so before sending.
+    if (JSON.stringify(payload).length > MAX_BODY_CHARS) throw new Error(TOO_LARGE);
     const res = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ commandId, command, payload }),
     });
     const json = await res.json().catch(() => ({})) as Record<string, unknown>;
+    // The server answers an oversized body with a plain 400 "요청이 너무 큽니다" (or 413 at a proxy).
+    if (res.status === 413 || (res.status === 400 && json.error === "요청이 너무 큽니다")) throw new Error(TOO_LARGE);
     if (!res.ok) throw new Error(typeof json.error === "string" ? json.error : "처리하지 못했습니다.");
     return json;
   };
@@ -212,7 +218,7 @@ export default function CheckinImportDialog({ eventId, desks, onClose, onApplied
               </select>
             </div>
             <ConsoleChoiceGroup id="checkin-import-action" label="기록 종류" value={action} onChange={(value) => { reset(); setAction(value); }}
-              hint="데스크 방향과 달라도 여기서 고른 값으로 등록합니다. 시각은 한국 시간으로 읽습니다."
+              hint="데스크 방향과 달라도 여기서 고른 값으로 등록합니다. 시각은 한국 시간으로 읽습니다. 한 파일에는 한 종류(입장 또는 퇴장)만 등록됩니다. 같은 사람의 여러 번 출입은 입장 파일과 퇴장 파일을 시간 순서대로 나눠 올리세요."
               options={[{ value: "IN", label: "입장" }, { value: "OUT", label: "퇴장" }]} />
             {preview ? (
               <>

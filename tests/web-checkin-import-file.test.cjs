@@ -37,3 +37,10 @@ test('XLSX serial dates become the wall-clock text the sheet shows', () => {
   assert.equal(lib.excelSerialToText(25569), '1970/01/01 00:00:00');
   assert.equal(lib.excelSerialToText(-5), '-5');
 });
+
+test('header guess does not mistake status or category for the time column', () => {
+  const grid = lib.parseCsvGrid('status,category,ticket,scanned_at\nok,a,ET:e1:T-a,2026/12/01 09:00:00\nok,b,ET:e1:T-b,2026/12/01 09:01:00');
+  assert.deepEqual(lib.guessColumns(grid), { hasHeader: true, qr: 2, at: 3 });
+  const plain = lib.parseCsvGrid('status,QR,시각\nok,ET:e1:T-a,2026/12/01 09:00:00');
+  assert.deepEqual(lib.guessColumns(plain), { hasHeader: true, qr: 1, at: 2 });
+});

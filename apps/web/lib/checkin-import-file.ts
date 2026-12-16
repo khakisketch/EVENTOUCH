@@ -81,7 +81,7 @@ export function excelSerialToText(serial: number): string {
 export function guessColumns(grid: Grid): { hasHeader: boolean; qr: number; at: number } {
   const head = grid[0]?.cells ?? [];
   const columnCount = Math.max(0, ...grid.slice(0, 20).map((row) => row.cells.length));
-  const named = (pattern: RegExp) => head.findIndex((cell) => pattern.test(cell));
+  const named = (pattern: RegExp) => head.findIndex((cell) => pattern.test(cell.trim()));
   const hasHeader = head.length > 0 && !head.some((cell) => /^ET:/.test(cell) || /^\d{4}[/.-]\d{1,2}[/.-]\d{1,2}/.test(cell));
   const sample = grid.slice(hasHeader ? 1 : 0, 21);
   const byContent = (test: (cell: string) => boolean) => {
@@ -90,8 +90,11 @@ export function guessColumns(grid: Grid): { hasHeader: boolean; qr: number; at: 
     }
     return -1;
   };
-  const qr = hasHeader && named(/qr|큐알|티켓|코드/i) >= 0 ? named(/qr|큐알|티켓|코드/i) : byContent((cell) => /^ET:/.test(cell));
-  const at = hasHeader && named(/시간|시각|일시|time|date|at/i) >= 0 ? named(/시간|시각|일시|time|date|at/i) : byContent((cell) => /^\d{4}[/.-]\d{1,2}[/.-]\d{1,2}/.test(cell));
+  // Whole-word English names only: a loose /at/ would also pick "status" or "category".
+  const QR_HEADER = /qr|큐알|티켓|ticket|코드/i;
+  const AT_HEADER = /시간|시각|일시|^(time|date|datetime|timestamp|at|scanned[ _-]?at|checked[ _-]?at)$/i;
+  const qr = hasHeader && named(QR_HEADER) >= 0 ? named(QR_HEADER) : byContent((cell) => /^ET:/.test(cell));
+  const at = hasHeader && named(AT_HEADER) >= 0 ? named(AT_HEADER) : byContent((cell) => /^\d{4}[/.-]\d{1,2}[/.-]\d{1,2}/.test(cell));
   return { hasHeader, qr, at };
 }
 

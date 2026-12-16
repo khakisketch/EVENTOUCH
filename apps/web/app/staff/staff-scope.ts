@@ -78,7 +78,7 @@ export function buildStaffScopes(
       ? (workspace.assignments as StaffAssignment[])
       : [];
     const desks = Array.isArray(workspace.desks)
-      ? (workspace.desks as StaffDesk[])
+      ? (workspace.desks as StaffDesk[]).filter((desk) => !(desk as { deletedAt?: unknown }).deletedAt)
       : [];
     const booths = Array.isArray(workspace.booths)
       ? (workspace.booths as StaffBooth[])
