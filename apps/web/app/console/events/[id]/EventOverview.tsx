@@ -32,6 +32,7 @@ import { countRewardAttention } from "../../../../lib/reward-status";
 import OverviewSchedule from "./OverviewSchedule";
 import StageProgress, { type StageEntry, type StageItem } from "./StageProgress";
 import { stageTransitionGuard } from "../../console-ui/stage-guards";
+import { canWriteEvent } from "../../../../lib/event-capabilities";
 
 type CheckRow = {
   id: string;
@@ -113,6 +114,8 @@ type Overview = {
   participation: ParticipationSnapshot;
   updatedAt: string;
   canManageEvent: boolean;
+  // 단계 전환 권한(event.stage)을 가르는 이 행사의 멤버십. 표시용이며 서버가 매 명령을 다시 확인한다.
+  memberships: Array<{ accountId: string; eventId: string; write?: unknown }>;
   messageAttention: number;
   messageAttentionBase: number;
   messageDueAt: number[];
@@ -369,6 +372,21 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const lastFullRead = useRef<{ eventId: string; version: string | null; at: number } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  // 단계 전환 버튼의 표시 권한을 가르려고 세션의 역할·계정 id를 한 번 읽는다(서버가 매 명령에서 다시 확인한다).
+  const [sessionActor, setSessionActor] = useState<{ role: string; userId: string } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await consoleFetch("/api/auth/me", { cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const user = asRecord(asRecord(await res.json().catch(() => null))?.user);
+        if (cancelled || !user) return;
+        setSessionActor({ role: text(user.role), userId: text(user.id) });
+      } catch { /* 알 수 없으면 단계 전환 버튼을 열지 않는다 */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
   const lastShellAttention = useRef<{ eventId: string; count: number; due: number } | null>(null);
 
   const monitoring = state.kind === "ready" && state.overview.stage === "LIVE" && state.overview.canManageEvent;
@@ -690,6 +708,13 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             participation: participationSnapshot(workspace, Array.isArray(event.features) ? event.features.filter((feature): feature is string => typeof feature === "string") : []),
             updatedAt: now.toISOString(),
             canManageEvent,
+            memberships: Array.isArray(bootstrap.memberships)
+              ? bootstrap.memberships.flatMap((value) => {
+                  const item = asRecord(value);
+                  if (!item || typeof item.accountId !== "string" || typeof item.eventId !== "string") return [];
+                  return [{ accountId: item.accountId, eventId: item.eventId, write: item.write }];
+                })
+              : [],
             messageAttention,
             messageAttentionBase,
             messageDueAt,
@@ -1099,7 +1124,8 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     : stageGuard === "ARCHIVE_DATA_UNAVAILABLE" ? { text: `${overview.archiveUnavailable.join(" · ")} 상태를 확인할 수 없어 보관할 수 없어요. 새로고침해도 계속되면 조직 관리자에게 문의하세요.`, action: "마감 조건 확인", href: eventCloseHref(eventId) }
     : stageGuard === "ARCHIVE_OPEN_WORK" ? { text: "접수를 닫고, 진행 중인 참여 프로그램도 모두 닫아야 해요.", ...(overview.registrationOpen ? { action: "접수 설정", href: `${base}/participants/registration` } : { action: "참여 프로그램 닫기", href: `${base}/programs` }) } : null;
   const stageCard = stageIndex >= 0 ? (
-    <StageProgress key={currentStage} stages={stageEntries} currentId={currentStage} nextBlocked={stageBlockedBy} eventId={eventId} onStageChanged={() => reloadOverview()} />
+    <StageProgress key={currentStage} stages={stageEntries} currentId={currentStage} nextBlocked={stageBlockedBy} eventId={eventId}
+      canChangeStage={sessionActor ? canWriteEvent({ role: sessionActor.role, userId: sessionActor.userId, memberships: overview.memberships, eventId }, "event.stage") : null} onStageChanged={() => reloadOverview()} />
   ) : null;
 
   const trend = overview.applicationTrend;
