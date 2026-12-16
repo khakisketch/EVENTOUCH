@@ -23,6 +23,17 @@ const MAX_LIVE_SCREENS = 50;
 const NAME_MAX = 40;
 const KINDS = new Set(['follow', 'rotation', 'welcome', 'timetable', 'attendance', 'program', 'checkins']);
 const NAME_POLICIES = new Set(['none', 'masked', 'full']);
+// 팀 활동 기록에는 코드값이 아니라 콘솔에 보이는 말로 쓴다(운영자가 그대로 읽는다).
+const KIND_LABELS = {
+  follow: '행사 대형 화면과 같게',
+  welcome: '환영·대기',
+  rotation: '자동 순환',
+  timetable: '타임테이블',
+  attendance: '입장 현황',
+  checkins: '데스크 체크인 결과',
+  program: '프로그램 화면',
+};
+const NAME_POLICY_LABELS = { none: '이름 표시 안 함', masked: '가린 이름', full: '전체 이름' };
 
 function featureEnabled(ctx) {
   if (!list(ctx.event.features).includes('screen')) throw ctx.fail(409, '행사 설정에서 이 기능을 먼저 켜세요');
@@ -240,7 +251,7 @@ function setContent(ctx) {
   const applied = results.filter((item) => item.applied).length;
   return {
     body: { results },
-    auditDetail: `${content.kind} · ${ids.length}대 중 ${applied}대 적용`,
+    auditDetail: `${KIND_LABELS[content.kind] || '화면 내용'} · ${ids.length}대 중 ${applied}대 적용`,
   };
 }
 
@@ -266,7 +277,7 @@ function setPublicFields(ctx) {
   };
   return {
     body: { screenPublic: { ...ctx.workspace.screenPublic } },
-    auditDetail: `이름 ${name} · 소속 ${input.company === true ? '표시' : '숨김'}`,
+    auditDetail: `${NAME_POLICY_LABELS[name]} · 소속 ${input.company === true ? '표시' : '숨김'}`,
   };
 }
 

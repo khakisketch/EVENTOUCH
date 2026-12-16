@@ -311,3 +311,35 @@ test('HT19: another event\'s screen ids and tokens never reach this event, and i
   assert.equal((await world.readScreens(a, 'staff')).status, 403);
   assert.equal((await requestJson(harness.baseUrl, `/api/events/${a.id}/screens`)).status, 401);
 });
+
+test('the team activity text uses the console Korean labels, never a raw kind or name-policy code, and keeps the token out', async () => {
+  const event = await world.event({});
+  const made = await world.screen(event, '로비');
+  const kindLabels = { follow: '행사 대형 화면과 같게', welcome: '환영·대기', rotation: '자동 순환', timetable: '타임테이블', attendance: '입장 현황', checkins: '데스크 체크인 결과' };
+  let revision = made.screen.revision;
+  for (const [kind, label] of Object.entries(kindLabels)) {
+    const set = await world.run('manager', event, 'screen.content.set', { targets: [made.screen.id], expected: { [made.screen.id]: revision }, content: { kind, ...(kind === 'checkins' ? { deskId: event.desks.in1 } : {}) } });
+    assert.equal(set.status, 200, JSON.stringify(set.json));
+    revision = set.json.results[0].revision;
+    const latest = (await world.workspace(event)).audit.find((row) => row.type === 'screen.content.set');
+    assert.equal(latest.detail, `${label} · 1대 중 1대 적용`);
+  }
+  const policies = { none: '이름 표시 안 함', masked: '가린 이름', full: '전체 이름' };
+  let policyRevision = 0;
+  for (const [name, label] of Object.entries(policies)) {
+    const saved = await world.run('manager', event, 'screen.publicFields', { name, company: name === 'full', noticeConfirmed: true, expectedRevision: policyRevision });
+    assert.equal(saved.status, 200, JSON.stringify(saved.json));
+    policyRevision += 1;
+    const latest = (await world.workspace(event)).audit.find((row) => row.type === 'screen.publicFields');
+    assert.equal(latest.detail, `${label} · 소속 ${name === 'full' ? '표시' : '숨김'}`);
+  }
+  const summaries = (await world.workspace(event)).audit.filter((row) => row.type.startsWith('screen.')).map((row) => row.detail);
+  for (const detail of summaries) {
+    assert.equal(/\b(follow|welcome|rotation|timetable|attendance|checkins|program|none|masked|full)\b/.test(detail), false, `raw code in "${detail}"`);
+    assert.equal(detail.includes(made.token), false, 'the token is never in the activity text');
+  }
+  // 구조 필드(id·행사·행위자)는 그대로다.
+  const row = (await world.workspace(event)).audit.find((item) => item.type === 'screen.content.set');
+  assert.equal(row.eventId, event.id);
+  assert.equal(typeof row.actor, 'string');
+});
