@@ -218,6 +218,27 @@ async function main() {
     await capture(page, 'follow-notice', { strict: false });
     await timed('follow quiz via module.status', () => run('module.status', { id: quiz.id, status: 'OPEN', showOnScreen: true }), () => page.getByText('감사 퀴즈: 행사장 입구는 어느 문입니까?').waitFor());
     await capture(page, 'follow-quiz', { strict: false });
+    // 기존 /screen/[slug] 보드는 세로에서도 독립 스크린 전용 규칙(표면 표시 data-surface="display")을 받지 않는다:
+    // 같은 퀴즈 장면에서 표시가 없고 글자가 독립 스크린보다 작게 남는다.
+    {
+      const legacy = await browser.newContext({ viewport: PORTRAIT, locale: 'ko-KR', timezoneId: 'Asia/Seoul', reducedMotion: 'reduce' });
+      const board = await legacy.newPage();
+      await board.goto(`${f.baseUrl}/screen/${f.slug}`);
+      await board.getByText('감사 퀴즈: 행사장 입구는 어느 문입니까?').waitFor();
+      await page.setViewportSize(PORTRAIT);
+      await sleep(450);
+      const headingSize = (target) => target.locator('.display-content[data-quiz] .display-frame h2').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      assert.equal(await board.locator('[data-surface]').count(), 0, 'the legacy board carries no display-surface mark');
+      assert.equal(await page.locator('[data-surface="display"]').count() > 0, true, 'the independent screen carries it');
+      const legacySize = await headingSize(board);
+      const displaySize = await headingSize(page);
+      assert.ok(legacySize < displaySize, `portrait quiz heading: legacy ${legacySize}px stays below the /display ${displaySize}px`);
+      console.log(`legacy portrait quiz heading ${legacySize}px, /display ${displaySize}px`);
+      await shot(board, 'legacy-board-quiz-portrait');
+      await legacy.close();
+      await page.setViewportSize(LANDSCAPE);
+      await sleep(250);
+    }
     // 스크린 위의 키는 아무것도 보내지 않는다(읽기 전용).
     const requestsBeforeKeys = viewer.log.requests.length;
     await page.keyboard.press('Space');
