@@ -261,29 +261,29 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
     check('a seventh picture is rejected by the server', seven.status === 400, JSON.stringify(seven.json));
     note(`seventh picture API -> ${seven.status} ${JSON.stringify(seven.json)}`);
 
-    // What the operator sees in the editor when adding a seventh picture.
+    // The editor refuses a seventh picture before uploading it; the server 400 above stays the backstop.
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/content`, { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: '공지 작성', exact: true }).click();
     await page.locator('#content-notice-title').fill('일곱 장 시도');
     await editor.click();
     await page.keyboard.type('여섯 장을 넘겨 봅니다.');
-    for (let i = 0; i < 7; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
       await page.keyboard.press('Enter');
       await addPicture(smallPaths[i]);
     }
-    const inserted = await imageCount();
-    note(`editor accepted ${inserted} pictures before saving`);
-    await page.getByRole('button', { name: '초안 저장', exact: true }).click();
-    const failure = page.locator('#content-notice-body-error');
-    const outcome = await Promise.race([
-      failure.waitFor({ timeout: 10000 }).then(() => 'error'),
-      page.getByText('공지 초안을 저장했습니다.', { exact: false }).first().waitFor({ timeout: 10000 }).then(() => 'saved'),
-    ]).catch(() => 'none');
-    const message = outcome === 'error' ? await failure.innerText() : '';
-    note(`seventh picture in the UI: editor holds ${inserted}, save outcome=${outcome} ${message}`);
-    check('the UI does not save a seventh picture', outcome !== 'saved');
+    check('six pictures fit in the editor', await imageCount() === 6);
+    let uploads = 0;
+    page.on('request', request => { if (request.method() === 'POST' && /\/files\?/.test(request.url())) uploads += 1; });
+    await page.keyboard.press('Enter');
+    await fileInput.setInputFiles(smallPaths[6]);
+    await page.getByText('공지 이미지는 6장까지 넣을 수 있습니다').first().waitFor();
+    check('the seventh picture is not inserted', await imageCount() === 6);
+    check('the seventh picture is never uploaded', uploads === 0);
     await capture('07-seventh-picture-1440');
-    check('the seventh-picture refusal is explained in the editor', outcome === 'error' && /6|여섯|이미지/.test(message), message);
+    await page.getByRole('button', { name: '초안 저장', exact: true }).click();
+    await page.getByText('공지 초안을 저장했습니다.', { exact: false }).first().waitFor();
+    check('the notice with six pictures still saves', refs((await readNotices()).find(item => (item.draft || item).title === '일곱 장 시도').draft?.body ?? '').length === 6);
+    note('seventh picture in the UI: blocked at insert time, no upload, six pictures save');
 
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ checks, notes, errors }, null, 2), { mode: 0o600 });

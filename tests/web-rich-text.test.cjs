@@ -139,3 +139,13 @@ test('after a picture is inserted the cursor moves past it, so the next keystrok
   assert.ok(insert > 0, 'the editor inserts pictures through insertContent');
   assert.match(source.slice(insert), /^[^]*?\.run\(\);\r?\n[^]*?editor\.commands\.command\([^]*?Selection\.near\(/, 'a second step moves the selection after the picture');
 });
+
+test('the editor stops at the server picture limit before uploading, and the server stays the backstop', () => {
+  const source = fs.readFileSync(path.join(WEB, 'app/console/events/[id]/content/RichEditor.tsx'), 'utf8');
+  const server = fs.readFileSync(path.join(ROOT, 'server/rich-text.js'), 'utf8');
+  const limit = /MAX_BODY_IMAGES = (\d+)/;
+  assert.equal(source.match(limit)[1], server.match(limit)[1], 'client and server limits match');
+  const guard = source.indexOf('placed >= MAX_BODY_IMAGES');
+  assert.ok(guard > 0 && guard < source.indexOf('await uploadRef.current('), 'the count is checked before any upload');
+  assert.match(source, /공지 이미지는 \$\{MAX_BODY_IMAGES\}장까지 넣을 수 있습니다/);
+});

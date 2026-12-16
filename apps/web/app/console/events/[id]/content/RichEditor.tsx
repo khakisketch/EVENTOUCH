@@ -19,6 +19,8 @@ import { fitImage } from "../../../../../lib/image-fit";
 import styles from "./rich-editor.module.css";
 
 const FILE_ID = /^[A-Za-z0-9_-]{1,160}$/;
+// Same limit the server enforces on save (server/rich-text.js MAX_BODY_IMAGES); the server stays the backstop.
+const MAX_BODY_IMAGES = 6;
 
 type Props = {
   /** Applied to the editable surface so a label and an error can point at it. */
@@ -73,6 +75,9 @@ export default function RichEditor({ id, labelledBy, describedBy, invalid, value
     setUploading(true);
     try {
       for (const original of files) {
+        let placed = 0;
+        editor.state.doc.descendants((node) => { if (node.type.name === "image") placed += 1; });
+        if (placed >= MAX_BODY_IMAGES) { setProblem(`공지 이미지는 ${MAX_BODY_IMAGES}장까지 넣을 수 있습니다`); break; }
         const fitted = await fitImage(original);
         if ("error" in fitted) { setProblem(fitted.error); continue; }
         const uploaded = await uploadRef.current(fitted.file);
