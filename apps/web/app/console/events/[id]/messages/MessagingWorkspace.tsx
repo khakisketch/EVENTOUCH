@@ -1798,6 +1798,8 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   function requireRecipientReview(message = "검토 후 수신자 정보가 바뀌었습니다. 최신 목록을 불러와 대상을 다시 확인하세요.") {
     setSendPending(null);
     setAckedPending(null);
+    // 발송 전 확인 창이 열려 있으면 닫는다: 남기면 「발송 검토할 내용이 없습니다」만 보이고 이유는 창 뒤 화면에 있다.
+    setComposeDialogOpen(false);
     setRecipientReviewRequired(true);
     setCampaignFieldError({ field: "ids", message });
   }
@@ -1947,6 +1949,8 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
         setCampaignError(null);
         forgetOperatorReceipt(pending.id);
         requireRecipientReview();
+        // 창이 닫힌 뒤 목록 다시 불러오기 버튼으로 포커스를 옮긴다(닫힘이 포커스를 되돌린 뒤에 실행).
+        window.setTimeout(() => document.getElementById("recipient-review-refresh")?.focus(), 0);
       } else if (!wasUnconfirmed && isOrganizationContextBlock(error)) {
         campaignCreateRef.current = null;
         setCampaignError("현재 조직을 확인한 뒤 다시 시도하세요.");
@@ -2970,7 +2974,6 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
             </div>
           )}
         >
-          {campaignError && !uncertainCreate ? <p className={styles.fieldError} id="campaign-request-error" role="alert">{campaignError}</p> : null}
           {reviewView ? (
             <section className={styles.reviewPanel} aria-label="발송 요약">
               <p className={styles.reviewLines} id="campaign-review-lines">{confirmLines(reviewView.summary)}</p>
