@@ -811,4 +811,4 @@ function createPublicEvents(database) {
   return { loadPublicEvent, loadTicket, loadParticipantTicket, loadSessionTicket };
 }
 
-module.exports = { createPublicEvents, publicEvent, publicWorkspace, validParticipant };
+module.exports = { createPublicEvents, publicEvent, publicWorkspace, publicDisplay, validParticipant };

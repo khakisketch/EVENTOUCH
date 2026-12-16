@@ -28,7 +28,7 @@ const ARRAY_FIELDS = [
   'participants', 'fields', 'publishedFields', 'notices', 'program', 'groups', 'desks', 'booths',
   'assignments', 'checks', 'arrivals', 'visits', 'modules', 'responses', 'questions', 'photos', 'posts',
   'messages', 'reports', 'payments', 'rewards', 'audit', 'evidencePhotos',
-  'luckyNumbers', 'rouletteResults', 'teams', 'votes', 'drawPrograms',
+  'luckyNumbers', 'rouletteResults', 'teams', 'votes', 'drawPrograms', 'screens',
 ];
 function object(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -108,6 +108,9 @@ function emptyWorkspace() {
     luckyConfig: { min: 1, max: 900 },
     drawPrograms: [],
     display: { type: 'idle', moduleId: null },
+    // 독립 스크린(설정만. 주소 토큰은 display_screen_tokens에 해시로만 있다). 새 행사에 복제하지 않는다.
+    screens: [],
+    screenPublic: { name: 'none', company: false, confirmedAt: null, confirmedBy: null, revision: 0 },
     branding: { tagline: '행사 안내를 확인하세요.', logo: null, keyvisual: null },
     stampMode: 'STAFF',
     allowReentry: true,
@@ -196,6 +199,7 @@ function normalizeWorkspace(value) {
   workspace.branding = { ...defaults.branding, ...object(source.branding) };
   workspace.display = { ...defaults.display, ...object(source.display) };
   workspace.boothMap = { draft: null, published: null, ...object(source.boothMap) };
+  workspace.screenPublic = { ...defaults.screenPublic, ...object(source.screenPublic) };
   return workspace;
 }
 
@@ -210,7 +214,7 @@ function workspaceChangesForSave(raw, before, after) {
   );
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw invalid('workspace');
   const saved = { ...raw };
-  const objectFields = new Set(['venue', 'branding', 'display', 'boothMap']);
+  const objectFields = new Set(['venue', 'branding', 'display', 'boothMap', 'screenPublic']);
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
     if (isDeepStrictEqual(before[key], after[key]) && Object.hasOwn(before, key) === Object.hasOwn(after, key)) continue;
     if (Object.hasOwn(raw, key)) {
