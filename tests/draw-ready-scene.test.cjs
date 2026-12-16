@@ -132,3 +132,20 @@ test('ready-scene-negatives-stale-other-event-other-module-closed-or-full', asyn
   const offModule = await run(off, 'module.save', { type: 'draw', title: '꺼짐', options: '' });
   assert.ok(offModule.status >= 400 || (await run(off, 'display.set', { type: 'draw', moduleId: offModule.json.module?.id, ready: true, programId: 'x' })).status >= 400);
 });
+
+// 명령 ID는 전역 영수증 키다. 공개 값(행사·프로그램·회차)으로 만들면 남이 미리 선점해 스페이스가 영구 409가 된다.
+test('board-key-and-ready-scene-command-ids-are-random-not-derived-from-public-fields', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const keys = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/screen/[slug]/draw-board-keys.ts'), 'utf8');
+  const mint = keys.match(/function randomCommandId\(\)[\s\S]*?\r?\n\}/);
+  assert.ok(mint, 'the board mints its own id');
+  assert.match(mint[0], /crypto\.(getRandomValues|randomUUID)/);
+  assert.doesNotMatch(mint[0], /eventId|program|winnerCount|revision|slug/);
+  for (const line of keys.split(/\r?\n/).filter((row) => /commandId\s*=/.test(row))) {
+    assert.doesNotMatch(line, /eventId|program|winnerCount|revision|slug/, line);
+  }
+  const draws = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/draws/DrawsWorkspace.tsx'), 'utf8');
+  assert.match(draws, /function randomCommandId\(\)[\s\S]*?crypto\.randomUUID/);
+  assert.match(draws, /pending = \{ id: randomCommandId\(\)/);
+});
