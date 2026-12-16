@@ -114,7 +114,7 @@ async function main() {
       assert.match(await confirmation.innerText(), /예약 시각: 2030년 11월 12일 \(화\) 오전 9:00/);
       assert.match(await confirmation.innerText(), /전달되지 않습니다/);
       await page.screenshot({ path: path.join(out, `review-${width}.png`), fullPage: true });
-      await confirmMessageSend(page, '예약 등록');
+      await confirmMessageSend(page, '모의 예약 확정');
       if (timezoneId === 'UTC') {
         phase = 'lost response and permission denial';
         const recovery = page.getByRole('region', { name: '발송 요청 확인 필요' });

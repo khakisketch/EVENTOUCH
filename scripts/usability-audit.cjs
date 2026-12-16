@@ -741,10 +741,10 @@ async function main() {
       attachErrorListeners(page, task, baseUrl);
       try {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.locator('input[placeholder*="이름·소속·연락처 검색"]').first().waitFor({ state: 'visible', timeout: 15000 });
+        await page.locator('input[placeholder*="이름·소속·연락처"]').first().waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);
         await installScrollCounter(page);
-        await act(task, () => page.locator('input[placeholder*="이름·소속·연락처 검색"]').first().fill('사용성 대기'));
+        await act(task, () => page.locator('input[placeholder*="이름·소속·연락처"]').first().fill('사용성 대기'));
         await act(task, () => page.getByRole('checkbox', { name: `${seed.pendingName} 선택` }).check());
         await probeKeyboard(page, task, page.locator('#roster-approve-selected'), '선택 승인 버튼');
         await act(task, () => page.locator('#roster-approve-selected').click());
@@ -788,7 +788,7 @@ async function main() {
       attachErrorListeners(page, task, baseUrl);
       try {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.locator('input[placeholder*="이름·소속·연락처 검색"]').first().waitFor({ state: 'visible', timeout: 15000 });
+        await page.locator('input[placeholder*="이름·소속·연락처"]').first().waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         await act(task, () => page.getByRole('button', { name: '참가자 추가', exact: true }).click());
@@ -905,11 +905,11 @@ async function main() {
       const { context, page } = await newOperatorPage();
       attachErrorListeners(page, task, baseUrl);
       try {
-        await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/operations#ops-desks`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.locator('#ops-desks').waitFor({ state: 'visible', timeout: 15000 });
+        // 2026-12-08 (X3): 부스는 현장 운영 보드가 아니라 자기 화면(/booths)에서 만든다.
+        await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/booths`, { waitUntil: 'networkidle', timeout: 30000 });
+        await page.locator('#ops-booths').waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);
         await installScrollCounter(page);
-        // 현장 운영 is one board now: every section is on the page, so there is no tab to pick.
         await act(task, () => page.getByRole('button', { name: '부스 추가', exact: true }).click());
         await page.locator('#booth-name').waitFor({ state: 'visible', timeout: 10000 });
         await act(task, () => page.locator('#booth-name').fill(boothName));
@@ -1064,6 +1064,8 @@ async function main() {
         // 2026-12-01: 게임·투표·부스 인증은 홈의 '참여하기' 허브 안으로 모였다(한 걸음이 늘어난다).
         await act(task, () => page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click());
         await act(task, () => page.getByRole('button', { name: /스탬프 투어/ }).first().click());
+        // 2026-12-16: 스탬프 투어 화면은 카메라 스캔이 기본이고, 코드 입력은 「QR을 읽을 수 없나요? 코드로 입력하기」 접힘 안에 있다(한 걸음 더).
+        await act(task, () => page.locator('summary', { hasText: '코드로 입력하기' }).first().click());
         await page.locator('#booth-code').waitFor({ state: 'visible', timeout: 15000 });
         await act(task, () => page.locator('#booth-code').fill(code));
         const submit = page.getByRole('button', { name: '인증하기', exact: true });
@@ -1252,7 +1254,7 @@ async function main() {
         await probeKeyboard(page, task, page.locator('#campaign-submit'), '예약 등록 버튼');
         await act(task, () => page.locator('#campaign-submit').click());
         await page.locator('#campaign-final').waitFor({ state: 'visible', timeout: 10000 });
-        await act(task, () => confirmMessageSend(page, '예약 등록'));
+        await act(task, () => confirmMessageSend(page, '예약 확정'));
         await page.getByText('예약 등록했습니다').first().waitFor({ timeout: 15000 });
         const historyItem = page.locator('tr[data-history-row]').filter({ hasText: title }).first();
         const historyTitle = await settledVisible(historyItem);
@@ -1351,14 +1353,14 @@ async function main() {
       attachErrorListeners(page, task, baseUrl);
       try {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.locator('input[placeholder*="이름·소속·연락처 검색"]').first().waitFor({ state: 'visible', timeout: 15000 });
+        await page.locator('input[placeholder*="이름·소속·연락처"]').first().waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // "지급 대기·실패" is this screen's always-rendered status-filter
         // option label, not a failure. Ignore exactly that static label;
         // alerts, pageerrors, bad HTTP and words like "못했습니다" still fail.
         task.failureIgnore = [/지급 대기·실패/];
-        await act(task, () => page.locator('input[placeholder*="이름·소속·연락처 검색"]').first().fill('사용성 직접'));
+        await act(task, () => page.locator('input[placeholder*="이름·소속·연락처"]').first().fill('사용성 직접'));
         // Wide viewports expose the reward action directly on approved rows;
         // narrower ones hide it behind the row-tools toggle. Follow what is
         // actually rendered instead of assuming one shape.
@@ -1582,12 +1584,15 @@ async function main() {
         await act(task, () => page.getByRole('button', { name: '보고서 만들기', exact: true }).click());
         await page.locator('#report-title').waitFor({ state: 'visible', timeout: 10000 });
         await act(task, () => page.locator('#report-title').fill(reportTitle));
-        const submit = page.getByRole('dialog').getByRole('button', { name: '보고서 만들기', exact: true });
+        // 2026-12-16: 보고서 만들기는 창이 아니라 화면 안의 편집 칸(보고서 설정)이다. 같은 이름의 목록 위 단추와 구분해 제출 단추를 고른다.
+        const submit = page.locator('button[type="submit"]').filter({ hasText: /^보고서 만들기$/ });
         await probeKeyboard(page, task, submit, '보고서 만들기 버튼');
         await act(task, () => submit.click());
         await page.getByText('보고서 초안을 만들었습니다').first().waitFor({ timeout: 15000 });
-        // Reports are tabs: the new report shows as a tab with its 초안 badge.
-        const inList = await settledVisible(page.getByRole('tablist', { name: '보고서 선택' }).getByRole('tab', { name: new RegExp(reportTitle) }));
+        // 보고서 목록은 접힌 「보고서 이력」 안의 탭이다. 새 보고서가 거기 탭으로 보이는지 확인하려고 접힘을 열어 본다(확인 동작이며 과제 단계에는 세지 않는다).
+        const historyTab = page.getByRole('tablist', { name: '보고서 선택' }).getByRole('tab', { name: new RegExp(reportTitle) });
+        if (!await historyTab.isVisible()) await page.locator('summary').filter({ hasText: /^보고서 이력/ }).click().catch(() => {});
+        const inList = await settledVisible(historyTab);
         const bodyText = await page.evaluate(() => document.body.innerText).catch(() => '');
         task.resultVisible = inList && bodyText.includes('초안');
         task.resultNote = `목록에 "${reportTitle}" + 상태 "초안" 표시`;
@@ -1706,9 +1711,17 @@ async function main() {
         await act(task, () => page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click());
         await act(task, () => page.getByRole('button', { name: /^럭키드로우/ }).first().click());
         const issue = page.getByRole('button', { name: '럭키번호 발급', exact: true });
-        await issue.waitFor({ state: 'visible', timeout: 15000 });
-        await probeKeyboard(page, task, issue, '럭키번호 발급 버튼');
-        await act(task, () => issue.click());
+        const issuedNumber = page.getByText(/[0-9]+번/).first();
+        // 2026-12-16: 서버가 승인 때 럭키번호를 먼저 발급해 두므로(autoIssueLuckyNumber) 참가자는 보통 버튼 없이 번호를 바로 본다.
+        // 아직 발급 전인 참가자를 위한 「럭키번호 발급」은 그대로 남아 있어, 보이면 예전처럼 누른다.
+        await issue.or(issuedNumber).first().waitFor({ state: 'visible', timeout: 15000 });
+        if (await issue.isVisible()) {
+          await probeKeyboard(page, task, issue, '럭키번호 발급 버튼');
+          await act(task, () => issue.click());
+        } else {
+          task.detail += ' [번호가 이미 발급되어 있어 발급 버튼 없이 바로 보임]';
+          await probeKeyboard(page, task, page.getByRole('button', { name: /돌아가기$/ }).or(page.getByRole('link', { name: /돌아가기$/ })).first(), '번호 화면의 돌아가기 컨트롤');
+        }
         // Wait for the issued number itself (digits + 번): the menu label
         // already contains "번호", so a bare /번/ would match before issuing.
         await page.getByText(/[0-9]+번/).first().waitFor({ timeout: 15000 });

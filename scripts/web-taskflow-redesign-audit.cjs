@@ -152,7 +152,7 @@ let stage = 'setup';
       return route.continue();
     });
     await page.locator('#campaign-submit').click();
-    await confirmMessageSend(page,'예약 등록');
+    await confirmMessageSend(page,'모의 예약 확정');
     const recovery=page.getByRole('region',{name:'발송 요청 확인 필요'});
     await recovery.waitFor();
     assert.equal(await page.locator('#campaign-final').isDisabled(),true); // V3.3: the frozen original is the review step

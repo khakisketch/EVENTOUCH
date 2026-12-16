@@ -235,7 +235,7 @@ async function openMessagePanel(page, which) {
 async function closeMessagePanel(page, which) {
   await page.locator(MESSAGE_PANEL[which].panel).waitFor({ state: 'visible' });
 }
-// The final confirm of step 3: tick 「… 확인했습니다」, then press the final button (named by its confirmLabel: 발송 요청 / 예약 등록 / 모의 발송 기록).
+// The final confirm of step 3: tick 「… 확인했습니다」, then press the final button (named by its confirmLabel: 발송 요청 / 예약 확정·모의 예약 확정 / 모의 발송 기록).
 async function confirmMessageSend(page, name) {
   const group = page.getByRole('group', { name: '실행 확인', exact: true });
   await group.waitFor();
@@ -395,4 +395,13 @@ function contentTab(page, word) {
   const name = word === '장소 안내' ? '장소' : word;
   return page.getByRole('navigation', { name: '편집할 페이지' }).getByRole('button', { name: new RegExp(`^${name}`) });
 }
-module.exports = { contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, openReportAnalysis, reportEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSettingsFeatures, messageGoStep, confirmMessageSend, openStageFold, openSheetManage, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };
+// 2026-12-16: 게시·게시 내리기가 성공하면 검토 창이 닫히고 「게시 완료」 알림창이 뜬다. 이전 감사의 「창이 사라짐」은
+// 이제 「완료 알림이 뜨고 확인으로 닫히면 창이 하나도 없음」이다. optional은 응답 유실 복구처럼 같은 영수증을 되받는 길용이다.
+async function settlePublished(page, { optional = false } = {}) {
+  const popup = page.getByRole('dialog', { name: '게시 완료' });
+  if (optional) await popup.waitFor({ timeout: 15000 }).catch(() => {});
+  else await popup.waitFor();
+  if (await popup.count()) await popup.getByRole('button', { name: '확인', exact: true }).click();
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+}
+module.exports = { settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, openReportAnalysis, reportEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSettingsFeatures, messageGoStep, confirmMessageSend, openStageFold, openSheetManage, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };

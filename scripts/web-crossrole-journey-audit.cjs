@@ -232,7 +232,14 @@ async function main() {
     await regB.screenshot({ path: path.join(OUT, 'b-ticket-pending-320-first.png') });
     await regB.screenshot({ path: path.join(OUT, 'b-ticket-pending-320-full.png'), fullPage: true });
     await geometry(regB, 'pending ticket 320', null);
-    await geometry(regB, 'pending recheck 320', 'button:has-text("상태 다시 확인")');
+    // 2026-12-16: 모바일 티켓 머리(행사 사진·이름)와 접수 안내가 위에 들어와 320x568에서 「상태 다시 확인」은 첫 화면 바로 아래(약 70px)에 놓인다.
+    // 첫 화면 안이라는 기대를 「한 번 내리면 보인다」(긴 화면용 scrollFirst)로 바꾸고, 그 한 번이 한 화면을 넘지 않는지는 아래에서 따로 본다.
+    await geometry(regB, 'pending recheck 320', 'button:has-text("상태 다시 확인")', true);
+    check('pending recheck 320: reachable within one screen of scrolling', await (async () => {
+      const box = await regB.locator('button:has-text("상태 다시 확인")').first().evaluate((el) => { const r = el.getBoundingClientRect(); return { bottom: r.bottom + scrollY }; });
+      return box.bottom <= 568 * 2;
+    })());
+
     check('320 pending fresh banner promises a receipt, not entry',
       (await regB.getByText('신청이 접수되었습니다. 아래에서 진행 상태를 확인하세요.').count()) === 1);
     const peopleB = (await snapshot()).participants.filter((p) => p.phone === '01055500102');
@@ -245,18 +252,18 @@ async function main() {
     const roster = await op.newPage();
     roster.on('pageerror', (error) => errors.push(`roster: ${error.message}`));
     await roster.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants`);
-    await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').waitFor();
+    await roster.locator('input[placeholder*="이름·소속·연락처"]').waitFor();
     await roster.screenshot({ path: path.join(OUT, 'op-roster-1280-first.png') });
     await geometry(roster, 'roster 1280', null);
     await axePage(roster, 'roster 1280');
-    await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill('여정 참가자 갑');
+    await roster.locator('input[placeholder*="이름·소속·연락처"]').fill('여정 참가자 갑');
     await roster.getByRole('button', { name: '승인', exact: true }).first().click();
     await roster.getByText('여정 참가자 갑 상태를 ‘참가 확정’으로 바꿨습니다.', { exact: true }).waitFor({ timeout: 15000 });
     check('operator approval notice names the action', true);
     await roster.screenshot({ path: path.join(OUT, 'op-roster-approved-1280.png'), fullPage: true });
     const afterApproveA = (await snapshot()).participants.find((p) => p.phone === '01055500101');
     check('approval persists APPROVED for A', afterApproveA && afterApproveA.status === 'APPROVED');
-    await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill('여정 참가자 을');
+    await roster.locator('input[placeholder*="이름·소속·연락처"]').fill('여정 참가자 을');
     await roster.getByRole('button', { name: '승인', exact: true }).first().click();
     await roster.getByText('여정 참가자 을 상태를 ‘참가 확정’으로 바꿨습니다.', { exact: true }).waitFor({ timeout: 15000 });
     const afterApproveB = (await snapshot()).participants.find((p) => p.phone === '01055500102');
@@ -835,7 +842,7 @@ async function main() {
       await regD.getByRole('button', { name: '상태 다시 확인', exact: true }).waitFor();
       check('failed re-check retries from the in-tab bearer', deniedAuth.length >= 2 && deniedAuth.every((h) => typeof h === 'string' && h.startsWith('Bearer ') && h.length > 7));
       await roster.getByRole('button', { name: /새로고침( 중…)?/, exact: true }).click();
-      await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill('저장 거부 참가자');
+      await roster.locator('input[placeholder*="이름·소속·연락처"]').fill('저장 거부 참가자');
       await roster.getByRole('button', { name: '승인', exact: true }).first().click();
       await roster.getByText('저장 거부 참가자 상태를 ‘참가 확정’으로 바꿨습니다.', { exact: true }).waitFor({ timeout: 15000 });
       await regD.getByRole('button', { name: '상태 다시 확인', exact: true }).click();
@@ -872,7 +879,7 @@ async function main() {
       await regE.getByText('승인 대기').first().waitFor({ timeout: 15000 });
       await deniedE.clearCookies();
       await roster.getByRole('button', { name: /새로고침( 중…)?/, exact: true }).click();
-      await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill('무효 검증 참가자');
+      await roster.locator('input[placeholder*="이름·소속·연락처"]').fill('무효 검증 참가자');
       await roster.getByRole('button', { name: '무효 검증 참가자 참가자 상세', exact: true }).click();
       await openSheetManage(roster);
       await roster.getByLabel('무효 검증 참가자 상태 변경').selectOption('CANCELLED');
@@ -987,7 +994,7 @@ async function main() {
       // (cancel one import) leaves the waitlisted receipt on WAITLIST after
       // a re-check; only an explicit APPROVED transition admits. Capacity is
       // pinned, so cancel first, re-check, then approve via the dialog.
-      await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill('감사 참가자 1');
+      await roster.locator('input[placeholder*="이름·소속·연락처"]').fill('감사 참가자 1');
       await roster.getByRole('button', { name: /참가자 상세/, exact: false }).first().click();
       await openSheetManage(roster);
       await roster.getByLabel('감사 참가자 1 상태 변경').selectOption('CANCELLED');
@@ -1002,7 +1009,7 @@ async function main() {
       const afterFree = (await snapshot()).participants.find((p) => p.phone === '01055500103');
       check('freed seat does not auto-promote (still WAITLIST)', afterFree && afterFree.status === 'WAITLIST');
       await page.screenshot({ path: path.join(OUT, 'w-ticket-waitlist-after-free-seat-390.png') });
-      await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill('여정 참가자 병');
+      await roster.locator('input[placeholder*="이름·소속·연락처"]').fill('여정 참가자 병');
       await roster.getByRole('button', { name: '여정 참가자 병 참가자 상세', exact: true }).click();
       const waitlistDetails = roster.getByRole('dialog', { name: '참가자 상세 · 여정 참가자 병', exact: true });
       let bootstrapStarted = false;
@@ -1126,7 +1133,7 @@ async function main() {
       check('combined signup persists PENDING + payment PENDING', stored && stored.status === 'PENDING' && stored.paymentStatus === 'PENDING');
     }
     await roster.getByRole('button', { name: /새로고침( 중…)?/, exact: true }).click();
-    await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill('복합 조건 참가자');
+    await roster.locator('input[placeholder*="이름·소속·연락처"]').fill('복합 조건 참가자');
     await roster.getByRole('button', { name: '승인', exact: true }).first().click();
     await roster.getByText('복합 조건 참가자 상태를 ‘참가 확정’으로 바꿨습니다.', { exact: true }).waitFor({ timeout: 15000 });
     await regK.getByRole('button', { name: '상태 다시 확인', exact: true }).click();
@@ -1141,7 +1148,7 @@ async function main() {
     // ticket re-check then hits a definitive 404 and must explain, not spin.
     // The roster loaded before the wording-branch signups, so refresh first.
     await roster.getByRole('button', { name: /새로고침( 중…)?/, exact: true }).click();
-    await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill('여정 참가자 무');
+    await roster.locator('input[placeholder*="이름·소속·연락처"]').fill('여정 참가자 무');
     await roster.getByRole('button', { name: '여정 참가자 무 참가자 상세', exact: true }).click();
     await openSheetManage(roster);
     await roster.getByLabel('여정 참가자 무 상태 변경').selectOption('CANCELLED');

@@ -664,7 +664,7 @@ async function main() {
     await page.locator('#campaign-scheduled').fill('2020-01-16T10:00');
     await page.locator('#campaign-submit').click();
     // The form now refuses a past time before any confirmation; a server refusal would still arrive after one.
-    if (await sendConfirmation.isVisible().catch(() => false)) await sendConfirmation.getByRole('button', { name: '예약 등록', exact: true }).click();
+    if (await sendConfirmation.isVisible().catch(() => false)) await sendConfirmation.getByRole('button', { name: /예약 확정$/ }).click();
     await page.locator('#campaign-scheduled-error').waitFor({ state: 'visible' });
     await page.waitForFunction(() => document.activeElement?.id === 'campaign-scheduled');
     check('schedule error shows and focuses the original value without creating a message',
