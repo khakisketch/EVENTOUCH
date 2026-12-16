@@ -230,7 +230,7 @@ export default function CheckinImportDialog({ eventId, desks, onClose, onApplied
             ) : null}
             {error ? <ConsoleFeedback kind="error">{error}</ConsoleFeedback> : null}
             <ConsoleFormActions>
-              <ProductButton type="button" className="button button-secondary" onClick={onClose} disabled={busy}>취소</ProductButton>
+              <ProductButton type="button" variant="ghost" onClick={onClose} disabled={busy}>취소</ProductButton>
               {preview ? (
                 <ProductButton type="button" className="button button-primary" disabled={busy || preview.summary.ok === 0} onClick={() => void runApply()}>
                   {busy ? "등록 중입니다" : `정상 ${preview.summary.ok}건 등록`}
