@@ -179,7 +179,10 @@ test('attendee-home-distinguishes-404-ticket-and-transient', () => {
   assert.match(shell, /문자나 안내문에 적힌 주소를 다시 확인하거나/);
   // Missing ticket without any bearer is still the ready hasTicket=false
   // state, not an error panel.
-  assert.match(shell, /hasTicket: false/);
+  // 운영자 미리보기(?preview=attendee, 2026-12-14)만 가짜 티켓 상태를 만들고, 그 밖의 404는 티켓 없음(previewAttendee=false → hasTicket false)이다.
+  assert.match(shell, /hasTicket: previewAttendee,/);
+  assert.match(shell, /get\("preview"\) === "attendee"/);
+  assert.match(shell, /ticketToken: previewAttendee \? "preview-attendee" : ""/);
 });
 
 test('camera-loads-only-on-scan-start-and-yields-when-hidden', () => {

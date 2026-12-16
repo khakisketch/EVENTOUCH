@@ -871,20 +871,22 @@ test('web-event-stage-moves-forward-through-the-command-path-only', () => {
   const overview = read('app/console/events/[id]/EventOverview.tsx');
   const settings = read('app/console/events/[id]/settings/SettingsWorkspace.tsx');
   const shell = read('app/console/ConsoleShell.tsx');
+  // 2026-12-14 (owner): the stage moved to the 개요; StageTransition is the one executor (same command path).
+  const stageExec = read('app/console/events/[id]/StageTransition.tsx');
   assert.match(settings, /stage: text\(event\.stage\)\.toUpperCase\(\)/);
-  assert.match(settings, /\/commands/);
-  assert.match(settings, /command: "event\.stage"/);
+  assert.match(stageExec, /\/commands/);
+  assert.match(stageExec, /command: "event\.stage"/);
   assert.match(overview, /승인 대기/);
   assert.doesNotMatch(overview, /승인대기/);
   assert.match(shell, /participants\?status=PENDING/);
-  assert.doesNotMatch(settings, /window\.confirm/);
-  assert.match(settings, /setStageConfirm\(true\)/);
+  assert.doesNotMatch(stageExec, /window\.confirm/);
+  assert.match(stageExec, /setConfirming\(true\)/);
   const confirmation = read('app/console/console-ui/StageTransitionConfirmation.tsx');
-  assert.match(settings, /<StageTransitionConfirmation/);
+  assert.match(stageExec, /<StageTransitionConfirmation/);
   assert.match(confirmation, /정말 전환합니다/);
   assert.match(confirmation, /취소/);
-  assert.match(settings, /const commandId = stageCommandIdRef\.current/);
-  assert.match(settings, /const payload = \{\s*stage:\s*nextStage\s*\}/);
+  assert.match(stageExec, /commandIdRef\.current \?\?= randomCommandId\(\)/);
+  assert.match(stageExec, /const payload = \{\s*stage:\s*attempt\.stage\s*\}/);
   // Metrics follow the event stage instead of a fixed four-card grid; the
   // dedicated event-home contract pins each stage's metric set.
   assert.match(overview, /metricsForStage\(overview, currentStage, base\)/);
@@ -899,7 +901,7 @@ test('web-event-stage-moves-forward-through-the-command-path-only', () => {
   assert.doesNotMatch(overview, /problemsForStage|event-operations-heading|event-stage-heading/);
   assert.doesNotMatch(read('app/console/events/[id]/page.tsx'), /eyebrow/);
   // The UI may hint at prerequisites but never replaces server authorization.
-  assert.match(settings, /stagePrecondition/);
+  assert.match(overview, /stageTransitionGuard\(/);
   assert.doesNotMatch(overview, /stage:\s*"(LIVE|ARCHIVED)"\s*\}/);
   // A failed load recovers in place; unknown stages read as undecided.
   assert.match(overview, /<ConsoleStatePanel/);

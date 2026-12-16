@@ -45,6 +45,7 @@ import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
 import QuizLivePanel, { parseQuizConfig, parseQuizLive, type QuizConfig, type QuizLiveState } from "./QuizLivePanel";
 import { gradeQuizAnswer, quizAnswerList } from "../../../../../lib/quiz-answer";
 import { type GradePayload, type GradeResult } from "./QuizGrading";
+import QuizRanking, { parseQuizRanking, type QuizRankingData } from "./QuizRanking";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
 import { readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
 
@@ -157,6 +158,7 @@ type WorkspaceState =
       screen: ProgramScreen;
       modules: Module[];
       responses: Response[];
+      quizRanking: QuizRankingData;
       questions: Question[];
       photos: Photo[];
       posts: Post[];
@@ -1019,6 +1021,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         screen: screenReadRef.current = parseProgramScreen(event, workspace),
         modules,
         responses,
+        quizRanking: parseQuizRanking(workspace.quizRanking),
         questions,
         photos,
         posts,
@@ -2355,6 +2358,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
           ) : <span>참가자가 올린 질문·사진·글 중 검토할 항목이 없습니다.</span>}
         </div>
       ) : null}
+      {state.canManage && state.features.includes("quiz") ? <QuizRanking ranking={state.quizRanking} /> : null}
       {state.canManage ? (
         totalEvents ? (
           <section className={styles.listSection} aria-label="참여 프로그램 목록">
@@ -3074,7 +3078,7 @@ function ResultSummary(props: {
       {module.type === "quiz" ? (
         <>
           <p className={styles.detail}>{quizGradeSummary(module, props.moduleResponses)}</p>
-          <p className={styles.detail}>자동 비교는 영문 대소문자와 모든 띄어쓰기를 무시한 일치 기준입니다. 수동 채점이 있으면 해당 결과를 우선합니다.</p>
+          <p className={styles.detail}>자동 비교는 띄어쓰기와 대소문자, 전각·반각 차이를 무시한 일치 기준입니다. 수동 채점이 있으면 해당 결과를 우선합니다.</p>
           <p className={styles.detail}>응답별 수동 채점은 「응답·검토」 탭에서 합니다.</p>
           <p className={styles.detail}>원본 답변 분포</p>
           <ul className={styles.resultList}>

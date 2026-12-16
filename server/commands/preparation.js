@@ -16,6 +16,7 @@ const { normalizeHomeMenus, validateHomeMenus } = require('../attendee-home-menu
 const { parseEventFormatInput } = require('../state');
 const { contentDraft, saveContent, publishContent, publishReviewedContent } = require('../content-publication');
 const { ensureConsentNotice } = require('../consent-notices');
+const { parseNoticeColor, contrastRatio, MIN_CONTRAST } = require('../notice-color');
 const { followEventDate } = require('../message-schedule-anchor');
 const { bodyImageIds, MAX_BODY_IMAGES } = require('../rich-text');
 
@@ -179,6 +180,24 @@ async function extendValidTickets(ctx, eventDate) {
   return { extended: rows.length, review };
 }
 
+// 행사 날짜가 바뀌면 일정도 같은 날수만큼 함께 옮긴다(여러 날 행사는 간격을 유지).
+// 게시본(date)과 초안(draft.date) 모두 옮기고 버전을 올려, 열려 있던 편집 화면이 예전 날짜로 덮어쓰지 못하게 한다.
+function followProgramDates(workspace, fromDate, toDate) {
+  if (!isCalendarDate(fromDate) || !isCalendarDate(toDate) || fromDate === toDate || !Array.isArray(workspace.program)) return 0;
+  const delta = Date.parse(`${toDate}T00:00:00Z`) - Date.parse(`${fromDate}T00:00:00Z`);
+  const shift = (value) => isCalendarDate(value) ? new Date(Date.parse(`${value}T00:00:00Z`) + delta).toISOString().slice(0, 10) : value;
+  let moved = 0;
+  for (const item of workspace.program) {
+    if (!item || typeof item !== 'object') continue;
+    item.date = shift(item.date);
+    if (item.draft && typeof item.draft === 'object' && !Array.isArray(item.draft)) item.draft.date = shift(item.draft.date);
+    item.version = (Number.isSafeInteger(item.version) && item.version >= 0 ? item.version : 0) + 1;
+    moved += 1;
+  }
+  workspace.program.sort((left, right) => (String(left.date) + String(left.start)).localeCompare(String(right.date) + String(right.start)));
+  return moved;
+}
+
 async function updateEvent(ctx, input) {
   const { event, workspace } = ctx;
   // Compare the editor's actual baseline, not the workspace revision: signups,
@@ -255,6 +274,7 @@ async function updateEvent(ctx, input) {
   const ticketImpact = (!isCalendarDate(event.date) || eventDate > event.date)
     ? await extendValidTickets(ctx, eventDate) : null;
   const dateChanged = eventDate !== event.date;
+  const programsMoved = dateChanged ? followProgramDates(workspace, event.date, eventDate) : 0;
   Object.assign(event, { name, slug, date: eventDate, start, end, capacity, clientId });
   // Event-relative reservations follow the new date; see message-schedule-anchor.
   const scheduleFollow = dateChanged ? followEventDate(workspace, eventDate, { now: Date.now() }) : null;
@@ -270,7 +290,8 @@ async function updateEvent(ctx, input) {
   workspace.price = price;
   return { eventChanged: true, body: { event: { ...event },
     ...(ctx.command === 'event.basics.save' ? { ticketPolicyVersion: 1, ticketImpact } : ticketImpact ? { ticketImpact } : {}),
-    ...(scheduleFollow && (scheduleFollow.moved || scheduleFollow.cancelled) ? { scheduleFollow: { moved: scheduleFollow.moved, cancelled: scheduleFollow.cancelled } } : {}) } };
+    ...(scheduleFollow && (scheduleFollow.moved || scheduleFollow.cancelled) ? { scheduleFollow: { moved: scheduleFollow.moved, cancelled: scheduleFollow.cancelled } } : {}),
+    ...(programsMoved ? { programFollow: { moved: programsMoved } } : {}) } };
 }
 
 async function updateFeatures(ctx, input) {
@@ -529,12 +550,21 @@ async function saveNotice(ctx, input) {
   for (const fileId of imageIds) {
     await ctx.resolveFile({ fileId }, { eventId: ctx.event.id, contentTypes: ['image/png', 'image/jpeg', 'image/webp'], maxBytes: 600000 });
   }
+  const color = parseNoticeColor(input.color);
+  const textColor = parseNoticeColor(input.textColor);
+  if (color === false) throw ctx.fail(400, '공지 배경색을 확인하세요', 'color');
+  if (textColor === false) throw ctx.fail(400, '공지 글자색을 확인하세요', 'textColor');
+  if (color && textColor && contrastRatio(color, textColor) < MIN_CONTRAST) {
+    throw ctx.fail(400, '글자색과 배경색이 비슷해 읽기 어렵습니다. 더 다른 색을 고르세요', 'textColor');
+  }
   const notice = {
     id,
     title: requireText(ctx, input.title, '공지 제목', 100, 'title'),
     body,
     published: input.published === true,
     pinned: input.pinned === true,
+    color,
+    textColor,
     at: ctx.now,
   };
   const old = ctx.workspace.notices.find((item) => item.id === id);
@@ -832,4 +862,4 @@ async function apply(ctx) {
   }
 }
 
-module.exports = { COMMANDS, apply };
+module.exports = { COMMANDS, apply, followProgramDates };

@@ -192,7 +192,11 @@ test('the privacy text says what the code does: roles, no auto purge, cookie lif
   assert.match(body, /계정 메일/);
   // What is not decided is listed, not promised.
   assert.match(body, /아직 정해지지 않은 사항/);
-  for (const open of ['시행일과 개정 이력', '개인정보 보호책임자', '서버, 데이터베이스, 파일 저장소를 운영하는 업체와 지역', '백업을 보관하는 기간']) assert.match(body, new RegExp(open));
+  for (const open of ['시행일과 개정 이력', '개인정보 보호책임자', '서버, 데이터베이스, 파일 저장소를 운영하는 업체와 지역', '백업의 암호화와 외부 보관 여부']) assert.match(body, new RegExp(open));
+  // Decided 2026-12-10 (docs/CONTRACT-SCOPE.md): the login history is kept 90 days, and the text says so.
+  assert.match(body, /로그인 성공 시각 기록은 90일 동안 보관합니다/);
+  // A fact the owner has not supplied is a marked placeholder, never an invented value.
+  for (const placeholder of ['회사 법인명', '개인정보 보호책임자 성명과 직책', '시행일', '국외 이전 여부']) assert.ok(body.includes(`「[확인 필요: ${placeholder}]」`), placeholder);
   // Nothing in the text claims an automatic deletion or names an unconfirmed host.
   assert.doesNotMatch(body, /자동으로 파기합니다|자동 파기합니다|Supabase|AWS|Amazon/);
 });

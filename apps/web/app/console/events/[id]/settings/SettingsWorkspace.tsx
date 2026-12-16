@@ -9,10 +9,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import ProductLink from "../../../../ui/ProductLink";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
-import { eventStageLabel } from "../../../../event-stage";
 import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
+import EventDeleteZone from "./EventDeleteZone";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
@@ -22,17 +22,14 @@ import uiStyles from "../../../console-ui/console-ui.module.css";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
-import StageTransitionConfirmation from "../../../console-ui/StageTransitionConfirmation";
 import StatusPill from "../../../console-ui/StatusPill";
 import styles from "./settings.module.css";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
-import { stageTransitionGuard } from "../../../console-ui/stage-guards";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsSettingsCommand, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { readCloseReturn, readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
-import { useEventCloseHandoff } from "../../../use-event-close-handoff";
 import { basicsSavePayload, policyFromSaved, policyOf, POLICY_FIELDS, POLICY_FIELD_LABEL, readBasics, type Basics } from "../../../../../lib/event-basics-payload";
 // How a rejection is read (lost response vs confirmed conflict vs definitive 4xx) is one shared rule: apps/web/lib/command-outcome.ts.
 import { classifyRejection, SETTINGS_RECEIPT_COMMANDS, UNSUPPORTED_BASICS_SERVER_MESSAGE } from "../../../../../lib/command-outcome";
@@ -64,7 +61,6 @@ const FEATURE_GROUPS: Array<{ label: string; ids: string[] }> = [
   { label: "경품", ids: ["reward"] },
 ];
 
-const STAGE_ORDER = ["DRAFT", "READY", "LIVE", "ENDED", "ARCHIVED"];
 
 // Attendee page editing lives only in /console/events/:id/page (ThemeWorkspace),
 // which guards saves with expectedDraftVersion. Settings keeps a read-only
@@ -255,7 +251,6 @@ function buildEventMeta(clientName: string, basics: Basics, venueName: string): 
 
 export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const router = useRouter();
-  const closeHref = useEventCloseHandoff(eventId);
   const closeLandingRef = useRef<string | null>(null);
   // 선형 마감 "다음" 인계로 예약된 제목 포커스. 렌더 뒤 효과에서 소비한다.
   const pendingHeadingFocusRef = useRef<SettingsAnchorId | null>(null);
@@ -317,8 +312,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // open을 계산하면 (a) React는 값이 바뀔 때만 DOM에 쓰므로 상태가 어긋나고 (b) 접수를
   // 닫는 순간 자동으로 접혀 포커스와 결과 줄이 사라진다. 명령하는 순간을 정해 두는 편이 낫다.
   const workFoldRef = useRef<HTMLDetailsElement | null>(null);
-  // 행사 단계 줄은 닫아 두고, 해시(#settings-stage)나 마감 흐름(closeStep)으로 왔을 때만 열린 채 시작한다.
-  const stageFoldRef = useRef<HTMLDetailsElement | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showTicketReview, setShowTicketReview] = useState(false);
   const [showScheduleReview, setShowScheduleReview] = useState(false);
@@ -339,18 +332,17 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     fold.open = state.stage.toUpperCase() !== "ENDED";
   }, [eventId, state.kind, state.kind === "ready" ? state.stage : null]);
 
-  // 한 번만 정한다(단계가 바뀌어도 방금 연 줄과 그 결과 줄이 접히면 안 된다).
+  // 예전 주소(#settings-stage, closeStep=end|archive)로 오면 개요의 진행 단계 카드로 보낸다.
   useLayoutEffect(() => {
-    const stageFold = stageFoldRef.current;
-    if (!stageFold || state.kind !== "ready") return;
-    // The stage tab opens for its own addresses (#settings-stage, #settings-tab-stage) and the two close-flow steps that
-    // end there (end, archive). closeStep=programs lands on 운영 기능 (#settings-features) and must not flash the stage tab.
+    if (state.kind !== "ready") return;
     const closeStep = new URLSearchParams(window.location.search).get("closeStep");
     const hash = window.location.hash;
-    stageFold.open = hash === `#${SECTION_ANCHORS.stage}` || hash === `#${SETTINGS_TAB_IDS.stage}` || closeStep === "end" || closeStep === "archive";
-    if (stageFold.open) openSettingsTab("stage");
+    if (hash === `#${SECTION_ANCHORS.stage}` || hash === `#${SETTINGS_TAB_IDS.stage}` || closeStep === "end" || closeStep === "archive") {
+      router.replace(`/console/events/${encodeURIComponent(eventId)}${closeStep ? `?closeStep=${closeStep}` : ""}#event-stage`);
+      return;
+    }
     if (hash === `#${SETTINGS_TAB_IDS.features}` && workFoldRef.current) workFoldRef.current.open = true;
-  }, [eventId, state.kind]);
+  }, [eventId, state.kind, router]);
 
   const scrollToSection = useCallback((section: SettingsAnchorId) => {
     openSettingsTab(section);
@@ -375,15 +367,9 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     if (failureSection === "basics") { setBasicsOpen(true); return; }
     scrollToSection(failureSection);
   }, [failureSection, scrollToSection]);
-  const [stageBusy, setStageBusy] = useState(false);
-  const [stageConfirm, setStageConfirm] = useState(false);
-  const [archiveRecheckRequired, setArchiveRecheckRequired] = useState(false);
-  const [stageError, setStageError] = useState<string | null>(null);
-  const [stageNotice, setStageNotice] = useState<string | null>(null);
-  const stageCommandIdRef = useRef<string | null>(null);
   // Synchronous in-flight guard shared by runCommand and stage transitions.
   // React state alone can allow same-turn double submits before the rerender
-  // flips `busy`/`stageBusy`; the ref closes that gap for both paths.
+  // flips `busy`; the ref closes that gap for both paths.
   const operationsBusyRef = useRef(false);
   // One idempotency id per command+payload fingerprint. Ambiguous failures
   // keep the id so a retry replays the server receipt instead of applying
@@ -424,10 +410,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     setShowScheduleReview(false);
     setBasicsStatus(null);
     setFeaturesStatus(null);
-    setStageConfirm(false);
-    setArchiveRecheckRequired(false);
-    setStageError(null);
-    setStageNotice(null);
     setBasicsOpen(false);
     setSlugConfirm(false);
     setHighlight(null);
@@ -443,10 +425,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     setSettingsRecoveryError(null);
     setAbandonSettingsConfirm(false);
     commandIdCache.current.clear();
-    stageCommandIdRef.current = null;
     operationsBusyRef.current = false;
     setBusy(false);
-    setStageBusy(false);
     setCheckingSettings(false);
     setRefreshingAfterWrite(false);
   }, [eventId]);
@@ -604,7 +584,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         const preserveFeatures = Boolean(previous && live.features && (featuresConflictRef.current ||
           (settledSection !== "features" && !sameFeatures(live.features, previous.features))));
         loadedSettingsEventRef.current = eventId;
-        setArchiveRecheckRequired(false);
         setState({
           kind: "ready",
           closeSnapshot: readCloseSnapshot(event, workspace),
@@ -684,7 +663,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     !sameFeatures(features, state.features);
   const sectionsDirty = Boolean(basicsDirty || featuresDirty);
   const pendingIntent =
-    pendingSettings !== null || otherSettingsReceipt || stageCommandIdRef.current !== null || commandIdCache.current.size > 0;
+    pendingSettings !== null || otherSettingsReceipt || commandIdCache.current.size > 0;
   const unresolvedConflict = Boolean(basicsConflict || featuresConflict);
   // The existing draft-guard passage, improved to name the sections that
   // still hold unsaved edits so the operator knows where to go back to.
@@ -829,12 +808,13 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     ].filter(Boolean);
     setScheduleFollowSummary(followParts.length ? `행사 기준 메시지 예약: ${followParts.join(" ")}` : "");
     if (followParts.length) setShowScheduleReview(true);
-    const message = checked ? "서버에 설정이 반영된 것을 확인했습니다. 최신 내용을 확인하세요." : attempt.successMessage + ticketSummary;
+    const programFollow = response?.programFollow && typeof response.programFollow === "object" && !Array.isArray(response.programFollow)
+      ? response.programFollow as Record<string, unknown> : null;
+    const programSummary = programFollow && count(programFollow.moved) && programFollow.moved > 0 ? ` 일정 ${programFollow.moved}개도 새 날짜로 함께 옮겼습니다.` : "";
+    const message = checked ? "서버에 설정이 반영된 것을 확인했습니다. 최신 내용을 확인하세요." : attempt.successMessage + ticketSummary + programSummary;
     if (attempt.section === "stage") {
-      stageCommandIdRef.current = null;
-      setStageError(null);
-      setStageConfirm(false);
-      setStageNotice(message);
+      // A stage attempt left over from before the 개요 took the transition over: settle it, the 개요 shows the stage.
+      setNotice(message);
       window.dispatchEvent(new CustomEvent("eventouch:shell-reload"));
     } else if (attempt.section === "basics") {
       // 저장 결과가 확정되면 드로어를 닫는다. 성공이면 폼이 최신값을
@@ -857,7 +837,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   }
 
   async function executeSettingsAttempt(attempt: SettingsAttempt, retry = false): Promise<boolean> {
-    if (operationsBusyRef.current || busy || stageBusy) return false;
+    if (operationsBusyRef.current || busy) return false;
     const held = pendingSettingsRef.current;
     if ((held && (!retry || held.commandId !== attempt.commandId)) || otherSettingsReceipt) {
       setSettingsRecoveryError("이전 설정 요청의 처리 결과를 먼저 확인하세요.");
@@ -866,16 +846,14 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     if (state.kind !== "ready" || archived || attempt.eventId !== eventId ||
         !canWriteEvent({ role: state.role, userId: state.userId, memberships: state.memberships, eventId }, attempt.command)) return false;
     operationsBusyRef.current = true;
-    if (attempt.section === "stage") setStageBusy(true); else setBusy(true);
+    setBusy(true);
     setFailure(null);
     setNotice(null);
-    setStageError(null);
     setSettingsRecoveryError(null);
     commandIdCache.current.set(attempt.fingerprint, attempt.commandId);
     const unconfirmed = () => {
       pendingSettingsRef.current = attempt;
       setPendingSettings(attempt);
-      setStageConfirm(false);
       // 기본 정보 저장이 미확정이면 드로어를 닫아 처리 확인(복구) 안내가
       // 보이게 한다. 작성 중 값은 그대로 두어 다시 열면 이어서 본다.
       if (attempt.section === "basics") { setBasicsOpen(false); setSlugConfirm(false); }
@@ -927,10 +905,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             ? UNSUPPORTED_BASICS_SERVER_MESSAGE
             : typeof data?.error === "string" ? data.error : "처리하지 못했습니다.";
           if (attempt.section === "stage") {
-            stageCommandIdRef.current = null;
-            setStageConfirm(false);
-            setStageError(message);
-            if (data?.code === "ARCHIVE_PRECONDITIONS_UNAVAILABLE") setArchiveRecheckRequired(true);
             setFailure({ message });
           } else {
             setFailure({ message, field: unsupportedServer ? "serverUnsupported" : typeof data?.field === "string" ? data.field : undefined });
@@ -968,8 +942,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       if (activeSettingsEventRef.current !== attempt.eventId) return false;
       if (!retry && isOrganizationContextBlock(error)) {
         commandIdCache.current.delete(attempt.fingerprint);
-        stageCommandIdRef.current = null;
-        setStageConfirm(false);
         setFailure({ message: "현재 조직을 확인한 뒤 다시 시도하세요." });
       } else {
         unconfirmed();
@@ -979,7 +951,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       if (activeSettingsEventRef.current === attempt.eventId) {
         operationsBusyRef.current = false;
         setBusy(false);
-        setStageBusy(false);
       }
     }
   }
@@ -1131,7 +1102,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         mark: (tab.id === SETTINGS_TAB_IDS.basics ? basicsDirty : tab.id === SETTINGS_TAB_IDS.features ? featuresDirty : false) ? "저장 안 됨" : undefined,
       }))} onNavigate={(id) => {
         if (id === SETTINGS_TAB_IDS.features && workFoldRef.current) workFoldRef.current.open = true;
-        if (id === SETTINGS_TAB_IDS.stage && stageFoldRef.current) stageFoldRef.current.open = true;
       }} />
     </ConsoleWorkTabs>
   );
@@ -1164,39 +1134,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     failure?.field === field ? "settings-error" : undefined;
 
   const currentStage = state.stage.toUpperCase();
-  const stageKnown = STAGE_ORDER.includes(currentStage);
-  const stageIndex = STAGE_ORDER.indexOf(currentStage);
-  const nextStage = stageIndex >= 0 && stageIndex < STAGE_ORDER.length - 1
-    ? STAGE_ORDER[stageIndex + 1]
-    : null;
-  const stageText = stageKnown ? eventStageLabel(currentStage) : "단계 미정";
-  const stagePrompt = nextStage
-    ? `현재 ${stageText} · 다음 ${eventStageLabel(nextStage)}`
-    : currentStage === "ARCHIVED"
-      ? "보관된 행사는 읽기 전용입니다."
-      : stageKnown
-        ? "마지막 진행 단계입니다."
-        : "단계 정보가 확인되지 않아 전환할 수 없습니다.";
-  const archiveDataUnavailable = nextStage === "ARCHIVED" && (!state.closeSnapshot.archiveAvailable || archiveRecheckRequired);
-  const archiveUnavailableNames = [!state.closeSnapshot.participantsAvailable ? "참가자" : "", !state.closeSnapshot.registrationAvailable ? "접수" : "", !state.closeSnapshot.modulesAvailable ? "참여 프로그램" : ""].filter(Boolean).join(" · ") || "보관 전제";
-  const stageGuardCode = stageTransitionGuard({
-    next: nextStage,
-    openEntryDeskCount: state.openEntryDeskCount,
-    archiveDataUnavailable,
-    registrationOpen: state.registrationOpen,
-    openModules: state.openModules,
-  });
-  const stagePrecondition = stageGuardCode === "NO_ENTRY_DESK"
-    ? "진행 중으로 바꾸려면 입장 데스크를 하나 이상 가동하세요."
-    : stageGuardCode === "ARCHIVE_DATA_UNAVAILABLE"
-      ? `${archiveUnavailableNames} 상태를 확인할 수 없어 보관할 수 없습니다. 다시 확인해도 계속되면 조직 관리자에게 문의하세요.`
-      : stageGuardCode === "ARCHIVE_OPEN_WORK"
-        ? "보관하려면 접수를 닫고 진행 중인 참여 프로그램을 모두 닫아야 합니다."
-        : null;
-  // A known-failing transition is blocked before confirmation instead of
-  // sent to the server for a predictable rejection. Server rules stay
-  // authoritative; this only avoids the wasted round trip.
-  const stageBlocked = stagePrecondition !== null;
   // 보관된 행사는 서버가 모든 쓰기를 거부하므로 쓰기 affordance를 미리
   // 잠그고 이유를 밝힌다. 조회는 그대로 둔다.
   const archived = currentStage === "ARCHIVED";
@@ -1206,7 +1143,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   // Neither gate invents access; the server re-checks every command.
   const capabilities = { role: state.role, userId: state.userId, memberships: state.memberships, eventId };
     const canWriteSettings = canWriteEvent(capabilities, "event.basics.save");
-  const settingsLocked = Boolean(pendingSettings) || otherSettingsReceipt || busy || stageBusy || checkingSettings || refreshingAfterWrite;
+  const settingsLocked = Boolean(pendingSettings) || otherSettingsReceipt || busy || checkingSettings || refreshingAfterWrite;
   const ended = currentStage === "ENDED";
   const settingsNoWriteReason = "행사 정보 변경 권한이 없습니다. 필요하면 담당 행사 운영자에게 요청하세요.";
   function sectionStatusLine(status: SectionStatus | null, section: SettingsSectionId) {
@@ -1220,17 +1157,6 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         {status.message} · {status.at}
       </p>
     );
-  }
-
-  async function submitStageTransition() {
-    if (state.kind !== "ready" || !canWriteSettings || !nextStage || stageBusy || operationsBusyRef.current ||
-        pendingSettingsRef.current || otherSettingsReceipt || !stageConfirm || stageBlocked) return;
-    const payload = { stage: nextStage };
-    if (!stageCommandIdRef.current) stageCommandIdRef.current = randomCommandId();
-    const commandId = stageCommandIdRef.current;
-    await executeSettingsAttempt({ eventId, command: "event.stage", payload,
-      successMessage: `행사를 ${eventStageLabel(nextStage)} 단계로 전환했습니다.`, section: "stage",
-      commandId, fingerprint: `event.stage:${stableStringify(payload)}` });
   }
 
   // 행사 카드의 달력 블록. 저장된 날짜(state.basics)를 읽는다.
@@ -1321,9 +1247,9 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         {settingsRecoveryError ? <p role="alert">{settingsRecoveryError}</p> : null}
         {postponesEvent(pendingSettings) ? <p><ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/participants?ticket=review`}>티켓 확인이 필요한 참가자 보기</ProductLink></p> : null}
         <div className={styles.recoveryActions}>
-          <ProductButton type="button" className="button button-secondary" disabled={busy || stageBusy || checkingSettings || abandonSettingsConfirm} onClick={() => void checkSettings()}>{checkingSettings ? "확인 중…" : "서버 처리 확인"}</ProductButton>
-          <ProductButton type="button" className="button button-secondary" disabled={busy || stageBusy || checkingSettings || abandonSettingsConfirm || archived || !canWriteEvent(capabilities, pendingSettings.command)} onClick={() => void retrySettings()}>같은 요청 다시 시도</ProductButton>
-          <ProductButton type="button" variant="ghost" disabled={busy || stageBusy || checkingSettings || abandonSettingsConfirm} onClick={() => setAbandonSettingsConfirm(true)}>확인 전 그만두기</ProductButton>
+          <ProductButton type="button" className="button button-secondary" disabled={busy || checkingSettings || abandonSettingsConfirm} onClick={() => void checkSettings()}>{checkingSettings ? "확인 중…" : "서버 처리 확인"}</ProductButton>
+          <ProductButton type="button" className="button button-secondary" disabled={busy || checkingSettings || abandonSettingsConfirm || archived || !canWriteEvent(capabilities, pendingSettings.command)} onClick={() => void retrySettings()}>같은 요청 다시 시도</ProductButton>
+          <ProductButton type="button" variant="ghost" disabled={busy || checkingSettings || abandonSettingsConfirm} onClick={() => setAbandonSettingsConfirm(true)}>확인 전 그만두기</ProductButton>
         </div>
         {abandonSettingsConfirm ? <ConsoleConfirm
           summary="이미 반영된 설정은 취소되지 않습니다. 확인을 그만두고 최신 내용을 확인할까요?"
@@ -1334,12 +1260,10 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             commandIdCache.current.delete(attempt.fingerprint);
             abandonOperatorAttempt(attempt.commandId);
             forgetOperatorReceipt(attempt.commandId);
-            stageCommandIdRef.current = null;
             pendingSettingsRef.current = null;
             setPendingSettings(null);
             setSettingsRecoveryError(null);
             setAbandonSettingsConfirm(false);
-            setStageConfirm(false);
             setFailure({ message: "이전 설정이 반영됐을 수 있습니다. 최신 내용을 확인한 뒤 다시 진행하세요." });
             setRefreshingAfterWrite(true);
             setReloadTick((tick) => tick + 1);
@@ -1433,7 +1357,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         presentation="drawer"
         stickyChrome
         onClose={() => { setSlugConfirm(false); setBasicsOpen(false); }}
-        busy={busy || stageBusy || checkingSettings}
+        busy={busy || checkingSettings}
       >
         {!canWriteSettings ? (
           <p className={styles.help} role="note">{settingsNoWriteReason}</p>
@@ -1547,7 +1471,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
                 required
               />
               {basics.date && basics.date > state.basics.date ? (
-                <p id="ticket-expiry-help" className={`${styles.help} ${styles.ticketExpiryHelp}`} role="note">저장하면 현재 유효한 티켓은 새 행사 날짜에 맞춰 연장됩니다. 이미 만료·취소·철회된 티켓은 연장하지 않습니다. 참가자 로그인은 별도로 다시 인증해야 할 수 있습니다.</p>
+                <p id="ticket-expiry-help" className={`${styles.help} ${styles.ticketExpiryHelp}`} role="note">저장하면 현재 유효한 티켓은 새 행사 날짜에 맞춰 연장되고, 일정도 같은 날수만큼 함께 옮겨집니다. 이미 만료·취소·철회된 티켓은 연장하지 않습니다. 참가자 로그인은 별도로 다시 인증해야 할 수 있습니다.</p>
               ) : null}
             </div>
             <div className={styles.twoCols}>
@@ -1751,105 +1675,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
       </div>
       </details>
 
-      {/* Reopened 2026-12-01 (owner: 행사 설정을 한 번 정하는 것만): 단계 전환은 일하는 화면이 아니라 이 접힌 줄에 둔다.
-          운영 현황의 단계 알약 메뉴와 마감 흐름이 #settings-stage로 여기에 온다(전환 명령·2단계 확인·영수증은 그대로).
-          열고 닫음은 DOM(details)이 소유하고, 해시·마감 흐름이 열어 준다. */}
-      </div>
-      <div className={styles.tabPanel} data-settings-panel="stage" data-workspace-section={SETTINGS_TAB_IDS.stage}>
-      <h2 id={SETTINGS_TAB_IDS.stage} className="sr-only">진행 단계</h2>
-      <details className={styles.stageFold} data-work-fold="" data-settings-collapse="stage" ref={stageFoldRef}>
-        <summary data-disclosure-indicator="">
-          <span className={styles.foldTitle}>행사 단계</span>
-          <span className={styles.foldHint}>건너뛰거나 되돌릴 수 없어요</span>
-          <span className={styles.foldState}>{stageText}</span>
-        </summary>
-          <div
-            id="panel-settings-stage"
-            data-settings-section="stage"
-            className={`${styles.cardStage} ${highlight === "stage" ? styles.sectionFlash : ""}`}
-          >
-            <h2 id="settings-stage" className={styles.stageName}>
-              <span className={styles.stageDot} aria-hidden="true" />
-              {stageText}
-            </h2>
-            <p className={styles.stagePrompt}>{stagePrompt}</p>
-            <ol className={styles.stageTimeline} aria-label="전체 진행 단계">
-              {STAGE_ORDER.map((stage) => {
-                const isCurrent = stage === currentStage;
-                const isNext = stage === nextStage;
-                const isDone = stageIndex > STAGE_ORDER.indexOf(stage);
-                return (
-                  <li
-                    key={stage}
-                    aria-current={isCurrent ? "step" : undefined}
-                    data-done={isDone ? "true" : undefined}
-                    className={`${styles.stageStep} ${isCurrent ? styles.stageStepCurrent : ""} ${isNext && !isCurrent ? styles.stageStepNext : ""}`}
-                  >
-                    <span>{eventStageLabel(stage)}</span>
-                    {isCurrent ? (
-                      <span className={styles.stageStepMark}>현재</span>
-                    ) : isNext ? (
-                      <span className={styles.stageStepMark}>다음</span>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ol>
-            {stagePrecondition ? (
-              <div id="settings-stage-precondition" className={styles.stagePrecondition} role="note">
-                <span>{stagePrecondition}</span>
-                <span>
-                {archiveDataUnavailable ? (
-                  <ProductButton type="button" variant="ghost" disabled={refreshingAfterWrite} onClick={() => { setStageError(null); setRefreshingAfterWrite(true); setReloadTick((tick) => tick + 1); }}>{refreshingAfterWrite ? "상태 확인 중" : "상태 다시 확인"}</ProductButton>
-                ) : nextStage === "LIVE" ? (
-                  <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>입장 데스크 열기</ProductLink>
-                ) : (
-                  <>
-                    <ProductLink className="button button-secondary" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/participants/registration`)}>접수 닫기</ProductLink>
-                    {" · "}
-                    <ProductLink className="button button-secondary" href={closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`)}>프로그램 닫기</ProductLink>
-                  </>
-                )}
-                </span>
-              </div>
-            ) : null}
-            {stageError ? <ConsoleFeedback kind="error">{stageError}</ConsoleFeedback> : null}
-            {stageNotice ? <ConsoleFeedback kind="success">{stageNotice}</ConsoleFeedback> : null}
-            <div className={styles.stageActions}>
-              {!canWriteSettings ? (
-                <p className={styles.help}>행사 단계 변경 권한이 없습니다.</p>
-              ) : nextStage && !stageConfirm ? (
-                <ProductButton
-                  type="button"
-                  className="button button-secondary"
-                  onClick={() => {
-                    setStageError(null);
-                    setStageNotice(null);
-                    setStageConfirm(true);
-                  }}
-                  disabled={settingsLocked || stageBlocked}
-                  aria-describedby={stageBlocked ? "settings-stage-precondition" : undefined}
-                >
-                  {eventStageLabel(nextStage)} 단계로 전환
-                </ProductButton>
-              ) : nextStage ? (
-                <StageTransitionConfirmation className={styles.stageConfirmation} label={eventStageLabel(nextStage)}
-                  busy={stageBusy} disabled={settingsLocked || stageBlocked} cancelDisabled={settingsLocked}
-                  retry={Boolean(stageCommandIdRef.current && stageError)}
-                  describedBy={stageBlocked ? "settings-stage-precondition" : undefined}
-                  onConfirm={() => void submitStageTransition()}
-                  onCancel={() => { setStageConfirm(false); setStageError(null); }}>
-                  {nextStage === "ENDED" ? (
-                    <p className={styles.help}>
-                      종료하면 참가자 변경이 막힙니다. 승인 대기 등 필요한 참가자 처리는 종료 전에 마치세요.
-                      결과 보고서는 생성 시점 값으로 고정됩니다. 종료 뒤 마감 집계를 생성·검토하고 확정(수정 잠금)할 수 있으며, 편집이나 공유 완료 기록만으로 집계가 갱신되지는 않습니다.
-                    </p>
-                  ) : null}
-                </StageTransitionConfirmation>
-              ) : null}
-            </div>
-          </div>
-      </details>
+      {/* 진행 단계는 2026-12-14부터 개요의 「진행 단계」 카드에서 바꾼다(owner). */}
       </div>
 
       <div className={styles.settingsFooter}>
@@ -1872,6 +1698,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           <p className="sr-only">저장·게시·전환 결과는 각 구역과 여기에 표시됩니다.</p>
         )}
       </div>
+      {state.role === "AGENCY" ? <EventDeleteZone eventId={eventId} eventName={state.basics.name} /> : null}
 
       </div>
       </div>

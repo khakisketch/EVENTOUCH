@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { noticeHex, noticeInk } from "../../../lib/notice-color";
 import RichText from "../../ui/RichText";
 import GuideIcon from "./GuideIcon";
 import styles from "./public-event.module.css";
@@ -8,6 +9,9 @@ export type GuideNotice = {
   title: string;
   body: string;
   pinned?: boolean;
+  /** The notice's own card colors ("#rrggbb"); absent = the page's own look. */
+  color?: string;
+  textColor?: string;
   /** Console preview only: the notice being edited. */
   editing?: boolean;
   /** Console preview only: a note under the body (for example "게시 전 · 초안 미리보기"). */
@@ -30,6 +34,14 @@ export default function GuideNoticeList({
   headingLevel?: 2 | 3;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
+  // A notice with its own colors is a colored card; its title and text take the chosen ink (or one that reads).
+  const colored = (notice: GuideNotice): CSSProperties | undefined => {
+    const color = noticeHex(notice.color);
+    const textColor = noticeHex(notice.textColor);
+    if (!color && !textColor) return undefined;
+    const ink = noticeInk(color, textColor);
+    return { ...(color ? { background: color } : {}), ...(ink ? { color: ink } : {}) };
+  };
   const ordered = [...notices].sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true));
   return (
     <div className={styles.card}>
@@ -39,6 +51,8 @@ export default function GuideNoticeList({
             key={notice.id || "new"}
             data-pinned={notice.pinned || undefined}
             data-editing={notice.editing || undefined}
+            data-colored={colored(notice) ? "" : undefined}
+            style={colored(notice)}
             className={notice.editing ? editingClassName : undefined}
           >
             <span className={styles.noticeIcon} aria-hidden="true"><GuideIcon type="notice" /></span>

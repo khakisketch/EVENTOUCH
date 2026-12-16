@@ -64,9 +64,11 @@ test('approved overview design stays locked', () => {
   // steps, ring, go-live action and checklist; the count card holds counts, capacity bar and 14-day trend.
   assert.match(source, /\{prepHero\}\s*\{liveBoard\}/u);
   assert.doesNotMatch(source, /prepCards/u, 'no separate readiness section under the board');
-  assert.match(source, /<ol className=\{board\.steps\} aria-label="진행 단계">/u, 'stage reads as steps, not an arrow sentence');
+  // 2026-12-14 (owner): the steps moved out of the readiness card into the 「진행 단계」 card (StageProgress), shown in every stage.
+  assert.match(source, /\{stageCard\}\s*\{prepHero\}\s*\{liveBoard\}/u, 'stage reads as steps, not an arrow sentence');
+  assert.match(fs.readFileSync(path.join(root, 'StageProgress.tsx'), 'utf8'), /<ol className=\{styles\.steps\}>/u);
   assert.doesNotMatch(source, /<span aria-hidden="true"> → <\/span>/u);
-  assert.match(source, /<Link className=\{board\.footAction\} variant="secondary" href=\{`\$\{base\}\/settings#settings-stage`\}>\{goLiveReady \? "진행 중으로 전환"/u, 'one go-live action in the board');
+  assert.match(source, /<Link className=\{board\.footAction\} variant="secondary" href=\{`\$\{base\}#event-stage`\}>\{goLiveReady \? "진행 중으로 전환"/u, 'one go-live action in the board');
   assert.doesNotMatch(source, /ArrowRightIcon/u, 'no arrow glyphs on the overview');
   assert.match(boardCss, /\.ring \{[^}]*conic-gradient\(var\(--brand\)/su, 'readiness reads as a ring');
   assert.match(boardCss, /\.liveDark \{[^}]*var\(--ink\)/su, 'the live card is ink');
@@ -168,7 +170,8 @@ test('compact work rows and mobile page action retain readable names and control
   assert.match(source, /variant=\{boardStage \? "rows" : undefined\}/u, 'prep and live share the icon rows; the ended stage keeps its single task');
   // 2026-12-01: 참가자 페이지 열기·링크 복사는 헤더에서 빠졌다. 공유는 참가자 화면의 행사 안내 QR 창이 맡고, 헤더에는 확인 시각과 새로고침만 남는다.
   assert.doesNotMatch(source, /참가자 페이지 열기|참가자 페이지 링크 복사|copyParticipantLink|participantPageHref|linkCopied|ExternalLinkIcon|pageLink/u);
-  assert.match(source, /const headerActions = overview\.canManageEvent \? \(\s*<span className=\{`\$\{styles\.overviewUpdated\} console-header-updated`\}>/u, '확인 시각 묶음은 관리 권한에만 달려 있다');
+  // 2026-12-14: 「새 공지 올리기」 is a bar above the 진행 단계 card, not a header button; the header keeps the check time.
+  assert.match(source, /const headerActions = overview\.canManageEvent \? \(\s*<>\s*<span className=\{`\$\{styles\.overviewUpdated\} console-header-updated`\}>/u, '확인 시각 묶음은 관리 권한이 있을 때만 머리에 둔다');
   assert.match(source, /<ConsoleRefreshButton label="새로고침" hint=\{`\$\{updatedLabel\} \$\{updatedTime\}`\}/u, 'the check time is the refresh button tooltip, so phones can draw the icon alone');
   assert.doesNotMatch(source, /console-header-group/u);
   assert.match(source, /href=\{eventCloseHref\(eventId\)\}/);

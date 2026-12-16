@@ -1,4 +1,4 @@
-import { contrastRatio, normalizeHomeStyle, type HomeStyle } from "./attendee-home";
+import { DEFAULT_HOME_STYLE, contrastRatio, normalizeHomeStyle, type HomeStyle } from "./attendee-home";
 import { normalizeEventColor } from "./event-palette";
 
 // Which of the two attendee looks an event gets, and with which colors. a1 (white
@@ -31,4 +31,15 @@ export function attendeeLook(homeStyleInput: HomeStyle | unknown, accent?: strin
   const custom = contrastRatio(chosen, WHITE) >= WHITE_LIKE;
   const color = accent ? normalizeEventColor(accent) : custom ? chosen : normalizeEventColor("");
   return custom ? { mode: "a2", color, ground: chosen } : { mode: "a1", color, ground: null };
+}
+
+/**
+ * The attendee home's own look (owner 2026-12-09, 시안 6): under the banner the home is white
+ * unless the agency picked a ground color. The untouched sky default stays the ground of the
+ * other attendee screens (attendeeLook); a chosen color still grounds the home as a2.
+ */
+export function homeLook(homeStyleInput: HomeStyle | unknown, accent?: string | null): AttendeeLook {
+  const homeStyle = normalizeHomeStyle(homeStyleInput);
+  if (homeStyle.backgroundColor.toUpperCase() !== DEFAULT_HOME_STYLE.backgroundColor.toUpperCase()) return attendeeLook(homeStyle, accent);
+  return { mode: "a1", color: normalizeEventColor(accent ?? ""), ground: null };
 }

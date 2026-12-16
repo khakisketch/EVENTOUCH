@@ -27,7 +27,9 @@ test('console phone previews wear the attendee look and keep no private ink algo
   const guide = read('app/event/[slug]/page.tsx');
   assert.match(guide, /readAttendeeTheme\(slug, workspace\)/u, 'the guide reads the published look in one place');
   assert.doesNotMatch(guide, /function keyvisualSource|function text\(/u);
-  for (const part of ['GuideSection', 'GuideNoticeList', 'GuideVenueCard']) assert.match(guide, new RegExp(`<${part}\\b`, 'u'), `the public guide draws its sections with ${part}`);
+  for (const part of ['GuideSection', 'GuideVenueCard']) assert.match(guide, new RegExp(`<${part}\\b`, 'u'), `the public guide draws its sections with ${part}`);
+  // 2026-12-10 (owner, keep it simple): notices live in the home story rail, not on the guide page.
+  assert.doesNotMatch(guide, /<GuideNoticeList\b/u);
   const fields = read('app/console/events/[id]/settings/fields/FieldsPhonePreview.tsx');
   assert.match(fields, /<AttendeeSurface\b/u);
   assert.match(fields, /<AttendeeSurface color=\{theme\.accent \?\? undefined\}/u);

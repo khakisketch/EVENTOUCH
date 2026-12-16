@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import AttendeeHomeLanding from "../../../../event/[slug]/home/AttendeeHomeLanding";
+import { StoryStill } from "../../../../event/[slug]/home/HomeStories";
 import attendeeHomeStyles from "../../../../event/[slug]/home/home.module.css";
 import publicStyles from "../../../../event/[slug]/public-event.module.css";
 import GuideSection from "../../../../event/[slug]/GuideSection";
@@ -46,7 +47,7 @@ export type PreviewDesign = {
   showVenue: boolean;
 };
 
-export type PreviewNotice = { id: string; title: string; body: string; pinned: boolean; editing: boolean; unpublished: boolean };
+export type PreviewNotice = { id: string; title: string; body: string; pinned: boolean; color?: string; textColor?: string; editing: boolean; unpublished: boolean };
 export type PreviewProgram = PublicProgramScheduleItem & { editing: boolean; unpublished: boolean };
 export type PreviewVenue = { name: string; address: string; directions: string; contact: string; description: string; mapUrl: string | null; mapAlt: string; editing: boolean };
 
@@ -62,6 +63,10 @@ const PHONE_VIEWPORT = 700;
 const RAIL_WIDTH = 300;
 
 type Props = {
+  // 게시된 참가자 화면 주소 (/event/슬러그). 「직접 눌러 보기」는 이 실제 화면을 폰 안에 그대로 띄운다.
+  liveHref?: string;
+  /** Why the real attendee view is not offered yet (an event not public yet). */
+  liveNote?: string;
   eventName: string;
   eventDate: string;
   screen: PreviewScreen;
@@ -90,8 +95,10 @@ type Props = {
   onClose?: () => void;
 };
 
-export default function ContentPhonePreview({ eventName, eventDate, screen, onScreen, editingScreen, onEditScreen, source, canCompare, onSource, audience, onAudience, design, notices, programs, venue, notPublished, designHref, imageSrc, mode = "rail", onExpand, onClose }: Props) {
+export default function ContentPhonePreview({ liveHref, liveNote, eventName, eventDate, screen, onScreen, editingScreen, onEditScreen, source, canCompare, onSource, audience, onAudience, design, notices, programs, venue, notPublished, designHref, imageSrc, mode = "rail", onExpand, onClose }: Props) {
   const stage = mode === "stage";
+  // 직접 눌러 보기: 그림이 아니라 실제 참가자 화면. 홈의 칸을 누르고 공지를 열고 뒤로 가는 것까지 참가자와 같다.
+  const [live, setLive] = useState(Boolean(liveHref));
   const hostRef = useRef<HTMLDivElement | null>(null);
   // Stage fit: on a real phone the screen fills the viewport edge to edge
   // (no frame); on larger screens the device simulator is drawn as large as
@@ -157,6 +164,17 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
               shortViewport
             />
           </div>
+        ) : screen === "notice" && design.showAnnouncements && notices.length ? (
+          // An attendee meets notices as stories (공지사항 tile), so the phone draws the one being edited that way.
+          <AttendeeSurface color={design.accent}>
+            <StoryStill
+              stories={notices.map((item) => ({ id: item.id || "new", kind: "notice", title: item.title || "제목 없음", body: item.body, pinned: item.pinned, color: item.color, textColor: item.textColor }))}
+              index={Math.max(0, notices.findIndex((item) => item.editing))}
+              account={{ name: eventName || "공지", avatar: design.keyvisualUrl || null, imageSrc }}
+              height={PHONE_VIEWPORT}
+              footer={editingNotice?.unpublished ? <p className={styles.draftTag}>게시 전 · 초안 미리보기</p> : null}
+            />
+          </AttendeeSurface>
         ) : (
           <AttendeeSurface color={design.accent} className={styles.page}>
             <div className={publicStyles.guideBody}>
@@ -172,6 +190,8 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
                           title: item.title || "제목 없음",
                           body: item.body,
                           pinned: item.pinned,
+                          color: item.color,
+                          textColor: item.textColor,
                           editing: item.editing,
                           footer: item.editing && item.unpublished ? <p className={styles.draftTag}>게시 전 · 초안 미리보기</p> : null,
                         }))}
@@ -214,11 +234,21 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
         )}
     </>
   );
+  const liveBody = liveHref ? (
+    <iframe
+      key={liveHref}
+      src={liveHref}
+      title="참가자 화면 미리보기 (직접 눌러 볼 수 있어요)"
+      data-live-preview
+      style={{ display: "block", width: "100%", height: stage && fit ? `${fit.height}px` : `${PHONE_VIEWPORT}px`, border: 0, background: "#fff" }}
+    />
+  ) : null;
+  const bodyEl = live && liveBody ? liveBody : screenBody;
   const bareEl = (
     <div className={styles.phone}>
       <div className={styles.viewport}>
         <div className={styles.screen} ref={screenRef} style={frameStyle} tabIndex={0} role="region" aria-label={screenLabel}>
-          {screenBody}
+          {bodyEl}
         </div>
       </div>
     </div>
@@ -234,12 +264,17 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
       contentRef={screenRef}
       contentStyle={frameStyle}
     >
-      {screenBody}
+      {bodyEl}
     </DeviceFrame>
   );
 
   // Only the home screen differs between a first visit and a registered attendee; the guide pages are the same.
-  const head = (
+  const liveToggle = liveHref ? (
+    <ProductButton type="button" variant={live ? "secondary" : "ghost"} className={styles.editEntry} aria-pressed={live} data-live-toggle onClick={() => setLive((value) => !value)}>
+      {live ? "작성 중인 초안 보기 (그림)" : "참가자 화면 직접 눌러 보기"}
+    </ProductButton>
+  ) : null;
+  const head = live ? null : (
     <PreviewHead
       source={source} onSource={onSource} canCompare={canCompare}
       audience={audience} onAudience={onAudience}
@@ -249,7 +284,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
       tone={stage ? "dark" : "light"}
     />
   );
-  const screenTabs = (
+  const screenTabs = live ? null : (
     <div className={styles.screenTabs} role="group" aria-label="미리볼 화면">
       {SCREENS.map((item) => (
         <button key={item.id} type="button" className={styles.screenTab} aria-pressed={screen === item.id} onClick={() => onScreen(item.id)}>
@@ -259,7 +294,7 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
     </div>
   );
 
-  const editEntry = screen === "home" ? (
+  const editEntry = live ? null : screen === "home" ? (
     <ProductLink variant="ghost" className={styles.editEntry} href={designHref}>홈 디자인 편집 ↗</ProductLink>
   ) : screen !== editingScreen ? (
     <ProductButton type="button" variant="ghost" className={styles.editEntry} onClick={() => onEditScreen(screen)}>{SCREENS.find((item) => item.id === screen)?.label} 편집 ↗</ProductButton>
@@ -270,7 +305,8 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
       <div className={`${styles.stage} ${fit?.bare ? styles.stageBare : ""}`}>
         <div className={styles.stageBar}>
           {head}
-          <p className={styles.basis} data-preview-basis>{basisLabel}</p>
+          <p className={styles.basis} data-preview-basis>{live ? "참가자 화면 (게시본)" : basisLabel}</p>
+          {liveToggle}
           {screenTabs}
           {editEntry}
           <button type="button" className={styles.stageClose} onClick={onClose}>닫기</button>
@@ -285,14 +321,18 @@ export default function ContentPhonePreview({ eventName, eventDate, screen, onSc
   return (
     <aside className={styles.rail} aria-label="참가자 폰 미리보기">
       <h2 className="sr-only">참가자 폰 미리보기</h2>
+      {live ? null : (
       <label className={styles.previewSelect}>폰에 보일 화면
         <select aria-label="미리볼 화면" value={screen} onChange={(event) => onScreen(event.target.value as PreviewScreen)}>
           {SCREENS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
       </label>
+      )}
       {editEntry}
       {head}
-      <p className={styles.basis} data-preview-basis>{basisLabel}</p>
+      <p className={styles.basis} data-preview-basis>{live ? "참가자 화면 (게시본) · 직접 눌러 보세요" : basisLabel}</p>
+      {liveNote && !liveHref ? <p className={styles.basis} data-live-note>{liveNote}</p> : null}
+      {liveToggle}
       {phoneEl}
       <p className="sr-only">
         <span className={styles.swatch} style={{ background }} aria-hidden="true" />

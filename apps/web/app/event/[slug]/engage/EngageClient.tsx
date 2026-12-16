@@ -115,6 +115,8 @@ type EngageState =
       quizConfig: { menuTitle: string; textColor: string; bgColor: string };
       /** Own result per quiz, present only after its answer was revealed. */
       quizResults: Record<string, "CORRECT" | "INCORRECT">;
+      // The server's own-score for revealed quizzes (null when none is revealed yet).
+      quizScore: { correct: number; total: number } | null;
       // The event's own home color: the page sits on it like the attendee home.
       ground: string;
       // The banner the agency published, for the page header.
@@ -154,6 +156,12 @@ type PendingPhoto = {
 
 function isRetryableStatus(status: number): boolean {
   return status === 408 || status === 425 || status === 429 || status >= 500;
+}
+
+function readQuizScore(value: unknown): { correct: number; total: number } | null {
+  const record = asRecord(value);
+  if (!record || !Number.isSafeInteger(record.correct) || !Number.isSafeInteger(record.total) || Number(record.total) < 1) return null;
+  return { correct: Number(record.correct), total: Number(record.total) };
 }
 
 function parseModule(value: unknown, responses: Array<{ moduleId: string }>): PublicModule | null {
@@ -640,6 +648,8 @@ export default function EngageClient({ slug }: { slug: string }) {
               const item = asRecord(value);
               return item && typeof item.moduleId === "string" && (item.result === "CORRECT" || item.result === "INCORRECT") ? [[item.moduleId, item.result]] : [];
             })),
+            // The score is personal: only the ticket-authenticated workspace carries it (the public one is anonymous).
+            quizScore: readQuizScore(workspace?.quizScore),
             ground: normalizeHomeStyle((publicData.workspace?.pageExperience as { published?: { homeStyle?: unknown } } | undefined)?.published?.homeStyle).backgroundColor,
             theme: readAttendeeTheme(slug, publicData.workspace),
           });
@@ -1449,6 +1459,7 @@ export default function EngageClient({ slug }: { slug: string }) {
           <div className={styles.progressText}>
             <p className={styles.progressTitle}>{progressDone === progressTotal ? "모두 참여했어요" : `참여 ${progressDone}/${progressTotal}`}</p>
             <p className={styles.progressSub}>{progressDone === progressTotal ? `${progressKinds} ${progressTotal}개를 마쳤습니다.` : `${progressKinds} ${progressTotal}개 중 ${progressDone}개를 마쳤습니다.`}</p>
+            {state.quizScore ? <p className={styles.progressSub}>내 퀴즈 점수: {state.quizScore.total}문제 중 {state.quizScore.correct}문제 정답</p> : null}
           </div>
           <div className={styles.progressBar} role="progressbar" aria-label="참여 완료" aria-valuemin={0} aria-valuemax={progressTotal} aria-valuenow={progressDone}><i style={{ width: `${Math.round((progressDone / progressTotal) * 100)}%` }} /></div>
         </section>

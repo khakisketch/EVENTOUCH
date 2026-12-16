@@ -11,17 +11,19 @@ import GuideNoticeList from "../GuideNoticeList";
 import { fetchWithDeadline } from "../../../../lib/request-deadline";
 import styles from "./home.module.css";
 import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey } from "./AttendeeHomeLanding";
+import { koreaClock, parseHomeSessions, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeStateMessage from "../ui/AttendeeStateMessage";
 import AttendeeListRow, { AttendeeList } from "../ui/AttendeeListRow";
 import BottomAction from "../ui/BottomAction";
-import { attendeeLook } from "../../../../lib/attendee-look";
+import { homeLook } from "../../../../lib/attendee-look";
 import { readAttendeeTheme } from "../event-theme";
 import { normalizeHomeMenus, type HomeMenus, type HomeProgram } from "../../../../lib/attendee-home-menus";
 import { isRecoveryBlocked, useVerificationMode } from "../../../../lib/use-verification-mode";
 import { usePublicOrganizerContact } from "../../../../lib/use-public-organizer-contact";
+import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
 import { useUnsavedNavigationGuard } from "../../../../lib/use-unsaved-navigation-guard";
 import type { GuestReceiptPointer } from "../../../../lib/receipt-recovery";
 import { useCommandIds, useGuestReceipts } from "../../../../lib/use-guest-receipts";
@@ -31,6 +33,7 @@ import { consumeTicketIntake, fetchAttendeeTicket, forgetRefusedTicket, settleVe
 import { noTicketHereNote } from "../attendee-guidance";
 import { signupAvailability, type SignupAvailability } from "../signup-availability";
 import { asRecord, text } from "../../../../lib/json-guards";
+import { noticeHex } from "../../../../lib/notice-color";
 
 // The scanner (and its decoder) loads only when the attendee opens it: the
 // home shell never pays for jsQR until the first booth scan.
@@ -67,7 +70,19 @@ const HOME_REFRESH_INTERVAL_MS = 4500;
 // counter there, so those tabs refresh on a slower beat (2026-11-23).
 const HOME_IDLE_REFRESH_INTERVAL_MS = 20000;
 
-type Notice = { id: string; title: string; body: string; pinned?: boolean };
+type Notice = { id: string; title: string; body: string; pinned?: boolean; color?: string; textColor?: string; at?: string };
+
+// The home's one status chip, said the way the ticket says it (TicketView entryLabel), shortened.
+function homeStatusLabel(participant: Record<string, unknown>): string | null {
+  const status = text(participant.status).toUpperCase();
+  const paid = ["FREE", "PAID"].includes(text(participant.paymentStatus).toUpperCase());
+  if (status === "APPROVED" && paid) return participant.inside === true ? "입장 중" : participant.everIn === true ? "입장 완료" : "참가 확정";
+  if (status === "APPROVED") return "결제 확인 필요";
+  if (status === "PENDING") return "승인 대기";
+  if (status === "WAITLIST") return "대기 명단";
+  if (status === "CANCELLED") return "신청 취소";
+  return null;
+}
 
 type Team = { id: string; name: string; order: number };
 type VoteCount = { count: number; ranks: { 1: number; 2: number; 3: number } };
@@ -177,8 +192,19 @@ type LoadState =
       accent: string | null;
       homeMenus: HomeMenus;
       programs: HomeProgram[];
+      sessions: HomeSession[];
+      /** The event's own day and hours, and the published 행사 소개 the home shows as the organizer's welcome. */
+      eventTime: HomeEventTime;
+      intro: string;
+      venue: string;
+      /** The organizer's 참가자 문의처 from the public read ("" when none): one line at the bottom of the home. */
+      contact?: string;
+      /** Whom the home greets and the one status chip; null without a ticket. */
+      attendee: { name: string; status: string | null; reentry?: boolean } | null;
       photos: HomePhoto[];
       hasTicket: boolean;
+      /** 운영자 미리보기(?preview=attendee): 신청을 마친 참가자 홈을 그대로 보여 주는 가짜 상태. 티켓·쓰기는 서버가 거절한다. */
+      preview?: boolean;
       ticketToken: string;
       notices: Notice[];
       teams: Team[];
@@ -378,6 +404,14 @@ export default function HomeShell({ slug }: { slug: string }) {
   const [completedCommands, setCompletedCommands] = useState<Record<string, CompletedGuestCommand>>({});
   const [recoveringCommandKey, setRecoveringCommandKey] = useState<string | null>(null);
   const [detailDirty, setDetailDirty] = useState(false);
+  // The Korean wall clock for the 「지금 진행 중」 card, read after mount so server and client markup agree.
+  const [clock, setClock] = useState<{ date: string; time: string } | null>(null);
+  useEffect(() => {
+    const tick = () => setClock(koreaClock(new Date()));
+    tick();
+    const timer = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [activeWrites, setActiveWrites] = useState(0);
   const { receipts, receiptsRef, storageAvailable: receiptStorageAvailable, rememberReceipt, forgetReceipt } = useGuestReceipts(slug);
   const [receiptMessage, setReceiptMessage] = useState<string | null>(null);
@@ -524,8 +558,9 @@ export default function HomeShell({ slug }: { slug: string }) {
             workspace?: {
               notices?: unknown;
               modules?: unknown;
+              program?: unknown;
               photos?: unknown;
-              pageExperience?: { published?: { homeMenus?: unknown; showAnnouncements?: unknown } } | null;
+              pageExperience?: { published?: { homeMenus?: unknown; showAnnouncements?: unknown; intro?: unknown; showVenue?: unknown } } | null;
           } | null;
         } | null;
         const eventName = text(publicData?.event?.name);
@@ -548,6 +583,8 @@ export default function HomeShell({ slug }: { slug: string }) {
           return typeof item?.id === "string" && typeof item.title === "string" ? [{ id: item.id, title: item.title, ...(typeof item.type === "string" ? { type: item.type } : {}), ...(typeof item.status === "string" ? { status: item.status } : {}) }] : [];
         }) : [];
         const hasPrograms = programs.length > 0;
+        const sessions = parseHomeSessions(publicData.workspace?.program, text(asRecord(event)?.date) || null);
+        const eventTime: HomeEventTime = { date: text(asRecord(event)?.date) || null, start: text(asRecord(event)?.start) || null, end: text(asRecord(event)?.end) || null };
         // Whether the intake takes applications now: the no-ticket home offers "처음 신청하기" by it, and a cancelled ticket's "다시 신청하기" follows the same rule.
         const signup = signupAvailability({
           stage: text(event.stage),
@@ -567,6 +604,9 @@ export default function HomeShell({ slug }: { slug: string }) {
         // ticket, application and engage screens read.
         const { keyvisual, defaultHomeBanner, homeStyle, accent = null } = readAttendeeTheme(slug, publicData.workspace);
         const homeMenus = normalizeHomeMenus(publishedPage?.homeMenus);
+        const intro = text(publishedPage?.intro);
+        const venue = publishedPage && (publishedPage as { showVenue?: unknown }).showVenue === false ? "" : text(asRecord(asRecord(publicData.workspace)?.venue)?.name);
+        const contact = publicRecoveryContact(publicData.workspace, event.features);
         // The photo-first home lists approved participant photos only, and only
         // while the 사진 feature is on. The public projection also carries an
         // attendee's own pending photo; parseHomePhotos drops everything that
@@ -583,6 +623,9 @@ export default function HomeShell({ slug }: { slug: string }) {
                 title: notice.title,
                 body: text(notice.body),
                 pinned: notice.pinned === true,
+                ...(noticeHex(notice.color) ? { color: noticeHex(notice.color) } : {}),
+                ...(noticeHex(notice.textColor) ? { textColor: noticeHex(notice.textColor) } : {}),
+                ...(typeof notice.at === "string" ? { at: notice.at } : {}),
               }];
             })
           : [];
@@ -596,6 +639,9 @@ export default function HomeShell({ slug }: { slug: string }) {
         }>(slug, { ...intake, signal: controller.signal });
         const serverClock = captureServerClock(ticketData?.serverTimeMs, ticketReadStarted, performance.now(), Date.now());
         if (!ticket && ticketRes.status === 404) {
+          // 운영자 미리보기: 콘솔의 폰 안에서 신청을 마친 참가자 홈을 그대로 눌러 볼 수 있게 한다. 게시된 내용만 쓰고, 가짜 토큰은
+          // 서버가 어떤 읽기·쓰기에서도 거절하므로 참가자 데이터는 만들어지지 않는다.
+          const previewAttendee = new URLSearchParams(window.location.search).get("preview") === "attendee";
           if (!cancelled) {
             currentContextRef.current = { slug, eventId: text((event as { id?: unknown }).id), ticketToken: "" };
             setState({
@@ -608,9 +654,16 @@ export default function HomeShell({ slug }: { slug: string }) {
               accent,
               homeMenus,
               programs,
+              sessions,
+              eventTime,
+              intro,
+              venue,
+              contact,
+              attendee: previewAttendee ? { name: "미리보기 참가자", status: "참가 확정", reentry: true } : null,
               photos,
-              hasTicket: false,
-              ticketToken: "",
+              hasTicket: previewAttendee,
+              preview: previewAttendee || undefined,
+              ticketToken: previewAttendee ? "preview-attendee" : "",
               notices,
               teams: [],
               voteCounts: {},
@@ -831,6 +884,12 @@ export default function HomeShell({ slug }: { slug: string }) {
             accent,
             homeMenus,
             programs,
+            sessions,
+            eventTime,
+            intro,
+            venue,
+            contact,
+            attendee: { name: text(ticketData.participant.name), status: homeStatusLabel(ticketData.participant), reentry: asRecord(workspace)?.allowReentry !== false },
             photos,
             hasTicket: true,
             ticketToken: resolvedTicket,
@@ -1191,14 +1250,20 @@ export default function HomeShell({ slug }: { slug: string }) {
     );
   }
 
+  // 하단 캡슐 없음(소유자 2026-12-11 「티켓 화면 아래 캡슐」이 거슬림): 모든 화면은 위쪽 ← 한 줄로 돌아가고,
+  // 홈의 네 칸이 메뉴다.
+
+
   const activeMenu = activeTab === "application" ? { label: "모바일 티켓" } : activeTab ? HOME_MENUS.find((menu) => menu.key === activeTab) ?? null : null;
 
   // a1 white ground unless the agency picked a ground color (a2); the same look as the landing.
   const homeDesign = activeTab === null || activeTab === "qr" || activeTab === "application";
-  const look = homeDesign ? attendeeLook(state.homeStyle, state.accent) : { color: state.accent, mode: "a1" as const, ground: null };
+  // The ticket and the application read like the home (2026-12-10): the untouched sky-blue default
+  // becomes the home's quiet grey; a ground the operator picked stays on all three.
+  const look = homeDesign ? homeLook(state.homeStyle, state.accent) : { color: state.accent, mode: "a1" as const, ground: null };
   return (
     <SignupContext.Provider value={state.signup}>
-    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color ?? undefined} mode={look.mode} ground={look.ground} className={styles.homePage} style={homeDesign ? homeSurfaceStyle(state.homeStyle) : undefined}>
+    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color ?? undefined} mode={look.mode} ground={look.ground} className={styles.homePage} data-home-view={activeTab ?? "home"} style={homeDesign && look.mode !== "a1" ? homeSurfaceStyle(state.homeStyle) : undefined}>
       {recovery}
       {activeTab === null ? (
         <AttendeeHomeLanding
@@ -1210,8 +1275,18 @@ export default function HomeShell({ slug }: { slug: string }) {
           accent={state.accent}
           homeMenus={state.homeMenus}
           programs={state.programs}
+          sessions={state.sessions}
+          clock={clock}
+          event={state.eventTime}
+          intro={state.intro}
+          venue={state.venue}
+          attendee={state.attendee}
+          notices={state.notices}
+          roulette={state.rouletteConfig ? { open: state.rouletteConfig.open, endsAt: state.rouletteConfig.endsAt } : null}
+          contact={state.contact ?? ""}
           photos={state.photos}
           slug={slug}
+          guideQuery={state.preview ? "?preview=attendee" : undefined}
           hasPrograms={state.hasPrograms}
           unavailable={state.unavailable}
           onOpen={openTab}
@@ -1219,6 +1294,7 @@ export default function HomeShell({ slug }: { slug: string }) {
         />
       ) : (
         <>
+          {/* Every screen, the ticket too, leaves by the ← at the top (and the browser's back). */}
           <header className={styles.detailHeader}>
             <button
               ref={detailBackRef}
@@ -1242,10 +1318,12 @@ export default function HomeShell({ slug }: { slug: string }) {
         {/* One mobile-ticket entry: ?view=application is the same ticket with the application details opened. */}
         {(activeTab === "qr" || activeTab === "application") && (
           <TicketView
+            sample={Boolean(state.preview)}
             slug={slug}
             initialTicket={state.ticketToken}
             embedded
             onOpenPlay={() => openTab("play")}
+            docked
             signup={state.signup}
             openApplication={activeTab === "application"}
             theme={{ homeStyle: state.homeStyle, keyvisual: state.keyvisual, defaultHomeBanner: state.defaultHomeBanner, accent: state.accent }}
@@ -1319,6 +1397,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             stampStatus={state.stampStatus}
             pending={Boolean(pendingCommands[`${slug}:stamp`])}
             onDirtyChange={onDetailDirtyChange}
+            onExit={returnToMenu}
             onVisit={async (code) => {
               const data = await postGuestCommand(state.eventId, "stamp", "booth.visit", { code });
               refresh();
@@ -1464,16 +1543,13 @@ function NoticeTab({ slug, notices }: { slug: string; notices: Notice[] }) {
       <AttendeeStateMessage kind="empty" icon="board" title="등록된 공지사항이 없습니다." action={{ label: "행사 안내 보기", href: `/event/${encodeURIComponent(slug)}` }} />
     );
   }
-  // The same notice list the public guide renders (GuideNoticeList), so a notice looks the same in both places.
+  // From the menu, the plain list (the home's 공지사항 tile opens the same notices as stories).
   return (
-    <>
-      <GuideNoticeList
-        notices={notices}
-        headingLevel={2}
-        imageSrc={(fileId) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`}
-      />
-      <p className={styles.noticeMore}><ProductLink variant="ghost" href={`/event/${encodeURIComponent(slug)}`}>행사 안내 보기 <span aria-hidden="true">→</span></ProductLink></p>
-    </>
+    <GuideNoticeList
+      notices={notices}
+      headingLevel={2}
+      imageSrc={(fileId) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`}
+    />
   );
 }
 
@@ -2014,6 +2090,7 @@ function StampTab({
   pending,
   onDirtyChange,
   onVisit,
+  onExit,
 }: {
   slug: string;
   hasTicket: boolean;
@@ -2029,8 +2106,10 @@ function StampTab({
   pending: boolean;
   onDirtyChange: (dirty: boolean) => void;
   onVisit: (code: string) => Promise<{ name: string; booth: string; delta: number | null; balance: number | null }>;
+  onExit: () => void;
 }) {
   const [code, setCode] = useState("");
+  const [manualOpen, setManualOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [failure, setFailure] = useState<{ message: string; limitReached: boolean } | null>(null);
@@ -2057,7 +2136,7 @@ function StampTab({
   const canVisit = Boolean(nextBooth);
 
   useEffect(() => {
-    if (!canVisit || mode !== "SELF") setCameraOpen(false);
+    setCameraOpen(canVisit && mode === "SELF");
   }, [canVisit, mode]);
 
   useEffect(() => {
@@ -2111,6 +2190,61 @@ function StampTab({
       busyRef.current = false;
       setBusy(false);
     }
+  }
+
+  // 직접 인증: like a messenger QR scanner, the camera opens at once and fills the screen; the booth code is the
+  // fallback behind 「코드 입력」 (owner 2026-12-15). The booth list is not shown here.
+  if (mode === "SELF" && canVisit && !stampStatus) {
+    const result = done ?? failure?.message ?? null;
+    return (
+      <div className={styles.stampScanner} role="region" aria-label="부스 QR 스캔">
+        <div className={styles.stampScanBar}>
+          <button type="button" className={styles.stampScanBarButton} onClick={onExit} aria-label="닫기">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+          </button>
+          <h2 className={styles.stampScanTitle}>부스 QR 스캔</h2>
+          <button type="button" className={styles.stampScanBarButton} data-stamp-manual onClick={() => setManualOpen(true)} disabled={busy || pending}>코드 입력</button>
+        </div>
+        <div className={styles.stampScanCamera}>
+          {cameraOpen ? (
+            <CameraScan
+              variant="field"
+              manualHint="오른쪽 위 「코드 입력」으로 부스 코드를 넣으세요."
+              suspended={busy || pending || manualOpen || result !== null}
+              busy={busy}
+              onDetected={(scanned) => { void submit(scanned); }}
+              onClose={() => setCameraOpen(false)}
+            />
+          ) : null}
+        </div>
+        {result !== null ? (
+          <div className={styles.stampScanResult} data-ok={done ? "" : undefined} role={done ? "status" : "alert"}>
+            <p>{result}</p>
+            <button type="button" className={styles.submitButton} onClick={() => { setDone(null); setFailure(null); }}>계속 스캔</button>
+          </div>
+        ) : null}
+        {manualOpen ? (
+          <div className={styles.stampScanSheet}>
+            <ValidatedForm
+              className={styles.stampPanel}
+              onSubmit={(event) => {
+                event.preventDefault();
+                setManualOpen(false);
+                void submit(code);
+              }}
+            >
+              <div className={styles.stampField}>
+                <label htmlFor="booth-code">부스 코드</label>
+                <input id="booth-code" type="text" value={code} onChange={(event) => setCode(event.target.value)}
+                  placeholder="ET:BOOTH:..." autoComplete="off" spellCheck={false} required autoFocus disabled={busy || pending} />
+              </div>
+              <button type="submit" className={styles.submitButton} disabled={busy || pending || !code.trim()}>{busy ? "확인 중…" : "인증하기"}</button>
+              <button type="button" className={styles.stampScanSheetClose} onClick={() => setManualOpen(false)}>카메라로 돌아가기</button>
+            </ValidatedForm>
+          </div>
+        ) : null}
+      </div>
+    );
   }
 
   return (

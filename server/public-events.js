@@ -7,6 +7,7 @@ const { normalizeHomeMenus } = require('./attendee-home-menus');
 const { luckyDigits } = require('./lucky-numbers');
 const { rouletteSchedule } = require('./roulette-schedule');
 const { quizAnswers, manualOrAuto } = require('./quiz-answer');
+const { ownQuizScore } = require('./quiz-score');
 
 const PUBLIC_STAGES = new Set(['READY', 'LIVE', 'ENDED']);
 const TICKET_TOKEN = /^(?:[A-Za-z0-9_-]{32,128}|ET:[A-Za-z0-9_-]{1,80}:T-[A-Za-z0-9_-]{32,128})$/;
@@ -415,7 +416,7 @@ function publicWorkspace(value, event, participant = null) {
     ))
     .map((question) => publicQuestion(question, !!attendeeId && question.participantId === attendeeId, attendeeId));
   const notices = array(source.notices).filter((item) => item && item.published === true).map((item) => ({
-    ...pick(item, ['id', 'title', 'body', 'pinned', 'at']),
+    ...pick(item, ['id', 'title', 'body', 'pinned', 'color', 'textColor', 'at']),
     published: true,
   }));
   const program = array(source.program).filter((item) => item && item.published === true).map((item) => {
@@ -606,6 +607,10 @@ function publicWorkspace(value, event, participant = null) {
     // Only the viewer's own balance is derived; other attendees' visits are never in `source`.
     ...(allowedFeatures.has('stamp') && attendeeId ? { ticketBalance: ownTicketBalance(source, attendeeId) } : {}),
     modules,
+    // The attendee's own score on revealed quizzes only; null otherwise.
+    quizScore: attendeeId ? ownQuizScore(
+      array(source.modules).filter((module) => module && module.published === true && module.status !== 'DRAFT' && allowedFeatures.has(module.type)),
+      source.responses, attendeeId) : null,
     responses: own(source.responses).map((item) => ({
       ...pick(item, ['id', 'moduleId', 'participantId', 'answer', 'comment', 'at']),
       // Own result only after the answer is public; never the raw grade field.

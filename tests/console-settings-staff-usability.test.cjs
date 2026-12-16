@@ -38,7 +38,6 @@ test("settings names its three zones on one workbench page", () => {
   for (const [id, label] of [
     ["settings-basics", "기본 정보"],
     ["settings-features", "운영 기능"],
-    ["settings-stage", "진행 단계"],
   ]) {
     assert.ok(
       settings.includes(label),
@@ -55,7 +54,7 @@ test("settings names its three zones on one workbench page", () => {
 test("settings keeps its sections, save state, and scope note", () => {
   assert.match(settings, /sectionStatusLine\(basicsStatus, "basics"\)/u);
   assert.match(settings, /sectionStatusLine\(featuresStatus, "features"\)/u);
-  assert.equal((settings.match(/data-settings-collapse="stage"/gu) || []).length, 1, "only the 행사 단계 line is folded");
+  assert.equal((settings.match(/data-settings-collapse="stage"/gu) || []).length, 0, "no stage line: it moved to the 개요 (2026-12-14)");
   assert.match(settings, /data-settings-scope-note/u);
   assert.match(settingsCss, /min-height: 44px/u);
   assert.doesNotMatch(settingsCss, /#[0-9a-fA-F]{3,8}/u);
@@ -147,7 +146,6 @@ test("existing event command paths remain fixed; approved organization REST path
   for (const command of [
     "event.update",
     "event.features",
-    "event.stage",
     "form.publish",
     "form.close",
   ]) {

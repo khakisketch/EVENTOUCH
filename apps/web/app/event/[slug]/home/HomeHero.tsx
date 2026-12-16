@@ -17,6 +17,7 @@ export default function HomeHero({
   keyvisual,
   defaultHomeBanner = "legacy",
   subtitle,
+  eyebrow,
   preview = false,
   label,
 }: {
@@ -26,6 +27,8 @@ export default function HomeHero({
   keyvisual: string | null;
   defaultHomeBanner?: "legacy" | "neutral";
   subtitle?: string;
+  /** A small line above the title (the home puts the event's day and venue there). */
+  eyebrow?: string;
   preview?: boolean;
   label: string;
 }) {
@@ -58,6 +61,7 @@ export default function HomeHero({
         <div className={styles.bannerImageFailure} role="status">배너 이미지를 불러오지 못했습니다.</div>
       ) : null}
       <div className={`${L.heroText}${textHidden ? ` ${styles.visuallyHidden}` : ""}`}>
+        {eyebrow ? <p className={L.eyebrow} data-hero-eyebrow>{eyebrow}</p> : null}
         <Title className={L.title}>{title}</Title>
         {homeStyle.heroLayout !== "image-only" && subtitleText ? <p className={L.subtitle} data-hero-subtitle>{subtitleText}</p> : null}
       </div>

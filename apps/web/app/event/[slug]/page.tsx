@@ -8,7 +8,6 @@ import { publicRecoveryContact } from "../../../lib/public-recovery-contact";
 import ProductLink from "../../ui/ProductLink";
 import AttendeeSurface from "./ui/AttendeeSurface";
 import GuideSection from "./GuideSection";
-import GuideNoticeList from "./GuideNoticeList";
 import GuideAutoRefresh from "./GuideAutoRefresh";
 import GuideVenueCard from "./GuideVenueCard";
 import AttendeeStateMessage from "./ui/AttendeeStateMessage";
@@ -17,6 +16,7 @@ import GuideIcon, { type GuideIconType } from "./GuideIcon";
 import PublicProgramSchedule, { type PublicProgramScheduleItem } from "./PublicProgramSchedule";
 import AddressCopyButton from "./AddressCopyButton";
 import TabTicketChoice from "./TabTicketChoice";
+import OpenOnHash from "./OpenOnHash";
 import { noTicketHereNote } from "./attendee-guidance";
 import { mayHaveTicket, signupAvailability } from "./signup-availability";
 import styles from "./public-event.module.css";
@@ -33,7 +33,6 @@ type PublicEvent = {
   features: string[];
 };
 
-type Notice = { id: string; title: string; body: string; pinned?: boolean };
 type PublicWorkspace = {
   notices?: unknown;
   program?: unknown;
@@ -91,10 +90,14 @@ function ddayLabel(date: string): string {
 
 export default async function EventPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams?: Promise<{ preview?: string | string[] }>;
 }) {
   const { slug } = await params;
+  // The console's phone preview shows a registered attendee: no signup or recovery entry on this page either.
+  const attendeePreview = (await searchParams)?.preview === "attendee";
   const [loaded, verificationMode] = await Promise.all([
     loadEvent(slug),
     loadVerificationMode(),
@@ -111,7 +114,6 @@ export default async function EventPage({
     text(published.intro);
   // The page builder's visibility toggles are a promise to attendees: a
   // hidden section never renders here, it only stays editable in console.
-  const showAnnouncements = published.showAnnouncements !== false;
   const showSchedule = published.showSchedule !== false;
   const showVenue = published.showVenue !== false && Array.isArray(event.features) && event.features.includes("venue");
   const showPrograms = published.showPrograms !== false;
@@ -129,19 +131,6 @@ export default async function EventPage({
     approvalRequired: workspace.approvalRequired === true,
   });
   const acceptingSignup = availability.kind === "open";
-  const notices: Notice[] = Array.isArray(workspace.notices)
-    ? workspace.notices.flatMap((item) => {
-        if (typeof item !== "object" || item === null) return [];
-        const notice = item as Record<string, unknown>;
-        if (typeof notice.title !== "string") return [];
-        return [{
-          id: text(notice.id),
-          title: notice.title,
-          body: text(notice.body),
-          pinned: notice.pinned === true,
-        }];
-      })
-    : [];
   const program: PublicProgramScheduleItem[] = Array.isArray(workspace.program)
     ? workspace.program.flatMap((item) => {
         if (typeof item !== "object" || item === null) return [];
@@ -210,12 +199,6 @@ export default async function EventPage({
       : [];
     return { fileId: image.fileId, points, booths };
   })();
-  const publicSections = [
-    showAnnouncements && notices.length ? { id: "public-notices", label: "공지", icon: "notice" as GuideIconType } : null,
-    showPrograms && program.length ? { id: "public-program", label: "일정", icon: "program" as GuideIconType } : null,
-    boothMap ? { id: "public-booth-map", label: "부스 지도", icon: "map" as GuideIconType } : null,
-    showVenue && hasVenue ? { id: "public-venue", label: "장소", icon: "venue" as GuideIconType } : null,
-  ].filter((section): section is { id: string; label: string; icon: GuideIconType } => Boolean(section));
   // Event facts remain available below the guide sections.
   const clock = event.start ? `${event.start}${event.end ? `–${event.end}` : ""}` : "";
   const whenText = showSchedule ? date?.shortLabel ?? date?.label ?? event.date : "";
@@ -228,14 +211,7 @@ export default async function EventPage({
 
   const recoverable = mayHaveTicket(availability.kind) && !recoveryBlocked;
   const registration = (
-    <TabTicketChoice slug={slug} whenPresent={
-      <GuideCard
-        href={`${guideHref}/ticket`}
-        prefetch={false}
-        label="내 티켓 열기"
-        sub={acceptingSignup ? stageLabel : availability.title}
-      />
-    }>
+    <TabTicketChoice slug={slug} whenPresent={null}>
       {acceptingSignup ? (
         <GuideCard
           href={`${guideHref}/register`}
@@ -265,13 +241,46 @@ export default async function EventPage({
         </div>
       ) : null}
       {whereText ? (
-        <div className={styles.factRow} data-guide-where>
-          <span className={styles.factIcon} aria-hidden="true"><GuideIcon type="venue" /></span>
-          <span className={styles.factText}>
-            <span className={styles.factMain}>{whereText}</span>
-            {whereSub ? <span className={styles.factSub}>{whereSub}</span> : null}
-          </span>
-        </div>
+        showVenue && hasVenue ? (
+          // Tap the place to open the address, directions and map right here.
+          <details id="public-venue" className={styles.venueFold}>
+            <summary className={styles.factRow} data-guide-where data-disclosure-indicator="">
+              <span className={styles.factIcon} aria-hidden="true"><GuideIcon type="venue" /></span>
+              <span className={styles.factText}>
+                <span className={styles.factMain}>{whereText}</span>
+                {whereSub ? <span className={styles.factSub}>{whereSub}</span> : null}
+              </span>
+            </summary>
+            <div className={styles.venueOpen}>
+              <OpenOnHash id="public-venue" />
+          <GuideVenueCard
+            plain
+            name={venueName}
+            address={venueAddress ? (
+              <>
+                <div className={styles.addressRow}><AddressCopyButton address={venueAddress} hideText /></div>
+                <a className={styles.mapLink} href={`https://map.naver.com/p/search/${encodeURIComponent(venueAddress)}`} target="_blank" rel="noopener noreferrer">
+                  지도에서 보기 <span aria-hidden="true">↗</span><span className="sr-only"> (새 탭)</span>
+                </a>
+              </>
+            ) : null}
+            directions={venueDirections}
+            description={venueDescription}
+            contact={venueContact}
+            // A normal image/link preserves zoom and the browser's download controls.
+            map={venueMap ? { ...venueMap, caption: <a className="button button-secondary" href={venueMap.src} target="_blank" rel="noopener noreferrer">안내도 크게 보기 (새 탭)</a> } : null}
+          />
+            </div>
+          </details>
+        ) : (
+          <div className={styles.factRow} data-guide-where>
+            <span className={styles.factIcon} aria-hidden="true"><GuideIcon type="venue" /></span>
+            <span className={styles.factText}>
+              <span className={styles.factMain}>{whereText}</span>
+              {whereSub ? <span className={styles.factSub}>{whereSub}</span> : null}
+            </span>
+          </div>
+        )
       ) : null}
     </div>
   ) : null;
@@ -284,7 +293,7 @@ export default async function EventPage({
       <div className={styles.guideBody}>
         <header className={styles.guideHeader}>
           {/* The same quiet back arrow as every attendee detail screen; the ticket entry lives in the summary card only. */}
-          <ProductLink variant="ghost" className={styles.guideBack} href={`${guideHref}/home`} aria-label="참가자 홈으로 돌아가기">
+          <ProductLink variant="ghost" className={styles.guideBack} href={`${guideHref}/home${attendeePreview ? "?preview=attendee" : ""}`} aria-label="참가자 홈으로 돌아가기">
             <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none"><path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </ProductLink>
           <div><p className={styles.eventName}>행사 안내</p><h1>{event.name}</h1></div>
@@ -293,19 +302,10 @@ export default async function EventPage({
             primary entry is inside the first phone screen instead of below the whole schedule. */}
         <section className={styles.summary} aria-label="행사 정보">
           {facts}
-          {registration}
+          {attendeePreview ? null : registration}
           {intro ? <details className={styles.introDetails}><summary data-disclosure-indicator="">행사 소개</summary><p className={styles.summaryIntro}>{intro}</p></details> : null}
         </section>
-        {publicSections.length ? <nav className={styles.guideNav} aria-label="행사 안내 바로가기">
-          {publicSections.map(section => <a key={section.id} href={`#${section.id}`}><GuideIcon type={section.icon} />{section.label}</a>)}
-        </nav> : null}
         <div className={styles.sections}>
-          {showAnnouncements && notices.length ? (
-            <GuideSection id="public-notices" title="공지">
-              <GuideNoticeList notices={notices} imageSrc={photoUrl} />
-            </GuideSection>
-          ) : null}
-
           {showPrograms && program.length ? (
             <GuideSection id="public-program" title="일정">
               <div className={styles.card}>
@@ -334,48 +334,15 @@ export default async function EventPage({
             </GuideSection>
           ) : null}
 
-          {showVenue && hasVenue ? (
-            <GuideSection id="public-venue" title="장소">
-              <GuideVenueCard
-                name={venueName}
-                address={venueAddress ? (
-                  <>
-                    <div className={styles.addressRow}><AddressCopyButton address={venueAddress} /></div>
-                    <a className={styles.mapLink} href={`https://map.naver.com/p/search/${encodeURIComponent(venueAddress)}`} target="_blank" rel="noopener noreferrer">
-                      지도에서 보기 <span aria-hidden="true">↗</span><span className="sr-only"> (새 탭)</span>
-                    </a>
-                  </>
-                ) : null}
-                directions={venueDirections}
-                description={venueDescription}
-                contact={venueContact}
-                // A normal image/link preserves zoom and the browser's download controls.
-                map={venueMap ? { ...venueMap, caption: <a className="button button-secondary" href={venueMap.src} target="_blank" rel="noopener noreferrer">안내도 크게 보기 (새 탭)</a> } : null}
-              />
-            </GuideSection>
-          ) : null}
         </div>
 
-        <TabTicketChoice slug={slug} whenPresent={
-          // No empty landmark: with intake closed and recovery withheld there is nothing to link here.
-          acceptingSignup || !recoveryBlocked ? <nav className={styles.guideLinks} aria-label="행사 안내와 참여">
-            {acceptingSignup ? (
-              <a className="button button-secondary" href={`${guideHref}/register`} target="_blank" rel="noopener noreferrer">
-                다른 참가자 신청 (새 탭) <span aria-hidden="true">→</span>
-              </a>
-            ) : null}
-            {/* A tab may hold someone else's ticket: recovery stays reachable here, as it was before. */}
-            {!recoveryBlocked ? (
-              <ProductLink className="button button-secondary" href={`${guideHref}/ticket/recover`}>이미 신청했다면 내 티켓 찾기 <span aria-hidden="true">→</span></ProductLink>
-            ) : null}
-          </nav> : null
-        }>
-          {acceptingSignup && !recoveryBlocked ? (
+        <TabTicketChoice slug={slug} whenPresent={null}>
+          {attendeePreview ? null : acceptingSignup && !recoveryBlocked ? (
             <nav className={styles.guideLinks} aria-label="행사 안내와 참여">
               <ProductLink className="button button-secondary" href={`${guideHref}/ticket/recover`}>이미 신청했다면 내 티켓 찾기 <span aria-hidden="true">→</span></ProductLink>
             </nav>
           ) : null}
-          {recoveryBlocked ? (
+          {recoveryBlocked && !attendeePreview ? (
             <details className={styles.recoveryDetails}>
               <summary data-disclosure-indicator>이미 신청하셨나요?</summary>
               <p className={styles.recoveryNote} role="note">{noTicketHereNote(recoveryContact)} <ProductLink variant="ghost" href={`${guideHref}/ticket`} prefetch={false}>이 브라우저에서 내 티켓 열기</ProductLink></p>

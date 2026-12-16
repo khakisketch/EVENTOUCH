@@ -242,4 +242,6 @@
   --web-form-max: 640px;
   --web-ticket-max: 480px;
   --web-display-max: 1800px;
+  /* Attendee home stories (2026-12-09): the ring of a story not seen yet, the familiar warm-to-violet sweep. */
+  --story-ring: linear-gradient(45deg, #F9CE34 10%, #EE2A7B 50%, #6228D7 90%);
 }

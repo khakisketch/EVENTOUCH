@@ -25,7 +25,7 @@ export function closeHandoffHref(target: string, eventId: string, reportId?: str
   const base = `/console/events/${encodeURIComponent(eventId)}`;
   const url = new URL(target, "https://eventouch.invalid");
   const allowed = ["settings", "participants", "participants/registration", "programs", "draws", "messages", "messages/compose", "reports"];
-  if (url.origin !== "https://eventouch.invalid" || !allowed.some((page) => url.pathname === `${base}/${page}`)) throw new Error("Invalid event-close destination");
+  if (url.origin !== "https://eventouch.invalid" || url.pathname !== base && !allowed.some((page) => url.pathname === `${base}/${page}`)) throw new Error("Invalid event-close destination");
   url.searchParams.set("closeReturn", eventCloseHref(eventId, reportId));
   return `${url.pathname}${url.search}${url.hash}`;
 }
@@ -101,12 +101,11 @@ export function linearCloseProgress(eventId: string, page: CloseLinearPage, snap
     // The current step is step 4 (stage) whenever settings shows position 4.
     // Offering the report here would let the operator skip the transition the
     // strip is asking for, so the same-screen stage control stays until ENDED.
-    if (step <= 4 && !ended) return page === "settings"
-      ? { label: '진행 단계 ENDED', href: '#settings-stage', localStage: true }
-      : link('/settings?closeStep=end#settings-stage', '진행 단계 ENDED');
+    // 2026-12-14 (owner): the stage is changed on the 개요 (「진행 단계」 card, #event-stage), not in 행사 설정.
+    if (step <= 4 && !ended) return link('?closeStep=end#event-stage', '진행 단계 ENDED');
     if (step < 5 && !published) return link('/reports?closeFlow=1#event-close', '보고서 만들기·확정');
     if (step < 6) return link('/messages', '결과 안내');
-    if (step < 7) return link('/settings?closeStep=archive#settings-stage', '보관');
+    if (step < 7) return link('?closeStep=archive#event-stage', '보관');
     return null;
   };
   // 참가 접수 닫기(3) lives on 참가자 › 참가 접수 (V3.3); 행사 설정 holds the stage (4) and the archive (7) steps.

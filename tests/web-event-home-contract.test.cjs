@@ -64,7 +64,7 @@ test('event-home-leads-with-action-and-keeps-stage-metrics-and-optional-design-c
   assert.ok(boardQueueAt < queueAt && queueAt < finishedMetricsAt && finishedMetricsAt < scheduleAt, 'finished stages keep their summary between the queue and the schedule');
   assert.ok(overview.indexOf('id="event-readiness-heading"') >= 0, 'preparation keeps its readiness checklist');
   assert.match(overview, /\) : currentStage !== "ARCHIVED" \? nowSection : null/u, 'archived events omit the queue while retaining metrics and close status');
-  assert.ok(overview.indexOf('board.steps') >= 0 && overview.indexOf('board.steps') < overview.indexOf('board.countCard'), 'stage steps top the preparation board above the counts');
+  assert.ok(overview.indexOf('{stageCard}') >= 0 && overview.indexOf('{stageCard}') < overview.indexOf('{prepHero}'), 'the 진행 단계 card (steps) tops the board above the counts (2026-12-14)');
   assert.ok(render.indexOf('headingId="event-close-status-heading"') < finishedMetricsAt, 'finished events keep close status ahead of metrics');
   assert.match(overview, /href=\{`\$\{base\}\/analysis`\}/u, '기간 분석은 전용 화면으로 연결하는 한 줄만 둔다');
   assert.doesNotMatch(overview, /analysisDetails|<summary>기간 분석<\/summary>/u, '운영 현황에는 기간 분석 접이식을 두지 않는다');
@@ -117,21 +117,18 @@ test('event-home-refresh-stamps-a-successful-read-and-wakes-the-shell', () => {
 
 test('event-home-keeps-permission-and-stage-transition-contracts', () => {
   assert.match(overview, /loginHrefForLocation\(window\.location\.pathname, window\.location\.search\)/);
-  const settings = fs.readFileSync(
-    path.join(ROOT, 'apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx'),
-    'utf8'
-  );
-  assert.match(settings, /\/api\/events\/\$\{encodeURIComponent\(attempt\.eventId\)\}\/commands/);
+  // 2026-12-14 (owner): the transition runs from the 개요 card; StageTransition is the one executor.
+  const settings = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/events/[id]/StageTransition.tsx'), 'utf8');
+  assert.match(settings, /\/api\/events\/\$\{encodeURIComponent\(eventId\)\}\/commands/);
   assert.match(settings, /command: "event\.stage"/);
-  assert.match(settings, /const commandId = stageCommandIdRef\.current/);
-  assert.match(settings, /const payload = \{\s*stage: nextStage\s*\}/);
-  assert.match(settings, /setStageConfirm\(true\)/);
+  assert.match(settings, /commandIdRef\.current \?\?= randomCommandId\(\)/);
+  assert.match(settings, /const payload = \{ stage: attempt\.stage \}/);
+  assert.match(settings, /setConfirming\(true\)/);
   const confirmation = fs.readFileSync(path.join(ROOT, 'apps/web/app/console/console-ui/StageTransitionConfirmation.tsx'), 'utf8');
   assert.match(settings, /<StageTransitionConfirmation/);
   assert.match(confirmation, /정말 전환합니다/);
   assert.match(confirmation, /취소/);
-  assert.match(settings, /"단계 미정"/);
-  assert.match(settings, /보관된 행사는 읽기 전용입니다\./);
+  assert.match(overview, /"단계 미정"|단계 미정/);
   assert.doesNotMatch(overview, /stage:\s*"(?:LIVE|ARCHIVED)"\s*\}/);
   assert.doesNotMatch(overview, /submitStageTransition|setStageConfirm|stageCommandIdRef/);
   assert.doesNotMatch(overview, /window\.confirm/);

@@ -191,7 +191,6 @@ export function matchesEventMenu(pageId: ConsolePageId, query: string): boolean 
 }
 
 const SETTINGS_MENU_SHORTCUTS = [
-  { label: "행사 단계", terms: "진행 단계 단계 전환 기획 운영 준비 진행 중 종료 보관", target: "#settings-stage" },
   { label: "운영 기능", terms: "기능 켜기 끄기 사용 기능 운영 기능 저장 프로그램 기능", target: "#settings-features" },
 ];
 
