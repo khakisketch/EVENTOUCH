@@ -136,7 +136,9 @@ async function main() {
     const bootstrapUrl = `**/api/events/${f.eventId}/bootstrap`;
     await page.route(bootstrapUrl, route => route.fulfill({ status: 503, body: 'unavailable' }));
     await page.getByRole('button', { name: '보고서 자료 다시 확인', exact: true }).click();
-    await page.getByText('마지막으로 확인한 내용을 표시합니다', { exact: false }).waitFor();
+    // Opening a draft opens its inline editor (87fc62eb), which owns the refresh failure and says the typed input is kept; with the
+    // editor closed the page-level message says the last read is shown. Either way the failed re-read is reported, not hidden.
+    await page.getByText(/마지막으로 확인한 내용을 표시합니다|작성한 입력은 유지됩니다/).first().waitFor();
     await page.unroute(bootstrapUrl);
     const restored = await read(); restored.photos = original.photos; await save(restored);
     await page.getByRole('button', { name: '보고서 자료 다시 확인', exact: true }).click();

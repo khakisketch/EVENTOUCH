@@ -73,7 +73,7 @@ async function main() {
     await current.keyboard.press('Space');
     await current.locator('#campaign-scheduled').fill('2027-01-10T10:00');
     // Reopened 2026-11-24 (owner decision 11): 미연동이면 모의 발송이 기본 켜짐이고 모의 발송에는 실행 방식 선택이 없다.
-    const simulate = current.getByLabel('모의 발송으로 기록', { exact: false });
+    const simulate = current.getByLabel('실제 전송 없이 모의 기록', { exact: false });
     assert.equal(await simulate.isChecked(), true, 'an unconnected organisation defaults to simulation');
     // Reopened 2026-11-26: the run mode is one toggle under the schedule; a simulation hides it.
     assert.equal(await current.locator('#campaign-schedule-mode').count(), 0, 'a simulation offers no run-mode choice');

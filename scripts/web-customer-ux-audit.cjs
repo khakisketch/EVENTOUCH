@@ -192,12 +192,15 @@ async function main() {
     await page.locator('#campaign-title').fill('검수 안내');
     await page.locator('#campaign-body').fill('행사 안내를 확인해 주세요.');
     await messageStep(page, 3);
-    await page.getByLabel('모의 발송으로 기록', { exact: false }).check();
+    // The one compose screen (59a83895) renamed the option 「실제 전송 없이 모의 기록」; an unconnected org keeps it on and locked.
+    const simulateOption = page.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ });
+    if (!(await simulateOption.isChecked())) await simulateOption.check();
+    check('messages: simulation is the chosen mode', await simulateOption.isChecked());
     const beforeMessages = (await bootstrap()).workspaces[f.eventId].messages.length;
     await page.locator('#campaign-submit').click();
     await page.locator('#campaign-final').waitFor(); // V3.3: the review step ends in the confirm checkbox and the final button
     check('messages: review alone never sends', (await bootstrap()).workspaces[f.eventId].messages.length === beforeMessages);
-    await confirmMessageSend(page, '모의 발송 기록');
+    await confirmMessageSend(page, '모의 기록 남기기');
     await page.getByText('모의 발송을 기록했습니다', { exact: false }).first().waitFor();
     const messages = (await bootstrap()).workspaces[f.eventId].messages;
     check('messages: confirmed simulation is recorded once', messages.length === beforeMessages + 1 && messages.some(m => m.title === '검수 안내' && m.simulate === true));
