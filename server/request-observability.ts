@@ -17,7 +17,7 @@ const routes: [RegExp, string][] = [
   [/^\/api\/public\/events\/[^/]+(?:\/(ticket|session|verification|recover))?$/, "/api/public/events/:slug/$1"],
   [/^\/api\/public\/events\/[^/]+\/.+$/, "/api/public/events/:slug/:operation"],
   [/^\/api\/events\/[^/]+\/files(?:\/[^/]+)?$/, "/api/events/:eventId/files/:fileId"],
-  [/^\/api\/events\/[^/]+\/(commands|signup|members|bootstrap|evidence-photos\.zip|attendee-photos\.zip)$/, "/api/events/:eventId/$1"],
+  [/^\/api\/events\/[^/]+\/(commands|signup|members|bootstrap|checkin-stats|checkin-history|evidence-photos\.zip|attendee-photos\.zip)$/, "/api/events/:eventId/$1"],
   [/^\/api\/events\/[^/]+\/duplicate$/, "/api/events/:eventId/duplicate"],
   [/^\/api\/events\/[^/]+\/desks\/[^/]+\/arrivals$/, "/api/events/:eventId/desks/:deskId/arrivals"],
   [/^\/api\/events\/[^/]+\/desks\/[^/]+\/participants\/[^/]+$/, "/api/events/:eventId/desks/:deskId/participants/:participantId"],
