@@ -344,13 +344,21 @@ test('RT-08: three streams per token (the oldest is closed), and a process cap a
 
     const hub = harness.server.eventouchScreenHub;
     const limit = hub.settings.perProcessMax;
+    const other = await world.screen(event, '다른 화면');
     hub.settings.perProcessMax = hub.stats().connections;
     try {
-      const refused = await openStream(harness, token);
+      // 프로세스가 가득 차도 같은 토큰의 새 연결은 가장 오래된 형제를 먼저 내보내고 자리를 얻는다(#12).
+      const mark = opened.slice(1).map((stream) => stream.frames.length);
+      const refreshed = await openStream(harness, token);
+      opened.push(refreshed);
+      assert.equal(refreshed.status, 200, 'a full token evicts its oldest sibling before the process cap is checked');
+      await opened[1].waitFor((frame) => frame.event === 'bye', 1000, mark[0]);
+      // 다른 토큰은 자리가 없어 503.
+      const refused = await openStream(harness, other.token);
       assert.equal(refused.status, 503);
       assert.equal(refused.json.code, 'SCREEN_STREAM_LIMIT');
       // GET 폴백은 상한과 무관하게 열려 있다.
-      assert.equal((await getScreen(harness, token)).status, 200);
+      assert.equal((await getScreen(harness, other.token)).status, 200);
     } finally {
       hub.settings.perProcessMax = limit;
     }

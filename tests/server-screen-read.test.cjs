@@ -6,7 +6,7 @@
 const { test: nodeTest, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  startScreenHarness, createWorld, getScreen, rawGet, openStream, sleep, requestJson,
+  startScreenHarness, createWorld, getScreen, rawGet, openStream, sleep, requestJson, until,
 } = require('./helpers/screen-harness.cjs');
 const { databaseUrl } = require('./helpers/postgres-api-server.cjs');
 const { screenPresence, PRESENCE_CONNECTED_MS, isTokenShape } = require('../server/screen-projection');
@@ -152,23 +152,74 @@ test('no write route exists under /api/public/screens', async () => {
   assert.equal((await getScreen(harness, token)).json.screen.kind, 'welcome');
 });
 
-test('calls closer than 800 ms per token are limited with 429, other tokens are not', async () => {
+test('limiters: snapshot is a token bucket (burst 4, 4/s), alive and connect have their own, other tokens are unaffected', async () => {
   const event = await world.event({ desks: false });
   const one = await world.screen(event, '하나');
   const two = await world.screen(event, '둘');
   const hub = harness.server.eventouchScreenHub;
-  hub.settings.rateLimitMs = 800;
+  hub.settings.rateLimit = true;
   try {
-    assert.equal((await getScreen(harness, one.token)).status, 200);
+    // 버스트 4번은 바로 통과하고 다섯 번째는 429.
+    for (let i = 0; i < 4; i += 1) assert.equal((await getScreen(harness, one.token)).status, 200, `burst ${i}`);
     const fast = await getScreen(harness, one.token);
     assert.equal(fast.status, 429);
     assert.equal(fast.headers.get('retry-after'), '1');
-    assert.equal((await getScreen(harness, one.token, '/alive')).status, 429, 'alive shares the limit');
-    assert.equal((await getScreen(harness, two.token)).status, 200);
-    await sleep(850);
+    assert.equal(fast.json.code, 'SCREEN_RATE_LIMITED');
+    assert.equal((await getScreen(harness, two.token)).status, 200, 'another token is not limited');
+    // 스냅샷이 막혀 있어도 alive는 자기 제한기를 쓴다. alive는 본문도 판 머리글도 없는 204이다.
+    const alive = await rawGet(harness, `/api/public/screens/${one.token}/alive`);
+    assert.equal(alive.status, 204);
+    assert.equal(alive.headers.get('x-screen-version'), null, 'alive is presence only');
+    assert.equal(alive.text, '');
+    assert.equal((await getScreen(harness, one.token, '/alive')).status, 429, 'alive has its own 800 ms gap');
+    // 반대로 alive가 스냅샷을 막지 않는다: 새 토큰으로 alive 직후 스냅샷.
+    assert.equal((await getScreen(harness, two.token, '/alive')).status, 204);
+    assert.equal((await getScreen(harness, two.token)).status, 200, 'a recent alive does not block the snapshot');
+    // 초당 4개 보충: 1초 뒤에는 다시 된다.
+    await sleep(1100);
     assert.equal((await getScreen(harness, one.token)).status, 200);
   } finally {
-    hub.settings.rateLimitMs = 0;
+    hub.settings.rateLimit = false;
+  }
+});
+
+test('three devices polling one token at 1 s are never limited', async () => {
+  const event = await world.event({ desks: false });
+  const { token } = await world.screen(event, '세 대');
+  const hub = harness.server.eventouchScreenHub;
+  hub.settings.rateLimit = true;
+  try {
+    const statuses = [];
+    for (let second = 0; second < 3; second += 1) {
+      const startedAt = Date.now();
+      statuses.push(...(await Promise.all([1, 2, 3].map(() => getScreen(harness, token)))).map((item) => item.status));
+      if (second < 2) await sleep(Math.max(0, 1000 - (Date.now() - startedAt)));
+    }
+    assert.deepEqual(statuses, Array(9).fill(200));
+  } finally {
+    hub.settings.rateLimit = false;
+  }
+});
+
+test('SSE connects are limited per token (burst 4)', async () => {
+  const event = await world.event({ desks: false });
+  const { token } = await world.screen(event, '연결 제한');
+  const hub = harness.server.eventouchScreenHub;
+  hub.settings.rateLimit = true;
+  hub.settings.connectRefillPerSec = 0.01;
+  const opened = [];
+  try {
+    for (let i = 0; i < 4; i += 1) opened.push(await openStream(harness, token));
+    assert.deepEqual(opened.map((stream) => stream.status), [200, 200, 200, 200]);
+    const refused = await openStream(harness, token);
+    assert.equal(refused.status, 429);
+    assert.equal(refused.json.code, 'SCREEN_RATE_LIMITED');
+    // 연결 제한은 스냅샷 제한과 따로다.
+    assert.equal((await getScreen(harness, token)).status, 200);
+  } finally {
+    hub.settings.rateLimit = false;
+    hub.settings.connectRefillPerSec = 1;
+    for (const stream of opened) stream.close();
   }
 });
 
@@ -194,15 +245,13 @@ test('HT16: presence is written on connect, alive and poll, throttled to one wri
   assert.equal(listed.json.screens[0].presence.connected, false);
 
   await getScreen(harness, token);
-  await sleep(100);
-  let row = await seen();
+  let row = await until(seen, (value) => value.last_seen_at, { label: 'poll presence' });
   assert.ok(row.last_seen_at);
   assert.equal(row.last_transport, 'poll');
   const firstSeen = row.last_seen_at.getTime();
   await sleep(30);
   assert.equal((await getScreen(harness, token, '/alive')).status, 204);
-  await sleep(100);
-  row = await seen();
+  row = await until(seen, (value) => value.last_transport === 'sse', { label: 'sse presence' });
   assert.equal(row.last_transport, 'sse', 'a changed transport is recorded at once');
   assert.ok(row.last_seen_at.getTime() > firstSeen);
   const stream = await openStream(harness, token);
@@ -232,7 +281,7 @@ test('HT16: presence is written on connect, alive and poll, throttled to one wri
       await getScreen(harness, token, '/alive');
       await getScreen(harness, token, '/alive');
       await getScreen(harness, token, '/alive');
-      await sleep(100);
+      await sleep(150); // 쓰기가 일어나지 않음을 보이는 구간이라 기다림이 곧 확인이다
     } finally {
       harness.database.query = original;
     }
