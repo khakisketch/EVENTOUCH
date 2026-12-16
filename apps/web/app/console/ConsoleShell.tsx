@@ -574,10 +574,11 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   // One object per change, not per render: every screen under the shell reads it, and most renders of the shell change none of these.
   const scopedHere = shellData?.scopedEventId === eventId;
   const canManageEvidencePhotos = shellData?.canManageEvidencePhotos ?? null;
+  const staffViewer = shellData ? shellData.role === "STAFF" : null;
   const shellEventName = showCurrentEvent ? shellData?.currentEventName ?? null : null;
   const viewContext = useMemo(
-    () => ({ eventFeatures: scopedHere ? eventFeatures : null, canManageEvidencePhotos, eventName: shellEventName }),
-    [scopedHere, eventFeatures, canManageEvidencePhotos, shellEventName],
+    () => ({ eventFeatures: scopedHere ? eventFeatures : null, canManageEvidencePhotos, eventName: shellEventName, staffViewer }),
+    [scopedHere, eventFeatures, canManageEvidencePhotos, shellEventName, staffViewer],
   );
   const switcherPending = showOperatorNavBadges ? shellData?.pendingByEvent : undefined;
   const otherEventsPending = Object.entries(switcherPending ?? {})

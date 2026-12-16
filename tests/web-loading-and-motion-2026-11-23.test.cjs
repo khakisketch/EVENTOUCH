@@ -170,11 +170,11 @@ test('moving the active menu item never lights two rows at once', () => {
 test('the overview loading header already carries the shell\'s name for this event', () => {
   const view = read('console/console-ui/ConsoleViewSwitch.tsx');
   assert.match(view, /eventName: string \| null;/u);
-  assert.match(view, /createContext<ConsoleViewContextValue>\(\{ eventFeatures: null, canManageEvidencePhotos: null, eventName: null \}\)/u);
+  assert.match(view, /createContext<ConsoleViewContextValue>\(\{ eventFeatures: null, canManageEvidencePhotos: null, eventName: null, staffViewer: null \}\)/u);
   const shell = read('console/ConsoleShell.tsx');
   // Only the name of the event this address names, and only when the viewer may open it (the rail's own gate).
   assert.match(shell, /const shellEventName = showCurrentEvent \? shellData\?\.currentEventName \?\? null : null;/u);
-  assert.match(shell, /const viewContext = useMemo\(\s*\(\) => \(\{ eventFeatures: scopedHere \? eventFeatures : null, canManageEvidencePhotos, eventName: shellEventName \}\),\s*\[scopedHere, eventFeatures, canManageEvidencePhotos, shellEventName\],/u, 'one context object per change');
+  assert.match(shell, /const viewContext = useMemo\(\s*\(\) => \(\{ eventFeatures: scopedHere \? eventFeatures : null, canManageEvidencePhotos, eventName: shellEventName, staffViewer \}\),\s*\[scopedHere, eventFeatures, canManageEvidencePhotos, shellEventName, staffViewer\],/u, 'one context object per change');
   assert.match(shell, /<ConsoleViewContext\.Provider value=\{viewContext\}>/u);
   assert.match(shell, /const NO_EVENT_FEATURES: string\[\] = \[\];[\s\S]*shellData\?\.currentEventFeatures \?\? NO_EVENT_FEATURES/u, 'the fallback is one array, or the memo would never hold');
   assert.match(shell, /const showCurrentEvent = Boolean\(\s*isEventPath && shellData\?\.scopedEventId === eventId && shellData\?\.canAccessCurrentEvent && shellData\.currentEventName/u);

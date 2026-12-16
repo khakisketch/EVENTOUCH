@@ -91,7 +91,9 @@ test("DESK-03: a STAFF viewer runs the embedded desk only for desks assigned to 
   const work = read("apps/web/app/staff/StaffEventWork.tsx");
   assert.match(work, /if \(!desk \|\| desk\.action === next \|\| switching \|\| writeLocked \|\| !operatorViewer\) return;/u);
   assert.match(work, /!operatorViewer \? \(\s*\/\/[^\n]*\n\s*<span \/>\s*\) : \(/u, "one direction line only: the staff hint sentence");
-  assert.match(entry, /titleSwitch=\{snapshot && !snapshot\.staff \? <OnsiteViewSwitch/u, "the tabs show only once the viewer is known to be a non-staff role");
+  assert.match(entry, /titleSwitch=\{\(snapshot \? !snapshot\.staff : shellStaff === false\) \? <OnsiteViewSwitch/u, "the tabs show only to a viewer known to be a non-staff role: the snapshot first, else the shell's account role (operators keep them while loading or failed)");
+  assert.match(entry, /const \{ staffViewer: shellStaff \} = useContext\(ConsoleViewContext\);/u);
+  assert.match(read("apps/web/app/console/ConsoleShell.tsx"), /const staffViewer = shellData \? shellData\.role === "STAFF" : null;/u);
   assert.doesNotMatch(entry, /enterHref|href=[{"`]\/staff/u, "the console path never links the frozen /staff screen");
 });
 

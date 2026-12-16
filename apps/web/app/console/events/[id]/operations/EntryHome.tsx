@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import OperationsWorkspace from "./OperationsWorkspace";
 import DeskPoster from "./DeskPoster";
@@ -12,7 +12,7 @@ import ProductLink from "../../../../ui/ProductLink";
 import { useConsoleLeaveConfirmation } from "../../../console-draft-guard";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsolePageHeader from "../../../console-ui/ConsolePageHeader";
-import { OnsiteViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
+import { ConsoleViewContext, OnsiteViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import { CONSOLE_PAGES } from "../../../console-navigation";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import styles from "./entry-home.module.css";
@@ -113,6 +113,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   const query = useSearchParams();
   const router = useRouter();
   const confirmLeave = useConsoleLeaveConfirmation();
+  const { staffViewer: shellStaff } = useContext(ConsoleViewContext);
   const [setup, setSetup] = useState<boolean | null>(null);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
@@ -282,11 +283,11 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   });
 
   // The same header as the setup view and 경품 (V3.3 V8): visible title 「행사 운영」, no description, the 44px tabs; one h1.
-  // 역할을 알기 전(불러오는 중·실패)에는 탭을 감춘다: 스태프에게 프로그램·부스·경품 지급이 잠깐 보였다 사라지지 않게(HD5).
+  // 스태프에게는 탭이 처음부터 보이지 않는다(HD5). 접수 정보를 읽기 전·실패 때는 셸이 읽은 계정 역할로 정해 운영자는 탭을 그대로 보고, 역할을 아직 모르면 감춘다.
   const head = (
     <div className={styles.head} data-entry-head="">
       <ConsolePageHeader title={CONSOLE_PAGES.operations.title} eventName={snapshot?.name || undefined} reserveEventLine
-        titleSwitch={snapshot && !snapshot.staff ? <OnsiteViewSwitch eventId={eventId} current="operations" /> : undefined}
+        titleSwitch={(snapshot ? !snapshot.staff : shellStaff === false) ? <OnsiteViewSwitch eventId={eventId} current="operations" /> : undefined}
         actions={snapshot ? <>{snapshot.canPrepare ? <ProductLink variant="ghost" href={setupHref}>접수 설정</ProductLink> : null}{snapshot.canRegister && snapshot.stage === "LIVE" ? <ProductLink variant="secondary" href={`${base}/participants?onsite=1`}>현장 등록</ProductLink> : null}</> : undefined} />
     </div>
   );
