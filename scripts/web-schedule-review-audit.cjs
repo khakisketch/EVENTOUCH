@@ -65,7 +65,7 @@ const { launchBrowser } = require('./audit-browser.cjs');
       assert.equal(await link.getAttribute('href'), `/console/events/${fixture.eventId}/content#${anchor}`);
       const destination = await context.newPage();
       await destination.goto(new URL(await link.getAttribute('href'), fixture.baseUrl).href, { waitUntil: 'networkidle' });
-      await destination.locator(`#content-tab-${tabId}[aria-selected="true"]`).waitFor({ state: 'visible' });
+      await destination.locator(`#content-tab-${tabId}[aria-current="page"]`).waitFor({ state: 'visible' });
       await destination.close();
     }
     await review.scrollIntoViewIfNeeded();
@@ -80,7 +80,7 @@ const { launchBrowser } = require('./audit-browser.cjs');
     await programLink.focus();
     assert.equal(await programLink.evaluate(el => document.activeElement === el), true);
     await page.keyboard.press('Enter');
-    await page.locator('#content-tab-program[aria-selected="true"]').waitFor({ state: 'visible' });
+    await page.locator('#content-tab-program[aria-current="page"]').waitFor({ state: 'visible' });
     const guest = await browser.newPage();
     await guest.goto(`${fixture.baseUrl}/event/${fixture.slug}`, { waitUntil: 'networkidle' });
     const publicText = await guest.locator('body').innerText();
