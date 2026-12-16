@@ -18,6 +18,7 @@ import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import { MinusIcon, PlusIcon } from "../../../console-ui/ConsoleIcons";
 import { Switch } from "@astryxdesign/core/Switch";
 import ProgramTypeIcon from "../programs/ProgramIcons";
+import DrawStyleSettings, { type DrawStyleValue } from "./DrawStyleSettings";
 import StagePreview, { type StageScene } from "./StagePreview";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
@@ -58,6 +59,8 @@ type DrawProgram = {
   prizeTiers: Array<{ name: string; count: number }>;
   winners: Array<{ id?: string; name: string; company: string; kind?: "PERSON" | "COMPANY"; tier?: string; luckyNumber?: number | null; cancelled?: { at: string } }>;
   drawnAt: string;
+  /** People the program could draw right now (currently inside, not an active winner). null on an older server. */
+  eligibleCount: number | null;
 };
 type DrawModule = { id: string; title: string; status: string; published: boolean };
 type VoteConfig = { pickCount: number; status: "OPEN" | "CLOSED"; resultsPublished: boolean };
@@ -115,6 +118,8 @@ type WorkspaceState =
       luckyNumbers: Array<{ participantId: string; number: number }>;
       luckyMin: number;
       luckyMax: number;
+      luckyDigits: number;
+      drawStyle: DrawStyleValue;
       rouletteSpun: number;
       rouletteConfig: RouletteConfig;
       rouletteUsedById: Record<string, number>;
@@ -558,6 +563,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                 : [],
               winners,
               drawnAt: text(program.drawnAt),
+              eligibleCount: Number.isSafeInteger(program.eligibleCount) && Number(program.eligibleCount) >= 0 ? Number(program.eligibleCount) : null,
             }];
           })
         : [];
@@ -717,6 +723,17 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
         luckyNumbers,
         luckyMin,
         luckyMax,
+        luckyDigits: Number.isInteger(workspace.luckyDigits) && Number(workspace.luckyDigits) >= 1 ? Number(workspace.luckyDigits) : String(luckyMax).length,
+        drawStyle: (() => {
+          const style = asRecord(workspace.drawStyle);
+          const file = asRecord(style?.bgImage);
+          const color = (value: unknown) => (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : "");
+          return {
+            textColor: color(style?.textColor),
+            bgColor: color(style?.bgColor),
+            bgImage: typeof file?.fileId === "string" && file.fileId ? { fileId: file.fileId, name: typeof file.name === "string" ? file.name : "" } : null,
+          };
+        })(),
         rouletteSpun,
         rouletteConfig,
         rouletteUsedById,
@@ -1919,7 +1936,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
           scene = { kind: "roulette", prizes: prizeRows.map(({ prize, left }) => ({ label: `${prize.label || "경품"}${prize.noReward ? " · 지급 없음" : ""}`, left: left === null ? "무제한" : `${left} 남음` })) };
           sceneLabel = "참가자 폰 미리보기: 모바일 룰렛";
         } else {
-          scene = { kind: "lucky", digits: String(state.luckyMax).length };
+          scene = { kind: "lucky", digits: state.luckyDigits };
           sceneLabel = "참가자 폰 미리보기: 럭키번호";
         }
 
@@ -1928,7 +1945,8 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
           const runCount = Number(runCounts[program.id] ?? "1");
           const countLimit = Math.min(20, remaining);
           const runCountValid = Number.isInteger(runCount) && runCount >= 1 && runCount <= countLimit;
-          const canRun = program.status === "OPEN" && program.published && remaining > 0 && runCountValid;
+          const noEligible = program.eligibleCount === 0;
+          const canRun = program.status === "OPEN" && program.published && remaining > 0 && runCountValid && !noEligible;
           const linkedModule = state.drawModules.find((module) => module.id === program.moduleId);
           const moduleTitle = linkedModule?.title ?? "무대 추첨";
           const moduleNeedsPublishing = !linkedModule || !linkedModule.published;
@@ -1942,6 +1960,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
           const runBlockers = [
             !program.published ? "결과 공개 필요" : "",
             !runCountValid ? `실행 인원 1~${countLimit}명` : "",
+            noEligible ? "추첨 가능한 현재 입장 참가자 없음" : "",
           ].filter((reason) => reason !== "");
           const stageOnlyBlockers = [
             !screenEnabled ? "행사장 출력 꺼짐" : "",
@@ -1969,7 +1988,14 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                       program.eligibleGroups.length ? `그룹 ${program.eligibleGroups.join(", ")}` : "",
                       program.eligibleCompanies.length ? `업체 ${program.eligibleCompanies.join(", ")}` : "",
                     ].filter(Boolean).join(" · ")}</p>
-                  ) : <p className={styles.programMetaText}>그룹·업체 필터 없음 · 입장(체크인)한 승인 참가자 전체 대상</p>}
+                  ) : <p className={styles.programMetaText}>그룹·업체 필터 없음 · 지금 입장 중인 승인 참가자 전체 대상</p>}
+                  {program.eligibleCount !== null ? (
+                    <p className={styles.programMetaText} role="status" data-eligible-count={program.eligibleCount}>
+                      {program.eligibleCount === 0
+                        ? "지금 추첨 가능한 현재 입장 참가자가 없습니다. 입장 처리 후 추첨할 수 있어요."
+                        : `지금 추첨 가능한 현재 입장 참가자 ${program.eligibleCount}명${program.eligibility === "COMPANY" ? " (업체 기준)" : ""}`}
+                    </p>
+                  ) : null}
                 </div>
                 {canWriteDraws ? (
                   <div className={styles.stageAct}>
@@ -2361,6 +2387,16 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
               </ValidatedForm>
       </details>
             ) : <p className={styles.hint}>범위 {state.luckyMin}–{state.luckyMax} · 발급 {state.luckyIssued}명</p>}
+            {canWriteDraws ? (
+              <DrawStyleSettings
+                key={`${state.drawStyle.textColor}|${state.drawStyle.bgColor}|${state.drawStyle.bgImage?.fileId ?? ""}`}
+                eventId={eventId}
+                initial={state.drawStyle}
+                disabled={writeLocked}
+                post={postCommand}
+                onSaved={() => void load(true)}
+              />
+            ) : null}
             {canWriteDraws ? (
               <div className={styles.preassignBox}>
                 <label className={styles.checkLine}>
