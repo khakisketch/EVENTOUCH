@@ -27,6 +27,8 @@ const engagement = require('./engagement');
 const { guardExpectedDisplay, rejectForgedDisplayCombo } = engagement;
 const { scheduleInstant, rouletteSchedule } = require('../roulette-schedule');
 const { drawUniqueNumbers } = require('../lucky-number-draw');
+const { getLuckyNumbers, luckyRange } = require('../lucky-numbers');
+const { drawPool: sharedDrawPool } = require('../draw-eligibility');
 
 const COMMANDS = new Set([
   'lucky.assign',
@@ -45,6 +47,7 @@ const COMMANDS = new Set([
   'draw.program.save',
   'draw.program.run',
   'draw.program.cancel-winner',
+  'draw.style.save',
 ]);
 
 const GUEST_COMMANDS = new Set(['lucky.assign', 'roulette.spin', 'vote.ranked']);
@@ -54,10 +57,11 @@ const MAX_VOTE_RANK = 3;
 const VOTE_PICK_MIN = 1;
 const VOTE_PICK_MAX = 20;
 const VOTE_PICK_DEFAULT = 5;
-const LEGACY_LUCKY_MAX = 10000;
 const LUCKY_DEFAULT_MIN = 1;
 const LUCKY_DEFAULT_MAX = 900;
 const DRAW_RUN_BATCH = 20;
+// The stage calls the number first; the name is revealed this long after the draw.
+const DRAW_IDENTITY_DELAY_MS = 3000;
 const ATTENDEE_STAGES = new Set(['READY', 'LIVE', 'ENDED']);
 
 function list(value) {
@@ -101,18 +105,6 @@ function findModule(ctx, id) {
 // ---------------------------------------------------------------------------
 // Lucky numbers
 // ---------------------------------------------------------------------------
-
-function getLuckyNumbers(workspace) {
-  return Array.isArray(workspace.luckyNumbers) ? workspace.luckyNumbers : [];
-}
-
-function luckyRange(workspace) {
-  const config = object(workspace.luckyConfig);
-  if (Number.isInteger(config.min) && Number.isInteger(config.max) && config.min >= 1 && config.min <= config.max) {
-    return { min: config.min, max: config.max, configured: true };
-  }
-  return { min: 1, max: LEGACY_LUCKY_MAX, configured: false };
-}
 
 function assertReviewedLuckyRange(ctx, expected) {
   if (!expected || typeof expected !== 'object' || Array.isArray(expected) ||
@@ -828,6 +820,11 @@ function saveDrawProgram(ctx, input) {
   const nextPublished = explicitChoice
     ? input.published === true
     : (old && old.publishedExplicit === true ? old.published === true : nextStatus !== 'DRAFT');
+  // Number-call draws: only people who hold a lucky number can come up.
+  const requireLuckyNumber = input.requireLuckyNumber === undefined ? Boolean(old && old.requireLuckyNumber === true) : input.requireLuckyNumber === true;
+  if (started && requireLuckyNumber !== Boolean(old && old.requireLuckyNumber === true)) {
+    throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
+  }
   const next = {
     id,
     name,
@@ -843,6 +840,7 @@ function saveDrawProgram(ctx, input) {
     eligibility,
     eligibleGroups,
     eligibleCompanies,
+    ...(requireLuckyNumber ? { requireLuckyNumber: true } : {}),
     overlap,
     prizeTiers,
     winners: old && Array.isArray(old.winners) ? old.winners : [],
@@ -864,55 +862,9 @@ function saveDrawProgram(ctx, input) {
 }
 
 function drawPool(ctx, program, programs, { forCompanyDraw = false } = {}) {
-  const scope = program.overlap || 'EVENT';
-  const excludedIds = new Set();
-  const excludedCompanies = new Set();
-  // EVENT excludes every winner event-wide: people by id from all program
-  // slots, companies by name but only from COMPANY-mode slots, plus
-  // identifiable people from pre-existing legacy stage draws (module history
-  // entries WITHOUT a programId — program entries are already covered via
-  // the slots, and counting them twice would double their semantics).
-  // PROGRAM excludes only this program's own winners. NONE excludes nobody
-  // (repeat wins stay possible — an explicit operator policy).
-  // A company award never disqualifies every employee from PERSON draws:
-  // company exclusion applies to COMPANY-mode pools only (typed winner
-  // identity, no invented representative).
-  const scoped = scope === 'EVENT'
-    ? list(programs)
-    : scope === 'PROGRAM'
-      ? [program]
-      : [];
-  for (const other of scoped) {
-    if (!other) continue;
-    for (const winner of list(other.winners)) {
-      if (!winner) continue;
-      if (winner.id) excludedIds.add(String(winner.id));
-      if (other.eligibility === 'COMPANY' && winner.company) {
-        excludedCompanies.add(String(winner.company));
-      }
-    }
-  }
-  if (scope === 'EVENT') {
-    for (const module of list(ctx.workspace.modules)) {
-      if (!module || module.type !== 'draw') continue;
-      for (const entry of list(module.drawHistory)) {
-        if (!entry || entry.programId) continue;
-        for (const winner of list(entry.winners)) {
-          if (winner && winner.id) excludedIds.add(String(winner.id));
-        }
-      }
-    }
-  }
-  return list(ctx.workspace.participants).filter((person) => {
-    if (!person || person.status !== 'APPROVED' || person.revoked === true || person.everIn !== true) return false;
-    if (!['FREE', 'PAID'].includes(String(person.paymentStatus || '').toUpperCase())) return false;
-    if (excludedIds.has(String(person.id))) return false;
-    if (forCompanyDraw && person.company && excludedCompanies.has(String(person.company))) return false;
-    if (program.eligibleGroups && program.eligibleGroups.length &&
-        !program.eligibleGroups.includes(String(person.group || ''))) return false;
-    if (program.eligibleCompanies && program.eligibleCompanies.length &&
-        !program.eligibleCompanies.includes(String(person.company || ''))) return false;
-    return true;
+  return sharedDrawPool(ctx.workspace, program, programs, {
+    forCompanyDraw,
+    requireLuckyNumber: program.requireLuckyNumber === true,
   });
 }
 
@@ -994,6 +946,8 @@ async function runDrawProgram(ctx, input) {
     count = Math.min(remaining, requested);
   }
   const drawn = [];
+  const drawnAtMs = Date.parse(ctx.now);
+  const identityRevealAt = new Date((Number.isFinite(drawnAtMs) ? drawnAtMs : Date.now()) + DRAW_IDENTITY_DELAY_MS).toISOString();
   let poolSize = 0;
   if ((program.eligibility || 'PERSON') === 'COMPANY') {
     const pool = drawPool(ctx, program, programs, { forCompanyDraw: true })
@@ -1042,6 +996,7 @@ async function runDrawProgram(ctx, input) {
         name: company,
         memberCount: members.length,
         kind: 'COMPANY',
+        identityRevealAt,
         ...(tierName ? { tier: tierName } : {}),
       });
     }
@@ -1065,6 +1020,7 @@ async function runDrawProgram(ctx, input) {
         name: String(person.name || ''),
         company: String(person.company || ''),
         kind: 'PERSON',
+        identityRevealAt,
         // The winner's drawn lucky number is stage-called public data once
         // published; null when none was ever issued. Never a ticket/phone/id
         // beyond the internal winner link (stripped in projections).
@@ -1199,6 +1155,41 @@ function cancelDrawWinner(ctx, input) {
   };
 }
 
+const STYLE_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+// Optional look of the stage draw scene and the phone lucky-number card.
+// Every field is additive and may be cleared back to the original default
+// (empty color / null image). The background must be an uploaded JPEG/PNG
+// of this event under 500KB; the file is verified server-side, never trusted
+// from the request.
+async function saveDrawStyle(ctx, input) {
+  requireFeature(ctx, 'draw');
+  const old = object(ctx.workspace.drawStyle);
+  const next = { textColor: old.textColor || '', bgColor: old.bgColor || '', bgImage: old.bgImage || null };
+  for (const key of ['textColor', 'bgColor']) {
+    if (!Object.hasOwn(input, key)) continue;
+    const value = input[key] === null ? '' : input[key];
+    if (typeof value !== 'string' || (value !== '' && !STYLE_COLOR.test(value))) {
+      throw ctx.fail(400, '색은 #RRGGBB 형식으로 입력하세요', key);
+    }
+    next[key] = value.toLowerCase();
+  }
+  if (Object.hasOwn(input, 'bgImage')) {
+    next.bgImage = input.bgImage === null ? null : await ctx.resolveFile(input.bgImage, {
+      eventId: ctx.event.id,
+      contentTypes: ['image/png', 'image/jpeg'],
+      maxBytes: 499999,
+    });
+  }
+  ctx.workspace.drawStyle = {
+    textColor: next.textColor,
+    bgColor: next.bgColor,
+    bgImageFileId: next.bgImage ? next.bgImage.fileId : null,
+    bgImage: next.bgImage,
+  };
+  return { body: { drawStyle: { ...ctx.workspace.drawStyle } } };
+}
+
 async function apply(ctx) {
   switch (ctx.command) {
     case 'lucky.assign': return assignLuckyNumber(ctx);
@@ -1217,6 +1208,7 @@ async function apply(ctx) {
     case 'draw.program.save': return saveDrawProgram(ctx, ctx.input);
     case 'draw.program.run': return runDrawProgram(ctx, ctx.input);
     case 'draw.program.cancel-winner': return cancelDrawWinner(ctx, ctx.input);
+    case 'draw.style.save': return saveDrawStyle(ctx, ctx.input);
     default: throw ctx.fail(400, '지원하지 않는 참가자 경험 작업입니다', 'command');
   }
 }

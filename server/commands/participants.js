@@ -10,6 +10,7 @@ const { managerWriteAllowed } = require('../event-permissions');
 const { createAttendeeAccess, normalizePhone: attendeePhone } = require('../attendees');
 const { arrivalReview, deskTakesArrivals, recordArrival } = require('../arrivals');
 const { createGate } = require('../event-queue');
+const { autoIssueLuckyNumber } = require('../lucky-numbers');
 const { ERASED_NAME, anonymizeParticipant, eraseWorkspaceCopies, participantFileIds, redactReceiptResult } = require('../participant-erasure');
 const { ticketExpiry, TICKET_TOKEN } = require('../ticket-lifetime');
 const { cancellationConflictFingerprint, cancellationConflictIdentity } = require('../cancellation-conflict-review');
@@ -210,6 +211,7 @@ function createParticipant(event, workspace, input, { registrationType, publicSi
   }
   addPaymentIfNeeded(event, workspace, participant, now);
   workspace.participants.push(participant);
+  autoIssueLuckyNumber(event, workspace, participant, now);
   return participant;
 }
 
@@ -653,6 +655,7 @@ function setParticipantStatus(event, workspace, person, status, now) {
     if (capacity > 0 && approved >= capacity) throw failure(409, '확정 정원을 초과합니다', undefined, 'CAPACITY_FULL');
   }
   person.status = status;
+  autoIssueLuckyNumber(event, workspace, person, now);
   if (person.revoked === true && person.ticketNeedsExplicitReissue !== true) reissueTicket(event, person, now);
 }
 
@@ -1181,6 +1184,7 @@ function createParticipantCommands(database) {
                 lenientEmail: true,
               });
               participant.status = 'APPROVED';
+              autoIssueLuckyNumber(event, workspace, participant, now);
               participant.consent = null;
               created.push(participant);
             } catch (error) {

@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { presentDrawCandidates, legacyWinnerIds } = require('../draw-eligibility');
 
 const COMMANDS = new Set([
   'module.save',
@@ -526,11 +527,8 @@ function draw(ctx, input) {
   const count = Number(input.count);
   if (!Number.isInteger(count) || count < 1 || count > 20) throw ctx.fail(400, '당첨 인원은 1~20명으로 입력하세요', 'count');
   if (!Array.isArray(module.drawHistory)) module.drawHistory = [];
-  const previous = new Set(module.drawHistory.flatMap((row) => list(row.winners).map((winner) => winner.id)));
-  const pool = list(ctx.workspace.participants).filter((person) =>
-    person.status === 'APPROVED' && person.revoked !== true && person.everIn === true &&
-    ['FREE', 'PAID'].includes(String(person.paymentStatus || '').toUpperCase()) && !previous.has(person.id)
-  );
+  const previous = legacyWinnerIds(module);
+  const pool = presentDrawCandidates(ctx.workspace).filter((person) => !previous.has(person.id));
   const poolCount = pool.length;
   if (poolCount < count) throw ctx.fail(409, '미당첨 입장 참가자가 부족합니다');
   const winners = [];

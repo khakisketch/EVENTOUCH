@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const { cookieToken } = require('./attendees');
 const { normalizeHomeStyle } = require('./attendee-home-style');
 const { normalizeHomeMenus } = require('./attendee-home-menus');
+const { luckyDigits } = require('./lucky-numbers');
 const { rouletteSchedule } = require('./roulette-schedule');
 
 const PUBLIC_STAGES = new Set(['READY', 'LIVE', 'ENDED']);
@@ -161,9 +162,27 @@ function publicPage(source, publicModuleIds = new Set()) {
   };
 }
 
-function publicWinner(winner) {
+function publicDrawStyle(value) {
+  const source = object(value);
+  const color = (input) => (typeof input === 'string' && /^#[0-9a-fA-F]{6}$/.test(input) ? input.toLowerCase() : '');
+  const textColor = color(source.textColor);
+  const bgColor = color(source.bgColor);
+  const bgImage = publicImage(source.bgImage);
+  return textColor || bgColor || bgImage ? { textColor, bgColor, bgImage } : null;
+}
+
+function publicWinner(winner, nowMs = Date.now()) {
   const source = object(winner);
-  const projected = {
+  // The number is called first; the identity follows once the server clock
+  // passes identityRevealAt, so a poll can never show the name early.
+  const revealAt = Date.parse(source.identityRevealAt);
+  const hidden = Number.isFinite(revealAt) && nowMs < revealAt;
+  const projected = hidden ? {
+    name: '',
+    company: '',
+    identityHidden: true,
+    identityRevealAt: text(source.identityRevealAt, 64),
+  } : {
     name: text(source.name, 120),
     company: text(source.company, 160),
   };
@@ -173,7 +192,7 @@ function publicWinner(winner) {
   return projected;
 }
 
-function publicModule(module, responses, attendeeId = null) {
+function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) {
   const source = object(module);
   const projected = {
     id: text(source.id, 120),
@@ -227,7 +246,7 @@ function publicModule(module, responses, attendeeId = null) {
       winners: array(result.winners)
         .filter((winner) => winner && !winner.cancelled && (typeof winner.name === 'string' || typeof winner.company === 'string'))
         .map((winner) => {
-          const projected = publicWinner(winner);
+          const projected = publicWinner(winner, nowMs);
           if (attendeeId && winner && typeof winner.id === 'string' && winner.id && winner.id === attendeeId) {
             projected.mine = true;
           }
@@ -328,13 +347,14 @@ function publicDisplay(value, modules) {
 }
 
 function publicWorkspace(value, event, participant = null) {
+  const nowMs = Date.now();
   const source = object(value);
   const attendeeId = participant && participant.id;
   const fields = array(source.publishedFields).map(publicField).filter((field) => field.id && field.label);
   const allowedFeatures = new Set(array(event.features));
   const modules = array(source.modules)
     .filter((module) => module && module.published === true && module.status !== 'DRAFT' && allowedFeatures.has(module.type))
-    .map((module) => publicModule(module, source.responses, attendeeId));
+    .map((module) => publicModule(module, source.responses, attendeeId, nowMs));
   const qaModuleIds = new Set(modules.filter((module) => module.type === 'qa').map((module) => module.id));
   const questions = array(source.questions)
     .filter((question) => question && qaModuleIds.has(question.moduleId) && (
@@ -460,7 +480,7 @@ function publicWorkspace(value, event, participant = null) {
       winnerCount: array(item.winners).length,
       winners: array(item.winners)
         .filter((winner) => winner && (typeof winner.name === 'string' || typeof winner.company === 'string'))
-        .map((winner) => publicWinner(winner)),
+        .map((winner) => publicWinner(winner, nowMs)),
     }));
   const photos = array(source.photos).filter((item) => item && (
     item.status === 'APPROVED' || (attendeeId && item.participantId === attendeeId)
@@ -547,6 +567,8 @@ function publicWorkspace(value, event, participant = null) {
     voteConfig,
     voteSubmitted: Boolean(ownVote),
     ownVote: ownVote ? pick(ownVote, ['id', 'picks', 'at']) : null,
+    luckyDigits: luckyDigits(source),
+    drawStyle: allowedFeatures.has('draw') ? publicDrawStyle(source.drawStyle) : null,
     lucky: ownLucky ? pick(ownLucky, ['number', 'at']) : null,
     roulette: ownRoulette ? pick(ownRoulette, ['tier', 'label', 'at', 'rewardId', 'noReward']) : null,
     rouletteView,
