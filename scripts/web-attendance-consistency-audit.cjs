@@ -1,5 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
+const { startReportCreate } = require('./ui-journey-helpers.cjs');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { source: axeSource } = require('axe-core');
@@ -80,7 +81,8 @@ async function main() {
       delete latest.reports.find(report => report.id === priorVersion.json.report.id).snapshot.metrics.attendanceReviewVersion;
       await f.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(latest)]);
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`);
-      await page.getByRole('button', { name: '보고서 만들기', exact: true }).first().click();
+      // 저장된 보고서가 있으면 목록 머리의 「보고서 만들기」는 숨고 「보고서 이력」 접힘의 「보고서 추가」가 같은 창을 연다.
+      await startReportCreate(page);
       const dialog = page.getByRole('dialog', { name: '결과 보고서 만들기' });
       const reviewed = dialog.getByRole('group', { name: '보고서에 반영할 참가 집계' });
       assert.match(await reviewed.innerText(), /출입 기록 확인 필요\s*1명/);

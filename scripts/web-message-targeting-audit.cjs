@@ -139,8 +139,8 @@ let phase = 'setup';
       await reloadRecipients.waitFor();
       await page.waitForFunction(() => document.activeElement?.id === 'recipient-review-refresh');
       check('a required recipient review opens the 받는 사람 panel by itself', await page.locator('#campaign-recipients').isVisible());
-      // The refused review stays open as a dialog (empty: 「발송 검토할 내용이 없습니다」); 돌아가기 returns to the compose page before it is used again.
-      { const refused = page.getByRole('dialog'); if (await refused.count()) { await refused.getByRole('button', { name: '돌아가기', exact: true }).click(); await refused.waitFor({ state: 'hidden' }); } }
+      // 2026-12-17: the refused review closes by itself (its 409 error shows on the compose page), so no dialog is left to dismiss.
+      await page.getByRole('dialog').waitFor({ state: 'hidden' });
       await messageStep(page, 2); // the message lives in step 2; the selection is kept, so the step stays reachable
       check('recipient conflict returns to the recipients zone and preserves the message', await page.locator('#campaign-title').inputValue() === '합성 업무 안내' && await page.locator('#campaign-body').inputValue() === '그룹 대상 합성 안내입니다.');
       // Reopened 2026-11-23: one-screen checklist. Zones no longer gate each other, so the same

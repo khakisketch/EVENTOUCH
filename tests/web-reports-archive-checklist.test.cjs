@@ -17,7 +17,9 @@ const REPORTS = 'app/console/events/[id]/reports/ReportsWorkspace.tsx';
 
 test('each archive prerequisite links to its own fix', () => {
   const workspace = read('app/console/events/[id]/reports/EventCloseFlow.tsx');
-  assert.match(workspace, /settings#settings-stage/u, 'stage item jumps to the stage gate');
+  // 2026-12-17: 행사 설정의 「진행 단계」는 없어졌고 단계 전환은 개요의 「진행 단계」 카드(#event-stage)에서 한다.
+  assert.match(workspace, /#event-stage/u, 'stage item jumps to the overview stage card');
+  assert.doesNotMatch(workspace, /settings#settings-stage/u, 'no step points at the removed settings stage section');
   // V3.3 (2026-12-02): closing intake is on 참가자 › 참가 접수.
   assert.match(workspace, /participants\/registration/u, 'open intake jumps to the intake screen');
   assert.doesNotMatch(workspace, /settings#settings-intake|settings\?closeStep=intake/u, 'no step points at the removed settings section');

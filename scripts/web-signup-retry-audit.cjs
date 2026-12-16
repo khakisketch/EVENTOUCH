@@ -6,6 +6,7 @@
 for (const key of ['SOLAPI_API_KEY', 'SOLAPI_API_SECRET', 'SOLAPI_SENDER', 'SOLAPI_KAKAO_PFID']) delete process.env[key];
 process.env.EVENTOUCH_SMS_MOCK = '1';
 const assert = require('node:assert/strict');
+const { selectSavedReport } = require('./ui-journey-helpers.cjs');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = require('./capture-dir.cjs');
@@ -352,10 +353,11 @@ async function main() {
       await operator.addCookies([{ name: 'etko_session', value: decodeURIComponent(fixture.manager.cookie.slice('etko_session='.length)), url: fixture.baseUrl }]);
       const reportPage = await operator.newPage();
       await reportPage.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/reports`);
-      await reportPage.getByRole('tablist', { name: '보고서 선택' }).waitFor();
+      // 2026-12-16: 저장한 보고서 탭은 접힌 「보고서 이력」 안에 있다. 접힘이 화면에 있다는 것이 예전의 「탭 목록이 보임」이고, 탭은 접힘을 열어 고른다.
+      await reportPage.locator('summary').filter({ hasText: /^보고서 이력/ }).waitFor();
       check('created report is visible to the manager', await reportPage.getByText('신청부터 입장까지 검수', { exact: true }).count() > 0);
       // Reports are tabs now; the first one is open already, so only switch when it is not.
-      if (!await reportPage.locator('#report-detail').isVisible().catch(() => false)) await reportPage.getByRole('tablist', { name: '보고서 선택' }).getByRole('tab').first().click();
+      if (!await reportPage.locator('#report-detail').isVisible().catch(() => false)) await selectSavedReport(reportPage, /./);
       await reportPage.locator('#report-detail').waitFor({ timeout: 15000 });
       check('manager can open the report snapshot', await reportPage.locator('#report-detail').isVisible());
       await reportPage.screenshot({ path: path.join(OUT, 'operator-report.png'), fullPage: true });

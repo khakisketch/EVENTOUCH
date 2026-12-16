@@ -41,10 +41,10 @@ async function main() {
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports#report-${report.id}`);
     const article=page.locator('article');await article.getByRole('heading',{name:'합성 요약 보고서',exact:true}).waitFor();
     assert.equal(await article.getByText(caption).count(),0,'unselected photo is absent from the viewed report');
-    const original=page.getByRole('button',{name:/원본.*JSON/});
+    const original=page.getByRole('button',{name:/원본 데이터 파일 저장/});
     const [download]=await Promise.all([page.waitForEvent('download'),original.click()]);
     const raw=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
-    assert.equal(raw.snapshot.photos[0].caption,caption,'original JSON retains the unselected photo metadata');
+    assert.equal(raw.snapshot.photos[0].caption,caption,'original data file retains the unselected photo metadata');
     await page.getByRole('button',{name:'PDF 출력',exact:true}).click();
     await page.waitForFunction(()=>window.__printText.length>0);
     assert.equal((await page.evaluate(()=>window.__printText)).includes(caption),false,'print omits the unselected section');
@@ -53,10 +53,10 @@ async function main() {
     await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
     if(process.argv.includes('--before')){
       await page.screenshot({path:path.join(out,'before-1280.png'),fullPage:true});
-      assert.equal(await page.getByText(/JSON 원본에는 화면에서 제외한 항목/).isVisible(),true,'scope must be explained before sharing');
+      assert.equal(await page.getByText(/원본 데이터 파일에는 선택하지 않은 항목도 들어갑니다/).isVisible(),true,'scope must be explained before sharing');
       return;
     }
-    const hint=page.getByText(/JSON 원본에는 화면에서 제외한 항목/);
+    const hint=page.getByText(/원본 데이터 파일에는 선택하지 않은 항목도 들어갑니다/);
     await hint.waitFor();
     assert.equal(await original.getAttribute('aria-describedby'),'report-export-scope-help');
     for(const width of [320,390,1280]){
@@ -69,7 +69,7 @@ async function main() {
     await page.getByText(/보고서 이력 ·/).click();
     await page.getByRole('button',{name:'보고서 추가',exact:true}).click();
     const editor=page.getByRole('region',{name:'보고서 설정',exact:true});
-    await editor.getByText(/선택하지 않은 항목도 JSON 원본에 포함/).waitFor();
+    await editor.getByText(/내려받는 원본 데이터 파일에는 선택하지 않은 항목도 들어갑니다/).waitFor();
     assert.deepEqual(errors,[]);
     console.log('Report export scope audit passed');
   } finally {if(browser)await browser.close();await f.close();}
