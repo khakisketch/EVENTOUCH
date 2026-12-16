@@ -95,7 +95,7 @@ test('Y7 guide: one back arrow and the event name as the only h1; no duplicate h
   assert.doesNotMatch(guide, /← 홈|className=\{styles\.guideEntry\}/u);
   assert.doesNotMatch(guideCss, /guideEntry/u);
   // Public address, anchors, auto refresh and the sign-up/ticket choice stay.
-  for (const id of ['public-notices', 'public-program', 'public-booth-map', 'public-venue']) assert.match(guide, new RegExp(`id: "${id}"|id="${id}"`, 'u'));
+  for (const id of ['public-program', 'public-booth-map', 'public-venue']) assert.match(guide, new RegExp(`id: "${id}"|id="${id}"`, 'u'));
   assert.match(guide, /<GuideAutoRefresh slug=\{slug\} renderedAt=\{Date\.now\(\)\} \/>/u);
   assert.match(guide, /다른 참가자 신청 \(새 탭\)/u);
   assert.match(guide, /이미 신청했다면 내 티켓 찾기/u);
@@ -206,7 +206,8 @@ test('Y7 review fixes: locked programs, back names, empty landmarks, :has fallba
   assert.doesNotMatch(engage, /secondary=\{\{ label: "참가자 홈으로"/u, 'the header arrow is the way home; no second link to it');
   // L7: notices under the screen's h1 are h2 and the way to the guide stays under a non-empty list.
   assert.match(home, /<GuideNoticeList\s+notices=\{notices\}\s+headingLevel=\{2\}/u);
-  assert.match(home, /<p className=\{styles\.noticeMore\}><ProductLink variant="ghost" href=\{`\/event\/\$\{encodeURIComponent\(slug\)\}`\}>행사 안내 보기/u);
+  // 2026-12-10: the notice list no longer ends in a guide link; the home's date·place line is that way.
+  assert.doesNotMatch(home, /styles\.noticeMore/u);
   assert.match(slug('GuideNoticeList.tsx'), /const Heading = headingLevel === 2 \? "h2" : "h3";/u);
   // L8: the standalone ticket is "모바일 티켓" and its way back is the shared arrow.
   assert.match(ticket, /kicker=\{embedded \? undefined : <h1>모바일 티켓<\/h1>\}/u);

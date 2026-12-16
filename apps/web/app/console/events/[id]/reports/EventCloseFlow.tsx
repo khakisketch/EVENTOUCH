@@ -40,7 +40,7 @@ export default function EventCloseFlow({ eventId, inputs, loadedAt, report, hasR
         : step === "intake"
           ? { label: "참가 접수 닫기", href: href(`${base}/participants/registration?closeStep=intake`), detail: "새 신청을 받지 않도록 접수를 닫으세요. 닫은 뒤 이 마감 흐름으로 돌아와 진행 단계를 이어서 확인하세요." }
           : step === "stage"
-            ? { label: "진행 단계에서 종료 확인하기", href: href(`${base}/settings?closeStep=end#settings-stage`), detail: "기존 진행 단계 순서와 조건·확인을 거쳐 종료로 전환하세요. 단계는 건너뛰거나 되돌릴 수 없습니다." }
+            ? { label: "진행 단계에서 종료 확인하기", href: href(`${base}?closeStep=end#event-stage`), detail: "기존 진행 단계 순서와 조건·확인을 거쳐 종료로 전환하세요. 단계는 건너뛰거나 되돌릴 수 없습니다." }
             : step === "archived"
               ? null
               : frozen
@@ -88,7 +88,7 @@ export default function EventCloseFlow({ eventId, inputs, loadedAt, report, hasR
       ) : null}
       {frozen && step === "report" ? <div className={styles.closeNext}>
         <p className={styles.help}>보관 후에는 메시지 작성·발송도 잠깁니다. 결과 안내의 대상·내용·발송 상태를 먼저 확인하세요. 이 화면은 발송 완료를 자동으로 판단하지 않습니다.</p>
-        <ProductLink variant="secondary" href={href(`${base}/settings?closeStep=archive#settings-stage`)} data-close-archive>결과 안내 확인 후 보관하기</ProductLink>
+        <ProductLink variant="secondary" href={href(`${base}?closeStep=archive#event-stage`)} data-close-archive>결과 안내 확인 후 보관하기</ProductLink>
       </div> : null}
       <details className={styles.closeDetails}>
         <summary>전체 마감 단계와 조건 확인</summary>

@@ -16,7 +16,7 @@ const rootRead = (relative) => fs.readFileSync(path.join(__dirname, "..", relati
 
 test("report-to-settings standalone action keeps the shared 44px button target", () => {
   const flow = read("console/events/[id]/reports/EventCloseFlow.tsx");
-  assert.match(flow, /<ProductLink variant="secondary" href=\{href\(`\$\{base\}\/settings\?closeStep=archive#settings-stage`\)\}/u);
+  assert.match(flow, /<ProductLink variant="secondary" href=\{href\(`\$\{base\}\?closeStep=archive#event-stage`\)\}/u);
   assert.match(flow, /closeHandoffHref\(target, eventId, report\?\.id\)/, 'the same target now carries the explicit close return');
 });
 
@@ -166,7 +166,7 @@ test("reports carry the live archive prerequisites from bootstrap", () => {
 test("frozen detail links to the existing settings stage anchor with exact remainders", () => {
   const workspace = read("console/events/[id]/reports/ReportsWorkspace.tsx");
   const flow = read("console/events/[id]/reports/EventCloseFlow.tsx");
-  assert.match(flow, /\/settings#settings-stage/);
+  assert.match(flow, /#event-stage/);
   assert.match(workspace, /보관 조건 · 조회 시점/);
   assert.match(flow, /새로고침 시 갱신됩니다/);
   assert.match(workspace, /loadedAt \? capturedLabel\(loadedAt\)/);

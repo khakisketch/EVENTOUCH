@@ -30,7 +30,8 @@
   color: var(--paper);
 }
 
-.tile .hero { height: clamp(156px, 44cqi, 230px); }
+/* 2026-12-10 (owner's plan image): the tile banner is the event keyvisual, about the top third of the phone. */
+.tile .hero { height: clamp(200px, 56cqi, 260px); }
 .poster .hero { height: clamp(300px, 88cqi, 460px); justify-content: flex-end; }
 .tile .hero.textBottom { justify-content: flex-end; }
 .instagram .hero { height: clamp(124px, 36cqi, 176px); }
@@ -75,6 +76,8 @@
 }
 .poster .title { font-size: clamp(var(--text-2xl), 8.6cqi, var(--display)); }
 .titleLarge .title { font-size: clamp(var(--text-2xl), 9cqi, var(--display)); }
+.eyebrow { margin: 0; font-size: var(--text-xs); font-weight: 600; opacity: .8; color: inherit; overflow-wrap: anywhere; }
+.tile .heroText { gap: 2px; padding-block: var(--s4); }
 .subtitle { margin: 0; font-size: var(--text-sm); font-weight: 600; color: inherit; overflow-wrap: anywhere; }
 
 .toneLight { color: var(--paper); }
@@ -346,3 +349,38 @@ button.tile :global(svg) { flex: none; width: 44px; height: 44px; color: var(--e
 /* The ticket overlaps the banner's lower edge: the poster's text clears it. */
 .poster .heroText { padding-bottom: 44px; }
 .tile .hero.textBottom .heroText { padding-bottom: 40px; }
+
+/* 2026-12-09 (owner, 시안 6 「사람 · 지금 · 흔적」): greeting, then (2026-12-10, simple) the 공지·참여하기 circles only (the schedule lives in 행사 안내).
+   2026-12-11: no bottom capsule; the four tiles are the menu. */
+.hello { padding: var(--s4) var(--s4) 0; color: var(--lay-text); word-break: keep-all; }
+.helloText { margin: 0; font-size: var(--text-lg); font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+/* 「내 입장」 한 줄 (2026-12-10): where the QR is, or that the attendee is in. */
+.entry { display: flex; align-items: center; gap: var(--s3); margin: var(--s4) var(--s4) 0; padding: var(--s3) var(--s3) var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); color: var(--ink); word-break: keep-all; }
+.entryText { display: grid; gap: var(--s1); flex: 1; min-width: 0; margin: 0; line-height: 1.4; overflow-wrap: anywhere; }
+/* The state word with a dot: filled accent while inside, hollow grey before and after. */
+.entryState { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--text-md); font-weight: 800; }
+.entryState::before { content: ""; flex: none; width: var(--s2); height: var(--s2); border: 2px solid var(--muted); border-radius: 50%; }
+.entryState[data-state="in"]::before { border-color: var(--ev-accent, var(--ink)); background: var(--ev-accent, var(--ink)); box-shadow: 0 0 0 var(--s1) color-mix(in srgb, var(--ev-accent, var(--ink)) 20%, transparent); }
+.entryHint { color: var(--muted); font-size: var(--text-sm); }
+.entryButton { flex: none; min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: var(--ev-accent, var(--ink)); color: var(--ev-on-accent, var(--paper)); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.entryButton:disabled { cursor: default; }
+.entryButton:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* The plan's quiet grey under the keyvisual (white ground only; an operator-picked ground stays). */
+[data-attendee-mode="a1"] .root, [data-attendee-mode="a1"].root, :global(#main-content[data-attendee-mode="a1"]):has(.root) { background: color-mix(in srgb, var(--ink) 4%, var(--paper)); }
+.planFoot { display: grid; justify-items: center; gap: var(--s4); padding: var(--s5) var(--s5) max(var(--s5), env(safe-area-inset-bottom)); text-align: center; }
+.planFoot .contact { margin: 0; color: color-mix(in srgb, var(--lay-text) 68%, transparent); }
+/* EVENTOUCH's own mark, in the product orange (not the event's color), as in the plan. */
+.wordmark { display: grid; justify-items: center; gap: 2px; margin: 0; color: var(--brand); font-size: var(--text-xs); line-height: 1.2; letter-spacing: .3em; }
+.wordmark svg { width: var(--s5); height: var(--s5); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.wordmark b { font-weight: 800; }
+.wordmark small { color: var(--lay-text); font-size: calc(var(--text-xs) * .8); font-weight: 600; letter-spacing: 0; }
+.contact { margin: var(--s6) var(--s4) var(--s4); color: var(--muted); font-size: var(--text-xs); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.contact a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.helloSub { margin: var(--s2) var(--s4) 0; color: var(--lay-text); font-size: var(--text-sm); line-height: 1.65; opacity: .8; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 행사 안내 줄 (2026-12-10, the home has no capsule): date · place on the left, 「행사 안내 ›」 on the right. */
+.guideLine { display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 48px; margin: var(--s4) var(--s5) 0; padding: var(--s2) var(--s3) var(--s2) var(--s4); border-radius: var(--radius-card); background: var(--paper); color: var(--ink); text-decoration: none; word-break: keep-all; box-shadow: 0 2px 4px color-mix(in srgb, var(--ink) 6%, transparent); }
+.guideLine > svg { flex: none; width: var(--s5); height: var(--s5); fill: none; stroke: color-mix(in srgb, var(--ink) 72%, var(--paper)); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.guideText { flex: 1; min-width: 0; overflow: hidden; font-size: var(--text-sm); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.guideLead { margin-right: var(--s2); color: var(--ev-accent-ink, var(--ink)); font-weight: 800; }
+.guideText[data-tone="done"] .guideLead { color: var(--muted); }

@@ -115,13 +115,22 @@ function ticketEnded(event: TicketResponse["event"]): boolean {
   return typeof event?.stage === "string" && event.stage.toUpperCase() === "ENDED";
 }
 
+// 01012345678 → 010-1234-5678 (and 02/0xx landlines); anything else is shown as written.
+function phoneDisplay(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  if (digits.length !== value.trim().replace(/[\s-]/g, "").length) return value;
+  if (/^02\d{7,8}$/.test(digits)) return digits.replace(/^(02)(\d{3,4})(\d{4})$/, "$1-$2-$3");
+  if (/^0\d{9,10}$/.test(digits)) return digits.replace(/^(0\d{2})(\d{3,4})(\d{4})$/, "$1-$2-$3");
+  return value;
+}
+
 // Only the authenticated participant and the currently published field
 // definitions may contribute to this view. Never enumerate unknown answers.
 function applicationRows(participant: Record<string, unknown>, workspace: unknown): Array<{ label: string; value: string }> {
   const rows: Array<{ label: string; value: string }> = [];
   for (const [key, label] of [["name", "이름"], ["company", "소속"], ["phone", "연락처"], ["email", "이메일"]] as const) {
     const value = participant[key];
-    if (typeof value === "string" && value.trim()) rows.push({ label, value });
+    if (typeof value === "string" && value.trim()) rows.push({ label, value: key === "phone" ? phoneDisplay(value) : value });
   }
   const source = workspace && typeof workspace === "object" ? workspace as Record<string, unknown> : {};
   const answers = participant.answers && typeof participant.answers === "object" && !Array.isArray(participant.answers)
@@ -213,7 +222,7 @@ function rememberRejectedTicket(slug: string): void {
   markTicketRejected(slug);
 }
 
-export default function TicketView({ slug, initialTicket = "", mode = "ticket", theme = DEFAULT_ATTENDEE_THEME, embedded = false, openApplication = false, onOpenPlay, signup = null }: {
+export default function TicketView({ slug, initialTicket = "", mode = "ticket", theme = DEFAULT_ATTENDEE_THEME, embedded = false, openApplication = false, onOpenPlay, signup = null, docked = false, sample = false }: {
   slug: string;
   initialTicket?: string;
   /** Compatibility: "application" is the same ticket with the application details opened. */
@@ -224,8 +233,12 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
   /** Opens the application details under the pass (?view=application). */
   openApplication?: boolean;
   onOpenPlay?: () => void;
+  /** Inside the attendee home the bottom capsule leads on, so the ticket draws no 참여하기 bar of its own. */
+  docked?: boolean;
   /** What a visitor without a ticket can do about applying; null when unknown (the apply link then stays). */
   signup?: SignupAvailability | null;
+  /** The console preview: shows a made-up confirmed attendee on the event's published data. Nothing is read or written for a person. */
+  sample?: boolean;
 }) {
   const wantsApplication = openApplication || mode === "application";
   const applicationRef = useRef<HTMLDetailsElement>(null);
@@ -263,6 +276,34 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
       // A new slug never inherits another event's bearer.
       if (ticketRef.current.slug !== slug) ticketRef.current = { slug, ticket: "" };
       if (recoveryRef.current.slug !== slug) recoveryRef.current = { slug, ticket: "" };
+      if (sample) {
+        try {
+          const res = await fetch(`/api/public/events/${encodeURIComponent(slug)}`, { cache: "no-store", signal: controller.signal });
+          const data = (await res.json().catch(() => null)) as TicketResponse | null;
+          if (cancelled) return;
+          if (!res.ok || !data?.event) { setState({ kind: "failed", message: "미리보기를 불러오지 못했습니다." }); return; }
+          setState({
+            kind: "ready",
+            ticket: "PREVIEW-SAMPLE",
+            name: "홍길동",
+            company: "예시 소속",
+            status: "APPROVED",
+            paymentStatus: "FREE",
+            inside: false,
+            everIn: false,
+            ended: false,
+            allowReentry: true,
+            eventName: String(data.event?.name ?? ""),
+            eventDate: String(data.event?.date ?? ""),
+            eventContext: readPublicEventContext(data.event, data.workspace),
+            contact: publicRecoveryContact(data.workspace, data.event?.features),
+            application: [{ label: "이름", value: "홍길동" }, { label: "연락처", value: "010-0000-0000" }],
+            fresh: false,
+            recovered: false,
+          });
+        } catch { if (!cancelled) setState({ kind: "failed", message: "미리보기를 불러오지 못했습니다." }); }
+        return;
+      }
       const query = new URLSearchParams(window.location.search);
       const storageUsable = ticketStorageAvailable(slug);
       setStorageAvailable(storageUsable);
@@ -409,7 +450,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
       recheckSeqRef.current += 1;
       recheckRequestRef.current?.abort();
     };
-  }, [slug, reloadTick, initialTicket]);
+  }, [slug, reloadTick, initialTicket, sample]);
 
   const usable = state.kind === "ready" && Boolean(state.ticket) && state.status === "APPROVED" &&
     (state.paymentStatus === "FREE" || state.paymentStatus === "PAID");
@@ -423,7 +464,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
   const liveSlugRef = useRef(slug);
   liveSlugRef.current = slug;
   const recheckTicket = useCallback(async () => {
-    if (recheckRequestRef.current || state.kind !== "ready") return;
+    if (recheckRequestRef.current || state.kind !== "ready" || sample) return;
     const requestSlug = slug;
     const bearer = ticketRef.current.ticket || state.ticket;
     const seq = ++recheckSeqRef.current;
@@ -495,7 +536,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
       if (recheckRequestRef.current === controller) recheckRequestRef.current = null;
       if (live()) setRechecking(false);
     }
-  }, [showingQr, slug, state]);
+  }, [showingQr, slug, state, sample]);
 
   useEffect(() => {
     if (state.kind !== "ready") return;
@@ -645,7 +686,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
   const applicationDetails = (
     <details className={styles.applicationDetails} ref={applicationRef} open={wantsApplication || undefined}>
       <summary data-disclosure-indicator="">내 신청 정보</summary>
-      <p className={styles.applicationNote}>신청한 정보를 확인할 수 있습니다. 변경이 필요하면 행사 운영자{state.contact ? `(${state.contact})` : ""}에게 문의하세요.</p>
+      <p className={styles.applicationNote}>신청한 정보를 확인할 수 있습니다. 변경이 필요하면 {organizerContactLine(state.contact, "행사 운영자에게 문의하세요.")}</p>
       {state.application.length ? <dl className={styles.applicationList}>
         {state.application.map((row, index) => <div key={`${row.label}-${index}`}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
       </dl> : <p className={styles.applicationNote}>표시할 신청 정보가 없습니다.</p>}
@@ -720,7 +761,7 @@ export default function TicketView({ slug, initialTicket = "", mode = "ticket", 
                 {rechecking ? "확인 중입니다" : "상태 다시 확인"}
               </ProductButton>
             </p>
-            <BottomAction label="다음 행동" primary={onOpenPlay ? { label: "참여하기", onClick: onOpenPlay } : { label: "참여하기", href: `/event/${encodeURIComponent(slug)}/home?view=play` }} />
+            {docked ? null : <BottomAction label="다음 행동" primary={onOpenPlay ? { label: "참여하기", onClick: onOpenPlay } : { label: "참여하기", href: `/event/${encodeURIComponent(slug)}/home?view=play` }} />}
           </>
         ) : (
           <>

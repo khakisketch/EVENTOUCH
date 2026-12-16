@@ -75,23 +75,22 @@ test('settings-attendee-single-entry: zones stay in preparation order with deep-
   // The attendee-page supporting block is content, never a zone of its own (and, since 2026-12-01, not a disclosure here either).
   assert.doesNotMatch(settings, /참가자 화면으로 이동/);
   assert.doesNotMatch(settings, /label: "참가자 페이지"/u);
-  // The stage block follows the features, folded into one line.
-  assert.ok(settings.indexOf('id="panel-settings-stage"') > featuresAt, 'stage panel sits after the features in its fold');
+  // 2026-12-14 (owner): the stage block moved to the 개요; settings ends with the features.
+  assert.ok(!settings.includes('id="panel-settings-stage"'), 'no stage panel in settings');
 });
 
 test('settings-attendee-single-entry: stage preconditions block instead of failing remotely', () => {
-  const settings = read(SETTINGS);
-  assert.match(settings, /stagePrecondition/);
-  assert.match(settings, /stageBlocked/);
-  assert.match(settings, /disabled=\{settingsLocked \|\| stageBlocked\}/);
-  assert.match(settings, /!stageConfirm \|\| stageBlocked/);
-  assert.match(settings, /\/operations/);
-  assert.match(settings, /\/programs/);
-  assert.match(settings, /participants\/registration/, 'an open intake is closed on 참가 접수');
-  assert.match(settings, /retry=\{Boolean\(stageCommandIdRef\.current && stageError\)\}/);
+  // 2026-12-14 (owner): the stage card is on the 개요; the guard is the shared stageTransitionGuard and the executor StageTransition.
+  const overview = read('app/console/events/[id]/EventOverview.tsx');
+  const stage = read('app/console/events/[id]/StageTransition.tsx');
+  assert.match(overview, /stageTransitionGuard\(/);
+  assert.match(overview, /stageBlockedBy/);
+  assert.match(overview, /\/operations/);
+  assert.match(overview, /participants\/registration/, 'an open intake is closed on 참가 접수');
+  assert.match(stage, /retry=\{Boolean\(commandIdRef\.current && error\)\}/);
   assert.match(read('app/console/console-ui/StageTransitionConfirmation.tsx'), /같은 요청 다시 시도/);
-  assert.match(settings, /pendingSettingsRef\.current = attempt/);
-  assert.match(settings, /executeSettingsAttempt\(attempt, true\)/);
+  assert.match(stage, /setPending\(attempt\)/);
+  assert.match(stage, /void send\(pending, true\)/);
 });
 
 test('settings-attendee-single-entry: closed registration shows status, not a dead button', () => {
@@ -106,8 +105,7 @@ test('settings-attendee-single-entry: in-flight commands share a synchronous gua
   const settings = read(SETTINGS);
   assert.match(settings, /operationsBusyRef/);
   assert.match(settings, /operationsBusyRef\.current = true/);
-  assert.match(settings, /if \(operationsBusyRef\.current \|\| busy \|\| stageBusy\) return false/);
-  assert.match(settings, /stageBusy \|\| operationsBusyRef\.current/);
+  assert.match(settings, /if \(operationsBusyRef\.current \|\| busy\) return false/);
 });
 
 test('settings-attendee-single-entry: empty or misshapen 2xx bodies stay ambiguous', () => {
@@ -121,11 +119,11 @@ test('settings-attendee-single-entry: empty or misshapen 2xx bodies stay ambiguo
   assert.match(transport, /event\.stage === input\.stage\.trim\(\)\.toUpperCase\(\)/);
 });
 
-test('settings-attendee-single-entry: blocked stage buttons reference the visible reason', () => {
-  const settings = read(SETTINGS);
-  assert.match(settings, /id="settings-stage-precondition"/);
-  assert.match(settings, /aria-describedby=\{stageBlocked \? "settings-stage-precondition" : undefined\}/);
-  assert.doesNotMatch(settings, /title=\{stageBlocked/);
+test('settings-attendee-single-entry: a blocked stage move is never offered, its reason and fix are', () => {
+  const card = read('app/console/events/[id]/StageProgress.tsx');
+  assert.match(card, /nextBlocked \? \(/);
+  assert.match(card, /아직 못 바꿔요/);
+  assert.match(card, /nextBlocked\.action/);
 });
 
 test('settings-attendee-single-entry: publish summary covers intro and visibility changes', () => {

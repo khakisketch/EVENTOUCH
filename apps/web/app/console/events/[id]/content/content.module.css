@@ -225,3 +225,57 @@
 @media (min-width: 1081px) { .tabBar:not(:has(h2)):has(.tabActions > .phoneToggle:only-child) { display: none; } }
 @media (max-width: 1080px) { .tabActions { margin-left: auto; } }
 .layout { gap: var(--s5); }
+
+/* 일정 편집: 상세 설명과 자료는 선택이라 접어 둔다. */
+.moreFields {
+  display: grid;
+  gap: var(--s3);
+}
+
+.moreFields > summary {
+  min-height: var(--control-min-size);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: var(--fw-strong);
+  color: var(--muted);
+}
+
+/* 일정 여러 개 한 번에 넣기 */
+.bulkPanel {
+  display: grid;
+  gap: var(--s3);
+  margin-block-end: var(--s4);
+}
+
+.bulkPanel textarea {
+  width: 100%;
+}
+
+.bulkActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.bulkEntry {
+  justify-self: start;
+  margin-block-end: var(--s3);
+}
+
+/* 게시 검토: 공지 카드 색 견본 */
+.colorSample {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.colorSwatch {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--s1) var(--s3);
+  border-radius: var(--radius-card);
+  font-weight: var(--fw-heavy);
+  font-size: var(--text-sm);
+}

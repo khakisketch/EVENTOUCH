@@ -47,16 +47,18 @@ test('content screen uses the unified page index over flat ledgers with one oran
   assert.doesNotMatch(css, /font-weight:\s*(?:6[0-9]{2}|7[0-9]{2})\b/u, 'weights are the three tokens only');
   // One orange action at a time: the header add action hides while an editor
   // is open, and the editor's primary moves between 저장 and 게시 검토.
-  assert.equal((workspace.match(/variant="primary"/gu) ?? [] ).length, 2, 'only the two header add buttons are fixed orange');
-  assert.match(workspace, /variant=\{noticeDirty \|\| !noticeDraft\.id \? "primary" : "secondary"\}/u);
-  assert.match(workspace, /variant=\{!noticeDirty && hasChanges\(noticeChanges\(editingNotice\)\) \? "primary" : "secondary"\}/u);
+  // The third is the 「게시 완료」 popup's 확인: a modal, so it is the only action on screen while open (owner 2026-12-15).
+  assert.equal((workspace.match(/variant="primary"/gu) ?? [] ).length, 3, 'only the two header add buttons and the published popup are fixed orange');
+  // 게시 검토 is the editor's one orange action; 초안 저장 stays secondary (owner 2026-12-15 「초안 저장을 안 하고 게시 검토」).
+  assert.match(workspace, /variant=\{noticeDirty \|\| !editingNotice \|\| hasChanges\(noticeChanges\(editingNotice\)\) \? "primary" : "secondary"\}/u);
 });
 
 test('editors open in place, publish review needs a saved draft, and the editor follows the saved record', () => {
   assert.match(workspace, /noticeDialogOpen \? \(\s*<div className=\{styles\.editor\}>/u);
   assert.match(workspace, /programDialogOpen \? \(\s*<div className=\{styles\.editor\}>/u);
-  assert.match(workspace, /disabled=\{gated \|\| noticeDirty \|\| noticeDialogBusy\}/u, 'an unsaved draft cannot be sent to review');
-  assert.match(workspace, /초안을 먼저 저장하세요/u);
+  // An unsaved draft is saved first, and the review opens on that saved version (never on unsaved text).
+  assert.match(workspace, /if \(noticeDirty \|\| !editingNotice\) \{ if \(event\.currentTarget\.closest\("form"\)\?\.reportValidity\(\) !== false\) void saveNotice\(undefined, true\); \}/u);
+  assert.match(workspace, /if \(!item \|\| item\.version !== reviewAfterSave\.version\) return;/u);
   // Saving keeps the editor on the saved item at its new version.
   assert.match(workspace, /const saved = parseNotice\(data\.notice\);/u);
   assert.match(workspace, /const saved = parseProgram\(data\.program\);/u);

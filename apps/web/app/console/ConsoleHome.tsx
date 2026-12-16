@@ -23,6 +23,7 @@ import { cardHeaderTheme } from "./event-card-theme";
 import styles from "./console-home.module.css";
 import CountTabs from "./console-ui/CountTabs";
 import usePhoneViewport from "./console-ui/use-phone-viewport";
+import { soleLiveEventId, takeConsoleAutoEntry } from "./console-auto-entry";
 import { consoleFetch, subscribeConsoleFreshness } from "../../lib/console-api";
 
 type ConsoleEvent = {
@@ -638,6 +639,15 @@ export default function ConsoleHome() {
             if (typeof client.id === "string" && typeof client.name === "string") {
               clients.set(client.id, client.name);
             }
+          }
+        }
+        // Event day: one 진행 중 event → its 개요 opens straight away (first landing of this tab only,
+        // and never over a shared/filtered list address). The loading panel stays up meanwhile.
+        if (takeConsoleAutoEntry() && !window.location.search) {
+          const liveId = soleLiveEventId(events);
+          if (liveId) {
+            router.replace(`/console/events/${encodeURIComponent(liveId)}`);
+            return;
           }
         }
         setState({ kind: "ready", events, clients });

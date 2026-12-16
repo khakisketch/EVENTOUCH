@@ -43,6 +43,8 @@ import { ScreenAction, type ScreenActionProps } from "./ScreenControls";
 import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, reviewedDisplaySnapshot, screenAirKind, screenLine, screenNowLabel, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
 import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
 import { type GradePayload, type GradeResult } from "./QuizGrading";
+import QuizRanking, { parseQuizRanking, type QuizRankingData } from "./QuizRanking";
+import { normalizeQuizAnswer } from "../../../../../lib/quiz-answer.cjs";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
 import { readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
 
@@ -152,6 +154,7 @@ type WorkspaceState =
       screen: ProgramScreen;
       modules: Module[];
       responses: Response[];
+      quizRanking: QuizRankingData;
       questions: Question[];
       photos: Photo[];
       posts: Post[];
@@ -259,13 +262,13 @@ function averageLabel(values: number[]): string | null {
 // with counts; blank answers collapse to 무응답. Aggregate-only: no new API,
 // no identities.
 function quizGradeCounts(correctAnswer: string, answers: string[], manualGrades: Array<string | null | undefined> = []): { right: number; wrong: number } {
-  const correct = correctAnswer.trim();
+  const correct = normalizeQuizAnswer(correctAnswer);
   let right = 0, wrong = 0;
   for (const [index, answer] of answers.entries()) {
     if (manualGrades[index] === "CORRECT") right += 1;
     else if (manualGrades[index] === "INCORRECT") wrong += 1;
     else if (correct && answer.trim()) {
-      if (answer.trim() === correct) right += 1;
+      if (normalizeQuizAnswer(answer) === correct) right += 1;
       else wrong += 1;
     }
   }
@@ -1009,6 +1012,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         screen: screenReadRef.current = parseProgramScreen(event, workspace),
         modules,
         responses,
+        quizRanking: parseQuizRanking(workspace.quizRanking),
         questions,
         photos,
         posts,
@@ -2343,6 +2347,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
           ) : <span>참가자가 올린 질문·사진·글 중 검토할 항목이 없습니다.</span>}
         </div>
       ) : null}
+      {state.canManage && state.features.includes("quiz") ? <QuizRanking ranking={state.quizRanking} /> : null}
       {state.canManage ? (
         totalEvents ? (
           <section className={styles.listSection} aria-label="참여 프로그램 목록">
@@ -3049,7 +3054,7 @@ function ResultSummary(props: {
       {module.type === "quiz" ? (
         <>
           <p className={styles.detail}>{quizGradeSummary(module.answer, props.moduleResponses.map(response => response.answer), props.moduleResponses.map(response => response.manualGrade))}</p>
-          <p className={styles.detail}>자동 비교는 앞뒤 공백을 제외한 완전 일치 기준입니다. 수동 채점이 있으면 해당 결과를 우선합니다.</p>
+          <p className={styles.detail}>자동 비교는 띄어쓰기와 대소문자, 전각·반각 차이를 무시한 일치 기준입니다. 수동 채점이 있으면 해당 결과를 우선합니다.</p>
           <p className={styles.detail}>응답별 수동 채점은 「응답·검토」 탭에서 합니다.</p>
           <p className={styles.detail}>원본 답변 분포</p>
           <ul className={styles.resultList}>

@@ -86,7 +86,7 @@ test('linear close skips fulfilled steps and never forces an optional map return
   const intakeDone = progress('registration', { openModules: [], registrationOpen: false }, 'intake');
   assert.equal(intakeDone.position, 3);
   assert.equal(intakeDone.complete, true);
-  assert.match(intakeDone.next.href, /\/settings\?closeStep=end&closeReturn=[^#]*#settings-stage$/, 'closing intake leads on to the stage step');
+  assert.match(intakeDone.next.href, /\?closeStep=end&closeReturn=[^#]*#event-stage$/, 'closing intake leads on to the stage step on the 개요');
   assert.ok(!intakeDone.next.localStage, 'the stage control is on another screen now');
   const intakeEnded = progress('registration', { stage: 'ENDED', openModules: [], registrationOpen: false }, 'intake');
   assert.equal(intakeEnded.position, 3);
@@ -102,8 +102,7 @@ test('linear close skips fulfilled steps and never forces an optional map return
   const notEnded = progress('settings', { stage: 'LIVE', openModules: [], registrationOpen: false }, 'end', '#settings-stage');
   assert.equal(notEnded.position, 4);
   assert.equal(notEnded.complete, false);
-  assert.equal(notEnded.next.localStage, true);
-  assert.equal(notEnded.next.href, '#settings-stage');
+  assert.match(notEnded.next.href, /\?closeStep=end&closeReturn=[^#]*#event-stage$/, 'the stage step is the 개요 card (2026-12-14)');
   assert.doesNotMatch(notEnded.next.href, /\/reports/);
   const archive = progress('settings', { stage: 'ARCHIVED', openModules: [], registrationOpen: false }, 'archive', '#settings-stage');
   assert.equal(archive.position, 7);
@@ -195,7 +194,7 @@ test('inline close archive reuses the exact stage confirmation, permissions and 
   assert.match(message, /ready\.stage === "ARCHIVED" && archiveCommandRef\.current/);
   assert.match(message, /서버 재조회에서 보관된 행사임을 확인했습니다/);
   assert.match(message, /<StageTransitionConfirmation label="보관"/);
-  assert.match(settings, /<StageTransitionConfirmation/);
+  assert.match(read('events/[id]/StageTransition.tsx'), /<StageTransitionConfirmation/);
   assert.match(confirmation, /aria-label="단계 전환 확인"/);
   assert.match(confirmation, /정말 전환합니다/);
   assert.match(confirmation, /같은 요청 다시 시도/);

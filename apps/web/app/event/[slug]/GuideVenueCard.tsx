@@ -15,6 +15,7 @@ export default function GuideVenueCard({
   map,
   editing = false,
   editingClassName,
+  plain = false,
 }: {
   name: string;
   address?: ReactNode;
@@ -24,14 +25,16 @@ export default function GuideVenueCard({
   map: { src: string; alt: string; caption?: ReactNode } | null;
   editing?: boolean;
   editingClassName?: string;
+  // Inside the place row's fold the name and address are already on the row: no second card, bubble or name.
+  plain?: boolean;
 }) {
   return (
-    <div className={editing && editingClassName ? `${styles.card} ${editingClassName}` : styles.card} data-editing={editing || undefined}>
-      {name || address ? (
+    <div className={plain ? styles.venuePlain : editing && editingClassName ? `${styles.card} ${editingClassName}` : styles.card} data-editing={editing || undefined}>
+      {(!plain && name) || address ? (
         <div className={styles.venueHead}>
-          <span className={styles.venueBubble} aria-hidden="true"><GuideIcon type="venue" /></span>
+          {plain ? null : <span className={styles.venueBubble} aria-hidden="true"><GuideIcon type="venue" /></span>}
           <div className={styles.venueBody}>
-            {name ? <p className={styles.venueName}>{name}</p> : null}
+            {!plain && name ? <p className={styles.venueName}>{name}</p> : null}
             {address}
           </div>
         </div>

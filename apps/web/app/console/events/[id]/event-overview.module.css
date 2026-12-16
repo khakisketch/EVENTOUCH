@@ -1045,3 +1045,13 @@
 .cardDeck .runbookStatus { justify-self: end; }
 .cardDeck .runbookCue.current .runbookStatus { background: var(--surface-work); color: var(--brand-text); }
 
+/* 「새 공지 올리기」 막대 (owner 2026-12-14): 흰 바탕 + 굵은 잉크 테두리 한 줄. 주황(주 동작)은 화면의 한 곳에만 쓴다. */
+.noticeBar {
+  display: flex; align-items: center; justify-content: center; gap: var(--s3);
+  min-height: calc(var(--control-min-size) + var(--s3)); margin-block-end: var(--s4); padding-inline: var(--s5);
+  border: 2px solid var(--ink); border-radius: var(--radius-card); background: var(--paper); color: var(--ink);
+  font-size: var(--text-lg); font-weight: var(--fw-heavy); text-decoration: none; word-break: keep-all;
+}
+.noticeBar:hover { background: var(--ink); color: var(--paper); }
+.noticeBar:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.noticeBar svg { width: var(--s6); height: var(--s6); flex: none; }

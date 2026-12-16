@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 import ConsoleDialog from "./ConsoleDialog";
 import styles from "./publication-review.module.css";
 
-export type PublicationChange = { label: string; before: string; after: string };
+/** beforeView/afterView: an optional visual (e.g. a color sample) shown in place of the text; the text still decides "changed". */
+export type PublicationChange = { label: string; before: string; after: string; beforeView?: ReactNode; afterView?: ReactNode };
 export type PublicationDestination = { label: string; detail: string; href?: string; warning?: boolean };
 
 /** Shared final review for saved content. The caller owns revisions and writes. */
@@ -27,8 +28,8 @@ export default function PublicationReview({ title, description, changes, destina
   const unchanged = changes.filter(change => change.before === change.after);
   const renderChange = (change: PublicationChange) => <div className={styles.change} key={change.label} data-changed={change.before !== change.after}>
     <dt>{change.label}</dt>
-    <dd><span className={styles.mobileLabel}>현재 게시본</span>{change.before || "없음"}</dd>
-    <dd><span className={styles.mobileLabel}>반영할 내용</span>{change.after || "없음"}</dd>
+    <dd><span className={styles.mobileLabel}>현재 게시본</span>{change.before ? change.beforeView ?? change.before : "없음"}</dd>
+    <dd><span className={styles.mobileLabel}>반영할 내용</span>{change.after ? change.afterView ?? change.after : "없음"}</dd>
   </div>;
   return (
     <ConsoleDialog title={title} description={description ? <span className={styles.description}>{description}</span> : undefined} onClose={onClose} busy={busy} wide stickyChrome

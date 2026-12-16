@@ -25,13 +25,14 @@ export type WorkTabsSpec = {
 export const SETTINGS_TABS = {
   basics: { id: "settings-tab-basics", label: "기본 정보" },
   features: { id: "settings-tab-features", label: "운영 기능" },
+  // 진행 단계 탭은 2026-12-14에 개요의 「진행 단계」 카드로 옮겼다(owner).
   stage: { id: "settings-tab-stage", label: "진행 단계" },
 } as const satisfies Record<string, WorkTab>;
 
 export const SETTINGS_WORK_TABS: WorkTabsSpec = {
   ariaLabel: "행사 설정 화면",
   navLabel: "행사 설정 업무",
-  tabs: [SETTINGS_TABS.basics, SETTINGS_TABS.features, SETTINGS_TABS.stage],
+  tabs: [SETTINGS_TABS.basics, SETTINGS_TABS.features],
 };
 
 export const PROGRAMS_TABS = {

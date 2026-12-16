@@ -74,7 +74,7 @@ test('the work tabs drawn ahead of their workspace come from the same constants 
     for (const stale of [/ariaLabel="(행사 설정|참여 프로그램|메시지) 화면"/u, /label="(행사 설정|참여 프로그램|메시지) 업무"/u]) assert.doesNotMatch(source, stale, `${file} keeps no private copy of the names`);
   }
   // The definitions: names, order, and what the skeleton cannot know yet (marked where it applies).
-  assert.match(WORK_TABS, /SETTINGS_WORK_TABS: WorkTabsSpec = \{\s*ariaLabel: "행사 설정 화면",\s*navLabel: "행사 설정 업무",\s*tabs: \[SETTINGS_TABS\.basics, SETTINGS_TABS\.features, SETTINGS_TABS\.stage\],\s*\};/u);
+  assert.match(WORK_TABS, /SETTINGS_WORK_TABS: WorkTabsSpec = \{\s*ariaLabel: "행사 설정 화면",\s*navLabel: "행사 설정 업무",\s*tabs: \[SETTINGS_TABS\.basics, SETTINGS_TABS\.features\],\s*\};/u);
   assert.match(WORK_TABS, /PROGRAMS_WORK_TABS: WorkTabsSpec = \{\s*ariaLabel: "참여 프로그램 화면",\s*navLabel: "참여 프로그램 업무",\s*tabs: \[PROGRAMS_TABS\.all, PROGRAMS_TABS\.review\],\s*rowWhen: /u, 'the programs row is conditional and says so');
   assert.match(WORK_TABS, /label: "템플릿", attentionLabel: "템플릿 · 확인 필요"/u, 'the templates tab marks its alternative label');
   assert.match(WORK_TABS, /id: "history-heading", label: "발송 관리" \}/u, 'message tabs keep their own names');

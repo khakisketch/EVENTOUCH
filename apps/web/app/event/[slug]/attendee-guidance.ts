@@ -16,7 +16,8 @@ export const TICKET_BROWSER_NOTE = "이 브라우저에서는 티켓을 다시 �
 /** The organizer's contact when the event publishes one, otherwise the plain ask. */
 export function organizerContactLine(contact: string | null | undefined, fallback = "행사 주최 측에 문의하세요."): string {
   const value = (contact ?? "").trim();
-  return value ? `문의: ${value}` : fallback;
+  // An organizer who already wrote 「현장 문의: …」 is not prefixed twice (2026-12-10).
+  return value ? (/문의/.test(value) ? value : `문의: ${value}`) : fallback;
 }
 
 /** Short body for "no ticket found here" when text messages cannot reconnect it. */

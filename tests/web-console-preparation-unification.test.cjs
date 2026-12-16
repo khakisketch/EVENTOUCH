@@ -175,7 +175,7 @@ test('archived events read as read-only with the reason on every write control',
   assert.match(PAGES.settings, /disabled=\{settingsLocked \|\| Boolean\(featuresConflict\) \|\| archived \|\| !canWriteSettings\}/u);
   assert.match(PAGES.settings, /disabled=\{settingsLocked \|\| Boolean\(basicsConflict\) \|\| archived \|\| !canWriteSettings\}/u);
   // V3.3: the intake write controls moved to 참가자 › 참가 접수 (tests/web-registration-workspace.test.cjs holds their gates).
-  assert.match(PAGES.settings, /const settingsLocked = Boolean\(pendingSettings\) \|\| otherSettingsReceipt \|\| busy \|\| stageBusy \|\| checkingSettings \|\| refreshingAfterWrite/u);
+  assert.match(PAGES.settings, /const settingsLocked = Boolean\(pendingSettings\) \|\| otherSettingsReceipt \|\| busy \|\| checkingSettings \|\| refreshingAfterWrite/u);
   assert.match(PAGES.settings, /<fieldset disabled=\{!canWriteSettings \|\| archived \|\| settingsLocked\}/u);
   assert.match(PAGES.messages, /const messagesLocked = archived \|\| !state\.canWriteMessages/u);
   // V3.3: the submit also waits for a pending request and refuses an immediate real send without a known connection (결정 2).
@@ -276,7 +276,7 @@ test('settings dirty sections and command receipts survive the migration', () =>
   assert.match(PAGES.settings, /commandIdCache/u);
   assert.match(PAGES.settings, /isProvenResponse/u);
   assert.match(PAGES.settings, /operationsBusyRef/u);
-  assert.match(PAGES.settings, /stageCommandIdRef/u);
+  assert.doesNotMatch(PAGES.settings, /stageCommandIdRef/u, 'the stage executor moved to the 개요 (StageTransition, 2026-12-14)');
 });
 
 test('content keeps venue-draft protection and idempotent writes', () => {
