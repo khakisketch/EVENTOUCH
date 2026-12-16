@@ -59,3 +59,40 @@ test('full screen is a tap and a desk can open in its own window', () => {
   assert.match(work, /새 창으로 열기/);
   assert.match(work, /window\.open\(/);
 });
+
+test('the scan result shows the scanned person\'s desk information without opening 최근 처리', () => {
+  const hook = read('staff/use-desk-participant.ts');
+  const css = read('staff/staff-event-work.module.css');
+  // One shared read, aborted on unmount or participant change, used by the drawer and the overlay.
+  assert.match(hook, /export function useDeskParticipant/);
+  assert.match(hook, /new AbortController\(\)/);
+  assert.match(hook, /controller\.abort\(\)/);
+  assert.match(panel, /useDeskParticipant\(/);
+  assert.match(work, /useDeskParticipant\(/);
+  assert.doesNotMatch(panel, /operatorFetch/);
+  // Desk IN/OUT scans only: never a stamp, a historical record or a correction conflict.
+  assert.match(work, /const showDeskInfo = result\.kind === "ok" && result\.action !== "STAMP" && !historicalScan && !result\.correctionChanged/);
+  // Phone is masked on the result (public-facing screens), the drawer keeps the full number.
+  assert.match(work, /maskPhone\(deskInfo\.detail\.phone\)/);
+  assert.match(panel, /\{ label: "연락처", value: detail\.phone \}/);
+  assert.match(work, /<dl className=\{prizeStyles\.deskInfo\}/);
+  assert.match(work, /row\.value \|\| "입력 없음"/);
+  // A failed read says so in one line and never implies the entry failed.
+  assert.match(work, /처리는 완료됐습니다\./);
+  // The info needs time to read: at least 5 s on the auto modes; the scanner desk still holds.
+  assert.match(work, /plainSuccess \? \(showDeskInfo \? 5000 : successBand \? 3000 : 1500\)/);
+  assert.match(work, /const holdForNextScan = wide && !cameraMounted && !embedded;/);
+  assert.match(css, /\.deskInfo dd \{[^}]*word-break: keep-all/);
+  assert.match(css, /\.overlay\[data-band\] \.deskInfo/);
+  assert.doesNotMatch(css.slice(css.indexOf('.deskInfo {')), /#[0-9a-fA-F]{3,6}\b/);
+});
+
+test('maskPhone keeps only the area prefix and the last four digits', async () => {
+  const src = read('staff/use-desk-participant.ts');
+  const body = src.slice(src.indexOf('export function maskPhone'), src.indexOf('// Pass null'));
+  const maskPhone = new Function(`${body.replace('export function', 'function')}; return maskPhone;`.replace(/: string/g, '').replace(/\(phone\)/, '(phone)'))();
+  assert.equal(maskPhone('010-1234-5678'), '010-****-5678');
+  assert.equal(maskPhone('01012345678'), '010-****-5678');
+  assert.equal(maskPhone(''), '');
+  assert.equal(maskPhone('12'), '****');
+});

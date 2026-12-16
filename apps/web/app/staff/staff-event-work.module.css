@@ -1538,3 +1538,44 @@
 .fieldApp:global(.kiosk-mode) { overflow-x: clip; }
 /* The result reads from a standing distance: the laptop desk's name and verdict sizes (existing tokens), at any width. */
 @media (min-width: 600px) { .eventWorkPage .fieldApp:global(.kiosk-mode) { --fld-name: 4.5rem; --fld-verdict: 2rem; } }
+
+/* Scanned person's desk information on the result: a quiet definition list under the name.
+   Phone is masked (screens face the public); long values wrap, never overflow. */
+.deskInfo {
+  display: grid;
+  gap: 0;
+  width: min(100%, 28rem);
+  margin: var(--s2) 0 0;
+  padding: var(--s1) var(--s3);
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--paper) 70%, transparent);
+  text-align: left;
+}
+.deskInfo div {
+  display: grid;
+  grid-template-columns: minmax(4.5rem, 1fr) minmax(0, 2fr);
+  gap: var(--s2);
+  padding: var(--s2) 0;
+}
+.deskInfo div + div { border-top: 1px solid var(--line); }
+.deskInfo dt { color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
+.deskInfo dd { margin: 0; color: var(--ink); font-size: var(--text-md); font-weight: var(--fw-strong); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: anywhere; }
+.deskInfoNote { margin: var(--s2) 0 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
+@media (max-width: 400px) { .deskInfo div { grid-template-columns: 1fr; gap: var(--s1); } }
+
+/* The camera band stays one compact strip: the rows run inline under the kicker and wrap. */
+.overlay[data-band] .deskInfo {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  width: 100%;
+  margin: var(--s1) 0 0;
+  padding: 0;
+  background: transparent;
+}
+.overlay[data-band] .deskInfo div { display: inline-flex; gap: var(--s1); padding: 0; border: 0; }
+.overlay[data-band] .deskInfo div + div { border: 0; }
+.overlay[data-band] .deskInfo dt::after { content: ":"; }
+.overlay[data-band] .deskInfo dd { font-size: var(--text-sm); }
+.overlay[data-band] .deskInfoNote { grid-column: 1 / -1; margin: var(--s1) 0 0; }

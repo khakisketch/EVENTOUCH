@@ -1,21 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import ProductButton from "../ui/ProductButton";
 import NameTagPrint, { type NameTagIdentity } from "../ui/NameTagPrint";
 import ConsoleDialog from "../console/console-ui/ConsoleDialog";
-import { operatorFetch } from "../../lib/operator-context";
 import type { StaffCheckRow } from "./staff-scope";
+import { registrationTypeLabel, useDeskParticipant } from "./use-desk-participant";
 import styles from "./desk-recent-panel.module.css";
 
 // The desk's standing status (IO-D01~D03, 기획서 §3.3): live counts, the newest-first list of what this
 // screen just handled, a participant detail drawer per row, and a manual name tag print per IN row.
 // Nothing here writes: printing and reading never change anyone's inside/outside state.
-
-type DeskParticipantDetail = {
-  name: string; phone: string; company: string; group: string; registrationType: string;
-  extras: { label: string; value: string }[];
-};
 
 function timeOf(value: string): string {
   const date = new Date(value);
@@ -26,31 +21,15 @@ function timeOf(value: string): string {
 function DetailDrawer({ eventId, deskId, assignmentId, participantId, fallbackName, onClose }: {
   eventId: string; deskId: string; assignmentId: string; participantId: string; fallbackName: string; onClose: () => void;
 }) {
-  const [detail, setDetail] = useState<DeskParticipantDetail | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    (async () => {
-      try {
-        const res = await operatorFetch(
-          `/api/events/${encodeURIComponent(eventId)}/desks/${encodeURIComponent(deskId)}/participants/${encodeURIComponent(participantId)}?assignmentId=${encodeURIComponent(assignmentId)}`,
-          { cache: "no-store", signal: controller.signal });
-        const data = (await res.json().catch(() => null)) as { participant?: DeskParticipantDetail; error?: string } | null;
-        if (controller.signal.aborted) return;
-        if (!res.ok || !data?.participant) { setError(data?.error || "참가자 정보를 불러오지 못했습니다."); return; }
-        setDetail(data.participant);
-      } catch {
-        if (!controller.signal.aborted) setError("참가자 정보를 불러오지 못했습니다. 연결을 확인하세요.");
-      }
-    })();
-    return () => controller.abort();
-  }, [eventId, deskId, assignmentId, participantId]);
+  const state = useDeskParticipant({ eventId, deskId, assignmentId, participantId });
+  const detail = state.status === "ready" ? state.detail : null;
+  const error = state.status === "error" ? state.message : "";
   const rows: { label: string; value: string }[] = detail ? [
     { label: "이름", value: detail.name },
     { label: "연락처", value: detail.phone },
     { label: "소속", value: detail.company },
     { label: "부서·구분", value: detail.group },
-    { label: "등록 유형", value: detail.registrationType === "ONSITE" ? "현장 등록" : detail.registrationType === "PRE" ? "사전 등록" : "" },
+    { label: "등록 유형", value: registrationTypeLabel(detail.registrationType) },
     ...detail.extras,
   ] : [];
   return (

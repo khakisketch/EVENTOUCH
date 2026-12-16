@@ -7,6 +7,7 @@ import NameTagPrint, { NAMETAG_PAPERS, readNameTagPreferences, saveNameTagPrefer
 import { createScanBuffer } from "./scanner-input";
 import { useDeskShortcuts, type DeskKeyName } from "./desk-shortcuts";
 import DeskRecentPanel from "./DeskRecentPanel";
+import { maskPhone, registrationTypeLabel, useDeskParticipant } from "./use-desk-participant";
 import { deskCounts } from "./desk-counts";
 import { ArrivalList, ArrivalNow, ArrivalPrinter, sendDeskCommand, useCurrentArrival, useDeskArrivals, type DeskArrival } from "./DeskArrivals";
 import DeskPoster from "../console/events/[id]/operations/DeskPoster";
@@ -568,6 +569,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const deskMode: "desk" | "kiosk" | "tablet" = arrivalDesk?.mode === "kiosk" || arrivalDesk?.mode === "tablet" ? arrivalDesk.mode : "desk";
   useEffect(() => { setKiosk(deskMode === "kiosk"); }, [deskMode, deskId]);
   const arrivalAssignment = scope?.assignments.find((item) => item.targetId === deskId)?.id ?? "";
+  // Called here, above the loading and error returns, so the hook order never changes between renders.
+  const deskInfo = useDeskParticipant(result.kind === "ok" && result.action !== "STAMP" && !historicalScan && !result.correctionChanged && deskId && arrivalAssignment
+    ? { eventId: targetEventId, deskId, assignmentId: arrivalAssignment, participantId: result.participantId } : null);
   // A desk without name tags may be a phone: someone there still has to confirm each arrival.
   const arrivalsOn = (wide || arrivalDesk?.nametag === false) && task === "desk" && scope?.stage === "LIVE" &&
     arrivalDesk?.action === "IN" && arrivalDesk.open !== false;
@@ -2001,6 +2005,16 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     && !directionReview && !nametagOpen && !writeLocked && !correctUnknown && !rewardHold && sheet === null && entryMode !== "roster";
   const infoFailure = result.kind === "failed" && !result.uncertain && (result.alreadyIn === true || result.alreadyOut === true || boothLimitReached);
   const infoAuto = infoFailure && !writeLocked && sheet === null && entryMode !== "roster";
+  // The scanned person's desk information (phone masked, registration type, the fields marked 「데스크에 표시」)
+  // shows on the result itself, so the operator never opens 최근 처리 to see who was just let in. A read only:
+  // a failed read never touches the committed scan.
+  const showDeskInfo = result.kind === "ok" && result.action !== "STAMP" && !historicalScan && !result.correctionChanged
+    && activeTask === "desk" && Boolean(assignment) && Boolean(selectedDesk);
+  const deskInfoRows: { label: string; value: string }[] = deskInfo.status === "ready" ? [
+    { label: "연락처", value: maskPhone(deskInfo.detail.phone) },
+    ...(registrationTypeLabel(deskInfo.detail.registrationType) ? [{ label: "등록 유형", value: registrationTypeLabel(deskInfo.detail.registrationType) }] : []),
+    ...deskInfo.detail.extras,
+  ] : [];
   const stageTone = result.kind === "ok"
     ? (plainSuccess || !(correctionLocked || result.correctionChanged || historicalScan) ? "ok" : "warn")
     : result.kind === "failed"
@@ -2017,7 +2031,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // line of people is not held up by the result. A new ticket replaces the band; anything that
   // needs a decision, and a name tag print in progress, still take the whole stage and hold.
   const successBand = plainSuccess && autoNext && cameraMounted && !printCurrent;
-  const autoMs = autoNext ? (plainSuccess ? (successBand ? 3000 : 1500) : infoAuto ? 3000 : 0) : 0;
+  // Information to read on the result needs longer than a bare name: at least 5 s while it is shown (or loading).
+  const autoMs = autoNext ? (plainSuccess ? (showDeskInfo ? 5000 : successBand ? 3000 : 1500) : infoAuto ? 3000 : 0) : 0;
   // Two or more running entry desks: the console screen says which one this device receives.
   const multiPlace = activeScope.desks.filter((desk) => desk.open !== false && desk.action === "IN").length >= 2;
   const counted = deskCounts(deskParticipants);
@@ -2917,6 +2932,17 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
               {successBand ? null : <p className={prizeStyles.subLine}>
                 {result.action === "STAMP" ? (result.booth || result.place.placeName) : [result.place.placeName, result.place.actionLabel].filter(Boolean).join(" · ")}
               </p>}
+              {showDeskInfo && deskInfo.status === "ready" ? (
+                <dl className={prizeStyles.deskInfo} aria-label="참가자 정보">
+                  {deskInfoRows.map((row, index) => (
+                    <div key={`${row.label}-${index}`}><dt>{row.label}</dt><dd>{row.value || "입력 없음"}</dd></div>
+                  ))}
+                </dl>
+              ) : showDeskInfo && deskInfo.status === "error" ? (
+                <p className={prizeStyles.deskInfoNote} role="status">참가자 정보를 불러오지 못했습니다. {result.action === "OUT" ? "퇴장" : "입장"} 처리는 완료됐습니다.</p>
+              ) : showDeskInfo ? (
+                <p className={prizeStyles.deskInfoNote} role="status">참가자 정보를 불러오는 중입니다.</p>
+              ) : null}
               {result.stampGoalPrize ? <p className={prizeStyles.reason} role="status">스탬프 완주 · 「{result.stampGoalPrize}」 지급 대기로 등록했습니다. 경품 지급 데스크로 안내하세요.</p> : null}
               {historicalScan ? (
                 <p className={prizeStyles.reason} ref={correctionConflictRef} tabIndex={-1}>{SCAN_HISTORY_NOTICES[historicalScan]}</p>
