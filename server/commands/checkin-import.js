@@ -22,6 +22,7 @@ const crypto = require('node:crypto');
 const { attendanceNeedsReview, indexLatestChecks } = require('../../apps/web/lib/attendance-state.cjs');
 const { isCalendarDate } = require('../validation');
 const { failure, list, object, clean, ticketCode, findTicket } = require('./shared.ts');
+const { closeArrivals } = require('../arrivals');
 
 const MAX_ROWS = 5000;
 const MAX_QR = 2048;
@@ -32,6 +33,7 @@ const REASONS = {
   OTHER_EVENT: '다른 행사의 QR 코드입니다.',
   NOT_ELIGIBLE: '입장 가능한 참가자가 아닙니다(취소·미승인·결제 미완료).',
   BAD_TIME: '시각을 읽을 수 없습니다. YYYY/MM/DD HH:MM:SS 형식으로 입력하세요.',
+  TOO_EARLY: '행사일보다 하루 넘게 앞선 시각입니다. 연도와 날짜를 확인하세요.',
   FUTURE_TIME: '현재보다 뒤의 시각입니다.',
   DUPLICATE_IN_FILE: '파일 안에서 같은 기록이 앞에 이미 있습니다.',
   ALREADY_RECORDED: '이미 같은 기록이 등록되어 있습니다.',
@@ -111,8 +113,11 @@ function requireImportStage(event) {
   }
 }
 
+// Eligibility is judged on the participant's standing, not on ticket expiry:
+// a past record is registered after the event, when the ticket has usually
+// expired already (intended, unlike a live scan).
 function eligible(person) {
-  return person.revoked !== true && person.cancelled !== true &&
+  return person.erased !== true && person.revoked !== true && person.cancelled !== true &&
     String(person.status || '').toUpperCase() === 'APPROVED' &&
     ['FREE', 'PAID'].includes(String(person.paymentStatus || '').toUpperCase());
 }
@@ -139,11 +144,21 @@ function validCandidateSet(timeline, existingIns, allowReentry) {
 }
 
 const CONFLICT_REASONS = {
-  ORDER: '기존 출입 기록과 순서가 맞지 않습니다(입장 뒤 입장, 입장 전 퇴장 등). 검토가 필요합니다.',
-  REENTRY: '재입장을 허용하지 않는 행사입니다. 검토가 필요합니다.',
-  TIE: '같은 시각의 다른 출입 기록이 있습니다. 검토가 필요합니다.',
-  REVIEW: '이 참가자의 기존 출입 기록과 상태가 맞지 않아 먼저 확인해야 합니다.',
+  ORDER: '이 시각에 넣으면 입장·퇴장 순서가 어긋납니다(이미 입장했는데 또 입장, 입장 기록 없이 퇴장 등). 등록하지 않고 남겨 둡니다.',
+  REENTRY: '이 행사는 한 번 퇴장하면 다시 입장할 수 없어 등록하지 않고 남겨 둡니다.',
+  TIE: '같은 시각의 다른 출입 기록이 이미 있어 등록하지 않고 남겨 둡니다.',
+  REVIEW: '이 참가자의 현재 출입 상태가 기록과 맞지 않아 먼저 확인이 필요합니다.',
 };
+
+// The earliest instant a record may carry: the start of the day before the
+// event date in Korea time (guards typo years such as 0001 or 2019, which
+// would also fall outside what the database can store). An unreadable event
+// date falls back to 2000-01-01.
+function earliestAllowed(event) {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.test(String(event.date || '')) && isCalendarDate(event.date)
+    ? Date.parse(`${event.date}T00:00:00+09:00`) - 86400000 : null;
+  return day !== null && Number.isFinite(day) ? day : Date.parse('2000-01-01T00:00:00+09:00');
+}
 
 // Classifies every row. Pure: it reads the workspace and never changes it.
 function evaluateRows(workspace, event, norm, now) {
@@ -157,6 +172,7 @@ function evaluateRows(workspace, event, norm, now) {
     if (!byParticipant.has(pid)) byParticipant.set(pid, []);
     byParticipant.get(pid).push(check);
   }
+  const lowerBound = earliestAllowed(event);
   const results = norm.rows.map((row) => ({ line: row.line, status: 'OK', reason: '', person: null, atMs: 0, atIso: '', id: '' }));
   const seen = new Set();
   const lookups = new Map();
@@ -177,6 +193,7 @@ function evaluateRows(workspace, event, norm, now) {
     const atMs = parseImportTime(row.at);
     if (atMs === null) return mark('BAD_TIME');
     if (atMs > now) return mark('FUTURE_TIME');
+    if (atMs < lowerBound) return mark('BAD_TIME', REASONS.TOO_EARLY);
     result.atMs = atMs;
     result.atIso = new Date(atMs).toISOString();
     if (!eligible(person)) return mark('NOT_ELIGIBLE');
@@ -214,9 +231,6 @@ function evaluateRows(workspace, event, norm, now) {
     }
     const existingIns = existingTimeline.filter((entry) => entry.action === 'IN').length;
     const entryFor = (index) => ({ ms: results[index].atMs, action: norm.action, index });
-    // Whole set first: a past IN with its OUT is valid together even though
-    // the IN alone would sit before another IN.
-    if (!validCandidateSet(ascending([...liveEntries, ...candidates.map(entryFor)]), existingIns, allowReentry)) continue;
     const accepted = [];
     for (const index of candidates) {
       const reason = validCandidateSet(ascending([...liveEntries, ...accepted.map(entryFor), entryFor(index)]), existingIns, allowReentry);
@@ -232,10 +246,12 @@ function summarize(results) {
   return { total: results.length, ok: counts.OK || 0, counts };
 }
 
-function publicRow(result) {
+// `withName` only for the preview, which is never stored. The apply result goes
+// into command_receipts, where participant erasure cannot find a bare name.
+function publicRow(result, withName = false) {
   return {
     line: result.line, status: result.status, ...(result.reason ? { reason: result.reason } : {}),
-    ...(result.name ? { name: result.name } : {}),
+    ...(withName && result.name ? { name: result.name } : {}),
     ...(result.atIso ? { at: result.atIso } : {}),
   };
 }
@@ -248,7 +264,7 @@ function preview(workspace, event, input, now) {
   return {
     body: {
       batchHash: batchHash(event.id, norm), deskId: norm.deskId, deskName: String(desk.name || ''), action: norm.action,
-      summary: summarize(results), rows: results.map(publicRow),
+      summary: summarize(results), rows: results.map((result) => publicRow(result, true)),
     },
   };
 }
@@ -314,6 +330,10 @@ function apply(workspace, event, actor, input, now, commandId) {
     person.everIn = everIn;
   }
   if (added.length) workspace.checks = mergeNewestFirst(checks, added);
+  // Like a scan, an entry ends the participant's wait at any desk.
+  for (const { row } of added) {
+    if (row.action === 'IN') closeArrivals(workspace, row.participantId, { checkId: row.id, now: new Date(now).toISOString() });
+  }
   const summary = summarize(results);
   return {
     rows: added.map((item) => item.row),
@@ -321,7 +341,7 @@ function apply(workspace, event, actor, input, now, commandId) {
     auditDetail: `출입 기록 일괄 등록(${norm.action}, ${String(desk.name || '')}): 반영 ${added.length}건, 검토 ${results.length - added.length}건`,
     body: {
       importBatchId: commandId, deskId: norm.deskId, deskName: String(desk.name || ''), action: norm.action,
-      applied: added.length, summary, rows: results.filter((result) => result.status !== 'OK').map(publicRow),
+      applied: added.length, summary, rows: results.filter((result) => result.status !== 'OK').map((result) => publicRow(result)),
     },
   };
 }

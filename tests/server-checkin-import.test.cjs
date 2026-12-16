@@ -23,6 +23,11 @@ let harness;
 const cookies = {};
 let fixtureNumber = 0;
 
+// The event day is three days ago (Korea time) so every file time is a real past time on the event day.
+const KST_DAY = 86400000;
+const eventDay = new Date(Date.now() + 9 * 3600000 - 3 * KST_DAY).toISOString().slice(0, 10);
+const T = (offsetDays) => new Date(Date.parse(`${eventDay}T00:00:00Z`) + offsetDays * KST_DAY).toISOString().slice(0, 10).replace(/-/g, '/');
+
 const cid = () => `imp-cmd-${crypto.randomUUID()}`;
 
 function makeParticipant(eventId, name, extra = {}) {
@@ -47,7 +52,7 @@ async function fixture({ stage = 'LIVE', allowReentry, people = 0 } = {}) {
   const participants = Array.from({ length: people }, (_, index) => makeParticipant(id, `참가자${index + 1}`));
   await insertEvent(harness.database, {
     orgId: LEGACY_ORG, id, slug: id,
-    payload: { id, slug: id, name: '일괄 등록 행사', date: '2026-12-01', start: '09:00', end: '17:00', capacity: 100, stage, features: [] },
+    payload: { id, slug: id, name: '일괄 등록 행사', date: eventDay, start: '09:00', end: '17:00', capacity: 100, stage, features: [] },
     workspace: {
       participants,
       desks: [
@@ -125,22 +130,22 @@ test('preview classifies every row, and writes nothing', async () => {
   const ws = await workspaceOf(event.id);
   ws.participants.push(cancelled);
   await writeWorkspace(event.id, ws);
-  const first = await previewAndApply(event, 'IN', rowsOf([[c, '2020/01/01 09:00:00']]));
+  const first = await previewAndApply(event, 'IN', rowsOf([[c, `${T(-1)} 09:00:00`]]));
   assert.equal(first.done.status, 200, JSON.stringify(first.done.json));
   assert.equal((await scanAt(event, event.deskIn, d)).status, 200);
 
   const snapshot = { ...(await counts(event.id)), ws: JSON.stringify(await workspaceOf(event.id)) };
   const rows = rowsOf([
-    [a, '2020/01/02 09:00:00'],
-    [a, '2020/01/02 09:00:00'],
-    ['ET:other-event:T-abc', '2020/01/02 09:00:00'],
-    ['not-a-ticket', '2020/01/02 09:00:00'],
-    [b, '2020/13/45 09:00:00'],
+    [a, `${T(0)} 09:00:00`],
+    [a, `${T(0)} 09:00:00`],
+    ['ET:other-event:T-abc', `${T(0)} 09:00:00`],
+    ['not-a-ticket', `${T(0)} 09:00:00`],
+    [b, `${T(0)} 25:00:00`],
     [b, '2999/01/01 09:00:00'],
-    [c, '2020/01/01 09:00:00'],
-    [cancelled, '2020/01/02 09:00:00'],
-    [d, '2020/01/02 10:00:00'],
-    [foreign.participants[0], '2020/01/02 09:00:00'],
+    [c, `${T(-1)} 09:00:00`],
+    [cancelled, `${T(0)} 09:00:00`],
+    [d, `${T(0)} 10:00:00`],
+    [foreign.participants[0], `${T(0)} 09:00:00`],
   ]);
   const seen = await preview(event, 'IN', rows);
   assert.equal(seen.status, 200, JSON.stringify(seen.json));
@@ -157,13 +162,15 @@ test('apply writes only the OK rows, newest-first, with source, batch and desk n
   const event = await fixture({ people: 3 });
   const [a, b, c] = event.participants;
   assert.equal((await scanAt(event, event.deskIn, c)).status, 200);
-  const rows = rowsOf([[a, '2020/01/02 09:00:00'], [b, '2020/01/02 08:00:00'], ['bad', '2020/01/02 08:00:00'], [c, '2020/01/02 07:00:00']]);
+  const rows = rowsOf([[a, `${T(0)} 09:00:00`], [b, `${T(0)} 08:00:00`], ['bad', `${T(0)} 08:00:00`], [c, `${T(0)} 07:00:00`]]);
   const batchId = cid();
   const seen = await preview(event, 'IN', rows);
   const done = await applyBatch(event, 'IN', rows, seen.json.batchHash, undefined, { id: batchId });
   assert.equal(done.status, 200, JSON.stringify(done.json));
   assert.equal(done.json.applied, 2);
   assert.deepEqual(done.json.rows.map((row) => [row.line, row.status]), [[3, 'BAD_QR'], [4, 'CONFLICT']]);
+  assert.ok(!JSON.stringify(done.json).includes(c.name), 'the stored apply result carries no participant name');
+  assert.ok(seen.json.rows.some((row) => row.name === a.name), 'the preview (never stored) still names people');
   const ws = await workspaceOf(event.id);
   assert.equal(ws.checks.length, 3);
   assertNewestFirst(ws.checks);
@@ -187,7 +194,7 @@ test('apply writes only the OK rows, newest-first, with source, batch and desk n
 
 test('retry with the same command id adds once; a different id with the same file adds nothing; other content is refused', async () => {
   const event = await fixture({ people: 2 });
-  const rows = rowsOf([[event.participants[0], '2020/01/02 09:00:00'], [event.participants[1], '2020/01/02 09:05:00']]);
+  const rows = rowsOf([[event.participants[0], `${T(0)} 09:00:00`], [event.participants[1], `${T(0)} 09:05:00`]]);
   const seen = await preview(event, 'IN', rows);
   const id = cid();
   const first = await applyBatch(event, 'IN', rows, seen.json.batchHash, undefined, { id });
@@ -203,7 +210,7 @@ test('retry with the same command id adds once; a different id with the same fil
   assert.equal((await workspaceOf(event.id)).checks.length, 2);
   assert.equal((await counts(event.id)).records, 2);
 
-  const other = rowsOf([[event.participants[0], '2020/02/02 09:00:00']]);
+  const other = rowsOf([[event.participants[0], `${T(2)} 09:00:00`]]);
   const otherHash = (await preview(event, 'IN', other)).json.batchHash;
   const mismatch = await applyBatch(event, 'IN', other, otherHash, undefined, { id });
   assert.deepEqual([mismatch.status, mismatch.json.code], [409, 'IMPORT_RECEIPT_MISMATCH']);
@@ -213,7 +220,7 @@ test('retry with the same command id adds once; a different id with the same fil
 
 test('two concurrent applies of one file leave exactly one copy', async () => {
   const event = await fixture({ people: 6 });
-  const rows = rowsOf(event.participants.map((person, index) => [person, `2020/01/02 09:0${index}:00`]));
+  const rows = rowsOf(event.participants.map((person, index) => [person, `${T(0)} 09:0${index}:00`]));
   const hash = (await preview(event, 'IN', rows)).json.batchHash;
   const results = await Promise.all([applyBatch(event, 'IN', rows, hash), applyBatch(event, 'IN', rows, hash)]);
   assert.deepEqual(results.map((result) => result.status), [200, 200]);
@@ -231,27 +238,27 @@ test('a past IN never reopens someone who already left; state follows the newest
   assert.equal((await scanAt(event, event.deskOut, left)).status, 200);
   const baseline = await workspaceOf(event.id);
 
-  const alone = await previewAndApply(event, 'IN', rowsOf([[left, '2020/01/02 09:00:00']]));
+  const alone = await previewAndApply(event, 'IN', rowsOf([[left, `${T(0)} 09:00:00`]]));
   assert.equal(alone.seen.json.rows[0].status, 'CONFLICT');
   assert.equal(alone.done.json.applied, 0);
   const afterConflict = await workspaceOf(event.id);
   assert.deepEqual(afterConflict.checks, baseline.checks);
   assert.deepEqual(afterConflict.participants, baseline.participants, 'someone who left stays outside');
 
-  const outFirst = await previewAndApply(event, 'OUT', rowsOf([[left, '2020/01/02 10:00:00']]), event.deskOut);
+  const outFirst = await previewAndApply(event, 'OUT', rowsOf([[left, `${T(0)} 10:00:00`]]), event.deskOut);
   assert.equal(outFirst.seen.json.rows[0].status, 'CONFLICT');
 
-  const enter = await previewAndApply(event, 'IN', rowsOf([[fresh, '2020/01/02 09:00:00']]));
+  const enter = await previewAndApply(event, 'IN', rowsOf([[fresh, `${T(0)} 09:00:00`]]));
   assert.equal(enter.done.json.applied, 1);
   let person = (await workspaceOf(event.id)).participants.find((p) => p.id === fresh.id);
   assert.deepEqual([person.inside, person.everIn], [true, true]);
-  const leave = await previewAndApply(event, 'OUT', rowsOf([[fresh, '2020/01/02 11:00:00']]), event.deskOut);
+  const leave = await previewAndApply(event, 'OUT', rowsOf([[fresh, `${T(0)} 11:00:00`]]), event.deskOut);
   assert.equal(leave.done.json.applied, 1);
   person = (await workspaceOf(event.id)).participants.find((p) => p.id === fresh.id);
   assert.deepEqual([person.inside, person.everIn], [false, true]);
-  const older = await previewAndApply(event, 'IN', rowsOf([[fresh, '2020/01/01 09:00:00']]));
+  const older = await previewAndApply(event, 'IN', rowsOf([[fresh, `${T(-1)} 09:00:00`]]));
   assert.equal(older.seen.json.rows[0].status, 'CONFLICT');
-  const again = await previewAndApply(event, 'IN', rowsOf([[fresh, '2020/01/03 09:00:00']]));
+  const again = await previewAndApply(event, 'IN', rowsOf([[fresh, `${T(1)} 09:00:00`]]));
   assert.equal(again.done.json.applied, 1);
   const ws = await workspaceOf(event.id);
   assertNewestFirst(ws.checks);
@@ -265,10 +272,10 @@ test('a file that repeats one action for a person cannot slip a broken order in'
   const [person] = event.participants;
   assert.equal((await scanAt(event, event.deskIn, person)).status, 200);
   assert.equal((await scanAt(event, event.deskOut, person)).status, 200);
-  const rows = rowsOf([[person, '2020/01/02 09:00:00'], [person, '2020/01/02 10:00:00']]);
+  const rows = rowsOf([[person, `${T(0)} 09:00:00`], [person, `${T(0)} 10:00:00`]]);
   const both = await preview(event, 'IN', rows);
   assert.deepEqual(statuses(both.json), ['CONFLICT', 'CONFLICT']);
-  const blank = await previewAndApply(event, 'IN', rowsOf([[person, '2020/01/05 09:00:00'], [person, '2020/01/05 09:30:00']]));
+  const blank = await previewAndApply(event, 'IN', rowsOf([[person, `${T(2)} 09:00:00`], [person, `${T(2)} 09:30:00`]]));
   assert.equal(blank.done.json.applied, 0);
   assert.equal((await workspaceOf(event.id)).checks.length, 2);
 });
@@ -276,16 +283,16 @@ test('a file that repeats one action for a person cannot slip a broken order in'
 test('an OUT for someone never inside, and a tie with an existing time, are conflicts', async () => {
   const event = await fixture({ people: 2 });
   const [never, entered] = event.participants;
-  const out = await preview(event, 'OUT', rowsOf([[never, '2020/01/02 09:00:00']]), event.deskOut);
+  const out = await preview(event, 'OUT', rowsOf([[never, `${T(0)} 09:00:00`]]), event.deskOut);
   assert.equal(out.json.rows[0].status, 'CONFLICT');
-  const first = await previewAndApply(event, 'IN', rowsOf([[entered, '2020/01/02 09:00:00']]));
+  const first = await previewAndApply(event, 'IN', rowsOf([[entered, `${T(0)} 09:00:00`]]));
   assert.equal(first.done.json.applied, 1);
-  const tie = await preview(event, 'OUT', rowsOf([[entered, '2020/01/02 09:00:00']]), event.deskOut);
+  const tie = await preview(event, 'OUT', rowsOf([[entered, `${T(0)} 09:00:00`]]), event.deskOut);
   assert.equal(tie.json.rows[0].status, 'CONFLICT');
   const id = (await workspaceOf(event.id)).checks[0].id;
   const corrected = await send(event, 'check.correct', { id, reason: '잘못 등록' });
   assert.equal(corrected.status, 200, JSON.stringify(corrected.json));
-  const afterCorrection = await preview(event, 'OUT', rowsOf([[entered, '2020/01/02 09:00:00']]), event.deskOut);
+  const afterCorrection = await preview(event, 'OUT', rowsOf([[entered, `${T(0)} 09:00:00`]]), event.deskOut);
   assert.equal(afterCorrection.json.rows[0].status, 'CONFLICT', 'the corrected record still occupies that instant');
 });
 
@@ -293,9 +300,9 @@ test('events that forbid re-entry refuse an IN after an exit; allowing it works'
   for (const allowReentry of [false, true]) {
     const event = await fixture({ people: 1, allowReentry });
     const [person] = event.participants;
-    assert.equal((await previewAndApply(event, 'IN', rowsOf([[person, '2020/01/02 09:00:00']]))).done.json.applied, 1);
-    assert.equal((await previewAndApply(event, 'OUT', rowsOf([[person, '2020/01/02 10:00:00']]), event.deskOut)).done.json.applied, 1);
-    const back = await previewAndApply(event, 'IN', rowsOf([[person, '2020/01/02 11:00:00']]));
+    assert.equal((await previewAndApply(event, 'IN', rowsOf([[person, `${T(0)} 09:00:00`]]))).done.json.applied, 1);
+    assert.equal((await previewAndApply(event, 'OUT', rowsOf([[person, `${T(0)} 10:00:00`]]), event.deskOut)).done.json.applied, 1);
+    const back = await previewAndApply(event, 'IN', rowsOf([[person, `${T(0)} 11:00:00`]]));
     const state = (await workspaceOf(event.id)).participants[0];
     if (allowReentry) {
       assert.equal(back.done.json.applied, 1);
@@ -310,7 +317,7 @@ test('events that forbid re-entry refuse an IN after an exit; allowing it works'
 
 test('only operators can import; a limited manager, staff and another event are refused', async () => {
   const event = await fixture({ people: 1 });
-  const rows = rowsOf([[event.participants[0], '2020/01/02 09:00:00']]);
+  const rows = rowsOf([[event.participants[0], `${T(0)} 09:00:00`]]);
   const hash = (await preview(event, 'IN', rows)).json.batchHash;
   for (const actor of ['limited', 'staff']) {
     const seen = await preview(event, 'IN', rows, undefined, { actor, assignmentId: event.assignmentId });
@@ -336,7 +343,7 @@ test('input limits, desk rules and stage', async () => {
   assert.equal((await preview(event, 'SIDEWAYS', many.slice(0, 1))).status, 400);
   assert.equal((await preview(event, 'IN', many.slice(0, 1), 'desk-nope')).status, 404);
   const draft = await fixture({ stage: 'DRAFT', people: 1 });
-  const early = await preview(draft, 'IN', rowsOf([[draft.participants[0], '2020/01/02 09:00:00']]));
+  const early = await preview(draft, 'IN', rowsOf([[draft.participants[0], `${T(0)} 09:00:00`]]));
   assert.deepEqual([early.status, early.json.code], [409, 'IMPORT_STAGE']);
 });
 
@@ -381,7 +388,7 @@ test('desk.delete is a soft delete that keeps history, state and names; scans, a
   assert.equal((await send(event, 'desk.save', { id: event.deskIn, name: '되살리기', action: 'IN' })).json.code, 'DESK_DELETED');
   const assign = await send(event, 'staff.assign', { accountId: accountIds.staff, type: 'DESK', targetId: event.deskIn });
   assert.equal(assign.status, 404);
-  const imp = await preview(event, 'IN', rowsOf([[outside, '2020/01/02 09:00:00']]));
+  const imp = await preview(event, 'IN', rowsOf([[outside, `${T(0)} 09:00:00`]]));
   assert.deepEqual([imp.status, imp.json.code], [409, 'DESK_DELETED']);
   assert.equal((await send(event, 'desk.duplicate', { id: event.deskIn })).json.code, 'DESK_DELETED');
   assert.equal((await scanAt(event, event.deskOut, inside)).status, 200, 'the other desk still works');
@@ -389,9 +396,8 @@ test('desk.delete is a soft delete that keeps history, state and names; scans, a
 
 test('deleting a desk cancels its waiting arrivals and many desks delete together', async () => {
   const event = await fixture({ people: 1 });
-  const ws = await workspaceOf(event.id);
-  ws.arrivals = [{ id: 'arrival-1', participantId: event.participants[0].id, deskId: event.deskIn, at: new Date().toISOString(), source: 'STAFF' }];
-  await writeWorkspace(event.id, ws);
+  const arrived = await send(event, 'arrival.record', { deskId: event.deskIn, ticket: event.participants[0].ticket });
+  assert.equal(arrived.status, 200, JSON.stringify(arrived.json));
   const deleted = await send(event, 'desk.delete', { ids: [event.deskIn, event.deskOut] });
   assert.equal(deleted.status, 200, JSON.stringify(deleted.json));
   assert.equal(deleted.json.cancelledArrivals, 1);
@@ -437,11 +443,11 @@ test('a scan records the desk name next to the row, and an exit for someone not 
 test('batches interleaved with each other and with real scans keep the newest-first order', async () => {
   const event = await fixture({ people: 6 });
   const p = event.participants;
-  assert.equal((await previewAndApply(event, 'IN', rowsOf([[p[0], '2020/01/02 10:00:00'], [p[1], '2020/01/02 12:00:00'], [p[2], '2020/01/02 08:00:00']]))).done.json.applied, 3);
+  assert.equal((await previewAndApply(event, 'IN', rowsOf([[p[0], `${T(0)} 10:00:00`], [p[1], `${T(0)} 12:00:00`], [p[2], `${T(0)} 08:00:00`]]))).done.json.applied, 3);
   assert.equal((await scanAt(event, event.deskIn, p[3])).status, 200);
-  const second = await previewAndApply(event, 'IN', rowsOf([[p[4], '2020/01/02 11:00:00'], [p[5], '2020/01/02 07:00:00'], [p[2], '2020/01/02 06:00:00']]));
+  const second = await previewAndApply(event, 'IN', rowsOf([[p[4], `${T(0)} 11:00:00`], [p[5], `${T(0)} 07:00:00`], [p[2], `${T(0)} 06:00:00`]]));
   assert.equal(second.done.json.applied, 2);
-  const out = await previewAndApply(event, 'OUT', rowsOf([[p[0], '2020/01/02 10:30:00'], [p[1], '2020/01/02 12:30:00']]), event.deskOut);
+  const out = await previewAndApply(event, 'OUT', rowsOf([[p[0], `${T(0)} 10:30:00`], [p[1], `${T(0)} 12:30:00`]]), event.deskOut);
   assert.equal(out.done.json.applied, 2);
   const ws = await workspaceOf(event.id);
   assert.equal(ws.checks.length, 8);
@@ -451,4 +457,88 @@ test('batches interleaved with each other and with real scans keep the newest-fi
   assert.deepEqual(flags[p[0].id], [false, true]);
   assert.deepEqual(flags[p[2].id], [true, true]);
   assert.deepEqual(flags[p[5].id], [true, true]);
+});
+
+test('erasing a participant leaves no name in import receipts, and an erased person is not eligible', async () => {
+  const event = await fixture({ people: 2 });
+  const [left, other] = event.participants;
+  left.name = `삭제대상${crypto.randomBytes(4).toString('hex')}`;
+  const ws = await workspaceOf(event.id);
+  ws.participants[0].name = left.name;
+  await writeWorkspace(event.id, ws);
+  assert.equal((await scanAt(event, event.deskIn, left)).status, 200);
+  assert.equal((await scanAt(event, event.deskOut, left)).status, 200);
+  const rows = rowsOf([[left, `${T(0)} 09:00:00`], [other, `${T(0)} 09:10:00`]]);
+  const run = await previewAndApply(event, 'IN', rows);
+  assert.equal(run.done.json.applied, 1);
+  assert.equal(run.done.json.rows[0].status, 'CONFLICT');
+  const erased = await send(event, 'participant.erase', { id: left.id });
+  assert.equal(erased.status, 200, JSON.stringify(erased.json));
+  const receipts = await harness.database.query('SELECT result::text AS text FROM command_receipts WHERE event_id = $1', [event.id]);
+  assert.ok(receipts.rows.every((row) => !row.text.includes(left.name)), 'no receipt keeps the erased name');
+  const again = await preview(event, 'IN', rows);
+  assert.equal(again.json.rows[0].status, 'NOT_ELIGIBLE');
+});
+
+test('times far outside the event day are BAD_TIME in preview and apply alike, never a 500', async () => {
+  const event = await fixture({ people: 4 });
+  const [a, b, c, d] = event.participants;
+  const rows = rowsOf([[a, '0001/01/01 05:00:00'], [b, '2019/05/01 09:00:00'], [c, `${T(-2)} 09:00:00`], [d, `${T(-1)} 09:00:00`]]);
+  const seen = await preview(event, 'IN', rows);
+  assert.equal(seen.status, 200, JSON.stringify(seen.json));
+  assert.deepEqual(statuses(seen.json), ['BAD_TIME', 'BAD_TIME', 'BAD_TIME', 'OK']);
+  assert.match(seen.json.rows[0].reason, /하루 넘게/);
+  const done = await applyBatch(event, 'IN', rows, seen.json.batchHash);
+  assert.equal(done.status, 200, JSON.stringify(done.json));
+  assert.deepEqual([done.json.applied, done.json.rows.map((row) => row.status)], [1, ['BAD_TIME', 'BAD_TIME', 'BAD_TIME']]);
+  const ws = await workspaceOf(event.id);
+  assert.deepEqual(ws.participants.map((p) => p.inside), [false, false, false, true]);
+});
+
+test('an imported entry ends the participant waiting at a desk, like a scan', async () => {
+  const event = await fixture({ people: 1 });
+  const [person] = event.participants;
+  const arrived = await send(event, 'arrival.record', { deskId: event.deskIn, ticket: person.ticket });
+  assert.equal(arrived.status, 200, JSON.stringify(arrived.json));
+  assert.ok(!(await workspaceOf(event.id)).arrivals[0].handedAt);
+  const run = await previewAndApply(event, 'IN', rowsOf([[person, `${T(0)} 09:00:00`]]));
+  assert.equal(run.done.json.applied, 1);
+  const after = (await workspaceOf(event.id)).arrivals[0];
+  assert.ok(after.handedAt);
+  assert.equal(after.checkId, (await workspaceOf(event.id)).checks[0].id);
+});
+
+test('desk.delete audit names the desks and the cancelled arrivals; the poster of a deleted desk is not found', async () => {
+  const event = await fixture({ people: 1 });
+  assert.equal((await send(event, 'arrival.record', { deskId: event.deskIn, ticket: event.participants[0].ticket })).status, 200);
+  assert.equal((await send(event, 'desk.delete', { ids: [event.deskIn] })).status, 200);
+  const audit = (await workspaceOf(event.id)).audit.find((item) => item.type === 'desk.delete');
+  assert.match(audit.detail, /입장 데스크/);
+  assert.match(audit.detail, /대기 도착 1건/);
+  const poster = await requestJson(harness.baseUrl, `/api/public/events/${event.id}/arrival`, {
+    method: 'POST', body: { action: 'arrive', deskId: event.deskIn, commandId: cid(), name: '아무개', phone: '01011112222' },
+  });
+  assert.deepEqual([poster.status, poster.json.code], [404, 'ARRIVAL_DESK_NOT_FOUND']);
+  const live = await requestJson(harness.baseUrl, `/api/public/events/${event.id}/arrival`, {
+    method: 'POST', body: { action: 'arrive', deskId: event.deskOut, commandId: cid(), name: '아무개', phone: '01011112222' },
+  });
+  assert.notEqual(live.json.code, 'ARRIVAL_DESK_NOT_FOUND', 'another desk is still found');
+});
+
+test('a body over 1 MiB gets a coded 400, and a large legal file still applies in one statement', async () => {
+  const event = await fixture({ people: 0 });
+  const url = (index) => `https://example.test/ticket?ticket=ET:${event.id}:T-${String(index).padStart(5, '0')}${'x'.repeat(120)}`;
+  const rows = Array.from({ length: 5000 }, (_, index) => ({ line: index + 1, qr: url(index), at: `${T(0)} 09:00:00` }));
+  const big = await preview(event, 'IN', rows);
+  assert.deepEqual([big.status, big.json.error], [400, '요청이 너무 큽니다']);
+  assert.equal((await workspaceOf(event.id)).checks.length, 0);
+
+  const crowd = await fixture({ people: 1500 });
+  const list = crowd.participants.map((person, index) => [person, `${T(0)} 09:${String(Math.floor(index / 60) % 60).padStart(2, '0')}:${String(index % 60).padStart(2, '0')}`]);
+  const started = Date.now();
+  const run = await previewAndApply(crowd, 'IN', rowsOf(list));
+  assert.equal(run.done.json.applied, 1500, JSON.stringify(run.done.json.summary));
+  assert.equal((await counts(crowd.id)).records, 1500);
+  assertNewestFirst((await workspaceOf(crowd.id)).checks);
+  assert.ok(Date.now() - started < 60000);
 });

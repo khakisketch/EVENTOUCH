@@ -528,7 +528,11 @@ async function deleteDesks(client, event, workspace, input, now) {
       cancelledArrivals += 1;
     }
   }
-  return { body: { deleted: ids, cancelledArrivals } };
+  const names = desks.map((desk) => String(desk.name || '')).join(', ');
+  return {
+    body: { deleted: ids, cancelledArrivals },
+    auditDetail: clean(`데스크 삭제: ${names}${cancelledArrivals ? ` (대기 도착 ${cancelledArrivals}건 취소)` : ''}`, 300),
+  };
 }
 
 function duplicateDesk(workspace, input) {
@@ -1412,6 +1416,29 @@ async function projectCheckinRecord(client, eventId, row) {
   );
 }
 
+// One statement for a whole import: row-by-row inserts of 5,000 rows would hold
+// the event lock for seconds.
+async function projectCheckinRecords(client, eventId, rows) {
+  if (!rows.length) return;
+  const col = (pick) => rows.map(pick);
+  await client.query(
+    `INSERT INTO checkin_records
+       (id, event_id, participant_id, name, action, desk_id, actor_id, at,
+        before_inside, before_ever_in, corrected, desk_name, source, import_batch_id)
+     SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::timestamptz[],
+                          $9::boolean[], $10::boolean[], $11::boolean[], $12::text[], $13::text[], $14::text[])
+     ON CONFLICT (id) DO NOTHING`,
+    [
+      col((row) => String(row.id)), col(() => String(eventId)), col((row) => String(row.participantId)),
+      col((row) => String(row.name || '')), col((row) => String(row.action)), col((row) => String(row.deskId || '')),
+      col((row) => (row.actor ? String(row.actor) : null)), col((row) => String(row.at)),
+      col((row) => Boolean(row.before && row.before.inside)), col((row) => Boolean(row.before && row.before.everIn)),
+      col((row) => row.corrected === true), col((row) => String(row.deskName || '')),
+      col((row) => (row.source ? String(row.source) : null)), col((row) => (row.importBatchId ? String(row.importBatchId) : null)),
+    ]
+  );
+}
+
 async function markCheckinCorrected(client, eventId, check) {
   const updated = await client.query(
     'UPDATE checkin_records SET corrected = true WHERE id = $1',
@@ -1590,7 +1617,7 @@ function createOperationsCommands(database) {
           break;
         case 'check.import-apply': {
           const imported = checkinImport.apply(workspace, event, account, input, Date.parse(now), id);
-          for (const importedRow of imported.rows) await projectCheckinRecord(client, event.id, importedRow);
+          await projectCheckinRecords(client, event.id, imported.rows);
           importProof = imported.proof;
           result = { body: imported.body, auditDetail: imported.auditDetail };
           break;
