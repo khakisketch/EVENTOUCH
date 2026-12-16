@@ -54,6 +54,8 @@ type Booth = {
   endsAt: string;
   ticketKind: "NONE" | "INCREASE" | "DECREASE";
   ticketQty: number;
+  // Uploaded stamp image of the attendee stamp board; null = the default badge.
+  stampImageId: string | null;
 };
 type BoothConflict = { id: string; latest: Booth | null; loading: boolean; error: string | null };
 type Assignment = { id: string; accountId: string; type: string; targetId: string };
@@ -120,6 +122,18 @@ type Failure = { message: string; field?: string };
 type BoothVisitRow = { id: string; boothId: string; name: string; at: string; corrected: boolean; reason: string; delta: number | null; balanceAfter: number | null };
 type OperationAttempt = { eventId: string; command: string; payload: Record<string, unknown>; successMessage: string; fingerprint: string; commandId: string };
 const OPERATION_COMMANDS = new Set(["desk.save", "desk.set-open", "booth.save", "booth.mode", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"]);
+
+function stampImageIdOf(value: unknown): string | null {
+  const id = value && typeof value === "object" ? (value as { fileId?: unknown }).fileId : null;
+  return typeof id === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(id) ? id : null;
+}
+
+// The server keeps stamp images to PNG/JPEG under 500KB (same rule as the venue map).
+const STAMP_IMAGE_MAX_BYTES = 499999;
+type StampImageEdit =
+  | { action: "keep" }
+  | { action: "set"; fileId: string; previewUrl: string }
+  | { action: "clear" };
 
 function randomCommandId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -502,6 +516,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                 endsAt: text(booth.endsAt),
                 ticketKind: booth.ticketKind === "INCREASE" || booth.ticketKind === "DECREASE" ? booth.ticketKind : "NONE",
                 ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(booth.ticketQty)) || 1)),
+                stampImageId: stampImageIdOf(booth.stampImage),
               }];
             })
           : [];
@@ -1021,7 +1036,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       const latest: Booth = { id: conflict.id, name: text(raw.name), zone: text(raw.zone), status: text(raw.status),
         capacity: Number(raw.capacity), limit: Number(raw.limit), used: Number(raw.used), startsAt: text(raw.startsAt), endsAt: text(raw.endsAt),
         ticketKind: raw.ticketKind === "INCREASE" || raw.ticketKind === "DECREASE" ? raw.ticketKind : "NONE",
-        ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(raw.ticketQty)) || 1)) };
+        ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(raw.ticketQty)) || 1)), stampImageId: stampImageIdOf(raw.stampImage) };
       const resolved = { ...conflict, latest, loading: false, error: null };
       boothConflictRef.current = resolved;
       setBoothConflict(resolved);
@@ -1984,6 +1999,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       ) : null}
       {boothOpen ? (
         <BoothDialog
+          eventId={eventId}
           busy={busy}
           blocked={operationLocked}
           recovery={pendingOperation?.command === "booth.save" ? operationRecovery() : null}
@@ -2385,6 +2401,7 @@ function DeskDialog({
 }
 
 function BoothDialog({
+  eventId,
   busy,
   blocked,
   recovery,
@@ -2397,6 +2414,7 @@ function BoothDialog({
   onSubmit,
   onDirtyChange,
 }: {
+  eventId: string;
   busy: boolean;
   blocked: boolean;
   recovery: ReactNode;
@@ -2421,6 +2439,9 @@ function BoothDialog({
   const [startTime, setStartTime] = useState<BoothTimeEdit>(() => ({ action: "keep", value: boothTimeInput(initial?.startsAt ?? "") }));
   const [endTime, setEndTime] = useState<BoothTimeEdit>(() => ({ action: "keep", value: boothTimeInput(initial?.endsAt ?? "") }));
   const [timeError, setTimeError] = useState("");
+  const [stampImage, setStampImage] = useState<StampImageEdit>({ action: "keep" });
+  const [imageUploading, setImageUploading] = useState(false);
+  const [imageError, setImageError] = useState("");
   const startDescription = boothTimeInputDescription(startTime.value);
   const endDescription = boothTimeInputDescription(endTime.value);
   const storedStart = boothScheduleTime(initial?.startsAt);
@@ -2434,10 +2455,45 @@ function BoothDialog({
     capacity !== String(initial?.capacity ?? 0) ||
     limit !== String(initial?.limit ?? 1) ||
     ticketKind !== (initial?.ticketKind ?? "INCREASE") || ticketQty !== String(initial?.ticketQty ?? 1) ||
-    startTime.action !== "keep" || endTime.action !== "keep";
+    startTime.action !== "keep" || endTime.action !== "keep" || stampImage.action !== "keep";
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
+  useEffect(() => () => {
+    if (stampImage.action === "set") URL.revokeObjectURL(stampImage.previewUrl);
+  }, [stampImage]);
+  async function chooseStampImage(file: File | undefined) {
+    if (!file) return;
+    setImageError("");
+    if (!["image/png", "image/jpeg"].includes(file.type)) {
+      setImageError("스탬프 이미지는 PNG 또는 JPG 파일을 사용하세요.");
+      return;
+    }
+    setImageUploading(true);
+    try {
+      // A phone photo is usually over 500KB: shrink it here instead of refusing it.
+      const fitted = await fitImage(file, STAMP_IMAGE_MAX_BYTES);
+      if ("error" in fitted) { setImageError(fitted.error); return; }
+      const upload = fitted.file;
+      const res = await consoleFetch(
+        `/api/events/${encodeURIComponent(eventId)}/files?name=${encodeURIComponent(upload.name)}&commandId=${encodeURIComponent(randomCommandId())}`,
+        { method: "POST", headers: { "content-type": upload.type }, body: upload }
+      );
+      const data = (await res.json().catch(() => null)) as { file?: { fileId?: unknown }; error?: unknown } | null;
+      const fileId = typeof data?.file?.fileId === "string" ? data.file.fileId : "";
+      if (!res.ok || !/^[A-Za-z0-9_-]{1,160}$/.test(fileId)) {
+        setImageError(typeof data?.error === "string" ? data.error : "이미지를 올리지 못했습니다. 같은 파일을 다시 선택하세요.");
+        return;
+      }
+      setStampImage({ action: "set", fileId, previewUrl: URL.createObjectURL(upload) });
+    } catch {
+      setImageError("이미지를 올리지 못했습니다. 연결을 확인하고 같은 파일을 다시 선택하세요.");
+    } finally {
+      setImageUploading(false);
+    }
+  }
+  const stampPreview = stampImage.action === "set" ? stampImage.previewUrl
+    : stampImage.action === "keep" && initial?.stampImageId ? `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(initial.stampImageId)}` : null;
   const canClose = () => {
     if (!dirty && !blocked && !conflict) return true;
     return window.confirm(blocked ? "처리 결과를 아직 확인하지 못했습니다. 닫아도 서버 처리는 취소되지 않으며 원래 요청은 유지됩니다. 닫을까요?" : "작성 중인 내용이 사라집니다. 닫을까요?");
@@ -2477,6 +2533,7 @@ function BoothDialog({
             capacity: Number(capacity) || 0,
             limit: Number(limit) || 1,
             ...(ticketLocked ? null : { ticketKind, ticketQty: Number(ticketQty) || 1 }),
+            ...(stampImage.action === "set" ? { stampImage: { fileId: stampImage.fileId } } : stampImage.action === "clear" ? { stampImage: null } : null),
             ...(startTime.action !== "keep" ? { startsAt: startValue } : null),
             ...(endTime.action !== "keep" ? { endsAt: endValue } : null),
             ...(initial ? { expectedBooth: { name: initial.name, zone: initial.zone, status: initial.status,
@@ -2550,10 +2607,31 @@ function BoothDialog({
         <div>
           <label htmlFor="booth-status">상태</label>
           <select id="booth-status" value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="WAITING">대기</option>
-            <option value="OPEN">진행</option>
+            <option value="WAITING">대기중</option>
+            <option value="OPEN">진행중</option>
             <option value="CLOSED">종료</option>
           </select>
+        </div>
+        <div className={styles.stampImageField}>
+          <label htmlFor="booth-stamp-image">스탬프 이미지 (선택)</label>
+          <div className={styles.stampImageRow}>
+            <span className={styles.stampImagePreview} aria-hidden="true">
+              {stampPreview ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={stampPreview} alt="" />
+              ) : (
+                <svg viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="44" fill="#2F6B4F" /><circle cx="50" cy="50" r="31" fill="#fff" /><circle cx="50" cy="50" r="27" fill="#2F6B4F" /><path d="M36 51.5 46 61 65 40" fill="none" stroke="#fff" strokeWidth="7.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              )}
+            </span>
+            <div className={styles.stampImageControls}>
+              <input id="booth-stamp-image" type="file" accept="image/png,image/jpeg" disabled={imageUploading}
+                aria-describedby="booth-stamp-image-help" onChange={(event) => { void chooseStampImage(event.target.files?.[0]); event.target.value = ""; }} />
+              {stampPreview ? <ProductButton type="button" className="button button-quiet" disabled={imageUploading}
+                onClick={() => { setStampImage({ action: "clear" }); setImageError(""); }}>기본 이미지로 되돌리기</ProductButton> : null}
+            </div>
+          </div>
+          <p id="booth-stamp-image-help">{imageUploading ? "이미지를 올리는 중입니다…" : stampImage.action === "clear" ? "저장하면 기본 이미지로 돌아갑니다." : "정사각형 PNG·JPG를 권장합니다. 올리지 않으면 기본 스탬프 이미지가 보입니다. 저장해야 참가자 화면에 반영됩니다."}</p>
+          {imageError ? <p role="alert">{imageError}</p> : null}
         </div>
         <div className={uiStyles.formGrid}>
           <div>
@@ -2568,7 +2646,7 @@ function BoothDialog({
             />
           </div>
           <div>
-            <label htmlFor="booth-limit">참가자 1인 횟수</label>
+            <label htmlFor="booth-limit">참가자 1인 횟수 (스탬프 칸 수)</label>
             <input
               id="booth-limit"
               type="number"

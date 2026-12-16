@@ -423,3 +423,12 @@
 .visitNote { color: var(--muted); font-size: var(--text-sm); }
 .visitCorrect { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
 .visitCorrect input { min-height: 44px; min-width: 0; flex: 1 1 12rem; }
+
+/* Booth stamp image: round preview beside the file input; falls back to the default badge. */
+.stampImageField { display: grid; gap: var(--s2); }
+.stampImageField p { margin: 0; font-size: var(--text-sm); color: var(--muted); word-break: keep-all; overflow-wrap: break-word; }
+.stampImageRow { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.stampImagePreview { display: block; flex: none; width: 64px; height: 64px; border-radius: 50%; overflow: hidden; background: var(--surface-muted); box-shadow: 0 0 0 1px var(--line-strong); }
+.stampImagePreview img, .stampImagePreview svg { display: block; width: 100%; height: 100%; object-fit: cover; }
+.stampImageControls { display: grid; gap: var(--s1); min-width: 0; justify-items: start; }
+.stampImageControls input[type="file"] { max-width: 100%; min-height: 44px; }
