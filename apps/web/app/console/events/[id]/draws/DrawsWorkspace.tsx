@@ -18,6 +18,7 @@ import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import { MinusIcon, PlusIcon } from "../../../console-ui/ConsoleIcons";
 import { Switch } from "@astryxdesign/core/Switch";
 import ProgramTypeIcon from "../programs/ProgramIcons";
+import { FollowScreenNote, followScreenText, useFollowScreenCount } from "../programs/follow-screens";
 import DrawStyleSettings, { type DrawStyleValue } from "./DrawStyleSettings";
 import StagePreview, { type StageScene } from "./StagePreview";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
@@ -262,6 +263,8 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // 대형 화면을 따라가는 독립 스크린 수(한 번만 읽는다): 추첨 준비 화면 띄우기 곁에 알린다.
+  const followScreens = useFollowScreenCount(eventId);
   // One grammar for the commands that cannot be undone: the screen states
   // the effect, the operator confirms in place.
   const [programFormOpen, setProgramFormOpen] = useState(false);
@@ -1009,7 +1012,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
         type: "draw", moduleId: program.moduleId, ready: true, programId: program.id,
         expectedDisplay: reviewedDisplaySnapshot(state.screen),
       });
-      setNotice("전광판에 추첨 준비 화면을 띄웠습니다. 전광판에서 스페이스바를 눌러 추첨하세요.");
+      setNotice(`전광판에 추첨 준비 화면을 띄웠습니다.${followScreenText(followScreens) ? ` ${followScreenText(followScreens)}.` : ""} 전광판에서 스페이스바를 눌러 추첨하세요.`);
       await load(true);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "전광판에 띄우지 못했습니다.");
@@ -2056,6 +2059,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                         <Switch label={!program.winners.length ? "결과 공개 허용" : "참가자에게 결과 공개"} value={program.published} isDisabled={busy !== null || writeLocked} onChange={() => togglePublish()} />
                       ) : null}
                     </div>
+                    {program.status === "OPEN" && remaining > 0 && canWriteDraws && canWriteEvent(capabilities, "display.set") ? <FollowScreenNote count={followScreens} /> : null}
                     <div className={styles.actFoot}>
                       {!program.winners.length ? <ProductButton type="button" variant="ghost" disabled={busy !== null || writeLocked} onClick={() => openEditProgram(program)}>설정 수정</ProductButton> : null}
                       {program.status === "DRAFT" || program.status === "CLOSED" && remaining > 0 ? <ProductButton type="button" variant="ghost" disabled={busy !== null || writeLocked || !program.published && program.winners.length > 0} onClick={() => requestProgramStatus(program, "OPEN")}>{program.status === "DRAFT" ? "운영 시작" : "다시 열기"}</ProductButton> : null}

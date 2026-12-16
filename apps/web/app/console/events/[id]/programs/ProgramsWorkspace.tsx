@@ -40,6 +40,7 @@ import StatusPill from "../../../console-ui/StatusPill";
 import TemplateChooser, { TemplateGroups } from "./TemplateChooser";
 import DrawEventRow from "./DrawEventRow";
 import { ScreenAction, type ScreenActionProps } from "./ScreenControls";
+import { FollowScreenNote, followScreenText, useFollowScreenCount } from "./follow-screens";
 import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, reviewedDisplaySnapshot, screenAirKind, screenLine, screenNowLabel, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
 import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
 import QuizLivePanel, { parseQuizConfig, parseQuizLive, type QuizConfig, type QuizLiveState } from "./QuizLivePanel";
@@ -551,6 +552,8 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const programParamRef = useRef<string | null>(null);
   programParamRef.current = programParam;
   const [screenPending, setScreenPending] = useState<{ target: ScreenTarget | null; hidden?: boolean; seen: ProgramScreen } | null>(null);
+  // 대형 화면을 따라가는 독립 스크린 수(한 번만 읽는다): 띄우기 확인이 함께 바뀌는 수를 알린다.
+  const followScreens = useFollowScreenCount(eventId);
   const [statusPending, setStatusPending] = useState<DirectStartPending | null>(null);
   const [revealPendingId, setRevealPendingId] = useState<string | null>(null);
   const [drawPending, setDrawPending] = useState<{ id: string; count: number } | null>(null);
@@ -2427,6 +2430,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                           rewardsHref={`/console/events/${encodeURIComponent(eventId)}/rewards`}
                           featureOn={state.features.includes(module.type)}
                           screenAction={moduleScreenAction(module)}
+                          followScreens={followScreens}
                           previewSlot={selectedId === module.id ? screenPreviewSlot : null}
                           screenControls={selectedId === module.id ? screenExtraControls : null}
                           screen={state.screen}
@@ -2597,7 +2601,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         </div>
       ) : null}
 
-      {screenPending ? <ConsoleDialog title="대형 화면 확인" onClose={() => setScreenPending(null)}><ConsoleConfirm summary={screenConfirmSummary} confirmLabel="확인" busy={busy !== null} onCancel={() => setScreenPending(null)} onConfirm={() => { const pending = screenPending; setScreenPending(null); if (sameScreenOutput(pending.seen, state.screen)) void changeScreen(pending.target, { seen: pending.seen, hidden: pending.hidden, focusStatus: true }); else setFailure("대형 화면이 그사이 바뀌었습니다. 확인한 뒤 다시 선택하세요."); }} /></ConsoleDialog> : null}
+      {screenPending ? <ConsoleDialog title="대형 화면 확인" onClose={() => setScreenPending(null)}><ConsoleConfirm summary={screenConfirmSummary} detail={<FollowScreenNote count={followScreens} />} confirmLabel="확인" busy={busy !== null} onCancel={() => setScreenPending(null)} onConfirm={() => { const pending = screenPending; setScreenPending(null); if (sameScreenOutput(pending.seen, state.screen)) void changeScreen(pending.target, { seen: pending.seen, hidden: pending.hidden, focusStatus: true }); else setFailure("대형 화면이 그사이 바뀌었습니다. 확인한 뒤 다시 선택하세요."); }} /></ConsoleDialog> : null}
 
       {templateOpen && state.kind === "ready" && state.canManage ? (
         <TemplateChooser
@@ -2723,6 +2727,8 @@ function ModuleCard(props: {
   featureOn: boolean;
   /** 대형 화면에 띄우기 / 내리기 for this row; null when the account or the row cannot. */
   screenAction: ScreenActionProps | null;
+  /** 이 화면을 따라가는 독립 스크린 수(없으면 null): 대형 화면에 띄우고 시작하는 확인이 알린다. */
+  followScreens?: number | null;
   /** 통합 작업판: the selected row's large-screen preview (under the name line) and the screen utility group (under the action line). */
   previewSlot?: ReactNode;
   screenControls?: ReactNode;
@@ -2857,7 +2863,7 @@ function ModuleCard(props: {
       ) : null}
       {props.statusPending && statusConfirm ? (
         <ConsoleConfirm
-          summary={statusConfirm.summary}
+          summary={props.statusPending.screen && followScreenText(props.followScreens ?? null) ? `${statusConfirm.summary} ${followScreenText(props.followScreens ?? null)}.` : statusConfirm.summary}
           confirmLabel={statusConfirm.label}
           tone={props.statusPending.status === "CLOSED" ? "danger" : "default"}
           busy={props.busy !== null}

@@ -17,6 +17,7 @@ import {
   type LiveCue, type QuizPin, type QuizReread,
 } from "./live-schedule";
 import type { LiveDrawProgram, LiveModel, LiveModule, LiveReward } from "./live-model";
+import { FollowScreenNote } from "../programs/follow-screens";
 import styles from "./live.module.css";
 
 // `pin` is what a quiz confirmation was opened against (see quizPin in live-schedule.ts).
@@ -468,6 +469,8 @@ export function LiveScreenBlock(props: {
   model: LiveModel; screenOn: boolean; displayLabel: string; choices: Array<{ value: string; label: string }>;
   displayChoice: string; onDisplayChoice: (value: string) => void; currentKey: string;
   canDisplay: boolean; locked: boolean; busy: boolean; onApplyDisplay: () => void;
+  /** 이 화면을 따라가는 독립 스크린 수(없으면 null). */
+  followScreens?: number | null;
   /** When the screen state was last read, with its refresh control. */
   fresh?: ReactNode;
 }) {
@@ -525,6 +528,7 @@ export function LiveScreenBlock(props: {
         </div>
       ) : null}
       {changed ? <p className={styles.hintLine} role="status">선택한 출력은 아직 적용되지 않았습니다. ‘출력 적용’을 누르면 행사장 화면에 나옵니다.</p> : null}
+      {props.canDisplay && screenOn ? <FollowScreenNote count={props.followScreens ?? null} className={styles.hintLine} /> : null}
       {props.fresh}
     </section>
   );

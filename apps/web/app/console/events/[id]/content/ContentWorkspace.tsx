@@ -34,6 +34,7 @@ import { normalizeHomeMenus, type HomeProgram } from "../../../../../lib/attende
 import { featureUnavailableMenus, publishedPrograms, timetableHasImage, venueHasInfo } from "../../../../../lib/attendee-home-extras";
 import { normalizeVenue } from "../../../../../lib/attendee-screen-status";
 import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, HUB_REVIEW_EVENT, type HeaderMenuItem, type HubReviewDetail } from "../AttendeeScreenHub";
+import { FollowScreenNote, useFollowScreenCount } from "../programs/follow-screens";
 import { SCREEN_IDLE_PAYLOAD, noticePinned, parseProgramScreen, screenNowLabel, type ProgramScreen } from "../programs/program-display";
 import { changeNoticeScreen, noticeScreenPayload, readScreen, type NoticeScreenMode } from "./notice-screen";
 import type { PreviewAudience, PreviewSource } from "../../../console-ui/PreviewHead";
@@ -563,6 +564,8 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   // rotation, is asked once in place (UI only): it holds the row and which of the two. The actual
   // write reuses postCommand("display.set") with the same idempotency and busy discipline as every
   // other command here. Publishing never touches the screen; only these two menu items do.
+  // 대형 화면을 따라가는 독립 스크린 수(한 번만 읽는다): 공지 고정·기본 안내 복귀 확인이 함께 바뀌는 수를 알린다.
+  const followScreens = useFollowScreenCount(eventId);
   const [noticeDisplayPending, setNoticeDisplayPending] = useState<{ id: string; mode: NoticeScreenMode } | null>(null);
   // Synchronous guard: state flags flip only after a rerender, so a double confirm would otherwise run twice.
   const displayApplyRef = useRef(false);
@@ -1903,6 +1906,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
         : state.screen.display.type === "idle"
           ? `게시본 “${pendingNotice.title}” 공지를 대형 화면에 고정할까요? 풀 때까지 이 공지만 나가고 기본 안내 순환은 멈춥니다.`
           : `지금 대형 화면에는 “${screenNowLabel(state.screen)}”이(가) 나가고 있습니다. 게시본 “${pendingNotice.title}” 공지로 바꿔 고정할까요? 풀 때까지 이 공지만 나갑니다.`}
+      detail={<FollowScreenNote count={followScreens} />}
       confirmLabel={noticeDisplayPending.mode === "return" ? "기본 안내로 돌아가기" : "대형 화면에 고정"}
       busy={busy !== null}
       onConfirm={() => void applyNoticeDisplay(pendingNotice, noticeDisplayPending.mode)}
