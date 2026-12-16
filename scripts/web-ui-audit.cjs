@@ -223,9 +223,9 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     await a11y(choices,'phone message choices');
     await choices.screenshot({path:path.join(out,'channel-choices-phone.png'),fullPage:true});
     await openMessageMore(choices); // the saved-template picker and its 템플릿 관리 link sit under 더 보기 for 문자
-    await choices.getByRole('button',{name:'템플릿 관리',exact:true}).click();
-    // Reopened 2026-11-26: 템플릿 관리 switches the workbench to its 템플릿 관리 tab (the composer closes); wait for that tab's panel.
-    await choices.locator('#templates-heading-panel').waitFor({ state: 'visible' });
+    await choices.getByRole('button',{name:/^템플릿 관리/}).first().click();
+    // 2026-12-16: 작성 화면의 「템플릿 관리」는 작성 내용을 둔 채 템플릿 편집 서랍(#template-editor-heading)을 그 위에 연다.
+    await choices.locator('#template-editor-heading').waitFor({ state: 'visible' });
     await chooseRadio(choices,'template-channel','ALIMTALK');
     check('template channel reveals required approved template ID', await choices.locator('#template-solapi-id').isVisible() && await choices.locator('#template-solapi-id').getAttribute('required')!==null);
     check('template and campaign selections remain independent', await channels.locator('input:checked').inputValue()==='SMS');
