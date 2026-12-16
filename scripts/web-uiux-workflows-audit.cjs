@@ -12,7 +12,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { extendFixtureSeed } = require('./web-console-audit.cjs');
-const { messageStep, chooseScheduleDate, openRecipientList, openMessageMore, openMessagePanel, openMessagePreview, closeMessagePreview } = require('./ui-journey-helpers.cjs');
+const { messageStep, chooseScheduleDate, openRecipientList, openMessageMore, openMessagePanel, openMessagePreview, closeMessagePreview, settleConsoleLanding } = require('./ui-journey-helpers.cjs');
 let stage = 'setup';
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -230,7 +230,9 @@ async function main() {
     await home.screenshot({ path: path.join(out, 'broken-banner-390.png') });
     stage = 'create dialog date and landing copy';
     const directory = await newPage(); directory.on('dialog', dialog => dialog.dismiss());
-    await directory.goto(`${f.baseUrl}/console`);
+    // 2026-12-14 (AF1): 진행 중인 행사가 하나면 탭의 첫 /console 진입은 그 행사 개요로 열린다. 첫 진입을 거친 뒤 다시 가면 행사 목록이 보인다.
+    if (await settleConsoleLanding(directory, f.baseUrl) === 'overview') await directory.goto(`${f.baseUrl}/console`);
+    await directory.locator('#console-event-directory').waitFor();
     await directory.getByRole('button', { name: '새 행사 만들기', exact: true }).click();
     await directory.locator('#create-date').fill('2027-02-02');
     await directory.getByText('선택한 날짜: 2027.02.02', { exact: false }).waitFor();

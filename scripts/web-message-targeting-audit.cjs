@@ -245,7 +245,7 @@ let phase = 'setup';
       check('synthetic review does not claim fallback delivery or charges', !/대체 발송|대체 문자 요금/.test(await confirmation.innerText()));
       await page.getByRole('dialog').getByRole('button', { name: '돌아가기', exact: true }).click(); // the review is a dialog; 돌아가기 replaces the old step-back button
       phase = 'archive keeps an existing draft inspectable without write controls';
-      await page.getByRole('button', { name: '발송 내역 보기', exact: true }).click();
+      await page.locator('#campaign-compose-cancel').click(); // 2026-12-16: 작성은 별도 화면이라 「취소」 링크가 발송 내역으로 돌아가는 길이다(옛 「발송 내역 보기」 단추 대신)
       await f.harness.database.query("UPDATE events SET payload=jsonb_set(payload,'{stage}',to_jsonb($1::text)) WHERE id=$2", ['ARCHIVED', f.eventId]);
       await page.getByRole('button', { name: '상태 새로고침', exact: true }).click();
       const viewDraft = page.getByRole('button', { name: '작성 내용 보기', exact: true });

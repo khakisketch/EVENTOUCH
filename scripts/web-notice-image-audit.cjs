@@ -212,7 +212,7 @@ async function makeImage(page, { width, height, type, label, hue, noise }) {
     check('a text-only notice still renders without any picture', await plainItem.getByText('주차는 지하 2층을 이용해 주세요.').isVisible() && await plainItem.locator('img').count() === 0);
     await capture('05-attendee-full-390', phone, true);
     const desktopPhone = await context.newPage();
-    await desktopPhone.goto(`${f.baseUrl}/event/${f.slug}`, { waitUntil: 'networkidle' });
+    await desktopPhone.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: "networkidle" });
     await desktopPhone.getByRole('heading', { name: '입장 안내와 현장 사진', exact: true }).waitFor();
     await capture('05-attendee-guide-1440', desktopPhone, true);
     await desktopPhone.close();

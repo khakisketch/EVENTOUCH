@@ -83,7 +83,8 @@ async function main() {
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`);
       // 저장된 보고서가 있으면 목록 머리의 「보고서 만들기」는 숨고 「보고서 이력」 접힘의 「보고서 추가」가 같은 창을 연다.
       await startReportCreate(page);
-      const dialog = page.getByRole('dialog', { name: '결과 보고서 만들기' });
+      // 2026-12-16: 보고서 만들기는 창이 아니라 화면 오른쪽의 「보고서 설정」 칸(aside)이다.
+      const dialog = page.locator('aside').filter({ has: page.locator('#report-title') });
       const reviewed = dialog.getByRole('group', { name: '보고서에 반영할 참가 집계' });
       assert.match(await reviewed.innerText(), /출입 기록 확인 필요\s*1명/);
       await dialog.locator('#report-title').fill('화면에서 만든 출입 검토 보고서');

@@ -540,10 +540,13 @@ async function main() {
     // V3.3: the review is step 3. A current review offers the confirm checkbox; a stale one (anything changed since) offers only
     // 「발송 검토 다시 하기」, never the checkbox or the final button.
     const reviewOffered = async () => page.locator('#campaign-review-ack').isVisible().catch(() => false);
+    // 2026-12-16: 발송 전 확인은 작성 화면 위의 창이라 열려 있는 동안은 아무것도 바꿀 수 없고, 「돌아가기」로 닫으면 확인 표시가 버려진다.
+    // 그래서 「옛 확인이 무효가 되었나」는 바꾼 뒤 다시 열었을 때 확인 칸이 비어 있고 마지막 단추가 꺼져 있는지로 본다.
     const reviewStale = async () => {
-      await page.locator('#campaign-step-3').click();
-      await page.locator('#campaign-rereview').waitFor();
-      return (await page.locator('#campaign-review-status').textContent()).includes('발송 검토를 다시 눌러 주세요') && await page.locator('#campaign-review-ack').count() === 0 && await page.locator('#campaign-final').count() === 0;
+      await messageStep(page, 3);
+      await page.locator('#campaign-submit').click();
+      await page.locator('#campaign-review-ack').waitFor();
+      return !(await page.locator('#campaign-review-ack').isChecked()) && await page.locator('#campaign-final').isDisabled();
     };
     await page.locator('#campaign-submit').click();
     check('review is offered for an unchanged draft', await reviewOffered() && await sendConfirmation.isVisible());
@@ -561,6 +564,8 @@ async function main() {
       check(`the last recipient is reachable by scrolling at ${reviewWidth}`, await lastPerson.evaluate(li => { const box = li.parentElement.getBoundingClientRect(), row = li.getBoundingClientRect(); return row.bottom <= box.bottom + 1 && row.top >= box.top - 1 && row.height > 0; }));
     }
     if (priorViewport) await page.setViewportSize(priorViewport);
+    // 확인을 한 번 눌러 둔 채 닫아야, 바꾼 뒤 다시 열었을 때 그 표시가 남지 않음을 증명할 수 있다.
+    await page.locator('#campaign-review-ack').check();
     await messageStep(page, 1);
     await openRecipientList(page);
     await safetyBoxes.nth(0).uncheck();
@@ -568,7 +573,7 @@ async function main() {
     check('changing the recipient invalidates the old confirmation even when the count is unchanged', await reviewStale());
     await page.screenshot({ path: `${OUT}/state-message-review-invalidated-320.png` });
     check('changing recipients never sends', f.gateway.commands.length === commandsBeforeJumps);
-    await page.locator('#campaign-rereview').click();
+    // 다시 열린 확인 창이 곧 새 검토다(다시 확인하기 단추는 창 안에서 바뀐 경우에만 나온다).
     check('changed recipient requires and permits a fresh review', await reviewOffered());
     await messageStep(page, 2);
     await openMessageMore(page);
@@ -577,7 +582,7 @@ async function main() {
     await messageStep(page, 2);
     await page.locator('#campaign-title').fill('검토할 안내');
     check('returning to the previous text does not resurrect the old confirmation', await reviewStale());
-    await page.locator('#campaign-rereview').click();
+    // 다시 열린 확인 창이 곧 새 검토다(다시 확인하기 단추는 창 안에서 바뀐 경우에만 나온다).
     check('the edited draft can be reviewed afresh', await reviewOffered());
     await messageStep(page, 2);
     await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).uncheck();
@@ -606,7 +611,7 @@ async function main() {
       && (await page.locator('[aria-label="발송 요약"]').innerText()).includes('직접 발송 실행을 눌러야 합니다')
       && (await page.locator('[aria-label="발송 요약"]').innerText()).includes('예약 시각:')
       && (await page.locator('[aria-label="발송 요약"]').innerText()).includes('2028'));
-    await page.locator('#campaign-step-back').click();
+    await messageStep(page, 2); // 「돌아가기」로 확인 창을 닫는다
     await openMessagePanel(page, 'when');
     // V3.3 결정 2 (보안): no connection means no automatic run; the review names the manual default.
     check('an automatic run is not offered without a connection', await page.locator('#campaign-schedule-mode').getByRole('button', { name: '자동 발송으로 바꾸기' }).count() === 0 && await page.locator('#campaign-auto-blocked-reason').isVisible());
@@ -615,14 +620,14 @@ async function main() {
       (await page.locator('[aria-label="발송 요약"]').innerText()).includes('직접 실행이 기본이며'));
     await sendConfirmation.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${OUT}/state-real-scheduled-review-320.png` });
-    await page.locator('#campaign-step-back').click();
+    await messageStep(page, 2); // 「돌아가기」로 확인 창을 닫는다
     await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check();
     await openMessagePanel(page, 'when');
     await page.locator('#campaign-scheduled').fill('');
     check('removing the new schedule does not revive the earlier confirmation', await reviewStale());
     await messageStep(page, 2);
     await page.locator('#campaign-submit').click();
-    await page.locator('#campaign-step-back').click();
+    await messageStep(page, 2); // 「돌아가기」로 확인 창을 닫는다
     check('message navigation does not send or change server state', f.gateway.commands.length === commandsBeforeJumps);
 
     // Replacing an MMS attachment invalidates review even when the new file
@@ -652,7 +657,7 @@ async function main() {
     await messageStep(page, 3);
     await page.locator('#campaign-submit').click();
     await page.locator('#campaign-image-error').waitFor({ state: 'visible' });
-    check('a 사진 문자 without its photo is refused before review', (await page.locator('#campaign-image-error').innerText()).includes('사진을 첨부해야') && await page.locator('#campaign-step-3').isDisabled() && await page.locator('#campaign-final').count() === 0);
+    check('a 사진 문자 without its photo is refused before review', (await page.locator('#campaign-image-error').innerText()).includes('사진을 첨부해야') && await page.locator('#campaign-review-ack').count() === 0 && await page.locator('#campaign-final').count() === 0);
     await messageStep(page, 2);
     await page.locator('#campaign-image').setInputFiles({ name: 'review-test.jpg', mimeType: 'image/jpeg', buffer: jpeg });
     await page.waitForFunction(() => document.querySelector('#campaign-image-help')?.textContent?.includes('첨부됨:'));
@@ -688,7 +693,7 @@ async function main() {
     await page.locator('#message-compose-open').click();
     await page.locator('#campaign-recipients-title').waitFor({ state: 'visible' });
     await page.waitForFunction(() => document.activeElement?.id === 'campaign-recipients-title');
-    check('a fresh draft starts by choosing recipients', (await page.locator('#recipient-summary').innerText()).includes('선택 0명') && await page.locator('#campaign-step-2').isDisabled());
+    check('a fresh draft starts by choosing recipients', (await page.locator('#recipient-summary').innerText()).includes('선택 0명') && await page.locator('#campaign-submit').isDisabled()); // 2026-12-16: 단계 탭이 없어 「발송 전 확인」이 닫혀 있음으로 본다
     await openRecipientList(page);
     await safetyPicker.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check();
     await messageStep(page, 2);

@@ -197,6 +197,12 @@ const MESSAGE_PANEL = {
 async function closeRecipientList() {}
 // Shows one step (idempotent): clicks its step tab (enabled once the earlier step is filled) and waits for the step's own heading.
 async function messageGoStep(page, step) {
+  // 발송 전 확인은 작성 화면 위의 창이다. 열려 있으면 뒤 화면을 못 누르므로 「돌아가기」로 닫고(확인 표시는 버려진다) 단계로 간다.
+  const reviewDialog = page.getByRole('dialog', { name: /^(발송|예약) 전 확인$/ });
+  if (await reviewDialog.isVisible().catch(() => false)) {
+    await reviewDialog.getByRole('button', { name: '돌아가기', exact: true }).click();
+    await reviewDialog.waitFor({ state: 'hidden' });
+  }
   const tab = page.locator(`#campaign-step-${step}`);
   const composer = page.locator('[data-mode="compose"]');
   const section = page.locator(step === 1 ? '#campaign-recipients' : step === 2 ? '#campaign-how-panel' : '#campaign-submit');

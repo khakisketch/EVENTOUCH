@@ -147,12 +147,13 @@ const snapshot = async (page, name) => {
       // 2026-12-16: 새로고침해도 「응답·검토」 탭이 그대로라 「전체 프로그램」의 「검토할 것」 단추가 숨어 있을 수 있다. 보이면 눌러 열고,
       // 이미 검토 탭이면 곧바로 그 행의 「수정안 확인」으로 간다.
       const row = manager.locator(`#review-question-${mine.id}`);
-      // 새로고침해도 이미 열어 둔 수정안 검토 행(#moderation-question)이 그대로 있으면 거기서 이어 간다.
-      const reviewing = manager.locator(`#moderation-question-${mine.id}`);
+      // 새로고침하면 고른 프로그램(?program=)은 남지만 「응답·검토」 탭은 닫혀 있다. 그 탭(또는 「검토할 것」 단추)을 열어 행의 「수정안 확인」으로 간다.
+      const reviewTab = manager.getByRole('tab', { name: /^응답·검토/ });
       const toggle = manager.getByRole('button', { name: /^검토할 것/ });
-      await toggle.or(row).or(reviewing).first().waitFor({ state: 'visible' });
-      if (await reviewing.isVisible()) return;
-      if (!await row.isVisible()) await toggle.click();
+      await row.or(reviewTab).or(toggle).first().waitFor({ state: 'visible' });
+      if (!await row.isVisible()) {
+        if (await reviewTab.isVisible()) await reviewTab.click(); else await toggle.click();
+      }
       await row.getByRole('button', { name: '수정안 확인' }).click();
     };
     const publicBefore = await f.helpers.requestJson(f.harness.baseUrl, `/api/public/events/${f.slug}`);

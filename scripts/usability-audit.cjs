@@ -1584,8 +1584,8 @@ async function main() {
         await act(task, () => page.getByRole('button', { name: '보고서 만들기', exact: true }).click());
         await page.locator('#report-title').waitFor({ state: 'visible', timeout: 10000 });
         await act(task, () => page.locator('#report-title').fill(reportTitle));
-        // 2026-12-16: 「보고서 만들기」는 「결과 보고서 만들기」 창을 연다. 목록 위 같은 이름의 단추와 구분해 창 안의 제출 단추를 고른다.
-        const submit = page.getByRole('dialog', { name: '결과 보고서 만들기' }).getByRole('button', { name: '보고서 만들기', exact: true });
+        // 2026-12-16: 「보고서 만들기」는 창이 아니라 화면 오른쪽의 「보고서 설정」 칸(aside)을 연다. 목록 위 같은 이름의 단추와 구분해 칸 안의 제출 단추를 고른다.
+        const submit = page.locator('aside').filter({ has: page.locator('#report-title') }).getByRole('button', { name: '보고서 만들기', exact: true });
         await probeKeyboard(page, task, submit, '보고서 만들기 버튼');
         await act(task, () => submit.click());
         await page.getByText('보고서 초안을 만들었습니다').first().waitFor({ timeout: 15000 });

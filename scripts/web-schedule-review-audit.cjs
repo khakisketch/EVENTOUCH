@@ -89,7 +89,7 @@ const { launchBrowser } = require('./audit-browser.cjs');
     // 2026-12-16: 안내 화면의 프로그램은 날짜 선택 단추로 하루씩 보여 선택한 하루만 <time datetime>에 있다. 예전에 게시한 1월 16일은 선택 단추나 본문 글에 남아 있어야 한다.
     const pickerDays = await guest.getByRole('group', { name: '프로그램 날짜 선택' }).getByRole('button').allTextContents().catch(() => []);
     const keepsOldDay = publicDays.includes('2027-01-16') || pickerDays.some(text => /1\s*월\s*16\s*일/.test(text)) || /1\s*월\s*16\s*일/.test(publicText);
-    assert.ok(publicDays.includes('2027-02-16') && keepsOldDay && publicText.includes('합성 개회식'), `public days: ${JSON.stringify(publicDays)} picker: ${JSON.stringify(pickerDays)}`);
+    assert.ok(publicDays.includes('2027-02-16') && keepsOldDay && publicText.includes('합성 개회식'), `public days: ${JSON.stringify(publicDays)} picker: ${JSON.stringify(pickerDays)} stored program: ${JSON.stringify(program.program)}`);
     assert.ok(publicText.includes('합성 일정 안내'), 'saving the event does not publish or edit the old notice');
     await guest.screenshot({ path: path.join(out, 'public-unchanged.png'), fullPage: true });
     const timeOnly = await context.newPage();
