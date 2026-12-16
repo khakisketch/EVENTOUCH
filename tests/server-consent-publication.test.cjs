@@ -66,10 +66,10 @@ test('a consent publication invalidates the prior form while committed signup re
     assert.equal((await workspace(event)).participants.length, 1, 'lost-response replay must not create a second participant');
     const unchanged = await command(event, 'form.publish', { consentText: '안내 C', expectedFormVersion: 7 });
     assert.equal(unchanged.status, 200); assert.equal(unchanged.json.publishedVersion, 7, 'same consent must not create a false new version');
-    assert.equal((await command(event, 'field.save', { id: 'meal', label: '식사', type: 'text', expectedFormVersion: 7 })).status, 200);
+    assert.equal((await command(event, 'field.save', { id: 'field-meal', label: '식사', type: 'text', expectedFormVersion: 7 })).status, 200);
     const mixed = await command(event, 'form.publish', { consentText: '안내 D', expectedFormVersion: 8 });
     assert.equal(mixed.status, 200); assert.equal(mixed.json.publishedVersion, 9);
-    state = await workspace(event); assert.equal(state.consentVersion, 7); assert.ok(state.publishedFields.some(field => field.id === 'meal'));
+    state = await workspace(event); assert.equal(state.consentVersion, 7); assert.ok(state.publishedFields.some(field => field.id === 'field-meal'));
     assert.equal((await signup(event, { commandId: crypto.randomUUID(), formVersion: 8, name: '이전 초안', phone: '01089002203', consent: true })).status, 409);
     assert.equal((await command(noConsentEvent, 'form.publish', { expectedFormVersion: 5 })).status, 200);
     assert.equal(Object.hasOwn(await workspace(noConsentEvent), 'consentNotices'), false, 'empty notice does not create evidence');

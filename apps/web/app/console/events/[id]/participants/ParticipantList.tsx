@@ -440,6 +440,13 @@ function sheetAnswerRows(person: { answers: Record<string, string | boolean> }, 
   });
 }
 
+// 명단 표에 붙는 추가 신청 항목 값. 빈 값은 "—", 체크 항목은 예/아니요.
+function listAnswerText(person: { answers: Record<string, string | boolean> }, field: ExportField): string {
+  const value = Object.hasOwn(person.answers, field.id) ? person.answers[field.id] : undefined;
+  if (typeof value === "boolean") return value ? "예" : "아니요";
+  return typeof value === "string" && value.trim() ? value.trim() : "—";
+}
+
 // Screen-only presence wording for the row details: the CSV export keeps its
 // own "미도착" copy and the server contract is untouched.
 function presenceLabel(person: { inside: boolean; everIn: boolean; status: string; presenceUnknown: boolean }): string {
@@ -2160,6 +2167,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   const canAssignGroup = canWriteGroup && !archived;
   const canRewardHere = canWriteReward && state.rewardFeature && !archived;
   const showRowActions = canMutateStatus || (canEditParticipant && !participantsLocked) || canRewardHere || canReviewExit || canEraseParticipant;
+  const listFields = state.publishedFields;
   const readOnlyRows = !canAssignGroup;
   const rowClass = readOnlyRows
     ? `${styles.participantRow} ${styles.viewerRow}`
@@ -2762,6 +2770,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                   </button>
                 </th>
                 <th scope="col">연락처</th><th scope="col" className={styles.rosterGroup}>그룹</th><th scope="col">신청 상태</th><th scope="col">출입</th>
+                {listFields.map((field) => <th scope="col" key={field.id} className={styles.extraColumn} title={field.label}>{field.label}</th>)}
                 {ticketFilter ? <th scope="col">티켓 확인 사유</th> : null}
                 {showRowActions ? <th scope="col" className={styles.actionColumn}>작업</th> : null}
               </tr>
@@ -2777,6 +2786,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                   <td className={styles.rosterContact}>{maskPhone(person.phone)}</td><td className={styles.rosterGroup}>{person.group || "미지정"}</td>
                   <td><StatusPill className={styles.participantStatus} tone={statusTone(person.status)}>{statusLabel(person.status)}</StatusPill>{["PENDING", "WAITLIST"].includes(person.status) && person.ticketReview === "cancelled" ? <small className={styles.ticketReviewLabel}>취소 상태 확인 필요</small> : null}{["PENDING", "WAITLIST"].includes(person.status) && person.ticketNeedsExplicitReissue ? <small className={styles.ticketReviewLabel}>승인 후 티켓 재발급 필요</small> : null}</td>
                   <td><span className={person.inside ? styles.presenceInside : styles.presence}>{presenceLabel(person)}</span></td>
+                  {listFields.map((field) => <td key={field.id} className={styles.extraColumn}><span className={styles.extraValue} title={listAnswerText(person, field)}>{listAnswerText(person, field)}</span></td>)}
                   {ticketFilter ? <td><span className={styles.ticketReviewLabel}>{ticketReviewLabel(person.ticketReview)}</span></td> : null}
                   {showRowActions ? <td className={styles.actionColumn}><div className={styles.participantActions}>
                     {["PENDING", "WAITLIST"].includes(person.status) && person.ticketReview !== "cancelled" && canMutateStatus ? <ProductButton type="button" className="button button-secondary" aria-describedby={`roster-name-desktop-${person.id}`} disabled={savingId === person.id} onClick={() => changeStatus(person, "APPROVED")}>
@@ -2821,6 +2831,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                       {person.erased || emailLooksValid(person.email) ? null : <small className={styles.ticketReviewLabel}>이메일 확인 필요</small>}
                     </span>
                     <small className={styles.participantIdentity}>{[identityOrg(person), phoneTailUnlessShown(person), presenceLabel(person)].filter(Boolean).join(" · ")}</small>
+                    {listFields.some((field) => listAnswerText(person, field) !== "—") ? <small className={`${styles.participantIdentity} ${styles.participantExtra}`} title={listFields.flatMap((field) => { const text = listAnswerText(person, field); return text === "—" ? [] : [`${field.label}: ${text}`]; }).join(" · ")}>{listFields.flatMap((field) => { const text = listAnswerText(person, field); return text === "—" ? [] : [`${field.label}: ${text}`]; }).join(" · ")}</small> : null}
                     {ticketFilter || (["PENDING", "WAITLIST"].includes(person.status) && person.ticketReview === "cancelled") ? <small className={styles.ticketReviewLabel}>{ticketReviewLabel(person.ticketReview)}</small> : null}
                     {["PENDING", "WAITLIST"].includes(person.status) && person.ticketNeedsExplicitReissue ? <small className={styles.ticketReviewLabel}>승인 후 티켓 재발급 필요</small> : null}
                   </span>

@@ -322,13 +322,7 @@ export default function RegisterForm(initial: Props) {
     let navigating = false;
     try {
       if (!attemptRef.current) {
-        const body: Record<string, unknown> = {
-          commandId: randomCommandId(),
-          formVersion,
-          consent: consentText ? consent : undefined,
-        };
-        if (verificationRequired) body.verificationGrant = grant;
-        if (deskId) body.deskId = deskId;
+        const body: Record<string, unknown> = {};
         for (const field of fields) {
           const value = values[field.id];
           if (field.type === "checkbox") {
@@ -337,6 +331,12 @@ export default function RegisterForm(initial: Props) {
             body[field.id] = value;
           }
         }
+        // The envelope goes in last so no answer can overwrite its keys.
+        body.commandId = randomCommandId();
+        body.formVersion = formVersion;
+        body.consent = consentText ? consent : undefined;
+        if (verificationRequired) body.verificationGrant = grant;
+        if (deskId) body.deskId = deskId;
         attemptRef.current = { body };
       }
       protectAttemptRef.current = true;
