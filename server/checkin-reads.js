@@ -91,10 +91,18 @@ async function loadEvent(client, account, eventId) {
   const row = found.rows[0];
   if (!row) throw failure(404, '요청한 행사를 찾을 수 없습니다.');
   const { resolveEventAuthority } = require('./tenancy');
+  let scope;
   try {
-    await resolveEventAuthority(client, account, row.id, { requireHeaders: false });
+    scope = await resolveEventAuthority(client, account, row.id, { requireHeaders: false });
   } catch (error) {
     throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
+  }
+  // Operators only, re-checked here and not just at the route: AGENCY, or a MANAGER with this event's membership.
+  if (scope.role === 'MANAGER') {
+    const member = await client.query('SELECT 1 FROM memberships WHERE account_id = $1 AND event_id = $2 LIMIT 1', [String(account.id), row.id]);
+    if (!member.rowCount) throw failure(403, '권한을 확인하세요');
+  } else if (scope.role !== 'AGENCY') {
+    throw failure(403, '권한을 확인하세요');
   }
   return { row, workspace: normalizeWorkspace(row.workspace_payload) };
 }
@@ -119,13 +127,26 @@ function inRange(time, f) {
 }
 
 function createCheckinReads(database) {
-  async function attemptRows(client, eventId, f) {
+  // Filters run in SQL: a busy event polls this every few seconds.
+  function attemptWhere(eventId, f) {
+    const params = [String(eventId)];
+    let where = 'event_id = $1';
+    if (f.from !== null) { params.push(new Date(f.from)); where += ` AND at >= $${params.length}`; }
+    if (f.to !== null) { params.push(new Date(f.to)); where += ` AND at <= $${params.length}`; }
+    if (f.deskId) { params.push(f.deskId); where += ` AND desk_id = $${params.length}`; }
+    if (f.action) { params.push(f.action); where += ` AND action = $${params.length}`; }
+    return { where, params };
+  }
+
+  async function attemptRows(client, eventId, f, limit) {
+    const { where, params } = attemptWhere(eventId, f);
+    params.push(limit);
     const result = await client.query(
       `SELECT id, desk_id, desk_name, actor_id, action, result_code, participant_id, at
-         FROM checkin_attempts WHERE event_id = $1 ORDER BY at DESC, id DESC`,
-      [String(eventId)]
+         FROM checkin_attempts WHERE ${where} ORDER BY at DESC, id DESC LIMIT $${params.length}`,
+      params
     );
-    return result.rows.filter((row) => inRange(new Date(row.at).getTime(), f) && (!f.deskId || row.desk_id === f.deskId) && (!f.action || row.action === f.action));
+    return result.rows;
   }
 
   async function readStats({ eventId, account, query = {} }) {
@@ -133,19 +154,25 @@ function createCheckinReads(database) {
     const f = filters(query);
     return database.transaction(async (client) => {
       const { workspace } = await loadEvent(client, account, eventId);
-      const attempts = await attemptRows(client, eventId, f);
-      const attemptDeskNames = new Map();
-      for (const row of attempts) if (row.desk_name && !attemptDeskNames.has(row.desk_id)) attemptDeskNames.set(row.desk_id, row.desk_name);
+      const recent = await attemptRows(client, eventId, f, RECENT_FAILURES);
+      const { where, params } = attemptWhere(eventId, f);
+      const grouped = await client.query(
+        `SELECT result_code, count(*)::int AS count FROM checkin_attempts WHERE ${where} GROUP BY result_code`, params
+      );
+      const names = await client.query(
+        `SELECT DISTINCT ON (desk_id) desk_id, desk_name FROM checkin_attempts
+          WHERE event_id = $1 AND desk_name <> '' ORDER BY desk_id, at DESC`, [String(eventId)]
+      );
+      const attemptDeskNames = new Map(names.rows.map((row) => [row.desk_id, row.desk_name]));
       const stats = checkinStats(workspace, { from: query.from, to: query.to, deskId: f.deskId, attemptDeskNames });
-      const byCode = new Map();
-      for (const row of attempts) byCode.set(row.result_code, (byCode.get(row.result_code) || 0) + 1);
+      const byCode = grouped.rows.map((row) => ({ code: row.result_code, count: row.count }));
       return {
         ...stats,
         filters: { from: query.from || null, to: query.to || null, deskId: f.deskId || null },
         failures: {
-          total: attempts.length,
-          byCode: [...byCode].map(([code, count]) => ({ code, count })).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)),
-          recent: attempts.slice(0, RECENT_FAILURES).map((row) => ({
+          total: byCode.reduce((sum, item) => sum + item.count, 0),
+          byCode: byCode.sort((a, b) => b.count - a.count || a.code.localeCompare(b.code)),
+          recent: recent.map((row) => ({
             id: row.id, at: new Date(row.at).toISOString(), deskId: row.desk_id, deskName: row.desk_name,
             action: row.action, code: row.result_code,
           })),
@@ -159,7 +186,7 @@ function createCheckinReads(database) {
     const f = filters(query);
     return database.transaction(async (client) => {
       const { workspace } = await loadEvent(client, account, eventId);
-      const attempts = f.result === 'SUCCESS' ? [] : await attemptRows(client, eventId, f);
+      const attempts = f.result === 'SUCCESS' ? [] : await attemptRows(client, eventId, f, HISTORY_LIMIT + 1);
       const people = new Map(list(workspace.participants).filter(Boolean).map((person) => [String(person.id), person]));
       const deskNames = new Map(list(workspace.desks).filter(Boolean).map((desk) => [String(desk.id), String(desk.name || '')]));
       for (const row of attempts) if (row.desk_name && !deskNames.has(row.desk_id)) deskNames.set(row.desk_id, row.desk_name);
@@ -196,7 +223,7 @@ function createCheckinReads(database) {
           participantId: participantId ? String(participantId) : null,
           name: person ? String(person.name || '') : '', phone: person ? String(person.phone || '') : '',
           company: person ? String(person.company || '') : '', group: person ? String(person.group || '') : '',
-          registrationType: person ? String(person.group || '') : '', answers,
+          registrationType: person ? String(person.registrationType || '') : '', answers,
         };
       };
 

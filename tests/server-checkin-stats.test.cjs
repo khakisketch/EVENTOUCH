@@ -13,7 +13,8 @@ const {
 
 const test = databaseUrl ? nodeTest : (name, fn) => nodeTest(name, { skip: 'set EVENTOUCH_TEST_DATABASE_URL to an isolated PostgreSQL test database' }, fn);
 const suffix = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
-const accounts = { manager: `cs-manager-${suffix}`, staff: `cs-staff-${suffix}`, outsider: `cs-outsider-${suffix}` };
+const accounts = { manager: `cs-manager-${suffix}`, staff: `cs-staff-${suffix}`, outsider: `cs-outsider-${suffix}`, owner: `cs-owner-${suffix}`, foreign: `cs-foreign-${suffix}` };
+const OTHER_ORG = `org-cs-b-${suffix}`;
 const cookies = {};
 let harness;
 let counter = 0;
@@ -61,8 +62,9 @@ const history = (event, query = '', actor = 'manager') => requestJson(harness.ba
 before(async () => {
   if (!databaseUrl) return;
   harness = await startApiHarness();
-  for (const [key, role] of [['manager', 'MANAGER'], ['staff', 'STAFF'], ['outsider', 'MANAGER']]) {
-    await insertAccount(harness.database, { orgId: LEGACY_ORG, id: accounts[key], role, name: key, email: `${accounts[key]}@example.test` });
+  await harness.database.query('INSERT INTO organizations (id, name) VALUES ($1, $2)', [OTHER_ORG, '다른 운영사']);
+  for (const [key, role, orgId] of [['manager', 'MANAGER'], ['staff', 'STAFF'], ['outsider', 'MANAGER'], ['owner', 'AGENCY'], ['foreign', 'AGENCY', OTHER_ORG]]) {
+    await insertAccount(harness.database, { orgId: orgId || LEGACY_ORG, id: accounts[key], role, name: key, email: `${accounts[key]}@example.test` });
     cookies[key] = await sessionCookie(harness, accounts[key]);
   }
 });
@@ -134,7 +136,6 @@ test('history is one row per action with published extra fields; failures filter
   assert.equal((await stats(event, '', 'staff')).status, 403);
   assert.ok([403, 404].includes((await history(event, '', 'outsider')).status));
   assert.ok([403, 404].includes((await stats(event, '', 'outsider')).status));
-  assert.equal((await history({ id: `missing-${suffix}` })).status === 200, false);
 });
 
 test('an erased participant is detached from earlier failed attempts', async () => {
@@ -152,4 +153,87 @@ test('an erased participant is detached from earlier failed attempts', async () 
   assert.equal(erased.status, 200, JSON.stringify(erased.json));
   const after = await harness.database.query('SELECT participant_id FROM checkin_attempts WHERE event_id=$1', [event.id]);
   assert.equal(after.rows[0].participant_id, null);
+});
+
+const workspaceOf = async (event) => (await harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [event.id])).rows[0].payload;
+const command = (event, name, payload, actor = 'manager') => requestJson(harness.baseUrl, `/api/events/${event.id}/commands`, {
+  method: 'POST', cookie: cookies[actor], body: { commandId: cid(), command: name, payload },
+});
+
+test('revoked, erased and cancelled registrations leave the population (same as the live screen)', async () => {
+  const event = await fixture((id) => [person(id, '정상'), person(id, '회수', { revoked: true }), person(id, '삭제', { erased: true }), person(id, '취소', { cancelled: true })]);
+  const s = (await stats(event)).json;
+  assert.deepEqual([s.total, s.notEntered], [1, 1]);
+});
+
+test('a corrected check leaves the counts and stays visible in the history as corrected', async () => {
+  const event = await fixture((id) => [person(id, '정정 대상'), person(id, '그대로')]);
+  const [wrong, stays] = event.participants;
+  const entry = await scan(event, event.inDesk, { ticket: wrong.ticket });
+  await scan(event, event.inDesk, { ticket: stays.ticket });
+  const corrected = await command(event, 'check.correct', { id: entry.json.checkId, reason: '잘못 스캔' });
+  assert.equal(corrected.status, 200, JSON.stringify(corrected.json));
+  const s = (await stats(event)).json;
+  assert.deepEqual([s.cumulative, s.inside, s.inCount], [1, 1, 1]);
+  const rows = (await history(event)).json.rows.filter((r) => r.name === '정정 대상');
+  assert.deepEqual(rows.map((r) => r.corrected), [true]);
+});
+
+test('a participant cancelled after entering leaves every count', async () => {
+  const event = await fixture((id) => [person(id, '입장 후 취소'), person(id, '남는 사람')]);
+  const [gone, stays] = event.participants;
+  await scan(event, event.inDesk, { ticket: gone.ticket });
+  await scan(event, event.inDesk, { ticket: stays.ticket });
+  assert.equal((await scan(event, event.outDesk, { ticket: gone.ticket })).status, 200);
+  const cancelled = await command(event, 'participant.status', { ids: [gone.id], status: 'CANCELLED' });
+  assert.equal(cancelled.status, 200, JSON.stringify(cancelled.json));
+  const s = (await stats(event)).json;
+  assert.deepEqual([s.total, s.cumulative, s.inside, s.inCount, s.outCount], [1, 1, 1, 1, 0]);
+});
+
+test('an attendance reconciliation changes who is inside without inventing a check row', async () => {
+  const event = await fixture((id) => [person(id, '대조 대상', { inside: false, everIn: true })]);
+  const [target] = event.participants;
+  const ws = await workspaceOf(event);
+  ws.checks = [{ id: 'entry-a', participantId: target.id, name: target.name, action: 'IN', deskId: event.inDesk, actor: accounts.manager, at: '2026-11-07T01:00:00.000Z', corrected: false, before: { inside: false, everIn: false } }];
+  await harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [event.id, JSON.stringify(ws)]);
+  const boot = await requestJson(harness.baseUrl, `/api/events/${event.id}/bootstrap`, { cookie: cookies.manager });
+  const candidate = boot.json.state.workspaces[event.id].participants[0].attendanceReconciliation;
+  assert.ok(candidate && candidate.fingerprint);
+  assert.deepEqual([(await stats(event)).json.inside, (await stats(event)).json.needsReview], [0, 1]);
+  const done = await command(event, 'check.reconcile', { participantId: target.id, checkId: 'entry-a', action: 'IN', fingerprint: candidate.fingerprint, reason: '현장 책임자가 위치를 대조함', confirmed: true });
+  assert.equal(done.status, 200, JSON.stringify(done.json));
+  const s = (await stats(event)).json;
+  assert.deepEqual([s.inside, s.cumulative, s.inCount, s.needsReview], [1, 1, 1, 0]);
+  assert.equal((await workspaceOf(event)).checks.length, 1, 'no new check row');
+});
+
+test('registration type comes from participants created through real commands', async () => {
+  const event = await fixture(() => []);
+  const pre = await command(event, 'participant.create', { name: '사전 참가자', phone: '01077770011', registrationType: 'PRE' });
+  const onsite = await command(event, 'participant.create', { name: '현장 참가자', phone: '01077770012', registrationType: 'ONSITE' });
+  assert.equal(pre.status, 201, JSON.stringify(pre.json));
+  assert.equal(onsite.status, 201, JSON.stringify(onsite.json));
+  const ws = await workspaceOf(event);
+  for (const created of ws.participants) assert.equal((await scan(event, event.inDesk, { ticket: created.ticket })).status, 200);
+  const rows = (await history(event)).json.rows;
+  assert.equal(rows.find((r) => r.name === '사전 참가자').registrationType, 'PRE');
+  assert.equal(rows.find((r) => r.name === '현장 참가자').registrationType, 'ONSITE');
+});
+
+test('permission matrix: owner allowed, other org and non-member denied, anonymous 401, strict dates 400', async () => {
+  const event = await fixture((id) => [person(id, '권한 확인')]);
+  for (const route of [stats, history]) {
+    assert.equal((await route(event, '', 'owner')).status, 200);
+    assert.equal((await route(event, '', 'manager')).status, 200);
+    assert.equal((await route(event, '', 'staff')).status, 403);
+    assert.equal((await route(event, '', 'outsider')).status, 403);
+    { const r = await route(event, '', 'foreign'); assert.deepEqual([r.status, r.json.code], [409, 'ORGANIZATION_CONTEXT_CHANGED']); assert.equal(JSON.stringify(r.json).includes('권한 확인'), false); }
+    assert.equal((await route(event, '', 'nobody')).status, 401);
+    assert.equal((await route({ id: `missing-${suffix}` }, '', 'owner')).status, 404);
+    for (const bad of ['2026-02-30', '2026-13-01', '20261201', '2026-12-01T10:00', 'tomorrow']) {
+      assert.equal((await route(event, `?from=${encodeURIComponent(bad)}`)).status, 400, bad);
+    }
+    assert.equal((await route(event, `?from=${encodeURIComponent('2026-12-01T10:00:00+09:00')}&to=2026-12-31`)).status, 200);
+  }
 });

@@ -36,6 +36,29 @@ test('one history row per action, published extra fields appended, duplicate lab
   assert.equal(rows[2][2], '실패 · 이미 입장');
 });
 
+test('T10: the roster attendance filters and the exported 현장 상태 column give the same row set', () => {
+  const attendance = load('participant-attendance.ts');
+  const mk = (name, inside, everIn, extra = {}) => ({ name, company: '', phone: '', email: '', group: '일반', status: 'APPROVED', inside, everIn, presenceUnknown: false, attendanceReview: false, answers: {}, ...extra });
+  const people = [mk('안', true, true), mk('나감', false, true), mk('미입장', false, false), mk('확인', false, true, { attendanceReview: true }), mk('모름', false, false, { presenceUnknown: true })];
+  const label = { INSIDE: '입장 중', LEFT: '퇴장', NOT_ENTERED: '미도착' };
+  for (const filter of ['INSIDE', 'LEFT', 'NOT_ENTERED', 'REVIEW', '']) {
+    const visible = people.filter((person) => attendance.matchesAttendance(person, filter));
+    const rows = participantExport.participantExportRows(visible, [], (status) => status).slice(1);
+    assert.equal(rows.length, visible.length);
+    assert.deepEqual(rows.map((row) => row[0]), visible.map((person) => person.name));
+    if (label[filter]) assert.ok(rows.every((row) => row[6] === label[filter]), filter);
+  }
+  assert.deepEqual(people.filter((p) => attendance.matchesAttendance(p, 'INSIDE')).map((p) => p.name), ['안']);
+});
+
+test('every code a desk scan can produce has a Korean label, and registration types are readable', () => {
+  for (const code of ['TICKET_APPROVAL_PENDING', 'TICKET_WAITLISTED', 'TICKET_PAYMENT_REQUIRED', 'CHECK_OUT_REVIEW_REQUIRED', 'CHECK_ATTENDANCE_REVIEW_REQUIRED',
+    'MANUAL_IDENTITY_CHANGED', 'DESK_ACTION_CHANGED', 'TICKET_STATUS_CONFLICT', 'EVENT_NOT_LIVE', 'NOT_CHECKED_IN', 'DESK_DELETED', 'DESK_CLOSED', 'REENTRY_NOT_ALLOWED']) {
+    assert.notEqual(checkinExport.failureLabel(code), '처리 거절', code);
+  }
+  assert.deepEqual(['PRE', 'ONSITE', ''].map(checkinExport.registrationTypeLabel), ['사전 등록', '현장 등록', '']);
+});
+
 test('CSV neutralises = + - @ cells through the shared helper', () => {
   const csv = checkinExport.checkinHistoryRows(history);
   const text = participantExport.csvText(csv);

@@ -24,15 +24,18 @@ function isCancelled(person) {
   return str(person.status).toUpperCase() === 'CANCELLED' || person.cancelled === true;
 }
 
-// 'YYYY-MM-DD' is a Korea-time day; anything else must be a full ISO instant.
+// 'YYYY-MM-DD' is a Korea-time day (must round-trip, so 2026-02-30 is invalid);
+// anything else must be a full ISO instant with an offset. NaN means invalid.
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 function parseBoundary(value, end) {
   const text = str(value).trim();
   if (!text) return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
     const start = Date.parse(`${text}T00:00:00+09:00`);
-    if (!Number.isFinite(start)) return NaN;
+    if (!Number.isFinite(start) || new Date(start + KST_OFFSET_MS).toISOString().slice(0, 10) !== text) return NaN;
     return end ? start + 86400000 - 1 : start;
   }
+  if (!ISO_INSTANT.test(text)) return NaN;
   const time = Date.parse(text);
   return Number.isFinite(time) ? time : NaN;
 }
@@ -65,7 +68,9 @@ function checkinStats(workspace, options = {}) {
   const byId = new Map(participants.map((person) => [str(person.id), person]));
   const latest = indexLatestChecks(checks);
 
-  const approved = participants.filter((person) => str(person.status).toUpperCase() === 'APPROVED');
+  // Same population as live-model.ts: erased, revoked and cancelled registrations never count.
+  const approved = participants.filter((person) => person.erased !== true && person.revoked !== true &&
+    person.cancelled !== true && str(person.status).toUpperCase() === 'APPROVED');
   const total = approved.length;
   const cumulative = approved.filter((person) => person.everIn === true).length;
   const inside = approved.filter((person) => person.inside === true).length;
@@ -100,12 +105,11 @@ function checkinStats(workspace, options = {}) {
     const bucket = desks.get(deskId);
     if (action === 'IN') { inCount += 1; bucket.in += 1; bucket.inPeople.add(pid); inPerPerson.set(pid, (inPerPerson.get(pid) || 0) + 1); }
     else { outCount += 1; bucket.out += 1; bucket.outPeople.add(pid); }
-    if (Number.isFinite(time)) {
-      const key = hourKey(time);
-      const hour = hours.get(key) || { hour: key, in: 0, out: 0 };
-      hour[action === 'IN' ? 'in' : 'out'] += 1;
-      hours.set(key, hour);
-    }
+    // A check without a readable time still counts in inCount/outCount, so it gets its own row.
+    const key = Number.isFinite(time) ? hourKey(time) : 'unknown';
+    const hour = hours.get(key) || { hour: key, in: 0, out: 0 };
+    hour[action === 'IN' ? 'in' : 'out'] += 1;
+    hours.set(key, hour);
   }
   const reentry = [...inPerPerson.values()].filter((count) => count >= 2).length;
 

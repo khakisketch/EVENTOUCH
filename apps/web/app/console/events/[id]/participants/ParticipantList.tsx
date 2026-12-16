@@ -13,6 +13,7 @@ import { abandonOperatorAttempt } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { roParticle } from "../../../../../lib/korean-particle";
+import { matchesAttendance } from "../../../../../lib/participant-attendance";
 import { exportAnswers, exportFields, exportFieldsComplete, exportParticipantComplete, participantCsv, participantExportFilename, participantExportRows, type ExportField } from "../../../../../lib/participant-export";
 import { attendanceNeedsReview } from "../../../../../lib/attendance-state.cjs";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
@@ -270,20 +271,6 @@ function attendanceLabel(attendance: string): string {
   }
 }
 
-function matchesAttendance(person: Person, attendance: string): boolean {
-  if (attendance === "REVIEW") return person.status !== "CANCELLED" && person.attendanceReview;
-  if (attendance && person.presenceUnknown) return false;
-  switch (attendance) {
-    case "NOT_ENTERED":
-      return !person.attendanceReview && person.inside !== true && person.everIn !== true;
-    case "INSIDE":
-      return person.inside === true;
-    case "LEFT":
-      return person.everIn === true && person.inside !== true;
-    default:
-      return true;
-  }
-}
 
 /** Pending approval is the only amber state; waitlist reads as info, cancelled as danger. */
 function statusTone(status: string): StatusPillTone {

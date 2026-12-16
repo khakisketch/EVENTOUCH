@@ -11,10 +11,19 @@ export type CheckinHistory = { fields: Array<{ id: string; label: string }>; row
 
 const SOURCE_LABEL: Record<string, string> = { SCAN: "스캔", REVIEWED_EXIT: "확인 후 퇴장" };
 const FAILURE_LABEL: Record<string, string> = {
-  ALREADY_CHECKED_IN: "이미 입장", ALREADY_CHECKED_OUT: "이미 퇴장", TICKET_NOT_FOUND: "티켓 없음", PARTICIPANT_NOT_FOUND: "참가자 없음",
-  NOT_ADMITTABLE: "입장 불가 티켓", TICKET_EXPIRED: "티켓 만료", PAYMENT_INCOMPLETE: "결제 미완료", NOT_INSIDE: "입장 상태 아님",
-  DESK_CLOSED: "데스크 닫힘", REENTRY_NOT_ALLOWED: "재입장 불가", DESK_NOT_ASSIGNED: "배정 데스크 아님",
+  ALREADY_CHECKED_IN: "이미 입장", ALREADY_CHECKED_OUT: "이미 퇴장", NOT_CHECKED_IN: "입장 기록 없음", TICKET_NOT_FOUND: "티켓 없음",
+  PARTICIPANT_NOT_FOUND: "참가자 없음", NOT_ADMITTABLE: "입장 불가 티켓", TICKET_EXPIRED: "티켓 만료", PAYMENT_INCOMPLETE: "결제 미완료",
+  TICKET_PAYMENT_REQUIRED: "결제 필요", TICKET_APPROVAL_PENDING: "승인 대기", TICKET_WAITLISTED: "대기 명단", NOT_INSIDE: "입장 상태 아님",
+  DESK_CLOSED: "데스크 닫힘", DESK_DELETED: "삭제된 데스크", DESK_ACTION_CHANGED: "데스크 방향 변경", DESK_NOT_ASSIGNED: "배정 데스크 아님",
+  DESK_REQUIRED: "데스크 미선택", DESK_CONFIG: "데스크 설정 확인", TICKET_REQUIRED: "티켓 코드 없음", REENTRY_NOT_ALLOWED: "재입장 불가",
+  CHECK_OUT_REVIEW_REQUIRED: "퇴장 확인 필요", CHECK_ATTENDANCE_REVIEW_REQUIRED: "출입 기록 확인 필요", MANUAL_IDENTITY_CHANGED: "참가자 정보 변경",
+  TICKET_STATUS_CONFLICT: "티켓 상태 불일치", EVENT_NOT_LIVE: "행사 진행 중 아님", CHECK_SOURCE_UNAVAILABLE: "출입 기록 확인 불가",
 };
+const REGISTRATION_LABEL: Record<string, string> = { PRE: "사전 등록", ONSITE: "현장 등록" };
+
+export function registrationTypeLabel(value: string): string {
+  return REGISTRATION_LABEL[value] ?? value;
+}
 
 export function failureLabel(code: string): string {
   return FAILURE_LABEL[code] ?? "처리 거절";
@@ -37,7 +46,7 @@ export function checkinHistoryRows(history: CheckinHistory): string[][] {
     ...history.rows.map((row) => [
       row.at ? KST.format(new Date(row.at)) : "", row.action === "IN" ? "입장" : row.action === "OUT" ? "퇴장" : "",
       row.result === "SUCCESS" ? "성공" : `실패 · ${failureLabel(row.resultCode)}`, row.deskName, row.actorName, row.name,
-      csvPhone(row.phone), row.company, row.group, row.registrationType, row.result === "SUCCESS" ? SOURCE_LABEL[row.source] ?? row.source : "",
+      csvPhone(row.phone), row.company, row.group, registrationTypeLabel(row.registrationType), row.result === "SUCCESS" ? SOURCE_LABEL[row.source] ?? row.source : "",
       row.corrected ? "정정됨" : "",
       ...history.fields.map((field) => {
         const value = row.answers[field.id];

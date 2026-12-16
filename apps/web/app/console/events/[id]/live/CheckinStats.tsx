@@ -19,7 +19,16 @@ type Stats = {
   failures: { total: number; byCode: Array<{ code: string; count: number }>; recent: Array<{ id: string; at: string; deskName: string; action: string | null; code: string }> };
 };
 
-const CLOCK = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false });
+const HOUR = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", hourCycle: "h23" });
+const DAY = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric" });
+
+// 「14시」; a range over several days adds the date (「12/16 14시」); a check without a time is 「시각 없음」.
+function hourLabel(key: string, multiDay: boolean): string {
+  const time = Date.parse(key);
+  if (!Number.isFinite(time)) return "시각 없음";
+  const hour = `${Number(HOUR.format(new Date(time)).replace(/\D/g, ""))}시`;
+  return multiDay ? `${DAY.format(new Date(time)).replace(/\.\s*/g, "/").replace(/\/$/, "")} ${hour}` : hour;
+}
 
 function query(filters: { from: string; to: string; deskId: string; action: string }): string {
   const params = new URLSearchParams();
@@ -85,6 +94,8 @@ export default function CheckinStats({ eventId, eventName, readAt }: { eventId: 
   }
 
   if (!stats) return error ? <p className={styles.statsNote} role="status">출입 집계를 불러오지 못했습니다.</p> : null;
+  const days = new Set(stats.hourly.filter((hour) => Number.isFinite(Date.parse(hour.hour))).map((hour) => hour.hour.slice(0, 10)));
+  const multiDay = days.size > 1;
   const figures: Array<[string, number]> = [
     ["전체 등록", stats.total], ["한 번이라도 입장", stats.cumulative], ["현재 행사장 안", stats.inside],
     ["입장 후 퇴장", stats.exited], ["아직 입장 안 함", stats.notEntered], ["재입장", stats.reentry],
@@ -112,7 +123,7 @@ export default function CheckinStats({ eventId, eventName, readAt }: { eventId: 
       {stats.hourly.length ? (
         <ul className={styles.statsRows} aria-label="시간대별 처리">
           {stats.hourly.map((hour) => (
-            <li key={hour.hour}><span>{CLOCK.format(new Date(hour.hour)).split(":")[0]}시</span><span>입장 {hour.in} / 퇴장 {hour.out}</span></li>
+            <li key={hour.hour}><span>{hourLabel(hour.hour, multiDay)}</span><span>입장 {hour.in} / 퇴장 {hour.out}</span></li>
           ))}
         </ul>
       ) : <p className={styles.statsNote}>아직 처리 기록이 없습니다</p>}
