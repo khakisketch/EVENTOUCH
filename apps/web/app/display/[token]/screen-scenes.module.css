@@ -56,6 +56,8 @@
 .hero[data-tier="s"] { font-size: max(24px, calc(var(--u) * 5.4)); }
 
 .sceneTitle { font-size: max(28px, calc(var(--u) * 6)); }
+/* 머리글(브랜드) 바로 아래에 오는 제목의 주황 막대가 브랜드에 붙지 않게 띄운다. */
+.body > .sceneTitle:first-child { margin-top: calc(var(--u) * 2.6); }
 
 /* 입장 현황 */
 .stats {
@@ -226,7 +228,7 @@
 }
 
 .timetable[data-image="true"] {
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
   align-items: center;
 }
 

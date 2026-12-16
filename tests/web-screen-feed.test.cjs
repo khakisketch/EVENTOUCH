@@ -188,11 +188,57 @@ test("an alive 429 (or any non-204/404/410 answer) changes nothing: not the stat
     assert.equal(feed.aliveAction(status, T0 + 31_000), null, `alive ${status} is ignored`);
   }
   assert.equal(JSON.stringify(feed.aliveAction(204, T0 + 31_000)), JSON.stringify({ type: "alive-ok", now: T0 + 31_000 }));
-  // 404·410만 의미가 있다: 해제와 종료.
-  assert.equal(reduce(live, feed.aliveAction(404, T0 + 31_000)).phase, "revoked");
-  assert.equal(reduce(live, feed.aliveAction(410, T0 + 31_000)).phase, "ended");
+  // 404·410만 의미가 있다(본문 code가 우리 코드일 때): 해제와 종료. 다른 404/410은 무시한다.
+  assert.equal(reduce(live, feed.aliveAction(404, T0 + 31_000, "SCREEN_NOT_FOUND")).phase, "revoked");
+  assert.equal(reduce(live, feed.aliveAction(410, T0 + 31_000, "SCREEN_EVENT_CLOSED")).phase, "ended");
+  assert.equal(feed.aliveAction(404, T0 + 31_000), null, "a 404 without our code (proxy, deploy) is not a revoke");
+  assert.equal(feed.aliveAction(410, T0 + 31_000, "SCREEN_NOT_FOUND"), null);
   // 429를 무시했으니 상태는 그대로다.
   assert.equal(live.phase, "live");
+});
+
+test("404/410 end the screen only with our error code; any other 404/410 is a failed read", () => {
+  assert.equal(feed.terminalStatus(404, "SCREEN_NOT_FOUND"), 404);
+  assert.equal(feed.terminalStatus(410, "SCREEN_EVENT_CLOSED"), 410);
+  for (const [status, code] of [[404, null], [404, "OTHER"], [410, null], [404, "SCREEN_EVENT_CLOSED"], [410, "SCREEN_NOT_FOUND"], [503, "SCREEN_NOT_FOUND"]]) {
+    assert.equal(feed.terminalStatus(status, code), null, `${status} ${code}`);
+  }
+});
+
+test("after a reconnect the first state, and after entering fallback the first poll, win even with a lower key", () => {
+  const live = liveState(envelope({ er: 5, wr: 9, t: T0 + 9000, h: "NEW" }), T0 + 9000);
+  const restored = envelope({ er: 5, wr: 2, t: T0 + 100, h: "OLD" }); // DB 복구·다른 인스턴스
+
+  // 연결이 열린 채로는 낮은 키를 버린다.
+  assert.equal(reduce(live, received(restored, "sse", T0 + 9500)).envelope.h, "NEW");
+  // 재연결(stream-open) 뒤 첫 state는 낮아도 받는다. 그 다음부터는 다시 순서를 지킨다.
+  const reopened = reduce(live, { type: "stream-open" }, received(restored, "sse", T0 + 9500));
+  assert.equal(reopened.envelope.h, "OLD");
+  assert.deepEqual(plain(reopened.key), [5, 2, T0 + 100]);
+  assert.equal(reopened.resync, false);
+  assert.equal(reduce(reopened, received(envelope({ er: 5, wr: 1, t: T0 + 1, h: "OLDER" }), "sse", T0 + 9600)).envelope.h, "OLD");
+  assert.equal(reduce(reopened, received(envelope({ er: 5, wr: 3, t: T0 + 200, h: "NEXT" }), "sse", T0 + 9600)).envelope.h, "NEXT");
+
+  // 폴백 진입 뒤 첫 폴링도 같다. 그 다음 폴링부터는 순서를 지킨다.
+  const fallback = reduce(live, lost(T0 + 9100));
+  assert.equal(fallback.resync, true);
+  const polled = reduce(fallback, received(restored, "poll", T0 + 9200));
+  assert.equal(polled.envelope.h, "OLD");
+  assert.equal(reduce(polled, received(envelope({ er: 5, wr: 1, t: T0 + 1, h: "OLDER" }), "poll", T0 + 9300)).envelope.h, "OLD");
+
+  // 처음 GET은 정본이 아니어도 키가 없어 그냥 받는다.
+  assert.equal(booted(restored).envelope.h, "OLD");
+});
+
+test("the clock offset comes only from accepted messages", () => {
+  const live = liveState(envelope({ wr: 7, t: T0 + 1000 }), T0 + 1000);
+  const offset = live.offsetMs;
+  // 버린(오래된) 메시지의 시계는 쓰지 않는다.
+  const dropped = reduce(live, received(envelope({ wr: 6, t: T0 + 1, extra: { serverTimeMs: T0 + 999_999 } }), "poll", T0 + 2000));
+  assert.equal(dropped.offsetMs, offset);
+  assert.equal(dropped.lastOkAt, T0 + 2000, "but the link is alive");
+  const accepted = reduce(live, received(envelope({ wr: 8, t: T0 + 3000, extra: { serverTimeMs: T0 + 3500 } }), "sse", T0 + 3000));
+  assert.equal(accepted.offsetMs, 500);
 });
 
 test("a busy answer (429) or a failed read keeps the last frame and never leaves live or fallback", () => {

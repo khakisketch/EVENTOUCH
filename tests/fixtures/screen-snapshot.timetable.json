@@ -9,6 +9,7 @@
   "status": "string",
   "t": "number",
   "timetable": {
+    "date": "string",
     "eventSlug": "string",
     "image": "null",
     "program": [

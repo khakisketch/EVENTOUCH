@@ -51,8 +51,23 @@ async function main() {
       ['분야별 협력 사례 발표', '11:00', '12:00', '그랜드볼룸'], ['점심 및 네트워킹', '12:00', '13:30', '2층 라운지'],
     ];
     for (const [title, start, end, place] of sessions) await run('program.save', { title, date: '2027-01-16', start, end, place, description: '', published: true });
+    // 타임테이블 그림: 실제 업로드와 실제 timetable.save를 거친다(그림은 저장 때 공개로 바뀐다).
+    const tableImage = await fetch(`${f.harness.baseUrl}/api/events/${f.eventId}/files?name=timetable.png&commandId=${randomUUID()}`, {
+      method: 'POST', headers: { cookie: f.manager.cookie, 'content-type': 'image/png' }, body: require('../tests/helpers/floorplan-image.cjs').floorplanPng(640, 400),
+    });
+    assert.equal(tableImage.status, 201, `timetable image upload: ${tableImage.status}`);
+    const tableFile = (await tableImage.json()).file;
+    await run('timetable.save', { timetable: { image: { fileId: tableFile.fileId }, alt: '행사장 층별 시간표' }, expected: { fileId: '', alt: '' } });
     const deskB = (await run('desk.save', { name: '감사 입장 데스크 B', action: 'IN', mode: 'desk', open: true }, 201)).desk;
     const quiz = (await run('module.save', { type: 'quiz', title: '감사 퀴즈: 행사장 입구는 어느 문입니까?', options: ['동문', '서문'], answer: '동문' })).module;
+    const pollModule = (await run('module.save', { type: 'poll', title: '다음 모임에서 가장 보고 싶은 주제는?', options: ['제품 소개', '현장 사례', '질의응답'] })).module;
+    await run('module.status', { id: pollModule.id, status: 'OPEN' });
+    const drawModule = (await run('module.save', { type: 'draw', title: '감사 추첨 무대' })).module;
+    await run('module.status', { id: drawModule.id, status: 'OPEN' });
+    const drawProgram = (await run('draw.program.save', {
+      name: '감사 무대 추첨', quota: 2, moduleId: drawModule.id, eligibility: 'PERSON',
+      eligibleGroups: [], eligibleCompanies: [], overlap: 'NONE', prizeTiers: null, status: 'OPEN', published: true,
+    })).program;
     {
       const state = await readWorkspace();
       state.participants[0].name = '홍길동';
@@ -84,18 +99,21 @@ async function main() {
       const context = await browser.newContext({ viewport, locale: 'ko-KR', timezoneId: 'Asia/Seoul', reducedMotion: 'reduce' });
       const page = await context.newPage();
       page.setDefaultTimeout(20000);
-      const log = { requests: [], errors: [], documents: [], apiResponses: [] };
+      const log = { requests: [], errors: [], consoleErrors: [], documents: [], apiResponses: [], files: [] };
       page.on('pageerror', (error) => log.errors.push(error.message));
-      page.on('console', (message) => { if (message.type() === 'error') log.errors.push(`console: ${message.text()}`); });
+      page.on('console', (message) => { if (message.type() === 'error') log.consoleErrors.push({ text: message.text(), url: message.location().url || '' }); });
       page.on('request', (request) => log.requests.push({ url: new URL(request.url()), method: request.method(), type: request.resourceType() }));
       page.on('response', (response) => {
         const url = new URL(response.url());
         if (url.pathname === `/display/${screen.token}` && response.request().resourceType() === 'document') log.documents.push(response.headers());
+        if (url.pathname.startsWith('/api/public/events/')) {
+          response.request().headerValue('referer').then((referer) => log.files.push({ path: url.pathname, status: response.status(), type: response.request().resourceType(), referer })).catch(() => {});
+        }
         if (url.pathname.startsWith('/api/public/screens/')) log.apiResponses.push({ path: url.pathname.split('/').slice(4).join('/') || 'snapshot', status: response.status(), headers: response.headers() });
       });
       const streamUp = page.waitForResponse((response) => response.url().endsWith('/stream') && response.status() === 200, { timeout: 30000 });
       await page.goto(`${f.baseUrl}/display/${screen.token}`);
-      return { context, page, log, streamUp };
+      return { context, page, log, streamUp, token: screen.token };
     };
     const snapshotReads = (log) => log.requests.filter((request) => /^\/api\/public\/screens\/[^/]+$/.test(request.url.pathname)).length;
     const timed = async (label, action, ready) => {
@@ -185,6 +203,13 @@ async function main() {
 
     await timed('content switch attendance→timetable', () => setContent(main, { kind: 'timetable' }), () => page.getByText('개회사와 올해의 성과 발표').waitFor());
     assert.match(await bodyText(page), /그랜드볼룸/);
+    // 그림은 공개 파일 경로로 열리고(디코드까지) 출처(Referer)를 보내지 않는다.
+    await page.waitForFunction(() => { const img = document.querySelector('[data-scene="timetable"] img'); return Boolean(img && img.complete && img.naturalWidth > 0); });
+    await sleep(300);
+    const tableLoads = viewer.log.files.filter((file) => file.path === `/api/public/events/${f.slug}/files/${tableFile.fileId}`);
+    assert.ok(tableLoads.length >= 1 && tableLoads.every((file) => file.status === 200 && file.type === 'image'), `timetable image loads from the public path: ${JSON.stringify(viewer.log.files)}`);
+    assert.ok(tableLoads.every((file) => file.referer === null || file.referer === undefined), `the image request sends no Referer: ${JSON.stringify(tableLoads)}`);
+    assert.equal(await page.locator('[data-scene="timetable"] [class*="display-date"], [data-scene="timetable"] .display-date').count(), 1, 'the timetable carries the event date pill');
     await capture(page, 'timetable', { minFont: 18 });
 
     // ── 3. 행사 화면 따라가기: 공지와 퀴즈. 읽기 전용 키 확인 ──
@@ -202,6 +227,13 @@ async function main() {
     const afterKeys = viewer.log.requests.slice(requestsBeforeKeys).filter((request) => request.url.pathname.startsWith('/api/') && !request.url.pathname.startsWith('/api/public/screens/'));
     assert.deepEqual(afterKeys.map((request) => request.url.pathname), [], 'board keys send nothing from a screen');
     assert.equal(await page.getByText('운영자 로그인 창에서만 진행할 수 있습니다').count(), 0, 'no operator hint on a public screen');
+
+    // 투표와 추첨 준비 장면도 세로·가로로 본다(follow가 같은 보드를 그린다).
+    await timed('follow poll via display.set', () => run('display.set', { type: 'poll', moduleId: pollModule.id }), () => page.getByText(pollModule.title).waitFor());
+    await capture(page, 'follow-poll', { strict: false });
+    await timed('follow draw ready via display.set', () => run('display.set', { type: 'draw', moduleId: drawModule.id, ready: true, programId: drawProgram.id }), () => page.waitForFunction((title) => !document.body.innerText.includes(title), pollModule.title));
+    await sleep(600);
+    await capture(page, 'follow-draw', { strict: false });
 
     await run('display.set', { type: 'idle' });
     await timed('content switch follow→rotation', () => setContent(main, { kind: 'rotation' }), () => page.locator('.display-board').first().waitFor());
@@ -324,10 +356,14 @@ async function main() {
         assert.equal(request.method, 'GET', `${label}: reads only (${request.url.pathname.replace(/[A-Za-z0-9_-]{43}/, ':token')})`);
         assert.match(request.url.pathname, /^\/api\/public\/(screens\/[A-Za-z0-9_-]{43}(\/(stream|alive))?|events\/[^/]+\/files\/[^/]+)$/, `${label}: public paths only`);
       }
-      // 일부러 만든 상황(스트림 초과 연결, 주소 해제, 행사 종료)의 응답 코드 때문에 브라우저가 남기는 자원 로드 로그만 뺀다. 스크립트 오류는 그대로 실패다.
+      // 일부러 만든 상황(스트림 초과 연결, 주소 해제, 행사 종료)에서 스크린 자신의 /api/public/screens/<token>(/stream|/alive)? 주소가 남기는
+      // 404/410/429 자원 로드 로그만 뺀다. 그림·스크립트 조각 등 다른 주소의 오류와 스크립트 오류는 그대로 실패다.
+      const ownScreen = new RegExp(`/api/public/screens/${view.token}(/stream|/alive)?$`);
       const expectedStatus = { main: /\b(404|429)\b/, ended: /\b(404|410)\b/ }[label];
-      const unexpected = view.log.errors.filter((message) => !(expectedStatus && /^console: Failed to load resource/.test(message) && expectedStatus.test(message)));
-      assert.deepEqual(unexpected, [], `${label}: no page errors`);
+      const unexpectedConsole = view.log.consoleErrors
+        .filter((entry) => !(expectedStatus && /^Failed to load resource/.test(entry.text) && expectedStatus.test(entry.text) && ownScreen.test(new URL(entry.url || 'http://x/').pathname)))
+        .map((entry) => `console: ${entry.text} @ ${entry.url}`);
+      assert.deepEqual([...view.log.errors, ...unexpectedConsole], [], `${label}: no page errors`);
     }
     console.log(`screen display audit measurements (ms): ${JSON.stringify(measured)}`);
     if (stray.length) console.log(`layout notes on the existing board scenes (not failures):\n  ${stray.join('\n  ')}`);

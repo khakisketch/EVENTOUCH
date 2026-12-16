@@ -21,7 +21,7 @@ test("the page is dynamic, not indexed, sends no referrer and renders the feed a
   assert.match(page, /referrer: "no-referrer"/u);
   assert.match(page, /robots: \{ index: false, follow: false \}/u);
   assert.match(page, /title: "스크린 · EVENTOUCH"/u);
-  assert.match(page, /<ScreenDisplay token=\{token\} publicBase=\{configuredPublicBase\(\)\} \/>/u);
+  assert.match(page, /<ScreenDisplay key=\{token\} token=\{token\} publicBase=\{configuredPublicBase\(\)\} \/>/u);
   assert.match(page, /<FullscreenToggle \/>/u);
   assert.match(page, /className="display-page"/u);
 });
@@ -36,7 +36,7 @@ test("the proxy gives /display/ no-referrer, no-store and noindex without touchi
   assert.match(proxy, /"referrer-policy": "strict-origin-when-cross-origin"/u);
 });
 
-test("the screen is read-only: no storage, no writes, no controls, no cookies sent", () => {
+test("the screen is read-only: no storage, no writes, no controls, no cookies sent by fetch", () => {
   for (const name of ["ScreenDisplay.tsx", "ScreenScenes.tsx", "screen-feed.ts"]) {
     const text = sources[name];
     assert.doesNotMatch(text, /localStorage|sessionStorage|indexedDB|document\.cookie|caches\./u, `${name}: nothing is stored on the device`);
@@ -46,6 +46,9 @@ test("the screen is read-only: no storage, no writes, no controls, no cookies se
   }
   const feed = sources["screen-feed.ts"];
   assert.ok((feed.match(/credentials: "omit"/gu) ?? []).length >= 2, "reads send no cookies");
+  // EventSource는 같은 출처라 쿠키가 가지만 이 화면은 읽고 쓰지 않는다. 자격 증명 모드만 명시하고 계약 주석에 적는다.
+  assert.match(feed, /new EventSource\(`\$\{base\}\/stream`, \{ withCredentials: false \}\)/u);
+  assert.match(feed, /EventSource는 같은 출처라 쿠키가 그대로 가지만/u);
   assert.ok((feed.match(/referrerPolicy: "no-referrer"/gu) ?? []).length >= 2, "reads carry no referrer");
   // 개인정보 필드는 화면 코드가 읽을 이유가 없다: 서버가 보낸 이름·소속만 그린다.
   assert.doesNotMatch(sources["ScreenScenes.tsx"], /\bphone\b|\bemail\b|\bticket\b|participantId|answers/u);
@@ -58,6 +61,44 @@ test("the external board is read-only: its keys are off while the live scenes st
   assert.match(board, /state\.kind === "ready" && !readOnly && state\.data\.display\.type === "quiz" && state\.data\.quizLive !== null/u);
   assert.match(board, /active: !readOnly && drawScene && Boolean\(boardReady\?\.eventId\)/u);
   assert.match(board, /useQuizBoardKeys\(\s*state\.kind === "ready" \? state\.data\.quizLive : null/u, "the public live quiz still reaches the scene");
+});
+
+test("transport nits: abortable reads, alive timeout, visibility refresh, no-EventSource fallback, key per token", () => {
+  const feed = sources["screen-feed.ts"];
+  assert.match(feed, /typeof EventSource === "undefined"/u, "a browser without EventSource stays in fallback polling");
+  assert.match(feed, /lifecycle\.abort\(\)/u, "in-flight reads are aborted on unmount");
+  assert.match(feed, /fetch\(`\$\{base\}\/alive`, \{[^}]*signal: controller\.signal/u, "alive has a timeout/abort");
+  assert.match(feed, /document\.addEventListener\("visibilitychange", onVisible\)/u);
+  assert.match(feed, /document\.removeEventListener\("visibilitychange", onVisible\)/u);
+  assert.match(feed, /terminalStatus\(response\.status, await errorCode\(response\)\)/u, "404/410 are terminal only with our code");
+  assert.match(feed, /next\.onopen = \(\) => \{ if \(source === next\) dispatch\(\{ type: "stream-open" \}\); \};/u);
+  assert.match(sources["page.tsx"], /<ScreenDisplay key=\{token\} token=\{token\}/u);
+});
+
+test("scene frame and timetable: the stale line uses the server clock; the event date, other-day dates and live use it too", () => {
+  const scenes = sources["ScreenScenes.tsx"];
+  assert.match(scenes, /staleSince\(lastGoodMs, \(nowMs \|\| Date\.now\(\)\) \+ offsetMs\)/u, "server lastGoodMs is compared with a server-clock now");
+  assert.match(scenes, /sessionLive\(session, eventDate, now\)/u);
+  assert.match(scenes, /const date = session\.date \|\| fallbackDate;/u);
+  assert.match(scenes, /session\.date && session\.date !== eventDate \? session\.date\.slice\(5\)/u, "another day keeps its MM-DD");
+  assert.match(scenes, /<SceneFrame scene="timetable" dateLabel=\{dateLabel\}/u, "the date pill, as on the legacy program frame");
+  assert.match(scenes, /key=\{`\$\{index\}-\$\{session\.id \|\| session\.title\}`\}/u, "index-safe keys");
+});
+
+test("the external rotation keeps each frame for ROTATION_MS: it ticks every second and advances only when frameSince is old enough", () => {
+  assert.match(board, /now - prev\.frameSince >= ROTATION_MS\s*\?\s*\{ \.\.\.prev, frame: prev\.frame \+ 1, frameSince: now \}/u);
+  assert.match(board, /\}, 1000\);\s*return \(\) => window\.clearInterval\(id\);\s*\}, \[externalOn\]\);/u);
+});
+
+test("portrait board scenes stack the join card under the question; landscape and phone rules stay untouched", () => {
+  const css = read("apps/web/app/screen/[slug]/board-stage.module.css");
+  const portrait = css.slice(css.indexOf("@media (orientation: portrait) and (min-width: 761px)"));
+  assert.ok(portrait.length > 100, "the portrait block exists");
+  assert.match(portrait, /\[data-join="true"\]\[data-quiz\] \{ grid-template-rows: auto auto minmax\(0, 1fr\); \}/u);
+  assert.match(portrait, /\.joinCard \{[^}]*grid-row: 3;[^}]*justify-self: center;/u);
+  // 가로 전광판의 QR 카드 규칙(오른쪽 열)은 그 자리에 그대로다.
+  assert.match(css, /\.joinCard \{\s*grid-column: 2;\s*grid-row: 1 \/ span 2;/u);
+  assert.match(css, /\.joinQr \{ width: min\(30vh, 100%\); height: auto; aspect-ratio: 1; \}/u);
 });
 
 test("an external board never polls; the shared apply path and the poll loop keep their asserted strings", () => {
@@ -97,7 +138,6 @@ test("the feed follows the transport contract: watchdog, alive, backoff, stale l
   assert.match(feed, /STALE_MS = 35000/u);
   assert.match(feed, /ALIVE_MS = 30000/u);
   assert.match(feed, /RECONNECT_DELAYS_MS = \[3000, 6000, 12000, 24000, 30000\]/u);
-  assert.match(feed, /new EventSource\(`\$\{base\}\/stream`\)/u);
   assert.match(feed, /`\$\{base\}\/alive`/u);
   assert.doesNotMatch(feed, /x-screen-version|versionAhead/u, "alive is presence only");
   assert.match(feed, /REPLACED_PAUSE_MS = 60000/u);

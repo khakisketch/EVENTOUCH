@@ -788,9 +788,13 @@ export default function DisplayBoard({
   }, [externalStale]);
   useEffect(() => {
     if (!externalOn) return;
+    // 1초마다 보되, 한 장은 ROTATION_MS 이상 보여 준 뒤에만 넘긴다(종류가 바뀐 직후 첫 장이 짧아지지 않게).
     const id = window.setInterval(() => {
-      setState((prev) => prev.kind === "ready" && !prev.stale ? { ...prev, frame: prev.frame + 1, frameSince: performance.now() } : prev);
-    }, ROTATION_MS);
+      const now = performance.now();
+      setState((prev) => prev.kind === "ready" && !prev.stale && now - prev.frameSince >= ROTATION_MS
+        ? { ...prev, frame: prev.frame + 1, frameSince: now }
+        : prev);
+    }, 1000);
     return () => window.clearInterval(id);
   }, [externalOn]);
 

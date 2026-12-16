@@ -619,3 +619,34 @@
 .quizScene > p:not([class]) {
   color: inherit;
 }
+
+/* 세로 화면(2026-12-17, 독립 스크린 /display): 폭이 짧은 변이라 vw 기준 글자가 위쪽 1/4에 몰리고 QR 카드가 오른쪽 가운데에 떠 있었다.
+   세로에서만(가로 전광판 /screen 과 760px 이하 휴대폰은 그대로): 참여형 장면은 한 열로 쌓고 QR 카드를 질문 아래 가운데에 크게 두며,
+   퀴즈·공지 글자는 폭에 맞춰 키운다. 줄 수 제한과 말줄임은 그대로라 넘치지 않는다. */
+@media (orientation: portrait) and (min-width: 761px) {
+  .dark :global(.display-content)[data-join="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 0;
+    row-gap: clamp(16px, 3vh, 56px);
+  }
+  .dark :global(.display-content)[data-join="true"][data-quiz] { grid-template-rows: auto auto minmax(0, 1fr); }
+  .dark :global(.display-content)[data-join="true"][data-poll] { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .dark :global(.display-content)[data-join="true"] .joinCard {
+    grid-column: 1;
+    grid-row: 3;
+    justify-self: center;
+    align-self: center;
+    width: min(62vw, 640px);
+  }
+  .dark :global(.display-content)[data-join="true"] .joinQr { width: min(44vw, 100%); }
+  .dark :global(.display-content)[data-quiz] > :global(.display-frame) h2 { font-size: clamp(34px, min(7.4vw, 9vh), 120px); }
+  .dark :global(.display-content)[data-quiz="l"] > :global(.display-frame) h2 { font-size: clamp(28px, min(5.8vw, 7vh), 96px); }
+  .dark :global(.display-content)[data-quiz="xl"] > :global(.display-frame) h2 { font-size: clamp(24px, min(4.8vw, 5.8vh), 76px); }
+  .dark :global(.display-content)[data-quiz="xxl"] > :global(.display-frame) h2 { font-size: clamp(20px, min(4vw, 4.8vh), 60px); }
+  .dark :global(.display-content)[data-poll] :global(.poll-rows) { --poll-font: clamp(22px, 4.6vw, 84px); --poll-gap: clamp(10px, 2.4vh, 44px); }
+  .dark :global(.display-content)[data-poll] > :global(.display-frame) h2 { font-size: clamp(30px, min(6.2vw, 5.4vh), 110px); }
+  .dark :global(.display-content)[data-join="true"][data-poll] .joinCard { width: min(54vw, 540px); margin-bottom: clamp(12px, 2.4vh, 44px); }
+  .dark :global(.display-content)[data-poll] .joinQr { width: min(36vw, 100%); }
+  .dark :global(.display-content)[data-notice] > :global(.display-frame) h2 { font-size: clamp(34px, min(8vw, 6vh), 132px); }
+  .dark :global(.display-frame) .noticeBody p { font-size: min(clamp(26px, 5.4vw, 92px), 5vh, calc(100cqh / (var(--notice-lines, 6) * 1.6))); }
+}

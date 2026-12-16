@@ -21,7 +21,7 @@ export default async function DisplayPage({
   const { token } = await params;
   return (
     <main id="main-content" tabIndex={-1} className="display-page">
-      <ScreenDisplay token={token} publicBase={configuredPublicBase()} />
+      <ScreenDisplay key={token} token={token} publicBase={configuredPublicBase()} />
       <FullscreenToggle />
     </main>
   );
