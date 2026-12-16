@@ -430,11 +430,11 @@ export default function EmailVerification() {
           </div>
           {failure ? <p role="alert" id="verify-confirm-error" ref={failureRef} tabIndex={-1}>{failure}</p> : null}
           {confirmUncertain ? (
-            <ProductButton type="button" variant="secondary" disabled={working} onClick={() => { void checkCurrentVerification(); }}>
+            <ProductButton type="button" variant="primary" disabled={working} onClick={() => { void checkCurrentVerification(); }}>
               인증 상태 확인
             </ProductButton>
           ) : null}
-          <ProductButton type="submit" variant="primary" disabled={working}>
+          <ProductButton type="submit" variant={confirmUncertain ? "secondary" : "primary"} disabled={working}>
             {working ? "확인 중입니다" : "이메일 인증하기"}
           </ProductButton>
           {status.deliveryConnected ? (
