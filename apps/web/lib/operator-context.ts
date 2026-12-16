@@ -827,6 +827,14 @@ export function confirmsContentCommand(command: string, payload: unknown, value:
     return typeof before.alt === "string" && before.alt === after.alt &&
       typeof asRecord(before.image)?.fileId === "string" && asRecord(before.image)?.fileId === asRecord(after.image)?.fileId;
   }
+  if (command === "timetable.save") {
+    // Removal answers { timetable: null }; a save echoes the stored image and the trimmed description.
+    if (!Object.hasOwn(result, "timetable") || !Object.hasOwn(input, "timetable")) return false;
+    if (input.timetable === null) return result.timetable === null;
+    const wanted = asRecord(input.timetable), saved = asRecord(result.timetable);
+    return Boolean(wanted && saved && typeof wanted.alt === "string" && saved.alt === wanted.alt.trim() &&
+      typeof asRecord(wanted.image)?.fileId === "string" && asRecord(saved.image)?.fileId === asRecord(wanted.image)?.fileId);
+  }
   if (command === "notice.delete" || command === "program.delete") return result.ok === true;
   // One display.set confirmation for every caller, including the receipt router below (mask-only changes carry no type).
   if (command === "display.set") return confirmsDrawOperation(command, input, result);
@@ -1192,7 +1200,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
       return pointer.command === "client.save" ? confirmsClientSave(payload, result) : confirmsEventCreation(payload, result);
     } catch { return false; }
   }
-  if (["notice.save", "notice.publish", "notice.publish-reviewed", "notice.delete", "program.save", "program.publish", "program.publish-reviewed", "program.delete", "venue.save", "venue.publish", "venue.publish-reviewed", "display.set"].includes(pointer.command)) {
+  if (["notice.save", "notice.publish", "notice.publish-reviewed", "notice.delete", "program.save", "program.publish", "program.publish-reviewed", "program.delete", "venue.save", "venue.publish", "venue.publish-reviewed", "timetable.save", "display.set"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsContentCommand(pointer.command, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }

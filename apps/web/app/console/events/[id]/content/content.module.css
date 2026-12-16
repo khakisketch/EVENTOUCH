@@ -279,3 +279,10 @@
   font-weight: var(--fw-heavy);
   font-size: var(--text-sm);
 }
+/* The timetable picture block under the schedule list. */
+.timetable { display: grid; gap: var(--s3); min-width: 0; margin-top: var(--s5); padding-top: var(--s5); border-top: 1px solid var(--line); }
+.timetablePreview { display: grid; gap: var(--s2); margin: 0; }
+.timetablePreview img { display: block; width: auto; max-width: 100%; max-height: 320px; object-fit: contain; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--paper); }
+.timetablePreview figcaption { color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.timetableForm { display: grid; gap: var(--s3); min-width: 0; }
+.timetableActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }

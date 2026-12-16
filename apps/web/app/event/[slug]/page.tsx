@@ -36,6 +36,7 @@ type PublicEvent = {
 type PublicWorkspace = {
   notices?: unknown;
   program?: unknown;
+  timetable?: unknown;
   venue?: { name?: unknown; address?: unknown; directions?: unknown; contact?: unknown; description?: unknown; map?: unknown } | null;
   registrationOpen?: unknown;
   approvalRequired?: unknown;
@@ -166,6 +167,13 @@ export default async function EventPage({
     if (!/^[A-Za-z0-9_-]{1,160}$/.test(fileId) || !alt) return null;
     return { alt, src: `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}` };
   })();
+  // Only a published timetable is projected; its page is one tap from the schedule.
+  const hasTimetable = (() => {
+    const value = workspace.timetable && typeof workspace.timetable === "object" ? workspace.timetable as Record<string, unknown> : null;
+    const image = value?.image && typeof value.image === "object" ? value.image as Record<string, unknown> : null;
+    return /^[A-Za-z0-9_-]{1,160}$/.test(text(image?.fileId)) && Boolean(text(value?.alt).trim());
+  })();
+  const hasProgramSection = showPrograms && (program.length > 0 || hasTimetable);
   const hasVenue = Boolean(venueName || venueAddress || venueDirections || venueContact || venueDescription || venueMap);
   const date = publicEventDate(event.date);
   // Published booth map only: draft placements never surface here.
@@ -306,11 +314,14 @@ export default async function EventPage({
           {intro ? <details className={styles.introDetails}><summary data-disclosure-indicator="">행사 소개</summary><p className={styles.summaryIntro}>{intro}</p></details> : null}
         </section>
         <div className={styles.sections}>
-          {showPrograms && program.length ? (
+          {hasProgramSection ? (
             <GuideSection id="public-program" title="일정">
-              <div className={styles.card}>
+              {program.length ? <div className={styles.card}>
                 <PublicProgramSchedule program={program} eventDate={showSchedule ? event.date : ""} />
-              </div>
+              </div> : null}
+              <ProductLink variant="ghost" className={styles.programLink} href={`${guideHref}/program`}>
+                {hasTimetable ? "타임테이블·전체 프로그램 보기" : "장소별 프로그램 보기"} <span aria-hidden="true">→</span>
+              </ProductLink>
             </GuideSection>
           ) : null}
 

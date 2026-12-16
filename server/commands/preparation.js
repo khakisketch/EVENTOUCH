@@ -41,6 +41,7 @@ const COMMANDS = new Set([
   'program.publish',
   'program.publish-reviewed',
   'program.delete',
+  'timetable.save',
   'venue.save',
   'venue.publish',
   'venue.publish-reviewed',
@@ -627,6 +628,40 @@ function deleteProgram(ctx, input) {
   return { body: { ok: true }, auditDetail: program.title };
 }
 
+// The event-wide timetable picture for the attendee 프로그램 page. Unlike
+// programs and the venue it has no draft/publish revision: saving is the
+// publication (the page-level showPrograms switch still hides it). Same image
+// rules as the venue map: png/jpeg under 500KB, required alt, stale guard.
+async function saveTimetable(ctx, input) {
+  const current = ctx.workspace.timetable && typeof ctx.workspace.timetable === 'object' && !Array.isArray(ctx.workspace.timetable)
+    ? ctx.workspace.timetable : null;
+  const expected = input.expected;
+  if (!expected || typeof expected !== 'object' || Array.isArray(expected) ||
+      typeof expected.fileId !== 'string' || typeof expected.alt !== 'string') {
+    throw ctx.fail(400, '이전 타임테이블 상태를 확인하세요', 'expected');
+  }
+  const currentFile = current && current.image && typeof current.image.fileId === 'string' ? current.image.fileId : '';
+  const currentAlt = current && typeof current.alt === 'string' ? current.alt : '';
+  if (currentFile !== expected.fileId || currentAlt !== expected.alt) {
+    throw ctx.fail(409, '다른 운영자가 타임테이블을 변경했습니다. 최신 내용을 확인한 뒤 다시 저장하세요', 'expected');
+  }
+  if (!Object.hasOwn(input, 'timetable')) throw ctx.fail(400, '타임테이블 내용을 확인하세요', 'timetable');
+  if (input.timetable === null) {
+    delete ctx.workspace.timetable;
+    return { body: { timetable: null }, auditDetail: '타임테이블 제거' };
+  }
+  const value = input.timetable;
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      typeof value.alt !== 'string' || !value.alt.trim() || value.alt.length > 240) {
+    throw ctx.fail(400, '타임테이블 이미지에 대한 설명을 입력하세요', 'timetableAlt');
+  }
+  const image = await ctx.resolveFile(value.image, {
+    eventId: ctx.event.id, contentTypes: ['image/png', 'image/jpeg'], maxBytes: 499999,
+  });
+  ctx.workspace.timetable = { image, alt: value.alt.trim() };
+  return { body: { timetable: ctx.workspace.timetable }, auditDetail: image.name || '타임테이블 이미지' };
+}
+
 async function saveVenue(ctx, input) {
   if (!ctx.event.features.includes('venue')) throw ctx.fail(409, '행사 설정에서 장소 안내 기능을 먼저 켜세요');
   // Omission by an older client preserves the existing map. Removing it is
@@ -853,6 +888,7 @@ async function apply(ctx) {
     case 'program.delete': return deleteProgram(ctx, input);
     case 'venue.publish': return publishContent(ctx, 'venue', input);
     case 'venue.publish-reviewed': return publishReviewedContent(ctx, 'venue', input);
+    case 'timetable.save': return saveTimetable(ctx, input);
     case 'venue.save': return saveVenue(ctx, input);
     case 'branding.save': return saveBranding(ctx, input);
     case 'attendee.page.save': return saveAttendeePage(ctx, input);

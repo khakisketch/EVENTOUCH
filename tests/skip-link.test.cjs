@@ -36,6 +36,7 @@ test('the whole product uses the one skip link', () => {
 test('every page main region can take focus', () => {
   const files = [
     'apps/web/app/event/[slug]/page.tsx',
+    'apps/web/app/event/[slug]/program/page.tsx',
     'apps/web/app/event/[slug]/home/HomeShell.tsx',
     'apps/web/app/event/[slug]/register/page.tsx',
     'apps/web/app/event/[slug]/ticket/page.tsx',
