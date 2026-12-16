@@ -28,7 +28,7 @@ export function StampArt({ src, faded = false }: { src: string | null; faded?: b
   return (
     <span className={styles.artWrap} data-faded={faded || undefined} aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {src ? <img src={src} alt="" className={styles.artImage} draggable={false} /> : <DefaultStampArt />}
+      {src ? <img src={src} alt="" className={styles.artImage} decoding="async" draggable={false} /> : <DefaultStampArt />}
     </span>
   );
 }

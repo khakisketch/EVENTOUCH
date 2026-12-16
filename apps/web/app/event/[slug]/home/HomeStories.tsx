@@ -303,7 +303,7 @@ function StoryViewer({ stories, account, index, onIndex, onShow, onClose }: {
         <div className={S.top}>
           <span className={S.avatar} aria-hidden="true">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {account.avatar ? <img src={account.avatar} alt="" /> : <NoticeIcon pinned={false} />}
+            {account.avatar ? <img src={account.avatar} alt="" decoding="async" /> : <NoticeIcon pinned={false} />}
           </span>
           <span className={S.kind}>
             <b>{account.name}</b>
@@ -367,7 +367,7 @@ export function StoryStill({ stories, index, account, height, footer }: {
       <div className={S.top}>
         <span className={S.avatar} aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {account.avatar ? <img src={account.avatar} alt="" /> : <NoticeIcon pinned={false} />}
+          {account.avatar ? <img src={account.avatar} alt="" decoding="async" /> : <NoticeIcon pinned={false} />}
         </span>
         <span className={S.kind}><b>{account.name}</b>{storyTime(story.at) ? <time dateTime={story.at}>{storyTime(story.at)}</time> : null}</span>
         {story.pinned ? <span className={S.pin}>고정</span> : null}
@@ -402,7 +402,7 @@ function StorySlide({ story, imageSrc }: { story: HomeStory; imageSrc: (fileId: 
   return (
     <article className={S.notice} data-pinned={story.pinned || undefined} data-photo={image ? "" : undefined} style={image ? undefined : noticeCardStyle(story)}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {image ? <img className={S.photo} src={imageSrc(image)} alt="" draggable={false} /> : null}
+      {image ? <img className={S.photo} src={imageSrc(image)} alt="" decoding="async" draggable={false} /> : null}
       <div className={S.words}>
         <h2>{story.title}</h2>
         {caption ? <RichText className={S.caption} source={caption} imageSrc={imageSrc} /> : null}

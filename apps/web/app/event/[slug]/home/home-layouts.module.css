@@ -369,9 +369,12 @@ button.tile :global(svg) { flex: none; width: 44px; height: 44px; color: var(--e
 [data-attendee-mode="a1"] .root, [data-attendee-mode="a1"].root, :global(#main-content[data-attendee-mode="a1"]):has(.root) { background: color-mix(in srgb, var(--ink) 4%, var(--paper)); }
 .planFoot { display: grid; justify-items: center; gap: var(--s4); padding: var(--s5) var(--s5) max(var(--s5), env(safe-area-inset-bottom)); text-align: center; }
 .planFoot .contact { margin: 0; color: color-mix(in srgb, var(--lay-text) 68%, transparent); }
-/* EVENTOUCH's own mark, in the product orange (not the event's color), as in the plan. */
-.wordmark { display: grid; justify-items: center; gap: 2px; margin: 0; color: var(--brand); font-size: var(--text-xs); line-height: 1.2; letter-spacing: .3em; }
-.wordmark svg { width: var(--s5); height: var(--s5); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* EVENTOUCH's own mark, in the product orange (not the event's color), as in the plan. One image
+   named "EVENTOUCH" (role="img"; a bare <p> may not carry a name). The hand keeps --brand; the 12px
+   letters lean a quarter toward the ground's ink so they clear 4.5:1 on the grey and white grounds
+   (4.9:1, 5.3:1) and, on an operator's dark ground, lighten instead of darkening. */
+.wordmark { display: grid; justify-items: center; gap: 2px; margin: 0; color: color-mix(in srgb, var(--brand) 75%, var(--lay-text)); font-size: var(--text-xs); line-height: 1.2; letter-spacing: .3em; }
+.wordmark svg { width: var(--s5); height: var(--s5); fill: none; stroke: var(--brand); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .wordmark b { font-weight: 800; }
 .wordmark small { color: var(--lay-text); font-size: calc(var(--text-xs) * .8); font-weight: 600; letter-spacing: 0; }
 .contact { margin: var(--s6) var(--s4) var(--s4); color: var(--muted); font-size: var(--text-xs); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }

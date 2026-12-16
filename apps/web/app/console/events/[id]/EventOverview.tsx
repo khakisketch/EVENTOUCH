@@ -98,6 +98,10 @@ type Overview = {
   recent: CheckRow[];
   registrationOpen: boolean;
   openEntryDeskCount: number;
+  // 보관 전 확인(stage-guards)에 쓰는 마감 자료: 읽지 못한 보관 전제 이름과 진행 중(OPEN) 참여 프로그램 수.
+  // 단계 전환이 행사 설정에서 개요로 옮겨 왔으므로(2026-12-14) 설정 화면이 쓰던 값을 그대로 읽는다.
+  archiveUnavailable: string[];
+  openModules: number;
   formVersion: number;
   pagePublished: boolean;
   pageDraftDiffers: boolean;
@@ -673,6 +677,8 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             recent: checks,
             registrationOpen: workspace.registrationOpen === true,
             openEntryDeskCount,
+            archiveUnavailable: [!closeSnapshot.participantsAvailable ? "참가자" : "", !closeSnapshot.registrationAvailable ? "접수" : "", !closeSnapshot.modulesAvailable ? "참여 프로그램" : ""].filter(Boolean),
+            openModules: closeSnapshot.openModules.length,
             formVersion: number(workspace.publishedVersion),
             pagePublished: Boolean(text(pageExperience?.publishedAt)),
             pageDraftDiffers: number(pageExperience?.draftVersion) !== number(pageExperience?.publishedVersion),
@@ -1087,9 +1093,11 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     { id: "ARCHIVED", label: eventStageLabel("ARCHIVED"), items: [] },
   ];
   const nextStageId = stageIndex >= 0 ? STAGE_ORDER[stageIndex + 1] ?? null : null;
-  const stageGuard = stageTransitionGuard({ next: nextStageId, openEntryDeskCount: overview.openEntryDeskCount, archiveDataUnavailable: false, registrationOpen: overview.registrationOpen, openModules: 0 });
+  // 행사 설정에서 옮겨 온 전환과 같은 사전 확인: 보관 전제를 읽지 못했거나 열린 참여 프로그램이 있으면 확인 단계 전에 막는다(서버가 다시 확인).
+  const stageGuard = stageTransitionGuard({ next: nextStageId, openEntryDeskCount: overview.openEntryDeskCount, archiveDataUnavailable: overview.archiveUnavailable.length > 0, registrationOpen: overview.registrationOpen, openModules: overview.openModules });
   const stageBlockedBy = stageGuard === "NO_ENTRY_DESK" ? { text: "입장 데스크를 하나 이상 가동하세요.", action: "입장 데스크 열기", href: `${base}/operations` }
-    : stageGuard === "ARCHIVE_OPEN_WORK" ? { text: "접수를 닫고, 진행 중인 참여 프로그램도 모두 닫아야 해요.", action: "접수 설정", href: `${base}/participants/registration` } : null;
+    : stageGuard === "ARCHIVE_DATA_UNAVAILABLE" ? { text: `${overview.archiveUnavailable.join(" · ")} 상태를 확인할 수 없어 보관할 수 없어요. 새로고침해도 계속되면 조직 관리자에게 문의하세요.`, action: "마감 조건 확인", href: eventCloseHref(eventId) }
+    : stageGuard === "ARCHIVE_OPEN_WORK" ? { text: "접수를 닫고, 진행 중인 참여 프로그램도 모두 닫아야 해요.", ...(overview.registrationOpen ? { action: "접수 설정", href: `${base}/participants/registration` } : { action: "참여 프로그램 닫기", href: `${base}/programs` }) } : null;
   const stageCard = stageIndex >= 0 ? (
     <StageProgress key={currentStage} stages={stageEntries} currentId={currentStage} nextBlocked={stageBlockedBy} eventId={eventId} onStageChanged={() => reloadOverview()} />
   ) : null;

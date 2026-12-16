@@ -181,7 +181,8 @@ function engageReadWorld(fetch) {
   Object.assign(world.sandbox, world.load('lib/json-guards.ts'));
   // Reopened 2026-11-30: the tab/URL/storage steps are the shared lib/attendee-ticket-intake, run for real over the fake window.sessionStorage.
   Object.assign(world.sandbox, world.load('lib/attendee-ticket-intake.ts'));
-  world.functions(ENGAGE, ['parseModule']);
+  // Reopened 2026-12-16 (AE3): the load effect also reads the personal quiz score through the module's readQuizScore.
+  world.functions(ENGAGE, ['parseModule', 'readQuizScore']);
   return world;
 }
 const publicEvent = { event: { id: 'event-original', name: 'Synthetic Event' } };

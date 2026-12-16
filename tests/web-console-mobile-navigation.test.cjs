@@ -152,10 +152,15 @@ test('event menu finds intake and application-field destinations by the names op
   assert.deepEqual(search('participants', '신청 항목'), [], 'the roster is not where the form is edited');
   assert.deepEqual(search('settings', ''), []);
   // Review L3: the stage and the 사용 기능 section are reachable by the names operators use.
-  assert.deepEqual(search('settings', '행사 단계'), [['행사 단계', '/console/events/demo%20event/settings#settings-stage', undefined]]);
+  // Reopened 2026-12-16 (AF6, owner 2026-12-14): the stage is changed in the overview's 「진행 단계」 card, so its names find 개요
+  // (where the card is the top block), and 행사 설정 neither offers a stage section nor answers to the stage words.
+  assert.deepEqual(search('settings', '행사 단계'), [], 'settings no longer offers the stage section');
+  for (const query of ['행사 단계', '진행 단계', '단계 전환']) {
+    assert.equal(matchesEventMenu('overview', query), true, `${query} finds 개요`);
+    assert.equal(matchesEventMenu('settings', query), false, `${query} does not lead to 행사 설정`);
+  }
   assert.deepEqual(search('settings', '운영 기능'), [['운영 기능', '/console/events/demo%20event/settings#settings-features', undefined]]);
   assert.equal(matchesEventMenu('settings', '운영 기능'), true, 'the settings page itself matches 사용 기능');
-  assert.equal(matchesEventMenu('settings', '행사 단계'), true);
   assert.equal(matchesEventMenu('settings', '접수'), false, 'the settings row no longer answers to intake words');
   assert.deepEqual(eventMenuShortcuts('participants', undefined, '참가 접수'), []);
 });

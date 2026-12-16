@@ -140,7 +140,9 @@ test('attendee menu names include the visible ticket prerequisite', () => {
     homeStyle: { heroTitle: '', heroSubtitle: '', heroLayout: 'centered', textAlign: 'center', textTone: 'light', overlay: 'none', titleScale: 'normal', imageFocus: 'center' },
   });
   const labels = [...document.querySelectorAll('nav[aria-label="참가 메뉴"] button')].map(button => button.textContent.replace(/\s+/g, ' ').trim());
-  assert.ok(labels.some(label => label.includes('참여하기')), 'the home offers the single hub entry');
+  // Reopened 2026-12-16 (AD8–AD10): the home is the four tiles; the 프로그램 tile is the one entry that opens the 참여하기 hub.
+  assert.equal(document.querySelectorAll('nav[aria-label="참가 메뉴"] [data-home-tile="play"]').length, 1, 'the home offers the single hub entry');
+  assert.ok(labels.some(label => label.startsWith('프로그램')), 'the hub entry is named the way the tile reads');
   assert.ok(!labels.some(label => /럭키드로우|룰렛|순위 투표|부스 인증/.test(label)), 'no per-game tile on the home');
   const shell = require('node:fs').readFileSync(require('node:path').join(__dirname, '../apps/web/app/event/[slug]/home/HomeShell.tsx'), 'utf8');
   // 2026-12-08 (Y7): the row keeps its own description and carries one short "티켓 필요" chip; the sentence that

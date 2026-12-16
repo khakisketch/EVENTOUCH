@@ -115,7 +115,8 @@ function engageWorld(settlement) {
   let effect;
   function visit(node) {
     // Reopened 2026-11-20: text/asRecord and the ticket storage helpers are shared lib modules (loaded below), not engage-private copies.
-    if (ts.isFunctionDeclaration(node) && ['parseModule'].includes(node.name?.text)) declarations.push(node.getText(parsed));
+    // Reopened 2026-12-16 (AE3): the load effect also reads the personal quiz score through the module's readQuizScore.
+    if (ts.isFunctionDeclaration(node) && ['parseModule', 'readQuizScore'].includes(node.name?.text)) declarations.push(node.getText(parsed));
     if (ts.isCallExpression(node) && node.expression.getText(parsed) === 'useEffect' && node.arguments[0]?.getText(parsed).includes('async function load')) effect = node.arguments[0].getText(parsed);
     ts.forEachChild(node, visit);
   }

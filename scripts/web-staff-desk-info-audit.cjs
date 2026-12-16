@@ -72,7 +72,8 @@ async function main() {
             assert.equal(await dl.count(), 0);
             assert.deepEqual(participantReads, [], 'no participant read on a ' + mode + ' desk');
             assert.deepEqual(leaks, []);
-            await page.screenshot({ path: path.join(out, `${mode}-${name}-${width}.png`) });
+            // A file name of its own: the capture guard counts one target per screenshot call (the desk branch below uses the other).
+            await page.screenshot({ path: path.join(out, `${mode}-${name}-${width}-facing.png`) });
             await page.getByRole('button', { name: '다음 참가자', exact: true }).first().click().catch(() => {});
             continue;
           }

@@ -213,6 +213,9 @@ export default async function EventPage({
   const dday = showSchedule ? ddayLabel(event.date) : "";
   const whereText = showVenue ? venueName || venueAddress : "";
   const whereSub = showVenue && venueName && venueAddress ? venueAddress : "";
+  // The venue opens only from the place row (AD2): guidance with no name or address (a map, directions,
+  // a note) still gets that row under the feature's own name, instead of disappearing with the old section.
+  const whereLabel = whereText || (showVenue && hasVenue ? "장소 안내" : "");
   const stageLabel = eventStageLabel(event.stage);
   const guideHref = `/event/${encodeURIComponent(slug)}`;
 
@@ -236,7 +239,7 @@ export default async function EventPage({
       )}
     </TabTicketChoice>
   );
-  const facts = whenText || whereText ? (
+  const facts = whenText || whereLabel ? (
     <div className={styles.factRows}>
       {whenText ? (
         <div className={styles.factRow} data-guide-when>
@@ -248,14 +251,14 @@ export default async function EventPage({
           {dday ? <span className={styles.dday}>{dday}</span> : null}
         </div>
       ) : null}
-      {whereText ? (
+      {whereLabel ? (
         showVenue && hasVenue ? (
           // Tap the place to open the address, directions and map right here.
           <details id="public-venue" className={styles.venueFold}>
             <summary className={styles.factRow} data-guide-where data-disclosure-indicator="">
               <span className={styles.factIcon} aria-hidden="true"><GuideIcon type="venue" /></span>
               <span className={styles.factText}>
-                <span className={styles.factMain}>{whereText}</span>
+                <span className={styles.factMain}>{whereLabel}</span>
                 {whereSub ? <span className={styles.factSub}>{whereSub}</span> : null}
               </span>
             </summary>

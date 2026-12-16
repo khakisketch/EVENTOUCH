@@ -208,7 +208,7 @@ export default function AttendeeHomeLanding({
             {/문의/.test(contact) ? null : "문의 "}{phoneHref(contact) ? <a href={phoneHref(contact)}>{contact.trim()}</a> : contact.trim()}
           </p>
         ) : null}
-        <p className={L.wordmark} aria-label="EVENTOUCH">
+        <p className={L.wordmark} role="img" aria-label="EVENTOUCH">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11V5.5a1.5 1.5 0 0 1 3 0V11l4.2.9a2 2 0 0 1 1.6 2.2l-.6 4.4a2.5 2.5 0 0 1-2.5 2.1h-4.3a2.5 2.5 0 0 1-2-1l-3-4.1a1.4 1.4 0 0 1 2.1-1.8L10 15.2" /><path d="M7.6 6.5a4.2 4.2 0 0 1 7.8 0" /></svg>
           <span aria-hidden="true">EVEN<b>TOUCH</b></span>
           <small aria-hidden="true">All-In-One Event Console</small>

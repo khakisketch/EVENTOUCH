@@ -2016,7 +2016,8 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                         {pendingContent?.origin === "notice" ? contentRecovery() : null}
                         <p className={styles.help}>{noticeDirty || !noticeDraft.id ? "「게시 검토」를 누르면 초안을 저장하고 바로 검토 창을 엽니다. 게시 전까지 현재 내용이 유지됩니다." : "저장한 초안과 게시본을 비교한 뒤 게시 검토에서 참가자에게 반영합니다."}</p>
                         <ConsoleFormActions>
-                          <ProductButton type="submit" variant="secondary" disabled={noticeDialogBusy || archived || Boolean(noticeColorProblem(noticeDraft.color, noticeDraft.textColor)) || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined} aria-describedby={blockedReason ? "content-notice-save-reason" : undefined}>
+                          {/* 「게시 검토」가 주 행동(저장 후 검토)이다. 초안 저장은 바꾼 내용이 있을 때 보조(secondary), 없으면 조용한 ghost(ThemeWorkspace와 같은 규칙). */}
+                          <ProductButton type="submit" variant={noticeDirty || !noticeDraft.id ? "secondary" : "ghost"} disabled={noticeDialogBusy || archived || Boolean(noticeColorProblem(noticeDraft.color, noticeDraft.textColor)) || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined} aria-describedby={blockedReason ? "content-notice-save-reason" : undefined}>
                             {noticeDialogBusy ? "저장 중…" : "초안 저장"}
                           </ProductButton>
                           <ProductButton type="button" variant={noticeDirty || !editingNotice || hasChanges(noticeChanges(editingNotice)) ? "primary" : "secondary"}
@@ -2248,7 +2249,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                         {pendingContent?.origin === "program" ? contentRecovery() : null}
                         <p className={styles.help}>{programDirty || !programDraft.id ? "「게시 검토」를 누르면 초안을 저장하고 바로 검토 창을 엽니다. 게시 전까지 현재 내용이 유지됩니다." : "저장한 초안과 게시본을 비교한 뒤 게시 검토에서 참가자에게 반영합니다."}</p>
                         <ConsoleFormActions>
-                          <ProductButton type="submit" variant="secondary" disabled={programDialogBusy || uploadingAttachment || programUploadUncertain || archived || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined} aria-describedby={blockedReason ? "content-program-save-reason" : undefined}>
+                          <ProductButton type="submit" variant={programDirty || !programDraft.id ? "secondary" : "ghost"} disabled={programDialogBusy || uploadingAttachment || programUploadUncertain || archived || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined} aria-describedby={blockedReason ? "content-program-save-reason" : undefined}>
                             {programDialogBusy ? "저장 중…" : "초안 저장"}
                           </ProductButton>
                           <ProductButton type="button" variant={programDirty || !editingProgram || hasChanges(programChanges(editingProgram)) ? "primary" : "secondary"}

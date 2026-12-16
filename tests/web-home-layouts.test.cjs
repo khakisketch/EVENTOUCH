@@ -23,6 +23,11 @@ const webRequire = createRequire(path.join(WEB, 'package.json'));
 const ts = webRequire('typescript');
 const read = (file) => fs.readFileSync(path.join(WEB, file), 'utf8');
 const server = require('../server/attendee-home-style.js');
+// Reopened 2026-12-16 (AD8–AD10): the fixed four-tile home is rendered for real where its entries are the contract.
+const { renderComponent } = require('./helpers/render-web-component.cjs');
+const HOME_STYLE = { heroTitle: '', heroSubtitle: '', heroLayout: 'centered', textAlign: 'center', textTone: 'light', overlay: 'none', titleScale: 'normal', imageFocus: 'center' };
+const renderHome = (props) => renderComponent('../event/[slug]/home/AttendeeHomeLanding', { eventName: '검증 행사', hasTicket: false, keyvisual: null, defaultHomeBanner: 'neutral', slug: 'demo', onOpen() {}, ...props, homeStyle: { ...HOME_STYLE, ...props.homeStyle } });
+const tileIds = (document) => [...document.querySelectorAll('nav[aria-label="참가 메뉴"] [data-home-tile]')].map((node) => node.getAttribute('data-home-tile'));
 
 function loadLib() {
   const out = ts.transpileModule(read('lib/attendee-home.ts'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -124,7 +129,14 @@ test('the landing renders one of three compositions with the same entries; the f
   const css = read('app/event/[slug]/home/home-layouts.module.css');
   assert.match(landing, /const homeStyle = normalizeHomeStyle\(homeStyleInput\);/u, 'partial or stored styles read through the defaults');
   assert.doesNotMatch(landing + css, /typography|typoHead/u, 'the typography layout is retired');
-  assert.match(landing, /const shape = layout === "tile" \? "tile" : layout === "poster" \? "circle" : "row";/u, 'poster menus are always round');
+  // Reopened 2026-12-16 (AD8–AD10, owner "이 UI 그대로 고정하자"): the layouts differ only in the banner and the photo
+  // feed; every layout draws the same four tiles (the poster's round menus and the ticket card are gone).
+  const photo = { id: 'photo-1', src: '/api/public/events/demo/files/photo-1', caption: '', name: '검증', at: '2026-12-16T01:00:00.000Z' };
+  for (const layout of ['tile', 'poster', 'instagram']) {
+    const document = renderHome({ homeStyle: { layout }, photos: [photo] });
+    assert.equal(document.querySelector('[data-layout]').getAttribute('data-layout'), layout);
+    assert.deepEqual(tileIds(document), ['qr', 'guide', 'notice', 'play'], `${layout}: the same four entries`);
+  }
   // The banner is shared with the event guide so both read the same published design.
   const heroSource = read('app/event/[slug]/home/HomeHero.tsx');
   assert.match(landing, /<HomeHero\b/u);
@@ -135,27 +147,27 @@ test('the landing renders one of three compositions with the same entries; the f
   assert.match(appearance, /const tone = fill \? bannerFillTone\(homeStyle\) : neutral \? "light" : homeStyle\.textTone;/u, 'a color banner reads its own tone');
   // instagram: a feed of approved participant photos under a slim banner.
   assert.match(landing, /const layout = homeStyle\.layout === "instagram" && !photos\.length && !preview \? "tile" : homeStyle\.layout;/u, 'a public page with no approved photo reads as the tile home; the console preview keeps the layout');
+  const empty = renderHome({ homeStyle: { layout: 'instagram' }, photos: [] });
+  assert.equal(empty.querySelector('[data-layout]').getAttribute('data-layout'), 'tile');
+  assert.equal(empty.querySelector('section[aria-label="현장 사진"]'), null, 'no empty feed on a public page');
+  const previewed = renderHome({ homeStyle: { layout: 'instagram' }, photos: [], preview: true });
+  assert.match(previewed.querySelector('section[aria-label="현장 사진"]').textContent, /승인된 참가자 사진이 여기에 표시됩니다/u, 'the preview says where the photos will go');
   assert.match(landing, /const feed = layout === "instagram" \? \(/u);
-  assert.match(landing, /\{feed\}\n\s+\{groups\.length \|\| lockedMenus\.length \? <nav className=\{L\.menus\}/u, 'the feed sits between the ticket and the menus, and an empty menu list draws no landmark');
+  // The feed sits under the four tiles; the tiles' landmark always holds the ticket and guide entries, so it is never empty.
+  assert.match(landing, /<HomeTiles\b[\s\S]*?\/>\r?\n\s+\{feed\}\r?\n\s+<footer className=\{L\.planFoot\}>/u, 'the feed sits between the tiles and the contact line');
+  const fed = renderHome({ homeStyle: { layout: 'instagram' }, photos: Array.from({ length: 14 }, (_, n) => ({ ...photo, id: `photo-${n}` })) });
+  assert.equal(fed.querySelectorAll('[data-feed-photo]').length, 12, 'at most the latest HOME_FEED_LIMIT photos');
   assert.match(landing, /photos\.slice\(0, HOME_FEED_LIMIT\)/u);
   assert.match(landing, /data-feed-photo=\{photo\.id\}/u);
-  assert.match(landing, /승인된 참가자 사진이 여기에 표시됩니다/u, 'the preview says where the photos will go');
   assert.match(css, /\.instagram \.hero \{ height: clamp\(124px, 36cqi, 176px\); \}/u);
-  assert.match(css, /\.tile \.ticketWrap, \.poster \.ticketWrap, \.instagram \.ticketWrap \{ margin-top: -26px; \}/u);
-  assert.match(css, /\.tile \.hero \{ height: clamp\(156px, 44cqi, 230px\); \}/u);
+  // 2026-12-10 (AD8): the tile banner is the event keyvisual, about the top third of the phone.
+  assert.match(css, /\.tile \.hero \{ height: clamp\(200px, 56cqi, 260px\); \}/u);
   assert.match(css, /\.poster \.hero \{ height: clamp\(300px, 88cqi, 460px\); justify-content: flex-end; \}/u);
-  assert.match(css, /\.group_tile \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/u, 'tiles are two square columns');
-  assert.match(css, /\.root \.tile \{[^}]*aspect-ratio: 1;/su);
-  assert.match(css, /\.group_tile > \.tile:last-child:nth-child\(odd\) \{[^}]*grid-column: 1 \/ -1;[^}]*aspect-ratio: auto;[^}]*min-height: calc\(\(100cqw - var\(--s3\)\) \/ 2\);/su, 'an odd last tile spans both columns at one square tile of height (2026-12-01)');
-  // The floating ticket rides over the banner's lower edge (approved tile and
-  // poster mock); the entry grid below it clears the banner by audit.
-  // The ticket's "열기" pill sits on the brand color, so its text uses the
-  // on-brand ink token (white fails contrast on the default brand), and the
-  // visible word stays in the accessible name (no aria-hidden on visible text).
-  // Reopened 2026-11-20: the pill is the event color and its ink (--ev-accent, falling back to the brand).
-  assert.match(css, /\.ticketGo \{[^}]*background: var\(--ev-accent, var\(--brand\)\)[^}]*color: var\(--ev-on-accent, var\(--on-brand\)\)/su);
-  assert.match(landing, /<span className=\{L\.ticketGo\}>열기<\/span>/u);
-  assert.doesNotMatch(landing, /ticketGo\} aria-hidden/u);
+  // Text drawn on the event color uses its on-accent ink (white fails contrast on light accents); the ticket card's
+  // 열기 pill that carried this rule is gone, the unread-notice count is where text now sits on the accent.
+  const tilesCss = read('app/event/[slug]/home/home-tiles.module.css');
+  assert.match(tilesCss, /\.count \{[^}]*background: var\(--ev-accent, var\(--ink\)\);[^}]*color: var\(--ev-on-accent, var\(--paper\)\);/su);
+  assert.doesNotMatch(landing, /ticketGo|ticketWrap/u, 'no ticket card on the home (the ticket is a tile)');
 });
 
 test('the studio is a live phone beside a short list; rows open in place; the photo layout is a real choice', () => {
@@ -198,44 +210,48 @@ test('the color field is a real picker: swatches, field, hue, hex, eyedropper, r
 });
 
 test('a menu that needs a ticket never sits above one the attendee can use', () => {
-  // 2026-12-01: without a ticket four of five entries lock, and they used to render as
-  // tiles the same size as the open ones. Open menus keep their composition; the
-  // ticket-only ones drop to one quiet list under them.
-  const landing = read('app/event/[slug]/home/AttendeeHomeLanding.tsx');
-  assert.match(landing, /const openMenus = entries\.filter\(\(menu\) => !needsTicket\(menu\)\);/u);
-  assert.match(landing, /const lockedMenus = entries\.filter\(needsTicket\);/u);
-  const nav = landing.indexOf('aria-label="참가 메뉴"');
-  const open = landing.indexOf('{groups.map((group) => (');
-  const locked = landing.indexOf('data-locked-menus=""');
-  assert.ok(nav >= 0 && open > nav, 'the open menus render inside the menu nav');
-  assert.ok(locked > open, 'the ticket-only list renders after every open menu group');
-  assert.match(landing, /lockedMenus\.map\(\(menu\) => renderEntry\(menu, "row", true\)\)/u, 'ticket-only entries take the quiet row shape');
-  assert.match(landing, /title="티켓이 있으면 열려요"/u, 'one heading explains the lock for the whole list');
-  assert.doesNotMatch(landing, /ticketNote/u, 'the old per-page lock sentence is replaced by that heading');
+  // Reopened 2026-12-16 (AD8–AD10): the home is four fixed tiles and none of them needs a ticket to open — 모바일 티켓
+  // opens the ticket screen (which offers signup or the ticket search), 행사 안내 is public, 공지사항 is public and
+  // 프로그램 opens the 참여하기 hub, where the ticket-only games and programs gather as locked rows after the open ones,
+  // below one explanation (pinned in web-attendee-unified-20261208 'Y7 hub' and below).
+  const document = renderHome({});
+  assert.deepEqual(tileIds(document), ['qr', 'guide', 'notice', 'play']);
+  assert.equal(document.querySelectorAll('[data-home-tile][disabled], [data-home-tile][aria-disabled]').length, 0, 'no tile is locked for a browser without a ticket');
+  assert.match(document.querySelector('[data-home-tile="qr"]').textContent, /신청 확인/u, 'without a ticket the ticket tile says it checks the application');
+  const shell = read('app/event/[slug]/home/HomeShell.tsx');
+  const hub = shell.slice(shell.indexOf('function PlayHub('), shell.indexOf('function NoticeTab('));
+  assert.ok(hub.indexOf('<AttendeeList label="참여할 수 있는 것">') >= 0 && hub.indexOf('<AttendeeList label="티켓이 있으면 열리는 것">') > hub.indexOf('title="참여하려면 티켓을 확인해 주세요."'), 'in the hub the locked rows come after the one explanation');
   // 2026-12-08 (Y7): "내 신청 정보" is no longer a second entry on the home (in any of the three layouts): the application
   // details live under the mobile ticket, and ?view=application opens them there.
-  assert.doesNotMatch(landing, /ApplicationEntry|내 신청 정보<\/span>/u, 'no separate application entry on the home');
-  assert.match(landing, /hasTicket \? "입장 QR · 내 신청 정보" : "신청한 티켓 확인"/u, 'the ticket entry says it holds both');
-  assert.match(read('app/event/[slug]/home/home-layouts.module.css'), /\[data-locked-menus\] \.row::after \{ opacity: 0\.5; \}/u, 'the quiet list keeps only its chevron muted');
+  const landing = read('app/event/[slug]/home/AttendeeHomeLanding.tsx');
+  const tiles = read('app/event/[slug]/home/HomeTiles.tsx');
+  assert.doesNotMatch(landing + tiles, /ApplicationEntry|내 신청 정보<\/span>|label="신청 정보"/u, 'no separate application entry on the home');
+  // AD9⑥: the ticket tile's line is the ticket's own state (입장 전 · 입장 중 · 퇴장, or the application's status).
+  assert.match(tiles, /note=\{entry \? <span className=\{T\.state\} data-state=\{entry\.state\}>\{entry\.label\}<\/span> : application \?\? \(hasTicket \? "입장 QR" : "신청 확인"\)\}/u);
 });
 
 test('tiles keep the square, center a larger icon, and the group titles stay for screen readers only (2026-12-01)', () => {
-  const css = read('app/event/[slug]/home/home-layouts.module.css');
-  const landing = read('app/event/[slug]/home/AttendeeHomeLanding.tsx');
-  assert.match(css, /\.root \.tile \{[^}]*aspect-ratio: 1;/su, 'the square tile is kept');
-  assert.match(css, /\.root \.tile \{[^}]*align-items: center;[^}]*justify-content: center;/su, 'icon and label are centered');
-  assert.match(css, /button\.tile :global\(svg\) \{[^}]*width: 44px;[^}]*height: 44px;/u, 'the tile icon is larger');
-  assert.match(css, /\.root \.tile > span:first-child > span:first-child \{[^}]*width: 44px;[^}]*height: 44px;/u, 'the icon holder grows with the icon so it never overlaps the label');
-  assert.match(css, /\.ticket :global\(svg\) \{[^}]*width: 30px;/u, 'the ticket card icon keeps its size');
-  assert.match(css, /\.root \.menus > \.quietHead \{[^}]*clip-path: inset\(50%\)/su, 'group titles are visually hidden');
-  assert.equal((landing.match(/L\.quietHead/g) || []).length, 1, 'every group heading goes through the one quiet head (the extra application-tile block is gone, Y7)');
-  assert.match(css, /\.root \.menus \.group \+ \.quietHead \+ \.group \{ margin-top: var\(--s4\); \}/u, 'hidden headings leave no gap, so the next group carries the spacing');
-  assert.doesNotMatch(css, /\.root \.tile \{[^}]*min-height: 0;/su, 'the square tile grows with large text instead of clipping its label');
-  assert.match(landing, /title=\{group\.category === "info" \? "행사 안내" : "행사 참여"\}/u, 'the headings still exist for assistive technology');
+  // Reopened 2026-12-16 (AD8): the four tiles are the owner's plan — white rounded cards in two columns, icon over a
+  // visible label and one live line. There are no groups any more (the visually hidden 행사 안내 / 행사 참여 headings
+  // went with them): the one landmark is named 참가 메뉴 and every tile's name is its visible label and line.
+  const css = read('app/event/[slug]/home/home-tiles.module.css');
+  const tiles = read('app/event/[slug]/home/HomeTiles.tsx');
+  assert.match(css, /\.grid \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/su, 'two columns');
+  assert.match(css, /\.tile \{[^}]*justify-items: center;[^}]*align-content: center;/su, 'icon and label are centered');
+  assert.match(css, /\.tile \{[^}]*min-height: 112px;/su, 'a tile is far above the 44px touch target');
+  assert.match(css, /\.tile \{[^}]*word-break: keep-all;/su, 'Korean labels break between words');
+  assert.match(css, /\.icon \{[^}]*width: calc\(var\(--s6\) \+ var\(--s2\)\);[^}]*height: calc\(var\(--s6\) \+ var\(--s2\)\);/su, 'the tile icon is large');
+  assert.match(css, /\.tile:focus-visible \{ outline: 2px solid/u, 'keyboard focus is visible');
+  assert.match(tiles, /<span className=\{T\.icon\} aria-hidden="true">\{icon\}<\/span>\s*<span className=\{T\.label\}>\{label\}<\/span>/u, 'the icon is decorative; the label is the visible name');
+  assert.doesNotMatch(tiles + read('app/event/[slug]/home/AttendeeHomeLanding.tsx'), /L\.quietHead/u, 'no hidden group headings remain');
+  const document = renderHome({});
+  assert.equal(document.querySelectorAll('nav[aria-label="참가 메뉴"]').length, 1);
+  for (const tile of document.querySelectorAll('[data-home-tile]')) assert.ok(tile.textContent.trim(), 'every tile has a visible name');
 });
 
 test('games gather in one 참여하기 hub, the detail header is a quiet bar, and the hub honors the operator settings (2026-12-01)', () => {
   const landing = read('app/event/[slug]/home/AttendeeHomeLanding.tsx');
+  const tiles = read('app/event/[slug]/home/HomeTiles.tsx');
   const shell = read('app/event/[slug]/home/HomeShell.tsx');
   const css = read('app/event/[slug]/home/home.module.css');
   assert.match(landing, /\{ key: "play", label: "참여하기", category: "info" \}/u, 'one hub entry replaces the per-game tiles');
@@ -244,7 +260,15 @@ test('games gather in one 참여하기 hub, the detail header is a quiet bar, an
   assert.match(landing, /!settings\.hidden\.includes\(key\) && !unavailable\.includes\(key\)/u, 'hidden and disabled games never appear');
   // W56: the rule lives in homeEntries so the console compares what the home really draws.
   assert.match(landing, /play: playMenuKeys\(homeMenus, unavailable\)\.length > 0 \|\| hasPrograms,/u);
-  assert.match(landing, /const entries: Menu\[\] = \[\.\.\.noticeEntries, \.\.\.\(drawn\.play \? \[playMenu\] : \[\]\)\];/u);
+  // Reopened 2026-12-16 (AD8): the 프로그램 tile is the hub's one entry on the home; its line counts what the enabled
+  // games and programs have open, and no game has a tile of its own.
+  assert.match(landing, /const play = playCircle\(drawn\.play, programs, roulette,/u, 'the tile line follows the same enabled set');
+  assert.match(tiles, /onClick=\{\(\) => \{ if \(play\) remember\(playKey\); onOpen\?\.\("play"\); \}\}/u);
+  assert.doesNotMatch(tiles, /onOpen\?\.\("(lucky|roulette|vote|stamp)"\)/u, 'no per-game tile');
+  const hidden = renderHome({ unavailable: ['lucky', 'roulette', 'vote', 'stamp'], programs: [{ id: 'p1', title: '열린 투표', status: 'OPEN' }] });
+  assert.match(hidden.querySelector('[data-home-tile="play"]').textContent, /열린 프로그램 없음/u, 'with every game off and no published program the tile lights nothing');
+  const open = renderHome({ hasPrograms: true, programs: [{ id: 'p1', title: '열린 투표', status: 'OPEN' }] });
+  assert.match(open.querySelector('[data-home-tile="play"]').textContent, /1개 진행 중/u);
   assert.doesNotMatch(landing, /참여 콘텐츠 보기/u, 'the separate engage link is folded into the hub');
   assert.match(shell, /activeTab === "play" && \(\s*<PlayHub/su, 'the hub is a home tab, so back, focus and the unsaved-work guard behave like the others');
   // 2026-12-08 (Y7): each program is listed by its own title and opens its own work screen, still with the route back to the hub.

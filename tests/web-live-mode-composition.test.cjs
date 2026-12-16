@@ -250,7 +250,8 @@ test("gates: stage, permission and feature decide what can be pressed", () => {
   const panes = read("LivePanes.tsx");
   assert.match(workspace, /model\.stage === "DRAFT" \|\| model\.stage === "READY"/u);
   assert.match(workspace, /행사를 진행 중 단계로 바꾸면 사용할 수 있습니다/u);
-  assert.match(workspace, /settings#settings-stage/u);
+  // Reopened 2026-12-16 (AF6, owner 2026-12-14): the stage is changed in the overview's 「진행 단계」 card, not in 행사 설정.
+  assert.match(workspace, /<ProductLink variant="primary" href=\{`\$\{base\}#event-stage`\}>개요에서 단계 바꾸기<\/ProductLink>/u);
   assert.match(workspace, /const live = model\.stage === "LIVE"/u, "ended and archived are read-only");
   for (const [key, command] of [["display", "display.set"], ["programs", "module.status"], ["draws", "draw.program.run"], ["rewards", "reward.fulfill"]]) {
     assert.match(workspace, new RegExp(`${key}: live && .*canWriteEvent\\(capabilities, "${command.replace(".", "\\.")}"\\)`, "u"), `${key} gate mirrors ${command}`);

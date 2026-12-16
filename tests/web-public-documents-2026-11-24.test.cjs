@@ -85,8 +85,13 @@ test('an over-long contact is cut to the 200 characters the server allows', () =
 });
 
 test('every place that sends an attendee to the organizer shows the contact it has', () => {
-  const guidance = read(`${EVENT}/attendee-guidance.ts`);
-  assert.match(guidance, /value \? `문의: \$\{value\}` : fallback/);
+  // Reopened 2026-12-16 (2026-12-10): a contact the organizer already wrote as 「현장 문의: …」 is not prefixed twice;
+  // any other contact is still shown after 「문의:」 and an empty one still falls back to the plain ask.
+  const { organizerContactLine } = load(`${EVENT}/attendee-guidance.ts`);
+  assert.equal(organizerContactLine(' 02-123-4567 '), '문의: 02-123-4567');
+  assert.equal(organizerContactLine('현장 문의: 010-0000-0000'), '현장 문의: 010-0000-0000');
+  assert.equal(organizerContactLine(''), '행사 주최 측에 문의하세요.');
+  assert.equal(organizerContactLine(null, '데스크에 문의하세요.'), '데스크에 문의하세요.');
   // Screens that only knew "ask the organizer" now read the public contact once, when they need it.
   const hook = read('lib/use-public-organizer-contact.ts');
   assert.match(hook, /publicRecoveryContact\(data\.workspace, data\.event\?\.features\)/);
@@ -101,7 +106,8 @@ test('every place that sends an attendee to the organizer shows the contact it h
   assert.match(register, /organizerContactLine\(recoveryContact\)/);
   // The consent area links the policy in a new tab so the half-filled form stays.
   assert.match(register, /href="\/privacy" target="_blank" rel="noopener noreferrer"/);
-  assert.match(read(`${EVENT}/ticket/TicketView.tsx`), /행사 운영자\{state\.contact \? `\(\$\{state\.contact\}\)` : ""\}에게 문의하세요/);
+  // Reopened 2026-12-16: the application note says the contact through the same shared line (no doubled 「문의」).
+  assert.match(read(`${EVENT}/ticket/TicketView.tsx`), /변경이 필요하면 \{organizerContactLine\(state\.contact, "행사 운영자에게 문의하세요\."\)\}/);
 });
 
 // ---- decision 7: one support address ---------------------------------------------------------

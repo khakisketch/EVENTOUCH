@@ -30,8 +30,17 @@ test('Y7 home: every layout drops the second application entry; the ticket entry
     const labels = [...document.querySelectorAll('button, a')].map((node) => node.textContent.replace(/\s+/g, ' ').trim());
     assert.ok(!labels.some((label) => /^내 신청 정보/.test(label)), `${layout}: no 내 신청 정보 entry of its own`);
     assert.ok(labels.some((label) => label.includes('모바일 티켓')), `${layout}: the one ticket entry stays`);
+    // Reopened 2026-12-16 (AD9⑥): the details stay folded under the ticket (next test); the ticket tile's small line is
+    // the ticket's own state instead of a list of what it holds.
+    assert.equal(document.querySelector('[data-home-tile="qr"]').textContent.replace(/\s+/g, ' ').trim(), '모바일 티켓입장 QR', `${layout}: a ticket with no known status says 입장 QR`);
   }
-  assert.match(landing, /"입장 QR · 내 신청 정보"/u);
+  const pending = renderComponent('../event/[slug]/home/AttendeeHomeLanding', {
+    eventName: '검증 행사', hasTicket: true, keyvisual: null, defaultHomeBanner: 'neutral', slug: 'demo', onOpen() {},
+    attendee: { name: '검증', status: '승인 대기' },
+    homeStyle: { heroTitle: '', heroSubtitle: '', heroLayout: 'centered', textAlign: 'center', textTone: 'light', overlay: 'none', titleScale: 'normal', imageFocus: 'center' },
+  });
+  assert.match(pending.querySelector('[data-home-tile="qr"]').textContent, /승인 대기/u, 'the application status shows on the one ticket entry');
+  assert.equal(pending.querySelectorAll('[data-home-tile]').length, 4, 'no second application tile');
 });
 
 test('Y7 ticket: one pass, the application details folded under it, and ?view=application opens them', () => {
@@ -88,7 +97,8 @@ test('Y7 ticket: "처음 신청하기" follows the real intake and the guide lab
 });
 
 test('Y7 guide: one back arrow and the event name as the only h1; no duplicate home or ticket links', () => {
-  assert.match(guide, /className=\{styles\.guideBack\} href=\{`\$\{guideHref\}\/home`\} aria-label="참가자 홈으로 돌아가기"/u);
+  // Reopened 2026-12-16: the console's attendee preview keeps ?preview=attendee on the way back.
+  assert.match(guide, /className=\{styles\.guideBack\} href=\{`\$\{guideHref\}\/home\$\{attendeePreview \? "\?preview=attendee" : ""\}`\} aria-label="참가자 홈으로 돌아가기"/u);
   assert.match(guide, /<p className=\{styles\.eventName\}>행사 안내<\/p><h1>\{event\.name\}<\/h1>/u);
   assert.equal((guide.match(/<h1\b/g) ?? []).length, 1);
   assert.doesNotMatch(guide, /참가자 홈 <span/u, 'the repeated 참가자 홈 buttons at the foot are gone');
@@ -97,9 +107,14 @@ test('Y7 guide: one back arrow and the event name as the only h1; no duplicate h
   // Public address, anchors, auto refresh and the sign-up/ticket choice stay.
   for (const id of ['public-program', 'public-booth-map', 'public-venue']) assert.match(guide, new RegExp(`id: "${id}"|id="${id}"`, 'u'));
   assert.match(guide, /<GuideAutoRefresh slug=\{slug\} renderedAt=\{Date\.now\(\)\} \/>/u);
-  assert.match(guide, /다른 참가자 신청 \(새 탭\)/u);
+  // Reopened 2026-12-16 (AD1): a tab that holds a ticket sees no signup or ticket button here (the ticket is a home
+  // tile); only a ticketless visitor gets 참가 신청하기 and the ticket search, since this address is also the promo page.
+  assert.equal((guide.match(/<TabTicketChoice slug=\{slug\} whenPresent=\{null\}>/g) ?? []).length, 2, 'both ticket choices draw nothing for a ticket holder');
+  assert.doesNotMatch(guide, /다른 참가자 신청 \(새 탭\)|label="내 티켓 열기"/u);
   assert.match(guide, /이미 신청했다면 내 티켓 찾기/u);
-  assert.match(guide, /<GuideNoticeList notices=\{notices\} imageSrc=\{photoUrl\} \/>/u);
+  // Reopened 2026-12-16 (AD1): the notices left the guide for the home (공지사항 tile, stories and the notice menu, which
+  // keep the shared GuideNoticeList; see 'Y7 notices' and web-rich-text).
+  assert.doesNotMatch(guide, /<GuideNoticeList|import GuideNoticeList|public-notices|workspace\.notices/u);
 });
 
 test('Y7 notices: the home and the guide render the same list, from the same public notices', () => {
@@ -194,8 +209,16 @@ test('Y7 review fixes: locked programs, back names, empty landmarks, :has fallba
   assert.match(home, /activeTab === "play" \? "play" : activeTab === "qr" \|\| activeTab === "application" \? "ticket" : null/u);
   assert.match(home, /\{ name: "모바일 티켓", moved: "모바일 티켓으로" \}/u);
   // L2: no empty landmark when there is nothing to list.
-  assert.match(landing, /\{groups\.length \|\| lockedMenus\.length \? <nav className=\{L\.menus\} aria-label="참가 메뉴">/u);
-  assert.match(guide, /acceptingSignup \|\| !recoveryBlocked \? <nav className=\{styles\.guideLinks\}/u);
+  // Reopened 2026-12-16 (AD10): the home's 참가 메뉴 is the four fixed tiles, so even with every optional entry off it
+  // never stands empty; the guide's link row exists only with its one link (AD1).
+  const bare = renderComponent('../event/[slug]/home/AttendeeHomeLanding', {
+    eventName: '검증 행사', hasTicket: false, keyvisual: null, defaultHomeBanner: 'neutral', slug: 'demo', onOpen() {},
+    unavailable: ['notice', 'lucky', 'roulette', 'vote', 'stamp'], homeMenus: { hidden: ['notice', 'lucky', 'roulette', 'vote', 'stamp'] },
+    homeStyle: { heroTitle: '', heroSubtitle: '', heroLayout: 'centered', textAlign: 'center', textTone: 'light', overlay: 'none', titleScale: 'normal', imageFocus: 'center' },
+  });
+  assert.equal(bare.querySelectorAll('nav[aria-label="참가 메뉴"]').length, 1);
+  assert.ok(bare.querySelectorAll('nav[aria-label="참가 메뉴"] [data-home-tile]').length > 0, 'the menu landmark is never empty');
+  assert.match(guide, /acceptingSignup && !recoveryBlocked \? \(\s*<nav className=\{styles\.guideLinks\} aria-label="행사 안내와 참여">\s*<ProductLink/u);
   // L3: the drawn radio dot replaces the native one only where :has() works.
   assert.match(engageCss, /@supports selector\(:has\(\*\)\) \{\s*\.moduleCard \.scoreChoice input \{ position: absolute;/u);
   // L4: the chosen file name follows the input, which is gone with the card or the kind tab.

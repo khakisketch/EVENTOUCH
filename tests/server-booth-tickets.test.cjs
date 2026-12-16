@@ -574,12 +574,15 @@ test('opening a booth link never sends a certification: only the button, scanner
   const effect = tab.match(/useEffect\(\(\) => \{\s*setLinkedBoothId\([^;]*\);\s*\}, \[\]\);/);
   assert.ok(effect, 'the booth-link effect is a lone setLinkedBoothId call');
   assert.doesNotMatch(effect[0], /submit|onVisit|fetch/);
-  // the certification is reached from exactly three entry points
+  // the certification is reached only from explicit user actions.
+  // Reopened 2026-12-16 (stamp board, mockup ⑩): the full-screen scanner carries its own 「코드 입력」 sheet besides the
+  // board's 「코드로 입력하기」 form, so there are four entry points, each a press, a scan or a submitted form.
   const calls = [...tab.matchAll(/void submit\(/g)].length;
-  assert.equal(calls, 3, 'button, in-app scanner, manual form');
+  assert.equal(calls, 4, 'button, in-app scanner, scanner code sheet, board code form');
   assert.match(tab, /onClick=\{\(\) => void submit\(`ET:BOOTH:\$\{eventId\}:\$\{linkedBooth\.id\}`\)\}/);
   assert.match(tab, /onDetected=\{\(scanned\) => \{[^}]*void submit\(scanned\)/);
   assert.match(tab, /onSubmit=\{\(event\) => \{\s*event\.preventDefault\(\);\s*void submit\(code\);/);
+  assert.match(tab, /onSubmit=\{\(event\) => \{\s*event\.preventDefault\(\);\s*setManualOpen\(false\);\s*void submit\(code\);/);
   assert.equal([...tab.matchAll(/onVisit\(/g)].length, 1, 'only submit() calls onVisit');
   assert.equal([...source.matchAll(/"booth\.visit", \{ code \}/g)].length, 1, 'one command call site');
   // the booth button explains itself instead of silently doing nothing

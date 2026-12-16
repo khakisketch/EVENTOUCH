@@ -66,8 +66,8 @@ async function main() {
       body: { commandId: crypto.randomUUID(), command: 'timetable.save', payload: { timetable: { image: { fileId: otherFile }, alt: '다른 운영자의 시간표' }, expected: { fileId: (await harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [eventId])).rows[0].payload.timetable.image.fileId, alt: '첫 시간표' } } },
     });
     assert.equal(theirs.status, 200, JSON.stringify(theirs.json));
-    await page.getByRole('button', { name: '타임테이블 저장' }).click({ timeout: 5000 }).catch(async (error) => { await page.screenshot({ path: path.join(OUT, 'debug-conflict.png'), fullPage: true }); console.log('alt now', await page.locator('#content-timetable-alt').inputValue()); throw error; });
-    await page.getByText('다른 운영자가 타임테이블을 변경했습니다').waitFor().catch(async (error) => { await page.screenshot({ path: path.join(OUT, 'debug-conflict.png'), fullPage: true }); console.log(JSON.stringify(saves())); throw error; });
+    await page.getByRole('button', { name: '타임테이블 저장' }).click({ timeout: 5000 }).catch(async (error) => { await page.screenshot({ path: path.join(OUT, 'debug-conflict-save.png'), fullPage: true }); console.log('alt now', await page.locator('#content-timetable-alt').inputValue()); throw error; });
+    await page.getByText('다른 운영자가 타임테이블을 변경했습니다').waitFor().catch(async (error) => { await page.screenshot({ path: path.join(OUT, 'debug-conflict-notice.png'), fullPage: true }); console.log(JSON.stringify(saves())); throw error; });
     const staleId = saves().at(-1).commandId;
     await page.getByRole('button', { name: '타임테이블 저장' }).click();
     await page.getByText('다른 운영자가 타임테이블을 변경했습니다').waitFor();
