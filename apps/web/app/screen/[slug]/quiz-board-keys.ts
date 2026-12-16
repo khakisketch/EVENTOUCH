@@ -34,14 +34,24 @@ function ignoredTarget(target: EventTarget | null): boolean {
   return element.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(element.tagName);
 }
 
-function fixedCommandId(eventId: string, revision: number): string {
-  // One id per stage: two windows pressing for the same stage replay one receipt.
-  return `quiz-live-${eventId}-${revision}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 128);
+// Receipts are keyed by command id alone, across events. The id therefore carries a random per-tab nonce and the
+// stage revision, never anything readable from the public page (event id, slug): a retry of the same step from this
+// tab reuses the id, and nobody can pre-claim it from outside.
+function newTabNonce(): string {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID().replace(/-/g, "");
+  } catch { /* fall through */ }
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+}
+
+export function quizCommandId(tabNonce: string, revision: number): string {
+  return `quiz-live-${tabNonce}-${revision}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 128);
 }
 
 function liveFromBody(body: unknown): QuizLiveView | null {
   const live = body && typeof body === "object" ? (body as { quizLive?: Record<string, unknown> }).quizLive : null;
-  if (!live || typeof live.phase !== "string" || !Array.isArray(live.moduleIds) || !Number.isSafeInteger(live.revision)) return null;
+  // An ended quiz is not a scene: only an active one may stand in for the public read.
+  if (!live || live.active !== true || typeof live.phase !== "string" || !Array.isArray(live.moduleIds) || !Number.isSafeInteger(live.revision)) return null;
   const moduleIds = live.moduleIds.filter((id): id is string => typeof id === "string");
   const index = Number.isSafeInteger(live.index) ? Number(live.index) : 0;
   return {
@@ -57,11 +67,15 @@ export function useQuizBoardKeys(publicLive: QuizLiveView | null, eventId: strin
   hint: string | null;
 } {
   const [viewPos, setViewPos] = useState<number | null>(null);
-  const [override, setOverride] = useState<QuizLiveView | null>(null);
+  // `ended` remembers the revision at which a command answered "no longer active", until the public read catches up.
+  const [override, setOverride] = useState<{ live: QuizLiveView | null; revision: number } | null>(null);
+  const tabNonce = useRef("");
+  if (!tabNonce.current) tabNonce.current = newTabNonce();
   const [hint, setHint] = useState<string | null>(null);
   const sending = useRef(false);
   // A command answer newer than the last poll wins until the poll catches up.
-  const live = override && (!publicLive || override.revision > publicLive.revision) ? override : publicLive;
+  // Only a newer answer than the public read stands in for it; with no public live quiz nothing can be revived.
+  const live = !publicLive ? null : override && override.revision > publicLive.revision ? override.live : publicLive;
   const serverPos = live ? quizPosition(live.phase, live.index) : 0;
   const liveRef = useRef(live);
   liveRef.current = live;
@@ -71,6 +85,10 @@ export function useQuizBoardKeys(publicLive: QuizLiveView | null, eventId: strin
   useEffect(() => {
     if (viewPos !== null && viewPos >= serverPos) setViewPos(null);
   }, [viewPos, serverPos]);
+  // Drop the stand-in as soon as the public read has caught up, or the quiz is gone / restarted (revision went down).
+  useEffect(() => {
+    if (override && (!publicLive || publicLive.revision >= override.revision)) setOverride(null);
+  }, [override, publicLive]);
   useEffect(() => {
     if (!enabled) { setViewPos(null); setHint(null); }
   }, [enabled]);
@@ -86,13 +104,14 @@ export function useQuizBoardKeys(publicLive: QuizLiveView | null, eventId: strin
       const response = await consoleFetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ commandId: fixedCommandId(eventId, current.revision), command: "quiz.live.next", payload: { expectedRevision: current.revision } }),
+        body: JSON.stringify({ commandId: quizCommandId(tabNonce.current, current.revision), command: "quiz.live.next", payload: { expectedRevision: current.revision } }),
       }).catch(() => null);
       if (!response) { setHint("연결하지 못했습니다. 다시 눌러 주세요"); return; }
       const body = await response.json().catch(() => null) as unknown;
       if (response.ok) {
         const next = liveFromBody(body);
-        if (next) setOverride(next);
+        const revision = body && typeof body === "object" ? Number((body as { quizLive?: { revision?: unknown } }).quizLive?.revision) : NaN;
+        if (Number.isSafeInteger(revision)) setOverride({ live: next, revision });
         setHint(null);
       } else if (response.status === 401 || response.status === 403) {
         setHint("이 계정은 퀴즈를 진행할 권한이 없습니다");

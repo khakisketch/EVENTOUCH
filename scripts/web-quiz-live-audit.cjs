@@ -106,6 +106,27 @@ async function main() {
     await opBoard.screenshot({ path: path.join(SHOTS, 'board-reveal-1920.png') });
     await phonePage.getByText('내 결과: 정답입니다').waitFor({ timeout: 15000 });
 
+    // END, console path: ending from the console must not leave a revived question on the board.
+    const current = await live();
+    if (current.active) await write('quiz.live.end', { expectedRevision: current.revision });
+    await opBoard.waitForTimeout(2500);
+    assert.equal(await opBoard.getByText('답변 받는 중').count(), 0, 'console-ended quiz is not revived on the board');
+    assert.equal(await opBoard.getByText('곧 시작합니다').count(), 0, 'no intro revived after the end');
+    await opBoard.screenshot({ path: path.join(SHOTS, 'board-after-console-end-1920.png') });
+    // END, key path: run the rest with Space only and check the board after the last press.
+    await write('quiz.live.start', { expectedRevision: (await live()).revision });
+    for (let step = 0; step < 6; step += 1) {
+      const state = await live();
+      if (!state.active) break;
+      await opBoard.waitForTimeout(1200);
+      await opBoard.keyboard.press('Space');
+      for (let wait = 0; wait < 20; wait += 1) { if ((await live()).revision > state.revision) break; await opBoard.waitForTimeout(300); }
+    }
+    assert.equal((await live()).active, false, 'Space walked the quiz to its end');
+    await opBoard.waitForTimeout(2500);
+    assert.equal(await opBoard.getByText('답변 받는 중').count(), 0, 'key-ended quiz is not revived on the board');
+    await opBoard.screenshot({ path: path.join(SHOTS, 'board-after-key-end-1920.png') });
+
     // Console panel.
     const consoleCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     await consoleCtx.addCookies([{ ...cookieForContext(f, 'manager'), url: f.baseUrl }]);

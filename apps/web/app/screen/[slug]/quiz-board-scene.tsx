@@ -56,6 +56,8 @@ export function quizLiveSelected(
   key: string; title: string; body: React.ReactNode; join?: boolean; joinPurpose?: "page"; lead?: React.ReactNode;
   quiz?: { scale: string; state: "open" | "closed" | "revealed" };
 } | null {
+  // Only these four are scenes; an ended quiz is not one (the board returns to its own output).
+  if (!["INTRO", "QUESTION", "CLOSED", "REVEAL"].includes(live.phase)) return null;
   const phase = view ? view.phase : live.phase;
   const index = view ? view.index : live.index;
   const style = {
