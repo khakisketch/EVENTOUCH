@@ -244,7 +244,8 @@ test('participation screen refreshes quietly and only while idle', () => {
   // Same condition as the leave warning: typed input, drafts, conflicts, pending requests, submitting.
   assert.match(engage, /refreshBlockedRef\.current = hasInput \|\| Object\.keys\(previousResponseDrafts\)\.length > 0 \|\| Object\.keys\(contentConflicts\)\.length > 0 \|\| hasMemoryRequest \|\| submitting !== null/u);
   assert.match(engage, /document\.visibilityState !== "visible"/u);
-  assert.match(engage, /if \(refreshBlockedRef\.current \|\| inFlightRef\.current\) return;/u);
+  // A live quiz keeps reading while only a quiz answer is typed (the phase must not freeze behind a half-typed answer).
+  assert.match(engage, /\(liveQuizOn \? refreshBlockedExceptQuizRef\.current : refreshBlockedRef\.current\) \|\| inFlightRef\.current\) return;/u);
   // A silent refresh never swaps a readable screen for an error.
   assert.match(engage, /const fail = \(next: EngageState\) => \{ if \(!silent\) setState\(next\); \}/u);
   assert.doesNotMatch(engage, /setState\(\{ kind: "failed"/u, 'every failure in the load goes through fail()');

@@ -1139,6 +1139,12 @@ export function confirmsModuleSave(payload: unknown, value: unknown): boolean {
     if (JSON.stringify(module[key]) !== JSON.stringify(expected)) return false;
   }
   if (Object.hasOwn(input, "resultsAfterClose") && (module.resultsAfterClose === true) !== (input.resultsAfterClose === true)) return false;
+  if (Object.hasOwn(input, "answers")) {
+    if (!Array.isArray(input.answers) || !Array.isArray(module.answers) || module.answers.length === 0) return false;
+    // The server drops blanks and answers that compare equal; the saved list is a subset in the same order and starts at the first one sent.
+    const sent = (input.answers as unknown[]).map((item) => typeof item === "string" ? item.trim() : "").filter(Boolean);
+    if (!sent.length || module.answers[0] !== sent[0] || module.answer !== sent[0] || module.answers.some((item) => !sent.includes(item as string))) return false;
+  }
   return !Object.hasOwn(input, "answer") || (typeof input.answer === "string" && module.answer === input.answer.trim());
 }
 

@@ -76,7 +76,8 @@ test('selection rules, the draw scene and the stale notice are unchanged', () =>
 // place; only the status words and the slot below the rule change. The answer never
 // renders before the reveal, and a closed unrevealed quiz holds the public response count.
 test('an on-air quiz keeps one stage; the answer stays reveal-gated', () => {
-  const start = board.indexOf('data.display.type === "quiz"');
+  // The live-quiz branch (quiz-board-scene.tsx) precedes this one; the single-quiz scene starts at its own module check.
+  const start = board.indexOf('data.display.type === "quiz" && module');
   const scene = board.slice(start, board.indexOf('data.display.type === "draw" && module', start));
   assert.match(scene, /\(module\.revealed \|\| module\.status === "OPEN" \|\| module\.status === "CLOSED"\)/u, 'an on-air quiz remains after closing');
   assert.match(scene, /key: `quiz-\$\{module\.id\}`/u);

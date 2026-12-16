@@ -595,3 +595,26 @@
 @media (max-width: 380px) {
   .moduleCard .scoreChoice { flex-direction: column; align-items: center; gap: 2px; padding-block: var(--s2); }
 }
+
+/* Live quiz: one question at a time. The operator's colors arrive as variables only. */
+.quizLiveBanner {
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--quiz-bg, var(--paper));
+  color: var(--quiz-text, var(--ink));
+  word-break: keep-all;
+}
+
+/* The operator's quiz colors reach the current question card; tokens stay the fallback. */
+.moduleCard[data-quiz-live] {
+  background: var(--quiz-bg, var(--paper));
+  color: var(--quiz-text, var(--ink));
+  word-break: keep-all;
+}
+
+/* Headings, labels and the disclosure summary take the operator's text color, not the page ink. */
+.moduleCard[data-quiz-live] h2,
+.moduleCard[data-quiz-live] label,
+.moduleCard[data-quiz-live] summary,
+.moduleCard[data-quiz-live] p {
+  color: inherit;
+}

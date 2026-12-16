@@ -9,6 +9,8 @@ import { useScreenWakeLock } from "../../../lib/use-screen-wake-lock";
 import { BangIcon, InfoIcon } from "../../console/console-ui/ConsoleIcons";
 import JoinCard from "./JoinCard";
 import { useDrawBoardKeys, type DrawKeyPhase, type DrawKeyProgram } from "./draw-board-keys";
+import { quizBoardFields, quizLiveSelected } from "./quiz-board-scene";
+import { useQuizBoardKeys, type QuizLiveView } from "./quiz-board-keys";
 
 // Venue-screen status vocabulary (design-system application 2026-11-20): every
 // state is an icon, words and a tone on the dark stage; colour never carries
@@ -114,6 +116,8 @@ type BoardModule = {
   resultsHidden: boolean;
   revealed: boolean;
   answer: string;
+  /** Quiz only, public once revealed. */
+  answers: string[];
   /** Participation state; the quiz problem scene needs OPEN. */
   status: string;
   /** Aggregate quiz response count (public, who-free); polls use counts. */
@@ -154,6 +158,11 @@ type BoardData = {
   questions: BoardQuestion[];
   photos: BoardPhoto[];
   display: DisplaySelection;
+  eventId: string;
+  /** Client logo for the quiz opening scene (the published page logo; empty when none). */
+  logo: string;
+  quizLive: QuizLiveView | null;
+  quizConfig: { menuTitle: string; textColor: string; bgColor: string };
 };
 
 type BoardState =
@@ -195,6 +204,9 @@ function toBoard(
       questions?: unknown;
       photos?: unknown;
       display?: unknown;
+      quizLive?: unknown;
+      quizConfig?: unknown;
+      branding?: unknown;
     } | null;
   }
 ): BoardData | null {
@@ -269,6 +281,7 @@ function toBoard(
           resultsHidden: module.resultsHidden === true,
           revealed: module.revealed === true,
           answer: text(module.answer),
+          answers: Array.isArray(module["answers"]) ? module["answers"].filter((item): item is string => typeof item === "string") : [],
           status: text(module.status),
           responseCount: Number(module.count) || 0,
           drawHistory,
@@ -360,6 +373,7 @@ function toBoard(
     questions,
     photos,
     display,
+    ...quizBoardFields(slug, data.event.id, workspace),
   };
 }
 
@@ -659,7 +673,12 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
   const visibleDrawReady = state.kind === "ready" && (
     state.data.display.type === "draw" || state.data.modules.some((module) => module.type === "draw")
   );
-  const pollDelay = visibleDrawReady
+  const quizKeys = useQuizBoardKeys(
+    state.kind === "ready" ? state.data.quizLive : null,
+    state.kind === "ready" ? state.data.eventId : "",
+    state.kind === "ready" && state.data.display.type === "quiz" && state.data.quizLive !== null,
+  );
+  const pollDelay = visibleDrawReady || quizKeys.live
     ? ACTIVE_DRAW_POLL_MS
     : POLL_MS;
   const onRevealComplete = useCallback((id: string) => {
@@ -929,6 +948,8 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
         </div>
       ),
     };
+  } else if (data.display.type === "quiz" && quizKeys.live && (selected = quizLiveSelected(data, quizKeys.live, quizKeys.view, quizKeys.hint))) {
+    // The live quiz scene is built in quiz-board-scene.tsx.
   } else if (data.display.type === "quiz" && module && module.type === "quiz" && (module.revealed || module.status === "OPEN" || module.status === "CLOSED")) {
     // The answer renders only behind module.revealed (the public projection withholds it
     // until then). Once revealed the quiz no longer takes responses, so the card says it
