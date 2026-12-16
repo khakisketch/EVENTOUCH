@@ -74,6 +74,8 @@ type AttendeeHomeLandingProps = {
   rankedVote?: boolean;
   // Registration is open: the 신청 정보 tile of a browser with no ticket says 「신청하기」, else 「신청 내역 찾기」.
   canApply?: boolean;
+  /** Ticket recovery is unavailable here (no SMS): the 신청 정보 tile must not promise 「신청 내역 찾기」. */
+  recoveryBlocked?: boolean;
   // What a browser without a ticket is offered under the usable rows (the 참여하기 hub's own explanation and actions).
   ticketPanel?: ReactNode;
   // Approved participant photos, newest first, for the photo-first layout.
@@ -137,6 +139,7 @@ export default function AttendeeHomeLanding({
   hasTimetable = false,
   rankedVote = false,
   canApply = true,
+  recoveryBlocked = false,
   ticketPanel = null,
   photos = [],
   sessions = [],
@@ -163,7 +166,8 @@ export default function AttendeeHomeLanding({
       id: `notice:${notice.id || notice.title}@${notice.at ?? ""}`, kind: "notice" as const, title: notice.title, body: notice.body, pinned: Boolean(notice.pinned), color: notice.color, textColor: notice.textColor, at: notice.at,
     })) : []),
   ];
-  const status = preview ? "참가 확정" : hasTicket ? attendee?.status ?? null : null;
+  // The console preview follows its 「첫 방문」 / 「등록 후」 choice: no ticket reads as the real no-ticket home, a ticket as a confirmed holder.
+  const status = hasTicket ? (preview ? "참가 확정" : attendee?.status ?? null) : null;
   const entry = entryState(status, clock, event, sessions);
   // The application itself stays confirmed while its holder walks in and out.
   const application = status === "입장 중" || status === "입장 완료" ? "참가 확정" : status;
@@ -217,8 +221,9 @@ export default function AttendeeHomeLanding({
         stories={drawn.notice ? stories : []}
         entry={entry}
         application={application}
-        hasTicket={hasTicket || preview}
+        hasTicket={hasTicket}
         canApply={canApply}
+        recoveryBlocked={recoveryBlocked}
         programsOpen={programsOpen}
         hasTimetable={hasTimetable}
         preview={preview}

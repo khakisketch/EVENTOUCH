@@ -155,8 +155,8 @@ test('the landing renders one of three compositions with the same entries; the f
   assert.match(landing, /const feed = layout === "instagram" \? \(/u);
   // The photo feed stays right under the four tiles, as before, and the extra menus (2026-12-16) follow it; the tiles' landmark always holds the ticket and application entries, so it is never empty.
   assert.match(landing, /<HomeTiles\b[\s\S]*?\/>\r?\n\s+\{feed\}\r?\n[\s\S]*?<HomeExtraMenus\b[\s\S]*?\/>\r?\n\s+<footer className=\{L\.planFoot\}>/u, 'the feed sits between the tiles and the extra menus');
-  // The console's 「첫 방문」 preview is a browser without a ticket: the extra menus take the plain flag (the tiles keep their preview wording).
-  assert.match(landing, /<HomeExtraMenus\b[\s\S]*?\n\s+hasTicket=\{hasTicket\}\n/u, 'the first-visit preview draws the locked-row layout');
+  // The console's 「첫 방문」 preview is a browser without a ticket: the extra menus and the tiles take the plain flag.
+  assert.match(landing, /<HomeExtraMenus\b[\s\S]*?\r?\n\s+hasTicket=\{hasTicket\}\r?\n/u, 'the first-visit preview draws the locked-row layout');
   const feedFirst = renderHome({ homeStyle: { layout: 'instagram' }, photos: [photo], hasTicket: true, programs: [{ id: 'q', type: 'quiz', title: '퀴즈', status: 'OPEN' }] });
   assert.ok(feedFirst.querySelector('section[aria-label="현장 사진"]').compareDocumentPosition(feedFirst.querySelector('[data-home-extras]')) & 4, 'rendered: the photo feed comes before the extras card');
   const fed = renderHome({ homeStyle: { layout: 'instagram' }, photos: Array.from({ length: 14 }, (_, n) => ({ ...photo, id: `photo-${n}` })) });
@@ -225,6 +225,13 @@ test('a menu that needs a ticket never sits above one the attendee can use', () 
   assert.match(document.querySelector('[data-home-tile="qr"]').textContent, /신청 확인/u, 'without a ticket the ticket tile says it checks the application');
   assert.match(document.querySelector('[data-home-tile="application"]').textContent, /신청하기/u, 'and the application tile says what the ticket screen offers: apply while registration is open');
   assert.match(renderHome({ canApply: false }).querySelector('[data-home-tile="application"]').textContent, /신청 내역 찾기/u, 'or to find the application when it is not');
+  assert.match(renderHome({ canApply: false, recoveryBlocked: true }).querySelector('[data-home-tile="application"]').textContent, /신청 확인/u, 'and promises no lookup when ticket recovery is unavailable');
+  assert.doesNotMatch(renderHome({ canApply: false, recoveryBlocked: true }).querySelector('[data-home-tile="application"]').textContent, /신청 내역 찾기/u);
+  // The console preview follows its 첫 방문 / 등록 후 choice: the tiles agree with the extra menus below them.
+  const firstVisit = renderHome({ preview: true, hasTicket: false, onOpen: undefined });
+  assert.doesNotMatch(firstVisit.querySelector('[data-home-tile="application"]').textContent, /참가 확정/u, 'first-visit preview: no confirmed application');
+  assert.match(firstVisit.querySelector('[data-home-tile="application"]').textContent, /신청하기/u);
+  assert.match(renderHome({ preview: true, hasTicket: true, onOpen: undefined }).querySelector('[data-home-tile="application"]').textContent, /참가 확정/u, 'registered preview: a confirmed holder');
   // The extra menus of a browser with no ticket: what it can use first, then one explanation with the hub's own ticket actions,
   // then the locked rows under 「티켓이 있으면 열려요」. A locked row never sits above a usable one.
   const modules = [{ id: 'q', type: 'quiz', title: '퀴즈', status: 'OPEN' }, { id: 'a', type: 'qa', title: '질문', status: 'OPEN' }, { id: 's', type: 'survey', title: '만족도', status: 'OPEN' }];
@@ -255,7 +262,7 @@ test('a menu that needs a ticket never sits above one the attendee can use', () 
   assert.match(tiles, /id="application"\s+label="신청 정보"[\s\S]*?onClick=\{\(\) => onOpen\?\.\("application"\)\}/u, 'the 신청 정보 tile opens the application view');
   // The ticket tile's line is the ticket's own state (입장 전 · 입장 중 · 퇴장); the 신청 정보 tile carries the application's status.
   assert.match(tiles, /note=\{entry \? <span className=\{T\.state\} data-state=\{entry\.state\}>\{entry\.label\}<\/span> : hasTicket \? "입장 QR" : "신청 확인"\}/u);
-  assert.match(tiles, /note=\{application \?\? \(hasTicket \? "내 신청 내용" : canApply \? "신청하기" : "신청 내역 찾기"\)\}/u);
+  assert.match(tiles, /note=\{application \?\? \(hasTicket \? "내 신청 내용" : canApply \? "신청하기" : recoveryBlocked \? "신청 확인" : "신청 내역 찾기"\)\}/u);
   const confirmed = renderHome({ hasTicket: true, attendee: { name: '검증', status: '승인 대기' } });
   assert.match(confirmed.querySelector('[data-home-tile="application"]').textContent, /승인 대기/u, 'the application tile says the status');
   assert.doesNotMatch(confirmed.querySelector('[data-home-tile="qr"]').textContent, /승인 대기/u, 'and the ticket tile does not repeat it');

@@ -212,3 +212,11 @@ test('the console says when a checked kind has nothing to open, and a group of o
   const operator = read('lib/operator-context.ts');
   assert.match(operator, /JSON\.stringify\(normalizeHomeMenus\(supplied\)\.order\) !== JSON\.stringify\(normalizeHomeMenus\(saved\)\.order\)/u, 'the page receipt compares the normalized order');
 });
+
+test('the row that opened the 참여하기 list takes the focus back, and the application tile promises no lookup it cannot do', () => {
+  const extras = read('app/event/[slug]/home/HomeExtraMenus.tsx');
+  assert.match(extras, /const playOpener = \{ key: "hub" \}/u, 'the opener is remembered across the home being drawn again');
+  assert.match(extras, /playOpener\.key = entry\.key/u);
+  assert.match(extras, /entry\.key === playOpener\.key\) buttonRef\?\.\("play", node\)/u);
+  assert.match(read('app/event/[slug]/home/HomeTiles.tsx'), /canApply \? "신청하기" : recoveryBlocked \? "신청 확인" : "신청 내역 찾기"/u);
+});

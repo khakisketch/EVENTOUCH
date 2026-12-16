@@ -163,6 +163,8 @@ async function main() {
       for (const label of ['투표/설문', '럭키드로우', '룰렛 이벤트', '스탬프 투어', '감사 투표']) assert.ok(hubText.some(text => text.includes(label)), at(`the hub lists ${label}`));
       await page.getByRole('button', { name: '참가자 홈으로 돌아가기' }).click();
       await extras(page).waitFor();
+      // Polls and teams both exist, so the 투표/설문 row opened the list: focus returns to that row, not to the hub row.
+      await page.waitForFunction(() => document.activeElement?.textContent?.trim().startsWith('투표/설문'));
       for (const [label, type, tab] of [['주관식 퀴즈', 'quiz', '퀴즈'], ['Q&A', 'qa', 'Q&A'], ['만족도 평가', 'survey', '만족도'], ['포토 이벤트', 'photo', '사진 공유'], ['행사 게시판', 'board', '게시판']]) {
         await openExtra(label);
         await page.waitForURL(url => url.pathname === `/event/${fixture.slug}/engage` && url.searchParams.get('type') === type);

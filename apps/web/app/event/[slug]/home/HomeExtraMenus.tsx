@@ -13,6 +13,10 @@ import T from "./home-tiles.module.css";
 // A browser with no ticket gets the 참여하기 hub's own arrangement (DESIGN.md 「티켓이 있으면 열려요」): the rows it can use
 // first (행사장 정보, the hub), then one explanation with the same ticket actions the hub shows, then the locked rows.
 
+// Two rows can open the 참여하기 list (투표/설문 when polls and teams both exist, and the hub row). The home is drawn again when
+// the list is left, so the row that opened it is remembered here and is the one that takes the focus back.
+const playOpener = { key: "hub" };
+
 export type HomeExtraOpen = (tab: "lucky" | "vote" | "stamp" | "play") => void;
 
 function hrefOf(slug: string, entry: HomeExtraEntry, guideQuery: string): string {
@@ -45,9 +49,17 @@ export default function HomeExtraMenus({ slug, hasTicket, live, guideQuery = "",
   const lock = (needsTicket: boolean) => !live || (needsTicket && !hasTicket);
   const lockedWord = (needsTicket: boolean) => live && needsTicket && !hasTicket ? "티켓 필요" : undefined;
   const entryRow = (entry: HomeExtraEntry) => entry.target.kind === "tab" ? (
-    <AttendeeListRow key={entry.key} ref={(node) => buttonRef?.((entry.target as { tab: "lucky" | "vote" | "stamp" | "play" }).tab, node)}
+    <AttendeeListRow key={entry.key} ref={(node) => {
+      const tab = (entry.target as { tab: "lucky" | "vote" | "stamp" | "play" }).tab;
+      if (tab !== "play") buttonRef?.(tab, node);
+      else if (node && entry.key === playOpener.key) buttonRef?.("play", node);
+    }}
       icon={entry.icon} title={entry.label} meta={entry.meta}
-      onClick={() => onOpen?.((entry.target as { tab: "lucky" | "vote" | "stamp" | "play" }).tab)}
+      onClick={() => {
+        const tab = (entry.target as { tab: "lucky" | "vote" | "stamp" | "play" }).tab;
+        if (tab === "play") playOpener.key = entry.key;
+        onOpen?.(tab);
+      }}
       disabled={lock(entry.needsTicket)} trailing={lockedWord(entry.needsTicket)} className={T.extraRow} />
   ) : (
     <AttendeeListRow key={entry.key} icon={entry.icon} title={entry.label} meta={entry.meta}
@@ -60,8 +72,8 @@ export default function HomeExtraMenus({ slug, hasTicket, live, guideQuery = "",
       disabled={lock(true)} trailing={lockedWord(true)} className={T.extraRow} />
   ));
   const hubRow = playListed ? (
-    <AttendeeListRow key="play" ref={(node) => buttonRef?.("play", node)} icon="draw" title="참여 프로그램 모두 보기" meta={playNote}
-      onClick={() => onOpen?.("play")} disabled={!live || !onOpen} className={T.extraRow} />
+    <AttendeeListRow key="play" ref={(node) => { if (node && playOpener.key === "hub") buttonRef?.("play", node); }} icon="draw" title="참여 프로그램 모두 보기" meta={playNote}
+      onClick={() => { playOpener.key = "hub"; onOpen?.("play"); }} disabled={!live || !onOpen} className={T.extraRow} />
   ) : null;
 
   if (hasTicket) {

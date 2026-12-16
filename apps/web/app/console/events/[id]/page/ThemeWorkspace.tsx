@@ -1957,7 +1957,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
             })}
             <div className={styles.menuGroup}>
               <h3 className={styles.menuGroupTitle}>개별 참여 프로그램</h3>
-              <p className={styles.help}>선택한 프로그램으로 바로 가는 줄을 홈의 추가 메뉴에 더합니다.</p>
+              <p className={styles.help}>선택한 프로그램으로 바로 가는 줄을 홈의 추가 메뉴에 더합니다. 추첨 결과는 럭키드로우 메뉴를 숨기면 함께 숨겨집니다.</p>
               {programOptions.length ? <ol className={styles.menuRows}>{programOptions.map((program) => {
                 const selected = state.form.homeMenus.programs.includes(program.id);
                 const position = state.form.homeMenus.programs.indexOf(program.id);

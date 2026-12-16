@@ -167,14 +167,16 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
   }
   // 참여하기 허브 is the last of the extra menus (기획안 p107): the games the operator switched on are its rows (locked without a ticket).
   const hubRow = page.getByRole('button', { name: /^참여 프로그램 모두 보기/ });
-  if (await hubRow.count()) {
-    await hubRow.click();
-    for (const row of [/럭키드로우/, /룰렛 이벤트/, /스탬프 투어/]) {
-      if (!await page.getByRole('region', { name: '참여할 수 있는 것' }).getByRole('button', { name: row }).first().isVisible()) failures.push(`${label}: the 참여하기 hub lost the ${row} row`);
-    }
-    await page.goBack({ waitUntil: 'networkidle' });
-    await menu[0].waitFor({ state: 'visible', timeout: 10000 });
+  if (!await hubRow.count()) {
+    failures.push(`${label}: the 참여 프로그램 모두 보기 row is missing from the extra menus`);
+    return;
   }
+  await hubRow.click();
+  for (const row of [/럭키드로우/, /룰렛 이벤트/, /스탬프 투어/]) {
+    if (!await page.getByRole('region', { name: '참여할 수 있는 것' }).getByRole('button', { name: row }).first().isVisible()) failures.push(`${label}: the 참여하기 hub lost the ${row} row`);
+  }
+  await page.goBack({ waitUntil: 'networkidle' });
+  await menu[0].waitFor({ state: 'visible', timeout: 10000 });
 }
 
 async function login(page, baseUrl, email, password) {

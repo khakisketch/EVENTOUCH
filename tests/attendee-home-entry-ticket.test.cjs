@@ -27,7 +27,7 @@ test("the landing is the plan's four tiles, each with its live line, and prints 
   assert.doesNotMatch(tiles, /label="행사 안내"/u);
   assert.match(tiles, /href=\{live && programsOpen && slug \? `\/event\/\$\{encodeURIComponent\(slug\)\}\/program\?from=home` : undefined\}/u);
   assert.match(tiles, /note=\{entry \? <span className=\{T\.state\} data-state=\{entry\.state\}>\{entry\.label\}<\/span> : hasTicket \? "입장 QR" : "신청 확인"\}/u);
-  assert.match(tiles, /note=\{application \?\? \(hasTicket \? "내 신청 내용" : canApply \? "신청하기" : "신청 내역 찾기"\)\}/u, 'without a ticket the application tile says what the ticket screen offers: apply, or find the application');
+  assert.match(tiles, /note=\{application \?\? \(hasTicket \? "내 신청 내용" : canApply \? "신청하기" : recoveryBlocked \? "신청 확인" : "신청 내역 찾기"\)\}/u, 'without a ticket the application tile says what the ticket screen offers: apply, or find the application');
   // The ticket tile says in or out; the notices tile counts what is new (a new or edited notice) and opens the viewer.
   assert.match(landing, /if \(status === "입장 중"\) return \{ state: "in", label: "입장 중" \}/u);
   assert.match(landing, /if \(status === "입장 완료"\) return \{ state: "out", label: "퇴장" \}/u);

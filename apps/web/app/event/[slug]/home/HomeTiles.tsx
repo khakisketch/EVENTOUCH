@@ -15,7 +15,7 @@ import T from "./home-tiles.module.css";
 
 export type HomeEntryState = { state: "in" | "out" | "before" | "other"; label: string };
 
-export default function HomeTiles({ slug, eventName = "", avatar = null, stories, entry, application, hasTicket, canApply = true, programsOpen = true, hasTimetable = false, preview = false, onOpen, buttonRef }: {
+export default function HomeTiles({ slug, eventName = "", avatar = null, stories, entry, application, hasTicket, canApply = true, recoveryBlocked = false, programsOpen = true, hasTimetable = false, preview = false, onOpen, buttonRef }: {
   slug: string;
   /** The event as the stories' account: its name and keyvisual. */
   eventName?: string;
@@ -26,6 +26,7 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
   hasTicket: boolean;
   /** Registration is open: with no ticket, 신청 정보 says 「신청하기」; otherwise 「신청 내역 찾기」 (what the ticket screen offers then). */
   canApply?: boolean;
+  recoveryBlocked?: boolean;
   /** The page builder's 프로그램 일정 switch: off, the program page does not exist, so the tile is a quiet, unpressable one. */
   programsOpen?: boolean;
   /** A timetable picture is published: the tile says 「타임테이블 · 상세」, otherwise 「상세 프로그램」. */
@@ -94,7 +95,7 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
           id="application"
           label="신청 정보"
           icon={<GuideIcon />}
-          note={application ?? (hasTicket ? "내 신청 내용" : canApply ? "신청하기" : "신청 내역 찾기")}
+          note={application ?? (hasTicket ? "내 신청 내용" : canApply ? "신청하기" : recoveryBlocked ? "신청 확인" : "신청 내역 찾기")}
           disabled={!live}
           onClick={() => onOpen?.("application")}
           buttonRef={(node) => buttonRef?.("application", node)}

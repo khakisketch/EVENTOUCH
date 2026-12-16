@@ -1314,6 +1314,7 @@ export default function HomeShell({ slug }: { slug: string }) {
           hasTimetable={state.hasTimetable}
           rankedVote={state.rankedVote}
           canApply={!state.signup || state.signup.kind === "open"}
+          recoveryBlocked={recoveryBlocked}
           ticketPanel={<PlayNeedTicket slug={slug} recoveryBlocked={recoveryBlocked} organizerContact={organizerContact} />}
           attendee={state.attendee}
           notices={state.notices}

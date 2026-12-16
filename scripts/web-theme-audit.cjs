@@ -191,6 +191,11 @@ async function main() {
       assert.equal(await page.getByRole('navigation', { name: '참가 메뉴' }).getByRole('button', { name: /^투표\/설문/u }).count(), 0);
       await page.getByRole('button', { name: /^참여 프로그램 모두 보기/u }).click();
       await page.getByRole('region', { name: '참여할 수 있는 것' }).waitFor();
+      // This event has 추첨 and 투표 switched on and no team: the hub lists the lucky draw and the roulette, and no ranked vote.
+      const hubRows = (await page.getByRole('region', { name: '참여할 수 있는 것' }).locator('button, a').allTextContents()).map((text) => text.replace(/\s+/g, ' ').trim());
+      assert.ok(hubRows.some((text) => text.startsWith('럭키드로우')), `the hub lists 럭키드로우: ${hubRows.join(' | ')}`);
+      assert.ok(hubRows.some((text) => text.startsWith('룰렛 이벤트')), `the hub lists 룰렛 이벤트: ${hubRows.join(' | ')}`);
+      assert.equal(hubRows.some((text) => text.startsWith('투표/설문')), false, `no team: the hub has no ranked vote: ${hubRows.join(' | ')}`);
     }
     await attendee.screenshot({ path: path.join(directory, 'published-390.png'), fullPage: true });
     await second.screenshot({ path: path.join(directory, 'published-320.png'), fullPage: true });
