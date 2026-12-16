@@ -398,6 +398,7 @@
 }
 
 .winnerCompany {
+  min-height: 1.3em;
   color: var(--stage-muted);
   font-size: clamp(18px, 1.8vw, 30px);
   overflow-wrap: anywhere;
@@ -674,4 +675,65 @@
   .rouletteWheelSpinning,
   .slotDigit,
   .slotWindowRevealing .slotSweep { animation: none; }
+}
+
+/* Identity follows the number: a quiet placeholder until the server releases the name. */
+.identityPending {
+  color: var(--stage-muted);
+  /* Same size and line box as the revealed name, so the number above never shifts. */
+  font-size: clamp(30px, 3.4vw, 64px);
+  letter-spacing: 0.04em;
+  word-break: keep-all;
+}
+
+/* Small operator-only hint about the Space-bar control; never a call to action for guests. */
+.keyNotice {
+  position: fixed;
+  z-index: 4;
+  right: clamp(24px, 5vw, 96px);
+  bottom: clamp(40px, 6vh, 72px);
+  left: clamp(24px, 5vw, 96px);
+  margin: 0;
+  color: var(--stage-ink);
+  font-size: clamp(20px, 1.7vw, 34px);
+  font-weight: var(--fw-strong);
+  text-align: center;
+  word-break: keep-all;
+}
+
+/* Celebration once the name is released; pure CSS, off for reduced motion. */
+.confetti {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confettiPiece {
+  position: absolute;
+  top: -4vh;
+  left: var(--confetti-x);
+  width: clamp(8px, 0.8vw, 14px);
+  height: clamp(14px, 1.4vw, 24px);
+  border-radius: 2px;
+  background: var(--stage-gold-bright);
+  opacity: 0;
+  animation: confetti-fall 3.6s cubic-bezier(0.25, 0.6, 0.4, 1) var(--confetti-delay) both;
+}
+
+.confettiPiece:nth-child(3n + 1) { background: var(--stage-gold); }
+.confettiPiece:nth-child(3n + 2) { background: var(--stage-ink); }
+
+@keyframes confetti-fall {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
+  100% { opacity: 0; transform: translate3d(var(--confetti-drift), 108vh, 0) rotate(540deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confetti { display: none; }
+}
+
+@media (max-width: 560px) {
+  .identityPending { font-size: clamp(26px, 7vw, 38px); }
 }

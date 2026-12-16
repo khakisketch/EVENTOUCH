@@ -30,7 +30,7 @@ test("import review names immediate confirmation and the untouched consent recor
 
 test("draw program target text names the check-in requirement", () => {
   const draws = read("console/events/[id]/draws/DrawsWorkspace.tsx");
-  assert.match(draws, /입장\(체크인\)한 승인 참가자 전체 대상/u);
+  assert.match(draws, /지금 입장 중인 승인 참가자 전체 대상/u);
   assert.doesNotMatch(draws, /승인 입장 참가자 전체 대상/u);
 });
 

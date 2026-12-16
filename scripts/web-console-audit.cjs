@@ -2168,9 +2168,9 @@ async function main() {
       }
     });
 
-    // The draw target condition must name the server pool rule (check-in
-    // completed), and the quizzes' grading rule must be stated where the
-    // result counts appear.
+    // The draw target condition must name the server pool rule (currently
+    // inside: an approved participant who has entered and not left), and the
+    // quizzes' grading rule must be stated where the result counts appear.
     await check('draws/target-condition-copy', async () => {
       const context = await ownerCtxFor({ width: 1280, height: 900 });
       const page = await context.newPage();
@@ -2181,8 +2181,8 @@ async function main() {
         await page.getByRole('button', { name: /통합 감사 추첨 프로그램/ }).first().click();
         const program = page.locator('section[aria-label="무대"]');
         await program.getByRole('heading', { name: '통합 감사 추첨 프로그램' }).waitFor({ timeout: 10000 });
-        if (!await program.getByText('입장(체크인)한 승인 참가자 전체 대상', { exact: false }).count()) {
-          throw new Error('draw target condition does not name the check-in requirement');
+        if (!await program.getByText('지금 입장 중인 승인 참가자 전체 대상', { exact: false }).count()) {
+          throw new Error('draw target condition does not name the currently-inside requirement');
         }
         await saveShot(page, 'draws/target-condition.png');
       } finally {

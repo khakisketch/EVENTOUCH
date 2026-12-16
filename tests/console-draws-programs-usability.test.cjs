@@ -94,6 +94,7 @@ test("program list filters client-side with a count and a zero-result reset", ()
 
 test("draw surface stays stable and programs add response grading and question-edit decisions", () => {
   assert.deepEqual(commandsOf(draws), [
+    "display.set",
     "draw.program.cancel-winner",
     "draw.program.run",
     "draw.program.save",

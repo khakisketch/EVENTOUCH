@@ -149,6 +149,10 @@
   text-align: center;
 }
 
+/* The operator may recolor the ticket text; its lines follow the card instead of a global paragraph color. */
+.eticket p,
+.eticket h2 { color: inherit; }
+
 .eticketHead {
   margin: 0;
   font-size: var(--small);
