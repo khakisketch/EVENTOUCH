@@ -3,14 +3,14 @@
 // 직원 전용 화면(/staff)이나 별도 로그인 링크는 만들지 않는다(2026-12-02 스태프 동결). 주소를 아는 것만으로는 아무 권한도 생기지 않는다:
 // 서버가 로그인한 계정의 행사·데스크 권한을 매번 확인한다.
 
-export type DeskAccessDesk = { id: string; action?: string; open?: boolean; deletedAt?: unknown };
+export type DeskAccessDesk = { id: string; action?: string | null; open?: boolean; deletedAt?: unknown };
 
 /** 가동 중인 입장·퇴장 데스크만 주소를 보인다. 중지·삭제·방향 미정은 보이지 않는다. */
 export function deskAccessEligible(desk: DeskAccessDesk): boolean {
   return desk.open !== false && !desk.deletedAt && (desk.action === "IN" || desk.action === "OUT");
 }
 
-export function deskAccessUrl(base: string, eventId: string, desk: { id: string; action?: string }): string {
+export function deskAccessUrl(base: string, eventId: string, desk: { id: string; action?: string | null }): string {
   if (desk.action !== "IN" && desk.action !== "OUT") throw new Error("desk direction required");
   const url = new URL(`${base.replace(/\/+$/u, "")}/console/events/${encodeURIComponent(eventId)}/operations`);
   url.searchParams.set("desk", desk.id);
