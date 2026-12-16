@@ -132,7 +132,7 @@ test('web-participant-filters-sync-bidirectionally-without-router-refresh', () =
   assert.match(list, /NOT_ENTERED/);
   assert.match(list, /미입장/);
   assert.match(list, /matchesAttendance\(person, attendanceFilter\)/);
-  assert.match(list, /person\.everIn !== true/);
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../apps/web/lib/participant-attendance.ts'), 'utf8'), /person\.everIn !== true/, 'the shared attendance predicate keeps the never-entered rule');
   assert.match(list, /출입 상태별 보기/);
   assert.match(list, /전체 출입/);
   // Sync back uses native history so keystrokes never trigger a route

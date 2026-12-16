@@ -22,6 +22,7 @@ import { RefreshIcon } from "../../../console-ui/ConsoleIcons";
 import { displayChoices, displayKey, displayPayload, liveCues, currentDisplayLabel, quizPin, quizPinsMatch, quizRotates, QUIZ_STALE_MS, type QuizReread } from "./live-schedule";
 import { parseLiveModel, type LiveModel, type LiveModule } from "./live-model";
 import { useLiveCommand } from "./useLiveCommand";
+import CheckinStats from "./CheckinStats";
 import { LiveCuesPane, LiveScreenBlock, LiveSidePane, LiveStagePane, type LiveConfirm } from "./LivePanes";
 import styles from "./live.module.css";
 
@@ -329,6 +330,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
         <ProductLink variant="ghost" size="sm" href={`${base}/participants`}>명단 보기</ProductLink>
         {/* 2026-12-02 freeze (H10): the /staff link is hidden while the staff entry is deferred. */}
       </span>
+      <CheckinStats eventId={eventId} eventName={model.eventName} readAt={readAt} />
     </div>
   );
   const fresh = (

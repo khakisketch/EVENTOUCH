@@ -194,6 +194,8 @@ const COMMAND_WRITE_SCOPE = {
 const MEMBERSHIP_ONLY_COMMANDS = new Set([
   'assignment.read',
   'participants.read',
+  'checkin.stats.read',
+  'checkin.history.read',
   'file.read',
   'file.upload',
 ]);

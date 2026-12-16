@@ -737,6 +737,7 @@ test('checkin-validates-ticket-payment-and-status-and-records-v9-history', async
     name: free.name,
     action: 'IN',
     deskId: event.deskIn,
+    deskName: '입장 데스크',
     actor: accountIds.manager,
     at: null,
     before: { inside: false, everIn: false },
