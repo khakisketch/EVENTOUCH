@@ -18,6 +18,7 @@ type FrameProps = {
   venueName?: string;
   stale: boolean;
   lastGoodMs: number;
+  offsetMs: number;
   children: React.ReactNode;
 };
 
@@ -30,7 +31,7 @@ function tierOf(text: string, limits: [number, number, number]): "s" | "m" | "l"
   return "s";
 }
 
-function SceneFrame({ scene, dateLabel, venueName, stale, lastGoodMs, children }: FrameProps) {
+function SceneFrame({ scene, dateLabel, venueName, stale, lastGoodMs, offsetMs, children }: FrameProps) {
   const [nowMs, setNowMs] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 30000);
@@ -40,7 +41,7 @@ function SceneFrame({ scene, dateLabel, venueName, stale, lastGoodMs, children }
     <section className={`display-board ${stageStyles.dark} ${styles.scene}`} data-scene={scene} aria-live="off">
       <header className="display-header">
         <span className="display-brand">EVENTOUCH</span>
-        {stale ? <StaleNotice since={staleSince(lastGoodMs, nowMs || Date.now())}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
+        {stale ? <StaleNotice since={staleSince(lastGoodMs, (nowMs || Date.now()) + offsetMs)}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
         {dateLabel ? <p className="display-date">{dateLabel}</p> : null}
       </header>
       <div className={styles.body}>{children}</div>
@@ -49,23 +50,24 @@ function SceneFrame({ scene, dateLabel, venueName, stale, lastGoodMs, children }
   );
 }
 
-type CommonProps = { stale: boolean; lastGoodMs: number };
+// offsetMs: 서버 시계 - 이 기기 시계. lastGoodMs가 서버 시계라 "몇 분째"도 서버 시계로 잰다.
+type CommonProps = { stale: boolean; lastGoodMs: number; offsetMs: number };
 
-export function WelcomeScene({ data, stale, lastGoodMs }: CommonProps & { data: NonNullable<Envelope["welcome"]> }) {
+export function WelcomeScene({ data, stale, lastGoodMs, offsetMs }: CommonProps & { data: NonNullable<Envelope["welcome"]> }) {
   const dateLabel = publicEventDate(data.date)?.label ?? data.date;
   return (
-    <SceneFrame scene="welcome" dateLabel={dateLabel} venueName={data.venueName} stale={stale} lastGoodMs={lastGoodMs}>
+    <SceneFrame scene="welcome" dateLabel={dateLabel} venueName={data.venueName} stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs}>
       <p className={styles.kicker}>환영합니다</p>
       <h1 className={styles.hero} data-tier={tierOf(data.eventName, [12, 22, 40])}>{data.eventName}</h1>
     </SceneFrame>
   );
 }
 
-export function AttendanceScene({ data, stale, lastGoodMs }: CommonProps & { data: NonNullable<Envelope["attendance"]> }) {
+export function AttendanceScene({ data, stale, lastGoodMs, offsetMs }: CommonProps & { data: NonNullable<Envelope["attendance"]> }) {
   const digits = String(data.inside).length;
   const stats: Array<[string, number]> = [["누적 입장", data.cumulative], ["퇴장", data.exited], ["전체 참가자", data.total]];
   return (
-    <SceneFrame scene="attendance" stale={stale} lastGoodMs={lastGoodMs}>
+    <SceneFrame scene="attendance" stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs}>
       <h1 className={styles.sceneTitle}>입장 현황</h1>
       <dl className={styles.stats}>
         <div className={styles.statMain}>
@@ -90,11 +92,11 @@ function checkinHeadline(item: CheckinItem): string {
   return name ? `${name}, 환영합니다` : "입장이 확인되었습니다";
 }
 
-export function CheckinScene({ data, items, stale, lastGoodMs }: CommonProps & { data: NonNullable<Envelope["checkins"]>; items: CheckinItem[] }) {
+export function CheckinScene({ data, items, stale, lastGoodMs, offsetMs }: CommonProps & { data: NonNullable<Envelope["checkins"]>; items: CheckinItem[] }) {
   const out = data.desk.action === "OUT";
   const [first, ...rest] = items;
   return (
-    <SceneFrame scene="checkins" stale={stale} lastGoodMs={lastGoodMs}>
+    <SceneFrame scene="checkins" stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs}>
       {first ? (
         <>
           <article className={styles.result} key={first.key} data-action={first.action} role="status">
@@ -133,15 +135,16 @@ function sessionsOf(program: Array<Record<string, unknown>>): Session[] {
     : []));
 }
 
-// 진행 중인 세션: 시작·종료와 날짜가 있어야 하고, 시각은 서버 시계로 잰다(기존 전광판 규칙).
-function sessionLive(session: Session, now: number): boolean {
-  if (!now || !session.date || !session.start || !session.end) return false;
-  const start = Date.parse(`${session.date}T${session.start}:00`);
-  const end = Date.parse(`${session.date}T${session.end}:00`);
+// 진행 중인 세션: 시작·종료와 날짜가 있어야 하고(날짜가 없으면 행사 날짜), 시각은 서버 시계로 잰다(기존 전광판 규칙).
+function sessionLive(session: Session, fallbackDate: string, now: number): boolean {
+  const date = session.date || fallbackDate;
+  if (!now || !date || !session.start || !session.end) return false;
+  const start = Date.parse(`${date}T${session.start}:00`);
+  const end = Date.parse(`${date}T${session.end}:00`);
   return Number.isFinite(start) && Number.isFinite(end) && now >= start && now < end;
 }
 
-export function TimetableScene({ data, offsetMs, stale, lastGoodMs }: CommonProps & { data: NonNullable<Envelope["timetable"]>; offsetMs: number }) {
+export function TimetableScene({ data, stale, lastGoodMs, offsetMs }: CommonProps & { data: NonNullable<Envelope["timetable"]> }) {
   const [now, setNow] = useState(0);
   useEffect(() => {
     const tick = () => setNow(Date.now() + offsetMs);
@@ -149,21 +152,25 @@ export function TimetableScene({ data, offsetMs, stale, lastGoodMs }: CommonProp
     const id = window.setInterval(tick, 30000);
     return () => window.clearInterval(id);
   }, [offsetMs]);
+  const eventDate = data.date ?? "";
+  const dateLabel = eventDate ? (publicEventDate(eventDate)?.label ?? eventDate) : undefined;
   const sessions = sessionsOf(data.program).slice(0, 10);
   const more = data.program.length - sessions.length;
   const image = data.image;
   return (
-    <SceneFrame scene="timetable" stale={stale} lastGoodMs={lastGoodMs}>
+    <SceneFrame scene="timetable" dateLabel={dateLabel} stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs}>
       <div className={styles.timetable} data-image={image ? "true" : undefined}>
         <article className={`display-frame ${styles.timetableList}`}>
           <h1 className={styles.sceneTitle}>프로그램</h1>
           {sessions.length ? (
             <ul style={{ "--rows": sessions.length + (more > 0 ? 1 : 0) } as React.CSSProperties}>
-              {sessions.map((session) => {
-                const live = sessionLive(session, now);
-                const when = [session.start, session.end ? `~ ${session.end}` : ""].filter(Boolean).join(" ");
+              {sessions.map((session, index) => {
+                const live = sessionLive(session, eventDate, now);
+                // 행사 날짜와 다른 날의 세션은 날짜(MM-DD)를 앞에 둔다(기존 전광판 규칙).
+                const otherDay = session.date && session.date !== eventDate ? session.date.slice(5) : "";
+                const when = [otherDay, session.start, session.end ? `~ ${session.end}` : ""].filter(Boolean).join(" ");
                 return (
-                  <li className="program-item" key={session.id || session.title} data-live={live ? "true" : undefined}>
+                  <li className="program-item" key={`${index}-${session.id || session.title}`} data-live={live ? "true" : undefined}>
                     <span className="program-time">{when}</span>
                     <span className="program-title">{session.title}</span>
                     <span className="program-meta">{[session.place, live ? "진행 중" : ""].filter(Boolean).join(" · ")}</span>

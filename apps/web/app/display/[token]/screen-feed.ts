@@ -10,6 +10,9 @@ import { useEffect, useReducer, useRef } from "react";
 // 위쪽(reduceFeed·pollPlan·selectView·reconnectDelayMs)은 순수 함수라 브라우저 없이 시험한다.
 // 아래쪽 useScreenFeed가 타이머·fetch·EventSource를 돌리고, 그 결과를 reducer 동작으로만 알린다.
 // 이 화면은 읽기 전용이다: 쓰기 요청도, 로컬·세션 저장소도 없다.
+// fetch는 credentials:"omit"이다. EventSource는 같은 출처라 쿠키가 그대로 가지만(withCredentials:false는 교차 출처 자격 증명 모드만 정한다),
+// 이 화면은 쿠키를 읽지도 쓰지도 않고 서버도 이 공개 경로에서 쿠키를 쓰지 않는다.
+// 순서: (er, wr, t)가 같거나 낮은 메시지는 버리되, 재연결 뒤 첫 state와 폴백 진입 뒤 첫 폴링은 정본으로 받는다(DB 복구·인스턴스별 t 차이).
 
 export const POLL_MS = 5000;
 export const ACTIVE_POLL_MS = 1000;
@@ -54,6 +57,8 @@ export type Envelope = {
   welcome?: { eventName: string; date: string; venueName: string };
   timetable?: {
     eventSlug: string;
+    /** 행사 날짜(YYYY-MM-DD). 비어 있을 수 있다. */
+    date?: string;
     program: Array<Record<string, unknown>>;
     image: { fileId: string; alt: string } | null;
   };
@@ -73,6 +78,8 @@ export type FeedState = {
   offsetMs: number;
   /** 마지막 성공 메시지를 받은 이 기기 시각(ms). 0이면 아직 없음. */
   lastOkAt: number;
+  /** 다음 받은 state(재연결 뒤)·폴링(폴백 진입 뒤)은 키가 낮아도 정본으로 받아들인다. */
+  resync: boolean;
   view: FeedView;
 };
 
@@ -80,6 +87,7 @@ export type FeedAction =
   | { type: "received"; envelope: Envelope; via: "get" | "sse" | "poll"; now: number }
   | { type: "ping"; now: number }
   | { type: "alive-ok"; now: number }
+  | { type: "stream-open" }
   | { type: "stream-lost"; now: number }
   | { type: "read-failed"; now: number }
   | { type: "http-status"; status: number; now: number }
@@ -90,7 +98,7 @@ const NO_ITEMS: CheckinItem[] = [];
 const EMPTY_VIEW: FeedView = { stale: false, staleLong: false, items: NO_ITEMS };
 
 export function initialFeed(): FeedState {
-  return { phase: "boot", envelope: null, key: null, offsetMs: 0, lastOkAt: 0, view: EMPTY_VIEW };
+  return { phase: "boot", envelope: null, key: null, offsetMs: 0, lastOkAt: 0, resync: false, view: EMPTY_VIEW };
 }
 
 function object(value: unknown): Record<string, unknown> | null {
@@ -144,9 +152,16 @@ export function compareKeys(a: FeedKey, b: FeedKey): number {
 
 // alive 응답이 피드에 무엇을 뜻하는가. 204는 접속 확인, 404·410만 화면이 사라졌다는 뜻이다.
 // 429(제한)·5xx·그 밖의 응답은 아무것도 바꾸지 않는다: 상태도 실패 횟수도 건드리지 않고 다음 주기를 기다린다.
-export function aliveAction(status: number, now: number): FeedAction | null {
-  if (status === 404 || status === 410) return { type: "http-status", status, now };
+export function aliveAction(status: number, now: number, code: string | null = null): FeedAction | null {
   if (status === 204) return { type: "alive-ok", now };
+  const terminal = terminalStatus(status, code);
+  return terminal ? { type: "http-status", status: terminal, now } : null;
+}
+
+// 404·410은 본문 code가 우리 코드일 때만 해제·종료다. 프록시·배포 중 다른 404/410은 폴백으로 간다.
+export function terminalStatus(status: number, code: string | null): 404 | 410 | null {
+  if (status === 404 && code === "SCREEN_NOT_FOUND") return 404;
+  if (status === 410 && code === "SCREEN_EVENT_CLOSED") return 410;
   return null;
 }
 
@@ -203,14 +218,15 @@ export function reduceFeed(state: FeedState, action: FeedAction): FeedState {
   switch (action.type) {
     case "received": {
       const { envelope, via, now } = action;
-      const offsetMs = envelope.serverTimeMs - now;
       const next = envelopeKey(envelope);
       let phase = state.phase;
       if (phase === "boot") phase = via === "get" ? "connecting" : phase;
       if (via === "sse" && (phase === "connecting" || phase === "fallback")) phase = "live";
-      const base: FeedState = { ...state, phase, offsetMs, lastOkAt: now };
-      // 같거나 오래된 판은 버린다(중복·역순). 통신은 성공했으므로 시계와 마지막 성공 시각만 갱신한다.
-      if (state.key && compareKeys(next, state.key) <= 0) return withView(base, now);
+      // 재연결 뒤 첫 state와 폴백 진입 뒤 첫 폴링은 키가 낮아도 정본이다(DB 복구, 인스턴스마다 다른 t).
+      const authoritative = state.resync && via !== "get";
+      // 같거나 오래된 판은 버린다(중복·역순). 통신은 성공했으므로 마지막 성공 시각만 갱신한다. 시계 차이는 받아들인 메시지에서만 잰다.
+      if (!authoritative && state.key && compareKeys(next, state.key) <= 0) return withView({ ...state, phase, lastOkAt: now }, now);
+      const base: FeedState = { ...state, phase, offsetMs: envelope.serverTimeMs - now, lastOkAt: now, resync: authoritative ? false : state.resync };
       // 장면 내용이 같으면(h 동일) 장면을 다시 만들지 않는다. 판·시각·이름(스크린 이름 바꾸기)만 따라간다.
       if (state.envelope && state.envelope.h === envelope.h && state.envelope.status === envelope.status) {
         const merged: Envelope = {
@@ -229,9 +245,11 @@ export function reduceFeed(state: FeedState, action: FeedAction): FeedState {
     }
     case "alive-ok":
       return withView({ ...state, lastOkAt: action.now }, action.now);
+    case "stream-open":
+      return { ...state, resync: true };
     case "stream-lost": {
       if (state.phase === "boot") return state;
-      return withView({ ...state, phase: "fallback" }, action.now);
+      return withView({ ...state, phase: "fallback", resync: true }, action.now);
     }
     case "read-failed": {
       // 처음 읽기가 실패해도 폴링으로 계속 시도한다. 이미 화면이 있으면 마지막 화면을 둔다.
@@ -286,13 +304,27 @@ export function selectView(state: FeedState): ScreenView {
 
 type ReadResult = { kind: "ok"; envelope: Envelope } | { kind: "status"; status: number } | { kind: "busy" } | { kind: "failed" };
 
-async function readSnapshot(base: string): Promise<ReadResult> {
+async function errorCode(response: Response): Promise<string | null> {
+  try {
+    const code = object(await response.json())?.code;
+    return typeof code === "string" ? code : null;
+  } catch { return null; }
+}
+
+// outer: 화면이 닫힐 때 진행 중인 읽기를 끊는 신호.
+async function readSnapshot(base: string, outer?: AbortSignal): Promise<ReadResult> {
   const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (outer?.aborted) return { kind: "failed" };
+  outer?.addEventListener("abort", abort);
   // 마감은 본문 읽기까지 덮는다.
-  const timeout = window.setTimeout(() => controller.abort(), POLL_TIMEOUT_MS);
+  const timeout = window.setTimeout(abort, POLL_TIMEOUT_MS);
   try {
     const response = await fetch(base, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: controller.signal });
-    if (response.status === 404 || response.status === 410) return { kind: "status", status: response.status };
+    if (response.status === 404 || response.status === 410) {
+      const terminal = terminalStatus(response.status, await errorCode(response));
+      return terminal ? { kind: "status", status: terminal } : { kind: "failed" };
+    }
     // 429: 서버가 잠깐 붐빈다. 마지막 화면을 그대로 두고 다음 조회 때 다시 읽는다(오류 상태가 아니다).
     if (response.status === 429) return { kind: "busy" };
     if (!response.ok) return { kind: "failed" };
@@ -302,6 +334,7 @@ async function readSnapshot(base: string): Promise<ReadResult> {
     return { kind: "failed" };
   } finally {
     window.clearTimeout(timeout);
+    outer?.removeEventListener("abort", abort);
   }
 }
 
@@ -332,6 +365,7 @@ export function useScreenFeed(token: string): FeedState {
     let watchdog: number | null = null;
     let reconnect: number | null = null;
     let attempt = 0;
+    const lifecycle = new AbortController();
 
     const clearWatchdog = () => {
       if (watchdog !== null) window.clearTimeout(watchdog);
@@ -355,9 +389,17 @@ export function useScreenFeed(token: string): FeedState {
       reconnect = null;
       if (stopped || ended) return;
       source?.close();
-      const next = new EventSource(`${base}/stream`);
+      // EventSource가 없는 브라우저는 폴링에 머문다(던지지 않는다).
+      if (typeof EventSource === "undefined") {
+        source = null;
+        dispatch({ type: "stream-lost", now: Date.now() });
+        return;
+      }
+      // 같은 출처라 쿠키는 그대로 가지만, 이 화면은 쿠키를 읽지도 쓰지도 않는다(자격 증명 모드만 명시).
+      const next = new EventSource(`${base}/stream`, { withCredentials: false });
       source = next;
       armWatchdog();
+      next.onopen = () => { if (source === next) dispatch({ type: "stream-open" }); };
       next.addEventListener("state", (event) => {
         if (source !== next) return;
         armWatchdog();
@@ -402,7 +444,7 @@ export function useScreenFeed(token: string): FeedState {
     controllerRef.current = { finish };
 
     void (async () => {
-      const first = await readSnapshot(base);
+      const first = await readSnapshot(base, lifecycle.signal);
       if (stopped) return;
       report(dispatch, first, "get");
       if (first.kind !== "status") open();
@@ -411,17 +453,40 @@ export function useScreenFeed(token: string): FeedState {
     const aliveTimer = window.setInterval(async () => {
       if (stopped || ended || stateRef.current.phase !== "live") return;
       let response: Response | null = null;
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      lifecycle.signal.addEventListener("abort", abort);
+      const timeout = window.setTimeout(abort, POLL_TIMEOUT_MS);
       try {
-        response = await fetch(`${base}/alive`, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+        response = await fetch(`${base}/alive`, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: controller.signal });
       } catch { response = null; }
+      window.clearTimeout(timeout);
+      lifecycle.signal.removeEventListener("abort", abort);
       if (stopped || ended || !response) return;
-      const action = aliveAction(response.status, Date.now());
+      // 429(제한)를 포함해 404·410(본문 code가 우리 코드일 때)이 아니면 아무것도 바꾸지 않는다.
+      const code = response.status === 404 || response.status === 410 ? await errorCode(response) : null;
+      const action = aliveAction(response.status, Date.now(), code);
       if (action) dispatch(action);
     }, ALIVE_MS);
+    // 탭이 다시 보이면(절전·백그라운드 뒤) 기다리지 않고 바로 확인한다: 연결이 live가 아니거나 감시 시간이 지났을 때.
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || stopped || ended) return;
+      const current = stateRef.current;
+      const overdue = current.lastOkAt > 0 && Date.now() - current.lastOkAt > WATCHDOG_MS;
+      if (current.phase === "live" && !overdue) return;
+      void (async () => {
+        const result = await readSnapshot(base, lifecycle.signal);
+        if (stopped || ended) return;
+        report(dispatch, result, "poll");
+      })();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     const tickTimer = window.setInterval(() => dispatch({ type: "tick", now: Date.now() }), 1000);
 
     return () => {
       stopped = true;
+      lifecycle.abort();
+      document.removeEventListener("visibilitychange", onVisible);
       finish();
       controllerRef.current = null;
       window.clearInterval(aliveTimer);
@@ -440,10 +505,11 @@ export function useScreenFeed(token: string): FeedState {
     const base = `/api/public/screens/${encodeURIComponent(token)}`;
     let stopped = false;
     let timer: number | null = null;
+    const lifecycle = new AbortController();
     const run = async () => {
       let failed = false;
       if (document.visibilityState === "visible") {
-        const result = await readSnapshot(base);
+        const result = await readSnapshot(base, lifecycle.signal);
         if (stopped) return;
         // 실패했을 때만 5초로 물러난다. 429(busy)는 다음 일반 주기에 다시 읽는다.
         failed = result.kind === "failed";
@@ -454,6 +520,7 @@ export function useScreenFeed(token: string): FeedState {
     void run();
     return () => {
       stopped = true;
+      lifecycle.abort();
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [token, plan.active]);

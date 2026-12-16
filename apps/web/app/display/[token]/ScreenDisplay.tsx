@@ -88,14 +88,14 @@ export default function ScreenDisplay({ token, publicBase = null }: { token: str
     return <BoardScene envelope={envelope} stale={stale} offsetMs={offsetMs} lastGoodMs={lastGoodMs} publicBase={publicBase} />;
   }
   if (kind === "checkins" && envelope.checkins) {
-    return <CheckinScene data={envelope.checkins} items={items} stale={stale} lastGoodMs={lastGoodMs} />;
+    return <CheckinScene data={envelope.checkins} items={items} stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs} />;
   }
   if (kind === "attendance" && envelope.attendance) {
-    return <AttendanceScene data={envelope.attendance} stale={stale} lastGoodMs={lastGoodMs} />;
+    return <AttendanceScene data={envelope.attendance} stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs} />;
   }
   if (kind === "timetable" && envelope.timetable) {
-    return <TimetableScene data={envelope.timetable} offsetMs={offsetMs} stale={stale} lastGoodMs={lastGoodMs} />;
+    return <TimetableScene data={envelope.timetable} stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs} />;
   }
-  if (envelope.welcome) return <WelcomeScene data={envelope.welcome} stale={stale} lastGoodMs={lastGoodMs} />;
+  if (envelope.welcome) return <WelcomeScene data={envelope.welcome} stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs} />;
   return <StandbyStage view={{ kind: "unavailable" }} />;
 }

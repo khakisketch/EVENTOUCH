@@ -15,7 +15,7 @@
 //     checkins?:   { desk:{name, action}, items:[{key, action, at, expiresAt, reentry?, name?, company?}] }  // 최대 3, 최신순
 //     attendance?: { inside, cumulative, exited, total, updatedAt }
 //     welcome?:    { eventName, date, venueName }
-//     timetable?:  { eventSlug, program:[...], image:{fileId, alt}|null }
+//     timetable?:  { eventSlug, date, program:[...], image:{fileId, alt}|null }   // date = 행사 날짜(YYYY-MM-DD, 없으면 '')
 //   }
 //   상태 코드: 토큰 모양 불일치·없음·해제·삭제는 모두 404 SCREEN_NOT_FOUND 하나, 행사 종료·보관은 410 SCREEN_EVENT_CLOSED.
 //   checkins.items[].key는 체크인 id의 sha256 앞 16자리(목록 키 전용)다. 명령 id(영수증 키)를 그대로 내보내지 않는다.
@@ -278,7 +278,7 @@ function createEventView(row, now) {
       const projection = base();
       const image = projection.timetable && projection.timetable.image && projection.timetable.image.fileId
         ? { fileId: projection.timetable.image.fileId, alt: String(projection.timetable.alt || '') } : null;
-      return { kind, parts: { timetable: { eventSlug: eventRow().slug, program: projection.program, image } }, nextEdgeAt: null };
+      return { kind, parts: { timetable: { eventSlug: eventRow().slug, date: String(eventRow().date || ''), program: projection.program, image } }, nextEdgeAt: null };
     }
     const event = eventRow();
     return {

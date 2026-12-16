@@ -69,6 +69,9 @@ test('the snapshot envelope and every scene shape are frozen', async () => {
   frozen('checkins', bodies.checkins);
   frozen('attendance', bodies.attendance);
   frozen('timetable', bodies.timetable);
+  // 시간표 조각은 행사 날짜를 싣는다: 날짜 없는 세션의 '진행 중'과 다른 날 세션의 MM-DD를 화면이 가릴 수 있어야 한다.
+  assert.equal(bodies.timetable.timetable.date, bodies.welcome.welcome.date);
+  assert.match(bodies.timetable.timetable.date, /^\d{4}-\d{2}-\d{2}$/);
   frozen('follow', bodies.follow);
   frozen('rotation', bodies.rotation);
 
