@@ -82,6 +82,9 @@ test("an error or the watchdog drops a live screen to fallback polling at 5 s, 1
   assert.equal(feed.pollPlan(drawModule).intervalMs, 1000, "the same rule DisplayBoard uses: any draw module");
   const quiz = reduce(liveState(boardEnvelope({}, { quizLive: { active: true, phase: "QUESTION" } })), lost());
   assert.equal(feed.pollPlan(quiz).intervalMs, 1000, "a live quiz polls every second");
+  const checkins = reduce(liveState(checkinEnvelope([])), lost());
+  assert.equal(feed.pollPlan(checkins).intervalMs, feed.CHECKIN_POLL_MS, "a check-in welcome polls faster than 5 s so a 5 s arrival is seen");
+  assert.ok(feed.CHECKIN_POLL_MS >= 1000 / 4 && feed.CHECKIN_POLL_MS < feed.POLL_MS, "inside the server snapshot bucket (4/s)");
   const idleQuiz = reduce(liveState(boardEnvelope({}, { quizLive: { active: false } })), lost());
   assert.equal(feed.pollPlan(idleQuiz).intervalMs, 5000);
 

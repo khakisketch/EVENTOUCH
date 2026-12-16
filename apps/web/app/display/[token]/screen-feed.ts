@@ -16,6 +16,8 @@ import { useEffect, useReducer, useRef } from "react";
 
 export const POLL_MS = 5000;
 export const ACTIVE_POLL_MS = 1000;
+// 체크인 환영 화면은 도착이 5초만 보이므로 5초 폴링이면 보이기 전에 지나간다. 서버 스냅샷 버킷(burst 4, 초당 4)에 한참 못 미치는 2초로 당긴다.
+export const CHECKIN_POLL_MS = 2000;
 export const POLL_TIMEOUT_MS = 8000;
 // 이 시간 동안 성공한 메시지(state·ping·폴링·alive)가 없으면 "연결 확인 중" 줄을 띄운다.
 export const STALE_MS = 35000;
@@ -173,6 +175,7 @@ export function reconnectDelayMs(attempt: number, random: number): number {
 
 // 화면이 추첨·퀴즈 진행 중이면 폴링을 1초로 당긴다(DisplayBoard가 지금 쓰는 규칙과 같다).
 export function activePollMs(envelope: Envelope | null): number {
+  if (envelope?.screen?.kind === "checkins") return CHECKIN_POLL_MS;
   const board = envelope?.board;
   if (!board) return POLL_MS;
   const workspace = board.workspace;
