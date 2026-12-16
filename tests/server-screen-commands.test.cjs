@@ -269,6 +269,10 @@ test('an ended event refuses a new address and a reissue, leaves no token row, a
   assert.equal(rows.live, 1, 'the earlier address was not cut by the refused reissue');
   assert.equal((await world.readScreens(event)).json.screens.length, 1, 'no screen row was added');
   assert.equal((await world.run('manager', event, 'screen.revoke', { id: screen.id, expectedGeneration: screen.generation })).status, 200);
+  const revoked = (await world.readScreens(event)).json.screens[0];
+  const deleted = await world.run('manager', event, 'screen.delete', { ids: [screen.id], expected: { [screen.id]: revoked.revision } });
+  assert.equal(deleted.status, 200);
+  assert.equal(deleted.json.results[0].applied, true, 'delete still works on an ended event');
 });
 
 test('program content uses the display.set rules: only a published notice can be picked', async () => {

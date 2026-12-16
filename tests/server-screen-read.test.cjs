@@ -270,9 +270,9 @@ test('HT16: presence is written on connect, alive and poll, throttled to one wri
     stream.close();
   }
 
-  // 스로틀: 같은 전송 방식의 반복 호출은 30초에 한 번만 쓴다.
+  // 스로틀: 같은 전송 방식의 반복 호출은 20초에 한 번만 쓴다.
   const hub = harness.server.eventouchScreenHub;
-  hub.settings.presenceThrottleMs = 30000;
+  hub.settings.presenceThrottleMs = 20000;
   try {
     const writes = [];
     const original = harness.database.query.bind(harness.database);

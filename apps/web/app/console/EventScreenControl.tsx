@@ -25,7 +25,7 @@ const NO_OPTIONS: LiveDisplayOptions = { notices: [], modules: [], approvedPhoto
 // canScreenPolicy: 독립 스크린의 공개 정보(screen.publicFields)는 행사 설정(settings) 권한이 따로 필요하다.
 const CONTEXT_REFRESH_MS = 20_000;
 
-export default function EventScreenControl({eventId, canDisplay, canScreenPolicy = false}: {eventId: string; canDisplay: boolean; canScreenPolicy?: boolean}) {
+export default function EventScreenControl({eventId, canDisplay, canScreenPolicy = false, eventEnded = false}: {eventId: string; canDisplay: boolean; canScreenPolicy?: boolean; eventEnded?: boolean}) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"event" | "screens">("event");
   const [panelBusy, setPanelBusy] = useState(false);
@@ -98,7 +98,7 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
         <Seg label="대형 화면 종류" value={tab} onChange={setTab} disabled={busy || panelBusy}
           options={[{ value: "event", name: "행사 화면" }, { value: "screens", name: screens.view ? `독립 스크린 (${screens.view.screens.length})` : "독립 스크린" }]} />
       </div>
-      {tab === "screens" ? <ScreensPanel eventId={eventId} canManage={canDisplay} canPolicy={canScreenPolicy} options={screen?.options ?? NO_OPTIONS} desks={desks} programs={drawPrograms} context={readError ? "error" : screen ? "ready" : "loading"} onRetryContext={() => void refresh()}
+      {tab === "screens" ? <ScreensPanel eventId={eventId} canManage={canDisplay} canPolicy={canScreenPolicy} eventEnded={eventEnded} options={screen?.options ?? NO_OPTIONS} desks={desks} programs={drawPrograms} context={readError ? "error" : screen ? "ready" : "loading"} onRetryContext={() => void refresh()}
         view={screens.view} read={screens.read} reload={screens.reload} onBusyChange={setPanelBusy} /> : null}
       {tab === "event" && screens.view && followingCount(screens.view.screens) > 0 ? <p className={programStyles.screenManageNote} role="note">이 화면을 따라가는 독립 스크린 {followingCount(screens.view.screens)}대</p> : null}
       {tab === "event" && (readError || !screen) ? <p role="status">대형 화면 상태를 확인하는 중입니다. <ProductButton type="button" variant="ghost" onClick={() => void refresh()}>다시 확인</ProductButton></p> : null}

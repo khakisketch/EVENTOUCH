@@ -92,6 +92,16 @@ test("an error or the watchdog drops a live screen to fallback polling at 5 s, 1
   assert.equal(feed.pollPlan(reduce(liveState(envelope({ kind: "welcome" })), lost())).intervalMs, 5000);
 });
 
+test("the presence write throttle stays shorter than the alive interval, which stays inside the 75 s connected window", () => {
+  const hub = fs.readFileSync(path.join(__dirname, "..", "server", "screen-hub.js"), "utf8");
+  const projection = fs.readFileSync(path.join(__dirname, "..", "server", "screen-projection.js"), "utf8");
+  const throttle = Number(hub.match(/presenceThrottleMs: (\d+),/u)[1]);
+  const window = Number(projection.match(/PRESENCE_CONNECTED_MS = (\d+);/u)[1]);
+  assert.equal(throttle, 20000);
+  assert.ok(throttle < feed.ALIVE_MS, "an alive that arrives a little early is still recorded");
+  assert.ok(feed.ALIVE_MS * 2 < window, "one lost alive is not a disconnect");
+});
+
 test("a first read that fails keeps polling with no frame; a later read fills it", () => {
   const failed = reduce(feed.initialFeed(), { type: "read-failed", now: T0 });
   assert.equal(failed.phase, "fallback");

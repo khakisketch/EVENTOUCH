@@ -948,6 +948,23 @@ async function main() {
       } finally { await context.close(); }
     });
 
+    // 종료된 행사: 새 주소와 재발급은 서버가 409로 거절하므로 콘솔은 처음부터 단추를 잠그고 이유를 보인다(해제·삭제는 그대로).
+    await step('종료된 행사: 「스크린 추가」가 잠기고 이유가 보인다(1440·390)', async () => {
+      assert.equal((await call('event.stage', { stage: 'ENDED' })).status, 200);
+      for (const [width, height, tag] of [[1440, 900, '1440'], [390, 844, '390']]) {
+        const { context, page } = await open({ ...cookieForContext(f, 'manager'), url: f.baseUrl }, { width, height });
+        try {
+          await openDrawer(page, { viaRail: false });
+          const drawer = await toScreensTab(page);
+          await drawer.locator('[data-screen-ended]').waitFor({ timeout: 25000 });
+          assert.equal(await drawer.getByRole('button', { name: '스크린 추가' }).isDisabled(), true, 'add is locked on an ended event');
+          assert.match(await drawer.locator('[data-screen-ended]').innerText(), /종료된 행사/);
+          assert.ok(await pageOverflow(page) <= 1, 'no horizontal overflow');
+          await shot(page, `30-ended-event-screens-${tag}`);
+        } finally { await context.close(); }
+      }
+    });
+
     assert.deepEqual(errors, [], `page errors: ${errors.join('; ')}`);
     assert.deepEqual(failures, [], `failed steps:\n${failures.join('\n')}`);
     console.log(`screens console audit: ${checks.length} checks passed; screenshots in ${out}`);

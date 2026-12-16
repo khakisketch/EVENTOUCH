@@ -25,12 +25,16 @@ import {
 import { UNCERTAIN_NOTE, useScreenWriter, type ScreensRead } from "./use-screens";
 import styles from "./screens-panel.module.css";
 
+const ENDED_REASON = "종료된 행사에서는 스크린 주소를 새로 만들거나 다시 발급할 수 없습니다.";
+
 export type ScreensPanelProps = {
   eventId: string;
   /** programs scope (display.set와 같은 권한), 보관된 행사가 아님. */
   canManage: boolean;
   /** settings scope: 공개 정보는 행사 설정 권한이 있어야 바꾼다. */
   canPolicy: boolean;
+  /** 종료된 행사: 새 주소를 만들거나 다시 발급할 수 없다(서버가 409로 거절한다). 해제·삭제는 그대로. */
+  eventEnded?: boolean;
   options: LiveDisplayOptions;
   desks: ScreenDesk[];
   /** 추첨 준비 화면을 올릴 수 있는 프로그램(열려 있고 자리가 남은 것). */
@@ -116,8 +120,8 @@ function ContentPicker({ idBase, options, desks, programs, disabled, actionLabel
   );
 }
 
-function ScreenRow({ screen, label, canManage, locked, expanded, selected, options, desks, programs, renderAsk, renderNotes, onToggleSelect, onToggleOpen, onRename, onAskContent, onAskDanger }: {
-  screen: ConsoleScreen; label: string; canManage: boolean; locked: boolean; expanded: boolean; selected: boolean;
+function ScreenRow({ screen, label, canManage, locked, ended, expanded, selected, options, desks, programs, renderAsk, renderNotes, onToggleSelect, onToggleOpen, onRename, onAskContent, onAskDanger }: {
+  screen: ConsoleScreen; label: string; canManage: boolean; locked: boolean; ended: boolean; expanded: boolean; selected: boolean;
   options: LiveDisplayOptions; desks: ScreenDesk[]; programs: ScreenDrawProgram[];
   renderAsk: (scope: string, kinds: AskKind[]) => ReactNode;
   renderNotes: (scope: string) => ReactNode;
@@ -186,7 +190,7 @@ function ScreenRow({ screen, label, canManage, locked, expanded, selected, optio
           <section aria-label="주소와 삭제">
             <h4>주소</h4>
             <div className={styles.actions}>
-              <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => onAskDanger("reissue")}>주소 재발급</ProductButton>
+              <ProductButton type="button" variant="ghost" disabled={locked || ended} title={ended ? ENDED_REASON : undefined} onClick={() => onAskDanger("reissue")}>주소 재발급</ProductButton>
               <ProductButton type="button" variant="ghost" disabled={locked || Boolean(screen.revokedAt)} onClick={() => onAskDanger("revoke")}>접근 해제</ProductButton>
               <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => onAskDanger("delete")}>삭제</ProductButton>
             </div>
@@ -199,7 +203,7 @@ function ScreenRow({ screen, label, canManage, locked, expanded, selected, optio
   );
 }
 
-export default function ScreensPanel({ eventId, canManage, canPolicy, options, desks, programs = [], context = "ready", onRetryContext, view, read, reload, onBusyChange }: ScreensPanelProps) {
+export default function ScreensPanel({ eventId, canManage, canPolicy, eventEnded = false, options, desks, programs = [], context = "ready", onRetryContext, view, read, reload, onBusyChange }: ScreensPanelProps) {
   const writer = useScreenWriter(eventId);
   const screens = view?.screens ?? [];
   const policy = view?.screenPublic ?? null;
@@ -460,10 +464,11 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, options, d
           <form className={styles.addForm} onSubmit={submitAdd} noValidate>
             <div className={styles.addField}>
               <label htmlFor={`${uid}-add`}>새 스크린 이름</label>
-              <ProductInput id={`${uid}-add`} value={addName} maxLength={SCREEN_NAME_MAX + 5} disabled={locked} placeholder="예: 입구 A" data-screen-add=""
+              <ProductInput id={`${uid}-add`} value={addName} maxLength={SCREEN_NAME_MAX + 5} disabled={locked || eventEnded} placeholder="예: 입구 A" data-screen-add=""
                 onChange={(event) => setNameDraft(event.target.value)} aria-invalid={addIssue ? true : undefined} aria-describedby={addIssue ? `${uid}-add-issue` : undefined} />
             </div>
-            <ProductButton type="submit" variant="primary" disabled={locked}>스크린 추가</ProductButton>
+            <ProductButton type="submit" variant="primary" disabled={locked || eventEnded} title={eventEnded ? ENDED_REASON : undefined}>스크린 추가</ProductButton>
+            {eventEnded ? <p className={styles.note} role="note" data-screen-ended="">{ENDED_REASON}</p> : null}
             {addIssue ? <p id={`${uid}-add-issue`} className={`${styles.note} ${styles.addIssue}`} role="alert">{addIssue}</p> : null}
           </form>
         ) : null}
@@ -486,7 +491,7 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, options, d
             ) : null}
             <ul className={styles.ledger} aria-label="독립 스크린 목록">
               {screens.map((screen) => (
-                <ScreenRow key={screen.id} screen={screen} label={labelOf(screen)} canManage={canManage} locked={locked}
+                <ScreenRow key={screen.id} screen={screen} label={labelOf(screen)} canManage={canManage} locked={locked} ended={eventEnded}
                   expanded={openId === screen.id} selected={liveSelected.includes(screen.id)} options={options} desks={desks} programs={programs}
                   renderAsk={renderAsk} renderNotes={renderNotes}
                   onToggleSelect={() => setSelected((current) => current.includes(screen.id) ? current.filter((id) => id !== screen.id) : [...current, screen.id])}

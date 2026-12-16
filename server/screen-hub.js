@@ -31,7 +31,7 @@ const DEFAULTS = Object.freeze({
   listenDownTickMs: 2000,
   perTokenMax: 3,
   perProcessMax: 500,
-  presenceThrottleMs: 30000,
+  presenceThrottleMs: 20000, // alive 주기(30초)보다 짧아야 alive가 조금 일찍 와도 기록된다. 기기 1대당 쓰기는 많아야 20초에 한 번
   // 토큰당 호출 제한. rateLimit:false면 끈다(시험).
   rateLimit: true,
   snapshotBurst: 4, // 스냅샷 GET: 한 토큰에 기기 3대가 1초 간격으로 폴링해도 걸리지 않는 토큰 버킷
@@ -474,7 +474,7 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
     return limited;
   }
 
-  // 마지막 통신 기록. 클라이언트가 시작한 요청(스트림 연결·폴링·alive)에서만 쓰고, 토큰당 30초에 한 번(전송 방식이 바뀌면 즉시).
+  // 마지막 통신 기록. 클라이언트가 시작한 요청(스트림 연결·폴링·alive)에서만 쓰고, 토큰당 20초에 한 번(전송 방식이 바뀌면 즉시).
   // 작업공간을 건드리지 않으므로 revision·NOTIFY가 생기지 않는다.
   function touchPresence(tokenHash, transport) {
     const stamp = now();

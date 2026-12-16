@@ -98,7 +98,8 @@ test("portrait board scenes stack the join card under the question; landscape an
   const selectors = portrait.split("{").map((part) => part.split("}").pop().trim()).filter((part) => part.startsWith(".dark"));
   assert.ok(selectors.length > 8, "the portrait rules are present");
   for (const selector of selectors) assert.ok(selector.startsWith('.dark[data-surface="display"]'), `${selector} is scoped to the display surface`);
-  assert.match(board, /data-surface=\{readOnly \? "display" : undefined\}/u);
+  assert.equal((board.match(/data-surface=\{readOnly \? "display" : undefined\}/gu) ?? []).length, 2, "both the scene section and the rotation section carry the surface mark");
+  assert.equal((board.match(/data-surface=/gu) ?? []).length, 2, "no other place sets it");
   assert.match(portrait, /\[data-join="true"\]\[data-quiz\] \{ grid-template-rows: auto auto minmax\(0, 1fr\); \}/u);
   assert.match(portrait, /\.joinCard \{[^}]*grid-row: 3;[^}]*justify-self: center;/u);
   // 가로 전광판의 QR 카드 규칙(오른쪽 열)은 그 자리에 그대로다.
