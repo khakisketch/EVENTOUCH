@@ -1097,7 +1097,7 @@ export default function DisplayBoard({
       } : {}),
     } as React.CSSProperties) : undefined;
     return (
-      <section className={`display-board ${drawSelected ? drawStyles.cinematicBoard : stageStyles.dark}`} style={lookStyle} aria-live="off">
+      <section className={`display-board ${drawSelected ? drawStyles.cinematicBoard : stageStyles.dark}`} style={lookStyle} aria-live="off" data-surface={readOnly ? "display" : undefined}>
         <header className="display-header">
           {!drawSelected ? <span className="display-brand">EVENTOUCH</span> : null}
           {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
@@ -1195,7 +1195,7 @@ export default function DisplayBoard({
   }
   const current = frames[frame % frames.length];
   return (
-    <section className={`display-board ${stageStyles.dark}`} aria-live="off">
+    <section className={`display-board ${stageStyles.dark}`} aria-live="off" data-surface={readOnly ? "display" : undefined}>
       <header className="display-header">
         <span className="display-brand">EVENTOUCH</span>
         {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}

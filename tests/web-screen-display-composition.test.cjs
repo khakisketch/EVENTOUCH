@@ -94,6 +94,11 @@ test("portrait board scenes stack the join card under the question; landscape an
   const css = read("apps/web/app/screen/[slug]/board-stage.module.css");
   const portrait = css.slice(css.indexOf("@media (orientation: portrait) and (min-width: 761px)"));
   assert.ok(portrait.length > 100, "the portrait block exists");
+  // 세로 규칙은 독립 스크린(data-surface="display")에만 걸린다: 기존 /screen/[slug] 보드는 그대로다.
+  const selectors = portrait.split("{").map((part) => part.split("}").pop().trim()).filter((part) => part.startsWith(".dark"));
+  assert.ok(selectors.length > 8, "the portrait rules are present");
+  for (const selector of selectors) assert.ok(selector.startsWith('.dark[data-surface="display"]'), `${selector} is scoped to the display surface`);
+  assert.match(board, /data-surface=\{readOnly \? "display" : undefined\}/u);
   assert.match(portrait, /\[data-join="true"\]\[data-quiz\] \{ grid-template-rows: auto auto minmax\(0, 1fr\); \}/u);
   assert.match(portrait, /\.joinCard \{[^}]*grid-row: 3;[^}]*justify-self: center;/u);
   // 가로 전광판의 QR 카드 규칙(오른쪽 열)은 그 자리에 그대로다.
