@@ -170,9 +170,10 @@ async function run(out, { skipBackgroundImage = false } = {}) {
     const phoneContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const phone = await phoneContext.newPage();
     await phone.goto(`${fixture.baseUrl}/event/${slug}/home?ticket=${encodeURIComponent(people[0].ticket)}`, { waitUntil: 'networkidle' });
-    const entry = phone.getByText('럭키드로우 번호', { exact: false }).first();
-    if (!(await entry.isVisible().catch(() => false))) await phone.getByText('참여하기', { exact: false }).first().click().catch(() => {});
-    await phone.getByText('럭키드로우 번호', { exact: false }).first().click();
+    // 2026-12-16: 럭키드로우 is a row of the home's extra menus (the plan's name), the 참여하기 list its fallback.
+    const entry = phone.getByRole('button', { name: /^럭키드로우/ }).first();
+    if (!(await entry.isVisible().catch(() => false))) await phone.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click().catch(() => {});
+    await phone.getByRole('button', { name: /^럭키드로우/ }).first().click();
     await phone.waitForSelector('[aria-label^="럭키번호"]', { timeout: 10000 });
     const digits = (await phone.locator('[aria-label^="럭키번호"]').first().innerText()).replace(/\D/g, '');
     assert.ok(digits.length >= 3, `padded lucky number: ${digits}`);

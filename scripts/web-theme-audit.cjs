@@ -187,10 +187,10 @@ async function main() {
       await page.getByText('함께 만드는 특별한 하루', { exact: true }).waitFor();
       assert.equal(await page.getByRole('heading', { name: '우리의 새로운 행사', exact: true }).evaluate((element) => getComputedStyle(element).textAlign), 'left');
       assert.equal(await page.getByRole('main').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(232, 239, 233)');
-      // 2026-12-01: 순위 투표는 홈 타일이 아니라 '참여하기' 허브의 행이다.
-      assert.equal(await page.getByRole('button', { name: /^순위 투표/u }).count(), 0);
-      await page.getByRole('button', { name: /^참여하기/u }).click();
-      assert.equal(await page.getByRole('button', { name: /^순위 투표/u }).count(), 1);
+      // 2026-12-16: the home's tiles carry no game; a game is a row under them, and the 참여하기 list is the last row.
+      assert.equal(await page.getByRole('navigation', { name: '참가 메뉴' }).getByRole('button', { name: /^투표\/설문/u }).count(), 0);
+      await page.getByRole('button', { name: /^참여 프로그램 모두 보기/u }).click();
+      await page.getByRole('region', { name: '참여할 수 있는 것' }).waitFor();
     }
     await attendee.screenshot({ path: path.join(directory, 'published-390.png'), fullPage: true });
     await second.screenshot({ path: path.join(directory, 'published-320.png'), fullPage: true });

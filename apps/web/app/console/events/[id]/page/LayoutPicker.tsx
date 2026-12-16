@@ -30,11 +30,13 @@ type Props = {
   unavailable: ConfigurableHomeMenu[];
   venueInfo?: boolean;
   programsOpen?: boolean;
+  hasTimetable?: boolean;
+  rankedVote?: boolean;
   disabled?: boolean;
   onLayout: (layout: HomeLayout) => void;
 };
 
-export default function LayoutPicker({ value, homeStyle, eventName, keyvisual, defaultHomeBanner, homeMenus, programs, photos, unavailable, venueInfo = false, programsOpen = true, disabled = false, onLayout }: Props) {
+export default function LayoutPicker({ value, homeStyle, eventName, keyvisual, defaultHomeBanner, homeMenus, programs, photos, unavailable, venueInfo = false, programsOpen = true, hasTimetable = false, rankedVote = false, disabled = false, onLayout }: Props) {
   return (
     <div className={styles.picker}>
       <div className={styles.cards} role="radiogroup" aria-label="홈 레이아웃">
@@ -76,6 +78,8 @@ export default function LayoutPicker({ value, homeStyle, eventName, keyvisual, d
                     unavailable={unavailable}
                     venueInfo={venueInfo}
                     programsOpen={programsOpen}
+                    hasTimetable={hasTimetable}
+                    rankedVote={rankedVote}
                     preview
                   />
                 </span>

@@ -15,7 +15,7 @@ import T from "./home-tiles.module.css";
 
 export type HomeEntryState = { state: "in" | "out" | "before" | "other"; label: string };
 
-export default function HomeTiles({ slug, eventName = "", avatar = null, stories, entry, application, hasTicket, programsOpen = true, preview = false, onOpen }: {
+export default function HomeTiles({ slug, eventName = "", avatar = null, stories, entry, application, hasTicket, canApply = true, programsOpen = true, hasTimetable = false, preview = false, onOpen, buttonRef }: {
   slug: string;
   /** The event as the stories' account: its name and keyvisual. */
   eventName?: string;
@@ -24,10 +24,16 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
   entry: HomeEntryState | null;
   application: string | null;
   hasTicket: boolean;
+  /** Registration is open: with no ticket, 신청 정보 says 「신청하기」; otherwise 「신청 내역 찾기」 (what the ticket screen offers then). */
+  canApply?: boolean;
   /** The page builder's 프로그램 일정 switch: off, the program page does not exist, so the tile is a quiet, unpressable one. */
   programsOpen?: boolean;
+  /** A timetable picture is published: the tile says 「타임테이블 · 상세」, otherwise 「상세 프로그램」. */
+  hasTimetable?: boolean;
   preview?: boolean;
   onOpen?: (key: "qr" | "application" | "notice") => void;
+  /** Hands each button over so ← from the screen it opened returns focus to its tile. */
+  buttonRef?: (key: "qr" | "application" | "notice", node: HTMLButtonElement | null) => void;
 }) {
   const { seen, remember } = useStorySeen(slug);
   const fresh = stories.filter((story) => !seen.has(story.id)).length;
@@ -53,6 +59,7 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
       disabled={!live}
       // With notices, the stories; with none, the (empty) notice screen.
       onClick={(button) => { if (stories.length) show(button); else onOpen?.("notice"); }}
+      buttonRef={(node) => buttonRef?.("notice", node)}
     />
   );
   // 프로그램 opens the program page (timetable picture and the programs by place) — public, so it needs no ticket.
@@ -61,8 +68,10 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
       id="program"
       label="프로그램"
       icon={<ProgramIcon />}
-      note={programsOpen ? "타임테이블 · 상세" : "공개 전"}
+      note={!programsOpen ? "공개 전" : hasTimetable ? "타임테이블 · 상세" : "상세 프로그램"}
       disabled={!live || !programsOpen}
+      // Switched off the page does not exist: the tile is no link at all, only a dimmed notice that it is not open yet.
+      rest={!programsOpen}
       href={live && programsOpen && slug ? `/event/${encodeURIComponent(slug)}/program?from=home` : undefined}
     />
   );
@@ -79,14 +88,16 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
           note={entry ? <span className={T.state} data-state={entry.state}>{entry.label}</span> : hasTicket ? "입장 QR" : "신청 확인"}
           disabled={!live}
           onClick={() => onOpen?.("qr")}
+          buttonRef={(node) => buttonRef?.("qr", node)}
         />
         <Tile
           id="application"
           label="신청 정보"
           icon={<GuideIcon />}
-          note={application ?? (hasTicket ? "내 신청 내용" : "신청 확인")}
+          note={application ?? (hasTicket ? "내 신청 내용" : canApply ? "신청하기" : "신청 내역 찾기")}
           disabled={!live}
           onClick={() => onOpen?.("application")}
+          buttonRef={(node) => buttonRef?.("application", node)}
         />
         {noticeTile}
         {programTile}
@@ -96,7 +107,7 @@ export default function HomeTiles({ slug, eventName = "", avatar = null, stories
   );
 }
 
-function Tile({ id, label, icon, note, fresh = false, count = 0, disabled, onClick, href }: {
+function Tile({ id, label, icon, note, fresh = false, count = 0, disabled, rest = false, onClick, href, buttonRef }: {
   id: string;
   label: string;
   icon: ReactNode;
@@ -105,9 +116,12 @@ function Tile({ id, label, icon, note, fresh = false, count = 0, disabled, onCli
   /** Unread items: drawn as a number in the corner (instead of the dot) with the tile outlined. */
   count?: number;
   disabled: boolean;
+  /** Not open yet: a dimmed plain block, neither a button nor a link. */
+  rest?: boolean;
   onClick?: (button: HTMLButtonElement) => void;
   /** A tile that leaves the home (프로그램) is a link. */
   href?: string;
+  buttonRef?: (node: HTMLButtonElement | null) => void;
 }) {
   const inner = <>
     {count > 0 ? <b className={T.count} aria-hidden="true">{count > 99 ? "99+" : count}</b> : fresh ? <i className={T.dot} aria-hidden="true" /> : null}
@@ -115,11 +129,12 @@ function Tile({ id, label, icon, note, fresh = false, count = 0, disabled, onCli
     <span className={T.label}>{label}</span>
     <span className={T.note}>{note}</span>
   </>;
+  if (rest) return <div className={T.tile} data-home-tile={id} data-rest="">{inner}</div>;
   if (href !== undefined || !onClick) {
     return <a className={T.tile} data-home-tile={id} href={disabled ? undefined : href} aria-disabled={disabled || undefined}>{inner}</a>;
   }
   return (
-    <button type="button" className={T.tile} data-home-tile={id} data-fresh={fresh || undefined} data-alert={count > 0 || undefined} disabled={disabled} onClick={(event) => onClick(event.currentTarget)}>
+    <button ref={buttonRef} type="button" className={T.tile} data-home-tile={id} data-fresh={fresh || undefined} data-alert={count > 0 || undefined} disabled={disabled} onClick={(event) => onClick(event.currentTarget)}>
       {inner}
     </button>
   );

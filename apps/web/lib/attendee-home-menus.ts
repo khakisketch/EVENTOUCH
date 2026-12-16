@@ -12,7 +12,16 @@ export function normalizeHomeMenus(value: unknown): HomeMenus {
   const selectKeys = (candidate: unknown): ConfigurableHomeMenu[] =>
     [...new Set((Array.isArray(candidate) ? candidate : []).filter((key): key is ConfigurableHomeMenu => typeof key === "string" && keys.has(key)))];
   const order = selectKeys(item.order);
-  for (const key of HOME_CONFIGURABLE_KEYS) if (!order.includes(key)) order.push(key);
+  // A key the stored order lacks (a page saved before the extra menus existed) goes where the canonical order puts it,
+  // right after the nearest earlier key that is there (before the nearest later one when none is): a stored
+  // [notice, lucky, roulette, vote, stamp] reads in the plan's order, not with the new keys piled at the end.
+  HOME_CONFIGURABLE_KEYS.forEach((key, index) => {
+    if (order.includes(key)) return;
+    const before = HOME_CONFIGURABLE_KEYS.slice(0, index).reverse().find((candidate) => order.includes(candidate));
+    if (before) { order.splice(order.indexOf(before) + 1, 0, key); return; }
+    const after = HOME_CONFIGURABLE_KEYS.slice(index + 1).find((candidate) => order.includes(candidate));
+    if (after) order.splice(order.indexOf(after), 0, key); else order.push(key);
+  });
   const hidden = selectKeys(item.hidden);
   const programs = [...new Set((Array.isArray(item.programs) ? item.programs : []).filter((id): id is string => typeof id === "string" && idPattern.test(id)))].slice(0, 100);
   return { order, hidden, programs };

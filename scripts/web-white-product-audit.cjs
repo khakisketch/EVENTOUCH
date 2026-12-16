@@ -181,7 +181,7 @@ async function main() {
         check(`${name}@${width}: toolbar icons share the label row`, geometry.length === (width <= 640 ? 1 : 2) && geometry.every(item => item.iconRight <= item.labelLeft + 1 && item.labelWidth >= 20), geometry);
       }
       if (name === 'attendee') {
-        const geometry = await page.locator('nav[aria-label="참가 메뉴"] button').evaluateAll(buttons => buttons.map(button => {
+        const geometry = await page.locator('nav[aria-label="참가 메뉴"] button, nav[aria-label="참가 메뉴"] a').evaluateAll(buttons => buttons.map(button => {
           const icon = button.querySelector('svg')?.getBoundingClientRect();
           const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
           let label;

@@ -23,21 +23,31 @@ async function main() {
       await page.goto(`${f.baseUrl}/event/${f.slug}/home`, { waitUntil: 'networkidle' });
       await page.getByRole('button', { name: '모바일 티켓' }).waitFor();
       await page.screenshot({ path: path.join(out, `${enabled ? 'enabled' : 'disabled'}-320.png`) });
-        // 2026-12-01: 게임·투표·부스 인증은 홈 타일이 아니라 '참여하기' 허브의 행이다. 홈에는 없고, 켠 기능만 허브 행으로 나타난다.
-        const gameLabels = ['럭키드로우 번호', '룰렛 이벤트', '순위 투표', '부스 인증'];
-        for (const label of gameLabels) assert.equal(await page.getByRole('button', { name: new RegExp(`^${label}`) }).count(), 0);
-        const hubTile = page.getByRole('button', { name: /^참여하기/ });
-        if (enabled || await hubTile.count()) {
-          await hubTile.click();
-          for (const label of gameLabels) assert.equal(await page.getByRole('button', { name: new RegExp(`^${label}`) }).count(), enabled ? 1 : 0);
+        // 2026-12-16 (기획안 p107): the home is the four tiles and, under them, one row per feature the operator switched on.
+        // This fixture has no team and no published program, so a feature-only switch shows 럭키드로우 and 스탬프 투어 (and the
+        // 참여하기 row that holds them); 투표/설문 needs a vote to open, 행사장 정보 needs a place entered.
+        const rows = () => page.locator('[data-home-extras] a, [data-home-extras] button');
+        const rowTexts = async () => (await rows().allTextContents()).map(text => text.replace(/\s+/g, ' ').trim());
+        const gameLabels = enabled ? ['럭키드로우', '스탬프 투어'] : [];
+        const listed = await rowTexts();
+        for (const label of ['럭키드로우', '스탬프 투어', '투표/설문']) assert.equal(listed.filter(text => text.startsWith(label)).length, gameLabels.includes(label) ? 1 : 0, `${enabled ? 'on' : 'off'}: ${label}`);
+        assert.equal(listed.some(text => text.startsWith('참여 프로그램 모두 보기')), enabled);
+        if (enabled) {
+          // Without a ticket the rows that take part are locked and say so; the hub row opens the list that explains the ticket.
+          for (const label of gameLabels) assert.ok(listed.some(text => text.startsWith(label) && /티켓 필요/.test(text)), `${label} is locked without a ticket`);
+          await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
+          const hub = (await page.getByRole('region', { name: '참여할 수 있는 것' }).locator('button, a').allTextContents()).join(' | ');
+          for (const label of ['럭키드로우', '룰렛 이벤트', '스탬프 투어']) assert.ok(hub.includes(label), `the hub lists ${label}`);
+          assert.equal(hub.includes('투표/설문'), false, 'a ranked vote with no team is not offered');
           await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
         }
         assert.equal(await page.locator('[aria-label*="입장 및 퇴장용 QR"]').count(), 0);
-        for (const label of ['모바일 티켓', '공지사항']) await page.getByRole('button', { name: new RegExp(`^${label}`) }).first().waitFor();
+        for (const label of ['모바일 티켓', '신청 정보', '공지사항']) await page.getByRole('button', { name: new RegExp(`^${label}`) }).first().waitFor();
+        assert.equal(await page.locator('a[data-home-tile="program"]').count(), 1);
         const ticketBox = await page.getByRole('button', { name: /^모바일 티켓/ }).boundingBox();
         assert.ok(ticketBox && ticketBox.y >= 0 && ticketBox.y + ticketBox.height <= 568 && ticketBox.height >= 44);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-        for (const control of await page.locator('nav[aria-label="참가 메뉴"] button, nav[aria-label="행사 안내와 참여"] button, nav[aria-label="행사 안내와 참여"] a').all()) {
+        for (const control of await page.locator('nav[aria-label="참가 메뉴"] button, nav[aria-label="참가 메뉴"] a, [data-home-extras] button, [data-home-extras] a').all()) {
           const box = await control.boundingBox();
           assert.ok(box && box.width >= 44 && box.height >= 44);
         }
@@ -53,4 +63,4 @@ async function main() {
     console.log('[attendee-visibility] synthetic visibility checks passed');
   } finally { if (browser) await browser.close(); await f.close(); }
 }
-main().catch(error => { console.error('[attendee-visibility] failed:', String(error.message).split('\n')[0]); process.exitCode = 1; });
+main().catch(error => { console.error('[attendee-visibility] failed:', String(error.message).split('\n').slice(0, 8).join(' | ')); process.exitCode = 1; });

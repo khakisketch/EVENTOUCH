@@ -49,6 +49,8 @@ export type PreviewDesign = {
   unavailableMenus: ConfigurableHomeMenu[];
   programs: HomeProgram[];
   venueFilled: boolean;
+  rankedVote: boolean;
+  hasTimetable: boolean;
 };
 
 export type PreviewNotice = { id: string; title: string; body: string; pinned: boolean; color?: string; textColor?: string; editing: boolean; unpublished: boolean };
@@ -167,6 +169,8 @@ export default function ContentPhonePreview({ liveHref, liveNote, eventName, eve
               programs={design.programs}
               venueInfo={design.venueFilled && design.showVenue}
               programsOpen={design.showPrograms}
+              hasTimetable={design.hasTimetable}
+              rankedVote={design.rankedVote}
               hasPrograms={design.programs.length > 0}
               preview
               shortViewport

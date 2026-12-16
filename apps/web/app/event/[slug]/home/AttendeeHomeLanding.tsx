@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { HOME_FEED_LIMIT, normalizeHomeStyle, readableInk, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "../../../../lib/attendee-home-menus";
-import { homeExtraSignature } from "../../../../lib/attendee-home-extras";
+import { HOME_MENU_LABELS, PLAY_KEYS, homeExtraSignature, playMenuKeys } from "../../../../lib/attendee-home-extras";
 import HomeHero from "./HomeHero";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeSectionHeader from "../ui/AttendeeSectionHeader";
@@ -27,21 +27,17 @@ export const HOME_MENUS: Menu[] = [
   { key: "notice", label: "공지사항", category: "info" },
   // 게임·투표·부스 인증은 홈에 따로 늘어놓지 않고 이 한 항목 안에 모은다(2026-12-01).
   { key: "play", label: "참여하기", category: "info" },
-  { key: "lucky", label: "럭키드로우 번호", category: "info" },
-  { key: "roulette", label: "룰렛 이벤트", category: "Engagement" },
-  { key: "vote", label: "순위 투표", category: "Engagement" },
-  { key: "stamp", label: "부스 인증", category: "Engagement" },
+  // One name per feature (2026-12-16): the screen's header is the name of the row that opens it.
+  { key: "lucky", label: HOME_MENU_LABELS.lucky, category: "info" },
+  { key: "roulette", label: HOME_MENU_LABELS.roulette, category: "Engagement" },
+  { key: "vote", label: HOME_MENU_LABELS.vote, category: "Engagement" },
+  { key: "stamp", label: HOME_MENU_LABELS.stamp, category: "Engagement" },
 ];
 
-/** 참여하기 안에 모이는 메뉴. 홈 메뉴 설정(숨김·순서)과 행사 기능 설정을 그대로 따른다. */
-export const PLAY_KEYS = ["lucky", "roulette", "vote", "stamp"] as const;
+// 참여하기 안에 모이는 메뉴(홈 메뉴 설정과 행사 기능 설정을 그대로 따른다)는 lib/attendee-home-extras 한 곳에서 읽는다.
+export { PLAY_KEYS, playMenuKeys };
 // A menu that is off: a home tab key, or one of the extra menus (퀴즈·Q&A·…) whose feature is off.
 export type HomeOff = HomeMenuKey | ConfigurableHomeMenu;
-export function playMenuKeys(homeMenus: HomeMenus | undefined, unavailable: HomeOff[] = []): HomeMenuKey[] {
-  const settings = normalizeHomeMenus(homeMenus);
-  return settings.order.filter((key): key is typeof PLAY_KEYS[number] =>
-    (PLAY_KEYS as readonly string[]).includes(key) && !settings.hidden.includes(key) && !unavailable.includes(key));
-}
 
 type AttendeeHomeLandingProps = {
   eventName: string;
@@ -58,6 +54,7 @@ type AttendeeHomeLandingProps = {
   // The published 강조색: the event color of the attendee design system.
   accent?: string | null;
   onOpen?: (key: HomeMenuKey) => void;
+  // Each tile or row that opens a home screen hands its button over, so ← returns focus to the one that opened it.
   menuButtonRef?: (key: HomeMenuKey, node: HTMLButtonElement | null) => void;
   preview?: boolean;
   guideQuery?: string;
@@ -71,6 +68,14 @@ type AttendeeHomeLandingProps = {
   venueInfo?: boolean;
   // The page builder's 프로그램 일정 switch (false = the program page is hidden, so the 프로그램 tile rests).
   programsOpen?: boolean;
+  // The program page opens with a timetable picture: the tile says 「타임테이블 · 상세」 only then, else 「상세 프로그램」.
+  hasTimetable?: boolean;
+  // The ranked team vote has teams (the public read carries them); without them no row leads to its screen.
+  rankedVote?: boolean;
+  // Registration is open: the 신청 정보 tile of a browser with no ticket says 「신청하기」, else 「신청 내역 찾기」.
+  canApply?: boolean;
+  // What a browser without a ticket is offered under the usable rows (the 참여하기 hub's own explanation and actions).
+  ticketPanel?: ReactNode;
   // Approved participant photos, newest first, for the photo-first layout.
   // Other layouts ignore them.
   photos?: HomePhoto[];
@@ -94,14 +99,14 @@ const STORY_NOTICES = 10;
 
 // What the menu settings actually put on the home. The console compares two settings by this, so a
 // change nobody can see (the order inside 참여하기) does not count as a different screen.
-export function homeEntries(homeMenus: HomeMenus | undefined, unavailable: HomeOff[] = [], programs: HomeProgram[] = [], hasPrograms = false, venueInfo = false) {
+export function homeEntries(homeMenus: HomeMenus | undefined, unavailable: HomeOff[] = [], programs: HomeProgram[] = [], hasPrograms = false, venueInfo = false, rankedVote = false) {
   const settings = normalizeHomeMenus(homeMenus);
   return {
     notice: !unavailable.includes("notice") && !settings.hidden.includes("notice" as (typeof settings.hidden)[number]),
-    play: playMenuKeys(homeMenus, unavailable).length > 0 || hasPrograms,
+    play: playMenuKeys(homeMenus, unavailable, rankedVote).length > 0 || hasPrograms,
     programIds: settings.programs.filter((id) => programs.some((program) => program.id === id)),
     // 추가 메뉴 (2026-12-16): the rows under the four tiles, in the operator's order.
-    extras: homeExtraSignature({ homeMenus, unavailable, programs, venueInfo }).extras,
+    extras: homeExtraSignature({ homeMenus, unavailable, programs, venueInfo, rankedVote }),
   };
 }
 
@@ -129,6 +134,10 @@ export default function AttendeeHomeLanding({
   programs = [],
   venueInfo = false,
   programsOpen = true,
+  hasTimetable = false,
+  rankedVote = false,
+  canApply = true,
+  ticketPanel = null,
   photos = [],
   sessions = [],
   clock = null,
@@ -143,7 +152,7 @@ export default function AttendeeHomeLanding({
   // Stored or partial styles always read through the same defaults.
   const homeStyle = normalizeHomeStyle(homeStyleInput);
   const layout = homeStyle.layout === "instagram" && !photos.length && !preview ? "tile" : homeStyle.layout;
-  const drawn = homeEntries(homeMenus, unavailable, programs, hasPrograms, venueInfo);
+  const drawn = homeEntries(homeMenus, unavailable, programs, hasPrograms, venueInfo, rankedVote);
   const feedPhotos = photos.slice(0, HOME_FEED_LIMIT);
   const rootStyle = { "--lay-ink": readableInk(homeStyle.backgroundColor) } as CSSProperties;
   // a1 (white ground, the event color as the accent) unless the agency picked a ground color.
@@ -209,31 +218,41 @@ export default function AttendeeHomeLanding({
         entry={entry}
         application={application}
         hasTicket={hasTicket || preview}
+        canApply={canApply}
         programsOpen={programsOpen}
+        hasTimetable={hasTimetable}
         preview={preview}
         onOpen={onOpen}
+        buttonRef={menuButtonRef}
       />
-      {/* 추가 메뉴 (2026-12-16, 기획안 p107): what the operator switched on, each opening its existing screen. */}
+      {feed}
+      {/* 추가 메뉴 (2026-12-16, 기획안 p107): what the operator switched on, each opening its existing screen. The photo
+          feed of the photo-first layout stays right under the tiles, as before; the menus follow it. */}
       <HomeExtraMenus
         slug={slug ?? ""}
-        hasTicket={hasTicket || preview}
+        // The console's 「첫 방문」 preview is a browser without a ticket: it draws the locked-row layout too.
+        hasTicket={hasTicket}
         live={!preview && Boolean(onOpen)}
         guideQuery={guideQuery}
         homeMenus={homeMenus}
         unavailable={unavailable}
         programs={programs}
         venueInfo={venueInfo}
+        rankedVote={rankedVote}
         playListed={drawn.play}
         playNote={play?.note}
+        ticketPanel={ticketPanel}
         onOpen={onOpen}
+        buttonRef={menuButtonRef}
       />
-      {feed}
       <footer className={L.planFoot}>
         {contact.trim() ? (
           <p className={L.contact} data-home-contact="">
             {/문의/.test(contact) ? null : "문의 "}{phoneHref(contact) ? <a href={phoneHref(contact)}>{contact.trim()}</a> : contact.trim()}
           </p>
         ) : null}
+        {/* The guide stays one quiet link away whatever the venue and program switches say (2026-12-16). */}
+        <p className={L.guideLink} data-home-guide-link="">{preview || !slug ? <span>행사 안내</span> : <a href={`/event/${encodeURIComponent(slug)}${guideQuery ?? ""}`}>행사 안내</a>}</p>
         <p className={L.wordmark} role="img" aria-label="EVENTOUCH">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11V5.5a1.5 1.5 0 0 1 3 0V11l4.2.9a2 2 0 0 1 1.6 2.2l-.6 4.4a2.5 2.5 0 0 1-2.5 2.1h-4.3a2.5 2.5 0 0 1-2-1l-3-4.1a1.4 1.4 0 0 1 2.1-1.8L10 15.2" /><path d="M7.6 6.5a4.2 4.2 0 0 1 7.8 0" /></svg>
           <span aria-hidden="true">EVEN<b>TOUCH</b></span>

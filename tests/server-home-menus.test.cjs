@@ -25,11 +25,12 @@ before(async () => {
 after(async () => { if (h) await h.close(); });
 
 test('menu settings are draft-only until publication and expose published enabled program IDs only', async () => {
-  // 2026-12-16: a saved five-key order (from before the extra menus) keeps its place and the six new keys follow it.
+  // 2026-12-16: a saved five-key order (from before the extra menus) keeps its sequence and each new key joins at its
+  // canonical place beside its neighbours: quiz, qa and survey right after vote, photo, venue and board right after stamp.
   const menu = { order: ['lucky', 'notice', 'stamp', 'vote', 'roulette'], hidden: ['vote'], programs: ['public-module', 'private-module', 'disabled-module'] };
   const saved = await command('attendee.page.save', { ...pageFields, homeMenus: menu, expectedDraftVersion: 2 });
   assert.equal(saved.status, 200, JSON.stringify(saved.json));
-  assert.deepEqual(saved.json.draft.homeMenus, { ...menu, order: [...menu.order, 'quiz', 'qa', 'survey', 'photo', 'venue', 'board'] });
+  assert.deepEqual(saved.json.draft.homeMenus, { ...menu, order: ['lucky', 'notice', 'stamp', 'photo', 'venue', 'board', 'vote', 'quiz', 'qa', 'survey', 'roulette'] });
   let publicRead = await requestJson(h.baseUrl, `/api/public/events/${id}`);
   assert.deepEqual(publicRead.json.workspace.pageExperience.published.homeMenus.hidden, [], 'draft changes do not change the published home');
   assert.equal((await command('attendee.page.publish', { expectedDraftVersion: 2 })).status, 409);
@@ -60,13 +61,16 @@ test('the extra menus are homeMenus keys: hidden and ordered like lucky, vote an
   const fail = (status, message, field) => Object.assign(new Error(message), { status, field });
   assert.deepEqual(HOME_MENU_ORDER, ['notice', 'lucky', 'roulette', 'vote', 'quiz', 'qa', 'survey', 'stamp', 'photo', 'venue', 'board']);
   assert.deepEqual(normalizeHomeMenus(null), { order: HOME_MENU_ORDER, hidden: [], programs: [] }, 'a fresh event draws every extra in the plan order');
-  const mine = { order: ['board', 'qa', 'quiz'], hidden: ['qa', 'venue'], programs: [] };
+  const mine = { order: [...HOME_MENU_ORDER].reverse(), hidden: ['qa', 'venue'], programs: [] };
   const read = validateHomeMenus(mine, fail);
-  assert.deepEqual(read.order.slice(0, 3), ['board', 'qa', 'quiz'], 'the operator order wins');
-  assert.equal(new Set(read.order).size, HOME_MENU_ORDER.length, 'and every other key follows it');
+  assert.deepEqual(read.order, [...HOME_MENU_ORDER].reverse(), 'a complete operator order wins as it is');
+  assert.equal(new Set(read.order).size, HOME_MENU_ORDER.length);
   assert.deepEqual(read.hidden, ['qa', 'venue']);
   assert.deepEqual(normalizeHomeMenus({ order: ['notice', 'lucky', 'roulette', 'vote', 'stamp'], hidden: [], programs: [] }).order,
-    ['notice', 'lucky', 'roulette', 'vote', 'stamp', 'quiz', 'qa', 'survey', 'photo', 'venue', 'board'], 'a stored five-key order reads the same');
+    HOME_MENU_ORDER, 'the stored default five-key order reads in the plan\'s p107 order, the new keys beside their neighbours');
+  assert.deepEqual(normalizeHomeMenus({ order: ['stamp', 'notice', 'vote'], hidden: [], programs: [] }).order,
+    ['stamp', 'photo', 'venue', 'board', 'notice', 'lucky', 'roulette', 'vote', 'quiz', 'qa', 'survey'],
+    'a reordered legacy order keeps its sequence; each missing key joins after its nearest earlier neighbour (before the nearest later one when it has none)');
   for (const bad of [{ order: ['qa'], hidden: ['ticket'], programs: [] }, { order: ['photo', 'photo'], hidden: [], programs: [] }, { order: ['guide'], hidden: [], programs: [] }, { order: [...HOME_MENU_ORDER, 'notice'], hidden: [], programs: [] }]) {
     assert.throws(() => validateHomeMenus(bad, fail), (error) => error.status === 400 && error.field === 'homeMenus', JSON.stringify(bad));
   }
@@ -76,7 +80,8 @@ test('the extra menus are homeMenus keys: hidden and ordered like lucky, vote an
   const saved = await command('attendee.page.save', { ...page, expectedDraftVersion: 4 });
   assert.equal(saved.status, 200, JSON.stringify(saved.json));
   assert.deepEqual(saved.json.draft.homeMenus.hidden, ['quiz', 'survey']);
-  assert.deepEqual(saved.json.draft.homeMenus.order.slice(0, 2), ['venue', 'board']);
+  assert.ok(saved.json.draft.homeMenus.order.indexOf('venue') < saved.json.draft.homeMenus.order.indexOf('board'), 'the operator\'s relative order is kept');
+  assert.equal(new Set(saved.json.draft.homeMenus.order).size, HOME_MENU_ORDER.length, 'and every key is there');
   assert.equal((await command('attendee.page.publish', { expectedDraftVersion: 5 })).status, 200);
   const publicRead = await requestJson(h.baseUrl, `/api/public/events/${id}`);
   assert.deepEqual(publicRead.json.workspace.pageExperience.published.homeMenus.hidden, ['quiz', 'survey'], 'the public projection carries the hidden extras');

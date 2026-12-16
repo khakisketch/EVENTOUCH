@@ -379,6 +379,10 @@ button.tile :global(svg) { flex: none; width: 44px; height: 44px; color: var(--e
 .wordmark small { color: var(--lay-text); font-size: calc(var(--text-xs) * .8); font-weight: 600; letter-spacing: 0; }
 .contact { margin: var(--s6) var(--s4) var(--s4); color: var(--muted); font-size: var(--text-xs); line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 .contact a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* The one quiet way to the guide page: a plain text link with a 44px target, whatever else is switched on. */
+.guideLink { margin: 0; font-size: var(--text-xs); }
+.guideLink a, .guideLink span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s4); color: color-mix(in srgb, var(--lay-text) 68%, transparent); text-decoration: underline; text-underline-offset: 2px; word-break: keep-all; }
+.guideLink span { text-decoration: none; }
 .helloSub { margin: var(--s2) var(--s4) 0; color: var(--lay-text); font-size: var(--text-sm); line-height: 1.65; opacity: .8; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
 
 /* 행사 안내 줄 (2026-12-10, the home has no capsule): date · place on the left, 「행사 안내 ›」 on the right. */

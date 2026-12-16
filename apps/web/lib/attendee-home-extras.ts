@@ -9,7 +9,7 @@ export type HomeExtraKey = "lucky" | "vote" | "quiz" | "qa" | "survey" | "stamp"
 export type HomeExtraIcon = "gift" | "vote" | "quiz" | "qa" | "survey" | "check" | "photo" | "pin" | "board" | "poll" | "info" | "draw";
 /** A home tab (lucky, vote, stamp), a section of the engage screen, or the venue part of the 행사 안내 page. */
 export type HomeExtraTarget =
-  | { kind: "tab"; tab: "lucky" | "vote" | "stamp" }
+  | { kind: "tab"; tab: "lucky" | "vote" | "stamp" | "play" }
   | { kind: "engage"; type: "poll" | "quiz" | "qa" | "survey" | "photo" | "board" }
   | { kind: "venue" };
 export type HomeExtraEntry = {
@@ -26,21 +26,104 @@ export type HomeProgramEntry = { key: string; id: string; title: string; icon: H
 /** The order the plan lists them in; the operator's own order (homeMenus.order) wins over it. */
 export const HOME_EXTRA_KEYS: readonly HomeExtraKey[] = ["lucky", "vote", "quiz", "qa", "survey", "stamp", "photo", "venue", "board"];
 
+/**
+ * One name per feature (2026-12-16, 기획안 p107): the plan's names, read by the home's extra rows, the 참여하기 rows, the
+ * console 홈 메뉴 screen and the header of the screen each one opens. Headings inside those screens (the stamp board's
+ * 「부스 이용 인증」, the vote's team picker) keep their own words.
+ */
+export const HOME_MENU_LABELS: Record<ConfigurableHomeMenu, string> = {
+  notice: "공지사항",
+  lucky: "럭키드로우",
+  roulette: "룰렛 이벤트",
+  vote: "투표/설문",
+  quiz: "주관식 퀴즈",
+  qa: "Q&A",
+  survey: "만족도 평가",
+  stamp: "스탬프 투어",
+  photo: "포토 이벤트",
+  venue: "행사장 정보",
+  board: "행사 게시판",
+};
+
+/** The menus that sit inside the 참여하기 list: games and the ranked vote, each a home tab. */
+export const PLAY_KEYS = ["lucky", "roulette", "vote", "stamp"] as const;
+export type PlayKey = typeof PLAY_KEYS[number];
+export const PLAY_ROWS: Record<PlayKey, { icon: "gift" | "draw" | "vote" | "check"; title: string; meta: string }> = {
+  lucky: { icon: "gift", title: HOME_MENU_LABELS.lucky, meta: "내 번호 받기" },
+  roulette: { icon: "draw", title: HOME_MENU_LABELS.roulette, meta: "돌려서 경품 받기" },
+  vote: { icon: "vote", title: HOME_MENU_LABELS.vote, meta: "좋아하는 팀 고르기" },
+  stamp: { icon: "check", title: HOME_MENU_LABELS.stamp, meta: "부스를 돌며 도장 받기" },
+};
+
+/** General programs (a module of the event) by kind: the icon and the plan's name for it, and the home menu that controls it. */
+export const PROGRAM_KINDS: Record<string, { icon: "poll" | "quiz" | "survey" | "qa" | "photo" | "board" | "draw" | "info"; label: string; menu?: ConfigurableHomeMenu }> = {
+  poll: { icon: "poll", label: HOME_MENU_LABELS.vote, menu: "vote" },
+  quiz: { icon: "quiz", label: HOME_MENU_LABELS.quiz, menu: "quiz" },
+  survey: { icon: "survey", label: HOME_MENU_LABELS.survey, menu: "survey" },
+  qa: { icon: "qa", label: HOME_MENU_LABELS.qa, menu: "qa" },
+  photo: { icon: "photo", label: HOME_MENU_LABELS.photo, menu: "photo" },
+  board: { icon: "board", label: HOME_MENU_LABELS.board, menu: "board" },
+  draw: { icon: "draw", label: "추첨 결과", menu: "lucky" },
+};
+
+/** What a program is doing now, from the public projection: open ones can be taken part in, the others still open (to look at or read the result). */
+export type ProgramState = "open" | "waiting" | "ended";
+export function programState(program: Pick<HomeProgram, "status">): ProgramState {
+  return program.status === "CLOSED" ? "ended" : !program.status || program.status === "OPEN" ? "open" : "waiting";
+}
+export const PROGRAM_STATE_WORD: Record<ProgramState, string> = { open: "", waiting: "준비 중", ended: "종료" };
+
+/**
+ * The modules of a workspace as the console reads them: each with whether the attendee's home would list it (published,
+ * not a draft, and its feature on). The public read already drops the rest, so this is the same rule the server applies.
+ */
+export function moduleOptions(modules: unknown, enabled: ReadonlySet<string>): Array<HomeProgram & { available: boolean }> {
+  if (!Array.isArray(modules)) return [];
+  return modules.flatMap((value) => {
+    const module = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+    if (!module || typeof module.id !== "string" || typeof module.title !== "string") return [];
+    const type = typeof module.type === "string" ? module.type : "";
+    const status = typeof module.status === "string" && module.status ? module.status : undefined;
+    return [{ id: module.id, title: module.title, ...(type ? { type } : {}), ...(status ? { status } : {}), available: module.published === true && module.status !== "DRAFT" && enabled.has(type) }];
+  });
+}
+export function publishedPrograms(modules: unknown, enabled: ReadonlySet<string>): HomeProgram[] {
+  return moduleOptions(modules, enabled).filter((item) => item.available).map(({ available: _available, ...program }) => program);
+}
+
+/** The program page's timetable picture is published (a stored image and its alt text), the way the public read decides it. */
+export function timetableHasImage(timetable: unknown): boolean {
+  const value = timetable && typeof timetable === "object" && !Array.isArray(timetable) ? timetable as Record<string, unknown> : null;
+  const image = value?.image && typeof value.image === "object" ? value.image as Record<string, unknown> : null;
+  return typeof image?.fileId === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(image.fileId) && typeof value?.alt === "string" && Boolean(value.alt.trim());
+}
+
 const MODULE_TYPE: Partial<Record<HomeExtraKey, "quiz" | "qa" | "survey" | "photo" | "board">> = {
   quiz: "quiz", qa: "qa", survey: "survey", photo: "photo", board: "board",
 };
-const FIXED: Record<HomeExtraKey, { label: string; icon: HomeExtraIcon; meta: string }> = {
-  lucky: { label: "럭키드로우", icon: "gift", meta: "내 번호 받기" },
-  vote: { label: "투표/설문", icon: "vote", meta: "순위 투표" },
-  quiz: { label: "주관식 퀴즈", icon: "quiz", meta: "퀴즈 풀기" },
-  qa: { label: "Q&A", icon: "qa", meta: "질문 남기기" },
-  survey: { label: "만족도 평가", icon: "survey", meta: "의견 남기기" },
-  stamp: { label: "스탬프 투어", icon: "check", meta: "부스 인증으로 도장 받기" },
-  photo: { label: "포토 이벤트", icon: "photo", meta: "사진 공유" },
-  venue: { label: "행사장 정보", icon: "pin", meta: "오시는 길 · 장소 안내" },
-  board: { label: "행사 게시판", icon: "board", meta: "응원·후기 남기기" },
+const FIXED: Record<HomeExtraKey, { icon: HomeExtraIcon; meta: string }> = {
+  lucky: { icon: "gift", meta: "내 번호 받기" },
+  vote: { icon: "vote", meta: "투표하기" },
+  quiz: { icon: "quiz", meta: "퀴즈 풀기" },
+  qa: { icon: "qa", meta: "질문 남기기" },
+  survey: { icon: "survey", meta: "의견 남기기" },
+  stamp: { icon: "check", meta: "부스 인증으로 도장 받기" },
+  photo: { icon: "photo", meta: "사진 공유" },
+  venue: { icon: "pin", meta: "오시는 길 · 장소 안내" },
+  board: { icon: "board", meta: "응원·후기 남기기" },
 };
-const PROGRAM_ICON: Record<string, HomeExtraIcon> = { poll: "poll", quiz: "quiz", survey: "survey", qa: "qa", photo: "photo", board: "board", draw: "draw" };
+
+/**
+ * The extra menus whose feature is on but have nothing to open: no published program of the kind (퀴즈·Q&A·만족도·포토·게시판),
+ * or no vote at all (no published 투표 program and no team to rank). The console says so beside them.
+ */
+export function emptyExtraMenus(unavailable: readonly string[], programs: readonly HomeProgram[], rankedVote: boolean): ConfigurableHomeMenu[] {
+  const has = (type: string) => programs.some((program) => program.type === type);
+  return [
+    ...(["quiz", "qa", "survey", "photo", "board"] as const).filter((key) => !unavailable.includes(key) && !has(key)),
+    ...(!unavailable.includes("vote") && !has("poll") && !rankedVote ? ["vote" as const] : []),
+  ];
+}
 
 /** The menus whose feature the operator has switched off (event.features): lucky and roulette need 추첨, vote 투표, and so on. */
 export function featureUnavailableMenus(enabled: ReadonlySet<string>): ConfigurableHomeMenu[] {
@@ -67,54 +150,71 @@ export type HomeExtraInput = {
   programs?: HomeProgram[];
   /** The 행사 안내 page has a place to show: the 장소 안내 feature is on, the 장소 switch is on, and something is entered. */
   venueInfo?: boolean;
+  /** The ranked team vote has teams to vote for. Without them its screen is only an apology, so nothing on the home leads there. */
+  rankedVote?: boolean;
 };
+
+/**
+ * The menus of `keys` the home draws, in the operator's order: not hidden (homeMenus.hidden), not switched off
+ * (`unavailable`). The 참여하기 list and the extra rows both read their keys through this one filter.
+ */
+export function visibleMenuKeys<K extends ConfigurableHomeMenu>(homeMenus: HomeMenus | undefined, unavailable: readonly string[], keys: readonly K[]): K[] {
+  const settings = normalizeHomeMenus(homeMenus);
+  return settings.order.filter((key): key is K => (keys as readonly string[]).includes(key) && !settings.hidden.includes(key) && !unavailable.includes(key));
+}
+
+/** The games and the ranked vote of the 참여하기 list. A ranked vote with no teams is not offered anywhere. */
+export function playMenuKeys(homeMenus: HomeMenus | undefined, unavailable: readonly string[] = [], rankedVote = true): PlayKey[] {
+  return visibleMenuKeys(homeMenus, [...unavailable, ...(rankedVote ? [] : ["vote"])], PLAY_KEYS);
+}
 
 /** What a kind of program is doing now, said in one short phrase: open ones first, then not yet open, then ended. */
 function stateMeta(modules: HomeProgram[], fallback: string): string {
-  const open = modules.filter((module) => !module.status || module.status === "OPEN").length;
+  const open = modules.filter((module) => programState(module) === "open").length;
   if (open) return modules.length > 1 ? `${open}개 진행 중` : fallback;
-  return modules.some((module) => module.status !== "CLOSED") ? "준비 중" : "종료";
+  return modules.some((module) => programState(module) === "waiting") ? PROGRAM_STATE_WORD.waiting : PROGRAM_STATE_WORD.ended;
 }
 
 /** The extra menus the home draws, in the operator's order. Hidden, switched-off and empty ones are absent. */
-export function homeExtraEntries({ homeMenus, unavailable = [], programs = [], venueInfo = false }: HomeExtraInput): HomeExtraEntry[] {
-  const settings = normalizeHomeMenus(homeMenus);
+export function homeExtraEntries({ homeMenus, unavailable = [], programs = [], venueInfo = false, rankedVote = false }: HomeExtraInput): HomeExtraEntry[] {
   const polls = programs.filter((program) => program.type === "poll");
   const entries: HomeExtraEntry[] = [];
-  for (const key of settings.order) {
-    if (!(HOME_EXTRA_KEYS as readonly string[]).includes(key)) continue;
-    const extra = key as HomeExtraKey;
-    if (settings.hidden.includes(extra) || unavailable.includes(extra)) continue;
-    const base = FIXED[extra];
-    if (extra === "lucky") entries.push({ key: extra, ...base, target: { kind: "tab", tab: "lucky" }, needsTicket: true });
-    else if (extra === "stamp") entries.push({ key: extra, ...base, target: { kind: "tab", tab: "stamp" }, needsTicket: true });
-    else if (extra === "vote") {
-      // 투표/설문 is the existing 순위 투표 screen; a published 투표 program sends it to the engage screen's 투표 section instead.
-      entries.push(polls.length
-        ? { key: extra, ...base, meta: stateMeta(polls, "투표하기"), target: { kind: "engage", type: "poll" }, needsTicket: true }
-        : { key: extra, ...base, target: { kind: "tab", tab: "vote" }, needsTicket: true });
-    } else if (extra === "venue") {
-      if (venueInfo) entries.push({ key: extra, ...base, target: { kind: "venue" }, needsTicket: false });
-    } else {
-      const type = MODULE_TYPE[extra];
+  for (const key of visibleMenuKeys(homeMenus, [...unavailable, ...(venueInfo ? [] : ["venue"])], HOME_EXTRA_KEYS)) {
+    const base = { key, label: HOME_MENU_LABELS[key], ...FIXED[key] };
+    if (key === "lucky") entries.push({ ...base, target: { kind: "tab", tab: "lucky" }, needsTicket: true });
+    else if (key === "stamp") entries.push({ ...base, target: { kind: "tab", tab: "stamp" }, needsTicket: true });
+    else if (key === "vote") {
+      // 투표/설문 opens whichever vote exists: a published 투표 program is the engage screen's 투표 section, the ranked team
+      // vote is the home's vote tab, both are the 참여하기 list that holds them side by side, and neither is no row at all.
+      if (polls.length && rankedVote) entries.push({ ...base, target: { kind: "tab", tab: "play" }, needsTicket: true });
+      else if (polls.length) entries.push({ ...base, meta: stateMeta(polls, base.meta), target: { kind: "engage", type: "poll" }, needsTicket: true });
+      else if (rankedVote) entries.push({ ...base, meta: PLAY_ROWS.vote.meta, target: { kind: "tab", tab: "vote" }, needsTicket: true });
+    } else if (key === "venue") entries.push({ ...base, target: { kind: "venue" }, needsTicket: false });
+    else {
+      const type = MODULE_TYPE[key];
       const modules = programs.filter((program) => program.type === type);
-      if (type && modules.length) entries.push({ key: extra, ...base, meta: stateMeta(modules, base.meta), target: { kind: "engage", type }, needsTicket: true });
+      if (type && modules.length) entries.push({ ...base, meta: stateMeta(modules, base.meta), target: { kind: "engage", type }, needsTicket: true });
     }
   }
   return entries;
 }
 
-/** The programs the operator ticked under 「개별 참여 프로그램」: each is its own row that opens that one program. */
+/**
+ * The programs the operator ticked under 「개별 참여 프로그램」: each is its own row that opens that one program. A pick
+ * whose kind the operator hid (퀴즈 hidden hides a ticked 퀴즈) is not drawn, the same switch the kind's own row obeys.
+ */
 export function homeProgramEntries(homeMenus: HomeMenus | undefined, programs: HomeProgram[] = []): HomeProgramEntry[] {
-  return normalizeHomeMenus(homeMenus).programs.flatMap((id) => {
+  const settings = normalizeHomeMenus(homeMenus);
+  return settings.programs.flatMap((id) => {
     const program = programs.find((item) => item.id === id);
     if (!program) return [];
-    const state = !program.status || program.status === "OPEN" ? "" : program.status === "CLOSED" ? "종료" : "준비 중";
-    return [{ key: `program:${id}`, id, title: program.title, icon: PROGRAM_ICON[program.type ?? ""] ?? "info", meta: state }];
+    const kind = PROGRAM_KINDS[program.type ?? ""];
+    if (kind?.menu && settings.hidden.includes(kind.menu)) return [];
+    return [{ key: `program:${id}`, id, title: program.title, icon: kind?.icon ?? "info", meta: PROGRAM_STATE_WORD[programState(program)] }];
   });
 }
 
 /** A signature of what the extras show, for the console to tell whether a setting changes the phone. */
 export function homeExtraSignature(input: HomeExtraInput): { extras: string[]; programs: string[] } {
-  return { extras: homeExtraEntries(input).map((entry) => `${entry.key}:${entry.target.kind}`), programs: homeProgramEntries(input.homeMenus, input.programs).map((entry) => entry.id) };
+  return { extras: homeExtraEntries(input).map((entry) => `${entry.key}:${entry.target.kind}:${entry.target.kind === "tab" ? entry.target.tab : entry.target.kind === "engage" ? entry.target.type : ""}`), programs: homeProgramEntries(input.homeMenus, input.programs).map((entry) => entry.id) };
 }

@@ -71,18 +71,29 @@ test('a switched-off feature, an empty kind, a hidden key and a missing place le
   assert.deepEqual(titles(renderHome({ ...ALL, unavailable: ['lucky', 'roulette', 'vote', 'stamp'] })).slice(0, 2), ['주관식 퀴즈', 'Q&A'], '추첨·투표·스탬프 off removes those rows');
   const noQa = renderHome({ ...ALL, programs: MODULES.filter((module) => module.type !== 'qa') });
   assert.equal(rowsOf(noQa).some((row) => row.text.startsWith('Q&A')), false, 'no published Q&A program, no row');
-  // A vote with no published poll program is the existing 순위 투표 tab.
-  const vote = rowsOf(renderHome({ ...ALL, programs: [] })).find((row) => row.text.startsWith('투표/설문'));
-  assert.equal(vote.tag, 'BUTTON', 'without a poll program 투표/설문 opens the vote tab');
   // The venue row needs a place to show.
   assert.equal(rowsOf(renderHome({ ...ALL, venueInfo: false })).some((row) => row.text.startsWith('행사장 정보')), false);
   // homeMenus.hidden and order.
-  const hidden = renderHome({ ...ALL, homeMenus: { order: ['board', 'qa'], hidden: ['quiz', 'venue', 'lucky'], programs: [] } });
+  const hidden = renderHome({ ...ALL, homeMenus: { order: [...menus.HOME_CONFIGURABLE_KEYS].reverse(), hidden: ['quiz', 'venue', 'lucky'], programs: [] } });
   const names = titles(hidden);
-  assert.deepEqual(names.slice(0, 2), ['행사 게시판', 'Q&A'], 'the operator order comes first');
+  assert.deepEqual(names.slice(0, 2), ['행사 게시판', '포토 이벤트'], 'the operator order comes first');
   for (const gone of ['주관식 퀴즈', '행사장 정보', '럭키드로우']) assert.equal(names.includes(gone), false, `${gone} is hidden`);
   // Nothing on at all: no card, no empty hairline.
   assert.equal(renderHome({ programs: [], hasPrograms: false, unavailable: ['lucky', 'roulette', 'vote', 'stamp'] }).querySelector('[data-home-extras]'), null);
+});
+
+test('투표/설문 opens the one vote that exists, the hub when both do, and is no row when neither does', () => {
+  const vote = (input) => rowsOf(renderHome({ ...ALL, ...input })).find((row) => row.text.startsWith('투표/설문'));
+  const poll = [{ id: 'p', type: 'poll', title: '투표', status: 'OPEN' }];
+  assert.equal(vote({ programs: poll, rankedVote: false }).href, '/event/demo/engage?type=poll', 'only a published poll: its section of the engage screen');
+  assert.equal(vote({ programs: [], rankedVote: true }).tag, 'BUTTON', 'only the ranked team vote: the home\'s vote tab');
+  assert.equal(vote({ programs: poll, rankedVote: true }).tag, 'BUTTON', 'both: one row that opens the 참여하기 list, where both are');
+  assert.equal(vote({ programs: [], rankedVote: false }), undefined, 'neither: no row, so the 「투표 대상 팀이 아직 등록되지 않았습니다」 screen is never the destination');
+  // The hub does not offer a ranked vote with no teams either.
+  const hub = extras.playMenuKeys(undefined, [], false);
+  assert.deepEqual(plain(hub), ['lucky', 'roulette', 'stamp']);
+  assert.deepEqual(plain(extras.playMenuKeys(undefined, [], true)), ['lucky', 'roulette', 'vote', 'stamp']);
+  assert.equal(plain(extras.homeExtraEntries({ programs: poll, rankedVote: true }).find((entry) => entry.key === 'vote').target).tab, 'play');
 });
 
 test('rows that take part need the ticket and say so; the venue page and the hub do not', () => {
@@ -105,9 +116,12 @@ test('the 프로그램 tile is the program page, resting when its switch is off;
   assert.equal(program.tagName, 'A');
   assert.equal(program.getAttribute('href'), '/event/demo/program?from=home');
   assert.equal(document.querySelector('[data-home-tile="application"]').tagName, 'BUTTON');
+  assert.match(program.textContent, /상세 프로그램/u, 'without a timetable picture the tile says only the detailed programs');
+  assert.match(renderHome({ hasTimetable: true }).querySelector('[data-home-tile="program"]').textContent, /타임테이블 · 상세/u, 'with one it says the timetable too');
   const off = renderHome({ programsOpen: false }).querySelector('[data-home-tile="program"]');
-  assert.equal(off.getAttribute('aria-disabled'), 'true');
-  assert.equal(off.getAttribute('href'), null);
+  assert.equal(off.tagName, 'DIV', 'switched off the tile is neither a link nor a button');
+  assert.equal(off.hasAttribute('href') || off.hasAttribute('role') || off.hasAttribute('tabindex'), false);
+  assert.ok(off.hasAttribute('data-rest'), 'dimmed through the data-rest attribute');
   assert.match(off.textContent, /공개 전/u);
   const shell = read('app/event/[slug]/home/HomeShell.tsx');
   assert.match(shell, /const activeMenu = activeTab === "application" \? \{ label: "신청 정보" \}/u, 'the opened application view is titled 신청 정보');
@@ -128,6 +142,7 @@ test('the engage screen opens the section the home asked for and every other ent
   const engage = read('app/event/[slug]/engage/EngageClient.tsx');
   assert.match(engage, /\["poll", "quiz", "survey", "qa", "photo", "board"\]\.includes\(type\)\) setActiveType\(type\)/u);
   assert.match(engage, /typeOrder\.includes\(activeType\) \? activeType : requestedType/u, 'a kind with no published program falls back to the first tab');
+  assert.match(engage, /url\.searchParams\.has\("type"\)\) \{ url\.searchParams\.set\("type", type\); window\.history\.replaceState/u, 'switching tabs keeps ?type= in step');
   assert.match(engage, /const backHref = fromPlay \? hubHref : `\/event\/\$\{encodeURIComponent\(slug\)\}\/home`;/u, 'its arrow goes back to the home unless the hub opened it');
   const shell = read('app/event/[slug]/home/HomeShell.tsx');
   assert.match(shell, /<PlayHub/u, 'the hub stays a home tab');
@@ -155,6 +170,45 @@ test('extra rows are computed in one library and the console compares the same s
   const theme = read('app/console/events/[id]/page/ThemeWorkspace.tsx');
   assert.match(theme, /\{ label: "홈 아래 추가 메뉴 \(표시·순서\)", keys: \["lucky", "vote", "quiz", "qa", "survey", "stamp", "photo", "venue", "board"\] \}/u);
   assert.match(theme, /venueInfo=\{state\.venueFilled && \(showingPublished \? state\.publishedPageFields\.showVenue : state\.pageFields\.showVenue\)\}/u, 'the console phone draws the venue row by the same switch');
-  assert.match(theme, /state\.venueFilled && fields\.showVenue\), fields\.showPrograms\]\);/u, 'a change of the extras or of the program switch counts as a change of the phone');
-  assert.match(read('app/console/events/[id]/content/ContentWorkspace.tsx'), /unavailableMenus: featureUnavailableMenus\(new Set\(features\)\)/u, 'the content preview reads the same three facts');
+  assert.match(theme, /state\.venueFilled && fields\.showVenue, state\.rankedVote\), fields\.showPrograms\]\);/u, 'a change of the extras or of the program switch counts as a change of the phone');
+  // One copy of the module filter, the labels and the program kinds: the console and the content preview read the library's.
+  const content = read('app/console/events/[id]/content/ContentWorkspace.tsx');
+  assert.match(content, /unavailableMenus: featureUnavailableMenus\(new Set\(features\)\)/u, 'the content preview reads the same facts');
+  assert.match(content, /programs: publishedPrograms\(workspace\.modules, new Set\(features\)\)/u);
+  assert.match(theme, /const programOptions: Array<HomeProgram & \{ available: boolean \}> = moduleOptions\(workspace\.modules, enabled\);/u);
+  assert.match(theme, /const MENU_LABELS = HOME_MENU_LABELS;/u, 'the console 홈 메뉴 screen names the rows the way the phone does');
+  const shell = read('app/event/[slug]/home/HomeShell.tsx');
+  assert.doesNotMatch(shell, /const PLAY_ROWS|const PROGRAM_KINDS|const programState =/u, 'the hub reads the library\'s rows, kinds and state wording');
+});
+
+test('one name per feature: the extra row, the 참여하기 row, the console and the screen header all read the same table', () => {
+  const labels = plain(extras.HOME_MENU_LABELS);
+  assert.deepEqual(['lucky', 'vote', 'quiz', 'qa', 'survey', 'stamp', 'photo', 'venue', 'board'].map((key) => labels[key]),
+    ['럭키드로우', '투표/설문', '주관식 퀴즈', 'Q&A', '만족도 평가', '스탬프 투어', '포토 이벤트', '행사장 정보', '행사 게시판']);
+  const rows = plain(extras.PLAY_ROWS);
+  for (const key of ['lucky', 'roulette', 'vote', 'stamp']) assert.equal(rows[key].title, labels[key], `${key}: the hub row is named like the home row`);
+  const kinds = plain(extras.PROGRAM_KINDS);
+  for (const key of ['quiz', 'qa', 'survey', 'photo', 'board']) assert.equal(kinds[key].label, labels[key]);
+  const landing = read('app/event/[slug]/home/AttendeeHomeLanding.tsx');
+  for (const key of ['lucky', 'roulette', 'vote', 'stamp']) assert.ok(landing.includes(`label: HOME_MENU_LABELS.${key}`), `${key}: the screen header`);
+});
+
+test('a ticked program follows its kind\'s switch, and an operator order legacy-saved without the new keys reads in the plan\'s order', () => {
+  const picked = (hidden) => plain(extras.homeProgramEntries({ order: [], hidden, programs: ['q', 'p'] }, [{ id: 'q', type: 'quiz', title: '퀴즈', status: 'OPEN' }, { id: 'p', type: 'poll', title: '투표', status: 'OPEN' }])).map((entry) => entry.id);
+  assert.deepEqual(picked([]), ['q', 'p']);
+  assert.deepEqual(picked(['quiz']), ['p'], 'a hidden 퀴즈 hides a ticked 퀴즈 too');
+  assert.deepEqual(picked(['vote']), ['q'], 'a hidden 투표/설문 hides a ticked poll');
+  assert.deepEqual(plain(menus.normalizeHomeMenus({ order: ['notice', 'lucky', 'roulette', 'vote', 'stamp'] }).order), server.HOME_MENU_ORDER, 'the stored default reads in p107 order (the server reads it the same)');
+  assert.deepEqual(plain(menus.normalizeHomeMenus({ order: ['stamp', 'notice', 'vote'] }).order), server.normalizeHomeMenus({ order: ['stamp', 'notice', 'vote'] }).order, 'web and server place missing keys alike');
+});
+
+test('the console says when a checked kind has nothing to open, and a group of one has no reorder buttons', () => {
+  const none = plain(extras.emptyExtraMenus([], [{ id: 'q', type: 'quiz' }], false));
+  assert.deepEqual(none, ['qa', 'survey', 'photo', 'board', 'vote']);
+  assert.deepEqual(plain(extras.emptyExtraMenus(['qa', 'vote'], [], true)), ['quiz', 'survey', 'photo', 'board'], 'a switched-off feature is reported by its own note, not this one');
+  const theme = read('app/console/events/[id]/page/ThemeWorkspace.tsx');
+  assert.match(theme, /emptyKinds\.includes\(key\) \? <span className=\{styles\.menuNote\}>\{key === "vote" \? "게시된 투표·팀 없음" : "게시된 프로그램 없음"\}<\/span>/u);
+  assert.match(theme, /\{ordered\.length > 1 \? <span className=\{styles\.menuMove\}>/u, 'one item has nothing to reorder');
+  const operator = read('lib/operator-context.ts');
+  assert.match(operator, /JSON\.stringify\(normalizeHomeMenus\(supplied\)\.order\) !== JSON\.stringify\(normalizeHomeMenus\(saved\)\.order\)/u, 'the page receipt compares the normalized order');
 });

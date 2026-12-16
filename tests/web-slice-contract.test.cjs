@@ -193,10 +193,13 @@ test('web-attendee-verification-precedes-signup-and-recovery-without-accounts', 
   // reference. Keep every destination; rendered layout and home/detail
   // separation are verified in the browser rather than pinning slide labels.
   assert.match(shell, /참가자 개인 QR|모바일 티켓/);
-  assert.match(shell, /럭키드로우 번호/);
-  assert.match(shell, /룰렛 이벤트/);
-  assert.match(shell, /순위 투표/);
-  assert.match(shell, /부스 인증/);
+  // One name per feature (2026-12-16): the plan's names live in the one label table the home, the hub and the headers read.
+  const names = read('lib/attendee-home-extras.ts');
+  assert.match(names, /lucky: "럭키드로우"/);
+  assert.match(names, /roulette: "룰렛 이벤트"/);
+  assert.match(names, /vote: "투표\/설문"/);
+  assert.match(names, /stamp: "스탬프 투어"/);
+  assert.match(shell, /PLAY_ROWS/);
   // Detail behavior consumes real independent operator settings, not a
   // hardcoded wheel or stage-program gate. Visual fidelity is rendered QA,
   // not a pin on an English title or implementation-specific CSS class.
