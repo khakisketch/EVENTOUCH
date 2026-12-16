@@ -36,6 +36,7 @@ const AUDITS = [
   "web-programs-screen-audit",
   "web-qa-content-version-audit",
   "web-question-conflict-audit",
+  "web-quiz-live-audit",
   "web-register-partial-response-audit",
   "web-roster-attendance-label-audit",
   "web-round-next-handoff-audit",
