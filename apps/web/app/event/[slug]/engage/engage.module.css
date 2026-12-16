@@ -595,3 +595,11 @@
 @media (max-width: 380px) {
   .moduleCard .scoreChoice { flex-direction: column; align-items: center; gap: 2px; padding-block: var(--s2); }
 }
+
+/* Live quiz: one question at a time. The operator's colors arrive as variables only. */
+.quizLiveBanner {
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--quiz-bg, var(--paper));
+  color: var(--quiz-text, var(--ink));
+  word-break: keep-all;
+}

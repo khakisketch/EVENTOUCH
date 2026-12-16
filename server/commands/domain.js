@@ -224,6 +224,9 @@ function createDomainCommands(database, options = {}) {
         if (command === 'roulette.config.save-reviewed' && stored.rouletteRequestHash !== reviewedRequestHash(payload)) {
           throw failure(409, '이 요청은 다른 룰렛 설정 저장에 사용되었습니다. 원래 요청을 확인하세요', undefined, 'ROULETTE_RECEIPT_MISMATCH');
         }
+        if (command.startsWith('quiz.live.') && stored.quizRequestHash !== reviewedRequestHash(payload)) {
+          throw failure(409, '이 요청은 다른 퀴즈 진행에 사용되었습니다. 화면을 새로 고쳐 확인하세요', undefined, 'QUIZ_RECEIPT_MISMATCH');
+        }
         if (['lucky.config.save-reviewed', 'lucky.preassign-reviewed', 'lucky.preassign-range-reviewed'].includes(command) && stored.luckyRequestHash !== reviewedRequestHash(payload)) {
           throw failure(409, '이 요청은 다른 번호 배정에 사용되었습니다. 원래 요청을 확인하세요', undefined, 'LUCKY_RECEIPT_MISMATCH');
         }
@@ -338,6 +341,7 @@ function createDomainCommands(database, options = {}) {
           response,
           ...(command === 'event.basics.save' ? { basicsRequestHash: reviewedRequestHash(payload) } : {}),
           ...(command === 'roulette.config.save-reviewed' ? { rouletteRequestHash: reviewedRequestHash(payload) } : {}),
+          ...(command.startsWith('quiz.live.') ? { quizRequestHash: reviewedRequestHash(payload) } : {}),
           ...(['lucky.config.save-reviewed', 'lucky.preassign-reviewed', 'lucky.preassign-range-reviewed'].includes(command) ? { luckyRequestHash: reviewedRequestHash(payload) } : {}),
           ...(['message.create-reviewed', 'message.create-charset-reviewed', 'message.retry-charset-reviewed', 'message.record-provider-check'].includes(command) ? { reviewedRequestHash: reviewedRequestHash(payload) } : {}),
           ticketHash: hashTicket(guest ? ticketToken : null),

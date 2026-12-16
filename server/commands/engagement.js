@@ -1,11 +1,18 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { parseQuizAnswers, gradeQuizAnswer, quizAnswers, manualOrAuto, contrastRatio } = require('../quiz-answer');
 
 const COMMANDS = new Set([
   'module.save',
   'module.status',
   'module.reveal',
+  'module.delete',
+  'module.reorder',
+  'quiz.config.save',
+  'quiz.live.start',
+  'quiz.live.next',
+  'quiz.live.end',
   'response.submit',
   'response.grade',
   'question.submit',
@@ -132,7 +139,7 @@ function sameDefinition(old, next) {
     return [type, String(source.title || ''),
       type === 'poll' ? list(source.options) : null,
       type === 'poll' ? source.resultsAfterClose === true : null,
-      type === 'quiz' ? String(source.answer || '') : null,
+      type === 'quiz' ? quizAnswers(source) : null,
       type === 'survey' ? list(source.questions) : null];
   };
   return JSON.stringify(values(old)) === JSON.stringify(values(next));
@@ -156,8 +163,14 @@ function saveModule(ctx, input) {
     .filter(Boolean);
   if (new Set(options).size !== options.length) throw ctx.fail(400, '선택지에 중복된 항목이 있습니다', 'options');
   if (type === 'poll' && options.length < 2) throw ctx.fail(400, '투표 선택지는 두 개 이상 입력하세요', 'options');
-  const answer = ctx.clean(input.answer, 500);
-  if (type === 'quiz' && !answer) throw ctx.fail(400, '퀴즈 정답을 입력하세요', 'answer');
+  let answer = ctx.clean(input.answer, 500);
+  let answers;
+  if (type === 'quiz') {
+    const parsed = parseQuizAnswers(input);
+    if (parsed.error) throw ctx.fail(400, parsed.error, 'answers');
+    answers = parsed.answers;
+    answer = answers[0];
+  }
   const questionsValue = Array.isArray(input.questions)
     ? input.questions
     : String(input.questions || '전반적인 만족도\n프로그램 구성\n현장 운영\n행사장 편의성\n재참석 의향').split(/\r?\n/);
@@ -172,6 +185,8 @@ function saveModule(ctx, input) {
     status: old ? old.status : 'DRAFT',
     options,
     answer,
+    ...(answers ? { answers } : {}),
+    ...(type === 'quiz' ? { order: Number.isSafeInteger(old && old.order) ? old.order : nextQuizOrder(ctx) } : {}),
     questions,
     published: old ? old.published === true : false,
     revealed: old ? old.revealed === true : false,
@@ -186,6 +201,7 @@ function saveModule(ctx, input) {
   if (old) {
     Object.assign(old, module);
     if (module.resultsAfterClose !== true) delete old.resultsAfterClose;
+    if (!answers) delete old.answers;
   } else ctx.workspace.modules.push(module);
   return { status: old ? 200 : 201, body: { module } };
 }
@@ -204,6 +220,7 @@ function updateModuleStatus(ctx, input) {
   }
   if (stageStart) guardExpectedDisplay(ctx, input);
   featureEnabled(ctx, module.type);
+  rejectDuringQuizLive(ctx, module);
   // A revealed quiz's answer is already public (phones and the venue screen
   // read `revealed`). Reopening or unpublishing it would accept answers while
   // the answer is showing, so the only way forward is a new quiz.
@@ -231,6 +248,7 @@ function revealQuiz(ctx, input) {
     throw ctx.fail(404, '공개된 퀴즈를 선택하세요');
   }
   featureEnabled(ctx, 'quiz');
+  rejectDuringQuizLive(ctx, module);
   rejectForgedDisplayCombo(ctx, input);
   module.status = 'CLOSED';
   module.revealed = true;
@@ -281,11 +299,13 @@ function submitResponse(ctx, input) {
 
   let answer = input.answer;
   let ratings;
+  let autoGrade;
   if (module.type === 'poll') {
     answer = ctx.clean(answer, 200);
     if (!module.options.includes(answer)) throw ctx.fail(400, '투표 항목을 선택하세요', 'answer');
   } else if (module.type === 'quiz') {
     answer = requireText(ctx, answer, '답변', 200, 'answer');
+    autoGrade = gradeQuizAnswer(module, answer);
   } else {
     ratings = objectRatings(input.ratings);
     const questions = list(module.questions);
@@ -307,7 +327,9 @@ function submitResponse(ctx, input) {
     comment: ctx.clean(input.comment, 1000),
     at: ctx.now,
   };
-  ctx.workspace.responses.push(response);
+  ctx.workspace.responses.push(typeof autoGrade === 'boolean' ? { ...response, autoGrade } : response);
+  // The grade stays server-side until the answer is revealed: the submit
+  // reply (and its stored receipt) never carries it.
   return { status: 201, body: { response: { ...response } } };
 }
 
@@ -647,11 +669,183 @@ function setDisplay(ctx, input) {
   return { body: { display } };
 }
 
+// ---- Quiz: ordering, deletion, settings, live progression -----------------
+
+function quizModules(ctx) {
+  return list(ctx.workspace.modules).filter((item) => item && item.type === 'quiz');
+}
+
+function nextQuizOrder(ctx) {
+  return quizModules(ctx).reduce((max, item) => (Number.isSafeInteger(item.order) && item.order > max ? item.order : max), 0) + 1;
+}
+
+function quizLive(ctx) {
+  const live = ctx.workspace.quizLive;
+  return live && typeof live === 'object' && !Array.isArray(live) ? live : null;
+}
+
+function rejectDuringQuizLive(ctx, module) {
+  const live = quizLive(ctx);
+  if (module.type === 'quiz' && live && live.active === true) {
+    throw ctx.fail(409, '퀴즈 진행 중에는 진행 패널에서 단계를 넘겨 주세요', undefined, 'QUIZ_LIVE_ACTIVE');
+  }
+}
+
+function deleteModules(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const ids = Array.isArray(input.ids) ? [...new Set(input.ids.map((id) => ctx.clean(id, 120)).filter(Boolean))] : [];
+  if (!ids.length || ids.length > 50) throw ctx.fail(400, '삭제할 문항을 선택하세요', 'ids');
+  const live = quizLive(ctx);
+  for (const id of ids) {
+    const module = findModule(ctx, id);
+    if (module.type !== 'quiz') throw ctx.fail(400, '퀴즈 문항만 삭제할 수 있습니다', 'ids');
+    if (list(ctx.workspace.responses).some((response) => response && response.moduleId === id)) {
+      throw ctx.fail(409, '응답이 접수된 문항은 삭제할 수 없습니다', 'ids', 'QUIZ_HAS_RESPONSES');
+    }
+    if (live && live.active === true && list(live.moduleIds).includes(id)) {
+      throw ctx.fail(409, '진행 중인 퀴즈의 문항은 삭제할 수 없습니다', 'ids', 'QUIZ_LIVE_ACTIVE');
+    }
+  }
+  const drop = new Set(ids);
+  ctx.workspace.modules = list(ctx.workspace.modules).filter((item) => !(item && drop.has(item.id)));
+  const display = ctx.workspace.display;
+  if (display && drop.has(display.moduleId)) ctx.workspace.display = { type: 'idle', moduleId: null };
+  return { body: { deleted: ids } };
+}
+
+function reorderModules(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const ids = Array.isArray(input.ids) ? input.ids.map((id) => ctx.clean(id, 120)) : [];
+  const current = quizModules(ctx);
+  if (ids.length !== current.length || new Set(ids).size !== ids.length || ids.some((id) => !current.some((item) => item.id === id))) {
+    throw ctx.fail(409, '문항 목록이 바뀌었습니다. 새로 고친 뒤 순서를 다시 정하세요', 'ids', 'QUIZ_ORDER_CHANGED');
+  }
+  ids.forEach((id, index) => { current.find((item) => item.id === id).order = index + 1; });
+  return { body: { ids } };
+}
+
+function saveQuizConfig(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const color = (value, field) => {
+    const text = ctx.clean(value, 16);
+    if (text && !/^#[0-9a-fA-F]{6}$/.test(text)) throw ctx.fail(400, '색은 #rrggbb 형식으로 입력하세요', field);
+    return text.toLowerCase();
+  };
+  const config = {
+    menuTitle: ctx.clean(input.menuTitle, 20),
+    textColor: color(input.textColor, 'textColor'),
+    bgColor: color(input.bgColor, 'bgColor'),
+  };
+  ctx.workspace.quizConfig = config;
+  // Low contrast is allowed but reported so the console can warn.
+  const lowContrast = Boolean(config.textColor && config.bgColor && contrastRatio(config.textColor, config.bgColor) < 4.5);
+  return { body: { quizConfig: config, lowContrast } };
+}
+
+function guardLiveRevision(ctx, input, live) {
+  const current = live && Number.isSafeInteger(live.revision) ? live.revision : 0;
+  if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) {
+    throw ctx.fail(400, '확인한 퀴즈 진행 상태를 다시 불러오세요', 'expectedRevision');
+  }
+  if (input.expectedRevision !== current) {
+    throw ctx.fail(409, '퀴즈 진행 상태가 바뀌었습니다. 최신 화면을 확인하세요', 'expectedRevision', 'QUIZ_LIVE_CHANGED');
+  }
+  return current;
+}
+
+function showQuizOnScreen(ctx, moduleId) {
+  if (!list(ctx.event.features).includes('screen')) return;
+  const previous = ctx.workspace.display;
+  const hidden = previous && typeof previous === 'object' && previous.hidden === true;
+  ctx.workspace.display = { type: 'quiz', moduleId, noticeId: null, at: ctx.now, ...(hidden ? { hidden: true } : {}) };
+}
+
+function liveBody(live) {
+  return { quizLive: { active: live.active, moduleIds: [...live.moduleIds], index: live.index, phase: live.phase,
+    updatedAt: live.updatedAt, revision: live.revision } };
+}
+
+function startQuizLive(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const existing = quizLive(ctx);
+  const revision = guardLiveRevision(ctx, input, existing);
+  if (existing && existing.active === true) throw ctx.fail(409, '이미 퀴즈가 진행 중입니다', undefined, 'QUIZ_LIVE_ACTIVE');
+  if (quizModules(ctx).some((item) => item.status === 'OPEN')) {
+    throw ctx.fail(409, '열려 있는 퀴즈를 먼저 마감하세요', undefined, 'QUIZ_LIVE_OPEN_EXISTS');
+  }
+  const ordered = quizModules(ctx)
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => ((Number.isSafeInteger(a.item.order) ? a.item.order : 1e9) - (Number.isSafeInteger(b.item.order) ? b.item.order : 1e9)) || a.index - b.index)
+    .map(({ item }) => item)
+    .filter((item) => item.revealed !== true);
+  if (!ordered.length) throw ctx.fail(409, '진행할 퀴즈 문항이 없습니다', undefined, 'QUIZ_LIVE_EMPTY');
+  const live = { active: true, moduleIds: ordered.map((item) => item.id), index: 0, phase: 'INTRO', updatedAt: ctx.now, revision: revision + 1 };
+  ctx.workspace.quizLive = live;
+  showQuizOnScreen(ctx, null);
+  return { body: liveBody(live) };
+}
+
+function nextQuizLive(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const live = quizLive(ctx);
+  guardLiveRevision(ctx, input, live);
+  if (!live || live.active !== true) throw ctx.fail(409, '진행 중인 퀴즈가 없습니다', undefined, 'QUIZ_LIVE_INACTIVE');
+  const at = (index) => findModule(ctx, live.moduleIds[index]);
+  const open = (index) => {
+    const module = at(index);
+    if (module.revealed === true) throw ctx.fail(409, '이미 정답을 공개한 문항입니다', undefined, 'QUIZ_REVEALED');
+    module.status = 'OPEN';
+    module.published = true;
+    live.index = index;
+    live.phase = 'QUESTION';
+    showQuizOnScreen(ctx, module.id);
+  };
+  if (live.phase === 'INTRO') open(0);
+  else if (live.phase === 'QUESTION') { at(live.index).status = 'CLOSED'; live.phase = 'CLOSED'; }
+  else if (live.phase === 'CLOSED') {
+    const module = at(live.index);
+    module.status = 'CLOSED';
+    module.revealed = true;
+    live.phase = 'REVEAL';
+    showQuizOnScreen(ctx, module.id);
+  } else if (live.phase === 'REVEAL') {
+    if (live.index + 1 < live.moduleIds.length) open(live.index + 1);
+    else { live.phase = 'END'; live.active = false; }
+  } else throw ctx.fail(409, '진행 중인 퀴즈가 없습니다', undefined, 'QUIZ_LIVE_INACTIVE');
+  live.updatedAt = ctx.now;
+  live.revision += 1;
+  return { body: liveBody(live) };
+}
+
+function endQuizLive(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const live = quizLive(ctx);
+  guardLiveRevision(ctx, input, live);
+  if (!live || live.active !== true) throw ctx.fail(409, '진행 중인 퀴즈가 없습니다', undefined, 'QUIZ_LIVE_INACTIVE');
+  for (const id of live.moduleIds) {
+    const module = list(ctx.workspace.modules).find((item) => item && item.id === id);
+    if (module && module.status === 'OPEN') module.status = 'CLOSED';
+  }
+  const display = ctx.workspace.display;
+  if (display && display.type === 'quiz' && !display.moduleId) ctx.workspace.display = { type: 'idle', moduleId: null };
+  live.active = false;
+  live.phase = 'END';
+  live.updatedAt = ctx.now;
+  live.revision += 1;
+  return { body: liveBody(live) };
+}
+
 async function apply(ctx) {
   switch (ctx.command) {
     case 'module.save': return saveModule(ctx, ctx.input);
     case 'module.status': return updateModuleStatus(ctx, ctx.input);
     case 'module.reveal': return revealQuiz(ctx, ctx.input);
+    case 'module.delete': return deleteModules(ctx, ctx.input);
+    case 'module.reorder': return reorderModules(ctx, ctx.input);
+    case 'quiz.config.save': return saveQuizConfig(ctx, ctx.input);
+    case 'quiz.live.start': return startQuizLive(ctx, ctx.input);
+    case 'quiz.live.next': return nextQuizLive(ctx, ctx.input);
+    case 'quiz.live.end': return endQuizLive(ctx, ctx.input);
     case 'response.submit': return submitResponse(ctx, ctx.input);
     case 'response.grade': return gradeResponse(ctx, ctx.input);
     case 'question.submit': return submitQuestion(ctx, ctx.input);

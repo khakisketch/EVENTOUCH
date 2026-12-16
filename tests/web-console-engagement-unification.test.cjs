@@ -452,7 +452,7 @@ test('engagement-growth: quiz results grade free-text answers against the stored
   // non-empty free-text response, so quizzes must not reuse the poll option
   // tally (which rendered 선택지가 없습니다).
   assert.match(programs, /module\.type === "quiz" \?/, 'quiz keeps its own branch');
-  assert.match(programs, /quizGradeSummary\(module\.answer/, 'quiz grades against the stored correct answer');
+  assert.match(programs, /quizGradeSummary\(module, /, 'quiz grades against the stored correct answer');
   assert.match(programs, /quizAnswerGroups\(/, 'quiz aggregates identical text answers with counts');
   assert.match(programs, /정답 \$\{/, 'correct count renders as 정답 N');
   assert.match(programs, /오답 \$\{/, 'wrong count renders as 오답 M');

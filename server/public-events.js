@@ -5,6 +5,7 @@ const { cookieToken } = require('./attendees');
 const { normalizeHomeStyle } = require('./attendee-home-style');
 const { normalizeHomeMenus } = require('./attendee-home-menus');
 const { rouletteSchedule } = require('./roulette-schedule');
+const { quizAnswers, manualOrAuto } = require('./quiz-answer');
 
 const PUBLIC_STAGES = new Set(['READY', 'LIVE', 'ENDED']);
 const TICKET_TOKEN = /^(?:[A-Za-z0-9_-]{32,128}|ET:[A-Za-z0-9_-]{1,80}:T-[A-Za-z0-9_-]{32,128})$/;
@@ -173,6 +174,29 @@ function publicWinner(winner) {
   return projected;
 }
 
+// Live quiz progress for phones and the venue board: phase, position and the
+// current question id only. The snapshot order and every answer stay private.
+function publicQuizLive(source) {
+  const live = object(source.quizLive);
+  const config = object(source.quizConfig);
+  const hex = (value) => (typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value.toLowerCase() : '');
+  const ids = array(live.moduleIds);
+  const phases = ['INTRO', 'QUESTION', 'CLOSED', 'REVEAL', 'END'];
+  return {
+    quizConfig: { menuTitle: text(config.menuTitle, 20), textColor: hex(config.textColor), bgColor: hex(config.bgColor) },
+    quizLive: live.active === true && phases.includes(live.phase) ? {
+      active: true,
+      phase: live.phase,
+      index: Number.isSafeInteger(live.index) ? live.index : 0,
+      total: ids.length,
+      // Ids only (the board can step back to earlier scenes); texts and answers are never here.
+      moduleIds: ids.filter((id) => typeof id === 'string').map((id) => text(id, 120)),
+      moduleId: ['QUESTION', 'CLOSED', 'REVEAL'].includes(live.phase) ? text(ids[live.index], 120) : null,
+      revision: Number.isSafeInteger(live.revision) ? live.revision : 0,
+    } : null,
+  };
+}
+
 function publicModule(module, responses, attendeeId = null) {
   const source = object(module);
   const projected = {
@@ -204,7 +228,10 @@ function publicModule(module, responses, attendeeId = null) {
   }
   if (source.type === 'quiz') {
     projected.revealed = source.revealed === true;
-    if (projected.revealed) projected.answer = text(source.answer, 1000);
+    if (projected.revealed) {
+      projected.answer = text(source.answer, 1000);
+      projected.answers = quizAnswers(source).map((item) => text(item, 200));
+    }
     // Aggregate only, like the poll board: the venue screen's problem scene
     // shows how many responses arrived, never who. The answer stays private
     // until revealed (pinned by server-domain tests).
@@ -533,6 +560,12 @@ function publicWorkspace(value, event, participant = null) {
     modules,
     responses: own(source.responses).map((item) => ({
       ...pick(item, ['id', 'moduleId', 'participantId', 'answer', 'comment', 'at']),
+      // Own result only after the answer is public; never the raw grade field.
+      ...(() => {
+        const quiz = modules.find((module) => module.id === item.moduleId && module.type === 'quiz' && module.revealed === true);
+        const stored = array(source.modules).find((module) => module && module.id === item.moduleId);
+        return quiz && stored ? { result: manualOrAuto(item, stored) ? 'CORRECT' : 'INCORRECT' } : {};
+      })(),
       ...(item.ratings && typeof item.ratings === 'object' ? { ratings: publicValue(item.ratings) } : {}),
     })),
     questions,
@@ -552,6 +585,7 @@ function publicWorkspace(value, event, participant = null) {
     rouletteView,
     drawPrograms,
     audit: [],
+    ...(allowedFeatures.has('quiz') ? publicQuizLive(source) : {}),
     display: publicDisplay(allowedFeatures.has('screen') ? source.display : null, modules),
     branding: publicPage(source, new Set(modules.map(module => module.id))).branding,
     pageExperience: publicPage(source, new Set(modules.map(module => module.id))).pageExperience,

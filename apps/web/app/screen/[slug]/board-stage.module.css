@@ -594,3 +594,24 @@
 
 /* Keep polling behind a blank stage; restoring renders the latest public scene. */
 .maskedStage { position: fixed; inset: 0; z-index: 40; background: black; }
+
+/* Live quiz scenes: the operator's colors arrive as variables only. */
+.quizScene {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4);
+  border-radius: var(--radius-card);
+  background: var(--quiz-bg, transparent);
+  color: var(--quiz-text, inherit);
+  word-break: keep-all;
+}
+.quizSceneLogo {
+  max-width: 40%;
+  max-height: 20vh;
+  object-fit: contain;
+}
+.quizSceneHint {
+  margin: 0;
+  font-size: var(--text-sm, 1rem);
+  opacity: 0.75;
+}
