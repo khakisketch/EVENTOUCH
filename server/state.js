@@ -433,7 +433,7 @@ function createState(database, { env = process.env } = {}) {
     target.notices = array(source.notices).map(duplicatedNotice);
     target.program = array(source.program).map(duplicatedProgram);
     target.modules = array(source.modules).map(duplicatedModule);
-    target.desks = array(source.desks).map(duplicatedDesk);
+    target.desks = array(source.desks).filter((item) => !(item && item.deletedAt)).map(duplicatedDesk);
     target.booths = array(source.booths).map(duplicatedBooth);
     return target;
   }
