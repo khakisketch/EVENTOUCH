@@ -14,6 +14,7 @@ const {
   requestJson,
   LEGACY_ORG,
 } = require('./helpers/postgres-api-server.cjs');
+const { admitPeople } = require('./helpers/admit-people.cjs');
 
 const test = databaseUrl
   ? nodeTest
@@ -817,9 +818,8 @@ test('an attendee-scoped draw projection marks only their own win, never a names
   const winner = participant('pending', '동명이인');
   const namesake = participant('pending', '동명이인');
   const event = await createFixture({ stage: 'LIVE', features: ['draw', 'screen'], participants: [winner, namesake] });
-  const ws = await readWorkspace(event.id);
-  ws.participants.find((person) => person.id === winner.id).everIn = true;
-  await writeWorkspace(event.id, ws);
+  // Only the winner really enters (desk scan); the namesake stays outside.
+  await admitPeople(harness, event.id, [winner]);
   const module = await operator(event, 'module.save', { type: 'draw', title: '무대 추첨' });
   const id = module.json.module.id;
   assert.equal((await operator(event, 'module.status', { id, status: 'OPEN' })).status, 200);
@@ -1113,12 +1113,13 @@ test('confirmed simulated reservation cancellation preserves reload evidence in 
 });
 
 test('draw-results-include-only-eligible-attendees-and-never-repeat-a-winner', async () => {
-  const eligible = participant('pending', '입장한 참가자', { everIn: true });
+  const eligible = participant('pending', '입장한 참가자');
   const notEntered = participant('pending', '미입장 참가자');
-  const canceled = participant('pending', '취소 참가자', { status: 'CANCELLED', revoked: true, everIn: true });
+  const canceled = participant('pending', '취소 참가자', { status: 'CANCELLED', revoked: true });
   const event = await createFixture({
     stage: 'LIVE', features: ['draw'], participants: [eligible, notEntered, canceled],
   });
+  await admitPeople(harness, event.id, [eligible]);
   const module = await operator(event, 'module.save', { type: 'draw', title: '현장 추첨' });
   assert.equal(module.status, 201, JSON.stringify(module.json));
   const id = module.json.module.id;
@@ -1136,8 +1137,9 @@ test('draw-results-include-only-eligible-attendees-and-never-repeat-a-winner', a
 });
 
 test('a stale draw publication leaves both results private until the newest result is reviewed', async () => {
-  const people = ['첫 참가자', '두 번째 참가자'].map(name => participant('pending', name, { everIn: true }));
+  const people = ['첫 참가자', '두 번째 참가자'].map(name => participant('pending', name));
   const event = await createFixture({ stage: 'LIVE', features: ['draw'], participants: people });
+  await admitPeople(harness, event.id, people);
   const saved = await operator(event, 'module.save', { type: 'draw', title: '동시 추첨' });
   assert.equal(saved.status, 201);
   const id = saved.json.module.id;
