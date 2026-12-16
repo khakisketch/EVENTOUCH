@@ -246,6 +246,7 @@ test('same-command-retry-replays-and-parallel-draws-pick-distinct-winners', asyn
   const ids = [x, y, z].filter((r) => r.status === 200).map((r) => r.json.winners[0].id);
   const all = (await readWorkspace(event.id)).drawPrograms[0].winners.map((w) => w.id);
   assert.equal(new Set(all).size, all.length, 'no one is saved as a winner twice');
+  assert.equal(ids.length, 3, 'quota 4 with 4 people inside: the 3 parallel runs all succeed, each with its own winner');
   assert.equal(all.length, 1 + ids.length);
 });
 

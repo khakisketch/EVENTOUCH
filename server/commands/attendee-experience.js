@@ -135,8 +135,9 @@ function saveLuckyConfig(ctx, input) {
   // Issued numbers are immutable: shrinking the pool below an issued number
   // would orphan it, so the operator must keep every issued number covered.
   const issued = getLuckyNumbers(ctx.workspace).map((item) => item && item.number).filter(Number.isInteger);
-  if (issued.some((number) => number < rawMin || number > rawMax)) {
-    throw ctx.fail(409, '이미 발급된 번호가 있어 범위를 바꿀 수 없습니다');
+  const outside = issued.filter((number) => number < rawMin || number > rawMax).length;
+  if (outside > 0) {
+    throw ctx.fail(409, `새 범위 밖에 이미 발급된 번호가 ${outside}개 있어 범위를 바꿀 수 없습니다`);
   }
   ctx.workspace.luckyConfig = { min: rawMin, max: rawMax };
   return { body: { luckyConfig: { ...ctx.workspace.luckyConfig } } };
@@ -821,7 +822,13 @@ function saveDrawProgram(ctx, input) {
     ? input.published === true
     : (old && old.publishedExplicit === true ? old.published === true : nextStatus !== 'DRAFT');
   // Number-call draws: only people who hold a lucky number can come up.
-  const requireLuckyNumber = input.requireLuckyNumber === undefined ? Boolean(old && old.requireLuckyNumber === true) : input.requireLuckyNumber === true;
+  // A NEW program defaults to numbered holders when lucky numbers are on for the event
+  // (the stage shows the number first); existing programs keep what they stored.
+  const luckyOn = list(ctx.event.features).includes('draw') && ctx.workspace.luckyConfig !== null &&
+    typeof ctx.workspace.luckyConfig === 'object' && !Array.isArray(ctx.workspace.luckyConfig);
+  const requireLuckyNumber = input.requireLuckyNumber === undefined
+    ? (old ? old.requireLuckyNumber === true : luckyOn)
+    : input.requireLuckyNumber === true;
   if (started && requireLuckyNumber !== Boolean(old && old.requireLuckyNumber === true)) {
     throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
   }

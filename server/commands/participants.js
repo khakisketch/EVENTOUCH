@@ -10,7 +10,7 @@ const { managerWriteAllowed } = require('../event-permissions');
 const { createAttendeeAccess, normalizePhone: attendeePhone } = require('../attendees');
 const { arrivalReview, deskTakesArrivals, recordArrival } = require('../arrivals');
 const { createGate } = require('../event-queue');
-const { autoIssueLuckyNumber } = require('../lucky-numbers');
+const { autoIssueLuckyNumber, autoIssueLuckyNumbers } = require('../lucky-numbers');
 const { ERASED_NAME, anonymizeParticipant, eraseWorkspaceCopies, participantFileIds, redactReceiptResult } = require('../participant-erasure');
 const { ticketExpiry, TICKET_TOKEN } = require('../ticket-lifetime');
 const { cancellationConflictFingerprint, cancellationConflictIdentity } = require('../cancellation-conflict-review');
@@ -174,7 +174,7 @@ function importFieldsFor(workspace, carried) {
 }
 
 function createParticipant(event, workspace, input, { registrationType, publicSignup = false, fields, now, lenientEmail = false,
-  enforcePublishedCompanyRequired = publicSignup, reviewed = false }) {
+  enforcePublishedCompanyRequired = publicSignup, reviewed = false, deferLucky = false }) {
   const form = fields || list(publicSignup ? workspace.publishedFields : workspace.fields);
   const values = validateParticipant(input, workspace, { fields: form, enforcePublishedCompanyRequired, lenientEmail, reviewed });
   const visibleConsent = clean(workspace.consentText, 3000).length > 0;
@@ -211,7 +211,7 @@ function createParticipant(event, workspace, input, { registrationType, publicSi
   }
   addPaymentIfNeeded(event, workspace, participant, now);
   workspace.participants.push(participant);
-  autoIssueLuckyNumber(event, workspace, participant, now);
+  if (!deferLucky) autoIssueLuckyNumber(event, workspace, participant, now);
   return participant;
 }
 
@@ -1182,9 +1182,9 @@ function createParticipantCommands(database) {
                 fields: importFieldsFor(workspace, carried),
                 now,
                 lenientEmail: true,
+                deferLucky: true,
               });
               participant.status = 'APPROVED';
-              autoIssueLuckyNumber(event, workspace, participant, now);
               participant.consent = null;
               created.push(participant);
             } catch (error) {
@@ -1196,6 +1196,8 @@ function createParticipantCommands(database) {
               throw failure(status, `${line}${message}`, error && error.field, error && error.code);
             }
           }
+          // One allocation for every newly approved row (a failed row aborts the whole command anyway).
+          autoIssueLuckyNumbers(event, workspace, created, now);
           return { body: { participants: created.map((person) => projectParticipant(workspace, event, person)) } };
         }
 
