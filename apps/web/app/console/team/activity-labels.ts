@@ -67,6 +67,13 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "draw.run": "무대 추첨 실행",
   "draw.publish": "추첨 결과 게시",
   "display.set": "전광판 출력 변경",
+  "screen.create": "독립 스크린 추가",
+  "screen.update": "독립 스크린 이름 변경",
+  "screen.delete": "독립 스크린 삭제",
+  "screen.reissue": "독립 스크린 주소 재발급",
+  "screen.revoke": "독립 스크린 접근 해제",
+  "screen.content.set": "독립 스크린 화면 변경",
+  "screen.publicFields": "독립 스크린 공개 정보 변경",
   // Content results (templates, messages, payments, rewards, reports).
   "template.save": "템플릿 저장",
   "message.create": "메시지 발송 요청",

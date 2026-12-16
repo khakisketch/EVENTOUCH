@@ -61,6 +61,7 @@ function label(command: string): string {
     "desk.save": "데스크 저장", "desk.set-open": "데스크 가동 변경", "desk.delete": "데스크 삭제", "desk.duplicate": "데스크 복제", "booth.save": "부스 저장", "booth.mode": "부스 인증 방식 변경", "booth.mode-reviewed": "부스 인증 방식 변경",
     "booth.map.save": "부스 지도 저장", "booth.map.publish": "부스 지도 게시", "booth.map.unpublish": "부스 지도 게시 중단",
     "staff.assign": "스태프 배정", "staff.unassign": "스태프 배정 해제", "display.set": "전광판 출력 변경",
+    "screen.create": "독립 스크린 추가", "screen.update": "독립 스크린 이름 변경", "screen.delete": "독립 스크린 삭제", "screen.reissue": "독립 스크린 주소 재발급", "screen.revoke": "독립 스크린 접근 해제", "screen.content.set": "독립 스크린 화면 변경", "screen.publicFields": "독립 스크린 공개 정보 변경",
     "participant.create": "참가자 등록", "participant.update": "참가자 수정", "participant.import": "참가자 가져오기",
     "participant.status": "참가자 상태 변경", "participant.bulk-cancel": "신청 일괄 취소", "participant.resolve-cancellation-conflict": "신청 취소 기록 확인", "ticket.reissue": "티켓 재발급", "ticket.reissue-reviewed": "티켓 재발급", "group.assign": "그룹 지정", "reward.create": "경품 등록", "reward.lookup": "경품 조회", "reward.collect": "경품 수령", "reward.fulfill": "경품 지급", "reward.cancel": "경품 취소",
     "notice.publish": "공지 게시", "notice.publish-reviewed": "공지 게시", "program.publish": "일정 게시", "program.publish-reviewed": "일정 게시", "venue.publish": "장소 안내 게시", "venue.publish-reviewed": "장소 안내 게시", "venue.save": "장소 안내 저장", "contact.save": "참가자 문의처 저장", "participant.erase": "참가자 개인정보 삭제",

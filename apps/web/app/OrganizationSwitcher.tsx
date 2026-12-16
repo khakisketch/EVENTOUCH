@@ -259,6 +259,13 @@ function uncertainCommandLabel(command: string | null, path: string): string {
     case "booth.map.save": return "부스 지도 저장";
     case "booth.map.publish": return "부스 지도 게시";
     case "display.set": return "전광판 출력 변경";
+    case "screen.create": return "독립 스크린 추가";
+    case "screen.update": return "독립 스크린 이름 변경";
+    case "screen.delete": return "독립 스크린 삭제";
+    case "screen.reissue": return "독립 스크린 주소 재발급";
+    case "screen.revoke": return "독립 스크린 접근 해제";
+    case "screen.content.set": return "독립 스크린 화면 변경";
+    case "screen.publicFields": return "독립 스크린 공개 정보 변경";
     case "draw.program.save": return "추첨 프로그램 저장";
     default: break;
   }

@@ -39,6 +39,7 @@ type ShellData = {
   canManageTeam: boolean;
   canManageEvidencePhotos: boolean;
   canDisplay: boolean;
+  canScreenPolicy: boolean;
   scopedEventId: string | null;
   currentEventFeatures: string[];
   currentEventName: string | null;
@@ -403,6 +404,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
             canSeeClients: hasOrgPermission("clients.manage"),
             canManageTeam: hasOrgPermission("team.manage"),
             canDisplay: canWriteEvent({role, userId, memberships, eventId}, "display.set"),
+            canScreenPolicy: canWriteEvent({role, userId, memberships, eventId}, "screen.publicFields"),
             canManageEvidencePhotos: role === "AGENCY" || (role === "MANAGER" && hasCurrentMembership),
             scopedEventId: eventId,
             currentEventFeatures: Array.isArray(currentEvent?.features)
@@ -1525,7 +1527,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
           <fieldset disabled={organization.changed} className={freshnessStyles.contextLock}>
             <legend className="sr-only">{organization.context.organizationName} 작업 화면{organization.changed ? " · 작업 중인 조직이 바뀌어 잠김" : ""}</legend>
             <ConsoleViewContext.Provider value={viewContext}>
-              {showCurrentEvent && eventId && eventFeatures.includes("screen") && !organization.changed ? <EventScreenControl key={`${organization.context.organizationId}:${eventId}`} eventId={eventId} canDisplay={Boolean(shellData?.canDisplay && eventMeta?.stage !== "ARCHIVED")} /> : null}
+              {showCurrentEvent && eventId && eventFeatures.includes("screen") && !organization.changed ? <EventScreenControl key={`${organization.context.organizationId}:${eventId}`} eventId={eventId} canDisplay={Boolean(shellData?.canDisplay && eventMeta?.stage !== "ARCHIVED")} canScreenPolicy={Boolean(shellData?.canScreenPolicy && eventMeta?.stage !== "ARCHIVED")} /> : null}
               <div key={`${eventId ?? "organization"}:${pageRevision}`} className="console-route-content" inert={leaving} aria-busy={leaving || undefined}>{children}</div>
             </ConsoleViewContext.Provider>
           </fieldset>

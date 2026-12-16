@@ -1030,11 +1030,58 @@ export function confirmsFieldCommand(command: string, payload: unknown, value: u
   return false;
 }
 
+export const SCREEN_COMMANDS: readonly string[] = ["screen.create", "screen.update", "screen.delete", "screen.reissue", "screen.revoke", "screen.content.set", "screen.publicFields"];
+
+// 독립 스크린 명령의 응답 확인. 응답이 이 요청의 것임을 입력과 맞춰 본다. 대상별 결과(적용됨/바뀌어 건너뜀/없음)는
+// 서버가 이미 정한 결과이므로 모두 "확정된 응답"이다. 일회용 주소(access)는 영수증 확인에 쓰지 않는다.
+export function confirmsScreenCommand(command: string, payload: unknown, value: unknown): boolean {
+  const input = asRecord(payload);
+  const result = asRecord(value);
+  if (!input || !result) return false;
+  const screen = asRecord(result.screen);
+  const perTarget = (ids: unknown): boolean => {
+    if (!Array.isArray(result.results) || !Array.isArray(ids)) return false;
+    const answered = result.results.map((entry: unknown) => asRecord(entry));
+    if (answered.some((entry) => !entry || typeof entry.id !== "string" || typeof entry.applied !== "boolean")) return false;
+    const got = answered.map((entry) => entry?.id as string).sort();
+    const wanted = [...new Set(ids.filter((id): id is string => typeof id === "string" && id !== ""))].sort();
+    return wanted.length > 0 && JSON.stringify(got) === JSON.stringify(wanted);
+  };
+  if (command === "screen.create") {
+    return Boolean(screen && typeof screen.id === "string" && screen.id && typeof input.name === "string" &&
+      screen.name === input.name.trim() && screen.generation === 1 && screen.revokedAt === null);
+  }
+  if (command === "screen.update") {
+    return Boolean(screen && typeof input.id === "string" && screen.id === input.id && typeof input.name === "string" &&
+      screen.name === input.name.trim() && Number.isSafeInteger(input.expectedRevision) && screen.revision === Number(input.expectedRevision) + 1);
+  }
+  if (command === "screen.reissue") {
+    return Boolean(screen && typeof input.id === "string" && screen.id === input.id && Number.isSafeInteger(input.expectedGeneration) &&
+      screen.generation === Number(input.expectedGeneration) + 1 && screen.revokedAt === null);
+  }
+  if (command === "screen.revoke") {
+    return Boolean(screen && typeof input.id === "string" && screen.id === input.id && Number.isSafeInteger(input.expectedGeneration) &&
+      screen.generation === Number(input.expectedGeneration) && typeof screen.revokedAt === "string" && screen.revokedAt !== "");
+  }
+  if (command === "screen.delete") return perTarget(input.ids);
+  if (command === "screen.content.set") {
+    if (input.targets === "all") return perTarget(Object.keys(asRecord(input.expected) ?? {}));
+    return perTarget(input.targets);
+  }
+  if (command === "screen.publicFields") {
+    const policy = asRecord(result.screenPublic);
+    return Boolean(policy && policy.name === input.name && policy.company === input.company && Number.isSafeInteger(input.expectedRevision) &&
+      policy.revision === Number(input.expectedRevision) + 1);
+  }
+  return false;
+}
+
 export function confirmsOperationsCommand(command: string, payload: unknown, value: unknown): boolean {
   const input = asRecord(payload);
   const result = asRecord(value);
   if (!input || !result) return false;
   if (command === "display.set") return confirmsDrawOperation(command, input, result);
+  if (SCREEN_COMMANDS.includes(command)) return confirmsScreenCommand(command, input, result);
   if (command === "desk.delete") {
     const ids = Array.isArray(input.ids) ? input.ids : [];
     const deleted = Array.isArray(result.deleted) ? result.deleted : [];
@@ -1208,6 +1255,10 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
   if (["notice.save", "notice.publish", "notice.publish-reviewed", "notice.delete", "program.save", "program.publish", "program.publish-reviewed", "program.delete", "venue.save", "venue.publish", "venue.publish-reviewed", "timetable.save", "display.set"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsContentCommand(pointer.command, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
+  }
+  if (SCREEN_COMMANDS.includes(pointer.command)) {
+    if (typeof body !== "string") return false;
+    try { return confirmsScreenCommand(pointer.command, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
   if (["report.create", "report.update", "report.publish", "report.successor"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
