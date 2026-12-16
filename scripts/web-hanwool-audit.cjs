@@ -277,7 +277,7 @@ async function main() {
     await operator.locator('#campaign-body').fill('{{이름}}님, 럭키번호 {{럭키번호}} / {{티켓링크}}');
     await messageStep(operator, 3);
     await operator.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ }).check();
-    await clickCommandConfirm(operator, operator.locator('#campaign-submit').filter({ hasText: '발송 검토' }), '모의 기록 남기기', 'message.create-charset-reviewed');
+    await clickCommandConfirm(operator, operator.locator('#campaign-submit').filter({ hasText: '발송 전 확인' }), '모의 기록 남기기', 'message.create-charset-reviewed');
     workspace = await read();
     const invitation = workspace.messages.find((message) => message.title === '검증 초대');
     assert.equal(invitation.status, 'SIMULATED'); assert.equal(invitation.simulate, true);

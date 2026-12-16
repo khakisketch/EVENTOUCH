@@ -31,7 +31,7 @@ async function main() {
     current = await newPage();
     await current.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     await current.getByRole('checkbox', { name: '감사 참가자 1 선택' }).check();
-    await current.getByPlaceholder('이름·소속·연락처 검색').fill('통합 확정');
+    await current.getByRole('searchbox', { name: '이름·소속·연락처 검색' }).fill('통합 확정');
     // Reopened 2026-11-20: 필터 밖 선택이 있으면 버튼·링크의 보이는 꼬리말('· 현재 필터 N명', '· 전체 N명')이 접근 가능한 이름에 들어간다(WCAG 2.5.3). 같은 동작을 꼬리말을 허용하는 이름으로 찾는다.
     const handoff = current.getByRole('link', { name: /^메시지 작성(?: · .+)?$/ });
     assert.match(await handoff.innerText(), /전체 1명/);
@@ -40,7 +40,7 @@ async function main() {
     await handoff.scrollIntoViewIfNeeded();
     await current.screenshot({ path: path.join(out, 'selection-actions-390.png') });
     await handoff.click();
-    await current.locator('#campaign-step-heading').waitFor(); // V3.3: the handoff opens step 1; the body is in step 2
+    await current.locator('#campaign-recipients-title').waitFor(); // V3.3: the handoff opens step 1; the body is in step 2
     assert.match(await current.locator('#recipient-summary').innerText(), /선택 1명/);
     const raw = '{{이름}}님 {{행사명}} {{행사일}} {{티켓링크}} {{럭키번호}}';
     await openMessageMore(current); // Reopened 2026-11-24 (시안 A): the optional record title sits under 더 보기

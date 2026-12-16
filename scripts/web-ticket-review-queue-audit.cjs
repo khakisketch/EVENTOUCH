@@ -48,7 +48,7 @@ async function main() {
       await row('감사 참가자 4').getByText('상태 확인 안 됨', { exact: true }).waitFor();
       await row('감사 참가자 5').getByText('상태 확인 안 됨', { exact: true }).waitFor();
       assert.equal(await row('감사 참가자 6').count(), 0, 'cancelled registrations are not presented as actionable ticket reviews');
-      const search = page.getByPlaceholder('이름·소속·연락처 검색');
+      const search = page.getByRole('searchbox', { name: '이름·소속·연락처 검색' });
       await search.fill('감사 참가자 1');
       assert.equal(await page.getByText(/일부 티켓의 상태를 불러오지 못해 확인 목록에 함께 표시했습니다/).count(), 0, 'warning follows the active search scope');
       await search.fill('');

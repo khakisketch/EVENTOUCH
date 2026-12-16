@@ -833,7 +833,7 @@ async function main() {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/messages`, { waitUntil: 'networkidle', timeout: 30000 });
         await act(task, () => page.locator('#message-compose-open').click());
         // Reopened 2026-11-24 (owner: 시안 A): the composer is one sentence; the sentence is the composer-open marker.
-        await page.locator('#campaign-step-heading').waitFor();
+        await page.locator('#campaign-recipients-title').waitFor();
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // 받는 사람 구역 → 직접 고르기 대화상자 → one checkbox. The step buttons are gone, so there is nothing to press
@@ -1235,7 +1235,7 @@ async function main() {
       try {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/messages`, { waitUntil: 'networkidle', timeout: 30000 });
         await act(task, () => page.locator('#message-compose-open').click());
-        await page.locator('#campaign-step-heading').waitFor(); // Reopened 2026-11-24 (시안 A): see the 발송 요청 task
+        await page.locator('#campaign-recipients-title').waitFor(); // Reopened 2026-11-24 (시안 A): see the 발송 요청 task
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // Reopened 2026-11-26: 직접 고르기 is a modal dialog (#recipient-direct-open); the old inline summary id is gone.

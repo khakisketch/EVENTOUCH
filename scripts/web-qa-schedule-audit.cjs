@@ -75,7 +75,8 @@ const snapshot = async (page, name) => {
     await messageRow.getByText('미연결 · 실제 발송 불가', { exact: true }).waitFor();
     assert.equal(await messageRow.getByRole('link', { name: /안내 발송/ }).count(), 1); // V3.3 개요: the whole row is the link to 메시지
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/programs`, { waitUntil: 'networkidle' });
-    await manager.getByRole('heading', { name: '질문 검증' }).waitFor();
+    // The 질문 검증 heading is gone (2026-12-09 작업판): the moderation doorway is the 검토할 것 button, which opens the 응답·검토 drawer.
+    await manager.getByRole('button', { name: /^검토할 것/ }).waitFor();
     // Moderation sits in the review drawer behind the one doorway.
     await manager.getByRole('button', { name: /^검토할 것/ }).click();
     await manager.locator(`#review-question-${mine.id}`).waitFor();

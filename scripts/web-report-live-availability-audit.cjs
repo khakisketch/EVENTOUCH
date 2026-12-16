@@ -145,7 +145,11 @@ async function main() {
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === '보고서 만들기' && !button.disabled));
     await page.waitForFunction(() => !document.body.textContent.includes('사진 자료를 확인할 수 없'));
     assert.match(await analysis.innerText(), /취소 제외 등록\s+\d+\s+명/);
-    assert.equal(await page.getByRole('button', { name: '보고서 만들기', exact: true }).first().isEnabled(), true);
+    // With saved reports and every source available the list-bar 보고서 만들기 is hidden (87fc62eb); the same create action is
+    // 「보고서 추가」 in the folded 보고서 이력, which must be enabled again once the sources are back.
+    const history = page.locator('details').filter({ has: page.locator('summary', { hasText: /^보고서 이력/ }) }).first();
+    if (!await history.evaluate(el => el.open)) await history.locator('summary').click();
+    assert.equal(await history.getByRole('button', { name: '보고서 추가', exact: true }).isEnabled(), true);
     assert.doesNotMatch(await reportList.innerText(), /자료를 확인할 수 없어 현재 집계로 보고서를 만들 수 없습니다/);
     for (const missing of ['participants', 'reportSourceAvailability']) {
       const bootstrap = `**/api/events/${f.eventId}/bootstrap`;

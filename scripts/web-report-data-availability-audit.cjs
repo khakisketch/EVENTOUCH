@@ -86,7 +86,7 @@ async function main() {
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-      assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), []);
+      assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id + ' ' + JSON.stringify(v.nodes.map(n => n.target)))), []);
       if (width === 390) await article.screenshot({ path: path.join(out, 'unavailable-390.png') });
     }
     await page.getByRole('button', { name: 'PDF 출력', exact: true }).click();
@@ -139,7 +139,7 @@ async function main() {
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `horizontal overflow at ${width}px: ${await page.evaluate(() => (() => { const chain = []; for (let el = document.querySelector('details[class*=reportHistory]'); el && el !== document.body; el = el.parentElement) chain.push(`${el.tagName}.${String(el.className).slice(0, 30)}:${Math.round(el.getBoundingClientRect().width)}:${getComputedStyle(el).display}`); return chain.join(' < '); })())}`);
-      assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id)), []);
+      assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id + ' ' + JSON.stringify(v.nodes.map(n => n.target)))), []);
       if (width !== 320) {
         await failure.scrollIntoViewIfNeeded();
         await page.screenshot({ path: path.join(out, `source-unavailable-${width}.png`) });
