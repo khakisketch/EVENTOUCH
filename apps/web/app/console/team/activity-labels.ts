@@ -31,6 +31,7 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "notice.publish-reviewed": "공지 게시 상태 변경",
   "notice.delete": "공지 삭제",
   "program.save": "일정 저장",
+  "timetable.save": "타임테이블 저장",
   "program.publish": "일정 게시 상태 변경",
   "program.publish-reviewed": "일정 게시 상태 변경",
   "program.delete": "일정 삭제",
