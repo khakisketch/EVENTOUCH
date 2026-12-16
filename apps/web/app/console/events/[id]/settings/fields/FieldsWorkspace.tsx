@@ -408,8 +408,8 @@ export default function FieldsWorkspace({ eventId }: { eventId: string }) {
               <p id="field-options-help" className={styles.help}>기존 답변에 사용된 선택지는 삭제할 수 없습니다.</p>
             </div> : null}
             <label className={styles.check}><input type="checkbox" checked={["name", "phone"].includes(draft.id) || draft.required} disabled={locked || !writable || ["name", "phone"].includes(draft.id)} onChange={(event) => setDraft({ ...draft, required: event.target.checked })} />필수 입력</label>
-            <label className={styles.check}><input type="checkbox" checked={draft.showAtDesk} disabled={locked || !writable} onChange={(event) => setDraft({ ...draft, showAtDesk: event.target.checked })} />현장 데스크 참가자 정보에 표시</label>
             <p className={styles.help}>필수로 바꾸면 이전 참가자의 정보 수정에도 영향을 줄 수 있습니다.</p>
+            <label className={styles.check}><input type="checkbox" checked={draft.showAtDesk} disabled={locked || !writable} onChange={(event) => setDraft({ ...draft, showAtDesk: event.target.checked })} />현장 데스크 참가자 정보에 표시</label>
             <footer className={styles.editorActions}>
               {draft.existing && !["name", "phone"].includes(draft.id) ? <ProductButton type="button" variant="destructive" disabled={writeLocked || !writable} onClick={() => setDeleteId(draft.id)}>이 항목 제외</ProductButton> : <p className={styles.actionSpacer} aria-hidden="true" />}
               <nav className={styles.actions} aria-label="항목 편집 작업"><ProductButton type="button" variant="ghost" disabled={locked} onClick={() => { if (dirty) setCancelDraft(true); else { setDraft(null); setConflict(false); } }}>취소</ProductButton><ProductButton type="submit" variant="primary" disabled={writeLocked || !writable}>항목 저장</ProductButton></nav>
