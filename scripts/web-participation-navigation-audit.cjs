@@ -163,7 +163,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       const check = (name, condition) => { assert.ok(condition, name); checks.push(name); };
       const programs = async (query = '') => {
         await page.goto(base + '/programs' + query, { waitUntil: 'networkidle' });
-        await page.getByRole('heading', { name: '참여 프로그램', exact: true }).waitFor();
+        await page.locator('#program-search-label').waitFor({ state: 'attached' });
       };
       const qaRow = () => page.locator(`[id="moderation-question-${question.id}"]`);
       // The overview's 단계 카드 status chip (runbookStatus, muted label on a muted surface) fails color-contrast on the base
@@ -267,7 +267,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await page.goto(base, { waitUntil: 'networkidle' });
       phase = 'home to QA handoff';
       await qaTask().getByRole('link', { name: /^Q&A 확인.*질문 \d+개$/u }).click();
-      await page.getByRole('heading', { name: '참여 프로그램', exact: true }).waitFor();
+      await page.locator('#program-search-label').waitFor({ state: 'attached' }); // programs is a 행사 운영 tab now, its own heading is folded
       // The shortcut opens the review drawer on its first matching question.
       await page.waitForFunction(() => /^review-question-/.test(document.activeElement?.id || ''));
       const reviewRow = () => page.locator(`[id="review-question-${question.id}"]`);
