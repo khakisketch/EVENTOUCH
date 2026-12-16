@@ -171,7 +171,10 @@ test('limiters: snapshot is a token bucket (burst 4, 4/s), alive and connect hav
     assert.equal(alive.status, 204);
     assert.equal(alive.headers.get('x-screen-version'), null, 'alive is presence only');
     assert.equal(alive.text, '');
-    assert.equal((await getScreen(harness, one.token, '/alive')).status, 429, 'alive has its own 800 ms gap');
+    // alive는 burst 3 버킷이다: 타이머가 겹친 기기 3대는 429를 받지 않고, 그 뒤 연속 호출은 429이다.
+    assert.equal((await getScreen(harness, one.token, '/alive')).status, 204, 'alive burst: second');
+    assert.equal((await getScreen(harness, one.token, '/alive')).status, 204, 'alive burst: third');
+    assert.equal((await getScreen(harness, one.token, '/alive')).status, 429, 'alive has its own bucket (burst 3)');
     // 반대로 alive가 스냅샷을 막지 않는다: 새 토큰으로 alive 직후 스냅샷.
     assert.equal((await getScreen(harness, two.token, '/alive')).status, 204);
     assert.equal((await getScreen(harness, two.token)).status, 200, 'a recent alive does not block the snapshot');

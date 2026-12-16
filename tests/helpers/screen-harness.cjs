@@ -180,7 +180,7 @@ function openStream(harness, token, { extraPath = '/stream' } = {}) {
         while ((split = buffer.indexOf('\n\n')) >= 0) {
           const block = buffer.slice(0, split);
           buffer = buffer.slice(split + 2);
-          const frame = {};
+          const frame = { receivedAt: Date.now() };
           for (const line of block.split('\n')) {
             if (line.startsWith('id: ')) frame.id = line.slice(4);
             else if (line.startsWith('event: ')) frame.event = line.slice(7);

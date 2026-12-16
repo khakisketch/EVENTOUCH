@@ -26,6 +26,7 @@ CREATE INDEX display_screen_tokens_event ON display_screen_tokens (event_id);
 CREATE FUNCTION eventouch_screen_notify() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   target text;
+  has_screens boolean;
 BEGIN
   IF TG_OP = 'DELETE' THEN
     PERFORM pg_notify('eventouch_screen', TG_TABLE_SCHEMA || ':' || OLD.id);
@@ -37,10 +38,12 @@ BEGIN
   ELSE
     target := NEW.event_id;
   END IF;
-  IF EXISTS (
-    SELECT 1 FROM display_screen_tokens
-     WHERE event_id = target AND (revoked_at IS NULL OR revoked_at >= transaction_timestamp())
-  ) THEN
+  -- 표는 쓰는 세션의 search_path가 아니라 트리거가 걸린 표의 스키마에서 찾는다(search_path가 다른 세션·낡은 public 사본 방지).
+  EXECUTE format(
+    'SELECT EXISTS (SELECT 1 FROM %I.display_screen_tokens WHERE event_id = $1 AND (revoked_at IS NULL OR revoked_at >= transaction_timestamp()))',
+    TG_TABLE_SCHEMA
+  ) INTO has_screens USING target;
+  IF has_screens THEN
     PERFORM pg_notify('eventouch_screen', TG_TABLE_SCHEMA || ':' || target);
   END IF;
   RETURN NULL;

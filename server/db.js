@@ -93,6 +93,13 @@ function createDatabase({ connectionString, PoolClass = Pool, ClientClass = Clie
       let attempt = 0;
       const handle = {
         get connected() { return connected; },
+        // 이 LISTEN 연결 자신으로 NOTIFY한다. 같은 세션은 자기 알림을 받으므로 연결이 살아 있는지 풀과 무관하게 잴 수 있다.
+        // 연결이 반쯤 죽었으면 이 질의는 끝나지 않고, 호출자의 시간 초과가 판정한다.
+        async notify(payload) {
+          const current = client;
+          if (!current || !connected) throw new Error('LISTEN 연결이 없습니다');
+          await current.query('SELECT pg_notify($1, $2)', [channel, String(payload)]);
+        },
         // 시험·진단용: 지금 연결을 끊어 재연결 경로를 태운다(스스로 다시 붙는다).
         drop() {
           const current = client;

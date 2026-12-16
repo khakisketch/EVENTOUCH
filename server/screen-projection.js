@@ -23,7 +23,7 @@
 // ── 전송 계약 (클라이언트가 지킬 것) ──
 //   GET  /api/public/screens/:token          스냅샷(폴링 폴백 겸용). 토큰 버킷: 토큰당 burst 4, 초당 4 보충(기기 3대가 1초 폴링해도 안 걸림). 넘으면 429 + retry-after:1
 //   GET  /api/public/screens/:token/stream   SSE. 토큰당 연결 버킷(burst 4, 초당 1). 넘으면 429, 프로세스 상한이면 503(둘 다 폴링으로 버티고 다시 시도)
-//   GET  /api/public/screens/:token/alive    204, 본문·판 머리글 없음. 접속 기록(presence)만 갱신한다. 404/410이면 스크린이 사라진 것. 자기 제한기(800ms 간격)
+//   GET  /api/public/screens/:token/alive    204, 본문·판 머리글 없음. 접속 기록(presence)만 갱신한다. 404/410이면 스크린이 사라진 것. 자기 토큰 버킷(burst 3). 클라이언트는 alive의 429를 무시한다(다음 주기에 다시 보낸다)
 //   SSE 프레임: `state`(봉투) · `ping {v,t}` · `gone {code}`(404/410 의미, 다시 연결하지 말 것) · `bye {reason}`.
 //   - `ping.v`는 참고용이다. 클라이언트는 ping의 판이 앞섰다고 다시 읽지 않는다(판은 관련 없는 쓰기로도 계속 앞선다).
 //     서버가 밀어 주고 하트비트마다 판을 확인해 따라잡으므로 라이브 중에는 클라이언트 쪽 따라잡기가 필요 없다.
@@ -305,6 +305,8 @@ function createEventView(row, now) {
       const item = object(result);
       const at = Date.parse(item.at);
       if (item.published !== true || item.programId !== display.programId || !Number.isFinite(at) || at < since) continue;
+      // 당첨자가 모두 취소된 결과는 따라가지 않는다(준비 화면으로 돌아간다).
+      if (!array(item.winners).some((winner) => winner && typeof winner === 'object' && !winner.cancelled)) continue;
       if (at > newestAt) { newest = item; newestAt = at; }
     }
     if (!newest) return content;
