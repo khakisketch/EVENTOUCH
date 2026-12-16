@@ -275,6 +275,7 @@
   .scene .timetableImage img { max-height: 26vh; }
   .scene .timetableList :global(.program-item) {
     grid-template-columns: max-content minmax(0, 1fr);
+    padding-block: calc(var(--u) * 1.4);
     font-size: clamp(18px, min(calc(var(--u) * 4), calc(26vh / var(--rows))), 64px);
   }
   .scene .timetableList :global(.program-meta) { grid-column: 2; }
