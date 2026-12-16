@@ -26,9 +26,31 @@
       "drawPrograms": [],
       "drawStyle": "null",
       "modules": [],
-      "notices": [],
+      "notices": [
+        {
+          "at": "string",
+          "body": "string",
+          "color": "null",
+          "id": "string",
+          "pinned": "boolean",
+          "published": "boolean",
+          "textColor": "null",
+          "title": "string"
+        }
+      ],
       "photos": [],
-      "program": [],
+      "program": [
+        {
+          "date": "string",
+          "description": "string",
+          "end": "string",
+          "id": "string",
+          "place": "string",
+          "published": "boolean",
+          "start": "string",
+          "title": "string"
+        }
+      ],
       "questions": [],
       "venue": {
         "address": "string",

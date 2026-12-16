@@ -11,7 +11,18 @@
   "timetable": {
     "eventSlug": "string",
     "image": "null",
-    "program": []
+    "program": [
+      {
+        "date": "string",
+        "description": "string",
+        "end": "string",
+        "id": "string",
+        "place": "string",
+        "published": "boolean",
+        "start": "string",
+        "title": "string"
+      }
+    ]
   },
   "v": "string"
 }

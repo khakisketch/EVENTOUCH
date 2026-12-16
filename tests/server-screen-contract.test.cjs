@@ -43,7 +43,7 @@ test('the snapshot envelope and every scene shape are frozen', async () => {
   const event = await world.event({
     people: ['홍길동', '김철'].map((name) => (id) => person(id, name)),
     extraWorkspace: {
-      programs: [{ id: 'pg1', title: '개회사', date: '2026-12-20', start: '09:30', end: '10:00', place: '대강당', description: '', published: true, version: 1 }],
+      program: [{ id: 'pg1', title: '개회사', date: '2026-12-20', start: '09:30', end: '10:00', place: '대강당', description: '', published: true, version: 1 }],
     },
   });
   const welcome = await world.screen(event, '환영', { kind: 'welcome' });
@@ -53,6 +53,7 @@ test('the snapshot envelope and every scene shape are frozen', async () => {
   const follow = await world.screen(event, '대형', { kind: 'follow' });
   const rotation = await world.screen(event, '순환', { kind: 'rotation' });
   await world.scan(event, 'in1', event.participants[0]);
+  assert.equal((await world.run('manager', event, 'notice.save', { title: '안내', body: '입장 안내', published: true })).status, 201);
 
   const bodies = {};
   for (const [key, screen] of Object.entries({ welcome, checkins: desk, attendance, timetable, follow, rotation })) {
