@@ -158,7 +158,6 @@ type BoardData = {
   questions: BoardQuestion[];
   photos: BoardPhoto[];
   display: DisplaySelection;
-  eventId: string;
   /** Client logo for the quiz opening scene (the published page logo; empty when none). */
   logo: string;
   quizLive: QuizLiveView | null;
@@ -357,7 +356,6 @@ function toBoard(
       })
     : [];
   return {
-    eventId: text(data.event.id),
     luckyDigits: Number.isInteger(workspace.luckyDigits) && Number(workspace.luckyDigits) >= 1 && Number(workspace.luckyDigits) <= 9 ? Number(workspace.luckyDigits) : 2,
     drawLook: drawLook && (drawLook.textColor || drawLook.bgColor || drawLook.bgImage) ? drawLook : null,
     drawPrograms,
