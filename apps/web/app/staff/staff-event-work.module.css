@@ -1526,6 +1526,8 @@
   .fieldApp.consoleDesk[data-wide="true"] { --fld-name: 4.5rem; --fld-verdict: 2rem; grid-template-columns: minmax(0, 1fr) 280px; }
   /* 260px of chrome above and below the stage + the console header (title row 44px, 44px tabs, gaps: about 116px, V3.3 V8). */
   .consoleDesk[data-wide="true"] > .fieldStage { grid-column: 1; min-height: max(420px, calc(100svh - 376px)); }
+  /* 옆 칸의 최근 처리 목록이 길어져도 스테이지가 따라 늘어나지 않는다(HD1: 「네임택 인쇄」·「다음 참가자」가 화면 밖으로 밀리지 않게). */
+  .consoleDesk[data-wide="true"] > .fieldStage { align-self: start; }
   /* Without the tabs (경품 off) the header is the title row alone (about 56px): give the tab row back. */
   [data-entry-head]:not(:has([data-console-view-switch])) + .consoleDesk[data-wide="true"] > .fieldStage { min-height: max(420px, calc(100svh - 316px)); }
   .consoleDesk[data-wide="true"] > .consoleSide { grid-column: 2; }
