@@ -700,6 +700,21 @@ async function main() {
           await drawer.getByRole('radio', { name: /^독립 스크린/ }).click();
         });
 
+        // 기획서 6.3: 다른 화면의 「띄우기」 확인도 따라가는 독립 스크린 수를 알린다(프로그램 화면).
+        await step(`[${tag}] 프로그램 화면의 띄우기 확인이 따라가는 독립 스크린 1대를 알린다`, async () => {
+          const second = await open({ ...cookieForContext(f, 'manager'), url: f.baseUrl }, { width, height });
+          try {
+            await second.page.goto(`${base}/programs`);
+            const button = second.page.locator('[data-screen-action="on"]:visible').first();
+            await button.waitFor({ timeout: 25000 });
+            await button.click();
+            const confirm = second.page.getByRole('dialog', { name: '대형 화면 확인' });
+            await confirm.getByText('따라가는 독립 스크린 1대도 함께 바뀝니다').waitFor({ timeout: 25000 });
+            assert.ok(await pageOverflow(second.page) <= 1, 'no horizontal overflow');
+            await shot(second.page, `29-programs-follow-note-${tag}`);
+          } finally { await second.context.close(); }
+        });
+
         await step(`[${tag}] 공개 정보: 이름·소속을 보이려면 알렸다는 확인이 필요하고 저장은 확인을 거친다`, async () => {
           const drawer = drawerOf(page);
           const policy = policyOf(drawer);
