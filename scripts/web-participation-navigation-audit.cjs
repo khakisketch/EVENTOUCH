@@ -153,7 +153,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
     phase = 'operations';
     await page.goto(base + '/operations', { waitUntil: 'networkidle' });
     // Reopened 2026-11-20: 현장 운영 is 출입 관리; participation work moved to 현장 모드 (/live).
-    await page.getByRole('heading', { name: '현장 관리', exact: true }).waitFor(); await capture('02-operations-1280');
+    await page.getByRole('heading', { name: '행사 운영', exact: true }).waitFor(); await capture('02-operations-1280');
     phase = 'participation collection';
     await page.goto(base + '/programs', { waitUntil: 'networkidle' });
     await page.locator('#program-search-label').waitFor({ state: 'attached' }); await capture('03-participation-1280');
@@ -177,8 +177,11 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await page.setViewportSize({ width: 1280, height: 960 });
       // Reopened 2026-12-01 (structure pass, option A): the list-end 추첨·투표 link is gone; each draw-type row
       // (추첨·투표·룰렛·럭키번호) carries its own quiet link to the draws stage, named by its job and led by 「무대에서 …」 (2026-12-08).
-      const stageRow = page.locator('li[data-stage-link="true"]').first();
-      const drawLink = stageRow.getByRole('link', { name: /^무대에서 (추첨 실행|투표 진행|룰렛 진행|준비·시작|번호 배정|결과 보기|보기)$/ });
+      // Since 2026-12-09 (작업판) only the opened row is shown: choose the draw-type row (its hidden card still carries the title) first.
+      const drawTitle = (await page.locator('li[data-stage-link="true"] h3').first().textContent()).trim();
+      await page.getByRole('button', { name: new RegExp(drawTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first().click();
+      const stageRow = page.locator('li[data-stage-link="true"]:not([hidden])').first();
+      const drawLink = stageRow.getByRole('link', { name: /^무대에서 (추첨 실행|투표 진행|룰렛 진행|준비·시작|번호 (확인|배정)|결과 보기|보기)$/ });
       check('the list-end draw link no longer exists', await page.getByRole('link', { name: '추첨·투표 (무대 운영·룰렛)' }).count() === 0);
       check('participation has a per-row draw-stage link named by its job', await drawLink.isVisible());
       check('the row link keeps the draws destination and sits inside its own row',
@@ -200,16 +203,18 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       // Reopened 2026-12-01 (메뉴 8개): one flat rail list without group labels. 행사 페이지 holds /content and /page,
       // 참여 프로그램 holds /draws, 현장 관리 holds /rewards, 결과 보고서 holds /photos and /analysis; 현장 모드 is on no menu.
       const railLinks = page.locator('.desktop-side-nav .console-nav-group[aria-label="행사 메뉴"]').getByRole('link');
-      check('the rail lists the eight items in working order (행사 설정 last), without 현장 모드',
-        (await railLinks.allTextContents()).map((text) => text.trim().replace(/\d+$/u, '')).join('|') === '개요|참가자|메시지|행사 페이지|참여 프로그램|현장 관리|결과 보고서|행사 설정' &&
-        (await railLinks.evaluateAll((nodes) => nodes.map((node) => new URL(node.getAttribute('href'), location.href).pathname.split('/').pop()))).slice(3).join('|') === 'content|programs|operations|reports|settings');
+      // 참여 프로그램 left the rail: the programs screen is opened from 행사 운영 now, so the rail lists seven items.
+      check('the rail lists the seven items in working order (행사 설정 last), without 현장 모드',
+        (await railLinks.allTextContents()).map((text) => text.trim().replace(/\d+$/u, '')).join('|') === '개요|참가자|메시지|행사 페이지|행사 운영|결과 보고서|행사 설정' &&
+        (await railLinks.evaluateAll((nodes) => nodes.map((node) => new URL(node.getAttribute('href'), location.href).pathname.split('/').pop()))).slice(3).join('|') === 'content|operations|reports|settings');
       check('the old 참가자 화면 tab row is gone', await page.getByRole('navigation', { name: '참가자 화면', exact: true }).count() === 0);
       check('the rail has no group labels', await page.locator('.desktop-side-nav .nav-section-label').count() === 0);
       // Reopened 2026-12-02 (V3.3 V13): 행사 설정 is the last row of the one list, not a pinned foot.
       check('행사 설정 is the last row of the one list, with no pinned block and no group title',
         await page.locator('.desktop-side-nav [data-nav-pinned]').count() === 0 &&
         await railLinks.last().textContent().then((text) => text.trim() === '행사 설정'));
-      check('참여 프로그램 is the rail name and the page title', await page.getByRole('heading', { name: '참여 프로그램', exact: true }).count() >= 1 && await page.locator('.desktop-side-nav').getByRole('link', { name: '참여 프로그램', exact: true }).count() === 1);
+      // 프로그램 is a child page of 행사 운영 now (console-navigation: parent operations), not a rail row of its own.
+      check('참여 프로그램 is the page title and a tab of 행사 운영, not a rail row', await page.locator('#program-search-label').count() === 1 && await page.locator('.desktop-side-nav').getByRole('link', { name: '참여 프로그램', exact: true }).count() === 0);
       phase = 'home work queue';
       await page.goto(base, { waitUntil: 'networkidle' });
       const qaTask = () => page.locator('[data-task="qa"]');

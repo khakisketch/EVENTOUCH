@@ -102,7 +102,7 @@ let stage = 'setup';
     // Reopened 2026-11-24 (owner: 시안 A): one sentence with three pills opening folded panels. Panels
     // neither hide nor gate each other, and 발송 검토 keeps every validation.
     await page.goto(base+'/messages'); await page.locator('#message-compose-open').click();
-    await page.waitForFunction(()=>document.activeElement?.id==='campaign-step-heading');
+    await page.waitForFunction(()=>document.activeElement?.id==='campaign-recipients-title');
     assert.match(await page.locator('#recipient-summary').innerText(),/선택 0명/);
     // V3.3: step 2 (and its 발송 검토) opens only once someone is chosen; the empty state keeps 다음 disabled with its reason.
     assert.equal(await page.locator('#campaign-step-next').isDisabled(),true,'empty recipients keep the next step disabled');

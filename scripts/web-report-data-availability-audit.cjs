@@ -138,6 +138,9 @@ async function main() {
     await page.evaluate(axe);
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
+      // On a phone the editor sits on the 「보고서 설정」 pane of the 보고서 작업 화면 switch (preview is the default pane).
+      const settingsPane = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
+      if (await settingsPane.isVisible()) await settingsPane.click();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `horizontal overflow at ${width}px: ${await page.evaluate(() => (() => { const chain = []; for (let el = document.querySelector('details[class*=reportHistory]'); el && el !== document.body; el = el.parentElement) chain.push(`${el.tagName}.${String(el.className).slice(0, 30)}:${Math.round(el.getBoundingClientRect().width)}:${getComputedStyle(el).display}`); return chain.join(' < '); })())}`);
       assert.deepEqual(await page.evaluate(async () => (await window.axe.run()).violations.filter(v => ['serious','critical'].includes(v.impact)).map(v => v.id + ' ' + JSON.stringify(v.nodes.map(n => n.target)))), []);
       if (width !== 320) {
