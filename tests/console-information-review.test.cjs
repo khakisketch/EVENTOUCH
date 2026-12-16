@@ -72,7 +72,7 @@ test("operations names booth load, unpublished map drafts, and can edit a desk",
   // confirmation the server enforces.
   assert.match(ops, /\{ id: initial\.id, name, action, mode, open: initial\.open,\s*expectedDesk: \{ name: initial\.name, action: initial\.action, mode: initial\.mode, open: initial\.open \}/u);
   assert.match(ops, /if \(directionChanged && confirmDirection\) payload\.confirmDirectionChange = true/u);
-  assert.match(ops, /disabled=\{busy \|\| blocked \|\| Boolean\(conflict\) \|\| !name\.trim\(\) \|\| !\["IN", "OUT"\]\.includes\(action\) \|\| !\["desk", "tablet"\]\.includes\(mode\) \|\| \(directionChanged && !confirmDirection\)\}/u);
+  assert.match(ops, /disabled=\{busy \|\| blocked \|\| Boolean\(conflict\) \|\| !name\.trim\(\) \|\| !\["IN", "OUT"\]\.includes\(action\) \|\| !\["desk", "kiosk", "tablet"\]\.includes\(mode\) \|\| \(directionChanged && !confirmDirection\)\}/u);
   assert.match(ops, /입장·퇴장 방향을 바꾸면 기존 기록과 섞일 수 있습니다\. 확인했습니다\./u);
 });
 

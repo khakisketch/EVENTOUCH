@@ -11,6 +11,12 @@
 }
 .field:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Tablet desk: an oval to place the face in, with the QR frame small at the lower right. A drawing only:
+   nothing is recognized or stored. */
+.faceGuide { position: absolute; top: 44px; bottom: 56px; left: 38%; display: grid; align-items: center; width: min(44%, 220px); transform: translateX(-50%); pointer-events: none; }
+.faceGuide i { display: block; width: 100%; height: 100%; max-height: 300px; border: 3px dashed color-mix(in srgb, var(--paper) 85%, transparent); border-radius: 50%; }
+.field[data-guide] .frame { position: absolute; right: var(--s4); bottom: 56px; width: min(112px, 28vw); border-radius: 16px; box-shadow: none; }
+.field[data-guide] .frame i { width: 24px; height: 24px; border-width: 3px; }
 .frame {
   position: relative;
   width: min(236px, 62vw);

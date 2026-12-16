@@ -1416,13 +1416,6 @@
 .handed { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: var(--s2); background: var(--info-soft); color: var(--ink); text-align: center; }
 .handed span { color: var(--info); font-size: var(--text-lg); font-weight: var(--fw-heavy); }
 .handed strong { font-size: var(--display-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-heading); overflow-wrap: anywhere; }
-.lineBadge { position: absolute; z-index: 2; top: var(--s3); left: 50%; margin: 0; padding: var(--s1) var(--s3); border-radius: var(--r-pill); background: var(--success); color: var(--paper); font-size: var(--text-sm); font-weight: var(--fw-heavy); white-space: nowrap; transform: translateX(-50%); }
-.lineNote { position: absolute; z-index: 2; right: var(--s3); bottom: calc(var(--fld-sheet-r) + var(--s3)); left: var(--s3); display: grid; gap: var(--s1); padding: var(--s3) var(--s4); border-radius: var(--r-card); background: var(--success-soft); color: var(--ink); }
-.lineNote[data-tone="wait"] { background: var(--warning-soft); }
-.lineNote[data-tone="bad"] { background: var(--danger-soft); }
-.lineNote span { font-size: var(--text-sm); font-weight: var(--fw-heavy); }
-.lineNote strong { font-size: var(--text-xl); font-weight: var(--fw-heavy); }
-.lineNote small { color: var(--muted); font-size: var(--text-sm); }
 .phoneLink { display: grid; justify-items: center; gap: var(--s4); text-align: center; word-break: keep-all; }
 .phoneLink p { margin: 0; }
 
@@ -1534,3 +1527,14 @@
   .consoleCount { display: flex; align-items: baseline; gap: var(--s2); }
   .consoleCount strong { font-size: var(--h2); }
 }
+
+/* Standing desk status below the bar on a phone, tablet or kiosk (a wide screen keeps it in the side column). */
+.deskBelow { width: 100%; padding: var(--s3) var(--s3) var(--s5); }
+
+/* Kiosk screens (16:9, 4:3, 9:16, 3:4): the column grows with the screen, nothing scrolls sideways. */
+@media (min-width: 768px) and (orientation: portrait) {
+  .eventWorkPage .fieldApp:global(.kiosk-mode) { max-width: 880px; }
+}
+.fieldApp:global(.kiosk-mode) { overflow-x: clip; }
+/* The result reads from a standing distance: the laptop desk's name and verdict sizes (existing tokens), at any width. */
+@media (min-width: 600px) { .eventWorkPage .fieldApp:global(.kiosk-mode) { --fld-name: 4.5rem; --fld-verdict: 2rem; } }

@@ -2852,7 +2852,7 @@ a.pill:hover {
 }
 
 /* Staff kiosk display mode for shared tablets: same assignment, same login,
-   larger type and fewer distractions. Not an unattended self check-in. */
+   larger type (the recent list stays: a kiosk has the same features as the desk). Not an unattended self check-in. */
 .staff-workspace.kiosk-mode .scan-form input,
 .staff-workspace.kiosk-mode .scan-form button,
 .staff-workspace.kiosk-mode .staff-select-field select {
@@ -2863,11 +2863,6 @@ a.pill:hover {
 .staff-workspace.kiosk-mode .scan-result {
   font-size: var(--h2);
   font-weight: 800;
-}
-
-.staff-workspace.kiosk-mode .activity-list,
-.staff-workspace.kiosk-mode .activity-heading {
-  display: none;
 }
 
 .staff-direction-hint {
