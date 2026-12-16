@@ -406,6 +406,7 @@ function createState(database, { env = process.env } = {}) {
     const booth = copy(object(item));
     booth.used = 0;
     booth.status = 'CLOSED';
+    delete booth.stampImage;
     return booth;
   }
 

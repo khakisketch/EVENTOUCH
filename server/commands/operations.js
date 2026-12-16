@@ -15,6 +15,7 @@ const {
   ticketHash,
   findTicket,
   ticketCode,
+  resolveStoredFile,
 } = require('./shared.ts');
 const {
   arrivalPersonByTicket, arrivalReview, claimPrint, closeArrivals, deskArrivalView, openArrivalFor, recordArrival,
@@ -959,7 +960,8 @@ function correctCheck(workspace, event, actor, input, assignment, now, commandId
   return { body: { check: structuredClone(row) } };
 }
 
-function updateBooth(workspace, event, input) {
+// `stampImage`: undefined keeps the stored image, null removes it, an object is a resolved file reference.
+function updateBooth(workspace, event, input, stampImage) {
   if (!list(event.features).includes('stamp')) throw failure(409, '이 행사에서 부스 인증 기능을 먼저 켜세요.');
   const id = clean(input.id, 120);
   const old = id ? list(workspace.booths).find((booth) => booth && String(booth.id) === id) : null;
@@ -1060,6 +1062,8 @@ function updateBooth(workspace, event, input) {
     ...(old && !Object.hasOwn(old, 'ticketKind') && ticketKind === 'NONE' && !Object.hasOwn(input, 'ticketKind')
       ? {} : { ticketKind, ticketQty }),
   });
+  if (stampImage === null) delete booth.stampImage;
+  else if (stampImage) booth.stampImage = stampImage;
   if (!old) workspace.booths.push(booth);
   const result = structuredClone(booth);
   // New guarded editors must be able to confirm what was saved without
@@ -1617,9 +1621,17 @@ function createOperationsCommands(database) {
           result = { body: reconciled.body, reconciliationAudit: reconciled.audit };
           break;
         }
-        case 'booth.save':
-          result = updateBooth(workspace, event, input);
+        case 'booth.save': {
+          // Same file contract as the venue map: an uploaded file of this event, or null to remove.
+          let stampImage;
+          if (Object.hasOwn(input, 'stampImage')) {
+            stampImage = input.stampImage === null ? null : await resolveStoredFile(client, input.stampImage, {
+              eventId: event.id, contentTypes: ['image/png', 'image/jpeg'], maxBytes: 499999,
+            });
+          }
+          result = updateBooth(workspace, event, input, stampImage);
           break;
+        }
         case 'booth.mode':
         case 'booth.mode-reviewed': {
           if (!list(event.features).includes('stamp')) throw failure(409, '이 행사에서 부스 인증 기능을 먼저 켜세요.');
