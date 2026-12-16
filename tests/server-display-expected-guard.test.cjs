@@ -171,7 +171,7 @@ test('reveal and stage draw with showOnScreen are atomic; stale draw+output appl
   const module = await f.ok('module.save', { type: 'draw', title: '무대 추첨' });
   await f.ok('module.status', { id: module.module.id, status: 'OPEN' });
   const saved = await f.ok('draw.program.save', {
-    name: '무대 프로그램', quota: 2, moduleId: module.module.id, status: 'OPEN', eligibility: 'PERSON', overlap: 'PROGRAM',
+    name: '무대 프로그램', quota: 2, moduleId: module.module.id, status: 'OPEN', eligibility: 'PERSON', overlap: 'PROGRAM', requireLuckyNumber: false,
     prizeTiers: [{ name: '1등', count: 1 }, { name: '2등', count: 1 }],
   });
   const programId = saved.program.id;

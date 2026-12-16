@@ -143,7 +143,7 @@ for (const kind of Object.keys(designations)) {
     await unchanged('draw.publish');
     const module = await openModule(f, 'draw', '프로그램 추첨');
     const saved = await f.ok('draw.program.save', {
-      name: '개인 추첨', quota: 2, moduleId: module.id, status: 'OPEN', eligibility: 'PERSON', overlap: 'PROGRAM',
+      name: '개인 추첨', quota: 2, moduleId: module.id, status: 'OPEN', eligibility: 'PERSON', overlap: 'PROGRAM', requireLuckyNumber: false,
       prizeTiers: [{ name: '1등', count: 1 }, { name: '2등', count: 1 }],
     });
     await f.ok('draw.program.run', { id: saved.program.id, count: 1 });
