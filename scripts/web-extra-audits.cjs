@@ -49,6 +49,7 @@ const AUDITS = [
   "web-task-first-final-states",
   "web-task-flow-audit",
   "web-task-flow-journey-audit",
+  "web-timetable-audit",
   "web-venue-arrival-audit",
 ];
 
