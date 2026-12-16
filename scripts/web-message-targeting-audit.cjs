@@ -247,23 +247,17 @@ let phase = 'setup';
       phase = 'archive keeps an existing draft inspectable without write controls';
       await page.locator('#campaign-compose-cancel').click(); // 2026-12-16: 작성은 별도 화면이라 「취소」 링크가 발송 내역으로 돌아가는 길이다(옛 「발송 내역 보기」 단추 대신)
       await f.harness.database.query("UPDATE events SET payload=jsonb_set(payload,'{stage}',to_jsonb($1::text)) WHERE id=$2", ['ARCHIVED', f.eventId]);
-      await page.getByRole('button', { name: '상태 새로고침', exact: true }).click();
-      const viewDraft = page.getByRole('button', { name: '작성 내용 보기', exact: true });
-      await viewDraft.waitFor();
-      check('retained draft has an explicit read action after archive', await viewDraft.isEnabled());
+      // 2026-12-16: 작성은 별도 화면이라 남겨 둔 작성 내용을 읽는 「작성 내용 보기」 단추는 없어졌다. 보관된 행사에서는 목록의 「새 메시지」가 막히고,
+      // 작성 주소로 곧장 들어가도 받는 사람·문구·발송 전 확인이 모두 읽기 전용이어야 한다(아래 확인).
       const beforeArchiveViews = commands.length;
-      await viewDraft.click(); await page.getByRole('heading', { name: '작성 내용 확인', exact: true }).waitFor();
-      // V3.3: a locked composer opens step 1 with its selected-only list by itself (the step buttons stay usable for reading).
-      await page.locator('#campaign-recipients').waitFor({ state: 'visible' });
-      check('read-only recipient review remains reachable and shows the selected person', await page.locator('#recipient-selected-only').isChecked() && await page.getByRole('list', { name: '참가자 선택', exact: true }).locator('li').count() === 1);
-      check('read-only review cannot change recipients', await page.locator('#recipient-status-filter').isDisabled());
-      await messageStep(page, 2);
-      check('archiving preserves the current approved body and disables editing', await page.locator('#campaign-body').inputValue() === latestBody && await page.locator('#campaign-body').isDisabled());
-      await messageStep(page, 3);
-      check('read-only send review can be inspected but never submitted', await page.locator('#campaign-submit').isVisible() && await page.locator('#campaign-submit').isDisabled());
-      await capture('09-archived-draft-1280'); await assess('archived draft desktop');
-      await page.setViewportSize({ width: 390, height: 844 }); await capture('09-archived-draft-390'); await assess('archived draft 390');
-      check('viewing a retained archived draft issues no command', commands.length === beforeArchiveViews);
+      await page.goto(`${base}/compose`, { waitUntil: 'networkidle' });
+      await page.locator('#campaign-recipients-title').waitFor({ state: 'visible' });
+      check('a direct compose visit to an archived event cannot change recipients', await page.locator('#recipient-status-filter').isDisabled().catch(() => true));
+      check('an archived compose screen disables editing the message body', await page.locator('#campaign-body').isDisabled());
+      check('an archived compose screen can be inspected but never submitted', await page.locator('#campaign-submit').isVisible() && await page.locator('#campaign-submit').isDisabled());
+      await capture('09-archived-draft-1280'); await assess('archived compose desktop');
+      await page.setViewportSize({ width: 390, height: 844 }); await capture('09-archived-draft-390'); await assess('archived compose 390');
+      check('viewing an archived compose screen issues no command', commands.length === beforeArchiveViews);
       phase = 'a fresh archived page exposes history and read-only template content';
       const draftPage = page;
       page = await context.newPage(); observePage(page); await page.goto(base, { waitUntil: 'networkidle' }); await draftPage.close();

@@ -238,7 +238,8 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     await a11y(ops,'desk saved choices');
     ops.once('dialog', dialog=>dialog.accept());
     await ops.keyboard.press('Escape'); await ops.getByRole('dialog').waitFor({state:'detached'});
-    // Operations is one page now (no tabs): the booth-mode disclosure sits in its own section.
+    // 2026-12-08 (X3): 부스와 그 인증 방식 접힘은 현장 운영 화면이 아니라 자기 화면(/booths)에 있다.
+    await ops.goto(`${base}/booths`,{waitUntil:'networkidle'});
     const modeSummary=ops.locator('summary[data-disclosure-indicator]').filter({hasText:'인증 방식'});
     check('operational settings advertise their closed state', await modeSummary.evaluate(el=>getComputedStyle(el,'::after').content.includes('+')));
     await modeSummary.focus(); await ops.keyboard.press('Enter');

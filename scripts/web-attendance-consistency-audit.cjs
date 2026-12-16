@@ -85,7 +85,7 @@ async function main() {
       await startReportCreate(page);
       // 2026-12-16: 보고서 만들기는 창이 아니라 화면 오른쪽의 「보고서 설정」 칸(aside)이다.
       const dialog = page.locator('aside').filter({ has: page.locator('#report-title') });
-      const reviewed = dialog.getByRole('group', { name: '보고서에 반영할 참가 집계' });
+      const reviewed = dialog.locator('[aria-label="보고서에 반영할 참가 집계"]');
       assert.match(await reviewed.innerText(), /출입 기록 확인 필요\s*1명/);
       await dialog.locator('#report-title').fill('화면에서 만든 출입 검토 보고서');
       const [response] = await Promise.all([

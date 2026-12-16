@@ -453,7 +453,8 @@ async function main() {
       assert.equal(await dialog.locator('#program-type').count(), 0, 'a new program takes its type from the chosen card');
       await clickCommand(operator, dialog.getByRole('button', { name: /저장|만들기/, exact: false }).last(), 'module.save');
       const module = (await read()).modules.find((item) => item.title === title);
-      const card = operator.locator('li').filter({ has: operator.getByText(title, { exact: true }) }).first();
+      // 목록의 선택 칸(li)에도 같은 이름이 있어 제목(h3)을 가진 프로그램 칸으로 좁힌다.
+      const card = operator.locator('li').filter({ has: operator.getByRole('heading', { name: title, exact: true }) }).first();
       // 2026-12-16: 프로그램 화면은 고른 한 칸만 펼쳐 보인다. 목록의 선택 단추로 고른 뒤 그 칸의 「시작」을 누른다.
       if (!await card.isVisible()) await operator.locator('button[id^="program-choice-"]').filter({ hasText: title }).first().click();
       await clickCommandConfirm(operator, card.getByRole('button', { name: '시작', exact: true }), '시작하기', 'module.status');

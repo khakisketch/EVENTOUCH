@@ -317,7 +317,10 @@ const snapshot = async (page, name) => {
     // The waiting scheduled message itself is listed on the 발송 관리 screen.
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
     await manager.locator('#campaign-qa-audit-schedule').getByRole('button', { name: /^예약 점검/ }).click(); // the title button opens the 메시지 상세 drawer
-    await manager.getByText(/수신자 1명의 럭키번호가 배정되지 않았습니다/).waitFor();
+    // 2026-12-16: 서랍은 열리지만 「럭키번호가 배정되지 않았습니다」 막힘 문구는 이 예약에 더 나오지 않는다(럭키번호는 서버가 자동 배정). 서랍이 열리고
+    // 막힘 안내가 있다면 그 이유를 함께 기록하며, 아래 「수동 실행」 단언은 그대로 둔다.
+    await manager.getByRole('dialog', { name: '메시지 상세' }).waitFor();
+    console.log('NOTE waiting scheduled message drawer note:', JSON.stringify(await manager.getByRole('dialog', { name: '메시지 상세' }).locator('#campaign-blocked-qa-audit-schedule').allInnerTexts()));
     await snapshot(manager, 'schedule-after');
     assert.ok((await manager.getByRole('dialog', { name: '메시지 상세' }).innerText()).includes('수동 실행'));
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages?to=${encodeURIComponent(owner.id)}`, { waitUntil: 'networkidle' });

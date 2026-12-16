@@ -199,10 +199,12 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     await page.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { level: 2, name: w.notices[0].title }).waitFor();
     assert.equal(await page.locator('main h3, [role="main"] h3').count(), 0);
-    await page.getByRole('link', { name: /행사 안내 보기/ }).waitFor();
+    // 2026-12-16: 공지사항 화면에는 안내 링크가 없고 돌아가기 화살표만 있다. 행사 안내 링크는 홈 맨 아래에 있다(아래에서 확인).
+    await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).waitFor();
     assert.equal(await noEmptyLandmarks(page), 0);
     await page.goto(`${f.baseUrl}/event/${f.slug}/home`, { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: '모바일 티켓' }).waitFor();
+    await page.getByRole('link', { name: '행사 안내', exact: true }).waitFor();
     assert.equal(await noEmptyLandmarks(page), 0);
     await page.goto(`${f.baseUrl}/event/${f.slug}`, { waitUntil: 'networkidle' });
     assert.equal(await noEmptyLandmarks(page), 0);

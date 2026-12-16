@@ -586,7 +586,8 @@ async function main() {
     check('the edited draft can be reviewed afresh', await reviewOffered());
     await messageStep(page, 2);
     await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).uncheck();
-    check('changing simulation mode invalidates its earlier confirmation', await reviewStale());
+    // 2026-12-16: 연결이 없을 때 모의를 끄면 즉시 실제 발송이라 「발송 전 확인」 자체가 닫히고 이유가 보인다(V3.3 결정 2). 옛 확인을 쓸 길이 없는 더 강한 상태다.
+    check('changing simulation mode invalidates its earlier confirmation', await page.locator('#campaign-submit').isDisabled() && await page.locator('#campaign-submit-reason').count() === 1);
     await messageStep(page, 2);
     await page.getByLabel('실제 전송 없이 모의 기록', { exact: false }).check();
     check('restoring simulation mode does not revive the earlier confirmation', await reviewStale());
