@@ -2181,6 +2181,9 @@ function StampTab({
           );
         })() : null}
         {booths.length ? <StampBoard slots={boardSlots} imageSrc={imageSrc} /> : <p className={styles.stampHint}>아직 등록된 부스가 없습니다.</p>}
+        {booths.some((booth) => isStampBooth(booth) && operatingStatusOf(booth) === "인증 시 시간 확인") ? (
+          <p className={styles.stampHint}>운영 시각을 확인할 수 없어 인증할 때 서버에서 확인합니다.</p>
+        ) : null}
         {booths.some((booth) => booth.ticketKind !== "NONE") ? (
           <div className={styles.stampTicketSection}>
             <p className={styles.stampTicketBalance} role="status">이용권 {ticketBalance}장</p>
@@ -2214,8 +2217,8 @@ function StampTab({
       {!canVisit && !pending && !busy && !stampStatus ? (
         <p className={styles.stampHint} role="status">지금 인증할 수 있는 부스가 없습니다. 위 스탬프 상태를 확인하세요.</p>
       ) : null}
-      {mode === "SELF" && canVisit ? (
-        <details className={styles.stampManual}>
+      {mode === "SELF" && (canVisit || pending || busy) ? (
+        <details className={styles.stampManual} open={code.trim() !== "" || undefined}>
           <summary>QR을 읽을 수 없나요? 코드로 입력하기</summary>
           <ValidatedForm
             className={styles.stampPanel}

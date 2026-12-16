@@ -10,7 +10,29 @@ const fs = require('node:fs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
-const { floorplanPng } = require('../tests/helpers/floorplan-image.cjs');
+const zlib = require('node:zlib');
+
+// A visibly distinct 160px stamp image (blue disc, orange ring, white star-ish dot) so a failed
+// image load or a blank file cannot pass for the custom-image path.
+function stampPng() {
+  const size = 160, raw = Buffer.alloc((size * 4 + 1) * size);
+  for (let y = 0; y < size; y += 1) {
+    raw[y * (size * 4 + 1)] = 0;
+    for (let x = 0; x < size; x += 1) {
+      const d = Math.hypot(x - 79.5, y - 79.5), o = y * (size * 4 + 1) + 1 + x * 4;
+      const [r, g, b, a] = d > 78 ? [0, 0, 0, 0] : d > 62 ? [234, 85, 46, 255] : d < 14 ? [255, 255, 255, 255] : [36, 83, 166, 255];
+      raw.set([r, g, b, a], o);
+    }
+  }
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (buf) => { let c = 0xffffffff; for (const byte of buf) c = crcTable[(c ^ byte) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE(crc(body), body.length + 4); return out;
+  };
+  const header = Buffer.alloc(13); header.writeUInt32BE(size, 0); header.writeUInt32BE(size, 4); header[8] = 8; header[9] = 6;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a new private EVENTOUCH_CAPTURE_ROOT');
@@ -39,7 +61,7 @@ async function main() {
     await change('event.features', { features: ['stamp'] });
     await change('booth.mode', { mode: 'SELF', acknowledge: true }).catch(() => {});
     const upload = await fetch(`${fixture.baseUrl}/api/events/${fixture.eventId}/files?name=stamp.png&commandId=${randomUUID()}`, {
-      method: 'POST', headers: { cookie: fixture.manager.cookie, 'content-type': 'image/png' }, body: floorplanPng(),
+      method: 'POST', headers: { cookie: fixture.manager.cookie, 'content-type': 'image/png' }, body: stampPng(),
     });
     assert.equal(upload.status, 201);
     const image = (await upload.json()).file;
@@ -138,23 +160,44 @@ async function main() {
     await page.getByRole('alert').first().waitFor();
     assert.equal(await dialog.count(), 0);
 
+    // 6b. The custom-image booth: the success modal and the earned slot show the uploaded image in colour.
+    await manual(E);
+    await dialog.waitFor();
+    assert.ok((await dialog.innerText()).includes('이미지 부스 스탬프를 획득하셨습니다.'));
+    assert.equal(await dialog.locator('img').count(), 1, 'the modal shows the uploaded image');
+    assert.ok(await dialog.locator('img').evaluate(img => img.complete && img.naturalWidth === 160), 'the uploaded image loaded');
+    await page.waitForTimeout(300);
+    await shot('modal-success-image');
+    await dialog.getByRole('button', { name: '확인' }).click();
+    assert.equal(await visitsOf(), 3);
+
     // 7. Final board with gacha section, image booth, long name.
     await page.goto(home);
     await page.getByRole('list', { name: '부스 스탬프 보드' }).waitFor();
     await page.waitForTimeout(500);
+    const pillHeights = await page.$$eval('[title^="아주 긴"]', els => els.map(e => e.getBoundingClientRect().height));
+    assert.ok(pillHeights.length === 1 && pillHeights[0] < 60, `long name pill is clamped (${pillHeights})`);
     await noOverflow('final board');
     await shot('board-final');
     assert.ok(await page.getByText('가챠 부스').first().isVisible());
 
-    // 8. STAFF mode: no QR button, hint, board still shown.
-    await change('booth.mode', { mode: 'STAFF', acknowledge: true }).catch(() => {});
+    // 8. STAFF mode: no QR button, hint, board still shown. Visits exist, so the mode is switched in the
+    // stored workspace (the command correctly refuses once visits exist); the precondition is asserted.
+    const setStoredMode = async (mode) => {
+      const stored = await read();
+      stored.stampMode = mode;
+      await database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [fixture.eventId, JSON.stringify(stored)]);
+    };
+    await setStoredMode('STAFF');
+    assert.equal((await read()).stampMode, 'STAFF', 'STAFF precondition');
     await page.goto(home);
     await page.getByRole('heading', { name: '부스 이용 인증' }).waitFor();
-    if (await qr.count() === 0) {
-      assert.ok(await page.getByText('부스 직원에게 티켓을 제시하세요').first().isVisible());
-      await shot('board-staff-mode');
-    }
-    await change('booth.mode', { mode: 'SELF', acknowledge: true }).catch(() => {});
+    await page.getByText('부스 직원에게 티켓을 제시하세요').first().waitFor();
+    assert.equal(await qr.count(), 0, 'STAFF mode has no QR button');
+    assert.equal(await page.getByRole('list', { name: '부스 스탬프 보드' }).count(), 1, 'the board is still shown');
+    await noOverflow('staff mode');
+    await shot('board-staff-mode');
+    await setStoredMode('SELF');
     assert.deepEqual(errors, []);
 
     // 9. Console: booth editor with image upload.
@@ -168,7 +211,7 @@ async function main() {
       await file.waitFor();
       await admin.locator('#booth-name').fill('새 스탬프 부스');
       const tmp = path.join(process.env.TMPDIR, 'upload.png');
-      fs.writeFileSync(tmp, floorplanPng());
+      fs.writeFileSync(tmp, stampPng());
       await file.setInputFiles(tmp);
       await admin.locator('img[src^="blob:"]').waitFor();
       await admin.locator('#booth-limit').fill('3');

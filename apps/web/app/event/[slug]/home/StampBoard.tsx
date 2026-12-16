@@ -44,7 +44,7 @@ export function StampBoard({ slots, imageSrc }: { slots: StampSlot[]; imageSrc: 
             <StampArt src={slot.imageId ? imageSrc(slot.imageId) : null} faded={!slot.earned} />
             {slot.chip ? <span className={styles.chip} data-tone={slot.chip.tone} aria-hidden="true">{slot.chip.label}</span> : null}
           </div>
-          {slot.first ? <span className={styles.pill} aria-hidden="true">{slot.boothName}</span> : null}
+          {slot.first ? <span className={styles.pill} aria-hidden="true" title={slot.boothName}><span className={styles.pillText}>{slot.boothName}</span></span> : null}
         </li>
       ))}
     </ul>

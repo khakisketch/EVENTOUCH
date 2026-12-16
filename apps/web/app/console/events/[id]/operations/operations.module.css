@@ -431,4 +431,7 @@
 .stampImagePreview { display: block; flex: none; width: 64px; height: 64px; border-radius: 50%; overflow: hidden; background: var(--surface-muted); box-shadow: 0 0 0 1px var(--line-strong); }
 .stampImagePreview img, .stampImagePreview svg { display: block; width: 100%; height: 100%; object-fit: cover; }
 .stampImageControls { display: grid; gap: var(--s1); min-width: 0; justify-items: start; }
-.stampImageControls input[type="file"] { max-width: 100%; min-height: 44px; }
+.stampImageLabel { font-weight: var(--fw-strong, 600); }
+.stampImagePick { cursor: pointer; }
+.stampImagePick:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.stampImagePick[aria-disabled] { opacity: 0.6; cursor: not-allowed; }

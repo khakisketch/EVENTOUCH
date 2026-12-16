@@ -54,6 +54,14 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+.pillText {
+  /* Two lines at most; the full name is in the slot's spoken label and the title. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
 .empty { margin: 0; padding: var(--s4); border-radius: var(--radius-card, 16px); background: var(--paper); color: var(--muted); text-align: center; word-break: keep-all; }
 
 .visuallyHidden {

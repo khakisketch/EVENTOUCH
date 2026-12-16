@@ -2492,6 +2492,7 @@ function BoothDialog({
       setImageUploading(false);
     }
   }
+  const hasCustomStampImage = stampImage.action === "set" || (stampImage.action === "keep" && Boolean(initial?.stampImageId));
   const stampPreview = stampImage.action === "set" ? stampImage.previewUrl
     : stampImage.action === "keep" && initial?.stampImageId ? `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(initial.stampImageId)}` : null;
   const canClose = () => {
@@ -2613,7 +2614,7 @@ function BoothDialog({
           </select>
         </div>
         <div className={styles.stampImageField}>
-          <label htmlFor="booth-stamp-image">스탬프 이미지 (선택)</label>
+          <span id="booth-stamp-image-label" className={styles.stampImageLabel}>스탬프 이미지 (선택)</span>
           <div className={styles.stampImageRow}>
             <span className={styles.stampImagePreview} aria-hidden="true">
               {stampPreview ? (
@@ -2624,9 +2625,13 @@ function BoothDialog({
               )}
             </span>
             <div className={styles.stampImageControls}>
-              <input id="booth-stamp-image" type="file" accept="image/png,image/jpeg" disabled={imageUploading}
-                aria-describedby="booth-stamp-image-help" onChange={(event) => { void chooseStampImage(event.target.files?.[0]); event.target.value = ""; }} />
-              {stampPreview ? <ProductButton type="button" className="button button-quiet" disabled={imageUploading}
+              {/* Same pattern as the venue map upload: a labelled button around a visually hidden file input. */}
+              <label className={`button button-secondary ${styles.stampImagePick}`} aria-disabled={imageUploading || undefined}>
+                {imageUploading ? "올리는 중…" : hasCustomStampImage ? "이미지 바꾸기" : "이미지 선택"}
+                <input id="booth-stamp-image" type="file" className="sr-only" accept="image/png,image/jpeg" disabled={imageUploading}
+                  aria-describedby="booth-stamp-image-help" onChange={(event) => { void chooseStampImage(event.target.files?.[0]); event.target.value = ""; }} />
+              </label>
+              {hasCustomStampImage ? <ProductButton type="button" className="button button-quiet" disabled={imageUploading}
                 onClick={() => { setStampImage({ action: "clear" }); setImageError(""); }}>기본 이미지로 되돌리기</ProductButton> : null}
             </div>
           </div>
