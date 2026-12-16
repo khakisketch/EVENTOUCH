@@ -56,7 +56,8 @@ test('name search finishes with one row button; the sentence block folds', () =>
   assert.doesNotMatch(work, /manualIdentityConfirmed|manualTarget|staff-manual-confirm|이름·소속을 직접 확인했습니다|확인한 참가자 (입장|퇴장) 처리/);
   assert.match(work, /onClick=\{\(\) => void submitTicket\("", false, person\)\}>\{isExitDesk \? "퇴장" : "입장"\}<\/ProductButton>/);
   // Duplicate names or a missing company stay disabled for the 책임자 check, as does anyone not confirmed.
-  assert.match(work, /needsAssistance \|\| person\.status !== "APPROVED"\}\s*\n\s*aria-label=\{`\$\{person\.name\} \$\{person\.company \|\| "소속 미입력"\} \$\{isExitDesk \? "퇴장" : "입장"\} 처리`\}/);
+  // 2026-12-16 HD3: 데스크 모드 보류 중에는 이 행도 꺼진다(「다음 참가자」 전에 새 입장을 시작하지 않는다).
+  assert.match(work, /needsAssistance \|\| person\.status !== "APPROVED" \|\| deskHold\}\s*\n\s*aria-label=\{`\$\{person\.name\} \$\{person\.company \|\| "소속 미입력"\} \$\{isExitDesk \? "퇴장" : "입장"\} 처리`\}/);
   assert.match(work, /<summary>도움말 더 보기<\/summary>/);
   assert.doesNotMatch(css, /\.manualConfirm/);
 });

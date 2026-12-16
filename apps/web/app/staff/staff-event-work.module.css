@@ -688,6 +688,14 @@
 /* 한 명씩 처리(HD1): 결과가 스테이지보다 길어도 주 동작이 항상 보이고, 안내 문구는 두 줄 안에 든다. */
 .overlayPanel[data-hold] { position: sticky; bottom: 0; }
 .reason[data-hold] { max-width: 48ch; }
+.holdNote { margin: 0; color: var(--ink); font-size: var(--text-sm); line-height: var(--lh-body); text-align: center; word-break: keep-all; overflow-wrap: break-word; }
+/* 좁은 화면에서는 배지를 줄여 이름·소속이 붙어 있는 패널에 가려지지 않게 한다. */
+@media (max-width: 480px) {
+  .overlayInner[data-hold] .overlayBody { padding: var(--s3) var(--s3) var(--s2); }
+  .overlayInner[data-hold] .badge { width: 44px; height: 44px; margin-bottom: 0; }
+  .overlayInner[data-hold] .badge svg { width: 24px; height: 24px; }
+}
+.holdRefusal { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--r-card); background: var(--warning-soft); color: var(--ink); font-size: var(--text-sm); font-weight: var(--fw-strong); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: break-word; }
 .overlayPanel .prizeWorkspace { max-height: 45svh; overflow: auto; }
 
 .timer {

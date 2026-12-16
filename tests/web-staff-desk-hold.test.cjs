@@ -59,6 +59,10 @@ test("HD2: the wording leaves the paper check to the operator", () => {
   assert.match(note({}), /「인쇄 없이 다음」/u);
   assert.doesNotMatch(note({ action: "OUT" }), /명찰/u, "an exit has no name tag wording");
   assert.doesNotMatch(note({ nametag: false }), /명찰/u);
+  // 앞서 명찰을 뽑은 사람의 퇴장·재입장 결과는 printed 기록이 남아 있어도 명찰 문구를 말하지 않는다(리뷰 4).
+  assert.equal(note({ action: "OUT", printed: true }), hold.DESK_HOLD_DONE_NOTE);
+  assert.equal(note({ reentry: true, printed: true }), hold.DESK_HOLD_DONE_NOTE);
+  assert.equal(note({ nametag: false, printed: true }), hold.DESK_HOLD_DONE_NOTE);
   assert.match(note({ action: "OUT" }), /「다음 참가자」/u);
   assert.equal(hold.DESK_HOLD_REFUSED_NOTICE, "지금 참가자 처리가 끝나지 않아 방금 찍은 티켓은 처리하지 않았습니다. 「다음 참가자」를 누른 뒤 다시 찍어 주세요.");
 });
@@ -78,7 +82,7 @@ test("HD1: StaffEventWork turns off plainSuccess while held and adds no timer or
 
 test("HD3: a scan during the hold is refused with the notice, never queued; Enter and 입장 처리 stay off", () => {
   const handler = work.slice(work.indexOf("function onScannerCode"), work.indexOf("const waiting = arrivalCard.arrival"));
-  assert.match(handler, /if \(deskHold\) \{\s*setScannerNotice\(DESK_HOLD_REFUSED_NOTICE\);\s*return;\s*\}/u);
+  assert.match(handler, /if \(deskHold\) \{\s*refuseHeld\(\);\s*return;\s*\}/u);
   assert.ok(handler.indexOf("if (deskHold)") < handler.indexOf("void submitTicket(code)"), "the refusal comes before the submit");
   assert.doesNotMatch(handler, /queue|pending.*push|setTimeout/iu, "nothing is kept for later");
   assert.match(work, /const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen && !deskHold;/u);
@@ -107,7 +111,7 @@ test("HD2/HT05: the print dialog only records an attempt; it sends no command an
   // 인쇄를 시도했어도 확인 문구가 남고, 직원이 「다음 참가자」를 누를 때까지 넘어가지 않는다.
   assert.match(work, /printAttemptResult === result/u);
   // 대화상자를 닫으면 한 명씩 처리 중에는 그 참가자의 주 동작으로, 아니면 티켓 칸으로 포커스가 돌아간다.
-  assert.match(work, /const hold = deskHoldRef\.current \? nextParticipantRef\.current : null;\s*if \(hold\) \{ hold\.focus\(\{ preventScroll: true \}\); return; \}/u);
+  assert.match(work, /const hold = deskHoldRef\.current \? nextParticipantRef\.current : null;\s*(?:\/\/[^\n]*\n\s*)?if \(hold\) \{ if \(overlayInnerRef\.current\) overlayInnerRef\.current\.scrollTop = 0; hold\.focus\(\{ preventScroll: true \}\); return; \}/u);
   // 결과가 스테이지보다 길어도 이름이 위에서 밀려나지 않고 주 동작 패널이 아래에 붙어 있다.
   const css = read("apps/web/app/staff/staff-event-work.module.css");
   assert.match(css, /\.overlayPanel\[data-hold\]\s*\{\s*position:\s*sticky;\s*bottom:\s*0;/u);
@@ -134,7 +138,10 @@ test("HD4: a non-ticket burst of four or more characters is reported so its Ente
     return { seen, codes };
   };
   assert.deepEqual(JSON.parse(JSON.stringify(run("abcd"))), { seen: ["abcd"], codes: [] }, "four characters are a misread");
-  assert.deepEqual(JSON.parse(JSON.stringify(run("abc"))), { seen: [], codes: [] }, "three characters are ordinary typing");
+  assert.deepEqual(JSON.parse(JSON.stringify(run("abc", { gap: 200 }))), { seen: [], codes: [] }, "three characters typed at human speed are ordinary typing");
+  // 리뷰 6: 1~3자라도 스캐너 속도(키 사이 수 ms)로 Enter까지 들어오면 오독 버스트다.
+  assert.deepEqual(JSON.parse(JSON.stringify(run("abc", { gap: 5 }))), { seen: ["abc"], codes: [] }, "a fast three-character burst is a misread");
+  assert.deepEqual(JSON.parse(JSON.stringify(run("7", { gap: 5 }))), { seen: ["7"], codes: [] }, "a fast single character is a misread");
   assert.deepEqual(JSON.parse(JSON.stringify(run("ET:event-1:T-abcdef"))), { seen: [], codes: ["ET:event-1:T-abcdef"] }, "a real ticket is a scan, not a misread");
   assert.deepEqual(JSON.parse(JSON.stringify(run("hongilgong", { terminator: "Tab" }))), { seen: ["hongilgong"], codes: [] });
   // 인자 없이 쓰던 기존 호출은 그대로다.
@@ -151,4 +158,62 @@ test("DESK-04: an address naming a missing desk shows the notice and never picks
   assert.match(work, /주소의 데스크를 찾을 수 없습니다\. 데스크를 선택하세요\./u);
   assert.match(work, /\{missingDeskId && !deskId \? <StaffNote tone="warn" role="alert">/u);
   assert.doesNotMatch(work, /sessionStorage|localStorage/u, "the field screen keeps nothing in device storage");
+});
+
+test("HD4: a bare Enter or Tab right after a scan's terminator (CR+LF, Enter twice) belongs to the same burst", () => {
+  const key = (code, timeStamp, char) => ({ key: char ?? code, code, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, timeStamp });
+  const seen = [];
+  const read = scanner.createScanBuffer(500, (value) => seen.push(value));
+  const ticket = "ET:event-1:T-abcdef";
+  const CODES = { ":": "Semicolon", "-": "Minus" };
+  let at = 1000;
+  for (const char of ticket) {
+    const code = /[A-Za-z]/.test(char) ? `Key${char.toUpperCase()}` : /[0-9]/.test(char) ? `Digit${char}` : CODES[char];
+    read({ ...key(code, at, char), shiftKey: /[A-Z:]/.test(char) });
+    at += 5;
+  }
+  assert.equal(read(key("Enter", at)), ticket, "the scan itself still ends at the first Enter");
+  assert.equal(read(key("Enter", at + 8)), null);
+  assert.deepEqual(seen, [""], "the suffix Enter is reported so the screen swallows it");
+  assert.equal(read(key("Tab", at + 40)), null);
+  assert.equal(seen.length, 2, "a suffix Tab is swallowed too");
+  // 사람이 한참 뒤에 누른 Enter는 건드리지 않는다.
+  assert.equal(read(key("Enter", at + 5000)), null);
+  assert.equal(seen.length, 2, "an Enter long after the burst is an ordinary key press");
+  assert.match(work, /let misread = false;\s*const read = createScanBuffer\(500, \(\) => \{ misread = true; \}\);/u);
+});
+
+test("HD3: every way in is held — name search, code entry, roster rows, waiting arrivals and the camera button", () => {
+  // submitTicket로 가는 길마다 막는다: 스캐너 핸들러, 코드 칸 제출, 명단 행. 재시도(retrySame)는 같은 요청을 되풀이할 뿐이라 막지 않는다.
+  assert.match(work, /async function onScan\(event: React\.FormEvent\) \{\s*event\.preventDefault\(\);\s*[^\n]*\n\s*if \(deskHoldRef\.current\) \{ refuseHeld\(\); return; \}\s*await submitTicket\(ticket\);/u);
+  assert.match(work, /person\.status !== "APPROVED" \|\| deskHold\}\s*aria-label=\{`\$\{person\.name\}[^\n]*\n\s*onClick=\{\(\) => void submitTicket\("", false, person\)\}>/u, "the roster row is off while held (the camera is never mounted during a hold)");
+  assert.match(work, /function chooseEntryMode\(next: "scan" \| "roster"\) \{\s*if \(deskHoldRef\.current\) \{ refuseHeld\(\); return; \}/u);
+  for (const label of ["코드 입력", "코드 직접 입력", "이름으로 찾기", "명단 찾기", "명단에서 찾기", "카메라 켜기"]) {
+    const index = work.indexOf(label);
+    assert.ok(index > 0, label);
+  }
+  assert.match(work, /disabled=\{writeLocked \|\| submitting \|\| deskHold\} onClick=\{\(\) => setSheet\("code"\)\}>코드 직접 입력/u);
+  assert.match(work, /disabled=\{scanControlsLocked \|\| submitting \|\| !selectedDesk \|\| deskHold\}[^\n]*onClick=\{\(\) => chooseEntryMode\("roster"\)\}>이름으로 찾기/u);
+  assert.match(work, /variant=\{arrivalCard\.arrival \|\| deskHold \? "ghost" : "primary"\}/u, "while held the camera button is never a second orange primary");
+  assert.equal((work.match(/onSelect=\{\(id\) => \{ if \(deskHold\) \{ refuseHeld\(\); return; \}/gu) ?? []).length, 3, "all three waiting-arrival lists");
+});
+
+test("HD3: a repeated refusal is announced again and plays the bad tone", () => {
+  assert.match(work, /setRefusalSeq\(\(value\) => value \+ 1\)/u);
+  assert.match(work, /<StaffNote key=\{`notice-\$\{refusalSeq\}`\} tone="warn" role="alert">\{scannerNotice\}<\/StaffNote>/u);
+  assert.match(work, /<ScanFeedback key=\{`refused-\$\{refusalSeq\}`\} tone="bad" enabled=\{soundOn\} \/>/u);
+});
+
+test("HD2: the primary action takes focus when an automatic print moves the hold step along", () => {
+  assert.match(work, /const holdStepKey = deskHold \? `\$\{holdPrint \? "print" : "done"\}\$\{printPending \? "-pending" : ""\}` : "";/u);
+  // 안내(거절·단계 문구)는 주 동작 위, 붙어 있는 패널 안에 있다: 스크롤 영역에 두면 패널 밑으로 가려진다.
+  assert.match(work, /\{holdRefusalInPanel \? <p key=\{`refusal-\$\{refusalSeq\}`\} className=\{prizeStyles\.holdRefusal\} role="alert">\{scannerNotice\}<\/p> : null\}\s*\{holdNoteInPanel \? <p className=\{prizeStyles\.holdNote\}>\{deskHoldNote\(holdInput\)\}<\/p> : null\}/u);
+  assert.match(work, /\{scannerNotice && !holdRefusalInPanel \? <StaffNote key=/u, "the page-top notice steps aside so it never pushes the stage down");
+  assert.match(work, /<HoldFocus stepKey=\{holdStepKey\} result=\{result\} target=\{nextParticipantRef\} \/>/u, "a child component: hooks after the early returns would change the hook count");
+  // 보류 중 보이는 인쇄 상태 줄과 보류 안내 줄이 같은 말을 되풀이하지 않는다.
+  assert.match(work, /\{printCurrent && !\(deskHold && printCurrent\.status === "sent"\) \? \(/u);
+});
+
+test("DESK-04: a stale ?desk= leaves the desk select visible so the notice has something to act on", () => {
+  assert.match(work, /hidden=\{embedded \? Boolean\(selectedDesk\) : activeScope\.desks\.length === 1 && operatorViewer && Boolean\(selectedDesk\)\}/u);
 });

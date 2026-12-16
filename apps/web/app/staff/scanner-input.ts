@@ -38,25 +38,37 @@ export type ScanKey = {
 // 티켓 모양이 아닌데 4자 이상 한 번에 들어와 Enter·Tab으로 끝난 입력(스캐너 오독, 다른 바코드)은 `onNonTicket`으로 알린다.
 // 화면은 그 Enter가 포커스된 버튼을 누르지 않게 막는다(데스크 한 명씩 처리 중 「다음 참가자」가 눌리면 안 된다).
 export const NON_TICKET_BURST_MIN = 4;
+// 스캐너는 키 사이가 수 ms다. 1~3자라도 이만큼 빠르게 들어와 Enter·Tab으로 끝나면 사람이 친 것이 아니라 오독 버스트로 본다.
+export const FAST_KEY_GAP_MS = 40;
+// 스캐너 접미사(CR+LF, Enter 두 번)는 앞 Enter·Tab 바로 뒤에 한 번 더 온다. 그 뒤 이 시간 안의 빈 Enter·Tab도 같은 버스트의 일부다.
+export const SUFFIX_GAP_MS = 250;
 
 // Returns the finished ticket when this key ends one, otherwise null. A pause longer than
 // `gapMs` starts over: scanners send a whole code in one burst.
 export function createScanBuffer(gapMs = 500, onNonTicket?: (text: string) => void) {
   let text = "";
   let last = 0;
+  let firstGapMax = 0;
+  let lastTerminator = -Infinity;
   return (key: ScanKey): string | null => {
     if (key.ctrlKey || key.metaKey || key.altKey) { text = ""; return null; }
     if (key.code === "ShiftLeft" || key.code === "ShiftRight" || key.code === "CapsLock") return null;
     if (text && key.timeStamp - last > gapMs) text = "";
+    if (text) firstGapMax = Math.max(firstGapMax, key.timeStamp - last);
     last = key.timeStamp;
     if (key.code === "Enter" || key.code === "NumpadEnter" || key.code === "Tab") {
       const done = text;
+      const fast = done.length > 0 && firstGapMax <= FAST_KEY_GAP_MS;
+      const suffix = done === "" && key.timeStamp - lastTerminator <= SUFFIX_GAP_MS;
       text = "";
+      firstGapMax = 0;
+      lastTerminator = key.timeStamp;
       if (looksLikeTicket(done)) return done;
-      if (done.length >= NON_TICKET_BURST_MIN) onNonTicket?.(done);
+      if (done.length >= NON_TICKET_BURST_MIN || fast || suffix) onNonTicket?.(done);
       return null;
     }
     const character = scanCharacter(key.key, key.code, key.shiftKey, key.getModifierState?.("CapsLock") === true);
+    if (!text) firstGapMax = 0;
     text = character ? (text + character).slice(-2048) : "";
     return null;
   };

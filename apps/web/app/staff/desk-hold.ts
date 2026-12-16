@@ -54,5 +54,6 @@ export const DESK_HOLD_DONE_NOTE = "처리가 끝났습니다. 「다음 참가�
 /** 결과 아래 한 줄 안내. */
 export function deskHoldNote(input: DeskHoldStepInput): string {
   if (deskHoldStep(input) === "print") return DESK_HOLD_PRINT_NOTE;
-  return input.printed || deskNametagFlow(input) ? DESK_HOLD_TAG_DONE_NOTE : DESK_HOLD_DONE_NOTE;
+  // 명찰 흐름이 이 결과에 해당할 때만 명찰 확인 문구다. 퇴장·재입장은 앞서 뽑은 기록(printed)이 있어도 명찰을 말하지 않는다.
+  return deskNametagFlow(input) ? DESK_HOLD_TAG_DONE_NOTE : DESK_HOLD_DONE_NOTE;
 }
