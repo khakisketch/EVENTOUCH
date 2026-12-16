@@ -142,6 +142,16 @@ An unexpected failure in the API's request routing writes one JSON line to stder
 
 The API deletes expired rows from `sessions`, `attendee_sessions`, `attendee_grants` and `account_email_proofs` at startup and hourly. An expired mail proof is kept until the hourly and daily send limits no longer count it (past the day it was created). This cleanup deletes nothing else; phone verification challenges remain. A failed cleanup writes one line naming the table and error code and is retried on the next run.
 
+## Screen streams (SSE)
+
+`/api/public/screens/:token/stream` is a long-lived `text/event-stream`. Whatever sits in front of the API must pass it through unbuffered:
+
+- Nginx-style proxies: `proxy_buffering off` (the API also sends `X-Accel-Buffering: no`), HTTP/1.1 to the upstream. Caddy: `flush_interval -1` on that route. Cloudflare-style tunnels must not buffer `text/event-stream`.
+- Idle timeouts. The Next.js `/api` rewrite and most proxies cut a connection that is silent for about 30 s, so the heartbeat must stay below that. `EVENTOUCH_SCREEN_HEARTBEAT_MS` defaults to 15000 and is clamped to 5000-25000; do not raise a proxy's idle timeout instead of keeping the heartbeat short.
+- Access logs. The token is in the path of `/api/public/screens/` and of the `/display/` page URL. Do not log the full URI or referrer for those prefixes (log the route template only). The API's own request log already uses route templates. After a leak, reissue the screen from the console.
+- Database connections. The hub keeps one extra dedicated connection for LISTEN, outside the pool: size PostgreSQL (and a Supabase session pooler) for `PGPOOL_MAX + 1` per API process. LISTEN needs a session-mode connection; a transaction-mode pooler cannot carry it. If LISTEN is unavailable the screens still follow through the heartbeat revision check (about one heartbeat of delay), and the hub keeps trying to reconnect.
+- Shutdown. SIGTERM sends `bye` to every stream and closes them, so a rolling restart does not wait for screens; they reconnect after 3 s and receive the latest snapshot.
+
 ## Release and human acceptance
 
 The automated release check reads evidence; it does not send messages, deploy, or modify a database. Copy [`ops/acceptance.example.json`](../ops/acceptance.example.json) outside the repository and have the named reviewers record only observed results. Run:

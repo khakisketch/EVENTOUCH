@@ -1,0 +1,52 @@
+{
+  "board": {
+    "event": {
+      "capacity": "number",
+      "date": "string",
+      "end": "string",
+      "features": [
+        "string"
+      ],
+      "id": "string",
+      "name": "string",
+      "slug": "string",
+      "stage": "string",
+      "start": "string"
+    },
+    "workspace": {
+      "branding": {
+        "keyvisual": "null",
+        "logo": "null",
+        "tagline": "string"
+      },
+      "display": {
+        "moduleId": "null",
+        "type": "string"
+      },
+      "drawPrograms": [],
+      "drawStyle": "null",
+      "modules": [],
+      "notices": [],
+      "photos": [],
+      "program": [],
+      "questions": [],
+      "venue": {
+        "address": "string",
+        "contact": "string",
+        "description": "string",
+        "directions": "string",
+        "name": "string"
+      }
+    }
+  },
+  "h": "string",
+  "nextEdgeAt": "null",
+  "screen": {
+    "kind": "string",
+    "name": "string"
+  },
+  "serverTimeMs": "number",
+  "status": "string",
+  "t": "number",
+  "v": "string"
+}

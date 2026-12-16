@@ -1,0 +1,17 @@
+{
+  "h": "string",
+  "nextEdgeAt": "null",
+  "screen": {
+    "kind": "string",
+    "name": "string"
+  },
+  "serverTimeMs": "number",
+  "status": "string",
+  "t": "number",
+  "timetable": {
+    "eventSlug": "string",
+    "image": "null",
+    "program": []
+  },
+  "v": "string"
+}
