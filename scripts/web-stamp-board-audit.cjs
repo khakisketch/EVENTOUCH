@@ -277,6 +277,17 @@ async function main() {
     await editBooth(/시간 중단 부스/, async () => { await editor.locator('#booth-status').selectOption('WAITING'); });
     assert.equal((await stored(Z)).status, 'WAITING');
 
+    // No reload: the attendee's board may or may not have polled the pause yet. Either way the scan refusal says it
+    // is paused, not 「아직 운영 전」, because the server's WAITING answer is applied to the booth before the note is
+    // read (tests/booth-hours-line.test.cjs pins the stale-board case deterministically).
+    const codeForm = page.locator('details').filter({ has: page.getByLabel('부스 코드', { exact: true }) });
+    if (!(await codeForm.evaluate(el => el.open))) await page.getByText('코드로 입력하기').click();
+    await page.getByLabel('부스 코드', { exact: true }).fill(`ET:BOOTH:${fixture.eventId}:${Z.id}`);
+    await codeForm.getByRole('button', { name: '인증하기' }).click();
+    await page.getByRole('alert').first().filter({ hasText: '운영이 잠시 중단된 부스입니다.' }).waitFor();
+    assert.equal(await dialog.count(), 0);
+    assert.equal((await stored(Z)).used, 1, 'the refused scan wrote nothing');
+
     // A refusal says what the board note says: a paused booth is not 「아직 운영 전」.
     await manual(Z);
     await page.getByRole('alert').first().filter({ hasText: '운영이 잠시 중단된 부스입니다.' }).waitFor();

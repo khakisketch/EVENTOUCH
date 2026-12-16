@@ -150,9 +150,30 @@ test('the stamp board carries the hours on the first slot of a booth only and sp
 test('a WAITING refusal says what the board note says: a pause is not "not started"', () => {
   const { stampUnavailableMessage } = stampBoard;
   assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'WAITING', '일시 중단'), '운영이 잠시 중단된 부스입니다.');
-  for (const note of ['운영 준비 중', '운영 시작 전', '운영 시간 지남', '시작 전 또는 일시 중단', null, undefined]) {
+  for (const note of ['운영 준비 중', '운영 시작 전']) {
     assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'WAITING', note), '아직 운영 전인 부스입니다.', String(note));
+  }
+  assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'WAITING', '운영 시간 지남'), '운영 시간이 지난 부스입니다.');
+  // When the board cannot tell a pause from not-yet-open, the copy does not pick a side.
+  for (const note of ['시작 전 또는 일시 중단', null, undefined]) {
+    assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'WAITING', note), '지금은 운영 대기 중인 부스입니다.', String(note));
   }
   assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'NOT_STARTED', '일시 중단'), '아직 운영 전인 부스입니다.');
   assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'CLOSED', '일시 중단'), null);
+});
+
+test('a scan refused as WAITING on a board that still shows the booth open says it is paused', () => {
+  const { stampUnavailableMessage } = stampBoard;
+  // The client still holds the booth as OPEN (the pause has not been polled yet); it has served visits.
+  const staleOpen = { ...base, ...range, status: 'OPEN', used: 2 };
+  const now = at('15:00');
+  const asServerSaid = { ...staleOpen, status: 'WAITING' };
+  const note = hoursOf(asServerSaid, now, 0, availability.boothOperatingStatus(asServerSaid, now)).note;
+  assert.equal(note, '일시 중단');
+  assert.equal(stampUnavailableMessage('BOOTH_UNAVAILABLE', 'WAITING', note), '운영이 잠시 중단된 부스입니다.');
+  // Without the server's answer applied, the stale OPEN booth has no note, so the copy would only be neutral.
+  assert.equal(hoursOf(staleOpen, now, 0, availability.boothOperatingStatus(staleOpen, now)).note, null);
+  // HomeShell applies the WAITING answer before reading the note.
+  const home = fs.readFileSync(path.join(__dirname, '../apps/web/app/event/[slug]/home/HomeShell.tsx'), 'utf8');
+  assert.match(home, /hoursOf\(details\.reason === "WAITING" \? \{ \.\.\.scannedBooth, status: "WAITING" \} : scannedBooth\)\.note/);
 });

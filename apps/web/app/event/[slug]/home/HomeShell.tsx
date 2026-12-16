@@ -2219,7 +2219,10 @@ function StampTab({
       setFailure({
         limitReached,
         message: limitReached ? "이 부스의 인증 횟수를 모두 사용했습니다." :
-          stampUnavailableMessage(details.code, details.reason, scannedBooth ? hoursOf(scannedBooth).note : null) ??
+          // The server's WAITING answer is applied to the booth first: a board that has not polled the pause yet
+          // still shows OPEN, and its own note would tell a just-paused booth as 「아직 운영 전」.
+          stampUnavailableMessage(details.code, details.reason, scannedBooth ?
+            hoursOf(details.reason === "WAITING" ? { ...scannedBooth, status: "WAITING" } : scannedBooth).note : null) ??
           (typeof details.message === "string" ? details.message : "인증하지 못했습니다. 다시 시도하세요."),
       });
     } finally {

@@ -128,12 +128,19 @@ export function stampAlertFor(code: unknown, reason?: unknown): StampAlertKind |
 }
 
 // Inline copy for refusals without a modal; null keeps the server's own message. A WAITING refusal says what the
-// board's hours note says for that booth: 「일시 중단」 (it was running and the operator paused it) reads differently from
-// a booth that has not opened yet, so the two 「대기중」 states are never told as one.
+// board's hours note says for that booth (the caller derives the note with the server's WAITING answer applied, so a
+// board that has not polled the pause yet still says 「일시 중단」): a pause reads differently from a booth that has not
+// opened yet, a WAITING booth past its end says so, and when the note cannot tell the two apart (no clock, or inside the
+// clock uncertainty) the copy stays neutral instead of picking one.
 export function stampUnavailableMessage(code: unknown, reason?: unknown, hoursNote?: string | null): string | null {
   if (code !== "BOOTH_UNAVAILABLE") return null;
-  if (reason === "WAITING" && hoursNote === "일시 중단") return "운영이 잠시 중단된 부스입니다.";
-  if (reason === "WAITING" || reason === "NOT_STARTED") return "아직 운영 전인 부스입니다.";
+  if (reason === "WAITING") {
+    if (hoursNote === "일시 중단") return "운영이 잠시 중단된 부스입니다.";
+    if (hoursNote === "운영 시간 지남") return "운영 시간이 지난 부스입니다.";
+    if (hoursNote === "운영 준비 중" || hoursNote === "운영 시작 전") return "아직 운영 전인 부스입니다.";
+    return "지금은 운영 대기 중인 부스입니다.";
+  }
+  if (reason === "NOT_STARTED") return "아직 운영 전인 부스입니다.";
   if (reason === "INVALID_HOURS") return "운영 시간을 확인할 수 없습니다. 현장 스태프에게 문의하세요.";
   return null;
 }
