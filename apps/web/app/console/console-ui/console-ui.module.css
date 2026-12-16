@@ -349,6 +349,8 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   white-space: normal;
+  /* Korean names break between words (「개발자 / 컨퍼런스」, not 「개발 / 자」); one overlong word still wraps. */
+  word-break: keep-all;
   overflow-wrap: anywhere;
   line-height: 1.2;
   padding-block: var(--s1);

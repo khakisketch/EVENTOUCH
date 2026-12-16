@@ -542,6 +542,19 @@ async function handleApi(req, res, store, urlPath, security = {}) {
       return sendJson(res, result.replayed ? 200 : 201, { event: result.event });
     }
 
+    if (parts[1] === 'events' && parts.length === 4 && parts[3] === 'delete' && req.method === 'POST' && state) {
+      const account = await requireUser(auth, req);
+      res.setHeader('cache-control', 'no-store');
+      try {
+        const result = await state.deleteEvent(account, decodedSegment(parts[2]), body);
+        const cleanup = files && result.storageKeys.length ? await files.removeObjects(result.storageKeys) : { failed: 0 };
+        stampOrg(res, account);
+        return sendJson(res, 200, { deleted: result.deleted, filesLeft: cleanup.failed });
+      } catch (error) {
+        return failed(req, res, error, failureMessage(error, '행사를 삭제하지 못했습니다'), error.field, error.code);
+      }
+    }
+
     if (parts[1] === 'clients' && parts.length === 2 && req.method === 'POST' && state) {
       const account = await requireUser(auth, req);
       res.setHeader('cache-control', 'no-store');

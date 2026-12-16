@@ -37,7 +37,8 @@ test('registration hides the dead-end link when recovery is blocked', () => {
   assert.match(form, /signupSuperseded[\s\S]*?recoveryBlocked \? \([\s\S]*?organizerContactLine\(recoveryContact\)[\s\S]*?ticket\/recover/u, 'changed-result guidance also gates recovery');
   assert.match(form, /organizerContactLine\(recoveryContact\)/u, 'blocked duplicate offers the contact, not a tab to look for');
   assert.doesNotMatch(form, /브라우저 탭/u, 'no tab boundary is promised');
-  assert.match(guidance, /value \? `문의: \$\{value\}` : fallback/u, 'only a visible contact is shown');
+  // 2026-12-10: a contact that already says 문의 is not prefixed twice.
+  assert.match(guidance, /value \? \(\/문의\/\.test\(value\) \? value : `문의: \$\{value\}`\) : fallback/u, 'only a visible contact is shown');
   const page = read('app/event/[slug]/register/page.tsx');
   assert.match(page, /verificationMode === "none" \|\| verificationMode === "mock"/u, 'mock blocks too, like the recover screen');
 });

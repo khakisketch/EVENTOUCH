@@ -12,6 +12,7 @@ const { reconciliationIndex } = require('./attendance-reconciliation');
 const { operatorMessageLookup } = require('./message-provider-lookup');
 const { cancellationConflictFingerprint, cancellationConflictIndex } = require('./cancellation-conflict-review');
 const { reportSourceAvailability } = require('./report-source-availability');
+const { quizRanking } = require('./quiz-score');
 const { attendanceSourceAvailability } = require('./attendance-source-availability');
 const { archivePreconditions } = require('./archive-preconditions');
 const { consentTemplate, LEGACY_DEFAULT_CONSENT_TEXT } = require('./consent-template');
@@ -283,6 +284,8 @@ function operatorWorkspaceProjection(workspace, rawWorkspace, event) {
     rosterExportParticipantCount: !Object.hasOwn(raw, 'participants') ? 0 : Array.isArray(raw.participants) ? raw.participants.length : null,
     archivePreconditions: archivePreconditions(rawWorkspace),
     reportCancellationReviewVersion: 1,
+    // Server-computed quiz ranking (rule: server/quiz-score.js); the client never scores.
+    quizRanking: quizRanking(workspace),
     boothVisitsAvailable: !Object.hasOwn(raw, 'visits') || Array.isArray(raw.visits),
     // Normalization preserves the legacy absent-as-empty behavior. Expose
     // explicit corruption separately so cancellation cannot review it as zero.
@@ -1743,7 +1746,33 @@ function createState(database, { env = process.env } = {}) {
     });
   }
 
-  return { loadBootstrap, loadDirectory, loadEventBootstrap, createEvent, duplicateEvent, saveClient, saveOrgPermissions, assignMember };
+  // 행사 삭제 (소유자 2026-12-15 「시연을 처음부터 다시」): 조직 관리자(AGENCY)만, 행사 이름을 그대로 입력해야 지운다.
+  // 행사에 딸린 표(티켓·입장 기록·담당자·초대·처리 기록·파일 기록·메시지 대기열 등)는 외래 키 ON DELETE CASCADE로 함께 지워진다.
+  // 되돌릴 수 없다. 파일 본체는 커밋 뒤 호출자가 지우도록 저장 키를 돌려준다.
+  async function deleteEvent(account, eventId, input = {}) {
+    const id = String(eventId || '').trim();
+    const confirmName = String(input.confirmName ?? '').trim();
+    return database.transaction(async (client) => {
+      const { resolveActorOrg, requireEventInOrg } = require('./tenancy');
+      let org;
+      try {
+        org = await resolveActorOrg(client, account);
+        await requireEventInOrg(client, id, org.orgId, { lock: true });
+      } catch (error) {
+        throw withOrgCode(error);
+      }
+      if (org.role !== 'AGENCY') throw rejected(403, '행사 삭제는 조직 관리자만 할 수 있습니다');
+      const row = (await client.query('SELECT payload FROM events WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      if (!row) throw rejected(404, '행사를 찾을 수 없습니다');
+      const name = String(object(row.payload).name || '').trim();
+      if (!confirmName || confirmName !== name) throw rejected(400, '행사 이름을 정확히 입력하세요', 'confirmName');
+      const files = await client.query('SELECT storage_key FROM stored_files WHERE event_id = $1', [id]);
+      await client.query('DELETE FROM events WHERE id = $1', [id]);
+      return { deleted: { id, name }, storageKeys: files.rows.map((item) => String(item.storage_key)).filter(Boolean) };
+    });
+  }
+
+  return { loadBootstrap, loadDirectory, loadEventBootstrap, createEvent, duplicateEvent, saveClient, saveOrgPermissions, assignMember, deleteEvent };
 }
 
-module.exports = { createState, emptyWorkspace, normalizeEvent, normalizeWorkspace, workspaceChangesForSave, operatorDeskProjection, operatorBoothTime, projectParticipant, EVENT_FORMATS, normalizeEventFormat, parseEventFormatInput };
+module.exports = { createState, emptyWorkspace, normalizeEvent, normalizeWorkspace, workspaceChangesForSave, operatorDeskProjection, operatorBoothTime, projectParticipant, operatorWorkspaceProjection, EVENT_FORMATS, normalizeEventFormat, parseEventFormatInput };

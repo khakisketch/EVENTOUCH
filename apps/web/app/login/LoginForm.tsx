@@ -12,6 +12,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { safeNextPath, chooseOrganizationHref } from "../auth-redirect";
 import { returnNotice } from "./login-copy";
 import { resetOperatorContext } from "../../lib/operator-context";
+import { resetConsoleAutoEntry } from "../console/console-auto-entry";
 import styles from "../auth-entry.module.css";
 
 function defaultHomeForRole(role: unknown): string {
@@ -260,6 +261,7 @@ export default function LoginForm() {
       // pinned tab context first: it survives AppRouter navigation, and
       // the previous org/global role must not seed the new login route.
       resetOperatorContext();
+      resetConsoleAutoEntry();
       router.push(destination);
       router.refresh();
     } catch {

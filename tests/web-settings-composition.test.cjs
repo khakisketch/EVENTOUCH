@@ -39,7 +39,7 @@ test('one workbench page: event card on top, two panels below, no tabs', () => {
   assert.match(workspace, /\{state\.eventMeta\}/u);
   assert.match(workspace, /savedPolicyFlags\(\)/u);
   assert.match(workspace, /onClick=\{\(\) => setBasicsOpen\(true\)\}/u);
-  assert.match(workspace, /id="panel-settings-stage"/u);
+  assert.doesNotMatch(workspace, /id="panel-settings-stage"/u, 'the stage panel moved to the 개요 (2026-12-14)');
   // V3.3 (2026-12-02): the 참가 접수 section moved to 참가자 › 참가 접수, so the page is the card plus the features panel and the folded stage line.
   assert.doesNotMatch(workspace, /id="panel-settings-intake"/u);
   assert.match(workspace, /id="panel-settings-features"/u);
@@ -94,10 +94,8 @@ test('the intake status band and the policy live on 참가자 › 참가 접수;
   assert.equal((workspace.match(/href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/participants\/registration`\}>참가 접수</g) || []).length, 1, 'one link to 참가 접수');
 });
 
-test('reopened 2026-11-19: stage is a stepper (and, since 2026-12-01, the features are a checklist)', () => {
-  assert.match(workspace, /data-done=\{isDone \? "true" : undefined\}/u);
-  assert.match(css, /\.stageStep\[data-done="true"\]::before\s*\{[^}]*var\(--success\)/su, 'finished steps are green with a check');
-  assert.match(css, /\.stageStepCurrent::before\s*\{[^}]*background:\s*var\(--ink\)/su, 'the current step is ink, orange stays for actions');
+test('the features are a checklist (the stage stepper moved to the 개요 on 2026-12-14)', () => {
+  // 2026-12-14: the stage stepper moved to the 개요 (StageProgress); the features stay a checklist here.
   // 사용 기능 V1: the real checkbox is visible in a ledger row; the label covers the row so any tap toggles it.
   assert.match(css, /\.featureRow input\s*\{[^}]*width:\s*20px/su, 'the real checkbox stays in the row for keyboard and screen readers');
   assert.match(css, /\.featureName::after\s*\{[^}]*inset:\s*0/su, 'the label covers the whole row');
@@ -155,18 +153,10 @@ test('Reopened 2026-12-01: one column without a contents list, hairline section 
   assert.doesNotMatch(css, /:global\(\[data-variant/u, 'no Astryx variant overrides');
 });
 
-test('Reopened 2026-12-01: the stage block is one folded line after the features, opened by #settings-stage or closeStep', () => {
-  // The transition itself (command, two-step confirm, receipts, recovery) did not move: the 운영 현황 stage pill menu
-  // links here, and the close flow already looks for details[data-settings-collapse="stage"].
-  const fold = workspace.indexOf('<details className={styles.stageFold} data-work-fold="" data-settings-collapse="stage" ref={stageFoldRef}>');
-  assert.ok(fold > workspace.indexOf('id="panel-settings-features"'), 'the fold follows the features panel');
-  assert.ok(workspace.indexOf('id="panel-settings-stage"') > fold && workspace.indexOf('id="panel-settings-stage"') < workspace.indexOf('개요로 돌아가기'), 'the stage panel is inside the fold');
-  assert.match(workspace, /<span className=\{styles\.foldTitle\}>행사 단계<\/span>/u);
-  assert.match(workspace, /stageFold\.open = hash === `#\$\{SECTION_ANCHORS\.stage\}` \|\| hash === `#\$\{SETTINGS_TAB_IDS\.stage\}` \|\| closeStep === "end" \|\| closeStep === "archive";/u);
-  assert.match(workspace, /\}, \[eventId, state\.kind\]\);/u, 'the fold is decided once, a stage change never folds the result line away');
-  assert.match(workspace, /submitStageTransition/u);
-  assert.match(workspace, /<StageTransitionConfirmation/u);
-  assert.match(css, /\.stageFold \{[^}]*border: 1px solid var\(--line\)/su);
+test('2026-12-14 (owner): the stage block left 행사 설정; old stage addresses go to the 개요 card', () => {
+  assert.doesNotMatch(workspace, /data-settings-collapse="stage"/u);
+  assert.doesNotMatch(workspace, /id="panel-settings-stage"/u);
+  assert.match(workspace, /router\.replace\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\$\{closeStep \? `\?closeStep=\$\{closeStep\}` : ""\}#event-stage`\);/u, 'a stale #settings-stage or closeStep=end|archive link lands on the overview card');
   assert.doesNotMatch(workspace, /settings-page|pageDisclosure|참가자 화면으로 이동/u, 'the 참가자 화면 disclosure is gone');
 });
 
@@ -202,28 +192,25 @@ test('a finished event leads with the report and folds the feature settings', ()
   assert.match(css, /\.workFoldSummary:focus-visible \{[^}]*outline: 3px solid var\(--focus\)/su);
 });
 
-test('행사 설정 tabs (V3.3 V35): three panels, the old anchors and closeStep open their tab, loading and failure draw the tabs', () => {
+test('행사 설정 tabs (V3.3 V35, 2026-12-14: two tabs): the old anchors and closeStep go where they belong, loading and failure draw the tabs', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx'), 'utf8');
   // One tab strip, drawn on all four ConsolePage renders (loading, failed, preparing, ready) so the tabs keep one place.
   assert.equal((src.match(/titleSwitch=\{settingsTabs\}/gu) || []).length, 4);
-  assert.match(WORK_TABS, /basics: \{ id: "settings-tab-basics", label: "기본 정보" \}[\s\S]*features: \{ id: "settings-tab-features", label: "운영 기능" \}[\s\S]*stage: \{ id: "settings-tab-stage", label: "진행 단계" \}/u, 'the three tabs, in order, in the shared definition');
-  assert.match(src, /SETTINGS_WORK_TABS\.tabs\.map\(\(tab\) => \(\{\s*\.\.\.tab,\s*mark: \(tab\.id === SETTINGS_TAB_IDS\.basics \? basicsDirty : tab\.id === SETTINGS_TAB_IDS\.features \? featuresDirty : false\) \? "저장 안 됨" : undefined,/u, 'the workspace draws them from it, with the unsaved marks');
-  // Three mounted panels (a hidden panel keeps its drafts and pending requests), each registered by its sr-only heading.
-  for (const key of ['basics', 'features', 'stage']) {
+  assert.match(WORK_TABS, /basics: \{ id: "settings-tab-basics", label: "기본 정보" \}[\s\S]*features: \{ id: "settings-tab-features", label: "운영 기능" \}/u);
+  assert.match(WORK_TABS, /tabs: \[SETTINGS_TABS\.basics, SETTINGS_TABS\.features\]/u, 'the 진행 단계 tab moved to the 개요');
+  assert.match(src, /SETTINGS_WORK_TABS\.tabs\.map\(\(tab\) => \(\{\s*\.\.\.tab,\s*mark: /u);
+  // Two mounted panels (a hidden panel keeps its drafts and pending requests), each registered by its sr-only heading.
+  for (const key of ['basics', 'features']) {
     assert.match(src, new RegExp(`data-settings-panel="${key}" data-workspace-section=\\{SETTINGS_TAB_IDS\\.${key}\\}`, 'u'), `${key} panel`);
     assert.match(src, new RegExp(`<h2 id=\\{SETTINGS_TAB_IDS\\.${key}\\} className="sr-only">`, 'u'), `${key} panel heading`);
   }
-  // Hash rules: every route to a section (hash, failure, closeStep, drawer opener) opens its tab first.
+  assert.doesNotMatch(src, /data-settings-panel="stage"/u);
+  // Hash rules: every route to a section (hash, failure, drawer opener) opens its tab first.
   assert.match(src, /const scrollToSection = useCallback\(\(section: SettingsAnchorId\) => \{\s*openSettingsTab\(section\);/u);
   assert.match(src, /useLayoutEffect\(\(\) => \{ if \(basicsOpen\) openSettingsTab\("basics"\); \}, \[basicsOpen\]\);/u);
-  assert.match(src, /if \(stageFold\.open\) openSettingsTab\("stage"\);/u, '#settings-stage and the end/archive close steps land on the stage tab');
-  assert.match(src, /closeStep === "end" \|\| closeStep === "archive"/u, 'closeStep=programs lands on 운영 기능 and never requests the stage tab');
+  assert.match(src, /closeStep === "end" \|\| closeStep === "archive"/u, 'the end/archive close steps are sent to the 개요 stage card');
   assert.doesNotMatch(src, /\.has\("closeStep"\)/u);
   assert.match(src, /openSettingsTab\(section\);\s*pendingHeadingFocusRef\.current = section;/u, 'the close-flow 다음 link opens its tab before the heading takes focus');
-  // Stage confirmation, guards and the close-flow step keep their one implementation inside the stage panel.
-  const stagePanel = src.indexOf('data-settings-panel="stage"');
-  assert.ok(stagePanel > 0 && src.indexOf('<StageTransitionConfirmation', stagePanel) > stagePanel && src.indexOf('개요로 돌아가기') > src.indexOf('<StageTransitionConfirmation'));
-  // The tab strip never reads the old anchors as tab ids.
   assert.match(WORK_TABS, /settings-tab-basics/u);
   assert.match(src, /basics: SETTINGS_TABS\.basics\.id,/u, 'the workspace takes its tab ids from the shared definition');
   assert.match(css, /\.tabPanel\[hidden\] \{ display: none; \}/u);

@@ -718,3 +718,28 @@ div.scheduleFields { grid-template-columns: minmax(0, 1fr); }
 .stageFold .cardStage {
   padding-inline: 0;
 }
+
+/* 행사 삭제: 페이지 맨 아래, 조직 관리자에게만 */
+.deleteZone {
+  display: grid;
+  gap: var(--s3);
+  margin-block-start: var(--s7);
+  padding-block-start: var(--s5);
+  border-block-start: 1px solid var(--line);
+}
+
+.deleteForm {
+  display: grid;
+  gap: var(--s3);
+  max-width: 32rem;
+}
+
+.deleteActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.deleteOpen {
+  justify-self: start;
+}

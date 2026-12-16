@@ -81,34 +81,26 @@ test('message badge opens the attention campaign history with a clear path back 
   assert.doesNotMatch(messages, /toggle=\{[^}]*ariaLabel/u);
 });
 
-test('settings owns forward-only stage confirmation and reuses the command id after an uncertain response', () => {
-  const settings = read('apps/web/app/console/events/[id]/settings/SettingsWorkspace.tsx');
-  // Stage lives in the fourth tab panel: bound the stage zone by its panel
-  // without pinning the exact tabpanel markup the UI worker chooses.
-  const panelAt = settings.indexOf('panel-settings-stage');
-  assert.notEqual(panelAt, -1, 'stage tabpanel must exist');
-  const stage = settings.slice(panelAt, panelAt + 12000);
-
-  assert.match(settings, /stage: text\(event\.stage\)\.toUpperCase\(\)/);
-  assert.match(stage, /진행 단계/);
+test('the 개요 stage card owns forward-only stage confirmation and reuses the command id after an uncertain response', () => {
+  // 2026-12-14 (owner): the transition moved from 행사 설정 to the 개요; StageTransition is the one executor.
+  const stage = read('apps/web/app/console/events/[id]/StageTransition.tsx');
   const confirmation = read('apps/web/app/console/console-ui/StageTransitionConfirmation.tsx');
-  assert.match(stage, /<StageTransitionConfirmation[^>]+label=\{eventStageLabel\(nextStage\)\}/);
-  assert.match(stage, /retry=\{Boolean\(stageCommandIdRef\.current && stageError\)\}/);
+  assert.match(stage, /<StageTransitionConfirmation[^>]+label=\{label\}/);
+  assert.match(stage, /retry=\{Boolean\(commandIdRef\.current && error\)\}/);
   assert.match(confirmation, /정말 \{label\} 단계로 전환합니다\?/);
   assert.match(confirmation, /aria-label=\{`\$\{actionText\} · \$\{label\} 단계로`\}/, 'accessible name includes the complete visible action plus its stage target');
   assert.match(confirmation, /같은 요청 다시 시도/);
   assert.match(confirmation, />\s*취소\s*</);
-  assert.match(settings, /stageCommandIdRef = useRef<string \| null>\(null\)/);
-  assert.match(settings, /if \(!stageCommandIdRef\.current\) stageCommandIdRef\.current = randomCommandId\(\)/);
-  assert.match(settings, /const commandId = stageCommandIdRef\.current/);
-  assert.match(settings, /command: "event\.stage"/);
-  assert.match(settings, /pendingSettingsRef\.current = attempt/);
-  assert.match(settings, /executeSettingsAttempt\(attempt, true\)/);
-  assert.match(settings, /진행 중으로 바꾸려면 입장 데스크를 하나 이상 가동하세요/);
-  assert.match(settings, /보관하려면 접수를 닫고 진행 중인 참여 프로그램을 모두 닫아야/);
-  assert.match(settings, /currentStage === "ARCHIVED"\s*\?\s*"보관된 행사는 읽기 전용입니다\."/);
-  assert.match(settings, /"단계 정보가 확인되지 않아 전환할 수 없습니다\."/);
-  assert.match(settings, /nextStage && !stageConfirm/);
+  assert.match(stage, /commandIdRef\.current \?\?= randomCommandId\(\)/);
+  assert.match(stage, /command: "event\.stage"/);
+  assert.match(stage, /setPending\(attempt\)/);
+  assert.match(stage, /void send\(pending, true\)/);
+  assert.match(stage, /command-receipts/);
+  assert.match(stage, /confirmsSettingsCommand\("event\.stage"/);
+  const overview = read('apps/web/app/console/events/[id]/EventOverview.tsx');
+  assert.match(overview, /입장 데스크를 하나 이상 가동하세요/);
+  assert.match(overview, /접수를 닫고, 진행 중인 참여 프로그램도 모두 닫아야/);
+  assert.match(overview, /stageTransitionGuard\(/);
 });
 
 test('overview uses a labeled entry progress visualization and removes action/problem/readiness blocks', () => {

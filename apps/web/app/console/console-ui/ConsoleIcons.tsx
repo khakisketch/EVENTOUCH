@@ -287,3 +287,12 @@ export function TicketIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+export function MegaphoneIcon({ className }: IconProps) {
+  return (
+    <svg className={baseClass(className)} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      <path d="M4 10v4h3l6 4V6l-6 4H4z" />
+      <path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11" />
+    </svg>
+  );
+}

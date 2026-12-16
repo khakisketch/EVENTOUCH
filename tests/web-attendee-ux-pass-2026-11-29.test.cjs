@@ -52,15 +52,10 @@ test("the consent block points at the notice's own retention line and names who 
   assert.match(privacy, /파기는 주최 측이 요청하고 처리합니다/u, "the privacy draft says the same: the organizer deletes, nothing is automatic");
 });
 
-test("the home explains the lock once and keeps the words for assistive technology", () => {
+test("the home has no locked entries; ticket-only games ask inside 참여하기", () => {
   const landing = read(`${EVENT}/home/AttendeeHomeLanding.tsx`);
-  // 2026-12-01: the one-line note above the menus became the heading of the ticket-only
-  // list, so the explanation is still said once and still not repeated on every entry.
-  assert.equal((landing.match(/티켓이 있으면 열려요/gu) ?? []).length, 1);
-  assert.match(landing, /title="티켓이 있으면 열려요"/u);
-  assert.doesNotMatch(landing, /<span className=\{L\.needTicket\}>/u);
-  // Tiles, round icons and rows all take the same lock; the ticket-holding home is unchanged.
-  assert.match(landing, /const needsTicket = \(menu: Menu\) => !hasTicket && NEEDS_TICKET\.has\(menu\.key\);/u);
-  assert.match(landing, /const lock = needsTicket \?/u);
-  assert.equal((landing.match(/\{menu\.label\}\{lock\}/gu) ?? []).length, 2);
+  const shell = read(`${EVENT}/home/HomeShell.tsx`);
+  // Reopened 2026-12-09 (owner: bottom capsule): the landing lists no menus, so there is nothing to lock on it.
+  assert.doesNotMatch(landing, /NEEDS_TICKET|티켓이 있으면 열려요/u);
+  assert.match(shell, /<PlayHub[\s\S]*?hasTicket=\{state\.hasTicket\}/u);
 });

@@ -87,7 +87,7 @@ test("status retries keep the in-tab bearer without new persistence", () => {
   // A failed in-memory recovery must not erase an older tab bearer that
   // storage rejected replacing. Other confirmed 404s still clear storage.
   assert.match(ticket, /if \(res\.status === 404 && ticket && !cancelled\) \{\s*if \(!\(hasRecovery && recoveryMode === "memory"\)\) clearStoredTicket\(slug\);\s*ticketRef\.current = \{ slug, ticket: "" \}/u);
-  assert.match(ticket, /\[slug, reloadTick, initialTicket\]/u);
+  assert.match(ticket, /\[slug, reloadTick, initialTicket, sample\]/u);
   assert.doesNotMatch(ticket, /localStorage\./u);
   assert.doesNotMatch(ticket, /document\.cookie/u);
 });

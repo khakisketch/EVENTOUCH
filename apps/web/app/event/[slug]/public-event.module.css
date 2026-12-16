@@ -128,6 +128,13 @@
   border-top: 0;
 }
 
+/* The place row is the fold's summary: it keeps the row's divider, and the venue card opens below it. */
+.venueFold > summary.factRow { border-top: 1px solid var(--line); cursor: pointer; list-style: none; }
+.venueFold > summary.factRow::-webkit-details-marker { display: none; }
+.venueFold > summary .factText { flex: 1; }
+.venueOpen { padding: 0 0 var(--s3); }
+.venuePlain { display: grid; gap: var(--s3); }
+
 .factRow .dday {
   position: static;
   margin-left: auto;
@@ -322,6 +329,21 @@
 
 .noticeList li:first-child {
   border-top: 0;
+}
+
+/* A notice with its own colors (owner 2026-12-14): a colored card whose words take the chosen ink. */
+.noticeList li[data-colored] {
+  margin-top: var(--s2);
+  padding: var(--s3);
+  border-top: 0;
+  border-radius: var(--radius-card);
+  word-break: keep-all;
+}
+.noticeList li[data-colored] h2,
+.noticeList li[data-colored] h3,
+.noticeList li[data-colored] :global(.rich-text),
+.noticeList li[data-colored] :global(.rich-text) :is(p, li, strong, em, a) {
+  color: inherit;
 }
 
 .noticeList h3,

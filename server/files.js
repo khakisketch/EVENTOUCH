@@ -263,7 +263,14 @@ function createFileService(database, { storageDir, fileStorage, env = process.en
     }
     return { considered: rows.length, purged: purged.length };
   }
-  return {upload,uploadGuest,uploadClientFile,readOperator,readPublic,readClientFile,purgeDeletedFiles};
+  // After an event is deleted its stored_files rows are gone; remove the bodies too. Best effort: a failure leaves an
+  // unreachable object (no row points to it) and is counted, not thrown, because the delete itself already committed.
+  async function removeObjects(keys) {
+    let failed = 0;
+    for (const key of keys) { try { await storage.remove(key); } catch { failed += 1; } }
+    return { failed };
+  }
+  return {upload,uploadGuest,uploadClientFile,readOperator,readPublic,readClientFile,purgeDeletedFiles,removeObjects};
 }
 module.exports = {createFileService, MAX_FILE_BYTES, startFilePurge};
 

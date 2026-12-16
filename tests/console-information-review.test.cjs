@@ -45,7 +45,7 @@ test("reward list keeps connection-only gifts in 확인 필요 with their own pi
 test("program draw box points at the quota draw screen and quiz grading names its rule", () => {
   const programs = read("console/events/[id]/programs/ProgramsWorkspace.tsx");
   assert.match(programs, /쿼터·등급·업체 대상 무대 추첨과 경품 연동은\{" "\}\s*<(?:Link|ProductLink) href=\{props\.closeHref\(`\/console\/events\/\$\{encodeURIComponent\(props\.eventId\)\}\/draws`\)\}>추첨·투표<\/(?:Link|ProductLink)> 화면에서 관리합니다/u); // Reopened 2026-11-26: the link uses the menu name 추첨·투표.
-  assert.match(programs, /자동 비교는 앞뒤 공백을 제외한 완전 일치 기준입니다/u);
+  assert.match(programs, /자동 비교는 띄어쓰기와 대소문자, 전각·반각 차이를 무시한 일치 기준입니다/u);
 });
 
 test("attendee home keeps six Korean task labels without exposing category keys", () => {
@@ -54,8 +54,9 @@ test("attendee home keeps six Korean task labels without exposing category keys"
     assert.ok(landing.includes(`label: "${label}"`), label);
   }
   assert.doesNotMatch(landing, />\{menu\.category\}</u);
-  assert.match(landing, /\{menu\.label\}/u);
-  assert.match(landing, /NEEDS_TICKET/u);
+  // Reopened 2026-12-11: the home's own entries are the four tiles, in Korean words (no bottom capsule).
+  const tiles = read("event/[slug]/home/HomeTiles.tsx");
+  for (const label of ["모바일 티켓", "행사 안내", "공지사항", "프로그램"]) assert.ok(tiles.includes(`label="${label}"`), label);
 });
 
 test("operations names booth load, unpublished map drafts, and can edit a desk", () => {

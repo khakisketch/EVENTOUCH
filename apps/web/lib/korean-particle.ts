@@ -23,3 +23,8 @@ export function roParticle(word: string): "로" | "으로" {
 export function eulParticle(word: string): "를" | "을" {
   return finalIndex(word) === 0 ? "를" : "을";
 }
+
+/** "가" after a vowel (or a word that does not end in Hangul), "이" after a final consonant. */
+export function iGaParticle(word: string): "이" | "가" {
+  return finalIndex(word) === 0 ? "가" : "이";
+}
