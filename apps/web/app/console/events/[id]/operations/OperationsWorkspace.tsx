@@ -2119,7 +2119,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               <DeskPoster eventName={state.eventName} slug={state.eventSlug} deskId={desk.id} deskName={desk.name || "입장 데스크"} nametag={desk.nametag !== false} publicBase={publicBase}
                 trigger={(open) => <ProductButton type="button" variant="ghost" className={styles.posterButton} onClick={open}>안내판 인쇄</ProductButton>} />
             ) : null}
-            access={desk && deskAccessEligible(desk) && (desk.action === "IN" || desk.action === "OUT") ? (
+            // 접수를 받을 수 있는 단계(READY·LIVE)에서만 접속 주소를 보인다. 준비 중·종료·보관 행사의 주소는 열어도 받을 수 없다.
+            access={desk && (state.stage === "READY" || state.stage === "LIVE") && deskAccessEligible(desk) && (desk.action === "IN" || desk.action === "OUT") ? (
               <DeskAccessLink eventId={eventId} deskId={desk.id} deskName={desk.name || "데스크"} action={desk.action} publicBase={publicBase} />
             ) : null}
             onEdit={() => {

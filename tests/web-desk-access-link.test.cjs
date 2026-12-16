@@ -68,7 +68,7 @@ test("DESK-01/H2: the setup screen links the desk only through the console path 
     assert.doesNotMatch(source, /로그인 주소/u, `${name} has no login address copy`);
   }
   // 슬롯은 가동 중인 입장·퇴장 데스크에만 채워진다.
-  assert.match(ops, /access=\{desk && deskAccessEligible\(desk\) && \(desk\.action === "IN" \|\| desk\.action === "OUT"\) \? \(/u);
+  assert.match(ops, /access=\{desk && \(state\.stage === "READY" \|\| state\.stage === "LIVE"\) && deskAccessEligible\(desk\) && \(desk\.action === "IN" \|\| desk\.action === "OUT"\) \? \(/u);
   assert.match(ops, /<DeskAccessLink eventId=\{eventId\} deskId=\{desk\.id\}/u);
   assert.match(ops, /\{poster\}\s*\{access\}/u, "it sits right under the attendee poster, in its own box");
   // 참가자 안내판과 달리 인쇄하지 않는다: 접속 주소는 종이로 붙이는 물건이 아니다.
@@ -78,4 +78,24 @@ test("DESK-01/H2: the setup screen links the desk only through the console path 
 test("DESK-03: the address carries no secret and no device identity", () => {
   assert.doesNotMatch(link, /localStorage|sessionStorage|document\.cookie/u);
   assert.doesNotMatch(link, /token|password|secret/iu);
+});
+
+test("DESK-03: a STAFF viewer runs the embedded desk only for desks assigned to it, and cannot switch direction", () => {
+  const entry = read(`${dir}/EntryHome.tsx`);
+  assert.match(entry, /const staffViewer = viewer\.role === "STAFF";/u);
+  assert.match(entry, /item\.type === "DESK" && \(!text\(item\.accountId\) \|\| item\.accountId === viewer\.id\)/u);
+  assert.match(entry, /\(!staffViewer \|\| assignedDeskIds\.has\(text\(desk\.id\)\)\)/u, "a staff account sees only its assigned desks");
+  assert.match(entry, /canRun: staffViewer \? desks\.some\(\(desk\) => desk\.open && \(desk\.action === "IN" \|\| desk\.action === "OUT"\)\) : may\("check\.scan"\)/u);
+  // 이 변경은 설정 권한을 주지 않는다: 데스크·행사 설정과 현장 등록은 여전히 운영자 권한(canWriteEvent)으로만 열린다.
+  assert.match(entry, /canStart: may\("event\.stage"\), canPrepare: may\("desk\.save"\), canRegister: may\("participant\.create"\)/u);
+  const work = read("apps/web/app/staff/StaffEventWork.tsx");
+  assert.match(work, /if \(!desk \|\| desk\.action === next \|\| switching \|\| writeLocked \|\| !operatorViewer\) return;/u);
+  assert.match(work, /!operatorViewer \? \(\s*\/\/[^\n]*\n\s*<p className=\{prizeStyles\.consolePlace\} data-desk-direction/u);
+  assert.doesNotMatch(entry, /enterHref|href=[{"`]\/staff/u, "the console path never links the frozen /staff screen");
+});
+
+test("DESK-03: the access link keeps its copy fallback inside the QR drawer and names who can sign in", () => {
+  assert.match(link, /\{manual && !qrOpen \? manualField :/u);
+  assert.match(link, /\{manual \? manualField : null\}/u, "the selectable address also shows inside the drawer");
+  assert.match(link, /현장 운영 권한이 있는 운영자 계정이나 이 데스크에 배정된 스태프 계정/u);
 });

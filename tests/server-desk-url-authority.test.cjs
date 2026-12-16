@@ -158,6 +158,25 @@ test('HT01: an unassigned STAFF account cannot scan and sees no desk; the desk U
   assert.equal(seen.length, 0, 'an unassigned staff account is not even told which desks exist');
 });
 
+test('DESK-03/06: an assigned STAFF account scans on its desk through the desk URL; revoking the assignment refuses the very next scan', async () => {
+  const event = await createFixture();
+  const assignment = await assign(event, accountIds.assigned, event.deskIn);
+  const view = await requestJson(harness.baseUrl, '/api/bootstrap', { cookie: cookies.assigned });
+  const seen = view.json?.state?.workspaces?.[event.id]?.desks ?? [];
+  assert.ok(seen.some((desk) => desk.id === event.deskIn), 'the assigned staff account is told about its own desk');
+  const first = await scan(event, event.participants[0], event.deskIn, { actor: 'assigned', assignmentId: assignment.id });
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  assert.equal((await checks(event)).length, 1);
+  // 근무 중 배정 회수(DESK-06): 같은 세션·같은 주소에서 다음 스캔부터 서버가 거절한다. 이미 확정된 기록은 그대로다.
+  const revoked = await command(event.id, 'staff.unassign', { id: assignment.id });
+  assert.equal(revoked.status, 200, JSON.stringify(revoked.json));
+  const after = await scan(event, event.participants[1], event.deskIn, { actor: 'assigned', assignmentId: assignment.id });
+  assert.ok([403, 404, 409].includes(after.status), `after revoke: ${after.status} ${JSON.stringify(after.json)}`);
+  assert.equal((await checks(event)).length, 1, 'the refused scan wrote nothing; the earlier check stays');
+  const view2 = await requestJson(harness.baseUrl, '/api/bootstrap', { cookie: cookies.assigned });
+  assert.equal((view2.json?.state?.workspaces?.[event.id]?.desks ?? []).length, 0, 'a revoked staff account no longer sees the desk');
+});
+
 test('HT01: a closed or deleted desk and an ended event refuse new scans on the server; records stay', async () => {
   const event = await createFixture();
   const first = await scan(event, event.participants[0], event.deskIn);

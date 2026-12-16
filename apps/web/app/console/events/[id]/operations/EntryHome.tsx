@@ -39,7 +39,14 @@ async function readSnapshot(eventId: string, signal: AbortSignal): Promise<Snaps
   const viewer = (state.viewer ?? {}) as { id?: unknown; role?: unknown };
   const may = (command: string) => canWriteEvent({ role: viewer.role, userId: viewer.id, memberships: state.memberships, eventId }, command);
   const raw = state.workspaces?.[eventId]?.desks;
-  const desks = (Array.isArray(raw) ? raw as Array<Record<string, unknown>> : []).filter((desk) => desk && text(desk.id) && !desk.deletedAt).map((desk) => ({
+  // 현장 장비 기획서 DESK-03: 데스크 주소는 기존 직원 로그인과 데스크별 배정으로 연다. 스태프 계정은 자기에게 배정된 데스크만 보고 다룬다
+  // (서버가 check.scan마다 배정을 다시 확인한다). 이 화면은 무엇을 보일지만 정한다.
+  const staffViewer = viewer.role === "STAFF";
+  const rawAssignments = state.workspaces?.[eventId]?.assignments;
+  const assignedDeskIds = new Set((Array.isArray(rawAssignments) ? rawAssignments as Array<Record<string, unknown>> : [])
+    .filter((item) => item && item.type === "DESK" && (!text(item.accountId) || item.accountId === viewer.id))
+    .map((item) => text(item.targetId)));
+  const desks = (Array.isArray(raw) ? raw as Array<Record<string, unknown>> : []).filter((desk) => desk && text(desk.id) && !desk.deletedAt && (!staffViewer || assignedDeskIds.has(text(desk.id)))).map((desk) => ({
     id: text(desk.id), name: text(desk.name), action: text(desk.action), open: desk.open !== false,
     nametag: desk.nametag !== false, mode: text(desk.mode) || "desk",
   }));
@@ -48,7 +55,7 @@ async function readSnapshot(eventId: string, signal: AbortSignal): Promise<Snaps
   const boothCount = Array.isArray(workspace.booths) ? (workspace.booths as unknown[]).length : 0;
   return {
     stage: text(event.stage), name: text(event.name), slug: text(event.slug), desks,
-    canRun: may("check.scan"), canStart: may("event.stage"), canPrepare: may("desk.save"), canRegister: may("participant.create"),
+    canRun: staffViewer ? desks.some((desk) => desk.open && (desk.action === "IN" || desk.action === "OUT")) : may("check.scan"), canStart: may("event.stage"), canPrepare: may("desk.save"), canRegister: may("participant.create"),
     // Same reading as staff-scope: a workspace without a stored mode is STAFF.
     staffBooths: stampOn && boothCount > 0 && workspace.stampMode !== "SELF", canBooth: may("booth.visit"),
   };

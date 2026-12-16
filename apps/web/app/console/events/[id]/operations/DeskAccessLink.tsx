@@ -20,7 +20,8 @@ export default function DeskAccessLink({ eventId, deskId, deskName, action, publ
   const [manual, setManual] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const fieldRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (manual) { fieldRef.current?.focus(); fieldRef.current?.select(); } }, [manual]);
+  // 자동 복사가 막히면 선택된 주소 칸을 보인다. QR 서랍이 열려 있으면 모달 뒤가 아니라 서랍 안에 보인다.
+  useEffect(() => { if (manual) { fieldRef.current?.focus(); fieldRef.current?.select(); } }, [manual, qrOpen]);
 
   async function copy() {
     if (!url) return;
@@ -36,14 +37,15 @@ export default function DeskAccessLink({ eventId, deskId, deskName, action, publ
   }
 
   const direction = action === "OUT" ? "퇴장" : "입장";
+  const manualField = (
+    <input ref={fieldRef} className={styles.url} type="text" readOnly value={url} aria-label="복사할 접속 주소"
+      onFocus={(event) => event.currentTarget.select()} onClick={(event) => event.currentTarget.select()} />
+  );
   return (
     <section className={styles.section} aria-label={`${deskName} 접속 주소`}>
       <p className={styles.heading}>운영자용 접속 주소</p>
-      <p className={styles.note}>{DESK_ACCESS_BANNER}. 이 주소를 연 노트북은 로그인한 뒤 {deskName}({direction})으로 바로 들어옵니다. 노트북을 바꿔도 같은 주소를 쓰면 됩니다.</p>
-      {manual ? (
-        <input ref={fieldRef} className={styles.url} type="text" readOnly value={url} aria-label="복사할 접속 주소"
-          onFocus={(event) => event.currentTarget.select()} onClick={(event) => event.currentTarget.select()} />
-      ) : <p className={styles.url} data-desk-access-url="">{url}</p>}
+      <p className={styles.note}>{DESK_ACCESS_BANNER}. 이 주소를 연 노트북은 로그인한 뒤 {deskName}({direction})으로 바로 들어옵니다. 현장 운영 권한이 있는 운영자 계정이나 이 데스크에 배정된 스태프 계정으로 로그인하며, 노트북을 바꿔도 같은 주소를 쓰면 됩니다.</p>
+      {manual && !qrOpen ? manualField : <p className={styles.url} data-desk-access-url="">{url}</p>}
       <div className={styles.actions}>
         <ProductButton type="button" variant="ghost" disabled={!url} onClick={() => void copy()}>주소 복사</ProductButton>
         <ProductButton type="button" variant="ghost" disabled={!url} aria-haspopup="dialog" aria-expanded={qrOpen} onClick={() => { setStatus(""); setQrOpen(true); }}>접속 QR</ProductButton>
@@ -55,6 +57,7 @@ export default function DeskAccessLink({ eventId, deskId, deskName, action, publ
           footer={<ProductButton type="button" variant="ghost" onClick={() => void copy()}>주소 복사</ProductButton>}>
           <p className={styles.banner} role="note">{DESK_ACCESS_BANNER}</p>
           <p className={styles.note}>{deskName} · {direction} 데스크를 운영자 노트북에서 여는 QR입니다.</p>
+          {manual ? manualField : null}
           <div className={styles.frame} data-desk-access-qr="">
             <div className={styles.qr}><QRCode value={url} size={220} level="Q" bgColor="#ffffff" fgColor="#16181c" title={`${deskName} 운영자 접속 QR`} /></div>
             <p className={styles.frameName}>{deskName} · {direction}</p>
