@@ -3,6 +3,8 @@
 // per-person count). Gacha booths (ticketKind DECREASE) spend tickets and are
 // not stamps, so they never take a slot.
 
+import type { BoothHoursLine } from "./booth-availability";
+
 export type StampChipTone = "open" | "waiting" | "closed" | "unknown";
 export type StampChip = { label: "진행중" | "대기중" | "종료" | "확인중"; tone: StampChipTone };
 
@@ -33,6 +35,8 @@ export type StampSlot = {
   imageId: string | null;
   // Set on the single slot that stands for a booth above MAX_SLOTS_PER_BOOTH.
   compact?: { count: number; limit: number };
+  // Operating hours of the booth (상시운영 or its start/end), carried once on the booth's first slot only.
+  hours?: BoothHoursLine;
 };
 
 // Maps boothOperatingStatus() text to the three words of the design. Anything
@@ -62,6 +66,7 @@ export function buildStampBoard<B extends StampBoardBooth>(
   booths: B[],
   ownVisits: Record<string, number>,
   operatingStatusOf: (booth: B) => string,
+  hoursOf?: (booth: B) => BoothHoursLine,
 ): StampSlot[] {
   const slots: StampSlot[] = [];
   for (const booth of booths) {
@@ -69,11 +74,13 @@ export function buildStampBoard<B extends StampBoardBooth>(
     const limit = Math.max(1, Math.trunc(booth.limit) || 1);
     const earnedCount = Math.min(limit, Math.max(0, Math.trunc(ownVisits[booth.id] ?? 0)));
     const chip = stampChipFor(operatingStatusOf(booth));
+    const hours = hoursOf?.(booth);
     if (limit > MAX_SLOTS_PER_BOOTH) {
       const count = Math.min(limit, Math.max(0, Math.trunc(ownVisits[booth.id] ?? 0)));
       slots.push({
         key: `${booth.id}:all`, boothId: booth.id, boothName: booth.name, position: 1, limit, earned: count > 0, first: true,
         chip: count >= limit ? null : chip, imageId: booth.stampImageId ?? null, compact: { count, limit },
+        ...(hours ? { hours } : {}),
       });
       continue;
     }
@@ -89,6 +96,7 @@ export function buildStampBoard<B extends StampBoardBooth>(
         first: index === 0,
         chip: earned ? null : chip,
         imageId: booth.stampImageId ?? null,
+        ...(hours && index === 0 ? { hours } : {}),
       });
     }
   }
@@ -97,10 +105,12 @@ export function buildStampBoard<B extends StampBoardBooth>(
 
 // Spoken description of one slot; the chip text is part of it so the status
 // never depends on colour or on the visual chip alone.
+// The booth's operating hours are read once, with its first slot.
 export function stampSlotLabel(slot: StampSlot): string {
-  if (slot.compact) return `${slot.boothName} 스탬프 ${slot.compact.count}/${slot.compact.limit}, 획득 ${slot.compact.count}개${slot.chip ? `, ${slot.chip.label}` : ""}`;
+  const hours = slot.hours ? `, ${slot.hours.spoken}` : "";
+  if (slot.compact) return `${slot.boothName} 스탬프 ${slot.compact.count}/${slot.compact.limit}, 획득 ${slot.compact.count}개${slot.chip ? `, ${slot.chip.label}` : ""}${hours}`;
   const count = slot.limit > 1 ? ` ${slot.position}/${slot.limit}` : "";
-  return `${slot.boothName} 스탬프${count}, ${slot.earned ? "획득함" : `미획득, ${slot.chip?.label ?? ""}`}`;
+  return `${slot.boothName} 스탬프${count}, ${slot.earned ? "획득함" : `미획득, ${slot.chip?.label ?? ""}`}${hours}`;
 }
 
 export type StampAlertKind = "limit" | "ended";

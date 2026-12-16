@@ -29,7 +29,7 @@ import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
 import { useUnsavedNavigationGuard } from "../../../../lib/use-unsaved-navigation-guard";
 import type { GuestReceiptPointer } from "../../../../lib/receipt-recovery";
 import { useCommandIds, useGuestReceipts } from "../../../../lib/use-guest-receipts";
-import { boothCanAttempt, boothOperatingStatus, isBoothContextChanged } from "../../../../lib/booth-availability";
+import { boothCanAttempt, boothHoursLine, boothOperatingStatus, isBoothContextChanged } from "../../../../lib/booth-availability";
 import { captureServerClock, readServerClock, type ServerClock } from "../../../../lib/server-clock";
 import { consumeTicketIntake, fetchAttendeeTicket, forgetRefusedTicket, settleVerifiedTicket } from "../../../../lib/attendee-ticket-intake";
 import { noTicketHereNote } from "../attendee-guidance";
@@ -2124,6 +2124,9 @@ function StampTab({
   const [manualOpen, setManualOpen] = useState(false);
   const clock = readServerClock(serverClock);
   const operatingStatusOf = (booth: HomeBooth) => stampStatus ? "상태 확인 필요" : boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs);
+  // 운영시간 줄은 관리자가 저장한 startsAt/endsAt을 그대로 읽는다(새 데이터 없음). 대기중 배지의 두 상태(시작 전 / 일시 중단)는
+  // 같은 boothOperatingStatus와 서버 시각에서 가른다.
+  const hoursOf = (booth: HomeBooth) => boothHoursLine(booth, clock?.now ?? null, clock?.uncertaintyMs);
   const imageSrc = (fileId: string) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`;
   // A gacha booth has no per-person count; the ticket balance is its limit.
   const availableBooths = stampStatus ? [] : booths.filter((booth) => boothCanAttempt(boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs)) &&
@@ -2225,7 +2228,7 @@ function StampTab({
     }
   }
 
-  const boardSlots = buildStampBoard(booths, ownVisits, operatingStatusOf);
+  const boardSlots = buildStampBoard(booths, ownVisits, operatingStatusOf, hoursOf);
   const ticketBooths = booths.filter((booth) => booth.ticketKind !== "NONE");
   const manualForced = code.trim() !== "" || pending || busy;
   // 부스 QR 스캔 (mockup ⑩, 2026-12-16): the board comes first and its QR button opens a full-screen camera like a
@@ -2353,6 +2356,7 @@ function StampTab({
               <ul className={styles.stampBoothList}>
                 {ticketBooths.map((booth) => {
                   const operatingStatus = operatingStatusOf(booth);
+                  const hours = hoursOf(booth);
                   return (
                     <li className={styles.stampBooth} key={booth.id}>
                       <div className={styles.stampBoothMain}>
@@ -2360,6 +2364,9 @@ function StampTab({
                           <span className={styles.stampBoothName}>{booth.name}</span>
                           <span className={styles.stampBoothStatus} data-tone={stampChipFor(operatingStatus).tone}>{operatingStatus}</span>
                         </div>
+                        <p className={styles.stampBoothInventory} data-booth-hours={booth.id}>
+                          {`운영시간 ${hours.text}${hours.note ? ` · ${hours.note}` : ""}`}
+                        </p>
                         <p className={styles.stampBoothInventory}>
                           {booth.ticketKind === "INCREASE" ? `이용권 +${booth.ticketQty}장 받기` : `이용권 -${booth.ticketQty}장 (가챠) · 내 이용 ${ownVisits[booth.id] ?? 0}회`}
                         </p>
