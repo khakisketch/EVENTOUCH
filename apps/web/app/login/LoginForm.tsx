@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { safeNextPath, chooseOrganizationHref } from "../auth-redirect";
 import { returnNotice } from "./login-copy";
+import { staffAwareDestination } from "./staff-desk-url";
 import { resetOperatorContext } from "../../lib/operator-context";
 import { resetConsoleAutoEntry } from "../console/console-auto-entry";
 import styles from "../auth-entry.module.css";
@@ -166,11 +167,8 @@ export default function LoginForm() {
         // tab context is dropped first for the same reason as above.
         let destination = defaultHomeForRole(role);
         if (safeRequested) {
-          if (role === "STAFF" && safeRequested.startsWith("/console")) {
-            destination = "/staff";
-          } else {
-            destination = safeRequested;
-          }
+          // 스태프는 데스크 접속 주소(DESK-03·04)만 /console로 갈 수 있다. 그 밖의 /console 목적지는 /staff다.
+          destination = staffAwareDestination(role, safeRequested);
         }
         resetOperatorContext();
         router.replace(destination);
@@ -251,10 +249,7 @@ export default function LoginForm() {
         // STAFF accounts work from the assignment hub, not the operator
         // console. Other roles keep the requested deep link; the target
         // screen still enforces its own access server-side.
-        destination =
-          role === "STAFF" && safeRequested.startsWith("/console")
-            ? "/staff"
-            : safeRequested;
+        destination = staffAwareDestination(role, safeRequested);
       }
       // Epoch already moved at submit start, so a still-pending /auth/me
       // read cannot land after this and clear the fresh context. Drop the

@@ -144,7 +144,8 @@ test('H8: the console receiving screen offers 부스 only for STAFF-mode booths;
   // The desk-only machinery keys off the desk task: exits/arrivals use `task`, the F2/F3 shortcuts use deskKeys, the draft guard is generic.
   // Arrival P0 (2026-12-03): the mounted DeskKeys also wait for the arrival gate and an operator-confirmed card.
   assert.match(work, /const exitsOn = Boolean\(embedded\) && task === "desk" &&/u);
-  assert.match(work, /const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen;/u);
+  // 2026-12-16 HD1 (docs/design-decisions.md): the shortcuts also stay off while a desk-mode result is held.
+  assert.match(work, /const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen && !deskHold;/u);
   assert.match(work, /<DeskKeys enabled=\{deskKeys && arrivalActionable\(\) && !switchedUnconfirmed\} handlers=\{\{/u);
   assert.match(work, /F3: canSwitchDirection && !arrivalBusy \? \(\) => void switchDirection\(selectedDesk\?\.action === "OUT" \? "IN" : "OUT"\) : undefined/u,
     "F3 keeps the desk direction switch while only the arrival move is gated");
