@@ -238,6 +238,17 @@ function publicModule(module, responses, attendeeId = null) {
   return projected;
 }
 
+function ownTicketBalance(source, attendeeId) {
+  const initial = Number(source.ticketInitial);
+  let balance = Number.isInteger(initial) && initial >= 0 && initial <= 999 ? initial : 0;
+  for (const visit of array(source.visits)) {
+    if (!visit || visit.corrected === true || visit.participantId !== attendeeId) continue;
+    const delta = Number(visit.delta);
+    if (Number.isInteger(delta)) balance += delta;
+  }
+  return balance;
+}
+
 function stampGoalProjection(value) {
   const goal = object(value);
   const count = Number(goal.count);
@@ -496,7 +507,7 @@ function publicWorkspace(value, event, participant = null) {
   // Attendee pages never need desk records; a desk is only named by its own poster.
   const desks = [];
   const booths = array(source.booths).map((booth) => pick(booth, [
-    'id', 'name', 'zone', 'status', 'capacity', 'limit', 'used', 'startsAt', 'endsAt',
+    'id', 'name', 'zone', 'status', 'capacity', 'limit', 'used', 'startsAt', 'endsAt', 'ticketKind', 'ticketQty',
   ]));
   const workspace = {
     participants: projectedParticipant ? [projectedParticipant] : [],
@@ -529,7 +540,9 @@ function publicWorkspace(value, event, participant = null) {
     assignments: [],
     checks: [],
     // A corrected (wrongly scanned) stamp no longer counts for the attendee.
-    visits: own(source.visits).filter((item) => item && item.corrected !== true).map((item) => pick(item, ['id', 'boothId', 'participantId', 'at'])),
+    visits: own(source.visits).filter((item) => item && item.corrected !== true).map((item) => pick(item, ['id', 'boothId', 'participantId', 'at', 'delta', 'balanceAfter'])),
+    // Only the viewer's own balance is derived; other attendees' visits are never in `source`.
+    ...(allowedFeatures.has('stamp') && attendeeId ? { ticketBalance: ownTicketBalance(source, attendeeId) } : {}),
     modules,
     responses: own(source.responses).map((item) => ({
       ...pick(item, ['id', 'moduleId', 'participantId', 'answer', 'comment', 'at']),

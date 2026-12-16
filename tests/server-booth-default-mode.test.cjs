@@ -112,6 +112,17 @@ test('a duplicate keeps the source mode; a source that never stored one stays ST
   }
 });
 
+test('a duplicate keeps the starting ticket setting', async () => {
+  const source = await insertLegacyEvent('dup-tickets', { participants: [], desks: [], booths: [], stampMode: 'SELF', ticketInitial: 3 });
+  const dup = await api(`/api/events/${source}/duplicate`, {
+    method: 'POST', cookie: cookies.agency,
+    body: { commandId: commandId(), name: '이용권 복제', slug: `bdm-dup-tickets-${crypto.randomUUID().slice(0, 8)}`, date: '2026-12-05', start: '10:00', end: '17:00', capacity: 50 },
+  });
+  assert.equal(dup.status, 201, JSON.stringify(dup.json));
+  eventIds.push(dup.json.event.id);
+  assert.equal((await storedWorkspace(dup.json.event.id)).ticketInitial, 3);
+});
+
 test('existing events keep their stored mode and old rows without one read as STAFF without being rewritten', async () => {
   const staffId = await insertLegacyEvent('existing-staff', { participants: [], desks: [], booths: [], stampMode: 'STAFF' });
   const selfId = await insertLegacyEvent('existing-self', { participants: [], desks: [], booths: [], stampMode: 'SELF' });
