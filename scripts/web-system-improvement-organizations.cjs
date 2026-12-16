@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openStudioPanel, messageStep } = require('./ui-journey-helpers.cjs');
+const { openStudioPanel, messageStep, openRecipientList } = require('./ui-journey-helpers.cjs');
 const captureRoot = process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`system-improvement-20261024/ux-${runStamp()}`);
 const runId = process.env.EVENTOUCH_AUDIT_RUN_ID || new Date().toISOString().replace(/[:.]/g, '-');
 const OUT = path.join(captureRoot, `organizations-${runId}`);
@@ -106,7 +106,11 @@ async function main() {
         // The staff desk keeps the account menu inside its "계정·조직·키오스크" fold.
         const summary = page.locator('summary[aria-label="계정·조직·키오스크"]');
         if (await summary.isVisible().catch(() => false)) await summary.click();
-        await page.locator('button[aria-haspopup="dialog"]:visible').first().click();
+        // The console rail also holds 「대형 화면」 (aria-haspopup=dialog, opens the screen drawer); the account menu's
+        // own trigger is the one that controls #operator-menu. The staff desk has only its fold's trigger.
+        const accountTrigger = page.locator('button[aria-controls="operator-menu"]:visible');
+        if (await accountTrigger.count()) await accountTrigger.first().click();
+        else await page.locator('button[aria-haspopup="dialog"]:visible').first().click();
       }
       await panel.waitFor();
       return panel;
@@ -231,9 +235,10 @@ async function main() {
     await first.goto(`${f.baseUrl}/console/events/${cEvent}/messages`);
     await first.locator('#message-compose-open').click();
     // Reopened 2026-11-24 (시안 A): the sentence (with its three pills) is the always-visible composer marker.
-    await first.locator('#campaign-step-heading').waitFor();
+    await first.locator('#campaign-recipients-title').waitFor();
+    await openRecipientList(first); // the manual pick list sits in the 「명단에서 직접 선택」 fold
     await first.getByRole('checkbox', { name: /신규 C 참가자/ }).first().check(); await messageStep(first, 2);
-    const simulation = first.getByLabel('모의 발송으로 기록', { exact: false });
+    const simulation = first.getByLabel('실제 전송 없이 모의 기록', { exact: false });
     check('fresh org starts in locked simulation mode without inherited real send', await simulation.isChecked() && await simulation.isDisabled());
     await capture(first, 'new-org-simulation-only-390');
     await inspect(first, 'new-org-simulation-only-390');

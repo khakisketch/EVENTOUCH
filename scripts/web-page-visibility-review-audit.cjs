@@ -52,7 +52,11 @@ async function main() {
     await attendee.goto(eventUrl, { waitUntil: 'networkidle' });
     await attendee.locator('[data-guide-when]').waitFor();
     await attendee.getByRole('heading', { name: '합성 프로그램 일정', exact: true }).waitFor();
-    await attendee.locator('#public-venue').getByRole('heading', { name: '장소', exact: true }).waitFor(); // the venue section's own heading, not any other 장소 text
+    // AD1 (2026-12-10): the venue is one fold row of the guide (no 장소 heading of its own); tapping the place opens its card.
+    const venueFold = attendee.locator('details#public-venue');
+    await venueFold.locator('summary[data-guide-where]').waitFor();
+    if (!await venueFold.evaluate(element => element.open)) await venueFold.locator(':scope > summary').click();
+    await attendee.waitForFunction(() => document.querySelector('details#public-venue')?.open === true);
     const publicProgramDates = async () => attendee.getByRole('region', { name: '일정', exact: true }).locator('h3 time[datetime]').evaluateAll(elements => elements.map(element => element.getAttribute('datetime')));
     assert.deepEqual(await publicProgramDates(), ['2027-01-16', '2027-01-17'], 'each program day exposes its actual date in datetime');
     await screen.goto(`${fixture.baseUrl}/screen/${fixture.slug}`, { waitUntil: 'networkidle' });

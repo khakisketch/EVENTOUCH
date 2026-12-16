@@ -48,6 +48,9 @@ async function main() {
     };
     const toAll = async () => {
       await p.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
+      // Since 2026-12-09 (작업판) only the opened program's card is shown: choose its list row first.
+      const pick = p.getByRole('button', { name: /주관식 채점 검수/ });
+      if (await pick.count() && !await card.isVisible()) await pick.first().click();
       const row = card.locator(':scope > details').first();
       if (!await row.evaluate(el => el.open)) await row.locator(':scope > summary').click();
     };

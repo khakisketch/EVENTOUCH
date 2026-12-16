@@ -1,7 +1,7 @@
 'use strict';
 const { messageStep, openRecipientList, openMessagePanel, openMessageMore } = require('./ui-journey-helpers.cjs');
 
-const { chooseRadio, settleLayout } = require('./ui-journey-helpers.cjs');
+const { chooseRadio, settleLayout, settleConsoleLanding } = require('./ui-journey-helpers.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -32,6 +32,8 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
       check(`${name}: no blocking accessibility findings ${JSON.stringify(findings)}`, findings.length === 0);
     };
     // Event creation asks for its two required fields before optional setup.
+    // AF1: the first /console visit of a tab opens the sole LIVE event's overview; pass that landing once, later visits show the list.
+    await settleConsoleLanding(page, f.baseUrl);
     for (const size of [{width:1280,height:900},{width:1280,height:600},{width:390,height:844},{width:320,height:568}]) {
       await page.setViewportSize(size);
       await page.goto(`${f.baseUrl}/console`, { waitUntil: 'networkidle' });

@@ -1247,7 +1247,7 @@
 .analysisBox .metricGrid[data-quiet] .metricRowTriple strong { font-size: var(--text-lg); }
 
 /* W69: docked editing, saved document and infrequent report actions. */
-.reportHistory { margin: var(--s3) 0; color: var(--muted); }
+.reportHistory { margin: var(--s3) 0; color: var(--muted); min-width: 0; /* a grid item: without this its tab row sets the column to the tabs' width and the page scrolls sideways on a phone */ }
 .reportHistory > summary, .analysisDisclosure > summary { cursor: pointer; font-size: var(--text-sm); font-weight: 600; padding: var(--s2) 0; }
 .inlineEditor { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); padding: var(--s4); min-width: 0; display: grid; gap: var(--s3); }
 .inlineEditor > header { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }

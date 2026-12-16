@@ -66,7 +66,8 @@ test('console-audit-covers-all-17-menus-with-registry-titles', () => {
     const screen = audit.SCREENS.find((item) => item.key === key);
     assert.ok(screen, `audit covers ${key}`);
     // One title per bundle (V3.3 V8): 경품 지급 shows 현장 관리 and 현장 사진·기간 분석 show 결과 보고서; the registry keeps each screen's own name.
-    const heading = { rewards: '행사 운영', photos: '결과 보고서', analysis: '결과 보고서' }[key] ?? title;
+    // 프로그램 is a child page of 행사 운영 (console-navigation parent), so its H1 is the bundle's 행사 운영 too.
+    const heading = { rewards: '행사 운영', programs: '행사 운영', photos: '결과 보고서', analysis: '결과 보고서' }[key] ?? title;
     assert.equal(screen.title, heading, `${key} pins its H1 literally`);
     assert.match(navigation, new RegExp(`title: "${title}"`), `registry still ships ${JSON.stringify(title)}`);
   }

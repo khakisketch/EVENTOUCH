@@ -428,10 +428,10 @@ async function main() {
     await page.goto(base + '/messages');
     await page.locator('#message-compose-open').click();
     // Reopened 2026-12-02 (V3.3): opening the composer focuses the heading of its first step (수신자 선택).
-    await page.locator('#campaign-step-heading').waitFor();
-    await page.waitForFunction(() => document.activeElement?.id === 'campaign-step-heading');
+    await page.locator('#campaign-recipients-title').waitFor();
+    await page.waitForFunction(() => document.activeElement?.id === 'campaign-recipients-title');
     check('opening the composer focuses recipient selection', true);
-    await page.locator('#message-compose-close').click();
+    await page.locator('#campaign-compose-cancel').click();
     await page.waitForFunction(() => document.activeElement?.id === 'message-compose-open');
     check('closing the composer restores focus to the history action', true);
     await page.evaluate(() => { document.body.setAttribute('tabindex', '-1'); document.body.focus(); });
@@ -742,7 +742,7 @@ async function main() {
     const approvedDestinations = [
       {label:'개요',href:eventBasePath},
       // Reopened 2026-12-01 (메뉴 8개): 행사 페이지 holds /content and /page, 참여 프로그램 holds /draws, 현장 관리 holds /rewards, 결과 보고서 holds /photos and /analysis; 현장 모드 is on no menu; 행사 설정 is pinned as the last, untitled row.
-      ...[['참가자','participants'],['메시지','messages'],['행사 페이지','content'],['참여 프로그램','programs'],['현장 관리','operations'],['결과 보고서','reports'],['행사 설정','settings']].map(([label,route])=>({label,href:`${eventBasePath}/${route}`})),
+      ...[['참가자','participants'],['메시지','messages'],['행사 페이지','content'],['참여 프로그램','programs'],['행사 운영','operations'],['결과 보고서','reports'],['행사 설정','settings']].map(([label,route])=>({label,href:`${eventBasePath}/${route}`})),
     ];
 
     check(

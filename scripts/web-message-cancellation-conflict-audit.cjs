@@ -83,9 +83,10 @@ const { messageStep, openRecipientList, openMessageMore } = require('./ui-journe
     await page.locator('#campaign-title').fill('합성 안내');
     await page.locator('#campaign-body').fill('작성한 내용은 보존됩니다.');
     await messageStep(page, 3);
-    await page.getByRole('checkbox', { name: /^모의 발송으로 기록/ }).check();
+    await page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ }).check();
     await page.locator('#campaign-submit').click();
-    const confirm = page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '모의 발송 기록', exact: true });
+    // W14+: 「발송 전 확인」 opens the confirm dialog; its final button is now 「모의 기록 남기기」.
+    const confirm = page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '모의 기록 남기기', exact: true });
     await confirm.waitFor();
     // V3.3: the final button waits for the confirm checkbox of step 3.
     await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('checkbox').check();
@@ -94,6 +95,9 @@ const { messageStep, openRecipientList, openMessageMore } = require('./ui-journe
     await f.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(changed)]);
     const response = await Promise.all([page.waitForResponse(r => r.url().endsWith('/commands') && r.request().method() === 'POST'), confirm.click()]);
     assert.equal(response[0].status(), 409, 'a new cancellation conflict invalidates the final review');
+    // The refused review stays open as a dialog (the 409 error shows inside it); 돌아가기 returns to the compose page where the reload button waits.
+    const refused = page.getByRole('dialog');
+    if (await refused.count()) { await refused.getByRole('button', { name: '돌아가기', exact: true }).click(); await refused.waitFor({ state: 'hidden' }); }
     await page.getByRole('button', { name: '최신 수신자 불러오기', exact: true }).click();
     await page.getByText(/신청 상태와 취소 기록이 일치하지 않는 2명/).waitFor();
     // The one chosen person is now cancelled, so the reload left nobody selected and step 2 is closed: choose someone to read the kept draft.

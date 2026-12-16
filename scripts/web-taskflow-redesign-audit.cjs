@@ -50,7 +50,7 @@ let stage = 'setup';
     await page.getByRole('button',{name:'그룹 변경',exact:true}).waitFor();
     assert.equal(await page.locator('summary').filter({hasText:'선택 작업'}).count(),0);
     await page.getByRole('button',{name:'신청 취소',exact:true}).waitFor();
-    await page.getByPlaceholder('이름·소속·연락처 검색').fill('감사 참가자 1');
+    await page.getByRole('searchbox', { name: '이름·소속·연락처 검색' }).fill('감사 참가자 1');
     await shot('roster-actions-1280.png'); await a11y();
     stage = 'modal file drop and guarded close';
     await page.getByRole('button',{name:'명단 가져오기',exact:true}).click();
@@ -76,7 +76,7 @@ let stage = 'setup';
     await modal.getByRole('button',{name:'가져오기 닫기',exact:true}).click();
     await modal.waitFor({state:'hidden'});
     assert.equal(await page.getByRole('button',{name:'명단 가져오기',exact:true}).evaluate(el=>el===document.activeElement),true,'modal dismissal restores the trigger focus');
-    assert.equal(await page.getByPlaceholder('이름·소속·연락처 검색').inputValue(),'감사 참가자 1');
+    assert.equal(await page.getByRole('searchbox', { name: '이름·소속·연락처 검색' }).inputValue(),'감사 참가자 1');
     assert.equal(await page.getByRole('checkbox',{name:'감사 참가자 1 선택',exact:true}).isChecked(),true);
     stage = 'import commit response loss and status lookup';
     await page.getByRole('button',{name:'명단 가져오기',exact:true}).click();
@@ -102,7 +102,7 @@ let stage = 'setup';
     // Reopened 2026-11-24 (owner: 시안 A): one sentence with three pills opening folded panels. Panels
     // neither hide nor gate each other, and 발송 검토 keeps every validation.
     await page.goto(base+'/messages'); await page.locator('#message-compose-open').click();
-    await page.waitForFunction(()=>document.activeElement?.id==='campaign-step-heading');
+    await page.waitForFunction(()=>document.activeElement?.id==='campaign-recipients-title');
     assert.match(await page.locator('#recipient-summary').innerText(),/선택 0명/);
     // V3.3: step 2 (and its 발송 검토) opens only once someone is chosen; the empty state keeps 다음 disabled with its reason.
     assert.equal(await page.locator('#campaign-step-next').isDisabled(),true,'empty recipients keep the next step disabled');

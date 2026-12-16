@@ -6,7 +6,7 @@ const path = require('node:path');
 const axeSource = require('axe-core').source;
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openStudioPanel } = require('./ui-journey-helpers.cjs');
+const { openStudioPanel, openGuideIntro } = require('./ui-journey-helpers.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 
 async function scenario(kind, out, choice = 'latest') {
@@ -109,6 +109,7 @@ async function scenario(kind, out, choice = 'latest') {
       const publicContext = await browser.newContext();
       const publicPage = await publicContext.newPage();
       await publicPage.goto(`${fixture.baseUrl}/event/${fixture.eventId}`, { waitUntil: 'networkidle' });
+      await openGuideIntro(publicPage); // AD1: 행사 소개 is folded on the guide
       await publicPage.getByText(visibleIntro, { exact: true }).waitFor();
       await publicContext.close();
     }

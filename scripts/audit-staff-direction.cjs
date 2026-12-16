@@ -27,8 +27,12 @@ function startButton(page, direction = '(?:입장|퇴장)') {
 async function confirmDeskDirection(page, direction = '(?:입장|퇴장)') {
   const review = page.getByRole('region', { name: '데스크 업무 방향을 확인해 주세요' });
   const confirm = review.getByRole('button', { name: new RegExp(`^${direction} 업무 확인$`) }).or(startButton(page, direction)).first();
+  // The start button also opens the camera; that happens a moment after the button hides, so wait for 「카메라 끄기」
+  // before turning it off again (an immediate click found nothing and left the camera running).
+  const opensCamera = await startButton(page, direction).isVisible();
   await confirm.click();
   await confirm.waitFor({ state: 'hidden' });
+  if (opensCamera) await page.getByRole('button', { name: '카메라 끄기', exact: true }).waitFor({ state: 'attached', timeout: 4000 }).catch(() => {});
   await page.getByLabel('계정·조직·키오스크').waitFor({ state: 'visible', timeout: 15000 });
   await turnCameraOff(page);
   await page.evaluate(() => document.querySelector('details')?.removeAttribute('open'));

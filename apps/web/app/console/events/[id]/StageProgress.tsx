@@ -48,7 +48,7 @@ export default function StageProgress({ stages, currentId, nextBlocked, eventId,
   return (
     <section id="event-stage" className={styles.card} aria-labelledby="stage-progress-heading">
       <div className={styles.head}>
-        <h3 id="stage-progress-heading">진행 단계</h3>
+        <h2 id="stage-progress-heading">진행 단계</h2>
         <span>지금 · {stages[currentIndex]?.label ?? "단계 미정"}</span>
       </div>
       <ol className={styles.steps}>
