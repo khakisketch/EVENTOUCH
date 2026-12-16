@@ -144,8 +144,13 @@ const snapshot = async (page, name) => {
     assert.deepEqual(guestAttempts[0], guestAttempts[2]);
     // A pending edit is reviewed on the content's own row; the drawer's 수정안 확인 hands it over.
     const openEditReview = async () => {
-      await manager.getByRole('button', { name: /^검토할 것/ }).click();
-      await manager.locator(`#review-question-${mine.id}`).getByRole('button', { name: '수정안 확인' }).click();
+      // 2026-12-16: 새로고침해도 「응답·검토」 탭이 그대로라 「전체 프로그램」의 「검토할 것」 단추가 숨어 있을 수 있다. 보이면 눌러 열고,
+      // 이미 검토 탭이면 곧바로 그 행의 「수정안 확인」으로 간다.
+      const row = manager.locator(`#review-question-${mine.id}`);
+      const toggle = manager.getByRole('button', { name: /^검토할 것/ });
+      await toggle.or(row).first().waitFor({ state: 'visible' });
+      if (!await row.isVisible()) await toggle.click();
+      await row.getByRole('button', { name: '수정안 확인' }).click();
     };
     const publicBefore = await f.helpers.requestJson(f.harness.baseUrl, `/api/public/events/${f.slug}`);
     const publicQuestion = publicBefore.json.workspace.questions.find(q => q.id === mine.id);

@@ -96,11 +96,12 @@ async function main() {
     await fields.waitForURL(/\/form$/);
     await fields.getByRole('heading', { name: '행사 페이지', exact: true, level: 1 }).waitFor();
     assert.match(fields.url(), /\/form$/, 'the old fields address redirects to the form tab');
-    await fields.getByRole('heading', { name: '항목 관리', exact: true }).waitFor();
+    await fields.getByRole('heading', { name: '신청 양식', exact: true, level: 2 }).waitFor();
     await fields.getByRole('button', { name: '항목 추가', exact: true }).click();
     await fields.locator('#field-label').fill('보존할 합성 항목');
     // The draft guard asks before the unsaved field is left through a bundle tab; dismissing keeps the input and the screen.
-    await fields.getByRole('link', { name: '안내 내용', exact: true }).click();
+    // 2026-12-16: 묶음 탭 줄이 없고 「편집할 페이지」 목록의 「공지」가 같은 묶음의 다른 화면으로 가는 링크다.
+    await fields.getByRole('navigation', { name: '편집할 페이지' }).getByRole('link', { name: /^공지/ }).click();
     assert.equal(await fields.locator('#field-label').inputValue(), '보존할 합성 항목');
     assert.match(fields.url(), /\/form$/);
     accept = true;

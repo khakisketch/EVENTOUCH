@@ -218,7 +218,9 @@ async function main() {
     assert.equal(await attendee.locator('#public-venue').count(), 0);
     await attendee.goto(`${eventUrl}/home`, { waitUntil: 'networkidle' });
     await attendee.getByRole('button', { name: /^모바일 티켓/u }).waitFor();
-    assert.equal(await attendee.getByRole('button', { name: /^공지사항/u }).count(), 0);
+    // 2026-12-16 (AG1): 공지사항은 기본 네 칸의 하나라 칸은 남고, 메뉴를 끄면 칸이 공지를 내보이지 않는다(「아직 없어요」).
+    assert.equal(await attendee.getByRole('button', { name: /^공지사항/u }).count(), 1);
+    assert.match(await attendee.getByRole('button', { name: /^공지사항/u }).innerText(), /아직 없어요/);
     await ticketPage.reload({ waitUntil: 'networkidle' });
     await ticketPage.getByText('2027-01-16', { exact: true }).first().waitFor();
     await registration.reload({ waitUntil: 'networkidle' });

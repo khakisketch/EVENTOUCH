@@ -1,4 +1,5 @@
 'use strict';
+const { contentTab } = require('./ui-journey-helpers.cjs');
 // Two-operator publication races against the real API and synthetic data.
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -126,7 +127,7 @@ async function main() {
     await publishPage({});
     const program = (await command('program.save', { title: '합성 일정', date: '2027-01-16', start: '10:00', end: '11:00', mode: 'draft' })).program;
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: /^일정/ }).click();
+    await contentTab(page, '일정').click();
     await openReview('합성 일정'); await publishPage({ showPrograms: false });
     assert.equal((await submit('program')).status(), 409); await blocked();
     assert.equal((await read()).program.find(item => item.id === program.id).published, false);
@@ -138,7 +139,7 @@ async function main() {
     const venue = (await read()).venue;
     await command('venue.save', { name: '합성 장소', address: '합성로 1', mode: 'draft', expectedVersion: venue.version || 0 });
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: /^장소 안내/ }).click();
+    await contentTab(page, '장소 안내').click();
     await page.getByRole('button', { name: '게시 검토', exact: true }).click();
     await dialog.getByRole('heading', { name: '장소 안내 게시 검토' }).waitFor();
     await publishPage({ showVenue: false });
@@ -154,7 +155,7 @@ async function main() {
     const venueBeforeFeatureChange = (await read()).venue;
     await command('venue.save', { name: '합성 장소 변경', address: '합성로 2', mode: 'draft', expectedVersion: venueBeforeFeatureChange.version });
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: /^장소 안내/ }).click();
+    await contentTab(page, '장소 안내').click();
     await page.getByRole('button', { name: '게시 검토', exact: true }).click();
     await dialog.getByRole('heading', { name: '장소 안내 게시 검토' }).waitFor();
     const event = (await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [f.eventId])).rows[0].payload;
@@ -171,7 +172,7 @@ async function main() {
     await publishPage({});
     const refreshDraft = (await command('notice.save', { title: '조회 실패 공지', body: '합성 내용', mode: 'draft' })).notice;
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: /^공지/ }).click();
+    await contentTab(page, '공지').click();
     await openReview('조회 실패 공지');
     await publishPage({ showAnnouncements: false });
     let failRefresh = true;

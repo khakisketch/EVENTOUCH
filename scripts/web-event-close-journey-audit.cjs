@@ -725,7 +725,7 @@ async function main() {
       // ---- Phase 7: result notice as a SIMULATED campaign (never a send) ----
       await measure('result-notify', '결과 안내 모의 발송 (메시지 작성 → 모의 기록 → 확정)', async (act, task, { touchOk }) => {
         task.screens = [eventPath('/messages')];
-        task.fields = ['#campaign-title', '#campaign-body', '모의 발송으로 기록 checkbox', '직접 고르기 목록 열기/닫기', '표시 N명 모두 선택 checkbox', '발송 검토', '모의 발송 기록'];
+        task.fields = ['#campaign-title', '#campaign-body', '실제 전송 없이 모의 기록 checkbox', '직접 고르기 목록 열기/닫기', '표시 N명 모두 선택 checkbox', '발송 검토', '모의 기록 남기기'];
         if (before) await menuTo('/messages', '#campaign-title', act);
         else {
           // The detail next step lives in the settings rail; on phones pick 보고서 설정 first.

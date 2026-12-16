@@ -167,7 +167,7 @@ async function main() {
         await act(() => page.locator('#campaign-body').fill(old.body));
         await act(() => page.locator('#campaign-recipients summary').click());
         for (const p of people.slice(0, 2)) await act(() => page.getByRole('checkbox', { name: new RegExp(p.name) }).check());
-        await act(() => page.getByRole('checkbox', { name: /모의 발송으로 기록/ }).check());
+        await act(() => page.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ }).check());
       } else {
         await act(() => failedRowAction(old.id));
         // A cancelled historical recipient sends the operator through the recipient review first:
@@ -186,11 +186,11 @@ async function main() {
         assert.equal(await page.locator('#campaign-body').evaluate(el => el === document.activeElement), true);
         await shot('message-recomposed-390');
         await act(() => messageStep(page, 3));
-        assert.equal(await page.getByRole('checkbox', { name: /모의 발송으로 기록/ }).isChecked(), true);
+        assert.equal(await page.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ }).isChecked(), true);
       }
       assert.equal(task.writes, 0, 'draft preparation never sends automatically');
       await act(() => page.locator('#campaign-submit').click());
-      await act(() => confirmMessageSend(page, '모의 발송 기록')); // V3.3: the mock path of this audit
+      await act(() => confirmMessageSend(page, '모의 기록 남기기')); // V3.3: the mock path of this audit
       await page.getByText(/모의 발송을 기록했습니다|발송 요청을 기록했습니다/).first().waitFor();
       const campaigns = (await boot()).workspaces[f.eventId].messages;
       const created = campaigns.find(c => c.id !== old.id && c.title === old.title);
@@ -249,7 +249,7 @@ async function main() {
       });
       await messageStep(page, 3);
       await page.locator('#campaign-submit').click();
-      await confirmMessageSend(page, '모의 발송 기록');
+      await confirmMessageSend(page, '모의 기록 남기기');
       const sendRecovery = page.getByRole('region', { name: '발송 요청 확인 필요', exact: true });
       await sendRecovery.getByRole('alert').filter({ hasText: '발송 요청 결과를 확인하지 못했습니다.' }).waitFor();
       await failedRowAction(old.id);

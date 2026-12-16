@@ -6,7 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { startStalledResponseProxy } = require('./stalled-response-fixture.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
-const { openStudioPanel } = require('./ui-journey-helpers.cjs');
+const { openStudioPanel, contentTab } = require('./ui-journey-helpers.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const axeSource = require('axe-core').source;
@@ -107,7 +107,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
     };
     phase = 'content list';
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/content`, { waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: /^공지/ }).waitFor();
+    await contentTab(page, '공지').waitFor();
     await capture('01-list-1280');
     // Rows open the editor in place (no per-row buttons); the editor holds 게시 검토 and 게시 내리기.
     await page.locator('#content-panel li').filter({ hasText: notice.title }).last().getByRole('button').first().click();
@@ -173,7 +173,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       await screenPage.reload({ waitUntil: 'networkidle' });
       check('publishing updates the notice on the actual selected screen', await screenPage.getByText('서문 데스크에서 QR 티켓을 보여 주세요.', { exact: true }).isVisible());
       phase = 'program schedule and venue drafts';
-      await page.getByRole('tab', { name: /^일정/ }).click();
+      await contentTab(page, '일정').click();
       await openItem('파트너 세션', 'program');
       await page.locator('#content-program-title').fill('파트너 협업 세션');
       await page.getByRole('button', { name: '초안 저장', exact: true }).click(); await savedDraft('program');
@@ -182,7 +182,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       await dialog.getByText('행사 안내 · 프로그램', { exact: true }).waitFor(); await capture('04-program-review-1280');
       await dialog.getByRole('button', { name: '게시하기', exact: true }).click(); await dialog.waitFor({ state: 'hidden' });
       check('schedule review publishes only the saved revision', (await publicRead()).program.some(p => p.title === '파트너 협업 세션'));
-      await page.getByRole('tab', { name: /^장소 안내/ }).click();
+      await contentTab(page, '장소 안내').click();
       await page.locator('#content-venue-name').fill('서울 파트너 컨벤션홀');
       check('unsaved venue cannot be published', await page.getByRole('button', { name: '게시 검토', exact: true }).isDisabled());
       await page.getByRole('button', { name: '초안 저장', exact: true }).click();
@@ -211,7 +211,7 @@ async function checkDisplayRecovery(page, baseUrl, slug, body, out, check) {
       check('a recovered venue draft can be reviewed and published without a stale revision', (await publicRead()).venue.name === '서울 파트너 컨벤션홀 · 서문');
       await page.unroute('**/api/events/*/commands', lostVenueSave);
       phase = 'publish receipt recovery';
-      await page.getByRole('tab', { name: /^공지/ }).click();
+      await contentTab(page, '공지').click();
       let faultId = '', faultMode = '', faultCount = 0, holdRefresh = false;
       await page.route('**/api/events/*/bootstrap', async route => {
         if (!holdRefresh) return route.continue();

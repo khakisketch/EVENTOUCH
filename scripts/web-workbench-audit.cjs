@@ -442,7 +442,7 @@ async function main() {
     check('skip-link focus is not stolen back by composer closing',
       await page.evaluate(() => document.activeElement?.id === 'main-content'));
     await page.locator('#message-compose-open').click();
-    await page.waitForFunction(() => document.activeElement?.id === 'campaign-step-heading');
+    await page.waitForFunction(() => document.activeElement?.id === 'campaign-recipients-title');
     await page.evaluate(() => { document.body.setAttribute('tabindex', '-1'); document.body.focus(); });
     await page.keyboard.press('Tab');
     check('global skip link is reached after opening the composer',
@@ -452,14 +452,15 @@ async function main() {
     await page.evaluate(() => new Promise(resolve => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(resolve)), 0)));
     check('skip-link focus is not stolen back by composer opening',
       await page.evaluate(() => document.activeElement?.id === 'main-content'));
-    check('zero recipients disables the next step with a visible reason', await page.locator('#campaign-step-next').isDisabled() && await page.locator('#campaign-step-2').isDisabled() && (await page.locator('#campaign-step-note').textContent()).includes('수신자를 선택하세요'));
+    // 2026-12-05 (작성 화면 단일화): 단계 막대가 없다. 수신자가 없으면 「발송 전 확인」이 꺼지고 이유가 푸터 요약에 적힌다.
+    check('zero recipients disables the review action with a visible reason', await page.locator('#campaign-submit').isDisabled() && (await page.locator('#campaign-submit-warning').textContent()).includes('수신자를 먼저 고르세요'));
     // Nothing is sent by moving around. Reopened 2026-12-02 (V3.3): step 2 (and its 발송 검토) opens only once someone is chosen; the
     // list is inline in step 1 and the keyboard path is the list itself.
     const commandsBeforeJumps = f.gateway.commands.length;
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: width === 1280 ? 900 : 844 });
       const commandsBeforeContinue = f.gateway.commands.length;
-      check(`empty step 1 stays blocked with a visible reason at ${width}`, await page.locator('#campaign-step-next').isDisabled() && (await page.locator('#campaign-step-note').textContent()).includes('수신자를 선택하세요') && f.gateway.commands.length === commandsBeforeContinue);
+      check(`empty step 1 stays blocked with a visible reason at ${width}`, await page.locator('#campaign-submit').isDisabled() && (await page.locator('#campaign-submit-warning').textContent()).includes('수신자를 먼저 고르세요') && f.gateway.commands.length === commandsBeforeContinue);
       await openRecipientList(page);
       await page.screenshot({ path: `${OUT}/state-message-empty-review-${width}.png` });
       await page.locator('#recipient-status-filter').selectOption('ALL');
@@ -470,7 +471,7 @@ async function main() {
       // Focus setup is explicit; the selection below is a real Space keystroke.
       await chosen.focus();
       await page.keyboard.press('Space');
-      check(`keyboard selection is retained at ${width}`, await chosen.isChecked() && (await page.locator('#recipient-summary').innerText()).includes('선택 1명') && await page.locator('#campaign-step-next').isEnabled());
+      check(`keyboard selection is retained at ${width}`, await chosen.isChecked() && (await page.locator('#recipient-summary').innerText()).includes('선택 1명') && await page.locator('#campaign-submit').isEnabled());
       await page.screenshot({ path: `${OUT}/state-message-keyboard-${width}.png` });
       check(`the chosen recipient survives a trip through step 2 at ${width}`, await (async () => { await messageStep(page, 2); await messageStep(page, 1); return chosen.isChecked(); })());
       await page.locator('#recipient-clear-all').click();
@@ -685,8 +686,8 @@ async function main() {
     await page.waitForFunction(id => document.activeElement?.id === `campaign-${id}`, freshReviewMessage.id);
     check('proven simulation returns focus to its history record', !await page.locator('#campaign-body').isVisible());
     await page.locator('#message-compose-open').click();
-    await page.locator('#campaign-step-heading').waitFor({ state: 'visible' });
-    await page.waitForFunction(() => document.activeElement?.id === 'campaign-step-heading');
+    await page.locator('#campaign-recipients-title').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.activeElement?.id === 'campaign-recipients-title');
     check('a fresh draft starts by choosing recipients', (await page.locator('#recipient-summary').innerText()).includes('선택 0명') && await page.locator('#campaign-step-2').isDisabled());
     await openRecipientList(page);
     await safetyPicker.locator('ul[aria-label="참가자 선택"] input[type="checkbox"]').first().check();

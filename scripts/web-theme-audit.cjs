@@ -206,8 +206,16 @@ async function main() {
     await attendee.getByRole('heading', { name: '우리의 새로운 행사', exact: true }).waitFor();
     assert.equal(new URL(attendee.url()).searchParams.has('ticket'), false);
     assert.equal(await attendee.getByRole('main').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(232, 239, 233)');
-    await attendee.getByRole('button', { name: /^공지사항/u }).click();
+    // 2026-12-16 (AG1): 홈·티켓·신청 정보는 같은 홈 디자인이라 운영자가 고른 바탕색이 이어지고, 공지사항 같은 탭 화면은 흰 바탕이다.
+    // 바탕이 홈 안에서 이어지는지는 신청 정보 칸으로 확인하고, 공지 탭은 바탕이 섞이지 않는 흰 화면임을 따로 확인한다.
+    await attendee.getByRole('navigation', { name: '참가 메뉴' }).locator('[data-home-tile="application"]').click();
+    await attendee.getByRole('heading', { name: '신청 정보', exact: true, level: 1 }).waitFor();
     assert.equal(await attendee.getByRole('main').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(232, 239, 233)');
+    await attendee.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
+    await attendee.getByRole('heading', { name: '우리의 새로운 행사', exact: true }).waitFor();
+    await attendee.getByRole('navigation', { name: '참가 메뉴' }).locator('[data-home-tile="notice"]').click();
+    await attendee.getByRole('heading', { name: '공지사항', exact: true, level: 1 }).waitFor();
+    assert.equal(await attendee.getByRole('main').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(255, 255, 255)', 'the notice tab is a plain white screen, not the home ground');
     await attendee.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
     await attendee.getByRole('heading', { name: '우리의 새로운 행사', exact: true }).waitFor();
     await second.goto(`${gateway.baseUrl}/event/${eventB}/home`, { waitUntil: 'networkidle' });

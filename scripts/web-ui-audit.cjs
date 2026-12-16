@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, openRecipientList, openMessagePanel, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { messageStep, openRecipientList, openMessagePanel, openMessageMore, contentTab: contentTabOf } = require('./ui-journey-helpers.cjs');
 
 const { chooseRadio, settleLayout, settleConsoleLanding } = require('./ui-journey-helpers.cjs');
 const fs = require('node:fs');
@@ -89,8 +89,8 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     check('optional error correction creates one event with the chosen capacity', fixed?.capacity===120 && fixed.name==='주소 충돌 복구 합성 행사');
     await page.setViewportSize({width:1440,height:1024});
     await page.goto(`${base}/content`, { waitUntil: 'networkidle' });
-    // The content tabs carry their counts in the name ("공지 2", "일정 0"), so match the leading word.
-    const contentTab = (word) => page.getByRole('tab', { name: new RegExp(`^${word}`) });
+    // 공지·일정·장소는 왼쪽 「편집할 페이지」 목록의 버튼이고 이름에 개수가 붙는다("공지 2"), 그래서 앞 낱말로 찾는다.
+    const contentTab = (word) => contentTabOf(page, word);
     await contentTab('장소 안내').click();
     const input = page.locator('#content-venue-name');
     await input.waitFor();
@@ -99,13 +99,14 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     check('inactive task is hidden', !await input.isVisible());
     await contentTab('장소 안내').click();
     check('task switch preserves the venue draft', await input.inputValue() === '보존할 장소 초안');
-    await contentTab('장소 안내').press('Home');
-    check('Home selects and focuses the first tab', await contentTab('공지').evaluate(el => el === document.activeElement && el.getAttribute('aria-selected') === 'true'));
-    await contentTab('공지').press('End');
-    check('End selects the last task', await input.isVisible());
+    // 목록의 항목은 탭 줄이 아니라 일반 버튼이라 Home/End 이동이 없다. 같은 일을 키보드로 하는 길은 포커스 + Enter다.
+    await contentTab('공지').focus(); await page.keyboard.press('Enter');
+    check('Enter on the first entry selects it and keeps focus', await contentTab('공지').evaluate(el => el === document.activeElement && el.getAttribute('aria-current') === 'page'));
+    await contentTab('장소 안내').focus(); await page.keyboard.press('Enter');
+    check('Enter on the last entry selects that task', await input.isVisible());
     await input.fill(before);
     await page.goto(`${base}/content#content-program`, { waitUntil: 'networkidle' });
-    check('deep link selects its task', await contentTab('일정').getAttribute('aria-selected') === 'true');
+    check('deep link selects its task', await contentTab('일정').getAttribute('aria-current') === 'page');
     await page.goto(`${base}/participants`, { waitUntil: 'networkidle' });
     const trigger = page.getByRole('button', { name: /참가자 상세/ }).first(); await trigger.click();
     const panel = page.getByRole('dialog');
