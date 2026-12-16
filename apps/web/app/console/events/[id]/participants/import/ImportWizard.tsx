@@ -26,6 +26,7 @@ import { acknowledgeOperatorReceipt, confirmsParticipantImport, isOrganizationCo
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../../lib/use-event-receipts";
 import { suggestCompany } from "../../../../../../lib/contact-normalize.cjs";
+import { detectExtraColumns } from "../../../../../../lib/import-columns";
 
 type ImportMap = { name: string; phone: string; email: string; company: string };
 // An extra field of the event's own form (식사 선택, 요청 사항 ...) that a file
@@ -47,7 +48,7 @@ type ImportPreview = { valid: ValidRow[]; errors: RowError[]; phoneReview: Phone
 type GateState =
   | { kind: "loading" }
   | { kind: "failed"; message: string }
-  | { kind: "ready"; eventName: string; eventMeta: ConsoleEventMeta; eventStage: string; role: string; userId: string; memberships: Array<{ accountId: string; eventId: string; write?: unknown }>; extraFields: ExtraField[] };
+  | { kind: "ready"; eventName: string; eventMeta: ConsoleEventMeta; eventStage: string; role: string; userId: string; memberships: Array<{ accountId: string; eventId: string; write?: unknown }>; extraFields: ExtraField[]; publishedLabels: Record<string, string> };
 
 const MAX_BYTES = 1048576;
 const MAX_ROWS = 1000;
@@ -118,6 +119,19 @@ function detectGroupColumn(headers: string[], taken: Set<string>): string {
   return at >= 0 ? String(at) : "";
 }
 
+// Labels of the published form: an export carries these, even for a field renamed since.
+function parsePublishedLabels(value: unknown): Record<string, string> {
+  const labels: Record<string, string> = {};
+  if (!Array.isArray(value)) return labels;
+  for (const item of value) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
+    const entry = item as Record<string, unknown>;
+    if (typeof entry.id === "string" && typeof entry.label === "string" && entry.label.trim()) labels[entry.id] = entry.label.trim();
+  }
+  return labels;
+}
+const NO_PUBLISHED_LABELS: Record<string, string> = {};
+
 // The event's extra form fields, read defensively from the bootstrap draft form.
 function parseExtraFields(value: unknown): ExtraField[] {
   if (!Array.isArray(value)) return [];
@@ -137,26 +151,6 @@ function parseExtraFields(value: unknown): ExtraField[] {
     });
   }
   return fields;
-}
-
-// Matches a file header to an extra field by its label, ignoring case, spaces and
-// "_" (a compound header such as "식사/알레르기" counts when a part matches). Only
-// columns the standard fields did not already take are offered, so this never
-// changes how the four standard columns are found.
-function detectExtraColumns(headers: string[], fields: ExtraField[], taken: Set<string>): ExtraMap {
-  const next: ExtraMap = {};
-  const used = new Set(taken);
-  for (const field of fields) {
-    const key = field.label.toLowerCase().replace(/[\s_]/g, "");
-    // The export labels a repeated or built-in-colliding label "라벨 (항목 ID)"; that header belongs to this exact field.
-    const exactKey = `${field.label} (${field.id})`.toLowerCase().replace(/[\s_]/g, "");
-    const exact = headers.findIndex((head, index) => !used.has(String(index)) && head.toLowerCase().replace(/[\s_]/g, "") === exactKey);
-    if (exact >= 0) { next[field.id] = String(exact); used.add(String(exact)); continue; }
-    const at = headers.findIndex((head, index) => !used.has(String(index))
-      && (head.toLowerCase().replace(/[\s_]/g, "") === key || headerParts(head).includes(key)));
-    if (at >= 0) { next[field.id] = String(at); used.add(String(at)); }
-  }
-  return next;
 }
 
 function parseChecked(raw: string): boolean | null {
@@ -448,6 +442,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
   const [extraMap, setExtraMap] = useState<ExtraMap>({});
   const [groupColumn, setGroupColumn] = useState("");
   const extraFields = gate.kind === "ready" ? gate.extraFields : NO_EXTRA_FIELDS;
+  const publishedLabels = gate.kind === "ready" ? gate.publishedLabels : NO_PUBLISHED_LABELS;
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [, setPhoneReviewed] = useState(false);
   // Opt-in spelling fixes for a rare 소속 that looks like a common one (삼상전자 → 삼성전자).
@@ -600,6 +595,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
             userId: myId,
             memberships,
             extraFields: parseExtraFields(workspace.fields),
+            publishedLabels: parsePublishedLabels(workspace.publishedFields),
           });
         }
       } catch {
@@ -640,7 +636,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
         }
         const next = detectColumns(parsed.headers, parsed.rows);
         const nextGroup = detectGroupColumn(parsed.headers, new Set(Object.values(next).filter(Boolean)));
-        const nextExtra = detectExtraColumns(parsed.headers, extraFields, new Set([...Object.values(next).filter(Boolean), nextGroup].filter(Boolean)));
+        const nextExtra = detectExtraColumns(parsed.headers, extraFields, new Set([...Object.values(next).filter(Boolean), nextGroup].filter(Boolean)), publishedLabels);
         setHeaders(parsed.headers);
         setDataRows(parsed.rows);
         setFileKind("csv");
@@ -676,7 +672,7 @@ export default function ImportWizard({ eventId, onDismiss, onCommitted, knownCom
         const head = rows.shift()?.cells ?? [];
         const next = detectColumns(head, rows);
         const nextGroup = detectGroupColumn(head, new Set(Object.values(next).filter(Boolean)));
-        const nextExtra = detectExtraColumns(head, extraFields, new Set([...Object.values(next).filter(Boolean), nextGroup].filter(Boolean)));
+        const nextExtra = detectExtraColumns(head, extraFields, new Set([...Object.values(next).filter(Boolean), nextGroup].filter(Boolean)), publishedLabels);
         setHeaders(head);
         setDataRows(rows);
         setFileKind("csv");
