@@ -582,7 +582,7 @@ test('opening a booth link never sends a certification: only the button, scanner
   assert.match(tab, /onClick=\{\(\) => void submit\(`ET:BOOTH:\$\{eventId\}:\$\{linkedBooth\.id\}`\)\}/);
   assert.match(tab, /onDetected=\{\(scanned\) => \{[^}]*void submit\(scanned\)/);
   assert.match(tab, /onSubmit=\{\(event\) => \{\s*event\.preventDefault\(\);\s*void submit\(code\);/);
-  assert.match(tab, /onSubmit=\{\(event\) => \{\s*event\.preventDefault\(\);\s*setManualOpen\(false\);\s*void submit\(code\);/);
+  assert.match(tab, /onSubmit=\{\(event\) => \{\s*event\.preventDefault\(\);\s*setScanSheetOpen\(false\);\s*void submit\(code\);/);
   assert.equal([...tab.matchAll(/onVisit\(/g)].length, 1, 'only submit() calls onVisit');
   assert.equal([...source.matchAll(/"booth\.visit", \{ code \}/g)].length, 1, 'one command call site');
   // the booth button explains itself instead of silently doing nothing

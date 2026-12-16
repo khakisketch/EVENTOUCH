@@ -330,5 +330,6 @@ test('the participant home speaks of tickets and booths in guest words', () => {
   // stamp board; a booth's state is one chip in guest words, and only a limited gacha booth still says what is left.
   assert.match(home, /<p className=\{styles\.stampSub\}>부스 QR을 스캔하여 인증하세요\.<\/p>/u);
   assert.deepEqual([...fs.readFileSync(path.join(EVENT, '../../../lib/stamp-board.ts'), 'utf8').matchAll(/return \{ label: "([^"]+)"/gu)].map((match) => match[1]), ['진행중', '대기중', '종료', '확인중']);
-  assert.match(home, /\{booth\.capacity > 0 \? <p className=\{styles\.stampBoothInventory\}>\{`남은 수량 \$\{Math\.max\(0, booth\.capacity - booth\.used\)\}개 \(전체 \$\{booth\.capacity\}개\)`\}<\/p> : null\}/u);
+  // The ticket list also names booths that give tickets (2026-12-16 review); only gacha (DECREASE) booths show stock.
+  assert.match(home, /\{booth\.ticketKind === "DECREASE" && booth\.capacity > 0 \? <p className=\{styles\.stampBoothInventory\}>\{`남은 수량 \$\{Math\.max\(0, booth\.capacity - booth\.used\)\}개 \(전체 \$\{booth\.capacity\}개\)`\}<\/p> : null\}/u);
 });
