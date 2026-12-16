@@ -6,9 +6,7 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
-const fs = require('node:fs');
-// capture-dir.cjs insists on POSIX owner checks; on Windows a plain folder is enough.
-const { prepareCaptureDir } = process.platform === 'win32' ? { prepareCaptureDir: (dir) => fs.mkdirSync(dir, { recursive: true }) } : require('./capture-dir.cjs');
+const { prepareCaptureDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 

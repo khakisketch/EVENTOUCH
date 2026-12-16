@@ -84,6 +84,21 @@ export function useDrawBoardKeys({ eventId, active, program, onDrawn }: Options)
     return () => window.clearTimeout(timer);
   }, [phase, drawnId, setPhaseBoth]);
 
+  // The public projection never carries attendance. With an operator session the
+  // event bootstrap (operator-authorized) tells how many people the program could
+  // draw right now; null means unknown (the server still re-checks at stop).
+  const readEligibleCount = useCallback(async (programId: string): Promise<number | null> => {
+    try {
+      const response = await fetch(`/api/events/${encodeURIComponent(eventId)}/bootstrap`, { cache: "no-store", credentials: "same-origin" });
+      if (!response.ok) return null;
+      const data = await response.json() as { state?: { workspaces?: Record<string, { drawPrograms?: Array<{ id?: unknown; eligibleCount?: unknown }> }> } };
+      const program = data.state?.workspaces?.[eventId]?.drawPrograms?.find((item) => item.id === programId);
+      return Number.isSafeInteger(program?.eligibleCount) ? Number(program?.eligibleCount) : null;
+    } catch {
+      return null;
+    }
+  }, [eventId]);
+
   const stop = useCallback(async () => {
     const target = programRef.current;
     if (!target) {
@@ -148,14 +163,23 @@ export function useDrawBoardKeys({ eventId, active, program, onDrawn }: Options)
         }
         heldCommandId.current = null;
         setNotice("");
-        setPhaseBoth("spinning");
+        const target = programRef.current;
+        inFlight.current = true;
+        void readEligibleCount(target.id).then((count) => {
+          inFlight.current = false;
+          if (count === 0) {
+            setNotice("지금 추첨할 수 있는 현재 입장 참가자가 없습니다.");
+            return;
+          }
+          if (phaseRef.current === "idle") setPhaseBoth("spinning");
+        });
         return;
       }
       void stop();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, stop, setPhaseBoth]);
+  }, [active, stop, setPhaseBoth, readEligibleCount]);
 
   /** The board calls this once the drawn result is the displayed one. */
   const settle = useCallback(() => {

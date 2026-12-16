@@ -581,6 +581,11 @@ function setDisplay(ctx, input) {
     if (display.type === 'notice') display.noticeId = text(previous.noticeId) || null;
     if (['poll', 'draw', 'quiz', 'qa'].includes(display.type)) display.moduleId = text(previous.moduleId) || null;
     if (display.type === 'draw') display.drawId = text(previous.drawId) || null;
+    // A ready scene (no result yet) keeps its program through hide/restore.
+    if (display.type === 'draw' && previous.ready === true && !display.drawId) {
+      display.ready = true;
+      display.programId = text(previous.programId);
+    }
     if (input.hidden === true) display.hidden = true;
     if (display.type !== 'draw') delete display.drawId;
     ctx.workspace.display = display;
@@ -589,6 +594,10 @@ function setDisplay(ctx, input) {
   const type = ctx.clean(input.type, 20).toLowerCase();
   if (!['idle', 'notice', 'poll', 'draw', 'quiz', 'qa', 'photo'].includes(type)) {
     throw ctx.fail(400, '출력 종류를 선택하세요', 'type');
+  }
+  // `ready` only describes a draw program's pre-result scene.
+  if ((input.ready !== undefined || input.programId !== undefined) && type !== 'draw') {
+    throw ctx.fail(400, '준비 화면은 추첨 프로그램에만 쓸 수 있습니다', 'ready');
   }
   // A mask flag outside the mask-only shape is a forged combo, not a target change.
   if (input.hidden !== undefined) throw ctx.fail(400, '가리기는 화면 가리기/복원으로만 보낼 수 있습니다', 'hidden');
@@ -613,7 +622,21 @@ function setDisplay(ctx, input) {
     }
     if (type === 'draw') {
       const history = list(module.drawHistory);
-      if (input.drawId !== undefined) {
+      if (input.ready !== undefined) {
+        // READY scene: the stage waits for the first (or next) draw of one open
+        // program of THIS event, so no published result is required. The program
+        // must belong to this module and still have seats to draw.
+        if (input.ready !== true || input.drawId !== undefined) throw ctx.fail(400, '준비 화면 요청을 확인하세요', 'ready');
+        const programId = ctx.clean(input.programId, 120);
+        const program = programId ? list(ctx.workspace.drawPrograms).find((item) => item && item.id === programId) : null;
+        if (!program || program.moduleId !== module.id) throw ctx.fail(404, '추첨 프로그램을 찾을 수 없습니다', 'programId');
+        const active = list(program.winners).filter((winner) => winner && !winner.cancelled).length;
+        if (module.status !== 'OPEN' || program.status !== 'OPEN' || active >= program.quota) {
+          throw ctx.fail(409, '진행 중인 추첨 프로그램을 선택하세요', 'programId');
+        }
+        display.ready = true;
+        display.programId = program.id;
+      } else if (input.drawId !== undefined) {
         const drawId = ctx.clean(input.drawId, 120);
         if (typeof input.drawId !== 'string' || !drawId || drawId !== input.drawId) {
           throw ctx.fail(400, '출력할 추첨 결과를 확인하세요', 'drawId');

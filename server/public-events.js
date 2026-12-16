@@ -332,6 +332,9 @@ function publicDisplay(value, modules) {
   if (type === 'idle') return { type: 'idle', moduleId: null, ...mask };
   const moduleId = typeof source.moduleId === 'string' ? source.moduleId.slice(0, 120) : null;
   const drawId = type === 'draw' ? text(source.drawId, 120) : '';
+  if (type === 'draw' && !drawId && source.ready === true && modules.some((module) => module.id === moduleId && module.type === 'draw')) {
+    return { type, moduleId, noticeId: null, ready: true, programId: text(source.programId, 120), ...mask };
+  }
   if (drawId && !modules.some((module) => module.id === moduleId && module.type === 'draw' &&
       module.drawHistory.some((result) => result.id === drawId))) {
     return { type: 'idle', moduleId: null, ...mask };

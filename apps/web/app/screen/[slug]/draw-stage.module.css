@@ -398,6 +398,7 @@
 }
 
 .winnerCompany {
+  min-height: 1.3em;
   color: var(--stage-muted);
   font-size: clamp(18px, 1.8vw, 30px);
   overflow-wrap: anywhere;
@@ -679,7 +680,8 @@
 /* Identity follows the number: a quiet placeholder until the server releases the name. */
 .identityPending {
   color: var(--stage-muted);
-  font-size: clamp(22px, 2.4vw, 44px);
+  /* Same size and line box as the revealed name, so the number above never shifts. */
+  font-size: clamp(30px, 3.4vw, 64px);
   letter-spacing: 0.04em;
   word-break: keep-all;
 }
@@ -729,4 +731,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .confetti { display: none; }
+}
+
+@media (max-width: 560px) {
+  .identityPending { font-size: clamp(26px, 7vw, 38px); }
 }

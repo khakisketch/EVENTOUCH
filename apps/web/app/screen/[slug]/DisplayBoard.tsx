@@ -134,6 +134,9 @@ type DisplaySelection = {
   moduleId: string | null;
   noticeId: string | null;
   drawId: string;
+  /** A draw program's scene before any result: the board waits for the first draw. */
+  ready: boolean;
+  programId: string;
 };
 type DrawLook = { textColor: string; bgColor: string; bgImage: string };
 type BoardData = {
@@ -316,6 +319,8 @@ function toBoard(
     moduleId: typeof selection.moduleId === "string" ? selection.moduleId : null,
     noticeId: typeof selection.noticeId === "string" ? selection.noticeId : null,
     drawId: text(selection.drawId),
+    ready: selection.ready === true && !text(selection.drawId),
+    programId: text(selection.programId),
   };
   const venue =
     typeof workspace.venue === "object" && workspace.venue !== null
@@ -370,7 +375,7 @@ function sessionLive(session: ProgramItem, fallbackDate: string, now: number): b
 }
 
 function displayedDraw(board: BoardData): DrawOutcome | null {
-  if (board.display.type !== "draw") return null;
+  if (board.display.type !== "draw" || board.display.ready) return null;
   const history = board.modules.find((module) => module.id === board.display.moduleId && module.type === "draw")?.drawHistory;
   // Old selections without a result ID still follow the latest published draw.
   return (board.display.drawId ? history?.find((result) => result.id === board.display.drawId) : history?.[0]) ?? null;
@@ -543,7 +548,8 @@ function DrawReveal({
             {singleWinner.identityHidden
               ? <strong className={`${drawStyles.personName} ${drawStyles.identityPending}`} role="status">{IDENTITY_PENDING}</strong>
               : <strong className={drawStyles.personName}>{singleWinner.name || "이름 정보 없음"}</strong>}
-            {singleWinner.company ? <span className={drawStyles.winnerCompany}>{singleWinner.company}</span> : null}
+            {/* The affiliation line is always mounted so the number never moves when the identity appears. */}
+            <span className={drawStyles.winnerCompany} aria-hidden={singleWinner.company ? undefined : true}>{singleWinner.company || "\u00a0"}</span>
             {singleWinner.tier ? <span className={drawStyles.winnerTier}>{singleWinner.tier}</span> : null}
           </div>
         </section>
@@ -671,7 +677,8 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
   const drawScene = boardReady !== null && boardReady.display.type === "draw" && !boardReady.display.hidden;
   const keyProgram = drawScene
     ? boardReady.drawPrograms.find((program) =>
-        program.moduleId === boardReady.display.moduleId && program.status === "OPEN" && program.winnerCount < program.quota) ?? null
+        (boardReady.display.programId ? program.id === boardReady.display.programId : program.moduleId === boardReady.display.moduleId) &&
+        program.status === "OPEN" && program.winnerCount < program.quota) ?? null
     : null;
   const drawKeys = useDrawBoardKeys({
     eventId: boardReady?.eventId ?? "",
