@@ -125,7 +125,7 @@ test('opening intake with an unpublished draft publishes the draft with it and c
     let { workspace } = await f.read();
     assert.equal(workspace.registrationOpen, false);
     const before = { version: workspace.publishedVersion, formVersion: workspace.formVersion };
-    const add = await f.send('field.save', { id: 'meal', label: '식사 선택', type: 'select', required: false, options: ['일반', '채식'], expectedFormVersion: workspace.formVersion });
+    const add = await f.send('field.save', { id: 'field-meal', label: '식사 선택', type: 'select', required: false, options: ['일반', '채식'], expectedFormVersion: workspace.formVersion });
     assert.equal(add.status, 200, JSON.stringify(add.json));
     ({ workspace } = await f.read());
     assert.ok(workspace.formVersion > before.formVersion, 'the draft moved ahead of the published form');
@@ -141,7 +141,7 @@ test('opening intake with an unpublished draft publishes the draft with it and c
     assert.equal(workspace.registrationOpen, true, 'publishing opened intake');
     assert.ok(workspace.publishedVersion > before.version, 'the published version moved up');
     assert.equal(workspace.publishedVersion, workspace.formVersion);
-    assert.ok(workspace.publishedFields.some((field) => field.id === 'meal'), 'the draft field is public now');
+    assert.ok(workspace.publishedFields.some((field) => field.id === 'field-meal'), 'the draft field is public now');
     assert.equal(countFormChanges(asList(workspace.fields), asList(workspace.publishedFields)), 0, 'nothing is left to publish');
     assert.equal(formPublishLabel({ stage: 'READY', registrationOpen: true, hasChanges: false }).label, '양식 다시 게시');
     // A stale review of the draft is refused and nothing changes (the screen then re-reads).
