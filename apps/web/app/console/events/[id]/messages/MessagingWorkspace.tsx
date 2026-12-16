@@ -181,6 +181,9 @@ function MessageWorkbench({ history, templates, autoNotify }: { history: ReactNo
 
 export type MessagingWorkspaceMode = "list" | "compose";
 
+// 작성 화면을 닫고 목록으로 돌아온 행사 id. 목록이 한 번 읽고 지운다(포커스를 「메시지 작성」 링크로 돌려주기 위함).
+let composeClosedEventId: string | null = null;
+
 export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId: string; mode?: MessagingWorkspaceMode }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -888,6 +891,31 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       });
     }, 0);
   }, [mode, state, eventId]);
+
+  // 작성 화면이 열리면 첫 단계(수신자 선택)의 제목으로 포커스를 옮기고(V3.3), 취소·뒤로가기로 목록이
+  // 다시 그려지면 「메시지 작성」 진입 링크로 돌려준다. 작성 화면은 별도 경로라 두 화면은 서로 다른
+  // 마운트다 — 닫힌 행사는 모듈 변수에 남겨 목록이 한 번만 읽는다. 발송 성공(?created=)은 목록이
+  // 새 기록 행으로 포커스를 보내므로 여기서 가로채지 않는다. 항목을 불러오는 진입(?copy/?edit/?template)은
+  // 이 효과 뒤에 본문으로 포커스를 옮긴다.
+  const composeFocusedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (mode !== "compose" || state.kind !== "ready" || composeFocusedRef.current === eventId) return;
+    const title = document.getElementById("campaign-recipients-title");
+    if (!title) return;
+    composeFocusedRef.current = eventId;
+    title.focus({ preventScroll: true });
+  }, [mode, state.kind, eventId]);
+  useEffect(() => {
+    if (mode !== "compose") return;
+    return () => { composeClosedEventId = eventId; };
+  }, [mode, eventId]);
+  useEffect(() => {
+    if (mode !== "list" || state.kind !== "ready" || composeClosedEventId !== eventId) return;
+    composeClosedEventId = null;
+    try { if (new URLSearchParams(window.location.search).get("created")) return; } catch { return; }
+    const frame = window.requestAnimationFrame(() => document.getElementById("message-compose-open")?.focus({ preventScroll: true }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [mode, state.kind, eventId]);
 
   // Keyboard reveal: move focus to the first newly revealed campaign row
   // after 이전 발송 더 보기, including the final reveal where the button
