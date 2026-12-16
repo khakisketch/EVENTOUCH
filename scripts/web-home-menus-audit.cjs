@@ -25,6 +25,9 @@ async function main() {
     await database.query('UPDATE events SET payload=$2::jsonb WHERE id=$1', [fixture.eventId, JSON.stringify(event)]);
     const readWorkspace = async () => (await database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [fixture.eventId])).rows[0].payload;
     const workspace = await readWorkspace();
+    // One published notice, so the 공지사항 tile has something to show (and to lose when its menu switch is off).
+    workspace.notices = [{ id: 'audit-notice', title: '감사 공지', body: '공지 본문', published: true, at: '2026-10-01T00:00:00.000Z' }];
+    workspace.teams = [{ id: 'audit-team-a', name: '가팀', order: 1 }, { id: 'audit-team-b', name: '나팀', order: 2 }];
     workspace.modules = [
       { id: 'public-questions', type: 'qa', title: '무대 질문', status: 'OPEN', published: true },
       { id: 'public-audience', type: 'qa', title: '관객 질문', status: 'OPEN', published: true },
@@ -45,10 +48,12 @@ async function main() {
     await editor.getByRole('button', { name: '초안 저장', exact: true }).waitFor();
     await stale.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/page`, { waitUntil: 'networkidle' });
     await stale.getByRole('button', { name: /^홈 메뉴/ }).click();
-    await stale.getByRole('checkbox', { name: '부스 인증', exact: true }).uncheck();
+    await stale.getByRole('checkbox', { name: '스탬프 투어', exact: true }).uncheck();
     await attendee.goto(`${fixture.baseUrl}/event/${fixture.slug}/home`, { waitUntil: 'networkidle' });
     const attendeeMenu = attendee.getByRole('navigation', { name: '참가 메뉴' });
-    await attendeeMenu.getByRole('button', { name: '공지사항', exact: true }).waitFor();
+    const noticeTile = root => root.locator('[data-home-tile="notice"]');
+    await noticeTile(attendeeMenu).waitFor();
+    assert.match(await noticeTile(attendeeMenu).innerText(), /새 공지 1|1개/, 'the published notice shows on the tile');
     await attendee.screenshot({ path: path.join(out, 'before-attendee-390.png'), fullPage: true });
     await editor.screenshot({ path: path.join(out, 'before-editor-1280.png'), fullPage: true });
 
@@ -56,7 +61,7 @@ async function main() {
     await editor.getByRole('button', { name: /^홈 메뉴/ }).click();
     const config = editor.locator('fieldset').filter({ has: editor.getByText('메뉴 표시와 순서', { exact: true }) });
     await config.getByRole('checkbox', { name: '공지사항', exact: true }).uncheck();
-    await config.getByRole('button', { name: '순위 투표 위로 이동' }).click();
+    await config.getByRole('button', { name: '투표/설문 위로 이동' }).click();
     await config.getByRole('checkbox', { name: '무대 질문', exact: true }).check();
     await config.getByRole('checkbox', { name: '관객 질문', exact: true }).check();
     await config.getByRole('button', { name: '관객 질문 위로 이동' }).click();
@@ -66,20 +71,26 @@ async function main() {
     assert.match(programRows[0], /관객 질문/); assert.match(programRows[1], /무대 질문/);
     await editor.getByRole('radiogroup', { name: '미리보기 대상', exact: true }).getByRole('radio', { name: '첫 방문', exact: true }).click();
     const preview = editor.getByRole('region', { name: /홈 디자인 미리보기/ });
-    assert.equal(await preview.getByRole('button', { name: '공지사항', exact: true }).count(), 0);
+    // 2026-12-16: 공지사항 is one of the four basic tiles and stays; its menu switch decides whether the notices are shown (the stories).
+    assert.equal(await noticeTile(preview).count(), 1);
+    assert.match(await noticeTile(preview).innerText(), /아직 없어요/, 'a hidden notice menu shows no notice on the tile');
     assert.equal(await preview.getByRole('button', { name: /모바일 티켓/ }).count(), 1);
-    assert.equal(await preview.getByRole('button', { name: /^내 신청 정보/ }).count(), 0, 'the application details live inside the mobile ticket (Y7)');
-    // 2026-12-01: 게임·투표·부스 인증은 참여하기 허브 안으로 들어가 홈 타일마다 '티켓 필요' 표식을 달지 않는다. 티켓이 없는 상태는 티켓 카드가
-    // 'QR로 바로 입장' 대신 '신청한 티켓 확인'으로 말하고, 허브 안 행의 '티켓이 있으면 열려요'는 실제 참가자 화면(web-console-audit 부스 감사)이 확인한다.
-    assert.ok((await preview.getByText('신청한 티켓 확인').count()) > 0);
-    const previewLinks = await preview.getByRole('navigation', { name: '행사 안내와 참여' }).locator('button').allTextContents();
-    assert.ok(previewLinks.findIndex(item => item.includes('관객 질문')) < previewLinks.findIndex(item => item.includes('무대 질문')));
+    assert.equal(await preview.getByRole('button', { name: /^신청 정보/ }).count(), 1, 'the application tile is one of the four basic menus');
+    // The 첫 방문 preview is the no-ticket home: usable rows, the ticket actions, then the locked rows (the same layout the attendee gets).
+    assert.equal(await preview.locator('[data-home-no-ticket]').count(), 1, 'the first-visit preview shows the no-ticket layout');
+    assert.ok((await preview.locator('[data-home-extras-locked] button[disabled]').count()) >= 1, 'with locked rows');
+    // Picked programs sit in the locked list of that layout, in the picked order.
+    const previewLinks = await preview.locator('[data-home-extras-locked] button').allTextContents();
+    assert.ok(previewLinks.findIndex(item => item.includes('관객 질문')) >= 0 && previewLinks.findIndex(item => item.includes('관객 질문')) < previewLinks.findIndex(item => item.includes('무대 질문')));
     // 2026-12-01: the inline 저장 전 변경 내용 확인 fold is gone; the visible-name order is checked in the 게시 검토 dialog below.
     await editor.screenshot({ path: path.join(out, 'after-editor-1280.png'), fullPage: true });
     await editor.getByRole('radio', { name: '지금 참가자 화면', exact: true }).click();
-    assert.equal(await preview.getByRole('button', { name: '공지사항', exact: true }).count(), 1, 'published preview remains unchanged');
+    assert.equal(await noticeTile(preview).count(), 1);
+    // The published design keeps the operator's earlier order (럭키드로우 before 투표/설문); the draft has moved 투표/설문 up.
+    const publishedRows = await preview.locator('[data-home-extras-locked] button').allTextContents();
+    assert.ok(publishedRows.findIndex(item => item.includes('럭키드로우')) >= 0 && publishedRows.findIndex(item => item.includes('럭키드로우')) < publishedRows.findIndex(item => item.includes('투표/설문')), 'published preview remains unchanged');
     await editor.getByRole('radio', { name: '수정한 화면', exact: true }).click();
-    assert.equal(await attendeeMenu.getByRole('button', { name: '공지사항', exact: true }).count(), 1, 'unsaved edits are private');
+    assert.match(await noticeTile(attendeeMenu).innerText(), /새 공지 1|1개/, 'unsaved edits are private');
 
     phase = 'commit response loss and retry';
     const save = editor.getByRole('button', { name: '초안 저장', exact: true });
@@ -108,10 +119,10 @@ async function main() {
     const merge = stale.getByRole('group', { name: '실행 확인', exact: true });
     assert.match(await merge.innerText(), /둘 다 바꾼 항목.*홈 메뉴/s);
     await merge.getByRole('button', { name: '내 변경 유지하기', exact: true }).click();
-    assert.equal(await stale.getByRole('checkbox', { name: '부스 인증', exact: true }).isChecked(), false, 'local menu edits survive conflict review');
+    assert.equal(await stale.getByRole('checkbox', { name: '스탬프 투어', exact: true }).isChecked(), false, 'local menu edits survive conflict review');
     assert.equal((await readWorkspace()).pageExperience.draftVersion, 2, 'conflict review does not save');
     await attendee.reload({ waitUntil: 'networkidle' });
-    assert.equal(await attendeeMenu.getByRole('button', { name: '공지사항', exact: true }).count(), 1, 'saved draft remains private');
+    assert.match(await noticeTile(attendeeMenu).innerText(), /새 공지 1|1개/, 'saved draft remains private');
 
     phase = 'publish and attendee navigation';
     await editor.getByRole('button', { name: '게시 검토', exact: true }).click();
@@ -123,17 +134,16 @@ async function main() {
     assert.equal((await publish).status(), 200);
     await attendee.reload({ waitUntil: 'networkidle' });
     await attendee.getByRole('button', { name: /모바일 티켓/ }).waitFor();
-    assert.equal(await attendeeMenu.getByRole('button', { name: '공지사항', exact: true }).count(), 0);
-    // 2026-12-01: 게임·투표 타일은 홈의 '참여하기' 허브 안의 행이 되었고, 허브가 설정한 순서(순위 투표 → 룰렛)를 그대로 따른다.
-    await attendee.getByRole('button', { name: /^참여하기/ }).click();
+    assert.match(await noticeTile(attendeeMenu).innerText(), /아직 없어요/, 'the published menu setting hides the notices');
+    // 2026-12-16: the hub keeps the operator's order (투표/설문 before 룰렛) and the home's extra menus are one card under the four tiles.
+    const more = attendee.locator('[data-home-extras]');
+    await more.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
     const hubText = await attendee.getByRole('region', { name: '참여할 수 있는 것' }).locator('button, a').allTextContents();
-    assert.ok(hubText.findIndex(item => item.includes('순위 투표')) >= 0 && hubText.findIndex(item => item.includes('순위 투표')) < hubText.findIndex(item => item.includes('룰렛 이벤트')));
+    assert.ok(hubText.findIndex(item => item.includes('투표/설문')) >= 0 && hubText.findIndex(item => item.includes('투표/설문')) < hubText.findIndex(item => item.includes('룰렛 이벤트')));
     await attendee.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
-    await attendeeMenu.getByRole('button', { name: /참여하기/ }).waitFor();
-    const more = attendee.getByRole('navigation', { name: '행사 안내와 참여' });
-    assert.equal(await attendee.getByRole('button', { name: /^내 신청 정보/ }).count(), 0);
-    const links = await more.locator('a').allTextContents();
-    assert.ok(links.findIndex(item => item.includes('관객 질문')) < links.findIndex(item => item.includes('무대 질문')));
+    await more.waitFor();
+    const links = await more.locator('button, a').allTextContents();
+    assert.ok(links.findIndex(item => item.includes('관객 질문')) >= 0 && links.findIndex(item => item.includes('관객 질문')) < links.findIndex(item => item.includes('무대 질문')));
     assert.equal(await more.getByText('미게시 질문').count(), 0);
     assert.equal(await more.getByText('꺼진 설문').count(), 0);
     await attendee.screenshot({ path: path.join(out, 'after-attendee-390.png'), fullPage: true });
@@ -169,7 +179,7 @@ async function main() {
     phase = 'publication and feature guard';
     published.modules.find(item => item.id === 'public-audience').published = false;
     await database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [fixture.eventId, JSON.stringify(published)]);
-    await attendee.goto(`${fixture.baseUrl}/event/${fixture.slug}/home`, { waitUntil: 'networkidle' });
+    await attendee.goto(`${fixture.baseUrl}/event/${fixture.slug}/home?ticket=${encodeURIComponent(person.ticket)}`, { waitUntil: 'networkidle' });
     assert.equal(await attendee.getByRole('link', { name: /관객 질문/ }).count(), 0, 'unpublished selected program is removed');
     assert.equal(await attendee.getByRole('link', { name: /무대 질문/ }).count(), 1);
     event.features = event.features.filter(feature => feature !== 'qa');

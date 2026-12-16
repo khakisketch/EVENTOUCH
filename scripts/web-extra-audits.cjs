@@ -24,6 +24,7 @@ const AUDITS = [
   "web-desk-conflict-audit",
   "web-first-message-audit",
   "web-group-conflict-audit",
+  "web-home-extra-menus-audit",
   "web-invalid-ticket-identity-audit",
   "web-live-mode-audit",
   "web-lucky-draw-stage-audit",

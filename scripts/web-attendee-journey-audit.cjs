@@ -83,14 +83,14 @@ async function checkTicketRecovery(browser, fixture, pending, out) {
 
 // 2026-12-08 (Y7): 참여하기 허브는 실제 프로그램을 제목으로 나열한다. 허브를 열고 그 프로그램의 작업 화면으로 들어간다(뒤로 = 허브).
 async function openEngageFromHub(page, program = /공개 투표/) {
-  await page.getByRole('button', { name: /^참여하기/ }).click();
+  await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
   await page.getByRole('link', { name: program }).click();
 }
 
 // 2026-12-08 (Y7 review M1): without a ticket the hub lists the programs as locked rows, because the real screen needs a
 // ticket; the engage screen itself is then reached by its address.
 async function assertHubLockedThenOpenEngage(page, f, search = '') {
-  await page.getByRole('button', { name: /^참여하기/ }).click();
+  await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
   await page.getByText('공개 투표', { exact: true }).first().waitFor();
   assert.equal(await page.getByRole('link', { name: /공개 투표/ }).count(), 0, 'a program row is not a link without a ticket');
   assert.ok(await page.getByText('티켓 필요').count() >= 1, 'a locked row says why');
@@ -458,7 +458,7 @@ async function main() {
       otherWorkspace.participants[0].name = '두번째 합성 참가자';
       otherWorkspace.participants[0].answers = { published: '두번째 행사 답변' };
       await f.helpers.insertEvent(db, { id: nextId, slug: nextId, orgId: f.helpers.LEGACY_ORG, payload: { ...eventRow, id: nextId, slug: nextId, name: '두번째 합성 행사' }, workspace: otherWorkspace });
-      for (const [suffix, heading] of [['home?view=application', '모바일 티켓'], ['ticket', '모바일 티켓'], ['engage', '공개 투표']]) {
+      for (const [suffix, heading] of [['home?view=application', '신청 정보'], ['ticket', '모바일 티켓'], ['engage', '공개 투표']]) {
         const context = await browser.newContext();
         await context.addInitScript(({ slugA, ticketA, slugB, ticketB }) => {
           sessionStorage.setItem(`eventouch.ticket.${slugA}`, ticketA);
@@ -657,7 +657,7 @@ async function main() {
       await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
       await page.getByRole('heading', { name: '게시된 제목' }).waitFor();
       assert.equal(await page.getByText('초안 제목').count(), 0);
-      await page.getByRole('button', { name: /^참여하기/ }).click();
+      await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
       // Without a ticket the published program is listed, locked (the real screen needs a ticket).
       await page.getByText('공개 투표', { exact: true }).first().waitFor();
       assert.equal(await page.getByRole('link', { name: /공개 투표/ }).count(), 0);

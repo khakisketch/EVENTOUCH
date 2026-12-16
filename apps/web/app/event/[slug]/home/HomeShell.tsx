@@ -12,7 +12,8 @@ import { fetchWithDeadline } from "../../../../lib/request-deadline";
 import styles from "./home.module.css";
 import { StampBoard, StampDialog, type StampDialogState } from "./StampBoard";
 import { buildStampBoard, isStampBooth, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
-import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey } from "./AttendeeHomeLanding";
+import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey, type HomeOff } from "./AttendeeHomeLanding";
+import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, timetableHasImage, venueHasInfo } from "../../../../lib/attendee-home-extras";
 import { koreaClock, parseHomeSessions, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
@@ -200,6 +201,11 @@ type LoadState =
       eventTime: HomeEventTime;
       intro: string;
       venue: string;
+      /** 행사장 정보 has something to open on the guide page, and the program page is not switched off (추가 메뉴·프로그램 칸). */
+      venueInfo: boolean;
+      programsOpen: boolean;
+      hasTimetable: boolean;
+      rankedVote: boolean;
       /** The organizer's 참가자 문의처 from the public read ("" when none): one line at the bottom of the home. */
       contact?: string;
       /** Whom the home greets and the one status chip; null without a ticket. */
@@ -233,7 +239,7 @@ type LoadState =
       /** The attendee's own gacha ticket balance, derived on the server. */
       ticketBalance: number;
       hasPrograms: boolean;
-      unavailable: HomeMenuKey[];
+      unavailable: HomeOff[];
       /** What a visitor without a ticket can do about applying right now; null when the attendee has a ticket. */
       signup: SignupAvailability | null;
     };
@@ -462,7 +468,9 @@ export default function HomeShell({ slug }: { slug: string }) {
       });
     }
     else if (activeTab && state.kind === "ready") detailBackRef.current?.focus();
-    else if (!activeTab && previous) (menuButtonRefs.current[wasGame ? "play" : previous] ?? menuButtonRefs.current.qr)?.focus();
+    // Back on the home: the tile or row that opened the screen takes focus; a game opened from the 참여하기 row the home
+    // does not list (hidden, or off since) falls back to the hub row, then to the ticket tile.
+    else if (!activeTab && previous) (menuButtonRefs.current[previous] ?? (wasGame ? menuButtonRefs.current.play : null) ?? menuButtonRefs.current.qr)?.focus();
     previousTabRef.current = activeTab;
   }, [activeTab, state.kind]);
 
@@ -565,7 +573,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               modules?: unknown;
               program?: unknown;
               photos?: unknown;
-              pageExperience?: { published?: { homeMenus?: unknown; showAnnouncements?: unknown; intro?: unknown; showVenue?: unknown } } | null;
+              pageExperience?: { published?: { homeMenus?: unknown; showAnnouncements?: unknown; intro?: unknown; showVenue?: unknown; showPrograms?: unknown } } | null;
           } | null;
         } | null;
         const eventName = text(publicData?.event?.name);
@@ -599,11 +607,9 @@ export default function HomeShell({ slug }: { slug: string }) {
         });
         const publishedPage = publicData.workspace?.pageExperience?.published;
         const enabled = new Set(Array.isArray(event.features) ? event.features : []);
-        const unavailable: HomeMenuKey[] = [
+        const unavailable: HomeOff[] = [
           ...(publishedPage?.showAnnouncements === false ? ["notice" as const] : []),
-          ...(!enabled.has("draw") ? ["lucky" as const, "roulette" as const] : []),
-          ...(!enabled.has("poll") ? ["vote" as const] : []),
-          ...(!enabled.has("stamp") ? ["stamp" as const] : []),
+          ...featureUnavailableMenus(enabled),
         ];
         // The published look is parsed in one place (event-theme), the same one the
         // ticket, application and engage screens read.
@@ -611,6 +617,15 @@ export default function HomeShell({ slug }: { slug: string }) {
         const homeMenus = normalizeHomeMenus(publishedPage?.homeMenus);
         const intro = text(publishedPage?.intro);
         const venue = publishedPage && (publishedPage as { showVenue?: unknown }).showVenue === false ? "" : text(asRecord(asRecord(publicData.workspace)?.venue)?.name);
+        // 추가 메뉴의 「행사장 정보」 and the 프로그램 tile follow the page builder's own switches, read the way the guide
+        // and program pages read them: the venue needs the 장소 안내 feature, the 장소 switch and something entered.
+        const venueInfo = publishedPage?.showVenue !== false && venueHasInfo(enabled, asRecord(publicData.workspace)?.venue);
+        const programsOpen = publishedPage?.showPrograms !== false;
+        // The program page carries a timetable picture (the public read has it only while the page publishes it), and the ranked
+        // team vote has teams: the tile's line and the vote row read these two facts.
+        const publicTeams = asRecord(publicData.workspace)?.teams;
+        const hasTimetable = programsOpen && timetableHasImage(asRecord(publicData.workspace)?.timetable);
+        const rankedVote = Array.isArray(publicTeams) && publicTeams.some((team) => typeof asRecord(team)?.id === "string" && typeof asRecord(team)?.name === "string");
         const contact = publicRecoveryContact(publicData.workspace, event.features);
         // The photo-first home lists approved participant photos only, and only
         // while the 사진 feature is on. The public projection also carries an
@@ -663,6 +678,10 @@ export default function HomeShell({ slug }: { slug: string }) {
               eventTime,
               intro,
               venue,
+              venueInfo,
+              programsOpen,
+              hasTimetable,
+              rankedVote,
               contact,
               attendee: previewAttendee ? { name: "미리보기 참가자", status: "참가 확정", reentry: true } : null,
               photos,
@@ -894,6 +913,10 @@ export default function HomeShell({ slug }: { slug: string }) {
             eventTime,
             intro,
             venue,
+            venueInfo,
+            programsOpen,
+            hasTimetable,
+            rankedVote,
             contact,
             attendee: { name: text(ticketData.participant.name), status: homeStatusLabel(ticketData.participant), reentry: asRecord(workspace)?.allowReentry !== false },
             photos,
@@ -1260,7 +1283,7 @@ export default function HomeShell({ slug }: { slug: string }) {
   // 홈의 네 칸이 메뉴다.
 
 
-  const activeMenu = activeTab === "application" ? { label: "모바일 티켓" } : activeTab ? HOME_MENUS.find((menu) => menu.key === activeTab) ?? null : null;
+  const activeMenu = activeTab === "application" ? { label: "신청 정보" } : activeTab ? HOME_MENUS.find((menu) => menu.key === activeTab) ?? null : null;
 
   // a1 white ground unless the agency picked a ground color (a2); the same look as the landing.
   const homeDesign = activeTab === null || activeTab === "qr" || activeTab === "application";
@@ -1286,6 +1309,13 @@ export default function HomeShell({ slug }: { slug: string }) {
           event={state.eventTime}
           intro={state.intro}
           venue={state.venue}
+          venueInfo={state.venueInfo}
+          programsOpen={state.programsOpen}
+          hasTimetable={state.hasTimetable}
+          rankedVote={state.rankedVote}
+          canApply={!state.signup || state.signup.kind === "open"}
+          recoveryBlocked={recoveryBlocked}
+          ticketPanel={<PlayNeedTicket slug={slug} recoveryBlocked={recoveryBlocked} organizerContact={organizerContact} />}
           attendee={state.attendee}
           notices={state.notices}
           roulette={state.rouletteConfig ? { open: state.rouletteConfig.open, endsAt: state.rouletteConfig.endsAt } : null}
@@ -1343,7 +1373,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             hasTicket={state.hasTicket}
             recoveryBlocked={recoveryBlocked}
             organizerContact={organizerContact}
-            keys={playMenuKeys(state.homeMenus, state.unavailable)}
+            keys={playMenuKeys(state.homeMenus, state.unavailable, state.rankedVote)}
             programs={state.programs}
             onOpen={openTab}
             buttonRef={(key, node) => { menuButtonRefs.current[key] = node; }}
@@ -1441,26 +1471,8 @@ export default function HomeShell({ slug }: { slug: string }) {
 }
 
 // 참여하기: 운영자가 켠 게임·투표·부스 인증·참여 콘텐츠를 한곳에 모은다. 참가자는 무엇이 열려 있는지
-// 여기서 한눈에 보고 고른다. 새 게임이 생겨도 홈의 메뉴 수는 그대로다.
-const PLAY_ROWS: Record<string, { icon: "gift" | "draw" | "vote" | "check"; title: string; meta: string }> = {
-  lucky: { icon: "gift", title: "럭키드로우 번호", meta: "내 번호 받기" },
-  roulette: { icon: "draw", title: "룰렛 이벤트", meta: "돌려서 경품 받기" },
-  vote: { icon: "vote", title: "순위 투표", meta: "좋아하는 팀 고르기" },
-  stamp: { icon: "check", title: "부스 인증", meta: "부스를 돌며 도장 받기" },
-};
-
-// General programs are listed by their own titles next to the games, so the attendee sees one catalog
-// instead of a grouped row that opens a second hub.
-const PROGRAM_KINDS: Record<string, { icon: "poll" | "quiz" | "survey" | "qa" | "photo" | "board" | "draw" | "info"; label: string }> = {
-  poll: { icon: "poll", label: "투표" },
-  quiz: { icon: "quiz", label: "퀴즈" },
-  survey: { icon: "survey", label: "만족도 조사" },
-  qa: { icon: "qa", label: "Q&A" },
-  photo: { icon: "photo", label: "사진 공유" },
-  board: { icon: "board", label: "게시판" },
-  draw: { icon: "draw", label: "추첨 결과" },
-};
-
+// 여기서 한눈에 보고 고른다. 새 게임이 생겨도 홈의 메뉴 수는 그대로다. 행의 이름·아이콘·진행 상태 말은
+// lib/attendee-home-extras 한 곳에서 읽는다(홈 추가 메뉴·콘솔과 같은 이름).
 function PlayHub({
   slug, hasTicket, recoveryBlocked, organizerContact, keys, programs, onOpen, buttonRef,
 }: {
@@ -1474,9 +1486,7 @@ function PlayHub({
   buttonRef: (key: HomeMenuKey, node: HTMLButtonElement | null) => void;
 }) {
   const base = `/event/${encodeURIComponent(slug)}`;
-  const signup = useContext(SignupContext);
-  const canApply = !signup || signup.kind === "open";
-  const games = keys.flatMap((key) => (PLAY_ROWS[key] ? [{ key, row: PLAY_ROWS[key] }] : []));
+  const games = keys.flatMap((key) => (key in PLAY_ROWS ? [{ key, row: PLAY_ROWS[key as keyof typeof PLAY_ROWS] }] : []));
   // One list of what the attendee can really do: what is open now comes first, what waits for a ticket gathers below.
   // The programs are listed by their own titles. Games and programs alike need the ticket: without one the rows are disabled.
   const gameRow = ({ key, row }: (typeof games)[number]) => (
@@ -1485,13 +1495,11 @@ function PlayHub({
   );
   // What the program is doing now, from the public projection: open ones can be taken part in, the others still open
   // (to look at or to read the result) but sit below them.
-  const programState = (program: HomeProgram) => program.status === "CLOSED" ? "ended" : !program.status || program.status === "OPEN" ? "open" : "waiting";
   const stateOrder = { open: 0, waiting: 1, ended: 2 } as const;
   const orderedPrograms = [...programs].sort((a, b) => stateOrder[programState(a)] - stateOrder[programState(b)]);
   const programRow = (program: HomeProgram) => {
     const kind = PROGRAM_KINDS[program.type ?? ""] ?? { icon: "info" as const, label: "프로그램" };
-    const state = programState(program);
-    const stateWord = state === "ended" ? "종료" : state === "waiting" ? "준비 중" : "";
+    const stateWord = PROGRAM_STATE_WORD[programState(program)];
     return (
       <AttendeeListRow key={program.id} icon={kind.icon} title={program.title} meta={stateWord ? `${kind.label} · ${stateWord}` : kind.label}
         href={`${base}/engage?program=${encodeURIComponent(program.id)}&from=play`}
@@ -1515,21 +1523,7 @@ function PlayHub({
         </div>
       ) : (
         <>
-          <div className={styles.playNeedTicket}>
-            <AttendeeStateMessage kind="info" icon="ticket" title="참여하려면 티켓을 확인해 주세요.">
-              {recoveryBlocked ? noTicketHereNote(organizerContact) : "게임, 투표와 참여 프로그램은 신청한 티켓을 확인하면 열려요."}
-              {!canApply ? ` ${signup.title}` : ""}
-            </AttendeeStateMessage>
-            <p className={styles.playTicketLinks}>
-              {recoveryBlocked ? null : (
-                <>
-                  <ProductLink className={styles.needTicketButton} href={`${base}/ticket/recover`}>내 티켓 찾기</ProductLink>{" "}
-                </>
-              )}
-              {canApply ? <ProductLink className="button button-secondary" href={`${base}/register`}>처음 신청하기</ProductLink> : null}
-              {recoveryBlocked && !canApply ? <ProductLink className={styles.needTicketButton} href={base}>행사 안내 보기</ProductLink> : null}
-            </p>
-          </div>
+          <PlayNeedTicket slug={slug} recoveryBlocked={recoveryBlocked} organizerContact={organizerContact} />
           <div className={styles.playCard}>
             <AttendeeList label="티켓이 있으면 열리는 것">
               {games.map(gameRow)}
@@ -1539,6 +1533,31 @@ function PlayHub({
         </>
       )}
     </section>
+  );
+}
+
+// The 참여하기 hub's explanation for a browser with no ticket and the ways forward (find the ticket, apply). The home's extra
+// menus show this same block above their locked rows, so the two places never say it differently.
+function PlayNeedTicket({ slug, recoveryBlocked, organizerContact }: { slug: string; recoveryBlocked: boolean; organizerContact: string }) {
+  const base = `/event/${encodeURIComponent(slug)}`;
+  const signup = useContext(SignupContext);
+  const canApply = !signup || signup.kind === "open";
+  return (
+    <div className={styles.playNeedTicket}>
+      <AttendeeStateMessage kind="info" icon="ticket" title="참여하려면 티켓을 확인해 주세요.">
+        {recoveryBlocked ? noTicketHereNote(organizerContact) : "게임, 투표와 참여 프로그램은 신청한 티켓을 확인하면 열려요."}
+        {!canApply && signup ? ` ${signup.title}` : ""}
+      </AttendeeStateMessage>
+      <p className={styles.playTicketLinks}>
+        {recoveryBlocked ? null : (
+          <>
+            <ProductLink className={styles.needTicketButton} href={`${base}/ticket/recover`}>내 티켓 찾기</ProductLink>{" "}
+          </>
+        )}
+        {canApply ? <ProductLink className="button button-secondary" href={`${base}/register`}>처음 신청하기</ProductLink> : null}
+        {recoveryBlocked && !canApply ? <ProductLink className={styles.needTicketButton} href={base}>행사 안내 보기</ProductLink> : null}
+      </p>
+    </div>
   );
 }
 

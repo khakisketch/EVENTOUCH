@@ -307,10 +307,10 @@ async function main() {
     const openPlayGame = async (title) => {
       const back = mobile.getByRole('button', { name: /^(참여하기로|참가자 홈으로) 돌아가기$/ });
       if (await back.count()) await back.click();
-      if (await mobile.getByRole('button', { name: /^참여하기/ }).count()) await mobile.getByRole('button', { name: /^참여하기/ }).click();
+      if (await mobile.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).count()) await mobile.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
       await mobile.getByRole('button', { name: new RegExp(`^${title}`) }).click();
     };
-    await openPlayGame('순위 투표');
+    await openPlayGame('투표/설문');
     await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle' });
     await operator.evaluate(() => { document.querySelectorAll('details:not([open])').forEach((el) => { el.open = true; }); });
     await selectDrawStage(operator, '순위 투표');

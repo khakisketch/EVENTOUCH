@@ -300,6 +300,9 @@ export default function EngageClient({ slug }: { slug: string }) {
     const value = params.get("program") ?? "";
     setRequestedProgram(/^[A-Za-z0-9_-]{1,120}$/.test(value) ? value : "");
     setFromPlay(params.get("from") === "play");
+    // 홈의 추가 메뉴(2026-12-16)가 종류별 섹션으로 바로 들어온다: ?type=quiz 는 퀴즈 탭을 먼저 연다. 그 종류가 없으면 첫 탭이다.
+    const type = params.get("type") ?? "";
+    if (["poll", "quiz", "survey", "qa", "photo", "board"].includes(type)) setActiveType(type);
   }, [slug]);
 
   // Whether the picked program is among the published ones right now. It is read again with every refresh: a program
@@ -1472,7 +1475,12 @@ export default function EngageClient({ slug }: { slug: string }) {
             // Every answerable program of this kind has been submitted: say so on the tab itself.
             const answerableOfType = state.modules.filter((module) => module.type === type && ["poll", "quiz", "survey"].includes(module.type) && (module.status !== "CLOSED" || state.submittedModuleIds.includes(module.id)));
             const allDone = state.approved && answerableOfType.length > 0 && answerableOfType.every((module) => state.submittedModuleIds.includes(module.id));
-            return <button key={type} type="button" className={styles.typeTab} aria-pressed={type === currentType} onClick={() => { setActiveType(type); setNotice(null); }}>
+            return <button key={type} type="button" className={styles.typeTab} aria-pressed={type === currentType} onClick={() => {
+            setActiveType(type); setNotice(null);
+            // 홈의 추가 메뉴가 연 ?type=은 탭을 바꾸면 따라가, 새로고침해도 지금 보던 종류로 돌아온다.
+            const url = new URL(window.location.href);
+            if (url.searchParams.has("type")) { url.searchParams.set("type", type); window.history.replaceState(window.history.state, "", url); }
+          }}>
               <AttendeeIcon name={typeIcon(type)} size={18} />{type === "quiz" && state.quizConfig.menuTitle ? state.quizConfig.menuTitle : typeLabel(type)}
               {todo ? <span className={styles.todoDot} role="img" aria-label="아직 참여하지 않은 프로그램이 있습니다" /> : null}
               {allDone ? <span className={styles.tabDone} role="img" aria-label="제출 완료"><AttendeeIcon name="check" size={16} /></span> : null}

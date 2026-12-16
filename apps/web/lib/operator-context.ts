@@ -4,6 +4,7 @@ import { beginOperatorReceipt, endOperatorReceipt, type OperatorReceiptPointer }
 import { boothScheduleTime } from "./booth-availability";
 import { fetchWithDeadline } from "./request-deadline";
 import { cancellationProofMatches } from "./bulk-cancel-proof";
+import { normalizeHomeMenus } from "./attendee-home-menus";
 
 // Operator organization context: multi-org membership transport for the
 // console (and staff) operator surfaces.
@@ -922,8 +923,12 @@ export function confirmsAttendeePageCommand(command: string, payload: unknown, v
   }
   if (Object.hasOwn(input, "homeMenus")) {
     const supplied = asRecord(input.homeMenus), saved = asRecord(draft.homeMenus);
+    // The server stores the normalized menus (a stored order missing the extra keys gains them), so the order is compared
+    // as normalized on both sides; hidden and programs are stored as sent.
     if (!supplied || !saved || !["order", "hidden", "programs"].every((key) =>
-      Array.isArray(supplied[key]) && Array.isArray(saved[key]) && JSON.stringify(supplied[key]) === JSON.stringify(saved[key]))) return false;
+      Array.isArray(supplied[key]) && Array.isArray(saved[key])) ||
+      JSON.stringify(normalizeHomeMenus(supplied).order) !== JSON.stringify(normalizeHomeMenus(saved).order) ||
+      !["hidden", "programs"].every((key) => JSON.stringify(supplied[key]) === JSON.stringify(saved[key]))) return false;
   }
   for (const [key, clear] of [["keyvisual", "clearKeyvisual"], ["logo", "clearLogo"]]) {
     if (input[clear] === true && draft[key] !== null) return false;

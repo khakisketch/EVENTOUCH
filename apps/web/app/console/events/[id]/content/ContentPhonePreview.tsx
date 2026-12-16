@@ -24,7 +24,7 @@ import PublicProgramSchedule, { type PublicProgramScheduleItem } from "../../../
 import AttendeeSurface from "../../../../event/[slug]/ui/AttendeeSurface";
 import AttendeeStateMessage from "../../../../event/[slug]/ui/AttendeeStateMessage";
 import { type HomeStyle } from "../../../../../lib/attendee-home";
-import type { HomeMenus } from "../../../../../lib/attendee-home-menus";
+import type { ConfigurableHomeMenu, HomeMenus, HomeProgram } from "../../../../../lib/attendee-home-menus";
 import { homeSurfaceStyle } from "../../../../../lib/home-surface";
 import DeviceFrame, { deviceSize } from "../../../console-ui/DeviceFrame";
 import PreviewHead, { type PreviewAudience, type PreviewSource } from "../../../console-ui/PreviewHead";
@@ -45,6 +45,12 @@ export type PreviewDesign = {
   showAnnouncements: boolean;
   showPrograms: boolean;
   showVenue: boolean;
+  /** 추가 메뉴 (2026-12-16): the features that are off, the published modules and whether a place is entered, as the home reads them. */
+  unavailableMenus: ConfigurableHomeMenu[];
+  programs: HomeProgram[];
+  venueFilled: boolean;
+  rankedVote: boolean;
+  hasTimetable: boolean;
 };
 
 export type PreviewNotice = { id: string; title: string; body: string; pinned: boolean; color?: string; textColor?: string; editing: boolean; unpublished: boolean };
@@ -159,7 +165,13 @@ export default function ContentPhonePreview({ liveHref, liveNote, eventName, eve
               homeStyle={design.homeStyle}
               accent={design.accent}
               homeMenus={design.homeMenus}
-              unavailable={design.showAnnouncements ? [] : ["notice"]}
+              unavailable={[...design.unavailableMenus, ...(design.showAnnouncements ? [] : ["notice" as const])]}
+              programs={design.programs}
+              venueInfo={design.venueFilled && design.showVenue}
+              programsOpen={design.showPrograms}
+              hasTimetable={design.hasTimetable}
+              rankedVote={design.rankedVote}
+              hasPrograms={design.programs.length > 0}
               preview
               shortViewport
             />

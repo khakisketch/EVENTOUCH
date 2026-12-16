@@ -50,13 +50,16 @@ test("program draw box points at the quota draw screen and quiz grading names it
 
 test("attendee home keeps six Korean task labels without exposing category keys", () => {
   const landing = read("event/[slug]/home/AttendeeHomeLanding.tsx");
-  for (const label of ["모바일 티켓", "공지사항", "럭키드로우 번호", "룰렛 이벤트", "순위 투표", "부스 인증"]) {
-    assert.ok(landing.includes(`label: "${label}"`), label);
-  }
+  assert.ok(landing.includes('label: "모바일 티켓"') && landing.includes('label: "공지사항"'));
+  // One name per feature (2026-12-16): the screen headers read the plan's names from the one label table.
+  for (const key of ["lucky", "roulette", "vote", "stamp"]) assert.ok(landing.includes(`label: HOME_MENU_LABELS.${key}`), key);
   assert.doesNotMatch(landing, />\{menu\.category\}</u);
-  // Reopened 2026-12-11: the home's own entries are the four tiles, in Korean words (no bottom capsule).
+  // Reopened 2026-12-11: the home's own entries are the four tiles, in Korean words (no bottom capsule); 2026-12-16 the second is 신청 정보.
   const tiles = read("event/[slug]/home/HomeTiles.tsx");
-  for (const label of ["모바일 티켓", "행사 안내", "공지사항", "프로그램"]) assert.ok(tiles.includes(`label="${label}"`), label);
+  for (const label of ["모바일 티켓", "신청 정보", "공지사항", "프로그램"]) assert.ok(tiles.includes(`label="${label}"`), label);
+  // The extra menus under the tiles carry the plan's own names (기획안 p107).
+  const extras = read("../lib/attendee-home-extras.ts");
+  for (const label of ["럭키드로우", "투표/설문", "주관식 퀴즈", "Q&A", "만족도 평가", "스탬프 투어", "포토 이벤트", "행사장 정보", "행사 게시판"]) assert.ok(extras.includes(`: "${label}",`), label);
 });
 
 test("operations names booth load, unpublished map drafts, and can edit a desk", () => {
@@ -93,7 +96,8 @@ test("settings offers no payment controls: this product does not process payment
 
 test("participant home offers self-service booth stamping in the ticket tab", () => {
   const home = read("event/[slug]/home/HomeShell.tsx");
-  assert.match(home, /!enabled\.has\("stamp"\) \? \["stamp" as const\]/u);
+  assert.match(read("../lib/attendee-home-extras.ts"), /!enabled\.has\("stamp"\) \? \["stamp" as const\]/u);
+  assert.match(home, /\.\.\.featureUnavailableMenus\(enabled\)/u);
   assert.match(home, /activeTab === "stamp" && !state\.unavailable\.includes\(activeTab\) && \(\s*<StampTab/su);
   assert.match(home, /state\.unavailable\.includes\(activeTab\)[\s\S]*?현재 이 행사에서 제공하지 않습니다/u);
   assert.match(home, /postGuestCommand\(state\.eventId, "stamp", "booth\.visit", \{ code \}\)/u);
@@ -126,8 +130,8 @@ test("participant home offers self-service booth stamping in the ticket tab", ()
   assert.match(scanner, /manualHint = "티켓 코드를 직접 입력하세요\."/u);
   const landing = read("event/[slug]/home/AttendeeHomeLanding.tsx");
   assert.match(landing, /export type HomeMenuKey = "qr" \| "application" \| "notice" \| "play" \| "lucky" \| "roulette" \| "vote" \| "stamp";/u);
-  assert.match(landing, /\{ key: "stamp", label: "부스 인증", category: "Engagement" \}/u);
-  assert.match(landing, /\{ key: "vote", label: "순위 투표", category: "Engagement" \}/u);
+  assert.match(landing, /\{ key: "stamp", label: HOME_MENU_LABELS\.stamp, category: "Engagement" \}/u);
+  assert.match(landing, /\{ key: "vote", label: HOME_MENU_LABELS\.vote, category: "Engagement" \}/u);
   const staff = read("staff/StaffEventWork.tsx");
   assert.match(staff, /참가자 홈 &gt; 부스 인증에서 카메라로 바로 인증하도록 안내/u);
 });

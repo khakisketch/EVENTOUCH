@@ -30,8 +30,8 @@ test('Y7 home: every layout drops the second application entry; the ticket entry
     const labels = [...document.querySelectorAll('button, a')].map((node) => node.textContent.replace(/\s+/g, ' ').trim());
     assert.ok(!labels.some((label) => /^내 신청 정보/.test(label)), `${layout}: no 내 신청 정보 entry of its own`);
     assert.ok(labels.some((label) => label.includes('모바일 티켓')), `${layout}: the one ticket entry stays`);
-    // Reopened 2026-12-16 (AD9⑥): the details stay folded under the ticket (next test); the ticket tile's small line is
-    // the ticket's own state instead of a list of what it holds.
+    // Reopened 2026-12-16 (AD9⑥, then 기획안 p107): the details stay folded under the ticket (next test); the ticket tile's small line is
+    // the ticket's own state, and the 신청 정보 tile is not a second implementation but the way into those same folded details.
     assert.equal(document.querySelector('[data-home-tile="qr"]').textContent.replace(/\s+/g, ' ').trim(), '모바일 티켓입장 QR', `${layout}: a ticket with no known status says 입장 QR`);
   }
   const pending = renderComponent('../event/[slug]/home/AttendeeHomeLanding', {
@@ -39,8 +39,9 @@ test('Y7 home: every layout drops the second application entry; the ticket entry
     attendee: { name: '검증', status: '승인 대기' },
     homeStyle: { heroTitle: '', heroSubtitle: '', heroLayout: 'centered', textAlign: 'center', textTone: 'light', overlay: 'none', titleScale: 'normal', imageFocus: 'center' },
   });
-  assert.match(pending.querySelector('[data-home-tile="qr"]').textContent, /승인 대기/u, 'the application status shows on the one ticket entry');
-  assert.equal(pending.querySelectorAll('[data-home-tile]').length, 4, 'no second application tile');
+  assert.match(pending.querySelector('[data-home-tile="application"]').textContent, /승인 대기/u, 'the application status shows on the 신청 정보 tile');
+  assert.doesNotMatch(pending.querySelector('[data-home-tile="qr"]').textContent, /승인 대기/u, 'and the ticket tile does not repeat it');
+  assert.equal(pending.querySelectorAll('[data-home-tile]').length, 4, 'still four tiles, none of them a screen of its own');
 });
 
 test('Y7 ticket: one pass, the application details folded under it, and ?view=application opens them', () => {
@@ -126,17 +127,18 @@ test('Y7 notices: the home and the guide render the same list, from the same pub
 test('Y7 hub: one list, open rows first, locked games below one explanation, no fake chevron, programs by their own titles', () => {
   const hub = home.slice(home.indexOf('function PlayHub('), home.indexOf('function NoticeTab('));
   assert.match(hub, /\) : hasTicket \? \(\s*<div className=\{styles\.playCard\}>\s*<AttendeeList label="참여할 수 있는 것">\s*\{games\.map\(gameRow\)\}\s*\{programRows\}/u, 'with a ticket: the games, then the programs, in one list');
-  assert.match(hub, /<AttendeeList label="티켓이 있으면 열리는 것">\s*\{games\.map\(gameRow\)\}\s*\{programRows\}/u, 'without a ticket the games and the programs are all locked rows below one explanation');
-  assert.match(hub, /const programState = \(program: HomeProgram\) => program\.status === "CLOSED" \? "ended" : !program\.status \|\| program\.status === "OPEN" \? "open" : "waiting";/u, 'the public status decides the order');
+  assert.match(hub, /<PlayNeedTicket slug=\{slug\} recoveryBlocked=\{recoveryBlocked\} organizerContact=\{organizerContact\} \/>[\s\S]*?<AttendeeList label="티켓이 있으면 열리는 것">\s*\{games\.map\(gameRow\)\}\s*\{programRows\}/u, 'without a ticket the games and the programs are all locked rows below one explanation');
+  // The program state wording and the kinds' names are the library's (the home's extra rows read the same ones).
+  assert.match(read('..', 'lib', 'attendee-home-extras.ts'), /export function programState\(program: Pick<HomeProgram, "status">\): ProgramState \{\s*return program\.status === "CLOSED" \? "ended" : !program\.status \|\| program\.status === "OPEN" \? "open" : "waiting";/u, 'the public status decides the order');
   assert.match(hub, /const stateOrder = \{ open: 0, waiting: 1, ended: 2 \}/u, 'open programs first, then waiting, then ended');
   assert.match(hub, /href=\{`\$\{base\}\/engage\?program=\$\{encodeURIComponent\(program\.id\)\}&from=play`\}\s*disabled=\{!hasTicket\}/u, 'a program row is a link only with a ticket (the real screen needs one); without it the row is disabled like the games, with no dummy click handler');
   assert.doesNotMatch(hub, /onClick=\{\(\) => undefined\}/u);
   assert.match(hub, /trailing=\{hasTicket \? undefined : "티켓 필요"\}/u, 'a locked row shows a chip where the chevron would be');
   assert.doesNotMatch(hub, /meta=\{hasTicket \? row\.meta : "티켓이 있으면 열려요"\}/u);
   assert.equal((hub.match(/티켓을 확인하면 열려요/g) ?? []).length, 1, 'the lock is explained once');
-  assert.match(hub, /keys\.flatMap\(\(key\) => \(PLAY_ROWS\[key\] \? \[\{ key, row: PLAY_ROWS\[key\] \}\] : \[\]\)\)/u, 'the operator order and the enabled games decide the rows');
-  assert.match(home, /keys=\{playMenuKeys\(state\.homeMenus, state\.unavailable\)\}/u);
-  assert.match(slug('home', 'AttendeeHomeLanding.tsx'), /export function playMenuKeys\(/u);
+  assert.match(hub, /keys\.flatMap\(\(key\) => \(key in PLAY_ROWS \? \[\{ key, row: PLAY_ROWS\[key as keyof typeof PLAY_ROWS\] \}\] : \[\]\)\)/u, 'the operator order and the enabled games decide the rows');
+  assert.match(home, /keys=\{playMenuKeys\(state\.homeMenus, state\.unavailable, state\.rankedVote\)\}/u, 'a ranked vote with no teams is not offered in the hub either');
+  assert.match(read('..', 'lib', 'attendee-home-extras.ts'), /export function playMenuKeys\(/u, 'the hub and the extra rows read their keys through one filter (visibleMenuKeys)');
   assert.match(read('..', 'lib', 'attendee-home-menus.ts'), /export type HomeProgram = \{ id: string; title: string; type\?: string; status\?: string \};/u);
   assert.match(home, /\.\.\.\(typeof item\.type === "string" \? \{ type: item\.type \} : \{\}\)/u);
 });
