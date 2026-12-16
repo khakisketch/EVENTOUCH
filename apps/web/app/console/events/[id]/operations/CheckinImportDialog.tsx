@@ -68,6 +68,7 @@ export default function CheckinImportDialog({ eventId, desks, onClose, onApplied
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const applyId = useRef<{ hash: string; id: string } | null>(null);
+  const fileInput = useRef<HTMLInputElement | null>(null);
 
   const reset = () => { setPreview(null); setApplied(null); setError(""); };
   const send = async (command: string, payload: Record<string, unknown>, commandId: string) => {
@@ -149,7 +150,7 @@ export default function CheckinImportDialog({ eventId, desks, onClose, onApplied
 
   const ready = lines.length > 0 && Boolean(deskId) && !busy;
   const problems = (rows: PreviewRow[]) => rows.filter((row) => row.status !== "OK");
-  const summaryText = (summary: Summary) => Object.entries(summary.counts).map(([status, count]) => `${STATUS_LABEL[status] ?? status} ${count}건`).join(" · ");
+  const summaryText = (summary: Summary) => Object.entries(summary.counts).sort(([a], [b]) => (a === "OK" ? -1 : b === "OK" ? 1 : 0)).map(([status, count]) => `${STATUS_LABEL[status] ?? status} ${count}건`).join(" · ");
   const table = (rows: PreviewRow[]) => rows.length ? (
     <table className={styles.deskComparison}>
       <caption>확인이 필요한 행{rows.length > SHOWN_ROWS ? ` (앞 ${SHOWN_ROWS}건만 표시)` : ""}</caption>
@@ -174,8 +175,12 @@ export default function CheckinImportDialog({ eventId, desks, onClose, onApplied
         ) : (
           <>
             <div>
-              <label htmlFor="checkin-import-file">파일 (TXT, CSV, 엑셀)</label>
-              <input id="checkin-import-file" type="file" accept=".txt,.csv,.tsv,.xlsx" disabled={busy} onChange={(event) => void chooseFile(event.target.files?.[0])} />
+              <span id="checkin-import-file-label">파일 (TXT, CSV, 엑셀)</span>
+              <input ref={fileInput} id="checkin-import-file" className="sr-only" type="file" tabIndex={-1} aria-labelledby="checkin-import-file-label" accept=".txt,.csv,.tsv,.xlsx" disabled={busy}
+                onChange={(event) => { void chooseFile(event.target.files?.[0]); event.target.value = ""; }} />
+              <div>
+                <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => fileInput.current?.click()}>{fileName ? "다른 파일 선택" : "파일 선택"}</ProductButton>
+              </div>
               {fileName ? <p>{fileName} · 읽은 기록 {lines.length.toLocaleString("ko-KR")}건</p> : <p>한 줄에 &lsquo;QR코드 2026/12/01 09:00:00&rsquo; 형식의 TXT를 올리거나, CSV·엑셀은 QR과 시각 열을 지정합니다.</p>}
             </div>
             {grid ? (
@@ -212,7 +217,7 @@ export default function CheckinImportDialog({ eventId, desks, onClose, onApplied
             {preview ? (
               <>
                 <ConsoleFeedback kind={preview.summary.ok ? "success" : "warning"}>
-                  전체 {preview.summary.total}건 중 정상 {preview.summary.ok}건. {summaryText(preview.summary)}. 아직 아무것도 저장하지 않았습니다.
+                  전체 {preview.summary.total}건 중 {summaryText(preview.summary)}. 아직 아무것도 저장하지 않았습니다.
                 </ConsoleFeedback>
                 {table(problems(preview.rows))}
               </>

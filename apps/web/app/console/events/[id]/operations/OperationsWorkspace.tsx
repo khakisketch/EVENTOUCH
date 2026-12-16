@@ -293,6 +293,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const [deskStopPending, setDeskStopPending] = useState<Desk | null>(null);
   // Desk delete/duplicate and the check-in file import (IO-D05, IO-D07).
   const [selectedDeskIds, setSelectedDeskIds] = useState<string[]>([]);
+  const [selectMode, setSelectMode] = useState(false);
   const [deskDeletePending, setDeskDeletePending] = useState<Desk[] | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   // 중지 확인은 누른 자리(진행 중 보드 또는 설정의 목록)에 뜬다.
@@ -1230,7 +1231,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           { ids: targets.map((desk) => desk.id),
             expectedDesks: targets.map((desk) => ({ id: desk.id, name: desk.name, action: desk.action, mode: desk.mode, open: desk.open })) },
           targets.length === 1 ? `${targets[0].name || "데스크"}를 삭제했습니다.` : `데스크 ${targets.length}곳을 삭제했습니다.`
-        ).then((ok) => { if (ok) setSelectedDeskIds([]); });
+        ).then((ok) => { if (ok) { setSelectedDeskIds([]); setSelectMode(false); } });
       }}
       onCancel={() => setDeskDeletePending(null)}
     />
@@ -1558,12 +1559,15 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                       openLabel="상세"
                       onOpen={() => setDetail({ type: "DESK", id: desk.id })}
                       control={(
-                        <span className={styles.boothRowControls}>
-                          <label className={styles.deskSelect}>
-                            <input type="checkbox" checked={selectedDeskIds.includes(desk.id)} disabled={busy || onsiteBlocked}
-                              onChange={(event) => setSelectedDeskIds((current) => event.target.checked ? [...current, desk.id] : current.filter((id) => id !== desk.id))} />
-                            <span className="sr-only">{deskLabel} 선택</span>
-                          </label>
+                        <span className={selectMode ? styles.deskRowSelect : undefined}>
+                          {selectMode ? (
+                            <label className={styles.deskSelect}>
+                              <input type="checkbox" checked={selectedDeskIds.includes(desk.id)} disabled={busy || onsiteBlocked}
+                                onChange={(event) => setSelectedDeskIds((current) => event.target.checked ? [...current, desk.id] : current.filter((id) => id !== desk.id))} />
+                              <span>선택</span>
+                              <span className="sr-only"> {deskLabel}</span>
+                            </label>
+                          ) : null}
                           <RunSwitch
                             name={deskLabel}
                             on={desk.open}
@@ -1590,18 +1594,27 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             )}
             {desks.length ? (
               <div className={styles.deskTools}>
-                {selectedDesks.length ? (
-                  <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked || Boolean(deskConflict)} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
-                    onClick={() => setDeskDeletePending(selectedDesks)}>
-                    선택 삭제 ({selectedDesks.length})
-                  </ProductButton>
-                ) : null}
-                {desks.length ? (
-                  <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
-                    onClick={() => { setFailure(null); setImportOpen(true); }}>
-                    출입 기록 파일로 등록
-                  </ProductButton>
-                ) : null}
+                {selectMode ? (
+                  <>
+                    <span className={styles.deskToolsCount} role="status">{selectedDesks.length}개 선택됨</span>
+                    <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked || Boolean(deskConflict) || !selectedDesks.length} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
+                      onClick={() => setDeskDeletePending(selectedDesks)}>
+                      선택 삭제
+                    </ProductButton>
+                    <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => { setSelectMode(false); setSelectedDeskIds([]); }}>취소</ProductButton>
+                  </>
+                ) : (
+                  <>
+                    <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
+                      onClick={() => setSelectMode(true)}>
+                      여러 개 선택
+                    </ProductButton>
+                    <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
+                      onClick={() => { setFailure(null); setImportOpen(true); }}>
+                      출입 기록 파일로 등록
+                    </ProductButton>
+                  </>
+                )}
               </div>
             ) : null}
             {liveBoard && deskStopOrigin === "board" ? null : deskStopConfirm}
