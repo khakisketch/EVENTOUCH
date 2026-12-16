@@ -4,6 +4,7 @@ const { normalizeEvent, normalizeWorkspace, workspaceChangesForSave, operatorDes
 const { managerWriteAllowed } = require('../event-permissions');
 const { attendanceNeedsReview, indexLatestChecks } = require('../../apps/web/lib/attendance-state.cjs');
 const { reconciliationIndex, ownValue } = require('../attendance-reconciliation');
+const { createCheckinReads, recordAttempt, recordableFailure, attemptSubject, ATTEMPT_COMMANDS } = require('../checkin-reads');
 const { attendanceSourceAvailability } = require('../attendance-source-availability');
 const {
   failure,
@@ -724,6 +725,7 @@ function scan(workspace, event, actor, input, assignment, { trusted = false, ree
     name: String(person.name || ''),
     action,
     deskId,
+    deskName: String(desk.name || ''),
     actor: String(actor.id),
     at: '',
     before,
@@ -1348,7 +1350,11 @@ function createOperationsCommands(database) {
     const guest = !account && !!ticketToken;
     if ((!account || !account.id) && !guest) throw failure(401, '로그인이 필요합니다');
 
-    return database.transaction(async (client) => {
+    // Set once the request is authorised and is not a receipt replay: only then
+    // does a rejected desk action count as a failed attempt (W02-C).
+    let attemptSubjectInfo = null;
+    try {
+    return await database.transaction(async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [id]);
       const row = await lockEvent(client, eventId);
       if (!row) throw failure(404, '요청한 행사를 찾을 수 없습니다.');
@@ -1463,6 +1469,7 @@ function createOperationsCommands(database) {
       const input = pendingInput;
       const now = new Date().toISOString();
       const workspaceBefore = structuredClone(workspace);
+      if (!guest && ATTEMPT_COMMANDS.has(command)) attemptSubjectInfo = attemptSubject(command, workspaceBefore, input, id);
       ensureNotArchived(event);
       if (['check.scan', 'check.correct', 'check.reviewed-exit', 'check.reconcile', 'arrival.record', 'arrival.handover'].includes(command)) {
         const sources = attendanceSourceAvailability(row.workspace_payload);
@@ -1616,6 +1623,13 @@ function createOperationsCommands(database) {
       );
       return { status: result.status || 200, body: result.body || {}, replayed: false };
     });
+    } catch (error) {
+      // The transaction above has rolled back; record the rejection separately.
+      if (attemptSubjectInfo && recordableFailure(error)) {
+        await recordAttempt(database, { eventId: String(eventId), subject: attemptSubjectInfo, actorId: account && account.id, error });
+      }
+      throw error;
+    }
   }
 
   // The waiting list of one desk, read every few seconds by the desk screen. Same authority as
@@ -1664,9 +1678,12 @@ function createOperationsCommands(database) {
     });
   }
 
+  const checkinReads = createCheckinReads(database);
   return {
     execute,
     readArrivals,
+    readCheckinStats: checkinReads.readStats,
+    readCheckinHistory: checkinReads.readHistory,
     supports(command) {
       return COMMANDS.has(command);
     },

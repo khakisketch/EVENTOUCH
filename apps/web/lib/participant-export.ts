@@ -103,12 +103,25 @@ export function csvPhone(value: string): string {
 // 연락처 is the third column of participantExportRows; the header row is left alone.
 const PHONE_COLUMN = 2;
 
+// Shared by every CSV export: a cell that a spreadsheet could read as a formula
+// gets a leading apostrophe.
+export function csvFormulaSafe(cell: string): string {
+  return /^[\s\uFEFF]*[=+\-@]/u.test(cell) || /^[\t\r\n]/u.test(cell) ? `'${cell}` : cell;
+}
+
+export function csvText(rows: string[][]): string {
+  return "\uFEFF" + rows.map((row) => row.map((raw) => {
+    const safe = csvFormulaSafe(raw);
+    return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  }).join(",")).join("\r\n");
+}
+
 export function participantCsv(rows: string[][]): string {
   return "\uFEFF" + rows.map((row, rowIndex) => row.map((raw, columnIndex) => {
     const cell = rowIndex > 0 && columnIndex === PHONE_COLUMN ? csvPhone(raw) : raw;
     // Excel and other spreadsheet importers can evaluate attacker-controlled
     // text as a formula. Prefix even after leading whitespace/control chars.
-    const safe = /^[\s\uFEFF]*[=+\-@]/u.test(cell) || /^[\t\r\n]/u.test(cell) ? `'${cell}` : cell;
+    const safe = csvFormulaSafe(cell);
     return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   }).join(",")).join("\r\n");
 }

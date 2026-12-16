@@ -286,3 +286,12 @@
 @media (prefers-reduced-motion: reduce) {
   .onair[data-state="live"] > i { animation: none; }
 }
+
+/* 출입 집계(W02-C): 접이식 안의 숫자와 한 줄 표. 기존 fold·select 위에 얹는다. */
+.statsGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--s2); margin: 0; }
+.statsGrid > div { display: grid; gap: var(--s1); padding: var(--s2) var(--s3); border: 1px solid var(--room-line); border-radius: var(--r-ctl); }
+.statsGrid dt { color: var(--room-muted); font-size: var(--text-xs); }
+.statsGrid dd { margin: 0; color: var(--room-ink); font-size: var(--text-xl); font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums; }
+.statsRows { display: grid; gap: var(--s1); margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+.statsRows > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s1) var(--s3); padding: var(--s1) 0; border-bottom: 1px solid var(--room-line); font-variant-numeric: tabular-nums; }
+.statsNote { color: var(--room-muted); font-size: var(--text-sm); }
