@@ -166,7 +166,7 @@ function saveModule(ctx, input) {
   let answer = ctx.clean(input.answer, 500);
   let answers;
   if (type === 'quiz') {
-    const parsed = parseQuizAnswers(input);
+    const parsed = parseQuizAnswers(input, old ? quizAnswers(old) : []);
     if (parsed.error) throw ctx.fail(400, parsed.error, 'answers');
     answers = parsed.answers;
     answer = answers[0];
@@ -691,6 +691,11 @@ function rejectDuringQuizLive(ctx, module) {
   }
 }
 
+// Back to the idle board without lifting a mask the operator put on it.
+function idleDisplay(previous) {
+  return { type: 'idle', moduleId: null, ...(previous && previous.hidden === true ? { hidden: true } : {}) };
+}
+
 function deleteModules(ctx, input) {
   featureEnabled(ctx, 'quiz');
   const ids = Array.isArray(input.ids) ? [...new Set(input.ids.map((id) => ctx.clean(id, 120)).filter(Boolean))] : [];
@@ -709,7 +714,7 @@ function deleteModules(ctx, input) {
   const drop = new Set(ids);
   ctx.workspace.modules = list(ctx.workspace.modules).filter((item) => !(item && drop.has(item.id)));
   const display = ctx.workspace.display;
-  if (display && drop.has(display.moduleId)) ctx.workspace.display = { type: 'idle', moduleId: null };
+  if (display && drop.has(display.moduleId)) ctx.workspace.display = idleDisplay(display);
   return { body: { deleted: ids } };
 }
 
@@ -817,8 +822,8 @@ function nextQuizLive(ctx, input) {
   return { body: liveBody(live) };
 }
 
+// Ending is always allowed, even if the quiz feature was switched off meanwhile: a stuck live quiz must be closable.
 function endQuizLive(ctx, input) {
-  featureEnabled(ctx, 'quiz');
   const live = quizLive(ctx);
   guardLiveRevision(ctx, input, live);
   if (!live || live.active !== true) throw ctx.fail(409, '진행 중인 퀴즈가 없습니다', undefined, 'QUIZ_LIVE_INACTIVE');
@@ -827,7 +832,7 @@ function endQuizLive(ctx, input) {
     if (module && module.status === 'OPEN') module.status = 'CLOSED';
   }
   const display = ctx.workspace.display;
-  if (display && display.type === 'quiz' && !display.moduleId) ctx.workspace.display = { type: 'idle', moduleId: null };
+  if (display && display.type === 'quiz' && !display.moduleId) ctx.workspace.display = idleDisplay(display);
   live.active = false;
   live.phase = 'END';
   live.updatedAt = ctx.now;

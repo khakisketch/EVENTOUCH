@@ -33,14 +33,18 @@ function gradeQuizAnswer(module, answer) {
 
 // 1..20 answers, each <= 100 chars, duplicates (after normalization) dropped.
 // Returns { answers } or { error }.
-function parseQuizAnswers(input) {
+function parseQuizAnswers(input, existing = []) {
+  if (Object.hasOwn(input, 'answers') && input.answers !== undefined && !Array.isArray(input.answers)) return { error: '정답 형식을 확인하세요' };
+  if (Array.isArray(input.answers) && input.answers.some((item) => typeof item !== 'string')) return { error: '정답 형식을 확인하세요' };
+  // Answers already stored keep working even when longer than today's limit; only new text is bounded.
+  const grandfathered = new Set(existing.map((item) => String(item).trim()));
   const raw = Array.isArray(input.answers) ? input.answers : [input.answer];
   const seen = new Set();
   const answers = [];
   for (const item of raw) {
     const text = String(item === undefined || item === null ? '' : item).trim();
     if (!text) continue;
-    if (text.length > MAX_ANSWER_LENGTH) return { error: `정답은 한 개당 ${MAX_ANSWER_LENGTH}자 이하로 입력하세요` };
+    if (text.length > MAX_ANSWER_LENGTH && !grandfathered.has(text)) return { error: `정답은 한 개당 ${MAX_ANSWER_LENGTH}자 이하로 입력하세요` };
     const key = normalizeQuizAnswer(text);
     if (!key || seen.has(key)) continue;
     seen.add(key);

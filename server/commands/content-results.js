@@ -8,6 +8,7 @@ const { attendanceNeedsReview, indexLatestChecks } = require('../../apps/web/lib
 const { cancellationNeedsReview } = require('../../apps/web/lib/cancellation-state.cjs');
 const { publicOrigin } = require('../public-origin');
 const { ticketReviewState } = require('../ticket-lifetime');
+const { manualOrAuto } = require('../quiz-answer');
 const { reportSourceAvailability } = require('../report-source-availability');
 const { normalizeScheduleAnchor, anchorInstant } = require('../message-schedule-anchor');
 
@@ -940,8 +941,7 @@ function guardReportSources(ctx) {
 }
 
 // What a program decided, for the client report: a poll's per-option tally and
-// a quiz's correct count (manual grade first, else exact match with the stored
-// answer, the same rule as the programs screen). Aggregates only, no names.
+// a quiz's correct count (manual grade first, then the stored auto grade). Aggregates only, no names.
 function programOutcome(module, responses) {
   const own = responses.filter((response) => response && response.moduleId === module.id);
   if (module.type === 'poll') {
@@ -950,10 +950,9 @@ function programOutcome(module, responses) {
     })) };
   }
   if (module.type === 'quiz') {
-    const answer = String(module.answer || '').trim();
-    const correct = own.filter((response) => response.manualGrade === 'CORRECT' ||
-      (response.manualGrade !== 'INCORRECT' && answer && String(response.answer || '').trim() === answer)).length;
-    return { correct };
+    // Same rule as the programs screen and the phones: manual grade first, then the
+    // grade stored at submit, else a fresh comparison with every accepted answer.
+    return { correct: own.filter((response) => manualOrAuto(response, module)).length };
   }
   return {};
 }

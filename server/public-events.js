@@ -190,7 +190,9 @@ function publicQuizLive(source) {
       index: Number.isSafeInteger(live.index) ? live.index : 0,
       total: ids.length,
       // Ids only (the board can step back to earlier scenes); texts and answers are never here.
-      moduleIds: ids.filter((id) => typeof id === 'string').map((id) => text(id, 120)),
+      // Only what has been reached: nothing about upcoming (still hidden) questions.
+      moduleIds: live.phase === 'INTRO' ? [] : ids.slice(0, (Number.isSafeInteger(live.index) ? live.index : 0) + 1)
+        .filter((id) => typeof id === 'string').map((id) => text(id, 120)),
       moduleId: ['QUESTION', 'CLOSED', 'REVEAL'].includes(live.phase) ? text(ids[live.index], 120) : null,
       revision: Number.isSafeInteger(live.revision) ? live.revision : 0,
     } : null,

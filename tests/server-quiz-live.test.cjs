@@ -43,7 +43,7 @@ async function fixture(features = ['quiz', 'screen']) {
     payload: { id: eventId, slug: eventId, name: '합성 행사', date: '2027-01-16', stage: 'LIVE', features },
     workspace,
   });
-  await h.insertMembership(api.database, `m-${suffix}`, eventId, ['programs']);
+  await h.insertMembership(api.database, `m-${suffix}`, eventId, ['all']);
   await h.insertMembership(api.database, `s-${suffix}`, eventId, ['onsite']);
   const op = (command, payload, id = crypto.randomUUID(), cookie = manager) => h.requestJson(api.baseUrl, `/api/events/${eventId}/commands`, {
     method: 'POST', cookie, body: { commandId: id, command, payload },
@@ -237,4 +237,79 @@ test('legacy single-answer quiz grades through the same path', async () => {
   // legacy stored module without `answers`
   const pubModule = (await f.pub()).workspace.modules[0];
   assert.equal(pubModule.answer, undefined);
+});
+
+test('the client report counts quiz correct answers with the same rule as the console and phones', async () => {
+  const f = await fixture(['quiz']);
+  const [A, B, C] = f.people;
+  const q = (await f.ok('module.save', { type: 'quiz', title: 'R', answers: ['Republic of Korea', '한국'] })).module;
+  await f.ok('module.status', { id: q.id, status: 'OPEN' });
+  assert.equal((await f.submit(A, q.id, 'republic of korea')).status, 201);
+  assert.equal((await f.submit(B, q.id, ' 한 국 ')).status, 201);
+  assert.equal((await f.submit(C, q.id, '일본')).status, 201);
+  await f.ok('module.status', { id: q.id, status: 'CLOSED' });
+  // a manual grade still wins over the stored auto grade
+  const stored = (await f.ws()).responses;
+  await f.ok('response.grade', { moduleId: q.id, responseId: stored.find((r) => r.participantId === C.id).id, grade: 'CORRECT', expectedGradeVersion: 0 });
+  await f.ok('event.stage', { stage: 'ENDED' });
+  const report = await f.ok('report.create', { title: '결과' });
+  assert.equal(report.report.snapshot.programs.find((row) => row.name === 'R').correct, 3);
+});
+
+test('quiz answers: non-string items are rejected, legacy long answers can be re-saved, deleted/ended boards keep their mask', async () => {
+  const f = await fixture();
+  assert.equal((await f.op('module.save', { type: 'quiz', title: 'x', answers: ['ok', 5] })).status, 400);
+  assert.equal((await f.op('module.save', { type: 'quiz', title: 'x', answers: 'ok' })).status, 400);
+  assert.equal((await f.op('module.save', { type: 'quiz', title: 'x', answers: [{ a: 1 }] })).status, 400);
+  const q = (await f.ok('module.save', { type: 'quiz', title: 'L', answer: 'a' })).module;
+  const long = 'x'.repeat(300);
+  const raw = await f.ws();
+  Object.assign(raw.modules[0], { answer: long }); delete raw.modules[0].answers;
+  await api.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(raw)]);
+  assert.equal((await f.op('module.save', { id: q.id, type: 'quiz', title: 'L2', answer: long })).status, 200, 'grandfathered');
+  assert.equal((await f.op('module.save', { id: q.id, type: 'quiz', title: 'L2', answers: [long, 'y'.repeat(101)] })).status, 400, 'new long text is refused');
+  // end keeps the mask; ending works with the feature off
+  const g = await fixture();
+  await g.ok('module.save', { type: 'quiz', title: 'M', answer: 'a' });
+  await g.ok('quiz.live.start', { expectedRevision: 0 });
+  const w = await g.ws();
+  w.display = { ...w.display, hidden: true };
+  await api.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [g.eventId, JSON.stringify(w)]);
+  await api.database.query(`UPDATE events SET payload = jsonb_set(payload, '{features}', '["screen"]') WHERE id=$1`, [g.eventId]);
+  await g.ok('quiz.live.end', { expectedRevision: 1 });
+  const after = await g.ws();
+  assert.equal(after.display.type, 'idle');
+  assert.equal(after.display.hidden, true, 'mask survives the reset');
+});
+
+test('an event cannot end or archive while a quiz is live, and the public list shows only reached questions', async () => {
+  const f = await fixture();
+  const q1 = (await f.ok('module.save', { type: 'quiz', title: '1', answer: 'a' })).module;
+  const q2 = (await f.ok('module.save', { type: 'quiz', title: '2', answer: 'b' })).module;
+  await f.ok('quiz.live.start', { expectedRevision: 0 });
+  assert.deepEqual((await f.pub()).workspace.quizLive.moduleIds, []);
+  const blocked = await f.op('event.stage', { stage: 'ENDED' });
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.json.code, 'QUIZ_LIVE_ACTIVE');
+  await f.ok('quiz.live.next', { expectedRevision: 1 });
+  const reached = (await f.pub()).workspace.quizLive;
+  assert.deepEqual(reached.moduleIds, [q1.id]);
+  assert.ok(!JSON.stringify(await f.pub()).includes(q2.id), 'the next question id is not public');
+  await f.ok('quiz.live.end', { expectedRevision: 2 });
+  assert.equal((await f.op('event.stage', { stage: 'ENDED' })).status, 200);
+});
+
+test('board source contract: ended quizzes are not revived, command id is a per-tab nonce', () => {
+  const fs = require('node:fs');
+  const dir = require('node:path').join(__dirname, '../apps/web/app/screen/[slug]');
+  const keys = fs.readFileSync(require('node:path').join(dir, 'quiz-board-keys.ts'), 'utf8');
+  const scene = fs.readFileSync(require('node:path').join(dir, 'quiz-board-scene.tsx'), 'utf8');
+  assert.match(keys, /live\.active !== true/, 'an inactive quiz is not a stand-in');
+  assert.match(keys, /const live = !publicLive \? null :/, 'no public quiz, nothing to revive');
+  assert.match(keys, /publicLive\.revision >= override\.revision/, 'the stand-in is dropped once the public read catches up');
+  assert.match(scene, /\["INTRO", "QUESTION", "CLOSED", "REVEAL"\]\.includes\(live\.phase\)\) return null/, 'only four scenes');
+  assert.match(keys, /quizCommandId\(tabNonce\.current, current\.revision\)/);
+  const idFn = /export function quizCommandId\([^)]*\): string \{\r?\n([\s\S]*?)\r?\n\}/.exec(keys);
+  assert.ok(idFn && !/eventId|slug/.test(idFn[1]), 'the id never derives from public event fields');
+  assert.doesNotMatch(keys, /fixedCommandId/);
 });
