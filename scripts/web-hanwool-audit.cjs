@@ -254,8 +254,12 @@ async function main() {
     if (!await luckyRange.evaluate((el) => el.open)) await luckyRange.locator('summary').click();
     await operator.locator('#lucky-min').fill('1'); await operator.locator('#lucky-max').fill('900');
     await clickCommand(operator, operator.getByRole('button', { name: '번호 범위 저장', exact: true }), 'lucky.config.save-reviewed');
-    await operator.getByRole('checkbox', { name: /승인 참가자 전체 8명 선택/ }).check();
-    await clickCommandConfirm(operator, operator.getByRole('button', { name: '8명 번호 일괄 배정', exact: true }), '번호 배정', 'lucky.preassign-range-reviewed');
+    // Registration now issues each approved participant a lucky number automatically (d7f76645), so after the range is saved
+    // nothing is left for the bulk pre-assignment: the screen says so and offers no assignment (checkbox and button stay disabled).
+    // The 8 numbers are checked below exactly as before.
+    await operator.getByText('승인 참가자에게 번호가 모두 배정되었습니다.', { exact: true }).waitFor();
+    assert.equal(await operator.locator('#lucky-preassign-all').isDisabled(), true, 'no one is left to pre-assign');
+    assert.equal(await operator.getByRole('button', { name: '번호 배정 완료', exact: true }).isDisabled(), true);
     workspace = await read();
     assert.equal(workspace.luckyNumbers.length, 8);
     assert.equal(new Set(workspace.luckyNumbers.map((item) => item.number)).size, 8);
@@ -272,8 +276,8 @@ async function main() {
     await operator.locator('#campaign-title').fill('검증 초대');
     await operator.locator('#campaign-body').fill('{{이름}}님, 럭키번호 {{럭키번호}} / {{티켓링크}}');
     await messageStep(operator, 3);
-    await operator.getByRole('checkbox', { name: /모의 발송으로 기록/ }).check();
-    await clickCommandConfirm(operator, operator.locator('#campaign-submit').filter({ hasText: '발송 검토' }), '모의 발송 기록', 'message.create-charset-reviewed');
+    await operator.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ }).check();
+    await clickCommandConfirm(operator, operator.locator('#campaign-submit').filter({ hasText: '발송 전 확인' }), '모의 기록 남기기', 'message.create-charset-reviewed');
     workspace = await read();
     const invitation = workspace.messages.find((message) => message.title === '검증 초대');
     assert.equal(invitation.status, 'SIMULATED'); assert.equal(invitation.simulate, true);

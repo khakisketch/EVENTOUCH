@@ -1545,7 +1545,8 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   function requestTemplateEdit(template: Template) {
     if (inFlightRef.current || templateRecoveryLocked || template.archived) return;
     setTemplateResetConfirm(false); setTemplateArchiveConfirm(null);
-    if (templateDirty) setTemplateEditConfirm({ ...template }); else openTemplateEditor(template);
+    // The confirm lives inside the editor drawer, so the drawer must be open to show it (same as requestNewTemplate with a dirty draft).
+    if (templateDirty) { setTemplateEditConfirm({ ...template }); setTemplateEditorOpen(true); } else openTemplateEditor(template);
   }
 
   function insertPersonalization(name: string) {
@@ -3699,6 +3700,55 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
           </ConsoleSection>
   );
 
+  // The editor drawer is shared: 템플릿 관리 on the compose page opens it over the draft, and the 템플릿 tab opens it from the library list.
+  const templateEditorDrawerNode = templateEditorOpen && state.kind === "ready" ? (
+    <TemplateEditorDrawer
+      pendingTemplate={pendingTemplate}
+      templateDraft={templateDraft}
+      editingArchived={Boolean(editingTemplate?.archived)}
+      templateError={templateError}
+      templateFieldError={templateFieldError}
+      templateNotice={templateNotice}
+      otherTemplateReceipt={otherTemplateReceipt}
+      refreshingOtherTemplate={refreshingOtherTemplate}
+      checkingTemplate={checkingTemplate}
+      abandonTemplateConfirm={abandonTemplateConfirm}
+      templateEditConfirm={templateEditConfirm}
+      templateResetConfirm={templateResetConfirm}
+      messagesLocked={messagesLocked}
+      messagesLockReason={messagesLockReason}
+      busyAction={busyAction}
+      templateRecoveryLocked={templateRecoveryLocked}
+      bodyRef={templateBodyRef}
+      onClose={() => { if (pendingTemplate === null) setTemplateEditorOpen(false); }}
+      onDraftChange={(next) => setTemplateDraft(next)}
+      onInsertVariable={insertTemplateVariable}
+      onSave={saveTemplate}
+      onCheckSave={() => void checkTemplateSave()}
+      onRetryPending={() => void executeTemplateSave(pendingTemplate as TemplateAttempt, true)}
+      onAbandonRequest={() => setAbandonTemplateConfirm(true)}
+      onConfirmAbandon={() => {
+        const attempt = pendingTemplateRef.current;
+        if (!attempt) return;
+        abandonOperatorAttempt(attempt.id); forgetOperatorReceipt(attempt.id);
+        templateSaveRef.current = null; pendingTemplateRef.current = null; setPendingTemplate(null);
+        setAbandonTemplateConfirm(false); setTemplateError("이전 변경이 반영됐을 수 있습니다. 목록을 확인한 뒤 다시 진행하세요.");
+        setRefreshingOtherTemplate(true);
+        void refresh(true).finally(() => { if (activeMessageEventRef.current === attempt.eventId) setRefreshingOtherTemplate(false); });
+      }}
+      onCancelAbandon={() => setAbandonTemplateConfirm(false)}
+      onConfirmEdit={() => {
+        const latest = state.templates.find(item => item.id === templateEditConfirm?.id);
+        if (!latest || latest.archived || !templateEditConfirm || latest.version !== templateEditConfirm.version) { setTemplateEditConfirm(null); setTemplateError("템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 선택하세요."); return; }
+        openTemplateEditor(latest);
+      }}
+      onCancelEditConfirm={() => setTemplateEditConfirm(null)}
+      onRequestNew={requestNewTemplate}
+      onClearDraft={clearTemplateDraft}
+      onCancelResetConfirm={() => setTemplateResetConfirm(false)}
+    />
+  ) : null;
+
   return (
     <ConsolePage
       pageId={mode === "compose" ? "messageCompose" : "messages"}
@@ -3857,6 +3907,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
                 : "발송 연결을 확인할 수 없습니다. 지금 참가자에게 전송할 수 없으며 모의 기록이나 예약만 가능합니다."}
           </ConsoleNotice>
           {renderComposeSections()}
+          {templateEditorDrawerNode}
         </>
       ) : (
         <>
@@ -3907,53 +3958,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
                 onArchiveConfirm={(template) => { void changeTemplateArchive(template, true); }}
                 onArchiveConfirmCancel={() => setTemplateArchiveConfirm(null)}
               />
-              {templateEditorOpen ? (
-              <TemplateEditorDrawer
-                pendingTemplate={pendingTemplate}
-                templateDraft={templateDraft}
-                editingArchived={Boolean(editingTemplate?.archived)}
-                templateError={templateError}
-                templateFieldError={templateFieldError}
-                templateNotice={templateNotice}
-                otherTemplateReceipt={otherTemplateReceipt}
-                refreshingOtherTemplate={refreshingOtherTemplate}
-                checkingTemplate={checkingTemplate}
-                abandonTemplateConfirm={abandonTemplateConfirm}
-                templateEditConfirm={templateEditConfirm}
-                templateResetConfirm={templateResetConfirm}
-                messagesLocked={messagesLocked}
-                messagesLockReason={messagesLockReason}
-                busyAction={busyAction}
-                templateRecoveryLocked={templateRecoveryLocked}
-                bodyRef={templateBodyRef}
-                onClose={() => { if (pendingTemplate === null) setTemplateEditorOpen(false); }}
-                onDraftChange={(next) => setTemplateDraft(next)}
-                onInsertVariable={insertTemplateVariable}
-                onSave={saveTemplate}
-                onCheckSave={() => void checkTemplateSave()}
-                onRetryPending={() => void executeTemplateSave(pendingTemplate as TemplateAttempt, true)}
-                onAbandonRequest={() => setAbandonTemplateConfirm(true)}
-                onConfirmAbandon={() => {
-                  const attempt = pendingTemplateRef.current;
-                  if (!attempt) return;
-                  abandonOperatorAttempt(attempt.id); forgetOperatorReceipt(attempt.id);
-                  templateSaveRef.current = null; pendingTemplateRef.current = null; setPendingTemplate(null);
-                  setAbandonTemplateConfirm(false); setTemplateError("이전 변경이 반영됐을 수 있습니다. 목록을 확인한 뒤 다시 진행하세요.");
-                  setRefreshingOtherTemplate(true);
-                  void refresh(true).finally(() => { if (activeMessageEventRef.current === attempt.eventId) setRefreshingOtherTemplate(false); });
-                }}
-                onCancelAbandon={() => setAbandonTemplateConfirm(false)}
-                onConfirmEdit={() => {
-                  const latest = state.templates.find(item => item.id === templateEditConfirm?.id);
-                  if (!latest || latest.archived || !templateEditConfirm || latest.version !== templateEditConfirm.version) { setTemplateEditConfirm(null); setTemplateError("템플릿이 변경됐습니다. 목록을 새로고침한 뒤 다시 선택하세요."); return; }
-                  openTemplateEditor(latest);
-                }}
-                onCancelEditConfirm={() => setTemplateEditConfirm(null)}
-                onRequestNew={requestNewTemplate}
-                onClearDraft={clearTemplateDraft}
-                onCancelResetConfirm={() => setTemplateResetConfirm(false)}
-              />
-              ) : null}
+              {templateEditorDrawerNode}
             </ConsoleSection>
             )} autoNotify={(
               <AutoNotifyPanel

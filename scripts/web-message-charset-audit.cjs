@@ -7,7 +7,7 @@ const path = require('node:path');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, chooseScheduleDate, openRecipientList, openMessageMore, openMessagePanel, openTemplatePicker, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { messageStep, chooseScheduleDate, openRecipientList, openMessageMore, openMessagePanel, openTemplatePicker, confirmMessageSend, openCampaignDetail, closeCampaignDetail, campaignDrawer } = require('./ui-journey-helpers.cjs');
 const axe = require('axe-core').source;
 let phase = 'setup';
 (async () => {
@@ -74,7 +74,7 @@ let phase = 'setup';
       return route.continue();
     });
     await page.locator('#campaign-submit').click(); await confirmMessageSend(page, '발송 요청');
-    await page.getByText('지원하지 않는 명령입니다.', { exact: false }).waitFor();
+    await page.getByRole('alert').filter({ hasText: '지원하지 않는 명령입니다.' }).first().waitFor(); // the refused review dialog repeats the page alert (body + footer + page)
     assert.equal(await page.locator('#campaign-body').inputValue(), '환영합니다'); assert.equal(providerCalls().length, 0);
     await page.unroute('**/api/events/*/commands');
     phase = 'personalized recipient';
@@ -91,14 +91,14 @@ let phase = 'setup';
     await messageStep(page, 2); await messageStep(page, 3);
     await page.locator('#campaign-submit').click(); await confirmMessageSend(page, '발송 요청');
     // The server names the recipient list (field ids), so the alert shows in step 1; the draft is in step 2.
-    await page.getByRole('alert').filter({ hasText: '문자로 보낼 수 없는 글자' }).waitFor();
+    await page.getByRole('alert').filter({ hasText: '문자로 보낼 수 없는 글자' }).first().waitFor();
     await messageStep(page, 2);
     assert.equal(await page.locator('#campaign-body').inputValue(), '{{이름}}님 환영합니다'); assert.equal(providerCalls().length, 0);
     await page.screenshot({ path: path.join(out, 'personalized-rejected-390.png'), fullPage: true });
     phase = 'Alimtalk explicit fallback'; await open('합성 알림톡'); await (await openTemplatePicker(page)).selectOption(template.id);
     assert.equal(await page.locator('#campaign-sms-fallback input[value=on]').isChecked(), true);
     await page.locator('#campaign-submit').click(); // Reopened 2026-11-23: validation runs on 발송 검토 itself
-    await page.getByRole('alert').filter({ hasText: '대체 문자로 보낼 수 없는' }).waitFor();
+    await page.getByRole('alert').filter({ hasText: '대체 문자로 보낼 수 없는' }).first().waitFor();
     await page.locator('#campaign-sms-fallback input[value=on]').focus();
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator('#campaign-sms-fallback input[value=off]').isChecked(), true, 'keyboard changes the explicit fallback choice');
@@ -120,7 +120,7 @@ let phase = 'setup';
     await page.locator('#campaign-submit').click();
     await page.locator('[aria-label="발송 요약"]').getByText(noFallback, { exact: false }).waitFor(); // V3.3: the review step shows every confirmation sentence
     await confirmMessageSend(page, '발송 요청');
-    try { await page.getByRole('button', { name: '메시지 작성', exact: true }).waitFor(); }
+    try { await page.locator('#message-compose-open').waitFor(); }
     catch (error) { console.error('Alimtalk response:', (await page.locator('body').innerText()).slice(-2200)); await page.screenshot({ path: path.join(out, 'alimtalk-failure.png'), fullPage: true }); throw error; }
     assert.equal(providerCalls().length, 1); const sent = providerCalls()[0].body.messages[0];
     assert.equal(sent.type, 'ATA'); assert.equal(sent.kakaoOptions.disableSms, true); assert.ok(sent.text.includes('🎉'));
@@ -129,24 +129,24 @@ let phase = 'setup';
     await open('합성 예약'); await page.locator('#campaign-body').fill('{{이름}}님 행사 안내'); await messageStep(page, 3);
     const futureSeoul = new Date(Date.now() + (9 * 60 + 10) * 60000).toISOString().slice(0, 16);
     await (await chooseScheduleDate(page)).fill(futureSeoul);
-    await page.locator('#campaign-submit').click(); await confirmMessageSend(page, '예약 등록');
-    await page.getByRole('button', { name: '메시지 작성', exact: true }).waitFor();
+    await page.locator('#campaign-submit').click(); await confirmMessageSend(page, '예약 확정');
+    await page.locator('#message-compose-open').waitFor();
     assert.equal(providerCalls().length, 1, 'reservation does not send');
     const changed = await getWorkspace(); changed.participants.find(item => item.id === person.id).name = '합성 🎉'; await saveWorkspace(changed);
-    await page.reload({ waitUntil: 'networkidle' }); await page.getByRole('button', { name: '합성 예약 상세', exact: true }).click();
+    await page.reload({ waitUntil: 'networkidle' }); await openCampaignDetail(page, '합성 예약'); // W16: row actions live in the 메시지 상세 drawer
     await page.getByText(/수신자 1명의 문자에 지원하지 않는 문자 또는 제어문자/).first().waitFor();
     assert.equal(providerCalls().length, 1, 'reviewing a blocked reservation never sends');
     await page.screenshot({ path: path.join(out, 'scheduled-blocked-390.png'), fullPage: true });
     phase = 'cancel blocked reservation and recover original';
     const scheduled = (await getWorkspace()).messages.find(item => item.title === '합성 예약'); assert.ok(scheduled);
-    const detail = page.locator(`[id="campaign-detail-${scheduled.id}"]`);
+    const detail = campaignDrawer(page);
     const scheduledRow = page.locator(`[id="campaign-${scheduled.id}"]`);
-    await scheduledRow.getByRole('button', { name: '예약 취소', exact: true }).click();
-    await detail.getByRole('button', { name: '예약 취소하기', exact: true }).click();
+    await detail.getByRole('button', { name: '예약 취소', exact: true }).click();
+    await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '예약 취소하기', exact: true }).click();
     await page.waitForFunction(id => document.getElementById(`campaign-${id}`)?.textContent?.includes('취소'), scheduled.id);
     const cancelled = (await getWorkspace()).messages.find(item => item.id === scheduled.id);
     assert.equal(cancelled.status, 'CANCELLED'); assert.equal(cancelled.smsTextReloadSafe, true); assert.equal(cancelled.smsTextProblemCount, 1);
-    await scheduledRow.getByRole('button', { name: '내용·대상 불러오기', exact: true }).click();
+    await campaignDrawer(page).getByRole('button', { name: '내용·대상 불러오기', exact: true }).click();
     // A reload whose recipient changed opens step 1 so the set is reviewed first; the kept draft is in step 2 (the selection is kept).
     await messageStep(page, 2);
     assert.equal(await page.locator('#campaign-body').inputValue(), '{{이름}}님 행사 안내');
@@ -163,15 +163,13 @@ let phase = 'setup';
       deliveries: [], at: new Date().toISOString() });
     await saveWorkspace(uncertain);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: '합성 접수 불확실 상세', exact: true }).click();
-    const unknown = page.locator(`[id="campaign-detail-${unknownId}"]`);
-    assert.equal(await page.locator(`[id="campaign-${unknownId}"]`).getByRole('button', { name: '내용·대상 불러오기', exact: true }).count(), 0);
+    const unknown = await openCampaignDetail(page, '합성 접수 불확실');
+    assert.equal(await unknown.getByRole('button', { name: '내용·대상 불러오기', exact: true }).count(), 0);
     await unknown.getByText('기존 내용 보기', { exact: true }).click();
     await unknown.getByText('이전 합성 문구', { exact: true }).waitFor();
     await unknown.getByText(/공급사에서 먼저 확인/).waitFor();
-    await page.getByRole('button', { name: '합성 실패 접수 불확실 상세', exact: true }).click();
-    assert.equal(await page.locator(`[id="campaign-${failedUnknownId}"]`).getByRole('button', { name: '내용·대상 불러오기', exact: true }).count(), 0);
-    const failedUnknown = page.locator(`[id="campaign-detail-${failedUnknownId}"]`);
+    const failedUnknown = await openCampaignDetail(page, '합성 실패 접수 불확실');
+    assert.equal(await failedUnknown.getByRole('button', { name: '내용·대상 불러오기', exact: true }).count(), 0);
     await failedUnknown.getByText('기존 내용 보기', { exact: true }).click();
     await failedUnknown.getByText('실패한 합성 문구', { exact: true }).waitFor();
     assert.equal(providerCalls().length, 1);

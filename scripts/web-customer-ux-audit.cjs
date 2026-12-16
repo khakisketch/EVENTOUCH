@@ -11,7 +11,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openSettingsBasics, openRecipientList, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { messageStep, openSettingsBasics, openRecipientList, openMessageMore, confirmMessageSend, selectSavedReport, openReportAnalysis } = require('./ui-journey-helpers.cjs');
 const axe = require('axe-core').source;
 const OUT = process.env.EVENTOUCH_CAPTURE_ROOT
   ? path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'customer-ux')
@@ -58,14 +58,15 @@ async function main() {
 
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: width === 1280 ? 900 : 844 });
-      // Reopened 2026-12-01: the stage block is a folded line; the #settings-stage hash opens it.
+      // 2026-12-14 (AF6): 진행 단계 is not a settings tab any more. The old #settings-stage address forwards to the overview's 진행 단계 card.
       await page.goto(`${base}/settings#settings-stage`);
-      await page.locator('#settings-stage').waitFor();
-      // V26: the intake policy moved to 참가자 › 참가 접수, so settings keeps basics, features and stage.
-      check(`settings@${width}: sections stay mounted`, await page.locator('[data-settings-section]').count() === 3);
-      // V35: #settings-stage opens the 진행 단계 tab; the 수정 button belongs to the 기본 정보 tab.
-      check(`settings@${width}: stage deep link opens the stage tab`, await page.getByRole('tab', { name: /^진행 단계/ }).getAttribute('aria-selected') === 'true');
-      check(`settings@${width}: stage deep link`, new URL(page.url()).hash === '#settings-stage' || await page.locator('#settings-stage').isVisible());
+      await page.locator('section#event-stage').waitFor();
+      check(`settings@${width}: stage deep link forwards to the overview stage card`, new URL(page.url()).pathname === `/console/events/${f.eventId}` && new URL(page.url()).hash === '#event-stage' && await page.locator('section#event-stage').isVisible());
+      await page.goto(`${base}/settings`);
+      await page.locator('[data-settings-section]').first().waitFor({ state: 'attached' });
+      // V26 + AF6: the intake policy moved to 참가자 › 참가 접수 and the stage to the overview, so settings keeps basics and features.
+      check(`settings@${width}: sections stay mounted`, await page.locator('[data-settings-section]').count() === 2);
+      check(`settings@${width}: no 진행 단계 tab remains`, await page.getByRole('tab', { name: /^진행 단계/ }).count() === 0);
       await openSettingsBasics(page);
       const original = await page.locator('#set-name').inputValue();
       await page.locator('#set-name').fill(`${original} 미저장`);
@@ -112,7 +113,7 @@ async function main() {
       const connection = page.locator('[data-console-notice]').filter({ has: page.locator('#connection-schedule-note') });
       check(`messages@${width}: delivery limit visible without opening help`, await connection.isVisible()
         && await connection.getByText('미연동', { exact: true }).isVisible()
-        && await connection.getByText(/실제로 전달되지 않|즉시 실제 발송은 할 수 없/).isVisible() // V2: an unconnected org now says immediate real sending is unavailable
+        && await connection.getByText(/실제로 전달되지 않|즉시 실제 발송은 할 수 없|참가자에게 전송하지 않습니다|참가자에게 전송할 수 없으며/).isVisible() // the unconnected-org line says nothing reaches participants (now: 「기록만 남기고 참가자에게 전송하지 않습니다」 / 「지금 참가자에게 전송할 수 없으며」)
         && await connection.evaluate(el => !el.closest('details')));
       // Reopened 2026-12-02 (V3.3, 결정 3): 발송 검토 sits in step 2's one sticky footer, which also holds the send summary line.
       // At the end of the form the footer must not cover the content above it, and the summary and the button must not overlap.
@@ -136,7 +137,7 @@ async function main() {
       await page.locator('#reports-list').waitFor();
       // Reopened 2026-11-20: 결과 보고서 최종안은 보고서 이름 탭을 고르면 그 문서(표지·집계 기준)가 바로 한 화면에 열린다.
       // 이전의 '내용 보기' 버튼으로 따로 여는 단계는 없으므로, 먼저 보고서를 골라 같은 사실(고정 시각·상세 열림)을 확인한다.
-      await page.getByRole('tab', { name: /고객 검수용 결과 보고서/ }).click();
+      await selectSavedReport(page, /고객 검수용 결과 보고서/); // the tabs sit in the folded 「보고서 이력」
       await page.locator('#report-detail').waitFor();
       const localTimestamp = await page.evaluate(value => new Intl.DateTimeFormat('ko-KR', {
         year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
@@ -144,12 +145,16 @@ async function main() {
       // Reopened 2026-11-20: 결과 보고서 최종안은 '버전 1 · 집계 기준 …' 한 줄 대신 문서 표지에 '집계 기준 …'을 따로 둔다(버전은 보고서 이름 옆이 아니라 내보내기·마감 안내에 있음).
       check(`reports@${width}: frozen timestamp uses browser timezone`, await page.getByText(`집계 기준 ${localTimestamp}`, { exact: true }).first().isVisible());
       check(`reports@${width}: saved deliverables precede live analysis`, await page.locator('#reports-list').evaluate(el => !!(el.compareDocumentPosition(document.getElementById('reports-analysis')) & Node.DOCUMENT_POSITION_FOLLOWING)));
-      const breakdown = page.locator('details').filter({ has: page.getByText('그룹·부스·프로그램별 상세 집계', { exact: true }) });
+      const breakdown = page.locator('details').filter({ has: page.getByText('그룹·부스·프로그램별 상세 집계', { exact: true }) }).last(); // the fold sits inside the 「최근 결과 집계 확인」 disclosure, which also matches the filter
       check(`reports@${width}: long breakdown initially folded`, !await breakdown.evaluate(el => el.open));
       await capture('reports', width);
+      await openReportAnalysis(page); // the live analysis is one fold away while a saved report is open
       await breakdown.locator('summary').focus();
       await page.keyboard.press('Enter');
       check(`reports@${width}: all detail remains keyboard-accessible`, await breakdown.getByRole('heading', { name: '등록 그룹', exact: true }).isVisible());
+      // On a phone the live analysis sat on the 「보고서 설정」 pane; the frozen document is on 「미리보기」.
+      const previewPane = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '미리보기', exact: true });
+      if (await previewPane.isVisible()) await previewPane.click();
       check(`reports@${width}: frozen detail opens`, await page.locator('[data-layout]').first().isVisible());
     }
 
@@ -187,12 +192,15 @@ async function main() {
     await page.locator('#campaign-title').fill('검수 안내');
     await page.locator('#campaign-body').fill('행사 안내를 확인해 주세요.');
     await messageStep(page, 3);
-    await page.getByLabel('모의 발송으로 기록', { exact: false }).check();
+    // The one compose screen (59a83895) renamed the option 「실제 전송 없이 모의 기록」; an unconnected org keeps it on and locked.
+    const simulateOption = page.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ });
+    if (!(await simulateOption.isChecked())) await simulateOption.check();
+    check('messages: simulation is the chosen mode', await simulateOption.isChecked());
     const beforeMessages = (await bootstrap()).workspaces[f.eventId].messages.length;
     await page.locator('#campaign-submit').click();
     await page.locator('#campaign-final').waitFor(); // V3.3: the review step ends in the confirm checkbox and the final button
     check('messages: review alone never sends', (await bootstrap()).workspaces[f.eventId].messages.length === beforeMessages);
-    await confirmMessageSend(page, '모의 발송 기록');
+    await confirmMessageSend(page, '모의 기록 남기기');
     await page.getByText('모의 발송을 기록했습니다', { exact: false }).first().waitFor();
     const messages = (await bootstrap()).workspaces[f.eventId].messages;
     check('messages: confirmed simulation is recorded once', messages.length === beforeMessages + 1 && messages.some(m => m.title === '검수 안내' && m.simulate === true));

@@ -355,7 +355,8 @@ async function main() {
       await setStage('READY');
       await page.goto(`${base}/live`);
       await page.getByRole('heading', { name: '행사를 진행 중 단계로 바꾸면 사용할 수 있습니다' }).waitFor();
-      assert.match(await page.getByRole('link', { name: '행사 설정에서 단계 바꾸기' }).getAttribute('href'), /\/settings#settings-stage$/);
+      // 2026-12-14 (AF6): the stage move lives on the overview's 진행 단계 card, so the hint links there.
+      assert.match(await page.getByRole('link', { name: '개요에서 단계 바꾸기' }).getAttribute('href'), /\/console\/events\/[^/]+#event-stage$/);
       assert.equal(await page.locator('[data-live-room]').count(), 0);
       await setStage('ENDED');
       await page.goto(`${base}/live`);
@@ -396,7 +397,7 @@ async function main() {
     await step('출입 관리: 진행 중에는 데스크 보드와 접힌 설정, 전광판 출력과 요약 카드는 이 화면에 없다', async () => {
       // Reopened 2026-11-25: desk and booth setup is the `?setup=1` view; the menu itself opens the receiving screen.
       await page.goto(`${base}/operations?setup=1`);
-      await page.getByRole('heading', { level: 1, name: '현장 관리' }).waitFor();
+      await page.getByRole('heading', { level: 1, name: '행사 운영' }).waitFor();
       // Reopened 2026-11-24 (owner: 진행 중 데스크 보드): LIVE shows one card per desk and folds the three steps.
       await page.getByRole('heading', { name: '데스크 보드' }).waitFor();
       assert.ok(await page.getByRole('button', { name: /명 처리|확인 불가/ }).count(), '데스크 카드(처리 수)');

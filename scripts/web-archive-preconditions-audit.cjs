@@ -6,6 +6,7 @@ const axe = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { openStageFold } = require('./ui-journey-helpers.cjs');
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
   const out = path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'archive-preconditions');
@@ -34,18 +35,20 @@ async function main() {
       if (process.argv.includes('--baseline-roster')) { console.log('REPRODUCED: unreadable roster appears empty'); return; }
       damaged.participants = participants; await save(damaged);
     }
-    // Reopened 2026-12-01: the stage block is a folded line; the #settings-stage hash opens it.
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/settings#settings-stage`, { waitUntil: 'networkidle' });
-    const stage = page.locator('#panel-settings-stage');
-    await stage.waitFor();
-    const archive = stage.getByRole('button', { name: '보관 단계로 전환', exact: true });
+    // 2026-12-14 (AF6): the stage transition lives on the overview's 「진행 단계」 card (#event-stage). The next stage's panel offers
+    // 「「보관」로 바꾸기」 only when no known rule blocks it; a blocked move shows the reason (role=note) and no button at all.
+    await page.goto(`${f.baseUrl}/console/events/${f.eventId}`, { waitUntil: 'networkidle' });
+    const stage = await openStageFold(page);
+    const archive = stage.getByRole('button', { name: '「보관」로 바꾸기', exact: true });
+    const archiveOffered = async () => (await archive.count()) > 0 && await archive.isEnabled();
+    const stageRecheck = async () => { await page.getByRole('button', { name: '새로고침', exact: true }).click(); await page.waitForLoadState('networkidle'); };
     if (process.argv.includes('--baseline')) {
       assert.equal(await archive.isEnabled(), true, 'baseline offers archive although module source is malformed');
       assert.doesNotMatch(await stage.innerText(), /확인할 수 없/);
       await page.screenshot({ path: path.join(out, 'before-settings-1280.png'), fullPage: true });
       console.log('REPRODUCED: settings offers archive when program state is unavailable'); return;
     }
-    assert.equal(await archive.isDisabled(), true);
+    assert.equal(await archiveOffered(), false, 'unreadable program state does not offer the archive move');
     assert.match(await stage.innerText(), /참여 프로그램 상태를 확인할 수 없어/);
     await page.evaluate(axe);
     for (const width of [320, 390, 1280]) {
@@ -87,7 +90,7 @@ async function main() {
     assert.equal(await page.getByRole('button', { name: /^엑셀 내보내기/ }).isDisabled(), true);
     assert.equal(await page.getByRole('button', { name: /^CSV 내보내기/ }).isDisabled(), true);
     stale.participants = participants; await save(stale);
-    await page.getByRole('button', { name: '다시 시도', exact: true }).click();
+    await page.getByRole('button', { name: '다시 불러오기', exact: true }).click();
     await page.getByText(/이전에 확인한 목록을 표시합니다/).waitFor({ state: 'hidden' });
     assert.equal(await selected.isChecked(), true);
     assert.equal(await page.getByRole('button', { name: /^엑셀 내보내기/ }).isEnabled(), true);
@@ -107,25 +110,28 @@ async function main() {
     assert.match(await page.locator('[data-close-progress]').innerText(), /참여 프로그램.*확인할 수 없/);
     assert.deepEqual((await read()).modules, source.modules, 'unavailable data is not repaired by viewing');
     const repaired = await read(); repaired.modules = modules; await save(repaired);
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/settings#settings-stage`, { waitUntil: 'networkidle' });
-    assert.equal(await archive.isEnabled(), true, 'normal archive is available once sources are verified');
+    await openStageFold(page);
+    assert.equal(await archiveOffered(), true, 'normal archive is available once sources are verified');
     const noIntake = await read(); noIntake.registrationOpen = null; await save(noIntake);
     await page.reload({ waitUntil: 'networkidle' });
-    assert.equal(await archive.isDisabled(), true, 'an unknown intake state cannot become closed');
+    await openStageFold(page);
+    assert.equal(await archiveOffered(), false, 'an unknown intake state cannot become closed');
     noIntake.registrationOpen = false; await save(noIntake);
-    await stage.getByRole('button', { name: '상태 다시 확인', exact: true }).click();
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === '보관 단계로 전환' && !button.disabled));
-    const bootstrap = `**/api/events/${f.eventId}/bootstrap`;
+    await stageRecheck();
+    await archive.waitFor({ state: 'visible' });
+    // The overview reads the bootstrap with a query (?messageRecipientReview=1), so match the path with or without one.
+    const bootstrap = new RegExp(`/api/events/${f.eventId}/bootstrap(\\?.*)?$`);
     await page.route(bootstrap, async route => {
       const response = await route.fetch(); const body = await response.json();
-      delete body.state.workspaces[f.eventId].archivePreconditions;
+      if (body.state?.workspaces?.[f.eventId]) delete body.state.workspaces[f.eventId].archivePreconditions;
       await route.fulfill({ response, json: body });
     });
     await page.reload({ waitUntil: 'networkidle' });
-    assert.equal(await archive.isDisabled(), true, 'an older server without proof is not assumed safe');
+    await openStageFold(page);
+    assert.equal(await archiveOffered(), false, 'an older server without proof is not assumed safe');
     await page.unroute(bootstrap);
-    await stage.getByRole('button', { name: '상태 다시 확인', exact: true }).click();
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === '보관 단계로 전환' && !button.disabled));
+    await stageRecheck();
+    await archive.waitFor({ state: 'visible' });
     // A source may become unreadable after the confirmation is opened. The
     // transaction guards the actual click and the UI requires a fresh read.
     await archive.click();
@@ -135,16 +141,16 @@ async function main() {
       stage.getByRole('button', { name: '정말 전환합니다 · 보관 단계로', exact: true }).click(),
     ]);
     assert.equal(blocked.status(), 409); assert.equal((await blocked.json()).code, 'ARCHIVE_PRECONDITIONS_UNAVAILABLE');
-    assert.equal(await archive.isDisabled(), true);
+    await page.waitForFunction(() => !document.querySelector('#event-stage [role="group"][aria-label="단계 전환 확인"]'));
+    assert.equal(await archiveOffered(), false, 'a refused archive is not offered again until the sources are read fresh');
     const afterDenied = (await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [f.eventId])).rows[0].payload;
     assert.equal(afterDenied.stage, 'ENDED');
     await page.route(bootstrap, route => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }), { times: 1 });
-    await stage.getByRole('button', { name: '상태 다시 확인', exact: true }).click();
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === '상태 다시 확인' && !button.disabled));
-    assert.equal(await archive.isDisabled(), true);
+    await stageRecheck();
+    assert.equal(await archiveOffered(), false, 'a failed re-read keeps the archive move withheld');
     changed.modules = modules; await save(changed);
-    await stage.getByRole('button', { name: '상태 다시 확인', exact: true }).click();
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === '보관 단계로 전환' && !button.disabled));
+    await stageRecheck();
+    await archive.waitFor({ state: 'visible' });
     await archive.click();
     await stage.getByRole('button', { name: '정말 전환합니다 · 보관 단계로', exact: true }).click();
     await page.getByText(/보관된 행사는 읽기 전용/).first().waitFor();

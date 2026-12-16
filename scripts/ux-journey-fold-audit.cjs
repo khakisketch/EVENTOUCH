@@ -109,7 +109,9 @@ const SCENARIOS = [
     ready: (page) => consoleReady(page, 'overview'),
     targets: [
       { name: '단계 전환 행동', expect: 'first-screen', locator: (page) => page.locator('[data-console-page="overview"]').getByRole('link', { name: /진행 중으로 전환|단계로 전환|단계 설정/ }).first() },
-      { name: '준비 현황', locator: (page) => page.locator('[data-console-page="overview"] [role="img"][aria-label^="필수 항목"]') },
+      { name: '준비 현황', locator: (page) => page.locator('[data-console-page="overview"] [role="progressbar"][aria-label^="필수 항목"]') },
+      // 2026-12-14 (AF6): 진행 단계 카드가 개요 맨 위에 있고 단계 전환은 거기서 한다. 단계 막대는 첫 화면 안에 있어야 한다.
+      { name: '진행 단계 카드', expect: 'first-screen', locator: (page) => page.locator('section#event-stage') },
     ],
   },
   {
@@ -121,8 +123,8 @@ const SCENARIOS = [
     path: ({ eventId }) => `/console/events/${eventId}`,
     ready: (page) => consoleReady(page, 'overview'),
     targets: [
-      // 2.2 표의 LIVE 주 행동은 무대(현장 모드) 하나다. "지금 할 일"은 그 아래 기록만 한다.
-      { name: '단계별 주 행동', expect: 'first-screen', locator: (page) => page.getByRole('link', { name: '현장 관리 열기', exact: true }) },
+      // 2.2 표의 LIVE 주 행동은 현장 접수·입장 하나다(2026-12-14 AF1: 현장 모드는 메뉴에서 빠지고 개요의 「접수·입장 열기」가 그 자리다). "지금 할 일"은 그 아래 기록만 한다.
+      { name: '단계별 주 행동', expect: 'first-screen', locator: (page) => page.locator('[data-console-page="overview"]').getByRole('link', { name: '접수·입장 열기', exact: true }) },
       { name: '지금 할 일', locator: (page) => page.locator('#event-now-heading') },
     ],
   },
@@ -135,7 +137,7 @@ const SCENARIOS = [
     path: ({ eventId }) => `/console/events/${eventId}`,
     ready: (page) => consoleReady(page, 'overview'),
     targets: [
-      { name: '단계별 주 행동', expect: 'first-screen', locator: (page) => page.getByRole('link', { name: '현장 관리 열기', exact: true }) },
+      { name: '단계별 주 행동', expect: 'first-screen', locator: (page) => page.locator('[data-console-page="overview"]').getByRole('link', { name: '접수·입장 열기', exact: true }) },
     ],
   },
   {
@@ -145,11 +147,12 @@ const SCENARIOS = [
     viewport: { width: 1280, height: 900 },
     label: '행사 설정 1280×900 (준비)',
     path: ({ eventId }) => `/console/events/${eventId}/settings`,
-    // Reopened 2026-12-02 (V3.3 V35): 행사 설정 is three tabs; this scenario measures the 운영 기능 tab (신청 접수 moved to 참가자 › 참가 접수), the stage line sits behind its own tab.
+    // 2026-12-14 (AF6): 행사 설정 is two tabs (기본 정보 · 운영 기능); this scenario measures the 운영 기능 tab (신청 접수는 참가자 › 참가 접수, 진행 단계는 개요).
     ready: async (page) => { await page.getByRole('tab', { name: '운영 기능', exact: true }).click(); await page.locator('#settings-features').waitFor(); },
     targets: [
       { name: '사용 기능 구역', expect: 'first-screen', locator: (page) => page.locator('#settings-features') },
-      { name: '진행 단계 탭', locator: (page) => page.getByRole('tab', { name: '진행 단계', exact: true }) },
+      // 진행 단계 탭은 없어졌다(단계 전환은 개요 카드). 남은 두 탭 중 다른 하나를 같은 자리에서 잰다.
+      { name: '기본 정보 탭', locator: (page) => page.getByRole('tab', { name: '기본 정보', exact: true }) },
       { name: '첫 설정 구역', locator: (page) => page.locator('[data-console-page="settings"] section').first() },
     ],
   },
@@ -201,7 +204,7 @@ const SCENARIOS = [
     viewport: VIEW.operatorNarrow,
     label: '출입 관리 1024×768 (진행 중)',
     path: ({ eventId }) => `/console/events/${eventId}/operations`,
-    ready: (page) => page.getByRole('heading', { name: '현장 관리' }).waitFor({ state: 'attached' }),
+    ready: (page) => page.getByRole('heading', { name: '행사 운영' }).waitFor({ state: 'attached' }),
     targets: [
       // 콘솔 출입 관리는 공용 데스크 업무를 임베드한다. 첫 화면 조작은 방향 전환과 이름 찾기다
       // (2026-12-01 측정: y46 방향 전환, y665 이름으로 찾기).
@@ -216,7 +219,7 @@ const SCENARIOS = [
     viewport: VIEW.operator,
     label: '출입 관리 1440×900 (진행 중)',
     path: ({ eventId }) => `/console/events/${eventId}/operations`,
-    ready: (page) => page.getByRole('heading', { name: '현장 관리' }).waitFor({ state: 'attached' }),
+    ready: (page) => page.getByRole('heading', { name: '행사 운영' }).waitFor({ state: 'attached' }),
     targets: [
       { name: '입장·퇴장 전환', expect: 'first-screen', locator: (page) => page.getByRole('group', { name: '찍으면 처리할 일' }).getByRole('button', { name: '입장', exact: true }) },
     ],

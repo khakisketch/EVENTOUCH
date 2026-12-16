@@ -58,10 +58,9 @@ async function main() {
         return;
       }
       // V3.3 (2026-12-02): 참가 접수 moved to 참가자 › 참가 접수 (동의 안내는 행사 페이지 › 신청 양식).
-      const id = { '진행 단계': 'settings-stage', '사용 기능': 'settings-features' }[name];
+      // 2026-12-14 (AF6): 진행 단계 is no longer a settings zone — its transition runs on the overview card (see the stage phase below).
+      const id = { '사용 기능': 'settings-features' }[name];
       if (!id) throw new Error(`settings: unknown zone ${name}`);
-      // Reopened 2026-12-01: 행사 단계 is one folded line; open it before scrolling to the stage block.
-      if (id === 'settings-stage') await openStageFold(page);
       if (id === 'settings-features') await openSettingsFeatures(page);
       await page.locator(`#${id}`).scrollIntoViewIfNeeded();
     };
@@ -173,6 +172,7 @@ async function main() {
     phase = 'intake close and policy recover on 참가 접수';
     await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/participants/registration`, { waitUntil: 'networkidle' });
     const intakePanel = page.getByRole('region', { name: '참가 접수 처리 확인 필요' });
+    await page.getByRole('button', { name: '설정 변경', exact: true }).click(); // 접수 설정 변경 drawer holds the capacity field
     await page.locator('#registration-capacity').fill('77');
     await page.getByRole('button', { name: '접수 정책 저장', exact: true }).click();
     await page.waitForResponse((item) => item.url().includes('/commands') && item.request().postDataJSON()?.command === 'event.basics.save');
@@ -214,17 +214,21 @@ async function main() {
     assert.equal((await event()).name, reloaded);
 
     phase = 'stage loss followed by denial';
-    await tab('진행 단계');
-    await page.getByRole('button', { name: '종료 단계로 전환', exact: true }).click();
-    await page.getByRole('group', { name: '단계 전환 확인' }).getByRole('button', { name: /정말 전환합니다/ }).click();
-    await panel.waitFor();
-    const deniedStage = page.waitForResponse((item) => item.status() === 403 && item.url().includes('/commands'));
-    await panel.getByRole('button', { name: '같은 요청 다시 시도' }).click();
-    await deniedStage;
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === '서버 처리 확인' && !button.disabled));
-    await panel.getByRole('button', { name: '서버 처리 확인' }).click();
-    await panel.waitFor({ state: 'hidden' });
+    // The stage move lives on the overview's 진행 단계 card. The card keeps a lost response in its own 「단계 전환 처리 확인」 group
+    // only until the overview re-reads the (already committed) stage; the card is then re-drawn for the new stage (key=currentStage)
+    // and the receipt stays in the page-level 「처리 결과 확인」 list, whose 서버 처리 확인 never re-sends. So the denial-after-retry
+    // half is no longer reachable on this screen (the other phases above still cover a 403 on the same-id retry); what is asserted here
+    // is that the lost response is neither forgotten nor written twice.
+    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}`, { waitUntil: 'networkidle' });
+    const stageCard = await openStageFold(page);
+    await stageCard.getByRole('button', { name: '「종료」로 바꾸기', exact: true }).click();
+    await stageCard.getByRole('group', { name: '단계 전환 확인' }).getByRole('button', { name: /정말 전환합니다/ }).click();
+    const stageShared = page.getByRole('region', { name: '처리 결과 확인' });
+    await stageShared.getByText(/행사 단계 전환/).waitFor();
+    await stageShared.getByRole('button', { name: '서버 처리 확인' }).click();
+    await stageShared.getByText(/행사 단계 전환/).waitFor({ state: 'hidden' });
     assert.equal((await event()).stage, 'ENDED');
+    assert.equal(requests.get('stage').length, 1, 'the lost stage move is checked on the server, never re-sent');
     assert.equal(new Set(requests.get('stage').map((item) => item.commandId)).size, 1);
     assert.equal(new Set(requests.get('stage').map((item) => JSON.stringify(item.payload))).size, 1);
     assert.deepEqual(errors, []);

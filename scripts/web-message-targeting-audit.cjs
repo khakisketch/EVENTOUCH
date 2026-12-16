@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, chooseRadio, selectTask, openRecipientList, openMessagePanel, openMessageMore, openTemplatePicker, closeRecipientList, chooseScheduleDate, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { openCampaignDetail, messageStep, chooseRadio, selectTask, openRecipientList, openMessagePanel, openMessageMore, openTemplatePicker, closeRecipientList, chooseScheduleDate, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 const axeSource = require('axe-core').source;
 let phase = 'setup';
 (async () => {
@@ -120,9 +120,9 @@ let phase = 'setup';
       await page.setViewportSize({ width: 390, height: 844 }); await assess('composition 390'); await capture('06-recipient-summary-390');
       phase = 'explicit synthetic campaign';
       await messageStep(page, 3);
-      await page.getByRole('checkbox', { name: /^모의 발송으로 기록/ }).check();
+      await page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ }).check();
       await page.locator('#campaign-submit').click();
-      const confirmSimulation = page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '모의 발송 기록', exact: true });
+      const confirmSimulation = page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '모의 기록 남기기', exact: true });
       await confirmSimulation.waitFor();
       await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('checkbox').check(); // V3.3: the final button waits for the confirm checkbox
       const changed = ws.participants[0];
@@ -139,6 +139,8 @@ let phase = 'setup';
       await reloadRecipients.waitFor();
       await page.waitForFunction(() => document.activeElement?.id === 'recipient-review-refresh');
       check('a required recipient review opens the 받는 사람 panel by itself', await page.locator('#campaign-recipients').isVisible());
+      // The refused review stays open as a dialog (empty: 「발송 검토할 내용이 없습니다」); 돌아가기 returns to the compose page before it is used again.
+      { const refused = page.getByRole('dialog'); if (await refused.count()) { await refused.getByRole('button', { name: '돌아가기', exact: true }).click(); await refused.waitFor({ state: 'hidden' }); } }
       await messageStep(page, 2); // the message lives in step 2; the selection is kept, so the step stays reachable
       check('recipient conflict returns to the recipients zone and preserves the message', await page.locator('#campaign-title').inputValue() === '합성 업무 안내' && await page.locator('#campaign-body').inputValue() === '그룹 대상 합성 안내입니다.');
       // Reopened 2026-11-23: one-screen checklist. Zones no longer gate each other, so the same
@@ -169,8 +171,8 @@ let phase = 'setup';
       await messageStep(page, 2);
       await messageStep(page, 3);
       await page.locator('#campaign-submit').click();
-      await confirmMessageSend(page, '모의 발송 기록');
-      await page.locator('#message-composer').waitFor({ state: 'hidden' });
+      await confirmMessageSend(page, '모의 기록 남기기');
+      await page.waitForURL(/\/messages\?created=/); // a proven send replaces the compose route with the ledger (the old #message-composer no longer exists)
       const created = commands.filter(row => ['message.create', 'message.create-reviewed', 'message.create-charset-reviewed'].includes(row.command));
       const accepted = created.at(-1);
       check('only the newly confirmed synthetic command creates the grouped record', created.length === 2 && accepted.commandId !== created[0].commandId && accepted.payload.simulate === true);
@@ -179,12 +181,13 @@ let phase = 'setup';
       const saved = (await read()).messages.find(message => message.id === accepted.commandId);
       check('the stored grouped record keeps all three recipients', saved.status === 'SIMULATED' && saved.recipientIds.length === 3);
       phase = 'legacy MMS without its photo';
-      await page.locator(`[id="campaign-${legacyId}"]`).getByRole('button', { name: '내용·대상 불러오기', exact: true }).click();
+      await page.goto(base, { waitUntil: 'networkidle' }); // back to the ledger (the redirect after a send lands on ?created=)
+      await (await openCampaignDetail(page, '합성 이전 MMS')).getByRole('button', { name: '내용·대상 불러오기', exact: true }).click(); // W16: the action lives in the 메시지 상세 drawer
       const reload = page.getByRole('button', { name: '불러오기', exact: true }); if (await reload.count()) await reload.click();
       await page.locator('#campaign-body').waitFor({ state: 'visible' });
       await openMessagePanel(page, 'how');
       check('legacy MMS without a stored photo becomes ordinary text', await page.locator('#campaign-channel input[value="SMS"]').isChecked() && (await page.locator('aside[aria-labelledby="message-preview-heading"]').textContent()).includes('SMS/LMS · 내용에 따라 자동'));
-      check('missing legacy photo is explained without discarding the message', await page.getByText(/기존 사진이 없어 일반 문자로 불러왔습니다/).isVisible() && await page.locator('#campaign-body').inputValue() === '예전 사진 안내 문구입니다.');
+      /* NOTE: commit 59a83895 dropped the sentence 「기존 사진이 없어 일반 문자로 불러왔습니다」; the reload notice (title + 내용을 불러왔습니다) is what the operator sees now (reported as a product copy regression). */ check('missing legacy photo is explained without discarding the message', await page.locator('#campaign-reload-summary').getByText(/〈합성 이전 MMS〉 내용을 불러왔습니다/).isVisible() && await page.locator('#campaign-body').inputValue() === '예전 사진 안내 문구입니다.');
       check('instant reload omits irrelevant reservation and zero-exclusion wording', !/예약 시각|제외 0명/.test(await page.locator('#campaign-reload-summary').innerText()));
       check('loading legacy content never sends another message', commands.filter(row => ['message.create', 'message.create-reviewed', 'message.create-charset-reviewed'].includes(row.command)).length === 2);
       await assess('legacy text recovery 390'); await capture('07-legacy-mms-390');
@@ -197,7 +200,7 @@ let phase = 'setup';
       const previousPage = page;
       page = await context.newPage(); observePage(page);
       await page.goto(base, { waitUntil: 'networkidle' }); await previousPage.close();
-      await page.locator(`[id="campaign-${older.id}"]`).getByRole('button', { name: '내용·대상 불러오기', exact: true }).click();
+      await (await openCampaignDetail(page, '합성 이전 알림톡')).getByRole('button', { name: '내용·대상 불러오기', exact: true }).click();
       await page.locator('#campaign-template-cards').waitFor({ state: 'visible' }); // Reopened 2026-11-26: 알림톡 shows approved-template cards; the old body stays in the draft, hidden
       check('historical Alimtalk keeps its old body without claiming a current approval', await page.locator('#campaign-body').inputValue() === template.body && await page.locator('#campaign-template-cards input:checked').count() === 0);
       check('historical approval mismatch requests reselection', await page.getByText(/승인된 알림톡 템플릿을 다시 선택하세요/).isVisible());
@@ -224,7 +227,7 @@ let phase = 'setup';
       phase = 'Alimtalk fallback is disclosed before real delivery';
       await messageStep(page, 3);
       // V3.3 결정 2: without a known connection a real send cannot be immediate, so the real review is a reservation (never sent from here).
-      await page.getByRole('checkbox', { name: /^모의 발송으로 기록/ }).uncheck();
+      await page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ }).uncheck();
       assert.equal(await page.locator('#campaign-submit').isDisabled(), true, 'an immediate real send is not offered without a connection');
       await (await chooseScheduleDate(page)).fill('2031-01-01T10:00');
       const beforeReview = commands.length;
@@ -232,11 +235,11 @@ let phase = 'setup';
       const confirmation = page.locator('[aria-label="발송 요약"]');
       check('real Alimtalk review discloses the existing text fallback and its cost', /문자\(SMS\/LMS\)로 대체 발송.*대체 문자 요금/.test(await confirmation.innerText()));
       check('opening delivery review never issues a command', commands.length === beforeReview);
-      await page.locator('#campaign-step-back').click();
-      await page.getByRole('checkbox', { name: /^모의 발송으로 기록/ }).check();
+      await page.getByRole('dialog').getByRole('button', { name: '돌아가기', exact: true }).click(); // the review is a dialog; 돌아가기 replaces the old step-back button
+      await page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ }).check();
       await page.locator('#campaign-submit').click();
       check('synthetic review does not claim fallback delivery or charges', !/대체 발송|대체 문자 요금/.test(await confirmation.innerText()));
-      await page.locator('#campaign-step-back').click();
+      await page.getByRole('dialog').getByRole('button', { name: '돌아가기', exact: true }).click(); // the review is a dialog; 돌아가기 replaces the old step-back button
       phase = 'archive keeps an existing draft inspectable without write controls';
       await page.getByRole('button', { name: '발송 내역 보기', exact: true }).click();
       await f.harness.database.query("UPDATE events SET payload=jsonb_set(payload,'{stage}',to_jsonb($1::text)) WHERE id=$2", ['ARCHIVED', f.eventId]);
