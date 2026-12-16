@@ -563,7 +563,7 @@ function DrawReveal({
       <div className={drawStyles.resultStage} key={outcome.id}>
         <section className={drawStyles.personNameOutcome} aria-label="당첨 참가자">
           <span className={drawStyles.winnerKind}>당첨 참가자</span>
-          <strong className={drawStyles.fallbackPersonName}>{singleWinner.identityHidden ? IDENTITY_PENDING : singleWinner.name || "이름 정보 없음"}</strong>
+          <strong className={drawStyles.fallbackPersonName}>{singleWinner.identityHidden ? (singleWinner.luckyNumber === null ? "당첨자 확인 중" : IDENTITY_PENDING) : singleWinner.name || "이름 정보 없음"}</strong>
           {singleWinner.company ? <span className={drawStyles.winnerCompany}>{singleWinner.company}</span> : null}
           {singleWinner.luckyNumber === null ? <span className={drawStyles.numberUnavailable}>럭키번호 미발급</span> : null}
           {singleWinner.tier ? <span className={drawStyles.winnerTier}>{singleWinner.tier}</span> : null}

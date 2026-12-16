@@ -192,6 +192,15 @@ function publicWinner(winner, nowMs = Date.now()) {
   return projected;
 }
 
+function drawRewardHidden(workspace, reward, nowMs) {
+  const origin = object(reward && reward.source);
+  if (origin.kind !== 'draw') return false;
+  const program = array(workspace.drawPrograms).find((item) => item && item.id === origin.programId);
+  const winner = program && array(program.winners)[origin.winnerIndex];
+  const revealAt = winner ? Date.parse(winner.identityRevealAt) : NaN;
+  return Number.isFinite(revealAt) && nowMs < revealAt;
+}
+
 function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) {
   const source = object(module);
   const projected = {
@@ -247,7 +256,8 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
         .filter((winner) => winner && !winner.cancelled && (typeof winner.name === 'string' || typeof winner.company === 'string'))
         .map((winner) => {
           const projected = publicWinner(winner, nowMs);
-          if (attendeeId && winner && typeof winner.id === 'string' && winner.id && winner.id === attendeeId) {
+          if (attendeeId && winner && typeof winner.id === 'string' && winner.id && winner.id === attendeeId && projected.identityHidden !== true) {
+            // Before the identity is revealed the phone does not greet the winner either.
             projected.mine = true;
           }
           return projected;
@@ -480,9 +490,9 @@ function publicWorkspace(value, event, participant = null) {
     .filter((item) => allowedFeatures.has('draw') && item && typeof item.id === 'string' && item.published === true)
     .map((item) => ({
       ...pick(item, ['id', 'name', 'quota', 'moduleId', 'status', 'published', 'drawnAt']),
-      winnerCount: array(item.winners).length,
+      winnerCount: array(item.winners).filter((winner) => winner && !winner.cancelled).length,
       winners: array(item.winners)
-        .filter((winner) => winner && (typeof winner.name === 'string' || typeof winner.company === 'string'))
+        .filter((winner) => winner && !winner.cancelled && (typeof winner.name === 'string' || typeof winner.company === 'string'))
         .map((winner) => publicWinner(winner, nowMs)),
     }));
   const photos = array(source.photos).filter((item) => item && (
@@ -564,13 +574,14 @@ function publicWorkspace(value, event, participant = null) {
     messages: [],
     reports: [],
     payments: own(source.payments).map((item) => pick(item, ['id', 'participantId', 'amount', 'status', 'at'])),
-    rewards: own(source.rewards).map((item) => pick(item, ['id', 'participantId', 'name', 'status', 'at'])),
+    // A draw reward stays unseen until its winner's identity is revealed.
+    rewards: own(source.rewards).filter((item) => !drawRewardHidden(source, item, nowMs)).map((item) => pick(item, ['id', 'participantId', 'name', 'status', 'at'])),
     teams,
     voteCounts,
     voteConfig,
     voteSubmitted: Boolean(ownVote),
     ownVote: ownVote ? pick(ownVote, ['id', 'picks', 'at']) : null,
-    luckyDigits: luckyDigits(source),
+    ...(allowedFeatures.has('draw') ? { luckyDigits: luckyDigits(source) } : {}),
     drawStyle: allowedFeatures.has('draw') ? publicDrawStyle(source.drawStyle) : null,
     lucky: ownLucky ? pick(ownLucky, ['number', 'at']) : null,
     roulette: ownRoulette ? pick(ownRoulette, ['tier', 'label', 'at', 'rewardId', 'noReward']) : null,

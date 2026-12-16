@@ -13,7 +13,9 @@ function list(value) {
 function isPresentDrawCandidate(person, latestChecks) {
   if (!person || typeof person !== 'object') return false;
   if (String(person.status || '').toUpperCase() !== 'APPROVED') return false;
-  if (person.revoked === true || person.cancelled === true) return false;
+  if (person.erased === true) return false;
+  // Any value other than an explicit false counts as revoked/cancelled (same rule as lucky.preassign).
+  if ((person.revoked != null && person.revoked !== false) || (person.cancelled != null && person.cancelled !== false)) return false;
   if (person.inside !== true) return false;
   if (attendanceNeedsReview(person, latestChecks)) return false;
   return ['FREE', 'PAID'].includes(String(person.paymentStatus || '').toUpperCase());
@@ -33,7 +35,7 @@ function legacyWinnerIds(module) {
 
 // Pool for a draw program. A cancelled winner's win is void, so they are no
 // longer excluded as a prior winner; they come back when they still qualify.
-function drawPool(workspace, program, programs, { forCompanyDraw = false, requireLuckyNumber = false } = {}) {
+function drawPool(workspace, program, programs, { forCompanyDraw = false, requireLuckyNumber = false, candidates = null } = {}) {
   const scope = program.overlap || 'EVENT';
   const excludedIds = new Set();
   const excludedCompanies = new Set();
@@ -66,7 +68,7 @@ function drawPool(workspace, program, programs, { forCompanyDraw = false, requir
   const numbered = requireLuckyNumber
     ? new Set(list(workspace.luckyNumbers).filter((item) => item && Number.isInteger(item.number)).map((item) => String(item.participantId)))
     : null;
-  return presentDrawCandidates(workspace).filter((person) => {
+  return (candidates || presentDrawCandidates(workspace)).filter((person) => {
     if (excludedIds.has(String(person.id))) return false;
     if (numbered && !numbered.has(String(person.id))) return false;
     if (forCompanyDraw && person.company && excludedCompanies.has(String(person.company))) return false;
@@ -80,10 +82,10 @@ function drawPool(workspace, program, programs, { forCompanyDraw = false, requir
 
 // Number of draws the program could still make right now. Company programs
 // count distinct companies, matching how runDrawProgram picks.
-function drawEligibleCount(workspace, program, programs) {
+function drawEligibleCount(workspace, program, programs, candidates = null) {
   if (!program) return 0;
   const company = (program.eligibility || 'PERSON') === 'COMPANY';
-  const pool = drawPool(workspace, program, programs, { forCompanyDraw: company, requireLuckyNumber: program.requireLuckyNumber === true });
+  const pool = drawPool(workspace, program, programs, { forCompanyDraw: company, requireLuckyNumber: program.requireLuckyNumber === true, candidates });
   if (!company) return pool.length;
   return new Set(pool.filter((person) => String(person.company || '')).map((person) => String(person.company))).size;
 }

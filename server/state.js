@@ -8,7 +8,7 @@ const { publicWorkspace } = require('./public-events');
 const { isCalendarDate, toCapacityNumber, isSafeIntegerCapacity } = require('./validation');
 const { ticketReviewState } = require('./ticket-lifetime');
 const { attendanceNeedsReview, indexLatestChecks } = require('../apps/web/lib/attendance-state.cjs');
-const { drawEligibleCount } = require('./draw-eligibility');
+const { drawEligibleCount, isPresentDrawCandidate } = require('./draw-eligibility');
 const { luckyDigits } = require('./lucky-numbers');
 const { reconciliationIndex } = require('./attendance-reconciliation');
 const { operatorMessageLookup } = require('./message-provider-lookup');
@@ -256,6 +256,8 @@ function operatorBoothTime(value) {
 function operatorWorkspaceProjection(workspace, rawWorkspace, event) {
   const text = (value) => typeof value === 'string' ? value : '';
   const attendanceChecks = indexLatestChecks(workspace.checks);
+  // Computed once per workspace; every draw program counts from the same list.
+  const presentCandidates = array(workspace.participants).filter((person) => isPresentDrawCandidate(person, attendanceChecks));
   const reconciliationFor = reconciliationIndex(workspace);
   const cancellationIndex = cancellationConflictIndex(workspace);
   const raw = object(rawWorkspace);
@@ -292,7 +294,7 @@ function operatorWorkspaceProjection(workspace, rawWorkspace, event) {
     // Draw reads: how many people the program could draw right now (currently
     // inside, not already a winner), and the display width of lucky numbers.
     drawPrograms: array(workspace.drawPrograms).map((program) => program && typeof program === 'object' && !Array.isArray(program)
-      ? { ...program, eligibleCount: drawEligibleCount(workspace, program, workspace.drawPrograms) } : program),
+      ? { ...program, eligibleCount: drawEligibleCount(workspace, program, workspace.drawPrograms, presentCandidates) } : program),
     luckyDigits: luckyDigits(workspace),
     messages: array(workspace.messages).map(operatorMessageLookup),
     desks: array(workspace.desks).map(operatorDeskProjection),

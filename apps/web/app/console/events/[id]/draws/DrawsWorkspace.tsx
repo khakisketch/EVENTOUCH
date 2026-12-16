@@ -117,6 +117,8 @@ type WorkspaceState =
       voteTally: VoteTally;
       voteTotal: number;
       luckyIssued: number;
+      /** The event has a lucky number range: new programs default to numbered holders only. */
+      luckyConfigured: boolean;
       luckyNumbers: Array<{ participantId: string; number: number }>;
       luckyMin: number;
       luckyMax: number;
@@ -724,6 +726,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
         voteTally: null,
         voteTotal,
         luckyIssued: luckyNumbers.length,
+        luckyConfigured,
         luckyNumbers,
         luckyMin,
         luckyMax,
@@ -1680,6 +1683,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   }
   function openCreateProgram() {
     resetProgramForm();
+    setProgramRequireLucky(state.kind === "ready" && state.drawEnabled && state.luckyConfigured);
     setProgramFormOpen(true);
   }
   function closeProgramForm() {
