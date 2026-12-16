@@ -100,35 +100,43 @@ export default function CheckinStats({ eventId, eventName, readAt }: { eventId: 
         {figures.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
       {stats.needsReview ? <p className={styles.statsNote}>출입 기록 확인이 필요한 참가자 {stats.needsReview}명</p> : null}
+      <h4 className={styles.statsHead}>데스크별 처리</h4>
       {stats.byDesk.length ? (
         <ul className={styles.statsRows} aria-label="데스크별 처리">
           {stats.byDesk.map((desk) => (
             <li key={desk.deskId || "none"}><span>{desk.deskName}{desk.deleted ? " (삭제됨)" : ""}</span><span>입장 {desk.in}회 · {desk.inPeople}명 / 퇴장 {desk.out}회 · {desk.outPeople}명</span></li>
           ))}
         </ul>
-      ) : null}
+      ) : <p className={styles.statsNote}>데스크가 없습니다</p>}
+      <h4 className={styles.statsHead}>시간대별</h4>
       {stats.hourly.length ? (
         <ul className={styles.statsRows} aria-label="시간대별 처리">
           {stats.hourly.map((hour) => (
-            <li key={hour.hour}><span>{CLOCK.format(new Date(hour.hour))}시</span><span>입장 {hour.in} / 퇴장 {hour.out}</span></li>
+            <li key={hour.hour}><span>{CLOCK.format(new Date(hour.hour)).split(":")[0]}시</span><span>입장 {hour.in} / 퇴장 {hour.out}</span></li>
           ))}
         </ul>
-      ) : null}
+      ) : <p className={styles.statsNote}>아직 처리 기록이 없습니다</p>}
+      <h4 className={styles.statsHead}>실패한 스캔</h4>
       {stats.failures.total ? (
-        <ul className={styles.statsRows} aria-label="실패 기록">
+        <ul className={styles.statsRows} aria-label="실패한 스캔">
           {stats.failures.byCode.map((item) => <li key={item.code}><span>{failureLabel(item.code)}</span><span>{item.count}건</span></li>)}
         </ul>
-      ) : null}
-      <div className={styles.outputRow}>
-        <input className={styles.select} type="date" aria-label="시작일" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} />
-        <input className={styles.select} type="date" aria-label="종료일" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} />
-        <select className={styles.select} aria-label="데스크" value={filters.deskId} onChange={(e) => setFilters({ ...filters, deskId: e.target.value })}>
-          <option value="">모든 데스크</option>
-          {stats.byDesk.filter((desk) => desk.deskId).map((desk) => <option key={desk.deskId} value={desk.deskId}>{desk.deskName}</option>)}
-        </select>
-        <select className={styles.select} aria-label="입장·퇴장" value={filters.action} onChange={(e) => setFilters({ ...filters, action: e.target.value })}>
-          <option value="">입장·퇴장 모두</option><option value="IN">입장만</option><option value="OUT">퇴장만</option>
-        </select>
+      ) : <p className={styles.statsNote}>실패한 스캔이 없습니다</p>}
+      <h4 className={styles.statsHead}>출입 기록 다운로드</h4>
+      <div className={styles.statsFilters}>
+        <label className={styles.statsField}><span>시작일</span><input className={styles.select} type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></label>
+        <label className={styles.statsField}><span>종료일</span><input className={styles.select} type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></label>
+        <label className={styles.statsField}><span>데스크</span>
+          <select className={styles.select} value={filters.deskId} onChange={(e) => setFilters({ ...filters, deskId: e.target.value })}>
+            <option value="">모든 데스크</option>
+            {stats.byDesk.filter((desk) => desk.deskId).map((desk) => <option key={desk.deskId} value={desk.deskId}>{desk.deskName}</option>)}
+          </select>
+        </label>
+        <label className={styles.statsField}><span>구분</span>
+          <select className={styles.select} value={filters.action} onChange={(e) => setFilters({ ...filters, action: e.target.value })}>
+            <option value="">입장·퇴장 모두</option><option value="IN">입장만</option><option value="OUT">퇴장만</option>
+          </select>
+        </label>
       </div>
       <div className={styles.outputRow}>
         <ProductButton type="button" variant="ghost" busy={busy} icon={<DownloadIcon />} onClick={() => void download("xlsx")}>출입 기록 다운로드</ProductButton>
