@@ -615,3 +615,7 @@
   font-size: var(--text-sm, 1rem);
   opacity: 0.75;
 }
+
+.quizScene > p:not([class]) {
+  color: inherit;
+}

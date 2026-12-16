@@ -84,7 +84,7 @@ test('the hub opens with the compact heading and the attendee\'s own progress', 
   assert.match(client, /\{detailHeader\(focused \? focused\.title : "참여하기", state\.eventName, backHref,/u);
   assert.match(client, /const focused = requestedProgram \? state\.modules\.find\(\(module\) => module\.id === requestedProgram\) \?\? null : null;/u);
   assert.match(client, /\{focused \? \(\s*<>\s*<ul className=\{`\$\{styles\.moduleList\} \$\{styles\.focusedList\}`\}>\{renderModule\(focused, 0, false\)\}<\/ul>/u, 'the picked program is rendered once, alone');
-  assert.match(client, /\{!focused && progressTotal > 0 \?/u);
+  assert.match(client, /\{!focused && progressTotal > 0 && !liveQuiz \?/u);
   assert.match(client, /\{!focused && typeOrder\.length > 1 \?/u);
   assert.match(client, /theme: readAttendeeTheme\(slug, publicData\.workspace\)/u);
   assert.match(client, /\["poll", "quiz", "survey"\]\.includes\(module\.type\) && \(module\.status !== "CLOSED" \|\| state\.submittedModuleIds\.includes\(module\.id\)\)/u, 'only answerable programs count, from the attendee\'s own submissions');

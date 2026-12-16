@@ -1401,7 +1401,9 @@ export default function EngageClient({ slug }: { slug: string }) {
           /></>;
         })();
     return (
-      <li key={module.id} className={styles.moduleCard}>
+      <li key={module.id} className={styles.moduleCard}
+        data-quiz-live={liveQuiz && module.type === "quiz" ? "true" : undefined}
+        style={liveQuiz && module.type === "quiz" ? ({ ...(state.quizConfig.textColor ? { "--quiz-text": state.quizConfig.textColor } : {}), ...(state.quizConfig.bgColor ? { "--quiz-bg": state.quizConfig.bgColor } : {}) } as React.CSSProperties) : undefined}>
         <section aria-labelledby={focused ? "engage-screen-title" : `engage-${module.id}`}>
           {focused ? (
             <>
@@ -1441,7 +1443,7 @@ export default function EngageClient({ slug }: { slug: string }) {
         </section>
       ) : null}
 
-      {!focused && progressTotal > 0 ? (
+      {!focused && progressTotal > 0 && !liveQuiz ? (
         <section className={styles.progress} aria-label="내 참여 현황">
           <span className={styles.progressIcon} data-done={progressDone === progressTotal || undefined}><AttendeeIcon name={progressDone === progressTotal ? "check" : "user"} size={22} /></span>
           <div className={styles.progressText}>
