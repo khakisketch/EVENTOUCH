@@ -972,9 +972,13 @@ function updateBooth(workspace, event, input) {
     const expected = input.expectedBooth;
     const strings = ['name', 'zone', 'status', 'startsAt', 'endsAt'];
     const numbers = ['capacity', 'limit'];
+    // Older guarded editors omit the ticket fields; those are only compared when sent.
+    const guardsTickets = Object.hasOwn(expected, 'ticketKind') || Object.hasOwn(expected, 'ticketQty');
     if (!old || !expected || typeof expected !== 'object' || Array.isArray(expected) ||
         strings.some((key) => typeof expected[key] !== 'string') ||
-        numbers.some((key) => typeof expected[key] !== 'number' || !Number.isFinite(expected[key]))) {
+        numbers.some((key) => typeof expected[key] !== 'number' || !Number.isFinite(expected[key])) ||
+        (guardsTickets && (!['NONE', 'INCREASE', 'DECREASE'].includes(expected.ticketKind) ||
+          typeof expected.ticketQty !== 'number' || !Number.isFinite(expected.ticketQty)))) {
       throw failure(400, '확인한 부스 정보를 다시 불러오세요.', 'expectedBooth');
     }
     const text = (value) => typeof value === 'string' ? value : '';
@@ -982,6 +986,7 @@ function updateBooth(workspace, event, input) {
       name: text(old.name), zone: text(old.zone), status: text(old.status) || 'WAITING',
       capacity: Number(old.capacity) || 0, limit: Number(old.limit) || 1,
       startsAt: operatorBoothTime(old.startsAt), endsAt: operatorBoothTime(old.endsAt),
+      ...(guardsTickets ? { ticketKind: boothTicketKind(old), ticketQty: boothTicketQty(old) } : {}),
     };
     // Equivalent ISO offsets describe the same schedule. Preserve malformed
     // historical strings as-is so they are never silently considered equal.
@@ -1216,7 +1221,8 @@ function visitBooth(workspace, event, actor, input, assignment, now, commandId, 
     const alternatives = list(workspace.booths).filter((item) =>
       item && item.id != null && String(item.id) !== '' && String(item.id) !== boothId &&
       !boothUnavailableMessage(item, current) &&
-      (boothTicketKind(item) === 'DECREASE' || (visitsByBooth.get(String(item.id)) || 0) < boothVisitLimit(item))
+      (boothTicketKind(item) === 'DECREASE' ? balanceBefore >= boothTicketQty(item)
+        : (visitsByBooth.get(String(item.id)) || 0) < boothVisitLimit(item))
     ).length;
     const nextStep = alternatives
       ? `지금 인증할 수 있는 다른 부스는 ${alternatives}곳입니다.`
@@ -1311,10 +1317,12 @@ function saveStampGoal(workspace, event, input) {
       return { body: { ticketInitial: initial } };
     }
   }
+  // The starting amount is independent of the goal: it is echoed whenever it was part of the request.
+  const echoInitial = Object.hasOwn(input, 'ticketInitial') ? { ticketInitial: workspace.ticketInitial } : {};
   const prize = clean(input.prize, 80);
   if (!prize) {
     delete workspace.stampGoal;
-    return { body: { stampGoal: null } };
+    return { body: { stampGoal: null, ...echoInitial } };
   }
   const count = Number(input.count);
   if (!Number.isSafeInteger(count) || count < 1 || count > 100) throw failure(400, '완주 기준은 1~100곳으로 입력하세요.', 'count');
@@ -1327,7 +1335,7 @@ function saveStampGoal(workspace, event, input) {
     if (!person || person.id === undefined || person.status !== 'APPROVED' || person.cancelled === true) continue;
     if (stampGoalReward(workspace, event, person, now)?.minted) minted += 1;
   }
-  return { body: { stampGoal: { ...workspace.stampGoal }, rewardEnabled: list(event.features).includes('reward'), minted } };
+  return { body: { stampGoal: { ...workspace.stampGoal }, rewardEnabled: list(event.features).includes('reward'), minted, ...echoInitial } };
 }
 
 // A wrongly scanned stamp is corrected, not deleted: the row keeps who and
