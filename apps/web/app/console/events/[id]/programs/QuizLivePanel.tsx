@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
+import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import { lowQuizContrast } from "../../../../../lib/quiz-answer";
 import styles from "./programs.module.css";
@@ -63,6 +64,8 @@ export default function QuizLivePanel({ quizzes, live, config, responseCounts, l
   const [notice, setNotice] = useState<string | null>(null);
   const [draft, setDraft] = useState<QuizConfig>(config);
   const [selected, setSelected] = useState<string[]>([]);
+  // End and delete are confirmed in place (ConsoleConfirm), never through a native dialog.
+  const [confirming, setConfirming] = useState<"end" | "delete" | null>(null);
   const ordered = [...quizzes].sort((a, b) => (a.order || 1e9) - (b.order || 1e9));
   const active = live?.active === true;
   const revision = live?.revision ?? 0;
@@ -106,9 +109,16 @@ export default function QuizLivePanel({ quizzes, live, config, responseCounts, l
             <ProductButton type="button" variant="primary" disabled={disabled}
               onClick={() => void run("quiz.live.next", { expectedRevision: revision }, `${PHASE_LABEL[live.phase]} 다음 단계로 넘겼습니다.`)}>{nextLabel(live)}</ProductButton>
             <ProductButton type="button" variant="ghost" disabled={disabled}
-              onClick={() => { if (window.confirm("퀴즈 진행을 끝낼까요? 열려 있는 문항은 접수가 마감됩니다.")) void run("quiz.live.end", { expectedRevision: revision }, "퀴즈 진행을 끝냈습니다."); }}>종료</ProductButton>
+              onClick={() => setConfirming("end")}>종료</ProductButton>
             {screenHref ? <a className={styles.quizLink} href={screenHref} target="_blank" rel="noreferrer">전광판 열기</a> : null}
           </div>
+          {confirming === "end" ? <ConsoleConfirm
+            summary="퀴즈 진행을 끝낼까요? 열려 있는 문항은 접수가 마감됩니다."
+            confirmLabel="진행 끝내기"
+            busy={disabled}
+            onConfirm={() => { setConfirming(null); void run("quiz.live.end", { expectedRevision: revision }, "퀴즈 진행을 끝냈습니다."); }}
+            onCancel={() => setConfirming(null)}
+          /> : null}
           <p className={styles.detail}>전광판에서 Space·→ 로 다음 단계, ← 로 이전 화면을 볼 수 있습니다. 운영자 로그인이 된 같은 브라우저에서만 진행됩니다.</p>
         </div>
       ) : (
@@ -143,7 +153,15 @@ export default function QuizLivePanel({ quizzes, live, config, responseCounts, l
         </ol>
         <p className={styles.detail}>응답이 접수된 문항은 삭제할 수 없습니다.</p>
         <ProductButton type="button" variant="ghost" disabled={disabled || active || !selected.length}
-          onClick={() => { if (window.confirm(`선택한 문항 ${selected.length}개를 삭제할까요?`)) { void run("module.delete", { ids: selected }, "선택한 문항을 삭제했습니다.").then(() => setSelected([])); } }}>선택 삭제</ProductButton>
+          onClick={() => setConfirming("delete")}>선택 삭제</ProductButton>
+        {confirming === "delete" && selected.length ? <ConsoleConfirm
+          summary={`선택한 문항 ${selected.length}개를 삭제할까요? 삭제한 문항은 되돌릴 수 없습니다.`}
+          confirmLabel={`${selected.length}개 삭제`}
+          tone="danger"
+          busy={disabled}
+          onConfirm={() => { setConfirming(null); void run("module.delete", { ids: selected }, "선택한 문항을 삭제했습니다.").then(() => setSelected([])); }}
+          onCancel={() => setConfirming(null)}
+        /> : null}
       </details>
 
       <details className={styles.resultDisclosure}>
