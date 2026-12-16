@@ -688,14 +688,15 @@
 
 /* Small operator-only hint about the Space-bar control; never a call to action for guests. */
 .keyNotice {
-  position: absolute;
+  position: fixed;
   z-index: 4;
   right: clamp(24px, 5vw, 96px);
-  bottom: clamp(36px, 5vh, 64px);
+  bottom: clamp(40px, 6vh, 72px);
   left: clamp(24px, 5vw, 96px);
   margin: 0;
-  color: var(--stage-muted);
-  font-size: clamp(14px, 1.1vw, 20px);
+  color: var(--stage-ink);
+  font-size: clamp(20px, 1.7vw, 34px);
+  font-weight: var(--fw-strong);
   text-align: center;
   word-break: keep-all;
 }

@@ -176,6 +176,9 @@ async function run(out, { skipBackgroundImage = false } = {}) {
     await phone.waitForSelector('[aria-label^="럭키번호"]', { timeout: 10000 });
     const digits = (await phone.locator('[aria-label^="럭키번호"]').first().innerText()).replace(/\D/g, '');
     assert.ok(digits.length >= 3, `padded lucky number: ${digits}`);
+    const lookInfo = await phone.evaluate(() => { const el = document.querySelector('[aria-label^="럭키번호"]').closest('div'); const cs = getComputedStyle(el); return { style: el.getAttribute('style'), color: cs.color, bg: cs.backgroundImage.slice(0, 60) }; });
+    console.log('phone lucky card look', JSON.stringify(lookInfo));
+    assert.equal(lookInfo.color, 'rgb(255, 244, 214)', 'custom text color applied');
     await phone.waitForTimeout(600);
     await phone.screenshot({ path: path.join(out, 'phone-390-lucky.png'), fullPage: true });
     const phoneOverflow = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
