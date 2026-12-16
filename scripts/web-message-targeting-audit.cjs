@@ -187,7 +187,7 @@ let phase = 'setup';
       await page.locator('#campaign-body').waitFor({ state: 'visible' });
       await openMessagePanel(page, 'how');
       check('legacy MMS without a stored photo becomes ordinary text', await page.locator('#campaign-channel input[value="SMS"]').isChecked() && (await page.locator('aside[aria-labelledby="message-preview-heading"]').textContent()).includes('SMS/LMS · 내용에 따라 자동'));
-      /* NOTE: commit 59a83895 dropped the sentence 「기존 사진이 없어 일반 문자로 불러왔습니다」; the reload notice (title + 내용을 불러왔습니다) is what the operator sees now (reported as a product copy regression). */ check('missing legacy photo is explained without discarding the message', await page.locator('#campaign-reload-summary').getByText(/〈합성 이전 MMS〉 내용을 불러왔습니다/).isVisible() && await page.locator('#campaign-body').inputValue() === '예전 사진 안내 문구입니다.');
+      check('missing legacy photo is explained without discarding the message', await page.locator('#campaign-reload-summary').getByText(/〈합성 이전 MMS〉 내용을 불러왔습니다.*기존 사진이 없어 일반 문자로 불러왔습니다/).isVisible() && await page.locator('#campaign-body').inputValue() === '예전 사진 안내 문구입니다.');
       check('instant reload omits irrelevant reservation and zero-exclusion wording', !/예약 시각|제외 0명/.test(await page.locator('#campaign-reload-summary').innerText()));
       check('loading legacy content never sends another message', commands.filter(row => ['message.create', 'message.create-reviewed', 'message.create-charset-reviewed'].includes(row.command)).length === 2);
       await assess('legacy text recovery 390'); await capture('07-legacy-mms-390');

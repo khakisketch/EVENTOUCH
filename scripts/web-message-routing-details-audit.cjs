@@ -133,8 +133,8 @@ const { openCampaignDetail, closeCampaignDetail, campaignDrawer, openRecipientLi
     assert.equal(await list.getByRole('listitem').count(), 12, 'all changed people remain reachable');
     const oldDetail = await openCampaignDetail(page, '합성 이전 예약');
     await oldDetail.getByText(/이전 발송 요청은 예약 당시의 참가 상태와 그룹을 확인할 수 없어/).waitFor();
-    // The drawer copy dropped the 「자동 실행 시에도 …」 clause; the same guard is now stated as no automatic comparison + check the roster before 발송 실행.
-    await oldDetail.getByText(/변경 여부를 자동으로 비교하지 않습니다\. 발송 실행 전에 참가자 명단을 직접 확인하세요/).waitFor();
+    // 자동 실행 예약의 이전 기록은 비교 없이 자동 발송될 수 있다는 경고가 서랍에 다시 있다(원래 문구로 복원).
+    await oldDetail.getByText(/자동 실행 시에도 이 비교 없이 발송될 수 있으므로/).waitFor();
     assert.match(await oldDetail.getByRole('link', { name: '참가자 명단 보기' }).getAttribute('href'), /\/participants$/);
     assert.equal((await command('participant.status', { ids: [people[0].id], status: 'APPROVED' })).status, 200);
     const reopened = await openCampaignDetail(page, '합성 참가 상태 예약');
