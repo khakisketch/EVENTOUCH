@@ -6,6 +6,8 @@ const { databaseConnectionOptions } = require('./database-config');
 
 const STATEMENT_CANCELED = '57014';
 
+// 반쯤 죽은 연결(방화벽·NAT가 조용히 끊음)을 OS가 알아채도록 유휴 연결에 TCP keepalive를 건다. 허브는 별도로 자기 NOTIFY 탐침도 쓴다.
+const LISTEN_KEEPALIVE_DELAY_MS = 10000;
 const LISTEN_BACKOFF_MIN_MS = 1000;
 const LISTEN_BACKOFF_MAX_MS = 30000;
 
@@ -130,7 +132,7 @@ function createDatabase({ connectionString, PoolClass = Pool, ClientClass = Clie
       };
       const connect = async () => {
         if (stopped) return;
-        const next = new ClientClass({ ...databaseConnectionOptions({ connectionString, env, apiLimits: false }), keepAlive: true });
+        const next = new ClientClass({ ...databaseConnectionOptions({ connectionString, env, apiLimits: false }), keepAlive: true, keepAliveInitialDelayMillis: LISTEN_KEEPALIVE_DELAY_MS });
         let lost = false;
         const lose = () => {
           if (lost) return;

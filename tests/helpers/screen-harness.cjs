@@ -10,7 +10,7 @@ const {
 } = require('./postgres-api-server.cjs');
 
 // 시험 기본: 속도 제한과 통신 기록 스로틀을 끈다(각 시험이 필요할 때만 되살린다). 디바운스는 운영 값 그대로.
-const QUIET_HUB = Object.freeze({ rateLimitMs: 0, presenceThrottleMs: 0 });
+const QUIET_HUB = Object.freeze({ rateLimit: false, presenceThrottleMs: 0, boardThrottleMs: 0 });
 
 function startScreenHarness(screenHub = {}) {
   return startApiHarness({ screenHub: { ...QUIET_HUB, ...screenHub } });
@@ -18,7 +18,21 @@ function startScreenHarness(screenHub = {}) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const randomId = () => crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+// 조건이 참이 될 때까지 짧게 반복해 확인한다(고정 sleep 대신). 끝내 안 되면 마지막 값을 담아 실패한다.
+async function until(read, accept = Boolean, { timeoutMs = 5000, stepMs = 25, label = 'condition' } = {}) {
+  const startedAt = Date.now();
+  let value;
+  for (;;) {
+    value = await read();
+    if (accept(value)) return value;
+    if (Date.now() - startedAt > timeoutMs) throw new Error(`timeout waiting for ${label}; last value ${JSON.stringify(value)}`);
+    await sleep(stepMs);
+  }
+}
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
+
+// 체크인 행의 key: 명령 id(영수증 키)를 그대로 내보내지 않도록 서버가 해시한다.
+const checkKey = (checkId) => sha256(String(checkId)).slice(0, 16);
 
 function person(eventId, name, extra = {}) {
   const seed = randomId();
@@ -206,6 +220,6 @@ function everyString(value, out = []) {
 }
 
 module.exports = {
-  LEGACY_ORG, QUIET_HUB, sleep, randomId, sha256, person, createWorld, startScreenHarness, getScreen, rawGet, openStream,
+  LEGACY_ORG, QUIET_HUB, until, checkKey, sleep, randomId, sha256, person, createWorld, startScreenHarness, getScreen, rawGet, openStream,
   shapeOf, everyString, insertAssignment, requestJson,
 };

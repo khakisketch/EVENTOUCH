@@ -6,17 +6,25 @@
 // 행사당 한 번에 하나만 도는 재조회(도는 동안 또 오면 dirty로 한 번 더) → 연결마다 장면을 계산해
 // h가 바뀐 연결에만 `state`를 보낸다. 데이터는 항상 커밋된 DB 상태에서 읽고 클라이언트 입력은 방송하지 않는다(RT-01).
 //
-// 놓침 복구: 하트비트(기본 15초, 5~25초)마다 모든 스트림에 `ping`을 보내고, 같은 틱에 행사 판(events/event_workspaces
-// revision)을 한 번의 질의로 확인해 움직인 행사를 다시 읽는다. LISTEN이 끊긴 동안은 틱이 2초로 줄고, 다시 붙으면 전체를 다시 읽는다.
-// 프록시(Next rewrite)의 30초 유휴 제한보다 하트비트가 짧아야 한다.
+// 놓침 복구: 하트비트(기본 15초, 5~25초)마다 모든 스트림에 `ping`을 보낸다. ping은 DB와 무관한 자기 타이머로 돌아
+// 느린 DB가 ping 간격을 프록시(Next rewrite)의 30초 유휴 제한 너머로 밀지 못한다. 판 확인은 따로 도는 두 번째 타이머가 한다:
+// 행사 판(events/event_workspaces revision)을 한 번의 질의로 확인해 움직인 행사를 다시 읽고, 스트림을 보낸 뒤 아직
+// 첫 `state`를 못 받은 연결(초기 읽기 실패)이 있는 행사도 다시 읽는다. LISTEN이 끊긴 동안은 판 확인이 2초로 줄고,
+// 다시 붙으면 전체를 다시 읽는다. 반쯤 죽은 LISTEN 연결은 자기 탐침이 찾아낸다: 판 확인마다 nonce를 NOTIFY하고
+// probeTimeoutMs(기본 5초) 안에 돌아오지 않으면 LISTEN이 끊긴 것으로 보고 연결을 새로 맺는다.
 //
 // 시각 경계: 행사마다 가장 가까운 nextEdgeAt(추첨 신원 공개, 체크인 표시 만료)에 타이머를 걸어 DB 없이 캐시한 행으로 다시 계산한다.
 //
-// 상한(프로세스 메모리, 이 저장소의 허용된 패턴): 토큰당 3(가장 오래된 것을 닫는다), 프로세스당 500(넘으면 503).
+// 상한(프로세스 메모리, 이 저장소의 허용된 패턴): 토큰당 3(넘으면 가장 오래된 것에 `bye {reason:'replaced'}`를 보내고 닫는다),
+// 프로세스당 500(넘으면 503). 토큰당 스냅샷·alive·연결 호출은 각자 제한기를 쓴다(아래 limited).
+//
+// 보드 종류(follow·rotation·program)는 연결마다 앞·뒤 스로틀(boardThrottleMs, 기본 1초)을 둔다: 첫 변경은 바로 나가고
+// 그 뒤 변경은 모아 마지막 것만 나간다. 체크인·현황 장면은 바로 나간다.
 
-const { createEventView } = require('./screen-projection');
+const { createEventView, BOARD_KINDS } = require('./screen-projection');
 
 const SCHEMA_CHANNEL = 'eventouch_screen';
+const PROBE_PREFIX = 'probe\u0001';
 const DEFAULTS = Object.freeze({
   debounceMs: 150,
   heartbeatMs: 15000,
@@ -24,7 +32,16 @@ const DEFAULTS = Object.freeze({
   perTokenMax: 3,
   perProcessMax: 500,
   presenceThrottleMs: 30000,
-  rateLimitMs: 800,
+  // 토큰당 호출 제한. rateLimit:false면 끈다(시험).
+  rateLimit: true,
+  snapshotBurst: 4, // 스냅샷 GET: 한 토큰에 기기 3대가 1초 간격으로 폴링해도 걸리지 않는 토큰 버킷
+  snapshotRefillPerSec: 4,
+  aliveGapMs: 800, // alive는 자기 제한기를 쓴다(스냅샷과 섞이지 않는다)
+  connectBurst: 4, // SSE 연결: 기기 3대가 한꺼번에 붙고 재시도해도 되지만 연결 폭주는 막는다
+  connectRefillPerSec: 1,
+  boardThrottleMs: 1000,
+  probeTimeoutMs: 5000,
+  initialRetryMs: 1000,
   maxBufferedBytes: 1024 * 1024,
 });
 const HEARTBEAT_MIN_MS = 5000;
@@ -49,11 +66,15 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
   const byEvent = new Map();
   const eventStates = new Map(); // eventId -> { row, version, timer, dirty, running, debounce }
   const presenceWritten = new Map(); // tokenHash -> { at, transport }
-  const rateSeen = new Map(); // tokenHash -> at
+  const buckets = new Map(); // `${kind}:${tokenHash}` -> { tokens, at }
+  const hooks = {}; // 시험용 훅(afterCheck): 확인과 등록 사이의 틈에 커밋을 끼워 넣는다
+  let probe = null; // { nonce, timer }
+  let probeDown = false;
+  let probeFailures = 0;
+  let pingTimer = null;
   let schema = null;
   let listener = null;
   let heartbeatTimer = null;
-  let lastPingAt = 0;
   let draining = false;
   let closed = false;
   let sequence = 0;
@@ -103,12 +124,14 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
   // 상한을 넘으면 null(호출자가 503). 먼저 등록하므로 첫 조회와 스트림 사이의 변경은 놓치지 않는다(RT-03).
   function open({ tokenHash, eventId, screenId, req, res }) {
     if (draining || closed) return null;
-    if (connections.size >= settings.perProcessMax) return null;
+    // 같은 토큰의 가장 오래된 연결을 먼저 내보낸다(그래야 프로세스 상한이 꽉 찬 때도 같은 화면의 새 연결이 자리를 얻는다).
+    // 쫓겨난 클라이언트는 `bye {reason:'replaced'}`를 받으면 폴링으로 돌아가고 60초 이상 기다린 뒤에 SSE를 다시 시도한다.
     const siblings = byToken.get(tokenHash);
     if (siblings && siblings.size >= settings.perTokenMax) {
       const oldest = [...siblings].sort((a, b) => a.openedSeq - b.openedSeq)[0];
       endConnection(oldest, frame('bye', { reason: 'replaced' }));
     }
+    if (connections.size >= settings.perProcessMax) return null;
     res.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-store, no-transform',
@@ -117,7 +140,7 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
     });
     res.write('retry: 3000\n\n');
     sequence += 1;
-    const conn = { id: sequence, openedSeq: sequence, tokenHash, eventId: String(eventId), screenId: String(screenId), req, res, lastH: null, closed: false };
+    const conn = { id: sequence, openedSeq: sequence, tokenHash, eventId: String(eventId), screenId: String(screenId), req, res, lastH: null, lastSentAt: 0, initialPending: true, closed: false };
     connections.add(conn);
     if (!byToken.has(tokenHash)) byToken.set(tokenHash, new Set());
     byToken.get(tokenHash).add(conn);
@@ -139,7 +162,7 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
 
   function stateFor(eventId) {
     if (!eventStates.has(eventId)) {
-      eventStates.set(eventId, { row: null, version: null, timer: null, edgeTimer: null, dirty: false, running: null, debounce: null });
+      eventStates.set(eventId, { row: null, version: null, edgeTimer: null, throttleTimer: null, retryTimer: null, dirty: false, running: null, debounce: null });
     }
     return eventStates.get(eventId);
   }
@@ -149,6 +172,8 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
     if (!state) return;
     if (state.debounce) clearTimeout(state.debounce);
     if (state.edgeTimer) clearTimeout(state.edgeTimer);
+    if (state.throttleTimer) clearTimeout(state.throttleTimer);
+    if (state.retryTimer) clearTimeout(state.retryTimer);
     eventStates.delete(eventId);
   }
 
@@ -166,7 +191,9 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
   }
 
   // 행사당 한 번에 하나. 도는 동안 요청이 오면 dirty로 표시해 끝난 뒤 한 번 더 돈다.
+  // 열린 스트림이 없는 행사는 읽지 않고 상태도 만들지 않는다.
   function refreshEvent(eventId) {
+    if (!byEvent.has(eventId)) return Promise.resolve();
     const state = stateFor(eventId);
     if (state.running) {
       state.dirty = true;
@@ -180,8 +207,10 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
           try {
             row = await readEvent(eventId);
           } catch (error) {
-            // 읽기 실패는 스트림을 닫지 않는다. 다음 NOTIFY·하트비트가 다시 시도한다.
+            // 읽기 실패는 스트림을 닫지 않는다. 첫 `state`를 아직 못 받은 연결이 있으면 곧 다시 읽고,
+            // 아니면 다음 NOTIFY·판 확인이 다시 시도한다.
             process.stderr.write('[eventouch] screen reload failed\n');
+            scheduleInitialRetry(eventId, state);
             return;
           }
           if (!byEvent.has(eventId)) return;
@@ -189,9 +218,27 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
         } while (state.dirty && !closed);
       } finally {
         state.running = null;
+        // 그사이 스트림이 모두 끝났으면 상태를 남기지 않는다.
+        if (!byEvent.has(eventId)) dropEventState(eventId);
       }
     })();
     return state.running;
+  }
+
+  function hasPending(eventId) {
+    const conns = byEvent.get(eventId);
+    if (!conns) return false;
+    for (const conn of conns) if (conn.initialPending) return true;
+    return false;
+  }
+
+  function scheduleInitialRetry(eventId, state) {
+    if (closed || state.retryTimer || !hasPending(eventId)) return;
+    state.retryTimer = setTimeout(() => {
+      state.retryTimer = null;
+      if (hasPending(eventId)) refreshEvent(eventId);
+    }, settings.initialRetryMs);
+    state.retryTimer.unref?.();
   }
 
   function scheduleRefresh(eventId) {
@@ -205,7 +252,7 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
     state.debounce.unref?.();
   }
 
-  // row가 null이면 행사가 없어진 것이다. 캐시한 행으로 다시 부를 수도 있다(시각 경계).
+  // row가 null이면 행사가 없어진 것이다. 캐시한 행으로 다시 부를 수도 있다(시각 경계·보드 스로틀).
   function publish(eventId, row) {
     const conns = byEvent.get(eventId);
     if (!conns || !conns.size) return;
@@ -220,6 +267,7 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
     const view = createEventView(row, stamp);
     const active = new Set(Array.isArray(row.active_hashes) ? row.active_hashes : []);
     let edge = null;
+    let throttleDue = null;
     for (const conn of [...conns]) {
       const verdict = active.has(conn.tokenHash) ? view.state(conn.screenId) : 'gone';
       if (verdict === 'gone') { endConnection(conn, frame('gone', { code: 'SCREEN_NOT_FOUND' })); continue; }
@@ -230,10 +278,31 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
       // 이름만 바뀐 경우(h 같음)도 새 판이므로 한 번 보낸다.
       const key = `${envelope.h}\u0000${envelope.screen.name}`;
       if (conn.lastH === key) continue;
+      // 보드 종류는 앞·뒤 스로틀: 첫 변경은 바로, 직전 전송 뒤 boardThrottleMs 안의 변경은 모아 마지막 것만 보낸다.
+      if (conn.lastH !== null && settings.boardThrottleMs > 0 && BOARD_KINDS.has(envelope.screen.kind)) {
+        const due = conn.lastSentAt + settings.boardThrottleMs;
+        if (stamp < due) { if (throttleDue === null || due < throttleDue) throttleDue = due; continue; }
+      }
       conn.lastH = key;
+      conn.lastSentAt = stamp;
+      conn.initialPending = false;
       send(conn, frame('state', envelope, `${envelope.v}.${envelope.t}`));
     }
     armEdge(eventId, edge, stamp);
+    armThrottle(eventId, throttleDue, stamp);
+  }
+
+  function armThrottle(eventId, due, stamp) {
+    const state = eventStates.get(eventId);
+    if (!state) return;
+    if (state.throttleTimer) { clearTimeout(state.throttleTimer); state.throttleTimer = null; }
+    if (due === null || closed) return;
+    state.throttleTimer = setTimeout(() => {
+      state.throttleTimer = null;
+      // 캐시한 최신 행으로 다시 계산한다. 스로틀 창이 지난 연결만 보내고 나머지는 다시 기다린다.
+      if (state.row && byEvent.has(eventId)) publish(eventId, state.row);
+    }, Math.min(MAX_TIMER_MS, Math.max(0, due - stamp) + 5));
+    state.throttleTimer.unref?.();
   }
 
   function armEdge(eventId, edge, stamp) {
@@ -253,8 +322,14 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
   // ---- NOTIFY ----------------------------------------------------------
 
   function onNotify(payload) {
-    if (closed) return;
+    // swallowNotify는 시험용: 연결은 살아 있지만 알림이 오지 않는 반쯤 죽은 LISTEN을 흉내 낸다.
+    if (closed || hooks.swallowNotify) return;
     const text = String(payload || '');
+    // 자기 탐침: 돌아왔으면 LISTEN 연결이 살아 있다. 다른 프로세스의 탐침은 nonce가 달라 무시된다.
+    if (text.startsWith(PROBE_PREFIX)) {
+      if (probe && text === `${PROBE_PREFIX}${probe.nonce}`) { clearTimeout(probe.timer); probe = null; }
+      return;
+    }
     const split = text.indexOf(':');
     if (split < 0) return;
     // NOTIFY 채널은 데이터베이스 전체가 공유한다. 다른 스키마(다른 배포·시험)의 알림은 무시한다.
@@ -262,7 +337,31 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
     scheduleRefresh(text.slice(split + 1));
   }
 
-  // ---- 하트비트 + 판 확인 -----------------------------------------------
+  // ---- 판 확인 · 탐침 · ping ----------------------------------------------
+
+  function listenerUp() {
+    return settings.listen === false ? false : Boolean(listener && listener.connected) && !probeDown;
+  }
+
+  // 반쯤 죽은 LISTEN 연결 찾기: nonce를 NOTIFY해 probeTimeoutMs 안에 돌아오는지 본다. 안 돌아오면 끊긴 것으로 보고
+  // (판 확인 간격이 2초로 줄고) 연결을 새로 맺는다. 다시 붙으면 onUp이 모든 행사를 다시 읽는다.
+  function sendProbe() {
+    if (settings.listen === false || !listener || !listener.connected || probeDown || probe || !byEvent.size) return;
+    const nonce = `${now()}-${(sequence += 1)}`;
+    const entry = { nonce, timer: null };
+    entry.timer = setTimeout(() => {
+      if (probe !== entry) return;
+      probe = null;
+      probeDown = true;
+      probeFailures += 1;
+      if (listener) listener.drop();
+    }, settings.probeTimeoutMs);
+    entry.timer.unref?.();
+    probe = entry;
+    database.query('SELECT pg_notify($1, $2)', [SCHEMA_CHANNEL, `${PROBE_PREFIX}${nonce}`]).catch(() => {
+      // DB가 응답하지 않으면 탐침도 못 돌아오고 위 타이머가 LISTEN을 끊긴 것으로 처리한다.
+    });
+  }
 
   async function versionCheck() {
     const ids = [...byEvent.keys()];
@@ -280,8 +379,8 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
     const seen = new Map(rows.map((row) => [String(row.id), `${row.er}.${row.wr}`]));
     for (const id of ids) {
       const known = eventStates.get(id);
-      // 없어진 행사(삭제)도 다시 읽으면 gone으로 끝난다.
-      if (!seen.has(id) || !known || known.version !== seen.get(id)) refreshEvent(id);
+      // 없어진 행사(삭제)도 다시 읽으면 gone으로 끝난다. 첫 `state`를 못 받은 연결이 있는 행사도 다시 읽는다.
+      if (!seen.has(id) || !known || known.version !== seen.get(id) || hasPending(id)) refreshEvent(id);
     }
   }
 
@@ -289,14 +388,7 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
     if (closed || tickRunning) return;
     tickRunning = true;
     try {
-      const stamp = now();
-      if (stamp - lastPingAt >= settings.heartbeatMs - 50) {
-        lastPingAt = stamp;
-        for (const conn of [...connections]) {
-          const state = eventStates.get(conn.eventId);
-          send(conn, frame('ping', { v: state && state.version, t: stamp }));
-        }
-      }
+      sendProbe();
       await versionCheck();
     } finally {
       tickRunning = false;
@@ -304,7 +396,6 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
   }
 
   function startTicker() {
-    const listenerUp = () => settings.listen === false ? false : Boolean(listener && listener.connected);
     const loop = () => {
       const delay = listenerUp() ? settings.heartbeatMs : Math.min(settings.heartbeatMs, settings.listenDownTickMs);
       heartbeatTimer = setTimeout(async () => {
@@ -314,6 +405,16 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
       heartbeatTimer.unref?.();
     };
     loop();
+    // ping은 DB를 기다리지 않는 자기 타이머다. `v`는 참고용일 뿐 클라이언트가 이 값으로 다시 읽지 않는다
+    // (판은 쓰기마다 앞서 가므로 따라잡기는 서버 밀기와 판 확인이 맡는다).
+    pingTimer = setInterval(() => {
+      const stamp = now();
+      for (const conn of [...connections]) {
+        const state = eventStates.get(conn.eventId);
+        send(conn, frame('ping', { v: state && state.version, t: stamp }));
+      }
+    }, settings.heartbeatMs);
+    pingTimer.unref?.();
   }
 
   async function start() {
@@ -326,27 +427,48 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
     if (settings.listen !== false && typeof database.listen === 'function') {
       listener = database.listen(SCHEMA_CHANNEL, onNotify, {
         // 다시 붙으면 끊긴 동안의 알림이 사라졌으므로 스트림이 있는 모든 행사를 다시 읽는다.
-        onUp: () => { for (const id of [...byEvent.keys()]) scheduleRefresh(id); },
+        onUp: () => {
+          probeDown = false;
+          if (probe) { clearTimeout(probe.timer); probe = null; }
+          for (const id of [...byEvent.keys()]) scheduleRefresh(id);
+        },
         ...(settings.listenBackoff || {}),
       });
     }
-    lastPingAt = now();
     startTicker();
   }
 
   // ---- 스로틀(공개 읽기 경로가 쓴다) ---------------------------------------
 
-  // 같은 토큰으로 800ms 안의 반복 호출은 거절한다. 거절이면 true.
-  function rateLimited(tokenHash) {
+  // 토큰당 호출 제한기. 거절이면 true. kind마다 따로 센다(alive가 스냅샷을 막지 않는다).
+  //   snapshot: 토큰 버킷(burst·초당 보충). 한 토큰에 기기 3대가 1초 간격으로 폴링해도 걸리지 않는다.
+  //   connect:  토큰 버킷. SSE 연결 폭주를 막는다.
+  //   alive:    고정 간격(aliveGapMs).
+  const LIMITS = {
+    snapshot: () => ({ burst: settings.snapshotBurst, perSec: settings.snapshotRefillPerSec }),
+    connect: () => ({ burst: settings.connectBurst, perSec: settings.connectRefillPerSec }),
+  };
+
+  function rateLimited(tokenHash, kind = 'snapshot') {
+    if (settings.rateLimit === false) return false;
     const stamp = now();
-    const last = rateSeen.get(tokenHash);
-    if (last !== undefined && stamp - last < settings.rateLimitMs) return true;
-    rateSeen.set(tokenHash, stamp);
-    // 제한 시간보다 오래된 기록은 쓸모가 없으므로 지운다(없는 토큰을 무더기로 보내도 메모리가 제한 시간 안의 요청 수를 넘지 않는다).
-    if (rateSeen.size > 2000) {
-      for (const [key, at] of rateSeen) if (stamp - at >= settings.rateLimitMs) rateSeen.delete(key);
+    const key = `${kind}:${tokenHash}`;
+    const entry = buckets.get(key);
+    let limited;
+    if (kind === 'alive') {
+      limited = entry !== undefined && stamp - entry.at < settings.aliveGapMs;
+      if (!limited) buckets.set(key, { tokens: 0, at: stamp });
+    } else {
+      const { burst, perSec } = LIMITS[kind]();
+      const tokens = entry ? Math.min(burst, entry.tokens + ((stamp - entry.at) / 1000) * perSec) : burst;
+      limited = tokens < 1;
+      buckets.set(key, { tokens: limited ? tokens : tokens - 1, at: stamp });
     }
-    return false;
+    // 가득 찼거나 간격이 지난 기록은 쓸모가 없으므로 지운다(없는 토큰을 무더기로 보내도 메모리가 짧은 시간의 요청 수를 넘지 않는다).
+    if (buckets.size > 2000) {
+      for (const [id, value] of buckets) if (stamp - value.at > 60000) buckets.delete(id);
+    }
+    return limited;
   }
 
   // 마지막 통신 기록. 클라이언트가 시작한 요청(스트림 연결·폴링·alive)에서만 쓰고, 토큰당 30초에 한 번(전송 방식이 바뀌면 즉시).
@@ -382,6 +504,8 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
     drain();
     closed = true;
     if (heartbeatTimer) clearTimeout(heartbeatTimer);
+    if (pingTimer) clearInterval(pingTimer);
+    if (probe) { clearTimeout(probe.timer); probe = null; }
     for (const [id] of [...eventStates]) dropEventState(id);
     if (listener) {
       const handle = listener;
@@ -402,11 +526,12 @@ function createScreenHub({ database, env = process.env, options = {}, now = Date
     drain,
     close,
     settings,
+    hooks,
     // 시험·진단용: LISTEN 연결을 끊어 재연결·복구 경로를 태운다.
     dropListener() { if (listener) listener.drop(); },
     // 시험·진단용 읽기
     stats() {
-      return { connections: connections.size, tokens: byToken.size, events: byEvent.size, listening: Boolean(listener && listener.connected), draining };
+      return { connections: connections.size, tokens: byToken.size, events: byEvent.size, eventStates: eventStates.size, probeFailures, listening: Boolean(listener && listener.connected) && !probeDown, draining };
     },
   };
 }

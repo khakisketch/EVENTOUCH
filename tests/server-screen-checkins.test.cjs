@@ -5,7 +5,7 @@
 const { test: nodeTest, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  startScreenHarness, createWorld, getScreen, openStream, person, requestJson,
+  startScreenHarness, createWorld, getScreen, openStream, person, requestJson, checkKey,
 } = require('./helpers/screen-harness.cjs');
 const { databaseUrl } = require('./helpers/postgres-api-server.cjs');
 
@@ -50,7 +50,8 @@ test('HT07: scans at desk 1 show on screen 1 only; screen 2 gets no event and no
     const pushed = await stream1.waitFor((frame) => frame.event === 'state', 2000, mark1);
     assert.equal(pushed.data.checkins.items.length, 1);
     const [item] = pushed.data.checkins.items;
-    assert.equal(item.key, checkId, 'the item is the committed check');
+    assert.equal(item.key, checkKey(checkId), 'the item is the committed check, keyed by a hash of its id');
+    assert.notEqual(item.key, checkId, 'the command id is never exposed');
     assert.equal(item.action, 'IN');
     assert.equal(item.expiresAt - item.at, 30000);
     assert.equal(item.name, undefined, 'default policy: no name');
@@ -85,17 +86,17 @@ test('RT-05: up to three items, newest first, re-entry marked; OUT shows on the 
   for (const who of [p1, p2, p3, p4]) checkIds.push((await world.scan(event, 'in1', who)).json.checkId);
   const read = (await getScreen(harness, s1.token)).json.checkins.items;
   assert.equal(read.length, 3, 'three at most');
-  assert.deepEqual(read.map((item) => item.key), checkIds.slice(1).reverse(), 'newest first; the oldest one dropped');
+  assert.deepEqual(read.map((item) => item.key), checkIds.slice(1).reverse().map(checkKey), 'newest first; the oldest one dropped');
   for (let i = 1; i < read.length; i += 1) assert.ok(read[i - 1].at >= read[i].at);
 
   const out = (await world.scan(event, 'out', p1)).json.checkId;
   const exited = (await getScreen(harness, exit.token)).json.checkins.items;
-  assert.deepEqual(exited.map((item) => [item.key, item.action]), [[out, 'OUT']]);
+  assert.deepEqual(exited.map((item) => [item.key, item.action]), [[checkKey(out), 'OUT']]);
   assert.equal(exited[0].reentry, undefined, 'only an entry can be a re-entry');
   // 같은 사람이 다시 들어오면 재입장 표시.
   const again = (await world.scan(event, 'in1', p1)).json.checkId;
   const after = (await getScreen(harness, s1.token)).json.checkins.items;
-  assert.equal(after[0].key, again);
+  assert.equal(after[0].key, checkKey(again));
   assert.equal(after[0].reentry, true);
   assert.equal(after.slice(1).every((item) => item.reentry === undefined), true);
 });
