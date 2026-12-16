@@ -6,6 +6,9 @@
 // → 이름 변경 → 화면 내용(하나, 선택 2대, 전체; 확인이 대상을 모두 말함; 그사이 바뀐 대상은 바뀌어 건너뜀)
 // → 재발급(옛 주소 404, 새 주소 200) → 접근 해제 → 삭제 → 공개 정보(확인 체크 필요) → settings 없는 매니저는 공개 정보를 못 바꿈
 // → STAFF는 관리 컨트롤이 없음. 상태마다 스크린샷, 가로 넘침·터치 대상 44px·한글 세로 쪼개짐 점검.
+// 추가 점검(리뷰 반영): 1440에서는 레일의 「대형 화면」 단추를 실제로 눌러 열고, 추첨 준비 장면은 실제 draw.program.run 뒤에 결과로 바뀌며,
+// 불확실한 응답(503)은 한 번만 알리고 잠그며 처리 결과 확인으로 풀리고, 다른 운영자가 먼저 저장하면 입력하던 공개 정보·이름은 버려진다.
+// settings만 있는 매니저는 공개 정보를 바꾸고, 40자 이름 스크린 20대는 390에서 넘치지 않으며, 창을 닫으면 10초 읽기가 멈춘다.
 //
 // 주의: 이 브랜치에는 슬라이스 B의 /display/<token> 페이지가 없다. 그래서 「별도 컨텍스트로 주소 열기」는 주소의 토큰으로
 // 공개 읽기 API(GET /api/public/screens/:token)를 직접 불러 연결 기록(presence)을 남긴다. 페이지가 합쳐지면 같은 단계에서
@@ -57,6 +60,7 @@ async function main() {
     const suffix = f.suffix;
     const programsOnly = await makeManager(`audit-programs-${suffix}`.toLowerCase(), ['programs']);
     const noPrograms = await makeManager(`audit-nopro-${suffix}`.toLowerCase(), ['participants']);
+    const settingsOnly = await makeManager(`audit-settings-${suffix}`.toLowerCase(), ['settings']);
     const cookieOf = (cookie) => ({ name: 'etko_session', value: decodeURIComponent(cookie.slice('etko_session='.length)), httpOnly: true, sameSite: 'Lax', url: f.baseUrl });
 
     browser = await launchBrowser();
@@ -72,14 +76,18 @@ async function main() {
     const shot = (page, name) => page.screenshot({ path: path.join(out, `${name}.png`) });
     const pageOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     const drawerOf = (page) => page.getByRole('dialog', { name: '대형 화면', exact: true });
-    const openDrawer = async (page) => {
-      await page.goto(`${base}`);
-      await page.locator('main, [data-console-page]').first().waitFor();
-      // 레일 아래 「대형 화면」 단추는 폭이 좁으면 접힌다: 같은 이벤트를 보내는 것이 그 단추가 하는 일이다. 화면이 붙은 뒤에야
-      // 듣는 곳이 생기므로 열릴 때까지 되풀이한다.
+    // viaRail: 레일 아래 실제 「대형 화면」 단추를 눌러 연다(넓은 화면). 화면이 붙은 뒤에야 듣는 곳이 생기므로 열릴 때까지 되풀이하고,
+    // 레일이 접히는 좁은 화면에서는 같은 이벤트를 보내는 것이 그 단추가 하는 일이다.
+    const openDrawer = async (page, { viaRail = false, load = true } = {}) => {
+      if (load) {
+        await page.goto(`${base}`);
+        await page.locator('main, [data-console-page]').first().waitFor();
+      }
       const dialog = drawerOf(page);
+      const rail = page.locator('button.console-rail-open', { hasText: '대형 화면' });
       for (let attempt = 0; attempt < 40 && !(await dialog.count()); attempt += 1) {
-        await page.evaluate((eventId) => window.dispatchEvent(new CustomEvent('eventouch:open-screen-control', { detail: { eventId } })), f.eventId);
+        if (viaRail && await rail.first().isVisible().catch(() => false)) await rail.first().click().catch(() => {});
+        else await page.evaluate((eventId) => window.dispatchEvent(new CustomEvent('eventouch:open-screen-control', { detail: { eventId } })), f.eventId);
         await page.waitForTimeout(500);
       }
       await dialog.waitFor();
@@ -149,12 +157,14 @@ async function main() {
         const displayBefore = JSON.stringify((await readWorkspace(f)).display);
 
         await step(`[${tag}] 대형 화면 창에 두 칸이 있고 첫 칸은 따라가는 스크린 수 한 줄을 더한다`, async () => {
-          await openDrawer(page);
+          await openDrawer(page, { viaRail: tag === '1440' });
           const drawer = drawerOf(page);
           assert.equal(await drawer.getByRole('radio').count(), 2);
           assert.ok(await drawer.getByRole('radio', { name: '행사 화면' }).isChecked());
-          await drawer.getByText(/이 화면을 따라가는 독립 스크린 0대/).waitFor();
-          assert.ok(await drawer.getByRole('button', { name: '보여주기: 투표 · 가장 기대되는 세션은?' }).count() >= 0);
+          // 따라가는 스크린이 없으면 한 줄을 보이지 않는다(목록을 읽은 뒤에 확인한다).
+          await drawer.getByRole('radio', { name: '독립 스크린 (0)' }).waitFor();
+          assert.equal(await drawer.getByText(/이 화면을 따라가는 독립 스크린/).count(), 0, 'the following line is hidden while no screen follows');
+          await drawer.getByText('투표 · 가장 기대되는 세션은?').first().waitFor();
           await drawer.getByRole('heading', { name: '지금 화면' }).waitFor();
           await shot(page, `01-event-tab-${tag}`);
         });
@@ -198,6 +208,7 @@ async function main() {
             }
             await dialog.getByRole('button', { name: '닫기', exact: true }).last().click();
             await dialog.waitFor({ state: 'hidden' });
+            await page.waitForFunction(() => document.activeElement?.hasAttribute('data-screen-add'), null, { timeout: 5000 });
             // 닫은 뒤에는 주소가 화면 어디에도 없다.
             assert.ok(!(await page.content()).includes(urls[key].slice(-43)), 'the token is gone from the page after closing');
           }
@@ -263,8 +274,7 @@ async function main() {
           const field = row.getByLabel('스크린 이름');
           await field.fill(newName);
           await row.getByRole('button', { name: '이름 저장' }).click();
-          await status(drawer, '이름을 바꿨습니다').waitFor();
-          await rowOf(drawer, newName).waitFor();
+          await rowOf(drawer, newName).getByText('이름을 바꿨습니다').waitFor();
           names.c = newName;
           await assertLayout(page, drawer, `[${tag}] manage open`);
           await shot(page, `08-renamed-manage-${tag}`);
@@ -284,9 +294,11 @@ async function main() {
           // 확인 전에는 아무것도 바뀌지 않았다.
           assert.equal((await listScreens()).json.screens.find((s) => s.name === names.a).content.kind, 'welcome');
           await shot(page, `09-confirm-one-${tag}`);
+          const aId = (await listScreens()).json.screens.find((s) => s.name === names.a).id;
           await confirm.getByRole('button', { name: '바꾸기' }).click();
-          await drawer.getByRole('status', { name: '적용 결과' }).waitFor();
-          assert.match(await drawer.getByRole('status', { name: '적용 결과' }).innerText(), new RegExp(`${names.a}\\s*적용됨`));
+          await row.getByRole('status', { name: '적용 결과' }).waitFor();
+          assert.match(await row.getByRole('status', { name: '적용 결과' }).innerText(), new RegExp(`${names.a}\\s*적용됨`), 'the result sits in the row that asked');
+          await page.waitForFunction((id) => document.activeElement?.getAttribute('data-screen-manage') === id, aId, { timeout: 5000 });
           assert.equal((await listScreens()).json.screens.find((s) => s.name === names.a).content.kind, 'timetable');
           assert.equal(JSON.stringify((await readWorkspace(f)).display), displayBefore, 'the event 대형 화면 did not move');
           await contentOf(rowOf(drawer, names.a)).filter({ hasText: /^타임테이블$/ }).waitFor();
@@ -330,6 +342,58 @@ async function main() {
           await rowOf(drawer, names.b).getByRole('button', { name: `${names.b} 관리` }).click();
           await rowOf(drawer, names.c).getByRole('button', { name: `${names.c} 관리` }).click();
         });
+
+        if (tag === '1440') {
+          await step(`[${tag}] 추첨 준비 장면: 열린 추첨 프로그램을 고르고, 실제 추첨 뒤 그 스크린은 결과를 보인다`, async () => {
+            const drawer = drawerOf(page);
+            const program = (await readWorkspace(f)).drawPrograms[0];
+            assert.ok(program, 'the fixture has an open draw program');
+            const row = rowOf(drawer, names.a);
+            await row.getByRole('button', { name: `${names.a} 관리` }).click();
+            const section = row.locator('section[aria-label="화면 내용"]');
+            const labels = await section.locator('select').first().locator('option').allInnerTexts();
+            assert.ok(labels.includes('추첨 준비 · 현장 경품 추첨'), `the picker offers the ready scene: ${labels.join(' | ')}`);
+            await pick(section, '추첨 준비 · 현장 경품 추첨');
+            await row.getByRole('button', { name: '이 스크린에 적용' }).click();
+            await confirmOf(drawer).getByRole('button', { name: '바꾸기' }).click();
+            await contentOf(rowOf(drawer, names.a)).filter({ hasText: /^추첨 준비 · 현장 경품 추첨$/ }).waitFor();
+            const stored = (await listScreens()).json.screens.find((s) => s.name === names.a).content;
+            assert.equal(stored.kind, 'program');
+            assert.equal(stored.display.type, 'draw');
+            assert.equal(stored.display.ready, true);
+            assert.equal(stored.display.programId, program.id);
+            const token = urls.a.match(TOKEN_URL)[1];
+            const before = await publicRead(token);
+            assert.equal(before.status, 200);
+            assert.equal(before.json.board.workspace.display.ready, true, 'before the draw the screen waits on the ready scene');
+            const ran = await call('draw.program.run', { id: program.id, count: 1 });
+            assert.equal(ran.status, 200, JSON.stringify(ran.json));
+            const after = await publicRead(token);
+            const display = after.json.board.workspace.display;
+            assert.equal(display.type, 'draw');
+            assert.ok(display.drawId, 'the screen now shows the published result');
+            assert.equal(display.ready, undefined);
+            assert.equal(JSON.stringify((await readWorkspace(f)).display), displayBefore, 'the event 대형 화면 did not move');
+            assert.equal((await listScreens()).json.screens.find((s) => s.name === names.a).content.display.ready, true, 'the stored content stays ready');
+            await row.getByRole('button', { name: `${names.a} 관리` }).click();
+          });
+
+          await step(`[${tag}] 데스크·프로그램 목록을 못 읽으면 독립 스크린 칸이 그렇다고 알리고 다시 확인으로 풀린다`, async () => {
+            const drawer = drawerOf(page);
+            await drawer.getByRole('button', { name: '닫기', exact: true }).last().click();
+            await drawer.waitFor({ state: 'hidden' });
+            await page.route('**/api/events/*/bootstrap', (route) => route.abort());
+            await openDrawer(page, { viaRail: true, load: false });
+            const reopened = drawerOf(page);
+            await toScreensTab(page);
+            const notice = reopened.getByText('데스크와 프로그램 목록을 불러오지 못했습니다');
+            await notice.waitFor();
+            await shot(page, `24-context-error-${tag}`);
+            await page.unroute('**/api/events/*/bootstrap');
+            await reopened.getByRole('button', { name: '다시 확인' }).first().click();
+            await notice.waitFor({ state: 'detached' });
+          });
+        }
 
         await step(`[${tag}] 선택한 2대에 같은 화면: 확인이 두 이름을 말하고, 그사이 바뀐 한 대는 바뀌어 건너뛴다`, async () => {
           const drawer = drawerOf(page);
@@ -402,7 +466,10 @@ async function main() {
           const extra = await call('screen.create', { name: `${tag}-끼어든 스크린` });
           assert.equal(extra.status, 201);
           await confirmOf(drawer).getByRole('button', { name: '바꾸기' }).click();
-          await status(drawer, '아무것도 적용하지 않았습니다').waitFor();
+          const stopped = drawer.locator('[data-screens-bulk]').getByText('아무것도 적용하지 않았습니다');
+          await stopped.waitFor();
+          const stoppedBox = await stopped.boundingBox();
+          assert.ok(stoppedBox && stoppedBox.y >= 0 && stoppedBox.y + stoppedBox.height <= height, `the 409 message is next to the bulk controls and in view: ${JSON.stringify(stoppedBox)}`);
           assert.ok((await listScreens()).json.screens.every((s) => s.content.kind === 'rotation' || s.name.endsWith('끼어든 스크린')), 'nothing was applied');
           await heading(drawer, 4).waitFor({ timeout: 25000 });
           await shot(page, `16-all-changed-${tag}`);
@@ -410,6 +477,39 @@ async function main() {
           await call('screen.delete', { ids: [del.id], expected: { [del.id]: del.revision } });
           await heading(drawer, 3).waitFor({ timeout: 25000 });
         });
+
+        if (tag === '1440') {
+          await step(`[${tag}] 불확실한 응답(503): 한 번만 알리고 잠그며, 처리 결과 확인으로 풀린다`, async () => {
+            const drawer = drawerOf(page);
+            const lost = `${tag} 불확실`;
+            await page.route('**/api/events/*/commands', async (route) => {
+              await route.fetch(); // 서버는 실제로 처리한다
+              await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: '일시적 오류' }) });
+            }, { times: 1 });
+            await drawer.getByLabel('새 스크린 이름').fill(lost);
+            await drawer.getByRole('button', { name: '스크린 추가' }).click();
+            await drawer.getByText('처리 결과가 불확실합니다').first().waitFor();
+            assert.equal(await drawer.getByText('처리 결과가 불확실합니다').count(), 1, 'the uncertain note appears once');
+            assert.equal(await drawer.getByRole('button', { name: '스크린 추가' }).isDisabled(), true, 'the add control is locked');
+            assert.equal(await drawer.getByLabel('새 스크린 이름').isDisabled(), true);
+            assert.equal(await issueDialog(page).count(), 0, 'no address is shown for an unconfirmed create');
+            await assertLayout(page, drawer, `[${tag}] uncertain`);
+            await shot(page, `25-uncertain-${tag}`);
+            await drawer.getByRole('button', { name: '닫기', exact: true }).last().click();
+            await drawer.waitFor({ state: 'hidden' });
+            const recovery = page.getByRole('region', { name: '처리 결과 확인' });
+            await recovery.getByRole('button', { name: '서버 처리 확인' }).click();
+            await recovery.getByText(/주소는 다시 볼 수 없습니다\. 대형 화면 → 독립 스크린에서 해당 스크린 주소를 재발급하세요/).waitFor();
+            await openDrawer(page, { viaRail: true });
+            const again = await toScreensTab(page);
+            await rowOf(again, lost).waitFor();
+            assert.equal(await again.getByRole('button', { name: '스크린 추가' }).isDisabled(), false, 'the lock is released after the check');
+            const created = (await listScreens()).json.screens.find((s) => s.name === lost);
+            assert.ok(created, 'the server did create it');
+            await call('screen.delete', { ids: [created.id], expected: { [created.id]: created.revision } });
+            await heading(again, 3).waitFor({ timeout: 25000 });
+          });
+        }
 
         await step(`[${tag}] 주소 재발급: 새 주소가 한 번 나오고 옛 주소는 막힌다`, async () => {
           const drawer = drawerOf(page);
@@ -441,7 +541,7 @@ async function main() {
           await row.getByRole('button', { name: '접근 해제' }).click();
           assert.match(await confirmOf(drawer).innerText(), /접근을 해제할까요\? 이 주소로는 더 열 수 없습니다/);
           await confirmOf(drawer).getByRole('button', { name: '접근 해제' }).click();
-          await status(drawer, '접근을 해제했습니다').waitFor();
+          await rowOf(drawer, names.b).getByText('접근을 해제했습니다').waitFor();
           await rowOf(drawer, names.b).getByText('접근 해제됨', { exact: true }).waitFor();
           assert.equal((await publicRead(urls.b.match(TOKEN_URL)[1])).status, 404);
           const stored = (await listScreens()).json.screens.find((s) => s.name === names.b);
@@ -487,10 +587,10 @@ async function main() {
           await policy.getByRole('checkbox', { name: /참가자에게 공개 사실을 알렸습니다/ }).check();
           assert.equal(await save.isDisabled(), false);
           await save.click();
-          assert.match(await confirmOf(drawer).innerText(), /공개 스크린에 전체 이름 · 소속 표시 안 함\(으\)로 표시합니다/);
+          assert.match(await confirmOf(drawer).innerText(), /공개 스크린에 이름은 전체 이름으로, 소속은 보이지 않게 표시합니다/);
           await shot(page, `22-policy-confirm-${tag}`);
           await confirmOf(drawer).getByRole('button', { name: '공개 정보 저장' }).click();
-          await status(drawer, '공개 정보를 저장했습니다').waitFor();
+          await policy.getByText('공개 정보를 저장했습니다').waitFor();
           const stored = (await listScreens()).json.screenPublic;
           assert.equal(stored.name, 'full');
           assert.equal(stored.company, false);
@@ -499,10 +599,62 @@ async function main() {
           // 보이지 않게 되돌리는 저장은 확인 없이 된다.
           await policy.getByRole('radio', { name: '이름 표시 안 함' }).check();
           await policy.getByRole('button', { name: '공개 정보 저장' }).click();
-          await status(drawer, '공개 정보를 저장했습니다').waitFor();
+          await policy.getByText('공개 정보를 저장했습니다').waitFor();
           assert.equal((await listScreens()).json.screenPublic.name, 'none');
           await shot(page, `23-policy-hidden-again-${tag}`);
         });
+
+        await step(`[${tag}] 다른 운영자가 먼저 저장하면 입력하던 공개 정보와 이름은 버려지고 알린다(덮어쓰지 않는다)`, async () => {
+          const drawer = drawerOf(page);
+          const policy = policyOf(drawer);
+          await policy.scrollIntoViewIfNeeded();
+          // 공개 정보: 입력을 시작한 뒤 다른 운영자가 가린 이름으로 저장한다.
+          await policy.getByRole('radio', { name: '전체 이름' }).check();
+          await policy.getByRole('checkbox', { name: /참가자에게 공개 사실을 알렸습니다/ }).check();
+          const seen = (await listScreens()).json.screenPublic;
+          const other = await call('screen.publicFields', { name: 'masked', company: false, noticeConfirmed: true, expectedRevision: seen.revision });
+          assert.equal(other.status, 200, JSON.stringify(other.json));
+          await policy.getByText('다른 운영자가 공개 정보를 바꿨습니다. 다시 확인해 주세요.').waitFor({ timeout: 25000 });
+          assert.ok(await policy.getByRole('radio', { name: '가린 이름' }).isChecked(), 'the form shows what the other operator saved');
+          assert.equal(await policy.getByRole('button', { name: '공개 정보 저장' }).isDisabled(), true, 'nothing to save from the dropped draft');
+          assert.equal((await listScreens()).json.screenPublic.name, 'masked', 'the other operator\'s change stands');
+          await shot(page, `26-policy-draft-dropped-${tag}`);
+          // 이름: 입력하는 사이 다른 운영자가 이름을 바꿨다 돌려 놓는다.
+          const row = rowOf(drawer, names.a);
+          await row.getByRole('button', { name: `${names.a} 관리` }).click();
+          await row.getByLabel('스크린 이름').fill(`${names.a} 입력 중`);
+          const mine = (await listScreens()).json.screens.find((s) => s.name === names.a);
+          const first = await call('screen.update', { id: mine.id, name: `${names.a}~`, expectedRevision: mine.revision });
+          assert.equal(first.status, 200);
+          const second = await call('screen.update', { id: mine.id, name: names.a, expectedRevision: first.json.screen.revision });
+          assert.equal(second.status, 200);
+          await rowOf(drawer, names.a).getByText('이 스크린이 그사이 바뀌어 입력하던 이름을 지웠습니다. 다시 확인해 주세요.').waitFor({ timeout: 25000 });
+          assert.equal(await rowOf(drawer, names.a).getByLabel('스크린 이름').inputValue(), names.a, 'the field shows the server name again');
+          await rowOf(drawer, names.a).getByRole('button', { name: `${names.a} 관리` }).click();
+          // 정리: 공개 정보를 처음으로.
+          const now = (await listScreens()).json.screenPublic;
+          assert.equal((await call('screen.publicFields', { name: 'none', company: false, noticeConfirmed: false, expectedRevision: now.revision })).status, 200);
+          await policy.getByRole('radio', { name: '이름 표시 안 함' }).waitFor();
+        });
+
+        if (tag === '1440') {
+          await step(`[${tag}] 창을 열어 둔 동안은 10초마다 읽고, 닫으면 읽기가 멈춘다`, async () => {
+            let polls = 0;
+            const onRequest = (request) => { if (request.method() === 'GET' && /\/api\/events\/[^/]+\/screens$/.test(new URL(request.url()).pathname)) polls += 1; };
+            page.on('request', onRequest);
+            try {
+              const drawer = drawerOf(page);
+              const openAt = polls;
+              await page.waitForTimeout(11500);
+              assert.ok(polls > openAt, 'the list is read again while the drawer is open');
+              await drawer.getByRole('button', { name: '닫기', exact: true }).last().click();
+              await drawer.waitFor({ state: 'hidden' });
+              const closedAt = polls;
+              await page.waitForTimeout(12500);
+              assert.equal(polls, closedAt, 'no reads after the drawer is closed');
+            } finally { page.off('request', onRequest); }
+          });
+        }
 
         await step(`[${tag}] 정리: 남은 스크린을 지운다`, async () => {
           for (const screen of (await listScreens()).json.screens) {
@@ -539,6 +691,58 @@ async function main() {
         assert.ok(created);
         await call('screen.delete', { ids: [created.id], expected: { [created.id]: created.revision } });
       } finally { await context.close(); }
+    });
+
+    await step('settings만 있는 매니저: 스크린은 관리하지 못하지만 공개 정보는 서버가 허용하는 대로 바꾼다', async () => {
+      const { context, page } = await open(cookieOf(settingsOnly));
+      try {
+        await openDrawer(page, { viaRail: true });
+        const drawer = await toScreensTab(page);
+        assert.equal(await drawer.getByRole('button', { name: '스크린 추가' }).count(), 0, 'no screen management without programs');
+        assert.equal(await drawer.getByRole('button', { name: /관리$/ }).count(), 0);
+        const policy = policyOf(drawer);
+        await policy.scrollIntoViewIfNeeded();
+        assert.equal(await policy.getByText('행사 설정 권한이 있는 운영자만 바꿀 수 있습니다').count(), 0, 'the settings capability is enough');
+        for (const radio of await policy.getByRole('radio').all()) assert.equal(await radio.isDisabled(), false);
+        assert.equal((await call('screen.create', { name: '막혀야 함' }, settingsOnly)).status, 403, 'the server refuses screen management');
+        await policy.getByRole('radio', { name: '가린 이름' }).check();
+        await policy.getByRole('checkbox', { name: /참가자에게 공개 사실을 알렸습니다/ }).check();
+        await policy.getByRole('button', { name: '공개 정보 저장' }).click();
+        await confirmOf(drawer).getByRole('button', { name: '공개 정보 저장' }).click();
+        await policy.getByText('공개 정보를 저장했습니다').waitFor();
+        assert.equal((await listScreens()).json.screenPublic.name, 'masked');
+        await shot(page, 'm4-settings-only-policy-1440');
+        await policy.getByRole('radio', { name: '이름 표시 안 함' }).check();
+        await policy.getByRole('button', { name: '공개 정보 저장' }).click();
+        await policy.getByText('공개 정보를 저장했습니다').waitFor();
+        assert.equal((await listScreens()).json.screenPublic.name, 'none');
+      } finally { await context.close(); }
+    });
+
+    await step('40자 이름의 스크린 20대: 390에서 넘치지 않고, 전체 확인은 앞 8개와 「외 12대」만 적는다', async () => {
+      const long = (index) => `${String(index).padStart(2, '0')}${'가나다라마바사아자차'.repeat(4).slice(0, 38)}`;
+      for (let index = 1; index <= 20; index += 1) assert.equal((await call('screen.create', { name: long(index) })).status, 201);
+      const { context, page } = await open({ ...cookieForContext(f, 'manager'), url: f.baseUrl }, { width: 390, height: 844 });
+      try {
+        await openDrawer(page);
+        const drawer = await toScreensTab(page);
+        await heading(drawer, 20).waitFor();
+        await rowOf(drawer, long(20)).waitFor();
+        await assertLayout(page, drawer, '[390] 20 long names');
+        await shot(page, '27-many-long-names-390');
+        await drawer.getByRole('button', { name: '전체 20대에 적용' }).click();
+        await pick(drawer.locator('[data-screens-bulk]'), '환영·대기');
+        await drawer.getByRole('button', { name: '전체에 적용 확인' }).click();
+        const text = await confirmOf(drawer).innerText();
+        assert.match(text, /전체 20대/);
+        assert.ok(text.includes(`‘${long(8)}’`) && !text.includes(`‘${long(9)}’`) && text.includes('외 12대'), `the confirm lists 8 names and 외 12대: ${text.slice(0, 200)}`);
+        await assertLayout(page, drawer, '[390] 20 long names confirm');
+        await shot(page, '28-many-long-names-confirm-390');
+        await confirmOf(drawer).getByRole('button', { name: '취소' }).click();
+        await page.waitForFunction(() => document.activeElement?.getAttribute('data-bulk-trigger') === 'all', null, { timeout: 5000 });
+      } finally { await context.close(); }
+      for (const screen of (await listScreens()).json.screens) await call('screen.delete', { ids: [screen.id], expected: { [screen.id]: screen.revision } });
+      assert.equal((await listScreens()).json.screens.length, 0);
     });
 
     await step('programs 권한이 없는 매니저: 목록은 읽지만 추가·관리·선택·공개 정보 컨트롤이 없다', async () => {
