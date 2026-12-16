@@ -34,7 +34,7 @@ export type ScreenReadsDeps = {
     isTokenShape: (token: unknown) => boolean;
     tokenHashOf: (token: string) => string;
     loadScreen: (database: unknown, tokenHash: string) => Promise<Row | null>;
-    loadScreenVersion: (database: unknown, tokenHash: string) => Promise<{ stage: string; v: string; screen: unknown } | null>;
+    loadScreenVersion: (database: unknown, tokenHash: string) => Promise<{ eventId: string; screenId: string; stage: string; v: string; screen: unknown } | null>;
     evaluateScreen: (row: Row, now?: number) => { kind: "ok" | "gone" | "closed"; envelope?: unknown };
   };
 };
