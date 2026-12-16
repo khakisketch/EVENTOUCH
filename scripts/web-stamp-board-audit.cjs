@@ -79,7 +79,7 @@ async function main() {
     const visitsOf = async () => (await read()).visits.length;
 
     browser = await launchBrowser();
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', timezoneId: 'America/New_York' });
     await context.addInitScript(({ slug, ticket }) => sessionStorage.setItem(`eventouch.ticket.${slug}`, ticket), { slug: fixture.slug, ticket: attendee.ticket });
     const page = await context.newPage();
     const errors = [];
@@ -202,11 +202,26 @@ async function main() {
     assert.ok(await page.getByText('가챠 부스').first().isVisible());
 
     // 7b. 운영시간: each booth shows the hours the operator saved (상시운영 without times). The two 「대기중」 states
-    // (before the start / paused during operation) read apart by words; a console edit reaches the attendee board.
+    // (before the start / paused during operation) and a never-opened booth read apart by words; a console edit reaches
+    // the attendee board. The attendee browser runs in New York time, so the Korean-time display is proven end to end.
     const minute = 60000, nowMs = Math.floor(Date.now() / minute) * minute;
     const iso = (offsetMinutes) => new Date(nowMs + offsetMinutes * minute).toISOString();
-    const kstFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    const hm = (offsetMinutes) => kstFormat.format(nowMs + offsetMinutes * minute);
+    // The expected strings follow the board's own date rule: a date only when it is not today (Korean time), and a
+    // two-part range when the booth runs across midnight, so the audit holds at any time of day.
+    const kstDay = (offsetMinutes) => {
+      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+        .formatToParts(nowMs + offsetMinutes * minute).map(part => [part.type, part.value]));
+      return { md: `${Number(parts.month)}/${Number(parts.day)}`, spoken: `${Number(parts.month)}월 ${Number(parts.day)}일`, hm: `${parts.hour}:${parts.minute}` };
+    };
+    const todayMd = kstDay(0).md;
+    const visibleRange = (from, to) => {
+      const a = kstDay(from), b = kstDay(to);
+      return a.md !== b.md ? `${a.md} ${a.hm}~ ${b.md} ${b.hm}` : `${a.md === todayMd ? '' : `${a.md} `}${a.hm}~${b.hm}`;
+    };
+    const spokenRange = (from, to) => {
+      const a = kstDay(from), b = kstDay(to);
+      return a.md !== b.md ? `운영시간 ${a.spoken} ${a.hm}부터 ${b.spoken} ${b.hm}까지` : `운영시간 ${a.md === todayMd ? '' : `${a.spoken} `}${a.hm}부터 ${b.hm}까지`;
+    };
     // The console's datetime-local input is Korean wall-clock time.
     const kstInput = (offsetMinutes) => {
       const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -215,11 +230,17 @@ async function main() {
     };
     const R = await mk({ name: '시간 진행 부스', status: 'OPEN', capacity: 0, limit: 2, ticketKind: 'NONE', startsAt: iso(-60), endsAt: iso(180) });
     const W = await mk({ name: '시간 예정 부스', status: 'OPEN', capacity: 0, limit: 1, ticketKind: 'NONE', startsAt: iso(120), endsAt: iso(300) });
-    const Z = await mk({ name: '시간 중단 부스', status: 'WAITING', capacity: 0, limit: 1, ticketKind: 'NONE', startsAt: iso(-60), endsAt: iso(180) });
+    // Z is opened and visited for real, then the operator pauses it; Z0 is WAITING inside its hours but never opened.
+    const Z = await mk({ name: '시간 중단 부스', status: 'OPEN', capacity: 0, limit: 2, ticketKind: 'NONE', startsAt: iso(-60), endsAt: iso(180) });
+    const Z0 = await mk({ name: '시간 준비 부스', status: 'WAITING', capacity: 0, limit: 1, ticketKind: 'NONE', startsAt: iso(-60), endsAt: iso(180) });
     const D = await mk({ name: '시간 종료 부스', status: 'OPEN', capacity: 0, limit: 1, ticketKind: 'NONE', startsAt: iso(-300), endsAt: iso(-60) });
+    const K = await mk({ name: '시간 닫힘 부스', status: 'CLOSED', capacity: 0, limit: 1, ticketKind: 'NONE', startsAt: iso(-60), endsAt: iso(180) });
+    const S = await mk({ name: '수량 소진 부스', status: 'OPEN', capacity: 1, limit: 1, ticketKind: 'NONE' });
     const L = await mk({ name: '아주 긴 이름의 시간 지정 부스 이름이 정말 매우 길어서 줄바꿈이 필요합니다', status: 'OPEN', capacity: 0, limit: 1, ticketKind: 'NONE', startsAt: iso(-30), endsAt: iso(90) });
     const boardList = page.getByRole('list', { name: '부스 스탬프 보드' });
     const hoursBlock = (booth) => boardList.locator(`[data-booth-hours="${booth.id}"]`);
+    const norm = (text) => text.replace(/\s+/g, ' ').trim();
+    const hoursText = async (booth) => norm(await hoursBlock(booth).innerText());
     const slotOf = (name) => slots.filter({ hasText: name }).first();
     const openBoard = async (viewport) => {
       if (viewport) await page.setViewportSize(viewport);
@@ -227,36 +248,8 @@ async function main() {
       await boardList.waitFor();
       await hoursBlock(R).waitFor();
     };
-    await openBoard();
-    // Mixed states on the same board.
-    assert.match(await hoursBlock(R).innerText(), new RegExp(`${hm(-60)}.*${hm(180)}`, 's'), 'in progress shows its range');
-    assert.doesNotMatch(await hoursBlock(R).innerText(), /시작 전|일시 중단|준비 중/, 'in progress has no state note');
-    assert.match(await slotOf('시간 진행 부스').innerText(), /진행중/);
-    assert.match(await hoursBlock(W).innerText(), new RegExp(`${hm(120)}.*${hm(300)}`, 's'));
-    assert.match(await hoursBlock(W).innerText(), /운영 시작 전/, 'before start says so');
-    assert.match(await slotOf('시간 예정 부스').innerText(), /대기중/, 'the badge stays 대기중');
-    assert.match(await hoursBlock(Z).innerText(), new RegExp(`${hm(-60)}.*${hm(180)}`, 's'));
-    assert.match(await hoursBlock(Z).innerText(), /일시 중단/, 'an operator pause says so');
-    assert.doesNotMatch(await hoursBlock(Z).innerText(), /시작 전/);
-    assert.match(await slotOf('시간 중단 부스').innerText(), /대기중/, 'the badge stays 대기중');
-    assert.doesNotMatch(await hoursBlock(W).innerText(), /일시 중단/, 'not-started is never called a pause');
-    assert.match(await slotOf('시간 종료 부스').innerText(), /종료/);
-    assert.match(await hoursBlock(D).innerText(), new RegExp(`${hm(-300)}.*${hm(-60)}`, 's'), 'an ended booth keeps its range');
-    assert.doesNotMatch(await hoursBlock(D).innerText(), /시작 전|일시 중단|준비 중/);
-    assert.match(await hoursBlock(A).innerText(), /상시운영/, 'no times reads 상시운영');
-    assert.match(await hoursBlock(B).innerText(), /상시운영/);
-    assert.match(await hoursBlock(B).innerText(), /운영 준비 중/, 'waiting without a start time is not called a pause');
-    assert.match(await hoursBlock(T).innerText(), /상시운영/, 'ticket-giving booths show it on the board too');
-    assert.equal(await hoursBlock(G).count(), 0, 'the gacha booth has no stamp slot');
-    // Screen readers get the hours once per booth (the first slot's label), not per slot.
-    assert.equal(await slots.filter({ hasText: '시간 진행 부스 스탬프' }).count(), 2, 'two slots for the two-stamp booth');
-    assert.equal(await slots.filter({ hasText: '운영시간' }).filter({ hasText: '시간 진행 부스 스탬프' }).count(), 1, 'the hours are spoken once for the booth');
-    assert.match(await slotOf('시간 중단 부스').innerText(), new RegExp(`운영시간 ${hm(-60)}부터 ${hm(180)}까지, 일시 중단`));
-    // The ticket section lists INCREASE booths with the same hours.
-    assert.match(await page.locator(`p[data-booth-hours="${T.id}"]`).innerText(), /운영시간 상시운영/);
-    await noOverflow('board with hours');
 
-    // The operator changes a booth in the real console; the attendee board shows the new hours after a reload.
+    // The operator's console (real UI) is used for every booth change below.
     const adminContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', timezoneId: 'America/Los_Angeles' });
     await adminContext.addCookies([{ ...cookieForContext(fixture, 'manager'), url: fixture.baseUrl }]);
     const adminPage = await adminContext.newPage();
@@ -271,16 +264,64 @@ async function main() {
       await editor.waitFor({ state: 'detached' });
     };
     const stored = async (booth) => (await read()).booths.find(item => item.id === booth.id);
+
+    // Real visits first: Z (then paused) and S (the last unit, sold out).
+    const visitsBefore = await visitsOf();
+    for (const booth of [Z, S]) {
+      await manual(booth);
+      await dialog.waitFor();
+      await dialog.getByRole('button', { name: '확인' }).click();
+    }
+    assert.equal(await visitsOf(), visitsBefore + 2, 'two real visits');
+    assert.equal((await stored(Z)).used, 1, 'the paused booth has served a visit');
+    await editBooth(/시간 중단 부스/, async () => { await editor.locator('#booth-status').selectOption('WAITING'); });
+    assert.equal((await stored(Z)).status, 'WAITING');
+
+    // A refusal says what the board note says: a paused booth is not 「아직 운영 전」.
+    await manual(Z);
+    await page.getByRole('alert').first().filter({ hasText: '운영이 잠시 중단된 부스입니다.' }).waitFor();
+    assert.equal(await dialog.count(), 0);
+    await manual(Z0);
+    await page.getByRole('alert').first().filter({ hasText: '아직 운영 전인 부스입니다.' }).waitFor();
+    assert.equal(await visitsOf(), visitsBefore + 2, 'refusals write nothing');
+
+    await openBoard();
+    // Mixed states on the same board (exact text: hours, then the one note).
+    assert.equal(await hoursText(R), visibleRange(-60, 180), 'in progress: its range, no note');
+    assert.match(await slotOf('시간 진행 부스').innerText(), /진행중/);
+    assert.equal(await hoursText(W), `${visibleRange(120, 300)} 운영 시작 전`, 'before start says so');
+    assert.match(await slotOf('시간 예정 부스').innerText(), /대기중/, 'the badge stays 대기중');
+    assert.equal(await hoursText(Z), `${visibleRange(-60, 180)} 일시 중단`, 'a paused booth that served visits says 일시 중단');
+    assert.equal(await hoursText(Z0), `${visibleRange(-60, 180)} 운영 준비 중`, 'a never-opened WAITING booth is not called a pause');
+    assert.match(await slots.filter({ hasText: '시간 중단 부스 스탬프 2/2' }).first().innerText(), /대기중/, 'the paused booth shows 대기중');
+    assert.match(await slotOf('시간 준비 부스').innerText(), /대기중/);
+    assert.match(await slotOf('시간 종료 부스').innerText(), /종료/);
+    assert.equal(await hoursText(D), visibleRange(-300, -60), 'ended by time: its range, no note');
+    assert.match(await slotOf('시간 닫힘 부스').innerText(), /종료/);
+    assert.equal(await hoursText(K), `${visibleRange(-60, 180)} 운영 종료`, 'closed by the operator says so');
+    assert.equal(await hoursText(C), '상시운영 운영 종료', 'a closed booth without times is not plain 상시운영');
+    assert.equal(await hoursText(S), '상시운영 수량 소진', 'sold out says so');
+    assert.equal(await hoursText(A), '상시운영', 'no times reads 상시운영');
+    assert.equal(await hoursText(B), '상시운영 운영 준비 중', 'waiting without times and without visits');
+    assert.equal(await hoursText(T), '상시운영', 'ticket-giving booths show it on the board too');
+    assert.equal(await hoursBlock(G).count(), 0, 'the gacha booth has no stamp slot');
+    // Screen readers get the hours once per booth (the first slot's label), not per slot, with dates written out.
+    assert.equal(await slots.filter({ hasText: '시간 진행 부스 스탬프' }).count(), 2, 'two slots for the two-stamp booth');
+    assert.equal(await slots.filter({ hasText: '운영시간' }).filter({ hasText: '시간 진행 부스 스탬프' }).count(), 1, 'the hours are spoken once for the booth');
+    assert.ok((await slotOf('시간 중단 부스').innerText()).includes(`${spokenRange(-60, 180)}, 일시 중단`));
+    assert.ok((await slotOf('시간 예정 부스').innerText()).includes(`${spokenRange(120, 300)}, 운영 시작 전`));
+    // The ticket section lists INCREASE booths: 「상시운영」 alone, and 「운영시간 …」 for a range.
+    assert.equal(norm(await page.locator(`p[data-booth-hours="${T.id}"]`).innerText()), '상시운영');
+    await noOverflow('board with hours');
+
+    // The operator changes a booth in the console; the attendee board shows the new hours after a reload.
     await editBooth(/시간 진행 부스/, async () => {
       await editor.locator('#booth-starts').fill(kstInput(240));
       await editor.locator('#booth-ends').fill(kstInput(300));
     });
     assert.equal(Date.parse((await stored(R)).startsAt), nowMs + 240 * minute, 'the console saved the new start');
     await openBoard();
-    const changed = await hoursBlock(R).innerText();
-    assert.match(changed, new RegExp(`${hm(240)}.*${hm(300)}`, 's'), 'the changed hours reach the attendee board');
-    assert.doesNotMatch(changed, new RegExp(hm(-60)), 'the old start is gone');
-    assert.match(changed, /운영 시작 전/, 'the booth is now before its start');
+    assert.equal(await hoursText(R), `${visibleRange(240, 300)} 운영 시작 전`, 'the changed hours reach the attendee board');
     assert.match(await slotOf('시간 진행 부스').innerText(), /대기중/);
     // Clearing both times (real console buttons) turns it into 상시운영 again.
     await editBooth(/시간 진행 부스/, async () => {
@@ -288,17 +329,16 @@ async function main() {
       await editor.getByRole('button', { name: '종료 시간 지우기', exact: true }).click();
     });
     await openBoard();
-    assert.match(await hoursBlock(R).innerText(), /상시운영/);
+    assert.equal(await hoursText(R), '상시운영');
     assert.match(await slotOf('시간 진행 부스').innerText(), /진행중/);
-    // The operator pauses it (status 대기): no times, so it reads 운영 준비 중; then restore the in-progress hours.
+    // The operator sets 대기 on a booth that never served a visit: 운영 준비 중; then restore the in-progress hours.
     await editBooth(/시간 진행 부스/, async () => { await editor.locator('#booth-status').selectOption('WAITING'); });
     await openBoard();
-    assert.match(await hoursBlock(R).innerText(), /운영 준비 중/);
+    assert.equal(await hoursText(R), '상시운영 운영 준비 중');
     await change('booth.save', { ...(await stored(R)), status: 'OPEN', startsAt: iso(-60), endsAt: iso(180) });
     await adminContext.close();
     await openBoard();
-    assert.match(await hoursBlock(R).innerText(), new RegExp(`${hm(-60)}.*${hm(180)}`, 's'), 'restored hours show again');
-    assert.doesNotMatch(await hoursBlock(R).innerText(), /시작 전|일시 중단|준비 중/);
+    assert.equal(await hoursText(R), visibleRange(-60, 180), 'restored hours show again');
 
     // Layout at the owner's widths: three columns stay, the long name keeps two lines, hours stay inside the cell, nothing overflows.
     const layoutAt = async (label, width) => {
@@ -310,15 +350,21 @@ async function main() {
         const rect = (node) => { const r = node.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, height: r.height }; };
         return {
           firstRowTops: items.slice(0, 3).map(item => Math.round(rect(item).top)),
+          firstRowLefts: items.slice(0, 3).map(item => Math.round(rect(item).left)),
+          fourthTop: Math.round(rect(items[3]).top),
           outside: [...document.querySelectorAll('[data-booth-hours]')].filter(node => node.closest('ul[aria-label="부스 스탬프 보드"]')).filter((node) => {
             const cell = rect(node.closest('li')), box = rect(node); return box.left < cell.left - 1 || box.right > cell.right + 1;
           }).length,
-          longPills: [...document.querySelectorAll('[title^="아주 긴"]')].map(node => Math.round(rect(node).height)),
+          longPills: [...document.querySelectorAll('[title^="아주 긴"]')].map(node => ({
+            height: Math.round(rect(node).height), clamped: node.firstElementChild.scrollHeight > node.firstElementChild.clientHeight,
+          })),
         };
       });
-      assert.equal(new Set(metrics.firstRowTops).size, 1, `3-column grid at ${width}: ${metrics.firstRowTops}`);
+      assert.equal(new Set(metrics.firstRowTops).size, 1, `first row at ${width}: ${metrics.firstRowTops}`);
+      assert.equal(new Set(metrics.firstRowLefts).size, 3, `three distinct columns at ${width}: ${metrics.firstRowLefts}`);
+      assert.ok(metrics.fourthTop > metrics.firstRowTops[0], `the 4th booth starts a new row: exactly 3 columns at ${width}`);
       assert.equal(metrics.outside, 0, `hours stay inside their cell at ${width}`);
-      assert.ok(metrics.longPills.length === 2 && metrics.longPills.every(height => height < 60), `long names stay clamped at ${width}: ${metrics.longPills}`);
+      assert.ok(metrics.longPills.length === 2 && metrics.longPills.every(pill => pill.clamped && pill.height < 48), `long names are cut at two lines at ${width}: ${JSON.stringify(metrics.longPills)}`);
       const qrBox = await page.getByRole('button', { name: '부스 QR 스캔하기' }).count() ? await page.getByRole('button', { name: '부스 QR 스캔하기' }).boundingBox() : null;
       if (label === 'self') assert.ok(qrBox && qrBox.width >= 44 && qrBox.height >= 44, `QR touch target at ${width}`);
       await shot(`hours-${label}-${width}`);
@@ -344,10 +390,11 @@ async function main() {
     await shot('board-staff-mode');
     // The same hours show in STAFF mode (no QR button), with the same 대기중 distinction.
     await hoursBlock(R).waitFor();
-    assert.match(await hoursBlock(A).innerText(), /상시운영/);
-    assert.match(await hoursBlock(W).innerText(), /운영 시작 전/);
-    assert.match(await hoursBlock(Z).innerText(), /일시 중단/);
-    assert.match(await hoursBlock(D).innerText(), new RegExp(`${hm(-300)}.*${hm(-60)}`, 's'));
+    assert.equal(await hoursText(A), '상시운영');
+    assert.equal(await hoursText(W), `${visibleRange(120, 300)} 운영 시작 전`);
+    assert.equal(await hoursText(Z), `${visibleRange(-60, 180)} 일시 중단`);
+    assert.equal(await hoursText(Z0), `${visibleRange(-60, 180)} 운영 준비 중`);
+    assert.equal(await hoursText(D), visibleRange(-300, -60));
     for (const width of [320, 390, 1280]) {
       await openBoard({ width, height: 900 });
       await noOverflow(`staff ${width}`);

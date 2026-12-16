@@ -1220,7 +1220,7 @@ function boothUnavailability(booth, current) {
   if (booth.status !== 'OPEN') {
     return booth.status === 'CLOSED'
       ? { reason: 'CLOSED', message: '종료된 부스입니다.' }
-      : { reason: 'WAITING', message: '아직 운영을 시작하지 않은 부스입니다.' };
+      : { reason: 'WAITING', message: '지금은 운영 대기 중인 부스입니다.' };
   }
   const startsAt = boothScheduleTime(booth.startsAt);
   const endsAt = boothScheduleTime(booth.endsAt);

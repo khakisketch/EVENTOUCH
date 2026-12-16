@@ -2124,9 +2124,9 @@ function StampTab({
   const [manualOpen, setManualOpen] = useState(false);
   const clock = readServerClock(serverClock);
   const operatingStatusOf = (booth: HomeBooth) => stampStatus ? "상태 확인 필요" : boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs);
-  // 운영시간 줄은 관리자가 저장한 startsAt/endsAt을 그대로 읽는다(새 데이터 없음). 대기중 배지의 두 상태(시작 전 / 일시 중단)는
-  // 같은 boothOperatingStatus와 서버 시각에서 가른다.
-  const hoursOf = (booth: HomeBooth) => boothHoursLine(booth, clock?.now ?? null, clock?.uncertaintyMs);
+  // 운영시간 줄은 관리자가 저장한 startsAt/endsAt을 그대로 읽는다(새 데이터 없음). 안내 문구는 배지와 같은 운영 상태에서 만들고,
+  // 대기중의 두 상태(시작 전 / 일시 중단)는 서버 시각과 이미 받은 인증 수(used)로 가른다.
+  const hoursOf = (booth: HomeBooth) => boothHoursLine(booth, clock?.now ?? null, clock?.uncertaintyMs, operatingStatusOf(booth));
   const imageSrc = (fileId: string) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`;
   // A gacha booth has no per-person count; the ticket balance is its limit.
   const availableBooths = stampStatus ? [] : booths.filter((booth) => boothCanAttempt(boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs)) &&
@@ -2219,7 +2219,7 @@ function StampTab({
       setFailure({
         limitReached,
         message: limitReached ? "이 부스의 인증 횟수를 모두 사용했습니다." :
-          stampUnavailableMessage(details.code, details.reason) ??
+          stampUnavailableMessage(details.code, details.reason, scannedBooth ? hoursOf(scannedBooth).note : null) ??
           (typeof details.message === "string" ? details.message : "인증하지 못했습니다. 다시 시도하세요."),
       });
     } finally {
@@ -2365,7 +2365,7 @@ function StampTab({
                           <span className={styles.stampBoothStatus} data-tone={stampChipFor(operatingStatus).tone}>{operatingStatus}</span>
                         </div>
                         <p className={styles.stampBoothInventory} data-booth-hours={booth.id}>
-                          {`운영시간 ${hours.text}${hours.note ? ` · ${hours.note}` : ""}`}
+                          {`${hours.kind === "always" ? hours.text : hours.kind === "invalid" ? "운영시간 확인 필요" : `운영시간 ${hours.text}`}${hours.note ? ` · ${hours.note}` : ""}`}
                         </p>
                         <p className={styles.stampBoothInventory}>
                           {booth.ticketKind === "INCREASE" ? `이용권 +${booth.ticketQty}장 받기` : `이용권 -${booth.ticketQty}장 (가챠) · 내 이용 ${ownVisits[booth.id] ?? 0}회`}
