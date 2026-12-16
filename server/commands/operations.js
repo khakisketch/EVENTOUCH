@@ -1513,7 +1513,7 @@ function createOperationsCommands(database) {
           throw failure(409, '이전 출입 확인 요청의 대상이나 내용이 다릅니다. 현장 기록을 확인하세요.', undefined, 'ATTENDANCE_RECONCILIATION_RECEIPT_MISMATCH');
         }
         if (command === 'check.import-apply' && stored.importProof !== checkinImport.applyProof(event.id, pendingInput)) {
-          throw failure(409, '같은 요청 ID로 다른 파일이 이미 등록되었습니다. 화면을 새로 고쳐 결과를 확인하세요.', undefined, 'IMPORT_RECEIPT_MISMATCH');
+          throw failure(409, '같은 등록 요청이 이미 다른 파일로 처리되었습니다. 화면을 새로 고쳐 결과를 확인하세요.', undefined, 'IMPORT_RECEIPT_MISMATCH');
         }
         if (command === 'booth.mode-reviewed' && stored.boothModeProof !== reviewedBoothModeRequest(pendingInput).proof) {
           throw failure(409, '이전 인증 방식 변경 요청의 내용이 다릅니다. 기존 요청을 확인하세요.', undefined, 'BOOTH_MODE_RECEIPT_MISMATCH');
