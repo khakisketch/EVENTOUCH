@@ -76,6 +76,7 @@ export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventNa
   counts: { inside: number | null; everIn: number | null; handled: number | null };
   canPrint: boolean; busy: boolean; refreshing: boolean; onRefresh: () => void;
   resolvePrint: (check: StaffCheckRow, signal: AbortSignal) => Promise<NameTagIdentity>;
+  // bare: inside the desk side card, whose header already shows 현재 입장 (never a second number for it).
   limit?: number; bare?: boolean;
 }) {
   const [infoFor, setInfoFor] = useState<StaffCheckRow | null>(null);
@@ -84,8 +85,8 @@ export default function DeskRecentPanel({ eventId, deskId, assignmentId, eventNa
   const count = (value: number | null) => (value === null ? "-" : String(value));
   return (
     <section className={`${styles.panel}${bare ? ` ${styles.bare}` : ""}`} aria-label="데스크 현황">
-      <div className={styles.counts} role="group" aria-label="실시간 집계">
-        <p><strong>{count(counts.inside)}</strong><span>현재 입장</span></p>
+      <div className={styles.counts} data-two={bare ? "true" : undefined} role="group" aria-label="실시간 집계">
+        {bare ? null : <p><strong>{count(counts.inside)}</strong><span>현재 입장</span></p>}
         <p><strong>{count(counts.everIn)}</strong><span>누적 입장</span></p>
         <p><strong>{count(counts.handled)}</strong><span>이 데스크 처리</span></p>
       </div>

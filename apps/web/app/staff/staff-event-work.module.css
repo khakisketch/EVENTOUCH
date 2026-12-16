@@ -1543,3 +1543,5 @@
   .eventWorkPage .fieldApp:global(.kiosk-mode) { max-width: 880px; }
 }
 .fieldApp:global(.kiosk-mode) { overflow-x: clip; }
+/* The result reads from a standing distance: the laptop desk's name and verdict sizes (existing tokens), at any width. */
+@media (min-width: 600px) { .eventWorkPage .fieldApp:global(.kiosk-mode) { --fld-name: 4.5rem; --fld-verdict: 2rem; } }

@@ -7,6 +7,7 @@ import NameTagPrint, { NAMETAG_PAPERS, readNameTagPreferences, saveNameTagPrefer
 import { createScanBuffer } from "./scanner-input";
 import { useDeskShortcuts, type DeskKeyName } from "./desk-shortcuts";
 import DeskRecentPanel from "./DeskRecentPanel";
+import { deskCounts } from "./desk-counts";
 import { ArrivalList, ArrivalNow, ArrivalPrinter, sendDeskCommand, useCurrentArrival, useDeskArrivals, type DeskArrival } from "./DeskArrivals";
 import DeskPoster from "../console/events/[id]/operations/DeskPoster";
 import { useConsoleDraftGuard } from "../console/console-draft-guard";
@@ -2025,8 +2026,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   const autoMs = autoNext ? (plainSuccess ? (successBand ? 3000 : 1500) : infoAuto ? 3000 : 0) : 0;
   // Two or more running entry desks: the console screen says which one this device receives.
   const multiPlace = activeScope.desks.filter((desk) => desk.open !== false && desk.action === "IN").length >= 2;
-  const insideNow = arrivals.view ? arrivals.view.entered : activeScope.participantsAvailable
-    ? deskParticipants.filter((person) => person.status === "APPROVED" && person.inside === true).length : null;
+  const counted = deskCounts(deskParticipants);
+  // The same count as the side header and the recent panel (desk-counts.ts), not the waiting list's own poll.
+  const insideNow = activeScope.participantsAvailable ? counted.inside : arrivals.view ? arrivals.view.entered : null;
   function changeDesk(id: string) {
     if (!allowContextChange()) return;
     selectedDeskIdRef.current = id;
@@ -2189,8 +2191,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     ? deskParticipants.filter((person) => person.name.trim() === result.alreadyName) : [];
   const alreadyPerson = sameName.length === 1 ? sameName[0] : undefined;
   const affiliationOf = (person?: DeskParticipant) => [person?.company, person?.group].filter(Boolean).join(" · ");
-  const approved = deskParticipants.filter((person) => person.status === "APPROVED");
-  const insideCount = approved.filter((person) => person.inside === true).length;
+  const approved = { length: counted.approved };
+  const insideCount = counted.inside;
   const placeTitle = activeTask === "desk" ? (selectedDesk?.name ?? "데스크") : (selectedBooth?.name ?? "부스");
   // The standing status (counts + newest-first list + detail + manual name tag): one element, shown in
   // the side column on a wide screen and under the bar everywhere else, kiosk and tablet included.
@@ -2199,8 +2201,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     <DeskRecentPanel bare={bare} eventId={targetEventId} deskId={selectedDesk.id} assignmentId={assignment.id} eventName={activeScope.eventName}
       checks={taskChecks} placeName={deskPlaceName}
       counts={{
-        inside: activeScope.participantsAvailable ? deskParticipants.filter((person) => person.status === "APPROVED" && person.inside === true).length : null,
-        everIn: activeScope.participantsAvailable ? deskParticipants.filter((person) => person.status === "APPROVED" && person.everIn === true).length : null,
+        inside: activeScope.participantsAvailable ? counted.inside : null,
+        everIn: activeScope.participantsAvailable ? counted.everIn : null,
         handled: taskChecks.filter((check) => check.deskId === selectedDesk.id && !check.corrected).length,
       }}
       canPrint={selectedDesk.nametag !== false} busy={writeLocked || scanControlsLocked} refreshing={refreshing}
@@ -2468,6 +2470,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   );
 
   return (
+    <>
     <section data-desk-mode={deskMode} className={`staff-workspace ${prizeStyles.fieldApp}${kiosk ? " kiosk-mode" : ""}${embedded ? ` ${prizeStyles.consoleDesk}` : ""}`} aria-label={`${activeScope.eventName} 현장 업무`} data-tone={stageTone} data-wide={wide && activeTask === "desk" ? "true" : undefined} data-direction={embedded ? (isExitDesk ? "OUT" : "IN") : undefined}>
       {!connection.online ? <StaffNote id="staff-connection-offline" tone="danger" role="alert">{STAFF_OFFLINE_MESSAGE}</StaffNote>
         : connection.slow ? <StaffNote id="staff-connection-slow" tone="warn" role="status">{STAFF_SLOW_MESSAGE}</StaffNote> : null}
@@ -3121,9 +3124,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       ) : null}
       {wide && activeTask === "desk" && !embedded ? (
         <aside className={prizeStyles.deskSide} aria-label="데스크 현황">
-          {arrivalsOn && arrivals.view ? (
-            <p className={prizeStyles.sideCount}><strong>{arrivals.view.entered}</strong><span>/ {arrivals.view.total}명 입장 중</span></p>
-          ) : activeScope.participantsAvailable ? (
+          {activeScope.participantsAvailable ? (
             <p className={prizeStyles.sideCount}><strong>{insideCount}</strong><span>/ {approved.length}명 입장 중</span></p>
           ) : <p className={prizeStyles.sideHint}>인원을 확인할 수 없습니다.</p>}
           {arrivalsOn ? (
@@ -3242,7 +3243,6 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           ) : null}
         </div>
       ) : null}
-      {!wide && activeTask === "desk" && deskPanel ? <div className={prizeStyles.deskBelow}>{deskPanel}</div> : null}
       {arrivalsOn ? (
         <ArrivalPrinter eventId={targetEventId} assignmentId={arrivalAssignment} deskId={deskId}
           action={arrivalDesk?.action ?? ""} open={arrivalDesk?.open !== false}
@@ -3501,5 +3501,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </ConsoleDialog>
       ) : null}
     </section>
+    {/* Below the scanner screen, never inside it: the first paint of the scanner, its hint and the bar stay as they were. */}
+    {!wide && activeTask === "desk" && deskPanel ? <div className={prizeStyles.deskBelow}>{deskPanel}</div> : null}
+    </>
   );
 }

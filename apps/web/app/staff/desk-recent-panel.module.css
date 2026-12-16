@@ -3,6 +3,7 @@
 .panel { display: grid; gap: var(--s3); padding: var(--s4); border-radius: var(--r-card); background: var(--paper); color: var(--ink); word-break: keep-all; }
 .bare { padding: 0; background: none; }
 .counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
+.counts[data-two] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .counts p { display: grid; gap: var(--s1); margin: 0; }
 .counts strong { font-size: var(--h2); font-weight: var(--fw-heavy); font-variant-numeric: tabular-nums; line-height: 1; }
 .counts span { color: var(--muted); font-size: var(--text-sm); }
