@@ -121,7 +121,7 @@ export default function ConsolePage({
         eventLine={eventLine}
         back={back}
         badges={badges}
-        actions={page.scope === "event" && eventId?.trim() && !title ? <>{headerActions}<EventViewLinks eventId={eventId} /></> : headerActions}
+        actions={page.scope === "event" && eventId?.trim() ? <>{headerActions}<EventViewLinks eventId={eventId} /></> : headerActions}
         titleAddon={titleAddon}
         titleSwitch={titleSwitch}
         entered={entered}
