@@ -19,6 +19,10 @@ export default function EventDeleteZone({ eventId, eventName }: { eventId: strin
   const matches = typed.trim() !== "" && typed.trim() === eventName.trim();
 
   async function remove() {
+    // The confirmation is a dialog that closes first; progress and errors show on the page, so a
+    // request that never answers cannot hold a modal open.
+    setConfirming(false);
+    let navigating = false;
     setBusy(true);
     setError(null);
     try {
@@ -32,6 +36,8 @@ export default function EventDeleteZone({ eventId, eventName }: { eventId: strin
         setConfirming(false);
         return;
       }
+      // Stay busy until the page changes: a second press would only meet a 404.
+      navigating = true;
       window.dispatchEvent(new CustomEvent("eventouch:shell-reload"));
       router.replace("/console");
     } catch {
@@ -39,7 +45,7 @@ export default function EventDeleteZone({ eventId, eventName }: { eventId: strin
       setError("삭제 결과를 확인하지 못했습니다. 전체 행사 목록에서 이 행사가 남아 있는지 확인하세요.");
       setConfirming(false);
     } finally {
-      setBusy(false);
+      if (!navigating) setBusy(false);
     }
   }
 
@@ -52,6 +58,7 @@ export default function EventDeleteZone({ eventId, eventName }: { eventId: strin
           <label htmlFor="event-delete-name">지우려면 행사 이름 「{eventName}」을 그대로 입력하세요</label>
           <input id="event-delete-name" type="text" autoComplete="off" value={typed} disabled={busy}
             onChange={(event) => { setTyped(event.target.value); setError(null); }} />
+          {busy ? <p role="status" className={styles.help}>행사를 삭제하는 중입니다…</p> : null}
           {error ? <p role="alert" className={styles.fieldError}>{error}</p> : null}
           <div className={styles.deleteActions}>
             <ProductButton type="button" variant="destructive" disabled={!matches || busy} onClick={() => setConfirming(true)}>행사 삭제</ProductButton>
@@ -62,8 +69,7 @@ export default function EventDeleteZone({ eventId, eventName }: { eventId: strin
               tone="danger"
               presentation="dialog"
               summary={`「${eventName}」 행사를 지웁니다. 참가자와 기록이 모두 사라지고 되돌릴 수 없습니다.`}
-              confirmLabel={busy ? "삭제 중입니다" : "영구 삭제"}
-              busy={busy}
+              confirmLabel="영구 삭제"
               onConfirm={() => void remove()}
               onCancel={() => setConfirming(false)}
             />

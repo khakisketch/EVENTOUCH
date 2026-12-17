@@ -802,6 +802,7 @@ export default function ClientsList() {
                   confirmLabel="제거한다"
                   tone="danger"
                   presentation="dialog"
+                  dialogTitle="제거 확인"
                   onConfirm={() => {
                     const pending = removePending;
                     setRemovePending(null);

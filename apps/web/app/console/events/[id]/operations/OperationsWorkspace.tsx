@@ -1530,6 +1530,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
         </ConsoleSection>
       ) : null}
 
+      {/* A modal never goes inside SetupFold: during LIVE its fold is closed and the dialog would be invisible. */}
+      {deskDeleteConfirm}
+
       <SetupFold
         live={liveBoard}
         open={setupOpen}
@@ -1647,7 +1650,6 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               </div>
             ) : null}
             {liveBoard && deskStopOrigin === "board" ? null : deskStopConfirm}
-            {deskDeleteConfirm}
           </ConsoleSection>
 
           <ConsoleSection

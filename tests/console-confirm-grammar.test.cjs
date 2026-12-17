@@ -185,20 +185,56 @@ test("an unset tone renders the unchanged primary confirm", () => {
   assert.match(dialog, /data-variant="destructive"/u);
 });
 
-test("delete confirmations open as a dialog and every other confirm stays inline", () => {
-  const files = {
-    "console/events/[id]/content/ContentWorkspace.tsx": 2,
-    "console/events/[id]/content/TimetableBlock.tsx": 1,
-    "console/events/[id]/operations/OperationsWorkspace.tsx": 1,
-    "console/events/[id]/programs/QuizLivePanel.tsx": 1,
-    "console/events/[id]/programs/ScreensPanel.tsx": 1,
-    "console/events/[id]/settings/EventDeleteZone.tsx": 1,
-    "console/events/[id]/settings/fields/FieldsWorkspace.tsx": 1,
-    "console/clients/ClientsList.tsx": 1,
-  };
-  for (const [file, count] of Object.entries(files)) {
-    assert.equal(read(file).match(/presentation="dialog"|presentation=\{[^}]*"dialog"/gu)?.length, count, `${file} delete confirms use the dialog presentation`);
+// Every <ConsoleConfirm ...> element, found by scanning to its closing "/>" at JSX depth 0
+// (attributes hold arrow functions and template strings, so a regex on ">" is not enough).
+function confirmBlocks(source) {
+  const blocks = [];
+  let from = 0;
+  for (;;) {
+    const start = source.indexOf("<ConsoleConfirm", from);
+    if (start < 0) return blocks;
+    let depth = 0;
+    let i = start + "<ConsoleConfirm".length;
+    const stack = []; // "{" depth markers and template-literal states
+    let end = -1;
+    while (i < source.length && end < 0) {
+      const ch = source[i];
+      const top = stack[stack.length - 1];
+      if (top === "`") {
+        if (ch === "\\") i += 1;
+        else if (ch === "`") stack.pop();
+        else if (ch === "$" && source[i + 1] === "{") { stack.push("{"); i += 1; }
+      } else if (ch === '"' || ch === "'") {
+        const close = source.indexOf(ch, i + 1);
+        i = close < 0 ? source.length : close;
+      } else if (ch === "`") stack.push("`");
+      else if (ch === "{") stack.push("{");
+      else if (ch === "}") stack.pop();
+      else if (ch === "/" && source[i + 1] === ">" && stack.length === 0) end = i + 2;
+      i += 1;
+    }
+    blocks.push(source.slice(start, end < 0 ? source.length : end));
+    from = start + 1;
+    void depth;
   }
-  const dialogUsers = consoleFiles().filter((file) => /<ConsoleConfirm/u.test(fs.readFileSync(file, "utf8")) && fs.readFileSync(file, "utf8").includes('presentation="dialog"') || /presentation=\{[^}]*"dialog"/u.test(fs.readFileSync(file, "utf8")));
-  assert.equal(dialogUsers.length, Object.keys(files).length, "no other console confirm opts into the dialog presentation");
+}
+
+const DELETE_LABEL = /confirmLabel=\{?["`][^"`]*(삭제|제거|제외)/u;
+const DELETE_SUMMARY = /(삭제할까요|제거할까요|제외할까요)/u;
+
+test("every danger delete/remove/exclude confirm opens as a dialog and every other confirm stays inline", () => {
+  let dialogs = 0;
+  for (const file of consoleFiles()) {
+    const source = fs.readFileSync(file, "utf8");
+    for (const block of confirmBlocks(source)) {
+      const where = `${path.relative(appRoot, file)}: ${block.slice(0, 90).replace(/\s+/g, " ")}`;
+      const dynamicDelete = /presentation=\{[^}]*"delete"[^}]*"dialog"/u.test(block) || /presentation=\{[^}]*kind === "delete"/u.test(block);
+      const isDialog = /presentation="dialog"/u.test(block) || dynamicDelete;
+      const danger = /tone="danger"/u.test(block) || /tone=\{[^}]*danger/u.test(block);
+      const wantsDialog = dynamicDelete || (danger && (DELETE_LABEL.test(block) || DELETE_SUMMARY.test(block)));
+      assert.equal(isDialog, wantsDialog, `${where}: ${wantsDialog ? "a delete confirm must use presentation=\"dialog\"" : "only delete confirms may use the dialog presentation"}`);
+      if (isDialog) dialogs += 1;
+    }
+  }
+  assert.ok(dialogs >= 8, `expected the known delete confirms, found ${dialogs}`);
 });

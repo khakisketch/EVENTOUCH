@@ -232,6 +232,7 @@ export default function TimetableBlock({ eventId, timetable, canWrite, archived,
               confirmLabel="제거하기"
               tone="danger"
               presentation="dialog"
+              dialogTitle="제거 확인"
               busy={busy}
               onConfirm={() => { setConfirmRemove(false); remove(); }}
               onCancel={() => setConfirmRemove(false)}

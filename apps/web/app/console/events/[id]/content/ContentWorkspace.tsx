@@ -2050,8 +2050,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                             confirmLabel="삭제하기"
                             tone="danger"
                             presentation="dialog"
-                            busy={busy !== null}
-                            onConfirm={() => void deleteNotice(editingNotice)}
+                            onConfirm={() => { setNoticeDeletePendingId(null); void deleteNotice(editingNotice); }}
                             onCancel={() => setNoticeDeletePendingId(null)}
                           />
                         ) : null}
@@ -2283,8 +2282,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                             confirmLabel="삭제하기"
                             tone="danger"
                             presentation="dialog"
-                            busy={busy !== null}
-                            onConfirm={() => void deleteProgram(editingProgram)}
+                            onConfirm={() => { setProgramDeletePendingId(null); void deleteProgram(editingProgram); }}
                             onCancel={() => setProgramDeletePendingId(null)}
                           />
                         ) : null}

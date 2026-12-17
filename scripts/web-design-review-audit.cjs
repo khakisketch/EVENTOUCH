@@ -12,6 +12,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { settleConsoleLanding } = require('./ui-journey-helpers.cjs');
 const before = process.argv.includes('--before');
 const out = (process.env.CAPTURE_DIR || '').trim()
   || path.join(defaultCaptureDir(`design-review-${runStamp()}`), before ? 'before' : 'after');
@@ -56,7 +57,7 @@ async function main() {
     const page = await context.newPage();
     page.on('pageerror', e => errors.push(e.message));
     const screens = [
-      ['events', '/console', 'main'],
+      ['events', '/console', '#console-event-directory'],
       ['team', '/console/team', '#team-members'],
       // Reopened 2026-11-20: 공지·안내가 탭 화면(#content-panel)으로 바뀌어 구역 id #content-notices가 없다. 공지 탭 패널이 그려지면 준비된 것으로 본다.
       ['content', `/console/events/${f.eventId}/content`, '#content-panel'],
@@ -66,6 +67,7 @@ async function main() {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       for (const [name, route, marker] of screens) {
         await page.goto(f.baseUrl + route, { waitUntil: 'networkidle' });
+        if (name === 'events') { await settleConsoleLanding(page, f.baseUrl); await page.goto(f.baseUrl + route, { waitUntil: 'networkidle' }); }
         await page.locator(marker).waitFor();
         await page.screenshot({ path: path.join(out, `${name}-${width}.png`), fullPage: true });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}/${width} overflow`);
@@ -91,7 +93,7 @@ async function main() {
           await remove.focus();
           await page.keyboard.press('Enter');
           // 2026-12-17 소유자 결정(DC1): 삭제 확인은 인라인 줄이 아니라 모달 대화상자다. 화면 안에 들어오고, 안전한 쪽(취소)에서 시작한다.
-          const confirm = page.getByRole('dialog', { name: '삭제 확인', exact: true });
+          const confirm = page.getByRole('alertdialog', { name: '삭제 확인', exact: true });
           await confirm.waitFor();
           const confirmBounds = await confirm.boundingBox();
           assert.ok(confirmBounds && confirmBounds.x >= 0 && confirmBounds.x + confirmBounds.width <= width,

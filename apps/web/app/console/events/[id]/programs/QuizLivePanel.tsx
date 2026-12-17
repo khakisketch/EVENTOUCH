@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
@@ -72,6 +72,15 @@ export default function QuizLivePanel({ quizzes, live, config, responseCounts, l
   const currentId = active && live ? live.moduleIds[live.index] : undefined;
   const current = quizzes.find((quiz) => quiz.id === currentId);
   const disabled = locked || busy;
+
+  // A persistent lock (receipt, retry, permission, archive) that appears while a confirm is open
+  // closes it and says so: a modal held busy by a lock that never ends would trap the operator.
+  useEffect(() => {
+    if (!confirming || !locked) return;
+    setConfirming(null);
+    setNotice(null);
+    setFailure("처리 중이거나 최신 상태를 확인하지 못해 확인을 닫았습니다. 잠금이 풀리면 다시 시도하세요.");
+  }, [confirming, locked]);
 
   async function run(command: string, payload: Record<string, unknown>, done: string) {
     if (disabled) return;
@@ -159,7 +168,7 @@ export default function QuizLivePanel({ quizzes, live, config, responseCounts, l
           confirmLabel={`${selected.length}개 삭제`}
           tone="danger"
           presentation="dialog"
-          busy={disabled}
+          busy={busy}
           onConfirm={() => { setConfirming(null); void run("module.delete", { ids: selected }, "선택한 문항을 삭제했습니다.").then(() => setSelected([])); }}
           onCancel={() => setConfirming(null)}
         /> : null}

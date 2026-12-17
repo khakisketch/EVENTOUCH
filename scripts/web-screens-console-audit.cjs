@@ -143,7 +143,7 @@ async function main() {
     const heading = (drawer, count, connected) => drawer.getByRole('heading', { name: connected === undefined ? new RegExp(`^독립 스크린 ${count}대 · 연결 \\d+대$`) : `독립 스크린 ${count}대 · 연결 ${connected}대` });
     const confirmOf = (drawer) => drawer.getByRole('group', { name: '실행 확인' });
     // 삭제 확인은 인라인 줄이 아니라 모달 대화상자다(2026-12-17 소유자 결정, DC1).
-    const deleteConfirmOf = (drawer) => drawer.getByRole('dialog', { name: '삭제 확인', exact: true });
+    const deleteConfirmOf = (drawer) => drawer.getByRole('alertdialog', { name: '삭제 확인', exact: true });
     const issueDialog = (page) => page.getByRole('dialog', { name: /^스크린 주소/ });
     const pick = async (scope, label) => {
       const select = scope.locator('select').first();

@@ -106,8 +106,7 @@ export default function ConsoleConfirm({
     });
   }
 
-  const buttons = (
-    <>
+  const confirmButton = (
       <ProductButton
         ref={confirmRef}
         type="button"
@@ -119,17 +118,21 @@ export default function ConsoleConfirm({
       >
         {busy ? "처리 중…" : confirmLabel}
       </ProductButton>
-      {secondary}
+  );
+  const cancelButton = (
       <ProductButton ref={cancelRef} type="button" className="button button-secondary" onClick={asDialog ? onCancel : cancel} onKeyDown={swallowRepeat} disabled={busy}>
         {cancelLabel}
       </ProductButton>
-    </>
   );
+  // The other console dialogs put the way out first and the command last (BulkCancelDialog);
+  // the inline strip keeps its order.
+  const buttons = asDialog ? <>{cancelButton}{secondary}{confirmButton}</> : <>{confirmButton}{secondary}{cancelButton}</>;
 
   if (asDialog) {
     return (
       <ConsoleDialog
         title={dialogTitle ?? (tone === "danger" ? "삭제 확인" : "실행 확인")}
+        alert
         description={<p className={styles.confirmSummary}>{summary}</p>}
         busy={busy}
         initialFocusRef={focusTarget === "cancel" ? cancelRef : confirmRef}
