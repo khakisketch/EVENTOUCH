@@ -21,6 +21,7 @@ const AUDITS = [
   "web-design-review-audit",
   "web-display-intent-audit",
   "web-draft-quiz-start-audit",
+  "web-draw-spin-audit",
   "web-desk-conflict-audit",
   "web-desk-hold-audit",
   "web-first-message-audit",

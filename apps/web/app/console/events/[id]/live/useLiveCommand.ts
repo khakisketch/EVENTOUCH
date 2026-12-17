@@ -147,7 +147,8 @@ export function useLiveCommand(eventId: string, onApplied: () => void, onStale: 
         forgetOperatorReceipt(commandId);
         setFailure(changed ? "다른 곳에서 먼저 바뀌어 실행하지 않았습니다. 최신 내용을 불러왔으니 확인한 뒤 다시 진행하세요."
           : typeof data?.error === "string" ? data.error : "처리하지 못했습니다.");
-        if (changed || attempt.command === "display.set" || attempt.command === "draw.spin.start" || attempt.command === "draw.spin.cancel") onStaleRef.current();
+        // A stop that lost its spin (DRAW_SPIN_ENDED: another stop drew first, or it was cancelled) reads the stage again too.
+        if (changed || data?.code === "DRAW_SPIN_ENDED" || attempt.command === "display.set" || attempt.command === "draw.spin.start" || attempt.command === "draw.spin.cancel") onStaleRef.current();
         return false;
       }
       if (!confirms(attempt, data)) { hold(attempt); return false; }

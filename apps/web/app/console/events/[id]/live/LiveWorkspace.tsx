@@ -296,7 +296,8 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
       if (program) {
         ok = await cmd.send({
           command: "draw.program.run",
-          payload: { id: program.id, count: next.count, expectedRevision: program.revision, ...(next.toStage ? { showOnScreen: true } : {}) },
+          // 「멈추고 추첨」 names the spin it stops: the server draws only while that spin still turns (one spin, one result).
+          payload: { id: program.id, count: next.count, expectedRevision: program.revision, ...(next.toStage ? { showOnScreen: true } : {}), ...(next.toStage && next.expectedSpin ? { expectedSpin: next.expectedSpin } : {}) },
           label: `“${program.name}” 추첨`,
           successMessage: next.toStage ? `${next.count}명을 추첨해 행사장 화면에 표시했습니다.` : `${next.count}명을 추첨했습니다.`,
         });
@@ -309,10 +310,12 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   async function spin(programId: string, start: boolean) {
     const program = model?.drawPrograms.find((item) => item.id === programId);
     if (!program) return;
+    // A cancel names the spin it stops, so a stale panel never stops a newer spin of the same program.
+    const running = model?.stageDraw.spin && model.stageDraw.spin.programId === program.id ? model.stageDraw.spin.startedAt : "";
     await cmd.send(start
       ? { command: "draw.spin.start", payload: { programId: program.id, expectedRevision: program.revision }, label: `“${program.name}” 추첨 회전 시작`,
           successMessage: "행사장 화면에서 추첨 번호가 돌기 시작했습니다. 「멈추고 추첨」을 누르면 당첨자를 뽑아 화면에 보입니다." }
-      : { command: "draw.spin.cancel", payload: { programId: program.id }, label: `“${program.name}” 추첨 회전 취소`,
+      : { command: "draw.spin.cancel", payload: { programId: program.id, ...(running ? { startedAt: running } : {}) }, label: `“${program.name}” 추첨 회전 취소`,
           successMessage: "행사장 화면의 회전을 멈췄습니다. 추첨은 하지 않았습니다." });
   }
 

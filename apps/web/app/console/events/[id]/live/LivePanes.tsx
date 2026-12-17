@@ -13,7 +13,7 @@ import DeviceFrame from "../../../console-ui/DeviceFrame";
 import { ArrowRightIcon, ExternalLinkIcon } from "../../../console-ui/ConsoleIcons";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
 import {
-  boardShowsProgram, programSpinning,
+  boardShowsProgram, programSpinning, spinTarget,
   currentDisplayLabel, drawCountIssue, quizGuard, quizPin, quizRevealShow, quizRotates, quizScene, quizScreenMode, titlesMatch,
   type LiveCue, type QuizPin, type QuizReread,
 } from "./live-schedule";
@@ -27,7 +27,7 @@ export type LiveConfirm =
   | { kind: "reveal"; moduleId: string; showOnScreen: boolean; pin?: QuizPin }
   | { kind: "draw-run"; moduleId: string; count: number }
   | { kind: "draw-publish"; moduleId: string; drawId: string }
-  | { kind: "program-run"; programId: string; count: number; toStage: boolean };
+  | { kind: "program-run"; programId: string; count: number; toStage: boolean; expectedSpin?: { programId: string; startedAt: string } };
 
 // Room width (px) from which the three panes sit side by side; keep in step with live.module.css.
 // Below it the stage and the venue screen sit side by side and the order folds under them.
@@ -434,6 +434,7 @@ export function LiveStagePane(props: {
               // 이 화면의 주 버튼은 무대 칸에 있으므로 회전 버튼도 이 접기의 기존 자리·역할을 그대로 쓴다.
               const onBoard = props.canSpin && props.canDisplay && !done && boardShowsProgram({ screenOn, hidden: model.screenHidden, display: model.display, stageDraw: model.stageDraw }, program);
               const spinning = onBoard && programSpinning(model.stageDraw, program.id, props.nowMs);
+              const stopSpin = spinning ? spinTarget(model.stageDraw, program.id) : null;
               return (
                 <li key={program.id} className={styles.program} data-done={done ? "true" : undefined}>
                   <div className={styles.programCopy}>
@@ -450,7 +451,7 @@ export function LiveStagePane(props: {
                         <span aria-hidden="true">명</span>
                       </label>
                       <ProductButton type="button" variant="secondary" size="lg" disabled={locked} data-draw-spin={spinning ? "stop" : onBoard ? "start" : undefined}
-                        onClick={() => spinning ? askCount(program.id, remaining, (count) => ({ kind: "program-run", programId: program.id, count, toStage: true }))
+                        onClick={() => spinning ? askCount(program.id, remaining, (count) => ({ kind: "program-run", programId: program.id, count, toStage: true, ...(stopSpin ? { expectedSpin: stopSpin } : {}) }))
                           : onBoard ? props.onSpin(program.id)
                           : askCount(program.id, remaining, (count) => ({ kind: "program-run", programId: program.id, count, toStage: false }))}>
                         {spinning ? "멈추고 추첨" : onBoard ? "추첨 시작" : "추첨 실행"}

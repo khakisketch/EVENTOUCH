@@ -266,18 +266,21 @@ export const QUIZ_STALE_MS = 25000;
 // ── 추첨 회전(draw.spin.start, RT-06) ──
 // 회전은 행사 대형 화면이 그 프로그램의 추첨 장면을 가리지 않고 보일 때만 시작할 수 있다(server/draw-spin.js와 같은 규칙).
 // 준비 화면이면 그 프로그램, 결과 화면이면 보이는 결과(지정 결과 또는 가장 새 공개 결과)가 그 프로그램의 것이어야 한다.
-// 운영 bootstrap만 읽는다. 새 데이터 모양은 서버의 drawSpin { programId, moduleId, startedAt, expiresAt } 하나다.
+// 운영 bootstrap만 읽는다. 새 데이터 모양은 서버의 drawSpin { programId, moduleId, startedAt, expiresAt, remainingMs } 하나다.
+// 끝나는 순간은 이 기기 시계로 잰다: 받은 순간 + 서버가 잰 남은 시간(remainingMs). 기기 시계가 틀려도 버튼이 맞게 바뀐다.
 export type StageDraw = {
   /** The draw program whose scene the venue board's draw output shows ("" when none or unknown). */
   shownProgramId: string;
-  spin: { programId: string; moduleId: string; expiresAt: string } | null;
+  /** startedAt names the spin a stop or cancel acts on (expectedSpin); localEndsMs is its end on this device's clock. */
+  spin: { programId: string; moduleId: string; startedAt: string; expiresAt: string; localEndsMs: number } | null;
 };
 
 function plainRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
-export function readStageDraw(workspace: Record<string, unknown>): StageDraw {
+/** receivedAtMs: this device's clock when the bootstrap arrived (call once per read). */
+export function readStageDraw(workspace: Record<string, unknown>, receivedAtMs: number = Date.now()): StageDraw {
   const display = plainRecord(workspace.display);
   let shownProgramId = "";
   if (display && display.type === "draw") {
@@ -293,11 +296,17 @@ export function readStageDraw(workspace: Record<string, unknown>): StageDraw {
     }
   }
   const spin = plainRecord(workspace.drawSpin);
+  if (!spin || typeof spin.programId !== "string" || !spin.programId || typeof spin.moduleId !== "string" ||
+      typeof spin.startedAt !== "string" || !spin.startedAt || typeof spin.expiresAt !== "string" || !Number.isFinite(Date.parse(spin.expiresAt))) {
+    return { shownProgramId, spin: null };
+  }
+  const remainingMs = typeof spin.remainingMs === "number" && Number.isFinite(spin.remainingMs) && spin.remainingMs >= 0 ? spin.remainingMs : null;
   return {
     shownProgramId,
-    spin: spin && typeof spin.programId === "string" && spin.programId && typeof spin.moduleId === "string" &&
-      typeof spin.expiresAt === "string" && Number.isFinite(Date.parse(spin.expiresAt))
-      ? { programId: spin.programId, moduleId: spin.moduleId, expiresAt: spin.expiresAt } : null,
+    spin: {
+      programId: spin.programId, moduleId: spin.moduleId, startedAt: spin.startedAt, expiresAt: spin.expiresAt,
+      localEndsMs: remainingMs !== null ? receivedAtMs + remainingMs : Date.parse(spin.expiresAt),
+    },
   };
 }
 
@@ -307,7 +316,12 @@ export function boardShowsProgram(board: { screenOn: boolean; hidden: boolean; d
     board.stageDraw.shownProgramId === program.id;
 }
 
-/** This program is spinning on the stage right now (the server's spin, before its end). */
+/** This program is spinning on the stage right now (the server's spin, before its end). nowMs is this device's clock. */
 export function programSpinning(stageDraw: StageDraw, programId: string, nowMs: number): boolean {
-  return stageDraw.spin !== null && stageDraw.spin.programId === programId && Date.parse(stageDraw.spin.expiresAt) > nowMs;
+  return stageDraw.spin !== null && stageDraw.spin.programId === programId && stageDraw.spin.localEndsMs > nowMs;
+}
+
+/** The spin a 「멈추고 추첨」 or 「회전 취소」 acts on (draw.program.run expectedSpin, draw.spin.cancel startedAt). */
+export function spinTarget(stageDraw: StageDraw, programId: string): { programId: string; startedAt: string } | null {
+  return stageDraw.spin && stageDraw.spin.programId === programId ? { programId, startedAt: stageDraw.spin.startedAt } : null;
 }

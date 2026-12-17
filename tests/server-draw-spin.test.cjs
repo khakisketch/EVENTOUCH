@@ -2,6 +2,8 @@
 
 // 추첨 회전(무대 연출)을 서버 상태로 맞춘다(RT-06·RT-07·HT15): draw.spin.start/cancel의 권한·선행 조건·영수증,
 // 행사당 회전 하나, 결과(draw.program.run)·화면 변경이 회전을 지우는 것, 만료, 공개 화면 투영(보이는 장면·가리기·h·nextEdgeAt).
+// 「멈추고 추첨」은 멈추는 회전(expectedSpin)에 묶여 회전 하나에 결과 하나다(두 운영자가 함께 멈춰도). 명령이 끝날 때마다
+// 회전을 한 곳에서 정리해(settleDrawSpin) 다른 장면을 거쳐 돌아와도 되살아나지 않는다.
 // 상태 변화는 실제 명령으로 일으킨다. 원시 SQL은 시계를 앞당겨야 하는 만료 시험에만 쓴다(주석으로 표시).
 
 const { test: nodeTest, before, after } = require('node:test');
@@ -11,7 +13,7 @@ const {
 } = require('./helpers/screen-harness.cjs');
 const { databaseUrl } = require('./helpers/postgres-api-server.cjs');
 const {
-  DRAW_SPIN_MAX_MS, activeDrawSpin, displayShowsProgramDraw, exposedDrawSpin, publicDrawSpin, operatorDrawSpin,
+  DRAW_SPIN_MAX_MS, activeDrawSpin, displayShowsProgramDraw, exposedDrawSpin, publicDrawSpin, operatorDrawSpin, settleDrawSpin,
 } = require('../server/draw-spin');
 
 const test = databaseUrl ? nodeTest : (name, fn) => nodeTest(name, { skip: 'set EVENTOUCH_TEST_DATABASE_URL to an isolated PostgreSQL test database' }, fn);
@@ -90,7 +92,9 @@ nodeTest('draw-spin rules: a stored spin is active until DRAW_SPIN_MAX_MS, and o
   assert.equal(publicDrawSpin(workspace, readyP1, startMs + DRAW_SPIN_MAX_MS, features), null);
   const full = { ...workspace, drawPrograms: [{ ...programs[0], quota: 1 }, programs[1]] };
   assert.equal(publicDrawSpin(full, readyP1, now, features), null, 'a program with no seat left never spins');
-  assert.deepEqual(operatorDrawSpin(workspace, now), { programId: 'p1', moduleId: 'm1', startedAt, expiresAt: new Date(startMs + DRAW_SPIN_MAX_MS).toISOString() });
+  assert.deepEqual(operatorDrawSpin(workspace, now), {
+    programId: 'p1', moduleId: 'm1', startedAt, expiresAt: new Date(startMs + DRAW_SPIN_MAX_MS).toISOString(), remainingMs: DRAW_SPIN_MAX_MS - 1000,
+  }, 'the console measures the end from what is left, not from its own clock');
   assert.equal(JSON.stringify(publicDrawSpin(workspace, readyP1, now, features)).includes('acct-1'), false, 'who started it stays private');
 });
 
@@ -317,8 +321,179 @@ test('contract: an event without the draw feature carries no drawSpin key; the o
   assert.equal((await ready(world, event, moduleId, programId)).status, 200);
   assert.equal((await world.run('manager', event, 'draw.spin.start', { programId })).status, 200);
   const operator = (await operatorWorkspace(event)).drawSpin;
-  assert.deepEqual(Object.keys(operator).sort(), ['expiresAt', 'moduleId', 'programId', 'startedAt']);
+  assert.deepEqual(Object.keys(operator).sort(), ['expiresAt', 'moduleId', 'programId', 'remainingMs', 'startedAt']);
   const board = await publicBoard(event);
   assert.deepEqual(Object.keys(board.drawSpin).sort(), ['programId', 'startedAt']);
   assert.equal(JSON.stringify(board).includes(world.ids.manager), false);
+});
+
+nodeTest('settleDrawSpin: a spin survives a command only while its unmasked draw scene is on air and its program can still spin', () => {
+  const startedAt = '2026-12-17T10:00:00.000Z';
+  const now = Date.parse(startedAt) + 1000;
+  const base = () => ({
+    modules: [{ id: 'm1', type: 'draw', published: true, status: 'OPEN', drawHistory: [] }],
+    drawPrograms: [{ id: 'p1', moduleId: 'm1', status: 'OPEN', published: true, quota: 2, winners: [] }],
+    display: { type: 'draw', moduleId: 'm1', ready: true, programId: 'p1' },
+    drawSpin: { programId: 'p1', moduleId: 'm1', startedAt, by: 'acct-1' },
+  });
+  const features = ['screen', 'draw'];
+  const kept = base();
+  assert.equal(settleDrawSpin(kept, features, now), false);
+  assert.equal(kept.drawSpin.programId, 'p1');
+  const masked = base();
+  masked.display.hidden = true;
+  assert.equal(settleDrawSpin(masked, features, now), false, 'the mask alone never ends it');
+  const cases = {
+    'another scene': (ws) => { ws.display = { type: 'quiz', moduleId: 'q1' }; },
+    'the program closed': (ws) => { ws.drawPrograms[0].status = 'CLOSED'; },
+    'the program is full': (ws) => { ws.drawPrograms[0].winners = [{ name: 'a' }, { name: 'b' }]; },
+    'the module was unpublished': (ws) => { ws.modules[0].published = false; },
+    'expired': (ws) => { ws.drawSpin.startedAt = new Date(now - DRAW_SPIN_MAX_MS - 1).toISOString(); },
+    'malformed': (ws) => { ws.drawSpin = { programId: 'p1' }; },
+  };
+  for (const [name, change] of Object.entries(cases)) {
+    const workspace = base();
+    change(workspace);
+    assert.equal(settleDrawSpin(workspace, features, now), true, name);
+    assert.equal(Object.hasOwn(workspace, 'drawSpin'), false, name);
+  }
+  const off = base();
+  assert.equal(settleDrawSpin(off, ['draw'], now), true, 'the screen feature switched off');
+  const none = { display: {} };
+  assert.equal(settleDrawSpin(none, features, now), false);
+  assert.equal(Object.hasOwn(none, 'drawSpin'), false, 'no key is ever added');
+});
+
+test('one spin, one result: two stops on the same spin draw one winner, the other gets DRAW_SPIN_ENDED; a stale or cancelled spin draws nothing', async () => {
+  const { event, moduleId, programId } = await stageEvent();
+  assert.equal((await ready(world, event, moduleId, programId)).status, 200);
+  const started = await world.run('manager', event, 'draw.spin.start', { programId });
+  assert.equal(started.status, 200);
+  const expectedSpin = { programId, startedAt: started.json.spin.startedAt };
+  // The console and the board stop at the same moment (two operators, two command IDs).
+  const stopIds = [`stop-${world.suffix}-console`, `stop-${world.suffix}-board`];
+  const actors = ['manager', 'programs'];
+  const stops = await Promise.all(actors.map((actor, index) =>
+    world.run(actor, event, 'draw.program.run', { id: programId, count: 1, showOnScreen: true, expectedSpin }, { id: stopIds[index] })));
+  const won = stops.filter((item) => item.status === 200);
+  const lost = stops.filter((item) => item.status !== 200);
+  assert.equal(won.length, 1, JSON.stringify(stops.map((item) => item.json)));
+  assert.equal(lost.length, 1);
+  assert.equal(lost[0].status, 409);
+  assert.equal(lost[0].json.code, 'DRAW_SPIN_ENDED');
+  assert.match(lost[0].json.error, /회전이 그사이 끝나 추첨하지 않았습니다/u);
+  const stored = await world.workspace(event);
+  const program = stored.drawPrograms.find((item) => item.id === programId);
+  assert.equal(program.winners.length, 1, 'exactly one winner for one spin');
+  assert.equal(stored.drawSpin, undefined);
+  // The winning stop's lost response is resent with the same command ID after the spin is gone: the receipt
+  // answers (before any guard), nothing is drawn.
+  const winner = stops.findIndex((item) => item.status === 200);
+  const resent = await world.run(actors[winner], event, 'draw.program.run', { id: programId, count: 1, showOnScreen: true, expectedSpin }, { id: stopIds[winner] });
+  assert.equal(resent.status, 200);
+  assert.deepEqual(resent.json, stops[winner].json);
+  assert.equal((await world.workspace(event)).drawPrograms.find((item) => item.id === programId).winners.length, 1);
+  // The result says it ended a spin and which program it belongs to, on the public board too.
+  const row = (await publicBoard(event)).modules.find((item) => item.id === moduleId).drawHistory[0];
+  assert.equal(row.spun, true);
+  assert.equal(row.programId, programId);
+  // A stale spin (an earlier start of the same program) and a cancelled spin draw nothing.
+  assert.equal((await ready(world, event, moduleId, programId)).status, 200);
+  const older = await world.run('manager', event, 'draw.spin.start', { programId });
+  const newer = await world.run('manager', event, 'draw.spin.start', { programId });
+  assert.equal(newer.status, 200);
+  if (newer.json.spin.startedAt !== older.json.spin.startedAt) {
+    const stale = await world.run('manager', event, 'draw.program.run', { id: programId, count: 1, showOnScreen: true, expectedSpin: { programId, startedAt: older.json.spin.startedAt } });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.json.code, 'DRAW_SPIN_ENDED');
+  }
+  assert.equal((await world.run('manager', event, 'draw.spin.cancel', { programId, startedAt: newer.json.spin.startedAt })).status, 200);
+  const afterCancel = await world.run('manager', event, 'draw.program.run', { id: programId, count: 1, showOnScreen: true, expectedSpin: { programId, startedAt: newer.json.spin.startedAt } });
+  assert.equal(afterCancel.status, 409);
+  assert.equal(afterCancel.json.code, 'DRAW_SPIN_ENDED');
+  // The board moved to a notice inside the poll gap: the stop does not draw over it.
+  const again = await world.run('manager', event, 'draw.spin.start', { programId });
+  assert.equal(again.status, 200);
+  assert.equal((await world.run('manager', event, 'display.set', { type: 'idle' })).status, 200);
+  const switched = await world.run('manager', event, 'draw.program.run', { id: programId, count: 1, showOnScreen: true, expectedSpin: { programId, startedAt: again.json.spin.startedAt } });
+  assert.equal(switched.status, 409);
+  assert.equal(switched.json.code, 'DRAW_SPIN_ENDED');
+  assert.equal((await world.workspace(event)).display.type, 'idle', 'the board was not overwritten');
+  assert.equal((await world.workspace(event)).drawPrograms.find((item) => item.id === programId).winners.length, 1, 'still one winner');
+  // A malformed or mismatched expectedSpin is refused before anything happens.
+  assert.equal((await world.run('manager', event, 'draw.program.run', { id: programId, count: 1, expectedSpin: { programId } })).status, 400);
+  assert.equal((await world.run('manager', event, 'draw.program.run', { id: programId, count: 1, expectedSpin: { programId: 'other', startedAt: again.json.spin.startedAt } })).status, 400);
+  // A run with no spin leaves no spun mark.
+  assert.equal((await world.run('manager', event, 'draw.program.run', { id: programId, count: 1 })).status, 200);
+  const plainRow = (await publicBoard(event)).modules.find((item) => item.id === moduleId).drawHistory[0];
+  assert.equal(Object.hasOwn(plainRow, 'spun'), false);
+  assert.equal(plainRow.programId, programId);
+});
+
+test('a late start cannot spin over a result that landed, and a stale cancel cannot stop a newer spin', async () => {
+  const { event, moduleId, programId } = await stageEvent();
+  assert.equal((await ready(world, event, moduleId, programId)).status, 200);
+  const counted = await world.run('manager', event, 'draw.spin.start', { programId, expectedWinners: 0 });
+  assert.equal(counted.status, 200, JSON.stringify(counted.json));
+  assert.equal((await world.run('manager', event, 'draw.program.run', { id: programId, count: 1, showOnScreen: true, expectedSpin: { programId, startedAt: counted.json.spin.startedAt } })).status, 200);
+  // The board's start that left before the result arrives after it: refused, nothing spins.
+  const late = await world.run('manager', event, 'draw.spin.start', { programId, expectedWinners: 0 });
+  assert.equal(late.status, 409);
+  assert.equal(late.json.code, 'DRAW_PROGRAM_CHANGED');
+  assert.match(late.json.error, /방금 이 추첨의 결과가 나와/u);
+  assert.equal((await world.workspace(event)).drawSpin, undefined);
+  assert.equal((await world.run('manager', event, 'draw.spin.start', { programId, expectedWinners: -1 })).status, 400);
+  // The board still shows this program's result: a start with the current count spins.
+  const first = await world.run('manager', event, 'draw.spin.start', { programId, expectedWinners: 1 });
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  const second = await world.run('manager', event, 'draw.spin.start', { programId });
+  assert.equal(second.status, 200);
+  if (second.json.spin.startedAt !== first.json.spin.startedAt) {
+    const stale = await world.run('manager', event, 'draw.spin.cancel', { programId, startedAt: first.json.spin.startedAt });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.json.code, 'DRAW_SPIN_NOT_ACTIVE');
+    assert.equal((await world.workspace(event)).drawSpin.startedAt, second.json.spin.startedAt, 'the newer spin keeps turning');
+  }
+  assert.equal((await world.run('manager', event, 'draw.spin.cancel', { programId, startedAt: second.json.spin.startedAt })).status, 200);
+});
+
+test('any command that moves the board elsewhere ends the spin, so coming back to the draw within the time limit does not revive it', async () => {
+  const { event, moduleId, programId } = await stageEvent({ features: ['screen', 'draw', 'quiz'] });
+  assert.ok((await world.run('manager', event, 'module.save', { type: 'quiz', title: '퀴즈 1', answer: 'a' })).status < 300);
+  assert.equal((await ready(world, event, moduleId, programId)).status, 200);
+  assert.equal((await world.run('manager', event, 'draw.spin.start', { programId })).status, 200);
+  const quiz = await world.run('manager', event, 'quiz.live.start', { expectedRevision: 0 });
+  assert.equal(quiz.status, 200, JSON.stringify(quiz.json));
+  assert.equal((await world.workspace(event)).display.type, 'quiz');
+  assert.equal((await world.workspace(event)).drawSpin, undefined, 'the live quiz took the board: the spin is over');
+  assert.equal((await ready(world, event, moduleId, programId)).status, 200);
+  assert.equal((await world.workspace(event)).drawSpin, undefined, 'back on the draw: nothing spins until someone starts it');
+  assert.equal((await publicBoard(event)).drawSpin, null);
+  // Closing the program ends its spin too (the board still shows its ready scene).
+  assert.equal((await world.run('manager', event, 'draw.spin.start', { programId })).status, 200);
+  const program = (await world.workspace(event)).drawPrograms.find((item) => item.id === programId);
+  const closed = await world.run('manager', event, 'draw.program.save', { id: program.id, name: program.name, quota: 2, moduleId, status: 'CLOSED', published: true });
+  assert.ok(closed.status >= 200 && closed.status < 300, JSON.stringify(closed.json));
+  assert.equal((await world.workspace(event)).drawSpin, undefined, 'a closed program stops spinning');
+});
+
+test('program screens: ready and latest-result screens spin with the board; a screen pinned to one result never does', async () => {
+  const { event, moduleId, programId } = await stageEvent();
+  // One earlier result of this program, then its ready scene again (one seat left).
+  assert.equal((await ready(world, event, moduleId, programId)).status, 200);
+  const first = await world.run('manager', event, 'draw.program.run', { id: programId, count: 1, showOnScreen: true });
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  const resultId = first.json.display.drawId;
+  const readyScreen = await world.screen(event, '준비', { kind: 'program', display: { type: 'draw', moduleId, ready: true, programId } });
+  const latest = await world.screen(event, '최신 결과', { kind: 'program', display: { type: 'draw', moduleId } });
+  const pinned = await world.screen(event, '지난 결과', { kind: 'program', display: { type: 'draw', moduleId, drawId: resultId } });
+  assert.equal((await ready(world, event, moduleId, programId)).status, 200);
+  const started = await world.run('manager', event, 'draw.spin.start', { programId });
+  assert.equal(started.status, 200, JSON.stringify(started.json));
+  const spin = { programId, startedAt: started.json.spin.startedAt };
+  assert.deepEqual((await getScreen(harness, readyScreen.token)).json.board.workspace.drawSpin, spin);
+  assert.deepEqual((await getScreen(harness, latest.token)).json.board.workspace.drawSpin, spin);
+  const fixed = (await getScreen(harness, pinned.token)).json;
+  assert.equal(fixed.board.workspace.drawSpin, null, 'it would land back on the old winner');
+  assert.equal(fixed.board.workspace.display.drawId, resultId);
 });

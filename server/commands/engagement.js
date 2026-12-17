@@ -2,7 +2,6 @@
 
 const crypto = require('node:crypto');
 const { presentDrawCandidates, legacyWinnerIds } = require('../draw-eligibility');
-const { storedDrawSpin, displayShowsProgramDraw } = require('../draw-spin');
 const { parseQuizAnswers, gradeQuizAnswer, quizAnswers, manualOrAuto, contrastRatio } = require('../quiz-answer');
 
 const COMMANDS = new Set([
@@ -704,13 +703,6 @@ function setDisplay(ctx, input) {
   if (previousHidden) display.hidden = true;
   Object.assign(display, resolveDisplayTarget(ctx, input));
   ctx.workspace.display = display;
-  // A stage spin lives on its draw scene: once the venue board shows something
-  // else, that spin is over (server/draw-spin.js). The mask alone never ends it.
-  const spin = storedDrawSpin(ctx.workspace);
-  if (spin) {
-    const program = list(ctx.workspace.drawPrograms).find((item) => item && item.id === spin.programId);
-    if (!program || !displayShowsProgramDraw({ ...display, hidden: false }, program, ctx.workspace.modules)) delete ctx.workspace.drawSpin;
-  }
   return { body: { display } };
 }
 

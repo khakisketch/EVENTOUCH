@@ -7,6 +7,8 @@
 // 이름을 약 3초 뒤에 보인다. 결과가 떠 있을 때 새로 열면 정지 화면이고(다시 재생하지 않음), 회전 중 새로 열면 돈다.
 // 「회전 취소」는 모든 화면을 멈춘다. 운영자 HDMI 보드(/screen)의 스페이스바 회전도 독립 스크린을 함께 돌린다.
 // 콘솔 추첨 카드(1440·390)와 현장 모드 추첨 프로그램 접기를 캡처한다.
+// 두 운영자가 한 회전을 함께 멈추면(콘솔 「멈추고 추첨」 확인 + HDMI 보드 스페이스바) 당첨은 한 명만 늘고, 진 쪽은 409
+// DRAW_SPIN_ENDED 안내를 보인다(멈춤은 expectedSpin으로 그 회전에 묶인다).
 // 실행: EVENTOUCH_CAPTURE_ROOT=<새 폴더> node scripts/web-draw-spin-audit.cjs
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -282,6 +284,54 @@ async function main() {
     assert.ok(!boardStates.includes('blank-reveal'), `HDMI board: ${boardStates.join(' > ')}`);
     assert.equal((await workspace()).drawPrograms[0].winners.length, 2, 'Space drew one more');
     assert.equal((await workspace()).drawSpin, undefined);
+
+    // Two operators stop the same spin together: the console confirms 「멈추고 추첨」 while the MC presses Space on
+    // the HDMI board. One spin gives one result; the other stop is refused (DRAW_SPIN_ENDED) and says so.
+    await desk.reload({ waitUntil: 'networkidle' });
+    await desk.locator('[data-draw-spin-start]').waitFor({ timeout: 15000 });
+    await desk.locator('[data-draw-spin-start]').click();
+    await desk.waitForSelector('text=전광판에서 추첨 번호가 돌기 시작했습니다', { timeout: 8000 });
+    for (const screen of [landscape, portrait]) await waitState(screen, 'spin', 6000);
+    const boardSpinSeen = Date.now();
+    while ((await board.evaluate(() => window.__drawMarks.slice())).pop()?.state !== 'spin') {
+      assert.ok(Date.now() - boardSpinSeen < 8000, 'the HDMI board shows the console spin');
+      await board.waitForTimeout(100);
+    }
+    await desk.locator('[data-draw-spin-stop]').click();
+    const raceGroup = desk.getByRole('group', { name: '실행 확인', exact: true });
+    await raceGroup.waitFor();
+    const isRun = (response) => response.url().endsWith('/commands') && response.request().method() === 'POST' &&
+      (response.request().postData() || '').includes('"draw.program.run"');
+    const consoleRun = desk.waitForResponse(isRun, { timeout: 20000 });
+    const boardRun = board.waitForResponse(isRun, { timeout: 20000 });
+    await Promise.all([
+      raceGroup.getByRole('button', { name: '추첨하고 전광판에 표시', exact: true }).click(),
+      board.keyboard.press('Space'),
+    ]);
+    const [consoleAnswer, boardAnswer] = await Promise.all([consoleRun, boardRun]);
+    const statuses = [consoleAnswer.status(), boardAnswer.status()];
+    measured['race statuses (console, board)'] = statuses.join(', ');
+    assert.deepEqual([...statuses].sort(), [200, 409], `one stop draws, the other is refused: ${statuses}`);
+    for (const answer of [consoleAnswer, boardAnswer]) {
+      const sent = JSON.parse(answer.request().postData() || '{}').payload || {};
+      assert.equal(sent.expectedSpin && sent.expectedSpin.programId, program.id, 'each stop names the spin it stops');
+    }
+    const loser = statuses[0] === 409 ? consoleAnswer : boardAnswer;
+    assert.equal((await loser.json()).code, 'DRAW_SPIN_ENDED');
+    assert.equal((await workspace()).drawPrograms[0].winners.length, 3, 'exactly one new winner for one spin');
+    if (statuses[0] === 409) {
+      await desk.waitForSelector('text=회전이 그사이 끝나 추첨하지 않았습니다', { timeout: 8000 });
+      measured['race notice'] = 'console';
+    } else {
+      await board.waitForSelector('text=회전이 그사이 끝나 추첨하지 않았습니다', { timeout: 8000 });
+      measured['race notice'] = 'board';
+    }
+    for (const screen of [landscape, portrait]) await waitState(screen, 'identity', 10000);
+    await desk.waitForTimeout(500);
+    await shot(desk, 'console-1440-race');
+    await board.screenshot({ path: path.join(out, 'board-1920-race.png') });
+    const raceRuns = (await workspace()).modules.find((item) => item.id === module.id).drawHistory.filter((row) => row.spun === true);
+    assert.ok(raceRuns.length >= 1, 'the result that ended a spin is marked spun');
 
     assert.deepEqual(pageErrors, []);
     console.log(JSON.stringify(measured, null, 2));

@@ -31,7 +31,7 @@ const { scheduleInstant, rouletteSchedule } = require('../roulette-schedule');
 const { drawUniqueNumbers } = require('../lucky-number-draw');
 const { getLuckyNumbers, luckyRange } = require('../lucky-numbers');
 const { drawPool: sharedDrawPool } = require('../draw-eligibility');
-const { DRAW_SPIN_MAX_MS, storedDrawSpin, displayShowsProgramDraw } = require('../draw-spin');
+const { DRAW_SPIN_MAX_MS, storedDrawSpin, activeDrawSpin, displayShowsProgramDraw } = require('../draw-spin');
 
 const COMMANDS = new Set([
   'lucky.assign',
@@ -962,11 +962,31 @@ function drawCandidates(ctx, program, programs) {
   return { company: false, pool, units: pool.length };
 }
 
+// 「멈추고 추첨」 binds the run to the spin it stops: { programId, startedAt } of
+// the spin the operator saw. It draws only while that very spin still turns, so
+// one spin gives one result even when the console and the board stop together.
+// Checked first: for a lost race this is the reason, not the moved output.
+function guardExpectedSpin(ctx, input) {
+  if (input.expectedSpin === undefined || input.expectedSpin === null) return;
+  const expected = object(input.expectedSpin);
+  const programId = typeof expected.programId === 'string' ? expected.programId : '';
+  const startedAt = typeof expected.startedAt === 'string' ? expected.startedAt : '';
+  if (!programId || !startedAt || programId !== clean(input.id, 120)) {
+    throw ctx.fail(400, '멈출 추첨 회전 정보를 다시 불러오세요', 'expectedSpin');
+  }
+  const spin = activeDrawSpin(ctx.workspace, Date.parse(ctx.now));
+  if (!spin || spin.programId !== programId || spin.startedAt !== startedAt) {
+    throw ctx.fail(409, '전광판 회전이 그사이 끝나 추첨하지 않았습니다. 다른 곳에서 먼저 추첨했거나 회전이 취소·만료되었습니다. 최신 결과를 확인하세요',
+      'expectedSpin', 'DRAW_SPIN_ENDED');
+  }
+}
+
 async function runDrawProgram(ctx, input) {
   requireFeature(ctx, 'draw');
   // The output guard only rides with an explicit stage draw; without the
   // flag it is forged, and a stale draw+output must not apply winners.
   rejectForgedDisplayCombo(ctx, input);
+  guardExpectedSpin(ctx, input);
   if (input.showOnScreen === true) guardExpectedDisplay(ctx, input);
   const { programs, program, module, revision, remaining } = runnableDrawProgram(ctx, input.id, input.expectedRevision);
   const winners = Array.isArray(program.winners) ? program.winners : [];
@@ -1075,6 +1095,10 @@ async function runDrawProgram(ctx, input) {
   // result without a second publish step. The program slot stays the owner
   // of quota and duplicate exclusion; the module is the display surface.
   if (!Array.isArray(module.drawHistory)) module.drawHistory = [];
+  // A result that ends this program's spin says so (spun): every screen then
+  // lands it at the same server moment, whether or not it saw the spin itself.
+  const liveSpin = activeDrawSpin(ctx.workspace, Date.parse(ctx.now));
+  const spun = Boolean(liveSpin && liveSpin.programId === program.id);
   module.drawHistory.unshift({
     id: ctx.commandId,
     programId: program.id,
@@ -1083,6 +1107,7 @@ async function runDrawProgram(ctx, input) {
     at: ctx.now,
     poolCount: poolSize,
     published: true,
+    ...(spun ? { spun: true } : {}),
   });
   // The result replaces the stage spin: a spin of this program, or of another
   // program on the same stage module, ends in the same transaction.
@@ -1124,6 +1149,17 @@ async function runDrawProgram(ctx, input) {
 function startDrawSpin(ctx, input) {
   requireFeature(ctx, 'draw');
   const { programs, program, module } = runnableDrawProgram(ctx, input.programId, input.expectedRevision, 'programId');
+  // The board's start says how many winners it saw. A start that reaches the
+  // server after a result landed (a slow request, aborted only on the client)
+  // must not set the stage spinning again over that result.
+  if (input.expectedWinners !== undefined && input.expectedWinners !== null) {
+    if (!Number.isSafeInteger(input.expectedWinners) || input.expectedWinners < 0) {
+      throw ctx.fail(400, '확인한 당첨 인원을 다시 불러오세요', 'expectedWinners');
+    }
+    if (activeDrawWinners(program).length !== input.expectedWinners) {
+      throw ctx.fail(409, '방금 이 추첨의 결과가 나와 회전을 시작하지 않았습니다. 최신 화면을 확인하세요', 'expectedWinners', 'DRAW_PROGRAM_CHANGED');
+    }
+  }
   const display = ctx.workspace.display;
   const screenOn = list(ctx.event.features).includes('screen') && module.published === true && module.status !== 'DRAFT';
   if (!screenOn || !displayShowsProgramDraw(display, program, ctx.workspace.modules)) {
@@ -1160,8 +1196,10 @@ function cancelDrawSpin(ctx, input) {
   const programId = clean(input.programId, 120);
   if (!programId) throw ctx.fail(400, '추첨 프로그램을 선택하세요', 'programId');
   // An expired spin of the same program is cleared too; anything else is not ours to stop.
+  // With startedAt the cancel names one spin, so a stale cancel never stops a newer spin of the same program.
+  const startedAt = typeof input.startedAt === 'string' ? input.startedAt : '';
   const spin = storedDrawSpin(ctx.workspace);
-  if (!spin || spin.programId !== programId) {
+  if (!spin || spin.programId !== programId || (startedAt && spin.startedAt !== startedAt)) {
     throw ctx.fail(409, '이 추첨은 지금 회전 중이 아닙니다. 최신 상태를 확인하세요', 'programId', 'DRAW_SPIN_NOT_ACTIVE');
   }
   delete ctx.workspace.drawSpin;

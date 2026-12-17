@@ -275,6 +275,10 @@ function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) 
       at: text(result.at, 64),
       published: true,
       ...(result.programName ? { programName: text(result.programName, 80) } : {}),
+      // Which draw program the result belongs to (its id is already public in drawPrograms), and whether it ended a
+      // stage spin: every screen lands a spun result at the same server moment (server/draw-spin.js).
+      ...(typeof result.programId === 'string' && result.programId ? { programId: text(result.programId, 120) } : {}),
+      ...(result.spun === true ? { spun: true } : {}),
       // Stage reference keeps name/company for compatibility plus the safe
       // display metadata (kind/tier/drawn lucky number). Internal winner
       // links, tickets, and contact details never project. Cancelled winners

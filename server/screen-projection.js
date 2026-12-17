@@ -227,7 +227,11 @@ function createEventView(row, now) {
     let nextEdgeAt = revealEdge();
     // 회전은 이 스크린이 그리는 장면 기준으로 다시 정한다(program·rotation은 대형 화면과 장면이 다르다).
     if (Object.hasOwn(projection, 'drawSpin')) {
-      const spin = exposedDrawSpin(raw, display, now, features);
+      // A program screen pinned to one result never spins: its result stays that old winner, so a spin there would
+      // land back on it. Follow screens, ready screens and "latest result" screens move with the new result.
+      const stored = object(content.display);
+      const pinned = content.kind === 'program' && content.readyFollow !== true && typeof stored.drawId === 'string' && stored.drawId !== '';
+      const spin = pinned ? null : exposedDrawSpin(raw, display, now, features);
       workspace.drawSpin = spin ? { programId: spin.programId, startedAt: spin.startedAt } : null;
       if (spin && (nextEdgeAt === null || spin.expiresMs < nextEdgeAt)) nextEdgeAt = spin.expiresMs;
     }
@@ -321,7 +325,8 @@ function createEventView(row, now) {
       if (at > newestAt) { newest = item; newestAt = at; }
     }
     if (!newest) return content;
-    return { ...content, display: { type: 'draw', moduleId: display.moduleId, noticeId: null, drawId: String(newest.id) } };
+    // readyFollow: still the ready scene that follows its program's newest result (a spin may turn on it).
+    return { ...content, readyFollow: true, display: { type: 'draw', moduleId: display.moduleId, noticeId: null, drawId: String(newest.id) } };
   }
 
   function sceneFor(content) {
