@@ -12,7 +12,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { extendFixtureSeed } = require('./web-console-audit.cjs');
-const { messageStep, chooseScheduleDate, openRecipientList, openMessageMore, openMessagePanel, openMessagePreview, closeMessagePreview } = require('./ui-journey-helpers.cjs');
+const { messageStep, chooseScheduleDate, openRecipientList, openMessageMore, openMessagePanel, openMessagePreview, closeMessagePreview, settleConsoleLanding } = require('./ui-journey-helpers.cjs');
 let stage = 'setup';
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -96,11 +96,12 @@ async function main() {
     await fields.waitForURL(/\/form$/);
     await fields.getByRole('heading', { name: '행사 페이지', exact: true, level: 1 }).waitFor();
     assert.match(fields.url(), /\/form$/, 'the old fields address redirects to the form tab');
-    await fields.getByRole('heading', { name: '항목 관리', exact: true }).waitFor();
+    await fields.getByRole('heading', { name: '신청 양식', exact: true, level: 2 }).waitFor();
     await fields.getByRole('button', { name: '항목 추가', exact: true }).click();
     await fields.locator('#field-label').fill('보존할 합성 항목');
     // The draft guard asks before the unsaved field is left through a bundle tab; dismissing keeps the input and the screen.
-    await fields.getByRole('link', { name: '안내 내용', exact: true }).click();
+    // 2026-12-16: 묶음 탭 줄이 없고 「편집할 페이지」 목록의 「공지」가 같은 묶음의 다른 화면으로 가는 링크다.
+    await fields.getByRole('navigation', { name: '편집할 페이지' }).getByRole('link', { name: /^공지/ }).click();
     assert.equal(await fields.locator('#field-label').inputValue(), '보존할 합성 항목');
     assert.match(fields.url(), /\/form$/);
     accept = true;
@@ -108,7 +109,10 @@ async function main() {
     const programs = await newPage();
     await programs.goto(`${f.baseUrl}/console/events/${f.eventId}/programs`);
     const qa = programs.locator('li').filter({ has: programs.getByRole('heading', { name: '통합 감사 질문', exact: true }) }).first();
-    await qa.locator('summary').first().click();
+    // 2026-12-16: 프로그램 화면은 고른 한 칸만 펼쳐 보인다. 목록의 「통합 감사 질문」 단추로 고르고, 이미 펼쳐 있으면 접지 않는다.
+    if (!await qa.isVisible()) await programs.locator('button[id^="program-choice-"]').filter({ hasText: '통합 감사 질문' }).first().click();
+    await qa.waitFor({ state: 'visible' });
+    if (await qa.locator('details').first().getAttribute('open') === null) await qa.locator('summary').first().click();
     await qa.getByText('질문과 답변은 아래에서 관리하세요.', { exact: false }).waitFor();
     assert.equal(await qa.getByRole('button', { name: '편집', exact: true }).isDisabled(), true);
     assert.equal(await qa.locator('textarea').first().isEnabled(), true);
@@ -226,7 +230,9 @@ async function main() {
     await home.screenshot({ path: path.join(out, 'broken-banner-390.png') });
     stage = 'create dialog date and landing copy';
     const directory = await newPage(); directory.on('dialog', dialog => dialog.dismiss());
-    await directory.goto(`${f.baseUrl}/console`);
+    // 2026-12-14 (AF1): 진행 중인 행사가 하나면 탭의 첫 /console 진입은 그 행사 개요로 열린다. 첫 진입을 거친 뒤 다시 가면 행사 목록이 보인다.
+    if (await settleConsoleLanding(directory, f.baseUrl) === 'overview') await directory.goto(`${f.baseUrl}/console`);
+    await directory.locator('#console-event-directory').waitFor();
     await directory.getByRole('button', { name: '새 행사 만들기', exact: true }).click();
     await directory.locator('#create-date').fill('2027-02-02');
     await directory.getByText('선택한 날짜: 2027.02.02', { exact: false }).waitFor();

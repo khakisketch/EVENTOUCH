@@ -316,6 +316,8 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
   const [showTicketReview, setShowTicketReview] = useState(false);
   const [showScheduleReview, setShowScheduleReview] = useState(false);
   const [scheduleFollowSummary, setScheduleFollowSummary] = useState("");
+  // 행사 날짜를 바꾸면 서버가 프로그램 일정을 같은 날수만큼 옮긴다. 확인 안내는 옮겨졌는지에 맞춰 말한다.
+  const [programsFollowed, setProgramsFollowed] = useState(false);
   // Per-section save state shown in place ("기본 정보를 저장했습니다 · HH:MM").
   // The page-top ConsoleFeedback strip is kept for the latest page-level
   // result; these lines persist per section with a timestamp instead of
@@ -408,6 +410,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     setNotice(null);
     setShowTicketReview(false);
     setShowScheduleReview(false);
+    setProgramsFollowed(false);
     setBasicsStatus(null);
     setFeaturesStatus(null);
     setBasicsOpen(false);
@@ -810,6 +813,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
     if (followParts.length) setShowScheduleReview(true);
     const programFollow = response?.programFollow && typeof response.programFollow === "object" && !Array.isArray(response.programFollow)
       ? response.programFollow as Record<string, unknown> : null;
+    setProgramsFollowed(Boolean(programFollow && count(programFollow.moved) && programFollow.moved > 0));
     const programSummary = programFollow && count(programFollow.moved) && programFollow.moved > 0 ? ` 일정 ${programFollow.moved}개도 새 날짜로 함께 옮겼습니다.` : "";
     const message = checked ? "서버에 설정이 반영된 것을 확인했습니다. 최신 내용을 확인하세요." : attempt.successMessage + ticketSummary + programSummary;
     if (attempt.section === "stage") {
@@ -1543,7 +1547,9 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
         <section className={styles.scheduleReview} aria-labelledby="schedule-review-title">
           <h3 id="schedule-review-title" className={styles.blockTitle}>참가자에게 보이는 안내도 확인해 주세요</h3>
           {scheduleFollowSummary ? <p role="status"><strong>{scheduleFollowSummary}</strong> <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/messages`}>메시지 예약 확인</ProductLink></p> : null}
-          <p>행사 일시는 저장됐지만, 기존에 게시한 프로그램 일정과 공지·장소 안내는 그대로입니다. 여러 날짜에 진행하는 일정일 수 있으니 내용을 확인하고 필요한 경우에만 수정·게시하세요.</p>
+          {programsFollowed
+            ? <p>행사 일시와 함께 프로그램 일정은 새 날짜로 옮겨졌지만, 이미 게시한 공지·장소 안내 글은 그대로입니다. 날짜가 적힌 글이 있으면 확인하고 필요한 경우에만 수정·게시하세요.</p>
+            : <p>행사 일시는 저장됐지만, 기존에 게시한 프로그램 일정과 공지·장소 안내는 그대로입니다. 여러 날짜에 진행하는 일정일 수 있으니 내용을 확인하고 필요한 경우에만 수정·게시하세요.</p>}
           <div className={styles.scheduleReviewLinks}>
             {canWriteEvent(capabilities, "program.save") ? <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/content#content-program`}>프로그램 일정 확인</ProductLink> : null}
             {canWriteEvent(capabilities, "notice.save") ? <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/content#content-notices`}>공지 확인</ProductLink> : null}

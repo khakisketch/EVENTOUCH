@@ -1,5 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
+const { startReportCreate } = require('./ui-journey-helpers.cjs');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { source: axeSource } = require('axe-core');
@@ -80,9 +81,16 @@ async function main() {
       delete latest.reports.find(report => report.id === priorVersion.json.report.id).snapshot.metrics.attendanceReviewVersion;
       await f.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(latest)]);
       await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`);
-      await page.getByRole('button', { name: '보고서 만들기', exact: true }).first().click();
-      const dialog = page.getByRole('dialog', { name: '결과 보고서 만들기' });
-      const reviewed = dialog.getByRole('group', { name: '보고서에 반영할 참가 집계' });
+      // 저장된 보고서가 있으면 목록 머리의 「보고서 만들기」는 숨고 「보고서 이력」 접힘의 「보고서 추가」가 같은 창을 연다.
+      await startReportCreate(page);
+      // 2026-12-16: 보고서 만들기는 창이 아니라 화면 오른쪽의 「보고서 설정」 칸(aside)이다.
+      const dialog = page.locator('aside').filter({ has: page.locator('#report-title') });
+      // 좁은 화면(390)에서는 「보고서 작업 화면」 전환 단추로 「보고서 설정」 칸을 열어야 설정 칸이 보인다.
+      const settingsPane = page.getByRole('group', { name: '보고서 작업 화면' }).getByRole('button', { name: '보고서 설정', exact: true });
+      if (await settingsPane.isVisible().catch(() => false)) await settingsPane.click();
+      const reviewed = dialog.locator('[aria-label="보고서에 반영할 참가 집계"]');
+      // 참가 집계 상세는 확인할 것이 없으면 접혀 있다. 접힌 칸은 innerText에 안 나와 연다.
+      if (!await reviewed.locator('details').evaluate(el => el.open)) await reviewed.locator('summary').click();
       assert.match(await reviewed.innerText(), /출입 기록 확인 필요\s*1명/);
       await dialog.locator('#report-title').fill('화면에서 만든 출입 검토 보고서');
       const [response] = await Promise.all([
@@ -102,7 +110,8 @@ async function main() {
         window.__attendancePrinted = '';
         window.print = () => { window.__attendancePrinted = document.getElementById('eventouch-report-print')?.textContent || ''; };
       });
-      await page.getByRole('button', { name: '인쇄하기', exact: true }).click();
+      // 2026-12-16: 저장된 보고서의 인쇄 단추 이름은 「PDF 출력」이다(같은 printReport를 부른다). 인쇄 문서에 확인 필요 문구가 들어가는지 보는 단언은 그대로다.
+      await page.getByRole('button', { name: 'PDF 출력', exact: true }).click();
       await page.waitForFunction(() => window.__attendancePrinted !== '');
       assert.match(await page.evaluate(() => window.__attendancePrinted), /출입 기록 확인 필요 1명/);
       await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));

@@ -12,7 +12,7 @@ async function confirmInitialStaffDesk(page, { hold = true } = {}) {
   await page.locator('#staff-desk').waitFor();
   const confirmed = (await page.getByRole('region', { name: '데스크 업무 방향을 확인해 주세요' }).isVisible()) || (await startButton(page).isVisible());
   if (confirmed) await confirmDeskDirection(page);
-  if (hold) await holdResults(page);
+  if (hold && await page.getByLabel('계정·조직·키오스크').isVisible()) await holdResults(page);
   return confirmed;
 }
 
@@ -33,7 +33,11 @@ async function confirmDeskDirection(page, direction = '(?:입장|퇴장)') {
   await confirm.click();
   await confirm.waitFor({ state: 'hidden' });
   if (opensCamera) await page.getByRole('button', { name: '카메라 끄기', exact: true }).waitFor({ state: 'attached', timeout: 4000 }).catch(() => {});
-  await page.getByLabel('계정·조직·키오스크').waitFor({ state: 'visible', timeout: 15000 });
+  // 확인이 곧 카메라를 열어서, 카메라 묶음을 불러오지 못하게 막은 감사(chunk 장애)에서는 데스크 메뉴 대신 「화면 파일을 불러오지 못했습니다」가
+  // 화면을 대신한다. 둘 중 어느 쪽이든 확인이 끝난 상태이므로 함께 기다리고, 장애 화면이면 카메라 끄기·접기는 건너뛴다.
+  const menu = page.getByLabel('계정·조직·키오스크');
+  await menu.or(page.getByRole('heading', { name: /화면.*불러오/ })).first().waitFor({ state: 'visible', timeout: 15000 });
+  if (!await menu.isVisible()) return;
   await turnCameraOff(page);
   await page.evaluate(() => document.querySelector('details')?.removeAttribute('open'));
 }

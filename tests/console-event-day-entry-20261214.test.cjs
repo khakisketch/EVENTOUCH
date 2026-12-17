@@ -51,7 +51,8 @@ test('진행 단계 카드: 막대는 고정, 단계를 누르면 빠진 것이 
   const overview = read('console/events/[id]/EventOverview.tsx');
   assert.match(overview, /const timeOver = currentStage === "LIVE" && Number\.isFinite\(endedAt\) && now\.getTime\(\) > endedAt;/u);
   assert.match(overview, /\{stageCard\}/u);
-  assert.match(overview, /eventId=\{eventId\} onStageChanged=\{\(\) => reloadOverview\(\)\}/u);
+  // 2026-12-17: canChangeStage (event.stage permission) sits between eventId and onStageChanged.
+  assert.match(overview, /eventId=\{eventId\}[^<]*?onStageChanged=\{\(\) => reloadOverview\(\)\}/u);
   assert.match(overview, /stageTransitionGuard\(/u, 'the same guard as the settings screen');
   assert.doesNotMatch(overview, /event\.stage[^\n]*timeOver|timeOver[^\n]*postCommand/u, 'the card never changes the stage itself');
   const card = read('console/events/[id]/StageProgress.tsx');

@@ -677,6 +677,8 @@ async function main() {
         task.fields = ['내용 보기', '공유 완료로 표시', '공유 완료·잠금'];
         // Reports are tabs now; the new one opens on creation, otherwise pick it from the tab list.
         if (!await page.locator('#report-detail').isVisible().catch(() => false)) {
+          // 저장한 보고서 탭은 접힌 「보고서 이력」 안에 있어 접힘을 먼저 연다(탭을 알아볼 수 있으려면 열려 있어야 한다).
+          if (!await page.getByRole('tablist', { name: '보고서 선택' }).count()) await page.locator('summary').filter({ hasText: /^보고서 이력/ }).click();
           const tab = page.getByRole('tablist', { name: '보고서 선택' }).getByRole('tab', { name: new RegExp(REPORT_TITLE) });
           await touchOk(tab, '보고서 탭');
           await act('click', () => tab.click());
@@ -725,7 +727,7 @@ async function main() {
       // ---- Phase 7: result notice as a SIMULATED campaign (never a send) ----
       await measure('result-notify', '결과 안내 모의 발송 (메시지 작성 → 모의 기록 → 확정)', async (act, task, { touchOk }) => {
         task.screens = [eventPath('/messages')];
-        task.fields = ['#campaign-title', '#campaign-body', '모의 발송으로 기록 checkbox', '직접 고르기 목록 열기/닫기', '표시 N명 모두 선택 checkbox', '발송 검토', '모의 발송 기록'];
+        task.fields = ['#campaign-title', '#campaign-body', '실제 전송 없이 모의 기록 checkbox', '직접 고르기 목록 열기/닫기', '표시 N명 모두 선택 checkbox', '발송 검토', '모의 기록 남기기'];
         if (before) await menuTo('/messages', '#campaign-title', act);
         else {
           // The detail next step lives in the settings rail; on phones pick 보고서 설정 first.

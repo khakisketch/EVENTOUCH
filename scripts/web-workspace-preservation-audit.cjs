@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { openCampaignDetail } = require('./ui-journey-helpers.cjs');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { source: axeSource } = require('axe-core');
@@ -62,10 +63,10 @@ async function main() {
     assert.equal(reservation.status, 201, JSON.stringify(reservation.json));
     const beforeAuditDamage = await read(); beforeAuditDamage.audit = { original: '복구할 이력' }; await write(beforeAuditDamage);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`);
-    await page.getByRole('button', { name: '합성 예약 안내 상세', exact: true }).click();
-    const detail = page.locator(`[id="campaign-detail-${reservation.json.message.id}"]`);
+    // 2026-12-16: 메시지 상세는 행 안 펼침이 아니라 「메시지 상세」 서랍이다. 경고와 「예약 취소」는 그 서랍 안에 있다.
+    const detail = await openCampaignDetail(page, '합성 예약 안내');
     await detail.getByText(/행사 활동 기록을 확인할 수 없어/).waitFor();
-    assert.equal(await page.locator(`[id="campaign-${reservation.json.message.id}"]`).getByRole('button', { name: '예약 취소', exact: true }).isDisabled(), true);
+    assert.equal(await detail.getByRole('button', { name: '예약 취소', exact: true }).isDisabled(), true);
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
@@ -77,9 +78,10 @@ async function main() {
     beforeAuditDamage.audit = [];
     await write(beforeAuditDamage);
     await page.reload();
-    await page.getByRole('button', { name: '합성 예약 안내 상세', exact: true }).click();
+    const repaired = await openCampaignDetail(page, '합성 예약 안내');
+    await repaired.getByRole('button', { name: '예약 취소', exact: true }).waitFor();
     assert.equal(await page.getByText(/행사 활동 기록을 확인할 수 없어/).count(), 0, 'warning clears after the record is repaired');
-    assert.equal(await page.locator(`[id="campaign-${reservation.json.message.id}"]`).getByRole('button', { name: '예약 취소', exact: true }).isEnabled(), true);
+    assert.equal(await repaired.getByRole('button', { name: '예약 취소', exact: true }).isEnabled(), true);
     assert.deepEqual(errors, []);
     await context.close();
     console.log('Blocked create preserves entered values; repaired create persists once without replacing other data');

@@ -22,7 +22,12 @@ test('the stage and intake menus are gone, with the code that only they used', (
   // The grants and actor read that only the menus needed are not read any more.
   // Reopened 2026-12-16 (AF6, owner 2026-12-14 "행사 설정의 「진행 단계」를 없애고 개요에서"): the stage move itself now runs in the
   // overview's 「진행 단계」 card (StageTransition), so the overview reads the archive facts the move needs; the menus stay gone.
-  assert.doesNotMatch(overview, /canChangeStage|canChangeIntake|openModuleCount|actorRef|\/api\/auth\/me|event-capabilities/u);
+  assert.doesNotMatch(overview, /canChangeIntake|openModuleCount|actorRef/u);
+  // Reopened 2026-12-17: the 「진행 단계」 card runs the move, so it must not offer the transition to an account the server would refuse.
+  // The menus' broad grant reads stay gone; the overview reads the session role once and the event's own memberships (already in the
+  // bootstrap) and asks the same canWriteEvent(.., "event.stage") the server mirrors. No permission means a note instead of the button.
+  assert.match(overview, /canWriteEvent\(\{ role: sessionActor\.role, userId: sessionActor\.userId, memberships: overview\.memberships, eventId \}, "event\.stage"\)/u);
+  assert.match(read('events', '[id]', 'StageProgress.tsx'), /canChangeStage === false/u, 'without permission the card shows a note, not the transition');
   // Live users stay: the stage rule where the move runs (now the overview, with the real archive facts and open modules,
   // exactly what 행사 설정 used to pass), and the shared pill shape of the publish chip.
   assert.match(overview, /stageTransitionGuard\(\{[^}]*archiveDataUnavailable: overview\.archiveUnavailable\.length > 0,[^}]*openModules: overview\.openModules \}\)/u);
