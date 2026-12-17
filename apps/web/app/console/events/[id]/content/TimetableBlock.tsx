@@ -210,6 +210,7 @@ export default function TimetableBlock({ eventId, timetable, canWrite, archived,
                 setFile(picked);
               }} />
             <p className={styles.help} id="content-timetable-help">{FILE_HELP}</p>
+            <p className={styles.help}>일정에 이미지를 넣으면 스크린에는 일정 이미지가 대신 나옵니다.</p>
           </div>
           <div>
             <label htmlFor="content-timetable-alt">이미지 설명</label>

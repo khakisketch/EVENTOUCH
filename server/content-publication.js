@@ -69,7 +69,7 @@ async function publishContent(ctx, kind, input) {
       eventId: ctx.event.id, contentTypes: ['application/pdf'], maxBytes: 600000,
     });
     if (kind === 'program' && draft.image) draft.image = {
-      ...await ctx.resolveFile({ fileId: draft.image.fileId }, { eventId: ctx.event.id, contentTypes: ['image/png', 'image/jpeg'], maxBytes: 499999 }),
+      ...await ctx.resolveFile({ fileId: draft.image.fileId }, { eventId: ctx.event.id, contentTypes: ['image/png', 'image/jpeg'], maxBytes: 499999, operatorOnly: true }),
       alt: draft.image.alt,
     };
     if (kind === 'venue' && draft.map) draft.map = {

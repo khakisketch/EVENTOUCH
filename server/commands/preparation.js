@@ -616,7 +616,7 @@ async function saveProgram(ctx, input) {
         throw ctx.fail(400, '일정 이미지에 대한 설명을 입력하세요', 'imageAlt');
       }
       const ref = await ctx.resolveFile({ fileId: value.fileId }, {
-        eventId: ctx.event.id, contentTypes: ['image/png', 'image/jpeg'], maxBytes: 499999,
+        eventId: ctx.event.id, contentTypes: ['image/png', 'image/jpeg'], maxBytes: 499999, operatorOnly: true,
       });
       image = { ...ref, alt: value.alt.trim() };
     }

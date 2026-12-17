@@ -215,10 +215,12 @@ async function main() {
     // 그림은 공개 파일 경로로 열리고(디코드까지) 출처(Referer)를 보내지 않는다.
     await page.waitForFunction(() => { const img = document.querySelector('[data-scene="timetable"] img'); return Boolean(img && img.complete && img.naturalWidth > 0); });
     await sleep(300);
-    const tableLoads = viewer.log.files.filter((file) => file.path === `/api/public/events/${f.slug}/files/${sessionFile.fileId}`);
-    assert.ok(tableLoads.length >= 1 && tableLoads.every((file) => file.status === 200 && file.type === 'image'), `session image loads from the public path: ${JSON.stringify(viewer.log.files)}`);
-    assert.equal(viewer.log.files.filter((file) => file.path.endsWith(`/files/${tableFile.fileId}`)).length, 0, 'the event-wide timetable image is not requested by the screen');
-    assert.equal(await page.locator('[data-scene="timetable"] img').getAttribute('alt'), '개회식 무대 배치도');
+    // 이 행사의 일정은 오늘이 아닌 날(2027-01-16)이라 진행 중·오늘 남은 이미지 일정이 없다 → 행사 전체 타임테이블 이미지가 대신 나온다.
+    // (일정 이미지 선택과 시각 전환은 web-program-image-audit이 오늘 날짜 일정으로 확인한다.)
+    const tableLoads = viewer.log.files.filter((file) => file.path === `/api/public/events/${f.slug}/files/${tableFile.fileId}`);
+    assert.ok(tableLoads.length >= 1 && tableLoads.every((file) => file.status === 200 && file.type === 'image'), `fallback image loads from the public path: ${JSON.stringify(viewer.log.files)}`);
+    assert.equal(viewer.log.files.filter((file) => file.path.endsWith(`/files/${sessionFile.fileId}`)).length, 0, 'a session image that is not live or today is not shown');
+    assert.equal(await page.locator('[data-scene="timetable"] img').getAttribute('alt'), '행사장 층별 시간표');
     assert.ok(tableLoads.every((file) => file.referer === null || file.referer === undefined), `the image request sends no Referer: ${JSON.stringify(tableLoads)}`);
     assert.equal(await page.locator('[data-scene="timetable"] [class*="display-date"], [data-scene="timetable"] .display-date').count(), 1, 'the timetable carries the event date pill');
     await capture(page, 'timetable', { minFont: 18 });

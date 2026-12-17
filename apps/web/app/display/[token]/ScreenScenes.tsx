@@ -139,8 +139,8 @@ function sessionsOf(program: Array<Record<string, unknown>>): Session[] {
 function sessionLive(session: Session, fallbackDate: string, now: number): boolean {
   const date = session.date || fallbackDate;
   if (!now || !date || !session.start || !session.end) return false;
-  const start = Date.parse(`${date}T${session.start}:00`);
-  const end = Date.parse(`${date}T${session.end}:00`);
+  const start = Date.parse(`${date}T${session.start}:00+09:00`);
+  const end = Date.parse(`${date}T${session.end}:00+09:00`);
   return Number.isFinite(start) && Number.isFinite(end) && now >= start && now < end;
 }
 
@@ -157,7 +157,7 @@ export function TimetableScene({ data, stale, lastGoodMs, offsetMs }: CommonProp
   const sessions = sessionsOf(data.program).slice(0, 10);
   const more = data.program.length - sessions.length;
   const image = data.image;
-  const imageTitle = image?.sessionId ? sessions.find((session) => session.id === image.sessionId)?.title ?? "" : "";
+  const imageTitle = image?.title ?? "";
   return (
     <SceneFrame scene="timetable" dateLabel={dateLabel} stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs}>
       <div className={styles.timetable} data-image={image ? "true" : undefined}>

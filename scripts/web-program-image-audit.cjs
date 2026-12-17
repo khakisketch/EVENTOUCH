@@ -244,8 +244,15 @@ async function main() {
 
     // 스크린에 이미지 있는 일정이 B 하나뿐이면 그대로, B도 지우면 목록이 가득 찬다.
     await run('program.save', { id: (await workspace()).program.find((item) => item.title === titleB).id, title: titleB, date: clock.date, start: hhmm(endMinute), end: hhmm(endMinute + 45), place: '분과실', description: '', published: true, image: null });
+    // 일정 이미지가 하나도 없으면 행사 전체 타임테이블 이미지가 대신 나온다(옛 행사가 화면 그림을 잃지 않게).
+    await viewer.waitForFunction((alt) => document.querySelector('[data-scene="timetable"] img')?.alt === alt, '행사장 층별 시간표', { timeout: 15000 });
+    check('with no session image the event timetable image is the fallback (pushed, no reload)', (await viewer.evaluate(() => window.__noReload)) === 'same-document');
+    check('the fallback figure is the event timetable file', (await viewer.locator('[data-scene="timetable"] img').getAttribute('src')).endsWith(`/files/${tableFile.fileId}`));
+    await viewer.screenshot({ path: path.join(out, 'screen-fallback-landscape.png') });
+    // 둘 다 없으면 그림 없이 목록이 전체 너비를 쓴다.
+    await run('timetable.save', { timetable: null, expected: { fileId: tableFile.fileId, alt: '행사장 층별 시간표' } });
     await viewer.waitForFunction(() => !document.querySelector('[data-scene="timetable"] img'), null, { timeout: 15000 });
-    check('with no session image left the screen shows the list alone (pushed, no reload)', (await viewer.evaluate(() => window.__noReload)) === 'same-document');
+    check('with no image at all the screen shows the list alone (pushed, no reload)', (await viewer.evaluate(() => window.__noReload)) === 'same-document');
     const fullWidth = await viewer.evaluate(() => { const list = document.querySelector('[data-scene="timetable"] ul'); return list ? list.getBoundingClientRect().width / innerWidth : 0; });
     check('the list takes the full width without an image', fullWidth > 0.6);
     await viewer.screenshot({ path: path.join(out, 'screen-no-image-landscape.png') });
@@ -253,6 +260,15 @@ async function main() {
     await sleep(400);
     await viewer.screenshot({ path: path.join(out, 'screen-no-image-portrait.png') });
 
+    // 콘솔 타임테이블 블록의 안내 한 줄(1440·390).
+    await operator.getByRole('button', { name: /일정 목록으로/ }).click().catch(() => {});
+    await operator.locator('#content-timetable-file').waitFor();
+    check('the timetable block explains that session images replace it on the screen', await operator.getByText('일정에 이미지를 넣으면 스크린에는 일정 이미지가 대신 나옵니다.').isVisible());
+    await operator.locator('#content-timetable-file').evaluate((node) => node.scrollIntoView({ block: 'center' }));
+    await operator.screenshot({ path: path.join(out, 'console-timetable-help-1440.png') });
+    await operator.setViewportSize({ width: 390, height: 844 });
+    await operator.locator('#content-timetable-file').evaluate((node) => node.scrollIntoView({ block: 'center' }));
+    await operator.screenshot({ path: path.join(out, 'console-timetable-help-390.png') });
     check('no page errors on any surface', errors.length === 0 && phoneErrors.length === 0 && viewerErrors.length === 0);
     if (errors.length || phoneErrors.length || viewerErrors.length) console.log(JSON.stringify({ errors, phoneErrors, viewerErrors }));
   } finally {

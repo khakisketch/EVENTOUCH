@@ -134,3 +134,33 @@ test('a copied event never reuses a session image file', async () => {
     assert.ok(!item.draft || !item.draft.image, 'draft copy has no image');
   }
 });
+
+test('a guest-uploaded file cannot become a session image (save), and a file deleted after save blocks publication', async () => {
+  const guestFile = `file-${randomUUID()}`;
+  await harness.database.query(
+    `INSERT INTO stored_files (id, event_id, storage_key, original_name, content_type, size_bytes, created_by)
+     VALUES ($1, $2, $3, 'g.png', 'image/png', 4, NULL)`, [guestFile, id, `eventouch/${id}/${guestFile}`]);
+  const refused = await command('program.save', { ...base, title: '게스트 파일', image: { fileId: guestFile, alt: '게스트' } });
+  assert.equal(refused.status, 400, JSON.stringify(refused.json));
+  const draft = await command('program.save', { ...base, title: '삭제될 파일', mode: 'draft', image: { fileId: second.fileId, alt: '곧 삭제' } });
+  assert.equal(draft.status, 201, JSON.stringify(draft.json));
+  await harness.database.query('UPDATE stored_files SET deleted_at = now() WHERE id = $1', [second.fileId]);
+  const publish = await command('program.publish', { id: draft.json.program.id, published: true, expectedVersion: draft.json.program.version });
+  assert.equal(publish.status, 404, JSON.stringify(publish.json));
+  assert.equal((await stored()).program.find((item) => item.id === draft.json.program.id).published, false);
+});
+
+test('the programs permission lets a MANAGER save a session image, while the STAFF role stays refused even with that grant', async () => {
+  await insertAccount(harness.database, { id: 'pi-manager-programs', role: 'MANAGER', name: '프로그램 매니저', email: 'pi-manager-programs@fixture.invalid', orgId: LEGACY_ORG });
+  await insertMembership(harness.database, 'pi-manager-programs', id, ['programs']);
+  const manager = await sessionCookie(harness, 'pi-manager-programs');
+  const fresh = await upload(id, floorplanPng(), 'image/png', 'manager.png');
+  const saved = await command('program.save', { ...base, title: '프로그램 권한 매니저', image: { fileId: fresh.fileId, alt: '매니저 그림' } }, manager);
+  assert.equal(saved.status, 201, JSON.stringify(saved.json));
+  assert.equal(saved.json.program.image.fileId, fresh.fileId);
+  await insertAccount(harness.database, { id: 'pi-staff-programs', role: 'STAFF', name: '프로그램 스태프', email: 'pi-staff-programs@fixture.invalid', orgId: LEGACY_ORG });
+  await insertMembership(harness.database, 'pi-staff-programs', id, ['programs']);
+  const staff = await sessionCookie(harness, 'pi-staff-programs');
+  const refused = await command('program.save', { ...base, title: '스태프 시도', image: { fileId: fresh.fileId, alt: '스태프 그림' } }, staff);
+  assert.equal(refused.status, 403, JSON.stringify(refused.json));
+});

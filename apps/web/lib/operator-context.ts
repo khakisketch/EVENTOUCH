@@ -792,9 +792,11 @@ export function confirmsContentCommand(command: string, payload: unknown, value:
         program.description !== (typeof input.description === "string" ? input.description.trim() : "") ||
         (input.mode !== "draft" && program.published !== (input.published === true))) return false;
     if (Object.hasOwn(input, "attachment")) {
-      if (input.attachment === null) return program.attachment == null;
-      return asRecord(program.attachment)?.fileId === asRecord(input.attachment)?.fileId &&
-        typeof asRecord(input.attachment)?.fileId === "string";
+      const attachmentOk = input.attachment === null
+        ? program.attachment == null
+        : asRecord(program.attachment)?.fileId === asRecord(input.attachment)?.fileId &&
+          typeof asRecord(input.attachment)?.fileId === "string";
+      if (!attachmentOk) return false;
     }
     if (Object.hasOwn(input, "image")) {
       if (input.image === null) return program.image == null;
