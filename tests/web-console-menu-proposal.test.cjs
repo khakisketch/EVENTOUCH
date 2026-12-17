@@ -43,7 +43,7 @@ test('the event menu is the proposal\'s seven groups and rows, names verbatim, i
   assert.equal(nav.EVENT_RAIL_PAGE_IDS.length, 24);
   assert.equal(new Set(nav.EVENT_RAIL_PAGE_IDS).size, 24, 'no row twice');
   assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS], nav.EVENT_MENU_GROUPS.flatMap((group) => group.items));
-  assert.equal(nav.EVENT_PINNED_PAGE_IDS, undefined);
+  assert.equal('EVENT_PINNED_PAGE_IDS' in nav, false, 'no pinned row any more');
   for (const pageId of nav.EVENT_RAIL_PAGE_IDS) {
     assert.equal(nav.CONSOLE_PAGES[pageId].title, nav.railLabel(pageId), `${pageId} title is its row name`);
     assert.ok(nav.menuGroupOf(pageId), `${pageId} sits in a group`);

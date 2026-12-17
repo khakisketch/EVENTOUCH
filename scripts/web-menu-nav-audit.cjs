@@ -21,7 +21,7 @@ const out = process.env.EVENTOUCH_CAPTURE_ROOT
   ? path.join(process.env.EVENTOUCH_CAPTURE_ROOT, 'menu-nav')
   : defaultCaptureDir(`menu-nav-${runStamp()}`);
 const ALL_FEATURES = ['poll', 'quiz', 'qa', 'draw', 'survey', 'stamp', 'photo', 'board', 'venue', 'screen', 'reward'];
-const SHOT_ROWS = new Set(['overview', 'operations', 'programsDraw', 'messageTemplates', 'boothsStaff', 'contentProgram', 'attendeePage', 'photos']);
+const SHOT_ROWS = new Set(['overview', 'participantOnsite', 'operations', 'programsDraw', 'messageTemplates', 'boothsStaff', 'contentProgram', 'attendeePage', 'photos']);
 
 async function main() {
   prepareCaptureDir(out);
@@ -88,9 +88,13 @@ async function main() {
           const h1 = page.locator('main h1').first();
           await h1.waitFor({ state: 'visible', timeout: 30000 });
           const title = (await h1.textContent()).trim();
-          assert.equal(title, menuTitle(row.pageId), `${id}: h1`);
+          // The dashboard's h1 is the event name (its row is 참가자 현황, shown as the active row and the 현황 tab).
+          if (row.pageId === 'overview') assert.ok(await page.getByRole('link', { name: '기간 분석', exact: true }).first().isVisible(), `${id}: 현황 | 기간 분석 switch`);
+          else assert.equal(title, menuTitle(row.pageId), `${id}: h1`);
           const body = await page.locator('main').innerText();
           assert.ok(!/찾을 수 없|문제가 생겼|다시 시도해 주세요|404/u.test(body.slice(0, 400)), `${id}: error screen: ${body.slice(0, 120)}`);
+          // 참가자 등록(현장 등록) opens its add form as a modal (the page behind is inert): close it first, as a person would.
+          if (row.pageId === 'participantOnsite') { await page.waitForTimeout(800); await page.screenshot({ path: path.join(out, `${row.pageId}-${width}-form.png`) }); await page.keyboard.press('Escape'); await page.waitForTimeout(600); }
           await openMenu();
           const active = await page.locator(`${container} a[aria-current="page"]`).evaluateAll((els) => els.map((el) => el.textContent.trim().replace(/\s+/gu, ' ')));
           assert.equal(active.length, 1, `${id}: one active row (saw ${JSON.stringify(active)})`);
@@ -99,7 +103,7 @@ async function main() {
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${id}: sideways overflow`);
           if (SHOT_ROWS.has(row.pageId)) await page.screenshot({ path: path.join(out, `${row.pageId}-${width}.png`), fullPage: false });
           checked.push(id);
-        } catch (error) { errors.push(`${id}: ${error.message.split('\n')[0]}`); }
+        } catch (error) { errors.push(`${id}: ${error.message.split('\n').slice(0, 8).join(' | ')}`); }
       }
     }
     if (errors.length) throw new Error(errors.join('\n'));
