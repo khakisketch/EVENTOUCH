@@ -30,7 +30,7 @@ test('V2-2 (AA7): choosing a program on a phone opens it on its own view at the 
 test('V2-3: the report names the denominator of its entry rate', () => {
   const tsx = read('events', '[id]', 'reports', 'ReportsWorkspace.tsx');
   assert.match(tsx, /data-rate-basis>\{state\.metrics\.cancellationReview > 0 \? "신청 상태 기준 등록" : "취소 제외 등록"\} \{state\.metrics\.total\}명 대비/u);
-  assert.match(tsx, /<span>입장률 \(등록 대비\)<\/span>/u);
+  assert.match(tsx, /<span>누적 입장률<\/span>/u);
 });
 
 test('V2-4: the header review names the screen it opens, and the phone preview says where to publish', () => {

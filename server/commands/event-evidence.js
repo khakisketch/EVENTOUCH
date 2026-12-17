@@ -121,4 +121,4 @@ async function apply(ctx) {
   }
 }
 
-module.exports = { COMMANDS, EVIDENCE_SECTIONS, EVIDENCE_IMAGE_TYPES, EVIDENCE_MAX_BYTES, apply };
+module.exports = { COMMANDS, EVIDENCE_SECTIONS, EVIDENCE_IMAGE_TYPES, EVIDENCE_MAX_BYTES, requireOperatorFile, apply };

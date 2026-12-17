@@ -1319,3 +1319,8 @@
 .attendanceReviewDetails[open] > summary::before,
 .analysisDetails[open] > summary::before,
 .diff[open] > summary::before { content: "−"; }
+
+/* Slide-deck report (2026-12-18): the desk holds the slide editor/viewer. */
+.slideDesk { display: grid; gap: var(--s3); min-width: 0; }
+.createNote { display: grid; gap: var(--s2); padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--paper); }
+.createNote p { margin: 0; }
