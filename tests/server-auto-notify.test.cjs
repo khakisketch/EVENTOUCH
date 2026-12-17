@@ -158,7 +158,8 @@ nodeTest('automatic notices are wired as an opt-in maintenance step and a messag
   assert.match(fs.readFileSync('apps/web/lib/event-capabilities.ts', 'utf8'), /"autoNotify\.save": "messages"/u);
   const messages = readMessageWorkspaceSource();
   assert.match(fs.readFileSync('apps/web/app/console/console-ui/console-work-tabs.ts', 'utf8'), /id: "auto-notify-heading", label: "자동 안내"/u);
-  assert.match(messages, /MESSAGE_WORK_TABS\.tabs\.map/u, 'the workspace draws the shared messages tabs');
+  // v1.2 (2026-12-17): 자동 안내 is a tab of 안내 문자 관리 (MESSAGE_TEMPLATE_WORK_TABS), no longer of the send list.
+  assert.match(messages, /MESSAGE_TEMPLATE_WORK_TABS\.tabs\.map/u, 'the workspace draws the shared template/auto-notify tabs');
   assert.match(messages, /active=\{state\.integrations\.connected && state\.messageSchedule\?\.autoConfigured === true\}/u);
   const panel = fs.readFileSync('apps/web/app/console/events/[id]/messages/AutoNotifyPanel.tsx', 'utf8');
   assert.match(panel, /command: "autoNotify\.save"/u);

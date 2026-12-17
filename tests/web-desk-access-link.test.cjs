@@ -63,8 +63,10 @@ test("HD5: the QR dialog says it is operators only and is framed unlike the atte
 });
 
 test("DESK-01/H2: the setup screen links the desk only through the console path (staff freeze stays)", () => {
+  // v1.2 (2026-12-17): /booths/staff (스탭 인증형) is a console route that this workspace names in comments; the frozen /staff screen is what stays unlinked, so comments are not code.
+  const code = (source) => source.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/u.test(line)).join("\n");
   for (const [name, source] of [["DeskAccessLink", link], ["desk-access", read(`${dir}/desk-access.ts`)], ["OperationsWorkspace", ops]]) {
-    assert.doesNotMatch(source, /\/staff[`"/]/u, `${name} has no /staff link`);
+    assert.doesNotMatch(code(source), /\/staff[`"/]/u, `${name} has no /staff link`);
     assert.doesNotMatch(source, /enterHref=/u, `${name} has no enterHref`);
     assert.doesNotMatch(source, /로그인 주소/u, `${name} has no login address copy`);
   }
@@ -92,10 +94,10 @@ test("DESK-03: a STAFF viewer runs the embedded desk only for desks assigned to 
   const work = read("apps/web/app/staff/StaffEventWork.tsx");
   assert.match(work, /if \(!desk \|\| switching \|\| writeLocked \|\| !operatorViewer\) return;/u);
   assert.match(work, /!operatorViewer \? \(\s*\/\/[^\n]*\n\s*<span \/>\s*\) : \(/u, "one direction line only: the staff hint sentence");
-  assert.match(entry, /titleSwitch=\{\(snapshot \? !snapshot\.staff : shellStaff === false\) \? <OnsiteViewSwitch/u, "the tabs show only to a viewer known to be a non-staff role: the snapshot first, else the shell's account role (operators keep them while loading or failed)");
-  assert.match(entry, /const \{ staffViewer: shellStaff \} = useContext\(ConsoleViewContext\);/u);
-  assert.match(entry, /!snapshot && shellStaff === null \? <OnsiteViewSwitchPlaceholder \/>/u, "HD5: a label-free placeholder holds the tab row's place while the role is unknown, so nothing moves when the operator's tabs arrive");
-  assert.match(read("apps/web/app/console/console-ui/ConsoleViewSwitch.tsx"), /export function OnsiteViewSwitchPlaceholder\(\) \{[\s\S]*?data-console-view-switch=""[\s\S]*?inert aria-hidden="true"[\s\S]*?&nbsp;/u);
+  // v1.2 (2026-12-17): the 현장 관리 tab row (OnsiteViewSwitch and its placeholder, HD5) is gone: the other 현장 screens are menu rows of their own, so the
+  // 체크In/Out 펄스 header draws no tab row for any role and a staff account never sees a tab that leads past its desk.
+  assert.doesNotMatch(entry, /OnsiteViewSwitch|titleSwitch=/u, "the desk header has no tab row");
+  assert.doesNotMatch(read("apps/web/app/console/console-ui/ConsoleViewSwitch.tsx"), /OnsiteViewSwitch/u);
   assert.match(read("apps/web/app/console/ConsoleShell.tsx"), /const staffViewer = shellData \? shellData\.role === "STAFF" : null;/u);
   assert.doesNotMatch(entry, /enterHref|href=[{"`]\/staff/u, "the console path never links the frozen /staff screen");
 });

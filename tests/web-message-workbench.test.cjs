@@ -12,10 +12,12 @@ const source = readMessageWorkspaceSource();
 const css = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/events/[id]/messages/MessagingWorkspace.module.css'), 'utf8');
 
 test('message workbench leads with comparable history; the draft lives on the compose route', () => {
-  assert.match(source, /<MessageWorkbench history=\{renderHistory\(\)\} templates=\{/u, 'history, templates and auto-notify render in the workbench; the composer is a route');
-  assert.match(source, /<ConsoleSectionNav mode="tabs" variant="switch" label=\{MESSAGE_WORK_TABS\.navLabel\}/u);
-  assert.match(WORK_TABS, /navLabel: "메시지 업무"/u);
-  assert.match(WORK_TABS, /\{ id: "history-heading", label: "발송 관리" \}/u, 'history tab, no removed reservation tab');
+  // v1.2 (2026-12-17): the history shows on the send rows (문자(알림톡) 발송, 문자 발송 대기 목록); the templates and auto-notify
+  // render in the same workbench on 안내 문자 관리 (view "templates"), whose two tabs are 템플릿 | 자동 안내.
+  assert.match(source, /<MessageWorkbench history=\{view === "templates" \? null : renderHistory\(\)\} templates=\{/u, 'history, templates and auto-notify render in the workbench; the composer is a route');
+  assert.match(source, /<ConsoleSectionNav mode="tabs" variant="switch" label=\{MESSAGE_TEMPLATE_WORK_TABS\.navLabel\}/u);
+  assert.match(WORK_TABS, /MESSAGE_TEMPLATE_WORK_TABS: WorkTabsSpec = \{\s*ariaLabel: "안내 문자 관리 화면",\s*navLabel: "안내 문자 관리 업무"/u);
+  assert.match(WORK_TABS, /\{ id: "history-heading", label: "발송 관리" \}/u, 'history keeps its heading id, no removed reservation tab');
   assert.match(WORK_TABS, /\{ id: "auto-notify-heading", label: "자동 안내" \}/u);
   assert.doesNotMatch(source, /historyOpen|기록 목록 접기|기록 목록 펼치기/u, "W39: the history list is never folded");
   assert.doesNotMatch(source, /composerOpen|id="message-composer"/u, 'no inline composer remains');

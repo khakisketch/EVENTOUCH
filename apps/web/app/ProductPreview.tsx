@@ -1,12 +1,16 @@
 import QRCode from "react-qr-code";
 import { LandingIcon, type LandingIconName } from "./LandingIcons";
+import { CONSOLE_PAGES, EVENT_MENU_GROUPS } from "./console/console-navigation";
 import styles from "./product-preview.module.css";
 
 type Variant = "console" | "live" | "home" | "ticket" | "staff" | "report";
 
-// The console menu as the operator sees it today (console-navigation.ts):
-// one flat list without group labels, 개요 first. Names here must stay product names.
-const RAIL: readonly string[] = ["개요", "참가자", "메시지", "행사 페이지", "행사 운영", "결과 보고서", "행사 설정"];
+// The console menu as the operator sees it today (console-navigation.ts, v1.2): the seven groups of the event menu, the dashboard
+// first. The names come from the menu definition, so the landing never drifts from the product.
+const RAIL: readonly string[] = EVENT_MENU_GROUPS.map((group) => group.label);
+const DASHBOARD = EVENT_MENU_GROUPS[0].label;
+const DASHBOARD_TITLE = CONSOLE_PAGES.overview.title;
+const OPERATIONS_TITLE = CONSOLE_PAGES.operations.title;
 
 // 개요: one big entry number, the counts that explain it, then who came in.
 const COUNTS: ReadonlyArray<{ label: string; hint: string; value: string; tone?: "warn" }> = [
@@ -39,25 +43,25 @@ const STAFF_TOOLS: ReadonlyArray<{ label: string; icon: LandingIconName }> = [
 export default function ProductPreview({ variant }: { variant: Variant }) {
   if (variant === "console") {
     return (
-      <div className={styles.console} role="img" aria-label="개요 구성 예시. 누적 입장 숫자 하나와 신청·승인 상태 목록, 최근 입장 기록">
+      <div className={styles.console} role="img" aria-label="참가자 현황 구성 예시. 누적 입장 숫자 하나와 신청·승인 상태 목록, 최근 입장 기록">
         <div className={styles.workspace}>
           <div className={styles.rail}>
             <strong className={styles.logo}><b>E</b>VENTOUCH</strong>
             <div className={styles.railGroup}>
-              {RAIL.map((item) => <span key={item} data-on={item === "개요" ? "true" : undefined}>{item}</span>)}
+              {RAIL.map((item) => <span key={item} data-on={item === DASHBOARD ? "true" : undefined}>{item}</span>)}
             </div>
           </div>
           <div className={styles.canvas}>
             <p className={styles.crumb}>행사 / 파트너 컨퍼런스</p>
             <div className={styles.head}>
-              <p className={styles.title}>개요</p>
+              <p className={styles.title}>{DASHBOARD_TITLE}</p>
               <span className={styles.live}>진행 중</span>
             </div>
             <div className={styles.board}>
               <div className={styles.entry}>
                 <div className={styles.entryTop}>
                   <span>누적 입장</span>
-                  <span className={styles.openButton}>행사 운영 열기<LandingIcon name="arrow" size={14} /></span>
+                  <span className={styles.openButton}>{OPERATIONS_TITLE} 열기<LandingIcon name="arrow" size={14} /></span>
                 </div>
                 <p className={styles.big}><b>221</b><span>명</span><em>/ 269명</em><i className={styles.rate}>82%</i></p>
                 <div className={styles.meter}><i /></div>
@@ -89,10 +93,10 @@ export default function ProductPreview({ variant }: { variant: Variant }) {
   // number and the latest entries are drawn large enough to read on a phone.
   if (variant === "live") {
     return (
-      <div className={styles.console} role="img" aria-label="개요 구성 예시. 누적 입장 숫자와 최근 입장 기록">
+      <div className={styles.console} role="img" aria-label="참가자 현황 구성 예시. 누적 입장 숫자와 최근 입장 기록">
         <div className={styles.liveCanvas}>
           <div className={styles.head}>
-            <p className={styles.title}>개요</p>
+            <p className={styles.title}>{DASHBOARD_TITLE}</p>
             <span className={styles.live}>진행 중</span>
           </div>
           <div className={styles.entry}>

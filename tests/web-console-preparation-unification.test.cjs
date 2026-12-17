@@ -31,8 +31,17 @@ test('preparation pages render inside the shared ConsolePage frame', () => {
   for (const [pageId, source] of Object.entries(PAGES)) {
     // 행사 운영 (X3, 2026-12-08): the one operations workspace draws both the reception setup view and the 부스 tab, so its frame takes the page id of its view.
     if (pageId === 'operations') {
-      assert.match(source, /const pageId = boothsView \? "booths" : "operations";/u, 'operations names its view page once');
+      // v1.2 (2026-12-17): the 부스 view is two menu rows, picked by the mode hint.
+      assert.match(source, /const pageId = boothsView \? \(modeHint === "STAFF" \? "boothsStaff" : "booths"\) : "operations";/u, 'operations names its view page once');
       assert.match(source, /<ConsolePage\s+pageId=\{pageId\}/u, 'operations uses the shared frame');
+    } else if (pageId === 'content') {
+      // v1.2 (2026-12-17): the content workspace serves three menu rows (공지사항, 타임테이블, 행사장 정보), so its frame takes the page id of its tab.
+      assert.match(source, /const pageId = CONTENT_TAB_PAGE\[tab\];/u, 'content names its tab page once');
+      assert.match(source, /<ConsolePage\s+pageId=\{pageId\}/u, 'content uses the shared frame');
+    } else if (pageId === 'messages') {
+      // v1.2 (2026-12-17): the message screens are three menu rows (발송, 안내 문자 관리, 발송 대기 목록): the frame takes the row of its view, or the compose page.
+      assert.match(source, /<ConsolePage pageId=\{listPageId\}/u, 'messages uses the shared frame for its list views');
+      assert.match(source, /<ConsolePage pageId="messageCompose"/u, 'and for the compose page');
     } else {
       assert.match(source, new RegExp(`<ConsolePage pageId="${pageId}"`), `${pageId} uses the shared frame`);
     }
@@ -67,7 +76,8 @@ test('settings exposes its zones on one workbench page', () => {
   assert.doesNotMatch(PAGES.settings, /label: "참가자 페이지"/u);
   assert.doesNotMatch(PAGES.content, /<ConsoleSectionNav/u);
   // Reopened 2026-12-06 (owner: W73 공통 편집 목록): one body index across 홈·공지·일정·장소·신청 양식.
-  assert.match(PAGES.content, /sectionNav=\{<EventPageSwitch eventId=\{eventId\} current="content"/u);
+  // v1.2 (2026-12-17): the EventPageSwitch bundle is gone; 공지사항·타임테이블·행사장 정보 are menu rows that open this workspace on one tab.
+  assert.doesNotMatch(PAGES.content, /EventPageSwitch|sectionNav=/u);
   for (const id of ['notice', 'program', 'venue']) {
     assert.match(PAGES.content, new RegExp(`contentTab=\\{[^}]*\\}|"${id}": "${id}"|activeTab === "${id}"|case "${id}"`), `content index reaches ${id}`);
   }

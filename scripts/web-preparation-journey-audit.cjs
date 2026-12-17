@@ -89,8 +89,8 @@ async function main() {
       };
       const overview = async () => { await page.locator('#event-metrics-heading').waitFor(); };
       const toOverview = async act => {
-        const target = BEFORE ? page.locator(`.console-subnav-item[href="${base}"]:visible`).first() : page.getByRole('link', { name: '개요로 돌아가기', exact: true }).first();
-        // V3.3: 참가 접수 and 신청 양식 are tabs of their menu items and have no 「개요로 돌아가기」 footer (that is 행사 설정's): the rail is the way
+        const target = BEFORE ? page.locator(`.console-subnav-item[href="${base}"]:visible`).first() : page.getByRole('link', { name: '참가자 현황으로 돌아가기', exact: true }).first();
+        // V3.3: 참가 접수 and 신청 양식 are tabs of their menu items and have no 「참가자 현황으로 돌아가기」 footer (that is 행사 설정's): the rail is the way
         // back, so from those screens the operator opens the overview address.
         if (!BEFORE && !await target.count()) { await act(() => page.goto(`${f.baseUrl}${base}`)); await overview(); return; }
         await act(() => target.click()); await overview();
@@ -179,7 +179,7 @@ async function main() {
         await page.locator('#registration-band-title').waitFor();
         if (!BEFORE) {
           check(`${width} intake deeplink lands on 참가 접수`, new URL(page.url()).pathname.endsWith('/participants/registration') && await page.getByRole('link', { name: '참가 접수', exact: true }).first().isVisible());
-          const fieldLink = page.locator(`main a[href="${base}/form"]`).filter({ visible: true });
+          const fieldLink = page.locator(`main a[data-product-link][href="${base}/form"]`).filter({ visible: true });
           check(`${width} field editing is a separate action`, await fieldLink.isVisible() && await fieldLink.evaluate(node => !node.closest('p')) && (await fieldLink.getAttribute('href')) === `${base}/form`);
           await act(() => page.getByRole('button', { name: '문의처 입력', exact: true }).click());
           const contactLink = page.getByRole('link', { name: '장소 안내의 문의 정보', exact: true });
@@ -251,15 +251,15 @@ async function main() {
         await closeBasics();
         check(`${width} independent save did not commit basic draft`, (await bootstrap()).events.find(e => e.id === id).name === '모집 준비 흐름 검증 행사');
         page.once('dialog', d => d.dismiss());
-        await page.getByRole('link', { name: '개요로 돌아가기', exact: true }).first().click();
+        await page.getByRole('link', { name: '참가자 현황으로 돌아가기', exact: true }).first().click();
         await openBasics();
         check(`${width} dirty return cancellation keeps section and input`, new URL(page.url()).pathname.endsWith('/settings') && await page.locator('#set-name').inputValue() === '저장 전 행사명 초안');
         await page.locator('#set-name').fill('모집 준비 흐름 검증 행사');
         check(`${width} two zones stay mounted (참가 접수 and 진행 단계 moved out)`, await page.locator('[data-settings-section]').count() === 2);
         await closeBasics();
         let stops = 0;
-        while (stops < KEYBOARD_CAP && !await page.getByRole('link', { name: '개요로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement)) { await page.keyboard.press('Tab'); stops += 1; }
-        check(`${width} return reachable within unchanged keyboard40`, stops <= KEYBOARD_CAP && await page.getByRole('link', { name: '개요로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement), { stops });
+        while (stops < KEYBOARD_CAP && !await page.getByRole('link', { name: '참가자 현황으로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement)) { await page.keyboard.press('Tab'); stops += 1; }
+        check(`${width} return reachable within unchanged keyboard40`, stops <= KEYBOARD_CAP && await page.getByRole('link', { name: '참가자 현황으로 돌아가기', exact: true }).first().evaluate(e => e === document.activeElement), { stops });
         await capture('08-sections-draft-guard');
         // Hide one REAL committed response; exact request replays its receipt. The publish is sent from 참가 접수.
         await page.goto(`${f.baseUrl}${base}/participants/registration`);
@@ -288,7 +288,7 @@ async function main() {
         check(`${width} unconfirmed intake locks the other writes`, await page.locator('#registration-capacity').isDisabled());
         await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).click();
         page.once('dialog', d => d.dismiss());
-        await page.getByRole('link', { name: '명단', exact: true }).first().click();
+        await page.getByRole('link', { name: '신청 양식', exact: true }).first().click();
         check(`${width} unconfirmed request protects the tab switch`, new URL(page.url()).pathname.endsWith('/participants/registration'));
         await settingsRecovery.getByRole('button', { name: '같은 요청 다시 시도', exact: true }).click();
         await settingsRecovery.waitFor({ state: 'hidden' });

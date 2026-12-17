@@ -81,7 +81,8 @@ test("content: no autopublish, hidden when it must be, old buttons intact", () =
   assert.match(source, /콘텐츠를 관리할 운영 권한이 없습니다/u);
   // The only fragment reads are the tab deep link (#content-notices etc.) and the 개요 bar's #content-notice-new (opens the empty editor, 2026-12-14),
   // never a handoff for the output operation.
-  const added = source.slice(source.indexOf("noticeDisplayPending")).replace(/useEffect\(\(\) => \{\s*const fromHash[\s\S]*?\}, \[\]\);/u, "").replace(/useEffect\(\(\) => \{\s*if \(state\.kind !== "ready" \|\| window\.location\.hash !== "#content-notice-new"[\s\S]*?\n  \}\);/u, "");
+  // v1.2 (2026-12-17): the same tab-deep-link effect now opens the matching menu row's address (openTab) before reading the hash.
+  const added = source.slice(source.indexOf("noticeDisplayPending")).replace(/useEffect\(\(\) => \{\s*const openTab[\s\S]*?\}, \[\]\);/u, "").replace(/useEffect\(\(\) => \{\s*if \(state\.kind !== "ready" \|\| window\.location\.hash !== "#content-notice-new"[\s\S]*?\n  \}\);/u, "");
   assert.doesNotMatch(added, /localStorage|sessionStorage|location\.hash|useSearchParams/u, "no fragment/query handoff for the direct operation");
 });
 

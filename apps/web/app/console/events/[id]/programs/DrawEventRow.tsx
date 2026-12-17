@@ -48,7 +48,8 @@ export default function DrawEventRow({ event, eventId, featureOn, canRun, screen
   if (event.kind === "lucky" && event.status === "DRAFT") pill = event.configured ? { tone: "ready", label: "번호 배정됨" } : { tone: "prep", label: "번호 미배정" };
   const state = event.status === "OPEN" ? "live" : event.status === "CLOSED" ? "done" : "prep";
   const base = `/console/events/${encodeURIComponent(eventId)}`;
-  const stageHref = closeHref(`${base}/draws${event.hash}`);
+  // The ranked vote has its own address (순위 투표, v1.2); the other stage items stay on 무대 진행.
+  const stageHref = closeHref(event.kind === "vote" ? `${base}/draws/vote` : `${base}/draws${event.hash}`);
   // 경품 지급 is not an event-close destination, so the link is plain (closeHref would throw while a close handoff is active).
   const rewardsHref = `${base}/rewards`;
   const button = stageButton(event, canRun && featureOn);

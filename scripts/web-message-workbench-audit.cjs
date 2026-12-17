@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, openRecipientList, openMessageMore, closeRecipientList, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { messageStep, openRecipientList, openMessageMore, closeRecipientList, confirmMessageSend, menuPath, openTemplatesPage } = require('./ui-journey-helpers.cjs');
 // Reopened 2026-11-24 (owner: 시안 A): the record title now sits under 더 보기, so the always-visible
 // message body is the marker for "the composer is on screen".
 
@@ -312,7 +312,9 @@ async function main() {
     check('history detail opens by keyboard', await page.locator(`#campaign-detail-${failed.id}`).isVisible());
     await shot('detail', 1280, `#campaign-${failed.id}`);
     await detailsButton.click();
-    const template = page.locator('#template-details'); await page.getByRole('tab', { name: '템플릿', exact: true }).click();
+    // v1.2: the template library is its own menu row (안내 문자 관리, tab 템플릿); 「사용」 there opens the composer with the template.
+    await page.goto(menuPath('messageTemplates', f.eventId), { waitUntil: 'networkidle' });
+    const template = page.locator('#template-details'); await openTemplatesPage(page);
     await template.getByRole('button', { name: '사용', exact: true }).first().click();
     const applyTemplate = page.getByRole('button', { name: '템플릿 적용', exact: true });
     if (await applyTemplate.isVisible()) await applyTemplate.click();

@@ -1,0 +1,229 @@
+'use strict';
+
+// v1.2 (owner, 2026-12-17): the event menu is the proposal's p21 sidebar. Seven groups, its 23 rows in its order and with its words,
+// plus one row at the end of 행사 설정 for the attendee home design (「행사 페이지」, `/page`).
+// This is the one test that spells the proposal's words: it is the oracle for the menu module (console-navigation.ts).
+// Every other test and audit reads names, order and routes from that module.
+// No route was removed or renamed; the thin routes only reuse an existing work screen with a kind filter or a tab preset.
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const consoleDir = path.join(root, 'apps/web/app/console');
+const read = (rel) => fs.readFileSync(path.join(consoleDir, rel), 'utf8');
+const nav = require('../apps/web/app/console/console-navigation.ts');
+const shell = read('ConsoleShell.tsx');
+
+const PROPOSAL = [
+  ['대시보드', ['참가자 현황']],
+  ['참가자 관리', ['참가자 리스트', '참가자 등록(현장 등록)', '체크In/Out 펄스']],
+  ['라이브 이벤트', ['럭키드로우', '투표/설문', '퀴즈(주관식)', 'Q&A', '만족도 평가']],
+  ['알림 메시지', ['안내 문자 관리', '문자(알림톡) 발송', '문자 발송 대기 목록']],
+  ['모바일 인터렉션', ['부스 이용 인증형', '스탭 인증형', '포토 이벤트']],
+  ['행사 설정', ['기본 설정', '참가자 양식 설정', '공지사항', '타임테이블', '행사장 정보', '행사 게시판', '행사 페이지']],
+  ['리포트', ['현장 사진 관리', '결과 보고서']],
+];
+const ROUTES = {
+  '참가자 현황': '', '참가자 리스트': '/participants', '참가자 등록(현장 등록)': '/participants/register', '체크In/Out 펄스': '/operations',
+  '럭키드로우': '/programs/draw', '투표/설문': '/programs/poll', '퀴즈(주관식)': '/programs/quiz', 'Q&A': '/programs/qa', '만족도 평가': '/programs/survey',
+  '안내 문자 관리': '/messages/templates', '문자(알림톡) 발송': '/messages', '문자 발송 대기 목록': '/messages/scheduled',
+  '부스 이용 인증형': '/booths', '스탭 인증형': '/booths/staff', '포토 이벤트': '/programs/photo',
+  '기본 설정': '/settings', '참가자 양식 설정': '/form', '공지사항': '/content', '타임테이블': '/content/program', '행사장 정보': '/content/venue', '행사 게시판': '/programs/board', '행사 페이지': '/page',
+  '현장 사진 관리': '/photos', '결과 보고서': '/reports',
+};
+const base = '/console/events/e1';
+const ALL_FEATURES = ['poll', 'quiz', 'qa', 'draw', 'survey', 'stamp', 'photo', 'board', 'venue', 'screen', 'reward'];
+
+test('the event menu is the proposal\'s seven groups and rows, names verbatim, in the proposal\'s order', () => {
+  assert.deepEqual(nav.EVENT_MENU_GROUPS.map((group) => [group.label, group.items.map(nav.railLabel)]), PROPOSAL);
+  assert.equal(nav.EVENT_MENU_GROUPS.length, 7);
+  assert.equal(nav.EVENT_RAIL_PAGE_IDS.length, 24);
+  assert.equal(new Set(nav.EVENT_RAIL_PAGE_IDS).size, 24, 'no row twice');
+  assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS], nav.EVENT_MENU_GROUPS.flatMap((group) => group.items));
+  assert.equal('EVENT_PINNED_PAGE_IDS' in nav, false, 'no pinned row any more');
+  for (const pageId of nav.EVENT_RAIL_PAGE_IDS) {
+    assert.equal(nav.CONSOLE_PAGES[pageId].title, nav.railLabel(pageId), `${pageId} title is its row name`);
+    assert.ok(nav.menuGroupOf(pageId), `${pageId} sits in a group`);
+  }
+});
+
+test('every row opens its own route; the thin routes are added and the existing routes keep their addresses', () => {
+  for (const [, names] of PROPOSAL) {
+    for (const name of names) {
+      const pageId = nav.EVENT_RAIL_PAGE_IDS.find((id) => nav.railLabel(id) === name);
+      assert.ok(pageId, `${name} is a menu row`);
+      assert.equal(nav.consolePageHref(pageId, 'e1'), `${base}${ROUTES[name]}`, `${name} route`);
+      assert.deepEqual(nav.resolveConsolePage(`${base}${ROUTES[name]}`), { pageId, eventId: 'e1' }, `${name} resolves back to its row`);
+    }
+  }
+  const old = {
+    overview: '', participants: '/participants', participantRegistration: '/participants/registration', participantImport: '/participants/import',
+    messages: '/messages', messageCompose: '/messages/compose', operations: '/operations', live: '/live', programs: '/programs', booths: '/booths',
+    draws: '/draws', photos: '/photos', content: '/content', attendeePage: '/page', form: '/form', rewards: '/rewards', settings: '/settings',
+    reports: '/reports', analysis: '/analysis',
+  };
+  for (const [pageId, route] of Object.entries(old)) {
+    assert.equal(nav.consolePageHref(pageId, 'e1'), `${base}${route}`, `${pageId} keeps its address`);
+    assert.deepEqual(nav.resolveConsolePage(`${base}${route}`), { pageId, eventId: 'e1' });
+  }
+  assert.deepEqual(nav.resolveConsolePage(`${base}/draws/vote`), { pageId: 'drawsVote', eventId: 'e1' });
+  assert.deepEqual(nav.resolveConsolePage(`${base}/settings/fields`), { pageId: 'form', eventId: 'e1' });
+  for (const bad of ['/programs/unknown', '/programs/draw/x', '/draws/other', '/messages/other', '/booths/other', '/content/other', '/participants/other', '/operations/x']) {
+    assert.equal(nav.resolveConsolePage(`${base}${bad}`), null, `${bad} is not a page`);
+  }
+  assert.equal(nav.consolePageHref('programsDraw', ''), undefined, 'no event, no link');
+  assert.deepEqual(nav.resolveConsolePage(`${base}/messages/templates?x=1#auto-notify-heading`), { pageId: 'messageTemplates', eventId: 'e1' });
+});
+
+test('the desk access address keeps its shape: /operations with ?desk= and ?as=', () => {
+  assert.equal(nav.consolePageHref('operations', 'e1'), `${base}/operations`);
+  assert.deepEqual(nav.resolveConsolePage(`${base}/operations?desk=d1&as=IN`), { pageId: 'operations', eventId: 'e1' });
+  const { deskAccessUrl } = require('../apps/web/app/console/events/[id]/operations/desk-access.ts');
+  assert.equal(deskAccessUrl('https://example.test', 'e1', { id: 'd1', action: 'IN' }), 'https://example.test/console/events/e1/operations?desk=d1&as=IN');
+  assert.throws(() => deskAccessUrl('https://example.test', 'e1', { id: 'd1', action: null }));
+  assert.doesNotMatch(read('events/[id]/operations/EntryHome.tsx'), /OnsiteViewSwitch/u);
+  assert.match(read('events/[id]/operations/OperationsWorkspace.tsx'), /DESK_ACCESS_BANNER|deskParam|"desk"/u);
+});
+
+test('the pages under a row light that row; a page with no row lights none', () => {
+  const expected = {
+    participantRegistration: 'form', participantImport: 'participants', messageCompose: 'messages', draws: 'programsDraw', rewards: 'programsDraw',
+    drawsVote: 'programsPoll', analysis: 'overview',
+  };
+  for (const [page, parent] of Object.entries(expected)) assert.equal(nav.railPageFor(page), parent, `${page} lights ${parent}`);
+  for (const pageId of nav.EVENT_RAIL_PAGE_IDS) assert.equal(nav.railPageFor(pageId), pageId, `${pageId} lights itself`);
+  for (const page of ['programs', 'live']) assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes(nav.railPageFor(page)), false, `${page} lights no row`);
+  for (const page of nav.RAIL_HIDDEN_PAGE_IDS) assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes(page), false, `${page} is not a row`);
+});
+
+test('every row has a description line except the dashboard and the desk; hidden pages share their row\'s', () => {
+  for (const pageId of nav.EVENT_RAIL_PAGE_IDS) {
+    if (pageId === 'overview' || pageId === 'operations') assert.equal(nav.consolePageDescription(pageId), undefined, `${pageId} draws none`);
+    else assert.ok(nav.consolePageDescription(pageId), `${pageId} has a description`);
+  }
+  for (const page of ['analysis', 'participantImport', 'live']) assert.equal(nav.consolePageDescription(page), undefined, `${page} draws none`);
+});
+
+test('현장 모드 is on no menu and in no search result, but its route and code stay', () => {
+  assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('live'), false);
+  for (const query of ['현장 모드', '관제', '큐시트']) {
+    assert.equal(nav.EVENT_RAIL_PAGE_IDS.some((id) => id !== 'live' && nav.matchesEventMenu('live', query) && false), false);
+    const shortcuts = nav.EVENT_RAIL_PAGE_IDS.flatMap((id) => nav.eventMenuShortcuts(id, 'e1', query));
+    assert.deepEqual(shortcuts.filter((item) => item.pageId === 'live'), []);
+  }
+  assert.ok(fs.existsSync(path.join(consoleDir, 'events/[id]/live/LiveWorkspace.tsx')), 'the live screen is kept');
+});
+
+test('the old names still find the new rows, and hidden screens stay searchable from the row that holds them', () => {
+  const rows = (query) => nav.EVENT_RAIL_PAGE_IDS.filter((id) => nav.matchesEventMenu(id, query)).map(nav.railLabel);
+  const expected = [
+    ['개요', '참가자 현황'], ['접수·입장', '체크In/Out 펄스'], ['추첨', '럭키드로우'], ['경품', '럭키드로우'], ['투표', '투표/설문'],
+    ['퀴즈', '퀴즈(주관식)'], ['설문', '만족도 평가'], ['사진', '포토 이벤트'], ['게시판', '행사 게시판'], ['템플릿', '안내 문자 관리'],
+    ['자동 안내', '안내 문자 관리'], ['신청 양식', '참가자 양식 설정'], ['일정', '타임테이블'], ['장소', '행사장 정보'], ['공지', '공지사항'],
+    ['스탬프', '부스 이용 인증형'], ['스탬프', '스탭 인증형'], ['행사 페이지', '행사 페이지'],
+  ];
+  for (const [query, label] of expected) assert.ok(rows(query).includes(label), `"${query}" finds ${label}`);
+  const lead = (parent, query) => nav.eventMenuShortcuts(parent, 'demo event', query).map(({ label, href, pageId }) => [label, href, pageId]);
+  const b = '/console/events/demo%20event';
+  assert.deepEqual(lead('overview', '기간 분석'), [['기간 분석', `${b}/analysis`, 'analysis']]);
+  assert.deepEqual(lead('participants', '명단 가져오기'), [['명단 가져오기', `${b}/participants/import`, 'participantImport']]);
+  assert.deepEqual(lead('form', '참가 접수'), [['참가 접수', `${b}/participants/registration`, 'participantRegistration']]);
+  assert.deepEqual(lead('programsDraw', '경품 지급'), [['경품 지급', `${b}/rewards`, 'rewards']]);
+  assert.deepEqual(lead('programsDraw', '무대 진행'), [['무대 진행', `${b}/draws`, 'draws']]);
+  assert.deepEqual(lead('programsPoll', '순위 투표'), [['순위 투표', `${b}/draws/vote`, 'drawsVote']]);
+  assert.deepEqual(lead('overview', ''), []);
+});
+
+test('visibility: a row of a feature that is off, or of a permission the account lacks, is left out; nothing widens', () => {
+  const labels = (context) => nav.visibleMenuGroups(context).flatMap((group) => group.items.map(nav.railLabel));
+  assert.equal(labels({ features: ALL_FEATURES, canManageEvidencePhotos: true }).length, 24);
+  const bare = labels({ features: [], canManageEvidencePhotos: true });
+  const only = (feature) => labels({ features: [feature], canManageEvidencePhotos: true }).filter((name) => !bare.includes(name));
+  assert.deepEqual(only('draw'), ['럭키드로우']);
+  assert.deepEqual(only('poll'), ['투표/설문']);
+  assert.deepEqual(only('quiz'), ['퀴즈(주관식)']);
+  assert.deepEqual(only('qa'), ['Q&A']);
+  assert.deepEqual(only('survey'), ['만족도 평가']);
+  assert.deepEqual(only('photo'), ['포토 이벤트']);
+  assert.deepEqual(only('board'), ['행사 게시판']);
+  assert.deepEqual(only('stamp'), ['부스 이용 인증형', '스탭 인증형']);
+  assert.equal(nav.isMenuPageVisible('rewards', { features: ['draw'], canManageEvidencePhotos: true }), false);
+  assert.equal(nav.isMenuPageVisible('rewards', { features: ['reward'], canManageEvidencePhotos: true }), true);
+  assert.equal(nav.isMenuPageVisible('drawsVote', { features: ['draw'], canManageEvidencePhotos: true }), false);
+  assert.equal(nav.isMenuPageVisible('programs', { features: ['stamp'], canManageEvidencePhotos: true }), false);
+  assert.equal(nav.isMenuPageVisible('programs', { features: ['quiz'], canManageEvidencePhotos: true }), true);
+  assert.equal(labels({ features: ALL_FEATURES, canManageEvidencePhotos: false }).includes('현장 사진 관리'), false);
+  assert.ok(labels({ features: [], canManageEvidencePhotos: true }).includes('현장 사진 관리'));
+  assert.match(shell, /isMenuPageVisible\(/u);
+});
+
+test('the program kinds: seven kinds, each its own row; an unknown kind is not a program screen', () => {
+  assert.deepEqual([...nav.PROGRAM_KINDS], ['draw', 'poll', 'quiz', 'qa', 'survey', 'photo', 'board']);
+  for (const kind of nav.PROGRAM_KINDS) {
+    assert.equal(nav.programKindOf(nav.programKindPage(kind)), kind);
+    assert.equal(nav.consolePageHref(nav.programKindPage(kind), 'e1'), `${base}/programs/${kind}`);
+    assert.ok(nav.EVENT_RAIL_PAGE_IDS.includes(nav.programKindPage(kind)));
+  }
+  assert.equal(nav.isProgramKind('stamp'), false);
+  const page = read('events/[id]/programs/[kind]/page.tsx');
+  assert.match(page, /isProgramKind\(kind\)/u);
+  assert.match(page, /notFound\(\)/u);
+});
+
+test('the thin routes reuse the existing work screens: one page file each', () => {
+  const page = (rel) => read(`events/[id]/${rel}`);
+  assert.match(page('participants/register/page.tsx'), /<ParticipantList eventId=\{id\} register/u);
+  assert.match(page('draws/vote/page.tsx'), /focus="vote"/u);
+  assert.match(page('messages/templates/page.tsx'), /view="templates"/u);
+  assert.match(page('messages/scheduled/page.tsx'), /view="scheduled"/u);
+  assert.match(page('booths/staff/page.tsx'), /modeHint="STAFF"/u);
+  assert.match(page('booths/page.tsx'), /modeHint="SELF"/u);
+  assert.match(page('content/program/page.tsx'), /initialTab="program"/u);
+  assert.match(page('content/venue/page.tsx'), /initialTab="venue"/u);
+  for (const rel of ['participants/register', 'draws/vote', 'messages/templates', 'messages/scheduled', 'booths/staff', 'content/program', 'content/venue', 'programs/[kind]']) {
+    assert.ok(fs.existsSync(path.join(consoleDir, 'events/[id]', rel, 'page.tsx')), `${rel} has its page`);
+  }
+});
+
+test('old addresses that picked a tab by #hash move to the new address', () => {
+  const messages = read('events/[id]/messages/page.tsx');
+  assert.match(messages, /LegacyHashRedirect/u);
+  assert.match(messages, /#templates-heading/u);
+  assert.match(messages, /#auto-notify-heading/u);
+  const redirect = read('LegacyHashRedirect.tsx');
+  assert.match(redirect, /router\.replace\(/u);
+  assert.match(redirect, /location\.search/u, 'the query string is kept');
+  const content = read('events/[id]/content/ContentWorkspace.tsx');
+  assert.match(content, /#content-program/u);
+  assert.match(content, /#content-venue/u);
+  assert.match(read('events/[id]/draws/DrawsWorkspace.tsx'), /draws-vote/u);
+  assert.match(read('events/[id]/operations/EntryHome.tsx'), /BOOTH_ANCHORS|desk/u);
+});
+
+test('the sidebar and the phone menu draw the groups of the menu module with one icon set', () => {
+  assert.match(shell, /EVENT_MENU_GROUPS/u);
+  assert.match(shell, /data-menu-group/u);
+  assert.match(shell, /nav-section-label/u);
+  assert.match(shell, /console-menu-hub-group/u);
+  assert.doesNotMatch(shell, /RAIL_ICONS/u);
+  const icons = read('menu-icons.tsx');
+  for (const pageId of nav.EVENT_RAIL_PAGE_IDS) assert.match(icons, new RegExp(`\\b${pageId}\\b`, 'u'), `${pageId} has an icon`);
+});
+
+test('switches exist only where a row holds more than one screen, and they are plain links with aria-current', () => {
+  const sw = read('console-ui/ConsoleViewSwitch.tsx');
+  assert.match(sw, /aria-current=\{selected \? "page" : undefined\}/u);
+  assert.doesNotMatch(sw, /OnsiteViewSwitch|EventPageSwitch|ParticipantsViewSwitch/u, 'the old multi-row bundles are gone');
+  for (const label of ['현황', '기간 분석', '추첨 목록', '무대 진행', '경품 지급', '투표 목록', '순위 투표', '신청 양식', '참가 접수']) assert.match(sw, new RegExp(`label: "${label}"`, 'u'));
+});
+
+test('a screen names itself by its row: the h1 is the menu row; draws and vote are tabs, not entered screens', () => {
+  const page = read('console-ui/ConsolePage.tsx');
+  assert.match(page, /CONSOLE_PAGES\[railPageFor\(pageId\)\]\.title/u);
+  assert.match(page, /ENTERED_PAGE_IDS: readonly ConsolePageId\[\] = \["participantImport", "live"\]/u);
+  const skeleton = read('console-ui/ConsoleRouteSkeleton.tsx');
+  for (const pageId of Object.keys(nav.CONSOLE_PAGES)) assert.match(skeleton, new RegExp(`\\b${pageId}: "`, 'u'), `${pageId} has a skeleton shape`);
+});

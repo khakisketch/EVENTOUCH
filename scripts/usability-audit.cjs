@@ -1451,9 +1451,10 @@ async function main() {
       const { context, page } = await newOperatorPage();
       attachErrorListeners(page, task, baseUrl);
       try {
-        await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/draws`, { waitUntil: 'networkidle', timeout: 30000 });
-        // 추첨·투표 is master-detail: pick the 순위 투표 stage, then unfold its settings.
-        await act(task, () => page.getByRole('button', { name: /^순위 투표/ }).first().click());
+        // v1.2: 순위 투표 is the second tab of the 투표/설문 row (/draws/vote); open it from the 투표/설문 screen's switch.
+        await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/draws/vote`, { waitUntil: 'networkidle', timeout: 30000 });
+        const voteStage = page.getByRole('button', { name: /^순위 투표/ }).first();
+        if (await voteStage.count() && await voteStage.getAttribute('aria-pressed') === 'false') await act(task, () => voteStage.click());
         const voteSetup = page.locator('summary').filter({ hasText: /^투표 설정/ }).first();
         if (!await voteSetup.evaluate((el) => el.parentElement.open)) await act(task, () => voteSetup.click());
         await page.locator('#vote-pick-count').waitFor({ state: 'visible', timeout: 15000 });

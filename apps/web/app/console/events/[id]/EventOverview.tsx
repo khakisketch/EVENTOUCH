@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import Link from "../../../ui/ProductLink";
 import { loginHrefForLocation } from "../../../auth-redirect";
 import { eventStageLabel } from "../../../event-stage";
+import { OverviewViewSwitch } from "../../console-ui/ConsoleViewSwitch";
 import ConsolePage from "../../console-ui/ConsolePage";
 import ConsoleFeedback from "../../console-ui/ConsoleFeedback";
 import ConsoleSection from "../../console-ui/ConsoleSection";
@@ -762,7 +763,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="overview" eventId={eventId} title={shellEventName ?? undefined} eventLine={false} description={"\u00a0"}>
+      <ConsolePage pageId="overview" eventId={eventId} titleSwitch={<OverviewViewSwitch eventId={eventId} current="overview" />} title={shellEventName ?? undefined} eventLine={false} description={"\u00a0"}>
         <ConsoleStatePanel
           kind="loading" shape="overview"
           message="개요를 불러오고 있습니다."
@@ -772,7 +773,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="overview" eventId={eventId} eventLine={false} description={"\u00a0"}>
+      <ConsolePage pageId="overview" eventId={eventId} titleSwitch={<OverviewViewSwitch eventId={eventId} current="overview" />} eventLine={false} description={"\u00a0"}>
         <ConsoleStatePanel
           kind="failed"
           message={state.message}
@@ -979,7 +980,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   }
 
   const fieldOperationsLink = (
-    <Link variant={live ? "primary" : "ghost"} href={`${base}/operations`}>접수·입장 열기</Link>
+    <Link variant={live ? "primary" : "ghost"} href={`${base}/operations`}>체크In/Out 펄스 열기</Link>
   );
 
   // 준비·진행 중 개요의 「지금 할 일」(V3.3 V17): 한 줄에 업무명, 판단 한 줄, 건수, 이동. 조건·순서·목적지는 위 목록 그대로다.
@@ -1033,7 +1034,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       label: "현장 준비",
       state: !liveBlocked ? "done" : currentStage === "READY" ? "todo" : "optional",
       text: liveBlocked ? "가동 중인 입장 데스크가 없습니다" : `입장 데스크 ${overview.openEntryDeskCount}개 가동`,
-      action: "접수·입장 확인",
+      action: "체크In/Out 펄스 확인",
       href: `${base}/operations`,
     },
     {
@@ -1042,7 +1043,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       state: overview.programs.length ? "done" : "optional",
       text: overview.programs.length ? `${overview.programs.length}개 등록` : "등록된 프로그램이 없습니다",
       action: "일정 관리",
-      href: `${base}/content`,
+      href: `${base}/content/program`,
     },
     {
       key: "page",
@@ -1291,7 +1292,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const recentThin = overview.checksAvailable && overview.recent.length === 0;
 
   return (
-    <ConsolePage pageId="overview" eventId={eventId}
+    <ConsolePage pageId="overview" eventId={eventId} titleSwitch={<OverviewViewSwitch eventId={eventId} current="overview" />}
       title={overview.name || "이름 없는 행사"} description={eventMeta} eventLine={false} headerActions={headerActions}
       feedback={(overview.participantsAvailable && overview.cancellationReview > 0) || !overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable ? <>
         {overview.canManageEvent && (!overview.participantsAvailable || !overview.checksAvailable || !overview.modulesAvailable) ? <ConsoleFeedback kind="warning">{[!overview.participantsAvailable ? "참가자" : "", !overview.checksAvailable ? "출입 기록" : "", !overview.modulesAvailable ? "참여 프로그램" : ""].filter(Boolean).join(" · ")} 자료를 확인할 수 없어 일부 현황을 표시할 수 없습니다. 새로고침해도 계속되면 조직 관리자에게 문의하세요.</ConsoleFeedback> : null}
@@ -1322,7 +1323,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             <div className={board.workGrid}>
               {nowSection}
               <OverviewSchedule programs={overview.programs} eventDate={runbookDate} eventStart={overview.start} eventEnd={overview.end} now={now}
-                title={runbookIsToday ? "오늘의 일정" : "행사 일정"} contentHref={`${base}/content`} />
+                title={runbookIsToday ? "오늘의 일정" : "행사 일정"} contentHref={`${base}/content/program`} />
             </div>
           ) : currentStage !== "ARCHIVED" ? nowSection : null}
           {!boardStage ? <ConsoleSection
@@ -1396,9 +1397,9 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             title={runbookIsToday ? "오늘의 일정" : "행사 일정"}
             description={runbook.length ? <span className={styles.runbookMeta}>{runbookIsToday ? `${UPDATED_TIME_FORMAT.format(now)} 기준` : formatEventDate(runbookDate)}</span> : undefined}
             action={runbook.length ? (
-              <Link variant="ghost" href={`${base}/content`}>프로그램 일정</Link>
+              <Link variant="ghost" href={`${base}/content/program`}>프로그램 일정</Link>
             ) : (
-              <Link variant="ghost" className={styles.addIconLink} href={`${base}/content`} aria-label="일정 추가" title="일정 추가">
+              <Link variant="ghost" className={styles.addIconLink} href={`${base}/content/program`} aria-label="일정 추가" title="일정 추가">
                 <PlusIcon />
               </Link>
             )}
@@ -1540,6 +1541,8 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         </div>
       ) : null}
       </div>
+      {/* The 현황 | 기간 분석 tab row is left out on phones (the first screen is short): 기간 분석 is this link there. */}
+      <Link variant="ghost" className={styles.phoneAnalysisLink} href={`${base}/analysis`}>기간 분석 열기</Link>
     </ConsolePage>
   );
 }

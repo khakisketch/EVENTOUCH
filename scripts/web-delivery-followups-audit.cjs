@@ -34,7 +34,8 @@ async function main() {
       await p.evaluate(axe); const violations = await p.evaluate(async () => (await axe.run()).violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id));
       check(`${name}: no blocking accessibility violations`, violations.length === 0);
       check(`${name}: no horizontal overflow`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      const small = await p.locator('button:not(:disabled), summary').evaluateAll(elements => elements.filter(el => { const r = el.getBoundingClientRect(); /* V3.3 V9: the screen-tab strip is the 36px slim underline row on a desktop pointer; phones keep 44px. */ if (el.closest('[data-console-view-switch]') && innerWidth > 768) return false; return r.width > 0 && r.height > 0 && (r.width < 44 || r.height < 44); }).map(el => el.textContent.trim().slice(0, 60)));
+      const small = await p.locator('button:not(:disabled), summary').evaluateAll(elements => elements.filter(el => { const r = el.getBoundingClientRect(); /* V3.3 V9: the screen-tab strip is the 36px slim underline row on a desktop pointer; phones keep 44px. */ if (el.closest('[data-console-view-switch]') && innerWidth > 768) return false; /* v1.2: the sidebar rows (incl. 대형 화면) are 40px on a desktop pointer so the 24-row menu fits one screen; phones keep 46px. */ if (el.closest('.desktop-side-nav') && innerWidth > 768) return false; return r.width > 0 && r.height > 0 && (r.width < 44 || r.height < 44); }).map(el => el.textContent.trim().slice(0, 60)));
+      if (small.length) process.stderr.write(`[delivery-ui] ${name} small controls: ${JSON.stringify(small)}\n`);
       check(`${name}: controls meet 44px targets`, small.length === 0);
     };
     await p.goto(`${f.baseUrl}/console/events/${f.eventId}/programs`, { waitUntil: 'networkidle' });

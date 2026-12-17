@@ -62,3 +62,5 @@
   .indexEntry { flex: 1 0 auto; justify-content: center; padding: 0 var(--s2); min-height: 44px; gap: var(--s1); }
   .indexEntry svg, .indexCount { display: none; }
 }
+
+@media (max-width: 480px) { .switch[data-phone-hidden="true"] { display: none; } }

@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { menuTitle, pageTitle } = require('./ui-journey-helpers.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 
 const DELAY = 900;
@@ -120,8 +121,9 @@ async function main() {
 
       // 2. A tab segment carries the same cue.
       {
-        const { context, page, state } = await open(viewport, { pathName: `${base}/participants` });
-        const segment = page.locator('nav[aria-label="참가자 화면"] a', { hasText: '참가 접수' });
+        const { context, page, state } = await open(viewport, { pathName: `${base}/form` });
+        // v1.2: 참가 접수 is the second tab of 참가자 양식 설정 (신청 양식 | 참가 접수).
+        const segment = page.locator(`nav[aria-label="${menuTitle('form')} 화면"] a`, { hasText: pageTitle('participantRegistration') });
         await segment.waitFor({ timeout: 15000 });
         const name = await segment.innerText();
         state.delay = DELAY;
@@ -129,7 +131,7 @@ async function main() {
         await page.waitForTimeout(450);
         check(`${label}: a tab segment's bar sits inside the pressed segment (measured)`, await insideLink(segment));
         check(`${label}: a tab segment shows the pending bar, keeps its name and the previous screen`,
-          await segment.locator('.nav-link-pending[data-pending="true"]').count() === 1 && (await segment.innerText()) === name && page.url().endsWith('/participants'));
+          await segment.locator('.nav-link-pending[data-pending="true"]').count() === 1 && (await segment.innerText()) === name && page.url().endsWith('/form'));
         await page.waitForURL(/\/participants\/registration$/, { timeout: 20000 });
         await context.close();
       }

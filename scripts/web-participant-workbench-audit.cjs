@@ -12,7 +12,7 @@ const path = require('node:path');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const axe = require('axe-core').source;
-const { openSheetManage } = require('./ui-journey-helpers.cjs');
+const { openSheetManage, menuTitle } = require('./ui-journey-helpers.cjs');
 const { rosterFilterPillName, rosterFilterBadge, rosterFilterValue, rosterFilterRadio, rosterFilterGroup, chooseRosterFilter } = require('./roster-filter-helpers.cjs');
 const before = process.argv.includes('--before');
 const OUT = path.join(process.env.EVENTOUCH_CAPTURE_ROOT || defaultCaptureDir(`participant-workbench-20261027-${runStamp()}`), before ? 'before' : 'after');
@@ -72,8 +72,8 @@ async function main() {
           };
         });
         const titleDrawn = header.titleBox.width > 0 && header.titleBox.height > 0;
-        check(`header@${width}: the visible title names the page on every width; wide screens keep the rail card and lit item, phones put the event name above the title`, header.title === '참가자' && !header.eventLinkInHeader && titleDrawn && (width > 768
-          ? header.railVisible && header.railLit?.includes('참가자') && header.railEventHref?.includes('/console/events/')
+        check(`header@${width}: the visible title names the page on every width; wide screens keep the rail card and lit item, phones put the event name above the title`, header.title === menuTitle('participants') && !header.eventLinkInHeader && titleDrawn && (width > 768
+          ? header.railVisible && header.railLit?.includes(menuTitle('participants')) && header.railEventHref?.includes('/console/events/')
           : header.eventBox?.width > 0 && header.eventBox.height > 0 && header.eventBox.top < header.titleBox.top), header);
         const table = page.getByRole('table', { name: /참가자 목록/ });
         check(`roster@${width}: correct responsive data surface`, width > 768 ? await table.isVisible() : await page.locator('li[class*="participantRow"]').first().isVisible());

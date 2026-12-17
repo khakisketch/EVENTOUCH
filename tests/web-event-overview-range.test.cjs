@@ -153,8 +153,8 @@ test('overview keeps one summary line and the screen is reachable from the resul
   assert.doesNotMatch(overview, /function CustomRangeAnalysis|function PeriodDetails|RANGE_DAYS_CAP/, '운영 현황은 분석 본문을 갖지 않는다');
   assert.match(overview, /href=\{`\$\{base\}\/analysis`\}/);
   const nav = read('apps/web/app/console/console-navigation.ts');
-  // Reopened 2026-12-01: 기간 분석 is a screen under the 결과 보고서 rail item and a switch segment (ReportViewSwitch).
-  assert.equal(require('../apps/web/app/console/console-navigation.ts').railPageFor('analysis'), 'reports');
+  // v1.2 (2026-12-17): 기간 분석 is a screen under the 참가자 현황 menu row (the dashboard) and the second segment of OverviewViewSwitch (it was under 결과 보고서).
+  assert.equal(require('../apps/web/app/console/console-navigation.ts').railPageFor('analysis'), 'overview');
   assert.match(read('apps/web/app/console/console-ui/ConsoleViewSwitch.tsx'), /\{ pageId: "analysis", label: "기간 분석" \}/);
   assert.match(nav, /analysis: \{ label: "기간 분석", title: "기간 분석", scope: "event", layout: "workspace" \}/);
   assert.match(read('apps/web/app/console/events/[id]/analysis/page.tsx'), /PeriodAnalysisWorkspace eventId=\{id\}/);

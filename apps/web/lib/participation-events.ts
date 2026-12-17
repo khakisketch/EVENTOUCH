@@ -297,3 +297,18 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
   { id: "photo", group: "mission", label: "참여 사진", icon: "photo", description: "참가자가 올린 사진을 승인하고 피드로 보여 줍니다.", action: "module", moduleType: "photo" },
   { id: "board", group: "mission", label: "참여 게시판", icon: "board", description: "응원·후기 글을 받고 공개할 글을 고릅니다.", action: "module", moduleType: "board" },
 ];
+
+/**
+ * The program kind (the `/programs/{kind}` menu row) a template belongs to: a module template by its module type, and the draw
+ * stage templates by what they run (룰렛·럭키번호·무대 추첨 → draw, 순위 투표 → poll).
+ */
+export function templateProgramKind(template: EventTemplate): string {
+  if (template.action === "module") return template.moduleType;
+  return template.id === "vote" ? "poll" : "draw";
+}
+
+/** A stage item of the draws screen (not a program module) by the program kind it belongs to: the ranked vote is 투표/설문, the rest 럭키드로우. */
+export function drawEventProgramKind(event: Pick<DrawEvent, "kind">): "poll" | "draw" {
+  return event.kind === "vote" ? "poll" : "draw";
+}
+

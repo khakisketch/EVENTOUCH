@@ -53,8 +53,10 @@ async function main() {
       return route.continue();
     });
     const workspace = async () => (await fixture.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [fixture.eventId])).rows[0].payload;
-    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/draws`, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: /^순위 투표/ }).click();
+    // v1.2: 순위 투표 is the second tab of 투표/설문 (/draws/vote), not a stage button of 무대 진행.
+    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/draws/vote`, { waitUntil: 'networkidle' });
+    const voteStage = page.getByRole('button', { name: /^순위 투표/ }).first();
+    if (await voteStage.count() && await voteStage.getAttribute('aria-pressed') === 'false') await voteStage.click();
     await page.locator('summary').filter({ hasText: /^투표 설정/ }).click();
     await page.locator('summary').filter({ hasText: /^투표 팀 등록/ }).click();
     const team = page.locator('#draws-team-name');
@@ -134,7 +136,11 @@ async function main() {
     assert.equal((await workspace()).teams.filter((entry) => entry.name === reloaded).length, 1);
 
     phase = 'lucky batch lost response and status-only lookup';
+    // v1.2: the lucky numbers belong to 무대 진행 (/draws); the vote stage was on /draws/vote.
+    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/draws`, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /^럭키번호 사전 배정/ }).waitFor();
     await page.getByRole('button', { name: /^럭키번호 사전 배정/ }).click();
+    await page.waitForFunction(() => { const box = document.querySelector('#lucky-preassign-all'); return box && !box.disabled; }, null, { timeout: 15000 });
     await page.getByRole('checkbox', { name: /승인 참가자 전체/ }).check();
     const assign = page.getByRole('button', { name: /명 번호 일괄 배정/ });
     await assign.click();

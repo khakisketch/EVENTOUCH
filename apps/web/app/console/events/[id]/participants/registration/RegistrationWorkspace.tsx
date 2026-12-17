@@ -19,7 +19,7 @@ import ConsoleNotice from "../../../../console-ui/ConsoleNotice";
 import ConsolePage from "../../../../console-ui/ConsolePage";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../../console-ui/ConsoleStatePanel";
 import ConsoleToast from "../../../../console-ui/ConsoleToast";
-import { ParticipantsViewSwitch } from "../../../../console-ui/ConsoleViewSwitch";
+import { FormViewSwitch } from "../../../../console-ui/ConsoleViewSwitch";
 import StatusPill from "../../../../console-ui/StatusPill";
 import { useConsoleDraftGuard } from "../../../../console-draft-guard";
 import { readCloseSnapshot, type CloseSnapshot } from "../../../../console-event-close";
@@ -228,7 +228,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
   const needsPageAttention = Boolean(writes.pending) || Boolean(policyConflict) || Boolean(writes.conflict);
   useEffect(() => { if (needsPageAttention) setDrawer(null); }, [needsPageAttention]);
 
-  const tabs = <ParticipantsViewSwitch eventId={eventId} current="participantRegistration" />;
+  const tabs = <FormViewSwitch eventId={eventId} current="participantRegistration" />;
   if (state.kind === "loading" || (state.kind === "ready" && loadedEventRef.current !== eventId)) {
     return <ConsolePage pageId="participantRegistration" titleSwitch={tabs} eventId={eventId}><ConsoleStatePanel kind="loading" shape="form" message="참가 접수를 불러오고 있습니다." /></ConsolePage>;
   }
@@ -545,7 +545,7 @@ export default function RegistrationWorkspace({ eventId }: { eventId: string }) 
               {isRecoveryBlocked(verificationMode)
                 ? <>
                   <p className={styles.help}>참가자 문의처가 없습니다. 문자로 티켓을 다시 연결할 수 없어, 문의처를 저장하기 전까지 티켓을 잃은 참가자는 물어볼 곳이 없습니다.</p>
-                  <ProductLink variant="ghost" href={`${base}/content#content-venue`}>장소 안내의 문의 정보</ProductLink>
+                  <ProductLink variant="ghost" href={`${base}/content/venue`}>장소 안내의 문의 정보</ProductLink>
                 </>
                 : "참가자 문의처가 없습니다. 티켓을 잃은 참가자가 연락할 곳이 없습니다."}
             </ConsoleFeedback> : null}

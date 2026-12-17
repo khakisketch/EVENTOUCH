@@ -26,6 +26,7 @@ async function openProgram(page, title) {
 }
 
 async function selectTask(page, name) {
+  if (name === '템플릿' && /\/messages(?:[/?#]|$)/.test(page.url())) return openTemplatesPage(page); // v1.2: its own page
   const tab = page.getByRole('tab', { name, exact: true });
   await tab.click();
   await page.waitForFunction(id => document.getElementById(id)?.getAttribute('aria-selected') === 'true', await tab.getAttribute('id'));
@@ -172,6 +173,10 @@ async function settleConsoleLanding(page, baseUrl, timeout = 20000) {
 // 보고서 작성·수정 편집기: 대화상자가 아니라 보고서 화면 오른쪽 칸(aside)에 인라인으로 열린다. 제목 입력(#report-title)을 품은 칸이다.
 function reportEditor(page) {
   return page.locator('aside').filter({ has: page.locator('#report-title') });
+}
+// v1.2: the 문자 템플릿 library is its own page (/messages/templates) instead of a tab of the message screen.
+async function openTemplatesPage(page) {
+  await page.goto(page.url().replace(/\/messages(?:\/[^?#]*)?(?:[?#].*)?$/, '/messages/templates'), { waitUntil: 'networkidle' });
 }
 async function chooseRadio(root, id, value) {
   const choices = await root.locator(`#${id} input[type="radio"]`).all();
@@ -362,6 +367,14 @@ async function openStudioPanel(page, key) {
 // 모바일 룰렛 tabs. Pressing a row selects it; its detail card holds the same settings.
 const DRAW_STAGE_ROW = { '순위 투표': /^순위 투표/, '럭키번호': /^럭키번호 사전 배정/, '모바일 룰렛': /^모바일 룰렛/ };
 async function selectDrawStage(page, name) {
+  // v1.2: the ranked vote has its own page (/draws/vote) under 투표/설문; the other stages stay on /draws.
+  if (name === '순위 투표' && !/\/draws\/vote(?:[?#]|$)/.test(page.url())) {
+    await page.goto(page.url().replace(/\/draws(?:\/[^?#]*)?(?=[?#]|$)/, '/draws/vote'), { waitUntil: 'networkidle' });
+    const voteRow = page.getByRole('button', { name: DRAW_STAGE_ROW[name] });
+    if (await voteRow.count()) { await voteRow.first().click(); await page.waitForFunction((el) => el.getAttribute('aria-pressed') === 'true', await voteRow.first().elementHandle()); }
+    return;
+  }
+  if (name !== '순위 투표' && /\/draws\/vote(?:[?#]|$)/.test(page.url())) await page.goto(page.url().replace('/draws/vote', '/draws'), { waitUntil: 'networkidle' });
   const row = page.getByRole('button', { name: DRAW_STAGE_ROW[name] });
   await row.click();
   await page.waitForFunction((el) => el.getAttribute('aria-pressed') === 'true', await row.elementHandle());
@@ -397,9 +410,22 @@ async function openLocationEditor(page, kind, hasText) {
 
 // 행사 페이지 편집 화면의 공지·일정·장소는 왼쪽 「편집할 페이지」 목록의 버튼이다(탭이 아님; 예전 「장소 안내」 탭은 「장소」).
 // 고른 항목은 aria-selected가 아니라 aria-current="page"다.
+// v1.2: 공지 · 일정 · 장소 are three pages (공지사항 · 타임테이블 · 행사장 정보) of the 행사 설정 group, not buttons of one index.
+// The returned handle presses the sidebar link when it is on screen (an in-app move, so the draft guard still runs) and
+// opens the address otherwise (phones keep the rail closed).
 function contentTab(page, word) {
-  const name = word === '장소 안내' ? '장소' : word;
-  return page.getByRole('navigation', { name: '편집할 페이지' }).getByRole('button', { name: new RegExp(`^${name}`) });
+  const route = { 공지: '', 일정: '/program', '장소 안내': '/venue', 장소: '/venue' }[word] ?? '';
+  const title = { 공지: '공지사항', 일정: '타임테이블', '장소 안내': '행사장 정보', 장소: '행사장 정보' }[word] ?? '공지사항';
+  return {
+    async click() {
+      const link = page.locator('.desktop-side-nav').getByRole('link', { name: title, exact: true }).first();
+      if (await link.isVisible().catch(() => false)) await link.click();
+      else await page.goto(page.url().replace(/\/content(?:\/[^?#]*)?(?=[?#]|$)/, `/content${route}`), { waitUntil: 'networkidle' });
+      await page.waitForURL((url) => url.pathname.endsWith(`/content${route}`));
+      await page.locator('#content-panel').waitFor({ state: 'attached' });
+    },
+    async waitFor() { await page.locator('#content-panel').waitFor({ state: 'attached' }); },
+  };
 }
 // 2026-12-16: 게시·게시 내리기가 성공하면 검토 창이 닫히고 「게시 완료」 알림창이 뜬다. 이전 감사의 「창이 사라짐」은
 // 이제 「완료 알림이 뜨고 확인으로 닫히면 창이 하나도 없음」이다. optional은 응답 유실 복구처럼 같은 영수증을 되받는 길용이다.
@@ -410,4 +436,16 @@ async function settlePublished(page, { optional = false } = {}) {
   if (await popup.count()) await popup.getByRole('button', { name: '확인', exact: true }).click();
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
 }
-module.exports = { settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, openReportAnalysis, reportEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSettingsFeatures, messageGoStep, confirmMessageSend, openStageFold, openSheetManage, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };
+// v1.2 menu: audits read row names, groups and routes from the menu module (the proposal's p21 sidebar) instead of spelling them.
+// tests/web-console-menu-proposal.test.cjs is the one place that spells the proposal's words.
+const consoleNav = require('../apps/web/app/console/console-navigation.ts');
+/** The menu row name of a page id (it is also that screen's h1): menuTitle('operations'). A tab page shows its row's name. */
+function menuTitle(pageId) { return consoleNav.railLabel(consoleNav.railPageFor(pageId)); }
+/** The title a page id carries on its own (a tab keeps its tab name): pageTitle('analysis') === '기간 분석'. */
+function pageTitle(pageId) { return consoleNav.CONSOLE_PAGES[pageId].title; }
+/** The seven menu groups as [{ id, label, items: [{ pageId, label }] }]. */
+function menuGroups() { return consoleNav.EVENT_MENU_GROUPS.map((group) => ({ id: group.id, label: group.label, items: group.items.map((pageId) => ({ pageId, label: consoleNav.railLabel(pageId) })) })); }
+/** The route of a page id for an event, e.g. menuPath('programsQuiz', id) === `/console/events/${id}/programs/quiz`. */
+function menuPath(pageId, eventId) { return consoleNav.consolePageHref(pageId, eventId); }
+
+module.exports = { menuTitle, pageTitle, menuGroups, menuPath, consoleNav, settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, openReportAnalysis, reportEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSettingsFeatures, messageGoStep, confirmMessageSend, openStageFold, openSheetManage, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openTemplatesPage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };

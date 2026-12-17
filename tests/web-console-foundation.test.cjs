@@ -17,6 +17,8 @@ const postcss = webRequire('postcss');
 const ROOT = path.join(__dirname, '..');
 const WEB = path.join(ROOT, 'apps/web');
 const UI = path.join(WEB, 'app/console/console-ui');
+// v1.2 (2026-12-17): the menu is one pure module; names, order and routes are read from it, not spelled again here.
+const menu = require('../apps/web/app/console/console-navigation.ts');
 
 function readWeb(rel) {
   return fs.readFileSync(path.join(WEB, rel), 'utf8');
@@ -55,25 +57,25 @@ test('navigation registry covers every menu page as metadata only', () => {
 
   const unionBlock = nav.match(/export type ConsolePageId =([\s\S]*?);/u);
   assert.ok(unionBlock, 'ConsolePageId union is exported');
-  assert.deepEqual(quotedList(unionBlock[1]), [
-    'events', 'clients', 'team', 'overview', 'participants', 'participantRegistration', 'participantImport',
-    'messages', 'messageCompose', 'operations', 'live', 'programs', 'booths', 'draws', 'photos', 'content',
-    'attendeePage', 'form', 'rewards', 'settings', 'reports', 'analysis',
-  ]);
+  // v1.2 (2026-12-17): the union grew with the proposal rows and the thin routes; the registry must hold exactly the ids of the union.
+  const unionIds = quotedList(unionBlock[1]);
+  assert.deepEqual([...unionIds].sort(), Object.keys(menu.CONSOLE_PAGES).sort(), 'every page id has a registry entry and no entry is extra');
+  for (const id of ['events', 'clients', 'team', 'overview', 'participants', 'participantRegistration', 'participantImport', 'messages', 'messageCompose', 'operations', 'live', 'programs', 'booths', 'draws', 'photos', 'content', 'attendeePage', 'form', 'rewards', 'settings', 'reports', 'analysis']) {
+    assert.ok(unionIds.includes(id), `${id} keeps its page id`);
+  }
 
-  // Reopened 2026-12-01 (메뉴 8개): the menu, the page title and the links use one name per item;
-  // 행사 페이지 is the name of both screens under that item (안내 내용 / 화면 디자인).
+  // v1.2 (2026-12-17): a menu row's name is its registry label (the oracle test spells the proposal's words), so the menu, the page
+  // title and the links use one name per row. Pages that are not rows keep their own plain names, spelled here.
   const labels = {
-    events: '행사', clients: '고객사', team: '팀·권한', overview: '개요',
-    participants: '참가자', participantRegistration: '참가 접수', participantImport: '명단 가져오기', messages: '메시지',
-    messageCompose: '메시지',
-    operations: '행사 운영', live: '현장 모드', programs: '프로그램', booths: '부스', draws: '추첨·투표',
-    photos: '현장 사진', content: '행사 페이지', attendeePage: '행사 페이지', form: '신청 양식',
-    rewards: '경품 지급', settings: '행사 설정', reports: '결과 보고서', analysis: '기간 분석',
+    events: '행사', clients: '고객사', team: '팀·권한',
+    participantRegistration: '참가 접수', participantImport: '명단 가져오기', messageCompose: '문자(알림톡) 발송',
+    live: '현장 모드', programs: '참여 프로그램', draws: '무대 진행', drawsVote: '순위 투표', rewards: '경품 지급', analysis: '기간 분석',
   };
+  for (const pageId of menu.EVENT_RAIL_PAGE_IDS) labels[pageId] = menu.railLabel(pageId);
   for (const [id, label] of Object.entries(labels)) {
     const scope = ['events', 'clients', 'team'].includes(id) ? 'organization' : 'event';
-    assert.match(nav, new RegExp(`${id}: \\{ label: "${label}", title: "[^"]+", (?:description: "[^"]+", )?scope: "${scope}"`, 'u'), `${id} maps label/title/scope`);
+    const escaped = label.replace(/[()/]/gu, '\\$&');
+    assert.match(nav, new RegExp(`${id}: \\{ label: "${escaped}", title: "[^"]+", (?:description: "[^"]+", )?scope: "${scope}"`, 'u'), `${id} maps label/title/scope`);
   }
 
   assert.doesNotMatch(nav, /^import /mu, 'registry stays a pure module');
@@ -83,21 +85,18 @@ test('navigation registry covers every menu page as metadata only', () => {
 test('navigation exposes rail order, root ids and existing routes', () => {
   const nav = readWeb('app/console/console-navigation.ts');
 
-  // Reopened 2026-12-01 (MVP 운영 단순화, 메뉴 8개): one flat rail list with no group labels; since 2026-12-02 (V3.3 V13)
-  // 행사 설정 is the last row of that list. The flat page list is the rail list.
+  // v1.2 (2026-12-17): the rail list is the proposal's seven groups flattened (EVENT_MENU_GROUPS owns names and order; the oracle
+  // test spells them). The old flat 8-item list and its pinned page are gone; the flat page list is still the rail list.
   assert.match(nav, /export const EVENT_PAGE_IDS: readonly ConsolePageId\[\] = EVENT_RAIL_PAGE_IDS;/u, 'the rail list owns the order');
+  assert.match(nav, /export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId\[\] = EVENT_MENU_GROUPS\.flatMap\(\(group\) => group\.items\);/u, 'the rows are the groups flattened');
   assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned page any more');
-  // Reopened 2026-12-06 (owner: W66 행사 운영 연동): 참여 프로그램 is a screen under 행사 운영.
-  assert.deepEqual(
-    quotedList(nav.match(/EVENT_RAIL_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u)[1]),
-    ['overview', 'participants', 'messages', 'content', 'operations', 'reports', 'settings'],
-    'six work items plus 행사 설정 as the last row make the seven menu items',
-  );
-  assert.doesNotMatch(nav, /EVENT_HUBS|ConsoleHub|consoleHubForPage/u, 'the group labels are gone');
-  // Screens under a rail item have no item of their own; 현장 모드 keeps its route but is on no menu.
+  assert.equal(menu.EVENT_MENU_GROUPS.length, 7);
+  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 24);
+  assert.doesNotMatch(nav, /EVENT_HUBS|ConsoleHub|consoleHubForPage/u, 'the old hub groups are gone');
+  // Pages that exist and resolve but have no menu row of their own: each lives under a row (railPageFor) or under none.
   assert.deepEqual(
     quotedList(nav.match(/RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u)[1]).sort(),
-    ['analysis', 'attendeePage', 'booths', 'draws', 'form', 'live', 'messageCompose', 'participantImport', 'participantRegistration', 'photos', 'programs', 'rewards'],
+    ['analysis', 'drawsVote', 'draws', 'live', 'messageCompose', 'participantImport', 'participantRegistration', 'programs', 'rewards'].sort(),
   );
 
   const mainIds = nav.match(/export const MAIN_PAGE_IDS: readonly ConsolePageId\[\] = \[([\s\S]*?)\];/u);
@@ -107,26 +106,28 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   assert.match(nav, /export function consolePageHref\(pageId: ConsolePageId, eventId\?: string\): string \| undefined/u);
   assert.match(nav, /if \(!id\) return undefined;/u, 'event pages without an id yield no link');
   assert.match(nav, /encodeURIComponent\(id\)/u);
-  for (const route of [
-    '"/console"', '"/console/clients"', '"/console/team"',
-    '`${base}/participants/registration`', '`${base}/participants/import`', '`${base}/form`', '`${base}/messages`', '`${base}/messages/compose`', '`${base}/operations`',
-    '`${base}/programs`', '`${base}/booths`', '`${base}/draws`', '`${base}/photos`',
-    '`${base}/content`', '`${base}/page`', '`${base}/rewards`',
-    '`${base}/settings`', '`${base}/reports`',
-  ]) {
-    assert.ok(nav.includes(route), `href covers ${route}`);
+  // v1.2 (2026-12-17): the route table is EVENT_PAGE_PATHS, one entry per page; the thin routes were added and no old route
+  // changed (the oracle test walks every row and old address). Here: the shape of the lookup, plus a sample of each kind.
+  assert.equal(menu.consolePageHref('events'), '/console');
+  assert.equal(menu.consolePageHref('clients'), '/console/clients');
+  assert.equal(menu.consolePageHref('team'), '/console/team');
+  for (const route of ['participants/registration', 'participants/import', 'participants/register', 'messages/compose', 'programs', 'draws', 'draws/vote', 'booths/staff', 'content/program', 'content/venue', 'photos', 'page', 'rewards']) {
+    assert.ok(nav.includes(`"${route}"`), `the route table covers ${route}`);
   }
-  assert.match(nav, /case "overview":\s*\n\s*return base;/u);
+  assert.match(nav, /return rest \? `\$\{base\}\/\$\{rest\}` : base;/u, 'overview is the event base');
+  assert.equal(menu.consolePageHref('overview', 'e1'), '/console/events/e1');
 
   assert.match(nav, /export function resolveConsolePage\(pathname: string\): ConsolePageResolution \| null/u);
   assert.match(nav, /split\(\/\[\?#\]\//u, 'query strings and hashes are ignored');
   assert.match(nav, /decodeURIComponent\(eventMatch\[1\]\)/u);
-  assert.match(nav, /if \(segments\.length === 1\)/u, 'single-segment routes classify exactly');
-  assert.match(nav, /segments\.length === 2 && segments\[0\] === "participants" && segments\[1\] === "import"/u, 'the known import child classifies');
-  assert.match(nav, /segments\.length === 2 && segments\[0\] === "participants" && segments\[1\] === "registration"/u, 'so does the registration child (V3.3)');
-  assert.match(nav, /case "form":\s*\n\s*return \{ pageId: "form", eventId \};/u, '신청 양식 is a single-segment route');
-  assert.match(nav, /segments\[0\] === "settings" && segments\[1\] === "fields"\) \{\s*\n\s*return \{ pageId: "form", eventId \};/u, 'the old fields route resolves to the form tab while it redirects');
-  assert.match(nav, /case "page":\s*\n\s*return \{ pageId: "attendeePage", eventId \};/u);
+  // v1.2 (2026-12-17): the resolver reads the same route table (exact match only, no segment walk), plus the old fields address.
+  assert.match(nav, /PAGE_BY_EVENT_PATH\.get\(rest\)/u, 'only exact known routes classify');
+  assert.match(nav, /if \(rest === "settings\/fields"\) return \{ pageId: "form", eventId \};/u, 'the old fields route resolves to the form screen while it redirects');
+  assert.deepEqual(menu.resolveConsolePage('/console/events/e1/participants/import'), { pageId: 'participantImport', eventId: 'e1' }, 'the known import child classifies');
+  assert.deepEqual(menu.resolveConsolePage('/console/events/e1/participants/registration'), { pageId: 'participantRegistration', eventId: 'e1' }, 'so does the registration child');
+  assert.deepEqual(menu.resolveConsolePage('/console/events/e1/form'), { pageId: 'form', eventId: 'e1' });
+  assert.deepEqual(menu.resolveConsolePage('/console/events/e1/page'), { pageId: 'attendeePage', eventId: 'e1' });
+  assert.equal(menu.resolveConsolePage('/console/events/e1/participants/import-bogus'), null);
   assert.match(nav, /participantImport → participants/u, 'rail parent is caller-derived');
   assert.doesNotMatch(nav, /startsWith\("import\/"\)/u, 'no prefix matching like import-bogus');
 });
@@ -258,9 +259,9 @@ test('feedback and section surfaces reuse tokens with stable semantics', () => {
   assert.ok(order.every((position) => position >= 0));
   assert.deepEqual(order, [...order].sort((a, b) => a - b), 'optional back stays first; the phone event name leads, then title, description and tabs');
   const frame = readUi('ConsolePage.tsx');
-  // Reopened 2026-12-02 (V3.3): the entered screens keep a back link and a hairline; everything else shows a description
+  // v1.2 (2026-12-17): 무대 진행 (draws) is no longer an entered screen: it is a thin screen under 럭키드로우. Reopened 2026-12-02 (V3.3): the entered screens keep a back link and a hairline; everything else shows a description
   // from its menu parent (행사 운영 has none: its registry entry carries no description).
-  assert.match(frame, /const ENTERED_PAGE_IDS: readonly ConsolePageId\[\] = \["participantImport", "draws", "live"\];/u);
+  assert.match(frame, /const ENTERED_PAGE_IDS: readonly ConsolePageId\[\] = \["participantImport", "live"\];/u);
   assert.doesNotMatch(frame, /WORK_FIRST|workFirst/u);
   assert.match(frame, /const description = entered \|\| title \? undefined : consolePageDescription\(pageId\);/u);
   assert.doesNotMatch(frame, /railNamed/u);
@@ -385,7 +386,9 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   assert.match(readWeb(wsDir + 'participants/import/ImportWizard.tsx'), /label: "참가자"/u);
   const fields = readWeb(wsDir + 'settings/fields/FieldsWorkspace.tsx');
   assert.doesNotMatch(fields, /back=\{\{/u, 'the form tab has no back link');
-  assert.match(fields, /pageId="form" sectionLayout="sidebar" sectionNav=\{<EventPageSwitch eventId=\{eventId\} current="form" \/>\}/u);
+  // v1.2 (2026-12-17): the EventPageSwitch bundle and the section sidebar are gone; 참가자 양식 설정 is one menu row whose second tab is 참가 접수.
+  assert.match(fields, /pageId="form" titleSwitch=\{<FormViewSwitch eventId=\{eventId\} current="form" \/>\}/u);
+  assert.doesNotMatch(fields, /EventPageSwitch|sectionLayout="sidebar"/u, 'no bundle switch or section sidebar');
   for (const file of ['settings/fields/FieldsWorkspace.tsx', 'participants/import/ImportWizard.tsx', 'draws/DrawsWorkspace.tsx']) {
     assert.doesNotMatch(readWeb(wsDir + file), /참가 접수로|참여 프로그램 관리 →/u, `${file} has no header-right back button`);
   }
@@ -415,7 +418,8 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   assert.equal(phoneActions.height, 'var(--control-min-size)');
   assert.equal(cssDeclarations(css, `${tabsHeader} .pageTitleGroup`, '(max-width: 768px)')['flex-wrap'], 'nowrap');
   // W10: which screens keep the buttons under the description is one list in the shared frame (several buttons no menu can take).
-  assert.match(readUi('ConsolePage.tsx'), /ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId\[\] = \["content", "attendeePage", "form", "programs", "reports"\]/u);
+  // v1.2 (2026-12-17): the list also names the thin content and program-kind screens.
+  assert.match(readUi('ConsolePage.tsx'), /ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId\[\] = \[\s*"content", "contentProgram", "contentVenue", "attendeePage", "form", "reports",\s*"programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard",\s*\];/u);
   // L1 (review): the skeleton's chip room is the same list, not a second copy.
   assert.match(readUi('ConsolePage.tsx'), /export const ACTIONS_BELOW_PAGE_IDS/u);
   assert.match(readUi('ConsoleRouteSkeleton.tsx'), /import ConsolePage, \{ ACTIONS_BELOW_PAGE_IDS \} from "\.\/ConsolePage";[\s\S]*const CHIP_PAGE_IDS: readonly ConsolePageId\[\] = ACTIONS_BELOW_PAGE_IDS;/u);
@@ -436,8 +440,7 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   assert.doesNotMatch(css, /pageChipAfter|pageChipTitle|\.pageSwitch\s*\{[^}]*order:\s*-1/u);
   // The 36px switch segments are for precise pointers only (the rail's rule); touch keeps 44px.
   assert.match(readUi('console-view-switch.module.css'), /@media \(min-width: 769px\) and \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.switch:not\(\[data-roomy="true"\]\) \.segment\s*\{[^}]*min-height: 36px/u);
-  // 행사 운영 (the desk screens) opts out of the slim segment: 44px on every pointer.
-  assert.match(readUi('ConsoleViewSwitch.tsx'), /ariaLabel="행사 운영 화면" roomy/u);
+  // v1.2 (2026-12-17): the 행사 운영 desk switch (OnsiteViewSwitch) is gone; the roomy opt-out stays in the shared switch for any screen that asks.
   assert.match(readUi('ConsoleViewSwitch.tsx'), /data-roomy=\{roomy \? "true" : undefined\}/u);
 });
 

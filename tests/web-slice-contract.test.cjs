@@ -264,13 +264,15 @@ test('web-attendee-home-command-contracts', () => {
   assert.match(messaging, /럭키번호/);
   // The rail renders registry destinations, not literal duplicate routes.
   const shellNav = read('app/console/ConsoleShell.tsx');
-  assert.match(shellNav, /EVENT_RAIL_PAGE_IDS\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
+  assert.match(shellNav, /group\.items\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
   // Reopened 2026-11-21 (참가자 화면 허브): see railLabel().
   assert.match(shellNav, /railLabel\(pageId\)/);
   assert.match(shellNav, /consolePageHref\(pageId, eventId/);
   const navigation = read('app/console/console-navigation.ts');
-  assert.match(navigation, /draws: \{ label: "추첨·투표"/);
-  assert.match(navigation, /return `\$\{base\}\/draws`/);
+  // v1.2 (2026-12-17): the draws screen is the 무대 진행 tab of 럭키드로우; the route table (EVENT_PAGE_PATHS) is the one place of the addresses.
+  assert.match(navigation, /draws: \{ label: "무대 진행"/);
+  assert.match(navigation, /^  draws: "draws",$/m);
+  assert.match(navigation, /return rest \? `\$\{base\}\/\$\{rest\}` : base;/);
   const staff = readSurfaceModules('app/staff');
   assert.match(staff, /reward\.lookup/);
   assert.match(staff, /reward\.collect/);
@@ -787,16 +789,19 @@ test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {
   // Content authoring and the reward desk are registry destinations inside
   // the event branch; the shell keeps badges, permissions and feature gates.
   const navigation = read('app/console/console-navigation.ts');
-  assert.match(navigation, /content: \{ label: "행사 페이지", title: "행사 페이지"/);
+  // v1.2 (2026-12-17): the content row is named 공지사항 (행사 페이지 is the attendee home design row); addresses live in EVENT_PAGE_PATHS.
+  assert.match(navigation, /content: \{ label: "공지사항", title: "공지사항"/);
   assert.match(navigation, /rewards: \{ label: "경품 지급"/);
-  assert.match(navigation, /return `\$\{base\}\/content`/);
-  assert.match(navigation, /return `\$\{base\}\/rewards`/);
+  assert.match(navigation, /^  content: "content",$/m);
+  assert.match(navigation, /^  rewards: "rewards",$/m);
   // Five hubs own the rail: the active hub expands its pages, the other four
   // stay one row, and the phone menu carries the same map without a
   // horizontal strip.
-  assert.match(shell, /EVENT_RAIL_PAGE_IDS\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
+  assert.match(shell, /group\.items\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
   assert.match(shell, /consolePageHref\(pageId, eventId/);
-  assert.match(shell, /eventFeatures\.includes\("reward"\)/);
+  // v1.2 (2026-12-17): the feature gates moved from literals in the shell to the one pure rule (PAGE_FEATURE_ANY: rewards by `reward`).
+  assert.match(shell, /isMenuPageVisible\(pageId, menuContext\)/);
+  assert.match(navigation, /rewards: \["reward"\],/);
   assert.match(shell, /currentEventMeta/);
   assert.match(shell, /renderEventHubs/);
   assert.match(shell, /renderMobileEventMenu/);
@@ -1178,13 +1183,13 @@ test('web-settings-uses-the-preparation-command-set', () => {
   // The shell renders every live event destination from the registry hubs,
   // not literal duplicate routes.
   const shell = read('app/console/ConsoleShell.tsx');
-  assert.match(shell, /EVENT_RAIL_PAGE_IDS\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
+  assert.match(shell, /group\.items\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
   // Reopened 2026-11-21 (참가자 화면 허브): the rail label comes from railLabel(), which returns the page label except for the merged 참가자 화면 item.
   assert.match(shell, /railLabel\(pageId\)/);
   assert.match(shell, /consolePageHref\(pageId, eventId/);
   const navigation = read('app/console/console-navigation.ts');
   for (const route of ['participants', 'messages', 'operations', 'settings', 'reports']) {
-    assert.match(navigation, new RegExp(`return \\\`\\\${base}\\\/${route}\\\``));
+    assert.match(navigation, new RegExp(`^  ${route}: "${route}",$`, 'm'), `${route} keeps its address in the route table`);
   }
 });
 

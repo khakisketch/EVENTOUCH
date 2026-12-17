@@ -1055,3 +1055,6 @@
 .noticeBar:hover { background: var(--ink); color: var(--paper); }
 .noticeBar:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .noticeBar svg { width: var(--s6); height: var(--s6); flex: none; }
+
+.phoneAnalysisLink { display: none; }
+@media (max-width: 480px) { .phoneAnalysisLink { display: inline-flex; align-items: center; min-height: 44px; } }

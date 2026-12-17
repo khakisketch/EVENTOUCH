@@ -27,7 +27,9 @@ test('event navigation badges count only operator follow-up and link pending app
   const subnav = between(shell, 'function pageHref(', 'function renderEventHubs(');
   // The attention badge also covers manually-due sends; the deep link still
   // lands on the attention history, never a bare list.
-  assert.match(subnav, /showMessageAttentionBadge \|\| showManualDueBadge/u);
+  // v1.2 (2026-12-17): the manually-due badge moved from the messages row to its own row, 문자 발송 대기 목록 (messageScheduled).
+  assert.match(subnav, /pageId === "messageScheduled" && showManualDueBadge/u);
+  assert.match(subnav, /pageId === "messages"[\s\S]*showMessageAttentionBadge/u);
 
   // Badge counts come from the directory event summaries (server-counted
   // pending approvals and attention campaigns), never from a client-side

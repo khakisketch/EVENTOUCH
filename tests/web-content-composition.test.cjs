@@ -22,7 +22,9 @@ const css = read('content.module.css');
 const previewCss = read('content-preview.module.css');
 
 test('content screen uses the unified page index over flat ledgers with one orange add action', () => {
-  assert.match(workspace, /sectionNav=\{<EventPageSwitch[\s\S]*?contentTab=\{activeTab\} onContentTab=\{selectTab\}/u);
+  // v1.2 (2026-12-17): the EventPageSwitch index is gone; 공지사항·타임테이블·행사장 정보 are three menu rows, so the workspace takes its tab from the row's route (initialTab).
+  assert.doesNotMatch(workspace, /EventPageSwitch|sectionNav=/u);
+  assert.match(workspace, /const activeTab = tab;/u);
   assert.match(workspace, /role="region" aria-labelledby=\{`content-tab-\$\{activeTab\}`\}/u);
   assert.doesNotMatch(workspace, /<CountTabs/u);
   assert.doesNotMatch(workspace, /프로그램 일정<\/|label: "프로그램 일정"/u);
@@ -166,14 +168,15 @@ test('the notice body is a rich editor on a small schema, stored as Markdown wit
   assert.match(preview, /imageSrc=\{imageSrc\}/u);
 });
 
-test("unified editing index keeps same-workspace buttons and guarded cross-route links", () => {
+test("the tabs are menu rows: another tab opens at its own address, the same tab restores its preview", () => {
+  // v1.2 (2026-12-17): replaces the unified editing index (EventPageSwitch's 편집할 페이지 buttons and links); that component is gone from the switch module.
   const nav = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/console-ui/ConsoleViewSwitch.tsx'), 'utf8');
-  assert.match(nav, /aria-label="편집할 페이지"/u);
-  assert.match(nav, /current === "content" && onContentTab && content/u);
-  assert.match(nav, /<button \{\.\.\.props\} type="button" onClick=\{\(\) => onContentTab\(content\)\}/u);
-  assert.match(nav, /<Link \{\.\.\.props\} href=\{item.href\}/u);
-  assert.match(nav, /"aria-current": item.selected/);
-  assert.match(workspace, /window.history.replaceState\(window.history.state/u);
+  assert.doesNotMatch(nav, /편집할 페이지|onContentTab|EventPageSwitch/u);
+  assert.match(workspace, /if \(next === activeTab\) \{ setPreviewScreen\(next\); return; \}/u, 'the same tab restores its preview, never discards the editor');
+  assert.match(workspace, /const href = consolePageHref\(CONTENT_TAB_PAGE\[next\], eventId\);\s*if \(href && confirmLeave\(\)\) router\.push\(`\$\{href\}\$\{typeof window === "undefined" \? "" : window\.location\.search\}`\);/, 'another tab is another menu row at its own address, behind the console draft guard (useConsoleLeaveConfirmation)');
+  assert.match(workspace, /useConsoleLeaveConfirmation/u);
+  assert.match(workspace, /confirmLeaveRef\.current\(\)\) router\.replace\(`\$\{href\}\$\{window\.location\.search\}`\)/u, 'the hash/hub tab move asks the guard too and keeps the query');
+  assert.match(workspace, /window.history.replaceState\(null, ""/u);
   assert.match(preview, /<select aria-label="미리볼 화면" value=\{screen\}/u);
 });
 

@@ -17,8 +17,8 @@ import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
+import { CONSOLE_PAGES, consolePageHref } from "../../../console-navigation";
 import ConsolePage from "../../../console-ui/ConsolePage";
-import { OnsiteViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
@@ -278,10 +278,11 @@ function boothStockWarning(capacity: number, used: number): string | null {
  * `view` (X3, 2026-12-08): "desks" is the reception setup view (desks, entry); "booths" is the 부스 tab (booth list, 인증 방식,
  * 스탬프 완주 경품, 부스 지도). Both views are this one workspace, so commands, receipts, conflicts and recovery are never copied.
  */
-export default function OperationsWorkspace({ eventId, publicBase = null, receiveHref, view = "desks" }: { eventId: string; publicBase?: string | null; receiveHref?: string; view?: "desks" | "booths" }) {
+export default function OperationsWorkspace({ eventId, publicBase = null, receiveHref, view = "desks", modeHint }: { eventId: string; publicBase?: string | null; receiveHref?: string; view?: "desks" | "booths"; modeHint?: "SELF" | "STAFF" }) {
   const router = useRouter();
   const boothsView = view === "booths";
-  const pageId = boothsView ? "booths" : "operations";
+  // v1.2: 부스 이용 인증형 (`/booths`, stampMode SELF) and 스탭 인증형 (`/booths/staff`, STAFF) are two menu rows of this one screen.
+  const pageId = boothsView ? (modeHint === "STAFF" ? "boothsStaff" : "booths") : "operations";
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reloadTick, setReloadTick] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -1134,14 +1135,14 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const receiveLink = receiveHref ? <ProductLink variant="ghost" href={receiveHref}>← 접수 화면으로</ProductLink> : undefined;
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId={pageId} titleSwitch={<OnsiteViewSwitch eventId={eventId} current={pageId} />} headerActions={receiveLink} eventId={eventId}>
+      <ConsolePage pageId={pageId} headerActions={receiveLink} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="list" message="현장 운영 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId={pageId} titleSwitch={<OnsiteViewSwitch eventId={eventId} current={pageId} />} headerActions={receiveLink} eventId={eventId}>
+      <ConsolePage pageId={pageId} headerActions={receiveLink} eventId={eventId}>
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
     );
@@ -1430,7 +1431,6 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   return (
     <ConsolePage
       pageId={pageId}
-      titleSwitch={<OnsiteViewSwitch eventId={eventId} current={pageId} />}
       eventId={eventId}
       eventName={state.eventName || undefined}
       headerActions={receiveLink}
@@ -1448,7 +1448,13 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           {!boothsView && canWriteBooth && !canWriteOnsite ? (
             <ConsoleFeedback kind="warning">
               데스크 변경은 현장 운영 권한이 없습니다.
-              {stampEnabled ? <> 부스는 <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/booths`}>부스 탭</ProductLink>에서 변경할 수 있습니다.</> : null}
+              {stampEnabled ? <> 부스는 <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/booths`}>부스 이용 인증형</ProductLink>에서 변경할 수 있습니다.</> : null}
+            </ConsoleFeedback>
+          ) : null}
+          {boothsView && modeHint && stampMode !== null && stampMode !== modeHint ? (
+            <ConsoleFeedback kind="info">
+              지금은 {modeHint === "SELF" ? "스탭 인증형" : "부스 이용 인증형"}으로 운영 중입니다. 스탬프 투어는 한 번에 한 방식만 진행할 수 있습니다.
+              {" "}방식은 아래 「부스 인증 방식」에서 바꿀 수 있고, 진행 중인 방식의 화면은 <ProductLink variant="ghost" href={consolePageHref(modeHint === "SELF" ? "boothsStaff" : "booths", eventId) ?? ""}>{CONSOLE_PAGES[modeHint === "SELF" ? "boothsStaff" : "booths"].label}</ProductLink>입니다.
             </ConsoleFeedback>
           ) : null}
           {boothsView && canWriteOnsite && !canWriteBooth ? (
@@ -1736,8 +1742,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             )}
             {stampMode !== "SELF" && booths.length ? (
               <p className={styles.hint}>
-                스태프 확인 방식입니다. 운영자는 접수·입장 화면에서 참가자 티켓을 확인해 부스 인증을 처리합니다.
-                <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>접수·입장에서 처리</ProductLink>
+                스태프 확인 방식입니다. 운영자는 체크In/Out 펄스 화면에서 참가자 티켓을 확인해 부스 인증을 처리합니다.
+                <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/operations`}>체크In/Out 펄스에서 처리</ProductLink>
               </p>
             ) : null}
           </ConsoleSection>
@@ -1819,6 +1825,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             onSave={(count, prize) => runCommand("stamp.goal.save", { count, prize }, (result) => !prize ? "완주 경품을 껐습니다."
               : `완주 경품을 저장했습니다. 부스 ${count}곳을 인증하면 「${prize}」가 지급 대기로 등록됩니다.${Number(result.minted) > 0 ? ` 이미 기준을 채운 ${Number(result.minted)}명에게 지금 등록했습니다.` : ""}`)}
           />
+          {state.rewardEnabled ? <p className={styles.hint}>완주 경품의 지급 처리는 <ProductLink variant="ghost" href={consolePageHref("rewards", eventId) ?? "#"}>{CONSOLE_PAGES.rewards.title}</ProductLink>에서 합니다.</p> : null}
           <TicketInitialForm
             value={state.ticketInitial}
             busy={busy}

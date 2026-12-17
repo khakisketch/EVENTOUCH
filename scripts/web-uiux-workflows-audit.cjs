@@ -12,7 +12,7 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { extendFixtureSeed } = require('./web-console-audit.cjs');
-const { messageStep, chooseScheduleDate, openRecipientList, openMessageMore, openMessagePanel, openMessagePreview, closeMessagePreview, settleConsoleLanding } = require('./ui-journey-helpers.cjs');
+const { messageStep, chooseScheduleDate, openRecipientList, openMessageMore, openMessagePanel, openMessagePreview, closeMessagePreview, settleConsoleLanding, menuTitle } = require('./ui-journey-helpers.cjs');
 let stage = 'setup';
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -94,14 +94,16 @@ async function main() {
     await fields.goto(`${f.baseUrl}/console/events/${f.eventId}/settings/fields`);
     // The shell already shows the bundle h1 while the client redirect is still replacing the address, so wait for the address itself.
     await fields.waitForURL(/\/form$/);
-    await fields.getByRole('heading', { name: '행사 페이지', exact: true, level: 1 }).waitFor();
+    await fields.getByRole('heading', { name: menuTitle('form'), exact: true, level: 1 }).waitFor();
     assert.match(fields.url(), /\/form$/, 'the old fields address redirects to the form tab');
     await fields.getByRole('heading', { name: '신청 양식', exact: true, level: 2 }).waitFor();
     await fields.getByRole('button', { name: '항목 추가', exact: true }).click();
     await fields.locator('#field-label').fill('보존할 합성 항목');
     // The draft guard asks before the unsaved field is left through a bundle tab; dismissing keeps the input and the screen.
-    // 2026-12-16: 묶음 탭 줄이 없고 「편집할 페이지」 목록의 「공지」가 같은 묶음의 다른 화면으로 가는 링크다.
-    await fields.getByRole('navigation', { name: '편집할 페이지' }).getByRole('link', { name: /^공지/ }).click();
+    // v1.2: 다른 화면으로 가는 길은 왼쪽 메뉴의 행(공지사항)이다.
+    // This is the 390px phone: the menu opens from the 메뉴 button into #console-global-menu.
+    await fields.getByRole('button', { name: '메뉴', exact: true }).click();
+    await fields.locator('#console-global-menu').getByRole('link', { name: menuTitle('content'), exact: true }).click({ noWaitAfter: true });
     assert.equal(await fields.locator('#field-label').inputValue(), '보존할 합성 항목');
     assert.match(fields.url(), /\/form$/);
     accept = true;
@@ -191,7 +193,7 @@ async function main() {
     assert.equal(await desktopPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await desktopPage.screenshot({ path: path.join(out, 'message-example-1440.png') });
     await desktopPage.goto(`${f.baseUrl}/console/events/${f.eventId}/form`);
-    await desktopPage.getByRole('heading', { name: '행사 페이지', exact: true, level: 1 }).waitFor();
+    await desktopPage.getByRole('heading', { name: menuTitle('form'), exact: true, level: 1 }).waitFor();
     assert.equal(await desktopPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await desktopPage.screenshot({ path: path.join(out, 'fields-1440.png') });
     const desktopHome = await desktop.newPage();

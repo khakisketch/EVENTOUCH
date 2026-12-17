@@ -1,5 +1,6 @@
 "use client";
 
+import { viewHistoryBucket } from "./history-bucket";
 import { measureMessage, messageContentIssue } from "../../../../../lib/message-composition";
 import { findSmsTextIssue } from "../../../../../lib/sms-text-validation.cjs";
 import { revealDetailsFor } from "../../../../ui/reveal-details";
@@ -27,9 +28,10 @@ import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleSection from "../../../console-ui/ConsoleSection";
 import ConsoleRefreshButton from "../../../console-ui/ConsoleRefreshButton";
 import { CalendarIcon, MessageIcon, UsersIcon } from "../../../admin-icons";
+import { CONSOLE_PAGES } from "../../../console-navigation";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
 import { ConsoleWorkTabs } from "../../../console-ui/ConsoleViewSwitch";
-import { MESSAGE_WORK_TABS } from "../../../console-ui/console-work-tabs";
+import { MESSAGE_TEMPLATE_WORK_TABS } from "../../../console-ui/console-work-tabs";
 import CountTabs from "../../../console-ui/CountTabs";
 import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
@@ -161,13 +163,13 @@ function KakaoGlyph() {
   return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 3C6.5 3 2 6.8 2 11.5c0 2.7 1.5 5.1 3.8 6.7l-.9 3.3 3.7-1.9c.8.2 1.6.3 2.4.3 5.5 0 10-3.8 10-8.4S17.5 3 12 3z" /></svg>;
 }
 
-// Reopened 2026-12-02 (owner: V3.3 반영): the four work tabs are the shared underline tabs in the page header
-// (발송 내역 | 예약 발송 | 자동 안내 | 템플릿). Composing is a mode of the page, not a tab: while it is open the tab panels are
-// hidden by CSS (the tabs stay in place) and choosing a tab closes the composer without touching the draft.
+// v1.2 (owner, 2026-12-17): the proposal's three message rows share this work screen. 문자(알림톡) 발송 shows the send list,
+// 문자 발송 대기 목록 the same list on its 발송 예정 bucket, and 안내 문자 관리 the template library and the automatic notices as
+// two underline tabs in the page header (템플릿 | 자동 안내). Composing is a mode of the page, not a tab.
 function MessageWorkTabs({ templateAttention, onNavigate }: { templateAttention: boolean; onNavigate: (id: string) => void }) {
   return (
-    <ConsoleWorkTabs ariaLabel={MESSAGE_WORK_TABS.ariaLabel}>
-      <ConsoleSectionNav mode="tabs" variant="switch" label={MESSAGE_WORK_TABS.navLabel} initialId={MESSAGE_WORK_TABS.tabs[0].id} items={MESSAGE_WORK_TABS.tabs.map((tab) => ({
+    <ConsoleWorkTabs ariaLabel={MESSAGE_TEMPLATE_WORK_TABS.ariaLabel}>
+      <ConsoleSectionNav mode="tabs" variant="switch" label={MESSAGE_TEMPLATE_WORK_TABS.navLabel} initialId={MESSAGE_TEMPLATE_WORK_TABS.tabs[0].id} items={MESSAGE_TEMPLATE_WORK_TABS.tabs.map((tab) => ({
         id: tab.id,
         label: templateAttention && tab.attentionLabel ? tab.attentionLabel : tab.label,
       }))} onNavigate={onNavigate} />
@@ -180,11 +182,15 @@ function MessageWorkbench({ history, templates, autoNotify }: { history: ReactNo
 }
 
 export type MessagingWorkspaceMode = "list" | "compose";
+/** Which of the three message menu rows a list address shows (the thin routes `/messages`, `/messages/templates`, `/messages/scheduled`). */
+export type MessagingWorkspaceView = "send" | "templates" | "scheduled";
+const VIEW_PAGE: Record<MessagingWorkspaceView, "messages" | "messageTemplates" | "messageScheduled"> = { send: "messages", templates: "messageTemplates", scheduled: "messageScheduled" };
 
 // 작성 화면을 닫고 목록으로 돌아온 행사 id. 목록이 한 번 읽고 지운다(포커스를 「메시지 작성」 링크로 돌려주기 위함).
 let composeClosedEventId: string | null = null;
 
-export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId: string; mode?: MessagingWorkspaceMode }) {
+export default function MessagingWorkspace({ eventId, mode = "list", view = "send" }: { eventId: string; mode?: MessagingWorkspaceMode; view?: MessagingWorkspaceView }) {
+  const listPageId = VIEW_PAGE[view];
   const router = useRouter();
   const searchParams = useSearchParams();
   const attentionParam = searchParams.get("attention");
@@ -391,7 +397,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
   // 통합 목록 상태 (W16·W17): 예약 이동 탭을 없애고 발송 관리 하나의
   // 목록으로 본다. 버킷·수량·정렬은 shared/message-list-model.ts의 순수
   // 도우미가 정하고, 이 컴포넌트는 상태만 쥔다.
-  const [historyBucket, setHistoryBucket] = useState<ListFilter["bucket"]>("all");
+  const [historyBucket, setHistoryBucket] = useState<ListFilter["bucket"]>(viewHistoryBucket(view));
   const [historyChannel, setHistoryChannel] = useState<ListChannelFilter>("ALL");
   const [historyQuery, setHistoryQuery] = useState("");
   // FAILED reload overwrite guard: set when the composer already holds a
@@ -791,7 +797,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     setReloadSummary(null);
     setHistoryLimit(10);
     setHistoryQuery("");
-    setHistoryBucket("all");
+    setHistoryBucket(viewHistoryBucket(view));
     setHistoryChannel("ALL");
     setDetailCampaignId(null);
     pendingHistoryFocusRef.current = null;
@@ -2487,7 +2493,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     // list keeps the existing work-tabs header.
     if (mode === "compose") {
       return (
-        <ConsolePage pageId="messageCompose" eventId={eventId} back={{ href: composeReturnHref, label: "메시지" }} description="발송 대상과 내용을 확인한 후 메시지를 보냅니다.">
+        <ConsolePage pageId="messageCompose" eventId={eventId} back={{ href: composeReturnHref, label: CONSOLE_PAGES.messages.label }} description="발송 대상과 내용을 확인한 후 메시지를 보냅니다.">
           <ConsoleStatePanel
             kind="loading" shape="form"
             message="메시지 작성 화면을 불러오고 있습니다."
@@ -2496,7 +2502,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       );
     }
     return (
-      <ConsolePage pageId="messages" eventId={eventId} titleSwitch={workTabs}>
+      <ConsolePage pageId={listPageId} eventId={eventId} titleSwitch={view === "templates" ? workTabs : undefined}>
         <ConsoleStatePanel
           kind="loading" shape="list"
           message="메시지 정보를 불러오고 있습니다."
@@ -2508,7 +2514,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     if (mode === "compose") {
       // state is narrowed to failed here (message/reason only, no eventName).
       return (
-        <ConsolePage pageId="messageCompose" eventId={eventId} back={{ href: composeReturnHref, label: "메시지" }} description="발송 대상과 내용을 확인한 후 메시지를 보냅니다.">
+        <ConsolePage pageId="messageCompose" eventId={eventId} back={{ href: composeReturnHref, label: CONSOLE_PAGES.messages.label }} description="발송 대상과 내용을 확인한 후 메시지를 보냅니다.">
           {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
           <ConsoleStatePanel
             kind="failed"
@@ -2520,7 +2526,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       );
     }
     return (
-      <ConsolePage pageId="messages" eventId={eventId} titleSwitch={workTabs}>
+      <ConsolePage pageId={listPageId} eventId={eventId} titleSwitch={view === "templates" ? workTabs : undefined}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
         <ConsoleStatePanel
           kind="failed"
@@ -3310,7 +3316,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
             </div> : null}
             <p className={styles.help} id="campaign-variables" hidden={campaignDraft.channel === "ALIMTALK"}>
               {campaignDraft.channel === "ALIMTALK" ? "선택한 템플릿 문구를 그대로 쓰고 개인화 정보만 자동으로 바뀝니다. 문구를 바꾸려면 템플릿 관리에서 승인 내용과 맞추거나 문자로 바꾸세요." : "받는 사람마다 이름 등이 자동으로 바뀝니다."}
-              {campaignDraft.body.includes("{{럭키번호}}") ? <> 럭키 번호는 추첨·투표에서 먼저 발급해야 합니다. <ProductLink className={styles.guideAction} variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws`}>추첨·투표 열기 <ArrowRightIcon /></ProductLink></> : null}
+              {campaignDraft.body.includes("{{럭키번호}}") ? <> 럭키 번호는 럭키드로우의 무대 진행에서 먼저 발급해야 합니다. <ProductLink className={styles.guideAction} variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws`}>추첨·투표 열기 <ArrowRightIcon /></ProductLink></> : null}
             </p>
           </div>
         </div>
@@ -3795,11 +3801,11 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
 
   return (
     <ConsolePage
-      pageId={mode === "compose" ? "messageCompose" : "messages"}
+      pageId={mode === "compose" ? "messageCompose" : listPageId}
       className={styles.workbenchPage}
       {...(mode === "compose"
-        ? { back: { href: composeReturnHref, label: "메시지" }, description: "발송 대상과 내용을 확인한 후 메시지를 보냅니다." }
-        : { titleSwitch: state.canManage ? workTabs : undefined })}
+        ? { back: { href: composeReturnHref, label: CONSOLE_PAGES.messages.label }, description: "발송 대상과 내용을 확인한 후 메시지를 보냅니다." }
+        : { titleSwitch: state.canManage && view === "templates" ? workTabs : undefined })}
       headerActions={mode === "compose" ? undefined : state.canManage ? (
         <>
           <ConsoleRefreshButton label="상태 새로고침" disabled={busyAction !== null || refreshingOtherTemplate} onRefresh={() => refresh(true)} />
@@ -3956,7 +3962,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
       ) : (
         <>
 
-          <MessageWorkbench history={renderHistory()} templates={(
+          <MessageWorkbench history={view === "templates" ? null : renderHistory()} templates={view !== "templates" ? null : (
             <ConsoleSection
               headingId="templates-heading"
               title="템플릿"
@@ -4004,7 +4010,7 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
               />
               {templateEditorDrawerNode}
             </ConsoleSection>
-            )} autoNotify={(
+            )} autoNotify={view !== "templates" ? null : (
               <AutoNotifyPanel
                 eventId={eventId}
                 rules={state.autoNotify}

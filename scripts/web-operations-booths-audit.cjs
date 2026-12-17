@@ -1,23 +1,22 @@
 'use strict';
-// Browser regression for the 행사 운영 four-tab structure and the 부스 tab (2026-12-08, docs/design-decisions.md X1-X5, X8).
-// Isolated fixture, synthetic data only, never a real provider. At 1440 and 390 it checks:
-//  - the tab row per feature mix (both, booth only, reward only, neither, programs only): labels, order, aria-current, 44px
-//    targets, and the same x/y of the first tab on every screen of the bundle;
+// Browser regression for the booth screens (v1.2 menu: 부스 이용 인증형 /booths and 스탭 인증형 /booths/staff, the booth half of the old
+// 행사 운영 setup, docs/design-decisions.md X1-X5, X8). Isolated fixture, synthetic data only, never a real provider. At 1440 and 390 it checks:
+//  - the menu rows per feature mix: the booth rows are in the rail (phone: the 메뉴 drawer) only while the 부스 feature is on;
 //  - old setup addresses (#ops-booths, #ops-booth-mode, #ops-stamp-goal, #ops-booth-map, with other queries) land on the booth
-//    tab keeping their hash and queries; desk anchors stay on the reception setup; neither view duplicates the other's sections;
-//  - the booth tab with its feature off reads a safe notice under its own tab;
+//    screen keeping their hash and queries; desk anchors stay on the reception setup; neither view duplicates the other's sections;
+//  - the booth screen with its feature off reads a safe notice under its own row;
 //  - an unsaved desk edit still asks before an old booth address replaces the setup view, and a declined leave stays put;
-//  - a slow move keeps the previous screen and the tab row does not move; no horizontal overflow on any screen.
+//  - no horizontal overflow on any screen.
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { menuTitle } = require('./ui-journey-helpers.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 
-const DELAY = 900;
 const VIEWPORTS = [['desktop', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]];
-const TABS = 'nav[aria-label="행사 운영 화면"]:not([inert])';
+const BOOTH_ROWS = [menuTitle('booths'), menuTitle('boothsStaff')];
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -82,61 +81,36 @@ async function main() {
       if (pathName) await page.goto(`${fixture.baseUrl}${pathName}`, { waitUntil: 'networkidle' });
       return { context, page, state, errors };
     };
-    const labels = (page) => page.evaluate((selector) => [...document.querySelectorAll(`${selector} a`)].map((a) => a.textContent.trim()), TABS);
-    const current = (page) => page.evaluate((selector) => document.querySelector(`${selector} a[aria-current="page"]`)?.textContent.trim() ?? null, TABS);
-    // The shell reads the event's features after the first paint, so wait until the row settles on the expected tabs, then confirm it stays.
-    const settle = async (page, expected) => {
+    // The menu rows (desktop: the rail; phone: the 메뉴 drawer). The shell reads the event's features after the first paint, so wait until
+    // the booth rows settle on the expected state, then confirm it stays.
+    const menuRows = async (page) => {
+      const menu = page.locator('#console-rail-nav').first();
+      if (await page.getByRole('button', { name: '메뉴', exact: true }).isVisible().catch(() => false)) {
+        if (!(await page.locator('#console-global-menu').isVisible().catch(() => false))) await page.getByRole('button', { name: '메뉴', exact: true }).click();
+        return page.evaluate(() => [...document.querySelectorAll('#console-global-menu a')].map((a) => a.textContent.trim()));
+      }
+      return menu.evaluate((nav) => [...nav.querySelectorAll('a')].map((a) => a.textContent.trim()));
+    };
+    const boothRowsShown = async (page, expectOn) => {
       let last = [];
       for (let attempt = 0; attempt < 60; attempt += 1) {
-        last = await labels(page);
-        if (JSON.stringify(last) === JSON.stringify(expected)) { await page.waitForTimeout(500); return labels(page); }
+        last = (await menuRows(page)).filter((text) => BOOTH_ROWS.some((row) => text.startsWith(row)));
+        if ((last.length === BOOTH_ROWS.length) === expectOn && (last.length === 0 || expectOn)) { await page.waitForTimeout(500); return (await menuRows(page)).filter((text) => BOOTH_ROWS.some((row) => text.startsWith(row))); }
         await page.waitForTimeout(250);
       }
       return last;
     };
-    const firstTab = (page) => page.evaluate((selector) => { const r = document.querySelector(`${selector} a`)?.getBoundingClientRect(); return r ? { x: Math.round(r.x), y: Math.round(r.y), h: Math.round(r.height) } : null; }, TABS);
     const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     const ready = async (page) => { await page.locator('main h1').first().waitFor({ timeout: 20000 }); await page.waitForTimeout(400); };
 
     for (const [label, viewport] of VIEWPORTS) {
-      // 1. Tab matrix per feature mix, with the first tab's place compared across the screens of the bundle.
-      const matrix = [
-        ['both', ['접수·입장', '프로그램', '부스', '경품 지급']],
-        ['boothOnly', ['접수·입장', '부스']],
-        ['rewardOnly', ['접수·입장', '경품 지급']],
-        ['neither', []],
-        ['programsOnly', ['접수·입장', '프로그램']],
-      ];
-      const routeOf = { '접수·입장': 'operations', 프로그램: 'programs', 부스: 'booths', '경품 지급': 'rewards' };
-      for (const [key, expected] of matrix) {
+      // 1. Menu rows per feature mix: the two booth rows are listed only while the 부스 feature (stamp) is on.
+      for (const [key, expectOn] of [['both', true], ['boothOnly', true], ['rewardOnly', false], ['neither', false], ['programsOnly', false]]) {
         const { context, page, errors } = await open(viewport, `${baseOf(events[key])}/operations`);
         await ready(page);
-        const shown = await settle(page, expected);
-        check(`${label} ${key}: tabs are ${expected.length ? expected.join(' | ') : 'none (one work screen draws no switch)'}`, JSON.stringify(shown) === JSON.stringify(expected), shown);
-        if (expected.length) {
-          check(`${label} ${key}: 접수·입장 is the current tab on the reception screen`, (await current(page)) === '접수·입장');
-          const reference = await firstTab(page);
-          check(`${label} ${key}: tabs are 44px tall`, reference && reference.h >= 44, reference);
-          for (const tab of expected.filter((item) => item !== '접수·입장')) {
-            const link = page.locator(`${TABS} a`, { hasText: tab });
-            await link.click();
-            await page.waitForURL(new RegExp(`/${routeOf[tab]}(\\?|#|$)`), { timeout: 20000 });
-            await ready(page);
-            const after = await settle(page, expected);
-            check(`${label} ${key}: ${tab} opens its own screen with its own tab current and the same tabs`, (await current(page)) === tab && JSON.stringify(after) === JSON.stringify(expected), { current: await current(page), after });
-            const place = await firstTab(page);
-            // 프로그램 draws a publish-state chip row of its own on phones (V12/V38, unchanged by this work): its tab row sits lower there. Recorded, not hidden.
-            if (tab === '프로그램' && label === 'mobile') {
-              check(`${label} ${key}: the tab row keeps its x on ${tab} (known: y moves ${place && place.y - reference.y}px under the phone state-chip row)`, place && place.x === reference.x, { reference, place });
-            } else {
-              check(`${label} ${key}: the tab row keeps its place on ${tab} (x ${reference.x}, y ${reference.y})`, place && place.x === reference.x && place.y === reference.y, { reference, place });
-            }
-            check(`${label} ${key}: ${tab} has no horizontal overflow`, (await overflow(page)) <= 0, await overflow(page));
-            if (key === 'both') await page.screenshot({ path: path.join(out, `${label}-both-${routeOf[tab]}.png`) });
-            await page.goBack({ waitUntil: 'networkidle' }).catch(() => {});
-            await ready(page);
-          }
-        }
+        const shown = await boothRowsShown(page, expectOn);
+        check(`${label} ${key}: the menu ${expectOn ? `lists ${BOOTH_ROWS.join(' and ')}` : 'lists no booth row'}`, expectOn ? shown.length === BOOTH_ROWS.length : shown.length === 0, shown);
+        check(`${label} ${key}: the reception screen is titled ${menuTitle('operations')}, no horizontal overflow`, (await page.locator('main h1').first().innerText()).includes(menuTitle('operations')) && (await overflow(page)) <= 0, await overflow(page));
         if (key === 'boothOnly' || key === 'neither') await page.screenshot({ path: path.join(out, `${label}-${key}-operations.png`) });
         check(`${label} ${key}: no page errors`, errors.length === 0, errors);
         await context.close();
@@ -148,9 +122,9 @@ async function main() {
         await ready(page);
         await page.waitForTimeout(800);
         const text = await page.locator('main').innerText();
-        check(`${label} neither /booths: a safe notice, the 부스 tab is the current tab, no desk or booth section`,
-          text.includes('부스 인증이 필요한 행사는') && (await current(page)) === '부스'
-          && await page.locator('[data-workspace-section="ops-desks"], [data-workspace-section="ops-booths"]').count() === 0, { current: await current(page) });
+        check(`${label} neither /booths: a safe notice under ${menuTitle('booths')}, no desk or booth section`,
+          text.includes('부스 인증이 필요한 행사는') && (await page.locator('main h1').first().innerText()).includes(menuTitle('booths'))
+          && await page.locator('[data-workspace-section="ops-desks"], [data-workspace-section="ops-booths"]').count() === 0);
         check(`${label} neither /booths: no horizontal overflow, no page errors`, (await overflow(page)) <= 0 && errors.length === 0, errors);
         await page.screenshot({ path: path.join(out, `${label}-neither-booths-direct.png`) });
         await context.close();
@@ -165,9 +139,9 @@ async function main() {
         await page.locator('[data-workspace-section="ops-booths"]').waitFor({ timeout: 20000 });
         const counts = await Promise.all([...boothSections, 'ops-desks', 'ops-scan', 'ops-board'].map((id) => section(page, id)));
         check(`${label} booth tab: booth sections present, desk sections absent`, counts.slice(0, 4).every((n) => n === 1) && counts.slice(4).every((n) => n === 0), counts);
-        check(`${label} booth tab: the title stays 행사 운영 and the booth row is listed`, (await page.locator('main h1').first().innerText()).includes('행사 운영') && (await page.getByText('감사 전시 부스').count()) > 0);
-        const staffLink = page.getByRole('link', { name: '접수·입장에서 처리' });
-        check(`${label} booth tab: STAFF mode keeps the reception path (link to /operations)`, await staffLink.count() === 1 && (await staffLink.getAttribute('href')) === `${baseOf(events.both)}/operations`);
+        check(`${label} booth tab: the title is ${menuTitle('booths')} and the booth row is listed`, (await page.locator('main h1').first().innerText()).includes(menuTitle('booths')) && (await page.getByText('감사 전시 부스').count()) > 0);
+        const staffLink = page.getByRole('link', { name: `${menuTitle('operations')}에서 처리` });
+        check(`${label} booth tab: STAFF mode keeps the desk path (link to /operations)`, await staffLink.count() === 1 && (await staffLink.getAttribute('href')) === `${baseOf(events.both)}/operations`);
         const size = await staffLink.boundingBox();
         check(`${label} booth tab: that link is a 44px target`, size && size.height >= 44, size);
         check(`${label} booth tab: no horizontal overflow, no page errors`, (await overflow(page)) <= 0 && errors.length === 0, errors);
@@ -191,10 +165,10 @@ async function main() {
         const url = new URL(page.url());
         const keep = from.includes('keep=1');
         const top = await page.locator(`[data-workspace-section="${expectHash.slice(1)}"]`).evaluate((node) => Math.round(node.getBoundingClientRect().top));
-        check(`${label} ${from}: lands on the booth tab with ${expectHash}${keep ? ' and ?keep=1 (setup dropped)' : ''}`,
+        check(`${label} ${from}: lands on the booth screen with ${expectHash}${keep ? ' and ?keep=1 (setup dropped)' : ''}`,
           url.pathname === `${baseOf(events.both)}/booths` && url.hash === expectHash && (keep ? url.search === '?keep=1' : url.search === ''), page.url());
         check(`${label} ${from}: the section is in view (top ${top}px)`, top < viewport.height, top);
-        check(`${label} ${from}: the booth tab is current and nothing errors`, (await current(page)) === '부스' && errors.length === 0, errors);
+        check(`${label} ${from}: nothing errors`, errors.length === 0, errors);
         await context.close();
       }
       {
@@ -254,7 +228,7 @@ async function main() {
           const main = await page.locator('main').innerText();
           const deskWarning = main.includes('데스크 변경은 현장 운영 권한이 없습니다');
           const boothWarning = main.includes('부스·스탬프 지도 변경은 부스 권한이 없습니다');
-          const jump = page.locator('main').getByRole('link', { name: '부스 탭', exact: true });
+          const jump = page.locator('main').getByRole('link', { name: menuTitle('booths'), exact: true });
           const expectDesk = scope === 'booth' && view === 'desk setup';
           const expectBooth = scope === 'onsite' && view === 'booth tab';
           check(`${label} ${who} on the ${view}: only the warning for this view shows (desk ${expectDesk}, booth ${expectBooth})`, deskWarning === expectDesk && boothWarning === expectBooth, { deskWarning, boothWarning });
@@ -267,28 +241,6 @@ async function main() {
           check(`${label} ${who} on the ${view}: no page errors`, errors.length === 0, errors);
           await context.close();
         }
-      }
-
-      // 6. A slow move keeps the previous screen and the tab row does not move.
-      {
-        const { context, page, state, errors } = await open(viewport, `${baseOf(events.both)}/operations`);
-        await ready(page);
-        await settle(page, ['접수·입장', '프로그램', '부스', '경품 지급']);
-        const before = await firstTab(page);
-        const heading = await page.locator('main h1').first().innerText();
-        state.delay = DELAY;
-        await page.locator(`${TABS} a`, { hasText: '부스' }).click();
-        await page.waitForTimeout(450);
-        const mid = await firstTab(page);
-        const midText = await page.locator('main').innerText();
-        check(`${label} slow move to 부스: the previous screen and the tab row stay put (no generic skeleton)`,
-          JSON.stringify(mid) === JSON.stringify(before) && !midText.includes('화면을 불러오고 있습니다') && new URL(page.url()).pathname.endsWith('/operations') && (await page.locator('main h1').first().innerText()) === heading, { before, mid });
-        await page.waitForURL(/\/booths$/, { timeout: 20000 });
-        await ready(page);
-        const after = await firstTab(page);
-        check(`${label} slow move to 부스: the tab row keeps its place once the tab opens`, after && after.x === before.x && after.y === before.y, { before, after });
-        check(`${label} slow move: no page errors`, errors.length === 0, errors);
-        await context.close();
       }
     }
   } finally {

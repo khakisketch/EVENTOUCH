@@ -84,8 +84,8 @@ async function main() {
           // Reopened 2026-11-20: 공지 행은 눌러서 편집기를 여는 한 줄(LedgerRow)로 바뀌었고, 삭제는 편집기 안의 '삭제'(파괴 버튼)로 옮겨졌다.
           // 같은 의도를 새 구성에서 확인한다: 삭제는 다른 작업 버튼과 색이 구분되고, 키보드 Enter로 확인이 열리며, 확인은 편집기 폭을 거의 다 쓰는 자기 줄을 차지하고, 취소하면 편집 내용이 남는다.
           await page.locator('li').filter({ hasText: '동문 입장 안내' }).first().getByRole('button').first().click();
-          // 일정 탭의 타임테이블 이미지 폼과 구분하려고 삭제 버튼이 있는 편집 폼만 고른다.
-          const editor = page.locator('#content-panel form').filter({ has: page.getByRole('button', { name: '삭제', exact: true }) });
+          // v1.2: the notice screen also carries the timetable image form, so take the notice editor by its 공지 내용 field.
+          const editor = page.locator('#content-panel form').filter({ hasText: '공지 내용' });
           await editor.waitFor();
           const remove = editor.getByRole('button', { name: '삭제', exact: true });
           const review = editor.getByRole('button', { name: '게시 검토', exact: true });

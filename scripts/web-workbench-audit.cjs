@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, openRecipientList, openMessagePanel, openMessageMore, openSheetManage, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { messageStep, openRecipientList, openMessagePanel, openMessageMore, openSheetManage, confirmMessageSend, menuGroups, menuPath } = require('./ui-journey-helpers.cjs');
 
 const { chooseRadio, openStudioPanel } = require('./ui-journey-helpers.cjs');
 
@@ -738,30 +738,23 @@ async function main() {
     check('desktop presets start folded', await page.locator('main details').evaluateAll(nodes => nodes.length === 2 && nodes.every(e => !e.open)));
     await page.goto(base + '/operations?setup=1');
     await page.locator('#ops-board, #ops-desks').first().waitFor();
-    // Every permitted destination is available without opening another group.
-    // Reopened 2026-12-01 (메뉴 8개): the rail is one flat list with no group labels.
-    const hubLabels = await page.locator('.desktop-side-nav .console-nav-group > .nav-section-label').allTextContents();
-    check('event rail is one flat list without group labels', hubLabels.length === 0, hubLabels);
-    // Reopened 2026-12-02 (V3.3 V13): 행사 설정 is the last row of the one list; the rail carries no pinned block.
-    check('행사 설정 is the last row of the rail list, with no pinned block', await page.locator('.desktop-side-nav [data-nav-pinned]').count() === 0 && await page.locator('.desktop-side-nav .console-nav-group[aria-label="행사 메뉴"] .console-workspace-link').last().evaluate(link => link.textContent.trim() === '행사 설정'));
-    const hubDestinations = await page.locator('.desktop-side-nav .console-workspace-link').evaluateAll(nodes => nodes.map(e => ({ label: e.querySelector(':scope > span')?.textContent?.trim(), href: e.getAttribute('href') })));
-    const eventBasePath = `/console/events/${f.eventId}`;
-    const approvedDestinations = [
-      {label:'개요',href:eventBasePath},
-      // 2026-12-16: 참여 프로그램은 별도 메뉴가 아니라 「행사 운영」의 프로그램 탭이라 레일은 7개다(개요·참가자·메시지·행사 페이지·행사 운영·결과 보고서·행사 설정).
-      // Reopened 2026-12-01 (메뉴 8개): 행사 페이지 holds /content and /page, 참여 프로그램 holds /draws, 현장 관리 holds /rewards, 결과 보고서 holds /photos and /analysis; 현장 모드 is on no menu; 행사 설정 is pinned as the last, untitled row.
-      ...[['참가자','participants'],['메시지','messages'],['행사 페이지','content'],['행사 운영','operations'],['결과 보고서','reports'],['행사 설정','settings']].map(([label,route])=>({label,href:`${eventBasePath}/${route}`})),
-    ];
-
-    check(
-      'all event destinations remain in the approved flat rail order with working routes',
-      hubDestinations.length === approvedDestinations.length
-        // Rail links carry live state (participants keeps ?status=PENDING
-        // while approvals wait, messages keeps ?attention=1): the route
-        // path must match exactly, the query is working state, not drift.
-        && hubDestinations.every((entry, i) => entry.label.replace(/\d+$/u, '') === approvedDestinations[i].label && entry.href !== null && new URL(entry.href, f.baseUrl).pathname === approvedDestinations[i].href),
-      hubDestinations,
-    );
+    // v1.2 (2026-12-17): the rail is the proposal's seven labelled groups; rows and names come from the menu module (a row shows only while its feature is on).
+    const railGroups = await page.locator('#console-rail-nav [data-menu-group]').evaluateAll(nodes => nodes.map(group => ({
+      id: group.getAttribute('data-menu-group'),
+      label: group.querySelector('.nav-section-label')?.textContent?.trim(),
+      rows: [...group.querySelectorAll('a.console-workspace-link')].map(e => ({ label: (e.querySelector(':scope > .console-nav-label')?.textContent ?? e.textContent ?? '').trim(), href: e.getAttribute('href') })),
+    })));
+    const approvedGroups = menuGroups();
+    check('event rail has no pinned block and its groups keep the approved order', await page.locator('.desktop-side-nav [data-nav-pinned]').count() === 0
+      && railGroups.length > 0 && railGroups.every((group, i, all) => approvedGroups.some(approved => approved.id === group.id && approved.label === group.label) && (i === 0 || approvedGroups.findIndex(a => a.id === all[i - 1].id) < approvedGroups.findIndex(a => a.id === group.id))), railGroups.map(group => group.label));
+    check('every rail row is an approved row of its group, in the approved order, with a working route', railGroups.every(group => {
+      const approved = approvedGroups.find(entry => entry.id === group.id).items;
+      let last = -1;
+      return group.rows.length > 0 && group.rows.every(row => {
+        const at = approved.findIndex(item => item.label === row.label.replace(/\d+$/u, '') && row.href !== null && new URL(row.href, f.baseUrl).pathname === menuPath(item.pageId, f.eventId));
+        const ok = at > last; last = at; return ok;
+      });
+    }), railGroups);
     check('rail grouping chrome carries no fake controls', await page.locator('.desktop-side-nav .nav-event-card, .desktop-side-nav .nav-section-label').evaluateAll(nodes => nodes.length > 0 && nodes.every(e => !e.hasAttribute('tabindex') && (e.matches('.nav-event-card')
       // Reopened 2026-11-20: the event card hosts the real 다른 행사 switcher; it may hold real buttons/links only, never fake tab stops.
       ? [...e.querySelectorAll('[tabindex]')].every(el => el.matches('a, button') || el.getAttribute('tabindex') === '-1')

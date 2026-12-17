@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { menuTitle } = require('./ui-journey-helpers.cjs');
 
 async function runScenario(mode) {
   const fixture = await startAuditFixture({ loseFirstResponseFor: mode === 'lost' ? 'participant.status' : null });
@@ -66,7 +67,7 @@ async function runScenario(mode) {
       // respect a cancellation so the original retry remains accessible.
       let guardSeen = false;
       page.once('dialog', async dialog => { guardSeen = true; await dialog.dismiss(); });
-      await page.getByRole('link', { name: '메시지', exact: true }).click();
+      await page.getByRole('link', { name: menuTitle('messages'), exact: true }).click();
       assert.equal(guardSeen, true, 'unconfirmed approval warns before leaving');
       assert.ok(page.url().includes('/participants'), 'cancel keeps the operator on the recovery screen');
     }

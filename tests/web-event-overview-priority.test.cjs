@@ -100,8 +100,8 @@ test('approved overview design stays locked', () => {
   for (const marker of ['styles.checkTime', 'styles.checkLine', '<ConsoleAvatar', '<StatusPill', '<ListRow']) assert.ok(source.includes(marker), marker);
   // Exactly one primary on live: the hero owns it, so the queue never adds another.
   // Reopened 2026-11-20: while live, the one orange action opens 현장 모드; before that it opens 출입 관리.
-  // Reopened 2026-12-01 (MVP 운영 단순화): the overview no longer links to 현장 모드; the one field link is 접수·입장 (L3a: was 현장 관리).
-  assert.match(source, /<Link variant=\{live \? "primary" : "ghost"\} href=\{`\$\{base\}\/operations`\}>접수·입장 열기<\/Link>/u);
+  // Reopened 2026-12-01 (MVP 운영 단순화): the overview no longer links to 현장 모드; the one field link is 접수·입장, now 체크In/Out 펄스 (L3a: was 현장 관리).
+  assert.match(source, /<Link variant=\{live \? "primary" : "ghost"\} href=\{`\$\{base\}\/operations`\}>체크In\/Out 펄스 열기<\/Link>/u); // v1.2 (2026-12-17): the menu row is 체크In/Out 펄스
   assert.doesNotMatch(source, /\/live`|현장 모드 열기/u, 'the overview has no link to 현장 모드');
   assert.match(queue, /variant=\{index === 0 \? "primary" : "ghost"\}/u);
   // V3.3 V22 (2026-12-02): each readiness cell is one link (the whole cell) with a status icon, the name and its status text.
@@ -317,7 +317,7 @@ test('일정: date chips + a short list; 시간표 opens the bars for every day;
   assert.match(schedule, /aria-expanded=\{showAll\}/u);
   assert.match(schedule, /등록된 프로그램이 없습니다\. <Link href=\{contentHref\}>일정 추가<\/Link>/u, 'the empty hint and link stay');
   assert.match(schedule, /minutes\(program\.start\) !== null/u);
-  assert.match(source, /title=\{runbookIsToday \? "오늘의 일정" : "행사 일정"\} contentHref=\{`\$\{base\}\/content`\}/u);
+  assert.match(source, /title=\{runbookIsToday \? "오늘의 일정" : "행사 일정"\} contentHref=\{`\$\{base\}\/content\/program`\}/u);
   assert.match(scheduleCss, /\.chip \{[^}]*min-height: var\(--control-min-size\)/su, 'chips keep the 44px target');
   assert.match(scheduleCss, /\.row \{[^}]*min-height: var\(--control-min-size\)/su);
 });

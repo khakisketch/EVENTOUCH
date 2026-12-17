@@ -1,5 +1,5 @@
 'use strict';
-const { openCreateSettings, chooseRadio, settleLayout, openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
+const { openCreateSettings, chooseRadio, settleLayout, openSheetMoreMenu, settleConsoleLanding, startReportCreate, reportEditor } = require('./ui-journey-helpers.cjs');
 // Safe4 product audit: optional event format, row-reuse registration,
 // arbitrary period analysis, frozen-report A4/16:9 presentation.
 // Standalone main (parent runs it after the build); also exports
@@ -89,7 +89,8 @@ async function runSafe4Audit() {
     };
 
     // ---- A. The removed progress format: create no longer offers or stores it.
-    await page.goto(f.baseUrl + '/console');
+    // AF1 (2026-12-14): a tab's first /console visit opens the single 진행 중 event's overview; pass it, then the directory shows.
+    await settleConsoleLanding(page, f.baseUrl); await settleConsoleLanding(page, f.baseUrl);
     await page.getByRole('button', { name: '새 행사 만들기', exact: true }).click();
     await page.locator('#create-name').fill('검증 진행형태 행사');
     // Short slug on purpose: the dialog auto-suggests a slug on name blur,
@@ -218,10 +219,10 @@ async function runSafe4Audit() {
     await page.setViewportSize({ width: 1280, height: 900 });
 
     // ---- D. Frozen report A4/16:9 local view, unchanged print clone path.
-    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`);
-    await page.getByRole('button', { name: '보고서 만들기', exact: true }).click();
+    await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`, { waitUntil: 'networkidle' });
+    await startReportCreate(page);
     await page.locator('#report-title').fill('검증 보기 모드 보고서');
-    await page.getByRole('dialog').getByRole('button', { name: '보고서 만들기', exact: true }).click();
+    await reportEditor(page).getByRole('button', { name: '보고서 만들기', exact: true }).click(); // the editor is inline in the report screen, not a dialog
     await page.getByText(/보고서 초안을 만들었습니다/, { exact: false }).first().waitFor();
     // Reports are tabs now: pick the new report's tab to read its document (there is no 내용 보기 step).
     await page.getByRole('tab', { name: /검증 보기 모드 보고서/ }).click();

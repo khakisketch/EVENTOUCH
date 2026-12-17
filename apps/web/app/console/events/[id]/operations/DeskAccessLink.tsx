@@ -7,7 +7,7 @@ import ProductButton from "../../../../ui/ProductButton";
 import { DESK_ACCESS_BANNER, deskAccessUrl } from "./desk-access";
 import styles from "./desk-access-link.module.css";
 
-// 데스크 상세에 놓는 「운영자용 접속 주소」. 이 주소를 연 노트북은 운영자 로그인을 거쳐 이 데스크의 접수·입장 화면으로 들어온다
+// 데스크 상세에 놓는 「운영자용 접속 주소」. 이 주소를 연 노트북은 운영자 로그인을 거쳐 이 데스크의 체크In/Out 펄스 화면으로 들어온다
 // (권한은 서버가 계정마다 확인한다). 참가자 안내판(DeskPoster)이나 티켓 QR과 다른 모양으로 그려 현장에서 섞이지 않게 한다.
 export default function DeskAccessLink({ eventId, deskId, deskName, action, publicBase = null }: {
   eventId: string; deskId: string; deskName: string; action: "IN" | "OUT"; publicBase?: string | null;

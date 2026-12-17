@@ -10,6 +10,7 @@ const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { menuTitle } = require('./ui-journey-helpers.cjs');
 
 // 결정적인 화면: 브라우저 시계를 행사일 13:24(KST)로 고정하고 일정도 그 기준으로 둔다.
 const EVENT_DATE = '2027-01-16';
@@ -397,7 +398,7 @@ async function main() {
     await step('출입 관리: 진행 중에는 데스크 보드와 접힌 설정, 전광판 출력과 요약 카드는 이 화면에 없다', async () => {
       // Reopened 2026-11-25: desk and booth setup is the `?setup=1` view; the menu itself opens the receiving screen.
       await page.goto(`${base}/operations?setup=1`);
-      await page.getByRole('heading', { level: 1, name: '행사 운영' }).waitFor();
+      await page.getByRole('heading', { level: 1, name: menuTitle('operations') }).waitFor();
       // Reopened 2026-11-24 (owner: 진행 중 데스크 보드): LIVE shows one card per desk and folds the three steps.
       await page.getByRole('heading', { name: '데스크 보드' }).waitFor();
       assert.ok(await page.getByRole('button', { name: /명 처리|확인 불가/ }).count(), '데스크 카드(처리 수)');

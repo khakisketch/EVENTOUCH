@@ -62,8 +62,12 @@ test('one hub owns the complete checklist; detail is a handoff outside print', (
 test('shared return handles six destinations (참가 접수 닫기 now lives on 참가 접수) and keeps draft guards', () => {
   const page = read('console-ui/ConsolePage.tsx');
   const back = read('console-ui/EventCloseReturn.tsx');
-  assert.match(page, /\["settings", "participants", "participantRegistration", "programs", "draws", "messages", "messageCompose"\]/, 'the compose route keeps the close hub during a handoff');
-  assert.match(page, /pageId=\{pageId === "participantRegistration" \? "registration" : pageId\}/, 'the intake screen is the registration step of the linear close');
+  // v1.2 (2026-12-17): the menu rows are thin addresses of the same screens, so the hub list names them too and closePageFor maps them back to the linear close's old screen names.
+  assert.match(page, /\["settings", "participants", "participantOnsite", "participantRegistration", "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "draws", "drawsVote", "messages", "messageTemplates", "messageScheduled", "messageCompose"\]/, 'the compose route keeps the close hub during a handoff');
+  assert.match(page, /pageId=\{closePageFor\(pageId\)\}/, 'the intake screen is the registration step of the linear close');
+  assert.match(page, /if \(pageId === "participantRegistration"\) return "registration";/);
+  assert.match(page, /if \(pageId === "drawsVote"\) return "draws";/);
+  assert.match(page, /pageId\.startsWith\("programs"\)\) return "programs";/);
   assert.match(page, /<Suspense fallback=\{null\}/);
   assert.match(back, /readCloseReturn/);
   assert.match(back, /prefetch=\{false\} data-close-back/);

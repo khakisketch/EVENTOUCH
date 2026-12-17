@@ -1,5 +1,5 @@
 'use strict';
-const { openCreateSettings, openSettingsBasics, settleConsoleLanding } = require('./ui-journey-helpers.cjs');
+const { openCreateSettings, openSettingsBasics, settleConsoleLanding, menuPath, settlePublished } = require('./ui-journey-helpers.cjs');
 
 // Missing workflow-stage journeys with exact operator step counts.
 // Boots the same isolated shape as the other web audits: a random
@@ -293,11 +293,10 @@ async function main() {
 
     // ---- Task 2: content program schedule, date blank -> event date ----
     await measure('program-add', '프로그램 일정 추가 (날짜 비움)', async (act, task) => {
-      task.screens = [`/console/events/${createdEventId}/content (#content-notices)`];
-      task.fields = ['button 일정 (편집할 페이지)', '#content-program-title', '#content-program-date (blank)', '#content-program-start', '#content-program-end', 'submit 초안 저장'];
-      await go(`/console/events/${createdEventId}/content`, '#content-panel');
-      // 행사 페이지 편집 화면의 공지·일정·장소는 왼쪽 「편집할 페이지」 목록의 버튼이다(탭이 아님).
-      await act(() => page.getByRole('navigation', { name: '편집할 페이지' }).getByRole('button', { name: /^일정/ }).click());
+      task.screens = [`${menuPath('contentProgram', createdEventId)} (#content-panel)`];
+      task.fields = ['#content-program-title', '#content-program-date (blank)', '#content-program-start', '#content-program-end', 'submit 초안 저장'];
+      // v1.2: 일정은 「타임테이블」 메뉴 행이 가진 자기 주소다(공지사항과 같은 화면의 탭이 아니다).
+      await go(menuPath('contentProgram', createdEventId), '#content-panel');
       await act(() => page.getByRole('button', { name: '일정 추가', exact: true }).click());
       await page.locator('#content-program-title').waitFor({ state: 'visible', timeout: 10000 });
       await act(() => page.locator('#content-program-title').fill(PROGRAM_TITLE));
@@ -307,9 +306,14 @@ async function main() {
       await act(() => page.getByRole('button', { name: '초안 저장', exact: true }).click());
       // The editor is an inline panel now; its title carries a spoken prefix, so wait on the saved text.
       await page.getByText(PROGRAM_TITLE).first().waitFor({ timeout: 15000 });
-      const state = await readBootstrap(helpers, harness.baseUrl, ownerCookie);
       // 초안 저장 keeps the fields under the program's `draft` (the published copy stays empty until 게시); read whichever carries them.
-      const stored = (state.workspaces[createdEventId].program || []).find((item) => (item.draft || item).title === PROGRAM_TITLE);
+      // The 타임테이블 screen previews the draft title before the save settles, so poll the server copy.
+      let state; let stored;
+      for (let attempt = 0; attempt < 20 && !stored; attempt++) {
+        state = await readBootstrap(helpers, harness.baseUrl, ownerCookie);
+        stored = (state.workspaces[createdEventId].program || []).find((item) => (item.draft || item).title === PROGRAM_TITLE);
+        if (!stored) await page.waitForTimeout(500);
+      }
       assert.ok(stored, 'program missing from workspace.program');
       const program = stored.draft || stored;
       assert.equal(program.date, EVENT_DATE, 'blank program date must resolve to the event date');
@@ -333,7 +337,7 @@ async function main() {
       // The editor stays open on the saved notice, so its 게시 검토 is the one to press.
       await act(() => page.getByRole('button', { name: '게시 검토', exact: true }).click());
       await act(() => page.getByRole('dialog', { name: '공지 게시 검토', exact: true }).getByRole('button', { name: '게시하기', exact: true }).click());
-      await page.getByRole('dialog').waitFor({ state: 'hidden' });
+      await settlePublished(page); // 2026-12-16: the review closes into a 「게시 완료」 notice; the confirm is not counted as a task step.
       const state = await readBootstrap(helpers, harness.baseUrl, ownerCookie);
       const notice = (state.workspaces[createdEventId].notices || []).find((item) => item.title === NOTICE_TITLE);
       assert.ok(notice, 'notice missing from workspace.notices');

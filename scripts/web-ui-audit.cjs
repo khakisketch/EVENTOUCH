@@ -1,7 +1,7 @@
 'use strict';
-const { messageStep, openRecipientList, openMessagePanel, openMessageMore, contentTab: contentTabOf } = require('./ui-journey-helpers.cjs');
+const { messageStep, openRecipientList, openMessagePanel, openMessageMore } = require('./ui-journey-helpers.cjs');
 
-const { chooseRadio, settleLayout, settleConsoleLanding } = require('./ui-journey-helpers.cjs');
+const { chooseRadio, settleLayout, settleConsoleLanding, menuTitle, menuPath } = require('./ui-journey-helpers.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -88,25 +88,26 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     const fixed = (await f.harness.database.query('SELECT payload FROM events WHERE id=$1',[fixedId])).rows[0]?.payload;
     check('optional error correction creates one event with the chosen capacity', fixed?.capacity===120 && fixed.name==='주소 충돌 복구 합성 행사');
     await page.setViewportSize({width:1440,height:1024});
-    await page.goto(`${base}/content`, { waitUntil: 'networkidle' });
-    // 공지·일정·장소는 왼쪽 「편집할 페이지」 목록의 버튼이고 이름에 개수가 붙는다("공지 2"), 그래서 앞 낱말로 찾는다.
-    const contentTab = (word) => contentTabOf(page, word);
-    await contentTab('장소 안내').click();
+    // v1.2: 공지사항 · 타임테이블 · 행사장 정보 are three menu rows with their own addresses (no 「편집할 페이지」 list); a row's work screen shows only its own editor.
+    const rail = page.locator('.desktop-side-nav');
+    await page.goto(`${f.baseUrl}${menuPath('contentVenue', f.eventId)}`, { waitUntil: 'networkidle' });
     const input = page.locator('#content-venue-name');
     await input.waitFor();
     const before = await input.inputValue(); await input.fill('보존할 장소 초안');
-    await contentTab('공지').click();
-    check('inactive task is hidden', !await input.isVisible());
-    await contentTab('장소 안내').click();
-    check('task switch preserves the venue draft', await input.inputValue() === '보존할 장소 초안');
-    // 목록의 항목은 탭 줄이 아니라 일반 버튼이라 Home/End 이동이 없다. 같은 일을 키보드로 하는 길은 포커스 + Enter다.
-    await contentTab('공지').focus(); await page.keyboard.press('Enter');
-    check('Enter on the first entry selects it and keeps focus', await contentTab('공지').evaluate(el => el === document.activeElement && el.getAttribute('aria-current') === 'page'));
-    await contentTab('장소 안내').focus(); await page.keyboard.press('Enter');
-    check('Enter on the last entry selects that task', await input.isVisible());
+    const leaveVenue = page.waitForEvent('dialog').then(async dialog => { await dialog.dismiss(); });
+    await rail.getByRole('link', { name: menuTitle('content'), exact: true }).click({ noWaitAfter: true });
+    await leaveVenue;
+    check('leaving the venue row with an unsaved draft asks first and keeps the draft when declined', page.url().endsWith(menuPath('contentVenue', f.eventId)) && await input.isVisible() && await input.inputValue() === '보존할 장소 초안');
+    // v1.2 review: a tab move that is not a rail click (the old #hash addresses, the phone preview's 「… 편집 ↗」) asks the guard too.
+    const leaveHash = page.waitForEvent('dialog').then(async dialog => { await dialog.dismiss(); });
+    await page.evaluate(() => { window.location.hash = '#content-notices'; });
+    await leaveHash;
+    check('a #hash tab move with an unsaved venue draft asks first and keeps the draft when declined', new URL(page.url()).pathname === menuPath('contentVenue', f.eventId) && await input.isVisible() && await input.inputValue() === '보존할 장소 초안');
     await input.fill(before);
-    await page.goto(`${base}/content#content-program`, { waitUntil: 'networkidle' });
-    check('deep link selects its task', await contentTab('일정').getAttribute('aria-current') === 'page');
+    await page.goto(`${f.baseUrl}${menuPath('content', f.eventId)}`, { waitUntil: 'networkidle' });
+    check('inactive task is hidden', !await input.isVisible());
+    await page.goto(`${f.baseUrl}${menuPath('contentProgram', f.eventId)}`, { waitUntil: 'networkidle' });
+    check('the timetable row opens its own screen', await page.getByRole('heading', { name: menuTitle('contentProgram'), level: 1 }).isVisible() && await rail.getByRole('link', { name: menuTitle('contentProgram'), exact: true }).getAttribute('aria-current') === 'page');
     await page.goto(`${base}/participants`, { waitUntil: 'networkidle' });
     const trigger = page.getByRole('button', { name: /참가자 상세/ }).first(); await trigger.click();
     const panel = page.getByRole('dialog');
@@ -336,7 +337,7 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     await list.keyboard.press('Escape');
     await list.setViewportSize({width:1280,height:900});
     const leavePrompt=list.waitForEvent('dialog');
-    const leaveClick=list.getByRole('link',{name:'개요',exact:true}).first().click(); // Reopened 2026-11-24: 행사 준비 group is collapsed here; 운영 현황 stays visible
+    const leaveClick=list.getByRole('link',{name:menuTitle('overview'),exact:true}).first().click(); // Reopened 2026-11-24: 행사 준비 group is collapsed here; 운영 현황 stays visible
     const leaveDialog=await leavePrompt;
     check('leaving warns that an uncertain registration cannot be rechecked elsewhere', leaveDialog.message().includes('등록 결과가 아직 확인되지 않았습니다'));
     await leaveDialog.dismiss(); await leaveClick;

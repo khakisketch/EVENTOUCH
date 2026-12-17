@@ -10,7 +10,7 @@ import { loginHrefForLocation } from "../../../../auth-redirect";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import { SearchIcon } from "../../../console-ui/ConsoleIcons";
 import ConsolePage from "../../../console-ui/ConsolePage";
-import { OnsiteViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
+import { LuckyDrawViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import RewardGlyph from "./RewardGlyph";
 import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
@@ -586,14 +586,14 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading" || (state.kind === "ready" && loadedEventId !== eventId)) {
     return (
-      <ConsolePage pageId="rewards" titleSwitch={<OnsiteViewSwitch eventId={eventId} current="rewards" />} eventId={eventId}>
+      <ConsolePage pageId="rewards" titleSwitch={<LuckyDrawViewSwitch eventId={eventId} current="rewards" />} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="list" message="경품 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="rewards" titleSwitch={<OnsiteViewSwitch eventId={eventId} current="rewards" />} eventId={eventId}>
+      <ConsolePage pageId="rewards" titleSwitch={<LuckyDrawViewSwitch eventId={eventId} current="rewards" />} eventId={eventId}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload before its "다시 불러오기" callback. */}
         <ConsoleStatePanel kind="failed" message={state.message} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
@@ -806,7 +806,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
   return (
     <ConsolePage
       pageId="rewards"
-      titleSwitch={<OnsiteViewSwitch eventId={eventId} current="rewards" />}
+      titleSwitch={<LuckyDrawViewSwitch eventId={eventId} current="rewards" />}
       eventId={eventId}
       eventName={state.eventName}
       headerActions={<>

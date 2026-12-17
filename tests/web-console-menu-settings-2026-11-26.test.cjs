@@ -28,29 +28,32 @@ test('the missing-contact warning shows in every verification mode and says who 
   assert.doesNotMatch(settings, /participantContact|recoveryContact|set-contact/u, 'settings no longer holds the contact');
 });
 
-test('행사 운영 is a flat rail item; 참여 프로그램, 추첨·투표 and 경품 지급 are screens under it', () => {
-  // Reopened 2026-12-01 (MVP 운영 단순화): no groups; 추첨·투표 lights 참여 프로그램, 경품 지급 lights 현장 관리.
-  // Reopened 2026-12-02 (V3.3 V13): 행사 설정 is the last row of the list, not a pinned foot.
-  // Reopened 2026-12-06 (owner: W66 행사 운영 연동): 참여 프로그램 is a screen under 행사 운영 (was 현장 관리).
-  assert.deepEqual([...navigation.EVENT_RAIL_PAGE_IDS], ['overview', 'participants', 'messages', 'content', 'operations', 'reports', 'settings']);
+test('the sub-screens (참여 프로그램 전체, 무대 진행, 경품 지급) have no row; they light the row that holds them', () => {
+  // v1.2 (2026-12-17): the flat 8-item list and 행사 운영 as the parent of 참여 프로그램·추첨·투표·경품 지급 are gone. The menu is the
+  // proposal's seven groups (the oracle test spells them); 무대 진행 and 경품 지급 light 럭키드로우, 참여 프로그램 전체 lights no row.
+  assert.deepEqual([...navigation.EVENT_RAIL_PAGE_IDS], navigation.EVENT_MENU_GROUPS.flatMap((group) => group.items));
   assert.equal(navigation.EVENT_PINNED_PAGE_IDS, undefined);
-  assert.equal(navigation.railPageFor('programs'), 'operations');
-  assert.equal(navigation.railPageFor('draws'), 'operations');
-  assert.equal(navigation.railPageFor('rewards'), 'operations');
-  assert.ok(navigation.RAIL_HIDDEN_PAGE_IDS.includes('programs') && navigation.RAIL_HIDDEN_PAGE_IDS.includes('draws') && navigation.RAIL_HIDDEN_PAGE_IDS.includes('rewards'));
+  assert.equal(navigation.railPageFor('draws'), 'programsDraw');
+  assert.equal(navigation.railPageFor('rewards'), 'programsDraw');
+  assert.equal(navigation.railPageFor('drawsVote'), 'programsPoll');
+  assert.equal(navigation.EVENT_RAIL_PAGE_IDS.includes(navigation.railPageFor('programs')), false, '참여 프로그램 전체 lights no row');
+  for (const page of ['programs', 'draws', 'drawsVote', 'rewards']) assert.ok(navigation.RAIL_HIDDEN_PAGE_IDS.includes(page), `${page} has no row`);
   assert.equal(navigation.railPageFor('operations'), 'operations');
 });
 
-test('menu search leads to 기간 분석 and 현장 사진 although they have no rail item', () => {
-  const search = (query) => navigation.eventMenuShortcuts('reports', 'demo event', query).map(({ label, href }) => [label, href]);
+test('menu search leads to 기간 분석 from the dashboard; 현장 사진 관리 is a row of its own', () => {
+  // v1.2 (2026-12-17): 기간 분석 hangs under the dashboard row (the proposal has no row for it); 현장 사진 관리 became a row of 리포트.
+  const search = (query) => navigation.eventMenuShortcuts('overview', 'demo event', query).map(({ label, href }) => [label, href]);
   const expected = [['기간 분석', '/console/events/demo%20event/analysis']];
   assert.deepEqual(search('기간 분석'), expected);
   assert.deepEqual(search('통계'), expected);
-  assert.deepEqual(search('현장 사진'), [['현장 사진', '/console/events/demo%20event/photos']]);
   assert.deepEqual(search(''), []);
   assert.deepEqual(search('없는 메뉴 예시'), []);
-  assert.deepEqual(navigation.eventMenuShortcuts('reports', undefined, '기간 분석'), []);
-  assert.ok(navigation.EVENT_RAIL_PAGE_IDS.includes('reports'), 'the shell asks the reports row for shortcuts');
+  assert.deepEqual(navigation.eventMenuShortcuts('overview', undefined, '기간 분석'), []);
+  assert.ok(navigation.EVENT_RAIL_PAGE_IDS.includes('overview'), 'the shell asks the dashboard row for shortcuts');
+  assert.equal(navigation.eventMenuShortcuts('reports', 'demo event', '기간 분석').length, 0, 'the reports row no longer holds it');
+  assert.ok(navigation.EVENT_RAIL_PAGE_IDS.includes('photos') && navigation.matchesEventMenu('photos', '현장 사진'));
+  assert.equal(navigation.consolePageHref('photos', 'demo event'), '/console/events/demo%20event/photos');
 });
 
 test('links and titles that name a console destination use its menu name', () => {
@@ -65,9 +68,9 @@ test('links and titles that name a console destination use its menu name', () =>
   // Reopened 2026-12-01: the list's bottom link is gone; each draw-type row links to its day-of stage instead.
   assert.doesNotMatch(programs, />추첨·투표 \(무대 운영·룰렛\)<\/ProductLink>/u);
   assert.match(read('events/[id]/programs/DrawEventRow.tsx'), /\{button\.label\}<\/ProductLink>/u);
-  assert.match(programs, />추첨·투표<\/ProductLink> 화면에서 관리합니다\./u);
+  assert.match(programs, />무대 진행<\/ProductLink>\(럭키드로우\)과 순위 투표 화면에서 관리합니다\./u);
   // 2026-12-01: 현장 모드 is parked, so a handoff without a named origin returns to the overview.
-  assert.match(programs, /label: "개요로", href: `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}` \};/u);
+  assert.ok(programs.includes(`label: "${navigation.railLabel('overview')}으로", href: \`/console/events/\${encodeURIComponent(eventId)}\` };`));
   assert.doesNotMatch(programs, /\/live`/u, 'the programs screen no longer links to 현장 모드');
   assert.doesNotMatch(programs, /참여 진행으로/u);
   const close = read('events/[id]/reports/EventCloseFlow.tsx');

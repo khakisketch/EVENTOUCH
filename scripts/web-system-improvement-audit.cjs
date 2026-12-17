@@ -115,8 +115,8 @@ async function main() {
     // At the last (phone) viewport badges live inside the closed navigation.
     // Open the real menu rather than counting inaccessible hidden elements.
     await page.locator('.console-global-trigger').click();
-    await page.getByRole('img', { name: '발송 기록에 확인할 항목이 있습니다', exact: true }).first().waitFor();
-    check('reservation exposes a compact attention marker', await page.getByRole('img', { name: '발송 기록에 확인할 항목이 있습니다', exact: true }).count() > 0);
+    await page.getByRole('img', { name: '실행을 기다리는 예약 발송이 있습니다', exact: true }).first().waitFor();
+    check('overdue reservation exposes a compact marker on the 발송 대기 row', await page.getByRole('img', { name: '실행을 기다리는 예약 발송이 있습니다', exact: true }).count() > 0);
     await page.keyboard.press('Escape');
     // The row's title opens the detail drawer (the row itself carries no action); the execute button lives in the drawer.
     const reservation = page.locator('#campaign-ux-overdue');

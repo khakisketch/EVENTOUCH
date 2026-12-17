@@ -26,14 +26,16 @@ test('compose mode is an explicit opt-in prop, list stays the default', () => {
   // calling it keeps hooks in the single workspace owner, so no remount.
   assert.match(SOURCE, /\{renderComposeSections\(\)\}/u);
   assert.match(SOURCE, /function renderComposeSections\(\) \{/u);
-  assert.match(SOURCE, /<MessageWorkbench history=\{renderHistory\(\)\} templates=\{/u, 'list mode keeps the tab workbench (no inline composer)');
+  // v1.2 (2026-12-17): the workbench shows the send history, or (view "templates", 안내 문자 관리) the templates and auto notices; never an inline composer.
+  assert.match(SOURCE, /<MessageWorkbench history=\{view === "templates" \? null : renderHistory\(\)\} templates=\{/u, 'list mode keeps the workbench (no inline composer)');
 });
 
 test('compose owns its standalone header: messageCompose, back, description, no list chrome', () => {
-  assert.match(SOURCE, /pageId=\{mode === "compose" \? "messageCompose" : "messages"\}/u);
-  assert.match(SOURCE, /back: \{ href: composeReturnHref, label: "메시지" \}/u, 'back returns to the message list');
+  // v1.2 (2026-12-17): the list page id follows the menu row (listPageId: messages, messageTemplates, messageScheduled); the back label is the 문자(알림톡) 발송 row name.
+  assert.match(SOURCE, /pageId=\{mode === "compose" \? "messageCompose" : listPageId\}/u);
+  assert.match(SOURCE, /back: \{ href: composeReturnHref, label: CONSOLE_PAGES\.messages\.label \}/u, 'back returns to the message list');
   assert.match(SOURCE, /description: "발송 대상과 내용을 확인한 후 메시지를 보냅니다\."/u);
-  assert.match(SOURCE, /titleSwitch: state\.canManage \? workTabs : undefined/u, 'list keeps the work tabs');
+  assert.match(SOURCE, /titleSwitch: state\.canManage && view === "templates" \? workTabs : undefined/u, 'the templates view keeps the work tabs');
   assert.match(SOURCE, /headerActions=\{mode === "compose" \? undefined/u, 'no composer button on compose');
   assert.match(SOURCE, /closeSnapshot=\{state\.closeSnapshot\}/u, 'compose keeps the close hub wiring during a handoff (the hub itself stays hidden without ?closeReturn=)');
   assert.doesNotMatch(SOURCE, /closeSnapshot=\{mode === "compose" \? undefined/u, 'compose no longer drops the close snapshot');

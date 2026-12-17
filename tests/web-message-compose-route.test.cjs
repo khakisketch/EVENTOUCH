@@ -46,7 +46,8 @@ test('the first-entry skeleton keeps the compose header and draws no tab row', (
   assert.match(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*messageCompose: "messages"/u, 'the back link names 메시지');
   const view = read('console-ui/ConsoleViewSwitch.tsx');
   assert.match(view, /if \(pageId === "messageCompose"\) return null;/u, 'no tab row is drawn ahead of the compose workspace');
-  assert.match(view, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*programs: PROGRAMS_WORK_TABS,\s*messages: MESSAGE_WORK_TABS,\s*\};/u, 'the list skeleton still holds the 4 tabs until 3-1');
+  // v1.2 (2026-12-17): the held tab rows are 기본 설정 and 안내 문자 관리 (템플릿 | 자동 안내); the send list screens hold none.
+  assert.match(view, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*messageTemplates: MESSAGE_TEMPLATE_WORK_TABS,\s*\};/u, 'the list skeleton holds the tabs of the screens that have them');
 });
 
 test('the close return carries the compose address and the drafts stay on the event', () => {

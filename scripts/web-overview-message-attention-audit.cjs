@@ -48,7 +48,7 @@ async function main() {
       if (width === 320) {
         await page.locator('.console-global-trigger').click();
         await page.getByRole('img', { name: '발송 기록에 확인할 항목이 있습니다', exact: true }).first().waitFor();
-        const mobileLabel = page.locator('a[href*="/messages"]:visible').filter({ hasText: '메시지' }).first().locator('span').filter({ hasText: /^메시지$/ });
+        const mobileLabel = page.locator('a[href*="/messages"]:visible').filter({ hasText: '문자(알림톡) 발송' }).first().locator('span').filter({ hasText: /^문자\(알림톡\) 발송$/ });
         assert.equal(await mobileLabel.evaluate(element => { const range = document.createRange(); range.selectNodeContents(element); return range.getClientRects().length; }), 1);
         await page.keyboard.press('Escape');
       }
@@ -77,8 +77,8 @@ async function main() {
     assert.equal(actionColor.actual, actionColor.expected, 'the task chevron rests in the muted token');
     assert.equal(await task.getByRole('link', { name: /^발송 확인 필요/u }).evaluate(element => element.getBoundingClientRect().height >= 44), true, 'the whole row is a 44px target');
     await page.getByRole('img', { name: '발송 기록에 확인할 항목이 있습니다', exact: true }).waitFor();
-    const messageLink = page.locator('a[href*="/messages"]:visible').filter({ hasText: '메시지' }).first();
-    const labelLines = await messageLink.locator('span').filter({ hasText: /^메시지$/ }).evaluate(element => {
+    const messageLink = page.locator('a[href*="/messages"]:visible').filter({ hasText: '문자(알림톡) 발송' }).first();
+    const labelLines = await messageLink.locator('span').filter({ hasText: /^문자\(알림톡\) 발송$/ }).evaluate(element => {
       const range = document.createRange(); range.selectNodeContents(element); return range.getClientRects().length;
     });
     assert.equal(labelLines, 1, 'message navigation label stays on one line');
@@ -169,7 +169,7 @@ async function main() {
     assert.equal(await page.locator('[data-task="message-attention"]').count(), 0, 'future reservation is initially not overdue');
     await page.waitForResponse(response => response.url().includes('/bootstrap?ifVersion=') && response.ok(), { timeout: 25000 });
     await page.locator('[data-task="message-attention"]').getByText('1건', { exact: true }).waitFor({ timeout: 4000 });
-    await page.getByRole('img', { name: '발송 기록에 확인할 항목이 있습니다', exact: true }).first().waitFor({ timeout: 4000 });
+    await page.getByRole('img', { name: '실행을 기다리는 예약 발송이 있습니다', exact: true }).first().waitFor({ timeout: 4000 });
     assert.deepEqual(errors, []);
     await context.close();
     console.log('Overview and attention-filtered message history show the same five actionable campaigns');

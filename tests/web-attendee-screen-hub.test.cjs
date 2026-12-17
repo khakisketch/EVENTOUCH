@@ -89,7 +89,8 @@ test('the three screens are plain rail pages that share one provider; the tab ro
     const source = web(`app/console/events/[id]/${dir}/${workspace}.tsx`);
     // Reopened 2026-12-01 (메뉴 8개, 공통 부분 일관성): the two 행사 페이지 screens carry the ConsoleViewSwitch in the header's `titleSwitch` slot; no screen has the old tab row.
     assert.doesNotMatch(source, /hubStyles/, `${workspace} has no tab row`);
-    if (dir !== 'programs') assert.match(source, /sectionNav=\{<EventPageSwitch /, `${workspace} draws the 행사 페이지 switch`);
+    // v1.2 (2026-12-17): the EventPageSwitch bundle is gone; each screen is its own menu row(s) and the sidebar is the index.
+    assert.doesNotMatch(source, /EventPageSwitch/, `${workspace} no longer draws a 행사 페이지 switch`);
   }
   const hub = web('app/console/events/[id]/AttendeeScreenHub.tsx');
   assert.doesNotMatch(hub, /export default function AttendeeScreenHub|data-attendee-screen-hub|aria-current=\{tab === active/, 'the tab row component is gone');
@@ -103,50 +104,49 @@ test('the three screens are plain rail pages that share one provider; the tab ro
   assert.match(hub, /\{ tab: "design", label: "화면 디자인", pageId: "attendeePage" \}/);
   assert.match(hub, /\{ tab: "content", label: "안내 내용", pageId: "content" \}/);
   assert.match(hub, /\{ tab: "programs", label: "참여 프로그램", pageId: "programs" \}/);
+  // v1.2: the 안내 내용 review link opens the menu row (공지사항 · 타임테이블 · 행사장 정보) that holds the waiting item.
+  assert.match(hub, /notice: "content", program: "contentProgram", venue: "contentVenue"/);
   assert.match(hub, /aria-label="화면별 게시 상태"/);
 });
 
-test('행사 페이지 is one rail item over two screens; 참여 프로그램 is a screen under 행사 운영; 행사 설정 is the last row', () => {
+// v1.2 (owner, 2026-12-17): the menu is the proposal's seven groups. The attendee screens are rows of their own: 공지사항 · 타임테이블 · 행사장 정보
+// (content tabs), 행사 페이지 (the design, last row of 행사 설정) and the program rows; 참여 프로그램 전체 is a screen without a row.
+test('the attendee screens are menu rows of their own; 참여 프로그램 전체 has no row; 행사 페이지 closes 행사 설정', () => {
   const nav = require('../apps/web/app/console/console-navigation.ts');
-  const source = web('app/console/console-navigation.ts');
-  assert.match(source, /attendeePage: \{ label: "행사 페이지", title: "행사 페이지"/u);
-  assert.match(source, /content: \{ label: "행사 페이지", title: "행사 페이지"/u);
-  assert.match(source, /programs: \{ label: "프로그램", title: "프로그램"/u);
-  // Reopened 2026-12-06 (owner: W66 행사 운영 연동): the rail is content then 행사 운영; programs keeps its route but lights its parent.
-  assert.deepEqual([...nav.EVENT_RAIL_PAGE_IDS].slice(3, 5), ['content', 'operations']);
-  assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('attendeePage'), false, 'the design screen is a switch segment, not a rail item');
-  assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('programs'), false, 'the programs screen is a switch segment under 행사 운영, not a rail item');
-  assert.deepEqual(['content', 'operations'].map(nav.railLabel), ['행사 페이지', '행사 운영']);
+  const rows = nav.EVENT_RAIL_PAGE_IDS;
+  for (const pageId of ['content', 'contentProgram', 'contentVenue', 'attendeePage']) assert.ok(rows.includes(pageId), `${pageId} is a menu row`);
+  assert.equal(rows.includes('programs'), false, 'the all-programs screen is not a menu row');
+  assert.ok(nav.RAIL_HIDDEN_PAGE_IDS.includes('programs') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('attendeePage'));
+  assert.equal(nav.menuGroupOf('attendeePage').id, 'settings');
+  assert.equal(nav.menuGroupOf('attendeePage').items.at(-1), 'attendeePage', '행사 페이지 is the last row of 행사 설정');
   assert.equal(nav.EVENT_PINNED_PAGE_IDS, undefined, 'no pinned row any more (V3.3 V13)');
-  assert.equal(nav.EVENT_RAIL_PAGE_IDS[nav.EVENT_RAIL_PAGE_IDS.length - 1], 'settings', '행사 설정 is the last row of the list');
-  assert.ok(nav.RAIL_HIDDEN_PAGE_IDS.includes('attendeePage') && nav.RAIL_HIDDEN_PAGE_IDS.includes('programs') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('content') && !nav.RAIL_HIDDEN_PAGE_IDS.includes('operations'));
-  // The design screen lights 행사 페이지; the programs screen lights 행사 운영; rail items light themselves.
-  assert.equal(nav.railPageFor('attendeePage'), 'content');
-  assert.equal(nav.railPageFor('programs'), 'operations');
-  for (const pageId of ['content', 'operations', 'settings']) assert.equal(nav.railPageFor(pageId), pageId);
-  assert.equal(nav.railPageFor('analysis'), 'reports');
+  // Rows light themselves; screens without a row light none (programs) or their parent (analysis).
+  for (const pageId of ['content', 'contentProgram', 'contentVenue', 'attendeePage', 'settings', 'programs']) assert.equal(nav.railPageFor(pageId), pageId);
+  assert.equal(nav.railPageFor('analysis'), 'overview');
   assert.equal(nav.consolePageHref('content', 'e1'), '/console/events/e1/content');
+  assert.equal(nav.consolePageHref('contentProgram', 'e1'), '/console/events/e1/content/program');
+  assert.equal(nav.consolePageHref('contentVenue', 'e1'), '/console/events/e1/content/venue');
   assert.equal(nav.consolePageHref('programs', 'e1'), '/console/events/e1/programs');
   assert.equal(nav.consolePageHref('attendeePage', 'e1'), '/console/events/e1/page');
-  // Search finds the rail pages (행사 설정 included) by their old words; 참가자 화면 work leads to 행사 페이지.
-  for (const [query, pageId] of [['공지', 'content'], ['공지·안내', 'content'], ['일정', 'content'], ['장소', 'content'], ['퀴즈', 'programs'], ['참가자 화면', 'content'], ['디자인', 'content'], ['설정', 'settings']]) {
+  // Search finds each row by its old words (일정 → 타임테이블, 장소 → 행사장 정보 ...); 참가자 화면 work leads to 행사 페이지.
+  for (const [query, pageId] of [['공지', 'content'], ['공지·안내', 'content'], ['일정', 'contentProgram'], ['장소', 'contentVenue'], ['퀴즈', 'programsQuiz'], ['참가자 화면', 'content'], ['참가자 화면', 'attendeePage'], ['디자인', 'attendeePage'], ['설정', 'settings']]) {
     assert.equal(nav.matchesEventMenu(pageId, query), true, `${query} finds ${pageId}`);
   }
-  assert.deepEqual(nav.eventMenuShortcuts('content', 'e1', '공지'), [], 'no shortcut detour: 행사 페이지 is a rail page');
-  assert.match(source, /return `\$\{base\}\/programs`/u);
-  assert.match(source, /return `\$\{base\}\/content`/u);
+  assert.deepEqual(nav.eventMenuShortcuts('content', 'e1', '공지'), [], 'no shortcut detour: 공지사항 is a menu row');
 });
 
-test('the 행사 페이지 screens share one editing index and one publish chip', () => {
+// v1.2 (2026-12-17): the shared editing index (EventPageSwitch) is gone with the bundle; the screens still share one provider and one publish chip.
+test('the 행사 페이지 screens share one provider and one publish chip', () => {
   const sw = web('app/console/console-ui/ConsoleViewSwitch.tsx');
-  assert.match(sw, /id: "home", label: "홈"[\s\S]*?notice: "공지", program: "일정", venue: "장소"[\s\S]*?id: "form", label: "신청 양식"/u);
+  assert.doesNotMatch(sw, /EventPageSwitch/u, 'the 행사 페이지 bundle switch is retired');
   assert.match(sw, /aria-current=\{selected \? "page" : undefined\}/u, 'the current screen is aria-current');
   assert.match(sw, /import Link from "next\/link"/u, 'segments are plain same-tab links, so the draft guard and keyboard work');
-  for (const [file, current] of [['content/ContentWorkspace.tsx', 'content'], ['page/ThemeWorkspace.tsx', 'attendeePage']]) {
+  for (const file of ['content/ContentWorkspace.tsx', 'page/ThemeWorkspace.tsx']) {
     const source = web(`app/console/events/[id]/${file}`);
-    assert.ok(source.includes(`<EventPageSwitch eventId={eventId} current="${current}"`), `${file} draws the index`);
     assert.match(source, /titleAddon=\{<AttendeeScreenStatus \/>\}/u, `${file} shows the one shared chip beside its title`);
-    assert.match(web(`app/console/events/[id]/${file.split('/')[0] === 'page' ? 'page' : 'content'}/page.tsx`), /<AttendeeScreenProvider /u);
+  }
+  for (const page of ['content/page.tsx', 'content/program/page.tsx', 'content/venue/page.tsx', 'page/page.tsx']) {
+    assert.match(web(`app/console/events/[id]/${page}`), /<AttendeeScreenProvider /u, `${page} shares the provider`);
   }
 });
 
@@ -307,8 +307,8 @@ test('reopened 2026-11-24: the editor says what is true about reaching attendees
   assert.match(content, /게시 중입니다\. 수정하면 다시 게시해야 반영됩니다\./u);
   assert.match(content, /live: "게시 중", edit: "게시 대기", draft: "임시 저장", off: "게시 내림"/);
   assert.match(content, /function contentStatusOf/);
-  // A success banner belongs to the tab it was raised in.
-  assert.match(content, /setTab\(next\);\s*setPreviewScreen\(next\);\s*\/\/ A success banner[^\n]*\n\s*setNotice\(null\);/);
+  // v1.2 (2026-12-17): a tab is a menu row with its own address, so a success banner (component state) cannot cross to another tab; the switch navigates.
+  assert.match(content, /const href = consolePageHref\(CONTENT_TAB_PAGE\[next\], eventId\);\s*if \(href && confirmLeave\(\)\) router\.push\(`\$\{href\}\$\{typeof window === "undefined" \? "" : window\.location\.search\}`\);/);
 });
 
 test('reopened 2026-12-01: no tab row left to keep still, so the shared header frame is gone; day labels are M월 D일 (요일)', () => {

@@ -156,7 +156,8 @@ async function main() {
     await dialog.getByRole('button', { name: '자료 다시 확인', exact: true }).click();
     await page.waitForFunction(() => [...document.querySelectorAll('aside button')].some(button => button.textContent.trim() === '보고서 만들기' && !button.disabled));
     await dialog.getByRole('button', { name: '보고서 만들기', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
+    // The inline editor's column stays mounted after saving, so wait for the stored report rather than for the column to hide.
+    for (let attempt = 0; attempt < 60 && (await read()).reports.filter(report => report.title === '합성 자료 확인 보고서').length === 0; attempt++) await page.waitForTimeout(250);
     assert.equal((await read()).reports.filter(report => report.title === '합성 자료 확인 보고서').length, 1);
     assert.deepEqual(errors, []);
     console.log('PASS: empty versus unavailable snapshots, frozen data, print and damaged source recovery');

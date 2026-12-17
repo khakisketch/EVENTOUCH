@@ -114,28 +114,25 @@ test('web-console-programs-dialog-is-modal-and-wires-field-errors', () => {
 
 test('web-console-shell-links-programs-between-operations-and-settings', () => {
   const shell = read('app/console/ConsoleShell.tsx');
-  // The rail renders the hub order with registry labels and hrefs, not
+  // The rail renders the menu groups with registry labels and hrefs, not
   // literal duplicate routes; badges and feature gates stay in the shell.
-  assert.match(shell, /EVENT_RAIL_PAGE_IDS\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
-  // Reopened 2026-11-21 (참가자 화면 허브): the rail label comes from railLabel(), which returns the page label except for the merged 참가자 화면 item.
+  // v1.2 (2026-12-17): the rail lists the proposal's seven groups (EVENT_MENU_GROUPS). 참여 프로그램 is no row: each program kind is its own
+  // row (럭키드로우, 투표/설문, 퀴즈(주관식), Q&A, 만족도 평가, 포토 이벤트, 행사 게시판) with a thin `/programs/{kind}` route, and 참여 프로그램 전체 keeps `/programs`.
+  assert.match(shell, /EVENT_MENU_GROUPS\.flatMap\(\(group\) => group\.items\)\.filter\(\(id\) => isPageVisible\(id\)/);
   assert.match(shell, /railLabel\(pageId\)/);
-  assert.match(shell, /consolePageHref\(pageId, eventId/);
+  assert.match(shell, /pageHref\(pageId\)/);
   assert.match(shell, /nav-badge/);
-  assert.match(shell, /eventFeatures\.includes\("reward"\)/);
   const navigation = read('app/console/console-navigation.ts');
-  assert.match(navigation, /programs: \{ label: "프로그램"/);
-  assert.match(navigation, /return `\$\{base\}\/programs`/);
-  // Hub order is the operator's setup-to-live sequence: preparation (settings
-  // through programs) before the onsite hub that holds operations.
-  // Reopened 2026-11-26: 출입 관리 moved from 행사 준비 to the 당일 group, before 현장 모드.
-  // Reopened 2026-12-01 (메뉴 8개): one flat list, 행사 페이지 -> 참여 프로그램 -> 현장 관리 -> 결과 보고서; since 2026-12-02 (V3.3 V13) 행사 설정 is its last row.
-  // Reopened 2026-12-06 (owner: W66 행사 운영 연동): one flat list, 행사 페이지 -> 행사 운영 -> 결과 보고서; programs is a screen under 행사 운영.
-  assert.match(navigation, /"overview", "participants", "messages", "content", "operations", "reports", "settings",/);
+  assert.match(navigation, /programs: \{ label: "참여 프로그램"/);
+  assert.match(navigation, /programs: "programs",/);
+  assert.match(navigation, /rewards: \["reward"\]/, "the 경품 지급 screen follows the 경품 feature");
+  // Menu order is the proposal's: 대시보드, 참가자 관리, 라이브 이벤트 (the program rows), 알림 메시지, 모바일 인터렉션, 행사 설정, 리포트; the oracle test pins every row.
   assert.doesNotMatch(navigation, /EVENT_PINNED_PAGE_IDS/);
-  assert.match(shell, /EVENT_RAIL_PAGE_IDS\.filter/, 'the shell renders the one list, 행사 설정 included');
-  // The programs screen keeps its own route but lives under the day-of item (행사 운영).
-  const railList = navigation.slice(navigation.indexOf('EVENT_RAIL_PAGE_IDS'));
-  assert.ok(railList.indexOf('"operations"') >= 0 && railList.indexOf('"operations"') < railList.indexOf('"programs"'));
+  const nav = require('../apps/web/app/console/console-navigation.ts');
+  assert.deepEqual(nav.EVENT_MENU_GROUPS.map((group) => group.id), ['dashboard', 'participants', 'live', 'messages', 'interaction', 'settings', 'report']);
+  // The all-kinds programs screen keeps its own route but sits on no row.
+  assert.equal(nav.EVENT_RAIL_PAGE_IDS.includes('programs'), false);
+  assert.equal(nav.consolePageHref('programs', 'e1'), '/console/events/e1/programs');
 });
 
 test('web-engage-reads-the-public-projection-and-reuses-the-ticket-key', () => {

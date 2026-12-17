@@ -1,10 +1,9 @@
 "use client";
 
 import { CONSOLE_PAGES, consolePageHref, type ConsolePageId } from "../console-navigation";
-import { useEventCloseHandoff } from "../use-event-close-handoff";
 import ConsolePage, { ACTIONS_BELOW_PAGE_IDS } from "./ConsolePage";
 import ConsoleSkeleton, { ConsolePageSkeleton, type ConsoleSkeletonShape } from "./ConsoleSkeleton";
-import { ConsoleRouteTabs, EventPageSwitch } from "./ConsoleViewSwitch";
+import { ConsoleRouteTabs } from "./ConsoleViewSwitch";
 import participantStyles from "../events/[id]/participants/participants.module.css";
 import styles from "./console-skeleton.module.css";
 
@@ -23,7 +22,7 @@ import styles from "./console-skeleton.module.css";
 // The screens with a publish-state chip are the ones whose header keeps its buttons under the description: one list (ConsolePage).
 const CHIP_PAGE_IDS: readonly ConsolePageId[] = ACTIONS_BELOW_PAGE_IDS;
 const PAGE_CLASS: Partial<Record<ConsolePageId, string>> = { participants: participantStyles.workbenchPage };
-const ENTERED_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = { participantImport: "participants", messageCompose: "messages", draws: "programs" };
+const ENTERED_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = { participantImport: "participants", messageCompose: "messages" };
 
 /**
  * The body shape each screen draws for itself while its data loads (its own `ConsoleStatePanel kind="loading" shape=...`), by registry
@@ -36,17 +35,31 @@ export const ROUTE_SKELETON_SHAPES: Record<ConsolePageId, ConsoleSkeletonShape> 
   team: "list",
   overview: "overview",
   participants: "list",
+  participantOnsite: "list",
   participantRegistration: "form",
   participantImport: "form",
   messages: "list",
+  messageTemplates: "list",
+  messageScheduled: "list",
   messageCompose: "form",
   operations: "list",
   live: "cards",
   programs: "list",
+  programsDraw: "list",
+  programsPoll: "list",
+  programsQuiz: "list",
+  programsQa: "list",
+  programsSurvey: "list",
+  programsPhoto: "list",
+  programsBoard: "list",
   booths: "list",
+  boothsStaff: "list",
   draws: "list",
+  drawsVote: "list",
   photos: "cards",
   content: "split",
+  contentProgram: "split",
+  contentVenue: "split",
   attendeePage: "split",
   form: "form",
   rewards: "list",
@@ -57,13 +70,12 @@ export const ROUTE_SKELETON_SHAPES: Record<ConsolePageId, ConsoleSkeletonShape> 
 
 export default function ConsoleRouteSkeleton({ pageId, eventId }: { pageId?: ConsolePageId; eventId?: string | null }) {
   const id = eventId?.trim() || undefined;
-  const closeHref = useEventCloseHandoff(id ?? "");
   // An address the registry does not know, or an event screen without its event id, has no header to hold.
   if (!pageId || (CONSOLE_PAGES[pageId].scope === "event" && !id)) return <ConsolePageSkeleton shape="list" />;
   const parent = ENTERED_PARENT[pageId];
   const parentPath = parent ? consolePageHref(parent, id) : undefined;
-  // The screens' own rule: only 추첨·투표 carries the event-close return (ImportWizard's link is the plain roster address).
-  const parentHref = parentPath && pageId === "draws" ? closeHref(parentPath) : parentPath;
+  // ImportWizard's back link is the plain roster address.
+  const parentHref = parentPath;
   return (
     <div aria-busy="true">
       <p className={styles.visuallyHidden} role="status">
@@ -73,8 +85,6 @@ export default function ConsoleRouteSkeleton({ pageId, eventId }: { pageId?: Con
         pageId={pageId}
         eventId={id}
         titleSwitch={id ? <ConsoleRouteTabs pageId={pageId} eventId={id} /> : undefined}
-        sectionLayout={pageId === "content" || pageId === "attendeePage" || pageId === "form" ? "sidebar" : undefined}
-        sectionNav={id && (pageId === "content" || pageId === "attendeePage" || pageId === "form") ? <EventPageSwitch eventId={id} current={pageId} inert /> : undefined}
         titleAddon={CHIP_PAGE_IDS.includes(pageId) ? <span aria-hidden="true" /> : undefined}
         className={PAGE_CLASS[pageId]}
         back={parent && parentHref ? { href: parentHref, label: CONSOLE_PAGES[parent].label, inert: true } : undefined}

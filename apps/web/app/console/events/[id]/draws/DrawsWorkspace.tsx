@@ -9,6 +9,7 @@ import ProductLink from "../../../../ui/ProductLink";
 import { parseProgramScreen, reviewedDisplaySnapshot, screenNowLabel, type ProgramScreen } from "../programs/program-display";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
+import { LuckyDrawViewSwitch, PollViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
@@ -238,7 +239,14 @@ class DrawRequestError extends Error {
   constructor(message: string, readonly uncertain: boolean, readonly code?: string) { super(message); }
 }
 
-export default function DrawsWorkspace({ eventId }: { eventId: string }) {
+// v1.2 (owner, 2026-12-17): the draw stage serves two menu rows. 럭키드로우 › 무대 진행 (`/draws`) shows the stage draws, the mobile
+// roulette and the lucky numbers; 투표/설문 › 순위 투표 (`/draws/vote`) shows the ranked vote. One screen, one set of commands: `focus`
+// only decides which stage items the picker lists.
+export type DrawsFocus = "draw" | "vote";
+
+export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: string; focus?: DrawsFocus }) {
+  const stagePageId = focus === "vote" ? "drawsVote" : "draws";
+  const stageSwitch = focus === "vote" ? <PollViewSwitch eventId={eventId} current="drawsVote" /> : <LuckyDrawViewSwitch eventId={eventId} current="draws" />;
   const closeHref = useEventCloseHandoff(eventId);
   const router = useRouter();
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
@@ -805,6 +813,9 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   useEffect(() => {
     const applyHash = () => {
       const id = window.location.hash.startsWith("#") ? window.location.hash.slice(1) : "";
+      // The ranked vote has its own address since v1.2; an old `/draws#draws-vote` moves there, and its old stage items to `/draws`.
+      if (id === "draws-vote" && focus !== "vote") { router.replace(`/console/events/${encodeURIComponent(eventId)}/draws/vote${window.location.search}`); return; }
+      if (focus === "vote" && (id === "draws-roulette" || id === "draws-lucky" || id.startsWith("draw-program-") || id === "draws-programs")) { router.replace(`/console/events/${encodeURIComponent(eventId)}/draws${window.location.search}${window.location.hash}`); return; }
       if (id === "draws-vote" || id === "draws-roulette" || id === "draws-lucky") setSelectedKey(id.replace("draws-", ""));
       else if (id.startsWith("draw-program-")) setSelectedKey(`program:${decodeURIComponent(id.slice("draw-program-".length))}`);
       else if (id === "draws-programs") setSelectedKey("programs");
@@ -1780,14 +1791,14 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading" || (state.kind === "ready" && loadedDrawEventRef.current !== eventId)) {
     return (
-      <ConsolePage pageId="draws" back={{ href: closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`), label: "프로그램" }} eventId={eventId}>
+      <ConsolePage pageId={stagePageId} titleSwitch={stageSwitch} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="list" message="추첨·투표 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="draws" back={{ href: closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`), label: "프로그램" }} eventId={eventId}>
+      <ConsolePage pageId={stagePageId} titleSwitch={stageSwitch} eventId={eventId}>
         <ConsoleStatePanel
           kind="failed"
           message={state.message}
@@ -1826,8 +1837,8 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
 
   return (
     <ConsolePage
-      pageId="draws"
-      back={{ href: closeHref(`/console/events/${encodeURIComponent(eventId)}/programs`), label: "프로그램" }}
+      pageId={stagePageId}
+      titleSwitch={stageSwitch}
       closeSnapshot={state.closeSnapshot}
       eventId={eventId}
       eventName={state.eventName}
@@ -2002,7 +2013,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
         };
 
         type PickRow = { key: string; type: string; dot: "live" | "prep" | "done"; name: string; line: string; warn?: string; count: number; unit: string; meter: number | null; pill: PillInfo; next: NextStep | null; empty: boolean };
-        const rows: PickRow[] = [
+        const allRows: PickRow[] = [
           ...programs.map((item) => {
             const step = programStep(item);
             return {
@@ -2017,6 +2028,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
           { key: "roulette", type: "roulette", dot: state.rouletteConfig.status === "OPEN" ? "live" : state.rouletteConfig.status === "DRAFT" ? "prep" : "done", name: "모바일 룰렛", line: `경품 ${savedPrizeCount}종 · ${state.rouletteConfig.status === "OPEN" ? "공개 중" : state.rouletteConfig.status === "DRAFT" ? "비공개" : "마감"}`, count: state.rouletteSpun, unit: "회 참여", meter: null, pill: roulettePill, next: rouletteNext, empty: state.drawEnabled && savedPrizeCount === 0 },
           { key: "lucky", type: "lucky", dot: selectedLucky.eligible.length > 0 && missingLuckyCount === 0 ? "done" : "prep", name: "럭키번호", line: `사전 배정 · 승인 참가자 ${selectedLucky.eligible.length}명 · 번호 ${state.luckyIssued}명`, count: state.luckyIssued, unit: "명", meter: selectedLucky.eligible.length ? Math.round((state.luckyIssued / selectedLucky.eligible.length) * 100) : 0, pill: luckyPill, next: luckyNext, empty: state.drawEnabled && state.luckyIssued === 0 },
         ];
+        const rows = focus === "vote" ? allRows.filter((row) => row.key === "vote") : allRows.filter((row) => row.key !== "vote");
         // The default card is the one that needs the operator most: a running draw first, then the first
         // card with a next step, then the first card. A closed, unset vote is never picked just by position.
         const runningProgram = programs.find((item) => item.status === "OPEN");

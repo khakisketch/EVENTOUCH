@@ -65,6 +65,8 @@ async function main() {
     await page.goto(settings, { waitUntil: 'networkidle' });
     // The 신청 항목 row of 접수 설정 links to the form editor; the link's words are its saved state (formSummary), so find it by its address.
     await page.locator('main a[href$="/form"]').first().click();
+    // The registration screen's own switch also has a 신청 양식 segment, so wait for the address, not just the name.
+    await page.waitForURL(/\/form$/);
     await page.getByRole('tab', { name: '신청 양식' }).or(page.getByRole('link', { name: '신청 양식', exact: true })).first().waitFor();
     assert.ok(new URL(page.url()).pathname.endsWith('/form'), 'the form editor is the 신청 양식 tab');
     await page.getByRole('button', { name: '항목 추가' }).click();
@@ -135,8 +137,8 @@ async function main() {
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.getAttribute('aria-label') === '급식 선택 위로 이동' && !button.disabled));
     phase = 'publish and public form';
     // W11: 참가 접수 has no publish button; its band links to 신청 양식 with the change count, and the publish (with its confirm) is made there.
-    await page.getByRole('link', { name: '참가자', exact: true }).first().click();
-    await page.getByRole('link', { name: '참가 접수', exact: true }).first().click();
+    // v1.2: 참가자 양식 설정 holds 신청 양식 | 참가 접수 as one switch, so the way back to the intake screen is its 참가 접수 segment.
+    await page.locator('[data-console-view-switch]').getByRole('link', { name: '참가 접수', exact: true }).first().click();
     const formLink = page.getByRole('link', { name: /^신청 양식 \d+개 항목 · 변경 \d+건 \(게시 전\) ›$/ });
     await formLink.waitFor();
     assert.equal(await page.getByRole('button', { name: /^(양식 게시|양식 게시·접수 열기|양식 다시 게시|변경 게시)$/ }).count(), 0, '참가 접수 has no form publish button');

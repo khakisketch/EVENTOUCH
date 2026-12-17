@@ -39,8 +39,18 @@ type ConsolePageProps = {
   closeArchiveOpen?: boolean;
 };
 
-/** "Entered" screens (no menu row, no tab) keep a hairline under their back link and title; 현장 모드 as before. */
-const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["participantImport", "draws", "live"];
+/** "Entered" screens (no menu row, no tab) keep a hairline under their back link and title; 현장 모드 as before. 무대 진행 and 순위 투표 are tabs since v1.2. */
+const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["participantImport", "live"];
+
+/** The event-close linear flow knows the screens by their old names: the v1.2 menu rows are those screens at thin addresses. */
+function closePageFor(pageId: ConsolePageId): string {
+  if (pageId === "participantRegistration") return "registration";
+  if (pageId === "participantOnsite") return "participants";
+  if (pageId === "drawsVote") return "draws";
+  if (pageId === "messageTemplates" || pageId === "messageScheduled") return "messages";
+  if (pageId.startsWith("programs")) return "programs";
+  return pageId;
+}
 
 /**
  * Phones draw a header's one action on the title row's right (W10, 2026-12-02). These screens carry several header buttons
@@ -48,7 +58,10 @@ const ENTERED_PAGE_IDS: readonly ConsolePageId[] = ["participantImport", "draws"
  * they keep the buttons as one line under the description. The 행사 페이지 screens share a bundle (one tab y), so 신청 양식 follows
  * its siblings; the same ids get the room for the publish-state chip while loading (ConsoleRouteSkeleton imports this list).
  */
-export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = ["content", "attendeePage", "form", "programs", "reports"];
+export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = [
+  "content", "contentProgram", "contentVenue", "attendeePage", "form", "reports",
+  "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard",
+];
 
 /**
  * Shared menu-page frame: one title from the registry, one body rhythm.
@@ -112,8 +125,8 @@ export default function ConsolePage({
         entered={entered}
         actionsBelow={ACTIONS_BELOW_PAGE_IDS.includes(pageId)}
       />
-      {eventId && ["settings", "participants", "participantRegistration", "programs", "draws", "messages", "messageCompose"].includes(pageId) ? (
-        <Suspense fallback={null}><EventCloseReturn eventId={eventId} pageId={pageId === "participantRegistration" ? "registration" : pageId} snapshot={closeSnapshot} noticeStatus={closeNoticeStatus} archiveControl={closeArchiveControl} archiveOpen={closeArchiveOpen} /></Suspense>
+      {eventId && ["settings", "participants", "participantOnsite", "participantRegistration", "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "draws", "drawsVote", "messages", "messageTemplates", "messageScheduled", "messageCompose"].includes(pageId) ? (
+        <Suspense fallback={null}><EventCloseReturn eventId={eventId} pageId={closePageFor(pageId)} snapshot={closeSnapshot} noticeStatus={closeNoticeStatus} archiveControl={closeArchiveControl} archiveOpen={closeArchiveOpen} /></Suspense>
       ) : null}
       {toolbar ?? null}
       {feedback ?? null}
