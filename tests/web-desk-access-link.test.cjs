@@ -56,9 +56,10 @@ test("HD5: the QR dialog says it is operators only and is framed unlike the atte
   assert.match(css, /\.frame\s*\{[^}]*border:\s*2px dashed/su, "a dashed frame, unlike the solid attendee poster");
   assert.match(css, /\.banner\s*\{[^}]*border:\s*1px dashed/su);
   assert.match(css, /word-break:\s*keep-all/u);
-  // 색은 토큰만, QR 바탕의 흰색 하나만 예외.
+  // 색은 토큰만. QR 바탕도 색상 코드 대신 흰 종이 토큰(--paper)을 쓴다(web-design-tokens-guard).
   const hex = [...css.matchAll(/#[0-9a-fA-F]{3,8}\b/gu)].map((match) => match[0].toLowerCase());
-  assert.deepEqual(hex, ["#ffffff"]);
+  assert.deepEqual(hex, []);
+  assert.match(css, /\.qr\s*\{[^}]*background:\s*var\(--paper\)/su, "the QR sits on the white paper token so a phone camera can read it");
 });
 
 test("DESK-01/H2: the setup screen links the desk only through the console path (staff freeze stays)", () => {
