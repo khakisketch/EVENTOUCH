@@ -99,7 +99,7 @@ async function main() {
       assert.match(probe.rows[0].text, /^10:00 – 11:00 개회 및 기조 발표 대강당 다음$/u);
       assert.equal(probe.rows.filter((row) => row.next).length, 1, 'exactly one next row');
       assert.equal(probe.rows[0].next, true);
-      assert.equal(probe.link.href, `/console/events/${f.eventId}/content`);
+      assert.equal(probe.link.href, `/console/events/${f.eventId}/content/program`);
       assert.equal(probe.link.text, '일정 관리›');
       assert.ok(probe.link.h >= 44 && probe.link.deco === 'none', JSON.stringify(probe.link));
       assert.equal(probe.link.color, 'rgb(142, 53, 31)', 'the link is brand text');

@@ -60,13 +60,13 @@ const { launchBrowser } = require('./audit-browser.cjs');
     await review.getByText(/이미 게시한 공지·장소 안내 글은 그대로/).waitFor();
     await review.getByText(/날짜가 적힌 글이 있으면 확인하고 필요한 경우에만 수정·게시하세요/).waitFor(); // 옛 문구 「여러 날짜에 진행하는 일정일 수 있으니…」는 프로그램이 옮겨지지 않았을 때만 나온다
     // The old section anchors now pick the matching content tab.
-    const targets = [['프로그램 일정 확인', 'content-program', 'program'], ['공지 확인', 'content-notices', 'notice'], ['장소 안내 확인', 'content-venue', 'venue']];
+    const targets = [['프로그램 일정 확인', '/content/program', 'program'], ['공지 확인', '/content', 'notice'], ['장소 안내 확인', '/content/venue', 'venue']];
     for (const [label, anchor, tabId] of targets) {
       const link = review.getByRole('link', { name: label });
-      assert.equal(await link.getAttribute('href'), `/console/events/${fixture.eventId}/content#${anchor}`);
+      assert.equal(await link.getAttribute('href'), `/console/events/${fixture.eventId}${anchor}`);
       const destination = await context.newPage();
       await destination.goto(new URL(await link.getAttribute('href'), fixture.baseUrl).href, { waitUntil: 'networkidle' });
-      await destination.locator(`#content-tab-${tabId}[aria-current="page"]`).waitFor({ state: 'visible' });
+      await destination.locator(`#content-panel[aria-labelledby="content-tab-${tabId}"]`).waitFor({ state: 'attached' });
       await destination.close();
     }
     assert.equal(await review.getByText('프로그램 일정은 새 날짜로 옮겨졌지만', { exact: false }).count(), 1, 'the review panel says the programs moved with the event date (2026-12-16: 서버가 프로그램을 따라 옮긴다)');
@@ -82,7 +82,8 @@ const { launchBrowser } = require('./audit-browser.cjs');
     await programLink.focus();
     assert.equal(await programLink.evaluate(el => document.activeElement === el), true);
     await page.keyboard.press('Enter');
-    await page.locator('#content-tab-program[aria-current="page"]').waitFor({ state: 'visible' });
+    await page.waitForURL((url) => url.pathname.endsWith('/content/program'));
+    await page.locator('#content-panel[aria-labelledby="content-tab-program"]').waitFor({ state: 'attached' });
     const guest = await browser.newPage();
     await guest.goto(`${fixture.baseUrl}/event/${fixture.slug}`, { waitUntil: 'networkidle' });
     const publicText = await guest.locator('body').innerText();

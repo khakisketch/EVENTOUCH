@@ -53,7 +53,7 @@ const CONSOLE = [
   ['participant-register', '/console/events/:id/participants/register', '[data-console-page="participantOnsite"]'],
   ['message-templates', '/console/events/:id/messages/templates', '[data-console-page="messageTemplates"]'],
   ['message-scheduled', '/console/events/:id/messages/scheduled', '[data-console-page="messageScheduled"]'],
-  ['programs-quiz', '/console/events/:id/programs/quiz', '[data-console-page="programsQuiz"]'],
+  ['programs-quiz', '/console/events/:id/programs/:kind', '[data-console-page="programsQuiz"]'],
   ['booths-staff', '/console/events/:id/booths/staff', '[data-console-page="boothsStaff"]'],
   ['draws-vote', '/console/events/:id/draws/vote', '[data-console-page="drawsVote"]'],
   ['content-program', '/console/events/:id/content/program', '[data-console-page="contentProgram"]'],
@@ -222,7 +222,7 @@ async function main() {
           ['staff', '/staff', '.staff-assignment-list'], ['staff-work', `/staff/events/${f.eventId}`, '#staff-desk'],
         ];
         for (const [name, route, marker] of routes) {
-          const target = route.replace(':id', f.eventId);
+          const target = route.replace(':id', f.eventId).replace(':kind', 'quiz');
           if (name === 'events') await page.goto(f.baseUrl + '/console', { waitUntil: 'networkidle' }); // AF1 (2026-12-14): a tab's first /console visit opens the single 진행 중 event's overview; pass it, then the directory shows.
           await page.goto(f.baseUrl + target, { waitUntil: name === 'display' ? 'load' : 'networkidle' }); // 독립 스크린은 SSE를 계속 열어 두므로 networkidle이 오지 않는다.
           const ready = typeof marker === 'string' ? page.locator(marker).first() : page.locator('main').getByRole(marker.role, { name: marker.name, exact: true });

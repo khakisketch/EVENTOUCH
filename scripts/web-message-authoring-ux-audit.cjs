@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, chooseRadio, openMessageMore, openMessagePanel, openTemplatePicker, openRecipientList, closeRecipientList, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { messageStep, chooseRadio, openMessageMore, openMessagePanel, openTemplatePicker, openRecipientList, closeRecipientList, confirmMessageSend, openTemplatesPage } = require('./ui-journey-helpers.cjs');
 const axe = require('axe-core').source;
 let phase = 'setup';
 (async () => {
@@ -29,7 +29,7 @@ let phase = 'setup';
   const audit=async(name)=>{await page.evaluate(axe);const violations=await page.evaluate(async()=>(await window.axe.run()).violations.filter(v=>['moderate','serious','critical'].includes(v.impact)).map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)})));accessibility.push({name,violations});assert.deepEqual(violations,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));};
   const begin=async(title)=>{await page.goto(base+'?to='+encodeURIComponent(person.id),{waitUntil:'networkidle'});await messageStep(page,2);await openMessageMore(page);await page.locator('#campaign-title').fill(title);};
   const submit=async()=>{await messageStep(page,3);const mock=page.getByRole('checkbox',{name:/^실제 전송 없이 모의 기록/});if(!await mock.isChecked())await mock.check();await page.locator('#campaign-submit').click();await confirmMessageSend(page,'모의 기록 남기기');await page.waitForURL(/\/messages\?created=/); /* a proven send replaces the compose route with the ledger; the old #message-composer no longer exists */};
-  phase='first template and full-width empty editor';await page.goto(base,{waitUntil:'networkidle'});await page.getByRole('tab',{name:'템플릿',exact:true}).click();await page.getByRole('button',{name:'새 템플릿 만들기',exact:true}).first().click(); /* W20: the editor is a drawer opened from the empty library */ await page.locator('#template-name').waitFor({state:'visible'});
+  phase='first template and full-width empty editor';await page.goto(base,{waitUntil:'networkidle'});await openTemplatesPage(page);await page.getByRole('button',{name:'새 템플릿 만들기',exact:true}).first().click(); /* W20: the editor is a drawer opened from the empty library */ await page.locator('#template-name').waitFor({state:'visible'});
   check('first template editor uses a readable width',await page.locator('#template-name').evaluate(el=>el.getBoundingClientRect().width>=320&&el.getBoundingClientRect().right<=innerWidth /* W20: the editor is a 440px drawer, no longer a full-width inline form */));await capture('template-empty-1280');await audit('first template editor');
   await seedTemplates();
   phase='automatic text and safe template replacement';await begin('합성 자동 문자');

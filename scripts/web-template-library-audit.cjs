@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { messageStep, openRecipientList, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { messageStep, openRecipientList, openMessageMore, openTemplatesPage } = require('./ui-journey-helpers.cjs');
 const axe = require('axe-core').source;
 let phase = 'setup';
 (async () => {
@@ -75,7 +75,7 @@ let phase = 'setup';
     };
     const base = `${f.baseUrl}/console/events/${f.eventId}/messages`;
     await page.goto(base, { waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: '템플릿', exact: true }).click();
+    await openTemplatesPage(page);
     const search = page.locator('#template-search'), scope = page.locator('#template-scope');
     phase = 'search, empty results and draft retention';
     await newTemplateButton.click(); await page.locator('#template-name').fill('작성 중인 새 문구'); await page.locator('#template-body').fill('보존할 초안'); await closeEditor();
@@ -108,7 +108,7 @@ let phase = 'setup';
     await openMessageMore(page); // the saved-template picker (and its 템플릿 관리 link) sits under 더 보기
     await page.getByRole('button', { name: /^템플릿 관리/ }).click();
     await page.locator('#template-name').waitFor(); await closeEditor(); // compose opens only the editor drawer over the draft; the archived list is in the 템플릿 tab
-    await page.goto(base, { waitUntil: 'networkidle' }); await page.getByRole('tab', { name: '템플릿', exact: true }).click(); await scope.selectOption('ARCHIVED');
+    await page.goto(base, { waitUntil: 'networkidle' }); await openTemplatesPage(page); await scope.selectOption('ARCHIVED');
     await row(templates[0].id).getByRole('button', { name: '복원', exact: true }).click(); await row(templates[0].id).waitFor({ state: 'hidden' });
     await scope.selectOption('ACTIVE'); check('restore makes the original wording usable', await row(templates[0].id).getByRole('button', { name: '사용', exact: true }).isVisible());
     phase = 'committed archive, lost response, later denial and same request retry';
@@ -135,7 +135,7 @@ let phase = 'setup';
     const pointers = await page.evaluate(() => sessionStorage.getItem('eventouch.receipts.operator') || '');
     check('reload pointer contains no submitted wording', pointers.includes('template.archive') && !pointers.includes('사전 안내') && !pointers.includes('보존할 초안'));
     const requestsBeforeReload = writes.length; await page.reload({ waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: '템플릿', exact: true }).click();
+    await openTemplatesPage(page);
     const shared = page.getByRole('region', { name: '처리 결과 확인', exact: true }); await shared.getByText('메시지 템플릿 보관·복원', { exact: true }).waitFor();
     check('reload keeps library locked until checked', await editingLocked(templates[0].id));
     await shared.getByRole('button', { name: '서버 처리 확인', exact: true }).click();

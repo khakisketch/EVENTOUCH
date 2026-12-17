@@ -112,6 +112,7 @@ async function main() {
     // 1b) the row's padding is part of the target: pressing at its left edge opens the same destination
     {
       await show('rich', rich, { width: 1440 });
+      await page.locator('[data-task="reward-attention"]').scrollIntoViewIfNeeded();
       const item = await page.locator('[data-task="reward-attention"]').boundingBox();
       await Promise.all([page.waitForURL(/\/rewards$/), page.mouse.click(item.x + 3, item.y + item.height / 2)]);
     }
