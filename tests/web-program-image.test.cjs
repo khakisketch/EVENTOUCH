@@ -31,7 +31,7 @@ test('the picker uses secondary/ghost roles for remove and does not add a primar
   const start = workspace.indexOf('id="content-program-image"');
   const block = workspace.slice(workspace.lastIndexOf('<div>', start - 200), start + 2400);
   assert.doesNotMatch(block, /variant="primary"/);
-  assert.match(workspace, /variant="secondary"\s+disabled=\{programDialogBusy \|\| uploadingAttachment\}\s+onClick=\{\(\) => setProgramDraft\(\{ \.\.\.programDraft, image: null, imageDirty: true \}\)\}/);
+  assert.match(workspace, /variant="ghost"\s+disabled=\{programDialogBusy \|\| uploadingAttachment\}\s+onClick=\{\(\) => setProgramDraft\(\{ \.\.\.programDraft, image: null, imageDirty: true \}\)\}/);
 });
 
 test('the PDF attachment is untouched', () => {

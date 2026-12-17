@@ -121,7 +121,8 @@ test("existing event command paths remain fixed; approved organization REST path
     settings: ["/api/auth/me", "/api/events/:param/bootstrap", "/api/console/directory", "/api/events/:param/commands", "/api/events/:param/command-receipts/:param"],
     // Staff keeps the full bootstrap read (assignment projection) through
     // the shared operator transport; writes keep the command endpoint.
-    staff: ["/api/bootstrap", "/api/events/:param/commands"],
+    // 2026-12-17 HD8: only the 15 s quiet desk poll reads the scoped event bootstrap.
+    staff: ["/api/bootstrap", "/api/events/:param/bootstrap", "/api/events/:param/commands"],
   };
   for (const [name, source] of [
     ["settings", settings],
