@@ -1269,6 +1269,7 @@
 .selectionBar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r-ctl); background: var(--surface-sunken); }
 .selectionBar .selectionCount { font-size: var(--text-lg); font-weight: var(--fw-heavy); color: var(--ink); }
 .selectionBar[data-empty="true"] .selectionCount { color: var(--muted); }
+.selectionNames { color: var(--ink); font-weight: var(--fw-bold, 600); word-break: keep-all; overflow-wrap: anywhere; min-width: 0; }
 .selectionPills { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); }
 
 
