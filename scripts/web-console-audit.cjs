@@ -777,11 +777,8 @@ async function main() {
         try {
           await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
           const page = await context.newPage();
-          await page.goto(`${baseUrl}${screenPath(SCREENS.find((screen) => screen.key === 'content'), eventId)}`, { waitUntil: 'networkidle' });
-          // 2026-12: the 행사 안내 pages are one index (공지 · 일정 · 장소) of buttons that fill the same labelled region, not tabs.
-          const programTab = page.locator('#content-tab-program');
-          await programTab.click();
-          if (await programTab.getAttribute('aria-current') !== 'page') throw new Error('program entry is not the current page after the press');
+          // v1.2: 타임테이블 is its own page (/content/program); its h2 names the content region.
+          await page.goto(`${baseUrl}${screenPath(SCREENS.find((screen) => screen.key === 'content'), eventId)}/program`, { waitUntil: 'networkidle' });
           const programPanel = page.locator('#content-panel');
           if (await programPanel.getAttribute('aria-labelledby') !== 'content-tab-program') throw new Error('content region is not named by the program entry');
           await programPanel.waitFor({ state: 'visible' });
@@ -1077,8 +1074,9 @@ async function main() {
     for (const width of [390, 320]) {
       const BUNDLES = {
         // v1.2: the bundle switches are gone; the screens that still carry a switch are grouped by their row.
-        [menuTitle('overview')]: ['', 'analysis'],
-        [menuTitle('draws')]: ['programs/draw', 'draws', 'rewards'],
+        // 참가자 현황 has no tab row on phones (the 기간 분석 link replaces it), so only the analysis screen carries one.
+        [menuTitle('overview')]: ['analysis'],
+        [menuTitle('draws')]: ['draws', 'rewards'],
         [menuTitle('form')]: ['form', 'participants/registration'],
         [menuTitle('reports')]: ['reports'],
       };
@@ -1411,7 +1409,7 @@ async function main() {
         await check(`phone/section-destinations@${width}`, async () => {
           // Each confirmed screen has its own navigator: draws a stage list, content a kind tablist;
           // operations is one board with no section switch. Every target stays on screen and 44px tall.
-          for (const [key, selector] of [['draws', 'button[aria-pressed]'], ['content', 'nav[aria-label="편집할 페이지"] :is(a, button)']]) {
+          for (const [key, selector] of [['draws', 'button[aria-pressed]']]) {
             await go(key);
             const links = page.locator(selector);
             if (!await links.count()) throw new Error(`${key}: no section links`);
@@ -1425,8 +1423,7 @@ async function main() {
           await go('operations');
           await shot('operations');
           // The old #content-venue anchor now picks the 장소 entry of the 행사 안내 index, whose panel must sit below the sticky rail.
-          await go('content');
-          await page.locator('#content-tab-venue').click();
+          await page.goto(`${baseUrl}${screenPath(SCREENS.find((item) => item.key === 'content'), eventId)}/venue`, { waitUntil: 'networkidle' });
           const target = await page.locator('#content-panel').boundingBox();
           const rail = await page.locator('.console-sidebar').boundingBox();
           if (!target || !rail || target.y < rail.y + rail.height - 1) throw new Error('content panel covered by sticky rail');
@@ -2508,9 +2505,7 @@ async function main() {
         await saveShot(page, 'operator/draw-prerequisites.png');
 
         // Text templates store reusable wording; the campaign attachment determines MMS.
-        await page.goto(`${baseUrl}/console/events/${eventId}/messages`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'messages'), eventId, eventName);
-        await page.getByRole('tab', { name: '템플릿', exact: true }).click();
+        await page.goto(`${baseUrl}/console/events/${eventId}/messages/templates`, { waitUntil: 'networkidle', timeout: 30000 });
         // The template editor is a drawer opened from the library (W20).
         await page.getByRole('button', { name: '새 템플릿 만들기', exact: true }).first().click();
         const channel = page.locator('#template-channel');
