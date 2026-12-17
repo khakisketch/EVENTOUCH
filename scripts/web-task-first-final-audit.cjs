@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = require('./capture-dir.cjs');
 const path = require('node:path');
+const { settleConsoleLanding } = require('./ui-journey-helpers.cjs');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { confirmInitialStaffDesk, typeTicket, readCode, openRecent, closeSheet } = require('./audit-staff-direction.cjs');
@@ -69,7 +70,8 @@ async function main() {
           checks.push({ name: 'team-identity', width, contacts: await page.locator('[class*=memberContact]').evaluateAll(els => els.map(el => ({ text: el.textContent, width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height, font: getComputedStyle(el).fontSize }))) });
         }
       }
-      await page.goto(f.baseUrl + '/console', { waitUntil: 'networkidle' });
+      // AF1 (2026-12-14): a tab's first /console visit opens the single 진행 중 event's overview; pass it, then the directory shows.
+      await settleConsoleLanding(page, f.baseUrl); await settleConsoleLanding(page, f.baseUrl);
       await page.getByRole('button', { name: '새 행사 만들기', exact: true }).click();
       await page.locator('#create-name').fill('고객사 등록 중 행사 초안');
       await shot('event-draft', width);

@@ -179,7 +179,7 @@ async function main() {
         await page.locator('#registration-band-title').waitFor();
         if (!BEFORE) {
           check(`${width} intake deeplink lands on 참가 접수`, new URL(page.url()).pathname.endsWith('/participants/registration') && await page.getByRole('link', { name: '참가 접수', exact: true }).first().isVisible());
-          const fieldLink = page.locator(`main a[href="${base}/form"]`).filter({ visible: true });
+          const fieldLink = page.locator(`main a[data-product-link][href="${base}/form"]`).filter({ visible: true });
           check(`${width} field editing is a separate action`, await fieldLink.isVisible() && await fieldLink.evaluate(node => !node.closest('p')) && (await fieldLink.getAttribute('href')) === `${base}/form`);
           await act(() => page.getByRole('button', { name: '문의처 입력', exact: true }).click());
           const contactLink = page.getByRole('link', { name: '장소 안내의 문의 정보', exact: true });

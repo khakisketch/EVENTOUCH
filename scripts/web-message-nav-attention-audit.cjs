@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { source: axeSource } = require('axe-core');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
+const { menuTitle } = require('./ui-journey-helpers.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 
@@ -74,7 +75,7 @@ async function main() {
     assert.equal((await command('participant.update', { id: person.id, phone: '01099990000' })).status, 200);
     await page.evaluate(() => window.dispatchEvent(new Event('eventouch:shell-reload')));
     await page.getByRole('img', { name: '발송 기록에 확인할 항목이 있습니다', exact: true }).first().waitFor({ timeout: 5000 });
-    const link = page.locator('a[href*="/messages"]:visible').filter({ hasText: '메시지' }).first();
+    const link = page.locator('a[href*="/messages"]:visible').filter({ hasText: menuTitle('messages') }).first();
     assert.match(await link.getAttribute('href'), /attention=1/);
     await link.click();
     await page.getByText('연락처 변경 예약', { exact: true }).waitFor();
@@ -85,7 +86,7 @@ async function main() {
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/participants`);
     await page.getByRole('img', { name: '예약 발송 상태를 확인하지 못했습니다', exact: true }).first().waitFor();
     assert.equal(await page.getByRole('img', { name: '예약 발송 상태를 확인하지 못했습니다', exact: true }).first().textContent(), '상태 확인');
-    assert.doesNotMatch(await page.locator('a[href*="/messages"]:visible').filter({ hasText: '메시지' }).first().getAttribute('href'), /attention=1/);
+    assert.doesNotMatch(await page.locator('a[href*="/messages"]:visible').filter({ hasText: menuTitle('messages') }).first().getAttribute('href'), /attention=1/);
     await page.screenshot({ path: path.join(out, 'summary-unavailable.png'), fullPage: true });
     await page.setViewportSize({ width: 320, height: 900 });
     await page.locator('.console-global-trigger').click();
@@ -93,7 +94,7 @@ async function main() {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.locator('a[href*="/messages"]:visible').filter({ hasText: '메시지' }).first().click();
+    await page.locator('a[href*="/messages"]:visible').filter({ hasText: menuTitle('messages') }).first().click();
     await page.getByText('연락처 변경 예약', { exact: true }).waitFor();
     assert.doesNotMatch(page.url(), /attention=1/);
     await page.unroute('**/bootstrap?messageAttentionSummary=1*');

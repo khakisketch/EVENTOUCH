@@ -258,7 +258,8 @@ export const EVENT_PAGE_IDS: readonly ConsolePageId[] = EVENT_RAIL_PAGE_IDS;
  * Screens that draw no description line: the dashboard (its header reads the event instead), the 체크In/Out 펄스 desk
  * header, the "entered" screens (a back link and a title) and the parked 현장 모드.
  */
-const NO_DESCRIPTION_PAGE_IDS: readonly ConsolePageId[] = ["overview", "operations", "participantImport", "live"];
+// 참여 프로그램 전체(/programs) has no row of its own any more, so it keeps the compact first screen it had as a child of 행사 운영.
+const NO_DESCRIPTION_PAGE_IDS: readonly ConsolePageId[] = ["overview", "operations", "participantImport", "live", "programs"];
 
 /** The one muted line under a page title: the description of the menu row the page lives under. */
 export function consolePageDescription(pageId: ConsolePageId): string | undefined {

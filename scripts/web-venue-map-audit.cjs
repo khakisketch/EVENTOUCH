@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { menuTitle, menuPath, settlePublished } = require('./ui-journey-helpers.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { floorplanPng } = require('../tests/helpers/floorplan-image.cjs');
 const { randomUUID } = require('node:crypto');
@@ -29,8 +30,8 @@ async function main() {
       if (lose) { lose = false; await route.fetch(); return route.abort('failed'); }
       return route.continue();
     });
-    await page.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/content`, { waitUntil: 'networkidle' });
-    await page.getByRole('tab', { name: '장소 안내', exact: true }).click();
+    // v1.2: the venue editor is the 행사장 정보 row (its own address), not a tab of the content screen.
+    await page.goto(`${fixture.baseUrl}${menuPath('contentVenue', fixture.eventId)}`, { waitUntil: 'networkidle' });
     const file = page.locator('#content-venue-map-file');
     await file.waitFor();
     stage = 'size and description validation';
@@ -58,7 +59,7 @@ async function main() {
       await page.screenshot({ path: path.join(out, 'venue-edit-1280-retry.png'), fullPage: true, timeout: 60000 });
     }
     const warning = page.waitForEvent('dialog').then(async dialog => { const message = dialog.message(); await dialog.dismiss(); return message; });
-    await page.locator('.desktop-side-nav').getByRole('link', { name: '참가자', exact: true }).click({ noWaitAfter: true });
+    await page.locator('.desktop-side-nav').getByRole('link', { name: menuTitle('participants'), exact: true }).click({ noWaitAfter: true });
     assert.match(await warning, /저장하지 않은 장소 안내/);
     assert.equal(await alt.inputValue(), '동문에서 접수대를 지나 행사장으로 이동');
     stage = 'lost upload response';
@@ -125,8 +126,12 @@ async function main() {
     assert.equal((await attendee.request.get(`${fixture.baseUrl}/api/public/events/${fixture.slug}/files/${rows.rows[0].id}`)).status(), 404);
     await page.getByRole('button', { name: '게시 검토', exact: true }).click();
     await page.getByRole('dialog', { name: '장소 안내 게시 검토', exact: true }).getByRole('button', { name: '게시하기', exact: true }).click();
-    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    await settlePublished(page);
     await attendee.reload({ waitUntil: 'domcontentloaded' });
+    // The place row folds the card (details#public-venue); open it the way an attendee does.
+    const venueFold = attendee.locator('#public-venue');
+    await venueFold.waitFor();
+    if (!await venueFold.evaluate(el => el.open)) await venueFold.locator(':scope > summary').click();
     const image = attendee.getByRole('img', { name: finalAlt });
     await image.waitFor();
     await attendee.waitForFunction(alt => [...document.images].some(item => item.alt === alt && item.complete && item.naturalWidth > 0), finalAlt);
@@ -145,13 +150,13 @@ async function main() {
     await page.getByRole('button', { name: '초안 저장', exact: true }).click();
     await page.getByText('장소 안내 초안을 저장했습니다. 게시 검토 후 참가자 화면에 반영할 수 있습니다.', { exact: true }).first().waitFor();
     await attendee.reload({ waitUntil: 'domcontentloaded' });
-    assert.equal(await attendee.getByRole('img', { name: finalAlt }).count(), 1, 'draft removal keeps the live map');
+    assert.equal(await attendee.locator('img').evaluateAll((images, alt) => images.filter(item => item.alt === alt).length, finalAlt), 1, 'draft removal keeps the live map');
     assert.equal((await attendee.request.get(`${fixture.baseUrl}/api/public/events/${fixture.slug}/files/${rows.rows[0].id}`)).status(), 200);
     await page.getByRole('button', { name: '게시 검토', exact: true }).click();
     await page.getByRole('dialog', { name: '장소 안내 게시 검토', exact: true }).getByRole('button', { name: '게시하기', exact: true }).click();
-    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    await settlePublished(page);
     await attendee.reload({ waitUntil: 'domcontentloaded' });
-    assert.equal(await attendee.getByRole('img', { name: finalAlt }).count(), 0);
+    assert.equal(await attendee.locator('img').evaluateAll((images, alt) => images.filter(item => item.alt === alt).length, finalAlt), 0);
     assert.equal((await attendee.request.get(`${fixture.baseUrl}/api/public/events/${fixture.slug}/files/${rows.rows[0].id}`)).status(), 404);
     await publicContext.close();
     await context.close();
@@ -164,5 +169,6 @@ async function main() {
 main().catch(error => {
   const message = String(error && error.message || 'Unknown failure').split('\n')[0].replace(/https?:\/\/[^\s]+/g, '[url redacted]');
   console.error(`Stage ${stage}: ${message}`);
+  console.error(String(error && error.stack || '').split('\n').filter(line => line.includes('web-venue-map-audit')).slice(0, 2).join('\n'));
   process.exitCode = 1;
 });

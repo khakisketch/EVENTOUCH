@@ -66,6 +66,14 @@ async function main() {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       for (const [name, route, marker] of screens) {
         await page.goto(f.baseUrl + route, { waitUntil: 'networkidle' });
+        if (name === 'events') {
+          // AF1: the first landing of a tab opens the sole running event; the 전체 행사 row (rail, or the phone menu) leads to the list.
+          await page.waitForFunction(() => location.pathname !== '/console' || document.querySelector('#console-event-directory'), null, { timeout: 15000 });
+          if (new URL(page.url()).pathname !== '/console') {
+            if (await page.locator('.desktop-side-nav').isVisible()) await page.locator('.desktop-side-nav a[href="/console"]').first().click();
+            else { await page.locator('.console-global-trigger').click(); await page.locator('#console-global-menu a[href="/console"]').first().click(); }
+          }
+        }
         await page.locator(marker).waitFor();
         await page.screenshot({ path: path.join(out, `${name}-${width}.png`), fullPage: true });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}/${width} overflow`);
@@ -82,7 +90,8 @@ async function main() {
           // Reopened 2026-11-20: 공지 행은 눌러서 편집기를 여는 한 줄(LedgerRow)로 바뀌었고, 삭제는 편집기 안의 '삭제'(파괴 버튼)로 옮겨졌다.
           // 같은 의도를 새 구성에서 확인한다: 삭제는 다른 작업 버튼과 색이 구분되고, 키보드 Enter로 확인이 열리며, 확인은 편집기 폭을 거의 다 쓰는 자기 줄을 차지하고, 취소하면 편집 내용이 남는다.
           await page.locator('li').filter({ hasText: '동문 입장 안내' }).first().getByRole('button').first().click();
-          const editor = page.locator('#content-panel form');
+          // v1.2: the notice screen also carries the timetable image form, so take the notice editor by its 공지 내용 field.
+          const editor = page.locator('#content-panel form').filter({ hasText: '공지 내용' });
           await editor.waitFor();
           const remove = editor.getByRole('button', { name: '삭제', exact: true });
           const review = editor.getByRole('button', { name: '게시 검토', exact: true });

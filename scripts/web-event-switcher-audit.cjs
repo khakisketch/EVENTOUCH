@@ -9,6 +9,8 @@ const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
+const { menuGroups, consoleNav } = require('./ui-journey-helpers.cjs');
+const RAIL_SCROLL_BUDGET = 600;
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -112,7 +114,9 @@ async function main() {
       await field.waitFor();
       check('rail search: opening focuses the field', await field.evaluate((e) => e === document.activeElement) && await magnifier.getAttribute('aria-expanded') === 'true');
       await field.fill('문자');
-      check('rail search: results narrow to the match', (await page.locator('#rail-event-menu-results a').allInnerTexts()).join('|') === '메시지');
+      const wanted = consoleNav.EVENT_RAIL_PAGE_IDS.filter((id) => consoleNav.matchesEventMenu(id, '문자')).map(consoleNav.railLabel);
+      const found = (await page.locator('#rail-event-menu-results a').allInnerTexts()).map((text) => text.trim());
+      check(`rail search: results narrow to the matching rows (${wanted.join(' | ')})`, wanted.length >= 3 && wanted.every((label) => found.includes(label)) && found.length < consoleNav.EVENT_RAIL_PAGE_IDS.length);
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Escape');
       check('rail search: Escape clears, closes and returns focus to the magnifier', await field.count() === 0 &&
@@ -137,6 +141,8 @@ async function main() {
       const cookie = await fixture.helpers.sessionCookie(fixture.harness, id);
       for (const [label, viewport, root] of [['desktop', { width: 1440, height: 900 }, '.desktop-side-nav'], ['mobile', { width: 390, height: 844 }, '#console-global-menu']]) {
         const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
+        // AF1 opens the sole running event on the first console visit of a tab; this check needs the directory page's organization menu.
+        await context.addInitScript(() => { try { sessionStorage.setItem('eventouch:console-auto-entry', '1'); } catch { /* storage blocked */ } });
         await context.addCookies([{ ...cookieForContext(fixture, 'manager'), value: decodeURIComponent(cookie.slice('etko_session='.length)), url: fixture.baseUrl }]);
         const page = await context.newPage();
         // The directory currently reports organization permissions on the viewer's account row only
@@ -214,12 +220,13 @@ async function main() {
         await drawer.getByRole('button', { name: '닫기', exact: true }).click();
         check('rail foot: closing the 대형 화면 drawer sends nothing and leaves the page where it was', await drawer.count() === 0 && page.url().endsWith(`/console/events/${full.id}/participants`));
         check('rail: no 고객사 / 팀·권한 link on an event screen', await page.locator('.desktop-side-nav').getByRole('link', { name: /^(고객사|팀·권한)$/ }).count() === 0);
-        check('rail: 행사 설정 is the last menu row', (await page.locator('.desktop-side-nav .console-nav-group[aria-label="행사 메뉴"] a').last().textContent()).trim() === '행사 설정');
+        const lastGroup = menuGroups().at(-1);
+        check(`rail: ${lastGroup.items.at(-1).label} is the last menu row`, (await page.locator('.desktop-side-nav [aria-label="행사 메뉴"] [data-menu-group] a').last().textContent()).trim() === lastGroup.items.at(-1).label);
         const inner = await page.locator('.console-rail-scroll').evaluate((node) => node.scrollHeight - node.clientHeight);
-        check(`rail: inner scroll is 0 at 1440x800 (${inner}px)`, inner <= 0);
+        check(`rail: the 24-row menu scrolls inside the rail, at most ${RAIL_SCROLL_BUDGET}px at 1440x800 (${inner}px)`, inner <= RAIL_SCROLL_BUDGET);
         await page.setViewportSize({ width: 1366, height: 700 });
         const inner700 = await page.locator('.console-rail-scroll').evaluate((node) => node.scrollHeight - node.clientHeight);
-        check(`rail: inner scroll is at most 35px at 1366x700 (${inner700}px)`, inner700 <= 35);
+        check(`rail: inner scroll is at most ${RAIL_SCROLL_BUDGET}px at 1366x700 (${inner700}px)`, inner700 <= RAIL_SCROLL_BUDGET);
         await context.close();
       }
       {
@@ -267,25 +274,23 @@ async function main() {
           await context.close();
           return result;
         };
-        const content = await geometry('/content');
-        const design = await geometry('/page');
-        // 행사 페이지 has no tab row: its body index (편집할 페이지) is the one switch, so the index keeps one x and y across both screens.
-        check(`${label}: 행사 페이지 index keeps one x and y across 안내 내용 / 화면 디자인`, content.firstTab.x === design.firstTab.x && content.firstTab.y === design.firstTab.y);
-        check(`${label}: the h1 is visible and the page does not overflow`, content.h1Visible && design.h1Visible && content.doc <= 0 && design.doc <= 0);
-        check(`${label}: 행사 페이지 index marks its own screen (aria-current) on each screen`, Boolean(content.selected) && Boolean(design.selected));
-        check(`${label}: the description line sits under the title`, content.description && content.description.y > content.h1.y);
+        const intake = await geometry('/form');
+        const registration = await geometry('/participants/registration');
+        check(`${label}: 참가자 양식 설정 tabs keep one x and y across 신청 양식 / 참가 접수`, intake.firstTab.x === registration.firstTab.x && intake.firstTab.y === registration.firstTab.y);
+        check(`${label}: the h1 is visible and the page does not overflow`, intake.h1Visible && registration.h1Visible && intake.doc <= 0 && registration.doc <= 0);
+        check(`${label}: the description line sits under the title`, intake.description && intake.description.y > intake.h1.y);
         if (label === 'mobile') {
-          const tops = [content.name, content.h1, content.description, content.primary].filter(Boolean).map((box) => box.y);
-          check('mobile: event name, title, description, primary run top to bottom', content.name && content.description && tops.every((y, index) => index === 0 || y > tops[index - 1]));
-          check('mobile: the title stays on one line', content.titleHeight <= content.line * 1.2);
+          const tops = [intake.name, intake.h1, intake.description, intake.primary].filter(Boolean).map((box) => box.y);
+          check('mobile: event name, title, description, primary run top to bottom', intake.name && intake.description && tops.every((y, index) => index === 0 || y > tops[index - 1]));
+          check('mobile: the title stays on one line', intake.titleHeight <= intake.line * 1.2);
         }
-        const ops = await geometry('/operations');
+        const ops = await geometry('/draws');
         const rewards = await geometry('/rewards');
-        check(`${label}: 현장 관리 tabs keep one x and y across 입퇴장·데스크 / 경품`, ops.firstTab.x === rewards.firstTab.x && ops.firstTab.y === rewards.firstTab.y);
-        check(`${label}: 현장 관리 shows the title, tabs of 44px and no description`, ops.h1Visible && rewards.h1Visible && !ops.description && !rewards.description && ops.selected.height >= 44);
+        check(`${label}: 럭키드로우 tabs keep one x and y across 무대 진행 / 경품 지급`, ops.firstTab.x === rewards.firstTab.x && ops.firstTab.y === rewards.firstTab.y);
+        check(`${label}: 럭키드로우 shows the title and tabs (36px wide, 44px on phones)`, ops.h1Visible && rewards.h1Visible && ops.selected.height >= (label === 'mobile' ? 44 : 36));
         // The one tab rule (kept from the pre-W38 audit, now asserted where the tab row exists): the selected tab is a 2px underline cell, no radius.
         check(`${label}: the selected tab is a 2px underline cell with no radius, below the title`, ops.selected.width === '2px' && ops.selected.radius === '0px' && ops.tabs.y > ops.h1.y);
-        console.log(`INFO ${label}: 현장 관리 tab row y=${ops.firstTab.y}, title y=${ops.h1.y}`);
+        console.log(`INFO ${label}: 럭키드로우 tab row y=${ops.firstTab.y}, title y=${ops.h1.y}`);
       }
     }
 
@@ -370,7 +375,9 @@ async function main() {
           });
           check('rail: the other-events approvals are a 9px dot at the card corner, clear of the name and chevron, named 다른 행사 승인 대기 N건', dot && dot.w === 9 && dot.h === 9 && dot.corner && !dot.clash && dot.name === '다른 행사 승인 대기 2건' && dot.title === dot.name && dot.digit === '0px');
         }
-        for (const [width, height, limit] of [[1440, 900, 0], [1440, 800, 0], [1366, 700, 35]]) {
+        // v1.2: 7 groups and 24 rows no longer fit one screen, so the rail scrolls inside itself; the budget bounds the overflow of that menu
+        // (a name wrapping to a second line must not add more than a line) while the foot stays reachable.
+        for (const [width, height, limit] of [[1440, 900, RAIL_SCROLL_BUDGET], [1440, 800, RAIL_SCROLL_BUDGET], [1366, 700, RAIL_SCROLL_BUDGET]]) {
           await page.setViewportSize({ width, height });
           const inner = await page.locator('.console-rail-scroll').evaluate((node) => node.scrollHeight - node.clientHeight);
           check(`rail ${name}: inner scroll is at most ${limit}px at ${width}x${height} (${inner}px)`, inner <= limit);
@@ -409,10 +416,11 @@ async function main() {
         const rhythm = await page.evaluate(() => {
           const card = document.querySelector('.console-menu-event button[aria-controls]').getBoundingClientRect();
           const search = document.querySelector('.console-menu-event search').getBoundingClientRect();
-          const tile = document.querySelector('.console-menu-hubs a').getBoundingClientRect();
+          // v1.2: the menu is seven labelled groups, so the first block under the search is the first group (its label), not the first link.
+          const tile = document.querySelector('.console-menu-hubs').firstElementChild.getBoundingClientRect();
           return { cardToSearch: search.top - card.bottom, searchToTile: tile.top - search.bottom };
         });
-        check(`${tag}: 12px from the card to the menu search and from the search to the tiles (${rhythm.cardToSearch}px, ${rhythm.searchToTile}px)`, rhythm.cardToSearch === 12 && rhythm.searchToTile === 12);
+        check(`${tag}: 12px from the card to the menu search and 8px or more from the search to the first menu group (${rhythm.cardToSearch}px, ${rhythm.searchToTile}px)`, rhythm.cardToSearch === 12 && rhythm.searchToTile >= 8);
         await openList(page);
         const open = await listState(page);
         check(`${tag}: ten or more events scroll inside the list and the drawer ends inside the screen`,

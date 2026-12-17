@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
+const { menuTitle } = require('./ui-journey-helpers.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 
@@ -47,7 +48,9 @@ async function main() {
       assert.ok(summaryRequests[0].includes('ifVersion='), 'an unchanged empty event starts with a lightweight version check');
       assert.ok(summaryRequests[0].includes('messageVersionOnly=1'), 'an empty event does not read full workspaces on another operator change');
     }
-    const badge = page.getByRole('img', { name: '발송 기록에 확인할 항목이 있습니다', exact: true }).first();
+    // v1.2: a due manual reservation marks the 문자 발송 대기 목록 row; the send-history attention marks 문자(알림톡) 발송.
+    const due = process.argv[2] === 'due';
+    const badge = page.getByRole('img', { name: due ? '실행을 기다리는 예약 발송이 있습니다' : '발송 기록에 확인할 항목이 있습니다', exact: true }).first();
     assert.equal(await badge.count(), 0, 'future reservation or empty event is not yet actionable despite browser clock drift');
     await page.screenshot({ path: path.join(out, `${process.argv[2]}-before.png`), fullPage: true });
     let overview;
@@ -90,8 +93,8 @@ async function main() {
     await badge.waitFor({ timeout: 12000 });
     if (process.argv[2] === 'create') assert.ok(directoryReads >= 2, 'a temporary directory failure retries without another user action');
     if (overview) await overview.locator('[data-task="message-attention"]').getByText('1건', { exact: true }).waitFor({ timeout: 5000 });
-    const link = page.locator('a[href*="/messages"]:visible').filter({ hasText: '메시지' }).first();
-    assert.match(await link.getAttribute('href'), /attention=1/);
+    const link = page.locator('a[href*="/messages"]:visible').filter({ hasText: menuTitle(due ? 'messageScheduled' : 'messages') }).first();
+    if (!due) assert.match(await link.getAttribute('href'), /attention=1/);
     await page.screenshot({ path: path.join(out, `${process.argv[2]}-after.png`), fullPage: true });
     await link.click();
     await page.getByText(process.argv[2] === 'create' ? '다른 운영자의 예약' : '합성 예약 시각 도래', { exact: true }).waitFor();

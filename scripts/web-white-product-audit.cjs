@@ -1,5 +1,5 @@
 'use strict';
-const { messageStep, waitForDialogExitFocus, openRecipientList, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { messageStep, waitForDialogExitFocus, openRecipientList, openMessageMore, confirmMessageSend, menuTitle } = require('./ui-journey-helpers.cjs');
 
 
 // Approved white product system: real routes and real API, synthetic data in
@@ -215,6 +215,7 @@ async function main() {
         ];
         for (const [name, route, marker] of routes) {
           const target = route.replace(':id', f.eventId);
+          if (name === 'events') await page.goto(f.baseUrl + '/console', { waitUntil: 'networkidle' }); // AF1 (2026-12-14): a tab's first /console visit opens the single 진행 중 event's overview; pass it, then the directory shows.
           await page.goto(f.baseUrl + target, { waitUntil: name === 'display' ? 'load' : 'networkidle' }); // 독립 스크린은 SSE를 계속 열어 두므로 networkidle이 오지 않는다.
           const ready = typeof marker === 'string' ? page.locator(marker).first() : page.locator('main').getByRole(marker.role, { name: marker.name, exact: true });
           try {
@@ -243,11 +244,14 @@ async function main() {
               // 무대 ID는 선택 종류마다 달라지므로 이름 있는 영역과 별도 선택기를 확인한다.
               const picker = page.getByRole('heading', { name: '무대 선택', exact: true }).locator('xpath=following-sibling::ul[1]');
               await picker.getByRole('button', { pressed: true }).waitFor({ state: 'visible' });
-              const prerequisite = page.getByRole('link', { name: '참여 프로그램에서 만들기', exact: true });
-              check(`draws@${width}: prerequisite action is separate from its explanation`,
-                await prerequisite.isVisible() && await prerequisite.evaluate(link => !link.closest('p')));
-              check(`draws@${width}: prerequisite retains its destination`,
-                new URL(await prerequisite.getAttribute('href'), f.baseUrl).pathname === `/console/events/${f.eventId}/programs`);
+              const prerequisite = page.getByRole('link', { name: '프로그램에서 만들기', exact: true });
+              // v1.2: the 만들기 link lives in the 「공개한 추첨 프로그램이 아직 없어요」 note, which draws only while every stage card of the open kind is empty.
+              if (await page.getByText('공개한 추첨 프로그램이 아직 없어요', { exact: true }).count()) {
+                check(`draws@${width}: prerequisite action is separate from its explanation`,
+                  await prerequisite.isVisible() && await prerequisite.evaluate(link => !link.closest('p')));
+                check(`draws@${width}: prerequisite retains its destination`,
+                  new URL(await prerequisite.getAttribute('href'), f.baseUrl).pathname === `/console/events/${f.eventId}/programs`);
+              }
             }
             const visual = await page.evaluate(() => ({
               body: getComputedStyle(document.body).backgroundColor,
@@ -267,7 +271,7 @@ async function main() {
               const stageBody = await stageResponse.json();
               const overviewStage = stageBody.state.events.find(event => event.id === f.eventId)?.stage;
               if (!overviewStage) throw new Error('overview stage is missing');
-              const actions = await page.locator('[data-task] a, a:has-text("현장 관리 열기")').evaluateAll(elements => elements.map(element => ({
+              const actions = await page.locator(`[data-task] a, a:has-text("${menuTitle('operations')} 열기")`).evaluateAll(elements => elements.map(element => ({
                 task: element.closest('[data-task]')?.getAttribute('data-task') ?? null,
                 variant: element.getAttribute('data-action-variant'),
                 background: getComputedStyle(element).backgroundColor,

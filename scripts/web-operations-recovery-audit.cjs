@@ -6,6 +6,7 @@ const path = require('node:path');
 const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { menuTitle } = require('./ui-journey-helpers.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { floorplanPng } = require('../tests/helpers/floorplan-image.cjs');
 const before = process.argv.includes('--before');
@@ -228,8 +229,8 @@ async function main() {
     assert.equal(requests.get('assignment')?.length ?? 0, 0, '배정 요청이 나가지 않았다');
 
     phase = 'map file retains original upload after response loss';
-    // The map is on the 부스 tab: move there by its tab (the settled workspace has nothing to confirm).
-    await page.locator('nav[aria-label="행사 운영 화면"] a', { hasText: '부스' }).click();
+    // The map is on the booth screen: move there by its menu row (the settled workspace has nothing to confirm).
+    await page.locator('#console-rail-nav a', { hasText: menuTitle('booths') }).first().click();
     await page.waitForURL(/\/booths$/);
     const mapSection = page.getByRole('region', { name: '부스 지도', exact: true });
     await mapSection.locator('summary').click();

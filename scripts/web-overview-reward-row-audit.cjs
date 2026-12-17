@@ -7,6 +7,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
+const { menuTitle } = require('./ui-journey-helpers.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 
@@ -71,7 +72,7 @@ async function main() {
     await link.click();
     await page.waitForURL(/\/rewards$/);
     // V3.3 V13a: the bundle's h1 is the rail parent 「현장 관리」; the screen itself is named by its list region below.
-    await page.getByRole('heading', { level: 1, name: '행사 운영', exact: true }).waitFor();
+    await page.getByRole('heading', { level: 1, name: menuTitle('rewards'), exact: true }).waitFor();
     await page.getByRole('region', { name: '경품 지급 목록' }).waitFor();
     // Reopened 2026-11-20: the tiles became count tabs; the accessible name is still label + count.
     await page.getByRole('button', { name: /^확인 필요\s*3$/ }).waitFor();

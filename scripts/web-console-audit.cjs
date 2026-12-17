@@ -1,5 +1,5 @@
 'use strict';
-const { chooseRadio, openSettingsBasics, openStudioPanel, openReportAnalysis, selectSavedReport, startReportCreate, startStageTransition } = require('./ui-journey-helpers.cjs');
+const { menuTitle, pageTitle, chooseRadio, openSettingsBasics, openStudioPanel, openReportAnalysis, selectSavedReport, startReportCreate, startStageTransition } = require('./ui-journey-helpers.cjs');
 
 // Permanent real-browser outcome audit for the console unification: every
 // console menu renders inside the shared ConsolePage frame with one
@@ -50,28 +50,26 @@ const VIEWPORTS = [
   { width: 390, height: 844 },
 ];
 
-// Independent literal titles from the console page registry
-// (apps/web/app/console/console-navigation.ts CONSOLE_PAGES): the audit pins
-// the shipped copy, not a shared import, so registry drift fails loudly.
+// Titles come from the menu module (menuTitle: the row name is the screen's h1); the menu test pins the proposal's words.
 const SCREENS = [
   { key: 'events', path: '/console', title: '행사', scope: 'organization', marker: { css: '#console-event-directory' } },
   { key: 'clients', path: '/console/clients', title: '고객사', scope: 'organization', marker: { css: '#client-list-heading' } },
   { key: 'team', path: '/console/team', title: '팀·권한', scope: 'organization', marker: { css: '#team-members' } },
-  { key: 'overview', path: '/console/events/:id', title: '개요', scope: 'event', marker: { css: '#event-metrics-heading' } },
-  { key: 'participants', path: '/console/events/:id/participants', title: '참가자', scope: 'event', marker: { css: 'input[placeholder="이름·소속·연락처"]' } },
-  { key: 'import', path: '/console/events/:id/participants/import', title: '명단 가져오기', scope: 'event', marker: { css: '#participant-import-file-heading' } },
-  { key: 'messages', path: '/console/events/:id/messages', title: '메시지', scope: 'event', marker: { css: '#history-heading' } },
-  { key: 'operations', path: '/console/events/:id/operations?setup=1', title: '행사 운영', scope: 'event', marker: { css: '#ops-board, #ops-desks' } }, // 진행 중에는 데스크 보드가, 그 밖에는 1단계가 먼저 보인다
-  { key: 'live', path: '/console/events/:id/live', title: '현장 모드', scope: 'event', marker: { css: '[data-live-room]' } },
-  { key: 'programs', path: '/console/events/:id/programs', title: '행사 운영', scope: 'event', marker: { role: 'button', name: '프로그램 추가' } },
-  { key: 'draws', path: '/console/events/:id/draws', title: '추첨·투표', scope: 'event', marker: { css: 'section[aria-label="무대"]' } },
-  { key: 'photos', path: '/console/events/:id/photos', title: '결과 보고서', scope: 'event', marker: { css: '#evidence-photo-sections' } },
-  { key: 'content', path: '/console/events/:id/content', title: '행사 페이지', scope: 'event', marker: { css: '#content-panel' } },
-  { key: 'attendeePage', path: '/console/events/:id/page', title: '행사 페이지', scope: 'event', marker: { css: '#theme-save-draft' } },
-  { key: 'rewards', path: '/console/events/:id/rewards', title: '행사 운영', scope: 'event', marker: { role: 'region', name: '경품 지급 목록' } },
-  { key: 'settings', path: '/console/events/:id/settings', title: '행사 설정', scope: 'event', marker: { role: 'tab', name: '기본 정보' } },
-  { key: 'reports', path: '/console/events/:id/reports', title: '결과 보고서', scope: 'event', marker: { role: 'tab', name: '보고서' } },
-  { key: 'analysis', path: '/console/events/:id/analysis', title: '결과 보고서', scope: 'event', marker: { css: '#period-preset-2' } },
+  { key: 'overview', path: '/console/events/:id', title: menuTitle('overview'), scope: 'event', marker: { css: '#event-metrics-heading' } },
+  { key: 'participants', path: '/console/events/:id/participants', title: menuTitle('participants'), scope: 'event', marker: { css: 'input[placeholder="이름·소속·연락처"]' } },
+  { key: 'import', path: '/console/events/:id/participants/import', title: pageTitle('participantImport'), scope: 'event', marker: { css: '#participant-import-file-heading' } },
+  { key: 'messages', path: '/console/events/:id/messages', title: menuTitle('messages'), scope: 'event', marker: { css: '#history-heading' } },
+  { key: 'operations', path: '/console/events/:id/operations?setup=1', title: menuTitle('operations'), scope: 'event', marker: { css: '#ops-board, #ops-desks' } }, // 진행 중에는 데스크 보드가, 그 밖에는 1단계가 먼저 보인다
+  { key: 'live', path: '/console/events/:id/live', title: menuTitle('live'), scope: 'event', marker: { css: '[data-live-room]' } },
+  { key: 'programs', path: '/console/events/:id/programs', title: menuTitle('programs'), scope: 'event', marker: { role: 'button', name: '프로그램 추가' } },
+  { key: 'draws', path: '/console/events/:id/draws', title: menuTitle('draws'), scope: 'event', marker: { css: 'section[aria-label="무대"]' } },
+  { key: 'photos', path: '/console/events/:id/photos', title: menuTitle('photos'), scope: 'event', marker: { css: '#evidence-photo-sections' } },
+  { key: 'content', path: '/console/events/:id/content', title: menuTitle('content'), scope: 'event', marker: { css: '#content-panel' } },
+  { key: 'attendeePage', path: '/console/events/:id/page', title: menuTitle('attendeePage'), scope: 'event', marker: { css: '#theme-save-draft' } },
+  { key: 'rewards', path: '/console/events/:id/rewards', title: menuTitle('rewards'), scope: 'event', marker: { role: 'region', name: '경품 지급 목록' } },
+  { key: 'settings', path: '/console/events/:id/settings', title: menuTitle('settings'), scope: 'event', marker: { role: 'tab', name: '기본 정보' } },
+  { key: 'reports', path: '/console/events/:id/reports', title: menuTitle('reports'), scope: 'event', marker: { role: 'tab', name: '보고서' } },
+  { key: 'analysis', path: '/console/events/:id/analysis', title: menuTitle('analysis'), scope: 'event', marker: { css: '#period-preset-2' } },
 ];
 
 const ERROR_TEXT = ['Application error', 'Something went wrong', 'Minified React'];
@@ -374,7 +372,7 @@ async function assertConsoleScreen(page, screen, eventId, eventName) {
   const h1Count = await page.locator('main h1').count();
   if (h1Count !== 1) throw new Error(`${screen.key}: expected a single H1, found ${h1Count}`);
   const h1Text = (await page.locator('main h1').first().innerText()).trim();
-  // V3.3 V7: the overview's title is the event name itself (its description line is the date, time and place).
+  // V3.3 V7: the overview's title is the event name itself (its description line is the date, time and place); the menu row is 참가자 현황.
   const expectedTitle = screen.key === 'overview' ? eventName : screen.title;
   if (h1Text !== expectedTitle) {
     throw new Error(`${screen.key}: H1 is ${JSON.stringify(h1Text)}, expected ${JSON.stringify(expectedTitle)}`);
@@ -1078,10 +1076,11 @@ async function main() {
     // waits 3s for the account and its data keeps the tab row (and the title) where the final screen puts them.
     for (const width of [390, 320]) {
       const BUNDLES = {
-        참가자: ['participants', 'participants/registration'],
-        '행사 운영': ['operations', 'rewards'],
-        '행사 페이지': ['content', 'page', 'form'],
-        '결과 보고서': ['reports', 'photos', 'analysis'],
+        // v1.2: the bundle switches are gone; the screens that still carry a switch are grouped by their row.
+        [menuTitle('overview')]: ['', 'analysis'],
+        [menuTitle('draws')]: ['programs/draw', 'draws', 'rewards'],
+        [menuTitle('form')]: ['form', 'participants/registration'],
+        [menuTitle('reports')]: ['reports'],
       };
       const SINGLE_TAB_SCREENS = ['programs', 'messages', 'settings'];
       const headerY = (page) => page.evaluate(() => {
@@ -2175,7 +2174,7 @@ async function main() {
       try {
         // 2026-12-08 (X3): the booth map is on the 부스 tab (/booths), opened directly.
         await page.goto(`${baseUrl}/console/events/${eventId}/booths#ops-booth-map`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, { key: 'booths', path: '/console/events/:id/booths', title: '행사 운영', scope: 'event', marker: { css: '#ops-booths' } }, eventId, eventName);
+        await assertConsoleScreen(page, { key: 'booths', path: '/console/events/:id/booths', title: menuTitle('booths'), scope: 'event', marker: { css: '#ops-booths' } }, eventId, eventName);
         if (!await page.locator('#ops-booth-map').count()) throw new Error('booth map section missing');
         // 현장 운영 is one board: the map section is on the page, folded.
         // Reopened 2026-11-24: the #ops-booth-map hash already unfolds the map (and the live setup fold), so click the summary only when it is still folded.
@@ -2700,7 +2699,7 @@ async function main() {
             if (!await menu.getByText('현재 행사', { exact: true }).count()) {
               throw new Error('manager global menu names no current event section');
             }
-            if (!await menu.getByRole('link', { name: '메시지', exact: true }).count()) {
+            if (!await menu.getByRole('link', { name: menuTitle('messages'), exact: true }).count()) {
               throw new Error('manager global menu lost the event map subpages');
             }
           }

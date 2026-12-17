@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { menuTitle } = require('./ui-journey-helpers.cjs');
 const axeSource = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
@@ -163,7 +164,7 @@ async function main() {
     await dialog.getByRole('button', { name: '지정', exact: true }).click();
     await committedGate;
     await page.goBack({ waitUntil: 'domcontentloaded' });
-    await page.getByRole('heading', { level: 1, name: '참가자', exact: true }).waitFor();
+    await page.getByRole('heading', { level: 1, name: menuTitle('participants'), exact: true }).waitFor();
     const secondEventPerson = page.getByRole('checkbox', { name: '다른 행사 참가자 선택', exact: true });
     await secondEventPerson.check();
     releaseResponse();

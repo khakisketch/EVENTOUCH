@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { prepareCaptureDir, defaultCaptureDir, runStamp, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { menuTitle, menuGroups, consoleNav } = require('./ui-journey-helpers.cjs');
 const { confirmInitialStaffDesk, typeTicket } = require('./audit-staff-direction.cjs');
 const { startStalledResponseProxy } = require('./stalled-response-fixture.cjs');
 const axeSource = require('axe-core').source;
@@ -153,7 +154,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
     phase = 'operations';
     await page.goto(base + '/operations', { waitUntil: 'networkidle' });
     // Reopened 2026-11-20: 현장 운영 is 출입 관리; participation work moved to 현장 모드 (/live).
-    await page.getByRole('heading', { name: '행사 운영', exact: true }).waitFor(); await capture('02-operations-1280');
+    await page.getByRole('heading', { name: menuTitle('operations'), exact: true }).waitFor(); await capture('02-operations-1280');
     phase = 'participation collection';
     await page.goto(base + '/programs', { waitUntil: 'networkidle' });
     await page.locator('#program-search-label').waitFor({ state: 'attached' }); await capture('03-participation-1280');
@@ -200,21 +201,30 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       }
       await page.setViewportSize({ width: 1280, height: 960 });
       check('actual initial page count is 12 of 15', await page.getByRole('button', { name: '더 보기 (3)' }).count() === 1);
-      // Reopened 2026-12-01 (메뉴 8개): one flat rail list without group labels. 행사 페이지 holds /content and /page,
-      // 참여 프로그램 holds /draws, 현장 관리 holds /rewards, 결과 보고서 holds /photos and /analysis; 현장 모드 is on no menu.
-      const railLinks = page.locator('.desktop-side-nav .console-nav-group[aria-label="행사 메뉴"]').getByRole('link');
-      // 참여 프로그램 left the rail: the programs screen is opened from 행사 운영 now, so the rail lists seven items.
-      check('the rail lists the seven items in working order (행사 설정 last), without 현장 모드',
-        (await railLinks.allTextContents()).map((text) => text.trim().replace(/\d+$/u, '')).join('|') === '개요|참가자|메시지|행사 페이지|행사 운영|결과 보고서|행사 설정' &&
-        (await railLinks.evaluateAll((nodes) => nodes.map((node) => new URL(node.getAttribute('href'), location.href).pathname.split('/').pop()))).slice(3).join('|') === 'content|operations|reports|settings');
+      // v1.2 (2026-12-17): the rail is the proposal's seven groups (data-menu-group, each with its label). A row of a feature that is off
+      // is left out, so the rail holds the groups of menuGroups() in order, each group's rows as an ordered subset of the module's rows.
+      const proposed = menuGroups();
+      const railGroups = await page.locator('#console-rail-nav [data-menu-group]').evaluateAll((nodes) => nodes.map((node) => ({
+        id: node.getAttribute('data-menu-group'),
+        label: node.querySelector('.nav-section-label')?.textContent.trim(),
+        rows: [...node.querySelectorAll('a')].map((link) => link.textContent.trim().replace(/\d+$/u, '')),
+      })));
+      const isSubsequence = (rows, labels) => { let at = 0; for (const row of rows) { at = labels.indexOf(row, at); if (at < 0) return false; at += 1; } return true; };
+      let groupAt = 0;
+      const railMatchesMenu = railGroups.length > 0 && railGroups.every((group) => {
+        const index = proposed.findIndex((entry, position) => position >= groupAt && entry.id === group.id);
+        if (index < 0) return false;
+        groupAt = index + 1;
+        return proposed[index].label === group.label && group.rows.length > 0 && isSubsequence(group.rows, proposed[index].items.map((item) => item.label));
+      });
+      check('the rail lists the menu module groups and rows in their order, without 현장 모드', railMatchesMenu && !railGroups.some((group) => group.rows.includes(consoleNav.railLabel('live'))), railGroups);
+      const railRows = railGroups.flatMap((group) => group.rows);
       check('the old 참가자 화면 tab row is gone', await page.getByRole('navigation', { name: '참가자 화면', exact: true }).count() === 0);
-      check('the rail has no group labels', await page.locator('.desktop-side-nav .nav-section-label').count() === 0);
-      // Reopened 2026-12-02 (V3.3 V13): 행사 설정 is the last row of the one list, not a pinned foot.
-      check('행사 설정 is the last row of the one list, with no pinned block and no group title',
-        await page.locator('.desktop-side-nav [data-nav-pinned]').count() === 0 &&
-        await railLinks.last().textContent().then((text) => text.trim() === '행사 설정'));
-      // 프로그램 is a child page of 행사 운영 now (console-navigation: parent operations), not a rail row of its own.
-      check('참여 프로그램 is the page title and a tab of 행사 운영, not a rail row', await page.locator('#program-search-label').count() === 1 && await page.locator('.desktop-side-nav').getByRole('link', { name: '참여 프로그램', exact: true }).count() === 0);
+      // 결과 보고서 is the last row of the menu; nothing is pinned below the groups.
+      check('결과 보고서 is the last row of the rail, with no pinned block',
+        await page.locator('.desktop-side-nav [data-nav-pinned]').count() === 0 && railRows[railRows.length - 1] === menuTitle('reports'), railRows);
+      // 참여 프로그램 (all kinds in one list) is a page of its own, not a rail row; each kind has its row.
+      check('참여 프로그램 is a page title, not a rail row', await page.locator('#program-search-label').count() === 1 && !railRows.includes(consoleNav.railLabel('programs')));
       phase = 'home work queue';
       await page.goto(base, { waitUntil: 'networkidle' });
       const qaTask = () => page.locator('[data-task="qa"]');
@@ -300,7 +310,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await guest.screenshot({ path: path.join(out, '06-participant-answer-390.png') });
       await guestContext.close();
       if (await page.getByRole('tab', { name: '응답·검토', exact: true }).getAttribute('aria-selected') === 'true') await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
-      await page.getByRole('link', { name: '개요로', exact: true }).first().click();
+      await page.getByRole('link', { name: `${menuTitle('overview')}으로`, exact: true }).first().click();
       await qaTask().waitFor();
       check('return to home refreshes the remaining work count', /질문\s*1\s*개/.test(await qaTask().innerText()) && /미답변 1건 · 승인 대기 1건/.test(await qaTask().innerText()));
       phase = 'live mode participation work';
@@ -345,7 +355,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
         check(`QA focus is visible at ${width}`, await page.evaluate(() => { const rect = document.activeElement.getBoundingClientRect(); return rect.top < innerHeight && rect.bottom > 0; }));
         await assess(`QA ${width}`); await capture(`08-qa-review-${width}`);
         if (await page.getByRole('tab', { name: '응답·검토', exact: true }).getAttribute('aria-selected') === 'true') await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
-        await page.getByRole('link', { name: '개요로', exact: true }).first().click();
+        await page.getByRole('link', { name: `${menuTitle('overview')}으로`, exact: true }).first().click();
         await qaTask().waitFor(); await assess(`overview ${width}`); await capture(`09-home-${width}`);
         const rect = await qaTask().getByRole('link', { name: /^Q&A 확인.*질문 \d+개$/u }).boundingBox();
         check(`home work action has a 44px target at ${width}`, rect && rect.height >= 44 && rect.width >= 44);
@@ -380,7 +390,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await page.waitForFunction(id => !document.getElementById(`review-post-${id}`), pendingPost.id);
       check('explicit post approval reaches the workspace', (await read()).posts.find(post => post.id === pendingPost.id).status === 'APPROVED');
       if (await page.getByRole('tab', { name: '응답·검토', exact: true }).getAttribute('aria-selected') === 'true') await page.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
-      await page.getByRole('link', { name: '개요로', exact: true }).first().click();
+      await page.getByRole('link', { name: `${menuTitle('overview')}으로`, exact: true }).first().click();
       await page.locator('#event-metrics-heading').waitFor();
       await page.getByText('지금 확인할 항목 없음', { exact: true }).waitFor();
       check('handled questions and posts leave a quiet truthful home', await page.locator('[data-task="qa"], [data-task="post"]').count() === 0);
