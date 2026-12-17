@@ -48,7 +48,7 @@ const FEATURES: Array<{ id: string; label: string; hint: string }> = [
   { id: "photo", label: "사진", hint: "참가자가 올린 사진을 받아 승인하고 참가자 화면에 보여 줘요." },
   { id: "board", label: "게시판", hint: "응원·후기 글을 받고 공개할 글을 골라요." },
   { id: "venue", label: "장소 안내", hint: "행사 안내에서 장소를 입력할 수 있고, 참가자 화면에 오시는 길이 나와요." },
-  { id: "screen", label: "행사장 출력", hint: "행사장 큰 화면에 안내를 띄워요. 끄면 열린 화면도 멈춰요." },
+  { id: "screen", label: "행사장 출력", hint: "행사장 TV(대형 화면)에 안내·추첨·퀴즈를 띄워요. 켜야 「대형 화면」 메뉴가 생겨요. 끄면 열린 화면도 멈춰요." },
   { id: "reward", label: "경품", hint: "경품 지급 메뉴가 열리고, 당첨 결과에 경품을 연결할 수 있어요." },
 ];
 
