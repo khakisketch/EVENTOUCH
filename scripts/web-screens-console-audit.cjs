@@ -707,7 +707,7 @@ async function main() {
             await second.page.goto(`${base}/programs`);
             const button = second.page.locator('[data-screen-action="on"]:visible').first();
             // 좁은 화면은 목록만 먼저 보이므로 프로그램을 하나 열어야 띄우기 단추가 나온다.
-            if (!(await button.waitFor({ timeout: 8000 }).then(() => true, () => false))) await second.page.getByText('가장 기대되는 세션은?').first().click();
+            if (!(await button.waitFor({ timeout: 8000 }).then(() => true, () => false))) await second.page.getByText('오프닝 OX 퀴즈').first().click();
             await button.waitFor({ timeout: 25000 });
             await button.click();
             const confirm = second.page.getByRole('dialog', { name: '대형 화면 확인' });
