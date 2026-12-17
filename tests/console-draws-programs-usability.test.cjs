@@ -128,7 +128,7 @@ test("draw surface stays stable and programs add response grading and question-e
   assert.match(draws, /toStage \? "추첨하고 전광판에 표시" : "추첨 실행"/u);
   assert.match(draws, /showOnScreen: true/u);
   // 퀴즈 정답 공개는 프로그램 상세가 아니라 「퀴즈 진행」 패널의 한 버튼(정답 보이기)이다.
-  assert.match(programs, /퀴즈는 아래 「퀴즈 진행」에서 한 문제씩 대형 화면에 보입니다/u);
+  assert.match(programs, /퀴즈는 아래 「퀴즈 진행」에서 고른 화면에 한 문제씩 보입니다/u);
   assert.match(programs, /추첨을 \$\{props\.drawPending\.count\}명으로 실행할까요/u);
 });
 

@@ -2931,7 +2931,7 @@ function ModuleCard(props: {
           ) : null}
           {module.type === "quiz" ? (
             <p className={styles.detail}>
-              퀴즈는 아래 「퀴즈 진행」에서 한 문제씩 대형 화면에 보입니다{" "}
+              퀴즈는 아래 「퀴즈 진행」에서 고른 화면에 한 문제씩 보입니다{" "}
               <ProductButton type="button" variant="secondary" onClick={() => {
                 const panel = document.getElementById("quiz-live-panel");
                 if (panel) { panel.scrollIntoView({ block: "start", behavior: "smooth" }); panel.focus({ preventScroll: true }); }
