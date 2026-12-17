@@ -11,6 +11,9 @@ import { useScreensView } from "./use-screens";
 import { followingCount } from "./screens-model";
 import styles from "./programs.module.css";
 
+/** 보내기 직전 다시 읽기를 기다리는 최대 시간. 느린 읽기가 행사장 화면 전환을 늦추지 않게 한다. */
+export const REFRESH_WAIT_MS = 1500;
+
 export type FollowScreens = {
   /** 따라가는 독립 스크린 수. 0대·권한 없음·아직 읽는 중이면 null. */
   count: number | null;
@@ -27,7 +30,12 @@ export function useFollowScreenCount(eventId: string): FollowScreens {
   const latest = useRef({ count, failed });
   latest.current = { count, failed };
   const refresh = useCallback(async () => {
-    const parsed = await reload();
+    // 띄우기를 보내기 직전에 기다리는 읽기라 오래 붙잡지 않는다: REFRESH_WAIT_MS 안에 답이 없으면 지금 아는 값으로 보낸다.
+    // (읽기는 계속 진행되어 도착하면 화면의 안내 줄을 고친다.)
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), REFRESH_WAIT_MS); });
+    const parsed = await Promise.race([reload(), late]);
+    clearTimeout(timer);
     if (parsed) { const next = followingCount(parsed.screens) || null; return { count: next, failed: false }; }
     return latest.current;
   }, [reload]);

@@ -17,6 +17,9 @@ test("the shared hook reuses the screens read, can re-read on demand, and tells 
   assert.match(source, /read === "ready" && view \? followingCount\(view\.screens\) \|\| null : null/u, "forbidden, loading and zero show nothing");
   assert.match(source, /const failed = read === "error";/u, "a failed read other than 403 is its own state");
   assert.match(source, /refresh: \(\) => Promise</u);
+  // A slow screens read must not hold back the display command it precedes.
+  assert.match(source, /export const REFRESH_WAIT_MS = 1500;/u);
+  assert.match(source, /await Promise\.race\(\[reload\(\), late\]\)/u);
   assert.match(source, /따라가는 독립 스크린 \$\{state\.count\}대도 함께 바뀝니다/u);
   assert.match(source, /따라가는 독립 스크린 수를 확인하지 못했습니다/u);
   assert.match(source, /role="note"/u);
