@@ -688,6 +688,11 @@ Reopened 2026-11-19 (owner: 실제 화면이 밋밋하다 — 작은 회색 글�
 
 Reopened 2026-11-20 (디자인 시스템 적용, C1): the report document stays the centre and the rail now puts the actions first (공유 완료로 표시 / 새 버전 만들기, 내용 편집, 내보내기, 보기) with 결과 분석 below, so export is pinned at the right while the document scrolls (the rail is sticky and scrolls inside itself when taller than the window). The analysis counts are the shared `StatCard` (two columns) under the 입장률 lead; report status is `StatusPill` (초안 amber, 공유 완료 green); empty states use `ConsoleEmptyState`. 기간 분석 stays in the header. `reports.module.css` drops the numeric weights, raw sizes and radii in favour of tokens.
 
+Reopened 2026-12-18 (owner: 고객 기획안 PDF가 결과 보고서를 슬라이드로 정의; 이 항목이 위 설명과 다르면 이 항목이 우선한다). 탭·마감 연결·공유 완료·새 버전·집계 고정은 그대로이고 문서 카드(`.reportDoc`)와 PPTX가 슬라이드 덱으로 바뀌었다.
+- 데스크는 슬라이드 편집기(`ReportSlideEditor`)다: 템플릿(기본 템플릿 하나)·문서 비율(16:9 기본, 4:3) 선택, ◀ ▶가 달린 가로 썸네일 띠, 그 아래 슬라이드마다 「페이지 추가·위로·아래로·삭제」(ghost, 삭제만 destructive+확인)와 고정 칸 입력(글상자·이미지 칸의 사진 올리기/현장 사진에서 고르기/빼기). 끌어 옮기기·크기 조절·글상자 복사는 없다. 공유 완료본은 같은 화면이 읽기 전용이다.
+- 슬라이드 모양은 MAI Partners 고정(`#E76D26`, 로고 `public/report/mai-logo-*.png`, 하단 `ⓒ 2026 Mai Partners. All rights Reserved.`+쪽 번호). 보고서별 테마 색 선택은 없다(저장 필드 `color`만 호환용으로 남는다). 슬라이드 안은 기획안 색·글씨(콘솔 토큰 밖)이고, 편집 크롬만 콘솔 토큰을 쓴다.
+- 출력은 PDF뿐이다: 「PDF 다운로드」(primary)와 「미리보기」(secondary)는 새 탭의 전체 화면 슬라이드(`reports/[reportId]/slides`, 콘솔 틀 없음)를 열고, 다운로드는 같은 화면에서 이미지가 모두 불러와진 뒤 `window.print()`를 연다(`@page`가 비율에 맞고 한 쪽에 한 장). 빈 이미지 칸은 출력에서 빠지고 남은 이미지가 다시 배치된다. 폰(390px)에서는 슬라이드를 줄여 보이고 같은 칸을 세로 입력 폼으로 고친다.
+
 ## 고객사 확정 구성
 
 The owner approved this composition on 2026-11-16 (`apps/web/app/console/clients/ClientsList.tsx`, mockup option A). Change it only on a new owner decision; a redesign pass on another screen is not one. `tests/web-clients-composition.test.cjs` guards it.

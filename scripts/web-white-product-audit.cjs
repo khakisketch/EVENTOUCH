@@ -58,6 +58,9 @@ const CONSOLE = [
   ['analysis', '/console/events/:id/analysis', '#period-preset-2'],
 ];
 
+// The slide deck opens in its own tab without the console frame, so it is visited apart from CONSOLE.
+const REPORT_SLIDES = ['report-slides', '/console/events/:id/reports/:report/slides', '[data-slide]'];
+
 async function main() {
   prepareCaptureDir(OUT);
   process.env.TMPDIR = ensureRunTmpDir(OUT);
@@ -97,7 +100,7 @@ async function main() {
     await command('module.save', { type: 'survey', title: '서밋 만족도 설문', questions: '전반적인 행사 만족도\n다음 행사에서 만나고 싶은 주제' });
     await command('program.save', { title: '등록 및 네트워킹', date: '2027-01-16', start: '09:00', end: '10:00', place: '그랜드홀', published: true });
     await command('program.save', { title: '파트너 라운드테이블', date: '2027-01-16', start: '14:00', end: '15:30', place: '그랜드홀', published: true });
-    await command('report.create', { title: '파트너 서밋 운영 결과', subtitle: '운영 검토용', summary: '참가 신청과 현장 입장 결과를 확인합니다.', sections: ['overview', 'attendance'], color: '#C2410C' });
+    const createdReport = await command('report.create', { title: '파트너 서밋 운영 결과', subtitle: '운영 검토용', summary: '참가 신청과 현장 입장 결과를 확인합니다.', sections: ['overview', 'attendance'], color: '#C2410C' });
     const invitation = await f.helpers.requestJson(f.harness.baseUrl, '/api/auth/invitations', {
       method: 'POST', cookie: ownerCookie,
       body: { commandId: crypto.randomUUID(), name: '김운영', email: `white-invite-${f.suffix}@example.test`, role: 'MANAGER', eventId: f.eventId },
@@ -400,6 +403,17 @@ async function main() {
           await page.locator('#campaign-title').fill(''); await page.locator('#campaign-body').fill('');
           await openRecipientList(page);
           await page.locator('#recipient-clear-all').click();
+        }
+        if (role === 'owner') {
+          const [name, route, marker] = REPORT_SLIDES;
+          const target = route.replace(':id', f.eventId).replace(':report', createdReport.report.id);
+          await page.goto(f.baseUrl + target, { waitUntil: 'domcontentloaded' });
+          await page.locator(marker).first().waitFor({ state: 'visible' });
+          check(`${name}@${width}: actual destination`, new URL(page.url()).pathname === target);
+          check(`${name}@${width}: opens without the console frame`, await page.locator('.console-sidebar').count() === 0);
+          const slideOverflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+          check(`${name}@${width}: document fits`, slideOverflow <= 1, slideOverflow);
+          await page.screenshot({ path: path.join(OUT, `${name}-${width}-slides.png`), fullPage: false });
         }
         await context.close();
       }

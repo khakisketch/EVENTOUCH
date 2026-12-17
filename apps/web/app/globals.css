@@ -2787,30 +2787,9 @@ a.pill:hover {
   }
 }
 
-/* A selected report is cloned here for printing; never expose a second copy
-   on screen or mix changing live analytics with a saved report snapshot. */
-#eventouch-report-print { display: none; }
-
 @media print {
   body {
     background: var(--paper);
-  }
-
-  body.report-printing > :not(#eventouch-report-print) {
-    display: none !important;
-  }
-
-  body.report-printing > #eventouch-report-print {
-    display: block !important;
-    width: 100%;
-    max-width: none;
-    margin: 0;
-  }
-
-  /* Frozen report clone paginates instead of shrinking or clipping: long
-     lists flow across pages while single photos/rows stay intact. */
-  body.report-printing > #eventouch-report-print li {
-    break-inside: avoid;
   }
 
   .console-sidebar,

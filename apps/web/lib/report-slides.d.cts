@@ -1,0 +1,55 @@
+export type SlideImageRef = { fileId: string; name: string; width?: number; height?: number };
+export type SlideField = { key: string; label: string; max: number; box: boolean; initial: string };
+export type SlideKindDef = {
+  label: string; section: string; subtitle: string; description: string;
+  fields: SlideField[];
+  images: { max: number; labels?: string[]; evidence?: string; captions?: boolean };
+  table?: { rows: number; header: string[] };
+  review?: { header: string[] };
+};
+export type ReportSlide = {
+  id: string;
+  kind: string;
+  texts: Record<string, string>;
+  images: Array<SlideImageRef | null>;
+  captions?: string[];
+  rows?: string[][];
+  reviewRows?: Record<string, [string, string]>;
+};
+export type DataFigures = {
+  satisfaction: Array<{ key: string; label: string; count: number | null; dots: number }>;
+  respondents: number | null;
+  stats: Array<{ label: string; value: number | null }>;
+  booths: Array<{ name: string; used: number | null; capacity: number | null }>;
+};
+
+export const REPORT_BRAND_COLOR: string;
+export const RATIOS: readonly string[];
+export const DEFAULT_RATIO: string;
+export const MAX_SLIDES: number;
+export const SHORT_MAX: number;
+export const BOX_MAX: number;
+export const CELL_MAX: number;
+export const CAPTION_MAX: number;
+export const ID_MAX: number;
+export const CANVAS: Record<string, { width: number; height: number }>;
+export const PAGE_SIZE: Record<string, string>;
+export const PROGRAM_GROUP: string;
+export const KINDS: Record<string, SlideKindDef>;
+export const KIND_IDS: readonly string[];
+export const DEFAULT_ORDER: readonly string[];
+export const EVIDENCE_KEYS: readonly string[];
+export const SATISFACTION_LEVELS: readonly { key: string; label: string }[];
+export const BACK_COPY: { subtitle: string };
+export function newSlideId(): string;
+export function imageCount(kind: string): number;
+export function isProgramGroup(kind: string): boolean;
+export function blankSlide(kind: string, id?: string): ReportSlide;
+export function imageRef(photo: unknown): SlideImageRef | null;
+export function formatKoreanDate(value: unknown): string;
+export function formatDotDate(iso: unknown): string;
+export function snapshotEvidence(snapshot: unknown, section: string): SlideImageRef[];
+export function snapshotEvidenceRefs(snapshot: unknown): Map<string, SlideImageRef>;
+export function buildDefaultSlides(snapshot: unknown, options?: { createdAt?: string; eventName?: string }): ReportSlide[];
+export function reviewTargets(slides: unknown): Array<{ id: string; label: string }>;
+export function dataSlideFigures(snapshot: unknown): DataFigures;

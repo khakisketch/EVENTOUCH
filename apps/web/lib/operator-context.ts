@@ -862,14 +862,19 @@ export function confirmsReportCommand(command: string, commandId: string, payloa
   if (command !== "report.create" && command !== "report.update") return false;
   if (command === "report.update" && typeof input.expectedVersion === "number" &&
       Number(report.version) !== input.expectedVersion + 1) return false;
+  // Slide-deck reports send title (+ slides/ratio on save). Legacy document
+  // fields are only compared when a caller still sends them.
   if (report.id !== (command === "report.create" ? commandId : input.id) || report.status !== "DRAFT" ||
       typeof input.title !== "string" || report.title !== input.title.trim() ||
-      typeof input.subtitle !== "string" || report.subtitle !== input.subtitle.trim() ||
-      typeof input.coverNote !== "string" || report.coverNote !== input.coverNote.trim() ||
-      typeof input.summary !== "string" || report.summary !== input.summary.trim() ||
-      typeof input.color !== "string" || report.color !== input.color.toUpperCase() ||
-      !Array.isArray(input.sections) || !Array.isArray(report.sections) ||
-      JSON.stringify(input.sections) !== JSON.stringify(report.sections)) return false;
+      (input.subtitle !== undefined && report.subtitle !== String(input.subtitle).trim()) ||
+      (input.coverNote !== undefined && report.coverNote !== String(input.coverNote).trim()) ||
+      (input.summary !== undefined && report.summary !== String(input.summary).trim()) ||
+      (typeof input.color === "string" && report.color !== input.color.toUpperCase()) ||
+      (input.sections !== undefined && (!Array.isArray(input.sections) || !Array.isArray(report.sections) ||
+        JSON.stringify(input.sections) !== JSON.stringify(report.sections))) ||
+      (input.ratio !== undefined && report.ratio !== input.ratio) ||
+      (Array.isArray(input.slides) && (!Array.isArray(report.slides) || report.slides.length !== input.slides.length ||
+        report.slides.some((slide, index) => asRecord(slide)?.id !== asRecord((input.slides as unknown[])[index])?.id)))) return false;
   return command !== "report.create" || Boolean(asRecord(report.snapshot));
 }
 

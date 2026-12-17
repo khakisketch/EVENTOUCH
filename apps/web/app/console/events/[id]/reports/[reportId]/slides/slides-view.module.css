@@ -1,0 +1,62 @@
+.page {
+  min-height: 100dvh;
+  background: #3a3d44;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  word-break: keep-all;
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  background: #fff;
+  color: #1f2126;
+  border-bottom: 1px solid #d9d9d9;
+}
+
+.barTitle { margin: 0; font-size: 15px; font-weight: 700; min-width: 0; overflow-wrap: anywhere; color: #1f2126; }
+.barActions { display: flex; gap: 8px; align-items: center; }
+.status { margin: 0; padding: 24px 16px; text-align: center; color: #fff; }
+
+.deck {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 24px 16px 48px;
+}
+
+.sheet { width: min(100%, 1280px); box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35); background: #fff; }
+
+@media print {
+  .page { background: #fff; display: block; min-height: 0; }
+  .bar, .status { display: none !important; }
+  .deck { display: block; padding: 0; gap: 0; }
+  .sheet {
+    width: var(--print-w);
+    height: var(--print-h);
+    box-shadow: none;
+    break-after: page;
+    page-break-after: always;
+    overflow: hidden;
+  }
+  .sheet:last-child { break-after: auto; page-break-after: auto; }
+  .sheet > div {
+    --s: var(--print-s) !important;
+  }
+  /* Print fragments the untransformed layout box: a 720px canvas scaled down
+     by transform would still be cut at the page height. zoom shrinks the
+     layout box itself, so one slide is exactly one page. */
+  .sheet > div > div {
+    transform: none !important;
+    zoom: var(--print-s);
+  }
+}

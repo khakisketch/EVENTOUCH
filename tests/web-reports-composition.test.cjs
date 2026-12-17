@@ -27,6 +27,11 @@ const DIR = path.join(ROOT, 'apps/web/app/console/events/[id]/reports');
 const read = (name) => fs.readFileSync(path.join(DIR, name), 'utf8');
 const workspace = read('ReportsWorkspace.tsx');
 const closeFlow = read('EventCloseFlow.tsx');
+const slideView = fs.readFileSync(path.join(DIR, '[reportId]/slides/SlidesView.tsx'), 'utf8');
+const slideViewCss = fs.readFileSync(path.join(DIR, '[reportId]/slides/slides-view.module.css'), 'utf8');
+const slideComponent = read('ReportSlide.tsx');
+const slideCss = read('report-slide.module.css');
+const editor = read('ReportSlideEditor.tsx');
 const css = read('reports.module.css');
 const tokens = fs.readFileSync(path.join(ROOT, 'apps/web/app/tokens.css'), 'utf8');
 
@@ -50,39 +55,36 @@ test('saved reports are picked through an ink-underline tab switcher, not a row 
   assert.match(workspace, />\s*보고서 만들기\s*</u, 'create action keeps its full accessible name');
 });
 
-test('the desk centers the selected report as a bordered document card', () => {
-  assert.match(workspace, /className=\{styles\.pageDesk\}/u);
-  assert.match(workspace, /<article ref=\{articleRef\} id="report-detail"/u);
-  assert.match(workspace, /className=\{styles\.cardBand\} style=\{\{ background: preview!\.color \}\}/u, 'the band carries the report\'s own theme color');
-  assert.match(workspace, /className=\{styles\.cardPad\}/u);
-  assert.match(css, /^\.pageDesk \{/mu);
-  assert.match(css, /^\.cardBand \{/mu);
-  assert.match(css, /^\.reportDoc \{[\s\S]*?box-shadow: var\(--shadow-raised\);/mu, 'the card is the one shadowed surface, the lone "anchor card" rule');
+test('the desk holds the slide editor for the selected report; a locked or published report is the same view read-only', () => {
+  assert.match(workspace, /className=\{styles\.slideDesk\} id="report-detail"/u);
+  assert.match(workspace, /<ReportSlideEditor\s+key=\{detail\.id\}/u);
+  assert.match(workspace, /readOnly=\{detail\.status === "PUBLISHED" \|\| !inlineEdit \|\| editReport\?\.id !== detail\.id\}/u, 'only an open draft edit is editable');
+  assert.match(workspace, /slides=\{slideDraft\?\.id === detail\.id && inlineEdit \? slideDraft\.slides : reportDeck\(detail, state\.eventName\)\}/u, 'a report saved before slides shows the default deck built from its frozen snapshot');
+  assert.doesNotMatch(workspace, /<article ref=|reportDocA4|reportDocWide|cardBand/u, 'the paper-style document card is gone');
+  assert.match(css, /^\.slideDesk \{/mu);
 });
 
-test('Reopened 2026-11-19: registration groups use ink tones, not hues, and no screen uses the old series colors', () => {
-  assert.match(workspace, /function reportGroupChart/u);
-  assert.match(workspace, /color: inkTone\(index\),/u);
-  assert.doesNotMatch(workspace, /SERIES_COLORS|--series-/u);
-  assert.doesNotMatch(css, /--series-/u);
-  const visuals = read('ReportVisuals.tsx');
-  assert.match(visuals, /color-mix\(in srgb, var\(--ink\)/u, 'categories are told apart by ink density');
-  // A chart segment only ever comes from fully verified counts; a missing,
-  // non-integer, negative, or all-zero total cancels the whole chart.
-  assert.match(workspace, /if \(counts\.some\(\(count\) => typeof count !== "number" \|\| !Number\.isSafeInteger\(count\) \|\| count < 0\)\) return null;/u);
+
+test('slides are fixed MAI Partners branding: one orange, bundled logos, a fixed footer, no per-report theme color', () => {
+  assert.match(slideCss, /--orange: #E76D26;/u);
+  assert.match(slideComponent, /\/report\/mai-logo-white\.png/u);
+  assert.match(slideComponent, /\/report\/mai-logo-orange\.png/u);
+  assert.match(slideComponent, /ⓒ 2026 Mai Partners\. All rights Reserved\./u);
+  assert.match(slideComponent, /<b>Thanks<\/b> for <b>Leading<\/b>/u);
+  assert.doesNotMatch(workspace, /type="color"|테마 색|report-color/u);
+  assert.doesNotMatch(editor, /type="color"|테마 색/u);
+  assert.ok(fs.existsSync(path.join(ROOT, 'apps/web/public/report/mai-logo-white.png')));
+  assert.ok(fs.existsSync(path.join(ROOT, 'apps/web/public/report/mai-logo-orange.png')));
 });
 
-test('Reopened 2026-11-19: attendance shows a ring and number tiles only from verified saved numbers, text stays for assistive tech', () => {
-  assert.match(workspace, /const savedKpi = \(\(\) => \{/u);
-  assert.match(workspace, /Number\.isSafeInteger\(rate\)/u, 'the ring needs an integer rate, like the text line');
-  assert.match(workspace, /<p className=\{savedKpi \? "sr-only" : undefined\}>등록 /u, 'the original sentence is kept when tiles replace it visually');
-  assert.match(workspace, /<RateRing value=\{savedKpi\.rate\}/u);
-  assert.match(css, /^\.kpiRow \{/mu);
-  assert.match(css, /^\.scoreSegments \{/mu);
-  // Reopened 2026-12-01: the 보고서 tab keeps a text-only close status (the 7-step bar lives in 행사 마감).
+
+test('the close map keeps its text-only status line in the 보고서 tab (the 7-step bar lives in 행사 마감)', () => {
+  // Reopened 2026-12-01: the 보고서 tab keeps a text-only close status.
   assert.doesNotMatch(workspace, /<StepBar position=\{closeStatus\.position\} \/>/u);
   assert.match(closeFlow, /<StepBar position=\{stepNumber\} \/>/u);
+  assert.match(css, /^\.kpiRow \{/mu, 'the analysis rail styles stay');
 });
+
 
 test('report-vs-current attendance renders as a dumbbell, with the exact numbers still in a disclosed table', () => {
   assert.match(workspace, /function dumbbellPercents/u);
@@ -95,14 +97,20 @@ test('report-vs-current attendance renders as a dumbbell, with the exact numbers
   assert.match(workspace, /<th scope="row">\{label\}<\/th><td className=\{styles\.num\}>\{saved\}명<\/td><td className=\{styles\.num\}>\{current\}명<\/td>/u);
 });
 
-test('참여 프로그램 and 만족도 add a same-color bar list / meter, never fabricating a value', () => {
-  assert.match(workspace, /function programChartRows/u);
-  assert.match(workspace, /className=\{styles\.barlist\}/u);
-  assert.match(workspace, /function overallSurveyAverage/u);
-  assert.match(workspace, /if \(values\.some\(\(value\) => !Number\.isFinite\(value\) \|\| value < 0 \|\| value > 5\)\) return null;/u, 'an aggregate meter never averages over an unverifiable value');
-  assert.match(css, /^\.barlist,\n\.boothBarList \{/mu);
-  assert.match(css, /^\.meter \{/mu);
+test('the 참가자 데이터 slide draws only frozen snapshot numbers and shows "-" for what was never recorded', () => {
+  assert.match(slideComponent, /dataSlideFigures\(snapshot\)/u);
+  assert.match(slideComponent, /value === null \? "-"/u, 'a missing figure is a dash, never an invented zero');
+  assert.match(slideComponent, /부스\(프로그램\) 별 이용현황/u);
+  assert.match(slideComponent, /행사 만족도 평가/u);
+  assert.match(slideComponent, /참가자 통계/u);
+  const catalogue = require(path.join(ROOT, 'apps/web/lib/report-slides.cjs'));
+  const none = catalogue.dataSlideFigures({});
+  assert.ok(none.stats.every((stat) => stat.value === null), 'an old snapshot without the new aggregates has no figures');
+  assert.ok(none.satisfaction.every((level) => level.count === null && level.dots === 0));
+  const some = catalogue.dataSlideFigures({ satisfaction: { veryGood: 3, good: 1, neutral: 1, bad: 0, veryBad: 0, respondents: 5 } });
+  assert.deepEqual(some.satisfaction.map((level) => level.dots), [3, 1, 1, 0, 0], 'five dots = share of respondents rounded to fifths');
 });
+
 
 test('the rail holds 결과 분석 (always live) above 실행 (actions for the open report)', () => {
   assert.match(workspace, /className=\{styles\.railSide\}/u);
@@ -111,7 +119,7 @@ test('the rail holds 결과 분석 (always live) above 실행 (actions for the o
   // 결과 분석 is unconditional; 실행 only exists once a report is open.
   const deskIndex = workspace.indexOf('className={styles.deskColumn}');
   const analysisIndex = workspace.indexOf('className={styles.analysisBox}');
-  const actionIndex = workspace.indexOf('{detail ? (\n              <div className={styles.actionBox}>');
+  const actionIndex = workspace.search(/\{detail \? \(\s*<div className=\{styles\.actionBox\}>/u);
   assert.ok(deskIndex > -1 && analysisIndex > deskIndex, 'desk precedes the rail in source/DOM order');
   assert.ok(actionIndex > -1, '실행 box is gated on an open report');
   assert.match(css, /^\.railSide \{/mu);
@@ -119,13 +127,12 @@ test('the rail holds 결과 분석 (always live) above 실행 (actions for the o
   assert.match(css, /^\.actionBox \{/mu);
 });
 
-test('실행 keeps the A4/16:9 toggle, exports as PPTX/JSON/인쇄, and the close handoff', () => {
-  assert.match(workspace, /aria-pressed=\{printLayout === "a4"\}/u);
-  assert.match(workspace, /aria-pressed=\{printLayout === "wide"\}/u);
+test('실행 offers 미리보기 and PDF 다운로드, keeps the data file and the close handoff, and has no A4/16:9 view toggle', () => {
+  assert.doesNotMatch(workspace, /printLayout|aria-pressed=\{printLayout/u);
   assert.match(workspace, /className=\{styles\.exportGroup\}/u);
-  assert.match(workspace, /PPTX 다운로드/u);
+  assert.match(workspace, /openSlides\(detail, true\)\}>PDF 다운로드/u);
+  assert.match(workspace, /openSlides\(detail, false\)\}>미리보기/u);
   assert.match(workspace, /원본 데이터 파일 저장/u, 'the data-file export keeps a plain-language label (no JSON jargon)');
-  assert.match(workspace, /PDF 출력/u);
   assert.match(workspace, /className=\{styles\.closeBack\}/u);
   assert.match(workspace, /data-close-report-next/u);
   assert.match(workspace, /data-report-close-return/u);
@@ -133,42 +140,50 @@ test('실행 keeps the A4/16:9 toggle, exports as PPTX/JSON/인쇄, and the clos
   // actually visible, so keyboard focus is never dropped silently behind the mobile settings switch.
   assert.match(workspace, /if \(next && next\.getBoundingClientRect\(\)\.width > 0\) \{/u);
   assert.match(workspace, /\}, \[state, detail, mobileReportView\]\);/u);
-  // No new server command: PPTX stays a client-only function, like xlsx.
+  // No new server command: printing stays a browser function.
   assert.doesNotMatch(workspace, /report\.pptx|report\.export|report\.print/u);
   for (const command of ['report.create', 'report.update', 'report.publish', 'report.successor']) {
     assert.ok(workspace.includes(`"${command}"`), `${command} stays the only report write surface`);
   }
 });
 
-test('exportPptx dynamically imports pptxgenjs, fetches each approved photo, and skips one failure without blocking the rest', () => {
-  assert.match(workspace, /async function exportPptx\(report: Report\)/u);
-  assert.match(workspace, /const PptxGenJS = \(await import\("pptxgenjs"\)\)\.default;/u);
-  assert.match(workspace, /pres\.write\(\{ outputType: "blob" \}\)/u);
-  // Reopened 2026-11-24 (R9): the file carries the event name, "{행사명}_결과보고서_v{n}.pptx".
-  assert.match(workspace, /_결과보고서_v\$\{version\}\.\$\{extension\}/u);
-  assert.match(workspace, /anchor\.download = reportFileName\(text\(snapshot\?\.event\?\.name\), report\.version, "pptx"\)/u);
-  assert.match(workspace, /PPTX를 내려받았습니다 · \$\{slideCount\}장/u, 'the export says how many slides were made and which empty sections were left out');
-  assert.match(workspace, /consoleFetch\(`\/api\/events\/\$\{encodeURIComponent\(eventId\)\}\/files\/\$\{encodeURIComponent\(fileId\)\}`, \{ cache: "no-store" \}\)/u);
-  assert.match(workspace, /\} catch \{\s*\/\/ Skip only this photo; the rest of the export still proceeds\./u);
-});
 
-test('exportPptx only exports selected sections and says so next to the buttons', () => {
-  // A deselected content block must not leak into the shared file.
-  assert.match(workspace, /report\.sections\.includes\("programs"\) && programs\?\.length/u);
-  assert.match(workspace, /report\.sections\.includes\("survey"\) && surveys\?\.length/u);
-  assert.match(workspace, /report\.sections\.includes\("photos"\) \? snapshotRecords\(snapshot\?\.photos\)\.items \?\? \[\] : \[\]/u);
-  // Limits and the snapshot basis are disclosed where the export happens.
-  assert.match(workspace, /PPTX는 선택한 항목만 담습니다/u);
-  assert.match(workspace, /참여 프로그램·만족도는 각 최대 8개, 사진은 최대 6개까지/u);
-  assert.match(workspace, /불러오지 못한 사진은 건너뜁니다/u);
-  assert.match(workspace, /저장된 집계 기준\(표지의 일시\)/u);
-});
-
-test('pptxgenjs is declared as a client dependency, same pattern as xlsx', () => {
+test('PPTX export is gone: no exporter, no button copy, no pptxgenjs dependency', () => {
+  assert.doesNotMatch(workspace, /exportPptx|pptxgenjs|PPTX|\.pptx/u);
+  assert.doesNotMatch(editor + slideView + slideComponent, /pptx/iu);
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/web/package.json'), 'utf8'));
-  assert.ok(pkg.dependencies.pptxgenjs, 'pptxgenjs is a direct dependency');
-  assert.ok(pkg.dependencies.xlsx, 'the existing client-only export dependency is untouched');
+  assert.equal(pkg.dependencies.pptxgenjs, undefined);
+  assert.ok(pkg.dependencies.xlsx, 'the other client-only export dependency is untouched');
+  const lock = fs.readFileSync(path.join(ROOT, 'apps/web/package-lock.json'), 'utf8');
+  assert.doesNotMatch(lock, /pptxgenjs/u);
 });
+
+
+test('PDF output is the full-screen slide view of one report: @page by ratio, one slide per page, print after images load', () => {
+  assert.match(slideView, /window\.print\(\)/u);
+  assert.match(slideView, /get\("print"\) === "1"/u);
+  assert.match(slideView, /@page \{ size: \$\{PAGE_SIZE\[ratio\]\}; margin: 0; \}/u);
+  assert.match(slideView, /settled/u, 'printing waits until every image has loaded or failed');
+  assert.match(slideViewCss, /break-after: page;/u);
+  assert.match(slideViewCss, /\.bar, \.status \{ display: none !important; \}/u, 'the top bar never prints');
+  assert.match(slideCss, /print-color-adjust: exact;/u);
+  const catalogue = require(path.join(ROOT, 'apps/web/lib/report-slides.cjs'));
+  assert.equal(catalogue.PAGE_SIZE['16:9'], '297mm 167.06mm');
+  assert.equal(catalogue.PAGE_SIZE['4:3'], '254mm 190.5mm');
+  assert.match(fs.readFileSync(path.join(ROOT, 'apps/web/app/console/ConsoleShell.tsx'), 'utf8'), /REPORT_SLIDES_PATH\.test\(pathname\)\) return <>\{children\}<\/>/u, 'the slide tab opens without the console frame');
+});
+
+
+test('empty image slots are left out of the output and the rest re-flow; slots are fixed, never dragged', () => {
+  assert.match(slideComponent, /return edit \? all : all\.filter\(\(item\) => item\.ref\);/u);
+  assert.match(slideComponent, /function gridFor\(count: number\)/u);
+  assert.match(slideCss, /1px solid var\(--gray\)/u, 'images carry the 1px gray outline');
+  assert.doesNotMatch(slideComponent + editor, /draggable|onDrag|onPointerDown|resize:/u, 'fixed-slot editing: no drag-move or resize');
+  for (const label of ['페이지 추가', '위로', '아래로', '삭제', '사진 올리기', '현장 사진에서 고르기', '빼기']) {
+    assert.ok(editor.includes(label), `${label} is a slide editor action`);
+  }
+});
+
 
 test('the close map keeps a one-line status plus the full 7-step checklist, folded', () => {
   assert.match(closeFlow, /className=\{styles\.statusLine\}/u);
@@ -189,24 +204,31 @@ test('no raw hex or rgb() in the stylesheet outside the one validated series-col
   assert.doesNotMatch(css, /rgb\(/u);
 });
 
- test('W69 edits use the existing form and preview without exporting unsaved content', () => {
-  assert.match(workspace, /const preview = detail && inlineEdit && draftPreview\?\.id === detail\.id/);
+ test('W69 edits keep the draft guard and the idempotent update path; preview and PDF are hidden while unsaved', () => {
   assert.match(workspace, /creatingReport \|\| \(inlineEdit && editReport\?\.id === detail\?\.id\) \? editor : null/);
-  assert.match(workspace, /if \(draftDirty \|\| !source \|\| printCleanupRef\.current\) return/);
   assert.match(workspace, /detail && !draftDirty && !publishIntent && !successorId/);
-  assert.match(workspace, /runCommand\("report.update", \{ \.\.\.payload, id: editReport\.id, expectedVersion: editReport\.version \}/);
+  assert.match(workspace, /runCommand\("report\.update", \{ \.\.\.payload, id: editReport\.id, expectedVersion: editReport\.version \}/);
   assert.match(workspace, /useConsoleDraftGuard\(!pristine/);
   assert.match(workspace, /state\.reports\.length > 0 \? \(\s*<details className=\{styles\.reportHistory\}/);
+  assert.match(workspace, /\.\.\.\(initial && slidesChanged && slideDraft \? \{ slides: slideDraft\.slides, ratio: slideDraft\.ratio \} : \{\}\)/, 'only changed slides are sent');
 });
 
-test('W70 first report is an unsaved workspace; creation remains explicit', () => {
+
+test('W70 first report is an unsaved workspace; creation remains explicit and the server builds the deck', () => {
   assert.match(workspace, /const creatingReport = createOpen && editReport === null/);
-  assert.match(workspace, /<CurrentReportPreview state=\{state\} draft=\{currentDraft\}/);
-  assert.match(workspace, /runCommand\("report.create", payload/);
+  assert.match(workspace, /styles\.createNote/);
+  assert.match(workspace, /runCommand\("report\.create", payload/);
   assert.match(workspace, /expectedAttendance: reviewedAttendance/);
   assert.doesNotMatch(workspace, /<ConsoleDialog/);
 });
 
-test('the printed report gives program and booth names a wide key column', () => {
-  assert.match(css, /@media print \{\n  \.reportDoc \.barlistRow, \.reportDoc \.boothBarRow \{ grid-template-columns: minmax\(200px, 36%\) minmax\(0, 1fr\) 52px; \}/u);
+
+test('the 총평 table mirrors the 행사 프로그램 및 진행 slides and the default deck has the 16 planned slides', () => {
+  const catalogue = require(path.join(ROOT, 'apps/web/lib/report-slides.cjs'));
+  assert.deepEqual([...catalogue.DEFAULT_ORDER], ['cover', 'overview', 'keyVisual', 'space', 'stage', 'booth', 'direction', 'prep', 'prepSetup',
+    'timetable', 'arrival', 'program', 'awards', 'data', 'review', 'back']);
+  const deck = catalogue.buildDefaultSlides({});
+  assert.deepEqual(catalogue.reviewTargets(deck).map((row) => row.label), ['행사 준비', '행사 준비', '타임테이블', '행사장 도착 및 등록', '프로그램', '시상식']);
+  assert.match(slideComponent, /reviewTargets\(slides\)/u);
 });
+

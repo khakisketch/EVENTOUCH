@@ -36,11 +36,8 @@ test('the open report survives a checklist round-trip in the hash', () => {
   assert.doesNotMatch(workspace, /행사 설정 · 진행 단계에서 확인·전환/u, 'the context-losing single link is gone; each item owns its link');
 });
 
-test('report print drops inner ids and cleans up past afterprint', () => {
+test('the report PDF is a separate slide tab: no cloned DOM, no leftover print cleanup', () => {
   const workspace = read(REPORTS);
-  assert.match(workspace, /clone\.id = "eventouch-report-print"/u, 'print clone keeps its stylesheet identity');
-  assert.match(workspace, /querySelectorAll\("\[id\]"\)\.forEach/u, 'clone descendants drop duplicate ids');
-  assert.match(workspace, /removeAttribute\("id"\)/u);
-  assert.match(workspace, /matchMedia\("print"\)/u, 'print-media change covers browsers without afterprint');
-  assert.match(workspace, /pagehide/u, 'mid-dialog navigation still cleans up');
+  assert.doesNotMatch(workspace, /eventouch-report-print|querySelectorAll\("\[id\]"\)|afterprint|pagehide/u);
+  assert.match(workspace, /window\.open\(url, "_blank", "noopener"\)/u, 'the slide view opens in its own tab');
 });
