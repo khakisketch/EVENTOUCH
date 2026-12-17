@@ -18,12 +18,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // A stop names the spin it stops (expectedSpin { programId, startedAt }): the
 // server draws only while that very spin still turns, so the board and the
 // console stopping together give one result (the other gets DRAW_SPIN_ENDED).
-// Without a server spin the stop carries the venue output this board read at
-// its first press (expectedDisplay), so a board switched away is not drawn over.
+// Without a server spin the stop carries the venue output read at the first
+// press, or read again at the stop, and only while it is this program's draw
+// scene (expectedDisplay), so a board switched away is not drawn over. A stop
+// with neither guard is never sent: the board says to check the connection.
 // A stop whose response is lost keeps its exact request: the next press resends
 // it with the same command ID, so the server replays its receipt instead of
-// drawing twice. The request is dropped only on a definite answer, or once its
-// result (history id = command ID) is the one the board shows.
+// drawing twice. The request is dropped on a definite answer, once its result
+// (history id = command ID) is the one the board shows, when the board leaves
+// the draw scene or moves to another program, and after HELD_STOP_TTL_MS. A
+// stop that did draw is on screen by then, so dropping it never loses a result,
+// and an old stop is never replayed over a later scene.
 
 export type DrawKeyProgram = { id: string; moduleId: string; status: string; quota: number; winnerCount: number; name?: string };
 export type DrawKeyPhase = "idle" | "spinning" | "drawing";
@@ -45,13 +50,19 @@ type Options = {
 };
 
 /** One stop as sent: kept whole while its answer is unknown and resent unchanged. */
-type StopRequest = { commandId: string; payload: Record<string, unknown>; programId: string; spin: DrawKeySpin | null };
+type StopRequest = { commandId: string; payload: Record<string, unknown>; programId: string; spin: DrawKeySpin | null; heldAt: number };
 
 const SUCCESS_SETTLE_MS = 8000;
 // The stop waits at most this long for the spin request it follows. A start
 // that is still on its way after that is refused by the server once the
 // result is in (expectedWinners), so it cannot set the stage spinning again.
 const SPIN_START_TIMEOUT_MS = 3000;
+// A stop whose answer is unknown is resent at most this long after it was sent
+// (the server's DRAW_SPIN_MAX_MS): a press after that starts over.
+const HELD_STOP_TTL_MS = 120_000;
+const STALE_STOP_NOTICE = "앞선 추첨 요청의 결과를 확인하지 못했습니다. 화면의 최신 결과를 확인한 뒤 다시 누르세요.";
+const NO_GUARD_NOTICE = "전광판 상태를 확인하지 못해 추첨하지 않았습니다. 연결을 확인한 뒤 다시 눌러 주세요.";
+const OFF_SCENE_NOTICE = "전광판이 이 추첨 화면이 아니어서 추첨하지 않았습니다. 최신 화면을 확인하세요.";
 
 function randomCommandId(): string {
   const bytes = new Uint8Array(12);
@@ -77,6 +88,14 @@ function displaySnapshot(value: unknown): Record<string, unknown> | null {
   return { type: source.type, moduleId: text("moduleId"), noticeId: text("noticeId"), drawId: text("drawId"), at: text("at"), hidden: source.hidden === true };
 }
 
+// The stored output, only while it is this program's draw scene: the one output a stop may name as its guard.
+function stageSnapshot(value: unknown, target: DrawKeyProgram): Record<string, unknown> | null {
+  const source = record(value);
+  if (!source || source.type !== "draw" || source.moduleId !== target.moduleId) return null;
+  if (source.ready === true && typeof source.programId === "string" && source.programId && source.programId !== target.id) return null;
+  return displaySnapshot(source);
+}
+
 export function useDrawBoardKeys({ eventId, active, program, serverSpin, shownDrawId, onDrawn }: Options) {
   const [phase, setPhase] = useState<DrawKeyPhase>("idle");
   const [notice, setNotice] = useState("");
@@ -96,9 +115,13 @@ export function useDrawBoardKeys({ eventId, active, program, serverSpin, shownDr
   // The venue output read at the current press, for a stop without a server spin.
   const pressDisplay = useRef<Record<string, unknown> | null>(null);
   const sawServerSpin = useRef(false);
+  const activeRef = useRef(active);
+  const shownDrawIdRef = useRef(shownDrawId);
   programRef.current = program;
   onDrawnRef.current = onDrawn;
   serverSpinRef.current = serverSpin;
+  activeRef.current = active;
+  shownDrawIdRef.current = shownDrawId;
 
   const setPhaseBoth = useCallback((next: DrawKeyPhase) => {
     phaseRef.current = next;
@@ -118,8 +141,12 @@ export function useDrawBoardKeys({ eventId, active, program, serverSpin, shownDr
     return () => { stopped = true; };
   }, [active]);
 
+  // Off the draw scene the board stops turning and forgets an unanswered stop:
+  // it is never replayed over whatever the venue shows next.
   useEffect(() => {
     if (!active) {
+      if (!inFlight.current) heldStop.current = null;
+      pressDisplay.current = null;
       if (phaseRef.current === "spinning") setPhaseBoth("idle");
       setNotice("");
     }
@@ -140,7 +167,8 @@ export function useDrawBoardKeys({ eventId, active, program, serverSpin, shownDr
   }, [serverSpinKey, setPhaseBoth]);
 
   // The board shows the result of the stop whose answer was lost: it was drawn.
-  // Nothing is resent; the board settles on that result.
+  // Nothing is resent; the board settles on that result. Re-checked when a
+  // resend comes back (phase), so a result that showed up meanwhile settles too.
   useEffect(() => {
     const held = heldStop.current;
     if (!held || !shownDrawId || shownDrawId !== held.commandId || inFlight.current) return;
@@ -148,7 +176,19 @@ export function useDrawBoardKeys({ eventId, active, program, serverSpin, shownDr
     setDrawnId(held.commandId);
     setNotice("");
     setPhaseBoth("idle");
-  }, [shownDrawId, setPhaseBoth]);
+  }, [shownDrawId, phase, setPhaseBoth]);
+
+  // The board moved on to another program (or to none): an unanswered stop of
+  // the old program is forgotten, never sent over the new scene.
+  const programId = program?.id ?? "";
+  useEffect(() => {
+    const held = heldStop.current;
+    if (!held || held.programId === programId || inFlight.current) return;
+    heldStop.current = null;
+    pressDisplay.current = null;
+    setNotice("");
+    if (phaseRef.current === "spinning") setPhaseBoth("idle");
+  }, [programId, setPhaseBoth]);
 
   // A drawing that never shows up on the board must not leave the stage stuck.
   useEffect(() => {
@@ -161,16 +201,18 @@ export function useDrawBoardKeys({ eventId, active, program, serverSpin, shownDr
   // event bootstrap (operator-authorized) tells how many people the program could
   // draw right now (null: unknown, the server still re-checks at stop), and the
   // venue output as stored (the guard of a stop without a server spin).
-  const readStage = useCallback(async (programId: string): Promise<{ count: number | null; display: Record<string, unknown> | null }> => {
+  // display is null when the read failed (reached false) or the venue is not on this program's draw scene.
+  const readStage = useCallback(async (target: DrawKeyProgram): Promise<{ reached: boolean; count: number | null; display: Record<string, unknown> | null }> => {
     try {
       const response = await fetch(`/api/events/${encodeURIComponent(eventId)}/bootstrap`, { cache: "no-store", credentials: "same-origin" });
-      if (!response.ok) return { count: null, display: null };
+      if (!response.ok) return { reached: false, count: null, display: null };
       const data = await response.json() as { state?: { workspaces?: Record<string, { drawPrograms?: Array<{ id?: unknown; eligibleCount?: unknown }>; display?: unknown }> } };
       const workspace = data.state?.workspaces?.[eventId];
-      const program = workspace?.drawPrograms?.find((item) => item.id === programId);
-      return { count: Number.isSafeInteger(program?.eligibleCount) ? Number(program?.eligibleCount) : null, display: displaySnapshot(workspace?.display) };
+      if (!workspace) return { reached: false, count: null, display: null };
+      const program = workspace.drawPrograms?.find((item) => item.id === target.id);
+      return { reached: true, count: Number.isSafeInteger(program?.eligibleCount) ? Number(program?.eligibleCount) : null, display: stageSnapshot(workspace.display, target) };
     } catch {
-      return { count: null, display: null };
+      return { reached: false, count: null, display: null };
     }
   }, [eventId]);
 
@@ -212,6 +254,27 @@ export function useDrawBoardKeys({ eventId, active, program, serverSpin, shownDr
       setPhaseBoth("idle");
       return;
     }
+    // The answer stays unknown: settle on its result if the board already shows it, forget it off the
+    // scene or after a program change, else keep it for the next press.
+    const unknown = (sent: StopRequest) => {
+      if (shownDrawIdRef.current === sent.commandId) {
+        heldStop.current = null;
+        pressDisplay.current = null;
+        setDrawnId(sent.commandId);
+        setNotice("");
+        setPhaseBoth("idle");
+        return;
+      }
+      if (!activeRef.current || programRef.current?.id !== sent.programId) {
+        heldStop.current = null;
+        pressDisplay.current = null;
+        setNotice("");
+        setPhaseBoth("idle");
+        return;
+      }
+      setNotice("응답을 확인하지 못했습니다. 스페이스바를 눌러 같은 추첨의 결과를 다시 확인하세요.");
+      setPhaseBoth("spinning");
+    };
     inFlight.current = true;
     setPhaseBoth("drawing");
     setNotice("");
@@ -223,13 +286,23 @@ export function useDrawBoardKeys({ eventId, active, program, serverSpin, shownDr
         // The spin on screen (newest read) or the one this press started.
         const shown = serverSpinRef.current && serverSpinRef.current.programId === target.id ? serverSpinRef.current : null;
         const spin = shown ?? (took && took.programId === target.id ? took : null);
-        const guard = spin
-          ? { expectedSpin: { programId: spin.programId, startedAt: spin.startedAt } }
-          : pressDisplay.current ? { expectedDisplay: pressDisplay.current } : {};
-        request = { commandId: randomCommandId(), payload: { id: target.id, count: 1, showOnScreen: true, ...guard }, programId: target.id, spin };
+        let guard: Record<string, unknown> | null = spin ? { expectedSpin: { programId: spin.programId, startedAt: spin.startedAt } } : null;
+        if (!guard) {
+          // No server spin to name: the output read at the press, else read now. Never a stop without a guard.
+          const read = pressDisplay.current ? { reached: true, display: pressDisplay.current } : await readStage(target);
+          if (read.display) guard = { expectedDisplay: read.display };
+          else {
+            // Nothing was sent, so nothing is held: the next press tries again.
+            setNotice(read.reached ? OFF_SCENE_NOTICE : NO_GUARD_NOTICE);
+            setPhaseBoth(read.reached || !activeRef.current ? "idle" : "spinning");
+            return;
+          }
+        }
+        request = { commandId: randomCommandId(), payload: { id: target.id, count: 1, showOnScreen: true, ...guard }, programId: target.id, spin, heldAt: Date.now() };
         heldStop.current = request;
       }
       if (!request) return;
+      const sent = request;
       const response = await fetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
         method: "POST",
         credentials: "same-origin",
@@ -246,8 +319,7 @@ export function useDrawBoardKeys({ eventId, active, program, serverSpin, shownDr
       }
       if (response.status >= 500 || response.status === 408 || response.status === 429) {
         // The result is unknown: keep the same request, never draw again.
-        setNotice("응답을 확인하지 못했습니다. 스페이스바를 눌러 같은 추첨의 결과를 다시 확인하세요.");
-        setPhaseBoth("spinning");
+        unknown(sent);
         return;
       }
       heldStop.current = null;
@@ -259,12 +331,13 @@ export function useDrawBoardKeys({ eventId, active, program, serverSpin, shownDr
       if (request.spin && data?.code !== "DRAW_SPIN_ENDED") cancelServerSpin(request.spin);
       setPhaseBoth("idle");
     } catch {
-      setNotice("응답을 확인하지 못했습니다. 스페이스바를 눌러 같은 추첨의 결과를 다시 확인하세요.");
-      setPhaseBoth("spinning");
+      const pending = heldStop.current;
+      if (pending) unknown(pending);
+      else setPhaseBoth(activeRef.current ? "spinning" : "idle");
     } finally {
       inFlight.current = false;
     }
-  }, [eventId, setPhaseBoth, cancelServerSpin]);
+  }, [eventId, setPhaseBoth, cancelServerSpin, readStage]);
 
   useEffect(() => {
     if (!active) return;
@@ -277,8 +350,17 @@ export function useDrawBoardKeys({ eventId, active, program, serverSpin, shownDr
         setNotice("운영자 로그인 후 스페이스바로 추첨할 수 있습니다.");
         return;
       }
-      // A stop whose answer is unknown: whatever the phase, the press resends it.
-      if (heldStop.current) {
+      // A stop whose answer is unknown: whatever the phase, the press resends it,
+      // unless it is too old or of another program; then this press only clears it.
+      const held = heldStop.current;
+      if (held) {
+        if (Date.now() - held.heldAt > HELD_STOP_TTL_MS || !programRef.current || programRef.current.id !== held.programId) {
+          heldStop.current = null;
+          pressDisplay.current = null;
+          setNotice(STALE_STOP_NOTICE);
+          setPhaseBoth("idle");
+          return;
+        }
         void stop();
         return;
       }
@@ -297,7 +379,7 @@ export function useDrawBoardKeys({ eventId, active, program, serverSpin, shownDr
         setNotice("");
         const target = programRef.current;
         inFlight.current = true;
-        void readStage(target.id).then(({ count, display }) => {
+        void readStage(target).then(({ count, display }) => {
           inFlight.current = false;
           if (count === 0) {
             setNotice("지금 추첨할 수 있는 현재 입장 참가자가 없습니다.");

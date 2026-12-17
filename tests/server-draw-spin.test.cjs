@@ -16,6 +16,9 @@ const {
   DRAW_SPIN_MAX_MS, activeDrawSpin, displayShowsProgramDraw, exposedDrawSpin, publicDrawSpin, operatorDrawSpin, settleDrawSpin,
 } = require('../server/draw-spin');
 
+// startedAt has millisecond resolution: two starts a few ms apart are always two distinct spins.
+const nextMillisecond = () => new Promise((resolve) => setTimeout(resolve, 5));
+
 const test = databaseUrl ? nodeTest : (name, fn) => nodeTest(name, { skip: 'set EVENTOUCH_TEST_DATABASE_URL to an isolated PostgreSQL test database' }, fn);
 const names = ['홍길동', '김철', '이영희', '박민수'];
 const people = () => names.map((name) => (id) => person(id, name));
@@ -400,13 +403,13 @@ test('one spin, one result: two stops on the same spin draw one winner, the othe
   // A stale spin (an earlier start of the same program) and a cancelled spin draw nothing.
   assert.equal((await ready(world, event, moduleId, programId)).status, 200);
   const older = await world.run('manager', event, 'draw.spin.start', { programId });
+  await nextMillisecond();
   const newer = await world.run('manager', event, 'draw.spin.start', { programId });
   assert.equal(newer.status, 200);
-  if (newer.json.spin.startedAt !== older.json.spin.startedAt) {
-    const stale = await world.run('manager', event, 'draw.program.run', { id: programId, count: 1, showOnScreen: true, expectedSpin: { programId, startedAt: older.json.spin.startedAt } });
-    assert.equal(stale.status, 409);
-    assert.equal(stale.json.code, 'DRAW_SPIN_ENDED');
-  }
+  assert.notEqual(newer.json.spin.startedAt, older.json.spin.startedAt, 'two starts are two spins');
+  const stale = await world.run('manager', event, 'draw.program.run', { id: programId, count: 1, showOnScreen: true, expectedSpin: { programId, startedAt: older.json.spin.startedAt } });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.json.code, 'DRAW_SPIN_ENDED');
   assert.equal((await world.run('manager', event, 'draw.spin.cancel', { programId, startedAt: newer.json.spin.startedAt })).status, 200);
   const afterCancel = await world.run('manager', event, 'draw.program.run', { id: programId, count: 1, showOnScreen: true, expectedSpin: { programId, startedAt: newer.json.spin.startedAt } });
   assert.equal(afterCancel.status, 409);
@@ -446,14 +449,14 @@ test('a late start cannot spin over a result that landed, and a stale cancel can
   // The board still shows this program's result: a start with the current count spins.
   const first = await world.run('manager', event, 'draw.spin.start', { programId, expectedWinners: 1 });
   assert.equal(first.status, 200, JSON.stringify(first.json));
+  await nextMillisecond();
   const second = await world.run('manager', event, 'draw.spin.start', { programId });
   assert.equal(second.status, 200);
-  if (second.json.spin.startedAt !== first.json.spin.startedAt) {
-    const stale = await world.run('manager', event, 'draw.spin.cancel', { programId, startedAt: first.json.spin.startedAt });
-    assert.equal(stale.status, 409);
-    assert.equal(stale.json.code, 'DRAW_SPIN_NOT_ACTIVE');
-    assert.equal((await world.workspace(event)).drawSpin.startedAt, second.json.spin.startedAt, 'the newer spin keeps turning');
-  }
+  assert.notEqual(second.json.spin.startedAt, first.json.spin.startedAt, 'two starts are two spins');
+  const staleCancel = await world.run('manager', event, 'draw.spin.cancel', { programId, startedAt: first.json.spin.startedAt });
+  assert.equal(staleCancel.status, 409);
+  assert.equal(staleCancel.json.code, 'DRAW_SPIN_NOT_ACTIVE');
+  assert.equal((await world.workspace(event)).drawSpin.startedAt, second.json.spin.startedAt, 'the newer spin keeps turning');
   assert.equal((await world.run('manager', event, 'draw.spin.cancel', { programId, startedAt: second.json.spin.startedAt })).status, 200);
 });
 

@@ -171,6 +171,17 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
     "행사장 화면에 아직 적용하지 않은 출력 선택이나 확인하지 못한 요청이 있습니다. 페이지를 떠나면 선택은 사라집니다.",
   );
 
+  // A stage spin ends on the server clock (DRAW_SPIN_MAX_MS): at that moment the program fold redraws, so
+  // 「멈추고 추첨」 turns back into 「추첨 시작」 without waiting for the 15 s clock. The end is measured on this
+  // device's clock (read moment + the server's remainingMs, live-schedule.ts readStageDraw).
+  const spinEndsMs = model?.stageDraw.spin?.localEndsMs ?? 0;
+  useEffect(() => {
+    const wait = spinEndsMs ? spinEndsMs - Date.now() : Number.NaN;
+    if (!(wait > 0)) return;
+    const timer = window.setTimeout(() => setNow(new Date()), wait + 50);
+    return () => window.clearTimeout(timer);
+  }, [spinEndsMs]);
+
   const modules = model?.modules ?? [];
   const selected: LiveModule | null = useMemo(() => {
     if (!modules.length) return null;
