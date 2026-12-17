@@ -54,6 +54,7 @@
     "web:mms-upload-recovery:audit": "node scripts/web-mms-upload-recovery-audit.cjs",
     "web:draw-recovery:audit": "node scripts/web-draw-recovery-audit.cjs",
     "web:display-continuity:audit": "node scripts/web-display-continuity-audit.cjs",
+    "web:draw-spin:audit": "node scripts/web-draw-spin-audit.cjs",
     "web:reward-cancellation-conflict:audit": "node scripts/web-reward-cancellation-conflict-audit.cjs && node scripts/web-reward-cancellation-conflict-audit.cjs --lost",
     "web:reward-recovery:audit": "node scripts/web-reward-recovery-audit.cjs",
     "web:draw-operations-recovery:audit": "node scripts/web-draw-operations-recovery-audit.cjs",

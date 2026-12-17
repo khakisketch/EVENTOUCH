@@ -20,6 +20,7 @@ const boothMap = require('./booth-map');
 const eventEvidence = require('./event-evidence');
 const attendeeExperience = require('./attendee-experience');
 const screens = require('./screens');
+const { settleDrawSpin } = require('../draw-spin');
 const { publicOrigin } = require('../public-origin');
 const { createMessagingProvider } = require('../messaging');
 const { sendQueuedCampaign, settleDispatch } = require('../message-outbox');
@@ -281,6 +282,10 @@ function createDomainCommands(database, options = {}) {
               : screens.COMMANDS.has(command)
                 ? await screens.apply(ctx)
                 : await contentResults.apply(ctx);
+      // A stage spin lives only while its draw scene is on air. Any command that moves the venue board elsewhere,
+      // closes or fills the program, or switches a feature off ends it here, in the same transaction, so no writer
+      // has to remember it and no unstarted spin comes back later (rules: server/draw-spin.js).
+      settleDrawSpin(workspace, event.features, Date.parse(now));
 
       appendAudit(workspace, event, guest ? actor.id : actor.id, command, input, id, now, guest, result.auditDetail);
       await client.query(

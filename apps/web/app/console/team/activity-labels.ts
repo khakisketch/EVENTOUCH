@@ -120,6 +120,8 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "team.save": "투표 팀 저장",
   "draw.program.save": "추첨 프로그램 설정 저장",
   "draw.program.run": "추첨 프로그램 실행",
+  "draw.spin.start": "추첨 회전 시작",
+  "draw.spin.cancel": "추첨 회전 취소",
   // Operations (desks, booths, checks, staff).
   "desk.save": "데스크 저장",
   "desk.set-open": "데스크 가동 변경",

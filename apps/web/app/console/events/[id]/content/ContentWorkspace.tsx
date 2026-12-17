@@ -79,6 +79,12 @@ const VENUE_MAP_MAX_BYTES = 500000;
 
 type Attachment = { fileId: string; name: string };
 
+// 일정 이미지: 타임테이블·안내도와 같은 규칙(JPG/PNG 500KB 미만, 설명 필수). server/commands/preparation.js saveProgram.
+const PROGRAM_IMAGE_TYPES = ["image/jpeg", "image/png"];
+const PROGRAM_IMAGE_MAX_BYTES = 499999;
+const PROGRAM_IMAGE_ALT_MAX = 240;
+type ProgramImage = { fileId: string; name: string; alt: string };
+
 type Notice = {
   id: string;
   title: string;
@@ -105,8 +111,9 @@ type ProgramItem = {
   published: boolean;
   publishedAt: string;
   attachment: Attachment | null;
+  image: ProgramImage | null;
   version: number;
-  draft: { title: string; date: string; start: string; end: string; place: string; description: string; attachment: Attachment | null };
+  draft: { title: string; date: string; start: string; end: string; place: string; description: string; attachment: Attachment | null; image: ProgramImage | null };
 };
 
 type Venue = {
@@ -208,6 +215,8 @@ type ProgramDraft = {
   published: boolean;
   attachment: Attachment | null;
   attachmentDirty: boolean;
+  image: ProgramImage | null;
+  imageDirty: boolean;
 };
 
 const EMPTY_NOTICE_DRAFT: NoticeDraft = {
@@ -233,6 +242,8 @@ const EMPTY_PROGRAM_DRAFT: ProgramDraft = {
   published: false,
   attachment: null,
   attachmentDirty: false,
+  image: null,
+  imageDirty: false,
 };
 
 // 일정 여러 개 한 번에: 한 줄이 일정 하나. "09:00-10:00 개회식 | 대강당" (장소는 | 또는 탭 뒤, 생략 가능).
@@ -303,6 +314,12 @@ function parseAttachment(value: unknown): Attachment | null {
   return { fileId: item.fileId, name: text(item.name) };
 }
 
+function parseProgramImage(value: unknown): ProgramImage | null {
+  const item = asRecord(value);
+  if (!item || typeof item.fileId !== "string" || !item.fileId) return null;
+  return { fileId: item.fileId, name: text(item.name), alt: text(item.alt) };
+}
+
 function parseProgram(value: unknown): ProgramItem | null {
   const item = asRecord(value);
   if (!item || typeof item.id !== "string" || !item.id) return null;
@@ -318,8 +335,9 @@ function parseProgram(value: unknown): ProgramItem | null {
     published: item.published === true,
     publishedAt: text(item.publishedAt),
     attachment: parseAttachment(item.attachment),
+    image: parseProgramImage(item.image),
     version: contentVersion(item),
-    draft: (() => { const d = asRecord(item.draft) ?? item; return { title: text(d.title), date: text(d.date), start: text(d.start), end: text(d.end), place: text(d.place), description: text(d.description), attachment: parseAttachment(d.attachment) }; })(),
+    draft: (() => { const d = asRecord(item.draft) ?? item; return { title: text(d.title), date: text(d.date), start: text(d.start), end: text(d.end), place: text(d.place), description: text(d.description), attachment: parseAttachment(d.attachment), image: parseProgramImage(d.image) }; })(),
   };
 }
 
@@ -363,6 +381,10 @@ function programChanges(item: ProgramItem, publish = true): PublicationChange[] 
     ["장소", item.place, next.place], ["내용", item.description, next.description],
     ["첨부 자료", item.attachment?.name || (item.attachment ? "PDF 자료" : ""),
       (next.attachment?.name || (next.attachment ? "PDF 자료" : "")) + (item.attachment && next.attachment && item.attachment.fileId !== next.attachment.fileId ? " (교체)" : "")],
+    ["일정 이미지", item.image ? `${item.image.name || "이미지"}
+${item.image.alt}` : "",
+      next.image ? `${next.image.name || "이미지"}${item.image && item.image.fileId !== next.image.fileId ? " (교체)" : ""}
+${next.image.alt}` : ""],
   ];
   return [{ label: "공개 상태", before: item.published ? "게시 중" : "비공개", after: publish ? "게시 중" : "비공개" },
     ...fields.map(([label, before, after]) => ({ label, before: item.published ? before : "", after: publish ? after : "참가자에게 보이지 않음" }))];
@@ -521,7 +543,7 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [programUploadUncertain, setProgramUploadUncertain] = useState(false);
   const [programUploadAbandonConfirm, setProgramUploadAbandonConfirm] = useState(false);
-  const programUploadRef = useRef<{ eventId: string; file: File; commandId: string; uncertain: boolean } | null>(null);
+  const programUploadRef = useRef<{ eventId: string; file: File; commandId: string; uncertain: boolean; kind: "attachment" | "image" } | null>(null);
   const programUploadGateRef = useRef(false);
   const [timetableDirty, setTimetableDirty] = useState(false);
   const [, setAttemptRevision] = useState(0);
@@ -846,7 +868,7 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
     if (state.kind !== "ready" || !programDialogOpen || !programDraft.id || programDialogDirty) return;
     const item = state.program.find((entry) => entry.id === programDraft.id);
     if (!item || (item.version === programDraft.version && item.published === programDraft.published)) return;
-    const snapshot = { id: item.id, ...item.draft, version: item.version, published: item.published, attachmentDirty: false };
+    const snapshot = { id: item.id, ...item.draft, version: item.version, published: item.published, attachmentDirty: false, imageDirty: false };
     programInitialRef.current = snapshot;
     setProgramDraft(snapshot);
   }, [state, programDialogOpen, programDraft, programDialogDirty]);
@@ -1269,6 +1291,7 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
       version: item.version,
       published: item.published,
       attachmentDirty: false,
+      imageDirty: false,
     };
     programInitialRef.current = snapshot;
     setProgramDraft(snapshot);
@@ -1291,17 +1314,25 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
     return window.confirm("작성 중인 내용이 사라집니다. 닫을까요?");
   }
 
-  async function uploadProgramAttachment(file: File) {
+  async function uploadProgramFile(file: File, kind: "attachment" | "image" = "attachment") {
     if (programUploadGateRef.current) return;
-    if (!PROGRAM_ATTACHMENT_TYPES.includes(file.type)) {
-      setProgramDialogFailure({ message: "일정 자료는 PDF로 올려주세요.", field: "attachment" });
-      return;
+    if (kind === "image") {
+      if (!PROGRAM_IMAGE_TYPES.includes(file.type) || file.size <= 0 || file.size > PROGRAM_IMAGE_MAX_BYTES) {
+        setProgramDialogFailure({ message: "JPG 또는 PNG 중 500KB 미만 파일을 선택하세요.", field: "image" });
+        return;
+      }
+    } else {
+      if (!PROGRAM_ATTACHMENT_TYPES.includes(file.type)) {
+        setProgramDialogFailure({ message: "일정 자료는 PDF로 올려주세요.", field: "attachment" });
+        return;
+      }
+      if (file.size > PROGRAM_ATTACHMENT_MAX_BYTES) {
+        setProgramDialogFailure({ message: "600KB 이하 파일을 올려주세요.", field: "attachment" });
+        return;
+      }
     }
-    if (file.size > PROGRAM_ATTACHMENT_MAX_BYTES) {
-      setProgramDialogFailure({ message: "600KB 이하 파일을 올려주세요.", field: "attachment" });
-      return;
-    }
-    const attempt = programUploadRef.current ?? { eventId, file, commandId: randomCommandId(), uncertain: false };
+    const field = kind;
+    const attempt = programUploadRef.current ?? { eventId, file, commandId: randomCommandId(), uncertain: false, kind };
     programUploadRef.current = attempt;
     programUploadGateRef.current = true;
     setUploadingAttachment(true);
@@ -1323,30 +1354,26 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
         else { attempt.uncertain = true; setProgramUploadUncertain(true); }
         setProgramDialogFailure({
           message: definitive && typeof data?.error === "string" ? data.error : "업로드 결과를 확인하지 못했습니다. 같은 파일 요청을 다시 확인하세요.",
-          field: "attachment",
+          field,
         });
         return;
       }
       programUploadRef.current = null;
       setProgramUploadUncertain(false);
       setProgramUploadAbandonConfirm(false);
-      setProgramDraft((current) => ({
-        ...current,
-        attachment: {
-          fileId,
-          name: typeof data?.file?.name === "string" ? data.file.name : attempt.file.name,
-        },
-        attachmentDirty: true,
-      }));
+      const name = typeof data?.file?.name === "string" ? data.file.name : attempt.file.name;
+      setProgramDraft((current) => (kind === "image"
+        ? { ...current, image: { fileId, name, alt: current.image?.alt ?? "" }, imageDirty: true }
+        : { ...current, attachment: { fileId, name }, attachmentDirty: true }));
     } catch (error) {
       if (activeEventRef.current !== attempt.eventId) return;
       if (isOrganizationContextBlock(error) && !attempt.uncertain) {
         programUploadRef.current = null;
-        setProgramDialogFailure({ message: "현재 조직을 확인한 뒤 다시 시도하세요.", field: "attachment" });
+        setProgramDialogFailure({ message: "현재 조직을 확인한 뒤 다시 시도하세요.", field });
       } else {
         attempt.uncertain = true;
         setProgramUploadUncertain(true);
-        setProgramDialogFailure({ message: "업로드 결과를 확인하지 못했습니다. 같은 파일 요청을 다시 확인하세요.", field: "attachment" });
+        setProgramDialogFailure({ message: "업로드 결과를 확인하지 못했습니다. 같은 파일 요청을 다시 확인하세요.", field });
       }
     } finally {
       programUploadGateRef.current = false;
@@ -1377,10 +1404,19 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
           ? { fileId: programDraft.attachment.fileId }
           : null;
       }
+      // 이미지도 같다: 키가 없으면 그대로, null이면 제거, { fileId, alt }이면 교체·설명 수정. 설명은 필수다.
+      if (programDraft.imageDirty) {
+        if (programDraft.image && !programDraft.image.alt.trim()) {
+          setProgramDialogFailure({ message: "이미지에 대한 설명을 입력하세요.", field: "imageAlt" });
+          document.getElementById("content-program-image-alt")?.focus();
+          return;
+        }
+        payload.image = programDraft.image ? { fileId: programDraft.image.fileId, alt: programDraft.image.alt.trim() } : null;
+      }
       const data = await postCommand("program.save", payload, undefined, "program");
       const saved = parseProgram(data.program);
       if (saved) {
-        const snapshot = { id: saved.id, ...saved.draft, version: saved.version, published: saved.published, attachmentDirty: false };
+        const snapshot = { id: saved.id, ...saved.draft, version: saved.version, published: saved.published, attachmentDirty: false, imageDirty: false };
         programInitialRef.current = snapshot;
         setProgramDraft(snapshot);
         if (review) setReviewAfterSave({ kind: "program", id: saved.id, version: saved.version });
@@ -2057,8 +2093,8 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
                             summary={`“${editingNotice.title}” 공지를 삭제할까요? ${editingNotice.published ? "참가자 화면에서 바로 사라지고 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}`}
                             confirmLabel="삭제하기"
                             tone="danger"
-                            busy={busy !== null}
-                            onConfirm={() => void deleteNotice(editingNotice)}
+                            presentation="dialog"
+                            onConfirm={() => { setNoticeDeletePendingId(null); void deleteNotice(editingNotice); }}
                             onCancel={() => setNoticeDeletePendingId(null)}
                           />
                         ) : null}
@@ -2191,8 +2227,8 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
                                 onChange={(event) => setProgramDraft({ ...programDraft, place: event.target.value })}
                               />
                             </div>
-                            <details className={styles.moreFields} open={Boolean(programDraft.description || programDraft.attachment || programUploadUncertain || programDialogFailure?.field === "attachment")}>
-                              <summary>더 적기 (선택: 상세 설명 · 자료)</summary>
+                            <details className={styles.moreFields} open={Boolean(programDraft.description || programDraft.attachment || programDraft.image || programUploadUncertain || ["attachment", "image", "imageAlt"].includes(programDialogFailure?.field ?? ""))}>
+                              <summary>더 적기 (선택: 상세 설명 · 자료 · 이미지)</summary>
                             <div>
                               <label htmlFor="content-program-description">상세 설명</label>
                               <textarea data-resize-none="true"
@@ -2228,17 +2264,73 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
                                   aria-describedby={programDialogFailure?.field === "attachment" ? "content-program-attachment-error" : undefined}
                                   onChange={(event) => {
                                     const file = event.target.files?.[0];
-                                    if (file && !archived) void uploadProgramAttachment(file);
+                                    if (file && !archived) void uploadProgramFile(file, "attachment");
                                     event.target.value = "";
                                   }}
                                 />
                               )}
                               {uploadingAttachment ? <p className={styles.help} role="status">파일을 올리고 있습니다.</p> : null}
+                              {programDialogFailure?.field === "attachment" ? (
+                                <p className={styles.fieldError} id="content-program-attachment-error" role="alert">{programDialogFailure.message}</p>
+                              ) : null}
+                            </div>
+                            <div>
+                              <label htmlFor="content-program-image">일정 이미지 (JPG·PNG, 500KB 미만)</label>
+                              <input
+                                id="content-program-image"
+                                type="file"
+                                accept="image/jpeg,image/png"
+                                disabled={programDialogBusy || uploadingAttachment || programUploadUncertain || archived}
+                                title={archived ? archivedReason : undefined}
+                                aria-invalid={programDialogFailure?.field === "image"}
+                                aria-describedby={programDialogFailure?.field === "image" ? "content-program-image-error" : undefined}
+                                onChange={(event) => {
+                                  const file = event.target.files?.[0];
+                                  if (file && !archived) void uploadProgramFile(file, "image");
+                                  event.target.value = "";
+                                }}
+                              />
+                              {programDraft.image ? (
+                                <>
+                                  <figure className={styles.timetablePreview}>
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img src={`/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(programDraft.image.fileId)}`} decoding="async" alt={programDraft.image.alt.trim() || "선택한 일정 이미지 미리보기"} />
+                                    <figcaption>{programDraft.image.name || "일정 이미지"}</figcaption>
+                                  </figure>
+                                  <label htmlFor="content-program-image-alt">이미지 설명</label>
+                                  <textarea data-resize-none="true"
+                                    id="content-program-image-alt"
+                                    rows={2}
+                                    maxLength={PROGRAM_IMAGE_ALT_MAX}
+                                    value={programDraft.image.alt}
+                                    aria-invalid={programDialogFailure?.field === "imageAlt"}
+                                    aria-describedby={programDialogFailure?.field === "imageAlt" ? "content-program-image-error" : undefined}
+                                    disabled={programDialogBusy || archived}
+                                    onChange={(event) => { const alt = event.target.value; setProgramDraft((current) => (current.image ? { ...current, image: { ...current.image, alt }, imageDirty: true } : current)); }}
+                                  />
+                                  <p className={styles.help}>화면 낭독기와 이미지가 안 보일 때 대신 읽는 글입니다. 저장하면 초안에 들어가고, 게시 검토 뒤 참가자 「프로그램」 화면과 타임테이블 스크린에 보입니다.</p>
+                                  <p className={styles.attachmentRow}>
+                                    <ProductButton
+                                      type="button"
+                                      variant="secondary"
+                                      disabled={programDialogBusy || uploadingAttachment}
+                                      onClick={() => setProgramDraft({ ...programDraft, image: null, imageDirty: true })}
+                                    >
+                                      이미지 제거
+                                    </ProductButton>
+                                  </p>
+                                </>
+                              ) : null}
+                              {programDialogFailure?.field === "image" || programDialogFailure?.field === "imageAlt" ? (
+                                <p className={styles.fieldError} id="content-program-image-error" role="alert">{programDialogFailure.message}</p>
+                              ) : null}
+                            </div>
+                            <div>
                               {programUploadUncertain ? (
                                 <div className={styles.recovery}>
                                   <p>결과를 확인할 때까지 원래 파일을 유지합니다. 화면을 떠나면 파일을 다시 선택해야 합니다.</p>
                                   <div className={styles.recoveryActions}>
-                                    <ProductButton type="button" variant="secondary" disabled={uploadingAttachment || programUploadAbandonConfirm} onClick={() => { if (programUploadRef.current) void uploadProgramAttachment(programUploadRef.current.file); }}>같은 파일 요청 다시 확인</ProductButton>
+                                    <ProductButton type="button" variant="secondary" disabled={uploadingAttachment || programUploadAbandonConfirm} onClick={() => { if (programUploadRef.current) void uploadProgramFile(programUploadRef.current.file, programUploadRef.current.kind); }}>같은 파일 요청 다시 확인</ProductButton>
                                     <ProductButton type="button" variant="secondary" disabled={uploadingAttachment || programUploadAbandonConfirm} onClick={() => setProgramUploadAbandonConfirm(true)}>파일 확인 그만두기</ProductButton>
                                   </div>
                                   {programUploadAbandonConfirm ? <ConsoleConfirm
@@ -2255,13 +2347,10 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
                                   /> : null}
                                 </div>
                               ) : null}
-                              {programDialogFailure?.field === "attachment" ? (
-                                <p className={styles.fieldError} id="content-program-attachment-error" role="alert">{programDialogFailure.message}</p>
-                              ) : null}
                             </div>
                             </details>
                         </fieldset>
-                        {programDialogFailure && !["title", "attachment"].includes(programDialogFailure.field ?? "") && !(pendingContent?.origin === "program" && contentRecoveryError) ? (
+                        {programDialogFailure && !["title", "attachment", "image", "imageAlt"].includes(programDialogFailure.field ?? "") && !(pendingContent?.origin === "program" && contentRecoveryError) ? (
                           <p className={styles.fieldError} role="alert">{programDialogFailure.message}</p>
                         ) : null}
                         {programDialogFailure?.field === "expectedVersion" && !pendingContent ? <ProductButton type="button" variant="secondary" disabled={busy !== null} onClick={() => void reloadEditorDraft("program")}>최신 초안 불러오기</ProductButton> : null}
@@ -2289,8 +2378,8 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
                             summary={`“${editingProgram.title}” 일정을 삭제할까요? ${editingProgram.published ? "참가자 화면에서 바로 사라지고 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}`}
                             confirmLabel="삭제하기"
                             tone="danger"
-                            busy={busy !== null}
-                            onConfirm={() => void deleteProgram(editingProgram)}
+                            presentation="dialog"
+                            onConfirm={() => { setProgramDeletePendingId(null); void deleteProgram(editingProgram); }}
                             onCancel={() => setProgramDeletePendingId(null)}
                           />
                         ) : null}

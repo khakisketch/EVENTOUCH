@@ -100,6 +100,8 @@ test("draw surface stays stable and programs add response grading and question-e
     "draw.program.cancel-winner",
     "draw.program.run",
     "draw.program.save",
+    "draw.spin.cancel",
+    "draw.spin.start",
     "lucky.config.save-reviewed",
     "lucky.preassign-range-reviewed",
     "reward.assign",

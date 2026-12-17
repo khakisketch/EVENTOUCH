@@ -618,6 +618,18 @@ export function confirmsDrawOperation(command: string, payload: unknown, value: 
     const reward = asRecord(result.reward);
     return Boolean(reward && reward.id === input.id && reward.participantId === input.participantId && reward.status === "READY");
   }
+  if (command === "draw.spin.start") {
+    // A stage spin holds no result: the echo names the reviewed program and a
+    // server start moment with its end after it.
+    const spin = asRecord(result.spin);
+    return Boolean(spin && typeof input.programId === "string" && spin.programId === input.programId &&
+      typeof spin.moduleId === "string" && spin.moduleId && typeof spin.startedAt === "string" &&
+      typeof spin.expiresAt === "string" && Date.parse(spin.expiresAt) > Date.parse(spin.startedAt));
+  }
+  if (command === "draw.spin.cancel") {
+    const cancelled = asRecord(result.cancelled);
+    return result.spin === null && typeof input.programId === "string" && cancelled?.programId === input.programId;
+  }
   if (command === "draw.program.cancel-winner") {
     // The cancel keeps its row: the winner at the reviewed index is marked,
     // and the revision moves exactly one step from what was reviewed.
@@ -792,9 +804,17 @@ export function confirmsContentCommand(command: string, payload: unknown, value:
         program.description !== (typeof input.description === "string" ? input.description.trim() : "") ||
         (input.mode !== "draft" && program.published !== (input.published === true))) return false;
     if (Object.hasOwn(input, "attachment")) {
-      if (input.attachment === null) return program.attachment == null;
-      return asRecord(program.attachment)?.fileId === asRecord(input.attachment)?.fileId &&
-        typeof asRecord(input.attachment)?.fileId === "string";
+      const attachmentOk = input.attachment === null
+        ? program.attachment == null
+        : asRecord(program.attachment)?.fileId === asRecord(input.attachment)?.fileId &&
+          typeof asRecord(input.attachment)?.fileId === "string";
+      if (!attachmentOk) return false;
+    }
+    if (Object.hasOwn(input, "image")) {
+      if (input.image === null) return program.image == null;
+      const wanted = asRecord(input.image), saved = asRecord(program.image);
+      return Boolean(wanted && saved && typeof wanted.fileId === "string" && saved.fileId === wanted.fileId &&
+        typeof wanted.alt === "string" && saved.alt === wanted.alt.trim());
     }
     return true;
   }
@@ -820,6 +840,10 @@ export function confirmsContentCommand(command: string, payload: unknown, value:
     const draft = asRecord(saved.draft);
     if (!draft || stringKeys.some(key => saved[key] !== draft[key])) return false;
     if (kind === "notice") return draft.pinned === saved.pinned;
+    if (kind === "program") {
+      const draftImage = asRecord(draft.image), savedImage = asRecord(saved.image);
+      if (draftImage ? !savedImage || draftImage.fileId !== savedImage.fileId || draftImage.alt !== savedImage.alt : Boolean(savedImage)) return false;
+    }
     const asset = kind === "program" ? "attachment" : "map";
     if (draft[asset] == null) return saved[asset] == null;
     const before = asRecord(draft[asset]), after = asRecord(saved[asset]);
@@ -1450,7 +1474,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
         (typeof input.participantId !== "string" || participant.id === input.participantId);
     } catch { return false; }
   }
-  if (["team.save", "draw.program.save", "draw.program.cancel-winner", "vote.config.save", "vote.tally", "lucky.config.save", "lucky.config.save-reviewed", "lucky.preassign", "lucky.preassign-reviewed", "lucky.preassign-range-reviewed", "roulette.config.save", "roulette.config.save-reviewed", "reward.assign"].includes(pointer.command)) {
+  if (["team.save", "draw.program.save", "draw.program.cancel-winner", "vote.config.save", "vote.tally", "lucky.config.save", "lucky.config.save-reviewed", "lucky.preassign", "lucky.preassign-reviewed", "lucky.preassign-range-reviewed", "roulette.config.save", "roulette.config.save-reviewed", "reward.assign", "draw.spin.start", "draw.spin.cancel"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsDrawOperation(pointer.command, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }

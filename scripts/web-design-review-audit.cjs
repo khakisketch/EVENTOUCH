@@ -12,6 +12,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { startAuditFixture } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
+const { settleConsoleLanding } = require('./ui-journey-helpers.cjs');
 const before = process.argv.includes('--before');
 const out = (process.env.CAPTURE_DIR || '').trim()
   || path.join(defaultCaptureDir(`design-review-${runStamp()}`), before ? 'before' : 'after');
@@ -66,14 +67,7 @@ async function main() {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       for (const [name, route, marker] of screens) {
         await page.goto(f.baseUrl + route, { waitUntil: 'networkidle' });
-        if (name === 'events') {
-          // AF1: the first landing of a tab opens the sole running event; the 전체 행사 row (rail, or the phone menu) leads to the list.
-          await page.waitForFunction(() => location.pathname !== '/console' || document.querySelector('#console-event-directory'), null, { timeout: 15000 });
-          if (new URL(page.url()).pathname !== '/console') {
-            if (await page.locator('.desktop-side-nav').isVisible()) await page.locator('.desktop-side-nav a[href="/console"]').first().click();
-            else { await page.locator('.console-global-trigger').click(); await page.locator('#console-global-menu a[href="/console"]').first().click(); }
-          }
-        }
+        if (name === 'events') { await settleConsoleLanding(page, f.baseUrl); await page.goto(f.baseUrl + route, { waitUntil: 'networkidle' }); }
         await page.locator(marker).waitFor();
         await page.screenshot({ path: path.join(out, `${name}-${width}.png`), fullPage: true });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}/${width} overflow`);
@@ -98,14 +92,17 @@ async function main() {
           assert.notEqual(await remove.evaluate(el => getComputedStyle(el).color), await review.evaluate(el => getComputedStyle(el).color));
           await remove.focus();
           await page.keyboard.press('Enter');
-          const confirm = editor.getByRole('group', { name: '실행 확인' });
+          // 2026-12-17 소유자 결정(DC1): 삭제 확인은 인라인 줄이 아니라 모달 대화상자다. 화면 안에 들어오고, 안전한 쪽(취소)에서 시작한다.
+          const confirm = page.getByRole('alertdialog', { name: '삭제 확인', exact: true });
           await confirm.waitFor();
-          const editorBounds = await editor.boundingBox();
           const confirmBounds = await confirm.boundingBox();
-          assert.ok(editorBounds && confirmBounds && confirmBounds.width > editorBounds.width * 0.8,
-            `${width}: confirmation must occupy its own full-width row`);
+          assert.ok(confirmBounds && confirmBounds.x >= 0 && confirmBounds.x + confirmBounds.width <= width,
+            `${width}: delete confirmation dialog must fit the viewport`);
+          assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), '취소', `${width}: focus starts on the safe choice`);
           await page.screenshot({ path: path.join(out, `content-confirm-${width}.png`), fullPage: true });
-          await confirm.getByRole('button', { name: '취소', exact: true }).click();
+          await page.keyboard.press('Escape');
+          await confirm.waitFor({ state: 'hidden' });
+          assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), '삭제', `${width}: focus returns to the delete button`);
           await page.getByRole('heading', { name: '공지 편집: 동문 입장 안내', exact: true }).waitFor();
           checks.push({ name: 'delete-confirm-cancel', width, preserved: true, keyboard: 'Enter' });
         }

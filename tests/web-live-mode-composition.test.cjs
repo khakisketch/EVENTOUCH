@@ -80,7 +80,9 @@ test("every write is an existing command with its existing confirmation and reco
   const workspace = read("LiveWorkspace.tsx");
   const panes = read("LivePanes.tsx");
 
-  assert.match(hook, /LIVE_COMMANDS = \["display\.set", "module\.status", "module\.reveal", "draw\.run", "draw\.publish", "draw\.program\.run", "reward\.fulfill"\]/u, "no new command names");
+  // 2026-12-17 (RT-06): the stage spin of the draws screen (draw.spin.start/cancel) is the only addition, with its draws-screen confirmation.
+  assert.match(hook, /LIVE_COMMANDS = \["display\.set", "module\.status", "module\.reveal", "draw\.run", "draw\.publish", "draw\.program\.run", "draw\.spin\.start", "draw\.spin\.cancel", "reward\.fulfill"\]/u, "no new command names");
+  assert.match(hook, /case "draw\.spin\.cancel": return confirmsDrawOperation\(attempt\.command, attempt\.payload, data\)/u);
   assert.match(hook, /`\/api\/events\/\$\{encodeURIComponent\(attempt\.eventId\)\}\/commands`/u);
   assert.match(hook, /command-receipts\//u, "server check without resending");
   for (const confirm of ["confirmsOperationsCommand", "confirmsProgramOperation", "confirmsDrawRun"]) assert.match(hook, new RegExp(confirm, "u"));
@@ -359,6 +361,7 @@ test("entry figures use the desk's rules for approved, inside and waiting", () =
   const stubs = {
     "../../../../../lib/participation-work": { PARTICIPATION_TYPES: [], participationSnapshot: () => ({}) },
     "../../../../../lib/reward-status": { rewardBucket: () => "waiting", rewardParticipantIssue: () => null },
+    "./live-schedule": { readStageDraw: () => ({ shownProgramId: "", spin: null }) },
   };
   vm.runInNewContext(code, { exports, require: (name) => stubs[name] }, { filename: "live-model.ts" });
   const person = (id, extra = {}) => ({ id, status: "APPROVED", inside: false, everIn: false, ...extra });
