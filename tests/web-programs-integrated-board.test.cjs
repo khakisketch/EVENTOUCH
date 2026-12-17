@@ -151,10 +151,14 @@ test("AA9: the board keeps the preview under a status line with 대형 화면 �
   const workspace = read("ProgramsWorkspace.tsx");
   assert.match(workspace, /const selectedShownOnScreen = selectedModule \? \["poll", "quiz", "qa", "draw", "photo"\]\.includes\(selectedModule\.type\) : selectedDraw !== null;/u,
     "survey and board never get a preview; every draw-type row does");
-  assert.match(workspace, /<p id="program-screen-status" role="status" tabIndex=\{-1\} className=\{styles\.screenLabel\} data-screen-line=\{line\.kind\}>\s*<span className=\{styles\.screenTag\} data-tone=\{line\.kind === "on" \? "live" : "quiet"\}>\{line\.tag\}<\/span>\s*<span aria-hidden="true">·<\/span>\s*<strong>\{line\.name\}<\/strong>\s*<\/p>\s*\{screenHref \? <ProductLink variant="ghost" href=\{screenHref\}[^>]*>대형 화면 열기<\/ProductLink> : null\}/u,
+  assert.match(workspace, /<p id="program-screen-status" role="status" tabIndex=\{-1\} className=\{styles\.screenLabel\} data-screen-line=\{line\.kind\}>\s*<span className=\{styles\.screenTag\} data-tone=\{line\.kind === "on" && !otherOnAir \? "live" : "quiet"\}>\{otherOnAir \? "다른 화면 송출 중" : line\.tag\}<\/span>\s*<span aria-hidden="true">·<\/span>\s*<strong>\{line\.name\}<\/strong>\s*<\/p>\s*\{screenHref \? <ProductLink variant="ghost" href=\{screenHref\}[^>]*>대형 화면 열기<\/ProductLink> : null\}/u,
     "the status element the screen commands focus is the label line; the open link sits at its end, once");
   assert.equal((workspace.match(/대형 화면 열기<\/ProductLink>/gu) || []).length, 1, "one open link, not one per control group");
-  assert.doesNotMatch(workspace, /지금 화면 ·|"이 프로그램" : airKind|"다른 프로그램"|airKind/u, "no second chip beside the line, and no selected-program guess");
+  assert.doesNotMatch(workspace, /지금 화면 ·|"이 프로그램" : airKind/u, "no second chip beside the line");
+  // 2026-12-18 (owner: 퀴즈 화면에 추첨 룰렛이 보인다): a different program on air is named and its big preview is not drawn.
+  assert.match(workspace, /const otherOnAir = line\.kind === "on" && selectedAirKind === "other";/u);
+  assert.match(workspace, /\{screenHref && !otherOnAir \? <div className=\{styles\.screenFit\}>/u, "another program's preview is not drawn under this one");
+  assert.match(workspace, /지금 대형 화면에는 다른 프로그램\(\{line\.name\}\)이 나가고 있습니다/u);
   assert.match(workspace, /onAir: screenAirKind\(state\.screen, \{ kind: "module"[^\n]*=== "this" && line\.kind === "on" \}\)\), \.\.\.group\.draws\.map[^\n]*=== "this" && line\.kind === "on" \}\)\)\]\)/u, "the list row reads the permission-free air check, and only while the line says 현재 송출 (not masked, off or unverifiable)");
   assert.doesNotMatch(workspace, /selectedOnAir|moduleScreenAction\(module\)\?\.onAir/u, "the list's 화면 표시 중 does not go through the permission-gated action");
   assert.match(workspace, /const shown = \(element: HTMLElement \| null\) => element !== null && element\.getClientRects\(\)\.length > 0;/u, "focus never lands on a hidden status line");

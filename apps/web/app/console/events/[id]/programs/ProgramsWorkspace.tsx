@@ -33,6 +33,7 @@ import { CONSOLE_PAGES, programKindPage, type ProgramKind } from "../../../conso
 import { PROGRAMS_TABS, PROGRAMS_WORK_TABS } from "../../../console-ui/console-work-tabs";
 import usePhoneViewport from "../../../console-ui/use-phone-viewport";
 import ProgramTypeIcon from "./ProgramIcons";
+import ProgramKindGuide from "./ProgramKindGuide";
 import ReviewDrawer, { questionNeedsReview, quizUngradedCount, REVIEW_TAB_ID, type ReviewTab } from "./ReviewDrawer";
 import CountTabs from "../../../console-ui/CountTabs";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
@@ -2207,6 +2208,11 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
   // the way to open that screen at its end; below the preview sit the selected program's actions, then the screen utilities as their own group.
   const screenHiddenNow = state.screen.hidden;
   const line = screenLine(state.screen);
+  // The stored output belongs to another program (or kind) than the selected one: say so and leave the big preview of that other program out.
+  const selectedAirKind = selectedModule
+    ? screenAirKind(state.screen, { kind: "module", id: selectedModule.id, type: selectedModule.type, firstPhotoId: photoModule?.id ?? null })
+    : selectedDraw ? screenAirKind(state.screen, selectedDraw.kind === "stage" ? { kind: "stage", programId: selectedDraw.key.replace(/^stage:/u, "") } : { kind: "none" }) : null;
+  const otherOnAir = line.kind === "on" && selectedAirKind === "other";
   const screenPreviewSlot = selectedShownOnScreen ? (
     !state.screen.screenOn ? (
       <p className={styles.screenOff} data-screen-line="off">
@@ -2217,13 +2223,14 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
       <div className={styles.screenStage}>
         <div className={styles.screenHead}>
           <p id="program-screen-status" role="status" tabIndex={-1} className={styles.screenLabel} data-screen-line={line.kind}>
-            <span className={styles.screenTag} data-tone={line.kind === "on" ? "live" : "quiet"}>{line.tag}</span>
+            <span className={styles.screenTag} data-tone={line.kind === "on" && !otherOnAir ? "live" : "quiet"}>{otherOnAir ? "다른 화면 송출 중" : line.tag}</span>
             <span aria-hidden="true">·</span>
             <strong>{line.name}</strong>
           </p>
           {screenHref ? <ProductLink variant="ghost" href={screenHref} target={`eventouch-screen-${encodeURIComponent(state.screen.slug)}`}>대형 화면 열기</ProductLink> : null}
         </div>
-        {screenHref ? <div className={styles.screenFit}><DeviceFrame variant="screen" fixed maxDisplayWidth={960} scrollLabel="대형 화면 미리보기"><iframe className={styles.screenPreview} src={screenHref} title="대형 화면 미리보기" tabIndex={-1} loading="lazy" /></DeviceFrame></div> : null}
+        {otherOnAir ? <p className={styles.screenOther} data-screen-other="">지금 대형 화면에는 다른 프로그램({line.name})이 나가고 있습니다. 이 프로그램은 아직 대형 화면에 나가지 않습니다.</p> : null}
+        {screenHref && !otherOnAir ? <div className={styles.screenFit}><DeviceFrame variant="screen" fixed maxDisplayWidth={960} scrollLabel="대형 화면 미리보기"><iframe className={styles.screenPreview} src={screenHref} title="대형 화면 미리보기" tabIndex={-1} loading="lazy" /></DeviceFrame></div> : null}
       </div>
     )
   ) : null;
@@ -2370,6 +2377,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
           void load(true).finally(() => { if (activeProgramEventRef.current === attempt.eventId) setRefreshingOperation(false); });
         }} onCancel={() => setAbandonOperation(false)} /> : null}
       </section> : null}
+      {kind && state.canManage ? <ProgramKindGuide kind={kind} /> : null}
       {workTabs}
       <div className={styles.tabPanel} data-programs-panel="all" data-workspace-section={ALL_TAB_ID}>
       <h2 id={ALL_TAB_ID} className="sr-only">전체 프로그램</h2>
