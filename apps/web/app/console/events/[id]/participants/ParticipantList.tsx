@@ -18,7 +18,6 @@ import { exportAnswers, exportFields, exportFieldsComplete, exportParticipantCom
 import { attendanceNeedsReview } from "../../../../../lib/attendance-state.cjs";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import ConsolePage from "../../../console-ui/ConsolePage";
-import { ParticipantsViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import ConsoleToolbar from "../../../console-ui/ConsoleToolbar";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
@@ -502,7 +501,10 @@ function participantRecordMatches(value: unknown, id: string, status?: string): 
   return true;
 }
 
-export default function ParticipantList({ eventId }: { eventId: string }) {
+// v1.2 (owner, 2026-12-17): 참가자 등록(현장 등록) is its own menu row. `/participants/register` is this same roster screen; it opens the
+// 「참가자 추가」 form as soon as the roster is ready (the old `?onsite=1` handoff did the same, for a live event only).
+export default function ParticipantList({ eventId, register = false }: { eventId: string; register?: boolean }) {
+  const listPageId = register ? "participantOnsite" : "participants";
   const [importOpen, setImportOpen] = useState(false);
   const closeHref = useEventCloseHandoff(eventId);
   const router = useRouter();
@@ -685,6 +687,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   // Adding one participant by hand is a first-class way to work, not a
   // side door: no file, no import wizard.
   const [addOpen, setAddOpen] = useState(false);
+  const registerOpenedRef = useRef(false);
   const [addFormRead, setAddFormRead] = useState<"checking" | "ready" | "failed">("checking");
   const addFormReadSequence = useRef(0);
   const addFormBasis = useRef<{ eventId: string; form: RosterAddForm } | null>(null);
@@ -795,15 +798,20 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   const unconfirmedAdd = externalReceipt("participant.create", [pendingAddRef.current?.commandId]);
   // A registration handoff opens the existing form; it never submits or bypasses its read/receipt checks.
   useEffect(() => {
-    if (state.kind !== "ready" || state.eventStage !== "LIVE" || unconfirmedAdd || addOpen) return;
+    if (state.kind !== "ready" || unconfirmedAdd || addOpen) return;
     const url = new URL(window.location.href);
-    if (url.searchParams.get("onsite") !== "1") return;
+    const handoff = state.eventStage === "LIVE" && url.searchParams.get("onsite") === "1";
+    // The register address opens the form once per visit; a form closed afterwards stays closed.
+    if (!handoff && !(register && !registerOpenedRef.current)) return;
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="참가자 추가"]');
     if (!trigger || trigger.disabled) return;
-    url.searchParams.delete("onsite");
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    if (handoff) {
+      url.searchParams.delete("onsite");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    }
+    registerOpenedRef.current = true;
     trigger.click();
-  }, [state, unconfirmedAdd, addOpen]);
+  }, [state, unconfirmedAdd, addOpen, register]);
 
   const unconfirmedStatus = externalReceipt("participant.status", [pendingStatusRef.current?.commandId, pendingBulkRef.current?.commandId]) ||
     externalReceipt("participant.bulk-cancel", []);
@@ -1684,7 +1692,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="participants" titleSwitch={<ParticipantsViewSwitch eventId={eventId} current="participants" />} eventId={eventId} className={styles.workbenchPage}>
+      <ConsolePage pageId={listPageId} eventId={eventId} className={styles.workbenchPage}>
         <ConsoleStatePanel
           kind="loading" shape="list"
           message="참가자 목록을 불러오고 있습니다."
@@ -1694,7 +1702,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="participants" titleSwitch={<ParticipantsViewSwitch eventId={eventId} current="participants" />} eventId={eventId} className={styles.workbenchPage}>
+      <ConsolePage pageId={listPageId} eventId={eventId} className={styles.workbenchPage}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
         <ConsoleStatePanel
           kind="failed"
@@ -2326,8 +2334,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
   }
   return (
     <ConsolePage
-      pageId="participants"
-      titleSwitch={<ParticipantsViewSwitch eventId={eventId} current="participants" />}
+      pageId={listPageId}
       closeSnapshot={state.closeSnapshot}
       eventId={eventId}
       eventName={state.eventName}
@@ -2976,7 +2983,7 @@ export default function ParticipantList({ eventId }: { eventId: string }) {
                   <section className={styles.sheetSection} aria-labelledby={`sheet-onsite-${selectedPerson.id}`}>
                     <div className={styles.sheetSectionHead}>
                       <h3 id={`sheet-onsite-${selectedPerson.id}`}>현장 기록</h3>
-                      <ProductLink variant="ghost" className={styles.sheetLink} href={closeHref(`/console/events/${encodeURIComponent(eventId)}/operations`)}>접수·입장<ChevronRightIcon /></ProductLink>
+                      <ProductLink variant="ghost" className={styles.sheetLink} href={closeHref(`/console/events/${encodeURIComponent(eventId)}/operations`)}>체크In/Out 펄스<ChevronRightIcon /></ProductLink>
                     </div>
                     <p className={styles.sheetPresence}>{presenceSentence(selectedPerson)}</p>
                     {selectedPerson.status === "APPROVED" && (canMutateStatus || (canEditParticipant && !participantsLocked)) ? (

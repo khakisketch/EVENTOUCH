@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import OperationsWorkspace from "./OperationsWorkspace";
 import DeskPoster from "./DeskPoster";
@@ -12,7 +12,6 @@ import ProductLink from "../../../../ui/ProductLink";
 import { useConsoleLeaveConfirmation } from "../../../console-draft-guard";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsolePageHeader from "../../../console-ui/ConsolePageHeader";
-import { ConsoleViewContext, OnsiteViewSwitch, OnsiteViewSwitchPlaceholder } from "../../../console-ui/ConsoleViewSwitch";
 import { CONSOLE_PAGES } from "../../../console-navigation";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import styles from "./entry-home.module.css";
@@ -113,7 +112,6 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   const query = useSearchParams();
   const router = useRouter();
   const confirmLeave = useConsoleLeaveConfirmation();
-  const { staffViewer: shellStaff } = useContext(ConsoleViewContext);
   const [setup, setSetup] = useState<boolean | null>(null);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
@@ -282,16 +280,15 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
     return { ok: false, message: staged.message };
   });
 
-  // The same header as the setup view and 경품 (V3.3 V8): visible title 「행사 운영」, no description, the 44px tabs; one h1.
-  // 스태프에게는 탭이 처음부터 보이지 않는다(HD5). 접수 정보를 읽기 전·실패 때는 셸이 읽은 계정 역할로 정해 운영자는 탭을 그대로 보고, 역할을 아직 모르면 감춘다.
+  // The header of the 체크In/Out 펄스 row (v1.2): visible title, no description, no tab row (the other 현장 screens are menu rows of their own,
+  // so a staff account never sees a tab that leads past its desk, HD5); one h1.
   const head = (
     <div className={styles.head} data-entry-head="">
       <ConsolePageHeader title={CONSOLE_PAGES.operations.title} eventName={snapshot?.name || undefined} reserveEventLine
-        titleSwitch={(snapshot ? !snapshot.staff : shellStaff === false) ? <OnsiteViewSwitch eventId={eventId} current="operations" /> : !snapshot && shellStaff === null ? <OnsiteViewSwitchPlaceholder /> : undefined}
         actions={snapshot ? <>{snapshot.canPrepare ? <ProductLink variant="ghost" href={setupHref}>접수 설정</ProductLink> : null}{snapshot.canRegister && snapshot.stage === "LIVE" ? <ProductLink variant="secondary" href={`${base}/participants?onsite=1`}>현장 등록</ProductLink> : null}</> : undefined} />
     </div>
   );
-  if (setup === null) return <>{head}<p className={styles.loading} role="status">접수·입장을 불러오고 있습니다.</p></>;
+  if (setup === null) return <>{head}<p className={styles.loading} role="status">체크In/Out 펄스을 불러오고 있습니다.</p></>;
   if (setup) {
     return <OperationsWorkspace eventId={eventId} publicBase={publicBase} receiveHref={`${base}/operations`} />;
   }
@@ -301,7 +298,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
         <p role="alert">{error}</p>
         <ProductButton type="button" variant="primary" onClick={() => void load()}>다시 불러오기</ProductButton>
       </section>
-    ) : <p className={styles.loading} role="status">접수·입장을 불러오고 있습니다.</p>}</>;
+    ) : <p className={styles.loading} role="status">체크In/Out 펄스을 불러오고 있습니다.</p>}</>;
   }
 
   const over = snapshot.stage === "ENDED" || snapshot.stage === "ARCHIVED";

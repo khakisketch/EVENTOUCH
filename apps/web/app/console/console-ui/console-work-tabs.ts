@@ -47,12 +47,21 @@ export const PROGRAMS_WORK_TABS: WorkTabsSpec = {
   rowWhen: "the account can manage the programs",
 };
 
+/** 안내 문자 관리 (v1.2): the template library and the automatic notices are its two tabs (the send history is 문자(알림톡) 발송 and 문자 발송 대기 목록). */
+export const MESSAGE_TEMPLATE_WORK_TABS: WorkTabsSpec = {
+  ariaLabel: "안내 문자 관리 화면",
+  navLabel: "안내 문자 관리 업무",
+  tabs: [
+    { id: "templates-heading", label: "템플릿", attentionLabel: "템플릿 · 확인 필요" },
+    { id: "auto-notify-heading", label: "자동 안내" },
+  ],
+};
+
+/** The send history screens (문자(알림톡) 발송, 문자 발송 대기 목록) hold one list and no tabs; kept for the skeleton and old imports. */
 export const MESSAGE_WORK_TABS: WorkTabsSpec = {
   ariaLabel: "메시지 화면",
   navLabel: "메시지 업무",
   tabs: [
     { id: "history-heading", label: "발송 관리" },
-    { id: "auto-notify-heading", label: "자동 안내" },
-    { id: "templates-heading", label: "템플릿", attentionLabel: "템플릿 · 확인 필요" },
   ],
 };

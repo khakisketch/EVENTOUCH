@@ -7,7 +7,7 @@
 
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ProductLink from "../../../../ui/ProductLink";
-import { EVENT_TEMPLATES, TEMPLATE_GROUPS, type EventTemplate } from "../../../../../lib/participation-events";
+import { EVENT_TEMPLATES, TEMPLATE_GROUPS, templateProgramKind, type EventTemplate } from "../../../../../lib/participation-events";
 import ProgramTypeIcon from "./ProgramIcons";
 import styles from "./programs.module.css";
 
@@ -22,20 +22,23 @@ type Props = {
   isDrawEnabled: (featureKey: "draw" | "poll") => boolean;
   disabled: boolean;
   onPickModule: (type: string) => void;
+  /** A kind screen (`/programs/{kind}`, v1.2) offers only the templates of its kind; the all-kinds list offers every one. */
+  kind?: string;
 };
 
 function drawFeatureKey(template: EventTemplate): "draw" | "poll" {
   return template.id === "vote" ? "poll" : "draw";
 }
 
-export function TemplateGroups({ eventId, closeHref, settingsHref, isTypeEnabled, isDrawEnabled, disabled, onPickModule }: Props) {
+export function TemplateGroups({ eventId, closeHref, settingsHref, isTypeEnabled, isDrawEnabled, disabled, onPickModule, kind }: Props) {
+  const templates = EVENT_TEMPLATES.filter((template) => !kind || templateProgramKind(template) === kind);
   return (
     <div className={styles.templateGroups}>
-      {TEMPLATE_GROUPS.map((group) => (
+      {TEMPLATE_GROUPS.filter((group) => templates.some((template) => template.group === group.key)).map((group) => (
         <section key={group.key} className={styles.templateGroup} aria-labelledby={`template-group-${group.key}`}>
           <h3 className={styles.templateGroupTitle} id={`template-group-${group.key}`}>{group.label}<span>{group.hint}</span></h3>
           <ul>
-            {EVENT_TEMPLATES.filter((template) => template.group === group.key).map((template) => {
+            {templates.filter((template) => template.group === group.key).map((template) => {
               const off = template.action === "module" ? !isTypeEnabled(template.moduleType) : !isDrawEnabled(drawFeatureKey(template));
               const body = (
                 <>
@@ -57,7 +60,7 @@ export function TemplateGroups({ eventId, closeHref, settingsHref, isTypeEnabled
                     <span className={`${styles.templateTile} ${styles.templateTileOff}`} aria-disabled="true" data-template={template.id}>{body}</span>
                   ) : (
                     <ProductLink className={styles.templateTile} data-template={template.id}
-                      href={closeHref(`/console/events/${encodeURIComponent(eventId)}/draws${template.query ? `?${template.query}` : ""}${template.hash}`)}>{body}</ProductLink>
+                      href={closeHref(template.id === "vote" ? `/console/events/${encodeURIComponent(eventId)}/draws/vote` : `/console/events/${encodeURIComponent(eventId)}/draws${template.query ? `?${template.query}` : ""}${template.hash}`)}>{body}</ProductLink>
                   )}
                 </li>
               );

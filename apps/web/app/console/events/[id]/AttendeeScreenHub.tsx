@@ -107,6 +107,8 @@ export function AttendeeScreenProvider({ eventId, active, children }: { eventId:
 }
 
 function tabHref(tab: ScreenTab, eventId: string, source?: ContentSource): string | undefined {
+  // 행사 안내 holds three tabs, each its own menu row since v1.2 (공지사항 · 타임테이블 · 행사장 정보): open the one that has the waiting item.
+  if (tab === "content" && source) return consolePageHref(({ notice: "content", program: "contentProgram", venue: "contentVenue" } as const)[source], eventId);
   const target = TABS.find((item) => item.tab === tab);
   const base = target ? consolePageHref(target.pageId, eventId) : undefined;
   // 행사 안내 holds three sub-tabs (공지 / 일정 / 장소); open the one that has the waiting item (existing anchors).

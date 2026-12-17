@@ -24,7 +24,11 @@ export function readCloseReturn(raw: string | null, eventId: string): string | n
 export function closeHandoffHref(target: string, eventId: string, reportId?: string | null): string {
   const base = `/console/events/${encodeURIComponent(eventId)}`;
   const url = new URL(target, "https://eventouch.invalid");
-  const allowed = ["settings", "participants", "participants/registration", "programs", "draws", "messages", "messages/compose", "reports"];
+  // The v1.2 menu rows are thin addresses of the same screens, so a close handoff may land on them too.
+  const allowed = [
+    "settings", "participants", "participants/registration", "participants/register", "programs", "draws", "draws/vote", "messages", "messages/compose", "messages/templates", "messages/scheduled", "reports",
+    ...["draw", "poll", "quiz", "qa", "survey", "photo", "board"].map((kind) => `programs/${kind}`),
+  ];
   if (url.origin !== "https://eventouch.invalid" || url.pathname !== base && !allowed.some((page) => url.pathname === `${base}/${page}`)) throw new Error("Invalid event-close destination");
   url.searchParams.set("closeReturn", eventCloseHref(eventId, reportId));
   return `${url.pathname}${url.search}${url.hash}`;

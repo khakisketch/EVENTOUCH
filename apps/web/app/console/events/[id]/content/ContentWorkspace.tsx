@@ -13,8 +13,8 @@ import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import PublicationReview, { type PublicationChange, type PublicationDestination } from "../../../console-ui/PublicationReview";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
+import { consolePageHref } from "../../../console-navigation";
 import ConsolePage from "../../../console-ui/ConsolePage";
-import { EventPageSwitch } from "../../../console-ui/ConsoleViewSwitch";
 import {
   type ConsoleEventMeta,
 } from "../../../console-ui/ConsolePageHeader";
@@ -479,7 +479,12 @@ class CommandFailure extends Error {
   }
 }
 
-export default function ContentWorkspace({ eventId }: { eventId: string }) {
+// v1.2 (owner, 2026-12-17): the three tabs of this screen are three menu rows with their own addresses (공지사항 `/content`,
+// 타임테이블 `/content/program`, 행사장 정보 `/content/venue`). The open tab is the address, so `initialTab` never changes while
+// the screen is mounted; the old `#content-*` fragments and the phone preview's "edit this screen" move to the other address.
+const CONTENT_TAB_PAGE = { notice: "content", program: "contentProgram", venue: "contentVenue" } as const;
+
+export default function ContentWorkspace({ eventId, initialTab = "notice" }: { eventId: string; initialTab?: ContentTab }) {
   const router = useRouter();
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
   const [notice, setNotice] = useState<string | null>(null);
@@ -488,8 +493,9 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   // Which authoring tab is open and which attendee screen the phone shows.
   // Switching tabs moves the phone to the matching screen; the phone's own
   // tabs can still look at any other screen without leaving the editor.
-  const [tab, setTab] = useState<ContentTab>("notice");
-  const [previewScreen, setPreviewScreen] = useState<PreviewScreen>("notice");
+  const tab: ContentTab = initialTab;
+  const pageId = CONTENT_TAB_PAGE[tab];
+  const [previewScreen, setPreviewScreen] = useState<PreviewScreen>(initialTab);
   const [previewStageOpen, setPreviewStageOpen] = useState(false);
   // The hub's "게시 전 N건 확인" link (and a link that arrives with a section hash) points at
   // the first item waiting for a publish review: its tab opens and its row is outlined.
@@ -849,15 +855,20 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   // (#content-notices / #content-program / #content-venue); they now pick the
   // matching tab, on load and when the hash changes.
   useEffect(() => {
+    const openTab = (target: ContentTab) => {
+      if (target === initialTab) { setPreviewScreen(target); setNotice(null); setReviewFocus(target); return; }
+      const href = consolePageHref(CONTENT_TAB_PAGE[target], eventId);
+      if (href) router.replace(href);
+    };
     const fromHash = () => {
       const target = ({ "#content-notices": "notice", "#content-program": "program", "#content-venue": "venue" } as Record<string, ContentTab>)[window.location.hash];
-      if (target) { setTab(target); setPreviewScreen(target); setNotice(null); setReviewFocus(target); }
+      if (target) openTab(target);
     };
     // The hub link of a screen that is already open changes no address, so it sends this instead.
     const fromHub = (event: Event) => {
       const source = (event as CustomEvent<HubReviewDetail>).detail?.source;
       const target = ({ notice: "notice", program: "program", venue: "venue" } as Record<string, ContentTab>)[source ?? "notice"];
-      if (target) { setTab(target); setPreviewScreen(target); setNotice(null); setReviewFocus(target); }
+      if (target) openTab(target);
     };
     fromHash();
     window.addEventListener("hashchange", fromHash);
@@ -882,7 +893,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   useEffect(() => {
     if (state.kind !== "ready" || window.location.hash !== "#content-notice-new") return;
     window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#content-notices`);
-    setTab("notice"); setPreviewScreen("notice");
+    setPreviewScreen("notice");
     const writable = canWriteEvent({ role: state.role, userId: state.userId, memberships: state.memberships, eventId }, "notice.save");
     if (writable && state.stage !== "ARCHIVED") openNoticeCreate();
   });
@@ -1736,7 +1747,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="content" sectionLayout="sidebar" sectionNav={<EventPageSwitch eventId={eventId} current="content" contentTab={tab} />} titleAddon={<AttendeeScreenStatus />} eventId={eventId}>
+      <ConsolePage pageId={pageId} titleAddon={<AttendeeScreenStatus />} eventId={eventId}>
         <ConsoleStatePanel
           kind="loading" shape="split"
           message="콘텐츠 정보를 불러오고 있습니다."
@@ -1746,7 +1757,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="content" sectionLayout="sidebar" sectionNav={<EventPageSwitch eventId={eventId} current="content" contentTab={tab} />} titleAddon={<AttendeeScreenStatus />} eventId={eventId}>
+      <ConsolePage pageId={pageId} titleAddon={<AttendeeScreenStatus />} eventId={eventId}>
         {/* ConsoleStatePanel dispatches eventouch:shell-reload and renders 다시 불러오기. */}
         <ConsoleStatePanel
           kind="failed"
@@ -1869,13 +1880,9 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   function selectTab(next: ContentTab) {
     // Selecting the same work tab restores its preview, never discards the editor.
     if (next === activeTab) { setPreviewScreen(next); return; }
-    const hash = { notice: "#content-notices", program: "#content-program", venue: "#content-venue" }[next];
-    window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
-    setNoticeDisplayPending(null);
-    setTab(next);
-    setPreviewScreen(next);
-    // A success banner ("게시했습니다") belongs to the tab it was raised in.
-    setNotice(null);
+    // Another tab is another menu row: it opens at its own address (the console's draft guard asks first when something is unsaved).
+    const href = consolePageHref(CONTENT_TAB_PAGE[next], eventId);
+    if (href) router.push(href);
   }
   function closeNoticeEditor() { if (canCloseNoticeDialog()) setNoticeDialogOpen(false); }
   function closeProgramEditor() { if (canCloseProgramDialog()) setProgramDialogOpen(false); }
@@ -1916,11 +1923,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
 
   return (
     <ConsolePage
-      pageId="content"
-      sectionLayout="sidebar"
-      sectionNav={<EventPageSwitch eventId={eventId} current="content" contentTab={activeTab} onContentTab={selectTab}
-        counts={{ notice: state.notices.length, program: state.program.length }}
-        dirtyTabs={{ notice: noticeDirty, program: programDirty, venue: venueDirty || Boolean(venueFile) }} />}
+      pageId={pageId}
       eventId={eventId}
       eventName={state.eventName}
       titleAddon={<AttendeeScreenStatus />}

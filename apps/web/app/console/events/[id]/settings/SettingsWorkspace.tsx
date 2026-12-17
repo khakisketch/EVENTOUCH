@@ -37,14 +37,14 @@ import { classifyRejection, SETTINGS_RECEIPT_COMMANDS, UNSUPPORTED_BASICS_SERVER
 // Mirrors server/commands/preparation.js FEATURES. A toggle that the server
 // does not accept would fail on save, so the list is deliberate.
 // Each hint is one plain line on what the feature adds to the console menu or the attendee app while it is on; the
-// wording follows the real menu names (행사 운영의 프로그램·부스·경품 지급, 행사 페이지) and the 참여하기 / 오시는 길 parts of the attendee app.
+// wording follows the real menu names (라이브 이벤트·모바일 인터렉션·행사 설정) and the 참여하기 / 오시는 길 parts of the attendee app.
 const FEATURES: Array<{ id: string; label: string; hint: string }> = [
-  { id: "poll", label: "투표", hint: "투표를 만들 수 있고, 참가자는 참여하기에서 투표해요. 진행은 행사 운영의 프로그램에서 해요." },
+  { id: "poll", label: "투표", hint: "투표를 만들 수 있고, 참가자는 참여하기에서 투표해요. 진행은 라이브 이벤트에서 해요." },
   { id: "quiz", label: "퀴즈", hint: "퀴즈를 만들 수 있고, 참가자는 참여하기에서 풀어요." },
   { id: "qa", label: "Q&A", hint: "참가자 질문을 받아 승인한 뒤 답변하는 Q&A를 만들 수 있어요." },
-  { id: "draw", label: "추첨", hint: "룰렛·럭키번호·무대 추첨을 만들 수 있고, 진행은 행사 운영의 프로그램에서 해요." },
+  { id: "draw", label: "추첨", hint: "룰렛·럭키번호·무대 추첨을 만들 수 있고, 진행은 라이브 이벤트에서 해요." },
   { id: "survey", label: "만족도", hint: "만족도 설문을 만들 수 있고, 응답은 결과 보고서에 반영돼요." },
-  { id: "stamp", label: "스탬프(부스)", hint: "부스 방문 스탬프를 쓸 수 있고, 부스 인증은 행사 운영의 부스에서 설정해요." },
+  { id: "stamp", label: "스탬프(부스)", hint: "부스 방문 스탬프를 쓸 수 있고, 부스 인증은 모바일 인터렉션의 부스 이용 인증형·스탭 인증형에서 설정해요." },
   { id: "photo", label: "사진", hint: "참가자가 올린 사진을 받아 승인하고 참가자 화면에 보여 줘요." },
   { id: "board", label: "게시판", hint: "응원·후기 글을 받고 공개할 글을 골라요." },
   { id: "venue", label: "장소 안내", hint: "행사 안내에서 장소를 입력할 수 있고, 참가자 화면에 오시는 길이 나와요." },
@@ -1313,7 +1313,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
                 <p className={styles.help}>
                   {canWriteEvent(capabilities, "venue.save")
                     // U10: 입력할 수 있으면 안내는 한 번만 말한다(링크가 곧 입력 위치).
-                    ? <>장소가 아직 없습니다. <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/content#content-venue`}>행사 안내에서 장소 입력하기</ProductLink></>
+                    ? <>장소가 아직 없습니다. <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/content/venue`}>행사 안내에서 장소 입력하기</ProductLink></>
                     : "장소가 아직 없습니다. 행사 안내의 장소 안내에서 입력하세요."}
                 </p>
               ) : (
@@ -1551,9 +1551,9 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
             ? <p>행사 일시와 함께 프로그램 일정은 새 날짜로 옮겨졌지만, 이미 게시한 공지·장소 안내 글은 그대로입니다. 날짜가 적힌 글이 있으면 확인하고 필요한 경우에만 수정·게시하세요.</p>
             : <p>행사 일시는 저장됐지만, 기존에 게시한 프로그램 일정과 공지·장소 안내는 그대로입니다. 여러 날짜에 진행하는 일정일 수 있으니 내용을 확인하고 필요한 경우에만 수정·게시하세요.</p>}
           <div className={styles.scheduleReviewLinks}>
-            {canWriteEvent(capabilities, "program.save") ? <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/content#content-program`}>프로그램 일정 확인</ProductLink> : null}
-            {canWriteEvent(capabilities, "notice.save") ? <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/content#content-notices`}>공지 확인</ProductLink> : null}
-            {canWriteEvent(capabilities, "venue.save") ? <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/content#content-venue`}>장소 안내 확인</ProductLink> : null}
+            {canWriteEvent(capabilities, "program.save") ? <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/content/program`}>프로그램 일정 확인</ProductLink> : null}
+            {canWriteEvent(capabilities, "notice.save") ? <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/content`}>공지 확인</ProductLink> : null}
+            {canWriteEvent(capabilities, "venue.save") ? <ProductLink className="button button-secondary" href={`/console/events/${encodeURIComponent(eventId)}/content/venue`}>장소 안내 확인</ProductLink> : null}
           </div>
           {!canWriteEvent(capabilities, "program.save") || !canWriteEvent(capabilities, "notice.save") ? <p>확인할 권한이 없는 안내는 담당 운영자에게 검토를 요청하세요.</p> : null}
         </section>
@@ -1690,7 +1690,7 @@ export default function SettingsWorkspace({ eventId }: { eventId: string }) {
           className={styles.footerBack}
           href={`/console/events/${encodeURIComponent(eventId)}`}
         >
-          개요로 돌아가기
+          참가자 현황으로 돌아가기
         </ProductLink>
         {lastResult ? (
           <p

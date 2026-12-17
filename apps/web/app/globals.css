@@ -1553,6 +1553,11 @@ a.pill:hover {
   gap: var(--s1);
 }
 
+.console-hub-groups {
+  display: grid;
+  min-width: 0;
+}
+
 .console-hub-subnav {
   display: grid;
   min-width: 0;

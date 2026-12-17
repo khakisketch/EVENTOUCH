@@ -10,8 +10,9 @@ import { createPortal } from "react-dom";
 import Link from "../ui/ProductLink";
 import { usePathname, useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../auth-redirect";
-import { CONSOLE_PAGES, EVENT_RAIL_PAGE_IDS, PROGRAM_TAB_FEATURES, consolePageHref, eventMenuShortcuts, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, type ConsolePageId } from "./console-navigation";
-import { BackIcon, BarsIcon, ExternalLinkIcon, FilterIcon, MessageIcon, SearchIcon, UsersIcon } from "./console-ui/ConsoleIcons";
+import { CONSOLE_PAGES, EVENT_MENU_GROUPS, consolePageHref, eventMenuShortcuts, isMenuPageVisible, matchesEventMenu, railLabel, railPageFor, resolveConsolePage, type ConsolePageId, type EventMenuGroup } from "./console-navigation";
+import { MENU_ICONS } from "./menu-icons";
+import { BackIcon, BarsIcon, ExternalLinkIcon, SearchIcon } from "./console-ui/ConsoleIcons";
 import { ConsoleViewContext } from "./console-ui/ConsoleViewSwitch";
 import EventMenuSearch from "./console-ui/EventMenuSearch";
 import EventSwitcher from "./console-ui/EventSwitcher";
@@ -131,17 +132,6 @@ function TeamIcon() {
   );
 }
 
-function OverviewIcon() {
-  return (
-    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
-      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
-      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
-      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
-    </svg>
-  );
-}
-
 function AttendeePageIcon() {
   return (
     <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
@@ -159,42 +149,6 @@ function ScreenIcon() {
     </svg>
   );
 }
-
-function GameIcon() {
-  return (
-    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-      <path d="M6 12h4m-2-2v4m7-2h.01m3 2h.01M6 7h12a4 4 0 0 1 4 3.4l1 6a3 3 0 0 1-5 2.7l-3-2.6H9l-3 2.6A3 3 0 0 1 1 16.4l1-6A4 4 0 0 1 6 7Z" />
-    </svg>
-  );
-}
-
-function ScanIcon() {
-  return (
-    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-      <path d="M4 7V4h3m10 0h3v3m0 10v3h-3M7 20H4v-3M4 12h16" />
-    </svg>
-  );
-}
-
-function ChartIcon() {
-  return (
-    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-      <path d="M3 3v18h18M8 16v-5m5 5V6m5 10v-8" />
-    </svg>
-  );
-}
-
-/** One familiar outline icon per rail page: beside the name, and alone on the collapsed rail. */
-const RAIL_ICONS: Partial<Record<ConsolePageId, (props: { className?: string }) => React.JSX.Element>> = {
-  overview: OverviewIcon,
-  participants: UsersIcon,
-  messages: MessageIcon,
-  content: AttendeePageIcon,
-  programs: GameIcon,
-  operations: ScanIcon,
-  reports: ChartIcon,
-  settings: FilterIcon,
-};
 
 // Menu intent (2026-11-23): the data read of the screen a link opens can start
 // as soon as the pointer rests on the link, or a finger touches it, so it runs
@@ -1055,7 +1009,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         : `${eventBasePath}/participants`;
     }
     if (pageId === "messages") {
-      return showMessageAttentionBadge || showManualDueBadge
+      return showMessageAttentionBadge
         ? `${eventBasePath}/messages?attention=1#history-heading`
         : `${eventBasePath}/messages`;
     }
@@ -1063,26 +1017,25 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   }
 
   function isPageVisible(pageId: ConsolePageId): boolean {
-    if (pageId === "photos" && !shellData?.canManageEvidencePhotos) return false;
-    if (pageId === "rewards" && !eventFeatures.includes("reward")) return false;
-    if (pageId === "draws" && !eventFeatures.some((feature) => feature === "draw" || feature === "poll")) return false;
-    if (pageId === "booths" && !eventFeatures.includes("stamp")) return false;
-    if (pageId === "programs" && !eventFeatures.some((feature) => PROGRAM_TAB_FEATURES.includes(feature))) return false;
-    return true;
+    return isMenuPageVisible(pageId, { features: eventFeatures, canManageEvidencePhotos: Boolean(shellData?.canManageEvidencePhotos) });
   }
 
-  // One flat list of rail pages (no group labels; 행사 설정 is its last row). A search also offers the screens that live
-  // under an item (명단 가져오기, 추첨·투표, 경품 지급, 현장 사진, 기간 분석) as shortcuts, each with its own visibility.
-  const itemsForQuery = (query: string) => ({
-    pages: EVENT_RAIL_PAGE_IDS.filter((id) => isPageVisible(id) && matchesEventMenu(id, query)),
-    shortcuts: EVENT_RAIL_PAGE_IDS.flatMap((id) => isPageVisible(id)
-      ? eventMenuShortcuts(id, eventId ?? undefined, query).filter((shortcut) => !shortcut.pageId || isPageVisible(shortcut.pageId))
-      : []),
-  });
+  // The event menu is the proposal's seven groups (EVENT_MENU_GROUPS, v1.2); a row of a feature that is off, or of a permission the
+  // account lacks, is left out and a group with no row left goes with it. A search also offers the screens that live under a row
+  // (기간 분석, 명단 가져오기, 무대 진행, 경품 지급 …) as shortcuts, each with its own visibility.
+  const itemsForQuery = (query: string) => {
+    const visibleIds = EVENT_MENU_GROUPS.flatMap((group) => group.items).filter((id) => isPageVisible(id));
+    return {
+      groups: EVENT_MENU_GROUPS
+        .map((group): EventMenuGroup => ({ ...group, items: group.items.filter((id) => isPageVisible(id) && matchesEventMenu(id, query)) }))
+        .filter((group) => group.items.length > 0),
+      shortcuts: visibleIds.flatMap((id) => eventMenuShortcuts(id, eventId ?? undefined, query).filter((shortcut) => !shortcut.pageId || isPageVisible(shortcut.pageId))),
+    };
+  };
   const matchingItems = itemsForQuery(eventMenuQuery);
   // The collapsed rail has no search field: it always lists every page, never a stale search's shortcuts.
   const railItems = !railCollapsed && railSearchOpen ? matchingItems : itemsForQuery("");
-  const menuResultCount = matchingItems.pages.length + matchingItems.shortcuts.length;
+  const menuResultCount = matchingItems.groups.reduce((sum, group) => sum + group.items.length, 0) + matchingItems.shortcuts.length;
 
 
   function renderPageBadges(pageId: ConsolePageId) {
@@ -1093,8 +1046,11 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         </span>
       );
     }
+    if (pageId === "messageScheduled" && showManualDueBadge) {
+      return <span className="nav-badge" role="img" aria-label="실행을 기다리는 예약 발송이 있습니다" title="실행을 기다리는 예약 발송이 있습니다.">확인</span>;
+    }
     if (pageId === "messages") {
-      return showMessageAttentionBadge || showManualDueBadge ? (
+      return showMessageAttentionBadge ? (
         <span className="nav-badge" role="img" aria-label="발송 기록에 확인할 항목이 있습니다" title="확인할 발송 기록이 있습니다.">확인</span>
       ) : showMessageSummaryUnknown ? (
         <span className="nav-badge" role="img" aria-label="예약 발송 상태를 확인하지 못했습니다" title="예약 발송 상태를 확인하지 못했습니다. 발송 기록에서 확인해 주세요.">상태 확인</span>
@@ -1108,11 +1064,11 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
       href={href} data-event-menu-shortcut="" aria-current={pathname === href ? "page" : undefined}>{label}<NavLinkPending /></Link>);
   }
 
-  function renderRailPages(pages: ConsolePageId[]) {
+  function renderRailPages(pages: readonly ConsolePageId[]) {
     return pages.map((pageId) => {
       const href = pageHref(pageId);
       if (!href) return null;
-      const RailIcon = RAIL_ICONS[pageId];
+      const RailIcon = MENU_ICONS[pageId];
       return <Link key={pageId} className={`console-nav-item console-workspace-link${railPageId === pageId ? " active" : ""}`}
         href={href} aria-current={railPageId === pageId ? "page" : undefined} data-rail-tip={railLabel(pageId)}>
         {RailIcon ? <RailIcon /> : null}<span className="console-nav-label">{railLabel(pageId)}</span>{renderPageBadges(pageId)}<NavLinkPending />
@@ -1122,9 +1078,16 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
 
   function renderEventHubs() {
     return (
-      <div key="items" className="console-nav-group" role="group" aria-label="행사 메뉴">
-        {renderShortcuts(railItems.shortcuts, "console-nav-item console-workspace-link")}
-        {renderRailPages(railItems.pages)}
+      <div key="items" className="console-hub-groups" role="group" aria-label="행사 메뉴">
+        {railItems.shortcuts.length ? (
+          <div className="console-nav-group" role="group" aria-label="바로가기">{renderShortcuts(railItems.shortcuts, "console-nav-item console-workspace-link")}</div>
+        ) : null}
+        {railItems.groups.map((group) => (
+          <div key={group.id} className="console-nav-group" role="group" aria-labelledby={`rail-group-${group.id}`} data-menu-group={group.id}>
+            <p className="nav-section-label" id={`rail-group-${group.id}`}>{group.label}</p>
+            {renderRailPages(group.items)}
+          </div>
+        ))}
       </div>
     );
   }
@@ -1167,30 +1130,37 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
         <div className="console-menu-body">
           <EventMenuSearch query={eventMenuQuery} onChange={setEventMenuQuery} resultCount={menuResultCount} resultsId="mobile-event-menu-results" />
           <div id="mobile-event-menu-results" className="console-menu-hubs">
-            <div className="console-menu-hub-group">
-              <div className="console-menu-subnav">
-                {renderShortcuts(matchingItems.shortcuts, "console-menu-subitem console-menu-shortcut")}
-                {matchingItems.pages.map((pageId) => {
-                  const pageLink = pageHref(pageId);
-                  if (!pageLink) return null;
-                  const active = railPageId === pageId;
-                  const RailIcon = RAIL_ICONS[pageId];
-                  return (
-                    <Link
-                      key={pageId}
-                      className="console-menu-subitem"
-                      href={pageLink}
-                      aria-current={active ? "page" : undefined}
-                    >
-                      {RailIcon ? <RailIcon /> : null}
-                      <span>{railLabel(pageId)}</span>
-                      {renderPageBadges(pageId)}
-                      <NavLinkPending />
-                    </Link>
-                  );
-                })}
+            {matchingItems.shortcuts.length ? (
+              <div className="console-menu-hub-group" role="group" aria-label="바로가기">
+                <div className="console-menu-subnav">{renderShortcuts(matchingItems.shortcuts, "console-menu-subitem console-menu-shortcut")}</div>
               </div>
-            </div>
+            ) : null}
+            {matchingItems.groups.map((group) => (
+              <div key={group.id} className="console-menu-hub-group" role="group" aria-labelledby={`menu-group-${group.id}`} data-menu-group={group.id}>
+                <p className="console-menu-hub" id={`menu-group-${group.id}`}>{group.label}</p>
+                <div className="console-menu-subnav">
+                  {group.items.map((pageId) => {
+                    const pageLink = pageHref(pageId);
+                    if (!pageLink) return null;
+                    const active = railPageId === pageId;
+                    const RailIcon = MENU_ICONS[pageId];
+                    return (
+                      <Link
+                        key={pageId}
+                        className="console-menu-subitem"
+                        href={pageLink}
+                        aria-current={active ? "page" : undefined}
+                      >
+                        {RailIcon ? <RailIcon /> : null}
+                        <span>{railLabel(pageId)}</span>
+                        {renderPageBadges(pageId)}
+                        <NavLinkPending />
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>

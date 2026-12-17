@@ -1,11 +1,12 @@
 /**
  * Console page registry: metadata ONLY.
  *
- * This module maps every console menu destination to the route that already
- * exists today. It is not a permission authority: the rail, the server reads
- * and the command authorization stay authoritative. It creates no routes and
- * no features; parallel page migrations use it so headers, links and titles
- * resolve from one place.
+ * This module maps every console menu destination to its route and holds the one
+ * definition of the event menu (EVENT_MENU_GROUPS, v1.2: the proposal's p21 sidebar,
+ * 7 groups and 24 rows). It is not a permission authority: the rail, the server reads
+ * and the command authorization stay authoritative. The rail, the phone menu, the
+ * view switches, the unit tests and the browser audits all read their names, order and
+ * routes from here, so no one of them spells a menu label.
  *
  * Pure module: no React, no hooks, no data fetching.
  */
@@ -16,17 +17,31 @@ export type ConsolePageId =
   | "team"
   | "overview"
   | "participants"
+  | "participantOnsite"
   | "participantRegistration"
   | "participantImport"
   | "messages"
+  | "messageTemplates"
+  | "messageScheduled"
   | "messageCompose"
   | "operations"
   | "live"
   | "programs"
+  | "programsDraw"
+  | "programsPoll"
+  | "programsQuiz"
+  | "programsQa"
+  | "programsSurvey"
+  | "programsPhoto"
+  | "programsBoard"
   | "booths"
+  | "boothsStaff"
   | "draws"
+  | "drawsVote"
   | "photos"
   | "content"
+  | "contentProgram"
+  | "contentVenue"
   | "attendeePage"
   | "form"
   | "rewards"
@@ -61,66 +76,159 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   events: { label: "행사", title: "행사", description: "관리 중인 행사를 확인하고 운영합니다.", scope: "organization", layout: "directory" },
   clients: { label: "고객사", title: "고객사", description: "행사를 의뢰한 고객사 정보를 관리합니다.", scope: "organization", layout: "workspace" },
   team: { label: "팀·권한", title: "팀·권한", description: "팀원과 행사별 운영 권한을 관리합니다.", scope: "organization", layout: "workspace" },
-  overview: { label: "개요", title: "개요", scope: "event", layout: "workspace" },
-  participants: { label: "참가자", title: "참가자", description: "신청 접수부터 티켓과 참가자 명단까지 관리합니다.", scope: "event", layout: "workspace" },
+  overview: { label: "참가자 현황", title: "참가자 현황", scope: "event", layout: "workspace" },
+  participants: { label: "참가자 리스트", title: "참가자 리스트", description: "참가자를 확인하고 정보를 수정할 수 있습니다.", scope: "event", layout: "workspace" },
+  participantOnsite: { label: "참가자 등록(현장 등록)", title: "참가자 등록(현장 등록)", description: "현장에 온 참가자를 바로 등록합니다.", scope: "event", layout: "workspace" },
   participantRegistration: { label: "참가 접수", title: "참가 접수", scope: "event", layout: "workspace" },
   participantImport: { label: "명단 가져오기", title: "명단 가져오기", scope: "event", layout: "workspace" },
-  messages: { label: "메시지", title: "메시지", description: "문자·알림톡을 작성하고 발송 및 예약 내역을 확인합니다.", scope: "event", layout: "workspace" },
-  messageCompose: { label: "메시지", title: "메시지 작성", scope: "event", layout: "workspace" },
-  operations: { label: "행사 운영", title: "행사 운영", scope: "event", layout: "workspace" },
+  messages: { label: "문자(알림톡) 발송", title: "문자(알림톡) 발송", description: "문자·알림톡을 작성하고 발송 및 예약 내역을 확인합니다.", scope: "event", layout: "workspace" },
+  messageTemplates: { label: "안내 문자 관리", title: "안내 문자 관리", description: "참가자에게 보내는 안내 문구와 자동 안내를 관리합니다.", scope: "event", layout: "workspace" },
+  messageScheduled: { label: "문자 발송 대기 목록", title: "문자 발송 대기 목록", description: "예약되어 발송을 기다리는 문자를 확인합니다.", scope: "event", layout: "workspace" },
+  messageCompose: { label: "문자(알림톡) 발송", title: "메시지 작성", scope: "event", layout: "workspace" },
+  operations: { label: "체크In/Out 펄스", title: "체크In/Out 펄스", scope: "event", layout: "workspace" },
   live: { label: "현장 모드", title: "현장 모드", scope: "event", layout: "workspace" },
-  programs: { label: "프로그램", title: "프로그램", description: "투표, 퀴즈, 추첨 등 참여 프로그램을 만들고 운영합니다.", scope: "event", layout: "workspace" },
-  booths: { label: "부스", title: "부스", scope: "event", layout: "workspace" },
-  draws: { label: "추첨·투표", title: "추첨·투표", scope: "event", layout: "workspace" },
-  photos: { label: "현장 사진", title: "현장 사진", scope: "event", layout: "workspace" },
-  content: { label: "행사 페이지", title: "행사 페이지", description: "참가자가 휴대폰에서 보는 행사 안내와 디자인을 관리합니다.", scope: "event", layout: "workspace" },
-  attendeePage: { label: "행사 페이지", title: "행사 페이지", scope: "event", layout: "workspace" },
-  form: { label: "신청 양식", title: "신청 양식", scope: "event", layout: "workspace" },
+  programs: { label: "참여 프로그램", title: "참여 프로그램", description: "투표, 퀴즈, 추첨 등 참여 프로그램을 한 곳에서 보고 운영합니다.", scope: "event", layout: "workspace" },
+  programsDraw: { label: "럭키드로우", title: "럭키드로우", description: "럭키드로우·룰렛·럭키번호를 만들고 무대에서 추첨합니다.", scope: "event", layout: "workspace" },
+  programsPoll: { label: "투표/설문", title: "투표/설문", description: "투표와 설문을 만들고 결과를 확인합니다.", scope: "event", layout: "workspace" },
+  programsQuiz: { label: "퀴즈(주관식)", title: "퀴즈(주관식)", description: "퀴즈를 만들고 채점해 순위를 확인합니다.", scope: "event", layout: "workspace" },
+  programsQa: { label: "Q&A", title: "Q&A", description: "참가자 질문을 받아 승인하고 답변합니다.", scope: "event", layout: "workspace" },
+  programsSurvey: { label: "만족도 평가", title: "만족도 평가", description: "만족도 설문을 만들고 응답을 확인합니다.", scope: "event", layout: "workspace" },
+  programsPhoto: { label: "포토 이벤트", title: "포토 이벤트", description: "참가자가 올린 사진을 받아 승인합니다.", scope: "event", layout: "workspace" },
+  programsBoard: { label: "행사 게시판", title: "행사 게시판", description: "참가자 게시글을 받아 공개할 글을 고릅니다.", scope: "event", layout: "workspace" },
+  booths: { label: "부스 이용 인증형", title: "부스 이용 인증형", description: "부스 이용을 인증하면 스탬프를 받는 방식으로 운영합니다.", scope: "event", layout: "workspace" },
+  boothsStaff: { label: "스탭 인증형", title: "스탭 인증형", description: "스탭이 확인해 주면 스탬프를 받는 방식으로 운영합니다.", scope: "event", layout: "workspace" },
+  draws: { label: "무대 진행", title: "무대 진행", scope: "event", layout: "workspace" },
+  drawsVote: { label: "순위 투표", title: "순위 투표", scope: "event", layout: "workspace" },
+  photos: { label: "현장 사진 관리", title: "현장 사진 관리", description: "행사 현장 사진을 모아 보관하고 결과 보고서에 쓸 사진을 고릅니다.", scope: "event", layout: "workspace" },
+  content: { label: "공지사항", title: "공지사항", description: "행사 참가자에게 전달하는 공지를 작성하고 관리합니다.", scope: "event", layout: "workspace" },
+  contentProgram: { label: "타임테이블", title: "타임테이블", description: "참가자 화면의 프로그램에 보이는 타임테이블 이미지와 상세 프로그램을 관리합니다.", scope: "event", layout: "workspace" },
+  contentVenue: { label: "행사장 정보", title: "행사장 정보", description: "참가자 화면에 보이는 행사장 위치와 오시는 길을 관리합니다.", scope: "event", layout: "workspace" },
+  attendeePage: { label: "행사 페이지", title: "행사 페이지", description: "참가자가 휴대폰에서 보는 행사 화면의 모양과 메뉴를 꾸밉니다.", scope: "event", layout: "workspace" },
+  form: { label: "참가자 양식 설정", title: "참가자 양식 설정", description: "참가 신청서에서 받을 항목과 접수 방식을 설정합니다.", scope: "event", layout: "workspace" },
   rewards: { label: "경품 지급", title: "경품 지급", scope: "event", layout: "workspace" },
-  settings: { label: "행사 설정", title: "행사 설정", description: "행사 기본 정보, 운영 기능과 진행 단계를 관리합니다.", scope: "event", layout: "workspace" },
+  settings: { label: "기본 설정", title: "기본 설정", description: "행사 기본 정보와 운영 기능을 관리합니다.", scope: "event", layout: "workspace" },
   reports: { label: "결과 보고서", title: "결과 보고서", description: "행사 통계와 현장 기록을 정리하고 결과 보고서를 작성합니다.", scope: "event", layout: "workspace" },
   analysis: { label: "기간 분석", title: "기간 분석", scope: "event", layout: "workspace" },
 };
 
-/**
- * Event rail order (reopened 2026-12-01, owner: MVP 운영 단순화; V3.3 2026-12-02): one flat list with no
- * group labels, in the order the work is done. 행사 설정 is the last row of the list (the fixed foot is
- * retired). Pages that live under one of these items (draws, rewards, photos,
- * analysis, attendeePage, participantImport) have no item of their own and light their
- * parent (railPageFor); 현장 모드 (live) keeps its route and code but is on no menu.
- */
-export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId[] = [
-  "overview", "participants", "messages", "content", "operations", "reports", "settings",
-];
+export type EventMenuGroup = {
+  id: string;
+  /** The group name, as the proposal's sidebar spells it (p21). */
+  label: string;
+  items: readonly ConsolePageId[];
+};
 
 /**
- * Pages that exist and resolve but have no rail item of their own: each belongs to
- * a rail item (RAIL_PARENT) or, for 현장 모드, to none. Deep links, titles and the lit
- * parent keep working. Which of them draws a visible title on wide screens is decided by
- * ConsolePage (ENTERED_PAGE_IDS), not by this list.
+ * The event menu, v1.2 (owner, 2026-12-17): the proposal's p21 sidebar, 7 groups and its 23 rows, in its order and
+ * with its words, plus one row at the end of 행사 설정 for the attendee home design (「행사 페이지」, `/page`).
+ * The groups only hold names; a row is a console page (CONSOLE_PAGES) whose label is the row's name. This is
+ * the one definition: the sidebar, the phone menu, the view switches, the tests and the audits read it, so nothing
+ * else spells a menu label. A row lights for its own page and for the pages that live under it (railPageFor).
+ */
+export const EVENT_MENU_GROUPS: readonly EventMenuGroup[] = [
+  { id: "dashboard", label: "대시보드", items: ["overview"] },
+  { id: "participants", label: "참가자 관리", items: ["participants", "participantOnsite", "operations"] },
+  { id: "live", label: "라이브 이벤트", items: ["programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey"] },
+  { id: "messages", label: "알림 메시지", items: ["messageTemplates", "messages", "messageScheduled"] },
+  { id: "interaction", label: "모바일 인터렉션", items: ["booths", "boothsStaff", "programsPhoto"] },
+  { id: "settings", label: "행사 설정", items: ["settings", "form", "content", "contentProgram", "contentVenue", "programsBoard", "attendeePage"] },
+  { id: "report", label: "리포트", items: ["photos", "reports"] },
+];
+
+/** Every menu row in menu order, without its group. */
+export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId[] = EVENT_MENU_GROUPS.flatMap((group) => group.items);
+
+/** The group a menu row sits in. */
+export function menuGroupOf(pageId: ConsolePageId): EventMenuGroup | undefined {
+  return EVENT_MENU_GROUPS.find((group) => group.items.includes(pageId));
+}
+
+/**
+ * Pages that exist and resolve but have no menu row of their own: each lives under a row (RAIL_PARENT) or, for
+ * 참여 프로그램 전체 and 현장 모드, under none. Deep links, titles and the lit row keep working.
  */
 export const RAIL_HIDDEN_PAGE_IDS: readonly ConsolePageId[] = [
-  "participantRegistration", "participantImport", "messageCompose", "attendeePage", "form", "programs", "booths", "draws", "rewards", "photos", "analysis", "live",
+  "participantRegistration", "participantImport", "messageCompose", "programs", "draws", "drawsVote", "rewards", "analysis", "live",
 ];
 
 /**
- * Event features that make 프로그램 a work tab (and the programs search shortcut). `stamp` is not one of them: the server
- * accepts no stamp program, so a stamp-only event has nothing to manage there; its booth work is the 부스 tab (`stamp`).
+ * Event features that make a participation program screen usable (and the 참여 프로그램 전체 shortcut). `stamp` is not one
+ * of them: the server accepts no stamp program, so a stamp-only event has nothing to manage there; its booth work is
+ * the 부스 이용 인증형·스탭 인증형 rows (`stamp`).
  */
 export const PROGRAM_TAB_FEATURES: readonly string[] = ["poll", "quiz", "qa", "draw", "survey", "photo", "board"];
 
+/**
+ * The program kinds behind the thin `/programs/{kind}` routes: one menu row each, the same work screen filtered
+ * to that kind (a program module type; "draw" and "poll" also own the stage items of the draws screen).
+ */
+export const PROGRAM_KINDS = ["draw", "poll", "quiz", "qa", "survey", "photo", "board"] as const;
+export type ProgramKind = (typeof PROGRAM_KINDS)[number];
+const PROGRAM_KIND_PAGE: Record<ProgramKind, ConsolePageId> = {
+  draw: "programsDraw", poll: "programsPoll", quiz: "programsQuiz", qa: "programsQa", survey: "programsSurvey", photo: "programsPhoto", board: "programsBoard",
+};
+export function programKindPage(kind: ProgramKind): ConsolePageId {
+  return PROGRAM_KIND_PAGE[kind];
+}
+export function programKindOf(pageId: ConsolePageId): ProgramKind | null {
+  return PROGRAM_KINDS.find((kind) => PROGRAM_KIND_PAGE[kind] === pageId) ?? null;
+}
+export function isProgramKind(value: string): value is ProgramKind {
+  return (PROGRAM_KINDS as readonly string[]).includes(value);
+}
+
+/**
+ * The event feature that switches a menu row on. A row of a feature that is off is not drawn (the screen under a direct
+ * address still reads its own safe notice). The per-screen 사용함/사용안함 switch of the proposal is a later change; until then the
+ * features stay in 기본 설정 › 운영 기능 and a feature that is off keeps its rows out of the menu, as before.
+ */
+export const ITEM_FEATURE: Partial<Record<ConsolePageId, string>> = {
+  programsDraw: "draw",
+  programsPoll: "poll",
+  programsQuiz: "quiz",
+  programsQa: "qa",
+  programsSurvey: "survey",
+  programsPhoto: "photo",
+  programsBoard: "board",
+  booths: "stamp",
+  boothsStaff: "stamp",
+};
+/** Pages under a row that exist only while a feature is on: 경품 지급 tab by `reward`, 무대 진행 tab by `draw`, 순위 투표 tab by `poll`. */
+const PAGE_FEATURE_ANY: Partial<Record<ConsolePageId, readonly string[]>> = {
+  rewards: ["reward"],
+  draws: ["draw", "poll"],
+  drawsVote: ["poll"],
+  programs: PROGRAM_TAB_FEATURES,
+  ...Object.fromEntries(Object.entries(ITEM_FEATURE).map(([page, feature]) => [page, [feature as string]])),
+};
+
+/**
+ * What decides a row's visibility, all of it already known to the shell: the event's features and the account's evidence-photo
+ * permission. The server still decides every read and write; this only keeps a row that leads to nothing out of the menu.
+ */
+export type MenuVisibilityContext = { features: readonly string[]; canManageEvidencePhotos: boolean };
+
+export function isMenuPageVisible(pageId: ConsolePageId, context: MenuVisibilityContext): boolean {
+  if (pageId === "photos" && !context.canManageEvidencePhotos) return false;
+  const needed = PAGE_FEATURE_ANY[pageId];
+  return needed ? needed.some((feature) => context.features.includes(feature)) : true;
+}
+
+/** A group is drawn only while at least one of its rows is. */
+export function visibleMenuGroups(context: MenuVisibilityContext): EventMenuGroup[] {
+  return EVENT_MENU_GROUPS
+    .map((group) => ({ ...group, items: group.items.filter((pageId) => isMenuPageVisible(pageId, context)) }))
+    .filter((group) => group.items.length > 0);
+}
+
 const RAIL_PARENT: Partial<Record<ConsolePageId, ConsolePageId>> = {
-  participantRegistration: "participants",
+  participantRegistration: "form",
   participantImport: "participants",
   messageCompose: "messages",
-  attendeePage: "content",
-  form: "content",
-  programs: "operations",
-  booths: "operations",
-  draws: "operations",
-  rewards: "operations",
-  photos: "reports",
-  analysis: "reports",
+  draws: "programsDraw",
+  rewards: "programsDraw",
+  drawsVote: "programsPoll",
+  analysis: "overview",
 };
 
 /** Rail/menu label: the page label, so the menu, the page title and the links all use one name. */
@@ -128,7 +236,7 @@ export function railLabel(pageId: ConsolePageId): string {
   return CONSOLE_PAGES[pageId].label;
 }
 
-/** The rail item a page lights: itself, or the item that holds it (추첨·투표 → 행사 운영). */
+/** The menu row a page lights: itself, or the row that holds it (경품 지급 → 럭키드로우). A page with no row lights none. */
 export function railPageFor(pageId: ConsolePageId): ConsolePageId {
   return RAIL_PARENT[pageId] ?? pageId;
 }
@@ -147,37 +255,55 @@ export function eventSwitchPageFor(pageId: ConsolePageId): ConsolePageId {
 export const EVENT_PAGE_IDS: readonly ConsolePageId[] = EVENT_RAIL_PAGE_IDS;
 
 /**
- * Screens that draw no description line: the overview (its header reads the event instead), the "entered"
- * screens (a back link and a title) and the parked 현장 모드.
+ * Screens that draw no description line: the dashboard (its header reads the event instead), the 체크In/Out 펄스 desk
+ * header, the "entered" screens (a back link and a title) and the parked 현장 모드.
  */
-const NO_DESCRIPTION_PAGE_IDS: readonly ConsolePageId[] = ["overview", "participantImport", "draws", "live"];
+const NO_DESCRIPTION_PAGE_IDS: readonly ConsolePageId[] = ["overview", "operations", "participantImport", "live"];
 
-/** The one muted line under a page title: the description of the menu parent the page lives under. */
+/** The one muted line under a page title: the description of the menu row the page lives under. */
 export function consolePageDescription(pageId: ConsolePageId): string | undefined {
   if (NO_DESCRIPTION_PAGE_IDS.includes(pageId)) return undefined;
   return CONSOLE_PAGES[railPageFor(pageId)].description;
 }
 
+/**
+ * Words that find a row besides its name: the proposal's work words and the names this console used before v1.2
+ * (개요, 행사 운영, 행사 페이지, 접수·입장, 프로그램, 추첨·투표, 신청 양식, 일정, 장소 …), so an old habit still finds the new row.
+ */
 const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   live: "당일 진행 무대 전광판 행사장 화면 컨트롤 룸 큐시트",
   // 진행 단계는 2026-12-14부터 개요의 「진행 단계」 카드에서 바꾼다(owner): 단계 낱말은 행사 설정이 아니라 개요로 찾는다.
-  overview: "운영 현황 대시보드 오늘 할 일 입장률 진행 단계 행사 단계 단계 전환",
-  participants: "참가자 명단 승인 대기 참석자 검색 명찰 네임택 티켓 등록자 엑셀 CSV",
+  overview: "개요 대시보드 운영 현황 오늘 할 일 입장률 진행 단계 행사 단계 단계 전환 기간 분석 통계 기간별 일별",
+  participants: "참가자 명단 명단 승인 대기 참석자 검색 명찰 네임택 티켓 등록자 엑셀 CSV 명단 가져오기 업로드",
+  participantOnsite: "현장 등록 현장 접수 참가자 추가 신규 등록 바로 등록",
   participantRegistration: "참가 접수 신청 및 접수 접수 정책 접수 열기 접수 닫기 접수 마감 양식 게시 참가 확정 방식 자동 확정 운영자 승인 정원 재입장 연락처 인증 문의처",
-  form: "신청 항목 신청 양식 항목 편집 필수 항목 등록 질문 필드 동의 문구 정보 수집 동의 양식 게시",
+  form: "참가 신청 신청 항목 신청 양식 항목 편집 필수 항목 등록 질문 필드 동의 문구 정보 수집 동의 양식 게시 참가 접수 접수 열기 접수 닫기 확정 방식 정원",
   participantImport: "명단 가져오기 업로드 엑셀 CSV 등록",
-  messages: "문자 발송 SMS LMS MMS 알림톡 예약",
-  operations: "출입 관리 체크인 입장 퇴장 데스크 부스 현장 운영 참여 프로그램",
-  draws: "추첨 투표 당첨 룰렛 럭키번호 무대 순위",
-  programs: "참여 프로그램 참여 이벤트 이벤트 퀴즈 투표 추첨 당첨 룰렛 럭키번호 설문 질문 게시판 사진 게임 전광판 대형 화면 행사장 화면 송출 띄우기",
-  booths: "부스 스탬프 인증 방식 완주 부스 지도 부스 QR 운영 시간 수량",
-  rewards: "경품 수령 지급",
-  photos: "증빙 보관함 사진 ZIP",
-  content: "행사 안내 참가자 화면 참가자 페이지 공지·안내 공지 공지사항 일정 프로그램 시간표 장소 오시는 길 안내 QR 안내판 배너 디자인 인쇄",
-  attendeePage: "안내 QR 안내판 배너 디자인 인쇄 참가자 화면 참가자 페이지",
-  settings: "행사 설정 기본 정보 운영 기능 사용 기능 기능",
-  reports: "결과 보고서 PDF 인쇄 마감",
-  analysis: "통계 기간별 일별 신청 입장",
+  messages: "메시지 문자 발송 SMS LMS MMS 알림톡 예약 발송 관리 발송 기록",
+  messageTemplates: "메시지 템플릿 문구 안내 문자 자동 안내 자동 발송 알림 문구",
+  messageScheduled: "메시지 발송 예정 예약 발송 대기 예약 목록",
+  operations: "행사 운영 접수·입장 접수 입장 출입 관리 체크인 체크아웃 입장 퇴장 데스크 현장 운영 펄스 QR 스캔",
+  draws: "추첨 투표 당첨 룰렛 럭키번호 무대 순위 무대 진행 추첨·투표",
+  drawsVote: "순위 투표 투표 순위 무대 투표",
+  programs: "행사 운영 프로그램 참여 프로그램 참여 이벤트 이벤트 전체 프로그램 전광판 대형 화면 행사장 화면 송출 띄우기 응답 검토",
+  programsDraw: "행사 운영 프로그램 참여 프로그램 추첨 당첨 룰렛 럭키번호 경품 지급 경품 무대 진행 추첨·투표 이벤트",
+  programsPoll: "행사 운영 프로그램 참여 프로그램 투표 설문 선택형 투표 순위 투표 이벤트",
+  programsQuiz: "행사 운영 프로그램 참여 프로그램 퀴즈 주관식 채점 정답 이벤트",
+  programsQa: "행사 운영 프로그램 참여 프로그램 질문 답변 Q&A 이벤트",
+  programsSurvey: "행사 운영 프로그램 참여 프로그램 만족도 만족도 조사 설문 평가 이벤트",
+  programsPhoto: "행사 운영 프로그램 참여 프로그램 사진 참여 사진 승인 포토 이벤트 이벤트",
+  programsBoard: "행사 운영 프로그램 참여 프로그램 게시판 참여 게시판 응원 후기 글 이벤트",
+  booths: "행사 운영 부스 스탬프 스탬프 투어 인증 방식 완주 부스 지도 부스 QR 운영 시간 수량 부스 이용 인증",
+  boothsStaff: "행사 운영 부스 스탬프 스탬프 투어 스탭 스태프 인증 방식 스탭 인증 완주",
+  rewards: "행사 운영 경품 수령 지급",
+  photos: "결과 보고서 현장 사진 증빙 보관함 사진 ZIP",
+  content: "행사 페이지 행사 안내 참가자 화면 참가자 페이지 공지·안내 공지 공지사항 알림 스토리",
+  contentProgram: "행사 페이지 일정 프로그램 시간표 타임테이블 상세 프로그램 위치 프로그램 목록 이미지",
+  contentVenue: "행사 페이지 장소 오시는 길 지도 행사장 정보 약도 주차",
+  attendeePage: "행사 페이지 홈 화면 디자인 홈 모양 키비주얼 색 홈 메뉴 안내 QR 안내판 배너 디자인 인쇄 참가자 화면 참가자 페이지",
+  settings: "행사 설정 기본 정보 기본 설정 운영 기능 사용 기능 기능 행사 이름 일시 장소 사용설정",
+  reports: "결과 보고서 보고서 PDF 인쇄 마감 행사 마감 리포트",
+  analysis: "결과 보고서 통계 기간별 일별 신청 입장 기간 분석",
 };
 
 function matchesMenuWords(label: string, query: string): boolean {
@@ -196,28 +322,26 @@ const SETTINGS_MENU_SHORTCUTS = [
 ];
 
 /**
- * Screens that live under a rail item (reopened 2026-12-01, 메뉴 8개): they have no row of
- * their own, so a menu search for their name or work words leads to them from the item that holds them.
- * `pageId` lets the caller apply the screen's own visibility (feature switched off, no permission).
+ * Screens that live under a menu row: they have no row of their own, so a menu search for their name or work words leads to
+ * them from the row that holds them. `pageId` lets the caller apply the screen's own visibility (feature switched off, no permission).
+ * 참여 프로그램 전체 (the all-kinds list that the overview and the reminders link to) hangs under the dashboard.
  */
 const MENU_SUBPAGE_SHORTCUTS: ReadonlyArray<{ parent: ConsolePageId; pageId: ConsolePageId }> = [
-  { parent: "participants", pageId: "participantRegistration" },
+  { parent: "overview", pageId: "analysis" },
+  { parent: "overview", pageId: "programs" },
   { parent: "participants", pageId: "participantImport" },
-  { parent: "content", pageId: "form" },
-  { parent: "operations", pageId: "programs" },
-  { parent: "operations", pageId: "booths" },
-  { parent: "operations", pageId: "draws" },
-  { parent: "operations", pageId: "rewards" },
-  { parent: "reports", pageId: "photos" },
-  { parent: "reports", pageId: "analysis" },
+  { parent: "form", pageId: "participantRegistration" },
+  { parent: "programsDraw", pageId: "draws" },
+  { parent: "programsDraw", pageId: "rewards" },
+  { parent: "programsPoll", pageId: "drawsVote" },
 ];
 
 export type EventMenuShortcut = { label: string; href: string; pageId?: ConsolePageId };
 
 /**
- * Search can lead to a screen or section under a visible rail item without adding rail rows:
- * the screens in MENU_SUBPAGE_SHORTCUTS (명단 가져오기, 추첨·투표, 경품 지급, 현장 사진, 기간 분석)
- * and the 행사 설정 sections. A result that stands for a screen carries its `pageId`.
+ * Search can lead to a screen or section under a visible menu row without adding rows: the screens in MENU_SUBPAGE_SHORTCUTS
+ * (기간 분석, 참여 프로그램 전체, 명단 가져오기, 참가 접수, 무대 진행, 경품 지급, 순위 투표) and the 기본 설정 sections.
+ * A result that stands for a screen carries its `pageId`.
  */
 export function eventMenuShortcuts(pageId: ConsolePageId, eventId: string | undefined, query: string): EventMenuShortcut[] {
   if (!query.trim()) return [];
@@ -238,6 +362,47 @@ export function eventMenuShortcuts(pageId: ConsolePageId, eventId: string | unde
 export const MAIN_PAGE_IDS: readonly ConsolePageId[] = ["events", "clients"];
 
 /**
+ * The route of every event page, relative to the event: the one table `consolePageHref` and `resolveConsolePage` both
+ * read. The thin routes (v1.2) reuse an existing work screen filtered to one kind or opened on one tab; no route was
+ * renamed or removed.
+ */
+export const EVENT_PAGE_PATHS: Record<Exclude<ConsolePageId, "events" | "clients" | "team">, string> = {
+  overview: "",
+  participants: "participants",
+  participantOnsite: "participants/register",
+  participantRegistration: "participants/registration",
+  participantImport: "participants/import",
+  messages: "messages",
+  messageTemplates: "messages/templates",
+  messageScheduled: "messages/scheduled",
+  messageCompose: "messages/compose",
+  operations: "operations",
+  live: "live",
+  programs: "programs",
+  programsDraw: "programs/draw",
+  programsPoll: "programs/poll",
+  programsQuiz: "programs/quiz",
+  programsQa: "programs/qa",
+  programsSurvey: "programs/survey",
+  programsPhoto: "programs/photo",
+  programsBoard: "programs/board",
+  booths: "booths",
+  boothsStaff: "booths/staff",
+  draws: "draws",
+  drawsVote: "draws/vote",
+  photos: "photos",
+  content: "content",
+  contentProgram: "content/program",
+  contentVenue: "content/venue",
+  attendeePage: "page",
+  form: "form",
+  rewards: "rewards",
+  settings: "settings",
+  reports: "reports",
+  analysis: "analysis",
+};
+
+/**
  * Returns the existing route for a page. Event-scoped pages need an event
  * id; when it is missing or blank this returns `undefined` so callers render
  * no link instead of a broken one. Organization pages ignore `eventId`.
@@ -250,68 +415,12 @@ export function consolePageHref(pageId: ConsolePageId, eventId?: string): string
       return "/console/clients";
     case "team":
       return "/console/team";
-    case "overview":
-    case "participants":
-    case "participantRegistration":
-    case "participantImport":
-    case "messages":
-    case "messageCompose":
-    case "operations":
-    case "live":
-    case "programs":
-    case "booths":
-    case "draws":
-    case "photos":
-    case "content":
-    case "attendeePage":
-    case "form":
-    case "rewards":
-    case "settings":
-    case "reports":
-    case "analysis": {
+    default: {
       const id = eventId?.trim();
       if (!id) return undefined;
       const base = `/console/events/${encodeURIComponent(id)}`;
-      switch (pageId) {
-        case "overview":
-          return base;
-        case "participants":
-          return `${base}/participants`;
-        case "participantRegistration":
-          return `${base}/participants/registration`;
-        case "participantImport":
-          return `${base}/participants/import`;
-        case "messages":
-          return `${base}/messages`;
-        case "messageCompose":
-          return `${base}/messages/compose`;
-        case "operations":
-          return `${base}/operations`;
-        case "live":
-          return `${base}/live`;
-        case "programs":
-          return `${base}/programs`;
-        case "booths":
-          return `${base}/booths`;
-        case "draws":
-          return `${base}/draws`;
-        case "photos":
-          return `${base}/photos`;
-        case "content":
-          return `${base}/content`;
-        case "attendeePage":
-          return `${base}/page`;
-        case "form":
-          return `${base}/form`;
-        case "rewards":
-          return `${base}/rewards`;
-        case "settings":
-          return `${base}/settings`;
-        case "reports":
-          return `${base}/reports`;
-        case "analysis":
-          return `${base}/analysis`;
-      }
+      const rest = EVENT_PAGE_PATHS[pageId];
+      return rest ? `${base}/${rest}` : base;
     }
   }
 }
@@ -321,16 +430,20 @@ export type ConsolePageResolution = {
   eventId?: string;
 };
 
+const PAGE_BY_EVENT_PATH: ReadonlyMap<string, ConsolePageId> = new Map(
+  (Object.entries(EVENT_PAGE_PATHS) as Array<[ConsolePageId, string]>).map(([pageId, path]) => [path, pageId]),
+);
+
 /**
  * Resolves a console pathname to its page. Query strings and hashes are
  * ignored. Only exact known routes classify: unknown descendants resolve to
  * `null` so arbitrary subpaths never masquerade as menu pages. The known
- * two-segment children are `participants/import`, `participants/registration`
- * and `messages/compose`. Only the event id segment is
- * decoded, inside a guard; undecodable segments resolve to `null`.
+ * children are the entries of EVENT_PAGE_PATHS (`participants/import|registration|register`,
+ * `messages/compose|templates|scheduled`, `programs/{kind}`, `booths/staff`, `draws/vote`, `content/program|venue`) and the
+ * old `settings/fields` address. Only the event id segment is decoded, inside a guard; undecodable segments resolve to `null`.
  *
  * No parent is returned: callers needing rail state derive the active
- * parent themselves (participantImport → participants).
+ * row themselves (participantImport → participants).
  */
 export function resolveConsolePage(pathname: string): ConsolePageResolution | null {
   const path = pathname.split(/[?#]/, 1)[0] ?? "";
@@ -350,56 +463,8 @@ export function resolveConsolePage(pathname: string): ConsolePageResolution | nu
   if (!eventId) return null;
 
   const rest = eventMatch[2] ?? "";
-  if (!rest) return { pageId: "overview", eventId };
-  const segments = rest.split("/");
-  if (segments.length === 1) {
-    switch (segments[0]) {
-      case "participants":
-        return { pageId: "participants", eventId };
-      case "messages":
-        return { pageId: "messages", eventId };
-      case "operations":
-        return { pageId: "operations", eventId };
-      case "live":
-        return { pageId: "live", eventId };
-      case "programs":
-        return { pageId: "programs", eventId };
-      case "booths":
-        return { pageId: "booths", eventId };
-      case "draws":
-        return { pageId: "draws", eventId };
-      case "photos":
-        return { pageId: "photos", eventId };
-      case "content":
-        return { pageId: "content", eventId };
-      case "page":
-        return { pageId: "attendeePage", eventId };
-      case "form":
-        return { pageId: "form", eventId };
-      case "rewards":
-        return { pageId: "rewards", eventId };
-      case "settings":
-        return { pageId: "settings", eventId };
-      case "reports":
-        return { pageId: "reports", eventId };
-      case "analysis":
-        return { pageId: "analysis", eventId };
-      default:
-        return null;
-    }
-  }
-  if (segments.length === 2 && segments[0] === "participants" && segments[1] === "import") {
-    return { pageId: "participantImport", eventId };
-  }
-  if (segments.length === 2 && segments[0] === "messages" && segments[1] === "compose") {
-    return { pageId: "messageCompose", eventId };
-  }
-  if (segments.length === 2 && segments[0] === "participants" && segments[1] === "registration") {
-    return { pageId: "participantRegistration", eventId };
-  }
-  // The old 신청 항목 address only redirects (query and hash kept) to the 신청 양식 tab; it resolves there meanwhile.
-  if (segments.length === 2 && segments[0] === "settings" && segments[1] === "fields") {
-    return { pageId: "form", eventId };
-  }
-  return null;
+  // The old 신청 항목 address only redirects (query and hash kept) to the 참가자 양식 설정 screen; it resolves there meanwhile.
+  if (rest === "settings/fields") return { pageId: "form", eventId };
+  const pageId = PAGE_BY_EVENT_PATH.get(rest);
+  return pageId ? { pageId, eventId } : null;
 }

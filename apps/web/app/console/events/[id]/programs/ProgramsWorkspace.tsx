@@ -20,7 +20,7 @@ import { useConsoleDraftGuard } from "../../../console-draft-guard";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { PARTICIPATION_TYPES, participationTypeLabel, readParticipationHandoff, type ParticipationReview } from "../../../../../lib/participation-work";
-import { drawEventsSnapshot, eventPill, lifecycleSegments, lifecycleSteps, type DrawEvent, type DrawEventsSnapshot, type EventFacts } from "../../../../../lib/participation-events";
+import { drawEventProgramKind, drawEventsSnapshot, eventPill, lifecycleSegments, lifecycleSteps, type DrawEvent, type DrawEventsSnapshot, type EventFacts } from "../../../../../lib/participation-events";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsModuleSave, confirmsOperationsCommand, confirmsProgramOperation, confirmsQuestionManagement, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
@@ -28,7 +28,8 @@ import { useOperatorContextSnapshot } from "../../../../../lib/use-operator-cont
 import styles from "./programs.module.css";
 import { AttendeeScreenMenu, AttendeeScreenStatus } from "../AttendeeScreenHub";
 import ConsoleSectionNav, { requestConsoleTask } from "../../../console-ui/ConsoleSectionNav";
-import { ConsoleWorkTabs, OnsiteViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
+import { ConsoleWorkTabs, LuckyDrawViewSwitch, PollViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
+import { CONSOLE_PAGES, programKindPage, type ProgramKind } from "../../../console-navigation";
 import { PROGRAMS_TABS, PROGRAMS_WORK_TABS } from "../../../console-ui/console-work-tabs";
 import usePhoneViewport from "../../../console-ui/use-phone-viewport";
 import ProgramTypeIcon from "./ProgramIcons";
@@ -395,7 +396,19 @@ class CommandFailure extends Error {
   }
 }
 
-export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
+// v1.2 (owner, 2026-12-17): the participation programs are the proposal's menu rows 럭키드로우 · 투표/설문 · 퀴즈(주관식) · Q&A · 만족도 평가 ·
+// 포토 이벤트 · 행사 게시판, each at `/programs/{kind}`. They are this one work screen filtered to a kind (list, review, template chooser
+// and empty state), with the same commands and receipts. Without a kind (`/programs`) it is the list of every kind, kept for the links
+// that name a program or a review (알림·개요).
+const REVIEWABLE_KINDS: readonly string[] = ["qa", "quiz", "photo", "board"];
+
+export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; kind?: ProgramKind }) {
+  const listPageId = kind ? programKindPage(kind) : "programs";
+  const inKind = (type: string) => !kind || type === kind;
+  const drawInKind = (event: DrawEvent) => !kind || drawEventProgramKind(event) === kind;
+  const kindSwitch = kind === "draw" ? <LuckyDrawViewSwitch eventId={eventId} current="programsDraw" /> : kind === "poll" ? <PollViewSwitch eventId={eventId} current="programsPoll" /> : undefined;
+  const reviewable = !kind || REVIEWABLE_KINDS.includes(kind);
+  const kindName = kind ? CONSOLE_PAGES[listPageId].label : "참여 프로그램";
   const closeHref = useEventCloseHandoff(eventId);
   const router = useRouter();
   const pendingCommandsRef = useRef(new Map<string, string>());
@@ -761,7 +774,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     if (!handoff) return;
     handoffAppliedRef.current = eventId;
     // 현장 모드 is parked (2026-12-01): every handoff returns to the event overview, named like its menu item.
-    const returnTo = { label: "개요로", href: `/console/events/${encodeURIComponent(eventId)}` };
+    const returnTo = { label: "참가자 현황으로", href: `/console/events/${encodeURIComponent(eventId)}` };
     ["review", "module", "status", "from"].forEach(key => url.searchParams.delete(key));
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     if (handoff.kind === "invalid") {
@@ -2053,7 +2066,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   // tabs in the page header (the venue-screen work board lives in the global drawer, opened from the
   // 행사 공통 제어, not on this page). They are drawn while the screen loads or fails too (final place, V12/V38);
   // only a screen the account cannot manage has none. Switching tabs never sends a screen output.
-  const workTabs = state.kind === "ready" && !state.canManage ? undefined : (
+  const workTabs = (state.kind === "ready" && !state.canManage) || !reviewable ? undefined : (
     <ConsoleWorkTabs ariaLabel={PROGRAMS_WORK_TABS.ariaLabel}>
       <ConsoleSectionNav mode="tabs" variant="switch" label={PROGRAMS_WORK_TABS.navLabel} initialId={ALL_TAB_ID} items={PROGRAMS_WORK_TABS.tabs} onActivate={(id) => setDrawerOpen(id === REVIEW_TAB_ID)} />
     </ConsoleWorkTabs>
@@ -2061,14 +2074,14 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading" || (state.kind === "ready" && loadedProgramEventRef.current !== eventId)) {
     return (
-      <ConsolePage pageId="programs" eventId={eventId} titleSwitch={<OnsiteViewSwitch eventId={eventId} current="programs" />} titleAddon={<AttendeeScreenStatus />}>
+      <ConsolePage pageId={listPageId} eventId={eventId} titleSwitch={kindSwitch} titleAddon={<AttendeeScreenStatus />}>
         <ConsoleStatePanel kind="loading" shape="list" message="참여 프로그램 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="programs" eventId={eventId} titleSwitch={<OnsiteViewSwitch eventId={eventId} current="programs" />} titleAddon={<AttendeeScreenStatus />}>
+      <ConsolePage pageId={listPageId} eventId={eventId} titleSwitch={kindSwitch} titleAddon={<AttendeeScreenStatus />}>
         {/* ConsoleStatePanel renders "다시 불러오기" and dispatches eventouch:shell-reload before retrying. */}
         <ConsoleStatePanel
           kind="failed"
@@ -2107,7 +2120,8 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const programQueryText = programQuery.trim().toLocaleLowerCase("ko-KR");
   // On a phone the open program stays on screen whatever the filter does to it (ending a program under 「진행 중」 must not throw the view back to the list).
   const pinnedId = phone && programParam !== null ? programParam : null;
-  const visibleModules = state.modules.filter((module) => {
+  const kindModules = state.modules.filter((module) => inKind(module.type));
+  const visibleModules = kindModules.filter((module) => {
     if (module.id === pinnedId) return true;
     if (programStatusFilter === "DRAFT" || programStatusFilter === "OPEN" || programStatusFilter === "CLOSED") {
       if (module.status !== programStatusFilter) return false;
@@ -2115,15 +2129,16 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     if (!programQueryText) return true;
     return `${module.title} ${typeLabel(module.type)}`.toLocaleLowerCase("ko-KR").includes(programQueryText);
   });
-  const drawEvents = state.drawEvents.events;
+  const drawEvents = state.drawEvents.events.filter(drawInKind);
   const visibleDrawEvents = drawEvents.filter((event) => {
     if (event.key === pinnedId) return true;
     if (programStatusFilter && event.status !== programStatusFilter) return false;
     if (!programQueryText) return true;
     return `${event.title} ${event.typeLabel}`.toLocaleLowerCase("ko-KR").includes(programQueryText);
   });
-  const totalEvents = state.modules.length + drawEvents.length;
-  const statusCount = (status: string) => state.modules.filter((module) => module.status === status).length + drawEvents.filter((event) => event.status === status).length;
+  const totalEvents = kindModules.length + drawEvents.length;
+  const statusCount = (status: string) => kindModules.filter((module) => module.status === status).length + drawEvents.filter((event) => event.status === status).length;
+  const kindModuleIds = new Set(kindModules.map((module) => module.id));
   // The attendee side opens at 운영 준비 (server ATTENDEE_CONTENT_STAGES = READY·LIVE·ENDED), so an OPEN
   // event in 운영 준비 is joinable by confirmed attendees; only 기획 keeps attendees out entirely.
   const stageNote = statusCount("OPEN") === 0 ? null
@@ -2166,14 +2181,14 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
 
   // One count for everything attendees sent that still needs a decision.
   // A question needing both an answer and an approval counts once.
-  const reviewQuestions = state.kind === "ready" ? state.questions.filter(questionNeedsReview).length : 0;
-  const reviewPhotos = state.kind === "ready" ? state.photos.filter((photo) => photo.status === "PENDING").length : 0;
-  const reviewPosts = state.kind === "ready" ? state.posts.filter((post) => post.status === "PENDING").length : 0;
+  const reviewQuestions = state.kind === "ready" ? state.questions.filter((question) => kindModuleIds.has(question.moduleId) && questionNeedsReview(question)).length : 0;
+  const reviewPhotos = state.kind === "ready" && inKind("photo") ? state.photos.filter((photo) => photo.status === "PENDING").length : 0;
+  const reviewPosts = state.kind === "ready" && inKind("board") ? state.posts.filter((post) => post.status === "PENDING").length : 0;
   const reviewTotal = reviewQuestions + reviewPhotos + reviewPosts;
   // Quiz answers still without a manual grade wait in 응답·검토 too; they are not part of the 검토할 것 count that the overview and
   // the shortcuts use, but the review line leads to them.
-  const ungradedQuiz = state.kind === "ready" ? quizUngradedCount(state.modules, state.responses) : 0;
-  const runningCount = state.modules.filter((module) => module.status === "OPEN").length;
+  const ungradedQuiz = state.kind === "ready" && inKind("quiz") ? quizUngradedCount(state.modules, state.responses) : 0;
+  const runningCount = kindModules.filter((module) => module.status === "OPEN").length;
   // The rail already carries 출입 관리; the header only offers a way back when another screen handed this one a task.
   // A group head repeats the selected tab (or the only group on screen), so it is spoken for assistive tech only then.
   const selectedId = shownModules.some(module => module.id === selectedProgram) || visibleDrawEvents.some(event => event.key === selectedProgram)
@@ -2228,12 +2243,12 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
 
   return (
     <ConsolePage
-      pageId="programs"
+      pageId={listPageId}
       closeSnapshot={state.closeSnapshot}
       eventId={eventId}
       eventName={state.eventName}
       titleAddon={<AttendeeScreenStatus />}
-      titleSwitch={<OnsiteViewSwitch eventId={eventId} current="programs" />}
+      titleSwitch={kindSwitch}
       headerActions={
         <div className={`${styles.headerActions} console-header-group`}>
           {state.canManage ? <ConsoleRefreshButton label="새로고침" disabled={busy !== null} onRefresh={() => load(true)} /> : null}
@@ -2368,7 +2383,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
           ) : <span>참가자가 올린 질문·사진·글 중 검토할 항목이 없습니다.</span>}
         </div>
       ) : null}
-      {state.canManage && state.features.includes("quiz") ? <QuizRanking ranking={state.quizRanking} /> : null}
+      {state.canManage && inKind("quiz") && state.features.includes("quiz") ? <QuizRanking ranking={state.quizRanking} /> : null}
       {state.canManage ? (
         totalEvents ? (
           <section className={styles.listSection} aria-label="참여 프로그램 목록">
@@ -2548,7 +2563,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
             )}
             </section>
             </div>
-            {state.features.includes("quiz") && state.modules.some((module) => module.type === "quiz") ? (
+            {inKind("quiz") && state.features.includes("quiz") && state.modules.some((module) => module.type === "quiz") ? (
               <QuizLivePanel
                 key={`${eventId}:${state.quizConfig.menuTitle}:${state.quizConfig.textColor}:${state.quizConfig.bgColor}`}
                 quizzes={state.modules.filter((module) => module.type === "quiz").map((module) => ({ id: module.id, title: module.title, order: module.order }))}
@@ -2564,26 +2579,26 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
           </section>
         ) : (
           <section className={styles.emptyChooser} aria-label="프로그램 만들기">
-            <h2 className={styles.emptyChooserTitle}>첫 프로그램을 만들어 보세요</h2>
+            <h2 className={styles.emptyChooserTitle}>{kind ? `아직 ${kindName}이(가) 없습니다. 첫 항목을 만들어 보세요` : "첫 프로그램을 만들어 보세요"}</h2>
             <p>종류를 고르면 해당 설정이 열립니다.</p>
-            <TemplateGroups eventId={eventId} closeHref={closeHref} settingsHref={settingsHref} isTypeEnabled={isTypeEnabled} isDrawEnabled={(key) => state.features.includes(key)}
+            <TemplateGroups kind={kind} eventId={eventId} closeHref={closeHref} settingsHref={settingsHref} isTypeEnabled={isTypeEnabled} isDrawEnabled={(key) => state.features.includes(key)}
               disabled={writeLocked || Boolean(moduleSaveRetry) || otherModuleReceipt} onPickModule={openCreateOfType} />
           </section>
         )
       ) : null}
       </div>
 
-      {state.canManage ? (
+      {state.canManage && reviewable ? (
         <div className={styles.tabPanel} data-programs-panel="review" data-workspace-section={REVIEW_TAB_ID}>
         <ReviewDrawer
           eventId={eventId}
-          modules={state.modules}
-          questions={state.questions}
-          photos={state.photos}
-          posts={state.posts}
+          modules={kindModules}
+          questions={kind ? state.questions.filter((question) => kindModuleIds.has(question.moduleId)) : state.questions}
+          photos={inKind("photo") ? state.photos : []}
+          posts={inKind("board") ? state.posts : []}
           tab={drawerTab}
           shown={drawerOpen}
-          responses={state.responses}
+          responses={kind ? state.responses.filter((response) => kindModuleIds.has(response.moduleId)) : state.responses}
           onGrade={submitGrade}
           gradePending={gradeRetry !== null}
           quizLocked={moduleSaveRetry !== null || otherModuleReceipt || !state.features.includes("quiz")}
@@ -2612,6 +2627,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
 
       {templateOpen && state.kind === "ready" && state.canManage ? (
         <TemplateChooser
+          kind={kind}
           eventId={eventId}
           closeHref={closeHref}
           settingsHref={settingsHref}
