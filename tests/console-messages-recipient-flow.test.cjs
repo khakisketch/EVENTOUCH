@@ -32,7 +32,7 @@ test('compose shows the recipient picker first with the selection summary beside
   const delivery = PAGE.indexOf('id="campaign-delivery-title"');
   assert.ok(people !== -1 && people < content && content < delivery, '발송 대상, then 발송 내용, then 발송 시간');
   assert.ok(PAGE.indexOf('id="campaign-recipients"') < PAGE.indexOf('id="recipient-status-filter"'), 'the filters sit inside the recipient picker');
-  assert.match(SOURCE, /<h2 className=\{styles\.composeSectionTitle\} id="campaign-recipients-title" tabIndex=\{-1\}>누구에게 보낼까요\?<\/h2>/u);
+  assert.match(SOURCE, /<h2 className=\{styles\.composeSectionTitle\} id="campaign-recipients-title" tabIndex=\{-1\}>\{selectedNames \? `\$\{selectedNames\}에게 보냅니다` : "누구에게 보낼까요\?"\}<\/h2>/u);
   assert.match(SOURCE, /className=\{styles\.audiencePresets\} role="group" aria-labelledby="recipient-preset-label"/u, 'quick presets lead the picker');
   assert.match(SOURCE, /id="recipient-summary"/u);
   assert.match(SOURCE, /<StatusPill tone="ok">확정 \{selectedApproved\}<\/StatusPill>/u);

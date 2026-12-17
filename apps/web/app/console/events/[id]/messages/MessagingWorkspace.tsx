@@ -2595,7 +2595,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     : searchedRecipients;
   const selectedCount = selectedIds.length;
   const selectedPeople = activeParticipants.filter((person) => selectedSet.has(person.id));
-  // 「누구에게 보낼까요?」 요약에 받는 사람 이름을 보인다: 한 명이면 그 이름, 여럿이면 「첫 사람 외 N명」. N은 화면 밖 선택까지 센다.
+  // 「누구에게 보낼까요?」 제목과 요약에 받는 사람 이름을 보인다(고르면 제목이 「홍길동님 외 5명에게 보냅니다」로 바뀐다): 한 명이면 그 이름, 여럿이면 「첫 사람 외 N명」. N은 화면 밖 선택까지 센다.
   const firstSelectedName = selectedPeople.find((person) => person.name?.trim())?.name.trim();
   const selectedNames = selectedCount > 0 && firstSelectedName ? (selectedCount === 1 ? `${firstSelectedName}님` : `${firstSelectedName}님 외 ${selectedCount - 1}명`) : null;
   const ticketLinkInvalidCount = campaignDraft.body.includes("{{티켓링크}}")
@@ -2849,7 +2849,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
           <legend className="sr-only">발송 내용과 수신자</legend>
         <div className={styles.composeSections}>
           <section className={styles.composeSectionBlock} aria-labelledby="campaign-recipients-title">
-            <h2 className={styles.composeSectionTitle} id="campaign-recipients-title" tabIndex={-1}>누구에게 보낼까요?</h2>
+            <h2 className={styles.composeSectionTitle} id="campaign-recipients-title" tabIndex={-1}>{selectedNames ? `${selectedNames}에게 보냅니다` : "누구에게 보낼까요?"}</h2>
             {recipientReviewNode}
             <div className={styles.purposeLoader}>
               <p className={styles.purposeLabel} id="recipient-preset-label">빠른 선택</p>
@@ -2865,7 +2865,6 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
               <div className={styles.selectionBar} id="recipient-summary" role="status" data-empty={selectedCount === 0 ? "true" : undefined}>
                 <span className={styles.asideLabel}>선택된 수신자</span>
                 <strong className={styles.selectionCount}>선택 {selectedCount}명</strong>
-                {selectedNames ? <span className={styles.selectionNames} id="recipient-names">받는 사람: {selectedNames}</span> : null}
                 <span className={styles.selectionPills}>
                   {selectedApproved > 0 ? <StatusPill tone="ok">확정 {selectedApproved}</StatusPill> : null}
                   {selectedPending > 0 ? <StatusPill tone="wait">승인 대기 {selectedPending}</StatusPill> : null}
