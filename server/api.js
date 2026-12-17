@@ -241,6 +241,47 @@ async function handleApi(req, res, store, urlPath, security = {}) {
     }
   }
 
+  // W02-C: check-in aggregates and the per-action history (server/checkin-reads.js).
+  // Operators only: STAFF assignments are not in STAFF_COMMANDS, so they are denied.
+  if (parts[1] === 'events' && parts.length === 4 && (parts[3] === 'checkin-stats' || parts[3] === 'checkin-history') &&
+      req.method === 'GET' && operationsCommands) {
+    res.setHeader('cache-control', 'no-store');
+    try {
+      const account = await requireUser(auth, req);
+      const eventId = decodedSegment(parts[2]);
+      if (!eventId) return err(res, 404, '요청한 행사를 찾을 수 없습니다');
+      const stats = parts[3] === 'checkin-stats';
+      await access.authorize({ account, eventId, command: stats ? 'checkin.stats.read' : 'checkin.history.read', forWrite: false });
+      const query = Object.fromEntries(new URL(req.url, 'http://localhost').searchParams);
+      const view = stats
+        ? await operationsCommands.readCheckinStats({ eventId, account, query })
+        : await operationsCommands.readCheckinHistory({ eventId, account, query });
+      stampOrg(res, account);
+      return sendJson(res, 200, view);
+    } catch (error) {
+      return failed(req, res, error, failureMessage(error, '출입 기록을 불러오지 못했습니다'), error.field, error.code);
+    }
+  }
+
+  // One participant's details for a desk screen (server/commands/operations.js readDeskParticipant).
+  if (parts[1] === 'events' && parts[3] === 'desks' && parts[5] === 'participants' && parts.length === 7 &&
+      req.method === 'GET' && operationsCommands) {
+    res.setHeader('cache-control', 'no-store');
+    try {
+      const account = await requireUser(auth, req);
+      const eventId = decodedSegment(parts[2]);
+      const deskId = decodedSegment(parts[4]);
+      const participantId = decodedSegment(parts[6]);
+      const assignmentId = new URL(req.url, 'http://localhost').searchParams.get('assignmentId') || undefined;
+      await access.authorize({ account, eventId, command: 'arrival.read', assignmentId, targetId: deskId, forWrite: false, deferWriteGrant: true });
+      const view = await operationsCommands.readDeskParticipant({ eventId, deskId, participantId, account, assignmentId });
+      stampOrg(res, account);
+      return sendJson(res, 200, view);
+    } catch (error) {
+      return failed(req, res, error, failureMessage(error, '참가자 정보를 불러오지 못했습니다'), error.field, error.code);
+    }
+  }
+
   // Attendee phone verification (slice 7a). Same-origin public endpoints;
   // the session cookie set here authorizes reads only, and codes never
   // leave the server except through the SMS transport.
@@ -540,6 +581,19 @@ async function handleApi(req, res, store, urlPath, security = {}) {
       res.setHeader('cache-control', 'no-store');
       const result = await state.createEvent(account, body);
       return sendJson(res, result.replayed ? 200 : 201, { event: result.event });
+    }
+
+    if (parts[1] === 'events' && parts.length === 4 && parts[3] === 'delete' && req.method === 'POST' && state) {
+      const account = await requireUser(auth, req);
+      res.setHeader('cache-control', 'no-store');
+      try {
+        const result = await state.deleteEvent(account, decodedSegment(parts[2]), body);
+        const cleanup = files && result.storageKeys.length ? await files.removeObjects(result.storageKeys) : { failed: 0 };
+        stampOrg(res, account);
+        return sendJson(res, 200, { deleted: result.deleted, filesLeft: cleanup.failed });
+      } catch (error) {
+        return failed(req, res, error, failureMessage(error, '행사를 삭제하지 못했습니다'), error.field, error.code);
+      }
     }
 
     if (parts[1] === 'clients' && parts.length === 2 && req.method === 'POST' && state) {

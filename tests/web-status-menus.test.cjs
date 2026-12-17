@@ -1,8 +1,8 @@
 'use strict';
 
 // Reopened 2026-12-02 (owner, docs/design-decisions.md E1·E2): the overview header no longer carries a stage chip or the
-// stage/intake menus. V3.3 (V7·V21) then removed the intake and D-day pills too (IntakeStatusPill is deleted). What stays: the one stage-move rule that 행사 설정 still
-// applies (stage-guards), and the menu-pill shape that the publish-state chip still uses (StatusMenuPill).
+// stage/intake menus. V3.3 (V7·V21) then removed the intake and D-day pills too (IntakeStatusPill is deleted). What stays: the one stage-move rule that the stage move
+// applies (stage-guards; the move runs in the overview's 「진행 단계」 card since 2026-12-14, AF6), and the menu-pill shape that the publish-state chip still uses (StatusMenuPill).
 // Source-contract test plus a server render of the stage guard.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -19,13 +19,25 @@ test('the stage and intake menus are gone, with the code that only they used', (
     assert.equal(fs.existsSync(path.join(app, 'console-ui', file)), false, `${file} has no remaining user`);
   }
   assert.doesNotMatch(overview, /StageMenu|IntakeMenu|ConsoleStatusMenu|StageIntakeMenus|stageTone/u);
-  // The grants, archive facts and actor read that only the menus needed are not read any more.
-  assert.doesNotMatch(overview, /canChangeStage|canChangeIntake|openModuleCount|archiveDataUnavailable|actorRef|\/api\/auth\/me|event-capabilities/u);
-  // Live users stay: the stage rule 행사 설정 applies, and the shared pill shape of the publish chip.
+  // The grants and actor read that only the menus needed are not read any more.
+  // Reopened 2026-12-16 (AF6, owner 2026-12-14 "행사 설정의 「진행 단계」를 없애고 개요에서"): the stage move itself now runs in the
+  // overview's 「진행 단계」 card (StageTransition), so the overview reads the archive facts the move needs; the menus stay gone.
+  assert.doesNotMatch(overview, /canChangeIntake|openModuleCount|actorRef/u);
+  // Reopened 2026-12-17: the 「진행 단계」 card runs the move, so it must not offer the transition to an account the server would refuse.
+  // The menus' broad grant reads stay gone; the overview reads the session role once and the event's own memberships (already in the
+  // bootstrap) and asks the same canWriteEvent(.., "event.stage") the server mirrors. No permission means a note instead of the button.
+  assert.match(overview, /canWriteEvent\(\{ role: sessionActor\.role, userId: sessionActor\.userId, memberships: overview\.memberships, eventId \}, "event\.stage"\)/u);
+  assert.match(read('events', '[id]', 'StageProgress.tsx'), /canChangeStage === false/u, 'without permission the card shows a note, not the transition');
+  // Live users stay: the stage rule where the move runs (now the overview, with the real archive facts and open modules,
+  // exactly what 행사 설정 used to pass), and the shared pill shape of the publish chip.
+  assert.match(overview, /stageTransitionGuard\(\{[^}]*archiveDataUnavailable: overview\.archiveUnavailable\.length > 0,[^}]*openModules: overview\.openModules \}\)/u);
+  assert.match(overview, /openModules: closeSnapshot\.openModules\.length,/u, 'open participation modules are counted, not assumed to be none');
+  assert.match(overview, /접수를 닫고, 진행 중인 참여 프로그램도 모두 닫아야 해요\./u);
+  assert.match(overview, /상태를 확인할 수 없어 보관할 수 없어요\./u);
+  assert.match(overview, /<StageProgress [^>]*nextBlocked=\{stageBlockedBy\}/u, 'a blocked move offers the way to fix it instead of the transition');
+  assert.match(read('events', '[id]', 'StageProgress.tsx'), /\{nextBlocked \? \([\s\S]*?\) : \([\s\S]*?<StageTransition /u, 'the transition is not offered while a known rule blocks it');
   const settings = read('events', '[id]', 'settings', 'SettingsWorkspace.tsx');
-  assert.match(settings, /stageTransitionGuard\(\{[^}]*openModules: state\.openModules,/u);
-  assert.match(settings, /보관하려면 접수를 닫고 진행 중인 참여 프로그램을 모두 닫아야 합니다\./u);
-  assert.match(settings, /상태를 확인할 수 없어 보관할 수 없습니다\./u);
+  assert.doesNotMatch(settings, /stageTransitionGuard|StageTransitionConfirmation|submitStageTransition/u, '행사 설정 no longer runs a second stage move');
   assert.match(read('events', '[id]', 'AttendeeScreenHub.tsx'), /StatusMenuPill/u);
 });
 

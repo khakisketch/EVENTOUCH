@@ -24,7 +24,10 @@ test('no tab strip remains; sections carry the deep-link anchors', () => {
   assert.doesNotMatch(SOURCE, /role="tabpanel"/u, 'no tab panels');
   assert.doesNotMatch(SOURCE, /hidden=\{activeTab !==/u, 'no tab-gated panels');
   // V3.3 (2026-12-02): the 참가 접수 section moved to 참가자 › 참가 접수 (RegistrationWorkspace).
-  for (const id of ['panel-settings-features', 'panel-settings-stage']) {
+  // 2026-12-14 (owner): the stage moved to the 개요 (StageProgress), so settings keeps only the features panel.
+  assert.ok(!SOURCE.includes('id="panel-settings-stage"'), 'the stage panel is gone from settings');
+  assert.match(SOURCE, /#event-stage/u, 'an old stage address is sent to the overview card');
+  for (const id of ['panel-settings-features']) {
     assert.ok(SOURCE.includes(`id="${id}"`), `${id} anchors its section`);
   }
   assert.ok(!SOURCE.includes('id="panel-settings-intake"'), 'the intake section moved out of settings');
@@ -32,7 +35,7 @@ test('no tab strip remains; sections carry the deep-link anchors', () => {
   // Reopened 2026-12-01: the 참가자 화면 disclosure is gone (it has its own rail item); the stage panel sits in one
   // folded line that a #settings-stage hash or a closeStep return opens (scrollToSection finds details[data-work-fold]).
   assert.ok(!SOURCE.includes('id="settings-page"'), 'the attendee-page disclosure is gone');
-  assert.match(SOURCE, /<details className=\{styles\.stageFold\} data-work-fold="" data-settings-collapse="stage" ref=\{stageFoldRef\}>/u, 'the stage panel sits in a folded line');
+  assert.doesNotMatch(SOURCE, /data-settings-collapse="stage"/u, 'no stage fold remains');
   assert.match(SOURCE, /closest\("details\[data-work-fold\]"\)/u, 'a deep link opens the fold it lands in');
 });
 

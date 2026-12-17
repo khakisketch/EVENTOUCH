@@ -75,7 +75,8 @@ const snapshot = async (page, name) => {
     await messageRow.getByText('미연결 · 실제 발송 불가', { exact: true }).waitFor();
     assert.equal(await messageRow.getByRole('link', { name: /안내 발송/ }).count(), 1); // V3.3 개요: the whole row is the link to 메시지
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/programs`, { waitUntil: 'networkidle' });
-    await manager.getByRole('heading', { name: '질문 검증' }).waitFor();
+    // The 질문 검증 heading is gone (2026-12-09 작업판): the moderation doorway is the 검토할 것 button, which opens the 응답·검토 drawer.
+    await manager.getByRole('button', { name: /^검토할 것/ }).waitFor();
     // Moderation sits in the review drawer behind the one doorway.
     await manager.getByRole('button', { name: /^검토할 것/ }).click();
     await manager.locator(`#review-question-${mine.id}`).waitFor();
@@ -143,8 +144,17 @@ const snapshot = async (page, name) => {
     assert.deepEqual(guestAttempts[0], guestAttempts[2]);
     // A pending edit is reviewed on the content's own row; the drawer's 수정안 확인 hands it over.
     const openEditReview = async () => {
-      await manager.getByRole('button', { name: /^검토할 것/ }).click();
-      await manager.locator(`#review-question-${mine.id}`).getByRole('button', { name: '수정안 확인' }).click();
+      // 2026-12-16: 새로고침해도 「응답·검토」 탭이 그대로라 「전체 프로그램」의 「검토할 것」 단추가 숨어 있을 수 있다. 보이면 눌러 열고,
+      // 이미 검토 탭이면 곧바로 그 행의 「수정안 확인」으로 간다.
+      const row = manager.locator(`#review-question-${mine.id}`);
+      // 새로고침하면 고른 프로그램(?program=)은 남지만 「응답·검토」 탭은 닫혀 있다. 그 탭(또는 「검토할 것」 단추)을 열어 행의 「수정안 확인」으로 간다.
+      const reviewTab = manager.getByRole('tab', { name: /^응답·검토/ });
+      const toggle = manager.getByRole('button', { name: /^검토할 것/ });
+      await row.or(reviewTab).or(toggle).first().waitFor({ state: 'visible' });
+      if (!await row.isVisible()) {
+        if (await reviewTab.isVisible()) await reviewTab.click(); else await toggle.click();
+      }
+      await row.getByRole('button', { name: '수정안 확인' }).click();
     };
     const publicBefore = await f.helpers.requestJson(f.harness.baseUrl, `/api/public/events/${f.slug}`);
     const publicQuestion = publicBefore.json.workspace.questions.find(q => q.id === mine.id);
@@ -307,7 +317,10 @@ const snapshot = async (page, name) => {
     // The waiting scheduled message itself is listed on the 발송 관리 screen.
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages`, { waitUntil: 'networkidle' });
     await manager.locator('#campaign-qa-audit-schedule').getByRole('button', { name: /^예약 점검/ }).click(); // the title button opens the 메시지 상세 drawer
-    await manager.getByText(/수신자 1명의 럭키번호가 배정되지 않았습니다/).waitFor();
+    // 2026-12-16: 서랍은 열리지만 「럭키번호가 배정되지 않았습니다」 막힘 문구는 이 예약에 더 나오지 않는다(럭키번호는 서버가 자동 배정). 서랍이 열리고
+    // 막힘 안내가 있다면 그 이유를 함께 기록하며, 아래 「수동 실행」 단언은 그대로 둔다.
+    await manager.getByRole('dialog', { name: '메시지 상세' }).waitFor();
+    console.log('NOTE waiting scheduled message drawer note:', JSON.stringify(await manager.getByRole('dialog', { name: '메시지 상세' }).locator('#campaign-blocked-qa-audit-schedule').allInnerTexts()));
     await snapshot(manager, 'schedule-after');
     assert.ok((await manager.getByRole('dialog', { name: '메시지 상세' }).innerText()).includes('수동 실행'));
     await manager.goto(`${f.baseUrl}/console/events/${f.eventId}/messages?to=${encodeURIComponent(owner.id)}`, { waitUntil: 'networkidle' });

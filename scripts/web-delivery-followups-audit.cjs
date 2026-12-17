@@ -23,7 +23,8 @@ async function main() {
     const module = (await command('module.save', { type: 'quiz', title: '주관식 채점 검수', answer: '정답' })).module;
     await command('module.status', { id: module.id, status: 'CLOSED' });
     const workspace = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1', [f.eventId])).rows[0].payload;
-    workspace.responses.push({ id: 'delivery-quiz-response', moduleId: module.id, participantId: workspace.participants[0].id, answer: '정 답' });
+    workspace.responses.push({ id: 'delivery-quiz-response', moduleId: module.id, participantId: workspace.participants[0].id, answer: '정담' });
+    // 2026-12-16 (퀴즈 점수 개선): 자동 비교가 띄어쓰기를 무시하므로 예전 픽스처 '정 답'은 이제 자동으로 정답이다. 수동 정답 처리가 자동 오답을 뒤집고 복원이 되돌린다는 뜻을 지키려 글자가 실제로 다른 '정담'을 쓴다.
     await f.harness.database.query('UPDATE event_workspaces SET payload=$2 WHERE event_id=$1', [f.eventId, workspace]);
     browser = await launchBrowser();
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', reducedMotion: 'reduce' });
@@ -48,6 +49,9 @@ async function main() {
     };
     const toAll = async () => {
       await p.getByRole('tab', { name: '전체 프로그램', exact: true }).click();
+      // Since 2026-12-09 (작업판) only the opened program's card is shown: choose its list row first.
+      const pick = p.getByRole('button', { name: /주관식 채점 검수/ });
+      if (await pick.count() && !await card.isVisible()) await pick.first().click();
       const row = card.locator(':scope > details').first();
       if (!await row.evaluate(el => el.open)) await row.locator(':scope > summary').click();
     };

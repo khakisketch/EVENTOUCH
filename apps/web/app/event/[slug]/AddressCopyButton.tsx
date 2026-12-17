@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import styles from "./public-event.module.css";
 
-export default function AddressCopyButton({ address }: { address: string }) {
+// `hideText`: the address is already printed right above (the place row), so only the button shows.
+export default function AddressCopyButton({ address, hideText = false }: { address: string; hideText?: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState("");
   const [manualFallback, setManualFallback] = useState(false);
@@ -39,7 +40,7 @@ export default function AddressCopyButton({ address }: { address: string }) {
           onFocus={(event) => event.currentTarget.select()}
           onClick={(event) => event.currentTarget.select()}
         />
-      ) : <span className={styles.address}>{address}</span>}
+      ) : hideText ? null : <span className={styles.address}>{address}</span>}
       <button className={styles.addressButton} type="button" onClick={() => void copyAddress()}>
         주소 복사
       </button>

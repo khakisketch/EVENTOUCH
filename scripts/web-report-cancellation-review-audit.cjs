@@ -6,7 +6,7 @@ const axe = require('axe-core').source;
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
-const { openSheetMoreMenu } = require('./ui-journey-helpers.cjs');
+const { openSheetMoreMenu, openReportAnalysis, openEventClose, startReportCreate, selectSavedReport, reportEditor } = require('./ui-journey-helpers.cjs');
 const { rosterFilterValue, rosterFilterRadio, openRosterFilters } = require('./roster-filter-helpers.cjs');
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -47,12 +47,12 @@ async function main() {
     // 2026-11-15 redesign: 결과 분석 is always visible in the rail now — no
     // tab click reaches it, it is already part of the one 보고서 panel.
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`, { waitUntil: 'networkidle' });
-    const analysis = page.locator('[data-workspace-section="reports-analysis"]'); await analysis.waitFor();
+    const analysis = await openReportAnalysis(page);
     if (process.argv.includes('--baseline')) {
       assert.doesNotMatch(await analysis.innerText(), /취소 기록/);
       await page.screenshot({ path: path.join(out, 'before-analysis.png'), fullPage: true });
-      await page.getByRole('button', { name: '보고서 만들기', exact: true }).first().click();
-      const dialog = page.getByRole('dialog');
+      await startReportCreate(page);
+      const dialog = reportEditor(page);
       assert.doesNotMatch(await dialog.innerText(), /취소 기록/);
       await page.screenshot({ path: path.join(out, 'before-review.png') });
       console.log('REPRODUCED: cancellation conflict is invisible in analysis and before freezing'); return;
@@ -67,11 +67,11 @@ async function main() {
       if (width !== 320) await page.screenshot({ path: path.join(out, `analysis-${width}.png`), fullPage: true });
     }
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.getByRole('tab', { name: '행사 마감', exact: true }).click();
+    await openEventClose(page);
     assert.match(await page.innerText('body'), /취소 기록.*1명/);
     await page.getByRole('tab', { name: '보고서', exact: true }).click();
-    await page.getByRole('button', { name: '보고서 만들기', exact: true }).first().click();
-    const dialog = page.getByRole('dialog'); await page.locator('#report-title').fill('합성 충돌 보고서');
+    await startReportCreate(page);
+    const dialog = reportEditor(page); await page.locator('#report-title').fill('합성 충돌 보고서');
     assert.match(await dialog.innerText(), /취소 기록.*1명/);
     await page.setViewportSize({ width: 390, height: 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
@@ -84,14 +84,15 @@ async function main() {
     const final = (await read()).reports.find(report => report.title === '합성 충돌 보고서');
     assert.equal(final.snapshot.metrics.cancellationReview, 1);
     // Saved reports are picked through the ink-underline switcher now.
-    await page.getByRole('tab', { name: '합성 충돌 보고서' }).click();
+    await selectSavedReport(page, '합성 충돌 보고서');
     const article = page.locator('article'); assert.match(await article.innerText(), /취소 기록.*1명/);
-    await page.getByRole('tab', { name: '합성 이전 집계' }).click();
+    await selectSavedReport(page, '합성 이전 집계');
     assert.match(await article.innerText(), /취소 기록.*확인.*저장되지/);
     const clean = await read(); clean.participants.find(item => item.id === person.id).cancelled = false; await save(clean);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`, { waitUntil: 'networkidle' });
+    await openReportAnalysis(page);
     assert.doesNotMatch(await analysis.innerText(), /취소 기록과 신청 상태가 다른/);
-    await page.getByRole('button', { name: '보고서 만들기', exact: true }).first().click();
+    await startReportCreate(page);
     await page.locator('#report-title').fill('합성 변경 재검토');
     const changed = await read(); changed.participants.find(item => item.id === person.id).cancelled = true; await save(changed);
     const [rejected] = await Promise.all([
@@ -118,6 +119,7 @@ async function main() {
     assert.match(await page.innerText('body'), /취소 기록 검토.*확인할 수 없/);
     await page.unroute(bootstrap);
     await page.reload({ waitUntil: 'networkidle' });
+    await openReportAnalysis(page); // the 티켓 확인 필요 명단 link sits in the folded analysis
     const link = page.getByRole('link', { name: /티켓 확인 필요 명단/ }).first();
     assert.match(await link.getAttribute('href'), /ticket=review/);
     await link.click(); await page.waitForURL(/\/participants\?ticket=review/);
@@ -142,13 +144,14 @@ async function main() {
     assert.equal(resolved.participants.find(item => item.id === person.id).revoked, true, 'old ticket stays revoked');
     assert.equal(resolved.reports.find(report => report.id === final.id).snapshot.metrics.cancellationReview, 1, 'resolving the participant does not rewrite a frozen report');
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`, { waitUntil: 'networkidle' });
+    await openReportAnalysis(page);
     assert.doesNotMatch(await analysis.innerText(), /취소 기록과 신청 상태가 다른/);
     const ended = await read(); ended.participants.find(item => item.id === person.id).cancelled = true; await save(ended);
     const event = (await f.harness.database.query('SELECT payload FROM events WHERE id=$1', [f.eventId])).rows[0].payload;
     event.stage = 'ENDED';
     await f.harness.database.query('UPDATE events SET payload=$2::jsonb WHERE id=$1', [f.eventId, JSON.stringify(event)]);
     await page.goto(`${f.baseUrl}/console/events/${f.eventId}/reports`, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: '보고서 만들기', exact: true }).first().click();
+    await startReportCreate(page);
     await page.locator('#report-title').fill('종료 후 확인 보고서');
     assert.match(await dialog.innerText(), /종료 이후에는 참가자 상태를 변경할 수 없으며 이 상태가 보고서에 남습니다/);
     await dialog.getByRole('button', { name: '보고서 만들기', exact: true }).click();

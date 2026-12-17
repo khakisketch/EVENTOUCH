@@ -11,6 +11,7 @@ const {
   nextId,
   hashTicket,
   findTicket,
+  resolveStoredFile,
 } = require('./shared.ts');
 const preparation = require('./preparation');
 const engagement = require('./engagement');
@@ -110,34 +111,6 @@ async function authorizeGrants(client, event, account, command, org) {
   return { id: String(account.id), role: org.role, orgId: org.orgId };
 }
 
-async function resolveStoredFile(client, input, { eventId, contentTypes, maxBytes }) {
-  if (typeof input === 'string') input = { fileId: input };
-  const source = object(input);
-  if (Object.hasOwn(source, 'data') || Object.hasOwn(source, 'url') || Object.hasOwn(source, 'path')) {
-    throw failure(400, '파일은 업로드된 파일 ID로 지정하세요');
-  }
-  const id = clean(source.fileId || source.id, 160);
-  if (!id) throw failure(400, '업로드된 파일을 선택하세요', 'fileId');
-  const result = await client.query(
-    `SELECT id, original_name, content_type, size_bytes, width_px, height_px
-     FROM stored_files WHERE id = $1 AND event_id = $2 LIMIT 1`,
-    [id, String(eventId)]
-  );
-  const row = result.rows[0];
-  if (!row) throw failure(404, '행사에 등록된 파일을 찾을 수 없습니다');
-  const size = Number(row.size_bytes);
-  if (!contentTypes.includes(String(row.content_type)) || !Number.isSafeInteger(size) || size < 0 || size > maxBytes) {
-    throw failure(400, '파일 형식 또는 크기를 확인하세요', 'fileId');
-  }
-  return {
-    fileId: String(row.id),
-    name: String(row.original_name),
-    type: String(row.content_type),
-    size,
-    ...(row.width_px && row.height_px ? {width:row.width_px,height:row.height_px} : {}),
-  };
-}
-
 function appendAudit(workspace, event, actorId, command, input, id, now, guest, auditDetail) {
   if (!Array.isArray(workspace.audit)) workspace.audit = [];
   // Rejection reasons are intended for the question author, not the
@@ -223,6 +196,9 @@ function createDomainCommands(database, options = {}) {
         }
         if (command === 'roulette.config.save-reviewed' && stored.rouletteRequestHash !== reviewedRequestHash(payload)) {
           throw failure(409, '이 요청은 다른 룰렛 설정 저장에 사용되었습니다. 원래 요청을 확인하세요', undefined, 'ROULETTE_RECEIPT_MISMATCH');
+        }
+        if (command.startsWith('quiz.live.') && stored.quizRequestHash !== reviewedRequestHash(payload)) {
+          throw failure(409, '이 요청은 다른 퀴즈 진행에 사용되었습니다. 화면을 새로 고쳐 확인하세요', undefined, 'QUIZ_RECEIPT_MISMATCH');
         }
         if (['lucky.config.save-reviewed', 'lucky.preassign-reviewed', 'lucky.preassign-range-reviewed'].includes(command) && stored.luckyRequestHash !== reviewedRequestHash(payload)) {
           throw failure(409, '이 요청은 다른 번호 배정에 사용되었습니다. 원래 요청을 확인하세요', undefined, 'LUCKY_RECEIPT_MISMATCH');
@@ -338,6 +314,7 @@ function createDomainCommands(database, options = {}) {
           response,
           ...(command === 'event.basics.save' ? { basicsRequestHash: reviewedRequestHash(payload) } : {}),
           ...(command === 'roulette.config.save-reviewed' ? { rouletteRequestHash: reviewedRequestHash(payload) } : {}),
+          ...(command.startsWith('quiz.live.') ? { quizRequestHash: reviewedRequestHash(payload) } : {}),
           ...(['lucky.config.save-reviewed', 'lucky.preassign-reviewed', 'lucky.preassign-range-reviewed'].includes(command) ? { luckyRequestHash: reviewedRequestHash(payload) } : {}),
           ...(['message.create-reviewed', 'message.create-charset-reviewed', 'message.retry-charset-reviewed', 'message.record-provider-check'].includes(command) ? { reviewedRequestHash: reviewedRequestHash(payload) } : {}),
           ticketHash: hashTicket(guest ? ticketToken : null),

@@ -19,6 +19,7 @@ import {
   type HomeStyle,
 } from "../../../../../lib/attendee-home";
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "../../../../../lib/attendee-home-menus";
+import { HOME_MENU_LABELS, emptyExtraMenus, featureUnavailableMenus, moduleOptions, publishedPrograms, timetableHasImage, venueHasInfo } from "../../../../../lib/attendee-home-extras";
 import AttendeeHomeLanding, { homeEntries } from "../../../../event/[slug]/home/AttendeeHomeLanding";
 import attendeeHomeStyles from "../../../../event/[slug]/home/home.module.css";
 import ConsolePage from "../../../console-ui/ConsolePage";
@@ -52,14 +53,15 @@ import { acknowledgeOperatorReceipt, confirmsAttendeePageCommand, isOrganization
 import { forgetOperatorReceipt } from "../../../../../lib/operator-receipts";
 
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-const MENU_LABELS: Record<ConfigurableHomeMenu, string> = {
-  notice: "공지사항", lucky: "럭키드로우 번호", roulette: "룰렛 이벤트", vote: "순위 투표", stamp: "부스 인증",
-};
-// 게임·투표·부스 인증은 참가자 홈에 따로 놓이지 않고 '참여하기' 안에 모인다(2026-12-01). 저장되는 값(순서·숨김)은
-// 그대로이고, 아래 두 묶음의 제목만 참가자가 실제로 보는 위치를 말한다.
+// One name per feature: the plan's names, read from the one table the home, the 참여하기 list and the screens' headers use.
+const MENU_LABELS = HOME_MENU_LABELS;
+// 2026-12-16 (기획안 p107, 소유자 요청): 모바일 티켓·신청 정보·공지사항·프로그램은 홈의 기본 네 칸이고, 아래 「추가 메뉴」는
+// 운영자가 켠 기능마다 네 칸 밑에 한 줄씩 나타난다(표시·순서). 룰렛은 홈에 따로 놓이지 않고 「참여 프로그램 모두 보기」
+// 안에 있다. 저장되는 값은 같은 homeMenus(order·hidden)이다.
 const MENU_GROUPS: Array<{ label: string; keys: ConfigurableHomeMenu[] }> = [
-  { label: "홈에 보이는 메뉴", keys: ["notice"] },
-  { label: "참여하기 안의 항목 (표시·순서)", keys: ["lucky", "roulette", "vote", "stamp"] },
+  { label: "홈 기본 칸", keys: ["notice"] },
+  { label: "홈 아래 추가 메뉴 (표시·순서)", keys: ["lucky", "vote", "quiz", "qa", "survey", "stamp", "photo", "venue", "board"] },
+  { label: "참여 프로그램 모두 보기 안의 항목", keys: ["roulette"] },
 ];
 
 type PageFields = {
@@ -89,6 +91,12 @@ type Snapshot = {
   availablePrograms: HomeProgram[];
   programOptions: Array<HomeProgram & { available: boolean }>;
   unavailableMenus: ConfigurableHomeMenu[];
+  // 행사장 정보 has something to open (the 장소 안내 feature is on and a place is entered); the 장소 switch is read per view.
+  venueFilled: boolean;
+  /** The ranked team vote has teams; the 투표/설문 row and the 참여하기 vote row read it. */
+  rankedVote: boolean;
+  /** The program page publishes a timetable picture (the 프로그램 tile's line). */
+  hasTimetable: boolean;
   // Approved participant photos, as the photo-first layout will show them.
   previewPhotos: HomePhoto[];
 };
@@ -255,17 +263,13 @@ function parseSnapshot(
     homeMenus: normalizeHomeMenus(published.homeMenus),
   };
   const enabled = new Set(Array.isArray(event.features) ? event.features.filter((value): value is string => typeof value === "string") : []);
-  const programOptions: Array<HomeProgram & { available: boolean }> = Array.isArray(workspace.modules) ? workspace.modules.flatMap((value) => {
-    const module = record(value);
-    return typeof module?.id === "string" && typeof module.title === "string"
-      ? [{ id: module.id, title: module.title, available: module.published === true && module.status !== "DRAFT" && enabled.has(text(module.type)) }] : [];
-  }) : [];
-  const availablePrograms: HomeProgram[] = programOptions.filter((item) => item.available).map(({ id, title }) => ({ id, title }));
-  const unavailableMenus: ConfigurableHomeMenu[] = [
-    ...(!enabled.has("draw") ? ["lucky" as const, "roulette" as const] : []),
-    ...(!enabled.has("poll") ? ["vote" as const] : []),
-    ...(!enabled.has("stamp") ? ["stamp" as const] : []),
-  ];
+  // The modules and which of them the home lists, by the one rule the library keeps (published, not a draft, feature on).
+  const programOptions: Array<HomeProgram & { available: boolean }> = moduleOptions(workspace.modules, enabled);
+  const availablePrograms: HomeProgram[] = publishedPrograms(workspace.modules, enabled);
+  const rankedVote = Array.isArray(workspace.teams) && workspace.teams.some((team) => typeof record(team)?.id === "string" && typeof record(team)?.name === "string");
+  const venueFilled = venueHasInfo(enabled, workspace.venue);
+  // 추가 메뉴 (2026-12-16): a module-backed entry needs its feature; the venue entry needs 장소 안내 and a place.
+  const unavailableMenus: ConfigurableHomeMenu[] = [...featureUnavailableMenus(enabled), ...(!venueFilled ? ["venue" as const] : [])];
   const publishedPageFields: PageFields = {
     intro: text(published.intro) || text(branding.tagline) || text(event.name),
     accent: validAccent(published.accent),
@@ -293,6 +297,9 @@ function parseSnapshot(
     availablePrograms,
     programOptions,
     unavailableMenus,
+    venueFilled,
+    rankedVote,
+    hasTimetable: timetableHasImage(workspace.timetable),
     // Same rule as the public page: only approved photos, and only while the
     // 사진 feature is on. The console reads them through its own authorized route.
     previewPhotos: enabled.has("photo")
@@ -1374,12 +1381,12 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
         }),
   } as CSSProperties;
   // The switch is offered only while something the phone draws differs from the published page (W56).
-  const drawnMenus = (menus: HomeMenus, showAnnouncements: boolean) => JSON.stringify(homeEntries(menus,
-    [...state.unavailableMenus, ...(showAnnouncements ? [] : ["notice" as const])], state.availablePrograms, state.availablePrograms.length > 0));
+  const drawnMenus = (menus: HomeMenus, fields: PageFields) => JSON.stringify([homeEntries(menus,
+    [...state.unavailableMenus, ...(fields.showAnnouncements ? [] : ["notice" as const])], state.availablePrograms, state.availablePrograms.length > 0, state.venueFilled && fields.showVenue, state.rankedVote), fields.showPrograms]);
   const canCompare = Boolean(state.publishedAt) && (upload !== null ||
     (Object.keys(state.form.homeStyle) as (keyof HomeStyle)[]).some((key) => state.form.homeStyle[key] !== state.publishedDesign.homeStyle[key]) ||
     !sameHomeImage(state.form.keyvisual, state.publishedDesign.keyvisual) ||
-    drawnMenus(state.form.homeMenus, state.pageFields.showAnnouncements) !== drawnMenus(state.publishedDesign.homeMenus, state.publishedPageFields.showAnnouncements) ||
+    drawnMenus(state.form.homeMenus, state.pageFields) !== drawnMenus(state.publishedDesign.homeMenus, state.publishedPageFields) ||
     state.pageFields.accent !== state.publishedPageFields.accent);
   if (!canCompare && previewSource !== "draft") setPreviewSource("draft");
   const showingPublished = canCompare && previewSource === "published";
@@ -1675,9 +1682,14 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                   homeStyle={showingPublished ? state.publishedDesign.homeStyle : state.form.homeStyle}
                   accent={showingPublished ? state.publishedPageFields.accent : state.pageFields.accent}
                   homeMenus={showingPublished ? state.publishedDesign.homeMenus : state.form.homeMenus}
+                  intro={showingPublished ? state.publishedPageFields.intro : state.pageFields.intro}
                   programs={state.availablePrograms}
                   photos={state.previewPhotos}
                   hasPrograms={state.availablePrograms.length > 0}
+                  venueInfo={state.venueFilled && (showingPublished ? state.publishedPageFields.showVenue : state.pageFields.showVenue)}
+                  programsOpen={showingPublished ? state.publishedPageFields.showPrograms : state.pageFields.showPrograms}
+                  hasTimetable={state.hasTimetable}
+                  rankedVote={state.rankedVote}
                   unavailable={[
                     ...state.unavailableMenus,
                     ...(!(showingPublished ? state.publishedPageFields.showAnnouncements : state.pageFields.showAnnouncements) ? ["notice" as const] : []),
@@ -1733,6 +1745,10 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                     programs={state.availablePrograms}
                     photos={state.previewPhotos}
                     unavailable={state.unavailableMenus}
+                    venueInfo={state.venueFilled && state.pageFields.showVenue}
+                    programsOpen={state.pageFields.showPrograms}
+                    hasTimetable={state.hasTimetable}
+                    rankedVote={state.rankedVote}
                     disabled={editsLocked}
                     onLayout={selectLayout}
                   />
@@ -1916,8 +1932,9 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
               {panel === "menus" ? (
                 <fieldset className={studio.bare} disabled={Boolean(commandBusy || conflict || state.archived)}>
                   <legend className="sr-only">메뉴 표시와 순서</legend>
-            <p className={styles.help}>모바일 티켓과 내 신청 정보는 항상 제공됩니다. 게임·투표·부스 인증은 홈의 ‘참여하기’ 안에 모여 보이며, 여기서는 그 안의 표시와 순서를 정합니다. 꺼진 기능과 미게시 프로그램은 참가자에게 표시되지 않습니다.</p>
+            <p className={styles.help}>모바일 티켓·신청 정보·공지사항·프로그램은 홈의 기본 네 칸입니다(프로그램은 ‘프로그램 일정 보기’ 스위치를 따릅니다). 켜 둔 기능은 네 칸 아래 추가 메뉴로 나타나며, 여기서 표시와 순서를 정합니다. 꺼진 기능, 게시된 프로그램이 없는 종류, 장소가 비어 있는 행사장 정보는 참가자에게 표시되지 않습니다. 룰렛은 ‘참여 프로그램 모두 보기’ 안에 있습니다.</p>
             {MENU_GROUPS.map((group) => {
+              const emptyKinds = emptyExtraMenus(state.unavailableMenus, state.availablePrograms, state.rankedVote);
               const ordered = state.form.homeMenus.order.filter((key) => group.keys.includes(key));
               return <div key={group.label} className={styles.menuGroup}>
                 <h3 className={styles.menuGroupTitle}>{group.label}</h3>
@@ -1928,18 +1945,19 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                       updateForm((form) => ({ ...form, homeMenus: { ...form.homeMenus,
                         hidden: checked ? form.homeMenus.hidden.filter((item) => item !== key) : [...form.homeMenus.hidden, key] } }));
                     }} />
-                    {MENU_LABELS[key]}{state.unavailableMenus.includes(key) || (key === "notice" && !state.pageFields.showAnnouncements) ? <span className={styles.menuNote}>공개 조건 꺼짐</span> : null}
+                    {MENU_LABELS[key]}{state.unavailableMenus.includes(key) || (key === "notice" && !state.pageFields.showAnnouncements) || (key === "venue" && !state.pageFields.showVenue) ? <span className={styles.menuNote}>공개 조건 꺼짐</span> : emptyKinds.includes(key) ? <span className={styles.menuNote}>{key === "vote" ? "게시된 투표·팀 없음" : "게시된 프로그램 없음"}</span> : null}
                   </label>
-                  <span className={styles.menuMove}>
+                  {/* A group of one has nothing to reorder. */}
+                  {ordered.length > 1 ? <span className={styles.menuMove}>
                     <ProductButton type="button" variant="ghost" aria-label={`${MENU_LABELS[key]} 위로 이동`} disabled={index === 0} onClick={() => moveHomeMenu(key, -1)}>↑</ProductButton>
                     <ProductButton type="button" variant="ghost" aria-label={`${MENU_LABELS[key]} 아래로 이동`} disabled={index === ordered.length - 1} onClick={() => moveHomeMenu(key, 1)}>↓</ProductButton>
-                  </span>
+                  </span> : null}
                 </li>)}</ol>
               </div>;
             })}
             <div className={styles.menuGroup}>
               <h3 className={styles.menuGroupTitle}>개별 참여 프로그램</h3>
-              <p className={styles.help}>선택한 프로그램으로 바로 가는 링크를 홈에 추가합니다.</p>
+              <p className={styles.help}>선택한 프로그램으로 바로 가는 줄을 홈의 추가 메뉴에 더합니다. 추첨 결과는 럭키드로우 메뉴를 숨기면 함께 숨겨집니다.</p>
               {programOptions.length ? <ol className={styles.menuRows}>{programOptions.map((program) => {
                 const selected = state.form.homeMenus.programs.includes(program.id);
                 const position = state.form.homeMenus.programs.indexOf(program.id);
@@ -2057,9 +2075,14 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                   homeStyle={showingPublished ? state.publishedDesign.homeStyle : state.form.homeStyle}
                   accent={showingPublished ? state.publishedPageFields.accent : state.pageFields.accent}
                   homeMenus={showingPublished ? state.publishedDesign.homeMenus : state.form.homeMenus}
+                  intro={showingPublished ? state.publishedPageFields.intro : state.pageFields.intro}
                   programs={state.availablePrograms}
                   photos={state.previewPhotos}
                   hasPrograms={state.availablePrograms.length > 0}
+                  venueInfo={state.venueFilled && (showingPublished ? state.publishedPageFields.showVenue : state.pageFields.showVenue)}
+                  programsOpen={showingPublished ? state.publishedPageFields.showPrograms : state.pageFields.showPrograms}
+                  hasTimetable={state.hasTimetable}
+                  rankedVote={state.rankedVote}
                   unavailable={[
                     ...state.unavailableMenus,
                     ...(!(showingPublished ? state.publishedPageFields.showAnnouncements : state.pageFields.showAnnouncements) ? ["notice" as const] : []),

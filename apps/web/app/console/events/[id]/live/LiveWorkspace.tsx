@@ -22,6 +22,7 @@ import { RefreshIcon } from "../../../console-ui/ConsoleIcons";
 import { displayChoices, displayKey, displayPayload, liveCues, currentDisplayLabel, quizPin, quizPinsMatch, quizRotates, QUIZ_STALE_MS, type QuizReread } from "./live-schedule";
 import { parseLiveModel, type LiveModel, type LiveModule } from "./live-model";
 import { useLiveCommand } from "./useLiveCommand";
+import CheckinStats from "./CheckinStats";
 import { LiveCuesPane, LiveScreenBlock, LiveSidePane, LiveStagePane, type LiveConfirm } from "./LivePanes";
 import styles from "./live.module.css";
 
@@ -199,7 +200,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
         <section className={styles.gate} aria-labelledby="live-gate-heading" data-live-gate="before">
           <h2 id="live-gate-heading">행사를 진행 중 단계로 바꾸면 사용할 수 있습니다</h2>
           <p>현장 모드는 행사 당일에 무대 옆에서 켜 두는 진행 화면입니다. 지금은 {model.stage === "DRAFT" ? "준비 중" : "운영 준비"} 단계입니다.</p>
-          <ProductLink variant="primary" href={`${base}/settings#settings-stage`}>행사 설정에서 단계 바꾸기</ProductLink>
+          <ProductLink variant="primary" href={`${base}#event-stage`}>개요에서 단계 바꾸기</ProductLink>
         </section>
       </ConsolePage>
     );
@@ -329,6 +330,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
         <ProductLink variant="ghost" size="sm" href={`${base}/participants`}>명단 보기</ProductLink>
         {/* 2026-12-02 freeze (H10): the /staff link is hidden while the staff entry is deferred. */}
       </span>
+      <CheckinStats eventId={eventId} eventName={model.eventName} readAt={readAt} />
     </div>
   );
   const fresh = (

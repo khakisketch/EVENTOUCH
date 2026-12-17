@@ -8,6 +8,9 @@ import { publicEventDate } from "../../../lib/public-event-date";
 import { useScreenWakeLock } from "../../../lib/use-screen-wake-lock";
 import { BangIcon, InfoIcon } from "../../console/console-ui/ConsoleIcons";
 import JoinCard from "./JoinCard";
+import { useDrawBoardKeys, type DrawKeyPhase, type DrawKeyProgram } from "./draw-board-keys";
+import { quizBoardFields, quizLiveSelected } from "./quiz-board-scene";
+import { useQuizBoardKeys, type QuizLiveView } from "./quiz-board-keys";
 
 // Venue-screen status vocabulary (design-system application 2026-11-20): every
 // state is an icon, words and a tone on the dark stage; colour never carries
@@ -99,6 +102,8 @@ type DrawWinner = {
   kind?: "PERSON" | "COMPANY";
   luckyNumber?: number | null;
   tier?: string;
+  /** The server withholds the name until its clock passes identityRevealAt. */
+  identityHidden?: boolean;
 };
 type DrawOutcome = { id: string; at: string; programName: string; winners: DrawWinner[] };
 type BoardModule = {
@@ -111,6 +116,8 @@ type BoardModule = {
   resultsHidden: boolean;
   revealed: boolean;
   answer: string;
+  /** Quiz only, public once revealed. */
+  answers: string[];
   /** Participation state; the quiz problem scene needs OPEN. */
   status: string;
   /** Aggregate quiz response count (public, who-free); polls use counts. */
@@ -131,9 +138,17 @@ type DisplaySelection = {
   moduleId: string | null;
   noticeId: string | null;
   drawId: string;
+  /** A draw program's scene before any result: the board waits for the first draw. */
+  ready: boolean;
+  programId: string;
 };
+type DrawLook = { textColor: string; bgColor: string; bgImage: string };
 type BoardData = {
   enabled: boolean;
+  eventId: string;
+  luckyDigits: number;
+  drawLook: DrawLook | null;
+  drawPrograms: DrawKeyProgram[];
   name: string;
   date: string;
   venueName: string;
@@ -143,6 +158,10 @@ type BoardData = {
   questions: BoardQuestion[];
   photos: BoardPhoto[];
   display: DisplaySelection;
+  /** Client logo for the quiz opening scene (the published page logo; empty when none). */
+  logo: string;
+  quizLive: QuizLiveView | null;
+  quizConfig: { menuTitle: string; textColor: string; bgColor: string };
 };
 
 type BoardState =
@@ -172,8 +191,11 @@ function prefersReducedMotion(): boolean {
 function toBoard(
   slug: string,
   data: {
-    event?: { name?: unknown; date?: unknown; features?: unknown } | null;
+    event?: { id?: unknown; name?: unknown; date?: unknown; features?: unknown } | null;
     workspace?: {
+      luckyDigits?: unknown;
+      drawStyle?: unknown;
+      drawPrograms?: unknown;
       venue?: { name?: unknown } | null;
       notices?: unknown;
       program?: unknown;
@@ -181,6 +203,9 @@ function toBoard(
       questions?: unknown;
       photos?: unknown;
       display?: unknown;
+      quizLive?: unknown;
+      quizConfig?: unknown;
+      branding?: unknown;
     } | null;
   }
 ): BoardData | null {
@@ -236,6 +261,7 @@ function toBoard(
                   ...(kind ? { kind } : {}),
                   ...(luckyNumber !== undefined ? { luckyNumber } : {}),
                   ...(typeof person.tier === "string" && person.tier ? { tier: person.tier } : {}),
+                  ...(person.identityHidden === true ? { identityHidden: true } : {}),
                 }];
               });
               return [{ id: record.id, at: text(record.at), programName: text(record.programName), winners }];
@@ -254,6 +280,7 @@ function toBoard(
           resultsHidden: module.resultsHidden === true,
           revealed: module.revealed === true,
           answer: text(module.answer),
+          answers: Array.isArray(module["answers"]) ? module["answers"].filter((item): item is string => typeof item === "string") : [],
           status: text(module.status),
           responseCount: Number(module.count) || 0,
           drawHistory,
@@ -304,12 +331,34 @@ function toBoard(
     moduleId: typeof selection.moduleId === "string" ? selection.moduleId : null,
     noticeId: typeof selection.noticeId === "string" ? selection.noticeId : null,
     drawId: text(selection.drawId),
+    ready: selection.ready === true && !text(selection.drawId),
+    programId: text(selection.programId),
   };
   const venue =
     typeof workspace.venue === "object" && workspace.venue !== null
       ? (workspace.venue as Record<string, unknown>)
       : {};
+  const hex = (value: unknown) => (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : "");
+  const styleSource = typeof workspace.drawStyle === "object" && workspace.drawStyle !== null
+    ? (workspace.drawStyle as Record<string, unknown>) : null;
+  const bgFile = styleSource && typeof styleSource.bgImage === "object" && styleSource.bgImage !== null
+    ? text((styleSource.bgImage as Record<string, unknown>).fileId) : "";
+  const drawLook: DrawLook | null = styleSource
+    ? { textColor: hex(styleSource.textColor), bgColor: hex(styleSource.bgColor),
+        bgImage: /^[A-Za-z0-9_-]{1,160}$/.test(bgFile) ? `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(bgFile)}` : "" }
+    : null;
+  const drawPrograms: DrawKeyProgram[] = Array.isArray(workspace.drawPrograms)
+    ? workspace.drawPrograms.flatMap((item) => {
+        if (typeof item !== "object" || item === null) return [];
+        const program = item as Record<string, unknown>;
+        if (typeof program.id !== "string" || typeof program.moduleId !== "string") return [];
+        return [{ id: program.id, moduleId: program.moduleId, status: text(program.status), quota: Number(program.quota) || 0, winnerCount: Number(program.winnerCount) || 0 }];
+      })
+    : [];
   return {
+    luckyDigits: Number.isInteger(workspace.luckyDigits) && Number(workspace.luckyDigits) >= 1 && Number(workspace.luckyDigits) <= 9 ? Number(workspace.luckyDigits) : 2,
+    drawLook: drawLook && (drawLook.textColor || drawLook.bgColor || drawLook.bgImage) ? drawLook : null,
+    drawPrograms,
     enabled: Array.isArray(data.event.features) && data.event.features.includes("screen"),
     name: text(data.event.name),
     date: text(data.event.date),
@@ -322,6 +371,7 @@ function toBoard(
     questions,
     photos,
     display,
+    ...quizBoardFields(slug, data.event.id, workspace),
   };
 }
 
@@ -337,10 +387,63 @@ function sessionLive(session: ProgramItem, fallbackDate: string, now: number): b
 }
 
 function displayedDraw(board: BoardData): DrawOutcome | null {
-  if (board.display.type !== "draw") return null;
+  if (board.display.type !== "draw" || board.display.ready) return null;
   const history = board.modules.find((module) => module.id === board.display.moduleId && module.type === "draw")?.drawHistory;
   // Old selections without a result ID still follow the latest published draw.
   return (board.display.drawId ? history?.find((result) => result.id === board.display.drawId) : history?.[0]) ?? null;
+}
+
+const IDENTITY_PENDING = "이름 공개 준비 중";
+
+function padLucky(value: number, digits: number): string {
+  return String(value).padStart(Math.max(1, digits), "0");
+}
+
+// Local spin while the operator holds the draw open (idle -> spinning). The
+// digits are decoration only; the real number comes from the server result.
+function SpinningNumber({ digits, reduceMotion }: { digits: number; reduceMotion: boolean }) {
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    if (reduceMotion) return;
+    const timer = window.setInterval(() => setFrame((value) => value + 1), 70);
+    return () => window.clearInterval(timer);
+  }, [reduceMotion]);
+  const cells = Array.from({ length: digits }, (_, index) =>
+    reduceMotion ? "-" : String((frame * 7 + index * 3 + Math.floor(Math.random() * 10)) % 10));
+  return (
+    <div className={drawStyles.revealMoment} role="status" aria-live="polite">
+      <p className={drawStyles.revealLabel}>럭키번호</p>
+      <div
+        className={`${drawStyles.slotWindow} ${drawStyles.slotWindowRevealing}`}
+        style={{ maxWidth: `${digits * 390}px`, gridTemplateColumns: `repeat(${digits}, minmax(0, 1fr))` }}
+        aria-hidden="true"
+      >
+        {cells.map((cell, index) => <span className={drawStyles.slotBlank} key={index}>{cell}</span>)}
+        <span className={drawStyles.slotSweep} />
+      </div>
+      <span className={drawStyles.visuallyHidden}>추첨 중입니다.</span>
+    </div>
+  );
+}
+
+const CONFETTI_PIECES = 28;
+function Confetti() {
+  return (
+    <div className={drawStyles.confetti} aria-hidden="true">
+      {Array.from({ length: CONFETTI_PIECES }, (_, index) => (
+        <span
+          key={index}
+          className={drawStyles.confettiPiece}
+          style={{
+            "--confetti-x": `${(index * 37) % 100}%`,
+            "--confetti-delay": `${(index % 7) * 90}ms`,
+            "--confetti-drift": `${((index * 53) % 41) - 20}vw`,
+            "--confetti-tone": index % 3,
+          } as React.CSSProperties}
+        />
+      ))}
+    </div>
+  );
 }
 
 function DrawReveal({
@@ -348,14 +451,34 @@ function DrawReveal({
   moduleTitle,
   animate,
   onRevealComplete,
+  digits,
+  spin,
 }: {
   outcome: DrawOutcome | null;
   moduleTitle: string;
   animate: boolean;
   onRevealComplete: (id: string) => void;
+  digits: number;
+  spin: DrawKeyPhase;
 }) {
   const [completedOutcomeId, setCompletedOutcomeId] = useState<string | null>(null);
   const [reduceMotion] = useState(prefersReducedMotion);
+  // The name arrives a few seconds after the number: when an outcome that was
+  // shown without identity gains it, the stage celebrates once.
+  const pendingIdentityRef = useRef<Set<string>>(new Set());
+  const [confettiId, setConfettiId] = useState<string | null>(null);
+  const identityHidden = Boolean(outcome?.winners.some((winner) => winner.identityHidden));
+  useEffect(() => {
+    if (!outcome) return;
+    if (identityHidden) {
+      pendingIdentityRef.current.add(outcome.id);
+      return;
+    }
+    if (!pendingIdentityRef.current.delete(outcome.id) || reduceMotion) return;
+    setConfettiId(outcome.id);
+    const timer = window.setTimeout(() => setConfettiId((current) => current === outcome.id ? null : current), 5200);
+    return () => window.clearTimeout(timer);
+  }, [outcome?.id, identityHidden, reduceMotion]);
   const revealing = Boolean(outcome && animate && !reduceMotion && completedOutcomeId !== outcome.id);
   useEffect(() => {
     if (!outcome || !animate || completedOutcomeId === outcome.id) {
@@ -377,7 +500,9 @@ function DrawReveal({
   const luckyNumber = singleWinner?.kind === "PERSON" && Number.isSafeInteger(singleWinner.luckyNumber)
     ? singleWinner.luckyNumber as number
     : null;
-  const luckyDigits = luckyNumber === null ? [] : String(luckyNumber).split("");
+  const luckyDigits = luckyNumber === null ? [] : padLucky(luckyNumber, digits).split("");
+
+  if (spin !== "idle") return <SpinningNumber digits={Math.max(1, digits)} reduceMotion={reduceMotion} />;
 
   if (!outcome) {
     return (
@@ -432,11 +557,15 @@ function DrawReveal({
           </div>
           <div className={drawStyles.personIdentity}>
             <span className={drawStyles.winnerKind}>당첨 참가자</span>
-            <strong className={drawStyles.personName}>{singleWinner.name || "이름 정보 없음"}</strong>
-            {singleWinner.company ? <span className={drawStyles.winnerCompany}>{singleWinner.company}</span> : null}
+            {singleWinner.identityHidden
+              ? <strong className={`${drawStyles.personName} ${drawStyles.identityPending}`} role="status">{IDENTITY_PENDING}</strong>
+              : <strong className={drawStyles.personName}>{singleWinner.name || "이름 정보 없음"}</strong>}
+            {/* The affiliation line is always mounted so the number never moves when the identity appears. */}
+            <span className={drawStyles.winnerCompany} aria-hidden={singleWinner.company ? undefined : true}>{singleWinner.company || "\u00a0"}</span>
             {singleWinner.tier ? <span className={drawStyles.winnerTier}>{singleWinner.tier}</span> : null}
           </div>
         </section>
+        {confettiId === outcome.id ? <Confetti /> : null}
       </div>
     );
   }
@@ -446,11 +575,12 @@ function DrawReveal({
       <div className={drawStyles.resultStage} key={outcome.id}>
         <section className={drawStyles.personNameOutcome} aria-label="당첨 참가자">
           <span className={drawStyles.winnerKind}>당첨 참가자</span>
-          <strong className={drawStyles.fallbackPersonName}>{singleWinner.name || "이름 정보 없음"}</strong>
+          <strong className={drawStyles.fallbackPersonName}>{singleWinner.identityHidden ? (singleWinner.luckyNumber === null ? "당첨자 확인 중" : IDENTITY_PENDING) : singleWinner.name || "이름 정보 없음"}</strong>
           {singleWinner.company ? <span className={drawStyles.winnerCompany}>{singleWinner.company}</span> : null}
           {singleWinner.luckyNumber === null ? <span className={drawStyles.numberUnavailable}>럭키번호 미발급</span> : null}
           {singleWinner.tier ? <span className={drawStyles.winnerTier}>{singleWinner.tier}</span> : null}
         </section>
+        {confettiId === outcome.id ? <Confetti /> : null}
       </div>
     );
   }
@@ -481,6 +611,8 @@ function DrawReveal({
               : null;
             const winnerDisplayName = isCompany
               ? winner.company || winner.name || "업체 정보 없음"
+              : winner.identityHidden
+                ? IDENTITY_PENDING
               : winner.kind === "PERSON"
                 ? winner.name || "이름 정보 없음"
                 : winner.name || winner.company || "당첨 정보 없음";
@@ -492,7 +624,7 @@ function DrawReveal({
                 <span className={drawStyles.winnerKind}>
                   {isCompany ? "당첨 업체" : winner.kind === "PERSON" ? "당첨 참가자" : "당첨 결과"}
                 </span>
-                {number !== null ? <strong className={drawStyles.gridLuckyNumber}>{number}</strong> : null}
+                {number !== null ? <strong className={drawStyles.gridLuckyNumber}>{padLucky(number, digits)}</strong> : null}
                 <strong className={drawStyles.winnerName}>{winnerDisplayName}</strong>
                 {winner.kind === "PERSON" && winner.company ? <span className={drawStyles.winnerCompany}>{winner.company}</span> : null}
                 {winner.kind === "PERSON" && winner.luckyNumber === null ? <span className={drawStyles.numberUnavailable}>럭키번호 미발급</span> : null}
@@ -504,6 +636,7 @@ function DrawReveal({
       ) : (
         <p className={drawStyles.emptyOutcome}>이번 추첨 결과가 없습니다.</p>
       )}
+      {confettiId === outcome.id ? <Confetti /> : null}
     </div>
   );
 }
@@ -538,7 +671,12 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
   const visibleDrawReady = state.kind === "ready" && (
     state.data.display.type === "draw" || state.data.modules.some((module) => module.type === "draw")
   );
-  const pollDelay = visibleDrawReady
+  const quizKeys = useQuizBoardKeys(
+    state.kind === "ready" ? state.data.quizLive : null,
+    state.kind === "ready" ? state.data.eventId : "",
+    state.kind === "ready" && state.data.display.type === "quiz" && state.data.quizLive !== null,
+  );
+  const pollDelay = visibleDrawReady || quizKeys.live
     ? ACTIVE_DRAW_POLL_MS
     : POLL_MS;
   const onRevealComplete = useCallback((id: string) => {
@@ -549,6 +687,27 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
     displayedDrawIdRef.current = undefined;
     setRevealId(null);
   }, [slug]);
+
+  // Space-bar draw (operator session only). The key logic lives in draw-board-keys.ts.
+  const refreshNowRef = useRef<() => void>(() => {});
+  const boardReady = state.kind === "ready" ? state.data : null;
+  const drawScene = boardReady !== null && boardReady.display.type === "draw" && !boardReady.display.hidden;
+  const keyProgram = drawScene
+    ? boardReady.drawPrograms.find((program) =>
+        (boardReady.display.programId ? program.id === boardReady.display.programId : program.moduleId === boardReady.display.moduleId) &&
+        program.status === "OPEN" && program.winnerCount < program.quota) ?? null
+    : null;
+  const drawKeys = useDrawBoardKeys({
+    eventId: boardReady?.eventId ?? "",
+    active: drawScene && Boolean(boardReady?.eventId),
+    program: keyProgram,
+    onDrawn: () => refreshNowRef.current(),
+  });
+  const shownDrawId = boardReady ? displayedDraw(boardReady)?.id ?? null : null;
+  const settleDraw = drawKeys.settle;
+  useEffect(() => {
+    if (drawKeys.drawnId && shownDrawId === drawKeys.drawnId) settleDraw();
+  }, [shownDrawId, drawKeys.drawnId, settleDraw]);
 
   useEffect(() => {
     let stopped = false;
@@ -654,9 +813,16 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
       void refresh();
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
+    refreshNowRef.current = () => {
+      if (timer === null || stopped) return;
+      window.clearTimeout(timer);
+      timer = null;
+      void refresh();
+    };
     void refresh();
     return () => {
       stopped = true;
+      refreshNowRef.current = () => {};
       inFlight?.abort();
       document.removeEventListener("visibilitychange", onVisibilityChange);
       if (timer !== null) window.clearTimeout(timer);
@@ -780,6 +946,8 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
         </div>
       ),
     };
+  } else if (data.display.type === "quiz" && quizKeys.live && (selected = quizLiveSelected(data, quizKeys.live, quizKeys.view, quizKeys.hint))) {
+    // The live quiz scene is built in quiz-board-scene.tsx.
   } else if (data.display.type === "quiz" && module && module.type === "quiz" && (module.revealed || module.status === "OPEN" || module.status === "CLOSED")) {
     // The answer renders only behind module.revealed (the public projection withholds it
     // until then). Once revealed the quiz no longer takes responses, so the card says it
@@ -813,8 +981,10 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
         <DrawReveal
           outcome={outcome}
           moduleTitle={module.title}
-          animate={Boolean(outcome && revealId === outcome.id)}
+          animate={Boolean(outcome && revealId === outcome.id && outcome.id !== drawKeys.drawnId)}
           onRevealComplete={onRevealComplete}
+          digits={data.luckyDigits}
+          spin={drawKeys.phase}
         />
       ),
     };
@@ -854,8 +1024,18 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
 
   if (selected) {
     const drawSelected = data.display.type === "draw";
+    const look = drawSelected ? data.drawLook : null;
+    const lookStyle = look ? ({
+      ...(look.textColor ? { "--stage-ink": look.textColor, "--stage-gold-bright": look.textColor, "--stage-muted": look.textColor } : {}),
+      ...(look.bgColor ? { "--draw-bg-edge": look.bgColor, "--draw-bg-mid": look.bgColor, "--draw-bg-far": look.bgColor } : {}),
+      ...(look.bgImage ? {
+        backgroundImage: `linear-gradient(rgb(0 0 0 / 38%), rgb(0 0 0 / 38%)), url("${look.bgImage}")`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      } : {}),
+    } as React.CSSProperties) : undefined;
     return (
-      <section className={`display-board ${drawSelected ? drawStyles.cinematicBoard : stageStyles.dark}`} aria-live="off">
+      <section className={`display-board ${drawSelected ? drawStyles.cinematicBoard : stageStyles.dark}`} style={lookStyle} aria-live="off">
         <header className="display-header">
           {!drawSelected ? <span className="display-brand">EVENTOUCH</span> : null}
           {stale ? <StaleNotice since={staleLine}>연결 확인 중 · 마지막 화면입니다</StaleNotice> : null}
@@ -882,6 +1062,7 @@ export default function DisplayBoard({ slug, publicBase = null }: { slug: string
           </article>
           {selected.join && !drawSelected ? <JoinCard slug={slug} publicBase={publicBase} purpose={selected.joinPurpose} /> : null}
         </div>
+        {drawSelected && drawKeys.notice ? <p className={drawStyles.keyNotice} role="status">{drawKeys.notice}</p> : null}
         {drawSelected
           ? data.venueName ? <footer className="display-footer"><span>{data.venueName}</span></footer> : null
           : data.venueName ? <footer className="display-footer"><span>{data.venueName}</span></footer> : null}

@@ -52,7 +52,11 @@ async function main() {
     await attendee.goto(eventUrl, { waitUntil: 'networkidle' });
     await attendee.locator('[data-guide-when]').waitFor();
     await attendee.getByRole('heading', { name: '합성 프로그램 일정', exact: true }).waitFor();
-    await attendee.locator('#public-venue').getByRole('heading', { name: '장소', exact: true }).waitFor(); // the venue section's own heading, not any other 장소 text
+    // AD1 (2026-12-10): the venue is one fold row of the guide (no 장소 heading of its own); tapping the place opens its card.
+    const venueFold = attendee.locator('details#public-venue');
+    await venueFold.locator('summary[data-guide-where]').waitFor();
+    if (!await venueFold.evaluate(element => element.open)) await venueFold.locator(':scope > summary').click();
+    await attendee.waitForFunction(() => document.querySelector('details#public-venue')?.open === true);
     const publicProgramDates = async () => attendee.getByRole('region', { name: '일정', exact: true }).locator('h3 time[datetime]').evaluateAll(elements => elements.map(element => element.getAttribute('datetime')));
     assert.deepEqual(await publicProgramDates(), ['2027-01-16', '2027-01-17'], 'each program day exposes its actual date in datetime');
     await screen.goto(`${fixture.baseUrl}/screen/${fixture.slug}`, { waitUntil: 'networkidle' });
@@ -214,7 +218,9 @@ async function main() {
     assert.equal(await attendee.locator('#public-venue').count(), 0);
     await attendee.goto(`${eventUrl}/home`, { waitUntil: 'networkidle' });
     await attendee.getByRole('button', { name: /^모바일 티켓/u }).waitFor();
-    assert.equal(await attendee.getByRole('button', { name: /^공지사항/u }).count(), 0);
+    // 2026-12-16 (AG1): 공지사항은 기본 네 칸의 하나라 칸은 남고, 메뉴를 끄면 칸이 공지를 내보이지 않는다(「아직 없어요」).
+    assert.equal(await attendee.getByRole('button', { name: /^공지사항/u }).count(), 1);
+    assert.match(await attendee.getByRole('button', { name: /^공지사항/u }).innerText(), /아직 없어요/);
     await ticketPage.reload({ waitUntil: 'networkidle' });
     await ticketPage.getByText('2027-01-16', { exact: true }).first().waitFor();
     await registration.reload({ waitUntil: 'networkidle' });

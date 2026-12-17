@@ -1,5 +1,5 @@
 'use strict';
-const { openSettingsFeatures, openStageFold, messageStep, openSettingsBasics, settleLayout, openRecipientList, closeRecipientList, openMessagePanel, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
+const { openSettingsFeatures, messageStep, openSettingsBasics, settleLayout, openRecipientList, closeRecipientList, openMessagePanel, openMessageMore, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 
 
 // Event-close paired journey: one operator closes out a LIVE event end to
@@ -390,7 +390,9 @@ async function main() {
     await page.locator('#login-password').fill(FIXTURE_PASSWORD);
     await page.getByRole('button', { name: '로그인', exact: true }).click();
     await page.waitForURL(/\/console/, { timeout: 15000 });
-    await page.locator('#console-event-directory').first().waitFor({ state: 'visible', timeout: 15000 });
+    // AF1 (owner 2026-12-14): signing in with exactly one 진행 중 event lands on that event's overview instead of the list.
+    await page.locator('#console-event-directory, #event-metrics-heading').first().waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(new URL(page.url()).pathname, eventPath(''), 'the sole running event opens straight from the sign-in landing');
     {
       const me = await helpers.requestJson(baseUrl, '/api/auth/me', {
         cookie: `etko_session=${sessionValue(ownerCookie)}`,
@@ -410,8 +412,15 @@ async function main() {
     const moduleCard = () => page.locator('li').filter({
       has: page.getByRole('heading', { name: MODULE_TITLE }),
     });
-    const stagePanelReady = () => page.getByRole('button', { name: /단계로 전환/, exact: false }).first()
-      .waitFor({ state: 'visible', timeout: 15000 });
+    // 2026-12-14 (AF6): the stage transition is on the overview's 「진행 단계」 card. Its next stage's panel opens on arrival from a
+    // #event-stage link; a plain visit opens it with one press on the bar.
+    const stageCard = page.locator('section#event-stage');
+    const stagePanelReady = async (act) => {
+      await stageCard.waitFor({ state: 'visible', timeout: 15000 });
+      const panel = stageCard.locator('[role="region"][aria-label$=" 단계"]');
+      if (!await panel.count()) await act('open', () => stageCard.locator('li[data-state="next"] button').first().click());
+      await panel.first().waitFor({ state: 'visible', timeout: 15000 });
+    };
     const selectSettingsTab = async (act, name) => {
       // Settings is one workbench page: sections are always visible, basics
       // editing opens a drawer. A deep-link hash may already target the
@@ -420,26 +429,22 @@ async function main() {
         await act('open', () => openSettingsBasics(page));
         return;
       }
-      const id = { '참가 접수': 'settings-intake', '진행 단계': 'settings-stage', '사용 기능': 'settings-features' }[name];
+      const id = { '참가 접수': 'settings-intake', '사용 기능': 'settings-features' }[name];
       if (!id) throw new Error(`settings: unknown zone ${name}`);
-      // Reopened 2026-12-01: 행사 단계 is one folded line; a hash or closeStep opens it on arrival, this opens it otherwise.
-      if (id === 'settings-stage') await act('open', () => openStageFold(page));
       if (id === 'settings-features') await act('open', () => openSettingsFeatures(page));
       await act('scroll', () => page.locator(`#${id}`).scrollIntoViewIfNeeded());
       await page.locator(`#${id}:visible`).waitFor({ state: 'visible', timeout: 15000 });
     };
     const confirmTransition = async (act, task, touch, stageLabel) => {
-      const first = page.getByRole('button', { name: `${stageLabel} 단계로 전환`, exact: true });
+      const first = stageCard.getByRole('button', { name: `「${stageLabel}」로 바꾸기`, exact: true });
       await touch(first, `${stageLabel} 전환 열기`);
       await act('click', () => first.click());
-      await page.getByRole('group', { name: '단계 전환 확인' }).waitFor({ timeout: 10000 });
-      const exact = page.getByRole('button', { name: new RegExp(`^(?:정말 전환합니다 · ${stageLabel} 단계로|정말 ${stageLabel} 단계로 전환합니다)$`) });
-      const confirmButton = (await exact.count())
-        ? exact
-        : page.getByRole('group', { name: '단계 전환 확인' }).getByRole('button', { name: '정말 전환합니다', exact: true });
-      await touch(confirmButton.first(), `${stageLabel} 전환 확정`);
-      await act('click', () => confirmButton.first().click());
-      await page.getByText(new RegExp(`${stageLabel} 단계로 전환했습니다`), { exact: false }).first().waitFor({ timeout: 15000 });
+      await stageCard.getByRole('group', { name: '단계 전환 확인' }).waitFor({ timeout: 10000 });
+      const confirmButton = stageCard.getByRole('button', { name: `정말 전환합니다 · ${stageLabel} 단계로`, exact: true });
+      await touch(confirmButton, `${stageLabel} 전환 확정`);
+      await act('click', () => confirmButton.click());
+      // The card is rebuilt for the new stage; the overview shows no separate success line.
+      await stageCard.getByText(`지금 · ${stageLabel}`, { exact: true }).waitFor({ timeout: 15000 });
     };
 
     // Only initial login/overview use goto. Every measured destination is
@@ -592,22 +597,24 @@ async function main() {
 
       // ---- Phase 4: LIVE -> ENDED through the stage gate ----
       let endedStage = null;
-      await measure('stage-end', '종료 단계로 전환 (진행 단계 → 종료 단계로 전환 → 확정)', async (act, task, { touchOk }) => {
-        task.screens = [eventPath('/settings')];
-        task.fields = ['tab 진행 단계', '종료 단계로 전환', '단계 전환 확인 / 정말 전환합니다'];
-        if (before) await selectSettingsTab(act, '진행 단계');
+      await measure('stage-end', '종료 단계로 전환 (개요 진행 단계 → 「종료」로 바꾸기 → 확정)', async (act, task, { touchOk }) => {
+        task.screens = [eventPath('')];
+        task.fields = ['진행 단계 카드', '「종료」로 바꾸기', '단계 전환 확인 / 정말 전환합니다'];
+        if (before) await menuTo('', '#event-stage', act);
         else {
-          await followLinear(act, 'button:has-text("종료 단계로 전환")', /ENDED/);
-          assert.ok(new URL(page.url()).pathname.endsWith('/settings'), 'the stage step is on 행사 설정 (step 3 was on 참가 접수)');
+          await followLinear(act, '#event-stage', /ENDED/);
+          assert.equal(new URL(page.url()).pathname, eventPath(''), 'the stage step is on the overview (step 3 was on 참가 접수)');
         }
-        await stagePanelReady();
+        await stagePanelReady(act);
         await confirmTransition(act, task, touchOk, '종료');
         const state = await readBootstrap(helpers, harness.baseUrl, ownerCookie);
         endedStage = String((state.events || []).find((item) => item.id === eventId).stage).toUpperCase();
         assert.equal(endedStage, 'ENDED');
         if (!before) {
-          await page.getByText('행사 종료 확인 · 다음은 보고서입니다.', { exact: true }).waitFor();
-          await page.waitForFunction(() => document.activeElement?.hasAttribute('data-close-linear-next'));
+          // The overview carries no linear close band: its 「종료」 step lists the next job (결과 보고서) and links on to 행사 마감.
+          await stageCard.getByText('지금 · 종료', { exact: true }).waitFor();
+          await act('open', () => stageCard.locator('li[data-state="current"] button').click());
+          await stageCard.getByRole('region', { name: '종료 단계', exact: true }).getByText('결과 보고서', { exact: true }).waitFor();
         }
         task.state = `events: id=${eventId} stage=${endedStage}`;
         task.serverNote += 'archive gate needs registration closed + no OPEN modules; both held.';
@@ -627,7 +634,11 @@ async function main() {
           await touchOk(open, '보고서 만들기 열기');
           await act('click', () => open.click());
         } else {
-          await followLinear(act, HUB.nextAction, /보고서 만들기·확정/);
+          // From the overview the 종료 step's 결과 보고서 item leads to the 행사 마감 hub (the linear band is not drawn on the overview).
+          const toClose = stageCard.getByRole('region', { name: '종료 단계', exact: true }).getByRole('link', { name: /^행사 마감/ });
+          await act('click', () => toClose.click());
+          await page.locator(HUB.nextAction).waitFor({ state: 'visible', timeout: 15000 });
+          assert.match(await page.locator(HUB.nextAction).innerText(), /보고서 만들기/);
           // The hub action opens the docked editor in place (no navigation).
           const next = page.locator(HUB.nextAction);
           await next.waitFor({ state: 'visible', timeout: 15000 });
@@ -666,6 +677,8 @@ async function main() {
         task.fields = ['내용 보기', '공유 완료로 표시', '공유 완료·잠금'];
         // Reports are tabs now; the new one opens on creation, otherwise pick it from the tab list.
         if (!await page.locator('#report-detail').isVisible().catch(() => false)) {
+          // 저장한 보고서 탭은 접힌 「보고서 이력」 안에 있어 접힘을 먼저 연다(탭을 알아볼 수 있으려면 열려 있어야 한다).
+          if (!await page.getByRole('tablist', { name: '보고서 선택' }).count()) await page.locator('summary').filter({ hasText: /^보고서 이력/ }).click();
           const tab = page.getByRole('tablist', { name: '보고서 선택' }).getByRole('tab', { name: new RegExp(REPORT_TITLE) });
           await touchOk(tab, '보고서 탭');
           await act('click', () => tab.click());
@@ -714,7 +727,7 @@ async function main() {
       // ---- Phase 7: result notice as a SIMULATED campaign (never a send) ----
       await measure('result-notify', '결과 안내 모의 발송 (메시지 작성 → 모의 기록 → 확정)', async (act, task, { touchOk }) => {
         task.screens = [eventPath('/messages')];
-        task.fields = ['#campaign-title', '#campaign-body', '모의 발송으로 기록 checkbox', '직접 고르기 목록 열기/닫기', '표시 N명 모두 선택 checkbox', '발송 검토', '모의 발송 기록'];
+        task.fields = ['#campaign-title', '#campaign-body', '실제 전송 없이 모의 기록 checkbox', '직접 고르기 목록 열기/닫기', '표시 N명 모두 선택 checkbox', '발송 검토', '모의 기록 남기기'];
         if (before) await menuTo('/messages', '#campaign-title', act);
         else {
           // The detail next step lives in the settings rail; on phones pick 보고서 설정 first.
@@ -755,11 +768,11 @@ async function main() {
 
       // ---- Phase 8: archive only after the result notice (writes lock) ----
       await measure('archive', '보관 단계로 전환 (진행 단계 → 보관 단계로 전환 → 확정)', async (act, task, { touchOk }) => {
-        task.screens = [eventPath(before ? '/settings' : '/messages')];
+        task.screens = [eventPath(before ? '' : '/messages')];
         task.fields = before ? ['진행 단계 구역', '보관 단계로 전환', '단계 전환 확인 / 정말 전환합니다'] : ['다음: 보관', 'shared 단계 전환 확인 / 정말 전환합니다'];
         if (before) {
-          await menuTo('/settings', '#set-name', act);
-          await selectSettingsTab(act, '진행 단계');
+          await menuTo('', '#event-stage', act);
+          await stagePanelReady(act);
           await confirmTransition(act, task, touchOk, '보관');
         } else {
           // The compose page carries no close hub: return to the list, where the mock result feeds the hub detail.
@@ -836,7 +849,8 @@ async function main() {
       // screen than the original six (intake and ENDED were one settings visit). W14 adds the list→compose→list hops for the
       // separate compose page. Those two are the only increases; do not raise it further.
       assert.ok(totals.pathChanges <= 9, `linear path ${totals.pathChanges} exceeds the budget of 9 (original 6 + the intake screen + the two compose hops); do not raise this goal`);
-      assert.equal(measuredNavigation.filter(move => move.to === eventPath('/settings')).length, 1, 'one settings visit handles intake and ENDED');
+      assert.equal(measuredNavigation.filter(move => move.to === eventPath('/settings')).length, 0, 'no settings visit is needed: intake closes on 참가 접수 and ENDED on the overview card');
+      assert.equal(measuredNavigation.filter(move => move.to === eventPath('')).length, 1, 'one overview visit handles ENDED');
       assert.equal(new URL(page.url()).pathname, eventPath('/messages'), 'archive finishes on messages with no forced settings/map return');
     }
     const stateChecks = [];
@@ -1082,7 +1096,7 @@ async function main() {
       assert.equal(new URL(page.url()).pathname, `/console/events/${disabledId}/settings`);
       // closeStep=programs#settings-features lands on the 운영 기능 tab itself (no tab click, no stage tab flash).
       assert.equal(await page.getByRole('tab', { name: /^운영 기능/ }).getAttribute('aria-selected'), 'true', 'the programs close step opens the 운영 기능 tab');
-      assert.equal(await page.getByRole('tab', { name: '진행 단계', exact: true }).getAttribute('aria-selected'), 'false');
+      assert.equal(await page.getByRole('tab', { name: '진행 단계', exact: true }).count(), 0, 'the stage tab is gone from 행사 설정');
       await page.locator('#settings-features').waitFor({ state: 'visible' });
       await page.getByRole('button', { name: '운영 기능 저장', exact: true }).click();
       await page.getByText('운영 기능 설정을 저장했습니다.', { exact: false }).first().waitFor();
@@ -1133,9 +1147,11 @@ async function main() {
       const linearNext = page.locator('[data-close-linear-next]');
       await linearNext.focus();
       await page.keyboard.press('Enter');
-      await page.waitForFunction(() => document.activeElement?.id === 'settings-stage', null, { timeout: 15000 });
-      await page.locator('#settings-stage').waitFor({ state: 'visible', timeout: 15000 });
-      stateChecks.push('keyboard Enter on the linear next lands focus on the stage heading');
+      // The stage step is on the overview now: Enter lands there with the next stage's panel open, ready for its transition button.
+      await page.waitForURL((url) => url.pathname === `/console/events/${focusVariantId}` && url.hash === '#event-stage', { timeout: 15000 });
+      await page.locator('section#event-stage [role="region"][aria-label$=" 단계"]').waitFor({ state: 'visible', timeout: 15000 });
+      await page.locator('section#event-stage').getByRole('button', { name: '「종료」로 바꾸기', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+      stateChecks.push('keyboard Enter on the linear next lands on the overview stage card with the 종료 transition offered');
       await shotBoth('states-keyboard-linear-stage-focus');
     }
     assert.equal(injectedDenials.size, 0, 'the explicitly injected denial was observed');

@@ -1,5 +1,5 @@
 'use strict';
-const { chooseRadio, openSettingsBasics, openStudioPanel } = require('./ui-journey-helpers.cjs');
+const { chooseRadio, openSettingsBasics, openStudioPanel, openReportAnalysis, selectSavedReport, startReportCreate, startStageTransition } = require('./ui-journey-helpers.cjs');
 
 // Permanent real-browser outcome audit for the console unification: every
 // console menu renders inside the shared ConsolePage frame with one
@@ -58,12 +58,12 @@ const SCREENS = [
   { key: 'clients', path: '/console/clients', title: '고객사', scope: 'organization', marker: { css: '#client-list-heading' } },
   { key: 'team', path: '/console/team', title: '팀·권한', scope: 'organization', marker: { css: '#team-members' } },
   { key: 'overview', path: '/console/events/:id', title: '개요', scope: 'event', marker: { css: '#event-metrics-heading' } },
-  { key: 'participants', path: '/console/events/:id/participants', title: '참가자', scope: 'event', marker: { css: 'input[placeholder*="이름·소속·연락처 검색"]' } },
+  { key: 'participants', path: '/console/events/:id/participants', title: '참가자', scope: 'event', marker: { css: 'input[placeholder="이름·소속·연락처"]' } },
   { key: 'import', path: '/console/events/:id/participants/import', title: '명단 가져오기', scope: 'event', marker: { css: '#participant-import-file-heading' } },
   { key: 'messages', path: '/console/events/:id/messages', title: '메시지', scope: 'event', marker: { css: '#history-heading' } },
   { key: 'operations', path: '/console/events/:id/operations?setup=1', title: '행사 운영', scope: 'event', marker: { css: '#ops-board, #ops-desks' } }, // 진행 중에는 데스크 보드가, 그 밖에는 1단계가 먼저 보인다
   { key: 'live', path: '/console/events/:id/live', title: '현장 모드', scope: 'event', marker: { css: '[data-live-room]' } },
-  { key: 'programs', path: '/console/events/:id/programs', title: '프로그램', scope: 'event', marker: { role: 'button', name: '프로그램 만들기' } },
+  { key: 'programs', path: '/console/events/:id/programs', title: '행사 운영', scope: 'event', marker: { role: 'button', name: '프로그램 추가' } },
   { key: 'draws', path: '/console/events/:id/draws', title: '추첨·투표', scope: 'event', marker: { css: 'section[aria-label="무대"]' } },
   { key: 'photos', path: '/console/events/:id/photos', title: '결과 보고서', scope: 'event', marker: { css: '#evidence-photo-sections' } },
   { key: 'content', path: '/console/events/:id/content', title: '행사 페이지', scope: 'event', marker: { css: '#content-panel' } },
@@ -344,6 +344,22 @@ async function waitForMarker(page, marker, timeout = 15000) {
 // ConsolePage renders the same shell for error states, so the H1 alone
 // cannot prove the screen loaded.
 async function assertConsoleScreen(page, screen, eventId, eventName) {
+  if (screen.key === 'events') {
+    // AF1 (owner 2026-12-14): the first console landing of a tab opens the sole 진행 중 event's overview instead of the list. The
+    // redirect happens before the directory is drawn, so wait for whichever comes first, then take the operator's way to the
+    // list: the 「전체 행사」 row (rail on wide screens, global menu on phones). Later visits in the same tab show the list as is.
+    await page.waitForFunction(() => location.pathname !== '/console' || document.querySelector('#console-event-directory'), null, { timeout: 15000 });
+    if (new URL(page.url()).pathname === `/console/events/${eventId}`) {
+      if (await page.locator('.desktop-side-nav').isVisible()) {
+        await page.locator('.desktop-side-nav a[href="/console"]').first().click();
+      } else {
+        await page.locator('.console-global-trigger').click();
+        await page.locator('#console-global-menu').waitFor({ state: 'visible', timeout: 10000 });
+        await page.locator('#console-global-menu a[href="/console"]').first().click();
+      }
+      await page.waitForURL((target) => target.pathname === '/console', { timeout: 15000 });
+    }
+  }
   const url = page.url();
   const pathname = new URL(url).pathname;
   // Reopened 2026-11-25: the desk setup view is opened by ?setup=1 or any #ops- link, so a registry path may
@@ -588,13 +604,16 @@ async function assertResponseLossRetry(page, helpers, baseUrl, eventId, eventNam
   if (unexpectedConfirm !== null) {
     throw new Error(`${label}: unexpected draft confirm after settled write (${JSON.stringify(unexpectedConfirm)})`);
   }
+  // AF1 (owner 2026-12-14): the first landing of a tab on the list opens the sole 진행 중 event's overview, so a guard that
+  // leaves for /console may arrive at that overview instead of the list. Both are the guard's destination, with no draft confirm.
+  const arrivals = guardPathname === '/console' ? ['/console', `/console/events/${eventId}`] : [guardPathname];
   await page.waitForFunction(
-    (expected) => window.location.pathname === expected || window.location.pathname.endsWith(expected),
-    guardPathname,
+    (expected) => expected.some((path) => window.location.pathname === path || window.location.pathname.endsWith(path)),
+    arrivals,
     { timeout: 15000 },
   );
   const landed = new URL(page.url()).pathname;
-  if (landed !== guardPathname && !landed.endsWith(guardPathname)) {
+  if (!arrivals.some((path) => landed === path || landed.endsWith(path))) {
     throw new Error(`${label}: guard navigation landed on ${page.url()}`);
   }
 }
@@ -761,11 +780,12 @@ async function main() {
           await context.addCookies([{ name: 'etko_session', value: ownerSession, httpOnly: true, sameSite: 'Lax', url: baseUrl }]);
           const page = await context.newPage();
           await page.goto(`${baseUrl}${screenPath(SCREENS.find((screen) => screen.key === 'content'), eventId)}`, { waitUntil: 'networkidle' });
-          const programTab = page.getByRole('tab', { name: /^일정/ });
+          // 2026-12: the 행사 안내 pages are one index (공지 · 일정 · 장소) of buttons that fill the same labelled region, not tabs.
+          const programTab = page.locator('#content-tab-program');
           await programTab.click();
-          const programPanelId = await programTab.getAttribute('aria-controls');
-          if (!programPanelId) throw new Error('program tab does not name its controlled panel');
-          const programPanel = page.locator(`#${programPanelId}`);
+          if (await programTab.getAttribute('aria-current') !== 'page') throw new Error('program entry is not the current page after the press');
+          const programPanel = page.locator('#content-panel');
+          if (await programPanel.getAttribute('aria-labelledby') !== 'content-tab-program') throw new Error('content region is not named by the program entry');
           await programPanel.waitFor({ state: 'visible' });
           const empty = programPanel.getByText('등록된 일정이 없습니다.', { exact: false });
           await empty.waitFor();
@@ -806,6 +826,8 @@ async function main() {
           // V3.3 (2026-12-02): the registration policy lives on 참가자 › 참가 접수 (it was in the 행사 설정 basics drawer).
           await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants/registration`, { waitUntil: 'networkidle' });
           await page.locator('#registration-band-title').waitFor({ state: 'visible', timeout: 15000 });
+          // The policy fields (정원 · 재입장 · 연락처 인증) sit in the 「설정 변경」 drawer of 참가 접수 now; open it like an operator.
+          await page.getByRole('button', { name: '설정 변경', exact: true }).click();
           const hint = page.getByText('인증번호는 신청자의 휴대전화로 발송됩니다.', { exact: false });
           await hint.waitFor();
           const broken = await hint.evaluate((node) => {
@@ -1065,7 +1087,8 @@ async function main() {
       const headerY = (page) => page.evaluate(() => {
         const header = document.querySelector('main h1')?.closest('header');
         if (!header) return null;
-        const tabs = header.querySelector('[data-console-view-switch], [role="tablist"]');
+        // 행사 페이지 pages have no tab row in the header any more: their switch is the 「편집할 페이지」 index beside the content.
+        const tabs = header.querySelector('[data-console-view-switch], [role="tablist"]') ?? document.querySelector('nav[aria-label="편집할 페이지"]');
         return { h1: Math.round(header.querySelector('h1').getBoundingClientRect().y * 10) / 10, tabs: tabs ? Math.round(tabs.getBoundingClientRect().y * 10) / 10 : null, busy: Boolean(document.querySelector('[aria-busy="true"]')) };
       });
       await check(`phone/bundle-tab-y@${width}`, async () => {
@@ -1389,7 +1412,7 @@ async function main() {
         await check(`phone/section-destinations@${width}`, async () => {
           // Each confirmed screen has its own navigator: draws a stage list, content a kind tablist;
           // operations is one board with no section switch. Every target stays on screen and 44px tall.
-          for (const [key, selector] of [['draws', 'button[aria-pressed]'], ['content', '[role="tablist"][aria-label="콘텐츠 종류"] [role="tab"]']]) {
+          for (const [key, selector] of [['draws', 'button[aria-pressed]'], ['content', 'nav[aria-label="편집할 페이지"] :is(a, button)']]) {
             await go(key);
             const links = page.locator(selector);
             if (!await links.count()) throw new Error(`${key}: no section links`);
@@ -1402,9 +1425,9 @@ async function main() {
           }
           await go('operations');
           await shot('operations');
-          // The old #content-venue anchor now picks the 장소 안내 tab, which must sit below the sticky rail.
+          // The old #content-venue anchor now picks the 장소 entry of the 행사 안내 index, whose panel must sit below the sticky rail.
           await go('content');
-          await page.getByRole('tab', { name: /^장소 안내/ }).click();
+          await page.locator('#content-tab-venue').click();
           const target = await page.locator('#content-panel').boundingBox();
           const rail = await page.locator('.console-sidebar').boundingBox();
           if (!target || !rail || target.y < rail.y + rail.height - 1) throw new Error('content panel covered by sticky rail');
@@ -1415,7 +1438,8 @@ async function main() {
           await go('settings');
           // Reopened 2026-12-01: 행사 단계 is one folded line after the features; open it before measuring the zone.
           // Reopened 2026-12-02 (V3.3 V35): three tabs show one zone at a time; choosing 진행 단계 also opens the stage fold.
-          for (const [name, id, tab] of [['기본 정보', 'panel-settings-basics', '기본 정보'], ['사용 기능', 'panel-settings-features', '운영 기능'], ['진행 단계', 'panel-settings-stage', '진행 단계']]) {
+          // 진행 단계 is no longer a settings tab (owner 2026-12-14): the overview's card is measured below instead.
+          for (const [name, id, tab] of [['기본 정보', 'panel-settings-basics', '기본 정보'], ['사용 기능', 'panel-settings-features', '운영 기능']]) {
             await page.getByRole('tab', { name: tab, exact: true }).click();
             const section = page.locator(`#${id}:visible`).first();
             if (!await section.count()) throw new Error(`settings: missing zone ${name}`);
@@ -1423,6 +1447,16 @@ async function main() {
             const box = await section.boundingBox();
             if (!box || box.x < 0 || box.x + box.width > width + 1) throw new Error(`settings: clipped zone ${name}`);
           }
+          // The old 진행 단계 address (#settings-stage) lands on the overview's 「진행 단계」 card, which must fit the phone like the zones above.
+          // A hash-only goto from /settings is a same-document jump (no remount, no redirect): arrive from another page like a saved bookmark does.
+          await page.goto(`${baseUrl}/console/events/${eventId}/participants`, { waitUntil: 'networkidle' });
+          await page.goto(`${baseUrl}/console/events/${eventId}/settings#settings-stage`, { waitUntil: 'networkidle' });
+          await page.waitForURL((target) => target.pathname === `/console/events/${eventId}` && target.hash === '#event-stage', { timeout: 15000 });
+          const stageCard = page.locator('section#event-stage');
+          await stageCard.waitFor({ state: 'visible', timeout: 15000 });
+          const stageBox = await stageCard.boundingBox();
+          if (!stageBox || stageBox.x < 0 || stageBox.x + stageBox.width > width + 1) throw new Error('overview: clipped 진행 단계 card');
+          await go('settings');
           // Basics editing opens a drawer with a 44px form.
           await page.getByRole('tab', { name: '기본 정보', exact: true }).click();
           await page.getByRole('button', { name: '수정', exact: true }).click();
@@ -1669,7 +1703,7 @@ async function main() {
       const page = await context.newPage();
       try {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/programs`, { waitUntil: 'networkidle', timeout: 30000 });
-        const opener = page.getByRole('button', { name: '프로그램 만들기' }).first();
+        const opener = page.getByRole('button', { name: '프로그램 추가' }).first();
         await opener.click();
         await page.getByRole('button', { name: /^투표/ }).click();
         await page.locator('#program-title').waitFor({ state: 'visible', timeout: 10000 });
@@ -1705,7 +1739,7 @@ async function main() {
         await page.keyboard.press('Escape');
         await page.locator('#program-title').waitFor({ state: 'detached', timeout: 10000 });
         const restored = await page.evaluate(() => document.activeElement && document.activeElement.textContent);
-        if (!String(restored || '').includes('프로그램 만들기')) {
+        if (!String(restored || '').includes('프로그램 추가')) {
           throw new Error('confirmed cancel did not restore focus to the opener');
         }
       } finally {
@@ -1873,8 +1907,9 @@ async function main() {
         await waitForMarker(page, SCREENS.find((screen) => screen.key === 'reports').marker);
         const openFirstReport = async (target) => {
           // Reports are tabs: switch to 보고서 if the close hub is showing, then pick the first report tab.
-          if (!await target.getByRole('tablist', { name: '보고서 선택' }).count()) await target.getByRole('tab', { name: '보고서', exact: true }).click();
-          if (!await target.locator('#report-detail').isVisible().catch(() => false)) await target.getByRole('tablist', { name: '보고서 선택' }).getByRole('tab').first().click();
+          // The saved reports are tabs inside the folded 「보고서 이력」; selectSavedReport opens that fold when the tab is hidden.
+          if (!await target.getByRole('tablist', { name: '보고서 선택' }).count() && !await target.locator('summary').filter({ hasText: /^보고서 이력/ }).count()) await target.getByRole('tab', { name: '보고서', exact: true }).click();
+          if (!await target.locator('#report-detail').isVisible().catch(() => false)) await selectSavedReport(target, /./);
           await target.locator('#report-detail').waitFor({ state: 'visible', timeout: 10000 });
         };
         await openFirstReport(page);
@@ -1886,7 +1921,7 @@ async function main() {
             window.__printSawClone = clone ? clone.innerText.replace(/\s+/g, ' ').slice(0, 2000) : null;
           };
         });
-        await page.getByRole('button', { name: '인쇄하기' }).click();
+        await page.getByRole('button', { name: 'PDF 출력', exact: true }).click();
         await page.waitForFunction(() => window.__printSawClone !== null, null, { timeout: 10000 });
         const seen = await page.evaluate(() => window.__printSawClone);
         if (!seen || !seen.includes('통합 감사 결과')) {
@@ -1949,7 +1984,7 @@ async function main() {
       try {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(extended.archivedEventId)}/participants`, { waitUntil: 'networkidle', timeout: 30000 });
         await page.getByText('보관된 행사는 변경할 수 없습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
-        if (!await page.locator('input[placeholder*="이름·소속·연락처 검색"]').count()) {
+        if (!await page.locator('input[placeholder="이름·소속·연락처"]').count()) {
           throw new Error('archived reads unavailable');
         }
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(extended.archivedEventId)}/page`, { waitUntil: 'networkidle', timeout: 30000 });
@@ -2168,9 +2203,9 @@ async function main() {
       }
     });
 
-    // The draw target condition must name the server pool rule (check-in
-    // completed), and the quizzes' grading rule must be stated where the
-    // result counts appear.
+    // The draw target condition must name the server pool rule (currently
+    // inside: an approved participant who has entered and not left), and the
+    // quizzes' grading rule must be stated where the result counts appear.
     await check('draws/target-condition-copy', async () => {
       const context = await ownerCtxFor({ width: 1280, height: 900 });
       const page = await context.newPage();
@@ -2181,8 +2216,8 @@ async function main() {
         await page.getByRole('button', { name: /통합 감사 추첨 프로그램/ }).first().click();
         const program = page.locator('section[aria-label="무대"]');
         await program.getByRole('heading', { name: '통합 감사 추첨 프로그램' }).waitFor({ timeout: 10000 });
-        if (!await program.getByText('입장(체크인)한 승인 참가자 전체 대상', { exact: false }).count()) {
-          throw new Error('draw target condition does not name the check-in requirement');
+        if (!await program.getByText('지금 입장 중인 승인 참가자 전체 대상', { exact: false }).count()) {
+          throw new Error('draw target condition does not name the currently-inside requirement');
         }
         await saveShot(page, 'draws/target-condition.png');
       } finally {
@@ -2196,8 +2231,11 @@ async function main() {
       try {
         await page.goto(`${baseUrl}/console/events/${eventId}/programs`, { waitUntil: 'networkidle', timeout: 30000 });
         await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'programs'), eventId, eventName);
-        // Stage draws run on 추첨·투표; every draw-type row carries a quiet link there (2026-12-01, replaces the list-end link).
-        const link = page.getByRole('link', { name: /^(추첨 실행|투표 진행|룰렛 진행) →$/ }).first();
+        // Stage draws run on 추첨·투표; every draw-type row carries a link there. Since 2026-12-09 (작업판) only the opened row is
+        // shown, so choose the draw program's row first; its link reads 「무대에서 …」.
+        const drawRow = page.getByRole('button', { name: /통합 감사 추첨 프로그램/ }).first();
+        if (await drawRow.count()) await drawRow.click();
+        const link = page.getByRole('link', { name: /^무대에서 (추첨 실행|투표 진행|룰렛 진행|준비·시작|결과 보기|보기|번호 (확인|배정))$/ }).first();
         if (!await link.count() || !(await link.getAttribute('href')).includes('/draws')) {
           throw new Error('programs list does not link to the draws screen');
         }
@@ -2271,9 +2309,9 @@ async function main() {
         );
         if (!person || !person.ticket) throw new Error('no checked-in participant with a ticket for stamping');
         await page.goto(`${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home?ticket=${encodeURIComponent(person.ticket)}`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.getByRole('button', { name: /^참여하기/ }).first().click(); // 2026-12-01: 부스 인증은 홈의 참여하기 허브 안에 있다
-        await page.getByRole('button', { name: /^부스 인증/ }).first().click();
-        await page.getByRole('button', { name: '카메라로 스캔', exact: true }).click();
+        await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click(); // 2026-12-01: 부스 인증은 홈의 참여하기 허브 안에 있다
+        await page.getByRole('button', { name: /^스탬프 투어/ }).first().click();
+        await page.getByRole('button', { name: '부스 QR 스캔하기', exact: true }).click();
         await page.getByText(/인증을 기록했습니다/).first().waitFor({ timeout: 30000 });
         const after = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
         const visits = after.workspaces[eventId].visits.filter(
@@ -2282,6 +2320,7 @@ async function main() {
         if (visits.length !== 1) throw new Error(`expected 1 scanned booth visit, got ${visits.length}`);
         const boothRow = after.workspaces[eventId].booths.find((item) => item.id === extended.boothId);
         if (Number(boothRow.used) !== 1) throw new Error(`booth.used expected 1, got ${boothRow.used}`);
+        await page.getByRole('dialog').getByText('스탬프를 획득하셨습니다.').waitFor({ timeout: 10000 });
         await saveShot(page, 'attendee/booth-scan-done.png');
         await context.close();
       } finally {
@@ -2308,12 +2347,12 @@ async function main() {
         const ticketHome = `${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home?ticket=${encodeURIComponent(person.ticket)}`;
         const openStamp = async () => {
           await page.goto(ticketHome, { waitUntil: 'networkidle', timeout: 30000 });
-          await page.getByRole('button', { name: /^참여하기/ }).first().click(); // 2026-12-01: 부스 인증은 홈의 참여하기 허브 안에 있다
-        await page.getByRole('button', { name: /^부스 인증/ }).first().click();
+          await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click(); // 2026-12-01: 부스 인증은 홈의 참여하기 허브 안에 있다
+        await page.getByRole('button', { name: /^스탬프 투어/ }).first().click();
         };
         const field = page.getByLabel('부스 코드', { exact: true });
         await openStamp();
-        await page.getByText('한도 도달', { exact: true }).waitFor();
+        await page.getByRole('listitem').filter({ hasText: '통합 감사 부스 스탬프, 획득함' }).waitFor();
         await page.getByText(/지금 인증할 수 있는 부스가 없습니다/).waitFor();
         if (await field.count()) throw new Error('manual entry was offered when every booth was exhausted');
 
@@ -2322,6 +2361,7 @@ async function main() {
         });
         await openStamp();
         const submitCode = async (boothId) => {
+          if (!await field.isVisible()) await page.getByText('코드로 입력하기').click();
           await field.fill(`ET:BOOTH:${eventId}:${boothId}`);
           const [response] = await Promise.all([
             page.waitForResponse(item => new URL(item.url()).pathname === `/api/events/${eventId}/commands` &&
@@ -2334,7 +2374,9 @@ async function main() {
         if (duplicate.status() !== 409 || (await duplicate.json()).code !== 'BOOTH_LIMIT_REACHED') {
           throw new Error('the server must refuse a typed code for the booth already stamped by camera');
         }
-        await page.getByRole('alert').filter({ hasText: /인증 횟수를 모두 사용했습니다/ }).waitFor({ timeout: 15000 });
+        const limitDialog = page.getByRole('dialog');
+        await limitDialog.getByText('스탬프 횟수 초과').waitFor({ timeout: 15000 });
+        await limitDialog.getByRole('button', { name: '확인' }).click();
         const after = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
         const visits = after.workspaces[eventId].visits.filter(
           (visit) => visit.boothId === extended.boothId && visit.participantId === person.id
@@ -2346,6 +2388,7 @@ async function main() {
         const manual = await submitCode(alternative.id);
         if (manual.status() !== 201) throw new Error(`an available booth rejected manual entry: ${manual.status()}`);
         await page.getByRole('status').filter({ hasText: /인증을 기록했습니다/ }).waitFor();
+        await page.getByRole('dialog').getByRole('button', { name: '확인' }).click();
         await page.getByText(/지금 인증할 수 있는 부스가 없습니다/).waitFor();
         const final = await readBootstrap(helpers, baseUrl, extended.ownerCookie);
         const ownVisits = final.workspaces[eventId].visits.filter(visit => visit.participantId === person.id);
@@ -2364,9 +2407,9 @@ async function main() {
       try {
         await page.goto(`${baseUrl}/event/${encodeURIComponent(fixture.slug)}/home`, { waitUntil: 'networkidle', timeout: 30000 });
         // 2026-12-01: 티켓이 없으면 허브의 부스 인증 행은 닫혀 있고(비활성), 안내는 허브 머리에서 말한다.
-        await page.getByRole('button', { name: /^참여하기/ }).first().click();
-        await page.getByText('게임과 투표는 티켓을 확인하면 열려요.').first().waitFor({ timeout: 10000 });
-        const boothRow = page.getByRole('button', { name: /^부스 인증/ }).first();
+        await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click();
+        await page.getByText('참여하려면 티켓을 확인해 주세요.').first().waitFor({ timeout: 10000 });
+        const boothRow = page.getByRole('button', { name: /^스탬프 투어/ }).first();
         if (!await boothRow.isDisabled()) throw new Error('booth row is pressable without a ticket');
         if (!/티켓 필요/.test(await boothRow.innerText())) throw new Error('booth row does not say it needs a ticket');
         // The fixture forces SMS mock, so no recovery code can arrive and the
@@ -2419,20 +2462,23 @@ async function main() {
         await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'reports'), eventId, eventName);
         // The analysis tab is gone: the counts sit in the 결과 분석 box beside the reports.
         await page.getByRole('tab', { name: '보고서', exact: true }).click();
+        // With saved reports the analysis box is one fold away (「최근 결과 집계 확인」).
+        await openReportAnalysis(page);
         const backlog = page.locator('#reports-analysis').getByText('승인 대기', { exact: true });
         await backlog.first().waitFor({ timeout: 10000 });
         const backlogValue = await backlog.first().locator('xpath=..').innerText();
         if (!/2/.test(backlogValue)) throw new Error(`approval backlog card shows no pending count: ${backlogValue}`);
         await page.getByRole('tab', { name: '보고서', exact: true }).click();
-        await page.getByRole('button', { name: '보고서 만들기', exact: true }).click();
-        const warning = page.getByText(/승인 대기 2명이 남아 있습니다/);
+        await startReportCreate(page);
+        // Copy 2026-12: the inline editor says 「승인 대기 N명 · 현재 집계로 저장하며 이후 승인은 반영되지 않습니다」 (same warning, no dialog).
+        const warning = page.getByText(/승인 대기 2명 · 현재 집계로 저장하며 이후 승인은 반영되지 않습니다/);
         await warning.first().waitFor({ timeout: 10000 });
         // Reopened 2026-11-26: the link uses the menu name 참가자 명단.
-        const pendingLink = page.getByRole('dialog').getByRole('link', { name: '참가자 명단에서 승인 처리하기' });
+        const pendingLink = page.getByRole('link', { name: '참가자 명단에서 승인 처리하기' });
         if (!await pendingLink.count() || !(await pendingLink.getAttribute('href')).includes('status=PENDING')) {
-          throw new Error('report dialog does not link to the pending queue');
+          throw new Error('report editor does not link to the pending queue');
         }
-        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: '취소', exact: true }).first().click();
         await saveShot(page, 'operator/report-approval-backlog.png');
 
         // Participants: a selection that the filter hides says so, and the
@@ -2442,7 +2488,7 @@ async function main() {
         await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'participants'), eventId, eventName);
         await page.getByRole('checkbox', { name: '통합 대기 하나 선택' }).check();
         await page.getByRole('checkbox', { name: '통합 대기 둘 선택' }).check();
-        const search = page.getByPlaceholder('이름·소속·연락처 검색');
+        const search = page.getByPlaceholder('이름·소속·연락처', { exact: true });
         await search.fill('통합 대기 둘');
         const selection = page.locator('#roster-selection-count');
         await selection.getByText(/필터 밖 \d+명/, { exact: false }).first().waitFor({ timeout: 10000 });
@@ -2466,6 +2512,8 @@ async function main() {
         await page.goto(`${baseUrl}/console/events/${eventId}/messages`, { waitUntil: 'networkidle', timeout: 30000 });
         await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'messages'), eventId, eventName);
         await page.getByRole('tab', { name: '템플릿', exact: true }).click();
+        // The template editor is a drawer opened from the library (W20).
+        await page.getByRole('button', { name: '새 템플릿 만들기', exact: true }).first().click();
         const channel = page.locator('#template-channel');
         await channel.waitFor({ timeout: 10000 });
         await chooseRadio(page, 'template-channel', 'SMS');
@@ -2496,12 +2544,11 @@ async function main() {
         }
         if (!announced) throw new Error(`no stage-board selection reported the unapplied state: ${options.join(', ')}`);
 
-        // Settings: ending a stage reminds the operator to freeze the report.
-        // Reopened 2026-12-01: the stage block is a folded line; the #settings-stage hash opens it.
-        await page.goto(`${baseUrl}/console/events/${eventId}/settings#settings-stage`, { waitUntil: 'networkidle', timeout: 30000 });
-        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'settings'), eventId, eventName);
-        await page.locator('#settings-stage').waitFor({ state: 'visible', timeout: 15000 });
-        await page.getByRole('button', { name: '종료 단계로 전환', exact: true }).click();
+        // Ending a stage reminds the operator to freeze the report. 2026-12-14 (AF6): the transition is a button on the overview's
+        // 진행 단계 card; its second-step confirmation (not yet pressed here) carries the reminder text.
+        await page.goto(`${baseUrl}/console/events/${eventId}`, { waitUntil: 'networkidle', timeout: 30000 });
+        await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'overview'), eventId, eventName);
+        await startStageTransition(page, '종료');
         await page.getByText(/결과 보고서는 생성 시점 값으로 고정됩니다/).first().waitFor({ timeout: 10000 });
         await page.getByText(/승인 대기 등 필요한 참가자 처리는 종료 전에 마치세요/).first().waitFor({ timeout: 10000 });
         await saveShot(page, 'operator/ended-report-reminder.png');
@@ -2705,7 +2752,7 @@ async function main() {
         // not exist; write-only bulk-selection controls are absent too.
         await staffPage.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants`, { waitUntil: 'networkidle', timeout: 30000 });
         await staffPage.getByText('상태 변경 권한이 없습니다.', { exact: false }).first().waitFor({ timeout: 15000 });
-        if (!await staffPage.locator('input[placeholder*="이름·소속·연락처 검색"]').count()) {
+        if (!await staffPage.locator('input[placeholder="이름·소속·연락처"]').count()) {
           throw new Error('assigned staff lost participant read access');
         }
         if (await staffPage.getByRole('button', { name: '명단 가져오기', exact: true }).count()) {

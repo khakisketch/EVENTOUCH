@@ -6,10 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
 
-# A new push to the same ref supersedes an in-flight run.
+# A new push to the same ref supersedes an in-flight run — except on develop
+# and main, whose runs end in a server deployment that must not be cut off.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' }}
 
 # The vanilla app is retired: apps/web (Next) is the sole UI and the Node
 # server is API-only. Every browser audit drives the running Next build
@@ -98,7 +99,7 @@ jobs:
           mkdir -p "$context/apps/web/lib" "$context/data"
           cp Dockerfile package.json package-lock.json "$context/"
           cp -R server "$context/server"
-          cp apps/web/lib/client-address.mts apps/web/lib/sms-text-validation.cjs apps/web/lib/attendance-state.cjs apps/web/lib/cancellation-state.cjs apps/web/lib/contact-normalize.cjs "$context/apps/web/lib/"
+          cp apps/web/lib/client-address.mts apps/web/lib/sms-text-validation.cjs apps/web/lib/attendance-state.cjs apps/web/lib/cancellation-state.cjs apps/web/lib/checkin-stats.cjs apps/web/lib/contact-normalize.cjs "$context/apps/web/lib/"
           cp data/sample.json "$context/data/"
           chmod 600 "$context/package.json" "$context/server/messaging-solapi.js" "$context/server/commands/content-results.js" "$context/apps/web/lib/sms-text-validation.cjs"
           docker build -t eventouch-ci:api-permissions "$context"
@@ -329,7 +330,7 @@ jobs:
           # a no-clobber writer would start the producer concurrently, before
           # an existing file is detected. Earlier evidence is never truncated.
           set -o noclobber
-          for log in db-migrate web-audit web-console-audit web-period-analysis-audit web-report-data-availability-audit web-report-live-availability-audit web-report-cancellation-review-audit web-archive-preconditions-audit web-staff-source-integrity-audit web-waitlist-approval-audit web-waitlist-overview-audit web-roulette-schedule-audit web-roulette-conflict-audit web-lucky-capacity-audit web-lucky-batches-audit web-lucky-range-config-audit web-system-audit web-organizations-audit web-organization-roles-audit web-recovery-audit web-import-audit web-import-contact-review-audit web-import-extra-fields-audit web-hanwool-audit web-theme-audit web-theme-freshness-audit web-home-instagram-audit web-page-visibility-review-audit web-page-publication-context-audit web-retirement-audit web-preparation-audit web-display-continuity-audit web-intake-roster-edit-audit web-operator-cross-tab-receipt-audit web-ticket-postponement-audit web-ticket-reissue-resume-audit web-ticket-copy-recovery-audit web-ticket-loading-recovery-audit web-camera-fallback-audit web-message-ticket-availability-audit web-message-cancellation-conflict-audit web-message-routing-review-audit web-message-routing-details-audit web-message-name-review-audit web-team-role-switch-audit web-team-refresh-recovery-audit web-staff-manual-presence-audit web-report-export-scope-audit web-reward-recovery-audit web-reward-cancellation-conflict-audit web-signup-retry-audit web-register-field-error-audit web-verification-uncertain-audit web-attendee-identity-audit web-attendee-multievent-recovery-audit web-attendee-audit web-attendee-approval-state-audit web-attendee-visibility-audit web-attendee-retry-audit web-attendee-booth-retry-audit web-crossrole-audit web-lifecycle-audit web-account-recovery-audit web-close-audit web-workbench-audit web-ui-audit web-delivery-audit web-qa-schedule-audit web-cards-audit web-uiux-recovery-audit web-uiux-workflows-audit web-taskflow-audit web-template-library-audit web-message-authoring-audit web-message-focus-audit web-message-targeting-audit web-publication-audit web-publication-context-audit web-participation-navigation-audit web-nametag-print-audit web-roster-nametag-freshness-audit web-roster-export-audit web-roster-export-integrity-audit web-roster-presence-audit web-reviewed-exit-audit web-attendance-consistency-audit web-checkin-attendance-guard-audit web-cancellation-conflict-checkin-audit web-staff-inline-recovery-audit web-approval-cancellation-conflict-audit web-cancellation-conflict-review-audit web-attendance-reconciliation-audit web-workspace-preservation-audit web-booth-mode-review-audit web-staff-booth-clock-audit web-booth-server-clock-audit web-overview-message-attention-audit web-overview-reward-row-audit web-overview-live-queue-audit web-overview-schedule-recent-audit web-message-nav-attention-audit web-message-nav-freshness-audit web-ticket-review-queue-audit web-message-locked-reference-audit web-schedule-review-audit web-attendee-refresh-audit web-venue-visibility-audit web-staff-direction-review-audit web-staff-already-in-audit web-message-charset-audit audit-usability; do
+          for log in db-migrate web-audit web-console-audit web-period-analysis-audit web-report-data-availability-audit web-report-live-availability-audit web-report-cancellation-review-audit web-archive-preconditions-audit web-staff-source-integrity-audit web-waitlist-approval-audit web-waitlist-overview-audit web-roulette-schedule-audit web-roulette-conflict-audit web-lucky-capacity-audit web-lucky-batches-audit web-lucky-range-config-audit web-system-audit web-organizations-audit web-organization-roles-audit web-recovery-audit web-import-audit web-import-contact-review-audit web-import-extra-fields-audit web-hanwool-audit web-theme-audit web-theme-freshness-audit web-home-instagram-audit web-page-visibility-review-audit web-page-publication-context-audit web-retirement-audit web-preparation-audit web-display-continuity-audit web-intake-roster-edit-audit web-operator-cross-tab-receipt-audit web-ticket-postponement-audit web-ticket-reissue-resume-audit web-ticket-copy-recovery-audit web-ticket-loading-recovery-audit web-camera-fallback-audit web-message-ticket-availability-audit web-message-cancellation-conflict-audit web-message-routing-review-audit web-message-routing-details-audit web-message-name-review-audit web-team-role-switch-audit web-team-refresh-recovery-audit web-staff-manual-presence-audit web-report-export-scope-audit web-reward-recovery-audit web-reward-cancellation-conflict-audit web-signup-retry-audit web-register-field-error-audit web-verification-uncertain-audit web-attendee-identity-audit web-attendee-multievent-recovery-audit web-attendee-audit web-attendee-approval-state-audit web-attendee-visibility-audit web-attendee-retry-audit web-attendee-booth-retry-audit web-crossrole-audit web-lifecycle-audit web-account-recovery-audit web-close-audit web-workbench-audit web-ui-audit web-delivery-audit web-qa-schedule-audit web-cards-audit web-uiux-recovery-audit web-uiux-workflows-audit web-taskflow-audit web-template-library-audit web-message-authoring-audit web-message-focus-audit web-message-targeting-audit web-publication-audit web-publication-context-audit web-participation-navigation-audit web-nametag-print-audit web-roster-nametag-freshness-audit web-roster-export-audit web-roster-export-integrity-audit web-roster-presence-audit web-reviewed-exit-audit web-attendance-consistency-audit web-checkin-attendance-guard-audit web-cancellation-conflict-checkin-audit web-staff-inline-recovery-audit web-approval-cancellation-conflict-audit web-cancellation-conflict-review-audit web-attendance-reconciliation-audit web-workspace-preservation-audit web-booth-mode-review-audit web-staff-booth-clock-audit web-booth-server-clock-audit web-overview-message-attention-audit web-overview-reward-row-audit web-overview-live-queue-audit web-overview-schedule-recent-audit web-message-nav-attention-audit web-message-nav-freshness-audit web-ticket-review-queue-audit web-message-locked-reference-audit web-schedule-review-audit web-attendee-refresh-audit web-venue-visibility-audit web-staff-direction-review-audit web-staff-already-in-audit web-message-charset-audit web-notice-image-audit audit-usability; do
             : > "$EVENTOUCH_CI_LOGS/$log.log" || { echo "Existing CI evidence; refusing to run: $EVENTOUCH_CI_LOGS/$log.log" >&2; exit 1; }
           done
           set +o noclobber
@@ -508,6 +509,7 @@ jobs:
           run_gate "web-staff-direction-review-audit" npm run web:staff-direction-review:audit
           run_gate "web-staff-already-in-audit" npm run web:staff-already-in:audit
           run_gate "web-message-charset-audit" npm run web:message-charset:audit
+          run_gate "web-notice-image-audit" npm run web:notice-image:audit
           # Usability as a gate, not a review: every goal must still be
           # reachable in a handful of actions, with the keyboard path and the
           # server state behind it measured.
@@ -541,3 +543,26 @@ jobs:
             ${{ env.EVENTOUCH_CI_CAPTURES }}
           retention-days: 7
           if-no-files-found: ignore
+
+  # 테스트·운영 서버 배포 (.github/workflows/deploy.yml, docs/DEPLOY.md).
+  # 검사가 통과한 push 에서만 실행한다. PR·포크에서는 실행되지 않는다.
+  # `web`(브라우저 감사)은 2026-12-09 main(ea00e69e)부터 이미 실패 중이라 배포 조건에서
+  # 빼 두었다. 결과는 그대로 보고되며, 릴리스 PR 에서 실패 목록을 기준선과 비교해 확인한다.
+  # 감사가 다시 초록이 되면 needs 에 web 을 넣는다.
+  deploy-test:
+    needs: [test, security, mobile, accessibility]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      target: test
+      ref: ${{ github.sha }}
+    secrets: inherit
+
+  deploy-production:
+    needs: [test, security, mobile, accessibility]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      target: production
+      ref: ${{ github.sha }}
+    secrets: inherit

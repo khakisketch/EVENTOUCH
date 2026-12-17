@@ -266,7 +266,7 @@ test('desk-save-defaults-missing-mode-to-desk-and-rejects-unknown-mode', async (
   assert.equal(stored.mode, 'desk');
 
   const invalid = await operatorCommand(event.id, 'desk.save', {
-    name: '모드 없는 데스크', action: 'IN', mode: 'kiosk', open: true,
+    name: '모드 없는 데스크', action: 'IN', mode: 'wall', open: true,
   });
   assert.equal(invalid.status, 400, JSON.stringify(invalid.json));
 });
@@ -392,7 +392,7 @@ test('operator bootstrap explicitly projects legacy desk omissions without chang
   delete legacy.mode;
   delete legacy.open;
   workspace.desks.push({ id: 'missing-name', action: 'OUT', mode: 'tablet', open: false });
-  workspace.desks.push({ id: 'invalid-values', name: '비정상 데스크', action: 'INVALID', mode: 'kiosk', open: false });
+  workspace.desks.push({ id: 'invalid-values', name: '비정상 데스크', action: 'INVALID', mode: 'wall', open: false });
   workspace.desks.push({ id: 'legacy-mode', name: '레거시 화면', action: 'IN', open: false });
   await writeWorkspace(event.id, workspace);
   const assignment = await seedAssignment(event);
@@ -411,7 +411,7 @@ test('operator bootstrap explicitly projects legacy desk omissions without chang
       assert.equal(desks.find((desk) => desk.id === 'missing-name').name, null);
       const invalid = desks.find((desk) => desk.id === 'invalid-values');
       assert.equal(invalid.action, 'INVALID');
-      assert.equal(invalid.mode, 'kiosk');
+      assert.equal(invalid.mode, 'wall');
       assert.equal(invalid.open, false);
       const normal = desks.find((desk) => desk.id === event.deskOut);
       assert.deepEqual({ name: normal.name, action: normal.action, mode: normal.mode, open: normal.open },
@@ -424,7 +424,8 @@ test('operator bootstrap explicitly projects legacy desk omissions without chang
     const desks = response.json.state.workspaces[event.id].desks;
     assert.deepEqual(desks.map((desk) => desk.id), [event.deskIn]);
     assert.equal(desks[0].action, '', 'staff projection remains unchanged');
-    assert.equal(Object.hasOwn(desks[0], 'mode'), false, 'staff projection does not gain operator-only mode');
+    // v1.1 IO-D03: the desk screen (desk/kiosk/tablet) is part of the staff projection; a legacy desk reads as desk.
+    assert.equal(desks[0].mode, 'desk', 'staff projection carries the desk screen mode');
   }
   const scanAttempt = await scan(event, person, { actor: 'staff', assignmentId: assignment.id });
   assert.equal(scanAttempt.status, 409);
@@ -488,7 +489,7 @@ test('starting incomplete desks is rejected for all clients while stopping and l
     { id: 'blank-name', name: '  ', action: 'IN', mode: 'desk', open: false },
     { id: 'missing-action', name: '방향 확인', mode: 'desk', open: false },
     { id: 'bad-action', name: '방향 확인', action: 'in', mode: 'desk', open: false },
-    { id: 'bad-mode', name: '화면 확인', action: 'IN', mode: 'kiosk', open: false },
+    { id: 'bad-mode', name: '화면 확인', action: 'IN', mode: 'wall', open: false },
     { id: 'legacy-mode', name: '기존 데스크', action: 'IN', open: false },
     { id: 'already-open', name: '현재 가동', mode: 'desk', open: true },
   );
@@ -737,6 +738,7 @@ test('checkin-validates-ticket-payment-and-status-and-records-v9-history', async
     name: free.name,
     action: 'IN',
     deskId: event.deskIn,
+    deskName: '입장 데스크',
     actor: accountIds.manager,
     at: null,
     before: { inside: false, everIn: false },
@@ -1127,7 +1129,7 @@ test('booth schedule rejects ambiguous or invalid times for staff and attendees 
     assert.equal(after.booths[0].startsAt, startsAt, 'the stored legacy value is not rewritten');
   }
   // Explicit closure and waiting take precedence over legacy schedule data.
-  for (const [status, message] of [['CLOSED', /종료된 부스/], ['WAITING', /아직 운영/]]) {
+  for (const [status, message] of [['CLOSED', /종료된 부스/], ['WAITING', /운영 대기 중/]]) {
     workspace = await readWorkspace(event.id);
     Object.assign(workspace.booths[0], { status, startsAt: 'invalid' });
     workspace.stampMode = 'STAFF';

@@ -230,7 +230,11 @@ function createFileService(database, { storageDir, fileStorage, env = process.en
       // Pictures placed in published notice bodies (only published notices are projected).
       ...ws.notices.flatMap(n => bodyImageIds(n.body).map(fileId => ({ fileId }))),
       ...(ws.venue && ws.venue.map ? [ws.venue.map.image] : []),
-      ...(ws.boothMap && ws.boothMap.published ? [ws.boothMap.published.image] : [])];
+      ...(ws.boothMap && ws.boothMap.published ? [ws.boothMap.published.image] : []),
+      ...(ws.drawStyle && ws.drawStyle.bgImage ? [ws.drawStyle.bgImage] : []),
+      // Booth stamp images (the projection only carries them while stamps are on).
+      ...ws.booths.map(b => b && b.stampImage),
+      ...(ws.timetable ? [ws.timetable.image] : [])];
     if (!refs.some(ref => ref && ref.fileId === fileId)) throw failure(404,'파일을 찾을 수 없습니다');
     return stored(projection.event.id,fileId);
   }
@@ -263,7 +267,14 @@ function createFileService(database, { storageDir, fileStorage, env = process.en
     }
     return { considered: rows.length, purged: purged.length };
   }
-  return {upload,uploadGuest,uploadClientFile,readOperator,readPublic,readClientFile,purgeDeletedFiles};
+  // After an event is deleted its stored_files rows are gone; remove the bodies too. Best effort: a failure leaves an
+  // unreachable object (no row points to it) and is counted, not thrown, because the delete itself already committed.
+  async function removeObjects(keys) {
+    let failed = 0;
+    for (const key of keys) { try { await storage.remove(key); } catch { failed += 1; } }
+    return { failed };
+  }
+  return {upload,uploadGuest,uploadClientFile,readOperator,readPublic,readClientFile,purgeDeletedFiles,removeObjects};
 }
 module.exports = {createFileService, MAX_FILE_BYTES, startFilePurge};
 

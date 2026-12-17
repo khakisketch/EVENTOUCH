@@ -83,9 +83,10 @@ const { messageStep, openRecipientList, openMessageMore } = require('./ui-journe
     await page.locator('#campaign-title').fill('합성 안내');
     await page.locator('#campaign-body').fill('작성한 내용은 보존됩니다.');
     await messageStep(page, 3);
-    await page.getByRole('checkbox', { name: /^모의 발송으로 기록/ }).check();
+    await page.getByRole('checkbox', { name: /^실제 전송 없이 모의 기록/ }).check();
     await page.locator('#campaign-submit').click();
-    const confirm = page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '모의 발송 기록', exact: true });
+    // W14+: 「발송 전 확인」 opens the confirm dialog; its final button is now 「모의 기록 남기기」.
+    const confirm = page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '모의 기록 남기기', exact: true });
     await confirm.waitFor();
     // V3.3: the final button waits for the confirm checkbox of step 3.
     await page.getByRole('group', { name: '실행 확인', exact: true }).getByRole('checkbox').check();
@@ -94,6 +95,10 @@ const { messageStep, openRecipientList, openMessageMore } = require('./ui-journe
     await f.harness.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(changed)]);
     const response = await Promise.all([page.waitForResponse(r => r.url().endsWith('/commands') && r.request().method() === 'POST'), confirm.click()]);
     assert.equal(response[0].status(), 409, 'a new cancellation conflict invalidates the final review');
+    // 2026-12-17: 거절된 검토 창은 스스로 닫히고, 오류와 「최신 수신자 불러오기」가 작성 화면에 남으며 포커스가 그 단추로 간다
+    // (예전에는 창이 열린 채 「돌아가기」를 눌러야 했다. 같은 일을 한 걸음 덜 거치는 쪽으로 단언한다).
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.id === 'recipient-review-refresh');
     await page.getByRole('button', { name: '최신 수신자 불러오기', exact: true }).click();
     await page.getByText(/신청 상태와 취소 기록이 일치하지 않는 2명/).waitFor();
     // The one chosen person is now cancelled, so the reload left nobody selected and step 2 is closed: choose someone to read the kept draft.

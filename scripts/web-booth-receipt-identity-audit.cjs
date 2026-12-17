@@ -121,7 +121,8 @@ async function main() {
     guest.on('request',(request)=>{ if(request.url()===requestUrl && request.method()==='POST') { const body=request.postDataJSON(); if(body.command==='booth.visit') guestRequests.push(body); } });
     stage='guest initial';
     await guest.goto(`${fixture.baseUrl}/event/${fixture.slug}/home?view=stamp`,{waitUntil:'networkidle'});
-    await guest.getByRole('heading',{name:'내 부스 인증'}).waitFor();
+    await guest.getByRole('heading',{name:'부스 이용 인증'}).waitFor();
+    await guest.getByText('코드로 입력하기').click();
     const code=guest.getByLabel('부스 코드');
     const expectedCode=`ET:BOOTH:${fixture.eventId}:audit-booth-b`;
     await code.fill(expectedCode);
@@ -150,7 +151,7 @@ async function main() {
     await guest.setViewportSize({width:390,height:844});
     await guest.getByRole('button',{name:'원래 요청 다시 보내기',exact:true}).focus();
     await guest.keyboard.press('Enter');
-    await guest.getByRole('progressbar',{name:'합성 부스 B: 내 인증 1회, 부스당 한도 3회'}).waitFor();
+    await guest.getByRole('listitem').filter({hasText:'합성 부스 B 스탬프 1/3, 획득함'}).waitFor();
     assert.equal(guestRequests.length,2);
     assert.deepEqual(guestRequests[1],guestRequests[0]);
     const visits=(await read()).visits;

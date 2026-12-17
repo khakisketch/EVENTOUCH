@@ -391,7 +391,7 @@ test('an exit scan for someone already out says so with the time', async () => {
   assert.deepEqual([again.status, again.json.code, again.json.details],
     [409, 'ALREADY_CHECKED_OUT', { name: '나간사람', lastCheckedOutAt: leftAt }], JSON.stringify(again.json));
   const unseen = await scanAt(event.exit, never, 'OUT');
-  assert.deepEqual([unseen.status, unseen.json.code], [409, undefined], 'someone who never entered did not leave');
+  assert.deepEqual([unseen.status, unseen.json.code], [409, 'NOT_CHECKED_IN'], 'someone who never entered did not leave');
   assert.match(unseen.json.error, /현재 입장 상태가 아닙니다/);
   assert.equal((await workspace(event)).checks.length, 2);
 });

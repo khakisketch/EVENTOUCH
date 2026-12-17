@@ -124,11 +124,36 @@ test('every attendee surface renders the body the same safe way; the board shows
   const board = fs.readFileSync(path.join(WEB, 'app/screen/[slug]/DisplayBoard.tsx'), 'utf8');
   // 2026-12-08 (Y7): the home's notice tab renders the same GuideNoticeList as the guide, with the event's own file route.
   assert.match(home, /<GuideNoticeList\s+notices=\{notices\}\s+headingLevel=\{2\}\s+imageSrc=\{\(fileId\) => `\/api\/public\/events\/\$\{encodeURIComponent\(slug\)\}\/files\/\$\{encodeURIComponent\(fileId\)\}`\}/, 'home');
-  // Reopened 2026-11-20: the guide's notices are GuideNoticeList (shared with the console phone), which renders the body through RichText with the event's file route.
-  assert.match(page, /<GuideNoticeList notices=\{notices\} imageSrc=\{photoUrl\} \/>/, 'event page');
-  assert.match(page, /const photoUrl = \(fileId: string\) => `\/api\/public\/events\/\$\{encodeURIComponent\(slug\)\}\/files\/\$\{encodeURIComponent\(fileId\)\}`/, 'event page file route');
+  // Reopened 2026-12-16 (AD1, AD9③): the guide lists no notices any more; besides the home's notice tab above, the
+  // 공지사항 tile opens them as stories, whose words go through the same RichText and whose first picture is a parsed
+  // file id on the event's own file route.
+  const stories = fs.readFileSync(path.join(WEB, 'app/event/[slug]/home/HomeStories.tsx'), 'utf8');
+  const tiles = fs.readFileSync(path.join(WEB, 'app/event/[slug]/home/HomeTiles.tsx'), 'utf8');
+  assert.doesNotMatch(page, /<GuideNoticeList|notice\.body/, 'event page renders no notice body');
+  assert.match(stories, /<RichText className=\{S\.caption\} source=\{caption\} imageSrc=\{imageSrc\} \/>/, 'story words');
+  assert.match(stories, /const image = richImageIds\(story\.body\)\[0\];/, 'the story picture is a parsed image id, not raw text');
+  assert.match(stories, /src=\{imageSrc\(image\)\}/);
+  assert.match(tiles, /imageSrc: \(fileId\) => `\/api\/public\/events\/\$\{encodeURIComponent\(slug\)\}\/files\/\$\{encodeURIComponent\(fileId\)\}`/, 'story file route');
+  assert.doesNotMatch(stories, /\{story\.body\}/, 'the story never prints the raw body');
   assert.match(fs.readFileSync(path.join(WEB, 'app/event/[slug]/GuideNoticeList.tsx'), 'utf8'), /<RichText source=\{notice\.body\} imageSrc=\{imageSrc\} \/>/, 'guide notice list');
   assert.equal((board.match(/richPlainText\(notice\.body\)/g) || []).length, 2, 'selected and cycling notice frames');
   assert.doesNotMatch(board, /\{notice\.body\}/);
-  assert.doesNotMatch(page + home, /dangerouslySetInnerHTML/);
+  assert.doesNotMatch(page + home + stories + tiles, /dangerouslySetInnerHTML/);
+});
+
+test('after a picture is inserted the cursor moves past it, so the next keystroke does not replace the picture', () => {
+  const source = fs.readFileSync(path.join(WEB, 'app/console/events/[id]/content/RichEditor.tsx'), 'utf8');
+  const insert = source.indexOf('insertContent({ type: "image"');
+  assert.ok(insert > 0, 'the editor inserts pictures through insertContent');
+  assert.match(source.slice(insert), /^[^]*?\.run\(\);\r?\n[^]*?editor\.commands\.command\([^]*?Selection\.near\(/, 'a second step moves the selection after the picture');
+});
+
+test('the editor stops at the server picture limit before uploading, and the server stays the backstop', () => {
+  const source = fs.readFileSync(path.join(WEB, 'app/console/events/[id]/content/RichEditor.tsx'), 'utf8');
+  const server = fs.readFileSync(path.join(ROOT, 'server/rich-text.js'), 'utf8');
+  const limit = /MAX_BODY_IMAGES = (\d+)/;
+  assert.equal(source.match(limit)[1], server.match(limit)[1], 'client and server limits match');
+  const guard = source.indexOf('placed >= MAX_BODY_IMAGES');
+  assert.ok(guard > 0 && guard < source.indexOf('await uploadRef.current('), 'the count is checked before any upload');
+  assert.match(source, /공지 이미지는 \$\{MAX_BODY_IMAGES\}장까지 넣을 수 있습니다/);
 });

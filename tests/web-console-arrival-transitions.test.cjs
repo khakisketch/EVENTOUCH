@@ -321,22 +321,31 @@ test('empty read keeps the shown person unconfirmed; forced reprint is explicit'
       const handledForce = [];
       const printedForce = [];
       let force = null;
+      let sawForcedTag = false;
       await act(async () => {
         const container = document.createElement('div');
         document.body.appendChild(container);
+        // 강제 요청이 비워지면 작업은 한 번 마운트됐다 곧 정산돼 사라진다: 끝난 뒤의 DOM이 아니라 마운트된 순간을 본다.
+        new (container.ownerDocument.defaultView.MutationObserver)(() => { if (container.querySelector('[data-nametag]')) sawForcedTag = true; }).observe(container, { childList: true, subtree: true });
         const root = createRoot(container);
-        root.render(React.createElement(ArrivalPrinter, {
-          eventId: 'e1', assignmentId: 'a1', deskId: 'd1', action: 'IN', open: true,
-          station: 'station-aaaaaaaa', fresh: true, view,
-          enabled: true, arrival: '', forced: 'f',
-          onForcedHandled: () => handledForce.push(true), onDone: (participantId) => printedForce.push(participantId),
-        }));
+        // 실제 부모(StaffEventWork)처럼 처리된 강제 요청을 비운다. 비우지 않으면 작업이 끝나 비는 순간(job=null)
+        // 같은 forced로 효과가 다시 돌아 같은 사람을 한 번 더 출력하고, 느린 CI에서만 onDone이 두 번 불린다.
+        const ForcedHost = () => {
+          const [forcedId, setForcedId] = React.useState('f');
+          return React.createElement(ArrivalPrinter, {
+            eventId: 'e1', assignmentId: 'a1', deskId: 'd1', action: 'IN', open: true,
+            station: 'station-aaaaaaaa', fresh: true, view,
+            enabled: true, arrival: '', forced: forcedId,
+            onForcedHandled: () => { handledForce.push(true); setForcedId(''); }, onDone: (participantId) => printedForce.push(participantId),
+          });
+        };
+        root.render(React.createElement(ForcedHost));
         force = { container, unmount: async () => { await act(async () => { root.unmount(); }); } };
         await new Promise((resolve) => setTimeout(resolve, 8));
       });
-      assert.ok(force.container.querySelector('[data-nametag]'), 'the exact forced target remounts');
+      assert.ok(sawForcedTag, 'the exact forced target remounts');
       await flush(50);
-      assert.deepEqual(handledForce.slice(0, 1), [true], 'the forced request is consumed (the settle unmount clears it)');
+      assert.deepEqual(handledForce, [true], 'the forced request is consumed once and cleared');
       assert.deepEqual(printedForce, ['p-f'], 'the forced job settles for the same explicit target');
       await force.unmount();
     } finally { transport.restore(); }

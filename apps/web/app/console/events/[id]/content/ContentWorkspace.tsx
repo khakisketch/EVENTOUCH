@@ -25,10 +25,13 @@ import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill"
 import uiStyles from "../../../console-ui/console-ui.module.css";
 import styles from "./content.module.css";
 import { consoleFetch } from "../../../../../lib/console-api";
+import { noticeColorProblem, noticeHex, noticeInk } from "../../../../../lib/notice-color";
+import NoticeColorPicker from "../NoticeColorPicker";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsContentCommand, isOrganizationContextBlock } from "../../../../../lib/operator-context";
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
-import { normalizeHomeMenus } from "../../../../../lib/attendee-home-menus";
+import { normalizeHomeMenus, type HomeProgram } from "../../../../../lib/attendee-home-menus";
+import { featureUnavailableMenus, publishedPrograms, timetableHasImage, venueHasInfo } from "../../../../../lib/attendee-home-extras";
 import { normalizeVenue } from "../../../../../lib/attendee-screen-status";
 import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, HUB_REVIEW_EVENT, type HeaderMenuItem, type HubReviewDetail } from "../AttendeeScreenHub";
 import { SCREEN_IDLE_PAYLOAD, noticePinned, parseProgramScreen, screenNowLabel, type ProgramScreen } from "../programs/program-display";
@@ -48,6 +51,7 @@ const RichEditor = dynamic(() => import("./RichEditor"), {
 import { richSummary } from "../../../../../lib/rich-text";
 import ContentPhonePreview, { type PreviewDesign, type PreviewNotice, type PreviewProgram, type PreviewScreen, type PreviewVenue } from "./ContentPhonePreview";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
+import TimetableBlock, { type Timetable } from "./TimetableBlock";
 
 // Console authoring for notices, schedule programs, and venue guidance.
 // Reads the operator bootstrap; every write goes through the idempotent
@@ -82,9 +86,11 @@ type Notice = {
   /** Set the first time it is published and kept after a 게시 내림 (server publishContent). */
   publishedAt: string;
   pinned: boolean;
+  color: string;
+  textColor: string;
   at: string;
   version: number;
-  draft: { title: string; body: string; pinned: boolean };
+  draft: { title: string; body: string; pinned: boolean; color: string; textColor: string };
 };
 
 type ProgramItem = {
@@ -127,6 +133,7 @@ type WorkspaceState =
       memberships: Array<{ accountId: string; eventId: string; write?: unknown }>;
       notices: Notice[];
       program: ProgramItem[];
+      timetable: Timetable | null;
       venue: Venue & { draft: Venue; version: number };
       screenEnabled: boolean;
       display: { type: string; noticeId: string };
@@ -183,6 +190,9 @@ type NoticeDraft = {
   body: string;
   published: boolean;
   pinned: boolean;
+  /** 배경색·글자색 (공지마다, 자유 선택). "" = 행사 색 / 배경에 맞춘 글자색. */
+  color: string;
+  textColor: string;
 };
 
 type ProgramDraft = {
@@ -206,6 +216,8 @@ const EMPTY_NOTICE_DRAFT: NoticeDraft = {
   body: "",
   published: false,
   pinned: false,
+  color: "",
+  textColor: "",
 };
 
 const EMPTY_PROGRAM_DRAFT: ProgramDraft = {
@@ -221,6 +233,30 @@ const EMPTY_PROGRAM_DRAFT: ProgramDraft = {
   attachment: null,
   attachmentDirty: false,
 };
+
+// 일정 여러 개 한 번에: 한 줄이 일정 하나. "09:00-10:00 개회식 | 대강당" (장소는 | 또는 탭 뒤, 생략 가능).
+type BulkProgramLine = { line: number; start: string; end: string; title: string; place: string };
+function parseBulkPrograms(raw: string): { items: BulkProgramLine[]; problems: string[] } {
+  const items: BulkProgramLine[] = [];
+  const problems: string[] = [];
+  const pad = (value: string) => value.replace(/^(\d):/u, "0$1:");
+  raw.split(/\r?\n/u).forEach((text, index) => {
+    const line = text.trim();
+    if (!line) return;
+    const match = /^(\d{1,2}:\d{2})\s*[-~–]\s*(\d{1,2}:\d{2})\s+(.+)$/u.exec(line);
+    if (!match) { problems.push(`${index + 1}번째 줄: 「09:00-10:00 제목 | 장소」 모양으로 적어 주세요.`); return; }
+    const start = pad(match[1]);
+    const end = pad(match[2]);
+    const valid = (time: string) => Number(time.slice(0, 2)) < 24 && Number(time.slice(3)) < 60;
+    if (!valid(start) || !valid(end)) { problems.push(`${index + 1}번째 줄: 시간이 올바르지 않습니다.`); return; }
+    if (end <= start) { problems.push(`${index + 1}번째 줄: 종료가 시작보다 늦어야 합니다.`); return; }
+    const [title, place = ""] = match[3].split(/\s*(?:\||\t)\s*/u).map((part) => part.trim());
+    if (!title) { problems.push(`${index + 1}번째 줄: 제목이 없습니다.`); return; }
+    if (title.length > PROGRAM_TITLE_MAX || place.length > PROGRAM_PLACE_MAX) { problems.push(`${index + 1}번째 줄: 제목이나 장소가 너무 깁니다.`); return; }
+    items.push({ line: index + 1, start, end, title, place });
+  });
+  return { items, problems };
+}
 
 function randomCommandId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -252,9 +288,11 @@ function parseNotice(value: unknown): Notice | null {
     published: item.published === true,
     publishedAt: text(item.publishedAt),
     pinned: item.pinned === true,
+    color: noticeHex(item.color),
+    textColor: noticeHex(item.textColor),
     at: text(item.at),
     version: contentVersion(item),
-    draft: { title: text(asRecord(item.draft)?.title, item.title), body: text(asRecord(item.draft)?.body, text(item.body)), pinned: (asRecord(item.draft) ?? item).pinned === true },
+    draft: { title: text(asRecord(item.draft)?.title, item.title), body: text(asRecord(item.draft)?.body, text(item.body)), pinned: (asRecord(item.draft) ?? item).pinned === true, color: noticeHex((asRecord(item.draft) ?? item).color), textColor: noticeHex((asRecord(item.draft) ?? item).textColor) },
   };
 }
 
@@ -289,6 +327,21 @@ function parseVenue(value: unknown): Venue {
   return normalizeVenue(value);
 }
 
+function noticeColorLabel(color: string, textColor: string): string {
+  if (!color && !textColor) return "행사 색 (기본)";
+  return `배경 ${color || "행사 색"} · 글자 ${textColor || "자동"}`;
+}
+
+// The review shows the card colors as a small card, not only as hex codes.
+function noticeColorSample(color: string, textColor: string): ReactNode {
+  const label = noticeColorLabel(color, textColor);
+  if (!color && !textColor) return label;
+  return <span className={styles.colorSample}>
+    <span className={styles.colorSwatch} style={{ background: color || "var(--brand)", color: noticeInk(color, textColor) }} aria-hidden="true">공지</span>
+    <span>{label}</span>
+  </span>;
+}
+
 function noticeChanges(item: Notice, publish = true): PublicationChange[] {
   const next = publish ? item.draft : item;
   return [
@@ -296,6 +349,8 @@ function noticeChanges(item: Notice, publish = true): PublicationChange[] {
     { label: "제목", before: item.published ? item.title : "", after: publish ? next.title : "참가자에게 보이지 않음" },
     { label: "내용", before: item.published ? item.body : "", after: publish ? next.body : "참가자에게 보이지 않음" },
     { label: "상단 고정", before: item.published && item.pinned ? "고정" : "고정 안 함", after: !publish ? "비공개 (설정 유지)" : next.pinned ? "고정" : "고정 안 함" },
+    { label: "카드 색", before: item.published ? noticeColorLabel(item.color, item.textColor) : "", after: publish ? noticeColorLabel(next.color, next.textColor) : "참가자에게 보이지 않음",
+      beforeView: noticeColorSample(item.color, item.textColor), afterView: publish ? noticeColorSample(next.color, next.textColor) : undefined },
   ];
 }
 
@@ -446,6 +501,13 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   const [noticeDialogBusy, setNoticeDialogBusy] = useState(false);
 
   const [programDialogOpen, setProgramDialogOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  // 「게시 검토」 on unsaved changes saves the draft first, then opens the review once the list holds that version.
+  const [reviewAfterSave, setReviewAfterSave] = useState<{ kind: "notice" | "program"; id: string; version: number } | null>(null);
+  const [publishedPopup, setPublishedPopup] = useState<string | null>(null);
+  const [bulkText, setBulkText] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
   const [programDraft, setProgramDraft] = useState<ProgramDraft>(EMPTY_PROGRAM_DRAFT);
   const [programDialogFailure, setProgramDialogFailure] = useState<Failure | null>(null);
   const [programDialogBusy, setProgramDialogBusy] = useState(false);
@@ -454,6 +516,8 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   const [programUploadAbandonConfirm, setProgramUploadAbandonConfirm] = useState(false);
   const programUploadRef = useRef<{ eventId: string; file: File; commandId: string; uncertain: boolean } | null>(null);
   const programUploadGateRef = useRef(false);
+  const [timetableDirty, setTimetableDirty] = useState(false);
+  const [, setAttemptRevision] = useState(0);
   const [pendingContent, setPendingContent] = useState<ContentAttempt | null>(null);
   const pendingContentRef = useRef<ContentAttempt | null>(null);
   const activeEventRef = useRef(eventId);
@@ -462,7 +526,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   const [abandonContentConfirm, setAbandonContentConfirm] = useState(false);
   const [contentRecoveryError, setContentRecoveryError] = useState<string | null>(null);
   const otherContentReceipt = useEventReceipts(eventId).some((item) =>
-    ["notice.save", "program.save", "venue.save", "notice.publish", "program.publish", "venue.publish", "notice.publish-reviewed", "program.publish-reviewed", "venue.publish-reviewed"].includes(item.command) && item.commandId !== pendingContentRef.current?.commandId);
+    ["notice.save", "program.save", "venue.save", "timetable.save", "notice.publish", "program.publish", "venue.publish", "notice.publish-reviewed", "program.publish-reviewed", "venue.publish-reviewed"].includes(item.command) && item.commandId !== pendingContentRef.current?.commandId);
   useEffect(() => {
     if (!pendingContent || pendingContent.eventId !== eventId) return;
     return manageOperatorReceipt(pendingContent.commandId);
@@ -595,6 +659,10 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
             return parsed ? [parsed] : [];
           })
         : []).sort((left, right) => (left.date + left.start).localeCompare(right.date + right.start));
+      const timetableRecord = asRecord(workspace.timetable);
+      const timetableImage = asRecord(timetableRecord?.image);
+      const timetable: Timetable | null = timetableRecord && typeof timetableImage?.fileId === "string" && timetableImage.fileId
+        ? { fileId: timetableImage.fileId, name: text(timetableImage.name), alt: text(timetableRecord.alt) } : null;
       const venueRecord = asRecord(workspace.venue);
       const venue = { ...parseVenue(venueRecord), draft: parseVenue(asRecord(venueRecord?.draft) ?? venueRecord), version: contentVersion(venueRecord) };
       const features = Array.isArray(event.features)
@@ -622,6 +690,12 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
         showAnnouncements: publishedDesign.showAnnouncements !== false,
         showPrograms: publishedDesign.showPrograms !== false,
         showVenue: publishedDesign.showVenue !== false && features.includes("venue"),
+        // 추가 메뉴 (2026-12-16): the same three facts the public home reads, so the phone shows the rows an attendee gets.
+        unavailableMenus: featureUnavailableMenus(new Set(features)),
+        programs: publishedPrograms(workspace.modules, new Set(features)),
+        venueFilled: venueHasInfo(new Set(features), workspace.venue),
+        rankedVote: Array.isArray(workspace.teams) && workspace.teams.some((team) => typeof asRecord(team)?.id === "string" && typeof asRecord(team)?.name === "string"),
+        hasTimetable: timetableHasImage(workspace.timetable),
       };
       const client = Array.isArray(bootstrap.clients)
         ? bootstrap.clients.map(asRecord).find((item) => item?.id === event.clientId)
@@ -645,6 +719,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
         memberships,
         notices,
         program,
+        timetable,
         venue,
         screenEnabled: features.includes("screen"),
         display,
@@ -741,10 +816,10 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
     venueBaselineRef.current !== null &&
     JSON.stringify(venueDraft) !== JSON.stringify(venueBaselineRef.current);
   useConsoleDraftGuard(
-    noticeDialogDirty || programDialogDirty || venueDirty || uploadingAttachment || programUploadUncertain || Boolean(venueFile) || venueUploadUncertain || Boolean(pendingContent),
+    noticeDialogDirty || programDialogDirty || venueDirty || uploadingAttachment || programUploadUncertain || Boolean(venueFile) || venueUploadUncertain || timetableDirty || Boolean(pendingContent),
     pendingContent || programUploadUncertain
       ? "저장 또는 업로드가 이미 처리됐을 수 있습니다. 화면을 떠나면 원래 입력과 파일은 복원되지 않습니다."
-      : "작성 중인 콘텐츠나 저장하지 않은 장소 안내가 있습니다. 페이지를 떠나면 사라집니다."
+      : "작성 중인 콘텐츠나 저장하지 않은 장소 안내·타임테이블이 있습니다. 페이지를 떠나면 사라집니다."
   );
 
   // A clean open editor follows the saved record: a publish or a refresh
@@ -790,6 +865,25 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
     };
   }, []);
 
+  // 개요의 「새 공지 올리기」 막대는 #content-notice-new 로 와서 「새 공지」 작성 화면을 바로 연다. 주소는 공지 탭으로 되돌려
+  // 새로고침해도 빈 작성 화면이 다시 열리지 않게 한다. (불러오는 중 early return 보다 위에 둔다: 훅 순서.)
+  useEffect(() => {
+    if (state.kind !== "ready" || !reviewAfterSave) return;
+    const list = reviewAfterSave.kind === "notice" ? state.notices : state.program;
+    const item = list.find((entry) => entry.id === reviewAfterSave.id);
+    if (!item || item.version !== reviewAfterSave.version) return;
+    setReviewAfterSave(null);
+    openPublication(reviewAfterSave.kind, item.id, item.version, true);
+  });
+
+  useEffect(() => {
+    if (state.kind !== "ready" || window.location.hash !== "#content-notice-new") return;
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#content-notices`);
+    setTab("notice"); setPreviewScreen("notice");
+    const writable = canWriteEvent({ role: state.role, userId: state.userId, memberships: state.memberships, eventId }, "notice.save");
+    if (writable && state.stage !== "ARCHIVED") openNoticeCreate();
+  });
+
   // Outline the first row of that tab that waits for a publish review, once the list is
   // on screen, and bring it into view. The outline fades after a few seconds.
   useEffect(() => {
@@ -834,7 +928,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
     }
     commandBusyRef.current = true;
     const fingerprint = `${command}:${JSON.stringify(payload)}`;
-    const protectsCreate = ["notice.save", "program.save", "venue.save", "notice.publish", "program.publish", "venue.publish", "notice.publish-reviewed", "program.publish-reviewed", "venue.publish-reviewed"].includes(command);
+    const protectsCreate = ["notice.save", "program.save", "venue.save", "timetable.save", "notice.publish", "program.publish", "venue.publish", "notice.publish-reviewed", "program.publish-reviewed", "venue.publish-reviewed"].includes(command);
     const prior = pendingContentRef.current;
     if ((prior && prior.fingerprint !== fingerprint) || (!prior && otherContentReceipt)) {
       commandBusyRef.current = false;
@@ -851,6 +945,8 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
       if (activeEventRef.current === attempt.eventId) {
         pendingContentRef.current = attempt;
         setPendingContent(attempt);
+        // The attempt object is mutated in place: without a render the recovery panel would keep reading uncertain=false.
+        setAttemptRevision((value) => value + 1);
       }
     };
     if (protectsCreate) { pendingContentRef.current = attempt; setPendingContent(attempt); }
@@ -971,8 +1067,8 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
     return { fileId, name: typeof data?.file?.name === "string" ? data.file.name : file.name };
   }
 
-  async function saveNotice(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function saveNotice(event?: React.FormEvent<HTMLFormElement>, review = false) {
+    event?.preventDefault();
     setNoticeDialogFailure(null);
     // The rich editor is not a native field, so its limits are checked here.
     if (!noticeDraft.body.trim()) { setNoticeDialogFailure({ message: "공지 내용을 입력하세요", field: "body" }); return; }
@@ -985,6 +1081,8 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
         mode: "draft",
         expectedVersion: noticeDraft.version,
         pinned: noticeDraft.pinned,
+        color: noticeDraft.color,
+        textColor: noticeDraft.textColor,
       };
       if (noticeDraft.id) payload.id = noticeDraft.id;
       const data = await postCommand("notice.save", payload, undefined, "notice");
@@ -996,6 +1094,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
         const snapshot = { id: saved.id, ...saved.draft, version: saved.version, published: saved.published };
         noticeInitialRef.current = snapshot;
         setNoticeDraft(snapshot);
+        if (review) setReviewAfterSave({ kind: "notice", id: saved.id, version: saved.version });
       } else {
         setNoticeDialogOpen(false);
       }
@@ -1113,6 +1212,35 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
     setProgramDialogOpen(true);
   }
 
+  async function saveBulkPrograms() {
+    const { items, problems } = parseBulkPrograms(bulkText);
+    if (problems.length || !items.length) {
+      setBulkError(problems.length ? problems.slice(0, 3).join(" ") : "적힌 일정이 없습니다.");
+      return;
+    }
+    setBulkBusy(true);
+    setBulkError(null);
+    let saved = 0;
+    try {
+      for (const item of items) {
+        await postCommand("program.save", { title: item.title, date: "", start: item.start, end: item.end, place: item.place, description: "", mode: "draft", expectedVersion: 0 }, undefined, "program");
+        saved += 1;
+      }
+      setBulkText("");
+      setBulkOpen(false);
+      setNotice(`일정 ${saved}개를 초안으로 저장했습니다. 게시 검토 후 참가자 화면에 반영할 수 있습니다.`);
+      setFailure(null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "저장하지 못했습니다.";
+      // Lines already saved are drafts in the list: only the rest stays in the box, so nothing is added twice.
+      setBulkText(items.slice(saved).map((item) => `${item.start}-${item.end} ${item.title}${item.place ? ` | ${item.place}` : ""}`).join("\n"));
+      setBulkError(`${saved}개를 저장한 뒤 멈췄습니다. ${message} 남은 줄은 그대로 두었습니다.`);
+    } finally {
+      setBulkBusy(false);
+      if (saved) await load(true);
+    }
+  }
+
   function openProgramEdit(item: ProgramItem) {
     if (pendingContentRef.current || otherContentReceipt) { setFailure({ message: "이전 콘텐츠 저장 결과를 먼저 확인하세요.", field: null }); return; }
     const snapshot = {
@@ -1206,8 +1334,8 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
     }
   }
 
-  async function saveProgram(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function saveProgram(event?: React.FormEvent<HTMLFormElement>, review = false) {
+    event?.preventDefault();
     setProgramDialogFailure(null);
     setProgramDialogBusy(true);
     try {
@@ -1235,6 +1363,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
         const snapshot = { id: saved.id, ...saved.draft, version: saved.version, published: saved.published, attachmentDirty: false };
         programInitialRef.current = snapshot;
         setProgramDraft(snapshot);
+        if (review) setReviewAfterSave({ kind: "program", id: saved.id, version: saved.version });
       } else {
         setProgramDialogOpen(false);
       }
@@ -1588,6 +1717,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
       setPublication(null);
       setFailure(null);
       setNotice(publication.published ? "검토한 내용을 게시했습니다. 반영 위치에서 확인하세요." : "게시를 내렸습니다. 저장한 초안은 유지됩니다.");
+      setPublishedPopup(publication.published ? "참가자 화면에 반영되었습니다." : "참가자 화면에서 내렸습니다.");
     } catch (error) {
       if (activeEventRef.current !== eventId) return;
       setPublicationError(error instanceof Error ? error.message : "게시 결과를 확인하지 못했습니다.");
@@ -1664,11 +1794,11 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
     const previewNotices: PreviewNotice[] = [
       ...state.notices.flatMap((item): PreviewNotice[] => {
         if (showDraft && noticeDialogOpen && noticeDraft.id === item.id) {
-          return [{ id: item.id, title: noticeDraft.title, body: noticeDraft.body, pinned: noticeDraft.pinned, editing: true, unpublished: !item.published }];
+          return [{ id: item.id, title: noticeDraft.title, body: noticeDraft.body, pinned: noticeDraft.pinned, color: noticeDraft.color, textColor: noticeDraft.textColor, editing: true, unpublished: !item.published }];
         }
-        return item.published ? [{ id: item.id, title: item.title, body: item.body, pinned: item.pinned, editing: false, unpublished: false }] : [];
+        return item.published ? [{ id: item.id, title: item.title, body: item.body, pinned: item.pinned, color: item.color, textColor: item.textColor, editing: false, unpublished: false }] : [];
       }),
-      ...(showDraft && noticeDialogOpen && !noticeDraft.id ? [{ id: "", title: noticeDraft.title, body: noticeDraft.body, pinned: noticeDraft.pinned, editing: true, unpublished: true }] : []),
+      ...(showDraft && noticeDialogOpen && !noticeDraft.id ? [{ id: "", title: noticeDraft.title, body: noticeDraft.body, pinned: noticeDraft.pinned, color: noticeDraft.color, textColor: noticeDraft.textColor, editing: true, unpublished: true }] : []),
     ].sort((left, right) => Number(right.pinned) - Number(left.pinned));
     const previewPrograms: PreviewProgram[] = [
       ...state.program.flatMap((item): PreviewProgram[] => {
@@ -1694,7 +1824,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   // Compare what attendees would read on the screen the phone is showing, not the editing marks. The
   // home draws no notice, schedule or venue text, so it never differs here.
   const readable = (content: typeof draftContent) => JSON.stringify(
-    previewScreen === "notice" ? content.notices.map((item) => [item.id, item.title, item.body ?? "", Boolean(item.pinned)])
+    previewScreen === "notice" ? content.notices.map((item) => [item.id, item.title, item.body ?? "", Boolean(item.pinned), item.color, item.textColor])
       : previewScreen === "program" ? content.programs.map((item) => [item.id, item.title, item.date, item.start, item.end, item.place, item.description ?? ""])
       : previewScreen === "venue" ? { ...content.venue, editing: false }
       : null,
@@ -1704,6 +1834,9 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   const shown = canCompare && previewSource === "published" ? publishedContent : draftContent;
   const renderPhone = (mode: "rail" | "stage") => (
     <ContentPhonePreview
+      // The real attendee page exists only once the event is public (server/public-events.js PUBLIC_STAGES); before that the drawing is the preview.
+      liveHref={state.slug && ["READY", "LIVE", "ENDED"].includes(state.stage) ? `/event/${encodeURIComponent(state.slug)}/home?preview=attendee` : undefined}
+      liveNote={state.slug && !["READY", "LIVE", "ENDED"].includes(state.stage) ? "행사를 공개하면 실제 참가자 화면으로 직접 눌러 볼 수 있습니다." : undefined}
       eventName={state.eventName}
       eventDate={state.eventMeta.date ?? ""}
       screen={previewScreen}
@@ -1747,7 +1880,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
   // tab's editor is open (the editor carries its own primary).
   const headerAdd = activeTab === "notice" && canWritePage && !noticeDialogOpen ? (
     <ProductButton type="button" variant="primary" disabled={archived || Boolean(pendingContent) || otherContentReceipt} title={archived ? archivedReason : undefined} onClick={openNoticeCreate}>공지 작성</ProductButton>
-  ) : activeTab === "program" && canWritePrograms && !programDialogOpen ? (
+  ) : activeTab === "program" && canWritePrograms && !programDialogOpen && !bulkOpen ? (
     <ProductButton type="button" variant="primary" disabled={archived || Boolean(pendingContent) || otherContentReceipt} title={archived ? archivedReason : undefined} onClick={openProgramCreate}>일정 추가</ProductButton>
   ) : undefined;
   // The header 게시 검토 stands down while an editor (or the always-open 장소 form) is on screen:
@@ -1877,6 +2010,10 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                           />
                           참가자 페이지 상단 고정
                         </label>
+                        <NoticeColorPicker color={noticeDraft.color} textColor={noticeDraft.textColor} title={noticeDraft.title} body={noticeDraft.body}
+                          disabled={Boolean(pendingContent) || checkingContent || noticeDialogBusy || archived}
+                          onChange={(next) => setNoticeDraft((current) => ({ ...current, ...next }))} />
+                        {noticeColorProblem(noticeDraft.color, noticeDraft.textColor) ? <p className={styles.fieldError} role="alert">{noticeColorProblem(noticeDraft.color, noticeDraft.textColor)}</p> : null}
                         </fieldset>
                         {displayNote ? <p className={styles.help}>{displayNote}</p> : null}
                         {noticeDialogFailure && !["title", "body"].includes(noticeDialogFailure.field ?? "") && !(pendingContent?.origin === "notice" && contentRecoveryError) ? (
@@ -1884,23 +2021,25 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                         ) : null}
                         {noticeDialogFailure?.field === "expectedVersion" && !pendingContent ? <ProductButton type="button" variant="secondary" disabled={busy !== null} onClick={() => void reloadEditorDraft("notice")}>최신 초안 불러오기</ProductButton> : null}
                         {pendingContent?.origin === "notice" ? contentRecovery() : null}
-                        <p className={styles.help}>{noticeDirty || !noticeDraft.id ? "초안을 저장하고 게시 검토를 거쳐 반영합니다. 게시 전까지 현재 내용이 유지됩니다." : "저장한 초안과 게시본을 비교한 뒤 게시 검토에서 참가자에게 반영합니다."}</p>
+                        <p className={styles.help}>{noticeDirty || !noticeDraft.id ? "「게시 검토」를 누르면 초안을 저장하고 바로 검토 창을 엽니다. 게시 전까지 현재 내용이 유지됩니다." : "저장한 초안과 게시본을 비교한 뒤 게시 검토에서 참가자에게 반영합니다."}</p>
                         <ConsoleFormActions>
-                          <ProductButton type="submit" variant={noticeDirty || !noticeDraft.id ? "primary" : "secondary"} disabled={noticeDialogBusy || archived || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined} aria-describedby={blockedReason ? "content-notice-save-reason" : undefined}>
+                          {/* 「게시 검토」가 주 행동(저장 후 검토)이다. 초안 저장은 바꾼 내용이 있을 때 보조(secondary), 없으면 조용한 ghost(ThemeWorkspace와 같은 규칙). */}
+                          <ProductButton type="submit" variant={noticeDirty || !noticeDraft.id ? "secondary" : "ghost"} disabled={noticeDialogBusy || archived || Boolean(noticeColorProblem(noticeDraft.color, noticeDraft.textColor)) || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined} aria-describedby={blockedReason ? "content-notice-save-reason" : undefined}>
                             {noticeDialogBusy ? "저장 중…" : "초안 저장"}
                           </ProductButton>
+                          <ProductButton type="button" variant={noticeDirty || !editingNotice || hasChanges(noticeChanges(editingNotice)) ? "primary" : "secondary"}
+                            disabled={gated || noticeDialogBusy || Boolean(noticeColorProblem(noticeDraft.color, noticeDraft.textColor)) || Boolean(pendingContent) || checkingContent || otherContentReceipt}
+                            aria-describedby={blockedReason ? "content-notice-publish-reason" : undefined}
+                            title={archived ? archivedReason : undefined}
+                            onClick={(event) => { if (noticeDirty || !editingNotice) { if (event.currentTarget.closest("form")?.reportValidity() !== false) void saveNotice(undefined, true); } else openPublication("notice", editingNotice.id, editingNotice.version, true); }}>게시 검토</ProductButton>
                           {editingNotice ? (
                             <>
-                              <ProductButton type="button" variant={!noticeDirty && hasChanges(noticeChanges(editingNotice)) ? "primary" : "secondary"} disabled={gated || noticeDirty || noticeDialogBusy}
-                                aria-describedby={blockedReason || noticeDirty ? "content-notice-publish-reason" : undefined}
-                                title={archived ? archivedReason : noticeDirty ? "초안을 먼저 저장하세요" : undefined}
-                                onClick={() => openPublication("notice", editingNotice.id, editingNotice.version, true)}>게시 검토</ProductButton>
                               {editingNotice.published ? <ProductButton type="button" variant="ghost" disabled={gated || noticeDirty || noticeDialogBusy} onClick={() => openPublication("notice", editingNotice.id, editingNotice.version, false)}>게시 내리기</ProductButton> : null}
                               <ProductButton type="button" className={styles.dangerGhost} variant="destructive" disabled={gated || noticeDialogBusy} title={archived ? archivedReason : undefined} onClick={() => requestNoticeDelete(editingNotice)}>삭제</ProductButton>
                             </>
                           ) : null}
                         </ConsoleFormActions>
-                        <DisabledReasons idPrefix="content-notice" save={blockedReason} publish={editingNotice ? blockedReason ?? (noticeDirty ? unsavedReason : null) : null} />
+                        <DisabledReasons idPrefix="content-notice" save={blockedReason} publish={blockedReason} />
                         {editingNotice && noticeDeletePendingId === editingNotice.id ? (
                           <ConsoleConfirm
                             summary={`“${editingNotice.title}” 공지를 삭제할까요? ${editingNotice.published ? "참가자 화면에서 바로 사라지고 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}`}
@@ -1948,6 +2087,24 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                       description={canWritePage ? "아래의 「공지 작성」으로 첫 공지를 작성하세요." : undefined} />
                     )}
                     </>
+                  )
+                ) : null}
+                {activeTab === "program" && !programDialogOpen && canWritePrograms && !archived ? (
+                  bulkOpen ? (
+                    <div className={styles.bulkPanel} data-program-bulk>
+                      <label htmlFor="content-program-bulk">한 줄에 일정 하나씩 적으세요</label>
+                      <p className={styles.help}>예) 09:00-10:00 개회식 | 대강당 — 장소는 생략해도 됩니다. 날짜는 행사일로 들어가고, 행사 날짜를 바꾸면 함께 옮겨집니다.</p>
+                      <textarea data-resize-none="true" id="content-program-bulk" rows={8} value={bulkText} disabled={bulkBusy}
+                        placeholder={"09:00-10:00 개회식 | 대강당\n10:00-11:30 기조 발표 | 대강당\n12:00-13:00 점심 | 1층 식당"}
+                        onChange={(event) => setBulkText(event.target.value)} />
+                      {bulkError ? <p role="alert" className={styles.help}>{bulkError}</p> : null}
+                      <div className={styles.bulkActions}>
+                        <ProductButton type="button" variant={bulkText.trim() ? "primary" : "secondary"} disabled={bulkBusy || !bulkText.trim() || Boolean(pendingContent) || otherContentReceipt} onClick={() => void saveBulkPrograms()}>{bulkBusy ? "저장 중입니다" : "초안으로 저장"}</ProductButton>
+                        <ProductButton type="button" variant="ghost" disabled={bulkBusy} onClick={() => { setBulkOpen(false); setBulkError(null); }}>닫기</ProductButton>
+                      </div>
+                    </div>
+                  ) : (
+                    <ProductButton type="button" variant="ghost" className={styles.bulkEntry} data-program-bulk-open disabled={Boolean(pendingContent) || otherContentReceipt} onClick={() => setBulkOpen(true)}>여러 개 한 번에 넣기</ProductButton>
                   )
                 ) : null}
                 {activeTab === "program" ? (
@@ -2022,6 +2179,8 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                                 onChange={(event) => setProgramDraft({ ...programDraft, place: event.target.value })}
                               />
                             </div>
+                            <details className={styles.moreFields} open={Boolean(programDraft.description || programDraft.attachment || programUploadUncertain || programDialogFailure?.field === "attachment")}>
+                              <summary>더 적기 (선택: 상세 설명 · 자료)</summary>
                             <div>
                               <label htmlFor="content-program-description">상세 설명</label>
                               <textarea data-resize-none="true"
@@ -2088,29 +2247,31 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                                 <p className={styles.fieldError} id="content-program-attachment-error" role="alert">{programDialogFailure.message}</p>
                               ) : null}
                             </div>
+                            </details>
                         </fieldset>
                         {programDialogFailure && !["title", "attachment"].includes(programDialogFailure.field ?? "") && !(pendingContent?.origin === "program" && contentRecoveryError) ? (
                           <p className={styles.fieldError} role="alert">{programDialogFailure.message}</p>
                         ) : null}
                         {programDialogFailure?.field === "expectedVersion" && !pendingContent ? <ProductButton type="button" variant="secondary" disabled={busy !== null} onClick={() => void reloadEditorDraft("program")}>최신 초안 불러오기</ProductButton> : null}
                         {pendingContent?.origin === "program" ? contentRecovery() : null}
-                        <p className={styles.help}>{programDirty || !programDraft.id ? "초안을 저장하고 게시 검토를 거쳐 반영합니다. 게시 전까지 현재 내용이 유지됩니다." : "저장한 초안과 게시본을 비교한 뒤 게시 검토에서 참가자에게 반영합니다."}</p>
+                        <p className={styles.help}>{programDirty || !programDraft.id ? "「게시 검토」를 누르면 초안을 저장하고 바로 검토 창을 엽니다. 게시 전까지 현재 내용이 유지됩니다." : "저장한 초안과 게시본을 비교한 뒤 게시 검토에서 참가자에게 반영합니다."}</p>
                         <ConsoleFormActions>
-                          <ProductButton type="submit" variant={programDirty || !programDraft.id ? "primary" : "secondary"} disabled={programDialogBusy || uploadingAttachment || programUploadUncertain || archived || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined} aria-describedby={blockedReason ? "content-program-save-reason" : undefined}>
+                          <ProductButton type="submit" variant={programDirty || !programDraft.id ? "secondary" : "ghost"} disabled={programDialogBusy || uploadingAttachment || programUploadUncertain || archived || Boolean(pendingContent) || checkingContent || otherContentReceipt} title={archived ? archivedReason : undefined} aria-describedby={blockedReason ? "content-program-save-reason" : undefined}>
                             {programDialogBusy ? "저장 중…" : "초안 저장"}
                           </ProductButton>
+                          <ProductButton type="button" variant={programDirty || !editingProgram || hasChanges(programChanges(editingProgram)) ? "primary" : "secondary"}
+                            disabled={gated || programDialogBusy || uploadingAttachment || programUploadUncertain || Boolean(pendingContent) || checkingContent || otherContentReceipt}
+                            aria-describedby={blockedReason ? "content-program-publish-reason" : undefined}
+                            title={archived ? archivedReason : undefined}
+                            onClick={(event) => { if (programDirty || !editingProgram) { if (event.currentTarget.closest("form")?.reportValidity() !== false) void saveProgram(undefined, true); } else openPublication("program", editingProgram.id, editingProgram.version, true); }}>게시 검토</ProductButton>
                           {editingProgram ? (
                             <>
-                              <ProductButton type="button" variant={!programDirty && hasChanges(programChanges(editingProgram)) ? "primary" : "secondary"} disabled={gated || programDirty || programDialogBusy || uploadingAttachment}
-                                aria-describedby={blockedReason || programDirty ? "content-program-publish-reason" : undefined}
-                                title={archived ? archivedReason : programDirty ? "초안을 먼저 저장하세요" : undefined}
-                                onClick={() => openPublication("program", editingProgram.id, editingProgram.version, true)}>게시 검토</ProductButton>
                               {editingProgram.published ? <ProductButton type="button" variant="ghost" disabled={gated || programDirty || programDialogBusy} onClick={() => openPublication("program", editingProgram.id, editingProgram.version, false)}>게시 내리기</ProductButton> : null}
                               <ProductButton type="button" className={styles.dangerGhost} variant="destructive" disabled={gated || programDialogBusy || uploadingAttachment} title={archived ? archivedReason : undefined} onClick={() => requestProgramDelete(editingProgram)}>삭제</ProductButton>
                             </>
                           ) : null}
                         </ConsoleFormActions>
-                        <DisabledReasons idPrefix="content-program" save={blockedReason} publish={editingProgram ? blockedReason ?? (programDirty ? unsavedReason : null) : null} />
+                        <DisabledReasons idPrefix="content-program" save={blockedReason} publish={blockedReason} />
                         {editingProgram && programDeletePendingId === editingProgram.id ? (
                           <ConsoleConfirm
                             summary={`“${editingProgram.title}” 일정을 삭제할까요? ${editingProgram.published ? "참가자 화면에서 바로 사라지고 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}`}
@@ -2149,6 +2310,16 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                       description={canWritePrograms ? "아래의 「일정 추가」로 첫 일정을 추가하세요." : undefined} />
                   )
                 ) : null}
+                {/* Kept mounted (hidden) so a chosen file and its upload identity survive a tab switch or an open editor. */}
+                <div hidden={activeTab !== "program" || programDialogOpen}>
+                  <TimetableBlock eventId={eventId} timetable={state.timetable} canWrite={canWritePrograms} archived={archived}
+                    receiptBlocked={otherContentReceipt || Boolean(pendingContent?.uncertain && pendingContent.command !== "timetable.save")}
+                    transientBusy={busy !== null || checkingContent || Boolean(pendingContent && !pendingContent.uncertain && pendingContent.command !== "timetable.save")}
+                    awaitingReceipt={Boolean(pendingContent?.uncertain && pendingContent.command === "timetable.save")}
+                    onSave={(payload) => postCommand("timetable.save", payload)}
+                    onReload={() => load(true)}
+                    onDirtyChange={setTimetableDirty} />
+                </div>
                 {activeTab === "venue" ? (
                   <div className={styles.venuePanel}>
                     <div className={styles.editorHead}><h2 className={styles.editorTitle}>장소 안내</h2><span className={styles.editorState}>{venueDirty || venueFile ? <StatusPill tone="info">저장 전 변경</StatusPill> : hasChanges(venueChanges(state.venue)) ? <StatusPill tone="wait" dot>게시 대기</StatusPill> : null}</span></div>
@@ -2329,6 +2500,12 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
         }}>최신 내용 새로고침</ProductButton> : null}
         {pendingContent ? contentRecovery() : null}
       </PublicationReview> : null}
+      {publishedPopup ? (
+        <ConsoleDialog titleId="content-published-title" title="게시 완료" onClose={() => setPublishedPopup(null)}
+          footer={<ProductButton type="button" variant="primary" data-published-ok onClick={() => setPublishedPopup(null)}>확인</ProductButton>}>
+          <p role="status">{publishedPopup} 오른쪽 폰 미리보기에서 바로 확인할 수 있습니다.</p>
+        </ConsoleDialog>
+      ) : null}
     </ConsolePage>
   );
 }

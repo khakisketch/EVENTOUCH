@@ -63,17 +63,16 @@ async function overflow(page) {
   }));
 }
 
-// The customer reference is a phone menu of ticket, notice, lucky draw,
-// roulette, rank voting and — added for self-service booth stamping — 부스 인증.
-// Check rendered geometry and navigation against the running API without
+// The customer reference (기획안 p107, owner request 2026-12-16) is the phone home's four basic tiles: 모바일 티켓 · 신청 정보 ·
+// 공지사항 · 프로그램, in two columns. The features the operator switched on follow under them (checked in
+// web-home-extra-menus-audit). Check rendered geometry and navigation against the running API without
 // authorizing any participant or submitting any commands.
 async function attendeeHomeNavigation(page, label, failures, navigate = true) {
-  // 2026-12-01 참여하기 허브: 럭키드로우·룰렛·순위 투표·부스 인증 타일은 홈의 '참여하기' 한 타일 안(허브)으로 모였다.
-  // 홈은 전폭 티켓 카드 + 두 칸 타일(공지사항 · 참여하기)이다. 신청 정보는 모바일 티켓 안의 접힘이다(2026-12-08, Y7).
   const names = [
     /참가자 개인 QR|모바일 티켓/,
+    /^신청 정보/,
     /행사 안내.*공지|공지사항/,
-    /^참여하기/,
+    /^프로그램/,
   ];
   const menu = names.map((name) => page.getByRole('button', { name })
     .or(page.getByRole('link', { name })));
@@ -102,17 +101,14 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
     if (geometry.clipped || geometry.overlap) failures.push(`${label}: a tile label, ticket hint or icon is clipped or overlaps another item`);
   }
   const near = (a, b) => Math.abs(a - b) <= 2;
-  const right = (box) => box.x + box.width;
   if (boxes.some((box) => !box)
     || boxes.some((box) => box.width < 44 || box.height < 44)
-    || !near(boxes[1].width, boxes[2].width)
-    || !near(boxes[0].x, boxes[1].x)
-    || !near(right(boxes[0]), right(boxes[2]))
-    || !near(boxes[1].y, boxes[2].y)
-    || boxes[2].x <= boxes[1].x
-    || boxes[1].y <= boxes[0].y) {
-    // 2026-12-08 (Y7): 신청 정보 타일이 빠져 타일은 공지사항 · 참여하기 두 칸이다(짝수라 홀수 줄을 채우는 타일은 없다).
-    failures.push(`${label}: expected a full-width ticket and two same-width tiles in one row`);
+    || !near(boxes[0].width, boxes[1].width) || !near(boxes[2].width, boxes[3].width) || !near(boxes[0].width, boxes[2].width)
+    || !near(boxes[0].x, boxes[2].x) || !near(boxes[1].x, boxes[3].x)
+    || !near(boxes[0].y, boxes[1].y) || !near(boxes[2].y, boxes[3].y)
+    || boxes[1].x <= boxes[0].x
+    || boxes[2].y <= boxes[0].y) {
+    failures.push(`${label}: expected the four home tiles as two same-width tiles per row (모바일 티켓 · 신청 정보 / 공지사항 · 프로그램)`);
   }
   const viewport = await page.evaluate(() => ({
     width: window.innerWidth,
@@ -122,7 +118,7 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
   const banner = await page.getByRole('region', { name: /참가자 홈$/ }).boundingBox();
   // The floating ticket card may ride over the banner's lower edge, but the
   // entry grid below it must clear the banner so both stay visible regions.
-  const entriesTop = boxes.slice(1).every(Boolean) ? Math.min(...boxes.slice(1).map((box) => box.y)) : null;
+  const entriesTop = boxes.every(Boolean) ? Math.min(...boxes.map((box) => box.y)) : null;
   if (!banner || entriesTop === null || banner.y + banner.height > entriesTop + 1) {
     failures.push(`${label}: event banner and the entry grid below it must remain separate, visible regions`);
   }
@@ -142,6 +138,12 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
     } else {
       await menu[index].click();
     }
+    // 공지사항 with published notices opens them as stories in place; close that viewer and go on.
+    if (index === 2 && page.url() === homeURL && await page.getByRole('dialog').count()) {
+      await page.keyboard.press('Escape');
+      await menu[index].waitFor({ state: 'visible', timeout: 10000 });
+      continue;
+    }
     for (const button of menu) {
       if (await button.isVisible()) {
         failures.push(`${label}: home menu remains above destination ${index + 1}`);
@@ -151,12 +153,6 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
     if (page.url() === homeURL) {
       failures.push(`${label}: destination ${index + 1} is missing browser navigation state`);
       break;
-    }
-    // 참여하기 허브는 게임·투표·부스 인증 행을 그대로 보인다(티켓이 없으면 비활성 행으로 남는다).
-    if (index === 2) {
-      for (const row of [/럭키드로우 번호/, /룰렛 이벤트/, /순위 투표/, /부스 인증/]) {
-        if (!await page.getByRole('button', { name: row }).first().isVisible()) failures.push(`${label}: the 참여하기 hub lost the ${row} row`);
-      }
     }
     const box = await overflow(page);
     if (box.scrollWidth > box.innerWidth + 1) {
@@ -169,6 +165,18 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
       break;
     }
   }
+  // 참여하기 허브 is the last of the extra menus (기획안 p107): the games the operator switched on are its rows (locked without a ticket).
+  const hubRow = page.getByRole('button', { name: /^참여 프로그램 모두 보기/ });
+  if (!await hubRow.count()) {
+    failures.push(`${label}: the 참여 프로그램 모두 보기 row is missing from the extra menus`);
+    return;
+  }
+  await hubRow.click();
+  for (const row of [/럭키드로우/, /룰렛 이벤트/, /스탬프 투어/]) {
+    if (!await page.getByRole('region', { name: '참여할 수 있는 것' }).getByRole('button', { name: row }).first().isVisible()) failures.push(`${label}: the 참여하기 hub lost the ${row} row`);
+  }
+  await page.goBack({ waitUntil: 'networkidle' });
+  await menu[0].waitFor({ state: 'visible', timeout: 10000 });
 }
 
 async function login(page, baseUrl, email, password) {
@@ -273,8 +281,8 @@ async function main() {
         try {
           const query = ticket ? `?ticket=${encodeURIComponent(ticket)}` : "";
           await page.goto(`${baseUrl}/event/${slug}/home${query}`, { waitUntil: 'networkidle', timeout: 30000 });
-          const entries = await page.locator('nav[aria-label="참가 메뉴"] button').count();
-          if (entries !== 2) failures.push(`${label}: expected the two home tiles (공지사항 · 참여하기), got ${entries}`);
+          const entries = await page.locator('nav[aria-label="참가 메뉴"] [data-home-tile]').count();
+          if (entries !== 4) failures.push(`${label}: expected the four home tiles (모바일 티켓 · 신청 정보 · 공지사항 · 프로그램), got ${entries}`);
           // The ticket stays one tap away: the first entry, on screen.
           const ticketEntry = await page.getByRole('button', { name: /모바일 티켓/ }).first().boundingBox();
           if (!ticketEntry || ticketEntry.y < 0 || ticketEntry.y + ticketEntry.height > viewport.height) {

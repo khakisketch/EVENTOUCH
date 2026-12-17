@@ -160,7 +160,8 @@ export function consolePageDescription(pageId: ConsolePageId): string | undefine
 
 const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   live: "당일 진행 무대 전광판 행사장 화면 컨트롤 룸 큐시트",
-  overview: "운영 현황 대시보드 오늘 할 일 입장률",
+  // 진행 단계는 2026-12-14부터 개요의 「진행 단계」 카드에서 바꾼다(owner): 단계 낱말은 행사 설정이 아니라 개요로 찾는다.
+  overview: "운영 현황 대시보드 오늘 할 일 입장률 진행 단계 행사 단계 단계 전환",
   participants: "참가자 명단 승인 대기 참석자 검색 명찰 네임택 티켓 등록자 엑셀 CSV",
   participantRegistration: "참가 접수 신청 및 접수 접수 정책 접수 열기 접수 닫기 접수 마감 양식 게시 참가 확정 방식 자동 확정 운영자 승인 정원 재입장 연락처 인증 문의처",
   form: "신청 항목 신청 양식 항목 편집 필수 항목 등록 질문 필드 동의 문구 정보 수집 동의 양식 게시",
@@ -174,7 +175,7 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   photos: "증빙 보관함 사진 ZIP",
   content: "행사 안내 참가자 화면 참가자 페이지 공지·안내 공지 공지사항 일정 프로그램 시간표 장소 오시는 길 안내 QR 안내판 배너 디자인 인쇄",
   attendeePage: "안내 QR 안내판 배너 디자인 인쇄 참가자 화면 참가자 페이지",
-  settings: "행사 설정 기본 정보 진행 단계 운영 기능 사용 기능 행사 단계 기능",
+  settings: "행사 설정 기본 정보 운영 기능 사용 기능 기능",
   reports: "결과 보고서 PDF 인쇄 마감",
   analysis: "통계 기간별 일별 신청 입장",
 };
@@ -191,7 +192,6 @@ export function matchesEventMenu(pageId: ConsolePageId, query: string): boolean 
 }
 
 const SETTINGS_MENU_SHORTCUTS = [
-  { label: "행사 단계", terms: "진행 단계 단계 전환 기획 운영 준비 진행 중 종료 보관", target: "#settings-stage" },
   { label: "운영 기능", terms: "기능 켜기 끄기 사용 기능 운영 기능 저장 프로그램 기능", target: "#settings-features" },
 ];
 

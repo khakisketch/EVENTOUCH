@@ -28,7 +28,7 @@ test('kinds are tabs, shown only for kinds the event has and only with more than
   assert.match(client, /typeOrder\.length > 1 \? \(/u);
   assert.match(client, /aria-label="참여 종류"/u);
   assert.match(client, /aria-pressed=\{type === currentType\}/u);
-  assert.match(client, /requestedType \?\? typeOrder\[0\]/u, 'a ?program= link opens its own kind');
+  assert.match(client, /requestedType \?\? \(state\.quizLive && typeOrder\.includes\("quiz"\) \? "quiz" : typeOrder\[0\]\)/u, 'a ?program= link opens its own kind');
   // Reopened 2026-11-20: programs to do lead; finished ones (a submitted poll, quiz or survey, or a closed program) fold into one list.
   assert.match(client, /activeModules\.map\(\(module, index\) => renderModule\(module, index, false\)\)/u);
   assert.match(client, /doneModules\.map\(\(module, index\) => renderModule\(module, index, true\)\)/u);
@@ -84,7 +84,7 @@ test('the hub opens with the compact heading and the attendee\'s own progress', 
   assert.match(client, /\{detailHeader\(focused \? focused\.title : "참여하기", state\.eventName, backHref,/u);
   assert.match(client, /const focused = requestedProgram \? state\.modules\.find\(\(module\) => module\.id === requestedProgram\) \?\? null : null;/u);
   assert.match(client, /\{focused \? \(\s*<>\s*<ul className=\{`\$\{styles\.moduleList\} \$\{styles\.focusedList\}`\}>\{renderModule\(focused, 0, false\)\}<\/ul>/u, 'the picked program is rendered once, alone');
-  assert.match(client, /\{!focused && progressTotal > 0 \?/u);
+  assert.match(client, /\{!focused && progressTotal > 0 && !liveQuiz \?/u);
   assert.match(client, /\{!focused && typeOrder\.length > 1 \?/u);
   assert.match(client, /theme: readAttendeeTheme\(slug, publicData\.workspace\)/u);
   assert.match(client, /\["poll", "quiz", "survey"\]\.includes\(module\.type\) && \(module\.status !== "CLOSED" \|\| state\.submittedModuleIds\.includes\(module\.id\)\)/u, 'only answerable programs count, from the attendee\'s own submissions');
@@ -93,7 +93,7 @@ test('the hub opens with the compact heading and the attendee\'s own progress', 
 });
 
 test('kind tabs and cards carry a kind icon; the way out is a quiet list on the page ink', () => {
-  assert.match(client, /<AttendeeIcon name=\{typeIcon\(type\)\} size=\{18\} \/>\{typeLabel\(type\)\}/u);
+  assert.match(client, /<AttendeeIcon name=\{typeIcon\(type\)\} size=\{18\} \/>\{type === "quiz" && state\.quizConfig\.menuTitle \? state\.quizConfig\.menuTitle : typeLabel\(type\)\}/u);
   assert.match(client, /className=\{styles\.kindIcon\} aria-hidden="true"/u);
   assert.match(css, /summary span\[data-state\]\s*\{/u, 'the state chip rule no longer catches the icon');
   // Reopened 2026-11-20: the way out is AttendeeListRow rows in one soft card (white on an a2 ground).

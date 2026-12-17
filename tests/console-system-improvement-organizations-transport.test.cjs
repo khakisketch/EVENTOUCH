@@ -15,7 +15,7 @@ const LIB = path.resolve(__dirname, "..", "apps", "web", "lib");
 // logic below executes against that output, never against source text.
 const ts = require(path.join(LIB, "..", "node_modules", "typescript"));
 const compiled = {};
-for (const file of ["request-deadline.ts", "operator-receipts.ts", "booth-availability.ts", "bulk-cancel-proof.ts", "operator-context.ts", "console-api.ts"]) {
+for (const file of ["request-deadline.ts", "operator-receipts.ts", "booth-availability.ts", "bulk-cancel-proof.ts", "attendee-home-menus.ts", "operator-context.ts", "console-api.ts"]) {
   const source = fs.readFileSync(path.join(LIB, file), "utf8");
   compiled[file] = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -121,6 +121,7 @@ function loadWorld() {
       if (spec === "./operator-receipts") return registry["operator-receipts"].exports;
       if (spec === "./booth-availability") return registry["booth-availability"].exports;
       if (spec === "./bulk-cancel-proof") return registry["bulk-cancel-proof"].exports;
+      if (spec === "./attendee-home-menus") return registry["attendee-home-menus"].exports;
       throw new Error(`unexpected require ${spec}`);
     };
     const factory = vm.runInContext(`(function(exports, require, module) { ${source} })`, sandbox);
@@ -132,6 +133,7 @@ function loadWorld() {
   const receipts = load("operator-receipts", compiled["operator-receipts.ts"]);
   load("booth-availability", compiled["booth-availability.ts"]);
   load("bulk-cancel-proof", compiled["bulk-cancel-proof.ts"]);
+  load("attendee-home-menus", compiled["attendee-home-menus.ts"]);
   const operator = load("operator-context", compiled["operator-context.ts"]);
   const consoleApi = load("console-api", compiled["console-api.ts"]);
   return {

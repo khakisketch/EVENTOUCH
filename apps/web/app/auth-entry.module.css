@@ -183,8 +183,11 @@
 }
 
 @media (hover: hover) {
+  /* A text link: hover underlines it instead of filling its 44px touch box. */
   :global(.auth-form) .loginReset:global(.auth-reset-help) :global(a):hover {
-    background: var(--surface-accent-soft);
+    background: transparent;
+    text-decoration: underline;
+    text-underline-offset: var(--s1);
   }
 }
 

@@ -9,6 +9,7 @@ const { cancellationNeedsReview } = require('../../apps/web/lib/cancellation-sta
 const { publicOrigin } = require('../public-origin');
 const { ticketReviewState } = require('../ticket-lifetime');
 const { reportSourceAvailability } = require('../report-source-availability');
+const { isQuizResponseCorrect } = require('../quiz-score');
 const { normalizeScheduleAnchor, anchorInstant } = require('../message-schedule-anchor');
 
 const COMMANDS = new Set([
@@ -940,8 +941,8 @@ function guardReportSources(ctx) {
 }
 
 // What a program decided, for the client report: a poll's per-option tally and
-// a quiz's correct count (manual grade first, else exact match with the stored
-// answer, the same rule as the programs screen). Aggregates only, no names.
+// a quiz's correct count (one rule, server/quiz-score.js on top of server/quiz-answer.js:
+// manual grade first, then the grade stored at submit, else a fresh comparison). Aggregates only, no names.
 function programOutcome(module, responses) {
   const own = responses.filter((response) => response && response.moduleId === module.id);
   if (module.type === 'poll') {
@@ -950,10 +951,8 @@ function programOutcome(module, responses) {
     })) };
   }
   if (module.type === 'quiz') {
-    const answer = String(module.answer || '').trim();
-    const correct = own.filter((response) => response.manualGrade === 'CORRECT' ||
-      (response.manualGrade !== 'INCORRECT' && answer && String(response.answer || '').trim() === answer)).length;
-    return { correct };
+    // Same rule as the programs screen, the phones and the ranking (server/quiz-score.js).
+    return { correct: own.filter((response) => isQuizResponseCorrect(module, response)).length };
   }
   return {};
 }

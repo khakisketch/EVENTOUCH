@@ -49,7 +49,7 @@ test("a one-line scope note states each tab saves only itself", () => {
   for (const label of ["기본 정보", "운영 기능"]) {
     assert.ok(source.includes(label), `${label} remains discoverable as a section`);
   }
-  assert.ok(source.includes("행사 단계"), "행사 단계 remains discoverable as the folded stage line");
+  assert.ok(!source.includes('data-settings-collapse="stage"'), "the stage line moved to the 개요 (2026-12-14)");
 });
 
 test("each saving tab keeps its own success/failure line with a clock time", () => {
@@ -97,41 +97,33 @@ test("settings is one workbench page; only the folded 행사 단계 line disclos
   // Reopened 2026-12-02 (V3.3 V35): 행사 설정 is three underline tabs 「기본 정보 | 운영 기능 | 진행 단계」 in the page header (the shared
   // ConsoleSectionNav tabs frame); the old #settings-* anchors and closeStep still land on their section by opening its tab.
   assert.match(source, /<ConsoleSectionNav mode="tabs" variant="switch"/u);
-  for (const label of ['label: "기본 정보"', 'label: "운영 기능"', 'label: "진행 단계"']) assert.ok(WORK_TABS.includes(label), `settings tab ${label} (shared definition)`);
+  for (const label of ['label: "기본 정보"', 'label: "운영 기능"']) assert.ok(WORK_TABS.includes(label), `settings tab ${label} (shared definition)`);
+  assert.doesNotMatch(WORK_TABS.slice(WORK_TABS.indexOf('SETTINGS_WORK_TABS')), /SETTINGS_TABS\.stage/u, 'the stage tab is not in the strip');
   assert.match(source, /SETTINGS_WORK_TABS\.tabs\.map\(\(tab\) => \(\{\s*\.\.\.tab,\s*mark:/u, 'the tabs come from the shared definition, with the unsaved marks');
   assert.match(source, /titleSwitch=\{settingsTabs\}/u, 'the tabs are drawn while loading and failed too');
   assert.doesNotMatch(source, /SettingsToc/u);
-  assert.equal((source.match(/data-settings-collapse="stage"/gu) || []).length, 1);
+  assert.equal((source.match(/data-settings-collapse="stage"/gu) || []).length, 0);
   assert.doesNotMatch(source, /role="tablist"/u);
   assert.doesNotMatch(source, /role="tabpanel"/u);
   assert.doesNotMatch(source, /hidden=\{activeTab !==/u);
   for (const label of ["기본 정보", "운영 기능"]) {
     assert.ok(source.includes(label), `section label missing: ${label}`);
   }
-  assert.ok(source.includes("행사 단계"), "stage label missing from the folded stage line");
   assert.doesNotMatch(source, /label: "참가자 페이지"/u);
   // Deep-link anchors survive for the three zones (a stale #settings-intake follows the moved section).
-  for (const id of ["settings-basics", "settings-features", "settings-stage"]) {
+  for (const id of ["settings-basics", "settings-features"]) {
     assert.ok(source.includes(id), `deep-link anchor missing: ${id}`);
   }
   // Basics editing lives in a drawer; the card opens it.
   assert.match(source, /<ConsoleDialog/u);
   assert.match(source, /presentation="drawer"/u);
   assert.match(source, /title="기본 정보"/u);
-  // Stage keeps its existing behavior (inside the folded line now), with the full
-  // five-stage timeline ahead of the transition control.
-  assert.match(source, /submitStageTransition/u);
-  assert.match(source, /<StageTransitionConfirmation/u);
-  assert.match(source, /stageTimeline/u);
-  assert.match(source, /aria-label="전체 진행 단계"/u);
-  assert.match(source, /aria-current=\{isCurrent \? "step" : undefined\}/u);
-  assert.match(source, /STAGE_ORDER\.map\(\(stage\)/u);
-  // Page order follows the preparation flow: card, then intake, then features, then the folded stage line.
-  const featuresAt = source.indexOf('id="panel-settings-features"');
-  const stageAt = source.indexOf('id="panel-settings-stage"');
-  assert.ok(featuresAt > 0 && !source.includes('id="panel-settings-intake"'), "the intake panel moved to 참가자 › 참가 접수");
-  assert.ok(stageAt > featuresAt, "stage lives in the folded line after the features panel");
-  assert.ok(source.indexOf("data-settings-collapse=\"stage\"") < stageAt && stageAt < source.indexOf("개요로 돌아가기"), "the fold wraps the stage panel and precedes the return footer");
+  // 2026-12-14 (owner): the stage moved to the 개요. Its executor lives in StageTransition, the steps in StageProgress.
+  const stageDir = path.join(__dirname, '..', 'apps/web/app/console/events/[id]');
+  assert.match(fs.readFileSync(path.join(stageDir, 'StageTransition.tsx'), 'utf8'), /<StageTransitionConfirmation/u);
+  assert.match(fs.readFileSync(path.join(stageDir, 'StageProgress.tsx'), 'utf8'), /<ol className=\{styles\.steps\}>/u);
+  assert.ok(!source.includes('id="panel-settings-stage"'), 'settings no longer draws the stage panel');
+  assert.ok(source.indexOf('id="panel-settings-features"') > 0 && !source.includes('id="panel-settings-intake"'), "the intake panel moved to 참가자 › 참가 접수");
 });
 
 test("the 참가자 화면 disclosure is gone: the page has its own rail item", () => {
@@ -213,6 +205,7 @@ test("no server contract, permission, or API surface changes", () => {
   // payload field, so the contract pins the names, not the call shape.
   assert.match(source, /"event\.update"/u);
   assert.match(source, /"event\.features"/u);
-  assert.match(source, /"event\.stage"/u);
-  assert.match(source, /const payload = \{ stage: nextStage \}/u);
+  const stageSource = fs.readFileSync(path.join(__dirname, "..", "apps/web/app/console/events/[id]/StageTransition.tsx"), "utf8");
+  assert.match(stageSource, /command: "event\.stage"/u);
+  assert.match(stageSource, /const payload = \{ stage: attempt\.stage \}/u);
 });

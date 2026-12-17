@@ -440,7 +440,7 @@ async function programsPhase({ fixture, ownerCookie, baseUrl, eventId, ownerSess
       ownerSession,
       url: `${baseUrl}${eventPath(eventId, '/programs')}`,
     }));
-    await page.getByRole('button', { name: '프로그램 만들기' }).first().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    await page.getByRole('button', { name: '프로그램 추가' }).first().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await page.waitForTimeout(800);
 
     let headings = await page.evaluate((selector) => [...document.querySelectorAll(selector)].map((node) => node.id), headingSelector);
@@ -453,7 +453,7 @@ async function programsPhase({ fixture, ownerCookie, baseUrl, eventId, ownerSess
 
     // The 13th via the real creation dialog: typed title + poll options.
     const title13 = `경계 생성 ${stamp}`;
-    await page.getByRole('button', { name: '프로그램 만들기' }).first().click();
+    await page.getByRole('button', { name: '프로그램 추가' }).first().click();
     await page.getByRole('button', { name: /^투표/ }).click();
     await page.locator('#program-title').waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await page.locator('#program-title').fill(title13);
@@ -493,8 +493,10 @@ async function programsPhase({ fixture, ownerCookie, baseUrl, eventId, ownerSess
     if ((state.workspaces[eventId].modules || []).length !== target) {
       throw new Error(`programs: server holds ${(state.workspaces[eventId].modules || []).length} modules, expected ${target}`);
     }
-    await page.reload({ waitUntil: 'networkidle', timeout: GOTO_TIMEOUT });
-    await page.getByRole('button', { name: '프로그램 만들기' }).first().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
+    // The list address keeps ?program=<created 13th> after the UI create, and a deep link beyond the first page opens the whole list on purpose.
+    // A first visit to the screen (no program in the address) is the first page this check is about.
+    await page.goto(`${baseUrl}${eventPath(eventId, '/programs')}`, { waitUntil: 'networkidle', timeout: GOTO_TIMEOUT });
+    await page.getByRole('button', { name: '프로그램 추가' }).first().waitFor({ state: 'visible', timeout: UI_TIMEOUT });
     await page.waitForTimeout(800);
 
     headings = await page.evaluate((selector) => [...document.querySelectorAll(selector)].map((node) => node.id), headingSelector);
@@ -510,12 +512,14 @@ async function programsPhase({ fixture, ownerCookie, baseUrl, eventId, ownerSess
     await keyboardExpand(page, more.first());
     await waitForCount(page, headingSelector, 24);
     headings = await page.evaluate((selector) => [...document.querySelectorAll(selector)].map((node) => node.id), headingSelector);
-    await confirmFocus(page, headings[12], 'programs/first-expansion');
+    // 새로 펼친 카드의 제목은 선택 전에는 hidden 항목 안이라 포커스가 닿지 않는다: 같은 프로그램의 보이는 목록 행이 포커스를 받는다.
+    await confirmFocus(page, headings[12].replace(/^module-title-/, 'program-choice-'), 'programs/first-expansion');
 
     await keyboardExpand(page, more.first());
     await waitForCount(page, headingSelector, 25);
     headings = await page.evaluate((selector) => [...document.querySelectorAll(selector)].map((node) => node.id), headingSelector);
-    await confirmFocus(page, headings[24], 'programs/final-expansion');
+    // 새로 펼친 카드의 제목은 선택 전에는 hidden 항목 안이라 포커스가 닿지 않는다: 같은 프로그램의 보이는 목록 행이 포커스를 받는다.
+    await confirmFocus(page, headings[24].replace(/^module-title-/, 'program-choice-'), 'programs/final-expansion');
     if ((await more.count()) !== 0) {
       throw new Error('programs: more button still present after the final reveal');
     }

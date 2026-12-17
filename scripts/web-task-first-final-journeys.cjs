@@ -1,5 +1,5 @@
 'use strict';
-const { openCreateSettings } = require('./ui-journey-helpers.cjs');
+const { openCreateSettings, selectSavedReport, settleConsoleLanding } = require('./ui-journey-helpers.cjs');
 
 // Task-first final journeys: the three workflow connections.
 //
@@ -31,7 +31,7 @@ const { openCreateSettings } = require('./ui-journey-helpers.cjs');
 //   4. report-archive-bridge create a frozen report while intake is open
 //                           and one program is OPEN: the detail shows the
 //                           exact live remainders beside the next action and
-//                           links to settings#settings-stage without firing
+//                           links to the overview #event-stage card without firing
 //                           any transition command.
 //   5. team-staff-assignment owner picks the accepted STAFF member on the
 //                           team screen, chooses the task-1 event, follows
@@ -206,6 +206,8 @@ async function main() {
     await measure('event-client-inline', '행사 만들기 + 대화상자 안에서 고객사 등록 (응답 유실 재시도)', async (act, task) => {
       task.screens = ['/console (#console-event-directory)', '새 행사 만들기 dialog (customer subview)', '/console/events/:id overview (#event-metrics-heading)'];
       task.fields = ['#create-name', 'button 새 고객사 등록', '#create-new-client-name/contact/email', 'submit 고객사 등록 → 같은 요청 다시 시도', '#create-client', '#create-date', 'submit 행사 만들기'];
+      // AF1 (2026-12-14): with exactly one 진행 중 event the first /console visit of a tab opens its overview; the next visit shows the directory.
+      assert.equal(await settleConsoleLanding(page, baseUrl), 'overview', 'the single LIVE fixture event opens its overview on the first landing');
       await go('/console', '#console-event-directory');
       await act(() => page.getByRole('button', { name: '새 행사 만들기', exact: true }).click());
       await page.locator('#create-name').waitFor({ state: 'visible', timeout: 10000 });
@@ -379,20 +381,21 @@ async function main() {
       id: journeyModule.id, status: 'OPEN',
     });
     const reportTitle = `최종 여정 보고서 ${suffix.slice(0, 6)}`;
-    await measure('report-archive-bridge', '동결 보고서 → 보관 전제 확인 → 설정 단계 탭', async (act, task) => {
+    await measure('report-archive-bridge', '동결 보고서 → 보관 전제 확인 → 개요 진행 단계 카드', async (act, task) => {
       task.actor = 'owner';
-      task.screens = [`/console/events/${createdEventId}/reports (#reports-list)`, 'report detail (frozen article + live checklist)', `/console/events/${createdEventId}/settings (tab 진행 단계)`];
-      task.fields = ['button 보고서 만들기', '#report-title', 'button 내용 보기', 'link 진행 단계에서 확인·전환', 'tab 진행 단계'];
+      task.screens = [`/console/events/${createdEventId}/reports (#reports-list)`, 'report detail (frozen article + live checklist)', `/console/events/${createdEventId} (#event-stage 진행 단계 카드)`];
+      task.fields = ['button 보고서 만들기', '#report-title', 'button 내용 보기', 'link 진행 단계에서 확인·전환', 'section 진행 단계 (개요 #event-stage)'];
       await useCookie(ownerCookie);
       await go(`/console/events/${createdEventId}/reports`, 'h1');
-      await act(() => page.getByRole('button', { name: '보고서 만들기', exact: true }).first().click());
+      // With no saved report the creation panel opens by itself; otherwise the list bar's button opens it.
+      if (!(await page.locator('#report-title').isVisible())) await act(() => page.getByRole('button', { name: '보고서 만들기', exact: true }).first().click());
       await page.locator('#report-title').waitFor({ state: 'visible', timeout: 10000 });
       await act(() => page.locator('#report-title').fill(reportTitle));
-      await act(() => page.getByRole('dialog').getByRole('button', { name: '보고서 만들기', exact: true }).click());
+      // The creation form is an inline panel (not a dialog): its submit is the last 보고서 만들기 button on the page.
+      await act(() => page.getByRole('button', { name: '보고서 만들기', exact: true }).last().click());
       // Reports are tabs now: the new report's tab opens its document (there is no 내용 보기 button).
-      const reportTab = page.getByRole('tab', { name: new RegExp(reportTitle) });
-      await reportTab.waitFor({ timeout: 15000 });
-      await act(() => reportTab.click());
+      // The tabs sit in the folded 「보고서 이력」 now; selectSavedReport opens it when the tab is not visible.
+      await act(() => selectSavedReport(page, new RegExp(reportTitle)));
       // The checklist names itself with an aria-label, not visible text.
       await page.locator('[aria-label="보관 조건 · 조회 시점"]').first().waitFor({ timeout: 10000 });
       await page.getByText('생성 시점 그대로 유지', { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 10000 });
@@ -412,18 +415,19 @@ async function main() {
       const settingsHref = await page.getByRole('link', { name: '진행 단계에서 확인·전환', exact: true }).getAttribute('href');
       // The link carries a closeReturn query so settings can offer the way back to the close map.
       const settingsUrl = settingsHref ? new URL(settingsHref, baseUrl) : null;
-      assert.ok(settingsUrl && settingsUrl.pathname === `/console/events/${createdEventId}/settings` && settingsUrl.hash === '#settings-stage',
-        `archive link must land on the settings stage anchor, got ${settingsHref}`);
+      // 링크는 개요의 「진행 단계」 카드(#event-stage)를 바로 가리킨다. 옛 settings#settings-stage 주소를 거치지 않는다.
+      assert.ok(settingsUrl && settingsUrl.pathname === `/console/events/${createdEventId}` && settingsUrl.hash === '#event-stage',
+        `archive link must point at the overview stage card, got ${settingsHref}`);
       let commandFired = false;
       const watch = (request) => {
         if (request.method() === 'POST' && request.url().includes('/commands')) commandFired = true;
       };
       page.on('request', watch);
       await act(() => page.getByRole('link', { name: '진행 단계에서 확인·전환', exact: true }).click());
-      await page.waitForURL(/\/settings/, { timeout: 15000 });
+      // 2026-12-14 (AF6): 행사 설정에는 진행 단계가 없다 — 그 주소는 개요의 「진행 단계」 카드(#event-stage)로 넘어간다.
+      await page.waitForURL((url) => url.pathname === `/console/events/${createdEventId}` && url.hash === '#event-stage', { timeout: 15000 });
+      await page.locator('section#event-stage').waitFor({ state: 'visible', timeout: 15000 });
       page.off('request', watch);
-      // Settings has no tabs now: the #settings-stage deep link lands on the stage panel itself.
-      await page.locator('#panel-settings-stage:visible').waitFor({ state: 'visible', timeout: 15000 });
       await page.getByText(/진행 단계/, { exact: false }).first().waitFor({ timeout: 10000 });
       assert.equal(commandFired, false, 'following the archive link must not fire a transition command');
       const state = await readBootstrap(helpers, harness.baseUrl, ownerCookie);
@@ -478,6 +482,8 @@ async function main() {
 
     await measure('client-after-event-discard', '고객사 등록 후 행사 초안 취소 → 재진입 시 등록값 재사용', async (act, task) => {
       const clientName = `취소 복귀 고객사 ${suffix.slice(0, 6)}`;
+      // A sign-in since the first landing re-arms the once-per-tab auto entry (AF1): pass it, then read the directory.
+      await settleConsoleLanding(page, baseUrl);
       await go('/console', '#console-event-directory');
       await act(() => page.getByRole('button', { name: '새 행사 만들기', exact: true }).click());
       await act(() => openCreateSettings(page));

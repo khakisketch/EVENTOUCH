@@ -30,7 +30,7 @@ test("import review names immediate confirmation and the untouched consent recor
 
 test("draw program target text names the check-in requirement", () => {
   const draws = read("console/events/[id]/draws/DrawsWorkspace.tsx");
-  assert.match(draws, /입장\(체크인\)한 승인 참가자 전체 대상/u);
+  assert.match(draws, /지금 입장 중인 승인 참가자 전체 대상/u);
   assert.doesNotMatch(draws, /승인 입장 참가자 전체 대상/u);
 });
 
@@ -45,17 +45,21 @@ test("reward list keeps connection-only gifts in 확인 필요 with their own pi
 test("program draw box points at the quota draw screen and quiz grading names its rule", () => {
   const programs = read("console/events/[id]/programs/ProgramsWorkspace.tsx");
   assert.match(programs, /쿼터·등급·업체 대상 무대 추첨과 경품 연동은\{" "\}\s*<(?:Link|ProductLink) href=\{props\.closeHref\(`\/console\/events\/\$\{encodeURIComponent\(props\.eventId\)\}\/draws`\)\}>추첨·투표<\/(?:Link|ProductLink)> 화면에서 관리합니다/u); // Reopened 2026-11-26: the link uses the menu name 추첨·투표.
-  assert.match(programs, /자동 비교는 앞뒤 공백을 제외한 완전 일치 기준입니다/u);
+  assert.match(programs, /자동 비교는 띄어쓰기와 대소문자, 전각·반각 차이를 무시한 일치 기준입니다/u);
 });
 
 test("attendee home keeps six Korean task labels without exposing category keys", () => {
   const landing = read("event/[slug]/home/AttendeeHomeLanding.tsx");
-  for (const label of ["모바일 티켓", "공지사항", "럭키드로우 번호", "룰렛 이벤트", "순위 투표", "부스 인증"]) {
-    assert.ok(landing.includes(`label: "${label}"`), label);
-  }
+  assert.ok(landing.includes('label: "모바일 티켓"') && landing.includes('label: "공지사항"'));
+  // One name per feature (2026-12-16): the screen headers read the plan's names from the one label table.
+  for (const key of ["lucky", "roulette", "vote", "stamp"]) assert.ok(landing.includes(`label: HOME_MENU_LABELS.${key}`), key);
   assert.doesNotMatch(landing, />\{menu\.category\}</u);
-  assert.match(landing, /\{menu\.label\}/u);
-  assert.match(landing, /NEEDS_TICKET/u);
+  // Reopened 2026-12-11: the home's own entries are the four tiles, in Korean words (no bottom capsule); 2026-12-16 the second is 신청 정보.
+  const tiles = read("event/[slug]/home/HomeTiles.tsx");
+  for (const label of ["모바일 티켓", "신청 정보", "공지사항", "프로그램"]) assert.ok(tiles.includes(`label="${label}"`), label);
+  // The extra menus under the tiles carry the plan's own names (기획안 p107).
+  const extras = read("../lib/attendee-home-extras.ts");
+  for (const label of ["럭키드로우", "투표/설문", "주관식 퀴즈", "Q&A", "만족도 평가", "스탬프 투어", "포토 이벤트", "행사장 정보", "행사 게시판"]) assert.ok(extras.includes(`: "${label}",`), label);
 });
 
 test("operations names booth load, unpublished map drafts, and can edit a desk", () => {
@@ -72,7 +76,7 @@ test("operations names booth load, unpublished map drafts, and can edit a desk",
   // confirmation the server enforces.
   assert.match(ops, /\{ id: initial\.id, name, action, mode, open: initial\.open,\s*expectedDesk: \{ name: initial\.name, action: initial\.action, mode: initial\.mode, open: initial\.open \}/u);
   assert.match(ops, /if \(directionChanged && confirmDirection\) payload\.confirmDirectionChange = true/u);
-  assert.match(ops, /disabled=\{busy \|\| blocked \|\| Boolean\(conflict\) \|\| !name\.trim\(\) \|\| !\["IN", "OUT"\]\.includes\(action\) \|\| !\["desk", "tablet"\]\.includes\(mode\) \|\| \(directionChanged && !confirmDirection\)\}/u);
+  assert.match(ops, /disabled=\{busy \|\| blocked \|\| Boolean\(conflict\) \|\| !name\.trim\(\) \|\| !\["IN", "OUT"\]\.includes\(action\) \|\| !\["desk", "kiosk", "tablet"\]\.includes\(mode\) \|\| \(directionChanged && !confirmDirection\)\}/u);
   assert.match(ops, /입장·퇴장 방향을 바꾸면 기존 기록과 섞일 수 있습니다\. 확인했습니다\./u);
 });
 
@@ -92,7 +96,8 @@ test("settings offers no payment controls: this product does not process payment
 
 test("participant home offers self-service booth stamping in the ticket tab", () => {
   const home = read("event/[slug]/home/HomeShell.tsx");
-  assert.match(home, /!enabled\.has\("stamp"\) \? \["stamp" as const\]/u);
+  assert.match(read("../lib/attendee-home-extras.ts"), /!enabled\.has\("stamp"\) \? \["stamp" as const\]/u);
+  assert.match(home, /\.\.\.featureUnavailableMenus\(enabled\)/u);
   assert.match(home, /activeTab === "stamp" && !state\.unavailable\.includes\(activeTab\) && \(\s*<StampTab/su);
   assert.match(home, /state\.unavailable\.includes\(activeTab\)[\s\S]*?현재 이 행사에서 제공하지 않습니다/u);
   assert.match(home, /postGuestCommand\(state\.eventId, "stamp", "booth\.visit", \{ code \}\)/u);
@@ -101,7 +106,7 @@ test("participant home offers self-service booth stamping in the ticket tab", ()
   assert.match(home, /const marker = "ET:BOOTH:";/u);
   assert.match(home, /return \(at === -1 \? value : value\.slice\(at\)\)\.trim\(\)/u);
   assert.match(home, /if \(!hasTicket\) return <NeedTicket slug=\{slug\} \/>;/u);
-  assert.match(home, /부스 QR을 이 화면에서 찍거나 코드를 복사해 입력하세요\./u);
+  assert.match(home, /부스 QR을 스캔하여 인증하세요\./u);
   // The participant scans in-app with the shared camera component; the decoded
   // string goes through the same submit as a typed code, and the listener
   // stays outside the render-scoped helpers. The scanner (and its decoder)
@@ -110,9 +115,11 @@ test("participant home offers self-service booth stamping in the ticket tab", ()
   assert.match(home, /import dynamic from "next\/dynamic";/u);
   assert.match(home, /const CameraScan = dynamic\(\(\) => import\("\.\.\/\.\.\/\.\.\/CameraScan"\), \{\s*ssr: false,\s*\}\);/su);
   assert.doesNotMatch(home, /import CameraScan from/u, "the scanner is never in the home bundle");
-  assert.match(home, /\{cameraOpen \? \(\s*<CameraScan/u);
-  assert.match(home, /onDetected=\{\(scanned\) => \{\s*setCameraOpen\(false\);\s*void submit\(scanned\);\s*\}\}/su);
-  assert.match(home, /manualHint="부스 코드를 직접 입력하세요\."/u);
+  // Mockup ⑩ (2026-12-16): the board's QR button opens the full-screen scanner; a stamp result closes it for the modal.
+  assert.match(home, /if \(mode === "SELF" && cameraOpen && canVisit && !stampStatus\) \{/u);
+  assert.match(home, /onDetected=\{\(scanned\) => \{ void submit\(scanned\); \}\}/u);
+  assert.match(home, /manualHint="오른쪽 위 「코드 입력」으로 부스 코드를 넣으세요\."/u);
+  assert.match(home, /function openStampDialog\(state: StampDialogState\) \{\s*closeScanner\(\);/su);
   const scanner = read("CameraScan.tsx");
   assert.doesNotMatch(scanner, /fetch\(/u, 'the camera never decides anything');
   // The decoder is lazy too: jsQR loads only when a scan actually starts,
@@ -123,8 +130,8 @@ test("participant home offers self-service booth stamping in the ticket tab", ()
   assert.match(scanner, /manualHint = "티켓 코드를 직접 입력하세요\."/u);
   const landing = read("event/[slug]/home/AttendeeHomeLanding.tsx");
   assert.match(landing, /export type HomeMenuKey = "qr" \| "application" \| "notice" \| "play" \| "lucky" \| "roulette" \| "vote" \| "stamp";/u);
-  assert.match(landing, /\{ key: "stamp", label: "부스 인증", category: "Engagement" \}/u);
-  assert.match(landing, /\{ key: "vote", label: "순위 투표", category: "Engagement" \}/u);
+  assert.match(landing, /\{ key: "stamp", label: HOME_MENU_LABELS\.stamp, category: "Engagement" \}/u);
+  assert.match(landing, /\{ key: "vote", label: HOME_MENU_LABELS\.vote, category: "Engagement" \}/u);
   const staff = read("staff/StaffEventWork.tsx");
   assert.match(staff, /참가자 홈 &gt; 부스 인증에서 카메라로 바로 인증하도록 안내/u);
 });

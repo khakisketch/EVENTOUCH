@@ -254,8 +254,12 @@ async function main() {
     if (!await luckyRange.evaluate((el) => el.open)) await luckyRange.locator('summary').click();
     await operator.locator('#lucky-min').fill('1'); await operator.locator('#lucky-max').fill('900');
     await clickCommand(operator, operator.getByRole('button', { name: '번호 범위 저장', exact: true }), 'lucky.config.save-reviewed');
-    await operator.getByRole('checkbox', { name: /승인 참가자 전체 8명 선택/ }).check();
-    await clickCommandConfirm(operator, operator.getByRole('button', { name: '8명 번호 일괄 배정', exact: true }), '번호 배정', 'lucky.preassign-range-reviewed');
+    // Registration now issues each approved participant a lucky number automatically (d7f76645), so after the range is saved
+    // nothing is left for the bulk pre-assignment: the screen says so and offers no assignment (checkbox and button stay disabled).
+    // The 8 numbers are checked below exactly as before.
+    await operator.getByText('승인 참가자에게 번호가 모두 배정되었습니다.', { exact: true }).waitFor();
+    assert.equal(await operator.locator('#lucky-preassign-all').isDisabled(), true, 'no one is left to pre-assign');
+    assert.equal(await operator.getByRole('button', { name: '번호 배정 완료', exact: true }).isDisabled(), true);
     workspace = await read();
     assert.equal(workspace.luckyNumbers.length, 8);
     assert.equal(new Set(workspace.luckyNumbers.map((item) => item.number)).size, 8);
@@ -272,8 +276,8 @@ async function main() {
     await operator.locator('#campaign-title').fill('검증 초대');
     await operator.locator('#campaign-body').fill('{{이름}}님, 럭키번호 {{럭키번호}} / {{티켓링크}}');
     await messageStep(operator, 3);
-    await operator.getByRole('checkbox', { name: /모의 발송으로 기록/ }).check();
-    await clickCommandConfirm(operator, operator.locator('#campaign-submit').filter({ hasText: '발송 검토' }), '모의 발송 기록', 'message.create-charset-reviewed');
+    await operator.getByRole('checkbox', { name: /실제 전송 없이 모의 기록/ }).check();
+    await clickCommandConfirm(operator, operator.locator('#campaign-submit').filter({ hasText: '발송 전 확인' }), '모의 기록 남기기', 'message.create-charset-reviewed');
     workspace = await read();
     const invitation = workspace.messages.find((message) => message.title === '검증 초대');
     assert.equal(invitation.status, 'SIMULATED'); assert.equal(invitation.simulate, true);
@@ -307,10 +311,10 @@ async function main() {
     const openPlayGame = async (title) => {
       const back = mobile.getByRole('button', { name: /^(참여하기로|참가자 홈으로) 돌아가기$/ });
       if (await back.count()) await back.click();
-      if (await mobile.getByRole('button', { name: /^참여하기/ }).count()) await mobile.getByRole('button', { name: /^참여하기/ }).click();
+      if (await mobile.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).count()) await mobile.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
       await mobile.getByRole('button', { name: new RegExp(`^${title}`) }).click();
     };
-    await openPlayGame('순위 투표');
+    await openPlayGame('투표/설문');
     await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle' });
     await operator.evaluate(() => { document.querySelectorAll('details:not([open])').forEach((el) => { el.open = true; }); });
     await selectDrawStage(operator, '순위 투표');
@@ -441,13 +445,18 @@ async function main() {
     phase = 'UI stage modules and individual draw';
     async function createModule(title) {
       await operator.goto(`${gateway.baseUrl}/console/events/${eventId}/programs`, { waitUntil: 'networkidle' });
-      await operator.getByRole('button', { name: '프로그램 만들기', exact: true }).click();
+      await operator.getByRole('button', { name: '프로그램 추가', exact: true }).click();
       await operator.getByRole('button', { name: /^간단 추첨/ }).click();
       const dialog = operator.getByRole('dialog');
-      await dialog.locator('#program-title').fill(title); await dialog.locator('#program-type').selectOption('draw');
+      await dialog.locator('#program-title').fill(title);
+      // 2026-12-16: 유형은 위에서 「간단 추첨」 카드로 이미 골랐다. 새 프로그램 창에는 유형 선택 칸이 없고(수정할 때만 있다), 고른 유형이 그대로 저장된다.
+      assert.equal(await dialog.locator('#program-type').count(), 0, 'a new program takes its type from the chosen card');
       await clickCommand(operator, dialog.getByRole('button', { name: /저장|만들기/, exact: false }).last(), 'module.save');
       const module = (await read()).modules.find((item) => item.title === title);
-      const card = operator.locator('li').filter({ has: operator.getByText(title, { exact: true }) }).first();
+      // 목록의 선택 칸(li)에도 같은 이름이 있어 제목(h3)을 가진 프로그램 칸으로 좁힌다.
+      const card = operator.locator('li').filter({ has: operator.getByRole('heading', { name: title, exact: true }) }).first();
+      // 2026-12-16: 프로그램 화면은 고른 한 칸만 펼쳐 보인다. 목록의 선택 단추로 고른 뒤 그 칸의 「시작」을 누른다.
+      if (!await card.isVisible()) await operator.locator('button[id^="program-choice-"]').filter({ hasText: title }).first().click();
       await clickCommandConfirm(operator, card.getByRole('button', { name: '시작', exact: true }), '시작하기', 'module.status');
       return module;
     }

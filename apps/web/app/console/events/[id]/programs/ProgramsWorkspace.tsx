@@ -42,7 +42,10 @@ import DrawEventRow from "./DrawEventRow";
 import { ScreenAction, type ScreenActionProps } from "./ScreenControls";
 import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, reviewedDisplaySnapshot, screenAirKind, screenLine, screenNowLabel, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
 import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
+import QuizLivePanel, { parseQuizConfig, parseQuizLive, type QuizConfig, type QuizLiveState } from "./QuizLivePanel";
+import { gradeQuizAnswer, quizAnswerList } from "../../../../../lib/quiz-answer";
 import { type GradePayload, type GradeResult } from "./QuizGrading";
+import QuizRanking, { parseQuizRanking, type QuizRankingData } from "./QuizRanking";
 import { useEventCloseHandoff } from "../../../use-event-close-handoff";
 import { readCloseSnapshot, type CloseSnapshot } from "../../../console-event-close";
 
@@ -89,11 +92,14 @@ export type Module = {
   /** Poll only: tally stays hidden from phones and the board until close. */
   resultsAfterClose: boolean;
   answer: string;
+  /** Quiz only: every accepted answer (the server keeps `answer` as the first one). */
+  answers: string[];
+  order: number;
   questions: string[];
   drawHistory: DrawResult[];
 };
 
-export type Response = { id: string; moduleId: string; answer: string; ratings: Record<string, unknown>; manualGrade?: "CORRECT" | "INCORRECT" | null; gradeVersion?: number };
+export type Response = { id: string; moduleId: string; answer: string; ratings: Record<string, unknown>; manualGrade?: "CORRECT" | "INCORRECT" | null; autoGrade?: boolean | null; gradeVersion?: number };
 export type Question = {
   id: string;
   moduleId: string;
@@ -152,10 +158,13 @@ type WorkspaceState =
       screen: ProgramScreen;
       modules: Module[];
       responses: Response[];
+      quizRanking: QuizRankingData;
       questions: Question[];
       photos: Photo[];
       posts: Post[];
       drawEvents: DrawEventsSnapshot;
+      quizLive: QuizLiveState | null;
+      quizConfig: QuizConfig;
     };
 
 type Failure = { message: string; field: string | null };
@@ -166,7 +175,7 @@ type ModuleDraft = {
   title: string;
   optionsText: string;
   resultsAfterClose: boolean;
-  answer: string;
+  answers: string[];
   questionsText: string;
 };
 
@@ -176,7 +185,7 @@ const EMPTY_DRAFT: ModuleDraft = {
   title: "",
   optionsText: "",
   resultsAfterClose: false,
-  answer: "",
+  answers: [""],
   questionsText: "",
 };
 
@@ -258,23 +267,24 @@ function averageLabel(values: number[]): string | null {
 // everything is 미채점. The distribution groups identical trimmed answers
 // with counts; blank answers collapse to 무응답. Aggregate-only: no new API,
 // no identities.
-function quizGradeCounts(correctAnswer: string, answers: string[], manualGrades: Array<string | null | undefined> = []): { right: number; wrong: number } {
-  const correct = correctAnswer.trim();
+function quizGradeCounts(module: Pick<Module, "answer" | "answers">, responses: Response[]): { right: number; wrong: number } {
   let right = 0, wrong = 0;
-  for (const [index, answer] of answers.entries()) {
-    if (manualGrades[index] === "CORRECT") right += 1;
-    else if (manualGrades[index] === "INCORRECT") wrong += 1;
-    else if (correct && answer.trim()) {
-      if (answer.trim() === correct) right += 1;
+  for (const response of responses) {
+    // Manual grade first, then the server's stored comparison; older responses without one are compared here by the same rule.
+    if (response.manualGrade === "CORRECT") right += 1;
+    else if (response.manualGrade === "INCORRECT") wrong += 1;
+    else if (typeof response.autoGrade === "boolean") { if (response.autoGrade) right += 1; else wrong += 1; }
+    else if (response.answer.trim() && quizAnswerList(module).length) {
+      if (gradeQuizAnswer(module, response.answer)) right += 1;
       else wrong += 1;
     }
   }
   return { right, wrong };
 }
 
-function quizGradeSummary(correctAnswer: string, answers: string[], manualGrades: Array<string | null | undefined> = []): string {
-  const { right, wrong } = quizGradeCounts(correctAnswer, answers, manualGrades);
-  return `정답 ${right} · 오답 ${wrong} · 미채점 ${answers.length - right - wrong}`;
+function quizGradeSummary(module: Pick<Module, "answer" | "answers">, responses: Response[]): string {
+  const { right, wrong } = quizGradeCounts(module, responses);
+  return `정답 ${right} · 오답 ${wrong} · 미채점 ${responses.length - right - wrong}`;
 }
 
 function quizAnswerGroups(answers: string[]): Array<{ label: string; count: number }> {
@@ -359,6 +369,8 @@ function parseModule(value: unknown): Module | null {
     options: stringList(item.options),
     resultsAfterClose: item.resultsAfterClose === true,
     answer: text(item.answer),
+    answers: stringList(item.answers),
+    order: Number.isSafeInteger(item.order) ? Number(item.order) : 0,
     questions: stringList(item.questions),
     drawHistory: Array.isArray(item.drawHistory)
       ? item.drawHistory.flatMap((row) => {
@@ -795,7 +807,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       title: module.title === "제목 없는 프로그램" ? "" : module.title,
       optionsText: module.options.join("\n"),
       resultsAfterClose: module.resultsAfterClose,
-      answer: module.answer,
+      answers: quizAnswerList(module).length ? quizAnswerList(module) : [""],
       questionsText: module.questions.join("\n"),
     };
   }
@@ -930,7 +942,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
             // computed from these already-loaded answers/ratings. Participant
             // identities are never rendered (no per-person rows, no ids).
             const ratings = asRecord(item.ratings) ?? {};
-            return [{ id: item.id, moduleId: item.moduleId, answer: text(item.answer), ratings, manualGrade: item.manualGrade === "CORRECT" || item.manualGrade === "INCORRECT" ? item.manualGrade : null, gradeVersion: Number.isSafeInteger(item.gradeVersion) ? Number(item.gradeVersion) : 0 }];
+            return [{ id: item.id, moduleId: item.moduleId, answer: text(item.answer), ratings, manualGrade: item.manualGrade === "CORRECT" || item.manualGrade === "INCORRECT" ? item.manualGrade : null, autoGrade: typeof item.autoGrade === "boolean" ? item.autoGrade : null, gradeVersion: Number.isSafeInteger(item.gradeVersion) ? Number(item.gradeVersion) : 0 }];
           })
         : [];
       const questions: Question[] = Array.isArray(workspace.questions)
@@ -1009,10 +1021,13 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
         screen: screenReadRef.current = parseProgramScreen(event, workspace),
         modules,
         responses,
+        quizRanking: parseQuizRanking(workspace.quizRanking),
         questions,
         photos,
         posts,
         drawEvents: drawEventsSnapshot(workspace),
+        quizLive: parseQuizLive(workspace.quizLive),
+        quizConfig: parseQuizConfig(workspace.quizConfig),
       };
       // New 질문·사진·글 arrive at the top of their lists: showing them unasked would slide another
       // row under a one-press 승인. They are only counted until the operator rereads.
@@ -1151,9 +1166,13 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       const target = visibleModulesRef.current[index] ?? null;
       if (!target) return;
       if (drawerOpenRef.current) showReviewTab(false);
+      // 새로 펼친 프로그램의 카드 제목은 선택되지 않았으면 hidden 항목 안이라 포커스가 닿지 않는다.
+      // 보이는 선택 목록의 같은 행을 우선하고, 카드가 보이는 경우(선택됨)에만 제목을 쓴다.
+      const choice = document.getElementById(`program-choice-${target.id}`);
       const heading = document.getElementById(`module-title-${target.id}`);
-      heading?.scrollIntoView({ block: "nearest" });
-      heading?.focus({ preventScroll: true });
+      const destination = choice && choice.getClientRects().length ? choice : heading && heading.getClientRects().length ? heading : null;
+      destination?.scrollIntoView({ block: "nearest" });
+      destination?.focus({ preventScroll: true });
     }
     // Moderation follow-through: runs only when a request was scheduled
     // after a confirmed success (the ref stays null while a write is
@@ -1372,7 +1391,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       payload.options = draft.optionsText.split(/\r?\n/);
       payload.resultsAfterClose = draft.resultsAfterClose;
     }
-    if (draft.type === "quiz") payload.answer = draft.answer;
+    if (draft.type === "quiz") payload.answers = draft.answers.map((answer) => answer.trim()).filter(Boolean);
     if (draft.type === "survey") payload.questions = draft.questionsText.split(/\r?\n/);
     await submitModuleSave({ eventId, payload, commandId: "", wasCreate });
   }
@@ -2343,6 +2362,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
           ) : <span>참가자가 올린 질문·사진·글 중 검토할 항목이 없습니다.</span>}
         </div>
       ) : null}
+      {state.canManage && state.features.includes("quiz") ? <QuizRanking ranking={state.quizRanking} /> : null}
       {state.canManage ? (
         totalEvents ? (
           <section className={styles.listSection} aria-label="참여 프로그램 목록">
@@ -2382,7 +2402,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
               ) : null}
             </div>
             <ul className={styles.studioChoices}>
-              {moduleGroups.flatMap(group => [...group.modules.map(module => ({ key: module.id, title: module.title, label: typeLabel(module.type), status: statusLabel(module), onAir: screenAirKind(state.screen, { kind: "module", id: module.id, type: module.type, firstPhotoId: photoModule?.id ?? null }) === "this" && line.kind === "on" })), ...group.draws.map(event => ({ key: event.key, title: event.title, label: event.typeLabel, status: event.status === "OPEN" ? "진행 중" : event.status === "CLOSED" ? "종료" : "준비 중", onAir: screenAirKind(state.screen, event.kind === "stage" ? { kind: "stage", programId: event.key.replace(/^stage:/u, "") } : { kind: "none" }) === "this" && line.kind === "on" }))]).map(item => <li key={item.key}><button type="button" data-program-row="" aria-pressed={selectedId === item.key} disabled={selectingLocked} onClick={() => chooseProgram(item.key, true)}><strong>{item.title}</strong><span>{item.label} · {item.status}{item.onAir ? " · 화면 표시 중" : ""}</span></button></li>)}
+              {moduleGroups.flatMap(group => [...group.modules.map(module => ({ key: module.id, title: module.title, label: typeLabel(module.type), status: statusLabel(module), onAir: screenAirKind(state.screen, { kind: "module", id: module.id, type: module.type, firstPhotoId: photoModule?.id ?? null }) === "this" && line.kind === "on" })), ...group.draws.map(event => ({ key: event.key, title: event.title, label: event.typeLabel, status: event.status === "OPEN" ? "진행 중" : event.status === "CLOSED" ? "종료" : "준비 중", onAir: screenAirKind(state.screen, event.kind === "stage" ? { kind: "stage", programId: event.key.replace(/^stage:/u, "") } : { kind: "none" }) === "this" && line.kind === "on" }))]).map(item => <li key={item.key}><button type="button" data-program-row="" aria-pressed={selectedId === item.key} id={`program-choice-${item.key}`} disabled={selectingLocked} onClick={() => chooseProgram(item.key, true)}><strong>{item.title}</strong><span>{item.label} · {item.status}{item.onAir ? " · 화면 표시 중" : ""}</span></button></li>)}
             </ul>
             {visibleModules.length > moduleLimit ? <ProductButton type="button" variant="ghost" onClick={revealMoreModules}>더 보기 ({visibleModules.length - moduleLimit})</ProductButton> : null}
             </section>
@@ -2521,6 +2541,19 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
             )}
             </section>
             </div>
+            {state.features.includes("quiz") && state.modules.some((module) => module.type === "quiz") ? (
+              <QuizLivePanel
+                key={`${eventId}:${state.quizConfig.menuTitle}:${state.quizConfig.textColor}:${state.quizConfig.bgColor}`}
+                quizzes={state.modules.filter((module) => module.type === "quiz").map((module) => ({ id: module.id, title: module.title, order: module.order }))}
+                live={state.quizLive}
+                config={state.quizConfig}
+                responseCounts={Object.fromEntries(state.modules.filter((module) => module.type === "quiz").map((module) => [module.id, state.responses.filter((response) => response.moduleId === module.id).length]))}
+                locked={writeLocked || !state.canWritePrograms || state.archived || moduleSaveRetry !== null || otherModuleReceipt || busy !== null}
+                screenHref={screenHref}
+                send={(command, payload) => postCommand(command, payload)}
+                reload={() => load(true)}
+              />
+            ) : null}
           </section>
         ) : (
           <section className={styles.emptyChooser} aria-label="프로그램 만들기">
@@ -2627,7 +2660,7 @@ function rowSummary(module: Module, moduleResponses: Response[], questions: Ques
       };
     }
     case "quiz": {
-      const { right } = quizGradeCounts(module.answer, answers, moduleResponses.map((response) => response.manualGrade));
+      const { right } = quizGradeCounts(module, moduleResponses);
       const rate = answers.length ? Math.round((right / answers.length) * 100) : null;
       return { line: rate === null ? type : `${type} · 정답률 ${rate}%`, warn: null, count: answers.length, unit: "응답", meter: rate === null ? null : [rate], meterLabel: rate === null ? null : `정답률 ${rate}%` };
     }
@@ -2665,7 +2698,7 @@ function rowSummary(module: Module, moduleResponses: Response[], questions: Ques
 function moduleConfigured(module: Module): boolean {
   switch (module.type) {
     case "poll": return module.options.length >= 2;
-    case "quiz": return module.answer.trim() !== "";
+    case "quiz": return quizAnswerList(module).length > 0;
     case "survey": return module.questions.length > 0;
     default: return true;
   }
@@ -2849,7 +2882,7 @@ function ModuleCard(props: {
             </p>
           ) : null}
           {module.type === "quiz" && module.revealed ? (
-            <p className={styles.detail}>공개된 정답: {module.answer || "정답 확인 필요"}</p>
+            <p className={styles.detail}>공개된 정답: {quizAnswerList(module).join(" · ") || "정답 확인 필요"}</p>
           ) : null}
           {module.type === "quiz" && module.published && !module.revealed && (module.status === "OPEN" || module.status === "CLOSED") ? (
             <>
@@ -3048,8 +3081,8 @@ function ResultSummary(props: {
       ) : null}
       {module.type === "quiz" ? (
         <>
-          <p className={styles.detail}>{quizGradeSummary(module.answer, props.moduleResponses.map(response => response.answer), props.moduleResponses.map(response => response.manualGrade))}</p>
-          <p className={styles.detail}>자동 비교는 앞뒤 공백을 제외한 완전 일치 기준입니다. 수동 채점이 있으면 해당 결과를 우선합니다.</p>
+          <p className={styles.detail}>{quizGradeSummary(module, props.moduleResponses)}</p>
+          <p className={styles.detail}>자동 비교는 띄어쓰기와 대소문자, 전각·반각 차이를 무시한 일치 기준입니다. 수동 채점이 있으면 해당 결과를 우선합니다.</p>
           <p className={styles.detail}>응답별 수동 채점은 「응답·검토」 탭에서 합니다.</p>
           <p className={styles.detail}>원본 답변 분포</p>
           <ul className={styles.resultList}>
@@ -3627,18 +3660,31 @@ function ModuleDialog(props: {
         ) : null}
         {draft.type === "quiz" ? (
           <div>
-            <label htmlFor="program-answer">퀴즈 정답</label>
-            <input
-              id="program-answer"
-              maxLength={500}
-              required
-              value={draft.answer}
-              placeholder="예) 3번"
-              aria-invalid={fieldError?.field === "answer"}
-              aria-describedby={fieldMessage("answer") ? "program-answer-error" : undefined}
-              onChange={(event) => onChange({ ...draft, answer: event.target.value })}
-            />
-            {fieldMessage("answer") ? <p className={styles.fieldError} id="program-answer-error" role="alert">{fieldMessage("answer")}</p> : null}
+            <label htmlFor="program-answer-0">허용 정답 · 여러 개를 등록할 수 있습니다</label>
+            {draft.answers.map((answer, index) => (
+              <div key={index} className={styles.answerRow}>
+                <input
+                  id={`program-answer-${index}`}
+                  maxLength={100}
+                  required={index === 0}
+                  value={answer}
+                  placeholder="예) 3번"
+                  aria-label={`허용 정답 ${index + 1}`}
+                  aria-invalid={fieldError?.field === "answers"}
+                  aria-describedby={fieldMessage("answers") ? "program-answer-error" : "program-answer-hint"}
+                  onChange={(event) => onChange({ ...draft, answers: draft.answers.map((item, at) => at === index ? event.target.value : item) })}
+                />
+                {draft.answers.length > 1 ? (
+                  <ProductButton type="button" variant="ghost" aria-label={`허용 정답 ${index + 1} 삭제`}
+                    onClick={() => onChange({ ...draft, answers: draft.answers.filter((_, at) => at !== index) })}>삭제</ProductButton>
+                ) : null}
+              </div>
+            ))}
+            {draft.answers.length < 20 ? (
+              <ProductButton type="button" variant="ghost" onClick={() => onChange({ ...draft, answers: [...draft.answers, ""] })}>정답 추가</ProductButton>
+            ) : null}
+            <p className={styles.detail} id="program-answer-hint">영문 대소문자와 모든 띄어쓰기는 무시하고 비교합니다. 특수문자는 그대로 비교합니다.</p>
+            {fieldMessage("answers") ? <p className={styles.fieldError} id="program-answer-error" role="alert">{fieldMessage("answers")}</p> : null}
           </div>
         ) : null}
         {draft.type === "survey" ? (

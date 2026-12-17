@@ -1132,3 +1132,77 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
   .studioList .listTools { margin-bottom: var(--s2); }
 }
 @media (max-width: 480px) { .screenUtilityLabel { flex-basis: 100%; margin: 0; } }
+
+.answerRow {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+  margin-block-end: var(--s2);
+}
+
+.answerRow input {
+  flex: 1;
+  min-width: 0;
+}
+
+.quizPanel {
+  display: grid;
+  gap: var(--s3);
+  margin-block-start: var(--s4);
+  word-break: keep-all;
+}
+
+.quizStatus {
+  display: grid;
+  gap: var(--s2);
+}
+
+.quizActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.quizLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: var(--s3);
+  color: var(--info);
+  font-size: var(--text-sm);
+}
+
+.quizOrder {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quizOrder li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.quizOrder label {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+  min-height: 44px;
+}
+
+.quizMoves {
+  display: inline-flex;
+  gap: var(--s1);
+}
+
+.quizConfig {
+  display: grid;
+  gap: var(--s2);
+  max-width: 28rem;
+}

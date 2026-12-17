@@ -125,6 +125,13 @@ export default function RecoverForm({ slug, contact = "" }: { slug: string; cont
 
   function openRecoveredTicket(ticket: string) {
     const location = holdRecoveredTicket(slug, ticket);
+    // Only a booth link of this same event may be returned to, and only when the tab kept the ticket.
+    const next = typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("next") || "";
+    if (location === "stored" && next.startsWith(`/event/${encodeURIComponent(slug)}/home?view=stamp&booth=`) && !next.includes("//")) {
+      router.push(next);
+      router.refresh();
+      return;
+    }
     router.push(`/event/${encodeURIComponent(slug)}/ticket?recovered=${location}`);
     router.refresh();
   }

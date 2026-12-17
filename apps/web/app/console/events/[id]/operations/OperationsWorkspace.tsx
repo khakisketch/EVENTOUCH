@@ -29,6 +29,7 @@ import uiStyles from "../../../console-ui/console-ui.module.css";
 import styles from "./operations.module.css";
 import { DeskCard, LocationRow, RunSwitch, StaffFaces, StatusDot, type Staffer } from "./LocationParts";
 import DeskPoster, { BoothPoster } from "./DeskPoster";
+import CheckinImportDialog from "./CheckinImportDialog";
 import { ChevronRightIcon } from "../../../console-ui/ConsoleIcons";
 import { consoleFetch } from "../../../../../lib/console-api";
 import { fitImage } from "../../../../../lib/image-fit";
@@ -52,6 +53,10 @@ type Booth = {
   used: number;
   startsAt: string;
   endsAt: string;
+  ticketKind: "NONE" | "INCREASE" | "DECREASE";
+  ticketQty: number;
+  // Uploaded stamp image of the attendee stamp board; null = the default badge.
+  stampImageId: string | null;
 };
 type BoothConflict = { id: string; latest: Booth | null; loading: boolean; error: string | null };
 type Assignment = { id: string; accountId: string; type: string; targetId: string };
@@ -103,6 +108,8 @@ type State =
       stampGoal: { count: number; prize: string } | null;
       rewardEnabled: boolean;
       visits: BoothVisitRow[];
+      /** Gacha tickets every attendee starts with (event setting, default 0). */
+      ticketInitial: number;
       boothMap: BoothMapState;
       desks: Desk[];
       booths: Booth[];
@@ -113,9 +120,21 @@ type State =
     };
 
 type Failure = { message: string; field?: string };
-type BoothVisitRow = { id: string; boothId: string; name: string; at: string; corrected: boolean; reason: string };
+type BoothVisitRow = { id: string; boothId: string; name: string; at: string; corrected: boolean; reason: string; delta: number | null; balanceAfter: number | null };
 type OperationAttempt = { eventId: string; command: string; payload: Record<string, unknown>; successMessage: string; fingerprint: string; commandId: string };
-const OPERATION_COMMANDS = new Set(["desk.save", "desk.set-open", "booth.save", "booth.mode", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"]);
+const OPERATION_COMMANDS = new Set(["desk.save", "desk.set-open", "desk.delete", "desk.duplicate", "booth.save", "booth.mode", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"]);
+
+function stampImageIdOf(value: unknown): string | null {
+  const id = value && typeof value === "object" ? (value as { fileId?: unknown }).fileId : null;
+  return typeof id === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(id) ? id : null;
+}
+
+// The server keeps stamp images to PNG/JPEG under 500KB (same rule as the venue map).
+const STAMP_IMAGE_MAX_BYTES = 499999;
+type StampImageEdit =
+  | { action: "keep" }
+  | { action: "set"; fileId: string; previewUrl: string }
+  | { action: "clear" };
 
 function randomCommandId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -290,6 +309,11 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const [assignPreset, setAssignPreset] = useState<{ type?: string; targetId?: string; accountId?: string } | null>(null);
   const [detail, setDetail] = useState<{ type: "DESK" | "BOOTH"; id: string } | null>(null);
   const [deskStopPending, setDeskStopPending] = useState<Desk | null>(null);
+  // Desk delete/duplicate and the check-in file import (IO-D05, IO-D07).
+  const [selectedDeskIds, setSelectedDeskIds] = useState<string[]>([]);
+  const [selectMode, setSelectMode] = useState(false);
+  const [deskDeletePending, setDeskDeletePending] = useState<Desk[] | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   // 중지 확인은 누른 자리(진행 중 보드 또는 설정의 목록)에 뜬다.
   const [deskStopOrigin, setDeskStopOrigin] = useState<"board" | "list">("list");
   // Team handoff notice (UI only): says why a requested ?assignAccount=
@@ -435,6 +459,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               checksAvailable?: unknown;
               reportSourceAvailability?: unknown;
               visits?: unknown;
+              ticketInitial?: unknown;
               boothVisitsAvailable?: unknown;
               stampGoal?: unknown;
               stampMode?: unknown;
@@ -470,6 +495,8 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               if (typeof item !== "object" || item === null) return [];
               const desk = item as Record<string, unknown>;
               if (typeof desk.id !== "string" || !desk.id) return [];
+              // A deleted desk stays in the record for old check rows but is not a desk to work with.
+              if (desk.deletedAt) return [];
               return [{
                 id: desk.id,
                 name: typeof desk.name === "string" ? desk.name : null,
@@ -495,6 +522,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                 used: Number(booth.used) || 0,
                 startsAt: text(booth.startsAt),
                 endsAt: text(booth.endsAt),
+                ticketKind: booth.ticketKind === "INCREASE" || booth.ticketKind === "DECREASE" ? booth.ticketKind : "NONE",
+                ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(booth.ticketQty)) || 1)),
+                stampImageId: stampImageIdOf(booth.stampImage),
               }];
             })
           : [];
@@ -630,8 +660,10 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             const visit = typeof item === "object" && item !== null ? item as Record<string, unknown> : null;
             if (!visit || typeof visit.id !== "string" || !visit.id) return [];
             const correction = typeof visit.correction === "object" && visit.correction !== null ? visit.correction as Record<string, unknown> : null;
-            return [{ id: visit.id, boothId: text(visit.boothId), name: text(visit.name), at: text(visit.at), corrected: visit.corrected === true, reason: text(correction?.reason) }];
+            return [{ id: visit.id, boothId: text(visit.boothId), name: text(visit.name), at: text(visit.at), corrected: visit.corrected === true, reason: text(correction?.reason),
+              delta: typeof visit.delta === "number" ? visit.delta : null, balanceAfter: typeof visit.balanceAfter === "number" ? visit.balanceAfter : null }];
           }) : [],
+          ticketInitial: Math.min(999, Math.max(0, Math.trunc(Number(workspace.ticketInitial)) || 0)),
           boothMap: parseBoothMap(workspace.boothMap),
           desks,
           booths,
@@ -1010,7 +1042,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           ![raw.capacity, raw.limit, raw.used].every((value) => typeof value === "number" && Number.isFinite(value))) throw new Error("invalid booth");
       if (controller.signal.aborted || activeOperationsEventRef.current !== eventId || boothReadRef.current !== controller) return;
       const latest: Booth = { id: conflict.id, name: text(raw.name), zone: text(raw.zone), status: text(raw.status),
-        capacity: Number(raw.capacity), limit: Number(raw.limit), used: Number(raw.used), startsAt: text(raw.startsAt), endsAt: text(raw.endsAt) };
+        capacity: Number(raw.capacity), limit: Number(raw.limit), used: Number(raw.used), startsAt: text(raw.startsAt), endsAt: text(raw.endsAt),
+        ticketKind: raw.ticketKind === "INCREASE" || raw.ticketKind === "DECREASE" ? raw.ticketKind : "NONE",
+        ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(raw.ticketQty)) || 1)), stampImageId: stampImageIdOf(raw.stampImage) };
       const resolved = { ...conflict, latest, loading: false, error: null };
       boothConflictRef.current = resolved;
       setBoothConflict(resolved);
@@ -1207,6 +1241,27 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
     .filter((assignment) => assignment.type === type && assignment.targetId === targetId)
     .map((assignment) => ({ assignmentId: assignment.id, accountId: assignment.accountId, name: accountName.get(assignment.accountId) ?? "알 수 없는 계정" }));
   const staffLabel = (list: Staffer[]) => (list.length ? `담당 ${list.map((person) => person.name).join(", ")}` : "");
+  const selectedDesks = desks.filter((desk) => selectedDeskIds.includes(desk.id));
+  const deskDeleteConfirm = deskDeletePending ? (
+    <ConsoleConfirm
+      summary={`${deskDeletePending.length === 1 ? `${deskDeletePending[0].name || "데스크"}를` : `데스크 ${deskDeletePending.length}곳을`} 삭제할까요? 출입 기록과 참가자 상태는 그대로 남습니다. 삭제한 데스크로는 더 이상 입장·퇴장을 처리할 수 없고, 담당 스태프 배정과 기다리는 도착은 정리됩니다.`}
+      confirmLabel="삭제"
+      busy={busy}
+      tone="danger"
+      onConfirm={() => {
+        const targets = deskDeletePending;
+        setDeskDeletePending(null);
+        setDetail(null);
+        void runCommand(
+          "desk.delete",
+          { ids: targets.map((desk) => desk.id),
+            expectedDesks: targets.map((desk) => ({ id: desk.id, name: desk.name, action: desk.action, mode: desk.mode, open: desk.open })) },
+          targets.length === 1 ? `${targets[0].name || "데스크"}를 삭제했습니다.` : `데스크 ${targets.length}곳을 삭제했습니다.`
+        ).then((ok) => { if (ok) { setSelectedDeskIds([]); setSelectMode(false); } });
+      }}
+      onCancel={() => setDeskDeletePending(null)}
+    />
+  ) : null;
   const deskStopConfirm = deskStopPending ? (
     <ConsoleConfirm
       summary={`${deskStopPending.name || "데스크"}를 중지할까요? 중지하면 이 데스크로 입장·퇴장을 처리할 수 없습니다.`}
@@ -1424,7 +1479,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           {desks.length ? (
             <ul className={styles.deskBoard}>
               {desks.map((desk) => {
-                const deskIncomplete = !desk.name?.trim() || !["IN", "OUT"].includes(desk.action || "") || !["desk", "tablet"].includes(desk.mode);
+                const deskIncomplete = !desk.name?.trim() || !["IN", "OUT"].includes(desk.action || "") || !["desk", "kiosk", "tablet"].includes(desk.mode);
                 const deskStaff = staffAt("DESK", desk.id);
                 const deskLabel = desk.name || "이름 확인이 필요한 데스크";
                 const toggleBlocked = busy || onsiteBlocked || Boolean(deskConflict) || (!desk.open && deskIncomplete);
@@ -1487,15 +1542,17 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             description={<StepPill n={1} tone={desks.length ? "ok" : "todo"}>{desks.length ? `완료 · 데스크 ${desks.length}곳${deskOpenCount === desks.length ? "" : ` (가동 ${deskOpenCount}곳)`}` : "데스크를 만드세요"}</StepPill>}
             className={`${styles.anchorSection} ${styles.stepSection}${desks.length ? "" : ` ${styles.stepAmber}`}`}
             action={(
-              <ProductButton
-                type="button"
-                variant={desks.length ? "ghost" : "primary"}
-                disabled={onsiteBlocked || Boolean(deskConflict)}
-                title={onsiteBlocked ? onsiteNoWriteReason : undefined}
-                onClick={() => { setEditingDesk(null); setDeskOpen(true); setFailure(null); }}
-              >
-                데스크 추가
-              </ProductButton>
+              <>
+                <ProductButton
+                  type="button"
+                  variant={desks.length ? "ghost" : "primary"}
+                  disabled={onsiteBlocked || Boolean(deskConflict)}
+                  title={onsiteBlocked ? onsiteNoWriteReason : undefined}
+                  onClick={() => { setEditingDesk(null); setDeskOpen(true); setFailure(null); }}
+                >
+                  데스크 추가
+                </ProductButton>
+              </>
             )}
           >
             {deskConflict?.kind === "toggle" ? <section className={styles.deskConflict} aria-labelledby="desk-conflict-heading">
@@ -1503,14 +1560,14 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
           <p>{deskConflict.incomplete ? "가동 요청은 반영되지 않았습니다. 최신 데스크를 확인하고 편집에서 이름·작업 방향·화면 방식을 확인해 주세요." : "이번 요청은 반영되지 않았습니다. 최신 상태를 확인한 뒤 직접 가동하거나 중지해 주세요."}</p>
           {deskConflict.error ? <p role="alert">{deskConflict.error}</p> : null}
           {deskConflict.latest ? <>
-            <p>최신 상태: <strong>{deskConflict.latest.name || "이름 확인 필요"} · {DESK_ACTION_LABEL[deskConflict.latest.action || ""] || "방향 확인 필요"} · {deskConflict.latest.mode === "tablet" ? "태블릿" : deskConflict.latest.mode === "desk" ? "데스크" : "화면 방식 확인 필요"} · {deskConflict.latest.open ? "가동 설정" : "중지됨"}</strong></p>
+            <p>최신 상태: <strong>{deskConflict.latest.name || "이름 확인 필요"} · {DESK_ACTION_LABEL[deskConflict.latest.action || ""] || "방향 확인 필요"} · {deskConflict.latest.mode === "tablet" ? "태블릿" : deskConflict.latest.mode === "kiosk" ? "키오스크" : deskConflict.latest.mode === "desk" ? "데스크" : "화면 방식 확인 필요"} · {deskConflict.latest.open ? "가동 설정" : "중지됨"}</strong></p>
             <ProductButton type="button" className="button button-secondary" onClick={resolveDeskConflict} disabled={operationLocked}>최신 상태 적용</ProductButton>
           </> : <ProductButton type="button" className="button button-secondary" onClick={() => void readLatestDesk()} disabled={deskConflict.loading || operationLocked}>{deskConflict.loading ? "최신 상태 확인 중…" : "최신 데스크 확인"}</ProductButton>}
         </section> : null}
             {desks.length ? (
               <ul className={styles.locations}>
                 {desks.map((desk) => {
-                  const deskIncomplete = !desk.name?.trim() || !["IN", "OUT"].includes(desk.action || "") || !["desk", "tablet"].includes(desk.mode);
+                  const deskIncomplete = !desk.name?.trim() || !["IN", "OUT"].includes(desk.action || "") || !["desk", "kiosk", "tablet"].includes(desk.mode);
                   const deskStaff = staffAt("DESK", desk.id);
                   const deskLabel = desk.name || "이름 확인이 필요한 데스크";
                   const toggleBlocked = busy || onsiteBlocked || Boolean(deskConflict) || (!desk.open && deskIncomplete);
@@ -1518,7 +1575,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                     <LocationRow
                       key={desk.id}
                       name={desk.name || "이름 확인 필요"}
-                      sub={`${DESK_ACTION_LABEL[desk.action || ""] ?? "방향 확인 필요"}${desk.mode === "tablet" ? " · 태블릿" : desk.mode === "desk" ? "" : " · 화면 방식 확인 필요"} · ${desk.open ? "가동 중" : "중지됨"}`}
+                      sub={`${DESK_ACTION_LABEL[desk.action || ""] ?? "방향 확인 필요"}${desk.mode === "tablet" ? " · 태블릿" : desk.mode === "kiosk" ? " · 키오스크" : desk.mode === "desk" ? "" : " · 화면 방식 확인 필요"} · ${desk.open ? "가동 중" : "중지됨"}`}
                       staff={deskStaff}
                       staffSummary={staffLabel(deskStaff)}
                       warning={deskIncomplete ? "정보 확인 필요" : null}
@@ -1528,21 +1585,31 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                       openLabel="상세"
                       onOpen={() => setDetail({ type: "DESK", id: desk.id })}
                       control={(
-                        <RunSwitch
-                          name={deskLabel}
-                          on={desk.open}
-                          disabled={toggleBlocked}
-                          reason={onsiteBlocked ? onsiteNoWriteReason : !desk.open && deskIncomplete ? "이름과 방향·화면 방식을 먼저 확인하세요" : undefined}
-                          onToggle={() => {
-                            if (desk.open) { setDeskStopOrigin("list"); setDeskStopPending(desk); return; }
-                            void runCommand(
-                              "desk.set-open",
-                              { id: desk.id, open: true, expectedOpen: desk.open,
-                                expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
-                              `${desk.name || "데스크"}를 가동했습니다.`
-                            );
-                          }}
-                        />
+                        <span className={selectMode ? styles.deskRowSelect : undefined}>
+                          {selectMode ? (
+                            <label className={styles.deskSelect}>
+                              <input type="checkbox" checked={selectedDeskIds.includes(desk.id)} disabled={busy || onsiteBlocked}
+                                onChange={(event) => setSelectedDeskIds((current) => event.target.checked ? [...current, desk.id] : current.filter((id) => id !== desk.id))} />
+                              <span>선택</span>
+                              <span className="sr-only"> {deskLabel}</span>
+                            </label>
+                          ) : null}
+                          <RunSwitch
+                            name={deskLabel}
+                            on={desk.open}
+                            disabled={toggleBlocked}
+                            reason={onsiteBlocked ? onsiteNoWriteReason : !desk.open && deskIncomplete ? "이름과 방향·화면 방식을 먼저 확인하세요" : undefined}
+                            onToggle={() => {
+                              if (desk.open) { setDeskStopOrigin("list"); setDeskStopPending(desk); return; }
+                              void runCommand(
+                                "desk.set-open",
+                                { id: desk.id, open: true, expectedOpen: desk.open,
+                                  expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
+                                `${desk.name || "데스크"}를 가동했습니다.`
+                              );
+                            }}
+                          />
+                        </span>
                       )}
                     />
                   );
@@ -1551,7 +1618,33 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             ) : (
               <ConsoleEmptyState title="등록된 데스크가 없습니다" description="진행 중으로 바꾸려면 가동 중인 입장 데스크가 하나 필요합니다." />
             )}
+            {desks.length ? (
+              <div className={styles.deskTools}>
+                {selectMode ? (
+                  <>
+                    <span className={styles.deskToolsCount} role="status">{selectedDesks.length}개 선택됨</span>
+                    <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked || Boolean(deskConflict) || !selectedDesks.length} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
+                      onClick={() => setDeskDeletePending(selectedDesks)}>
+                      선택 삭제
+                    </ProductButton>
+                    <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => { setSelectMode(false); setSelectedDeskIds([]); }}>취소</ProductButton>
+                  </>
+                ) : (
+                  <>
+                    <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
+                      onClick={() => setSelectMode(true)}>
+                      여러 개 선택
+                    </ProductButton>
+                    <ProductButton type="button" variant="ghost" disabled={busy || onsiteBlocked} title={onsiteBlocked ? onsiteNoWriteReason : undefined}
+                      onClick={() => { setFailure(null); setImportOpen(true); }}>
+                      출입 기록 파일로 등록
+                    </ProductButton>
+                  </>
+                )}
+              </div>
+            ) : null}
             {liveBoard && deskStopOrigin === "board" ? null : deskStopConfirm}
+            {deskDeleteConfirm}
           </ConsoleSection>
 
           <ConsoleSection
@@ -1609,7 +1702,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                     <LocationRow
                       key={booth.id}
                       name={booth.name}
-                      sub={`${booth.zone || "구역 미지정"} · ${booth.capacity
+                      sub={`${booth.zone || "구역 미지정"}${booth.ticketKind === "INCREASE" ? ` · 이용권 +${booth.ticketQty}` : booth.ticketKind === "DECREASE" ? ` · 이용권 -${booth.ticketQty}` : ""} · ${booth.capacity
                         ? `인증 ${booth.used}회 · 잔여 ${Math.max(0, booth.capacity - booth.used)} / ${booth.capacity}`
                         : `인증 ${booth.used}회 · 잔여 제한 없음`}`}
                       staff={boothStaff}
@@ -1625,7 +1718,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
                             {BOOTH_STATUS_LABEL[booth.status] ?? "상태 미정"}
                           </StatusDot>
                           {stampMode === "SELF" && !boothBlocked && state.stage !== "ENDED" && (booth.status === "OPEN" || booth.status === "WAITING") ? (
-                            <BoothPoster eventId={eventId} eventName={state.eventName} boothId={booth.id} boothName={booth.name} zone={booth.zone} />
+                            <BoothPoster eventName={state.eventName} slug={state.eventSlug} boothId={booth.id} boothName={booth.name} zone={booth.zone} publicBase={publicBase} />
                           ) : null}
                         </span>
                       )}
@@ -1720,6 +1813,13 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             reason={boothBlocked ? boothNoWriteReason : undefined}
             onSave={(count, prize) => runCommand("stamp.goal.save", { count, prize }, (result) => !prize ? "완주 경품을 껐습니다."
               : `완주 경품을 저장했습니다. 부스 ${count}곳을 인증하면 「${prize}」가 지급 대기로 등록됩니다.${Number(result.minted) > 0 ? ` 이미 기준을 채운 ${Number(result.minted)}명에게 지금 등록했습니다.` : ""}`)}
+          />
+          <TicketInitialForm
+            value={state.ticketInitial}
+            busy={busy}
+            blocked={boothBlocked}
+            reason={boothBlocked ? boothNoWriteReason : undefined}
+            onSave={(ticketInitial) => runCommand("stamp.goal.save", { ticketInitial }, `시작 이용권을 ${ticketInitial}장으로 저장했습니다.`)}
           />
         </ConsoleSection>
       ) : null}
@@ -1942,6 +2042,14 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       ) : null}
       </SetupFold>
 
+      {importOpen ? (
+        <CheckinImportDialog
+          eventId={eventId}
+          desks={desks.map((desk) => ({ id: desk.id, name: desk.name || "", action: desk.action || "" }))}
+          onClose={() => setImportOpen(false)}
+          onApplied={(message) => { setNotice(message); reload(); }}
+        />
+      ) : null}
       {deskOpen ? (
         <DeskDialog
           busy={busy}
@@ -1966,6 +2074,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       ) : null}
       {boothOpen ? (
         <BoothDialog
+          eventId={eventId}
           busy={busy}
           blocked={operationLocked}
           recovery={pendingOperation?.command === "booth.save" ? operationRecovery() : null}
@@ -2014,6 +2123,12 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
               setFailure(null);
             }}
             onRelease={(assignmentId) => void runCommand("staff.unassign", { id: assignmentId }, "배정을 해제했습니다.")}
+            onDuplicate={desk ? () => {
+              setDetail(null);
+              void runCommand("desk.duplicate", { id: desk.id, expectedDesk: { name: desk.name, action: desk.action, mode: desk.mode, open: desk.open } },
+                "데스크를 복제했습니다. 복제한 데스크는 중지 상태입니다.");
+            } : undefined}
+            onDelete={desk ? () => { setDetail(null); setDeskDeletePending([desk]); } : undefined}
             extra={booth ? (
               <BoothVisitList
                 visits={state.visits.filter((visit) => visit.boothId === booth.id).slice(0, 30)}
@@ -2051,7 +2166,9 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   );
 }
 
-function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, releaseBlocked, releaseReason, poster, extra, onClose, onEdit, onRelease }: {
+function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, releaseBlocked, releaseReason, poster, extra, onClose, onEdit, onRelease, onDuplicate, onDelete }: {
+  onDuplicate?: () => void;
+  onDelete?: () => void;
   poster?: ReactNode;
   extra?: ReactNode;
   title: string;
@@ -2097,6 +2214,8 @@ function LocationDialog({ title, sub, kind, staff, busy, blocked, reason, releas
       {extra}
       <ConsoleFormActions>
         <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={blocked ? reason : undefined} onClick={onEdit}>{kind} 편집</ProductButton>
+        {onDuplicate ? <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={blocked ? reason : undefined} onClick={onDuplicate}>복제</ProductButton> : null}
+        {onDelete ? <ProductButton type="button" variant="ghost" disabled={busy || blocked} title={blocked ? reason : undefined} onClick={onDelete}>삭제</ProductButton> : null}
       </ConsoleFormActions>
     </ConsoleDialog>
   );
@@ -2146,6 +2265,30 @@ function StampGoalForm({ goal, boothCount, rewardEnabled, busy, blocked, reason,
   );
 }
 
+// Gacha tickets every attendee starts with. Booths then add (+) or spend (-) from this amount.
+function TicketInitialForm({ value, busy, blocked, reason, onSave }: {
+  value: number; busy: boolean; blocked: boolean; reason?: string; onSave: (value: number) => Promise<boolean>;
+}) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => { setText(String(value)); }, [value]);
+  const parsed = Number(text);
+  const valid = text.trim() !== "" && Number.isInteger(parsed) && parsed >= 0 && parsed <= 999;
+  return (
+    <div className={styles.stampGoal}>
+      <p className={styles.hint}>참가자가 처음 가지고 시작하는 가챠 이용권입니다. 기본은 0장이고, 이용권 부스에서 받거나 사용한 만큼 늘고 줄어듭니다.</p>
+      <ValidatedForm className={styles.stampGoalForm} onSubmit={(event) => { event.preventDefault(); if (!busy && !blocked && valid && parsed !== value) void onSave(parsed); }}>
+        <div className="form-field">
+          <label htmlFor="ticket-initial">시작 이용권 (장)</label>
+          <input id="ticket-initial" type="number" inputMode="numeric" min={0} max={999} value={text} disabled={busy || blocked} aria-invalid={!valid || undefined} onChange={(event) => setText(event.target.value)} />
+        </div>
+        <ConsoleFormActions>
+          <ProductButton type="submit" variant="ghost" disabled={busy || blocked || !valid || parsed === value} title={reason}>저장</ProductButton>
+        </ConsoleFormActions>
+      </ValidatedForm>
+    </div>
+  );
+}
+
 // Recent stamps at one booth. A wrong scan is corrected with a reason, never
 // deleted: the row stays, marked 정정됨, and the booth stock comes back.
 function BoothVisitList({ visits, busy, blocked, reason, onCorrect }: {
@@ -2165,7 +2308,7 @@ function BoothVisitList({ visits, busy, blocked, reason, onCorrect }: {
         <ul className={styles.visitList}>
           {visits.map((visit) => (
             <li key={visit.id} className={styles.visitRow} data-corrected={visit.corrected || undefined}>
-              <span className={styles.visitName}>{visit.name || "이름 확인 필요"} · {time(visit.at)}</span>
+              <span className={styles.visitName}>{visit.name || "이름 확인 필요"} · {time(visit.at)}{visit.delta !== null && visit.balanceAfter !== null ? ` · ${visit.delta > 0 ? "+" : "-"}${Math.abs(visit.delta)} (인증 당시 잔액 ${visit.balanceAfter}장)` : ""}</span>
               {visit.corrected ? (
                 <span className={styles.visitNote}>정정됨{visit.reason ? ` · ${visit.reason}` : ""}</span>
               ) : target === visit.id ? (
@@ -2268,7 +2411,7 @@ function DeskDialog({
               <tbody>
                 <tr><th scope="row">이름</th><td>{conflict.latest.name || "이름 확인 필요"}</td><td>{name || "입력 필요"}</td></tr>
                 <tr><th scope="row">작업</th><td>{DESK_ACTION_LABEL[conflict.latest.action || ""] || "방향 확인 필요"}</td><td>{DESK_ACTION_LABEL[action] || "방향 선택 필요"}</td></tr>
-                <tr><th scope="row">화면</th><td>{conflict.latest.mode === "tablet" ? "태블릿" : conflict.latest.mode === "desk" ? "데스크" : "화면 방식 확인 필요"}</td><td>{mode === "tablet" ? "태블릿" : mode === "desk" ? "데스크" : "화면 방식 선택 필요"}</td></tr>
+                <tr><th scope="row">화면</th><td>{conflict.latest.mode === "tablet" ? "태블릿" : conflict.latest.mode === "kiosk" ? "키오스크" : conflict.latest.mode === "desk" ? "데스크" : "화면 방식 확인 필요"}</td><td>{mode === "tablet" ? "태블릿" : mode === "kiosk" ? "키오스크" : mode === "desk" ? "데스크" : "화면 방식 선택 필요"}</td></tr>
               </tbody>
             </table>
             <p>가동 상태는 최신 상태({conflict.latest.open ? "가동 중" : "중지됨"})를 따릅니다. 작업 방향을 바꾸면 데스크가 중지됩니다.</p>
@@ -2303,13 +2446,13 @@ function DeskDialog({
         </div>
         <div>
           <ConsoleChoiceGroup id="desk-mode" label="화면" value={mode} onChange={setMode}
-            hint={!['desk', 'tablet'].includes(mode) ? "사용할 화면 방식을 직접 선택해 주세요." : undefined}
-            options={[{ value: "desk", label: "데스크" }, { value: "tablet", label: "태블릿" }]} />
+            hint={!['desk', 'kiosk', 'tablet'].includes(mode) ? "사용할 화면 방식을 직접 선택해 주세요." : undefined}
+            options={[{ value: "desk", label: "데스크" }, { value: "kiosk", label: "키오스크" }, { value: "tablet", label: "태블릿" }]} />
         </div>
         {action === "IN" ? (
           <div>
             <ConsoleChoiceGroup id="desk-nametag" label="명찰" value={nametag ? "PRINT" : "NONE"} onChange={(value) => setNametag(value === "PRINT")}
-              hint={nametag ? "도착하면 명찰을 출력하고, 건네면 입장입니다." : "도착한 사람은 데스크에서 눌러 입장시키고, 티켓을 찍으면 바로 입장입니다."}
+              hint={nametag ? "티켓을 찍으면 바로 입장하고, 네임택은 필요할 때 직접 출력합니다." : "도착한 사람은 데스크에서 눌러 입장시키고, 티켓을 찍으면 바로 입장입니다."}
               options={[{ value: "PRINT", label: "출력함" }, { value: "NONE", label: "없음" }]} />
           </div>
         ) : null}
@@ -2333,7 +2476,7 @@ function DeskDialog({
           <ProductButton type="button" className="button button-secondary" onClick={() => { if (canClose()) onClose(); }} disabled={busy}>
             취소
           </ProductButton>
-          <ProductButton type="submit" className="button button-primary" disabled={busy || blocked || Boolean(conflict) || !name.trim() || !["IN", "OUT"].includes(action) || !["desk", "tablet"].includes(mode) || (directionChanged && !confirmDirection)}>
+          <ProductButton type="submit" className="button button-primary" disabled={busy || blocked || Boolean(conflict) || !name.trim() || !["IN", "OUT"].includes(action) || !["desk", "kiosk", "tablet"].includes(mode) || (directionChanged && !confirmDirection)}>
             {busy ? "저장 중입니다" : "데스크 저장"}
           </ProductButton>
         </ConsoleFormActions>
@@ -2343,6 +2486,7 @@ function DeskDialog({
 }
 
 function BoothDialog({
+  eventId,
   busy,
   blocked,
   recovery,
@@ -2355,6 +2499,7 @@ function BoothDialog({
   onSubmit,
   onDirtyChange,
 }: {
+  eventId: string;
   busy: boolean;
   blocked: boolean;
   recovery: ReactNode;
@@ -2372,9 +2517,16 @@ function BoothDialog({
   const [status, setStatus] = useState(initial?.status ?? "WAITING");
   const [capacity, setCapacity] = useState(String(initial?.capacity ?? 0));
   const [limit, setLimit] = useState(String(initial?.limit ?? 1));
+  const [ticketKind, setTicketKind] = useState<Booth["ticketKind"]>(initial?.ticketKind ?? "INCREASE");
+  const [ticketQty, setTicketQty] = useState(String(initial?.ticketQty ?? 1));
+  // `used` is the booth's count of active (uncorrected) visits, the same set the server locks on.
+  const ticketLocked = Boolean(initial && initial.used > 0);
   const [startTime, setStartTime] = useState<BoothTimeEdit>(() => ({ action: "keep", value: boothTimeInput(initial?.startsAt ?? "") }));
   const [endTime, setEndTime] = useState<BoothTimeEdit>(() => ({ action: "keep", value: boothTimeInput(initial?.endsAt ?? "") }));
   const [timeError, setTimeError] = useState("");
+  const [stampImage, setStampImage] = useState<StampImageEdit>({ action: "keep" });
+  const [imageUploading, setImageUploading] = useState(false);
+  const [imageError, setImageError] = useState("");
   const startDescription = boothTimeInputDescription(startTime.value);
   const endDescription = boothTimeInputDescription(endTime.value);
   const storedStart = boothScheduleTime(initial?.startsAt);
@@ -2387,10 +2539,47 @@ function BoothDialog({
     status !== (initial?.status ?? "WAITING") ||
     capacity !== String(initial?.capacity ?? 0) ||
     limit !== String(initial?.limit ?? 1) ||
-    startTime.action !== "keep" || endTime.action !== "keep";
+    ticketKind !== (initial?.ticketKind ?? "INCREASE") || ticketQty !== String(initial?.ticketQty ?? 1) ||
+    startTime.action !== "keep" || endTime.action !== "keep" || stampImage.action !== "keep" || imageUploading;
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
+  useEffect(() => () => {
+    if (stampImage.action === "set") URL.revokeObjectURL(stampImage.previewUrl);
+  }, [stampImage]);
+  async function chooseStampImage(file: File | undefined) {
+    if (!file) return;
+    setImageError("");
+    if (!["image/png", "image/jpeg"].includes(file.type)) {
+      setImageError("스탬프 이미지는 PNG 또는 JPG 파일을 사용하세요.");
+      return;
+    }
+    setImageUploading(true);
+    try {
+      // A phone photo is usually over 500KB: shrink it here instead of refusing it.
+      const fitted = await fitImage(file, STAMP_IMAGE_MAX_BYTES);
+      if ("error" in fitted) { setImageError(fitted.error); return; }
+      const upload = fitted.file;
+      const res = await consoleFetch(
+        `/api/events/${encodeURIComponent(eventId)}/files?name=${encodeURIComponent(upload.name)}&commandId=${encodeURIComponent(randomCommandId())}`,
+        { method: "POST", headers: { "content-type": upload.type }, body: upload }
+      );
+      const data = (await res.json().catch(() => null)) as { file?: { fileId?: unknown }; error?: unknown } | null;
+      const fileId = typeof data?.file?.fileId === "string" ? data.file.fileId : "";
+      if (!res.ok || !/^[A-Za-z0-9_-]{1,160}$/.test(fileId)) {
+        setImageError(typeof data?.error === "string" ? data.error : "이미지를 올리지 못했습니다. 같은 파일을 다시 선택하세요.");
+        return;
+      }
+      setStampImage({ action: "set", fileId, previewUrl: URL.createObjectURL(upload) });
+    } catch {
+      setImageError("이미지를 올리지 못했습니다. 연결을 확인하고 같은 파일을 다시 선택하세요.");
+    } finally {
+      setImageUploading(false);
+    }
+  }
+  const hasCustomStampImage = stampImage.action === "set" || (stampImage.action === "keep" && Boolean(initial?.stampImageId));
+  const stampPreview = stampImage.action === "set" ? stampImage.previewUrl
+    : stampImage.action === "keep" && initial?.stampImageId ? `/api/events/${encodeURIComponent(eventId)}/files/${encodeURIComponent(initial.stampImageId)}` : null;
   const canClose = () => {
     if (!dirty && !blocked && !conflict) return true;
     return window.confirm(blocked ? "처리 결과를 아직 확인하지 못했습니다. 닫아도 서버 처리는 취소되지 않으며 원래 요청은 유지됩니다. 닫을까요?" : "작성 중인 내용이 사라집니다. 닫을까요?");
@@ -2429,10 +2618,13 @@ function BoothDialog({
             status,
             capacity: Number(capacity) || 0,
             limit: Number(limit) || 1,
+            ...(ticketLocked ? null : { ticketKind, ticketQty: Number(ticketQty) || 1 }),
+            ...(stampImage.action === "set" ? { stampImage: { fileId: stampImage.fileId } } : stampImage.action === "clear" ? { stampImage: null } : null),
             ...(startTime.action !== "keep" ? { startsAt: startValue } : null),
             ...(endTime.action !== "keep" ? { endsAt: endValue } : null),
             ...(initial ? { expectedBooth: { name: initial.name, zone: initial.zone, status: initial.status,
-              capacity: initial.capacity, limit: initial.limit, startsAt: initial.startsAt, endsAt: initial.endsAt } } : null),
+              capacity: initial.capacity, limit: initial.limit, startsAt: initial.startsAt, endsAt: initial.endsAt,
+              ticketKind: initial.ticketKind, ticketQty: initial.ticketQty, stampImage: initial.stampImageId } } : null),
           });
         }}
       >
@@ -2451,6 +2643,9 @@ function BoothDialog({
                   { label: "상태", latest: BOOTH_STATUS_LABEL[conflict.latest.status] || conflict.latest.status, draft: BOOTH_STATUS_LABEL[status] || status, changed: conflict.latest.status !== status },
                   { label: "수량", latest: conflict.latest.capacity || "제한 없음", draft: Number(capacity) || "제한 없음", changed: conflict.latest.capacity !== Number(capacity) },
                   { label: "1인 횟수", latest: conflict.latest.limit, draft: limit, changed: conflict.latest.limit !== Number(limit) },
+                  { label: "스탬프 이미지", latest: conflict.latest.stampImageId ? "올린 이미지" : "기본 이미지",
+                    draft: stampImage.action === "keep" ? `${conflict.latest.stampImageId ? "올린 이미지" : "기본 이미지"} (최신값 유지)` : stampImage.action === "clear" ? "기본 이미지로 되돌림" : "새로 올린 이미지",
+                    changed: stampImage.action !== "keep" },
                   { label: "시작 시간", latest: boothTimeLabel(conflict.latest.startsAt),
                     draft: startTime.action === "keep" ? `${boothTimeLabel(conflict.latest.startsAt)} (최신값 유지)` : startTime.action === "clear" ? "지움" : (boothTimeFromInput(startTime.value) ? boothTimeLabel(boothTimeFromInput(startTime.value)!) : "입력 확인 필요"),
                     changed: startTime.action !== "keep" },
@@ -2472,6 +2667,7 @@ function BoothDialog({
               <ProductButton type="button" className="button button-secondary" disabled={blocked || busy} onClick={() => {
                 setName(conflict.latest!.name); setZone(conflict.latest!.zone); setStatus(conflict.latest!.status);
                 setCapacity(String(conflict.latest!.capacity)); setLimit(String(conflict.latest!.limit));
+                setStampImage({ action: "keep" }); setImageError("");
                 setStartTime({ action: "keep", value: boothTimeInput(conflict.latest!.startsAt) });
                 setEndTime({ action: "keep", value: boothTimeInput(conflict.latest!.endsAt) });
                 setTimeError(""); onResolveConflict();
@@ -2501,10 +2697,35 @@ function BoothDialog({
         <div>
           <label htmlFor="booth-status">상태</label>
           <select id="booth-status" value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="WAITING">대기</option>
-            <option value="OPEN">진행</option>
+            <option value="WAITING">대기중</option>
+            <option value="OPEN">진행중</option>
             <option value="CLOSED">종료</option>
           </select>
+        </div>
+        <div className={styles.stampImageField}>
+          <span id="booth-stamp-image-label" className={styles.stampImageLabel}>스탬프 이미지 (선택)</span>
+          <div className={styles.stampImageRow}>
+            <span className={styles.stampImagePreview} aria-hidden="true">
+              {stampPreview ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={stampPreview} alt="" />
+              ) : (
+                <svg viewBox="0 0 100 100" focusable="false"><circle cx="50" cy="50" r="44" fill="#2F6B4F" /><circle cx="50" cy="50" r="31" fill="#fff" /><circle cx="50" cy="50" r="27" fill="#2F6B4F" /><path d="M36 51.5 46 61 65 40" fill="none" stroke="#fff" strokeWidth="7.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              )}
+            </span>
+            <div className={styles.stampImageControls}>
+              {/* Same pattern as the venue map upload: a labelled button around a visually hidden file input. */}
+              <label className={`button button-secondary ${styles.stampImagePick}`} aria-disabled={imageUploading || undefined}>
+                {imageUploading ? "올리는 중…" : hasCustomStampImage ? "이미지 바꾸기" : "이미지 선택"}
+                <input id="booth-stamp-image" type="file" className="sr-only" accept="image/png,image/jpeg" disabled={imageUploading}
+                  aria-describedby="booth-stamp-image-help" onChange={(event) => { void chooseStampImage(event.target.files?.[0]); event.target.value = ""; }} />
+              </label>
+              {hasCustomStampImage ? <ProductButton type="button" className="button button-quiet" disabled={imageUploading}
+                onClick={() => { setStampImage({ action: "clear" }); setImageError(""); }}>기본 이미지로 되돌리기</ProductButton> : null}
+            </div>
+          </div>
+          <p id="booth-stamp-image-help">{imageUploading ? "이미지를 올리는 중입니다…" : stampImage.action === "clear" ? "저장하면 기본 이미지로 돌아갑니다." : "정사각형 PNG·JPG를 권장합니다. 올리지 않으면 기본 스탬프 이미지가 보입니다. 저장해야 참가자 화면에 반영됩니다."}</p>
+          {imageError ? <p role="alert">{imageError}</p> : null}
         </div>
         <div className={uiStyles.formGrid}>
           <div>
@@ -2519,16 +2740,33 @@ function BoothDialog({
             />
           </div>
           <div>
-            <label htmlFor="booth-limit">참가자 1인 횟수</label>
+            <label htmlFor="booth-limit">참가자 1인 횟수 (스탬프 칸 수)</label>
             <input
               id="booth-limit"
               type="number"
               min={1}
+              max={99}
               inputMode="numeric"
               value={limit}
               onChange={(event) => setLimit(event.target.value)}
             />
           </div>
+        </div>
+        <div className={uiStyles.formGrid}>
+          <div>
+            <label htmlFor="booth-ticket-kind">이용권</label>
+            <select id="booth-ticket-kind" value={ticketKind} disabled={ticketLocked} onChange={(event) => setTicketKind(event.target.value as Booth["ticketKind"])}>
+              <option value="NONE">없음</option>
+              <option value="INCREASE">증가 (이용권 받기)</option>
+              <option value="DECREASE">차감 (가챠 사용)</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="booth-ticket-qty">1회 수량 (장)</label>
+            <input id="booth-ticket-qty" type="number" min={1} max={99} inputMode="numeric" value={ticketQty}
+              disabled={ticketLocked || ticketKind === "NONE"} onChange={(event) => setTicketQty(event.target.value)} />
+          </div>
+          {ticketLocked ? <p role="note">인증 기록이 있는 부스는 이용권 유형과 수량을 바꿀 수 없습니다.</p> : null}
         </div>
         <div>
           <p id="booth-time-help">운영 시간은 한국 시간입니다. 설정하지 않은 시작·종료에는 해당 시간 제한이 없습니다. 직접 변경한 시간만 저장됩니다.</p>
@@ -2562,8 +2800,8 @@ function BoothDialog({
           <ProductButton type="button" className="button button-secondary" onClick={() => { if (canClose()) onClose(); }} disabled={busy}>
             취소
           </ProductButton>
-          <ProductButton type="submit" className="button button-primary" disabled={busy || blocked || Boolean(conflict) || !name.trim()}>
-            {busy ? "저장 중입니다" : "부스 저장"}
+          <ProductButton type="submit" className="button button-primary" disabled={busy || blocked || Boolean(conflict) || !name.trim() || imageUploading}>
+            {busy ? "저장 중입니다" : imageUploading ? "이미지 올리는 중" : "부스 저장"}
           </ProductButton>
         </ConsoleFormActions>
       </ValidatedForm>
@@ -2684,7 +2922,7 @@ function AssignDialog({
             {targets.map((target) => (
               <option key={target.id} value={target.id}>
                 {target.name}
-                {"mode" in target && target.mode === "tablet" ? " (태블릿)" : ""}
+                {"mode" in target && target.mode === "tablet" ? " (태블릿)" : "mode" in target && target.mode === "kiosk" ? " (키오스크)" : ""}
                 {"action" in target ? ` · ${DESK_ACTION_LABEL[target.action || ""] ?? "방향 확인 필요"}` : ""}
               </option>
             ))}

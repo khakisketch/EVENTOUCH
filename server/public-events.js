@@ -4,7 +4,10 @@ const crypto = require('node:crypto');
 const { cookieToken } = require('./attendees');
 const { normalizeHomeStyle } = require('./attendee-home-style');
 const { normalizeHomeMenus } = require('./attendee-home-menus');
+const { luckyDigits } = require('./lucky-numbers');
 const { rouletteSchedule } = require('./roulette-schedule');
+const { quizAnswers, manualOrAuto } = require('./quiz-answer');
+const { ownQuizScore } = require('./quiz-score');
 
 const PUBLIC_STAGES = new Set(['READY', 'LIVE', 'ENDED']);
 const TICKET_TOKEN = /^(?:[A-Za-z0-9_-]{32,128}|ET:[A-Za-z0-9_-]{1,80}:T-[A-Za-z0-9_-]{32,128})$/;
@@ -161,9 +164,27 @@ function publicPage(source, publicModuleIds = new Set()) {
   };
 }
 
-function publicWinner(winner) {
+function publicDrawStyle(value) {
+  const source = object(value);
+  const color = (input) => (typeof input === 'string' && /^#[0-9a-fA-F]{6}$/.test(input) ? input.toLowerCase() : '');
+  const textColor = color(source.textColor);
+  const bgColor = color(source.bgColor);
+  const bgImage = publicImage(source.bgImage);
+  return textColor || bgColor || bgImage ? { textColor, bgColor, bgImage } : null;
+}
+
+function publicWinner(winner, nowMs = Date.now()) {
   const source = object(winner);
-  const projected = {
+  // The number is called first; the identity follows once the server clock
+  // passes identityRevealAt, so a poll can never show the name early.
+  const revealAt = Date.parse(source.identityRevealAt);
+  const hidden = Number.isFinite(revealAt) && nowMs < revealAt;
+  const projected = hidden ? {
+    name: '',
+    company: '',
+    identityHidden: true,
+    identityRevealAt: text(source.identityRevealAt, 64),
+  } : {
     name: text(source.name, 120),
     company: text(source.company, 160),
   };
@@ -173,7 +194,41 @@ function publicWinner(winner) {
   return projected;
 }
 
-function publicModule(module, responses, attendeeId = null) {
+function drawRewardHidden(workspace, reward, nowMs) {
+  const origin = object(reward && reward.source);
+  if (origin.kind !== 'draw') return false;
+  const program = array(workspace.drawPrograms).find((item) => item && item.id === origin.programId);
+  const winner = program && array(program.winners)[origin.winnerIndex];
+  const revealAt = winner ? Date.parse(winner.identityRevealAt) : NaN;
+  return Number.isFinite(revealAt) && nowMs < revealAt;
+}
+
+// Live quiz progress for phones and the venue board: phase, position and the
+// current question id only. The snapshot order and every answer stay private.
+function publicQuizLive(source) {
+  const live = object(source.quizLive);
+  const config = object(source.quizConfig);
+  const hex = (value) => (typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value.toLowerCase() : '');
+  const ids = array(live.moduleIds);
+  const phases = ['INTRO', 'QUESTION', 'CLOSED', 'REVEAL', 'END'];
+  return {
+    quizConfig: { menuTitle: text(config.menuTitle, 20), textColor: hex(config.textColor), bgColor: hex(config.bgColor) },
+    quizLive: live.active === true && phases.includes(live.phase) ? {
+      active: true,
+      phase: live.phase,
+      index: Number.isSafeInteger(live.index) ? live.index : 0,
+      total: ids.length,
+      // Ids only (the board can step back to earlier scenes); texts and answers are never here.
+      // Only what has been reached: nothing about upcoming (still hidden) questions.
+      moduleIds: live.phase === 'INTRO' ? [] : ids.slice(0, (Number.isSafeInteger(live.index) ? live.index : 0) + 1)
+        .filter((id) => typeof id === 'string').map((id) => text(id, 120)),
+      moduleId: ['QUESTION', 'CLOSED', 'REVEAL'].includes(live.phase) ? text(ids[live.index], 120) : null,
+      revision: Number.isSafeInteger(live.revision) ? live.revision : 0,
+    } : null,
+  };
+}
+
+function publicModule(module, responses, attendeeId = null, nowMs = Date.now()) {
   const source = object(module);
   const projected = {
     id: text(source.id, 120),
@@ -204,7 +259,10 @@ function publicModule(module, responses, attendeeId = null) {
   }
   if (source.type === 'quiz') {
     projected.revealed = source.revealed === true;
-    if (projected.revealed) projected.answer = text(source.answer, 1000);
+    if (projected.revealed) {
+      projected.answer = text(source.answer, 1000);
+      projected.answers = quizAnswers(source).map((item) => text(item, 200));
+    }
     // Aggregate only, like the poll board: the venue screen's problem scene
     // shows how many responses arrived, never who. The answer stays private
     // until revealed (pinned by server-domain tests).
@@ -227,8 +285,9 @@ function publicModule(module, responses, attendeeId = null) {
       winners: array(result.winners)
         .filter((winner) => winner && !winner.cancelled && (typeof winner.name === 'string' || typeof winner.company === 'string'))
         .map((winner) => {
-          const projected = publicWinner(winner);
-          if (attendeeId && winner && typeof winner.id === 'string' && winner.id && winner.id === attendeeId) {
+          const projected = publicWinner(winner, nowMs);
+          if (attendeeId && winner && typeof winner.id === 'string' && winner.id && winner.id === attendeeId && projected.identityHidden !== true) {
+            // Before the identity is revealed the phone does not greet the winner either.
             projected.mine = true;
           }
           return projected;
@@ -236,6 +295,17 @@ function publicModule(module, responses, attendeeId = null) {
     }));
   }
   return projected;
+}
+
+function ownTicketBalance(source, attendeeId) {
+  const initial = Number(source.ticketInitial);
+  let balance = Number.isInteger(initial) && initial >= 0 && initial <= 999 ? initial : 0;
+  for (const visit of array(source.visits)) {
+    if (!visit || visit.corrected === true || visit.participantId !== attendeeId) continue;
+    const delta = Number(visit.delta);
+    if (Number.isInteger(delta)) balance += delta;
+  }
+  return balance;
 }
 
 function stampGoalProjection(value) {
@@ -313,6 +383,9 @@ function publicDisplay(value, modules) {
   if (type === 'idle') return { type: 'idle', moduleId: null, ...mask };
   const moduleId = typeof source.moduleId === 'string' ? source.moduleId.slice(0, 120) : null;
   const drawId = type === 'draw' ? text(source.drawId, 120) : '';
+  if (type === 'draw' && !drawId && source.ready === true && modules.some((module) => module.id === moduleId && module.type === 'draw')) {
+    return { type, moduleId, noticeId: null, ready: true, programId: text(source.programId, 120), ...mask };
+  }
   if (drawId && !modules.some((module) => module.id === moduleId && module.type === 'draw' &&
       module.drawHistory.some((result) => result.id === drawId))) {
     return { type: 'idle', moduleId: null, ...mask };
@@ -328,13 +401,14 @@ function publicDisplay(value, modules) {
 }
 
 function publicWorkspace(value, event, participant = null) {
+  const nowMs = Date.now();
   const source = object(value);
   const attendeeId = participant && participant.id;
   const fields = array(source.publishedFields).map(publicField).filter((field) => field.id && field.label);
   const allowedFeatures = new Set(array(event.features));
   const modules = array(source.modules)
     .filter((module) => module && module.published === true && module.status !== 'DRAFT' && allowedFeatures.has(module.type))
-    .map((module) => publicModule(module, source.responses, attendeeId));
+    .map((module) => publicModule(module, source.responses, attendeeId, nowMs));
   const qaModuleIds = new Set(modules.filter((module) => module.type === 'qa').map((module) => module.id));
   const questions = array(source.questions)
     .filter((question) => question && qaModuleIds.has(question.moduleId) && (
@@ -342,7 +416,7 @@ function publicWorkspace(value, event, participant = null) {
     ))
     .map((question) => publicQuestion(question, !!attendeeId && question.participantId === attendeeId, attendeeId));
   const notices = array(source.notices).filter((item) => item && item.published === true).map((item) => ({
-    ...pick(item, ['id', 'title', 'body', 'pinned', 'at']),
+    ...pick(item, ['id', 'title', 'body', 'pinned', 'color', 'textColor', 'at']),
     published: true,
   }));
   const program = array(source.program).filter((item) => item && item.published === true).map((item) => {
@@ -457,10 +531,10 @@ function publicWorkspace(value, event, participant = null) {
     .filter((item) => allowedFeatures.has('draw') && item && typeof item.id === 'string' && item.published === true)
     .map((item) => ({
       ...pick(item, ['id', 'name', 'quota', 'moduleId', 'status', 'published', 'drawnAt']),
-      winnerCount: array(item.winners).length,
+      winnerCount: array(item.winners).filter((winner) => winner && !winner.cancelled).length,
       winners: array(item.winners)
-        .filter((winner) => winner && (typeof winner.name === 'string' || typeof winner.company === 'string'))
-        .map((winner) => publicWinner(winner)),
+        .filter((winner) => winner && !winner.cancelled && (typeof winner.name === 'string' || typeof winner.company === 'string'))
+        .map((winner) => publicWinner(winner, nowMs)),
     }));
   const photos = array(source.photos).filter((item) => item && (
     item.status === 'APPROVED' || (attendeeId && item.participantId === attendeeId)
@@ -493,11 +567,24 @@ function publicWorkspace(value, event, participant = null) {
   const venueVisible = venueEnabled && object(object(source.pageExperience).published).showVenue !== false;
   const publishedVenueMap = venueVisible && /^[A-Za-z0-9_-]{1,160}$/.test(venueFileId) && venueMapAlt.trim()
     ? { image: { fileId: venueFileId }, alt: venueMapAlt } : null;
+  // The timetable picture goes public on save, but follows the page-level
+  // 프로그램 visibility switch like the schedule itself.
+  const timetable = object(source.timetable);
+  const timetableFileId = text(object(timetable.image).fileId, 160);
+  const timetableAlt = text(timetable.alt, 240);
+  const publishedTimetable = object(object(source.pageExperience).published).showPrograms !== false &&
+    /^[A-Za-z0-9_-]{1,160}$/.test(timetableFileId) && timetableAlt.trim()
+    ? { image: { fileId: timetableFileId }, alt: timetableAlt } : null;
   // Attendee pages never need desk records; a desk is only named by its own poster.
   const desks = [];
-  const booths = array(source.booths).map((booth) => pick(booth, [
-    'id', 'name', 'zone', 'status', 'capacity', 'limit', 'used', 'startsAt', 'endsAt',
-  ]));
+  const booths = array(source.booths).map((booth) => {
+    const projected = pick(booth, [
+      'id', 'name', 'zone', 'status', 'capacity', 'limit', 'used', 'startsAt', 'endsAt', 'ticketKind', 'ticketQty',
+    ]);
+    // Only the file id of a booth's stamp image is public, and only while stamps are on.
+    const fileId = text(object(object(booth).stampImage).fileId, 160);
+    return allowedFeatures.has('stamp') && /^[A-Za-z0-9_-]{1,160}$/.test(fileId) ? { ...projected, stampImage: { fileId } } : projected;
+  });
   const workspace = {
     participants: projectedParticipant ? [projectedParticipant] : [],
     fields: [],
@@ -514,6 +601,7 @@ function publicWorkspace(value, event, participant = null) {
     participantContact: text(source.participantContact, 200),
     notices,
     program,
+    ...(publishedTimetable ? { timetable: publishedTimetable } : {}),
     venue: {
       name: venueEnabled ? text(venue.name, 200) : '',
       address: venueEnabled ? text(venue.address, 1000) : '',
@@ -529,10 +617,22 @@ function publicWorkspace(value, event, participant = null) {
     assignments: [],
     checks: [],
     // A corrected (wrongly scanned) stamp no longer counts for the attendee.
-    visits: own(source.visits).filter((item) => item && item.corrected !== true).map((item) => pick(item, ['id', 'boothId', 'participantId', 'at'])),
+    visits: own(source.visits).filter((item) => item && item.corrected !== true).map((item) => pick(item, ['id', 'boothId', 'participantId', 'at', 'delta', 'balanceAfter'])),
+    // Only the viewer's own balance is derived; other attendees' visits are never in `source`.
+    ...(allowedFeatures.has('stamp') && attendeeId ? { ticketBalance: ownTicketBalance(source, attendeeId) } : {}),
     modules,
+    // The attendee's own score on revealed quizzes only; null otherwise.
+    quizScore: attendeeId ? ownQuizScore(
+      array(source.modules).filter((module) => module && module.published === true && module.status !== 'DRAFT' && allowedFeatures.has(module.type)),
+      source.responses, attendeeId) : null,
     responses: own(source.responses).map((item) => ({
       ...pick(item, ['id', 'moduleId', 'participantId', 'answer', 'comment', 'at']),
+      // Own result only after the answer is public; never the raw grade field.
+      ...(() => {
+        const quiz = modules.find((module) => module.id === item.moduleId && module.type === 'quiz' && module.revealed === true);
+        const stored = array(source.modules).find((module) => module && module.id === item.moduleId);
+        return quiz && stored ? { result: manualOrAuto(item, stored) ? 'CORRECT' : 'INCORRECT' } : {};
+      })(),
       ...(item.ratings && typeof item.ratings === 'object' ? { ratings: publicValue(item.ratings) } : {}),
     })),
     questions,
@@ -541,17 +641,21 @@ function publicWorkspace(value, event, participant = null) {
     messages: [],
     reports: [],
     payments: own(source.payments).map((item) => pick(item, ['id', 'participantId', 'amount', 'status', 'at'])),
-    rewards: own(source.rewards).map((item) => pick(item, ['id', 'participantId', 'name', 'status', 'at'])),
+    // A draw reward stays unseen until its winner's identity is revealed.
+    rewards: own(source.rewards).filter((item) => !drawRewardHidden(source, item, nowMs)).map((item) => pick(item, ['id', 'participantId', 'name', 'status', 'at'])),
     teams,
     voteCounts,
     voteConfig,
     voteSubmitted: Boolean(ownVote),
     ownVote: ownVote ? pick(ownVote, ['id', 'picks', 'at']) : null,
+    ...(allowedFeatures.has('draw') ? { luckyDigits: luckyDigits(source) } : {}),
+    drawStyle: allowedFeatures.has('draw') ? publicDrawStyle(source.drawStyle) : null,
     lucky: ownLucky ? pick(ownLucky, ['number', 'at']) : null,
     roulette: ownRoulette ? pick(ownRoulette, ['tier', 'label', 'at', 'rewardId', 'noReward']) : null,
     rouletteView,
     drawPrograms,
     audit: [],
+    ...(allowedFeatures.has('quiz') ? publicQuizLive(source) : {}),
     display: publicDisplay(allowedFeatures.has('screen') ? source.display : null, modules),
     branding: publicPage(source, new Set(modules.map(module => module.id))).branding,
     pageExperience: publicPage(source, new Set(modules.map(module => module.id))).pageExperience,

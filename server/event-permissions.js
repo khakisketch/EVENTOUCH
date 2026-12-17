@@ -32,7 +32,7 @@
 //     The settings screen's form.publish toggle therefore needs this key.
 //   - 'page' covers what an attendee sees: attendee.page.*, branding, and the
 //     content screen's notices/venue (they render on the attendee page).
-//   - 'programs' covers staged engagement: program.*, module.*, moderation
+//   - 'programs' covers staged engagement: program.*, timetable.save, module.*, moderation
 //     (question/photo/post), draw.*, display.set, and the draws screen's
 //     config commands (team, vote, lucky, roulette, draw.program).
 //   - 'onsite' covers desk work: desk.*, staff assign/unassign, check.*,
@@ -102,9 +102,16 @@ const COMMAND_WRITE_SCOPE = {
   'program.publish': 'programs',
   'program.publish-reviewed': 'programs',
   'program.delete': 'programs',
+  'timetable.save': 'programs',
   'module.save': 'programs',
   'module.status': 'programs',
   'module.reveal': 'programs',
+  'module.delete': 'programs',
+  'module.reorder': 'programs',
+  'quiz.config.save': 'programs',
+  'quiz.live.start': 'programs',
+  'quiz.live.next': 'programs',
+  'quiz.live.end': 'programs',
   'response.grade': 'programs',
   'question.manage': 'programs',
   'question.edit.approve': 'programs',
@@ -127,15 +134,20 @@ const COMMAND_WRITE_SCOPE = {
   'draw.program.save': 'programs',
   'draw.program.run': 'programs',
   'draw.program.cancel-winner': 'programs',
+  'draw.style.save': 'programs',
   // onsite: desk work
   'desk.save': 'onsite',
   'desk.set-open': 'onsite',
+  'desk.delete': 'onsite',
+  'desk.duplicate': 'onsite',
   'staff.assign': 'onsite',
   'staff.unassign': 'onsite',
   'check.scan': 'onsite',
   'check.correct': 'onsite',
   'check.reviewed-exit': 'onsite',
   'check.reconcile': 'onsite',
+  'check.import-preview': 'onsite',
+  'check.import-apply': 'onsite',
   'reward.lookup': 'onsite',
   'reward.collect': 'onsite',
   'arrival.read': 'onsite',
@@ -194,6 +206,8 @@ const COMMAND_WRITE_SCOPE = {
 const MEMBERSHIP_ONLY_COMMANDS = new Set([
   'assignment.read',
   'participants.read',
+  'checkin.stats.read',
+  'checkin.history.read',
   'file.read',
   'file.upload',
 ]);

@@ -1,5 +1,5 @@
 'use strict';
-const { openCreateSettings, openSettingsBasics, openStageFold, openSheetManage } = require('./ui-journey-helpers.cjs');
+const { openCreateSettings, openSettingsBasics, openStageFold, openSheetManage, startStageTransition, finishStageTransition, selectSavedReport } = require('./ui-journey-helpers.cjs');
 
 // Full lifecycle through the rendered UI: ONE event created in the browser,
 // then public setup/publish, participant signup, operator approval, staff
@@ -216,7 +216,7 @@ async function main() {
     await axePage(login, 'event overview 1280');
 
     // ---- 3. Fresh closed DRAFT: state-specific gate note, link, retention ----
-    // V3.3 (2026-12-02): the intake band and the approval policy live on 참가자 › 참가 접수; 행사 설정 keeps basics, features and stage.
+    // V3.3 (2026-12-02): the intake band and the approval policy live on 참가자 › 참가 접수; 행사 설정 keeps basics and features (the stage moved to the overview card, AF6).
     const registrationUrl = `${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants/registration`;
     await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/settings`);
     await login.locator('#panel-settings-basics').waitFor({ timeout: 15000 });
@@ -224,6 +224,8 @@ async function main() {
     check('settings no longer holds the intake section', (await login.locator('#panel-settings-intake').count()) === 0);
     await login.goto(registrationUrl);
     await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
+    // The policy is edited in the 「접수 설정 변경」 drawer (opened by 설정 변경 on the 접수 설정 block).
+    await login.getByRole('button', { name: '설정 변경', exact: true }).click();
     await login.getByLabel('운영자 승인', { exact: false }).check();
     await login.getByRole('button', { name: '접수 정책 저장', exact: true }).click();
     await login.getByText('접수 정책을 저장했습니다').first().waitFor({ timeout: 15000 });
@@ -250,11 +252,14 @@ async function main() {
       const href = await login.evaluate(
         () => ((document.activeElement instanceof HTMLAnchorElement) ? document.activeElement.getAttribute('href') : null),
       );
-      if (href && href.endsWith('#settings-stage')) { linkReached = true; break; }
+      // 접수 안내의 진행 단계 링크는 개요의 「진행 단계」 카드(#event-stage)를 바로 가리킨다(옛 settings 주소 경유 없음).
+      if (href && href.endsWith('#event-stage')) { linkReached = true; break; }
     }
     check('stage link is reachable by keyboard (Shift+Tab)', linkReached);
     await login.keyboard.press('Enter');
-    await login.locator('#panel-settings-stage').waitFor({ state: 'visible', timeout: 15000 });
+    // 2026-12-14 (AF6): 행사 설정의 진행 단계 탭은 없다 — 옛 주소는 개요의 「진행 단계」 카드로 넘어간다.
+    await login.locator('section#event-stage').waitFor({ state: 'visible', timeout: 15000 });
+    await login.waitForURL((url) => url.pathname === `/console/events/${eventId}` && url.hash === '#event-stage', { timeout: 15000 });
     check('stage link lands on the stage section via keyboard', true);
     await login.screenshot({ path: path.join(OUT, '05c-stage-tab-via-link-1280.png') });
     await login.goto(registrationUrl);
@@ -324,13 +329,13 @@ async function main() {
     await login390.getByText(/^양식 게시됨 · 접수 대기/u).waitFor();
     check('published DRAFT overview still says intake is private and points to its remaining step',
       (await login390.getByText('접수 중', { exact: true }).count()) === 0
-      && (await login390.getByRole('link', { name: /운영 준비 단계 확인$/ }).getAttribute('href')).endsWith('#settings-stage'));
+      && (await login390.getByRole('link', { name: /운영 준비 단계 확인$/ }).getAttribute('href')).endsWith('#event-stage'));
     await login390.getByRole('link', { name: /운영 준비 단계 확인$/ }).click();
-    await login390.locator('#panel-settings-stage').waitFor({ state: 'visible', timeout: 15000 });
-    check('remaining-step link opens the stage settings', await login390.locator('#panel-settings-stage').isVisible());
-    // The in-note stage link itself (mouse path) lands on the stage tab.
-    await login.locator(BAND + ' a[href$="#settings-stage"]').first().click();
-    await login.locator('#panel-settings-stage').waitFor({ state: 'visible', timeout: 15000 });
+    await login390.locator('section#event-stage').waitFor({ state: 'visible', timeout: 15000 });
+    check('remaining-step link opens the stage card', await login390.locator('section#event-stage').isVisible());
+    // The in-note stage link itself (mouse path) lands on the overview's stage card.
+    await login.locator(BAND + ' a[href$="#event-stage"]').first().click();
+    await login.locator('section#event-stage').waitFor({ state: 'visible', timeout: 15000 });
     check('stage link lands on the stage tab via mouse click', true);
     await op390.close();
     // Public DRAFT-open: publish alone still opens nothing (proven, not assumed).
@@ -347,13 +352,10 @@ async function main() {
     await pubOpen.close();
 
     // ---- 5. DRAFT→READY; both note variants clear once public ----
-    await openStageFold(login);
-    await login.locator('#panel-settings-stage').scrollIntoViewIfNeeded();
-    await login.getByRole('button', { name: '운영 준비 단계로 전환', exact: true }).click();
-    await login.getByRole('button', { name: '정말 전환합니다 · 운영 준비 단계로', exact: true }).waitFor({ timeout: 15000 });
+    // 2026-12-14 (AF6): the transition runs on the overview's 진행 단계 card; the card re-draws as 「지금 · 운영 준비」 once the server applied it.
+    const toReady = await startStageTransition(login, '운영 준비');
     await login.screenshot({ path: path.join(OUT, '07b-stage-to-ready-1280.png') });
-    await login.getByRole('button', { name: '정말 전환합니다 · 운영 준비 단계로', exact: true }).click();
-    await login.getByText(/행사를 운영 준비 단계로 전환했습니다/).first().waitFor({ timeout: 15000 });
+    await finishStageTransition(toReady.card, toReady.confirm, '운영 준비');
     check('event reaches READY before public signup', (await eventRow()).payload.stage === 'READY');
     await login.goto(registrationUrl);
     await login.locator('#registration-band-title').waitFor({ timeout: 15000 });
@@ -406,11 +408,11 @@ async function main() {
     const roster = await op.newPage();
     roster.on('pageerror', (error) => errors.push(`roster: ${error.message}`));
     await roster.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants`);
-    await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').waitFor({ timeout: 15000 });
+    await roster.locator('#roster-search').waitFor({ timeout: 15000 });
     await roster.screenshot({ path: path.join(OUT, '11-roster-1280-first.png') });
     await geometry(roster, 'roster 1280', null);
     await axePage(roster, 'roster 1280');
-    await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill(participantName);
+    await roster.locator('#roster-search').fill(participantName);
     await roster.getByRole('button', { name: '승인', exact: true }).first().click();
     await roster.getByText(/승인했습니다|바꿨습니다/).first().waitFor({ timeout: 15000 });
     check('operator approval persists APPROVED for A',
@@ -488,15 +490,10 @@ async function main() {
     await login.screenshot({ path: path.join(OUT, '17-assigned-1280.png') });
 
     // ---- 13. READY→LIVE with the intake still open (ENDED edge needs it) ----
-    await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/settings`);
-    await openStageFold(login);
-    await login.locator('#panel-settings-stage').scrollIntoViewIfNeeded();
-    await login.getByRole('button', { name: '진행 중 단계로 전환', exact: true }).click();
-    await login.getByRole('button', { name: '정말 전환합니다 · 진행 중 단계로', exact: true }).waitFor({ timeout: 15000 });
+    const toLive = await startStageTransition(login, '진행 중');
     await login.screenshot({ path: path.join(OUT, '18-stage-to-live-1280.png') });
-    await login.getByRole('button', { name: '정말 전환합니다 · 진행 중 단계로', exact: true }).click();
-    await login.getByText(/행사를 진행 중 단계로 전환했습니다/).first().waitFor({ timeout: 15000 });
-    check('event reaches LIVE through settings UI', (await eventRow()).payload.stage === 'LIVE');
+    await finishStageTransition(toLive.card, toLive.confirm, '진행 중');
+    check('event reaches LIVE through the overview stage card', (await eventRow()).payload.stage === 'LIVE');
     await login.screenshot({ path: path.join(OUT, '19-stage-live-1280.png') });
 
     // ---- 14. Staff checks in A with the decoded QR: loss → same-request retry ----
@@ -623,7 +620,7 @@ async function main() {
     await regB.getByRole('button', { name: '신청하기', exact: true }).click();
     await regB.getByText('승인 대기').first().waitFor({ timeout: 15000 });
     await roster.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/participants`);
-    await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill(participantBName);
+    await roster.locator('#roster-search').fill(participantBName);
     await roster.getByRole('button', { name: '승인', exact: true }).first().click();
     await roster.getByText(/승인했습니다|바꿨습니다/).first().waitFor({ timeout: 15000 });
     await regB.getByRole('button', { name: '상태 다시 확인', exact: true }).click();
@@ -639,7 +636,7 @@ async function main() {
     // ---- 18. Cancel B: usable re-check ends the stale QR without reload ----
     await roster.keyboard.press('Escape').catch(() => {});
     await roster.getByRole('button', { name: /새로고침( 중…)?/, exact: true }).click();
-    await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill(participantBName);
+    await roster.locator('#roster-search').fill(participantBName);
     await roster.getByRole('button', { name: `${participantBName} 참가자 상세`, exact: true }).click();
     await openSheetManage(roster);
     await roster.getByLabel(`${participantBName} 상태 변경`).selectOption('CANCELLED');
@@ -670,7 +667,7 @@ async function main() {
     // must stay dead at the desk while the record is live again.
     await roster.keyboard.press('Escape').catch(() => {});
     await roster.getByRole('button', { name: /새로고침( 중…)?/, exact: true }).click();
-    await roster.locator('input[placeholder*="이름·소속·연락처 검색"]').fill(participantBName);
+    await roster.locator('#roster-search').fill(participantBName);
     await roster.getByRole('button', { name: `${participantBName} 참가자 상세`, exact: true }).click();
     await openSheetManage(roster);
     await roster.getByLabel(`${participantBName} 상태 변경`).selectOption('APPROVED');
@@ -704,10 +701,13 @@ async function main() {
     rep.on('pageerror', (error) => errors.push(`report: ${error.message}`));
     await rep.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/reports`);
     await rep.locator('h1').first().waitFor({ timeout: 15000 });
+    // The route skeleton draws the same h1 while the page loads: wait for the real list bar before measuring or capturing.
+    await rep.getByRole('button', { name: '보고서 만들기', exact: true }).first().waitFor({ state: 'visible', timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, '27-reports-1280-first.png') });
-    await geometry(rep, 'reports 1280', 'button:has-text("보고서 만들기")');
+    // With no saved report the screen opens the creation panel by itself (its 보고서 만들기 is the page's primary action); the list bar's
+    // own button stays hidden until a report exists, so measure the visible one.
+    await geometry(rep, 'reports 1280', 'button:has-text("보고서 만들기"):visible');
     await axePage(rep, 'reports 1280');
-    await rep.getByRole('button', { name: '보고서 만들기', exact: true }).first().click();
     await rep.locator('#report-title').waitFor({ timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, '28-report-create-1280.png') });
     await rep.locator('#report-title').fill('완주 여정 결과 보고서');
@@ -715,7 +715,7 @@ async function main() {
     await rep.getByRole('button', { name: '보고서 만들기', exact: true }).last().click();
     await rep.getByText(/보고서 초안을 만들었습니다/).first().waitFor({ timeout: 15000 });
     // Reports are tabs now: the new report's tab opens its document (there is no 내용 보기 button).
-    await rep.getByRole('tab', { name: /완주 여정 결과 보고서/ }).click();
+    await selectSavedReport(rep, /완주 여정 결과 보고서/); // the tabs sit in the folded 「보고서 이력」
     await rep.locator('#report-detail').waitFor({ timeout: 15000 });
     await rep.screenshot({ path: path.join(OUT, '29-report-detail-1280.png'), fullPage: true });
     check('report snapshot counts the real check-in',
@@ -723,17 +723,13 @@ async function main() {
 
     // ---- 20. LIVE→ENDED with the intake still open (server permits it) ----
     const peopleBefore = (await snapshot()).participants.length;
-    await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/settings`);
-    await openStageFold(login);
-    await login.locator('#panel-settings-stage').scrollIntoViewIfNeeded();
+    const stageCardLive = await openStageFold(login);
     check('ENDED transition is offered while the intake is still open',
-      (await login.getByRole('button', { name: '종료 단계로 전환', exact: true }).count()) === 1
-      && (await login.locator('#settings-stage-precondition').count()) === 0);
-    await login.getByRole('button', { name: '종료 단계로 전환', exact: true }).click();
-    await login.getByRole('button', { name: '정말 전환합니다 · 종료 단계로', exact: true }).waitFor({ timeout: 15000 });
+      (await stageCardLive.getByRole('button', { name: '「종료」로 바꾸기', exact: true }).count()) === 1
+      && (await stageCardLive.locator('[role="note"]', { hasText: '아직 못 바꿔요' }).count()) === 0);
+    const toEnded = await startStageTransition(login, '종료');
     await login.screenshot({ path: path.join(OUT, '30a-stage-to-ended-open-1280.png') });
-    await login.getByRole('button', { name: '정말 전환합니다 · 종료 단계로', exact: true }).click();
-    await login.getByText(/행사를 종료 단계로 전환했습니다/).first().waitFor({ timeout: 15000 });
+    await finishStageTransition(toEnded.card, toEnded.confirm, '종료');
     check('LIVE→ENDED persists with registrationOpen still true',
       (await eventRow()).payload.stage === 'ENDED' && (await snapshot()).registrationOpen === true);
     const endedOverview = await login.context().newPage();
@@ -791,15 +787,10 @@ async function main() {
     await login.getByRole('group', { name: '실행 확인', exact: true }).getByRole('button', { name: '접수 닫기', exact: true }).click();
     await login.getByText('접수를 닫았습니다').first().waitFor({ timeout: 15000 });
     check('intake closed through 참가 접수 UI in ENDED', (await snapshot()).registrationOpen === false);
-    await login.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/settings`);
-    await openStageFold(login);
-    await login.locator('#panel-settings-stage').scrollIntoViewIfNeeded();
-    await login.getByRole('button', { name: '보관 단계로 전환', exact: true }).click();
-    await login.getByRole('button', { name: '정말 전환합니다 · 보관 단계로', exact: true }).waitFor({ timeout: 15000 });
+    const toArchive = await startStageTransition(login, '보관');
     await login.screenshot({ path: path.join(OUT, '30-stage-to-보관-1280.png') });
-    await login.getByRole('button', { name: '정말 전환합니다 · 보관 단계로', exact: true }).click();
-    await login.getByText(/행사를 보관 단계로 전환했습니다/).first().waitFor({ timeout: 15000 });
-    check('event reaches ARCHIVED through settings UI', (await eventRow()).payload.stage === 'ARCHIVED');
+    await finishStageTransition(toArchive.card, toArchive.confirm, '보관');
+    check('event reaches ARCHIVED through the overview stage card', (await eventRow()).payload.stage === 'ARCHIVED');
     await login.screenshot({ path: path.join(OUT, '31-stage-archived-1280.png') });
     // Closed public state: registration no longer accepts (reliable marker, no fixed sleep).
     const closed = await browser.newContext({ viewport: { width: 390, height: 844 } });

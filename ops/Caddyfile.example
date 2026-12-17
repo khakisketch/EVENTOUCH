@@ -1,0 +1,8 @@
+# 운영 VPS 의 HTTPS 입구 예시 (Caddy). 도메인 DNS 를 VPS 로 연결한 뒤 사용한다.
+# Caddy 가 인증서를 자동 발급·갱신하고, 루프백의 EVENTOUCH 웹(HOST_PORT=127.0.0.1:8777)으로 넘긴다.
+# /etc/caddy/Caddyfile 에 두고 `sudo systemctl reload caddy`.
+
+event.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8777
+}

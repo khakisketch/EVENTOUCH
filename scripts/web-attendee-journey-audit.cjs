@@ -83,14 +83,14 @@ async function checkTicketRecovery(browser, fixture, pending, out) {
 
 // 2026-12-08 (Y7): 참여하기 허브는 실제 프로그램을 제목으로 나열한다. 허브를 열고 그 프로그램의 작업 화면으로 들어간다(뒤로 = 허브).
 async function openEngageFromHub(page, program = /공개 투표/) {
-  await page.getByRole('button', { name: /^참여하기/ }).click();
+  await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
   await page.getByRole('link', { name: program }).click();
 }
 
 // 2026-12-08 (Y7 review M1): without a ticket the hub lists the programs as locked rows, because the real screen needs a
 // ticket; the engage screen itself is then reached by its address.
 async function assertHubLockedThenOpenEngage(page, f, search = '') {
-  await page.getByRole('button', { name: /^참여하기/ }).click();
+  await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
   await page.getByText('공개 투표', { exact: true }).first().waitFor();
   assert.equal(await page.getByRole('link', { name: /공개 투표/ }).count(), 0, 'a program row is not a link without a ticket');
   assert.ok(await page.getByText('티켓 필요').count() >= 1, 'a locked row says why');
@@ -199,10 +199,12 @@ async function checkReviewFixes(browser, f, db, w, approved, used, out) {
     await page.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { level: 2, name: w.notices[0].title }).waitFor();
     assert.equal(await page.locator('main h3, [role="main"] h3').count(), 0);
-    await page.getByRole('link', { name: /행사 안내 보기/ }).waitFor();
+    // 2026-12-16: 공지사항 화면에는 안내 링크가 없고 돌아가기 화살표만 있다. 행사 안내 링크는 홈 맨 아래에 있다(아래에서 확인).
+    await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).waitFor();
     assert.equal(await noEmptyLandmarks(page), 0);
     await page.goto(`${f.baseUrl}/event/${f.slug}/home`, { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: '모바일 티켓' }).waitFor();
+    await page.getByRole('link', { name: '행사 안내', exact: true }).waitFor();
     assert.equal(await noEmptyLandmarks(page), 0);
     await page.goto(`${f.baseUrl}/event/${f.slug}`, { waitUntil: 'networkidle' });
     assert.equal(await noEmptyLandmarks(page), 0);
@@ -458,7 +460,7 @@ async function main() {
       otherWorkspace.participants[0].name = '두번째 합성 참가자';
       otherWorkspace.participants[0].answers = { published: '두번째 행사 답변' };
       await f.helpers.insertEvent(db, { id: nextId, slug: nextId, orgId: f.helpers.LEGACY_ORG, payload: { ...eventRow, id: nextId, slug: nextId, name: '두번째 합성 행사' }, workspace: otherWorkspace });
-      for (const [suffix, heading] of [['home?view=application', '모바일 티켓'], ['ticket', '모바일 티켓'], ['engage', '공개 투표']]) {
+      for (const [suffix, heading] of [['home?view=application', '신청 정보'], ['ticket', '모바일 티켓'], ['engage', '공개 투표']]) {
         const context = await browser.newContext();
         await context.addInitScript(({ slugA, ticketA, slugB, ticketB }) => {
           sessionStorage.setItem(`eventouch.ticket.${slugA}`, ticketA);
@@ -553,19 +555,20 @@ async function main() {
       if (state === '참가 확정') await page.locator('[aria-label*="입장 및 퇴장용 QR"]').waitFor();
       else assert.equal(await page.locator('[aria-label*="입장 및 퇴장용 QR"]').count(), 0);
       if (state === '참가 확정') {
-        // L1/M2: 참여하기 opened from the mobile ticket goes back to the mobile ticket, by name and in fact; the open
-        // programs come before the ended one.
-        await page.getByRole('button', { name: '참여하기', exact: true }).click();
+        // L1/M2 (2026-12-16 AG6): 티켓 화면에는 더 이상 「참여하기」 버튼이 없다. 허브는 홈의 추가 메뉴 마지막 줄
+        // 「참여 프로그램 모두 보기」로 열고, 그 허브의 뒤로가기는 연 자리인 홈으로 돌아간다. 열린 프로그램이 마감된 것보다 먼저 온다.
+        await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
+        await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
         await page.getByRole('link', { name: /공개 투표/ }).waitFor();
         const rows = await page.locator('ul[aria-label="참여할 수 있는 것"] li').allInnerTexts();
         const openAt = rows.findIndex((row) => row.includes('공개 투표'));
         const endedAt = rows.findIndex((row) => row.includes('마감된 투표 표식'));
         assert.ok(openAt >= 0 && endedAt > openAt, `open programs first: ${JSON.stringify(rows)}`);
         assert.match(rows[endedAt], /종료/);
-        assert.equal(await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).count(), 0);
-        await page.getByRole('button', { name: '모바일 티켓으로 돌아가기', exact: true }).click();
-        await page.locator('[aria-label*="입장 및 퇴장용 QR"]').waitFor();
+        // The hub was opened from the home, so its arrow names the home (not the mobile ticket) and lands there.
+        assert.equal(await page.getByRole('button', { name: '모바일 티켓으로 돌아가기', exact: true }).count(), 0);
         await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
+        await page.getByRole('button', { name: '모바일 티켓' }).waitFor();
         await openEngageFromHub(page);
         // M4/L6: the picked program is one folded-open card under the header title; focus is on the visible title and the
         // page did not scroll to a hidden one.
@@ -657,12 +660,12 @@ async function main() {
       await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
       await page.getByRole('heading', { name: '게시된 제목' }).waitFor();
       assert.equal(await page.getByText('초안 제목').count(), 0);
-      await page.getByRole('button', { name: /^참여하기/ }).click();
+      await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
       // Without a ticket the published program is listed, locked (the real screen needs a ticket).
       await page.getByText('공개 투표', { exact: true }).first().waitFor();
       assert.equal(await page.getByRole('link', { name: /공개 투표/ }).count(), 0);
       await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
-      await page.getByRole('link', { name: '행사 안내 보기' }).click();
+      await page.getByRole('link', { name: '행사 안내', exact: true }).click();
       assert.equal(await page.getByText('감사 안내', { exact: true }).count(), 0);
       assert.equal(await page.getByText('게시된 일정 표식', { exact: true }).count(), 0);
       assert.equal(await page.getByText('게시된 장소 표식', { exact: true }).count(), 0);
@@ -678,9 +681,12 @@ async function main() {
       await publishedPage.goto(`${f.baseUrl}/event/${f.slug}/home?view=notice`, { waitUntil: 'networkidle' });
       await publishedPage.getByText('감사 안내', { exact: true }).waitFor();
       await publishedPage.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
-      await publishedPage.getByRole('link', { name: '행사 안내 보기' }).click();
+      await publishedPage.getByRole('link', { name: '행사 안내', exact: true }).click();
       await publishedPage.getByText('게시된 일정 표식', { exact: true }).waitFor();
       await publishedPage.getByText('게시된 장소 표식', { exact: true }).first().waitFor();
+      // 행사장 안내는 접힌 「오시는 곳」(#public-venue) 안에 있다. 접혀 있으면 펼쳐서 본다.
+      const venueFold = publishedPage.locator('#public-venue');
+      if (await venueFold.count() && !await venueFold.evaluate((element) => element.open)) await venueFold.locator(':scope > summary').click();
       const venueDescription = publishedPage.getByText('게시된 행사장 안내 표식', { exact: false });
       await venueDescription.waitFor();
       assert.equal(await venueDescription.evaluate((el) => getComputedStyle(el).whiteSpace), 'pre-wrap');

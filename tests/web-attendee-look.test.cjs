@@ -30,7 +30,7 @@ function load(file, shims = {}) {
 const home = load('lib/attendee-home.ts');
 const palette = load('lib/event-palette.ts', { './attendee-home': home });
 // Reopened 2026-11-20: attendeeLook lives in lib so the console previews wear the same look.
-const { attendeeLook } = load('lib/attendee-look.ts', {
+const { attendeeLook, homeLook } = load('lib/attendee-look.ts', {
   './attendee-home': home,
   './event-palette': palette,
 });
@@ -72,17 +72,26 @@ test('without a published accent the chosen ground is the event color', () => {
 test('home and ticket views retain their event ground; informational views use the white attendee surface', () => {
   const app = path.join(WEB, 'app/event/[slug]');
   const sourceOf = (file) => fs.readFileSync(path.join(app, file), 'utf8');
-  for (const file of ['home/HomeShell.tsx', 'home/AttendeeHomeLanding.tsx', 'ticket/page.tsx', 'ticket/recover/page.tsx']) {
+  // Reopened 2026-12-16 (AC7, AD8): the home (and the ticket and application it opens in place) derive their look
+  // through homeLook — an operator-chosen ground is still attendeeLook's a2, only the untouched sky default turns
+  // the home white. The standalone ticket screens keep attendeeLook.
+  for (const [file, derive] of [['home/HomeShell.tsx', /homeLook\(/u], ['home/AttendeeHomeLanding.tsx', /homeLook\(/u], ['ticket/page.tsx', /attendeeLook\(/u], ['ticket/recover/page.tsx', /attendeeLook\(/u]]) {
     const source = sourceOf(file);
     assert.match(source, /<AttendeeSurface\b|surface\(/u, `${file} renders an AttendeeSurface`);
-    assert.match(source, /attendeeLook\(/u, `${file} derives the home or ticket look`);
+    assert.match(source, derive, `${file} derives the home or ticket look`);
   }
   for (const file of ['page.tsx', 'register/page.tsx', 'engage/EngageClient.tsx']) {
     const source = sourceOf(file);
     assert.match(source, /<AttendeeSurface\b[^>]*\bcolor=\{[^}]*accent/u, `${file} retains event accent`);
-    assert.doesNotMatch(source, /attendeeLook\(|<EventBanner\b|<HomeHero\b/u, `${file} does not inherit the home ground or banner`);
+    assert.doesNotMatch(source, /attendeeLook\(|homeLook\(|<EventBanner\b|<HomeHero\b/u, `${file} does not inherit the home ground or banner`);
   }
   assert.match(sourceOf('home/HomeShell.tsx'), /const homeDesign = activeTab === null \|\| activeTab === "qr" \|\| activeTab === "application"/u);
-  assert.match(sourceOf('home/HomeShell.tsx'), /homeDesign \? attendeeLook\(state\.homeStyle, state\.accent\) : \{ color: state\.accent, mode: "a1" as const, ground: null \}/u);
+  assert.match(sourceOf('home/HomeShell.tsx'), /homeDesign \? homeLook\(state\.homeStyle, state\.accent\) : \{ color: state\.accent, mode: "a1" as const, ground: null \}/u);
+  // An operator's ground is kept on the home exactly as attendeeLook draws it; the untouched default is white (a1) with the accent.
+  for (const ground of ['#2B62EE', '#FFD43B', '#14161C', '#FFFFFF']) {
+    assert.deepEqual(plain(homeLook(style(ground), '#E76D26')), plain(attendeeLook(style(ground), '#E76D26')), `${ground} keeps its look on the home`);
+  }
+  assert.deepEqual(plain(homeLook(home.DEFAULT_HOME_STYLE, '#2b62ee')), { mode: 'a1', color: '#2B62EE', ground: null });
+  assert.deepEqual(plain(homeLook(undefined, null)), { mode: 'a1', color: '#EA552E', ground: null });
   assert.match(sourceOf('ui/AttendeeSurface.tsx'), /mode = "a1"/u);
 });

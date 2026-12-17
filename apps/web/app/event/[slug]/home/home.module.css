@@ -15,6 +15,13 @@
   box-shadow: 0 0 0 100vmax var(--ev-ground, var(--home-background-color));
   clip-path: inset(0 -100vmax);
 }
+/* 2026-12-10: the home, the ticket and the application share the plan's quiet grey when the operator
+   kept the default ground; an operator-picked ground (a2) keeps its own color above. */
+.homePage[data-attendee-mode="a1"]:is([data-home-view="home"], [data-home-view="qr"], [data-home-view="application"]) {
+  background: color-mix(in srgb, var(--ink) 4%, var(--paper));
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--ink) 4%, var(--paper));
+}
+/* The ticket's capsule floats over the bottom: leave its height free so the last line stays readable. */
 
 .bannerImageFailure {
   position: absolute;
@@ -148,6 +155,10 @@
   color: var(--ref-yellow-ink);
   text-align: center;
 }
+
+/* The operator may recolor the ticket text; its lines follow the card instead of a global paragraph color. */
+.eticket p,
+.eticket h2 { color: inherit; }
 
 .eticketHead {
   margin: 0;
@@ -540,6 +551,37 @@
   font-weight: 800;
   white-space: nowrap;
 }
+/* 부스 이용 인증 header: title and sub line at the left, the round QR scan button at the right. */
+.stampHeader { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.stampHeaderText { display: grid; gap: var(--s1); min-width: 0; }
+.stampSub { margin: 0; color: var(--muted); font-size: var(--small); word-break: keep-all; overflow-wrap: break-word; }
+.stampQrButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ev-accent, var(--brand));
+  color: var(--ev-on-accent, var(--on-brand));
+  cursor: pointer;
+  box-shadow: var(--shadow-raised);
+}
+.stampQrButton:hover:not(:disabled) { background: var(--ev-accent-strong, var(--brand-hover)); color: var(--ev-on-accent, var(--on-brand-hover)); }
+.stampQrButton:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.stampQrButton:disabled { opacity: 0.45; cursor: not-allowed; }
+.stampTicketSection { display: grid; gap: var(--s2); }
+.stampBoothStatus[data-tone="open"] { background: var(--success-soft); color: var(--success); }
+.stampBoothStatus[data-tone="waiting"] { background: var(--warning-soft); color: var(--warning); }
+.stampBoothStatus[data-tone="closed"] { background: var(--surface-muted); color: var(--muted); }
+.stampBoothStatus[data-tone="unknown"] { background: var(--info-soft); color: var(--info); }
+.stampManual { color: var(--ink); font-size: var(--small); }
+.stampManual summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 700; word-break: keep-all; }
+.stampManual summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.stampManual[open] summary { margin-bottom: var(--s2); }
 .stampBoothList { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
 .stampBooth {
   display: flex;
@@ -962,3 +1004,59 @@
 
 /* The notices tab ends with the way to the whole guide (the empty state carries the same action). */
 .noticeMore { margin: var(--s3) 0 0; text-align: center; }
+
+.stampTicketBalance { margin: 0; font-size: var(--body); font-weight: 700; word-break: keep-all; overflow-wrap: break-word; color: var(--ev-accent-ink, var(--brand-text)); }
+.stampLinkedBooth { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-medium); word-break: keep-all; overflow-wrap: break-word; }
+.stampDone { word-break: keep-all; overflow-wrap: break-word; }
+/* 부스 QR 스캔: a full-screen camera like a messenger QR scanner; the code entry is a sheet over it. */
+.stampScanner {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--ink);
+  color: var(--paper);
+}
+.stampScanBar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2);
+  padding: max(var(--s2), env(safe-area-inset-top)) var(--s3) var(--s2);
+}
+.stampScanTitle { margin: 0; color: var(--paper); font-size: var(--text-md); font-weight: 800; text-align: center; }
+.stampScanBarButton {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--control-min-size);
+  min-height: var(--control-min-size);
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--paper) 16%, transparent);
+  color: var(--paper);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.stampScanBarButton svg { width: var(--s5); height: var(--s5); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.stampScanBarButton:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
+.stampScanCamera { position: relative; min-height: 0; overflow: hidden; }
+.stampScanResult,
+.stampScanSheet {
+  position: absolute;
+  left: var(--s3);
+  right: var(--s3);
+  bottom: max(var(--s4), env(safe-area-inset-bottom));
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4);
+  border-radius: var(--r-card);
+  background: var(--paper);
+  color: var(--ink);
+  word-break: keep-all;
+}
+.stampScanResult p { margin: 0; font-weight: 700; line-height: 1.5; }
+.stampScanResult[data-ok] p { color: var(--success); }
+.stampScanSheetClose { min-height: var(--control-min-size); border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }

@@ -52,6 +52,8 @@ type PublicModule = {
   questions: string[];
   revealed: boolean;
   answer: string;
+  /** Quiz only, and only once revealed. */
+  answers: string[];
   counts: number[];
   /** Poll set to reveal after close: no tally yet, only how many voted. */
   resultsHidden: boolean;
@@ -108,6 +110,13 @@ type EngageState =
       photos: PublicPhoto[];
       posts: PublicPost[];
       submittedModuleIds: string[];
+      /** Live quiz progress (null when no quiz is being run) and the operator's menu look. */
+      quizLive: { phase: string; index: number; total: number; moduleId: string | null } | null;
+      quizConfig: { menuTitle: string; textColor: string; bgColor: string };
+      /** Own result per quiz, present only after its answer was revealed. */
+      quizResults: Record<string, "CORRECT" | "INCORRECT">;
+      // The server's own-score for revealed quizzes (null when none is revealed yet).
+      quizScore: { correct: number; total: number } | null;
       // The event's own home color: the page sits on it like the attendee home.
       ground: string;
       // The banner the agency published, for the page header.
@@ -147,6 +156,12 @@ type PendingPhoto = {
 
 function isRetryableStatus(status: number): boolean {
   return status === 408 || status === 425 || status === 429 || status >= 500;
+}
+
+function readQuizScore(value: unknown): { correct: number; total: number } | null {
+  const record = asRecord(value);
+  if (!record || !Number.isSafeInteger(record.correct) || !Number.isSafeInteger(record.total) || Number(record.total) < 1) return null;
+  return { correct: Number(record.correct), total: Number(record.total) };
 }
 
 function parseModule(value: unknown, responses: Array<{ moduleId: string }>): PublicModule | null {
@@ -194,6 +209,7 @@ function parseModule(value: unknown, responses: Array<{ moduleId: string }>): Pu
     questions,
     revealed: item.revealed === true,
     answer: text(item.answer),
+    answers: Array.isArray(item.answers) ? item.answers.filter((value): value is string => typeof value === "string") : [],
     counts: Array.isArray(item.counts)
       ? item.counts.map((count) => (typeof count === "number" ? count : 0))
       : [],
@@ -206,6 +222,8 @@ function parseModule(value: unknown, responses: Array<{ moduleId: string }>): Pu
 // How often an idle, open participation screen quietly re-reads the event so
 // votes, questions and posts from other attendees appear (2026-11-23).
 const ENGAGE_REFRESH_INTERVAL_MS = 15000;
+// While the operator runs a live quiz the phase changes by the second.
+const ENGAGE_LIVE_QUIZ_INTERVAL_MS = 1500;
 
 export default function EngageClient({ slug }: { slug: string }) {
   const [state, setState] = useState<EngageState>({ kind: "loading" });
@@ -268,6 +286,7 @@ export default function EngageClient({ slug }: { slug: string }) {
   // below and consumed by the next load.
   const silentReloadRef = useRef(false);
   const refreshBlockedRef = useRef(false);
+  const refreshBlockedExceptQuizRef = useRef(false);
   const [requestedProgram, setRequestedProgram] = useState("");
   const [fromPlay, setFromPlay] = useState(false);
   const [activeType, setActiveType] = useState("");
@@ -281,6 +300,9 @@ export default function EngageClient({ slug }: { slug: string }) {
     const value = params.get("program") ?? "";
     setRequestedProgram(/^[A-Za-z0-9_-]{1,120}$/.test(value) ? value : "");
     setFromPlay(params.get("from") === "play");
+    // 홈의 추가 메뉴(2026-12-16)가 종류별 섹션으로 바로 들어온다: ?type=quiz 는 퀴즈 탭을 먼저 연다. 그 종류가 없으면 첫 탭이다.
+    const type = params.get("type") ?? "";
+    if (["poll", "quiz", "survey", "qa", "photo", "board"].includes(type)) setActiveType(type);
   }, [slug]);
 
   // Whether the picked program is among the published ones right now. It is read again with every refresh: a program
@@ -307,6 +329,11 @@ export default function EngageClient({ slug }: { slug: string }) {
     Object.values(ratings).some((values) => Object.keys(values).length > 0) ||
     Object.values(photoSelected).some(Boolean) || Object.values(editDirty).some(Boolean);
   const hasMemoryRequest = Object.keys(pendingCommandsRef.current).length > 0 || Object.keys(pendingPhotosRef.current).length > 0;
+  const hasInputExceptQuiz = [pollChoices, surveyComments, questionTexts, postBodies, captions]
+    .some((items) => Object.values(items).some((value) => value.trim() !== "")) ||
+    Object.values(ratings).some((values) => Object.keys(values).length > 0) ||
+    Object.values(photoSelected).some(Boolean) || Object.values(editDirty).some(Boolean);
+  refreshBlockedExceptQuizRef.current = hasInputExceptQuiz || Object.keys(previousResponseDrafts).length > 0 || Object.keys(contentConflicts).length > 0 || hasMemoryRequest || submitting !== null;
   refreshBlockedRef.current = hasInput || Object.keys(previousResponseDrafts).length > 0 || Object.keys(contentConflicts).length > 0 || hasMemoryRequest || submitting !== null;
   useUnsavedNavigationGuard(hasInput || Object.keys(previousResponseDrafts).length > 0 || Object.keys(contentConflicts).length > 0 || hasMemoryRequest || submitting !== null,
     hasMemoryRequest || submitting !== null
@@ -609,6 +636,23 @@ export default function EngageClient({ slug }: { slug: string }) {
             photos,
             posts,
             submittedModuleIds,
+            quizLive: (() => {
+              const live = asRecord(workspace.quizLive);
+              return live && live.active === true && typeof live.phase === "string"
+                ? { phase: live.phase, index: Number.isSafeInteger(live.index) ? Number(live.index) : 0, total: Number.isSafeInteger(live.total) ? Number(live.total) : 0, moduleId: typeof live.moduleId === "string" ? live.moduleId : null }
+                : null;
+            })(),
+            quizConfig: (() => {
+              const config = asRecord(workspace.quizConfig);
+              const color = (value: unknown) => typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value : "";
+              return { menuTitle: text(config?.menuTitle), textColor: color(config?.textColor), bgColor: color(config?.bgColor) };
+            })(),
+            quizResults: Object.fromEntries((Array.isArray(workspace.responses) ? workspace.responses : []).flatMap((value) => {
+              const item = asRecord(value);
+              return item && typeof item.moduleId === "string" && (item.result === "CORRECT" || item.result === "INCORRECT") ? [[item.moduleId, item.result]] : [];
+            })),
+            // The score is personal: only the ticket-authenticated workspace carries it (the public one is anonymous).
+            quizScore: readQuizScore(workspace?.quizScore),
             ground: normalizeHomeStyle((publicData.workspace?.pageExperience as { published?: { homeStyle?: unknown } } | undefined)?.published?.homeStyle).backgroundColor,
             theme: readAttendeeTheme(slug, publicData.workspace),
           });
@@ -633,21 +677,23 @@ export default function EngageClient({ slug }: { slug: string }) {
   // but only while the attendee has nothing typed, nothing in flight and no
   // content conflict to resolve (the same condition as the leave warning).
   const readyKind = state.kind === "ready";
+  const liveQuizOn = state.kind === "ready" && state.quizLive !== null;
   useEffect(() => {
     if (!readyKind) return;
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
-      if (refreshBlockedRef.current || inFlightRef.current) return;
+      // A half-typed quiz answer must not freeze the phase: the live quiz keeps reading while only that is typed.
+      if ((liveQuizOn ? refreshBlockedExceptQuizRef.current : refreshBlockedRef.current) || inFlightRef.current) return;
       silentReloadRef.current = true;
       setReloadTick((tick) => tick + 1);
     };
-    const timer = window.setInterval(refresh, ENGAGE_REFRESH_INTERVAL_MS);
+    const timer = window.setInterval(refresh, liveQuizOn ? ENGAGE_LIVE_QUIZ_INTERVAL_MS : ENGAGE_REFRESH_INTERVAL_MS);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [readyKind]);
+  }, [readyKind, liveQuizOn]);
 
   async function postGuestCommand(
     eventId: string,
@@ -1225,8 +1271,10 @@ export default function EngageClient({ slug }: { slug: string }) {
   // A program picked in the catalog (?program=) opens as its own work screen: its title is the screen title and
   // nothing else of the list is rendered or commandable. The plain /engage address keeps the whole list.
   const focused = requestedProgram ? state.modules.find((module) => module.id === requestedProgram) ?? null : null;
-  const currentType = typeOrder.includes(activeType) ? activeType : requestedType ?? typeOrder[0] ?? "";
-  const visibleModules = state.modules.filter((module) => module.type === currentType);
+  const currentType = typeOrder.includes(activeType) ? activeType : requestedType ?? (state.quizLive && typeOrder.includes("quiz") ? "quiz" : typeOrder[0]) ?? "";
+  // During a live quiz the phone shows the current question only, never the whole list.
+  const liveQuiz = state.quizLive;
+  const visibleModules = state.modules.filter((module) => module.type === currentType && !(liveQuiz && module.type === "quiz" && module.id !== liveQuiz.moduleId));
   // Poll, quiz and survey are the programs an attendee answers once; the
   // count is the participant's own, from the published modules and their
   // own submissions. A closed program they never answered no longer counts.
@@ -1242,8 +1290,9 @@ export default function EngageClient({ slug }: { slug: string }) {
   const isDone = (module: PublicModule) => module.status === "CLOSED" || (["poll", "quiz", "survey"].includes(module.type) && state.submittedModuleIds.includes(module.id));
   if (foldedAtOpenRef.current === null) foldedAtOpenRef.current = new Set(state.modules.filter(isDone).map((module) => module.id));
   const foldedAtOpen = foldedAtOpenRef.current;
-  const activeModules = visibleModules.filter((module) => !foldedAtOpen.has(module.id));
-  const doneModules = visibleModules.filter((module) => foldedAtOpen.has(module.id));
+  const liveCurrent = (module: PublicModule) => Boolean(liveQuiz && module.type === "quiz");
+  const activeModules = visibleModules.filter((module) => liveCurrent(module) || !foldedAtOpen.has(module.id));
+  const doneModules = visibleModules.filter((module) => !liveCurrent(module) && foldedAtOpen.has(module.id));
   const renderModule = (module: PublicModule, index: number, folded: boolean) => {
     // Published but not open yet (neither OPEN nor ended): say so instead of inviting to take part.
     const waiting = module.status !== "OPEN" && module.status !== "CLOSED";
@@ -1310,6 +1359,7 @@ export default function EngageClient({ slug }: { slug: string }) {
             submitting={submitting}
             pollChoice={pollChoices[module.id] ?? ""}
             setPollChoice={(value) => { markResponseDraft(formKey, module); setPollChoices((current) => ({ ...current, [module.id]: value })); }}
+            quizResult={state.quizResults[module.id] ?? null}
             quizAnswer={quizAnswers[module.id] ?? ""}
             setQuizAnswer={(value) => { markResponseDraft(formKey, module); setQuizAnswers((current) => ({ ...current, [module.id]: value })); }}
             ratings={ratings[module.id] ?? {}}
@@ -1364,7 +1414,9 @@ export default function EngageClient({ slug }: { slug: string }) {
           /></>;
         })();
     return (
-      <li key={module.id} className={styles.moduleCard}>
+      <li key={module.id} className={styles.moduleCard}
+        data-quiz-live={liveQuiz && module.type === "quiz" ? "true" : undefined}
+        style={liveQuiz && module.type === "quiz" ? ({ ...(state.quizConfig.textColor ? { "--quiz-text": state.quizConfig.textColor } : {}), ...(state.quizConfig.bgColor ? { "--quiz-bg": state.quizConfig.bgColor } : {}) } as React.CSSProperties) : undefined}>
         <section aria-labelledby={focused ? "engage-screen-title" : `engage-${module.id}`}>
           {focused ? (
             <>
@@ -1394,12 +1446,23 @@ export default function EngageClient({ slug }: { slug: string }) {
         <AttendeeStateMessage kind="info" title="참가 확정 후 참여할 수 있습니다.">{focused ? "이 프로그램의 내용은 미리 확인할 수 있습니다." : "프로그램 목록은 미리 확인할 수 있습니다."}</AttendeeStateMessage>
       ) : null}
 
-      {!focused && progressTotal > 0 ? (
+      {!focused && liveQuiz ? (
+        <section className={`${styles.progress} ${styles.quizLiveBanner}`} aria-label="퀴즈 진행" role="status"
+          style={{ ...(state.quizConfig.textColor ? { "--quiz-text": state.quizConfig.textColor } : {}), ...(state.quizConfig.bgColor ? { "--quiz-bg": state.quizConfig.bgColor } : {}) } as React.CSSProperties}>
+          <div className={styles.progressText}>
+            <p className={styles.progressTitle}>{state.quizConfig.menuTitle || "퀴즈"} 진행 중</p>
+            <p className={styles.progressSub}>{liveQuiz.phase === "INTRO" ? "곧 첫 문항이 열립니다. 이 화면을 그대로 두세요." : `${liveQuiz.index + 1}/${liveQuiz.total}번 문항 · ${liveQuiz.phase === "QUESTION" ? "답안을 제출하세요" : liveQuiz.phase === "CLOSED" ? "접수 마감" : "정답 공개"}`}</p>
+          </div>
+        </section>
+      ) : null}
+
+      {!focused && progressTotal > 0 && !liveQuiz ? (
         <section className={styles.progress} aria-label="내 참여 현황">
           <span className={styles.progressIcon} data-done={progressDone === progressTotal || undefined}><AttendeeIcon name={progressDone === progressTotal ? "check" : "user"} size={22} /></span>
           <div className={styles.progressText}>
             <p className={styles.progressTitle}>{progressDone === progressTotal ? "모두 참여했어요" : `참여 ${progressDone}/${progressTotal}`}</p>
             <p className={styles.progressSub}>{progressDone === progressTotal ? `${progressKinds} ${progressTotal}개를 마쳤습니다.` : `${progressKinds} ${progressTotal}개 중 ${progressDone}개를 마쳤습니다.`}</p>
+            {state.quizScore ? <p className={styles.progressSub}>내 퀴즈 점수: {state.quizScore.total}문제 중 {state.quizScore.correct}문제 정답</p> : null}
           </div>
           <div className={styles.progressBar} role="progressbar" aria-label="참여 완료" aria-valuemin={0} aria-valuemax={progressTotal} aria-valuenow={progressDone}><i style={{ width: `${Math.round((progressDone / progressTotal) * 100)}%` }} /></div>
         </section>
@@ -1412,8 +1475,13 @@ export default function EngageClient({ slug }: { slug: string }) {
             // Every answerable program of this kind has been submitted: say so on the tab itself.
             const answerableOfType = state.modules.filter((module) => module.type === type && ["poll", "quiz", "survey"].includes(module.type) && (module.status !== "CLOSED" || state.submittedModuleIds.includes(module.id)));
             const allDone = state.approved && answerableOfType.length > 0 && answerableOfType.every((module) => state.submittedModuleIds.includes(module.id));
-            return <button key={type} type="button" className={styles.typeTab} aria-pressed={type === currentType} onClick={() => { setActiveType(type); setNotice(null); }}>
-              <AttendeeIcon name={typeIcon(type)} size={18} />{typeLabel(type)}
+            return <button key={type} type="button" className={styles.typeTab} aria-pressed={type === currentType} onClick={() => {
+            setActiveType(type); setNotice(null);
+            // 홈의 추가 메뉴가 연 ?type=은 탭을 바꾸면 따라가, 새로고침해도 지금 보던 종류로 돌아온다.
+            const url = new URL(window.location.href);
+            if (url.searchParams.has("type")) { url.searchParams.set("type", type); window.history.replaceState(window.history.state, "", url); }
+          }}>
+              <AttendeeIcon name={typeIcon(type)} size={18} />{type === "quiz" && state.quizConfig.menuTitle ? state.quizConfig.menuTitle : typeLabel(type)}
               {todo ? <span className={styles.todoDot} role="img" aria-label="아직 참여하지 않은 프로그램이 있습니다" /> : null}
               {allDone ? <span className={styles.tabDone} role="img" aria-label="제출 완료"><AttendeeIcon name="check" size={16} /></span> : null}
             </button>;
@@ -1646,6 +1714,7 @@ function ModuleSection(props: {
   submitting: string | null;
   pollChoice: string;
   setPollChoice: (value: string) => void;
+  quizResult: "CORRECT" | "INCORRECT" | null;
   quizAnswer: string;
   setQuizAnswer: (value: string) => void;
   ratings: Record<string, number>;
@@ -1738,7 +1807,9 @@ function ModuleSection(props: {
 
       {module.type === "quiz" ? (
         <>
-          {module.revealed && module.answer ? <p className={styles.revealed}>공개된 정답: {module.answer}</p> : null}
+          {module.revealed && module.answer ? <p className={styles.revealed}>공개된 정답: {(module.answers.length ? module.answers : [module.answer]).join(" · ")}</p> : null}
+          {module.revealed && props.quizResult ? <p className={styles.submitted} role="status">내 결과: {props.quizResult === "CORRECT" ? "정답입니다" : "오답입니다"}</p> : null}
+          {module.status === "CLOSED" && !module.revealed ? <p className={styles.help} role="status">접수가 마감되었습니다. 정답 공개를 기다려 주세요.</p> : null}
           {props.submitted ? (
             <p className={styles.submitted} role="status">제출을 마쳤습니다. 참여해 주셔서 감사합니다.</p>
           ) : (

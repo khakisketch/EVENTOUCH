@@ -63,7 +63,8 @@ async function main() {
     });
     phase = 'create field, lost response and denial';
     await page.goto(settings, { waitUntil: 'networkidle' });
-    await page.getByRole('link', { name: '신청 양식 편집' }).click();
+    // The 신청 항목 row of 접수 설정 links to the form editor; the link's words are its saved state (formSummary), so find it by its address.
+    await page.locator('main a[href$="/form"]').first().click();
     await page.getByRole('tab', { name: '신청 양식' }).or(page.getByRole('link', { name: '신청 양식', exact: true })).first().waitFor();
     assert.ok(new URL(page.url()).pathname.endsWith('/form'), 'the form editor is the 신청 양식 tab');
     await page.getByRole('button', { name: '항목 추가' }).click();
@@ -200,7 +201,7 @@ async function main() {
     await detailSheet.getByText('급식 선택', { exact: true }).waitFor();
     await detailSheet.getByText('일반', { exact: true }).first().waitFor();
     assert.equal(await detailSheet.getByText('기존 답변 보존').count(), 0, 'an unpublished field answer stays stored but unseen');
-    assert.match(await detailSheet.getByRole('link', { name: '메시지 작성' }).getAttribute('href'), new RegExp(`/messages\\?to=${first.id}(&|$)`));
+    assert.match(await detailSheet.getByRole('link', { name: '메시지 작성' }).getAttribute('href'), new RegExp(`/messages/compose\\?to=${first.id}(&|$)`));
     assert.equal(await detailSheet.getByRole('group', { name: '출입과 티켓' }).count(), 1);
     await page.getByRole('button', { name: '신청 정보 수정' }).click();
     editor = page.getByRole('dialog', { name: '참가자 정보 수정' });

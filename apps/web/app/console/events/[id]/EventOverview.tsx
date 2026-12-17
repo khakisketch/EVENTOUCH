@@ -19,7 +19,7 @@ import ConsoleAvatar from "../../console-ui/ConsoleAvatar";
 import ConsoleEmptyState from "../../console-ui/ConsoleEmptyState";
 import ListRow from "../../console-ui/ListRow";
 import StatusPill from "../../console-ui/StatusPill";
-import { CheckIcon, ChevronRightIcon, PlusIcon, RefreshIcon } from "../../console-ui/ConsoleIcons";
+import { CheckIcon, ChevronRightIcon, MegaphoneIcon, PlusIcon, RefreshIcon } from "../../console-ui/ConsoleIcons";
 import { CalendarIcon, MapPinIcon } from "../../admin-icons";
 import { eventCloseHref, readCloseSnapshot } from "../../console-event-close";
 import styles from "./event-overview.module.css";
@@ -30,6 +30,9 @@ import { attendanceNeedsReview, attendanceNotEntered } from "../../../../lib/att
 import { cancellationNeedsReview } from "../../../../lib/cancellation-state.cjs";
 import { countRewardAttention } from "../../../../lib/reward-status";
 import OverviewSchedule from "./OverviewSchedule";
+import StageProgress, { type StageEntry, type StageItem } from "./StageProgress";
+import { stageTransitionGuard } from "../../console-ui/stage-guards";
+import { canWriteEvent } from "../../../../lib/event-capabilities";
 
 type CheckRow = {
   id: string;
@@ -96,6 +99,10 @@ type Overview = {
   recent: CheckRow[];
   registrationOpen: boolean;
   openEntryDeskCount: number;
+  // 보관 전 확인(stage-guards)에 쓰는 마감 자료: 읽지 못한 보관 전제 이름과 진행 중(OPEN) 참여 프로그램 수.
+  // 단계 전환이 행사 설정에서 개요로 옮겨 왔으므로(2026-12-14) 설정 화면이 쓰던 값을 그대로 읽는다.
+  archiveUnavailable: string[];
+  openModules: number;
   formVersion: number;
   pagePublished: boolean;
   pageDraftDiffers: boolean;
@@ -107,6 +114,8 @@ type Overview = {
   participation: ParticipationSnapshot;
   updatedAt: string;
   canManageEvent: boolean;
+  // 단계 전환 권한(event.stage)을 가르는 이 행사의 멤버십. 표시용이며 서버가 매 명령을 다시 확인한다.
+  memberships: Array<{ accountId: string; eventId: string; write?: unknown }>;
   messageAttention: number;
   messageAttentionBase: number;
   messageDueAt: number[];
@@ -363,6 +372,21 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   const lastFullRead = useRef<{ eventId: string; version: string | null; at: number } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  // 단계 전환 버튼의 표시 권한을 가르려고 세션의 역할·계정 id를 한 번 읽는다(서버가 매 명령에서 다시 확인한다).
+  const [sessionActor, setSessionActor] = useState<{ role: string; userId: string } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await consoleFetch("/api/auth/me", { cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const user = asRecord(asRecord(await res.json().catch(() => null))?.user);
+        if (cancelled || !user) return;
+        setSessionActor({ role: text(user.role), userId: text(user.id) });
+      } catch { /* 알 수 없으면 단계 전환 버튼을 열지 않는다 */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
   const lastShellAttention = useRef<{ eventId: string; count: number; due: number } | null>(null);
 
   const monitoring = state.kind === "ready" && state.overview.stage === "LIVE" && state.overview.canManageEvent;
@@ -534,7 +558,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         const draftReportCount = reportRows.filter((report) => report.status === "DRAFT").length;
         const deskMap = new Map<string, string>();
         records(workspace.desks).forEach((desk) => {
-          if (typeof desk.id === "string") deskMap.set(desk.id, text(desk.name));
+          if (typeof desk.id === "string") deskMap.set(desk.id, desk.deletedAt ? `${text(desk.name)} (삭제됨)` : text(desk.name));
         });
         // Same condition as the server's 진행 중 전환: one running entry desk (assignment is optional).
         const openEntryDeskCount = records(workspace.desks).filter(
@@ -560,7 +584,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             name: text(check.name),
             action: text(check.action),
             at: text(check.at),
-            deskName: check.source === "REVIEWED_EXIT" ? "운영자 확인" : deskMap.get(text(check.deskId)) ?? "",
+            deskName: check.source === "REVIEWED_EXIT" ? "운영자 확인" : deskMap.get(text(check.deskId)) ?? text(check.deskName),
             participantId: text(check.participantId),
           }))
           .sort((left, right) => {
@@ -671,6 +695,8 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             recent: checks,
             registrationOpen: workspace.registrationOpen === true,
             openEntryDeskCount,
+            archiveUnavailable: [!closeSnapshot.participantsAvailable ? "참가자" : "", !closeSnapshot.registrationAvailable ? "접수" : "", !closeSnapshot.modulesAvailable ? "참여 프로그램" : ""].filter(Boolean),
+            openModules: closeSnapshot.openModules.length,
             formVersion: number(workspace.publishedVersion),
             pagePublished: Boolean(text(pageExperience?.publishedAt)),
             pageDraftDiffers: number(pageExperience?.draftVersion) !== number(pageExperience?.publishedVersion),
@@ -682,6 +708,13 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             participation: participationSnapshot(workspace, Array.isArray(event.features) ? event.features.filter((feature): feature is string => typeof feature === "string") : []),
             updatedAt: now.toISOString(),
             canManageEvent,
+            memberships: Array.isArray(bootstrap.memberships)
+              ? bootstrap.memberships.flatMap((value) => {
+                  const item = asRecord(value);
+                  if (!item || typeof item.accountId !== "string" || typeof item.eventId !== "string") return [];
+                  return [{ accountId: item.accountId, eventId: item.eventId, write: item.write }];
+                })
+              : [],
             messageAttention,
             messageAttentionBase,
             messageDueAt,
@@ -799,6 +832,11 @@ export default function EventOverview({ eventId }: { eventId: string }) {
     ? upcomingPrograms(overview.programs.filter((program) => program.date !== runbookDate), now)
     : [];
   const runbookIsToday = runbookDate === localDateKey(now);
+  // Owner 2026-12-14 ("끝나게 되면 끝났다고 뭐가 되어야 되는데"): the stage never moves by itself, so an event still
+  // 진행 중 after its end time says so. The card only points at the existing 단계 전환 (with its confirmation); nothing closes here.
+  const endedAt = /^\d{4}-\d{2}-\d{2}$/.test(overview.date) && /^\d{2}:\d{2}$/.test(overview.end)
+    ? new Date(`${overview.date}T${overview.end}:00`).getTime() : Number.NaN;
+  const timeOver = currentStage === "LIVE" && Number.isFinite(endedAt) && now.getTime() > endedAt;
   const runbook = overview.canManageEvent
     ? runbookCues(overview.programs, runbookDate, now)
     : [];
@@ -840,7 +878,9 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   ) : undefined;
   const updatedLabel = monitoring ? (refreshError ? "마지막 확인" : "자동 확인") : "갱신";
   const updatedTime = (monitoring ? LIVE_CHECK_TIME_FORMAT : UPDATED_TIME_FORMAT).format(new Date(overview.updatedAt));
+  // 공지 올리기 sits first in the header while attendees can still read notices (not once archived).
   const headerActions = overview.canManageEvent ? (
+      <>
         <span className={`${styles.overviewUpdated} console-header-updated`}>
           <time dateTime={overview.updatedAt}>
             <span className={styles.updatedLabel}>{updatedLabel} </span>
@@ -848,6 +888,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
           </time>
           <ConsoleRefreshButton label="새로고침" hint={`${updatedLabel} ${updatedTime}`} busy={refreshing && !reloadRequest.automatic} onRefresh={reloadOverview} />
         </span>
+      </>
       ) : null;
   // 참가자 페이지 공유(열기·복사·QR 인쇄)는 참가자 화면의 행사 안내 QR 창이 맡는다. 비가역 마감은 본문 마감 구역의 단일 진입점으로만 둔다.
 
@@ -985,7 +1026,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       text: publicIntakeOpen ? `접수 중 · 양식 버전 ${overview.formVersion}` : currentStage === "DRAFT"
         ? (overview.registrationOpen ? "양식 게시됨 · 접수 대기 · 운영 준비로 전환하면 공개됩니다" : "양식을 게시하고 접수를 여세요") : "접수가 닫혀 있습니다",
       action: currentStage === "DRAFT" && overview.registrationOpen ? "운영 준비 단계 확인" : "접수 설정",
-      href: currentStage === "DRAFT" && overview.registrationOpen ? `${base}/settings#settings-stage` : `${base}/participants/registration`,
+      href: currentStage === "DRAFT" && overview.registrationOpen ? `${base}#event-stage` : `${base}/participants/registration`,
     },
     {
       key: "desk",
@@ -1052,7 +1093,41 @@ export default function EventOverview({ eventId }: { eventId: string }) {
   // Reopened 2026-11-27 (owner: 화살표가 너무 많고 아래 영역이 쓸모없다): one readiness card holds the
   // stage steps, the ring, the go-live action and the checklist; a second card holds the counts and the
   // 14-day signup trend. Nothing below repeats them, so the page ends inside the first screen.
-  const stageSteps = STAGE_ORDER.slice(0, 4);
+  // 「진행 단계」 카드 (owner 2026-12-14): 단계마다 한 것·빠진 것. 준비 항목(readyItems)을 그 단계에 나눠 담는다.
+  const stageItemOf = (key: string, stageAt: number): StageItem | null => {
+    const item = readyItems.find((entry) => entry.key === key);
+    if (!item) return null;
+    const passedOrNow = stageAt <= stageIndex;
+    const blocks = key === "desk" && currentStage === "READY" && item.state !== "done";
+    return { key, label: item.label, text: item.text, action: item.state === "done" ? undefined : item.action, href: item.state === "done" ? undefined : item.href,
+      state: item.state === "done" ? "done" : blocks ? "block" : passedOrNow ? "warn" : "info" };
+  };
+  const pick = (keys: string[], stageAt: number) => keys.flatMap((key) => stageItemOf(key, stageAt) ?? []);
+  const stageEntries: StageEntry[] = [
+    { id: "DRAFT", label: eventStageLabel("DRAFT"), items: pick(["intake"], 0) },
+    { id: "READY", label: eventStageLabel("READY"), items: pick(["desk", "program", "page", "message"], 1) },
+    { id: "LIVE", label: eventStageLabel("LIVE"), items: [{
+      key: "time", label: "행사 시간", state: timeOver ? "warn" : "info",
+      text: timeOver ? `${overview.end}에 끝나는 행사인데 아직 진행 중이에요. 끝낼 때가 됐어요.` : `${overview.date} ${overview.start}–${overview.end}`,
+    }] },
+    { id: "ENDED", label: eventStageLabel("ENDED"), items: [
+      { key: "intake-closed", label: "참가 접수", state: overview.registrationOpen ? "warn" : "done", text: overview.registrationOpen ? "접수 설정이 아직 열려 있어요" : "접수가 닫혀 있어요",
+        action: overview.registrationOpen ? "접수 설정" : undefined, href: overview.registrationOpen ? `${base}/participants/registration` : undefined },
+      { key: "report", label: "결과 보고서", state: "info", text: `보고서 ${getReportStatus(overview)}`, action: "행사 마감", href: eventCloseHref(eventId) },
+    ] },
+    { id: "ARCHIVED", label: eventStageLabel("ARCHIVED"), items: [] },
+  ];
+  const nextStageId = stageIndex >= 0 ? STAGE_ORDER[stageIndex + 1] ?? null : null;
+  // 행사 설정에서 옮겨 온 전환과 같은 사전 확인: 보관 전제를 읽지 못했거나 열린 참여 프로그램이 있으면 확인 단계 전에 막는다(서버가 다시 확인).
+  const stageGuard = stageTransitionGuard({ next: nextStageId, openEntryDeskCount: overview.openEntryDeskCount, archiveDataUnavailable: overview.archiveUnavailable.length > 0, registrationOpen: overview.registrationOpen, openModules: overview.openModules });
+  const stageBlockedBy = stageGuard === "NO_ENTRY_DESK" ? { text: "입장 데스크를 하나 이상 가동하세요.", action: "입장 데스크 열기", href: `${base}/operations` }
+    : stageGuard === "ARCHIVE_DATA_UNAVAILABLE" ? { text: `${overview.archiveUnavailable.join(" · ")} 상태를 확인할 수 없어 보관할 수 없어요. 새로고침해도 계속되면 조직 관리자에게 문의하세요.`, action: "마감 조건 확인", href: eventCloseHref(eventId) }
+    : stageGuard === "ARCHIVE_OPEN_WORK" ? { text: "접수를 닫고, 진행 중인 참여 프로그램도 모두 닫아야 해요.", ...(overview.registrationOpen ? { action: "접수 설정", href: `${base}/participants/registration` } : { action: "참여 프로그램 닫기", href: `${base}/programs` }) } : null;
+  const stageCard = stageIndex >= 0 ? (
+    <StageProgress key={currentStage} stages={stageEntries} currentId={currentStage} nextBlocked={stageBlockedBy} eventId={eventId}
+      canChangeStage={sessionActor ? canWriteEvent({ role: sessionActor.role, userId: sessionActor.userId, memberships: overview.memberships, eventId }, "event.stage") : null} onStageChanged={() => reloadOverview()} />
+  ) : null;
+
   const trend = overview.applicationTrend;
   const trendMax = Math.max(1, ...trend);
   const capacityPercent = overview.capacityKnown && overview.capacity > 0 ? Math.min(100, Math.round((overview.registered / overview.capacity) * 100)) : null;
@@ -1062,13 +1137,8 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       <div className={board.prepHero}>
         <div className={board.cardHead}>
           <h3 className={board.cardTitle}>행사 준비</h3>
-          {goLiveReady || draftReady ? null : <Link className={board.stepLink} href={`${base}/settings#settings-stage`}>단계 설정<span aria-hidden="true">›</span></Link>}
+          {goLiveReady || draftReady ? null : <Link className={board.stepLink} href={`${base}#event-stage`}>단계 설정<span aria-hidden="true">›</span></Link>}
         </div>
-        <ol className={board.steps} aria-label="진행 단계">
-          {stageSteps.map((step, index) => (
-            <li key={step} data-state={index < stageIndex ? "done" : index === stageIndex ? "current" : "next"} aria-current={index === stageIndex ? "step" : undefined}>{eventStageLabel(step)}</li>
-          ))}
-        </ol>
         <div className={board.prepTop}>
           <p className={board.prepFraction}><strong>{requiredDone}</strong><span>/{requiredItems.length} 필수 준비</span></p>
           <div className={board.prepCopy}>
@@ -1103,7 +1173,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             ) : null}
           </div>
           {goLiveReady || draftReady ? (
-            <Link className={board.footAction} variant="secondary" href={`${base}/settings#settings-stage`}>{goLiveReady ? "진행 중으로 전환" : `${nextStageText}로 전환`}</Link>
+            <Link className={board.footAction} variant="secondary" href={`${base}#event-stage`}>{goLiveReady ? "진행 중으로 전환" : `${nextStageText}로 전환`}</Link>
           ) : nextTodo || holdBack ? (
             <Link className={`${board.stepLink} ${board.footAction}`} href={(nextTodo ?? holdBack)!.href}>{(nextTodo ?? holdBack)!.action}<span aria-hidden="true">›</span></Link>
           ) : null}
@@ -1231,6 +1301,13 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       {refreshError ? <p className={`${styles.refreshAlert} state-error`} role="alert">{refreshError} 이전에 불러온 내용은 유지됩니다.</p> : null}
       {overview.canManageEvent ? (
         <>
+          {currentStage !== "ARCHIVED" ? (
+            <Link href={`${base}/content#content-notice-new`} className={styles.noticeBar} data-notice-bar>
+              <MegaphoneIcon />
+              <span>새 공지 올리기</span>
+            </Link>
+          ) : null}
+          {stageCard}
           {prepHero}
           {liveBoard}
           {finished ? (

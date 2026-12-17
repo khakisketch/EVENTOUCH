@@ -18,7 +18,12 @@ test('overview explains registration and approval once beside their values', () 
 
 test('finished overview has one close entry beside its preconditions', () => {
   const source = read('console/events/[id]/EventOverview.tsx');
-  const header = source.slice(source.indexOf('const headerActions'), source.indexOf('return (\n    <ConsolePage', source.indexOf('const headerActions')));
+  // Reopened 2026-12-16 (AF6): the 「진행 단계」 card is now built between the header actions and the page's return, and its
+  // 종료 step links 결과 보고서 to the same close flow (eventCloseHref, with its own steps and confirmations) in the body.
+  // So the header is read as the headerActions statement itself, not everything up to the return.
+  const start = source.indexOf('const headerActions');
+  const header = source.slice(start, source.indexOf(') : null;', start));
+  assert.match(header, /<ConsoleRefreshButton\b/u, 'the slice is the header actions');
   // 비가역 마감은 헤더가 아닌 본문 마감 구역의 단일 진입점으로만 둔다.
   assert.doesNotMatch(header, /eventCloseHref/u);
   assert.doesNotMatch(header, /행사 마감 확인/u);

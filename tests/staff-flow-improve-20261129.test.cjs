@@ -19,7 +19,7 @@ test('a plain success over a running camera is a band and the camera keeps readi
   assert.match(work, /const scanSuspended = submitting \|\| \(result\.kind !== "idle" && !successBand\)/);
   assert.match(work, /data-band=\{successBand \|\| undefined\}/);
   // The band stays three seconds so a missed result can still be read; the full face stays 1.5 seconds.
-  assert.match(work, /plainSuccess \? \(successBand \? 3000 : 1500\)/);
+  assert.match(work, /plainSuccess \? \(showDeskInfo \? 5000 : successBand \? 3000 : 1500\)/);
   // Only a plain success can be a band: every decision the result holds on is part of plainSuccess.
   const plain = work.slice(work.indexOf('const plainSuccess ='), work.indexOf('const infoFailure'));
   for (const hold of ['!correctionLocked', '!rewardCollectUncertain', '!directionReview', '!nametagOpen', '!writeLocked', '!correctUnknown', '!rewardHold', 'sheet === null']) {

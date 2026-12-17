@@ -326,7 +326,10 @@ test('the participant home speaks of tickets and booths in guest words', () => {
   ]) assert.ok(!home.includes(gone), `${gone} is gone`);
   assert.match(home, /const OTHER_TICKET_RESULT = "앞서 열었던 티켓으로 보낸 내용은 확인했습니다\. 지금 티켓의 결과가 아니니 그 티켓을 다시 열어 확인해 주세요\.";/u);
   assert.match(home, /이 내용을 보낸 티켓이 열려 있지 않습니다\. 그 티켓을 다시 연 뒤 확인해 주세요\./u);
-  assert.match(home, /운영 시간은 부스에서 확인해 주세요/u);
-  assert.match(home, /`남은 수량 \$\{Math\.max\(0, booth\.capacity - booth\.used\)\}개 \(전체 \$\{booth\.capacity\}개\)`/u);
-  assert.match(home, /"수량 제한 없음"/u);
+  // Reopened 2026-12-16 (stamp board, mockup ⑩): the booth list with its schedule line and "수량 제한 없음" became the
+  // stamp board; a booth's state is one chip in guest words, and only a limited gacha booth still says what is left.
+  assert.match(home, /<p className=\{styles\.stampSub\}>부스 QR을 스캔하여 인증하세요\.<\/p>/u);
+  assert.deepEqual([...fs.readFileSync(path.join(EVENT, '../../../lib/stamp-board.ts'), 'utf8').matchAll(/return \{ label: "([^"]+)"/gu)].map((match) => match[1]), ['진행중', '대기중', '종료', '확인중']);
+  // The ticket list also names booths that give tickets (2026-12-16 review); only gacha (DECREASE) booths show stock.
+  assert.match(home, /\{booth\.ticketKind === "DECREASE" && booth\.capacity > 0 \? <p className=\{styles\.stampBoothInventory\}>\{`남은 수량 \$\{Math\.max\(0, booth\.capacity - booth\.used\)\}개 \(전체 \$\{booth\.capacity\}개\)`\}<\/p> : null\}/u);
 });

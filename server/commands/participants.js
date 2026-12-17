@@ -10,6 +10,7 @@ const { managerWriteAllowed } = require('../event-permissions');
 const { createAttendeeAccess, normalizePhone: attendeePhone } = require('../attendees');
 const { arrivalReview, deskTakesArrivals, recordArrival } = require('../arrivals');
 const { createGate } = require('../event-queue');
+const { autoIssueLuckyNumber, autoIssueLuckyNumbers } = require('../lucky-numbers');
 const { ERASED_NAME, anonymizeParticipant, eraseWorkspaceCopies, participantFileIds, redactReceiptResult } = require('../participant-erasure');
 const { ticketExpiry, TICKET_TOKEN } = require('../ticket-lifetime');
 const { cancellationConflictFingerprint, cancellationConflictIdentity } = require('../cancellation-conflict-review');
@@ -173,7 +174,7 @@ function importFieldsFor(workspace, carried) {
 }
 
 function createParticipant(event, workspace, input, { registrationType, publicSignup = false, fields, now, lenientEmail = false,
-  enforcePublishedCompanyRequired = publicSignup, reviewed = false }) {
+  enforcePublishedCompanyRequired = publicSignup, reviewed = false, deferLucky = false }) {
   const form = fields || list(publicSignup ? workspace.publishedFields : workspace.fields);
   const values = validateParticipant(input, workspace, { fields: form, enforcePublishedCompanyRequired, lenientEmail, reviewed });
   const visibleConsent = clean(workspace.consentText, 3000).length > 0;
@@ -210,6 +211,7 @@ function createParticipant(event, workspace, input, { registrationType, publicSi
   }
   addPaymentIfNeeded(event, workspace, participant, now);
   workspace.participants.push(participant);
+  if (!deferLucky) autoIssueLuckyNumber(event, workspace, participant, now);
   return participant;
 }
 
@@ -342,7 +344,7 @@ async function authorizeGrants(client, event, workspace, account, command, assig
     [String(assignmentId), String(account.id), event.id]
   );
   const row = assignment.rows[0];
-  if (!row || row.type !== 'DESK' || !list(workspace.desks).some((desk) => desk && String(desk.id) === String(row.target_id))) {
+  if (!row || row.type !== 'DESK' || !list(workspace.desks).some((desk) => desk && String(desk.id) === String(row.target_id) && !desk.deletedAt)) {
     throw failure(403, '권한을 확인하세요');
   }
   return current.role;
@@ -591,6 +593,7 @@ async function eraseParticipant({ client, event, workspace, input, account, comm
     [event.id, person.id]
   );
   cleaned.checkinRecords = checkins.rowCount;
+  await client.query('UPDATE checkin_attempts SET participant_id = NULL WHERE event_id = $1 AND participant_id = $2', [event.id, person.id]);
   if (phones.length) {
     const challenges = await client.query('DELETE FROM attendee_challenges WHERE event_id = $1 AND phone = ANY($2::text[])', [event.id, phones]);
     const grants = await client.query('DELETE FROM attendee_grants WHERE event_id = $1 AND phone = ANY($2::text[])', [event.id, phones]);
@@ -653,6 +656,7 @@ function setParticipantStatus(event, workspace, person, status, now) {
     if (capacity > 0 && approved >= capacity) throw failure(409, '확정 정원을 초과합니다', undefined, 'CAPACITY_FULL');
   }
   person.status = status;
+  autoIssueLuckyNumber(event, workspace, person, now);
   if (person.revoked === true && person.ticketNeedsExplicitReissue !== true) reissueTicket(event, person, now);
 }
 
@@ -1179,6 +1183,7 @@ function createParticipantCommands(database) {
                 fields: importFieldsFor(workspace, carried),
                 now,
                 lenientEmail: true,
+                deferLucky: true,
               });
               participant.status = 'APPROVED';
               participant.consent = null;
@@ -1192,6 +1197,8 @@ function createParticipantCommands(database) {
               throw failure(status, `${line}${message}`, error && error.field, error && error.code);
             }
           }
+          // One allocation for every newly approved row (a failed row aborts the whole command anyway).
+          autoIssueLuckyNumbers(event, workspace, created, now);
           return { body: { participants: created.map((person) => projectParticipant(workspace, event, person)) } };
         }
 

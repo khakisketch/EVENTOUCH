@@ -72,7 +72,7 @@ test('C-19: a read-only account sees the reason as a notice at the top of 행사
   assert.match(settings, /\) : !canWriteSettings \? \(\s*<ConsoleFeedback kind="warning">\{settingsNoWriteReason\}<\/ConsoleFeedback>\s*\) : null\}/u);
   assert.ok(settings.indexOf('<ConsoleFeedback kind="warning">{settingsNoWriteReason}') < settings.indexOf('data-settings-scope-note'), 'the notice sits in the page feedback slot above the workbench');
   assert.doesNotMatch(settings, /<ConsoleSection headingId="settings-features"[^>]*>\s*\{!canWriteSettings/u, 'the 운영 기능 section does not repeat the page-top reason');
-  assert.match(settings, /busy=\{busy \|\| stageBusy \|\| checkingSettings\}\s*>\s*\{!canWriteSettings \? \(\s*<p className=\{styles\.help\} role="note">\{settingsNoWriteReason\}<\/p>/u, 'the basics drawer keeps its own reason: it is a separate dialog');
+  assert.match(settings, /busy=\{busy \|\| checkingSettings\}\s*>\s*\{!canWriteSettings \? \(\s*<p className=\{styles\.help\} role="note">\{settingsNoWriteReason\}<\/p>/u, 'the basics drawer keeps its own reason: it is a separate dialog');
 });
 
 test('C-03/E-12/E-23: the help page names the real menu and its footer links reach 44px; a signed-in operator gets 콘솔로', () => {

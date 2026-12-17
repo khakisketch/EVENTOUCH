@@ -195,6 +195,26 @@ async function seedDesk(event, { name = '데스크', action = 'IN' } = {}) {
   return { desk: saved.json.desk, assignmentId };
 }
 
+// Real attendance: every listed participant is checked in through an entry
+// desk scan, so draw pools are built from the same state a venue produces
+// (never by injecting inside/everIn into the stored workspace).
+async function admitPeople(event, people, { desk } = {}) {
+  const entry = desk || await seedDesk(event, { name: '입장 데스크' });
+  for (const item of people) {
+    const scanned = await staffCall(event, 'check.scan', { deskId: entry.desk.id, ticket: item.ticket }, entry.assignmentId);
+    assert.equal(scanned.status, 200, JSON.stringify(scanned.json));
+  }
+  return entry;
+}
+
+// The stage calls a number first and the identity 3 seconds later; this reads
+// the public projection once that server-clock moment has passed.
+async function atRevealTime(read) {
+  const real = Date.now;
+  Date.now = () => real() + 5000;
+  try { return await read(); } finally { Date.now = real; }
+}
+
 async function seedTeams(event, names) {
   const teams = [];
   for (let index = 0; index < names.length; index += 1) {
@@ -609,6 +629,7 @@ test('person-draw-honors-groups-tiers-and-program-overlap-with-single-rewards', 
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
 
   const saved = await operator(event, 'draw.program.save', {
@@ -658,6 +679,7 @@ test('company-draw-selects-distinct-companies-and-waits-for-explicit-recipient',
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
 
   const saved = await operator(event, 'draw.program.save', {
@@ -708,6 +730,7 @@ test('event-overlap-excludes-earlier-winners-and-publication-gates-hold', async 
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
 
   const first = await operator(event, 'draw.program.save', {
@@ -1315,6 +1338,7 @@ test('published-company-and-person-outcomes-project-with-safe-stage-metadata', a
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
 
   // Winners hold preassigned lucky numbers before the draw.
@@ -1341,9 +1365,9 @@ test('published-company-and-person-outcomes-project-with-safe-stage-metadata', a
   assert.equal(companyRun.status, 200, JSON.stringify(companyRun.json));
   assert.equal(companyRun.json.winners.length, 1);
 
-  const view = await requestJson(harness.baseUrl, `/api/public/events/${event.slug}/ticket`, {
+  const view = await atRevealTime(() => requestJson(harness.baseUrl, `/api/public/events/${event.slug}/ticket`, {
     bearer: people[0].ticket,
-  });
+  }));
   assert.equal(view.status, 200, JSON.stringify(view.json));
   const programs = Object.fromEntries(view.json.workspace.drawPrograms.map((item) => [item.id, item]));
 
@@ -1391,6 +1415,7 @@ test('draw-program-run-count-sequences-single-winners', async () => {
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
   const saved = await operator(event, 'draw.program.save', {
     name: '순차 추첨', quota: 9, moduleId: module.id, status: 'OPEN',
@@ -1436,6 +1461,7 @@ test('draw-program-partial-close-reopen-and-unpublish-syncs-module', async () =>
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
   const saved = await operator(event, 'draw.program.save', {
     name: '부분 추첨', quota: 3, moduleId: module.id, status: 'OPEN', overlap: 'NONE',
@@ -1494,6 +1520,7 @@ test('draw-overlap-none-mints-per-occurrence-rewards', async () => {
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
   const tiers = [{ name: '첫판', count: 1 }, { name: '막판', count: 1 }];
 
@@ -1879,6 +1906,7 @@ test('company-event-scope-draws-distinct-companies-across-sequential-runs', asyn
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
   const saved = await operator(event, 'draw.program.save', {
     name: '4개 업체 추첨', quota: 4, moduleId: module.id, status: 'OPEN',
@@ -1915,6 +1943,7 @@ test('company-program-and-event-scopes-differ-across-programs', async () => {
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
 
   const progA = await operator(event, 'draw.program.save', {
@@ -1955,6 +1984,7 @@ test('event-scope-excludes-legacy-stage-winners-program-stays-independent', asyn
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
 
   // A pre-existing legacy stage draw (no programId) crowns one winner.
@@ -1990,6 +2020,7 @@ test('event-scope-excludes-legacy-stage-winners-program-stays-independent', asyn
   const soloWs = await readWorkspace(solo.id);
   soloWs.participants = soloPeople;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [solo.id, JSON.stringify(soloWs)]);
+  await admitPeople(solo, soloPeople);
   const soloModule = await seedDrawModule(solo);
   const soloCompany = await operator(solo, 'draw.program.save', {
     name: '업체상', quota: 1, moduleId: soloModule.id, status: 'OPEN',
@@ -2013,6 +2044,7 @@ test('draw-run-show-on-screen-selects-stage-display-in-the-same-transaction', as
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
   const saved = await operator(event, 'draw.program.save', {
     name: '무대 추첨', quota: 3, moduleId: module.id, status: 'OPEN',
@@ -2082,6 +2114,7 @@ test('draw-run-show-on-screen-rejects-atomically-without-screen-setup', async ()
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
   const saved = await operator(event, 'draw.program.save', {
     name: '무대 없음', quota: 2, moduleId: module.id, status: 'OPEN',
@@ -2110,6 +2143,7 @@ test('draw-run-show-on-screen-rejects-private-module-without-auto-publish', asyn
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
   assert.equal((await operator(event, 'module.status', { id: module.id, status: 'DRAFT' })).status, 200);
   const saved = await operator(event, 'draw.program.save', {
@@ -2156,6 +2190,7 @@ test('explicit-unpublish-survives-status-only-close-and-reopen', async () => {
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
   const saved = await operator(event, 'draw.program.save', {
     name: '공개 전환', quota: 2, moduleId: module.id, status: 'OPEN',
@@ -2222,6 +2257,7 @@ test('draw-program-status-only-saves-default-to-stored-config', async () => {
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
 
   // New slots still require every field…
@@ -2265,6 +2301,7 @@ test('an-absent-winner-leaves-the-draw-and-frees-one-seat', async () => {
   const ws = await readWorkspace(event.id);
   ws.participants = people;
   await harness.database.query('UPDATE event_workspaces SET payload = $2::jsonb WHERE event_id = $1', [event.id, JSON.stringify(ws)]);
+  await admitPeople(event, people);
   const module = await seedDrawModule(event);
   const saved = await operator(event, 'draw.program.save', {
     name: '무대 추첨', quota: 2, moduleId: module.id, status: 'OPEN',
@@ -2300,15 +2337,15 @@ test('an-absent-winner-leaves-the-draw-and-frees-one-seat', async () => {
   const mirrored = stored.modules.find((item) => item.id === module.id).drawHistory[0].winners;
   assert.equal(mirrored.length, 2);
   assert.ok(mirrored[1].cancelled, 'the same winner is void in the mirror');
-  const projected = (await requestJson(harness.baseUrl, `/api/public/events/${event.slug}`)).json.workspace.modules.find((item) => item.id === module.id);
+  const projected = (await atRevealTime(() => requestJson(harness.baseUrl, `/api/public/events/${event.slug}`))).json.workspace.modules.find((item) => item.id === module.id);
   assert.equal(projected.drawHistory[0].winners.length, 1, 'stage and phones show who can still collect');
   assert.equal(projected.drawHistory[0].winners[0].name, stored.drawPrograms.find((p) => p.id === programId).winners[0].name);
 
-  // Redraw: the cancelled winner stays out of the pool, the active winner
-  // stays out by the overlap rule, so only the third person can come up.
+  // POLICY CHANGE (LD-09): a cancelled win is void, so the cancelled person
+  // is a candidate again while still inside; only the active winner stays out.
   const redraw = await operator(event, 'draw.program.run', { id: programId, count: 1, expectedRevision: revision + 1 });
   assert.equal(redraw.status, 200, JSON.stringify(redraw.json));
-  assert.ok(![firstId, secondId].includes(redraw.json.winners[0].id), 'cancelled and active winners are both excluded');
+  assert.notEqual(redraw.json.winners[0].id, firstId, 'the active winner is excluded by the overlap rule');
   assert.equal(redraw.json.remaining, 0);
   assert.equal(redraw.json.program.status, 'CLOSED');
 

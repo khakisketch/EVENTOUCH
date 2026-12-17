@@ -6,7 +6,7 @@ const { normalizeHomeMenus } = require('./attendee-home-menus');
 // editors explicitly opt into draft saves; old writers retain immediate
 // save semantics. Publication always requires the revision just reviewed.
 const FIELDS = {
-  notice: ['title', 'body', 'pinned', 'at'],
+  notice: ['title', 'body', 'pinned', 'color', 'textColor', 'at'],
   program: ['title', 'date', 'start', 'end', 'place', 'description', 'attachment'],
   venue: ['name', 'address', 'directions', 'contact', 'description', 'map'],
 };

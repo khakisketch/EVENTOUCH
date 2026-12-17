@@ -1,7 +1,7 @@
-// The client kept the participant home at its initial simple shape: a QR is
-// not handed to every participant, so the landing is the activity entries and
-// the ticket opens from the first one. The entry QR stays on the ticket
-// screen, where the desk actually scans it.
+// Owner decision 2026-12-09 (시안 「참가자 홈 시안 4」): the landing shows what matters now (the
+// 「지금 진행 중」 card and an open program) and the bottom capsule (AttendeeDock) leads on:
+// 메뉴 · 티켓 · 참여하기 on the home, only ︿ and ✕ on the ticket. A QR is still never drawn on the
+// landing; the entry QR stays on the ticket screen, where the desk actually scans it.
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -15,48 +15,61 @@ const landing = read("apps/web/app/event/[slug]/home/AttendeeHomeLanding.tsx");
 const shell = read("apps/web/app/event/[slug]/home/HomeShell.tsx");
 const ticketView = read("apps/web/app/event/[slug]/ticket/TicketView.tsx");
 
-test("the landing is the simple entry list and prints no QR", () => {
-  assert.match(landing, /<nav className=\{L\.menus\} aria-label="참가 메뉴">/u);
-  // Preview and attendee use the same feature guard; legacy default order
-  // and the mandatory ticket are exercised by web:home-menus:audit.
-  assert.match(landing, /!unavailable\.includes\(menu\.key\)/u);
-  assert.match(landing, /const ordered = \["qr", \.\.\.menuSettings\.order\]/u);
-  // Ticket need reads on the corresponding entry (a lock, with the words for screen readers), not in a detached banner.
-  assert.match(landing, /L\.lockIcon/u);
-  assert.match(landing, /<span className="sr-only"> \(티켓 필요\)<\/span>/u);
-  // No QR is drawn on the landing itself: an attendee without a ticket must
-  // still see a complete home.
+test("the landing is the plan's four tiles, each with its live line, and prints no QR", () => {
+  // Owner decision 2026-12-10 (plan image: 행사 키비주얼 + 모바일 티켓 · 신청 정보 · 공지사항 · 프로그램).
+  const stories = read("apps/web/app/event/[slug]/home/HomeStories.tsx");
+  const tiles = read("apps/web/app/event/[slug]/home/HomeTiles.tsx");
+  assert.match(landing, /<HomeTiles\b/u);
+  // Owner 2026-12-11 made the second tile 행사 안내; the owner's 2026-12-16 request (기획안 p107) makes it 신청 정보 again. It opens the
+  // application view under the ticket (nothing new is built), carries the application's status, and the ticket tile keeps
+  // the entry state. The fourth tile is the program page, a link out.
+  for (const label of ["모바일 티켓", "신청 정보", "공지사항", "프로그램"]) assert.match(tiles, new RegExp(`label="${label}"`, "u"));
+  assert.doesNotMatch(tiles, /label="행사 안내"/u);
+  assert.match(tiles, /href=\{live && programsOpen && slug \? `\/event\/\$\{encodeURIComponent\(slug\)\}\/program\?from=home` : undefined\}/u);
+  assert.match(tiles, /note=\{entry \? <span className=\{T\.state\} data-state=\{entry\.state\}>\{entry\.label\}<\/span> : hasTicket \? "입장 QR" : "신청 확인"\}/u);
+  assert.match(tiles, /note=\{application \?\? \(hasTicket \? "내 신청 내용" : canApply \? "신청하기" : recoveryBlocked \? "신청 확인" : "신청 내역 찾기"\)\}/u, 'without a ticket the application tile says what the ticket screen offers: apply, or find the application');
+  // The ticket tile says in or out; the notices tile counts what is new (a new or edited notice) and opens the viewer.
+  assert.match(landing, /if \(status === "입장 중"\) return \{ state: "in", label: "입장 중" \}/u);
+  assert.match(landing, /if \(status === "입장 완료"\) return \{ state: "out", label: "퇴장" \}/u);
+  assert.match(landing, /id: `notice:\$\{notice\.id \|\| notice\.title\}@\$\{notice\.at \?\? ""\}`/u);
+  // 2026-12-10 (later the same day): the notices open as stories with the event as the account
+  // (「원형 피드를 누르면 나오는 그것처럼」); with no notice the tile opens the empty notice screen.
+  assert.match(tiles, /useNoticeViewer\(stories, seen, remember, \{/u);
+  assert.match(tiles, /onClick=\{\(button\) => \{ if \(stories\.length\) show\(button\); else onOpen\?\.\("notice"\); \}\}/u);
+  assert.match(tiles, /\{viewer\}/u);
+  // A story card leads with the notice's first picture, and the caption drops the pictures it already shows.
+  assert.match(stories, /const image = richImageIds\(story\.body\)\[0\];/u);
+  assert.match(stories, /const caption = story\.body\.replace\(IMAGE, ""\)\.trim\(\);/u);
+  // No greeting, circles, schedule or 「지금」 card on the home any more.
+  assert.doesNotMatch(landing, /<HomeStories\b|<Agenda\b|<SpotlightCard\b|data-home-hello/u);
+  assert.doesNotMatch(landing, /statusChip|function Welcome/u);
+  // Seen notices are remembered for the tab only, never on the device.
+  assert.match(stories, /window\.sessionStorage\.getItem\(SEEN_PREFIX \+ slug\)/u);
+  assert.doesNotMatch(stories, /localStorage/u);
+  assert.doesNotMatch(tiles, /localStorage/u);
   assert.doesNotMatch(landing, /QRCode/u);
   assert.doesNotMatch(landing, /styles\.entryTicket/u);
   assert.doesNotMatch(landing, /내 입장 티켓/u);
 });
 
-test("the ticket stays one tap away in the first entry", () => {
+test("the ticket is one tap away on the home's first tile", () => {
   assert.match(landing, /\{ key: "qr", label: "모바일 티켓", category: "Utility" \}/u);
-  assert.match(landing, /HOME_MENUS: Menu\[\] = \[\s*\{ key: "qr"/u);
-  assert.match(landing, /onOpen=\{onOpen \? \(\) => onOpen\(menu\.key\)/u);
-  assert.match(landing, /onClick=\{\(\) => onOpen\?\.\("qr"\)\}/u, "the ticket card opens the ticket");
   assert.match(shell, /onOpen=\{openTab\}/u);
   // Reopened 2026-12-08 (Y7): "qr" and the compatibility "application" are the same ticket; the latter opens the folded application details.
-  assert.match(shell, /\(activeTab === "qr" \|\| activeTab === "application"\) && \(\s*<TicketView[\s\S]*?initialTicket=\{state\.ticketToken\}[\s\S]*?embedded[\s\S]*?signup=\{state\.signup\}[\s\S]*?openApplication=\{activeTab === "application"\}[\s\S]*?theme=\{\{ homeStyle: state\.homeStyle, keyvisual: state\.keyvisual, defaultHomeBanner: state\.defaultHomeBanner, accent: state\.accent \}\}/u,
+  assert.match(shell, /\(activeTab === "qr" \|\| activeTab === "application"\) && \(\s*<TicketView\s*sample=\{Boolean\(state\.preview\)\}[\s\S]*?initialTicket=\{state\.ticketToken\}[\s\S]*?embedded[\s\S]*?docked[\s\S]*?signup=\{state\.signup\}[\s\S]*?openApplication=\{activeTab === "application"\}[\s\S]*?theme=\{\{ homeStyle: state\.homeStyle, keyvisual: state\.keyvisual, defaultHomeBanner: state\.defaultHomeBanner, accent: state\.accent \}\}/u,
     "the home's ticket wears the published theme, like the standalone /ticket");
   // The ticket itself is unchanged: the desk scans the QR on that screen.
   assert.match(ticketView, /<QRCode value=\{state\.ticket\} size=\{220\} \/>/u);
+  // Inside the home nothing is drawn over the ticket's lower edge (no 참여하기 bar).
+  assert.match(ticketView, /\{docked \? null : <BottomAction label="다음 행동"/u);
 });
 
-test("ticket need reads on the entry itself while additional paths may scroll", () => {
-  assert.match(landing, /hasTicket: boolean/u);
-  assert.match(landing, /L\.lockIcon/u);
-  assert.match(landing, /티켓 필요/u);
-  // Reopened 2026-11-29: no per-entry "티켓 필요" text; one line above the menus says it once.
-  assert.doesNotMatch(landing, /L\.needTicket/u);
-  // Reopened 2026-12-01: the note above the menus became the heading of the ticket-only
-  // list; the per-entry words stay in the accessible name.
-  assert.match(landing, /title="티켓이 있으면 열려요"/u);
-  assert.match(landing, /const lockedMenus = entries\.filter\(needsTicket\);/u);
-  assert.doesNotMatch(landing, /티켓이 있어야 쓸 수 있습니다/u);
-  assert.doesNotMatch(landing, /styles\.ticketNeeded/u);
-  assert.doesNotMatch(landing, /티켓이 있어야 일부 기능/u);
+test("no bottom capsule: every screen, the ticket too, leaves by the ← at the top", () => {
+  // Owner 2026-12-11: the ticket's 「︿ 위로 올리면 메뉴 | ✕」 capsule was in the way; the home's four tiles are the menu.
+  assert.doesNotMatch(shell, /AttendeeDock|dockMode/u);
+  assert.match(shell, /<header className=\{styles\.detailHeader\}>\s*<button\s+ref=\{detailBackRef\}/u);
+  assert.match(shell, /onClick=\{returnToMenu\}/u);
+  assert.match(landing, /data-home-guide=""/u);
   assert.match(shell, /hasTicket=\{state\.hasTicket && Boolean\(state\.ticketToken\)\}/u);
 });
 
@@ -95,10 +108,3 @@ test("the ticket bearer still lives in tab memory only", () => {
   assert.doesNotMatch(ticketView, /localStorage\./u);
 });
 
-test("a locked tile keeps its lock beside the label so a 320px tile wraps it instead of clipping it", () => {
-  const css = read("apps/web/app/event/[slug]/home/home-layouts.module.css");
-  assert.match(landing, /<span className=\{L\.tileCopy\}>\s*<span className=\{L\.tileLabel\}>\{menu\.label\}\{lock\}<\/span>/u);
-  assert.match(landing, /<span className=\{L\.entryLabel\}>\{menu\.label\}\{lock\}<\/span>/u, "poster and photo layouts carry the same lock");
-  assert.match(css, /\.tileCopy\s*\{[^}]*display:\s*grid[^}]*min-width:\s*0[^}]*white-space:\s*normal/su);
-  assert.match(css, /\.lockIcon\s*\{[^}]*flex:\s*none/su);
-});

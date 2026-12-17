@@ -10,27 +10,33 @@ import TicketView from "../ticket/TicketView";
 import GuideNoticeList from "../GuideNoticeList";
 import { fetchWithDeadline } from "../../../../lib/request-deadline";
 import styles from "./home.module.css";
-import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey } from "./AttendeeHomeLanding";
+import { StampBoard, StampDialog, type StampDialogState } from "./StampBoard";
+import { buildStampBoard, isStampBooth, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
+import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey, type HomeOff } from "./AttendeeHomeLanding";
+import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, timetableHasImage, venueHasInfo } from "../../../../lib/attendee-home-extras";
+import { koreaClock, parseHomeSessions, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeStateMessage from "../ui/AttendeeStateMessage";
 import AttendeeListRow, { AttendeeList } from "../ui/AttendeeListRow";
 import BottomAction from "../ui/BottomAction";
-import { attendeeLook } from "../../../../lib/attendee-look";
+import { homeLook } from "../../../../lib/attendee-look";
 import { readAttendeeTheme } from "../event-theme";
 import { normalizeHomeMenus, type HomeMenus, type HomeProgram } from "../../../../lib/attendee-home-menus";
 import { isRecoveryBlocked, useVerificationMode } from "../../../../lib/use-verification-mode";
 import { usePublicOrganizerContact } from "../../../../lib/use-public-organizer-contact";
+import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
 import { useUnsavedNavigationGuard } from "../../../../lib/use-unsaved-navigation-guard";
 import type { GuestReceiptPointer } from "../../../../lib/receipt-recovery";
 import { useCommandIds, useGuestReceipts } from "../../../../lib/use-guest-receipts";
-import { boothCanAttempt, boothOperatingStatus, formatBoothScheduleTime, isBoothContextChanged } from "../../../../lib/booth-availability";
+import { boothCanAttempt, boothHoursLine, boothOperatingStatus, isBoothContextChanged } from "../../../../lib/booth-availability";
 import { captureServerClock, readServerClock, type ServerClock } from "../../../../lib/server-clock";
 import { consumeTicketIntake, fetchAttendeeTicket, forgetRefusedTicket, settleVerifiedTicket } from "../../../../lib/attendee-ticket-intake";
 import { noTicketHereNote } from "../attendee-guidance";
 import { signupAvailability, type SignupAvailability } from "../signup-availability";
 import { asRecord, text } from "../../../../lib/json-guards";
+import { noticeHex } from "../../../../lib/notice-color";
 
 // The scanner (and its decoder) loads only when the attendee opens it: the
 // home shell never pays for jsQR until the first booth scan.
@@ -67,7 +73,19 @@ const HOME_REFRESH_INTERVAL_MS = 4500;
 // counter there, so those tabs refresh on a slower beat (2026-11-23).
 const HOME_IDLE_REFRESH_INTERVAL_MS = 20000;
 
-type Notice = { id: string; title: string; body: string; pinned?: boolean };
+type Notice = { id: string; title: string; body: string; pinned?: boolean; color?: string; textColor?: string; at?: string };
+
+// The home's one status chip, said the way the ticket says it (TicketView entryLabel), shortened.
+function homeStatusLabel(participant: Record<string, unknown>): string | null {
+  const status = text(participant.status).toUpperCase();
+  const paid = ["FREE", "PAID"].includes(text(participant.paymentStatus).toUpperCase());
+  if (status === "APPROVED" && paid) return participant.inside === true ? "입장 중" : participant.everIn === true ? "입장 완료" : "참가 확정";
+  if (status === "APPROVED") return "결제 확인 필요";
+  if (status === "PENDING") return "승인 대기";
+  if (status === "WAITLIST") return "대기 명단";
+  if (status === "CANCELLED") return "신청 취소";
+  return null;
+}
 
 type Team = { id: string; name: string; order: number };
 type VoteCount = { count: number; ranks: { 1: number; 2: number; 3: number } };
@@ -114,6 +132,7 @@ type TicketWorkspace = {
   voteConfig?: unknown;
   drawPrograms?: unknown;
   booths?: unknown;
+  ticketBalance?: unknown;
   visits?: unknown;
   stampMode?: unknown;
   stampGoal?: unknown;
@@ -128,6 +147,9 @@ type HomeBooth = {
   endsAt: string | null;
   capacity: number;
   used: number;
+  ticketKind: "NONE" | "INCREASE" | "DECREASE";
+  ticketQty: number;
+  stampImageId: string | null;
 };
 type StampMode = "SELF" | "STAFF";
 type PendingGuestCommand = {
@@ -174,8 +196,24 @@ type LoadState =
       accent: string | null;
       homeMenus: HomeMenus;
       programs: HomeProgram[];
+      sessions: HomeSession[];
+      /** The event's own day and hours, and the published 행사 소개 the home shows as the organizer's welcome. */
+      eventTime: HomeEventTime;
+      intro: string;
+      venue: string;
+      /** 행사장 정보 has something to open on the guide page, and the program page is not switched off (추가 메뉴·프로그램 칸). */
+      venueInfo: boolean;
+      programsOpen: boolean;
+      hasTimetable: boolean;
+      rankedVote: boolean;
+      /** The organizer's 참가자 문의처 from the public read ("" when none): one line at the bottom of the home. */
+      contact?: string;
+      /** Whom the home greets and the one status chip; null without a ticket. */
+      attendee: { name: string; status: string | null; reentry?: boolean } | null;
       photos: HomePhoto[];
       hasTicket: boolean;
+      /** 운영자 미리보기(?preview=attendee): 신청을 마친 참가자 홈을 그대로 보여 주는 가짜 상태. 티켓·쓰기는 서버가 거절한다. */
+      preview?: boolean;
       ticketToken: string;
       notices: Notice[];
       teams: Team[];
@@ -184,6 +222,8 @@ type LoadState =
       voteSubmitted: boolean;
       ownPicks: Array<{ teamId: string; rank: number | null }>;
       lucky: { number: number; at: string } | null;
+      luckyDigits: number;
+      drawLook: { textColor: string; bgColor: string; bgImage: string } | null;
       roulette: RouletteResult | null;
       rouletteConfig: RouletteConfig | null;
       rewards: RewardEntitlement[];
@@ -196,8 +236,10 @@ type LoadState =
       refreshFailed?: boolean;
       booths: HomeBooth[];
       ownVisits: Record<string, number>;
+      /** The attendee's own gacha ticket balance, derived on the server. */
+      ticketBalance: number;
       hasPrograms: boolean;
-      unavailable: HomeMenuKey[];
+      unavailable: HomeOff[];
       /** What a visitor without a ticket can do about applying right now; null when the attendee has a ticket. */
       signup: SignupAvailability | null;
     };
@@ -371,6 +413,14 @@ export default function HomeShell({ slug }: { slug: string }) {
   const [completedCommands, setCompletedCommands] = useState<Record<string, CompletedGuestCommand>>({});
   const [recoveringCommandKey, setRecoveringCommandKey] = useState<string | null>(null);
   const [detailDirty, setDetailDirty] = useState(false);
+  // The Korean wall clock for the 「지금 진행 중」 card, read after mount so server and client markup agree.
+  const [clock, setClock] = useState<{ date: string; time: string } | null>(null);
+  useEffect(() => {
+    const tick = () => setClock(koreaClock(new Date()));
+    tick();
+    const timer = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [activeWrites, setActiveWrites] = useState(0);
   const { receipts, receiptsRef, storageAvailable: receiptStorageAvailable, rememberReceipt, forgetReceipt } = useGuestReceipts(slug);
   const [receiptMessage, setReceiptMessage] = useState<string | null>(null);
@@ -418,7 +468,9 @@ export default function HomeShell({ slug }: { slug: string }) {
       });
     }
     else if (activeTab && state.kind === "ready") detailBackRef.current?.focus();
-    else if (!activeTab && previous) (menuButtonRefs.current[wasGame ? "play" : previous] ?? menuButtonRefs.current.qr)?.focus();
+    // Back on the home: the tile or row that opened the screen takes focus; a game opened from the 참여하기 row the home
+    // does not list (hidden, or off since) falls back to the hub row, then to the ticket tile.
+    else if (!activeTab && previous) (menuButtonRefs.current[previous] ?? (wasGame ? menuButtonRefs.current.play : null) ?? menuButtonRefs.current.qr)?.focus();
     previousTabRef.current = activeTab;
   }, [activeTab, state.kind]);
 
@@ -454,6 +506,8 @@ export default function HomeShell({ slug }: { slug: string }) {
         message: typeof data?.error === "string" ? data.error : "반영하지 못했습니다. 다시 시도해 주세요.",
         status: response.status,
         code: data?.code,
+        // Why the server refused (e.g. a booth that is closed vs. not started yet).
+        reason: asRecord(data?.details)?.reason,
       };
     }
     const result = asRecord(data);
@@ -517,8 +571,9 @@ export default function HomeShell({ slug }: { slug: string }) {
             workspace?: {
               notices?: unknown;
               modules?: unknown;
+              program?: unknown;
               photos?: unknown;
-              pageExperience?: { published?: { homeMenus?: unknown; showAnnouncements?: unknown } } | null;
+              pageExperience?: { published?: { homeMenus?: unknown; showAnnouncements?: unknown; intro?: unknown; showVenue?: unknown; showPrograms?: unknown } } | null;
           } | null;
         } | null;
         const eventName = text(publicData?.event?.name);
@@ -541,6 +596,8 @@ export default function HomeShell({ slug }: { slug: string }) {
           return typeof item?.id === "string" && typeof item.title === "string" ? [{ id: item.id, title: item.title, ...(typeof item.type === "string" ? { type: item.type } : {}), ...(typeof item.status === "string" ? { status: item.status } : {}) }] : [];
         }) : [];
         const hasPrograms = programs.length > 0;
+        const sessions = parseHomeSessions(publicData.workspace?.program, text(asRecord(event)?.date) || null);
+        const eventTime: HomeEventTime = { date: text(asRecord(event)?.date) || null, start: text(asRecord(event)?.start) || null, end: text(asRecord(event)?.end) || null };
         // Whether the intake takes applications now: the no-ticket home offers "처음 신청하기" by it, and a cancelled ticket's "다시 신청하기" follows the same rule.
         const signup = signupAvailability({
           stage: text(event.stage),
@@ -550,16 +607,26 @@ export default function HomeShell({ slug }: { slug: string }) {
         });
         const publishedPage = publicData.workspace?.pageExperience?.published;
         const enabled = new Set(Array.isArray(event.features) ? event.features : []);
-        const unavailable: HomeMenuKey[] = [
+        const unavailable: HomeOff[] = [
           ...(publishedPage?.showAnnouncements === false ? ["notice" as const] : []),
-          ...(!enabled.has("draw") ? ["lucky" as const, "roulette" as const] : []),
-          ...(!enabled.has("poll") ? ["vote" as const] : []),
-          ...(!enabled.has("stamp") ? ["stamp" as const] : []),
+          ...featureUnavailableMenus(enabled),
         ];
         // The published look is parsed in one place (event-theme), the same one the
         // ticket, application and engage screens read.
         const { keyvisual, defaultHomeBanner, homeStyle, accent = null } = readAttendeeTheme(slug, publicData.workspace);
         const homeMenus = normalizeHomeMenus(publishedPage?.homeMenus);
+        const intro = text(publishedPage?.intro);
+        const venue = publishedPage && (publishedPage as { showVenue?: unknown }).showVenue === false ? "" : text(asRecord(asRecord(publicData.workspace)?.venue)?.name);
+        // 추가 메뉴의 「행사장 정보」 and the 프로그램 tile follow the page builder's own switches, read the way the guide
+        // and program pages read them: the venue needs the 장소 안내 feature, the 장소 switch and something entered.
+        const venueInfo = publishedPage?.showVenue !== false && venueHasInfo(enabled, asRecord(publicData.workspace)?.venue);
+        const programsOpen = publishedPage?.showPrograms !== false;
+        // The program page carries a timetable picture (the public read has it only while the page publishes it), and the ranked
+        // team vote has teams: the tile's line and the vote row read these two facts.
+        const publicTeams = asRecord(publicData.workspace)?.teams;
+        const hasTimetable = programsOpen && timetableHasImage(asRecord(publicData.workspace)?.timetable);
+        const rankedVote = Array.isArray(publicTeams) && publicTeams.some((team) => typeof asRecord(team)?.id === "string" && typeof asRecord(team)?.name === "string");
+        const contact = publicRecoveryContact(publicData.workspace, event.features);
         // The photo-first home lists approved participant photos only, and only
         // while the 사진 feature is on. The public projection also carries an
         // attendee's own pending photo; parseHomePhotos drops everything that
@@ -576,6 +643,9 @@ export default function HomeShell({ slug }: { slug: string }) {
                 title: notice.title,
                 body: text(notice.body),
                 pinned: notice.pinned === true,
+                ...(noticeHex(notice.color) ? { color: noticeHex(notice.color) } : {}),
+                ...(noticeHex(notice.textColor) ? { textColor: noticeHex(notice.textColor) } : {}),
+                ...(typeof notice.at === "string" ? { at: notice.at } : {}),
               }];
             })
           : [];
@@ -589,6 +659,9 @@ export default function HomeShell({ slug }: { slug: string }) {
         }>(slug, { ...intake, signal: controller.signal });
         const serverClock = captureServerClock(ticketData?.serverTimeMs, ticketReadStarted, performance.now(), Date.now());
         if (!ticket && ticketRes.status === 404) {
+          // 운영자 미리보기: 콘솔의 폰 안에서 신청을 마친 참가자 홈을 그대로 눌러 볼 수 있게 한다. 게시된 내용만 쓰고, 가짜 토큰은
+          // 서버가 어떤 읽기·쓰기에서도 거절하므로 참가자 데이터는 만들어지지 않는다.
+          const previewAttendee = new URLSearchParams(window.location.search).get("preview") === "attendee";
           if (!cancelled) {
             currentContextRef.current = { slug, eventId: text((event as { id?: unknown }).id), ticketToken: "" };
             setState({
@@ -601,9 +674,20 @@ export default function HomeShell({ slug }: { slug: string }) {
               accent,
               homeMenus,
               programs,
+              sessions,
+              eventTime,
+              intro,
+              venue,
+              venueInfo,
+              programsOpen,
+              hasTimetable,
+              rankedVote,
+              contact,
+              attendee: previewAttendee ? { name: "미리보기 참가자", status: "참가 확정", reentry: true } : null,
               photos,
-              hasTicket: false,
-              ticketToken: "",
+              hasTicket: previewAttendee,
+              preview: previewAttendee || undefined,
+              ticketToken: previewAttendee ? "preview-attendee" : "",
               notices,
               teams: [],
               voteCounts: {},
@@ -611,6 +695,8 @@ export default function HomeShell({ slug }: { slug: string }) {
               voteSubmitted: false,
               ownPicks: [],
               lucky: null,
+              luckyDigits: 2,
+              drawLook: null,
               roulette: null,
               rouletteConfig: null,
               rewards: [],
@@ -620,6 +706,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               serverClock: null,
               booths: [],
               ownVisits: {},
+              ticketBalance: 0,
               hasPrograms,
               unavailable,
               signup,
@@ -693,6 +780,13 @@ export default function HomeShell({ slug }: { slug: string }) {
         const luckyRaw = asRecord(workspace.lucky);
         const lucky = luckyRaw && typeof luckyRaw.number === "number"
           ? { number: luckyRaw.number, at: text(luckyRaw.at) }
+          : null;
+        const luckyDigits = Number.isInteger(asRecord(workspace)?.luckyDigits) && Number(asRecord(workspace)?.luckyDigits) >= 1 && Number(asRecord(workspace)?.luckyDigits) <= 9 ? Number(asRecord(workspace)?.luckyDigits) : 2;
+        const lookRaw = asRecord(asRecord(workspace)?.drawStyle);
+        const lookColor = (value: unknown) => (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : "");
+        const lookFile = text(asRecord(lookRaw?.bgImage)?.fileId);
+        const drawLook = lookRaw
+          ? { textColor: lookColor(lookRaw.textColor), bgColor: lookColor(lookRaw.bgColor), bgImage: /^[A-Za-z0-9_-]{1,160}$/.test(lookFile) ? `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(lookFile)}` : "" }
           : null;
         const rouletteRaw = asRecord(workspace.roulette);
         const roulette = rouletteRaw && typeof rouletteRaw.tier === "number"
@@ -790,9 +884,13 @@ export default function HomeShell({ slug }: { slug: string }) {
                 endsAt: typeof booth.endsAt === "string" ? booth.endsAt || null : booth.endsAt == null ? null : "invalid",
                 capacity: Math.max(0, Number(booth.capacity) || 0),
                 used: Math.max(0, Number(booth.used) || 0),
+                ticketKind: booth.ticketKind === "INCREASE" || booth.ticketKind === "DECREASE" ? booth.ticketKind : "NONE",
+                ticketQty: Math.min(99, Math.max(1, Math.trunc(Number(booth.ticketQty)) || 1)),
+                stampImageId: typeof asRecord(booth.stampImage)?.fileId === "string" ? String(asRecord(booth.stampImage)?.fileId) : null,
               }];
             })
           : [];
+        const ticketBalance = Math.max(0, Math.trunc(Number(workspace.ticketBalance)) || 0);
         const ownVisits: Record<string, number> = {};
         if (Array.isArray(workspace.visits)) {
           for (const item of workspace.visits) {
@@ -811,6 +909,16 @@ export default function HomeShell({ slug }: { slug: string }) {
             accent,
             homeMenus,
             programs,
+            sessions,
+            eventTime,
+            intro,
+            venue,
+            venueInfo,
+            programsOpen,
+            hasTimetable,
+            rankedVote,
+            contact,
+            attendee: { name: text(ticketData.participant.name), status: homeStatusLabel(ticketData.participant), reentry: asRecord(workspace)?.allowReentry !== false },
             photos,
             hasTicket: true,
             ticketToken: resolvedTicket,
@@ -821,6 +929,8 @@ export default function HomeShell({ slug }: { slug: string }) {
             voteSubmitted: workspace.voteSubmitted === true || ownPicks.length > 0,
             ownPicks,
             lucky,
+            luckyDigits,
+            drawLook: drawLook && (drawLook.textColor || drawLook.bgColor || drawLook.bgImage) ? drawLook : null,
             roulette,
             rouletteConfig,
             rewards,
@@ -834,6 +944,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             serverClock,
             booths,
             ownVisits,
+            ticketBalance,
             hasPrograms,
             unavailable,
             signup,
@@ -911,7 +1022,7 @@ export default function HomeShell({ slug }: { slug: string }) {
     } catch (failure) {
       if ((failure as { kind?: unknown }).kind === "context-changed") throw failure;
       if (currentCommandIdsRef.current[key] !== snapshot.commandId) throw { kind: "context-changed" };
-      const details = failure as { message?: unknown; status?: unknown; code?: unknown };
+      const details = failure as { message?: unknown; status?: unknown; code?: unknown; reason?: unknown };
       const message = typeof details.message === "string" ? details.message : "반영하지 못했습니다. 다시 시도해 주세요.";
       const status = typeof details.status === "number" ? details.status : 0;
       if (status >= 400 && status < 500 && ![408, 425, 429].includes(status)) {
@@ -921,7 +1032,7 @@ export default function HomeShell({ slug }: { slug: string }) {
           setState((current) => current.kind === "ready" ? { ...current, stampStatus: "checking" } : current);
           refresh();
         }
-        throw { kind: "definite", message, code: details.code };
+        throw { kind: "definite", message, code: details.code, reason: details.reason };
       }
       updatePendingCommand(key, { ...snapshot, message: "결과를 받지 못했습니다. 아래 버튼으로 확인해 주세요." });
       throw { kind: "uncertain", message: "결과를 받지 못했습니다. 아래에서 확인해 주세요." };
@@ -1168,14 +1279,20 @@ export default function HomeShell({ slug }: { slug: string }) {
     );
   }
 
-  const activeMenu = activeTab === "application" ? { label: "모바일 티켓" } : activeTab ? HOME_MENUS.find((menu) => menu.key === activeTab) ?? null : null;
+  // 하단 캡슐 없음(소유자 2026-12-11 「티켓 화면 아래 캡슐」이 거슬림): 모든 화면은 위쪽 ← 한 줄로 돌아가고,
+  // 홈의 네 칸이 메뉴다.
+
+
+  const activeMenu = activeTab === "application" ? { label: "신청 정보" } : activeTab ? HOME_MENUS.find((menu) => menu.key === activeTab) ?? null : null;
 
   // a1 white ground unless the agency picked a ground color (a2); the same look as the landing.
   const homeDesign = activeTab === null || activeTab === "qr" || activeTab === "application";
-  const look = homeDesign ? attendeeLook(state.homeStyle, state.accent) : { color: state.accent, mode: "a1" as const, ground: null };
+  // The ticket and the application read like the home (2026-12-10): the untouched sky-blue default
+  // becomes the home's quiet grey; a ground the operator picked stays on all three.
+  const look = homeDesign ? homeLook(state.homeStyle, state.accent) : { color: state.accent, mode: "a1" as const, ground: null };
   return (
     <SignupContext.Provider value={state.signup}>
-    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color ?? undefined} mode={look.mode} ground={look.ground} className={styles.homePage} style={homeDesign ? homeSurfaceStyle(state.homeStyle) : undefined}>
+    <AttendeeSurface as="main" id="main-content" tabIndex={-1} color={look.color ?? undefined} mode={look.mode} ground={look.ground} className={styles.homePage} data-home-view={activeTab ?? "home"} style={homeDesign && look.mode !== "a1" ? homeSurfaceStyle(state.homeStyle) : undefined}>
       {recovery}
       {activeTab === null ? (
         <AttendeeHomeLanding
@@ -1187,8 +1304,25 @@ export default function HomeShell({ slug }: { slug: string }) {
           accent={state.accent}
           homeMenus={state.homeMenus}
           programs={state.programs}
+          sessions={state.sessions}
+          clock={clock}
+          event={state.eventTime}
+          intro={state.intro}
+          venue={state.venue}
+          venueInfo={state.venueInfo}
+          programsOpen={state.programsOpen}
+          hasTimetable={state.hasTimetable}
+          rankedVote={state.rankedVote}
+          canApply={!state.signup || state.signup.kind === "open"}
+          recoveryBlocked={recoveryBlocked}
+          ticketPanel={<PlayNeedTicket slug={slug} recoveryBlocked={recoveryBlocked} organizerContact={organizerContact} />}
+          attendee={state.attendee}
+          notices={state.notices}
+          roulette={state.rouletteConfig ? { open: state.rouletteConfig.open, endsAt: state.rouletteConfig.endsAt } : null}
+          contact={state.contact ?? ""}
           photos={state.photos}
           slug={slug}
+          guideQuery={state.preview ? "?preview=attendee" : undefined}
           hasPrograms={state.hasPrograms}
           unavailable={state.unavailable}
           onOpen={openTab}
@@ -1196,6 +1330,7 @@ export default function HomeShell({ slug }: { slug: string }) {
         />
       ) : (
         <>
+          {/* Every screen, the ticket too, leaves by the ← at the top (and the browser's back). */}
           <header className={styles.detailHeader}>
             <button
               ref={detailBackRef}
@@ -1219,10 +1354,12 @@ export default function HomeShell({ slug }: { slug: string }) {
         {/* One mobile-ticket entry: ?view=application is the same ticket with the application details opened. */}
         {(activeTab === "qr" || activeTab === "application") && (
           <TicketView
+            sample={Boolean(state.preview)}
             slug={slug}
             initialTicket={state.ticketToken}
             embedded
             onOpenPlay={() => openTab("play")}
+            docked
             signup={state.signup}
             openApplication={activeTab === "application"}
             theme={{ homeStyle: state.homeStyle, keyvisual: state.keyvisual, defaultHomeBanner: state.defaultHomeBanner, accent: state.accent }}
@@ -1236,7 +1373,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             hasTicket={state.hasTicket}
             recoveryBlocked={recoveryBlocked}
             organizerContact={organizerContact}
-            keys={playMenuKeys(state.homeMenus, state.unavailable)}
+            keys={playMenuKeys(state.homeMenus, state.unavailable, state.rankedVote)}
             programs={state.programs}
             onOpen={openTab}
             buttonRef={(key, node) => { menuButtonRefs.current[key] = node; }}
@@ -1247,6 +1384,8 @@ export default function HomeShell({ slug }: { slug: string }) {
             slug={slug}
             hasTicket={state.hasTicket}
             lucky={state.lucky}
+            luckyDigits={state.luckyDigits}
+            drawLook={state.drawLook}
             rewards={state.rewards}
             drawPrograms={state.drawPrograms}
             pending={Boolean(pendingCommands[`${slug}:lucky`])}
@@ -1289,13 +1428,19 @@ export default function HomeShell({ slug }: { slug: string }) {
             serverClock={state.serverClock}
             booths={state.booths}
             ownVisits={state.ownVisits}
+            eventId={state.eventId}
+            ticketBalance={state.ticketBalance}
             stampStatus={state.stampStatus}
             pending={Boolean(pendingCommands[`${slug}:stamp`])}
             onDirtyChange={onDetailDirtyChange}
             onVisit={async (code) => {
               const data = await postGuestCommand(state.eventId, "stamp", "booth.visit", { code });
               refresh();
-              return { name: text(data.name), booth: text(data.booth) };
+              return {
+                name: text(data.name), booth: text(data.booth),
+                delta: typeof data.delta === "number" ? data.delta : null,
+                balance: typeof data.balanceAfter === "number" ? data.balanceAfter : null,
+              };
             }}
           />
         )}
@@ -1326,26 +1471,8 @@ export default function HomeShell({ slug }: { slug: string }) {
 }
 
 // 참여하기: 운영자가 켠 게임·투표·부스 인증·참여 콘텐츠를 한곳에 모은다. 참가자는 무엇이 열려 있는지
-// 여기서 한눈에 보고 고른다. 새 게임이 생겨도 홈의 메뉴 수는 그대로다.
-const PLAY_ROWS: Record<string, { icon: "gift" | "draw" | "vote" | "check"; title: string; meta: string }> = {
-  lucky: { icon: "gift", title: "럭키드로우 번호", meta: "내 번호 받기" },
-  roulette: { icon: "draw", title: "룰렛 이벤트", meta: "돌려서 경품 받기" },
-  vote: { icon: "vote", title: "순위 투표", meta: "좋아하는 팀 고르기" },
-  stamp: { icon: "check", title: "부스 인증", meta: "부스를 돌며 도장 받기" },
-};
-
-// General programs are listed by their own titles next to the games, so the attendee sees one catalog
-// instead of a grouped row that opens a second hub.
-const PROGRAM_KINDS: Record<string, { icon: "poll" | "quiz" | "survey" | "qa" | "photo" | "board" | "draw" | "info"; label: string }> = {
-  poll: { icon: "poll", label: "투표" },
-  quiz: { icon: "quiz", label: "퀴즈" },
-  survey: { icon: "survey", label: "만족도 조사" },
-  qa: { icon: "qa", label: "Q&A" },
-  photo: { icon: "photo", label: "사진 공유" },
-  board: { icon: "board", label: "게시판" },
-  draw: { icon: "draw", label: "추첨 결과" },
-};
-
+// 여기서 한눈에 보고 고른다. 새 게임이 생겨도 홈의 메뉴 수는 그대로다. 행의 이름·아이콘·진행 상태 말은
+// lib/attendee-home-extras 한 곳에서 읽는다(홈 추가 메뉴·콘솔과 같은 이름).
 function PlayHub({
   slug, hasTicket, recoveryBlocked, organizerContact, keys, programs, onOpen, buttonRef,
 }: {
@@ -1359,9 +1486,7 @@ function PlayHub({
   buttonRef: (key: HomeMenuKey, node: HTMLButtonElement | null) => void;
 }) {
   const base = `/event/${encodeURIComponent(slug)}`;
-  const signup = useContext(SignupContext);
-  const canApply = !signup || signup.kind === "open";
-  const games = keys.flatMap((key) => (PLAY_ROWS[key] ? [{ key, row: PLAY_ROWS[key] }] : []));
+  const games = keys.flatMap((key) => (key in PLAY_ROWS ? [{ key, row: PLAY_ROWS[key as keyof typeof PLAY_ROWS] }] : []));
   // One list of what the attendee can really do: what is open now comes first, what waits for a ticket gathers below.
   // The programs are listed by their own titles. Games and programs alike need the ticket: without one the rows are disabled.
   const gameRow = ({ key, row }: (typeof games)[number]) => (
@@ -1370,13 +1495,11 @@ function PlayHub({
   );
   // What the program is doing now, from the public projection: open ones can be taken part in, the others still open
   // (to look at or to read the result) but sit below them.
-  const programState = (program: HomeProgram) => program.status === "CLOSED" ? "ended" : !program.status || program.status === "OPEN" ? "open" : "waiting";
   const stateOrder = { open: 0, waiting: 1, ended: 2 } as const;
   const orderedPrograms = [...programs].sort((a, b) => stateOrder[programState(a)] - stateOrder[programState(b)]);
   const programRow = (program: HomeProgram) => {
     const kind = PROGRAM_KINDS[program.type ?? ""] ?? { icon: "info" as const, label: "프로그램" };
-    const state = programState(program);
-    const stateWord = state === "ended" ? "종료" : state === "waiting" ? "준비 중" : "";
+    const stateWord = PROGRAM_STATE_WORD[programState(program)];
     return (
       <AttendeeListRow key={program.id} icon={kind.icon} title={program.title} meta={stateWord ? `${kind.label} · ${stateWord}` : kind.label}
         href={`${base}/engage?program=${encodeURIComponent(program.id)}&from=play`}
@@ -1400,21 +1523,7 @@ function PlayHub({
         </div>
       ) : (
         <>
-          <div className={styles.playNeedTicket}>
-            <AttendeeStateMessage kind="info" icon="ticket" title="참여하려면 티켓을 확인해 주세요.">
-              {recoveryBlocked ? noTicketHereNote(organizerContact) : "게임, 투표와 참여 프로그램은 신청한 티켓을 확인하면 열려요."}
-              {!canApply ? ` ${signup.title}` : ""}
-            </AttendeeStateMessage>
-            <p className={styles.playTicketLinks}>
-              {recoveryBlocked ? null : (
-                <>
-                  <ProductLink className={styles.needTicketButton} href={`${base}/ticket/recover`}>내 티켓 찾기</ProductLink>{" "}
-                </>
-              )}
-              {canApply ? <ProductLink className="button button-secondary" href={`${base}/register`}>처음 신청하기</ProductLink> : null}
-              {recoveryBlocked && !canApply ? <ProductLink className={styles.needTicketButton} href={base}>행사 안내 보기</ProductLink> : null}
-            </p>
-          </div>
+          <PlayNeedTicket slug={slug} recoveryBlocked={recoveryBlocked} organizerContact={organizerContact} />
           <div className={styles.playCard}>
             <AttendeeList label="티켓이 있으면 열리는 것">
               {games.map(gameRow)}
@@ -1427,22 +1536,44 @@ function PlayHub({
   );
 }
 
+// The 참여하기 hub's explanation for a browser with no ticket and the ways forward (find the ticket, apply). The home's extra
+// menus show this same block above their locked rows, so the two places never say it differently.
+function PlayNeedTicket({ slug, recoveryBlocked, organizerContact }: { slug: string; recoveryBlocked: boolean; organizerContact: string }) {
+  const base = `/event/${encodeURIComponent(slug)}`;
+  const signup = useContext(SignupContext);
+  const canApply = !signup || signup.kind === "open";
+  return (
+    <div className={styles.playNeedTicket}>
+      <AttendeeStateMessage kind="info" icon="ticket" title="참여하려면 티켓을 확인해 주세요.">
+        {recoveryBlocked ? noTicketHereNote(organizerContact) : "게임, 투표와 참여 프로그램은 신청한 티켓을 확인하면 열려요."}
+        {!canApply && signup ? ` ${signup.title}` : ""}
+      </AttendeeStateMessage>
+      <p className={styles.playTicketLinks}>
+        {recoveryBlocked ? null : (
+          <>
+            <ProductLink className={styles.needTicketButton} href={`${base}/ticket/recover`}>내 티켓 찾기</ProductLink>{" "}
+          </>
+        )}
+        {canApply ? <ProductLink className="button button-secondary" href={`${base}/register`}>처음 신청하기</ProductLink> : null}
+        {recoveryBlocked && !canApply ? <ProductLink className={styles.needTicketButton} href={base}>행사 안내 보기</ProductLink> : null}
+      </p>
+    </div>
+  );
+}
+
 function NoticeTab({ slug, notices }: { slug: string; notices: Notice[] }) {
   if (!notices.length) {
     return (
       <AttendeeStateMessage kind="empty" icon="board" title="등록된 공지사항이 없습니다." action={{ label: "행사 안내 보기", href: `/event/${encodeURIComponent(slug)}` }} />
     );
   }
-  // The same notice list the public guide renders (GuideNoticeList), so a notice looks the same in both places.
+  // From the menu, the plain list (the home's 공지사항 tile opens the same notices as stories).
   return (
-    <>
-      <GuideNoticeList
-        notices={notices}
-        headingLevel={2}
-        imageSrc={(fileId) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`}
-      />
-      <p className={styles.noticeMore}><ProductLink variant="ghost" href={`/event/${encodeURIComponent(slug)}`}>행사 안내 보기 <span aria-hidden="true">→</span></ProductLink></p>
-    </>
+    <GuideNoticeList
+      notices={notices}
+      headingLevel={2}
+      imageSrc={(fileId) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`}
+    />
   );
 }
 
@@ -1455,6 +1586,16 @@ function NeedTicket({ slug }: { slug: string }) {
   // "처음 신청하기" only while the intake really takes applications; otherwise the screen says why.
   const signup = useContext(SignupContext);
   const canApply = !signup || signup.kind === "open";
+  // A booth link (?view=stamp&booth=ID) comes back to the same booth card after the ticket is recovered.
+  const [recoverHref, setRecoverHref] = useState(`/event/${encodeURIComponent(slug)}/ticket/recover`);
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const booth = query.get("booth")?.trim().slice(0, 120);
+    if (query.get("view") === "stamp" && booth) {
+      const next = `/event/${encodeURIComponent(slug)}/home?view=stamp&booth=${encodeURIComponent(booth)}`;
+      setRecoverHref(`/event/${encodeURIComponent(slug)}/ticket/recover?next=${encodeURIComponent(next)}`);
+    }
+  }, [slug]);
   return (
     <section className={styles.needTicket}>
       <AttendeeStateMessage kind="info" icon="ticket" title="이 브라우저에서 티켓을 찾지 못했습니다.">
@@ -1466,7 +1607,7 @@ function NeedTicket({ slug }: { slug: string }) {
       <p className={styles.needTicketAction}>
         {recoveryBlocked ? null : (
           <>
-            <ProductLink className={styles.needTicketButton} href={`/event/${encodeURIComponent(slug)}/ticket/recover`}>
+            <ProductLink className={styles.needTicketButton} href={recoverHref}>
               내 티켓 찾기
             </ProductLink>{" "}
           </>
@@ -1488,6 +1629,8 @@ function LuckyTab({
   slug,
   hasTicket,
   lucky,
+  luckyDigits,
+  drawLook,
   rewards,
   drawPrograms,
   pending,
@@ -1496,6 +1639,8 @@ function LuckyTab({
   slug: string;
   hasTicket: boolean;
   lucky: { number: number; at: string } | null;
+  luckyDigits: number;
+  drawLook: { textColor: string; bgColor: string; bgImage: string } | null;
   rewards: RewardEntitlement[];
   drawPrograms: DrawProgram[];
   pending: boolean;
@@ -1523,12 +1668,19 @@ function LuckyTab({
 
   return (
     <section className={styles.luckyPanel}>
-      <div className={styles.eticket}>
+      <div
+        className={styles.eticket}
+        style={drawLook ? ({
+          ...(drawLook.textColor ? { color: drawLook.textColor } : {}),
+          ...(drawLook.bgColor ? { background: drawLook.bgColor } : {}),
+          ...(drawLook.bgImage ? { backgroundImage: `linear-gradient(rgb(0 0 0 / 30%), rgb(0 0 0 / 30%)), url("${drawLook.bgImage}")`, backgroundSize: "cover", backgroundPosition: "center" } : {}),
+        } as React.CSSProperties) : undefined}
+      >
         <p className={styles.eticketHead}>럭키 티켓</p>
         <p className={styles.eticketSub}>럭키드로우 번호</p>
         {lucky ? (
           <>
-            <p className={styles.eticketNumber}>{lucky.number}<span>번</span></p>
+            <p className={styles.eticketNumber} aria-label={`럭키번호 ${lucky.number}번`}>{String(lucky.number).padStart(luckyDigits, "0")}<span>번</span></p>
             <p className={styles.eticketNote}>알림톡으로 안내된 번호와 같습니다. 추첨 발표 시 이 번호를 확인하세요.</p>
           </>
         ) : (
@@ -1555,7 +1707,7 @@ function LuckyTab({
               <article key={program.id} className={styles.luckyWinnerItem}>
                 <h4 className={styles.luckyWinnerName}>{program.name}</h4>
                 <p className={styles.luckyWinnerList}>
-                  {program.winners.map((winner) => winner.name).join(", ")}
+                  {program.winners.map((winner) => winner.name || "이름 공개 준비 중").join(", ")}
                 </p>
               </article>
             ))}
@@ -1956,6 +2108,8 @@ function StampTab({
   serverClock,
   booths,
   ownVisits,
+  eventId,
+  ticketBalance,
   stampStatus,
   pending,
   onDirtyChange,
@@ -1969,24 +2123,51 @@ function StampTab({
   serverClock: ServerClock | null;
   booths: HomeBooth[];
   ownVisits: Record<string, number>;
+  eventId: string;
+  ticketBalance: number;
   stampStatus?: "checking" | "stale";
   pending: boolean;
   onDirtyChange: (dirty: boolean) => void;
-  onVisit: (code: string) => Promise<{ name: string; booth: string }>;
+  onVisit: (code: string) => Promise<{ name: string; booth: string; delta: number | null; balance: number | null }>;
 }) {
   const [code, setCode] = useState("");
+  const [scanSheetOpen, setScanSheetOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [failure, setFailure] = useState<{ message: string; limitReached: boolean } | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<StampDialogState | null>(null);
   const busyRef = useRef(false);
+  const qrButtonRef = useRef<HTMLButtonElement | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const [manualOpen, setManualOpen] = useState(false);
   const clock = readServerClock(serverClock);
-  const availableBooths = stampStatus ? [] : booths.filter((booth) => boothCanAttempt(boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs)) && (ownVisits[booth.id] ?? 0) < booth.limit);
+  const operatingStatusOf = (booth: HomeBooth) => stampStatus ? "상태 확인 필요" : boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs);
+  // 운영시간 줄은 관리자가 저장한 startsAt/endsAt을 그대로 읽는다(새 데이터 없음). 안내 문구는 배지와 같은 운영 상태에서 만들고,
+  // 대기중의 두 상태(시작 전 / 일시 중단)는 서버 시각과 이미 받은 인증 수(used)로 가른다.
+  const hoursOf = (booth: HomeBooth) => boothHoursLine(booth, clock?.now ?? null, clock?.uncertaintyMs, operatingStatusOf(booth));
+  const imageSrc = (fileId: string) => `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}`;
+  // A gacha booth has no per-person count; the ticket balance is its limit.
+  const availableBooths = stampStatus ? [] : booths.filter((booth) => boothCanAttempt(boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs)) &&
+    (booth.ticketKind === "DECREASE" ? ticketBalance >= booth.ticketQty : (ownVisits[booth.id] ?? 0) < booth.limit));
+  // Fixed booth URL (?view=stamp&booth=ID): opening it only shows the booth. Nothing is sent until 「인증하기」 is tapped.
+  const [linkedBoothId, setLinkedBoothId] = useState<string | null>(null);
+  useEffect(() => {
+    setLinkedBoothId(new URLSearchParams(window.location.search).get("booth")?.trim().slice(0, 120) || null);
+  }, []);
+  const linkedBooth = linkedBoothId ? booths.find((booth) => booth.id === linkedBoothId) ?? null : null;
+  // Why 「인증하기」 is off for the booth opened from its link; null means it can be sent. Never a silent no-op.
+  const linkedStatus = linkedBooth ? (stampStatus ? "상태 확인 필요" : boothOperatingStatus(linkedBooth, clock?.now ?? null, clock?.uncertaintyMs)) : "";
+  const linkedBlock: string | null = !linkedBooth ? null
+    : pending ? "이전 요청을 확인하는 중입니다."
+    : !boothCanAttempt(linkedStatus) && !stampStatus ? `지금은 인증할 수 없는 부스입니다. (${linkedStatus})`
+    : linkedBooth.ticketKind === "DECREASE" ? (ticketBalance < linkedBooth.ticketQty ? "이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요." : null)
+    : (ownVisits[linkedBooth.id] ?? 0) >= linkedBooth.limit ? "이 부스의 인증 횟수를 모두 사용했습니다." : null;
   const nextBooth = availableBooths[0];
   const canVisit = Boolean(nextBooth);
 
   useEffect(() => {
-    if (!canVisit || mode !== "SELF") setCameraOpen(false);
+    if (!canVisit || mode !== "SELF") { setCameraOpen(false); setScanSheetOpen(false); }
   }, [canVisit, mode]);
 
   useEffect(() => {
@@ -1996,9 +2177,26 @@ function StampTab({
 
   if (!hasTicket) return <NeedTicket slug={slug} />;
 
+  function closeScanner() {
+    setCameraOpen(false);
+    setScanSheetOpen(false);
+  }
+  // A stamp result is shown as the modal over the board, so the scanner closes first.
+  function openStampDialog(state: StampDialogState) {
+    closeScanner();
+    setDialog(state);
+  }
+
   // A camera app hands over the code with the surrounding text; keep the
   // token from ET:BOOTH: on so copy/paste works without manual trimming.
   function normalize(value: string): string {
+    // A booth URL (the new fixed QR) and the legacy ET:BOOTH: text both work, so already printed QR codes stay valid.
+    const link = value.match(/\/event\/([^/?#\s]+)[^\s]*[?&]booth=([^&#\s]+)/);
+    if (link) {
+      let linkSlug = "", boothId = "";
+      try { linkSlug = decodeURIComponent(link[1]); boothId = decodeURIComponent(link[2]); } catch { /* malformed link: the server rejects the code */ }
+      return `ET:BOOTH:${linkSlug === slug ? eventId : `other-${linkSlug}`}:${boothId}`;
+    }
     const marker = "ET:BOOTH:";
     const at = value.indexOf(marker);
     return (at === -1 ? value : value.slice(at)).trim();
@@ -2010,19 +2208,41 @@ function StampTab({
     setBusy(true);
     setFailure(null);
     setDone(null);
+    const scanned = normalize(value);
+    const scannedPrefix = `ET:BOOTH:${eventId}:`;
+    const scannedBooth = scanned.startsWith(scannedPrefix) ? booths.find((item) => item.id === scanned.slice(scannedPrefix.length)) ?? null : null;
     try {
-      const visit = await onVisit(normalize(value));
-      setDone(`${visit.name || "참가자"}님 · ${visit.booth || "부스"} 인증을 기록했습니다.`);
+      const visit = await onVisit(scanned);
+      setDone(`${visit.name || "참가자"}님 · ${visit.booth || "부스"} 인증을 기록했습니다.` +
+        (visit.delta !== null && visit.balance !== null ? ` ${visit.delta > 0 ? "+" : "-"}${Math.abs(visit.delta)} · 잔액\u00a0${visit.balance}장` : ""));
       setCode("");
+      // Only a server success fills a slot and opens the modal; gacha booths hold no stamp, so they keep the status line only.
+      if (!scannedBooth || isStampBooth(scannedBooth)) {
+        openStampDialog({ kind: "success", boothName: visit.booth || scannedBooth?.name || "부스", imageId: scannedBooth?.stampImageId ?? null });
+      }
     } catch (error) {
-      const details = error as { kind?: unknown; message?: unknown; code?: unknown };
+      const details = error as { kind?: unknown; message?: unknown; code?: unknown; reason?: unknown };
       if (details.kind === "uncertain") return;
       const limitReached = details.code === "BOOTH_LIMIT_REACHED";
+      if (details.code === "TICKET_INSUFFICIENT") {
+        setFailure({ limitReached: false, message: "이용권이 부족합니다. 체험 부스에서 이용권을 받아 오세요." });
+        return;
+      }
       if (limitReached) setCode((current) => normalize(current) === normalize(value) ? "" : current);
+      // The modal follows the server's reason (closed, ended, sold out), never a guess from the screen's last status.
+      const alert = scannedBooth && isStampBooth(scannedBooth) ? stampAlertFor(details.code, details.reason) : null;
+      if (alert && scannedBooth) {
+        openStampDialog({ kind: alert, boothName: scannedBooth.name, imageId: scannedBooth.stampImageId });
+        return;
+      }
       setFailure({
         limitReached,
         message: limitReached ? "이 부스의 인증 횟수를 모두 사용했습니다." :
-          typeof details.message === "string" ? details.message : "인증하지 못했습니다. 다시 시도하세요.",
+          // The server's WAITING answer is applied to the booth first: a board that has not polled the pause yet
+          // still shows OPEN, and its own note would tell a just-paused booth as 「아직 운영 전」.
+          stampUnavailableMessage(details.code, details.reason, scannedBooth ?
+            hoursOf(details.reason === "WAITING" ? { ...scannedBooth, status: "WAITING" } : scannedBooth).note : null) ??
+          (typeof details.message === "string" ? details.message : "인증하지 못했습니다. 다시 시도하세요."),
       });
     } finally {
       busyRef.current = false;
@@ -2030,13 +2250,105 @@ function StampTab({
     }
   }
 
-  return (
-    <div className={`${styles.stampPanel} ${styles.stampWorkspace}`}>
-      <section className={styles.stampProgress} aria-labelledby="stamp-progress-title">
-        <div className={styles.stampProgressHeading}>
-          <h2 id="stamp-progress-title" className={styles.stampProgressTitle}>내 부스 인증</h2>
-          <span className={styles.stampModeBadge}>{mode === "SELF" ? "직접 인증" : "직원 인증"}</span>
+  const boardSlots = buildStampBoard(booths, ownVisits, operatingStatusOf, hoursOf);
+  const ticketBooths = booths.filter((booth) => booth.ticketKind !== "NONE");
+  const manualForced = code.trim() !== "" || pending || busy;
+  // 부스 QR 스캔 (mockup ⑩, 2026-12-16): the board comes first and its QR button opens a full-screen camera like a
+  // messenger QR scanner; the booth code is the fallback behind 「코드 입력」 (owner 2026-12-15). A stamp result
+  // closes it and opens the modal over the board; other results stay here with 「계속 스캔」.
+  if (mode === "SELF" && cameraOpen && canVisit && !stampStatus) {
+    const result = done ?? failure?.message ?? null;
+    return (
+      <div className={styles.stampScanner} role="region" aria-label="부스 QR 스캔">
+        <div className={styles.stampScanBar}>
+          <button type="button" className={styles.stampScanBarButton} onClick={closeScanner} aria-label="닫기" autoFocus>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+          </button>
+          <h2 className={styles.stampScanTitle}>부스 QR 스캔</h2>
+          <button type="button" className={styles.stampScanBarButton} data-stamp-manual onClick={() => setScanSheetOpen(true)} disabled={busy || pending}>코드 입력</button>
         </div>
+        <div className={styles.stampScanCamera}>
+          <CameraScan
+            variant="field"
+            manualHint="오른쪽 위 「코드 입력」으로 부스 코드를 넣으세요."
+            suspended={busy || pending || scanSheetOpen || result !== null}
+            busy={busy}
+            onDetected={(scanned) => { void submit(scanned); }}
+            onClose={closeScanner}
+          />
+        </div>
+        {result !== null ? (
+          <div className={styles.stampScanResult} data-ok={done ? "" : undefined} role={done ? "status" : "alert"}>
+            <p>{result}</p>
+            <button type="button" className={styles.submitButton} onClick={() => { setDone(null); setFailure(null); }}>계속 스캔</button>
+          </div>
+        ) : null}
+        {scanSheetOpen ? (
+          <div className={styles.stampScanSheet}>
+            <ValidatedForm
+              className={styles.stampPanel}
+              onSubmit={(event) => {
+                event.preventDefault();
+                setScanSheetOpen(false);
+                void submit(code);
+              }}
+            >
+              <div className={styles.stampField}>
+                <label htmlFor="booth-code">부스 코드</label>
+                <input id="booth-code" type="text" value={code} onChange={(event) => setCode(event.target.value)}
+                  placeholder="ET:BOOTH:..." autoComplete="off" spellCheck={false} required autoFocus disabled={busy || pending} />
+              </div>
+              <button type="submit" className={styles.submitButton} disabled={busy || pending || !code.trim()}>{busy ? "확인 중…" : "인증하기"}</button>
+              <button type="button" className={styles.stampScanSheetClose} onClick={() => setScanSheetOpen(false)}>카메라로 돌아가기</button>
+            </ValidatedForm>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.stampPanel}>
+      <section className={styles.stampProgress} aria-labelledby="stamp-progress-title">
+        <div className={styles.stampHeader}>
+          <div className={styles.stampHeaderText}>
+            <h2 id="stamp-progress-title" ref={headingRef} tabIndex={-1} className={styles.stampProgressTitle}>부스 이용 인증</h2>
+            <p className={styles.stampSub}>부스 QR을 스캔하여 인증하세요.</p>
+          </div>
+          {mode === "SELF" ? (
+            <button type="button" ref={qrButtonRef} className={styles.stampQrButton} aria-label="부스 QR 스캔하기"
+              onClick={() => { setDone(null); setFailure(null); setCameraOpen(true); }} disabled={busy || pending || !canVisit}>
+              <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+                <rect x="3.5" y="3.5" width="7" height="7" rx="1" /><rect x="13.5" y="3.5" width="7" height="7" rx="1" />
+                <rect x="3.5" y="13.5" width="7" height="7" rx="1" />
+                <path d="M14 14h2.5v2.5H14zM18 14h2.5M14 19h2.5M19 18v2.5" strokeLinecap="round" />
+              </svg>
+            </button>
+          ) : null}
+        </div>
+        {mode === "STAFF" ? <p className={styles.stampHint} role="note">직원이 티켓을 확인하는 방식입니다. 부스 직원에게 티켓을 제시하세요.</p> : null}
+        {linkedBoothId ? (
+          <div className={styles.stampLinkedBooth} role="group" aria-label="QR로 연 부스">
+            {linkedBooth ? (
+              <>
+                <strong>{linkedBooth.name}</strong>
+                {linkedBooth.ticketKind !== "NONE" ? (
+                  <span>{linkedBooth.ticketKind === "INCREASE" ? `이용권 +${linkedBooth.ticketQty}장 받기` : `이용권 -${linkedBooth.ticketQty}장 사용 · 현장에서 가챠를 이용하세요`}</span>
+                ) : null}
+                {mode === "SELF" ? (
+                  <button type="button" className={styles.submitButton} disabled={busy || pending || stampStatus !== undefined || linkedBlock !== null}
+                    onClick={() => void submit(`ET:BOOTH:${eventId}:${linkedBooth.id}`)}>
+                    {busy ? "확인 중…" : "인증하기"}
+                  </button>
+                ) : <span>직원이 티켓을 확인하는 방식입니다. 부스 직원에게 티켓을 제시하세요.</span>}
+              </>
+            ) : <span>이 행사의 부스가 아닙니다. 부스 QR을 다시 확인해 주세요.</span>}
+            {linkedBooth && mode === "SELF" && linkedBlock ? <span role="note">{linkedBlock}</span> : null}
+            {/* The outcome of 인증하기 shows right under the button, not below the board. */}
+            {failure ? <AttendeeStateMessage kind="error" title={failure.message} className={styles.stateInline} /> : null}
+            {done ? <p className={styles.stampDone} role="status">{done}</p> : null}
+          </div>
+        ) : null}
         {goal ? (() => {
           // Different booths stamped, the same count the server uses for the goal.
           const stamped = Object.values(ownVisits).filter((count) => count > 0).length;
@@ -2055,85 +2367,58 @@ function StampTab({
             </div>
           );
         })() : null}
-        {booths.length ? (
-          <ul className={styles.stampBoothList}>
-            {booths.map((booth) => {
-              const count = ownVisits[booth.id] ?? 0;
-              const operatingStatus = stampStatus ? "상태 확인 필요" : boothOperatingStatus(booth, clock?.now ?? null, clock?.uncertaintyMs);
-              const limitReached = boothCanAttempt(operatingStatus) && count >= booth.limit;
-              const next = failure?.limitReached && booth === nextBooth;
-              return (
-                <li className={styles.stampBooth} key={booth.id} id={next ? "stamp-next-booth" : undefined} tabIndex={next ? -1 : undefined}>
-                  <div className={styles.stampBoothMain}>
-                    <div className={styles.stampBoothTitleRow}>
-                      <span className={styles.stampBoothName}>{booth.name}</span>
-                      <span className={`${styles.stampBoothStatus} ${
-                        operatingStatus === "운영 중" && !limitReached
-                          ? styles.stampStatusOpen
-                          : limitReached || operatingStatus === "운영 종료" || operatingStatus === "수량 소진"
-                            ? styles.stampStatusClosed
-                            : operatingStatus === "상태 확인 필요" || operatingStatus === "운영 시간 확인 필요"
-                              ? styles.stampStatusUnknown
-                              : styles.stampStatusWaiting
-                      }`}>{limitReached ? "한도 도달" : operatingStatus}</span>
-                    </div>
-                    <p className={styles.stampBoothSchedule}>
-                      {[booth.startsAt ? `시작 ${formatBoothScheduleTime(booth.startsAt)}` : null,
-                        booth.endsAt ? `종료 ${formatBoothScheduleTime(booth.endsAt)}` : null]
-                        .filter(Boolean).join(" · ") || "운영 시간은 부스에서 확인해 주세요"}
-                    </p>
-                    {operatingStatus === "운영 시간 확인 필요" ? <p className={styles.stampBoothSchedule}>운영 시간은 현장 스태프에게 문의하세요.</p> : null}
-                    {operatingStatus === "인증 시 시간 확인" ? <p className={styles.stampBoothSchedule}>운영 시각을 확인할 수 없어 인증할 때 서버에서 확인합니다.</p> : null}
-                    <p className={styles.stampBoothInventory}>
-                      {booth.capacity > 0
-                        ? `남은 수량 ${Math.max(0, booth.capacity - booth.used)}개 (전체 ${booth.capacity}개)`
-                        : "수량 제한 없음"}
-                    </p>
-                  </div>
-                  <div className={styles.stampBoothProgress}>
-                    <span className={styles.stampBoothCount}>
-                      내 인증 {count} / {booth.limit}
-                    </span>
-                    <progress
-                      className={styles.stampBoothMeter}
-                      value={Math.min(count, booth.limit)}
-                      max={booth.limit}
-                      aria-label={`${booth.name}: 내 인증 ${count}회, 부스당 한도 ${booth.limit}회`}
-                    />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ) : <p className={styles.stampHint}>아직 등록된 부스가 없습니다.</p>}
+        {booths.length ? <StampBoard slots={boardSlots} imageSrc={imageSrc} /> : <p className={styles.stampHint}>아직 등록된 부스가 없습니다.</p>}
+        {booths.some((booth) => isStampBooth(booth) && operatingStatusOf(booth) === "인증 시 시간 확인") ? (
+          <p className={styles.stampHint}>운영 시각을 확인할 수 없어 인증할 때 서버에서 확인합니다.</p>
+        ) : null}
+        {booths.some((booth) => booth.ticketKind !== "NONE") ? (
+          <div className={styles.stampTicketSection}>
+            <p className={styles.stampTicketBalance} role="status">이용권 {ticketBalance}장</p>
+            {ticketBooths.length ? (
+              <ul className={styles.stampBoothList}>
+                {ticketBooths.map((booth) => {
+                  const operatingStatus = operatingStatusOf(booth);
+                  const hours = hoursOf(booth);
+                  return (
+                    <li className={styles.stampBooth} key={booth.id}>
+                      <div className={styles.stampBoothMain}>
+                        <div className={styles.stampBoothTitleRow}>
+                          <span className={styles.stampBoothName}>{booth.name}</span>
+                          <span className={styles.stampBoothStatus} data-tone={stampChipFor(operatingStatus).tone}>{operatingStatus}</span>
+                        </div>
+                        <p className={styles.stampBoothInventory} data-booth-hours={booth.id}>
+                          {`${hours.kind === "always" ? hours.text : hours.kind === "invalid" ? "운영시간 확인 필요" : `운영시간 ${hours.text}`}${hours.note ? ` · ${hours.note}` : ""}`}
+                        </p>
+                        <p className={styles.stampBoothInventory}>
+                          {booth.ticketKind === "INCREASE" ? `이용권 +${booth.ticketQty}장 받기` : `이용권 -${booth.ticketQty}장 (가챠) · 내 이용 ${ownVisits[booth.id] ?? 0}회`}
+                        </p>
+                        {booth.ticketKind === "DECREASE" && booth.capacity > 0 ? <p className={styles.stampBoothInventory}>{`남은 수량 ${Math.max(0, booth.capacity - booth.used)}개 (전체 ${booth.capacity}개)`}</p> : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
       </section>
-      {failure ? <AttendeeStateMessage kind="error" title={failure.message} className={styles.stateInline} /> : null}
-      {failure?.limitReached && nextBooth ? (
-        <a href="#stamp-next-booth" className={styles.stampNextLink}>인증 가능한 부스 {availableBooths.length}곳 보기</a>
-      ) : null}
-      {done ? <p className={styles.stampDone} role="status">{done}</p> : null}
+      {failure && !linkedBoothId ? <AttendeeStateMessage kind="error" title={failure.message} className={styles.stateInline} /> : null}
+      {done && !linkedBoothId ? <p className={styles.stampDone} role="status">{done}</p> : null}
       {stampStatus ? <p className={styles.stampHint} role="status">{stampStatus === "checking"
         ? "최신 부스 상태를 확인하고 있습니다."
         : "최신 부스 상태를 확인하지 못했습니다. 위 목록은 마지막으로 확인한 정보입니다. 연결되면 다시 확인합니다."}</p> : null}
-      {!canVisit && !pending && !busy ? (
-        stampStatus ? null : <p className={styles.stampHint} role="status">지금 인증할 수 있는 부스가 없습니다. 위 목록에서 부스 상태를 확인하세요.</p>
-      ) : mode === "SELF" ? (
-        <>
-          <p className={styles.stampHint}>부스 QR을 이 화면에서 찍거나 코드를 복사해 입력하세요.</p>
-          {cameraOpen ? (
-            <CameraScan
-              manualHint="부스 코드를 직접 입력하세요."
-              onDetected={(scanned) => {
-                setCameraOpen(false);
-                void submit(scanned);
-              }}
-              onClose={() => setCameraOpen(false)}
-            />
-          ) : (
-            <button type="button" className="button button-secondary" onClick={() => setCameraOpen(true)} disabled={busy || pending}>
-              카메라로 스캔
-            </button>
-          )}
+      {!canVisit && !pending && !busy && !stampStatus ? (
+        <p className={styles.stampHint} role="status">지금 인증할 수 있는 부스가 없습니다. 위 스탬프 상태를 확인하세요.</p>
+      ) : null}
+      {mode === "SELF" && (canVisit || pending || busy) ? (
+        <details className={styles.stampManual} open={manualOpen || manualForced}
+          onToggle={(event) => {
+            const element = event.currentTarget;
+            // Never collapse under a half-typed code or a request in flight.
+            if (!element.open && manualForced) element.open = true;
+            else setManualOpen(element.open);
+          }}>
+          <summary>QR을 읽을 수 없나요? 코드로 입력하기</summary>
           <ValidatedForm
             className={styles.stampPanel}
             onSubmit={(event) => {
@@ -2148,7 +2433,7 @@ function StampTab({
                 type="text"
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
-                placeholder="ET:BOOTH:..."
+                placeholder="부스 링크 또는 ET:BOOTH:..."
                 autoComplete="off"
                 spellCheck={false}
                 required
@@ -2159,13 +2444,12 @@ function StampTab({
               {busy ? "확인 중…" : "인증하기"}
             </button>
           </ValidatedForm>
-        </>
-      ) : (
-        <p className={styles.stampHint} role="note">직원이 티켓을 확인하는 방식입니다. 부스 직원에게 티켓을 제시하세요.</p>
-      )}
+        </details>
+      ) : null}
       <p className={styles.stampHint}>
         행사장 입장(체크인) 후 인증할 수 있고, 부스마다 정해진 횟수까지 인증됩니다.
       </p>
+      {dialog ? <StampDialog state={dialog} imageSrc={imageSrc} onClose={() => setDialog(null)} fallbackFocus={[qrButtonRef, headingRef]} /> : null}
     </div>
   );
 }

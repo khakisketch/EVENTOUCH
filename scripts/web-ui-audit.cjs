@@ -1,7 +1,7 @@
 'use strict';
-const { messageStep, openRecipientList, openMessagePanel, openMessageMore } = require('./ui-journey-helpers.cjs');
+const { messageStep, openRecipientList, openMessagePanel, openMessageMore, contentTab: contentTabOf } = require('./ui-journey-helpers.cjs');
 
-const { chooseRadio, settleLayout } = require('./ui-journey-helpers.cjs');
+const { chooseRadio, settleLayout, settleConsoleLanding } = require('./ui-journey-helpers.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -32,6 +32,8 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
       check(`${name}: no blocking accessibility findings ${JSON.stringify(findings)}`, findings.length === 0);
     };
     // Event creation asks for its two required fields before optional setup.
+    // AF1: the first /console visit of a tab opens the sole LIVE event's overview; pass that landing once, later visits show the list.
+    await settleConsoleLanding(page, f.baseUrl);
     for (const size of [{width:1280,height:900},{width:1280,height:600},{width:390,height:844},{width:320,height:568}]) {
       await page.setViewportSize(size);
       await page.goto(`${f.baseUrl}/console`, { waitUntil: 'networkidle' });
@@ -87,8 +89,8 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     check('optional error correction creates one event with the chosen capacity', fixed?.capacity===120 && fixed.name==='주소 충돌 복구 합성 행사');
     await page.setViewportSize({width:1440,height:1024});
     await page.goto(`${base}/content`, { waitUntil: 'networkidle' });
-    // The content tabs carry their counts in the name ("공지 2", "일정 0"), so match the leading word.
-    const contentTab = (word) => page.getByRole('tab', { name: new RegExp(`^${word}`) });
+    // 공지·일정·장소는 왼쪽 「편집할 페이지」 목록의 버튼이고 이름에 개수가 붙는다("공지 2"), 그래서 앞 낱말로 찾는다.
+    const contentTab = (word) => contentTabOf(page, word);
     await contentTab('장소 안내').click();
     const input = page.locator('#content-venue-name');
     await input.waitFor();
@@ -97,13 +99,14 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     check('inactive task is hidden', !await input.isVisible());
     await contentTab('장소 안내').click();
     check('task switch preserves the venue draft', await input.inputValue() === '보존할 장소 초안');
-    await contentTab('장소 안내').press('Home');
-    check('Home selects and focuses the first tab', await contentTab('공지').evaluate(el => el === document.activeElement && el.getAttribute('aria-selected') === 'true'));
-    await contentTab('공지').press('End');
-    check('End selects the last task', await input.isVisible());
+    // 목록의 항목은 탭 줄이 아니라 일반 버튼이라 Home/End 이동이 없다. 같은 일을 키보드로 하는 길은 포커스 + Enter다.
+    await contentTab('공지').focus(); await page.keyboard.press('Enter');
+    check('Enter on the first entry selects it and keeps focus', await contentTab('공지').evaluate(el => el === document.activeElement && el.getAttribute('aria-current') === 'page'));
+    await contentTab('장소 안내').focus(); await page.keyboard.press('Enter');
+    check('Enter on the last entry selects that task', await input.isVisible());
     await input.fill(before);
     await page.goto(`${base}/content#content-program`, { waitUntil: 'networkidle' });
-    check('deep link selects its task', await contentTab('일정').getAttribute('aria-selected') === 'true');
+    check('deep link selects its task', await contentTab('일정').getAttribute('aria-current') === 'page');
     await page.goto(`${base}/participants`, { waitUntil: 'networkidle' });
     const trigger = page.getByRole('button', { name: /참가자 상세/ }).first(); await trigger.click();
     const panel = page.getByRole('dialog');
@@ -220,9 +223,9 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     await a11y(choices,'phone message choices');
     await choices.screenshot({path:path.join(out,'channel-choices-phone.png'),fullPage:true});
     await openMessageMore(choices); // the saved-template picker and its 템플릿 관리 link sit under 더 보기 for 문자
-    await choices.getByRole('button',{name:'템플릿 관리',exact:true}).click();
-    // Reopened 2026-11-26: 템플릿 관리 switches the workbench to its 템플릿 관리 tab (the composer closes); wait for that tab's panel.
-    await choices.locator('#templates-heading-panel').waitFor({ state: 'visible' });
+    await choices.getByRole('button',{name:/^템플릿 관리/}).first().click();
+    // 2026-12-16: 작성 화면의 「템플릿 관리」는 작성 내용을 둔 채 템플릿 편집 서랍(#template-editor-heading)을 그 위에 연다.
+    await choices.locator('#template-editor-heading').waitFor({ state: 'visible' });
     await chooseRadio(choices,'template-channel','ALIMTALK');
     check('template channel reveals required approved template ID', await choices.locator('#template-solapi-id').isVisible() && await choices.locator('#template-solapi-id').getAttribute('required')!==null);
     check('template and campaign selections remain independent', await channels.locator('input:checked').inputValue()==='SMS');
@@ -235,7 +238,8 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     await a11y(ops,'desk saved choices');
     ops.once('dialog', dialog=>dialog.accept());
     await ops.keyboard.press('Escape'); await ops.getByRole('dialog').waitFor({state:'detached'});
-    // Operations is one page now (no tabs): the booth-mode disclosure sits in its own section.
+    // 2026-12-08 (X3): 부스와 그 인증 방식 접힘은 현장 운영 화면이 아니라 자기 화면(/booths)에 있다.
+    await ops.goto(`${base}/booths`,{waitUntil:'networkidle'});
     const modeSummary=ops.locator('summary[data-disclosure-indicator]').filter({hasText:'인증 방식'});
     check('operational settings advertise their closed state', await modeSummary.evaluate(el=>getComputedStyle(el,'::after').content.includes('+')));
     await modeSummary.focus(); await ops.keyboard.press('Enter');
@@ -283,7 +287,7 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     for (const width of [390,320]) {
       await list.setViewportSize({width,height:844});
       await list.goto(`${base}/programs`,{waitUntil:'networkidle'});
-      const createButton=list.getByRole('button',{name:'프로그램 만들기',exact:true});
+      const createButton=list.getByRole('button',{name:'프로그램 추가',exact:true});
       const refreshButton=list.getByRole('button',{name:'새로고침',exact:true});
       const pair=await Promise.all([createButton.boundingBox(),refreshButton.boundingBox()]);
       check(`program actions share a touch-sized row at ${width}`, pair.every(b=>b && b.height>=44) && Math.abs(pair[0].y-pair[1].y)<1);

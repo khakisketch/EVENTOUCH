@@ -14,6 +14,7 @@ const {
   requestJson,
   LEGACY_ORG,
 } = require('./helpers/postgres-api-server.cjs');
+const { admitPeople } = require('./helpers/admit-people.cjs');
 
 const test = databaseUrl
   ? nodeTest
@@ -208,7 +209,7 @@ test('event basics guard rejects stale settings atomically and preserves receipt
   const write = (values, expectedBasics = baseline) => ({ ...baseline, ...values, expectedBasics });
 
   // An unrelated workspace change must not prevent saving basic settings.
-  const field = await operator(event, 'field.save', { id: 'concurrency-field', label: '검증 항목', type: 'text', required: false });
+  const field = await operator(event, 'field.save', { id: 'field-concurrency', label: '검증 항목', type: 'text', required: false });
   assert.equal(field.status, 200, JSON.stringify(field.json));
   const firstId = commandId();
   const firstPayload = write({ name: '첫 번째 수정' });
@@ -446,11 +447,11 @@ test('registration-form-and-group-commands-keep-draft-and-published-fields-separ
   const person = participant('pending', '그룹 지정 대상');
   const event = await createFixture({ participants: [person] });
   const field = await operator(event, 'field.save', {
-    id: 'meal', label: '식사 선택', type: 'select', required: true, options: '일반\n채식',
+    id: 'field-meal', label: '식사 선택', type: 'select', required: true, options: '일반\n채식',
   });
   assert.equal(field.status, 200, JSON.stringify(field.json));
   let state = await readWorkspace(event.id);
-  assert.deepEqual(state.fields.find((item) => item.id === 'meal').options, ['일반', '채식']);
+  assert.deepEqual(state.fields.find((item) => item.id === 'field-meal').options, ['일반', '채식']);
 
   const publish = await operator(event, 'form.publish', { consentText: '검증된 동의 문구' });
   assert.equal(publish.status, 200, JSON.stringify(publish.json));
@@ -458,15 +459,15 @@ test('registration-form-and-group-commands-keep-draft-and-published-fields-separ
   assert.equal(state.registrationOpen, true);
   assert.equal(state.publishedVersion, state.formVersion);
   assert.equal(state.consentText, '검증된 동의 문구');
-  assert.ok(state.publishedFields.some((item) => item.id === 'meal'));
+  assert.ok(state.publishedFields.some((item) => item.id === 'field-meal'));
 
   const draftUpdate = await operator(event, 'field.save', {
-    id: 'meal', label: '점심 메뉴', type: 'select', required: false, options: '일반\n채식\n알레르기식',
+    id: 'field-meal', label: '점심 메뉴', type: 'select', required: false, options: '일반\n채식\n알레르기식',
   });
   assert.equal(draftUpdate.status, 200, JSON.stringify(draftUpdate.json));
   state = await readWorkspace(event.id);
-  assert.equal(state.fields.find((item) => item.id === 'meal').label, '점심 메뉴');
-  assert.equal(state.publishedFields.find((item) => item.id === 'meal').label, '식사 선택');
+  assert.equal(state.fields.find((item) => item.id === 'field-meal').label, '점심 메뉴');
+  assert.equal(state.publishedFields.find((item) => item.id === 'field-meal').label, '식사 선택');
 
   assert.equal((await operator(event, 'field.delete', { id: 'name' })).status, 400);
   assert.equal((await operator(event, 'group.save', { name: '초청' })).status, 201);
@@ -485,15 +486,15 @@ test('form and participant edit guards preserve answers across conflicts and rec
   ];
   const event = await createFixture({ participants: [person], workspace: { fields, formVersion: 2 } });
 
-  const stale = await operator(event, 'field.save', { id: 'new', label: '새 항목', type: 'text', expectedFormVersion: 1 });
+  const stale = await operator(event, 'field.save', { id: 'field-new', label: '새 항목', type: 'text', expectedFormVersion: 1 });
   assert.equal(stale.status, 409);
-  assert.equal((await readWorkspace(event.id)).fields.some((field) => field.id === 'new'), false);
+  assert.equal((await readWorkspace(event.id)).fields.some((field) => field.id === 'field-new'), false);
   assert.equal((await operator(event, 'form.publish', { expectedFormVersion: 1 })).status, 409);
   assert.equal((await operator(event, 'field.save', { id: 'meal', label: '식사', type: 'select', options: ['일반', '기타'], protectExistingAnswers: true, expectedFormVersion: 2 })).status, 409);
   assert.equal((await operator(event, 'field.save', { id: 'consentExtra', label: '추가 동의', type: 'text', protectExistingAnswers: true, expectedFormVersion: 2 })).status, 409);
 
   const requestId = commandId();
-  const addition = { id: 'new', label: '새 항목', type: 'text', required: false, expectedFormVersion: 2, protectExistingAnswers: true };
+  const addition = { id: 'field-new', label: '새 항목', type: 'text', required: false, expectedFormVersion: 2, protectExistingAnswers: true };
   assert.equal((await operator(event, 'field.save', addition, { id: requestId })).status, 200);
   assert.equal((await operator(event, 'field.save', addition, { id: requestId })).status, 200);
   assert.equal((await readWorkspace(event.id)).formVersion, 3);
@@ -512,7 +513,7 @@ test('form and participant edit guards preserve answers across conflicts and rec
   const saved = (await readWorkspace(event.id)).participants.find((entry) => entry.id === person.id);
   assert.equal(saved.name, '수정 후');
   assert.equal(saved.company, '다른 운영자 변경');
-  assert.deepEqual(saved.answers, { meal: '일반', consentExtra: false, retired: '보존할 이전 답변', new: '' });
+  assert.deepEqual(saved.answers, { meal: '일반', consentExtra: false, retired: '보존할 이전 답변', 'field-new': '' });
 });
 
 test('notice-program-branding-and-attendee-page-commands-validate-and-persist-file-references', async () => {
@@ -817,9 +818,8 @@ test('an attendee-scoped draw projection marks only their own win, never a names
   const winner = participant('pending', '동명이인');
   const namesake = participant('pending', '동명이인');
   const event = await createFixture({ stage: 'LIVE', features: ['draw', 'screen'], participants: [winner, namesake] });
-  const ws = await readWorkspace(event.id);
-  ws.participants.find((person) => person.id === winner.id).everIn = true;
-  await writeWorkspace(event.id, ws);
+  // Only the winner really enters (desk scan); the namesake stays outside.
+  await admitPeople(harness, event.id, [winner]);
   const module = await operator(event, 'module.save', { type: 'draw', title: '무대 추첨' });
   const id = module.json.module.id;
   assert.equal((await operator(event, 'module.status', { id, status: 'OPEN' })).status, 200);
@@ -1113,12 +1113,13 @@ test('confirmed simulated reservation cancellation preserves reload evidence in 
 });
 
 test('draw-results-include-only-eligible-attendees-and-never-repeat-a-winner', async () => {
-  const eligible = participant('pending', '입장한 참가자', { everIn: true });
+  const eligible = participant('pending', '입장한 참가자');
   const notEntered = participant('pending', '미입장 참가자');
-  const canceled = participant('pending', '취소 참가자', { status: 'CANCELLED', revoked: true, everIn: true });
+  const canceled = participant('pending', '취소 참가자', { status: 'CANCELLED', revoked: true });
   const event = await createFixture({
     stage: 'LIVE', features: ['draw'], participants: [eligible, notEntered, canceled],
   });
+  await admitPeople(harness, event.id, [eligible]);
   const module = await operator(event, 'module.save', { type: 'draw', title: '현장 추첨' });
   assert.equal(module.status, 201, JSON.stringify(module.json));
   const id = module.json.module.id;
@@ -1136,8 +1137,9 @@ test('draw-results-include-only-eligible-attendees-and-never-repeat-a-winner', a
 });
 
 test('a stale draw publication leaves both results private until the newest result is reviewed', async () => {
-  const people = ['첫 참가자', '두 번째 참가자'].map(name => participant('pending', name, { everIn: true }));
+  const people = ['첫 참가자', '두 번째 참가자'].map(name => participant('pending', name));
   const event = await createFixture({ stage: 'LIVE', features: ['draw'], participants: people });
+  await admitPeople(harness, event.id, people);
   const saved = await operator(event, 'module.save', { type: 'draw', title: '동시 추첨' });
   assert.equal(saved.status, 201);
   const id = saved.json.module.id;

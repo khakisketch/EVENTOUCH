@@ -4,6 +4,7 @@ import { beginOperatorReceipt, endOperatorReceipt, type OperatorReceiptPointer }
 import { boothScheduleTime } from "./booth-availability";
 import { fetchWithDeadline } from "./request-deadline";
 import { cancellationProofMatches } from "./bulk-cancel-proof";
+import { normalizeHomeMenus } from "./attendee-home-menus";
 
 // Operator organization context: multi-org membership transport for the
 // console (and staff) operator surfaces.
@@ -827,6 +828,14 @@ export function confirmsContentCommand(command: string, payload: unknown, value:
     return typeof before.alt === "string" && before.alt === after.alt &&
       typeof asRecord(before.image)?.fileId === "string" && asRecord(before.image)?.fileId === asRecord(after.image)?.fileId;
   }
+  if (command === "timetable.save") {
+    // Removal answers { timetable: null }; a save echoes the stored image and the trimmed description.
+    if (!Object.hasOwn(result, "timetable") || !Object.hasOwn(input, "timetable")) return false;
+    if (input.timetable === null) return result.timetable === null;
+    const wanted = asRecord(input.timetable), saved = asRecord(result.timetable);
+    return Boolean(wanted && saved && typeof wanted.alt === "string" && saved.alt === wanted.alt.trim() &&
+      typeof asRecord(wanted.image)?.fileId === "string" && asRecord(saved.image)?.fileId === asRecord(wanted.image)?.fileId);
+  }
   if (command === "notice.delete" || command === "program.delete") return result.ok === true;
   // One display.set confirmation for every caller, including the receipt router below (mask-only changes carry no type).
   if (command === "display.set") return confirmsDrawOperation(command, input, result);
@@ -914,8 +923,12 @@ export function confirmsAttendeePageCommand(command: string, payload: unknown, v
   }
   if (Object.hasOwn(input, "homeMenus")) {
     const supplied = asRecord(input.homeMenus), saved = asRecord(draft.homeMenus);
+    // The server stores the normalized menus (a stored order missing the extra keys gains them), so the order is compared
+    // as normalized on both sides; hidden and programs are stored as sent.
     if (!supplied || !saved || !["order", "hidden", "programs"].every((key) =>
-      Array.isArray(supplied[key]) && Array.isArray(saved[key]) && JSON.stringify(supplied[key]) === JSON.stringify(saved[key]))) return false;
+      Array.isArray(supplied[key]) && Array.isArray(saved[key])) ||
+      JSON.stringify(normalizeHomeMenus(supplied).order) !== JSON.stringify(normalizeHomeMenus(saved).order) ||
+      !["hidden", "programs"].every((key) => JSON.stringify(supplied[key]) === JSON.stringify(saved[key]))) return false;
   }
   for (const [key, clear] of [["keyvisual", "clearKeyvisual"], ["logo", "clearLogo"]]) {
     if (input[clear] === true && draft[key] !== null) return false;
@@ -1022,6 +1035,15 @@ export function confirmsOperationsCommand(command: string, payload: unknown, val
   const result = asRecord(value);
   if (!input || !result) return false;
   if (command === "display.set") return confirmsDrawOperation(command, input, result);
+  if (command === "desk.delete") {
+    const ids = Array.isArray(input.ids) ? input.ids : [];
+    const deleted = Array.isArray(result.deleted) ? result.deleted : [];
+    return ids.length > 0 && deleted.length === ids.length && ids.every((id, index) => id === deleted[index]);
+  }
+  if (command === "desk.duplicate") {
+    const desk = asRecord(result.desk);
+    return Boolean(desk) && typeof desk?.id === "string" && desk.id !== "" && desk.id !== input.id && desk.open === false;
+  }
   if (command === "desk.save" || command === "desk.set-open") {
     const desk = asRecord(result.desk);
     if (!desk || typeof desk.id !== "string" || !desk.id ||
@@ -1130,6 +1152,12 @@ export function confirmsModuleSave(payload: unknown, value: unknown): boolean {
     if (JSON.stringify(module[key]) !== JSON.stringify(expected)) return false;
   }
   if (Object.hasOwn(input, "resultsAfterClose") && (module.resultsAfterClose === true) !== (input.resultsAfterClose === true)) return false;
+  if (Object.hasOwn(input, "answers")) {
+    if (!Array.isArray(input.answers) || !Array.isArray(module.answers) || module.answers.length === 0) return false;
+    // The server drops blanks and answers that compare equal; the saved list is a subset in the same order and starts at the first one sent.
+    const sent = (input.answers as unknown[]).map((item) => typeof item === "string" ? item.trim() : "").filter(Boolean);
+    if (!sent.length || module.answers[0] !== sent[0] || module.answer !== sent[0] || module.answers.some((item) => !sent.includes(item as string))) return false;
+  }
   return !Object.hasOwn(input, "answer") || (typeof input.answer === "string" && module.answer === input.answer.trim());
 }
 
@@ -1177,7 +1205,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
       return pointer.command === "client.save" ? confirmsClientSave(payload, result) : confirmsEventCreation(payload, result);
     } catch { return false; }
   }
-  if (["notice.save", "notice.publish", "notice.publish-reviewed", "notice.delete", "program.save", "program.publish", "program.publish-reviewed", "program.delete", "venue.save", "venue.publish", "venue.publish-reviewed", "display.set"].includes(pointer.command)) {
+  if (["notice.save", "notice.publish", "notice.publish-reviewed", "notice.delete", "program.save", "program.publish", "program.publish-reviewed", "program.delete", "venue.save", "venue.publish", "venue.publish-reviewed", "timetable.save", "display.set"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsContentCommand(pointer.command, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
@@ -1208,7 +1236,7 @@ function confirmsReceiptBody(pointer: OperatorReceiptPointer, body: BodyInit | n
     if (typeof body !== "string") return false;
     try { return confirmsEvidenceCommand(pointer.command, pointer.commandId, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }
-  if (["desk.save", "desk.set-open", "booth.save", "booth.mode", "booth.mode-reviewed", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"].includes(pointer.command)) {
+  if (["desk.save", "desk.set-open", "desk.delete", "desk.duplicate", "booth.save", "booth.mode", "booth.mode-reviewed", "booth.map.save", "booth.map.publish", "booth.map.unpublish", "staff.assign", "staff.unassign", "stamp.goal.save", "booth.visit-correct"].includes(pointer.command)) {
     if (typeof body !== "string") return false;
     try { return confirmsOperationsCommand(pointer.command, asRecord(JSON.parse(body))?.payload, result); } catch { return false; }
   }

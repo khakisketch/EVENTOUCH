@@ -1285,14 +1285,14 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
 
   if (state.kind === "loading") {
     return (
-      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" />} eventId={eventId}>
+      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" />} titleAddon={<span aria-hidden="true" />} eventId={eventId}>
         <ConsoleStatePanel kind="loading" shape="overview" message="결과 데이터를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
   if (state.kind === "failed") {
     return (
-      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" />} eventId={eventId}>
+      <ConsolePage pageId="reports" titleSwitch={<ReportViewSwitch eventId={eventId} current="reports" />} titleAddon={<span aria-hidden="true" />} eventId={eventId}>
         {/* Shared panel dispatches eventouch:shell-reload before calling this page's retry. */}
         <ConsoleStatePanel kind="failed" message={state.message} reason={state.reason} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </ConsolePage>
@@ -1444,7 +1444,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
       }
       eventId={eventId}
       eventName={state.eventName}
-      titleAddon={activeSection === "reports-list" && !state.archived && !draftDirty && !busy ? <ProductLink variant="ghost" href={eventCloseHref(eventId, closeReportId)} onNavigate={() => requestConsoleTask("event-close", true)}>행사 {state.stage === "ENDED" ? "보관 확인" : "마감 확인"}</ProductLink> : null}
+      titleAddon={activeSection === "reports-list" && !state.archived && !draftDirty && !busy ? <ProductLink variant="ghost" href={eventCloseHref(eventId, closeReportId)} onNavigate={() => requestConsoleTask("event-close", true)}>행사 {state.stage === "ENDED" ? "보관 확인" : "마감 확인"}</ProductLink> : <span aria-hidden="true" />}
       headerActions={activeSection === "reports-list" ? <>
         {detail && !draftDirty && !publishIntent && !successorId ? <>
           <ProductButton type="button" variant="primary" icon={<PrinterIcon />} disabled={busy || refreshing || printStatus === "preparing"} onClick={() => void printReport(detail)}>PDF 출력</ProductButton>
@@ -1455,7 +1455,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
         <>
           {failure && !createOpen && (failure.field !== "expectedVersion" || !detail) &&
             (failure.field !== "expectedAttendance" || !successorId) ? <ConsoleFeedback kind="error">{failure.message}</ConsoleFeedback> : null}
-          {refreshFailure && !createOpen ? <ConsoleFeedback kind="error">{refreshFailure} 마지막으로 확인한 내용을 표시합니다.</ConsoleFeedback> : null}
+          {refreshFailure && (!createOpen || inlineEdit) ? <ConsoleFeedback kind="error">{refreshFailure} 마지막으로 확인한 내용을 표시합니다.</ConsoleFeedback> : null}
           {notice ? <ConsoleFeedback kind="success">{notice}</ConsoleFeedback> : null}
           {otherReportReceipt && !pendingReport ? <ConsoleFeedback kind="warning">이전 보고서의 처리 결과를 위에서 확인한 뒤 변경할 수 있습니다.</ConsoleFeedback> : null}
           {state.archived ? (
@@ -1519,7 +1519,7 @@ export default function ReportsWorkspace({ eventId }: { eventId: string }) {
             report and reading its content/analysis is now one always-visible
             view instead of three separately-reached sections. */}
         {state.reports.length > 0 ? (
-          <details className={styles.reportHistory}><summary>보고서 이력 · {state.reports.length}개</summary><div className={styles.switchbar} role="tablist" aria-label="보고서 선택" onKeyDown={onReportTabKeyDown}>
+          <details className={styles.reportHistory}><summary>보고서 이력 · {state.reports.length}개</summary><div className={styles.switchbar} role="tablist" aria-label="보고서 선택" tabIndex={creatingReport || draftDirty || busy || pendingReport ? 0 : undefined} onKeyDown={onReportTabKeyDown}>
             {state.reports.map((report) => (
               <button key={report.id} type="button" id={`report-tab-${report.id}`} role="tab" aria-selected={detail?.id === report.id}
                 aria-controls="report-panel" tabIndex={report.id === reportTabStop ? 0 : -1}

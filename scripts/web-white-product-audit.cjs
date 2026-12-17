@@ -119,6 +119,8 @@ async function main() {
       ['recover', '/recover', '#recover-email'],
       ['help', '/help', 'main h1'], ['terms', '/terms', 'main h1'], ['privacy', '/privacy', 'main h1'],
       ['event', `/event/${f.slug}`, 'main h1'], ['attendee', `/event/${f.slug}/home`, 'nav[aria-label="참가 메뉴"]'],
+      // 2026-12-16: the attendee 프로그램 screen (timetable and programs by place) is a page of its own.
+      ['program', `/event/${f.slug}/program`, 'main h1'],
       ['register', `/event/${f.slug}/register`, '#field-name'],
       ['recover-unavailable', `/event/${f.slug}/ticket/recover`, '.verification-unavailable'],
       ['arrive', `/event/${f.slug}/arrive?desk=${f.deskId}`, '#arrive-title'],
@@ -179,7 +181,7 @@ async function main() {
         check(`${name}@${width}: toolbar icons share the label row`, geometry.length === (width <= 640 ? 1 : 2) && geometry.every(item => item.iconRight <= item.labelLeft + 1 && item.labelWidth >= 20), geometry);
       }
       if (name === 'attendee') {
-        const geometry = await page.locator('nav[aria-label="참가 메뉴"] button').evaluateAll(buttons => buttons.map(button => {
+        const geometry = await page.locator('nav[aria-label="참가 메뉴"] button, nav[aria-label="참가 메뉴"] a').evaluateAll(buttons => buttons.map(button => {
           const icon = button.querySelector('svg')?.getBoundingClientRect();
           const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
           let label;
