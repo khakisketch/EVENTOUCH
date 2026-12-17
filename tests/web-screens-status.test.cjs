@@ -62,3 +62,16 @@ test('the 대형 화면 drawer links to the page with a ghost link', () => {
   const control = read('console', 'EventScreenControl.tsx');
   assert.match(control, /<ProductLink variant="ghost" href=\{`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/screens-status`\}[\s\S]*?>모든 화면 현황<\/ProductLink>/u);
 });
+
+test('a card changes its screen through the panel\'s own picker and write path, collapsed by default, hidden without permission', () => {
+  const source = read('console', 'events', '[id]', 'screens-status', 'ScreensStatusWorkspace.tsx');
+  assert.match(source, /import ContentPicker from "\.\.\/programs\/ContentPicker"/u);
+  assert.match(source, /useScreenWriter\(eventId\)/u);
+  assert.match(source, /contentSetWrite\(\[screen\.id\], /u, 'the same command body, with the expected revision');
+  assert.match(source, /canWriteEvent\([\s\S]*?"screen\.content\.set"\)/u);
+  assert.match(source, /useState<string \| null>\(null\)/u, 'no picker is open at first');
+  assert.match(source, /\{canChange \? \(/u, 'no control without permission');
+  assert.match(source, /aria-expanded=\{openId === item\.id\}[\s\S]*?화면 바꾸기/u);
+  assert.match(source, /openScreenDrawer\(eventId\)\}>대형 화면 바꾸기/u, 'the main card only opens the existing drawer');
+  assert.match(read('console', 'events', '[id]', 'programs', 'ScreensPanel.tsx'), /import ContentPicker from "\.\/ContentPicker"/u, 'the panel shares the extracted picker');
+});

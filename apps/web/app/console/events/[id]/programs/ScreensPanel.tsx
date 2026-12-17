@@ -8,17 +8,17 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductInput from "../../../../ui/ProductInput";
-import ProductSelect from "../../../../ui/ProductSelect";
 import ConsoleChoiceGroup from "../../../console-ui/ConsoleChoiceGroup";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import StatusPill from "../../../console-ui/StatusPill";
 import type { LiveDisplayOptions } from "../live/live-schedule";
+import ContentPicker from "./ContentPicker";
 import ScreenIssueDialog, { type IssuedScreen } from "./ScreenIssueDialog";
 import {
-  CHECKIN_SECONDS, CHECKIN_SECONDS_DEFAULT, NAME_POLICY_CHOICES, SCREEN_NAME_MAX,
+  NAME_POLICY_CHOICES, SCREEN_NAME_MAX,
   NAME_CHANGED_NOTE, POLICY_CHANGED_NOTE,
-  connectedCount, contentChoices, contentLabel, contentPayload, contentSetWrite, issuedAddress, nextScreenName,
+  connectedCount, contentLabel, contentSetWrite, issuedAddress, nextScreenName,
   policyDiscloses, policyDirty, policyDraftStale, policyForm, policySentence, policySummary, policyWrite, presenceChip, quoteNames, resultRows, resultSummary, screenNameIssue, startPolicyDraft,
   type ConsoleScreen, type PolicyDraft, type PolicyForm, type ResultRow, type ScreenContent, type ScreenDesk, type ScreenDrawProgram, type ScreensView, type ScreenWrite,
 } from "./screens-model";
@@ -83,43 +83,6 @@ function triggerSelector(scope: string): string {
 }
 const ADD_FIELD = "[data-screen-add]";
 const HEADING = "[data-screens-heading]";
-
-/** 화면 내용 고르기: 고정 화면, 데스크별 체크인 결과(표시 시간 5~30초), 프로그램 장면. */
-function ContentPicker({ idBase, options, desks, programs, disabled, actionLabel, onSubmit }: {
-  idBase: string; options: LiveDisplayOptions; desks: ScreenDesk[]; programs: ScreenDrawProgram[]; disabled: boolean; actionLabel: string;
-  onSubmit: (content: ScreenContent, label: string) => void;
-}) {
-  const choices = contentChoices(options, desks, programs);
-  const [value, setValue] = useState("");
-  const [seconds, setSeconds] = useState(String(CHECKIN_SECONDS_DEFAULT));
-  const current = choices.find((choice) => choice.value === value);
-  const content = current ? contentPayload(current.value, Number(seconds)) : null;
-  const group = (name: "fixed" | "desk" | "program") => choices.filter((choice) => choice.group === name);
-  return (
-    <div className={styles.inline}>
-      <div className={styles.field}>
-        <label htmlFor={`${idBase}-content`}>화면 내용</label>
-        <ProductSelect id={`${idBase}-content`} aria-describedby={`${idBase}-content-hint`} value={current ? value : ""} disabled={disabled} onChange={(event) => setValue(event.target.value)}>
-          <option value="">내용을 고르세요</option>
-          <optgroup label="기본 화면">{group("fixed").map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}</optgroup>
-          {group("desk").length ? <optgroup label="데스크 체크인 결과">{group("desk").map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}</optgroup> : null}
-          {group("program").length ? <optgroup label="프로그램 장면">{group("program").map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}</optgroup> : null}
-        </ProductSelect>
-        <p className={styles.note} id={`${idBase}-content-hint`}>‘프로그램 장면’을 고르면 이 TV는 그 프로그램에 고정됩니다. ‘행사 대형 화면과 같게’로 둔 스크린은 프로그램 화면에서 ‘…’ 화면 띄우기를 누를 때마다 함께 바뀝니다.</p>
-      </div>
-      {current?.group === "desk" ? (
-        <div className={styles.field}>
-          <label htmlFor={`${idBase}-seconds`}>결과 표시 시간</label>
-          <ProductSelect id={`${idBase}-seconds`} value={seconds} disabled={disabled} onChange={(event) => setSeconds(event.target.value)}>
-            {CHECKIN_SECONDS.map((item) => <option key={item} value={item}>{item}초</option>)}
-          </ProductSelect>
-        </div>
-      ) : null}
-      <ProductButton type="button" variant="ghost" disabled={disabled || !content || !current}
-        onClick={() => { if (content && current) onSubmit(content, current.group === "desk" ? `${current.label} · ${seconds}초` : current.label); }}>{actionLabel}</ProductButton>
-    </div>
-  );
-}
 
 function ScreenRow({ screen, label, canManage, locked, ended, expanded, selected, options, desks, programs, renderAsk, renderNotes, onToggleSelect, onToggleOpen, onRename, onAskContent, onAskDanger }: {
   screen: ConsoleScreen; label: string; canManage: boolean; locked: boolean; ended: boolean; expanded: boolean; selected: boolean;
