@@ -23,6 +23,7 @@ import ProgramTypeIcon from "../programs/ProgramIcons";
 import { FollowScreenNote, followScreenSuffix, useFollowScreenCount } from "../programs/follow-screens";
 import { boardShowsProgram, programSpinning, spinTarget } from "../live/live-schedule";
 import DrawStyleSettings, { type DrawStyleValue } from "./DrawStyleSettings";
+import DeviceFrame from "../../../console-ui/DeviceFrame";
 import StagePreview, { type StageScene } from "./StagePreview";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
@@ -2052,6 +2053,9 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
         const heroPrimary = emptyMode && activeRow.next !== null;
 
         let scene: StageScene;
+        // 대형 화면이 지금 이 추첨 장면을 보이면 실제 화면(/screen/:slug)을 미리보기로 쓴다(회전·결과가 실시간으로 보인다).
+        const liveBoardHref = kind === "program" && program && screenEnabled && state.screen.slug && boardShowsProgram(state.screen, program)
+          ? `/screen/${encodeURIComponent(state.screen.slug)}` : null;
         let sceneLabel: string;
         let stageInfoNode: React.ReactNode = null;
         let stageNotesNode: React.ReactNode = null;
@@ -2635,8 +2639,11 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                 </div>
               ) : (
                 <div className={styles.stagePreview}>
-                  <div className={styles.previewCap}><span>청중 화면 · {scene.kind === "board" ? "전광판" : "참가자 폰"}</span></div>
-                  <StagePreview scene={scene} label={sceneLabel} event={eventLabel} />
+                  <div className={styles.previewCap}><span>청중 화면 · {liveBoardHref ? "대형 화면 실시간" : scene.kind === "board" ? "전광판" : "참가자 폰"}</span></div>
+                  {/* 이 추첨이 대형 화면에 떠 있으면(띄움·회전 중) 실제 대형 화면을 그대로 보여 회전·결과가 실시간으로 보인다. 아니면 기존 다시 그리기. */}
+                  {liveBoardHref ? (
+                    <DeviceFrame variant="screen" fixed maxDisplayWidth={640} scrollLabel="대형 화면 실시간 미리보기"><iframe className={styles.liveBoard} src={liveBoardHref} title="대형 화면 실시간 미리보기" tabIndex={-1} /></DeviceFrame>
+                  ) : <StagePreview scene={scene} label={sceneLabel} event={eventLabel} />}
                 </div>
               )}
               {featureOffNote ? <p className={styles.featureOff}>{featureOffNote}</p> : emptyMode ? (
