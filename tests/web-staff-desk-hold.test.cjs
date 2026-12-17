@@ -81,9 +81,9 @@ test("HD1: StaffEventWork turns off plainSuccess while held and adds no timer or
 });
 
 test("HD3: a scan during the hold is refused with the notice, never queued; Enter and 입장 처리 stay off", () => {
-  const handler = work.slice(work.indexOf("function onScannerCode"), work.indexOf("const waiting = arrivalCard.arrival"));
-  assert.match(handler, /if \(deskHold\) \{\s*refuseHeld\(\);\s*return;\s*\}/u);
-  assert.ok(handler.indexOf("if (deskHold)") < handler.indexOf("void submitTicket(code)"), "the refusal comes before the submit");
+  const handler = work.slice(work.indexOf("function scanRefused"), work.indexOf("const waiting = arrivalCard.arrival"));
+  assert.match(handler, /if \(deskHold\) \{\s*refuseHeld\(\);\s*return true;\s*\}/u);
+  assert.ok(handler.indexOf("if (scanRefused()) return;") < handler.indexOf("void submitTicket(code)", handler.indexOf("function onScannerCode")), "the refusal comes before the submit");
   assert.doesNotMatch(handler, /queue|pending.*push|setTimeout/iu, "nothing is kept for later");
   assert.match(work, /const deskKeys = laptop && activeTask === "desk" && !sheet && !phoneLinkOpen && !deskHold;/u);
   assert.match(work, /function arrivalActionable\(\): boolean \{\s*\/\/[^\n]*\r?\n\s*if \(deskHold\) return false;/u, "the arrival card cannot act during the hold");
@@ -249,4 +249,128 @@ test("HD4: auto-repeated Enter/Tab is swallowed while a participant is held, so 
   assert.match(work, /if \(event\.repeat && \(event\.key === "Enter" \|\| event\.key === "Tab"\) && document\.querySelector\(DESK_HOLD_PANEL\)\) \{ event\.preventDefault\(\); return; \}/u);
   assert.match(work, /data-hold=\{deskHold \|\| undefined\}>/u, "the hold panel carries the attribute the key guard looks for");
   assert.match(work, /role="region" aria-label="스캔 결과 상세"/u);
+});
+
+// HD7: 한글 입력기가 켜진 채 코드 칸에 찍힌 스캔. 물리 키에서 코드를 되살려 칸의 값과 견준다.
+function imeKeys(text, { start = 1000, gap = 8, terminator = "Enter", imeEnter = true } = {}) {
+  const symbols = { ":": ["Semicolon", true], "-": ["Minus", false], "_": ["Minus", true], "/": ["Slash", false] };
+  const out = [...text].map((char) => {
+    const [code, shiftKey] = /[a-z]/i.test(char) ? [`Key${char.toUpperCase()}`, char !== char.toLowerCase()]
+      : /[0-9]/.test(char) ? [`Digit${char}`, false] : symbols[char];
+    return { key: "Process", code, shiftKey, keyCode: 229, isComposing: true };
+  });
+  if (terminator) out.push({ key: imeEnter ? "Process" : "Enter", code: terminator, shiftKey: false, keyCode: imeEnter ? 229 : 13, isComposing: imeEnter });
+  return out.map((key, index) => ({ ...key, ctrlKey: false, metaKey: false, altKey: false, timeStamp: start + index * gap }));
+}
+const imeTicket = "ET:event-0ffd:T-aB3_x9";
+
+// 코드 칸 스캔: 버퍼가 알려 주는 속도(maxGap·avgGap)·바로 앞의 느린 입력(stale)과 함께 판단한다.
+function fieldScans(events, gapMs = 500) {
+  const meta = { maxGap: Infinity, avgGap: Infinity, stale: false };
+  const read_ = scanner.createScanBuffer(gapMs, undefined, meta);
+  const out = [];
+  for (const event of events) {
+    const scan = read_(event);
+    if (scan !== null) out.push({ scan, meta: { ...meta } });
+  }
+  return out;
+}
+const actionOf = (got, value, freeText = false) => scanner.fieldScanAction(got.scan, value, got.meta, freeText);
+// 키 사이 간격을 직접 정한 버스트(앞쪽 키 번호부터 간격 배열).
+function gapped(text, gaps, { start = 1000, terminator = "Enter" } = {}) {
+  const base = imeKeys(text, { terminator });
+  let at = start;
+  return base.map((key, index) => { if (index > 0) at += gaps[(index - 1) % gaps.length]; return { ...key, timeStamp: at }; });
+}
+
+test("HD7: a Hangul-mode scan in a focused code field is rebuilt from the keys and differs from the field value", () => {
+  const got = fieldScans(imeKeys(imeTicket));
+  assert.equal(got.length, 1, "one scan, uppercase and symbols intact");
+  assert.equal(got[0].scan, imeTicket);
+  assert.ok(got[0].meta.avgGap <= scanner.FAST_KEY_GAP_MS && got[0].meta.maxGap <= scanner.SCAN_MAX_GAP_MS && !got[0].meta.stale);
+  assert.equal(actionOf(got[0], "ㄸㅆ:ㄷㅍ둣-0ㄹㄹㅇ"), "intercept");
+  assert.equal(actionOf(got[0], ""), "intercept");
+  assert.equal(actionOf(got[0], imeTicket), "native", "English mode: the normal form submit stays, no double submit");
+  assert.equal(scanner.fieldScanAction(null, "anything", got[0].meta), "none");
+  // 이름 검색은 자유 입력이라 영문 상태(값이 코드와 같음)에서도 가로채 검색어를 비운다.
+  assert.equal(actionOf(got[0], imeTicket, true), "intercept");
+});
+
+test("HD7: an English-mode Tab-terminated scan also ends the burst and is left to the field when the value already matches", () => {
+  const got = fieldScans(imeKeys(imeTicket, { terminator: "Tab" }).map((key) => ({ ...key, key: key.code === "Tab" ? "Tab" : key.key })));
+  assert.equal(got.length, 1);
+  assert.equal(actionOf(got[0], imeTicket), "native", "English mode: the field holds the ticket, so Tab is not intercepted");
+  assert.equal(actionOf(got[0], "ㄸㅆ"), "intercept", "Hangul mode: Tab is intercepted and the ticket is sent once");
+});
+
+test("HD7: Enter that is IME-composing (229) still ends the burst; a second Enter after it does not make a second scan", () => {
+  const events = imeKeys(imeTicket);
+  const last = events[events.length - 1];
+  const second = { ...last, key: "Enter", keyCode: 13, isComposing: false, timeStamp: last.timeStamp + 5 };
+  assert.equal(fieldScans([...events, second]).length, 1);
+});
+
+test("HD7: scanner speed means a fast average with a tolerated outlier; steady human typing is left to the field", () => {
+  // 블루투스 스캐너·타임스탬프 흔들림: 대부분 8ms인데 한두 번 60~120ms가 끼어도 스캐너다.
+  for (const gaps of [[8, 8, 8, 8, 8, 8, 8, 60], [8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 120], [8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 100, 8, 8, 70]]) {
+    const got = fieldScans(gapped(imeTicket, gaps));
+    assert.equal(got.length, 1);
+    assert.equal(actionOf(got[0], "ㅁㅁㅁ"), "intercept", `outliers ${gaps.filter((g) => g > 40)} still count as a scanner`);
+  }
+  // 사람: 키당 100ms 안팎이 계속되면 평균이 느리다. 150ms 넘는 한 번의 멈춤도 사람이다.
+  for (const gaps of [[100], [150], [60], [8, 8, 8, 200]]) {
+    const got = fieldScans(gapped(imeTicket, gaps));
+    assert.equal(got.length, 1, "the buffer still reads it as a burst");
+    assert.equal(actionOf(got[0], "ㅁㅁㅁ"), "native", `${gaps} ms is a person`);
+  }
+  assert.deepEqual(fieldScans(imeKeys("hong", { gap: 700 })), []);
+  assert.deepEqual(fieldScans(imeKeys("T-12", { gap: 8 })), [], "too short");
+});
+
+test("HD7: typing that was interrupted just before the burst is protected, older leftovers are not", () => {
+  // 사람이 `ET:event-…:`를 치다 0.5초 넘게 멈추고, 이어서 `T-…`를 빠르게 쳐도 앞부분이 바로 앞에 버려졌으므로 스캔으로 보지 않는다.
+  const head = imeKeys("ET:event-0ffd:", { terminator: null });
+  const tail = imeKeys("T-aB3_x9", { start: 2400 });
+  const partial = fieldScans([...head, ...tail]);
+  assert.equal(partial.length, 1);
+  assert.equal(partial[0].scan, "T-aB3_x9");
+  assert.equal(partial[0].meta.stale, true);
+  assert.equal(actionOf(partial[0], "ET:event-0ffd:T-aB3_x9"), "native");
+  assert.equal(actionOf(partial[0], "ET:event-0ffd:T-aB3_x9", true), "intercept", "the name search ignores stale: a fast ticket-shaped burst there is always a scan");
+  // 한글 이름을 치고(Enter·Backspace 없이) 1분 뒤 같은 칸에서 진짜 스캔: 이름은 오래전 일이라 막지 않는다.
+  const name = imeKeys("honggildong", { terminator: null }).map((key, index) => ({ ...key, timeStamp: 1000 + index * 150 }));
+  const later = fieldScans([...name, ...imeKeys(imeTicket, { start: 61000 })]);
+  assert.equal(later.length, 1);
+  assert.equal(later[0].meta.stale, false, "typed a minute earlier, so not stale");
+  assert.equal(actionOf(later[0], "ㅎㅗㅇ"), "intercept");
+  // 다음 스캔은 다시 정상이고, 칸이 바뀌면(reset) 남은 글자는 버려진다.
+  const next = fieldScans([...head, ...tail, ...imeKeys(imeTicket, { start: 9000 })]);
+  assert.equal(next[1].scan, imeTicket);
+  assert.equal(next[1].meta.stale, false);
+  const meta = { maxGap: Infinity, avgGap: Infinity, stale: false };
+  const read_ = scanner.createScanBuffer(500, undefined, meta);
+  for (const key of head) read_(key);
+  read_.reset();
+  const after = imeKeys(imeTicket, { start: 1200 }).map(read_).filter((v) => v !== null);
+  assert.deepEqual([...after], [imeTicket]);
+  assert.equal(meta.stale, false, "reset forgets the half-typed text");
+});
+
+test("HD7: the screen feeds the code fields and the name search to the buffer, guards like the global scan, and swallows the IME tail", () => {
+  assert.match(work, /SCAN_FIELDS = new Set\(\["staff-ticket", "reward-lookup-ticket", "staff-manual-search"\]\)/u);
+  assert.match(work, /fieldScanAction\(scan, target\.value, fieldMeta, target\.id === "staff-manual-search"\)/u);
+  assert.match(work, /SUFFIX_GAP_MS\) \{ event\.preventDefault\(\)/u, "the second Enter of the same scan is swallowed");
+  assert.match(work, /target\.blur\(\);\s*target\.focus\(\);/u, "composition is committed first, and focus returns so the result moves it to the primary button");
+  assert.match(work, /addEventListener\("focusin", onFocusIn, true\)[\s\S]*?readField\.reset\(\)|readField\.reset\(\)[\s\S]*?"focusin"/u, "the buffer is emptied when focus enters a field");
+  // 늦게 확정되는 한글: 가로챈 직후 세 칸의 onChange는 무시한다.
+  assert.equal((work.match(/lateImeInput\(\)/gu) ?? []).length, 4, "the definition plus one guard in each of the three field onChange handlers");
+  // 전역 스캔과 같은 거절(스캐너 처리·보류·준비 안 됨·영수증 확인·경품 요청)을 쓴다.
+  assert.match(work, /function onScannerCode\(code: string\) \{\s*if \(selfBooth\) return;\s*if \(scanRefused\(\)\) return;/u);
+  const refused = work.slice(work.indexOf("function scanRefused"), work.indexOf("function onFieldScan"));
+  for (const guard of ["receiptRefreshRef.current", "rewardRequestRef.current", "pendingScanRef.current", "scanBusyRef.current", "deskHold", "!ready"]) assert.ok(refused.includes(guard), `refused while ${guard}`);
+  assert.match(work, /function onFieldScan[\s\S]*?if \(scanRefused\(\)\) \{[\s\S]*?setTicket\(""\)[\s\S]*?return;\s*\}[\s\S]*?setTicket\(code\);\s*void submitTicket\(code\)/u, "the field only shows the ticket when a submit really starts");
+  assert.match(work, /fieldId === "staff-manual-search"\) \{[\s\S]*?onScannerCode\(code\);\s*setManualQuery\(""\)/u);
+  assert.match(work, /rewardLookupRefused\(\)\) \{\s*setScannerNotice[\s\S]*?setRewardLookupTicket\(""\)[\s\S]*?loadRewards\(\{ ticket: code\.trim\(\) \}\)/u);
+  // 사유 칸은 그대로 자기 입력을 지킨다.
+  assert.match(work, /target\.id === "staff-reentry-reason" \|\| target\.id === "correct-reason"/u);
 });

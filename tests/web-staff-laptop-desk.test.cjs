@@ -93,9 +93,9 @@ test("a staff account still sees only what it was assigned", () => {
 
 test("the desk screen: scanner without focus, result held on wide screens, auto print on entry", () => {
   assert.match(work, /window\.addEventListener\("keydown", onKey, true\)/u);
-  assert.match(work, /<ScannerKeys onScan=\{onScannerCode\} \/>/u);
+  assert.match(work, /<ScannerKeys onScan=\{onScannerCode\} onFieldScan=\{onFieldScan\} \/>/u);
   // A held result (unconfirmed, locked or needing a decision) refuses the next scan.
-  const handler = work.slice(work.indexOf("function onScannerCode"), work.indexOf("const resultPerson"));
+  const handler = work.slice(work.indexOf("function scanRefused"), work.indexOf("const resultPerson"));
   for (const hold of ["result.uncertain", "writeLocked", "pendingScanRef.current", "printPending", "rewardHold", "!ready", "deskHold"]) assert.ok(handler.includes(hold), `scanner waits on ${hold}`);  // deskHold: 2026-12-16 HD1
   // Reopened 2026-11-25: the console screen returns to waiting by itself; a laptop offers no camera.
   // Superseded for a desk-mode desk by 2026-12-16 HD1 (docs/design-decisions.md): its result stays until 「다음 참가자」 (see web-staff-desk-hold). The flag below still serves kiosk, tablet and the camera band.
