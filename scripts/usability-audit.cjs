@@ -1,4 +1,5 @@
 'use strict';
+const { openPlayHub } = require('./attendee-play-hub.cjs');
 const assert = require('node:assert/strict');
 const { messageStep, openStudioPanel, chooseScheduleDate, openMessagePanel, closeMessagePanel, openMessageMore, openRecipientList, confirmMessageSend } = require('./ui-journey-helpers.cjs');
 
@@ -1065,7 +1066,7 @@ async function main() {
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // 2026-12-01: 게임·투표·부스 인증은 홈의 '참여하기' 허브 안으로 모였다(한 걸음이 늘어난다).
-        await act(task, () => page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click());
+        await act(task, () => openPlayHub(page));
         await act(task, () => page.getByRole('button', { name: /스탬프 투어/ }).first().click());
         // 2026-12-16: 스탬프 투어 화면은 카메라 스캔이 기본이고, 코드 입력은 「QR을 읽을 수 없나요? 코드로 입력하기」 접힘 안에 있다(한 걸음 더).
         await act(task, () => page.locator('summary', { hasText: '코드로 입력하기' }).first().click());
@@ -1111,7 +1112,7 @@ async function main() {
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // 2026-12-01: 게임·투표·부스 인증은 홈의 '참여하기' 허브 안으로 모였다(한 걸음이 늘어난다).
-        await act(task, () => page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click());
+        await act(task, () => openPlayHub(page));
         await act(task, () => page.getByRole('button', { name: /^투표\/설문/ }).first().click());
         await page.locator('[aria-label="투표 대상 팀"]').waitFor({ state: 'visible', timeout: 15000 });
         await act(task, () => page.getByLabel(`${seed.teamName} 선택`, { exact: true }).click());
@@ -1715,7 +1716,7 @@ async function main() {
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // 2026-12-01: 게임·투표·부스 인증은 홈의 '참여하기' 허브 안으로 모였다(한 걸음이 늘어난다).
-        await act(task, () => page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click());
+        await act(task, () => openPlayHub(page));
         await act(task, () => page.getByRole('button', { name: /^럭키드로우/ }).first().click());
         const issue = page.getByRole('button', { name: '럭키번호 발급', exact: true });
         const issuedNumber = page.getByText(/[0-9]+번/).first();
@@ -1768,7 +1769,7 @@ async function main() {
         await verifySkipLink(page, task);
         await installScrollCounter(page);
         // 2026-12-01: 게임·투표·부스 인증은 홈의 '참여하기' 허브 안으로 모였다(한 걸음이 늘어난다).
-        await act(task, () => page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).first().click());
+        await act(task, () => openPlayHub(page));
         await act(task, () => page.getByRole('button', { name: /룰렛 이벤트/ }).first().click());
         const start = page.getByRole('button', { name: 'START · 서버 추첨 시작', exact: true });
         await start.waitFor({ state: 'visible', timeout: 15000 });

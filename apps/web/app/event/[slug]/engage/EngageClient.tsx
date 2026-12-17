@@ -30,6 +30,18 @@ import { mayHaveTicket, signupAvailability, type SignupAvailability } from "../s
 import { publicRecoveryContact } from "../../../../lib/public-recovery-contact";
 import { asRecord, text } from "../../../../lib/json-guards";
 import { useScrollEdgeCue } from "../../../../lib/use-scroll-edge-cue";
+import { HOME_MENU_LABELS } from "../../../../lib/attendee-home-extras";
+
+// What the screen says when the home's row opened a kind that has nothing open yet (기획안 p107: a menu switched on is a row
+// at once). One line each, in the plan's name for the kind.
+const WAITING_KINDS: Record<string, { label: string; none: string }> = {
+  poll: { label: HOME_MENU_LABELS.vote, none: "아직 열린 투표·설문이 없어요." },
+  quiz: { label: HOME_MENU_LABELS.quiz, none: "아직 열린 퀴즈가 없어요." },
+  qa: { label: HOME_MENU_LABELS.qa, none: "아직 열린 Q&A가 없어요." },
+  survey: { label: HOME_MENU_LABELS.survey, none: "아직 열린 만족도 평가가 없어요." },
+  photo: { label: HOME_MENU_LABELS.photo, none: "아직 열린 포토 이벤트가 없어요." },
+  board: { label: HOME_MENU_LABELS.board, none: "아직 열린 행사 게시판이 없어요." },
+};
 
 // The upload limit of a shared photo; a larger phone photo is shrunk to fit (lib/image-fit).
 const PHOTO_UPLOAD_MAX_BYTES = 600000;
@@ -1271,6 +1283,11 @@ export default function EngageClient({ slug }: { slug: string }) {
   // A program picked in the catalog (?program=) opens as its own work screen: its title is the screen title and
   // nothing else of the list is rendered or commandable. The plain /engage address keeps the whole list.
   const focused = requestedProgram ? state.modules.find((module) => module.id === requestedProgram) ?? null : null;
+  // The home's row opened a kind (?type=) the event has no published program of: say 준비 중 instead of another kind's list.
+  // One name per kind for the header, the waiting line and the tab: the quiz carries the operator's own menu title when there is one.
+  const kindName = (type: string, fallback: string) => type === "quiz" ? state.quizConfig.menuTitle || HOME_MENU_LABELS.quiz : fallback;
+  const homeKind = !focused && !requestedProgram && typeOrder.includes(activeType) && new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).has("type") && WAITING_KINDS[activeType] ? { ...WAITING_KINDS[activeType], label: kindName(activeType, WAITING_KINDS[activeType].label) } : undefined;
+  const waitingKind = !focused && !requestedProgram && !typeOrder.includes(activeType) && WAITING_KINDS[activeType] ? { ...WAITING_KINDS[activeType], label: kindName(activeType, WAITING_KINDS[activeType].label) } : undefined;
   const currentType = typeOrder.includes(activeType) ? activeType : requestedType ?? (state.quizLive && typeOrder.includes("quiz") ? "quiz" : typeOrder[0]) ?? "";
   // During a live quiz the phone shows the current question only, never the whole list.
   const liveQuiz = state.quizLive;
@@ -1437,13 +1454,17 @@ export default function EngageClient({ slug }: { slug: string }) {
   };
   return surface(
     <>
-      {detailHeader(focused ? focused.title : "참여하기", state.eventName, backHref, backLabel)}
+      {detailHeader(focused ? focused.title : waitingKind ? waitingKind.label : homeKind ? homeKind.label : "참여하기", state.eventName, backHref, backLabel)}
       {receiptRecovery}{pendingRecovery}
 
       {notice ? <AttendeeStateMessage kind="info" icon="check" title={notice} /> : null}
       {requestedProgram && !focused ? <AttendeeStateMessage kind="info" icon="check" title="선택한 프로그램은 현재 표시할 수 없습니다. 이용 가능한 프로그램을 확인하세요." /> : null}
       {!state.approved ? (
         <AttendeeStateMessage kind="info" title="참가 확정 후 참여할 수 있습니다.">{focused ? "이 프로그램의 내용은 미리 확인할 수 있습니다." : "프로그램 목록은 미리 확인할 수 있습니다."}</AttendeeStateMessage>
+      ) : null}
+
+      {waitingKind ? (
+        <AttendeeStateMessage kind="empty" icon="clock" title={`${waitingKind.label} 준비 중`}>{waitingKind.none} 운영자가 열면 여기서 참여할 수 있어요.</AttendeeStateMessage>
       ) : null}
 
       {!focused && liveQuiz ? (
@@ -1456,7 +1477,7 @@ export default function EngageClient({ slug }: { slug: string }) {
         </section>
       ) : null}
 
-      {!focused && progressTotal > 0 && !liveQuiz ? (
+      {!focused && !waitingKind && progressTotal > 0 && !liveQuiz ? (
         <section className={styles.progress} aria-label="내 참여 현황">
           <span className={styles.progressIcon} data-done={progressDone === progressTotal || undefined}><AttendeeIcon name={progressDone === progressTotal ? "check" : "user"} size={22} /></span>
           <div className={styles.progressText}>
@@ -1468,7 +1489,7 @@ export default function EngageClient({ slug }: { slug: string }) {
         </section>
       ) : null}
 
-      {!focused && typeOrder.length > 1 ? (
+      {!focused && !waitingKind && typeOrder.length > 1 ? (
         <TypeTabs>
           {typeOrder.map((type) => {
             const todo = state.approved && state.modules.some((module) => module.type === type && ["poll", "quiz", "survey"].includes(module.type) && module.status !== "CLOSED" && !state.submittedModuleIds.includes(module.id));
@@ -1481,7 +1502,7 @@ export default function EngageClient({ slug }: { slug: string }) {
             const url = new URL(window.location.href);
             if (url.searchParams.has("type")) { url.searchParams.set("type", type); window.history.replaceState(window.history.state, "", url); }
           }}>
-              <AttendeeIcon name={typeIcon(type)} size={18} />{type === "quiz" && state.quizConfig.menuTitle ? state.quizConfig.menuTitle : typeLabel(type)}
+              <AttendeeIcon name={typeIcon(type)} size={18} />{kindName(type, typeLabel(type))}
               {todo ? <span className={styles.todoDot} role="img" aria-label="아직 참여하지 않은 프로그램이 있습니다" /> : null}
               {allDone ? <span className={styles.tabDone} role="img" aria-label="제출 완료"><AttendeeIcon name="check" size={16} /></span> : null}
             </button>;
@@ -1494,7 +1515,7 @@ export default function EngageClient({ slug }: { slug: string }) {
           <ul className={`${styles.moduleList} ${styles.focusedList}`}>{renderModule(focused, 0, false)}</ul>
           <p className={styles.otherPrograms}><ProductLink variant="ghost" href={hubHref}>다른 참여 보기 <span aria-hidden="true">→</span></ProductLink></p>
         </>
-      ) : state.modules.length ? (
+      ) : waitingKind ? null : state.modules.length ? (
         <ul className={styles.moduleList}>
           {activeModules.map((module, index) => renderModule(module, index, false))}
           {doneModules.length ? (

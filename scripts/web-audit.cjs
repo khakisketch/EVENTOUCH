@@ -1,4 +1,5 @@
 'use strict';
+const { openPlayHub } = require('./attendee-play-hub.cjs');
 
 // Accessibility + overflow + attendee-home geometry audit for the new
 // Next.js app (apps/web) against an isolated fixture.
@@ -165,13 +166,12 @@ async function attendeeHomeNavigation(page, label, failures, navigate = true) {
       break;
     }
   }
-  // 참여하기 허브 is the last of the extra menus (기획안 p107): the games the operator switched on are its rows (locked without a ticket).
-  const hubRow = page.getByRole('button', { name: /^참여 프로그램 모두 보기/ });
-  if (!await hubRow.count()) {
-    failures.push(`${label}: the 참여 프로그램 모두 보기 row is missing from the extra menus`);
+  // 2026-12-17 (기획안 p107): the extra menus have no 참여 프로그램 모두 보기 row; the 참여하기 list is still a screen (deep link) whose rows are the games the operator switched on.
+  if (await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).count()) {
+    failures.push(`${label}: the 참여 프로그램 모두 보기 row is back on the home`);
     return;
   }
-  await hubRow.click();
+  await openPlayHub(page);
   for (const row of [/럭키드로우/, /룰렛 이벤트/, /스탬프 투어/]) {
     if (!await page.getByRole('region', { name: '참여할 수 있는 것' }).getByRole('button', { name: row }).first().isVisible()) failures.push(`${label}: the 참여하기 hub lost the ${row} row`);
   }

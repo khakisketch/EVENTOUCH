@@ -1,4 +1,5 @@
 'use strict';
+const { openPlayHub } = require('./attendee-play-hub.cjs');
 const { messageStep, selectDrawStage, openRecipientList, openMessageMore } = require('./ui-journey-helpers.cjs');
 // The roulette settings sit in a collapsed disclosure of the roulette card.
 async function openRouletteSettings(page) {
@@ -311,7 +312,7 @@ async function main() {
     const openPlayGame = async (title) => {
       const back = mobile.getByRole('button', { name: /^(참여하기로|참가자 홈으로) 돌아가기$/ });
       if (await back.count()) await back.click();
-      if (await mobile.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).count()) await mobile.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
+      await openPlayHub(mobile);
       await mobile.getByRole('button', { name: new RegExp(`^${title}`) }).click();
     };
     await openPlayGame('투표/설문');

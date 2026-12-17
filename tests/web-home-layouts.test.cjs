@@ -242,7 +242,7 @@ test('a menu that needs a ticket never sits above one the attendee can use', () 
   const firstLocked = all.findIndex((row) => row.locked);
   assert.ok(firstLocked > 0, 'the usable rows come first');
   assert.ok(all.slice(0, firstLocked).every((row) => !row.locked) && all.slice(firstLocked).every((row) => row.locked), 'a locked row never sits above a usable one');
-  assert.deepEqual(all.slice(0, firstLocked).map((row) => row.label.split(' ')[0]), ['행사장', '참여'], 'the venue row and the hub are the usable ones');
+  assert.deepEqual(all.slice(0, firstLocked).map((row) => row.label.split(' ')[0]), ['행사장'], 'the venue row is the only usable one (no hub row)');
   const open = extrasNav.querySelector('[data-home-extras-open]'), locked = extrasNav.querySelector('[data-home-extras-locked]'), panel = extrasNav.querySelector('[data-home-ticket-panel]');
   assert.ok(open && locked && panel, 'three parts: usable rows, the explanation, the locked rows');
   assert.ok((open.compareDocumentPosition(panel) & 4) && (panel.compareDocumentPosition(locked) & 4), 'in that order');
@@ -301,18 +301,15 @@ test('games gather in one 참여하기 hub, the detail header is a quiet bar, an
   assert.match(extras, /for \(const key of visibleMenuKeys\(homeMenus,/u, 'the extra rows read the same filter');
   // W56: the rule lives in homeEntries so the console compares what the home really draws.
   assert.match(landing, /play: playMenuKeys\(homeMenus, unavailable, rankedVote\)\.length > 0 \|\| hasPrograms,/u);
-  // Reopened 2026-12-16 (기획안 p107·p112): the 프로그램 tile is the program page (timetable and detail), no longer the hub. The hub stays
-  // the secondary path, as the last row under the tiles (「참여 프로그램 모두 보기」), with the same enabled set and live line.
-  assert.match(landing, /const play = playCircle\(drawn\.play, programs, roulette,/u, 'the hub row line follows the same enabled set');
-  assert.match(landing, /playListed=\{drawn\.play\}/u);
-  assert.match(landing, /playNote=\{play\?\.note\}/u);
+  // Reopened 2026-12-16 (기획안 p107·p112): the 프로그램 tile is the program page (timetable and detail), no longer the hub.
+  // 2026-12-17: the hub is no row under the tiles either (p107 has none), and there is no story circle for it: no playCircle on the landing.
+  assert.doesNotMatch(landing, /playCircle|HomePlayCircle/u, 'no story circle path');
+  assert.doesNotMatch(landing, /playListed=|playNote=/u, 'the extra menus no longer take a hub row');
   assert.doesNotMatch(tiles, /onOpen\?\.\("(lucky|roulette|vote|stamp|play)"\)/u, 'no per-game tile and no hub tile');
-  const hidden = renderHome({ unavailable: ['lucky', 'roulette', 'vote', 'stamp'], programs: [{ id: 'p1', title: '열린 투표', status: 'OPEN' }] });
-  assert.equal(hidden.querySelector('[data-home-extras]'), null, 'with every game off and no published program the home draws no hub row');
+  const hidden = renderHome({ unavailable: ['lucky', 'roulette', 'vote', 'stamp', 'quiz', 'qa', 'survey', 'photo', 'board', 'venue'], programs: [{ id: 'p1', title: '열린 투표', status: 'OPEN' }] });
+  assert.equal(hidden.querySelector('[data-home-extras]'), null, 'with every feature off the home draws no extra row');
   const open = renderHome({ hasPrograms: true, hasTicket: true, programs: [{ id: 'p1', title: '열린 투표', type: 'poll', status: 'OPEN' }] });
-  const hubRow = [...open.querySelectorAll('[data-home-extras] button')].find((button) => /참여 프로그램 모두 보기/u.test(button.textContent));
-  assert.match(hubRow.textContent, /1개 진행 중/u, 'the hub row says how many are open');
-  assert.equal(hubRow.hasAttribute('disabled'), false, 'the hub is reachable without a ticket too: it explains what the ticket opens');
+  assert.equal([...open.querySelectorAll('[data-home-extras] button, [data-home-extras] a')].some((node) => /참여 프로그램 모두 보기/u.test(node.textContent)), false, 'no hub row');
   assert.doesNotMatch(landing, /참여 콘텐츠 보기/u, 'the separate engage link is folded into the hub');
   assert.match(shell, /activeTab === "play" && \(\s*<PlayHub/su, 'the hub is a home tab, so back, focus and the unsaved-work guard behave like the others');
   // 2026-12-08 (Y7): each program is listed by its own title and opens its own work screen, still with the route back to the hub.
