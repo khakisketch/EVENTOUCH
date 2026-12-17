@@ -290,6 +290,9 @@ function admissionHoldDetails(value: unknown, code = ""): { waiting: boolean; ca
   };
 }
 
+// How often an idle, visible desk screen re-reads its staff scope (HD8).
+const DESK_POLL_MS = 15000;
+
 function deskFromAddress(): { id: string; direction: DeskDirection | null } {
   const query = new URLSearchParams(window.location.search);
   return { id: query.get("desk") ?? "", direction: deskDirection(query.get("as") ?? "") };
@@ -954,8 +957,19 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     );
   }
 
-  async function load(silent = false, signal?: AbortSignal): Promise<boolean> {
+  // Background reads (quiet) only look: they never show the refreshing state, never raise an error banner,
+  // and give way to anything the operator is doing, because a later scan or command owns its own refresh.
+  function quietBlocked(): boolean {
+    return Boolean(
+      document.visibilityState !== "visible" || loadRequestRef.current || scanBusyRef.current || pendingScanRef.current ||
+      pendingCorrectRef.current || receiptRefreshRef.current || directionConfirmRef.current ||
+      [...pendingRewardCommandsRef.current.values()].some((entry) => entry.uncertain)
+    );
+  }
+
+  async function load(silent = false, signal?: AbortSignal, quiet = false): Promise<boolean> {
     if (!silent && pendingScanRef.current) return false;
+    if (quiet && quietBlocked()) return false;
     const requestedEvent = targetEventId;
     loadRequestRef.current?.abort();
     const controller = new AbortController();
@@ -963,7 +977,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     const isCurrent = () => currentEventRef.current === requestedEvent && loadRequestRef.current === controller;
     // A post-scan refresh must not unmount the result the operator just
     // read: only the first load takes over the screen.
-    setRefreshing(silent);
+    setRefreshing(silent && !quiet);
     if (!silent) {
       setLoading(true);
       setMissingAssignment(false);
@@ -973,6 +987,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     try {
       const { status, state, clock } = await readStaffBootstrap(controller, signal);
       if (!isCurrent()) return false;
+      // A scan or command that started while this read was in the air owns the next refresh.
+      if (quiet && (scanBusyRef.current || pendingScanRef.current || pendingCorrectRef.current || receiptRefreshRef.current || directionConfirmRef.current)) return false;
       if (status === 401) {
         lastLoadedScopeRef.current = null;
         if (silent) { setSessionExpired(true); setLoadError("업무 정보를 다시 확인하려면 로그인과 행사 접근 권한을 확인하세요."); return false; }
@@ -982,6 +998,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         return false;
       }
       if (!state) {
+        if (quiet) return false;
         lastLoadedScopeRef.current = null;
         setLoadError("업무 정보를 불러오지 못했습니다.");
         return false;
@@ -1082,6 +1099,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       return true;
     } catch (error) {
       if (!isCurrent()) return false;
+      // A background read that fails keeps the last good screen; the next tick or a scan tells the truth.
+      if (quiet) return false;
       lastLoadedScopeRef.current = null;
       setLoadError(staffReadErrorMessage(error));
       return false;
@@ -1132,6 +1151,28 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetEventId]);
+
+  // HD8: another screen (a second tab, a phone) may switch this desk's direction. The staff scope is
+  // otherwise only re-read after scans, so a visible, idle desk screen re-reads it quietly: every 15 s,
+  // when the tab gets focus, and when it becomes visible again. A changed direction then goes through
+  // the same direction review as any other change; nothing here touches the held result or typed input.
+  const quietReloadRef = useRef<() => void>(() => {});
+  quietReloadRef.current = () => {
+    if (loading || refreshing || switching || submitting || correcting || confirmingDirection || !scope || !deskId) return;
+    void load(true, undefined, true);
+  };
+  useEffect(() => {
+    const tick = () => quietReloadRef.current();
+    const onVisible = () => { if (document.visibilityState === "visible") tick(); };
+    const timer = window.setInterval(tick, DESK_POLL_MS);
+    window.addEventListener("focus", tick);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", tick);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
 
   // A reload keeps only a scoped pointer. Do not start a new staff task until
   // its status is checked or explicitly dismissed and the assignment and
@@ -1751,6 +1792,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       deskDirectionReviewsRef.current = remaining;
       setDeskDirectionReviews(remaining);
       rememberDeskInAddress(id, current);
+      setSwitchError("");
       // The one start button confirms the direction and opens the camera; the camera is the next thing to use.
       if (startCamera) setCameraOpen(true);
       else window.requestAnimationFrame(() => document.getElementById("staff-desk")?.focus());
@@ -2246,9 +2288,19 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   async function switchDirection(next: "IN" | "OUT") {
     const desk = selectedDesk;
     // 스태프 계정은 배정된 데스크의 방향을 바꾸지 못한다(desk.save는 현장 운영 권한). 서버가 막기 전에 화면이 먼저 꺼 둔다.
-    if (!desk || desk.action === next || switching || writeLocked || !operatorViewer) return;
+    if (!desk || switching || writeLocked || !operatorViewer) return;
     setSwitching(true);
     setSwitchError("");
+    if (desk.action === next) {
+      // The screen already shows this direction, yet the person pressed it: this screen may be stale
+      // (another screen switched the desk). Read the real state; a changed direction opens the review.
+      const fresh = await load(true);
+      const now = lastLoadedScopeRef.current?.desks.find((item) => item.id === desk.id);
+      if (!fresh) setSwitchError("데스크 상태를 다시 읽지 못했습니다. 연결을 확인하고 다시 눌러 주세요.");
+      else if (deskDirection(now?.action) === next && !deskDirectionReviewsRef.current[desk.id]) setSwitchError(`이미 ${next === "IN" ? "입장" : "퇴장"} 업무로 바뀌어 있습니다. 화면을 최신 상태로 맞췄습니다.`);
+      setSwitching(false);
+      return;
+    }
     const mode = desk.mode || "desk";
     const sent = await sendDesk("desk.save", "", {
       id: desk.id, name: desk.name, action: next, mode, open: true, nametag: desk.nametag !== false,
@@ -2256,7 +2308,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       expectedDesk: { name: desk.name, action: desk.action, mode, open: desk.open !== false },
     });
     if (!sent.ok) {
-      setSwitchError(sent.message);
+      // Another screen changed the desk first (409): show the real state and say why nothing changed.
+      if (sent.status === 409 || sent.code === "DESK_CHANGED") await load(true);
+      setSwitchError(sent.message || "방향을 바꾸지 못했습니다. 다시 시도해 주세요.");
       setSwitching(false);
       return;
     }
