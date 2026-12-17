@@ -1,9 +1,10 @@
 import { VStack } from "@astryxdesign/core/VStack";
 import { Suspense, type ReactNode } from "react";
-import { CONSOLE_PAGES, consolePageDescription, railPageFor, type ConsolePageId } from "../console-navigation";
+import { CONSOLE_PAGES, MENU_USE_FEATURE, consolePageDescription, railPageFor, type ConsolePageId } from "../console-navigation";
 import ConsolePageHeader, { type ConsolePageBack } from "./ConsolePageHeader";
 import styles from "./console-ui.module.css";
 import EventCloseReturn from "./EventCloseReturn";
+import FeatureUseSwitch from "./FeatureUseSwitch";
 import type { CloseSnapshot } from "../console-event-close";
 
 type ConsolePageProps = {
@@ -128,6 +129,7 @@ export default function ConsolePage({
       {eventId && ["settings", "participants", "participantOnsite", "participantRegistration", "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "draws", "drawsVote", "messages", "messageTemplates", "messageScheduled", "messageCompose"].includes(pageId) ? (
         <Suspense fallback={null}><EventCloseReturn eventId={eventId} pageId={closePageFor(pageId)} snapshot={closeSnapshot} noticeStatus={closeNoticeStatus} archiveControl={closeArchiveControl} archiveOpen={closeArchiveOpen} /></Suspense>
       ) : null}
+      {eventId && !title && MENU_USE_FEATURE[pageId] ? <FeatureUseSwitch eventId={eventId} pageId={pageId} /> : null}
       {toolbar ?? null}
       {feedback ?? null}
       {sectionLayout === "sidebar" ? (

@@ -45,10 +45,10 @@ test('the program rows ignore `stamp`: the server accepts no stamp program, so a
   const none = { features: [], canManageEvidencePhotos: false };
   for (const pageId of ['booths', 'boothsStaff']) {
     assert.equal(nav.isMenuPageVisible(pageId, stampOnly), true, `${pageId} follows stamp`);
-    assert.equal(nav.isMenuPageVisible(pageId, none), false, `${pageId} is hidden without stamp`);
+    assert.equal(nav.isMenuPageVisible(pageId, none), true, `${pageId} stays in the menu without stamp (its screen carries the 사용함/사용안함 switch)`);
   }
   for (const pageId of ['programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsPhoto', 'programsBoard', 'programs']) {
-    assert.equal(nav.isMenuPageVisible(pageId, stampOnly), false, `${pageId} is not shown by stamp alone`);
+    assert.equal(nav.isMenuPageVisible(pageId, stampOnly), pageId !== 'programs', `${pageId}: the rows are always there; only the 참여 프로그램 tab page follows its kinds`);
   }
   assert.equal(nav.isMenuPageVisible('rewards', { features: ['reward'], canManageEvidencePhotos: false }), true);
   assert.equal(nav.isMenuPageVisible('rewards', stampOnly), false);
