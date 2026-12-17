@@ -104,7 +104,7 @@ test("the desk screen: scanner without focus, result held on wide screens, auto 
   assert.match(work, /const laptop = wide && finePointer;/u);
   assert.match(work, /const cameraOffered = !laptop && !selfBooth && !noCamera;/u);
   assert.match(work, /\{autoMs && !holdForNextScan && !printPending \? <AutoAdvance/u);
-  assert.match(work, /setPrintJob\(autoPrintRef\.current && isDesk && !recordStatus && scanAction === "IN" && participantId/u, "only a fresh entry prints by itself");
+  assert.match(work, /setPrintJob\(autoPrintRef\.current && isDesk && !recordStatus && scanAction === "IN" && participantId && !okResult\.reentry &&/u, "only a fresh entry prints by itself: a re-entry (server-reported) never auto-prints, even when this tab did not print it");
   assert.match(work, /autoPrintRef\.current = autoPrint && wide;/u);
   assert.match(work, /--kiosk-printing/u, "silent printing is explained as a browser start option");
   assert.match(work, /const deskCameraTile = \(wide && activeTask === "desk"\) \|\| Boolean\(arrivalCard\.arrival\);/u, "on a laptop desk, or with a person on the card, the camera is a quiet fallback");

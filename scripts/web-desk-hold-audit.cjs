@@ -307,6 +307,20 @@ async function main() {
     await shot(autoPage, '13-auto-print-done-1280');
     await result(autoPage).getByRole('button', { name: '다음 참가자', exact: true }).click();
     pass('with automatic printing the primary takes focus once the print went out, and the paper-check line is not doubled');
+    // 11b-2) 재입장은 자동 인쇄를 건너뛴다: 퇴장한 사람(a)을 이 탭(뽑은 기억 없음)에서 다시 입장시키면 인쇄 창을 열지 않는다.
+    // 처음 입장 때 받은 명찰이 있다. 잃어버린 경우에만 보조 「네임택 인쇄」로 직접 뽑는다.
+    const printedBefore = await printed(autoPage);
+    await scan(autoPage, a.ticket);
+    await waitForResult(autoPage, a, '재입장 처리됨');
+    await autoPage.waitForTimeout(1500);
+    assert.equal(await printed(autoPage), printedBefore, 'a re-entry does not open the print dialog by itself');
+    assert.equal(await result(autoPage).getByText(/명찰 인쇄를 준비|인쇄 창에 출력을 보냈습니다/).count(), 0, 'no automatic print status for a re-entry');
+    const reentryButtons = await buttonNames(autoPage);
+    assert.ok(reentryButtons.includes('다음 참가자'), `re-entry buttons: ${reentryButtons}`);
+    assert.ok(!reentryButtons.includes('인쇄 없이 다음'), 're-entry is not held at the print step');
+    await shot(autoPage, '13b-auto-print-reentry-skipped-1280');
+    await result(autoPage).getByRole('button', { name: '다음 참가자', exact: true }).click();
+    pass('with automatic printing on, a re-entry does not print and goes straight to 다음 참가자');
 
     // 11c) 스태프 계정(DESK-03·06): 배정된 데스크는 같은 주소로 열고(방향 전환 없음), 배정 밖 데스크는 찾을 수 없다. 배정을 회수하면 다음 스캔은 서버가 거절한다.
     // 쿠키를 넣지 않고 실제 로그인 화면으로 들어온다(DESK-04): 스태프도 /staff로 돌려지지 않고 이 주소의 데스크로 온다(리뷰 P1-1).

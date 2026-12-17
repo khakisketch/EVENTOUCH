@@ -1673,7 +1673,9 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       };
       setResult(okResult);
       setLastScan(okResult);
-      setPrintJob(autoPrintRef.current && isDesk && !recordStatus && scanAction === "IN" && participantId &&
+      // 재입장(퇴장했다가 다시 들어온 사람)은 처음 입장 때 명찰을 받았으니 저절로 뽑지 않는다. 이 탭이 뽑은 기억이 없어도
+      // (다른 데스크·새로 고침) 서버가 알려 준 재입장이면 건너뛴다. 잃어버린 명찰은 「네임택 인쇄」로 직접 뽑는다.
+      setPrintJob(autoPrintRef.current && isDesk && !recordStatus && scanAction === "IN" && participantId && !okResult.reentry &&
           selectedDesk?.nametag !== false && !printedParticipantsRef.current.has(participantId)
         ? { result: okResult, status: "pending" } : null);
       setHanded("");
