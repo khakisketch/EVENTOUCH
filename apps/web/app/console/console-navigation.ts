@@ -193,12 +193,25 @@ export const ITEM_FEATURE: Partial<Record<ConsolePageId, string>> = {
   booths: "stamp",
   boothsStaff: "stamp",
 };
+/**
+ * Screens that carry the 「사용함/사용안함」 switch at the top (v1.2 step 5, proposal p41~p83): the row is always in the menu (owner), and the
+ * switch is the same stored event feature as 「기본 설정 › 운영 기능」. 부스 이용 인증형 and 스탭 인증형 share `stamp`.
+ */
+export const MENU_USE_FEATURE: Partial<Record<ConsolePageId, string>> = { ...ITEM_FEATURE, contentVenue: "venue" };
 /** Pages under a row that exist only while a feature is on: 경품 지급 tab by `reward`, 무대 진행 tab by `draw`, 순위 투표 tab by `poll`. */
 const PAGE_FEATURE_ANY: Partial<Record<ConsolePageId, readonly string[]>> = {
   rewards: ["reward"],
   draws: ["draw", "poll"],
   drawsVote: ["poll"],
   programs: PROGRAM_TAB_FEATURES,
+};
+/**
+ * v1.2 step 5 (owner): the feature rows (럭키드로우 … 스탭 인증형) are always in the menu; their screen carries the 사용함/사용안함 switch.
+ * Which row holds a shared screen (경품 지급, 무대 진행) still follows the features that are on: a row "serves" a screen only while its
+ * own feature is on (railPageFor).
+ */
+const ROW_SERVES_FEATURE: Partial<Record<ConsolePageId, readonly string[]>> = {
+  ...PAGE_FEATURE_ANY,
   ...Object.fromEntries(Object.entries(ITEM_FEATURE).map(([page, feature]) => [page, [feature as string]])),
 };
 
@@ -252,7 +265,14 @@ const PARENT_CANDIDATES: Partial<Record<ConsolePageId, readonly ConsolePageId[]>
  */
 export function railPageFor(pageId: ConsolePageId, context?: MenuVisibilityContext): ConsolePageId {
   const candidates = PARENT_CANDIDATES[pageId];
-  if (context && candidates) return candidates.find((candidate) => isMenuPageVisible(candidate, context)) ?? candidates[0];
+  if (context && candidates) {
+    const serves = (candidate: ConsolePageId) => {
+      if (!isMenuPageVisible(candidate, context)) return false;
+      const needed = ROW_SERVES_FEATURE[candidate];
+      return needed ? needed.some((feature) => context.features.includes(feature)) : true;
+    };
+    return candidates.find(serves) ?? candidates[0];
+  }
   return RAIL_PARENT[pageId] ?? pageId;
 }
 

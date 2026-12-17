@@ -1,0 +1,56 @@
+/* 사용설정 block (v1.2 step 5): a quiet header block, not a card of buttons. The choice is an ink segment, never orange (Action role rules). */
+.block {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3) var(--s5);
+  min-width: 0;
+}
+.copy { flex: 1 1 18rem; min-width: 0; }
+.title { margin: 0; font-size: var(--text-md); font-weight: var(--fw-strong); color: var(--ink); }
+.help { margin: var(--s1) 0 0; font-size: var(--text-sm); color: var(--muted); line-height: 1.5; }
+.seg {
+  display: inline-flex;
+  gap: var(--s1);
+  padding: var(--s1);
+  border-radius: var(--r-pill);
+  background: var(--surface-muted);
+  flex: none;
+}
+.segItem {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--s5);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.segItem[aria-checked="true"] { background: var(--ink); color: var(--paper); }
+.segItem:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.segItem:disabled { cursor: not-allowed; opacity: 0.6; }
+.segItem[aria-checked="true"]:disabled { opacity: 0.85; }
+.loading, .readOnly { margin: 0; font-size: var(--text-sm); color: var(--muted); }
+.recovery { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); }
+.result { min-width: 0; }
+@media (max-width: 640px) {
+  .block { padding: var(--s3); }
+  .seg { display: flex; width: 100%; }
+  .segItem { flex: 1 1 0; }
+}
