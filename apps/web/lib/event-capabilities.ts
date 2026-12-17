@@ -128,6 +128,8 @@ const COMMAND_WRITE_SCOPE: Record<string, string> = {
   "module.delete": "programs",
   "module.reorder": "programs",
   "quiz.config.save": "programs",
+  "quiz.set.save": "programs",
+  "quiz.set.delete": "programs",
   "quiz.live.start": "programs",
   "quiz.live.next": "programs",
   "quiz.live.end": "programs",

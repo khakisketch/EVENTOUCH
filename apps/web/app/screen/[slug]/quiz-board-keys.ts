@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type QuizPhase = "INTRO" | "QUESTION" | "CLOSED" | "REVEAL";
-export type QuizLiveView = { phase: string; index: number; total: number; moduleIds: string[]; moduleId: string | null; revision: number };
+export type QuizLiveView = { phase: string; index: number; total: number; moduleIds: string[]; moduleId: string | null; revision: number; setTitle?: string };
 
 const ORDER: QuizPhase[] = ["QUESTION", "CLOSED", "REVEAL"];
 

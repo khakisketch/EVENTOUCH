@@ -62,6 +62,7 @@ const BOARD_KEYS = Object.freeze([
   'drawPrograms', 'drawStyle', 'luckyDigits', 'venue', 'drawSpin',
 ]);
 const BOARD_KINDS = new Set(['follow', 'rotation', 'program']);
+// 퀴즈 진행 스크린: 진행 중이면 대형 화면과 같은 퀴즈 장면(board), 아니면 대기 문구(quizWait).
 const CHECKIN_MAX_ITEMS = 3;
 const CHECKIN_SECONDS_MIN = 5;
 const CHECKIN_SECONDS_MAX = 30;
@@ -264,6 +265,8 @@ function createEventView(row, now) {
     let display = projection.display;
     if (content.kind === 'rotation') display = publicDisplay({ type: 'idle', moduleId: null }, projection.modules);
     if (content.kind === 'program') display = publicDisplay(object(content.display), projection.modules);
+    // 퀴즈 진행 스크린은 대형 화면의 선택과 상관없이 진행 중인 퀴즈 장면을 그린다(같은 공개 투영, 정답은 공개 뒤에만).
+    if (content.kind === 'quiz') display = publicDisplay({ type: 'quiz', moduleId: null, noticeId: null }, projection.modules);
     const workspace = {};
     for (const key of BOARD_KEYS) if (Object.hasOwn(projection, key)) workspace[key] = projection[key];
     let nextEdgeAt = revealEdge();
@@ -322,6 +325,11 @@ function createEventView(row, now) {
     if (!eventRow()) return { kind, standby: 'not-ready' };
     if (!features.includes('screen')) return { kind, standby: 'feature-off' };
     if (BOARD_KINDS.has(kind)) return { kind, ...boardScene({ ...content, kind }) };
+    if (kind === 'quiz') {
+      if (object(base().quizLive).active === true) return { kind, ...boardScene({ ...content, kind }) };
+      const event = eventRow();
+      return { kind, parts: { quizWait: { eventName: event.name, date: event.date, venueName: String(base().venue.name || '') } }, nextEdgeAt: null };
+    }
     if (kind === 'checkins') return { kind, ...checkinsScene(content) };
     if (kind === 'attendance') {
       const { inside, cumulative, exited, total } = stats();

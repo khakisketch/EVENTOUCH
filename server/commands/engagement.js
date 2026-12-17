@@ -11,6 +11,8 @@ const COMMANDS = new Set([
   'module.delete',
   'module.reorder',
   'quiz.config.save',
+  'quiz.set.save',
+  'quiz.set.delete',
   'quiz.live.start',
   'quiz.live.next',
   'quiz.live.end',
@@ -203,7 +205,12 @@ function saveModule(ctx, input) {
     Object.assign(old, module);
     if (module.resultsAfterClose !== true) delete old.resultsAfterClose;
     if (!answers) delete old.answers;
-  } else ctx.workspace.modules.push(module);
+  } else {
+    ctx.workspace.modules.push(module);
+    // A quiz added during a live run is never auto-opened; it joins the end of the queue so total/index show it now.
+    const live = type === 'quiz' ? quizLive(ctx) : null;
+    if (live && live.active === true && !live.setId) refreshQuizQueue(ctx, live);
+  }
   return { status: old ? 200 : 201, body: { module } };
 }
 
@@ -750,6 +757,11 @@ function deleteModules(ctx, input) {
   }
   const drop = new Set(ids);
   ctx.workspace.modules = list(ctx.workspace.modules).filter((item) => !(item && drop.has(item.id)));
+  // A set never points at a deleted question; one left empty stays (it just cannot be started).
+  if (Array.isArray(ctx.workspace.quizSets)) {
+    ctx.workspace.quizSets = ctx.workspace.quizSets.map((set) => (set && Array.isArray(set.moduleIds)
+      ? { ...set, moduleIds: set.moduleIds.filter((id) => !drop.has(id)) } : set));
+  }
   const display = ctx.workspace.display;
   if (display && drop.has(display.moduleId)) ctx.workspace.display = idleDisplay(display);
   return { body: { deleted: ids } };
@@ -784,6 +796,55 @@ function saveQuizConfig(ctx, input) {
   return { body: { quizConfig: config, lowContrast } };
 }
 
+const QUIZ_SET_MAX = 20;
+const QUIZ_SET_TITLE_MAX = 40;
+const QUIZ_SET_ITEMS_MAX = 50;
+
+function quizSets(ctx) {
+  return list(ctx.workspace.quizSets).filter((item) => item && typeof item === 'object' && typeof item.id === 'string');
+}
+
+function findQuizSet(ctx, id) {
+  const wanted = ctx.clean(id, 120);
+  const found = wanted ? quizSets(ctx).find((item) => item.id === wanted) : null;
+  if (!found) throw ctx.fail(404, '퀴즈 묶음을 찾을 수 없습니다', 'id', 'QUIZ_SET_NOT_FOUND');
+  return found;
+}
+
+function rejectRunningSet(ctx, set) {
+  const live = quizLive(ctx);
+  if (live && live.active === true && live.setId === set.id) {
+    throw ctx.fail(409, '진행 중인 퀴즈 묶음은 바꿀 수 없습니다', 'id', 'QUIZ_SET_RUNNING');
+  }
+}
+
+function saveQuizSet(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const existing = input.id === undefined || input.id === null || input.id === '' ? null : findQuizSet(ctx, input.id);
+  if (existing) rejectRunningSet(ctx, existing);
+  const title = ctx.clean(input.title, QUIZ_SET_TITLE_MAX + 1);
+  if (!title) throw ctx.fail(400, '묶음 이름을 입력하세요', 'title');
+  if (title.length > QUIZ_SET_TITLE_MAX) throw ctx.fail(400, `묶음 이름은 ${QUIZ_SET_TITLE_MAX}자 이하로 입력하세요`, 'title');
+  const ids = Array.isArray(input.moduleIds) ? input.moduleIds.map((id) => ctx.clean(id, 120)) : [];
+  if (!ids.length || ids.length > QUIZ_SET_ITEMS_MAX) throw ctx.fail(400, `묶음에는 문항을 1~${QUIZ_SET_ITEMS_MAX}개 넣어 주세요`, 'moduleIds');
+  if (new Set(ids).size !== ids.length) throw ctx.fail(400, '같은 문항을 두 번 넣을 수 없습니다', 'moduleIds');
+  const known = new Set(quizModules(ctx).map((item) => item.id));
+  if (ids.some((id) => !known.has(id))) throw ctx.fail(400, '퀴즈 문항만 묶을 수 있습니다', 'moduleIds');
+  const all = quizSets(ctx);
+  if (!existing && all.length >= QUIZ_SET_MAX) throw ctx.fail(409, `퀴즈 묶음은 ${QUIZ_SET_MAX}개까지 만들 수 있습니다`, 'title', 'QUIZ_SET_LIMIT');
+  const set = { id: existing ? existing.id : ctx.makeId('qset'), title, moduleIds: ids };
+  ctx.workspace.quizSets = existing ? all.map((item) => (item.id === set.id ? set : item)) : [...all, set];
+  return { body: { quizSet: set } };
+}
+
+function deleteQuizSet(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const set = findQuizSet(ctx, input.id);
+  rejectRunningSet(ctx, set);
+  ctx.workspace.quizSets = quizSets(ctx).filter((item) => item.id !== set.id);
+  return { body: { deleted: set.id } };
+}
+
 function guardLiveRevision(ctx, input, live) {
   const current = live && Number.isSafeInteger(live.revision) ? live.revision : 0;
   if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) {
@@ -804,7 +865,30 @@ function showQuizOnScreen(ctx, moduleId) {
 
 function liveBody(live) {
   return { quizLive: { active: live.active, moduleIds: [...live.moduleIds], index: live.index, phase: live.phase,
-    updatedAt: live.updatedAt, revision: live.revision } };
+    updatedAt: live.updatedAt, revision: live.revision,
+    ...(live.setId ? { setId: live.setId, setTitle: live.setTitle } : {}) } };
+}
+
+// The questions a run draws from, in run order: a bundle's own order, or every quiz by `order`.
+function quizPool(ctx, set) {
+  const orderOf = (item) => (Number.isSafeInteger(item.order) ? item.order : 1e9);
+  if (set) return list(set.moduleIds).map((id) => quizModules(ctx).find((item) => item.id === id)).filter(Boolean);
+  return quizModules(ctx)
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => (orderOf(a.item) - orderOf(b.item)) || a.index - b.index)
+    .map(({ item }) => item);
+}
+
+// A question added after the run began joins the end of the queue at the next step (total grows). Questions
+// already reached stay; the rest of the queue is rebuilt from the pool (unrevealed only). Queued, unopened
+// questions still cannot be deleted during a run (deleteModules), so nothing queued ever disappears.
+function refreshQuizQueue(ctx, live) {
+  const reached = live.phase === 'INTRO' ? [] : live.moduleIds.slice(0, live.index + 1);
+  const set = live.setId ? quizSets(ctx).find((item) => item.id === live.setId) : null;
+  const pool = live.setId && !set ? live.moduleIds.map((id) => quizModules(ctx).find((item) => item.id === id)).filter(Boolean) : quizPool(ctx, set);
+  const seen = new Set(reached);
+  const rest = pool.filter((item) => item.revealed !== true && !seen.has(item.id)).map((item) => item.id);
+  live.moduleIds = [...reached, ...rest];
 }
 
 function startQuizLive(ctx, input) {
@@ -815,13 +899,11 @@ function startQuizLive(ctx, input) {
   if (quizModules(ctx).some((item) => item.status === 'OPEN')) {
     throw ctx.fail(409, '열려 있는 퀴즈를 먼저 마감하세요', undefined, 'QUIZ_LIVE_OPEN_EXISTS');
   }
-  const ordered = quizModules(ctx)
-    .map((item, index) => ({ item, index }))
-    .sort((a, b) => ((Number.isSafeInteger(a.item.order) ? a.item.order : 1e9) - (Number.isSafeInteger(b.item.order) ? b.item.order : 1e9)) || a.index - b.index)
-    .map(({ item }) => item)
-    .filter((item) => item.revealed !== true);
+  const set = input.setId === undefined || input.setId === null || input.setId === '' ? null : findQuizSet(ctx, input.setId);
+  const ordered = quizPool(ctx, set).filter((item) => item.revealed !== true);
   if (!ordered.length) throw ctx.fail(409, '진행할 퀴즈 문항이 없습니다', undefined, 'QUIZ_LIVE_EMPTY');
-  const live = { active: true, moduleIds: ordered.map((item) => item.id), index: 0, phase: 'INTRO', updatedAt: ctx.now, revision: revision + 1 };
+  const live = { active: true, moduleIds: ordered.map((item) => item.id), index: 0, phase: 'INTRO', updatedAt: ctx.now, revision: revision + 1,
+    ...(set ? { setId: set.id, setTitle: set.title } : {}) };
   ctx.workspace.quizLive = live;
   showQuizOnScreen(ctx, null);
   return { body: liveBody(live) };
@@ -842,7 +924,10 @@ function nextQuizLive(ctx, input) {
     live.phase = 'QUESTION';
     showQuizOnScreen(ctx, module.id);
   };
-  if (live.phase === 'INTRO') open(0);
+  if (live.phase === 'INTRO') {
+    refreshQuizQueue(ctx, live);
+    if (!live.moduleIds.length) { live.phase = 'END'; live.active = false; } else open(0);
+  }
   else if (live.phase === 'QUESTION') { at(live.index).status = 'CLOSED'; live.phase = 'CLOSED'; }
   else if (live.phase === 'CLOSED') {
     const module = at(live.index);
@@ -851,6 +936,7 @@ function nextQuizLive(ctx, input) {
     live.phase = 'REVEAL';
     showQuizOnScreen(ctx, module.id);
   } else if (live.phase === 'REVEAL') {
+    refreshQuizQueue(ctx, live);
     if (live.index + 1 < live.moduleIds.length) open(live.index + 1);
     else { live.phase = 'END'; live.active = false; }
   } else throw ctx.fail(409, '진행 중인 퀴즈가 없습니다', undefined, 'QUIZ_LIVE_INACTIVE');
@@ -885,6 +971,8 @@ async function apply(ctx) {
     case 'module.delete': return deleteModules(ctx, ctx.input);
     case 'module.reorder': return reorderModules(ctx, ctx.input);
     case 'quiz.config.save': return saveQuizConfig(ctx, ctx.input);
+    case 'quiz.set.save': return saveQuizSet(ctx, ctx.input);
+    case 'quiz.set.delete': return deleteQuizSet(ctx, ctx.input);
     case 'quiz.live.start': return startQuizLive(ctx, ctx.input);
     case 'quiz.live.next': return nextQuizLive(ctx, ctx.input);
     case 'quiz.live.end': return endQuizLive(ctx, ctx.input);

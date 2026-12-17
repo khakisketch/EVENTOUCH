@@ -233,6 +233,8 @@ function publicQuizLive(source) {
         .filter((id) => typeof id === 'string').map((id) => text(id, 120)),
       moduleId: ['QUESTION', 'CLOSED', 'REVEAL'].includes(live.phase) ? text(ids[live.index], 120) : null,
       revision: Number.isSafeInteger(live.revision) ? live.revision : 0,
+      // The bundle name only ("입장 퀴즈"); never the member list.
+      ...(typeof live.setTitle === 'string' && live.setTitle ? { setTitle: text(live.setTitle, 40) } : {}),
     } : null,
   };
 }

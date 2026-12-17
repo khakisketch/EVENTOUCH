@@ -1201,6 +1201,33 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
   gap: var(--s1);
 }
 
+.quizPick {
+  display: grid;
+  gap: var(--s2);
+  max-width: 28rem;
+}
+
+.quizPick input {
+  min-height: 44px;
+}
+
+.quizSets {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quizSet {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  word-break: keep-all;
+}
+
 .quizConfig {
   display: grid;
   gap: var(--s2);
