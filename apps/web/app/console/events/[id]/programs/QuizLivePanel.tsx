@@ -215,7 +215,7 @@ export default function QuizLivePanel({ eventId, quizzes, sets, live, config, re
         </div>
       ) : (
         <div className={styles.quizStatus}>
-          <p className={styles.detail}>문항을 순서대로 한 문항씩 열고, 마감하고, 정답을 공개합니다. 시작하면 전광판은 퀴즈 시작 화면을 보여 줍니다.</p>
+          <p className={styles.detail}>버튼을 누를 때마다 질문, 정답, 다음 질문 순서로 넘어갑니다. 시작하면 고른 화면에 퀴즈 시작 화면이 나옵니다.</p>
           <div className={styles.quizPick}>
             <label htmlFor="quiz-run-set">진행할 문항</label>
             <ProductSelect id="quiz-run-set" value={effectiveSetId} disabled={disabled} onChange={(event) => setRunSetId(event.target.value)}>
