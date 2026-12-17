@@ -25,7 +25,7 @@ import ConsoleNotice from "./ConsoleNotice";
 import { arrowMove, type SegOption } from "./Seg";
 import styles from "./feature-use-switch.module.css";
 
-type Loaded = { features: string[]; role: string; userId: string; memberships: Array<{ accountId: string; eventId: string; write?: unknown }>; archived: boolean };
+export type Loaded = { features: string[]; role: string; userId: string; memberships: Array<{ accountId: string; eventId: string; write?: unknown }>; archived: boolean };
 type Load = { kind: "loading" } | { kind: "failed" } | ({ kind: "ready" } & Loaded);
 type Attempt = { commandId: string; payload: Record<string, unknown>; use: boolean };
 type Choice = "on" | "off";
@@ -36,7 +36,7 @@ function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
-async function readLoaded(eventId: string): Promise<Loaded | null> {
+export async function readLoaded(eventId: string): Promise<Loaded | null> {
   const [meRes, bootRes] = await Promise.all([
     consoleFetch("/api/auth/me", { cache: "no-store" }),
     consoleFetch(`/api/events/${encodeURIComponent(eventId)}/bootstrap`, { cache: "no-store" }),

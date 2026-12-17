@@ -13,11 +13,14 @@ import ConsoleStatePanel from "../../../console-ui/ConsoleStatePanel";
 import DeviceFrame from "../../../console-ui/DeviceFrame";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
 import { consoleFetch, subscribeConsoleFreshness } from "../../../../../lib/console-api";
+import { readLoaded } from "../../../console-ui/FeatureUseSwitch";
+import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import { readScreenContext } from "../content/notice-screen";
+import ContentPicker from "../programs/ContentPicker";
 import type { LiveDisplayOptions } from "../live/live-schedule";
 import { screenLine, type ProgramScreen } from "../programs/program-display";
-import { contentLabel, liveDesks, liveDrawPrograms, presenceChip, type ConsoleScreen } from "../programs/screens-model";
-import { useScreensView } from "../programs/use-screens";
+import { contentLabel, contentSetWrite, liveDesks, liveDrawPrograms, presenceChip, resultRows, type ConsoleScreen, type ScreenContent } from "../programs/screens-model";
+import { UNCERTAIN_NOTE, useScreensView, useScreenWriter } from "../programs/use-screens";
 import styles from "./screens-status.module.css";
 
 const NO_OPTIONS: LiveDisplayOptions = { notices: [], modules: [], approvedPhotos: 0, approvedQuestions: 0 };
@@ -57,8 +60,8 @@ function PreviewFrame({ src, title }: { src: string; title: string }) {
   );
 }
 
-function openScreenDrawer(eventId: string) {
-  window.dispatchEvent(new CustomEvent("eventouch:open-screen-control", { detail: { eventId, tab: "screens" } }));
+function openScreenDrawer(eventId: string, tab?: "screens") {
+  window.dispatchEvent(new CustomEvent("eventouch:open-screen-control", { detail: tab ? { eventId, tab } : { eventId } }));
 }
 
 export default function ScreensStatusWorkspace({ eventId }: { eventId: string }) {
@@ -67,6 +70,18 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
   const [nowMs, setNowMs] = useState(() => Date.now());
   const active = useRef(true), reading = useRef(0);
   const screens = useScreensView(eventId, true, true);
+  const writer = useScreenWriter(eventId);
+  const [canChange, setCanChange] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Record<string, { tone: "ok" | "bad"; text: string }>>({});
+  // 권한은 대형 화면 서랍과 같다(screen.content.set). 읽지 못하면 읽기 전용으로 둔다.
+  useEffect(() => {
+    let live = true;
+    void readLoaded(eventId).then((loaded) => {
+      if (live) setCanChange(Boolean(loaded && !loaded.archived && canWriteEvent({ role: loaded.role, userId: loaded.userId, memberships: loaded.memberships, eventId }, "screen.content.set")));
+    }).catch(() => { if (live) setCanChange(false); });
+    return () => { live = false; };
+  }, [eventId]);
 
   const refreshContext = useCallback(async () => {
     const seq = ++reading.current;
@@ -87,6 +102,25 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
   const options = context?.screen.options ?? NO_OPTIONS;
   const desks = useMemo(() => liveDesks(context?.workspace ?? null), [context]);
   const programs = useMemo(() => liveDrawPrograms(context?.workspace ?? null, options), [context, options]);
+
+  // ScreensPanel과 같은 쓰기 길(useScreenWriter: 영수증·불확실 잠금)과 같은 명령 본문(contentSetWrite: 예상 revision)을 쓴다.
+  async function applyContent(screen: ConsoleScreen, content: ScreenContent, label: string) {
+    setNotes((current) => { const { [screen.id]: _dropped, ...rest } = current; return rest; });
+    const outcome = await writer.write(contentSetWrite([screen.id], screens.view?.screens ?? [], content));
+    if (!outcome || outcome.kind === "uncertain") return;
+    if (outcome.kind === "rejected") {
+      const text = outcome.code === "SCREENS_CHANGED" || outcome.code === "SCREEN_CHANGED"
+        ? "스크린이 그사이 바뀌어 적용하지 않았습니다. 새로 불러왔으니 확인한 뒤 다시 시도하세요."
+        : outcome.message;
+      setNotes((current) => ({ ...current, [screen.id]: { tone: "bad", text } }));
+      await screens.reload();
+      return;
+    }
+    const applied = resultRows(outcome.data, { [screen.id]: screen.name })[0]?.outcome === "applied";
+    setNotes((current) => ({ ...current, [screen.id]: applied ? { tone: "ok", text: `‘${label}’(으)로 바꿨습니다.` } : { tone: "bad", text: "스크린이 그사이 바뀌어 적용하지 않았습니다. 새로 불러왔습니다." } }));
+    if (applied) setOpenId(null);
+    await screens.reload();
+  }
 
   const retry = () => { setContextRead("loading"); void refreshContext(); void screens.reload(); };
 
@@ -143,6 +177,7 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
           {screen.slug ? (
             <div className={styles.foot}>
               <ProductLink variant="ghost" href={`/screen/${encodeURIComponent(screen.slug)}`} target={`eventouch-screen-${encodeURIComponent(screen.slug)}`}>대형 화면 열기</ProductLink>
+              <ProductButton type="button" variant="ghost" aria-haspopup="dialog" onClick={() => openScreenDrawer(eventId)}>대형 화면 바꾸기</ProductButton>
             </div>
           ) : null}
         </li>
@@ -157,6 +192,19 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
               </div>
               <p className={styles.shows}>{shows}</p>
               <PreviewFrame src={`/display/preview/${encodeURIComponent(eventId)}/${encodeURIComponent(item.id)}`} title={`${item.name} 실시간 미리보기`} />
+              {canChange ? (
+                <div className={styles.foot}>
+                  <ProductButton type="button" variant="ghost" aria-expanded={openId === item.id} aria-controls={`screen-change-${item.id}`} onClick={() => setOpenId(openId === item.id ? null : item.id)}>화면 바꾸기</ProductButton>
+                </div>
+              ) : null}
+              {canChange && openId === item.id ? (
+                <div id={`screen-change-${item.id}`} className={styles.change}>
+                  <ContentPicker idBase={`screen-change-${item.id}`} options={options} desks={desks} programs={programs} disabled={writer.locked || (item.revokedAt !== null)}
+                    actionLabel="이 스크린에 적용" onSubmit={(content, label) => void applyContent(item, content, label)} />
+                </div>
+              ) : null}
+              {writer.uncertain && openId === item.id ? <p className={styles.note} role="status">{UNCERTAIN_NOTE}</p> : null}
+              {notes[item.id] ? <p className={styles.note} role={notes[item.id].tone === "bad" ? "alert" : "status"} data-tone={notes[item.id].tone}>{notes[item.id].text}</p> : null}
             </li>
           );
         })}
