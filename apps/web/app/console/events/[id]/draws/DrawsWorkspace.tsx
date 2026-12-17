@@ -329,6 +329,14 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
     | { kind: "lucky"; summary: string }
     | { kind: "roulette"; summary: string }
   | null>(null);
+  // 확인 칸은 화면 위쪽에 열린다. 아래쪽 「멈추고 추첨」 등을 누른 사람이 못 보고 지나치지 않게 열리면 그 칸으로 옮기고 확인 버튼에 초점을 둔다.
+  const confirmRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!pendingConfirm || !confirmRef.current) return;
+    confirmRef.current.scrollIntoView({ block: "center", behavior: "smooth" });
+    const primary = confirmRef.current.querySelector<HTMLButtonElement>("button:not([disabled])");
+    primary?.focus({ preventScroll: true });
+  }, [pendingConfirm]);
   const [teamName, setTeamName] = useState("");
   const [programName, setProgramName] = useState("");
   const [programQuota, setProgramQuota] = useState("");
@@ -1919,6 +1927,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
       ) : null}
 
       {pendingConfirm ? (
+        <div ref={confirmRef} data-draw-confirm>
         <ConsoleConfirm
           summary={pendingConfirm.kind === "programStatus"
             ? `“${pendingConfirm.program.name}” 추첨을 ${pendingConfirm.status === "OPEN" ? "시작" : pendingConfirm.status === "CLOSED" ? "종료" : "준비로 되돌릴까요"}?`
@@ -1952,6 +1961,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
           }}
           onCancel={() => { if (pendingConfirm.kind === "lucky") luckyDraftRef.current = null; setPendingConfirm(null); }}
         />
+        </div>
       ) : null}
 
       {(() => {
