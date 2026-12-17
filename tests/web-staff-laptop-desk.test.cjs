@@ -93,7 +93,7 @@ test("a staff account still sees only what it was assigned", () => {
 
 test("the desk screen: scanner without focus, result held on wide screens, auto print on entry", () => {
   assert.match(work, /window\.addEventListener\("keydown", onKey, true\)/u);
-  assert.match(work, /<ScannerKeys onScan=\{onScannerCode\} \/>/u);
+  assert.match(work, /<ScannerKeys onScan=\{onScannerCode\} onFieldScan=\{onFieldScan\} \/>/u);
   // A held result (unconfirmed, locked or needing a decision) refuses the next scan.
   const handler = work.slice(work.indexOf("function onScannerCode"), work.indexOf("const resultPerson"));
   for (const hold of ["result.uncertain", "writeLocked", "pendingScanRef.current", "printPending", "rewardHold", "!ready", "deskHold"]) assert.ok(handler.includes(hold), `scanner waits on ${hold}`);  // deskHold: 2026-12-16 HD1

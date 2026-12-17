@@ -250,3 +250,52 @@ test("HD4: auto-repeated Enter/Tab is swallowed while a participant is held, so 
   assert.match(work, /data-hold=\{deskHold \|\| undefined\}>/u, "the hold panel carries the attribute the key guard looks for");
   assert.match(work, /role="region" aria-label="스캔 결과 상세"/u);
 });
+
+// HD7: 한글 입력기가 켜진 채 코드 칸에 찍힌 스캔. 물리 키에서 코드를 되살려 칸의 값과 견준다.
+function imeKeys(text, { start = 1000, gap = 8, terminator = "Enter", imeEnter = true } = {}) {
+  const symbols = { ":": ["Semicolon", true], "-": ["Minus", false], "_": ["Minus", true], "/": ["Slash", false] };
+  const out = [...text].map((char) => {
+    const [code, shiftKey] = /[a-z]/i.test(char) ? [`Key${char.toUpperCase()}`, char !== char.toLowerCase()]
+      : /[0-9]/.test(char) ? [`Digit${char}`, false] : symbols[char];
+    return { key: "Process", code, shiftKey, keyCode: 229, isComposing: true };
+  });
+  if (terminator) out.push({ key: imeEnter ? "Process" : "Enter", code: terminator, shiftKey: false, keyCode: imeEnter ? 229 : 13, isComposing: imeEnter });
+  return out.map((key, index) => ({ ...key, ctrlKey: false, metaKey: false, altKey: false, timeStamp: start + index * gap }));
+}
+const imeTicket = "ET:event-0ffd:T-aB3_x9";
+
+test("HD7: a Hangul-mode scan in a focused code field is rebuilt from the keys and differs from the field value", () => {
+  const read_ = scanner.createScanBuffer(500);
+  const scans = imeKeys(imeTicket).map(read_).filter((value) => value !== null);
+  assert.deepEqual([...scans], [imeTicket], "one scan, uppercase and symbols intact");
+  assert.equal(scanner.fieldScanAction(imeTicket, "ㄸㅆ:ㄷㅍ둣-0ㄹㄹㅇ"), "intercept");
+  assert.equal(scanner.fieldScanAction(imeTicket, ""), "intercept");
+  assert.equal(scanner.fieldScanAction(imeTicket, imeTicket), "native", "English mode: the normal form submit stays, no double submit");
+  assert.equal(scanner.fieldScanAction(null, "anything"), "none");
+});
+
+test("HD7: Enter that is IME-composing (229) still ends the burst; a second Enter after it does not make a second scan", () => {
+  const read_ = scanner.createScanBuffer(500);
+  const events = imeKeys(imeTicket);
+  const last = events[events.length - 1];
+  const second = { ...last, key: "Enter", keyCode: 13, isComposing: false, timeStamp: last.timeStamp + 5 };
+  const scans = [...events, second].map(read_).filter((value) => value !== null);
+  assert.deepEqual([...scans], [imeTicket]);
+});
+
+test("HD7: slow human typing and name-like text in a code field never become a scan", () => {
+  assert.deepEqual([...imeKeys("hong", { gap: 700 }).map(scanner.createScanBuffer(500)).filter((v) => v !== null)], []);
+  assert.deepEqual([...imeKeys("T-12", { gap: 8 }).map(scanner.createScanBuffer(500)).filter((v) => v !== null)], [], "too short");
+  const slow = imeKeys(imeTicket, { gap: 700 }).map(scanner.createScanBuffer(500)).filter((v) => v !== null);
+  assert.deepEqual([...slow], [], "a pause between every key is a person, not a scanner");
+});
+
+test("HD7: the screen feeds both ticket fields to the buffer, swallows the IME tail and sends through the form paths", () => {
+  assert.match(work, /TICKET_FIELDS = new Set\(\["staff-ticket", "reward-lookup-ticket"\]\)/u);
+  assert.match(work, /fieldScanAction\(scan, target\.value\) !== "intercept"/u);
+  assert.match(work, /SUFFIX_GAP_MS\) \{ event\.preventDefault\(\)/u, "the second Enter of the same scan is swallowed");
+  assert.match(work, /function onFieldScan[\s\S]*?deskHoldRef\.current\) \{ refuseHeld\(\)[\s\S]*?submitTicket\(code\)/u, "HD3 refusal then the submit path");
+  assert.match(work, /fieldId === "reward-lookup-ticket"\) \{\s*void loadRewards\(\{ ticket: code\.trim\(\) \}\)/u);
+  // 이름 검색·사유 칸은 그대로 자기 입력을 지킨다.
+  assert.match(work, /target\.id === "staff-manual-search" \|\| target\.id === "staff-reentry-reason"/u);
+});

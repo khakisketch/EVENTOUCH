@@ -78,3 +78,10 @@ export function createScanBuffer(gapMs = 500, onNonTicket?: (text: string) => vo
     return null;
   };
 }
+
+// 티켓 코드 칸에 포커스가 있을 때의 스캔. 한글 입력기가 켜져 있으면 칸에는 「ㄸㅆ:…」처럼 한글이 쌓여 있어서(대문자도 사라진다)
+// 물리 키로 되살린 코드와 칸의 값이 다르다. 같으면(영문 상태) 칸의 평소 제출에 맡기고, 다르면 되살린 코드를 직접 처리한다.
+export function fieldScanAction(scan: string | null, fieldValue: string): "none" | "native" | "intercept" {
+  if (!scan) return "none";
+  return fieldValue === scan ? "native" : "intercept";
+}

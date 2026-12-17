@@ -4,7 +4,7 @@ import ProductButton from "../ui/ProductButton";
 
 import ValidatedForm from "../ui/ValidatedForm";
 import NameTagPrint, { NAMETAG_PAPERS, readNameTagPreferences, saveNameTagPreference, type NameTagIdentity, type NameTagPaper } from "../ui/NameTagPrint";
-import { createScanBuffer } from "./scanner-input";
+import { SUFFIX_GAP_MS, createScanBuffer, fieldScanAction } from "./scanner-input";
 import { DESK_HOLD_REFUSED_NOTICE, deskHoldActive, deskHoldNote, deskHoldStep } from "./desk-hold";
 import { useDeskShortcuts, type DeskKeyName } from "./desk-shortcuts";
 import DeskRecentPanel from "./DeskRecentPanel";
@@ -394,15 +394,38 @@ function AutoAdvance({ ms, onAdvance }: { ms: number; onAdvance: () => void }) {
 // A USB or Bluetooth scanner types the ticket and presses Enter. It works without any
 // field focused, so the desk never opens a drawer between two people.
 const DESK_HOLD_PANEL = '[aria-label="스캔 결과 상세"][data-hold]';
-function ScannerKeys({ onScan }: { onScan: (code: string) => void }) {
+// 티켓 코드 칸(#staff-ticket, #reward-lookup-ticket)에 포커스가 있어도 키를 스캔 버퍼에 먹인다(HD7). 한글 입력기가 켜진 채 찍으면
+// 칸에는 한글이 쌓이지만, 물리 키로 되살린 코드는 맞다. 그 코드가 칸의 값과 다를 때만 칸의 제출 대신 직접 처리한다.
+const TICKET_FIELDS = new Set(["staff-ticket", "reward-lookup-ticket"]);
+function ScannerKeys({ onScan, onFieldScan }: { onScan: (code: string) => void; onFieldScan: (fieldId: string, code: string) => void }) {
   const handler = useRef(onScan);
   handler.current = onScan;
+  const fieldHandler = useRef(onFieldScan);
+  fieldHandler.current = onFieldScan;
   useEffect(() => {
     // 티켓 모양이 아닌 긴 입력(오독·다른 바코드)이 Enter로 끝나면 그 Enter가 포커스된 버튼을 누르지 않게 한다(H03: 「다음 참가자」).
     let misread = false;
     const read = createScanBuffer(500, () => { misread = true; });
+    const readField = createScanBuffer(500);
+    let fieldHandledAt = -Infinity;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target;
+      if (target instanceof HTMLInputElement && TICKET_FIELDS.has(target.id)) {
+        const ends = event.code === "Enter" || event.code === "NumpadEnter" || event.code === "Tab";
+        // 한글 입력기는 Enter에서 조합을 확정하며 키 입력을 한 번 더 보내기도 한다(229·isComposing). 같은 스캔의 뒤꼬리는 삼킨다.
+        if (ends && event.timeStamp - fieldHandledAt <= SUFFIX_GAP_MS) { event.preventDefault(); event.stopPropagation(); return; }
+        const scan = readField(event);
+        if (fieldScanAction(scan, target.value) !== "intercept" || !scan) return;
+        event.preventDefault();
+        event.stopPropagation();
+        fieldHandledAt = event.timeStamp;
+        // 조합 중인 한글이 나중에 칸에 확정되어 코드를 덮지 않게, 먼저 포커스를 빼 확정시킨 뒤 코드를 넣고 칸을 되돌린다.
+        const field = target;
+        field.blur();
+        fieldHandler.current(field.id, scan);
+        window.setTimeout(() => { if (field.isConnected && !field.disabled && (!document.activeElement || document.activeElement === document.body)) field.focus(); }, 0);
+        return;
+      }
       // The code fields and a written reason keep their own typing and Enter.
       if (target instanceof HTMLTextAreaElement ||
           (target instanceof HTMLInputElement && (target.id === "staff-ticket" || target.id === "reward-lookup-ticket" ||
@@ -2137,6 +2160,17 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // With a scanner and no camera running, the result stays until the next ticket replaces it.
   // The console screen goes back to waiting by itself, so the next arrival can take the stage.
   const holdForNextScan = wide && !cameraMounted && !embedded;
+  // 코드 칸에서 한글 입력기로 찍힌 스캔(HD7). 칸의 제출(onScan·경품 조회)과 같은 길로 보낸다.
+  function onFieldScan(fieldId: string, code: string) {
+    if (fieldId === "reward-lookup-ticket") {
+      void loadRewards({ ticket: code.trim() });
+      return;
+    }
+    if (deskHoldRef.current) { refuseHeld(); return; }
+    scanEditRevisionRef.current += 1;
+    setTicket(code);
+    void submitTicket(code);
+  }
   function onScannerCode(code: string) {
     if (selfBooth) return;
     const held = result.kind === "failed" && Boolean(result.uncertain || result.manualRefreshRequired || result.deskRefreshRequired || result.sourceRefreshRequired);
@@ -3340,7 +3374,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
         </ConsoleDialog>
       ) : null}
       {autoMs && !holdForNextScan && !printPending ? <AutoAdvance key={`advance-${resultSeq}`} ms={autoMs} onAdvance={prepareNextParticipant} /> : null}
-      <ScannerKeys onScan={onScannerCode} />
+      <ScannerKeys onScan={onScannerCode} onFieldScan={onFieldScan} />
       <DeskKeys enabled={deskKeys && arrivalActionable() && !switchedUnconfirmed} handlers={{
         F2: embedded && entryMode === "scan" && !scanControlsLocked && !submitting && selectedDesk ? () => chooseEntryMode("roster") : undefined,
         // F3 switches the desk direction, not the arrival: it must stay available on a 퇴장 desk
