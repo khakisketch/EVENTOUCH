@@ -701,7 +701,7 @@ async function main() {
         });
 
         // 기획서 6.3: 다른 화면의 「띄우기」 확인도 따라가는 독립 스크린 수를 알린다(프로그램 화면).
-        await step(`[${tag}] 프로그램 화면의 띄우기 확인이 따라가는 독립 스크린 1대를 알린다`, async () => {
+        await step(`[${tag}] 프로그램 화면의 띄우기 확인이 따라가는 독립 스크린 수를 알리고, 페이지를 연 뒤 늘어난 수도 확인을 열 때 다시 읽는다`, async () => {
           const second = await open({ ...cookieForContext(f, 'manager'), url: f.baseUrl }, { width, height });
           try {
             await second.page.goto(`${base}/programs`);
@@ -709,11 +709,22 @@ async function main() {
             // 좁은 화면은 목록만 먼저 보이므로 프로그램을 하나 열어야 띄우기 단추가 나온다.
             if (!(await button.waitFor({ timeout: 8000 }).then(() => true, () => false))) await second.page.getByText('오프닝 OX 퀴즈').first().click();
             await button.waitFor({ timeout: 25000 });
-            await button.click();
-            const confirm = second.page.getByRole('dialog', { name: '대형 화면 확인' });
-            await confirm.getByText('따라가는 독립 스크린 1대도 함께 바뀝니다').waitFor({ timeout: 25000 });
-            assert.ok(await pageOverflow(second.page) <= 1, 'no horizontal overflow');
-            await shot(second.page, `29-programs-follow-note-${tag}`);
+            // 이 페이지를 연 뒤 다른 곳에서 따라가는 스크린이 하나 더 생겼다: 확인을 여는 순간 다시 읽어 2대로 보여야 한다.
+            const extra = await call('screen.create', { name: `후발 ${tag}`, content: { kind: 'follow' } });
+            assert.equal(extra.status, 201);
+            try {
+              await button.click();
+              const confirm = second.page.getByRole('dialog', { name: '대형 화면 확인' });
+              await confirm.getByText('따라가는 독립 스크린 2대도 함께 바뀝니다').waitFor({ timeout: 25000 });
+              // 안내는 확인 문장 안에 있어 스크린리더가 함께 읽는다(확인 영역의 설명이 그 문장).
+              assert.match(await confirm.getByRole('group', { name: '실행 확인' }).locator('p').first().innerText(), /따라가는 독립 스크린 2대도 함께 바뀝니다/);
+
+              assert.ok(await pageOverflow(second.page) <= 1, 'no horizontal overflow');
+              await shot(second.page, `29-programs-follow-note-${tag}`);
+            } finally {
+              const found = (await listScreens()).json.screens.find((item) => item.id === extra.json.screen.id);
+              if (found) await call('screen.delete', { ids: [found.id], expected: { [found.id]: found.revision } });
+            }
           } finally { await second.context.close(); }
         });
 
