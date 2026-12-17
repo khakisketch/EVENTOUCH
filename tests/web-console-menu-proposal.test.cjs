@@ -137,19 +137,13 @@ test('the old names still find the new rows, and hidden screens stay searchable 
   assert.deepEqual(lead('overview', ''), []);
 });
 
-test('visibility: a row of a feature that is off, or of a permission the account lacks, is left out; nothing widens', () => {
+test('visibility: the feature rows are always in the menu (owner, v1.2 step 5); a permission the account lacks and the screens under a row still follow their rule', () => {
   const labels = (context) => nav.visibleMenuGroups(context).flatMap((group) => group.items.map(nav.railLabel));
   assert.equal(labels({ features: ALL_FEATURES, canManageEvidencePhotos: true }).length, 24);
-  const bare = labels({ features: [], canManageEvidencePhotos: true });
-  const only = (feature) => labels({ features: [feature], canManageEvidencePhotos: true }).filter((name) => !bare.includes(name));
-  assert.deepEqual(only('draw'), ['럭키드로우']);
-  assert.deepEqual(only('poll'), ['투표/설문']);
-  assert.deepEqual(only('quiz'), ['퀴즈(주관식)']);
-  assert.deepEqual(only('qa'), ['Q&A']);
-  assert.deepEqual(only('survey'), ['만족도 평가']);
-  assert.deepEqual(only('photo'), ['포토 이벤트']);
-  assert.deepEqual(only('board'), ['행사 게시판']);
-  assert.deepEqual(only('stamp'), ['부스 이용 인증형', '스탭 인증형']);
+  assert.equal(labels({ features: [], canManageEvidencePhotos: true }).length, 24, 'with every feature off all 24 rows are still there');
+  for (const name of ['럭키드로우', '투표/설문', '퀴즈(주관식)', 'Q&A', '만족도 평가', '포토 이벤트', '행사 게시판', '부스 이용 인증형', '스탭 인증형', '행사장 정보']) {
+    assert.ok(labels({ features: [], canManageEvidencePhotos: true }).includes(name), `${name} stays in the menu while its feature is off`);
+  }
   assert.equal(nav.isMenuPageVisible('rewards', { features: ['draw'], canManageEvidencePhotos: true }), false);
   assert.equal(nav.isMenuPageVisible('rewards', { features: ['reward'], canManageEvidencePhotos: true }), true);
   assert.equal(nav.isMenuPageVisible('drawsVote', { features: ['draw'], canManageEvidencePhotos: true }), false);

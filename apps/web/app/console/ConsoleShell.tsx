@@ -1022,8 +1022,8 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
     return isMenuPageVisible(pageId, menuContext);
   }
 
-  // The event menu is the proposal's seven groups (EVENT_MENU_GROUPS, v1.2); a row of a feature that is off, or of a permission the
-  // account lacks, is left out and a group with no row left goes with it. A search also offers the screens that live under a row
+  // The event menu is the proposal's seven groups (EVENT_MENU_GROUPS, v1.2); a row of a permission the
+  // account lacks is left out (the feature rows always stay: their screen carries the 사용함/사용안함 switch) and a group with no row left goes with it. A search also offers the screens that live under a row
   // (기간 분석, 명단 가져오기, 무대 진행, 경품 지급 …) as shortcuts, each with its own visibility.
   const itemsForQuery = (query: string) => {
     const visibleIds = EVENT_MENU_GROUPS.flatMap((group) => group.items).filter((id) => isPageVisible(id));
