@@ -157,6 +157,7 @@ export function TimetableScene({ data, stale, lastGoodMs, offsetMs }: CommonProp
   const sessions = sessionsOf(data.program).slice(0, 10);
   const more = data.program.length - sessions.length;
   const image = data.image;
+  const imageTitle = image?.sessionId ? sessions.find((session) => session.id === image.sessionId)?.title ?? "" : "";
   return (
     <SceneFrame scene="timetable" dateLabel={dateLabel} stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs}>
       <div className={styles.timetable} data-image={image ? "true" : undefined}>
@@ -189,6 +190,7 @@ export function TimetableScene({ data, stale, lastGoodMs, offsetMs }: CommonProp
               alt={image.alt}
               decoding="async"
             />
+            {imageTitle ? <figcaption className={styles.timetableCaption}>{imageTitle}</figcaption> : null}
           </figure>
         ) : null}
       </div>

@@ -92,6 +92,14 @@ function publicAttachment(value) {
   };
 }
 
+// 일정 이미지: 파일 id와 설명만 공개한다(이름·크기·형식 같은 저장 정보는 내보내지 않는다).
+function publicProgramImage(value) {
+  const source = object(value);
+  const fileId = text(source.fileId, 160);
+  const alt = text(source.alt, 240);
+  return /^[A-Za-z0-9_-]{1,160}$/.test(fileId) && alt.trim() ? { fileId, alt } : null;
+}
+
 function publicValue(value, depth = 0) {
   if (depth > 4) return null;
   if (value === null || typeof value === 'boolean' || typeof value === 'number') return value;
@@ -421,9 +429,11 @@ function publicWorkspace(value, event, participant = null) {
   }));
   const program = array(source.program).filter((item) => item && item.published === true).map((item) => {
     const attachment = publicAttachment(item.attachment);
+    const image = publicProgramImage(item.image);
     return {
       ...pick(item, ['id', 'title', 'date', 'start', 'end', 'place', 'location', 'description', 'speaker', 'speakers']),
       ...(attachment ? { attachment } : {}),
+      ...(image ? { image } : {}),
       published: true,
     };
   });

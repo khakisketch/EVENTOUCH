@@ -7,7 +7,7 @@ const { normalizeHomeMenus } = require('./attendee-home-menus');
 // save semantics. Publication always requires the revision just reviewed.
 const FIELDS = {
   notice: ['title', 'body', 'pinned', 'color', 'textColor', 'at'],
-  program: ['title', 'date', 'start', 'end', 'place', 'description', 'attachment'],
+  program: ['title', 'date', 'start', 'end', 'place', 'description', 'attachment', 'image'],
   venue: ['name', 'address', 'directions', 'contact', 'description', 'map'],
 };
 
@@ -68,6 +68,10 @@ async function publishContent(ctx, kind, input) {
     if (kind === 'program' && draft.attachment) draft.attachment = await ctx.resolveFile(draft.attachment, {
       eventId: ctx.event.id, contentTypes: ['application/pdf'], maxBytes: 600000,
     });
+    if (kind === 'program' && draft.image) draft.image = {
+      ...await ctx.resolveFile({ fileId: draft.image.fileId }, { eventId: ctx.event.id, contentTypes: ['image/png', 'image/jpeg'], maxBytes: 499999 }),
+      alt: draft.image.alt,
+    };
     if (kind === 'venue' && draft.map) draft.map = {
       image: await ctx.resolveFile(draft.map.image, { eventId: ctx.event.id, contentTypes: ['image/png', 'image/jpeg'], maxBytes: 499999 }),
       alt: draft.map.alt,
@@ -128,7 +132,7 @@ function clearCopiedPublication(kind, value) {
   delete value.publishedAt;
   if (value.draft && typeof value.draft === 'object' && !Array.isArray(value.draft)) {
     const draft = contentFields(kind, value.draft);
-    if (kind === 'program') draft.attachment = null;
+    if (kind === 'program') { draft.attachment = null; draft.image = null; }
     if (kind === 'venue') delete draft.map;
     value.draft = draft;
   }

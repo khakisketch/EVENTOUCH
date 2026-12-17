@@ -604,6 +604,23 @@ async function saveProgram(ctx, input) {
       maxBytes: 600000,
     });
   }
+  // 일정 이미지: 타임테이블·안내도와 같은 규칙(png/jpeg 500KB 미만, 설명 필수).
+  // 키가 없으면 기존 이미지를 그대로 두고, null이면 제거한다.
+  let image = old ? (input.mode === 'draft' ? contentDraft('program', old).image : old.image) || null : null;
+  if (Object.hasOwn(input, 'image')) {
+    if (input.image === null) image = null;
+    else {
+      const value = input.image;
+      if (!value || typeof value !== 'object' || Array.isArray(value) ||
+          typeof value.alt !== 'string' || !value.alt.trim() || value.alt.length > 240) {
+        throw ctx.fail(400, '일정 이미지에 대한 설명을 입력하세요', 'imageAlt');
+      }
+      const ref = await ctx.resolveFile({ fileId: value.fileId }, {
+        eventId: ctx.event.id, contentTypes: ['image/png', 'image/jpeg'], maxBytes: 499999,
+      });
+      image = { ...ref, alt: value.alt.trim() };
+    }
+  }
   const program = {
     id,
     title,
@@ -614,6 +631,7 @@ async function saveProgram(ctx, input) {
     description: ctx.clean(input.description, 4000),
     published: input.published === true,
     attachment,
+    image,
   };
   const saved = saveContent(ctx, 'program', input, old, program);
   if (!old) ctx.workspace.program.push(saved);

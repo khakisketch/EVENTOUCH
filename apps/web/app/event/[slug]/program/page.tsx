@@ -39,6 +39,15 @@ async function loadProgramPage(slug: string): Promise<PublicProgramPayload | nul
   return data.event ? data : null;
 }
 
+// 일정 이미지: 서버가 공개한 파일 id와 설명이 모두 있을 때만 그림으로 쓴다.
+function sessionImage(slug: string, value: unknown): { alt: string; src: string } | null {
+  const image = typeof value === "object" && value !== null ? value as Record<string, unknown> : null;
+  const fileId = text(image?.fileId);
+  const alt = text(image?.alt).trim();
+  if (!/^[A-Za-z0-9_-]{1,160}$/.test(fileId) || !alt) return null;
+  return { alt, src: `/api/public/events/${encodeURIComponent(slug)}/files/${encodeURIComponent(fileId)}` };
+}
+
 export default async function ProgramPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ from?: string | string[] }> }) {
   const { slug } = await params;
   // The home's 프로그램 칸 opens this page with ?from=home (2026-12-16): its arrow goes back to the home, and the 행사 안내
@@ -63,6 +72,7 @@ export default async function ProgramPage({ params, searchParams }: { params: Pr
           start: text(session.start),
           end: text(session.end),
           place: text(session.place),
+          image: sessionImage(slug, session.image),
         }];
       })
     : [];
@@ -111,7 +121,17 @@ export default async function ProgramPage({ params, searchParams }: { params: Pr
                   <dt>· {group.unassigned ? UNASSIGNED_PLACE_LABEL : group.place}</dt>
                   <dd>
                     <ul>
-                      {group.items.map((item) => <li key={item.id || `${item.date}${item.start}${item.title}`}>{item.title}</li>)}
+                      {group.items.map((item) => (
+                        <li key={item.id || `${item.date}${item.start}${item.title}`} data-has-image={item.image ? "true" : undefined}>
+                          <span className={styles.sessionTitle}>{item.title}</span>
+                          {item.image ? (
+                            <a className={styles.sessionImageLink} href={item.image.src} target="_blank" rel="noopener noreferrer" aria-label={`${item.title} 이미지 크게 보기 (새 탭)`}>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img className={styles.sessionImage} src={item.image.src} alt={item.image.alt} loading="lazy" decoding="async" />
+                            </a>
+                          ) : null}
+                        </li>
+                      ))}
                     </ul>
                   </dd>
                 </div>

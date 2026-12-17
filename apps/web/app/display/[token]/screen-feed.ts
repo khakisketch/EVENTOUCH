@@ -62,7 +62,8 @@ export type Envelope = {
     /** 행사 날짜(YYYY-MM-DD). 비어 있을 수 있다. */
     date?: string;
     program: Array<Record<string, unknown>>;
-    image: { fileId: string; alt: string } | null;
+    /** 진행 중인(없으면 다음) 일정의 이미지. 서버가 서버 시계로 고르고 바뀌는 순간에 다시 보낸다. */
+    image: { fileId: string; alt: string; sessionId?: string } | null;
   };
 };
 
