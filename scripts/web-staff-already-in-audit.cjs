@@ -77,7 +77,7 @@ async function main() {
       await staff.screenshot({ path: path.join(out, `already-in-${width}.png`), fullPage: true });
     }
     await staff.setViewportSize({ width: 390, height: 900 });
-    await refused.getByRole('button', { name: '다음 참가자', exact: true }).click();
+    await refused.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().click();
 
     // 3) without details the plain notice stays, with no name line.
     mode = 'strip';

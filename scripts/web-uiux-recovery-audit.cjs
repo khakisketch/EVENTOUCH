@@ -160,7 +160,7 @@ async function main() {
     assert.equal(Object.hasOwn(requests[0].payload, 'ticket'), false);
     assert.equal((await read()).checks.filter(item => item.participantId === people[0].id).length, 1);
     stage = 'ambiguous or missing identity';
-    await page.getByRole('button', { name: '다음 참가자', exact: true }).click();
+    await page.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().click();
     await page.getByRole('button', { name: '명단 찾기', exact: true }).click();
     await page.locator('#staff-manual-search').fill('동명이인');
     assert.equal(await page.getByText('같은 이름·소속이 있습니다.', { exact: false }).count(), 2);

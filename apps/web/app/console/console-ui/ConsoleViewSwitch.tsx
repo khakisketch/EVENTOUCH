@@ -166,6 +166,15 @@ export function OnsiteViewSwitch({ eventId, current, inert }: { eventId: string;
   );
 }
 
+/** HD5: 계정 역할을 아직 모를 때 접수·입장 탭 줄이 있을 자리만 지킨다(글자 없음). 스태프에게 다른 현장 탭이 비치지 않고, 운영자는 역할을 읽은 뒤 같은 자리에 탭을 본다. */
+export function OnsiteViewSwitchPlaceholder() {
+  return (
+    <nav className={styles.switch} data-console-view-switch="" data-roomy="true" data-switch-placeholder="" inert aria-hidden="true">
+      <div className={styles.track}><span className={styles.segment}>&nbsp;</span></div>
+    </nav>
+  );
+}
+
 /** In-screen work tabs (행사 설정, 참여 프로그램, 메시지) held in place ahead of their workspace; the definitions are shared with it. */
 const PENDING_WORK_TABS: Partial<Record<ConsolePageId, WorkTabsSpec>> = {
   settings: SETTINGS_WORK_TABS,

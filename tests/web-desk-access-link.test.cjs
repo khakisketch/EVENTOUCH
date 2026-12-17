@@ -93,6 +93,8 @@ test("DESK-03: a STAFF viewer runs the embedded desk only for desks assigned to 
   assert.match(work, /!operatorViewer \? \(\s*\/\/[^\n]*\n\s*<span \/>\s*\) : \(/u, "one direction line only: the staff hint sentence");
   assert.match(entry, /titleSwitch=\{\(snapshot \? !snapshot\.staff : shellStaff === false\) \? <OnsiteViewSwitch/u, "the tabs show only to a viewer known to be a non-staff role: the snapshot first, else the shell's account role (operators keep them while loading or failed)");
   assert.match(entry, /const \{ staffViewer: shellStaff \} = useContext\(ConsoleViewContext\);/u);
+  assert.match(entry, /!snapshot && shellStaff === null \? <OnsiteViewSwitchPlaceholder \/>/u, "HD5: a label-free placeholder holds the tab row's place while the role is unknown, so nothing moves when the operator's tabs arrive");
+  assert.match(read("apps/web/app/console/console-ui/ConsoleViewSwitch.tsx"), /export function OnsiteViewSwitchPlaceholder\(\) \{[\s\S]*?data-console-view-switch=""[\s\S]*?inert aria-hidden="true"[\s\S]*?&nbsp;/u);
   assert.match(read("apps/web/app/console/ConsoleShell.tsx"), /const staffViewer = shellData \? shellData\.role === "STAFF" : null;/u);
   assert.doesNotMatch(entry, /enterHref|href=[{"`]\/staff/u, "the console path never links the frozen /staff screen");
 });

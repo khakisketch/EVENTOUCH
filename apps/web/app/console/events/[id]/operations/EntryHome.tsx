@@ -12,7 +12,7 @@ import ProductLink from "../../../../ui/ProductLink";
 import { useConsoleLeaveConfirmation } from "../../../console-draft-guard";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsolePageHeader from "../../../console-ui/ConsolePageHeader";
-import { ConsoleViewContext, OnsiteViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
+import { ConsoleViewContext, OnsiteViewSwitch, OnsiteViewSwitchPlaceholder } from "../../../console-ui/ConsoleViewSwitch";
 import { CONSOLE_PAGES } from "../../../console-navigation";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import styles from "./entry-home.module.css";
@@ -287,7 +287,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   const head = (
     <div className={styles.head} data-entry-head="">
       <ConsolePageHeader title={CONSOLE_PAGES.operations.title} eventName={snapshot?.name || undefined} reserveEventLine
-        titleSwitch={(snapshot ? !snapshot.staff : shellStaff === false) ? <OnsiteViewSwitch eventId={eventId} current="operations" /> : undefined}
+        titleSwitch={(snapshot ? !snapshot.staff : shellStaff === false) ? <OnsiteViewSwitch eventId={eventId} current="operations" /> : !snapshot && shellStaff === null ? <OnsiteViewSwitchPlaceholder /> : undefined}
         actions={snapshot ? <>{snapshot.canPrepare ? <ProductLink variant="ghost" href={setupHref}>접수 설정</ProductLink> : null}{snapshot.canRegister && snapshot.stage === "LIVE" ? <ProductLink variant="secondary" href={`${base}/participants?onsite=1`}>현장 등록</ProductLink> : null}</> : undefined} />
     </div>
   );

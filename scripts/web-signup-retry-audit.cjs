@@ -337,7 +337,8 @@ async function main() {
       await confirmInitialStaffDesk(page);
       await typeTicket(page, journeyPerson.ticket);
       await page.getByRole('button', { name: '입장 처리', exact: true }).click();
-      await page.getByRole('button', { name: '다음 참가자', exact: true }).waitFor();
+      // HD1: 데스크 한 명씩 처리에서 입장은 「다음 참가자」(명찰 데스크는 「인쇄 없이 다음」)를 누를 때까지 결과로 남는다.
+      await page.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().waitFor();
       const after = await workspace();
       check('recovered ticket completes assigned staff check-in', after.participants.find(person => person.id === journeyPerson.id)?.inside === true);
       check('check-in is recorded once', after.checks.filter(item => item.participantId === journeyPerson.id && item.action === 'IN').length === 1);
