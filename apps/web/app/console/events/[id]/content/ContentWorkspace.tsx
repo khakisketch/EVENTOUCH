@@ -1748,7 +1748,7 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
           { label: "참가자 홈 · 공지", detail: homeHidden ? "참가자 페이지의 공지 메뉴가 숨겨져 있습니다. 게시 후에도 메뉴를 켜야 보입니다." : hidden || "게시 후 같은 내용이 보입니다.", href: `${eventUrl}/home`, warning: homeHidden },
           { label: selected && state.screenEnabled ? "대형 화면 · 고정" : "대형 화면 · 기본 안내", detail: selected && state.screenEnabled
             ? publication.published ? "이 공지가 대형 화면에 고정되어 있어 게시본도 함께 변경됩니다. 화면을 가린 상태라면 복원 후 보입니다." : "이 공지가 대형 화면에 고정되어 있습니다. 게시를 내리면 대형 화면에서도 공지가 사라집니다."
-            : state.screenEnabled ? publication.published ? "게시하면 대형 화면 기본 안내에 자동으로 포함됩니다. 지정해 둔 투표·퀴즈·추첨 화면은 바뀌지 않습니다." : "게시를 내리면 대형 화면 기본 안내에서 빠집니다." : "대형 화면 기능이 꺼져 있습니다.",
+            : state.screenEnabled ? publication.published ? "게시하면 대형 화면 기본 안내에 자동으로 포함됩니다. 지정해 둔 투표·퀴즈·럭키드로우 화면은 바뀌지 않습니다." : "게시를 내리면 대형 화면 기본 안내에서 빠집니다." : "대형 화면 기능이 꺼져 있습니다.",
             ...(state.screenEnabled ? { href: `/screen/${encodeURIComponent(state.slug)}` } : {}), warning: selected && state.screenEnabled },
         ],
       };

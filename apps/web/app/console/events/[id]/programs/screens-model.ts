@@ -143,7 +143,7 @@ const FIXED_LABELS: Record<string, string> = {
   attendance: "입장 현황",
 };
 
-export const DRAW_READY_PREFIX = "추첨 준비";
+export const DRAW_READY_PREFIX = "럭키드로우 준비";
 
 export function deskContentLabel(deskName: string): string {
   return `데스크 체크인 결과 · ${deskName}`;
@@ -194,7 +194,7 @@ export function liveDrawPrograms(workspace: Record<string, unknown> | null, opti
       if (!Array.isArray(result.winners) || !result.winners.some((winner) => { const row = record(winner); return row && row.cancelled !== true; })) continue;
       if (resultAt === null || Date.parse(result.at) > Date.parse(resultAt)) resultAt = result.at;
     }
-    return [{ id: item.id, moduleId: item.moduleId, name: text(item.name) || "이름 없는 추첨", offerable, resultAt }];
+    return [{ id: item.id, moduleId: item.moduleId, name: text(item.name) || "이름 없는 럭키드로우", offerable, resultAt }];
   });
 }
 

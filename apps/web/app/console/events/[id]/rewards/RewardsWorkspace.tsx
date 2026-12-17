@@ -329,7 +329,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
           for (const item of workspace.drawPrograms) {
             const program = record(item);
             if (program && typeof program.id === "string") {
-              drawTitles.set(program.id, text(program.name, "제목 없는 추첨"));
+              drawTitles.set(program.id, text(program.name, "제목 없는 럭키드로우"));
             }
           }
         }
@@ -712,7 +712,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
           ) : needsLink ? (
             <ProductLink variant="secondary" href={participantsHref} aria-describedby={`reward-participant-${reward.id}`}>참가자 명단에서 확인 ›</ProductLink>
           ) : unassigned && canAct && state.featureOn ? (
-            <ProductLink variant="secondary" href={drawHref}>추첨·투표에서 수령자 지정 ›</ProductLink>
+            <ProductLink variant="secondary" href={drawHref}>럭키드로우·투표에서 수령자 지정 ›</ProductLink>
           ) : null}
           <ProductButton
             type="button"
@@ -739,7 +739,7 @@ export default function RewardsWorkspace({ eventId }: { eventId: string }) {
                   : reward.sourceKind === "roulette" ? "룰렛"
                     : reward.sourceKind === "stamp" ? "스탬프 완주"
                       : "원천 기록 없음"}
-              {reward.sourceKind === "draw" && reward.drawProgramKnown ? <> · <ProductLink variant="ghost" href={drawHref}>추첨·투표에서 보기 ›</ProductLink></> : null}
+              {reward.sourceKind === "draw" && reward.drawProgramKnown ? <> · <ProductLink variant="ghost" href={drawHref}>럭키드로우·투표에서 보기 ›</ProductLink></> : null}
               {reward.sourceKind === "roulette" && reward.drawOn ? <> · <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws#draws-roulette`}>룰렛 설정 보기 ›</ProductLink></> : null}
               {reward.sourceKind === "stamp" && reward.stampOn ? <> · <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/booths#ops-stamp-goal`}>스탬프 완주 설정 보기 ›</ProductLink></> : null}
             </p>

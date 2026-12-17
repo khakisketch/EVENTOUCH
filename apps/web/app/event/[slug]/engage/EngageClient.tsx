@@ -1639,7 +1639,7 @@ function typeLabel(type: string): string {
     case "qa":
       return "Q&A";
     case "draw":
-      return "추첨";
+      return "럭키드로우";
     case "survey":
       return "만족도";
     case "photo":
@@ -2147,7 +2147,7 @@ function ModuleSection(props: {
             </ul>
           </>
         ) : (
-          <p className={styles.help}>아직 공개된 추첨 결과가 없습니다.</p>
+          <p className={styles.help}>아직 공개된 럭키드로우 결과가 없습니다.</p>
         )
       ) : null}
 

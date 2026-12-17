@@ -56,7 +56,7 @@ async function run(out, { skipBackgroundImage = false } = {}) {
     for (const person of people.slice(0, 6)) {
       await ok(await command(fixture.staff.cookie, 'check.scan', { deskId: fixture.deskId, ticket: person.ticket }, assignmentId), 'scan');
     }
-    const module = (await ok(await command(fixture.manager.cookie, 'module.save', { type: 'draw', title: '무대 추첨' }), 'module')).module;
+    const module = (await ok(await command(fixture.manager.cookie, 'module.save', { type: 'draw', title: '무대 럭키드로우' }), 'module')).module;
     await ok(await command(fixture.manager.cookie, 'module.status', { id: module.id, status: 'OPEN' }), 'open');
     let bgImage = null;
     if (!skipBackgroundImage) {
@@ -89,7 +89,7 @@ async function run(out, { skipBackgroundImage = false } = {}) {
         await ready.waitFor({ timeout: 10000 });
         assert.ok((await ready.boundingBox()).height >= 36, 'ready button is tappable');
         await ready.click();
-        await page.waitForSelector('text=전광판에 추첨 준비 화면을 띄웠습니다', { timeout: 8000 });
+        await page.waitForSelector('text=전광판에 럭키드로우 준비 화면을 띄웠습니다', { timeout: 8000 });
         await page.screenshot({ path: path.join(out, `${name}-ready-placed.png`), fullPage: true });
       }
       await page.getByRole('button', { name: '설정 수정' }).first().click();
@@ -158,7 +158,7 @@ async function run(out, { skipBackgroundImage = false } = {}) {
     const emptyModule = (await ok(await command(fixture.manager.cookie, 'module.save', { type: 'draw', title: '빈 추첨' }), 'module2')).module;
     await ok(await command(fixture.manager.cookie, 'module.status', { id: emptyModule.id, status: 'OPEN' }), 'open2');
     const emptyProgram = (await ok(await command(fixture.manager.cookie, 'draw.program.save', {
-      name: '대상 없는 추첨', quota: 1, moduleId: emptyModule.id, status: 'OPEN', eligibleGroups: ['존재하지 않는 그룹'],
+      name: '대상 없는 럭키드로우', quota: 1, moduleId: emptyModule.id, status: 'OPEN', eligibleGroups: ['존재하지 않는 그룹'],
     }), 'program2')).program;
     await ok(await command(fixture.manager.cookie, 'display.set', { type: 'draw', moduleId: emptyModule.id, ready: true, programId: emptyProgram.id }), 'ready2');
     await board.waitForTimeout(2500);

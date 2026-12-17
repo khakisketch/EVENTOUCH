@@ -62,7 +62,7 @@ const SPIN_START_TIMEOUT_MS = 3000;
 const HELD_STOP_TTL_MS = 120_000;
 const STALE_STOP_NOTICE = "앞선 추첨 요청의 결과를 확인하지 못했습니다. 화면의 최신 결과를 확인한 뒤 다시 누르세요.";
 const NO_GUARD_NOTICE = "전광판 상태를 확인하지 못해 추첨하지 않았습니다. 연결을 확인한 뒤 다시 눌러 주세요.";
-const OFF_SCENE_NOTICE = "전광판이 이 추첨 화면이 아니어서 추첨하지 않았습니다. 최신 화면을 확인하세요.";
+const OFF_SCENE_NOTICE = "전광판이 이 럭키드로우 화면이 아니어서 추첨하지 않았습니다. 최신 화면을 확인하세요.";
 
 function randomCommandId(): string {
   const bytes = new Uint8Array(12);
@@ -250,7 +250,7 @@ export function useDrawBoardKeys({ eventId, active, program, serverSpin, shownDr
     let request = heldStop.current;
     const target = programRef.current;
     if (!request && !target) {
-      setNotice("추첨할 수 있는 진행 중 추첨 프로그램이 없습니다.");
+      setNotice("추첨할 수 있는 진행 중 럭키드로우 프로그램이 없습니다.");
       setPhaseBoth("idle");
       return;
     }
@@ -366,7 +366,7 @@ export function useDrawBoardKeys({ eventId, active, program, serverSpin, shownDr
       }
       if (phaseRef.current === "idle") {
         if (!programRef.current) {
-          setNotice("추첨할 수 있는 진행 중 추첨 프로그램이 없습니다.");
+          setNotice("추첨할 수 있는 진행 중 럭키드로우 프로그램이 없습니다.");
           return;
         }
         // Already spinning on the server (started from the console): this press stops and draws.

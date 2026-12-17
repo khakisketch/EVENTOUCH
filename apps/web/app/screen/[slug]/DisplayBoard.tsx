@@ -523,7 +523,7 @@ function DrawReveal({
     return () => window.clearTimeout(timer);
   }, [outcome?.id, animate, completedOutcomeId, reduceMotion, onRevealComplete]);
 
-  const title = outcome?.programName || moduleTitle || "추첨";
+  const title = outcome?.programName || moduleTitle || "럭키드로우";
   const singleWinner = outcome?.winners.length === 1 ? outcome.winners[0] : null;
   const luckyNumber = singleWinner?.kind === "PERSON" && Number.isSafeInteger(singleWinner.luckyNumber)
     ? singleWinner.luckyNumber as number
@@ -662,7 +662,7 @@ function DrawReveal({
           })}
         </ol>
       ) : (
-        <p className={drawStyles.emptyOutcome}>이번 추첨 결과가 없습니다.</p>
+        <p className={drawStyles.emptyOutcome}>이번 럭키드로우 결과가 없습니다.</p>
       )}
       {confettiId === outcome.id ? <Confetti /> : null}
     </div>
@@ -1113,7 +1113,7 @@ export default function DisplayBoard({
     const spinName = spinProgramId ? data.drawPrograms.find((program) => program.id === spinProgramId)?.name ?? "" : "";
     selected = {
       key: `draw-${module.id}`,
-      title: outcome?.programName || spinName || module.title || "추첨",
+      title: outcome?.programName || spinName || module.title || "럭키드로우",
       body: (
         <DrawReveal
           outcome={outcome}

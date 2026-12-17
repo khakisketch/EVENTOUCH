@@ -136,7 +136,7 @@ export default function PersonErase({ eventId, person, onRefresh, onClose, onDon
       <ul className={styles.eraseList}>
         <li>이름이 ‘삭제된 참가자’로 바뀌고 연락처·이메일·소속·신청 답변이 지워집니다.</li>
         <li>티켓을 쓸 수 없게 되고 신청 상태는 ‘신청 취소’가 됩니다.</li>
-        <li>경품·메시지·추첨 기록 등 다른 기록에 남은 이름과 연락처 사본도 함께 지웁니다.</li>
+        <li>경품·메시지·럭키드로우 기록 등 다른 기록에 남은 이름과 연락처 사본도 함께 지웁니다.</li>
         <li>입장 기록과 집계 숫자는 남지만 개인정보는 남지 않습니다.</li>
         <li>참가자가 올린 사진은 화면에서 숨겨지며, 파일은 별도의 삭제 절차 전까지 서버에 남을 수 있습니다.</li>
       </ul>

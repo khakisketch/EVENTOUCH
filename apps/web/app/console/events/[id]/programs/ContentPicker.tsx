@@ -9,9 +9,11 @@ import { CHECKIN_SECONDS, CHECKIN_SECONDS_DEFAULT, contentChoices, contentPayloa
 import styles from "./screens-panel.module.css";
 
 /** 화면 내용 고르기: 고정 화면, 데스크별 체크인 결과(표시 시간 5~30초), 프로그램 장면. */
-export default function ContentPicker({ idBase, options, desks, programs, disabled, actionLabel, onSubmit }: {
+export default function ContentPicker({ idBase, options, desks, programs, disabled, actionLabel, onSubmit, compact = false }: {
   idBase: string; options: LiveDisplayOptions; desks: ScreenDesk[]; programs: ScreenDrawProgram[]; disabled: boolean; actionLabel: string;
   onSubmit: (content: ScreenContent, label: string) => void;
+  /** 좁은 서랍용: 도움말을 한 줄로 줄인다. */
+  compact?: boolean;
 }) {
   const choices = contentChoices(options, desks, programs);
   const [value, setValue] = useState("");
@@ -29,7 +31,7 @@ export default function ContentPicker({ idBase, options, desks, programs, disabl
           {group("desk").length ? <optgroup label="데스크 체크인 결과">{group("desk").map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}</optgroup> : null}
           {group("program").length ? <optgroup label="프로그램 장면">{group("program").map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}</optgroup> : null}
         </ProductSelect>
-        <p className={styles.note} id={`${idBase}-content-hint`}>‘프로그램 장면’을 고르면 이 TV는 그 프로그램에 고정됩니다. ‘행사 대형 화면과 같게’로 둔 스크린은 프로그램 화면에서 ‘…’ 화면 띄우기를 누를 때마다 함께 바뀝니다.</p>
+        <p className={styles.note} id={`${idBase}-content-hint`}>{compact ? "‘프로그램 장면’을 고르면 그 프로그램에 고정됩니다." : "‘프로그램 장면’을 고르면 이 TV는 그 프로그램에 고정됩니다. ‘행사 대형 화면과 같게’로 둔 스크린은 프로그램 화면에서 ‘…’ 화면 띄우기를 누를 때마다 함께 바뀝니다."}</p>
       </div>
       {current?.group === "desk" ? (
         <div className={styles.field}>

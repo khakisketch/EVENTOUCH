@@ -120,7 +120,7 @@ test('현장 모드 is on no menu and in no search result, but its route and cod
 test('the old names still find the new rows, and hidden screens stay searchable from the row that holds them', () => {
   const rows = (query) => nav.EVENT_RAIL_PAGE_IDS.filter((id) => nav.matchesEventMenu(id, query)).map(nav.railLabel);
   const expected = [
-    ['개요', '참가자 현황'], ['접수·입장', '체크In/Out 펄스'], ['추첨', '럭키드로우'], ['경품', '럭키드로우'], ['투표', '투표/설문'],
+    ['개요', '참가자 현황'], ['접수·입장', '체크In/Out 펄스'], ['럭키드로우', '럭키드로우'], ['경품', '럭키드로우'], ['투표', '투표/설문'],
     ['퀴즈', '퀴즈(주관식)'], ['설문', '만족도 평가'], ['사진', '포토 이벤트'], ['게시판', '행사 게시판'], ['템플릿', '안내 문자 관리'],
     ['자동 안내', '안내 문자 관리'], ['신청 양식', '참가자 양식 설정'], ['일정', '타임테이블'], ['장소', '행사장 정보'], ['공지', '공지사항'],
     ['스탬프', '부스 이용 인증형'], ['스탬프', '스탭 인증형'], ['행사 페이지', '행사 페이지'],
@@ -213,7 +213,7 @@ test('switches exist only where a row holds more than one screen, and they are p
   const sw = read('console-ui/ConsoleViewSwitch.tsx');
   assert.match(sw, /aria-current=\{selected \? "page" : undefined\}/u);
   assert.doesNotMatch(sw, /OnsiteViewSwitch|EventPageSwitch|ParticipantsViewSwitch/u, 'the old multi-row bundles are gone');
-  for (const label of ['현황', '기간 분석', '추첨 목록', '무대 진행', '경품 지급', '투표 목록', '순위 투표', '신청 양식', '참가 접수']) assert.match(sw, new RegExp(`label: "${label}"`, 'u'));
+  for (const label of ['현황', '기간 분석', '럭키드로우 목록', '무대 진행', '경품 지급', '투표 목록', '순위 투표', '신청 양식', '참가 접수']) assert.match(sw, new RegExp(`label: "${label}"`, 'u'));
 });
 
 test('a screen names itself by its row: the h1 is the menu row; draws and vote are tabs, not entered screens', () => {

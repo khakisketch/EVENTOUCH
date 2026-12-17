@@ -249,9 +249,9 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     const draw = await context.newPage(); draw.on('pageerror',error=>errors.push(error.message));
     // Draws is master-detail now: deep-link the program so its detail card is the selected one,
     // and "결과 공개 허용" is a switch inside that card.
-    const drawProgramId = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1',[f.eventId])).rows[0].payload.drawPrograms.find(p=>p.name==='통합 감사 추첨 프로그램').id;
+    const drawProgramId = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1',[f.eventId])).rows[0].payload.drawPrograms.find(p=>p.name==='통합 감사 럭키드로우 프로그램').id;
     await draw.goto(`${base}/draws#draw-program-${encodeURIComponent(drawProgramId)}`,{waitUntil:'networkidle'});
-    const unpublished = draw.locator('section[id^="draw-program-"]').filter({hasText:'통합 감사 추첨 프로그램'});
+    const unpublished = draw.locator('section[id^="draw-program-"]').filter({hasText:'통합 감사 럭키드로우 프로그램'});
     const publishEmpty = unpublished.getByRole('switch',{name:'결과 공개 허용',exact:true});
     check('an open unpublished draw without winners offers a recovery action', await publishEmpty.isVisible() && await unpublished.getByRole('button',{name:'1명 추첨 실행',exact:true}).isDisabled());
     await publishEmpty.focus(); await draw.keyboard.press('Space');
@@ -260,18 +260,18 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     await review.getByRole('button',{name:'취소',exact:true}).focus(); await draw.keyboard.press('Enter');
     await draw.waitForFunction(el=>document.activeElement===el,await publishEmpty.elementHandle());
     check('cancelling an inline confirmation returns keyboard focus to its action', await publishEmpty.evaluate(el=>document.activeElement===el));
-    let drawState = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1',[f.eventId])).rows[0].payload.drawPrograms.find(p=>p.name==='통합 감사 추첨 프로그램');
+    let drawState = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1',[f.eventId])).rows[0].payload.drawPrograms.find(p=>p.name==='통합 감사 럭키드로우 프로그램');
     check('cancelling publication does not change or run the draw', drawState.published===false && drawState.winners.length===0);
     await publishEmpty.click(); review=draw.getByRole('group',{name:'실행 확인',exact:true});
     await review.getByRole('button',{name:'공개 허용',exact:true}).click();
-    await draw.getByText('추첨 결과를 공개했습니다.',{exact:true}).waitFor();
-    drawState = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1',[f.eventId])).rows[0].payload.drawPrograms.find(p=>p.name==='통합 감사 추첨 프로그램');
+    await draw.getByText('럭키드로우 결과를 공개했습니다.',{exact:true}).waitFor();
+    drawState = (await f.harness.database.query('SELECT payload FROM event_workspaces WHERE event_id=$1',[f.eventId])).rows[0].payload.drawPrograms.find(p=>p.name==='통합 감사 럭키드로우 프로그램');
     check('confirming publication persists without drawing anyone', drawState.published===true && drawState.winners.length===0);
     // The success notice can render before the subsequent bootstrap refresh
     // clears the busy gate. Wait for this program's real button to unlock;
     // the database assertion above still proves publication and no draw.
     await draw.waitForFunction(() => [...document.querySelectorAll('section[id^="draw-program-"]')].some(row =>
-      row.textContent.includes('통합 감사 추첨 프로그램') && [...row.querySelectorAll('button')].some(button =>
+      row.textContent.includes('통합 감사 럭키드로우 프로그램') && [...row.querySelectorAll('button')].some(button =>
         button.textContent.trim() === '1명 추첨 실행' && !button.disabled)));
     check('confirming publication enables ordinary drawing', await unpublished.getByRole('button',{name:'1명 추첨 실행',exact:true}).isEnabled());
     const moduleUpdate = await f.helpers.requestJson(f.harness.baseUrl,`/api/events/${f.eventId}/commands`,{method:'POST',cookie:f.manager.cookie,body:{commandId:require('node:crypto').randomUUID(),command:'module.status',payload:{id:drawState.moduleId,status:'DRAFT'}}});

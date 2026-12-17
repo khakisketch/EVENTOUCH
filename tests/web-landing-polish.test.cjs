@@ -68,7 +68,7 @@ test('the hero closes on three reasons that read on their own, with the limits a
 test('the hands-on section runs the draw and the roulette in the browser and ends at check-in', () => {
   // Reopened 2026-11-25 (owner chose the 직접 눌러 보는 방식): replaces the three-moment journey tabs.
   const play = read('LandingPlay.tsx');
-  assert.match(play, /무대 추첨[\s\S]*휴대폰 룰렛[\s\S]*체크인/u, 'draw, roulette, check-in in that order');
+  assert.match(play, /무대 럭키드로우[\s\S]*휴대폰 룰렛[\s\S]*체크인/u, 'draw, roulette, check-in in that order');
   assert.match(play, /<ProductPreview variant="ticket" \/>[\s\S]*?<ProductPreview variant="staff" \/>/u);
   // The wheel stops with the picked prize under the pointer: six equal sectors of 60 degrees.
   assert.match(play, /const target = 360 - \(pick \* 60 \+ 30\);/u);

@@ -131,7 +131,7 @@ export function LuckyDrawViewSwitch({ eventId, current, inert }: { eventId: stri
   return (
     <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="럭키드로우 화면" inert={inert}
       items={[
-        { pageId: "programsDraw", label: "추첨 목록", show: eventFeatures === null || eventFeatures.includes("draw") },
+        { pageId: "programsDraw", label: "럭키드로우 목록", show: eventFeatures === null || eventFeatures.includes("draw") },
         { pageId: "draws", label: "무대 진행", show: eventFeatures === null || eventFeatures.includes("draw") },
         { pageId: "rewards", label: "경품 지급", show: eventFeatures === null || eventFeatures.includes("reward") },
       ]} />
