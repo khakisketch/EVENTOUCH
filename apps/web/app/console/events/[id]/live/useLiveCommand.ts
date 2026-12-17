@@ -3,7 +3,8 @@
 // The one command writer for 현장 모드. It sends the same commands, with the
 // same payloads, ids and confirmations, as the operations, programs, draws and
 // rewards screens (display.set, module.status, module.reveal, draw.run,
-// draw.publish, draw.program.run, reward.fulfill), and keeps their recovery
+// draw.publish, draw.program.run, draw.spin.start, draw.spin.cancel,
+// reward.fulfill), and keeps their recovery
 // grammar: a response that cannot be confirmed freezes the exact request and id,
 // blocks new writes, and offers 서버 처리 확인 / 같은 요청 다시 시도 / 확인 전
 // 그만두기. Nothing here invents a command or a payload.
@@ -13,6 +14,7 @@ import { consoleFetch } from "../../../../../lib/console-api";
 import {
   abandonOperatorAttempt,
   acknowledgeOperatorReceipt,
+  confirmsDrawOperation,
   confirmsDrawRun,
   confirmsOperationsCommand,
   confirmsProgramOperation,
@@ -21,7 +23,7 @@ import {
 import { forgetOperatorReceipt, manageOperatorReceipt, waitForOperatorReceiptIdle } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 
-export const LIVE_COMMANDS = ["display.set", "module.status", "module.reveal", "draw.run", "draw.publish", "draw.program.run", "reward.fulfill"] as const;
+export const LIVE_COMMANDS = ["display.set", "module.status", "module.reveal", "draw.run", "draw.publish", "draw.program.run", "draw.spin.start", "draw.spin.cancel", "reward.fulfill"] as const;
 type LiveCommandName = (typeof LIVE_COMMANDS)[number];
 
 export type LiveAttempt = {
@@ -46,6 +48,8 @@ function confirms(attempt: LiveAttempt, data: unknown): boolean {
   switch (attempt.command) {
     case "display.set": return confirmsOperationsCommand(attempt.command, attempt.payload, data);
     case "draw.program.run": return confirmsDrawRun(attempt.payload, data, attempt.commandId);
+    case "draw.spin.start":
+    case "draw.spin.cancel": return confirmsDrawOperation(attempt.command, attempt.payload, data);
     case "reward.fulfill": {
       const reward = typeof data === "object" && data !== null ? (data as Record<string, unknown>).reward : null;
       const row = typeof reward === "object" && reward !== null ? reward as Record<string, unknown> : null;
@@ -143,7 +147,7 @@ export function useLiveCommand(eventId: string, onApplied: () => void, onStale: 
         forgetOperatorReceipt(commandId);
         setFailure(changed ? "다른 곳에서 먼저 바뀌어 실행하지 않았습니다. 최신 내용을 불러왔으니 확인한 뒤 다시 진행하세요."
           : typeof data?.error === "string" ? data.error : "처리하지 못했습니다.");
-        if (changed || attempt.command === "display.set") onStaleRef.current();
+        if (changed || attempt.command === "display.set" || attempt.command === "draw.spin.start" || attempt.command === "draw.spin.cancel") onStaleRef.current();
         return false;
       }
       if (!confirms(attempt, data)) { hold(attempt); return false; }

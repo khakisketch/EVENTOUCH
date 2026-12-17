@@ -10,6 +10,7 @@ const { ticketReviewState } = require('./ticket-lifetime');
 const { attendanceNeedsReview, indexLatestChecks } = require('../apps/web/lib/attendance-state.cjs');
 const { drawEligibleCount, isPresentDrawCandidate } = require('./draw-eligibility');
 const { luckyDigits } = require('./lucky-numbers');
+const { operatorDrawSpin } = require('./draw-spin');
 const { reconciliationIndex } = require('./attendance-reconciliation');
 const { operatorMessageLookup } = require('./message-provider-lookup');
 const { cancellationConflictFingerprint, cancellationConflictIndex } = require('./cancellation-conflict-review');
@@ -294,6 +295,9 @@ function operatorWorkspaceProjection(workspace, rawWorkspace, event) {
     reportCancellationReviewVersion: 1,
     // Server-computed quiz ranking (rule: server/quiz-score.js); the client never scores.
     quizRanking: quizRanking(workspace),
+    // The stage spin as the console needs it: live or null, with its end time (rule: server/draw-spin.js).
+    // Who started it is the audit trail's business, not the console card's.
+    ...(Object.hasOwn(raw, 'drawSpin') ? { drawSpin: operatorDrawSpin(raw, Date.now()) } : {}),
     boothVisitsAvailable: !Object.hasOwn(raw, 'visits') || Array.isArray(raw.visits),
     // Normalization preserves the legacy absent-as-empty behavior. Expose
     // explicit corruption separately so cancellation cannot review it as zero.

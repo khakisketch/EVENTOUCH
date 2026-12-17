@@ -262,3 +262,52 @@ export function quizGuard(pinned: QuizPin, current: QuizPin, reread: QuizReread)
 
 /** Data this old is not trusted for a consequential click (polling runs every 10s while visible). */
 export const QUIZ_STALE_MS = 25000;
+
+// ── 추첨 회전(draw.spin.start, RT-06) ──
+// 회전은 행사 대형 화면이 그 프로그램의 추첨 장면을 가리지 않고 보일 때만 시작할 수 있다(server/draw-spin.js와 같은 규칙).
+// 준비 화면이면 그 프로그램, 결과 화면이면 보이는 결과(지정 결과 또는 가장 새 공개 결과)가 그 프로그램의 것이어야 한다.
+// 운영 bootstrap만 읽는다. 새 데이터 모양은 서버의 drawSpin { programId, moduleId, startedAt, expiresAt } 하나다.
+export type StageDraw = {
+  /** The draw program whose scene the venue board's draw output shows ("" when none or unknown). */
+  shownProgramId: string;
+  spin: { programId: string; moduleId: string; expiresAt: string } | null;
+};
+
+function plainRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+export function readStageDraw(workspace: Record<string, unknown>): StageDraw {
+  const display = plainRecord(workspace.display);
+  let shownProgramId = "";
+  if (display && display.type === "draw") {
+    const drawId = typeof display.drawId === "string" ? display.drawId : "";
+    if (display.ready === true && !drawId) shownProgramId = typeof display.programId === "string" ? display.programId : "";
+    else {
+      const module = (Array.isArray(workspace.modules) ? workspace.modules : []).map(plainRecord)
+        .find((item) => item !== null && item.id === display.moduleId && item.type === "draw");
+      const history = (Array.isArray(module?.drawHistory) ? module.drawHistory : []).map(plainRecord)
+        .filter((item): item is Record<string, unknown> => item !== null && item.published === true);
+      const shown = drawId ? history.find((item) => item.id === drawId) : history[0];
+      shownProgramId = typeof shown?.programId === "string" ? shown.programId : "";
+    }
+  }
+  const spin = plainRecord(workspace.drawSpin);
+  return {
+    shownProgramId,
+    spin: spin && typeof spin.programId === "string" && spin.programId && typeof spin.moduleId === "string" &&
+      typeof spin.expiresAt === "string" && Number.isFinite(Date.parse(spin.expiresAt))
+      ? { programId: spin.programId, moduleId: spin.moduleId, expiresAt: spin.expiresAt } : null,
+  };
+}
+
+/** The venue board shows this program's draw scene, unmasked: a spin may start. */
+export function boardShowsProgram(board: { screenOn: boolean; hidden: boolean; display: LiveDisplay; stageDraw: StageDraw }, program: { id: string; moduleId: string }): boolean {
+  return board.screenOn && !board.hidden && board.display.type === "draw" && board.display.moduleId === program.moduleId &&
+    board.stageDraw.shownProgramId === program.id;
+}
+
+/** This program is spinning on the stage right now (the server's spin, before its end). */
+export function programSpinning(stageDraw: StageDraw, programId: string, nowMs: number): boolean {
+  return stageDraw.spin !== null && stageDraw.spin.programId === programId && Date.parse(stageDraw.spin.expiresAt) > nowMs;
+}

@@ -8,8 +8,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // sees a small hint. The server stays the authority: a stop sends
 // draw.program.run (count 1, showOnScreen) and the server re-validates the
 // pool at that moment (current-inside, not already a winner, permission).
+// The first press also asks the server to spin (draw.spin.start), so every
+// screen on the same draw turns with this board (RT-06·HT15). That request
+// is best effort: when it fails the board still spins on its own, as before.
+// While the server already spins this program (started from the console),
+// one press draws.
 
-export type DrawKeyProgram = { id: string; moduleId: string; status: string; quota: number; winnerCount: number };
+export type DrawKeyProgram = { id: string; moduleId: string; status: string; quota: number; winnerCount: number; name?: string };
 export type DrawKeyPhase = "idle" | "spinning" | "drawing";
 
 type Options = {
@@ -18,11 +23,16 @@ type Options = {
   active: boolean;
   /** The open, published program that belongs to the displayed draw module. */
   program: DrawKeyProgram | null;
+  /** The program the server is spinning on this board right now (public drawSpin), or null. */
+  serverSpin: string | null;
   /** Called after the server accepted the draw (board should refresh now). */
   onDrawn: () => void;
 };
 
 const SUCCESS_SETTLE_MS = 8000;
+// The stop waits at most this long for the spin request it follows, so a slow
+// start can never land after the result and set the stage spinning again.
+const SPIN_START_TIMEOUT_MS = 3000;
 
 function randomCommandId(): string {
   const bytes = new Uint8Array(12);
@@ -36,7 +46,7 @@ function typingTarget(target: EventTarget | null): boolean {
   return ["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(element.tagName) || element.isContentEditable === true;
 }
 
-export function useDrawBoardKeys({ eventId, active, program, onDrawn }: Options) {
+export function useDrawBoardKeys({ eventId, active, program, serverSpin, onDrawn }: Options) {
   const [phase, setPhase] = useState<DrawKeyPhase>("idle");
   const [notice, setNotice] = useState("");
   const [operator, setOperator] = useState<boolean | null>(null);
@@ -49,8 +59,13 @@ export function useDrawBoardKeys({ eventId, active, program, onDrawn }: Options)
   const operatorRef = useRef<boolean | null>(null);
   const programRef = useRef(program);
   const onDrawnRef = useRef(onDrawn);
+  const serverSpinRef = useRef(serverSpin);
+  // The spin request of the current press (settles true when the server took it).
+  const spinStart = useRef<Promise<boolean> | null>(null);
+  const sawServerSpin = useRef(false);
   programRef.current = program;
   onDrawnRef.current = onDrawn;
+  serverSpinRef.current = serverSpin;
 
   const setPhaseBoth = useCallback((next: DrawKeyPhase) => {
     phaseRef.current = next;
@@ -77,6 +92,17 @@ export function useDrawBoardKeys({ eventId, active, program, onDrawn }: Options)
     }
   }, [active, setPhaseBoth]);
 
+  // A server spin this board was turning with ended without a result (cancelled
+  // from the console, or expired): the board stops too.
+  useEffect(() => {
+    if (serverSpin) {
+      sawServerSpin.current = true;
+      return;
+    }
+    if (sawServerSpin.current && phaseRef.current === "spinning" && !inFlight.current) setPhaseBoth("idle");
+    sawServerSpin.current = false;
+  }, [serverSpin, setPhaseBoth]);
+
   // A drawing that never shows up on the board must not leave the stage stuck.
   useEffect(() => {
     if (phase !== "drawing" || !drawnId) return;
@@ -99,6 +125,29 @@ export function useDrawBoardKeys({ eventId, active, program, onDrawn }: Options)
     }
   }, [eventId]);
 
+  // Ask the server to spin this program on every screen. Never blocks the local spin.
+  const startServerSpin = useCallback((programId: string) => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), SPIN_START_TIMEOUT_MS);
+    spinStart.current = fetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ commandId: randomCommandId(), command: "draw.spin.start", payload: { programId } }),
+      signal: controller.signal,
+    }).then((response) => response.ok, () => false).finally(() => window.clearTimeout(timer));
+  }, [eventId]);
+
+  // A stop that cannot draw ends the server spin too, so no screen keeps turning.
+  const cancelServerSpin = useCallback((programId: string) => {
+    void fetch(`/api/events/${encodeURIComponent(eventId)}/commands`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ commandId: randomCommandId(), command: "draw.spin.cancel", payload: { programId } }),
+    }).catch(() => { /* the spin still ends at its server time limit */ });
+  }, [eventId]);
+
   const stop = useCallback(async () => {
     const target = programRef.current;
     if (!target) {
@@ -109,6 +158,9 @@ export function useDrawBoardKeys({ eventId, active, program, onDrawn }: Options)
     if (inFlight.current) return;
     inFlight.current = true;
     setPhaseBoth("drawing");
+    const started = spinStart.current;
+    spinStart.current = null;
+    const serverTook = started ? await started : false;
     const commandId = heldCommandId.current ?? randomCommandId();
     heldCommandId.current = commandId;
     setNotice("");
@@ -136,6 +188,7 @@ export function useDrawBoardKeys({ eventId, active, program, onDrawn }: Options)
       setNotice(response.status === 401 || response.status === 403
         ? "추첨 권한이 있는 운영자로 로그인해야 합니다."
         : typeof data?.error === "string" ? data.error : "추첨하지 못했습니다.");
+      if (serverTook || serverSpinRef.current === target.id) cancelServerSpin(target.id);
       setPhaseBoth("idle");
     } catch {
       setNotice("응답을 확인하지 못했습니다. 스페이스바를 눌러 같은 추첨의 결과를 다시 확인하세요.");
@@ -143,7 +196,7 @@ export function useDrawBoardKeys({ eventId, active, program, onDrawn }: Options)
     } finally {
       inFlight.current = false;
     }
-  }, [eventId, setPhaseBoth]);
+  }, [eventId, setPhaseBoth, cancelServerSpin]);
 
   useEffect(() => {
     if (!active) return;
@@ -161,6 +214,13 @@ export function useDrawBoardKeys({ eventId, active, program, onDrawn }: Options)
           setNotice("추첨할 수 있는 진행 중 추첨 프로그램이 없습니다.");
           return;
         }
+        // Already spinning on the server (started from the console): this press stops and draws.
+        if (serverSpinRef.current === programRef.current.id) {
+          heldCommandId.current = null;
+          spinStart.current = null;
+          void stop();
+          return;
+        }
         heldCommandId.current = null;
         setNotice("");
         const target = programRef.current;
@@ -171,7 +231,9 @@ export function useDrawBoardKeys({ eventId, active, program, onDrawn }: Options)
             setNotice("지금 추첨할 수 있는 현재 입장 참가자가 없습니다.");
             return;
           }
-          if (phaseRef.current === "idle") setPhaseBoth("spinning");
+          if (phaseRef.current !== "idle") return;
+          setPhaseBoth("spinning");
+          startServerSpin(target.id);
         });
         return;
       }
@@ -179,7 +241,7 @@ export function useDrawBoardKeys({ eventId, active, program, onDrawn }: Options)
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, stop, setPhaseBoth, readEligibleCount]);
+  }, [active, stop, setPhaseBoth, readEligibleCount, startServerSpin]);
 
   /** The board calls this once the drawn result is the displayed one. */
   const settle = useCallback(() => {

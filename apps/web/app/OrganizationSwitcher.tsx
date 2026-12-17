@@ -267,6 +267,8 @@ function uncertainCommandLabel(command: string | null, path: string): string {
     case "screen.content.set": return "독립 스크린 화면 변경";
     case "screen.publicFields": return "독립 스크린 공개 정보 변경";
     case "draw.program.save": return "추첨 프로그램 저장";
+    case "draw.spin.start": return "추첨 회전 시작";
+    case "draw.spin.cancel": return "추첨 회전 취소";
     default: break;
   }
   if (path.indexOf("/invitations") >= 0) return "초대 관련 요청";
