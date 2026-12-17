@@ -47,8 +47,12 @@ export const SUFFIX_GAP_MS = 250;
 
 // Returns the finished ticket when this key ends one, otherwise null. A pause longer than
 // `gapMs` starts over: scanners send a whole code in one burst.
-export function createScanBuffer(gapMs = 500, onNonTicket?: (text: string) => void) {
+// `meta`(선택)에는 티켓으로 끝난 버스트의 가장 긴 키 간격(`maxGap`)과, 그 앞에 사람이 느리게 친 글자가 버려진 적이 있는지(`stale`)를 적는다.
+// 코드 칸 스캔(fieldScanAction)이 스캐너 속도인지 판단하는 데 쓰며, 전역 스캔의 동작은 바꾸지 않는다.
+export type ScanMeta = { maxGap: number; stale: boolean };
+export function createScanBuffer(gapMs = 500, onNonTicket?: (text: string) => void, meta?: ScanMeta) {
   let text = "";
+  let stale = false;
   let last = 0;
   let firstGapMax = 0;
   let lastTerminator = -Infinity;
@@ -56,13 +60,15 @@ export function createScanBuffer(gapMs = 500, onNonTicket?: (text: string) => vo
     if (key.repeat) return null;
     if (key.ctrlKey || key.metaKey || key.altKey) { text = ""; return null; }
     if (key.code === "ShiftLeft" || key.code === "ShiftRight" || key.code === "CapsLock") return null;
-    if (text && key.timeStamp - last > gapMs) text = "";
+    if (text && key.timeStamp - last > gapMs) { text = ""; stale = true; }
     if (text) firstGapMax = Math.max(firstGapMax, key.timeStamp - last);
     last = key.timeStamp;
     if (key.code === "Enter" || key.code === "NumpadEnter" || key.code === "Tab") {
       const done = text;
       const fast = done.length > 0 && firstGapMax <= FAST_KEY_GAP_MS;
       const suffix = done === "" && key.timeStamp - lastTerminator <= SUFFIX_GAP_MS;
+      if (meta) { meta.maxGap = firstGapMax; meta.stale = stale; }
+      stale = false;
       text = "";
       firstGapMax = 0;
       // 접미사 창은 내용이 있는 버스트(티켓·빠른 입력·4자 이상)가 끝날 때만 연다. 빈 Enter·Tab은 창을 늘리지 않아서
@@ -79,9 +85,11 @@ export function createScanBuffer(gapMs = 500, onNonTicket?: (text: string) => vo
   };
 }
 
-// 티켓 코드 칸에 포커스가 있을 때의 스캔. 한글 입력기가 켜져 있으면 칸에는 「ㄸㅆ:…」처럼 한글이 쌓여 있어서(대문자도 사라진다)
-// 물리 키로 되살린 코드와 칸의 값이 다르다. 같으면(영문 상태) 칸의 평소 제출에 맡기고, 다르면 되살린 코드를 직접 처리한다.
-export function fieldScanAction(scan: string | null, fieldValue: string): "none" | "native" | "intercept" {
+// 코드 칸(티켓 코드·경품 티켓·이름 검색)에 포커스가 있을 때의 스캔. 한글 입력기가 켜져 있으면 칸에는 「ㄸㅆ:…」처럼 한글이 쌓여 있어서(대문자도 사라진다)
+// 물리 키로 되살린 코드와 칸의 값이 다르다. 스캐너 속도(키 간격 FAST_KEY_GAP_MS 이하)로 한 번에 들어왔고 그 앞에 사람이 느리게 친 글자가 없을 때만 직접 처리한다.
+// 티켓 칸에서 칸의 값이 되살린 코드와 같으면(영문 상태) 칸의 평소 제출에 맡긴다. 이름 검색은 자유 입력이라 같아도 가로채 칸을 비운다(freeText).
+export function fieldScanAction(scan: string | null, fieldValue: string, meta: ScanMeta, freeText = false): "none" | "native" | "intercept" {
   if (!scan) return "none";
-  return fieldValue === scan ? "native" : "intercept";
+  if (!freeText && fieldValue === scan) return "native";
+  return meta.maxGap <= FAST_KEY_GAP_MS && !meta.stale ? "intercept" : "native";
 }

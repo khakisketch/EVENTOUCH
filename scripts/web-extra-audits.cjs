@@ -43,6 +43,7 @@ const AUDITS = [
   "web-roster-attendance-label-audit",
   "web-round-next-handoff-audit",
   "web-round-next-media-audit",
+  "web-scan-ime-audit",
   "web-screen-display-audit",
   "web-screens-console-audit",
   "web-settings-conflict-audit",
