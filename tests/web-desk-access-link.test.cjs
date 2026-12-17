@@ -90,7 +90,7 @@ test("DESK-03: a STAFF viewer runs the embedded desk only for desks assigned to 
   // 이 변경은 설정 권한을 주지 않는다: 데스크·행사 설정과 현장 등록은 여전히 운영자 권한(canWriteEvent)으로만 열린다.
   assert.match(entry, /canStart: may\("event\.stage"\), canPrepare: may\("desk\.save"\), canRegister: may\("participant\.create"\)/u);
   const work = read("apps/web/app/staff/StaffEventWork.tsx");
-  assert.match(work, /if \(!desk \|\| desk\.action === next \|\| switching \|\| writeLocked \|\| !operatorViewer\) return;/u);
+  assert.match(work, /if \(!desk \|\| switching \|\| writeLocked \|\| !operatorViewer\) return;/u);
   assert.match(work, /!operatorViewer \? \(\s*\/\/[^\n]*\n\s*<span \/>\s*\) : \(/u, "one direction line only: the staff hint sentence");
   assert.match(entry, /titleSwitch=\{\(snapshot \? !snapshot\.staff : shellStaff === false\) \? <OnsiteViewSwitch/u, "the tabs show only to a viewer known to be a non-staff role: the snapshot first, else the shell's account role (operators keep them while loading or failed)");
   assert.match(entry, /const \{ staffViewer: shellStaff \} = useContext\(ConsoleViewContext\);/u);

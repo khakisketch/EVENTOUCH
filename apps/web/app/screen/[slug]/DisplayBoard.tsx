@@ -8,7 +8,7 @@ import { publicEventDate } from "../../../lib/public-event-date";
 import { useScreenWakeLock } from "../../../lib/use-screen-wake-lock";
 import { BangIcon, InfoIcon } from "../../console/console-ui/ConsoleIcons";
 import JoinCard from "./JoinCard";
-import { useDrawBoardKeys, type DrawKeyPhase, type DrawKeyProgram } from "./draw-board-keys";
+import { useDrawBoardKeys, type DrawKeyProgram } from "./draw-board-keys";
 import { quizBoardFields, quizLiveSelected } from "./quiz-board-scene";
 import { useQuizBoardKeys, type QuizLiveView } from "./quiz-board-keys";
 
@@ -105,7 +105,8 @@ type DrawWinner = {
   /** The server withholds the name until its clock passes identityRevealAt. */
   identityHidden?: boolean;
 };
-type DrawOutcome = { id: string; at: string; programName: string; winners: DrawWinner[] };
+/** programId: the draw program of the result; spun: it ended a server spin (every screen lands it at at + DRAW_LAND_MS). */
+type DrawOutcome = { id: string; at: string; programName: string; programId: string; spun: boolean; winners: DrawWinner[] };
 type BoardModule = {
   id: string;
   type: string;
@@ -143,12 +144,15 @@ type DisplaySelection = {
   programId: string;
 };
 type DrawLook = { textColor: string; bgColor: string; bgImage: string };
+/** The stage spin the server holds for the draw this board shows (RT-06); startedAt names it, startedMs is on the server clock. */
+type DrawSpin = { programId: string; startedAt: string; startedMs: number };
 type BoardData = {
   enabled: boolean;
   eventId: string;
   luckyDigits: number;
   drawLook: DrawLook | null;
   drawPrograms: DrawKeyProgram[];
+  drawSpin: DrawSpin | null;
   name: string;
   date: string;
   venueName: string;
@@ -175,6 +179,13 @@ const POLL_MS = 5000;
 const ACTIVE_DRAW_POLL_MS = 1000;
 const POLL_TIMEOUT_MS = 8000;
 const ROTATION_MS = 5000;
+// A result that ends a spin (the server marks it spun) lands on the server clock: every screen keeps turning until
+// drawnAt + this, then shows the number together (the name follows at the server's identityRevealAt, 3 s after the
+// draw). A screen that missed the spin turns for what is left of it; after it, the result is simply shown.
+// Long enough to cover a pushed or polled update reaching every screen, short enough to leave the number
+// on its own for a moment before the name.
+const DRAW_LAND_MS = 1500;
+const SPIN_FRAME_MS = 70;
 
 function text(value: unknown): string {
   return typeof value === "string" ? value : "";
@@ -196,6 +207,7 @@ function toBoard(
       luckyDigits?: unknown;
       drawStyle?: unknown;
       drawPrograms?: unknown;
+      drawSpin?: unknown;
       venue?: { name?: unknown } | null;
       notices?: unknown;
       program?: unknown;
@@ -264,7 +276,7 @@ function toBoard(
                   ...(person.identityHidden === true ? { identityHidden: true } : {}),
                 }];
               });
-              return [{ id: record.id, at: text(record.at), programName: text(record.programName), winners }];
+              return [{ id: record.id, at: text(record.at), programName: text(record.programName), programId: text(record.programId), spun: record.spun === true, winners }];
             })
           : [];
         return [{
@@ -352,13 +364,19 @@ function toBoard(
         if (typeof item !== "object" || item === null) return [];
         const program = item as Record<string, unknown>;
         if (typeof program.id !== "string" || typeof program.moduleId !== "string") return [];
-        return [{ id: program.id, moduleId: program.moduleId, status: text(program.status), quota: Number(program.quota) || 0, winnerCount: Number(program.winnerCount) || 0 }];
+        return [{ id: program.id, moduleId: program.moduleId, status: text(program.status), quota: Number(program.quota) || 0, winnerCount: Number(program.winnerCount) || 0, name: text(program.name) }];
       })
     : [];
+  const spinSource = typeof workspace.drawSpin === "object" && workspace.drawSpin !== null
+    ? (workspace.drawSpin as Record<string, unknown>) : null;
+  const spinStartedMs = spinSource ? Date.parse(text(spinSource.startedAt)) : Number.NaN;
+  const drawSpin: DrawSpin | null = spinSource && text(spinSource.programId) && Number.isFinite(spinStartedMs)
+    ? { programId: text(spinSource.programId), startedAt: text(spinSource.startedAt), startedMs: spinStartedMs } : null;
   return {
     luckyDigits: Number.isInteger(workspace.luckyDigits) && Number(workspace.luckyDigits) >= 1 && Number(workspace.luckyDigits) <= 9 ? Number(workspace.luckyDigits) : 2,
     drawLook: drawLook && (drawLook.textColor || drawLook.bgColor || drawLook.bgImage) ? drawLook : null,
     drawPrograms,
+    drawSpin,
     enabled: Array.isArray(data.event.features) && data.event.features.includes("screen"),
     name: text(data.event.name),
     date: text(data.event.date),
@@ -399,17 +417,24 @@ function padLucky(value: number, digits: number): string {
   return String(value).padStart(Math.max(1, digits), "0");
 }
 
-// Local spin while the operator holds the draw open (idle -> spinning). The
-// digits are decoration only; the real number comes from the server result.
-function SpinningNumber({ digits, reduceMotion }: { digits: number; reduceMotion: boolean }) {
-  const [frame, setFrame] = useState(0);
+// One spinning digit for a frame of the server clock. Decoration only: no result is involved.
+function spinDigit(tick: number, index: number): number {
+  return (Math.imul((tick + index * 7919) | 0, 2654435761) >>> 16) % 10;
+}
+
+// The spin while the stage draw is open: the server's spin (draw.spin.start, every screen on that draw), the
+// operator's Space key on this board, or a result still landing. The digits are decoration only; the real
+// number comes from the server result. They follow the server clock, so screens on the same clock turn alike.
+function SpinningNumber({ digits, reduceMotion, clock }: { digits: number; reduceMotion: boolean; clock: () => number }) {
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     if (reduceMotion) return;
-    const timer = window.setInterval(() => setFrame((value) => value + 1), 70);
+    const step = () => setTick(Math.floor(clock() / SPIN_FRAME_MS));
+    step();
+    const timer = window.setInterval(step, SPIN_FRAME_MS);
     return () => window.clearInterval(timer);
-  }, [reduceMotion]);
-  const cells = Array.from({ length: digits }, (_, index) =>
-    reduceMotion ? "-" : String((frame * 7 + index * 3 + Math.floor(Math.random() * 10)) % 10));
+  }, [reduceMotion, clock]);
+  const cells = Array.from({ length: digits }, (_, index) => reduceMotion ? "-" : String(spinDigit(tick, index)));
   return (
     <div className={drawStyles.revealMoment} role="status" aria-live="polite">
       <p className={drawStyles.revealLabel}>럭키번호</p>
@@ -452,14 +477,17 @@ function DrawReveal({
   animate,
   onRevealComplete,
   digits,
-  spin,
+  spinning,
+  clock,
 }: {
   outcome: DrawOutcome | null;
   moduleTitle: string;
   animate: boolean;
   onRevealComplete: (id: string) => void;
   digits: number;
-  spin: DrawKeyPhase;
+  spinning: boolean;
+  /** Server-clock milliseconds (this screen's clock plus its measured offset). */
+  clock: () => number;
 }) {
   const [completedOutcomeId, setCompletedOutcomeId] = useState<string | null>(null);
   const [reduceMotion] = useState(prefersReducedMotion);
@@ -502,7 +530,7 @@ function DrawReveal({
     : null;
   const luckyDigits = luckyNumber === null ? [] : padLucky(luckyNumber, digits).split("");
 
-  if (spin !== "idle") return <SpinningNumber digits={Math.max(1, digits)} reduceMotion={reduceMotion} />;
+  if (spinning) return <SpinningNumber digits={Math.max(1, digits)} reduceMotion={reduceMotion} clock={clock} />;
 
   if (!outcome) {
     return (
@@ -680,6 +708,7 @@ export default function DisplayBoard({
   // Server clock for the "in progress" line: the response's Date header gives
   // the offset from this screen's clock; a minute-scale highlight needs no more.
   const serverOffsetRef = useRef(0);
+  const serverClock = useCallback(() => Date.now() + serverOffsetRef.current, []);
   const [nowMs, setNowMs] = useState(0);
   // Same clock as nowMs: when the last poll that produced a frame arrived.
   const lastGoodRef = useRef(0);
@@ -692,6 +721,19 @@ export default function DisplayBoard({
     return () => window.clearInterval(id);
   }, []);
   const displayedDrawIdRef = useRef<string | null | undefined>(undefined);
+  // The result now landing after a spin (kept turning until its server landing moment, then shown without the
+  // blank reveal).
+  const [landing, setLanding] = useState<{ id: string; untilMs: number } | null>(null);
+  useEffect(() => {
+    if (!landing) return;
+    const wait = landing.untilMs - (Date.now() + serverOffsetRef.current);
+    if (wait <= 0) {
+      setLanding(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setLanding((current) => current === landing ? null : current), wait);
+    return () => window.clearTimeout(timer);
+  }, [landing]);
   const visibleDrawReady = state.kind === "ready" && (
     state.data.display.type === "draw" || state.data.modules.some((module) => module.type === "draw")
   );
@@ -710,24 +752,38 @@ export default function DisplayBoard({
   useEffect(() => {
     displayedDrawIdRef.current = undefined;
     setRevealId(null);
+    setLanding(null);
   }, [slug]);
 
   // Space-bar draw (operator session only). The key logic lives in draw-board-keys.ts.
   const refreshNowRef = useRef<() => void>(() => {});
   const boardReady = state.kind === "ready" ? state.data : null;
   const drawScene = boardReady !== null && boardReady.display.type === "draw" && !boardReady.display.hidden;
-  const keyProgram = drawScene
-    ? boardReady.drawPrograms.find((program) =>
-        (boardReady.display.programId ? program.id === boardReady.display.programId : program.moduleId === boardReady.display.moduleId) &&
-        program.status === "OPEN" && program.winnerCount < program.quota) ?? null
-    : null;
+  const serverSpin = drawScene ? boardReady.drawSpin : null;
+  const shownOutcome = boardReady ? displayedDraw(boardReady) : null;
+  const shownDrawId = shownOutcome?.id ?? null;
+  // The program Space acts on: the one the server spins here, else the ready scene's program, else the program of
+  // the result on screen, else (an old result without a program) the first open program of the module.
+  const keyProgram = drawScene ? (() => {
+    const drawable = (program: DrawKeyProgram) => program.moduleId === boardReady.display.moduleId &&
+      program.status === "OPEN" && program.winnerCount < program.quota;
+    const byId = (id: string) => boardReady.drawPrograms.find((program) => program.id === id && drawable(program)) ?? null;
+    if (serverSpin) return byId(serverSpin.programId);
+    if (boardReady.display.programId) return byId(boardReady.display.programId);
+    if (shownOutcome?.programId) {
+      const shown = boardReady.drawPrograms.find((program) => program.id === shownOutcome.programId);
+      if (shown) return drawable(shown) ? shown : boardReady.drawPrograms.find(drawable) ?? null;
+    }
+    return boardReady.drawPrograms.find(drawable) ?? null;
+  })() : null;
   const drawKeys = useDrawBoardKeys({
     eventId: boardReady?.eventId ?? "",
     active: !readOnly && drawScene && Boolean(boardReady?.eventId),
     program: keyProgram,
+    serverSpin: serverSpin ? { programId: serverSpin.programId, startedAt: serverSpin.startedAt } : null,
+    shownDrawId,
     onDrawn: () => refreshNowRef.current(),
   });
-  const shownDrawId = boardReady ? displayedDraw(boardReady)?.id ?? null : null;
   const settleDraw = drawKeys.settle;
   useEffect(() => {
     if (drawKeys.drawnId && shownDrawId === drawKeys.drawnId) settleDraw();
@@ -746,12 +802,27 @@ export default function DisplayBoard({
     if (!board.enabled) {
       displayedDrawIdRef.current = undefined;
       setRevealId(null);
+      setLanding(null);
       setState({ kind: "disabled", stale: false });
       return true;
     }
-    const nextDrawId = displayedDraw(board)?.id ?? null;
-    if (displayedDrawIdRef.current !== undefined && displayedDrawIdRef.current !== nextDrawId) {
-      setRevealId(board.display.hidden ? null : nextDrawId);
+    const nextOutcome = displayedDraw(board);
+    const nextDrawId = nextOutcome?.id ?? null;
+    if (displayedDrawIdRef.current !== nextDrawId) {
+      const changed = displayedDrawIdRef.current !== undefined;
+      // A result that ended a spin (the server marks it spun), or that this board's own Space spin is waiting for,
+      // keeps turning to one server moment and then shows the number, on every screen alike; this includes a
+      // screen that opens inside that moment. Any other new result plays the reveal. After the landing moment,
+      // and for any other first load or reconnect, nothing replays (RT-07).
+      const landAtMs = nextOutcome ? Date.parse(nextOutcome.at) + DRAW_LAND_MS : Number.NaN;
+      const lands = !board.display.hidden && nextOutcome !== null && (nextOutcome.spun || (changed && drawKeys.phase !== "idle"));
+      if (lands) {
+        setRevealId(null);
+        setLanding(Number.isFinite(landAtMs) && landAtMs > Date.now() + serverOffsetRef.current && !prefersReducedMotion()
+          ? { id: nextOutcome.id, untilMs: landAtMs } : null);
+      } else if (changed) {
+        setRevealId(board.display.hidden ? null : nextDrawId);
+      }
     }
     displayedDrawIdRef.current = nextDrawId;
     const receivedAt = performance.now();
@@ -1036,9 +1107,13 @@ export default function DisplayBoard({
     };
   } else if (data.display.type === "draw" && module && module.type === "draw") {
     const outcome = displayedDraw(data);
+    // While a program spins on the ready scene (the server's spin or this board's Space), the heading already names
+    // that program, as its result will.
+    const spinProgramId = serverSpin?.programId ?? (drawKeys.phase !== "idle" ? keyProgram?.id ?? "" : "");
+    const spinName = spinProgramId ? data.drawPrograms.find((program) => program.id === spinProgramId)?.name ?? "" : "";
     selected = {
       key: `draw-${module.id}`,
-      title: outcome?.programName || module.title || "추첨",
+      title: outcome?.programName || spinName || module.title || "추첨",
       body: (
         <DrawReveal
           outcome={outcome}
@@ -1046,7 +1121,8 @@ export default function DisplayBoard({
           animate={Boolean(outcome && revealId === outcome.id && outcome.id !== drawKeys.drawnId)}
           onRevealComplete={onRevealComplete}
           digits={data.luckyDigits}
-          spin={drawKeys.phase}
+          spinning={drawKeys.phase !== "idle" || serverSpin !== null || Boolean(outcome && landing?.id === outcome.id)}
+          clock={serverClock}
         />
       ),
     };

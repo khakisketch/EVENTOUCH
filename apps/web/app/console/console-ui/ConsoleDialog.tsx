@@ -2,7 +2,7 @@
 
 import ProductButton from "../../ui/ProductButton";
 
-import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import type { ReactNode, RefObject } from "react";
 import styles from "./console-ui.module.css";
 
@@ -16,6 +16,8 @@ type ConsoleDialogProps = {
    * modal on a dark scrim for previews (the whole screen on phones).
    */
   presentation?: "modal" | "inspector" | "drawer" | "stage";
+  /** A confirmation that interrupts to ask before a destructive command (ConsoleConfirm) is an alertdialog. */
+  alert?: boolean;
   titleId?: string;
   description?: ReactNode;
   /** Stable id for the description wrapper; defaults to `${headingId}-description`. */
@@ -86,6 +88,12 @@ type ModalStackEntry = {
    * null and never touch the lock on their way out, in any close order.
    */
   restoreOverflow: string | null;
+  /**
+   * Where focus goes when this dialog leaves while a dialog above it is still
+   * mounted (both closing in one commit): the lower dialog hands its opener up
+   * so the survivor can restore it when its own return target is gone.
+   */
+  inheritedFocus: HTMLElement | null;
 };
 const modalDialogStack: ModalStackEntry[] = [];
 
@@ -111,6 +119,7 @@ function isModalStackTop(entry: ModalStackEntry): boolean {
 export default function ConsoleDialog({
   title,
   presentation = "modal",
+  alert = false,
   titleId,
   description,
   descriptionId,
@@ -157,6 +166,12 @@ export default function ConsoleDialog({
   }
   const requestCloseRef = useRef(requestClose);
   requestCloseRef.current = requestClose;
+
+  // The shared shell keeps the literal role="dialog" that the source contracts pin; a confirmation
+  // promotes itself to alertdialog before paint.
+  useLayoutEffect(() => {
+    if (alert) dialogRef.current?.setAttribute("role", "alertdialog");
+  }, [alert]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -207,7 +222,13 @@ export default function ConsoleDialog({
     const entry: ModalStackEntry = {
       dialog,
       restoreOverflow: modalDialogStack.length === 0 ? document.body.style.overflow : null,
+      inheritedFocus: null,
     };
+    // A modal inside a closed <details> is invisible and has no tab stops, yet it locks the page.
+    // Callers must mount it outside any collapsible container.
+    if (process.env.NODE_ENV !== "production" && dialog?.closest("details:not([open])")) {
+      console.error("ConsoleDialog is mounted inside a closed <details>: render it outside the collapsible container.");
+    }
     stackEntryRef.current = entry;
     modalDialogStack.push(entry);
     document.body.style.overflow = "hidden";
@@ -254,6 +275,10 @@ export default function ConsoleDialog({
       const index = modalDialogStack.indexOf(entry);
       if (index !== -1) modalDialogStack.splice(index, 1);
       if (stackEntryRef.current === entry) stackEntryRef.current = null;
+      // Removed from underneath another dialog: pass our opener up so it is not lost.
+      if (index !== -1 && index < modalDialogStack.length && !modalDialogStack[index].inheritedFocus) {
+        modalDialogStack[index].inheritedFocus = entry.inheritedFocus ?? previouslyFocused;
+      }
       // The outer dialog may leave first: hand its saved page value to a survivor.
       if (entry.restoreOverflow !== null && modalDialogStack.length > 0) modalDialogStack[0].restoreOverflow = entry.restoreOverflow;
       const previousOverflow = entry.restoreOverflow ?? "";
@@ -268,8 +293,9 @@ export default function ConsoleDialog({
       // Only the dialog that still owns the top restores focus on its own
       // unmount; a dialog removed from underneath leaves focus with the
       // dialog above it instead of yanking it back to the page behind.
-      if (index === modalDialogStack.length && previouslyFocused && previouslyFocused.isConnected) {
-        previouslyFocused.focus();
+      if (index === modalDialogStack.length) {
+        const target = previouslyFocused && previouslyFocused.isConnected ? previouslyFocused : entry.inheritedFocus;
+        if (target && target.isConnected) target.focus();
       }
     };
   }, [docked]);

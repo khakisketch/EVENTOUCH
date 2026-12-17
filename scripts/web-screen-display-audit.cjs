@@ -50,13 +50,22 @@ async function main() {
       ['등록 및 웰컴 커피', '09:00', '09:40', '1층 로비'], ['개회사와 올해의 성과 발표', '10:00', '10:40', '그랜드볼룸'],
       ['분야별 협력 사례 발표', '11:00', '12:00', '그랜드볼룸'], ['점심 및 네트워킹', '12:00', '13:30', '2층 라운지'],
     ];
-    for (const [title, start, end, place] of sessions) await run('program.save', { title, date: '2027-01-16', start, end, place, description: '', published: true });
-    // 타임테이블 그림: 실제 업로드와 실제 timetable.save를 거친다(그림은 저장 때 공개로 바뀐다).
-    const tableImage = await fetch(`${f.harness.baseUrl}/api/events/${f.eventId}/files?name=timetable.png&commandId=${randomUUID()}`, {
-      method: 'POST', headers: { cookie: f.manager.cookie, 'content-type': 'image/png' }, body: require('../tests/helpers/floorplan-image.cjs').floorplanPng(640, 400),
-    });
-    assert.equal(tableImage.status, 201, `timetable image upload: ${tableImage.status}`);
-    const tableFile = (await tableImage.json()).file;
+    // 타임테이블 장면의 그림은 일정의 이미지다(2026-12-17): 실제 업로드와 실제 program.save를 거친다.
+    // 행사 전체 타임테이블 그림도 저장해 두지만 이 장면은 더 이상 쓰지 않는다.
+    const uploadImage = async (name, bytes) => {
+      const response = await fetch(`${f.harness.baseUrl}/api/events/${f.eventId}/files?name=${name}&commandId=${randomUUID()}`, {
+        method: 'POST', headers: { cookie: f.manager.cookie, 'content-type': 'image/png' }, body: bytes,
+      });
+      assert.equal(response.status, 201, `${name} upload: ${response.status}`);
+      return (await response.json()).file;
+    };
+    const floorplan = require('../tests/helpers/floorplan-image.cjs').floorplanPng;
+    const tableFile = await uploadImage('timetable.png', floorplan(640, 400));
+    const sessionFile = await uploadImage('session.png', floorplan(640, 400));
+    for (const [title, start, end, place] of sessions) {
+      const image = title === '개회사와 올해의 성과 발표' ? { image: { fileId: sessionFile.fileId, alt: '개회식 무대 배치도' } } : {};
+      await run('program.save', { title, date: '2027-01-16', start, end, place, description: '', published: true, ...image });
+    }
     await run('timetable.save', { timetable: { image: { fileId: tableFile.fileId }, alt: '행사장 층별 시간표' }, expected: { fileId: '', alt: '' } });
     const deskB = (await run('desk.save', { name: '감사 입장 데스크 B', action: 'IN', mode: 'desk', open: true }, 201)).desk;
     const quiz = (await run('module.save', { type: 'quiz', title: '감사 퀴즈: 행사장 입구는 어느 문입니까?', options: ['동문', '서문'], answer: '동문' })).module;
@@ -201,13 +210,17 @@ async function main() {
     assert.match(await bodyText(page), /현재 입장 인원/);
     await capture(page, 'attendance-empty', { minFont: 20 });
 
-    await timed('content switch attendance→timetable', () => setContent(main, { kind: 'timetable' }), () => page.getByText('개회사와 올해의 성과 발표').waitFor());
+    await timed('content switch attendance→timetable', () => setContent(main, { kind: 'timetable' }), () => page.locator('.program-title', { hasText: '개회사와 올해의 성과 발표' }).waitFor());
     assert.match(await bodyText(page), /그랜드볼룸/);
     // 그림은 공개 파일 경로로 열리고(디코드까지) 출처(Referer)를 보내지 않는다.
     await page.waitForFunction(() => { const img = document.querySelector('[data-scene="timetable"] img'); return Boolean(img && img.complete && img.naturalWidth > 0); });
     await sleep(300);
+    // 이 행사의 일정은 오늘이 아닌 날(2027-01-16)이라 진행 중·오늘 남은 이미지 일정이 없다 → 행사 전체 타임테이블 이미지가 대신 나온다.
+    // (일정 이미지 선택과 시각 전환은 web-program-image-audit이 오늘 날짜 일정으로 확인한다.)
     const tableLoads = viewer.log.files.filter((file) => file.path === `/api/public/events/${f.slug}/files/${tableFile.fileId}`);
-    assert.ok(tableLoads.length >= 1 && tableLoads.every((file) => file.status === 200 && file.type === 'image'), `timetable image loads from the public path: ${JSON.stringify(viewer.log.files)}`);
+    assert.ok(tableLoads.length >= 1 && tableLoads.every((file) => file.status === 200 && file.type === 'image'), `fallback image loads from the public path: ${JSON.stringify(viewer.log.files)}`);
+    assert.equal(viewer.log.files.filter((file) => file.path.endsWith(`/files/${sessionFile.fileId}`)).length, 0, 'a session image that is not live or today is not shown');
+    assert.equal(await page.locator('[data-scene="timetable"] img').getAttribute('alt'), '행사장 층별 시간표');
     assert.ok(tableLoads.every((file) => file.referer === null || file.referer === undefined), `the image request sends no Referer: ${JSON.stringify(tableLoads)}`);
     assert.equal(await page.locator('[data-scene="timetable"] [class*="display-date"], [data-scene="timetable"] .display-date').count(), 1, 'the timetable carries the event date pill');
     await capture(page, 'timetable', { minFont: 18 });

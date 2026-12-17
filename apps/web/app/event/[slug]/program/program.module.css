@@ -31,6 +31,12 @@
 .place dd { margin: 0; min-width: 0; }
 .place ul { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; text-align: right; }
 .place li { word-break: keep-all; overflow-wrap: anywhere; }
+.place li { display: grid; gap: var(--s2); justify-items: end; }
+.sessionTitle { min-width: 0; }
+/* 일정 이미지: 칸 너비에 맞춰 줄이고, 누르면 원본이 새 탭에 열린다. 눌림 영역은 44px 이상이다. */
+.sessionImageLink { display: block; width: 100%; min-height: 44px; border-radius: var(--radius-medium, 10px); color: inherit; }
+.sessionImageLink:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.sessionImage { display: block; width: 100%; height: auto; max-height: 240px; object-fit: contain; border: 1px solid var(--line); border-radius: var(--radius-medium, 10px); background: var(--paper); }
 .empty { margin: 0; color: var(--muted); word-break: keep-all; }
 
 /* The one quiet way to the 행사 안내 page when the home opened this one (2026-12-16). */

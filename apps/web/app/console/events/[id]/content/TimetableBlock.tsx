@@ -210,6 +210,7 @@ export default function TimetableBlock({ eventId, timetable, canWrite, archived,
                 setFile(picked);
               }} />
             <p className={styles.help} id="content-timetable-help">{FILE_HELP}</p>
+            <p className={styles.help}>일정에 이미지를 넣으면 스크린에는 일정 이미지가 대신 나옵니다.</p>
           </div>
           <div>
             <label htmlFor="content-timetable-alt">이미지 설명</label>
@@ -231,6 +232,8 @@ export default function TimetableBlock({ eventId, timetable, canWrite, archived,
               summary="타임테이블 이미지를 제거할까요? 참가자 「프로그램」 화면에서 바로 사라지며, 같은 이미지는 다시 올려야 합니다."
               confirmLabel="제거하기"
               tone="danger"
+              presentation="dialog"
+              dialogTitle="제거 확인"
               busy={busy}
               onConfirm={() => { setConfirmRemove(false); remove(); }}
               onCancel={() => setConfirmRemove(false)}

@@ -70,7 +70,8 @@ function programHasEdit(item: Rec): boolean {
   if (!draft) return false;
   const fields = ["title", "date", "start", "end", "place", "description"];
   if (fields.some((field) => text(draft[field], text(item[field])) !== text(item[field]))) return true;
-  return text(rec(draft.attachment)?.fileId) !== text(rec(item.attachment)?.fileId);
+  if (text(rec(draft.attachment)?.fileId) !== text(rec(item.attachment)?.fileId)) return true;
+  return text(rec(draft.image)?.fileId) !== text(rec(item.image)?.fileId) || text(rec(draft.image)?.alt) !== text(rec(item.image)?.alt);
 }
 
 export type VenueFields = {

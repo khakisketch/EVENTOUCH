@@ -30,14 +30,14 @@ type StaffBootstrap = {
   } | null;
 };
 
-export async function readStaffBootstrap(controller: AbortController, parentSignal?: AbortSignal) {
+export async function readStaffBootstrap(controller: AbortController, parentSignal?: AbortSignal, eventId?: string) {
   const abort = () => controller.abort(new DOMException(STAFF_READ_TIMEOUT_MESSAGE, "TimeoutError"));
   if (parentSignal?.aborted) abort();
   else parentSignal?.addEventListener("abort", abort, { once: true });
   const timeout = window.setTimeout(abort, STAFF_READ_TIMEOUT_MS);
   try {
     const started = performance.now();
-    const response = await operatorFetch("/api/bootstrap", { cache: "no-store", signal: controller.signal });
+    const response = await operatorFetch(eventId ? `/api/events/${encodeURIComponent(eventId)}/bootstrap` : "/api/bootstrap", { cache: "no-store", signal: controller.signal });
     const data = response.ok ? (await response.json().catch(() => null)) as StaffBootstrap | null : null;
     const clock = captureServerClock(data?.serverTimeMs, started, performance.now(), Date.now());
     if (!response.ok) void response.body?.cancel().catch(() => {});
