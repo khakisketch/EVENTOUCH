@@ -22,7 +22,7 @@ import { RefreshIcon } from "../../../console-ui/ConsoleIcons";
 import { displayChoices, displayKey, displayPayload, liveCues, currentDisplayLabel, quizPin, quizPinsMatch, quizRotates, QUIZ_STALE_MS, type QuizReread } from "./live-schedule";
 import { parseLiveModel, type LiveModel, type LiveModule } from "./live-model";
 import { useLiveCommand } from "./useLiveCommand";
-import { followScreenText, useFollowScreenCount } from "../programs/follow-screens";
+import { followScreenSuffix, useFollowScreenCount } from "../programs/follow-screens";
 import CheckinStats from "./CheckinStats";
 import { LiveCuesPane, LiveScreenBlock, LiveSidePane, LiveStagePane, type LiveConfirm } from "./LivePanes";
 import styles from "./live.module.css";
@@ -42,7 +42,7 @@ const TIME_SECONDS = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute:
 
 export default function LiveWorkspace({ eventId }: { eventId: string }) {
   const router = useRouter();
-  // 대형 화면을 따라가는 독립 스크린 수(한 번만 읽는다): 출력 적용 곁에 알린다.
+  // 대형 화면을 따라가는 독립 스크린 수: 출력 적용 곁에 알리고, 보내기 직전에 한 번 다시 읽는다.
   const followScreens = useFollowScreenCount(eventId);
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reloadTick, setReloadTick] = useState(0);
@@ -244,9 +244,10 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   async function applyDisplay() {
     const payload = displayPayload(displayChoice);
     if (!payload || !model) return;
+    const follow = await followScreens.refresh();
     const ok = await cmd.send({
       command: "display.set", payload, label: "행사장 화면 출력 변경",
-      successMessage: `${payload.type === "idle" ? "행사장 화면을 유휴 화면으로 바꿨습니다." : "행사장 화면 출력을 바꿨습니다."}${followScreenText(followScreens) ? ` ${followScreenText(followScreens)}.` : ""}`,
+      successMessage: `${payload.type === "idle" ? "행사장 화면을 유휴 화면으로 바꿨습니다." : "행사장 화면 출력을 바꿨습니다."}${followScreenSuffix(follow)}`,
     });
     if (ok) setDisplayChoice("");
   }
@@ -304,11 +305,12 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
 
   async function showResults(module: LiveModule) {
     const quiz = module.type === "quiz";
+    const follow = await followScreens.refresh();
     await cmd.send({
       command: "display.set",
       payload: { type: module.type, moduleId: module.id },
       label: `“${module.title}” ${quiz ? "문제를" : "결과를"} 행사장 화면에 표시`,
-      successMessage: quiz ? "문제를 행사장 화면에 표시했습니다." : "결과를 행사장 화면에 표시했습니다.",
+      successMessage: `${quiz ? "문제를 행사장 화면에 표시했습니다." : "결과를 행사장 화면에 표시했습니다."}${followScreenSuffix(follow)}`,
     });
   }
 

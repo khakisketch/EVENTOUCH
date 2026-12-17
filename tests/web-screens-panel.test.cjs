@@ -260,7 +260,7 @@ test("the panel: one primary, ghosts otherwise, every destructive step inside a 
   }
   const panel = programs("ScreensPanel.tsx");
   assert.equal((panel.match(/variant="primary"/gu) ?? []).length, 1, "스크린 추가 is the one primary");
-  assert.match(panel, /variant="primary" disabled=\{locked || eventEnded\} title=\{eventEnded \? ENDED_REASON : undefined\}>스크린 추가</u);
+  assert.match(panel, /variant="primary" disabled=\{locked \|\| eventEnded\} title=\{eventEnded \? ENDED_REASON : undefined\}>스크린 추가</u);
   for (const label of ["주소 재발급", "접근 해제", "삭제"]) assert.match(panel, new RegExp(`onAskDanger\\("(reissue|revoke|delete)"\\)\\}>${label}<`, "u"), `${label} only asks`);
   // 파괴 동작은 ask → ConsoleConfirm → confirmAsk 하나로만 나간다.
   assert.equal(panel.split("function confirmAsk(").length - 1, 1);

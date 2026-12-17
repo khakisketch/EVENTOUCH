@@ -201,7 +201,7 @@ test("a screen change reads the screen again first and sends nothing when it mov
   assert.match(fn, /sameScreenOutput\(seen, fresh\) && \(!options\.takeDown \|\| targetOnAir\(fresh, options\.takeDown\)\)/u, "a row is taken off only while it is still on; a put-up or head-line take-down only while the output is the one the operator saw");
   assert.match(fn, /대형 화면이 그사이 바뀌었습니다/u);
   assert.match(fn, /다시 시도하세요\./u, "an unreadable screen sends nothing either");
-  assert.match(workspace, /setScreenPending\(\{ target: null, seen: state\.screen \}\)/u);
+  assert.match(workspace, /askScreen\(\{ target: null, seen: state\.screen \}\)/u);
 });
 
 test("the output comparison notices a screen someone else changed", () => {

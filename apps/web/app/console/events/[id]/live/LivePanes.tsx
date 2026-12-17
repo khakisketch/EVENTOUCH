@@ -470,7 +470,7 @@ export function LiveScreenBlock(props: {
   displayChoice: string; onDisplayChoice: (value: string) => void; currentKey: string;
   canDisplay: boolean; locked: boolean; busy: boolean; onApplyDisplay: () => void;
   /** 이 화면을 따라가는 독립 스크린 수(없으면 null). */
-  followScreens?: number | null;
+  followScreens?: { count: number | null; failed: boolean };
   /** When the screen state was last read, with its refresh control. */
   fresh?: ReactNode;
 }) {
@@ -528,7 +528,7 @@ export function LiveScreenBlock(props: {
         </div>
       ) : null}
       {changed ? <p className={styles.hintLine} role="status">선택한 출력은 아직 적용되지 않았습니다. ‘출력 적용’을 누르면 행사장 화면에 나옵니다.</p> : null}
-      {props.canDisplay && screenOn ? <FollowScreenNote count={props.followScreens ?? null} className={styles.hintLine} /> : null}
+      {props.canDisplay && screenOn ? <FollowScreenNote follow={props.followScreens ?? { count: null, failed: false }} className={styles.hintLine} /> : null}
       {props.fresh}
     </section>
   );

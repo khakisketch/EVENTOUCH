@@ -468,7 +468,7 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, eventEnded
                 onChange={(event) => setNameDraft(event.target.value)} aria-invalid={addIssue ? true : undefined} aria-describedby={addIssue ? `${uid}-add-issue` : undefined} />
             </div>
             <ProductButton type="submit" variant="primary" disabled={locked || eventEnded} title={eventEnded ? ENDED_REASON : undefined}>스크린 추가</ProductButton>
-            {eventEnded ? <p className={styles.note} role="note" data-screen-ended="">{ENDED_REASON}</p> : null}
+            {eventEnded ? <p className={`${styles.note} ${styles.addIssue}`} role="note" data-screen-ended="">{ENDED_REASON}</p> : null}
             {addIssue ? <p id={`${uid}-add-issue`} className={`${styles.note} ${styles.addIssue}`} role="alert">{addIssue}</p> : null}
           </form>
         ) : null}
