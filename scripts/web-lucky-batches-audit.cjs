@@ -60,7 +60,7 @@ async function main(){
   let requests=[];let loseSecond=true;
   const loss=async r=>{const body=r.request().postDataJSON();if(body?.command!=='lucky.preassign-range-reviewed')return r.continue();requests.push({id:body.commandId,size:body.payload.participantIds.length});if(requests.length===2&&loseSecond){loseSecond=false;await r.fetch();return r.abort('failed')}return r.continue();};
   await page.route('**/commands',loss);await begin();
-  let recovery=page.getByRole('region',{name:'추첨·투표 처리 확인 필요'});await recovery.waitFor();
+  let recovery=page.getByRole('region',{name:'럭키드로우·투표 처리 확인 필요'});await recovery.waitFor();
   await page.getByText(/확인된 대상 5000 \/ 5001명 · 현재 요청 확인 필요/).waitFor();
   await page.getByText('배정 현황은 현재 요청을 확인한 뒤 새로 표시됩니다.').waitFor();
   assert.equal(await page.getByText(/발급 0명 · 미발급 승인 참가자/).count(),0);
@@ -92,7 +92,7 @@ async function main(){
   // A committed but unconfirmed batch keeps its receipt after the range changes.
   await reset();await open();requests=[];let loseFirst=true;
   const lossThenRange=async r=>{const body=r.request().postDataJSON();if(body?.command!=='lucky.preassign-range-reviewed')return r.continue();requests.push(body);if(loseFirst){loseFirst=false;await r.fetch();return r.abort('failed');}return r.continue();};
-  await page.route('**/commands',lossThenRange);await begin();recovery=page.getByRole('region',{name:'추첨·투표 처리 확인 필요'});await recovery.waitFor();
+  await page.route('**/commands',lossThenRange);await begin();recovery=page.getByRole('region',{name:'럭키드로우·투표 처리 확인 필요'});await recovery.waitFor();
   assert.equal((await read()).luckyNumbers.length,5000);assert.equal((await cmd('lucky.config.save',{min:1,max:6000})).status,200);
   await recovery.getByRole('button',{name:'같은 요청 다시 시도'}).click();await recovery.waitFor({state:'detached'});
   await page.getByText(/5000명 처리 후 배정이 멈췄습니다. 번호 범위가 변경됐습니다/).waitFor();
@@ -101,7 +101,7 @@ async function main(){
   // explicitly restart only the remaining participant; no saved IDs are needed.
   await reset();await open();requests=[];let firstLoss=true;
   const reloadLoss=async r=>{const body=r.request().postDataJSON();if(body?.command!=='lucky.preassign-range-reviewed')return r.continue();requests.push({id:body.commandId,size:body.payload.participantIds.length});if(firstLoss){firstLoss=false;await r.fetch();return r.abort('failed')}return r.continue();};
-  await page.route('**/commands',reloadLoss);await begin();recovery=page.getByRole('region',{name:'추첨·투표 처리 확인 필요'});await recovery.waitFor();assert.equal((await read()).luckyNumbers.length,5000);
+  await page.route('**/commands',reloadLoss);await begin();recovery=page.getByRole('region',{name:'럭키드로우·투표 처리 확인 필요'});await recovery.waitFor();assert.equal((await read()).luckyNumbers.length,5000);
   await page.reload();await selectDrawStage(page, '럭키번호');const shared=page.getByRole('region',{name:'처리 결과 확인'});await shared.getByText('럭키번호 배정',{exact:true}).waitFor();
   await shared.getByRole('button',{name:'서버 처리 확인'}).click();
   await page.getByRole('checkbox',{name:/승인 참가자 전체 5001명 선택/}).check();await page.getByRole('button',{name:'1명 번호 일괄 배정',exact:true}).click();await page.getByRole('button',{name:'번호 배정',exact:true}).click();

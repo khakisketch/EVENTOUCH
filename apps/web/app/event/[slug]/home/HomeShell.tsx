@@ -1699,8 +1699,8 @@ function LuckyTab({
       </div>
       <PersonalRewards rewards={rewards} />
       {drawPrograms.filter((program) => program.published && program.winners.length).length ? (
-        <section className={styles.luckyWinners} aria-label="발표된 추첨 결과">
-          <h3 className={styles.luckyWinnersTitle}>발표된 추첨 결과</h3>
+        <section className={styles.luckyWinners} aria-label="발표된 럭키드로우 결과">
+          <h3 className={styles.luckyWinnersTitle}>발표된 럭키드로우 결과</h3>
           {drawPrograms
             .filter((program) => program.published && program.winners.length)
             .map((program) => (

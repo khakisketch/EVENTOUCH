@@ -149,7 +149,7 @@ async function main() {
       // --- Team: known labels render Korean, never raw keys. ---
       await gotoTeam();
       for (const [label, raw] of [
-        ['추첨 프로그램 설정 저장', 'draw.program.save'],
+        ['럭키드로우 프로그램 설정 저장', 'draw.program.save'],
         ['부스 인증 방식 변경', 'booth.mode'],
         ['참가자 명단 가져오기', 'participant.import'],
       ]) {

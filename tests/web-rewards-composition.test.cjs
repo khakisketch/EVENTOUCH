@@ -37,8 +37,8 @@ test('a blocked prize never offers 수령 처리; cancel hides inside the row; c
   assert.match(rewards, /<ConsoleConfirm/u, 'fulfil and cancel keep their in-place confirmation');
   assert.match(rewards, /reward-recovery-heading/u, 'uncertain-outcome recovery stays at the top');
   assert.match(rewards, /id=\{`reward-participant-\$\{reward\.id\}`\} role="note"/u, 'the full reason sentence stays readable');
-  // Reopened 2026-11-26: the link uses the menu name 추첨·투표.
-  assert.match(rewards, /추첨·투표에서 수령자 지정/u);
+  // Reopened 2026-11-26: the link uses the menu name 럭키드로우·투표.
+  assert.match(rewards, /럭키드로우·투표에서 수령자 지정/u);
   assert.match(rewards, /참가자 명단에서 확인/u);
   assert.match(rewards, /기프티콘 지급\(모의\)/u, 'gift fulfilment still says mock');
 });
@@ -97,7 +97,7 @@ test('detail navigation reuses existing pages only: confirmed draw program, roul
   // A draw link appears only when the program still exists in this bootstrap.
   assert.match(rewards, /drawProgramKnown: programId \? drawTitles\.has\(programId\) : false/u);
   assert.match(rewards, /reward\.sourceKind === "draw" && reward\.drawProgramKnown \? <>/u);
-  assert.match(rewards, /<ProductLink variant="ghost" href=\{drawHref\}>추첨·투표에서 보기/u);
+  assert.match(rewards, /<ProductLink variant="ghost" href=\{drawHref\}>럭키드로우·투표에서 보기/u);
   // Roulette links need the draw feature that owns the setup page.
   assert.match(rewards, /drawOn: Array\.isArray\(event\.features\) && event\.features\.includes\("draw"\)/u);
   assert.match(rewards, /reward\.sourceKind === "roulette" && reward\.drawOn \? <>/u);

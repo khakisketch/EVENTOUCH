@@ -471,7 +471,7 @@ async function main() {
       await chooseRadio(operator, 'draws-program-overlap', 'PROGRAM');
       await operator.getByRole('button', { name: '등급 추가', exact: true }).click();
       await operator.getByLabel('등급 1 이름', { exact: true }).fill(tier); await operator.getByLabel('당첨 인원', { exact: true }).fill(String(quota));
-      await clickCommand(operator, operator.getByRole('button', { name: '추첨 만들기', exact: true }), 'draw.program.save');
+      await clickCommand(operator, operator.getByRole('button', { name: '럭키드로우 만들기', exact: true }), 'draw.program.save');
       const program = (await read()).drawPrograms.find((item) => item.name === name);
       // The program's detail card shows once its row in the stage list ("무대 선택") is selected.
       await operator.getByRole('button', { name: new RegExp(`^${name}`) }).click();

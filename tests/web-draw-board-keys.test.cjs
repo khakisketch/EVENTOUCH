@@ -3,7 +3,7 @@
 // 운영자 HDMI 보드의 스페이스바 추첨(apps/web/app/screen/[slug]/draw-board-keys.ts)의 상태 전이를 실제 훅으로 돌린다.
 // React 대신 useState·useRef·useCallback·useEffect만 흉내 내는 작은 호스트와 가짜 fetch·키 입력을 쓴다(타이머는 멈춰 둔다).
 // 지키는 것: 응답을 잃은 멈춤은 같은 요청(같은 commandId·같은 payload)으로만 다시 보내고 새 회전·새 추첨을 만들지 않는다.
-// 멈춤은 자기가 멈추는 회전(expectedSpin)을 가리키고, 서버 회전이 없으면 처음 누를 때(또는 멈출 때) 읽은 그 추첨 장면의
+// 멈춤은 자기가 멈추는 회전(expectedSpin)을 가리키고, 서버 회전이 없으면 처음 누를 때(또는 멈출 때) 읽은 그 럭키드로우 장면의
 // 출력(expectedDisplay)을 보낸다. 둘 다 없으면 보내지 않는다. 답을 모르는 멈춤은 장면·프로그램이 바뀌거나 120초가 지나면 버린다.
 
 const { test } = require('node:test');
@@ -261,7 +261,7 @@ test('the venue read at the stop shows another scene: nothing is sent', async ()
   display = { type: 'draw', moduleId: 'm1', ready: true, programId: 'p2', at: 'T2' };
   await b.press();
   assert.equal(b.commands('draw.program.run').length, 0, 'another program is on air: P1 is not drawn over it');
-  assert.match(b.out.notice, /이 추첨 화면이 아니어서/u);
+  assert.match(b.out.notice, /이 럭키드로우 화면이 아니어서/u);
   assert.equal(b.out.phase, 'idle');
   display = { type: 'quiz', moduleId: 'q1', at: 'T3' };
   await b.press();

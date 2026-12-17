@@ -138,7 +138,7 @@ export default function Home() {
           <ul className={styles.factStrip} aria-label="핵심 강점">
             <li><a href="#faq-install" onClick={() => openDetails("faq-install")}><strong>앱 설치 없이</strong><span>링크 하나로 신청부터 티켓까지</span></a></li>
             <li><a href="#play-checkin"><strong>QR 한 번에</strong><span>입장 확인과 기록이 끝납니다</span></a></li>
-            <li><a href="#journey"><strong>추첨까지 한곳에</strong><span>무대 추첨과 룰렛으로 객석이 반응합니다</span></a></li>
+            <li><a href="#journey"><strong>추첨까지 한곳에</strong><span>무대 럭키드로우와 룰렛으로 객석이 반응합니다</span></a></li>
           </ul>
         </section>
 
@@ -146,7 +146,7 @@ export default function Home() {
           <Reveal className={sec.heading}>
             <p className={sec.eyebrow}>행사 당일</p>
             <h2 id="play-title">직접 눌러 보세요.</h2>
-            <p>모두가 보는 무대 추첨, 각자 돌리는 룰렛, QR 한 번의 체크인.</p>
+            <p>모두가 보는 무대 럭키드로우, 각자 돌리는 룰렛, QR 한 번의 체크인.</p>
           </Reveal>
           <LandingPlay />
         </section>

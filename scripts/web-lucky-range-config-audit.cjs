@@ -67,7 +67,7 @@ async function main() {
     // if another operator subsequently changes the range, the clean form shows that latest value.
     await reset(); await open(); await input().fill('15'); const requests = []; let loseFirst = true;
     const lose = async route => { const body = route.request().postDataJSON(); if (body?.command !== 'lucky.config.save-reviewed') return route.continue(); requests.push(body); if (loseFirst) { loseFirst = false; await route.fetch(); return route.abort('failed'); } return route.continue(); };
-    await page.route('**/commands', lose); await save().click(); const recovery = page.getByRole('region', { name: '추첨·투표 처리 확인 필요' }); await recovery.waitFor();
+    await page.route('**/commands', lose); await save().click(); const recovery = page.getByRole('region', { name: '럭키드로우·투표 처리 확인 필요' }); await recovery.waitFor();
     assert.equal((await read()).luckyConfig.max, 15); assert.equal((await cmd('lucky.config.save', { min: 1, max: 20 })).status, 200);
     await recovery.getByRole('button', { name: '같은 요청 다시 시도' }).click(); await recovery.waitFor({ state: 'detached' });
     await page.waitForFunction(() => document.querySelector('#lucky-max')?.value === '20');

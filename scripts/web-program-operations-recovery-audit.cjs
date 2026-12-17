@@ -162,7 +162,7 @@ async function main() {
     };
     assert.deepEqual(await publicDraws(), [previouslyPublic.id]);
     assert.equal(await panel.count(), 0, 'definitive rejection has no uncertain receipt');
-    const changed = card.getByRole('alert').filter({ hasText: /추첨 결과가 바뀌었습니다/ });
+    const changed = card.getByRole('alert').filter({ hasText: /럭키드로우 결과가 바뀌었습니다/ });
     await changed.waitFor();
     await card.getByText(`최신 결과: ${newest.winners[0].name}`, { exact: false }).waitFor();
     await page.setViewportSize({ width: 390, height: 844 });

@@ -568,14 +568,14 @@ function publishDraw(ctx, input) {
   featureEnabled(ctx, 'draw');
   const module = findModule(ctx, input.id);
   const result = list(module.drawHistory)[0];
-  if (module.type !== 'draw' || !result) throw ctx.fail(409, '추첨 결과가 없습니다');
+  if (module.type !== 'draw' || !result) throw ctx.fail(409, '럭키드로우 결과가 없습니다');
   if (input.expectedDrawId !== undefined) {
     const expected = ctx.clean(input.expectedDrawId, 120);
     if (typeof input.expectedDrawId !== 'string' || !expected || expected !== input.expectedDrawId) {
-      throw ctx.fail(400, '검토한 추첨 결과를 확인하세요', 'expectedDrawId');
+      throw ctx.fail(400, '검토한 럭키드로우 결과를 확인하세요', 'expectedDrawId');
     }
     if (result.id !== expected) {
-      throw ctx.fail(409, '추첨 결과가 바뀌었습니다. 최신 결과를 검토한 뒤 공개하세요', 'expectedDrawId');
+      throw ctx.fail(409, '럭키드로우 결과가 바뀌었습니다. 최신 결과를 검토한 뒤 공개하세요', 'expectedDrawId');
     }
   }
   result.published = true;
@@ -589,7 +589,7 @@ function displayTypeOf(ctx, input) {
   }
   // `ready` only describes a draw program's pre-result scene.
   if ((input.ready !== undefined || input.programId !== undefined) && type !== 'draw') {
-    throw ctx.fail(400, '준비 화면은 추첨 프로그램에만 쓸 수 있습니다', 'ready');
+    throw ctx.fail(400, '준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다', 'ready');
   }
   return type;
 }
@@ -619,24 +619,24 @@ function resolveDisplayTarget(ctx, input) {
         if (input.ready !== true || input.drawId !== undefined) throw ctx.fail(400, '준비 화면 요청을 확인하세요', 'ready');
         const programId = ctx.clean(input.programId, 120);
         const program = programId ? list(ctx.workspace.drawPrograms).find((item) => item && item.id === programId) : null;
-        if (!program || program.moduleId !== module.id) throw ctx.fail(404, '추첨 프로그램을 찾을 수 없습니다', 'programId');
+        if (!program || program.moduleId !== module.id) throw ctx.fail(404, '럭키드로우 프로그램을 찾을 수 없습니다', 'programId');
         const active = list(program.winners).filter((winner) => winner && !winner.cancelled).length;
         if (module.status !== 'OPEN' || program.status !== 'OPEN' || active >= program.quota) {
-          throw ctx.fail(409, '진행 중인 추첨 프로그램을 선택하세요', 'programId');
+          throw ctx.fail(409, '진행 중인 럭키드로우 프로그램을 선택하세요', 'programId');
         }
         target.ready = true;
         target.programId = program.id;
       } else if (input.drawId !== undefined) {
         const drawId = ctx.clean(input.drawId, 120);
         if (typeof input.drawId !== 'string' || !drawId || drawId !== input.drawId) {
-          throw ctx.fail(400, '출력할 추첨 결과를 확인하세요', 'drawId');
+          throw ctx.fail(400, '출력할 럭키드로우 결과를 확인하세요', 'drawId');
         }
         if (module.status === 'DRAFT' || !history.some((row) => row?.id === drawId && row.published === true)) {
-          throw ctx.fail(409, '선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요', 'drawId');
+          throw ctx.fail(409, '선택한 럭키드로우 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요', 'drawId');
         }
         target.drawId = drawId;
       } else if (!history.some((row) => row?.published === true)) {
-        throw ctx.fail(409, '추첨 결과를 먼저 공개하세요');
+        throw ctx.fail(409, '럭키드로우 결과를 먼저 공개하세요');
       }
     }
     // A quiz has two on-air scenes from one output: the problem scene while it

@@ -141,7 +141,7 @@ test("AA9: the named primary button says which program it puts up, with the righ
   assert.equal(d.screenActionLabel("가장 기대되는 세션은?", true), "‘가장 기대되는 세션은?’ 화면으로 교체");
   assert.equal(d.screenActionLabel("현장 경품 추첨", false), "‘현장 경품 추첨’ 화면 띄우기");
   // Titles ending in a consonant (ㄹ, ㄱ, ㅁ) and a vowel read the same way: the noun after the quote carries the particle.
-  for (const title of ["럭키 드로우", "행사 퀴즈", "경품 추첨 결과", "Q&A", "세션 1 · 질문 답변"]) {
+  for (const title of ["럭키 드로우", "행사 퀴즈", "경품 럭키드로우 결과", "Q&A", "세션 1 · 질문 답변"]) {
     const label = d.screenActionLabel(title, true);
     assert.ok(label.startsWith(`‘${title}’ 화면으로`) && !/[로으]교체$/u.test(label), label);
   }
@@ -202,7 +202,7 @@ test("AA7: screen-off and the edit lock are a chip and short helper text, not bo
   assert.match(workspace, /<StatusPill tone="wait" size="sm">대형 화면 꺼짐<\/StatusPill>\s*<ProductLink variant="ghost" href=\{settingsHref\}>행사 설정에서 켜기/u);
   assert.doesNotMatch(workspace, /styles\.lockNote/u);
   assert.match(workspace, /접수된 질문이 있어 설정을 바꿀 수 없습니다\. 질문과 답변은 아래에서 관리하세요\./u);
-  assert.match(workspace, /추첨 기록이 있어 설정을 바꿀 수 없습니다\. 새 콘텐츠로 만드세요\./u);
+  assert.match(workspace, /럭키드로우 기록이 있어 설정을 바꿀 수 없습니다\. 새 콘텐츠로 만드세요\./u);
   assert.match(css, /\.screenFit \{ width: min\(100%, 960px, max\(480px, calc\(\(100dvh - 500px\) \* 1\.611\)\)\); margin-inline: auto; \}/u, "the preview is centered and shrinks with the window height, 960px at most");
   assert.match(css, /\.studioGrid \{ display: grid; grid-template-columns: minmax\(240px, \.9fr\) minmax\(0, 2\.3fr\)/u, "two columns: list and board");
   assert.match(css, /\.studioSelected \.rowActions > button:only-child:not\(\[data-product-variant="destructive"\]\) \{ flex: 1; \}/u, "a lone 종료 is not stretched into a full-width bar");

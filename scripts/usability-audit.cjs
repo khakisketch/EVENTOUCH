@@ -180,7 +180,7 @@ async function extendFixtureSeed(fixture) {
   });
   const drawModule = (await run('module.save', { type: 'draw', title: '사용성 추첨 무대' })).module;
   await run('module.status', { id: drawModule.id, status: 'OPEN' });
-  const programName = '사용성 무대 추첨';
+  const programName = '사용성 무대 럭키드로우';
   await run('draw.program.save', {
     name: programName, quota: 2, moduleId: drawModule.id, eligibility: 'PERSON',
     eligibleGroups: [], eligibleCompanies: [], overlap: 'NONE', prizeTiers: null,
@@ -1429,7 +1429,7 @@ async function main() {
           const program = state.workspaces[eventId].drawPrograms.find((item) => item.name === seed.programName);
           const winners = program && Array.isArray(program.winners) ? program.winners.length : 0;
           task.serverState = winners > 0 ? `bootstrap 당첨 ${winners}명 기록됨` : null;
-          if (!task.serverState) task.serverNote = '서버 추첨 프로그램에 당첨 기록 없음';
+          if (!task.serverState) task.serverNote = '서버 럭키드로우 프로그램에 당첨 기록 없음';
         } catch (error) {
           task.serverNote = `bootstrap 확인 불가: ${error.message.split('\n')[0]}`;
         }

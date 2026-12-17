@@ -281,7 +281,7 @@ test("공개 정보 block: radios, 소속, the required notice check, the draw-p
   assert.match(panel, /<ConsoleChoiceGroup id=\{`\$\{uid\}-policy-name`\} label="이름" value=\{form\.name\} options=\{NAME_POLICY_CHOICES\} disabled=\{policyLocked \|\| policyAsking\}/u);
   assert.match(panel, /참가자에게 공개 사실을 알렸습니다/u);
   assert.match(panel, /required=\{policyDiscloses\(form\)\}/u);
-  assert.match(panel, /추첨 당첨자 이름은 기존 추첨 공개 설정을 따릅니다/u);
+  assert.match(panel, /럭키드로우 당첨자 이름은 럭키드로우 공개 설정을 따릅니다/u);
   assert.match(panel, /disabled=\{policyLocked \|\| !policyDirty\(policy, form\) \|\| !policyWrite\(policy, form\)\}/u);
   assert.match(panel, /행사 설정 권한이 있는 운영자만 바꿀 수 있습니다/u);
   assert.match(readFile(APP, "EventScreenControl.tsx"), /canPolicy=\{canScreenPolicy\}/u, "a settings-only manager can change 공개 정보 even without programs");
@@ -360,7 +360,7 @@ test("the recovery wording for a lost address says it cannot be shown again and 
   }
 });
 
-test("추첨 준비 choices: only open draw programs that still have places, shipped in the display.set ready shape", () => {
+test("럭키드로우 준비 choices: only open draw programs that still have places, shipped in the display.set ready shape", () => {
   const model = loadModel();
   const mods = { ...options, modules: [...options.modules, { id: "d2", type: "draw", title: "경품", published: true, enabled: true, revealed: false, status: "OPEN", draws: [] }, { id: "d3", type: "draw", title: "꺼짐", published: true, enabled: false, revealed: false, status: "OPEN", draws: [] }] };
   const workspace = { drawPrograms: [
@@ -374,16 +374,16 @@ test("추첨 준비 choices: only open draw programs that still have places, shi
   assert.deepEqual(ready.filter((item) => item.offerable).map((item) => item.id), ["g1"], "a cancelled winner frees a place; full, closed and switched-off programs are not offered");
   assert.deepEqual(ready.map((item) => item.name), ["1부 추첨", "가득 참", "닫힘", "모듈이 닫힘", "기능 꺼짐"], "every program keeps its name, so a stored ready scene is named even when it is no longer offered");
   const choices = plain(model.contentChoices(mods, desks, ready));
-  assert.equal(choices.find((choice) => choice.value === "drawready|d2|g1").label, "추첨 준비 · 1부 추첨");
+  assert.equal(choices.find((choice) => choice.value === "drawready|d2|g1").label, "럭키드로우 준비 · 1부 추첨");
   assert.deepEqual(plain(model.contentPayload("drawready|d2|g1")), { kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "g1" } });
   assert.equal(model.contentPayload("drawready|d2|"), null);
-  assert.equal(model.contentLabel({ kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "g1" } }, mods, desks, ready), "추첨 준비 · 1부 추첨");
-  assert.equal(model.contentLabel({ kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "zz" } }, mods, desks, ready), "추첨 준비 화면");
-  assert.equal(model.contentLabel({ kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "g2" } }, mods, desks, ready), "추첨 준비 · 가득 참", "a program that is no longer offerable is still named");
+  assert.equal(model.contentLabel({ kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "g1" } }, mods, desks, ready), "럭키드로우 준비 · 1부 추첨");
+  assert.equal(model.contentLabel({ kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "zz" } }, mods, desks, ready), "럭키드로우 준비 화면");
+  assert.equal(model.contentLabel({ kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "g2" } }, mods, desks, ready), "럭키드로우 준비 · 가득 참", "a program that is no longer offerable is still named");
   const finished = [{ id: "g1", moduleId: "d2", name: "1부 추첨", offerable: true, resultAt: "2026-12-16T03:00:00Z" }];
   const readyContent = { kind: "program", display: { type: "draw", moduleId: "d2", ready: true, programId: "g1" } };
-  assert.equal(model.contentLabel(readyContent, mods, desks, finished, true, "2026-12-16T02:00:00Z"), "추첨 준비 · 1부 추첨 · 결과 표시 중", "a result published after the content was set is what the screen shows");
-  assert.equal(model.contentLabel(readyContent, mods, desks, finished, true, "2026-12-16T04:00:00Z"), "추첨 준비 · 1부 추첨", "an older result is not followed");
+  assert.equal(model.contentLabel(readyContent, mods, desks, finished, true, "2026-12-16T02:00:00Z"), "럭키드로우 준비 · 1부 추첨 · 결과 표시 중", "a result published after the content was set is what the screen shows");
+  assert.equal(model.contentLabel(readyContent, mods, desks, finished, true, "2026-12-16T04:00:00Z"), "럭키드로우 준비 · 1부 추첨", "an older result is not followed");
   assert.equal(model.parseScreensView({ screens: [{ id: "a", revision: 1, generation: 1, contentAt: "2026-12-16T02:00:00Z" }] }).screens[0].contentAt, "2026-12-16T02:00:00Z");
   assert.equal(model.contentLabel({ kind: "checkins", deskId: "zz", showSeconds: 5 }, options, desks, [], false), "데스크 체크인 결과 · 데스크 확인 중 · 5초", "an unread desk list is not called a missing desk");
   const control = readFile(APP, "EventScreenControl.tsx");

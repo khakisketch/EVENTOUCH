@@ -102,7 +102,7 @@ async function main() {
     await a.route('**/commands',lossRoute);
     await a.getByLabel('유한 재고 수량',{exact:true}).first().fill('3');
     await a.getByRole('button',{name:'룰렛 설정 저장',exact:true}).click();
-    const recovery=a.getByRole('region',{name:'추첨·투표 처리 확인 필요'});
+    const recovery=a.getByRole('region',{name:'럭키드로우·투표 처리 확인 필요'});
     await recovery.waitFor();
     assert.equal((await read()).rouletteConfigVersion,priorVersion+1);
     await recovery.getByRole('button',{name:'같은 요청 다시 시도'}).click();

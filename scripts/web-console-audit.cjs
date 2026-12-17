@@ -302,7 +302,7 @@ async function extendFixtureSeed(fixture) {
   const drawModule = (await run(managerCookie, 'module.save', { type: 'draw', title: '통합 감사 추첨 무대' })).module;
   await run(managerCookie, 'module.status', { id: drawModule.id, status: 'OPEN' });
   const drawProgram = (await run(managerCookie, 'draw.program.save', {
-    name: '통합 감사 추첨 프로그램',
+    name: '통합 감사 럭키드로우 프로그램',
     quota: 2,
     moduleId: drawModule.id,
     eligibility: 'PERSON',
@@ -2209,9 +2209,9 @@ async function main() {
         await page.goto(`${baseUrl}/console/events/${eventId}/draws`, { waitUntil: 'networkidle', timeout: 30000 });
         await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'draws'), eventId, eventName);
         // Master-detail: choose the program's stage row, then read its stage card.
-        await page.getByRole('button', { name: /통합 감사 추첨 프로그램/ }).first().click();
+        await page.getByRole('button', { name: /통합 감사 럭키드로우 프로그램/ }).first().click();
         const program = page.locator('section[aria-label="무대"]');
-        await program.getByRole('heading', { name: '통합 감사 추첨 프로그램' }).waitFor({ timeout: 10000 });
+        await program.getByRole('heading', { name: '통합 감사 럭키드로우 프로그램' }).waitFor({ timeout: 10000 });
         if (!await program.getByText('지금 입장 중인 승인 참가자 전체 대상', { exact: false }).count()) {
           throw new Error('draw target condition does not name the currently-inside requirement');
         }
@@ -2229,7 +2229,7 @@ async function main() {
         await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'programs'), eventId, eventName);
         // Stage draws run on 추첨·투표; every draw-type row carries a link there. Since 2026-12-09 (작업판) only the opened row is
         // shown, so choose the draw program's row first; its link reads 「무대에서 …」.
-        const drawRow = page.getByRole('button', { name: /통합 감사 추첨 프로그램/ }).first();
+        const drawRow = page.getByRole('button', { name: /통합 감사 럭키드로우 프로그램/ }).first();
         if (await drawRow.count()) await drawRow.click();
         const link = page.getByRole('link', { name: /^무대에서 (추첨 실행|투표 진행|룰렛 진행|준비·시작|결과 보기|보기|번호 (확인|배정))$/ }).first();
         if (!await link.count() || !(await link.getAttribute('href')).includes('/draws')) {
@@ -2572,11 +2572,11 @@ async function main() {
       try {
         await page.goto(`${baseUrl}/console/events/${eventId}/rewards`, { waitUntil: 'networkidle', timeout: 30000 });
         await assertConsoleScreen(page, SCREENS.find((screen) => screen.key === 'rewards'), eventId, eventName);
-        const rows = page.locator('li').filter({ hasText: '통합 감사 추첨 프로그램' });
+        const rows = page.locator('li').filter({ hasText: '통합 감사 럭키드로우 프로그램' });
         await rows.first().waitFor({ timeout: 10000 });
         if (await page.getByText('연결 추첨 확인 필요').count()) throw new Error('a draw prize still hides its program name');
         // Reopened 2026-11-26: the link uses the menu name 추첨·투표.
-        const link = page.getByRole('link', { name: /^추첨·투표에서 수령자 지정/ });
+        const link = page.getByRole('link', { name: /^럭키드로우·투표에서 수령자 지정/ });
         await link.first().waitFor({ timeout: 10000 });
         const href = await link.first().getAttribute('href');
         if (!href || !href.includes('#draw-program-')) throw new Error(`reward link misses the program anchor: ${href}`);

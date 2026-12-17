@@ -101,7 +101,9 @@ async function main() {
     const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const rowOf = (drawer, name) => drawer.locator('li[data-screen-id]').filter({ has: drawer.page().locator('[data-screen-name]', { hasText: new RegExp(`^${escape(name)}$`) }) });
     const contentOf = (row) => row.locator('[data-screen-content]');
-    const policyOf = (drawer) => drawer.locator('section').filter({ has: drawer.page().getByRole('heading', { name: '공개 정보' }) });
+    // 공개 정보는 기본으로 접혀 있는 <details>다(요약줄: 공개 정보 · 현재: …). 잡을 때 펼쳐 둔다.
+    const policyOf = (drawer) => drawer.locator('details[data-screens-policy]');
+    const openPolicy = async (policy) => { if (!(await policy.evaluate((node) => node.open))) await policy.locator('summary').click(); return policy; };
     const status = (drawer, text) => drawer.locator('[role="status"], [role="alert"]').filter({ hasText: text }).first();
     // 터치 대상 44px, 가로 넘침, 한글이 글자 단위로 세로로 쪼개지지 않는지(줄 높이 대비 너무 높은 짧은 글).
     const layoutProblems = (drawer) => drawer.evaluate((root) => {
@@ -211,7 +213,7 @@ async function main() {
           await drawer.getByText('아직 독립 스크린이 없습니다').waitFor();
           assert.equal(await drawer.locator('[data-product-variant="primary"]').count(), 1, 'one primary in the empty state');
           assert.equal(await drawer.getByRole('button', { name: '스크린 추가' }).count(), 1);
-          assert.match(await drawer.innerText(), /연결됨은 최근에 서버와 통신했다는 뜻이며, 전원이나 화면이 실제로 나오는지는 보장하지 않습니다/);
+          assert.match(await drawer.innerText(), /TV마다 고유 주소로 여는 화면입니다/);
           await assertLayout(page, drawer, `[${tag}] empty`);
           await shot(page, `02-screens-empty-${tag}`);
         });
@@ -421,7 +423,7 @@ async function main() {
         });
 
         {
-          await step(`[${tag}] 추첨 준비 장면: 열린 추첨 프로그램을 고르고, 실제 추첨 뒤 그 스크린은 결과를 보인다`, async () => {
+          await step(`[${tag}] 럭키드로우 준비 장면: 열린 럭키드로우 프로그램을 고르고, 실제 추첨 뒤 그 스크린은 결과를 보인다`, async () => {
             const drawer = drawerOf(page);
             const program = (await readWorkspace(f)).drawPrograms[0];
             assert.ok(program, 'the fixture has an open draw program');
@@ -429,11 +431,11 @@ async function main() {
             await row.getByRole('button', { name: `${names.a} 관리` }).click();
             const section = row.locator('section[aria-label="화면 내용"]');
             const labels = await section.locator('select').first().locator('option').allInnerTexts();
-            assert.ok(labels.includes('추첨 준비 · 현장 경품 추첨'), `the picker offers the ready scene: ${labels.join(' | ')}`);
-            await pick(section, '추첨 준비 · 현장 경품 추첨');
+            assert.ok(labels.includes('럭키드로우 준비 · 현장 경품 추첨'), `the picker offers the ready scene: ${labels.join(' | ')}`);
+            await pick(section, '럭키드로우 준비 · 현장 경품 추첨');
             await row.getByRole('button', { name: '이 스크린에 적용' }).click();
             await confirmOf(drawer).getByRole('button', { name: '바꾸기' }).click();
-            await contentOf(rowOf(drawer, names.a)).filter({ hasText: /^추첨 준비 · 현장 경품 추첨$/ }).waitFor();
+            await contentOf(rowOf(drawer, names.a)).filter({ hasText: /^럭키드로우 준비 · 현장 경품 추첨$/ }).waitFor();
             const stored = (await listScreens()).json.screens.find((s) => s.name === names.a).content;
             assert.equal(stored.kind, 'program');
             assert.equal(stored.display.type, 'draw');
@@ -456,7 +458,7 @@ async function main() {
             if (typeof winnerName === 'string' && winnerName) await viewerA.page.getByText(winnerName, { exact: false }).first().waitFor({ timeout: 12000 });
             await sideBySide(page, viewerA.page, `13-draw-result-with-screen-${tag}`);
             // 콘솔의 이름표도 결과를 보여 주고 있다고 말한다(작업 목록을 다시 읽은 뒤).
-            await contentOf(rowOf(drawer, names.a)).filter({ hasText: /^추첨 준비 · 현장 경품 추첨 · 결과 표시 중$/ }).waitFor({ timeout: 60000 });
+            await contentOf(rowOf(drawer, names.a)).filter({ hasText: /^럭키드로우 준비 · 현장 경품 추첨 · 결과 표시 중$/ }).waitFor({ timeout: 60000 });
             const after = await publicRead(token);
             const display = after.json.board.workspace.display;
             assert.equal(display.type, 'draw');
@@ -533,7 +535,7 @@ async function main() {
 
         await step(`[${tag}] 전체 적용: 확인이 전체 3대와 모든 이름을 말하고 대상별 결과를 적는다`, async () => {
           const drawer = drawerOf(page);
-          await drawer.getByRole('button', { name: '전체 3대에 적용' }).click();
+          { const all = drawer.getByLabel('스크린 전체 선택'); if (!(await all.isChecked())) await all.check(); await drawer.getByRole('button', { name: '전체 3대에 적용' }).click(); }
           await pick(drawer.locator('[data-screens-bulk]'), '자동 순환');
           await drawer.getByRole('button', { name: '전체에 적용 확인' }).click();
           const text = await confirmOf(drawer).innerText();
@@ -550,7 +552,7 @@ async function main() {
 
         await step(`[${tag}] 전체 적용 중 목록이 바뀌면 아무것도 적용되지 않고 알려 준다(409)`, async () => {
           const drawer = drawerOf(page);
-          await drawer.getByRole('button', { name: '전체 3대에 적용' }).click();
+          { const all = drawer.getByLabel('스크린 전체 선택'); if (!(await all.isChecked())) await all.check(); await drawer.getByRole('button', { name: '전체 3대에 적용' }).click(); }
           await pick(drawer.locator('[data-screens-bulk]'), '환영·대기');
           await drawer.getByRole('button', { name: '전체에 적용 확인' }).click();
           await confirmOf(drawer).waitFor();
@@ -573,7 +575,7 @@ async function main() {
         if (tag === '1440') {
           await step(`[${tag}] 확인이 열린 채 최신 상태를 읽지 못해 잠기면 확인을 닫고 알린다(빠져나갈 길 없이 잠가 두지 않는다)`, async () => {
             const drawer = drawerOf(page);
-            if (!(await drawer.locator('[data-screens-bulk]').count())) await drawer.getByRole('button', { name: '전체 3대에 적용' }).click();
+            if (!(await drawer.locator('[data-screens-bulk]').count())) { const all = drawer.getByLabel('스크린 전체 선택'); if (!(await all.isChecked())) await all.check(); await drawer.getByRole('button', { name: '전체 3대에 적용' }).click(); }
             await pick(drawer.locator('[data-screens-bulk]'), '환영·대기');
             await drawer.getByRole('button', { name: '전체에 적용 확인' }).click();
             await confirmOf(drawer).waitFor();
@@ -733,8 +735,9 @@ async function main() {
         await step(`[${tag}] 공개 정보: 이름·소속을 보이려면 알렸다는 확인이 필요하고 저장은 확인을 거친다`, async () => {
           const drawer = drawerOf(page);
           const policy = policyOf(drawer);
+          await openPolicy(policy);
           await policy.scrollIntoViewIfNeeded();
-          assert.match(await policy.innerText(), /추첨 당첨자 이름은 기존 추첨 공개 설정을 따릅니다/);
+          assert.match(await policy.innerText(), /럭키드로우 당첨자 이름은 럭키드로우 공개 설정을 따릅니다/);
           assert.ok(await policy.getByRole('radio', { name: '이름 표시 안 함' }).isChecked());
           const save = policy.getByRole('button', { name: '공개 정보 저장' });
           assert.equal(await save.isDisabled(), true, 'nothing changed yet');
@@ -768,6 +771,7 @@ async function main() {
         await step(`[${tag}] 다른 운영자가 먼저 저장하면 입력하던 공개 정보와 이름은 버려지고 알린다(덮어쓰지 않는다)`, async () => {
           const drawer = drawerOf(page);
           const policy = policyOf(drawer);
+          await openPolicy(policy);
           await policy.scrollIntoViewIfNeeded();
           // 공개 정보: 입력을 시작한 뒤 다른 운영자가 가린 이름으로 저장한다.
           await policy.getByRole('radio', { name: '전체 이름' }).check();
@@ -849,6 +853,7 @@ async function main() {
         const drawer = await toScreensTab(page);
         await drawer.getByRole('button', { name: '스크린 추가' }).waitFor();
         const policy = policyOf(drawer);
+        await openPolicy(policy);
         await policy.scrollIntoViewIfNeeded();
         await policy.getByText('행사 설정 권한이 있는 운영자만 바꿀 수 있습니다').waitFor();
         for (const radio of await policy.getByRole('radio').all()) assert.equal(await radio.isDisabled(), true);
@@ -872,6 +877,7 @@ async function main() {
         assert.equal(await drawer.getByRole('button', { name: '스크린 추가' }).count(), 0, 'no screen management without programs');
         assert.equal(await drawer.getByRole('button', { name: /관리$/ }).count(), 0);
         const policy = policyOf(drawer);
+        await openPolicy(policy);
         await policy.scrollIntoViewIfNeeded();
         assert.equal(await policy.getByText('행사 설정 권한이 있는 운영자만 바꿀 수 있습니다').count(), 0, 'the settings capability is enough');
         for (const radio of await policy.getByRole('radio').all()) assert.equal(await radio.isDisabled(), false);

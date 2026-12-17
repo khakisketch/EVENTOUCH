@@ -29,7 +29,7 @@ test('the missing-contact warning shows in every verification mode and says who 
 });
 
 test('the sub-screens (참여 프로그램 전체, 무대 진행, 경품 지급) have no row; they light the row that holds them', () => {
-  // v1.2 (2026-12-17): the flat 8-item list and 행사 운영 as the parent of 참여 프로그램·추첨·투표·경품 지급 are gone. The menu is the
+  // v1.2 (2026-12-17): the flat 8-item list and 행사 운영 as the parent of 참여 프로그램·럭키드로우·투표·경품 지급 are gone. The menu is the
   // proposal's seven groups (the oracle test spells them); 무대 진행 and 경품 지급 light 럭키드로우, 참여 프로그램 전체 lights no row.
   assert.deepEqual([...navigation.EVENT_RAIL_PAGE_IDS], navigation.EVENT_MENU_GROUPS.flatMap((group) => group.items));
   assert.equal(navigation.EVENT_PINNED_PAGE_IDS, undefined);
@@ -66,7 +66,7 @@ test('links and titles that name a console destination use its menu name', () =>
   assert.doesNotMatch(settings, /참가자 페이지 편집/u);
   const programs = read('events/[id]/programs/ProgramsWorkspace.tsx');
   // Reopened 2026-12-01: the list's bottom link is gone; each draw-type row links to its day-of stage instead.
-  assert.doesNotMatch(programs, />추첨·투표 \(무대 운영·룰렛\)<\/ProductLink>/u);
+  assert.doesNotMatch(programs, />럭키드로우·투표 \(무대 운영·룰렛\)<\/ProductLink>/u);
   assert.match(read('events/[id]/programs/DrawEventRow.tsx'), /\{button\.label\}<\/ProductLink>/u);
   assert.match(programs, />무대 진행<\/ProductLink>\(럭키드로우\)과 순위 투표 화면에서 관리합니다\./u);
   // 2026-12-01: 현장 모드 is parked, so a handoff without a named origin returns to the overview.
@@ -79,7 +79,7 @@ test('links and titles that name a console destination use its menu name', () =>
   assert.match(close, />참가자 명단에서 승인 처리하기<\/ProductLink>/u);
   assert.match(read('events/[id]/reports/ReportsWorkspace.tsx'), /참가자 명단에서 승인 처리하기/u);
   assert.match(read('console-event-close.ts'), /참여 프로그램에서 닫으세요/u);
-  assert.match(read('events/[id]/rewards/RewardsWorkspace.tsx'), /추첨·투표에서 수령자 지정/u);
+  assert.match(read('events/[id]/rewards/RewardsWorkspace.tsx'), /럭키드로우·투표에서 수령자 지정/u);
   assert.match(read('events/[id]/participants/ParticipantList.tsx'), /경품 지급에서 지급 처리하세요/u);
   const wizard = read('events/[id]/participants/import/ImportWizard.tsx');
   assert.equal((wizard.match(/참가자 명단으로/gu) ?? []).length, 4);

@@ -27,13 +27,13 @@ test("U2: 받은 응답 N건 stays on one line and the row wraps instead of sque
 });
 
 test("U4: programs and draws link to each other and use the same names", () => {
-  // 2026-12-08 (Phase B): the list head no longer carries a 추첨·투표 link; a draw-type row opens the stage from its own primary button.
-  assert.doesNotMatch(programs, /styles\.drawsLink|추첨·투표 화면 열기/u);
+  // 2026-12-08 (Phase B): the list head no longer carries a 럭키드로우·투표 link; a draw-type row opens the stage from its own primary button.
+  assert.doesNotMatch(programs, /styles\.drawsLink|럭키드로우·투표 화면 열기/u);
   // X14 keeps the way back above 「무대 선택」; 2026-12-08 only the name changed to the menu's own (← 프로그램 목록). Header vs body is a structure call left open.
   assert.match(draws, /<p className=\{styles\.programsLink\}>[\s\S]{0,200}variant="ghost" href=\{programsHref\}>← 프로그램 목록[\s\S]{0,120}<h2 className=\{styles\.pickerTitle\}>무대 선택/u);
   assert.match(drawsCss, /\.programsLink\s*\{/u);
   assert.match(draws, /name: "럭키번호", line: `사전 배정/u);
-  assert.match(draws, /line: `무대 추첨 · /u);
+  assert.match(draws, /line: `무대 럭키드로우 · /u);
   assert.match(programs, /간단 추첨은 응답자 중에서 바로 뽑습니다\./u);
 });
 

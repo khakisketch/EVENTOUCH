@@ -61,7 +61,7 @@ async function main() {
     await page.locator('summary').filter({ hasText: /^투표 팀 등록/ }).click();
     const team = page.locator('#draws-team-name');
     const submit = page.getByRole('button', { name: '팀 등록', exact: true });
-    const panel = page.getByRole('region', { name: '추첨·투표 처리 확인 필요' });
+    const panel = page.getByRole('region', { name: '럭키드로우·투표 처리 확인 필요' });
     const original = '합성 복구 원래 팀';
     phase = 'team saved, response lost, changed local draft';
     await team.fill(original); await submit.click();
@@ -130,7 +130,7 @@ async function main() {
     finally { clearTimeout(deadline); }
     assert.equal(await submit.isDisabled(), true, 'a new write stays locked until the refreshed state arrives');
     releaseRefresh();
-    await page.waitForFunction(() => !document.body.textContent.includes('이전 추첨·투표 요청의 처리 결과를 화면 위의'));
+    await page.waitForFunction(() => !document.body.textContent.includes('이전 럭키드로우·투표 요청의 처리 결과를 화면 위의'));
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some((button) => button.textContent.trim() === '팀 등록' && !button.disabled));
     assert.equal(requests.get(reloaded).length, reloadWrites);
     assert.equal((await workspace()).teams.filter((entry) => entry.name === reloaded).length, 1);

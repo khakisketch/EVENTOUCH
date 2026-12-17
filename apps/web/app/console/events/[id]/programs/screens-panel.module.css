@@ -70,3 +70,5 @@
 
 /* 두 칸 탭(공용 Seg의 40px를 이 창 안에서만 터치 대상 44px로 키운다) */
 .tabs [role="radio"] { min-height: 44px; }
+
+.policySummary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: var(--fw-strong); font-size: var(--text-sm); word-break: keep-all; overflow-wrap: anywhere; }

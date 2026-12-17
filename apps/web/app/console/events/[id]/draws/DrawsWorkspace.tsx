@@ -140,7 +140,7 @@ type WorkspaceState =
 type Failure = { message: string; field: string | null };
 
 const DRAW_OPERATION_LABELS: Record<string, string> = {
-  "team.save": "투표 팀 저장", "draw.program.save": "추첨 프로그램 저장", "draw.program.cancel-winner": "추첨 당첨 취소", "vote.config.save": "투표 설정 저장",
+  "team.save": "투표 팀 저장", "draw.program.save": "럭키드로우 저장", "draw.program.cancel-winner": "추첨 당첨 취소", "vote.config.save": "투표 설정 저장",
   "vote.tally": "투표 집계", "lucky.config.save": "럭키번호 설정 저장", "lucky.config.save-reviewed": "럭키번호 설정 저장", "lucky.preassign": "럭키번호 배정", "lucky.preassign-reviewed": "럭키번호 배정", "lucky.preassign-range-reviewed": "럭키번호 배정",
   "roulette.config.save": "룰렛 설정 저장", "roulette.config.save-reviewed": "룰렛 설정 저장", "reward.assign": "경품 수령자 지정",
   "draw.spin.start": "추첨 회전 시작", "draw.spin.cancel": "추첨 회전 취소",
@@ -472,7 +472,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
     JSON.stringify(normalizedPrizes) !== JSON.stringify((rouletteBaseRef.current ?? state.rouletteConfig).prizes) ||
     pendingCommands.current.size > 0 || Boolean(luckyProgress)
   );
-  useConsoleDraftGuard(drawsDirty, "작성 중인 추첨·투표 설정이 있습니다.");
+  useConsoleDraftGuard(drawsDirty, "작성 중인 럭키드로우·투표 설정이 있습니다.");
 
   async function load(silent = false, preserveFailure = false, preserveLuckyDraft = false) {
     const requestEventId = eventId;
@@ -506,7 +506,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
       if (!meRes.ok || !bootRes.ok || !me?.user || !bootstrap) {
         if (silent && (pendingOperationRef.current || pendingDraw)) { setOperationRecoveryError("최신 결과를 불러오지 못했습니다. 잠시 후 다시 확인하세요."); return false; }
         if (preserveFailure) return false;
-        setState({ kind: "failed", message: "추첨·투표 정보를 불러오지 못했습니다." });
+        setState({ kind: "failed", message: "럭키드로우·투표 정보를 불러오지 못했습니다." });
         return;
       }
       const role = typeof me.user.role === "string" ? me.user.role : "";
@@ -592,7 +592,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
               : [];
             return [{
               id: program.id,
-              name: text(program.name, "이름 없는 추첨"),
+              name: text(program.name, "이름 없는 럭키드로우"),
               quota: typeof program.quota === "number" ? program.quota : 0,
               moduleId: text(program.moduleId),
               revision: typeof program.revision === "number" && Number.isSafeInteger(program.revision) && program.revision >= 0 ? program.revision : 0,
@@ -622,7 +622,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
             if (!module || module.type !== "draw" || typeof module.id !== "string") return [];
             return [{
               id: module.id,
-              title: text(module.title, "제목 없는 추첨"),
+              title: text(module.title, "제목 없는 럭키드로우"),
               status: text(module.status, "DRAFT"),
               published: module.published === true,
             }];
@@ -999,10 +999,10 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
       setProgramOverlap("EVENT"); setProgramRequireLucky(false);
       setEditingProgramId(null);
       setProgramFormOpen(false);
-      setNotice(editingProgramId ? "추첨 프로그램을 저장했습니다." : "추첨 프로그램을 만들었습니다.");
+      setNotice(editingProgramId ? "럭키드로우 프로그램을 저장했습니다." : "럭키드로우 프로그램을 만들었습니다.");
       await load(true);
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : "추첨 프로그램을 저장하지 못했습니다.");
+      setFailure(error instanceof Error ? error.message : "럭키드로우 프로그램을 저장하지 못했습니다.");
     } finally {
       setBusy(null);
     }
@@ -1056,7 +1056,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
         type: "draw", moduleId: program.moduleId, ready: true, programId: program.id,
         expectedDisplay: reviewedDisplaySnapshot(state.screen),
       });
-      setNotice(`전광판에 추첨 준비 화면을 띄웠습니다.${followScreenSuffix(follow)} ${canWriteEvent({ role: state.role, userId: state.userId, memberships: state.memberships, eventId }, "draw.spin.start") ? "「추첨 시작」으로 번호를 돌리거나 전광판에서 스페이스바를 눌러 추첨하세요." : "전광판에서 스페이스바를 눌러 추첨하세요."}`);
+      setNotice(`전광판에 럭키드로우 준비 화면을 띄웠습니다.${followScreenSuffix(follow)} ${canWriteEvent({ role: state.role, userId: state.userId, memberships: state.memberships, eventId }, "draw.spin.start") ? "「추첨 시작」으로 번호를 돌리거나 전광판에서 스페이스바를 눌러 추첨하세요." : "전광판에서 스페이스바를 눌러 추첨하세요."}`);
       await load(true);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "전광판에 띄우지 못했습니다.");
@@ -1123,7 +1123,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
     setFailure(null);
     try {
       await postCommand("draw.program.save", { id: program.id, status: program.status, published });
-      setNotice(published ? "추첨 결과를 공개했습니다." : "참가자·전광판 결과를 숨겼습니다.");
+      setNotice(published ? "럭키드로우 결과를 공개했습니다." : "참가자·전광판 결과를 숨겼습니다.");
       await load(true);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "공개 상태를 바꾸지 못했습니다.");
@@ -1185,7 +1185,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
       : program.overlap === "PROGRAM"
         ? "이 프로그램에서 이미 당첨된 참가자와 업체만 제외됩니다."
         : "중복 당첨을 허용합니다.";
-    const actionCopy = toStage ? "추첨하고 전광판에 결과를 표시" : "추첨";
+    const actionCopy = toStage ? "추첨하고 전광판에 결과를 표시" : "럭키드로우";
     setPendingConfirm({
       kind: "run",
       program,
@@ -1309,7 +1309,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
         }
       } else if (response.ok && result?.status === "UNCONFIRMED") {
         setFailure("아직 추첨 처리 여부를 확인할 수 없습니다. 요청이 처리 중이거나 도착하지 않았을 수 있습니다. 잠시 후 다시 확인하세요.");
-      } else if (response.status >= 500 || [425, 429].includes(response.status)) setFailure("일시적으로 추첨 결과를 확인하지 못했습니다. 잠시 후 다시 확인하세요.");
+      } else if (response.status >= 500 || [425, 429].includes(response.status)) setFailure("일시적으로 럭키드로우 결과를 확인하지 못했습니다. 잠시 후 다시 확인하세요.");
       else setFailure("추첨 처리 결과를 확인하지 못했습니다. 현재 계정과 행사 접근 권한을 확인하세요.");
     } catch {
       setFailure("서버에 연결하지 못했습니다. 추첨 요청을 다시 보내지 않았습니다.");
@@ -1809,7 +1809,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
   if (state.kind === "loading" || (state.kind === "ready" && loadedDrawEventRef.current !== eventId)) {
     return (
       <ConsolePage pageId={stagePageId} titleSwitch={stageSwitch} eventId={eventId}>
-        <ConsoleStatePanel kind="loading" shape="list" message="추첨·투표 정보를 불러오고 있습니다." />
+        <ConsoleStatePanel kind="loading" shape="list" message="럭키드로우·투표 정보를 불러오고 있습니다." />
       </ConsolePage>
     );
   }
@@ -1867,7 +1867,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
             <ConsoleFeedback kind="error">“{conflictedProgram.name}” 추첨 내용이 다른 곳에서 바뀌었습니다. 목록에서 최신 프로그램을 확인하세요.</ConsoleFeedback>
           ) : null}
           {!canWriteDraws ? (
-            <ConsoleFeedback kind="warning">추첨·투표 설정 변경은 추첨(프로그램) 쓰기 권한이 필요합니다. 결과 조회는 그대로 볼 수 있습니다.</ConsoleFeedback>
+            <ConsoleFeedback kind="warning">럭키드로우·투표 설정 변경은 추첨(프로그램) 쓰기 권한이 필요합니다. 결과 조회는 그대로 볼 수 있습니다.</ConsoleFeedback>
           ) : null}
           {canWriteDraws && state.archived ? (
             <ConsoleFeedback kind="warning">보관된 행사는 읽기 전용입니다. 설정과 결과를 볼 수 있지만 바꿀 수 없습니다.</ConsoleFeedback>
@@ -1876,10 +1876,10 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
       }
     >
 
-      {otherOperationReceipt && !pendingOperation ? <ConsoleFeedback kind="warning">이전 추첨·투표 요청의 처리 결과를 화면 위의 ‘처리 결과 확인’에서 먼저 확인하세요. 번호 배정을 중간에 떠났다면 확인 후 남은 참가자를 다시 선택하세요.</ConsoleFeedback> : null}
-      {refreshingOtherOperation ? <ConsoleFeedback kind="info">최신 추첨·투표 내용을 불러오고 있습니다.</ConsoleFeedback> : null}
+      {otherOperationReceipt && !pendingOperation ? <ConsoleFeedback kind="warning">이전 럭키드로우·투표 요청의 처리 결과를 화면 위의 ‘처리 결과 확인’에서 먼저 확인하세요. 번호 배정을 중간에 떠났다면 확인 후 남은 참가자를 다시 선택하세요.</ConsoleFeedback> : null}
+      {refreshingOtherOperation ? <ConsoleFeedback kind="info">최신 럭키드로우·투표 내용을 불러오고 있습니다.</ConsoleFeedback> : null}
       {pendingOperation ? <section className={styles.drawRecovery} aria-labelledby="draw-operation-recovery-heading">
-        <h2 id="draw-operation-recovery-heading" tabIndex={-1} className={styles.noticeTitle}>추첨·투표 처리 확인 필요</h2>
+        <h2 id="draw-operation-recovery-heading" tabIndex={-1} className={styles.noticeTitle}>럭키드로우·투표 처리 확인 필요</h2>
         <p>{DRAW_OPERATION_LABELS[pendingOperation.command]} 요청이 반영됐을 수 있습니다. 서버 처리 확인은 요청을 다시 보내지 않습니다.</p>
         {state.archived || !canWriteEvent(capabilities, pendingOperation.command) ? <p>현재 권한이나 행사 상태에서는 같은 요청을 다시 보낼 수 없습니다. 서버 처리 확인을 이용하세요.</p> : null}
         {operationRecoveryError ? <p role="alert">{operationRecoveryError}</p> : null}
@@ -2037,7 +2037,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
             const step = programStep(item);
             return {
               key: `program:${item.id}`, type: "draw", dot: item.status === "OPEN" ? "live" as const : item.status === "DRAFT" ? "prep" as const : "done" as const,
-              name: item.name, line: `무대 추첨 · ${item.eligibility === "COMPANY" ? "업체" : "개인"} · ${item.quota}명`,
+              name: item.name, line: `무대 럭키드로우 · ${item.eligibility === "COMPANY" ? "업체" : "개인"} · ${item.quota}명`,
               warn: item.winners.length && !item.published ? "결과 비공개" : undefined,
               count: activeWinners(item).length, unit: `/ ${item.quota}명`, meter: item.quota ? Math.round((activeWinners(item).length / item.quota) * 100) : 0,
               pill: step.pill, next: step.next, empty: false,
@@ -2097,7 +2097,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
           const noEligible = program.eligibleCount === 0;
           const canRun = program.status === "OPEN" && program.published && remaining > 0 && runCountValid && !noEligible;
           const linkedModule = state.drawModules.find((module) => module.id === program.moduleId);
-          const moduleTitle = linkedModule?.title ?? "무대 추첨";
+          const moduleTitle = linkedModule?.title ?? "무대 럭키드로우";
           const moduleNeedsPublishing = !linkedModule || !linkedModule.published;
           const stagePrerequisites = [
             !screenEnabled ? "stage-screen-prerequisite" : null,
@@ -2252,7 +2252,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                     })}
                   </ul>
                   </div>
-                ) : <ConsoleEmptyState title="아직 추첨 결과가 없습니다." description={canWriteDraws && program.status === "OPEN" && remaining > 0 ? "추첨을 실행하면 당첨자가 이곳에 카드로 쌓입니다." : undefined} />}
+                ) : <ConsoleEmptyState title="아직 럭키드로우 결과가 없습니다." description={canWriteDraws && program.status === "OPEN" && remaining > 0 ? "추첨을 실행하면 당첨자가 이곳에 카드로 쌓입니다." : undefined} />}
 
                 {canWriteDraws && program.status === "OPEN" && remaining > 0 ? (
                   <>
@@ -2377,7 +2377,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                 <div className={styles.stageMain}>
                   <StatusPill tone={state.rouletteConfig.status === "OPEN" ? "live" : state.rouletteConfig.status === "DRAFT" ? "wait" : "neutral"} dot className={styles.stageStatus}>{state.rouletteConfig.status === "OPEN" ? "운영 중" : state.rouletteConfig.status === "DRAFT" ? "준비" : "마감"}</StatusPill>
                   <h2 className={styles.stageTitle}>모바일 룰렛</h2>
-                  <p className={styles.stageMeta}>경품 {roulettePrizes.length}종 · 무대 추첨과 별도로 운영</p>
+                  <p className={styles.stageMeta}>경품 {roulettePrizes.length}종 · 무대 럭키드로우와 별도로 운영</p>
                   <div className={styles.stageBig}><b>{state.rouletteSpun}</b><span>회 참여</span></div>
                 </div>
                 <div className={styles.stageAct}>
@@ -2395,7 +2395,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
           );
           stageNotesNode = (
               <div className={styles.stageNotes}>
-            <p className={styles.hint}>모바일 룰렛은 무대 추첨과 별도로 운영됩니다. 유한 재고는 남은 수량이 기본 가중치이며, 무제한 경품은 명시한 양의 가중치로 반영됩니다.</p>
+            <p className={styles.hint}>모바일 룰렛은 무대 럭키드로우와 별도로 운영됩니다. 유한 재고는 남은 수량이 기본 가중치이며, 무제한 경품은 명시한 양의 가중치로 반영됩니다.</p>
             {canWriteDraws ? (
                     <details className={styles.setupDetails} id="draws-roulette-setup">
         <summary className={styles.setupSummary} data-disclosure-indicator="">룰렛 운영 설정 · {rouletteConflict ? "변경 내용 확인 필요" : rouletteScheduleNeedsReview && rouletteStatus === "OPEN" ? "시간 확인 필요 · 참여 보류" : `${rouletteStatus === "OPEN" ? "운영 중" : rouletteStatus === "DRAFT" ? "준비" : "마감"}${rouletteScheduleNeedsReview ? " · 시간 확인 필요" : ""}`}</summary>
@@ -2585,7 +2585,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
         }
 
         const featureOffNote = kind === "vote" && !state.pollEnabled ? "이 행사에서 투표 기능이 꺼져 있습니다."
-          : kind === "program" && !state.drawEnabled ? "이 행사에서 무대 추첨 기능이 꺼져 있습니다."
+          : kind === "program" && !state.drawEnabled ? "이 행사에서 무대 럭키드로우 기능이 꺼져 있습니다."
           : kind === "roulette" && !state.drawEnabled ? "이 행사에서 룰렛 기능이 꺼져 있습니다."
           : kind === "lucky" && !state.drawEnabled ? "이 행사에서 럭키번호 기능이 꺼져 있습니다." : null;
 
@@ -2672,7 +2672,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
             {noStages ? (
               <div className={styles.noStages}>
                 <div>
-                  <b>공개한 추첨 프로그램이 아직 없어요</b>
+                  <b>공개한 럭키드로우 프로그램이 아직 없어요</b>
                   <p>위 카드는 이 행사의 기본 도구예요. 큰 화면에서 진행할 추첨은 프로그램에서 만들고 공개하면 여기 나타납니다.</p>
                 </div>
                 <ProductLink variant={heroPrimary ? "secondary" : "primary"} href={programsHref}>프로그램에서 만들기</ProductLink>
@@ -2680,12 +2680,12 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
             ) : null}
 
             {programFormOpen && canWriteDraws ? (
-              <ConsoleDialog title={editingProgramId ? "추첨 설정 수정" : "추첨 프로그램 만들기"} titleId="draws-program-dialog-title" wide busy={busy === "program:save"} onClose={closeProgramForm}>
+              <ConsoleDialog title={editingProgramId ? "럭키드로우 설정 수정" : "럭키드로우 만들기"} titleId="draws-program-dialog-title" wide busy={busy === "program:save"} onClose={closeProgramForm}>
                 {failure ? <p className={styles.fieldError} role="alert">{failure}</p> : null}
                 <ValidatedForm ref={programFormRef} className={styles.programForm} onSubmit={saveProgram}>
                 <div className={styles.configGrid}>
                   <div className={styles.programField}>
-                    <label htmlFor="draws-program-name">추첨 이름</label>
+                    <label htmlFor="draws-program-name">럭키드로우 이름</label>
                     <input id="draws-program-name" type="text" maxLength={80} placeholder="예: 초빙 업체 추첨" value={programName} onChange={(event) => setProgramName(event.target.value)} />
                   </div>
                   <div className={styles.programField}>
@@ -2693,14 +2693,14 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                     <input id="draws-program-quota" type="number" min={1} max={10000} value={programQuota} onChange={(event) => setProgramQuota(event.target.value)} />
                   </div>
                   <div className={styles.programField}>
-                    <label htmlFor="draws-program-module">연결된 무대 추첨</label>
+                    <label htmlFor="draws-program-module">연결된 무대 럭키드로우</label>
                     <select id="draws-program-module" value={programModuleId} onChange={(event) => setProgramModuleId(event.target.value)}>
                       <option value="">선택하세요</option>
                       {state.drawModules.map((module) => <option key={module.id} value={module.id}>{module.title} · {module.status}</option>)}
                     </select>
                   </div>
                   <div className={styles.programField}>
-                    <ConsoleChoiceGroup id="draws-program-eligibility" label="추첨 단위" value={programEligibility}
+                    <ConsoleChoiceGroup id="draws-program-eligibility" label="럭키드로우 단위" value={programEligibility}
                       onChange={(value) => setProgramEligibility(value as "PERSON" | "COMPANY")}
                       options={[{ value: "PERSON", label: "개인 참가자" }, { value: "COMPANY", label: "업체 (업체별 1회 추첨)" }]} />
                   </div>
@@ -2744,7 +2744,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                   <div className={styles.tierHeading}>
                     <div>
                       <h4 className={styles.subTitle}>경품 등급 (선택)</h4>
-                      <p className={styles.hint}>등급을 쓰면 인원 합계가 총 당첨 인원과 같아야 합니다. 비워두면 등급 없는 추첨입니다.</p>
+                      <p className={styles.hint}>등급을 쓰면 인원 합계가 총 당첨 인원과 같아야 합니다. 비워두면 등급 없는 럭키드로우입니다.</p>
                     </div>
                     <ProductButton type="button" variant="secondary" disabled={programTiers.length >= 20} onClick={() => setProgramTiers((tiers) => [...tiers, { key: randomId("tier"), name: "", count: "" }])}>등급 추가</ProductButton>
                   </div>
@@ -2765,7 +2765,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                 </div>
                 <ConsoleFormActions>
                   <ProductButton type="submit" variant="primary" disabled={busy === "program:save" || writeLocked || !state.drawModules.length}>
-                    {busy === "program:save" ? "저장 중입니다" : editingProgramId ? "설정 저장" : "추첨 만들기"}
+                    {busy === "program:save" ? "저장 중입니다" : editingProgramId ? "설정 저장" : "럭키드로우 만들기"}
                   </ProductButton>
                   <ProductButton type="button" variant="ghost" disabled={busy === "program:save"} onClick={closeProgramForm}>취소</ProductButton>
                 </ConsoleFormActions>

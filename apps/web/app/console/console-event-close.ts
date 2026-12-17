@@ -128,7 +128,7 @@ export function linearCloseProgress(eventId: string, page: CloseLinearPage, snap
   if (!snapshot.registrationAvailable) warnings.push('참가 접수 상태를 확인할 수 없음');
   if (position > 1 && snapshot.pending) warnings.push(`승인 대기 ${snapshot.pending}명 미처리${ended ? ' · 종료 이후 참가자 변경 불가' : ''}`);
   if (position > 2 && snapshot.openModules.length) warnings.push(`진행 프로그램 ${snapshot.openModules.length}개 남음`);
-  if (position > 1 && snapshot.openDrawWork) warnings.push(`추첨·투표·룰렛 진행 중 ${snapshot.openDrawWork}개`);
+  if (position > 1 && snapshot.openDrawWork) warnings.push(`럭키드로우·투표·룰렛 진행 중 ${snapshot.openDrawWork}개`);
   if (position > 1 && snapshot.rewardsUnfinished) warnings.push(`경품 지급 미완료 ${snapshot.rewardsUnfinished}건`);
   if (position > 3 && snapshot.registrationOpen) warnings.push('참가 접수 열림');
   if (position > 4 && !ended) warnings.push('행사 종료 미확인');

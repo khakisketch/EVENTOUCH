@@ -224,7 +224,7 @@ async function main() {
       await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'program-screen-status');
     });
 
-    await step('무대 추첨은 결과가 생기면 자기 결과를 띄운다 (draw|module|drawId)', async () => {
+    await step('무대 럭키드로우는 결과가 생기면 자기 결과를 띄운다 (draw|module|drawId)', async () => {
       const program = (await readWorkspace(f)).drawPrograms.find((item) => item.id === seed.program.id);
       await call('draw.program.run', { id: program.id, count: 1, expectedRevision: program.revision });
       await page.reload();

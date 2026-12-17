@@ -84,7 +84,7 @@ test('the close flow warns about open draw rounds and unfinished prize handoffs 
   assert.deepEqual([busy.openDrawWork, busy.rewardsUnfinished], [2, 2]);
   assert.equal(busy.archiveAvailable, true, 'advisory only: archive stays available');
   const progress = linearCloseProgress('e', 'settings', busy, null, 'archive', '#settings-stage');
-  assert.ok(progress.warnings.includes('추첨·투표·룰렛 진행 중 2개'), progress.warnings.join(','));
+  assert.ok(progress.warnings.includes('럭키드로우·투표·룰렛 진행 중 2개'), progress.warnings.join(','));
   assert.ok(progress.warnings.includes('경품 지급 미완료 2건'), progress.warnings.join(','));
   // A switched-off feature has no screen to close its round, so it is not counted.
   assert.equal(readCloseSnapshot({ ...event, features: ['reward'] }, { ...base, drawPrograms: [{ id: 'a', status: 'OPEN' }], voteConfig: { status: 'OPEN' } }).openDrawWork, 0);

@@ -35,7 +35,7 @@ async function main() {
     await page.route('**/commands',lossRoute);
     await page.getByRole('button',{name:'900명 번호 일괄 배정',exact:true}).click();
     await page.getByRole('button',{name:'번호 배정',exact:true}).click();
-    const recovery=page.getByRole('region',{name:'추첨·투표 처리 확인 필요'});await recovery.waitFor();
+    const recovery=page.getByRole('region',{name:'럭키드로우·투표 처리 확인 필요'});await recovery.waitFor();
     let saved=await read();assert.equal(saved.luckyNumbers.length,900);assert.equal(new Set(saved.luckyNumbers.map(x=>x.number)).size,900);
     await recovery.getByRole('button',{name:'같은 요청 다시 시도'}).click();await recovery.waitFor({state:'detached'});
     saved=await read();assert.equal(saved.luckyNumbers.length,900);assert.equal(requests.length,2);assert.equal(requests[0],requests[1]);

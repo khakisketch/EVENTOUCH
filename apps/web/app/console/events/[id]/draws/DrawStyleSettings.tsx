@@ -80,7 +80,7 @@ export default function DrawStyleSettings({
     setMessage(null);
     try {
       await post("draw.style.save", { textColor, bgColor, bgImage: bgImage ? { fileId: bgImage.fileId } : null });
-      setMessage({ tone: "ok", text: "추첨 화면 꾸미기를 저장했습니다." });
+      setMessage({ tone: "ok", text: "럭키드로우 화면 꾸미기를 저장했습니다." });
       onSaved();
     } catch (error) {
       setMessage({ tone: "error", text: error instanceof Error ? error.message : "저장하지 못했습니다." });
@@ -104,7 +104,7 @@ export default function DrawStyleSettings({
 
   return (
     <details className={styles.setupDetails} id="draws-style-setup">
-      <summary className={styles.setupSummary} data-disclosure-indicator="">추첨 화면 꾸미기 · 글자색 · 배경</summary>
+      <summary className={styles.setupSummary} data-disclosure-indicator="">럭키드로우 화면 꾸미기 · 글자색 · 배경</summary>
       <ValidatedForm className={styles.configForm} onSubmit={save}>
         <div className={styles.configGrid}>
           {colorField("draw-style-text", "글자색", textColor, setTextColor)}
@@ -120,7 +120,7 @@ export default function DrawStyleSettings({
             </p>
           ) : <p className={styles.hint}>이미지가 없으면 기본 무대 배경을 씁니다.</p>}
         </div>
-        <p className={styles.hint}>전광판 추첨 장면과 참가자 휴대폰의 럭키번호 카드에 적용됩니다.</p>
+        <p className={styles.hint}>전광판 럭키드로우 장면과 참가자 휴대폰의 럭키번호 카드에 적용됩니다.</p>
         {message ? <p role={message.tone === "error" ? "alert" : "status"} className={message.tone === "error" ? styles.fieldError : styles.hint}>{message.text}</p> : null}
         <ConsoleFormActions>
           <ProductButton type="submit" variant="secondary" disabled={disabled || busy || !dirty}>{busy ? "처리 중입니다" : "꾸미기 저장"}</ProductButton>
