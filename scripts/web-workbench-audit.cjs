@@ -829,7 +829,9 @@ async function main() {
         const boardAt = prepHeadings.indexOf('준비 현황과 주요 지표');
         check(`${stage} presents the readiness board with its checklist, then the schedule`, boardAt >= 0 && prepHeadings[boardAt + 1] === '행사 준비' && prepHeadings.indexOf('행사 일정') > boardAt + 1 && geometry.queueTop >= geometry.metricBottom - 1 && Math.abs(geometry.queueTop - geometry.scheduleTop) <= 1, geometry);
       } else {
-        check(`${stage} prioritizes its real task`, headings[0] === (stage === 'ARCHIVED' ? '보관된 행사 마감 확인' : '행사 마감'), headings[0]);
+        // 2026-12-16: 「진행 단계」 카드가 모든 단계의 개요 맨 위에 선다. 실제 할 일은 그 카드 다음 첫 제목이어야 한다(옛 단언은 headings[0]).
+        const afterStageCard = headings.filter(heading => heading !== '진행 단계');
+        check(`${stage} prioritizes its real task`, headings[0] === '진행 단계' && afterStageCard[0] === (stage === 'ARCHIVED' ? '보관된 행사 마감 확인' : '행사 마감'), headings);
         check(`${stage} retains summary ahead of the schedule`, headings.indexOf('최종 요약') > 0 && headings.indexOf('최종 요약') < headings.indexOf('행사 일정'), headings);
         if (stage === 'ARCHIVED') check('archived overview does not show an empty work queue', await page.locator('#event-now-heading').count() === 0);
       }
