@@ -68,7 +68,7 @@ test("content: no autopublish, hidden when it must be, old buttons intact", () =
   assert.match(source, /\{displayNote \? <p className=\{styles\.help\}>\{displayNote\}<\/p> : null\}/u, "the status shows only for the edited notice");
   // Mutual exclusivity: opening one confirm clears the other, and both
   // requests refuse while any command is in flight.
-  assert.match(source, /function requestNoticeDisplay\(item: Notice, mode: NoticeScreenMode\) \{\s*if \(busy !== null \|\| archived \|\| pendingContentRef\.current \|\| otherContentReceipt\) return;\s*setNoticeDeletePendingId\(null\);\s*setNoticeDisplayPending\(\{ id: item\.id, mode \}\);/u);
+  assert.match(source, /function requestNoticeDisplay\(item: Notice, mode: NoticeScreenMode\) \{\s*if \(busy !== null \|\| archived \|\| pendingContentRef\.current \|\| otherContentReceipt\) return;\s*setNoticeDeletePendingId\(null\);\s*void followScreens\.refresh\(\);\s*setNoticeDisplayPending\(\{ id: item\.id, mode \}\);/u);
   assert.match(source, /function requestNoticeDelete\(item: Notice\) \{\s*if \(busy !== null \|\| archived\) return;\s*setNoticeDisplayPending\(null\);\s*setNoticeDeletePendingId\(item\.id\);/u);
   assert.match(source, /busy=\{busy !== null\}/u, "both confirms disable while a write runs");
   assert.match(source, /commandBusyRef\.current/u, "the shared in-flight gate still guards applies");

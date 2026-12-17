@@ -38,9 +38,11 @@ export type ConsoleViewContextValue = {
   canManageEvidencePhotos: boolean | null;
   /** The event's name once the shell has read this very event and the viewer may open it; null otherwise (a loading header then keeps the menu title). */
   eventName: string | null;
+  /** Whether the signed-in account is a 현장 스태프; null until the shell has read the account (a screen that hides a tab from STAFF keeps it hidden until then). */
+  staffViewer: boolean | null;
 };
 
-export const ConsoleViewContext = createContext<ConsoleViewContextValue>({ eventFeatures: null, canManageEvidencePhotos: null, eventName: null });
+export const ConsoleViewContext = createContext<ConsoleViewContextValue>({ eventFeatures: null, canManageEvidencePhotos: null, eventName: null, staffViewer: null });
 
 /** `href` overrides the page address for a segment that opens a part of a page (never the current screen). */
 type SwitchItem = { pageId: ConsolePageId; label: string; show?: boolean; href?: string };
@@ -161,6 +163,15 @@ export function OnsiteViewSwitch({ eventId, current, inert }: { eventId: string;
         { pageId: "booths", label: "부스", show: eventFeatures === null || eventFeatures.includes("stamp") },
         { pageId: "rewards", label: "경품 지급", show: eventFeatures === null || eventFeatures.includes("reward") },
       ]} />
+  );
+}
+
+/** HD5: 계정 역할을 아직 모를 때 접수·입장 탭 줄이 있을 자리만 지킨다(글자 없음). 스태프에게 다른 현장 탭이 비치지 않고, 운영자는 역할을 읽은 뒤 같은 자리에 탭을 본다. */
+export function OnsiteViewSwitchPlaceholder() {
+  return (
+    <nav className={styles.switch} data-console-view-switch="" data-roomy="true" data-switch-placeholder="" inert aria-hidden="true">
+      <div className={styles.track}><span className={styles.segment}>&nbsp;</span></div>
+    </nav>
   );
 }
 

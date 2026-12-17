@@ -330,7 +330,7 @@ test('web-staff-uses-session-bootstrap-and-server-checked-commands', () => {
   // The failed-state retry actually refetches instead of idling on loading.
   assert.match(hub, /setReloadTick\(\(tick\) => tick \+ 1\)/);
   const work = read('app/staff/StaffEventWork.tsx');
-  assert.match(work, /readStaffBootstrap\(controller, signal\)/);
+  assert.match(work, /readStaffBootstrap\(controller, signal(?:\)|, )/);
   assert.match(work, /\/commands/);
   assert.match(work, /check\.scan/);
   assert.match(work, /assignmentId/);

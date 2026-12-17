@@ -1,0 +1,26 @@
+{
+  "checkins": {
+    "desk": {
+      "action": "string",
+      "name": "string"
+    },
+    "items": [
+      {
+        "action": "string",
+        "at": "number",
+        "expiresAt": "number",
+        "key": "string"
+      }
+    ]
+  },
+  "h": "string",
+  "nextEdgeAt": "number",
+  "screen": {
+    "kind": "string",
+    "name": "string"
+  },
+  "serverTimeMs": "number",
+  "status": "string",
+  "t": "number",
+  "v": "string"
+}

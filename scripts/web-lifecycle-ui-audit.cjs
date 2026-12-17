@@ -529,7 +529,7 @@ async function main() {
     await staffWork.screenshot({ path: path.join(OUT, '21-scan-uncertain-390.png') });
     await unmaskTicketInput(staffWork);
     await staffWork.getByRole('button', { name: '같은 요청 재확인', exact: true }).click();
-    await staffWork.getByRole('button', { name: '다음 참가자', exact: true }).waitFor({ timeout: 15000 });
+    await staffWork.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().waitFor({ timeout: 15000 });
     check('retry of the identical scan completes check-in', true);
     check('retry replays the identical request (body and command id)',
       scanAttempts.length === 2
@@ -543,7 +543,7 @@ async function main() {
       (await snapshot()).checks.filter((c) => c.participantId === personAId && c.action === 'IN').length === 1);
 
     // ---- 15. Staff failure state: unknown ticket keeps the typed input ----
-    await staffWork.getByRole('button', { name: '다음 참가자', exact: true }).click();
+    await staffWork.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().click();
     await typeTicket(staffWork, 'ET-INVALID-CODE-0000');
     await staffWork.getByRole('button', { name: '입장 처리', exact: true }).click();
     const failureSection = staffWork.locator('[role="region"][aria-label="스캔 실패"]');
@@ -651,7 +651,7 @@ async function main() {
       (await regB.getByRole('img', { name: /님의 행사 입장 및 퇴장용 QR/ }).count()) === 0);
     await regB.screenshot({ path: path.join(OUT, '26-ticket-b-invalidated-320.png'), fullPage: true });
     // Staff scans the decoded (now revoked) B ticket: rejected, no new IN.
-    await staffWork.getByRole('button', { name: '다음 참가자', exact: true }).click().catch(() => {});
+    await staffWork.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().click().catch(() => {});
     await typeTicket(staffWork, decodedB);
     await staffWork.getByRole('button', { name: '입장 처리', exact: true }).click();
     await staffWork.locator('[role="region"][aria-label="스캔 실패"]').waitFor({ timeout: 15000 });
@@ -677,7 +677,7 @@ async function main() {
     check('reinstatement rotates the bearer (old decoded QR stays dead)',
       typeof reapprovedB.ticket === 'string' && sha256(reapprovedB.ticket) !== sha256(decodedB));
     // Staff scans the OLD decoded B ticket after rotation: rejected, no IN.
-    await staffWork.getByRole('button', { name: '다음 참가자', exact: true }).click().catch(() => {});
+    await staffWork.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().click().catch(() => {});
     await typeTicket(staffWork, decodedB);
     await staffWork.getByRole('button', { name: '입장 처리', exact: true }).click();
     await staffWork.locator('[role="region"][aria-label="스캔 실패"]').waitFor({ timeout: 15000 });

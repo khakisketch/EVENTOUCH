@@ -4,7 +4,8 @@
 // One dark screen to keep open beside the stage: today's order on the left, what
 // the venue screen shows now with the big controls in the middle, live response
 // and what is waiting on the right. It is a view and control surface over data
-// and commands that already exist; it adds no server command and no data shape.
+// and commands that already exist; it adds no server command and no data shape
+// (the stage spin, draw.spin.start/cancel, is the draws screen's command).
 // Writes keep the gates of their source screens (programs, draws, rewards,
 // display.set), and read-only operators see the same screen without controls.
 
@@ -22,6 +23,7 @@ import { RefreshIcon } from "../../../console-ui/ConsoleIcons";
 import { displayChoices, displayKey, displayPayload, liveCues, currentDisplayLabel, quizPin, quizPinsMatch, quizRotates, QUIZ_STALE_MS, type QuizReread } from "./live-schedule";
 import { parseLiveModel, type LiveModel, type LiveModule } from "./live-model";
 import { useLiveCommand } from "./useLiveCommand";
+import { followScreenSuffix, useFollowScreenCount } from "../programs/follow-screens";
 import CheckinStats from "./CheckinStats";
 import { LiveCuesPane, LiveScreenBlock, LiveSidePane, LiveStagePane, type LiveConfirm } from "./LivePanes";
 import styles from "./live.module.css";
@@ -41,6 +43,8 @@ const TIME_SECONDS = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute:
 
 export default function LiveWorkspace({ eventId }: { eventId: string }) {
   const router = useRouter();
+  // 대형 화면을 따라가는 독립 스크린 수: 출력 적용 곁에 알리고, 보내기 직전에 한 번 다시 읽는다.
+  const followScreens = useFollowScreenCount(eventId);
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reloadTick, setReloadTick] = useState(0);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -167,6 +171,17 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
     "행사장 화면에 아직 적용하지 않은 출력 선택이나 확인하지 못한 요청이 있습니다. 페이지를 떠나면 선택은 사라집니다.",
   );
 
+  // A stage spin ends on the server clock (DRAW_SPIN_MAX_MS): at that moment the program fold redraws, so
+  // 「멈추고 추첨」 turns back into 「추첨 시작」 without waiting for the 15 s clock. The end is measured on this
+  // device's clock (read moment + the server's remainingMs, live-schedule.ts readStageDraw).
+  const spinEndsMs = model?.stageDraw.spin?.localEndsMs ?? 0;
+  useEffect(() => {
+    const wait = spinEndsMs ? spinEndsMs - Date.now() : Number.NaN;
+    if (!(wait > 0)) return;
+    const timer = window.setTimeout(() => setNow(new Date()), wait + 50);
+    return () => window.clearTimeout(timer);
+  }, [spinEndsMs]);
+
   const modules = model?.modules ?? [];
   const selected: LiveModule | null = useMemo(() => {
     if (!modules.length) return null;
@@ -213,6 +228,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
     display: live && screenOn && canWriteEvent(capabilities, "display.set"),
     programs: live && canWriteEvent(capabilities, "module.status"),
     draws: live && canWriteEvent(capabilities, "draw.program.run"),
+    spin: live && screenOn && canWriteEvent(capabilities, "draw.spin.start"),
     rewards: live && model.rewardsOn && canWriteEvent(capabilities, "reward.fulfill"),
   };
   const anyControl = can.display || can.programs || can.draws || can.rewards;
@@ -241,9 +257,10 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
   async function applyDisplay() {
     const payload = displayPayload(displayChoice);
     if (!payload || !model) return;
+    const follow = await followScreens.refresh();
     const ok = await cmd.send({
       command: "display.set", payload, label: "행사장 화면 출력 변경",
-      successMessage: payload.type === "idle" ? "행사장 화면을 유휴 화면으로 바꿨습니다." : "행사장 화면 출력을 바꿨습니다.",
+      successMessage: `${payload.type === "idle" ? "행사장 화면을 유휴 화면으로 바꿨습니다." : "행사장 화면 출력을 바꿨습니다."}${followScreenSuffix(follow)}`,
     });
     if (ok) setDisplayChoice("");
   }
@@ -290,7 +307,8 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
       if (program) {
         ok = await cmd.send({
           command: "draw.program.run",
-          payload: { id: program.id, count: next.count, expectedRevision: program.revision, ...(next.toStage ? { showOnScreen: true } : {}) },
+          // 「멈추고 추첨」 names the spin it stops: the server draws only while that spin still turns (one spin, one result).
+          payload: { id: program.id, count: next.count, expectedRevision: program.revision, ...(next.toStage ? { showOnScreen: true } : {}), ...(next.toStage && next.expectedSpin ? { expectedSpin: next.expectedSpin } : {}) },
           label: `“${program.name}” 추첨`,
           successMessage: next.toStage ? `${next.count}명을 추첨해 행사장 화면에 표시했습니다.` : `${next.count}명을 추첨했습니다.`,
         });
@@ -299,13 +317,27 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
     if (ok || !cmd.pending) changeConfirm(null);
   }
 
+  // 무대 회전: 당첨을 정하지 않으므로 확인 없이 보낸다. 결과는 「멈추고 추첨」(program-run, toStage)의 확인을 거친다.
+  async function spin(programId: string, start: boolean) {
+    const program = model?.drawPrograms.find((item) => item.id === programId);
+    if (!program) return;
+    // A cancel names the spin it stops, so a stale panel never stops a newer spin of the same program.
+    const running = model?.stageDraw.spin && model.stageDraw.spin.programId === program.id ? model.stageDraw.spin.startedAt : "";
+    await cmd.send(start
+      ? { command: "draw.spin.start", payload: { programId: program.id, expectedRevision: program.revision }, label: `“${program.name}” 추첨 회전 시작`,
+          successMessage: "행사장 화면에서 추첨 번호가 돌기 시작했습니다. 「멈추고 추첨」을 누르면 당첨자를 뽑아 화면에 보입니다." }
+      : { command: "draw.spin.cancel", payload: { programId: program.id, ...(running ? { startedAt: running } : {}) }, label: `“${program.name}” 추첨 회전 취소`,
+          successMessage: "행사장 화면의 회전을 멈췄습니다. 추첨은 하지 않았습니다." });
+  }
+
   async function showResults(module: LiveModule) {
     const quiz = module.type === "quiz";
+    const follow = await followScreens.refresh();
     await cmd.send({
       command: "display.set",
       payload: { type: module.type, moduleId: module.id },
       label: `“${module.title}” ${quiz ? "문제를" : "결과를"} 행사장 화면에 표시`,
-      successMessage: quiz ? "문제를 행사장 화면에 표시했습니다." : "결과를 행사장 화면에 표시했습니다.",
+      successMessage: `${quiz ? "문제를 행사장 화면에 표시했습니다." : "결과를 행사장 화면에 표시했습니다."}${followScreenSuffix(follow)}`,
     });
   }
 
@@ -414,6 +446,10 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
             onShowResults={(module) => void showResults(module)}
             counts={counts}
             onCount={(key, value) => setCounts((current) => ({ ...current, [key]: value }))}
+            canSpin={can.spin}
+            nowMs={now.getTime()}
+            onSpin={(programId) => void spin(programId, true)}
+            onCancelSpin={(programId) => void spin(programId, false)}
           />
           <LiveSidePane
             model={model}
@@ -438,6 +474,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
                 locked={cmd.locked}
                 busy={cmd.busy}
                 onApplyDisplay={() => void applyDisplay()}
+                followScreens={followScreens}
                 fresh={fresh}
               />
             )}

@@ -18,6 +18,8 @@ import { formatConsoleEventMeta } from "../../../console-ui/ConsolePageHeader";
 import { MinusIcon, PlusIcon } from "../../../console-ui/ConsoleIcons";
 import { Switch } from "@astryxdesign/core/Switch";
 import ProgramTypeIcon from "../programs/ProgramIcons";
+import { FollowScreenNote, followScreenSuffix, useFollowScreenCount } from "../programs/follow-screens";
+import { boardShowsProgram, programSpinning, spinTarget } from "../live/live-schedule";
 import DrawStyleSettings, { type DrawStyleValue } from "./DrawStyleSettings";
 import StagePreview, { type StageScene } from "./StagePreview";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
@@ -91,6 +93,8 @@ type RewardRecord = {
 };
 
 type ReviewedDisplay = ReturnType<typeof reviewedDisplaySnapshot>;
+/** The stage spin a 「멈추고 추첨」 stops (draw.program.run expectedSpin). */
+type SpinTarget = { programId: string; startedAt: string };
 
 type WorkspaceState =
   | { kind: "loading" }
@@ -136,6 +140,7 @@ const DRAW_OPERATION_LABELS: Record<string, string> = {
   "team.save": "투표 팀 저장", "draw.program.save": "추첨 프로그램 저장", "draw.program.cancel-winner": "추첨 당첨 취소", "vote.config.save": "투표 설정 저장",
   "vote.tally": "투표 집계", "lucky.config.save": "럭키번호 설정 저장", "lucky.config.save-reviewed": "럭키번호 설정 저장", "lucky.preassign": "럭키번호 배정", "lucky.preassign-reviewed": "럭키번호 배정", "lucky.preassign-range-reviewed": "럭키번호 배정",
   "roulette.config.save": "룰렛 설정 저장", "roulette.config.save-reviewed": "룰렛 설정 저장", "reward.assign": "경품 수령자 지정",
+  "draw.spin.start": "추첨 회전 시작", "draw.spin.cancel": "추첨 회전 취소",
 };
 type DrawOperationAttempt = { eventId: string; command: string; payload: Record<string, unknown>; intent: string; commandId: string; attempt: string };
 type LuckyRange = { min: number; max: number };
@@ -262,6 +267,19 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // 대형 화면을 따라가는 독립 스크린 수: 추첨 준비 화면 띄우기 곁에 알리고, 띄우기 직전에 한 번 다시 읽는다.
+  const followScreens = useFollowScreenCount(eventId);
+  // 무대 회전(draw.spin.start)은 서버 시각으로 끝난다: 끝나는 순간 카드가 「추첨 시작」으로 돌아오도록 그때 한 번 다시 그린다.
+  // 끝은 이 기기 시계로 잰다(읽은 순간 + 서버가 잰 남은 시간, live-schedule.ts readStageDraw).
+  const spinEndsMs = state.kind === "ready" ? state.screen.stageDraw.spin?.localEndsMs ?? 0 : 0;
+  const [spinNow, setSpinNow] = useState(() => Date.now());
+  useEffect(() => {
+    setSpinNow(Date.now());
+    const wait = spinEndsMs ? spinEndsMs - Date.now() : Number.NaN;
+    if (!(wait > 0)) return;
+    const timer = window.setTimeout(() => setSpinNow(Date.now()), wait + 50);
+    return () => window.clearTimeout(timer);
+  }, [spinEndsMs]);
   // One grammar for the commands that cannot be undone: the screen states
   // the effect, the operator confirms in place.
   const [programFormOpen, setProgramFormOpen] = useState(false);
@@ -289,7 +307,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   const [pendingConfirm, setPendingConfirm] = useState<
     | { kind: "programStatus"; program: DrawProgram; status: "DRAFT" | "OPEN" | "CLOSED"; summary: string }
     | { kind: "publishEmptyProgram"; program: DrawProgram; summary: string }
-    | { kind: "run"; program: DrawProgram; count: number; toStage: boolean; expectedDisplay?: ReviewedDisplay; summary: string }
+    | { kind: "run"; program: DrawProgram; count: number; toStage: boolean; expectedDisplay?: ReviewedDisplay; expectedSpin?: SpinTarget; summary: string }
     | { kind: "cancelWinner"; program: DrawProgram; winnerIndex: number; summary: string }
     | { kind: "lucky"; summary: string }
     | { kind: "roulette"; summary: string }
@@ -338,7 +356,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
   const [tallyLoading, setTallyLoading] = useState(false);
   // A lost response must replay the same receipt, not start another draw.
   const pendingCommands = useRef(new Map<string, { id: string; uncertain: boolean }>());
-  const [pendingDraw, setPendingDraw] = useState<{ program: DrawProgram; count: number; toStage: boolean; expectedDisplay?: ReviewedDisplay; commandId: string; attempt: string } | null>(null);
+  const [pendingDraw, setPendingDraw] = useState<{ program: DrawProgram; count: number; toStage: boolean; expectedDisplay?: ReviewedDisplay; expectedSpin?: SpinTarget; commandId: string; attempt: string } | null>(null);
   const [conflictedProgram, setConflictedProgram] = useState<Pick<DrawProgram, "id" | "name"> | null>(null);
   const conflictPanelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1005,14 +1023,66 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
     setNotice(null);
     setFailure(null);
     try {
+      const follow = await followScreens.refresh();
       await postCommand("display.set", {
         type: "draw", moduleId: program.moduleId, ready: true, programId: program.id,
         expectedDisplay: reviewedDisplaySnapshot(state.screen),
       });
-      setNotice("전광판에 추첨 준비 화면을 띄웠습니다. 전광판에서 스페이스바를 눌러 추첨하세요.");
+      setNotice(`전광판에 추첨 준비 화면을 띄웠습니다.${followScreenSuffix(follow)} ${canWriteEvent({ role: state.role, userId: state.userId, memberships: state.memberships, eventId }, "draw.spin.start") ? "「추첨 시작」으로 번호를 돌리거나 전광판에서 스페이스바를 눌러 추첨하세요." : "전광판에서 스페이스바를 눌러 추첨하세요."}`);
       await load(true);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "전광판에 띄우지 못했습니다.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // 무대 회전(RT-06): 전광판이 이 프로그램의 추첨 장면을 보일 때 번호를 돌리고(당첨은 정하지 않는다),
+  // 「멈추고 추첨」이 기존 무대 터치 실행(draw.program.run + showOnScreen)과 같은 확인·영수증 경로로 결과를 낸다.
+  async function startSpin(program: DrawProgram) {
+    if (writeLocked || state.kind !== "ready") return;
+    setBusy(`spin:${program.id}`);
+    setNotice(null);
+    setFailure(null);
+    setConflictedProgram(null);
+    try {
+      await postCommand("draw.spin.start", { programId: program.id, expectedRevision: program.revision }, JSON.stringify(["spin", activeWinners(program).length]));
+      setNotice("전광판에서 추첨 번호가 돌기 시작했습니다. 「멈추고 추첨」을 누르면 당첨자를 뽑아 전광판에 보입니다.");
+      await load(true);
+    } catch (error) {
+      if (error instanceof DrawRequestError && error.code === "DRAW_PROGRAM_CHANGED") {
+        await load(true);
+        if (activeDrawEventRef.current === eventId) setConflictedProgram({ id: program.id, name: program.name });
+        return;
+      }
+      if (error instanceof DrawRequestError && (error.code === "DRAW_NOT_ON_BOARD" || error.code === "DRAW_POOL_EMPTY")) await load(true);
+      setFailure(error instanceof DrawRequestError && error.uncertain
+        ? "회전 시작 응답을 확인하지 못했습니다. 아래에서 서버 처리 여부를 확인하세요."
+        : error instanceof Error ? error.message : "추첨 회전을 시작하지 못했습니다.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function cancelSpin(program: DrawProgram) {
+    if (writeLocked || state.kind !== "ready") return;
+    setBusy(`unspin:${program.id}`);
+    setNotice(null);
+    setFailure(null);
+    try {
+      const target = spinTarget(state.screen.stageDraw, program.id);
+      await postCommand("draw.spin.cancel", { programId: program.id, ...(target ? { startedAt: target.startedAt } : {}) }, JSON.stringify(["unspin", target?.startedAt ?? ""]));
+      setNotice("전광판 회전을 멈췄습니다. 추첨은 하지 않았습니다.");
+      await load(true);
+    } catch (error) {
+      if (error instanceof DrawRequestError && error.code === "DRAW_SPIN_NOT_ACTIVE") {
+        await load(true);
+        setFailure("회전이 이미 끝났습니다. 최신 상태를 불러왔습니다.");
+        return;
+      }
+      setFailure(error instanceof DrawRequestError && error.uncertain
+        ? "회전 취소 응답을 확인하지 못했습니다. 아래에서 서버 처리 여부를 확인하세요."
+        : error instanceof Error ? error.message : "회전을 멈추지 못했습니다.");
     } finally {
       setBusy(null);
     }
@@ -1069,7 +1139,8 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
     return JSON.stringify([activeWinners(program).length, count, toStage]);
   }
 
-  async function runProgram(program: DrawProgram, toStage = false) {
+  // expectedSpin: 「멈추고 추첨」이 멈추는 회전. 그 회전이 지금도 돌 때만 서버가 뽑는다(회전 하나에 결과 하나).
+  async function runProgram(program: DrawProgram, toStage = false, expectedSpin?: SpinTarget) {
     if (writeLocked || state.kind !== "ready") return;
     const remaining = program.quota - activeWinners(program).length;
     if (remaining <= 0) {
@@ -1093,7 +1164,8 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
       count,
       toStage,
       expectedDisplay: toStage ? reviewedDisplaySnapshot(state.screen) : undefined,
-      summary: `${toStage ? `현재 출력: ${screenNowLabel(state.screen)}. ` : ""}“${program.name}”에서 ${count}명을 ${actionCopy}할까요? 현재 ${activeWinners(program).length}명 당첨 · ${remaining}명 남음. ${overlapCopy}`,
+      ...(toStage && expectedSpin ? { expectedSpin } : {}),
+      summary: `${toStage ? `현재 출력: ${screenNowLabel(state.screen)}. ` : ""}${toStage && expectedSpin ? "전광판 회전을 멈추고 " : ""}“${program.name}”에서 ${count}명을 ${actionCopy}할까요? 현재 ${activeWinners(program).length}명 당첨 · ${remaining}명 남음. ${overlapCopy}`,
     });
   }
 
@@ -1141,9 +1213,9 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
     }
   }
 
-  async function runProgramConfirmed(program: DrawProgram, count: number, toStage: boolean, expectedDisplay?: ReviewedDisplay) {
+  async function runProgramConfirmed(program: DrawProgram, count: number, toStage: boolean, expectedDisplay?: ReviewedDisplay, expectedSpin?: SpinTarget) {
     const remaining = program.quota - activeWinners(program).length;
-    const payload = { id: program.id, count, expectedRevision: program.revision, ...(toStage ? { showOnScreen: true, expectedDisplay } : {}) };
+    const payload = { id: program.id, count, expectedRevision: program.revision, ...(toStage ? { showOnScreen: true, expectedDisplay } : {}), ...(toStage && expectedSpin ? { expectedSpin } : {}) };
     setBusy(`${toStage ? "stage" : "run"}:${program.id}`);
     setNotice(null);
     setFailure(null);
@@ -1156,6 +1228,12 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
         : `${winners}명 결과를 추첨했습니다.${remaining - winners > 0 ? ` 남은 인원 ${remaining - winners}명은 다음 실행에서 추첨하세요.` : ""}`);
       if (await load(true)) { setPendingDraw(null); setRememberedDrawReceipt(null); }
     } catch (error) {
+      if (error instanceof DrawRequestError && error.code === "DRAW_SPIN_ENDED") {
+        // Another stop (the board's Space or a second console) drew first, or the spin was cancelled or ran out.
+        await load(true);
+        setFailure(error.message);
+        return;
+      }
       if (error instanceof DrawRequestError && error.code === "DRAW_PROGRAM_CHANGED") {
         await load(true);
         if (activeDrawEventRef.current === eventId) setConflictedProgram({ id: program.id, name: program.name });
@@ -1170,11 +1248,13 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
       if (error instanceof DrawRequestError && error.uncertain) {
         const attempt = JSON.stringify([eventId, "draw.program.run", payload, drawIntent(program, count, toStage)]);
         const commandId = pendingCommands.current.get(attempt)?.id;
-        if (commandId) setPendingDraw({ program, count, toStage, expectedDisplay, commandId, attempt });
+        if (commandId) setPendingDraw({ program, count, toStage, expectedDisplay, expectedSpin, commandId, attempt });
       }
+      // A stop that could not draw leaves the stage turning until 「회전 취소」 (or its time limit).
+      const spinHint = expectedSpin ? " 전광판 회전은 「회전 취소」로 멈출 수 있습니다." : "";
       setFailure(error instanceof DrawRequestError && error.uncertain
         ? "추첨 응답을 확인하지 못했습니다. 아래에서 서버 처리 여부를 확인하세요."
-        : error instanceof Error ? error.message : "추첨을 실행하지 못했습니다.");
+        : `${error instanceof Error ? error.message : "추첨을 실행하지 못했습니다."}${spinHint}`);
     } finally {
       setBusy(null);
     }
@@ -1812,7 +1892,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
           {operationRecoveryError ? <p role="alert">{operationRecoveryError}</p> : null}
           <div className={styles.drawRecoveryActions}>
             <ProductButton type="button" variant="primary" disabled={checkingDraw || busy !== null || operatorContext.changed} onClick={() => void checkUncertainDraw()}>{checkingDraw ? "확인 중…" : "추첨 처리 확인"}</ProductButton>
-            {pendingDraw ? <ProductButton type="button" variant="secondary" disabled={checkingDraw || busy !== null || operatorContext.changed} onClick={() => void runProgramConfirmed(pendingDraw.program, pendingDraw.count, pendingDraw.toStage, pendingDraw.expectedDisplay)}>원래 추첨 요청 다시 확인</ProductButton> : null}
+            {pendingDraw ? <ProductButton type="button" variant="secondary" disabled={checkingDraw || busy !== null || operatorContext.changed} onClick={() => void runProgramConfirmed(pendingDraw.program, pendingDraw.count, pendingDraw.toStage, pendingDraw.expectedDisplay, pendingDraw.expectedSpin)}>원래 추첨 요청 다시 확인</ProductButton> : null}
           </div>
           {!pendingDraw ? <p>새로고침 후에는 원래 입력을 보관하지 않습니다. 서버 처리 여부를 확인해 주세요.</p> : null}
         </section>
@@ -1841,7 +1921,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
             setPendingConfirm(null);
             if (pending.kind === "programStatus") void setProgramStatus(pending.program, pending.status);
             else if (pending.kind === "publishEmptyProgram") void setProgramPublished(pending.program, true);
-            else if (pending.kind === "run") void runProgramConfirmed(pending.program, pending.count, pending.toStage, pending.expectedDisplay);
+            else if (pending.kind === "run") void runProgramConfirmed(pending.program, pending.count, pending.toStage, pending.expectedDisplay, pending.expectedSpin);
             else if (pending.kind === "cancelWinner") void cancelWinnerConfirmed(pending.program, pending.winnerIndex);
             else if (pending.kind === "lucky") void preassignLuckyNumbersConfirmed();
             else {
@@ -2003,6 +2083,10 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
           ].filter((reason) => reason !== "");
           const runBlockerId = `run-blockers-${program.id}`;
           const stageBlockerId = `stage-blockers-${program.id}`;
+          // 전광판이 이 프로그램의 추첨 장면을 보이면 주 버튼은 무대 회전(추첨 시작 → 멈추고 추첨)이다. 아니면 기존 그대로.
+          const onBoard = program.status === "OPEN" && remaining > 0 && screenEnabled && !moduleNeedsPublishing &&
+            canWriteEvent(capabilities, "draw.spin.start") && boardShowsProgram(state.screen, program);
+          const spinning = onBoard && programSpinning(state.screen.stageDraw, program.id, spinNow);
           const runNextAction = !program.published
             ? "결과를 공개하면"
             : `실행 인원을 1~${countLimit}명 범위로 입력하면`;
@@ -2042,11 +2126,19 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                           <input id={`run-count-${program.id}`} type="number" inputMode="numeric" min={1} max={countLimit} value={runCounts[program.id] ?? "1"} disabled={writeLocked} onChange={(event) => setRunCounts((values) => ({ ...values, [program.id]: event.target.value }))} />
                           <ProductButton type="button" variant="ghost" aria-label="실행 인원 늘리기" icon={<PlusIcon />} disabled={writeLocked || runCount >= countLimit} onClick={() => countStep(1)} />
                         </div>
-                        <ProductButton type="button" variant="primary" className={styles.goButton} aria-describedby={runBlockers.length ? runBlockerId : undefined} disabled={!canRun || busy !== null || writeLocked} onClick={() => runProgram(program)}>{busy === `run:${program.id}` ? "추첨 중입니다" : `${runCount}명 추첨 실행`}</ProductButton>
+                        {spinning ? (
+                          <ProductButton type="button" variant="primary" className={styles.goButton} data-draw-spin-stop aria-describedby={runBlockers.length ? runBlockerId : undefined} disabled={!canRun || busy !== null || writeLocked} onClick={() => runProgram(program, true, spinTarget(state.screen.stageDraw, program.id) ?? undefined)}>{busy === `stage:${program.id}` ? "추첨 중입니다" : runCount > 1 ? `멈추고 ${runCount}명 추첨` : "멈추고 추첨"}</ProductButton>
+                        ) : onBoard ? (
+                          <ProductButton type="button" variant="primary" className={styles.goButton} data-draw-spin-start aria-describedby={runBlockers.length ? runBlockerId : undefined} disabled={!canRun || busy !== null || writeLocked} onClick={() => void startSpin(program)}>{busy === `spin:${program.id}` ? "회전 시작 중" : "추첨 시작"}</ProductButton>
+                        ) : (
+                          <ProductButton type="button" variant="primary" className={styles.goButton} aria-describedby={runBlockers.length ? runBlockerId : undefined} disabled={!canRun || busy !== null || writeLocked} onClick={() => runProgram(program)}>{busy === `run:${program.id}` ? "추첨 중입니다" : `${runCount}명 추첨 실행`}</ProductButton>
+                        )}
                       </div>
                     ) : null}
                     <div className={styles.actFoot}>
-                      {program.status === "OPEN" && remaining > 0 ? (
+                      {program.status === "OPEN" && remaining > 0 && spinning ? (
+                        <ProductButton type="button" variant="ghost" className={styles.stageButton} data-draw-spin-cancel disabled={busy !== null || writeLocked} onClick={() => void cancelSpin(program)}>{busy === `unspin:${program.id}` ? "회전 취소 중" : "회전 취소"}</ProductButton>
+                      ) : program.status === "OPEN" && remaining > 0 ? (
                         <ProductButton type="button" variant="secondary" className={styles.stageButton} aria-describedby={[...stagePrerequisites, runBlockers.length ? runBlockerId : null, stageOnlyBlockers.length ? stageBlockerId : null].filter(Boolean).join(" ") || undefined} disabled={!canRun || !screenEnabled || moduleNeedsPublishing || busy !== null || writeLocked} onClick={() => runProgram(program, true)}>{busy === `stage:${program.id}` ? "무대 결과 준비 중" : "무대 터치 실행"}</ProductButton>
                       ) : null}
                       {program.status === "OPEN" && remaining > 0 && canWriteDraws && canWriteEvent(capabilities, "display.set") ? (
@@ -2056,6 +2148,7 @@ export default function DrawsWorkspace({ eventId }: { eventId: string }) {
                         <Switch label={!program.winners.length ? "결과 공개 허용" : "참가자에게 결과 공개"} value={program.published} isDisabled={busy !== null || writeLocked} onChange={() => togglePublish()} />
                       ) : null}
                     </div>
+                    {program.status === "OPEN" && remaining > 0 && canWriteDraws && canWriteEvent(capabilities, "display.set") ? <FollowScreenNote follow={followScreens} /> : null}
                     <div className={styles.actFoot}>
                       {!program.winners.length ? <ProductButton type="button" variant="ghost" disabled={busy !== null || writeLocked} onClick={() => openEditProgram(program)}>설정 수정</ProductButton> : null}
                       {program.status === "DRAFT" || program.status === "CLOSED" && remaining > 0 ? <ProductButton type="button" variant="ghost" disabled={busy !== null || writeLocked || !program.published && program.winners.length > 0} onClick={() => requestProgramStatus(program, "OPEN")}>{program.status === "DRAFT" ? "운영 시작" : "다시 열기"}</ProductButton> : null}

@@ -263,6 +263,22 @@ async function handleApi(req, res, store, urlPath, security = {}) {
     }
   }
 
+  // 독립 스크린 목록(설정 + 마지막 통신). 운영자만: 멤버십 + screen.read, STAFF는 STAFF_COMMANDS에 없어 거절된다.
+  if (parts[1] === 'events' && parts.length === 4 && parts[3] === 'screens' && req.method === 'GET' && database && state) {
+    res.setHeader('cache-control', 'no-store');
+    try {
+      const account = await requireUser(auth, req);
+      const eventId = decodedSegment(parts[2]);
+      if (!eventId) return err(res, 404, '요청한 행사를 찾을 수 없습니다');
+      await access.authorize({ account, eventId, command: 'screen.read', forWrite: false });
+      const view = await require('./commands/screens').createScreenReads(database).readScreens({ eventId, account });
+      stampOrg(res, account);
+      return sendJson(res, 200, view);
+    } catch (error) {
+      return failed(req, res, error, failureMessage(error, '스크린 목록을 불러오지 못했습니다'), error.field, error.code);
+    }
+  }
+
   // One participant's details for a desk screen (server/commands/operations.js readDeskParticipant).
   if (parts[1] === 'events' && parts[3] === 'desks' && parts[5] === 'participants' && parts.length === 7 &&
       req.method === 'GET' && operationsCommands) {

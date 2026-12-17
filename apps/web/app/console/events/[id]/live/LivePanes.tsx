@@ -13,10 +13,12 @@ import DeviceFrame from "../../../console-ui/DeviceFrame";
 import { ArrowRightIcon, ExternalLinkIcon } from "../../../console-ui/ConsoleIcons";
 import StatusPill, { type StatusPillTone } from "../../../console-ui/StatusPill";
 import {
+  boardShowsProgram, programSpinning, spinTarget,
   currentDisplayLabel, drawCountIssue, quizGuard, quizPin, quizRevealShow, quizRotates, quizScene, quizScreenMode, titlesMatch,
   type LiveCue, type QuizPin, type QuizReread,
 } from "./live-schedule";
 import type { LiveDrawProgram, LiveModel, LiveModule, LiveReward } from "./live-model";
+import { FollowScreenNote } from "../programs/follow-screens";
 import styles from "./live.module.css";
 
 // `pin` is what a quiz confirmation was opened against (see quizPin in live-schedule.ts).
@@ -25,7 +27,7 @@ export type LiveConfirm =
   | { kind: "reveal"; moduleId: string; showOnScreen: boolean; pin?: QuizPin }
   | { kind: "draw-run"; moduleId: string; count: number }
   | { kind: "draw-publish"; moduleId: string; drawId: string }
-  | { kind: "program-run"; programId: string; count: number; toStage: boolean };
+  | { kind: "program-run"; programId: string; count: number; toStage: boolean; expectedSpin?: { programId: string; startedAt: string } };
 
 // Room width (px) from which the three panes sit side by side; keep in step with live.module.css.
 // Below it the stage and the venue screen sit side by side and the order folds under them.
@@ -174,6 +176,9 @@ export function LiveStagePane(props: {
   reread: QuizReread; onRecheck: () => void;
   onShowResults: (module: LiveModule) => void;
   counts: Record<string, string>; onCount: (key: string, value: string) => void;
+  /** Stage spin (draw.spin.start/cancel): allowed, the clock it ends on, and the two sends. */
+  canSpin: boolean; nowMs: number;
+  onSpin: (programId: string) => void; onCancelSpin: (programId: string) => void;
 }) {
   const { model, eventId, selected, screenOn, locked, confirm } = props;
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
@@ -425,6 +430,11 @@ export function LiveStagePane(props: {
             {programs.slice(0, 5).map((program: LiveDrawProgram) => {
               const remaining = program.quota - program.winners;
               const done = remaining <= 0;
+              // 행사장 화면이 이 프로그램의 추첨 장면을 보이면 첫 버튼이 무대 회전이 된다(추첨 시작 → 멈추고 추첨).
+              // 이 화면의 주 버튼은 무대 칸에 있으므로 회전 버튼도 이 접기의 기존 자리·역할을 그대로 쓴다.
+              const onBoard = props.canSpin && props.canDisplay && !done && boardShowsProgram({ screenOn, hidden: model.screenHidden, display: model.display, stageDraw: model.stageDraw }, program);
+              const spinning = onBoard && programSpinning(model.stageDraw, program.id, props.nowMs);
+              const stopSpin = spinning ? spinTarget(model.stageDraw, program.id) : null;
               return (
                 <li key={program.id} className={styles.program} data-done={done ? "true" : undefined}>
                   <div className={styles.programCopy}>
@@ -440,9 +450,15 @@ export function LiveStagePane(props: {
                           onChange={(event) => props.onCount(program.id, event.target.value)} />
                         <span aria-hidden="true">명</span>
                       </label>
-                      <ProductButton type="button" variant="secondary" size="lg" disabled={locked} onClick={() => askCount(program.id, remaining, (count) => ({ kind: "program-run", programId: program.id, count, toStage: false }))}>추첨 실행</ProductButton>
-                      {props.canDisplay ? (
-                        <ProductButton type="button" variant="ghost" size="lg" disabled={locked} onClick={() => askCount(program.id, remaining, (count) => ({ kind: "program-run", programId: program.id, count, toStage: true }))}>추첨하고 화면에 표시</ProductButton>
+                      <ProductButton type="button" variant="secondary" size="lg" disabled={locked} data-draw-spin={spinning ? "stop" : onBoard ? "start" : undefined}
+                        onClick={() => spinning ? askCount(program.id, remaining, (count) => ({ kind: "program-run", programId: program.id, count, toStage: true, ...(stopSpin ? { expectedSpin: stopSpin } : {}) }))
+                          : onBoard ? props.onSpin(program.id)
+                          : askCount(program.id, remaining, (count) => ({ kind: "program-run", programId: program.id, count, toStage: false }))}>
+                        {spinning ? "멈추고 추첨" : onBoard ? "추첨 시작" : "추첨 실행"}
+                      </ProductButton>
+                      {props.canDisplay ? (spinning
+                        ? <ProductButton type="button" variant="ghost" size="lg" disabled={locked} data-draw-spin="cancel" onClick={() => props.onCancelSpin(program.id)}>회전 취소</ProductButton>
+                        : <ProductButton type="button" variant="ghost" size="lg" disabled={locked} onClick={() => askCount(program.id, remaining, (count) => ({ kind: "program-run", programId: program.id, count, toStage: true }))}>추첨하고 화면에 표시</ProductButton>
                       ) : null}
                     </div>
                   ) : null}
@@ -468,6 +484,8 @@ export function LiveScreenBlock(props: {
   model: LiveModel; screenOn: boolean; displayLabel: string; choices: Array<{ value: string; label: string }>;
   displayChoice: string; onDisplayChoice: (value: string) => void; currentKey: string;
   canDisplay: boolean; locked: boolean; busy: boolean; onApplyDisplay: () => void;
+  /** 이 화면을 따라가는 독립 스크린 수(없으면 null). */
+  followScreens?: { count: number | null; failed: boolean };
   /** When the screen state was last read, with its refresh control. */
   fresh?: ReactNode;
 }) {
@@ -525,6 +543,7 @@ export function LiveScreenBlock(props: {
         </div>
       ) : null}
       {changed ? <p className={styles.hintLine} role="status">선택한 출력은 아직 적용되지 않았습니다. ‘출력 적용’을 누르면 행사장 화면에 나옵니다.</p> : null}
+      {props.canDisplay && screenOn ? <FollowScreenNote follow={props.followScreens ?? { count: null, failed: false }} className={styles.hintLine} /> : null}
       {props.fresh}
     </section>
   );

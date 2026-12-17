@@ -121,6 +121,14 @@ const COMMAND_WRITE_SCOPE = {
   'draw.run': 'programs',
   'draw.publish': 'programs',
   'display.set': 'programs',
+  // 독립 스크린: 주소·내용 관리는 programs(display.set과 같은 열쇠), 공개 정보 정책은 개인정보 공개 범위라 settings.
+  'screen.create': 'programs',
+  'screen.update': 'programs',
+  'screen.delete': 'programs',
+  'screen.reissue': 'programs',
+  'screen.revoke': 'programs',
+  'screen.content.set': 'programs',
+  'screen.publicFields': 'settings',
   'team.save': 'programs',
   'vote.config.save': 'programs',
   'vote.tally': 'programs',
@@ -135,6 +143,9 @@ const COMMAND_WRITE_SCOPE = {
   'draw.program.run': 'programs',
   'draw.program.cancel-winner': 'programs',
   'draw.style.save': 'programs',
+  // 무대 회전(연출): 당첨을 정하지 않지만 행사 대형 화면에 나가므로 draw.program.run과 같은 열쇠.
+  'draw.spin.start': 'programs',
+  'draw.spin.cancel': 'programs',
   // onsite: desk work
   'desk.save': 'onsite',
   'desk.set-open': 'onsite',
@@ -207,6 +218,7 @@ const MEMBERSHIP_ONLY_COMMANDS = new Set([
   'assignment.read',
   'participants.read',
   'checkin.stats.read',
+  'screen.read',
   'checkin.history.read',
   'file.read',
   'file.upload',

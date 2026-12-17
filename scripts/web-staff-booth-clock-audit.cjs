@@ -60,9 +60,9 @@ async function main() {
     await select.selectOption('clock-booth');
     await typeTicket(page, person.ticket);
     await page.locator('form').filter({ has: page.locator('#staff-ticket') }).getByRole('button', { name: '부스 인증', exact: true }).click();
-    await page.getByRole('button', { name: '다음 참가자', exact: true }).waitFor();
+    await page.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().waitFor();
     assert.equal((await read()).visits.length, 1, 'successful staff action is saved once');
-    await page.getByRole('button', { name: '다음 참가자', exact: true }).click();
+    await page.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().click();
     const ticket = page.locator('#staff-ticket');
     await typeTicket(page, '합성 입력 보존');
     await ticket.focus();
@@ -119,7 +119,7 @@ async function main() {
     await pendingPage.getByText('처리 결과를 확인하고 있습니다. 확인이 끝나면 티켓과 업무를 다시 바꿀 수 있습니다.', { exact: true }).waitFor();
     assert.equal(await pendingPage.locator('#staff-ticket').inputValue(), person.ticket, 'in-flight request stays bound to its ticket');
     releaseResponse();
-    await pendingPage.getByRole('button', { name: '다음 참가자', exact: true }).waitFor();
+    await pendingPage.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().waitFor();
     await cameraPage.waitForFunction(() => window.__clockCamera.getVideoTracks()[0].readyState === 'ended');
     assert.equal(await cameraPage.getByRole('region', { name: '카메라 스캔', exact: true }).count(), 0);
     await cameraPage.evaluate(past => { Date.now = () => past; window.dispatchEvent(new Event('focus')); }, start + 2000);

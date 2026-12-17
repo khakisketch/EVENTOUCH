@@ -93,16 +93,18 @@ test("a staff account still sees only what it was assigned", () => {
 
 test("the desk screen: scanner without focus, result held on wide screens, auto print on entry", () => {
   assert.match(work, /window\.addEventListener\("keydown", onKey, true\)/u);
-  assert.match(work, /<ScannerKeys onScan=\{onScannerCode\} \/>/u);
+  assert.match(work, /<ScannerKeys onScan=\{onScannerCode\} onFieldScan=\{onFieldScan\} \/>/u);
   // A held result (unconfirmed, locked or needing a decision) refuses the next scan.
-  const handler = work.slice(work.indexOf("function onScannerCode"), work.indexOf("const resultPerson"));
-  for (const hold of ["result.uncertain", "writeLocked", "pendingScanRef.current", "printPending", "rewardHold", "!ready"]) assert.ok(handler.includes(hold), `scanner waits on ${hold}`);
+  const handler = work.slice(work.indexOf("function scanRefused"), work.indexOf("const resultPerson"));
+  for (const hold of ["result.uncertain", "writeLocked", "pendingScanRef.current", "printPending", "rewardHold", "!ready", "deskHold"]) assert.ok(handler.includes(hold), `scanner waits on ${hold}`);  // deskHold: 2026-12-16 HD1
   // Reopened 2026-11-25: the console screen returns to waiting by itself; a laptop offers no camera.
+  // Superseded for a desk-mode desk by 2026-12-16 HD1 (docs/design-decisions.md): its result stays until 「다음 참가자」 (see web-staff-desk-hold). The flag below still serves kiosk, tablet and the camera band.
+  assert.match(work, /const deskHold = deskHoldActive\(\{/u);
   assert.match(work, /const holdForNextScan = wide && !cameraMounted && !embedded;/u);
   assert.match(work, /const laptop = wide && finePointer;/u);
   assert.match(work, /const cameraOffered = !laptop && !selfBooth && !noCamera;/u);
   assert.match(work, /\{autoMs && !holdForNextScan && !printPending \? <AutoAdvance/u);
-  assert.match(work, /setPrintJob\(autoPrintRef\.current && isDesk && !recordStatus && scanAction === "IN" && participantId/u, "only a fresh entry prints by itself");
+  assert.match(work, /setPrintJob\(autoPrintRef\.current && isDesk && !recordStatus && scanAction === "IN" && participantId && !okResult\.reentry &&/u, "only a fresh entry prints by itself: a re-entry (server-reported) never auto-prints, even when this tab did not print it");
   assert.match(work, /autoPrintRef\.current = autoPrint && wide;/u);
   assert.match(work, /--kiosk-printing/u, "silent printing is explained as a browser start option");
   assert.match(work, /const deskCameraTile = \(wide && activeTask === "desk"\) \|\| Boolean\(arrivalCard\.arrival\);/u, "on a laptop desk, or with a person on the card, the camera is a quiet fallback");

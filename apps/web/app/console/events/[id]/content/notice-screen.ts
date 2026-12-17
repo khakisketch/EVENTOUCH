@@ -22,8 +22,8 @@ function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
-/** The screen output as of now, read from the operator bootstrap without touching any screen state. */
-export async function readScreen(eventId: string, fetcher: Fetcher): Promise<ProgramScreen | null> {
+/** The screen output as of now plus the workspace it was read from (독립 스크린 목록이 데스크를 같은 읽기에서 얻는다). */
+export async function readScreenContext(eventId: string, fetcher: Fetcher): Promise<{ screen: ProgramScreen; workspace: Record<string, unknown> } | null> {
   try {
     const response = await fetcher(`/api/events/${encodeURIComponent(eventId)}/bootstrap`, { cache: "no-store" });
     if (!response.ok) return null;
@@ -32,10 +32,15 @@ export async function readScreen(eventId: string, fetcher: Fetcher): Promise<Pro
     const events = Array.isArray(state?.events) ? state.events : [];
     const event = events.map(record).find((item) => item?.id === eventId);
     const workspace = record(record(state?.workspaces)?.[eventId]);
-    return event && workspace ? parseProgramScreen(event, workspace) : null;
+    return event && workspace ? { screen: parseProgramScreen(event, workspace), workspace } : null;
   } catch {
     return null;
   }
+}
+
+/** The screen output as of now, read from the operator bootstrap without touching any screen state. */
+export async function readScreen(eventId: string, fetcher: Fetcher): Promise<ProgramScreen | null> {
+  return (await readScreenContext(eventId, fetcher))?.screen ?? null;
 }
 
 export function noticeScreenPayload(noticeId: string, mode: NoticeScreenMode): Record<string, unknown> {

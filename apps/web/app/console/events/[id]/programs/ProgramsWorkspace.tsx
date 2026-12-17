@@ -40,6 +40,7 @@ import StatusPill from "../../../console-ui/StatusPill";
 import TemplateChooser, { TemplateGroups } from "./TemplateChooser";
 import DrawEventRow from "./DrawEventRow";
 import { ScreenAction, type ScreenActionProps } from "./ScreenControls";
+import { followScreenSuffix, useFollowScreenCount, type FollowScreens } from "./follow-screens";
 import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, reviewedDisplaySnapshot, screenAirKind, screenLine, screenNowLabel, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
 import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
 import QuizLivePanel, { parseQuizConfig, parseQuizLive, type QuizConfig, type QuizLiveState } from "./QuizLivePanel";
@@ -551,6 +552,9 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const programParamRef = useRef<string | null>(null);
   programParamRef.current = programParam;
   const [screenPending, setScreenPending] = useState<{ target: ScreenTarget | null; hidden?: boolean; seen: ProgramScreen } | null>(null);
+  // 대형 화면을 따라가는 독립 스크린 수: 띄우기·내리기 확인이 함께 바뀌는 수를 알린다. 확인을 열 때마다 한 번 다시 읽는다.
+  const followScreens = useFollowScreenCount(eventId);
+  const askScreen = (pending: { target: ScreenTarget | null; hidden?: boolean; seen: ProgramScreen }) => { void followScreens.refresh(); setScreenPending(pending); };
   const [statusPending, setStatusPending] = useState<DirectStartPending | null>(null);
   const [revealPendingId, setRevealPendingId] = useState<string | null>(null);
   const [drawPending, setDrawPending] = useState<{ id: string; count: number } | null>(null);
@@ -1522,9 +1526,11 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
     if (writeLocked || !isTypeEnabled(module.type) || busy !== null || screenPending !== null || state.kind !== "ready") return;
     // Starting a draft publishes it. The picker for already published scenes is not a start gate.
     if ((module.type === "quiz" || module.type === "poll") && module.status === "DRAFT" && status === "OPEN" && state.canDisplay && state.screen.screenOn) {
+      void followScreens.refresh();
       setStatusPending({ id: module.id, status, screen: true, previousLabel: screenNowLabel(state.screen), expectedDisplay: reviewedDisplaySnapshot(state.screen) });
     } else {
       const onAir = status === "CLOSED" ? onAirTarget(module) : null;
+      if (onAir) void followScreens.refresh();
       setStatusPending({ id: module.id, status, screen: false, ...(onAir ? { onAir, masked: state.screen.hidden } : {}) });
     }
   }
@@ -2088,7 +2094,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
       replacing: !onAir && state.screen.display.type !== "idle",
       disabled: writeLocked || busy !== null || screenPending !== null || statusPending !== null,
       busy: busy === `screen:${onAir ? "idle" : target.key}`,
-      onToggle: () => { if (drawerOpenRef.current) showReviewTab(false); setScreenPending({ target: onAir ? null : target, seen: state.screen }); },
+      onToggle: () => { if (drawerOpenRef.current) showReviewTab(false); askScreen({ target: onAir ? null : target, seen: state.screen }); },
     };
   };
   const photoModule = state.modules.find((module) => module.type === "photo");
@@ -2209,8 +2215,8 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const screenExtraControls = selectedShownOnScreen && state.screen.screenOn && state.canDisplay ? (
     <div role="group" aria-labelledby="program-screen-controls" className={styles.screenUtilities}>
       <span id="program-screen-controls" className={styles.screenUtilityLabel}>대형 화면 조작</span>
-      <ProductButton type="button" variant="ghost" disabled={writeLocked || selectingLocked} onClick={() => setScreenPending({ target: null, hidden: !screenHiddenNow, seen: state.screen })}>{screenHiddenNow ? "다시 보이기" : "화면 가리기"}</ProductButton>
-      {!screenIdle ? <ProductButton type="button" variant="ghost" disabled={writeLocked || selectingLocked} onClick={() => setScreenPending({ target: null, seen: state.screen })}>기본 안내로 전환</ProductButton> : null}
+      <ProductButton type="button" variant="ghost" disabled={writeLocked || selectingLocked} onClick={() => askScreen({ target: null, hidden: !screenHiddenNow, seen: state.screen })}>{screenHiddenNow ? "다시 보이기" : "화면 가리기"}</ProductButton>
+      {!screenIdle ? <ProductButton type="button" variant="ghost" disabled={writeLocked || selectingLocked} onClick={() => askScreen({ target: null, seen: state.screen })}>기본 안내로 전환</ProductButton> : null}
     </div>
   ) : null;
 
@@ -2218,7 +2224,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
   const seenLine = screenPending ? screenLine(screenPending.seen) : null;
   const screenConfirmSummary = screenPending === null || seenLine === null ? ""
     : screenPending.hidden !== undefined ? (screenPending.hidden ? "관객 화면을 가릴까요? 프로그램은 계속 진행됩니다." : "관객 화면을 다시 표시할까요?")
-    : `${screenPending.target ? `‘${screenPending.target.title}’ 화면으로 바꿀까요?` : "기본 안내로 전환할까요?"} ${seenLine.was}. 진행 중인 프로그램은 종료되지 않습니다.${screenPending.seen.hidden ? " 화면 가림은 유지됩니다." : ""}`;
+    : `${screenPending.target ? `‘${screenPending.target.title}’ 화면으로 바꿀까요?` : "기본 안내로 전환할까요?"} ${seenLine.was}. 진행 중인 프로그램은 종료되지 않습니다.${screenPending.seen.hidden ? " 화면 가림은 유지됩니다." : ""}${followScreenSuffix(followScreens)}`;
 
   return (
     <ConsolePage
@@ -2431,6 +2437,7 @@ export default function ProgramsWorkspace({ eventId }: { eventId: string }) {
                           rewardsHref={`/console/events/${encodeURIComponent(eventId)}/rewards`}
                           featureOn={state.features.includes(module.type)}
                           screenAction={moduleScreenAction(module)}
+                          followScreens={followScreens}
                           previewSlot={selectedId === module.id ? screenPreviewSlot : null}
                           screenControls={selectedId === module.id ? screenExtraControls : null}
                           screen={state.screen}
@@ -2727,6 +2734,8 @@ function ModuleCard(props: {
   featureOn: boolean;
   /** 대형 화면에 띄우기 / 내리기 for this row; null when the account or the row cannot. */
   screenAction: ScreenActionProps | null;
+  /** 이 화면을 따라가는 독립 스크린 수(없으면 null): 대형 화면에 띄우고 시작하는 확인이 알린다. */
+  followScreens?: FollowScreens;
   /** 통합 작업판: the selected row's large-screen preview (under the name line) and the screen utility group (under the action line). */
   previewSlot?: ReactNode;
   screenControls?: ReactNode;
@@ -2861,7 +2870,7 @@ function ModuleCard(props: {
       ) : null}
       {props.statusPending && statusConfirm ? (
         <ConsoleConfirm
-          summary={statusConfirm.summary}
+          summary={props.followScreens ? `${statusConfirm.summary}${props.statusPending.screen ? followScreenSuffix(props.followScreens, "대형 화면에 띄우면 ") : props.statusPending.status === "CLOSED" && props.statusPending.onAir ? followScreenSuffix(props.followScreens, "화면을 내리면 ") : ""}` : statusConfirm.summary}
           confirmLabel={statusConfirm.label}
           tone={props.statusPending.status === "CLOSED" ? "danger" : "default"}
           busy={props.busy !== null}

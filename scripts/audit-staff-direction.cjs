@@ -85,7 +85,7 @@ async function codeField(page) {
 }
 
 async function dismissResult(page) {
-  const handBack = page.getByRole('region', { name: /^스캔 (결과|실패)/ }).getByRole('button', { name: /^(확인|다음 참가자)$/ }).first();
+  const handBack = page.getByRole('region', { name: /^스캔 (결과|실패)/ }).getByRole('button', { name: /^(확인|다음 참가자|인쇄 없이 다음)$/ }).first();
   if (await handBack.count()) await handBack.click();
 }
 

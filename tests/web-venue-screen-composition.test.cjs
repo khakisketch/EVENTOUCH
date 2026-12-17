@@ -29,7 +29,7 @@ function sessionLive() {
 test('every scene but the draw is on the dark stage', () => {
   assert.match(board, /drawSelected \? drawStyles\.cinematicBoard : stageStyles\.dark/u);
   assert.match(board, /display-board display-idle \$\{stageStyles\.dark\}/u);
-  assert.match(board, /<section className=\{`display-board \$\{stageStyles\.dark\}`\} aria-live="off">/u);
+  assert.match(board, /<section className=\{`display-board \$\{stageStyles\.dark\}`\} aria-live="off" data-surface=\{readOnly \? "display" : undefined\}>/u);
   assert.match(css, /\.dark:global\(\.display-board\)\s*\{[^}]*background:\s*var\(--stage\)/su);
   assert.match(css, /\.dark:global\(\.display-board\)\s*\{[^}]*position:\s*fixed/su, 'the stage fills the screen like the draw stage');
 });

@@ -458,9 +458,9 @@ async function main() {
     if (uncertainWrap.wordBreak !== 'keep-all' || uncertainWrap.overflowWrap !== 'break-word' || uncertainWrap.split !== false) console.error('[crossrole-journey] uncertain 390 wrap', uncertainWrap);
     check('uncertain 390 warning wraps by word without mid-syllable split', uncertainWrap.wordBreak === 'keep-all' && uncertainWrap.overflowWrap === 'break-word' && uncertainWrap.split === false);
     await work.getByRole('button', { name: '같은 요청 재확인', exact: true }).click();
-    await work.getByRole('button', { name: '다음 참가자', exact: true }).waitFor({ timeout: 15000 });
+    await work.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().waitFor({ timeout: 15000 }); // HD1: 명찰 데스크는 「인쇄 없이 다음」
     check('retry of the identical scan completes check-in', true);
-    check('successful retry places keyboard focus on the next participant', await work.getByRole('button', { name: '다음 참가자', exact: true }).evaluate(element => element === document.activeElement));
+    check('successful retry places keyboard focus on the held result\'s primary action', await work.getByRole('button', { name: /^(다음 참가자|네임택 인쇄)$/ }).first().evaluate(element => element === document.activeElement));
     check('retry replays the identical request (body and command id)',
       scanAttempts.length === 2
       && JSON.stringify(scanAttempts[0]) === JSON.stringify(scanAttempts[1])
@@ -473,7 +473,7 @@ async function main() {
     check('exactly one IN check for A (no duplicate from retry)', afterScan.checks.filter((c) => c.participantId === peopleA[0].id && c.action === 'IN').length === 1);
 
     // ---- Staff failure state: unknown ticket keeps the typed input ----
-    await work.getByRole('button', { name: '다음 참가자', exact: true }).click();
+    await work.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().click();
     await typeTicket(work, 'ET-INVALID-CODE-0000');
     await work.getByRole('button', { name: '입장 처리', exact: true }).click();
     const failureSection = work.locator('[role="region"][aria-label="스캔 실패"]');
@@ -560,12 +560,12 @@ async function main() {
       if (successStarted) await bounded(successDone, 'delayed successful scan cleanup');
       await work320.unroute('**/api/events/*/commands', delayedSuccess);
     }
-    await work320.getByRole('button', { name: '다음 참가자', exact: true }).waitFor({ timeout: 15000 });
+    await work320.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().waitFor({ timeout: 15000 });
     check('delayed scan success does not steal focus from another control', await work320Back.evaluate(element => element === document.activeElement));
     await work320.screenshot({ path: path.join(OUT, 'staff-checkin-ok-320.png'), fullPage: true });
     // A definitive bad ticket must expose its explanation and retry on the
     // short screen as well, while retaining the entered code for correction.
-    await work320.getByRole('button', { name: '다음 참가자', exact: true }).click();
+    await work320.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().click();
     await typeTicket(work320, 'ET-INVALID-CODE-320');
     await work320.getByRole('button', { name: '입장 처리', exact: true }).click();
     const failure320 = work320.locator('[role="region"][aria-label="스캔 실패"]');
@@ -785,7 +785,7 @@ async function main() {
       releaseTimeout();
       await bounded(timeoutDone, 'withheld scan cleanup');
       await timeoutFailure.getByRole('button', { name: '같은 요청 재확인', exact: true }).click();
-      await work320.getByRole('button', { name: '다음 참가자', exact: true }).waitFor({ timeout: 15000 });
+      await work320.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().waitFor({ timeout: 15000 });
       check('timed-out scan retry reuses the exact request and command id', timeoutAttempts.length === 2 && JSON.stringify(timeoutAttempts[0]) === JSON.stringify(timeoutAttempts[1]));
       check('timed-out scan retry produces one check only', (await snapshot()).checks.filter(check => check.participantId === timeoutParticipant.id && check.action === 'IN').length === 1);
     } finally {

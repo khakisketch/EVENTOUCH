@@ -1,0 +1,14 @@
+/* 데스크 접속 주소: 참가자용 안내판·티켓 QR과 헷갈리지 않게 점선 테두리와 회색 면으로 구분한다. */
+.section { display: grid; gap: var(--s2); padding: var(--s3); border: 1px dashed var(--line-strong); border-radius: var(--radius-medium); background: var(--surface-muted); }
+.heading { margin: 0; font-size: var(--text-sm); font-weight: var(--fw-strong); color: var(--ink); word-break: keep-all; }
+.note { margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }
+.url { margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font-size: var(--text-xs); overflow-wrap: anywhere; user-select: all; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.status { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+
+.banner { display: block; margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border: 1px dashed var(--ink); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font-size: var(--text-md); font-weight: var(--fw-heavy); text-align: center; word-break: keep-all; }
+.frame { display: grid; justify-items: center; gap: var(--s3); padding: var(--s4); border: 2px dashed var(--line-strong); border-radius: var(--radius-medium); background: var(--surface-muted); text-align: center; }
+.qr { width: min(100%, 240px); padding: var(--s3); background: var(--paper); }
+.qr svg { display: block; width: 100%; height: auto; }
+.frameName { margin: 0; color: var(--ink); font-size: var(--text-md); font-weight: var(--fw-strong); overflow-wrap: anywhere; word-break: keep-all; }
+.frameNote { margin: 0; color: var(--muted); font-size: var(--text-sm); word-break: keep-all; }

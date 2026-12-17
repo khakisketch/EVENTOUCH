@@ -9,13 +9,28 @@ import { randomCommandId } from "../../lib/command-id";
 import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsOperationsCommand } from "../../lib/operator-context";
 import { forgetOperatorReceipt, waitForOperatorReceiptIdle } from "../../lib/operator-receipts";
 import { useEventReceipts } from "../../lib/use-event-receipts";
-import { readScreen } from "./events/[id]/content/notice-screen";
+import { readScreenContext } from "./events/[id]/content/notice-screen";
+import { Seg } from "./console-ui/Seg";
 import ScreenManagementPanel from "./events/[id]/programs/ScreenManagementPanel";
+import ScreensPanel from "./events/[id]/programs/ScreensPanel";
+import { followingCount, liveDesks, liveDrawPrograms, type ScreenDesk, type ScreenDrawProgram } from "./events/[id]/programs/screens-model";
+import { useScreensView } from "./events/[id]/programs/use-screens";
+import programStyles from "./events/[id]/programs/programs.module.css";
+import screensStyles from "./events/[id]/programs/screens-panel.module.css";
 import { reviewedDisplaySnapshot, screenNowLabel, type ProgramScreen } from "./events/[id]/programs/program-display";
-import { displayKey } from "./events/[id]/live/live-schedule";
+import { displayKey, type LiveDisplayOptions } from "./events/[id]/live/live-schedule";
 
-export default function EventScreenControl({eventId, canDisplay}: {eventId: string; canDisplay: boolean}) {
+const NO_OPTIONS: LiveDisplayOptions = { notices: [], modules: [], approvedPhotos: 0, approvedQuestions: 0 };
+
+// canScreenPolicy: 독립 스크린의 공개 정보(screen.publicFields)는 행사 설정(settings) 권한이 따로 필요하다.
+const CONTEXT_REFRESH_MS = 20_000;
+
+export default function EventScreenControl({eventId, canDisplay, canScreenPolicy = false, eventEnded = false}: {eventId: string; canDisplay: boolean; canScreenPolicy?: boolean; eventEnded?: boolean}) {
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<"event" | "screens">("event");
+  const [panelBusy, setPanelBusy] = useState(false);
+  const [desks, setDesks] = useState<ScreenDesk[]>([]);
+  const [drawPrograms, setDrawPrograms] = useState<ScreenDrawProgram[]>([]);
   const [screen, setScreen] = useState<ProgramScreen | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -23,12 +38,13 @@ export default function EventScreenControl({eventId, canDisplay}: {eventId: stri
   const active = useRef(true), reading = useRef(0), sending = useRef(false);
   const receipts = useEventReceipts(eventId);
   const held = receipts.some(item => item.command === "display.set");
+  const screens = useScreensView(eventId, open, open);
   const refresh = useCallback(async () => {
     const seq = ++reading.current;
-    const result = await readScreen(eventId, consoleFetch);
+    const result = await readScreenContext(eventId, consoleFetch);
     if (!active.current || reading.current !== seq) return;
     setReadError(!result);
-    if (result) setScreen(result);
+    if (result) { setScreen(result.screen); setDesks(liveDesks(result.workspace)); setDrawPrograms(liveDrawPrograms(result.workspace, result.screen.options)); }
   }, [eventId]);
   useEffect(() => {
     active.current = true;
@@ -39,6 +55,12 @@ export default function EventScreenControl({eventId, canDisplay}: {eventId: stri
     return () => { active.current = false; ++reading.current; unsubscribe(); window.removeEventListener("eventouch:open-screen-control", openFor); };
   }, [eventId, refresh]);
   useEffect(() => { if (open) void refresh(); }, [open, refresh]);
+  // 독립 스크린 탭이 열려 있는 동안은 가끔 다시 읽는다: 추첨 준비 장면이 결과를 따라간 것(「결과 표시 중」)처럼 데스크·프로그램 쪽에서 바뀐 이름표를 따라가려는 것이다.
+  useEffect(() => {
+    if (!open || tab !== "screens") return;
+    const timer = window.setInterval(() => { void refresh(); }, CONTEXT_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [open, tab, refresh]);
   async function send(payload: Record<string, unknown>, expected?: ReturnType<typeof reviewedDisplaySnapshot>) {
     if (!screen?.screenOn || !canDisplay || readError || held || sending.current) return;
     sending.current = true; setBusy(true); setNote("");
@@ -67,15 +89,22 @@ export default function EventScreenControl({eventId, canDisplay}: {eventId: stri
   return <>
     {/* W38: the page says something only while the audience screen is masked; the entry itself is in the left menu. */}
     {screen?.hidden ? <ConsoleNotice tone="warning" role="status" roleOn="body" action={{ label: "대형 화면 열어 확인", onClick: () => setOpen(true) }}>대형 화면을 가린 상태입니다.</ConsoleNotice> : null}
-    {open ? <ConsoleDialog title="대형 화면" presentation="drawer" onClose={() => setOpen(false)} busy={busy}
+    {open ? <ConsoleDialog title="대형 화면" presentation="drawer" onClose={() => { setOpen(false); setTab("event"); }} busy={busy || panelBusy}
       footer={<>
-        <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>닫기</ProductButton>
-        {screen?.screenOn && canDisplay ? <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => void send({hidden:!screen.hidden})}>{screen.hidden ? "화면 복원" : "화면 가리기"}</ProductButton> : null}
+        <ProductButton type="button" variant="ghost" disabled={busy || panelBusy} onClick={() => { setOpen(false); setTab("event"); }}>닫기</ProductButton>
+        {tab === "event" && screen?.screenOn && canDisplay ? <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => void send({hidden:!screen.hidden})}>{screen.hidden ? "화면 복원" : "화면 가리기"}</ProductButton> : null}
       </>}>
-      {readError || !screen ? <p role="status">대형 화면 상태를 확인하는 중입니다. <ProductButton type="button" variant="ghost" onClick={() => void refresh()}>다시 확인</ProductButton></p> : null}
-      {held ? <p role="status">이전 화면 변경 요청의 처리 결과를 먼저 확인하세요.</p> : null}
-      {note ? <p role="status">{note}</p> : null}
-      {screen ? <ScreenManagementPanel screen={screen} display={screen.display} options={screen.options} currentKey={displayKey(screen.display)} canDisplay={canDisplay} locked={locked} busyKey={busy ? "display.set" : null} settingsHref={`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`} onSend={(target, expected) => void send(target?.payload ?? {type:"idle"}, expected)} /> : null}
+      <div className={screensStyles.tabs}>
+        <Seg label="대형 화면 종류" value={tab} onChange={setTab} disabled={busy || panelBusy}
+          options={[{ value: "event", name: "행사 화면" }, { value: "screens", name: screens.view ? `독립 스크린 (${screens.view.screens.length})` : "독립 스크린" }]} />
+      </div>
+      {tab === "screens" ? <ScreensPanel eventId={eventId} canManage={canDisplay} canPolicy={canScreenPolicy} eventEnded={eventEnded} options={screen?.options ?? NO_OPTIONS} desks={desks} programs={drawPrograms} context={readError ? "error" : screen ? "ready" : "loading"} onRetryContext={() => void refresh()}
+        view={screens.view} read={screens.read} reload={screens.reload} onBusyChange={setPanelBusy} /> : null}
+      {tab === "event" && screens.view && followingCount(screens.view.screens) > 0 ? <p className={programStyles.screenManageNote} role="note">이 화면을 따라가는 독립 스크린 {followingCount(screens.view.screens)}대</p> : null}
+      {tab === "event" && (readError || !screen) ? <p role="status">대형 화면 상태를 확인하는 중입니다. <ProductButton type="button" variant="ghost" onClick={() => void refresh()}>다시 확인</ProductButton></p> : null}
+      {tab === "event" && held ? <p role="status">이전 화면 변경 요청의 처리 결과를 먼저 확인하세요.</p> : null}
+      {tab === "event" && note ? <p role="status">{note}</p> : null}
+      {tab === "event" && screen ? <ScreenManagementPanel screen={screen} display={screen.display} options={screen.options} currentKey={displayKey(screen.display)} canDisplay={canDisplay} locked={locked} busyKey={busy ? "display.set" : null} settingsHref={`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`} onSend={(target, expected) => void send(target?.payload ?? {type:"idle"}, expected)} /> : null}
     </ConsoleDialog> : null}
   </>;
 }

@@ -582,6 +582,81 @@ function publishDraw(ctx, input) {
   return { body: { draw: { ...result } } };
 }
 
+function displayTypeOf(ctx, input) {
+  const type = ctx.clean(input.type, 20).toLowerCase();
+  if (!['idle', 'notice', 'poll', 'draw', 'quiz', 'qa', 'photo'].includes(type)) {
+    throw ctx.fail(400, '출력 종류를 선택하세요', 'type');
+  }
+  // `ready` only describes a draw program's pre-result scene.
+  if ((input.ready !== undefined || input.programId !== undefined) && type !== 'draw') {
+    throw ctx.fail(400, '준비 화면은 추첨 프로그램에만 쓸 수 있습니다', 'ready');
+  }
+  return type;
+}
+
+// 대형 화면에 올릴 대상(출력 종류·공지·프로그램·추첨 결과)이 지금 올릴 수 있는 것인지 검증한다.
+// 마스크(hidden)와 시각(at)은 다루지 않고 쓰지도 않는다. display.set(행사 대형 화면)과
+// screen.content.set(독립 스크린)이 같은 규칙을 쓰도록 쓰기에서 분리했다.
+// 반환 키 순서는 예전 display.set이 만들던 순서와 같다: type, moduleId, noticeId, [ready, programId | drawId].
+function resolveDisplayTarget(ctx, input) {
+  const type = displayTypeOf(ctx, input);
+  const target = { type, moduleId: null, noticeId: null };
+  if (type === 'notice') {
+    const notice = list(ctx.workspace.notices).find((item) => item.id === ctx.clean(input.noticeId, 120) && item.published === true);
+    if (!notice) throw ctx.fail(404, '게시한 공지를 선택하세요');
+    target.noticeId = notice.id;
+  } else if (['poll', 'draw', 'quiz', 'qa'].includes(type)) {
+    const module = findModule(ctx, input.moduleId);
+    if (module.type !== type || module.published !== true || !list(ctx.event.features).includes(type)) {
+      throw ctx.fail(409, '공개된 프로그램을 선택하세요');
+    }
+    if (type === 'draw') {
+      const history = list(module.drawHistory);
+      if (input.ready !== undefined) {
+        // READY scene: the stage waits for the first (or next) draw of one open
+        // program of THIS event, so no published result is required. The program
+        // must belong to this module and still have seats to draw.
+        if (input.ready !== true || input.drawId !== undefined) throw ctx.fail(400, '준비 화면 요청을 확인하세요', 'ready');
+        const programId = ctx.clean(input.programId, 120);
+        const program = programId ? list(ctx.workspace.drawPrograms).find((item) => item && item.id === programId) : null;
+        if (!program || program.moduleId !== module.id) throw ctx.fail(404, '추첨 프로그램을 찾을 수 없습니다', 'programId');
+        const active = list(program.winners).filter((winner) => winner && !winner.cancelled).length;
+        if (module.status !== 'OPEN' || program.status !== 'OPEN' || active >= program.quota) {
+          throw ctx.fail(409, '진행 중인 추첨 프로그램을 선택하세요', 'programId');
+        }
+        target.ready = true;
+        target.programId = program.id;
+      } else if (input.drawId !== undefined) {
+        const drawId = ctx.clean(input.drawId, 120);
+        if (typeof input.drawId !== 'string' || !drawId || drawId !== input.drawId) {
+          throw ctx.fail(400, '출력할 추첨 결과를 확인하세요', 'drawId');
+        }
+        if (module.status === 'DRAFT' || !history.some((row) => row?.id === drawId && row.published === true)) {
+          throw ctx.fail(409, '선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요', 'drawId');
+        }
+        target.drawId = drawId;
+      } else if (!history.some((row) => row?.published === true)) {
+        throw ctx.fail(409, '추첨 결과를 먼저 공개하세요');
+      }
+    }
+    // A quiz has two on-air scenes from one output: the problem scene while it
+    // is open for responses, the answer scene once revealed. A closed,
+    // unrevealed quiz is neither (participation is over, answers not public).
+    if (type === 'quiz' && module.revealed !== true && module.status !== 'OPEN') throw ctx.fail(409, '진행 중인 퀴즈를 선택하세요');
+    // The board shows the selected program's questions only, so it needs one of its own.
+    if (type === 'qa' && !list(ctx.workspace.questions).some((question) => question && question.approved === true && question.moduleId === module.id)) {
+      throw ctx.fail(409, '공개 승인된 질문이 없습니다');
+    }
+    target.moduleId = module.id;
+  } else if (type === 'photo') {
+    featureEnabled(ctx, 'photo');
+    if (!list(ctx.workspace.photos).some((photo) => photo.status === 'APPROVED')) {
+      throw ctx.fail(409, '공개 승인한 사진이 없습니다');
+    }
+  }
+  return target;
+}
+
 function setDisplay(ctx, input) {
   featureEnabled(ctx, 'screen');
   // A mask-only change hides or restores the same target untouched. It
@@ -613,14 +688,7 @@ function setDisplay(ctx, input) {
     ctx.workspace.display = display;
     return { body: { display } };
   }
-  const type = ctx.clean(input.type, 20).toLowerCase();
-  if (!['idle', 'notice', 'poll', 'draw', 'quiz', 'qa', 'photo'].includes(type)) {
-    throw ctx.fail(400, '출력 종류를 선택하세요', 'type');
-  }
-  // `ready` only describes a draw program's pre-result scene.
-  if ((input.ready !== undefined || input.programId !== undefined) && type !== 'draw') {
-    throw ctx.fail(400, '준비 화면은 추첨 프로그램에만 쓸 수 있습니다', 'ready');
-  }
+  const type = displayTypeOf(ctx, input);
   // A mask flag outside the mask-only shape is a forged combo, not a target change.
   if (input.hidden !== undefined) throw ctx.fail(400, '가리기는 화면 가리기/복원으로만 보낼 수 있습니다', 'hidden');
   // Linked writes (coupled reveal/draw) forward the frozen output the
@@ -633,59 +701,7 @@ function setDisplay(ctx, input) {
   // unhides the board by itself (복원 is the explicit unmask above).
   // The key stays absent unless masking, like legacy rows.
   if (previousHidden) display.hidden = true;
-  if (type === 'notice') {
-    const notice = list(ctx.workspace.notices).find((item) => item.id === ctx.clean(input.noticeId, 120) && item.published === true);
-    if (!notice) throw ctx.fail(404, '게시한 공지를 선택하세요');
-    display.noticeId = notice.id;
-  } else if (['poll', 'draw', 'quiz', 'qa'].includes(type)) {
-    const module = findModule(ctx, input.moduleId);
-    if (module.type !== type || module.published !== true || !list(ctx.event.features).includes(type)) {
-      throw ctx.fail(409, '공개된 프로그램을 선택하세요');
-    }
-    if (type === 'draw') {
-      const history = list(module.drawHistory);
-      if (input.ready !== undefined) {
-        // READY scene: the stage waits for the first (or next) draw of one open
-        // program of THIS event, so no published result is required. The program
-        // must belong to this module and still have seats to draw.
-        if (input.ready !== true || input.drawId !== undefined) throw ctx.fail(400, '준비 화면 요청을 확인하세요', 'ready');
-        const programId = ctx.clean(input.programId, 120);
-        const program = programId ? list(ctx.workspace.drawPrograms).find((item) => item && item.id === programId) : null;
-        if (!program || program.moduleId !== module.id) throw ctx.fail(404, '추첨 프로그램을 찾을 수 없습니다', 'programId');
-        const active = list(program.winners).filter((winner) => winner && !winner.cancelled).length;
-        if (module.status !== 'OPEN' || program.status !== 'OPEN' || active >= program.quota) {
-          throw ctx.fail(409, '진행 중인 추첨 프로그램을 선택하세요', 'programId');
-        }
-        display.ready = true;
-        display.programId = program.id;
-      } else if (input.drawId !== undefined) {
-        const drawId = ctx.clean(input.drawId, 120);
-        if (typeof input.drawId !== 'string' || !drawId || drawId !== input.drawId) {
-          throw ctx.fail(400, '출력할 추첨 결과를 확인하세요', 'drawId');
-        }
-        if (module.status === 'DRAFT' || !history.some((row) => row?.id === drawId && row.published === true)) {
-          throw ctx.fail(409, '선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요', 'drawId');
-        }
-        display.drawId = drawId;
-      } else if (!history.some((row) => row?.published === true)) {
-        throw ctx.fail(409, '추첨 결과를 먼저 공개하세요');
-      }
-    }
-    // A quiz has two on-air scenes from one output: the problem scene while it
-    // is open for responses, the answer scene once revealed. A closed,
-    // unrevealed quiz is neither (participation is over, answers not public).
-    if (type === 'quiz' && module.revealed !== true && module.status !== 'OPEN') throw ctx.fail(409, '진행 중인 퀴즈를 선택하세요');
-    // The board shows the selected program's questions only, so it needs one of its own.
-    if (type === 'qa' && !list(ctx.workspace.questions).some((question) => question && question.approved === true && question.moduleId === module.id)) {
-      throw ctx.fail(409, '공개 승인된 질문이 없습니다');
-    }
-    display.moduleId = module.id;
-  } else if (type === 'photo') {
-    featureEnabled(ctx, 'photo');
-    if (!list(ctx.workspace.photos).some((photo) => photo.status === 'APPROVED')) {
-      throw ctx.fail(409, '공개 승인한 사진이 없습니다');
-    }
-  }
+  Object.assign(display, resolveDisplayTarget(ctx, input));
   ctx.workspace.display = display;
   return { body: { display } };
 }
@@ -891,4 +907,4 @@ async function apply(ctx) {
   }
 }
 
-module.exports = { COMMANDS, apply, normalizeDisplaySnapshot, sameDisplaySnapshot, guardExpectedDisplay, rejectForgedDisplayCombo };
+module.exports = { COMMANDS, apply, resolveDisplayTarget, normalizeDisplaySnapshot, sameDisplaySnapshot, guardExpectedDisplay, rejectForgedDisplayCombo };

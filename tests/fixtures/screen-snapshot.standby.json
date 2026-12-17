@@ -1,0 +1,13 @@
+{
+  "h": "string",
+  "nextEdgeAt": "null",
+  "screen": {
+    "kind": "string",
+    "name": "string"
+  },
+  "serverTimeMs": "number",
+  "standby": "string",
+  "status": "string",
+  "t": "number",
+  "v": "string"
+}

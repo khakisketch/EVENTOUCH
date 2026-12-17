@@ -1,15 +1,26 @@
 "use client";
 
 import ProductButton from "../../ui/ProductButton";
+import ConsoleDialog from "./ConsoleDialog";
 
 import { useEffect, useId, useRef } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import styles from "./console-ui.module.css";
 
 // One grammar for the commands that cannot be undone or that leave the
-// product: the screen states what will happen, and the operator confirms in
-// place. A native browser dialog loses that context on a phone and on a
-// screen reader, so the console no longer uses one for these.
+// product: the screen states what will happen, and the operator confirms.
+// A native browser dialog loses that context on a phone and on a screen
+// reader, so the console no longer uses one for these.
+//
+// Two presentations share the same copy, buttons and focus rules:
+// - "inline" (default): a strip in place under the control that asked.
+//   Stage changes, publishing, discarding unsaved input and the like.
+// - "dialog": a modal dialog (ConsoleDialog: focus trap, Escape and
+//   backdrop cancel, focus back to the control that opened it). Every delete
+//   or permanent removal in the console uses this since the owner decision
+//   of 2026-12-17 (docs/design-decisions.md, DC1); it changes the earlier
+//   "confirm in place" rule for deletes only. While busy, both buttons are
+//   disabled and the dialog cannot be dismissed.
 //
 // Dialog dismissal gates (discarding unsaved input) keep their own contract in
 // ConsoleDialog/canClose and are not routed through here.
@@ -32,6 +43,9 @@ type ConsoleConfirmProps = {
   // initialFocus says otherwise, starts on the safe choice.
   tone?: "default" | "danger";
   initialFocus?: "confirm" | "cancel";
+  presentation?: "inline" | "dialog";
+  // Heading of the dialog presentation (ignored inline).
+  dialogTitle?: string;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -46,6 +60,8 @@ export default function ConsoleConfirm({
   confirmClassName = "button button-primary",
   tone = "default",
   initialFocus,
+  presentation = "inline",
+  dialogTitle,
   onConfirm,
   onCancel,
 }: ConsoleConfirmProps) {
@@ -55,14 +71,18 @@ export default function ConsoleConfirm({
   const summaryId = useId();
   const focusTarget = initialFocus ?? (tone === "danger" ? "cancel" : "confirm");
 
+  const asDialog = presentation === "dialog";
+
   useEffect(() => {
+    // The dialog presentation hands focus and its return to ConsoleDialog.
+    if (asDialog) return;
     const active = document.activeElement;
     returnFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
     // Most reviews focus the confirming action. Discard prompts can instead
     // start on the safe choice while retaining the same return-focus behavior.
     if (focusTarget === "cancel") cancelRef.current?.focus();
     else confirmRef.current?.focus();
-  }, [focusTarget]);
+  }, [focusTarget, asDialog]);
 
   // Opening review moves focus to one of the two buttons. A held activation
   // key must not confirm or dismiss the new operation without a separate press.
@@ -86,27 +106,49 @@ export default function ConsoleConfirm({
     });
   }
 
+  const confirmButton = (
+      <ProductButton
+        ref={confirmRef}
+        type="button"
+        variant={tone === "danger" ? "destructive" : undefined}
+        className={confirmClassName}
+        onClick={onConfirm}
+        onKeyDown={swallowRepeat}
+        disabled={busy}
+      >
+        {busy ? "처리 중…" : confirmLabel}
+      </ProductButton>
+  );
+  const cancelButton = (
+      <ProductButton ref={cancelRef} type="button" className="button button-secondary" onClick={asDialog ? onCancel : cancel} onKeyDown={swallowRepeat} disabled={busy}>
+        {cancelLabel}
+      </ProductButton>
+  );
+  // The other console dialogs put the way out first and the command last (BulkCancelDialog);
+  // the inline strip keeps its order.
+  const buttons = asDialog ? <>{cancelButton}{secondary}{confirmButton}</> : <>{confirmButton}{secondary}{cancelButton}</>;
+
+  if (asDialog) {
+    return (
+      <ConsoleDialog
+        title={dialogTitle ?? (tone === "danger" ? "삭제 확인" : "실행 확인")}
+        alert
+        description={<p className={styles.confirmSummary}>{summary}</p>}
+        busy={busy}
+        initialFocusRef={focusTarget === "cancel" ? cancelRef : confirmRef}
+        onClose={onCancel}
+        footer={buttons}
+      >
+        {detail}
+      </ConsoleDialog>
+    );
+  }
+
   return (
     <div className={styles.confirmRegion} role="group" aria-label="실행 확인" aria-describedby={summaryId}>
       <p id={summaryId} className={styles.confirmSummary}>{summary}</p>
       {detail}
-      <div className={styles.confirmActions}>
-        <ProductButton
-          ref={confirmRef}
-          type="button"
-          variant={tone === "danger" ? "destructive" : undefined}
-          className={confirmClassName}
-          onClick={onConfirm}
-          onKeyDown={swallowRepeat}
-          disabled={busy}
-        >
-          {busy ? "처리 중…" : confirmLabel}
-        </ProductButton>
-        {secondary}
-        <ProductButton ref={cancelRef} type="button" className="button button-secondary" onClick={cancel} onKeyDown={swallowRepeat} disabled={busy}>
-          {cancelLabel}
-        </ProductButton>
-      </div>
+      <div className={styles.confirmActions}>{buttons}</div>
     </div>
   );
 }

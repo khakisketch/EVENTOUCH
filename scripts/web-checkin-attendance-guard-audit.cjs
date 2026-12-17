@@ -49,7 +49,7 @@ async function main() {
     await failed.getByText('출입 기록을 확인할 수 없어 처리하지 않았습니다. 현장 책임자에게 확인을 요청하세요.').waitFor();
     assert.equal(attempts.length, 2); assert.equal(new Set(attempts).size, 1);
     assert.equal(await failed.getByRole('button', { name: '다시 시도', exact: true }).count(), 0);
-    await failed.getByRole('button', { name: '다음 참가자', exact: true }).waitFor();
+    await failed.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().waitFor();
     for (const width of [320, 390, 1280]) {
       await staff.setViewportSize({ width, height: 900 });
       assert.equal(await staff.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);

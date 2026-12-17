@@ -1,5 +1,6 @@
 // One grammar for irreversible console commands: the screen states the
-// effect and the operator confirms in place. Dialog dismissal gates keep the
+// effect and the operator confirms in place (deletes: in a modal dialog since
+// 2026-12-17, DC1). Dialog dismissal gates keep the
 // shared ConsoleDialog/canClose contract and stay native.
 "use strict";
 
@@ -165,6 +166,7 @@ test("an unset tone renders the unchanged primary confirm", () => {
       if (name === "react") return React;
       if (name === "react/jsx-runtime") return require("../apps/web/node_modules/react/jsx-runtime");
       if (name === "../../ui/ProductButton") return { default: React.forwardRef(({ variant, ...props }, ref) => React.createElement("button", { ...props, ref, "data-variant": variant }, props.children)) };
+      if (name === "./ConsoleDialog") return { default: ({ title, description, footer, children }) => React.createElement("div", { role: "dialog", "aria-label": title }, description, children, footer) };
       if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => String(key) }) };
       throw new Error(`Unexpected dependency ${name}`);
     },
@@ -176,4 +178,63 @@ test("an unset tone renders the unchanged primary confirm", () => {
   assert.match(plain, /role="group"[^>]*aria-describedby="([^"]+)"[\s\S]*<p id="\1"/u);
   const danger = renderToStaticMarkup(React.createElement(Confirm, { summary: "요약", confirmLabel: "삭제", tone: "danger", onConfirm() {}, onCancel() {} }));
   assert.match(danger, /data-variant="destructive"/u);
+  assert.match(danger, /role="group"/u, "inline stays the default presentation");
+  const dialog = renderToStaticMarkup(React.createElement(Confirm, { summary: "요약", confirmLabel: "삭제", tone: "danger", presentation: "dialog", onConfirm() {}, onCancel() {} }));
+  assert.match(dialog, /role="dialog" aria-label="삭제 확인"/u, "a delete confirm in dialog presentation is a titled modal");
+  assert.doesNotMatch(dialog, /role="group"/u);
+  assert.match(dialog, /data-variant="destructive"/u);
+});
+
+// Every <ConsoleConfirm ...> element, found by scanning to its closing "/>" at JSX depth 0
+// (attributes hold arrow functions and template strings, so a regex on ">" is not enough).
+function confirmBlocks(source) {
+  const blocks = [];
+  let from = 0;
+  for (;;) {
+    const start = source.indexOf("<ConsoleConfirm", from);
+    if (start < 0) return blocks;
+    let depth = 0;
+    let i = start + "<ConsoleConfirm".length;
+    const stack = []; // "{" depth markers and template-literal states
+    let end = -1;
+    while (i < source.length && end < 0) {
+      const ch = source[i];
+      const top = stack[stack.length - 1];
+      if (top === "`") {
+        if (ch === "\\") i += 1;
+        else if (ch === "`") stack.pop();
+        else if (ch === "$" && source[i + 1] === "{") { stack.push("{"); i += 1; }
+      } else if (ch === '"' || ch === "'") {
+        const close = source.indexOf(ch, i + 1);
+        i = close < 0 ? source.length : close;
+      } else if (ch === "`") stack.push("`");
+      else if (ch === "{") stack.push("{");
+      else if (ch === "}") stack.pop();
+      else if (ch === "/" && source[i + 1] === ">" && stack.length === 0) end = i + 2;
+      i += 1;
+    }
+    blocks.push(source.slice(start, end < 0 ? source.length : end));
+    from = start + 1;
+    void depth;
+  }
+}
+
+const DELETE_LABEL = /confirmLabel=\{?["`][^"`]*(삭제|제거|제외)/u;
+const DELETE_SUMMARY = /(삭제할까요|제거할까요|제외할까요)/u;
+
+test("every danger delete/remove/exclude confirm opens as a dialog and every other confirm stays inline", () => {
+  let dialogs = 0;
+  for (const file of consoleFiles()) {
+    const source = fs.readFileSync(file, "utf8");
+    for (const block of confirmBlocks(source)) {
+      const where = `${path.relative(appRoot, file)}: ${block.slice(0, 90).replace(/\s+/g, " ")}`;
+      const dynamicDelete = /presentation=\{[^}]*"delete"[^}]*"dialog"/u.test(block) || /presentation=\{[^}]*kind === "delete"/u.test(block);
+      const isDialog = /presentation="dialog"/u.test(block) || dynamicDelete;
+      const danger = /tone="danger"/u.test(block) || /tone=\{[^}]*danger/u.test(block);
+      const wantsDialog = dynamicDelete || (danger && (DELETE_LABEL.test(block) || DELETE_SUMMARY.test(block)));
+      assert.equal(isDialog, wantsDialog, `${where}: ${wantsDialog ? "a delete confirm must use presentation=\"dialog\"" : "only delete confirms may use the dialog presentation"}`);
+      if (isDialog) dialogs += 1;
+    }
+  }
+  assert.ok(dialogs >= 8, `expected the known delete confirms, found ${dialogs}`);
 });

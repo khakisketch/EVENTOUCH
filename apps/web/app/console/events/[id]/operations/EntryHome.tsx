@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import OperationsWorkspace from "./OperationsWorkspace";
 import DeskPoster from "./DeskPoster";
@@ -12,7 +12,7 @@ import ProductLink from "../../../../ui/ProductLink";
 import { useConsoleLeaveConfirmation } from "../../../console-draft-guard";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsolePageHeader from "../../../console-ui/ConsolePageHeader";
-import { OnsiteViewSwitch } from "../../../console-ui/ConsoleViewSwitch";
+import { ConsoleViewContext, OnsiteViewSwitch, OnsiteViewSwitchPlaceholder } from "../../../console-ui/ConsoleViewSwitch";
 import { CONSOLE_PAGES } from "../../../console-navigation";
 import { canWriteEvent } from "../../../../../lib/event-capabilities";
 import styles from "./entry-home.module.css";
@@ -24,6 +24,8 @@ import styles from "./entry-home.module.css";
 type Desk = { id: string; name: string; action: string; open: boolean; nametag: boolean; mode: string };
 type Snapshot = {
   stage: string; name: string; slug: string; desks: Desk[];
+  /** 스태프 계정(배정된 데스크만 다룬다). 프로그램·경품 등 다른 화면 탭은 이 계정이 쓰는 곳이 아니라서 보이지 않는다. */
+  staff: boolean;
   canRun: boolean; canStart: boolean; canPrepare: boolean; canRegister: boolean;
   /** Booths certified by ticket check (STAFF mode) are run from this screen too: 2026-12-02 freeze H0·H8. */
   staffBooths: boolean; canBooth: boolean;
@@ -39,7 +41,14 @@ async function readSnapshot(eventId: string, signal: AbortSignal): Promise<Snaps
   const viewer = (state.viewer ?? {}) as { id?: unknown; role?: unknown };
   const may = (command: string) => canWriteEvent({ role: viewer.role, userId: viewer.id, memberships: state.memberships, eventId }, command);
   const raw = state.workspaces?.[eventId]?.desks;
-  const desks = (Array.isArray(raw) ? raw as Array<Record<string, unknown>> : []).filter((desk) => desk && text(desk.id) && !desk.deletedAt).map((desk) => ({
+  // 현장 장비 기획서 DESK-03: 데스크 주소는 기존 직원 로그인과 데스크별 배정으로 연다. 스태프 계정은 자기에게 배정된 데스크만 보고 다룬다
+  // (서버가 check.scan마다 배정을 다시 확인한다). 이 화면은 무엇을 보일지만 정한다.
+  const staffViewer = viewer.role === "STAFF";
+  const rawAssignments = state.workspaces?.[eventId]?.assignments;
+  const assignedDeskIds = new Set((Array.isArray(rawAssignments) ? rawAssignments as Array<Record<string, unknown>> : [])
+    .filter((item) => item && item.type === "DESK" && item.accountId === viewer.id)
+    .map((item) => text(item.targetId)));
+  const desks = (Array.isArray(raw) ? raw as Array<Record<string, unknown>> : []).filter((desk) => desk && text(desk.id) && !desk.deletedAt && (!staffViewer || assignedDeskIds.has(text(desk.id)))).map((desk) => ({
     id: text(desk.id), name: text(desk.name), action: text(desk.action), open: desk.open !== false,
     nametag: desk.nametag !== false, mode: text(desk.mode) || "desk",
   }));
@@ -47,8 +56,8 @@ async function readSnapshot(eventId: string, signal: AbortSignal): Promise<Snaps
   const stampOn = !Array.isArray(event.features) || (event.features as unknown[]).includes("stamp");
   const boothCount = Array.isArray(workspace.booths) ? (workspace.booths as unknown[]).length : 0;
   return {
-    stage: text(event.stage), name: text(event.name), slug: text(event.slug), desks,
-    canRun: may("check.scan"), canStart: may("event.stage"), canPrepare: may("desk.save"), canRegister: may("participant.create"),
+    stage: text(event.stage), name: text(event.name), slug: text(event.slug), desks, staff: staffViewer,
+    canRun: staffViewer ? desks.some((desk) => desk.open && (desk.action === "IN" || desk.action === "OUT")) : may("check.scan"), canStart: may("event.stage"), canPrepare: may("desk.save"), canRegister: may("participant.create"),
     // Same reading as staff-scope: a workspace without a stored mode is STAFF.
     staffBooths: stampOn && boothCount > 0 && workspace.stampMode !== "SELF", canBooth: may("booth.visit"),
   };
@@ -104,6 +113,7 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   const query = useSearchParams();
   const router = useRouter();
   const confirmLeave = useConsoleLeaveConfirmation();
+  const { staffViewer: shellStaff } = useContext(ConsoleViewContext);
   const [setup, setSetup] = useState<boolean | null>(null);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
@@ -273,10 +283,11 @@ export default function EntryHome({ eventId, publicBase = null }: { eventId: str
   });
 
   // The same header as the setup view and 경품 (V3.3 V8): visible title 「행사 운영」, no description, the 44px tabs; one h1.
+  // 스태프에게는 탭이 처음부터 보이지 않는다(HD5). 접수 정보를 읽기 전·실패 때는 셸이 읽은 계정 역할로 정해 운영자는 탭을 그대로 보고, 역할을 아직 모르면 감춘다.
   const head = (
     <div className={styles.head} data-entry-head="">
       <ConsolePageHeader title={CONSOLE_PAGES.operations.title} eventName={snapshot?.name || undefined} reserveEventLine
-        titleSwitch={<OnsiteViewSwitch eventId={eventId} current="operations" />}
+        titleSwitch={(snapshot ? !snapshot.staff : shellStaff === false) ? <OnsiteViewSwitch eventId={eventId} current="operations" /> : !snapshot && shellStaff === null ? <OnsiteViewSwitchPlaceholder /> : undefined}
         actions={snapshot ? <>{snapshot.canPrepare ? <ProductLink variant="ghost" href={setupHref}>접수 설정</ProductLink> : null}{snapshot.canRegister && snapshot.stage === "LIVE" ? <ProductLink variant="secondary" href={`${base}/participants?onsite=1`}>현장 등록</ProductLink> : null}</> : undefined} />
     </div>
   );

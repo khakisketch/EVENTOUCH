@@ -63,6 +63,12 @@ function baselineHeaders(secure: boolean): Record<string, string> {
   return headers;
 }
 
+// An independent screen's address is a bearer secret (/display/<token>): the document must not leak it
+// through Referer, be cached, or be indexed. These override the baseline for those paths only.
+function isDisplayPath(pathname: string): boolean {
+  return pathname.startsWith("/display/");
+}
+
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
@@ -81,6 +87,11 @@ export function proxy(request: NextRequest) {
   response.headers.set("Content-Security-Policy", csp);
   for (const [name, value] of Object.entries(baselineHeaders(secure))) {
     response.headers.set(name, value);
+  }
+  if (isDisplayPath(request.nextUrl.pathname)) {
+    response.headers.set("referrer-policy", "no-referrer");
+    response.headers.set("cache-control", "no-store");
+    response.headers.set("x-robots-tag", "noindex");
   }
   return response;
 }

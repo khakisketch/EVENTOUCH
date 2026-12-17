@@ -172,8 +172,8 @@ test("AA9: the utility group keeps its commands, appears only for an account tha
   const row = read("DrawEventRow.tsx");
   assert.match(workspace, /const screenExtraControls = selectedShownOnScreen && state\.screen\.screenOn && state\.canDisplay \? \(\s*<div role="group" aria-labelledby="program-screen-controls" className=\{styles\.screenUtilities\}>\s*<span id="program-screen-controls" className=\{styles\.screenUtilityLabel\}>대형 화면 조작<\/span>/u,
     "no empty labelled group for a read-only account or a screen that is off");
-  assert.match(workspace, /setScreenPending\(\{ target: null, hidden: !screenHiddenNow, seen: state\.screen \}\)\}>\{screenHiddenNow \? "다시 보이기" : "화면 가리기"\}/u);
-  assert.match(workspace, /\{!screenIdle \? <ProductButton[\s\S]{0,160}setScreenPending\(\{ target: null, seen: state\.screen \}\)\}>기본 안내로 전환/u);
+  assert.match(workspace, /askScreen\(\{ target: null, hidden: !screenHiddenNow, seen: state\.screen \}\)\}>\{screenHiddenNow \? "다시 보이기" : "화면 가리기"\}/u);
+  assert.match(workspace, /\{!screenIdle \? <ProductButton[\s\S]{0,160}askScreen\(\{ target: null, seen: state\.screen \}\)\}>기본 안내로 전환/u);
   assert.doesNotMatch(workspace.slice(workspace.indexOf("const screenExtraControls"), workspace.indexOf("return (\n    <ConsolePage")), /variant="(primary|secondary|destructive)"/u, "utilities are ghost");
   assert.match(workspace, /\{props\.previewSlot\}\s*\{rowAction \|\| props\.screenAction \? \(\s*<div className=\{styles\.rowActions\}>/u, "the preview sits right above the action line");
   assert.match(workspace, /<ScreenAction action=\{props\.screenAction\} primary \/>[\s\S]{0,700}<\/div>\s*\) : null\}\s*\{props\.statusPending && statusConfirm \? \([\s\S]{0,1600}\) : null\}\s*\{props\.screenControls\}/u, "primary, then the program's own start/end, then its confirmation, then the screen utilities");
@@ -186,7 +186,7 @@ test("AA9: the utility group keeps its commands, appears only for an account tha
 test("AA9: a screen change confirmation names what goes up and what the screen was set to, from the same line the board shows", () => {
   const workspace = read("ProgramsWorkspace.tsx");
   assert.match(workspace, /const seenLine = screenPending \? screenLine\(screenPending\.seen\) : null;/u, "the before phrase is the reviewed read's line, not the live one");
-  assert.match(workspace, /`\$\{screenPending\.target \? `‘\$\{screenPending\.target\.title\}’ 화면으로 바꿀까요\?` : "기본 안내로 전환할까요\?"\} \$\{seenLine\.was\}\. 진행 중인 프로그램은 종료되지 않습니다\.\$\{screenPending\.seen\.hidden \? " 화면 가림은 유지됩니다\." : ""\}`/u);
+  assert.match(workspace, /`\$\{screenPending\.target \? `‘\$\{screenPending\.target\.title\}’ 화면으로 바꿀까요\?` : "기본 안내로 전환할까요\?"\} \$\{seenLine\.was\}\. 진행 중인 프로그램은 종료되지 않습니다\.\$\{screenPending\.seen\.hidden \? " 화면 가림은 유지됩니다\." : ""\}\$\{followScreenSuffix\(followScreens\)\}`/u);
   assert.match(workspace, /<ConsoleConfirm summary=\{screenConfirmSummary\} confirmLabel="확인"/u);
   assert.doesNotMatch(workspace, /screenNowLabel\(screenPending/u, "no second label next to the line");
   assert.match(workspace, /if \(sameScreenOutput\(pending\.seen, state\.screen\)\) void changeScreen\(pending\.target, \{ seen: pending\.seen, hidden: pending\.hidden, focusStatus: true \}\);/u, "the confirmed request still carries the reviewed output and the focus return");

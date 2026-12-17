@@ -97,7 +97,7 @@ async function main() {
         }
         await codeField(page);
         await page.locator('form').filter({ has: mask }).getByRole('button', { name: '부스 인증', exact: true }).click();
-        await page.getByRole('button', { name: '다음 참가자', exact: true }).waitFor();
+        await page.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().waitFor();
       } else {
         await page.goto(`${f.baseUrl}/event/${f.slug}/home?view=stamp`);
         // The board shows 진행중 only when the booth can be attempted: a skewed device clock must not flip it to
@@ -159,7 +159,7 @@ async function main() {
     const delayedTicket = delayedPage.locator('#staff-ticket');
     await typeTicket(delayedPage, person.ticket);
     await delayedPage.locator('form').filter({ has: delayedTicket }).getByRole('button', { name: '부스 인증', exact: true }).click();
-    await delayedPage.getByRole('button', { name: '다음 참가자', exact: true }).waitFor();
+    await delayedPage.getByRole('button', { name: /^(다음 참가자|인쇄 없이 다음)$/ }).first().waitFor();
     assert.equal((await read()).visits.length, 1, 'server accepts a real visit after the boundary');
     await delayedContext.close();
     fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ synthetic: true, browserOffsetsHours: [24, -24], staffAndGuestRealVisits: true, deviceClockAdjustmentAndRefresh: true, delayedBoundaryIsUncertain: true, oldServerMissingTime: true, malformedTime: true, invalidAndClosedStillBlocked: true, viewportWidths: [320, 390, 1280], physicalDevices: false }, null, 2));

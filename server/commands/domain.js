@@ -19,6 +19,9 @@ const contentResults = require('./content-results');
 const boothMap = require('./booth-map');
 const eventEvidence = require('./event-evidence');
 const attendeeExperience = require('./attendee-experience');
+const screens = require('./screens');
+const { settleDrawSpin } = require('../draw-spin');
+const { publicOrigin } = require('../public-origin');
 const { createMessagingProvider } = require('../messaging');
 const { sendQueuedCampaign, settleDispatch } = require('../message-outbox');
 
@@ -29,6 +32,7 @@ const COMMANDS = new Set([
   ...boothMap.COMMANDS,
   ...eventEvidence.COMMANDS,
   ...attendeeExperience.COMMANDS,
+  ...screens.COMMANDS,
 ]);
 
 const GUEST_COMMANDS = new Set([
@@ -275,7 +279,13 @@ function createDomainCommands(database, options = {}) {
             ? await eventEvidence.apply(ctx)
             : attendeeExperience.COMMANDS.has(command)
               ? await attendeeExperience.apply(ctx)
-              : await contentResults.apply(ctx);
+              : screens.COMMANDS.has(command)
+                ? await screens.apply(ctx)
+                : await contentResults.apply(ctx);
+      // A stage spin lives only while its draw scene is on air. Any command that moves the venue board elsewhere,
+      // closes or fills the program, or switches a feature off ends it here, in the same transaction, so no writer
+      // has to remember it and no unstarted spin comes back later (rules: server/draw-spin.js).
+      settleDrawSpin(workspace, event.features, Date.parse(now));
 
       appendAudit(workspace, event, guest ? actor.id : actor.id, command, input, id, now, guest, result.auditDetail);
       await client.query(
@@ -324,8 +334,16 @@ function createDomainCommands(database, options = {}) {
       return {
         status: result.status || 200, body: response, replayed: false, dispatch: result.dispatch || null,
         resolvePending: result.resolvePending === true, resolveCampaignId: result.resolveCampaignId,
+        // 한 번만 돌려주는 비밀(스크린 주소 토큰). 영수증·감사에는 body만 들어가고 이것은 들어가지 않는다.
+        secret: result.secret || null,
       };
     });
+
+    // 비밀은 처음 처리된 응답에만 붙인다. 같은 commandId의 재전송(replayed)에는 없다.
+    if (outcome.secret && !outcome.replayed) {
+      outcome.body = { ...outcome.body, access: { token: outcome.secret.token, publicBase: publicOrigin() } };
+    }
+    delete outcome.secret;
 
     // The provider call happens after commit on purpose. Failing to send
     // must not roll back a command the operator already saw succeed; it
