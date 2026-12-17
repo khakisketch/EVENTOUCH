@@ -11,7 +11,7 @@ import T from "./home-tiles.module.css";
 // part of the 행사 안내 page); the rows that take part need the ticket, like the 참여하기 list, and say so.
 // 2026-12-17 (기획안 p107 ⑤~⑭): a menu the operator switched on is a row at once, even with nothing open (the screen says
 // 준비 중). There is no hub row and no row per program; the only per-program rows are the photo events
-// when there are several (p120). The 참여하기 list stays a screen (the story circle and a deep link open it), not a row.
+// when there are several (p120). The 참여하기 list stays a screen (the 투표/설문 row when polls and teams both exist, the engage screen's 「다른 참여 보기」), not a row.
 // A browser with no ticket gets the 참여하기 hub's own arrangement (DESIGN.md 「티켓이 있으면 열려요」): the rows it can use
 // first (행사장 정보), then one explanation with the same ticket actions the hub shows, then the locked rows.
 
@@ -22,7 +22,8 @@ function hrefOf(slug: string, entry: HomeExtraEntry, guideQuery: string): string
   const base = `/event/${encodeURIComponent(slug)}`;
   if (entry.target.kind === "engage") return `${base}/engage?type=${entry.target.type}`;
   if (entry.target.kind === "program") return `${base}/engage?program=${encodeURIComponent(entry.target.id)}`;
-  if (entry.target.kind === "venue") return `${base}${guideQuery}#public-venue`;
+  // ?from=home tells the guide page this visitor came from the row, so an empty place says 「준비 중」 (a QR visitor sees nothing).
+  if (entry.target.kind === "venue") return `${base}${guideQuery ? `${guideQuery}&from=home` : "?from=home"}#public-venue`;
   return base;
 }
 

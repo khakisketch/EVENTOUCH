@@ -10,6 +10,7 @@ import AttendeeHomeLanding from "../../../../event/[slug]/home/AttendeeHomeLandi
 import attendeeHomeStyles from "../../../../event/[slug]/home/home.module.css";
 import { readableInk, type HomeLayout, type HomePhoto, type HomeStyle } from "../../../../../lib/attendee-home";
 import type { ConfigurableHomeMenu, HomeMenus, HomeProgram } from "../../../../../lib/attendee-home-menus";
+import type { HomeRowState } from "../../../../../lib/attendee-home-extras";
 import styles from "./layout-picker.module.css";
 
 const LAYOUTS: Array<{ id: HomeLayout; name: string; hint: string }> = [
@@ -29,6 +30,8 @@ type Props = {
   photos: HomePhoto[];
   unavailable: ConfigurableHomeMenu[];
   venueInfo?: boolean;
+  /** Roulette, booths and place state the rows' lines read (준비 중). */
+  rowState?: HomeRowState;
   programsOpen?: boolean;
   hasTimetable?: boolean;
   rankedVote?: boolean;
@@ -36,7 +39,7 @@ type Props = {
   onLayout: (layout: HomeLayout) => void;
 };
 
-export default function LayoutPicker({ value, homeStyle, eventName, keyvisual, defaultHomeBanner, homeMenus, programs, photos, unavailable, venueInfo = false, programsOpen = true, hasTimetable = false, rankedVote = false, disabled = false, onLayout }: Props) {
+export default function LayoutPicker({ value, homeStyle, eventName, keyvisual, defaultHomeBanner, homeMenus, programs, photos, unavailable, venueInfo = false, rowState, programsOpen = true, hasTimetable = false, rankedVote = false, disabled = false, onLayout }: Props) {
   return (
     <div className={styles.picker}>
       <div className={styles.cards} role="radiogroup" aria-label="홈 레이아웃">
@@ -77,6 +80,7 @@ export default function LayoutPicker({ value, homeStyle, eventName, keyvisual, d
                     photos={photos}
                     unavailable={unavailable}
                     venueInfo={venueInfo}
+                    {...rowState}
                     programsOpen={programsOpen}
                     hasTimetable={hasTimetable}
                     rankedVote={rankedVote}

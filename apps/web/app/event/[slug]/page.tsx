@@ -94,11 +94,14 @@ export default async function EventPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams?: Promise<{ preview?: string | string[] }>;
+  searchParams?: Promise<{ preview?: string | string[]; from?: string | string[] }>;
 }) {
   const { slug } = await params;
   // The console's phone preview shows a registered attendee: no signup or recovery entry on this page either.
-  const attendeePreview = (await searchParams)?.preview === "attendee";
+  const query = await searchParams;
+  const attendeePreview = query?.preview === "attendee";
+  // The home's 행사장 정보 row opens this page with ?from=home: only that visitor is told the place is still being prepared.
+  const fromHomeVenue = query?.from === "home";
   const [loaded, verificationMode] = await Promise.all([
     loadEvent(slug),
     loadVerificationMode(),
@@ -240,7 +243,7 @@ export default async function EventPage({
     </TabTicketChoice>
   );
   // 장소 안내 is on but no place is entered yet: the home's 행사장 정보 row (기획안 p107) still opens here and says so.
-  const venuePending = showVenue && !hasVenue;
+  const venuePending = showVenue && !hasVenue && fromHomeVenue;
   const facts = whenText || whereLabel || venuePending ? (
     <div className={styles.factRows}>
       {whenText ? (

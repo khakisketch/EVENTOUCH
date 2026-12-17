@@ -31,7 +31,7 @@ import { abandonOperatorAttempt, acknowledgeOperatorReceipt, confirmsContentComm
 import { forgetOperatorReceipt, manageOperatorReceipt } from "../../../../../lib/operator-receipts";
 import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import { normalizeHomeMenus, type HomeProgram } from "../../../../../lib/attendee-home-menus";
-import { featureUnavailableMenus, publishedPrograms, timetableHasImage, venueHasInfo } from "../../../../../lib/attendee-home-extras";
+import { featureUnavailableMenus, homeRowState, publishedPrograms, timetableHasImage, venueHasInfo } from "../../../../../lib/attendee-home-extras";
 import { normalizeVenue } from "../../../../../lib/attendee-screen-status";
 import { AttendeeScreenMenu, AttendeeScreenReview, AttendeeScreenStatus, HUB_REVIEW_EVENT, type HeaderMenuItem, type HubReviewDetail } from "../AttendeeScreenHub";
 import { followScreenSuffix, useFollowScreenCount } from "../programs/follow-screens";
@@ -697,6 +697,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
         unavailableMenus: featureUnavailableMenus(new Set(features)),
         programs: publishedPrograms(workspace.modules, new Set(features)),
         venueFilled: venueHasInfo(new Set(features), workspace.venue),
+        rowState: homeRowState(workspace),
         rankedVote: Array.isArray(workspace.teams) && workspace.teams.some((team) => typeof asRecord(team)?.id === "string" && typeof asRecord(team)?.name === "string"),
         hasTimetable: timetableHasImage(workspace.timetable),
       };

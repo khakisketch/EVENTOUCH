@@ -302,8 +302,8 @@ test('games gather in one 참여하기 hub, the detail header is a quiet bar, an
   // W56: the rule lives in homeEntries so the console compares what the home really draws.
   assert.match(landing, /play: playMenuKeys\(homeMenus, unavailable, rankedVote\)\.length > 0 \|\| hasPrograms,/u);
   // Reopened 2026-12-16 (기획안 p107·p112): the 프로그램 tile is the program page (timetable and detail), no longer the hub.
-  // 2026-12-17: the hub is no row under the tiles either (p107 has none); the story circle still opens it, with the same live line.
-  assert.match(landing, /const play = playCircle\(drawn\.play, programs, roulette,/u, 'the story circle line follows the same enabled set');
+  // 2026-12-17: the hub is no row under the tiles either (p107 has none), and there is no story circle for it: no playCircle on the landing.
+  assert.doesNotMatch(landing, /playCircle|HomePlayCircle/u, 'no story circle path');
   assert.doesNotMatch(landing, /playListed=|playNote=/u, 'the extra menus no longer take a hub row');
   assert.doesNotMatch(tiles, /onOpen\?\.\("(lucky|roulette|vote|stamp|play)"\)/u, 'no per-game tile and no hub tile');
   const hidden = renderHome({ unavailable: ['lucky', 'roulette', 'vote', 'stamp', 'quiz', 'qa', 'survey', 'photo', 'board', 'venue'], programs: [{ id: 'p1', title: '열린 투표', status: 'OPEN' }] });

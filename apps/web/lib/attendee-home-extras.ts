@@ -121,9 +121,14 @@ const FIXED: Record<HomeExtraKey, { icon: HomeExtraIcon; meta: string }> = {
  * or no vote at all (no published 투표 program and no team to rank). The row still shows (기획안 p107: switching a menu on
  * creates it); the attendee's screen says 준비 중, and the console says so beside it.
  */
-export function emptyExtraMenus(unavailable: readonly string[], programs: readonly HomeProgram[], rankedVote: boolean): ConfigurableHomeMenu[] {
+export function emptyExtraMenus(unavailable: readonly string[], programs: readonly HomeProgram[], rankedVote: boolean, rows: HomeRowState = {}): ConfigurableHomeMenu[] {
   const has = (type: string) => programs.some((program) => program.type === type);
+  const roulette = rows.roulette;
+  const rouletteWaiting = roulette !== undefined && (roulette === null || roulette.status === "DRAFT" || (roulette.status === "CLOSED" && !roulette.hasPrizes));
   return [
+    ...(rouletteWaiting && !unavailable.includes("roulette") ? ["roulette" as const] : []),
+    ...(rows.boothCount === 0 && !unavailable.includes("stamp") ? ["stamp" as const] : []),
+    ...(rows.venueFilled === false && !unavailable.includes("venue") ? ["venue" as const] : []),
     ...(["quiz", "qa", "survey", "photo", "board"] as const).filter((key) => !unavailable.includes(key) && !has(key)),
     ...(!unavailable.includes("vote") && !has("poll") && !rankedVote ? ["vote" as const] : []),
   ];
@@ -147,6 +152,31 @@ export function venueHasInfo(enabled: ReadonlySet<string>, _venue?: unknown): bo
   return enabled.has("venue");
 }
 
+/**
+ * What the roulette row needs of the roulette's config: its status and whether any prize is entered. `null` is a roulette the
+ * operator never set up; `undefined` (not passed) is a caller that does not know, which keeps the row's usual line.
+ */
+export type RouletteRowState = { status: "DRAFT" | "OPEN" | "CLOSED"; hasPrizes: boolean } | null;
+export function rouletteRowState(config: unknown): RouletteRowState {
+  const value = config && typeof config === "object" && !Array.isArray(config) ? config as Record<string, unknown> : null;
+  if (!value) return null;
+  const status = value.status === "OPEN" ? "OPEN" : value.status === "DRAFT" ? "DRAFT" : "CLOSED";
+  return { status, hasPrizes: Array.isArray(value.prizes) && value.prizes.length > 0 };
+}
+
+/** A place is entered: some venue text or a map. (The row itself follows the 장소 안내 feature, see venueHasInfo.) */
+export function venueEntered(venue: unknown): boolean {
+  if (!venue || typeof venue !== "object" || Array.isArray(venue)) return false;
+  const record = venue as Record<string, unknown>;
+  return ["name", "address", "directions", "contact", "description"].some((key) => typeof record[key] === "string" && (record[key] as string).trim()) || Boolean(record.map);
+}
+
+/** The facts the fixed-copy rows read (roulette, booths, place), taken from a workspace the way the console and the public read carry them. */
+export type HomeRowState = Pick<HomeExtraInput, "roulette" | "boothCount" | "venueFilled">;
+export function homeRowState(workspace: Record<string, unknown>): HomeRowState {
+  return { roulette: rouletteRowState(workspace.rouletteConfig), boothCount: Array.isArray(workspace.booths) ? workspace.booths.length : 0, venueFilled: venueEntered(workspace.venue) };
+}
+
 export type HomeExtraInput = {
   homeMenus?: HomeMenus;
   /** Menus whose feature is off (lucky, vote, stamp): the same list the hub reads. */
@@ -157,6 +187,12 @@ export type HomeExtraInput = {
   venueInfo?: boolean;
   /** The ranked team vote has teams to vote for (the 투표/설문 row opens the team vote when there is nothing else to open). */
   rankedVote?: boolean;
+  /** The roulette's config state (see RouletteRowState): never set up, a draft or closed without prizes reads 준비 중; closed after running reads 종료. */
+  roulette?: RouletteRowState;
+  /** How many booths exist; with none the 스탬프 투어 row reads 준비 중. */
+  boothCount?: number;
+  /** A place is entered; without one the 행사장 정보 row reads 준비 중. */
+  venueFilled?: boolean;
 };
 
 /**
@@ -189,14 +225,19 @@ export const EXTRA_WAITING_WORD = "준비 중";
  * and its screen says so. Hidden and switched-off ones are absent. 포토 이벤트 is one row per photo event when the event
  * runs several (p120).
  */
-export function homeExtraEntries({ homeMenus, unavailable = [], programs = [], venueInfo = false, rankedVote = false }: HomeExtraInput): HomeExtraEntry[] {
+export function homeExtraEntries({ homeMenus, unavailable = [], programs = [], venueInfo = false, rankedVote = false, roulette, boothCount, venueFilled }: HomeExtraInput): HomeExtraEntry[] {
   const polls = programs.filter((program) => program.type === "poll");
   const entries: HomeExtraEntry[] = [];
   for (const key of visibleMenuKeys(homeMenus, [...unavailable, ...(venueInfo ? [] : ["venue"])], HOME_EXTRA_KEYS)) {
     const base = { key, label: HOME_MENU_LABELS[key], ...FIXED[key] };
     if (key === "lucky") entries.push({ ...base, target: { kind: "tab", tab: "lucky" }, needsTicket: true });
-    else if (key === "roulette") entries.push({ ...base, target: { kind: "tab", tab: "roulette" }, needsTicket: true });
-    else if (key === "stamp") entries.push({ ...base, target: { kind: "tab", tab: "stamp" }, needsTicket: true });
+    else if (key === "roulette") {
+      // Never set up, a draft, or closed with no prize is 준비 중; closed after it ran is 종료 (the screen says the same).
+      const meta = roulette === undefined ? base.meta
+        : roulette === null || roulette.status === "DRAFT" || (roulette.status === "CLOSED" && !roulette.hasPrizes) ? EXTRA_WAITING_WORD
+        : roulette.status === "CLOSED" ? PROGRAM_STATE_WORD.ended : base.meta;
+      entries.push({ ...base, meta, target: { kind: "tab", tab: "roulette" }, needsTicket: true });
+    } else if (key === "stamp") entries.push({ ...base, meta: boothCount === 0 ? EXTRA_WAITING_WORD : base.meta, target: { kind: "tab", tab: "stamp" }, needsTicket: true });
     else if (key === "vote") {
       // 투표/설문 opens whichever vote exists: a published 투표 program is the engage screen's 투표 section, the ranked team
       // vote is the home's vote tab, both are the 참여하기 list that holds them side by side. With neither the row still
@@ -205,7 +246,7 @@ export function homeExtraEntries({ homeMenus, unavailable = [], programs = [], v
       else if (polls.length) entries.push({ ...base, meta: stateMeta(polls, base.meta), target: { kind: "engage", type: "poll" }, needsTicket: true });
       else if (rankedVote) entries.push({ ...base, meta: PLAY_ROWS.vote.meta, target: { kind: "tab", tab: "vote" }, needsTicket: true });
       else entries.push({ ...base, meta: EXTRA_WAITING_WORD, target: { kind: "engage", type: "poll" }, needsTicket: true });
-    } else if (key === "venue") entries.push({ ...base, target: { kind: "venue" }, needsTicket: false });
+    } else if (key === "venue") entries.push({ ...base, meta: venueFilled === false ? EXTRA_WAITING_WORD : base.meta, target: { kind: "venue" }, needsTicket: false });
     else {
       const type = MODULE_TYPE[key];
       if (!type) continue;
@@ -220,5 +261,5 @@ export function homeExtraEntries({ homeMenus, unavailable = [], programs = [], v
 
 /** A signature of what the extras show, for the console to tell whether a setting changes the phone. */
 export function homeExtraSignature(input: HomeExtraInput): { extras: string[] } {
-  return { extras: homeExtraEntries(input).map((entry) => `${entry.key}:${entry.target.kind}:${entry.target.kind === "tab" ? entry.target.tab : entry.target.kind === "engage" ? entry.target.type : entry.target.kind === "program" ? entry.target.id : ""}`) };
+  return { extras: homeExtraEntries(input).map((entry) => `${entry.key}:${entry.meta}:${entry.target.kind}:${entry.target.kind === "tab" ? entry.target.tab : entry.target.kind === "engage" ? entry.target.type : entry.target.kind === "program" ? entry.target.id : ""}`) };
 }

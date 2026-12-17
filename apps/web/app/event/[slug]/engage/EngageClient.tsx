@@ -1284,8 +1284,10 @@ export default function EngageClient({ slug }: { slug: string }) {
   // nothing else of the list is rendered or commandable. The plain /engage address keeps the whole list.
   const focused = requestedProgram ? state.modules.find((module) => module.id === requestedProgram) ?? null : null;
   // The home's row opened a kind (?type=) the event has no published program of: say 준비 중 instead of another kind's list.
-  const homeKind = !focused && !requestedProgram && typeOrder.includes(activeType) && new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).has("type") ? WAITING_KINDS[activeType] : undefined;
-  const waitingKind = !focused && !requestedProgram && !typeOrder.includes(activeType) ? WAITING_KINDS[activeType] : undefined;
+  // One name per kind for the header, the waiting line and the tab: the quiz carries the operator's own menu title when there is one.
+  const kindName = (type: string, fallback: string) => type === "quiz" ? state.quizConfig.menuTitle || HOME_MENU_LABELS.quiz : fallback;
+  const homeKind = !focused && !requestedProgram && typeOrder.includes(activeType) && new URLSearchParams(typeof window === "undefined" ? "" : window.location.search).has("type") && WAITING_KINDS[activeType] ? { ...WAITING_KINDS[activeType], label: kindName(activeType, WAITING_KINDS[activeType].label) } : undefined;
+  const waitingKind = !focused && !requestedProgram && !typeOrder.includes(activeType) && WAITING_KINDS[activeType] ? { ...WAITING_KINDS[activeType], label: kindName(activeType, WAITING_KINDS[activeType].label) } : undefined;
   const currentType = typeOrder.includes(activeType) ? activeType : requestedType ?? (state.quizLive && typeOrder.includes("quiz") ? "quiz" : typeOrder[0]) ?? "";
   // During a live quiz the phone shows the current question only, never the whole list.
   const liveQuiz = state.quizLive;
@@ -1500,7 +1502,7 @@ export default function EngageClient({ slug }: { slug: string }) {
             const url = new URL(window.location.href);
             if (url.searchParams.has("type")) { url.searchParams.set("type", type); window.history.replaceState(window.history.state, "", url); }
           }}>
-              <AttendeeIcon name={typeIcon(type)} size={18} />{type === "quiz" ? state.quizConfig.menuTitle || HOME_MENU_LABELS.quiz : typeLabel(type)}
+              <AttendeeIcon name={typeIcon(type)} size={18} />{kindName(type, typeLabel(type))}
               {todo ? <span className={styles.todoDot} role="img" aria-label="아직 참여하지 않은 프로그램이 있습니다" /> : null}
               {allDone ? <span className={styles.tabDone} role="img" aria-label="제출 완료"><AttendeeIcon name="check" size={16} /></span> : null}
             </button>;

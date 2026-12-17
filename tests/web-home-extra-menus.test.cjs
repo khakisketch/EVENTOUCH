@@ -60,7 +60,7 @@ test('the home lists one row per switched-on feature under the four tiles, in th
   assert.equal(href('만족도 평가'), '/event/demo/engage?type=survey');
   assert.equal(href('포토 이벤트'), '/event/demo/engage?type=photo');
   assert.equal(href('행사 게시판'), '/event/demo/engage?type=board');
-  assert.equal(href('행사장 정보'), '/event/demo#public-venue', 'the venue row opens the guide page\'s place');
+  assert.equal(href('행사장 정보'), '/event/demo?from=home#public-venue', 'the venue row opens the guide page\'s place');
   // The two home tabs are buttons that open the existing tab (no href).
   for (const label of ['럭키드로우', '룰렛 이벤트', '스탬프 투어']) assert.equal(rows.find((row) => row.text.startsWith(label)).tag, 'BUTTON', label);
   assert.equal(rows.some((row) => row.text.startsWith('참여 프로그램 모두 보기')), false, 'the hub row is gone');
@@ -188,12 +188,12 @@ test('extra rows are computed in one library and the console compares the same s
   const theme = read('app/console/events/[id]/page/ThemeWorkspace.tsx');
   assert.match(theme, /\{ label: "홈 아래 추가 메뉴 \(표시·순서\)", keys: \["lucky", "roulette", "vote", "quiz", "qa", "survey", "stamp", "photo", "venue", "board"\] \}/u);
   assert.match(theme, /venueInfo=\{state\.venueFilled && \(showingPublished \? state\.publishedPageFields\.showVenue : state\.pageFields\.showVenue\)\}/u, 'the console phone draws the venue row by the same switch');
-  assert.match(theme, /state\.venueFilled && fields\.showVenue, state\.rankedVote\), fields\.showPrograms\]\);/u, 'a change of the extras or of the program switch counts as a change of the phone');
+  assert.match(theme, /state\.venueFilled && fields\.showVenue, state\.rankedVote, state\.rowState\), fields\.showPrograms\]\);/u, 'a change of the extras or of the program switch counts as a change of the phone');
   // One copy of the module filter, the labels and the program kinds: the console and the content preview read the library's.
   const content = read('app/console/events/[id]/content/ContentWorkspace.tsx');
   assert.match(content, /unavailableMenus: featureUnavailableMenus\(new Set\(features\)\)/u, 'the content preview reads the same facts');
   assert.match(content, /programs: publishedPrograms\(workspace\.modules, new Set\(features\)\)/u);
-  assert.match(theme, /const programOptions: Array<HomeProgram & \{ available: boolean \}> = moduleOptions\(workspace\.modules, enabled\);/u);
+  assert.doesNotMatch(theme, /moduleOptions|moveHomeProgram|개별 프로그램/u, 'the per-program picker and its leftovers are gone from the console');
   assert.match(theme, /const MENU_LABELS = HOME_MENU_LABELS;/u, 'the console 홈 메뉴 screen names the rows the way the phone does');
   const shell = read('app/event/[slug]/home/HomeShell.tsx');
   assert.doesNotMatch(shell, /const PLAY_ROWS|const PROGRAM_KINDS|const programState =/u, 'the hub reads the library\'s rows, kinds and state wording');
@@ -240,4 +240,45 @@ test('the engage screen says 준비 중 per kind when the home opened a kind wit
   assert.match(engage, /\$\{waitingKind\.label\} 준비 중/u);
   assert.match(engage, /운영자가 열면 여기서 참여할 수 있어요\./u);
   assert.match(read('app/event/[slug]/page.tsx'), /행사장 정보 준비 중/u, 'the guide page says so for a venue with nothing entered');
+});
+
+test('the fixed-copy rows say 준비 중 or 종료 from the state they are given, and keep their usual line when not told', () => {
+  const meta = (input, key) => plain(extras.homeExtraEntries({ venueInfo: true, ...input })).find((entry) => entry.key === key).meta;
+  // Not told: the usual line.
+  assert.equal(meta({}, 'roulette'), '돌려서 경품 받기');
+  assert.equal(meta({}, 'stamp'), '부스 인증으로 도장 받기');
+  assert.equal(meta({}, 'venue'), '오시는 길 · 장소 안내');
+  // Roulette: never set up, a draft, closed with no prize = 준비 중; closed after it ran = 종료; open = the usual line.
+  assert.equal(meta({ roulette: null }, 'roulette'), '준비 중');
+  assert.equal(meta({ roulette: { status: 'DRAFT', hasPrizes: true } }, 'roulette'), '준비 중');
+  assert.equal(meta({ roulette: { status: 'CLOSED', hasPrizes: false } }, 'roulette'), '준비 중');
+  assert.equal(meta({ roulette: { status: 'CLOSED', hasPrizes: true } }, 'roulette'), '종료');
+  assert.equal(meta({ roulette: { status: 'OPEN', hasPrizes: true } }, 'roulette'), '돌려서 경품 받기');
+  // Stamp: no booth. Venue: no place entered.
+  assert.equal(meta({ boothCount: 0 }, 'stamp'), '준비 중');
+  assert.equal(meta({ boothCount: 2 }, 'stamp'), '부스 인증으로 도장 받기');
+  assert.equal(meta({ venueFilled: false }, 'venue'), '준비 중');
+  assert.equal(meta({ venueFilled: true }, 'venue'), '오시는 길 · 장소 안내');
+  // The state reaches the drawn home and the console's comparison signature.
+  const row = (props, label) => rowsOf(renderHome({ ...ALL, ...props })).find((item) => item.text.startsWith(label)).text;
+  assert.match(row({ roulette: null, boothCount: 0, venueFilled: false }, '룰렛 이벤트'), /준비 중/u);
+  assert.match(row({ roulette: null, boothCount: 0, venueFilled: false }, '스탬프 투어'), /준비 중/u);
+  assert.match(row({ roulette: null, boothCount: 0, venueFilled: false }, '행사장 정보'), /준비 중/u);
+  assert.notEqual(JSON.stringify(extras.homeExtraSignature({ venueInfo: true, boothCount: 0 })), JSON.stringify(extras.homeExtraSignature({ venueInfo: true, boothCount: 1 })), 'a change of the line is a change of the phone');
+  // The helpers read a workspace the way the console and the public read carry it.
+  assert.deepEqual(plain(extras.homeRowState({ rouletteConfig: { status: 'CLOSED', prizes: [{}] }, booths: [{}], venue: { name: ' ', map: null } })), { roulette: { status: 'CLOSED', hasPrizes: true }, boothCount: 1, venueFilled: false });
+  assert.deepEqual(plain(extras.homeRowState({})), { roulette: null, boothCount: 0, venueFilled: false });
+  assert.equal(extras.venueEntered({ address: '서울' }), true);
+  // The console notes the same rows.
+  assert.deepEqual(plain(extras.emptyExtraMenus([], MODULES, true, { roulette: null, boothCount: 0, venueFilled: false })).slice(0, 3), ['roulette', 'stamp', 'venue']);
+  assert.deepEqual(plain(extras.emptyExtraMenus(['stamp', 'venue'], MODULES, true, { roulette: null, boothCount: 0, venueFilled: false })), ['roulette']);
+});
+
+test('the landing has no story circle, the console keeps the saved per-program picks but no longer draws them', () => {
+  const landing = read('app/event/[slug]/home/AttendeeHomeLanding.tsx');
+  assert.doesNotMatch(landing, /playCircle|HomePlayCircle|remainingLabel/u);
+  const theme = read('app/console/events/[id]/page/ThemeWorkspace.tsx');
+  assert.doesNotMatch(theme, /개별 프로그램|프로그램 \$\{/u);
+  assert.match(theme, /emptyExtraMenus\(state\.unavailableMenus, state\.availablePrograms, state\.rankedVote, state\.rowState\)/u);
+  assert.match(read('lib/attendee-home-menus.ts'), /const programs = \[\.\.\.new Set/u, 'the saved value is still normalized and kept');
 });

@@ -49,7 +49,7 @@ async function main() {
     await editor.getByRole('button', { name: '초안 저장', exact: true }).waitFor();
     await stale.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/page`, { waitUntil: 'networkidle' });
     await stale.getByRole('button', { name: /^홈 메뉴/ }).click();
-    await stale.getByRole('checkbox', { name: '스탬프 투어', exact: true }).uncheck();
+    await stale.getByRole('checkbox', { name: new RegExp('^스탬프 투어') }).uncheck();
     await attendee.goto(`${fixture.baseUrl}/event/${fixture.slug}/home`, { waitUntil: 'networkidle' });
     const attendeeMenu = attendee.getByRole('navigation', { name: '참가 메뉴' });
     const noticeTile = root => root.locator('[data-home-tile="notice"]');
@@ -65,7 +65,7 @@ async function main() {
     await config.getByRole('button', { name: '투표/설문 위로 이동' }).click();
     // 2026-12-17: the home has no row per program any more, so the console no longer offers to pick programs; the roulette is a row of its own.
     assert.equal(await config.getByRole('heading', { name: '개별 참여 프로그램', exact: true }).count(), 0, 'no per-program picker');
-    assert.equal(await config.getByRole('checkbox', { name: '룰렛 이벤트', exact: true }).count(), 1, 'the roulette is one of the extra menus');
+    assert.equal(await config.getByRole('checkbox', { name: new RegExp('^룰렛 이벤트') }).count(), 1, 'the roulette is one of the extra menus');
     await editor.getByRole('radiogroup', { name: '미리보기 대상', exact: true }).getByRole('radio', { name: '첫 방문', exact: true }).click();
     const preview = editor.getByRole('region', { name: /홈 디자인 미리보기/ });
     // 2026-12-16: 공지사항 is one of the four basic tiles and stays; its menu switch decides whether the notices are shown (the stories).
@@ -114,7 +114,7 @@ async function main() {
     const merge = stale.getByRole('group', { name: '실행 확인', exact: true });
     assert.match(await merge.innerText(), /둘 다 바꾼 항목.*홈 메뉴/s);
     await merge.getByRole('button', { name: '내 변경 유지하기', exact: true }).click();
-    assert.equal(await stale.getByRole('checkbox', { name: '스탬프 투어', exact: true }).isChecked(), false, 'local menu edits survive conflict review');
+    assert.equal(await stale.getByRole('checkbox', { name: new RegExp('^스탬프 투어') }).isChecked(), false, 'local menu edits survive conflict review');
     assert.equal((await readWorkspace()).pageExperience.draftVersion, 2, 'conflict review does not save');
     await attendee.reload({ waitUntil: 'networkidle' });
     assert.match(await noticeTile(attendeeMenu).innerText(), /새 공지 1|1개/, 'saved draft remains private');
@@ -132,7 +132,7 @@ async function main() {
     assert.match(await noticeTile(attendeeMenu).innerText(), /아직 없어요/, 'the published menu setting hides the notices');
     // 2026-12-16: the hub keeps the operator's order (투표/설문 before 룰렛) and the home's extra menus are one card under the four tiles.
     const more = attendee.locator('[data-home-extras]');
-    await openPlayHub(more);
+    await openPlayHub(attendee);
     const hubText = await attendee.getByRole('region', { name: '참여할 수 있는 것' }).locator('button, a').allTextContents();
     assert.ok(hubText.findIndex(item => item.includes('투표/설문')) >= 0 && hubText.findIndex(item => item.includes('투표/설문')) < hubText.findIndex(item => item.includes('룰렛 이벤트')));
     await attendee.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();

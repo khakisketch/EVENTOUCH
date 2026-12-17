@@ -4,13 +4,13 @@ import { useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { HOME_FEED_LIMIT, normalizeHomeStyle, readableInk, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type HomeProgram } from "../../../../lib/attendee-home-menus";
-import { HOME_MENU_LABELS, PLAY_KEYS, homeExtraSignature, playMenuKeys } from "../../../../lib/attendee-home-extras";
+import { HOME_MENU_LABELS, PLAY_KEYS, homeExtraSignature, playMenuKeys, type HomeExtraInput, type RouletteRowState } from "../../../../lib/attendee-home-extras";
 import HomeHero from "./HomeHero";
 import AttendeeSurface from "../ui/AttendeeSurface";
 import AttendeeSectionHeader from "../ui/AttendeeSectionHeader";
 import { homeLook } from "../../../../lib/attendee-look";
 import { eventPhase, homeGuideLine, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
-import type { HomePlayCircle, HomeStory } from "./HomeStories";
+import type { HomeStory } from "./HomeStories";
 import HomeExtraMenus from "./HomeExtraMenus";
 import HomeTiles, { type HomeEntryState } from "./HomeTiles";
 import L from "./home-layouts.module.css";
@@ -91,8 +91,12 @@ type AttendeeHomeLandingProps = {
   notices?: Array<{ id: string; title: string; body: string; pinned?: boolean; color?: string; textColor?: string; at?: string }>;
   intro?: string;
   venue?: string;
-  // The roulette's own window (the operator sets start and end): the 참여하기 circle counts it down.
-  roulette?: { open: boolean; endsAt: string | null } | null;
+  // What the roulette row says (준비 중 / 종료 / its usual line): its config status and whether it has prizes; null = never set up, undefined = not told.
+  roulette?: RouletteRowState;
+  /** A place is entered (the 행사장 정보 row says 준비 중 until then); undefined = not told. */
+  venueFilled?: boolean;
+  /** How many booths exist (the 스탬프 투어 row says 준비 중 with none); undefined = not told. */
+  boothCount?: number;
   // The organizer's 참가자 문의처 (or the published venue contact): one quiet line at the bottom, only when set.
   contact?: string;
 };
@@ -101,13 +105,13 @@ const STORY_NOTICES = 10;
 
 // What the menu settings actually put on the home. The console compares two settings by this, so a
 // change nobody can see (the order inside 참여하기) does not count as a different screen.
-export function homeEntries(homeMenus: HomeMenus | undefined, unavailable: HomeOff[] = [], programs: HomeProgram[] = [], hasPrograms = false, venueInfo = false, rankedVote = false) {
+export function homeEntries(homeMenus: HomeMenus | undefined, unavailable: HomeOff[] = [], programs: HomeProgram[] = [], hasPrograms = false, venueInfo = false, rankedVote = false, rows: Pick<HomeExtraInput, "roulette" | "boothCount" | "venueFilled"> = {}) {
   const settings = normalizeHomeMenus(homeMenus);
   return {
     notice: !unavailable.includes("notice") && !settings.hidden.includes("notice" as (typeof settings.hidden)[number]),
     play: playMenuKeys(homeMenus, unavailable, rankedVote).length > 0 || hasPrograms,
     // 추가 메뉴 (2026-12-16): the rows under the four tiles, in the operator's order.
-    extras: homeExtraSignature({ homeMenus, unavailable, programs, venueInfo, rankedVote }),
+    extras: homeExtraSignature({ homeMenus, unavailable, programs, venueInfo, rankedVote, ...rows }),
   };
 }
 
@@ -147,19 +151,20 @@ export default function AttendeeHomeLanding({
   event = { date: null, start: null, end: null },
   notices = [],
   venue = "",
-  roulette = null,
+  roulette,
+  venueFilled,
+  boothCount,
   contact = "",
   onOpen,
 }: AttendeeHomeLandingProps) {
   // Stored or partial styles always read through the same defaults.
   const homeStyle = normalizeHomeStyle(homeStyleInput);
   const layout = homeStyle.layout === "instagram" && !photos.length && !preview ? "tile" : homeStyle.layout;
-  const drawn = homeEntries(homeMenus, unavailable, programs, hasPrograms, venueInfo, rankedVote);
+  const drawn = homeEntries(homeMenus, unavailable, programs, hasPrograms, venueInfo, rankedVote, { roulette, venueFilled, boothCount });
   const feedPhotos = photos.slice(0, HOME_FEED_LIMIT);
   const rootStyle = { "--lay-ink": readableInk(homeStyle.backgroundColor) } as CSSProperties;
   // a1 (white ground, the event color as the accent) unless the agency picked a ground color.
   const look = homeLook(homeStyle, accent);
-  const play = playCircle(drawn.play, programs, roulette, onOpen && !preview ? () => onOpen("play") : undefined);
   const stories: HomeStory[] = [
     ...(drawn.notice ? [...notices].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))).slice(0, STORY_NOTICES).map((notice) => ({
       id: `notice:${notice.id || notice.title}@${notice.at ?? ""}`, kind: "notice" as const, title: notice.title, body: notice.body, pinned: Boolean(notice.pinned), color: notice.color, textColor: notice.textColor, at: notice.at,
@@ -243,6 +248,9 @@ export default function AttendeeHomeLanding({
         programs={programs}
         venueInfo={venueInfo}
         rankedVote={rankedVote}
+        roulette={roulette}
+        venueFilled={venueFilled}
+        boothCount={boothCount}
         ticketPanel={ticketPanel}
         onOpen={onOpen}
         buttonRef={menuButtonRef}
@@ -265,22 +273,6 @@ export default function AttendeeHomeLanding({
   );
 }
 
-// The 참여하기 circle: only while something is open. Its line counts the roulette down when it has an end
-// time; otherwise it says how many programs are open. The key changes with the open set, so the ring
-// lights up again when the operator opens something new.
-function playCircle(enabled: boolean, programs: HomeProgram[], roulette: { open: boolean; endsAt: string | null } | null, onOpen?: () => void): HomePlayCircle | null {
-  if (!enabled) return null;
-  const open = programs.filter((program) => program.status === "OPEN");
-  const rouletteOn = Boolean(roulette?.open);
-  if (!open.length && !rouletteOn) return null;
-  const ids = [...open.map((program) => program.id), ...(rouletteOn ? ["roulette"] : [])].sort();
-  const left = rouletteOn && roulette?.endsAt ? Date.parse(roulette.endsAt) - Date.now() : NaN;
-  const note = Number.isFinite(left) && left > 0
-    ? `룰렛 ${remainingLabel(left)} 남음`
-    : `${ids.length}개 진행 중`;
-  return { key: ids.join(","), note, onOpen };
-}
-
 // The ticket tile's one word (2026-12-10 「입장됐는지 퇴장됐는지」): 입장 전 · 입장 중 · 퇴장, the way the
 // ticket says it (TicketView entryLabel). Only a confirmed ticket has an entry state; after the event the
 // tile just says 입장 QR.
@@ -298,13 +290,6 @@ function phoneHref(contact: string): string | undefined {
   const value = contact.trim();
   if (!/^\+?[0-9][0-9\s()-]{6,}$/.test(value)) return undefined;
   return `tel:${value.replace(/[^0-9+]/g, "")}`;
-}
-
-function remainingLabel(ms: number): string {
-  const minutes = Math.max(1, Math.ceil(ms / 60000));
-  if (minutes < 60) return `${minutes}분`;
-  const hours = Math.floor(minutes / 60);
-  return minutes % 60 ? `${hours}시간 ${minutes % 60}분` : `${hours}시간`;
 }
 
 function formatFeedTime(value: string): string {

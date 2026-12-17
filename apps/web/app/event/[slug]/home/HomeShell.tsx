@@ -13,7 +13,7 @@ import styles from "./home.module.css";
 import { StampBoard, StampDialog, type StampDialogState } from "./StampBoard";
 import { buildStampBoard, isStampBooth, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
 import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey, type HomeOff } from "./AttendeeHomeLanding";
-import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, timetableHasImage, venueHasInfo } from "../../../../lib/attendee-home-extras";
+import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, rouletteRowState, timetableHasImage, venueEntered, venueHasInfo } from "../../../../lib/attendee-home-extras";
 import { koreaClock, parseHomeSessions, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
@@ -203,6 +203,8 @@ type LoadState =
       venue: string;
       /** 행사장 정보 has something to open on the guide page, and the program page is not switched off (추가 메뉴·프로그램 칸). */
       venueInfo: boolean;
+      /** A place is entered (the row's line says 준비 중 until then). */
+      venueFilled: boolean;
       programsOpen: boolean;
       hasTimetable: boolean;
       rankedVote: boolean;
@@ -620,6 +622,7 @@ export default function HomeShell({ slug }: { slug: string }) {
         // 추가 메뉴의 「행사장 정보」 and the 프로그램 tile follow the page builder's own switches, read the way the guide
         // and program pages read them: the venue needs the 장소 안내 feature, the 장소 switch and something entered.
         const venueInfo = publishedPage?.showVenue !== false && venueHasInfo(enabled, asRecord(publicData.workspace)?.venue);
+        const venueFilled = venueEntered(asRecord(publicData.workspace)?.venue);
         const programsOpen = publishedPage?.showPrograms !== false;
         // The program page carries a timetable picture (the public read has it only while the page publishes it), and the ranked
         // team vote has teams: the tile's line and the vote row read these two facts.
@@ -679,6 +682,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               intro,
               venue,
               venueInfo,
+              venueFilled,
               programsOpen,
               hasTimetable,
               rankedVote,
@@ -914,6 +918,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             intro,
             venue,
             venueInfo,
+            venueFilled: false,
             programsOpen,
             hasTimetable,
             rankedVote,
@@ -1310,6 +1315,8 @@ export default function HomeShell({ slug }: { slug: string }) {
           intro={state.intro}
           venue={state.venue}
           venueInfo={state.venueInfo}
+          venueFilled={state.venueFilled}
+          boothCount={state.booths.length}
           programsOpen={state.programsOpen}
           hasTimetable={state.hasTimetable}
           rankedVote={state.rankedVote}
@@ -1318,7 +1325,7 @@ export default function HomeShell({ slug }: { slug: string }) {
           ticketPanel={<PlayNeedTicket slug={slug} recoveryBlocked={recoveryBlocked} organizerContact={organizerContact} />}
           attendee={state.attendee}
           notices={state.notices}
-          roulette={state.rouletteConfig ? { open: state.rouletteConfig.open, endsAt: state.rouletteConfig.endsAt } : null}
+          roulette={rouletteRowState(state.rouletteConfig)}
           contact={state.contact ?? ""}
           photos={state.photos}
           slug={slug}

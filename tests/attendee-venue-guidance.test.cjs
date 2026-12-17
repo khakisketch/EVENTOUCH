@@ -40,7 +40,7 @@ const homeSurface = { homeSurfaceStyle: (style) => ({ '--home-background-color':
 // Class-name stubs for CSS modules: every key reads as its own name.
 const cssModule = () => ({ __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) });
 
-async function renderVenue(venue, published, features = ['venue'], program = [], extra = {}) {
+async function renderVenue(venue, published, features = ['venue'], program = [], extra = {}, searchParams = undefined) {
   const source = fs.readFileSync(path.join(web, 'app/event/[slug]/page.tsx'), 'utf8');
   const code = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
@@ -97,7 +97,7 @@ async function renderVenue(venue, published, features = ['venue'], program = [],
       throw new Error(`Unexpected dependency: ${id}`);
     },
   });
-  return renderToStaticMarkup(await exports.default({ params: Promise.resolve({ slug: 'fixture' }) }));
+  return renderToStaticMarkup(await exports.default({ params: Promise.resolve({ slug: 'fixture' }), ...(searchParams ? { searchParams: Promise.resolve(searchParams) } : {}) }));
 }
 
 test('venue description alone renders as escaped, multiline guidance when venue is shown', async () => {
@@ -139,7 +139,9 @@ test('an empty or non-string venue description does not invent a section', async
   for (const description of ['', null, { text: 'not text' }]) {
     const html = await renderVenue({ description }, { showVenue: true });
     assert.doesNotMatch(html, /<details id="public-venue"/);
-    assert.match(html, /행사장 정보 준비 중/, 'the home\'s 행사장 정보 row still lands on a line that says the place is being prepared');
+    assert.doesNotMatch(html, /행사장 정보 준비 중|id="public-venue"/, 'a visitor who did not come from the home row sees nothing (as before)');
+    const fromHome = await renderVenue({ description }, { showVenue: true }, ['venue'], [], {}, { from: 'home' });
+    assert.match(fromHome, /행사장 정보 준비 중/, 'the home\'s 행사장 정보 row lands on a line that says the place is being prepared');
   }
 });
 

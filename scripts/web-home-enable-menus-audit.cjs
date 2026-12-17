@@ -101,6 +101,23 @@ async function main() {
     assert.ok(Math.abs(roulette.top - (lucky.top + lucky.height)) <= 2, `the roulette row sits directly below the lucky draw (${lucky.top}+${lucky.height} vs ${roulette.top})`);
     assert.equal(roulette.tag, 'BUTTON');
     for (const row of ROWS.filter(item => item.type)) assert.match(all.find(item => item.label === row.label).text, /준비 중/, `${row.label} says 준비 중 while nothing is open`);
+    // The fixed-copy rows say 준비 중 / 종료 from the same state the screens read (2026-12-17).
+    {
+      const ws = await readWorkspace();
+      const config = ws.rouletteConfig;
+      const rouletteWaiting = !config || config.status === 'DRAFT' || (config.status === 'CLOSED' && !(config.prizes ?? []).length);
+      const rouletteText = all.find(item => item.label === '룰렛 이벤트').text;
+      if (rouletteWaiting) assert.match(rouletteText, /준비 중/, 'the roulette row says 준비 중 with no config, a draft or no prize');
+      else if (config.status === 'CLOSED') assert.match(rouletteText, /종료/, 'a closed roulette that ran says 종료');
+      else assert.doesNotMatch(rouletteText, /준비 중|종료/, 'an open roulette keeps its usual line');
+      const stampText = all.find(item => item.label === '스탬프 투어').text;
+      if (!(ws.booths ?? []).length) assert.match(stampText, /준비 중/, 'the stamp row says 준비 중 with no booth');
+      else assert.doesNotMatch(stampText, /준비 중/, 'a stamp tour with booths keeps its usual line');
+      const placeEntered = Object.values(ws.venue ?? {}).some(value => typeof value === 'string' && value.trim());
+      const venueText = all.find(item => item.label === '행사장 정보').text;
+      if (!placeEntered) assert.match(venueText, /준비 중/, 'the venue row says 준비 중 with no place entered');
+      else assert.doesNotMatch(venueText, /준비 중/, 'an entered place keeps its usual line');
+    }
     assert.equal(all.filter(row => row.locked).length, 0, 'a ticket holder has no locked row');
     assert.deepEqual(await extras(phone).locator('a, button').evaluateAll(nodes => nodes.filter(node => node.getBoundingClientRect().height < 44).map(node => node.textContent)), [], 'every row is at least 44px');
     await phone.screenshot({ path: path.join(out, 'home-all-390.png'), fullPage: true });
@@ -169,7 +186,16 @@ async function main() {
           if (!boothCount) await page.getByText('스탬프 투어는 준비 중이에요').waitFor();
         } else if (row.label === '행사장 정보') {
           await page.waitForURL(url => url.pathname === `/event/${fixture.slug}` && url.hash === '#public-venue');
-          if (venueEmpty) await page.getByText('행사장 정보 준비 중').waitFor();
+          if (venueEmpty) {
+            await page.getByText('행사장 정보 준비 중').waitFor();
+            assert.match(page.url(), /[?&]from=home/, 'the row opens the guide page with ?from=home');
+            await page.screenshot({ path: path.join(out, `guide-from-home-${size.width}.png`), fullPage: true });
+            // A visitor who did not come from the row (a QR code) sees nothing about the empty place.
+            await page.goto(`${new URL(page.url()).origin}/event/${fixture.slug}`, { waitUntil: 'networkidle' });
+            await page.getByText('행사 소개').first().waitFor();
+            assert.equal(await page.getByText('행사장 정보 준비 중').count(), 0, 'no empty-place line for a visitor who did not come from the home row');
+            await page.screenshot({ path: path.join(out, `guide-plain-${size.width}.png`), fullPage: true });
+          }
           else await page.locator('#public-venue').waitFor();
         }
         await noOverflow(page, at(`${row.label} screen`));

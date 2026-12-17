@@ -281,9 +281,9 @@ async function main() {
     await operator.goto(`${fixture.baseUrl}/console/events/${fixture.eventId}/page`, { waitUntil: 'networkidle' });
     await operator.getByRole('button', { name: /^홈 메뉴/ }).click();
     const config = operator.locator('fieldset').filter({ has: operator.getByText('메뉴 표시와 순서', { exact: true }) });
-    for (const label of EXTRAS) assert.equal(await config.getByRole('checkbox', { name: label, exact: true }).isChecked(), true, `console: ${label} is on by default`);
+    for (const label of EXTRAS) assert.equal(await config.getByRole('checkbox', { name: new RegExp('^' + label.replace(/[()]/g, '\\$&')) }).isChecked(), true, `console: ${label} is on by default`);
     assert.equal(await config.getByRole('button', { name: '공지사항 위로 이동' }).count(), 0, 'a group of one has no reorder buttons');
-    await config.getByRole('checkbox', { name: '스탬프 투어', exact: true }).uncheck();
+    await config.getByRole('checkbox', { name: new RegExp('^스탬프 투어') }).uncheck();
     await config.getByRole('checkbox', { name: '행사 게시판', exact: true }).uncheck();
     await operator.screenshot({ path: path.join(out, 'console-menus-1280.png'), fullPage: true });
     // The draft is private: the attendee home does not change until it is published.

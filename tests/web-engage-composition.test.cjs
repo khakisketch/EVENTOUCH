@@ -93,7 +93,7 @@ test('the hub opens with the compact heading and the attendee\'s own progress', 
 });
 
 test('kind tabs and cards carry a kind icon; the way out is a quiet list on the page ink', () => {
-  assert.match(client, /<AttendeeIcon name=\{typeIcon\(type\)\} size=\{18\} \/>\{type === "quiz" \? state\.quizConfig\.menuTitle \|\| HOME_MENU_LABELS\.quiz : typeLabel\(type\)\}/u);
+  assert.match(client, /<AttendeeIcon name=\{typeIcon\(type\)\} size=\{18\} \/>\{kindName\(type, typeLabel\(type\)\)\}/u);
   assert.match(client, /className=\{styles\.kindIcon\} aria-hidden="true"/u);
   assert.match(css, /summary span\[data-state\]\s*\{/u, 'the state chip rule no longer catches the icon');
   // Reopened 2026-11-20: the way out is AttendeeListRow rows in one soft card (white on an a2 ground).
