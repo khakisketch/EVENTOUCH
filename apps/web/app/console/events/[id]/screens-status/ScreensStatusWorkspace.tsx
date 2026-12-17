@@ -64,6 +64,27 @@ function openScreenDrawer(eventId: string, tab?: "screens") {
   window.dispatchEvent(new CustomEvent("eventouch:open-screen-control", { detail: tab ? { eventId, tab } : { eventId } }));
 }
 
+/** 행사 대형 화면의 공개 주소(현재 origin 기준 절대 주소)와 복사 버튼. 주소는 토큰이 아니라 공개 slug다. */
+function MainScreenAddress({ slug }: { slug: string }) {
+  const [origin, setOrigin] = useState("");
+  const [copy, setCopy] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  useEffect(() => { setOrigin(window.location.origin); }, []);
+  const address = `${origin}/screen/${encodeURIComponent(slug)}`;
+  async function copyAddress() {
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopy({ tone: "ok", text: "주소를 복사했습니다." });
+    } catch { setCopy({ tone: "bad", text: "복사하지 못했습니다. 주소를 직접 선택해 복사하세요." }); }
+  }
+  return (
+    <div className={styles.address}>
+      <p className={styles.addressText} data-screen-address="main">{address}</p>
+      <ProductButton type="button" variant="ghost" onClick={() => void copyAddress()}>주소 복사</ProductButton>
+      {copy ? <p className={styles.note} role={copy.tone === "bad" ? "alert" : "status"} data-tone={copy.tone}>{copy.text}</p> : null}
+    </div>
+  );
+}
+
 export default function ScreensStatusWorkspace({ eventId }: { eventId: string }) {
   const [context, setContext] = useState<{ screen: ProgramScreen; workspace: Record<string, unknown> } | null>(null);
   const [contextRead, setContextRead] = useState<"loading" | "ready" | "error">("loading");
@@ -174,6 +195,7 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
           {screen.slug ? (
             <PreviewFrame src={`/screen/${encodeURIComponent(screen.slug)}`} title="행사 대형 화면 실시간 미리보기" />
           ) : <p className={styles.note} role="status">대형 화면 주소를 확인하는 중입니다.</p>}
+          {screen.slug ? <MainScreenAddress slug={screen.slug} /> : null}
           {screen.slug ? (
             <div className={styles.foot}>
               <ProductLink variant="ghost" href={`/screen/${encodeURIComponent(screen.slug)}`} target={`eventouch-screen-${encodeURIComponent(screen.slug)}`}>대형 화면 열기</ProductLink>
@@ -192,6 +214,10 @@ export default function ScreensStatusWorkspace({ eventId }: { eventId: string })
               </div>
               <p className={styles.shows}>{shows}</p>
               <PreviewFrame src={`/display/preview/${encodeURIComponent(eventId)}/${encodeURIComponent(item.id)}`} title={`${item.name} 실시간 미리보기`} />
+              <p className={styles.note} data-screen-address-note="independent">
+                주소는 만들거나 재발급할 때 한 번만 보입니다. 잃어버렸으면 대형 화면 바꾸기 › 독립 스크린에서{" "}
+                <ProductButton type="button" variant="ghost" className={styles.inlineLink} aria-haspopup="dialog" onClick={() => openScreenDrawer(eventId, "screens")}>주소를 재발급</ProductButton>하세요.
+              </p>
               {canChange ? (
                 <div className={styles.foot}>
                   <ProductButton type="button" variant="ghost" aria-expanded={openId === item.id} aria-controls={`screen-change-${item.id}`} onClick={() => setOpenId(openId === item.id ? null : item.id)}>화면 바꾸기</ProductButton>

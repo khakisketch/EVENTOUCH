@@ -187,7 +187,7 @@ export default function TemplateEditorDrawer({
           <div className={styles.varChips} role="group" aria-label="변수 넣기">
             {TEMPLATE_VARIABLE_NAMES.map(name => <button key={name} type="button" className={styles.varChip} disabled={messagesLocked || templateRecoveryLocked || busyAction === "template" || editingArchived} onClick={() => onInsertVariable(name)}>{`{{${name}}}`}</button>)}
           </div>
-          <p className={styles.help} id="template-variables">위 변수를 누르면 커서 위치에 들어갑니다. 받는 사람마다 이름·행사 정보로 바뀝니다. 럭키번호는 추첨·투표에서 먼저 발급하세요.</p>
+          <p className={styles.help} id="template-variables">위 변수를 누르면 커서 위치에 들어갑니다. 받는 사람마다 이름·행사 정보로 바뀝니다. 럭키번호는 럭키드로우·투표에서 먼저 발급하세요.</p>
           {templateDraft.channel === "ALIMTALK" ? <p className={styles.help}>공급사(Solapi)에서 승인받은 ID와 문구를 확인해 등록하세요. 승인 문구의 {"#{이름}"} 같은 변수는 위의 {"{{이름}}"} 형식으로 입력하며, 변수명은 제공된 개인화 정보와 같아야 합니다.</p> : null}
           {templateFieldError?.field === "body" ? <p className={styles.fieldError} id="template-body-error" role="alert">{templateFieldError.message}</p> : null}
         </div>

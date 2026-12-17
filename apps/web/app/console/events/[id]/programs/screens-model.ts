@@ -9,7 +9,7 @@ export const CHECKIN_SECONDS = [5, 10, 15, 20, 25, 30] as const;
 export const CHECKIN_SECONDS_DEFAULT = 10;
 
 export type ScreenContent =
-  | { kind: "follow" | "rotation" | "welcome" | "timetable" | "attendance" }
+  | { kind: "follow" | "rotation" | "welcome" | "timetable" | "attendance" | "quiz" }
   | { kind: "program"; display: Record<string, unknown> }
   | { kind: "checkins"; deskId: string; showSeconds: number };
 
@@ -49,7 +49,7 @@ function text(value: unknown, fallback = ""): string {
 }
 
 const STATES = new Set<ScreenPresenceState>(["connected", "lost", "never", "revoked"]);
-const CONTENT_KINDS = new Set(["follow", "rotation", "welcome", "timetable", "attendance", "program", "checkins"]);
+const CONTENT_KINDS = new Set(["follow", "rotation", "welcome", "timetable", "attendance", "quiz", "program", "checkins"]);
 
 function parseContent(value: unknown): ScreenContent {
   const item = record(value);
@@ -141,9 +141,10 @@ const FIXED_LABELS: Record<string, string> = {
   rotation: "자동 순환",
   timetable: "타임테이블",
   attendance: "입장 현황",
+  quiz: "퀴즈 진행",
 };
 
-export const DRAW_READY_PREFIX = "추첨 준비";
+export const DRAW_READY_PREFIX = "럭키드로우 준비";
 
 export function deskContentLabel(deskName: string): string {
   return `데스크 체크인 결과 · ${deskName}`;
@@ -194,12 +195,12 @@ export function liveDrawPrograms(workspace: Record<string, unknown> | null, opti
       if (!Array.isArray(result.winners) || !result.winners.some((winner) => { const row = record(winner); return row && row.cancelled !== true; })) continue;
       if (resultAt === null || Date.parse(result.at) > Date.parse(resultAt)) resultAt = result.at;
     }
-    return [{ id: item.id, moduleId: item.moduleId, name: text(item.name) || "이름 없는 추첨", offerable, resultAt }];
+    return [{ id: item.id, moduleId: item.moduleId, name: text(item.name) || "이름 없는 럭키드로우", offerable, resultAt }];
   });
 }
 
 export function contentChoices(options: LiveDisplayOptions, desks: ScreenDesk[], programs: ScreenDrawProgram[] = []): ContentChoice[] {
-  const fixed: ContentChoice[] = (["follow", "welcome", "rotation", "timetable", "attendance"] as const)
+  const fixed: ContentChoice[] = (["follow", "welcome", "rotation", "timetable", "attendance", "quiz"] as const)
     .map((kind) => ({ value: `${kind}|`, label: FIXED_LABELS[kind], group: "fixed" as const }));
   const deskChoices: ContentChoice[] = desks.map((desk) => ({ value: `checkins|${desk.id}`, label: deskContentLabel(desk.name), group: "desk" as const }));
   const program: ContentChoice[] = displayChoices(options)
@@ -217,7 +218,7 @@ export function checkinSeconds(value: unknown): number {
 /** The `content` of screen.content.set for one picker value, or null when the choice cannot be built. */
 export function contentPayload(choice: string, showSeconds: number = CHECKIN_SECONDS_DEFAULT): ScreenContent | null {
   const [type, target] = choice.split("|");
-  if (type === "follow" || type === "welcome" || type === "rotation" || type === "timetable" || type === "attendance") return { kind: type };
+  if (type === "follow" || type === "welcome" || type === "rotation" || type === "timetable" || type === "attendance" || type === "quiz") return { kind: type };
   if (type === "checkins") return target ? { kind: "checkins", deskId: target, showSeconds: checkinSeconds(showSeconds) } : null;
   if (type === "drawready") {
     const [, moduleId, programId] = choice.split("|");

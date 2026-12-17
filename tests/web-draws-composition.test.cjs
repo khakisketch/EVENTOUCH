@@ -89,12 +89,12 @@ test('Reopened 2026-11-20: previews are device simulators drawn at real size', (
 
 // Reopened 2026-11-20 (참여 이벤트 통합): the draws stage is where a draw-type event is run, reached from the
 // one event list. Its route, heading, ids and #hash selection stay for deep links, audits and handoffs.
-// Reopened 2026-12-01 (structure pass, option A): 추첨·투표 only runs stages; its one header link goes to 참여 이벤트, where stages are made.
+// Reopened 2026-12-01 (structure pass, option A): 럭키드로우·투표 only runs stages; its one header link goes to 참여 이벤트, where stages are made.
 // The program dialog still opens from the ?new=program template link, not from a header button.
-test('Reopened 2026-11-20: the stage links back to 참여 프로그램 and opens 추첨 프로그램 만들기 from the template', () => {
+test('Reopened 2026-11-20: the stage links back to 참여 프로그램 and opens 럭키드로우 만들기 from the template', () => {
   // Reopened 2026-12-01 (공통 부분 일관성): the link is the entered screen's one back link above the title, not a button at the header right.
   // v1.2 (2026-12-17): 무대 진행 is no longer an entered screen: the back link to 참여 프로그램 is gone. The stage is a tab of its menu row
-  // (럭키드로우: 추첨 목록 | 무대 진행 | 경품 지급; 투표/설문: 투표 목록 | 순위 투표), drawn in the header's one titleSwitch slot.
+  // (럭키드로우: 럭키드로우 목록 | 무대 진행 | 경품 지급; 투표/설문: 투표 목록 | 순위 투표), drawn in the header's one titleSwitch slot.
   assert.doesNotMatch(workspace, /back=\{\{/u, 'no back link above the title');
   assert.match(workspace, /const stagePageId = focus === "vote" \? "drawsVote" : "draws";/u);
   assert.match(workspace, /const stageSwitch = focus === "vote" \? <PollViewSwitch eventId=\{eventId\} current="drawsVote" \/> : <LuckyDrawViewSwitch eventId=\{eventId\} current="draws" \/>;/u, 'the stage names its row\'s tabs');
@@ -112,7 +112,7 @@ test('Reopened 2026-11-20: shared parts and tokens, run action and winners first
   assert.match(workspace, /import StatusPill(?:, \{ type StatusPillTone \})? from "\.\.\/\.\.\/\.\.\/console-ui\/StatusPill"/u);
   assert.match(workspace, /import ConsoleEmptyState from "\.\.\/\.\.\/\.\.\/console-ui\/ConsoleEmptyState"/u);
   assert.doesNotMatch(workspace, /styles\.stageKicker|styles\.empty\b|styles\.programWinners/u, 'hand-made kicker and empty blocks are gone');
-  assert.match(workspace, /<ConsoleEmptyState title="아직 추첨 결과가 없습니다\."/u, 'the empty winners state keeps its text');
+  assert.match(workspace, /<ConsoleEmptyState title="아직 럭키드로우 결과가 없습니다\."/u, 'the empty winners state keeps its text');
   assert.match(workspace, /<p className=\{styles\.winnersTitle\}>당첨자<\/p>/u, 'winners are a titled card group');
   assert.ok(workspace.indexOf('className={styles.stageAct}') < workspace.indexOf('className={styles.winners}'), 'run action precedes the winners');
   assert.match(css, /\.stagePreview \{ order: 3; \}/u, 'on phones the facts, run button and winners come before the audience preview');
@@ -169,10 +169,10 @@ test('Reopened 2026-11-24: an empty tool shows a dashed phone and the page\'s on
   assert.match(heroes[0], /variant="primary"/u);
   assert.equal((workspace.match(/variant=\{heroPrimary \? "secondary" : "primary"\}/gu) || []).length, 3, 'roulette save, the lucky batch button and the no-stages link yield to the hero');
   assert.match(workspace, /const heroPrimary = emptyMode && activeRow\.next !== null;/u);
-  // Header (2026-12-01): the 추첨 프로그램 만들기 button and the white 참여 이벤트 button are gone.
+  // Header (2026-12-01): the 럭키드로우 만들기 button and the white 참여 이벤트 button are gone.
   // v1.2 (2026-12-17): the back link to 참여 프로그램 (label "프로그램") is gone too; the row's tabs lead back to the list.
   assert.doesNotMatch(workspace, /label: "프로그램"/u);
-  assert.doesNotMatch(workspace, /<ProductButton[^>]*>추첨 프로그램 만들기<\/ProductButton>/u);
+  assert.doesNotMatch(workspace, /<ProductButton[^>]*>럭키드로우 만들기<\/ProductButton>/u);
   // The blue "공개 상태로 전환한 무대만…" line is gone; the same hand-off is a quiet line beside the empty phone.
   assert.doesNotMatch(workspace, /공개 상태로 전환한 무대만|stagePrerequisiteActions/u);
   assert.match(workspace, /<div className=\{styles\.drawHint\}>/u, 'the hidden-stage hand-off stays a quiet line');
@@ -180,7 +180,7 @@ test('Reopened 2026-11-24: an empty tool shows a dashed phone and the page\'s on
   assert.doesNotMatch(workspace, /공개한 추첨 무대만 여기서 실행할 수 있어요|참여 이벤트에서 추첨 무대를 만들고 공개하세요/u);
   // The empty state is true only when every stage card is still an empty tool; with any card that has content it is omitted.
   assert.match(workspace, /const noStages = canWriteDraws && state\.drawEnabled && !state\.drawPrograms\.length && !state\.drawModules\.length && rows\.every\(\(row\) => row\.empty\);/u);
-  assert.match(workspace, /<div className=\{styles\.noStages\}>[\s\S]*공개한 추첨 프로그램이 아직 없어요[\s\S]*위 카드는 이 행사의 기본 도구예요[\s\S]*프로그램에서 만들기<\/ProductLink>/u);
+  assert.match(workspace, /<div className=\{styles\.noStages\}>[\s\S]*공개한 럭키드로우 프로그램이 아직 없어요[\s\S]*위 카드는 이 행사의 기본 도구예요[\s\S]*프로그램에서 만들기<\/ProductLink>/u);
   // Only an EMPTY card is status-only (its detail carries the orange step); a card with a live next step keeps that button for field speed.
   assert.match(workspace, /\{row\.next && !row\.empty \? <ProductButton type="button" variant="secondary" className=\{styles\.pickNext\}/u, 'an empty tool\'s card has no button of its own; cards with content keep theirs');
   assert.doesNotMatch(workspace, /<StatusPill[^>]*className=\{styles\.stageStatus\}>\{activeRow\.pill\.label\}/u, 'the empty detail does not repeat the card pill');

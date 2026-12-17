@@ -243,13 +243,12 @@ test('v1.1 행사 리허설: 등록 → 입장 → 부스 이용권 → 퀴즈 �
     for (const text of [JSON.stringify(await publicView()), JSON.stringify(await ticketView(people.p1)), JSON.stringify(await ticketView(people.p2))]) {
       assert.ok(!text.includes('autoGrade') && !text.includes('manualGrade') && !text.includes('Republic of Korea') && !text.includes('"result"'), '공개 전에는 정답·채점이 어디에도 없다');
     }
-    await ok('quiz.live.next', { expectedRevision: 2 }); // CLOSED
-    await ok('quiz.live.next', { expectedRevision: 3 }); // REVEAL
+    await ok('quiz.live.next', { expectedRevision: 2 }); // REVEAL (마감과 정답 공개가 한 번에)
     const revealed = (await publicView()).workspace.modules.find((m) => m.id === q1.id);
     assert.deepEqual(revealed.answers, ['Republic of Korea', '한국']);
     assert.equal((await ticketView(people.p1)).workspace.responses[0].result, 'CORRECT');
     assert.equal((await ticketView(people.p2)).workspace.responses[0].result, 'INCORRECT');
-    const ended = await ok('quiz.live.end', { expectedRevision: 4 });
+    const ended = await ok('quiz.live.end', { expectedRevision: 3 });
     assert.equal(ended.quizLive.active, false);
     // 고객 리포트 집계: 위의 같은 응답에서 정답 1건
     const report = await ok('report.create', { title: '리허설 결과' });

@@ -173,7 +173,7 @@ export function parseLiveModel(
   const drawPrograms: LiveDrawProgram[] = enabled.has("draw") ? records(workspace.drawPrograms).flatMap((program) => {
     if (typeof program.id !== "string") return [];
     return [{
-      id: program.id, moduleId: text(program.moduleId), name: text(program.name, "이름 없는 추첨"),
+      id: program.id, moduleId: text(program.moduleId), name: text(program.name, "이름 없는 럭키드로우"),
       quota: typeof program.quota === "number" ? program.quota : 0,
       revision: typeof program.revision === "number" && Number.isSafeInteger(program.revision) && program.revision >= 0 ? program.revision : 0,
       status: text(program.status, "DRAFT"),

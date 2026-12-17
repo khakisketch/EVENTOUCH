@@ -11,3 +11,7 @@
 .preview { display: block; width: 1280px; height: 720px; border: 0; background: var(--stage); pointer-events: none; }
 .change { display: grid; gap: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--line); }
 .change [data-product-variant], .change select { min-height: 44px; }
+.address { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
+.addressText { flex: 1 1 14ch; min-width: 0; margin: 0; color: var(--ink); font-size: var(--text-sm); word-break: break-all; overflow-wrap: anywhere; }
+.address .note { flex-basis: 100%; }
+.inlineLink { display: inline; min-height: 44px; padding-inline: 0; vertical-align: baseline; text-decoration: underline; }

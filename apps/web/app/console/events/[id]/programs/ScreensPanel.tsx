@@ -127,7 +127,6 @@ function ScreenRow({ screen, label, canManage, locked, ended, expanded, selected
       {canManage && expanded ? (
         <div className={styles.manageBox} id={manageId}>
           <section aria-label="이름 변경">
-            <h4>이름 변경</h4>
             <form className={styles.inline} onSubmit={(event: FormEvent) => {
               event.preventDefault();
               if (renameIssue || locked || nameValue.trim() === screen.name) return;
@@ -145,14 +144,12 @@ function ScreenRow({ screen, label, canManage, locked, ended, expanded, selected
             {renderNotes(`${screen.id}:name`)}
           </section>
           <section aria-label="화면 내용">
-            <h4>화면 내용</h4>
             <p className={styles.note}>지금: <b>{label}</b></p>
-            <ContentPicker idBase={manageId} options={options} desks={desks} programs={programs} disabled={locked} actionLabel="이 스크린에 적용" onSubmit={onAskContent} />
+            <ContentPicker compact idBase={manageId} options={options} desks={desks} programs={programs} disabled={locked} actionLabel="이 스크린에 적용" onSubmit={onAskContent} />
             {renderAsk(screen.id, ["content"])}
             {renderNotes(screen.id)}
           </section>
           <section aria-label="주소와 삭제">
-            <h4>주소</h4>
             <div className={styles.actions}>
               <ProductButton type="button" variant="ghost" disabled={locked || ended} title={ended ? ENDED_REASON : undefined} onClick={() => onAskDanger("reissue")}>주소 재발급</ProductButton>
               <ProductButton type="button" variant="ghost" disabled={locked || Boolean(screen.revokedAt)} onClick={() => onAskDanger("revoke")}>접근 해제</ProductButton>
@@ -408,7 +405,7 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, eventEnded
       <section className={styles.section} aria-labelledby={`${uid}-screens`}>
         <h3 id={`${uid}-screens`} className={styles.sectionTitle} tabIndex={-1} data-screens-heading="">독립 스크린 {screens.length}대 · 연결 {connected}대</h3>
         <p className={styles.note}>
-          스크린마다 고유 주소로 여는 읽기 전용 화면입니다. <b>연결됨</b>은 최근에 서버와 통신했다는 뜻이며, 전원이나 화면이 실제로 나오는지는 보장하지 않습니다.
+          TV마다 고유 주소로 여는 화면입니다.
         </p>
 
         {read === "forbidden" ? <ConsoleNotice tone="info" role="status">이 계정은 독립 스크린을 볼 수 없습니다. 행사 운영 권한이 필요합니다.</ConsoleNotice> : null}
@@ -445,13 +442,13 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, eventEnded
 
         {screens.length ? (
           <>
-            {canWriteHere ? (
+            {canWriteHere && screens.length >= 2 ? (
               <div className={styles.listHead}>
                 <label className={styles.check}>
                   <input type="checkbox" checked={allSelected} aria-label="스크린 전체 선택"
                     onChange={() => setSelected(allSelected ? [] : screens.map((screen) => screen.id))} />
                 </label>
-                <span>{liveSelected.length ? `${liveSelected.length}대 선택` : "여러 대를 고르면 같은 화면을 한 번에 적용할 수 있습니다"}</span>
+                <span>{liveSelected.length ? `${liveSelected.length}대 선택` : "전체 선택"}</span>
               </div>
             ) : null}
             <ul className={styles.ledger} aria-label="독립 스크린 목록">
@@ -476,7 +473,7 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, eventEnded
         ) : null}
         {renderNotes(SCOPE_LIST)}
 
-        {canWriteHere && screens.length ? (
+        {canWriteHere && screens.length >= 2 && (liveSelected.length > 0 || bulk) ? (
           <div className={styles.bulk} data-screens-bulk>
             <div className={styles.bulkButtons}>
               <ProductButton type="button" variant="ghost" disabled={locked || liveSelected.length === 0} aria-expanded={bulk === "selection"} data-bulk-trigger="selection"
@@ -501,10 +498,10 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, eventEnded
       </section>
 
       {view && policy && form && read !== "forbidden" ? (
-        <section className={`${styles.section} ${styles.policy}`} aria-labelledby={`${uid}-policy`}>
-          <h3 id={`${uid}-policy`} className={styles.sectionTitle}>공개 정보</h3>
+        <details className={`${styles.section} ${styles.policy}`} data-screens-policy="">
+          <summary className={styles.policySummary}>공개 정보 · 현재: {policySummary(policy)}</summary>
           <p className={styles.note}>공개 스크린은 기본적으로 개인정보를 보이지 않습니다. 이름·소속을 보이려면 아래에서 고르고, 참가자에게 알렸는지 확인하세요. 연락처·이메일·사번·개인 QR은 어떤 설정에서도 나가지 않습니다.</p>
-          <p className={styles.note}>추첨 당첨자 이름은 기존 추첨 공개 설정을 따릅니다.</p>
+          <p className={styles.note}>럭키드로우 당첨자 이름은 럭키드로우 공개 설정을 따릅니다.</p>
           {!canPolicy ? <ConsoleNotice tone="info" role="note">공개 정보는 행사 설정 권한이 있는 운영자만 바꿀 수 있습니다.</ConsoleNotice> : null}
           {draftStale ? <ConsoleNotice tone="warning" role="status">{POLICY_CHANGED_NOTE}</ConsoleNotice> : null}
           <ConsoleChoiceGroup id={`${uid}-policy-name`} label="이름" value={form.name} options={NAME_POLICY_CHOICES} disabled={policyLocked || policyAsking}
@@ -523,9 +520,8 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, eventEnded
           {renderNotes(SCOPE_POLICY)}
           <div className={styles.policyActions}>
             <ProductButton type="button" variant="ghost" data-policy-save="" disabled={policyLocked || !policyDirty(policy, form) || !policyWrite(policy, form)} onClick={savePolicy}>공개 정보 저장</ProductButton>
-            <span className={styles.note}>현재: {policySummary(policy)}</span>
           </div>
-        </section>
+        </details>
       ) : null}
 
       {issued ? (

@@ -61,8 +61,8 @@ test('경품 지급 stays reachable and lit when 추첨 is off: it hangs under a
   assert.match(shell, /eventMenuShortcuts\(id, eventId \?\? undefined, query, menuContext\)/u);
   // The booth screen links to 경품 지급 too (a visible route in, without search).
   assert.match(read('events/[id]/operations/OperationsWorkspace.tsx'), /consolePageHref\("rewards", eventId\)/u);
-  // 추첨 목록 is not drawn as a tab while 추첨 is off.
-  assert.match(read('console-ui/ConsoleViewSwitch.tsx'), /label: "추첨 목록", show: eventFeatures === null \|\| eventFeatures\.includes\("draw"\)/u);
+  // 럭키드로우 목록 is not drawn as a tab while 추첨 is off.
+  assert.match(read('console-ui/ConsoleViewSwitch.tsx'), /label: "럭키드로우 목록", show: eventFeatures === null \|\| eventFeatures\.includes\("draw"\)/u);
 });
 
 test('content tab moves go through the console draft guard and keep the query', () => {
@@ -87,7 +87,7 @@ test('the close flow can close both the stage and the rank vote, under the new m
   const flow = read('events/[id]/reports/EventCloseFlow.tsx');
   assert.match(flow, /\/draws`\)\}>무대 진행에서 닫기</u);
   assert.match(flow, /\/draws\/vote`\)\}>순위 투표에서 닫기</u);
-  assert.doesNotMatch(flow, /추첨·투표에서 닫기/u);
+  assert.doesNotMatch(flow, /럭키드로우·투표에서 닫기/u);
 });
 
 test('the dashboard keeps its first screen short on phones: the tab row is a link there, not a row', () => {

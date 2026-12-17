@@ -70,7 +70,7 @@ type Report = {
 const REPORT_SOURCE_LABELS = {
   venue: "행사 장소", participants: "참가자", checks: "입장 기록", responses: "응답",
   modules: "참여 프로그램", groups: "참가자 그룹", booths: "부스", questions: "질문",
-  photos: "사진", survey: "설문 응답", draw: "추첨",
+  photos: "사진", survey: "설문 응답", draw: "럭키드로우",
 } as const;
 type ReportSource = keyof typeof REPORT_SOURCE_LABELS;
 type ReportSources = Record<ReportSource, boolean>;
@@ -130,7 +130,7 @@ const MODULE_TYPE_LABELS: Record<string, string> = {
   poll: "투표",
   quiz: "퀴즈",
   qa: "Q&A",
-  draw: "추첨",
+  draw: "럭키드로우",
   survey: "만족도",
   stamp: "스탬프",
   photo: "사진",

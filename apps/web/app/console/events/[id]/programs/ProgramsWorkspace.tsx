@@ -46,7 +46,7 @@ import { ScreenAction, type ScreenActionProps } from "./ScreenControls";
 import { followScreenSuffix, useFollowScreenCount, type FollowScreens } from "./follow-screens";
 import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, reviewedDisplaySnapshot, screenAirKind, screenLine, screenNowLabel, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
 import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
-import QuizLivePanel, { parseQuizConfig, parseQuizLive, type QuizConfig, type QuizLiveState } from "./QuizLivePanel";
+import QuizLivePanel, { parseQuizConfig, parseQuizLive, parseQuizSets, type QuizConfig, type QuizLiveState, type QuizSet } from "./QuizLivePanel";
 import { gradeQuizAnswer, quizAnswerList } from "../../../../../lib/quiz-answer";
 import { type GradePayload, type GradeResult } from "./QuizGrading";
 import QuizRanking, { parseQuizRanking, type QuizRankingData } from "./QuizRanking";
@@ -135,7 +135,7 @@ type DirectStartPending = { id: string; status: "DRAFT" | "OPEN" | "CLOSED" } & 
 );
 const PROGRAM_OPERATION_LABELS: Record<string, string> = {
   "module.status": "콘텐츠 상태 변경", "module.reveal": "퀴즈 정답 공개", "draw.run": "간단 추첨",
-  "draw.publish": "추첨 결과 공개", "photo.moderate": "참여 사진 검토", "post.moderate": "게시글 검토",
+  "draw.publish": "럭키드로우 결과 공개", "photo.moderate": "참여 사진 검토", "post.moderate": "게시글 검토",
   "display.set": "대형 화면 출력 변경",
 };
 export type Photo = { id: string; caption: string; status: string; at: string; name: string; fileId: string; fileName: string };
@@ -169,6 +169,7 @@ type WorkspaceState =
       drawEvents: DrawEventsSnapshot;
       quizLive: QuizLiveState | null;
       quizConfig: QuizConfig;
+      quizSets: QuizSet[];
     };
 
 type Failure = { message: string; field: string | null };
@@ -1047,6 +1048,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
         drawEvents: drawEventsSnapshot(workspace),
         quizLive: parseQuizLive(workspace.quizLive),
         quizConfig: parseQuizConfig(workspace.quizConfig),
+        quizSets: parseQuizSets(workspace.quizSets),
       };
       // New 질문·사진·글 arrive at the top of their lists: showing them unasked would slide another
       // row under a one-press 승인. They are only counted until the operator rereads.
@@ -1736,7 +1738,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     try {
       await postCommand("draw.publish", { id: module.id, expectedDrawId: reviewed.id });
       if (activeProgramEventRef.current !== eventId) return;
-      setNotice("추첨 결과를 공개했습니다.");
+      setNotice("럭키드로우 결과를 공개했습니다.");
       await load(true);
     } catch (error) {
       if (activeProgramEventRef.current !== eventId) return;
@@ -2467,10 +2469,10 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                           reviewCount={module.type === "qa" ? state.questions.filter((question) => question.moduleId === module.id && questionNeedsReview(question)).length : module.type === "photo" ? reviewPhotos : module.type === "board" ? reviewPosts : 0}
                           rewardsHref={`/console/events/${encodeURIComponent(eventId)}/rewards`}
                           featureOn={state.features.includes(module.type)}
-                          screenAction={moduleScreenAction(module)}
+                          screenAction={module.type === "quiz" ? null : moduleScreenAction(module)}
                           followScreens={followScreens}
-                          previewSlot={selectedId === module.id ? screenPreviewSlot : null}
-                          screenControls={selectedId === module.id ? screenExtraControls : null}
+                          previewSlot={selectedId === module.id && module.type !== "quiz" ? screenPreviewSlot : null}
+                          screenControls={selectedId === module.id && module.type !== "quiz" ? screenExtraControls : null}
                           screen={state.screen}
                           eventId={eventId}
                           busy={busy}
@@ -2581,8 +2583,10 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
             </div>
             {inKind("quiz") && state.features.includes("quiz") && state.modules.some((module) => module.type === "quiz") ? (
               <QuizLivePanel
+                eventId={eventId}
                 key={`${eventId}:${state.quizConfig.menuTitle}:${state.quizConfig.textColor}:${state.quizConfig.bgColor}`}
                 quizzes={state.modules.filter((module) => module.type === "quiz").map((module) => ({ id: module.id, title: module.title, order: module.order }))}
+                sets={state.quizSets}
                 live={state.quizLive}
                 config={state.quizConfig}
                 responseCounts={Object.fromEntries(state.modules.filter((module) => module.type === "quiz").map((module) => [module.id, state.responses.filter((response) => response.moduleId === module.id).length]))}
@@ -2749,7 +2753,7 @@ function moduleConfigured(module: Module): boolean {
 // One short line beside the disabled 편집 button: why it is off and what to do instead.
 function editLockReason(module: Module, responseCount: number, questions: Question[]): string | null {
   if (module.type === "qa") return questions.length ? "접수된 질문이 있어 설정을 바꿀 수 없습니다. 질문과 답변은 아래에서 관리하세요." : null;
-  if (module.type === "draw") return module.drawHistory.length ? "추첨 기록이 있어 설정을 바꿀 수 없습니다. 새 콘텐츠로 만드세요." : null;
+  if (module.type === "draw") return module.drawHistory.length ? "럭키드로우 기록이 있어 설정을 바꿀 수 없습니다. 새 콘텐츠로 만드세요." : null;
   if (module.type === "photo" || module.type === "board") return null;
   return responseCount > 0 ? "받은 응답이 있어 설정을 바꿀 수 없습니다. 새 콘텐츠로 만드세요." : null;
 }
@@ -2925,28 +2929,14 @@ function ModuleCard(props: {
           {module.type === "quiz" && module.revealed ? (
             <p className={styles.detail}>공개된 정답: {quizAnswerList(module).join(" · ") || "정답 확인 필요"}</p>
           ) : null}
-          {module.type === "quiz" && module.published && !module.revealed && (module.status === "OPEN" || module.status === "CLOSED") ? (
-            <>
-              <p>
-                <ProductButton
-                  type="button"
-                  variant="secondary"
-                  disabled={actionsDisabled}
-                  onClick={props.onRequestReveal}
-                >
-                  {props.busy === `reveal:${module.id}` ? "공개 중…" : "퀴즈 정답 공개"}
-                </ProductButton>
-              </p>
-              {props.revealPending ? (
-                <ConsoleConfirm
-                  summary={`“${module.title}” 퀴즈 정답을 공개할까요? 공개하면 콘텐츠가 종료됩니다.`}
-                  confirmLabel="공개한다"
-                  busy={props.busy !== null}
-                  onConfirm={props.onConfirmReveal}
-                  onCancel={props.onCancelReveal}
-                />
-              ) : null}
-            </>
+          {module.type === "quiz" ? (
+            <p className={styles.detail}>
+              퀴즈는 아래 「퀴즈 진행」에서 고른 화면에 한 문제씩 보입니다{" "}
+              <ProductButton type="button" variant="secondary" onClick={() => {
+                const panel = document.getElementById("quiz-live-panel");
+                if (panel) { panel.scrollIntoView({ block: "start", behavior: "smooth" }); panel.focus({ preventScroll: true }); }
+              }}>퀴즈 진행으로 이동</ProductButton>
+            </p>
           ) : null}
       {module.type === "draw" ? (
         <div className={styles.drawBox}>
@@ -3002,7 +2992,7 @@ function ModuleCard(props: {
               onCancel={props.onCancelPublishDraw}
             />
           ) : reviewedDraw && reviewedDraw.id !== latestDraw?.id ? (
-            <p className={styles.fieldError} role="status">추첨 결과가 바뀌었습니다. 최신 결과를 검토한 뒤 공개하세요.</p>
+            <p className={styles.fieldError} role="status">럭키드로우 결과가 바뀌었습니다. 최신 결과를 검토한 뒤 공개하세요.</p>
           ) : null}
           {module.status !== "OPEN" ? (
             <p className={styles.help}>진행 중인 추첨만 실행할 수 있습니다. 먼저 시작하세요.</p>
@@ -3016,10 +3006,10 @@ function ModuleCard(props: {
               {latestDraw.published ? " · 공개됨" : " · 미공개"}
             </p>
           ) : (
-            <p className={styles.help}>아직 추첨 기록이 없습니다.</p>
+            <p className={styles.help}>아직 럭키드로우 기록이 없습니다.</p>
           )}
           <p className={styles.help}>
-            간단 추첨은 응답자 중에서 바로 뽑습니다. 쿼터·등급·업체 대상 무대 추첨과 경품 연동은{" "}
+            간단 추첨은 응답자 중에서 바로 뽑습니다. 쿼터·등급·업체 대상 무대 럭키드로우와 경품 연동은{" "}
             <ProductLink href={props.closeHref(`/console/events/${encodeURIComponent(props.eventId)}/draws`)}>무대 진행</ProductLink>(럭키드로우)과 순위 투표 화면에서 관리합니다.
           </p>
         </div>

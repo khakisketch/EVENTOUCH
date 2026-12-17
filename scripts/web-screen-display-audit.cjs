@@ -74,7 +74,7 @@ async function main() {
     const drawModule = (await run('module.save', { type: 'draw', title: '감사 추첨 무대' })).module;
     await run('module.status', { id: drawModule.id, status: 'OPEN' });
     const drawProgram = (await run('draw.program.save', {
-      name: '감사 무대 추첨', quota: 2, moduleId: drawModule.id, eligibility: 'PERSON',
+      name: '감사 무대 럭키드로우', quota: 2, moduleId: drawModule.id, eligibility: 'PERSON',
       eligibleGroups: [], eligibleCompanies: [], overlap: 'NONE', prizeTiers: null, status: 'OPEN', published: true,
     })).program;
     {

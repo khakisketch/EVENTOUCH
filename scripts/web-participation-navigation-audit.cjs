@@ -183,7 +183,7 @@ async function checkLiveOverviewRefresh(browser, fixture, participant, out, chec
       await page.getByRole('button', { name: new RegExp(drawTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first().click();
       const stageRow = page.locator('li[data-stage-link="true"]:not([hidden])').first();
       const drawLink = stageRow.getByRole('link', { name: /^무대에서 (추첨 실행|투표 진행|룰렛 진행|준비·시작|번호 (확인|배정)|결과 보기|보기)$/ });
-      check('the list-end draw link no longer exists', await page.getByRole('link', { name: '추첨·투표 (무대 운영·룰렛)' }).count() === 0);
+      check('the list-end draw link no longer exists', await page.getByRole('link', { name: '럭키드로우·투표 (무대 운영·룰렛)' }).count() === 0);
       check('participation has a per-row draw-stage link named by its job', await drawLink.isVisible());
       check('the row link keeps the draws destination and sits inside its own row',
         (await drawLink.getAttribute('href')).startsWith(`/console/events/${f.eventId}/draws`) &&

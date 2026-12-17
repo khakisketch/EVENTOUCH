@@ -65,7 +65,7 @@ async function main() {
     for (const person of people.slice(0, 6)) {
       await ok(await command(fixture.staff.cookie, 'check.scan', { deskId: fixture.deskId, ticket: person.ticket }, assignmentId), 'scan');
     }
-    const module = (await manager('module.save', { type: 'draw', title: '무대 추첨' })).module;
+    const module = (await manager('module.save', { type: 'draw', title: '무대 럭키드로우' })).module;
     await manager('module.status', { id: module.id, status: 'OPEN' });
     const program = (await manager('draw.program.save', { name: '경품 추첨', quota: 4, moduleId: module.id, status: 'OPEN', published: true, overlap: 'EVENT' })).program;
     const follow = (await manager('screen.create', { name: '로비 대형 화면', content: { kind: 'follow' } })).access.token;
@@ -116,7 +116,7 @@ async function main() {
     assert.equal(await desk.locator('[data-draw-spin-start]').count(), 0, 'off the board: no spin button, the card is unchanged');
     assert.equal(await desk.getByRole('button', { name: '1명 추첨 실행', exact: true }).count(), 1, 'off the board: the ordinary run stays the primary');
     await desk.locator('[data-draw-ready-board]').first().click();
-    await desk.waitForSelector('text=전광판에 추첨 준비 화면을 띄웠습니다', { timeout: 8000 });
+    await desk.waitForSelector('text=전광판에 럭키드로우 준비 화면을 띄웠습니다', { timeout: 8000 });
     const start = desk.locator('[data-draw-spin-start]');
     await start.waitFor({ timeout: 10000 });
     assert.equal((await start.innerText()).trim(), '추첨 시작');

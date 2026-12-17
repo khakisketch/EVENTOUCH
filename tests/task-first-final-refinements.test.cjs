@@ -109,7 +109,7 @@ test("activity labels keep the pinned core vocabulary", () => {
     ["booth.save", "부스 저장"],
     ["event.features", "기능 설정"],
     ["form.publish", "참가 신청 게시"],
-    ["draw.program.save", "추첨 프로그램 설정 저장"],
+    ["draw.program.save", "럭키드로우 프로그램 설정 저장"],
     ["booth.mode", "부스 인증 방식 변경"],
     ["participant.import", "참가자 명단 가져오기"],
   ]) {

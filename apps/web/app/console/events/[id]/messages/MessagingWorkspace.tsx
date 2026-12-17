@@ -3319,7 +3319,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             </div> : null}
             <p className={styles.help} id="campaign-variables" hidden={campaignDraft.channel === "ALIMTALK"}>
               {campaignDraft.channel === "ALIMTALK" ? "선택한 템플릿 문구를 그대로 쓰고 개인화 정보만 자동으로 바뀝니다. 문구를 바꾸려면 템플릿 관리에서 승인 내용과 맞추거나 문자로 바꾸세요." : "받는 사람마다 이름 등이 자동으로 바뀝니다."}
-              {campaignDraft.body.includes("{{럭키번호}}") ? <> 럭키 번호는 럭키드로우의 무대 진행에서 먼저 발급해야 합니다. <ProductLink className={styles.guideAction} variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws`}>추첨·투표 열기 <ArrowRightIcon /></ProductLink></> : null}
+              {campaignDraft.body.includes("{{럭키번호}}") ? <> 럭키 번호는 럭키드로우의 무대 진행에서 먼저 발급해야 합니다. <ProductLink className={styles.guideAction} variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws`}>럭키드로우·투표 열기 <ArrowRightIcon /></ProductLink></> : null}
             </p>
           </div>
         </div>

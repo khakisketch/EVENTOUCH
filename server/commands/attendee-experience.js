@@ -368,22 +368,22 @@ function saveRouletteConfig(ctx, input) {
     const newIds = prizes.map((prize) => prize.id);
     const removed = oldPrizes.find((prize) => !newIds.includes(String(prize && prize.id)));
     if (removed) {
-      throw ctx.fail(409, `이미 추첨 결과가 있어 상품을 삭제할 수 없습니다: ${String(removed.label || '')}`);
+      throw ctx.fail(409, `이미 럭키드로우 결과가 있어 상품을 삭제할 수 없습니다: ${String(removed.label || '')}`);
     }
     const added = prizes.find((prize) => !oldIds.includes(prize.id));
     if (added) {
-      throw ctx.fail(409, `이미 추첨 결과가 있어 상품을 추가할 수 없습니다: ${added.label}`);
+      throw ctx.fail(409, `이미 럭키드로우 결과가 있어 상품을 추가할 수 없습니다: ${added.label}`);
     }
     if (newIds.some((prizeId, index) => prizeId !== oldIds[index])) {
-      throw ctx.fail(409, '이미 추첨 결과가 있어 상품 순서를 변경할 수 없습니다');
+      throw ctx.fail(409, '이미 럭키드로우 결과가 있어 상품 순서를 변경할 수 없습니다');
     }
     const renamed = prizes.find((prize, index) => prize.label !== String(oldPrizes[index] && oldPrizes[index].label));
     if (renamed) {
-      throw ctx.fail(409, '이미 추첨 결과가 있어 상품 이름을 변경할 수 없습니다');
+      throw ctx.fail(409, '이미 럭키드로우 결과가 있어 상품 이름을 변경할 수 없습니다');
     }
     const noRewardChanged = prizes.find((prize, index) => Boolean(prize.noReward) !== Boolean(oldPrizes[index] && oldPrizes[index].noReward));
     if (noRewardChanged) {
-      throw ctx.fail(409, `이미 추첨 결과가 있어 지급 여부를 변경할 수 없습니다: ${noRewardChanged.label}`);
+      throw ctx.fail(409, `이미 럭키드로우 결과가 있어 지급 여부를 변경할 수 없습니다: ${noRewardChanged.label}`);
     }
   }
   const used = rouletteUsedCounts(results);
@@ -716,7 +716,7 @@ function activeDrawWinners(program) {
 function saveDrawProgram(ctx, input) {
   requireFeature(ctx, 'draw');
   const id = clean(input.id || ctx.makeId('drawprog'), 120);
-  if (!id) throw ctx.fail(400, '추첨 프로그램을 확인하세요', 'id');
+  if (!id) throw ctx.fail(400, '럭키드로우 프로그램을 확인하세요', 'id');
   const status = clean(input.status, 16).toUpperCase() || undefined;
   if (status !== undefined && !['DRAFT', 'OPEN', 'CLOSED'].includes(status)) {
     throw ctx.fail(400, '프로그램 상태를 선택하세요', 'status');
@@ -740,8 +740,8 @@ function saveDrawProgram(ctx, input) {
   // config. Explicit empty/invalid values still reject, and new slots still
   // require every field. Started slots additionally freeze any difference.
   const name = !old
-    ? requireText(ctx, input.name, '추첨 이름', 80, 'name')
-    : unchanged('추첨 이름', 'name', (value) => requireText(ctx, value, '추첨 이름', 80, 'name'));
+    ? requireText(ctx, input.name, '럭키드로우 이름', 80, 'name')
+    : unchanged('럭키드로우 이름', 'name', (value) => requireText(ctx, value, '럭키드로우 이름', 80, 'name'));
   const quota = (() => {
     if (input.quota === undefined || input.quota === null || input.quota === '') {
       if (!old) throw ctx.fail(400, '당첨 인원을 1~10000명으로 입력하세요', 'quota');
@@ -755,10 +755,10 @@ function saveDrawProgram(ctx, input) {
     return value;
   })();
   const moduleId = clean(input.moduleId, 120) || (old ? old.moduleId : '');
-  if (!moduleId) throw ctx.fail(400, '추첨 프로그램을 선택하세요', 'moduleId');
+  if (!moduleId) throw ctx.fail(400, '럭키드로우 프로그램을 선택하세요', 'moduleId');
   if (started && moduleId !== old.moduleId) throw ctx.fail(409, '추첨이 시작되어 설정을 변경할 수 없습니다');
   const module = findModule(ctx, moduleId);
-  if (module.type !== 'draw') throw ctx.fail(400, '추첨 프로그램을 선택하세요', 'moduleId');
+  if (module.type !== 'draw') throw ctx.fail(400, '럭키드로우 프로그램을 선택하세요', 'moduleId');
   const eligibility = (() => {
     const value = clean(input.eligibility, 16).toUpperCase() || (old ? old.eligibility : 'PERSON');
     if (!['PERSON', 'COMPANY'].includes(value)) throw ctx.fail(400, '추첨 대상을 선택하세요', 'eligibility');
@@ -919,10 +919,10 @@ function mintDrawReward(ctx, program, person, tierName, winnerIndex) {
 // and draw.spin.start share these checks and their messages, in this order.
 function runnableDrawProgram(ctx, rawId, expectedRevision, field = 'id') {
   const id = clean(rawId, 120);
-  if (!id) throw ctx.fail(400, '추첨 프로그램을 선택하세요', field);
+  if (!id) throw ctx.fail(400, '럭키드로우 프로그램을 선택하세요', field);
   const programs = getDrawPrograms(ctx.workspace);
   const program = programs.find((item) => item && item.id === id);
-  if (!program) throw ctx.fail(404, '추첨 프로그램을 찾을 수 없습니다');
+  if (!program) throw ctx.fail(404, '럭키드로우 프로그램을 찾을 수 없습니다');
   const revision = drawProgramRevision(program);
   // Existing clients may omit the revision. The console sends the one it reviewed.
   if (expectedRevision !== undefined) {
@@ -934,10 +934,10 @@ function runnableDrawProgram(ctx, rawId, expectedRevision, field = 'id') {
     }
   }
   if (program.status !== 'OPEN' || program.published !== true) {
-    throw ctx.fail(409, '진행 중인 추첨 프로그램을 선택하세요');
+    throw ctx.fail(409, '진행 중인 럭키드로우 프로그램을 선택하세요');
   }
   const module = findModule(ctx, program.moduleId);
-  if (module.type !== 'draw') throw ctx.fail(400, '추첨 프로그램을 확인하세요');
+  if (module.type !== 'draw') throw ctx.fail(400, '럭키드로우 프로그램을 확인하세요');
   if (activeDrawWinners(program).length >= program.quota) {
     throw ctx.fail(409, '이미 추첨이 완료된 프로그램입니다');
   }
@@ -1167,7 +1167,7 @@ function startDrawSpin(ctx, input) {
       displayShowsProgramDraw({ ...object(display), hidden: false }, program, ctx.workspace.modules);
     throw ctx.fail(409, masked
       ? '전광판이 가려져 있어 회전을 시작하지 않았습니다. 화면 가리기를 풀고 다시 시작하세요'
-      : '전광판에 이 추첨 화면이 떠 있을 때만 회전을 시작할 수 있습니다. 먼저 전광판에 띄우세요', 'programId', 'DRAW_NOT_ON_BOARD');
+      : '전광판에 이 럭키드로우 화면이 떠 있을 때만 회전을 시작할 수 있습니다. 먼저 전광판에 띄우세요', 'programId', 'DRAW_NOT_ON_BOARD');
   }
   // Never spin a stage the stop cannot draw from: the same pool the run uses.
   if (drawCandidates(ctx, program, programs).units < 1) {
@@ -1194,7 +1194,7 @@ function startDrawSpin(ctx, input) {
 function cancelDrawSpin(ctx, input) {
   requireFeature(ctx, 'draw');
   const programId = clean(input.programId, 120);
-  if (!programId) throw ctx.fail(400, '추첨 프로그램을 선택하세요', 'programId');
+  if (!programId) throw ctx.fail(400, '럭키드로우 프로그램을 선택하세요', 'programId');
   // An expired spin of the same program is cleared too; anything else is not ours to stop.
   // With startedAt the cancel names one spin, so a stale cancel never stops a newer spin of the same program.
   const startedAt = typeof input.startedAt === 'string' ? input.startedAt : '';
@@ -1210,10 +1210,10 @@ function cancelDrawSpin(ctx, input) {
 function cancelDrawWinner(ctx, input) {
   requireFeature(ctx, 'draw');
   const id = clean(input.id, 120);
-  if (!id) throw ctx.fail(400, '추첨 프로그램을 선택하세요', 'id');
+  if (!id) throw ctx.fail(400, '럭키드로우 프로그램을 선택하세요', 'id');
   const programs = getDrawPrograms(ctx.workspace);
   const program = programs.find((item) => item && item.id === id);
-  if (!program) throw ctx.fail(404, '추첨 프로그램을 찾을 수 없습니다');
+  if (!program) throw ctx.fail(404, '럭키드로우 프로그램을 찾을 수 없습니다');
   const revision = drawProgramRevision(program);
   // A stale card must not cancel the wrong winner: the console sends the
   // revision it reviewed, like every other program write.
@@ -1225,7 +1225,7 @@ function cancelDrawWinner(ctx, input) {
       throw ctx.fail(409, '추첨 내용이 다른 곳에서 바뀌었습니다', 'expectedRevision', 'DRAW_PROGRAM_CHANGED');
     }
   }
-  if (program.status === 'DRAFT') throw ctx.fail(409, '운영 중인 추첨 프로그램에서 취소하세요');
+  if (program.status === 'DRAFT') throw ctx.fail(409, '운영 중인 럭키드로우 프로그램에서 취소하세요');
   const winnerIndex = Number(input.winnerIndex);
   if (!Number.isInteger(winnerIndex) || winnerIndex < 0) throw ctx.fail(400, '취소할 당첨자를 확인하세요', 'winnerIndex');
   const winner = list(program.winners)[winnerIndex];

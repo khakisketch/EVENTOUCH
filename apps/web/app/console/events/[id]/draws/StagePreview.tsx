@@ -45,7 +45,7 @@ export default function StagePreview({ scene, label, event }: { scene: StageScen
                 <b>{scene.winner.name}</b>
                 <span>{[scene.winner.tier, scene.more > 0 ? `외 ${scene.more}명` : ""].filter(Boolean).join(" · ")}</span>
               </>
-            ) : <small>아직 추첨 결과가 없습니다</small>}
+            ) : <small>아직 럭키드로우 결과가 없습니다</small>}
           </div>
           <div className={styles.boardFoot} />
         </div>

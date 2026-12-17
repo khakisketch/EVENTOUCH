@@ -239,7 +239,7 @@ export function LiveStagePane(props: {
     const remaining = program.quota - program.winners;
     const overlap = program.overlap === "EVENT" ? "행사 안에서 이미 당첨된 참가자와 업체는 제외됩니다."
       : program.overlap === "PROGRAM" ? "이 프로그램에서 이미 당첨된 참가자와 업체만 제외됩니다." : "중복 당첨을 허용합니다.";
-    return `“${program.name}”에서 ${next.count}명을 ${next.toStage ? "추첨하고 행사장 화면에 결과를 표시" : "추첨"}할까요? 현재 ${program.winners}명 당첨 · ${remaining}명 남음. ${overlap}`;
+    return `“${program.name}”에서 ${next.count}명을 ${next.toStage ? "추첨하고 행사장 화면에 결과를 표시" : "럭키드로우"}할까요? 현재 ${program.winners}명 당첨 · ${remaining}명 남음. ${overlap}`;
   }
 
   const confirmLabel = (next: LiveConfirm) => next.kind === "status" ? (next.to === "OPEN" ? "연다" : "마감한다")
@@ -420,11 +420,11 @@ export function LiveStagePane(props: {
       {programs.length ? (
         <details className={styles.fold} data-live-fold="programs" open={programsOpen || programConfirm} onToggle={(event) => setProgramsOpen(event.currentTarget.open)}>
           <summary className={styles.foldSummary} onClick={(event) => { if (programConfirm) event.preventDefault(); }}>
-            <h3 className={styles.foldTitle} id="live-programs-heading">추첨 프로그램</h3>
+            <h3 className={styles.foldTitle} id="live-programs-heading">럭키드로우 프로그램</h3>
             <span className={styles.foldHint}>{programs.length}개</span>
           </summary>
           <div className={styles.foldTools}>
-            <ProductLink variant="ghost" href={`${base}/draws`}>추첨 관리<ArrowRightIcon /></ProductLink>
+            <ProductLink variant="ghost" href={`${base}/draws`}>럭키드로우 관리<ArrowRightIcon /></ProductLink>
           </div>
           <ul className={styles.programs} aria-labelledby="live-programs-heading">
             {programs.slice(0, 5).map((program: LiveDrawProgram) => {

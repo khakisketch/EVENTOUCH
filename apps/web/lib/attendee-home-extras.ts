@@ -63,7 +63,7 @@ export const PROGRAM_KINDS: Record<string, { icon: "poll" | "quiz" | "survey" | 
   qa: { icon: "qa", label: HOME_MENU_LABELS.qa, menu: "qa" },
   photo: { icon: "photo", label: HOME_MENU_LABELS.photo, menu: "photo" },
   board: { icon: "board", label: HOME_MENU_LABELS.board, menu: "board" },
-  draw: { icon: "draw", label: "추첨 결과", menu: "lucky" },
+  draw: { icon: "draw", label: "럭키드로우 결과", menu: "lucky" },
 };
 
 /** What a program is doing now, from the public projection: open ones can be taken part in, the others still open (to look at or read the result). */

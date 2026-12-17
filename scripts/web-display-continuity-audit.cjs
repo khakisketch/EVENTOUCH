@@ -27,7 +27,7 @@ async function main() {
   try {
     const first = (await run('notice.save', { title: '동문 입장 안내', body: '동문 데스크에서 티켓을 확인합니다.', published: true })).notice;
     const second = (await run('notice.save', { title: '파트너 세션 안내', body: '두 번째 세션은 그랜드홀에서 열립니다.', published: true })).notice;
-    const draw = (await run('module.save', { type: 'draw', title: '파트너 무대 추첨' })).module;
+    const draw = (await run('module.save', { type: 'draw', title: '파트너 무대 럭키드로우' })).module;
     await run('module.status', { id: draw.id, status: 'OPEN' });
     await run('display.set', { type: 'idle' });
 

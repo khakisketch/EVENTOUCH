@@ -21,7 +21,7 @@ const COMMANDS = new Set([
 
 const MAX_LIVE_SCREENS = 50;
 const NAME_MAX = 40;
-const KINDS = new Set(['follow', 'rotation', 'welcome', 'timetable', 'attendance', 'program', 'checkins']);
+const KINDS = new Set(['follow', 'rotation', 'welcome', 'timetable', 'attendance', 'program', 'checkins', 'quiz']);
 const NAME_POLICIES = new Set(['none', 'masked', 'full']);
 // 팀 활동 기록에는 코드값이 아니라 콘솔에 보이는 말로 쓴다(운영자가 그대로 읽는다).
 const KIND_LABELS = {
@@ -32,6 +32,7 @@ const KIND_LABELS = {
   attendance: '입장 현황',
   checkins: '데스크 체크인 결과',
   program: '프로그램 화면',
+  quiz: '퀴즈 진행',
 };
 const NAME_POLICY_LABELS = { none: '이름 표시 안 함', masked: '가린 이름', full: '전체 이름' };
 

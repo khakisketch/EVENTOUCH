@@ -113,7 +113,7 @@ const DRAW_TIME_FORMAT = new Intl.DateTimeFormat("ko-KR", {
 export function drawDisplayLabel(draw: LiveDisplayDraw, moduleTitle: string): string {
   const parsed = Date.parse(draw.at);
   const at = Number.isFinite(parsed) ? DRAW_TIME_FORMAT.format(parsed) : "시각 미확인";
-  return `추첨 결과 · ${draw.name || moduleTitle} · ${at}`;
+  return `럭키드로우 결과 · ${draw.name || moduleTitle} · ${at}`;
 }
 
 type DisplayChoice = { value: string; label: string; /** Its feature is switched off: shown only to name what is on air. */ off?: boolean };
@@ -161,7 +161,7 @@ export function currentDisplayLabel(display: LiveDisplay, options: LiveDisplayOp
     : undefined;
   const draw = display.drawId ? drawModule?.draws.find((item) => item.id === display.drawId) : drawModule?.draws[0];
   if (draw && drawModule) return drawDisplayLabel(draw, drawModule.title);
-  if (display.type === "draw" && display.drawId) return "기본 화면 · 선택한 추첨 결과 출력 불가";
+  if (display.type === "draw" && display.drawId) return "기본 화면 · 선택한 럭키드로우 결과 출력 불가";
   const onAir = choices.find((choice) => choice.value === displayKey(display));
   if (!onAir) return "출력 확인 필요";
   return onAir.off ? `${onAir.label} · 기능 꺼짐` : onAir.label;

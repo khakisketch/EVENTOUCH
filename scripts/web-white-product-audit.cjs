@@ -255,7 +255,7 @@ async function main() {
               await picker.getByRole('button', { pressed: true }).waitFor({ state: 'visible' });
               const prerequisite = page.getByRole('link', { name: '프로그램에서 만들기', exact: true });
               // v1.2: the 만들기 link lives in the 「공개한 추첨 프로그램이 아직 없어요」 note, which draws only while every stage card of the open kind is empty.
-              if (await page.getByText('공개한 추첨 프로그램이 아직 없어요', { exact: true }).count()) {
+              if (await page.getByText('공개한 럭키드로우 프로그램이 아직 없어요', { exact: true }).count()) {
                 check(`draws@${width}: prerequisite action is separate from its explanation`,
                   await prerequisite.isVisible() && await prerequisite.evaluate(link => !link.closest('p')));
                 check(`draws@${width}: prerequisite retains its destination`,
@@ -401,7 +401,7 @@ async function main() {
             // Guidance never holds a button; the 추첨·투표 link appears (as a link) only once a lucky number is used.
             check(`compose@${width}: guidance does not contain an inline button`, await page.locator('#campaign-variables button').count() === 0 && await page.locator('#campaign-variables a').count() === 0);
             await page.locator('#campaign-body').fill(`${body}\n{{럭키번호}}`);
-            check(`compose@${width}: a lucky number points to 추첨·투표 with a plain link`, await page.locator('#campaign-variables a[href*="/draws"]').isVisible() && await page.locator('#campaign-variables button').count() === 0);
+            check(`compose@${width}: a lucky number points to 럭키드로우·투표 with a plain link`, await page.locator('#campaign-variables a[href*="/draws"]').isVisible() && await page.locator('#campaign-variables button').count() === 0);
             await page.locator('#campaign-body').fill(body);
           }
           await render(page, 'compose', width);

@@ -69,7 +69,7 @@ function DrawDemo() {
 
   return (
     <article className={styles.draw} aria-labelledby="play-draw-title">
-      <h3 id="play-draw-title">무대 추첨</h3>
+      <h3 id="play-draw-title">무대 럭키드로우</h3>
       <p className={styles.lead}>모두가 보는 대형 화면에서 럭키번호가 떨어집니다.</p>
       <div className={styles.slot} aria-hidden="true">
         {digits.map((digit, i) => <span key={i}>{digit}</span>)}

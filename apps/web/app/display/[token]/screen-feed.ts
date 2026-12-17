@@ -57,6 +57,8 @@ export type Envelope = {
   checkins?: { desk: { name: string; action: string }; items: CheckinItem[] };
   attendance?: { inside: number; cumulative: number; exited: number; total: number; updatedAt?: string | null };
   welcome?: { eventName: string; date: string; venueName: string };
+  /** 퀴즈 진행 스크린이 진행 중인 퀴즈가 없을 때 보이는 대기 장면(진행 중이면 board). */
+  quizWait?: { eventName: string; date: string; venueName: string };
   timetable?: {
     eventSlug: string;
     /** 행사 날짜(YYYY-MM-DD). 비어 있을 수 있다. */
@@ -123,8 +125,10 @@ export function parseEnvelope(value: unknown): Envelope | null {
   const serverTimeMs = typeof source.serverTimeMs === "number" && Number.isFinite(source.serverTimeMs) ? source.serverTimeMs : source.t;
   if (source.status === "ok") {
     const kind = screen.kind;
+    const boardOk = Boolean(object(source.board) && object(object(source.board)!.event) && object(object(source.board)!.workspace));
     const ok = BOARD_KINDS.includes(kind)
-      ? Boolean(object(source.board) && object(object(source.board)!.event) && object(object(source.board)!.workspace))
+      ? boardOk
+      : kind === "quiz" ? boardOk || Boolean(object(source.quizWait))
       : kind === "checkins" ? Boolean(object(source.checkins) && Array.isArray(object(source.checkins)!.items) && object(object(source.checkins)!.desk))
         : kind === "attendance" ? Boolean(object(source.attendance))
           : kind === "timetable" ? Boolean(object(source.timetable) && Array.isArray(object(source.timetable)!.program))

@@ -301,7 +301,7 @@ export default function LiveWorkspace({ eventId }: { eventId: string }) {
     } else if (next.kind === "draw-run" && target) {
       ok = await cmd.send({ command: "draw.run", payload: { id: target.id, count: next.count }, label: `“${target.title}” 추첨`, successMessage: "추첨을 실행했습니다. 결과를 확인하고 공개하세요." });
     } else if (next.kind === "draw-publish" && target) {
-      ok = await cmd.send({ command: "draw.publish", payload: { id: target.id, expectedDrawId: next.drawId }, label: `“${target.title}” 추첨 결과 공개`, successMessage: "추첨 결과를 공개했습니다." });
+      ok = await cmd.send({ command: "draw.publish", payload: { id: target.id, expectedDrawId: next.drawId }, label: `“${target.title}” 럭키드로우 결과 공개`, successMessage: "럭키드로우 결과를 공개했습니다." });
     } else if (next.kind === "program-run") {
       const program = model?.drawPrograms.find((item) => item.id === next.programId);
       if (program) {

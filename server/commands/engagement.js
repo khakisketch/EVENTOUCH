@@ -11,6 +11,8 @@ const COMMANDS = new Set([
   'module.delete',
   'module.reorder',
   'quiz.config.save',
+  'quiz.set.save',
+  'quiz.set.delete',
   'quiz.live.start',
   'quiz.live.next',
   'quiz.live.end',
@@ -203,7 +205,12 @@ function saveModule(ctx, input) {
     Object.assign(old, module);
     if (module.resultsAfterClose !== true) delete old.resultsAfterClose;
     if (!answers) delete old.answers;
-  } else ctx.workspace.modules.push(module);
+  } else {
+    ctx.workspace.modules.push(module);
+    // A quiz added during a live run is never auto-opened; it joins the end of the queue so total/index show it now.
+    const live = type === 'quiz' ? quizLive(ctx) : null;
+    if (live && live.active === true && !live.setId) refreshQuizQueue(ctx, live);
+  }
   return { status: old ? 200 : 201, body: { module } };
 }
 
@@ -568,14 +575,14 @@ function publishDraw(ctx, input) {
   featureEnabled(ctx, 'draw');
   const module = findModule(ctx, input.id);
   const result = list(module.drawHistory)[0];
-  if (module.type !== 'draw' || !result) throw ctx.fail(409, '추첨 결과가 없습니다');
+  if (module.type !== 'draw' || !result) throw ctx.fail(409, '럭키드로우 결과가 없습니다');
   if (input.expectedDrawId !== undefined) {
     const expected = ctx.clean(input.expectedDrawId, 120);
     if (typeof input.expectedDrawId !== 'string' || !expected || expected !== input.expectedDrawId) {
-      throw ctx.fail(400, '검토한 추첨 결과를 확인하세요', 'expectedDrawId');
+      throw ctx.fail(400, '검토한 럭키드로우 결과를 확인하세요', 'expectedDrawId');
     }
     if (result.id !== expected) {
-      throw ctx.fail(409, '추첨 결과가 바뀌었습니다. 최신 결과를 검토한 뒤 공개하세요', 'expectedDrawId');
+      throw ctx.fail(409, '럭키드로우 결과가 바뀌었습니다. 최신 결과를 검토한 뒤 공개하세요', 'expectedDrawId');
     }
   }
   result.published = true;
@@ -589,7 +596,7 @@ function displayTypeOf(ctx, input) {
   }
   // `ready` only describes a draw program's pre-result scene.
   if ((input.ready !== undefined || input.programId !== undefined) && type !== 'draw') {
-    throw ctx.fail(400, '준비 화면은 추첨 프로그램에만 쓸 수 있습니다', 'ready');
+    throw ctx.fail(400, '준비 화면은 럭키드로우 프로그램에만 쓸 수 있습니다', 'ready');
   }
   return type;
 }
@@ -619,24 +626,24 @@ function resolveDisplayTarget(ctx, input) {
         if (input.ready !== true || input.drawId !== undefined) throw ctx.fail(400, '준비 화면 요청을 확인하세요', 'ready');
         const programId = ctx.clean(input.programId, 120);
         const program = programId ? list(ctx.workspace.drawPrograms).find((item) => item && item.id === programId) : null;
-        if (!program || program.moduleId !== module.id) throw ctx.fail(404, '추첨 프로그램을 찾을 수 없습니다', 'programId');
+        if (!program || program.moduleId !== module.id) throw ctx.fail(404, '럭키드로우 프로그램을 찾을 수 없습니다', 'programId');
         const active = list(program.winners).filter((winner) => winner && !winner.cancelled).length;
         if (module.status !== 'OPEN' || program.status !== 'OPEN' || active >= program.quota) {
-          throw ctx.fail(409, '진행 중인 추첨 프로그램을 선택하세요', 'programId');
+          throw ctx.fail(409, '진행 중인 럭키드로우 프로그램을 선택하세요', 'programId');
         }
         target.ready = true;
         target.programId = program.id;
       } else if (input.drawId !== undefined) {
         const drawId = ctx.clean(input.drawId, 120);
         if (typeof input.drawId !== 'string' || !drawId || drawId !== input.drawId) {
-          throw ctx.fail(400, '출력할 추첨 결과를 확인하세요', 'drawId');
+          throw ctx.fail(400, '출력할 럭키드로우 결과를 확인하세요', 'drawId');
         }
         if (module.status === 'DRAFT' || !history.some((row) => row?.id === drawId && row.published === true)) {
-          throw ctx.fail(409, '선택한 추첨 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요', 'drawId');
+          throw ctx.fail(409, '선택한 럭키드로우 결과가 바뀌었습니다. 최신 출력 목록을 확인하세요', 'drawId');
         }
         target.drawId = drawId;
       } else if (!history.some((row) => row?.published === true)) {
-        throw ctx.fail(409, '추첨 결과를 먼저 공개하세요');
+        throw ctx.fail(409, '럭키드로우 결과를 먼저 공개하세요');
       }
     }
     // A quiz has two on-air scenes from one output: the problem scene while it
@@ -750,6 +757,11 @@ function deleteModules(ctx, input) {
   }
   const drop = new Set(ids);
   ctx.workspace.modules = list(ctx.workspace.modules).filter((item) => !(item && drop.has(item.id)));
+  // A set never points at a deleted question; one left empty stays (it just cannot be started).
+  if (Array.isArray(ctx.workspace.quizSets)) {
+    ctx.workspace.quizSets = ctx.workspace.quizSets.map((set) => (set && Array.isArray(set.moduleIds)
+      ? { ...set, moduleIds: set.moduleIds.filter((id) => !drop.has(id)) } : set));
+  }
   const display = ctx.workspace.display;
   if (display && drop.has(display.moduleId)) ctx.workspace.display = idleDisplay(display);
   return { body: { deleted: ids } };
@@ -784,6 +796,55 @@ function saveQuizConfig(ctx, input) {
   return { body: { quizConfig: config, lowContrast } };
 }
 
+const QUIZ_SET_MAX = 20;
+const QUIZ_SET_TITLE_MAX = 40;
+const QUIZ_SET_ITEMS_MAX = 50;
+
+function quizSets(ctx) {
+  return list(ctx.workspace.quizSets).filter((item) => item && typeof item === 'object' && typeof item.id === 'string');
+}
+
+function findQuizSet(ctx, id) {
+  const wanted = ctx.clean(id, 120);
+  const found = wanted ? quizSets(ctx).find((item) => item.id === wanted) : null;
+  if (!found) throw ctx.fail(404, '퀴즈 묶음을 찾을 수 없습니다', 'id', 'QUIZ_SET_NOT_FOUND');
+  return found;
+}
+
+function rejectRunningSet(ctx, set) {
+  const live = quizLive(ctx);
+  if (live && live.active === true && live.setId === set.id) {
+    throw ctx.fail(409, '진행 중인 퀴즈 묶음은 바꿀 수 없습니다', 'id', 'QUIZ_SET_RUNNING');
+  }
+}
+
+function saveQuizSet(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const existing = input.id === undefined || input.id === null || input.id === '' ? null : findQuizSet(ctx, input.id);
+  if (existing) rejectRunningSet(ctx, existing);
+  const title = ctx.clean(input.title, QUIZ_SET_TITLE_MAX + 1);
+  if (!title) throw ctx.fail(400, '묶음 이름을 입력하세요', 'title');
+  if (title.length > QUIZ_SET_TITLE_MAX) throw ctx.fail(400, `묶음 이름은 ${QUIZ_SET_TITLE_MAX}자 이하로 입력하세요`, 'title');
+  const ids = Array.isArray(input.moduleIds) ? input.moduleIds.map((id) => ctx.clean(id, 120)) : [];
+  if (!ids.length || ids.length > QUIZ_SET_ITEMS_MAX) throw ctx.fail(400, `묶음에는 문항을 1~${QUIZ_SET_ITEMS_MAX}개 넣어 주세요`, 'moduleIds');
+  if (new Set(ids).size !== ids.length) throw ctx.fail(400, '같은 문항을 두 번 넣을 수 없습니다', 'moduleIds');
+  const known = new Set(quizModules(ctx).map((item) => item.id));
+  if (ids.some((id) => !known.has(id))) throw ctx.fail(400, '퀴즈 문항만 묶을 수 있습니다', 'moduleIds');
+  const all = quizSets(ctx);
+  if (!existing && all.length >= QUIZ_SET_MAX) throw ctx.fail(409, `퀴즈 묶음은 ${QUIZ_SET_MAX}개까지 만들 수 있습니다`, 'title', 'QUIZ_SET_LIMIT');
+  const set = { id: existing ? existing.id : ctx.makeId('qset'), title, moduleIds: ids };
+  ctx.workspace.quizSets = existing ? all.map((item) => (item.id === set.id ? set : item)) : [...all, set];
+  return { body: { quizSet: set } };
+}
+
+function deleteQuizSet(ctx, input) {
+  featureEnabled(ctx, 'quiz');
+  const set = findQuizSet(ctx, input.id);
+  rejectRunningSet(ctx, set);
+  ctx.workspace.quizSets = quizSets(ctx).filter((item) => item.id !== set.id);
+  return { body: { deleted: set.id } };
+}
+
 function guardLiveRevision(ctx, input, live) {
   const current = live && Number.isSafeInteger(live.revision) ? live.revision : 0;
   if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0) {
@@ -797,6 +858,9 @@ function guardLiveRevision(ctx, input, live) {
 
 function showQuizOnScreen(ctx, moduleId) {
   if (!list(ctx.event.features).includes('screen')) return;
+  // The operator may keep the main event board out of the quiz (showOnMain === false): leave it exactly as it is.
+  const run = quizLive(ctx);
+  if (run && run.showOnMain === false) return;
   const previous = ctx.workspace.display;
   const hidden = previous && typeof previous === 'object' && previous.hidden === true;
   ctx.workspace.display = { type: 'quiz', moduleId, noticeId: null, at: ctx.now, ...(hidden ? { hidden: true } : {}) };
@@ -804,7 +868,51 @@ function showQuizOnScreen(ctx, moduleId) {
 
 function liveBody(live) {
   return { quizLive: { active: live.active, moduleIds: [...live.moduleIds], index: live.index, phase: live.phase,
-    updatedAt: live.updatedAt, revision: live.revision } };
+    updatedAt: live.updatedAt, revision: live.revision,
+    ...(live.setId ? { setId: live.setId, setTitle: live.setTitle } : {}),
+    ...(live.showOnMain === false ? { showOnMain: false } : {}) } };
+}
+
+// The questions a run draws from, in run order: a bundle's own order, or every quiz by `order`.
+function quizPool(ctx, set) {
+  const orderOf = (item) => (Number.isSafeInteger(item.order) ? item.order : 1e9);
+  if (set) return list(set.moduleIds).map((id) => quizModules(ctx).find((item) => item.id === id)).filter(Boolean);
+  return quizModules(ctx)
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => (orderOf(a.item) - orderOf(b.item)) || a.index - b.index)
+    .map(({ item }) => item);
+}
+
+// A question added after the run began joins the end of the queue at the next step (total grows). Questions
+// already reached stay; the rest of the queue is rebuilt from the pool (unrevealed only). Queued, unopened
+// questions still cannot be deleted during a run (deleteModules), so nothing queued ever disappears.
+function refreshQuizQueue(ctx, live) {
+  const reached = live.phase === 'INTRO' ? [] : live.moduleIds.slice(0, live.index + 1);
+  const set = live.setId ? quizSets(ctx).find((item) => item.id === live.setId) : null;
+  const pool = live.setId && !set ? live.moduleIds.map((id) => quizModules(ctx).find((item) => item.id === id)).filter(Boolean) : quizPool(ctx, set);
+  const seen = new Set(reached);
+  const rest = pool.filter((item) => item.revealed !== true && !seen.has(item.id)).map((item) => item.id);
+  live.moduleIds = [...reached, ...rest];
+}
+
+// Which screens show the run: the main event board and/or chosen independent screens (their content becomes `quiz`).
+// Same rule and key as screen.content.set ('programs'); ids must be live (not deleted, not revoked) screens of this event.
+function parseQuizScreens(ctx, value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value) || (value.main !== undefined && typeof value.main !== 'boolean')) {
+    throw ctx.fail(400, '보여 줄 화면을 확인하세요', 'screens');
+  }
+  const ids = value.screenIds === undefined ? [] : value.screenIds;
+  if (!Array.isArray(ids) || ids.length > 50) throw ctx.fail(400, '보여 줄 화면을 확인하세요', 'screens');
+  const wanted = [...new Set(ids.map((id) => ctx.clean(id, 120)).filter(Boolean))];
+  const known = list(ctx.workspace.screens).filter((item) => item && typeof item === 'object' && !item.deletedAt && !item.revokedAt);
+  if (wanted.length && !list(ctx.event.features).includes('screen')) throw ctx.fail(409, '행사 설정에서 스크린 기능을 먼저 켜세요', 'screens');
+  const screens = wanted.map((id) => {
+    const found = known.find((item) => item.id === id);
+    if (!found) throw ctx.fail(404, '스크린을 찾을 수 없거나 접근이 해제되었습니다', 'screens');
+    return found;
+  });
+  return { main: value.main !== false, screens };
 }
 
 function startQuizLive(ctx, input) {
@@ -815,14 +923,20 @@ function startQuizLive(ctx, input) {
   if (quizModules(ctx).some((item) => item.status === 'OPEN')) {
     throw ctx.fail(409, '열려 있는 퀴즈를 먼저 마감하세요', undefined, 'QUIZ_LIVE_OPEN_EXISTS');
   }
-  const ordered = quizModules(ctx)
-    .map((item, index) => ({ item, index }))
-    .sort((a, b) => ((Number.isSafeInteger(a.item.order) ? a.item.order : 1e9) - (Number.isSafeInteger(b.item.order) ? b.item.order : 1e9)) || a.index - b.index)
-    .map(({ item }) => item)
-    .filter((item) => item.revealed !== true);
+  const target = parseQuizScreens(ctx, input.screens);
+  const set = input.setId === undefined || input.setId === null || input.setId === '' ? null : findQuizSet(ctx, input.setId);
+  const ordered = quizPool(ctx, set).filter((item) => item.revealed !== true);
   if (!ordered.length) throw ctx.fail(409, '진행할 퀴즈 문항이 없습니다', undefined, 'QUIZ_LIVE_EMPTY');
-  const live = { active: true, moduleIds: ordered.map((item) => item.id), index: 0, phase: 'INTRO', updatedAt: ctx.now, revision: revision + 1 };
+  const live = { active: true, moduleIds: ordered.map((item) => item.id), index: 0, phase: 'INTRO', updatedAt: ctx.now, revision: revision + 1,
+    ...(set ? { setId: set.id, setTitle: set.title } : {}),
+    ...(target ? { showOnMain: target.main } : {}) };
   ctx.workspace.quizLive = live;
+  for (const screen of target ? target.screens : []) {
+    screen.content = { kind: 'quiz' };
+    screen.contentAt = ctx.now;
+    screen.revision = (Number.isSafeInteger(screen.revision) ? screen.revision : 0) + 1;
+    screen.updatedAt = ctx.now;
+  }
   showQuizOnScreen(ctx, null);
   return { body: liveBody(live) };
 }
@@ -842,15 +956,19 @@ function nextQuizLive(ctx, input) {
     live.phase = 'QUESTION';
     showQuizOnScreen(ctx, module.id);
   };
-  if (live.phase === 'INTRO') open(0);
-  else if (live.phase === 'QUESTION') { at(live.index).status = 'CLOSED'; live.phase = 'CLOSED'; }
-  else if (live.phase === 'CLOSED') {
+  if (live.phase === 'INTRO') {
+    refreshQuizQueue(ctx, live);
+    if (!live.moduleIds.length) { live.phase = 'END'; live.active = false; } else open(0);
+  }
+  else if (live.phase === 'QUESTION' || live.phase === 'CLOSED') {
+    // One press closes answer intake and shows the answer (like a slide). CLOSED only exists for runs begun before this flow.
     const module = at(live.index);
     module.status = 'CLOSED';
     module.revealed = true;
     live.phase = 'REVEAL';
     showQuizOnScreen(ctx, module.id);
   } else if (live.phase === 'REVEAL') {
+    refreshQuizQueue(ctx, live);
     if (live.index + 1 < live.moduleIds.length) open(live.index + 1);
     else { live.phase = 'END'; live.active = false; }
   } else throw ctx.fail(409, '진행 중인 퀴즈가 없습니다', undefined, 'QUIZ_LIVE_INACTIVE');
@@ -869,7 +987,7 @@ function endQuizLive(ctx, input) {
     if (module && module.status === 'OPEN') module.status = 'CLOSED';
   }
   const display = ctx.workspace.display;
-  if (display && display.type === 'quiz' && !display.moduleId) ctx.workspace.display = idleDisplay(display);
+  if (live.showOnMain !== false && display && display.type === 'quiz' && !display.moduleId) ctx.workspace.display = idleDisplay(display);
   live.active = false;
   live.phase = 'END';
   live.updatedAt = ctx.now;
@@ -885,6 +1003,8 @@ async function apply(ctx) {
     case 'module.delete': return deleteModules(ctx, ctx.input);
     case 'module.reorder': return reorderModules(ctx, ctx.input);
     case 'quiz.config.save': return saveQuizConfig(ctx, ctx.input);
+    case 'quiz.set.save': return saveQuizSet(ctx, ctx.input);
+    case 'quiz.set.delete': return deleteQuizSet(ctx, ctx.input);
     case 'quiz.live.start': return startQuizLive(ctx, ctx.input);
     case 'quiz.live.next': return nextQuizLive(ctx, ctx.input);
     case 'quiz.live.end': return endQuizLive(ctx, ctx.input);
