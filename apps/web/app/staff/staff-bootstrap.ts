@@ -37,7 +37,10 @@ export async function readStaffBootstrap(controller: AbortController, parentSign
   const timeout = window.setTimeout(abort, STAFF_READ_TIMEOUT_MS);
   try {
     const started = performance.now();
-    const response = await operatorFetch(eventId ? `/api/events/${encodeURIComponent(eventId)}/bootstrap` : "/api/bootstrap", { cache: "no-store", signal: controller.signal });
+    // 15초 조용한 읽기만 행사 단위 bootstrap을 쓴다(HD8). 나머지 읽기는 배정 투영이 담긴 전체 bootstrap 그대로다.
+    const response = eventId
+      ? await operatorFetch(`/api/events/${encodeURIComponent(eventId)}/bootstrap`, { cache: "no-store", signal: controller.signal })
+      : await operatorFetch("/api/bootstrap", { cache: "no-store", signal: controller.signal });
     const data = response.ok ? (await response.json().catch(() => null)) as StaffBootstrap | null : null;
     const clock = captureServerClock(data?.serverTimeMs, started, performance.now(), Date.now());
     if (!response.ok) void response.body?.cancel().catch(() => {});

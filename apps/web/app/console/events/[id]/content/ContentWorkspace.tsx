@@ -2304,7 +2304,7 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                                   <p className={styles.attachmentRow}>
                                     <ProductButton
                                       type="button"
-                                      variant="secondary"
+                                      variant="ghost"
                                       disabled={programDialogBusy || uploadingAttachment}
                                       onClick={() => setProgramDraft({ ...programDraft, image: null, imageDirty: true })}
                                     >
