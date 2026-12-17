@@ -5,6 +5,7 @@ import ProductButton from "../../../../ui/ProductButton";
 import ValidatedForm from "../../../../ui/ValidatedForm";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { FEATURES_CHANGED_EVENT } from "../../../console-ui/FeatureUseSwitch";
 import ProductLink from "../../../../ui/ProductLink";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
@@ -1107,6 +1108,13 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, otherModuleReceipt]);
 
+  // 화면 위 「사용함/사용안함」 스위치가 기능을 바꾸면 이 화면의 기능 상태도 다시 읽는다. 다시 읽지 않으면 켠 기능을 꺼진 것으로 막는다.
+  useEffect(() => {
+    const refresh = () => { void load(true); };
+    window.addEventListener(FEATURES_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(FEATURES_CHANGED_EVENT, refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventId]);
   // Shared freshness: safe silent lists only. Drafts (module dialog, Q&A
   // answers, pending idempotent keys, in-flight writes) must never be
   // blindly reloaded, so the shared signal only refreshes a clean screen.

@@ -5,6 +5,7 @@ import ProductButton from "../../../../ui/ProductButton";
 import ValidatedForm from "../../../../ui/ValidatedForm";
 
 import { useEffect, useRef, useState } from "react";
+import { FEATURES_CHANGED_EVENT } from "../../../console-ui/FeatureUseSwitch";
 import ProductLink from "../../../../ui/ProductLink";
 import { parseProgramScreen, reviewedDisplaySnapshot, screenNowLabel, type ProgramScreen } from "../programs/program-display";
 import { useRouter } from "next/navigation";
@@ -256,6 +257,13 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
   // A card's next-step button selects its card, then moves focus into the folded setup it points at
   // (the settings stay the existing forms; no new write path).
   const [focusRequest, setFocusRequest] = useState<{ detailsIds: string[]; fieldId: string } | null>(null);
+  // 화면 위 「사용함/사용안함」 스위치가 기능을 바꾸면 이 화면의 기능 상태도 다시 읽는다. 다시 읽지 않으면 켠 기능을 꺼진 것으로 막는다.
+  useEffect(() => {
+    const refresh = () => { void load(true); };
+    window.addEventListener(FEATURES_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(FEATURES_CHANGED_EVENT, refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventId]);
   useEffect(() => {
     if (!focusRequest) return;
     const frame = window.requestAnimationFrame(() => {

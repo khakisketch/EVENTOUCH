@@ -7,6 +7,7 @@ import ValidatedForm from "../../../../ui/ValidatedForm";
 
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FEATURES_CHANGED_EVENT } from "../../../console-ui/FeatureUseSwitch";
 import type { ReactNode } from "react";
 import ProductLink from "../../../../ui/ProductLink";
 import { useRouter } from "next/navigation";
@@ -285,6 +286,13 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
   const pageId = boothsView ? (modeHint === "STAFF" ? "boothsStaff" : "booths") : "operations";
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reloadTick, setReloadTick] = useState(0);
+  // 화면 위 「사용함/사용안함」 스위치가 기능을 바꾸면 이 화면의 기능 상태도 다시 읽는다. 다시 읽지 않으면 켠 기능을 꺼진 것으로 막는다.
+  useEffect(() => {
+    const refresh = () => { setReloadTick((tick) => tick + 1); };
+    window.addEventListener(FEATURES_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(FEATURES_CHANGED_EVENT, refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventId]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

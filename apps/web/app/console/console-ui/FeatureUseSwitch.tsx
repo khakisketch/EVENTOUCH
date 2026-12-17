@@ -9,6 +9,9 @@
  * menu either way (owner); the screen says it is off. Feature keys without a menu row stay only in 운영 기능.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+
+/** 기능 사용 여부가 바뀌었다는 신호. 스위치 아래 작업 화면이 들어 둔 기능 목록을 다시 읽는다. */
+export const FEATURES_CHANGED_EVENT = "eventouch:features-changed";
 import ProductButton from "../../ui/ProductButton";
 import { consoleFetch } from "../../../lib/console-api";
 import { randomCommandId } from "../../../lib/command-id";
@@ -111,6 +114,7 @@ export default function FeatureUseSwitch({ eventId, pageId }: { eventId: string;
     setLoad((previous) => (previous.kind === "ready" ? { ...previous, features } : previous));
     setMessage({ tone: "success", text: attempt.use ? `「${label}」 사용을 켰습니다. 참가자 행사 페이지에 메뉴와 기능이 생깁니다.` : `「${label}」 사용을 껐습니다. 기존 기록은 지워지지 않습니다.` });
     window.dispatchEvent(new CustomEvent("eventouch:shell-reload"));
+    window.dispatchEvent(new CustomEvent(FEATURES_CHANGED_EVENT));
   }
 
   async function send(attempt: Attempt, retry: boolean) {
@@ -192,6 +196,7 @@ export default function FeatureUseSwitch({ eventId, pageId }: { eventId: string;
         setPending(null);
         setMessage({ tone: "success", text: "서버에 반영된 것을 확인했습니다." });
         window.dispatchEvent(new CustomEvent("eventouch:shell-reload"));
+    window.dispatchEvent(new CustomEvent(FEATURES_CHANGED_EVENT));
         await reload();
       } else {
         setMessage({ tone: "warning", text: res.ok && data?.status === "UNCONFIRMED" ? "아직 처리 여부를 확인할 수 없습니다. 잠시 후 다시 확인하세요." : "처리 결과를 확인하지 못했습니다. 계정과 행사 접근 권한을 확인한 뒤 다시 확인하세요." });
