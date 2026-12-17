@@ -106,7 +106,6 @@ export function homeEntries(homeMenus: HomeMenus | undefined, unavailable: HomeO
   return {
     notice: !unavailable.includes("notice") && !settings.hidden.includes("notice" as (typeof settings.hidden)[number]),
     play: playMenuKeys(homeMenus, unavailable, rankedVote).length > 0 || hasPrograms,
-    programIds: settings.programs.filter((id) => programs.some((program) => program.id === id)),
     // 추가 메뉴 (2026-12-16): the rows under the four tiles, in the operator's order.
     extras: homeExtraSignature({ homeMenus, unavailable, programs, venueInfo, rankedVote }),
   };
@@ -244,8 +243,6 @@ export default function AttendeeHomeLanding({
         programs={programs}
         venueInfo={venueInfo}
         rankedVote={rankedVote}
-        playListed={drawn.play}
-        playNote={play?.note}
         ticketPanel={ticketPanel}
         onOpen={onOpen}
         buttonRef={menuButtonRef}

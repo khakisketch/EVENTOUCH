@@ -138,7 +138,8 @@ test('ticket recovery never shows an older API contact without the venue feature
 test('an empty or non-string venue description does not invent a section', async () => {
   for (const description of ['', null, { text: 'not text' }]) {
     const html = await renderVenue({ description }, { showVenue: true });
-    assert.doesNotMatch(html, /id="public-venue"/);
+    assert.doesNotMatch(html, /<details id="public-venue"/);
+    assert.match(html, /행사장 정보 준비 중/, 'the home\'s 행사장 정보 row still lands on a line that says the place is being prepared');
   }
 });
 

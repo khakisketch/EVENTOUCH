@@ -5,15 +5,18 @@ import { normalizeHomeMenus, type ConfigurableHomeMenu, type HomeMenus, type Hom
 // own: whether an entry shows is read from what the operator already controls (the event's feature switches, the
 // published modules, the 장소 공개 switch and homeMenus.hidden/order); where it goes is an existing screen.
 
-export type HomeExtraKey = "lucky" | "vote" | "quiz" | "qa" | "survey" | "stamp" | "photo" | "venue" | "board";
+export type HomeExtraKey = "lucky" | "roulette" | "vote" | "quiz" | "qa" | "survey" | "stamp" | "photo" | "venue" | "board";
 export type HomeExtraIcon = "gift" | "vote" | "quiz" | "qa" | "survey" | "check" | "photo" | "pin" | "board" | "poll" | "info" | "draw";
 /** A home tab (lucky, vote, stamp), a section of the engage screen, or the venue part of the 행사 안내 page. */
 export type HomeExtraTarget =
-  | { kind: "tab"; tab: "lucky" | "vote" | "stamp" | "play" }
+  | { kind: "tab"; tab: "lucky" | "roulette" | "vote" | "stamp" | "play" }
   | { kind: "engage"; type: "poll" | "quiz" | "qa" | "survey" | "photo" | "board" }
+  /** One program of its own: a photo event when the event runs several (기획안 p120). */
+  | { kind: "program"; id: string }
   | { kind: "venue" };
 export type HomeExtraEntry = {
-  key: HomeExtraKey;
+  /** The menu key, or `photo:<program id>` for one photo event of several. */
+  key: string;
   label: string;
   icon: HomeExtraIcon;
   meta: string;
@@ -21,10 +24,9 @@ export type HomeExtraEntry = {
   /** The screens that take part (everything but the venue page) open with a ticket. */
   needsTicket: boolean;
 };
-export type HomeProgramEntry = { key: string; id: string; title: string; icon: HomeExtraIcon; meta: string };
 
-/** The order the plan lists them in; the operator's own order (homeMenus.order) wins over it. */
-export const HOME_EXTRA_KEYS: readonly HomeExtraKey[] = ["lucky", "vote", "quiz", "qa", "survey", "stamp", "photo", "venue", "board"];
+/** The order the plan lists them in (p107 ⑤~⑭, with the roulette right after the lucky draw); the operator's own order (homeMenus.order) wins over it. */
+export const HOME_EXTRA_KEYS: readonly HomeExtraKey[] = ["lucky", "roulette", "vote", "quiz", "qa", "survey", "stamp", "photo", "venue", "board"];
 
 /**
  * One name per feature (2026-12-16, 기획안 p107): the plan's names, read by the home's extra rows, the 참여하기 rows, the
@@ -36,7 +38,7 @@ export const HOME_MENU_LABELS: Record<ConfigurableHomeMenu, string> = {
   lucky: "럭키드로우",
   roulette: "룰렛 이벤트",
   vote: "투표/설문",
-  quiz: "주관식 퀴즈",
+  quiz: "퀴즈(주관식)",
   qa: "Q&A",
   survey: "만족도 평가",
   stamp: "스탬프 투어",
@@ -103,6 +105,7 @@ const MODULE_TYPE: Partial<Record<HomeExtraKey, "quiz" | "qa" | "survey" | "phot
 };
 const FIXED: Record<HomeExtraKey, { icon: HomeExtraIcon; meta: string }> = {
   lucky: { icon: "gift", meta: "내 번호 받기" },
+  roulette: { icon: "draw", meta: "돌려서 경품 받기" },
   vote: { icon: "vote", meta: "투표하기" },
   quiz: { icon: "quiz", meta: "퀴즈 풀기" },
   qa: { icon: "qa", meta: "질문 남기기" },
@@ -114,8 +117,9 @@ const FIXED: Record<HomeExtraKey, { icon: HomeExtraIcon; meta: string }> = {
 };
 
 /**
- * The extra menus whose feature is on but have nothing to open: no published program of the kind (퀴즈·Q&A·만족도·포토·게시판),
- * or no vote at all (no published 투표 program and no team to rank). The console says so beside them.
+ * The extra menus whose feature is on but have nothing open yet: no published program of the kind (퀴즈·Q&A·만족도·포토·게시판),
+ * or no vote at all (no published 투표 program and no team to rank). The row still shows (기획안 p107: switching a menu on
+ * creates it); the attendee's screen says 준비 중, and the console says so beside it.
  */
 export function emptyExtraMenus(unavailable: readonly string[], programs: readonly HomeProgram[], rankedVote: boolean): ConfigurableHomeMenu[] {
   const has = (type: string) => programs.some((program) => program.type === type);
@@ -135,11 +139,12 @@ export function featureUnavailableMenus(enabled: ReadonlySet<string>): Configura
   ];
 }
 
-/** 행사장 정보 has something to open: the 장소 안내 feature is on and a place (or its map) is entered. The 장소 switch is read by the caller. */
-export function venueHasInfo(enabled: ReadonlySet<string>, venue: unknown): boolean {
-  if (!enabled.has("venue") || !venue || typeof venue !== "object" || Array.isArray(venue)) return false;
-  const record = venue as Record<string, unknown>;
-  return ["name", "address", "directions", "contact", "description"].some((key) => typeof record[key] === "string" && (record[key] as string).trim()) || Boolean(record.map);
+/**
+ * 행사장 정보 is a row once the 장소 안내 feature is on (the 장소 switch is read by the caller). A place that is not entered
+ * yet is not a reason to hide the row: the 행사 안내 page says it is being prepared. `venue` is kept for the callers' signature.
+ */
+export function venueHasInfo(enabled: ReadonlySet<string>, _venue?: unknown): boolean {
+  return enabled.has("venue");
 }
 
 export type HomeExtraInput = {
@@ -148,9 +153,9 @@ export type HomeExtraInput = {
   unavailable?: readonly string[];
   /** The published modules the public read carries (a module of a switched-off feature is not among them). */
   programs?: HomeProgram[];
-  /** The 행사 안내 page has a place to show: the 장소 안내 feature is on, the 장소 switch is on, and something is entered. */
+  /** The 장소 안내 feature is on and the 장소 switch is on; whether a place is entered yet is the guide page's own line. */
   venueInfo?: boolean;
-  /** The ranked team vote has teams to vote for. Without them its screen is only an apology, so nothing on the home leads there. */
+  /** The ranked team vote has teams to vote for (the 투표/설문 row opens the team vote when there is nothing else to open). */
   rankedVote?: boolean;
 };
 
@@ -175,46 +180,45 @@ function stateMeta(modules: HomeProgram[], fallback: string): string {
   return modules.some((module) => programState(module) === "waiting") ? PROGRAM_STATE_WORD.waiting : PROGRAM_STATE_WORD.ended;
 }
 
-/** The extra menus the home draws, in the operator's order. Hidden, switched-off and empty ones are absent. */
+/** The word a row says while there is nothing open behind it yet (the screen it opens says the same). */
+export const EXTRA_WAITING_WORD = "준비 중";
+
+/**
+ * The extra menus the home draws, in the operator's order (기획안 p107 ⑤~⑭). A menu the operator switched on is a row at
+ * once (p107 「사용설정으로 한 메뉴가 추가되면 아래로 메뉴 하나씩 생성」); with nothing open behind it the row says 준비 중
+ * and its screen says so. Hidden and switched-off ones are absent. 포토 이벤트 is one row per photo event when the event
+ * runs several (p120).
+ */
 export function homeExtraEntries({ homeMenus, unavailable = [], programs = [], venueInfo = false, rankedVote = false }: HomeExtraInput): HomeExtraEntry[] {
   const polls = programs.filter((program) => program.type === "poll");
   const entries: HomeExtraEntry[] = [];
   for (const key of visibleMenuKeys(homeMenus, [...unavailable, ...(venueInfo ? [] : ["venue"])], HOME_EXTRA_KEYS)) {
     const base = { key, label: HOME_MENU_LABELS[key], ...FIXED[key] };
     if (key === "lucky") entries.push({ ...base, target: { kind: "tab", tab: "lucky" }, needsTicket: true });
+    else if (key === "roulette") entries.push({ ...base, target: { kind: "tab", tab: "roulette" }, needsTicket: true });
     else if (key === "stamp") entries.push({ ...base, target: { kind: "tab", tab: "stamp" }, needsTicket: true });
     else if (key === "vote") {
       // 투표/설문 opens whichever vote exists: a published 투표 program is the engage screen's 투표 section, the ranked team
-      // vote is the home's vote tab, both are the 참여하기 list that holds them side by side, and neither is no row at all.
+      // vote is the home's vote tab, both are the 참여하기 list that holds them side by side. With neither the row still
+      // shows and opens the 투표 section, which says 준비 중.
       if (polls.length && rankedVote) entries.push({ ...base, target: { kind: "tab", tab: "play" }, needsTicket: true });
       else if (polls.length) entries.push({ ...base, meta: stateMeta(polls, base.meta), target: { kind: "engage", type: "poll" }, needsTicket: true });
       else if (rankedVote) entries.push({ ...base, meta: PLAY_ROWS.vote.meta, target: { kind: "tab", tab: "vote" }, needsTicket: true });
+      else entries.push({ ...base, meta: EXTRA_WAITING_WORD, target: { kind: "engage", type: "poll" }, needsTicket: true });
     } else if (key === "venue") entries.push({ ...base, target: { kind: "venue" }, needsTicket: false });
     else {
       const type = MODULE_TYPE[key];
+      if (!type) continue;
       const modules = programs.filter((program) => program.type === type);
-      if (type && modules.length) entries.push({ ...base, meta: stateMeta(modules, base.meta), target: { kind: "engage", type }, needsTicket: true });
+      if (type === "photo" && modules.length > 1) {
+        for (const module of modules) entries.push({ ...base, key: `photo:${module.id}`, label: module.title, meta: stateMeta([module], base.meta), target: { kind: "program", id: module.id }, needsTicket: true });
+      } else entries.push({ ...base, meta: modules.length ? stateMeta(modules, base.meta) : EXTRA_WAITING_WORD, target: { kind: "engage", type }, needsTicket: true });
     }
   }
   return entries;
 }
 
-/**
- * The programs the operator ticked under 「개별 참여 프로그램」: each is its own row that opens that one program. A pick
- * whose kind the operator hid (퀴즈 hidden hides a ticked 퀴즈) is not drawn, the same switch the kind's own row obeys.
- */
-export function homeProgramEntries(homeMenus: HomeMenus | undefined, programs: HomeProgram[] = []): HomeProgramEntry[] {
-  const settings = normalizeHomeMenus(homeMenus);
-  return settings.programs.flatMap((id) => {
-    const program = programs.find((item) => item.id === id);
-    if (!program) return [];
-    const kind = PROGRAM_KINDS[program.type ?? ""];
-    if (kind?.menu && settings.hidden.includes(kind.menu)) return [];
-    return [{ key: `program:${id}`, id, title: program.title, icon: kind?.icon ?? "info", meta: PROGRAM_STATE_WORD[programState(program)] }];
-  });
-}
-
 /** A signature of what the extras show, for the console to tell whether a setting changes the phone. */
-export function homeExtraSignature(input: HomeExtraInput): { extras: string[]; programs: string[] } {
-  return { extras: homeExtraEntries(input).map((entry) => `${entry.key}:${entry.target.kind}:${entry.target.kind === "tab" ? entry.target.tab : entry.target.kind === "engage" ? entry.target.type : ""}`), programs: homeProgramEntries(input.homeMenus, input.programs).map((entry) => entry.id) };
+export function homeExtraSignature(input: HomeExtraInput): { extras: string[] } {
+  return { extras: homeExtraEntries(input).map((entry) => `${entry.key}:${entry.target.kind}:${entry.target.kind === "tab" ? entry.target.tab : entry.target.kind === "engage" ? entry.target.type : entry.target.kind === "program" ? entry.target.id : ""}`) };
 }

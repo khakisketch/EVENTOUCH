@@ -239,7 +239,9 @@ export default async function EventPage({
       )}
     </TabTicketChoice>
   );
-  const facts = whenText || whereLabel ? (
+  // 장소 안내 is on but no place is entered yet: the home's 행사장 정보 row (기획안 p107) still opens here and says so.
+  const venuePending = showVenue && !hasVenue;
+  const facts = whenText || whereLabel || venuePending ? (
     <div className={styles.factRows}>
       {whenText ? (
         <div className={styles.factRow} data-guide-when>
@@ -292,6 +294,14 @@ export default async function EventPage({
             </span>
           </div>
         )
+      ) : venuePending ? (
+        <div id="public-venue" className={styles.factRow} data-guide-where data-guide-venue-pending>
+          <span className={styles.factIcon} aria-hidden="true"><GuideIcon type="venue" /></span>
+          <span className={styles.factText}>
+            <span className={styles.factMain}>행사장 정보 준비 중</span>
+            <span className={styles.factSub}>운영자가 장소를 등록하면 여기서 오시는 길을 볼 수 있어요.</span>
+          </span>
+        </div>
       ) : null}
     </div>
   ) : null;

@@ -1,4 +1,5 @@
 'use strict';
+const { openPlayHub } = require('./attendee-play-hub.cjs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
@@ -24,18 +25,18 @@ async function main() {
       await page.getByRole('button', { name: '모바일 티켓' }).waitFor();
       await page.screenshot({ path: path.join(out, `${enabled ? 'enabled' : 'disabled'}-320.png`) });
         // 2026-12-16 (기획안 p107): the home is the four tiles and, under them, one row per feature the operator switched on.
-        // This fixture has no team and no published program, so a feature-only switch shows 럭키드로우 and 스탬프 투어 (and the
-        // 참여하기 row that holds them); 투표/설문 needs a vote to open, 행사장 정보 needs a place entered.
+        // 2026-12-17: switching a feature on is enough, so this fixture (no team, no published program) shows 럭키드로우, 룰렛 이벤트,
+        // 투표/설문 and 스탬프 투어 (each says 준비 중 or opens its own screen); there is no 참여 프로그램 모두 보기 row.
         const rows = () => page.locator('[data-home-extras] a, [data-home-extras] button');
         const rowTexts = async () => (await rows().allTextContents()).map(text => text.replace(/\s+/g, ' ').trim());
-        const gameLabels = enabled ? ['럭키드로우', '스탬프 투어'] : [];
+        const gameLabels = enabled ? ['럭키드로우', '룰렛 이벤트', '투표/설문', '스탬프 투어'] : [];
         const listed = await rowTexts();
-        for (const label of ['럭키드로우', '스탬프 투어', '투표/설문']) assert.equal(listed.filter(text => text.startsWith(label)).length, gameLabels.includes(label) ? 1 : 0, `${enabled ? 'on' : 'off'}: ${label}`);
-        assert.equal(listed.some(text => text.startsWith('참여 프로그램 모두 보기')), enabled);
+        for (const label of ['럭키드로우', '룰렛 이벤트', '투표/설문', '스탬프 투어']) assert.equal(listed.filter(text => text.startsWith(label)).length, gameLabels.includes(label) ? 1 : 0, `${enabled ? 'on' : 'off'}: ${label}`);
+        assert.equal(listed.some(text => text.startsWith('참여 프로그램 모두 보기')), false, 'the home has no hub row (2026-12-17)');
         if (enabled) {
-          // Without a ticket the rows that take part are locked and say so; the hub row opens the list that explains the ticket.
+          // Without a ticket the rows that take part are locked and say so; the 참여하기 list (opened by its deep link) explains the ticket.
           for (const label of gameLabels) assert.ok(listed.some(text => text.startsWith(label) && /티켓 필요/.test(text)), `${label} is locked without a ticket`);
-          await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
+          await openPlayHub(page);
           const hub = (await page.getByRole('region', { name: '참여할 수 있는 것' }).locator('button, a').allTextContents()).join(' | ');
           for (const label of ['럭키드로우', '룰렛 이벤트', '스탬프 투어']) assert.ok(hub.includes(label), `the hub lists ${label}`);
           assert.equal(hub.includes('투표/설문'), false, 'a ranked vote with no team is not offered');

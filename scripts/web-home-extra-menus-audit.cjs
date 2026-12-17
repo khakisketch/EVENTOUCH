@@ -17,10 +17,10 @@ const { openSettingsFeatures } = require('./ui-journey-helpers.cjs');
 
 let phase = 'setup';
 const ALL_FEATURES = ['draw', 'poll', 'quiz', 'qa', 'survey', 'stamp', 'photo', 'board', 'venue', 'reward', 'screen'];
-// The plan's extra menus (p107 ⑤~⑭) in the operator's default order; the hub is the last row.
-const EXTRAS = ['럭키드로우', '투표/설문', '주관식 퀴즈', 'Q&A', '만족도 평가', '스탬프 투어', '포토 이벤트', '행사장 정보', '행사 게시판'];
+// The plan's extra menus (p107 ⑤~⑭) in the operator's default order, the roulette right after the lucky draw (2026-12-17: no hub row).
+const EXTRAS = ['럭키드로우', '룰렛 이벤트', '투표/설문', '퀴즈(주관식)', 'Q&A', '만족도 평가', '스탬프 투어', '포토 이벤트', '행사장 정보', '행사 게시판'];
 const HUB = '참여 프로그램 모두 보기';
-const without = (...gone) => [...EXTRAS.filter(label => !gone.includes(label)), HUB];
+const without = (...gone) => EXTRAS.filter(label => !gone.includes(label));
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a new private EVENTOUCH_CAPTURE_ROOT');
@@ -114,7 +114,7 @@ async function main() {
       assert.match(await tiles(page).locator('[data-home-tile="program"]').innerText(), /타임테이블 · 상세|상세 프로그램/, at('the program tile says what it opens'));
       // A poll program and the ranked team vote both exist, so 투표/설문 opens the list that holds both.
       const rows = await rowsOf(page);
-      assert.deepEqual(rows.map(row => row.label), [...EXTRAS, HUB], at('the extra menus follow the operator\'s switches, hub last'));
+      assert.deepEqual(rows.map(row => row.label), EXTRAS, at('the extra menus follow the operator\'s switches, no hub row'));
       assert.equal(rows.filter(row => row.locked).length, 0, at('a ticket holder has no locked row'));
       const small = await extras(page).locator('a, button').evaluateAll(nodes => nodes.filter(node => { const r = node.getBoundingClientRect(); return r.height < 44 || r.width < 44; }).map(node => node.textContent));
       assert.deepEqual(small, [], at('every extra row is at least 44px'));
@@ -145,7 +145,7 @@ async function main() {
       await page.waitForFunction(() => document.activeElement?.getAttribute('data-home-tile') === 'application');
 
       phase = `extra menus open the right screens @${size.width}`;
-      const openExtra = async label => { await extras(page).locator('a, button').filter({ hasText: new RegExp(`^${label}`) }).first().click(); };
+      const openExtra = async label => { await extras(page).locator('a, button').filter({ hasText: new RegExp(`^${label.replace(/[()]/g, '\\$&')}`) }).first().click(); };
       // The two home tabs: the header is the row's name, and ← returns focus to the row that opened it.
       for (const [label, view] of [['럭키드로우', 'lucky'], ['스탬프 투어', 'stamp']]) {
         await openExtra(label);
@@ -165,7 +165,7 @@ async function main() {
       await extras(page).waitFor();
       // Polls and teams both exist, so the 투표/설문 row opened the list: focus returns to that row, not to the hub row.
       await page.waitForFunction(() => document.activeElement?.textContent?.trim().startsWith('투표/설문'));
-      for (const [label, type, tab] of [['주관식 퀴즈', 'quiz', '퀴즈'], ['Q&A', 'qa', 'Q&A'], ['만족도 평가', 'survey', '만족도'], ['포토 이벤트', 'photo', '사진 공유'], ['행사 게시판', 'board', '게시판']]) {
+      for (const [label, type, tab] of [['퀴즈(주관식)', 'quiz', '퀴즈'], ['Q&A', 'qa', 'Q&A'], ['만족도 평가', 'survey', '만족도'], ['포토 이벤트', 'photo', '사진 공유'], ['행사 게시판', 'board', '게시판']]) {
         await openExtra(label);
         await page.waitForURL(url => url.pathname === `/event/${fixture.slug}/engage` && url.searchParams.get('type') === type);
         await page.locator('button[aria-pressed="true"]', { hasText: tab }).first().waitFor();
@@ -178,13 +178,15 @@ async function main() {
       assert.equal(await page.locator('details#public-venue').evaluate(node => node.open), true, at('the guide page opens its place'));
       await page.waitForFunction(() => { const r = document.querySelector('#public-venue summary')?.getBoundingClientRect(); return Boolean(r) && r.top >= 0 && r.bottom <= innerHeight; }, undefined, { timeout: 5000 });
       await page.screenshot({ path: path.join(out, `venue-${size.width}.png`) });
-      // The hub row is the secondary path for everything open at once; its arrow returns to the home.
+      // The roulette is its own row right under 럭키드로우 and opens the roulette inside the 참여하기 tab; there is no hub row.
       await page.goto(home, { waitUntil: 'networkidle' });
-      await openExtra(HUB);
-      await page.waitForURL(url => url.searchParams.get('view') === 'play');
-      await page.getByRole('region', { name: '참여할 수 있는 것' }).waitFor();
+      assert.equal(await extras(page).getByRole('button', { name: new RegExp(`^${HUB}`) }).count(), 0, at('no hub row'));
+      await openExtra('룰렛 이벤트');
+      await page.waitForURL(url => url.searchParams.get('view') === 'roulette');
+      await page.getByRole('heading', { name: '룰렛 이벤트', exact: true, level: 1 }).waitFor();
       await page.getByRole('button', { name: '참가자 홈으로 돌아가기' }).click();
       await extras(page).waitFor();
+      await page.waitForFunction(() => document.activeElement?.textContent?.trim().startsWith('룰렛 이벤트'));
       // The guide page is public and reachable from the home's own link, whatever else is switched.
       await page.locator('[data-home-guide-link] a').click();
       await page.waitForURL(url => url.pathname === `/event/${fixture.slug}` && !url.hash);
@@ -200,9 +202,9 @@ async function main() {
       // Usable rows first, then the one explanation with the hub's ticket actions, then the locked rows under their heading.
       const rows = await rowsOf(page);
       const firstLocked = rows.findIndex(row => row.locked);
-      assert.deepEqual(rows.slice(0, firstLocked).map(row => row.label), ['행사장 정보', HUB], 'the usable rows come first');
-      assert.deepEqual(rows.slice(firstLocked).map(row => row.label), EXTRAS.filter(label => label !== '행사장 정보'), 'exactly the eight rows that need a ticket are locked, in the plan\'s order');
-      assert.equal(rows.slice(firstLocked).length, 8);
+      assert.deepEqual(rows.slice(0, firstLocked).map(row => row.label), ['행사장 정보'], 'the usable row comes first');
+      assert.deepEqual(rows.slice(firstLocked).map(row => row.label), EXTRAS.filter(label => label !== '행사장 정보'), 'exactly the nine rows that need a ticket are locked, in the plan\'s order');
+      assert.equal(rows.slice(firstLocked).length, 9);
       assert.ok(rows.slice(firstLocked).every(row => row.locked && row.tag === 'BUTTON' && row.href === null && /티켓 필요/.test(row.text)), 'a locked row is a disabled button that names the ticket');
       const order = await extras(page).evaluate(root => ['[data-home-extras-open]', '[data-home-ticket-panel]', '[data-home-extras-locked]'].map(selector => root.querySelector(selector)?.getBoundingClientRect().top ?? -1));
       assert.ok(order[0] >= 0 && order[0] < order[1] && order[1] < order[2], 'usable rows, then the explanation, then the locked rows');
@@ -225,7 +227,7 @@ async function main() {
     phase = 'operator switches features off one by one';
     const { page: phone } = await newPage({ width: 390, height: 844 });
     await load(phone, home, 'home');
-    assert.deepEqual(await labelsOf(phone), [...EXTRAS, HUB]);
+    assert.deepEqual(await labelsOf(phone), EXTRAS);
     // 질문 (Q&A) through the real 운영 기능 screen of the console.
     const managerContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR' });
     await managerContext.addCookies([{ ...cookieForContext(fixture, 'manager'), url: fixture.baseUrl }]);
@@ -244,24 +246,18 @@ async function main() {
     assert.deepEqual(await labelsOf(phone), without('Q&A'), 'switching 질문 off in the console removes only Q&A');
     await setFeatures(ALL_FEATURES);
     // 추첨, 투표, 스탬프 and the rest, each on its own.
-    for (const [feature, gone] of [['draw', ['럭키드로우']], ['poll', ['투표/설문']], ['stamp', ['스탬프 투어']], ['venue', ['행사장 정보']], ['quiz', ['주관식 퀴즈']], ['survey', ['만족도 평가']], ['photo', ['포토 이벤트']], ['board', ['행사 게시판']]]) {
+    for (const [feature, gone] of [['draw', ['럭키드로우', '룰렛 이벤트']], ['poll', ['투표/설문']], ['stamp', ['스탬프 투어']], ['venue', ['행사장 정보']], ['quiz', ['퀴즈(주관식)']], ['survey', ['만족도 평가']], ['photo', ['포토 이벤트']], ['board', ['행사 게시판']]]) {
       await setFeatures(ALL_FEATURES.filter(item => item !== feature));
       await reload(phone, `${feature} off`);
       assert.deepEqual(await labelsOf(phone), without(...gone), `switching ${feature} off removes ${gone.join(', ')} and nothing else`);
-      if (feature === 'draw' || feature === 'poll' || feature === 'stamp') {
-        // The 참여하기 list obeys the same switch.
-        await extras(phone).getByRole('button', { name: new RegExp(`^${HUB}`) }).click();
-        const hubText = (await phone.getByRole('region', { name: '참여할 수 있는 것' }).locator('a, button').allTextContents()).join(' | ');
-        assert.equal(hubText.includes(feature === 'draw' ? '럭키드로우' : feature === 'poll' ? '투표/설문' : '스탬프 투어'), false, `the hub drops it too (${feature})`);
-        await phone.getByRole('button', { name: '참가자 홈으로 돌아가기' }).click();
-      }
       await setFeatures(ALL_FEATURES);
     }
 
     phase = 'operator unpublishes and closes a module';
     await command('module.status', { id: 'audit-quiz', status: 'DRAFT' });
     await reload(phone, 'quiz unpublished');
-    assert.deepEqual(await labelsOf(phone), without('주관식 퀴즈'), 'an unpublished quiz leaves no row');
+    assert.deepEqual(await labelsOf(phone), EXTRAS, 'an unpublished quiz keeps its row (enabled = the row appears)');
+    assert.match((await rowsOf(phone)).find(row => row.label === '퀴즈(주관식)').text, /준비 중/, 'and says it is being prepared');
     await command('module.status', { id: 'audit-quiz', status: 'OPEN' });
     await command('module.status', { id: 'audit-survey', status: 'CLOSED' });
     await reload(phone, 'survey closed');
@@ -271,7 +267,7 @@ async function main() {
     // With the poll program unpublished only the ranked team vote is left: 투표/설문 opens its vote tab (not a dead end).
     await command('module.status', { id: 'audit-poll', status: 'DRAFT' });
     await reload(phone, 'poll unpublished');
-    assert.deepEqual(await labelsOf(phone), [...EXTRAS, HUB], 'the team vote alone keeps the row');
+    assert.deepEqual(await labelsOf(phone), EXTRAS, 'the team vote alone keeps the row');
     await extras(phone).getByRole('button', { name: /^투표\/설문/ }).click();
     await phone.waitForURL(url => url.searchParams.get('view') === 'vote');
     await phone.getByRole('heading', { name: '투표/설문', exact: true, level: 1 }).waitFor();
@@ -294,7 +290,7 @@ async function main() {
     await operator.getByRole('button', { name: '초안 저장', exact: true }).click();
     await operator.getByText(/초안을 저장했습니다|저장했습니다/).first().waitFor();
     await reload(phone, 'draft');
-    assert.deepEqual(await labelsOf(phone), [...EXTRAS, HUB], 'an unpublished draft does not change the home');
+    assert.deepEqual(await labelsOf(phone), EXTRAS, 'an unpublished draft does not change the home');
     await operator.getByRole('button', { name: '게시 검토', exact: true }).click();
     const review = operator.getByRole('dialog', { name: '참가자 페이지 게시 검토', exact: true });
     const published = operator.waitForResponse(response => { try { return response.request().method() === 'POST' && response.request().postDataJSON().command === 'attendee.page.publish-reviewed'; } catch { return false; } });
@@ -321,7 +317,7 @@ async function main() {
     await phone.screenshot({ path: path.join(out, 'home-program-off-390.png'), fullPage: true });
     await publishPage({ homeMenus: { order: menusNow.order, hidden: [], programs: [] }, showVenue: true, showPrograms: true });
     await reload(phone, 'all back');
-    assert.deepEqual(await labelsOf(phone), [...EXTRAS, HUB]);
+    assert.deepEqual(await labelsOf(phone), EXTRAS);
     assert.equal(await tiles(phone).locator('[data-home-tile="program"]').getAttribute('href'), `/event/${fixture.slug}/program?from=home`);
 
     phase = 'photo-first layout keeps the feed before the extras';
@@ -352,7 +348,7 @@ async function main() {
     }
     assert.deepEqual(errors, [], 'no page error');
     fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify({ outcome: 'passed', operatorCommands: true, consoleFeatureToggle: true, extras: EXTRAS, viewports: [320, 390, 1440], syntheticDataOnly: true, screenshots: out }, null, 2), { mode: 0o600 });
-    console.log('Home extra menus: tiles, extra menus, feature and menu switches, no-ticket layout, program page, hub and guide paths passed');
+    console.log('Home extra menus: tiles, extra menus, feature and menu switches, no-ticket layout, program page, guide path, roulette row and no hub row passed');
   } catch (error) {
     for (let index = 0; index < pages.length; index += 1) await pages[index].screenshot({ path: path.join(out, `failure-${index}.png`), fullPage: true }).catch(() => {});
     throw error;

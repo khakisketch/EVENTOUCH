@@ -56,12 +56,11 @@ const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 // One name per feature: the plan's names, read from the one table the home, the 참여하기 list and the screens' headers use.
 const MENU_LABELS = HOME_MENU_LABELS;
 // 2026-12-16 (기획안 p107, 소유자 요청): 모바일 티켓·신청 정보·공지사항·프로그램은 홈의 기본 네 칸이고, 아래 「추가 메뉴」는
-// 운영자가 켠 기능마다 네 칸 밑에 한 줄씩 나타난다(표시·순서). 룰렛은 홈에 따로 놓이지 않고 「참여 프로그램 모두 보기」
-// 안에 있다. 저장되는 값은 같은 homeMenus(order·hidden)이다.
+// 운영자가 켠 기능마다 네 칸 밑에 한 줄씩 나타난다(표시·순서). 2026-12-17: 켜면 바로 줄이 생기고(열린 것이 없으면
+// 참가자 화면이 「준비 중」), 룰렛은 럭키드로우 바로 아래 자기 줄이다. 저장되는 값은 같은 homeMenus(order·hidden)이다.
 const MENU_GROUPS: Array<{ label: string; keys: ConfigurableHomeMenu[] }> = [
   { label: "홈 기본 칸", keys: ["notice"] },
-  { label: "홈 아래 추가 메뉴 (표시·순서)", keys: ["lucky", "vote", "quiz", "qa", "survey", "stamp", "photo", "venue", "board"] },
-  { label: "참여 프로그램 모두 보기 안의 항목", keys: ["roulette"] },
+  { label: "홈 아래 추가 메뉴 (표시·순서)", keys: ["lucky", "roulette", "vote", "quiz", "qa", "survey", "stamp", "photo", "venue", "board"] },
 ];
 
 type PageFields = {
@@ -1932,7 +1931,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
               {panel === "menus" ? (
                 <fieldset className={studio.bare} disabled={Boolean(commandBusy || conflict || state.archived)}>
                   <legend className="sr-only">메뉴 표시와 순서</legend>
-            <p className={styles.help}>모바일 티켓·신청 정보·공지사항·프로그램은 홈의 기본 네 칸입니다(프로그램은 ‘프로그램 일정 보기’ 스위치를 따릅니다). 켜 둔 기능은 네 칸 아래 추가 메뉴로 나타나며, 여기서 표시와 순서를 정합니다. 꺼진 기능, 게시된 프로그램이 없는 종류, 장소가 비어 있는 행사장 정보는 참가자에게 표시되지 않습니다. 룰렛은 ‘참여 프로그램 모두 보기’ 안에 있습니다.</p>
+            <p className={styles.help}>모바일 티켓·신청 정보·공지사항·프로그램은 홈의 기본 네 칸입니다(프로그램은 ‘프로그램 일정 보기’ 스위치를 따릅니다). 켜 둔 기능은 열린 것이 없어도 네 칸 아래 추가 메뉴로 나타나며(참가자에게는 「준비 중」으로 보입니다), 여기서 표시와 순서를 정합니다. 꺼진 기능은 참가자에게 표시되지 않습니다. 포토 이벤트가 여럿이면 이벤트마다 한 줄이 생깁니다.</p>
             {MENU_GROUPS.map((group) => {
               const emptyKinds = emptyExtraMenus(state.unavailableMenus, state.availablePrograms, state.rankedVote);
               const ordered = state.form.homeMenus.order.filter((key) => group.keys.includes(key));
@@ -1945,7 +1944,7 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                       updateForm((form) => ({ ...form, homeMenus: { ...form.homeMenus,
                         hidden: checked ? form.homeMenus.hidden.filter((item) => item !== key) : [...form.homeMenus.hidden, key] } }));
                     }} />
-                    {MENU_LABELS[key]}{state.unavailableMenus.includes(key) || (key === "notice" && !state.pageFields.showAnnouncements) || (key === "venue" && !state.pageFields.showVenue) ? <span className={styles.menuNote}>공개 조건 꺼짐</span> : emptyKinds.includes(key) ? <span className={styles.menuNote}>{key === "vote" ? "게시된 투표·팀 없음" : "게시된 프로그램 없음"}</span> : null}
+                    {MENU_LABELS[key]}{state.unavailableMenus.includes(key) || (key === "notice" && !state.pageFields.showAnnouncements) || (key === "venue" && !state.pageFields.showVenue) ? <span className={styles.menuNote}>공개 조건 꺼짐</span> : emptyKinds.includes(key) ? <span className={styles.menuNote}>참가자에게는 준비 중으로 보임</span> : null}
                   </label>
                   {/* A group of one has nothing to reorder. */}
                   {ordered.length > 1 ? <span className={styles.menuMove}>
@@ -1955,28 +1954,6 @@ export default function ThemeWorkspace({ eventId, publicBase = null }: { eventId
                 </li>)}</ol>
               </div>;
             })}
-            <div className={styles.menuGroup}>
-              <h3 className={styles.menuGroupTitle}>개별 참여 프로그램</h3>
-              <p className={styles.help}>선택한 프로그램으로 바로 가는 줄을 홈의 추가 메뉴에 더합니다. 추첨 결과는 럭키드로우 메뉴를 숨기면 함께 숨겨집니다.</p>
-              {programOptions.length ? <ol className={styles.menuRows}>{programOptions.map((program) => {
-                const selected = state.form.homeMenus.programs.includes(program.id);
-                const position = state.form.homeMenus.programs.indexOf(program.id);
-                return <li key={program.id} className={styles.menuRow}>
-                  <label className={styles.check}>
-                    <input type="checkbox" checked={selected} disabled={!program.available && !selected} onChange={(event) => {
-                      const checked = event.target.checked;
-                      updateForm((form) => ({ ...form, homeMenus: { ...form.homeMenus,
-                        programs: checked ? [...form.homeMenus.programs, program.id] : form.homeMenus.programs.filter((id) => id !== program.id) } }));
-                    }} />
-                    {program.title}{!program.available ? <span className={styles.menuNote}>미게시 또는 기능 꺼짐</span> : null}
-                  </label>
-                  {selected ? <span className={styles.menuMove}>
-                    <ProductButton type="button" variant="ghost" aria-label={`${program.title} 위로 이동`} disabled={position === 0} onClick={() => moveHomeProgram(program.id, -1)}>↑</ProductButton>
-                    <ProductButton type="button" variant="ghost" aria-label={`${program.title} 아래로 이동`} disabled={position === state.form.homeMenus.programs.length - 1} onClick={() => moveHomeProgram(program.id, 1)}>↓</ProductButton>
-                  </span> : null}
-                </li>;
-              })}</ol> : <p className={styles.help}>게시된 참여 프로그램이 없습니다.</p>}
-            </div>
                 </fieldset>
               ) : null}
               {panel === "exposure" ? (

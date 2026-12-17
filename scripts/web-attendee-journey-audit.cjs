@@ -1,4 +1,5 @@
 'use strict';
+const { openPlayHub } = require('./attendee-play-hub.cjs');
 const { openProgram } = require('./ui-journey-helpers.cjs');
 // Real isolated API/Next fixture; never print credentials, bearer or personal data.
 const path = require('node:path');
@@ -83,14 +84,14 @@ async function checkTicketRecovery(browser, fixture, pending, out) {
 
 // 2026-12-08 (Y7): 참여하기 허브는 실제 프로그램을 제목으로 나열한다. 허브를 열고 그 프로그램의 작업 화면으로 들어간다(뒤로 = 허브).
 async function openEngageFromHub(page, program = /공개 투표/) {
-  await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
+  await openPlayHub(page);
   await page.getByRole('link', { name: program }).click();
 }
 
 // 2026-12-08 (Y7 review M1): without a ticket the hub lists the programs as locked rows, because the real screen needs a
 // ticket; the engage screen itself is then reached by its address.
 async function assertHubLockedThenOpenEngage(page, f, search = '') {
-  await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
+  await openPlayHub(page);
   await page.getByText('공개 투표', { exact: true }).first().waitFor();
   assert.equal(await page.getByRole('link', { name: /공개 투표/ }).count(), 0, 'a program row is not a link without a ticket');
   assert.ok(await page.getByText('티켓 필요').count() >= 1, 'a locked row says why');
@@ -556,9 +557,9 @@ async function main() {
       else assert.equal(await page.locator('[aria-label*="입장 및 퇴장용 QR"]').count(), 0);
       if (state === '참가 확정') {
         // L1/M2 (2026-12-16 AG6): 티켓 화면에는 더 이상 「참여하기」 버튼이 없다. 허브는 홈의 추가 메뉴 마지막 줄
-        // 「참여 프로그램 모두 보기」로 열고, 그 허브의 뒤로가기는 연 자리인 홈으로 돌아간다. 열린 프로그램이 마감된 것보다 먼저 온다.
+        // 허브는 딥링크(?view=play)로 열고(2026-12-17: 홈에 그 줄은 없다), 그 허브의 뒤로가기는 연 자리인 홈으로 돌아간다. 열린 프로그램이 마감된 것보다 먼저 온다.
         await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
-        await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
+        await openPlayHub(page);
         await page.getByRole('link', { name: /공개 투표/ }).waitFor();
         const rows = await page.locator('ul[aria-label="참여할 수 있는 것"] li').allInnerTexts();
         const openAt = rows.findIndex((row) => row.includes('공개 투표'));
@@ -660,7 +661,7 @@ async function main() {
       await page.getByRole('button', { name: '참가자 홈으로 돌아가기', exact: true }).click();
       await page.getByRole('heading', { name: '게시된 제목' }).waitFor();
       assert.equal(await page.getByText('초안 제목').count(), 0);
-      await page.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click();
+      await openPlayHub(page);
       // Without a ticket the published program is listed, locked (the real screen needs a ticket).
       await page.getByText('공개 투표', { exact: true }).first().waitFor();
       assert.equal(await page.getByRole('link', { name: /공개 투표/ }).count(), 0);

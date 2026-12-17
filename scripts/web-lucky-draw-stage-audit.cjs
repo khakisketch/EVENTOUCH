@@ -1,4 +1,5 @@
 'use strict';
+const { openPlayHub } = require('./attendee-play-hub.cjs');
 // W06 럭키드로우: 준비 화면 -> 스페이스 두 번(회전 -> 정지) 추첨 -> 번호 먼저, 약 3초 뒤 이름 공개를 확인한다.
 // 현재 입장 상태는 실제 입장 스캔으로 만든다. 운영자 세션이 없는 화면은 키를 무시하고,
 // 후보가 0명이면 회전하지 않는다. 콘솔 추첨 화면과 휴대폰 럭키번호 카드(색·배경 이미지 적용)를 캡처한다.
@@ -172,7 +173,7 @@ async function run(out, { skipBackgroundImage = false } = {}) {
     await phone.goto(`${fixture.baseUrl}/event/${slug}/home?ticket=${encodeURIComponent(people[0].ticket)}`, { waitUntil: 'networkidle' });
     // 2026-12-16: 럭키드로우 is a row of the home's extra menus (the plan's name), the 참여하기 list its fallback.
     const entry = phone.getByRole('button', { name: /^럭키드로우/ }).first();
-    if (!(await entry.isVisible().catch(() => false))) await phone.getByRole('button', { name: /^참여 프로그램 모두 보기/ }).click().catch(() => {});
+    if (!(await entry.isVisible().catch(() => false))) await openPlayHub(phone).catch(() => {});
     await phone.getByRole('button', { name: /^럭키드로우/ }).first().click();
     await phone.waitForSelector('[aria-label^="럭키번호"]', { timeout: 10000 });
     const digits = (await phone.locator('[aria-label^="럭키번호"]').first().innerText()).replace(/\D/g, '');

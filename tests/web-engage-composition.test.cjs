@@ -81,11 +81,11 @@ test('the hub opens with the compact heading and the attendee\'s own progress', 
   // Reopened 2026-12-08 (Y7): the shared quiet detail header; the picked program names the screen, the plain list is "참여하기".
   assert.match(client, /<header className=\{styles\.detailHeader\}>/u);
   assert.match(client, /<h1 id="engage-screen-title" tabIndex=\{-1\} className=\{styles\.detailTitle\}>\{title\}<\/h1>/u);
-  assert.match(client, /\{detailHeader\(focused \? focused\.title : "참여하기", state\.eventName, backHref,/u);
+  assert.match(client, /\{detailHeader\(focused \? focused\.title : waitingKind \? waitingKind\.label : homeKind \? homeKind\.label : "참여하기", state\.eventName, backHref,/u);
   assert.match(client, /const focused = requestedProgram \? state\.modules\.find\(\(module\) => module\.id === requestedProgram\) \?\? null : null;/u);
   assert.match(client, /\{focused \? \(\s*<>\s*<ul className=\{`\$\{styles\.moduleList\} \$\{styles\.focusedList\}`\}>\{renderModule\(focused, 0, false\)\}<\/ul>/u, 'the picked program is rendered once, alone');
-  assert.match(client, /\{!focused && progressTotal > 0 && !liveQuiz \?/u);
-  assert.match(client, /\{!focused && typeOrder\.length > 1 \?/u);
+  assert.match(client, /\{!focused && !waitingKind && progressTotal > 0 && !liveQuiz \?/u);
+  assert.match(client, /\{!focused && !waitingKind && typeOrder\.length > 1 \?/u);
   assert.match(client, /theme: readAttendeeTheme\(slug, publicData\.workspace\)/u);
   assert.match(client, /\["poll", "quiz", "survey"\]\.includes\(module\.type\) && \(module\.status !== "CLOSED" \|\| state\.submittedModuleIds\.includes\(module\.id\)\)/u, 'only answerable programs count, from the attendee\'s own submissions');
   assert.match(client, /role="progressbar"[^>]*aria-valuenow=\{progressDone\}/u);
@@ -93,7 +93,7 @@ test('the hub opens with the compact heading and the attendee\'s own progress', 
 });
 
 test('kind tabs and cards carry a kind icon; the way out is a quiet list on the page ink', () => {
-  assert.match(client, /<AttendeeIcon name=\{typeIcon\(type\)\} size=\{18\} \/>\{type === "quiz" && state\.quizConfig\.menuTitle \? state\.quizConfig\.menuTitle : typeLabel\(type\)\}/u);
+  assert.match(client, /<AttendeeIcon name=\{typeIcon\(type\)\} size=\{18\} \/>\{type === "quiz" \? state\.quizConfig\.menuTitle \|\| HOME_MENU_LABELS\.quiz : typeLabel\(type\)\}/u);
   assert.match(client, /className=\{styles\.kindIcon\} aria-hidden="true"/u);
   assert.match(css, /summary span\[data-state\]\s*\{/u, 'the state chip rule no longer catches the icon');
   // Reopened 2026-11-20: the way out is AttendeeListRow rows in one soft card (white on an a2 ground).

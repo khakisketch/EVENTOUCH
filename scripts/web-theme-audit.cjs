@@ -1,4 +1,5 @@
 'use strict';
+const { openPlayHub } = require('./attendee-play-hub.cjs');
 
 // Participant theme editor -> real API -> isolated PostgreSQL -> independent
 // public browsers. The gateway may lose committed responses, never invent data.
@@ -189,7 +190,7 @@ async function main() {
       assert.equal(await page.getByRole('main').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(232, 239, 233)');
       // 2026-12-16: the home's tiles carry no game; a game is a row under them, and the 참여하기 list is the last row.
       assert.equal(await page.getByRole('navigation', { name: '참가 메뉴' }).getByRole('button', { name: /^투표\/설문/u }).count(), 0);
-      await page.getByRole('button', { name: /^참여 프로그램 모두 보기/u }).click();
+      await openPlayHub(page);
       await page.getByRole('region', { name: '참여할 수 있는 것' }).waitFor();
       // This event has 추첨 and 투표 switched on and no team: the hub lists the lucky draw and the roulette, and no ranked vote.
       const hubRows = (await page.getByRole('region', { name: '참여할 수 있는 것' }).locator('button, a').allTextContents()).map((text) => text.replace(/\s+/g, ' ').trim());
