@@ -154,7 +154,7 @@ test("rows carry a quiet 띄우기 / 내리기, the head line names what is on a
   assert.doesNotMatch(controls, /variant="(primary|secondary)"/u);
   assert.match(controls, /action\.onAir \? "화면에서 내리기" : screenActionLabel\(action\.title, action\.replacing === true\)/u, "the visible label names the program it puts up");
   assert.match(controls, /aria-label=\{action\.busy \? `처리 중: \$\{label\}` : undefined\}/u, "the visible name is the accessible name; only the working state is spoken differently");
-  assert.match(workspace, /screenAction=\{moduleScreenAction\(module\)\}/u);
+  assert.match(workspace, /screenAction=\{module\.type === "quiz" \? null : moduleScreenAction\(module\)\}/u);
   assert.match(workspace, /event\.kind === "stage" \? screenActionFor\(stageScreenTarget\(/u, "only stage draws have a result to put on the screen");
   assert.match(row, /const screenButton = screenAction && !screenAction\.onAir \? <ScreenAction action=\{screenAction\} primary=\{!button\.primary\} \/> : null;/u, "on air the row offers 기본 안내로 전환 instead of a second way to take it off");
   // The line: what is on, the way to the screen in a new window, and the settings way when the feature is off.

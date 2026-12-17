@@ -1164,6 +1164,14 @@ button.drawerItemMain { cursor: pointer; min-height: 44px; align-content: center
   align-items: center;
 }
 
+.quizScreens { display: grid; gap: var(--s1); margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-ctl); max-width: 28rem; }
+.quizScreens legend { padding-inline: var(--s1); font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.quizScreens label { display: flex; gap: var(--s2); align-items: center; min-height: 44px; word-break: keep-all; }
+.quizNow { display: grid; gap: var(--s1); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface-sunken); }
+.quizNowCount { margin: 0; color: var(--muted); font-size: var(--text-sm); font-weight: var(--fw-strong); }
+.quizNowTitle { margin: 0; font-size: var(--text-lg, 1.125rem); font-weight: var(--fw-strong); }
+.quizMain { min-height: 56px; min-width: 12rem; font-size: var(--text-lg, 1.125rem); }
+
 .quizLink {
   display: inline-flex;
   align-items: center;

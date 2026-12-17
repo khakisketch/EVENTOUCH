@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
 import ProductSelect from "../../../../ui/ProductSelect";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import { lowQuizContrast } from "../../../../../lib/quiz-answer";
+import { useScreensView } from "./use-screens";
 import styles from "./programs.module.css";
 
 export type QuizLiveState = {
@@ -20,7 +21,7 @@ export type QuizLiveState = {
 };
 export type QuizSet = { id: string; title: string; moduleIds: string[] };
 export type QuizConfig = { menuTitle: string; textColor: string; bgColor: string };
-type QuizModule = { id: string; title: string; order: number; revealed?: boolean };
+type QuizModule = { id: string; title: string; order: number; revealed?: boolean; answers?: string[] };
 
 const PHASE_LABEL: Record<QuizLiveState["phase"], string> = {
   INTRO: "시작 화면", QUESTION: "문제 접수 중", CLOSED: "접수 마감", REVEAL: "정답 공개", END: "종료",
@@ -62,15 +63,27 @@ export function parseQuizConfig(value: unknown): QuizConfig {
 }
 
 // `more`: unrevealed questions added during the run that the queue has not picked up yet (an all-questions run only).
-function nextLabel(live: QuizLiveState, more: number): string {
-  const last = live.index + 1 >= live.moduleIds.length && more === 0;
-  if (live.phase === "INTRO") return "첫 문항 열기";
-  if (live.phase === "QUESTION") return "접수 마감";
-  if (live.phase === "CLOSED") return "정답 공개";
-  return last ? "퀴즈 끝내기" : "다음 문항 열기";
+// Two presses per question, like slides: show the question, then show the answer; the next press moves on.
+function isLastQuestion(live: QuizLiveState, more: number): boolean {
+  return live.index + 1 >= live.moduleIds.length && more === 0;
 }
 
-export default function QuizLivePanel({ quizzes, sets, live, config, responseCounts, locked, screenHref, send, reload }: {
+function nextLabel(live: QuizLiveState, more: number): string {
+  if (live.phase === "INTRO") return "첫 문제 보이기";
+  if (live.phase === "QUESTION" || live.phase === "CLOSED") return "정답 보이기";
+  return isLastQuestion(live, more) ? "마지막 — 퀴즈 끝내기" : "다음 문제";
+}
+
+function typingTarget(target: EventTarget | null, key: string): boolean {
+  const element = target instanceof HTMLElement ? target : null;
+  if (!element) return false;
+  if (element.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName)) return true;
+  // A focused button/link already activates itself with Enter or Space: pressing it here would fire twice.
+  return (key === "Enter" || key === " ") && ["BUTTON", "A", "SUMMARY"].includes(element.tagName);
+}
+
+export default function QuizLivePanel({ eventId, quizzes, sets, live, config, responseCounts, locked, screenHref, send, reload }: {
+  eventId: string;
   quizzes: QuizModule[];
   sets: QuizSet[];
   live: QuizLiveState | null;
@@ -88,6 +101,9 @@ export default function QuizLivePanel({ quizzes, sets, live, config, responseCou
   const [selected, setSelected] = useState<string[]>([]);
   const [setName, setSetName] = useState("");
   const [runSetId, setRunSetId] = useState("");
+  // 보여 줄 화면: null = 손대지 않음(기본값을 쓴다).
+  const [pickMain, setPickMain] = useState<boolean | null>(null);
+  const [pickScreens, setPickScreens] = useState<string[] | null>(null);
   // End and delete are confirmed in place (ConsoleConfirm), never through a native dialog.
   const [confirming, setConfirming] = useState<"end" | "delete" | null>(null);
   const ordered = [...quizzes].sort((a, b) => (a.order || 1e9) - (b.order || 1e9));
@@ -99,6 +115,12 @@ export default function QuizLivePanel({ quizzes, sets, live, config, responseCou
     ? quizzes.filter((quiz) => !quiz.revealed && !live.moduleIds.slice(0, live.index + 1).includes(quiz.id) && !live.moduleIds.includes(quiz.id)).length
     : 0;
   const disabled = locked || busy;
+  const screensRead = useScreensView(eventId, true, !active);
+  const liveScreens = screensRead.read === "ready" && screensRead.view ? screensRead.view.screens.filter((screen) => !screen.revokedAt) : [];
+  const defaultScreens = liveScreens.filter((screen) => screen.content.kind === "quiz").map((screen) => screen.id);
+  const chosenScreens = (pickScreens ?? defaultScreens).filter((id) => liveScreens.some((screen) => screen.id === id));
+  // 이미 「퀴즈 진행」을 보이는 스크린이 있으면 대형 화면은 기본으로 끈다. 아무것도 고르지 않았으면 대형 화면이 기본이다.
+  const chosenMain = pickMain ?? chosenScreens.length === 0;
   const chosenSet = sets.find((set) => set.id === runSetId) ?? null;
   // 목록에서 사라진 묶음(다른 창에서 삭제)을 고른 채로 두지 않는다.
   const effectiveSetId = chosenSet ? chosenSet.id : "";
@@ -114,8 +136,11 @@ export default function QuizLivePanel({ quizzes, sets, live, config, responseCou
     setFailure("처리 중이거나 최신 상태를 확인하지 못해 확인을 닫았습니다. 잠금이 풀리면 다시 시도하세요.");
   }, [confirming, locked]);
 
+  // A key auto-repeat or a clicker double press must not send two commands for one revision.
+  const pressing = useRef(false);
   async function run(command: string, payload: Record<string, unknown>, done: string) {
-    if (disabled) return;
+    if (disabled || pressing.current) return;
+    pressing.current = true;
     setBusy(true); setFailure(null); setNotice(null);
     try {
       await send(command, payload);
@@ -124,7 +149,7 @@ export default function QuizLivePanel({ quizzes, sets, live, config, responseCou
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "처리하지 못했습니다.");
       await reload();
-    } finally { setBusy(false); }
+    } finally { pressing.current = false; setBusy(false); }
   }
 
   function move(id: string, by: -1 | 1) {
@@ -136,24 +161,50 @@ export default function QuizLivePanel({ quizzes, sets, live, config, responseCou
     void run("module.reorder", { ids }, "문항 순서를 바꿨습니다.");
   }
 
+  function advance() {
+    if (!active || !live) return;
+    if (live.phase === "REVEAL" && isLastQuestion(live, more)) { setConfirming("end"); return; }
+    void run("quiz.live.next", { expectedRevision: revision }, `${nextLabel(live, more)} 단계로 넘겼습니다.`);
+  }
+  const advanceRef = useRef(advance);
+  advanceRef.current = advance;
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      if (!["ArrowRight", " ", "Spacebar", "PageDown", "Enter"].includes(event.key)) return;
+      if (typingTarget(event.target, event.key) || document.querySelector("dialog[open], [role=dialog]")) return;
+      event.preventDefault();
+      advanceRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active]);
+
   const dirtyConfig = draft.menuTitle !== config.menuTitle || draft.textColor !== config.textColor || draft.bgColor !== config.bgColor;
   const lowContrast = lowQuizContrast(draft.textColor, draft.bgColor);
 
   return (
-    <section className={styles.quizPanel} aria-label="퀴즈 진행">
+    <section className={styles.quizPanel} id="quiz-live-panel" tabIndex={-1} aria-label="퀴즈 진행">
       <h2>퀴즈 진행</h2>
       {active && live ? (
         <div className={styles.quizStatus} role="status">
           {live.setId ? <p className={styles.detail}>진행 중인 묶음 · <strong>{live.setTitle || "이름 없는 묶음"}</strong></p> : null}
-          <p><strong>{PHASE_LABEL[live.phase]}</strong>{live.phase !== "INTRO" && current ? ` · ${live.index + 1}/${live.moduleIds.length} ${current.title}` : ""}</p>
-          {current && live.phase !== "INTRO" ? <p className={styles.detail}>받은 응답 {responseCounts[current.id] ?? 0}건</p> : null}
+          {current && live.phase !== "INTRO" ? (
+            <div className={styles.quizNow}>
+              <p className={styles.quizNowCount}>{live.index + 1} / {live.moduleIds.length}</p>
+              <p className={styles.quizNowTitle}>{current.title}</p>
+              <p className={styles.detail}>정답(운영자 확인용) · {(current.answers ?? []).join(" · ") || "없음"} · 받은 응답 {responseCounts[current.id] ?? 0}건</p>
+            </div>
+          ) : <p><strong>{PHASE_LABEL[live.phase]}</strong> · 첫 문제를 보이면 선택한 화면과 휴대폰에 문제가 나갑니다.</p>}
           <div className={styles.quizActions}>
-            <ProductButton type="button" variant="primary" disabled={disabled}
-              onClick={() => void run("quiz.live.next", { expectedRevision: revision }, `${PHASE_LABEL[live.phase]} 다음 단계로 넘겼습니다.`)}>{nextLabel(live, more)}</ProductButton>
+            <ProductButton type="button" variant="primary" className={styles.quizMain} disabled={disabled}
+              onClick={advance}>{nextLabel(live, more)}</ProductButton>
             <ProductButton type="button" variant="ghost" disabled={disabled}
-              onClick={() => setConfirming("end")}>종료</ProductButton>
+              onClick={() => setConfirming("end")}>퀴즈 끝내기</ProductButton>
             {screenHref ? <a className={styles.quizLink} href={screenHref} target="_blank" rel="noreferrer">전광판 열기</a> : null}
           </div>
+          <p className={styles.detail}>→ · Space · 클리커로도 넘길 수 있습니다</p>
           {confirming === "end" ? <ConsoleConfirm
             summary="퀴즈 진행을 끝낼까요? 열려 있는 문항은 접수가 마감됩니다."
             confirmLabel="진행 끝내기"
@@ -161,7 +212,6 @@ export default function QuizLivePanel({ quizzes, sets, live, config, responseCou
             onConfirm={() => { setConfirming(null); void run("quiz.live.end", { expectedRevision: revision }, "퀴즈 진행을 끝냈습니다."); }}
             onCancel={() => setConfirming(null)}
           /> : null}
-          <p className={styles.detail}>전광판에서 Space·→ 로 다음 단계, ← 로 이전 화면을 볼 수 있습니다. 운영자 로그인이 된 같은 브라우저에서만 진행됩니다.</p>
         </div>
       ) : (
         <div className={styles.quizStatus}>
@@ -174,9 +224,23 @@ export default function QuizLivePanel({ quizzes, sets, live, config, responseCou
             </ProductSelect>
             {chosenSet && liveCount(chosenSet) === 0 ? <p className={styles.fieldError} role="note">이 묶음은 문항이 없어 시작할 수 없습니다. 문항을 다시 담아 저장하세요.</p> : null}
           </div>
+          {screensRead.read === "ready" ? (
+            <fieldset className={styles.quizScreens}>
+              <legend>보여 줄 화면</legend>
+              <label><input type="checkbox" checked={chosenMain} disabled={disabled} onChange={(event) => setPickMain(event.target.checked)} /><span>행사 대형 화면</span></label>
+              {liveScreens.map((screen) => (
+                <label key={screen.id}>
+                  <input type="checkbox" checked={chosenScreens.includes(screen.id)} disabled={disabled}
+                    onChange={(event) => setPickScreens(event.target.checked ? [...chosenScreens, screen.id] : chosenScreens.filter((id) => id !== screen.id))} />
+                  <span>{screen.name} · {screen.presence.connected ? "연결됨" : "연결 안 됨"}</span>
+                </label>
+              ))}
+              {!chosenMain && !chosenScreens.length ? <p className={styles.detail}>화면을 고르지 않으면 휴대폰에서만 진행됩니다.</p> : null}
+            </fieldset>
+          ) : null}
           <div className={styles.quizActions}>
             <ProductButton type="button" variant="primary" disabled={disabled || startBlocked}
-              onClick={() => void run("quiz.live.start", { expectedRevision: revision, ...(chosenSet ? { setId: chosenSet.id } : {}) }, "퀴즈 진행을 시작했습니다.")}>퀴즈 진행 시작</ProductButton>
+              onClick={() => void run("quiz.live.start", { expectedRevision: revision, ...(chosenSet ? { setId: chosenSet.id } : {}), ...(screensRead.read === "ready" ? { screens: { main: chosenMain, screenIds: chosenScreens } } : {}) }, "퀴즈 진행을 시작했습니다.")}>퀴즈 진행 시작</ProductButton>
             {screenHref ? <a className={styles.quizLink} href={screenHref} target="_blank" rel="noreferrer">전광판 열기</a> : null}
           </div>
         </div>

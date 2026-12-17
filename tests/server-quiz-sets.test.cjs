@@ -6,12 +6,12 @@ const engagement = require('../server/commands/engagement');
 const { publicWorkspace } = require('../server/public-events');
 
 function world(features = ['quiz', 'poll', 'screen']) {
-  const workspace = { modules: [], responses: [], quizSets: [] };
+  const workspace = { modules: [], responses: [], quizSets: [], screens: [], display: { type: 'idle', moduleId: null } };
   let seq = 0;
   const fail = (status, message, field, code) => Object.assign(new Error(message), { status, field, code });
   const run = (command, input = {}) => {
     const ctx = {
-      command, input, workspace, event: { id: 'e1', features }, now: new Date(1700000000000 + (seq += 1)).toISOString(),
+      command, input, workspace, event: { id: 'e1', features, stage: 'LIVE' }, now: new Date(1700000000000 + (seq += 1)).toISOString(),
       makeId: (p) => `${p}-${seq}`, clean: (value, max) => String(value === undefined || value === null ? '' : value).trim().slice(0, max), fail,
     };
     return engagement.apply(ctx).then((result) => result.body || {});
@@ -87,24 +87,24 @@ test('a quiz added during a run is reached in order; total grows; END only when 
   const b = await w.quiz('2');
   assert.deepEqual(w.workspace.quizLive.moduleIds, [a.id, b.id]);
   assert.equal(w.workspace.quizLive.phase, 'INTRO');
-  await w.next();
+  await w.next(); // a: QUESTION
   assert.equal(w.workspace.quizLive.moduleIds[w.workspace.quizLive.index], a.id);
   assert.notEqual(b.status, 'OPEN', 'never auto-opened');
-  await w.next(); await w.next(); // CLOSED, REVEAL of the old "last" question? (a is first of two)
+  await w.next(); // a: REVEAL (intake closed and answer shown in one press)
+  assert.equal(w.workspace.quizLive.phase, 'REVEAL');
   const c = await w.quiz('3');
   assert.equal(publicWorkspace(w.workspace, { features: ['quiz'] }).quizLive.total, 3);
-  await w.next();
+  await w.next(); // b: QUESTION
   assert.equal(w.workspace.quizLive.moduleIds[w.workspace.quizLive.index], b.id);
-  await w.next(); await w.next();
-  // add after b (the previously-last) is revealed
+  await w.next(); // b: REVEAL (the previously-last question)
   const d = await w.quiz('4');
   assert.equal(w.workspace.quizLive.moduleIds.length, 4);
   await w.next();
   assert.equal(w.workspace.quizLive.moduleIds[w.workspace.quizLive.index], c.id);
   assert.equal(w.workspace.quizLive.phase, 'QUESTION');
-  await w.next(); await w.next(); await w.next();
-  assert.equal(w.workspace.quizLive.moduleIds[w.workspace.quizLive.index], d.id);
   await w.next(); await w.next();
+  assert.equal(w.workspace.quizLive.moduleIds[w.workspace.quizLive.index], d.id);
+  await w.next();
   assert.equal(w.workspace.quizLive.phase, 'REVEAL');
   await w.next();
   assert.equal(w.workspace.quizLive.phase, 'END');
@@ -115,7 +115,7 @@ test('a question added in the same step as the last reveal is picked up (refresh
   const w = world();
   const a = await w.quiz('1');
   await w.run('quiz.live.start', { expectedRevision: 0 });
-  await w.next(); await w.next(); await w.next();
+  await w.next(); await w.next();
   assert.equal(w.workspace.quizLive.phase, 'REVEAL');
   // simulate a quiz that entered the pool without passing saveModule (e.g. edited into view)
   w.workspace.modules.push({ id: 'late', type: 'quiz', title: 'late', status: 'DRAFT', revealed: false, order: 99, answer: 'a', answers: ['a'] });
@@ -134,7 +134,7 @@ test('revision guard is still enforced; a set run ignores quizzes outside the se
   await w.rejects(w.run('quiz.live.next', {}), 400);
   const c = await w.quiz('3');
   assert.deepEqual(w.workspace.quizLive.moduleIds, [a.id]);
-  await w.next(); await w.next(); await w.next(); await w.next();
+  await w.next(); await w.next(); await w.next();
   assert.equal(w.workspace.quizLive.phase, 'END');
   assert.ok(b && c);
 });
@@ -158,7 +158,7 @@ function screenRow(workspace, features = ['quiz', 'screen']) {
   return {
     event_id: 'evt', slug: 'evt', screen_id: 'scr', stage: 'LIVE', er: 1, wr: 1, screens,
     event_payload: { id: 'evt', slug: 'evt', name: '행사', date: '2027-01-16', stage: 'LIVE', features },
-    workspace_payload: { screens, ...workspace },
+    workspace_payload: { ...workspace, screens },
   };
 }
 
@@ -179,7 +179,7 @@ test('quiz screen: standby without a run, live quiz scene during a run, never an
   assert.equal(live.board.workspace.display.type, 'quiz');
   assert.equal(live.board.workspace.quizLive.moduleId, a.id);
   assert.ok(!JSON.stringify(live).includes('서울'), 'the answer is not on the wire before reveal');
-  await w.next(); await w.next();
+  await w.next();
   assert.ok(JSON.stringify(evaluateScreen(screenRow(w.workspace)).envelope).includes('서울'), 'revealed');
   await w.next(); // END
   assert.equal(evaluateScreen(screenRow(w.workspace)).envelope.quizWait.eventName, '행사');
@@ -192,4 +192,47 @@ test('screen.content.set accepts the quiz kind and labels it', async () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../server/commands/screens.js'), 'utf8');
   assert.match(src, /'checkins', 'quiz'\]/);
   assert.match(src, /quiz: '퀴즈 진행'/);
+});
+
+test('start with screens: main false leaves the main board alone; chosen screens become the quiz kind', async () => {
+  const w = world();
+  await w.quiz('1');
+  w.workspace.screens = [
+    { id: 's1', name: '로비', content: { kind: 'welcome' }, revision: 3, revokedAt: null },
+    { id: 's2', name: '해제됨', content: { kind: 'welcome' }, revision: 1, revokedAt: '2027-01-01T00:00:00.000Z' },
+    { id: 's3', name: '지움', content: { kind: 'welcome' }, revision: 1, revokedAt: null, deletedAt: '2027-01-01T00:00:00.000Z' },
+  ];
+  await w.rejects(w.run('quiz.live.start', { expectedRevision: 0, screens: { main: false, screenIds: ['other-event-screen'] } }), 404);
+  await w.rejects(w.run('quiz.live.start', { expectedRevision: 0, screens: { main: false, screenIds: ['s2'] } }), 404);
+  await w.rejects(w.run('quiz.live.start', { expectedRevision: 0, screens: { main: false, screenIds: ['s3'] } }), 404);
+  await w.rejects(w.run('quiz.live.start', { expectedRevision: 0, screens: { main: 'no', screenIds: [] } }), 400);
+  assert.equal(w.workspace.quizLive, undefined, 'a rejected start changes nothing');
+  assert.equal(w.workspace.screens[0].revision, 3);
+  const before = JSON.stringify(w.workspace.display);
+  const started = await w.run('quiz.live.start', { expectedRevision: 0, screens: { main: false, screenIds: ['s1'] } });
+  assert.equal(started.quizLive.showOnMain, false);
+  assert.deepEqual(w.workspace.screens[0].content, { kind: 'quiz' });
+  assert.equal(w.workspace.screens[0].revision, 4);
+  await w.next(); await w.next();
+  assert.equal(JSON.stringify(w.workspace.display), before, 'main board untouched through start and next steps');
+  await w.run('quiz.live.end', { expectedRevision: w.rev() });
+  assert.equal(JSON.stringify(w.workspace.display), before);
+  assert.deepEqual(w.workspace.screens[0].content, { kind: 'quiz' }, 'screens stay as they are after the run');
+});
+
+test('start without screens keeps today: the main board shows the quiz and no screen is touched', async () => {
+  const w = world();
+  await w.quiz('1');
+  w.workspace.screens = [{ id: 's1', name: '로비', content: { kind: 'welcome' }, revision: 3, revokedAt: null }];
+  const started = await w.run('quiz.live.start', { expectedRevision: 0 });
+  assert.equal(started.quizLive.showOnMain, undefined);
+  assert.equal(w.workspace.display.type, 'quiz');
+  assert.deepEqual(w.workspace.screens[0].content, { kind: 'welcome' });
+  assert.equal(w.workspace.screens[0].revision, 3);
+  const both = world();
+  await both.quiz('1');
+  both.workspace.screens = [{ id: 's1', name: '로비', content: { kind: 'welcome' }, revision: 1, revokedAt: null }];
+  await both.run('quiz.live.start', { expectedRevision: 0, screens: { main: true, screenIds: ['s1'] } });
+  assert.equal(both.workspace.display.type, 'quiz');
+  assert.deepEqual(both.workspace.screens[0].content, { kind: 'quiz' });
 });

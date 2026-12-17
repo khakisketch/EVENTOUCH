@@ -141,20 +141,16 @@ test('live quiz journey: answers hidden before reveal, auto-grade stored, stale/
   assert.ok(!aOpen.includes('"result"'), 'own projection carries no result before reveal');
   assert.equal((await f.pub()).workspace.modules.find((m) => m.id === q1.id).count, 2);
 
-  // next -> CLOSED, then C is refused
-  await f.ok('quiz.live.next', { expectedRevision: 2 });
-  assert.equal((await f.submit(C, q1.id, '한국')).status, 409);
-  const publicClosed = JSON.stringify(await f.pub());
-  assert.ok(!publicClosed.includes('autoGrade') && !publicClosed.includes('"answers"') && !publicClosed.includes('Republic'));
-  assert.ok(!JSON.stringify(await f.mine(A)).includes('"result"'));
-
-  // stored grade is exact
+  // stored grades are exact before anything is revealed
   const stored = (await f.ws()).responses;
   assert.equal(stored.find((r) => r.participantId === A.id).autoGrade, true);
   assert.equal(stored.find((r) => r.participantId === B.id).autoGrade, false);
 
-  // next -> REVEAL: answers and own result visible
-  await f.ok('quiz.live.next', { expectedRevision: 3 });
+  // one press: intake closes AND the answer is shown (two steps per question)
+  const revealStep = await f.ok('quiz.live.next', { expectedRevision: 2 });
+  assert.equal(revealStep.quizLive.phase, 'REVEAL');
+  assert.equal((await f.submit(C, q1.id, '한국')).status, 409, 'after the reveal submissions are refused');
+  assert.equal((await f.ws()).modules.find((m) => m.id === q1.id).status, 'CLOSED');
   const publicRev = await f.pub();
   const mod = publicRev.workspace.modules.find((m) => m.id === q1.id);
   assert.deepEqual(mod.answers, ['Republic of Korea', '한국']);
@@ -169,7 +165,7 @@ test('live quiz journey: answers hidden before reveal, auto-grade stored, stale/
   assert.equal((await f.op('module.reveal', { id: q1.id })).status, 409);
 
   // Q2
-  await f.ok('quiz.live.next', { expectedRevision: 4 });
+  await f.ok('quiz.live.next', { expectedRevision: 3 });
   const live2 = (await f.pub()).workspace.quizLive;
   assert.deepEqual([live2.phase, live2.index, live2.total, live2.moduleId], ['QUESTION', 1, 2, q2.id]);
   assert.equal((await f.submit(A, q2.id, 'SEOUL')).status, 201);
@@ -178,11 +174,27 @@ test('live quiz journey: answers hidden before reveal, auto-grade stored, stale/
   // delete refused for answered / live questions
   assert.equal((await f.op('module.delete', { ids: [q1.id] })).status, 409);
   // end mid-way
-  const ended = await f.ok('quiz.live.end', { expectedRevision: 5 });
+  const ended = await f.ok('quiz.live.end', { expectedRevision: 4 });
   assert.equal(ended.quizLive.active, false);
   assert.equal((await f.ws()).modules.find((m) => m.id === q2.id).status, 'CLOSED');
   assert.equal((await f.pub()).workspace.quizLive, null);
-  assert.equal((await f.op('quiz.live.next', { expectedRevision: 6 })).status, 409);
+  assert.equal((await f.op('quiz.live.next', { expectedRevision: 5 })).status, 409);
+});
+
+test('a run begun before the one-press flow (stored CLOSED phase) still reaches REVEAL', async () => {
+  const f = await fixture();
+  const q = (await f.ok('module.save', { type: 'quiz', title: '옛 진행', answer: 'a' })).module;
+  await f.ok('quiz.live.start', { expectedRevision: 0 });
+  await f.ok('quiz.live.next', { expectedRevision: 1 });
+  const raw = await f.ws();
+  raw.quizLive.phase = 'CLOSED';
+  raw.modules.find((m) => m.id === q.id).status = 'CLOSED';
+  await api.database.query('UPDATE event_workspaces SET payload=$2::jsonb WHERE event_id=$1', [f.eventId, JSON.stringify(raw)]);
+  const out = await f.ok('quiz.live.next', { expectedRevision: 2 });
+  assert.equal(out.quizLive.phase, 'REVEAL');
+  assert.equal((await f.ws()).modules.find((m) => m.id === q.id).revealed, true);
+  const done = await f.ok('quiz.live.next', { expectedRevision: 3 });
+  assert.equal(done.quizLive.active, false);
 });
 
 test('a different event and an unrelated operator cannot drive the quiz', async () => {
