@@ -56,7 +56,7 @@ async function main() {
     const page = await context.newPage();
     page.on('pageerror', e => errors.push(e.message));
     const screens = [
-      ['events', '/console', '#console-event-directory'],
+      ['events', '/console', 'main'],
       ['team', '/console/team', '#team-members'],
       // Reopened 2026-11-20: 공지·안내가 탭 화면(#content-panel)으로 바뀌어 구역 id #content-notices가 없다. 공지 탭 패널이 그려지면 준비된 것으로 본다.
       ['content', `/console/events/${f.eventId}/content`, '#content-panel'],
@@ -82,21 +82,25 @@ async function main() {
           // Reopened 2026-11-20: 공지 행은 눌러서 편집기를 여는 한 줄(LedgerRow)로 바뀌었고, 삭제는 편집기 안의 '삭제'(파괴 버튼)로 옮겨졌다.
           // 같은 의도를 새 구성에서 확인한다: 삭제는 다른 작업 버튼과 색이 구분되고, 키보드 Enter로 확인이 열리며, 확인은 편집기 폭을 거의 다 쓰는 자기 줄을 차지하고, 취소하면 편집 내용이 남는다.
           await page.locator('li').filter({ hasText: '동문 입장 안내' }).first().getByRole('button').first().click();
-          const editor = page.locator('#content-panel form');
+          // 일정 탭의 타임테이블 이미지 폼과 구분하려고 삭제 버튼이 있는 편집 폼만 고른다.
+          const editor = page.locator('#content-panel form').filter({ has: page.getByRole('button', { name: '삭제', exact: true }) });
           await editor.waitFor();
           const remove = editor.getByRole('button', { name: '삭제', exact: true });
           const review = editor.getByRole('button', { name: '게시 검토', exact: true });
           assert.notEqual(await remove.evaluate(el => getComputedStyle(el).color), await review.evaluate(el => getComputedStyle(el).color));
           await remove.focus();
           await page.keyboard.press('Enter');
-          const confirm = editor.getByRole('group', { name: '실행 확인' });
+          // 2026-12-17 소유자 결정(DC1): 삭제 확인은 인라인 줄이 아니라 모달 대화상자다. 화면 안에 들어오고, 안전한 쪽(취소)에서 시작한다.
+          const confirm = page.getByRole('dialog', { name: '삭제 확인', exact: true });
           await confirm.waitFor();
-          const editorBounds = await editor.boundingBox();
           const confirmBounds = await confirm.boundingBox();
-          assert.ok(editorBounds && confirmBounds && confirmBounds.width > editorBounds.width * 0.8,
-            `${width}: confirmation must occupy its own full-width row`);
+          assert.ok(confirmBounds && confirmBounds.x >= 0 && confirmBounds.x + confirmBounds.width <= width,
+            `${width}: delete confirmation dialog must fit the viewport`);
+          assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), '취소', `${width}: focus starts on the safe choice`);
           await page.screenshot({ path: path.join(out, `content-confirm-${width}.png`), fullPage: true });
-          await confirm.getByRole('button', { name: '취소', exact: true }).click();
+          await page.keyboard.press('Escape');
+          await confirm.waitFor({ state: 'hidden' });
+          assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), '삭제', `${width}: focus returns to the delete button`);
           await page.getByRole('heading', { name: '공지 편집: 동문 입장 안내', exact: true }).waitFor();
           checks.push({ name: 'delete-confirm-cancel', width, preserved: true, keyboard: 'Enter' });
         }

@@ -142,6 +142,8 @@ async function main() {
     };
     const heading = (drawer, count, connected) => drawer.getByRole('heading', { name: connected === undefined ? new RegExp(`^독립 스크린 ${count}대 · 연결 \\d+대$`) : `독립 스크린 ${count}대 · 연결 ${connected}대` });
     const confirmOf = (drawer) => drawer.getByRole('group', { name: '실행 확인' });
+    // 삭제 확인은 인라인 줄이 아니라 모달 대화상자다(2026-12-17 소유자 결정, DC1).
+    const deleteConfirmOf = (drawer) => drawer.getByRole('dialog', { name: '삭제 확인', exact: true });
     const issueDialog = (page) => page.getByRole('dialog', { name: /^스크린 주소/ });
     const pick = async (scope, label) => {
       const select = scope.locator('select').first();
@@ -299,7 +301,7 @@ async function main() {
           const row = rowOf(drawer, `${names.a} 재전송`);
           await row.getByRole('button', { name: '관리' }).click();
           await row.getByRole('button', { name: '삭제', exact: true }).click();
-          await confirmOf(drawer).getByRole('button', { name: '삭제', exact: true }).click();
+          await deleteConfirmOf(drawer).getByRole('button', { name: '삭제', exact: true }).click();
           await heading(drawer, 3).waitFor();
         });
 
@@ -679,8 +681,8 @@ async function main() {
           await viewerC.page.locator('.display-board').first().waitFor({ timeout: 30000 });
           await row.getByRole('button', { name: `${names.c} 관리` }).click();
           await row.getByRole('button', { name: '삭제', exact: true }).click();
-          assert.match(await confirmOf(drawer).innerText(), new RegExp(`‘${names.c}’을\\(를\\) 삭제할까요\\? 주소도 함께 끊기고`));
-          await confirmOf(drawer).getByRole('button', { name: '삭제', exact: true }).click();
+          assert.match(await deleteConfirmOf(drawer).innerText(), new RegExp(`‘${names.c}’을\\(를\\) 삭제할까요\\? 주소도 함께 끊기고`));
+          await deleteConfirmOf(drawer).getByRole('button', { name: '삭제', exact: true }).click();
           await status(drawer, '스크린을 삭제했습니다').waitFor();
           await viewerC.page.locator('[data-state="revoked"]').waitFor({ timeout: 10000 });
           await sideBySide(page, viewerC.page, `20-deleted-with-screen-${tag}`);

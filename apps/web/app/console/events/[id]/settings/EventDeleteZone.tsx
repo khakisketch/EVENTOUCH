@@ -53,21 +53,21 @@ export default function EventDeleteZone({ eventId, eventName }: { eventId: strin
           <input id="event-delete-name" type="text" autoComplete="off" value={typed} disabled={busy}
             onChange={(event) => { setTyped(event.target.value); setError(null); }} />
           {error ? <p role="alert" className={styles.fieldError}>{error}</p> : null}
+          <div className={styles.deleteActions}>
+            <ProductButton type="button" variant="destructive" disabled={!matches || busy} onClick={() => setConfirming(true)}>행사 삭제</ProductButton>
+            <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => { setOpen(false); setTyped(""); setError(null); }}>취소</ProductButton>
+          </div>
           {confirming ? (
             <ConsoleConfirm
               tone="danger"
+              presentation="dialog"
               summary={`「${eventName}」 행사를 지웁니다. 참가자와 기록이 모두 사라지고 되돌릴 수 없습니다.`}
               confirmLabel={busy ? "삭제 중입니다" : "영구 삭제"}
               busy={busy}
               onConfirm={() => void remove()}
               onCancel={() => setConfirming(false)}
             />
-          ) : (
-            <div className={styles.deleteActions}>
-              <ProductButton type="button" variant="destructive" disabled={!matches || busy} onClick={() => setConfirming(true)}>행사 삭제</ProductButton>
-              <ProductButton type="button" variant="ghost" disabled={busy} onClick={() => { setOpen(false); setTyped(""); setError(null); }}>취소</ProductButton>
-            </div>
-          )}
+          ) : null}
         </div>
       ) : (
         <ProductButton type="button" variant="ghost" className={styles.deleteOpen} onClick={() => setOpen(true)}>행사 삭제하기</ProductButton>

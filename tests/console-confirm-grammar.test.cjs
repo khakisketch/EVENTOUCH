@@ -1,5 +1,6 @@
 // One grammar for irreversible console commands: the screen states the
-// effect and the operator confirms in place. Dialog dismissal gates keep the
+// effect and the operator confirms in place (deletes: in a modal dialog since
+// 2026-12-17, DC1). Dialog dismissal gates keep the
 // shared ConsoleDialog/canClose contract and stay native.
 "use strict";
 
@@ -165,6 +166,7 @@ test("an unset tone renders the unchanged primary confirm", () => {
       if (name === "react") return React;
       if (name === "react/jsx-runtime") return require("../apps/web/node_modules/react/jsx-runtime");
       if (name === "../../ui/ProductButton") return { default: React.forwardRef(({ variant, ...props }, ref) => React.createElement("button", { ...props, ref, "data-variant": variant }, props.children)) };
+      if (name === "./ConsoleDialog") return { default: ({ title, description, footer, children }) => React.createElement("div", { role: "dialog", "aria-label": title }, description, children, footer) };
       if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => String(key) }) };
       throw new Error(`Unexpected dependency ${name}`);
     },
@@ -176,4 +178,27 @@ test("an unset tone renders the unchanged primary confirm", () => {
   assert.match(plain, /role="group"[^>]*aria-describedby="([^"]+)"[\s\S]*<p id="\1"/u);
   const danger = renderToStaticMarkup(React.createElement(Confirm, { summary: "요약", confirmLabel: "삭제", tone: "danger", onConfirm() {}, onCancel() {} }));
   assert.match(danger, /data-variant="destructive"/u);
+  assert.match(danger, /role="group"/u, "inline stays the default presentation");
+  const dialog = renderToStaticMarkup(React.createElement(Confirm, { summary: "요약", confirmLabel: "삭제", tone: "danger", presentation: "dialog", onConfirm() {}, onCancel() {} }));
+  assert.match(dialog, /role="dialog" aria-label="삭제 확인"/u, "a delete confirm in dialog presentation is a titled modal");
+  assert.doesNotMatch(dialog, /role="group"/u);
+  assert.match(dialog, /data-variant="destructive"/u);
+});
+
+test("delete confirmations open as a dialog and every other confirm stays inline", () => {
+  const files = {
+    "console/events/[id]/content/ContentWorkspace.tsx": 2,
+    "console/events/[id]/content/TimetableBlock.tsx": 1,
+    "console/events/[id]/operations/OperationsWorkspace.tsx": 1,
+    "console/events/[id]/programs/QuizLivePanel.tsx": 1,
+    "console/events/[id]/programs/ScreensPanel.tsx": 1,
+    "console/events/[id]/settings/EventDeleteZone.tsx": 1,
+    "console/events/[id]/settings/fields/FieldsWorkspace.tsx": 1,
+    "console/clients/ClientsList.tsx": 1,
+  };
+  for (const [file, count] of Object.entries(files)) {
+    assert.equal(read(file).match(/presentation="dialog"|presentation=\{[^}]*"dialog"/gu)?.length, count, `${file} delete confirms use the dialog presentation`);
+  }
+  const dialogUsers = consoleFiles().filter((file) => /<ConsoleConfirm/u.test(fs.readFileSync(file, "utf8")) && fs.readFileSync(file, "utf8").includes('presentation="dialog"') || /presentation=\{[^}]*"dialog"/u.test(fs.readFileSync(file, "utf8")));
+  assert.equal(dialogUsers.length, Object.keys(files).length, "no other console confirm opts into the dialog presentation");
 });

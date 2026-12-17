@@ -1250,6 +1250,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
       confirmLabel="삭제"
       busy={busy}
       tone="danger"
+      presentation="dialog"
       onConfirm={() => {
         const targets = deskDeletePending;
         setDeskDeletePending(null);

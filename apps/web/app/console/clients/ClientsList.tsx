@@ -801,6 +801,7 @@ export default function ClientsList() {
                   summary={confirmLines(removeSummary(draftClient, removePending.kind))}
                   confirmLabel="제거한다"
                   tone="danger"
+                  presentation="dialog"
                   onConfirm={() => {
                     const pending = removePending;
                     setRemovePending(null);

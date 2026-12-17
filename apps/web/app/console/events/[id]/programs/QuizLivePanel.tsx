@@ -158,6 +158,7 @@ export default function QuizLivePanel({ quizzes, live, config, responseCounts, l
           summary={`선택한 문항 ${selected.length}개를 삭제할까요? 삭제한 문항은 되돌릴 수 없습니다.`}
           confirmLabel={`${selected.length}개 삭제`}
           tone="danger"
+          presentation="dialog"
           busy={disabled}
           onConfirm={() => { setConfirming(null); void run("module.delete", { ids: selected }, "선택한 문항을 삭제했습니다.").then(() => setSelected([])); }}
           onCancel={() => setConfirming(null)}

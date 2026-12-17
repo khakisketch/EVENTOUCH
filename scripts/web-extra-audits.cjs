@@ -19,6 +19,7 @@ const AUDITS = [
   "web-console-boundaries",
   "web-customer-ux-audit",
   "web-design-review-audit",
+  "web-delete-dialog-audit",
   "web-display-intent-audit",
   "web-draft-quiz-start-audit",
   "web-desk-conflict-audit",
