@@ -410,4 +410,16 @@ async function settlePublished(page, { optional = false } = {}) {
   if (await popup.count()) await popup.getByRole('button', { name: '확인', exact: true }).click();
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
 }
-module.exports = { settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, openReportAnalysis, reportEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSettingsFeatures, messageGoStep, confirmMessageSend, openStageFold, openSheetManage, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };
+// v1.2 menu: audits read row names, groups and routes from the menu module (the proposal's p21 sidebar) instead of spelling them.
+// tests/web-console-menu-proposal.test.cjs is the one place that spells the proposal's words.
+const consoleNav = require('../apps/web/app/console/console-navigation.ts');
+/** The menu row name of a page id (it is also that screen's h1): menuTitle('operations'). A tab page shows its row's name. */
+function menuTitle(pageId) { return consoleNav.railLabel(consoleNav.railPageFor(pageId)); }
+/** The title a page id carries on its own (a tab keeps its tab name): pageTitle('analysis') === '기간 분석'. */
+function pageTitle(pageId) { return consoleNav.CONSOLE_PAGES[pageId].title; }
+/** The seven menu groups as [{ id, label, items: [{ pageId, label }] }]. */
+function menuGroups() { return consoleNav.EVENT_MENU_GROUPS.map((group) => ({ id: group.id, label: group.label, items: group.items.map((pageId) => ({ pageId, label: consoleNav.railLabel(pageId) })) })); }
+/** The route of a page id for an event, e.g. menuPath('programsQuiz', id) === `/console/events/${id}/programs/quiz`. */
+function menuPath(pageId, eventId) { return consoleNav.consolePageHref(pageId, eventId); }
+
+module.exports = { menuTitle, pageTitle, menuGroups, menuPath, consoleNav, settlePublished, contentTab, settleConsoleLanding, selectSavedReport, startStageTransition, finishStageTransition, openReportAnalysis, reportEditor, openGuideIntro, startReportCreate, campaignDrawer, closeCampaignDetail, openCampaignDetail, openEventClose, openSettingsFeatures, messageGoStep, confirmMessageSend, openStageFold, openSheetManage, openSheetMoreMenu, closeRecipientList, closeSettingsBasics, openLocationEditor, openSetupFold, settleLayout, openStudioPanel, selectDrawStage, openProgram, programSection, selectTask, openCreateSettings, openSettingsBasics, chooseRadio, messageStep, openMessagePanel, closeMessagePanel, openMessageMore, openMessagePreview, closeMessagePreview, openTemplatePicker, chooseScheduleDate, openRecipientList, waitForDialogExitFocus };
