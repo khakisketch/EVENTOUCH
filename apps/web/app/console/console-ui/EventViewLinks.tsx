@@ -10,7 +10,9 @@ import { ConsoleViewContext } from "./ConsoleViewSwitch";
 export default function EventViewLinks({ eventId }: { eventId: string }) {
   const { eventSlug, eventPublic, eventFeatures } = useContext(ConsoleViewContext);
   const screenOn = eventFeatures?.includes("screen") ?? false;
-  if (!eventSlug && !screenOn) return null;
+  // 기능 목록을 읽은 뒤 대형 화면(행사장 출력)이 꺼져 있으면, 버튼이 사라지는 대신 켜는 곳으로 안내한다.
+  const screenOff = eventFeatures !== null && eventFeatures !== undefined && !screenOn;
+  if (!eventSlug && !screenOn && !screenOff) return null;
   return (
     <>
       {eventSlug && eventPublic ? (
@@ -23,6 +25,11 @@ export default function EventViewLinks({ eventId }: { eventId: string }) {
           onClick={() => window.dispatchEvent(new CustomEvent("eventouch:open-screen-control", { detail: { eventId } }))}>
           대형 화면 보기
         </ProductButton>
+      ) : screenOff ? (
+        <Link variant="ghost" size="sm" href={`/console/events/${encodeURIComponent(eventId)}/settings#settings-features`}
+          title="행사 설정 › 운영 기능에서 「행사장 출력」을 켜면 대형 화면을 쓸 수 있습니다.">
+          대형 화면 켜기
+        </Link>
       ) : null}
     </>
   );
