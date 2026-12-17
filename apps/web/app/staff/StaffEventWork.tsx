@@ -1045,7 +1045,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       const start = silent ? undefined : initialDesk(next);
       noteDeskDirections(next, !silent, start);
       setScope(next);
-      setServerClock(clock);
+      // 행사 단위 조용한 읽기(HD8) 응답에는 서버 시각이 없다. 시각을 모르는 읽기로 앞서 맞춘 부스 시계를 지우지 않는다.
+      if (clock || !quiet) setServerClock(clock);
       setBoothStatusStale(false);
       setLoadError(null);
       setMissingAssignment(false);

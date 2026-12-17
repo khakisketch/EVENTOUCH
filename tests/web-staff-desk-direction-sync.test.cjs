@@ -60,7 +60,7 @@ test("HD8: the quiet read is event-scoped, at most once per 15 s, and skips the 
   assert.match(work, /readStaffBootstrap\(controller, signal, quiet \? requestedEvent : undefined\)/, "only the quiet read uses the one-event endpoint");
   const boot = fs.readFileSync(path.join(__dirname, "..", "apps/web/app/staff/staff-bootstrap.ts"), "utf8");
   assert.match(boot, /\/api\/events\/\$\{encodeURIComponent\(eventId\)\}\/bootstrap/);
-  assert.match(boot, /: "\/api\/bootstrap"/, "every other read keeps the full bootstrap");
+  assert.match(boot, /: await operatorFetch\("\/api\/bootstrap"/, "every other read keeps the full bootstrap");
 });
 
 test("HD8: a press that matches the fresh screen says so without implying a change", () => {
