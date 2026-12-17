@@ -2469,10 +2469,10 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
                           reviewCount={module.type === "qa" ? state.questions.filter((question) => question.moduleId === module.id && questionNeedsReview(question)).length : module.type === "photo" ? reviewPhotos : module.type === "board" ? reviewPosts : 0}
                           rewardsHref={`/console/events/${encodeURIComponent(eventId)}/rewards`}
                           featureOn={state.features.includes(module.type)}
-                          screenAction={moduleScreenAction(module)}
+                          screenAction={module.type === "quiz" ? null : moduleScreenAction(module)}
                           followScreens={followScreens}
-                          previewSlot={selectedId === module.id ? screenPreviewSlot : null}
-                          screenControls={selectedId === module.id ? screenExtraControls : null}
+                          previewSlot={selectedId === module.id && module.type !== "quiz" ? screenPreviewSlot : null}
+                          screenControls={selectedId === module.id && module.type !== "quiz" ? screenExtraControls : null}
                           screen={state.screen}
                           eventId={eventId}
                           busy={busy}
@@ -2583,6 +2583,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
             </div>
             {inKind("quiz") && state.features.includes("quiz") && state.modules.some((module) => module.type === "quiz") ? (
               <QuizLivePanel
+                eventId={eventId}
                 key={`${eventId}:${state.quizConfig.menuTitle}:${state.quizConfig.textColor}:${state.quizConfig.bgColor}`}
                 quizzes={state.modules.filter((module) => module.type === "quiz").map((module) => ({ id: module.id, title: module.title, order: module.order }))}
                 sets={state.quizSets}
@@ -2928,28 +2929,14 @@ function ModuleCard(props: {
           {module.type === "quiz" && module.revealed ? (
             <p className={styles.detail}>공개된 정답: {quizAnswerList(module).join(" · ") || "정답 확인 필요"}</p>
           ) : null}
-          {module.type === "quiz" && module.published && !module.revealed && (module.status === "OPEN" || module.status === "CLOSED") ? (
-            <>
-              <p>
-                <ProductButton
-                  type="button"
-                  variant="secondary"
-                  disabled={actionsDisabled}
-                  onClick={props.onRequestReveal}
-                >
-                  {props.busy === `reveal:${module.id}` ? "공개 중…" : "퀴즈 정답 공개"}
-                </ProductButton>
-              </p>
-              {props.revealPending ? (
-                <ConsoleConfirm
-                  summary={`“${module.title}” 퀴즈 정답을 공개할까요? 공개하면 콘텐츠가 종료됩니다.`}
-                  confirmLabel="공개한다"
-                  busy={props.busy !== null}
-                  onConfirm={props.onConfirmReveal}
-                  onCancel={props.onCancelReveal}
-                />
-              ) : null}
-            </>
+          {module.type === "quiz" ? (
+            <p className={styles.detail}>
+              퀴즈는 아래 「퀴즈 진행」에서 고른 화면에 한 문제씩 보입니다{" "}
+              <ProductButton type="button" variant="secondary" onClick={() => {
+                const panel = document.getElementById("quiz-live-panel");
+                if (panel) { panel.scrollIntoView({ block: "start", behavior: "smooth" }); panel.focus({ preventScroll: true }); }
+              }}>퀴즈 진행으로 이동</ProductButton>
+            </p>
           ) : null}
       {module.type === "draw" ? (
         <div className={styles.drawBox}>

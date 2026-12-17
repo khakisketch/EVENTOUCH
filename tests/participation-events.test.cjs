@@ -78,7 +78,7 @@ test('template chooser offers only types that exist today, in three groups', () 
   assert.deepEqual(TEMPLATE_GROUPS.map((group) => group.label), ['참여형', '추첨형', '미션형']);
   const labels = (group) => EVENT_TEMPLATES.filter((template) => template.group === group).map((template) => template.label);
   assert.deepEqual(labels('participate'), ['투표', '퀴즈', 'Q&A', '설문']);
-  assert.deepEqual(labels('draw'), ['룰렛', '럭키번호', '간단 추첨', '무대 추첨', '순위 투표']);
+  assert.deepEqual(labels('draw'), ['룰렛', '럭키번호', '간단 추첨', '무대 럭키드로우', '순위 투표']);
   assert.deepEqual(labels('mission'), ['참여 사진', '참여 게시판']);
   for (const template of EVENT_TEMPLATES) assert.ok(template.description.endsWith('.'), `${template.label} has a one-line description`);
   assert.doesNotMatch(JSON.stringify(EVENT_TEMPLATES), /스탬프|빙고/u, 'unbuilt game types get no tile');

@@ -858,6 +858,9 @@ function guardLiveRevision(ctx, input, live) {
 
 function showQuizOnScreen(ctx, moduleId) {
   if (!list(ctx.event.features).includes('screen')) return;
+  // The operator may keep the main event board out of the quiz (showOnMain === false): leave it exactly as it is.
+  const run = quizLive(ctx);
+  if (run && run.showOnMain === false) return;
   const previous = ctx.workspace.display;
   const hidden = previous && typeof previous === 'object' && previous.hidden === true;
   ctx.workspace.display = { type: 'quiz', moduleId, noticeId: null, at: ctx.now, ...(hidden ? { hidden: true } : {}) };
@@ -866,7 +869,8 @@ function showQuizOnScreen(ctx, moduleId) {
 function liveBody(live) {
   return { quizLive: { active: live.active, moduleIds: [...live.moduleIds], index: live.index, phase: live.phase,
     updatedAt: live.updatedAt, revision: live.revision,
-    ...(live.setId ? { setId: live.setId, setTitle: live.setTitle } : {}) } };
+    ...(live.setId ? { setId: live.setId, setTitle: live.setTitle } : {}),
+    ...(live.showOnMain === false ? { showOnMain: false } : {}) } };
 }
 
 // The questions a run draws from, in run order: a bundle's own order, or every quiz by `order`.
@@ -891,6 +895,26 @@ function refreshQuizQueue(ctx, live) {
   live.moduleIds = [...reached, ...rest];
 }
 
+// Which screens show the run: the main event board and/or chosen independent screens (their content becomes `quiz`).
+// Same rule and key as screen.content.set ('programs'); ids must be live (not deleted, not revoked) screens of this event.
+function parseQuizScreens(ctx, value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value) || (value.main !== undefined && typeof value.main !== 'boolean')) {
+    throw ctx.fail(400, '보여 줄 화면을 확인하세요', 'screens');
+  }
+  const ids = value.screenIds === undefined ? [] : value.screenIds;
+  if (!Array.isArray(ids) || ids.length > 50) throw ctx.fail(400, '보여 줄 화면을 확인하세요', 'screens');
+  const wanted = [...new Set(ids.map((id) => ctx.clean(id, 120)).filter(Boolean))];
+  const known = list(ctx.workspace.screens).filter((item) => item && typeof item === 'object' && !item.deletedAt && !item.revokedAt);
+  if (wanted.length && !list(ctx.event.features).includes('screen')) throw ctx.fail(409, '행사 설정에서 스크린 기능을 먼저 켜세요', 'screens');
+  const screens = wanted.map((id) => {
+    const found = known.find((item) => item.id === id);
+    if (!found) throw ctx.fail(404, '스크린을 찾을 수 없거나 접근이 해제되었습니다', 'screens');
+    return found;
+  });
+  return { main: value.main !== false, screens };
+}
+
 function startQuizLive(ctx, input) {
   featureEnabled(ctx, 'quiz');
   const existing = quizLive(ctx);
@@ -899,12 +923,20 @@ function startQuizLive(ctx, input) {
   if (quizModules(ctx).some((item) => item.status === 'OPEN')) {
     throw ctx.fail(409, '열려 있는 퀴즈를 먼저 마감하세요', undefined, 'QUIZ_LIVE_OPEN_EXISTS');
   }
+  const target = parseQuizScreens(ctx, input.screens);
   const set = input.setId === undefined || input.setId === null || input.setId === '' ? null : findQuizSet(ctx, input.setId);
   const ordered = quizPool(ctx, set).filter((item) => item.revealed !== true);
   if (!ordered.length) throw ctx.fail(409, '진행할 퀴즈 문항이 없습니다', undefined, 'QUIZ_LIVE_EMPTY');
   const live = { active: true, moduleIds: ordered.map((item) => item.id), index: 0, phase: 'INTRO', updatedAt: ctx.now, revision: revision + 1,
-    ...(set ? { setId: set.id, setTitle: set.title } : {}) };
+    ...(set ? { setId: set.id, setTitle: set.title } : {}),
+    ...(target ? { showOnMain: target.main } : {}) };
   ctx.workspace.quizLive = live;
+  for (const screen of target ? target.screens : []) {
+    screen.content = { kind: 'quiz' };
+    screen.contentAt = ctx.now;
+    screen.revision = (Number.isSafeInteger(screen.revision) ? screen.revision : 0) + 1;
+    screen.updatedAt = ctx.now;
+  }
   showQuizOnScreen(ctx, null);
   return { body: liveBody(live) };
 }
@@ -928,8 +960,8 @@ function nextQuizLive(ctx, input) {
     refreshQuizQueue(ctx, live);
     if (!live.moduleIds.length) { live.phase = 'END'; live.active = false; } else open(0);
   }
-  else if (live.phase === 'QUESTION') { at(live.index).status = 'CLOSED'; live.phase = 'CLOSED'; }
-  else if (live.phase === 'CLOSED') {
+  else if (live.phase === 'QUESTION' || live.phase === 'CLOSED') {
+    // One press closes answer intake and shows the answer (like a slide). CLOSED only exists for runs begun before this flow.
     const module = at(live.index);
     module.status = 'CLOSED';
     module.revealed = true;
@@ -955,7 +987,7 @@ function endQuizLive(ctx, input) {
     if (module && module.status === 'OPEN') module.status = 'CLOSED';
   }
   const display = ctx.workspace.display;
-  if (display && display.type === 'quiz' && !display.moduleId) ctx.workspace.display = idleDisplay(display);
+  if (live.showOnMain !== false && display && display.type === 'quiz' && !display.moduleId) ctx.workspace.display = idleDisplay(display);
   live.active = false;
   live.phase = 'END';
   live.updatedAt = ctx.now;

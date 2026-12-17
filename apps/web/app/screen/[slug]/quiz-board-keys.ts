@@ -14,18 +14,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export type QuizPhase = "INTRO" | "QUESTION" | "CLOSED" | "REVEAL";
 export type QuizLiveView = { phase: string; index: number; total: number; moduleIds: string[]; moduleId: string | null; revision: number; setTitle?: string };
 
-const ORDER: QuizPhase[] = ["QUESTION", "CLOSED", "REVEAL"];
+// Two scenes per question (the question, then its answer). A run begun before the one-press flow may still sit
+// in CLOSED: that is the question scene with intake closed, so it shares the question's position.
+const ORDER: QuizPhase[] = ["QUESTION", "REVEAL"];
 
-/** One number per scene: INTRO 0, then question/closed/reveal for each item. */
+/** One number per scene: INTRO 0, then question/answer for each item. */
 export function quizPosition(phase: string, index: number): number {
+  if (phase === "CLOSED") return 1 + index * 2;
   const at = ORDER.indexOf(phase as QuizPhase);
-  return at < 0 ? 0 : 1 + index * 3 + at;
+  return at < 0 ? 0 : 1 + index * 2 + at;
 }
 
 export function quizSceneAt(position: number): { phase: QuizPhase; index: number } {
   if (position <= 0) return { phase: "INTRO", index: 0 };
   const step = position - 1;
-  return { phase: ORDER[step % 3], index: Math.floor(step / 3) };
+  return { phase: ORDER[step % 2], index: Math.floor(step / 2) };
 }
 
 function ignoredTarget(target: EventTarget | null): boolean {

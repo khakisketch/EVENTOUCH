@@ -92,14 +92,13 @@ async function main() {
     await opBoard.getByText('대한민국의 수도는 어디입니까?').first().waitFor();
     assert.equal((await live()).revision, rev, 'forward inside the local history sends nothing');
 
-    // Space -> CLOSED; two quick presses advance exactly one stage per revision.
+    // Space -> REVEAL in one press (intake closes and the answer shows); two quick presses advance one stage per revision.
     await opBoard.keyboard.press('Space');
-    await opBoard.getByText('정답 공개 전입니다').waitFor();
-    assert.equal((await live()).phase, 'CLOSED');
+    await opBoard.getByText('서울').first().waitFor();
+    assert.equal((await live()).phase, 'REVEAL');
     await phonePage.getByText('접수가 마감되었습니다').first().waitFor({ timeout: 15000 });
     await opBoard.keyboard.press('Space');
     await opBoard.keyboard.press('Space');
-    await opBoard.getByText('서울').first().waitFor();
     await opBoard.waitForTimeout(1500);
     const afterDouble = await live();
     assert.equal(afterDouble.phase === 'REVEAL' || afterDouble.phase === 'QUESTION', true);

@@ -165,8 +165,8 @@ test("AA9: the board keeps the preview under a status line with 대형 화면 �
   assert.match(workspace, /if \(place >= moduleLimit\) setModuleLimit\(Number\.MAX_SAFE_INTEGER\);/u, "the list opens up only for a program beyond the first page");
   assert.match(workspace, /<DeviceFrame variant="screen" fixed maxDisplayWidth=\{960\}/u);
   assert.doesNotMatch(workspace, /선택한 것과 송출 중인 것은 다릅니다|띄우지 않습니다/u, "no explanatory sentences about selected vs on air");
-  assert.match(workspace, /previewSlot=\{selectedId === module\.id \? screenPreviewSlot : null\}/u);
-  assert.match(workspace, /screenControls=\{selectedId === module\.id \? screenExtraControls : null\}/u);
+  assert.match(workspace, /previewSlot=\{selectedId === module\.id && module\.type !== "quiz" \? screenPreviewSlot : null\}/u);
+  assert.match(workspace, /screenControls=\{selectedId === module\.id && module\.type !== "quiz" \? screenExtraControls : null\}/u);
   assert.match(workspace, /previewSlot=\{selectedId === event\.key \? screenPreviewSlot : null\}/u);
   assert.match(workspace, /screenControls=\{selectedId === event\.key \? screenExtraControls : null\}/u);
 });
