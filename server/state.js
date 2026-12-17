@@ -400,6 +400,7 @@ function createState(database, { env = process.env } = {}) {
   function duplicatedProgram(item) {
     const program = copy(object(item));
     program.attachment = null;
+    program.image = null;
     delete program.fileId;
     program.published = false;
     return clearCopiedPublication('program', program);

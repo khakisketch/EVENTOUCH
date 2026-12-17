@@ -15,7 +15,7 @@
 //     checkins?:   { desk:{name, action}, items:[{key, action, at, expiresAt, reentry?, name?, company?}] }  // 최대 3, 최신순
 //     attendance?: { inside, cumulative, exited, total, updatedAt }
 //     welcome?:    { eventName, date, venueName }
-//     timetable?:  { eventSlug, date, program:[...], image:{fileId, alt}|null }   // date = 행사 날짜(YYYY-MM-DD, 없으면 '')
+//     timetable?:  { eventSlug, date, program:[...], image:{fileId, alt, sessionId, title}|null }  // image = 진행 중(없으면 오늘 다음) 일정의 이미지, 일정 이미지가 없으면 행사 타임테이블 이미지   // date = 행사 날짜(YYYY-MM-DD, 없으면 '')
 //   }
 //   상태 코드: 토큰 모양 불일치·없음·해제·삭제는 모두 404 SCREEN_NOT_FOUND 하나, 행사 종료·보관은 410 SCREEN_EVENT_CLOSED.
 //   checkins.items[].key는 체크인 id의 sha256 앞 16자리(목록 키 전용)다. 명령 id(영수증 키)를 그대로 내보내지 않는다.
@@ -217,6 +217,48 @@ function createEventView(row, now) {
     return edge;
   }
 
+  // 타임테이블 장면의 그림: 지금 진행 중인 일정의 이미지, 없으면 오늘(한국 시각) 다음에 시작하는 이미지 있는 일정의 이미지.
+  // 일정 이미지가 하나도 없는 행사만 행사 전체 타임테이블 이미지로 대신한다(옛 행사가 화면 그림을 잃지 않게).
+  // 일정 이미지가 있는데 오늘 해당하는 일정이 없을 때도 같은 대신 그림이다. 둘 다 없으면 그림 없이 목록이 전체 너비를 쓴다.
+  // 시각은 서버 시계(+09:00, 일정 날짜 또는 행사 날짜 기준)로 잰다.
+  // 그림이 바뀌는 순간(이미지 일정의 시작·종료, 이미지 일정이 다른 날이면 한국 시각 자정)을 nextEdgeAt으로 내보내 SSE가 그 시각에 다시 밀어 준다.
+  function sessionImage(program, eventDate, timetable) {
+    const KST_DAY = 86400000;
+    const today = new Date(now + 9 * 3600000).toISOString().slice(0, 10);
+    const midnight = Date.parse(`${today}T00:00:00+09:00`) + KST_DAY;
+    let live = null;
+    let upcoming = null;
+    let edge = null;
+    const consider = (at) => { if (edge === null || at < edge) edge = at; };
+    for (const item of array(program)) {
+      const picture = object(object(item).image);
+      if (!picture.fileId) continue;
+      const date = String(item.date || eventDate || '');
+      const start = Date.parse(`${date}T${item.start}:00+09:00`);
+      const end = Date.parse(`${date}T${item.end}:00+09:00`);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+      const entry = { fileId: String(picture.fileId), alt: String(picture.alt || ''), sessionId: String(item.id || ''), title: String(item.title || '') };
+      if (start <= now && now < end) {
+        if (!live) live = entry;
+        consider(end);
+      } else if (start > now) {
+        if (start < midnight) {
+          if (!upcoming || start < upcoming.start) upcoming = { ...entry, start };
+          consider(start);
+        } else consider(midnight);
+      }
+    }
+    const fallbackFile = String(object(object(timetable).image).fileId || '');
+    const fallback = fallbackFile
+      ? { fileId: fallbackFile, alt: String(object(timetable).alt || ''), sessionId: '', title: '' } : null;
+    if (live) return { image: live, nextEdgeAt: edge };
+    if (upcoming) {
+      const { start, ...image } = upcoming;
+      return { image, nextEdgeAt: edge };
+    }
+    return { image: fallback, nextEdgeAt: edge };
+  }
+
   function boardScene(content) {
     const projection = base();
     let display = projection.display;
@@ -291,9 +333,8 @@ function createEventView(row, now) {
     }
     if (kind === 'timetable') {
       const projection = base();
-      const image = projection.timetable && projection.timetable.image && projection.timetable.image.fileId
-        ? { fileId: projection.timetable.image.fileId, alt: String(projection.timetable.alt || '') } : null;
-      return { kind, parts: { timetable: { eventSlug: eventRow().slug, date: String(eventRow().date || ''), program: projection.program, image } }, nextEdgeAt: null };
+      const { image, nextEdgeAt } = sessionImage(projection.program, String(eventRow().date || ''), projection.timetable);
+      return { kind, parts: { timetable: { eventSlug: eventRow().slug, date: String(eventRow().date || ''), program: projection.program, image } }, nextEdgeAt };
     }
     const event = eventRow();
     return {

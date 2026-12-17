@@ -804,9 +804,17 @@ export function confirmsContentCommand(command: string, payload: unknown, value:
         program.description !== (typeof input.description === "string" ? input.description.trim() : "") ||
         (input.mode !== "draft" && program.published !== (input.published === true))) return false;
     if (Object.hasOwn(input, "attachment")) {
-      if (input.attachment === null) return program.attachment == null;
-      return asRecord(program.attachment)?.fileId === asRecord(input.attachment)?.fileId &&
-        typeof asRecord(input.attachment)?.fileId === "string";
+      const attachmentOk = input.attachment === null
+        ? program.attachment == null
+        : asRecord(program.attachment)?.fileId === asRecord(input.attachment)?.fileId &&
+          typeof asRecord(input.attachment)?.fileId === "string";
+      if (!attachmentOk) return false;
+    }
+    if (Object.hasOwn(input, "image")) {
+      if (input.image === null) return program.image == null;
+      const wanted = asRecord(input.image), saved = asRecord(program.image);
+      return Boolean(wanted && saved && typeof wanted.fileId === "string" && saved.fileId === wanted.fileId &&
+        typeof wanted.alt === "string" && saved.alt === wanted.alt.trim());
     }
     return true;
   }
@@ -832,6 +840,10 @@ export function confirmsContentCommand(command: string, payload: unknown, value:
     const draft = asRecord(saved.draft);
     if (!draft || stringKeys.some(key => saved[key] !== draft[key])) return false;
     if (kind === "notice") return draft.pinned === saved.pinned;
+    if (kind === "program") {
+      const draftImage = asRecord(draft.image), savedImage = asRecord(saved.image);
+      if (draftImage ? !savedImage || draftImage.fileId !== savedImage.fileId || draftImage.alt !== savedImage.alt : Boolean(savedImage)) return false;
+    }
     const asset = kind === "program" ? "attachment" : "map";
     if (draft[asset] == null) return saved[asset] == null;
     const before = asRecord(draft[asset]), after = asRecord(saved[asset]);

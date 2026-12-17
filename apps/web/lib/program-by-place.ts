@@ -10,13 +10,13 @@ export type PlaceProgramInput = {
   place: string;
 };
 
-export type PlaceGroup = {
+export type PlaceGroup<T extends PlaceProgramInput = PlaceProgramInput> = {
   /** The place as the operator typed it (trimmed, inner spaces collapsed); "" for the group without one. */
   place: string;
   /** True for the last, catch-all group of programs without a place. */
   unassigned: boolean;
   /** Program titles of this place in time order. */
-  items: PlaceProgramInput[];
+  items: T[];
 };
 
 export const UNASSIGNED_PLACE_LABEL = "장소 미정";
@@ -34,10 +34,10 @@ function byTime(left: PlaceProgramInput, right: PlaceProgramInput): number {
  * Places keep the order in which their earliest program starts; programs inside
  * a place are in time order; programs without a place form one final group.
  */
-export function groupProgramsByPlace(programs: readonly PlaceProgramInput[]): PlaceGroup[] {
+export function groupProgramsByPlace<T extends PlaceProgramInput>(programs: readonly T[]): PlaceGroup<T>[] {
   const sorted = programs.filter((item) => item.title.trim()).slice().sort(byTime);
-  const groups = new Map<string, PlaceGroup>();
-  const none: PlaceProgramInput[] = [];
+  const groups = new Map<string, PlaceGroup<T>>();
+  const none: T[] = [];
   for (const item of sorted) {
     const place = normalizePlace(item.place);
     if (!place) { none.push(item); continue; }

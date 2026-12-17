@@ -37,6 +37,7 @@ const AUDITS = [
   "web-nametag-freshness-audit",
   "web-participant-workbench-audit",
   "web-participation-content-version-audit",
+  "web-program-image-audit",
   "web-programs-screen-audit",
   "web-qa-content-version-audit",
   "web-question-conflict-audit",
