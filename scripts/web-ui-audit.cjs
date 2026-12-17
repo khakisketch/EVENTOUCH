@@ -98,6 +98,11 @@ const check = (name, condition) => { assert.ok(condition, name); checks.push(nam
     await rail.getByRole('link', { name: menuTitle('content'), exact: true }).click({ noWaitAfter: true });
     await leaveVenue;
     check('leaving the venue row with an unsaved draft asks first and keeps the draft when declined', page.url().endsWith(menuPath('contentVenue', f.eventId)) && await input.isVisible() && await input.inputValue() === '보존할 장소 초안');
+    // v1.2 review: a tab move that is not a rail click (the old #hash addresses, the phone preview's 「… 편집 ↗」) asks the guard too.
+    const leaveHash = page.waitForEvent('dialog').then(async dialog => { await dialog.dismiss(); });
+    await page.evaluate(() => { window.location.hash = '#content-notices'; });
+    await leaveHash;
+    check('a #hash tab move with an unsaved venue draft asks first and keeps the draft when declined', new URL(page.url()).pathname === menuPath('contentVenue', f.eventId) && await input.isVisible() && await input.inputValue() === '보존할 장소 초안');
     await input.fill(before);
     await page.goto(`${f.baseUrl}${menuPath('content', f.eventId)}`, { waitUntil: 'networkidle' });
     check('inactive task is hidden', !await input.isVisible());

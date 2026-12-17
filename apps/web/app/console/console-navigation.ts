@@ -236,8 +236,23 @@ export function railLabel(pageId: ConsolePageId): string {
   return CONSOLE_PAGES[pageId].label;
 }
 
-/** The menu row a page lights: itself, or the row that holds it (경품 지급 → 럭키드로우). A page with no row lights none. */
-export function railPageFor(pageId: ConsolePageId): ConsolePageId {
+/**
+ * A page whose row can be hidden by a feature that is off picks the first visible row of its list instead of its fixed parent:
+ * 경품 지급 also serves stamp-goal and exit-scan rewards (server/operations.js), so with 추첨 off and 경품 on it hangs under the
+ * booth rows (or, with 스탬프 off too, under 체크In/Out 펄스); 무대 진행 and 경품 지급 under 투표/설문 when only 투표 is on.
+ */
+const PARENT_CANDIDATES: Partial<Record<ConsolePageId, readonly ConsolePageId[]>> = {
+  rewards: ["programsDraw", "booths", "boothsStaff", "operations"],
+  draws: ["programsDraw", "programsPoll"],
+};
+
+/**
+ * The menu row a page lights: itself, or the row that holds it (경품 지급 → 럭키드로우). A page with no row lights none.
+ * With the visibility context the row is one that is drawn (see PARENT_CANDIDATES); without it the fixed parent.
+ */
+export function railPageFor(pageId: ConsolePageId, context?: MenuVisibilityContext): ConsolePageId {
+  const candidates = PARENT_CANDIDATES[pageId];
+  if (context && candidates) return candidates.find((candidate) => isMenuPageVisible(candidate, context)) ?? candidates[0];
   return RAIL_PARENT[pageId] ?? pageId;
 }
 
@@ -344,9 +359,10 @@ export type EventMenuShortcut = { label: string; href: string; pageId?: ConsoleP
  * (기간 분석, 참여 프로그램 전체, 명단 가져오기, 참가 접수, 무대 진행, 경품 지급, 순위 투표) and the 기본 설정 sections.
  * A result that stands for a screen carries its `pageId`.
  */
-export function eventMenuShortcuts(pageId: ConsolePageId, eventId: string | undefined, query: string): EventMenuShortcut[] {
+export function eventMenuShortcuts(pageId: ConsolePageId, eventId: string | undefined, query: string, context?: MenuVisibilityContext): EventMenuShortcut[] {
   if (!query.trim()) return [];
-  const subpages = MENU_SUBPAGE_SHORTCUTS.filter((item) => item.parent === pageId).flatMap((item) => {
+  const parentOf = (item: { parent: ConsolePageId; pageId: ConsolePageId }) => (context && PARENT_CANDIDATES[item.pageId] ? railPageFor(item.pageId, context) : item.parent);
+  const subpages = MENU_SUBPAGE_SHORTCUTS.filter((item) => parentOf(item) === pageId).flatMap((item) => {
     const href = consolePageHref(item.pageId, eventId);
     const { label } = CONSOLE_PAGES[item.pageId];
     return href && matchesMenuWords(`${label} ${EVENT_MENU_TERMS[item.pageId] ?? ""}`, query) ? [{ label, href, pageId: item.pageId }] : [];

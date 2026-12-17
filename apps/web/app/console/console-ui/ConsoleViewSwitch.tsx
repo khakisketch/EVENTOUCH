@@ -42,7 +42,7 @@ export const ConsoleViewContext = createContext<ConsoleViewContextValue>({ event
 /** `href` overrides the page address for a segment that opens a part of a page (never the current screen). */
 type SwitchItem = { pageId: ConsolePageId; label: string; show?: boolean; href?: string };
 
-function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs, roomy, inert }: {
+function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs, roomy, inert, hideOnPhone }: {
   eventId: string;
   current: ConsolePageId;
   items: readonly SwitchItem[];
@@ -53,11 +53,13 @@ function ConsoleViewSwitch({ eventId, current, items, ariaLabel, tabs, roomy, in
   roomy?: boolean;
   /** The row of a screen that has not loaded yet (ConsoleRouteTabs): drawn in place, not reachable by pointer, keyboard or assistive tech. */
   inert?: boolean;
+  /** Phones (≤480px) leave the row out: the screen offers its second part as a link in the body instead (the 320px first screen is short). */
+  hideOnPhone?: boolean;
 }) {
   const shown = items.filter((item) => item.pageId === current || item.show !== false);
   if (shown.length + (tabs ? 2 : 0) < 2) return null;
   return (
-    <nav className={styles.switch} aria-label={ariaLabel} data-console-view-switch="" data-roomy={roomy ? "true" : undefined} inert={inert} aria-hidden={inert ? "true" : undefined}>
+    <nav className={styles.switch} aria-label={ariaLabel} data-console-view-switch="" data-roomy={roomy ? "true" : undefined} data-phone-hidden={hideOnPhone ? "true" : undefined} inert={inert} aria-hidden={inert ? "true" : undefined}>
       <div className={styles.track}>
         {tabs ?? null}
         {shown.map((item) => {
@@ -101,7 +103,7 @@ export function FormViewSwitch({ eventId, current, inert }: { eventId: string; c
 /** 참가자 현황 (v1.2): 현황 | 기간 분석. 기간 분석 has no row in the proposal's sidebar, so it is the dashboard's second tab. */
 export function OverviewViewSwitch({ eventId, current, inert }: { eventId: string; current: "overview" | "analysis"; inert?: boolean }) {
   return (
-    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="참가자 현황 화면" inert={inert}
+    <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="참가자 현황 화면" inert={inert} hideOnPhone={current === "overview"}
       items={[{ pageId: "overview", label: "현황" }, { pageId: "analysis", label: "기간 분석" }]} />
   );
 }
@@ -127,7 +129,7 @@ export function LuckyDrawViewSwitch({ eventId, current, inert }: { eventId: stri
   return (
     <ConsoleViewSwitch eventId={eventId} current={current} ariaLabel="럭키드로우 화면" inert={inert}
       items={[
-        { pageId: "programsDraw", label: "추첨 목록" },
+        { pageId: "programsDraw", label: "추첨 목록", show: eventFeatures === null || eventFeatures.includes("draw") },
         { pageId: "draws", label: "무대 진행", show: eventFeatures === null || eventFeatures.includes("draw") },
         { pageId: "rewards", label: "경품 지급", show: eventFeatures === null || eventFeatures.includes("reward") },
       ]} />

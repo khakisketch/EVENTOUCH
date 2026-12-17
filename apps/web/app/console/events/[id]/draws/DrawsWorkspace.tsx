@@ -799,8 +799,8 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
     const applyHash = () => {
       const id = window.location.hash.startsWith("#") ? window.location.hash.slice(1) : "";
       // The ranked vote has its own address since v1.2; an old `/draws#draws-vote` moves there, and its old stage items to `/draws`.
-      if (id === "draws-vote" && focus !== "vote") { router.replace(`/console/events/${encodeURIComponent(eventId)}/draws/vote`); return; }
-      if (focus === "vote" && (id === "draws-roulette" || id === "draws-lucky" || id.startsWith("draw-program-") || id === "draws-programs")) { router.replace(`/console/events/${encodeURIComponent(eventId)}/draws${window.location.hash}`); return; }
+      if (id === "draws-vote" && focus !== "vote") { router.replace(`/console/events/${encodeURIComponent(eventId)}/draws/vote${window.location.search}`); return; }
+      if (focus === "vote" && (id === "draws-roulette" || id === "draws-lucky" || id.startsWith("draw-program-") || id === "draws-programs")) { router.replace(`/console/events/${encodeURIComponent(eventId)}/draws${window.location.search}${window.location.hash}`); return; }
       if (id === "draws-vote" || id === "draws-roulette" || id === "draws-lucky") setSelectedKey(id.replace("draws-", ""));
       else if (id.startsWith("draw-program-")) setSelectedKey(`program:${decodeURIComponent(id.slice("draw-program-".length))}`);
       else if (id === "draws-programs") setSelectedKey("programs");

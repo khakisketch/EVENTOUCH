@@ -40,7 +40,7 @@ test('the program rows ignore `stamp`: the server accepts no stamp program, so a
   const engagement = fs.readFileSync(path.join(root, 'server/commands/engagement.js'), 'utf8');
   assert.match(engagement, /MODULE_TYPES = new Set\(\['poll', 'quiz', 'qa', 'draw', 'survey', 'photo', 'board'\]\)/u, 'the server list the tab rule rests on');
   // The shell asks the one pure rule (it used to spell one `if` per page).
-  assert.match(read('ConsoleShell.tsx'), /isMenuPageVisible\(pageId, \{ features: eventFeatures,/u);
+  assert.match(read('ConsoleShell.tsx'), /isMenuPageVisible\(pageId, menuContext\)/u);
   const stampOnly = { features: ['stamp'], canManageEvidencePhotos: false };
   const none = { features: [], canManageEvidencePhotos: false };
   for (const pageId of ['booths', 'boothsStaff']) {

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import ProductLink from "../../../../ui/ProductLink";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
-import { useConsoleDraftGuard } from "../../../console-draft-guard";
+import { useConsoleDraftGuard, useConsoleLeaveConfirmation } from "../../../console-draft-guard";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import PublicationReview, { type PublicationChange, type PublicationDestination } from "../../../console-ui/PublicationReview";
@@ -854,11 +854,16 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
   // Settings and other screens deep-link to the old section anchors
   // (#content-notices / #content-program / #content-venue); they now pick the
   // matching tab, on load and when the hash changes.
+  const confirmLeave = useConsoleLeaveConfirmation();
+  const confirmLeaveRef = useRef(confirmLeave);
+  confirmLeaveRef.current = confirmLeave;
   useEffect(() => {
     const openTab = (target: ContentTab) => {
       if (target === initialTab) { setPreviewScreen(target); setNotice(null); setReviewFocus(target); return; }
+      // Another tab is another address: an unsaved notice/schedule/venue draft is asked about first (the console draft guard),
+      // and the query (?closeReturn= …) travels with it; the old #hash is dropped.
       const href = consolePageHref(CONTENT_TAB_PAGE[target], eventId);
-      if (href) router.replace(href);
+      if (href && confirmLeaveRef.current()) router.replace(`${href}${window.location.search}`);
     };
     const fromHash = () => {
       const target = ({ "#content-notices": "notice", "#content-program": "program", "#content-venue": "venue" } as Record<string, ContentTab>)[window.location.hash];
@@ -1882,7 +1887,7 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
     if (next === activeTab) { setPreviewScreen(next); return; }
     // Another tab is another menu row: it opens at its own address (the console's draft guard asks first when something is unsaved).
     const href = consolePageHref(CONTENT_TAB_PAGE[next], eventId);
-    if (href) router.push(href);
+    if (href && confirmLeave()) router.push(`${href}${typeof window === "undefined" ? "" : window.location.search}`);
   }
   function closeNoticeEditor() { if (canCloseNoticeDialog()) setNoticeDialogOpen(false); }
   function closeProgramEditor() { if (canCloseProgramDialog()) setProgramDialogOpen(false); }

@@ -1,5 +1,6 @@
 "use client";
 
+import { viewHistoryBucket } from "./history-bucket";
 import { measureMessage, messageContentIssue } from "../../../../../lib/message-composition";
 import { findSmsTextIssue } from "../../../../../lib/sms-text-validation.cjs";
 import { revealDetailsFor } from "../../../../ui/reveal-details";
@@ -396,7 +397,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
   // 통합 목록 상태 (W16·W17): 예약 이동 탭을 없애고 발송 관리 하나의
   // 목록으로 본다. 버킷·수량·정렬은 shared/message-list-model.ts의 순수
   // 도우미가 정하고, 이 컴포넌트는 상태만 쥔다.
-  const [historyBucket, setHistoryBucket] = useState<ListFilter["bucket"]>(view === "scheduled" ? "scheduled" : "all");
+  const [historyBucket, setHistoryBucket] = useState<ListFilter["bucket"]>(viewHistoryBucket(view));
   const [historyChannel, setHistoryChannel] = useState<ListChannelFilter>("ALL");
   const [historyQuery, setHistoryQuery] = useState("");
   // FAILED reload overwrite guard: set when the composer already holds a
@@ -796,7 +797,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
     setReloadSummary(null);
     setHistoryLimit(10);
     setHistoryQuery("");
-    setHistoryBucket("all");
+    setHistoryBucket(viewHistoryBucket(view));
     setHistoryChannel("ALL");
     setDetailCampaignId(null);
     pendingHistoryFocusRef.current = null;
@@ -3315,7 +3316,7 @@ export default function MessagingWorkspace({ eventId, mode = "list", view = "sen
             </div> : null}
             <p className={styles.help} id="campaign-variables" hidden={campaignDraft.channel === "ALIMTALK"}>
               {campaignDraft.channel === "ALIMTALK" ? "선택한 템플릿 문구를 그대로 쓰고 개인화 정보만 자동으로 바뀝니다. 문구를 바꾸려면 템플릿 관리에서 승인 내용과 맞추거나 문자로 바꾸세요." : "받는 사람마다 이름 등이 자동으로 바뀝니다."}
-              {campaignDraft.body.includes("{{럭키번호}}") ? <> 럭키 번호는 추첨·투표에서 먼저 발급해야 합니다. <ProductLink className={styles.guideAction} variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws`}>추첨·투표 열기 <ArrowRightIcon /></ProductLink></> : null}
+              {campaignDraft.body.includes("{{럭키번호}}") ? <> 럭키 번호는 럭키드로우의 무대 진행에서 먼저 발급해야 합니다. <ProductLink className={styles.guideAction} variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/draws`}>추첨·투표 열기 <ArrowRightIcon /></ProductLink></> : null}
             </p>
           </div>
         </div>

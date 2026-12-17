@@ -181,7 +181,6 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   const eventId = currentPage?.eventId ?? null;
   const currentPageId = currentPage?.pageId;
   // Pages without a rail item light the item that holds them (기간 분석 → 결과 보고서).
-  const railPageId = currentPageId ? railPageFor(currentPageId) : undefined;
   const isHome = currentPage?.pageId === "events";
   const isClients = currentPage?.pageId === "clients";
   const isTeam = currentPage?.pageId === "team";
@@ -528,6 +527,9 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   // One object per change, not per render: every screen under the shell reads it, and most renders of the shell change none of these.
   const scopedHere = shellData?.scopedEventId === eventId;
   const canManageEvidencePhotos = shellData?.canManageEvidencePhotos ?? null;
+  // What decides which menu rows are drawn; the rows a hidden page hangs under (경품 지급 without 추첨) depend on it too.
+  const menuContext = useMemo(() => ({ features: eventFeatures, canManageEvidencePhotos: Boolean(canManageEvidencePhotos) }), [eventFeatures, canManageEvidencePhotos]);
+  const railPageId = currentPageId ? railPageFor(currentPageId, menuContext) : undefined;
   const staffViewer = shellData ? shellData.role === "STAFF" : null;
   const shellEventName = showCurrentEvent ? shellData?.currentEventName ?? null : null;
   const viewContext = useMemo(
@@ -1017,7 +1019,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   }
 
   function isPageVisible(pageId: ConsolePageId): boolean {
-    return isMenuPageVisible(pageId, { features: eventFeatures, canManageEvidencePhotos: Boolean(shellData?.canManageEvidencePhotos) });
+    return isMenuPageVisible(pageId, menuContext);
   }
 
   // The event menu is the proposal's seven groups (EVENT_MENU_GROUPS, v1.2); a row of a feature that is off, or of a permission the
@@ -1029,7 +1031,7 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
       groups: EVENT_MENU_GROUPS
         .map((group): EventMenuGroup => ({ ...group, items: group.items.filter((id) => isPageVisible(id) && matchesEventMenu(id, query)) }))
         .filter((group) => group.items.length > 0),
-      shortcuts: visibleIds.flatMap((id) => eventMenuShortcuts(id, eventId ?? undefined, query).filter((shortcut) => !shortcut.pageId || isPageVisible(shortcut.pageId))),
+      shortcuts: visibleIds.flatMap((id) => eventMenuShortcuts(id, eventId ?? undefined, query, menuContext).filter((shortcut) => !shortcut.pageId || isPageVisible(shortcut.pageId))),
     };
   };
   const matchingItems = itemsForQuery(eventMenuQuery);

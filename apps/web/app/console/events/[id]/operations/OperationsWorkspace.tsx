@@ -1822,6 +1822,7 @@ export default function OperationsWorkspace({ eventId, publicBase = null, receiv
             onSave={(count, prize) => runCommand("stamp.goal.save", { count, prize }, (result) => !prize ? "완주 경품을 껐습니다."
               : `완주 경품을 저장했습니다. 부스 ${count}곳을 인증하면 「${prize}」가 지급 대기로 등록됩니다.${Number(result.minted) > 0 ? ` 이미 기준을 채운 ${Number(result.minted)}명에게 지금 등록했습니다.` : ""}`)}
           />
+          {state.rewardEnabled ? <p className={styles.hint}>완주 경품의 지급 처리는 <ProductLink variant="ghost" href={consolePageHref("rewards", eventId) ?? "#"}>{CONSOLE_PAGES.rewards.title}</ProductLink>에서 합니다.</p> : null}
           <TicketInitialForm
             value={state.ticketInitial}
             busy={busy}

@@ -173,7 +173,9 @@ test("the tabs are menu rows: another tab opens at its own address, the same tab
   const nav = fs.readFileSync(path.join(__dirname, '../apps/web/app/console/console-ui/ConsoleViewSwitch.tsx'), 'utf8');
   assert.doesNotMatch(nav, /편집할 페이지|onContentTab|EventPageSwitch/u);
   assert.match(workspace, /if \(next === activeTab\) \{ setPreviewScreen\(next\); return; \}/u, 'the same tab restores its preview, never discards the editor');
-  assert.match(workspace, /const href = consolePageHref\(CONTENT_TAB_PAGE\[next\], eventId\);\s*if \(href\) router\.push\(href\);/u, 'another tab is another menu row at its own address');
+  assert.match(workspace, /const href = consolePageHref\(CONTENT_TAB_PAGE\[next\], eventId\);\s*if \(href && confirmLeave\(\)\) router\.push\(`\$\{href\}\$\{typeof window === "undefined" \? "" : window\.location\.search\}`\);/, 'another tab is another menu row at its own address, behind the console draft guard (useConsoleLeaveConfirmation)');
+  assert.match(workspace, /useConsoleLeaveConfirmation/u);
+  assert.match(workspace, /confirmLeaveRef\.current\(\)\) router\.replace\(`\$\{href\}\$\{window\.location\.search\}`\)/u, 'the hash/hub tab move asks the guard too and keeps the query');
   assert.match(workspace, /window.history.replaceState\(null, ""/u);
   assert.match(preview, /<select aria-label="미리볼 화면" value=\{screen\}/u);
 });

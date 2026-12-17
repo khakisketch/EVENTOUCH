@@ -10,7 +10,28 @@ const { prepareCaptureDir, ensureRunTmpDir } = require('./capture-dir.cjs');
 const { launchBrowser } = require('./audit-browser.cjs');
 const { startAuditFixture, cookieForContext } = require('./audit-fixture.cjs');
 const { menuGroups, consoleNav } = require('./ui-journey-helpers.cjs');
-const RAIL_SCROLL_BUDGET = 600;
+
+// v1.2: 7 groups and 24 rows do not fit one laptop screen, so the rail scrolls inside itself. What must hold is not a scroll budget but
+// that nothing is lost: the foot (참가자 페이지·대형 화면·계정) stays on screen, the row of the current screen is in view after the
+// navigation, and no row's name is clipped. Rows are 40px with a mouse (44px for coarse pointers).
+async function railUsable(page) {
+  return page.evaluate(() => {
+    const scroller = document.querySelector('.console-rail-scroll');
+    const foot = document.querySelector('.desktop-side-nav .console-rail-foot');
+    const box = scroller.getBoundingClientRect();
+    const active = scroller.querySelector('a[aria-current="page"]');
+    if (active) active.scrollIntoView({ block: 'nearest' });
+    const activeBox = active && active.getBoundingClientRect();
+    const rows = [...scroller.querySelectorAll('[data-menu-group] a')];
+    const footBox = foot && foot.getBoundingClientRect();
+    return {
+      footVisible: Boolean(footBox && footBox.height > 0 && footBox.bottom <= innerHeight + 1),
+      activeVisible: Boolean(activeBox && activeBox.top >= box.top - 1 && activeBox.bottom <= box.bottom + 1),
+      clipped: rows.filter((a) => a.scrollWidth > a.clientWidth + 1).map((a) => a.textContent.trim()),
+      rowHeight: rows.length ? Math.round(Math.min(...rows.map((a) => a.getBoundingClientRect().height))) : 0,
+    };
+  });
+}
 
 async function main() {
   if (!process.env.EVENTOUCH_CAPTURE_ROOT) throw new Error('Set a private EVENTOUCH_CAPTURE_ROOT');
@@ -222,11 +243,12 @@ async function main() {
         check('rail: no 고객사 / 팀·권한 link on an event screen', await page.locator('.desktop-side-nav').getByRole('link', { name: /^(고객사|팀·권한)$/ }).count() === 0);
         const lastGroup = menuGroups().at(-1);
         check(`rail: ${lastGroup.items.at(-1).label} is the last menu row`, (await page.locator('.desktop-side-nav [aria-label="행사 메뉴"] [data-menu-group] a').last().textContent()).trim() === lastGroup.items.at(-1).label);
-        const inner = await page.locator('.console-rail-scroll').evaluate((node) => node.scrollHeight - node.clientHeight);
-        check(`rail: the 24-row menu scrolls inside the rail, at most ${RAIL_SCROLL_BUDGET}px at 1440x800 (${inner}px)`, inner <= RAIL_SCROLL_BUDGET);
-        await page.setViewportSize({ width: 1366, height: 700 });
-        const inner700 = await page.locator('.console-rail-scroll').evaluate((node) => node.scrollHeight - node.clientHeight);
-        check(`rail: inner scroll is at most ${RAIL_SCROLL_BUDGET}px at 1366x700 (${inner700}px)`, inner700 <= RAIL_SCROLL_BUDGET);
+        for (const [width, height] of [[1440, 800], [1366, 700]]) {
+          await page.setViewportSize({ width, height });
+          const usable = await railUsable(page);
+          check(`rail: at ${width}x${height} the foot is on screen, the current row is in view, no row name is clipped (${JSON.stringify(usable)})`, usable.footVisible && usable.activeVisible && usable.clipped.length === 0);
+          check(`rail: rows are 40px with a mouse (${usable.rowHeight}px)`, usable.rowHeight >= 40 && usable.rowHeight <= 41);
+        }
         await context.close();
       }
       {
@@ -375,12 +397,10 @@ async function main() {
           });
           check('rail: the other-events approvals are a 9px dot at the card corner, clear of the name and chevron, named 다른 행사 승인 대기 N건', dot && dot.w === 9 && dot.h === 9 && dot.corner && !dot.clash && dot.name === '다른 행사 승인 대기 2건' && dot.title === dot.name && dot.digit === '0px');
         }
-        // v1.2: 7 groups and 24 rows no longer fit one screen, so the rail scrolls inside itself; the budget bounds the overflow of that menu
-        // (a name wrapping to a second line must not add more than a line) while the foot stays reachable.
-        for (const [width, height, limit] of [[1440, 900, RAIL_SCROLL_BUDGET], [1440, 800, RAIL_SCROLL_BUDGET], [1366, 700, RAIL_SCROLL_BUDGET]]) {
+        for (const [width, height] of [[1440, 900], [1440, 800], [1366, 700]]) {
           await page.setViewportSize({ width, height });
-          const inner = await page.locator('.console-rail-scroll').evaluate((node) => node.scrollHeight - node.clientHeight);
-          check(`rail ${name}: inner scroll is at most ${limit}px at ${width}x${height} (${inner}px)`, inner <= limit);
+          const usable = await railUsable(page);
+          check(`rail ${name}: at ${width}x${height} the foot is on screen, the current row is in view, no row name is clipped (${JSON.stringify(usable)})`, usable.footVisible && usable.activeVisible && usable.clipped.length === 0);
         }
         await context.close();
       }

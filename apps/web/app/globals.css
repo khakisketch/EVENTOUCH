@@ -2534,32 +2534,34 @@ a.pill:hover {
     color: var(--brand);
   }
 
-  /* Phone menu pages as a 2-column tile grid (2026-12-02, owner picked C on the phone): the icon sits above the name and the
-     badge in the tile's top-right corner. Search shortcuts keep their row shape across the full width. */
+  /* Phone menu (v1.2, 2026-12-17): the proposal's 24 rows under 7 group labels are one-column list rows (46px, icon and name on
+     one line, badge at the right), not the 2-column tiles of 2026-12-02 that were sized for eight pages (24 rows as 92px tiles
+     were about fifteen tile rows tall). Search shortcuts keep their row shape. */
   .console-global-menu .console-menu-subnav {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--s2);
-    padding-block: var(--s1);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding-block: 0;
   }
 
   .console-global-menu .console-menu-subitem {
     position: relative;
-    min-height: 92px;
-    flex-direction: column;
-    justify-content: center;
+    min-height: 46px;
+    flex-direction: row;
+    justify-content: flex-start;
     align-items: center;
-    gap: var(--s2);
-    padding: var(--s3) var(--s2);
-    border-radius: var(--r-card);
-    background: var(--surface-muted);
+    gap: var(--s3);
+    padding: var(--s1) var(--s3);
+    border-radius: var(--r-ctl);
+    background: transparent;
     font-size: var(--text-md);
-    text-align: center;
+    text-align: left;
+    word-break: keep-all;
   }
 
   .console-global-menu .console-menu-subitem svg {
-    width: 28px;
-    height: 28px;
+    width: 20px;
+    height: 20px;
   }
 
   .console-global-menu .console-menu-subitem[aria-current="page"] {
@@ -2567,9 +2569,7 @@ a.pill:hover {
   }
 
   .console-global-menu .console-menu-subitem .nav-badge {
-    position: absolute;
-    top: var(--s2);
-    right: var(--s2);
+    margin-left: auto;
   }
 
   .console-global-menu .console-menu-shortcut {
@@ -3568,4 +3568,10 @@ textarea[data-resize-none] { resize: none; min-height: 96px; max-width: 100%; }
 
 .skip-link {
   transition: transform var(--exit) var(--ease-out);
+}
+
+/* v1.2 (2026-12-17): 24 menu rows in 7 groups. With a mouse the rail rows are 40px so the groups and the foot fit a laptop screen;
+   a coarse pointer keeps the 44px touch target. */
+@media (hover: hover) and (pointer: fine) {
+  .desktop-side-nav .console-nav-item { min-height: 40px; padding-block: var(--s1); }
 }

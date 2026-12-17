@@ -140,7 +140,7 @@ export function LiveCuesPane({ model, eventId, cues, cueDate, now, selectedId, o
         ) : (
           <p className={styles.empty}>
             {cueDate ? `${cueDate} ` : ""}등록된 프로그램 일정이 없습니다.
-            <ProductLink variant="ghost" href={`${base}/content`}>일정 추가<ArrowRightIcon /></ProductLink>
+            <ProductLink variant="ghost" href={`${base}/content/program`}>일정 추가<ArrowRightIcon /></ProductLink>
           </p>
         )}
         {looseOutside.length ? (

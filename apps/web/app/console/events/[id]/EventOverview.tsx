@@ -1043,7 +1043,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
       state: overview.programs.length ? "done" : "optional",
       text: overview.programs.length ? `${overview.programs.length}개 등록` : "등록된 프로그램이 없습니다",
       action: "일정 관리",
-      href: `${base}/content`,
+      href: `${base}/content/program`,
     },
     {
       key: "page",
@@ -1323,7 +1323,7 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             <div className={board.workGrid}>
               {nowSection}
               <OverviewSchedule programs={overview.programs} eventDate={runbookDate} eventStart={overview.start} eventEnd={overview.end} now={now}
-                title={runbookIsToday ? "오늘의 일정" : "행사 일정"} contentHref={`${base}/content`} />
+                title={runbookIsToday ? "오늘의 일정" : "행사 일정"} contentHref={`${base}/content/program`} />
             </div>
           ) : currentStage !== "ARCHIVED" ? nowSection : null}
           {!boardStage ? <ConsoleSection
@@ -1397,9 +1397,9 @@ export default function EventOverview({ eventId }: { eventId: string }) {
             title={runbookIsToday ? "오늘의 일정" : "행사 일정"}
             description={runbook.length ? <span className={styles.runbookMeta}>{runbookIsToday ? `${UPDATED_TIME_FORMAT.format(now)} 기준` : formatEventDate(runbookDate)}</span> : undefined}
             action={runbook.length ? (
-              <Link variant="ghost" href={`${base}/content`}>프로그램 일정</Link>
+              <Link variant="ghost" href={`${base}/content/program`}>프로그램 일정</Link>
             ) : (
-              <Link variant="ghost" className={styles.addIconLink} href={`${base}/content`} aria-label="일정 추가" title="일정 추가">
+              <Link variant="ghost" className={styles.addIconLink} href={`${base}/content/program`} aria-label="일정 추가" title="일정 추가">
                 <PlusIcon />
               </Link>
             )}
@@ -1541,6 +1541,8 @@ export default function EventOverview({ eventId }: { eventId: string }) {
         </div>
       ) : null}
       </div>
+      {/* The 현황 | 기간 분석 tab row is left out on phones (the first screen is short): 기간 분석 is this link there. */}
+      <Link variant="ghost" className={styles.phoneAnalysisLink} href={`${base}/analysis`}>기간 분석 열기</Link>
     </ConsolePage>
   );
 }

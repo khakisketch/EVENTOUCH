@@ -68,7 +68,7 @@ test('links and titles that name a console destination use its menu name', () =>
   // Reopened 2026-12-01: the list's bottom link is gone; each draw-type row links to its day-of stage instead.
   assert.doesNotMatch(programs, />추첨·투표 \(무대 운영·룰렛\)<\/ProductLink>/u);
   assert.match(read('events/[id]/programs/DrawEventRow.tsx'), /\{button\.label\}<\/ProductLink>/u);
-  assert.match(programs, />추첨·투표<\/ProductLink> 화면에서 관리합니다\./u);
+  assert.match(programs, />무대 진행<\/ProductLink>\(럭키드로우\)과 순위 투표 화면에서 관리합니다\./u);
   // 2026-12-01: 현장 모드 is parked, so a handoff without a named origin returns to the overview.
   assert.ok(programs.includes(`label: "${navigation.railLabel('overview')}으로", href: \`/console/events/\${encodeURIComponent(eventId)}\` };`));
   assert.doesNotMatch(programs, /\/live`/u, 'the programs screen no longer links to 현장 모드');

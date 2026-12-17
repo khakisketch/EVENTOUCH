@@ -308,7 +308,7 @@ test('reopened 2026-11-24: the editor says what is true about reaching attendees
   assert.match(content, /live: "게시 중", edit: "게시 대기", draft: "임시 저장", off: "게시 내림"/);
   assert.match(content, /function contentStatusOf/);
   // v1.2 (2026-12-17): a tab is a menu row with its own address, so a success banner (component state) cannot cross to another tab; the switch navigates.
-  assert.match(content, /const href = consolePageHref\(CONTENT_TAB_PAGE\[next\], eventId\);\s*if \(href\) router\.push\(href\);/);
+  assert.match(content, /const href = consolePageHref\(CONTENT_TAB_PAGE\[next\], eventId\);\s*if \(href && confirmLeave\(\)\) router\.push\(`\$\{href\}\$\{typeof window === "undefined" \? "" : window\.location\.search\}`\);/);
 });
 
 test('reopened 2026-12-01: no tab row left to keep still, so the shared header frame is gone; day labels are M월 D일 (요일)', () => {

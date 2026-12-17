@@ -317,7 +317,7 @@ test('일정: date chips + a short list; 시간표 opens the bars for every day;
   assert.match(schedule, /aria-expanded=\{showAll\}/u);
   assert.match(schedule, /등록된 프로그램이 없습니다\. <Link href=\{contentHref\}>일정 추가<\/Link>/u, 'the empty hint and link stay');
   assert.match(schedule, /minutes\(program\.start\) !== null/u);
-  assert.match(source, /title=\{runbookIsToday \? "오늘의 일정" : "행사 일정"\} contentHref=\{`\$\{base\}\/content`\}/u);
+  assert.match(source, /title=\{runbookIsToday \? "오늘의 일정" : "행사 일정"\} contentHref=\{`\$\{base\}\/content\/program`\}/u);
   assert.match(scheduleCss, /\.chip \{[^}]*min-height: var\(--control-min-size\)/su, 'chips keep the 44px target');
   assert.match(scheduleCss, /\.row \{[^}]*min-height: var\(--control-min-size\)/su);
 });

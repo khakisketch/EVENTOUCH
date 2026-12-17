@@ -800,7 +800,7 @@ test('web-console-shell-keeps-decided-navigation-and-clients-read-only', () => {
   assert.match(shell, /group\.items\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
   assert.match(shell, /consolePageHref\(pageId, eventId/);
   // v1.2 (2026-12-17): the feature gates moved from literals in the shell to the one pure rule (PAGE_FEATURE_ANY: rewards by `reward`).
-  assert.match(shell, /isMenuPageVisible\(pageId, \{ features: eventFeatures,/);
+  assert.match(shell, /isMenuPageVisible\(pageId, menuContext\)/);
   assert.match(navigation, /rewards: \["reward"\],/);
   assert.match(shell, /currentEventMeta/);
   assert.match(shell, /renderEventHubs/);

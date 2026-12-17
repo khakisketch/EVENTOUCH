@@ -3004,7 +3004,7 @@ function ModuleCard(props: {
           )}
           <p className={styles.help}>
             간단 추첨은 응답자 중에서 바로 뽑습니다. 쿼터·등급·업체 대상 무대 추첨과 경품 연동은{" "}
-            <ProductLink href={props.closeHref(`/console/events/${encodeURIComponent(props.eventId)}/draws`)}>추첨·투표</ProductLink> 화면에서 관리합니다.
+            <ProductLink href={props.closeHref(`/console/events/${encodeURIComponent(props.eventId)}/draws`)}>무대 진행</ProductLink>(럭키드로우)과 순위 투표 화면에서 관리합니다.
           </p>
         </div>
       ) : null}

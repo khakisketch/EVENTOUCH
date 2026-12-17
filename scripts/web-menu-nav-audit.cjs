@@ -89,7 +89,7 @@ async function main() {
           await h1.waitFor({ state: 'visible', timeout: 30000 });
           const title = (await h1.textContent()).trim();
           // The dashboard's h1 is the event name (its row is 참가자 현황, shown as the active row and the 현황 tab).
-          if (row.pageId === 'overview') assert.ok(await page.getByRole('link', { name: '기간 분석', exact: true }).first().isVisible(), `${id}: 현황 | 기간 분석 switch`);
+          if (row.pageId === 'overview') assert.ok(await page.getByRole('link', { name: phone ? '기간 분석 열기' : '기간 분석', exact: true }).first().isVisible(), `${id}: 현황 | 기간 분석 switch (a body link on phones)`);
           else assert.equal(title, menuTitle(row.pageId), `${id}: h1`);
           const body = await page.locator('main').innerText();
           assert.ok(!/찾을 수 없|문제가 생겼|다시 시도해 주세요|404/u.test(body.slice(0, 400)), `${id}: error screen: ${body.slice(0, 120)}`);

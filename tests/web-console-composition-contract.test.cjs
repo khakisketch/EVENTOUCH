@@ -320,7 +320,7 @@ test('evidence photos stay separate, section-scoped and retry-safe', () => {
   }
   assert.match(shell, /canManageEvidencePhotos:\s*role\s*===\s*"AGENCY"\s*\|\|\s*\(role\s*===\s*"MANAGER"\s*&&\s*hasCurrentMembership\)/u);
   // v1.2 (2026-12-17): the rule moved into the menu module (isMenuPageVisible); the shell passes the permission in.
-  assert.match(shell, /canManageEvidencePhotos: Boolean\(shellData\?\.canManageEvidencePhotos\)/u, 'the shell hands the evidence-photo permission to the menu visibility rule');
+  assert.match(shell, /canManageEvidencePhotos: Boolean\(canManageEvidencePhotos\)/u, 'the shell hands the evidence-photo permission to the menu visibility rule');
   assert.match(read('app/console/console-navigation.ts'), /pageId === "photos" && !context\.canManageEvidencePhotos\) return false/u, 'photo navigation stays hidden outside agency/event-member manager roles');
   // The shell advertises its own degraded state instead of silently hiding
   // navigation: a visible alert with retry, never a fake empty shell.
