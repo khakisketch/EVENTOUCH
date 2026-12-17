@@ -2800,10 +2800,19 @@ export default function MessagingWorkspace({ eventId, mode = "list" }: { eventId
     </div>
   );
 
+  // One focus-only bypass (WCAG 2.4.1) at the front of the single compose screen: it lands on the review button, or on the
+  // review summary that explains why the button is disabled (checked at click time; a disabled button cannot take focus).
+  function bypassToCampaignSubmit(event: React.MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    const submit = document.getElementById("campaign-submit") as HTMLButtonElement | null;
+    (submit && !submit.disabled ? submit : document.getElementById("campaign-submit-warning"))?.focus();
+  }
+
   function renderComposeSections() {
     if (state.kind !== "ready") return null;
     return (
     <div className={styles.composePage} data-mode="compose">
+      <a id="campaign-submit-bypass" className="skip-link" href="#campaign-submit" data-skip-to="campaign-submit" onClick={bypassToCampaignSubmit}>발송 전 확인 버튼으로 건너뛰기</a>
       {uncertainMmsUpload ? <section className={styles.sendRecovery} aria-labelledby="campaign-compose-mms-heading">
         <h2 id="campaign-compose-mms-heading" tabIndex={-1}>MMS 사진 확인 필요</h2>
         <p>사진이 이미 올라갔을 수 있습니다. 같은 사진 요청을 다시 시도해 확인하세요. 이 동작은 메시지를 발송하지 않습니다. 선택한 사진은 이 화면에만 유지됩니다.</p>

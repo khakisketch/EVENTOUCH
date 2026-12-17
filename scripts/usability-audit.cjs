@@ -825,6 +825,9 @@ async function main() {
     // ---- Task 3: request a message send to one person (operator) ----
     {
       const task = createTask('message', '메시지 1명에게 발송 요청', 'operator', OPERATOR_STEP_CAP);
+      // "실패·취소" is the message list's always-rendered filter tab label (count 0 here), not a failure; alerts, pageerrors,
+      // bad HTTP and words like "못했습니다" still fail.
+      task.failureIgnore = [/실패·취소/g];
       const started = Date.now();
       const title = `사용성 발송 ${datestamp()}`;
       const { context, page } = await newOperatorPage();
@@ -1226,6 +1229,9 @@ async function main() {
     // ---- Task 12: register a scheduled message (operator) ----
     {
       const task = createTask('message-scheduled', '메시지 예약 등록', 'operator', OPERATOR_STEP_CAP);
+      // "실패·취소" is the message list's always-rendered filter tab label (count 0 here), not a failure; alerts, pageerrors,
+      // bad HTTP and words like "못했습니다" still fail.
+      task.failureIgnore = [/실패·취소/g];
       const started = Date.now();
       const title = `사용성 예약 ${datestamp()}`;
       // The product reads datetime-local as Korean time. Compute the wall
