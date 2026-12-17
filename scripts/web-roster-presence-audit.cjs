@@ -55,6 +55,8 @@ async function main() {
     await dialog.getByRole('alert').getByText(/입장 중/).waitFor();
     assert.equal((await read()).participants.find(p => p.id === person.id).status, 'APPROVED');
     // V25: once the refreshed sheet knows the person is inside, the status select is hidden (the server would refuse it), so the guard shows as the alert and an unchanged status.
+    // The refreshed sheet is a separate read after the guard alert, so the select leaves a beat later: wait for it, then keep the exact assertion.
+    await dialog.getByLabel(`${person.name} 상태 변경`).waitFor({ state: 'detached', timeout: 10000 });
     assert.equal(await dialog.getByLabel(`${person.name} 상태 변경`).count(), 0);
     await dialog.getByText('참가 확정', { exact: true }).first().waitFor();
     assert.equal(await dialog.getByRole('alert').count(), 1);
