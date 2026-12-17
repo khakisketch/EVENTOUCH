@@ -2155,6 +2155,8 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                         )}
                       </div>
                     ) : null}
+                    {/* 회전 중에는 무엇이 일어나고 있고 다음에 무엇을 누르는지 늘 보인다(알림은 잠깐 뜨고 사라진다). */}
+                    {program.status === "OPEN" && remaining > 0 && spinning ? <p className={styles.spinHint} role="status" data-draw-spin-hint>대형 화면에서 번호가 돌고 있습니다. 「멈추고 추첨」을 누르면 당첨자가 정해져 화면에 나옵니다.</p> : null}
                     <div className={styles.actFoot}>
                       {program.status === "OPEN" && remaining > 0 && spinning ? (
                         <ProductButton type="button" variant="ghost" className={styles.stageButton} data-draw-spin-cancel disabled={busy !== null || writeLocked} onClick={() => void cancelSpin(program)}>{busy === `unspin:${program.id}` ? "회전 취소 중" : "회전 취소"}</ProductButton>

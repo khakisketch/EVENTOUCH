@@ -504,3 +504,6 @@
 }
 
 .programsLink { display: grid; justify-items: start; gap: 0; margin: 0 0 var(--s2); }
+
+/* 회전 중 안내: 무엇이 돌고 있고 다음에 무엇을 누르는지. */
+.spinHint { margin: 0; color: var(--ink); font-weight: var(--fw-strong); word-break: keep-all; }
