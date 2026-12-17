@@ -36,8 +36,10 @@ export type ConsoleViewContextValue = {
   /** Whether the signed-in account is a 현장 스태프; null until the shell has read the account (a screen that hides a tab from STAFF keeps it hidden until then). */
   staffViewer: boolean | null;
 };
+/** 지금 행사의 참가자 페이지 주소 조각과, 참가자 페이지를 열 수 있는 단계인지. 셸이 읽기 전이면 null. */
+export type ConsoleEventView = { eventSlug: string | null; eventPublic: boolean | null };
 
-export const ConsoleViewContext = createContext<ConsoleViewContextValue>({ eventFeatures: null, canManageEvidencePhotos: null, eventName: null, staffViewer: null });
+export const ConsoleViewContext = createContext<ConsoleViewContextValue & Partial<ConsoleEventView>>({ eventFeatures: null, canManageEvidencePhotos: null, eventName: null, staffViewer: null, eventSlug: null, eventPublic: null });
 
 /** `href` overrides the page address for a segment that opens a part of a page (never the current screen). */
 type SwitchItem = { pageId: ConsolePageId; label: string; show?: boolean; href?: string };

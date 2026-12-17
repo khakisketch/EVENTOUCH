@@ -5,6 +5,7 @@ import ConsolePageHeader, { type ConsolePageBack } from "./ConsolePageHeader";
 import styles from "./console-ui.module.css";
 import EventCloseReturn from "./EventCloseReturn";
 import FeatureUseSwitch from "./FeatureUseSwitch";
+import EventViewLinks from "./EventViewLinks";
 import type { CloseSnapshot } from "../console-event-close";
 
 type ConsolePageProps = {
@@ -120,7 +121,7 @@ export default function ConsolePage({
         eventLine={eventLine}
         back={back}
         badges={badges}
-        actions={headerActions}
+        actions={page.scope === "event" && eventId?.trim() && !title ? <>{headerActions}<EventViewLinks eventId={eventId} /></> : headerActions}
         titleAddon={titleAddon}
         titleSwitch={titleSwitch}
         entered={entered}
