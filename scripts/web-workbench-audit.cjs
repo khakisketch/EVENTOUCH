@@ -748,8 +748,9 @@ async function main() {
     const eventBasePath = `/console/events/${f.eventId}`;
     const approvedDestinations = [
       {label:'개요',href:eventBasePath},
+      // 2026-12-16: 참여 프로그램은 별도 메뉴가 아니라 「행사 운영」의 프로그램 탭이라 레일은 7개다(개요·참가자·메시지·행사 페이지·행사 운영·결과 보고서·행사 설정).
       // Reopened 2026-12-01 (메뉴 8개): 행사 페이지 holds /content and /page, 참여 프로그램 holds /draws, 현장 관리 holds /rewards, 결과 보고서 holds /photos and /analysis; 현장 모드 is on no menu; 행사 설정 is pinned as the last, untitled row.
-      ...[['참가자','participants'],['메시지','messages'],['행사 페이지','content'],['참여 프로그램','programs'],['행사 운영','operations'],['결과 보고서','reports'],['행사 설정','settings']].map(([label,route])=>({label,href:`${eventBasePath}/${route}`})),
+      ...[['참가자','participants'],['메시지','messages'],['행사 페이지','content'],['행사 운영','operations'],['결과 보고서','reports'],['행사 설정','settings']].map(([label,route])=>({label,href:`${eventBasePath}/${route}`})),
     ];
 
     check(
