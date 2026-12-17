@@ -13,7 +13,7 @@ import styles from "./home.module.css";
 import { StampBoard, StampDialog, type StampDialogState } from "./StampBoard";
 import { buildStampBoard, isStampBooth, stampAlertFor, stampChipFor, stampUnavailableMessage } from "../../../../lib/stamp-board";
 import AttendeeHomeLanding, { HOME_MENUS, PLAY_KEYS, playMenuKeys, type HomeMenuKey, type HomeOff } from "./AttendeeHomeLanding";
-import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, timetableHasImage, venueHasInfo } from "../../../../lib/attendee-home-extras";
+import { PLAY_ROWS, PROGRAM_KINDS, PROGRAM_STATE_WORD, featureUnavailableMenus, programState, rouletteRowState, timetableHasImage, venueEntered, venueHasInfo } from "../../../../lib/attendee-home-extras";
 import { koreaClock, parseHomeSessions, type HomeEventTime, type HomeSession } from "../../../../lib/attendee-now";
 import { parseHomePhotos, type HomePhoto, type HomeStyle } from "../../../../lib/attendee-home";
 import { homeSurfaceStyle } from "../../../../lib/home-surface";
@@ -203,6 +203,8 @@ type LoadState =
       venue: string;
       /** 행사장 정보 has something to open on the guide page, and the program page is not switched off (추가 메뉴·프로그램 칸). */
       venueInfo: boolean;
+      /** A place is entered (the row's line says 준비 중 until then). */
+      venueFilled: boolean;
       programsOpen: boolean;
       hasTimetable: boolean;
       rankedVote: boolean;
@@ -620,6 +622,7 @@ export default function HomeShell({ slug }: { slug: string }) {
         // 추가 메뉴의 「행사장 정보」 and the 프로그램 tile follow the page builder's own switches, read the way the guide
         // and program pages read them: the venue needs the 장소 안내 feature, the 장소 switch and something entered.
         const venueInfo = publishedPage?.showVenue !== false && venueHasInfo(enabled, asRecord(publicData.workspace)?.venue);
+        const venueFilled = venueEntered(asRecord(publicData.workspace)?.venue);
         const programsOpen = publishedPage?.showPrograms !== false;
         // The program page carries a timetable picture (the public read has it only while the page publishes it), and the ranked
         // team vote has teams: the tile's line and the vote row read these two facts.
@@ -679,6 +682,7 @@ export default function HomeShell({ slug }: { slug: string }) {
               intro,
               venue,
               venueInfo,
+              venueFilled,
               programsOpen,
               hasTimetable,
               rankedVote,
@@ -914,6 +918,7 @@ export default function HomeShell({ slug }: { slug: string }) {
             intro,
             venue,
             venueInfo,
+            venueFilled: false,
             programsOpen,
             hasTimetable,
             rankedVote,
@@ -1310,6 +1315,8 @@ export default function HomeShell({ slug }: { slug: string }) {
           intro={state.intro}
           venue={state.venue}
           venueInfo={state.venueInfo}
+          venueFilled={state.venueFilled}
+          boothCount={state.booths.length}
           programsOpen={state.programsOpen}
           hasTimetable={state.hasTimetable}
           rankedVote={state.rankedVote}
@@ -1318,7 +1325,7 @@ export default function HomeShell({ slug }: { slug: string }) {
           ticketPanel={<PlayNeedTicket slug={slug} recoveryBlocked={recoveryBlocked} organizerContact={organizerContact} />}
           attendee={state.attendee}
           notices={state.notices}
-          roulette={state.rouletteConfig ? { open: state.rouletteConfig.open, endsAt: state.rouletteConfig.endsAt } : null}
+          roulette={rouletteRowState(state.rouletteConfig)}
           contact={state.contact ?? ""}
           photos={state.photos}
           slug={slug}
@@ -2073,7 +2080,8 @@ function RouletteWheel({
 }
 
 function rouletteWaitingMessage(config: RouletteConfig | null, serverClock: ServerClock | null): string {
-  if (!config || config.status === "DRAFT") return "룰렛은 아직 준비 중입니다. 운영자가 경품과 시간을 설정하면 이 화면에서 확인할 수 있습니다.";
+  // A roulette the operator never set up (no prizes) is 준비 중, not 종료: 2026-12-17 its row shows as soon as 추첨 is on.
+  if (!config || config.status === "DRAFT" || (config.status === "CLOSED" && !config.prizes.length)) return "룰렛은 아직 준비 중입니다. 운영자가 경품과 시간을 설정하면 이 화면에서 확인할 수 있습니다.";
   if (config.status === "CLOSED") return "룰렛 운영이 종료되었습니다. 이미 참여했다면 당첨 결과는 계속 확인할 수 있습니다.";
   if (config.scheduleNeedsReview) return "룰렛 운영 시간을 확인하고 있습니다. 현장 운영자에게 문의하세요.";
   const reading = readServerClock(serverClock);
@@ -2367,7 +2375,7 @@ function StampTab({
             </div>
           );
         })() : null}
-        {booths.length ? <StampBoard slots={boardSlots} imageSrc={imageSrc} /> : <p className={styles.stampHint}>아직 등록된 부스가 없습니다.</p>}
+        {booths.length ? <StampBoard slots={boardSlots} imageSrc={imageSrc} /> : <p className={styles.stampHint} role="status">스탬프 투어는 준비 중이에요. 아직 등록된 부스가 없습니다.</p>}
         {booths.some((booth) => isStampBooth(booth) && operatingStatusOf(booth) === "인증 시 시간 확인") ? (
           <p className={styles.stampHint}>운영 시각을 확인할 수 없어 인증할 때 서버에서 확인합니다.</p>
         ) : null}

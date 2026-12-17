@@ -11,6 +11,7 @@
 // DeviceFrame simulator (real 390px layout, scaled to its host); a real phone
 // shows the bare screen edge to edge instead.
 
+import type { HomeRowState } from "../../../../../lib/attendee-home-extras";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import AttendeeHomeLanding from "../../../../event/[slug]/home/AttendeeHomeLanding";
@@ -49,6 +50,7 @@ export type PreviewDesign = {
   unavailableMenus: ConfigurableHomeMenu[];
   programs: HomeProgram[];
   venueFilled: boolean;
+  rowState: HomeRowState;
   rankedVote: boolean;
   hasTimetable: boolean;
 };
@@ -168,6 +170,7 @@ export default function ContentPhonePreview({ liveHref, liveNote, eventName, eve
               unavailable={[...design.unavailableMenus, ...(design.showAnnouncements ? [] : ["notice" as const])]}
               programs={design.programs}
               venueInfo={design.venueFilled && design.showVenue}
+              {...design.rowState}
               programsOpen={design.showPrograms}
               hasTimetable={design.hasTimetable}
               rankedVote={design.rankedVote}
