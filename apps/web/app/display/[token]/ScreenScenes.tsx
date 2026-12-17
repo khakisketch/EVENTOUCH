@@ -63,6 +63,16 @@ export function WelcomeScene({ data, stale, lastGoodMs, offsetMs }: CommonProps 
   );
 }
 
+export function QuizWaitScene({ data, stale, lastGoodMs, offsetMs }: CommonProps & { data: NonNullable<Envelope["quizWait"]> }) {
+  const dateLabel = publicEventDate(data.date)?.label ?? data.date;
+  return (
+    <SceneFrame scene="quiz-wait" dateLabel={dateLabel} venueName={data.venueName} stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs}>
+      <p className={styles.kicker}>{data.eventName}</p>
+      <h1 className={styles.hero} data-tier="l">퀴즈 진행을 기다리고 있습니다</h1>
+    </SceneFrame>
+  );
+}
+
 export function AttendanceScene({ data, stale, lastGoodMs, offsetMs }: CommonProps & { data: NonNullable<Envelope["attendance"]> }) {
   const digits = String(data.inside).length;
   const stats: Array<[string, number]> = [["누적 입장", data.cumulative], ["퇴장", data.exited], ["전체 참가자", data.total]];

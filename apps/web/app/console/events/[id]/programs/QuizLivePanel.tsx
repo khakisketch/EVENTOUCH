@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import ProductButton from "../../../../ui/ProductButton";
+import ProductSelect from "../../../../ui/ProductSelect";
 import ConsoleConfirm from "../../../console-ui/ConsoleConfirm";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
 import { lowQuizContrast } from "../../../../../lib/quiz-answer";
@@ -13,9 +14,13 @@ export type QuizLiveState = {
   index: number;
   phase: "INTRO" | "QUESTION" | "CLOSED" | "REVEAL" | "END";
   revision: number;
+  /** Set when the run was started from a 퀴즈 묶음 (null/absent = 전체 문항). */
+  setId?: string;
+  setTitle?: string;
 };
+export type QuizSet = { id: string; title: string; moduleIds: string[] };
 export type QuizConfig = { menuTitle: string; textColor: string; bgColor: string };
-type QuizModule = { id: string; title: string; order: number };
+type QuizModule = { id: string; title: string; order: number; revealed?: boolean };
 
 const PHASE_LABEL: Record<QuizLiveState["phase"], string> = {
   INTRO: "시작 화면", QUESTION: "문제 접수 중", CLOSED: "접수 마감", REVEAL: "정답 공개", END: "종료",
@@ -32,7 +37,22 @@ export function parseQuizLive(value: unknown): QuizLiveState | null {
     index: Number.isSafeInteger(item.index) ? Number(item.index) : 0,
     phase,
     revision: Number.isSafeInteger(item.revision) ? Number(item.revision) : 0,
+    ...(typeof item.setId === "string" && item.setId ? { setId: item.setId, setTitle: typeof item.setTitle === "string" ? item.setTitle : "" } : {}),
   };
+}
+
+export function parseQuizSets(value: unknown): QuizSet[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+    const item = entry as Record<string, unknown>;
+    if (typeof item.id !== "string" || !item.id) return [];
+    return [{
+      id: item.id,
+      title: typeof item.title === "string" ? item.title : "",
+      moduleIds: Array.isArray(item.moduleIds) ? item.moduleIds.filter((id): id is string => typeof id === "string") : [],
+    }];
+  });
 }
 
 export function parseQuizConfig(value: unknown): QuizConfig {
@@ -41,16 +61,18 @@ export function parseQuizConfig(value: unknown): QuizConfig {
   return { menuTitle: text("menuTitle"), textColor: text("textColor"), bgColor: text("bgColor") };
 }
 
-function nextLabel(live: QuizLiveState): string {
-  const last = live.index + 1 >= live.moduleIds.length;
+// `more`: unrevealed questions added during the run that the queue has not picked up yet (an all-questions run only).
+function nextLabel(live: QuizLiveState, more: number): string {
+  const last = live.index + 1 >= live.moduleIds.length && more === 0;
   if (live.phase === "INTRO") return "첫 문항 열기";
   if (live.phase === "QUESTION") return "접수 마감";
   if (live.phase === "CLOSED") return "정답 공개";
   return last ? "퀴즈 끝내기" : "다음 문항 열기";
 }
 
-export default function QuizLivePanel({ quizzes, live, config, responseCounts, locked, screenHref, send, reload }: {
+export default function QuizLivePanel({ quizzes, sets, live, config, responseCounts, locked, screenHref, send, reload }: {
   quizzes: QuizModule[];
+  sets: QuizSet[];
   live: QuizLiveState | null;
   config: QuizConfig;
   responseCounts: Record<string, number>;
@@ -64,6 +86,8 @@ export default function QuizLivePanel({ quizzes, live, config, responseCounts, l
   const [notice, setNotice] = useState<string | null>(null);
   const [draft, setDraft] = useState<QuizConfig>(config);
   const [selected, setSelected] = useState<string[]>([]);
+  const [setName, setSetName] = useState("");
+  const [runSetId, setRunSetId] = useState("");
   // End and delete are confirmed in place (ConsoleConfirm), never through a native dialog.
   const [confirming, setConfirming] = useState<"end" | "delete" | null>(null);
   const ordered = [...quizzes].sort((a, b) => (a.order || 1e9) - (b.order || 1e9));
@@ -71,7 +95,15 @@ export default function QuizLivePanel({ quizzes, live, config, responseCounts, l
   const revision = live?.revision ?? 0;
   const currentId = active && live ? live.moduleIds[live.index] : undefined;
   const current = quizzes.find((quiz) => quiz.id === currentId);
+  const more = active && live && !live.setId
+    ? quizzes.filter((quiz) => !quiz.revealed && !live.moduleIds.slice(0, live.index + 1).includes(quiz.id) && !live.moduleIds.includes(quiz.id)).length
+    : 0;
   const disabled = locked || busy;
+  const chosenSet = sets.find((set) => set.id === runSetId) ?? null;
+  // 목록에서 사라진 묶음(다른 창에서 삭제)을 고른 채로 두지 않는다.
+  const effectiveSetId = chosenSet ? chosenSet.id : "";
+  const liveCount = (set: QuizSet) => set.moduleIds.filter((id) => quizzes.some((quiz) => quiz.id === id)).length;
+  const startBlocked = chosenSet ? liveCount(chosenSet) === 0 : !ordered.length;
 
   // A persistent lock (receipt, retry, permission, archive) that appears while a confirm is open
   // closes it and says so: a modal held busy by a lock that never ends would trap the operator.
@@ -112,11 +144,12 @@ export default function QuizLivePanel({ quizzes, live, config, responseCounts, l
       <h2>퀴즈 진행</h2>
       {active && live ? (
         <div className={styles.quizStatus} role="status">
+          {live.setId ? <p className={styles.detail}>진행 중인 묶음 · <strong>{live.setTitle || "이름 없는 묶음"}</strong></p> : null}
           <p><strong>{PHASE_LABEL[live.phase]}</strong>{live.phase !== "INTRO" && current ? ` · ${live.index + 1}/${live.moduleIds.length} ${current.title}` : ""}</p>
           {current && live.phase !== "INTRO" ? <p className={styles.detail}>받은 응답 {responseCounts[current.id] ?? 0}건</p> : null}
           <div className={styles.quizActions}>
             <ProductButton type="button" variant="primary" disabled={disabled}
-              onClick={() => void run("quiz.live.next", { expectedRevision: revision }, `${PHASE_LABEL[live.phase]} 다음 단계로 넘겼습니다.`)}>{nextLabel(live)}</ProductButton>
+              onClick={() => void run("quiz.live.next", { expectedRevision: revision }, `${PHASE_LABEL[live.phase]} 다음 단계로 넘겼습니다.`)}>{nextLabel(live, more)}</ProductButton>
             <ProductButton type="button" variant="ghost" disabled={disabled}
               onClick={() => setConfirming("end")}>종료</ProductButton>
             {screenHref ? <a className={styles.quizLink} href={screenHref} target="_blank" rel="noreferrer">전광판 열기</a> : null}
@@ -133,9 +166,17 @@ export default function QuizLivePanel({ quizzes, live, config, responseCounts, l
       ) : (
         <div className={styles.quizStatus}>
           <p className={styles.detail}>문항을 순서대로 한 문항씩 열고, 마감하고, 정답을 공개합니다. 시작하면 전광판은 퀴즈 시작 화면을 보여 줍니다.</p>
+          <div className={styles.quizPick}>
+            <label htmlFor="quiz-run-set">진행할 문항</label>
+            <ProductSelect id="quiz-run-set" value={effectiveSetId} disabled={disabled} onChange={(event) => setRunSetId(event.target.value)}>
+              <option value="">전체 문항 · {ordered.length}개</option>
+              {sets.map((set) => <option key={set.id} value={set.id}>{set.title || "이름 없는 묶음"} · {liveCount(set) ? `${liveCount(set)}개` : "비어 있음"}</option>)}
+            </ProductSelect>
+            {chosenSet && liveCount(chosenSet) === 0 ? <p className={styles.fieldError} role="note">이 묶음은 문항이 없어 시작할 수 없습니다. 문항을 다시 담아 저장하세요.</p> : null}
+          </div>
           <div className={styles.quizActions}>
-            <ProductButton type="button" variant="primary" disabled={disabled || !ordered.length}
-              onClick={() => void run("quiz.live.start", { expectedRevision: revision }, "퀴즈 진행을 시작했습니다.")}>퀴즈 진행 시작</ProductButton>
+            <ProductButton type="button" variant="primary" disabled={disabled || startBlocked}
+              onClick={() => void run("quiz.live.start", { expectedRevision: revision, ...(chosenSet ? { setId: chosenSet.id } : {}) }, "퀴즈 진행을 시작했습니다.")}>퀴즈 진행 시작</ProductButton>
             {screenHref ? <a className={styles.quizLink} href={screenHref} target="_blank" rel="noreferrer">전광판 열기</a> : null}
           </div>
         </div>
@@ -161,6 +202,13 @@ export default function QuizLivePanel({ quizzes, live, config, responseCounts, l
           ))}
         </ol>
         <p className={styles.detail}>응답이 접수된 문항은 삭제할 수 없습니다.</p>
+        <div className={styles.quizPick}>
+          <label htmlFor="quiz-set-name">체크한 문항을 묶음으로 저장 · 묶음 이름</label>
+          <input id="quiz-set-name" maxLength={40} value={setName} placeholder="예: 입장 퀴즈" disabled={disabled || active}
+            onChange={(event) => setSetName(event.target.value)} />
+          <ProductButton type="button" variant="secondary" disabled={disabled || active || !selected.length || !setName.trim()}
+            onClick={() => void run("quiz.set.save", { title: setName.trim(), moduleIds: ordered.map((quiz) => quiz.id).filter((id) => selected.includes(id)) }, "묶음으로 저장했습니다.").then(() => { setSetName(""); setSelected([]); })}>묶음으로 저장</ProductButton>
+        </div>
         <ProductButton type="button" variant="ghost" disabled={disabled || active || !selected.length}
           onClick={() => setConfirming("delete")}>선택 삭제</ProductButton>
         {confirming === "delete" && selected.length ? <ConsoleConfirm
@@ -172,6 +220,16 @@ export default function QuizLivePanel({ quizzes, live, config, responseCounts, l
           onConfirm={() => { setConfirming(null); void run("module.delete", { ids: selected }, "선택한 문항을 삭제했습니다.").then(() => setSelected([])); }}
           onCancel={() => setConfirming(null)}
         /> : null}
+      </details>
+
+      <details className={styles.resultDisclosure}>
+        <summary data-disclosure-indicator="">퀴즈 묶음 · {sets.length}개</summary>
+        {sets.length ? (
+          <ul className={styles.quizSets}>
+            {sets.map((set) => <QuizSetRow key={`${set.id}:${set.title}:${set.moduleIds.join(",")}`} set={set} quizzes={quizzes}
+              running={active && live?.setId === set.id} disabled={disabled} run={run} />)}
+          </ul>
+        ) : <p className={styles.detail}>아직 묶음이 없습니다. 문항을 체크하고 이름을 붙여 저장하면 묶음이 만들어집니다.</p>}
       </details>
 
       <details className={styles.resultDisclosure}>
@@ -189,5 +247,73 @@ export default function QuizLivePanel({ quizzes, live, config, responseCounts, l
         </div>
       </details>
     </section>
+  );
+}
+
+function QuizSetRow({ set, quizzes, running, disabled, run }: {
+  set: QuizSet;
+  quizzes: QuizModule[];
+  running: boolean;
+  disabled: boolean;
+  run: (command: string, payload: Record<string, unknown>, done: string) => Promise<void>;
+}) {
+  const [title, setTitle] = useState(set.title);
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const titleOf = (id: string) => quizzes.find((quiz) => quiz.id === id)?.title ?? "";
+  const ids = set.moduleIds.filter((id) => titleOf(id));
+  const locked = disabled || running;
+
+  function move(id: string, by: -1 | 1) {
+    const next = [...ids];
+    const at = next.indexOf(id);
+    const to = at + by;
+    if (at < 0 || to < 0 || to >= next.length) return;
+    [next[at], next[to]] = [next[to], next[at]];
+    void run("quiz.set.save", { id: set.id, title: set.title, moduleIds: next }, "묶음의 문항 순서를 바꿨습니다.");
+  }
+
+  return (
+    <li className={styles.quizSet}>
+      <p><strong>{set.title || "이름 없는 묶음"}</strong> · {ids.length ? `${ids.length}문항` : "비어 있음"}{running ? " · 진행 중" : ""}</p>
+      {ids.length ? (
+        <ol className={styles.quizOrder}>
+          {ids.map((id, index) => (
+            <li key={id}>
+              <span>{index + 1}. {titleOf(id)}</span>
+              <span className={styles.quizMoves}>
+                <ProductButton type="button" variant="ghost" aria-label={`${titleOf(id)} 위로`} disabled={locked || index === 0} onClick={() => move(id, -1)}>위로</ProductButton>
+                <ProductButton type="button" variant="ghost" aria-label={`${titleOf(id)} 아래로`} disabled={locked || index === ids.length - 1} onClick={() => move(id, 1)}>아래로</ProductButton>
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : <p className={styles.detail}>문항이 모두 삭제되어 비어 있습니다. 이 묶음은 시작할 수 없으니 삭제하고 다시 만드세요.</p>}
+      {editing ? (
+        <div className={styles.quizPick}>
+          <label htmlFor={`quiz-set-title-${set.id}`}>묶음 이름</label>
+          <input id={`quiz-set-title-${set.id}`} maxLength={40} value={title} onChange={(event) => setTitle(event.target.value)} />
+          <div className={styles.quizActions}>
+            <ProductButton type="button" variant="secondary" disabled={locked || !title.trim() || !ids.length}
+              onClick={() => void run("quiz.set.save", { id: set.id, title: title.trim(), moduleIds: ids }, "묶음 이름을 바꿨습니다.").then(() => setEditing(false))}>이름 저장</ProductButton>
+            <ProductButton type="button" variant="ghost" onClick={() => { setEditing(false); setTitle(set.title); }}>취소</ProductButton>
+          </div>
+        </div>
+      ) : (
+        <div className={styles.quizActions}>
+          <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => setEditing(true)}>이름 바꾸기</ProductButton>
+          <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => setRemoving(true)}>묶음 삭제</ProductButton>
+        </div>
+      )}
+      {running ? <p className={styles.detail}>진행 중인 묶음은 바꾸거나 지울 수 없습니다.</p> : null}
+      {removing ? <ConsoleConfirm
+        summary={`‘${set.title || "이름 없는 묶음"}’ 묶음을 삭제할까요? 문항은 그대로 남습니다.`}
+        confirmLabel="묶음 삭제"
+        tone="danger"
+        busy={disabled}
+        onConfirm={() => { setRemoving(false); void run("quiz.set.delete", { id: set.id }, "묶음을 삭제했습니다."); }}
+        onCancel={() => setRemoving(false)}
+      /> : null}
+    </li>
   );
 }

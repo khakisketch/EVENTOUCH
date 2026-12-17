@@ -123,7 +123,7 @@ type EngageState =
       posts: PublicPost[];
       submittedModuleIds: string[];
       /** Live quiz progress (null when no quiz is being run) and the operator's menu look. */
-      quizLive: { phase: string; index: number; total: number; moduleId: string | null } | null;
+      quizLive: { phase: string; index: number; total: number; moduleId: string | null; setTitle?: string } | null;
       quizConfig: { menuTitle: string; textColor: string; bgColor: string };
       /** Own result per quiz, present only after its answer was revealed. */
       quizResults: Record<string, "CORRECT" | "INCORRECT">;
@@ -651,7 +651,7 @@ export default function EngageClient({ slug }: { slug: string }) {
             quizLive: (() => {
               const live = asRecord(workspace.quizLive);
               return live && live.active === true && typeof live.phase === "string"
-                ? { phase: live.phase, index: Number.isSafeInteger(live.index) ? Number(live.index) : 0, total: Number.isSafeInteger(live.total) ? Number(live.total) : 0, moduleId: typeof live.moduleId === "string" ? live.moduleId : null }
+                ? { phase: live.phase, index: Number.isSafeInteger(live.index) ? Number(live.index) : 0, total: Number.isSafeInteger(live.total) ? Number(live.total) : 0, moduleId: typeof live.moduleId === "string" ? live.moduleId : null, ...(typeof live.setTitle === "string" && live.setTitle ? { setTitle: live.setTitle } : {}) }
                 : null;
             })(),
             quizConfig: (() => {
@@ -1471,7 +1471,7 @@ export default function EngageClient({ slug }: { slug: string }) {
         <section className={`${styles.progress} ${styles.quizLiveBanner}`} aria-label="퀴즈 진행" role="status"
           style={{ ...(state.quizConfig.textColor ? { "--quiz-text": state.quizConfig.textColor } : {}), ...(state.quizConfig.bgColor ? { "--quiz-bg": state.quizConfig.bgColor } : {}) } as React.CSSProperties}>
           <div className={styles.progressText}>
-            <p className={styles.progressTitle}>{state.quizConfig.menuTitle || "퀴즈"} 진행 중</p>
+            <p className={styles.progressTitle}>{liveQuiz.setTitle || state.quizConfig.menuTitle || "퀴즈"} 진행 중</p>
             <p className={styles.progressSub}>{liveQuiz.phase === "INTRO" ? "곧 첫 문항이 열립니다. 이 화면을 그대로 두세요." : `${liveQuiz.index + 1}/${liveQuiz.total}번 문항 · ${liveQuiz.phase === "QUESTION" ? "답안을 제출하세요" : liveQuiz.phase === "CLOSED" ? "접수 마감" : "정답 공개"}`}</p>
           </div>
         </section>

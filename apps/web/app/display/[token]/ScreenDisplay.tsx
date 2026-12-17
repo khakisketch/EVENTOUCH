@@ -5,7 +5,7 @@ import DisplayBoard, { StateTile, type ExternalBoardFeed } from "../../screen/[s
 import stageStyles from "../../screen/[slug]/board-stage.module.css";
 import { useScreenWakeLock } from "../../../lib/use-screen-wake-lock";
 import { selectView, useScreenFeed, type Envelope, type ScreenView } from "./screen-feed";
-import { AttendanceScene, CheckinScene, TimetableScene, WelcomeScene } from "./ScreenScenes";
+import { AttendanceScene, CheckinScene, QuizWaitScene, TimetableScene, WelcomeScene } from "./ScreenScenes";
 
 // 독립 스크린(/display/[token]): 주소가 곧 읽기 전용 권한이다. 서버가 허용 목록으로 만든 공개 봉투만 받아 그린다.
 // 조작·입력·저장이 없다(로컬·세션 저장소를 쓰지 않는다). 상태 전달은 screen-feed.ts가 맡고, 이 파일은 그리기만 한다.
@@ -61,7 +61,7 @@ function StandbyStage({ view }: { view: Exclude<ScreenView, { kind: "scene" }> }
   );
 }
 
-const BOARD_KINDS = new Set(["follow", "rotation", "program"]);
+const BOARD_KINDS = new Set(["follow", "rotation", "program", "quiz"]);
 
 function BoardScene({ envelope, stale, offsetMs, lastGoodMs, publicBase }: {
   envelope: Envelope; stale: boolean; offsetMs: number; lastGoodMs: number; publicBase: string | null;
@@ -83,6 +83,9 @@ export function ScreenStage({ view, publicBase = null }: { view: ScreenView; pub
   const kind = envelope.screen.kind;
   if (BOARD_KINDS.has(kind) && envelope.board) {
     return <BoardScene envelope={envelope} stale={stale} offsetMs={offsetMs} lastGoodMs={lastGoodMs} publicBase={publicBase} />;
+  }
+  if (kind === "quiz" && envelope.quizWait) {
+    return <QuizWaitScene data={envelope.quizWait} stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs} />;
   }
   if (kind === "checkins" && envelope.checkins) {
     return <CheckinScene data={envelope.checkins} items={items} stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs} />;

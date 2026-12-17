@@ -37,6 +37,7 @@ export function quizBoardFields(slug: string, eventId: unknown, workspace: { qui
           moduleIds,
           moduleId: typeof live.moduleId === "string" ? live.moduleId : null,
           revision: Number(live.revision),
+          ...(str(live.setTitle) ? { setTitle: str(live.setTitle) } : {}),
         }
       : null,
     quizConfig: {
@@ -96,7 +97,7 @@ export function quizLiveSelected(
     join: !closed,
     joinPurpose: revealed ? "page" : undefined,
     quiz: { scale, state: revealed ? "revealed" : closed ? "closed" : "open" },
-    lead: <span className="display-live">{`${index + 1}/${live.total} · ${revealed ? "정답 공개" : closed ? "응답 마감" : "답변 받는 중"}`}</span>,
+    lead: <span className="display-live">{`${live.setTitle ? `${live.setTitle} · ` : ""}${index + 1}/${live.total} · ${revealed ? "정답 공개" : closed ? "응답 마감" : "답변 받는 중"}`}</span>,
     body: (
       <div className={`${stageStyles.quizSlot} ${stageStyles.quizScene}`} style={style} data-quiz-scene={revealed ? "reveal" : closed ? "closed" : "question"}>
         <p className={stageStyles.quizSlotLabel} data-quiz-slot="label">{revealed ? "정답" : `${module.responseCount}명 응답`}</p>

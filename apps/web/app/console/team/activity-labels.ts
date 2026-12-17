@@ -49,6 +49,8 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   "module.delete": "퀴즈 문항 삭제",
   "module.reorder": "퀴즈 문항 순서 변경",
   "quiz.config.save": "퀴즈 화면 설정 저장",
+  "quiz.set.save": "퀴즈 묶음 저장",
+  "quiz.set.delete": "퀴즈 묶음 삭제",
   "quiz.live.start": "퀴즈 진행 시작",
   "quiz.live.next": "퀴즈 다음 단계",
   "quiz.live.end": "퀴즈 진행 종료",

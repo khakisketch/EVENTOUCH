@@ -46,7 +46,7 @@ import { ScreenAction, type ScreenActionProps } from "./ScreenControls";
 import { followScreenSuffix, useFollowScreenCount, type FollowScreens } from "./follow-screens";
 import { SCREEN_IDLE_PAYLOAD, moduleScreenTarget, parseProgramScreen, reviewedDisplaySnapshot, screenAirKind, screenLine, screenNowLabel, stageScreenTarget, sameScreenOutput, targetOnAir, type ProgramScreen, type ScreenTarget } from "./program-display";
 import { EventStepper, LifecycleMeter, eventPillTone } from "./EventLifecycle";
-import QuizLivePanel, { parseQuizConfig, parseQuizLive, type QuizConfig, type QuizLiveState } from "./QuizLivePanel";
+import QuizLivePanel, { parseQuizConfig, parseQuizLive, parseQuizSets, type QuizConfig, type QuizLiveState, type QuizSet } from "./QuizLivePanel";
 import { gradeQuizAnswer, quizAnswerList } from "../../../../../lib/quiz-answer";
 import { type GradePayload, type GradeResult } from "./QuizGrading";
 import QuizRanking, { parseQuizRanking, type QuizRankingData } from "./QuizRanking";
@@ -169,6 +169,7 @@ type WorkspaceState =
       drawEvents: DrawEventsSnapshot;
       quizLive: QuizLiveState | null;
       quizConfig: QuizConfig;
+      quizSets: QuizSet[];
     };
 
 type Failure = { message: string; field: string | null };
@@ -1047,6 +1048,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
         drawEvents: drawEventsSnapshot(workspace),
         quizLive: parseQuizLive(workspace.quizLive),
         quizConfig: parseQuizConfig(workspace.quizConfig),
+        quizSets: parseQuizSets(workspace.quizSets),
       };
       // New 질문·사진·글 arrive at the top of their lists: showing them unasked would slide another
       // row under a one-press 승인. They are only counted until the operator rereads.
@@ -2583,6 +2585,7 @@ export default function ProgramsWorkspace({ eventId, kind }: { eventId: string; 
               <QuizLivePanel
                 key={`${eventId}:${state.quizConfig.menuTitle}:${state.quizConfig.textColor}:${state.quizConfig.bgColor}`}
                 quizzes={state.modules.filter((module) => module.type === "quiz").map((module) => ({ id: module.id, title: module.title, order: module.order }))}
+                sets={state.quizSets}
                 live={state.quizLive}
                 config={state.quizConfig}
                 responseCounts={Object.fromEntries(state.modules.filter((module) => module.type === "quiz").map((module) => [module.id, state.responses.filter((response) => response.moduleId === module.id).length]))}
