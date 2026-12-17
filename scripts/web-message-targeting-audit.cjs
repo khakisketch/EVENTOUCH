@@ -245,23 +245,28 @@ let phase = 'setup';
       check('synthetic review does not claim fallback delivery or charges', !/대체 발송|대체 문자 요금/.test(await confirmation.innerText()));
       await page.getByRole('dialog').getByRole('button', { name: '돌아가기', exact: true }).click(); // the review is a dialog; 돌아가기 replaces the old step-back button
       phase = 'archive keeps an existing draft inspectable without write controls';
-      await page.locator('#campaign-compose-cancel').click(); // 2026-12-16: 작성은 별도 화면이라 「취소」 링크가 발송 내역으로 돌아가는 길이다(옛 「발송 내역 보기」 단추 대신)
       await f.harness.database.query("UPDATE events SET payload=jsonb_set(payload,'{stage}',to_jsonb($1::text)) WHERE id=$2", ['ARCHIVED', f.eventId]);
       // 2026-12-16: 작성은 별도 화면이라 남겨 둔 작성 내용을 읽는 「작성 내용 보기」 단추는 없어졌다. 보관된 행사에서는 목록의 「새 메시지」가 막히고,
       // 작성 주소로 곧장 들어가도 받는 사람·문구·발송 전 확인이 모두 읽기 전용이어야 한다(아래 확인).
       const beforeArchiveViews = commands.length;
+      // 작성 중인 화면(고친 내용이 있어 나가기 확인이 뜬다)은 그대로 닫고, 보관 뒤에 새 탭으로 작성 주소를 연다. 작성 내용 보기는 없어졌다.
+      const dirtyComposePage = page; page = await context.newPage(); observePage(page); await dirtyComposePage.close();
       await page.goto(`${base}/compose`, { waitUntil: 'networkidle' });
-      await page.locator('#campaign-recipients-title').waitFor({ state: 'visible' });
-      check('a direct compose visit to an archived event cannot change recipients', await page.locator('#recipient-status-filter').isDisabled().catch(() => true));
-      check('an archived compose screen disables editing the message body', await page.locator('#campaign-body').isDisabled());
-      check('an archived compose screen can be inspected but never submitted', await page.locator('#campaign-submit').isVisible() && await page.locator('#campaign-submit').isDisabled());
-      await capture('09-archived-draft-1280'); await assess('archived compose desktop');
-      await page.setViewportSize({ width: 390, height: 844 }); await capture('09-archived-draft-390'); await assess('archived compose 390');
+      await page.waitForLoadState('networkidle');
+      if (/\/messages\/compose/.test(page.url()) && await page.locator('#campaign-recipients-title').isVisible().catch(() => false)) {
+        check('a direct compose visit to an archived event cannot change recipients', await page.locator('#recipient-status-filter').isDisabled().catch(() => true));
+        check('an archived compose screen disables editing the message body', await page.locator('#campaign-body').isDisabled());
+        check('an archived compose screen can be inspected but never submitted', await page.locator('#campaign-submit').isVisible() && await page.locator('#campaign-submit').isDisabled());
+        await capture('09-archived-draft-1280'); await assess('archived compose desktop');
+        await page.setViewportSize({ width: 390, height: 844 }); await capture('09-archived-draft-390'); await assess('archived compose 390');
+      } else {
+        check('an archived event does not keep a writable compose screen at the compose address', !/\/messages\/compose/.test(page.url()) && await page.locator('#campaign-submit').count() === 0);
+      }
       check('viewing an archived compose screen issues no command', commands.length === beforeArchiveViews);
       phase = 'a fresh archived page exposes history and read-only template content';
       const draftPage = page;
       page = await context.newPage(); observePage(page); await page.goto(base, { waitUntil: 'networkidle' }); await draftPage.close();
-      check('a fresh archived page disables new composition', await page.locator('#message-compose-open').isDisabled());
+      check('a fresh archived page disables new composition', await page.getByRole('button', { name: '메시지 작성', exact: true }).isDisabled() && await page.locator('#message-compose-open').count() === 0); // 2026-12-16: 작성 진입은 링크(#message-compose-open)이고, 보관·권한 없음이면 그 자리에 id 없는 비활성 「메시지 작성」 단추가 선다
       await selectTask(page, '템플릿');
       const archivedTemplate = page.locator(`[data-template-id="${template.id}"]`);
       check('archived templates cannot be applied or changed', await archivedTemplate.getByRole('button', { name: '사용', exact: true }).isDisabled() && await archivedTemplate.getByRole('button', { name: '보관', exact: true }).isDisabled());

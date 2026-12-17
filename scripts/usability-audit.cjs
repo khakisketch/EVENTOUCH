@@ -1578,10 +1578,10 @@ async function main() {
       attachErrorListeners(page, task, baseUrl);
       try {
         await page.goto(`${baseUrl}/console/events/${encodeURIComponent(eventId)}/reports`, { waitUntil: 'networkidle', timeout: 30000 });
-        await page.getByRole('button', { name: '보고서 만들기', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+        // 2026-12-16: 보고서가 하나도 없으면 화면이 처음부터 「보고서 설정」 칸을 열어 두고 그 안의 「보고서 만들기」가 제출 단추다. 이미 열려 있으면 여는 단계가 없다(옛 흐름은 목록 위 단추로 창을 열었다).
+        await page.locator('#report-title').waitFor({ state: 'visible', timeout: 15000 });
         await verifySkipLink(page, task);
         await installScrollCounter(page);
-        await act(task, () => page.getByRole('button', { name: '보고서 만들기', exact: true }).click());
         await page.locator('#report-title').waitFor({ state: 'visible', timeout: 10000 });
         await act(task, () => page.locator('#report-title').fill(reportTitle));
         // 2026-12-16: 「보고서 만들기」는 창이 아니라 화면 오른쪽의 「보고서 설정」 칸(aside)을 연다. 목록 위 같은 이름의 단추와 구분해 칸 안의 제출 단추를 고른다.
