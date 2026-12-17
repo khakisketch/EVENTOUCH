@@ -168,10 +168,16 @@ test('all seventeen menus use the registry-owned page frame, not individual titl
     }
     if (pageId === 'operations') {
       // The same workspace draws the reception setup view and the 부스 tab (X3, 2026-12-08): the frame takes its view's page id.
-      assert.match(source, /const pageId = boothsView \? "booths" : "operations";/u, `${target} names its view page once`);
+      // v1.2 (2026-12-17): the 부스 view is two rows (부스 이용 인증형 · 스탭 인증형), picked by the route's mode hint.
+      assert.match(source, /const pageId = boothsView \? \(modeHint === "STAFF" \? "boothsStaff" : "booths"\) : "operations";/u, `${target} names its view page once`);
       assert.match(source, /<ConsolePage\b[^>]*pageId=\{pageId\}/su, `${target} identifies its real menu`);
     } else {
-      assert.match(source, new RegExp(`<${pageId === "participantImport" ? "ImportFrame" : "ConsolePage"}\\b[^>]*pageId="${pageId}"`, 'su'), `${target} identifies its real menu`);
+      const frame = pageId === "participantImport" ? "ImportFrame" : "ConsolePage";
+      // v1.2 (2026-12-17): a workspace shared by several thin routes (참가자 리스트/등록, 문자 세 칸, 프로그램 종류, 공지·타임테이블·행사장)
+      // hands the frame a page id it picked per route, so a variable page id is fine while the file still spells this menu page's id.
+      const literal = new RegExp(`<${frame}\\b[^>]*pageId="${pageId}"`, 'su').test(source);
+      const picked = new RegExp(`<${frame}\\b[^>]*pageId=\\{(?:listPageId|stagePageId|pageId)\\}`, 'su').test(source) && source.includes(`"${pageId}"`);
+      assert.ok(literal || picked, `${target} identifies its real menu`);
     }
     assert.doesNotMatch(source, /<ConsolePageHeader\b|<h1\b/u, `${target} does not redraw the shared title`);
     assert.match(source, /kind="loading"/u, `${target} uses the shared loading state`);
@@ -313,7 +319,9 @@ test('evidence photos stay separate, section-scoped and retry-safe', () => {
     assert.match(photos, new RegExp(`key: "${key}"`), `${key} section is available`);
   }
   assert.match(shell, /canManageEvidencePhotos:\s*role\s*===\s*"AGENCY"\s*\|\|\s*\(role\s*===\s*"MANAGER"\s*&&\s*hasCurrentMembership\)/u);
-  assert.match(shell, /pageId === "photos" && !shellData\?\.canManageEvidencePhotos\) return false/u, 'photo navigation stays hidden outside agency/event-member manager roles');
+  // v1.2 (2026-12-17): the rule moved into the menu module (isMenuPageVisible); the shell passes the permission in.
+  assert.match(shell, /canManageEvidencePhotos: Boolean\(shellData\?\.canManageEvidencePhotos\)/u, 'the shell hands the evidence-photo permission to the menu visibility rule');
+  assert.match(read('app/console/console-navigation.ts'), /pageId === "photos" && !context\.canManageEvidencePhotos\) return false/u, 'photo navigation stays hidden outside agency/event-member manager roles');
   // The shell advertises its own degraded state instead of silently hiding
   // navigation: a visible alert with retry, never a fake empty shell.
   assert.match(shell, /const \[shellError, setShellError\] = useState\(false\)/u);

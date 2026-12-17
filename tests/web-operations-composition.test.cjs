@@ -37,18 +37,21 @@ test("approved operations design stays locked", () => {
     assert.match(ops, new RegExp(`title="${title}"[\\s\\S]*?<StepPill n=\\{${n}\\}`, "u"), `step ${n} is ${title}`);
   }
   assert.doesNotMatch(ops, /headingId="ops-staff"|휴대폰 스태프|스태프 로그인/u, "the staff step and the staff login address are hidden");
-  assert.doesNotMatch(ops, /\/staff[`"/]/u, "the setup screen links, copies and names no /staff address (H4)");
+  // v1.2 (2026-12-17): the 스탭 인증형 row is /booths/staff (a menu route read through consolePageHref, named once in a comment), so only the
+  // phone-staff login address /staff stays banned.
+  assert.doesNotMatch(ops, /(?<!booths)\/staff[`"/]/u, "the setup screen links, copies and names no /staff address (H4)");
   assert.match(ops, /<DeviceFrame variant="phone"/u, "step 2 previews the scan screen on a phone");
   assert.doesNotMatch(ops, /ops-display|ops-participation|전광판 출력|ScreenIcon/u, "display and participation work left for 현장 모드");
   assert.match(ops, /\{boothsView && stampEnabled \? \(\s*<ConsoleSection\s+headingId="ops-booths"/u, "booths are an optional section, only with the feature on and only on the 부스 tab");
   // X3 (2026-12-08): one workspace, two views. The reception setup view draws desks only; the 부스 tab draws the booth sections.
-  assert.match(ops, /view = "desks" \}: \{[^}]*view\?: "desks" \| "booths"/u, "the same workspace takes a view, defaulting to the reception setup");
-  assert.match(ops, /const pageId = boothsView \? "booths" : "operations";/u);
+  assert.match(ops, /view = "desks", modeHint \}: \{[^}]*view\?: "desks" \| "booths"/u, "the same workspace takes a view, defaulting to the reception setup");
+  // v1.2 (2026-12-17): the booth view is two menu rows (부스 이용 인증형 / 스탭 인증형), told apart by the route's modeHint.
+  assert.match(ops, /const pageId = boothsView \? \(modeHint === "STAFF" \? "boothsStaff" : "booths"\) : "operations";/u);
   assert.match(ops, /\{!boothsView \? \(<>\s*<ConsoleSection\s+headingId="ops-desks"[\s\S]*?headingId="ops-scan"[\s\S]*?<\/>\) : null\}/u, "desks and the entry step belong to the reception view only");
   assert.match(ops, /\{boothsView \? \(\s*<div className=\{styles\.presetGrid\}>[\s\S]*?headingId="ops-booth-mode"[\s\S]*?headingId="ops-stamp-goal"[\s\S]*?headingId="ops-booth-map"/u, "인증 방식, 완주 경품 and the map belong to the 부스 tab only");
   assert.match(ops, /const liveBoard = state\.kind === "ready" && state\.stage === "LIVE" && !boothsView;/u, "the live board and its setup fold never draw on the 부스 tab");
-  assert.equal([...ops.matchAll(/<ConsolePage\s+pageId=\{pageId\}|<ConsolePage pageId=\{pageId\}/gu)].length, 3, "loading, failed and ready states share one page id and one tab row");
-  assert.equal([...ops.matchAll(/<OnsiteViewSwitch eventId=\{eventId\} current=\{pageId\} \/>/gu)].length, 3, "the tab row stays in place in every state");
+  assert.equal([...ops.matchAll(/<ConsolePage\s+pageId=\{pageId\}|<ConsolePage pageId=\{pageId\}/gu)].length, 3, "loading, failed and ready states share one page id");
+  assert.doesNotMatch(ops, /OnsiteViewSwitch/u, "v1.2: no tab row; every screen is a menu row of its own");
   assert.match(ops, /operationRecovery\(\) : null\}\s*\{otherOperationReceipt/u, "the pending-operation panel renders above both views");
   assert.doesNotMatch(ops, /styles\.kpiStrip|styles\.kpiCard/u, "no big-number strip on a work screen");
   assert.equal(ops.match(/surface="panel"/g)?.length ?? 0, 0, "no panel around a list");

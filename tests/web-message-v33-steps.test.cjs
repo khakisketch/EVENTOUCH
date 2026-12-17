@@ -174,13 +174,14 @@ test('the per-recipient preview substitutes only what is on screen and never car
   assert.match(SOURCE, /티켓링크: "\[개별 티켓 링크\]"/u);
 });
 
-test('work tabs: three underline tabs in the header, 발송 관리 holds the one list with buckets', () => {
-  // W16/W17: 발송 관리 · 자동 안내 · 템플릿, in the shared definition. The
-  // removed 예약 발송 tab leaves a quiet redirect: a stale #scheduled-heading
-  // hash lands on the list with the 발송 예정 capsule pressed.
-  assert.match(WORK_TABS, /\{ id: "history-heading", label: "발송 관리" \},\s*\{ id: "auto-notify-heading", label: "자동 안내" \},\s*\{ id: "templates-heading", label: "템플릿", attentionLabel: "템플릿 · 확인 필요" \}/u, 'three tabs in order, in the shared definition');
+test('work tabs: 안내 문자 관리 holds two underline tabs in the header, the send list holds the one list with buckets', () => {
+  // W16/W17 -> v1.2 (2026-12-17): the three tabs (발송 관리 · 자동 안내 · 템플릿) became menu rows: 문자(알림톡) 발송 (the one list with
+  // buckets), 문자 발송 대기 목록 (the same list on 발송 예정) and 안내 문자 관리, whose two tabs are 템플릿 | 자동 안내 in the shared
+  // definition. The removed 예약 발송 tab leaves a quiet redirect: a stale #scheduled-heading hash lands on the list with the
+  // 발송 예정 capsule pressed.
+  assert.match(WORK_TABS, /MESSAGE_TEMPLATE_WORK_TABS: WorkTabsSpec = \{[^}]*tabs: \[\s*\{ id: "templates-heading", label: "템플릿", attentionLabel: "템플릿 · 확인 필요" \},\s*\{ id: "auto-notify-heading", label: "자동 안내" \},\s*\],/u, 'two tabs in order, in the shared definition');
   assert.match(SOURCE, /label: templateAttention && tab\.attentionLabel \? tab\.attentionLabel : tab\.label/u, 'the templates tab asks for attention in place');
-  assert.match(SOURCE, /<ConsoleWorkTabs ariaLabel=\{MESSAGE_WORK_TABS\.ariaLabel\}>/u);
+  assert.match(SOURCE, /<ConsoleWorkTabs ariaLabel=\{MESSAGE_TEMPLATE_WORK_TABS\.ariaLabel\}>/u);
   assert.match(SOURCE, /stale `#scheduled-heading`/u, 'the old reservation address is documented');
   assert.match(SOURCE, /setAttentionOnly\(false\);/u, 'the old hash lands on the plain list');
   // the count capsules are 전체 · 확인 필요 · 발송 예정: buckets partition, attention overlaps

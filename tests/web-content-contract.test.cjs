@@ -132,24 +132,24 @@ test('web-console-content-editors-sit-beside-the-phone-and-wire-field-errors', (
 
 test('web-console-shell-groups-content-before-field-programs-and-settings', () => {
   const shell = read('app/console/ConsoleShell.tsx');
-  // The rail renders the hub order with registry labels and hrefs, not
+  // The rail renders the menu groups with registry labels and hrefs, not
   // literal duplicate routes: badges, permissions and feature gates stay in
   // the shell while the registry owns destinations.
-  assert.match(shell, /EVENT_RAIL_PAGE_IDS\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
-  // Reopened 2026-11-21 (참가자 화면 허브): the rail label comes from railLabel(), which returns the page label except for the merged 참가자 화면 item.
+  // v1.2 (2026-12-17): the rail lists the proposal's seven groups (EVENT_MENU_GROUPS), each row filtered by visibility and the search.
+  assert.match(shell, /EVENT_MENU_GROUPS\.flatMap\(\(group\) => group\.items\)\.filter\(\(id\) => isPageVisible\(id\)/);
+  assert.match(shell, /group\.items\.filter\(\(id\) => isPageVisible\(id\) && matchesEventMenu/);
+  // The rail label comes from railLabel(), the page label: one name per row in the menu, the title and the links.
   assert.match(shell, /railLabel\(pageId\)/);
-  assert.match(shell, /consolePageHref\(pageId, eventId/);
+  assert.match(shell, /pageHref\(pageId\)/);
   assert.match(shell, /nav-badge/);
   assert.match(shell, /showOperatorNavBadges/);
   assert.match(shell, /canManageEvidencePhotos/);
   const navigation = read('app/console/console-navigation.ts');
-  assert.match(navigation, /content: \{ label: "행사 페이지", title: "행사 페이지"/);
-  assert.match(navigation, /return `\$\{base\}\/content`/);
-  // Preparation hub order: settings opens the setup sequence, content feeds
-  // programs, so content sits before programs inside one hub.
-  // Reopened 2026-11-26: 출입 관리 moved to the 당일 group.
-  // Reopened 2026-12-01: 행사 안내 leads 행사 준비 and has its own rail item; 행사 설정 is pinned below the groups.
-  // Reopened 2026-12-01 (메뉴 8개): 행사 페이지 (content, with the design screen under it) leads the preparation items.
-  // Reopened 2026-12-06 (owner: W66 행사 운영 연동): programs is under operations; the rail is content then operations.
-  assert.match(navigation, /"overview", "participants", "messages", "content", "operations", "reports",/);
+  // v1.2: 공지사항 (content, `/content`) is the row that opens the content workspace; 타임테이블 and 행사장 정보 are its two thin routes.
+  assert.match(navigation, /content: \{ label: "공지사항", title: "공지사항"/);
+  assert.match(navigation, /content: "content",/);
+  assert.match(navigation, /contentProgram: "content\/program",/);
+  assert.match(navigation, /contentVenue: "content\/venue",/);
+  // Menu order: 행사 설정 (기본 설정, 참가자 양식 설정, then the content rows) sits before 리포트 (the oracle test pins the full order).
+  assert.match(navigation, /items: \["settings", "form", "content", "contentProgram", "contentVenue", "programsBoard", "attendeePage"\]/);
 });

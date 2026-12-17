@@ -33,27 +33,15 @@ test('console audit reports missing ffmpeg before creating evidence or starting 
   } finally { fs.rmSync(parent, { recursive: true, force: true }); }
 });
 
-const EXPECTED_TITLES = {
-  events: '행사',
-  clients: '고객사',
-  team: '팀·권한',
-  overview: '개요',
-  participants: '참가자',
-  import: '명단 가져오기',
-  messages: '메시지',
-  operations: '행사 운영',
-  live: '현장 모드',
-  programs: '프로그램',
-  draws: '추첨·투표',
-  photos: '현장 사진',
-  // Reopened 2026-12-01 (메뉴 구조 1단계): 공지·안내 is 행사 안내 (일정 · 장소 · 공지).
-  content: '행사 페이지',
-  // Reopened 2026-11-24 (H6): the H1 now matches the rail item and the hub, 참가자 화면.
-  attendeePage: '행사 페이지',
-  rewards: '경품 지급',
-  settings: '행사 설정',
-  reports: '결과 보고서',
-  analysis: '기간 분석',
+// v1.2 (2026-12-17): the audit's SCREENS keys are menu-module page ids (the key `import` is participantImport); the H1 each one
+// must pin is read from the menu module (the page's own title for an "entered" screen, otherwise the title of the menu row that holds it),
+// so this test no longer spells the old menu names (개요, 행사 운영, 추첨·투표 ...).
+const nav = require('../apps/web/app/console/console-navigation.ts');
+const AUDIT_KEY_PAGE = { import: 'participantImport' };
+const ENTERED_PAGES = ['participantImport', 'live'];
+const expectedHeading = (key) => {
+  const pageId = AUDIT_KEY_PAGE[key] ?? key;
+  return ENTERED_PAGES.includes(pageId) ? nav.CONSOLE_PAGES[pageId].title : nav.CONSOLE_PAGES[nav.railPageFor(pageId)].title;
 };
 
 // Reopened 2026-11-20: 현장 모드 (/live) joined the audit, so the menu count is 18.
@@ -61,15 +49,10 @@ test('console-audit-covers-all-17-menus-with-registry-titles', () => {
   const audit = require('../scripts/web-console-audit.cjs');
   assert.ok(Array.isArray(audit.SCREENS));
   assert.equal(audit.SCREENS.length, 18);
-  const navigation = read('apps/web/app/console/console-navigation.ts');
-  for (const [key, title] of Object.entries(EXPECTED_TITLES)) {
-    const screen = audit.SCREENS.find((item) => item.key === key);
-    assert.ok(screen, `audit covers ${key}`);
-    // One title per bundle (V3.3 V8): 경품 지급 shows 현장 관리 and 현장 사진·기간 분석 show 결과 보고서; the registry keeps each screen's own name.
-    // 프로그램 is a child page of 행사 운영 (console-navigation parent), so its H1 is the bundle's 행사 운영 too.
-    const heading = { rewards: '행사 운영', programs: '행사 운영', photos: '결과 보고서', analysis: '결과 보고서' }[key] ?? title;
-    assert.equal(screen.title, heading, `${key} pins its H1 literally`);
-    assert.match(navigation, new RegExp(`title: "${title}"`), `registry still ships ${JSON.stringify(title)}`);
+  for (const screen of audit.SCREENS) {
+    const pageId = AUDIT_KEY_PAGE[screen.key] ?? screen.key;
+    assert.ok(nav.CONSOLE_PAGES[pageId], `audit key ${screen.key} is a menu-module page`);
+    assert.equal(screen.title, expectedHeading(screen.key), `${screen.key} pins its H1 as the menu module spells it`);
   }
   const paths = audit.SCREENS.map((screen) => screen.path);
   for (const suffix of ['/participants/import', '/participants', '/messages', '/reports', '/analysis', '/settings', '/page']) {

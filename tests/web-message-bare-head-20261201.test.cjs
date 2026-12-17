@@ -49,10 +49,11 @@ test('새로고침과 메시지 작성은 머리 오른쪽의 주 행동이고 �
   assert.match(source, /id="message-compose-open"/u, 'the compose entry keeps its stable id');
   assert.match(source, /\/messages\/compose\$\{searchParams\.get\("closeReturn"\)/u, 'the entry links to the compose route');
   assert.match(source, /closeReturn.*closeReturn.*encodeURIComponent/u, 'the entry keeps closeReturn');
-  assert.match(source, /: \{ titleSwitch: state\.canManage \? workTabs : undefined \}\)/u, 'list keeps the work tabs; compose uses back + description');
-  assert.match(source, /<ConsoleWorkTabs ariaLabel=\{MESSAGE_WORK_TABS\.ariaLabel\}>/u);
-  assert.match(WORK_TABS, /ariaLabel: "메시지 화면"/u);
+  // v1.2 (2026-12-17): only 안내 문자 관리 (view "templates") keeps the underline tabs (템플릿 | 자동 안내); the send list holds none.
+  assert.match(source, /: \{ titleSwitch: state\.canManage && view === "templates" \? workTabs : undefined \}\)/u, 'the templates view keeps the work tabs; compose uses back + description');
+  assert.match(source, /<ConsoleWorkTabs ariaLabel=\{MESSAGE_TEMPLATE_WORK_TABS\.ariaLabel\}>/u);
+  assert.match(WORK_TABS, /MESSAGE_TEMPLATE_WORK_TABS: WorkTabsSpec = \{\s*ariaLabel: "안내 문자 관리 화면"/u);
   assert.doesNotMatch(css, /\.workbenchBar|\.tabTools|\.toolsHistory|\.toolsTemplates|\.inkTabs/u, 'the local tab bar and per-tab tools are gone');
   // Loading and failure draw the same tabs so they keep one place while the screen loads.
-  assert.equal((source.match(/titleSwitch=\{workTabs\}/gu) ?? []).length, 2, 'loading and failed states draw the tabs too');
+  assert.equal((source.match(/titleSwitch=\{view === "templates" \? workTabs : undefined\}/gu) ?? []).length, 2, 'loading and failed states draw the tabs too');
 });

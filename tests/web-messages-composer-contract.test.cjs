@@ -58,10 +58,12 @@ test('recipient picker filters by status, searches contact fields, and reports s
 });
 
 test('template management uses its own persistent task while compose keeps template choice', () => {
-  // W16/W17: three underline work tabs in the page header; templates keep their own persistent panel.
-  assert.match(SOURCE, /<ConsoleSectionNav mode="tabs" variant="switch" label=\{MESSAGE_WORK_TABS\.navLabel\} initialId=\{MESSAGE_WORK_TABS\.tabs\[0\]\.id\}/u);
-  for (const id of ['history-heading', 'auto-notify-heading', 'templates-heading']) assert.match(WORK_TABS, new RegExp(`id: "${id}", label:`, 'u'), `${id} is a work tab`);
-  for (const label of ['발송 관리', '자동 안내']) assert.match(WORK_TABS, new RegExp(`label: "${label}"`, 'u'), label);
+  // v1.2 (2026-12-17): the send history rows (문자(알림톡) 발송, 문자 발송 대기 목록) hold one list and no tabs; the two underline
+  // work tabs (템플릿 | 자동 안내) belong to the 안내 문자 관리 row, and templates keep their own persistent panel.
+  assert.match(SOURCE, /<ConsoleSectionNav mode="tabs" variant="switch" label=\{MESSAGE_TEMPLATE_WORK_TABS\.navLabel\} initialId=\{MESSAGE_TEMPLATE_WORK_TABS\.tabs\[0\]\.id\}/u);
+  const templateTabs = WORK_TABS.slice(WORK_TABS.indexOf('MESSAGE_TEMPLATE_WORK_TABS'), WORK_TABS.indexOf('export const MESSAGE_WORK_TABS'));
+  for (const id of ['templates-heading', 'auto-notify-heading']) assert.match(templateTabs, new RegExp(`id: "${id}", label:`, 'u'), `${id} is a work tab`);
+  for (const label of ['템플릿', '자동 안내']) assert.match(templateTabs, new RegExp(`label: "${label}"`, 'u'), label);
   assert.doesNotMatch(WORK_TABS, /scheduled-heading/u, 'the removed 예약 발송 tab leaves no trace');
   assert.match(SOURCE, /id="campaign-template"/u);
   assert.match(SOURCE, /headingId="templates-heading"/u);
@@ -145,7 +147,8 @@ test('approved messages design stays locked', () => {
   assert.match(SOURCE, /key: "attention", label: "확인 필요", count: bucketCounts\.attention, tone: "wait"/u, 'only the waiting work is amber');
   // The work tabs are the shared underline tabs of the header, not a local ink segment.
   assert.doesNotMatch(CSS, /\.inkTabs/u, 'no local segmented tab rule remains');
-  assert.match(SOURCE, /titleSwitch: state\.canManage \? workTabs : undefined/u, 'list mode keeps the shared underline work tabs');
+  // v1.2 (2026-12-17): only the 안내 문자 관리 view (templates) carries the work tabs.
+  assert.match(SOURCE, /titleSwitch: state\.canManage && view === "templates" \? workTabs : undefined/u, 'the templates view keeps the shared underline work tabs');
   assert.match(CSS, /\.inkLink\s*\{\s*color:\s*var\(--ink\)/u, 'utility links are ink, not orange');
   const personalization = CSS.match(/\.personalizationTools > button\s*\{[^}]*\}/u);
   assert.ok(personalization, 'variable chips keep one neutral rule');

@@ -93,9 +93,14 @@ test('Reopened 2026-11-20: previews are device simulators drawn at real size', (
 // The program dialog still opens from the ?new=program template link, not from a header button.
 test('Reopened 2026-11-20: the stage links back to 참여 프로그램 and opens 추첨 프로그램 만들기 from the template', () => {
   // Reopened 2026-12-01 (공통 부분 일관성): the link is the entered screen's one back link above the title, not a button at the header right.
-  assert.match(workspace, /back=\{\{ href: closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/programs`\), label: "프로그램" \}\}/u, 'a back link to the one event list sits above the title');
+  // v1.2 (2026-12-17): 무대 진행 is no longer an entered screen: the back link to 참여 프로그램 is gone. The stage is a tab of its menu row
+  // (럭키드로우: 추첨 목록 | 무대 진행 | 경품 지급; 투표/설문: 투표 목록 | 순위 투표), drawn in the header's one titleSwitch slot.
+  assert.doesNotMatch(workspace, /back=\{\{/u, 'no back link above the title');
+  assert.match(workspace, /const stagePageId = focus === "vote" \? "drawsVote" : "draws";/u);
+  assert.match(workspace, /const stageSwitch = focus === "vote" \? <PollViewSwitch eventId=\{eventId\} current="drawsVote" \/> : <LuckyDrawViewSwitch eventId=\{eventId\} current="draws" \/>;/u, 'the stage names its row\'s tabs');
+  assert.match(workspace, /pageId=\{stagePageId\}\s+titleSwitch=\{stageSwitch\}/u);
   assert.doesNotMatch(workspace, /참여 프로그램 관리 →/u, 'no header-right back button');
-  assert.match(workspace, /pageId="draws"/u, 'the page keeps its id for audits');
+  assert.match(workspace, /"draws"/u, 'the page keeps its id for audits');
   assert.match(workspace, /get\("new"\) !== "program"/u, '/draws?new=program opens the existing program dialog once');
   assert.match(workspace, /window\.history\.replaceState\(null, "", `\$\{window\.location\.pathname\}\$\{window\.location\.hash\}`\)/u, 'the one-shot query is removed after use');
   for (const id of ['draws-vote', 'draws-roulette', 'draws-lucky', 'draw-program-']) assert.ok(workspace.includes(id), `#${id} still selects its item`);
@@ -164,8 +169,9 @@ test('Reopened 2026-11-24: an empty tool shows a dashed phone and the page\'s on
   assert.match(heroes[0], /variant="primary"/u);
   assert.equal((workspace.match(/variant=\{heroPrimary \? "secondary" : "primary"\}/gu) || []).length, 3, 'roulette save, the lucky batch button and the no-stages link yield to the hero');
   assert.match(workspace, /const heroPrimary = emptyMode && activeRow\.next !== null;/u);
-  // Header (2026-12-01): one back link to 참여 프로그램 above the title; the 추첨 프로그램 만들기 button and the white 참여 이벤트 button are gone.
-  assert.match(workspace, /label: "프로그램"/u);
+  // Header (2026-12-01): the 추첨 프로그램 만들기 button and the white 참여 이벤트 button are gone.
+  // v1.2 (2026-12-17): the back link to 참여 프로그램 (label "프로그램") is gone too; the row's tabs lead back to the list.
+  assert.doesNotMatch(workspace, /label: "프로그램"/u);
   assert.doesNotMatch(workspace, /<ProductButton[^>]*>추첨 프로그램 만들기<\/ProductButton>/u);
   // The blue "공개 상태로 전환한 무대만…" line is gone; the same hand-off is a quiet line beside the empty phone.
   assert.doesNotMatch(workspace, /공개 상태로 전환한 무대만|stagePrerequisiteActions/u);

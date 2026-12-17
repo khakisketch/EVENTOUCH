@@ -1956,7 +1956,7 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
           <div className={styles.layout}>
             <div className={styles.work}>
               <div className={styles.tabBar}>
-                {!editorOnScreen ? <h2 className={styles.editorTitle}>{activeTab === "notice" ? "공지사항" : "행사 일정"}</h2> : null}
+                {!editorOnScreen ? <h2 id={`content-tab-${activeTab}`} tabIndex={-1} className={styles.editorTitle}>{activeTab === "notice" ? "공지사항" : "행사 일정"}</h2> : null}
                 <div className={styles.tabActions}>{headerReview}{headerAdd}<ProductButton className={styles.phoneToggle} type="button" variant="ghost" onClick={() => setPreviewStageOpen(true)}>폰으로 보기</ProductButton></div>
               </div>
               <div id="content-panel" role="region" aria-labelledby={`content-tab-${activeTab}`} className={styles.panel}>
@@ -2329,7 +2329,7 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
                 </div>
                 {activeTab === "venue" ? (
                   <div className={styles.venuePanel}>
-                    <div className={styles.editorHead}><h2 className={styles.editorTitle}>장소 안내</h2><span className={styles.editorState}>{venueDirty || venueFile ? <StatusPill tone="info">저장 전 변경</StatusPill> : hasChanges(venueChanges(state.venue)) ? <StatusPill tone="wait" dot>게시 대기</StatusPill> : null}</span></div>
+                    <div className={styles.editorHead}><h2 id="content-tab-venue" className={styles.editorTitle}>장소 안내</h2><span className={styles.editorState}>{venueDirty || venueFile ? <StatusPill tone="info">저장 전 변경</StatusPill> : hasChanges(venueChanges(state.venue)) ? <StatusPill tone="wait" dot>게시 대기</StatusPill> : null}</span></div>
                     {venueDirty || venueFile || hasChanges(venueChanges(state.venue)) ? <p className={styles.help}>게시하기 전까지 기존 장소 안내가 유지됩니다.</p> : null}
                     {!venueFeatureOn ? (
                       <p className={styles.featureOff} role="note">

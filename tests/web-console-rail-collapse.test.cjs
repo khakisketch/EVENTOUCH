@@ -51,16 +51,14 @@ test('the toggle is a round handle on the rail edge that the rail cannot clip an
 });
 
 test('every visible rail page has an icon and the collapsed rail renders the same links', () => {
-  // Reopened 2026-12-01 (메뉴 8개): one flat list of rail pages.
-  const hubs = [...nav.match(/EVENT_RAIL_PAGE_IDS[^=]*= \[([^\]]*)\]/u)[1].matchAll(/"(\w+)"/gu)].map((id) => id[1]);
-  const hidden = [...nav.match(/RAIL_HIDDEN_PAGE_IDS[^=]*= \[([^\]]*)\]/u)[1].matchAll(/"(\w+)"/gu)].map((id) => id[1]);
-  const icons = shell.slice(shell.indexOf('const RAIL_ICONS'), shell.indexOf('// Menu intent'));
-  // Reopened 2026-12-02 (V3.3 V13): 행사 설정 is the last row of the one list (the collapsed rail shows its icon).
-  assert.equal(hubs[hubs.length - 1], 'settings');
+  // v1.2 (2026-12-17): the rail rows are the proposal's seven groups (EVENT_MENU_GROUPS, read from the menu module); every row has an icon
+  // in menu-icons.tsx, and the collapsed rail shows the same links, icon alone.
+  const menu = require('../apps/web/app/console/console-navigation.ts');
+  const icons = fs.readFileSync(path.join(root, 'console', 'menu-icons.tsx'), 'utf8');
+  assert.equal(menu.EVENT_RAIL_PAGE_IDS[menu.EVENT_RAIL_PAGE_IDS.length - 3], 'attendeePage', '행사 페이지 closes 행사 설정, ahead of the 리포트 rows');
   assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned row any more');
-  const visible = hubs.filter((id) => !hidden.includes(id));
-  assert.equal(visible.length, 7, 'six work items and 행사 설정 make the seven menu items');
-  for (const id of visible) assert.match(icons, new RegExp(`\\b${id}:`, 'u'), `rail page ${id} needs an icon`);
+  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 24);
+  for (const id of menu.EVENT_RAIL_PAGE_IDS) assert.match(icons, new RegExp(`\\b${id}:`, 'u'), `rail page ${id} needs an icon`);
   assert.match(shell, /\{RailIcon \? <RailIcon \/> : null\}<span className="console-nav-label">\{railLabel\(pageId\)\}<\/span>\{renderPageBadges\(pageId\)\}/u, 'icon, name and badge live in the one existing link');
   assert.equal((shell.match(/desktop-side-nav/gu) ?? []).length, 1, 'no second desktop link set for the collapsed rail');
   // The rail itself is never inert; only the route content being left after a confirmed draft leave is (2026-12-08).
@@ -97,7 +95,7 @@ test('the reduced label shows beside the icon on hover and focus without becomin
 
 test('the collapsed rail ignores a stale menu search, drops its tip on scroll and resets the open switcher', () => {
   assert.match(shell, /const railItems = !railCollapsed && railSearchOpen \? matchingItems : itemsForQuery\(""\)/u);
-  assert.match(shell, /\{renderRailPages\(railItems\.pages\)\}/u, 'only the rail lists from railItems; the phone menu keeps its search');
+  assert.match(shell, /\{railItems\.groups\.map\(\(group\) => \([\s\S]*?\{renderRailPages\(group\.items\)\}/u, 'only the rail lists from railItems; the phone menu keeps its search');
   assert.match(shell, /aside\.addEventListener\("scroll", hide, true\)/u);
   assert.match(shell, /<div key=\{railCollapsed \? "collapsed" : "expanded"\} className="nav-event-card"/u, 'a width change remounts the card, closing its switcher panel');
   assert.match(shell, /<\/div>\s*\{\/\*[^\n]*\*\/\}\s*\{railCollapsed && railTip \? \(\s*<span className="console-rail-tip"/u, 'the tip lives in the existing <body> portal, outside the sticky rail');

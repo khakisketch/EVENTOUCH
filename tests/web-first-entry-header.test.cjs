@@ -25,11 +25,13 @@ test('the shell skeleton is the route skeleton, built from the real page header'
   // The overview and the entered screens draw what their own loading state draws.
   assert.match(skeleton, /eventLine=\{pageId === "overview" \? false : undefined\}/u);
   assert.match(skeleton, /description=\{pageId === "overview" \? "\\u00a0" : pageId === "messageCompose" \? "발송 대상과 내용을 확인한 후 메시지를 보냅니다\." : undefined\}/u);
-  assert.match(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*participantImport: "participants"[^}]*messageCompose: "messages"[^}]*draws: "programs"[^}]*\}/u, 'participantImport, messageCompose and draws keep their parents');
-  // The back link is drawn in place but inert, and 추첨·투표 follows the screen's own closeHref rule (DrawsWorkspace).
+  // v1.2 (2026-12-17): 무대 진행 is a tab of 럭키드로우 (and 순위 투표 of 투표/설문), no longer an entered screen, so only
+  // participantImport and messageCompose keep a back link to their parents.
+  assert.match(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*participantImport: "participants"[^}]*messageCompose: "messages"[^}]*\}/u, 'participantImport and messageCompose keep their parents');
+  assert.doesNotMatch(skeleton, /ENTERED_PARENT[^=]*= \{[^}]*draws:/u, 'the stage screens are tabs now, not entered screens');
+  // The back link is drawn in place but inert.
   assert.match(skeleton, /label: CONSOLE_PAGES\[parent\]\.label, inert: true/u);
-  assert.match(skeleton, /pageId === "draws" \? closeHref\(parentPath\) : parentPath/u);
-  assert.match(read('events/[id]/draws/DrawsWorkspace.tsx'), /back=\{\{ href: closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/programs`\), label: "프로그램" \}\}/u);
+  assert.doesNotMatch(read('events/[id]/draws/DrawsWorkspace.tsx'), /back=\{\{/u, 'the stage screen has no back link to draw ahead');
   const header = read('console-ui/ConsolePageHeader.tsx');
   assert.match(header, /inert=\{back\.inert\} aria-hidden=\{back\.inert \? "true" : undefined\} tabIndex=\{back\.inert \? -1 : undefined\}/u);
   // An address or an event id it cannot place keeps the generic skeleton.
@@ -39,13 +41,15 @@ test('the shell skeleton is the route skeleton, built from the real page header'
 test('the tab row of a loading address is inert and cannot be pressed before the account is known', () => {
   const sw = read('console-ui/ConsoleViewSwitch.tsx');
   assert.match(sw, /inert=\{inert\} aria-hidden=\{inert \? "true" : undefined\}/u, 'bundle switches take the inert flag');
-  for (const name of ['ParticipantsViewSwitch', 'ReportViewSwitch', 'OnsiteViewSwitch']) {
-    assert.match(sw, new RegExp(`<${name} eventId=\\{eventId\\} current=\\{pageId\\} inert />`, 'u'), `${name} is drawn inert for its address`);
+  // v1.2 (2026-12-17): the switches are the ones the menu rows need (one row, more than one screen); pageViewSwitch hands each its inert flag.
+  for (const name of ['LuckyDrawViewSwitch', 'PollViewSwitch', 'FormViewSwitch', 'OverviewViewSwitch', 'ReportViewSwitch']) {
+    assert.match(sw, new RegExp(`<${name} eventId=\\{eventId\\} current=\\{pageId\\} inert=\\{inert\\} />`, 'u'), `${name} is drawn inert for its address`);
   }
-  // Reopened 2026-12-06 (owner: W73 공통 편집 목록): 행사 페이지 uses the body index instead of the title switch,
-  // so the skeleton draws the inert index directly in the sidebar slot.
+  assert.match(sw, /const bundle = pageViewSwitch\(pageId, eventId, true\);/u, 'the skeleton asks for every switch inert');
+  // The 행사 페이지 sidebar index (EventPageSwitch, W73) and the old bundle switches are gone with the old menu.
   const skeleton = read('console-ui/ConsoleRouteSkeleton.tsx');
-  assert.match(skeleton, /sectionNav=\{id && \(pageId === "content" \|\| pageId === "attendeePage" \|\| pageId === "form"\) \? <EventPageSwitch eventId=\{id\} current=\{pageId\} inert \/> : undefined\}/u);
+  assert.doesNotMatch(skeleton, /sectionNav|EventPageSwitch/u);
+  assert.doesNotMatch(sw, /ParticipantsViewSwitch|OnsiteViewSwitch|EventPageSwitch/u);
   assert.match(sw, /<nav className=\{styles\.switch\} aria-label=\{work\.ariaLabel\} data-console-view-switch="" inert aria-hidden="true">/u);
   assert.match(sw, /tabIndex=\{inert \? -1 : undefined\}/u, 'where inert is not supported the links still stay out of the tab order');
 });
@@ -53,8 +57,9 @@ test('the tab row of a loading address is inert and cannot be pressed before the
 test('the work tabs drawn ahead of their workspace come from the same constants as the workspace', () => {
   const sw = read('console-ui/ConsoleViewSwitch.tsx');
   // The skeleton owns no tab text: it reads the shared definitions.
-  assert.match(sw, /import \{ MESSAGE_WORK_TABS, PROGRAMS_WORK_TABS, SETTINGS_WORK_TABS, type WorkTabsSpec \} from "\.\/console-work-tabs";/u);
-  assert.match(sw, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*programs: PROGRAMS_WORK_TABS,\s*messages: MESSAGE_WORK_TABS,\s*\};/u);
+  // v1.2 (2026-12-17): the in-screen tab rows left are 기본 설정 and 안내 문자 관리; the programs and the send history hold no tab row of their own.
+  assert.match(sw, /import \{ MESSAGE_TEMPLATE_WORK_TABS, SETTINGS_WORK_TABS, type WorkTabsSpec \} from "\.\/console-work-tabs";/u);
+  assert.match(sw, /PENDING_WORK_TABS[^=]*= \{\s*settings: SETTINGS_WORK_TABS,\s*messageTemplates: MESSAGE_TEMPLATE_WORK_TABS,\s*\};/u);
   for (const label of ['기본 정보', '운영 기능', '진행 단계', '전체 프로그램', '응답·검토', '대형 화면 관리', '발송 내역', '예약 발송', '자동 안내', '템플릿']) {
     assert.ok(!sw.includes(`"${label}"`), `ConsoleViewSwitch does not repeat the tab "${label}"`);
   }
@@ -63,7 +68,7 @@ test('the work tabs drawn ahead of their workspace come from the same constants 
   const workspaces = {
     SETTINGS_WORK_TABS: 'events/[id]/settings/SettingsWorkspace.tsx',
     PROGRAMS_WORK_TABS: 'events/[id]/programs/ProgramsWorkspace.tsx',
-    MESSAGE_WORK_TABS: 'events/[id]/messages/MessagingWorkspace.tsx',
+    MESSAGE_TEMPLATE_WORK_TABS: 'events/[id]/messages/MessagingWorkspace.tsx',
   };
   for (const [name, file] of Object.entries(workspaces)) {
     const source = read(file);
@@ -86,8 +91,9 @@ test('the work tabs drawn ahead of their workspace come from the same constants 
 });
 
 test('screens that keep a chip or a spacing class in their ready header keep it while loading too', () => {
+  // v1.2 (2026-12-17): the programs screen is one work screen behind seven menu rows; its page id and its switch (럭키드로우, 투표/설문 only) depend on the row.
   const programs = read('events/[id]/programs/ProgramsWorkspace.tsx');
-  assert.equal(programs.match(/<ConsolePage pageId="programs" eventId=\{eventId\} titleSwitch=\{<OnsiteViewSwitch eventId=\{eventId\} current="programs" \/>\} titleAddon=\{<AttendeeScreenStatus \/>\}>/gu)?.length, 2, 'loading and failed');
+  assert.equal(programs.match(/<ConsolePage pageId=\{listPageId\} eventId=\{eventId\} titleSwitch=\{kindSwitch\} titleAddon=\{<AttendeeScreenStatus \/>\}>/gu)?.length, 2, 'loading and failed');
   const roster = read('events/[id]/participants/ParticipantList.tsx');
   assert.equal(roster.match(/eventId=\{eventId\} className=\{styles\.workbenchPage\}>/gu)?.length, 2, 'loading and failed');
   const css = read('console-ui/console-ui.module.css');

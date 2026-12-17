@@ -72,7 +72,7 @@ test('reopened 2026-11-20: count tabs replace the status cards, the review queue
 test('reopened 2026-11-20: one list for modules and draw events, each row a life cycle and a status pill', () => {
   const lifecycle = read('EventLifecycle.tsx');
   const drawRow = read('DrawEventRow.tsx');
-  assert.match(workspace, /import \{ drawEventsSnapshot, eventPill, lifecycleSegments, lifecycleSteps/u, 'rows derive their life cycle from lib/participation-events');
+  assert.match(workspace, /import \{ (?:drawEventProgramKind, )?drawEventsSnapshot, eventPill, lifecycleSegments, lifecycleSteps/u, 'rows derive their life cycle from lib/participation-events');
   assert.match(workspace, /drawEvents: drawEventsSnapshot\(workspace\)/u, 'draw items come from the same bootstrap read, no new request');
   assert.match(workspace, /<LifecycleMeter segments=\{lifecycleSegments\(facts\)\} \/>/u, 'a module row shows the 4-segment meter');
   assert.match(workspace, /<StatusPill tone=\{eventPillTone\(pill\.tone\)\}/u, 'the row pill is the shared StatusPill');
@@ -105,8 +105,11 @@ test('reopened 2026-11-20: 프로그램 만들기 is a template chooser over the
   const chooser = read('TemplateChooser.tsx');
   assert.match(workspace, /<TemplateChooser/u);
   assert.match(workspace, /function openCreateOfType\(type: string\)[\s\S]*?setDraft\(\{ \.\.\.EMPTY_DRAFT, type \}\)/u, 'a module tile opens the existing create dialog with the type preselected');
-  assert.match(chooser, /TEMPLATE_GROUPS\.map/u);
-  assert.match(chooser, /closeHref\(`\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/draws/u, 'draw tiles open the draws screen settings (룰렛·럭키번호·순위 투표·무대 추첨)');
+  // v1.2 (2026-12-17): a kind screen offers only the templates of its kind, so groups with none are filtered out before the map.
+  assert.match(chooser, /TEMPLATE_GROUPS\.filter\(.*\)\.map/u);
+  assert.match(chooser, /templateProgramKind\(template\) === kind/u, 'a kind screen offers only its own templates');
+  // v1.2 (2026-12-17): the ranked vote tile opens its own address (/draws/vote); the other draw tiles keep the draws screen.
+  assert.match(chooser, /closeHref\(template\.id === "vote" \? `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/draws\/vote` : `\/console\/events\/\$\{encodeURIComponent\(eventId\)\}\/draws/u, 'draw tiles open the draws screen settings (룰렛·럭키번호·무대 추첨) and 순위 투표 its own screen');
   // Reopened 2026-11-24 (H3): the dashed non-button box became a plain line; a switched-off tile links to the setting; the dialog has a visible close.
   assert.match(chooser, /새 템플릿이 준비되면 이 목록에 추가됩니다/u);
   assert.doesNotMatch(chooser, /기획안/u);
@@ -179,8 +182,11 @@ test('reopened 2026-11-20: the 경품 지급 link is plain because closeHref onl
 });
 
 test('참여 프로그램 tabs (V3.3 V36, W27): 전체 프로그램 | 응답·검토, panels mounted, handoffs land on the review tab, header primary 프로그램 만들기', () => {
-  assert.equal((workspace.match(/titleSwitch=\{<OnsiteViewSwitch eventId=\{eventId\} current="programs"/gu) || []).length, 3, 'unified outer tabs drawn while loading, failed and ready');
-  assert.match(workspace, /const workTabs = state\.kind === "ready" && !state\.canManage \? undefined/u);
+  // v1.2 (2026-12-17): the OnsiteViewSwitch bundle is gone; the one switch left here is the draw/poll kind switch, the same in every state.
+  assert.doesNotMatch(workspace, /OnsiteViewSwitch/u);
+  assert.equal((workspace.match(/titleSwitch=\{kindSwitch\}/gu) || []).length, 3, 'the kind switch is drawn while loading, failed and ready');
+  // v1.2 (2026-12-17): a kind screen with nothing to review (draw, poll, survey) has no tab row either.
+  assert.match(workspace, /const workTabs = \(state\.kind === "ready" && !state\.canManage\) \|\| !reviewable \? undefined/u);
   assert.match(workspace, /function showReviewTab\(open: boolean, focus = false\)/u);
   assert.doesNotMatch(workspace, /function showScreenTab|screenShown|SCREEN_TAB_ID/u, 'no third tab: the venue-screen board lives in the global drawer');
   assert.doesNotMatch(WORK_TABS, /대형 화면 관리/u, 'the tab definition keeps two tabs');

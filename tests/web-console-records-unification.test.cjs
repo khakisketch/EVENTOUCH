@@ -55,7 +55,10 @@ test('records pages share the ConsolePage frame with registry menu ids', () => {
   for (const [key, rel] of Object.entries(PAGES)) {
     const source = read(rel);
     assert.match(source, /from ".*console-ui\/ConsolePage";/u, `${key} imports the shared frame`);
-    assert.match(source, new RegExp(`pageId="${PAGE_IDS[key]}"`, 'u'), `${key} resolves its menu title from the registry`);
+    // v1.2 (2026-12-17): the roster serves two menu rows (참가자 리스트, 참가자 등록(현장 등록)), so its frame takes the row's id from one variable.
+    const frameId = key === 'participants' ? '\\{listPageId\\}' : `"${PAGE_IDS[key]}"`;
+    assert.match(source, new RegExp(`pageId=${frameId}`, 'u'), `${key} resolves its menu title from the registry`);
+    if (key === 'participants') assert.match(source, /const listPageId = register \? "participantOnsite" : "participants";/u, 'the roster names its row once');
     assert.match(source, /kind="loading"/u, `${key} keeps the shared loading state`);
     assert.match(source, /kind="failed"/u, `${key} keeps the shared failed state`);
     // The bespoke outer headers are retired: title/context/meta come from

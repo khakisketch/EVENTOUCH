@@ -75,7 +75,9 @@ test("program list filters client-side with a count and a zero-result reset", ()
   assert.match(programs, /검색·필터 결과 \{visibleModules\.length \+ visibleDrawEvents\.length\}개 · 전체 \{totalEvents\}개/u);
   assert.match(programs, /className=\{styles\.resultCount\} role="status"/u);
   // Client-side only: filters the already-loaded modules, no new request.
-  assert.match(programs, /visibleModules = state\.modules\.filter/u);
+  // v1.2 (2026-12-17): the list is first narrowed to the menu row's program kind (kindModules), then filtered.
+  assert.match(programs, /kindModules = state\.modules\.filter\(\(module\) => inKind\(module\.type\)\)/u);
+  assert.match(programs, /visibleModules = kindModules\.filter/u);
   assert.match(programs, /toLocaleLowerCase\("ko-KR"\)\.includes\(programQueryText\)/u);
   // All reads go through the shared transport; the event read is the scoped
   // event bootstrap, never the full directory.

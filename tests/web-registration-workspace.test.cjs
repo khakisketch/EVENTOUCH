@@ -27,36 +27,36 @@ test('routes: the registration and form pages exist and the old fields address r
   assert.doesNotMatch(redirect, /fetch\(|consoleFetch/, 'a redirect reads and writes nothing');
 });
 
-test('navigation: both pages are registered, light their parent and resolve from their paths', () => {
-  for (const [pageId, label, parent, route] of [
-    ['participantRegistration', '참가 접수', 'participants', 'participants/registration'],
-    ['form', '신청 양식', 'content', 'form'],
+// v1.2 (2026-12-17): 신청 양식 became the menu row 참가자 양식 설정 (`form`, in 행사 설정); 참가 접수 has no row and is that row's second tab.
+test('navigation: the form is a menu row, the registration page hides under it, both resolve from their paths', () => {
+  for (const [pageId, label, parent, route, hidden] of [
+    ['participantRegistration', '참가 접수', 'form', 'participants/registration', true],
+    ['form', '참가자 양식 설정', 'form', 'form', false],
   ]) {
     assert.equal(navigation.CONSOLE_PAGES[pageId].label, label);
     assert.equal(navigation.railPageFor(pageId), parent, `${pageId} lights ${parent}`);
-    assert.ok(navigation.RAIL_HIDDEN_PAGE_IDS.includes(pageId), `${pageId} has no rail row of its own`);
-    assert.ok(!navigation.EVENT_RAIL_PAGE_IDS.includes(pageId));
+    assert.equal(navigation.RAIL_HIDDEN_PAGE_IDS.includes(pageId), hidden, `${pageId} ${hidden ? 'has no' : 'has a'} rail row of its own`);
+    assert.equal(navigation.EVENT_RAIL_PAGE_IDS.includes(pageId), !hidden);
     assert.equal(navigation.consolePageHref(pageId, 'e 1'), `/console/events/e%201/${route}`);
     assert.deepEqual(navigation.resolveConsolePage(`/console/events/e%201/${route}`), { pageId, eventId: 'e 1' });
     assert.deepEqual(navigation.resolveConsolePage(`/console/events/e%201/${route}/?x=1#h`), { pageId, eventId: 'e 1' }, 'query, hash and a trailing slash are ignored');
     assert.equal(navigation.consolePageDescription(pageId), navigation.CONSOLE_PAGES[parent].description, 'one description per menu parent');
   }
-  assert.deepEqual(navigation.resolveConsolePage('/console/events/e/settings/fields'), { pageId: 'form', eventId: 'e' }, 'the old route lights 행사 페이지 while it redirects');
+  assert.deepEqual(navigation.resolveConsolePage('/console/events/e/settings/fields'), { pageId: 'form', eventId: 'e' }, 'the old route lights 참가자 양식 설정 while it redirects');
   assert.equal(navigation.resolveConsolePage('/console/events/e/participants/registration/extra'), null, 'no arbitrary descendants');
   assert.equal(navigation.resolveConsolePage('/console/events/e/form/extra'), null);
 });
 
-test('tabs: 명단 | 참가 접수 and the 행사 페이지 editing index are links of one switch on every state', () => {
+test('tabs: 신청 양식 | 참가 접수 are links of one switch on every state; the roster has no switch any more', () => {
   const sw = read('console-ui/ConsoleViewSwitch.tsx');
-  assert.match(sw, /items=\{\[\{ pageId: "participants", label: "명단" \}, \{ pageId: "participantRegistration", label: "참가 접수" \}\]\}/);
-  // Reopened 2026-12-06 (owner: W73 공통 편집 목록): 행사 페이지 is one body index (홈·공지·일정·장소 + 신청 양식), not a title switch.
-  assert.match(sw, /id: "home", label: "홈"/u);
-  assert.match(sw, /aria-label="편집할 페이지"/u);
+  assert.match(sw, /items=\{\[\{ pageId: "form", label: "신청 양식" \}, \{ pageId: "participantRegistration", label: "참가 접수" \}\]\}/);
+  // v1.2: the 행사 페이지 editing index (EventPageSwitch) and the 명단 | 참가 접수 switch (ParticipantsViewSwitch) are gone; every page is a menu row.
+  assert.doesNotMatch(sw, /EventPageSwitch|ParticipantsViewSwitch|aria-label="편집할 페이지"/u);
   const list = read('events/[id]/participants/ParticipantList.tsx');
-  assert.equal((list.match(/titleSwitch=\{<ParticipantsViewSwitch eventId=\{eventId\} current="participants" \/>\}/g) || []).length, 3, 'loading, failed and ready draw the tabs in one place');
-  assert.equal((registration.match(/titleSwitch=\{tabs\}/g) || []).length, 3, 'the intake screen too');
-  assert.match(registration, /const tabs = <ParticipantsViewSwitch eventId=\{eventId\} current="participantRegistration" \/>;/);
-  assert.equal((fields.match(/sectionNav=\{<EventPageSwitch eventId=\{eventId\} current="form" \/>\}/g) || []).length, 3, 'the form screen draws the index while loading and failed as well');
+  assert.doesNotMatch(list, /ParticipantsViewSwitch/u, 'the roster draws no tab row');
+  assert.equal((registration.match(/titleSwitch=\{tabs\}/g) || []).length, 3, 'the intake screen draws the tabs while loading, failed and ready');
+  assert.match(registration, /const tabs = <FormViewSwitch eventId=\{eventId\} current="participantRegistration" \/>;/);
+  assert.equal((fields.match(/titleSwitch=\{<FormViewSwitch eventId=\{eventId\} current="form" \/>\}/g) || []).length, 3, 'the form screen draws the same tabs while loading and failed as well');
   assert.match(registration, /<ConsolePage pageId="participantRegistration"/);
   assert.match(fields, /<ConsolePage pageId="form"/);
 });

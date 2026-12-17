@@ -173,7 +173,8 @@ test('shared section nav wraps to fully reachable rows on mobile', () => {
   const content = read('app/console/events/[id]/content/ContentWorkspace.tsx');
   assert.doesNotMatch(content, /ConsoleSectionNav|navIndexLabel/u, 'content authoring left the jump nav for the body index beside an always-on phone');
   // Reopened 2026-12-06 (owner: W73 공통 편집 목록): the content screens share one editing index, not ink tabs.
-  assert.match(content, /sectionNav=\{<EventPageSwitch eventId=\{eventId\} current="content"/u);
+  // v1.2 (2026-12-17): the EventPageSwitch bundle is gone; 공지사항·타임테이블·행사장 정보 are three menu rows on this one workspace.
+  assert.doesNotMatch(content, /EventPageSwitch|sectionNav=/u, 'no bundle switch above the editing index');
   const reports = read('app/console/events/[id]/reports/ReportsWorkspace.tsx');
   // Reopened 2026-12-01: the visible "보고서 작업" caption is gone; the mobile switch keeps its accessible name only.
   assert.doesNotMatch(reports, /<h[1-6][^>]*>[^<]*보고서 작업/u);

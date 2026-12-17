@@ -63,17 +63,26 @@ test('the first-paint skeleton body is the shape each screen draws for itself, b
     team: ['console/team/TeamWorkspace.tsx', 'list'],
     overview: ['console/events/[id]/EventOverview.tsx', 'overview'],
     participants: ['console/events/[id]/participants/ParticipantList.tsx', 'list'],
+    // v1.2 (2026-12-17): the thin menu routes reuse the work screen of their parent, so they name that screen and its loading shape.
+    participantOnsite: ['console/events/[id]/participants/ParticipantList.tsx', 'list'],
     participantRegistration: ['console/events/[id]/participants/registration/RegistrationWorkspace.tsx', 'form'],
     participantImport: ['console/events/[id]/participants/import/ImportWizard.tsx', 'form'],
-    messages: ['console/events/[id]/messages/MessagingWorkspace.tsx', 'list', 'messages'],
+    messages: ['console/events/[id]/messages/MessagingWorkspace.tsx', 'list', '{listPageId}'], // v1.2: the list header's page id follows the row (messages, templates, scheduled)
     messageCompose: ['console/events/[id]/messages/MessagingWorkspace.tsx', 'form', 'messageCompose'],
+    messageTemplates: ['console/events/[id]/messages/MessagingWorkspace.tsx', 'list'],
+    messageScheduled: ['console/events/[id]/messages/MessagingWorkspace.tsx', 'list'],
     operations: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
     live: ['console/events/[id]/live/LiveWorkspace.tsx', 'cards'],
     programs: ['console/events/[id]/programs/ProgramsWorkspace.tsx', 'list'],
+    ...Object.fromEntries(['programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsPhoto', 'programsBoard'].map((id) => [id, ['console/events/[id]/programs/ProgramsWorkspace.tsx', 'list']])),
     booths: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
+    boothsStaff: ['console/events/[id]/operations/OperationsWorkspace.tsx', 'list'],
     draws: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
+    drawsVote: ['console/events/[id]/draws/DrawsWorkspace.tsx', 'list'],
     photos: ['console/events/[id]/photos/EvidencePhotosWorkspace.tsx', 'cards'],
     content: ['console/events/[id]/content/ContentWorkspace.tsx', 'split'],
+    contentProgram: ['console/events/[id]/content/ContentWorkspace.tsx', 'split'],
+    contentVenue: ['console/events/[id]/content/ContentWorkspace.tsx', 'split'],
     attendeePage: ['console/events/[id]/page/ThemeWorkspace.tsx', 'split'],
     form: ['console/events/[id]/settings/fields/FieldsWorkspace.tsx', 'form'],
     rewards: ['console/events/[id]/rewards/RewardsWorkspace.tsx', 'list'],
@@ -92,7 +101,7 @@ test('the first-paint skeleton body is the shape each screen draws for itself, b
   for (const [id, [file, shape, header]] of Object.entries(SCREENS)) {
     const source = read(file);
     assert.match(source, new RegExp(`kind="loading"\\s+shape="${shape}"`, 'u'), `${id}: ${file} draws its loading panel as "${shape}"`);
-    if (header) assert.match(source, new RegExp(`pageId="${header}"[\\s\\S]{0,400}?kind="loading"\\s+shape="${shape}"`, 'u'), `${id}: that panel sits under its own header`);
+    if (header) assert.match(source, new RegExp(`pageId=${header.startsWith('{') ? header.replace(/[{}]/g, '\\$&') : `"${header}"`}[\\s\\S]{0,400}?kind="loading"\\s+shape="${shape}"`, 'u'), `${id}: that panel sits under its own header`);
   }
 });
 
@@ -144,9 +153,10 @@ test('a pressed console link shows a small, quiet, accessible pending cue', () =
   assert.match(shell, /<div id=\{NAV_STATUS_ID\} className="sr-only" role="status" \/>/u, 'one live region, always rendered');
   // Menu links (행사/전체 행사, 고객사, 팀·권한, shortcuts, rail pages, phone menu pages), the brand link and the account menu's three links.
   assert.equal((shell.match(/<NavLinkPending\b/gu) ?? []).length, 10);
-  // The links that are not menu rows carry it too: tab segments, event-page index, event switcher items, task rows.
+  // The links that are not menu rows carry it too: tab segments, event switcher items, task rows.
+  // v1.2 (2026-12-17): the event-page index (EventPageSwitch) is gone with the old menu, so the tab segments are the one switch link.
   const view = read('console/console-ui/ConsoleViewSwitch.tsx');
-  assert.equal((view.match(/<NavLinkPending edge \/>/gu) ?? []).length, 2, 'segments and the event-page index entries');
+  assert.equal((view.match(/<NavLinkPending edge \/>/gu) ?? []).length, 1, 'segments (the event-page index is gone)');
   assert.match(view, /\{inert \? null : <NavLinkPending edge \/>\}/u, 'the held tab row of a skeleton has no cue');
   assert.equal((read('console/console-ui/ConsoleTaskQueue.tsx').match(/<NavLinkPending edge \/>/gu) ?? []).length, 2, 'both task layouts');
   assert.equal((read('console/console-ui/EventSwitcher.tsx').match(/<NavLinkPending edge \/>/gu) ?? []).length, 2, 'event items and 전체 행사 목록');
@@ -180,7 +190,7 @@ test('the overview loading header already carries the shell\'s name for this eve
   assert.match(shell, /const showCurrentEvent = Boolean\(\s*isEventPath && shellData\?\.scopedEventId === eventId && shellData\?\.canAccessCurrentEvent && shellData\.currentEventName/u);
   const overview = read('console/events/[id]/EventOverview.tsx');
   assert.match(overview, /const \{ eventName: shellEventName \} = useContext\(ConsoleViewContext\);/u);
-  assert.match(overview, /<ConsolePage pageId="overview" eventId=\{eventId\} title=\{shellEventName \?\? undefined\} eventLine=\{false\} description=\{"\\u00a0"\}>\s*<ConsoleStatePanel\s*kind="loading" shape="overview"/u);
+  assert.match(overview, /<ConsolePage pageId="overview" eventId=\{eventId\} titleSwitch=\{<OverviewViewSwitch eventId=\{eventId\} current="overview" \/>\} title=\{shellEventName \?\? undefined\} eventLine=\{false\} description=\{"\\u00a0"\}>\s*<ConsoleStatePanel\s*kind="loading" shape="overview"/u);
 });
 
 test('the most-used Pretendard subsets are fetched early, bounded, with the same font', () => {

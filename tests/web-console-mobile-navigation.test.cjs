@@ -127,26 +127,31 @@ test('menu closes on arrival, never on click, so a guard cancel keeps state', ()
 test('event menu searches operator terms inside the existing visible page list', () => {
   const { EVENT_RAIL_PAGE_IDS, matchesEventMenu } = require('../apps/web/app/console/console-navigation.ts');
   const matches = (query) => EVENT_RAIL_PAGE_IDS.filter(id => matchesEventMenu(id, query));
-  assert.deepEqual(matches('문자'), ['messages']);
+  // v1.2 (2026-12-17): the menu is the proposal's rows, so a work word finds every row that holds it (문자 → the three 알림 메시지 rows).
+  assert.deepEqual(matches('문자'), ['messageTemplates', 'messages', 'messageScheduled']);
   assert.deepEqual(matches('체크인'), ['operations']);
-  // Reopened 2026-12-01 (메뉴 8개): 참가자 화면 work (안내 QR, 디자인) lives under the one 행사 페이지 item.
-  assert.deepEqual(matches('안내 qr'), ['content']);
-  assert.deepEqual(matches('참가자 화면'), ['content']);
+  // 참가자 화면 work (안내 QR, 디자인) lives under the 행사 페이지 row (attendeePage); the 공지사항 row also answers to the words 참가자 화면.
+  assert.deepEqual(matches('안내 qr'), ['attendeePage']);
+  assert.deepEqual(matches('참가자 화면'), ['content', 'attendeePage']);
   assert.deepEqual(matches('운영 현황'), ['overview']);
   assert.deepEqual(matches('출입 관리'), ['operations']);
-  assert.deepEqual(matches('참여 프로그램'), ['operations']);
+  // 참여 프로그램 is no row any more: its word finds the seven program-kind rows.
+  assert.deepEqual(matches('참여 프로그램'), ['programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey', 'programsPhoto', 'programsBoard']);
   assert.deepEqual(matches('없는 메뉴 예시'), []);
   assert.match(shell(), /isPageVisible\(id\) && matchesEventMenu\(id, query\)/u);
 });
 
 test('event menu finds intake and application-field destinations by the names operators see', () => {
   // V3.3 (2026-12-02): 참가 접수 → 참가자 › 참가 접수, 신청 항목·신청 양식 → 행사 페이지 › 신청 양식. Neither is a 행사 설정 section any more.
+  // v1.2 (2026-12-17): both are one row, 참가자 양식 설정 (form); 참가 접수 is its second tab and is reached from that row's search.
   const { eventMenuShortcuts, matchesEventMenu } = require('../apps/web/app/console/console-navigation.ts');
   const search = (parent, query) => eventMenuShortcuts(parent, 'demo event', query).map(({ label, href, pageId }) => [label, href, pageId]);
   const registration = [['참가 접수', '/console/events/demo%20event/participants/registration', 'participantRegistration']];
-  const form = [['신청 양식', '/console/events/demo%20event/form', 'form']];
-  for (const query of ['참가 접수', '접수 정책', '접수 마감', '접수 열기', '정원', '승인 방식']) assert.deepEqual(search('participants', query), registration, `participants finds ${query}`);
-  for (const query of ['신청 항목 편집', '신청 양식', '동의 문구']) assert.deepEqual(search('content', query), form, `행사 페이지 finds ${query}`);
+  for (const query of ['참가 접수', '접수 정책', '접수 마감', '접수 열기', '정원', '승인 방식']) assert.deepEqual(search('form', query), registration, `form finds ${query}`);
+  assert.deepEqual(search('participants', '참가 접수'), [], 'the roster does not offer the intake tab');
+  // The row itself answers to the form words (it is the row, not a shortcut under another one).
+  for (const query of ['신청 항목 편집', '신청 양식', '동의 문구']) assert.equal(matchesEventMenu('form', query), true, `참가자 양식 설정 finds ${query}`);
+  assert.deepEqual(search('content', '신청 양식'), [], 'the content row no longer holds the form');
   assert.deepEqual(search('settings', '신청 항목 편집'), [], 'settings no longer offers the application fields');
   assert.deepEqual(search('settings', '참가 접수'), [], 'settings no longer offers the intake section');
   assert.deepEqual(search('participants', '신청 항목'), [], 'the roster is not where the form is edited');

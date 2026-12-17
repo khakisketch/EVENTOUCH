@@ -130,7 +130,8 @@ test("the 참가자 화면 disclosure is gone: the page has its own rail item", 
   // Reopened 2026-12-01: 참가자 화면 is a rail page (꾸미기·게시), so settings no longer repeats it.
   assert.doesNotMatch(source, /settings-page/u);
   assert.doesNotMatch(source, /pageDisclosure|pagePublishedAt|pageDraftVersion|참가자 화면으로 이동/u);
-  assert.match(source, /개요로 돌아가기/u);
+  // v1.2 (2026-12-17): 개요 is now the menu row 참가자 현황, so the way back names it.
+  assert.match(source, /참가자 현황으로 돌아가기/u);
 });
 
 test("the existing draft-guard passage names the dirty sections", () => {

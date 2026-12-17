@@ -48,7 +48,7 @@ test('H2/H4: the setup screen hides staff entries, /staff links and the login ad
   const ops = OPS();
   const parts = PARTS();
   for (const gone of [/id="ops-staff-assign"/u, /headingId="ops-staff"/u, /휴대폰 스태프/u, /스태프 로그인/u, /스태프 초대하기/u, /로그인 주소/u,
-    /\/staff[`"/]/u, /enterHref=/u, /copyStaffLink|staffLinkCopied/u, /에 스태프 배정/u, /데스크·스태프 배정 변경/u, /배정된 스태프 없음|담당 없음/u]) {
+    /(?<!booths)\/staff[`"/]/u, /enterHref=/u, /copyStaffLink|staffLinkCopied/u, /에 스태프 배정/u, /데스크·스태프 배정 변경/u, /배정된 스태프 없음|담당 없음/u]) {
     assert.doesNotMatch(ops, gone, `hidden in the setup screen: ${gone}`);
   }
   assert.doesNotMatch(parts, /휴대폰 스태프 없음/u);
@@ -93,7 +93,8 @@ test('H5: menu search words, help text and the design contracts carry the freeze
   const line = nav.split('\n').find((entry) => entry.includes('출입 관리 체크인')) ?? '';
   assert.ok(line, 'the 현장 관리 search words are present');
   assert.doesNotMatch(line, /스태프/u);
-  assert.match(line, /데스크 부스 현장 운영/u);
+  // v1.2 (2026-12-17): the booths are their own menu rows, so this row's search words keep the desk words only.
+  assert.match(line, /데스크 현장 운영/u);
   const help = read(`${APP}/help/page.tsx`);
   assert.doesNotMatch(help, /스태프/u, 'help names no staff entry');
   for (const doc of ['DESIGN.md', 'UX-CONTRACT.md']) {
@@ -183,8 +184,11 @@ test('H10: the live (보류) screen hides its /staff link, and the row chevron k
   assert.match(read(`${APP}/console/events/[id]/operations/operations.module.css`), /\.locationChevron \{ grid-column: 4;/u);
 });
 
-test('H11: the 행사 운영 switch keeps 44px segments and DESIGN.md says its header row is taller', () => {
-  assert.match(read(`${APP}/console/console-ui/ConsoleViewSwitch.tsx`), /ariaLabel="행사 운영 화면" roomy/u);
+// v1.2 (2026-12-17): the 행사 운영 switch (접수·입장 | 프로그램 | 부스 | 경품 지급) is gone, so no switch is `roomy` today; the 44px option and the
+// 36px rule for every other switch stay, and DESIGN.md keeps the exception for a desk switch that may return.
+test('H11: the view switch keeps its 44px (roomy) option and DESIGN.md says a roomy header row is taller', () => {
+  assert.match(read(`${APP}/console/console-ui/ConsoleViewSwitch.tsx`), /data-roomy=\{roomy \? "true" : undefined\}/u);
+  assert.doesNotMatch(read(`${APP}/console/console-ui/ConsoleViewSwitch.tsx`), /OnsiteViewSwitch/u, 'the desk switch is not drawn any more');
   assert.match(read(`${APP}/console/console-ui/console-view-switch.module.css`), /\.switch:not\(\[data-roomy="true"\]\) \.segment \{ min-height: 36px;/u);
   assert.match(read('DESIGN.md'), /현장 관리 switch \(입퇴장·데스크 \| 경품 지급\) is the one exception to the 36px segment/u);
 });

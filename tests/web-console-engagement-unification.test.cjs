@@ -40,7 +40,10 @@ test('unified-frame: every engagement page renders the shared frame, not a bespo
   };
   for (const file of ALL) {
     const source = read(file);
-    assert.match(source, new RegExp(`<ConsolePage pageId="${pageIds[file]}"`), `${file} uses the shared frame`);
+    // v1.2 (2026-12-17): the programs screen is one row per kind, so its frame takes the page id picked per route (listPageId, from the kind).
+    // 무대 진행 and 순위 투표 are two tabs of one screen, so the draws frame takes stagePageId.
+    const framePageId = file === PROGRAMS ? '\\{listPageId\\}' : file === DRAWS ? '\\{stagePageId\\}' : `"${pageIds[file]}"`;
+    assert.match(source, new RegExp(`<ConsolePage pageId=${framePageId}`), `${file} uses the shared frame`);
     assert.match(source, /eventName=\{state\.eventName\}/, `${file} passes the event name`);
     // Reopened 2026-12-01 (공통 부분 일관성): no screen header draws the event date line, so none passes it.
     assert.doesNotMatch(source, /meta=\{(?:state\.eventMeta|headerMeta)\}|headerMeta/, `${file} passes no date meta line to the frame`);

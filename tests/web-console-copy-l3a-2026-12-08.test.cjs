@@ -1,7 +1,7 @@
 'use strict';
 
 // L3a (2026-12-08, 콘솔 용어·설정 정합): the console names screens by the menu names it really has
-// (행사 운영 › 접수·입장 / 프로그램 / 부스 / 경품 지급, 개요), 네임택 is 명찰, and the 행사 설정 gaps (B6, C-19, C-11) hold.
+// (v1.2, 2026-12-17: the names are now the proposal's menu rows, read from the menu module: 체크In/Out 펄스, 라이브 이벤트 rows, 부스 이용 인증형, 참가자 현황), 네임택 is 명찰, and the 행사 설정 gaps (B6, C-19, C-11) hold.
 // Addresses, commands and permissions are untouched; this only fixes wording and the two small states.
 
 const { test } = require('node:test');
@@ -14,7 +14,7 @@ const app = (rel) => fs.readFileSync(path.join(root, 'apps/web/app', rel), 'utf8
 const nav = require('../apps/web/app/console/console-navigation.ts');
 const EVENT = 'console/events/[id]/';
 
-test('B1: 현장 관리 is gone from the console screens it named; 접수·입장 and 행사 운영 replace it', () => {
+test('B1: 현장 관리 is gone from the console screens it named; 체크In/Out 펄스 and the menu rows replace it', () => {
   for (const file of [
     EVENT + 'EventOverview.tsx', EVENT + 'settings/SettingsWorkspace.tsx', EVENT + 'participants/ParticipantList.tsx',
     EVENT + 'participants/OnsiteEntry.tsx', EVENT + 'operations/EntryHome.tsx', EVENT + 'operations/OperationsWorkspace.tsx', 'console/team/TeamWorkspace.tsx',
@@ -22,27 +22,38 @@ test('B1: 현장 관리 is gone from the console screens it named; 접수·입�
     const source = app(file).split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*)/u.test(line)).join('\n');
     assert.doesNotMatch(source, /현장 관리/u, `${file} no longer shows 현장 관리`);
   }
-  assert.match(app(EVENT + 'EventOverview.tsx'), />접수·입장 열기<\/Link>/u);
-  assert.match(app(EVENT + 'settings/SettingsWorkspace.tsx'), /부스 인증은 행사 운영의 부스에서 설정해요/u);
-  assert.match(app('console/team/TeamWorkspace.tsx'), /행사별 접수·입장 설정에서 지정합니다/u);
+  // v1.2 (2026-12-17): 접수·입장 is the menu row 체크In/Out 펄스; 행사 운영 › 부스 is 모바일 인터렉션 › 부스 이용 인증형 · 스탭 인증형.
+  const desk = nav.railLabel('operations');
+  assert.equal(desk, '체크In/Out 펄스');
+  assert.match(app(EVENT + 'EventOverview.tsx'), new RegExp(`>${desk} 열기</Link>`, 'u'));
+  assert.match(app(EVENT + 'settings/SettingsWorkspace.tsx'), new RegExp(`부스 인증은 모바일 인터렉션의 ${nav.railLabel('booths')}·${nav.railLabel('boothsStaff')}에서 설정해요`, 'u'));
+  assert.match(app('console/team/TeamWorkspace.tsx'), new RegExp(`행사별 ${desk} 설정에서 지정합니다`, 'u'));
 });
 
-test('C-04: 개요, 프로그램 and 부스 replace 운영 현황 and 참여 프로그램 in the console copy', () => {
+test('C-04: 참가자 현황 and the program rows replace 운영 현황 in the console copy; 참여 프로그램 stays only as the all-programs screen', () => {
   const overview = app(EVENT + 'EventOverview.tsx');
   assert.doesNotMatch(overview, /"[^"\n]*운영 현황[^"\n]*"|>[^<\n]*운영 현황[^<\n]*</u, 'no overview string says 운영 현황');
   assert.match(app(EVENT + 'operations/OperationsWorkspace.tsx'), /이 화면은 볼 수 있지만 추가·변경·게시할 수 없습니다/u);
   const settings = app(EVENT + 'settings/SettingsWorkspace.tsx');
-  assert.match(settings, /진행은 행사 운영의 프로그램에서 해요/u);
-  assert.match(settings, /개요로 돌아가기/u);
-  assert.doesNotMatch(settings, /현황으로 돌아가기/u);
-  assert.equal(nav.CONSOLE_PAGES.programs.label, '프로그램');
+  // v1.2 (2026-12-17): 프로그램 became the 라이브 이벤트 group's rows; the hints name where a program runs.
+  assert.match(settings, /진행은 라이브 이벤트에서 해요/u);
+  assert.match(settings, new RegExp(`${nav.railLabel('overview')}으로 돌아가기`, 'u'));
+  assert.doesNotMatch(settings, /운영 현황으로 돌아가기|개요로 돌아가기/u);
+  assert.equal(nav.menuGroupOf('programsQuiz').label, '라이브 이벤트');
+  assert.equal(nav.CONSOLE_PAGES.programs.label, '참여 프로그램');
 });
 
-test('C-04 ③: the menu search names the screen 프로그램 and still finds it by the old name 참여 프로그램', () => {
-  const lead = (query) => nav.eventMenuShortcuts('operations', 'demo event', query).map(({ label, pageId }) => [label, pageId]);
-  assert.deepEqual(lead('추첨')[0], ['프로그램', 'programs']);
-  assert.deepEqual(lead('참여 프로그램'), [['프로그램', 'programs']], 'the retired name is only a search alias');
-  assert.ok(nav.matchesEventMenu('operations', '프로그램'));
+test('C-04 ③: the menu search finds each program row by its work word and still finds the old names 프로그램 · 참여 프로그램', () => {
+  // v1.2 (2026-12-17): the 프로그램 screen is split into one row per kind; the retired names stay search aliases for all of them.
+  assert.ok(nav.matchesEventMenu('programsDraw', '추첨'));
+  assert.ok(nav.matchesEventMenu('programsQuiz', '퀴즈'));
+  for (const pageId of ['programsDraw', 'programsPoll', 'programsQuiz', 'programsQa', 'programsSurvey']) {
+    assert.ok(nav.matchesEventMenu(pageId, '프로그램'), `${pageId} is found by 프로그램`);
+    assert.ok(nav.matchesEventMenu(pageId, '참여 프로그램'), `${pageId} is found by the retired name 참여 프로그램`);
+  }
+  // 참여 프로그램 전체 has no row: the dashboard row leads to it as a shortcut.
+  const lead = nav.eventMenuShortcuts('overview', 'demo event', '참여 프로그램').map(({ label, pageId }) => [label, pageId]);
+  assert.deepEqual(lead, [['참여 프로그램', 'programs']]);
 });
 
 test('C-12: the roster prints a 명찰, and 네임택 still finds the roster in the menu search', () => {
@@ -78,9 +89,10 @@ test('C-19: a read-only account sees the reason as a notice at the top of 행사
 test('C-03/E-12/E-23: the help page names the real menu and its footer links reach 44px; a signed-in operator gets 콘솔로', () => {
   const help = app('help/page.tsx');
   assert.doesNotMatch(help, /현장 관리|안내 내용|화면 디자인/u);
-  assert.match(help, /행사 운영 &rsaquo; 프로그램/u);
-  assert.match(help, /&ldquo;행사 운영&rdquo;에서 &ldquo;접수·입장&rdquo;을 씁니다/u);
-  assert.match(help, /&ldquo;행사 운영&rdquo; 위쪽의 &ldquo;경품 지급&rdquo;/u);
+  // v1.2 (2026-12-17): the help page names the proposal's groups and rows.
+  assert.match(help, /<strong>라이브 이벤트\.<\/strong>/u);
+  assert.match(help, /&ldquo;참가자 관리&rdquo;에서 &ldquo;체크In\/Out 펄스&rdquo;를 씁니다/u);
+  assert.match(help, /&ldquo;럭키드로우&rdquo; 위쪽의 &ldquo;경품 지급&rdquo;/u);
   const css = app('ui/document-page.module.css');
   assert.match(css, /\.foot a \{\s*display: inline-flex;\s*min-height: var\(--control-min-size\);\s*align-items: center;/u);
   const document = app('ui/DocumentPage.tsx');
