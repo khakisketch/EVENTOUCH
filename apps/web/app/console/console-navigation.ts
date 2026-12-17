@@ -47,7 +47,8 @@ export type ConsolePageId =
   | "rewards"
   | "settings"
   | "reports"
-  | "analysis";
+  | "analysis"
+  | "screensStatus";
 
 export type ConsolePageScope = "organization" | "event";
 
@@ -109,6 +110,7 @@ export const CONSOLE_PAGES: Record<ConsolePageId, ConsolePageMeta> = {
   settings: { label: "기본 설정", title: "기본 설정", description: "행사 기본 정보와 운영 기능을 관리합니다.", scope: "event", layout: "workspace" },
   reports: { label: "결과 보고서", title: "결과 보고서", description: "행사 통계와 현장 기록을 정리하고 결과 보고서를 작성합니다.", scope: "event", layout: "workspace" },
   analysis: { label: "기간 분석", title: "기간 분석", scope: "event", layout: "workspace" },
+  screensStatus: { label: "대형 화면 현황", title: "대형 화면 현황", description: "행사 대형 화면과 별도 모니터 화면이 지금 무엇을 보여 주는지 실시간으로 확인합니다.", scope: "event", layout: "workspace" },
 };
 
 export type EventMenuGroup = {
@@ -128,7 +130,7 @@ export type EventMenuGroup = {
 export const EVENT_MENU_GROUPS: readonly EventMenuGroup[] = [
   { id: "dashboard", label: "대시보드", items: ["overview"] },
   { id: "participants", label: "참가자 관리", items: ["participants", "participantOnsite", "operations"] },
-  { id: "live", label: "라이브 이벤트", items: ["programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey"] },
+  { id: "live", label: "라이브 이벤트", items: ["programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "screensStatus"] },
   { id: "messages", label: "알림 메시지", items: ["messageTemplates", "messages", "messageScheduled"] },
   { id: "interaction", label: "모바일 인터렉션", items: ["booths", "boothsStaff", "programsPhoto"] },
   { id: "settings", label: "행사 설정", items: ["settings", "form", "content", "contentProgram", "contentVenue", "programsBoard", "attendeePage"] },
@@ -204,6 +206,7 @@ const PAGE_FEATURE_ANY: Partial<Record<ConsolePageId, readonly string[]>> = {
   draws: ["draw", "poll"],
   drawsVote: ["poll"],
   programs: PROGRAM_TAB_FEATURES,
+  screensStatus: ["screen"],
 };
 /**
  * v1.2 step 5 (owner): the feature rows (럭키드로우 … 스탭 인증형) are always in the menu; their screen carries the 사용함/사용안함 switch.
@@ -318,6 +321,7 @@ const EVENT_MENU_TERMS: Partial<Record<ConsolePageId, string>> = {
   messages: "메시지 문자 발송 SMS LMS MMS 알림톡 예약 발송 관리 발송 기록",
   messageTemplates: "메시지 템플릿 문구 안내 문자 자동 안내 자동 발송 알림 문구",
   messageScheduled: "메시지 발송 예정 예약 발송 대기 예약 목록",
+  screensStatus: "대형 화면 현황 독립 모니터 별도 모니터 전광판 행사장 화면 실시간 지금 보여 주는 화면 연결 상태 미리보기",
   operations: "행사 운영 접수·입장 접수 입장 출입 관리 체크인 체크아웃 입장 퇴장 데스크 현장 운영 펄스 QR 스캔",
   draws: "추첨 투표 당첨 룰렛 럭키번호 무대 순위 무대 진행 추첨·투표",
   drawsVote: "순위 투표 투표 순위 무대 투표",
@@ -437,6 +441,7 @@ export const EVENT_PAGE_PATHS: Record<Exclude<ConsolePageId, "events" | "clients
   settings: "settings",
   reports: "reports",
   analysis: "analysis",
+  screensStatus: "screens-status",
 };
 
 /**

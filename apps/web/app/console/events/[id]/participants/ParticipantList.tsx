@@ -20,6 +20,7 @@ import { useEventReceipts } from "../../../../../lib/use-event-receipts";
 import ConsolePage from "../../../console-ui/ConsolePage";
 import ConsoleToolbar from "../../../console-ui/ConsoleToolbar";
 import ConsoleFeedback from "../../../console-ui/ConsoleFeedback";
+import ConsoleNotice from "../../../console-ui/ConsoleNotice";
 import ConsoleDialog from "../../../console-ui/ConsoleDialog";
 import ConsoleFormActions from "../../../console-ui/ConsoleFormActions";
 import {
@@ -42,7 +43,7 @@ import ParticipantEditor from "./ParticipantEditor";
 import ImportWizard from "./import/ImportWizard";
 import CompanyField from "./CompanyField";
 import RosterAddAnswers from "./RosterAddAnswers";
-import { readRosterAddForm, reconcileRosterAddAnswers, rosterAddAnswerPayload, rosterAddHasAnswers, rosterAddMissing, type RosterAddAnswers as AddAnswers, type RosterAddForm } from "../../../../../lib/roster-add-form";
+import { rosterAddFormAhead, readRosterAddForm, reconcileRosterAddAnswers, rosterAddAnswerPayload, rosterAddHasAnswers, rosterAddMissing, type RosterAddAnswers as AddAnswers, type RosterAddForm } from "../../../../../lib/roster-add-form";
 import { emailLooksValid } from "../../../../../lib/contact-normalize.cjs";
 import BulkCancelDialog from "./BulkCancelDialog";
 import TicketReissue from "./TicketReissue";
@@ -128,6 +129,8 @@ type ListState =
       publishedFields: ExportField[];
       // The published application form the 참가자 추가 dialog asks, read from the same bootstrap.
       addForm: RosterAddForm;
+      // The saved application form is newer than the published one: 참가자 추가 asks the published one.
+      addFormAhead: boolean;
       exportIssue: "fields" | "roster" | "answers" | null;
       groups: string[];
       role: string;
@@ -1211,6 +1214,7 @@ export default function ParticipantList({ eventId, register = false }: { eventId
         people,
         publishedFields,
         addForm,
+        addFormAhead: rosterAddFormAhead(workspace),
         exportIssue,
         groups,
         role,
@@ -3293,6 +3297,11 @@ export default function ParticipantList({ eventId, register = false }: { eventId
               onChange={(value) => setAddDraft({ ...addDraft, registrationType: value })}
               options={[{ value: "ONSITE", label: "현장 등록" }, { value: "PRE", label: "사전 등록" }]}
               hint="사전 등록은 이름이 이미 정해진 명단, 현장 등록은 당일 현장에서 추가하는 참가자입니다." />
+            {addReady && !addFormBlocked && state.addFormAhead ? (
+              <ConsoleNotice tone="info" role="status" roleOn="body" action={{ label: "신청 양식 열기", href: `/console/events/${encodeURIComponent(eventId)}/form` }}>
+                신청 양식에 게시하지 않은 변경이 있습니다. 신청 양식에서 게시하면 여기에도 반영됩니다.
+              </ConsoleNotice>
+            ) : null}
             {addReady && !addFormBlocked ? <RosterAddAnswers fields={addReady.fields} answers={addDraft.answers} errorField={addError?.field ?? null}
               onChange={(id, value) => setAddDraft((draft) => ({ ...draft, answers: { ...draft.answers, [id]: value } }))} /> : null}
             </fieldset>

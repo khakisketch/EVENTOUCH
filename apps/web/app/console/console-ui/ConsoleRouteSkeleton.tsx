@@ -41,6 +41,7 @@ export const ROUTE_SKELETON_SHAPES: Record<ConsolePageId, ConsoleSkeletonShape> 
   messages: "list",
   messageTemplates: "list",
   messageScheduled: "list",
+  screensStatus: "cards",
   messageCompose: "form",
   operations: "list",
   live: "cards",

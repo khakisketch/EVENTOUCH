@@ -533,8 +533,10 @@ export default function ConsoleShell({ children }: { children: React.ReactNode }
   const staffViewer = shellData ? shellData.role === "STAFF" : null;
   const shellEventName = showCurrentEvent ? shellData?.currentEventName ?? null : null;
   const viewContext = useMemo(
-    () => ({ eventFeatures: scopedHere ? eventFeatures : null, canManageEvidencePhotos, eventName: shellEventName, staffViewer }),
-    [scopedHere, eventFeatures, canManageEvidencePhotos, shellEventName, staffViewer],
+    () => ({ eventFeatures: scopedHere ? eventFeatures : null, canManageEvidencePhotos, eventName: shellEventName, staffViewer,
+      eventSlug: scopedHere ? shellData?.currentEventMeta?.slug ?? null : null,
+      eventPublic: scopedHere && eventMeta ? ["READY", "LIVE", "ENDED"].includes(eventMeta.stage ?? "") : null }),
+    [scopedHere, eventFeatures, canManageEvidencePhotos, shellEventName, staffViewer, shellData?.currentEventMeta?.slug, eventMeta],
   );
   const switcherPending = showOperatorNavBadges ? shellData?.pendingByEvent : undefined;
   const otherEventsPending = Object.entries(switcherPending ?? {})

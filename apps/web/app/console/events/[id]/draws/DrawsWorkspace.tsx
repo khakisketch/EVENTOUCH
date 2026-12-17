@@ -5,6 +5,7 @@ import ProductButton from "../../../../ui/ProductButton";
 import ValidatedForm from "../../../../ui/ValidatedForm";
 
 import { useEffect, useRef, useState } from "react";
+import { FEATURES_CHANGED_EVENT } from "../../../console-ui/FeatureUseSwitch";
 import ProductLink from "../../../../ui/ProductLink";
 import { parseProgramScreen, reviewedDisplaySnapshot, screenNowLabel, type ProgramScreen } from "../programs/program-display";
 import { useRouter } from "next/navigation";
@@ -22,6 +23,7 @@ import ProgramTypeIcon from "../programs/ProgramIcons";
 import { FollowScreenNote, followScreenSuffix, useFollowScreenCount } from "../programs/follow-screens";
 import { boardShowsProgram, programSpinning, spinTarget } from "../live/live-schedule";
 import DrawStyleSettings, { type DrawStyleValue } from "./DrawStyleSettings";
+import DeviceFrame from "../../../console-ui/DeviceFrame";
 import StagePreview, { type StageScene } from "./StagePreview";
 import ConsoleStatePanel, { type ConsoleStateReason } from "../../../console-ui/ConsoleStatePanel";
 import ConsoleEmptyState from "../../../console-ui/ConsoleEmptyState";
@@ -256,6 +258,13 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
   // A card's next-step button selects its card, then moves focus into the folded setup it points at
   // (the settings stay the existing forms; no new write path).
   const [focusRequest, setFocusRequest] = useState<{ detailsIds: string[]; fieldId: string } | null>(null);
+  // 화면 위 「사용함/사용안함」 스위치가 기능을 바꾸면 이 화면의 기능 상태도 다시 읽는다. 다시 읽지 않으면 켠 기능을 꺼진 것으로 막는다.
+  useEffect(() => {
+    const refresh = () => { void load(true); };
+    window.addEventListener(FEATURES_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(FEATURES_CHANGED_EVENT, refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventId]);
   useEffect(() => {
     if (!focusRequest) return;
     const frame = window.requestAnimationFrame(() => {
@@ -320,6 +329,14 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
     | { kind: "lucky"; summary: string }
     | { kind: "roulette"; summary: string }
   | null>(null);
+  // 확인 칸은 화면 위쪽에 열린다. 아래쪽 「멈추고 추첨」 등을 누른 사람이 못 보고 지나치지 않게 열리면 그 칸으로 옮기고 확인 버튼에 초점을 둔다.
+  const confirmRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!pendingConfirm || !confirmRef.current) return;
+    confirmRef.current.scrollIntoView({ block: "center", behavior: "smooth" });
+    const primary = confirmRef.current.querySelector<HTMLButtonElement>("button:not([disabled])");
+    primary?.focus({ preventScroll: true });
+  }, [pendingConfirm]);
   const [teamName, setTeamName] = useState("");
   const [programName, setProgramName] = useState("");
   const [programQuota, setProgramQuota] = useState("");
@@ -1910,6 +1927,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
       ) : null}
 
       {pendingConfirm ? (
+        <div ref={confirmRef} data-draw-confirm>
         <ConsoleConfirm
           summary={pendingConfirm.kind === "programStatus"
             ? `“${pendingConfirm.program.name}” 추첨을 ${pendingConfirm.status === "OPEN" ? "시작" : pendingConfirm.status === "CLOSED" ? "종료" : "준비로 되돌릴까요"}?`
@@ -1943,6 +1961,7 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
           }}
           onCancel={() => { if (pendingConfirm.kind === "lucky") luckyDraftRef.current = null; setPendingConfirm(null); }}
         />
+        </div>
       ) : null}
 
       {(() => {
@@ -2044,6 +2063,9 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
         const heroPrimary = emptyMode && activeRow.next !== null;
 
         let scene: StageScene;
+        // 대형 화면이 지금 이 추첨 장면을 보이면 실제 화면(/screen/:slug)을 미리보기로 쓴다(회전·결과가 실시간으로 보인다).
+        const liveBoardHref = kind === "program" && program && screenEnabled && state.screen.slug && boardShowsProgram(state.screen, program)
+          ? `/screen/${encodeURIComponent(state.screen.slug)}` : null;
         let sceneLabel: string;
         let stageInfoNode: React.ReactNode = null;
         let stageNotesNode: React.ReactNode = null;
@@ -2147,6 +2169,8 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                         )}
                       </div>
                     ) : null}
+                    {/* 회전 중에는 무엇이 일어나고 있고 다음에 무엇을 누르는지 늘 보인다(알림은 잠깐 뜨고 사라진다). */}
+                    {program.status === "OPEN" && remaining > 0 && spinning ? <p className={styles.spinHint} role="status" data-draw-spin-hint>대형 화면에서 번호가 돌고 있습니다. 「멈추고 추첨」을 누르면 당첨자가 정해져 화면에 나옵니다.</p> : null}
                     <div className={styles.actFoot}>
                       {program.status === "OPEN" && remaining > 0 && spinning ? (
                         <ProductButton type="button" variant="ghost" className={styles.stageButton} data-draw-spin-cancel disabled={busy !== null || writeLocked} onClick={() => void cancelSpin(program)}>{busy === `unspin:${program.id}` ? "회전 취소 중" : "회전 취소"}</ProductButton>
@@ -2625,8 +2649,11 @@ export default function DrawsWorkspace({ eventId, focus = "draw" }: { eventId: s
                 </div>
               ) : (
                 <div className={styles.stagePreview}>
-                  <div className={styles.previewCap}><span>청중 화면 · {scene.kind === "board" ? "전광판" : "참가자 폰"}</span></div>
-                  <StagePreview scene={scene} label={sceneLabel} event={eventLabel} />
+                  <div className={styles.previewCap}><span>청중 화면 · {liveBoardHref ? "대형 화면 실시간" : scene.kind === "board" ? "전광판" : "참가자 폰"}</span></div>
+                  {/* 이 추첨이 대형 화면에 떠 있으면(띄움·회전 중) 실제 대형 화면을 그대로 보여 회전·결과가 실시간으로 보인다. 아니면 기존 다시 그리기. */}
+                  {liveBoardHref ? (
+                    <DeviceFrame variant="screen" fixed maxDisplayWidth={640} scrollLabel="대형 화면 실시간 미리보기"><iframe className={styles.liveBoard} src={liveBoardHref} title="대형 화면 실시간 미리보기" tabIndex={-1} /></DeviceFrame>
+                  ) : <StagePreview scene={scene} label={sceneLabel} event={eventLabel} />}
                 </div>
               )}
               {featureOffNote ? <p className={styles.featureOff}>{featureOffNote}</p> : emptyMode ? (

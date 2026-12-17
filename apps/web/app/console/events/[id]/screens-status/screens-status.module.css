@@ -1,0 +1,13 @@
+/* 대형 화면 현황: 화면마다 카드 하나. 넓은 화면은 여러 열, 390px에서는 한 줄에 하나. */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: var(--s4); margin: 0; padding: 0; list-style: none; }
+.card { display: grid; align-content: start; gap: var(--s2); min-width: 0; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); word-break: keep-all; overflow-wrap: anywhere; }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); min-width: 0; }
+.name { flex: 1 1 10ch; min-width: 0; margin: 0; font-size: var(--text-md); font-weight: var(--fw-strong); }
+.shows { margin: 0; color: var(--ink); font-size: var(--text-sm); }
+.note { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+/* DeviceFrame lays out at its full size before scaling: keep that overflow inside the card. */
+.frameFit { width: 100%; overflow: clip; overflow-clip-margin: var(--s3); }
+.preview { display: block; width: 1280px; height: 720px; border: 0; background: var(--stage); pointer-events: none; }
+.change { display: grid; gap: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--line); }
+.change [data-product-variant], .change select { min-height: 44px; }

@@ -91,7 +91,7 @@ test('navigation exposes rail order, root ids and existing routes', () => {
   assert.match(nav, /export const EVENT_RAIL_PAGE_IDS: readonly ConsolePageId\[\] = EVENT_MENU_GROUPS\.flatMap\(\(group\) => group\.items\);/u, 'the rows are the groups flattened');
   assert.doesNotMatch(nav, /EVENT_PINNED_PAGE_IDS/u, 'no pinned page any more');
   assert.equal(menu.EVENT_MENU_GROUPS.length, 7);
-  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 24);
+  assert.equal(menu.EVENT_RAIL_PAGE_IDS.length, 25);
   assert.doesNotMatch(nav, /EVENT_HUBS|ConsoleHub|consoleHubForPage/u, 'the old hub groups are gone');
   // Pages that exist and resolve but have no menu row of their own: each lives under a row (railPageFor) or under none.
   assert.deepEqual(
@@ -419,7 +419,7 @@ test('common header contract: entered screens, refresh hint, phone title row, ch
   assert.equal(cssDeclarations(css, `${tabsHeader} .pageTitleGroup`, '(max-width: 768px)')['flex-wrap'], 'nowrap');
   // W10: which screens keep the buttons under the description is one list in the shared frame (several buttons no menu can take).
   // v1.2 (2026-12-17): the list also names the thin content and program-kind screens.
-  assert.match(readUi('ConsolePage.tsx'), /ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId\[\] = \[\s*"content", "contentProgram", "contentVenue", "attendeePage", "form", "reports",\s*"programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard",\s*\];/u);
+  assert.match(readUi('ConsolePage.tsx'), /ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId\[\] = \[\s*"content", "contentProgram", "contentVenue", "attendeePage", "form", "reports",\s*"programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "screensStatus",\s*\];/u);
   // L1 (review): the skeleton's chip room is the same list, not a second copy.
   assert.match(readUi('ConsolePage.tsx'), /export const ACTIONS_BELOW_PAGE_IDS/u);
   assert.match(readUi('ConsoleRouteSkeleton.tsx'), /import ConsolePage, \{ ACTIONS_BELOW_PAGE_IDS \} from "\.\/ConsolePage";[\s\S]*const CHIP_PAGE_IDS: readonly ConsolePageId\[\] = ACTIONS_BELOW_PAGE_IDS;/u);

@@ -4,6 +4,7 @@ import ValidatedForm from "../../../../ui/ValidatedForm";
 import ProductButton from "../../../../ui/ProductButton";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { FEATURES_CHANGED_EVENT } from "../../../console-ui/FeatureUseSwitch";
 import ProductLink from "../../../../ui/ProductLink";
 import { useRouter } from "next/navigation";
 import { loginHrefForLocation } from "../../../../auth-redirect";
@@ -556,6 +557,13 @@ export default function ContentWorkspace({ eventId, initialTab = "notice" }: { e
   const [contentRecoveryError, setContentRecoveryError] = useState<string | null>(null);
   const otherContentReceipt = useEventReceipts(eventId).some((item) =>
     ["notice.save", "program.save", "venue.save", "timetable.save", "notice.publish", "program.publish", "venue.publish", "notice.publish-reviewed", "program.publish-reviewed", "venue.publish-reviewed"].includes(item.command) && item.commandId !== pendingContentRef.current?.commandId);
+  // 화면 위 「사용함/사용안함」 스위치가 기능을 바꾸면 이 화면의 기능 상태도 다시 읽는다. 다시 읽지 않으면 켠 기능을 꺼진 것으로 막는다.
+  useEffect(() => {
+    const refresh = () => { void load(true); };
+    window.addEventListener(FEATURES_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(FEATURES_CHANGED_EVENT, refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventId]);
   useEffect(() => {
     if (!pendingContent || pendingContent.eventId !== eventId) return;
     return manageOperatorReceipt(pendingContent.commandId);

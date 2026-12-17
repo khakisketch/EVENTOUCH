@@ -199,3 +199,16 @@ test('the dialog keeps one primary and adds no new button', () => {
   assert.doesNotMatch(answers, /<button|ProductButton|button-secondary/);
   assert.match(dialog, /<RosterAddAnswers /);
 });
+
+test('the dialog says so when the saved form is newer than the published one, and says nothing when it cannot tell', () => {
+  const { rosterAddFormAhead } = load('lib/roster-add-form.ts');
+  assert.equal(rosterAddFormAhead({ formVersion: 7, publishedVersion: 5 }), true);
+  assert.equal(rosterAddFormAhead({ formVersion: 5, publishedVersion: 5 }), false);
+  assert.equal(rosterAddFormAhead({ publishedVersion: 5 }), false);
+  assert.equal(rosterAddFormAhead({ formVersion: "7", publishedVersion: 5 }), false);
+  assert.equal(rosterAddFormAhead({ formVersion: 3, publishedVersion: 0 }), false);
+  const dialog = listSource.slice(listSource.indexOf('title="참가자 추가"'), listSource.indexOf('title="그룹 지정"'));
+  assert.match(dialog, /state\.addFormAhead/);
+  assert.match(dialog, /신청 양식에 게시하지 않은 변경이 있습니다\. 신청 양식에서 게시하면 여기에도 반영됩니다\./);
+  assert.match(dialog, /\/form`/);
+});
