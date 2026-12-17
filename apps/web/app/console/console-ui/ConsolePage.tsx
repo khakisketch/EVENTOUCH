@@ -62,7 +62,7 @@ function closePageFor(pageId: ConsolePageId): string {
  */
 export const ACTIONS_BELOW_PAGE_IDS: readonly ConsolePageId[] = [
   "content", "contentProgram", "contentVenue", "attendeePage", "form", "reports",
-  "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard",
+  "programs", "programsDraw", "programsPoll", "programsQuiz", "programsQa", "programsSurvey", "programsPhoto", "programsBoard", "screensStatus",
 ];
 
 /**

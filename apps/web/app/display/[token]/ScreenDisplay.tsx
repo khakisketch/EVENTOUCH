@@ -76,11 +76,8 @@ function BoardScene({ envelope, stale, offsetMs, lastGoodMs, publicBase }: {
   return <Board slug={slug} publicBase={publicBase} external={feed} readOnly />;
 }
 
-export default function ScreenDisplay({ token, publicBase = null }: { token: string; publicBase?: string | null }) {
-  // A venue screen stays lit for the whole event.
-  useScreenWakeLock(true);
-  const state = useScreenFeed(token);
-  const view = selectView(state);
+// 한 장면을 그린다. 독립 스크린 주소(ScreenDisplay)와 운영자 현황의 미리보기가 같은 그리기를 쓴다.
+export function ScreenStage({ view, publicBase = null }: { view: ScreenView; publicBase?: string | null }) {
   if (view.kind !== "scene") return <StandbyStage view={view} />;
   const { envelope, stale, items, offsetMs, lastGoodMs } = view;
   const kind = envelope.screen.kind;
@@ -98,4 +95,11 @@ export default function ScreenDisplay({ token, publicBase = null }: { token: str
   }
   if (envelope.welcome) return <WelcomeScene data={envelope.welcome} stale={stale} lastGoodMs={lastGoodMs} offsetMs={offsetMs} />;
   return <StandbyStage view={{ kind: "unavailable" }} />;
+}
+
+export default function ScreenDisplay({ token, publicBase = null }: { token: string; publicBase?: string | null }) {
+  // A venue screen stays lit for the whole event.
+  useScreenWakeLock(true);
+  const state = useScreenFeed(token);
+  return <ScreenStage view={selectView(state)} publicBase={publicBase} />;
 }

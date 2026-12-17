@@ -279,6 +279,24 @@ async function handleApi(req, res, store, urlPath, security = {}) {
     }
   }
 
+  // 한 스크린이 지금 받는 화면(봉투)을 운영자가 본다. 토큰 없이 같은 권한 검사(screen.read + 운영자)를 쓴다.
+  if (parts[1] === 'events' && parts.length === 6 && parts[3] === 'screens' && parts[5] === 'view' && req.method === 'GET' && database && state) {
+    res.setHeader('cache-control', 'no-store');
+    try {
+      const account = await requireUser(auth, req);
+      const eventId = decodedSegment(parts[2]);
+      const screenId = decodedSegment(parts[4]);
+      if (!eventId) return err(res, 404, '요청한 행사를 찾을 수 없습니다');
+      if (!screenId) return err(res, 404, '이 스크린을 찾을 수 없습니다');
+      await access.authorize({ account, eventId, command: 'screen.read', forWrite: false });
+      const envelope = await require('./commands/screens').createScreenReads(database).readScreenView({ eventId, screenId, account });
+      stampOrg(res, account);
+      return sendJson(res, 200, envelope);
+    } catch (error) {
+      return failed(req, res, error, failureMessage(error, '스크린 화면을 불러오지 못했습니다'), error.field, error.code);
+    }
+  }
+
   // One participant's details for a desk screen (server/commands/operations.js readDeskParticipant).
   if (parts[1] === 'events' && parts[3] === 'desks' && parts[5] === 'participants' && parts.length === 7 &&
       req.method === 'GET' && operationsCommands) {

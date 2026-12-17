@@ -89,6 +89,7 @@ test('the first-paint skeleton body is the shape each screen draws for itself, b
     settings: ['console/events/[id]/settings/SettingsWorkspace.tsx', 'form'],
     reports: ['console/events/[id]/reports/ReportsWorkspace.tsx', 'overview'],
     analysis: ['console/events/[id]/analysis/PeriodAnalysisWorkspace.tsx', 'overview'],
+    screensStatus: ['console/events/[id]/screens-status/ScreensStatusWorkspace.tsx', 'cards'],
   };
   const navigation = read('console/console-navigation.ts');
   const union = navigation.slice(navigation.indexOf('export type ConsolePageId'), navigation.indexOf('export type ConsolePageScope'));

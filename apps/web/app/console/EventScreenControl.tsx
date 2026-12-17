@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import ProductButton from "../ui/ProductButton";
+import ProductLink from "../ui/ProductLink";
 import ConsoleDialog from "./console-ui/ConsoleDialog";
 import ConsoleNotice from "./console-ui/ConsoleNotice";
 import { consoleFetch, subscribeConsoleFreshness } from "../../lib/console-api";
@@ -50,7 +51,12 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
     active.current = true;
     void refresh();
     const unsubscribe = subscribeConsoleFreshness(() => { void refresh(); });
-    const openFor = (event: Event) => { if ((event as CustomEvent).detail?.eventId === eventId) setOpen(true); };
+    const openFor = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (detail?.eventId !== eventId) return;
+      if (detail.tab === "screens") setTab("screens");
+      setOpen(true);
+    };
     window.addEventListener("eventouch:open-screen-control", openFor);
     return () => { active.current = false; ++reading.current; unsubscribe(); window.removeEventListener("eventouch:open-screen-control", openFor); };
   }, [eventId, refresh]);
@@ -92,6 +98,7 @@ export default function EventScreenControl({eventId, canDisplay, canScreenPolicy
     {open ? <ConsoleDialog title="대형 화면" presentation="drawer" onClose={() => { setOpen(false); setTab("event"); }} busy={busy || panelBusy}
       footer={<>
         <ProductButton type="button" variant="ghost" disabled={busy || panelBusy} onClick={() => { setOpen(false); setTab("event"); }}>닫기</ProductButton>
+        <ProductLink variant="ghost" href={`/console/events/${encodeURIComponent(eventId)}/screens-status`} onClick={() => { setOpen(false); setTab("event"); }}>모든 화면 현황</ProductLink>
         {tab === "event" && screen?.screenOn && canDisplay ? <ProductButton type="button" variant="ghost" disabled={locked} onClick={() => void send({hidden:!screen.hidden})}>{screen.hidden ? "화면 복원" : "화면 가리기"}</ProductButton> : null}
       </>}>
       <div className={screensStyles.tabs}>

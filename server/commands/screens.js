@@ -6,7 +6,7 @@
 
 const crypto = require('node:crypto');
 const { resolveDisplayTarget } = require('./engagement');
-const { screenPresence, PRESENCE_CONNECTED_MS, CHECKIN_SECONDS_MIN, CHECKIN_SECONDS_MAX, CHECKIN_SECONDS_DEFAULT } = require('../screen-projection');
+const { evaluateScreen, screenPresence, PRESENCE_CONNECTED_MS, CHECKIN_SECONDS_MIN, CHECKIN_SECONDS_MAX, CHECKIN_SECONDS_DEFAULT } = require('../screen-projection');
 const { failure, list } = require('./shared.ts');
 
 const COMMANDS = new Set([
@@ -301,6 +301,23 @@ async function apply(ctx) {
   }
 }
 
+// 콘솔 읽기 권한: 운영자만(AGENCY 또는 이 행사 멤버십이 있는 MANAGER). 목록과 화면 보기가 같은 검사를 쓴다.
+async function requireScreenOperator(client, account, row) {
+  const { resolveEventAuthority } = require('../tenancy');
+  let scope;
+  try {
+    scope = await resolveEventAuthority(client, account, row.id, { requireHeaders: false });
+  } catch (error) {
+    throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
+  }
+  if (scope.role === 'MANAGER') {
+    const member = await client.query('SELECT 1 FROM memberships WHERE account_id = $1 AND event_id = $2 LIMIT 1', [String(account.id), row.id]);
+    if (!member.rowCount) throw failure(403, '권한을 확인하세요');
+  } else if (scope.role !== 'AGENCY') {
+    throw failure(403, '권한을 확인하세요');
+  }
+}
+
 // 콘솔 목록 읽기: 스크린 설정 + 마지막 통신. 운영자만(AGENCY 또는 이 행사 멤버십이 있는 MANAGER).
 function createScreenReads(database) {
   async function readScreens({ eventId, account }) {
@@ -313,19 +330,7 @@ function createScreenReads(database) {
       );
       const row = found.rows[0];
       if (!row) throw failure(404, '요청한 행사를 찾을 수 없습니다.');
-      const { resolveEventAuthority } = require('../tenancy');
-      let scope;
-      try {
-        scope = await resolveEventAuthority(client, account, row.id, { requireHeaders: false });
-      } catch (error) {
-        throw failure(error.status || 403, error.message || '권한을 확인하세요', undefined, error.code);
-      }
-      if (scope.role === 'MANAGER') {
-        const member = await client.query('SELECT 1 FROM memberships WHERE account_id = $1 AND event_id = $2 LIMIT 1', [String(account.id), row.id]);
-        if (!member.rowCount) throw failure(403, '권한을 확인하세요');
-      } else if (scope.role !== 'AGENCY') {
-        throw failure(403, '권한을 확인하세요');
-      }
+      await requireScreenOperator(client, account, row);
       // 마지막 통신은 가장 최근 주소의 기록이다. 서버(DB) 시각으로 판정해 기기 시계 차이가 끼지 않는다.
       const presence = await client.query(
         `SELECT DISTINCT ON (screen_id) screen_id, last_seen_at, last_transport, now() AS db_now
@@ -354,7 +359,27 @@ function createScreenReads(database) {
       return { screens, screenPublic, serverTimeMs: nowMs, connectedWithinMs: PRESENCE_CONNECTED_MS };
     });
   }
-  return { readScreens };
+  // 운영자가 한 스크린이 지금 받는 봉투를 그대로 본다. 토큰이 없고 해시도 읽지 않으며, 장면은 공개 투영(createEventView)을 그대로 쓴다.
+  // 해제·삭제된 스크린은 404, 종료·보관된 행사는 410(주소가 받는 것과 같다).
+  async function readScreenView({ eventId, screenId, account }) {
+    if (!account || !account.id) throw failure(401, '로그인이 필요합니다');
+    return database.transaction(async (client) => {
+      const found = await client.query(
+        `SELECT e.id AS event_id, e.id, e.slug, e.payload AS event_payload, e.revision AS er,
+                w.payload AS workspace_payload, w.revision AS wr
+           FROM events e JOIN event_workspaces w ON w.event_id = e.id WHERE e.id = $1`,
+        [String(eventId)]
+      );
+      const row = found.rows[0];
+      if (!row) throw failure(404, '요청한 행사를 찾을 수 없습니다.');
+      await requireScreenOperator(client, account, row);
+      const verdict = evaluateScreen({ ...row, screen_id: String(screenId) }, Date.now());
+      if (verdict.kind === 'gone') throw failure(404, '이 스크린을 찾을 수 없습니다');
+      if (verdict.kind === 'closed') throw failure(410, '종료된 행사의 스크린입니다');
+      return verdict.envelope;
+    });
+  }
+  return { readScreens, readScreenView };
 }
 
 function liveScreensOf(workspace) {

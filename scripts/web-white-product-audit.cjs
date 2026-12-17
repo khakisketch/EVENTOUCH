@@ -64,6 +64,7 @@ const CONSOLE = [
   ['registration', '/console/events/:id/participants/registration', '#registration-band-title'],
   ['reports', '/console/events/:id/reports', { role: 'tab', name: /^보고서/ }],
   ['analysis', '/console/events/:id/analysis', '#period-preset-2'],
+  ['screens-status', '/console/events/:id/screens-status', '[data-console-page="screensStatus"]'],
 ];
 
 async function main() {
@@ -218,13 +219,13 @@ async function main() {
       for (const role of ['owner', 'public', 'staff']) {
         const context = await contextFor(role, width);
         const page = await context.newPage(); observe(page);
-        const routes = role === 'owner' ? [...CONSOLE, ['account-email', '/account/email', '.account-email-page h1'], ['account-password', '/account/password', '.account-password-page h1']] : role === 'public' ? publics : [
+        const routes = role === 'owner' ? [...CONSOLE, ['screen-preview', `/display/preview/${f.eventId}/${displayScreen.screen.id}`, '[data-scene="welcome"]'], ['account-email', '/account/email', '.account-email-page h1'], ['account-password', '/account/password', '.account-password-page h1']] : role === 'public' ? publics : [
           ['staff', '/staff', '.staff-assignment-list'], ['staff-work', `/staff/events/${f.eventId}`, '#staff-desk'],
         ];
         for (const [name, route, marker] of routes) {
           const target = route.replace(':id', f.eventId).replace(':kind', 'quiz');
           if (name === 'events') await page.goto(f.baseUrl + '/console', { waitUntil: 'networkidle' }); // AF1 (2026-12-14): a tab's first /console visit opens the single 진행 중 event's overview; pass it, then the directory shows.
-          await page.goto(f.baseUrl + target, { waitUntil: name === 'display' ? 'load' : 'networkidle' }); // 독립 스크린은 SSE를 계속 열어 두므로 networkidle이 오지 않는다.
+          await page.goto(f.baseUrl + target, { waitUntil: name === 'display' || name === 'screen-preview' ? 'load' : 'networkidle' }); // 독립 스크린은 SSE를 계속 열어 두므로 networkidle이 오지 않는다.
           const ready = typeof marker === 'string' ? page.locator(marker).first() : page.locator('main').getByRole(marker.role, { name: marker.name, exact: true });
           try {
             await ready.waitFor({ state: 'visible' });
