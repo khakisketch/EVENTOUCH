@@ -22,7 +22,7 @@ test("HD8: an idle visible desk screen re-reads the scope on a timer, on focus a
   assert.match(effect, /void load\(true, undefined, true\)/, "the poll is a quiet silent load");
 });
 
-test("HD8: the quiet read gives way to scans, commands, running loads and hidden tabs, and never raises a banner", () => {
+test("HD8: the quiet read gives way to scans, commands, running loads and hidden tabs; only a lost login raises the existing session band", () => {
   const blocked = slice("function quietBlocked()", "async function load(");
   for (const guard of ["visibilityState", "loadRequestRef.current", "scanBusyRef.current", "pendingScanRef.current", "pendingCorrectRef.current", "receiptRefreshRef.current", "directionConfirmRef.current", "pendingRewardCommandsRef"]) {
     assert.ok(blocked.includes(guard), `blocked while ${guard}`);
@@ -52,4 +52,19 @@ test("HD8: pressing the shown direction re-reads; a conflict re-reads and shows 
 
 test("HD8: staff accounts keep no toggle", () => {
   assert.match(slice("async function switchDirection(", "setSwitching(true)"), /!operatorViewer\) return;/);
+});
+
+test("HD8: the quiet read is event-scoped, at most once per 15 s, and skips the roster sheet, arrivals and reward commands", () => {
+  const poll = slice("quietReloadRef.current = () =>", "useEffect(");
+  for (const guard of ['entryMode === "roster"', "arrivalBusy", "rewardCollectingId !== null", "lastQuietLoadOkRef.current < DESK_POLL_MS"]) assert.ok(poll.includes(guard), guard);
+  assert.match(work, /readStaffBootstrap\(controller, signal, quiet \? requestedEvent : undefined\)/, "only the quiet read uses the one-event endpoint");
+  const boot = fs.readFileSync(path.join(__dirname, "..", "apps/web/app/staff/staff-bootstrap.ts"), "utf8");
+  assert.match(boot, /\/api\/events\/\$\{encodeURIComponent\(eventId\)\}\/bootstrap/);
+  assert.match(boot, /: "\/api\/bootstrap"/, "every other read keeps the full bootstrap");
+});
+
+test("HD8: a press that matches the fresh screen says so without implying a change", () => {
+  const body = slice("async function switchDirection(", "// Every desk command shares");
+  assert.match(body, /이미 \$\{next === "IN" \? "입장" : "퇴장"\} 업무입니다\./);
+  assert.doesNotMatch(body, /최신 상태로 맞췄습니다/);
 });

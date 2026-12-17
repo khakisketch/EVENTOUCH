@@ -33,7 +33,7 @@ async function burst(cdp, commands, gap = 0) {
 }
 
 // 한글 입력기가 켜진 키보드: 글자 키는 key=Process(229)로 오고 칸에는 한글이 들어간다. Shift 대문자는 한글 자모가 된다.
-async function imeScan(cdp, text, { doubleEnter = true, gap = 0 } = {}) {
+async function imeScan(cdp, text, { doubleEnter = true, gap = 0, enter = true } = {}) {
   await cdp.send('Runtime.evaluate', { expression: 'window.__enterValues = []' });
   const commands = [];
   for (const char of text) {
@@ -43,11 +43,13 @@ async function imeScan(cdp, text, { doubleEnter = true, gap = 0 } = {}) {
     commands.push(['Input.insertText', { text: /[a-z]/i.test(char) ? (shift ? 'ㅒ' : 'ㅁ') : char }]);
     commands.push(['Input.dispatchKeyEvent', { type: 'keyUp', ...base }]);
   }
-  const enter = { code: 'Enter', windowsVirtualKeyCode: 229 };
-  commands.push(['Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Process', ...enter }]);
-  commands.push(['Input.dispatchKeyEvent', { type: 'keyUp', key: 'Process', ...enter }]);
+  const enterKey = { code: 'Enter', windowsVirtualKeyCode: 229 };
+  if (enter) {
+    commands.push(['Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Process', ...enterKey }]);
+    commands.push(['Input.dispatchKeyEvent', { type: 'keyUp', key: 'Process', ...enterKey }]);
+  }
   // Chrome은 조합을 확정한 뒤 Enter를 한 번 더 보내기도 한다. 이 두 번째 Enter가 칸의 제출로 새지 않아야 한다.
-  if (doubleEnter) {
+  if (enter && doubleEnter) {
     commands.push(['Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }]);
     commands.push(['Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }]);
   }
@@ -93,7 +95,7 @@ async function main() {
         const entryDesk = current.desks.find((desk) => desk.action === 'IN') || current.desks[0];
         for (const desk of current.desks) if (desk === entryDesk) desk.mode = mode;
         current.checks = [];
-        const [one, two, three, four, five] = current.participants.filter((item) => item.status === 'APPROVED');
+        const [one, two, three, four, five, six, seven] = current.participants.filter((item) => item.status === 'APPROVED');
         for (const person of current.participants) Object.assign(person, { inside: false, everIn: false });
         await write(current);
         const context = await browser.newContext({ viewport: { width, height }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', reducedMotion: 'reduce' });
@@ -196,6 +198,32 @@ async function main() {
           pass(`${label}: a Hangul-mode scan in the name search is processed once and the search box ends empty`);
 
         }
+
+        // 4b) 한글 이름을 치다 말고(Enter·Backspace 없이) 한참 뒤 같은 칸에서 스캔: 앞선 사람 입력은 이미 오래전이라 막지 않는다.
+        //     (이름 검색 칸은 stale을 아예 보지 않고, 코드 칸은 2초 넘게 지난 글자를 무시한다.) 실제로는 1분 뒤여도 같은 규칙이다.
+        if (mode === 'desk') {
+          before = submits.length;
+          const roster = await openRoster();
+          await imeScan(cdp, 'hongGil', { gap: 120, enter: false });
+          assert.match(await roster.inputValue(), HANGUL, `${label}: a Korean name is in the search box`);
+          await page.waitForTimeout(2600);
+          await imeScan(cdp, six.ticket);
+          assert.match(await firstEnter('staff-manual-search'), HANGUL);
+          await processedOnce(six, before, 'IME scan in the name search after a Korean name was typed');
+          await release();
+          pass(`${label}: a scan in the name search after a typed Korean name is processed once and leaves nothing`);
+        }
+        before = submits.length;
+        const typed = await codeField(page);
+        await typed.focus();
+        await typed.fill('');
+        await imeScan(cdp, 'hongGil', { gap: 120, enter: false });
+        await page.waitForTimeout(2600);
+        await imeScan(cdp, seven.ticket);
+        assert.match(await firstEnter('staff-ticket'), HANGUL);
+        await processedOnce(seven, before, 'IME scan in the code field after half-typed Korean text');
+        await release();
+        pass(`${label}: a scan in the code field a few seconds after half-typed Korean text is processed once (stale expires)`);
 
         // 5) 사람 속도(키 사이 100ms)의 한글 입력은 가로채지 않는다: 칸에 한글이 그대로 남고 이 티켓은 전송되지 않는다.
         before = submits.length;

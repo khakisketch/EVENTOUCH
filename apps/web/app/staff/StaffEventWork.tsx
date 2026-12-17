@@ -400,6 +400,9 @@ const DESK_HOLD_PANEL = '[aria-label="스캔 결과 상세"][data-hold]';
 // 코드 칸(#staff-ticket, #reward-lookup-ticket)과 이름 검색(#staff-manual-search)에 포커스가 있어도 키를 스캔 버퍼에 먹인다(HD7). 한글 입력기가 켜진 채 찍으면
 // 칸에는 한글이 쌓이지만, 물리 키로 되살린 코드는 맞다. 스캐너 속도의 티켓 모양 버스트만 칸의 제출 대신 직접 처리한다(규칙은 scanner-input.ts의 fieldScanAction).
 const SCAN_FIELDS = new Set(["staff-ticket", "reward-lookup-ticket", "staff-manual-search"]);
+// 가로챈 스캔 직후 입력기가 늦게 확정하는 한글이 칸에 남지 않게, 그 짧은 시간 동안 세 칸의 onChange는 무시한다(칸은 상태 값으로 되돌아간다).
+let fieldScanHandledAtMs = -Infinity;
+function lateImeInput(): boolean { return performance.now() - fieldScanHandledAtMs <= SUFFIX_GAP_MS; }
 function ScannerKeys({ onScan, onFieldScan }: { onScan: (code: string) => void; onFieldScan: (fieldId: string, code: string) => void }) {
   const handler = useRef(onScan);
   handler.current = onScan;
@@ -409,8 +412,10 @@ function ScannerKeys({ onScan, onFieldScan }: { onScan: (code: string) => void; 
     // 티켓 모양이 아닌 긴 입력(오독·다른 바코드)이 Enter로 끝나면 그 Enter가 포커스된 버튼을 누르지 않게 한다(H03: 「다음 참가자」).
     let misread = false;
     const read = createScanBuffer(500, () => { misread = true; });
-    const fieldMeta: ScanMeta = { maxGap: Infinity, stale: false };
+    const fieldMeta: ScanMeta = { maxGap: Infinity, avgGap: Infinity, stale: false };
     const readField = createScanBuffer(500, undefined, fieldMeta);
+    // 사람이 치다 만 글자가 다른 칸의 스캔에 섞이지 않게, 포커스가 칸으로 올 때마다 버퍼를 비운다.
+    const onFocusIn = (event: FocusEvent) => { if (event.target instanceof HTMLInputElement && SCAN_FIELDS.has(event.target.id)) readField.reset(); };
     let fieldHandledAt = -Infinity;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target;
@@ -423,6 +428,7 @@ function ScannerKeys({ onScan, onFieldScan }: { onScan: (code: string) => void; 
         event.preventDefault();
         event.stopPropagation();
         fieldHandledAt = event.timeStamp;
+        fieldScanHandledAtMs = performance.now();
         // 조합 중인 한글이 나중에 칸에 확정되어 코드를 덮지 않게, 먼저 포커스를 빼 확정시킨 뒤 바로 칸으로 되돌린다.
         // 되돌린 포커스가 제출 시점의 포커스(scanFocusAtSubmitRef)가 되어, 영문 상태와 똑같이 결과 뒤 주 동작 버튼으로 옮겨 간다.
         target.blur();
@@ -445,7 +451,8 @@ function ScannerKeys({ onScan, onFieldScan }: { onScan: (code: string) => void; 
       handler.current(code);
     };
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    window.addEventListener("focusin", onFocusIn, true);
+    return () => { window.removeEventListener("keydown", onKey, true); window.removeEventListener("focusin", onFocusIn, true); };
   }, []);
   return null;
 }
@@ -985,7 +992,8 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       setLoadError(null);
     }
     try {
-      const { status, state, clock } = await readStaffBootstrap(controller, signal);
+      // 조용한 읽기는 이 행사 하나만 읽는다(에이전시 계정의 전체 조직 읽기를 15초마다 하지 않는다). 모양은 /api/bootstrap과 같다.
+      const { status, state, clock } = await readStaffBootstrap(controller, signal, quiet ? requestedEvent : undefined);
       if (!isCurrent()) return false;
       // A scan or command that started while this read was in the air owns the next refresh.
       if (quiet && (scanBusyRef.current || pendingScanRef.current || pendingCorrectRef.current || receiptRefreshRef.current || directionConfirmRef.current)) return false;
@@ -1157,9 +1165,14 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // when the tab gets focus, and when it becomes visible again. A changed direction then goes through
   // the same direction review as any other change; nothing here touches the held result or typed input.
   const quietReloadRef = useRef<() => void>(() => {});
+  const lastQuietLoadOkRef = useRef(0);
   quietReloadRef.current = () => {
     if (loading || refreshing || switching || submitting || correcting || confirmingDirection || !scope || !deskId) return;
-    void load(true, undefined, true);
+    // 명단 찾기에서 행을 고르는 중이거나 도착·경품 명령이 진행 중이면 건너뛴다(행이 손가락 밑에서 밀리지 않게).
+    if (entryMode === "roster" || arrivalBusy || rewardCollectingId !== null) return;
+    // 포커스·가시성 이벤트가 15초 타이머와 겹쳐도 마지막 성공한 읽기 뒤 15초 안에는 다시 읽지 않는다.
+    if (Date.now() - lastQuietLoadOkRef.current < DESK_POLL_MS) return;
+    void load(true, undefined, true).then((ok) => { if (ok) lastQuietLoadOkRef.current = Date.now(); });
   };
   useEffect(() => {
     const tick = () => quietReloadRef.current();
@@ -2209,7 +2222,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
   // 스캔을 지금 받을 수 없으면 알림을 띄우고 true. 전역 스캐너(onScannerCode)와 코드 칸 스캔(onFieldScan)이 같은 거절을 쓴다.
   function scanRefused(): boolean {
     const held = result.kind === "failed" && Boolean(result.uncertain || result.manualRefreshRequired || result.deskRefreshRequired || result.sourceRefreshRequired);
-    if (held || writeLocked || submitting || scanBusyRef.current || pendingScanRef.current || printPending || sheet === "correct" || sheet === "rewards" || rewardHold) {
+    if (held || writeLocked || submitting || scanBusyRef.current || pendingScanRef.current || receiptRefreshRef.current || rewardRequestRef.current || printPending || sheet === "correct" || sheet === "rewards" || rewardHold) {
       // 한 명씩 처리 중이면 같은 거절 자리(주 동작 위 패널)·소리·재안내를 쓴다(자동 출력 대기, 정정·경품 창, 경품 보류).
       if (deskHold) refuseHeld();
       else setScannerNotice("방금 찍은 티켓은 처리하지 않았습니다. 화면의 안내를 먼저 끝낸 뒤 다시 찍어 주세요.");
@@ -2297,7 +2310,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
       const fresh = await load(true);
       const now = lastLoadedScopeRef.current?.desks.find((item) => item.id === desk.id);
       if (!fresh) setSwitchError("데스크 상태를 다시 읽지 못했습니다. 연결을 확인하고 다시 눌러 주세요.");
-      else if (deskDirection(now?.action) === next && !deskDirectionReviewsRef.current[desk.id]) setSwitchError(`이미 ${next === "IN" ? "입장" : "퇴장"} 업무로 바뀌어 있습니다. 화면을 최신 상태로 맞췄습니다.`);
+      else if (deskDirection(now?.action) === next && !deskDirectionReviewsRef.current[desk.id]) setSwitchError(`이미 ${next === "IN" ? "입장" : "퇴장"} 업무입니다.`);
       setSwitching(false);
       return;
     }
@@ -2477,7 +2490,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 value={rewardLookupTicket}
                 disabled={scanUnknown || rewardLookupLoading || rewardCollectUncertain || receiptLock || receiptRefreshing || rewardCollectingId !== null}
                 onChange={(event) => {
-                  if (rewardRequestRef.current) return;
+                  if (rewardRequestRef.current || lateImeInput()) return;
                   setRewardLookupTicket(event.target.value);
                   clearRewardPanel();
                 }}
@@ -2597,7 +2610,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
           aria-describedby={submitting ? "staff-scan-hint staff-scan-wait" : result.kind === "failed" ? "staff-scan-hint staff-scan-retry-hint" : "staff-scan-hint"}
           disabled={writeLocked}
           readOnly={submitting}
-          onChange={(event) => { if (!scanBusyRef.current) { scanEditRevisionRef.current += 1; setTicket(event.target.value); } }}
+          onChange={(event) => { if (!scanBusyRef.current && !lateImeInput()) { scanEditRevisionRef.current += 1; setTicket(event.target.value); } }}
         />
       </div>
       {activeTask === "booth" && ticket ? (
@@ -3483,7 +3496,7 @@ export default function StaffEventWork({ eventId, embedded }: { eventId: string;
                 onClick={() => void load(true)}><RefreshIcon /></ProductButton>
             </div>
             <input id="staff-manual-search" type="search" autoComplete="off" value={manualQuery} disabled={!ready || writeLocked || submitting || manualRefreshRequired}
-              onChange={(event) => { setManualQuery(event.target.value); setManualVisibleLimit(10); }}
+              onChange={(event) => { if (lateImeInput()) return; setManualQuery(event.target.value); setManualVisibleLimit(10); }}
               aria-describedby="staff-manual-search-help" />
             <p id="staff-manual-search-help">이름을 두 글자 이상 입력하세요. 한 글자 이름은 그대로 입력합니다.</p>
             <p role="status">{refreshing ? "명단을 다시 확인하고 있습니다." : loadError ? "최신 명단을 확인하지 못했습니다. 표시된 출입 상태는 이전 확인 기준입니다." : "출입 상태는 마지막으로 확인한 명단 기준입니다. 처리할 때 서버가 다시 확인합니다."}</p>
