@@ -61,8 +61,8 @@ test("content keeps its copy, handlers and in-place confirms", () => {
   assert.match(workspace, /일정을 삭제할까요/);
   assert.match(workspace, /<ConsoleConfirm[^>]*?tone="danger"/s);
   assert.match(workspace, /<ConsoleConfirm/);
-  assert.match(workspace, /onConfirm=\{\(\) => void deleteNotice\(editingNotice\)\}/);
-  assert.match(workspace, /onConfirm=\{\(\) => void deleteProgram\(editingProgram\)\}/);
+  assert.match(workspace, /onConfirm=\{\(\) => \{ setNoticeDeletePendingId\(null\); void deleteNotice\(editingNotice\); \}\}/);
+  assert.match(workspace, /onConfirm=\{\(\) => \{ setProgramDeletePendingId\(null\); void deleteProgram\(editingProgram\); \}\}/);
   assert.match(workspace, /<PublicationReview/);
   assert.match(workspace, /onConfirm=\{\(\) => void applyPublication\(\)\}/);
   // 2026-12-02 (V3.3 V32·V33): the editor's 전광판 출력 button is gone; pin and return live in the row's ⋯ menu.

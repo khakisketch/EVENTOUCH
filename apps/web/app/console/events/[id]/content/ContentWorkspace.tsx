@@ -2085,8 +2085,8 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                             summary={`“${editingNotice.title}” 공지를 삭제할까요? ${editingNotice.published ? "참가자 화면에서 바로 사라지고 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}`}
                             confirmLabel="삭제하기"
                             tone="danger"
-                            busy={busy !== null}
-                            onConfirm={() => void deleteNotice(editingNotice)}
+                            presentation="dialog"
+                            onConfirm={() => { setNoticeDeletePendingId(null); void deleteNotice(editingNotice); }}
                             onCancel={() => setNoticeDeletePendingId(null)}
                           />
                         ) : null}
@@ -2370,8 +2370,8 @@ export default function ContentWorkspace({ eventId }: { eventId: string }) {
                             summary={`“${editingProgram.title}” 일정을 삭제할까요? ${editingProgram.published ? "참가자 화면에서 바로 사라지고 되돌릴 수 없습니다." : "되돌릴 수 없습니다."}`}
                             confirmLabel="삭제하기"
                             tone="danger"
-                            busy={busy !== null}
-                            onConfirm={() => void deleteProgram(editingProgram)}
+                            presentation="dialog"
+                            onConfirm={() => { setProgramDeletePendingId(null); void deleteProgram(editingProgram); }}
                             onCancel={() => setProgramDeletePendingId(null)}
                           />
                         ) : null}

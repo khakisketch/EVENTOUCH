@@ -386,6 +386,7 @@ export default function ScreensPanel({ eventId, canManage, canPolicy, eventEnded
     if (!ask || ask.scope !== scope || !kinds.includes(ask.kind)) return null;
     return (
       <ConsoleConfirm summary={ask.summary} confirmLabel={ask.confirmLabel} tone={ask.danger ? "danger" : "default"}
+        presentation={ask.kind === "delete" ? "dialog" : "inline"}
         busy={writer.busy}
         onConfirm={() => confirmAsk(ask)} onCancel={cancelAsk} />
     );
